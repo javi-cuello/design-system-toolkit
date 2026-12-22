@@ -758,7 +758,7 @@ export async function judgeFalls(name, last, now, { excused = new Map(), heldExc
   const why = b.error || baseUsable(last, b.now);
   // (a reading cut short leaves the base little time: what fell cannot be told from main's own move, so it is a skip, never a
   // red the change may not own; the skip line says what fell, the one line bin/check prints of a skip. One that could not be
-  // read at all stays red: it broke, which a moved reading on main does not do)
+  // read at all stays red, said as held to the ledger alone: main breaking it too is not told apart here, report ef3d2f06)
   if (why && r.failed && !r.broken && Object.values(now).some((o) => o && o.cut)) return { ...r, failed: false, skipped: true, lines: [`skip: outside: ${name}: stopped for its time and not read on the base too (${why}): not told from main's own moves, no longer the same: ${r.open.join(', ')}`, ...r.lines] };
   if (why) return { ...r, lines: [`outside: ${name}: not read on the base too (${why}): held to the ledger's line alone`, ...r.lines] };
   return outsideFalls(name, last, now, excused, heldExcused, b.now);
@@ -819,6 +819,11 @@ export async function judgeOutside({ repo = TOOLKIT, base, work, excusedOf = () 
 }
 /* The components a leg's output says it could not read (eval.mjs readSelf's "<folder>: not read — <why>"): of a leg stopped
    for its time, tried and failed, never "not reached". Pure. */
+/* A cut reading's lines, each set's: `cut` (its budget) and `broke` on it, and a set the round wrote no line for one that
+   holds nothing read, so a component that broke is still said and red, the rest not judged (outsideFalls). Pure. */
+export const cutLines = (now, cut, broke) => Object.fromEntries(['panel', 'held-out'].map((set) => [set, { sameSet: [], ...now[set], cut, broke }]));
+/* A base's own reading taken only with a minute of the step's ceiling (`until`) left; a kept one never asks (readKept). */
+export const inTime = (until, read) => async () => (until - Date.now() < 60000 ? { error: 'too little of the step\'s ceiling is left' } : read());
 export const brokeIn = (said) => [...new Set(String(said || '').split('\n').map((l) => /^(.+?): not read — /.exec(l)?.[1]).filter(Boolean))];
 /* One copy of an outside library read by `evalFile` (this change's, or the base's): its new self lines per set
    ({ now }), or { error } to say. `whole`: the base's reading, where exit 1 (a component not read) is an error too,
@@ -841,8 +846,7 @@ async function readOutside(evalFile, root, label, ledger, { left, budget, whole 
     if (r.status !== 0) read = false;
   }
   const now = lastBySet(fs.readFileSync(ledger, 'utf8').slice(text.length));
-  if (cut) for (const o of Object.values(now)) Object.assign(o, { cut: budget, broke });
-  return { now, whole: read };
+  return { now: cut ? cutLines(now, budget, broke) : now, whole: read };
 }
 /* One outside library: copied, re-derived, read, its new self lines held to its base lines (judgeOutside); where they
    fell, a second copy, as stored, read by the base's own eval.mjs (`baseTools`), so a fall already on main is main's
@@ -888,8 +892,8 @@ async function judgeLibrary({ root, h, base, work, onBase, excusedOf, heldExcuse
           const w = await run([path.join(tools, 'component-contract', 'write.cjs'), underRoot(cb.root, () => req('../snapshot/projects.cjs').layout(null, h.name)).paths.components, '--only', ...d.folders], { env: { ...process.env, TOOLKIT_PROJECTS_ROOT: cb.root }, timeout: left() });
           if (w.over || w.status !== 0) return { error: `the base's write.cjs did not re-derive its copy (${w.over ? 'stopped for its time' : sentence(w.stderr || w.stdout)})` };
         }
-        // (the time asked of a fresh reading alone: a kept one needs none)
-        const read = async () => (until - Date.now() < 60000 ? { error: 'too little of the step\'s ceiling is left' } : readOutside(path.join(tools, 'component-contract', 'eval.mjs'), cb.root, h.name, roundsFile(cb.at(h.home)), { left, budget, whole: true }));
+        // (a kept reading asks no time of its own; its key is the copy re-derived above, which takes what is left)
+        const read = inTime(until, () => readOutside(path.join(tools, 'component-contract', 'eval.mjs'), cb.root, h.name, roundsFile(cb.at(h.home)), { left, budget, whole: true }));
         return baseCode ? await readKept(keyOf('base', baseCode, copyOf(cb.root, intoBase)), read) : await read();
       } finally { fs.rmSync(intoBase, { recursive: true, force: true }); }
     });

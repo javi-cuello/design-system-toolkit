@@ -144,6 +144,20 @@ const { aliasOf, maskHeld } = (await import('node:module')).createRequire(import
     ok('…but one that could not be read at all is red, of either set, a held-out one never named', p.failed && h.failed && !h.lines.join().includes('h2'), [...p.lines, ...h.lines].join('\n'));
     const heldCut = await judgeFalls('lib', last, { panel: cutAt({ sameSet: ['a', 'b', 'c'] }), 'held-out': cutAt({ sameSet: ['h1'], read: { h1: '1', h2: '2' } }) }, { readBase: async () => ({ error: 'no time' }) });
     ok('…and the skip line counts a held-out fall, never named', /^skip: .*no longer the same: 1 held-out$/.test(heldCut.lines[0]) && !heldCut.failed && !heldCut.lines.join().includes('h2'), heldCut.lines.join('\n')); }
+  { // (a cut reading whose round wrote no line for a set: what broke is red, the rest not judged, the held-out never named)
+    const { cutLines, inTime, readKept: kept, outsideParts: parts } = await import('./reading-gate.mjs');
+    const none = outsideFalls('lib', last, cutLines({}, '1736 s', ['b', 'h1']));
+    ok('cutLines: a set with no line of its own still says what broke, red, the rest not judged', none.failed && none.broken && none.falls === 2 && none.skipped && none.lines.some((l) => /1 panel component\(s\) the same at .*no longer the same: b$/.test(l)) && !/line was not written/.test(none.lines.join()) && !none.lines.join().includes('h1'), none.lines.join('\n'));
+    const had = cutLines({ panel: { sameSet: ['a'], read: { a: '1' } } }, '9 s', []);
+    ok('…a line it has is kept, marked cut', had.panel.sameSet.join() === 'a' && had.panel.read.a === '1' && had.panel.cut === '9 s' && had['held-out'].sameSet.length === 0);
+    const was = process.env.TOOLKIT_READING_GATE_CACHE; process.env.TOOLKIT_READING_GATE_CACHE = fs.mkdtempSync(path.join(os.tmpdir(), 'in-time-'));
+    try {
+      const p = parts({ side: 'base', label: 'lib', code: 'c', copy: 'k', last: {}, held: [] }), whole = async () => ({ now: { panel: { sameSet: ['a'] } }, whole: true });
+      const late = await kept(p, inTime(Date.now() + 1000, whole)); await kept(p, inTime(Date.now() + 600000, whole));
+      const again = await kept(p, inTime(Date.now() + 1000, whole));
+      ok('inTime: under a minute left takes no fresh base reading, and a kept one is still used', /too little/.test(late.error || '') && again.kept && again.now.panel.sameSet.join() === 'a', JSON.stringify([late, again]));
+    } finally { fs.rmSync(process.env.TOOLKIT_READING_GATE_CACHE, { recursive: true, force: true }); if (was === undefined) delete process.env.TOOLKIT_READING_GATE_CACHE; else process.env.TOOLKIT_READING_GATE_CACHE = was; }
+  }
   const wholeStale = outsideFalls('lib', last, { panel: { sameSet: ['a', 'b'], staleSet: ['c'], read: { a: '1', b: '2', c: '3' } }, 'held-out': { sameSet: ['h1', 'h2'] } });
   ok('…while a stale component of a reading that was not stopped is a fall, as before', wholeStale.failed && !wholeStale.skipped);
   // (report 71729e4e: the ledger's line older than main's own move, a reader commit since or the library's data retaken:

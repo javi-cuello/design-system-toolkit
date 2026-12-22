@@ -186,8 +186,10 @@ export function settingsBehind(copy, main, at = []) {
     return mine === undefined ? [`${name.join('.')} (lacks it)`] : JSON.stringify(mine) === JSON.stringify(v) ? [] : [`${name.join('.')} (differs)`];
   });
 }
+/* The sections whose own keys are settings; every other may be keyed by a component's name, so it is said alone. */
+const SETTING_SECTIONS = new Set(['components', 'variants', 'tokens', 'pages']);
 /* A measured project's line where its audit settings are not the project's own on origin/main, as last fetched; null
-   where they are not, or where the default root holds no project of that name. `P`: projects.cjs. */
+   where they are, or where the default root holds no project of that name. `P`: projects.cjs. */
 export function settingsLine(P, p, copyDoc, show = (doc) => execFileSync('git', ['-C', path.dirname(doc), 'show', `origin/main:./${path.basename(doc)}`], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 1 << 26 })) {
   // (a parse error quotes the text it stopped at, which may be a component's name: said without it)
   const of = (md) => { const t = P.fenced(md, 'audit-settings') || '{}'; try { return JSON.parse(t); } catch { throw new Error('an audit-settings block that does not parse'); } };
@@ -198,8 +200,8 @@ export function settingsLine(P, p, copyDoc, show = (doc) => execFileSync('git', 
     if (!own || path.resolve(own) === path.resolve(copyDoc)) return null;
     // (each by its section and setting alone, never what it is keyed by under them: a component there may be held out)
     const behind = [...new Set(settingsBehind(of(fs.readFileSync(copyDoc, 'utf8')), of(show(own))).map((l) => {
-      const [, at, how] = /^(.*) \((lacks it|differs)\)$/s.exec(l), keys = at.split('.'), k = keys[0] === 'libraries' ? keys.slice(2) : keys;
-      return `${k.slice(0, 2).join('.') || 'a library'} (${k.length > 2 ? 'differs' : how})`;
+      const [, at, how] = /^(.*) \((lacks it|differs)\)$/s.exec(l), keys = at.split('.'), k = keys[0] === 'libraries' ? keys.slice(2) : keys, said = k.slice(0, SETTING_SECTIONS.has(k[0]) ? 2 : 1);
+      return `${said.join('.') || 'a library'} (${k.length > said.length ? 'differs' : how})`;
     }))];
     return behind.length ? `${p} measured with ${behind.length} audit setting${behind.length > 1 ? 's' : ''} not as its own origin/main records them: ${behind.join(', ')}` : null;
   } catch (e) { return `${p} audit settings not compared with its own origin/main: ${String(e && e.message || e).split('\n')[0]}`; }
