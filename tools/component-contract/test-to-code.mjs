@@ -3858,5 +3858,5 @@ ok('a placed component stretched by its insets takes no size from its main', dec
   const own = rs.filter((r) => r.when.type === 'ok' && r.when.state === 'focus').flatMap(none);
   const css3 = toCss(base, 'msg', { naming: { kind: 'element', prefix: 'ds-' }, mains: mains3 });
   ok('a layer\'s own hide spares the element a swap sibling is drawn on at its combination, and a state-only hide reaching it is reset there',
-    !own.length && selfCheck(base, rs, mains3).length === 0 && has(css3, 'ds-msg:where([type="error"]):where(:hover) > [data-part="ic"]', { '--ds-icon__icon-glyph__display': 'var(--ds-msg__ic-icon-glyph__display,)' }), JSON.stringify(own) + css3); }
+    !own.length && selfCheck(base, rs, mains3).length === 0 && has(css3, 'ds-msg:where([data-type="error"]):where(:hover) > [data-part="ic"]', { '--ds-icon__icon-glyph__display': 'var(--ds-msg__ic-icon-glyph__display,)' }), JSON.stringify(own) + css3); }
 console.log(`${n} passed`);

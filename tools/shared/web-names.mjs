@@ -14,23 +14,22 @@
  * Made again, by hand, at the versions ui-check/vendor/package.json pins, from their unpacked npm packages:
  *   node tools/shared/web-names.mjs --from <html-element-attributes> <html-tag-names> <property-information>
  */
-import fs from 'node:fs';
-import path from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+// (JSON modules, so a page imports this file as Node does: the contract editor's warning asks the same clashOf)
+import html from '../ui-check/vendor/html-names.json' with { type: 'json' };
+import aria from '../ui-check/vendor/aria-roles.json' with { type: 'json' };
+import css from '../component-contract/css-properties.json' with { type: 'json' };
+import FRAMEWORK_NAMES from './framework-names.json' with { type: 'json' };
 
-const HTML_FILE = new URL('../ui-check/vendor/html-names.json', import.meta.url);
-const read = (u) => JSON.parse(fs.readFileSync(new URL(u, import.meta.url), 'utf8'));
-let html = null, aria = null;
-export const htmlNames = () => html || (html = read(HTML_FILE));
-const ariaNames = () => aria || (aria = new Set(Object.values(read('../ui-check/vendor/aria-roles.json').roles).flatMap((r) => r.props)));
-export const FRAMEWORK_NAMES = read('./framework-names.json');
+export { FRAMEWORK_NAMES };
+export const htmlNames = () => html;
+const ARIA = new Set(Object.values(aria.roles).flatMap((r) => r.props)), ariaNames = () => ARIA;
 // (`role`: WAI-ARIA's own attribute, on every element, https://www.w3.org/TR/wai-aria-1.2/#host_general_role; the
 // packages list HTML's attributes and ARIA's states and properties, and it is neither)
 const ROLE = 'role';
 
 /* CSS's words every property takes (https://www.w3.org/TR/css-cascade-5/#defaulting-keywords), read from mdn-data's
    syntax of `all`, which takes them alone; `cssWide(...more)` a test that a written value is one, or one of `more`. */
-export const CSS_WIDE = Object.freeze(read('../component-contract/css-properties.json').wide);
+export const CSS_WIDE = Object.freeze(css.wide);
 export const cssWide = (more = [], less = []) => { const all = new Set([...CSS_WIDE.filter((k) => !less.includes(k)), ...more]); return (v) => all.has(String(v ?? '').trim().toLowerCase()); };
 
 const low = (s) => String(s).toLowerCase();
@@ -60,6 +59,9 @@ export function clashOf(name, el, framework = null, { content = false } = {}) {
   return hit ? { name: hit, of: hit === ROLE || hit.startsWith('aria-') ? 'ARIA' : 'HTML', on: el } : null;
 }
 
+/* A clash in words, the element and whose name it is: "HTML's type on <button>". */
+export const clashSaid = (x) => `${x.of}'s ${x.name} on <${x.on}>`;
+
 /* The table, from the packages' own data. */
 export function htmlFrom({ attributes, names, info }) {
   const { '*': global, ...elements } = attributes, sorted = (x) => [...new Set(x)].sort();
@@ -68,14 +70,16 @@ export function htmlFrom({ attributes, names, info }) {
   return { global: sorted(global), elements: Object.fromEntries(Object.keys(elements).sort().map((e) => [e, sorted(elements[e])])), boolean: flags('boolean').filter((a) => known.has(a)), overloaded: flags('overloadedBoolean').filter((a) => known.has(a)), names: sorted(names) };
 }
 
-const isMain = (() => { try { return fs.realpathSync(process.argv[1] || '') === fs.realpathSync(fileURLToPath(import.meta.url)); } catch { return false; } })();
-if (isMain) (async () => {
+// the table made again, in Node alone
+if (typeof process !== 'undefined' && process.argv[2] === '--from') (async () => {
+  const fs = (await import('node:fs')).default, path = (await import('node:path')).default, { fileURLToPath, pathToFileURL } = await import('node:url');
+  if (!(() => { try { return fs.realpathSync(process.argv[1] || '') === fs.realpathSync(fileURLToPath(import.meta.url)); } catch { return false; } })()) return;
   const dirs = process.argv.slice(3).map((d) => path.resolve(d));
-  if (process.argv[2] !== '--from' || dirs.length !== 3) { console.error('--from <html-element-attributes> <html-tag-names> <property-information> (package folders)'); process.exit(2); }
+  if (dirs.length !== 3) { console.error('--from <html-element-attributes> <html-tag-names> <property-information> (package folders)'); process.exit(2); }
   const [a, n, i] = await Promise.all(dirs.map((d) => import(pathToFileURL(path.join(d, 'index.js')).href)));
   const packages = Object.fromEntries(dirs.map((d) => { const p = JSON.parse(fs.readFileSync(path.join(d, 'package.json'), 'utf8')); return [p.name, p.version]; }));
   const infoOf = Object.fromEntries(Object.entries(i.html.property).map(([k, p]) => [k, { attribute: p.attribute, boolean: p.boolean, overloadedBoolean: p.overloadedBoolean }]));
   const out = { source: 'Made by tools/shared/web-names.mjs --from, never edited by hand: html-element-attributes (which attribute is on which element, and on every one: the WHATWG HTML standard\'s index, with the obsolete ones browsers keep), html-tag-names (the elements) and property-information (the yes-or-no ones)', date: new Date().toISOString().slice(0, 10), packages, ...htmlFrom({ attributes: a.htmlElementAttributes, names: n.htmlTagNames, info: infoOf }) };
-  fs.writeFileSync(HTML_FILE, JSON.stringify(out, null, 1) + '\n');
+  fs.writeFileSync(new URL('../ui-check/vendor/html-names.json', import.meta.url), JSON.stringify(out, null, 1) + '\n');
   console.log(`html-names.json: ${out.names.length} elements, ${out.global.length} attributes on every one, ${out.boolean.length} yes-or-no`);
 })();

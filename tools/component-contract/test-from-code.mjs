@@ -3,7 +3,8 @@
 import { sourceOf } from './source-of.mjs';
 import assert from 'node:assert/strict';
 import { sameAsRead } from './rules.mjs';
-import { slotState, flagsTakenBy, flagsInside, wordsDrawn, swapsRead, markGlyph, markColourInside, modesInside, wordNodes, heldBy, heldRead, heldOn, MARK_FIELDS, flowOf, paddingOf, lengthAt, snappedOffset, wordsAsDrawn, runsAsDrawn, designSetsColour, unplacedIn, designTokenFor, boxSelector, tokenTable, writtenAs, styleFor, delta, asFigma, offerFor, governedReading, argsAtDefaults, controlsApi, cornerOf, cornersOf, isSlot, slotMark, isSlotMark, looseSelector, wordsOf, zeroTokens, carries, axisValueOf, attrsByArg, restStated, defaultsByArg, placedAxes, asDesignSwaps, selfSlotControl, slotProp, dropPlaced, glyphSwaps, figmaNameIn, asShape, drawnShape, rootSaysWidth, varWidthOn, placedHere, layerShown, shownState, aroundGone, drawnAtZero, markFill, glyphless, seeThrough, withsOf, wrapGlyph, wholeShadowStyle, joinedNames, boundText, keepsName, dropOwnGlyph, propSwapped, sameWhen, selectorParts, writtenByHolder, INSTANCE_CSS, designKeyOf, swapKeyOf, modeKeysOf, shownRead, stackLikeDesign, textTypeOf, typedText, changedPaths, assistsOf, nameInside, roomTaken, nameBorrowed, colourKept, codeFigma, axisNames, paddingSaid, paddingWritten, paddingRead, childrenMeet, codeKeys, codeName, keyInstances, swapReading, readCleared, inheritedDisabled, lineEdge, lineCap, centreRing, shadowLayers, borderGradient, stateProp, stateHidden, passedSwaps, namedAt, layerNamesOf, alignedOf, swappedMark, renamedJoins, foreignAsInstance, figmaNamesOf, standIn, stateModes, joinedValues, joinsOf, joinedPropKeys, propNames, propSwaps, labelGlyphs, declaredKeys, shareOf, stackPaths, unreadParts, unreadWhere, partsReader, sourceParts, opacityRead, squareCorner, ownGlyphColour, boxFillKept, ownColourIds, codeStyled, labelSlots, slotSaid, markOwn, zeroKin, combosFor, ownImage, undrawnLayer, blurLayers, withBlurs, visibilityOf, visibleAgrees, glyphKnown, dropAround, placedWith, namedBy, windingOf, stretchedLength, unplacedLength, huggedRoom, designHugsOn, insetsStretch, swapLayerOf, ownPaddingRead, saidGlyph, glyphKeywordByDesign, boxPadding, placedLayoutOf, designedNames } from './from-code.mjs';
+import { slotState, flagsTakenBy, flagsInside, wordsDrawn, swapsRead, markGlyph, markColourInside, modesInside, wordNodes, heldBy, heldRead, heldOn, MARK_FIELDS, flowOf, paddingOf, lengthAt, snappedOffset, wordsAsDrawn, runsAsDrawn, designSetsColour, unplacedIn, designTokenFor, boxSelector, tokenTable, writtenAs, styleFor, delta, asFigma, offerFor, governedReading, argsAtDefaults, controlsApi, cornerOf, cornersOf, isSlot, slotMark, isSlotMark, looseSelector, wordsOf, zeroTokens, carries, axisValueOf, attrsByArg, restStated, defaultsByArg, placedAxes, asDesignSwaps, selfSlotControl, slotProp, dropPlaced, glyphSwaps, figmaNameIn, asShape, drawnShape, rootSaysWidth, varWidthOn, placedHere, layerShown, shownState, aroundGone, drawnAtZero, markFill, glyphless, seeThrough, withsOf, wrapGlyph, wholeShadowStyle, joinedNames, boundText, keepsName, dropOwnGlyph, propSwapped, sameWhen, selectorParts, writtenByHolder, INSTANCE_CSS, designKeyOf, swapKeyOf, modeKeysOf, shownRead, stackLikeDesign, textTypeSource, typedText, changedPaths, assistsOf, nameInside, roomTaken, nameBorrowed, colourKept, codeFigma, axisNames, paddingSaid, paddingWritten, paddingRead, childrenMeet, codeKeys, codeName, keyInstances, swapReading, readCleared, inheritedDisabled, lineEdge, lineCap, centreRing, shadowLayers, borderGradient, stateProp, stateHidden, passedSwaps, namedAt, layerNamesOf, alignedOf, swappedMark, renamedJoins, foreignAsInstance, figmaNamesOf, standIn, stateModes, joinedValues, joinsOf, joinedPropKeys, propNames, propSwaps, labelGlyphs, declaredKeys, shareOf, stackPaths, unreadParts, unreadWhere, partsReader, sourceParts, opacityRead, squareCorner, ownGlyphColour, boxFillKept, ownColourIds, codeStyled, labelSlots, slotSaid, markOwn, zeroKin, combosFor, ownImage, undrawnLayer, blurLayers, withBlurs, visibilityOf, visibleAgrees, glyphKnown, dropAround, placedWith, namedBy, windingOf, stretchedLength, unplacedLength, huggedRoom, designHugsOn, insetsStretch, swapLayerOf, ownPaddingRead, saidGlyph, glyphKeywordByDesign, boxPadding, placedLayoutOf, designedNames } from './from-code.mjs';
+import { CSS_WIDE } from '../shared/web-names.mjs';
 import { cssName, tokenProperty, slugsOf } from '../tokens/names.mjs';
 import { argId, propIds } from './layers.mjs';
 import { writeDtcg } from '../tokens/from-snapshot.mjs';
@@ -1813,8 +1814,8 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
 // flex or grid item (CSS Flexbox 4.1, 4.3), and an absolute child paints over the box's unpositioned children, in markup
 // order among the positioned, a z-index over all (CSS 2 Appendix E); the children in the flow keep their laid-out order
 {
-  const { stackOf, laidOutOf } = await import('./from-code.mjs'), { siblingOrder, liftsAlone } = await import('./rules.mjs');
-  const stackIn = new Function(`return ${stackOf.toString()}`)(), laid = new Function(`return ${laidOutOf.toString()}`)(), stack = (n, style, lifts) => stackIn(n, style, lifts, laid), order = new Function(`return ${siblingOrder.toString()}`)(), lifts = new Function(`return ${liftsAlone.toString()}`)();
+  const { stackOf, laidOutOf } = await import('./from-code.mjs'), { siblingOrder, liftsAloneSource } = await import('./rules.mjs');
+  const stackIn = new Function(`return ${stackOf.toString()}`)(), laid = new Function(`return ${laidOutOf.toString()}`)(), stack = (n, style, lifts) => stackIn(n, style, lifts, laid), order = new Function(`return ${siblingOrder.toString()}`)(), lifts = new Function(`return ${liftsAloneSource()}`)();
   const style = (n) => n.style || n;
   const kid = (st) => ({ style: { display: 'block', position: 'static', zIndex: 'auto', ...st }, parentElement: { style: { display: 'flex' } } });
   const said = (n) => JSON.stringify(stack(n, style, lifts));
@@ -4601,8 +4602,8 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
     } finally { fs.rmSync(home, { recursive: true, force: true }); }
   }
 }
-// 2026-11-30: on the self leg a prop the markup renames off an HTML attribute's name (type as typeOption, title as
-// titleOption) is keyed by the contract key the module's label says (declaredKeys), a derive key beside it (showType, named type) left,
+// 2026-11-30: on the self leg a prop the markup renames off an HTML attribute's name (title as titleOption; type, no
+// attribute of a <div>, keeps its own) is keyed by the contract key the module's label says (declaredKeys), a derive key beside it (showType, named type) left,
 // and a graphic the sheet sizes as a share of its icon (5.7 of 16, which Chrome renders 5.6875) is read at that share
 // (shareOf): declared prop-keys, nothing assisted by joined-prop or design-size, end to end
 { const fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path'), { spawnSync } = await import('node:child_process');
@@ -4626,7 +4627,7 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
       const j = fs.existsSync(out) ? JSON.parse(fs.readFileSync(out, 'utf8')) : null;
       const v = j && j.asFigma.anatomy['chevron/vector'];
       ok('the self leg keys a prop renamed off an HTML attribute\'s name by the contract key its label says: declared prop-keys, nothing assisted by joined-prop; a derive key beside it whose name camel-cases to another\'s (showType, named type) stays, and one derive numbered (a second Title\'s title_2) is read under its own key',
-        r.status === 0 && j && j.asFigma.props.type && j.asFigma.props.type.code === 'typeOption' && j.asFigma.props.title && j.asFigma.props.title.code === 'titleOption' && j.asFigma.props.showType && j.asFigma.props.showType.code === 'showType' && j.asFigma.props.title_2 && j.asFigma.props.title_2.code === 'title_2' && j.asFigma.props.title_2.figma === 'Title'
+        r.status === 0 && j && j.asFigma.props.type && j.asFigma.props.type.code === 'type' && j.asFigma.props.title && j.asFigma.props.title.code === 'titleOption' && j.asFigma.props.showType && j.asFigma.props.showType.code === 'showType' && j.asFigma.props.title_2 && j.asFigma.props.title_2.code === 'title_2' && j.asFigma.props.title_2.figma === 'Title'
         && (j.declared || []).includes('prop-keys') && !(j.assisted || {})['joined-prop'],
         JSON.stringify([r.status, j && j.asFigma.props, j && j.declared, j && j.assisted, r.stderr.slice(-400)]));
       // (a boolean the contract states no default for: a render starts it at off, which is no default of its)
@@ -5383,8 +5384,8 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
       const tab = await attach(await newPage(browser.endpoint));
       await navigate(tab, 'http://round-trip.test/', { html: '<!doctype html><style>i { font-size: 40px }</style><div id="s" style="--w: 1px; font-size: 10px; outline: var(--w) solid red; outline-offset: calc(var(--w) / -2)"></div>' });
       const computed = await call(tab, () => getComputedStyle(document.getElementById('s')).outlineOffset);
-      const said = await call(tab, lengthAt, ['#s', 'calc(var(--w) / -2)']), none = await call(tab, lengthAt, ['#s', 'auto']), kw = await call(tab, lengthAt, ['#s', 'inherit']);
-      const em = await call(tab, lengthAt, ['#s', '-0.05em']);
+      const said = await call(tab, lengthAt, ['#s', 'calc(var(--w) / -2)', CSS_WIDE]), none = await call(tab, lengthAt, ['#s', 'auto', CSS_WIDE]), kw = await call(tab, lengthAt, ['#s', 'inherit', CSS_WIDE]);
+      const em = await call(tab, lengthAt, ['#s', '-0.05em', CSS_WIDE]);
       ok('a 1px stroke across the edge computes a snapped offset, and its written one resolves to the half pixel it says', computed === '-1px' && said === -0.5 && snappedOffset(said) === -1 && none === null && kw === null && em === -0.5, `${computed} ${said} ${none} ${kw} ${em}`);
     } finally { await browser.close(); }
   }
@@ -5792,7 +5793,7 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
       const host = 'font-style: italic; letter-spacing: 2px; text-transform: uppercase; font-variant-caps: small-caps';
       const read = async (body) => {
         await navigate(tab, 'http://round-trip.test/', { html: `<!doctype html>${body}` });
-        const types = await call(tab, ([src, W]) => { const typeOf = new Function(`return ${src}`)(); return [...document.querySelectorAll('[data-t]')].map((n) => typeOf(n, getComputedStyle(n), W)); }, [textTypeOf.toString(), WEIGHT]);
+        const types = await call(tab, ([src, W]) => { const typeOf = new Function(`return ${src}`)(); return [...document.querySelectorAll('[data-t]')].map((n) => typeOf(n, getComputedStyle(n), W)); }, [textTypeSource(), WEIGHT]);
         return types.map((t) => typedText(t).fields);
       };
       const got = await read(`<style>${written.map((c, i) => `#t${i} { ${cssOf(c)} }`).join(' ')}</style><div style="${host}">${cases.map((_, i) => `<span id="t${i}" data-t>Hi</span>`).join('')}</div>`);
@@ -5823,7 +5824,7 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
       const WEIGHT = Object.fromEntries([100, 200, 300, 400, 500, 600, 700, 800, 900, 950].map((w) => [w, weightName(w)]));
       const css = toCss({ contract: 1, component: 'Tag', props: {}, anatomy: { root: { kind: 'container', layout: { direction: 'row', gap: 0 } }, label: { kind: 'text', parent: 'root', content: 'Hi', typography: 'literal 12/18 regular Glyphic Sans', hangingPunctuation: true }, plain: { kind: 'text', parent: 'root', content: 'Hi', typography: 'literal 12/18 regular Glyphic Sans' } }, variants: [] }, 'tag', { naming: { kind: 'class', prefix: '', part: '__' } });
       await navigate(tab, 'http://round-trip.test/', { html: `<!doctype html><style>${css} .off > .tag__label { hanging-punctuation: none; } @supports (hanging-punctuation: none) { .tag.off > .tag__label { hanging-punctuation: none; } }</style><span class="tag"><span class="tag__label" data-t>Hi</span><span class="tag__plain" data-t>Hi</span></span><span class="tag off"><span class="tag__label" data-t>Hi</span></span>` });
-      const types = await call(tab, ([src, W]) => { const typeOf = new Function(`return ${src}`)(); return [...document.querySelectorAll('[data-t]')].map((n) => typeOf(n, getComputedStyle(n), W)); }, [textTypeOf.toString(), WEIGHT]);
+      const types = await call(tab, ([src, W]) => { const typeOf = new Function(`return ${src}`)(); return [...document.querySelectorAll('[data-t]')].map((n) => typeOf(n, getComputedStyle(n), W)); }, [textTypeSource(), WEIGHT]);
       const hung = types.map((t) => typedText(t).fields.hangingPunctuation === true);
       // covers from-code: hanging-punctuation
       ok('hanging punctuation reads back from Chrome by the sheet\'s feature test of it: on the text it selects, not on one it does not, nor where a later one sets it back', JSON.stringify(hung) === '[true,false,false]', JSON.stringify(types));
@@ -5846,7 +5847,7 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
       const css = toCss({ contract: 1, component: 'Para tag', props: { label: { type: 'string', default: 'Label', figma: 'Label', sets: ['label'] } }, anatomy: { root: { kind: 'container', layout: { direction: 'row', gap: 0 } }, label: { kind: 'text', parent: 'root', content: '{label}', width: 'hug', height: 'hug', autoResize: 'width_and_height', typography: 'literal 11/16 bold Glyphic Sans', paragraphSpacing: 8 } }, variants: [] }, 'para-tag', { naming: { kind: 'class', prefix: '', part: '__' } });
       const p = (w) => `<span data-paragraph>${w}</span>`;
       await navigate(tab, 'http://round-trip.test/', { html: `<!doctype html><style>${css}</style><span class="para-tag"><span class="para-tag__label" data-t>${p('a  b')}${p('c')}</span></span><span class="para-tag"><span class="para-tag__label" data-t>${p('one')}</span></span><span data-t>a b</span><span style="display: grid" data-t>${p('x')}</span>` });
-      const got = await call(tab, ([src, wsrc, W]) => { const typeOf = new Function(`return ${src}`)(), [wordsOf, nodes] = new Function(`return ${wsrc}`)(); return [...document.querySelectorAll('[data-t]')].map((n) => [wordsOf(n, getComputedStyle(n), nodes), typeOf(n, getComputedStyle(n), W)]); }, [textTypeOf.toString(), `[${wordsAsDrawn.toString()}, ${wordNodes.toString()}]`, WEIGHT]);
+      const got = await call(tab, ([src, wsrc, W]) => { const typeOf = new Function(`return ${src}`)(), [wordsOf, nodes] = new Function(`return ${wsrc}`)(); return [...document.querySelectorAll('[data-t]')].map((n) => [wordsOf(n, getComputedStyle(n), nodes), typeOf(n, getComputedStyle(n), W)]); }, [textTypeSource(), `[${wordsAsDrawn.toString()}, ${wordNodes.toString()}]`, WEIGHT]);
       const read = got.map(([w, t]) => [w, typedText(t).fields.paragraphSpacing ?? null]);
       // covers from-code: paragraph-spacing
       ok('words drawn one block per paragraph read back as paragraphs joined by a newline, each collapsed as drawn, and their spacing off the row gap, one paragraph or two; one run, or no gap, none',

@@ -4,6 +4,10 @@ import { kebab, setValue, bareProp } from './layers.mjs';
 import { EMPTY_ONLY, isDrawing } from './to-code.mjs';
 import { topWords, centredInset, centredShift } from './rules.mjs';
 import { atProps } from './from-code-boxes.mjs';
+import { cssWide } from '../shared/web-names.mjs';
+
+// a size taken back to none (inherit takes the parent's, and revert another rule's: each said on its own)
+const UNSIZED = cssWide(['auto', 'none'], ['inherit', 'revert', 'revert-layer']);
 const req = createRequire(import.meta.url);
 
 /* Whether the placed component `m` (the instance `hid`'s, in `anatomy`) has the layer `id` inside it, matched as derive
@@ -182,7 +186,7 @@ export function emptyRuleOf(n, forms, min, within = null) {
     // (rolled back to another origin's or layer's value, which is not weighed here: said, never taken for none)
     if (/^revert(-layer)?$/i.test(last.raw)) { said.push(`${side}: written ${last.raw} while empty, which gives it back to a rule not weighed here: not read`); continue; }
     // (a winner that gives it no size, unset or auto: the box keeps none while empty)
-    if (/^(unset|initial|auto|none)$/i.test(last.raw)) continue;
+    if (UNSIZED(last.raw)) continue;
     const resolved = toPx(resolve(last.raw));
     if (!resolved) said.push(`${side}: written ${last.raw} while empty, which comes to no length here: not read`);
     sides[side] = { raw: last.raw, resolved };
@@ -207,7 +211,8 @@ export function insetsIn(doc, unturnSrc, turnSrc, laidSrc) {
 /* Whether an absolutely placed box's written size leaves it to shrink to fit (css2 §10.3.7): none written, auto or a
    content keyword, or a CSS-wide keyword that takes the size back to auto (a variant's `unset` over the base's length,
    a label that hugs once it floats). Tested by test-from-code.mjs. */
-export const autoSized = (v) => !String(v ?? '').trim() || /^(auto|fit-content|max-content|min-content|unset|initial|revert|revert-layer)$/.test(String(v).trim());
+export const autoSized = (v) => !String(v ?? '').trim() || AUTO_SIZE(v);
+const AUTO_SIZE = cssWide(['auto', 'fit-content', 'max-content', 'min-content'], ['inherit']);
 
 /* Whether the declarations (`pos`, as declared) centre an absolutely placed box on `axis` (horizontal or vertical), as
    CSS states it: its near inset at 50% or round(50%, 1px), or kept off it by a length (rules.mjs centredInset), with a translate of -50% on that axis, on the inline one -50% by the direction's sign (rules.mjs CENTRE_SHIFT) too (the `translate`
@@ -219,9 +224,10 @@ export const autoSized = (v) => !String(v ?? '').trim() || /^(auto|fit-content|m
    nor one at its static position (no inset), which its parent's alignment places and this does not read; and none where
    the physical and logical spellings of an inset or margin both say it, differently: which wins is the cascade's, not
    weighed here. Tested by test-from-code.mjs. */
+const NO_PIN = cssWide(['auto']);
 export function statedCentre(pos, axis) {
   const h = axis === 'horizontal', sv = (v) => String(v ?? '').trim();
-  const set = (v) => !!sv(v) && !/^(auto|unset|initial|inherit|revert|revert-layer)$/.test(sv(v));
+  const set = (v) => !!sv(v) && !NO_PIN(v);
   const words = (v) => sv(v).split(/\s+(?![^(]*\))/).filter(Boolean);
   const iv = words(pos.inset);
   // (the inset shorthand's top, right, bottom, left, as CSS expands one to four values)

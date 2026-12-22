@@ -159,7 +159,7 @@ const registered = () => (SNAP ? [{ label: SNAP_LABEL, name: path.basename(SNAP)
 if (arg('--project') && !projects.projects().list.some((p) => p.name === start)) { console.error(projects.notFound(start)); process.exit(2); }
 if (arg('--project') && SNAP) { console.error('one library per server: --project or --snapshot'); process.exit(2); }
 // the page's own files, read from this folder on each request, so a file added here is served without a restart
-const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css' };
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json' };
 // stock-ui, the toolkit's design system (stock-ui/README.md): its stylesheet and its theme switch, served from where they live
 const STOCK = path.join(HERE, '..', '..', 'stock-ui');
 const fileFor = (url) => {
@@ -168,7 +168,9 @@ const fileFor = (url) => {
   if (url === '/theme.js') return path.join(STOCK, 'theme.js');
   // the toolkit's own modules the page imports beside its own, each the one owner of what it does: the variants drawn as
   // the contract says (component-contract), and a value read as the parity engine reads it (a font weight, a colour, through shared/colour.js)
-  if (['/component-contract/layers.mjs', '/component-contract/css.mjs', '/component-contract/rules.mjs', '/parity/values.mjs', '/parity/schema.mjs' /* rules.mjs's stop positions */, '/shared/colour.js', '/shared/slug.mjs' /* layers.mjs's slug */, '/shared/overrides.mjs' /* layers.mjs's hiddenFromPublishing */].includes(url)) return path.join(HERE, '..', url.slice(1));
+  if (['/component-contract/layers.mjs', '/component-contract/css.mjs', '/component-contract/rules.mjs', '/parity/values.mjs', '/parity/schema.mjs' /* rules.mjs's stop positions */, '/shared/colour.js', '/shared/slug.mjs' /* layers.mjs's slug */, '/shared/overrides.mjs' /* layers.mjs's hiddenFromPublishing */,
+    // the names HTML, ARIA, CSS and a framework keep, and the published lists they are read from
+    '/shared/web-names.mjs', '/shared/framework-names.json', '/ui-check/vendor/html-names.json', '/ui-check/vendor/aria-roles.json', '/component-contract/css-properties.json'].includes(url)) return path.join(HERE, '..', url.slice(1));
   const name = url.slice(1);
   // one name in this folder, never a path out of it, and never the tests
   return /^[a-z-]+\.(html|js|mjs|css)$/.test(name) && !name.startsWith('test-') ? path.join(HERE, name) : null;

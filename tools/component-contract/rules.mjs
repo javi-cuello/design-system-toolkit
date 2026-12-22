@@ -20,6 +20,12 @@ import { splitTop, parseGradient, COLOUR, WEIGHTS, faceWeight, weightName, radia
 export { radialOf };
 import { stopPositions } from '../parity/schema.mjs';
 import { GLYPH_WORDS, GLYPH_BOX, glyphOnly } from './layers.mjs';
+import { CSS_WIDE, cssWide } from '../shared/web-names.mjs';
+
+// a pin, and a size, no longer set: auto, a content keyword, or a CSS-wide keyword that comes to auto (inherit takes the
+// parent's, so it is not one)
+const TAKEN_BACK = cssWide(['auto'], ['inherit']);
+const NO_SIZE = cssWide(['auto', 'fit-content', 'max-content', 'min-content'], ['inherit']);
 
 /* Cleared: an instance that clears its component's colour style, stroke, fill or shadow (fillStyle, border, background, shadow) says
    `none` (derive's cleared), as does a layer inside an opened instance that draws no fill where its component's layer
@@ -756,7 +762,7 @@ export function placeFromCss(own) {
   const all = (word(own.inset).match(/(?:[^\s(]+|\([^)]*\))+/g) || []);
   const [t, r = t, b = t, l = r] = all;
   // (unset, initial and revert at the winning rule are an inset's initial value, auto: a variant's rule taking a pin away)
-  const pick = (...ks) => { for (const k of ks) if (own[k] != null && !/^(auto|unset|initial|revert|revert-layer)$/.test(word(own[k]))) return word(own[k]); return null; };
+  const pick = (...ks) => { for (const k of ks) if (own[k] != null && !TAKEN_BACK(own[k])) return word(own[k]); return null; };
   const sizes = [word(own['inline-size'] ?? own.width), word(own['block-size'] ?? own.height)];
   // the shift back: translate, or a transform's translate(), translate3d(), translateX() or translateY()
   const tf = word(own.transform), one = (f) => (tf.match(new RegExp(`${f}\\(([^)]*)\\)`)) || [])[1];
@@ -771,7 +777,7 @@ export function placeFromCss(own) {
     // both edges and a size of its own is over-constrained: the far inset gives way (css2 §10.3.7, §10.6.4), unless
     // auto margins centre it, which the caller measures
     // (a size a variant takes back, unset or initial, is auto: no size of its own, as pick reads an inset)
-    if (n != null && f != null && sizes[i] && !/^(auto|fit-content|max-content|min-content|unset|initial|revert|revert-layer)$/.test(sizes[i])) return { to: 'min', near: n };
+    if (n != null && f != null && sizes[i] && !NO_SIZE(sizes[i])) return { to: 'min', near: n };
     if (n != null && f != null) return { to: 'stretch', near: n, far: f };
     if (f != null) return { to: 'max', far: f };
     return { to: 'min', ...(n != null && { near: n }) };
@@ -1092,10 +1098,11 @@ export function spillingParts(n, t, seen = new Set(), cut = 0) {
    css-transforms 1 and 2 on transform, translate, rotate, scale; filter-effects on filter and backdrop-filter;
    compositing on isolation and mix-blend-mode; css-will-change). `get` gives a property's value by its CSS name: a
    computed style's (from-code stackOf) or the declarations to-code writes (restacked), one rule for both. Runs in the
-   page as well (passed as source). */
-export function liftsAlone(get) {
+   page as well (passed as liftsAloneSource, CSS's own words written into it). */
+export const liftsAloneSource = () => `(get) => (${liftsAlone})(get, ${JSON.stringify(CSS_WIDE)})`;
+export function liftsAlone(get, wide = CSS_WIDE) {
   const v = (p) => String(get(p) ?? '').trim();
-  const said = (p, none) => { const x = v(p); return x !== '' && !none.includes(x) && !/^(initial|unset|inherit|revert|revert-layer)$/.test(x); };
+  const said = (p, none) => { const x = v(p); return x !== '' && !none.includes(x) && !wide.includes(x.toLowerCase()); };
   const o = v('opacity');
   return /^(relative|sticky)$/.test(v('position')) || (said('opacity', []) && !(Number.isFinite(+o) && +o >= 1))
     || ['transform', 'translate', 'rotate', 'scale', 'filter', 'backdrop-filter'].some((p) => said(p, ['none'])) || said('isolation', ['auto']) || said('mix-blend-mode', ['normal'])

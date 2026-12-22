@@ -11,6 +11,7 @@ import { compareNames } from '../shared/output.mjs';
 import { isDeepStrictEqual } from 'node:util';
 import { clearValue, atProps, nameInside, changedPaths, variantDefaults, expand, NONE, assistsOf, sameColour } from './from-code-boxes.mjs';
 import { keepsName, unsetBy } from './from-code-props.mjs';
+import { CSS_WIDE } from '../shared/web-names.mjs';
 const req = createRequire(import.meta.url);
 
 /* Whether a computed box-shadow draws no shadow: none, or only the rings a stroke is drawn in (each layer unblurred, as
@@ -490,9 +491,9 @@ export function elementOfLayer(q, id, kind, rootRe, others) {
    written offset is the one that computed. Tested by test-from-code.mjs. */
 /* A length as written (a calc, a custom property) resolved at an element, in px, through a property Chrome does not
    snap (a text indent, a length alone, on a hidden child no stylesheet names, with the element's font, which inherits its
-   custom properties); null where it is no length there, or a CSS-wide keyword (which would resolve against the wrong property).
-   Runs in the page. Tested by test-from-code.mjs. */
-export const lengthAt = ([sel, val]) => { const n = document.querySelector(sel); if (!n || /^(inherit|initial|unset|revert|revert-layer)$/i.test(String(val).trim())) return null; const t = document.createElement('x-length'); t.style.cssText = 'position:absolute;visibility:hidden;font:inherit'; t.style.textIndent = val; if (!t.style.textIndent) return null; n.appendChild(t); const m = parseFloat(getComputedStyle(t).textIndent); t.remove(); return Number.isFinite(m) ? m : null; };
+   custom properties); null where it is no length there, or a CSS-wide keyword (`wide`, web-names.mjs's CSS_WIDE: one
+   would resolve against the wrong property). Runs in the page, so the words are handed in. Tested by test-from-code.mjs. */
+export const lengthAt = ([sel, val, wide]) => { const n = document.querySelector(sel); if (!n || wide.includes(String(val).trim().toLowerCase())) return null; const t = document.createElement('x-length'); t.style.cssText = 'position:absolute;visibility:hidden;font:inherit'; t.style.textIndent = val; if (!t.style.textIndent) return null; n.appendChild(t); const m = parseFloat(getComputedStyle(t).textIndent); t.remove(); return Number.isFinite(m) ? m : null; };
 export const snappedOffset = (v) => (v === 0 ? 0 : Math.sign(v) * (Math.abs(v) < 1 ? 1 : Math.floor(Math.abs(v))));
 /* A line's square cap as css.mjs draws it: a box with a border on one side only (`bw`, top, right, bottom, left, px)
    shadowed in that border's colour by half its width along the line each way, no blur or spread, not inset (a border
@@ -835,8 +836,9 @@ export function styleFor(t, styles, designed = null) {
    case, decoration). A line an ancestor draws is drawn on the text and not in its own computed value (decoration is
    not inherited): propagated to what is in the flow, a flex item too, never to what is out of it or inside an atomic
    inline (CSS Text Decoration 3 §2), so each ancestor's is taken up to the first such box. Runs in the page, so it
-   names nothing outside itself. */
-export function textTypeOf(n, s, WEIGHT) {
+   names nothing outside itself: it is handed in as textTypeSource, CSS's own words written into it. */
+export const textTypeSource = () => `(n, s, W) => (${textTypeOf})(n, s, W, ${JSON.stringify(CSS_WIDE)})`;
+export function textTypeOf(n, s, WEIGHT, wide = CSS_WIDE) {
   const px = (v) => +(+parseFloat(v) || 0).toFixed(2);
   const lines = new Set();
   for (let at = n, c = s; ;) {
@@ -863,7 +865,7 @@ export function textTypeOf(n, s, WEIGHT) {
     } };
     for (const sh of n.ownerDocument.styleSheets) { try { visit(sh.cssRules); } catch { /* another origin's */ } }
   }
-  if (hang && !/^(none|unset|initial|revert|revert-layer|inherit)$/.test(hang)) (face || (face = {})).hangingPunctuation = true;
+  if (hang && hang !== 'none' && !wide.includes(hang.toLowerCase())) (face || (face = {})).hangingPunctuation = true;
   // (the spacing between words drawn one block per paragraph, to-markup's data-paragraph: the row gap of the grid they
   // are laid out in, css.mjs's, which it computes whatever its paragraphs, one or several)
   const blocks = [...n.children].flatMap((x) => (x.hasAttribute('data-words') ? [...x.children] : [x])).some((x) => x.hasAttribute('data-paragraph'));

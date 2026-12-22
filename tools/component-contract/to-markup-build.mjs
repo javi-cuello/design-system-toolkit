@@ -4,7 +4,8 @@ import { HOUSE, namer, partsOf, pointerWordsOf, pointerWithOf, heldOf, entryOf, 
 import { roundPaths } from './rules.mjs';
 import { stacked, placedOf, partName, variantDefaults, expand, foreignOpened, swapIn, bareProp } from './layers.mjs';
 import { IDENT } from '../shared/prop-attr.mjs';
-import { JS, opened, propsOf, callerNamesOf, phrasing, unsaidOf, pointerWords, MODES, wholeIn, isSelf, emptyShape, at, ownIconDrawn, swapKeysOf, FOREIGN_ATTRS, ICONS, atProps, asPlaced, placedFolder, unexposed, overrideHost, titlePartOf, iconOnlyOf, DISABLES } from './to-markup-props.mjs';
+import { takes, clashSaid } from '../shared/web-names.mjs';
+import { JS, opened, propsOf, callerNamesOf, phrasing, unsaidOf, pointerWords, MODES, wholeIn, isSelf, emptyShape, at, ownIconDrawn, swapKeysOf, FOREIGN_ATTRS, ICONS, atProps, asPlaced, placedFolder, unexposed, overrideHost, titlePartOf, iconOnlyOf } from './to-markup-props.mjs';
 import { inOrder, detachedHost, insideOf, conditionOf, kindIn, redrawnAsShape, keyOfSwap, unkeyedWhy, keysStated } from './to-markup-insides.mjs';
 import { atCopyOf, fnOf } from './to-markup-write.mjs';
 const str = JSON.stringify;
@@ -753,7 +754,7 @@ export function build(c, folder, { naming, library = {}, jsx, lang = JS, setting
   if (dis && control && !role) own.push(['disabled', { code: ref(dis.name), bool: true }]);
   // (an element HTML gives no disabled: the state is the attribute its sheet keys on, propsOf, and what else it takes no
   // source states, so it is said)
-  const undisabled = control && !DISABLES.has(controlOf(c)) && props.find((x) => x.attr && x.key === disabledKey(c, settings));
+  const undisabled = control && !takes(controlOf(c), 'disabled') && props.find((x) => x.attr && x.key === disabledKey(c, settings));
   if (undisabled) gaps.push(`${undisabled.name}: HTML gives ${/^[aeiou]/.test(control) ? 'an' : 'a'} <${control}> no disabled attribute, so only the look is drawn and nothing announces it: ${control === 'a' ? 'a disabled link drops its href, takes role="link" and says aria-disabled="true" (code-standard rule 62), its href the caller\'s' : 'frontend-build\'s to say what it is there'}`);
   // (its accessible name, its caller's (figma-standard rule 40): the control's aria-label, a caller's own aria-label where
   // none is given (the snippet takes it from $attrs, toSnippet), left out where neither is)
@@ -786,7 +787,7 @@ export function build(c, folder, { naming, library = {}, jsx, lang = JS, setting
   else if (control === 'textarea') gaps.push(`its text entry: audit-settings variants.textEntry names no texts for it; ${held}`);
   for (const x of props) if (x.type === 'event') gaps.push(`${x.name}: when it fires, frontend-build's to wire (taken here, so it reaches no element)`);
   for (const x of props) if (x.type === 'number') gaps.push(`${x.name}: what the number does`);
-  for (const x of props.filter((y) => y.renamed)) gaps.push(x.callerName ? `${x.name}: Figma's ${x.p.figma || x.renamed} shares its name with the accessible name its caller gives (figma-standard rule 40), so it is ${x.name} here` : `${x.name}: Figma's ${x.p.figma || x.renamed} is an HTML attribute's name, so it is ${x.name} here; name it for what it means`);
+  for (const x of props.filter((y) => y.renamed)) gaps.push(x.callerName ? `${x.name}: Figma's ${x.p.figma || x.renamed} shares its name with the accessible name its caller gives (figma-standard rule 40), so it is ${x.name} here` : `${x.name}: Figma's ${x.p.figma || x.renamed} is ${clashSaid(x.clash)}, so it is ${x.name} here; name it for what it means`);
   // (a snippet's caller is made to give no name by any type: each said, as what it does no design says)
   if (lang.php) for (const x of names) gaps.push(`${x.name}: ${x.part ? `${partName(x.part)}'s accessible name, passed down as its ${x.passes}` : 'its accessible name, its caller\'s to give'} (figma-standard rule 40); nothing here requires it`);
   // (a group named by its visible title: aria-labelledby that part, by an id each drawing makes its own (`titleId`: dom.js

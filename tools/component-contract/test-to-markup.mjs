@@ -12,6 +12,8 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { toReact, toElement, toSnippet, toGallery, toParity, toStories, partsOf, propsOf, filesFor, namingFault, partSelector, storyIdOf, storybookOf, BANNER, DOM, unexposed, swapKeysOf, insideOf, glyphKeys, ringKeys, unsaidOf, unsaidIn, requiredIn, givenOf, swappedIn, keysStated, ORIGINS, originsOf } from './to-markup.mjs';
+import { elementsOf, PHP } from './to-markup-props.mjs';
+import { clashSaid } from '../shared/web-names.mjs';
 import { siteFiles } from './site.mjs';
 import { autoLined, autoLinedLibrary, autoLines } from './line-box.mjs';
 import { face, wrap } from './fixtures/face.mjs';
@@ -1240,13 +1242,13 @@ ok('a part a pointer state draws again is read without fault', /ds-tile-button__
 }
 {
   // a Figma boolean New or Default is camel-cased into a word JavaScript keeps; a rename lands on no prop's own name
-  const words = { component: 'W', props: { new: { type: 'boolean', default: false, figma: 'New' }, default: { type: 'boolean', default: true, figma: 'Default' }, type: { type: 'string', default: 'a', figma: 'Type', sets: ['t'] }, typeOption: { type: 'string', default: 'b', figma: 'Type option', sets: ['u'] }, onPress: { type: 'event' } },
+  const words = { component: 'W', props: { new: { type: 'boolean', default: false, figma: 'New' }, default: { type: 'boolean', default: true, figma: 'Default' }, title: { type: 'string', default: 'a', figma: 'Title', sets: ['t'] }, titleOption: { type: 'string', default: 'b', figma: 'Title option', sets: ['u'] }, onPress: { type: 'event' } },
     anatomy: { root: { kind: 'container' }, t: { kind: 'text', parent: 'root' }, u: { kind: 'text', parent: 'root' } } };
   const f = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'to-markup-words-')), 'w.mjs');
   fs.writeFileSync(f, toElement(words, 'w', { naming: ELEMENT, library: {} }));
   let parsed = true; try { execFileSync(process.execPath, ['--check', f], { stdio: 'pipe' }); } catch { parsed = false; }
   const r = toReact(words, 'w', { naming: CLASS, library: {} });
-  ok('a prop named as a word JavaScript keeps has that name to its caller, bound under another; one named as another prop\'s renamed name still parses', parsed && /new: new_ = false, default: default_ = true/.test(r) && /^  new\?: boolean;$/m.test(r) && /data-default=\{String\(default_\)\}/.test(r) && !/newOption|defaultOption/.test(r) && /typeOption2/.test(r));
+  ok('a prop named as a word JavaScript keeps has that name to its caller, bound under another; one named as another prop\'s renamed name still parses', parsed && /new: new_ = false, default: default_ = true/.test(r) && /^  new\?: boolean;$/m.test(r) && /data-default=\{String\(default_\)\}/.test(r) && !/newOption|defaultOption/.test(r) && /titleOption2/.test(r));
   const php = toSnippet(words, 'w', { naming: KIRBY, library: {} });
   ok('Kirby: a word JavaScript keeps is a variable\'s name like any other', /\$new = \$new \?\? false;/.test(php) && /\$default = \$default \?\? true;/.test(php));
   ok('an event the DOM does not know (onPress) is the component\'s own, a gap, never a listener', /frontend-build: onPress: when it fires/.test(r));
@@ -1258,6 +1260,33 @@ ok('a custom element with no hyphen in its name is refused (HTML: a valid custom
 // (2026-12-17: no longer thrown, which stopped a whole leg at one component: said as unusable-name, never written)
 { const x = { component: 'X', props: { 'a}b': { type: 'string' } }, anatomy: { root: { kind: 'container' } } };
   ok('a prop whose name code cannot use is never written into code: no argument, said as unusable-name', propsOf(x).length === 0 && unsaidOf(x).some((u) => u.kind === 'unusable-name' && u.at === 'props.a}b')); }
+
+/* ── a prop's name is its source's, but for a clash with the element it reaches (code-standard rule 9) ── */
+{
+  const words = ['type', 'title', 'size', 'readOnly', 'tone', 'key', 'page', 'align', 'aria-label'];
+  const prop = (k) => ({ type: 'enum', values: ['a', 'b'], default: 'a', figma: k });
+  const made = (elements = {}, extra = {}) => PROJECTS.recordSettings({ component: 'It', props: Object.fromEntries(words.filter((k) => !k.includes('-')).map((k) => [k, prop(k)])), anatomy: { root: { kind: 'container' }, box: { kind: 'container', parent: 'root' } }, ...extra }, { ...HOUSE, elements });
+  const renamed = (c, lang) => propsOf(c, {}, lang).filter((x) => x.renamed).map((x) => `${x.name}: ${clashSaid(x.clash)}`);
+  ok('a box: type and size keep their names, title gives way to the title every element takes, and what it clashes with is recorded',
+    renamed(made()).join() === "titleOption: HTML's title on <div>,keyOption: React's key on <div>,alignOption: HTML's align on <div>", renamed(made()).join());
+  ok('a button: type gives way too, being the button\'s own; size and readOnly, an input\'s, stay',
+    renamed(made({ It: 'button' })).join() === "typeOption: HTML's type on <button>,titleOption: HTML's title on <button>,keyOption: React's key on <button>", renamed(made({ It: 'button' })).join());
+  ok('Kirby: its own page gives way, React\'s key does not', renamed(made(), PHP).join() === "titleOption: HTML's title on <div>,pageOption: Kirby's page on <div>,alignOption: HTML's align on <div>", renamed(made(), PHP).join());
+  // an option is drawn as a div in its role, so what a <div> takes counts, not an <option>'s
+  ok('an option, drawn as a div in its role, clashes with what a div takes', elementsOf(made({ It: 'option' })).join() === 'div');
+  // a text entry is a box and its input: a clash on either counts; the prop that is the input's own attribute is it
+  const entry = PROJECTS.recordSettings({ component: 'Ask', props: { placeholder: { type: 'string', figma: 'Placeholder', sets: ['placeholder'] }, value: { type: 'string', figma: 'Value', sets: ['value'] }, filled: { type: 'boolean', default: false, figma: 'Filled', axis: true } },
+    anatomy: { root: { kind: 'container' }, placeholder: { kind: 'text', parent: 'root', content: 'Search' } }, variants: [{ when: { filled: true }, add: { value: { kind: 'text', parent: 'root', content: 'Ada' } }, remove: ['placeholder'] }] }, { ...HOUSE, textEntry: { placeholder: 'Placeholder', value: 'Value' } }), els = elementsOf(entry), own = propsOf(entry, {});
+  ok('a text entry reaches its input and its box: a name either keeps is a clash, and the prop that sets the input\'s own placeholder keeps that name',
+    els.length === 2 && els.includes('div') && propsOf({ ...entry, props: { ...entry.props, size: prop('Size') } }, {}).some((x) => x.name === 'sizeOption' && x.clash.on === els[0])
+    && ['placeholder', 'value'].every((k) => own.some((x) => x.name === k)) && !own.some((x) => x.renamed), JSON.stringify([els, own.map((x) => x.name)]));
+  // where the contract is the source its own name stands, whatever the design calls the prop; where Figma is, the name it was read with
+  const said = made({}, { props: { emphasis: { ...prop('Type') }, title: { ...prop('Heading') } } });
+  ok('the contract\'s own name stands over Figma\'s for it, and a clash is judged on the name code would write, under either source',
+    ['contract', 'figma'].every((source) => propsOf(said, Object.defineProperty({}, 'source', { value: source })).map((x) => x.name).join() === 'emphasis,titleOption'));
+  const r = toReact(made({ It: 'button' }), 'it', { naming: CLASS, library: {}, settings: { ...HOUSE, elements: { It: 'button' } } });
+  ok('the rename is said in the file with the element and what the name clashes with', /frontend-build: typeOption: Figma's type is HTML's type on <button>, so it is typeOption here/.test(r), (r.match(/frontend-build: typeOption.*/) || [])[0]);
+}
 
 /* ── a contract written to break it: words that are code, a text entry ── */
 const EVIL = '</span>{boom}${x}`<img src=x onerror="window.__xss=1">\'"';
@@ -1477,8 +1506,8 @@ ok('and to-code styles that input and its placeholder by the same selectors: the
     anatomy: { root: { kind: 'container', layout: { direction: 'row' } }, label: { kind: 'text', parent: 'root', order: 0, content: 'One' } }, variants: [] }, { ...HOUSE, elements: { 'Menu item': 'option' }, checkedAxis: 'Selected' });
   const el = toElement(item, 'menu-item', { naming: ELEMENT }), php = toSnippet(item, 'menu-item', { naming: KIRBY }), r = toReact(item, 'menu-item', { naming: CLASS, stylesheet: '../styles/menu-item.css' });
   ok('an <option> the markup holds outside a select is drawn as <div role="option">, never an <option>', !/<option\b|h\("option"/.test(el + php + r) && /h\("div", \{ \.\.\.rest, role: "option"/.test(el) && /<div role="option"/.test(php) && /<div [^>]*role="option"/.test(r) && /ComponentPropsWithRef<"div">/.test(r), [el, php, r].join('\n'));
-  ok('…its selected state aria-selected, its disabled aria-disabled, no button type; selected still the host\'s attribute',
-    /"aria-selected": selected \? "true" : "false"/.test(el) && /"aria-disabled": \(disabled\) \? 'true' : null/.test(el) && !/\btype\b/.test(el) && /h\("ds-menu-item", \{ \.\.\.host, selected: String\(selected\) \}/.test(el)
+  ok('…its selected state aria-selected, its disabled aria-disabled, no button type; selected on the host too, as data-selected, HTML having an attribute of that name (code-standard rule 10)',
+    /"aria-selected": selected \? "true" : "false"/.test(el) && /"aria-disabled": \(disabled\) \? 'true' : null/.test(el) && !/\btype\b/.test(el) && /h\("ds-menu-item", \{ \.\.\.host, "data-selected": String\(selected\) \}/.test(el)
     && /aria-selected="<\?= esc\(\$selected \? 'true' : 'false', 'attr'\) \?>"/.test(php) && /\$disabled \? ' aria-disabled="true"' : ''/.test(php) && !/\$type/.test(php)
     && /aria-selected=\{selected \? "true" : "false"\}/.test(r) && /aria-disabled=\{disabled \|\| undefined\}/.test(r) && !/type = "button"/.test(r), [el, php, r].join('\n'));
   const n = namer('menu-item', ELEMENT), dis = condition(item, n, 'disabled', true);
@@ -1984,7 +2013,7 @@ else {
     await show('button', { label: EVIL });
     // covers markup: button
     ok('words given it are text, never markup: nothing they say is parsed or run', await tab.evaluate(`!document.querySelector('#stage img') && !window.__xss && document.querySelector('ds-button [data-part="label"]').textContent === ${JSON.stringify(EVIL)}`));
-    await tab.evaluate(`document.getElementById('stage').replaceChildren(window.R['contact-card']({ nameOption: ${JSON.stringify(EVIL)} }))`);
+    await tab.evaluate(`document.getElementById('stage').replaceChildren(window.R['contact-card']({ name: ${JSON.stringify(EVIL)} }))`);
     ok('and so in a component that places others', await tab.evaluate(`!document.querySelector('#stage img') && document.querySelector('#stage').textContent.includes(${JSON.stringify(EVIL)})`));
 
     { // a layer drawn into a placed component's part (another library's tile swapped into its slot), its glyph pinned

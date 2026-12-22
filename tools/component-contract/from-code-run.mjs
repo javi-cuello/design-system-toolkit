@@ -17,6 +17,7 @@ import { instanceInsides, codeKeys, holderOf, keepsRoom, huggedRoom, insetsStret
 import { zeroTokens, delta, figmaNamesOf, asFigma, addedIn, cacheSaid } from './from-code-figma.mjs';
 import { openSource, slotsDrawn } from './from-code-sources.mjs';
 import { restOf, stateProp, EMPTY_FORMS, BOUND_CSS, emptyRuleOf, insetsIn, unturn, passedSwaps, swapLayerOf, placedLayoutOf, unplacedIn } from './from-code-places.mjs';
+import { CSS_WIDE } from '../shared/web-names.mjs';
 import { walkPage, readSizes } from './from-code-page.mjs';
 import { refusalLine, readPaint, compareWithDesign, takeDesignNames, secondsStale } from './from-code-paint.mjs';
 const TOOLKIT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
@@ -366,7 +367,7 @@ export async function main() {
       // negative one, a stroke across or inside the edge: a positive half pixel stays as computed)
       for (const e of raw) for (const o of [e.outline, e.ownOutline]) if (o && !o.after && o.offset + (o.auto || 0) < 0 && Number.isInteger(o.offset)) {
         const said = await authoredWidth(L.tab, styledAt(e.id), 'outline-offset', { raw: true, cache: styles });
-        const v = said && (/^-?(?:\d+(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d+)?px$/.test(said.trim()) ? parseFloat(said) : await call(L.tab, lengthAt, [styledAt(e.id), said]));
+        const v = said && (/^-?(?:\d+(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d+)?px$/.test(said.trim()) ? parseFloat(said) : await call(L.tab, lengthAt, [styledAt(e.id), said, CSS_WIDE]));
         if (typeof v === 'number' && Number.isFinite(v) && snappedOffset(v) === o.offset + (o.auto || 0)) o.offset = v - (o.auto || 0);
       }
       // a box the code sizes itself (height: 24px, a minimum), which a hug would lose: the cascade's own value,

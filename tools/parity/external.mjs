@@ -42,6 +42,7 @@ import { displayName } from '../shared/names.js';
 import { writeReport } from '../shared/output.mjs';
 import { shadowOrder, parseColour, figmaWeight, insetStroke, insetStrokeVars, splitTop, sideWinner, shorthandOf } from './values.mjs';
 import { probeSource } from './probe.mjs';
+import { cssWide } from '../shared/web-names.mjs';
 import { lockfiles } from './session.mjs';
 import { pseudoClasses, pseudoName, settingsOfContract } from '../component-contract/to-code.mjs';
 import { ReadStopped } from './hosts.mjs';
@@ -1039,8 +1040,8 @@ export async function authoredWidth(tab, selector, property, { raw = false, cach
    writes none, as a property inherits (§7.2), for any other the initial value, none written. A custom property inherits
    (CSS Variables 1 §2). `unset` is `inherit` for an inherited property (§7.3.3), and `revert` (and `revert-layer`,
    taken as revert) is too where no user agent or user rule writes it (§7.3.4), as is assumed here. */
-const INHERIT = /^\s*inherit\s*$/i, INHERIT_INHERITED = /^\s*(inherit|unset|revert|revert-layer)\s*$/i;
-const takesParent = (v, property) => (INHERITED_CSS.test(property) ? INHERIT_INHERITED : INHERIT).test(v);
+const HANDS_ON = cssWide([], ['initial']);
+const takesParent = (v, property) => (INHERITED_CSS.test(property) ? HANDS_ON(v) : /^\s*inherit\s*$/i.test(v));
 export const INHERITED_CSS = /^(--[\w-]+|color|color-scheme|color-interpolation(-filters)?|font(-[\w-]+)?|line-height|line-break|letter-spacing|word-spacing|word-wrap|text-(align|align-all|align-last|indent|transform|shadow|rendering|wrap|wrap-mode|wrap-style|orientation|justify|combine-upright|underline-position|underline-offset|decoration-skip-ink|emphasis(-[\w-]+)?|size-adjust|spacing-trim|autospace|anchor)|white-space(-collapse)?|hanging-punctuation|direction|visibility|cursor|pointer-events|writing-mode|hyphens|hyphenate-[\w-]+|overflow-wrap|word-break|tab-size|caret-color|caret-shape|accent-color|forced-color-adjust|print-color-adjust|image-rendering|image-orientation|list-style(-[\w-]+)?|quotes|border-collapse|border-spacing|caption-side|empty-cells|orphans|widows|ruby-(position|align)|math-(depth|style|shift)|fill(-[\w-]+)?|stroke(-[\w-]+)?|marker(-start|-mid|-end)?|paint-order|clip-rule|shape-rendering|dominant-baseline|-webkit-text-[\w-]+)$/;
 /* A side's physical longhand (top, margin-right) for its logical one by direction, horizontal writing assumed
    (inset-inline-end is right left to right; CSS Logical Properties 1 §4, https://www.w3.org/TR/css-logical-1/#box). */
@@ -1297,7 +1298,6 @@ const outsideVars = (v) => { let out = '', d = 0; for (let i = 0; i < v.length; 
 // a CSS-wide keyword that hands a value on to the parent's: on color, and on a custom property (which inherits)
 // (Limit: revert-layer is taken as revert, the parent's value; where an earlier cascade layer sets the property, that
 // layer's value would win, and it is not read)
-const PASS = /^\s*(inherit|unset|revert|revert-layer)\s*$/i;
 /* Where a custom property `name` is set for an element, `levels` its styles and then each ancestor's (varChain's): the
    value and the level it is set at, the nearest that sets it, one set to inherit, unset or revert passing to its parent's
    (a custom property inherits). Null where none sets it or it is set to initial (the guaranteed-invalid value): a var()
@@ -1306,7 +1306,7 @@ const PASS = /^\s*(inherit|unset|revert|revert-layer)\s*$/i;
 export function customProperty(levels, name) {
   for (let at = 0; at < levels.length; at++) {
     const value = winning(levels[at], name, { raw: true });
-    if (value == null || PASS.test(value)) continue;
+    if (value == null || HANDS_ON(value)) continue;
     return /^\s*initial\s*$/i.test(value) ? null : { value, at };
   }
   return null;
@@ -1377,7 +1377,7 @@ export function saysCurrentColor(levels, property, { own = false } = {}) {
   const resolve = (v, i, depth) => {
     if (v == null || depth > 8) return false;
     if (KEY.test(v)) return 'key';
-    if (PASS.test(v)) return depth ? false : 'pass';
+    if (HANDS_ON(v)) return depth ? false : 'pass';
     const m = /^\s*var\(\s*(--[\w-]+)\s*(?:,([\s\S]*))?\)\s*$/.exec(v);
     if (!m) return false;
     const set = customProperty(L0.slice(i), m[1]);
@@ -1405,7 +1405,7 @@ export function paintsCurrentColor(levels, box) {
   const own = (levels || [])[0] || [];
   const background = winning(own, BACKGROUND, { raw: true }), colour = winning(own, 'color', { raw: true });
   if (background != null && !saysCurrentColor(levels, 'background')) return false;
-  return colour != null && !PASS.test(colour) ? saysCurrentColor(levels, 'color', { own: true }) : background != null;
+  return colour != null && !HANDS_ON(colour) ? saysCurrentColor(levels, 'color', { own: true }) : background != null;
 }
 /* paintsCurrentColor over the page's matched styles of the element at `selector`. */
 export async function authoredPaintKeyword(tab, selector, box, cache = null) {

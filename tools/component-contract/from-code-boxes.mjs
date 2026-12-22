@@ -11,6 +11,7 @@ import { importClosure } from '../shared/import-closure.mjs';
 import { createHash } from 'node:crypto';
 import { saidGlyph } from './from-code-props.mjs';
 import { governedReading } from './from-code-sources.mjs';
+import { cssWide } from '../shared/web-names.mjs';
 const req = createRequire(import.meta.url);
 
 // what a placement is read from: the element's own position, insets and shift
@@ -783,7 +784,8 @@ export const glyphKeywordByDesign = (self, glyphs, e) => !!self && saidGlyph(gly
 /* Whether a mark's authored color or fill (`v`) is a colour of its own: a reset that hands the colour on (currentColor,
    inherit, unset, revert), or a stroke icon's fill: none, sets none; `initial` does (CanvasText for color, black for
    fill: CSS Color 4 §7, SVG 2 fill's initial value). Tested by test-from-code.mjs. */
-export const setsColour = (v) => v != null && !/^\s*(currentcolor|inherit|unset|revert|revert-layer|none|transparent)\s*$/i.test(v);
+export const setsColour = (v) => v != null && !HANDED_ON(v);
+const HANDED_ON = cssWide(['currentcolor', 'none', 'transparent'], ['initial']);
 /* Whether the colour read on a mark (`id`, a placed icon drawn as one element) is CSS's currentColor: where the code sets
    no colour on the mark of its own (`own` false), the part is a mark (`isMark`: a plain svg glyph with no colour rule is
    not), the mark's own paint (its fill, or the background of a mark drawn as a masked box), followed up its var chain,

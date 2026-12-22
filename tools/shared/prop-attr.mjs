@@ -13,16 +13,14 @@
  * A name is a Figma property's or a contract key's: a contract key is the
  * Figma name camelCased, and both give the same words.
  */
-// an HTML or ARIA attribute a prop must not be spelt as on a custom element (code-standard rules 9 and 10)
-// (HTML's global attributes among them: a `style` prop on the host would be its inline style)
-export const TAKEN = new Set(['role', 'align', 'valign', 'hidden', 'disabled', 'title', 'lang', 'width', 'height', 'border', 'bgcolor', 'size',
-  'style', 'class', 'id', 'slot', 'dir', 'name', 'is', 'part', 'tabindex', 'inert', 'popover', 'draggable', 'translate', 'autofocus', 'nonce', 'accesskey', 'spellcheck', 'contenteditable', 'enterkeyhint', 'inputmode', 'autocapitalize', 'exportparts', 'itemprop']);
+import { isAttribute } from './web-names.mjs';
 
-// and every ARIA attribute (aria-*: https://w3c.github.io/aria/#state_prop_def), which a prop spelt so would set or
+// a prop is never spelt on a custom element as an attribute HTML has on any element (code-standard rules 9 and 10): the
+// names are web-names.mjs's, from the published list; and every ARIA attribute (aria-*: https://w3c.github.io/aria/#state_prop_def), which a prop spelt so would set or
 // collide with (a component's own aria-label beside a prop Aria label). An event handler content attribute is `on` and
 // an event's name in one word (https://html.spec.whatwg.org/multipage/webappapis.html#event-handler-content-attributes):
 // a prop's words are hyphenated wherever its name has two (onClick is on-click), so only a one-word name could be one,
-// and `on` begins words that are none (one, online, only): such a name is said by no rule here, only by the list HTML keeps
+// and `on` begins words that are none (one, online, only): such a name is said by no rule here
 const OWNED = /^aria-./;
 // a prop key code can use as an argument's name: ASCII, as attrWords keeps ASCII words only (a key that fails it is no
 // argument, to-markup's unusable-name gap, and no rule of to-code's is written for it)
@@ -36,5 +34,5 @@ export const attrWords = (name) => String(name).replace(/([a-z0-9])([A-Z])/g, '$
 export function propAttr(name, naming) {
   const w = attrWords(name);
   if (!naming) return w;
-  return naming.kind === 'element' && !TAKEN.has(w) && !OWNED.test(w) ? w : `data-${w}`;
+  return naming.kind === 'element' && !isAttribute(w) && !OWNED.test(w) ? w : `data-${w}`;
 }

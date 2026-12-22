@@ -3,10 +3,11 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
-import { partsOf, controlOf, unsaidSettings, HOUSE, entryOf, disabledKey, pseudoClasses, combinations, pointerAt, isDrawing, MARKUP_BANNER as BANNER } from './to-code.mjs';
+import { partsOf, controlOf, boundRoleOf, unsaidSettings, HOUSE, entryOf, disabledKey, pseudoClasses, combinations, pointerAt, isDrawing, MARKUP_BANNER as BANNER } from './to-code.mjs';
 import { typeOfValue, PARAGRAPH_BREAK } from './rules.mjs';
 import { openForeign, camel, placedOf, partName, swapIn, bareProp, argId, expand, swapsOf, variantDefaults, everyLayer } from './layers.mjs';
 import { IDENT } from '../shared/prop-attr.mjs';
+import { clashOf, takes } from '../shared/web-names.mjs';
 import { slotPartOf, swapOf, slotParts, sampled, keyOfSwap, heldByKey, unkeyedWhy } from './to-markup-insides.mjs';
 import { snippetBase } from './to-markup-write.mjs';
 // (another library's instance whose insides the contract records is drawn open, its layers this component's own:
@@ -24,16 +25,18 @@ export const FRAMEWORKS = ['react', 'web-components', 'kirby'];
 // component is a custom element, its parts by data-part
 export const NAMING = { react: 'class', 'web-components': 'element', kirby: 'element' };
 /* How the tree spells a prop and a literal: JavaScript's, or a PHP snippet's (a variable, a single-quoted string that
-   nothing in it is read in), with the names a Kirby snippet is handed already (kirby, site, page, slot, slots) and the
-   ones it binds itself taken. */
+   nothing in it is read in), with the names each one's framework keeps and the ones the
+   generated function binds itself. */
 export const phpStr = (s) => `'${String(s).replace(/[\\']/g, (m) => `\\${m}`)}'`;
 // the names the generated JavaScript binds itself, and whether a prop's name can be one: a prop called one of them, or a
 // word JavaScript keeps (New, Default), has that name to its caller and is bound in the function under another (name_)
 const BOUND = new Set(['rest', 'cx', 'h', 'String', 'undefined']);
 const binds = (n) => { try { new Function(`"use strict"; return async (${n}) => {};`); return true; } catch { return false; } };
 const localOf = (n) => (BOUND.has(n) || !binds(n) ? `${n}_` : n);
-export const JS = { ref: localOf, str, taken: new Set() };
-export const PHP = { ref: (n) => `$${n}`, str: phpStr, php: true, taken: new Set(['kirby', 'site', 'page', 'slot', 'slots', 'attrs', 'host', 'restAttrs', 'hostAttrs', 'GLOBALS']) };
+// (`framework`: the one whose kept names a prop gives way to, web-names.mjs; the web component's markup takes React's, so
+// a prop has one name in both. `own`: the names the generated function takes beside its props)
+export const JS = { ref: localOf, str, framework: 'react', own: new Set(['host']) };
+export const PHP = { ref: (n) => `$${n}`, str: phpStr, php: true, framework: 'kirby', own: new Set(['attrs', 'host', 'restAttrs', 'hostAttrs', 'GLOBALS']) };
 export const cap = (s) => camel(s).replace(/^./, (x) => x.toUpperCase());
 // a name code can use: a component's, from its words (one that starts with a digit is given a letter)
 export const pascal = (s) => { const p = cap(s); return /^[A-Za-z_$]/.test(p) ? p : `C${p}`; };
@@ -401,11 +404,25 @@ const busyIn = (settings) => {
   const said = new Set((typeof b === 'string' ? [b] : b).map(wordKey).filter(Boolean));
   return (v) => { const k = wordKey(v); return !!k && said.has(k); };
 };
-// a prop spelt as an HTML or ARIA attribute says something else to a reader and to the element it reaches
-// (code-standard rules 9 and 10), or is one the generated function takes beside its props (host)
-const TAKEN = new Set(['role', 'hidden', 'title', 'lang', 'dir', 'id', 'slot', 'style', 'className', 'class', 'tabIndex', 'type', 'name', 'form', 'ref', 'key', 'children', 'host', 'onClick']);
-// the handlers React and the DOM both know: one is the element's own, passed with the rest; another on- name (onPress,
-// onOpenChange) is the component's own event, a gap
+/* The elements a component's props reach: its native control (an option is a div in its role, boundRoleOf), a text
+   entry's box and its input, else the box or span it is. A name any of them keeps is a clash. */
+export const elementsOf = (c) => {
+  const control = controlOf(c), entry = entryOf(c);
+  return control ? [boundRoleOf(control) ? 'div' : control] : entry ? [entry.element || 'input', 'div'] : [phrasing(c) ? 'span' : 'div'];
+};
+/* What a prop's name would take from the element it reaches, from the framework, or from the generated function (host):
+   { name, of, on }, or null (code-standard rule 9). None for a prop that is that very attribute (a button's own
+   disabled, an input's placeholder and value). */
+export function takenBy(c, x, lang = JS) {
+  if (lang.own.has(x.name)) return { name: x.name, of: 'the generated function', on: elementsOf(c)[0] };
+  if (HANDLERS.has(x.name)) return { name: x.name, of: 'the DOM', on: elementsOf(c)[0] };
+  if ((x.native && x.name === 'disabled') || x.input === x.name || (x.type === 'value' && x.name === 'value')) return null;
+  for (const el of elementsOf(c)) { const hit = clashOf(x.name, el, lang.framework, { content: x.type === 'node' }); if (hit) return hit; }
+  return null;
+}
+// the handlers React and the DOM both know, those a control's own use needs (https://react.dev/reference/react-dom/components/common#common-props):
+// one is the element's own, passed with the rest; another on- name (onPress, onOpenChange, a dialog's onClose) is the
+// component's own event, a gap
 const HANDLERS = new Set(['onClick', 'onDoubleClick', 'onChange', 'onInput', 'onFocus', 'onBlur', 'onKeyDown', 'onKeyUp', 'onSubmit', 'onMouseEnter', 'onMouseLeave', 'onMouseDown', 'onMouseUp', 'onPointerDown', 'onPointerUp', 'onPointerEnter', 'onPointerLeave', 'onContextMenu', 'onScroll', 'onWheel']);
 
 /* Storybook's id for a story: its title and its export, each lower case, a run of what is not a letter or digit one
@@ -420,18 +437,13 @@ export const titleOf = (c, platform = null) => `Design system/${c.component}${pl
 export const hiddenSwap = (c, p) => !!p && p.type === 'instance' && (p.swaps || []).length > 0
   && p.swaps.every((l) => Object.values(c.props || {}).some((b) => b && b.type === 'boolean' && (b.shows || []).includes(l)));
 
-/* The elements HTML gives a `disabled` attribute, of those a component can be (the HTML standard's attribute index,
-   https://html.spec.whatwg.org/multipage/indices.html#attributes-3: button, input, optgroup, option, select, textarea and
-   fieldset; a form-associated custom element too, which no setting states, and <link>'s, a stylesheet's, left out). */
-export const DISABLES = new Set(['button', 'fieldset', 'input', 'optgroup', 'option', 'select', 'textarea']);
-
 /* What the markup knows of each prop: its name in code, how it reaches the element (an attribute the sheet keys on,
    the control's own disabled, a part's text, an input's placeholder, a placed component's prop) and its type. A
    pointer state is the browser's (a pseudo-class), so only the values the product sets (a Loading) are a prop. */
 export function propsOf(c, library = {}, lang = JS, settings = HOUSE) {
   const entry = entryOf(c), dis = disabledKey(c, settings);
   // (on an element with no disabled of its own, a <nav>, it is an attribute the sheet keys on, as a box's is)
-  const disables = !!entry || DISABLES.has(controlOf(c));
+  const disables = !!entry || takes(controlOf(c), 'disabled');
   const out = [];
   for (const [key, p] of Object.entries(c.props || {})) {
     // (a prop whose id is no name code can use, `50% height` camel-cased `50Height`, is no argument: never renamed here,
@@ -500,7 +512,7 @@ export function propsOf(c, library = {}, lang = JS, settings = HOUSE) {
   const names = new Set(out.map((x) => x.name));
   // a rename never lands on a name another prop has (type beside typeOption)
   const free = (n, i = 2) => (names.has(n) ? (names.has(n + i) ? free(n, i + 1) : n + i) : n);
-  for (const x of out) if (TAKEN.has(x.name) || lang.taken.has(x.name)) { x.renamed = x.name; x.name = free(`${x.name}Option`); names.add(x.name); }
+  for (const x of out) { const clash = takenBy(c, x, lang); if (!clash) continue; x.renamed = x.name; x.clash = clash; x.name = free(`${x.name}Option`); names.add(x.name); }
   // (and off a name its caller gives an accessible name by, callerNamesOf: a Figma Label on an icon-only control is
   // labelOption, never taken for the name)
   const callers = new Set(callerNamesOf(c, library).map((x) => x.name));
