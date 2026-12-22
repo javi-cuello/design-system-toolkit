@@ -212,12 +212,14 @@ const { aliasOf, maskHeld } = (await import('node:module')).createRequire(import
     const heads = { same: at(same), fell: at({ read: same.read }), broke: at({ broke: ['b'], cut: 'reading, which broke' }), 'not reached': at({ cut: '9 s' }), 'left by a leg that stopped itself': at({ cut: 'reading', broke: ['x'], stopped: true }) };
     const bases = { same: { now: at(same) }, fell: { now: at({ read: same.read }) }, broke: { now: at({ broke: ['b'] }) }, 'broke, an older reading the same': { now: at({ ...same, broke: ['b'] }) }, died: { error: 'it died' } };
     // (a base is read only where something is red: the same, or cut with nothing fallen, is judged without one)
-    const none = (x) => Object.fromEntries(Object.keys(bases).map((k) => [k, x])), mains = { same: 'red', fell: 'green', broke: 'green', 'broke, an older reading the same': 'green', died: 'red' };
+    const none = (x) => Object.fromEntries(Object.keys(bases).map((k) => [k, x])), mains = { same: 'red', fell: 'green', broke: 'red', 'broke, an older reading the same': 'red', died: 'red' };
     const want = { same: none('green'), fell: mains, broke: mains, 'not reached': none('skip'), 'left by a leg that stopped itself': mains }, got = {};
     for (const [h, now] of Object.entries(heads)) { got[h] = {}; for (const [b, r] of Object.entries(bases)) { const j = await judgeFalls('lib', last, now, { readBase: async () => r }); got[h][b] = j.failed ? 'red' : j.skipped ? 'skip' : 'green'; } }
-    ok('judgeFalls: every state of a component on the change by every state on the base: what fell or broke on main is main\'s, and a base that died excuses nothing', JSON.stringify(got) === JSON.stringify(want), JSON.stringify(got));
+    ok('judgeFalls: every state of a component on the change by every state on the base: what fell on main is main\'s, and a component the base could not read, or a base that died, excuses nothing', JSON.stringify(got) === JSON.stringify(want), JSON.stringify(got));
     const other = await judgeFalls('lib', last, at({ sameSet: ['a'], read: same.read }), { readBase: async () => bases.broke });
-    ok('…and the rest is still judged: one the same on that base that the change moved is red, beside main\'s', other.failed && other.lines.some((l) => /already moved on main since .*: b$/.test(l)) && other.lines.some((l) => /and on the base read again, no longer the same: c$/.test(l)), JSON.stringify(other));
+    ok('…it is said as not read there, and the rest is still judged against that base', other.failed && other.lines.some((l) => /not read on the base either: held to the ledger's line alone: b$/.test(l)) && !other.lines.some((l) => /already moved on main/.test(l)) && other.lines.some((l) => /no longer the same: b, c$/.test(l)), JSON.stringify(other));
+    const rest = await judgeFalls('lib', last, at({ sameSet: ['a', 'b'], read: same.read }), { readBase: async () => ({ now: at({ sameSet: ['a'], read: same.read, broke: ['b'] }) }) });
+    ok('…so what main moved is green beside one it could not read, which the change reads the same', !rest.failed && rest.lines.some((l) => /already moved on main since .*: c$/.test(l)), JSON.stringify(rest));
   }
   const wholeStale = outsideFalls('lib', last, { panel: { sameSet: ['a', 'b'], staleSet: ['c'], read: { a: '1', b: '2', c: '3' } }, 'held-out': { sameSet: ['h1', 'h2'] } });
   ok('…while a stale component of a reading that was not stopped is a fall, as before', wholeStale.failed && !wholeStale.skipped);

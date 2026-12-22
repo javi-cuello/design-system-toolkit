@@ -689,9 +689,9 @@ export function heldCountExcuses(repo, base) {
    named and the held-out set's counted. `excused`: Map(`<library>/<component>` → why); `heldExcused`: Map(library →
    { n, why }). `onBase`: the lines the base's own eval.mjs wrote reading the same copy (judgeLibrary reads it only where
    the change fell against the ledger): a component the ledger's line holds the same and the base's own reading does not
-   already moved on main, whatever moved it (a reader commit since that line, the library's data retaken, the base not
-   reading it at all: its line's `broke`), said as
-   main's and never the change's; the change is held to what is the same in both (report 71729e4e: carbon's four falls
+   already moved on main, whatever moved it (a reader commit since that line, the library's data retaken), said as
+   main's and never the change's; one the base could not read (its line's `broke`) tells nothing, a timeout there as
+   likely as a break: said, and held to the ledger's line, never excused; the change is held to what is the same in both (report 71729e4e: carbon's four falls
    halved two batches, the move main's own). `onBase` is taken only as baseUsable passes it. { lines, failed, skipped,
    open: the falls no trailer excuses, said, broken: whether one of them could not be read at all,
    falls: how many fell, excused or not, so a held-out trailer's count is held to the count that fell against the base
@@ -704,8 +704,9 @@ export function outsideFalls(name, last, now, excused = new Map(), heldExcused =
     if (!last[set]) continue;
     if (!now[set]) { lines.push(`skip: outside: ${name}: its ${set} set's ${OUTSIDE_LEG} line was not written on the copy: not judged`); skipped = true; continue; }
     const since = String(last[set].commit || '').slice(0, 9) || 'no commit';
-    const b = onBase && onBase[set] ? new Set(onBase[set].sameSet.filter((c) => !(onBase[set].broke || []).includes(c))) : null, ref = b ? last[set].sameSet.filter((c) => b.has(c)) : last[set].sameSet;
+    const b = onBase && onBase[set] ? new Set([...onBase[set].sameSet, ...(onBase[set].broke || [])]) : null, ref = b ? last[set].sameSet.filter((c) => b.has(c)) : last[set].sameSet;
     if (b) { const mains = last[set].sameSet.filter((c) => !b.has(c)); if (mains.length) lines.push(`outside: ${name}: ${mains.length} ${set} component(s) already moved on main since ${since}: main's, re-read owed (eval.mjs --refresh)${set === 'panel' ? `: ${mains.join(', ')}` : ''}`); }
+    if (b) { const dark = last[set].sameSet.filter((c) => (onBase[set].broke || []).includes(c)); if (dark.length) lines.push(`outside: ${name}: ${dark.length} ${set} component(s) not read on the base either: held to the ledger's line alone${set === 'panel' ? `: ${dark.join(', ')}` : ''}`); }
     // (a reading stopped for its time, `cut`: a component it did not get to, its reading an older one's or none, is
     // neither the same nor fallen; said, a skip, the panel's named; one it tried and could not read, `broke`, fell)
     const has = new Set(now[set].sameSet), old = new Set(now[set].staleSet || []), unread = now[set].cut ? ref.filter((c) => !(now[set].broke || []).includes(c) && (old.has(c) || !Object.hasOwn(now[set].read || {}, c))) : [];
@@ -835,7 +836,7 @@ export const inTime = (until, read) => async () => (until - Date.now() < 60000 ?
 /* One copy of an outside library read by `evalFile` (this change's, or the base's): its new self lines per set
    ({ now }), or { error } to say. `whole`: the base's reading, never cut: one that died, was stopped or stopped itself
    is an error, since a component missing from its line would excuse the change's fall. A component it says it could not
-   read is main's own break, `broke` on its lines, and the rest is judged (report ef3d2f06). */
+   read is `broke` on its lines, held to the ledger, and the rest is judged against it (report ef3d2f06). */
 export async function readOutside(evalFile, root, label, ledger, { left, budget, whole = false }) {
   const text = fs.readFileSync(ledger, 'utf8');
   const env = { ...process.env, TOOLKIT_PROJECTS_ROOT: root, TOOLKIT_LOCK_DIR: lockDir() }; // not-shared: the working tree's lock and read cache
