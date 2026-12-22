@@ -532,7 +532,7 @@ test('review gate: full-size edits are reviewed once per batch, at the push, nev
   mixed.clean();
 });
 
-test('review rounds: the review that opens a tree\'s third round is refused until its prompt names the root cause the findings share', () => {
+test('review rounds: the review that opens a tree\'s third round is refused until its prompt names the root cause the findings share and every reader of the fact', () => {
   // two repos of their own, each with real worktrees, so a tree is one that exists and its state is read from it
   const git = (r, ...a) => spawnSync('git', ['-C', r, '-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { encoding: 'utf8' });
   const mk = (name) => {
@@ -585,6 +585,8 @@ test('review rounds: the review that opens a tree\'s third round is refused unti
   assert.equal(fix(`Fix the finding in ${W('w2')}`), null, 'a tree with no second round is untouched');
   assert.equal(fix(`Write the docs in ${W('w1')}`, 'Write the docs'), null, 'an agent that names no fix is untouched');
   // review of 6f9d9e03: naming a second tree hides none; word-bounded verbs; an Explore agent is no fixer
+  assert.equal(s.add(on('w1', 'q2b', `\n${cause}`)).rounds[W('w1')].n, 2, 'read from the transcript, a review with no class is not counted either');
+  assert.equal(s.gate(`Review ${W('w1')}\n${cause}\nClass: none — two unrelated typos in the docs`), null, 'findings that share no fact say so');
   s.add(on('w1', 'q3', ROOT));
   assert.equal(s.gate(`Review ${W('w1')}`), null, 'w1 unchanged since its third round opened');
   assert.match(String(fix(`Fix the finding in ${W('w1')} and ${W('w2')}`)), /^Fix brief after 2 review rounds of w1/, 'naming another tree as well does not dodge the Class: line');

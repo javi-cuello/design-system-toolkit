@@ -13,7 +13,7 @@
  *   node tools/claude-hooks/hooks.mjs edit    PreToolUse: an area's rules, once, beside its first change,
  *                                             and the knowledge pages an interface file is built from;
  *                                             the plan gate (gates.mjs) before full-size work, and the
- *                                             root cause before a tree's third review round; on
+ *                                             root cause and class before a tree's third review round; on
  *                                             SubagentHandback, SendMessage, Agent, Bash, Read, Grep and
  *                                             Glob, the token rules (economy.mjs); at start and prompt, their
  *                                             advice on idle MCP servers and a long session
