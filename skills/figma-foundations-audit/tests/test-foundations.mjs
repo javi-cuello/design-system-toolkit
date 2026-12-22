@@ -698,6 +698,12 @@ expect("and checkFacts reads the adapter's facts unchanged",
     [selfUsedOf(recsTW, "W"), wRun.ran.includes("tokens-unused"), /Card\/pad/.test(unusedNames(wRun)), /Card\/gap/.test(unusedNames(wRun))], [false, true, true, false]);
 }
 
+// Report f01da68f: the run hands on each component it read by its id, so a row follows a component drawn again.
+{
+  const res = await checkFacts({ pages: pages("❖ INPUTS", "01 Select"), components: [{ ...comp("Select", "01 Select"), id: "4:1" }, { ...comp("Old", "01 Select"), id: "4:2" }, { ...comp("Bare", "01 Select"), id: undefined }] }, T);
+  expect("report f01da68f: the result names every component read by its id, and one with no id is left out", res.nodes, { "4:1": "Select", "4:2": "Old" });
+}
+
 // Report 8d9d5981: rows file under "naming" while `ran` names checks, so a full run closed no fixed status-marker
 // row. Filed as audit-session files it (full, exhaustive, ran: rules, unseen), the fixed row closes; an unrun check's row stays.
 {

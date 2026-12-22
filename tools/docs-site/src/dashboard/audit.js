@@ -216,6 +216,9 @@ let runSpend = null;
 // that as code while three skills held it as prose, which is how a session's
 // rows and the page's rows would have come to be keyed differently. Here
 // only the findings are assembled.
+// Every component a stage read, by its id (rows.mjs `nodes`).
+const nodesOf = (sets) => Object.fromEntries(sets.filter((e) => e.id).map((e) => [e.id, e.set || e.name]));
+
 /*
  * THE ONE CALLER OF api.rows. Every stage files through this, and hands over
  * only what its scanner can honestly say about what it read:
@@ -234,6 +237,8 @@ let runSpend = null;
  *                    claim it.
  *   read.ran         the checks the scan exercised, for a scanner that
  *                    reports them; a rule it did not run may not close rows.
+ *   read.nodes       the same components by their id, so a row is moved only to
+ *                    a component drawn again, never to one that took a name.
  *   read.source      where the trees came from. Every stage of an audit
  *                    reads the LIVE file (toolkit-standard §D 5), and
  *                    `check.mjs` refuses a stage that names another source:
@@ -254,6 +259,7 @@ async function fileStage(owner, target, read, findings, dismissed) {
                     full: !!read.complete, scope: read.names || [], findings };
   if (target) payload.target = target;
   if (read.everything) payload.exhaustive = true;
+  if (read.nodes) payload.nodes = read.nodes;
   if (Array.isArray(read.ran)) payload.ran = read.ran;
   if (Array.isArray(read.unseen) && read.unseen.length) payload.unseen = read.unseen;
   if (dismissed) payload.dismissed = dismissed;
@@ -328,7 +334,7 @@ async function fileRows(judged, scan) {
   // naming a set the scan did not meet is about one renamed or removed.
   // …and the checks it ran: the state and option-order checks are gated on
   // settings, and a run without them must not close their rows.
-  const r = await fileStage(OWNER, null, { names: scan.audited.map((e) => e.set), complete: !!scan.measures, everything: !!scan.measures, ran: scan.ran || undefined, source: "figma" }, findings, dismissed);
+  const r = await fileStage(OWNER, null, { names: scan.audited.map((e) => e.set), nodes: nodesOf(scan.audited), complete: !!scan.measures, everything: !!scan.measures, ran: scan.ran || undefined, source: "figma" }, findings, dismissed);
   await pullRecord();
   return r;                                       // {added, updated, reopened, closed}
 }
@@ -800,7 +806,7 @@ async function otherStages(scan, rules, runId) {
           // reports the rules it ran — a check whose setting was missing from
           // the context document must not close the rows it never read.
           const r = await fileStage(stage.owner, null,
-                                    { names: out.reach || [], complete: true, everything: true, ran: out.rules, unseen: out.unseen, source: "figma" },
+                                    { names: out.reach || [], nodes: out.nodes, complete: true, everything: true, ran: out.rules, unseen: out.unseen, source: "figma" },
                                     findings, dismissedOf(asked, kept, ready ? undefined : []));
           stageBrief(fileLabel, r);
           tell(stage, fileLabel + ": " + stageLine(out.audited.reduce((n, e) => n + e.candidates.length, 0), r) + unjudgedNote() +
@@ -964,7 +970,7 @@ async function otherStages(scan, rules, runId) {
             // must not clear the framework queue merely by not raising its rows.
             // The walk read every component page of the live file, so a row
             // naming a set it did not meet is about one renamed or removed.
-            const one = await fileStage("component-validator", part.target, { names: v.scope || [], complete: true, everything: true, source: "figma" },
+            const one = await fileStage("component-validator", part.target, { names: v.scope || [], nodes: nodesOf(sets), complete: true, everything: true, source: "figma" },
                                         part.rows, part.target === target ? dismissedOf(entries, kept) : []);
             r = r ? { ok: true, added: r.added + one.added, closed: r.closed + one.closed,
                       updated: r.updated + one.updated, reopened: r.reopened + one.reopened } : one;
@@ -1105,7 +1111,7 @@ async function otherStages(scan, rules, runId) {
           // returns `{id, name, page, variants}` — and it listed every set on
           // every component page, live, so the scan walked everything.
           const r = await fileStage("figma-variable-audit", null,
-                                    { names: enumerated.sets.map((e) => e.name), complete: true, everything: true, source: "figma" }, findings);
+                                    { names: enumerated.sets.map((e) => e.name), nodes: nodesOf(enumerated.sets), complete: true, everything: true, source: "figma" }, findings);
           const m = out.measures || {};
           stageBrief(linksLabel, r);
           tell(stage, linksLabel + ": " + stageLine(out.audited.reduce((n, e) => n + e.candidates.length, 0), r) +

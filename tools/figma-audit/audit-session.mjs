@@ -178,7 +178,7 @@ const HANDLERS = {
   foundations: async (stage) => {
     const fnd = await exec(port, fileKey, gatherCode(stage, read(stage.gather.script), { TOKENS: lib.tokens }), gatherTimeout(stage));
     if (!fnd || !fnd.reach) throw new Error('the foundations script returned no reach, so nothing it closes can be scoped; is it current?');
-    file(stage, { scope: fnd.reach, ran: fnd.rules || fnd.ran, unseen: fnd.unseen, findings: findings(fnd, stage) });
+    file(stage, { scope: fnd.reach, nodes: fnd.nodes, ran: fnd.rules || fnd.ran, unseen: fnd.unseen, findings: findings(fnd, stage) });
   },
   components: async (stage) => {
     // the knowledge base's component pages ahead of the scanner, as the dashboard's service sends them: without them
@@ -187,7 +187,7 @@ const HANDLERS = {
     if (!scan || !scan.audited) throw new Error('the components scanner answered, but not with a scan');
     const missed = unreached(targets, scan);
     if (missed.length) throw new Error(`no component of ${lib.name} is named ${missed.map((t) => `"${t}"`).join(', ')}: name it as its page does`);
-    file(stage, { scope: scan.audited.map((e) => e.set), ran: scan.ran, findings: findings(scan, stage, JSON.parse(read(stage.buckets.from))),
+    file(stage, { scope: scan.audited.map((e) => e.set), nodes: Object.fromEntries(scan.audited.filter((e) => e.id).map((e) => [e.id, e.set])), ran: scan.ran, findings: findings(scan, stage, JSON.parse(read(stage.buckets.from))),
       ...reachOf(targets, scan) });
   },
   tokens: (stage) => libraryStage(stage),

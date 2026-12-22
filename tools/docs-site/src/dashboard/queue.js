@@ -47,7 +47,9 @@ const WHOLE_FILE_CHECK = new Set(["figma-foundations-audit", "figma-variable-aud
 // A row's rule is often a category ("structure"), and its key's second part the check ("structure|hidden|…"). Where
 // that part is a layer or a variable, the rule is the check itself: those are capitalised names, a check's never is.
 // One that reads as a check by chance only makes the batch smaller.
-const checkOf = (r) => { const [family, part] = String(r.key || "").split("|"); return r.rule + "|" + (/^[a-z][A-Za-z-]*$/.test(part || "") ? family + "|" + part : ""); };
+// The sides of one box are one check: four paddings, four corners, the smallest and largest sizes.
+const oneBox = (part) => part.replace(/^padding(Left|Right|Top|Bottom)$/, "padding").replace(/^(top|bottom)(Left|Right)Radius$/, "radius").replace(/^(min|max)(Width|Height)$/, "size");
+const checkOf = (r) => { const [family, part] = String(r.key || "").split("|"); return r.rule + "|" + (/^[a-z][A-Za-z-]*$/.test(part || "") ? family + "|" + oneBox(part) : ""); };
 const siblingsOf = (id) => {
   const r = state[id];
   if (!r || !r.rule) return [];

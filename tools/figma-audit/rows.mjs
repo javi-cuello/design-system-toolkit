@@ -11,7 +11,7 @@
 //   node rows.mjs --data <project>/audit/<fileKey>.json [--payload <file>]
 //                                                          (payload from stdin otherwise)
 //
-// Payload: { owner, fileKey?, target?, full?, scope?, exhaustive?, ran?, unseen?, held?, unjudged?, origin?,
+// Payload: { owner, fileKey?, target?, full?, scope?, nodes?, exhaustive?, ran?, unseen?, held?, unjudged?, origin?,
 //            language?, findings: [...], dismissed?: [...], dryRun? }
 //   owner    the skill filing, e.g. "figma-foundations-audit"; required
 //   target   component-validator's code target; a row belongs to owner AND target,
@@ -21,6 +21,9 @@
 //   scope    the set names the run read; closing stays inside it
 //   exhaustive the run walked the whole file, so `scope` is every component that
 //            exists and a row naming anything else is about one renamed or removed
+//   nodes    { node id: name } every component the run read, by its id: what tells a component drawn again under its
+//            name (its old id is gone from an exhaustive run) from another component that took the name. A run that
+//            does not say leaves each row on the node it has.
 //   ran      the checks the run exercised; a rule it did not run may not close
 //            rows. REQUIRED from an owner whose scanner reports it (REPORTS_RAN).
 //   unseen   key prefixes the run could not see (`structure|hidden`): its rule ran,
@@ -176,7 +179,7 @@ const list = (v, fallback) => {
  * nothing is closed, and the result names the clause. An unknown field is an
  * error, because there is no honest reading of it.
  */
-export const PAYLOAD_FIELDS = new Set(["owner", "fileKey", "target", "full", "scope", "exhaustive", "ran", "unseen",
+export const PAYLOAD_FIELDS = new Set(["owner", "fileKey", "target", "full", "scope", "nodes", "exhaustive", "ran", "unseen",
                                        "origin", "language", "findings", "dismissed", "why", "dryRun", "rekey", "close", "unjudged", "held"]);
 // Owners whose scanner reports the checks it ran. A full run from one of them
 // that says nothing about that is not a run the writer can act on.
@@ -274,7 +277,16 @@ export function applyRows(record, payload, now = new Date().toISOString()) {
     rows[hit[0]] = Object.assign({}, hit[1], { where, key });
     return [hit[0], rows[hit[0]]];
   };
-  const nameNow = new Map([...findings, ...(Array.isArray(payload.dismissed) ? payload.dismissed : [])].filter((f) => f && f.node).map((f) => [f.node, norm(f.where)]));
+  /*
+   * WHICH COMPONENTS THIS RUN MET, by node: those it lists, and those its findings name. A row moves to another node
+   * only where a run of the live file read everything and its list lacks the row's node, so the component was drawn
+   * again. Any other run (a partial one, the stored snapshot's, one with no list) cannot tell that from a second
+   * component that took the name, so the row keeps its node, and the next whole run settles whose it is.
+   */
+  const listed = Object.keys(payload.nodes || {});
+  const met = new Set([...listed, ...[...findings, ...(Array.isArray(payload.dismissed) ? payload.dismissed : [])].map((f) => f && f.node).filter(Boolean)]);
+  const whole = !payload.unjudged && !!payload.exhaustive && listed.length > 0;
+  const nodeOf = (r, node) => (node && !payload.unjudged && (!r.node || (whole && !met.has(r.node))) ? node : r.node);
   const find = (where, check, rule, key, node) => {
     /*
      * BY KEY FIRST. Prose is not an identity: three fallbacks below exist
@@ -286,10 +298,10 @@ export function applyRows(record, payload, now = new Date().toISOString()) {
      */
     if (key) {
       // (a name can pass from one component to another: the row of this node first, then this node's row under its
-      // old name; a row of another node only where no finding of this run says that node has another name now)
+      // old name; a row of another node only where this run did not meet that node, under this name or another)
       const same = Object.entries(rows).filter(([, r]) => mine(r) && norm(r.where) === where && r.key === key);
       const hit = same.find(([, r]) => !node || !r.node || r.node === node) || renamed(where, key, node)
-        || same.find(([, r]) => !(nameNow.has(r.node) && nameNow.get(r.node) !== where));
+        || same.find(([, r]) => !met.has(r.node));
       if (hit) return hit;
     }
     /*
@@ -379,7 +391,7 @@ export function applyRows(record, payload, now = new Date().toISOString()) {
       const [id, r] = hit;
       raised.add(id); ids.push(id);
       const next = Object.assign({}, r, { updatedAt: now });
-      if (f.node) next.node = f.node;
+      next.node = nodeOf(r, f.node);
       // where in the component, as this run places it: beside `where`, which is what the row is matched on
       // (`layerNode` is that layer's id; a stored snapshot knows no ids, so a run that says the same of the same layer without one keeps it: said of another variant, it is another node)
       const layer = norm(f.layer), sameLayer = !!layer && layer === norm(r.layer) && check === r.check;
@@ -451,7 +463,7 @@ export function applyRows(record, payload, now = new Date().toISOString()) {
          * ruling still stands. Delete ruling on its card puts it back in the queue.
          */
         const said = "Still raised by " + owner + " on " + day + ", and still closed by your ruling.";
-        rows[id] = Object.assign({}, r, { updatedAt: now, check, ...(key ? { key } : {}), ...(f.node ? { node: f.node } : {}),
+        rows[id] = Object.assign({}, r, { updatedAt: now, check, ...(key ? { key } : {}), node: nodeOf(r, f.node),
           verifyNote: /^Still raised by/.test(r.verifyNote || "") ? said : said + (r.verifyNote ? " " + r.verifyNote : "") });
         // unchanged (the same day's re-raise, a restart): it keeps its time, as an open row does
         if (JSON.stringify({ ...rows[id], updatedAt: r.updatedAt }) === JSON.stringify(r)) rows[id].updatedAt = r.updatedAt;
@@ -516,7 +528,7 @@ export function applyRows(record, payload, now = new Date().toISOString()) {
     const note = "Dismissed by the judgement pass on " + day + (norm(d.why) ? ": " + esc(norm(d.why)) : " against the recorded rulings and conventions, with no reason given") + ". The check still raises it.";
     raised.add(hit[0]);
     // a ruled row is mostly met here: without the node it would not follow the next rename
-    if (d.node) hit[1] = rows[hit[0]] = Object.assign({}, hit[1], { node: d.node });
+    hit[1] = rows[hit[0]] = Object.assign({}, hit[1], { node: nodeOf(hit[1], d.node) });
     if (hit[1].done) {
       // Already closed: the row keeps its state, but a note that claimed the
       // check stopped raising it is replaced by what actually happened.

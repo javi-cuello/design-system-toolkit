@@ -470,6 +470,8 @@ function checkFacts(facts, T) {
   return {
     audited: out,
     reach: ["Page list"].concat(live.map((c) => c.name)),
+    // …and each by its id, which tells a component drawn again from another that took its name (rows.mjs `nodes`)
+    nodes: Object.fromEntries(live.filter((c) => c.id).map((c) => [c.id, c.name])),
     ran: ran.slice(),
     // The record closes rows by their rule, and `ran` names checks: three checks file under "naming" with keys of
     // their own, so a fixed status-marker row could never close (report 8d9d5981). `rules` is what a full run may

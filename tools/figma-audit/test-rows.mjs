@@ -866,8 +866,31 @@ expect("rowId is the page's old key when free", rowId("Icon button", 'hidden lay
   u = run(rec, ["Button old", "Button"], [fill("Button", "1:2"), fill("Button old", "1:1")]);
   expect("…nor to a component new to the file", [u.added, all(rec).filter((r) => r.done).map((r) => [r.where, r.node])], [1, [["Button old", "1:1"]]]);
   rec = start(fill("Button", "1:1"), ruled);
-  u = run(rec, ["Button"], [fill("Button", "1:9")]);
+  u = run(rec, ["Button"], [fill("Button", "1:9")], { nodes: { "1:9": "Button" } });
   expect("a component drawn again under its name keeps its ruling", [u.added, all(rec)[0].done, all(rec)[0].node], [0, true, "1:9"]);
+  // (the second review: a name another component took carries no ruling, whatever the run could not see)
+  const [old, button] = [fill("Button old", "1:1"), fill("Button", "1:2")], both = { nodes: { "1:1": "Button old", "1:2": "Button" } };
+  const settled = () => all(rec).map((r) => [r.where, r.node, r.done]).sort((a, b) => (a[1] < b[1] ? -1 : 1));
+  for (const [how, first] of [
+    ["the stored snapshot's run, older than the file", () => run(rec, ["Button"], [button], { unjudged: true, exhaustive: false })],
+    ["a run of that component alone", () => run(rec, ["Button"], [button], { full: false, exhaustive: false, nodes: { "1:2": "Button" } })],
+    ["a whole run that lists no nodes", () => run(rec, ["Button old", "Button"], [button])],
+    ["a dismissal in a run of that component alone", () => run(rec, ["Button"], [], { dismissed: [button], full: false, exhaustive: false })],
+  ]) {
+    rec = start(fill("Button", "1:1"), ruled); first();
+    expect(how + " moves no row to another component", all(rec).filter((r) => r.done).map((r) => r.node), ["1:1"]);
+    run(rec, ["Button old", "Button"], [button, old], both);
+    expect("…and the next whole run settles whose the ruling is", settled(), [["Button old", "1:1", true], ["Button", "1:2", false]]);
+  }
+  rec = start(fill("Button", "1:1"), ruled);
+  u = run(rec, ["Button old", "Button"], [button], both);
+  expect("a name taken from a component with nothing raised this run takes no ruling", [u.added, settled()], [1, [["Button", "1:1", true], ["Button", "1:2", false]]]);
+  rec = start(fill("Button", "1:1"), ruled);
+  u = run(rec, ["Button"], [fill("Button", "1:1"), button], { nodes: { "1:1": "Button", "1:2": "Button" } });
+  expect("two components of one name have a row each", [u.added, settled()], [1, [["Button", "1:1", true], ["Button", "1:2", false]]]);
+  rec = start(fill("Chip"), ruled);
+  run(rec, ["Chip"], [fill("Chip", "1:7")], { unjudged: true, exhaustive: false });
+  expect("the stored snapshot's run gives a row no node", all(rec)[0].node || null, null);
   for (const [how, more] of [["raised", (f) => ({ findings: [f] })], ["dismissed", (f) => ({ findings: [], dismissed: [f] })]]) {
     rec = start(fill("Chip"), ruled);
     const [one, two] = [fill("Chip", "1:7"), fill("Pill", "1:7")].map(more);

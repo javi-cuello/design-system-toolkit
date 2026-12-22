@@ -131,11 +131,13 @@ ok('no row write sends undefined, which the merge would read as "keep the old va
 {
   // report 341cc9c6: Fix all took every row of a category, so one row's note went to 40 rows of other checks
   const rows = { a: ['structure', 'structure|hidden|/Badge'], b: ['structure', 'structure|hidden|/Icon'], c: ['structure', 'structure|dead-spread|/Card'], d: ['W12', 'W12|Content slot'], e: ['W12', 'W12|Rows slot'],
-    f: ['tokens-unused', 'tokens-unused|Primitives'], g: ['tokens-unused', 'tokens-unused|Semantic'], h: ['tokens', null], i: ['tokens', null], j: ['tokens', 'tokens|fill|/A'], k: ['structure', 'structure|hidden|/Done'] };
+    f: ['tokens-unused', 'tokens-unused|Primitives'], g: ['tokens-unused', 'tokens-unused|Semantic'], h: ['tokens', null], i: ['tokens', null], j: ['tokens', 'tokens|fill|/A'], k: ['structure', 'structure|hidden|/Done'],
+    l: ['tokens', 'tokens|paddingLeft|/'], m: ['tokens', 'tokens|paddingRight|/'], n: ['tokens', 'tokens|topLeftRadius|/'], o: ['tokens', 'tokens|bottomRightRadius|/A'], p: ['tokens', 'tokens|minHeight|/'], q: ['tokens', 'tokens|maxWidth|/A'] };
   const st = Object.fromEntries(Object.entries(rows).map(([id, [rule, key]]) => [id, { rule, key, bucket: 1, done: id === 'k' }]));
-  const Q2 = run(queue, ['checkOf', 'siblingsOf'], 'queue.js', { state: st, rowsIn: () => Object.keys(st), String });
+  const Q2 = run(queue, ['oneBox', 'checkOf', 'siblingsOf'], 'queue.js', { state: st, rowsIn: () => Object.keys(st), String });
   ok('Fix all runs the open rows of the same check, never its whole category', Q2.siblingsOf('a').join() === 'a,b' && Q2.siblingsOf('c').join() === 'c', Q2.siblingsOf('a').join());
   ok('…and where the rule is the check itself, every layer or variable it names', Q2.siblingsOf('d').join() === 'd,e' && Q2.siblingsOf('f').join() === 'f,g' && Q2.siblingsOf('h').join() === 'h,i');
+  ok('…the sides of one box are one check: its paddings, its corners, its smallest and largest sizes', ['l', 'n', 'p'].map((x) => Q2.siblingsOf(x).join()).join(' ') === 'l,m n,o p,q', ['l', 'n', 'p'].map((x) => Q2.siblingsOf(x).join()).join(' '));
 }
 const fixRows = lift(queue, 'fixRows', 'queue.js'), planFix = lift(queue, 'planFix', 'queue.js');
 ok('a fix that ran clears the last failure, and the result counts only the rows their re-check cleared',
@@ -202,7 +204,7 @@ ok('recheck runs each owner\'s check once over its rows\' components', JSON.stri
 // a dashboard audit files the layer, its node and the component's own id, and dismisses by key: two layers can share their words
 {
   const filed = [], days = (at, node) => ({ key: 'tokens|itemSpacing|' + at + '/Days', rule: 'tokens', sev: 'error', text: 'Days has a raw gap of 7', advice: 'Bind it.', layer: at.slice(1) + ' \u203a Days', node });
-  const FR = run(read('./src/dashboard/audit.js'), ['candidateId', 'fileRows'], 'audit.js', { Object, Set, OWNER: 'o', stagesFor: () => [], bucketFor: () => 'b1',
+  const FR = run(read('./src/dashboard/audit.js'), ['candidateId', 'nodesOf', 'fileRows'], 'audit.js', { Object, Set, OWNER: 'o', stagesFor: () => [], bucketFor: () => 'b1',
     api: { scripts: async () => ({}) }, pullRecord: async () => {}, fileStage: async (o, t, rd, findings, dismissed) => { filed.push({ findings, dismissed }); return {}; } });
   await FR.fileRows([{ set: 'Calendar', findings: [{ i: 0, sev: 'error', text: 'x' }], dropped: [{ i: 1, why: 'meant' }] }],
     { audited: [{ set: 'Calendar', id: '1:1', candidates: [days('/A', '1:2'), days('/B', '1:3')] }] });
