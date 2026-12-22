@@ -4,8 +4,10 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { CSS_GATES, unreducedMotion, iconFilesOf, drawnEach, staticOf, withStatic, withBytes, staticLine } from './static-gates.mjs';
+import * as L from '../css-lint/lint.mjs';
+import { CSS_GATES, NOT_A_SHEET, unreducedMotion, iconFilesOf, drawnEach, staticOf, withStatic, withBytes, staticLine } from './static-gates.mjs';
 import { ICONS, projectIcons } from './to-markup.mjs';
+import { BASE } from './to-code.mjs';
 import { contractLibrary } from './layers.mjs';
 import { qualityLines } from './eval-report.mjs';
 import { qualityWorse } from './reading-gate.mjs';
@@ -23,23 +25,31 @@ const judged = (sheet, markup = '') => staticOf({ drawn: { card: { sheet, markup
 
 // each css gate, on a sheet that breaks it: every key in the table has its case, so none is declared and never seen to run
 const BREAKS = {
-  'css:4-layers': 'ds-card { color: red; }',
-  'css:4-important': layer('  ds-card {\n    color: red !important;\n  }'),
-  'css:5': layer('  ds-card span {\n    color: red;\n  }'),
-  'css:9': layer('  ds-card[data-state="hover"] {\n    color: red;\n  }'),
-  'css:11': `${layer('  ds-container {\n    max-inline-size: 60rem;\n  }')}@layer layout { main { max-inline-size: 60rem; } }`,
-  'css:16': '@layer tokens {\n  [data-theme="dark"] {\n    --ink: #fff;\n  }\n  @media (prefers-color-scheme: dark) {\n    :root {\n      --ink: #fff;\n    }\n  }\n}',
-  'css:22-reason': layer('  ds-card {\n    inline-size: 37px;\n  }'),
-  'css:22-token': layer('  ds-card {\n    padding: 16px;\n  }'),
-  'css:39': `${layer('  ds-card > [data-part="label"] {\n    color: red;\n  }')}@layer layout { main [data-part="label"] { color: blue; } }`,
-  'css:40': layer('  ds-card {\n    outline: none;\n  }'),
-  'css:42': layer('  ds-card {\n    block-size: calc(var(--font-size) * var(--line-height));\n  }'),
-  'css:48': layer('  ds-card > a {\n    text-decoration: none;\n  }'),
-  'css:70': layer('  ds-card {\n    corner-shape: squircle;\n  }'),
+  'css:unlayered': 'ds-card { color: red; }',
+  'css:important': layer('  ds-card {\n    color: red !important;\n  }'),
+  'css:descendantCombinators': layer('  ds-card span {\n    color: red;\n  }'),
+  'css:reachesPast': layer('  ds-card > ds-chip > span {\n    color: red;\n  }'),
+  'css:stateAsAttribute': layer('  ds-card[data-state="hover"] {\n    color: red;\n  }'),
+  'css:containerWidthRestated': `${layer('  ds-container {\n    max-inline-size: 60rem;\n  }')}@layer layout { main { max-inline-size: 60rem; } }`,
+  'css:colorSchemeMissing': '@layer tokens {\n  [data-theme="dark"] {\n    --ink: #fff;\n  }\n  @media (prefers-color-scheme: dark) {\n    :root {\n      --ink: #fff;\n    }\n  }\n}',
+  'css:unexplained': layer('  ds-card {\n    inline-size: 37px;\n  }'),
+  'css:literalTokens': layer('  ds-card {\n    padding: 16px;\n  }'),
+  'css:hookCollisions': `${layer('  ds-card > [data-part="label"] {\n    color: red;\n  }')}@layer layout { main [data-part="label"] { color: blue; } }`,
+  'css:outlineNone': layer('  ds-card {\n    outline: none;\n  }'),
+  'css:textBoxHeights': layer('  ds-card {\n    block-size: calc(var(--font-size) * var(--line-height));\n  }'),
+  'css:anchorResets': layer('  ds-card > a {\n    text-decoration: none;\n  }'),
+  'css:cornerShapeSmoothing': layer('  ds-card {\n    corner-shape: squircle;\n  }'),
 };
-same('every css gate has its case', Object.keys(BREAKS), Object.keys(CSS_GATES));
-for (const [rule, sheet] of Object.entries(BREAKS)) ok(`${rule} fires on a sheet that breaks it, and passes the clean one`, judged(sheet).quality.card[rule] > 0 && CSS_GATES[rule](clean, facts).length === 0, judged(sheet).quality.card);
+same('every css gate has its case', Object.keys(BREAKS).sort(), Object.keys(CSS_GATES).sort());
+same('each css-lint function said to read no sheet is one css-lint has', Object.keys(NOT_A_SHEET).filter((k) => typeof L[k] !== 'function'), []);
+for (const [rule, sheet] of Object.entries(BREAKS)) ok(`${rule} fires on a sheet that breaks it, and passes the clean one`, judged(sheet).quality.card[rule] > 0 && CSS_GATES[rule](clean, { ...facts, beside: BASE }).length === 0, judged(sheet).quality.card);
 same('a clean sheet breaks nothing: judged, met, {}', (({ met, judged: j, quality, failing }) => ({ met, j, quality, failing }))(judged(clean)), { met: 1, j: 1, quality: { card: {} }, failing: [] });
+{ const dark = BREAKS['css:colorSchemeMissing'], beside = '@layer base { :root { color-scheme: light dark; } }';
+  same('a dark tier is not the sheet\'s fault where what is served with it declares the color-scheme', staticOf({ drawn: { card: { sheet: dark, markup: '' } } }, library, { folders: ['card'], ...facts, beside }).quality.card['css:colorSchemeMissing'], undefined); }
+for (const [what, none] of [['token length', { lengths: new Map() }], ['binding', { families: {} }]]) {
+  const st = staticOf({ drawn: { card: { sheet: BREAKS['css:literalTokens'], markup: '' } } }, library, { folders: ['card'], ...facts, ...none });
+  ok(`with no ${what} to read the token gate is said as not run`, st.notRun[0] === 'css:literalTokens' && /not run.*css:literalTokens/.test(staticLine('x', st)), st); }
+same('and with both it runs', judged(clean).notRun, []);
 
 // motion
 const still = '@media (prefers-reduced-motion: reduce) {\n';
@@ -52,6 +62,11 @@ same('transition: none is no motion, nor is one in a comment', unreducedMotion(l
 same('an animation and its keyframes are each said', unreducedMotion('@keyframes spin { to { rotate: 1turn; } }\n@layer components { ds-card { animation: spin 1s; } }'), ['ds-card { animation: spin 1s }', '@keyframes spin']);
 same('keyframes a reduced animation names have its form', unreducedMotion(`@keyframes spin { to { rotate: 1turn; } }\n@layer components { ds-card { animation: spin 1s; } ${still}ds-card { animation: none; } } }`), []);
 same('an inline style can hold no query', unreducedMotion(clean, 'h("i", { "style": "color: red; transition: opacity 1s" })'), ['inline transition: opacity 1s']);
+{ const base = (block) => `@layer base {\n${still}${block} }\n}`, moved = layer('ds-card { transition: opacity 1s; }'), before = layer('ds-card::before { animation: spin 1s; }');
+  const kb = base('*, ::before, ::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }');
+  same('the base\'s one block reduces every element, its pseudo-elements and an inline style', [unreducedMotion(moved, '', kb), unreducedMotion(before, '', kb), unreducedMotion(clean, 'h("i", { "style": "transition: opacity 1s" })', kb)], [[], [], []]);
+  same('it does not without !important, for the other family, or for a pseudo-element it does not name', [unreducedMotion(moved, '', base('* { transition-duration: 0.01ms; }')).length, unreducedMotion(moved, '', base('* { animation: none !important; }')).length, unreducedMotion(before, '', base('* { animation: none !important; }')).length], [1, 1, 1]);
+  same('motion after a reduced block is read, and one in a second block has its form', [unreducedMotion(layer(`${still}ds-chip { transition: none; } }\nds-card { transition: opacity 1s; }`)).length, unreducedMotion(layer(`ds-card { transition: opacity 1s; }\n${still}ds-chip { color: red; } }\n${still}ds-card { transition: none; } }`)).length], [1, 0]); }
 ok('it is counted with the rest', judged(layer('  ds-card {\n    transition: opacity var(--fast);\n  }')).quality.card['motion:not-reduced'] === 1);
 
 // icons: the file the whitelist refuses is a finding, one not there is a gap and no refusal
@@ -84,14 +99,14 @@ ok('it is counted with the rest', judged(layer('  ds-card {\n    transition: opa
 
 // one line with accessibility's, held by the same judge; bytes are on it and held to nothing
 {
-  const ax = { met: 1, judged: 3, rows: { name: 1 }, failing: ['chip'], quality: { card: {}, chip: { name: 1 }, lost: {} }, unread: 0 };
-  const st = { quality: { card: { 'css:40': 2 }, chip: {}, extra: {} }, bytes: { card: { sheet: 10, markup: 5 }, chip: { sheet: 1, markup: 1 }, extra: { sheet: 1, markup: 1 } } };
+  const ax = { met: 2, judged: 3, rows: { name: 1 }, failing: ['chip'], quality: { card: {}, chip: { name: 1 }, lost: {} }, unread: 0 };
+  const st = { quality: { card: { 'css:outlineNone': 2 }, chip: {}, extra: {} }, bytes: { card: { sheet: 10, markup: 5 }, chip: { sheet: 1, markup: 1 }, extra: { sheet: 1, markup: 1 } } };
   const one = withStatic(ax, st), at = { commit: 'c', date: 'd' }, sets = [{ names: ['card', 'chip', 'lost'], whole: true }];
-  same('the two are one, a component only one judged left out', [one.quality, one.rows, one.failing, one.met], [{ card: { 'css:40': 2 }, chip: { name: 1 } }, { name: 1, 'css:40': 2 }, ['card', 'chip'], 1]);
+  same('the two are one, a component only one judged left out, and never met', [one.quality, one.rows, one.failing, one.met, one.judged, one.noStatic], [{ card: { 'css:outlineNone': 2 }, chip: { name: 1 } }, { name: 1, 'css:outlineNone': 2 }, ['card', 'chip'], 0, 2, 1]);
   const [line] = withBytes(qualityLines('x', one, at, sets), st);
   same('its line holds the bytes of the components it holds', [line.leg, line.sameSet, line.bytes], ['a11y', [], { card: { sheet: 10, markup: 5 }, chip: { sheet: 1, markup: 1 } }]);
   const [grown] = withBytes([line], { bytes: { card: { sheet: 999, markup: 5 }, chip: st.bytes.chip } });
-  same('a sheet that grew is not worse; a finding more is', [qualityWorse(line.quality, grown.quality).worse, qualityWorse(line.quality, { ...line.quality, card: { 'css:40': 3 } }).worse], [{}, { card: { 'css:40': [2, 3] } }]);
+  same('a sheet that grew is not worse; a finding more is', [qualityWorse(line.quality, grown.quality).worse, qualityWorse(line.quality, { ...line.quality, card: { 'css:outlineNone': 3 } }).worse], [{}, { card: { 'css:outlineNone': [2, 3] } }]);
 }
 
 console.log(failed ? `test-static-gates: ${failed} of ${n} failed` : `test-static-gates: ${n} passed`);

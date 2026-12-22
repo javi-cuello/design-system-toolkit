@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 /*
  * What a generated component can be judged on with no browser, read off the self leg's own markup and sheet
- * (site.mjs drawnAll): the CSS rules its sheet breaks (tools/css-lint/lint.mjs, one key per gate), a stored icon file
+ * (site.mjs drawnAll): the CSS rules its sheet breaks (tools/css-lint/lint.mjs, every gate that reads a sheet, keyed by its
+ * own name there; css-lint's README says the rule each holds), a stored icon file
  * the markup's own whitelist refuses (to-markup svgTree), and motion with no reduced form. Its result has the shape of
  * eval-report.mjs accessibilityOf's one leg, so withStatic adds it to that leg and the same ledger line and the same
  * judge (reading-gate.mjs qualityWorse) hold it. A component that could not be drawn is not judged, with its reason,
@@ -17,51 +18,52 @@ import { fileURLToPath } from 'node:url';
 import * as L from '../css-lint/lint.mjs';
 import { ELEMENT, drawnAll } from './site.mjs';
 import { ICONS, ownIconOf, withProjectIcons } from './to-markup.mjs';
+import { BASE } from './to-code.mjs';
 import { byCodePoint } from '../shared/output.mjs';
 
 const req = createRequire(import.meta.url);
-/* Each css-lint gate that reads a sheet, by the key its findings are counted under: code-standard's rule number, and a
-   word where one rule has two gates. Those that read a project's own templates or scripts have nothing here to read. */
-export const CSS_GATES = {
-  'css:4-layers': (s) => L.unlayered(s),
-  'css:4-important': (s) => L.important(s),
-  'css:5': (s) => [...L.descendantCombinators(s), ...L.reachesPast(s, { prefix: ELEMENT.prefix })],
-  'css:9': (s) => L.stateAsAttribute(s),
-  'css:11': (s) => L.containerWidthRestated(s),
-  'css:16': (s) => (L.colorSchemeMissing(s) ? ['a dark tier and no color-scheme'] : []),
-  'css:22-reason': (s) => L.unexplained(s),
-  'css:22-token': (s, { lengths, families }) => L.literalTokens(s, lengths, families),
-  'css:39': (s) => L.hookCollisions(s),
-  'css:40': (s) => L.outlineNone(s),
-  'css:42': (s) => L.textBoxHeights(s),
-  'css:48': (s) => L.anchorResets(s),
-  'css:70': (s) => L.cornerShapeSmoothing(s),
+/* What css-lint exports that has no compiled sheet of attribute-named parts to judge, and why. Every other function it
+   exports is a gate here, so one added there runs here at once, and test-static-gates.mjs fails until it has its case. */
+export const NOT_A_SHEET = {
+  blankComments: 'a reader', parse: 'a reader', blocksIn: 'a reader', blockOf: 'a reader', boundFamilies: 'a reader', tokenLengths: 'a reader', hiddenGlobally: 'a reader',
+  reaching: 'class naming; parts named by attribute are descendantCombinators and reachesPast', unexplainedIndented: 'indented Sass',
+  hiddenByScript: 'markup', emptyLabels: 'markup', presentationalAttrs: 'markup', variantCollisions: 'markup', unhidden: 'markup',
+  scriptHides: 'a script', modifiedClicks: 'a script', inlineScriptForks: 'a script', needlessClient: 'a script', functionProps: 'a script',
 };
+/* The gates that ask more than the sheet. A dark tier is this sheet's to answer for only where nothing served with it
+   (`beside`: to-code's BASE and the project's tokens) declares a color-scheme. */
+const ASKS = {
+  reachesPast: (s) => L.reachesPast(s, { prefix: ELEMENT.prefix }),
+  literalTokens: (s, { lengths, families }) => L.literalTokens(s, lengths, families),
+  colorSchemeMissing: (s, { beside }) => (L.colorSchemeMissing(s) && L.colorSchemeMissing(`${beside}\n${s}`) ? ['a dark tier and no color-scheme'] : []),
+};
+export const CSS_GATES = Object.fromEntries(Object.entries(L).filter(([name, f]) => typeof f === 'function' && !Object.hasOwn(NOT_A_SHEET, name)).map(([name, f]) => [`css:${name}`, ASKS[name] || ((s) => f(s))]));
 
-const REDUCED = /@media[^{;]*prefers-reduced-motion[^{;]*\{/g;
+/* A sheet's text outside its reduced-motion blocks, and inside them, as css-lint's own `!important` gate tells the two
+   apart: one statement to a line, each marked, and it names the lines outside. */
+function byReduced(sheet) {
+  const lines = L.blankComments(sheet, { line: false }).replace(/\s*\n\s*/g, ' ').replace(/[{};]/g, '$&\n').split('\n');
+  const outside = new Set(L.important(lines.map((l) => `!important ${l}`).join('\n')));
+  return [lines.filter((_, i) => outside.has(i + 1)).join('\n'), lines.filter((_, i) => !outside.has(i + 1)).join('\n')];
+}
 const familyOf = (prop) => (/^(?:-webkit-)?(transition|animation)(?:-|$)/.exec(prop) || [])[1] || null;
 const each = (selector) => selector.split(',').map((s) => s.trim());
 /* The motion a sheet and its markup's inline styles give with no reduced form. A declaration has one inside a
-   prefers-reduced-motion query, or where one restates its property family at the same selector; a @keyframes, where an
-   animation that has one names it. An inline style can hold no query, so its motion never has one. Which of the two
-   blocks comes later in the sheet is not read. */
-export function unreducedMotion(sheet, markup = '') {
-  const css = L.blankComments(sheet, { line: false });
-  let outside = '', inside = '', from = 0;
-  for (const m of css.matchAll(REDUCED)) {
-    if (m.index < from) continue;
-    let depth = 1, i = m.index + m[0].length;
-    for (; i < css.length && depth; i++) depth += css[i] === '{' ? 1 : css[i] === '}' ? -1 : 0;
-    outside += css.slice(from, m.index); inside += `${css.slice(m.index + m[0].length, i - 1)}\n`; from = i;
-  }
-  outside += css.slice(from);
+   prefers-reduced-motion query, where one restates its property family at the same selector, or where a universal rule in
+   `beside` (the base the sheet is served with) does, `!important`, as the base layer loses to the sheet's without it
+   (knowledge: accessibility in code, the base block); a @keyframes, where an animation that has one names it. An inline
+   style can hold no query, so only that universal rule reduces it. Which of two blocks comes later is not read. */
+export function unreducedMotion(sheet, markup = '', beside = '') {
+  const [outside, inside] = byReduced(sheet);
   const motionIn = (text) => L.parse(text).rules.flatMap((r) => r.decls.filter((d) => familyOf(d.prop) && !/^none\b/.test(d.value)).map((d) => ({ ...d, selector: r.selector })));
-  const restated = new Set(L.parse(inside).rules.flatMap((r) => r.decls.filter((d) => familyOf(d.prop)).flatMap((d) => each(r.selector).map((s) => `${s}\0${familyOf(d.prop)}`))));
-  const reduced = (d) => each(d.selector).every((s) => restated.has(`${s}\0${familyOf(d.prop)}`));
+  const statedIn = (text, keep) => new Set(L.parse(text).rules.flatMap((r) => r.decls.filter((d) => familyOf(d.prop) && keep(d)).flatMap((d) => each(r.selector).map((s) => `${s.replace(/^\*(?=::)/, '')}\0${familyOf(d.prop)}`))));
+  const own = statedIn(inside, () => true), universal = statedIn(byReduced(beside)[1], (d) => /!\s*important$/.test(d.value));
+  // (a universal rule reaches a pseudo-element only by its name: `*` matches none)
+  const reduced = (d) => each(d.selector).every((s) => own.has(`${s}\0${familyOf(d.prop)}`) || universal.has(`${(/::[\w-]+$/.exec(s) || ['*'])[0]}\0${familyOf(d.prop)}`));
   const moving = motionIn(outside), kept = [...moving.filter(reduced), ...motionIn(inside)].filter((d) => familyOf(d.prop) === 'animation').flatMap((d) => d.value.split(/[\s,]+/));
   const frames = [...outside.matchAll(/@(?:-webkit-)?keyframes\s+([^\s{]+)/g)].map((m) => m[1]).filter((name) => !kept.includes(name));
   const inline = [...markup.matchAll(/["']?\bstyle["']?\s*:\s*("(?:[^"\\]|\\.)*")/g)].flatMap((m) => motionIn(`style { ${JSON.parse(m[1])} }`));
-  return [...moving.filter((d) => !reduced(d)).map((d) => `${d.selector} { ${d.prop}: ${d.value} }`), ...frames.map((n) => `@keyframes ${n}`), ...inline.map((d) => `inline ${d.prop}: ${d.value}`)];
+  return [...moving.filter((d) => !reduced(d)).map((d) => `${d.selector} { ${d.prop}: ${d.value} }`), ...frames.map((n) => `@keyframes ${n}`), ...inline.filter((d) => !reduced(d)).map((d) => `inline ${d.prop}: ${d.value}`)];
 }
 
 /* The stored icon files a component's parts name, at rest and at each variant (to-markup ownIconOf): { refused, missing },
@@ -87,18 +89,19 @@ export function drawnEach(library, options = {}, draw = drawnAll) {
 
 /* The gates over `drawn` ({ folder: { sheet, markup } }), for the components `folders` names: { met, judged, rows: { rule: n },
    failing: [folder], quality: { folder: { rule: n } }, found: { folder: { rule: [what] } }, bytes: { folder: { sheet, markup } },
-   notJudged: { folder: why }, missing: { folder: [file] } }. `lengths` and `families` are css-lint's tokenLengths and
-   boundFamilies of the project. Pure but for the icon files read. */
-export function staticOf({ drawn, failed = {} }, library, { folders = Object.values(library).map((c) => c.folder), lengths = new Map(), families = {} } = {}) {
+   notJudged: { folder: why }, missing: { folder: [file] }, notRun: [rule] }. `lengths` and `families` are css-lint's tokenLengths and
+   boundFamilies of the project: with either empty the token gate has nothing to compare, and is said as not run, never as
+   passed. `beside` is what is served with every sheet. Pure but for the icon files read. */
+export function staticOf({ drawn, failed = {} }, library, { folders = Object.values(library).map((c) => c.folder), lengths = new Map(), families = {}, beside = BASE } = {}) {
   const byFolder = Object.fromEntries(Object.values(library).map((c) => [c.folder, c]));
-  const o = { met: 0, judged: 0, rows: {}, failing: [], quality: {}, found: {}, bytes: {}, notJudged: {}, missing: {} };
+  const o = { met: 0, judged: 0, rows: {}, failing: [], quality: {}, found: {}, bytes: {}, notJudged: {}, missing: {}, notRun: lengths.size && Object.keys(families).length ? [] : ['css:literalTokens'] };
   for (const f of folders) {
     const d = drawn[f];
     if (!d || !byFolder[f]) { o.notJudged[f] = failed[f] || 'not drawn'; continue; }
     const icons = iconFilesOf(byFolder[f], library), found = {};
-    for (const [rule, gate] of Object.entries(CSS_GATES)) found[rule] = gate(d.sheet, { lengths, families });
+    for (const [rule, gate] of Object.entries(CSS_GATES)) found[rule] = gate(d.sheet, { lengths, families, beside });
     found['svg:refused'] = icons.refused;
-    found['motion:not-reduced'] = unreducedMotion(d.sheet, d.markup);
+    found['motion:not-reduced'] = unreducedMotion(d.sheet, d.markup, beside);
     for (const [rule, xs] of Object.entries(found)) if (!xs.length) delete found[rule];
     if (icons.missing.length) o.missing[f] = icons.missing;
     o.judged++;
@@ -113,10 +116,12 @@ export function staticOf({ drawn, failed = {} }, library, { folders = Object.val
 
 const summed = (a, b) => { const out = { ...a }; for (const [k, n] of Object.entries(b)) out[k] = (out[k] || 0) + n; return out; };
 /* The self leg's accessibility (accessibilityOf's `self`) with these findings added, by component and rule, so one ledger
-   line holds both. A component only one of them judged is not judged whole: left out of `quality`, as an unread one is. */
+   line holds both. A component only one of them judged is not judged whole: left out of `quality`, as an unread one is, and
+   out of `judged` where accessibility alone found it clean (`noStatic` counts those), never met on half its rules. */
 export function withStatic(ax, st) {
   const both = Object.keys(ax.quality).filter((f) => Object.hasOwn(st.quality, f)), failing = [...new Set([...ax.failing, ...both.filter((f) => Object.keys(st.quality[f]).length)])].sort(byCodePoint);
-  return { ...ax, failing, met: ax.judged - failing.length, rows: both.reduce((rows, f) => summed(rows, st.quality[f]), ax.rows), quality: Object.fromEntries(both.map((f) => [f, summed(ax.quality[f], st.quality[f])])) };
+  const noStatic = Object.keys(ax.quality).filter((f) => !both.includes(f) && !ax.failing.includes(f)).length, judged = ax.judged - noStatic;
+  return { ...ax, failing, judged, noStatic, met: judged - failing.length, rows: both.reduce((rows, f) => summed(rows, st.quality[f]), ax.rows), quality: Object.fromEntries(both.map((f) => [f, summed(ax.quality[f], st.quality[f])])) };
 }
 /* qualityLines' lines, each with the bytes of the components it holds: recorded, judged by nothing, and what says the
    line holds these gates (status.mjs lacksQuality). */
@@ -126,16 +131,16 @@ const totals = (st) => Object.values(st.bytes).reduce((t, b) => ({ sheet: t.shee
 export function staticLine(label, st) {
   const by = Object.entries(st.rows).sort((p, q) => q[1] - p[1] || byCodePoint(p[0], q[0])).map(([rule, n]) => `${n} ${rule} in ${Object.values(st.quality).filter((q) => q[rule]).length}`);
   const t = totals(st), not = Object.entries(st.notJudged), missing = Object.keys(st.missing);
-  return `${label} self static: ${st.met} of ${st.judged} judged break no rule${by.length ? `; ${by.join(', ')} component(s)` : ''}; ${t.sheet} bytes of sheet, ${t.markup} of markup, held to nothing${missing.length ? `; ${missing.length} name an icon file paths.icons does not hold (${missing.slice(0, 5).join(', ')})` : ''}${not.length ? `; not judged ${not.length}: ${not.map(([f, why]) => `${f} (${why})`).join(', ')}` : ''}`;
+  return `${label} self static: ${st.met} of ${st.judged} judged break no rule${by.length ? `; ${by.join(', ')} component(s)` : ''}; ${t.sheet} bytes of sheet, ${t.markup} of markup, held to nothing${st.notRun.length ? `; not run, no token length or no binding to read: ${st.notRun.join(', ')}` : ''}${missing.length ? `; ${missing.length} name an icon file paths.icons does not hold (${missing.slice(0, 5).join(', ')})` : ''}${not.length ? `; not judged ${not.length}: ${not.map(([f, why]) => `${f} (${why})`).join(', ')}` : ''}`;
 }
 
 /* A project's own: its contracts drawn as the self leg draws them, its tokens and what its specs bind. */
 export async function staticOfProject(where, folders) {
   const { contracts } = await import('./official.mjs'), { contractLibrary } = await import('./layers.mjs'), { facesOf } = await import('./faces.mjs'), { autoLinedLibrary } = await import('./line-box.mjs');
   const library = autoLinedLibrary(withProjectIcons(contractLibrary(contracts(where).map(({ folder, contract }) => [folder, contract])), where, { framework: 'web-components' }), facesOf(where));
-  const tokens = path.join(where.paths.styles, '_tokens.scss');
+  const tokens = path.join(where.paths.styles, '_tokens.scss'), tokensCss = fs.existsSync(tokens) ? fs.readFileSync(tokens, 'utf8') : '';
   return staticOf(drawnEach(library, { settingsOf: req('../snapshot/projects.cjs').librarySettingsFor(where.paths.components) }), library, { ...(folders && { folders }),
-    lengths: L.tokenLengths(fs.existsSync(tokens) ? [fs.readFileSync(tokens, 'utf8')] : []), families: L.boundFamilies(req('../snapshot/store.cjs').readSpecs(where.paths.components).map((x) => x.spec)) });
+    beside: `${BASE}\n${tokensCss}`, lengths: L.tokenLengths([tokensCss]), families: L.boundFamilies(req('../snapshot/store.cjs').readSpecs(where.paths.components).map((x) => x.spec)) });
 }
 
 if (process.argv[1] && fs.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
