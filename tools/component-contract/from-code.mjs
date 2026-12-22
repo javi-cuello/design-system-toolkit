@@ -163,10 +163,13 @@ export function wordsOf(fc, texts, own = {}, shown = {}, at = null) {
 
 /* wordsOf over the texts an instance draws, each [its words, whether aria-hidden]: those a screen reader is told first,
    and where they do not count alike every one drawn, as an aria-hidden "*" is still drawn and its main counts it
-   (report e6571c5a). Tested by test-from-code.mjs. */
+   (report e6571c5a). An aria-hidden text only holds a place: where counting it would make it a prop's words (an icon
+   font's "chevron_right" taken for a supporting text), none is read. Tested by test-from-code.mjs. */
 export function wordsDrawn(fc, texts, ...how) {
   const told = texts.filter(([, hidden]) => !hidden), of = (ts) => wordsOf(fc, ts.map(([w]) => w), ...how), w = of(told);
-  return Object.keys(w).length || told.length === texts.length ? w : of(texts);
+  if (Object.keys(w).length || told.length === texts.length) return w;
+  const all = of(texts), hidden = new Set(texts.filter(([, h]) => h).map(([t]) => t));
+  return Object.values(all).some((v) => hidden.has(v)) ? w : all;
 }
 
 /* Whether the walk opens a placed instance to read the layers the mapping names inside it: one the mapping names, at
@@ -5445,7 +5448,9 @@ export function emptyRuleOf(n, forms, min, within = null) {
       seen.push(x);
       // (:empty holds on no text either: where the box holds text beside its elements, emptied of them it is still not empty)
       if (f === ':empty' && [...n.childNodes].some((c) => c.nodeType !== 1 && c.nodeType !== 8)) { said.push(`${x}: :empty never holds on this box, which holds text beside its elements; not read`); continue; }
-      hits.push({ style: r.style, sel: x, layer, weight: specificity(x) }); break;
+      // (of a list's selectors that hold, the most specific gives the rule its weight: Selectors 4 §17)
+      const weight = specificity(x), was = hits[hits.length - 1];
+      if (was && was.rule === r) { if ((weight[0] - was.weight[0] || weight[1] - was.weight[1] || weight[2] - was.weight[2]) > 0) Object.assign(was, { sel: x, weight }); } else hits.push({ rule: r, style: r.style, sel: x, layer, weight });
     }
     if (r.cssRules && r.cssRules.length) visit(r.cssRules, own.join(', '), layer);
   } };
@@ -5490,7 +5495,9 @@ export function emptyRuleOf(n, forms, min, within = null) {
       last = given.reduce((m, g) => ((g.weight[0] - m.weight[0] || g.weight[1] - m.weight[1] || g.weight[2] - m.weight[2]) >= 0 ? g : m));
     }
     // (a winner that gives it no size, unset or auto: the box keeps none while empty)
-    if (/^(unset|initial|revert|revert-layer|auto|none)$/i.test(last.raw)) continue;
+    // (rolled back to another origin's or layer's value, which is not weighed here: said, never taken for none)
+    if (/^revert(-layer)?$/i.test(last.raw)) { said.push(`${side}: written ${last.raw} while empty, which gives it back to a rule not weighed here: not read`); continue; }
+    if (/^(unset|initial|auto|none)$/i.test(last.raw)) continue;
     const resolved = toPx(resolve(last.raw));
     if (!resolved) said.push(`${side}: written ${last.raw} while empty, which comes to no length here: not read`);
     sides[side] = { raw: last.raw, resolved };
@@ -5753,11 +5760,12 @@ export function passedSwaps(fc, id, raw, bySlug, byName, w0 = {}, swapped = () =
       const known = fit.find(([e, x]) => e.id === `${id}/${sp}` || isDrawing(x));
       // (content: a library component that is no drawing, or another library's; an icon's mark is a glyph's own)
       const content = (e) => fit.some(([f]) => f === e) || (e.foreign && e.kind !== 'graphic' && !own.has(e.id));
-      // (a slot alone in its box holds what stands there where that is one way only: one content, and no boolean of its
-      // reading off or unread, under which the slot may be hidden and the content another's, added beside it; none of it
-      // where its own layer stands there)
+      // (a slot alone in its box holds what stands there where that is one way only: one content, and, on a page made by
+      // hand, no boolean of its reading off or unread, under which the slot may be hidden and the content another's, added
+      // beside it. A generated page (`emptyDrawn`) puts a component in that box only as the slot's content, and its
+      // boolean reads off because the content replaced the layer it shows. None of it where its own layer stands there)
       const at = known ? undefined : slotPlace(fc, all, id, sp, raw, w0 || {}, here, emptyDrawn), held = raw.filter((e) => e.parent === under && content(e));
-      const place = known || at !== undefined || !held.length ? at : raw.some((e) => e.id === `${id}/${sp}`) ? false : held.length > 1 || maybeShown(fc, sp, w0) ? null : at;
+      const place = known || at !== undefined || !held.length ? at : raw.some((e) => e.id === `${id}/${sp}`) ? false : held.length > 1 || (!emptyDrawn && maybeShown(fc, sp, w0)) ? null : at;
       const m = (known || (place === undefined ? fit[0] : fit.find(([e]) => e === place)))?.[1];
       if (m) w[q.figma] = m.figma && typeof m.figma.name === 'string' ? m.figma.name : String(m.component).split('/').pop();
       // (a slot alone in its box, `undefined`: the one content standing there is its)

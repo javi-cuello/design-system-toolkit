@@ -1596,6 +1596,9 @@ ok('an absent flag is off only where it is HTML\'s own boolean attribute; a data
   { const text = (content) => ({ kind: 'text', parent: 'root', content }), fc = { props: { label: { type: 'string', figma: 'Label', sets: ['label'] } }, anatomy: { root: { kind: 'box' }, label: text('{label}'), mark: text('*') }, variants: [] };
     ok('a placed instance\'s words are read beside a mark of its main\'s own drawn aria-hidden; an aria-hidden text its main does not draw is passed over; counted alike neither way, none is guessed', wordsDrawn(fc, [['Email', false], ['*', true]], {}, {}, {}).Label === 'Email'
       && wordsDrawn(fc, [['Email', false], ['*', false], ['x', true]], {}, {}, {}).Label === 'Email' && Object.keys(wordsDrawn(fc, [['Email', false]], {}, {}, {})).length === 0 && Object.keys(wordsDrawn(fc, [['Email', false], ['x', true]], {}, {}, {})).length === 0); }
+  { const text = (content) => ({ kind: 'text', parent: 'root', content }), str = (f) => ({ type: 'string', figma: f, sets: ['x'] }), fc = { props: { label: str('Label'), more: str('Supporting') }, anatomy: { root: { kind: 'box' }, label: text('{label}'), more: text('{more}') }, variants: [] };
+    const words = (...t) => JSON.stringify(wordsDrawn(fc, t, {}, {}, {})), got = [words(['Home', false], ['chevron_right', true]), words(['home_icon', true], ['Home', false]), words(['Home', false], ['Start here', false], ['chevron_right', true])];
+    ok('an aria-hidden text is never a prop\'s words: an icon font\'s name beside a label is not its supporting text, before or after it; the texts told are read past it', got.join() === '{},{},{"Label":"Home","Supporting":"Start here"}', got.join()); }
   ok('what a placed instance would be were it not disabled is read whatever its element takes', placedAxes({ State: { Rest: {}, Disabled: { disabled: true } } }, null, { 'data-disabled': 'true' }, { takes: label }).enabledAs.State === 'Rest'); }
 ok('an arg by its own attribute, else by a data attribute holding its value, never the walk\'s own marks', carries({ size: 'sm' }, 'size', 'sm') && !carries({ size: 'md' }, 'size', 'sm') && carries({ 'data-hierarchy': 'primary' }, 'variant', 'primary') && !carries({ 'data-figma-id': 'primary' }, 'variant', 'primary'));
 ok('an arg renamed off an HTML attribute\'s name (typeOption) is read from that attribute, as its markup writes it', carries({ type: 'revealed' }, 'typeOption', 'revealed') && !carries({ type: 'revealed' }, 'typeOption', 'swipe-action') && carries({ 'type-option': 'x' }, 'typeOption', 'x'));
@@ -5412,8 +5415,9 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
         .b:empty { min-width: 12px; } .b:not(:has(*)) { min-width: 14px; }
         @container (min-width: 1px) { .c:not(:has(*)) { min-width: 5px; } } .d:empty { min-width: 7px; }
         .e > .f:not(:has(*)) { min-height: 36px; } .e:where([data-x]) > .f:not(:has(*)) { min-height: 28px; } .e:where([data-x]):where([data-y]) > .f:not(:has(*)) { min-height: unset; }
-        @layer one { .g:not(:has(*)) { min-width: 3px; } } .g:not(:has(*)) { min-width: 4px; } .h:not(:has(*)) { min-width: 6px !important; } .h:not(:has(*)) { min-width: 8px; }`;
-      await navigate(tab, 'http://round-trip.test/', { html: `<!doctype html><style>${css}</style><div class="a" id="a"><i></i></div><div class="b" id="b"><i></i></div><div class="c" id="c"><i></i></div><div class="d" id="d">words<i></i></div><div class="e" data-x><div class="f" id="f"><i></i></div></div><div class="e" data-x data-y><div class="f" id="f2"><i></i></div></div><div class="g" id="g"><i></i></div><div class="h" id="h"><i></i></div>` });
+        @layer one { .g:not(:has(*)) { min-width: 3px; } } .g:not(:has(*)) { min-width: 4px; } .h:not(:has(*)) { min-width: 6px !important; } .h:not(:has(*)) { min-width: 8px; }
+        .i:empty, #i:empty { min-width: 12px; } .i.i2:empty { min-width: 14px; } .j:empty { min-width: revert-layer; min-height: revert; }`;
+      await navigate(tab, 'http://round-trip.test/', { html: `<!doctype html><style>${css}</style><div class="a" id="a"><i></i></div><div class="b" id="b"><i></i></div><div class="c" id="c"><i></i></div><div class="d" id="d">words<i></i></div><div class="e" data-x><div class="f" id="f"><i></i></div></div><div class="e" data-x data-y><div class="f" id="f2"><i></i></div></div><div class="g" id="g"><i></i></div><div class="h" id="h"><i></i></div><div class="i i2" id="i"><i></i></div><div class="j" id="j"><i></i></div>` });
       const read = (id) => call(tab, ([src, id, forms, min]) => new Function(`return ${src}`)()(document.getElementById(id), forms, min), [emptyRuleOf.toString(), id, EMPTY_FORMS, MIN]);
       const a = await read('a'), b = await read('b'), c = await read('c');
       const all = await call(tab, ([src, forms]) => new Function(`return ${src}`)()(null, forms, {}), [emptyRuleOf.toString(), EMPTY_FORMS]);
@@ -5424,6 +5428,9 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
       // covers from-code: min-width
       ok('…:empty and the house spelling both seen, and of two values the more specific read',
         b.sides.minWidth?.raw === '12px' && b.sides.minWidth.resolved === '12px', JSON.stringify(b));
+      const i = await read('i'), j = await read('j');
+      ok('…a rule weighs what the most specific of its selectors that hold does, whatever their order in its list', i.sides.minWidth?.raw === '12px' && i.matched.join() === '#i:empty,.i.i2:empty', JSON.stringify(i));
+      ok('…and a size rolled back by revert or revert-layer is said, never taken for none', !Object.keys(j.sides).length && j.said.filter((t) => /written revert(-layer)? while empty/.test(t)).length === 2, JSON.stringify(j));
       // 2026-12-21 (S2): a sheet that states a combination's empty size in :where() rules, each as specific as the
       // last, gives the last one the box matches; and one unset there gives none
       const f = await read('f'), f2 = await read('f2'), g = await read('g'), h = await read('h');
@@ -6312,8 +6319,8 @@ ok('stateProp: the read-back interaction prop takes the design\'s axis name; non
   const mid = { ...top, id: 'p/y', slug: 'b' }, more = { ...top, id: 'p/z' }, reads = { on: { 'Show head': true }, off: { 'Show head': false }, unread: {} };
   const table = {
     'alone on one': '[{"head":"Top"},[]]', 'alone on several': '[{},["head"]]', 'alone on none': '[{},[]]',
-    'alone off one': '[{},["head"]]', 'alone off several': '[{},["head"]]', 'alone off none': '[{},[]]',
-    'alone unread one': '[{},["head"]]', 'alone unread several': '[{},["head"]]', 'alone unread none': '[{},[]]',
+    'alone off one': '[{"head":"Top"},[]]', 'alone off several': '[{},["head"]]', 'alone off none': '[{},[]]',
+    'alone unread one': '[{"head":"Top"},[]]', 'alone unread several': '[{},["head"]]', 'alone unread none': '[{},[]]',
     'shared on one': '[{"head":"Top","body":"Mid","foot":"Top"},[]]', 'shared on several': '[{},["head","body","foot"]]', 'shared on none': '[{},[]]',
     'shared off one': '[{"body":"Top","foot":"Mid"},[]]', 'shared off several': '[{},["head","body","foot"]]', 'shared off none': '[{},[]]',
     'shared unread one': '[{"body":"Top","foot":"Mid"},[]]', 'shared unread several': '[{},["head","body","foot"]]', 'shared unread none': '[{},[]]',
@@ -6321,6 +6328,9 @@ ok('stateProp: the read-back interaction prop takes the design\'s axis name; non
   const page = (box, b, fits) => (fits === 'none' ? [] : box === 'alone' ? (fits === 'one' ? [top] : [top, mid]) : fits === 'several' ? [top] : b === 'on' ? [top, mid, more] : [top, mid]);
   const wrong = Object.entries(table).map(([k, want]) => { const [box, b, fits] = k.split(' '), got = all3(boxed(box === 'alone' ? ['head'] : names), page(box, b, fits), reads[b]); return got === want ? null : `${k}: ${got}`; }).filter(Boolean);
   ok('passedSwaps: a slot alone in its box or sharing it, its boolean on, off or unread: content is read where it fits one way, else untold and said, and a hidden slot takes none', !wrong.length, wrong.join('; '));
+  // (the lone slot's column on a page made by hand, where it may be hidden and the component another's, added beside it)
+  const byHand = ['on', 'off', 'unread'].map((b) => all3(boxed(['head']), [top], reads[b], [], [], false)).join(' ');
+  ok('passedSwaps: on a page made by hand, the component beside a lone slot whose boolean reads off or unread is untold; on a generated one it is the slot\'s, whose boolean reads off because the content replaced its layer', byHand === '[{"head":"Top"},[]] [{},["head"]] [{},["head"]]', byHand);
   // (of the slots sharing a box, the hidden one alone placed at these props: it takes no other's content either)
   const sole = { ...boxed(names), anatomy: { root: { kind: 'container' } }, variants: [{ when: { showHead: true }, add: { shead: L(0) } }, { when: { size: 'l' }, add: { sbody: L(1), sfoot: L(2) } }] };
   const solo = all3(sole, [top, mid], { 'Show head': false }), stood = all3(boxed(['head']), [{ id: 'p/shead', kind: 'instance', parent: 'p', slug: 'slot' }, top], { 'Show head': true });
