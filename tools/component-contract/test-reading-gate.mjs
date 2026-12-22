@@ -164,7 +164,7 @@ const { aliasOf, maskHeld } = (await import('node:module')).createRequire(import
     try {
       const hang = 'setTimeout(() => {}, 60000);', wrong = [];
       // (`ms`: what a step that hangs is given; the first leg's is long enough for node to start on a loaded machine)
-      const taken = async (said, leg, round, ms) => { const at = fs.mkdtempSync(path.join(dir, 'c-')), led = path.join(at, 'rounds.jsonl'), ev = path.join(at, 'eval.mjs'); fs.writeFileSync(led, ''); fs.writeFileSync(ev, `if (process.argv.includes('--round')) { ${round} } else { console.log(${JSON.stringify(said)}); ${leg} }\n`); const r = await readOutside(ev, at, 'lib', led, { left: () => ms, budget: '2 s' }); return { r, j: r.now ? outsideFalls('lib', last, r.now) : null }; };
+      const taken = async (said, leg, round, ms, whole = false) => { const at = fs.mkdtempSync(path.join(dir, 'c-')), led = path.join(at, 'rounds.jsonl'), ev = path.join(at, 'eval.mjs'); fs.writeFileSync(led, ''); fs.writeFileSync(ev, `if (process.argv.includes('--round')) { ${round} } else { console.log(${JSON.stringify(said)}); ${leg} }\n`); const r = await readOutside(ev, at, 'lib', led, { left: () => ms, budget: '2 s', whole }); return { r, j: r.now ? outsideFalls('lib', last, r.now) : null }; };
       const kill = "process.kill(process.pid, 'SIGKILL');", died = ['exit 2', 'killed'];
       const legs = { cut: hang, 'exit 1': 'process.exitCode = 1;', 'exit 2': "console.error('no such file'); process.exitCode = 2;", killed: `setTimeout(() => { ${kill} }, 100);` };
       // (a round that lives here writes no line: nothing of the set was read)
@@ -197,10 +197,27 @@ const { aliasOf, maskHeld } = (await import('node:module')).createRequire(import
       const all = { panel: { sameSet: ['a', 'b', 'c'] }, 'held-out': { sameSet: ['h1', 'h2'] } }, gone = { panel: { sameSet: ['a'] }, 'held-out': { sameSet: ['h1'] } };
       const held = await Promise.all([async () => ({ error: 'no time' }), async () => ({ now: all }), async () => ({ now: gone })].map((readBase) => judgeFalls('lib', last, none.r.now, { readBase })));
       ok('…no base reading turns it green but one that says every one not reached moved on main', held[0].failed && held[1].failed && !held[2].failed && held[2].lines.some((l) => /already moved on main since abc123456: .*: b, c$/.test(l)), JSON.stringify(held));
+      // (report ef3d2f06: the base's own reading, each ending of its leg and its round: only one that ended by itself, its
+      // round whole, says what broke there; one that died, was stopped or stopped itself, or says nothing broke, is none)
+      const y = 'b: not read — it threw', base = await Promise.all([[y, exit1, some], [y, '', some], ['b: 2 props', exit1, some], [halt('x', 'y', 'b'), exit1, some], [y, legs['exit 2'], some], [y, legs.killed, some], [y, exit1, `${some} process.exitCode = 1;`], [y, exit1, 'process.exit(2);'], [y, exit1, '']].map(([x, l, d]) => taken(x, l, d, 7500, true)));
+      const over = await Promise.all([[y, hang, some], [y, exit1, hang]].map(([x, l, d]) => taken(x, l, d, 3000, true)));
+      ok('readOutside, the base\'s: one that ended by itself carries what broke, never kept as whole; one that died, was stopped or stopped itself excuses nothing, and a set with no line is none', base[0].r.now?.panel.broke?.join() === 'b' && base[0].r.now.panel.sameSet.join() === 'a' && !base[0].r.whole && [...base.slice(2, 8), ...over].every((t) => t.r.error && !t.r.now) && !!baseUsable(last, base[8].r.now), JSON.stringify([base, over]));
     } finally { fs.rmSync(dir, { recursive: true, force: true }); }
     { const half = { panel: { sameSet: ['a'] }, 'held-out': cutLines({}, 'reading, which broke', ['z'])['held-out'] }, j = await judgeFalls('lib', last, half, { readBase: async () => ({ error: 'it died' }) });
       ok('judgeFalls: a fall in a set read whole stays red beside a set that was not, the base unread', j.failed && j.whole && !j.broken, JSON.stringify(j)); }
     ok('…and the base\'s reading there is asked for its minute only when taken fresh (inTime, inside readKept)', /const read = inTime\(until, \(\) => readOutside\(/.test(fs.readFileSync(new URL('./reading-gate.mjs', import.meta.url), 'utf8')));
+  }
+  { // (report ef3d2f06: one component, b, in every state on the change's side by every one on the base's)
+    const at = (o) => ({ panel: { sameSet: ['a', 'c'], read: { a: '1', c: '3' }, ...o }, 'held-out': { sameSet: ['h1', 'h2'], read: { h1: '1', h2: '2' } } }), same = { sameSet: ['a', 'b', 'c'], read: { a: '1', b: '2', c: '3' } };
+    const heads = { same: at(same), fell: at({ read: same.read }), broke: at({ broke: ['b'], cut: 'reading, which broke' }), 'not reached': at({ cut: '9 s' }), 'left by a leg that stopped itself': at({ cut: 'reading', broke: ['x'], stopped: true }) };
+    const bases = { same: { now: at(same) }, fell: { now: at({ read: same.read }) }, broke: { now: at({ broke: ['b'] }) }, 'broke, an older reading the same': { now: at({ ...same, broke: ['b'] }) }, died: { error: 'it died' } };
+    // (a base is read only where something is red: the same, or cut with nothing fallen, is judged without one)
+    const none = (x) => Object.fromEntries(Object.keys(bases).map((k) => [k, x])), mains = { same: 'red', fell: 'green', broke: 'green', 'broke, an older reading the same': 'green', died: 'red' };
+    const want = { same: none('green'), fell: mains, broke: mains, 'not reached': none('skip'), 'left by a leg that stopped itself': mains }, got = {};
+    for (const [h, now] of Object.entries(heads)) { got[h] = {}; for (const [b, r] of Object.entries(bases)) { const j = await judgeFalls('lib', last, now, { readBase: async () => r }); got[h][b] = j.failed ? 'red' : j.skipped ? 'skip' : 'green'; } }
+    ok('judgeFalls: every state of a component on the change by every state on the base: what fell or broke on main is main\'s, and a base that died excuses nothing', JSON.stringify(got) === JSON.stringify(want), JSON.stringify(got));
+    const other = await judgeFalls('lib', last, at({ sameSet: ['a'], read: same.read }), { readBase: async () => bases.broke });
+    ok('…and the rest is still judged: one the same on that base that the change moved is red, beside main\'s', other.failed && other.lines.some((l) => /already moved on main since .*: b$/.test(l)) && other.lines.some((l) => /and on the base read again, no longer the same: c$/.test(l)), JSON.stringify(other));
   }
   const wholeStale = outsideFalls('lib', last, { panel: { sameSet: ['a', 'b'], staleSet: ['c'], read: { a: '1', b: '2', c: '3' } }, 'held-out': { sameSet: ['h1', 'h2'] } });
   ok('…while a stale component of a reading that was not stopped is a fall, as before', wholeStale.failed && !wholeStale.skipped);
