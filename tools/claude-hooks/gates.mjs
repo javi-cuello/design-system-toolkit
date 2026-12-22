@@ -399,7 +399,8 @@ function where(raw, repos) {
    target. stop-items' written() is looser on purpose; a gate that refuses
    cannot be. A write it cannot see (a script's own open()) is found on disk
    after the call (scriptWrites). */
-const bareShell = (cmd) => String(cmd || '').replace(/<<-?\s*['"]?(\w+)['"]?([^\n]*)\n[\s\S]*?\n\1\b/g, '$2').replace(/'[^']*'|"[^"]*"/g, "''");
+export const bareShell = (cmd) => String(cmd || '').replace(/<<-?\s*['"]?(\w+)['"]?([^\n]*)\n[\s\S]*?\n\1\b/g, '$2')
+  .replace(/(\bcd[ \t]+)(['"])([^'"$`\s;&|()]+)\2/g, '$1$3').replace(/'[^']*'|"[^"]*"/g, "''");
 /* Whether a shell call only reads: every command in it (split at ; & | and line ends, a leading `cd` and VAR=value
    assignments aside) one that writes nothing, and no redirect but to /dev/null or a stream. Unknown is a write.
    (Report 42e49d14: a read-only call's window credited the session with another session's writes, three turns
@@ -454,7 +455,12 @@ export function readOnlyShell(cmd) {
   }
   return true;
 }
-const shellDir = (bare, cwd) => path.resolve(cwd, expandHome((bare.match(/^\s*cd\s+([^\s;&|]+)\s*&&/) || [])[1] || '.'));
+/* The folder a command runs in: what starts at offset `at`, else its first command that is not itself a cd. */
+export const shellDir = (bare, cwd, at = null) => {
+  const parts = inDirs(bare, cwd);
+  if (at !== null) return parts.findLast((p) => p.from <= at).dir;
+  return (parts.find((p) => /\w/.test(p.text.replace(/^\s*cd\s+[^\s;&|()]+/, ''))) || parts.at(-1)).dir;
+};
 /* The files an in-place sed edits, each command read as words: a line (a
    backslash continuation joined) or ; & | ends it; a redirect and its target
    are not operands (the redirect matcher reads those); the script is -e/-f's
@@ -496,20 +502,29 @@ export function shellWrites(cmd, cwd) {
   const bare = String(cmd || '').replace(/<<-?\s*['"]?(\w+)['"]?([^\n]*)\n[\s\S]*?\n\1\b/g, '$2')
     .replace(/'([^']*)'|"([^"]*)"/g, (_, a, b) => `\0${held.push(a ?? b) - 1}\0`);
   const word = (t) => t.replace(/\0(\d+)\0/g, (_, k) => held[k]).replace(/^\$HOME(?=$|\/)/, '~');
-  return inDirs(bare, cwd, word).flatMap(([part, base]) => writesIn(part, base, held, word));
+  return inDirs(bare, cwd, word).flatMap((p) => writesIn(p.text, p.dir, held, word));
 }
-/* A command cut at each `cd`, each part with the folder it runs in: one in a subshell ends with it. */
-function inDirs(bare, cwd, word) {
+/* A command cut at each `cd`, each part with the folder it runs in and where it starts. A cd ends with its subshell; one
+   in a comment, a pipe, the background or a function's body moves nothing after it. A folder only the shell knows
+   (`cd "$D"`) is read as `cwd`, and so is every relative cd after it, until an absolute one: a write is then never
+   placed in a folder it may not be in. Offsets are `bare`'s own: what is blanked keeps its length. */
+function inDirs(bare, cwd, word = (t) => t) {
+  const text = bare.replace(/(^|\s)(#[^\n]*)/g, (_, a, b) => a + ' '.repeat(b.length)).replace(/\(\)\s*\{[^}]*/g, (b) => b.replace(/\bcd(?=\s)/g, '::'));
   const parts = [], outer = [];
-  let dir = cwd, from = 0;
-  const cut = (at) => { parts.push([bare.slice(from, at), dir]); from = at; };
-  for (const m of bare.matchAll(/[()]|(?<=^|[;&|(\n{]|\b(?:then|do|else))[ \t]*cd[ \t]+([^\s;&|()]+)/g)) {
-    if (m[0] === '(') outer.push(dir);
-    else if (m[0] === ')') { if (outer.length) { cut(m.index); dir = outer.pop(); } }
-    // (a folder only the shell knows, `cd "$D"` or `cd -`: the last one known stands)
-    else { cut(m.index); const to = word(m[1]); if (!/[$`]|^-/.test(to)) dir = path.resolve(dir, expandHome(to)); }
+  let dir = cwd, last = cwd, lost = false, from = 0;
+  const cut = (at) => { parts.push({ text: text.slice(from, at), dir, from }); from = at; };
+  for (const m of text.matchAll(/[()]|(?<=^|[;&(\n{]|\|\||\b(?:then|do|else))[ \t]*cd[ \t]+([^\s;&|()]+)(?![^\n;&|()]*(?:\|(?!\|)|&(?!&)))/g)) {
+    if (m[0] === '(') outer.push([dir, last, lost]);
+    else if (m[0] === ')') { if (outer.length) { cut(m.index); [dir, last, lost] = outer.pop(); } }
+    else {
+      cut(m.index);
+      const to = expandHome(word(m[1]));
+      if (to === '-') [dir, last] = [last, dir];
+      else if (/[$`']|^-/.test(to)) { last = dir = cwd; lost = true; }
+      else if (path.isAbsolute(to) || !lost) { [last, dir] = [dir, path.resolve(dir, to)]; lost = false; }
+    }
   }
-  cut(bare.length);
+  cut(text.length);
   return parts;
 }
 function writesIn(bare, base, held, word) {
@@ -572,14 +587,14 @@ const landSends = (seg, escaped) => {
 const landsIn = (cmd, b) => b.replace(/\d*(?:&>|[<>]+&?)[ \t]*[^\s;&|()`]*/g, ' ').split(/[\n;&|()`]/).some((seg) => landSends(seg, /\\/.test(cmd)));
 export const isPush = (cmd) => { const b = bareShell(cmd); if (landsIn(cmd, b) || TRAIN.test(b)) return true; const m = b.match(PUSH); return !!m && !/--dry-run|\s-n\b/.test(m[2]); };
 /* The repo a push sends: its -C folder, else where the command runs. */
-const pushDir = (cmd, cwd, repos = []) => { const bare = bareShell(cmd); if (TRAIN.test(bare) && !bare.match(PUSH) && !bare.match(LAND)) return shellDir(bare, cwd); const l = bare.match(LAND); if (l && !bare.match(PUSH)) { const d = shellDir(bare, cwd); if (!l[1]) return d;
+const pushDir = (cmd, cwd, repos = []) => { const bare = bareShell(cmd); if (TRAIN.test(bare) && !bare.match(PUSH) && !bare.match(LAND)) return shellDir(bare, cwd, bare.match(TRAIN).index); const l = bare.match(LAND); if (l && !bare.match(PUSH)) { const d = shellDir(bare, cwd, l.index); if (!l[1]) return d;
     const asPath = path.resolve(d, expandHome(l[1]));
     if (fs.existsSync(asPath) || /^[/~.]/.test(l[1])) return asPath;
     // a branch name: the worktree git has it checked out in, else its work name's folder under the main checkout
     const wl = spawnSync('git', ['-C', d, 'worktree', 'list', '--porcelain'], { encoding: 'utf8' });
     let at = null; for (const x of (wl.status === 0 ? wl.stdout : '').split('\n')) { if (x.startsWith('worktree ')) at = x.slice(9); else if (x === `branch refs/heads/${l[1]}`) return at; }
     const home = repos.filter((r) => d === r || d.startsWith(r + path.sep)).sort((a, b) => b.length - a.length)[0] || d.replace(/\/\.claude\/worktrees\/.*$/, '');
-    return path.join(home, '.claude', 'worktrees', l[1].replace(/^worktree-/, '')); } const m = bare.match(PUSH); const c = (m?.[1] || '').match(/-C\s+(\S+)/); return path.resolve(shellDir(bare, cwd), expandHome(c ? c[1] : '.')); };
+    return path.join(home, '.claude', 'worktrees', l[1].replace(/^worktree-/, '')); } const m = bare.match(PUSH); const c = (m?.[1] || '').match(/-C\s+(\S+)/); return path.resolve(shellDir(bare, cwd, m?.index ?? null), expandHome(c ? c[1] : '.')); };
 
 /* The uncommitted files among these: { file: true }. A repo git cannot read
    holds nothing uncommitted. */
@@ -1235,7 +1250,7 @@ function strayWorktree(call, cwd, repos, sub) {
   if (process.env.TOOLKIT_WORKTREES === 'off' || call.name !== 'Bash') return null;
   const bare = bareShell(call.input?.command || ''), m = bare.match(WT_ADD);
   if (!m) return null;
-  const d = shellDir(bare, cwd), at = m[1] ? path.resolve(d, expandHome(m[1])) : d;
+  const d = shellDir(bare, cwd, m.index), at = m[1] ? path.resolve(d, expandHome(m[1])) : d;
   const w = where(at, repos);
   const home = w && (w.worktree ? w.repo.replace(/\/\.claude\/worktrees\/[^/]+$/, '') : w.repo);
   if (!home || !fs.existsSync(path.join(home, 'bin', 'land'))) return null;

@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { reviewLaunch, rulesBrief, planGate, inlineScript, stopGate, shellWrites, readOnlyShell, scriptWritten, planPath, size, advance, isReview, lineDiff, isPush, CHECK_TAIL, citing, openPlans, planDone, OUTCOME, methodGaps, methodTerms, reviewedTrees, reviewHookGap, briefHookGap, treeSig } from './gates.mjs';
+import { reviewLaunch, rulesBrief, planGate, inlineScript, stopGate, shellWrites, shellDir, bareShell, readOnlyShell, scriptWritten, planPath, size, advance, isReview, lineDiff, isPush, CHECK_TAIL, citing, openPlans, planDone, OUTCOME, methodGaps, methodTerms, reviewedTrees, reviewHookGap, briefHookGap, treeSig } from './gates.mjs';
 import { stageOrder, orderWarning, reportState, planTitle, exitCommand, numberingGaps, noteCurrent, revalidationGaps, currentFile, REVALIDATE_FROM, progressGaps, logProgress, progressFile, appetiteMs, startFile, sizeGaps, pieceStart, pieceEnd, goalHash, lessonGaps } from './stages.mjs';
 import { fold } from './reports.mjs';
 import { note, gateCost, gateOf, target, RETRY_MS } from './refusals.mjs';
@@ -83,6 +83,16 @@ test('a shell command writes only where it redirects, tees or edits in place, ne
   // each write is read in the folder its own command runs in, not the first `cd`'s or the session's
   assert.deepEqual(shellWrites('cd /tmp; echo hi > x.txt\ncd "/opt/a b" && echo hi > y.txt', TOOLKIT), ['/tmp/x.txt', '/opt/a b/y.txt']);
   assert.deepEqual(shellWrites('(cd /tmp && echo hi > x.txt); echo hi > notes/a.md', TOOLKIT), ['/tmp/x.txt', path.join(TOOLKIT, 'notes/a.md')]);
+  for (const [c, want] of [
+    // (review of 2026-12-22: each was placed in a folder the write is not in, so the gate missed it)
+    ['for d in skills/*; do cd "$d"; ls; cd ..; done; echo hi > notes/a.md', 'notes/a.md'], ['cd /tmp; ls; cd -; echo hi > notes/a.md', 'notes/a.md'],
+    ['ls # see; cd /tmp\necho hi > notes/a.md', 'notes/a.md'], ['cd /tmp | cat; echo hi > notes/a.md', 'notes/a.md'], ['cd /tmp & echo hi > notes/a.md', 'notes/a.md'],
+    ['f() { cd /tmp; }; echo hi > notes/a.md', 'notes/a.md'], ['cd "$D"; cd /tmp && echo hi > a.md', '/tmp/a.md'], ['cd /tmp || exit 1\necho hi > a.md', '/tmp/a.md'],
+  ]) assert.deepEqual(shellWrites(c, TOOLKIT), [path.resolve(TOOLKIT, want)], c);
+  // where a whole call runs, and where one command in it does: past any cd, not only a leading `cd X &&`
+  for (const [c, want, re] of [['cd /tmp; python3 gen.py', '/tmp'], ['cd "/tmp"\npython3 gen.py', '/tmp'], ['ls; cd /tmp; ls', TOOLKIT], ['cd /tmp && a && cd /opt && b', '/tmp'],
+    ['cd /tmp\ngit push', '/tmp', /git push/], ['cd /tmp && ls; cd /opt; git push', '/opt', /git push/], ['(cd /tmp && ls); git push', TOOLKIT, /git push/]])
+    assert.equal(shellDir(bareShell(c), TOOLKIT, re ? bareShell(c).match(re).index : null), want, c);
   assert.deepEqual(shellWrites('cd "$D" && echo hi > notes/a.md', TOOLKIT), [path.join(TOOLKIT, 'notes/a.md')], 'a folder it cannot read never loosens the gate');
   assert.deepEqual(shellWrites('python3 - <<EOF\nopen("a.md","w") > 1\nEOF', TOOLKIT), []);
 });
