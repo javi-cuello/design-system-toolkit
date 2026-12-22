@@ -32,7 +32,8 @@ import { drawFacts, drawTargetRefusal } from '../component-contract/draw-target.
 import { samePath } from '../shared/real-path.mjs';
 import { drawRoute } from '../shared/figma-route.mjs';
 import { HOSTNAME } from '../figma-audit/dashboards.mjs';
-import { elementsOf } from '../component-contract/to-markup-props.mjs';
+import { nameFactsOf } from '../component-contract/to-markup-props.mjs';
+import { contractLibrary } from '../component-contract/layers.mjs';
 import { namingFault, NAMING, FRAMEWORKS } from '../component-contract/to-markup.mjs';
 
 const require = createRequire(import.meta.url);
@@ -116,17 +117,19 @@ function read(paths, plain, of = (c) => c) {
   // each folder's component, by its name and Figma key: what the code tools key a component by is its folder, and two
   // of one name (store.cjs foldersOf) are two folders, told apart by key, never one of them found by the name
   const folders = Object.create(null);
-  // and the elements its code is written on, by the converters' own rule (elementsOf, under its library's settings): what
-  // a prop's name is checked against as it is typed (props.mjs nameClash); two of one name, both
-  const elements = {}, settingsOf = dir ? projects.librarySettingsFor(dir) : null;
+  // and what decides whether a prop's name is taken in its code, by the converters' own rule (nameFactsOf, under its
+  // library's settings), by its Figma key, its name where it has none: what a name is checked against as it is typed
+  // (props.mjs nameClash)
+  const held = [], settingsOf = dir ? projects.librarySettingsFor(dir) : null;
   if (dir && fs.existsSync(dir)) for (const f of fs.readdirSync(dir).sort()) {
     const file = path.join(dir, f, 'contract.json');
     if (!fs.existsSync(file)) continue;
     const c = of(JSON.parse(fs.readFileSync(file, 'utf8')));
     contracts.push(c);
-    elements[c.component] = [...new Set([...(elements[c.component] || []), ...elementsOf(projects.recordSettings(c, settingsOf(f)))])];
+    held.push([f, projects.recordSettings(c, settingsOf(f))]);
     folders[f] = { component: c.component, key: (c.figma && c.figma.key) || null };
   }
+  const library = contractLibrary(held), names = Object.fromEntries(held.map(([, c]) => [(c.figma && c.figma.key) || c.component, nameFactsOf(c, library)]));
   // the tokens a part may take, from the project's token snapshot
   const snap = paths.tokens;
   const tokens = snap && fs.existsSync(snap) ? tokenLists(JSON.parse(fs.readFileSync(snap, 'utf8'))) : plain.tokens;
@@ -140,7 +143,7 @@ function read(paths, plain, of = (c) => c) {
   const previewDir = paths.previews;
   const has = (f) => previewDir && fs.existsSync(path.join(previewDir, f));
   const previews = Object.fromEntries(Object.entries(folders).filter(([f]) => has(`${f}.png`)).map(([f, x]) => [x.key || x.component, { file: f, dark: has(`${f}.dark.png`) }]));
-  return { elements, contracts, icons, tokens, iconDir, folders, previews, previewDir, snapshotFile: snap };
+  return { names, contracts, icons, tokens, iconDir, folders, previews, previewDir, snapshotFile: snap };
 }
 
 // read per project when the page first asks for it
@@ -175,7 +178,7 @@ const fileFor = (url) => {
   // the contract says (component-contract), and a value read as the parity engine reads it (a font weight, a colour, through shared/colour.js)
   if (['/component-contract/layers.mjs', '/component-contract/css.mjs', '/component-contract/rules.mjs', '/parity/values.mjs', '/parity/schema.mjs' /* rules.mjs's stop positions */, '/shared/colour.js', '/shared/slug.mjs' /* layers.mjs's slug */, '/shared/overrides.mjs' /* layers.mjs's hiddenFromPublishing */,
     // the names HTML, ARIA, CSS and a framework keep, and the published lists they are read from
-    '/shared/web-names.mjs', '/shared/framework-names.json', '/ui-check/vendor/html-names.json', '/ui-check/vendor/aria-roles.json', '/component-contract/css-properties.json'].includes(url)) return path.join(HERE, '..', url.slice(1));
+    '/shared/web-names.mjs', '/shared/code-names.mjs', '/shared/framework-names.json', '/ui-check/vendor/html-names.json', '/ui-check/vendor/aria-roles.json', '/component-contract/css-properties.json'].includes(url)) return path.join(HERE, '..', url.slice(1));
   const name = url.slice(1);
   // one name in this folder, never a path out of it, and never the tests
   return /^[a-z-]+\.(html|js|mjs|css)$/.test(name) && !name.startsWith('test-') ? path.join(HERE, name) : null;

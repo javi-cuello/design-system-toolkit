@@ -52,6 +52,8 @@ export const PHP = {
 };
 /* The language a framework's component is written in: Kirby's a PHP snippet, every other a JavaScript module. */
 export const langOf = (framework) => (framework === PHP.framework ? PHP : JS);
+/* A framework not known: no name of its own is asked for, only what the elements and the DOM keep. */
+export const UNSTATED = { framework: null, own: new Set(), kept: new Set() };
 /* Whether a snippet or a function can take a prop by this name. */
 export const passable = (n, lang) => !lang.kept.has(n) && !(lang.php && !/^[A-Za-z_]\w*$/.test(n));
 

@@ -524,6 +524,22 @@ export function argsOf(c, library = {}, lang = JS, settings = HOUSE) {
   for (const x of [...out]) { const same = out.filter((y) => y.name === x.name), keep = same.find((y) => y.coded) || same[0]; if (x !== keep) drop(x, keep); }
   return { props: out, left };
 }
+/* What of a component decides whether a prop's name is taken, for a page that has the drafts and not the converters (the
+   contract editor's warning, props.mjs nameClash, which asks takenFrom with it): its `elements`; the names its `callers`
+   give an accessible name by; the id a boolean disables it by, lower case (`disabled`), or null; the props that are a
+   text entry's own words (`input`: id to `placeholder` or `value`); those no argument is written for whatever they are
+   named (`none`: a pointer state, an entry's flag, a swap merged into another); and whether its names are code's own.
+   Its settings recorded on it. Tested by contract-editor/test-props.mjs, name by name against argsOf. */
+export function nameFactsOf(c, library = {}) {
+  const settings = settingsOfContract(c), { props, left } = argsOf(c, library, JS, settings), all = [...props, ...left], elements = elementsOf(c);
+  const axis = settings.disabledAxis && camel(settings.disabledAxis).toLowerCase(), has = new Set(all.map((x) => x.key));
+  return {
+    elements, callers: callerNamesOf(c, library).map((x) => x.name), coded: namedByCode(c),
+    disabled: axis && (entryOf(c) || takes(controlOf(c), 'disabled')) ? axis : null,
+    input: Object.fromEntries(all.filter((x) => x.input || x.type === 'value').map((x) => [x.key, x.input || 'value'])),
+    none: Object.entries(c.props || {}).filter(([k, p]) => p.type !== 'event' && !has.has(k)).map(([k]) => k),
+  };
+}
 /* The props of a placed instance whose value names the component placed straight inside it, in any variant (a wrapper's
    <icon>: Warning, placing Warning): its swaps, which say the glyph it draws. One source for the markup's
    mark of a component the library does not hold, the reading of it and eval's gapOf. Tested by test-to-markup.mjs. */

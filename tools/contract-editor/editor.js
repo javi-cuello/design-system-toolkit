@@ -597,7 +597,7 @@ function nameField(d) {
   const clash = el('p', { class: 'ce-error ce-error--warn', id: 'name-clash', role: 'status', 'data-name-clash': true });
   // with nothing typed, the library's names show as chips
   const offer = () => {
-    sayWarning(clash, nameClash(d, state.drafts, { elements: written[state.component], framework, fromCode: fromCode() }));
+    sayWarning(clash, nameClash(d, state.drafts, { facts: nameFacts(), framework, fromCode: codeNamed() }));
     const shown = d.name.trim() ? [] : known.slice(0, 6);
     fillChips(chips, 'In the library', shown.map((n) => ({ text: n, attrs: { 'data-name-suggestion': n }, pick: () => { d.name = input.value = n; offer(); input.focus(); } })));
   };
@@ -2898,8 +2898,11 @@ let codeOnly = [];
 let toFigma = false;
 // the library's source of truth (component-contract's official.mjs): 'contract' keeps its official contracts apart from
 // Figma's reading, and `behind` lists where Figma differs, each with its brief for the designer
-// what a prop's name may clash with: each component's elements, by name, and the framework its code is in
-let written = {}, framework = null;
+// what a prop's name may clash with: each component's facts (serve.mjs names), and the framework its code is in
+let names = {}, framework = null;
+const nameFacts = () => names[openKey() || (state.from && state.from.component) || state.component] || null;
+// whether its names are code's own, which keep theirs: as the server read it, else as the reading says (from-code readFrom)
+const codeNamed = () => { const f = nameFacts(); return f ? f.coded : fromCode() && !state.from.code.governed; };
 let source = 'contract', pending = '', behindList = [];
 // the scratch file a new component is drawn into, from the library's settings in its context document (draw.scratch)
 // where the library's settings live: its context document, else (no document, or no library in it) this browser
@@ -3167,7 +3170,7 @@ async function connect(label) {
   codeOnly = facts.codeOnly || [];
   toFigma = !!facts.toFigma;
   source = facts.source || 'contract';
-  written = facts.elements || {};
+  names = facts.names || {};
   framework = (facts.code && facts.code.framework) || null;
   pending = facts.pending || '';
   settingsDoc = !!facts.settingsDoc;

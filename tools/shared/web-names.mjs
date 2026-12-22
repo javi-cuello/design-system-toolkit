@@ -22,7 +22,8 @@ import FRAMEWORK_NAMES from './framework-names.json' with { type: 'json' };
 
 export { FRAMEWORK_NAMES };
 export const htmlNames = () => html;
-const ARIA = new Set(Object.values(aria.roles).flatMap((r) => r.props)), ariaNames = () => ARIA;
+const ARIA = new Set(Object.values(aria.roles).flatMap((r) => r.props));
+export const ariaNames = () => ARIA;
 // (`role`: WAI-ARIA's own attribute, on every element, https://www.w3.org/TR/wai-aria-1.2/#host_general_role; the
 // packages list HTML's attributes and ARIA's states and properties, and it is neither)
 const ROLE = 'role';

@@ -3,6 +3,12 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { plan } from '../component-contract/to-figma.mjs';
 import * as L from '../component-contract/layers.mjs';
+import { argsOf, takenBy, nameFactsOf } from '../component-contract/to-markup-props.mjs';
+import { HOUSE } from '../component-contract/to-code.mjs';
+import { JS, PHP, HANDLERS, langOf } from '../shared/code-names.mjs';
+import { htmlNames, ariaNames, attributesOf, FRAMEWORK_NAMES } from '../shared/web-names.mjs';
+import { createRequire } from 'node:module';
+const { recordSettings, contractSettings } = createRequire(import.meta.url)('../snapshot/projects.cjs');
 import { blocks, libraryBlocks, toContract, fromContract, problems, scope, move, camel, kebab, draft, applyKind, kindOf, contractProblems, interactionStates, suggest, nameClash } from './props.mjs';
 
 let n = 0;
@@ -269,9 +275,9 @@ ok('a contract whose props camel-case alike (a boolean and its text, derive told
 
 ok('a name the element or the framework keeps is warned of, with what and the name code takes; the rest is left alone', () => {
   const d = (name, more = {}) => draft({ name, type: 'enum', values: ['a', 'b'], ...more });
-  assert.equal(nameClash(d('Type'), [], { elements: ['button'] }), 'type is an HTML attribute of <button>. Code will use typeOption.');
-  assert.equal(nameClash(d('Type'), [], { elements: ['div'] }), '', 'a div takes no type');
-  assert.match(nameClash(d('Type'), [], { elements: ['div', 'input'] }), /<input>/, 'a clash on any of its elements counts');
+  assert.equal(nameClash(d('Type'), [], { facts: { elements: ['button'] } }), 'type is an HTML attribute of <button>. Code will use typeOption.');
+  assert.equal(nameClash(d('Type'), [], { facts: { elements: ['div'] } }), '', 'a div takes no type');
+  assert.match(nameClash(d('Type'), [], { facts: { elements: ['div', 'input'] } }), /<input>/, 'a clash on any of its elements counts');
   // no element stated: only what every element takes, or the framework keeps
   assert.equal(nameClash(d('Type')), '');
   assert.equal(nameClash(d('Title', { type: 'string' })), 'title is an HTML attribute of every element. Code will use titleOption.');
@@ -279,14 +285,48 @@ ok('a name the element or the framework keeps is warned of, with what and the na
   assert.equal(nameClash(d('Key')), '');
   assert.equal(nameClash(d('Children', { type: 'slot' }), [], { framework: 'react' }), '', 'what is put inside is children');
   // a name another prop has is never the one said
-  assert.match(nameClash(d('Type'), [d('Type option')], { elements: ['button'] }), /Code will use typeOption2\./);
+  assert.match(nameClash(d('Type'), [d('Type option')], { facts: { elements: ['button'] } }), /Code will use typeOption2\./);
   // a name that came from code is kept: no other is said
-  assert.equal(nameClash(d('Type'), [], { elements: ['button'], fromCode: true }), 'type is an HTML attribute of <button>.');
+  assert.equal(nameClash(d('Type'), [], { facts: { elements: ['button'] }, fromCode: true }), 'type is an HTML attribute of <button>.');
   // the element's own, and Figma's alone
-  assert.equal(nameClash(d('Disabled', { type: 'boolean' }), [], { elements: ['button'] }), '');
-  assert.equal(nameClash(d('Placeholder', { type: 'string' }), [], { elements: ['input', 'div'] }), '');
-  assert.equal(nameClash(d('Type', { only: 'figma' }), [], { elements: ['button'] }), '');
+  assert.equal(nameClash(d('Disabled', { type: 'boolean' }), [], { facts: { elements: ['button'], disabled: 'disabled' } }), '');
+  assert.equal(nameClash(d('Placeholder', { type: 'string', was: 'placeholder' }), [], { facts: { elements: ['input', 'div'], input: { placeholder: 'placeholder' } } }), '');
+  assert.equal(nameClash(d('Type', { only: 'figma' }), [], { facts: { elements: ['button'] } }), '');
   assert.deepEqual(problems('Chip', [d('Title', { default: 'a' })]), [], 'a warning stops nothing');
+});
+
+// every name an owner says HTML, ARIA, the DOM, a framework or the generated function keeps, on every shape of component,
+// in every framework: the editor warns of exactly those the converter renames, and says the name it gives
+ok('the editor warns of a name exactly where code renames it, and says the same name', () => {
+  const names = new Set(['size', 'label', 'disabled', 'value', 'placeholder', ...htmlNames().global, ...['button', 'input', 'a', 'dialog'].flatMap(attributesOf), ...ariaNames(), 'role',
+    ...Object.values(FRAMEWORK_NAMES).filter((f) => f.reserved).flatMap((f) => [...f.reserved, ...Object.keys(f.spelt)]), ...HANDLERS, ...[JS, PHP].flatMap((l) => [...l.own, ...l.bound, ...l.args, ...l.kept])].map(camel));
+  const frame = { root: { kind: 'container' }, t: { kind: 'text', parent: 'root', content: 'x' } };
+  const entry = { props: { filled: { type: 'boolean', default: false, figma: 'Filled' }, placeholder: { type: 'string', default: 'Search', figma: 'Placeholder', sets: ['placeholder'] }, value: { type: 'string', default: 'Ada', figma: 'Value', sets: ['value'] } },
+    anatomy: { root: frame.root, placeholder: { kind: 'text', parent: 'root', content: 'Search' } }, variants: [{ when: { filled: true }, add: { value: { kind: 'text', parent: 'root', content: 'Ada' } }, remove: ['placeholder'] }] };
+  const shapes = { box: {}, button: { on: 'button' }, icon: { on: 'button', anatomy: { root: frame.root } }, entry, misspelt: { on: 'buton' } };
+  const kinds = { enum: { type: 'enum', values: ['a', 'b'], default: 'a' }, boolean: { type: 'boolean', default: false }, string: { type: 'string', default: 'x' }, slot: { type: 'slot' }, event: { type: 'event' } };
+  const apart = [], seen = { warned: 0, quiet: 0 };
+  for (const [sh, x] of Object.entries(shapes)) for (const coded of [false, true]) for (const [kind, p] of Object.entries(kinds)) for (const name of names) {
+    const made = (props) => recordSettings({ contract: 1, component: 'It', ...(coded && { code: { from: 'code', governed: false } }), props, anatomy: x.anatomy || frame, variants: x.variants || [] }, { ...HOUSE, elements: x.on ? { It: x.on } : {}, textEntry: { placeholder: 'Placeholder', value: 'Value' } });
+    if ((x.props || {})[name]) continue;
+    const before = made({ ...(x.props || {}) }), c = made({ [name]: { ...p, figma: name }, ...(x.props || {}) }), { drafts } = fromContract(c);
+    for (const framework of ['react', 'web-components', 'kirby']) {
+      const { props, left } = argsOf(c, {}, langOf(framework), contractSettings(c)), arg = [...props, ...left].find((y) => y.key === name);
+      const code = coded ? !!(arg && (arg.renamed || takenBy(c, arg, langOf(framework)))) : !!(arg && arg.renamed);
+      // (read with the prop in it, and typed new into a component without it)
+      for (const [how, facts, d] of [['read', nameFactsOf(c), drafts.find((y) => y.was === name)], ['typed', nameFactsOf(before), draft({ ...drafts.find((y) => y.was === name), was: undefined })]]) {
+        const said = nameClash(d, how === 'read' ? drafts : drafts.filter((y) => y.was !== name), { facts, framework, fromCode: facts.coded });
+        seen[said ? 'warned' : 'quiet']++;
+        const to = (/Code will use (\S+)\.$/.exec(said) || [])[1] || null;
+        if (!!said !== code || to !== (arg && arg.renamed ? arg.name : null)) apart.push(`${sh} ${kind} ${name} ${framework}${coded ? ' coded' : ''} ${how}: ${said || 'quiet'} | ${arg ? arg.name : 'none'}`);
+      }
+    }
+  }
+  assert.deepEqual(apart.slice(0, 12), [], `${apart.length} apart`);
+  // and the entry's own words, its flag and a button's Disabled are left alone
+  const c = recordSettings({ contract: 1, component: 'It', ...entry }, { ...HOUSE, textEntry: { placeholder: 'Placeholder', value: 'Value' } }), { drafts } = fromContract(c);
+  for (const d of drafts) assert.equal(nameClash(d, drafts, { facts: nameFactsOf(c), framework: 'react' }), '', d.name);
+  assert.ok(seen.warned > 5000 && seen.quiet > 5000, JSON.stringify(seen));
 });
 
 console.log(`${n} passed`);
