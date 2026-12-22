@@ -698,7 +698,7 @@ export function heldCountExcuses(repo, base) {
    read again, never the ledger's }. Pure. */
 export function outsideFalls(name, last, now, excused = new Map(), heldExcused = new Map(), onBase = null) {
   const lines = [];
-  let failed = false, skipped = false, falls = 0, broken = false, whole = false;
+  let failed = false, skipped = false, falls = 0, broken = false, whole = false, known = false;
   const open = [];
   for (const set of ['panel', 'held-out']) {
     if (!last[set]) continue;
@@ -706,7 +706,8 @@ export function outsideFalls(name, last, now, excused = new Map(), heldExcused =
     const since = String(last[set].commit || '').slice(0, 9) || 'no commit';
     const b = onBase && onBase[set] ? new Set([...onBase[set].sameSet, ...(onBase[set].broke || [])]) : null, ref = b ? last[set].sameSet.filter((c) => b.has(c)) : last[set].sameSet;
     if (b) { const mains = last[set].sameSet.filter((c) => !b.has(c)); if (mains.length) lines.push(`outside: ${name}: ${mains.length} ${set} component(s) already moved on main since ${since}: main's, re-read owed (eval.mjs --refresh)${set === 'panel' ? `: ${mains.join(', ')}` : ''}`); }
-    if (b) { const dark = last[set].sameSet.filter((c) => (onBase[set].broke || []).includes(c)); if (dark.length) lines.push(`outside: ${name}: ${dark.length} ${set} component(s) not read on the base either: held to the ledger's line alone${set === 'panel' ? `: ${dark.join(', ')}` : ''}`); }
+    const dark = b ? last[set].sameSet.filter((c) => (onBase[set].broke || []).includes(c)) : [];
+    if (dark.length) lines.push(`outside: ${name}: ${dark.length} ${set} component(s) not read on the base: held to the ledger's line alone${set === 'panel' ? `: ${dark.join(', ')}` : ''}`);
     // (a reading stopped for its time, `cut`: a component it did not get to, its reading an older one's or none, is
     // neither the same nor fallen; said, a skip, the panel's named; one it tried and could not read, `broke`, fell)
     const has = new Set(now[set].sameSet), old = new Set(now[set].staleSet || []), unread = now[set].cut ? ref.filter((c) => !(now[set].broke || []).includes(c) && (old.has(c) || !Object.hasOwn(now[set].read || {}, c))) : [];
@@ -716,9 +717,9 @@ export function outsideFalls(name, last, now, excused = new Map(), heldExcused =
     const fell = ref.filter((c) => (!has.has(c) || (now[set].broke || []).includes(c)) && !unread.includes(c));
     falls += fell.length;
     // (a fall no trailer excuses: said for judgeFalls, the panel's named; `broken` where one could not be read at all, `whole` where
-    // the set it fell in was read whole)
-    const unsaid = (cs, said) => { failed = true; if (!now[set].cut) whole = true; open.push(said); if (cs.some((c) => (now[set].broke || []).includes(c))) broken = true; };
-    const at = b ? `the ledger's last ${OUTSIDE_LEG} line on the base, ${since}, and on the base read again` : `the ledger's last ${OUTSIDE_LEG} line on the base, ${since}`;
+    // the set it fell in was read whole, or by a leg that stopped itself, `known` where the base read one of them, or none was asked)
+    const unsaid = (cs, said) => { failed = true; if (!now[set].cut || now[set].stopped) whole = true; if (cs.some((c) => !dark.includes(c))) known = true; open.push(said); if (cs.some((c) => (now[set].broke || []).includes(c))) broken = true; };
+    const at = b ? `the ledger's last ${OUTSIDE_LEG} line on the base, ${since}, and on the base read again${dark.length ? ' where it could be read' : ''}` : `the ledger's last ${OUTSIDE_LEG} line on the base, ${since}`;
     if (set === 'panel') {
       const bare = fell.filter((c) => !excused.has(`${name}/${c}`));
       for (const c of fell.filter((x) => excused.has(`${name}/${x}`))) lines.push(`outside: ${name}/${c}: no longer the same, as the change says: ${excused.get(`${name}/${c}`)}`);
@@ -731,7 +732,7 @@ export function outsideFalls(name, last, now, excused = new Map(), heldExcused =
     }
     if (!fell.length) lines.push(`outside: ${name}: ${set}: ${ref.length - unread.length} the same, as at ${at}`);
   }
-  return { lines, failed, skipped, falls, open, broken, whole };
+  return { lines, failed, skipped, falls, open, broken, whole, known };
 }
 /* Why a base reading's lines (`b`, the base's own eval.mjs on a copy) cannot excuse a fall against the ledger's lines
    (`last`), or null: each set the ledger holds must have a line that is whole and judged, as lastBySet takes a base line
@@ -754,7 +755,7 @@ export function baseUsable(last, b) {
 /* One outside library's falls judged: against the ledger's lines (outsideFalls), and where any fell, excused or not,
    against the base read again too (`readBase`: async () => { now } | { error }), so main's own move is never the change's
    and a trailer's count is held to what fell against both. A base reading that fails or that baseUsable refuses leaves
-   the change held to the ledger's lines alone, said with why. A run where nothing fell reads no base. */
+   the change held to the ledger's lines alone, said with why. A run where nothing fell or was refused reads no base. */
 export async function judgeFalls(name, last, now, { excused = new Map(), heldExcused = new Map(), readBase = null } = {}) {
   const r = outsideFalls(name, last, now, excused, heldExcused);
   if (!(r.falls || r.failed) || !readBase) return r;
@@ -765,9 +766,11 @@ export async function judgeFalls(name, last, now, { excused = new Map(), heldExc
   // red the change may not own; the skip line says what fell, the one line bin/check prints of a skip. One that could not be
   // read at all stays red, said as held to the ledger alone;
   // so does a fall in a set read whole beside one that was not)
-  if (why && r.failed && !r.broken && !r.whole) return { ...r, failed: false, skipped: true, lines: [`skip: outside: ${name}: not read whole, and not on the base (${why}): not told from main's own moves, no longer the same: ${r.open.join(', ')}`, ...r.lines] };
+  const untold = (f, no) => ({ ...f, failed: false, skipped: true, lines: [`skip: outside: ${name}: not read whole, and not on the base (${no}): not told from main's own moves, no longer the same: ${f.open.join(', ')}`, ...f.lines] });
+  if (why && r.failed && !r.broken && !r.whole) return untold(r, why);
   if (why) return { ...r, lines: [`outside: ${name}: not read on the base too (${why}): held to the ledger's line alone`, ...r.lines] };
-  return outsideFalls(name, last, now, excused, heldExcused, b.now);
+  const f = outsideFalls(name, last, now, excused, heldExcused, b.now);
+  return f.failed && !f.broken && !f.whole && !f.known ? untold(f, 'it could not read them') : f;
 }
 /* Every outside library with a ledger, copied as the land judges it, re-derived as the private copies are, and read under
    this change's eval.mjs, all at once (round-trip's ruling, 2026-12-18: the land's wall time is the slowest library's,
