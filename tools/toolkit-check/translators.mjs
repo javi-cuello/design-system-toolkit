@@ -16,6 +16,7 @@ import { readFileSync, realpathSync } from 'node:fs';
 import { join, resolve, posix } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { counting, sayCount } from '../shared/count.mjs';
 
 const REGISTRY = 'tools/toolkit-check/translators.json';
 const SOURCES = ['design', 'library', 'contract', 'code'];
@@ -103,9 +104,9 @@ if (isMain) {
   const at = process.argv.indexOf('--root');
   const { wrong, owed, translators } = check(at < 0 ? resolve(fileURLToPath(import.meta.url), '../../..') : resolve(process.argv[at + 1]));
   const counted = process.argv[process.argv.indexOf('--count') + 1], untruth = (k) => k !== 'count' && k !== 'shape' && !SOURCES.includes(k);
-  if (process.argv.includes('--count')) {
-    if (counted === 'untruths') console.log(`${owed.filter((o) => Object.keys(o.owed).some(untruth)).length} of ${translators.length}`);
-    else if (counted === 'gaps') console.log(`${owed.flatMap((o) => Object.keys(o.owed)).filter((k) => !untruth(k)).length} of ${translators.reduce((a, t) => a + 2 + t.sources.length, 0)}`);
+  if (counting()) {
+    if (counted === 'untruths') sayCount(owed.filter((o) => Object.keys(o.owed).some(untruth)).length, translators.length);
+    else if (counted === 'gaps') sayCount(owed.flatMap((o) => Object.keys(o.owed)).filter((k) => !untruth(k)).length, translators.reduce((a, t) => a + 2 + t.sources.length, 0));
     else { console.error('translators: --count takes untruths or gaps'); process.exit(2); }
     process.exit(0);
   }

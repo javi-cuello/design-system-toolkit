@@ -4,7 +4,7 @@ Small libraries that more than one tool imports, each defined once. A file one t
 
 ## Status
 
-Most files are libraries that other tools import. A few also run behind `bin/check`, `bin/worktree` and `bin/land`.
+A few files also run behind `bin/check`, `bin/worktree` and `bin/land`.
 
 ## The commands
 
@@ -29,6 +29,7 @@ node tools/shared/kb-quotes.mjs <page.md> [--from <ref>]           # check a kno
 node tools/shared/kb-quotes.mjs <page.md> --no-render              # the same, raw pages only, no headless Chrome
 node tools/shared/kb-quotes.mjs <page.md> --fresh                  # fetch again instead of using the week-old cache
 node tools/shared/kb-facts.mjs                                     # check the component pages' facts blocks and the accessibility ids
+node tools/shared/facts.mjs --count [--root <dir>]                 # how many recorded facts no run has checked
 node tools/shared/kb-restated.mjs --check                         # every [required] knowledge line names an owner: a spec: pointer, a rule handle or a link
 node tools/shared/kb-restated.mjs --since <rev> [--root <dir>]    # the restatement candidates on knowledge lines changed since <rev> (review.md point 7)
 node tools/shared/kb-facts.mjs --spec                              # check each fact's spec pointer resolves in the pinned sources
@@ -51,6 +52,7 @@ node tools/shared/kb-facts.mjs --spec                              # check each 
 | `check-cache.mjs` | `bin/check`'s lock and green-run cache |
 | `gate-base.mjs` | whether a branch began before a gate landed, so the gate warns on it |
 | `facts.mjs` | files resting on Figma or the browser |
+| `count.mjs` | the form of a check's number |
 | `lock.mjs` | the one measuring lock, and a lock per key (a draw's Figma file) |
 | `fs-events.mjs` | which file-watch events say nothing new (macOS's late and self events) |
 | `worktree.mjs` | a worktree per piece of work |

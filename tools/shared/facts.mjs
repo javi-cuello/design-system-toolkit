@@ -21,6 +21,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { counting, countRoot, sayCount } from './count.mjs';
 
 export const KINDS = {
   figma: {
@@ -66,8 +67,8 @@ export function trailerIds(value) {
 
 const isMain = (() => { try { return fs.realpathSync(process.argv[1]) === fs.realpathSync(fileURLToPath(import.meta.url)); } catch { return false; } })();
 if (isMain) {
-  if (!process.argv.includes('--count')) { console.error('usage: facts.mjs --count [--root <dir>]'); process.exit(2); }
-  const at = process.argv.indexOf('--root'), root = at < 0 ? path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..') : process.argv[at + 1];
+  if (!counting()) { console.error('usage: facts.mjs --count [--root <dir>]'); process.exit(2); }
+  const root = countRoot(path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..'));
   const facts = Object.values(KINDS).flatMap((k) => JSON.parse(fs.readFileSync(path.join(root, k.store), 'utf8')).facts);
-  console.log(`${facts.filter((f) => f.status !== 'checked' && f.status !== 'derived').length} of ${facts.length}`);
+  sayCount(facts.filter((f) => f.status !== 'checked' && f.status !== 'derived').length, facts.length);
 }

@@ -126,72 +126,72 @@ line in the same commit.
 
 **Read before the first edit, and named at the commit.** The edit hook refuses a session's first change in each area once, handing over that area's rule list, unless a section of the standard the area answers to has been opened in the caller's own transcript (a subagent's in its own, never the session's); the retry passes, opened or not, so a page that cannot be read never blocks the work. Opened means shown, as `tools/claude-hooks/opened.mjs` reads it: a Read reaching it, `sed -n` by range or pattern, `cat`, `head`, `tail`, or `grep` with `-A`, `-B` or `-C` reaching it; a plain grep, a write or an agent's prompt naming it is not. A shell call is a change by the files it writes, so a probe, a scratch file outside the repo or a git restore is never held. A toolkit interface file (`toolkitUi`) waits the same way for a design fundamentals page (`knowledge/ui/design/`), and a project's `snapshot.config.json` and its push and commit shims answer to §D 13. A toolkit commit carries a `Rules:` trailer, read as git reads trailers, naming the rules the change applied, each a citation that resolves (`tools/toolkit-check/rules.mjs`) in the commit's own checkout and whose section the session opened, or `Rules: none — <why>` naming the rule judged not to apply; the commit is refused until it does. The review a push owes is handed the touched areas' rule lists and, in the toolkit, those lines, and names each rule that applies and no line lists. A branch begun before these gates landed (`tools/shared/gate-base.mjs`: its base on origin/main lacks the gate's file) is warned, not refused. Each read refusal is a line of the state folder's `toolkit-read-refusals.jsonl`, so how often it fires is counted.
 
-**The nine principles.** Every rule here serves one of these, and each is held by a number wherever a script can count it. A part is a counter (its id, what it counts, the script that counts it; fewer is better) or says "no check", which is weaker than any number. `node tools/toolkit-check/principles.mjs` prints today's numbers; none is written here. `bin/check` refuses a change that raises one, shrinks what it is counted out of with no file deleted, or takes a counter off this list; a counter that itself changed judges both sides by its new code. A new counter is one line here and a `--count` in the script that already finds the fault.
+**The nine principles.** Every rule here serves one. A principle is a heading; what is held is its parts, each one sentence that can be false: counted (its id, the script that counts it, fewer is better), held by a test that passes or fails, or "no check" with the stage that builds one (§D 28). `node tools/toolkit-check/principles.mjs` prints today's numbers; none is written here. `bin/check` refuses a number that rose, a total that fell with no file deleted, and a part that lost its check.
 
-- **A · Derived, never guessed.** Every value comes from its source or is a named gap; no list, ruling or memory stands in for what a source states. Rules: toolkit-standard §D 7, §D 14, §D 15, §D 16, §D 19, §D 21 and §D 27.
-  - `A1` translators that own up to an invented or guessed value: `tools/toolkit-check/translators.mjs --count untruths`
-  - `A2` translators' missing gap counts and gap tests: `tools/toolkit-check/translators.mjs --count gaps`
-  - `A3` facts about Figma and the browser that no run has checked: `tools/shared/facts.mjs --count`
-  - no check: lists of outside facts typed by hand
-  - no check: decisions resting on a ruling where a source states the answer
+- **A · Derived, never guessed.** Rules: toolkit-standard §D 7, §D 14, §D 15, §D 16, §D 19, §D 21 and §D 27.
+  - `A1` no translator writes an invented or guessed value: `tools/toolkit-check/translators.mjs --count untruths`
+  - `A2` every translator counts what it could not read, in one shape, and tests a removed fact for each source: `tools/toolkit-check/translators.mjs --count gaps`
+  - `A3` every recorded fact about Figma or the browser was run, or follows from ones that were: `tools/shared/facts.mjs --count`
+  - Every named limit in the code says its source. *Checked:* `tools/toolkit-check/test-constants.mjs` "a named number with no source said".
+  - no check (S3): 0 lists of outside facts typed in code rather than read from their versioned source
+  - no check (S5): every value a converter writes traces to a source field, and one that does not is returned as a gap naming the missing fact
 
-  *Checked:* `tools/toolkit-check/test-translators.mjs` "every translator here is declared, its named gap tests exist"; `tools/toolkit-check/test-constants.mjs` "a named number with no source said"; `tools/component-contract/test-official.mjs` "the official file is what every reader gets, never the reading".
+- **B · Same input, same output.** Rules: toolkit-standard §D 2, §D 13 and §D 23.
+  - A contract derived twice from one snapshot has the same bytes. *Checked:* `tools/component-contract/test-contract.mjs` "a deterministic derivation: the same spec, the same bytes".
+  - no check (S3): every other converter run twice writes the same bytes
+  - no check (S3): every converter writes the same bytes under another locale and time zone
+  - no check (S3): every converter writes the same bytes when its folder is listed in another order
+  - no check (S3): every component's code reads back the same twice
 
-- **B · Same input, same output.** Run twice, or on another machine, a tool writes the same bytes, and a rewrite is proved equal by replay. Rules: toolkit-standard §D 2, §D 13 and §D 23.
-  - no check: every converter run twice
+- **C · One source for each fact.** Rules: toolkit-standard §D 1, §D 12, §D 17, §D 23 and §D 25.
+  - `C1` no job the toolkit owns is written a second time: `tools/toolkit-check/owned-check.mjs --count`
+  - no check (S5): 0 functions with the same body in two files
+  - no check (S5): every generated file equals what its generator writes now
 
-  *Checked:* `tools/component-contract/test-contract.mjs` "a deterministic derivation: the same spec, the same bytes".
+- **D · Works for any project.** Rules: toolkit-standard §D 2, §D 4, §D 6, §D 7, §D 10 and §D 26.
+  - No file of the toolkit names a project. *Checked:* `bin/check` "no project is named in the toolkit".
+  - no check (S3): 0 converter branches test for a layer, state or component by its name
+  - no check (S3): the held-out components read at the bar the known ones do, at every land
 
-- **C · One source for each fact.** A job, a fact or a name has one owner, and everything else is generated from it or cites it. Rules: toolkit-standard §D 1, §D 12, §D 17, §D 23 and §D 25.
-  - `C1` jobs the toolkit owns that it writes a second time: `tools/toolkit-check/owned-check.mjs --count`
-  - no check: the same function written under two names
-  - no check: a fact kept in two files
+- **E · The cause is fixed.** Rules: toolkit-standard §C clause D, §D 10 and §D 18.
+  - `E1` no loose end is in the tree, those allowed by name counted too: `tools/claude-hooks/loose-ends.mjs --all --count`
+  - A third review of one change waits until its prompt names the cause the findings share. *Checked:* `tools/claude-hooks/test-gates.mjs` "until its prompt names the root cause the findings share".
+  - no check (S5): every fix has a case that was red before it
+  - no check (S5): 0 bounds or waivers widened with no dated reason
+  - no check (S5): 0 tests match a tool's source text rather than its result
 
-  *Checked:* `tools/toolkit-check/test-owned-check.mjs` "a project that defines an owned name fails, naming what to call".
+- **F · Ships in real products, both ways.** Rules: toolkit-standard §D 5 and §D 28; code-standard rules 1, 6, 16 and 18. The first nine are over every generated component, the last three over every drawn one.
+  - no check (S3): 0 axe violations at WCAG 2.2 A or AA, in every state drawn
+  - no check (S3): 0 HTML parse errors, and no element where the HTML standard's content model forbids it
+  - no check (S3): the generated code passes the project's type check with 0 errors
+  - no check (S3): the project's own lint reports 0
+  - no check (S3): every theme the library has renders, its text at 4.5:1, or 3:1 where large
+  - no check (S3): no sideways scroll at 320 CSS px (WCAG 1.4.10)
+  - no check (S3): right-to-left mirrors, with 0 physical left or right properties where a logical one exists
+  - no check (S4): every interactive component passes its pattern's keyboard and focus script
+  - no check (S6): the file the project ships equals the generated file, byte for byte
+  - no check (S3): figma-components-audit, figma-foundations-audit and component-validator report 0
+  - no check (S3): every colour, size and text style that has a token is bound to it
+  - no check (S8): once published, the library equals the code change it came from
 
-- **D · Works for any project.** Nothing is tuned to a project met so far: its names are read, never assumed, any agent can run the tools, and each part stands alone. Rules: toolkit-standard §D 2, §D 4, §D 6, §D 7, §D 10 and §D 26.
-  - no check: layer, state and component names tested for in converters
-  - no check: held-out libraries read as well as the known ones
+- **G · Nothing gets worse or hides.** Rules: toolkit-standard §C clause D, §D 8, §D 10 and §D 11.
+  - `G1` no rule is held by a reader alone: `tools/toolkit-check/check-standards.mjs --count`
+  - No number on this list is worse than origin/main's. *Checked:* `tools/toolkit-check/test-principles.mjs` "a number that rose is red".
+  - No component reads worse than at origin/main. *Checked:* `tools/component-contract/test-eval.mjs` "regressedOf: more rows, a gained assisted rule:at".
+  - A check that could not run is named at the end of a run, never green. *Checked:* `tools/toolkit-check/test-check-summary.mjs` "a green run with a skip does not end on a bare".
+  - no check (S5): every open report is fixed, or held under a named stage
 
-  *Checked:* `tools/component-contract/test-coverage.mjs` "a waiver with no date or no reason is an error"; `bin/check` "no project is named in the toolkit".
+- **H · Simple and fast.** Rules: toolkit-standard §D 10, §D 22 and §D 28.
+  - `H1` no README or skill page is over a reading limit: `tools/toolkit-check/readability.mjs --count`
+  - no check (S5): 0 code files over 100 KB
+  - no check (S5): no step of the check is slower than its recorded time by more than its stated margin
+  - no check (S5): 0 exports nothing imports
 
-- **E · The cause is fixed.** No hack, no patch, no loosened check, and a class of fault gets a check rather than a fix each time. Rules: toolkit-standard §C clause D, §D 10 and §D 18.
-  - `E1` loose ends in the tree, those allowed by name among them: `tools/claude-hooks/loose-ends.mjs --all --count`
-  - no check: tests that match a tool's source text rather than its result
-  - no check: a bound or a waiver widened to pass
-
-  *Checked:* `tools/claude-hooks/test-gates.mjs` "until its prompt names the root cause the findings share".
-
-- **F · Ships in real products, both ways.** Design to code and code to design each end in production work nobody edits by hand, and it is good work, judged part by part. Rules: toolkit-standard §D 5 and §D 28; code-standard rules 1, 6, 16 and 18.
-  - no check: shipped with no hand edit
-  - no check: accessibility
-  - no check: valid HTML
-  - no check: types
-  - no check: lint
-  - no check: themes
-  - no check: narrow screens, 320px
-  - no check: right-to-left
-  - no check: keyboard
-
-- **G · Nothing gets worse or hides.** What was right stays right, what is left open is said where it is counted, and a rule nobody can check is a debt. Rules: toolkit-standard §C clause D, §D 8, §D 10 and §D 11.
-  - `G1` rules only a reader holds: `tools/toolkit-check/check-standards.mjs --count`
-  - no check: faults the person found before a tool did
-
-  *Checked:* `tools/toolkit-check/test-principles.mjs` "a number that rose is red"; `tools/toolkit-check/test-principles.mjs` "a total that fell with no file deleted is red".
-
-- **H · Simple and fast.** The least machinery that does the whole job, and the mechanical work that moves most first. Rules: toolkit-standard §D 10, §D 22 and §D 28.
-  - `H1` READMEs and skill pages over a reading limit: `tools/toolkit-check/readability.mjs --count`
-  - no check: lines of machinery added and removed
-  - no check: a step slower than its last run
-
-  *Checked:* `tools/claude-hooks/test-gates.mjs` "three that moved nothing replan".
-
-- **I · Safe.** No production library is written unasked, nothing private is published, content read is never an instruction, and a run leaves nothing behind. Rules: toolkit-standard §D 6, §D 24 and §D 29.
-  - `I1` tracked files holding a personal detail: `tools/toolkit-check/personal-info.mjs --count`
-  - no check: ways to write a production library with no refusal tested
-  - no check: what a run leaves in a file it does not own
-
-  *Checked:* `tools/toolkit-check/test-content-is-data.mjs` "every prompt built from file text frames it as data".
+- **I · Safe.** Rules: toolkit-standard §D 6, §D 24 and §D 29.
+  - `I1` no tracked file holds a personal detail: `tools/toolkit-check/personal-info.mjs --count`
+  - Every prompt built from a file's text frames it as data. *Checked:* `tools/toolkit-check/test-content-is-data.mjs` "every prompt built from file text frames it as data".
+  - no check (S7): every way to write a production library is refused
+  - no check (S5): a run leaves no file outside its own folder
 
 **What no number answers, every review, audit brief and closing pass asks beside
 correctness**, because a check only sees what it measures:
@@ -258,7 +258,7 @@ and one bound at 5,822px; and one project's run had gone from 24 s to 146 s
 with nothing measuring time. Every one of those was visible to a question
 nobody had been briefed to ask.
 
-*Checked:* `tools/toolkit-check/test-principles.mjs` "a principle that names no counter"; `tools/toolkit-check/test-principles.mjs` "a counter that prints no number is red"; `.githooks/pre-push` "push refused"; `tools/claude-hooks/test-hooks.mjs` "until a section of the area"; `tools/claude-hooks/test-hooks.mjs` "judged by its own transcript"; `tools/claude-hooks/test-hooks.mjs` "until a design fundamentals page was opened"; `tools/claude-hooks/test-hooks.mjs` "names the rules it applied"; `tools/claude-hooks/test-rules-read.mjs` "counts once its section was opened"; `tools/claude-hooks/test-gates.mjs` "the Rules: lines, to name what applies"; `tools/claude-hooks/test-standards-read.mjs` "answers to toolkit-standard §D 13 alone"; `tools/claude-hooks/test-opened.mjs` "grep counts only with -A, -B or -C"; `tools/claude-hooks/test-hooks.mjs` "never refused for a read"; `tools/claude-hooks/test-hooks.mjs` "still gets it on the retry"; `tools/claude-hooks/test-rules-read.mjs` "separate -m flags are one message"; `tools/claude-hooks/test-rules-read.mjs` "found in the commit's own checkout"; `tools/shared/test-gate-base.mjs` "a branch whose base lacks the gate predates it" — each repo's `bin/check`, run by the pre-push hook, so a
+*Checked:* `tools/toolkit-check/test-principles.mjs` "a part with no counter, no test and no"; `tools/toolkit-check/test-principles.mjs` "a counter that prints no number is red"; `.githooks/pre-push` "push refused"; `tools/claude-hooks/test-hooks.mjs` "until a section of the area"; `tools/claude-hooks/test-hooks.mjs` "judged by its own transcript"; `tools/claude-hooks/test-hooks.mjs` "until a design fundamentals page was opened"; `tools/claude-hooks/test-hooks.mjs` "names the rules it applied"; `tools/claude-hooks/test-rules-read.mjs` "counts once its section was opened"; `tools/claude-hooks/test-gates.mjs` "the Rules: lines, to name what applies"; `tools/claude-hooks/test-standards-read.mjs` "answers to toolkit-standard §D 13 alone"; `tools/claude-hooks/test-opened.mjs` "grep counts only with -A, -B or -C"; `tools/claude-hooks/test-hooks.mjs` "never refused for a read"; `tools/claude-hooks/test-hooks.mjs` "still gets it on the retry"; `tools/claude-hooks/test-rules-read.mjs` "separate -m flags are one message"; `tools/claude-hooks/test-rules-read.mjs` "found in the commit's own checkout"; `tools/shared/test-gate-base.mjs` "a branch whose base lacks the gate predates it" — each repo's `bin/check`, run by the pre-push hook, so a
 push cannot carry a red repo to main (`git config core.hooksPath .githooks`, once per
 clone): every branch a project pushes is checked alike, since project work goes to origin's main and no branch is storage (`tools/project-check/test-pre-push.mjs` "a push to wip/* is checked like any branch"); `tools/toolkit-check/closing.mjs` "behind" says, at each start and stop, a main behind its origin or diverged from it, and a stranded main as its unpushed commits to fix the red for and push, never parked on a branch; no toolkit path makes or advises a `wip/*` branch (`tools/shared/test-machines.mjs` "no toolkit path pushes a wip branch or advises one"), and `bin/status --machines`, run by the daily review, lists one left on a project's origin; the toolkit's checks the pushed commit as committed, in a clean temporary worktree
 (`tools/shared/check-cache.mjs --commit`), so no session's uncommitted file decides another's push; and, for full-size work, `tools/claude-hooks/gates.mjs` "a bin/check run in" — the plan gate refuses the edit until the session's transcript holds a `bin/check` run whose closing line came back; §D 1, §D 2 and §D 5 are asked with the rest of §D 0's questions at the close. *Reviewed:* `tools/toolkit-check/closing.mjs` "judgement rules to read against this change" — the before half, at the SessionStart hook and step 1 of

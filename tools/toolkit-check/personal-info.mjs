@@ -14,6 +14,7 @@ import { readFileSync, realpathSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { counting, countRoot, sayCount } from '../shared/count.mjs';
 
 const PLACEHOLDER_MAIL = /@(?:[a-z0-9-]+\.)*example\.(?:com|org|net)$|^noreply@anthropic\.com$|@\d+x\.|^git@/i;
 const PLACEHOLDER_HOME = new Set(['u', 'me', 'you', 'user', 'username', 'name', 'first.last', 'example', 'runner']);
@@ -73,10 +74,10 @@ if (isMain) {
   try {
     let hits = [];
     // --count [--root <dir>]: the tracked files holding one, of all (toolkit-standard §D 0)
-    if (process.argv.includes('--count')) {
-      const at = process.argv.indexOf('--root'), root = at < 0 ? process.cwd() : process.argv[at + 1];
+    if (counting()) {
+      const root = countRoot(process.cwd());
       const all = execFileSync('git', ['ls-files', '-z'], { cwd: root, encoding: 'utf8' }).split('\0').filter(Boolean);
-      console.log(`${new Set(scanRepo(root).map((h) => h.split(':')[0])).size} of ${all.length}`);
+      sayCount(new Set(scanRepo(root).map((h) => h.split(':')[0])).size, all.length);
       process.exit(0);
     }
     if (process.argv.includes('--stdin')) scanText(readFileSync(0, 'utf8'), 'message', patterns(), hits);

@@ -23,14 +23,15 @@
 import { readFileSync, existsSync, statSync } from 'node:fs';
 import { join, relative, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { counting, countRoot, sayCount } from '../shared/count.mjs';
 import { walkRepo } from '../shared/walk.mjs';
 import { blankGenerated } from '../../skills/figma-plugin-creator/scripts/conformance.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const TOOLKIT = resolve(HERE, '..', '..');
 const arg = (flag, fallback) => { const i = process.argv.indexOf(flag); return i === -1 ? fallback : process.argv[i + 1]; };
-const COUNT = process.argv.includes('--count');
-const repo = resolve(arg('--root', arg('--repo', process.cwd())));
+const COUNT = counting();
+const repo = countRoot(arg('--repo', process.cwd()));
 // another tree of the toolkit holds the owners at their own paths
 const OWNERS = COUNT ? repo : TOOLKIT;
 const { owned } = JSON.parse(readFileSync(join(HERE, 'owned.json'), 'utf8'));
@@ -102,7 +103,7 @@ for (const entry of owned) {
   }
 }
 
-if (COUNT) { console.log(`${new Set(findings.map(([job]) => job)).size} of ${owned.length}`); process.exit(0); }
+if (COUNT) { sayCount(new Set(findings.map(([job]) => job)).size, owned.length); process.exit(0); }
 if (!findings.length) {
   console.log(`shared: ${owned.length} job(s) the toolkit owns, none re-implemented here`);
   process.exit(0);

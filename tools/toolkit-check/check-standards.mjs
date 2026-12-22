@@ -23,14 +23,15 @@
 // record) and only a file with no uncommitted changes, which may be another
 // session's work. Exit 1 on anything left.
 import { readFileSync, writeFileSync, existsSync, readdirSync, statSync } from "node:fs";
-import { join, dirname, basename, relative, resolve } from "node:path";
+import { join, dirname, basename, relative } from "node:path";
+import { counting, countRoot, sayCount } from "../shared/count.mjs";
 import { fileURLToPath } from "node:url";
 import { execFileSync } from "node:child_process";
 import { createRequire } from "node:module";
 
 const REPO = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 // STANDARDS_ROOT points the check at another tree, which is how its tests run it.
-const ROOT = process.env.STANDARDS_ROOT || (process.argv.includes("--root") ? resolve(process.argv[process.argv.indexOf("--root") + 1]) : REPO);
+const ROOT = process.env.STANDARDS_ROOT || countRoot(REPO);
 const FIX = process.argv.includes("--fix");
 const { fenced, homes } = createRequire(import.meta.url)(join(REPO, "tools/snapshot/projects.cjs"));
 const problems = [], healed = [], skipped = [];
@@ -140,7 +141,7 @@ for (const f of standards) {
   else if (v && !read(`standards/changelog/${f}`).includes(`- ${v} (`)) problems.push(`standards/changelog/${f}: no line for v${v}`);
 }
 // --count [--root <dir>]: the rules only a reader holds, of every rule (toolkit-standard §D 0, principle G)
-if (process.argv.includes("--count")) { console.log(`${reviewedOnly} of ${ruleCount}`); process.exit(0); }
+if (counting()) { sayCount(reviewedOnly, ruleCount); process.exit(0); }
 
 // ─── history (§C clause A) ───────────────────────────────────────────────────
 // A standard's history and a skill's: one line of reference per version, newest first.

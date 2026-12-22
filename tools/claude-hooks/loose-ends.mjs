@@ -11,6 +11,7 @@
  * --check is bin/check's step (LE2): a branch's own loose ends refuse it; --replay and --bench only read.
  *   --check [--base origin/main]           the commits since the base and the lines not yet committed: exit 1 on any
  *   --all                                  every tracked file, and allowed entries gone stale (bin/check's full run)
+ *   --all --count [--root <dir>]           how many, those allowed by name with them, of the tracked files (§D 0)
  *   --messages <git range>                 the deferrals the range's messages say (messages-check.sh, before the cache)
  *   --replay --since <date> [--ref main]   walk the ref's commits since the date: added lines and messages, per kind
  *   --bench                                time the scan of a turn's diff (the last commits on the ref), p50 and p95
@@ -23,6 +24,7 @@ import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import * as STAGES from './stages.mjs';
 import { plansDir } from './state-dir.mjs';
+import { counting, countRoot, sayCount } from '../shared/count.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const VOCAB = JSON.parse(fs.readFileSync(path.join(HERE, 'loose-ends.json'), 'utf8'));
@@ -1166,10 +1168,10 @@ async function main(argv) {
   await ctx.ready;
   if (argv.includes('--all')) {
     // --all --count [--root <dir>]: the loose ends, those allowed by name with them, of the tracked files (toolkit-standard §D 0)
-    if (argv.includes('--count')) {
-      const root = arg('--root') ? path.resolve(arg('--root')) : repo;
+    if (counting(argv)) {
+      const root = countRoot(repo, argv);
       const named = JSON.parse(fs.readFileSync(path.join(root, 'tools/claude-hooks/loose-ends.json'), 'utf8')).allowed?.lines ?? [];
-      console.log(`${checkAll(root, { ctx }).hits.length + named.length} of ${git(root, ['ls-files']).split('\n').filter(Boolean).length}`);
+      sayCount(checkAll(root, { ctx }).hits.length + named.length, git(root, ['ls-files']).split('\n').filter(Boolean).length);
       return 0;
     }
     const r = checkAll(repo, { ctx });

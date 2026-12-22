@@ -23,6 +23,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { counting, countRoot, sayCount } from '../shared/count.mjs';
 
 export const LIMITS = { words: 800, sentence: 25, paragraphSentences: 5, paragraphWords: 100, paragraphCode: 5, grade: 12 };
 // Anthropic's Agent Skills best practices: "Keep the SKILL.md body under 500 lines", and a table of contents for a
@@ -114,9 +115,9 @@ export function compare(root, base) {
 if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return fs.realpathSync(process.argv[1]); } catch { return null; } })()) {
   const base = fs.existsSync(BASE) ? JSON.parse(fs.readFileSync(BASE, 'utf8')) : {};
   const arg = process.argv[2];
-  if (process.argv.includes('--count')) {
-    const at = process.argv.indexOf('--root'), root = at < 0 ? ROOT : path.resolve(process.argv[at + 1]), all = readmes(root);
-    console.log(`${all.filter((f) => over(measureFile(root, f), kindOf(f)).length).length} of ${all.length}`);
+  if (counting()) {
+    const root = countRoot(ROOT), all = readmes(root);
+    sayCount(all.filter((f) => over(measureFile(root, f), kindOf(f)).length).length, all.length);
   } else if (arg === '--report') {
     const rows = readmes(ROOT).map((f) => ({ f, k: kindOf(f), m: measureFile(ROOT, f) })).sort((a, b) => over(b.m, b.k).length - over(a.m, a.k).length || b.m.longSentences - a.m.longSentences);
     for (const { f, k, m } of rows) console.log(`${over(m, k).length ? 'over ' : 'ok   '} ${f}: ${k === 'readme' ? m.words + ' words' : m.lines + ' lines, ' + m.dated + ' dated'}, ${m.longSentences} long sentences, ${m.longParagraphs} long paragraphs, ${m.codeParagraphs} code-heavy, grade ${m.grade}`);

@@ -116,7 +116,7 @@ Each file's full job is under [What each file does](REFERENCE.md#what-each-file-
 ```sh
 node tools/claude-hooks/impact.mjs <file>...
 node tools/claude-hooks/loose-ends.mjs --check [--base origin/main]   # bin/check's step: what this branch adds
-node tools/claude-hooks/loose-ends.mjs --all                           # bin/check's full run: the whole tree
+node tools/claude-hooks/loose-ends.mjs --all                           # bin/check's full run: the whole tree (--count: how many)
 node tools/claude-hooks/loose-ends.mjs --messages <git range>       # messages-check.sh's: deferrals in commit messages
 node tools/claude-hooks/loose-ends.mjs --replay --since <date> [--ref main] [--repo <dir>] --bench
 ```

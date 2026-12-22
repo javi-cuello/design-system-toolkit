@@ -7,7 +7,7 @@ Parts A and B moved to skill-standard in 2.0.0; a citation of the old form resol
 | toolkit-standard §A | skill-standard §A |
 | toolkit-standard §B | skill-standard §B |
 
-- 2.115.0 (2026-12-22): §D 0: the nine principles, one list, each part a script's count or "no check"; `bin/check` refuses a number that got worse (`principles.mjs`). Questions 4 and 10 lose what A1, A2 and G1 now count; 1 and 2 gain the two set questions. §C clause D: judgement rules may only fall.
+- 2.115.0 (2026-12-22): §D 0: nine principles, each part counted, held by a test, or "no check" with its stage; `bin/check` refuses a worse number or a lost check. Its questions lose what a number answers and gain two set ones. §C clause D: judgement rules may only fall.
 - 2.114.3 (2026-12-22): §D 13's review row: a third round's prompt carries a `Class:` line beside its `Root cause:` line, whoever made the fixes.
 - 2.114.2 (2026-12-21): §D 15 *Checked:* says what discovery finds, and that the rest is listed by hand.
 - 2.114.1 (2026-12-21): §D 15 *Checked:* for the list of translators, `translators.json`; what each writes stays *Reviewed:*.

@@ -1017,7 +1017,7 @@ TAB=$(printf '\t')
 # the last seven since 2026-12-22, after a skill script no list declared was red only at the end of a 12-minute land (report
 # cfbd5739). test-check-shares refuses a suite that asks git for this repo's files and is left out; one that reads the
 # repo another way (test-translators through its script, test-figma-facts and test-kb-facts by a walk) is added here by hand
-QUICK_SUITES="tools/toolkit-check/test-dependabot.mjs tools/toolkit-check/test-check-shares.mjs tools/toolkit-check/test-constants.mjs tools/toolkit-check/test-content-is-data.mjs tools/toolkit-check/test-local-servers.mjs tools/toolkit-check/test-translators.mjs tools/toolkit-check/test-conflict-markers.mjs tools/toolkit-check/test-sandbox-paste.mjs tools/shared/test-free-port.mjs tools/shared/test-model-routing.mjs tools/component-contract/test-figma-facts.mjs tools/shared/test-kb-facts.mjs"
+QUICK_SUITES="tools/toolkit-check/test-principles.mjs tools/toolkit-check/test-dependabot.mjs tools/toolkit-check/test-check-shares.mjs tools/toolkit-check/test-constants.mjs tools/toolkit-check/test-content-is-data.mjs tools/toolkit-check/test-local-servers.mjs tools/toolkit-check/test-translators.mjs tools/toolkit-check/test-conflict-markers.mjs tools/toolkit-check/test-sandbox-paste.mjs tools/shared/test-free-port.mjs tools/shared/test-model-routing.mjs tools/component-contract/test-figma-facts.mjs tools/shared/test-kb-facts.mjs"
 export QUICK_SUITES
 # A failed step's function and arguments, one tab-separated line each, appended where TOOLKIT_CHECK_RERUN_FILE names:
 # bin/land re-runs exactly those steps once before it calls a red, and maps them to the branches that touched them.
