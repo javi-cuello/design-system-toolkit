@@ -1748,13 +1748,14 @@ export function flagsTakenBy(n, controls, flags) {
 
 /* The boolean attributes (`flags`) a placed host's own inner controls state for it: those the host has no such attribute
    for (a <label> round a required input), stated by every control inside that takes it (never one checked radio of a
-   group's); a hidden control says nothing of a host that can be hidden itself, and disabled is innerDisabled's. Without
+   group's); an <input type="hidden"> beside one is passed over, disabled is innerDisabled's, and a picker's readonly
+   text box (a combobox, or one that opens a popup) only stops typing: its value still changes, so it is not read-only. Without
    them the host's absence was read as off (report ae471d87). None for a custom element, which names its own. Runs in the
    page (passed as source); tested by test-from-code.mjs. */
 export function flagsInside(n, controls, flags) {
   if (n.tagName.includes('-')) return [];
   const takes = (el, f) => { for (const k in el) if (k.toLowerCase() === f) return true; return false; };
-  return flags.filter((f) => { if (f === 'disabled' || takes(n, f)) return false; const own = controls.filter((c) => takes(c, f)); return own.length > 0 && own.every((c) => c.hasAttribute(f)); });
+  return flags.filter((f) => { if (f === 'disabled' || takes(n, f)) return false; const own = controls.filter((c) => takes(c, f) && c.type !== 'hidden' && !(f === 'readonly' && (c.getAttribute('role') === 'combobox' || c.hasAttribute('aria-haspopup')))); return own.length > 0 && own.every((c) => c.hasAttribute(f)); });
 }
 
 /* The attribute an element carries an arg as, its value, else undefined. Tested by test-from-code.mjs (carries). */
@@ -1812,21 +1813,24 @@ export function attrsByArg(axes, props) {
 
 /* An axis's value from the attributes an element carries: the value whose args it all carries, else the one that asks
    for none. The host's own attributes first; only where they say none, an inner control's disabled (a loading button
-   whose <button> is disabled because it is busy stays loading), then the pointer state the reader forced on the element
+   whose <button> is disabled because it is busy stays loading), then the other flags its inner controls state (`inner`,
+   flagsInside: a checked box that is disabled is disabled), which no value may contradict at any step, then the pointer state the reader forced on the element
    itself (`pseudo`, the class without its colon: a placed component its holder's state forwards one to, forwardedAt),
    the value the mapping takes at that pseudo-class; the value that asks for no args only where every other is stated
    off (restStated, with `defaults`: defaultsByArg). None of these: undefined, never that value by default: a prop the code does not pass is absent from the reading, and the compare holds it to the
    contract's own default (2026-12-11, no guesses). Tested by test-from-code.mjs. */
-export function axisValueOf(vals, attrs, innerDisabled = false, pseudo = null, defaults = null, { dflt = null, taken = null, takes = null } = {}) {
+export function axisValueOf(vals, attrs, innerDisabled = false, pseudo = null, defaults = null, { dflt = null, taken = null, takes = null, inner = {} } = {}) {
+  const said = { ...inner, ...attrs }, off = { disabled: '' };
   const fits = (h) => Object.entries(vals).find(([, a]) => a && Object.keys(a).length && !('pseudo' in a) && Object.entries(a).every(([k, v]) => h(k, v)));
   const forced = pseudo ? Object.entries(vals).find(([, a]) => a && a.pseudo === pseudo) : undefined;
   // (a forced pointer state beats a match on the axis's default value alone (`dflt`, its word): a placed select at its
   // default state forced to hover is hovered; any other value the host states (disabled, loading) still beats it)
-  let hit = fits((k, v) => carries(attrs, k, v, taken, takes)) || (innerDisabled ? fits((k, v) => carries({ ...attrs, disabled: '' }, k, v, taken, takes)) : undefined);
+  const by = (own, all) => fits((k, v) => carries(own, k, v, taken, takes) && carries(all, k, v, taken, takes));
+  let hit = by(attrs, said) || (innerDisabled ? by({ ...attrs, ...off }, { ...said, ...off }) : undefined) || by(said, innerDisabled ? { ...said, ...off } : said);
   if (hit && forced && dflt != null && hit[0] === dflt) hit = forced;
   hit = hit || forced;
   const rest = Object.entries(vals).find(([, a]) => a && !Object.keys(a).length), others = Object.entries(vals).filter(([, a]) => a && Object.keys(a).length && !('pseudo' in a));
-  return (hit || (rest && restStated(others.map(([, a]) => a), attrs, defaults, taken, takes) ? rest : []))[0];
+  return (hit || (rest && restStated(others.map(([, a]) => a), said, defaults, taken, takes) ? rest : []))[0];
 }
 
 /* Whether an element's attributes state off every value that asks for args (`others`, each its args), so it is at the one
@@ -1862,13 +1866,15 @@ export function defaultsByArg(c, props = []) {
    none where every other is stated off (restStated). `defaults`: defaultsByArg of its contract. Tested by
    test-from-code.mjs. */
 export function placedAxes(axes, combos, host, { innerDisabled = false, pseudo = null, defaults = null, taken = null, dfltOf = null, takes = null, inner = [] } = {}) {
-  // (what its inner controls state for it, `inner`, flagsInside: only where the host writes nothing of that flag)
-  const attrs = { ...Object.fromEntries(inner.filter((f) => attrOf(host, f) == null).map((f) => [f, ''])), ...host };
+  // (what its inner controls state for it, `inner`, flagsInside: only where the host writes nothing of that flag, in any
+  // spelling: readonly, data-readonly, data-read-only)
+  const wrote = new Set(Object.keys(host).map((k) => k.replace(/^(data|aria)-/, '').replace(/-/g, '').toLowerCase()));
+  const more = Object.fromEntries(inner.filter((f) => !wrote.has(f)).map((f) => [f, ''])), attrs = { ...more, ...host };
   const w = {}, enabledAs = {};
-  const plain = Object.fromEntries(Object.entries(attrs).filter(([k]) => !/^(data-|aria-)?disabled$/.test(k)));
+  const plain = Object.fromEntries(Object.entries(host).filter(([k]) => !/^(data-|aria-)?disabled$/.test(k)));
   if (axes) for (const [ax, vals] of Object.entries(axes)) {
-    const how = { dflt: dfltOf ? dfltOf(ax, vals) : null, taken, takes };
-    const got = axisValueOf(vals, attrs, innerDisabled, pseudo, defaults, how);
+    const how = { dflt: dfltOf ? dfltOf(ax, vals) : null, taken, takes, inner: more };
+    const got = axisValueOf(vals, host, innerDisabled, pseudo, defaults, how);
     if (got != null) w[ax] = got;
     // (asked as if it were not disabled, so disabled is off here whatever the element takes)
     const was = axisValueOf(vals, plain, false, pseudo, defaults, { ...how, takes: takes && [...takes, 'disabled'] });
