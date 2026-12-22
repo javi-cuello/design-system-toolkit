@@ -7,7 +7,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { cells, readTags, tagsIn, classify, table, editorRows, waiversFor, changesOf, startCounts } from './coverage.mjs';
+import { tally } from '../shared/count.mjs';
+import { cells, readTags, tagsIn, classify, table, editorRows, waiversFor, changesOf, startItems } from './coverage.mjs';
 import { COMPONENTS, A11Y_PAGES } from '../shared/kb-facts.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -85,13 +86,12 @@ ok('the scenario cells are start x action, the rows the matrix names, and one pe
 // how evenly the starts are tested, each count 0 only when every start has every change and reaches both other sides
 { const starts = ['figma', 'contract', 'code'], whole = {};
   for (const c of all.values()) if (c.family === 'scenario' && starts.includes(c.leg) && changesOf(c.leg).includes(c.id)) whole[`${c.leg}:${c.id}`] = { reaches: starts.filter((s) => s !== c.leg) };
-  const count = (out = []) => { const left = Object.fromEntries(Object.entries(whole).filter(([k]) => !out.includes(k))); return Object.values(startCounts(new Set(Object.keys(left)), left)).join(); };
-  ok('with every change of every start tested to both other sides, the three counts are 0', count() === '0,0,0', count());
-  ok('a change only one start lacks is lacking and waived', count(['code:change']) === '1,1,0', count(['code:change']));
-  ok('…one carried to an output counts against what another start carries to its own', count(['code:rename-figma']) === '1,1,0', count(['code:rename-figma']));
-  ok('a change no start has tested is waived three times and lacking in none', count(starts.map((s) => `${s}:change`)) === '0,3,0', count(starts.map((s) => `${s}:change`)));
+  const count = (out = []) => { const left = Object.fromEntries(Object.entries(whole).filter(([k]) => !out.includes(k))); return Object.values(startItems(new Set(Object.keys(left)), left)).map((i) => tally(i).n).join(); };
+  ok('with every change of every start tested to both other sides, both counts are 0', count() === '0,0', count());
+  ok('a change one start has no test for is counted', count(['code:change']) === '1,0', count(['code:change']));
+  ok('…once for each start that has none', count(starts.map((s) => `${s}:change`)) === '3,0', count(starts.map((s) => `${s}:change`)));
   const far = Object.fromEntries(Object.entries(whole).map(([k, e]) => [k, k.startsWith('code:') ? { reaches: ['contract'] } : e]));
-  ok('a side no test of a start follows a change to is unreached', startCounts(new Set(Object.keys(far)), far).unreached === 1); }
+  ok('a side no test of a start follows a change to is unreached', startItems(new Set(Object.keys(far)), far).sides.filter((i) => i.bad).map((i) => i.what).join() === 'code to figma'); }
 
 const good = { rule: 'toolkit-standard §D 27', test: 'tools/x/test-s.mjs "a draft is saved as the official contract"', measure: 'node tools/x/measure.mjs --count --project acme', enforcer: 'check:s_demo' };
 const withEntry = (e, ws = []) => classify(all, [], ws, undefined, { root, entries: { 'editor:save-official': e } });
@@ -188,9 +188,10 @@ const gone = run({ TOOLKIT_COVERAGE_ROOT: root }, '--check');
 ok('…or none at all', gone.status === 1 && /^error: coverage\.json: /m.test(gone.stdout), gone.stdout + gone.stderr);
 fs.rmSync(root, { recursive: true, force: true });
 
-const counted = (name) => run({}, '--starts', name);
-ok('--starts prints one number for each count', ['lacking', 'waived', 'unreached'].every((c) => counted(c).status === 0 && /^\d+\n$/.test(counted(c).stdout)), counted('lacking').stderr);
-ok('…and refuses a count it does not have', counted('others').status === 2 && counted('').status === 2);
+const counted = (...a) => run({}, '--count', ...a);
+ok('--count says how many of how many, for each count', ['changes', 'sides'].every((c) => counted(c).status === 0 && /^\d+ of \d+\n$/.test(counted(c).stdout)), counted('changes').stderr);
+ok('…of another tree with --root: one with no coverage.json gives no number', counted('changes', '--root', os.tmpdir()).status === 1);
+ok('…and refuses a count it does not have', counted('others').status === 2 && counted().status === 2 && counted('changes', '--nope').status === 2);
 // the toolkit's own cells: every one classified
 const real = run({}, '--check');
 ok('the toolkit\'s own cells are all classified: --check exits 0', real.status === 0, real.stdout.split('\n').filter((l) => /^error|^unclassified/.test(l)).join('\n'));

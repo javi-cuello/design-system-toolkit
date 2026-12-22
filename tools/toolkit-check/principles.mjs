@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /*
- * The nine principles' numbers, and whether this change made one worse (toolkit-standard §D 0, which holds the one
+ * The principles' numbers, and whether this change made one worse (toolkit-standard §D 0, which holds the one
  * list: each principle's rules, its parts, and the script that counts each part).
  *
  *   node tools/toolkit-check/principles.mjs            every part: its id and how many of how many, "by a test", or "no check"

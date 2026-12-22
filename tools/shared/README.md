@@ -44,7 +44,7 @@ node tools/shared/kb-facts.mjs --spec                              # check each 
 | `walk.mjs` | one walk of a repo's files |
 | `repo-config.cjs` | reads a repo's `snapshot.config.json` |
 | `green-tags.cjs` | the form of the `green/` and `project-green/` tags that say a commit was checked green, and their reading |
-| `quiet-git.cjs` | git that never waits on a person (`quietEnv`), its time bounds, and `runGroup`, which kills a child with every process it started |
+| `quiet-git.cjs` | git that never waits on a person (`quietEnv`), its time bounds, and `runGroup`, which kills a child and all it started |
 | `toolkit-pin.cjs` | the toolkit commit a project pins (`toolkitPin`): its one reader, writer and judge (`pinOf`: a full commit, or why not) |
 | `privacy.cjs` | a private project's alias, and the masking that keeps its label out of a land's lines (an origin's URL, a copy's folder, a held-out component) |
 | `push-hook.mjs` | whether a repo's pushes run its check |

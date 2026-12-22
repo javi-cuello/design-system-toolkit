@@ -30,9 +30,9 @@
  *   node tools/component-contract/coverage.mjs --check   also exit 1 on an unclassified cell, a tag or waiver naming no
  *                                                        cell, a waiver with no date or reason, a cell tagged and waived
  *   node tools/component-contract/coverage.mjs --stage S4b   exit 1 while a cell is still waived for that stage: the stage's exit
- *   node tools/component-contract/coverage.mjs --starts lacking|waived|unreached   one number, 0 is met (startCounts):
- *                                                        changes one start has tested and another has not; changes of a
- *                                                        start with no test; starts whose change no test follows to a side
+ *   node tools/component-contract/coverage.mjs --count changes|sides [--root <dir>]   how evenly the three starts are tested
+ *                                                        (startItems, tools/shared/count.mjs): changes with no test in one
+ *                                                        start; starts whose change no test follows to one of the others
  *   node tools/component-contract/coverage.mjs --css-from <mdn-data css/properties.json> <version>
  *                                                        css-properties.json made again, by hand, from a new mdn-data
  */
@@ -42,6 +42,7 @@ import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { componentBlocks, factIds, resolves, ariaRoles, wcagCriteria } from '../shared/kb-facts.mjs';
 import { axeStandards } from '../ui-check/axe-standards.mjs';
+import { counting, countRoot, sayCount } from '../shared/count.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 // (TOOLKIT_COVERAGE_ROOT: a test's fixture toolkit in place of this one)
@@ -221,18 +222,13 @@ export function classify(all, tags, waivers, sources = specSources(), scen = { r
 /* The scenario cells a stage still owes: those waived under a reason that names it. */
 export const waiversFor = (all, waivers, stage) => (waivers || []).filter((w) => (w.reason || '').match(STAGE)?.[1] === stage).flatMap((w) => (w.cells || []).filter((k) => all.get(k)?.family === 'scenario'));
 
-/* How evenly work can start in Figma, the contract and code, each a count that is 0 when met. `lacking`: changes another
-   start has tested and this one has not (carried to an output, a change is one kind whichever output it is). `waived`:
-   changes of a start no test follows end to end, whatever the others have. `unreached`: a start and a side it must
-   reach, with no tested change that gets there. */
-export function startCounts(covered, entries) {
-  const kind = (id) => id.replace(new RegExp(`-(${OUTPUTS.join('|')})$`), '-output'), tested = (s) => changesOf(s).filter((id) => covered.has(`${s}:${id}`));
-  const had = (s) => new Set(STARTS.filter((o) => o !== s).flatMap((o) => tested(o).map(kind)));
-  const open = STARTS.flatMap((s) => changesOf(s).filter((id) => !covered.has(`${s}:${id}`)).map((id) => [s, id]));
+/* How evenly the three starts are tested, as items a count reads: `changes`, each change of each start, bad while no test
+   covers it; `sides`, each start to each of the other two, bad while no test follows one of its changes there. */
+export function startItems(covered, entries) {
+  const file = 'tools/component-contract/coverage.json', tested = (s) => changesOf(s).filter((id) => covered.has(`${s}:${id}`));
   return {
-    lacking: open.filter(([s, id]) => had(s).has(kind(id))).length,
-    waived: open.length,
-    unreached: STARTS.flatMap((s) => STARTS.filter((o) => o !== s && !tested(s).some((id) => entries[`${s}:${id}`].reaches.includes(o)))).length,
+    changes: STARTS.flatMap((s) => changesOf(s).map((id) => ({ file, what: `${s}:${id}`, text: `"${s}:${id}"`, bad: +!covered.has(`${s}:${id}`) }))),
+    sides: STARTS.flatMap((s) => STARTS.filter((o) => o !== s).map((o) => ({ file, what: `${s} to ${o}`, bad: +!tested(s).some((id) => entries[`${s}:${id}`].reaches.includes(o)) }))),
   };
 }
 
@@ -261,12 +257,12 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   }
   const at = argv.indexOf('--stage'), stage = at >= 0 ? argv[at + 1] : null;
   if (at >= 0 && !/^S\d+[a-z]?$/.test(stage || '')) { console.error('--stage S<n>[a-z], e.g. S4b'); process.exit(2); }
-  const sat = argv.indexOf('--starts'), asked = sat >= 0 ? argv[sat + 1] : null;
-  if (sat >= 0 && !['lacking', 'waived', 'unreached'].includes(asked)) { console.error('--starts lacking|waived|unreached'); process.exit(2); }
-  const unknown = argv.filter((a, i) => !['--check', '--stage', '--starts'].includes(a) && !(at >= 0 && i === at + 1) && !(sat >= 0 && i === sat + 1));
-  if (unknown.length) { console.error(`no such option: ${unknown.join(' ')}; coverage.mjs [--check | --stage S<n> | --starts <count>]`); process.exit(2); }
+  const root = counting(argv) ? countRoot(ROOT, argv) : ROOT, asked = counting(argv) ? argv[argv.indexOf('--count') + 1] : null;
+  if (counting(argv) && !['changes', 'sides'].includes(asked)) { console.error('--count changes|sides'); process.exit(2); }
+  const unknown = argv.filter((a, i) => !['--check', '--stage'].includes(a) && !(at >= 0 && i === at + 1) && !(asked && ['--count', asked, '--items', '--root', argv[argv.indexOf('--root') + 1]].includes(a)));
+  if (unknown.length) { console.error(`no such option: ${unknown.join(' ')}; coverage.mjs [--check | --stage S<n> | --count changes|sides]`); process.exit(2); }
   let waivers, scenarios;
-  try { ({ waivers, scenarios } = readJson(path.join(ROOT, 'tools/component-contract/coverage.json'))); } catch (e) { console.log(`error: coverage.json: ${e.message}`); process.exit(1); }
+  try { ({ waivers, scenarios } = readJson(path.join(root, 'tools/component-contract/coverage.json'))); } catch (e) { console.log(`error: coverage.json: ${e.message}`); process.exit(1); }
   if (stage) {
     const left = waiversFor(cells(), waivers, stage);
     const result = classify(cells(), readTags(), waivers, specSources(), { root: ROOT, entries: scenarios || {} });
@@ -274,11 +270,11 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     for (const e of result.errors) console.log(`error: ${e}`);
     process.exit(left.length || result.errors.length ? 1 : 0);
   }
-  const result = classify(cells(), readTags(), waivers, specSources(), { root: ROOT, entries: scenarios || {} });
+  const result = classify(cells(root), readTags(root), waivers, specSources(), { root, entries: scenarios || {} });
   // (a count read off a broken coverage.json is no count: said, and nothing printed)
   if (asked) {
     if (result.errors.length) { for (const e of result.errors) console.error(`error: ${e}`); process.exit(1); }
-    console.log(startCounts(result.covered, scenarios || {})[asked]);
+    sayCount(startItems(result.covered, scenarios || {})[asked], argv);
     process.exit(0);
   }
   console.log(table(result));

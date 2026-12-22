@@ -115,7 +115,7 @@ const COUNT = `import fs from 'node:fs'; const r = process.argv[process.argv.ind
   execFileSync('git', ['clone', '-q', '--shared', CODE, repo]);
   execFileSync('git', ['-C', repo, 'remote', 'set-url', 'origin', 'https://example.com/acme/kit.git']);
   const json = (f, change) => { const d = JSON.parse(readFileSync(at(f), 'utf8')); change(d); writeFileSync(at(f), JSON.stringify(d, null, 2)); };
-  const TRANSLATORS = 'tools/toolkit-check/translators.json', untruths = ['invents', 'guesses', 'assists'];
+  const COVERAGE = 'tools/component-contract/coverage.json', TRANSLATORS = 'tools/toolkit-check/translators.json', untruths = ['invents', 'guesses', 'assists'];
   const PLANTS = {
     A1: () => json(TRANSLATORS, (d) => { const t = d.translators.find((x) => !untruths.some((u) => x.owed?.[u])); t.owed = { ...t.owed, invents: 'planted' }; }),
     A2: () => json(TRANSLATORS, (d) => { const t = d.translators.find((x) => x.gapTests?.[x.sources[0]]); t.owed = { ...t.owed, [t.sources[0]]: 'planted' }; delete t.gapTests[t.sources[0]]; }),
@@ -126,6 +126,8 @@ const COUNT = `import fs from 'node:fs'; const r = process.argv[process.argv.ind
     H1: () => appendFileSync(at(before.H1.items.find((i) => !i.bad && i.file.endsWith('README.md')).file), // one still within its limit
       `\n${'A plain word. '.repeat(900)}\n`),
     I1: () => writeFileSync(at('tools/planted.txt'), `/${'Users'}/planted-person/thing\n`),
+    J1: () => json(COVERAGE, (d) => { delete d.scenarios['figma:change']; d.waivers.push({ date: '2026-12-22', reason: 'stage S8: planted', cells: ['figma:change'] }); }),
+    J2: () => json(COVERAGE, (d) => { for (const [id, e] of Object.entries(d.scenarios)) if (id.startsWith('contract:')) e.reaches = ['code']; }),
   };
   const real = listOf(CODE), ids = real.flatMap((p) => p.parts).filter((x) => x.id).map((x) => x.id);
   ok('every counter on the list has a fault planted here', ids.join() === Object.keys(PLANTS).join(), ids.join());
