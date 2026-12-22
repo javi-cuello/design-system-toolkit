@@ -364,7 +364,8 @@ try {
   const lines = [leg('--self', 'button'), leg('--self', 'holder'), leg('--self'), leg('--second', 'button'), leg('--refresh', 'button')];
   // (a spec only the original holds is no reading of this copy's, and one that is there and does not read is not called different)
   const alone = path.join(compsOf(repo), 'alone'); fs.mkdirSync(alone); fs.writeFileSync(path.join(alone, 'figma.json'), '{}');
-  const lineAlone = leg('--self'); fs.rmSync(alone, { recursive: true });
+  const lineAlone = leg('--self'); fs.renameSync(alone, path.join(compsOf(repo), 'gone'));
+  const oneSide = apartOf(path.join(made, 'px')); fs.rmSync(path.join(compsOf(repo), 'gone'), { recursive: true });
   fs.rmSync(spec); fs.mkdirSync(spec);
   const unread = apartOf(path.join(made, 'px'));
   fs.rmdirSync(spec); fs.writeFileSync(spec, was + '\n');
@@ -375,6 +376,7 @@ try {
   fs.writeFileSync(spec, was);
   ok('specsApart: a fresh copy holds its original\'s specs, one retaken since is named, and a copy of that copy is held to the first original', same && same.apart.length === 0 && retaken.apart.join() === 'button' && againC.status === 0 && chained.apart.join() === 'button' && fs.realpathSync(chained.from) === fs.realpathSync(compsOf(repo)), JSON.stringify({ same, retaken, chained }) + said(againC));
   ok('eval.mjs --self in a trial names the spec that differs from the original\'s: asked for, placed by the one asked for, with none named, by --second and by --refresh, and none this copy lacks', [...lines, lineAlone].every((r) => /^warning: 1 stored figma\.json, among .*: button$/m.test(r.stdout)), [...lines, lineAlone].map(said).join('\n'));
+  ok('specsApart: a named component only one of the two holds a spec of is named', oneSide.apart && oneSide.apart.join() === 'button,gone', JSON.stringify(oneSide));
   ok('specsApart: a spec that is there and does not read is not called different', unread.apart && unread.apart.length === 0, JSON.stringify(unread));
   ok('specsApart: the original itself is no trial copy, nor is a project with no store', apartOf(repo) === null && node(['-e', `process.exit(require(${JSON.stringify(trialCjs)}).specsApart(undefined, []) === null ? 0 : 1)`]).status === 0);
   // (a copy cp'd into the marked root beside it, and a cp -r of the whole copy, which carries its mark: report 3ebe0805's
