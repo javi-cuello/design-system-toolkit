@@ -60,13 +60,15 @@ Object.keys(perCollection).forEach(k => perCollection[k] = h(perCollection[k]));
 const collectionShape = cols.map(c => c.name+'['+c.modes.map(m=>m.name).join(',')+']').sort().join(' ; ');
 
 // Each style's fields, which its hash is made of; returned for the styles STYLES names (see the head).
-const textStyles = (await figma.getLocalTextStylesAsync()).map(s => ({
-  name: s.name,
-  fields: { fontFamily: s.fontName.family, fontStyle: s.fontName.style, ...(axesOf(s.fontName) && { fontAxes: axesOf(s.fontName) }), fontSize: s.fontSize, lineHeight: s.lineHeight,
-    letterSpacing: s.letterSpacing, textCase: s.textCase, textDecoration: s.textDecoration, description: plain(s.description) },
-  h: h([s.fontName.family, s.fontName.style, axesOf(s.fontName), s.fontSize, JSON.stringify(s.lineHeight),
-        JSON.stringify(s.letterSpacing), s.textCase, s.textDecoration, plain(s.description)].join('|'))
-}));
+// (a text style's own bindings, by the variable's name, a library's by its id)
+function boundOf(s){ const b=s.boundVariables||{}, o={}; Object.keys(b).sort().forEach(k => { o[k]=[].concat(b[k]).map(a => a ? (byId[a.id] ? byId[a.id].name : a.id) : null).join(', '); }); return o; }
+const textStyles = (await figma.getLocalTextStylesAsync()).map(s => {
+  const axes = axesOf(s.fontName), bound = boundOf(s);
+  const fields = { fontFamily: s.fontName.family, fontStyle: s.fontName.style, ...(axes && { fontAxes: axes }), fontSize: s.fontSize, lineHeight: s.lineHeight,
+    letterSpacing: s.letterSpacing, textCase: s.textCase, textDecoration: s.textDecoration, paragraphSpacing: s.paragraphSpacing, paragraphIndent: s.paragraphIndent,
+    listSpacing: s.listSpacing, leadingTrim: s.leadingTrim, hangingPunctuation: s.hangingPunctuation, hangingList: s.hangingList, ...(Object.keys(bound).length && { boundVariables: bound }), description: plain(s.description) };
+  return { name: s.name, fields, h: h(JSON.stringify(fields)) };
+});
 const effectStyles = (await figma.getLocalEffectStylesAsync()).map(s => {
   // (a bound spread's stored value is dropped: a colour re-bind zeroes it while the variable draws)
   const effects = s.effects.map((e) => (e.boundVariables && e.boundVariables.spread ? { ...e, spread: undefined } : e));

@@ -71,6 +71,14 @@ ok("a text style at another weight under the same style name differs, and its fi
   assert.equal(ax6.styleBodies["textStyles/Body/md"].fontAxes, "slnt 0,wght 650");
   assert.ok(!("fontAxes" in ax0.styleBodies["textStyles/Body/md"]));
 });
+const setFile = (own) => ({ ...axFile(400), getLocalTextStylesAsync: async () => [{ name: "Body/md", fontName: { family: "Inter", style: "Regular" }, fontSize: 14, ...own }] });
+const setStyle = async (own) => run("manifest.js", setFile(own), "const VARS = [];\nconst STYLES = ['textStyles/Body/md'];");
+const plainStyle = await setStyle({}), changed = [];
+for (const [k, v] of Object.entries({ textCase: "UPPER", textDecoration: "UNDERLINE", paragraphSpacing: 8, paragraphIndent: 8, listSpacing: 8, leadingTrim: "CAP_HEIGHT", hangingPunctuation: true, hangingList: true, boundVariables: { fontSize: { type: "VARIABLE_ALIAS", id: "V:1" } } })) changed.push([k, await setStyle({ [k]: v })]);
+ok("each property a text style can set moves its hash and is among its fields, a binding by its variable's name", () => {
+  for (const [k, m] of changed) { assert.notEqual(m.textStyles[0].h, plainStyle.textStyles[0].h, k); assert.ok(k in m.styleBodies["textStyles/Body/md"], k); }
+  assert.deepEqual(changed.at(-1)[1].styleBodies["textStyles/Body/md"].boundVariables, { fontSize: "Space/2" });
+});
 ok("the header names both files", () => assert.equal(lines[0], "Reference: `Library` · Target: `Library (fork)`"));
 ok("summary counts pages, variables, styles, components and nodes, with the direction", () => {
   assert.deepEqual(rowOf("Pages"), ["| Pages | 2 | 3 | target +1 |"]);

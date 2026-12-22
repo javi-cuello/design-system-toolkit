@@ -28,18 +28,22 @@ function standIn() {
     return n;
   };
   const made = [];
+  // as Figma does: one corner of its own makes the whole radius read mixed
+  const cornered = (f) => { let own; return Object.defineProperty(f, "topLeftRadius", { get: () => own, set: (v) => { own = v; f.cornerRadius = figma.mixed; }, enumerable: true }); };
   const figma = {
     mixed: Symbol("mixed"), root: { name: "Scratch", children: [] }, made,
     loadFontAsync: async () => {}, loadAllPagesAsync: async () => { throw new Error('in loadAllPagesAsync: "loadAllPagesAsync" is not a supported API'); },
     variables: { getLocalVariablesAsync: async () => [] },
     getLocalPaintStylesAsync: async () => [], getLocalTextStylesAsync: async () => [], getLocalEffectStylesAsync: async () => [],
-    createFrame: () => node("FRAME", { clipsContent: true, layoutMode: "NONE", paddingTop: 0, paddingRight: 0, paddingBottom: 0, paddingLeft: 0, itemSpacing: 0, counterAxisSpacing: 0,
+    createFrame: () => cornered(node("FRAME", { clipsContent: true, layoutMode: "NONE", paddingTop: 0, paddingRight: 0, paddingBottom: 0, paddingLeft: 0, itemSpacing: 0, counterAxisSpacing: 0,
       primaryAxisAlignItems: "MIN", counterAxisAlignItems: "MIN", primaryAxisSizingMode: "AUTO", counterAxisSizingMode: "AUTO", layoutWrap: "NO_WRAP",
-      layoutSizingHorizontal: "FIXED", layoutSizingVertical: "FIXED", fills: [{ type: "SOLID", color: { r: 1, g: 1, b: 1 } }] }),
+      layoutSizingHorizontal: "FIXED", layoutSizingVertical: "FIXED", fills: [{ type: "SOLID", color: { r: 1, g: 1, b: 1 } }] })),
     createText: () => {
       const t = node("TEXT", { characters: "", fontName: { family: "Inter", style: "Regular" }, fontSize: 12, lineHeight: { unit: "AUTO" }, letterSpacing: { unit: "PERCENT", value: 0 },
         textAlignHorizontal: "LEFT", textAlignVertical: "TOP", textAutoResize: "WIDTH_AND_HEIGHT", textTruncation: "DISABLED", textStyleId: "",
         fills: [{ type: "SOLID", color: { r: 0, g: 0, b: 0 } }] });
+      const ranges = []; t.setRangeFontSize = (start, end, fontSize) => ranges.push({ start, end, fontSize });
+      t.getStyledTextSegments = (ks) => [{ start: 0, end: t.characters.length }, ...ranges].map((r) => ({ ...Object.fromEntries(ks.map((k) => [k, t[k]])), ...r }));
       // as Figma does: maxLines takes only while the box grows with its text (seen live: null under NONE)
       let lines = null;
       Object.defineProperty(t, "maxLines", { get: () => lines, set: (v) => { if (/HEIGHT/.test(t.textAutoResize)) lines = v; }, enumerable: true });

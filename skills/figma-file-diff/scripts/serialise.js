@@ -52,6 +52,31 @@ function bvOf(n){
   }).join(',');
 }
 
+// What a text can hold range by range: Figma's own list (tools/shared/overrides.mjs TEXT_RANGES, held equal by
+// test-serialise.mjs) and its type features. Every text is read by its ranges, so none of it is passed over as mixed;
+// neighbours that read the same are one. An empty text has no range: its own fields are read.
+const RANGES = ['textStyleId','fontName','fontSize','textCase','textDecoration','textDecorationStyle','textDecorationOffset',
+  'textDecorationThickness','textDecorationColor','textDecorationSkipInk','lineHeight','letterSpacing','fills','fillStyleId','listOptions',
+  'listSpacing','indentation','paragraphIndent','paragraphSpacing','textWrapStyle','hyperlink','boundVariables','openTypeFeatures'];
+function rangeOf(s, k){
+  const v = s[k];
+  if (k==='fontName') return v ? fontOf(v) : '-';
+  if (k==='fills') return (v||[]).map(paint).join('|');
+  if (k==='textStyleId' || k==='fillStyleId') return v ? (sn[v]||'EXT') : 'NONE';
+  if (k==='boundVariables') return bvOf(s);
+  if (k==='hyperlink') return v ? v.type+(v.type==='URL'?' '+v.value:'') : '-'; // a link to a layer is an id, which differs in a copy
+  if (k==='openTypeFeatures') return Object.keys(v||{}).sort().map(f => f+' '+v[f]).join(',');
+  return typeof v==='number' ? r(v) : JSON.stringify(v);
+}
+function segsOf(n){
+  const out = [];
+  for (const s of n.characters ? n.getStyledTextSegments(RANGES) : [{ ...Object.fromEntries(RANGES.map(k => [k, n[k]])), start: 0, end: 0 }]){
+    const is = RANGES.map(k => k+'='+rangeOf(s, k)).join(':'), last = out[out.length-1];
+    if (last && last.is===is) last.end = s.end; else out.push({ is, start: s.start, end: s.end });
+  }
+  return out.map(x => x.start+'-'+x.end+':'+x.is).join(';');
+}
+
 function ser(n){
   const p = [n.type, n.name];
   if (n.visible===false) p.push('HID');
@@ -84,10 +109,11 @@ function ser(n){
   if (n.constraints) p.push('con'+n.constraints.horizontal+'/'+n.constraints.vertical);
 
   if (typeof n.cornerRadius==='number') p.push('cr'+r(n.cornerRadius));
+  else if (n.cornerRadius===figma.mixed) p.push('cr'+[n.topLeftRadius,n.topRightRadius,n.bottomRightRadius,n.bottomLeftRadius].map(x=>typeof x==='number'?r(x):'?').join('/'));
   if (n.fills && n.fills!==figma.mixed && n.fills.length) p.push('F['+n.fills.map(paint).join('|')+']');
   if (n.strokes && n.strokes.length)
     p.push('ST['+n.strokes.map(paint).join('|')+']sw'+
-      [n.strokeTopWeight,n.strokeRightWeight,n.strokeBottomWeight,n.strokeLeftWeight].map(x=>typeof x==='number'?r(x):'?').join('/')+
+      [n.strokeTopWeight,n.strokeRightWeight,n.strokeBottomWeight,n.strokeLeftWeight].map(x=>typeof x==='number'?r(x):typeof n.strokeWeight==='number'?r(n.strokeWeight):'?').join('/')+
       (n.strokeAlign||'')+'dash'+JSON.stringify(n.dashPattern||[]));
   if (n.effects && n.effects.length) {
     // a bound field by its variable's name: a colour re-bind stores the bound spread as 0 while the variable draws
@@ -106,16 +132,8 @@ function ser(n){
   const b = bvOf(n); if (b) p.push('BV{'+b+'}');
 
   if (n.type==='TEXT'){
-    p.push('TXT:'+n.characters, 'TS'+(n.textStyleId&&n.textStyleId!==figma.mixed?(sn[n.textStyleId]||'EXT'):'NONE'));
-    if (n.fontName!==figma.mixed) p.push('FN'+fontOf(n.fontName));
-    if (n.fontSize!==figma.mixed) p.push('FZ'+n.fontSize);
-    if (n.lineHeight!==figma.mixed) p.push('LH'+JSON.stringify(n.lineHeight));
-    if (n.letterSpacing!==figma.mixed) p.push('LS'+JSON.stringify(n.letterSpacing));
-    // styled in parts, each part's own: a property that reads mixed was left out, and two such texts hashed the same
-    if (['fontName','fontSize','lineHeight','letterSpacing','fills','textStyleId'].some(k => n[k]===figma.mixed))
-      p.push('SEG['+n.getStyledTextSegments(['fontName','fontSize','lineHeight','letterSpacing','fills','textStyleId']).map(s =>
-        [s.start, s.end, fontOf(s.fontName), s.fontSize, JSON.stringify(s.lineHeight), JSON.stringify(s.letterSpacing),
-          (s.fills||[]).map(paint).join('|'), s.textStyleId ? (sn[s.textStyleId]||'EXT') : 'NONE'].join(':')).join(';')+']');
+    p.push('TXT:'+n.characters);
+    p.push('LT'+n.leadingTrim, 'HP'+n.hangingPunctuation, 'HL'+n.hangingList, 'SEG['+segsOf(n)+']');
     p.push('AR'+n.textAutoResize, 'AH'+n.textAlignHorizontal, 'AV'+n.textAlignVertical,
       'TR'+(n.textTruncation||'-'), 'ML'+(n.maxLines===null?'-':n.maxLines));
   }

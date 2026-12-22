@@ -12,7 +12,7 @@
 // text style sets. A property missing on either side is not judged: that style is offered, never applied.
 // row: { key: "screen-text|" + screen.id, layer, id, to, why?, look?, candidates? }; `left`: { key, why }. `look`, on an offered
 // row: what the text shows ({ family, weight, size, lineHeight, letterSpacing, more, bound }), for offers.mjs: `more`, any other
-// property not at Figma's default, which the snapshot does not hold; `bound`, its fields bound to a variable. None on a text styled or bound in parts.
+// property not at Figma's default, and a variable font's axes, which the snapshot does not hold; `bound`, its fields bound to a variable. None on a text styled or bound in parts.
 
 const PROPS = ["fontName", "fontSize", "lineHeight", "letterSpacing", "paragraphSpacing", "paragraphIndent", "listSpacing",
   "hangingPunctuation", "hangingList", "leadingTrim", "textCase", "textDecoration", "textWrapStyle"];

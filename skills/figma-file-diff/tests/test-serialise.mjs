@@ -4,6 +4,7 @@
 import fs from "node:fs";
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
+import { TEXT_RANGES } from "../../../tools/shared/overrides.mjs";
 
 const src = fs.readFileSync(fileURLToPath(new URL("../scripts/serialise.js", import.meta.url)), "utf8");
 const Async = Object.getPrototypeOf(async function () {}).constructor;
@@ -47,7 +48,7 @@ await ok("a set whose definitions throw (a set with errors) is a difference from
   assert.notEqual((await run(broken)).deepHash, (await run(empty)).deepHash);
 });
 // a text drawn in a component: its font whole, or in parts
-const textFile = (text) => { const f = fileOf(), t = { type: "TEXT", name: "Label", characters: "aaaabbbb", fontSize: 14, lineHeight: { unit: "AUTO" }, letterSpacing: { unit: "PERCENT", value: 0 }, textStyleId: "", fills: [], textAutoResize: "NONE", ...text }; for (const k of Object.keys(t)) if (t[k] === "MIXED") t[k] = f.mixed; f.root.children[0].children[0].children[0].children = [t]; return f; };
+const textFile = (text) => { const f = fileOf(), t = { type: "TEXT", name: "Label", characters: "aaaabbbb", fontSize: 14, lineHeight: { unit: "AUTO" }, letterSpacing: { unit: "PERCENT", value: 0 }, textStyleId: "", fills: [], textAutoResize: "NONE", ...text }; t.getStyledTextSegments ||= (ks) => [{ start: 0, end: t.characters.length, ...Object.fromEntries(ks.map((k) => [k, t[k]])) }]; for (const k of Object.keys(t)) if (t[k] === "MIXED") t[k] = f.mixed; f.root.children[0].children[0].children[0].children = [t]; return f; };
 const at = (wght) => ({ family: "Inter", style: "Regular", variationSettings: { slnt: 0, wght } });
 const parts = (a, b) => ({ fontName: "MIXED", getStyledTextSegments: () => [[0, 4, a], [4, 8, b]].map(([start, end, fontName]) => ({ start, end, fontName, fontSize: 14, lineHeight: { unit: "AUTO" }, letterSpacing: { unit: "PERCENT", value: 0 }, fills: [], textStyleId: "" })) });
 const hashOf = async (text) => (await run(textFile(text))).deepHash;
@@ -58,5 +59,26 @@ await ok("a text at another weight under the same style name is a difference, th
 await ok("a text styled in parts is compared part by part, never passed over as mixed", async () => {
   assert.notEqual(await hashOf(parts(at(650), at(400))), await hashOf(parts(at(400), at(650))));
   assert.equal(await hashOf(parts(at(650), at(400))), await hashOf(parts(at(650), at(400))));
+});
+// one range's own value of each field a text can hold in ranges, against a file whose ranges hold the other
+const OTHER = { textStyleId: "S:1", fontName: at(650), fontSize: 20, fills: [{ type: "SOLID", color: { r: 1, g: 0, b: 0 } }], fillStyleId: "S:2", hyperlink: { type: "URL", value: "https://example.com" },
+  boundVariables: { fontSize: [{ type: "VARIABLE_ALIAS", id: "v" }] }, openTypeFeatures: { TNUM: true }, lineHeight: { unit: "PIXELS", value: 20 }, letterSpacing: { unit: "PIXELS", value: 1 } };
+const twoParts = (a, b) => ({ getStyledTextSegments: () => [[0, 4, a], [4, 8, b]].map(([start, end, own]) => ({ start, end, fontName: at(400), fontSize: 14, fills: [], textStyleId: "", fillStyleId: "", ...own })) });
+await ok("every field Figma lets a text hold in ranges is compared, whichever part holds it (a case, a link, a fill style)", async () => {
+  for (const k of [...TEXT_RANGES, "openTypeFeatures"]) {
+    const own = { [k]: OTHER[k] ?? "OTHER" };
+    assert.notEqual(await hashOf(twoParts(own, {})), await hashOf(twoParts({}, own)), k);
+    assert.notEqual(await hashOf(twoParts(own, own)), await hashOf(twoParts({}, {})), k);
+  }
+});
+await ok("neighbouring ranges that read the same are one, and an empty text is read by its own fields", async () => {
+  assert.equal(await hashOf(twoParts({}, {})), await hashOf({ getStyledTextSegments: () => [{ start: 0, end: 8, fontName: at(400), fontSize: 14, fills: [], textStyleId: "", fillStyleId: "" }] }));
+  assert.notEqual(await hashOf({ characters: "", fontName: at(400), getStyledTextSegments: () => [] }), await hashOf({ characters: "", fontName: at(400), fontSize: 20, getStyledTextSegments: () => [] }));
+});
+await ok("corners that differ from each other are compared one by one, and a shape's stroke by its one weight", async () => {
+  const shape = (own) => textFile({ type: "RECTANGLE", strokes: [{ type: "SOLID", color: { r: 0, g: 0, b: 0 } }], cornerRadius: "MIXED", topLeftRadius: 2, topRightRadius: 0, bottomRightRadius: 0, bottomLeftRadius: 0, strokeWeight: 1, ...own });
+  const plain = (await run(shape())).deepHash;
+  assert.notEqual((await run(shape({ topLeftRadius: 4 }))).deepHash, plain);
+  assert.notEqual((await run(shape({ strokeWeight: 2 }))).deepHash, plain);
 });
 console.log(`${n} passed`);
