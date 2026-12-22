@@ -850,6 +850,7 @@ const contract = () => ({ contract: 1, component: 'Chip', props: { size: { type:
     const main = { contract: 1, component: 'Box', figma: { name: 'Box', key: 'k-box' }, props: {}, anatomy: { root: { kind: 'container', width: 10, height: 10, fillStyle: 'Clear/Clear', border: { color: '#000000', width: 1 } } }, variants: [] };
     const cx = { ...ctx, components: { ...ctx.components, 'C:6': { key: 'k-box', name: 'Box' } }, mains: (key) => (key === 'k-box' ? main : null) };
     const run = (strokes) => { const set = structuredClone(setNode); for (const v of set.children) v.children.push(box(v, strokes)); const c = contract(); c.anatomy.box = { kind: 'instance', parent: 'root', order: 1, component: 'Box', key: 'k-box', width: 10, height: 10, fillStyle: 'none', border: 'none' }; return compareContract('chip', set, c, cx).rows.filter((x) => x.path === 'box'); };
+    // covers oracle: instance-cleared
     assert.deepEqual(run([]), [], 'cleared in Figma, said cleared: no row');
     assert.ok(run([{ type: 'SOLID', color: { r: 0, g: 0, b: 0, a: 1 } }]).some((x) => x.kind === 'contract:border'), 'a stroke Figma draws, said cleared: a row');
   }
@@ -1015,4 +1016,108 @@ const contract = () => ({ contract: 1, component: 'Chip', props: { size: { type:
   const got = constrained(n, q, { q, x }, {});
   assert.ok(got && got.at.absolute.x === -16 && got.at.absolute.end === -16, `a centred layer in a resized instance follows the rounded middle: ${JSON.stringify(got)}`);
   console.log('ok a centred layer in a resized instance follows the rounded middle'); }
+/* ---- the capabilities, a row each: a layer as REST states it, and the words of the walk that are held against it -------- */
+{
+  const bare = { styles: { 'S:9': { name: 'Raised' } }, components: {}, componentSets: {} };
+  const solid = (r) => ({ type: 'SOLID', color: { r, g: 0, b: 0, a: 1 } });
+  const across = (stops) => ({ type: 'GRADIENT_LINEAR', gradientHandlePositions: [{ x: 0, y: 0.5 }, { x: 1, y: 0.5 }, { x: 0, y: 1 }], gradientStops: stops });
+  const red = { r: 1, g: 0, b: 0, a: 1 }, black = { r: 0, g: 0, b: 0, a: 1 };
+  const auto = (o) => ({ layoutMode: 'HORIZONTAL', ...o }), text = (style, o) => ({ type: 'TEXT', characters: 'Save', style: { fontFamily: 'Inter', fontStyle: 'Regular', fontWeight: 400, fontSize: 20, ...style }, ...o });
+  const lined = (o) => ({ strokes: [solid(1)], strokeWeight: 2, strokeAlign: 'CENTER', ...o });
+  const shadow = { type: 'DROP_SHADOW', visible: true, radius: 2, offset: { x: 0, y: 1 }, color: black };
+  // [the capability, the layer in REST's JSON, what it is as the plugin API names it (the page the capability's entry in
+  // capabilities.json gives), what the walk stored where it says the same in other words]
+  const rows = [
+    ['auto-layout-frame', auto(), { layout: 'HORIZONTAL' }],
+    ['main-align-start-center-end', auto({ primaryAxisAlignItems: 'MIN' }), { align: 'MIN/MIN' }],
+    ['main-align-start-center-end', auto({ primaryAxisAlignItems: 'CENTER' }), { align: 'CENTER/MIN' }],
+    ['main-align-start-center-end', auto({ primaryAxisAlignItems: 'MAX' }), { align: 'MAX/MIN' }],
+    ['cross-align-baseline', auto({ counterAxisAlignItems: 'BASELINE' }), { align: 'MIN/BASELINE' }],
+    ['wrap', auto({ layoutWrap: 'WRAP' }), { wrap: true }],
+    ['wrap', auto({ layoutWrap: 'NO_WRAP' }), { wrap: false }],
+    ['counter-axis-spacing', auto({ layoutWrap: 'WRAP', itemSpacing: 4, counterAxisSpacing: 12 }), { gap: 4, crossGap: 12 }],
+    ['reverse-z-index', auto({ itemReverseZIndex: true }), { firstOnTop: true }],
+    ['strokes-in-layout', auto(lined({ strokesIncludedInLayout: true })), { strokesInLayout: true }],
+    ['strokes-in-layout', auto(lined({ strokesIncludedInLayout: false })), { strokesInLayout: false }],
+    ['negative-gap', auto({ itemSpacing: -4 }), { gap: -4 }],
+    ['size-fill-cross', { layoutSizingHorizontal: 'FIXED', layoutSizingVertical: 'FILL' }, { sizing: 'FIXED/FILL' }],
+    ['min-width', { minWidth: 10, minHeight: 20 }, { minWidth: 10, minHeight: 20 }],
+    ['max-width', { maxWidth: 30, maxHeight: 40 }, { maxWidth: 30, maxHeight: 40 }],
+    ['text-autoresize-height', text({ textAutoResize: 'HEIGHT' }), { textAutoResize: 'HEIGHT' }],
+    ['text-autoresize-none', text({}), { textAutoResize: 'NONE' }],
+    ['text-autoresize-truncate', text({ textAutoResize: 'TRUNCATE' }), { textAutoResize: 'TRUNCATE' }],
+    ['fill-image-fit', { fills: [{ type: 'IMAGE', scaleMode: 'FIT' }] }, { fills: ['IMAGE:FIT'] }],
+    ['fill-multiple', { fills: [solid(1), solid(0)] }, { fills: ['#ff0000', '#000000'] }],
+    ['bound-gradient-stop', { fills: [across([{ position: 0, color: red, boundVariables: { color: { id: 'v' } } }, { position: 1, color: black }])] },
+      { fills: [{ type: 'GRADIENT_LINEAR', angle: 90, stops: [{ position: 0, color: BOUND }, { position: 1, color: '#000000' }] }] }, { fills: [{ type: 'GRADIENT_LINEAR', angle: 90, stops: [{ position: 0, color: 'Brand' }, { position: 1, color: '#000000' }] }] }],
+    ['stroke-center', lined(), { strokeAlign: 'CENTER' }],
+    ['stroke-weight', lined({ strokeWeight: 3 }), { strokeSides: [3, 3, 3, 3] }],
+    ['stroke-gradient', lined({ strokes: [across([{ position: 0, color: red }, { position: 1, color: black }])] }), { strokes: [{ type: 'GRADIENT_LINEAR', angle: 90, stops: [{ position: 0, color: '#ff0000' }, { position: 1, color: '#000000' }] }] }],
+    ['stroke-multiple', lined({ strokes: [solid(1), solid(0)] }), { strokes: ['#ff0000', '#000000'] }],
+    ['stroke-dash', lined({ strokeDashes: [4, 2] }), { dashed: [4, 2] }],
+    ['stroke-cap', lined({ strokeCap: 'ROUND' }), { strokeCap: 'ROUND' }],
+    ['stroke-join', lined({ strokeJoin: 'BEVEL' }), { strokeJoin: 'BEVEL' }],
+    ['shadow-multiple', { effects: [shadow, { ...shadow, type: 'INNER_SHADOW' }] }, { effects: ['DROP_SHADOW', 'INNER_SHADOW'] }],
+    ['effect-style', { styles: { effect: 'S:9' }, effects: [shadow] }, { effect: 'Raised' }],
+    ['blend-plus-lighter', { blendMode: 'LINEAR_DODGE' }, { blendMode: 'LINEAR_DODGE' }],
+    ['blend-plus-darker', { blendMode: 'LINEAR_BURN' }, { blendMode: 'LINEAR_BURN' }],
+    ['radius-per-corner', { rectangleCornerRadii: [1, 2, 3, 4] }, { radius: [1, 2, 3, 4] }],
+    ['radius-full', { cornerRadius: 9999 }, { radius: 9999 }],
+    ['font-style-name', text({ fontStyle: 'Semibold Italic' }), { fontStyle: 'Semibold Italic' }],
+    // (REST gives a percent's height in px beside the percent; the walk stores the percent: 150% of 20 is 30)
+    ['line-height-percent', text({ lineHeightUnit: 'FONT_SIZE_%', lineHeightPercentFontSize: 150, lineHeightPx: 30 }), { lineHeight: 30 }, { lineHeight: '150%' }],
+    ['line-height-auto', text({ lineHeightUnit: 'INTRINSIC_%', lineHeightPx: 24.2 }), { lineHeight: 'auto' }],
+    ['align-justified', text({ textAlignHorizontal: 'JUSTIFIED' }), { textAlign: 'JUSTIFIED' }],
+    ['align-vertical', text({ textAlignVertical: 'CENTER' }), { textAlignVertical: 'CENTER' }],
+    ['align-vertical', text({ textAlignVertical: 'BOTTOM' }), { textAlignVertical: 'BOTTOM' }],
+    ['truncation-ending', text({ textTruncation: 'ENDING' }), { truncate: 'ENDING' }],
+    ['max-lines', text({ textTruncation: 'ENDING', maxLines: 3 }), { truncate: 'ENDING', maxLines: 3 }],
+    ['case-lower', text({ textCase: 'LOWER' }), { textCase: 'LOWER' }],
+    ['case-title', text({ textCase: 'TITLE' }), { textCase: 'TITLE' }],
+    ['case-small-caps', text({ textCase: 'SMALL_CAPS' }), { textCase: 'SMALL_CAPS' }],
+    ['case-small-caps-forced', text({ textCase: 'SMALL_CAPS_FORCED' }), { textCase: 'SMALL_CAPS_FORCED' }],
+    ['paragraph-spacing', text({ paragraphSpacing: 8 }), { paragraphSpacing: 8 }],
+    ['list-spacing', text({ listSpacing: 6 }), { listSpacing: 6 }],
+    ['vector-shape', { type: 'VECTOR' }, { type: 'VECTOR' }],
+    ['vector-shape', { type: 'ELLIPSE' }, { type: 'ELLIPSE' }],
+    ['vector-shape', { type: 'RECTANGLE' }, { type: 'RECTANGLE' }],
+    ['explicit-mode', { explicitVariableModes: { 'C:1': '1:0' } }, { modes: BOUND }, { modes: { Theme: 'Dark' } }],
+  ];
+  const ids = new Set(JSON.parse(fs.readFileSync(new URL('./capabilities.json', import.meta.url), 'utf8')).map((c) => c.id));
+  const root = (kids) => ({ id: 'c', name: 'Box', type: 'COMPONENT', size: { x: 50, y: 50 }, relativeTransform: T(0, 0), children: kids });
+  const layer = (o) => ({ id: 'l', name: 'Layer', type: 'FRAME', size: { x: 10, y: 10 }, relativeTransform: T(3, 4), ...o });
+  // the rows a stored layer raises on the fields a capability states
+  const held = (rest, stored, fields) => compareSpec('box', root([rest]), { name: 'Box', variants: [{ name: 'Box', type: 'COMPONENT', w: 50, h: 50, children: [{ name: 'Layer', ...stored }] }] }, bare)
+    .rows.filter((r) => r.path === 'Layer' && fields.includes(r.kind.replace('spec:', ''))).map((r) => r.kind);
+  // covers oracle: auto-layout-frame main-align-start-center-end cross-align-baseline wrap counter-axis-spacing reverse-z-index strokes-in-layout negative-gap
+  // covers oracle: size-fill-cross min-width max-width text-autoresize-height text-autoresize-none text-autoresize-truncate fill-image-fit fill-multiple bound-gradient-stop
+  // covers oracle: stroke-center stroke-weight stroke-gradient stroke-multiple stroke-dash stroke-cap stroke-join shadow-multiple effect-style blend-plus-lighter blend-plus-darker radius-per-corner radius-full
+  // covers oracle: font-style-name line-height-percent line-height-auto align-justified align-vertical truncation-ending max-lines case-lower case-title case-small-caps case-small-caps-forced paragraph-spacing list-spacing vector-shape explicit-mode
+  for (const [id, stated, want, stored = want] of rows) {
+    const rest = layer(stated), fields = Object.keys(want), read = () => { const w = restWalk(rest, bare, 1, root([rest]), 0); return Object.fromEntries(fields.map((k) => [k, w[k]])); };
+    assert.ok(ids.has(id), `${id} is a capability`);
+    assert.deepEqual(read(), want, id); assert.deepEqual(read(), read(), `${id}: the same twice`);
+    assert.deepEqual(held(rest, stored, fields), [], `${id}: a walk that stored it has no row`);
+    assert.deepEqual(held(rest, {}, fields).sort(), fields.map((k) => `spec:${k}`).sort(), `${id}: a walk that stored none of it has one a field`);
+  }
+  // (plugin API: a frame with no auto layout places its children by their own x and y; a layer not visible draws nothing)
+  { const free = restWalk(root([layer({ layoutMode: 'NONE' }), layer({ id: 'h', name: 'Hidden', visible: false })]), bare);
+    // covers oracle: layout-none
+    assert.deepEqual(['layout' in free, 'layout' in free.children[0], free.children[0].x, free.children[0].y], [false, false, 3, 4], 'no auto layout: placed by its own x and y');
+    // covers oracle: hidden-layer
+    assert.deepEqual(free.children.map((c) => c.name), ['Layer'], 'a hidden layer is not walked');
+    // MIN on both axes is the constraint a layer is made with, and the walk leaves it out: any other is said
+    // covers oracle: constraint-min
+    assert.deepEqual([{ horizontal: 'LEFT', vertical: 'TOP' }, { horizontal: 'LEFT', vertical: 'BOTTOM' }].map((constraints) => restWalk(layer({ constraints }), bare, 1, root([]), 0).constraints), [undefined, 'MIN/MAX']); }
+  // REST's characterStyleOverrides: a range styled on its own (a trailing zero is the text's own style, left out)
+  // covers oracle: mixed-ranges
+  assert.deepEqual([[0, 3, 3], []].map((characterStyleOverrides) => restWalk(layer(text({}, { characterStyleOverrides })), bare).textStyle), ['mixed', 'literal'], 'a text with a range of its own is mixed');
+  // each variant is a tree of its own in REST, its layers' names in `name`: one a pointer state renames is held by that name
+  { const at = (state, name) => ({ id: state, name: `State=${state}`, type: 'COMPONENT', size: { x: 9, y: 9 }, relativeTransform: T(0, 0), children: [layer({ id: state + 'l', name })] });
+    const set = { id: 's', name: 'Box', type: 'COMPONENT_SET', children: [at('Default', 'Label'), at('Hover', 'Label hover')] };
+    const names = (hover) => compareSpec('box', set, { name: 'Box', variants: [['Default', 'Label'], ['Hover', hover]].map(([s, name]) => ({ name: `State=${s}`, type: 'COMPONENT', w: 9, h: 9, children: [{ name, type: 'FRAME', w: 10, h: 10, x: 3, y: 4, index: 0 }] })) }, bare)
+      .rows.filter((r) => r.kind === 'spec:layer').map((r) => [r.path, r.figma, r.ours]);
+    // covers oracle: pointer-name
+    assert.deepEqual([names('Label hover'), names('Label')], [[], [['Label hover', 'present', 'missing'], ['Label', 'missing', 'present']]], 'a layer the hover variant renames is held by its name there'); }
+}
 console.log('oracle-figma: ok');

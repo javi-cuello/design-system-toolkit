@@ -53,7 +53,7 @@ const TOKENS = { collections: {
   // covers oracle: var-modes
   ok('a token in each of its modes, for the mode check', JSON.stringify(v.modes('bg/base')) === JSON.stringify({ Light: '#ffffff', Dark: '#000000' }));
   const t = textStyleOf(TOKENS, 'Body', v);
-  // covers oracle: line-height-px letter-spacing-percent font-weight bound-text-fields text-style
+  // covers oracle: line-height-px letter-spacing-percent font-weight bound-text-fields text-style var-string
   ok('a text style: authored px line height, % letter spacing in px, weight by name, a bound family by its variable', t.lineHeight === 20 && Math.abs(t.letterSpacing - 1.4) < 1e-9 && t.weight === 600 && t.family === 'Inter', JSON.stringify(t));
   const lit = textStyleOf(TOKENS, 'literal 13/18 500 Arial');
   // covers oracle: font-size font-family
@@ -103,6 +103,7 @@ const TOKENS = { collections: {
     const elsewhere = compareOne(ringed, { root: box(), parts: [label({ outline: { width: 2, offset: 0, colour: [0, 0, 0, 1] } })] }, ch, colours, { at: 'x', value: v, focus: true });
     ok('a focus ring is not excused by an outline on another element', elsewhere.some((r) => r.kind === 'focus ring missing'), JSON.stringify(elsewhere));
     const own = compareOne(ringed, { root: box({ outline: { width: 2, offset: 0, colour: [0, 0, 0, 1] } }), parts: [label()] }, ch, colours, { at: 'x', value: v, focus: true });
+    // covers oracle: state-focus css-outline-focus
     ok('a focus ring is met by its ringed element\'s outline', !own.some((r) => /focus ring/.test(r.kind)), JSON.stringify(own)); }
   const ring = rows(box({ outline: { width: 2, offset: 0, colour: [0, 0, 1, 1], auto: true } }), label());
   ok('the browser\'s own focus ring where the contract draws no stroke is named so', ring.length === 1 && ring[0].kind === 'browser focus ring', JSON.stringify(ring));
@@ -191,8 +192,11 @@ const TOKENS = { collections: {
 {
   const c = { props: { size: { type: 'enum', values: ['large', 'small'], figmaValues: ['Large', 'Small'], figma: 'Size' }, disabled: { type: 'boolean', figma: 'Disabled', figmaValues: ['False', 'True'] } } };
   const m = comboOfVariant(c, 'Size=Small, Disabled=True');
-  // covers oracle: variant
+  // covers oracle: variant state-disabled
   ok('a variant\'s name is its combination, by each prop\'s Figma name and spelling', m.size === 'small' && m.disabled === true, JSON.stringify(m));
+  const checked = comboOfVariant({ props: { checked: { type: 'boolean', figma: 'Checked', figmaValues: ['False', 'True'] } } }, 'Checked=True');
+  // covers oracle: state-checked
+  ok('a checked variant is the prop held true', checked.checked === true, JSON.stringify(checked));
 }
 
 /* ── in Chrome, on the sample library ── */
@@ -265,6 +269,7 @@ else {
 {
   const c = { props: { state: { type: 'enum', role: 'interaction', values: ['rest', 'tap', 'press', 'focus'], default: 'rest', pointer: ['tap', 'press', 'focus'] } }, anatomy: {} };
   const own = { pseudoClasses: { tap: ':hover', press: ':active', focus: ':focus-visible' } };
+  // covers oracle: state-hover state-pressed
   ok('a pointer state is forced as the settings name its pseudo-class, the house\'s unless given',
     argsFor(c, {}, { state: 'press' }).pseudo.join() === 'active' && argsFor(c, {}, { state: 'focus' }).pseudo.join() === 'focus-visible' && argsFor(c, {}, { state: 'tap' }, own).pseudo.join() === 'hover');
 }
