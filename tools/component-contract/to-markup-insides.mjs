@@ -3,6 +3,7 @@
 import { declarations, borderBox } from './css.mjs';
 import { HOUSE, isDrawing, partSeg, vectorSvgOf, namesFor, wordsOf as sheetWords, tokenNames, markupOrder, combinations, condition, entryOf, stepOf } from './to-code.mjs';
 import { bareProp, foreignOpened, partName, camel, placedOf, expand, variantDefaults, everyLayer, stacked } from './layers.mjs';
+import { TRUE, FALSE, EVERYWHERE, is, not, all, any, simplified } from './to-markup-when.mjs';
 import { JS, placedAs, placedMatch, atProps, propsOf, givenOf, MODES, swapKeysOf, isSelf, at, ownIconOf, pointerWords } from './to-markup-props.mjs';
 
 /* What this component sets inside a placed instance that no prop of it carries, as the instance's render function takes
@@ -446,39 +447,22 @@ export function detachedHost(c, id) {
   return null;
 }
 
-/* A part's condition as code, over the props' names in code: null where it is always drawn, 'false' where never. */
-export function conditionOf(c, part, props, known = { yes: new Set(), no: new Set() }, lang = JS) {
-  const byKey = new Map(props.map((x) => [x.key, x]));
-  const entry = entryOf(c);
+/* The condition (to-markup-when.mjs) that holds at a variant's props, over the props' names in code: FALSE where the
+   markup never draws it, a prop with no name in code holding its default alone. */
+export const testAt = (c, props, when, lang = JS) => all(...Object.entries(when || {}).map(([k, v]) => {
+  const x = props.find((y) => y.key === k);
+  return x ? is(x, v, lang) : v === ((c.props || {})[k] || {}).default ? TRUE : FALSE;
+}));
+
+/* A part's condition, simplified where it stands (`known`: what the parts it sits in already say): TRUE where it is
+   always drawn, FALSE where never. */
+export function conditionOf(c, part, props, known = EVERYWHERE, lang = JS) {
+  const entry = entryOf(c), flag = entry && !props.some((x) => x.key === entry.flag) ? entry.flag : null;
   let unknown = false;
-  const term = (when) => {
-    const out = [];
-    for (const [k, v] of Object.entries(when)) {
-      const x = byKey.get(k), p = (c.props || {})[k] || {};
-      if (!x) {
-        // a prop with no name in code: a field's has-value is its input's, an interaction prop with one value its default
-        if (entry && k === entry.flag) { unknown = true; continue; }
-        if (v !== p.default) return 'false';
-        continue;
-      }
-      const ref = lang.ref(x.name);
-      out.push(typeof v === 'boolean' ? (v ? ref : `!${ref}`) : `${ref} === ${lang.str(v)}`);
-    }
-    return out.length ? out.join(' && ') : 'true';
-  };
-  const terms = (list) => list.map(term).filter((x) => x !== 'false');
-  const any = (t) => (!t.length ? 'false' : t.includes('true') ? 'true' : t.length === 1 ? t[0] : t.map((x) => `(${x})`).join(' || '));
-  // what a box it sits in already says is not said again (`{a && (… {a && …})}` repeats itself, and TypeScript refuses
-  // a comparison the outer one has already ruled out)
-  let add = part.base ? 'true' : any(terms(part.adds));
-  if (known.yes.has(add)) add = 'true';
-  // what adds it, said once: a part Show icon adds and Show icon with Loading takes away is drawn at showIcon && !loading
-  const one = !part.base && part.adds.length === 1 ? part.adds[0] : {};
-  const no = terms(part.removes.map((w) => Object.fromEntries(Object.entries(w).filter(([k, v]) => one[k] !== v)))).filter((x) => !known.no.has(x));
-  const gone = any(no);
-  const wrap = (x) => (/^!?[\w$]+$/.test(x) ? x : `(${x})`);
-  const not = (x) => (/^![\w$]+$/.test(x) ? x.slice(1) : `!${wrap(x)}`);
-  let cond = gone === 'false' ? add : gone === 'true' ? 'false' : add === 'true' ? not(gone) : add === 'false' ? 'false' : `${wrap(add)} && ${not(gone)}`;
+  // (a field's has-value is its input's: no prop says it)
+  const term = (when) => { if (flag && flag in when) { unknown = true; const { [flag]: _, ...rest } = when; when = rest; } return testAt(c, props, when, lang); };
+  const terms = (list) => any(...list.map(term));
+  const drawn = all(part.base ? TRUE : terms(part.adds), not(terms(part.removes)));
   // a base part one variant takes away and a later one puts back (a bar's menu gone at sm, back at sm with end): drawn
   // there too, but for a narrower removal stacked on it (gone again at sm, end and loading); and so a part only variants
   // draw, where an add narrower than a removal puts it back (a tag's close button gone at outline and disabled, back at
@@ -491,14 +475,8 @@ export function conditionOf(c, part, props, known = { yes: new Set(), no: new Se
   const narrower = (w) => part.removes.filter((r) => (later(r, w) && meets(r, w)) || (after(r, w) && Object.keys(r).length > Object.keys(w).length && Object.entries(w).every(([k, v]) => r[k] === v)));
   const takenAfter = (w) => part.removes.some((r) => later(r, w) && Object.keys(r).length < Object.keys(w).length && Object.entries(r).every(([k, v]) => w[k] === v));
   const putsBack = (w) => !takenAfter(w) && (part.base || part.removes.some((r) => (stepOf.has(r) && stepOf.has(w) ? before(r, w) && meets(r, w) : Object.keys(r).length < Object.keys(w).length && Object.entries(r).every(([k, v]) => w[k] === v))));
-  const backs = part.adds.filter(putsBack).flatMap((w) => { const [t] = terms([w]); if (!t) return []; const rs = terms(narrower(w)); return [rs.length ? `${wrap(t)} && ${not(any(rs))}` : t]; });
-  const back = any(backs);
-  if (back !== 'false' && cond !== 'true') cond = cond === 'false' || back === 'true' ? back : `${wrap(cond)} || ${wrap(back)}`;
+  const back = any(...part.adds.filter(putsBack).map((w) => all(term(w), not(terms(narrower(w))))));
   // a pointer state that puts the part in (partsOf `pointerShown`, base or added) holds it wherever that state's
   // combination is, past any removal the rest make: the sheet hides it where the contract draws none
-  const shown = any(terms(part.pointerShown || []));
-  if (shown !== 'false' && cond !== 'true') cond = cond === 'false' || shown === 'true' ? shown : `${wrap(cond)} || ${wrap(shown)}`;
-  // (a removal it is put back over rules nothing out for its children: they keep their own; one a removed box swept
-  // away is among its removes, to-code partsOf)
-  return { when: cond === 'true' ? null : cond, unknown, known: { yes: new Set([...known.yes, add]), no: new Set([...known.no, ...(back === 'false' ? no : [])]) } };
+  return { when: simplified(any(drawn, back, terms(part.pointerShown || [])), known), unknown };
 }

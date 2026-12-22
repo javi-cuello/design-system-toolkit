@@ -5,13 +5,11 @@ import { roundPaths } from './rules.mjs';
 import { stacked, placedOf, partName, variantDefaults, expand, foreignOpened, swapIn, bareProp } from './layers.mjs';
 import { IDENT } from '../shared/prop-attr.mjs';
 import { takes, clashSaid } from '../shared/web-names.mjs';
-import { JS, opened, propsOf, callerNamesOf, phrasing, unsaidOf, pointerWords, MODES, wholeIn, isSelf, emptyShape, at, ownIconDrawn, swapKeysOf, FOREIGN_ATTRS, ICONS, atProps, asPlaced, placedFolder, unexposed, overrideHost, titlePartOf, iconOnlyOf } from './to-markup-props.mjs';
-import { inOrder, detachedHost, insideOf, conditionOf, kindIn, redrawnAsShape, keyOfSwap, unkeyedWhy, keysStated } from './to-markup-insides.mjs';
+import { JS, opened, propsOf, callerNamesOf, phrasing, unsaidOf, pointerWords, MODES, wholeIn, isSelf, emptyShape, at, ownIconDrawn, swapKeysOf, FOREIGN_ATTRS, ICONS, atProps, asPlaced, placedFolder, unexposed, overrideHost, titlePartOf, iconOnlyOf, DISABLES } from './to-markup-props.mjs';
+import { inOrder, detachedHost, insideOf, testAt, conditionOf, kindIn, redrawnAsShape, keyOfSwap, unkeyedWhy, keysStated } from './to-markup-insides.mjs';
 import { atCopyOf, fnOf } from './to-markup-write.mjs';
+import { TRUE, FALSE, EVERYWHERE, raw, not, all, any, knowing, simplified, whenCode, choice } from './to-markup-when.mjs';
 const str = JSON.stringify;
-/* The code of a choice: `say` where the test `t` holds (testOf's, 'true' always), else `other`. */
-const pick = (t, say, other) => (t === 'true' ? say : `${t.includes('&&') || t.includes('===') ? `(${t})` : t} ? ${say} : ${other}`);
-
 /* The tree, built once for both frameworks: each element as a tag, its attributes (a literal, or code) and its
    children, printed as JSX or as `h()` calls. */
 export function build(c, folder, { naming, library = {}, jsx, lang = JS, settings = HOUSE, settingsOf = null }) {
@@ -86,32 +84,22 @@ export function build(c, folder, { naming, library = {}, jsx, lang = JS, setting
     return [...attr('component', 'data-component', (x) => (typeof x === 'string' ? x : '')), ...attr('key', 'data-key', (x) => (typeof x === 'string' ? x : '')), ...attr('with', 'data-with', (w) => (w && typeof w === 'object' && Object.keys(w).length ? JSON.stringify(w) : ''))];
   };
   const named = (key) => props.find((x) => x.key === key);
-  // the code that holds at a variant's props (null: never in markup; 'true': always)
-  const testOf = (when) => {
-    const out = [];
-    for (const [k, v] of Object.entries(when)) {
-      const x = props.find((y) => y.key === k);
-      if (!x) { if (v !== ((c.props || {})[k] || {}).default) return null; continue; }
-      out.push(typeof v === 'boolean' ? (v ? ref(x.name) : `!${ref(x.name)}`) : `${ref(x.name)} === ${lang.str(v)}`);
-    }
-    return out.length ? out.join(' && ') : 'true';
-  };
-  // a value each variant says in turn over `base`, the later variant first: the code that picks it, null where no variant
-  // the markup can test says one
-  const byVariant = (sets, valueOf, base) => {
-    let code = base, any = false;
-    // (a variant that says what stands there already adds nothing: `t ? x : x` is x)
-    for (const v of sets) { const t = testOf(v.when), w = valueOf(v); if (!t || w === code) continue; code = pick(t, w, any ? `(${code})` : code); any = true; }
-    return any ? code : null;
-  };
+  // what the parts around the one being drawn already say, so nothing under them asks it again
+  let here = EVERYWHERE;
+  const within = (t, draw) => { const was = here; here = knowing(here, t); try { return draw(); } finally { here = was; } };
+  const testOf = (when) => testAt(c, props, when, lang);
+  // a value each variant says in turn over `base`, the later variant first: the choice that picks it, and its code alone,
+  // null where no variant the markup can test says another
+  const saidBy = (sets, base) => choice(sets.map(([when, code]) => [testOf(when), code]).reverse(), base, here);
+  const byVariant = (sets, valueOf, base) => { const { code } = saidBy(sets.map((v) => [v.when, valueOf(v)]), base); return code === base ? null : code; };
   // the project's own icon drawn through its icon component (ownIconOf): the call, its glyph's name `name` where a prop
   // gives it (the caller's), else each variant's set's, and its size each variant's, the later variant first, as
   // foreignAttrs says the props
   // (each variant's value of `f`, the later variant first, as foreignAttrs says the props)
   const ownPick = (own, f) => {
     const vs = own.at.slice(1), byV = new Map(vs.map((x) => [x.v, x])), order = [...vs.filter((x) => !x.v.combination), ...stacked(vs.filter((x) => x.v.combination))].map((x) => x.v);
-    const base = f(own.at[0]), code = byVariant(order, (v) => lang.str(f(byV.get(v))), lang.str(base));
-    return code ? { code } : { lit: base };
+    const base = f(own.at[0]), got = saidBy(order.map((v) => [v.when, lang.str(f(byV.get(v)))]), lang.str(base));
+    return got.picked ? got : { lit: own.at.map(f).find((x) => lang.str(x) === got.code) };
   };
   const ownIconCall = (own, name = null) => {
     return { snippet: own.call.snippet, args: [[own.call.name, name ? { code: name } : ownPick(own, (x) => x.stem)], [own.call.size, ownPick(own, (x) => x.size)]] };
@@ -131,7 +119,7 @@ export function build(c, folder, { naming, library = {}, jsx, lang = JS, setting
     return { tag: t.tag, attrs: attrs.map(([k, v]) => [jsx ? jsxName(k) : k, v]), children: t.children.map((x) => svgNode(x, false)) };
   };
   const ownIconInline = (own, I) => {
-    const file = ownPick(own, (x) => x.file), files = [...new Set(own.at.map((x) => x.file))];
+    const file = ownPick(own, (x) => x.file), files = [...new Set(own.at.map((x) => x.file))].filter((f) => file.code && file.says.includes(lang.str(f)));
     const children = file.code ? files.map((f) => ({ when: `(${file.code}) === ${lang.str(f)}`, node: svgNode(I.svg(f)) })) : [svgNode(I.svg(file.lit))];
     const key = own.at.some((x) => x.key) ? ownPick(own, (x) => x.key || '') : null;
     return { key, children };
@@ -164,15 +152,16 @@ export function build(c, folder, { naming, library = {}, jsx, lang = JS, setting
   // (none stated is none drawn, never '' taken for it: two such are tied as two of the same words are)
   const drawn = (y) => (typeof y.default === 'string' ? y.default : null);
   const tied = (y) => y.type === 'string' && props.some((z) => z !== y && z.type === 'string' && drawn(z) === drawn(y));
+  // (words that are another prop's, one that sets this text nowhere, are no words of its own)
+  const ownWords = (words, swapped) => words.filter(([, w]) => swapped(w) || !/^\{.*\}$/.test(w));
   const wordsFrom = (id, e, words = []) => {
     const bound = boundOf(id, e, words);
     if (!bound) return [];
     const { swapped, first, literal } = bound;
     if (![...(literal ? [] : [first]), ...words.map(([, w]) => swapped(w)).filter(Boolean)].some(tied)) return [];
-    let code = literal ? 'null' : lang.str(first.name), nested = false;
-    for (const [when, w] of words) { const y = swapped(w), t = (y || !/^\{.*\}$/.test(w)) && testOf(when); if (!t) continue; const say = y ? lang.str(y.name) : 'null'; if (say === code) continue; code = pick(t, say, nested ? `(${code})` : code); nested = true; }
+    const { code, picked } = saidBy(ownWords(words, swapped).map(([when, w]) => [when, swapped(w) ? lang.str(swapped(w).name) : 'null']), literal ? 'null' : lang.str(first.name));
     if (code === 'null') return [];
-    return nested ? (lang.php ? tiedGap(id) : [['data-words-of', { code }]]) : [['data-words-of', { lit: first.name }]];
+    return picked ? (lang.php ? tiedGap(id) : [['data-words-of', { code }]]) : [['data-words-of', { lit: props.find((y) => lang.str(y.name) === code).name }]];
   };
   const textOf = (id, e, words = []) => {
     // words a pointer state draws (a field's "Search" at focus) where the markup cannot hold them beside the rest's
@@ -183,17 +172,13 @@ export function build(c, folder, { naming, library = {}, jsx, lang = JS, setting
     const bound = boundOf(id, e, words);
     if (bound) {
       const { swapped, first, literal } = bound;
-      let code = literal ? lang.str(e.content) : ref(first.name);
-      let nested = false;
       // (and words of its own a variant gives it, a status label's "Incomplete" beside the props' words: a literal stays
       // one where it equals a prop's default too, as the design unbound the text there, so the caller's words do not
-      // reach it; a choice between the same words is none)
-      for (const [when, w] of words) { const y = swapped(w), t = (y || !/^\{.*\}$/.test(w)) && testOf(when); if (!t) continue; const say = y ? ref(y.name) : lang.str(w); if (say === code) continue; code = pick(t, say, nested ? `(${code})` : code); nested = true; }
-      return { code };
+      // reach it)
+      return { code: saidBy(ownWords(words, swapped).map(([when, w]) => [when, swapped(w) ? ref(swapped(w).name) : lang.str(w)]), literal ? lang.str(e.content) : ref(first.name)).code };
     }
-    let code = lang.str(e.content || ''), any = false;
-    for (const [when, w] of words) { const t = testOf(when); if (!t) continue; code = pick(t, lang.str(w), any ? `(${code})` : code); any = true; }
-    return any ? { code } : { lit: e.content || '' };
+    const code = byVariant(words.map(([when, w]) => ({ when, w })), ({ w }) => lang.str(w), lang.str(e.content || ''));
+    return code ? { code } : { lit: e.content || '' };
   };
   // a part's variable modes, each under the attribute the token build writes it as (tools/tokens/modes.cjs): its own,
   // else what a variant sets, the later variant first; one a variant leaves unset is empty there, which no mode matches
@@ -317,25 +302,25 @@ export function build(c, folder, { naming, library = {}, jsx, lang = JS, setting
       const table = rest.map(([w, x]) => `${lang.str(axesOf.keys.map((k) => String(w[k])).join('|'))}: ${at(x)}`).join(', ');
       return `[${kinds.map(partsLit).join(', ')}][({ ${table} })[[${names.join(', ')}].join("|")] ?? 0]`;
     }
-    let alts = [...vs0].sort((x, y) => Object.keys(y.when || {}).length - Object.keys(x.when || {}).length).filter((v) => !pointerWords(c, v.when)).map((v) => [testOf(v.when || {}), v]).filter(([t]) => t && t !== 'true' && t !== 'false').map(([t, v]) => [t, insideAt(id, e, v.when || {})]);
+    let alts = [...vs0].sort((x, y) => Object.keys(y.when || {}).length - Object.keys(x.when || {}).length).filter((v) => !pointerWords(c, v.when)).map((v) => [testOf(v.when || {}), v]).filter(([t]) => t !== TRUE && t !== FALSE).map(([t, v]) => [t, insideAt(id, e, v.when || {})]);
     alts = alts.filter(([, x], k) => !same(x, base) || alts.slice(k + 1).some(([, y]) => !same(y, base)));
     if (!alts.length && !Object.keys(base).length) return null;
-    return alts.reduceRight((acc, [t, x]) => `${/^[\w$!.]+$/.test(t) ? t : `(${t})`} ? ${partsLit(x)} : ${acc}`, partsLit(base));
+    return choice(alts.map(([t, x]) => [t, partsLit(x)]), partsLit(base), here).code;
   };
   const busy = props.find((x) => x.busy && x.busy.length);
   const busyCode = busy && busy.busy.map((v) => `${ref(busy.name)} === ${lang.str(v)}`).join(' || ');
   // a part turned a quarter in some combination (to-code turnedParts) is drawn inside its wrapper, the box its turn is
   // laid out by, in every combination: where it is not turned so, the sheet makes the wrapper no box (display: contents)
   const turned = turnedParts(c);
-  const node = (part, holds, fill = false) => {
-    const got = drawnNode(part, holds, fill);
+  const node = (part, fill = false) => {
+    const got = drawnNode(part, fill);
     if (!got || fill || !turned.has(part.id)) return got;
     // (a pointer state's copy's wrapper marked with its state too, the sheet showing and hiding it there: to-code's chain)
     const mark = (x) => (x.hook || x.attrs || []).filter(([k]) => k === 'data-pointer');
     const wrap = (x) => (!x || x.comment ? x : x.node && 'when' in x ? { ...x, node: wrap(x.node) } : { tag: control || inline ? 'span' : 'div', attrs: [['data-turn', { lit: partSeg(c, part.id) }], ...mark(x)], children: [x] });
     return Array.isArray(got) ? got.map(wrap) : wrap(got);
   };
-  const drawnNode = (part, holds, fill = false) => {
+  const drawnNode = (part, fill = false) => {
     const { id, e } = part;
     // (`fill`: what this component puts in a placed component's slot, drawn as that slot's content)
     if (part.ring || ((part.inside || part.slotted) && !fill)) return null;
@@ -345,12 +330,17 @@ export function build(c, folder, { naming, library = {}, jsx, lang = JS, setting
     // (`fill` 'swap': a component this one passes into a placed component's swap, drawn as that content at every
     // combination, the placed component's own sheet showing its swap where it draws it: a select's menu at focus)
     if (part.pointerOnly && fill !== 'swap') { gaps.push(`${partName(id)} is drawn only at a pointer state: the stylesheet's, or frontend-build's to add`); return { comment: `frontend-build: ${partName(id)}, drawn only at a pointer state` }; }
-    const cond = conditionOf(c, part, props, holds, lang), { unknown, known } = cond, when = fill === 'swap' && cond.when === 'false' ? null : cond.when;
+    const { when, unknown } = conditionOf(c, part, props, here, lang), holds = fill === 'swap' && when === FALSE ? TRUE : when;
     if (part.pointerGone) gaps.push(`${partName(id)} is taken away at a pointer state: the stylesheet's, or frontend-build's to take away`);
     if (part.pointerHeld) gaps.push(`${partName(id)} is drawn only at a pointer state: held here, the stylesheet's to show there and hide elsewhere`);
     else if (part.pointerShown && (!part.base || part.removes.length)) gaps.push(`${partName(id)} is also drawn at a pointer state: held here, the stylesheet's to show there and hide elsewhere`);
     if (unknown) gaps.push(`${partName(id)} is drawn by whether the field holds a value: the input's own :placeholder-shown, or frontend-build's to say`);
-    if (when === 'false') return null;
+    if (holds === FALSE) return null;
+    return within(holds, () => drawnThere(part, holds, fill));
+  };
+  // a part drawn where it `holds`, its condition: everything under it asks nothing that says
+  const drawnThere = (part, holds, fill) => {
+    const { id, e } = part, when = holds === TRUE ? null : whenCode(holds);
     // (of two swaps of this layer, the one that drives it, as the layer says: an Icon (selected) on its own layer)
     // (and the project's own icon, drawn through its icon component or in place where its markup says how: ownIconDrawn;
     // where it cannot be, unsaidOf says why)
@@ -369,21 +359,14 @@ export function build(c, folder, { naming, library = {}, jsx, lang = JS, setting
       // Warning): that glyph, as its variants change it)
       const wrapped = !icon && [...swapKeysOf(c, id)].find((k) => e.with && typeof e.with[k] === 'string');
       if (wrapped) {
-        glyph = { lit: e.with[wrapped] };
-        for (const v of c.variants || []) {
-          // (set by a variant, or the part added by one at props of its own: a status icon each type adds)
-          const w = (v.set || {})[`${id}.with`] ?? ((v.add || {})[id] || {}).with, g = w && typeof w === 'object' ? w[wrapped] : (v.set || {})[`${id}.with.${wrapped}`], t = typeof g === 'string' && testOf(v.when);
-          if (!t) continue;
-          const prev = glyph.code ? `(${glyph.code})` : lang.str(glyph.lit);
-          glyph = { code: pick(t, lang.str(g), prev) };
-        }
+        // (set by a variant, or the part added by one at props of its own: a status icon each type adds)
+        const at = (v) => { const w = (v.set || {})[`${id}.with`] ?? ((v.add || {})[id] || {}).with; return w && typeof w === 'object' ? w[wrapped] : (v.set || {})[`${id}.with.${wrapped}`]; };
+        const code = byVariant((c.variants || []).filter((v) => typeof at(v) === 'string'), (v) => lang.str(at(v)), lang.str(e.with[wrapped]));
+        glyph = code ? { code } : { lit: e.with[wrapped] };
       }
-      if (!icon && !wrapped) for (const v of c.variants || []) {
-        const g = (swapIn(v, id) || {}).component, t = typeof g === 'string' && !library[g] && testOf(v.when);
-        if (!t) continue;
-        // (a nested choice bracketed: PHP 8 refuses an unbracketed one)
-        const prev = glyph.code ? `(${glyph.code})` : lang.str(glyph.lit);
-        glyph = { code: pick(t, lang.str(g), prev) };
+      if (!icon && !wrapped) {
+        const at = (v) => (swapIn(v, id) || {}).component, code = byVariant((c.variants || []).filter((v) => typeof at(v) === 'string' && !library[at(v)]), (v) => lang.str(at(v)), lang.str(e.component));
+        if (code) glyph = { code };
       }
       // the props it is given, each combination's (a component the library does not hold, placed by no prop: a search's
       // base at Large and Expanded), as the mark says them, so a reading reads them from the code (from-code markWith);
@@ -393,10 +376,11 @@ export function build(c, folder, { naming, library = {}, jsx, lang = JS, setting
       const givenW = (w) => { const o = Object.fromEntries(Object.entries(w && typeof w === 'object' ? w : {}).filter(([k]) => k !== wrapped)); return Object.keys(o).length ? JSON.stringify(o) : ''; };
       const handedBack = (v) => (v.set || {})[`${id}.swappedBy`] === null;
       const withSets = (c.variants || []).filter((v) => (!icon || handedBack(v)) && (`${id}.with` in (v.set || {}) || ((v.add || {})[id] || {}).with));
-      const base = icon ? '' : givenW(e.with);
-      const withCode = withSets.length ? byVariant(withSets, (v) => lang.str(givenW(`${id}.with` in (v.set || {}) ? v.set[`${id}.with`] : v.add[id].with)), lang.str(base)) : null;
-      const given = withCode ? { code: withCode } : base ? { lit: base } : null;
-      out = { tag: 'span', attrs: [...hook(id).filter(([k]) => !FOREIGN_ATTRS.has(k)), ['data-icon', glyph], ...(given ? [['data-with', given]] : [])], children: [] };
+      const base = icon ? '' : givenW(e.with), mark = () => {
+        const code = byVariant(withSets, (v) => lang.str(givenW(`${id}.with` in (v.set || {}) ? v.set[`${id}.with`] : v.add[id].with)), lang.str(base)), given = code ? { code } : base ? { lit: base } : null;
+        return { tag: 'span', attrs: [...hook(id).filter(([k]) => !FOREIGN_ATTRS.has(k)), ['data-icon', glyph], ...(given ? [['data-with', given]] : [])], children: [] };
+      };
+      out = mark();
       if (ownDrawn) { out.children = [ownIconCall(own, icon ? ref(icon.name) : null)]; return when ? { when, node: out } : out; }
       if (ownInline) {
         // (its Size said where the mark says no props, a prop giving the glyph: each variant's)
@@ -416,13 +400,10 @@ export function build(c, folder, { naming, library = {}, jsx, lang = JS, setting
       // but that default, or a variant hands the layer back from the prop; the mark of what the caller passes elsewhere,
       // as a <slot>'s own content stands until something is assigned (HTML, the slot element)
       if (e.foreign && e.fallback && icon && !wrapped && icons.length === 1) {
-        const r = ref(icon.name), wrapT = (x) => (/^!?[\w$]+$/.test(x) ? x : `(${x})`);
-        const back = (c.variants || []).filter(handedBack).map((v) => testOf(v.when || {})).filter((t) => t && t !== 'false');
-        const open = back.includes('true') ? 'true' : [...back.map(wrapT), `${r} == null`, `${r} === ${lang.str(icon.default ?? e.component)}`].join(' || ');
-        const frame = { tag, attrs: hook(id), children: (kids.get(id) || []).flatMap((k) => node(k, known, fill)).filter(Boolean) };
-        const and = (t) => (when ? `(${when}) && (${t})` : t);
+        const r = ref(icon.name), open = simplified(any(...(c.variants || []).filter(handedBack).map((v) => testOf(v.when)), raw(`${r} == null`), raw(`${r} === ${lang.str(icon.default ?? e.component)}`)), here);
+        const frame = within(open, () => ({ tag, attrs: hook(id), children: (kids.get(id) || []).flatMap((k) => node(k, fill)).filter(Boolean) }));
         if (!own && !gaps.includes(`${partName(id)}: ${e.component}, another library's, drawn from the layers the design records where the caller passes its default (a glyph as a box of its size and colour): draw it as the project draws that library's`)) gaps.push(`${partName(id)}: ${e.component}, another library's, drawn from the layers the design records where the caller passes its default (a glyph as a box of its size and colour): draw it as the project draws that library's`);
-        return open === 'true' ? (when ? { when, node: frame } : frame) : [{ when: and(open), node: frame }, { when: and(`!(${open})`), node: out }];
+        return open === TRUE ? (when ? { when, node: frame } : frame) : [{ when: whenCode(all(holds, open)), node: frame }, { when: whenCode(all(holds, not(open))), node: within(not(open), mark) }];
       }
     } else if (slot && slot.swapped && !lang.php) {
       // a swap that takes content (swapOf's `swapped`): what the caller passes stands in the swapped layer's place, as
@@ -433,7 +414,7 @@ export function build(c, folder, { naming, library = {}, jsx, lang = JS, setting
       // (another library's default, its layers recorded, drawn open as the swap's fallback (layers.mjs openForeign) where
       // the caller passes nothing or that default by name, as the icon branch draws it)
       if (e.foreign && e.fallback) {
-        const open = `${r} == null || ${r} === ${lang.str(e.component)}`, frame = { tag, attrs: hook(id), children: (kids.get(id) || []).flatMap((k) => node(k, known, fill)).filter(Boolean) };
+        const open = `${r} == null || ${r} === ${lang.str(e.component)}`, frame = { tag, attrs: hook(id), children: (kids.get(id) || []).flatMap((k) => node(k, fill)).filter(Boolean) };
         return [{ when: and(`${r} != null && typeof ${r} !== "string"`), node: { code: r } }, { when: and(open), node: frame }, { when: and(`typeof ${r} === "string" && ${r} !== ${lang.str(e.component)}`), node: mark }];
       }
       return [{ when: and(`${r} != null && typeof ${r} !== "string"`), node: { code: r } }, { when: and(`${r} == null || typeof ${r} === "string"`), node: mark }];
@@ -442,7 +423,7 @@ export function build(c, folder, { naming, library = {}, jsx, lang = JS, setting
       const given = lang.php ? `$slots->${slot.name}()` : ref(slot.name);
       // what the design holds in the slot, its sample, is the slot's fallback: drawn while the caller passes nothing, as a
       // <slot>'s own content is (a card's header and subhead, a rail's items), each part as the design draws it there
-      const none = `${given} == null`, fallback = (e.kind === 'slot' ? kids.get(id) || [] : []).flatMap((k) => node(k, known, true)).filter(Boolean)
+      const none = `${given} == null`, fallback = (e.kind === 'slot' ? kids.get(id) || [] : []).flatMap((k) => node(k, true)).filter(Boolean)
         .map((x) => (x.comment ? x : x.when ? { when: `${none} && (${x.when})`, node: x.node } : { when: none, node: x }));
       out = { tag, attrs: [...hook(id), ...((slot.slots || [slot.slot]).includes(id) ? [['data-slot', { lit: slot.key }]] : [])], children: [lang.php ? { code: given, raw: true } : { code: given }, ...fallback] };
       // a swapped component of the library's: what the caller passes, else the design's own instance, as Figma draws
@@ -452,9 +433,9 @@ export function build(c, folder, { naming, library = {}, jsx, lang = JS, setting
         // (a name passed, a holder's own swap to a drawing (placedItem's valueOf passes the component's name): marked by
         // that name in the layer's place, as a swap that takes content marks one, never written as the layer's words: an
         // instance swap's value is a component, so any string passed here is one's name, never text for it)
-        const r = ref(slot.name), given = `${r} != null && typeof ${r} !== "string"`, gone = `${r} == null`, and = (t) => (when ? `(${when}) && ${/&&|\|\|/.test(t) ? `(${t})` : t}` : t);
+        const r = ref(slot.name), given = `${r} != null && typeof ${r} !== "string"`, and = (t) => (when ? `(${when}) && ${/&&|\|\|/.test(t) ? `(${t})` : t}` : t);
         const mark = { tag: 'span', attrs: [...hook(id).filter(([k]) => !FOREIGN_ATTRS.has(k)), ['data-icon', { code: r }]], children: [] };
-        return [{ when: and(given), node: out }, { when: and(`typeof ${r} === "string"`), node: mark }, ...instanceOut(and(gone))];
+        return [{ when: and(given), node: out }, { when: and(`typeof ${r} === "string"`), node: mark }, ...instanceOut(all(holds, raw(`${r} == null`)))];
       }
     } else if (e.kind === 'instance') {
       // an instance a variant detaches (Figma's detach: a frame of its own with the layers listed under it, a field's
@@ -463,12 +444,8 @@ export function build(c, folder, { naming, library = {}, jsx, lang = JS, setting
       // (each variant that sets its kind, in the order expand applies them, the combinations last as they stack: a narrower one that sets it
       // back to an instance places the component again there)
       const kinds = (c.variants || []).filter((v) => !pointerWords(c, v.when) && kindIn(v, id)), byOrder = [...kinds.filter((v) => !v.combination), ...stacked(kinds.filter((v) => v.combination))];
-      const detach = byOrder.filter((v) => kindIn(v, id) !== 'instance').map((v) => testOf(v.when || {})).filter(Boolean);
-      if (!detach.length) return instanceOut(when);
-      const wrap = (x) => (/^!?[\w$]+$/.test(x) ? x : `(${x})`);
-      const d = byOrder.every((v) => kindIn(v, id) !== 'instance') ? (detach.includes('true') ? 'true' : detach.length === 1 ? detach[0] : detach.map(wrap).join(' || '))
-        : byVariant(byOrder, (v) => String(kindIn(v, id) !== 'instance'), 'false');
-      const and = (x, y) => (!x ? y : `${wrap(x)} && ${wrap(y)}`);
+      const detached = simplified(byOrder.reduce((d, v) => (kindIn(v, id) !== 'instance' ? any(testOf(v.when), d) : all(not(testOf(v.when)), d)), FALSE), here);
+      if (detached === FALSE) return instanceOut(holds);
       // (one the library holds that a variant swaps another library's in for, opened there alone, layers.mjs openForeign:
       // its component, key and props said on the frame, as that variant gives them; where several do, each where it holds)
       const opens = byOrder.filter((v) => (v.set || {})[`${id}.foreign`] === true);
@@ -477,9 +454,9 @@ export function build(c, folder, { naming, library = {}, jsx, lang = JS, setting
         if (vals.every((x) => !x)) return [];
         return vals.every((x) => x === vals[0]) ? [[name, { lit: vals[0] }]] : [[name, { code: byVariant(opens, (v) => lang.str(say(`${id}.${f}` in v.set ? v.set[`${id}.${f}`] : e[f])), lang.str('')) }]];
       };
-      const openAttrs = opens.length ? [...said('component', 'data-component', (x) => (typeof x === 'string' ? x : '')), ...said('key', 'data-key', (x) => (typeof x === 'string' ? x : '')), ...said('with', 'data-with', (w) => (w && typeof w === 'object' && Object.keys(w).length ? JSON.stringify(w) : ''))] : [];
-      const frame = { tag: control || inline ? 'span' : 'div', attrs: [...hook(id), ...openAttrs], children: (kids.get(id) || []).flatMap((k) => node(k, { yes: new Set([...known.yes, d]), no: known.no }, true)).filter(Boolean) };
-      return [...(d === 'true' ? [] : instanceOut(and(when, `!${wrap(d)}`))), d === 'true' && !when ? frame : { when: d === 'true' ? when : and(when, d), node: frame }];
+      const openAttrs = () => (opens.length ? [...said('component', 'data-component', (x) => (typeof x === 'string' ? x : '')), ...said('key', 'data-key', (x) => (typeof x === 'string' ? x : '')), ...said('with', 'data-with', (w) => (w && typeof w === 'object' && Object.keys(w).length ? JSON.stringify(w) : ''))] : []);
+      const frame = within(detached, () => ({ tag: control || inline ? 'span' : 'div', attrs: [...hook(id), ...openAttrs()], children: (kids.get(id) || []).flatMap((k) => node(k, true)).filter(Boolean) }));
+      return [...(detached === TRUE ? [] : within(not(detached), () => instanceOut(all(holds, not(detached))))), detached === TRUE && !when ? frame : { when: whenCode(all(holds, detached)), node: frame }];
     } else if (e.kind === 'graphic' && vectorSvgOf(c, id)) {
       // a vector no clip or mask of a box draws (an open path, a stroke along it: rules.mjs vectorAsSvg), as an SVG of its
       // own paths in its own pixels, its corners rounded vertex by vertex drawn as arcs (rules.mjs roundPaths), stretched
@@ -489,7 +466,7 @@ export function build(c, folder, { naming, library = {}, jsx, lang = JS, setting
       out = { tag: 'svg', attrs: [...hook(id), ['data-vector', { lit: true }], ['viewBox', { lit: `0 0 ${e.width} ${e.height}` }], ['preserveAspectRatio', { lit: 'none' }], ['overflow', { lit: 'visible' }], ['aria-hidden', { lit: 'true' }]], children: ps.map((p) => ({ tag: 'path', attrs: [['d', { lit: p.data }]], children: [] })) };
     } else if (e.kind === 'graphic') {
       // (a shape a variant turns into a frame of shapes, a radio's circle that holds a dot once checked: those, inside it)
-      out = { tag: 'span', attrs: [...hook(id), ['aria-hidden', { lit: 'true' }]], children: (kids.get(id) || []).flatMap((k) => node(k, known, fill)).filter(Boolean) };
+      out = { tag: 'span', attrs: [...hook(id), ['aria-hidden', { lit: 'true' }]], children: (kids.get(id) || []).flatMap((k) => node(k, fill)).filter(Boolean) };
     } else if (e.kind === 'text') {
       // (words a pointer state changes: a span of the rest's words and one of each such state's, the sheet showing the one
       // its state draws, to-code's pointerWordsOf; each state's over the rest's where its variants say nothing)
@@ -511,7 +488,7 @@ export function build(c, folder, { naming, library = {}, jsx, lang = JS, setting
       if (e.foreign && !own) { const gap = `${partName(id)}: ${e.component}, another library's, drawn from the layers the design records (a glyph as a box of its size and colour): draw it as the project draws that library's`; if (!gaps.includes(gap)) gaps.push(gap); }
       // (a frame of shapes a variant draws as a shape itself, a field's divider drawn as one line at read-only: a drawing,
       // said as a graphic is, so a reader takes its kind there from the page: redrawnAsShape)
-      out = { tag, attrs: [...hook(id), ...(redrawnAsShape(c, id) ? [['aria-hidden', { lit: 'true' }]] : [])], children: (kids.get(id) || []).flatMap((k) => node(k, known, fill)).filter(Boolean) };
+      out = { tag, attrs: [...hook(id), ...(redrawnAsShape(c, id) ? [['aria-hidden', { lit: 'true' }]] : [])], children: (kids.get(id) || []).flatMap((k) => node(k, fill)).filter(Boolean) };
       // (props a pointer state gives it: a frame per such state beside the rest's, each saying its state's, the sheet
       // showing the one its state draws, to-code's pointerWithOf)
       if (e.foreign && copied.has(id)) { const kidsOut = out.children; const all = ['rest', ...copied.get(id).at].map((u) => ({ tag, attrs: hook(id, u), children: kidsOut })); return when ? all.map((x) => ({ when, node: x })) : all; }
@@ -532,21 +509,17 @@ export function build(c, folder, { naming, library = {}, jsx, lang = JS, setting
       const swapAt = (v) => { const sw = swapIn(v, id); if (sw) return sw; const k = (v.set || {})[`${id}.key`]; return typeof k === 'string' && placedOf(library, { component: e.component, key: k }) ? { component: e.component, key: k } : null; };
       const swaps = (c.variants || []).filter((v) => swapAt(v) && !(typeof v.set[`${id}.kind`] === 'string' && v.set[`${id}.kind`] !== 'instance'));
       const layers = [...swaps.filter((v) => !v.combination), ...stacked(swaps.filter((v) => v.combination))]
-        .map((v) => ({ t: testOf(v.when || {}), e: { ...e, component: swapAt(v).component, key: swapAt(v).key } }))
-        .filter((x) => x.t && x.t !== 'false');
+        .map((v) => ({ t: testOf(v.when), e: { ...e, component: swapAt(v).component, key: swapAt(v).key } }))
+        .filter((x) => simplified(x.t, here) !== FALSE);
       if (layers.some((x) => placedOf(library, x.e) !== placedOf(library, e))) {
-        const wrap = (x) => (/^!?[\w$]+$/.test(x) || /^!\([^()]*\)$/.test(x) ? x : `(${x})`), not = (x) => (x === 'true' ? 'false' : /^[\w$]+$/.test(x) ? `!${x}` : `!(${x})`);
-        const all = (ts) => { const xs = ts.filter((x) => x !== 'true'); return ts.includes('false') ? 'false' : !xs.length ? 'true' : xs.length === 1 ? xs[0] : xs.map(wrap).join(' && '); };
-        // (a later layer at another value of the same prop never holds with this one: not said)
-        const one = (t) => /^([\w$.]+) === ("[^"]*"|'[^']*')$/.exec(t), apart = (a, b) => { const x = one(a), y = one(b); return !!x && !!y && x[1] === y[1] && x[2] !== y[2]; };
-        const alts = [{ t: all(layers.map((x) => not(x.t))), e }, ...layers.map((x, i) => ({ t: all([x.t, ...layers.slice(i + 1).filter((y) => !apart(x.t, y.t)).map((y) => not(y.t))]), e: x.e }))].filter((x) => x.t !== 'false');
-        return alts.map((x) => { const t = all([...(w ? [w] : []), x.t]); const item = placedOf(library, x.e) ? placedItem(x.e) : foreignMark(x.e); return t === 'true' ? item : { when: t, node: item }; });
+        const alts = [{ t: all(...layers.map((x) => not(x.t))), e }, ...layers.map((x, i) => ({ t: all(x.t, ...layers.slice(i + 1).map((y) => not(y.t))), e: x.e }))].map((x) => ({ ...x, t: simplified(x.t, here) })).filter((x) => x.t !== FALSE);
+        return alts.map((x) => { const t = all(w, x.t), item = within(x.t, () => (placedOf(library, x.e) ? placedItem(x.e) : foreignMark(x.e))); return t === TRUE ? item : { when: whenCode(t), node: item }; });
       }
       // (props a pointer state gives it: a copy per such state beside the rest's, each with its state's props, the sheet
       // showing the one its state draws, to-code's pointerWithOf)
       const copies = copied.get(id);
       const items = copies ? ['rest', ...copies.at].map((s) => placedItem(e, s)) : [placedItem(e)];
-      return items.map((item) => (w ? { when: w, node: item } : item));
+      return items.map((item) => (w === TRUE ? item : { when: whenCode(w), node: item }));
     }
     // a component the library does not hold that a variant swaps in (a status icon set of its own at the error state):
     // marked where it goes, as any such instance is, its drawing the project's; never the base's component drawn on
@@ -608,27 +581,24 @@ export function build(c, folder, { naming, library = {}, jsx, lang = JS, setting
       const litCode = (l) => (l === undefined ? (lang.php ? 'null' : 'undefined') : typeof l === 'boolean' || typeof l === 'number' ? String(l) : lang.str(String(l)));
       const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
       const figs = [...new Set([...Object.keys(e.with || {}), ...[...combos, ...varied].flatMap(({ sets }) => [...sets])])];
-      // (a choice that always holds ends the chain: what follows it is never reached)
-      const chain = (all, end) => { const k0 = all.findIndex(([t]) => t === 'true'), alts = k0 < 0 ? all : all.slice(0, k0), last = k0 < 0 ? end : (typeof all[k0][1] === 'string' ? all[k0][1] : litCode(all[k0][1][1].lit)); return alts.reduceRight((acc, [t, g], k) => `${/^[\w$!.]+$/.test(t) ? t : `(${t})`} ? ${typeof g === 'string' ? (/\?/.test(g) ? `(${g})` : g) : litCode(g[1].lit)} : ${k === alts.length - 1 && !/\?/.test(acc) ? acc : `(${acc})`}`, last); };
+      const codeOf = (g) => litCode(g[1].lit);
       // (each by the Figma prop it is given for, figOf: a swap's key is recorded by that name)
       const figOf = new Map();
       const given = figs.map((fig) => {
         const base = fig in (e.with || {}) ? valueOf(fig, e.with[fig]) : null, at0 = base ? base[1].lit : undefined;
         // (each as its value in code, so Figma's "False" and false are one value)
-        let alts = varied.filter(({ sets }) => sets.has(fig)).map(({ when, w }) => [testOf(when), valueOf(fig, w[fig], w)]).filter(([t, g]) => t && g);
+        let alts = varied.filter(({ sets }) => sets.has(fig)).map(({ when, w }) => [testOf(when), valueOf(fig, w[fig], w)]).filter(([t, g]) => t !== FALSE && g);
         // one that gives the base's value matters only where one after it, which it outranks, gives another
         alts = alts.filter(([, g], k) => !same(g[1].lit, at0) || alts.slice(k + 1).some(([, h]) => !same(h[1].lit, at0)));
         // the combinations that state this one first, the most specific first: the first that holds gives its value, else
         // the layers' below (one that holds and states nothing here leaves it to those under it)
-        const gate = combos.filter(({ sets }) => sets.has(fig)).map(({ when, w }) => [testOf(when), valueOf(fig, w[fig], w)]).filter(([t, g]) => t && g);
+        const gate = combos.filter(({ sets }) => sets.has(fig)).map(({ when, w }) => [testOf(when), valueOf(fig, w[fig], w)]).filter(([t, g]) => t !== FALSE && g);
         if (!alts.length && !gate.some(([, g]) => g)) return base;
         const name = (base || (alts[0] || [])[1] || gate.find(([, g]) => g)[1])[0];
         // a flag that follows this component's own: the test itself
-        if (!gate.length && alts.length === 1 && alts[0][1][1].lit === true && (at0 === false || at0 === undefined)) return [name, { code: alts[0][0] }];
-        // nested choices bracketed, as PHP 8 requires
-        const below = chain(alts, litCode(at0));
-        const code = gate.length ? chain(gate.map(([t, g]) => [t, g || below]), below) : below;
-        return [name, { code }];
+        if (!gate.length && alts.length === 1 && alts[0][1][1].lit === true && (at0 === false || at0 === undefined)) return [name, { code: whenCode(simplified(alts[0][0], here)) }];
+        const below = (known) => choice(alts.map(([t, g]) => [t, codeOf(g)]), litCode(at0), known), { code, picked } = choice(gate.map(([t, g]) => [t, g ? codeOf(g) : below]), below, here);
+        return !picked && code === litCode(at0) ? base : [name, { code }];
       }).map((g, i) => { if (g) figOf.set(g, figs[i]); return g; }).filter(Boolean);
       // one icon for a swap Figma keeps per size: the one the instance draws (its glyph's own name, where its insides are
       // stated), else the swap its component draws that part by at the instance's props (Size xs: Icon (16)), else the first
@@ -671,7 +641,7 @@ export function build(c, folder, { naming, library = {}, jsx, lang = JS, setting
         if (!under.length) continue;
         if (lang.php) { gaps.push(`${partName(id)}: what it puts in ${placed.component}'s ${x.name} (a snippet takes no markup there)`); continue; }
         // under the instance's own condition (known), so an item repeats none of it
-        const items = under.flatMap((k) => node(k, known, true)).filter(Boolean);
+        const items = under.flatMap((k) => node(k, true)).filter(Boolean);
         if (!items.length) continue;
         giveContent(x.name, items);
       }
@@ -693,7 +663,7 @@ export function build(c, folder, { naming, library = {}, jsx, lang = JS, setting
         const drawn = [...keys].map((k) => Object.values(library).find((m) => m.figma && m.figma.key === k)).filter(Boolean);
         if (drawn.some(isDrawing) && !drawn.every(isDrawing)) { refuse(id, 'ambiguous', `${partName(id)}: ${x.name} given a drawing at one combination and a component at another (${drawn.map((m) => m.component).join(', ')}): the component not drawn there`); continue; }
         const under = [...parts.values()].filter((k) => dirs.includes(k.e.parent) && k.e.kind === 'instance' && placedOf(library, k.e) && !isDrawing(placedOf(library, k.e)) && !!k.e.key && keys.has(k.e.key));
-        const items = under.flatMap((k) => node(k, known, 'swap')).filter(Boolean);
+        const items = under.flatMap((k) => node(k, 'swap')).filter(Boolean);
         if (!items.length) continue;
         giveContent(x.name, items);
       }

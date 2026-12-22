@@ -69,7 +69,7 @@ const tinyElement = (tag) => ({ tag, tagName: tag.toUpperCase(), attrs: {}, kids
     variants: [{ when: { blank: true }, add: { icon: { kind: 'container', parent: 'root', order: 0, modes: { theme: 'link' } } } }, { when: { blank: true, tone: 'inverse' }, remove: ['icon'] }, { when: { state: 'press', blank: true, tone: 'inverse' }, add: { icon: { kind: 'container', parent: 'root', order: 0 } } }] };
   const rl = toReact(link, 'mode-link', { naming: CLASS, library: {}, stylesheet: '../styles/mode-link.css' });
   ok('React: modes a pointer state\'s add draws a part with, where only it draws the part, are held under the rest of its props',
-    /data-theme=\{\(blank && tone === "inverse"\) \? "" : "link"\}/.test(rl), rl.split('\n').filter((l) => /data-theme/.test(l)));
+    /data-theme=\{\(tone === "inverse"\) \? "" : "link"\}/.test(rl), rl.split('\n').filter((l) => /data-theme/.test(l)));
   // (review: a state the product sets, disabled, that draws the part there too is the rest's as much as the default:
   // the pointer state's modes are then no longer the only ones there, and are not written over it)
   const dim = { ...link, props: { ...link.props, state: { ...link.props.state, values: ['rest', 'press', 'disabled'] } }, variants: [...link.variants, { when: { state: 'disabled', blank: true, tone: 'inverse' }, add: { icon: { kind: 'container', parent: 'root', order: 0, modes: { theme: 'dim' } } } }] };
