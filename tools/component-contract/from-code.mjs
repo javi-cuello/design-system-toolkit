@@ -4845,8 +4845,10 @@ export function mainlessIcon(c, id, e, library) {
 
 /* The second trip's contract with an icon's colour, said on the instance as the first reading compares it, back on the
    one glyph inside, as the design says it and as the sheet writes it (to-figma's glyph, undone): `anatomy` and each
-   variant's add and set, changed in place, beside `mainOf`, the library's mains. Tested by test-from-code.mjs. */
-export function glyphsDown(anatomy, variants, mainOf, props = {}, valueOf = () => undefined, ownIcon = () => false) {
+   variant's add and set, changed in place, beside `mainOf`, the library's mains. A colour `design`, the component's own
+   contract, states on the instance itself, and on no part inside it, is that instance's fill, and stays there.
+   Tested by test-from-code.mjs. */
+export function glyphsDown(anatomy, variants, mainOf, props = {}, valueOf = () => undefined, ownIcon = () => false, design = null) {
   // (a token's values, one per mode the page can be drawn in: `valueOf` may say one or a list; two tokens are one colour
   // only where they match in every mode, never in one by coincidence)
   const valuesOf = (x) => { const v = valueOf(x); return v === undefined ? undefined : [].concat(v); };
@@ -4876,14 +4878,21 @@ export function glyphsDown(anatomy, variants, mainOf, props = {}, valueOf = () =
   // Painting nothing: none, or a colour or a token valued clear (readCleared's painted)
   // (a token paints nothing only where it is clear in every mode)
   const paints = (v) => { const vs = typeof v === 'string' && valuesOf(v); return typeof v === 'string' && v !== CLEARED && !clearValue(v) && !(vs && vs.every((x) => clearValue(x))); };
-  const glyphs = (m, gk, w, colour) => {
+  // (by the values each resolves to where the snapshot has them, the same in every mode, so an alias of the glyph's
+  // token is the glyph's, and two tokens alike in one mode only are two colours)
+  const key = (x) => { const vs = valuesOf(x); return vs && vs.some((y) => y !== undefined) ? JSON.stringify(vs) : undefined; };
+  const is = (a, b) => a === b || (key(a) !== undefined && key(a) === key(b));
+  // (a box filled behind its one shape, a system bar's behind its handle, reads as an icon coloured does: a main whose
+  // root paints nothing, a colour on its instance. Only the design tells them apart; one it states on both, or on
+  // neither, is decided by the main as before)
+  const states = (at, colour) => !!design && [design.anatomy, ...(design.variants || []).map((v) => v.add)].some((A) => Object.entries(A || {}).some(([k, e]) => at(k) && e && e.background != null && is(colour, e.background)))
+    || !!design && (design.variants || []).some((v) => Object.entries(v.set || {}).some(([k, x]) => k.endsWith('.background') && at(k.slice(0, -'.background'.length)) && x != null && is(colour, x)));
+  const glyphs = (id, m, gk, w, colour) => {
     if (!m) return true;
+    if (colour != null && states((k) => k === id, colour) && !states((k) => k.startsWith(`${id}/`), colour)) return false;
     const A = atProps(m, w || {}), fill = A.root && A.root.background;
     if (!paints(fill)) return true;
-    // (by the values each resolves to where the snapshot has them, the same in every mode, so an alias of the glyph's
-    // token is the glyph's, and two tokens alike in one mode only are two colours)
-    const own = A[gk] && A[gk].background, key = (x) => { const vs = valuesOf(x); return vs && vs.some((y) => y !== undefined) ? JSON.stringify(vs) : undefined; };
-    const is = (a, b) => a === b || (key(a) !== undefined && key(a) === key(b));
+    const own = A[gk] && A[gk].background;
     return colour != null && is(colour, own) && !is(colour, fill);
   };
   // the props a variant places the instance at, where it sets them (its set's, else its add's), else the scope's (`w`)
@@ -4909,9 +4918,9 @@ export function glyphsDown(anatomy, variants, mainOf, props = {}, valueOf = () =
       const [key, own, m, gk] = g;
       // (each colour decided at its own scope's props: the glyph is made where any scope's colour is its glyph's, this
       // one's, another add's or a variant's set; where this one's is not, it stays on the instance and the glyph has none)
-      const here = e.background != null && glyphs(m, gk, e.with, e.background);
-      const elsewhere = scopes.some(([s, as]) => s !== scope && as[id] && as[id].background != null && glyphs(m, gk, as[id].with, as[id].background))
-        || variants.some((v) => v.set && `${id}.background` in v.set && glyphs(m, gk, setAt(v, id, baseWith(id)), v.set[`${id}.background`]));
+      const here = e.background != null && glyphs(id, m, gk, e.with, e.background);
+      const elsewhere = scopes.some(([s, as]) => s !== scope && as[id] && as[id].background != null && glyphs(id, m, gk, as[id].with, as[id].background))
+        || variants.some((v) => v.set && `${id}.background` in v.set && glyphs(id, m, gk, setAt(v, id, baseWith(id)), v.set[`${id}.background`]));
       if (!here && !elsewhere) continue;
       mainsOf[id] = [m, gk, baseWith(id)];
       keys[id] = key;
@@ -4934,7 +4943,7 @@ export function glyphsDown(anatomy, variants, mainOf, props = {}, valueOf = () =
   for (const [id, key] of Object.entries(keys)) {
     const [m, gk, w] = mainsOf[id];
     // (each variant's colour decided before any is moved, so another's set that stays on the instance is seen as read)
-    const decided = variants.filter((v) => v.set && `${id}.background` in v.set).map((v) => [v, glyphs(m, gk, setAt(v, id, w), v.set[`${id}.background`])]);
+    const decided = variants.filter((v) => v.set && `${id}.background` in v.set).map((v) => [v, glyphs(id, m, gk, setAt(v, id, w), v.set[`${id}.background`])]);
     for (const [v, moves] of decided) {
       if (!moves) continue;
       const at = setAt(v, id, w);
@@ -4998,7 +5007,7 @@ async function selfSource(project, name, { second = false, shared = null } = {})
     // (a token's value in every mode: each tier the page is measured in and each mode any collection holds, so two
     // tokens alike in light and apart in dark are two colours)
     const modes = [...new Set([...project.parity.tiers, ...Object.values((project.snapshot && project.snapshot.collections) || {}).flatMap((e) => e.modes || [])].map((m) => String(m).toLowerCase()))];
-    glyphsDown(anatomy, variants, mainOf, c.props, (x) => { const vs = modes.map((m) => valueOf(project.snapshot, x, m)); return vs.some((v) => v !== undefined) ? vs : undefined; }, (id, e) => mainlessIcon(c, id, e, library));
+    glyphsDown(anatomy, variants, mainOf, c.props, (x) => { const vs = modes.map((m) => valueOf(project.snapshot, x, m)); return vs.some((v) => v !== undefined) ? vs : undefined; }, (id, e) => mainlessIcon(c, id, e, library), c);
     const held = Object.keys(library).find((k) => library[k] === c);
     c = library[held] = { ...c, props, anatomy, variants };
     libraryChanged(library);

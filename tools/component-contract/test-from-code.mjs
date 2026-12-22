@@ -2043,6 +2043,29 @@ ok('an arg renamed off an HTML attribute\'s name (typeOption) is read from that 
     const some = anatomy(); glyphsDown(some, [], () => null, {}, undefined, (id) => id === 'ic');
     ok('…one the caller names an icon has its colour moved to its glyph, the rest left as read',
       some.btn.background === 'Brand' && some.ic.background === undefined && (some['ic/icon'] || {}).background === 'Ink', JSON.stringify(some)); }
+  // (a box filled behind its one shape, whose main's root paints nothing: the colour the design states on the instance is
+  // its fill, never the shape's; moved down, the second trip drew the shape in it, and its size, colour and shape were
+  // rows: 2026-12-22, a page's gesture bar. Each pair of where the design states the colour, the instance and the part)
+  { const { glyphsDown } = await import('./from-code.mjs');
+    const bar = { props: {}, variants: [], anatomy: { root: { kind: 'container', width: 412, height: 24 }, handle: { kind: 'graphic', parent: 'root', width: 108, height: 4, shape: 'rectangle', background: 'Ink' } } };
+    const mainOf = (n) => (n === 'Bar' ? bar : null), valueOf = (x) => ({ Fill: '#eeeeee', FillAlias: '#eeeeee', Ink: '#111111', Other: '#222222' })[x];
+    const inst = (background) => ({ kind: 'instance', parent: 'root', component: 'Bar', ...(background && { background }) });
+    const part = (background) => ({ kind: 'graphic', parent: 'b', background });
+    const run = (design, read = 'Fill', variants = []) => { const a = { b: inst(read) }; glyphsDown(a, variants, mainOf, {}, valueOf, undefined, design); return a; };
+    const stays = (a, x = 'Fill') => a.b.background === x && !('b/handle' in a), moved = (a) => a.b.background === undefined && (a['b/handle'] || {}).background === 'Fill';
+    const of = (i, p, variants = []) => ({ anatomy: { b: inst(i), ...(p && { 'b/handle': part(p) }) }, variants });
+    const pairs = { on: run(of('Fill')), alias: run(of('FillAlias')), onBesidePart: run(of('Fill', 'Other')), both: run(of('Fill', 'Fill')), partOnly: run(of(null, 'Fill')), neither: run(of(null)), another: run(of('Other')), none: run(null) };
+    ok('…a colour the design states on the instance alone is its fill, kept there, its part left to its component; on the part, on both or on neither, it moves to the glyph',
+      stays(pairs.on) && stays(pairs.alias) && stays(pairs.onBesidePart) && ['both', 'partOnly', 'neither', 'another', 'none'].every((k) => moved(pairs[k])), JSON.stringify(pairs));
+    const vs = [{ when: { on: true }, set: { 'b.background': 'Fill' } }], inSet = { b: inst() };
+    glyphsDown(inSet, vs, mainOf, {}, valueOf, undefined, of(null, null, [{ when: { on: true }, set: { 'b.background': 'Fill' } }]));
+    const adds = [{ when: { on: true }, add: { b: inst('Fill') } }];
+    glyphsDown({}, adds, mainOf, {}, valueOf, undefined, { anatomy: {}, variants: [{ when: { on: true }, add: { b: inst('Fill') } }] });
+    ok('…and so where a variant sets it or adds the instance with it', !('b/handle' in inSet) && vs[0].set['b.background'] === 'Fill' && stays(adds[0].add), JSON.stringify([inSet, vs, adds]));
+    // (a part the holder itself changes inside the instance is open: read whole, as it is)
+    const over = { b: inst('Fill'), 'b/handle': { ...part('Other'), width: 60, height: 4, shape: 'rectangle' } }, was = JSON.stringify(over);
+    glyphsDown(over, [], mainOf, {}, valueOf, undefined, of('Fill', 'Other'));
+    ok('…a part the holder overrides inside the instance stays read, whole', JSON.stringify(over) === was, JSON.stringify(over)); }
   // (review of 6757ed675: a root fill that paints nothing, transparent or a token valued clear, is no fill; a root that
   // paints and a glyph coloured of its own: the colour moves only where it is the glyph's own there and not the root's,
   // any other left as read; decided at each variant's own props where it sets them)
