@@ -7363,6 +7363,37 @@ ok('standIn: a default\'s own characters in another order, never the same; empty
   ok('…a mark read at another box than the drawing\'s root draws each layer at that box\'s share of it, each axis its own; a box unread keeps the drawing\'s own',
     scaled.anatomy['icon/mark/box'].width === 12 && scaled.anatomy['icon/mark/box'].height === 9 && scaled.anatomy['icon/mark/box/glyph'].width === 12 && scaled.anatomy['icon/mark/box/glyph'].height === 9
     && unsized.anatomy['icon/mark/box/glyph'].width === 15, JSON.stringify([scaled.anatomy, unsized.anatomy['icon/mark/box/glyph']]));
+  // (report 7a87da33: the whole drawing is drawn at its mark's box, so every length of each layer is at that box's share
+  // of the drawing, in every combination that moves the box, and a box the reading cannot say is said, never guessed)
+  { const pad = { component: 'Pad', props: {}, anatomy: { root: { kind: 'container', width: 16, height: 16 },
+      box: { kind: 'container', parent: 'root', width: 16, height: 16, radius: 4, border: { color: 'C/line', width: 1 }, layout: { direction: 'row', gap: 2, padding: { top: 1, end: 2, bottom: 1, start: 2 } } },
+      'box/glyph': { kind: 'graphic', parent: 'box', background: 'C/icon', width: 12, height: 14 } }, variants: [] };
+    const tok = structuredClone(pad); tok.component = 'Tok'; tok.anatomy.box.layout.padding.start = 'Space/2';
+    const ms = (nm) => ({ Pad: pad, Tok: tok })[nm] || null;
+    const mk = (o, up = {}, variants = []) => ({ anatomy: { root: { kind: 'container' }, icon: { kind: 'container', parent: 'root', ...up }, 'icon/mark': { kind: 'instance', parent: 'icon', component: 'Pad', background: 'C/inverse', ...o } }, variants });
+    const go = (r) => { const said = []; markColourInside(r, ms, atP, said); modesInside(r, ms, atP, said); const b = r.anatomy['icon/mark/box'], g = r.anatomy['icon/mark/box/glyph'];
+      return { said, r, base: b && [b.width, b.height, b.radius, b.border.width, b.layout.gap, Object.values(b.layout.padding), g.width, g.height] }; };
+    const at = (k) => [16 * k, 16 * k, 4 * k, k, 2 * k, [k, 2 * k, k, 2 * k], 12 * k, 14 * k], is = (x, y) => JSON.stringify(x) === JSON.stringify(y);
+    const big = go(mk({ width: 16, height: 16 }, {}, [{ when: { size: 'l' }, set: { 'icon/mark.width': 32, 'icon/mark.height': 32 } }])), s = big.r.variants[0].set;
+    ok('a mark with padding, at a second size, reads its widths, heights, padding, gap, radius and stroke at that size in its variant', is(big.base, at(1)) && !big.said.length
+      && is([s['icon/mark/box.width'], s['icon/mark/box.height'], s['icon/mark/box.radius'], (s['icon/mark/box.border'] || {}).width, (s['icon/mark/box.layout'] || {}).gap, Object.values((s['icon/mark/box.layout'] || {}).padding || {}), s['icon/mark/box/glyph.width'], s['icon/mark/box/glyph.height']], at(2))
+      && s['icon/mark/box.border'].color === 'C/line' && s['icon/mark/box.layout'].direction === 'row', JSON.stringify(big));
+    const half = go(mk({ width: 8, height: 8 }));
+    ok('…and at another size in the base, each at that share', is(half.base, at(0.5)) && !half.said.length, JSON.stringify(half));
+    const fill = go(mk({ width: 'fill', height: 'fill' }, { width: 40, height: 40, layout: { padding: { top: 4, end: 4, bottom: 4, start: 4 } } }, [{ when: { size: 's' }, set: { 'icon.width': 16, 'icon.height': 16 } }]));
+    ok('…one that fills its box is drawn at the box\'s room between its padding, in each variant that resizes the box', is(fill.base, at(2)) && !fill.said.length && fill.r.variants[0].set['icon/mark/box.width'] === 8 && fill.r.variants[0].set['icon/mark/box.radius'] === 2, JSON.stringify(fill));
+    const lost = go(mk({ width: 'fill', height: 16 }));
+    ok('…one that fills a box of no known room keeps the drawing\'s own size, said', is(lost.base, at(1)) && lost.said.length === 1 && /icon\/mark: its width fills a box whose room is not known/.test(lost.said[0]), JSON.stringify(lost));
+    const oneWay = go(mk({ width: 32, height: 16 }));
+    ok('…a box scaled unevenly scales each axis its own, its corner and stroke said', is(oneWay.base, [32, 16, 4, 1, 4, [1, 4, 1, 4], 24, 14]) && oneWay.said.some((x) => /radius, border/.test(x)), JSON.stringify(oneWay));
+    const named = go(mk({ component: 'Tok', width: 32, height: 32 }));
+    ok('…and a length a token names keeps the token, said', named.r.anatomy['icon/mark/box'].layout.padding.start === 'Space/2' && named.r.anatomy['icon/mark/box'].layout.padding.end === 4 && named.said.some((x) => /padding/.test(x)), JSON.stringify(named));
+    const added = mk({}, {}, []); const m0 = { ...added.anatomy['icon/mark'], width: 16, height: 16 }; delete added.anatomy['icon/mark'];
+    added.variants = [{ when: { after: true }, add: { 'icon/mark': m0 } }, { when: { size: 'l' }, set: { 'icon/mark.width': 32, 'icon/mark.height': 32 } }, { when: { after: false, size: 's' }, set: { 'icon/mark.width': 8 } }];
+    const on = go(added);
+    ok('…a mark a variant adds is resized by a variant that holds with it, and by none that cannot', on.r.variants[0].add['icon/mark/box'].width === 16 && on.r.variants[1].set['icon/mark/box.width'] === 32 && !('icon/mark/box.width' in on.r.variants[2].set), JSON.stringify(on));
+    const two = go(mk({ width: 'fill', height: 16 }, { width: 24, layout: { padding: { top: 0, end: 4, bottom: 0, start: 4 } } }, [{ when: { a: true }, set: { 'icon.width': 40 } }, { when: { b: true }, set: { 'icon.layout': { padding: { top: 0, end: 0, bottom: 0, start: 0 } } } }]));
+    ok('…and two variants that each move the box and can hold at once are said, where the reading states neither\'s size', two.r.variants[0].set['icon/mark/box.width'] === 32 && two.r.variants[1].set['icon/mark/box.width'] === 24 && two.said.some((x) => /hold at once/.test(x)), JSON.stringify(two)); }
   const other = read(); delete other.anatomy['icon/mark'].collections; warn.anatomy['box/glyph'].collections = { 'C/icon': 'Main colours' };
   markColourInside(other, mains, atP); delete warn.anatomy['box/glyph'].collections;
   ok('…the graphic keeps none of its main\'s collections, which name the main\'s own colour, not the one read', !other.anatomy['icon/mark/box/glyph'].collections, JSON.stringify(other.anatomy['icon/mark/box/glyph']));

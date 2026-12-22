@@ -648,8 +648,8 @@ export function takeDesignNames({
       for (const v of fromCode.variants) for (const [id, e] of Object.entries(v.add || {})) asIcon(id, e, v.when || {});
       swappedMark(fromCode, figmaContract);
       });
-      markColourInside(fromCode, mainOf, atProps);
-      modesInside(fromCode, mainOf, atProps);
+      markColourInside(fromCode, mainOf, atProps, notes);
+      modesInside(fromCode, mainOf, atProps, notes);
       // a swap that shows a layer the design shows and swaps: the design's boolean and swap names
       A.take('swap-names', fromCode, () => {
       for (const p of Object.values(fromCode.props)) {

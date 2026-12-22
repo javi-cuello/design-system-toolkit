@@ -1,6 +1,6 @@
 /* What from-code.mjs reads of a component's properties: axes, arguments, slots, swaps, labels and modes.
    Reached through from-code.mjs only. */
-import { sentence, stacked, setValue, partName } from './layers.mjs';
+import { sentence, stacked, setValue, partName, drawLayers } from './layers.mjs';
 import { isDrawing } from './to-code.mjs';
 import { SLOT_SAID } from './to-markup.mjs';
 import { inheritsColour, slotMark, atProps } from './from-code-boxes.mjs';
@@ -477,31 +477,112 @@ export function markGlyph(M) {
   return { key: gs[0][0], up, layers: [...up.map((k) => [k, M[k]]), gs[0]] };
 }
 
-/* The layers a held drawing's mark draws (markGlyph's `d`), put under the mark `id` in `a`, as the drawing's main has them
+/* Each length of a drawing's layer `g` at a box `kx` and `ky` times the drawing's own (width, height): a length along one
+   axis by that axis's share, a corner and a stroke of one width by the one share both axes have. `at` the fields that
+   change, whole, as a variant's set replaces them; `unsaid` the ones no number says: a length a token names, and a corner
+   or a stroke of a box scaled unevenly (as to-figma's radiiScaled). Tested by test-from-code.mjs. */
+export function lengthsAt(g, kx, ky) {
+  const at = {}, unsaid = [];
+  if (kx === 1 && ky === 1) return { at, unsaid };
+  const one = kx === ky ? kx : null;
+  const by = (v, k, f) => {
+    if (v === undefined || v === null || v === 0 || k === 1) return v;
+    if (typeof v !== 'number' || k === null) { if (!unsaid.includes(f)) unsaid.push(f); return v; }
+    return +(v * k).toFixed(4);
+  };
+  const sides = (v, f) => Object.fromEntries(Object.entries(v).map(([s, n]) => [s, by(n, s === 'start' || s === 'end' ? kx : s === 'top' || s === 'bottom' ? ky : one, f)]));
+  const whole = (v, f) => (v && typeof v === 'object' && !Array.isArray(v) ? sides(v, f) : by(v, one, f));
+  for (const [f, k] of [['width', kx], ['minWidth', kx], ['maxWidth', kx], ['height', ky], ['minHeight', ky], ['maxHeight', ky]]) if (typeof g[f] === 'number') at[f] = by(g[f], k, f);
+  if (g.layout && typeof g.layout === 'object') {
+    const l = { ...g.layout }, down = l.direction === 'column';
+    if (l.padding) l.padding = typeof l.padding === 'object' ? sides(l.padding, 'padding') : by(l.padding, one, 'padding');
+    for (const [f, k] of [['gap', down ? ky : kx], ['crossGap', down ? kx : ky]]) if (l[f] !== undefined && l[f] !== 'auto') l[f] = by(l[f], k, 'gap');
+    at.layout = l;
+  }
+  if (g.radius !== undefined) at.radius = Array.isArray(g.radius) ? g.radius.map((n) => by(n, one, 'radius')) : whole(g.radius, 'radius');
+  if (g.border && typeof g.border === 'object' && g.border.width !== undefined) at.border = { ...g.border, width: Array.isArray(g.border.width) ? g.border.width.map((n, i) => by(n, i % 2 ? kx : ky, 'border')) : whole(g.border.width, 'border') };
+  for (const f of Object.keys(at)) if (JSON.stringify(at[f]) === JSON.stringify(g[f])) delete at[f];
+  return { at, unsaid };
+}
+
+/* The size a mark `id` is drawn at in `parts` (the reading's anatomy at some props), one way, `f`: its own number, or where it
+   fills its parent the parent's between its padding, as to-markup's boxOf says it; undefined where it states none (it is
+   the drawing's own), null where it fills a parent whose size, padding or other parts beside it leave it unknown. */
+function markSide(parts, id, f) {
+  const e = parts[id] || {}, up = e.parent || 'root', P = parts[up] || {}, l = P.layout || {}, pad = l.padding || {};
+  if (e[f] !== 'fill') return typeof e[f] === 'number' ? e[f] : undefined;
+  const ends = (f === 'width' ? ['start', 'end'] : ['top', 'bottom']).map((s) => (typeof pad === 'object' ? pad[s] || 0 : pad));
+  const along = !!l.direction && (l.direction === 'column') === (f === 'height');
+  if (typeof P[f] !== 'number' || ends.some((n) => typeof n !== 'number') || l.direction === 'grid'
+    || (along && Object.entries(parts).some(([k, x]) => k !== id && x.parent === up && !x.absolute))) return null;
+  return P[f] - ends[0] - ends[1];
+}
+
+/* The layers a held drawing's mark draws (markGlyph's `d`), put under the mark `id` where it is read: the base (`own`
+   null) or the variant that adds it, `own`; as the drawing's main has them
    at the instance's props: the drawing's own geometry, absolute, constraints, paths, is its main's (an instance's insides
    record none of it); its graphic keeps the main's own colour with the collections that name it (a token the build writes
    per collection is no variable without them: 2026-12-20, a button's chevron, its glyph's color/icon taken down with none,
-   was written var(--color-icon), no property, and drew black); a mark read at another box than the drawing's root draws
-   each layer at that box's share of it, each axis its own, as to-markup's markSays says it. Used by markColourInside
-   (which puts the colour read in the main's place) and modesInside. */
-function drawingLayers(a, id, e, d, mainOf, atProps) {
-  const R = (atProps(mainOf(e.component, e.key), e.with || {}).root) || {};
-  const share = (f) => (typeof e[f] === 'number' && typeof R[f] === 'number' && R[f] > 0 && e[f] !== R[f] ? e[f] / R[f] : 1);
-  const sw = share('width'), sh = share('height');
-  for (const [k, { absolute, constraints, paths, ...g }] of d.layers) {
-    if (typeof g.width === 'number' && sw !== 1) g.width = +(g.width * sw).toFixed(4);
-    if (typeof g.height === 'number' && sh !== 1) g.height = +(g.height * sh).toFixed(4);
-    a[`${id}/${k}`] = { ...g, parent: g.parent === 'root' ? id : `${id}/${g.parent}` };
+   was written var(--color-icon), no property, and drew black). A mark drawn at another box than the drawing's root draws
+   the whole drawing at that box's share of it (to-markup's markSays), so every length of each layer is said at it
+   (lengthsAt), and again in each variant that changes the box. A length no number says stays the drawing's own, and
+   `notes` says so. Used by markColourInside (which puts the colour read in the main's place) and modesInside. */
+function drawingLayers(fromCode, own, id, e, d, mainOf, atProps, notes) {
+  const a = own ? own.add : fromCode.anatomy, vs = fromCode.variants || [];
+  const R = (atProps(mainOf(e.component, e.key), e.with || {}).root) || {}, layers = d.layers.map(([k, { absolute, constraints, paths, ...g }]) => [`${id}/${k}`, g]);
+  const say = (why) => { const s = `${id}: ${why}, so it is read at the drawing's own`; if (!notes.includes(s)) notes.push(s); };
+  // (the reading's parts at the props `when` names, `but` one variant)
+  const drawnAt = (when, but = null) => {
+    const on = vs.filter((u) => u !== but && Object.entries(u.when || {}).every(([k, x]) => (when || {})[k] === x));
+    return drawLayers(fromCode, on.filter((u) => !u.combination), on.filter((u) => u.combination));
+  };
+  const shareOf = (parts) => ['width', 'height'].map((f) => {
+    const n = markSide(parts, id, f);
+    if (n === null && typeof R[f] === 'number') say(`its ${f} fills a box whose room is not known`);
+    return typeof n === 'number' && typeof R[f] === 'number' && R[f] > 0 ? n / R[f] : 1;
+  });
+  const lengths = (g, [kx, ky]) => {
+    const { at, unsaid } = lengthsAt(g, kx, ky);
+    if (unsaid.length) say(`its drawing's ${unsaid.join(', ')} at another size is no number the reading can say`);
+    return at;
+  };
+  const first = shareOf(drawnAt(own && own.when));
+  for (const [k, g] of layers) a[k] = { ...g, ...lengths(g, first), parent: g.parent === 'root' ? id : `${id}/${g.parent}` };
+  const same = (x) => x && ['component', 'key', 'with'].every((f) => JSON.stringify(x[f]) === JSON.stringify(e[f]));
+  const wrote = [], sizes = ['width', 'height'], fills = [e, ...vs.map((v) => v.set || {})].some((x) => sizes.some((f) => x[f] === 'fill' || x[`${id}.${f}`] === 'fill'));
+  const moves = (v) => sizes.some((f) => Object.hasOwn(v.set || {}, `${id}.${f}`)) || (fills && (Object.keys(v.add || {}).length || (v.remove || []).length || Object.keys(v.set || {}).some((p) => p.startsWith(`${e.parent || 'root'}.`) || p.endsWith('.absolute'))));
+  for (const v of vs) {
+    if (v === own || !moves(v) || (own && !compatible(own, v)) || (v.add || {})[id] || (v.remove || []).includes(id)) continue;
+    const when = { ...(own && own.when), ...v.when }, now = drawnAt(when), was = drawnAt(when, v);
+    if (!same(now[id]) || !same(was[id])) continue; // (another drawing there, or none)
+    const to = shareOf(now), from = shareOf(was);
+    if (to[0] === from[0] && to[1] === from[1]) continue;
+    for (const [k, g] of layers) {
+      const next = { ...g, ...lengths(g, to) }, prev = { ...g, ...lengths(g, from) };
+      for (const f of Object.keys(next)) if (f !== 'parent' && JSON.stringify(next[f]) !== JSON.stringify(prev[f])) (v.set ||= {})[`${k}.${f}`] = next[f];
+    }
+    wrote.push(v);
+  }
+  // (two variants that each move the box and can hold at once, as one sets the parent's size and one its padding: what
+  // the later one sets is the box at its own props alone)
+  for (const [i, u] of wrote.entries()) for (const v of wrote.slice(i + 1)) {
+    if (!compatible(u, v)) continue;
+    const parts = drawnAt({ ...(own && own.when), ...u.when, ...v.when }), k = shareOf(parts);
+    if (same(parts[id]) && layers.some(([p, g]) => parts[p] && Object.entries({ ...g, ...lengths(g, k) }).some(([f, x]) => LENGTH_FIELDS.has(f) && JSON.stringify(parts[p][f]) !== JSON.stringify(x)))) {
+      say(`its size where ${JSON.stringify(u.when)} and ${JSON.stringify(v.when)} hold at once is neither's, which no one variant of the reading says`);
+    }
   }
 }
+const LENGTH_FIELDS = new Set(['width', 'minWidth', 'maxWidth', 'height', 'minHeight', 'maxHeight', 'layout', 'radius', 'border']);
 
 /* A colour read on a mark that is the instance of a drawing the library holds (labelGlyphs, asIcon) whose one graphic sits
    inside boxes (markGlyph): the colour is that graphic's, as the design says it, on the layer under the instance, with
    the boxes it sits in, so the instance carries none of its own. Where the graphic is at the root the mark's colour is
    read as it was. A variant that sets another colour on such a mark sets it on the same graphic. Changes the reading in place; true where
    any moved. `atProps(main, with)` the drawing's anatomy at the instance's props. Tested by test-from-code.mjs. */
-export function markColourInside(fromCode, mainOf, atProps) {
+export function markColourInside(fromCode, mainOf, atProps, notes = []) {
   let moved = false;
+  const base = fromCode.anatomy || {};
   const place = (a, id, e) => {
     const m = e.kind === 'instance' && typeof e.background === 'string' && mainOf(e.component, e.key);
     const d = m && isDrawing(m) && markGlyph(atProps(m, e.with || {}));
@@ -509,18 +590,19 @@ export function markColourInside(fromCode, mainOf, atProps) {
     return d;
   };
   const at = (id, k) => `${id}/${k}`;
-  const down = (a, id, e, d) => {
-    drawingLayers(a, id, e, d, mainOf, atProps);
+  const down = (own, id, e, d) => {
+    const a = own ? own.add : base;
+    drawingLayers(fromCode, own, id, e, d, mainOf, atProps, notes);
     const { collections: _main, ...g } = a[at(id, d.key)];
     a[at(id, d.key)] = { ...g, background: e.background, ...(e.collections && e.collections[e.background] && { collections: { [e.background]: e.collections[e.background] } }) };
     if (e.collections) { delete e.collections[e.background]; if (!Object.keys(e.collections).length) delete e.collections; }
     delete e.background;
     moved = true;
   };
-  const base = fromCode.anatomy || {}, inside = {};
-  for (const [id, e] of Object.entries(base)) { const d = place(base, id, e); if (d) { down(base, id, e, d); inside[id] = at(id, d.key); } }
+  const inside = {};
+  for (const [id, e] of Object.entries(base)) { const d = place(base, id, e); if (d) { down(null, id, e, d); inside[id] = at(id, d.key); } }
   const added = [];
-  for (const v of fromCode.variants || []) for (const [id, e] of Object.entries(v.add || {})) { const d = place(v.add, id, e); if (d) { down(v.add, id, e, d); added.push([v, id, at(id, d.key)]); } }
+  for (const v of fromCode.variants || []) for (const [id, e] of Object.entries(v.add || {})) { const d = place(v.add, id, e); if (d) { down(v, id, e, d); added.push([v, id, at(id, d.key)]); } }
   // a variant's colour on a mark whose base colour went inside goes to the same graphic, its collections with it, where
   // the variant places the same drawing there (no other component, key or props of it, whose graphic is not that one);
   // so does one on a mark another variant adds whose colour went inside, where the two can hold together (compatible:
@@ -560,7 +642,7 @@ export function markColourInside(fromCode, mainOf, atProps) {
    base, a variant's added layers and each variant's set of them, where the reading holds that layer (markColourInside
    puts the drawing's layers there); where it holds none they stay on the mark, a row, never a layer made up. `modesIn`
    is taken off everywhere. Changes the reading in place; true where any moved. Tested by test-from-code.mjs. */
-export function modesInside(fromCode, mainOf = null, atProps = null) {
+export function modesInside(fromCode, mainOf = null, atProps = null, notes = []) {
   let moved = false;
   const parse = (q) => (typeof q === 'string' && q ? [...new URLSearchParams(q)] : []);
   const base = fromCode.anatomy || {}, vs = fromCode.variants || [];
@@ -572,11 +654,12 @@ export function modesInside(fromCode, mainOf = null, atProps = null) {
     const named = new Map(), note = (id, q) => { for (const [, p] of parse(q)) { if (!named.has(id)) named.set(id, new Set()); named.get(id).add(p); } };
     for (const a of [base, ...vs.map((v) => v.add || {})]) for (const [id, e] of Object.entries(a)) note(id, e.modesIn);
     for (const v of vs) for (const p of Object.keys(v.set || {})) if (p.endsWith('.modesIn')) note(p.slice(0, -'.modesIn'.length), v.set[p]);
-    for (const a of [base, ...vs.map((v) => v.add || {})]) for (const [id, e] of Object.entries(a)) {
+    for (const own of [null, ...vs]) for (const [id, e] of Object.entries(own ? own.add || {} : base)) {
+      const a = own ? own.add : base;
       if (!named.has(id) || e.kind !== 'instance' || [a, base].some((x) => Object.keys(x).some((k) => k.startsWith(`${id}/`)))) continue;
       const m = mainOf(e.component, e.key), d = m && isDrawing(m) && markGlyph(atProps(m, e.with || {}));
       if (!d || !named.get(id).has(d.key)) continue;
-      drawingLayers(a, id, e, d, mainOf, atProps); moved = true;
+      drawingLayers(fromCode, own, id, e, d, mainOf, atProps, notes); moved = true;
       // (a mark the reading colours, in the base or any variant, states its colour there: its glyph laid down in the
       // main's colour too would say two, one of them the colour the code replaced. Review, 2026-12-20)
       if ([base, ...vs.map((v) => v.add || {})].some((x) => x[id] && 'background' in x[id]) || vs.some((v) => Object.hasOwn(v.set || {}, `${id}.background`))) {
