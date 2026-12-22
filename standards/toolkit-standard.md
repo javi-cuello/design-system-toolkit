@@ -1,6 +1,6 @@
 # Toolkit standard — the root every other standard defers to
 
-**Version 2.124.1** — history in [`changelog/toolkit-standard.md`](changelog/toolkit-standard.md).
+**Version 2.125.0** — history in [`changelog/toolkit-standard.md`](changelog/toolkit-standard.md).
 
 What holds for everything the toolkit contains, whatever kind of thing it is: how a rule is admitted, enforced, tested, changed and retired (§C), and how the parts hold together as one system (§D). Anything common to two standards belongs here and nowhere else.
 
@@ -150,6 +150,7 @@ line in the same commit.
 
 - **D · Works for any project.** Rules: toolkit-standard §D 2, §D 4, §D 6, §D 7, §D 10, §D 20 and §D 26.
   - No file of the toolkit names a project. *Checked:* `bin/check` "no project is named in the toolkit".
+  - `D1` every feature Figma or CSS can state has a test on each converter and reader it crosses, whether a project uses it or not: `tools/component-contract/coverage.mjs --count features`
   - no check (S3): 0 converter branches test for a layer, state or component by its name
   - no check (S3): the held-out components read at the bar the known ones do, at every land
 
@@ -170,7 +171,7 @@ line in the same commit.
   - no check (S3): right-to-left mirrors, with 0 physical left or right properties where a logical one exists
   - no check (S4): every interactive component passes its pattern's keyboard and focus script
   - no check (S6): the file the project ships equals the generated file, byte for byte
-  - no check (S3): figma-components-audit, figma-foundations-audit and component-validator report 0
+  - no check (S6): figma-components-audit, figma-foundations-audit and component-validator report 0
   - no check (S3): every colour, size and text style that has a token is bound to it
   - no check (S8): once published, the library equals the code change it came from
 

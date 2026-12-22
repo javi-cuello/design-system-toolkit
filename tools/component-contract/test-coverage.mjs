@@ -8,7 +8,7 @@ import path from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { tally } from '../shared/count.mjs';
-import { cells, readTags, tagsIn, classify, table, editorRows, waiversFor, changesOf, startItems } from './coverage.mjs';
+import { cells, readTags, tagsIn, classify, table, editorRows, waiversFor, changesOf, startItems, featureItems } from './coverage.mjs';
 import { COMPONENTS, A11Y_PAGES } from '../shared/kb-facts.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -88,6 +88,9 @@ ok('the scenario cells are start x action, the rows the matrix names, and one pe
   const r1 = spawnSync(process.execPath, [path.join(HERE, 'coverage.mjs'), '--check'], { encoding: 'utf8', env: { ...process.env, TOOLKIT_COVERAGE_ROOT: root } });
   ok('--check is red when one start lacks a change another start has, naming it', r1.status === 1 && r1.stdout.includes(`unclassified 1: ${left}`) && !/^error/m.test(r1.stdout), r1.stdout);
   ok('a change one start carries to the other side, every start carries to each side that is not it', kinds.size === 2 && lacks.length === 0, lacks); }
+// a waiver excuses a feature from --check and never from the count
+{ const one = [...all].find(([, c]) => c.family === 'capability')[0], of = (tags) => featureItems(classify(all, tags, [{ date: '2026-12-23', reason: 'x', cells: [one] }], undefined, { root, entries: {} }).covered, all).find((i) => i.what === one).bad;
+  ok('a feature waived is counted as untested, and one a test covers is not', of([]) === 1 && of(tagsIn(`// covers ${one.split(':')[0]}: ${one.split(':')[1]}`, 'test-z.mjs')) === 0); }
 // how evenly the starts are tested, each count 0 only when every start has every change and each is followed to every side it goes to
 { const starts = ['figma', 'contract', 'code'], whole = {};
   for (const c of all.values()) if (c.family === 'scenario' && starts.includes(c.leg) && changesOf(c.leg).includes(c.id)) whole[`${c.leg}:${c.id}`] = { reaches: starts.filter((s) => s !== c.leg) };

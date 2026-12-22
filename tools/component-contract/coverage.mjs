@@ -33,6 +33,7 @@
  *   node tools/component-contract/coverage.mjs --count changes|sides [--root <dir>]   how evenly the three starts are tested
  *                                                        (startItems, tools/shared/count.mjs): changes with no test in one
  *                                                        start; starts whose change no test follows to one of the others
+ *   node tools/component-contract/coverage.mjs --count features [--root <dir>]   each feature of Figma or CSS with no test on a tool it crosses
  *   node tools/component-contract/coverage.mjs --css-from <mdn-data css/properties.json> <version>
  *                                                        css-properties.json made again, by hand, from a new mdn-data
  */
@@ -235,6 +236,10 @@ export function startItems(covered, entries) {
   };
 }
 
+/* Each feature of Figma or CSS on each tool it crosses, as items a count reads: bad while no test asserts on it there. */
+export const featureItems = (covered, all) => [...all].filter(([, c]) => c.family === 'capability')
+  .map(([k, c]) => ({ file: 'tools/component-contract/capabilities.json', what: k, text: `"${c.id}"`, bad: +!covered.has(k) }));
+
 const pad = (s, n) => String(s).padEnd(n);
 export function table({ rows }) {
   const lines = [`${pad('family', 11)}${pad('leg', 11)}${pad('covered', 9)}${pad('waived', 8)}${pad('unclassified', 14)}${pad('cells', 7)}needs-chrome`];
@@ -263,9 +268,9 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   const at = argv.indexOf('--stage'), stage = at >= 0 ? argv[at + 1] : null;
   if (at >= 0 && !/^S\d+[a-z]?$/.test(stage || '')) { console.error('--stage S<n>[a-z], e.g. S4b'); process.exit(2); }
   const root = counting(argv) ? countRoot(ROOT, argv) : ROOT, asked = counting(argv) ? argv[argv.indexOf('--count') + 1] : null;
-  if (counting(argv) && !['changes', 'sides'].includes(asked)) { console.error('--count changes|sides'); process.exit(2); }
+  if (counting(argv) && !['changes', 'sides', 'features'].includes(asked)) { console.error('--count changes|sides|features'); process.exit(2); }
   const unknown = argv.filter((a, i) => !['--check', '--stage'].includes(a) && !(at >= 0 && i === at + 1) && !(asked && ['--count', asked, '--items', '--root', argv[argv.indexOf('--root') + 1]].includes(a)));
-  if (unknown.length) { console.error(`no such option: ${unknown.join(' ')}; coverage.mjs [--check | --stage S<n> | --count changes|sides]`); process.exit(2); }
+  if (unknown.length) { console.error(`no such option: ${unknown.join(' ')}; coverage.mjs [--check | --stage S<n> | --count changes|sides|features]`); process.exit(2); }
   let waivers, scenarios;
   try { ({ waivers, scenarios } = readJson(path.join(root, 'tools/component-contract/coverage.json'))); } catch (e) { console[asked ? 'error' : 'log'](`error: coverage.json: ${e.message}`); process.exit(1); }
   if (stage) {
@@ -275,11 +280,11 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     for (const e of result.errors) console.log(`error: ${e}`);
     process.exit(left.length || result.errors.length ? 1 : 0);
   }
-  const result = classify(cells(root), readTags(root), waivers, specSources(), { root, entries: scenarios || {} });
+  const all = cells(root), result = classify(all, readTags(root), waivers, specSources(), { root, entries: scenarios || {} });
   // (an entry in error covers nothing, so it counts as bad and is said; --check is what refuses it)
   if (asked) {
     if (result.errors.length) { for (const e of result.errors) console.error(`error: ${e}`); }
-    sayCount(startItems(result.covered, scenarios || {})[asked], argv);
+    sayCount(asked === 'features' ? featureItems(result.covered, all) : startItems(result.covered, scenarios || {})[asked], argv);
     process.exit(0);
   }
   console.log(table(result));
