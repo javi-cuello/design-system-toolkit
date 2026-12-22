@@ -333,4 +333,4 @@ A frame or a part holding a kept layer is offered, never swapped. A pick whose l
 
 A layer kept is never replaced, even by one that looks the same.
 
-Runs: node tests/test-picks.mjs, test-relink-detached.mjs and test-relink-foreign.mjs. Run in Figma on the drawn case file, 2026-12-22: three numbers and a text style applied. That run replaced a frame answered "keep"; the rule above came from it, and a second run left such a frame alone.
+Runs: node tests/test-picks.mjs, test-relink-detached.mjs and test-relink-foreign.mjs. Run in Figma on the drawn case file, 2026-12-22: three numbers and a text style applied. That run replaced a frame answered "keep"; the rule above came from it, and a second run left such a frame alone. A third run bound a fill of #ffebde to the nearest colour variable, #ffeadc, and read it back.
