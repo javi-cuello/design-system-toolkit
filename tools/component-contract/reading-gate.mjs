@@ -252,6 +252,7 @@ export function fallsOf(base, now, accepted) {
 /* The measure a side's code makes of the readings in its copy: a module run by node from the side's own tools, so the
    base's counts are the base's eval.mjs's. */
 const RUNNER = `import fs from 'node:fs';
+import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { createRequire } from 'node:module';
 const [evalFile, label, only, legs, out, heldArg = ''] = process.argv.slice(2);
@@ -282,7 +283,21 @@ for (const leg of legs.split(',')) for (const name of names) {
   // (no count, whatever the shape: an entry with a reason, one with none, or the name left out; the reason, else "no reading")
   (notRead[leg] ||= {})[name] = String((x && (x.stale || x.skipped)) || '${NO_READING}');
 }
-fs.writeFileSync(out, JSON.stringify({ counts: Object.fromEntries(Object.entries(c).filter(([k]) => legs.split(',').some((l) => k === l || k.startsWith(l + ' ')))), held, notRead }));
+// (and the self leg's accessibility findings by component and rule, as eval.mjs judges them, the parity mappings' waivers
+// taken as it takes them; of the components this leg counted alone, a stale reading's findings being no reading of this
+// side's; null where this side's eval.mjs keeps none by component)
+let quality = null;
+if (legs.split(',').includes('self') && E.accessibilityOf) {
+  const beside = (rel) => import(new URL(rel, pathToFileURL(evalFile)).href), byFolder = new Map((await beside('./official.mjs')).contracts(where).map(({ folder, contract }) => [folder, contract]));
+  let waivers = new Map();
+  try {
+    waivers = new Map(((await (await beside('../parity/project.mjs')).loadParity(label)).targets || []).filter((t) => t.folder && t.mapping)
+      .map((t) => [t.folder, { ...t.mapping.waivers, ...Object.fromEntries([...(t.variants || new Map())].flatMap(([v, x]) => Object.entries((x && x.own) || {}).map(([k, w]) => [k.includes(' :: ') ? k : v + ' :: ' + k, w]))) }]));
+  } catch { /* no parity mappings: nothing waived */ }
+  const ax = await E.accessibilityOf({ self: path.join(where.projectDir, 'round-trip', 'self', 'from-code') }, names.filter((n) => (c.self || {})[n] !== undefined), (f) => byFolder.get(f), (f) => waivers.get(f));
+  quality = ax.self.quality || null;
+}
+fs.writeFileSync(out, JSON.stringify({ quality, counts: Object.fromEntries(Object.entries(c).filter(([k]) => legs.split(',').some((l) => k === l || k.startsWith(l + ' ')))), held, notRead }));
 `;
 export const TIMEOUT = () => Number(process.env.TOOLKIT_READING_GATE_TIMEOUT_S) || 900;
 /* The copy's re-derive (check-specs --against, then write.cjs) has a limit of its own, never the reading's: two steps
@@ -351,7 +366,7 @@ export async function readSide(tools, root, label, components, { work, legs = LE
     const o = JSON.parse(fs.readFileSync(out, 'utf8'));
     // (a component not read, and why, kept beside the refusals as kind NOT_READ: never unmoved)
     for (const [leg, cs] of Object.entries(o.notRead || {})) if (refusals[leg]) for (const [c, why] of Object.entries(cs)) refusals[leg][c] ||= { kind: NOT_READ, message: why };
-    return { counts: o.counts, held: o.held || {}, refusals, times };
+    return { counts: o.counts, held: o.held || {}, refusals, times, quality: o.quality };
   } catch { return { error: `it could not be measured: ${sentence(r.stderr || r.stdout)}` }; }
 }
 
@@ -437,10 +452,10 @@ export function placedReadings(home, acc, into = home) {
   h.update(JSON.stringify(Object.keys(taken).filter((c) => !read.has(c)).sort().map((c) => [c, taken[c]])).split(into).join('<copy>'));
   return h.digest('hex');
 }
-/* A leg as kept: { counts, refusals, held }, or null. */
+/* A leg as kept: { counts, refusals, held, quality }, or null; `quality` the self leg's accessibility findings, null on another. */
 // (a leg read from the cache is touched, so pruneKept ages out only what no land has used for KEEP_DAYS, and a file's
 // time is its last use, read or written)
-const keptAt = (file) => { try { const k = JSON.parse(fs.readFileSync(file, 'utf8')); if (!(k.parts && k.counts)) return null; try { const t = new Date(); fs.utimesSync(file, t, t); } catch { /* read-only: kept as it is */ } return { counts: k.counts, refusals: k.refusals || {}, held: k.held || {} }; } catch { return null; } };
+const keptAt = (file) => { try { const k = JSON.parse(fs.readFileSync(file, 'utf8')); if (!(k.parts && k.counts)) return null; try { const t = new Date(); fs.utimesSync(file, t, t); } catch { /* read-only: kept as it is */ } return { counts: k.counts, refusals: k.refusals || {}, held: k.held || {}, quality: k.quality || null }; } catch { return null; } };
 /* The cache is pruned as it is written: an entry no land has read or written for KEEP_DAYS, and one named in a format
    before its project and leg prefixed it (KEPT_NAME: no key names it again, the whole-side and unprefixed leg files of
    before), removed, by name and time alone. Unpruned it grew 9 MB in a week (2026-12-16). */
@@ -465,12 +480,12 @@ const wholeSide = (side, accepted) => unmeasured(side.counts, accepted).every((g
 function legOfSide(side, acc, leg) {
   const cs = new Set(legComponents(acc, leg)), cut = (o) => (o ? Object.fromEntries(Object.entries(o).filter(([c]) => cs.has(c))) : o);
   const counts = Object.fromEntries(Object.entries(side.counts || {}).filter(([k]) => legOf(k) === leg).map(([k, v]) => [k, cut(v)]));
-  return { counts, refusals: leg in (side.refusals || {}) ? { [leg]: cut(side.refusals[leg]) } : {}, held: (side.held || {})[leg] ? { [leg]: cut(side.held[leg]) } : {} };
+  return { counts, refusals: leg in (side.refusals || {}) ? { [leg]: cut(side.refusals[leg]) } : {}, held: (side.held || {})[leg] ? { [leg]: cut(side.held[leg]) } : {}, quality: leg === 'self' ? cut(side.quality) || null : null };
 }
 /* Each leg read, kept apart where it is whole, its key's parts beside it. `keys`: leg → { parts, file }. */
 const keepLegs = (keys, side, acc, legs) => { for (const leg of legs) { const l = legOfSide(side, acc, leg); if (wholeSide(l, legAccepted(acc, leg))) writeWhole(keys[leg].file, JSON.stringify({ parts: keys[leg].parts, ...l })); } pruneKept(); };
 /* Legs kept, merged into one side. */
-const mergeLegs = (sides) => sides.reduce((a, s) => ({ counts: { ...a.counts, ...s.counts }, refusals: { ...a.refusals, ...s.refusals }, held: { ...a.held, ...s.held } }), { counts: {}, refusals: {}, held: {} });
+const mergeLegs = (sides) => sides.reduce((a, s) => ({ counts: { ...a.counts, ...s.counts }, refusals: { ...a.refusals, ...s.refusals }, held: { ...a.held, ...s.held }, quality: s.quality || a.quality }), { counts: {}, refusals: {}, held: {}, quality: null });
 /* Why a leg's counts were not kept for these parts: the part(s) the nearest kept entry of this project and leg differs in
    (the fewest, the most recently used of those), or that none is kept. Parts named, never their values: a label or a
    held-out name is never said; the code by how many files moved, the first three named. Nearest: the fewest parts, then
@@ -512,7 +527,7 @@ const underRoot = (root, f) => {
 /* One project judged: copied twice into the run's temp folder (trial.cjs copy), the base's counts from the cache or its own read,
    this change's read, and the falls. Its lines, kept to be said together: { lines, judged, failed, skipped } (skipped:
    it, or one of its components, could not be judged, so the gate is a skip at best). */
-async function judgeProject({ root, label, name, acc, excused, browserMoved, held = [], causes = new Map(), unread: layoutError }, { base, baseCode, headCode, baseTools, work, limit }) {
+async function judgeProject({ root, label, name, acc, excused, browserMoved, held = [], causes = new Map(), unread: layoutError }, { base, baseCode, headCode, baseTools, work, limit, heldExcused = new Map() }) {
   // (its layout does not read under this change: the project's own data where its base cannot read it either, whatever
   // words each gives (a change that rewords projects.cjs's errors is no red on it), a skip that never refuses the land, the
   // rest still judged; this change's where the base reads it, or where the base's read itself broke: its tooling, never
@@ -627,7 +642,9 @@ async function judgeProject({ root, label, name, acc, excused, browserMoved, hel
     if (legTimes.length) lines.push(`${name}: read times: ${legTimes.join('; ')}`);
     const reused = (read) => (!read.length ? 'counts reused' : read.length === acc.legs.length ? 'read' : `${said(acc.legs.filter((l) => !read.includes(l)))} counts reused, ${said(read)} read`);
     const took = `${((Date.now() - t) / 1000).toFixed(1)}s, the base's ${reused(baseRead)}${headRead.length ? (headRead.length < acc.legs.length ? `, this change's ${reused(headRead)}` : '') : ', this change\'s counts reused'}`;
-    if (!falls.length) return { judged: true, skipped, browserSkip, lines: [...lines, `${name}: every accepted ${said(acc.legs)} reading as at the base (${acc.components.length - unreadComponents} of ${acc.components.length}, ${took})`], unjudgedComponents };
+    const q = judgeQuality(name, (baseSide || {}).quality, now.quality, { counted: new Set(Object.keys(now.counts.self || {}).filter((c) => now.counts.self[c] != null)), held, excusedFor: (c) => excused.get(`${label}/${c}`), heldExcuse: heldExcused.get(name) });
+    lines.push(...q.lines);
+    if (!falls.length) return { judged: true, failed: q.failed, skipped: skipped || q.unjudged > 0, browserSkip, lines: [...lines, `${name}: every accepted ${said(acc.legs)} reading as at the base (${acc.components.length - unreadComponents} of ${acc.components.length}, ${took})`], unjudgedComponents: unjudgedComponents + q.unjudged };
     // (a held-out component's fall is judged by the kinds of the rows it moved by, never named: judgeHeld)
     const heldSet = new Set(held), named = falls.filter((f) => !heldSet.has(f.component));
     const h = judgeHeld(name, falls.filter((f) => heldSet.has(f.component)), (baseSide || {}).held, now.held, causes, named.length ? '' : took);
@@ -639,7 +656,7 @@ async function judgeProject({ root, label, name, acc, excused, browserMoved, hel
     for (const f of named) { const why = excused.get(`${label}/${f.component}`), lost = f.now == null && refusedNow(f); lines.push(`  ${f.leg} ${f.component}: ${f.fresh ? 'not counted' : f.was} → ${f.now ?? 'not measured'}${lost ? ` (${sentence(lost)})` : ''}${why ? `, as the change says: ${why}` : ''}`); }
     if (unsaid.length) lines.push(`  the trailer, where each is meant: Reading: ${[...new Set(unsaid.map((f) => `${name}/${f.component}`))].join(', ')}: <why>`);
     lines.push(...h.lines);
-    return { judged: true, failed: unsaid.length > 0 || h.unexcused > 0, skipped, browserSkip, unjudgedComponents, lines };
+    return { judged: true, failed: unsaid.length > 0 || h.unexcused > 0 || q.failed, skipped: skipped || q.unjudged > 0, browserSkip, unjudgedComponents: unjudgedComponents + q.unjudged, lines };
   }
 }
 
@@ -763,6 +780,31 @@ export function qualityWorse(base, now) {
     if (more.length) worse[c] = Object.fromEntries(more);
   }
   return { worse, onlyBase: Object.keys(base).filter((c) => !Object.hasOwn(now, c)), onlyNow: Object.keys(now).filter((c) => !Object.hasOwn(base, c)) };
+}
+/* A private project's accessibility on its self leg, held to its base's by component and rule (qualityWorse), as an
+   outside library's is: the counts say nothing of it. `base`, `now`: { component: { rule: n } }, none where that side judged
+   none. A base that judged none holds this change to nothing, said. `counted`: the components this change's self leg
+   counted; one it did not is the counts' own to judge (a fall, a gap, stale), never said twice; one it did and neither side judged is said. `excusedFor(component)`:
+   its Reading trailer's why. A held-out one is counted, never named, and excused where the project's Reading-held-out
+   trailer (`heldExcuse`, { n, why }) states that count. { failed, unjudged, lines }. Pure. Tested by test-reading-gate.mjs. */
+export function judgeQuality(name, base, now, { counted, held = [], excusedFor = () => undefined, heldExcuse } = {}) {
+  const some = (o) => !!o && Object.keys(o).length > 0, lines = [], hs = new Set(held);
+  const saidOf = (cs) => [...cs.filter((c) => !hs.has(c)), ...(cs.some((c) => hs.has(c)) ? [`${cs.filter((c) => hs.has(c)).length} held-out`] : [])].join(', ');
+  // (counted on this change and judged on neither side, as a reading with no accessibility part: said, never a pass)
+  const neither = [...(counted || [])].filter((c) => !Object.hasOwn(base || {}, c) && !Object.hasOwn(now || {}, c)).sort();
+  if (neither.length) lines.push(`${name}: self: ${neither.length} component(s) not judged on accessibility on either side: ${saidOf(neither)}`);
+  if (!some(base)) { if (some(now)) lines.push(`${name}: self: accessibility judged on this change alone, the base judged none: nothing to hold it to`); return { failed: false, unjudged: 0, lines }; }
+  const { worse, onlyBase, onlyNow } = qualityWorse(base, now || {}), lost = onlyBase.filter((c) => !counted || counted.has(c));
+  if (lost.length) lines.push(`skip: ${name}: self: ${lost.length} component(s) judged on accessibility at the base and not judged on accessibility by this change: ${saidOf(lost)}`);
+  if (onlyNow.length) lines.push(`${name}: self: ${onlyNow.length} component(s) judged on accessibility by this change alone: nothing to hold them to: ${saidOf(onlyNow)}`);
+  const all = Object.keys(worse), named = all.filter((c) => !hs.has(c)), hidden = all.length - named.length, unsaid = named.filter((c) => !excusedFor(c));
+  for (const c of named) lines.push(`${name}: self ${c}: worse on accessibility (${Object.entries(worse[c]).map(([r, [a, b]]) => `${r} ${a} → ${b}`).join(', ')})${excusedFor(c) ? `, as the change says: ${excusedFor(c)}` : ''}`);
+  if (unsaid.length) lines.push(`  the trailer, where each is meant: Reading: ${unsaid.map((c) => `${name}/${c}`).join(', ')}: <why>`);
+  const hiddenMeant = hidden > 0 && heldExcuse?.n === hidden;
+  if (hidden) lines.push(`${name}: self: ${hidden} held-out component(s) worse on accessibility${hiddenMeant ? `, as the change says: ${heldExcuse.why}` : `; the trailer, where it is meant: Reading-held-out: ${name}: ${hidden}: <why>`}`);
+  const both = Object.keys(base).length - onlyBase.length;
+  if (!all.length && both) lines.push(`${name}: self: no component worse on accessibility than at the base (${both} held to it)`);
+  return { failed: unsaid.length > 0 || (hidden > 0 && !hiddenMeant), unjudged: lost.length, lines };
 }
 /* A set's accessibility, held to its base line's and, where the base was read again (`again`), to the higher of the two
    counts, so a finding main already holds is main's. A component the change's side could not read is left out (`broke`),
@@ -1129,7 +1171,7 @@ export async function checkRegistered({ repo = TOOLKIT, mains = undefined, say =
     outside = judgeOutside({ repo, base, work, excusedOf, heldExcused: held.named, baseTools }).catch((e) => ({ lines: [`skip: outside: not judged (${sentence(e.message)})`], failed: false, skipped: 1, judged: 0 }));
     const limit = limiter(PARALLEL());
     await Promise.all(tasks.map(async (task) => {
-      const r = await judgeProject(task, { base, baseCode, headCode: head, baseTools, work, limit });
+      const r = await judgeProject(task, { base, baseCode, headCode: head, baseTools, work, limit, heldExcused: held.named });
       for (const l of r.lines) say(l);
       if (r.judged) judged++;
       if (r.judged && !r.failed && !r.skipped) moved.push(task.name);

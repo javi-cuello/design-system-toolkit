@@ -125,6 +125,19 @@ const { aliasOf, maskHeld } = (await import('node:module')).createRequire(import
   if (was === undefined) delete process.env.TOOLKIT_READING_GATE_CACHE; else process.env.TOOLKIT_READING_GATE_CACHE = was;
 }
 
+{ // a private project's accessibility: what its counts already say of a component is never said twice, and a base with none holds nothing
+  const { judgeQuality } = await import('./reading-gate.mjs');
+  const lost = judgeQuality('x', { a: {}, b: {} }, { a: {} }, { counted: new Set(['a']) });
+  ok('judgeQuality: a component this change did not count is the counts\' to judge, not said again', !lost.failed && lost.unjudged === 0 && !lost.lines.some((l) => l.startsWith('skip:')), lost);
+  const none = judgeQuality('x', null, null);
+  ok('…and where neither side judged any and no count is given, nothing is said', !none.failed && none.unjudged === 0 && !none.lines.length, none);
+  const dark = judgeQuality('x', { a: {} }, { a: {} }, { counted: new Set(['a', 'b', 'h']), held: ['h'] });
+  ok('…one counted that neither side judged is said as not judged, a held-out one as a count, and is no fall', !dark.failed && dark.lines.includes('x: self: 2 component(s) not judged on accessibility on either side: b, 1 held-out'), dark);
+  const blank = judgeQuality('x', null, null, { counted: new Set(['a']) });
+  ok('…and so where neither side judged any at all: said, never passed over', !blank.failed && blank.lines.join() === 'x: self: 1 component(s) not judged on accessibility on either side: a', blank);
+  const two = judgeQuality('x', { h: {}, i: {} }, { h: { r: 1 }, i: { r: 1 } }, { held: ['h', 'i'], heldExcuse: { n: 1, why: 'meant' } });
+  ok('…and a trailer that states fewer held-out components than are worse excuses none', two.failed && !/\b[hi]\b/.test(two.lines.join(' ').replace('held-out', '')), two);
+}
 { // the outside libraries held to their rounds ledger (report 181bb66f; round-trip's rulings, 2026-12-18)
   const line = (o) => JSON.stringify({ commit: 'abc123456789', leg: 'self', sameSet: [], ...o });
   const text = [line({ sameSet: ['old'] }), line({ sameSet: ['a', 'b', 'c'] }), line({ set: 'held-out', sameSet: ['h1', 'h2'] }), line({ leg: 'second', sameSet: ['z'] }), 'not json'].join('\n');
@@ -390,6 +403,9 @@ export const counts = (legs) => Object.fromEntries(Object.entries(legs).map(([k,
 // stands in for the store, { at: kind }; an entry of the reading's gap list, given it, generator-unsaid)
 export const rowKinds = (where, folder, rows, unsaid = []) => { const k = JSON.parse(process.env.STORE_KINDS || '{}'); return rows.map((r) => k[r.at] || (r.unsaid && unsaid.some((u) => u.at === r.at && u.kind === r.unsaid) ? 'generator-unsaid' : null)); };
 export { worseRows, ROW_KINDS, roundsFile } from './eval-real.mjs';
+// (QUALITY_BASE, QUALITY_HEAD: { component: { rule: n } }, a side's self leg judged for accessibility, as eval's accessibilityOf
+// gives it for the folders asked, a rule the gate's waivers name left out; none given, none judged)
+export async function accessibilityOf(readings, folders, contractOf, waiversOf) { const waived = (c, rule) => Object.keys(waiversOf(c) || {}).some((k) => k.endsWith('a11y:' + rule)), q = (process.env.TOOLKIT_PROJECTS_ROOT || '').endsWith(path.sep + 'head') ? process.env.QUALITY_HEAD : process.env.QUALITY_BASE; return { self: q ? { quality: Object.fromEntries(Object.entries(JSON.parse(q)).filter(([c]) => folders.includes(c)).map(([c, rules]) => [c, Object.fromEntries(Object.entries(rules).filter(([rule]) => !waived(c, rule)))])) } : {} }; }
 // (BIAS: one number for every count, or one per count key with a default)
 const biasOf = (k) => (typeof BIAS === 'number' ? BIAS : BIAS[k] ?? BIAS.default ?? 0);
 if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(process.argv[1])) {
@@ -482,6 +498,59 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(proces
     const reads = spawnSync(process.execPath, [path.join(repo, 'tools', 'component-contract', 'reading-gate.mjs'), '--reads', 'main', 'HEAD'], { encoding: 'utf8', cwd: repo, env });
     ok(`…and the page ${how} is ${moves ? 'among' : 'not among'} the files --reads names`, reads.status === 0 && reads.stdout.split('\n').includes(`knowledge/ui/components/${file}.md`) === moves, said(reads));
     git('reset', '-q', '--hard', at); fs.rmSync(cache, { recursive: true, force: true });
+  }
+  { // (a private project's accessibility, held to its base's by component and rule as an outside library's is: one finding
+    // gained and another lost is a gain, whatever the counts say. e53e0fa99 held the outside libraries alone)
+    const at = git('rev-parse', 'HEAD').stdout.trim(), p = aliasOf('p'), q = (o) => JSON.stringify(o), heldFile = path.join(home, 'round-trip', 'held-out.json');
+    fs.appendFileSync(evalFile, '\n// a change to the reader\n'); git('commit', '-qam', 'the reader touched');
+    let qn = 0; const qg = (was, now, more = {}) => gate({ TOOLKIT_READING_GATE_CACHE: path.join(R, `cache-q-${++qn}`), ...(was && { QUALITY_BASE: q(was) }), ...(now && { QUALITY_HEAD: q(now) }), ...more });
+    const same = qg({ box: { a: 1 }, rule: {} }, { box: { a: 1 }, rule: {} });
+    ok('private accessibility: the findings the base has pass, said', same.status === 0 && same.stdout.includes(`${p}: self: no component worse on accessibility than at the base (2 held to it)`), said(same));
+    const swap = qg({ box: { a: 1 }, rule: {} }, { box: { b: 1 }, rule: {} });
+    ok('private accessibility: one finding lost and another gained is refused, by its rule, with the trailer that says it is meant', swap.status === 1 && swap.stdout.includes('box: worse on accessibility (b 0 → 1)') && swap.stdout.includes(`Reading: ${p}/box: <why>`), said(swap));
+    const again = gate({ TOOLKIT_READING_GATE_CACHE: path.join(R, `cache-q-${qn}`), QUALITY_BASE: q({}), QUALITY_HEAD: q({}) });
+    ok('…and is refused again from the counts kept: the findings are kept with them', again.status === 1 && /the base's counts reused, this change's counts reused/.test(again.stdout) && again.stdout.includes('b 0 → 1'), said(again));
+    const fewer = qg({ box: { a: 2 }, rule: { c: 1 } }, { box: { a: 1 }, rule: {} });
+    ok('private accessibility: fewer findings pass', fewer.status === 0, said(fewer));
+    const old = qg(null, { box: { a: 1 }, rule: {} });
+    ok('private accessibility: a base that judged none holds this change to nothing, said', old.status === 0 && /accessibility judged on this change alone/.test(old.stdout), said(old));
+    const lost = qg({ box: {}, rule: {} }, { box: {} });
+    ok('private accessibility: a component the base judged and this change did not is a skip, named', lost.status === 77 && /^skip: .*not judged on accessibility.*: rule$/m.test(lost.stdout), said(lost));
+    ok('…the project named by its alias alone, wherever it is said', !/(^|[\s"'`])p[/:]/m.test(said(swap)) && !said(swap).includes(home), said(swap));
+    const fresh = qg({ box: {} }, { box: {}, rule: { b: 1 } });
+    ok('private accessibility: a component this change alone judged has nothing to be held to, said, never a fall', fresh.status === 0 && /1 component\(s\) judged on accessibility by this change alone: nothing to hold them to: rule$/m.test(fresh.stdout) && !/worse on accessibility \(/.test(fresh.stdout), said(fresh));
+    const neither = qg({ box: {} }, { box: {} });
+    ok('private accessibility: a component read with no accessibility part on either side is said as not judged', neither.status === 0 && /1 component\(s\) not judged on accessibility on either side: rule$/m.test(neither.stdout), said(neither));
+    for (const [how, more] of [['on either side', { MISS: 'rule' }], ['at the base', { MISS_BASE: 'rule' }]]) {
+      const gone = qg({ box: {}, rule: {} }, { box: {}, rule: { b: 1 } }, more);
+      ok(`private accessibility: a component with no count ${how} (none stored, or stale) is said as not judged, never a fall on accessibility`, /^(skip|stale): .*\brule\b/m.test(gone.stdout) && gone.status !== 1 && !/worse on accessibility \(/.test(gone.stdout), said(gone));
+    }
+    { // (a waiver the project's parity mapping records, read by the real loadParity from each side's copy)
+      const req = createRequire(path.join(repo, 'tools', 'snapshot', 'x.cjs')), comps = path.join(home, 'snapshot', 'components', 'box'), pAt = pgit('rev-parse', 'HEAD').stdout.trim();
+      const spec = req('./spec.cjs').compact({ name: 'Box', type: 'COMPONENT_SET', componentPropertyDefinitions: { Size: { type: 'VARIANT', defaultValue: 'md', variantOptions: ['md'] } }, variants: [{ name: 'Size=md', type: 'COMPONENT', layoutMode: 'HORIZONTAL' }] });
+      fs.mkdirSync(comps, { recursive: true }); fs.writeFileSync(path.join(comps, 'figma.json'), JSON.stringify(spec));
+      fs.writeFileSync(path.join(comps, 'contract.json'), JSON.stringify(req('../component-contract/derive.cjs').derive(spec, [spec.name], {})));
+      const parity = { host: { kind: 'fragments', base: 'http://localhost:1', url: '/c/{component}' }, tiers: ['light'], mappings: { components: { json: 'parity.json' } } };
+      const block = (kind, o) => `\`\`\`json ${kind}\n${JSON.stringify(o)}\n\`\`\`\n`;
+      fs.writeFileSync(path.join(home, 'design-system-context.md'), `# p\n\n${block('audit-settings', { language: 'en-US', libraries: { PpPpPpPpPp12: { name: 'P', code: { repo: path.join(R, 'p'), parity } } } })}\n${block('snapshot-routing', { files: { library: { key: 'PpPpPpPpPp12', id: 'PpPpPpPpPp12', roles: ['components', 'tokens'] } } })}`);
+      const mapped = (waivers) => { fs.writeFileSync(path.join(home, 'parity.json'), JSON.stringify({ box: { waivers } })); pgit('add', '.'); pgit('commit', '-qm', 'mapped'); return qg({ box: { a: 1 }, rule: {} }, { box: { b: 1 }, rule: {} }); };
+      const waived = mapped({ 'Size=md :: a11y:b': { reason: 'r', decision: true } });
+      ok('private accessibility: a finding the project\'s parity mapping waives is none', waived.status === 0 && waived.stdout.includes('no component worse on accessibility'), said(waived));
+      const other = mapped({ 'Size=md :: a11y:a': { reason: 'r', decision: true } });
+      ok('…and a waiver of another rule excuses nothing', other.status === 1 && other.stdout.includes('b 0 → 1'), said(other));
+      pgit('reset', '-q', '--hard', pAt);
+    }
+    git('commit', '-q', '--allow-empty', '-m', `meant\n\nReading: ${p}/box: the page asks for it now`);
+    const meant = qg({ box: { a: 1 }, rule: {} }, { box: { b: 1 }, rule: {} });
+    ok('private accessibility: a Reading trailer naming the component excuses it, said with why', meant.status === 0 && /box: worse on accessibility \(b 0 → 1\), as the change says: the page asks for it now/.test(meant.stdout), said(meant));
+    // (a held-out component: counted, never named, and excused by its count alone)
+    fs.writeFileSync(heldFile, JSON.stringify({ components: ['rule'] })); pgit('add', '.'); pgit('commit', '-qm', 'held out');
+    const hid = qg({ box: {}, rule: {} }, { box: {}, rule: { b: 1 } });
+    ok('private accessibility: a held-out component worse is refused as a count, never named', hid.status === 1 && /1 held-out component\(s\) worse on accessibility/.test(hid.stdout) && !/[ /]rule\b/.test(hid.stdout.replace(/eval\.mjs's own rule|a fall's rule/g, '')), said(hid));
+    git('commit', '-q', '--allow-empty', '-m', `meant\n\nReading-held-out: ${p}: 1: the page asks for it now`);
+    const counted = qg({ box: {}, rule: {} }, { box: {}, rule: { b: 1 } });
+    ok('…and passes where a Reading-held-out trailer states that count', counted.status === 0, said(counted));
+    pgit('reset', '-q', '--hard', 'HEAD~1'); git('reset', '-q', '--hard', at);
   }
   // (a change to the gate alone runs it once: report 181bb66f's outside read reached main never run inside a land)
   const onlyGateFile = path.join(repo, 'tools', 'component-contract', 'reading-gate.mjs'), onlyGateWas = fs.readFileSync(onlyGateFile, 'utf8');
