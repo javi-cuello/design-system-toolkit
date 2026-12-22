@@ -48,12 +48,25 @@ ok('the page scores with the one model the score report uses, and holds no copy 
   /import \{ computeScores \} from '\.\.\/\.\.\/\.\.\/figma-audit\/score-model\.mjs'/.test(read('./src/dashboard/scores.js')) && !/function computeScores/.test(read('./src/dashboard/scores.js')));
 
 // ---- the words an audit ends with, and the sweep's diff (audit.js) ----
-const A = run(read('./src/dashboard/audit.js'), ['auditHeadline', 'auditDetail', 'diffPrints'], 'audit.js', { plural: F.plural, Object });
+const A = run(read('./src/dashboard/audit.js'), ['auditHeadline', 'auditDetail', 'diffPrints', 'fileHeadline'], 'audit.js', { plural: F.plural, Object });
 ok('a run that filed and closed says both', A.auditHeadline(3, 2, 40, 0, 3) === '3 new findings, 2 closed');
 ok('a run that reopened says which were new and which came back', A.auditHeadline(3, 0, 40, 1, 3) === '2 new findings, 1 finding reopened');
 ok('a run that filed nothing new never says "Nothing to fix" while findings stay open', A.auditHeadline(0, 0, 40, 0, 5) === '5 findings still open, all already in the queue');
 ok('…and says nothing to fix only when nothing is', A.auditHeadline(0, 0, 1, 0, 0) === 'Nothing to fix in 1 component' && A.auditHeadline(0, 4, 40, 0, 0) === '4 rows closed');
 ok('the detail line says what the scan raised and what survived, or that nothing was', A.auditDetail(9, 4, 4, 0) === '9 raised by the scan, 4 survived judgement' && A.auditDetail(0, 0, 0, 0) === 'Every component scanned and nothing raised.');
+ok('a run over several files names the file and which it is, and only a run of one says it is complete (report c22c7d27)',
+  A.fileHeadline({ name: 'Foundations', n: 1, of: 3, next: 'Web' }) === 'Foundations audited (1 of 3)' && A.fileHeadline(false) === 'Audit complete' && A.fileHeadline({ name: 'Web', n: 1, of: 1 }) === 'Audit complete');
+{
+  // the run itself: each file's headline is asked while the run stands on that file, and the closing account comes once
+  const src = read('./src/dashboard/audit.js'), toasts = [];
+  const sb = { say() {}, lock() {}, unlock() {}, endProgress() {}, runProgress() {}, contextRules: async () => ({}), toast: (t, tone, o) => toasts.push([t, o.detail]), Set, Object, String,
+    ctx: { libKey: 'a', switchLib: async () => {} }, api: {}, auditing: false, runSpend: null, lastSaid: {}, auditDone: true, runAudit: async () => {} };
+  vm.createContext(sb);
+  vm.runInContext('let batching = false;\n' + lift(src, 'fileHeadline', 'audit.js') + '\nconst runOtherStages = async () => toast(fileHeadline(batching), "ok", { detail: batching.next });\n' + lift(src, 'runFiles', 'audit.js') + '\nthis.runFiles = runFiles;', sb);
+  await sb.runFiles([{ key: 'a', label: 'Foundations', open: true }, { key: 'b', label: 'Icons', open: true }], 'all');
+  ok('…each file in its turn, the next one named, and one closing account after the last',
+    JSON.stringify(toasts.slice(0, 2)) === JSON.stringify([['Foundations audited (1 of 2)', 'Icons'], ['Icons audited (2 of 2)', null]]) && toasts.length === 3 && toasts[2][0] === 'Audit finished', JSON.stringify(toasts));
+}
 const diff = A.diffPrints({ Button: 'x', Card: 'y', Gone: 'z' }, { Button: 'x', Card: 'y2', New: 'w' });
 ok('the sweep diff: changed, added and removed, each sorted, the unchanged in none', JSON.stringify(diff) === JSON.stringify({ changed: ['Card'], added: ['New'], removed: ['Gone'] }));
 ok('a first sweep against no baseline adds everything', JSON.stringify(A.diffPrints(null, { b: 1, a: 1 })) === JSON.stringify({ changed: [], added: ['a', 'b'], removed: [] }));
@@ -181,6 +194,40 @@ const got = await RC.recheck({
   g: { owner: 'figma-snapshot-router', where: 'Card', check: 'Breaking for designers: x' },
 }, {});
 ok('recheck runs each owner\'s check once over its rows\' components', JSON.stringify(runs) === JSON.stringify([['c', ['Button', 'Card', 'Gone']], ['v', ['Chip']]]), JSON.stringify(runs));
+{
+  const heard = [], ran = runs.length;
+  await RC.recheck({ a: { owner: 'figma-components-audit', where: 'Button', check: 'x' }, b: { owner: 'figma-components-audit', where: 'Card', check: 'x' }, f: { owner: 'component-validator', where: 'Chip', check: 'x' } }, {}, (t) => heard.push(t));
+  ok('recheck says each check as it starts, which it is of how many and on what (report 27864c80)',
+    JSON.stringify(heard) === JSON.stringify(['Checking 1 of 2: figma-components-audit on 2 components\u2026', 'Checking 2 of 2: component-validator on Chip\u2026']), JSON.stringify(heard));
+  runs.length = ran;
+}
+// the status line of a check that waits on Figma: its time, and whom it waits for, on a clock the test turns
+{
+  let now = 1000, tick = null, drawn = [], ended = false, answer = null;
+  const el = { textContent: '', kids: [], append(k) { this.kids.push(k); } };
+  const W = run(queue, ['WAIT_SAY', 'waitsOn', 'queueWait'], 'queue.js', {
+    Math, Date: { now: () => now }, ctx: { libKey: 'L' }, api: { status: async () => answer },
+    queueStatus: (t) => { drawn.push(t); el.textContent = t; el.kids = []; },
+    document: { getElementById: () => el, createElement: () => ({ attrs: {}, setAttribute(k, v) { this.attrs[k] = v; } }) },
+    setInterval: (f) => { tick = f; return 1; }, clearInterval: () => { ended = true; } });
+  const at = async (ms) => { now = 1000 + ms; await tick(); };
+  const wait = W.queueWait('Verifying 6 rows\u2026');
+  await at(4000);
+  ok('a waiting check shows its time, hidden from a screen reader, and says its words once', el.kids[0].textContent === ' 4 s' && el.kids[0].attrs['aria-hidden'] === 'true' && drawn.length === 1, JSON.stringify([el, drawn]));
+  answer = { files: [{ fileKey: 'OTHER', busy: { run: 1, at: 1 } }, { fileKey: 'L', busy: { run: 3, at: 500 } }] };
+  await at(11000);
+  ok('…past 10 s it says it waits for a check begun before it in the same file', drawn.at(-1) === 'Verifying 6 rows\u2026 Waiting for another check in this file to finish.', JSON.stringify(drawn));
+  answer = { files: [{ fileKey: 'L', busy: { run: 4, at: 9000 } }] };
+  await at(72000);
+  ok('…its own run in Figma is said as Figma not having answered, minutes counted as minutes', drawn.at(-1) === 'Verifying 6 rows\u2026 Figma has not answered yet.' && el.kids[0].textContent === ' 1 min 12 s', JSON.stringify([drawn, el.kids]));
+  const said = drawn.length; await at(79000);
+  ok('…the same reason is not said again', drawn.length === said);
+  answer = null; await at(86000);
+  ok('…a service that does not answer leaves the words alone', drawn.at(-1) === 'Verifying 6 rows\u2026');
+  answer = { files: [{ fileKey: 'L', busy: { run: 4, at: 9000 } }] };
+  now += 9000; const late = tick(); wait.end(); await late;
+  ok('…and an answer that comes after the check ended writes nothing over its result', ended && drawn.at(-1) === 'Verifying 6 rows\u2026');
+}
 // by key where both have one (the review of components-audit 2.71.0): a row fixed in its first variant is reworded, and is not gone
 {
   const keyed = raisedOnButton = [{ key: 'tokens|gap|/A/Days', text: 'B=2 has a raw gap of 4' }], ran = runs.length;

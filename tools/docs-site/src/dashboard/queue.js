@@ -1028,6 +1028,45 @@ export function queueStatus(text, tone) {
   el.textContent = text;
   if (tone) el.dataset.tone = tone; else el.removeAttribute("data-tone");
 }
+/*
+ * The status line of a check that waits on Figma (report 27864c80: 362 s with only a spinner): the step's words, the
+ * time since the press after them, and past WAIT_SAY whom it waits for, read from the service.
+ *   const wait = queueWait("Verifying…");  wait.say("Checking 1 of 2…");  wait.end();
+ * The time is hidden from a screen reader, which hears each step's words once.
+ */
+const WAIT_SAY = 10000, WAIT_ASK = 5000;
+// whom a step begun at `since` waits for, from /status: a run begun before it is another's, one begun after is its own
+const waitsOn = (status, key, since) => {
+  const f = ((status && status.files) || []).find((x) => x.fileKey === key);
+  if (!f || !f.busy) return "";
+  return f.busy.at < since ? "Waiting for another check in this file to finish." : "Figma has not answered yet.";
+};
+export function queueWait(text) {
+  const begun = Date.now();
+  let step = begun, words = "", why = "", asked = 0, time = null, clock = null;
+  const secs = () => { const s = Math.round((Date.now() - begun) / 1000); return s < 60 ? s + " s" : Math.floor(s / 60) + " min " + (s % 60) + " s"; };
+  const draw = () => {
+    queueStatus([words, why].filter(Boolean).join(" "));
+    const el = document.getElementById("queueSave");
+    if (!el) return;
+    time = document.createElement("span");
+    time.setAttribute("aria-hidden", "true");
+    time.textContent = " " + secs();
+    el.append(time);
+  };
+  const say = (t) => { words = t; why = ""; step = Date.now(); asked = 0; draw(); };
+  const tick = async () => {
+    time.textContent = " " + secs();
+    if (Date.now() - step < WAIT_SAY || Date.now() - asked < WAIT_ASK) return;
+    const at = step; asked = Date.now();
+    const now = waitsOn(await api.status().catch(() => null), ctx.libKey, at);
+    // a step begun, or the check ended, while the service answered: its answer is about neither
+    if (clock && step === at && now !== why) { why = now; draw(); }
+  };
+  say(text);
+  clock = setInterval(tick, 1000);
+  return { say, end: () => { clearInterval(clock); clock = null; } };
+}
 // The writer files `error`, `warn` and `pref`, a naming preference (rows.mjs sevOf); `warning`, `rule` and `hygiene` label rows
 // an older writer stored, which stay readable until their next audit rewrites them.
 // in the order the severity menu lists them
@@ -1561,11 +1600,12 @@ const candidatesBySet = (audited) => {
  *          "shut" (Figma could not be reached); "failed" (the check could not
  *          run); "absent" (the component was outside what the check read)
  * Only "ran" is evidence either way: `null` is never a clear.
+ * `say` is given each check's words as it starts, where the page shows them.
  */
-async function recheck(rows, rules) {
+async function recheck(rows, rules, say) {
   const byOwner = {};
   for (const [id, r] of Object.entries(rows)) (byOwner[r.owner || OWNER] = byOwner[r.owner || OWNER] || []).push(id);
-  const out = {};
+  const out = {}, owners = Object.keys(byOwner);
   for (const [owner, ids] of Object.entries(byOwner)) {
     const whole = WHOLE_FILE_CHECK.has(owner);
     // A file-wide row names no component to re-read, so a per-component re-run
@@ -1580,7 +1620,10 @@ async function recheck(rows, rules) {
     let found = null, failure = null;
     if (!run) failure = new Error("No check is registered for " + ownerLabel(owner) + " here, so nothing can re-run these.");
     else if (!targets.length) failure = new Error("These rows name no component to re-read.");
-    else { try { found = await run(targets, rules); } catch (e) { failure = e || new Error("The check failed."); } }
+    else {
+      if (say) say("Checking " + (owners.length > 1 ? (owners.indexOf(owner) + 1) + " of " + owners.length + ": " : "") + ownerLabel(owner) + " on " + (targets.length === 1 ? targets[0] : targets.length + " components") + "\u2026");
+      try { found = await run(targets, rules); } catch (e) { failure = e || new Error("The check failed."); }
+    }
     for (const id of rest) {
       // `bridge.exec` tells "the library isn't open in Figma" from every other failure: three causes, three answers
       if (!found) { out[id] = { still: null, hits: [], reach: failure && failure.code === "no_plugin" ? "shut" : "failed", why: failure && failure.message ? sentence(failure.message) : "" }; continue; }
@@ -1601,6 +1644,7 @@ async function recheck(rows, rules) {
   // A description the audit no longer raises is read by the descriptions skill's check as well, once for them all.
   const written = Object.keys(out).filter((id) => out[id].still === false && writesDescription(rows[id]));
   if (written.length) {
+    if (say) say("Checking the descriptions written\u2026");
     let faults = null, failure = null;
     try { faults = await descriptionFaults(rules); } catch (e) { failure = e || new Error("The check failed."); }
     for (const id of written) {
@@ -1691,14 +1735,15 @@ async function verifyTicked() {
   // Every ticked row not checked since its last change; a row's own Verify (verifyRow) re-checks one, ticked or not.
   const ids = unverifiedRows();
   if (!ids.length) return queueStatus("No row marked done is waiting to be verified.");
-  queueStatus("Verifying " + ids.length + " row" + (ids.length === 1 ? "" : "s") + " marked done\u2026");
+  const wait = queueWait("Verifying " + ids.length + " row" + (ids.length === 1 ? "" : "s") + " marked done\u2026");
   // what was written, for a run that stops part-way: its words never say nothing was stamped over rows that were
   let stamped = 0, reproducing = 0;
   try {
     const rulesV = await contextRules();
     // Each owner's check is re-run once over its rows (recheck).
     const rows = Object.fromEntries(ids.map((id) => [id, Object.assign({}, state[id])]));
-    const checked = await recheck(rows, rulesV);
+    const checked = await recheck(rows, rulesV, wait.say);
+    wait.say("Saving what the checks said\u2026");
     const now = new Date().toISOString();
     let cleared = 0, unchecked = 0, noted = 0, needsAudit = 0, bridgeShut = 0, unsaved = 0;
     const unknown = [], whyUnsaved = new Set();
@@ -1741,6 +1786,7 @@ async function verifyTicked() {
     const stuck = unchecked - needsAudit - bridgeShut;
     if (stuck) parts.push(stuck + " not re-checked" + (unknown.length ? " (" + [...new Set(unknown)].join(", ") + ")" : ""));
     if (unsaved) parts.push(unsaved + " checked but not saved");
+    wait.end();
     queueStatus(parts.join(", ") + ".", reproducing || unchecked || unsaved ? "warn" : null);
     // The headline says what happened, and "0 of 1 verified" does not when
     // nothing could run: it reads as a verdict on the rows rather than as a
@@ -1762,6 +1808,7 @@ async function verifyTicked() {
           + (unsaved ? unsaved + " " + (unsaved === 1 ? "was" : "were") + " re-checked, but the service did not save the verdict, so " + (unsaved === 1 ? "it keeps" : "they keep") + " your tick. " + [...whyUnsaved].join(" ") : ""),
         linkText: "See the queue \u2192", onLink: showCleared });
   } catch (e) {
+    wait.end();
     queueStatus("Couldn't check: " + (e && e.message ? e.message : "unknown"), "warn");
     if (stamped && stamped === ids.length) return toast(reproducing ? "Checked; the page did not refresh" : "Verified; the page did not refresh", "warn", { detail: sentence(e && e.message ? e.message : "unknown") + " Every row was stamped" + (reproducing ? ", " + reproducing + " still reproducing" : "") + "; reload to see them." });
     toast(stamped ? "Verification stopped part-way" : "Verification did not run", "error",
@@ -1786,9 +1833,10 @@ async function verifyRow(id) {
   if (ctx.running) return rowMessage(id, "An audit is running. Press Verify again once it has finished.");
   const done = busy(btn);
   const label = ownerLabel(r.owner || OWNER, r.target), t = targetOf(r);
-  queueStatus("Re-running " + label + "\u2019s check on " + t + "\u2026");
+  const wait = queueWait("Re-running " + label + "\u2019s check on " + t + "\u2026");
   try {
     const v = (await recheck({ [id]: Object.assign({}, r) }, await contextRules()))[id];
+    wait.end();
     if (v.reach !== "ran") {
       const why = v.reach === "shut" ? (v.why ? v.why + " " : "") + "Open the library in Figma with the Desktop Bridge plugin running, then press Verify again."
         : v.reach === "absent" ? label + "\u2019s check did not reach " + t + " in this file."
@@ -1811,6 +1859,7 @@ async function verifyRow(id) {
     }
     await pullRecord().catch(() => {});
   } catch (e) {
+    wait.end();
     rowMessage(id, "Not verified \u2014 " + sentence((e && e.message) || "unknown") + " The row is unchanged.");
     queueStatus("Not verified: " + t + ".", "warn");
   } finally { done(); }

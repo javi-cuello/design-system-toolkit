@@ -497,6 +497,8 @@ async function judgeOnce(items, count, rules, judgeTemplate) {
 // `first` is the components stage's own result, held back so that nothing is
 // announced until every stage has finished. It is shown here, before this
 // function's own line, because it is the first stage and reads as the lead.
+// the last line of one file's audit: the run is over, or which of its files this was
+const fileHeadline = (at) => at && at.of > 1 ? at.name + " audited (" + at.n + " of " + at.of + ")" : "Audit complete";
 async function runOtherStages(scan, rules, runId, first) {
   /*
    * ONE TOAST FOR ONE RUN.
@@ -1302,12 +1304,12 @@ async function otherStages(scan, rules, runId) {
   // The headline of the LAST thing to happen in a run, so it says the run is
   // over — "File, build and link stages ran" named the machinery and left the
   // reader working out whether that meant finished.
-  return { title: failed ? "Audit complete \u2014 " + stages(failed, "failed")
-                  : skipped ? "Audit complete \u2014 " + stages(skipped, "skipped")
-                  : "Audit complete",
+  // In a run over several files only the run's own account says it is over (runFiles): this names the file and which it is
+  // (report c22c7d27: "Audit complete" after each file while the next still ran).
+  return { title: fileHeadline(batching) + (failed ? " \u2014 " + stages(failed, "failed") : skipped ? " \u2014 " + stages(skipped, "skipped") : ""),
            // The numbers that changed, one clause a stage. The full account
            // is on the run record, which is what History is for.
-           tone, detail: brief.join(" · "), linkText: "See the queue →", onLink: showCleared };
+           tone, detail: brief.concat(batching && batching.next ? "Next: " + batching.next : []).join(" · "), linkText: "See the queue →", onLink: showCleared };
 }
 async function runAudit(targets) {
   if (auditing) return;
@@ -1525,6 +1527,7 @@ function unlock() {
  * The run lock is held from the first file to the last; between files the
  * page switches to the next exactly as the file menu would, and back at the end.
  */
+// false, or the file it is on: { name, n, of, next }
 let batching = false;
 // Whether runAudit got as far as filing its scan: each early return leaves it false.
 let auditDone = false;
@@ -1532,11 +1535,12 @@ async function runFiles(files, scope) {
   if (batching || auditing) return;
   if (!files.length) { say("No file was ticked, so nothing was audited.", "warn"); return; }
   if (!ctx.switchLib) { say("The page has not finished loading \u2014 try again in a moment.", "warn"); return; }
-  batching = true; lock();
+  batching = { name: "", n: 0, of: files.length, next: null }; lock();
   const start = ctx.libKey, done = [];
   try {
-    for (const f of files) {
+    for (const [i, f] of files.entries()) {
       const name = f.label;
+      batching = { name, n: i + 1, of: files.length, next: files[i + 1] ? files[i + 1].label : null };
       if (f.kind === "components" && !f.open) { done.push(name + ": skipped \u2014 not open in Figma"); continue; }
       if (!f.open) {
         // Read the snapshot the service stores; nothing in Figma is touched.

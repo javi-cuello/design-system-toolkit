@@ -626,19 +626,23 @@ function notOpen(fileKey) {
    at once when the file's plugin closes (its code went with it). A later call waits, and the log says whom it waits
    for. A call allowed PING_MS or less is never held (the drawing's no-op that keeps a long run going, a claim's beat). */
 const flights = new Map();         // fileKey -> the tail of its calls in turn
-const holding = new Map();         // fileKey -> { n, head, since } of the call holding it
+const holding = new Map();         // fileKey -> { n, head, since, at } of the call holding it
 let runs = 1;
 const RUNS = "globalThis.__toolkitRuns";
 // chosen 2026-12-12: a held run is asked after every 2 s (its mark is one property read, the plugin answers it at once), and
 // let go after 15 min, past the longest call a caller may ask for (an audit gather, 1,200 s), so a lost mark never holds a file for good
 const WATCH_MS = 2000, HOLD_MAX_MS = 15 * 60000;
+// a call slower than this has its time told apart in the log: before Figma started it, running, and coming back
+// (report 27864c80: "answered in 362s" for a scan of 2.3 s, and no line said where the rest went); chosen, an ordinary scan is under it
+const SLOW_MS = 10000;
+const RAN = "globalThis.__toolkitRan";
 // (and its deadline, globalThis.__toolkitDeadline, the time it was allowed from its start: code that checks it in its
 // loops stops itself instead of running on in Figma past its caller (tools/shared/screens-walk.js overTime); 2026-12-13, a screen
 // judged for over 15 min after its caller gave up at 120 s)
 const DEADLINE = "globalThis.__toolkitDeadline";
 // (cleared as the run ends, where it is still this run's, so no later code, a ping or another tool's, reads a deadline
 // already past)
-const marked = (n, code, timeout) => `${RUNS} = ${RUNS} || {}; ${RUNS}[${n}] = 1; const __dl${n} = ${DEADLINE} = Date.now() + ${Number(timeout) || 30000};\ntry {\n${code}\n} finally { delete ${RUNS}[${n}]; if (${DEADLINE} === __dl${n}) delete ${DEADLINE}; }`;
+const marked = (n, code, timeout) => `${RUNS} = ${RUNS} || {}; ${RUNS}[${n}] = 1; const __at${n} = Date.now(); const __dl${n} = ${DEADLINE} = Date.now() + ${Number(timeout) || 30000};\ntry {\n${code}\n} finally { ${RAN} = { n: ${n}, at: __at${n}, end: Date.now() }; delete ${RUNS}[${n}]; if (${DEADLINE} === __dl${n}) delete ${DEADLINE}; }`;
 const headOf = (code) => (String(code).match(/const MODE = "([a-z]+)"/) ? `MODE ${String(code).match(/const MODE = "([a-z]+)"/)[1]}` : `${String(code).length} chars`);
 const liveKey = () => { const live = [...plugins.entries()].filter(([, e]) => !e.socket.destroyed); return live.length === 1 ? live[0][0] : null; };
 async function exec(code, timeout = 30000, fileKey = null) {
@@ -664,12 +668,15 @@ async function exec(code, timeout = 30000, fileKey = null) {
     throw new Error(`held: the file is busy with run ${w ? `${w.n} (${w.head}, since ${w.since})` : "before this one"}, not yet finished; this call waited ${Math.round(timeout / 1000)} s and was not sent`);
   }
   const n = runs++;
-  holding.set(key, { n, head: headOf(code), since: new Date().toTimeString().slice(0, 8) });
+  const sent = Date.now();
+  holding.set(key, { n, head: headOf(code), since: new Date().toTimeString().slice(0, 8), at: sent });
   let held = false;
   const done = () => { holding.delete(key); free(); if (flights.get(key) === tail) flights.delete(key); };
   try {
     const r = await send(marked(n, code, left), left, fileKey);
     if (r && r.success === false && /timed out/i.test(r.error || "")) held = true;
+    // (asked before the file is let go, so no later run has written over it; the answer itself is not kept waiting)
+    else if (Date.now() - sent >= SLOW_MS) whereItWent(key, n, sent, Date.now());
     return r;
   } catch (e) {
     if (e.message === "plugin_timeout") held = true;
@@ -677,6 +684,15 @@ async function exec(code, timeout = 30000, fileKey = null) {
   } finally {
     if (held) watch(key, n).then(done); else done();
   }
+}
+async function whereItWent(key, n, sent, back) {
+  const s = (ms) => `${Math.round(Math.max(0, ms) / 1000)} s`;
+  try {
+    const r = await send(`return ${RAN} || null;`, 5000, key);
+    const t = r && typeof r === "object" && "result" in r ? r.result : r;
+    if (!t || t.n !== n) throw new Error("no times kept");
+    console.log(`plugin … run ${n} in ${key} took ${s(back - sent)}: ${s(t.at - sent)} before Figma started it, ${s(t.end - t.at)} running, ${s(back - t.end)} for the answer to come back`);
+  } catch (e) { console.log(`plugin … run ${n} in ${key} took ${s(back - sent)}; where the time went is not known (${e.message})`); }
 }
 async function watch(key, n) {
   console.log(`plugin … run ${n} in ${key} outlasted its time: the file is held until it finishes`);
@@ -996,7 +1012,11 @@ const server = createServer(held(async (req, res) => {
     if (url.pathname === "/status") {
       const files = [...plugins.entries()]
         .filter(([, e]) => !e.socket.destroyed)
-        .map(([fileKey, e]) => ({ fileKey, fileName: e.fileName, at: e.at }));
+        .map(([fileKey, e]) => {
+          // the run holding the file, and since when: the page says whom a slow check waits for
+          const h = holding.get(fileKey);
+          return { fileKey, fileName: e.fileName, at: e.at, busy: h ? { run: h.n, at: h.at } : null };
+        });
       return json(res, 200, {
         plugin: files.length > 0,
         files,                                   // every library currently open

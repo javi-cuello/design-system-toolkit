@@ -133,6 +133,8 @@ try {
   await waitFor(async () => !!sentCode("big-a"));
   await sleep(400);
   ok("a second large call to a file waits in the service while the first runs", !!sentCode("big-a") && !sentCode("big-b"));
+  const busyA = (await status()).files.find((f) => f.fileKey === "FILE").busy;
+  ok("…and /status says which run holds the file and since when", !!busyA && busyA.run > 0 && Math.abs(Date.now() - busyA.at) < 5000, JSON.stringify(busyA));
   ok("…and the service logs whom it waits for", /waits for run \d+/.test(log), log.slice(-300));
   const pingWhile = exec("return 'ping-a'", "FILE");
   ok("a ping is sent beside the held call", await waitFor(async () => !!sentCode("ping-a"), 2000));
@@ -162,6 +164,15 @@ try {
   ok("a call that waits past its own time behind a run fails, naming that run, and is never sent", queued.ok === false && /^held: the file is busy with run \d+ \(\d+ chars, since/.test(queued.error) && !sentCode("big-d"), JSON.stringify(queued));
   plugin.send({ id: sentCode("big-c").id, result: { success: true, result: "c" } });
   ok("…and the run it waited for answers as ever", (await slow).result.result === "c");
+  // a slow call's time is told apart: the plugin keeps when a run started and ended, asked for once it has answered
+  const timed = () => plugin.got.find((m) => m.method === "EXECUTE_CODE" && m.params.code === "return globalThis.__toolkitRan || null;");
+  ok("a call over 10 s is asked when Figma started and ended it, after its answer went out", await waitFor(async () => !!timed(), 2000));
+  const nC = Number((sentCode("big-c").params.code.match(/__toolkitRuns\[(\d+)\]/) || [])[1]);
+  const kept = {}; await new Function("globalThis", `return (async () => { ${sentCode("big-c").params.code} })()`)(kept);
+  ok("…which the call's own code leaves in Figma as it ends", !!kept.__toolkitRan && kept.__toolkitRan.n === nC && kept.__toolkitRan.end >= kept.__toolkitRan.at, JSON.stringify(kept));
+  const now = Date.now();
+  plugin.send({ id: timed().id, result: { success: true, result: { n: nC, at: now - 3000, end: now - 1000 } } });
+  ok("…and the log says how long it waited to start, ran, and took to come back", await waitFor(async () => new RegExp(`run ${nC} in FILE took \\d+ s: \\d+ s before Figma started it, 2 s running, \\d+ s for the answer`).test(log), 2000), log.slice(-500));
   ok("…and a call queued behind the one that gave up is sent once that run ends, in turn", await waitFor(async () => !!sentCode("big-e"), 3000) && !sentCode("big-d"));
   plugin.send({ id: sentCode("big-e").id, result: { success: true, result: "e" } });
   ok("…which answers as ever", (await afterP).result.result === "e");
