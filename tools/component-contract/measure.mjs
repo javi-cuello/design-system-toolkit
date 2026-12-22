@@ -174,6 +174,32 @@ export async function waitQueue(queued, { say = console.log, sleep = (ms) => new
   return true;
 }
 
+/* The audit settings `main` (the project's own, parsed) records that `copy` lacks or holds another value of, each by its
+   path: a setting recorded after a copy was made is measured without (report 0b70feeb, 2026-12-22: a root width ruling
+   six days old read as rows). Its own aside: where it is (`repo`), the file it draws in (`draw`), notes (`_…`). Pure. */
+export function settingsBehind(copy, main, at = []) {
+  const obj = (x) => x && typeof x === 'object' && !Array.isArray(x);
+  return Object.entries(main || {}).flatMap(([k, v]) => {
+    if (k === 'repo' || k === 'draw' || k.startsWith('_')) return [];
+    const mine = obj(copy) ? copy[k] : undefined, name = [...at, k];
+    if (obj(v) && obj(mine)) return settingsBehind(mine, v, name);
+    return mine === undefined ? [`${name.join('.')} (lacks it)`] : JSON.stringify(mine) === JSON.stringify(v) ? [] : [`${name.join('.')} (differs)`];
+  });
+}
+/* A measured project's line where its audit settings are not the project's own on origin/main, as last fetched; null
+   where they are not, or where the default root holds no project of that name. `P`: projects.cjs. */
+export function settingsLine(P, p, copyDoc, show = (doc) => execFileSync('git', ['-C', path.dirname(doc), 'show', `origin/main:./${path.basename(doc)}`], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 1 << 26 })) {
+  const was = process.env.TOOLKIT_PROJECTS_ROOT;
+  let own;
+  try { delete process.env.TOOLKIT_PROJECTS_ROOT; own = P.layout(null, p).doc; } finally { if (was !== undefined) process.env.TOOLKIT_PROJECTS_ROOT = was; }
+  if (!own || path.resolve(own) === path.resolve(copyDoc)) return null;
+  const of = (md) => JSON.parse(P.fenced(md, 'audit-settings') || '{}');
+  try {
+    const behind = settingsBehind(of(fs.readFileSync(copyDoc, 'utf8')), of(show(own)));
+    return behind.length ? `${p} measured with ${behind.length} audit setting${behind.length > 1 ? 's' : ''} not as its own origin/main records them: ${behind.join(', ')}` : null;
+  } catch (e) { return `${p} audit settings not compared with its own origin/main: ${String(e && e.message || e).split('\n')[0]}`; }
+}
+
 /* A project's steps in order, each { name, args (to node, from the toolkit's root), prep, failed(rc), one (what its rc 1
    says, where 1 is no failure) } or { name, skip: why }. */
 const evalJs = path.join('tools', 'component-contract', 'eval.mjs');
@@ -255,8 +281,9 @@ export function strictOfLedgers(p, panel, held = []) {
    not write it, or nothing; run(args, log) → a promise of its exit code; stale(label, layout) → its stale contracts (none:
    no derive; not given: derive always); meetsOf(label) → a promise of status.mjs meets(STAGE, [label]) ({ ok, rows, bars });
    say(line) to the terminal; strictOf(label) → a promise of its strictState (none: no falls read); baseRefusal(label) →
-   why the pinned tree's guard refuses its next step, or nothing (none: not asked). → 0, 1 or 2. */
-export async function measureAll({ root, projects, legs, jobs, out, anyway = false }, { layout, refusal, run, stale = null, meetsOf, strictOf = null, baseRefusal = null, say = console.log, now = () => new Date() }) {
+   why the pinned tree's guard refuses its next step, or nothing (none: not asked); settings(label, layout) → its
+   settingsLine, said and never a refusal (none: not asked). → 0, 1 or 2. */
+export async function measureAll({ root, projects, legs, jobs, out, anyway = false }, { layout, refusal, run, stale = null, meetsOf, strictOf = null, baseRefusal = null, settings = null, say = console.log, now = () => new Date() }) {
   const ws = Object.fromEntries(projects.map((p) => [p, layout(p)]));
   const bad = projects.map((p) => ws[p].error || refusal(p)).filter(Boolean);
   if (bad.length) { for (const b of bad) say(b); return 2; }
@@ -279,6 +306,7 @@ export async function measureAll({ root, projects, legs, jobs, out, anyway = fal
   say(`measure: ${projects.join(', ')} under ${root}, legs ${legs.join(', ')}; logs in ${out}`);
   let failed = false, moved = null;
   const tell = (l) => { line(l); say(`measure: ${l}`); }, fellBy = {};
+  if (settings) for (const p of projects) { const l = settings(p, ws[p]); if (l) tell(l); }
   // (each project's chain on its own: its share is read the moment its round ends, whatever the others are at)
   await Promise.all(projects.map(async (p) => { try {
     let stopped = null, own = false, base = null;
@@ -365,5 +393,5 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   // (the pinned tree's own guard, in a process as each step's is: main moved past the pin refuses there, so here first)
   const baseRefusal = baseRefusalIn(pin.dir, o.root);
   const run = runStep(o.root, pin.dir, kids);
-  process.exitCode = await measureAll(o, { layout: (p) => P.layout(null, p), refusal: labelRefusal, run, stale: (p, w) => E.staleContracts(w.paths.components), meetsOf, strictOf, baseRefusal });
+  process.exitCode = await measureAll(o, { layout: (p) => P.layout(null, p), refusal: labelRefusal, run, stale: (p, w) => E.staleContracts(w.paths.components), meetsOf, strictOf, baseRefusal, settings: (p, w) => settingsLine(P, p, w.doc) });
 }

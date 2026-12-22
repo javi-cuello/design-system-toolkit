@@ -7,7 +7,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
-import { stepsOf, measureAll, optionsOf, LEGS, STAGE, pinTree, runStep, strictState, strictDiff, waitQueue, baseRefusalIn, pinAfterQueue, strictOfLedgers } from './measure.mjs';
+import { stepsOf, measureAll, optionsOf, LEGS, STAGE, pinTree, runStep, strictState, strictDiff, waitQueue, baseRefusalIn, pinAfterQueue, strictOfLedgers, settingsBehind, settingsLine } from './measure.mjs';
 import { legArgs, roundArgs, stepFailed } from './eval.mjs';
 import { ledgers } from '../shared/status.mjs';
 
@@ -26,6 +26,17 @@ ok('stepsOf: each leg and the round are eval.mjs\'s own arguments (legArgs, roun
   JSON.stringify(s.map((x) => x.args)));
 ok('stepsOf: the self leg twice on the panel and the held-out set, --jobs given', s[2].args.join(' ').includes('--project lib-a --self --panel --held-out --twice --jobs 4'), s[2].args.join(' '));
 ok('stepsOf: a project with no repo has its token build said skipped', stepsOf('p', where('p', false), ['second'], 2)[1].skip && stepsOf('p', where('p', false), ['second'], 2).length === 4);
+
+// the settings a copy is measured without (report 0b70feeb)
+{ const main = { repo: '/a', draw: { scratch: 'k' }, _notes: 'n', components: { rootWidth: 'fill', elements: { a: 1 } }, modes: ['x', 'y'] };
+  ok('settingsBehind: each setting main records that the copy lacks or differs in, by its path; its location, scratch file and notes aside, one only the copy has none', settingsBehind({ repo: '/b', components: { elements: { a: 2 }, own: 1 }, modes: ['x', 'y'] }, main).join() === 'components.rootWidth (lacks it),components.elements.a (differs)' && settingsBehind(main, main).length === 0 && settingsBehind({}, main).join() === 'components (lacks it),modes (lacks it)');
+  const doc = path.join(tmp, 'design-system-context.md'), md = (o) => `# x\n\n\`\`\`json audit-settings\n${JSON.stringify(o)}\n\`\`\`\n`, was = process.env.TOOLKIT_PROJECTS_ROOT;
+  fs.writeFileSync(doc, md({ components: {} })); process.env.TOOLKIT_PROJECTS_ROOT = '/copies';
+  const P = { ...createRequire(import.meta.url)('../snapshot/projects.cjs'), layout: () => (process.env.TOOLKIT_PROJECTS_ROOT ? {} : { doc: '/own/design-system-context.md' }) };
+  const l = settingsLine(P, 'lib-a', doc, () => md(main));
+  ok('settingsLine: said against the project\'s own under the default root, the copies\' root put back; the same, nothing; unreadable, said; none of that name, nothing', l === 'lib-a measured with 3 audit settings not as its own origin/main records them: components.rootWidth (lacks it), components.elements (lacks it), modes (lacks it)' && process.env.TOOLKIT_PROJECTS_ROOT === '/copies'
+    && settingsLine(P, 'lib-a', doc, () => md({ components: {} })) === null && /^lib-a audit settings not compared .*: no ref$/.test(settingsLine(P, 'lib-a', doc, () => { throw new Error('no ref'); })) && settingsLine({ ...P, layout: () => ({ error: 'none' }) }, 'lib-a', doc) === null, String(l));
+  if (was === undefined) delete process.env.TOOLKIT_PROJECTS_ROOT; else process.env.TOOLKIT_PROJECTS_ROOT = was; }
 
 // the run: projects side by side, a project's steps in turn, a done.log line per step
 // (a fake status.mjs meets for one project: its row and whether its shares meet the bar; `bar(p, n)` says it for the
