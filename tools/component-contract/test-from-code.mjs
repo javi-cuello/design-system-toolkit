@@ -5416,8 +5416,8 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
         @container (min-width: 1px) { .c:not(:has(*)) { min-width: 5px; } } .d:empty { min-width: 7px; }
         .e > .f:not(:has(*)) { min-height: 36px; } .e:where([data-x]) > .f:not(:has(*)) { min-height: 28px; } .e:where([data-x]):where([data-y]) > .f:not(:has(*)) { min-height: unset; }
         @layer one { .g:not(:has(*)) { min-width: 3px; } } .g:not(:has(*)) { min-width: 4px; } .h:not(:has(*)) { min-width: 6px !important; } .h:not(:has(*)) { min-width: 8px; }
-        .i:empty, #i:empty { min-width: 12px; } .i.i2:empty { min-width: 14px; } .j:empty { min-width: revert-layer; min-height: revert; }`;
-      await navigate(tab, 'http://round-trip.test/', { html: `<!doctype html><style>${css}</style><div class="a" id="a"><i></i></div><div class="b" id="b"><i></i></div><div class="c" id="c"><i></i></div><div class="d" id="d">words<i></i></div><div class="e" data-x><div class="f" id="f"><i></i></div></div><div class="e" data-x data-y><div class="f" id="f2"><i></i></div></div><div class="g" id="g"><i></i></div><div class="h" id="h"><i></i></div><div class="i i2" id="i"><i></i></div><div class="j" id="j"><i></i></div>` });
+        .i:empty, #i:empty { min-width: 12px; } .i.i2:empty { min-width: 14px; } .j:empty { min-width: revert-layer; min-height: revert; } .k:not(:has(*)), .k:empty { min-width: 16px; }`;
+      await navigate(tab, 'http://round-trip.test/', { html: `<!doctype html><style>${css}</style><div class="a" id="a"><i></i></div><div class="b" id="b"><i></i></div><div class="c" id="c"><i></i></div><div class="d" id="d">words<i></i></div><div class="e" data-x><div class="f" id="f"><i></i></div></div><div class="e" data-x data-y><div class="f" id="f2"><i></i></div></div><div class="g" id="g"><i></i></div><div class="h" id="h"><i></i></div><div class="i i2" id="i"><i></i></div><div class="j" id="j"><i></i></div><div class="k" id="k">words<i></i></div>` });
       const read = (id) => call(tab, ([src, id, forms, min]) => new Function(`return ${src}`)()(document.getElementById(id), forms, min), [emptyRuleOf.toString(), id, EMPTY_FORMS, MIN]);
       const a = await read('a'), b = await read('b'), c = await read('c');
       const all = await call(tab, ([src, forms]) => new Function(`return ${src}`)()(null, forms, {}), [emptyRuleOf.toString(), EMPTY_FORMS]);
@@ -5428,7 +5428,8 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
       // covers from-code: min-width
       ok('…:empty and the house spelling both seen, and of two values the more specific read',
         b.sides.minWidth?.raw === '12px' && b.sides.minWidth.resolved === '12px', JSON.stringify(b));
-      const i = await read('i'), j = await read('j');
+      const i = await read('i'), j = await read('j'), k = await read('k');
+      ok('…a rule another of its selectors gives the box is not also said unread for its :empty one', k.sides.minWidth?.raw === '16px' && !k.said.some((t) => t.startsWith('.k')), JSON.stringify(k));
       ok('…a rule weighs what the most specific of its selectors that hold does, whatever their order in its list', i.sides.minWidth?.raw === '12px' && i.matched.join() === '#i:empty,.i.i2:empty', JSON.stringify(i));
       ok('…and a size rolled back by revert or revert-layer is said, never taken for none', !Object.keys(j.sides).length && j.said.filter((t) => /written revert(-layer)? while empty/.test(t)).length === 2, JSON.stringify(j));
       // 2026-12-21 (S2): a sheet that states a combination's empty size in :where() rules, each as specific as the
@@ -6330,7 +6331,7 @@ ok('stateProp: the read-back interaction prop takes the design\'s axis name; non
   ok('passedSwaps: a slot alone in its box or sharing it, its boolean on, off or unread: content is read where it fits one way, else untold and said, and a hidden slot takes none', !wrong.length, wrong.join('; '));
   // (the lone slot's column on a page made by hand, where it may be hidden and the component another's, added beside it)
   const byHand = ['on', 'off', 'unread'].map((b) => all3(boxed(['head']), [top], reads[b], [], [], false)).join(' ');
-  ok('passedSwaps: on a page made by hand, the component beside a lone slot whose boolean reads off or unread is untold; on a generated one it is the slot\'s, whose boolean reads off because the content replaced its layer', byHand === '[{"head":"Top"},[]] [{},["head"]] [{},["head"]]', byHand);
+  ok('passedSwaps: on a page made by hand, the component beside a lone slot whose boolean reads off is untold, one unread is the slot\'s; on a generated one it is the slot\'s either way, whose boolean reads off because the content replaced its layer', byHand === '[{"head":"Top"},[]] [{},["head"]] [{"head":"Top"},[]]', byHand);
   // (of the slots sharing a box, the hidden one alone placed at these props: it takes no other's content either)
   const sole = { ...boxed(names), anatomy: { root: { kind: 'container' } }, variants: [{ when: { showHead: true }, add: { shead: L(0) } }, { when: { size: 'l' }, add: { sbody: L(1), sfoot: L(2) } }] };
   const solo = all3(sole, [top, mid], { 'Show head': false }), stood = all3(boxed(['head']), [{ id: 'p/shead', kind: 'instance', parent: 'p', slug: 'slot' }, top], { 'Show head': true });
