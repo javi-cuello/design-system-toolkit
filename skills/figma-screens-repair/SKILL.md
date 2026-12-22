@@ -91,7 +91,7 @@ node skills/figma-screens-repair/scripts/session.mjs --relink <tokens.json> [--l
 
 `node skills/figma-screens-repair/scripts/offers.mjs <relink result.json> --relink <the library's stored tokens.json>` ranks what a relink run offered. Save the run's result to a file first. It changes nothing in Figma.
 
-- **One question, once.** Rows that one answer fits are a group: the same value for the same kind of field, the same type look, or the same part. The largest group comes first, with every layer it covers.
+- **One question, once.** Rows that one answer fits are a group. They share a value and kind of field, a type look, or a part. The largest group comes first, with every layer it covers.
 - **Nearest first, by a stated measure.** `by` says which:
 
 | Offered | Ranked by |
