@@ -5,7 +5,7 @@
 // out. Each fixture names the old behaviour it rules out where one of the two
 // adapters this replaced did otherwise (engine-design A1–A22).
 import assert from 'node:assert/strict';
-import { adapt, plan, carriers, SLACK_CAP, SPEC_KEYS, unreadRules, libraryIndex, variantOf } from './adapt.mjs';
+import { adapt, plan, carriers, SLACK_CAP, SPEC_KEYS, unreadRules, libraryIndex, variantOf, unstated } from './adapt.mjs';
 import { diff, BAD } from './diff.mjs';
 import { KINDS } from './schema.mjs';
 import { namer } from '../component-contract/to-code.mjs';
@@ -517,6 +517,17 @@ ok('an instance\'s spec is found by the key it records, not its name: a text pro
     && ix.of({ instanceOf: 'p / After=h2', instanceOfKey: 'K-none' }) === null && [...ix.elsewhere].join() === 'p'
     // and its props, having no type to read, are not asserted at all
     && attrs({ instanceOfKey: 'K-none' }) === '';
+})());
+ok('an instance\'s missing library spec is a gap; a spec found by name and a prop typed by its name are assisted', (() => {
+  const lib = new Map([['p', { name: 'p', props: { Text: 'TEXT' } }], ['q', { name: 'q', key: 'K-q', props: {} }]]);
+  const I = (name, o) => ({ name, type: 'INSTANCE', instanceOf: name, w: 10, h: 10, sizing: 'HUG/HUG', props: {}, ...o });
+  const run = (...children) => unstated(adapt(F({ children }), { layers: Object.fromEntries(children.map((c) => [c.name, `.${c.name}`])) }, { ...CTX, parity: { props: {} }, library: lib }), lib);
+  const u = run(I('p', { props: { Text: 'a' } }), I('q', { instanceOfKey: 'K-z', props: { Text: 'a' } }), I('gone', { props: { 'Label text': 'a' } }));
+  const at = (n) => u.gaps.filter((g) => g.kind === 'library' && g.at === n).map((g) => g.why).join();
+  const text = adapt(F({ children: [{ name: 'L', type: 'TEXT', w: 4, h: 4, sizing: 'HUG/HUG', textStyle: 'Label/gone' }] }), { layers: { L: '.l' } }, CTX);
+  return /another key/.test(at('q')) && /no spec/.test(at('gone')) && at('p') === '' && u.assisted['library-by-name'].join() === 'p'
+    && u.assisted['prop-by-name'].join() === 'gone.Label text'
+    && unstated(text, null).gaps.some((g) => g.at === 'L' && g.kind === 'font-family' && /Label\/gone/.test(g.why));
 })());
 ok('a keyed instance\'s variant is the one its recorded name ends in; a component outside a set its one drawing; else none', (() => {
   const lib = new Map([['Block/p', { name: 'Block/p', key: 'K-p', set: {}, variants: [{ name: 'After=None' }, { name: 'After=h2' }] }], ['Graphic/earth', { name: 'Graphic/earth', key: 'K-e', variants: [{ name: 'earth' }] }]]);

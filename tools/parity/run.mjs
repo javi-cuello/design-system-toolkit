@@ -110,6 +110,9 @@ const sayResolution = () => {
   if (ix.byName.size) say(`\nmatched to the library by name, the snapshot recording no key for them: ${list(ix.byName)}`);
   if (ix.unkeyed.size) say(`\nmatched to the library by name, the stored spec recording no key: ${list(ix.unkeyed)}`);
   if (ix.elsewhere.size) say(`\nleft unmatched, their props unasserted: instances named as ${list(ix.elsewhere)} place a component under another key than the stored spec's (take the snapshot again, or store that component)`);
+  const some = (l) => `${l.slice(0, 10).join(', ')}${l.length > 10 ? `, and ${l.length - 10} more` : ''}`;
+  if (ix.missing.size) say(`\nno spec stored for ${ix.missing.size} component(s) placed: ${some([...ix.missing].sort(compareNames))}`);
+  if (ix.typed.size) say(`\nprops typed by their own names, no stored spec giving a type: ${some([...ix.typed].sort(compareNames))}`);
   if (ix.ambiguous.size) say(`\nleft unmatched: ${ix.ambiguous.size} key(s) two stored specs both carry (${[...ix.ambiguous].slice(0, 3).join(', ')})`);
 };
 if (GATES) { sayResolution(); say(`\n${failed ? 'RED' : 'green'}`); process.exit(failed ? 1 : 0); }

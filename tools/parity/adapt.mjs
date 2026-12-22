@@ -93,7 +93,8 @@ const bound = (node, key, i) => {
  * instance recording no key; `unkeyed` every one it answered because the
  * stored spec records none; `elsewhere` every name a spec has under another key than the instance's
  * (so left unresolved), `ambiguous` every key two specs store, which answers
- * neither.
+ * neither; `missing` every name no spec has; `typed` every prop read by its
+ * own name's ending, for want of a stored type.
  */
 const INDEXES = new WeakMap();
 export function libraryIndex(library) {
@@ -108,6 +109,8 @@ export function libraryIndex(library) {
     byName: new Set(),
     unkeyed: new Set(),
     elsewhere: new Set(),
+    missing: new Set(),
+    typed: new Set(),
     ambiguous,
     /** → { name, spec, by: 'key' | 'name' }, or null where the library stores no spec the instance places */
     of(n) {
@@ -118,6 +121,7 @@ export function libraryIndex(library) {
       const name = nameOf(n.instanceOf, (x) => library.has(x));
       const spec = library.get(name);
       if (spec && k && spec.key) index.elsewhere.add(name);
+      if (!spec) index.missing.add(name);
       if (!spec || (k && spec.key)) return null;
       (k ? index.unkeyed : index.byName).add(name);
       return { name, spec, by: 'name' };
@@ -128,12 +132,31 @@ export function libraryIndex(library) {
       const k = n && n.instanceOfKey;
       if (!k || byKey.has(k) && !ambiguous.has(k)) return false;
       if (ambiguous.has(k)) return true;
-      const spec = library.get(nameOf(n.instanceOf, (x) => library.has(x)));
+      const name = nameOf(n.instanceOf, (x) => library.has(x)), spec = library.get(name);
+      // (recorded here too: a refused instance's props are never read, so `of` may never be asked about it)
+      if (spec && spec.key) index.elsewhere.add(name);
       return !!(spec && spec.key);
     },
   };
   INDEXES.set(library, index);
   return index;
+}
+/*
+ * What the documents of a run could not state, in the one shape (toolkit-standard §D 15). A gap is an assertion with
+ * nothing to compare, at its layer, or an instance whose library spec cannot be told, at its component; assisted is a
+ * spec found by name and a prop typed by its own name's ending.
+ */
+export function unstated(docs, library) {
+  const ix = libraryIndex(library), gaps = [], assisted = {};
+  for (const d of docs) for (const a of d.assertions) if (a.kind === 'unresolved') gaps.push({ at: d.layer, kind: a.prop, why: `${a.from} does not resolve` });
+  if (!ix) return { gaps, assisted };
+  for (const at of ix.elsewhere) gaps.push({ at, kind: 'library', why: 'the stored spec of the name has another key' });
+  for (const at of ix.ambiguous) gaps.push({ at, kind: 'library', why: 'two stored specs carry the key' });
+  for (const at of ix.missing) gaps.push({ at, kind: 'library', why: 'the library stores no spec of the name' });
+  const named = [...ix.byName, ...ix.unkeyed];
+  if (named.length) assisted['library-by-name'] = [...new Set(named)];
+  if (ix.typed.size) assisted['prop-by-name'] = [...ix.typed];
+  return { gaps, assisted };
 }
 /*
  * The variant of its spec an instance places: its recorded name is
@@ -171,7 +194,9 @@ export function propTypeIn(library, n, key) {
   const found = ix && (n.instanceOf || n.instanceOfKey) ? ix.of(n) : null;
   const props = found && found.spec.props;
   if (props && key in props) return props[key];
-  return / text( \(\d+\))?$/i.test(key) ? 'TEXT' : / swap( \(\d+\))?$/i.test(key) ? 'INSTANCE_SWAP' : null;
+  const type = / text( \(\d+\))?$/i.test(key) ? 'TEXT' : / swap( \(\d+\))?$/i.test(key) ? 'INSTANCE_SWAP' : null;
+  if (type && ix) ix.typed.add(`${componentOfInstance(String(n.instanceOf || '')) || n.name}.${key}`);
+  return type;
 }
 const propType = (n, key) => propTypeIn(PROP_TYPES, n, key);
 const inFlow = (n) => (n.children || []).filter((c) => c.hidden !== true && c.absolute !== true);
