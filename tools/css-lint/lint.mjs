@@ -197,8 +197,11 @@ const LITERAL = /:\s*[^;]*?(?<![\w-])(-?\d+(\.\d+)?(px|rem|em)|#[0-9a-fA-F]{3,8}
 const TRIVIAL = /:\s*(0|1px solid|none|inherit)\s*;/;
 // a var() is a token, its fallback included; a literal beside one is still a literal
 const noVars = (l) => l.replace(/var\((?:[^()]|\([^()]*\))*\)/g, 'var');
+// a selector's own values are the markup's, never a value set (`[data-size="96px"]`, after a pseudo-class's colon):
+// blanked, its lines and brace kept. An at-rule's condition stays read, and an interpolation's brace opens no block
+const noSelectors = (css) => css.replace(/(?<![^{};])(?:#\{[^{}]*\}|"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|[^{};"'#]|#(?!\{))+(?=\{)/g, (run) => (/^\s*@/.test(run) ? run : run.replace(/[^\n]/g, ' ')));
 export const unexplained = (source) => {
-  const lines = source.split('\n'), clean = blankComments(source).split('\n');
+  const lines = source.split('\n'), clean = blankComments(source).split('\n'), set = noSelectors(clean.join('\n')).split('\n');
   const hasComment = (i) => i >= 0 && i < lines.length && lines[i] !== clean[i];
   const oneLiner = (l) => /^\s*[^{}]*\{[^{}]*\}\s*$/.test(l);
   const base = /^@layer [a-z]+ \{/m.test(source) ? 1 : 0;
@@ -216,7 +219,7 @@ export const unexplained = (source) => {
     const noted = hasComment(head - 1);
     const underANote = (i) => { for (let j = i; j >= a; j--) { if (hasComment(j)) return true; if (j < i && (clean[j].trim() === '' || /[{}]/.test(clean[j]))) return false; } return false; };
     for (let i = a; i <= b; i++) {
-      const l = clean[i];
+      const l = set[i];
       if (!LITERAL.test(noVars(l)) || TRIVIAL.test(l) || noted || underANote(i)) continue;
       found.push(`${i + 1}  ${lines[i].trim()}`);
     }

@@ -45,6 +45,9 @@ const brace = ['@layer c {', '  .a {', '    width: 3px; /* here */', '    /* abo
 ok('code-standard rule 22 (brace syntax): a literal is excused on its line, under a note over its run, or under its block head, and nothing else',
   JSON.stringify(L.unexplained(brace)) === JSON.stringify(['8  padding: 5px;', '22  width: 9px;']));
 
+ok('code-standard rule 22 (brace syntax): a value in a selector is the markup\'s, never a literal; the declaration beside it, a condition and one after an interpolation still are',
+  JSON.stringify(L.unexplained('@layer c {\n  .a:not([data-size="96px"]) {\n    color: red;\n  }\n  .b:is([data-w="1px"],\n    :hover[data-w="2px"]) { width: 5px; }\n\n  .c-#{$n}:hover {\n    margin: 6px;\n  }\n\n  @media (min-width: 7px) {\n    .d { color: red; }\n  }\n}'))
+  === JSON.stringify(['6  :hover[data-w="2px"]) { width: 5px; }', '9  margin: 6px;', '12  @media (min-width: 7px) {']), JSON.stringify(L.unexplained('@layer c {\n  .a:not([data-size="96px"]) {\n    color: red;\n  }\n}')));
 const indented = ['// the block', 'ds-a', '  width: 6px', '', 'ds-b', '  height: 7px // here', '  // the run under it', '  margin: 8px', '  padding: 9px', '',
   '  padding-top: 10px', '', 'ds-c', '  inline-size: 11px', '  color: var(--x)', '  border: 0'].join('\n');
 ok('code-standard rule 22 (indented Sass): the same reach, read by indentation',
