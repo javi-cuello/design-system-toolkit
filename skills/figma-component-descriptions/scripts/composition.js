@@ -71,10 +71,12 @@ for (const id of CONFIG.ids) {
   const entries = [...uniq.values()];
   // A broken nested instance throws "does not exist"; it is reported, not fatal.
   // Anything else is a real failure and still rejects.
-  const broken = [];
+  // Both are gaps (toolkit-standard §D 15), at `<variant>::<instance>`: no part is written for them.
+  const gaps = [];
+  const lost = (e, why) => gaps.push({ at: e.variant + '::' + e.inst.name, kind: 'nested instance', why });
   const mains = await Promise.all(entries.map(e => e.inst.getMainComponentAsync().catch(err => {
     if (!/does not exist/.test(err && err.message)) throw err;
-    broken.push({ variant: e.variant, instance: e.inst.name });
+    lost(e, 'main component does not exist');
     return false;
   })));
   const nested = new Map();   // part name -> set of variants containing it
@@ -83,7 +85,7 @@ for (const id of CONFIG.ids) {
   mains.forEach((m, i) => {
     if (m === false) return;   // already listed by the catch
     // A main that resolves to null is as unreadable as one that throws: list it, never drop it.
-    if (!m) { broken.push({ variant: entries[i].variant, instance: entries[i].inst.name, reason: 'main component did not resolve' }); return; }
+    if (!m) { lost(entries[i], 'main component did not resolve'); return; }
     const name = (m.parent && m.parent.type === 'COMPONENT_SET') ? m.parent.name : m.name;
     if (!nested.has(name)) nested.set(name, new Set());
     nested.get(name).add(entries[i].variant);
@@ -97,11 +99,12 @@ for (const id of CONFIG.ids) {
     toggles.get(name).length ? { toggledBy: toggles.get(name) } : {},
     swaps.get(name).length ? { swappedBy: swaps.get(name) } : {}));
   const defs = defsOf(n);
+  if (!defs) gaps.push({ at: n.name, kind: 'interface', why: 'Figma refused the set\'s definitions' });
   const properties = defs && Object.entries(defs).map(([k, d]) => d.type === 'VARIANT'
     ? { name: k, type: d.type, options: d.variantOptions || [] }
     : { name: bare(k), type: d.type });
   const sizes = {};
   for (const v of variants) { const z = sizeOf(v); if (z) sizes[v.name] = z; }
-  out.push({ id, name: n.name, description: textOf(n), variantCount: variants.length, variantNames: variants.map((v) => v.name), parts, broken, properties, sizes });
+  out.push({ id, name: n.name, description: textOf(n), variantCount: variants.length, variantNames: variants.map((v) => v.name), parts, unstated: { gaps, assisted: {} }, properties, sizes });
 }
 return out;

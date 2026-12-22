@@ -179,7 +179,7 @@ badge.name = 'Badge'; healthy.name = 'Badge';
 {
   const { sections, settingsFrom } = await import('../scripts/sections.mjs');
   const settings = settingsFrom(JSON.parse(readFileSync(join(HERE, 'fixtures', 'sections-settings.json'), 'utf8')));
-  const g = sections({ id: '2:1', name: 'Card', variantCount: 1, variantNames: ['Card'], broken: false, properties: [{ name: 'Show art', type: 'BOOLEAN' }, { name: 'Illustration', type: 'INSTANCE_SWAP' }],
+  const g = sections({ id: '2:1', name: 'Card', variantCount: 1, variantNames: ['Card'], properties: [{ name: 'Show art', type: 'BOOLEAN' }, { name: 'Illustration', type: 'INSTANCE_SWAP' }],
     parts: [{ name: 'Search', inEvery: true, toggledBy: ['Show art'], swappedBy: ['Illustration'] }] }, settings);
   const was = [card.componentPropertyDefinitions, card.descriptionMarkdown];
   card.componentPropertyDefinitions = { 'Show art#1:1': { type: 'BOOLEAN' }, 'Illustration#1:2': { type: 'INSTANCE_SWAP' } };

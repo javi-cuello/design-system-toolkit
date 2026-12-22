@@ -64,10 +64,11 @@ Each limit is reported, never hidden:
 | Limit | What the run does |
 |---|---|
 | A page's node id is not stored | Nothing to do: the finding's id is only a link, and every rule reads names |
-| A page no component sits on never reaches the store | `pagesWithNoComponent` names those pages, so a page-level rule over one is reported unchecked, not clean |
+| A page no component sits on never reaches the store | `unstated.gaps` names those pages (kind `page`), so a page-level rule over one is reported unchecked, not clean |
+| A placed part's component is not recorded, or two stored components share its name | `unstated.gaps` names the part (kind `parent`), and no component is credited with that parent |
 | Mode pins are not stored | The pin checks go under *Not checked* |
 | Page section cards are not stored | The template check goes under *Not checked*, since `from-snapshot.mjs` builds no `templates` |
-| A store older than plugin 0.34.0 strips a page prefix from a name | The component is named in `namesNotSettled`, and a name check over it is unchecked, never clean |
+| A store older than plugin 0.34.0 strips a page prefix from a name | The component is named in `unstated.assisted.name`, and a name check over it is unchecked, never clean |
 | A store older than plugin 0.35.0 records no icon page | `iconComponents` returns those sources under `unplaced`, and the run says how many icons it could not place |
 
 **Why the page prefix matters.** The store namespaces a component whose name does not start with its page's name. So `cursor` on a `Graphic` page is stored `Graphic/cursor`. Every rule here reads names, and that prefix looks like a slash a designer typed. Plugin 0.34.0 records `figmaName` where the two differ.

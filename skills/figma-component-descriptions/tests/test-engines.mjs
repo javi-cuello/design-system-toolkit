@@ -198,16 +198,21 @@ const ok = (name, cond) => { n++; assert.ok(cond, name); console.log('ok', name)
   const f2 = fakeFigma([node({ id: '0:2', type: 'PAGE', name: 'Card' }, [card])]);
   const src2 = config(read('composition.js'), { ids: ['7:1'] });
   const [c] = await run(src2, f2);
-  ok('composition: a broken nested instance is listed as broken and the healthy parts still read',
-    JSON.stringify(c.broken) === JSON.stringify([{ variant: 'Card', instance: 'Ghost' }]) && c.parts.some((p) => p.name === 'Label'));
+  ok('composition: a broken nested instance is a gap and the healthy parts still read',
+    JSON.stringify(c.unstated.gaps) === JSON.stringify([{ at: 'Card::Ghost', kind: 'nested instance', why: 'main component does not exist' }]) && c.parts.some((p) => p.name === 'Label'));
   // A main that resolves to null is just as unreadable: listed, never dropped in silence.
   ghost.getMainComponentAsync = async () => null;
   const [cNull] = await run(src2, f2);
-  ok('composition: a nested instance whose main resolves to null is listed as broken, with the reason',
-    cNull.broken.length === 1 && cNull.broken[0].instance === 'Ghost' && /did not resolve/.test(cNull.broken[0].reason) && cNull.parts.some((p) => p.name === 'Label'));
+  ok('composition: a nested instance whose main resolves to null is a gap, with the reason',
+    cNull.unstated.gaps.length === 1 && cNull.unstated.gaps[0].at === 'Card::Ghost' && /did not resolve/.test(cNull.unstated.gaps[0].why) && cNull.parts.some((p) => p.name === 'Label'));
   ghost.getMainComponentAsync = async () => { throw new Error('network down'); };
   await assert.rejects(run(src2, f2), /network down/);
   ok('composition: (negative) any other error still rejects', true);
+
+  const refused = node({ id: '7:6', type: 'COMPONENT', name: 'Refused' });
+  Object.defineProperty(refused, 'componentPropertyDefinitions', { get: () => { throw new Error('Component set has existing errors'); } });
+  const [cRef] = await run(config(read('composition.js'), { ids: ['7:6'] }), fakeFigma([node({ id: '0:7', type: 'PAGE', name: 'Refused' }, [refused])]));
+  ok('composition: a set whose definitions Figma refuses is a gap of its interface', cRef.properties === null && JSON.stringify(cRef.unstated.gaps.map((g) => [g.at, g.kind])) === '[["Refused","interface"]]');
 
   // What sections.mjs reads: the interface, and the props bound to each part.
   const glyph = node({ id: '9:5', type: 'COMPONENT', name: 'Glyph' });
@@ -372,7 +377,8 @@ const ok = (name, cond) => { n++; assert.ok(cond, name); console.log('ok', name)
     return import(f);
   };
   const settings = { stateAxis: 'State', disabledAxis: 'Disabled', restState: 'Rest' };
-  const subject = (id, name, properties) => ({ id, name, variantCount: 2, variantNames: [], broken: [], parts: [], properties });
+  const said = (r) => r.unstated.gaps.map((g) => g.kind + ': ' + g.why);
+  const subject = (id, name, properties) => ({ id, name, variantCount: 2, variantNames: [], parts: [], properties });
   const kindsDoc = [
     '# A project', '', '## Component kinds', '',
     '| Set | Kind | Name | States |', '|---|---|---|---|',
@@ -390,13 +396,13 @@ const ok = (name, cond) => { n++; assert.ok(cond, name); console.log('ok', name)
   const field = (parts, kindsRow) => S.sections({ ...subject('3:1', 'Text input', fieldProps), parts }, { ...settings, kinds: kindsRow ? { 'Text input': kindsRow } : null });
   const labelled = field([{ name: '_Label / Default', inEvery: true }]);
   ok('accessibility: a label drawn as a nested part in every variant gives the Name line, with no gap',
-    labelled.accessibility.includes("Name: a `label` holding the `_Label / Default` part's text (source: HTML-AAM; WCAG 4.1.2)") && !labelled.gaps.some((g) => g.includes('which text property')));
+    labelled.accessibility.includes("Name: a `label` holding the `_Label / Default` part's text (source: HTML-AAM; WCAG 4.1.2)") && !said(labelled).some((g) => g.includes('which text property')));
   ok('accessibility: (negative) a label part in only some variants names nothing: the gap stays',
-    field([{ name: '_Label / Default', inEvery: false, variants: ['State=Focus'] }]).gaps.some((g) => g.includes('which text property names it')));
+    said(field([{ name: '_Label / Default', inEvery: false, variants: ['State=Focus'] }])).some((g) => g.includes('which text property names it')));
   ok('accessibility: a Component kinds Name may name a nested part, by its base name',
     field([{ name: 'Caption / Default', inEvery: false, variants: ['State=Focus'] }], { kind: 'text-input', part: null, name: 'Caption', states: [] }).accessibility.includes("Name: a `label` holding the `Caption / Default` part's text (source: HTML-AAM; design system context; WCAG 4.1.2)"));
   ok('accessibility: (negative) a label part a boolean hides is not always there, so it names nothing',
-    field([{ name: '_Label / Default', inEvery: true, toggledBy: ['Show label'] }]).gaps.some((g) => g.includes('which text property names it')));
+    said(field([{ name: '_Label / Default', inEvery: true, toggledBy: ['Show label'] }])).some((g) => g.includes('which text property names it')));
   ok('accessibility: a part written without spaces round its slash, or with two private marks, is still found',
     ['_Label/Default', '__Label / Default'].every((n) => field([{ name: n, inEvery: true }]).accessibility.some((l) => l.startsWith('Name:'))));
   const btn = S.sections({ ...subject('3:2', 'Button', [{ name: 'Disabled', type: 'BOOLEAN' }]), parts: [{ name: '_Label / Default', inEvery: true }] }, { ...settings, kinds: { Button: { kind: 'button', part: null, name: 'Label', states: [] } } });
@@ -412,16 +418,16 @@ const ok = (name, cond) => { n++; assert.ok(cond, name); console.log('ok', name)
   const chip = S.sections(subject('4:1', 'Chip', [{ name: 'Label', type: 'TEXT' }]), { ...settings, kinds: { Chip: none } });
   const layer = S.sections(subject('4:2', 'State layer', [{ name: 'State', type: 'VARIANT', options: ['Rest', 'Hover'] }]), { ...settings, kinds: { 'State layer': none } });
   ok('accessibility: Kind `none` gives no section and no Accessibility gap, on a KB-named set and on one with a State axis',
-    !chip.accessibility.length && !layer.accessibility.length && ![...chip.gaps, ...layer.gaps].some((g) => g.startsWith('Accessibility')));
+    !chip.accessibility.length && !layer.accessibility.length && ![...said(chip), ...said(layer)].some((g) => g.startsWith('accessibility')));
   // read through the table, as a project's context document writes it: a dash is `none`, never an empty Kind (review)
   const dashKinds = S.componentKinds(['## Component kinds', '', '| Set | Kind |', '|---|---|', '| `Chip` | - |', '| `Badge` | — |', '| `Tag` | None |'].join('\n'));
   ok('accessibility: `-`, `—` and `None` in a real Component kinds table read as `none`, and give no section',
     ['Chip', 'Badge', 'Tag'].every((n) => dashKinds[n].kind === 'none' && !S.sections(subject('4:1', n, [{ name: 'Label', type: 'TEXT' }]), { ...settings, kinds: dashKinds }).accessibility.length));
   ok('accessibility: an unrecorded State layer still asks for its kind',
-    S.sections(subject('4:2', 'State layer', [{ name: 'State', type: 'VARIANT', options: ['Rest', 'Hover'] }]), settings).gaps.some((g) => g.startsWith('Accessibility: no KB kind')));
+    said(S.sections(subject('4:2', 'State layer', [{ name: 'State', type: 'VARIANT', options: ['Rest', 'Hover'] }]), settings)).some((g) => g.startsWith('accessibility: no KB kind')));
   const noNone = await plantedSections("  if (row && NO_KIND.test(row.kind || '')) return { kind: null, lines: [] };\n", '');
   ok('accessibility: (planted) without the none rule a static Chip gets filter-chip lines again',
-    noNone.sections(subject('4:1', 'Chip', [{ name: 'Label', type: 'TEXT' }]), { ...settings, kinds: { Chip: none } }).gaps.some((g) => g.includes('KB gap, no page for kind `none`')));
+    said(noNone.sections(subject('4:1', 'Chip', [{ name: 'Label', type: 'TEXT' }]), { ...settings, kinds: { Chip: none } })).some((g) => g.includes('KB gap, no page for kind `none`')));
 
   // sources are named as a reader outside the toolkit knows them, never `KB` (the maintainer, 2026-12-08)
   const blk = (...u) => ({ sources: u.map((x) => 'https://' + x) });
@@ -439,7 +445,7 @@ const ok = (name, cond) => { n++; assert.ok(cond, name); console.log('ok', name)
     !S.sections(subject('5:1', 'Checkbox', [{ name: 'Label', type: 'TEXT' }, { name: 'Checked', type: 'VARIANT', options: ['False', 'True'] }]), settings).accessibility.some((l) => /\bKB\b/.test(l)));
   const search = S.sections(subject('5:2', 'Search input', [{ name: 'Value', type: 'TEXT' }, { name: 'Placeholder', type: 'TEXT' }]), { ...settings, kinds: { 'Search input': { kind: 'search-input', part: null, name: 'aria-label', states: [] } } });
   ok('accessibility: a Component kinds Name `aria-label` says it is set in code, with no gap',
-    search.accessibility.some((l) => l.startsWith('Name: an `aria-label` set in code (source: ') && l.includes('design system context')) && !search.gaps.some((g) => g.includes('which text property')));
+    search.accessibility.some((l) => l.startsWith('Name: an `aria-label` set in code (source: ') && l.includes('design system context')) && !said(search).some((g) => g.includes('which text property')));
 
   // a kind with a KB page, by the name's slug: each line cites the KB page, and WCAG at the target's level
   const cbProps = [{ name: 'Checked', type: 'VARIANT', options: ['False', 'True', 'Indeterminate'] }, { name: 'Disabled', type: 'BOOLEAN' }, { name: 'Label', type: 'TEXT' }];
@@ -453,7 +459,7 @@ const ok = (name, cond) => { n++; assert.ok(cond, name); console.log('ok', name)
     && checkbox.kind === 'checkbox' && /\n## Accessibility\n- Element: /.test('\n' + checkbox.markdown));
   const odd = S.sections(subject('1:1', 'Checkbox', [{ name: 'Checked', type: 'VARIANT', options: ['False', 'True', 'Mixed'] }]), settings);
   ok('accessibility: (negative) a non-rest value the kind takes no state for is a gap, never dropped',
-    !odd.accessibility.some((l) => l.includes('Mixed')) && odd.gaps.some((g) => g.startsWith('Accessibility: which state `Checked`=`Mixed` is')));
+    !odd.accessibility.some((l) => l.includes('Mixed')) && said(odd).some((g) => g.startsWith('accessibility: which state `Checked`=`Mixed` is')));
   ok('accessibility: the role is said only where the element does not have it (a switch on a checkbox input)',
     S.sections(subject('1:3', 'Switch', [{ name: 'Label', type: 'TEXT' }]), settings).accessibility[0] === 'Element: `input[type=checkbox]`, role `switch` (source: WAI-ARIA APG Switch; HTML-AAM)');
   ok('accessibility: Keyboard is left out where the native element answers its keys (Space on a checkbox), listed where it does not (a slider\'s arrows)',
@@ -463,6 +469,11 @@ const ok = (name, cond) => { n++; assert.ok(cond, name); console.log('ok', name)
   const levelA = S.sections(subject('1:1', 'Checkbox', [{ name: 'Label', type: 'TEXT' }]), { ...settings, a11yTarget: 'WCAG 2.2 A' });
   ok('accessibility: the target decides the criteria cited: AAA adds 2.4.13, A drops the AA focus line',
     aaa.accessibility.includes('Focus: a visible focus indicator (source: WCAG 2.4.7; WCAG 2.4.13)') && !levelA.accessibility.some((l) => l.startsWith('Focus:')));
+  const noLevel = S.sections(subject('1:1', 'Checkbox', [{ name: 'Label', type: 'TEXT' }]), { ...settings, a11yTarget: 'the house policy' });
+  ok('accessibility: a target with no WCAG level is an assisted value, named, and never a gap',
+    JSON.stringify(noLevel.unstated.assisted) === '{"WCAG level":["the house policy"]}' && !noLevel.unstated.gaps.some((g) => /WCAG/.test(g.why)) && !('WCAG level' in aaa.unstated.assisted));
+  const tabs = (part) => S.sections(subject('6:1', 'Tabs', [{ name: 'Label', type: 'TEXT' }]), { ...settings, kinds: { Tabs: { kind: 'tabs', part, name: null, states: [] } } }).unstated.assisted;
+  ok('accessibility: a KB part taken by rule is assisted, named; a recorded one is not', JSON.stringify(tabs(null)) === '{"part":["tabs > tab"]}' && JSON.stringify(tabs('tab')) === '{}');
   ok('accessibility: settingsFrom reads a11yTarget and pointerStates from TOKENS, where projects.cjs settings prints them, and only there',
     S.settingsFrom({ K: { TOKENS: { stateAxis: 'State', a11yTarget: 'WCAG 2.2 AAA', pointerStates: ['Hover'] } } }).a11yTarget === 'WCAG 2.2 AAA'
     && JSON.stringify(S.settingsFrom({ K: { TOKENS: { pointerStates: ['Hover'] } } }).pointerStates) === '["Hover"]'
@@ -472,7 +483,7 @@ const ok = (name, cond) => { n++; assert.ok(cond, name); console.log('ok', name)
   for (const name of ['Badge', 'Spinner', 'Tooltip', 'Card']) {
     const r = S.sections(subject('4:1', name, [{ name: 'State', type: 'VARIANT', options: ['Rest', 'Selected'] }, { name: 'Disabled', type: 'BOOLEAN' }]), settings);
     ok('accessibility: (negative) ' + name + ', a part that takes no focus, gets no Keyboard, Focus or States line and no state gap',
-      !r.accessibility.some((l) => /^(Keyboard|Focus|States):/.test(l)) && !r.gaps.some((g) => /which state/.test(g)));
+      !r.accessibility.some((l) => /^(Keyboard|Focus|States):/.test(l)) && !said(r).some((g) => /which state/.test(g)));
   }
 
   // a set whose name is no KB page, mapped in the context document; a variant mapped to an aria state
@@ -491,15 +502,15 @@ const ok = (name, cond) => { n++; assert.ok(cond, name); console.log('ok', name)
     both.accessibility.includes('States: `Disabled`=`true` or `State`=`Disabled` → `disabled` (source: WAI-ARIA APG Button; HTML-AAM; WCAG 4.1.2)'));
   const pressed = (pointerStates) => S.sections(subject('2:4', 'Button', [{ name: 'State', type: 'VARIANT', options: ['Rest', 'Hover', 'Pressed'] }, { name: 'Label', type: 'TEXT' }]), { ...settings, pointerStates });
   ok('accessibility: a state-axis option code supplies (pointerStates) is no state; one not named there is a gap, never aria-pressed',
-    !pressed(['Hover', 'Pressed']).gaps.some((g) => /which state/.test(g)) && pressed(null).gaps.some((g) => g.startsWith('Accessibility: which state `State`=`Pressed` is'))
+    !said(pressed(['Hover', 'Pressed'])).some((g) => /which state/.test(g)) && said(pressed(null)).some((g) => g.startsWith('accessibility: which state `State`=`Pressed` is'))
     && !pressed(null).accessibility.some((l) => l.includes('aria-pressed')));
   const offMap = (attr) => S.sections(subject('2:1', 'Icon button', iconProps.slice(0, 1)), { ...settings, kinds: { 'Icon button': { kind: 'button', part: null, name: null, states: [{ prop: 'Selected', value: 'True', attr: 'aria-pressed' }, { prop: 'Selected', value: 'False', attr }] } } });
   ok('accessibility: a bare attribute beside a false value is a gap asking for its value; given one, it is written',
-    !offMap('aria-pressed').accessibility.some((l) => l.includes('`Selected`=`False`')) && offMap('aria-pressed').gaps.some((g) => /bare `aria-pressed`/.test(g))
+    !offMap('aria-pressed').accessibility.some((l) => l.includes('`Selected`=`False`')) && said(offMap('aria-pressed')).some((g) => /bare `aria-pressed`/.test(g))
     && offMap('aria-pressed=false').accessibility.some((l) => l.includes('`Selected`=`False` → `aria-pressed="false"`')));
   const unmapped = S.sections(subject('2:1', 'Icon button', iconProps), { ...settings, kinds: { 'Icon button': { kind: 'button', part: null, name: null, states: [] } } });
   ok('accessibility: (negative) unmapped, a state name the KB\'s kind does not take is a gap naming what it takes, never a guess',
-    !unmapped.accessibility.some((l) => l.includes('Selected')) && unmapped.gaps.some((g) => /which state `Selected`=`True` is: the KB's button takes .*`aria-pressed`/.test(g)));
+    !unmapped.accessibility.some((l) => l.includes('Selected')) && said(unmapped).some((g) => /which state `Selected`=`True` is: the KB's button takes .*`aria-pressed`/.test(g)));
   const noMap = await plantedSections('if (entry) {', 'if (false) {');
   ok('accessibility: (planted) without the table\'s mapping the Selected state is lost',
     !noMap.sections(subject('2:1', 'Icon button', iconProps), { ...settings, kinds }).accessibility.some((l) => l.includes('aria-pressed')));
@@ -510,7 +521,7 @@ const ok = (name, cond) => { n++; assert.ok(cond, name); console.log('ok', name)
   const root = mkdtempSync(join(tmpdir(), 'kb-root-'));
   const atRoot = await plantedSections("new URL('../../../', import.meta.url)", JSON.stringify('file://' + root + '/'));
   ok('accessibility: with no KB pages beside the script, no section and a gap naming them',
-    atRoot.sections(subject('1:1', 'Checkbox', cbProps), settings).gaps.some((g) => /component pages .* are not beside this script/.test(g)));
+    said(atRoot.sections(subject('1:1', 'Checkbox', cbProps), settings)).some((g) => /component pages .* are not beside this script/.test(g)));
   const root2 = mkdtempSync(join(tmpdir(), 'kb-root-'));
   const comps = join(root2, 'knowledge/ui/components');
   spawnSync('mkdir', ['-p', comps]);
@@ -525,11 +536,11 @@ const ok = (name, cond) => { n++; assert.ok(cond, name); console.log('ok', name)
   const tree = S.sections(subject('3:1', 'Tree', stated), { ...settings, kinds });
   const loose = S.sections(subject('3:2', 'Rating', stated), settings);
   ok('accessibility: a kind the KB has no page for is a KB gap to research in primary sources and file, with no lines',
-    tree.accessibility.length === 0 && tree.kind === null && tree.gaps.some((g) => /KB gap, no page for kind `tree-view`.*APG, HTML-AAM, WCAG 2\.2.*"no source".*draft kb-facts block/.test(g)));
+    tree.accessibility.length === 0 && tree.kind === null && said(tree).some((g) => /KB gap, no page for kind `tree-view`.*APG, HTML-AAM, WCAG 2\.2.*"no source".*draft kb-facts block/.test(g)));
   ok('accessibility: an interactive set with no kind at all asks for a Component kinds row; a static one says nothing',
-    loose.gaps.some((g) => g.startsWith('Accessibility: no KB kind for `Rating`')) && !S.sections(subject('3:3', 'Rating', []), settings).gaps.some((g) => g.startsWith('Accessibility')));
-  const silent = await plantedSections("if (row && row.kind) gaps.push(", "if (false) gaps.push(");
-  ok('accessibility: (planted) without the KB-gap line the unknown kind passes silently', !silent.sections(subject('3:1', 'Tree', stated), { ...settings, kinds }).gaps.some((g) => g.includes('KB gap, no page')));
+    said(loose).some((g) => g.startsWith('accessibility: no KB kind for `Rating`')) && !said(S.sections(subject('3:3', 'Rating', []), settings)).some((g) => g.startsWith('accessibility')));
+  const silent = await plantedSections("if (row && row.kind) gap(", "if (false) gap(");
+  ok('accessibility: (planted) without the KB-gap line the unknown kind passes silently', !said(silent.sections(subject('3:1', 'Tree', stated), { ...settings, kinds })).some((g) => g.includes('KB gap, no page')));
 
   // --check holds the Accessibility lines verbatim, on the CLI with --context
   const dir = mkdtempSync(join(tmpdir(), 'sections-a11y-'));

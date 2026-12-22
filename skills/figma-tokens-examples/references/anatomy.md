@@ -81,7 +81,7 @@ The label comes from the variable name unless `label` is given. For example, `Co
 
 `variable` is an id or a name. A name resolves against the file's local colour variables first. It then tries every colour already bound on the page, because a documentation file usually consumes its library rather than owning it.
 
-The script returns `{ done, issues }`. A non-empty `issues` is the run's finding, not noise. A cell that throws is an issue of its own, `write failed: …`, and the batch goes on. A missing `Content` variant or a paint Figma will not bind are the usual causes.
+The script returns `{ done, issues, unstated }`. A non-empty `issues` is the run's finding, not noise. A cell whose variable is not found is in `unstated.gaps`: nothing was written to it. A cell that throws is an issue of its own, `write failed: …`, and the batch goes on. A missing `Content` variant or a paint Figma will not bind are the usual causes.
 
 Paste the file whole as the body on each call, with the constants in front. At about 10 KB, the call itself is the delivery, and one call covers a section. Where a bridge refuses the size, split `CELLS`, never the file. Never hand-write the bind instead: that is how the wrong-layer and bleed mistakes come back.
 

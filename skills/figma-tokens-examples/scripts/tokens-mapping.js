@@ -7,11 +7,11 @@
 //       the layers that must stay neutral, bind the swatch to `variable` (a
 //       variable id, or a name), and set the dot-notation label (derived from
 //       the variable's name when `label` is omitted). Batch a whole section's
-//       cells into one call. Returns { done, issues }.
+//       cells into one call. Returns { done, issues, unstated }.
 //
 //   const MODE = "audit"; const TABLE_ID = "…";
 //       Walk every `Level token` under the table and report what is wrong.
-//       Returns { cells, found, issues, measures }.
+//       Returns { cells, found, issues, unstated, measures }.
 //
 //   const MODE = "rows"; const SAMPLE = ["Colour/Background/Accent/Primary/soft-rest", …];
 //       The rows a section shows, from the sample of variable names chosen for
@@ -19,8 +19,11 @@
 //       of them is an `Empy` cell, and the token cell — `Content` variant and
 //       label — ready to pass as `token` mode's CELLS once the ids exist. Each
 //       name is resolved as `token` mode resolves it; one that resolves to
-//       nothing is a `[check-token]` issue (T3). Returns
-//       { category, content, rows, tree, cells, issues }.
+//       nothing is a `[check-token]` gap (T3). Returns
+//       { category, content, rows, tree, cells, issues, unstated }.
+//
+// `issues` are faults found; `unstated.gaps` ({ at, kind, why }) are what the file or the
+// anatomy table does not say, where nothing is written (toolkit-standard §D 15).
 //
 // What stays the agent's: which variables the sample holds, cloning and
 // pruning the Role/Type/Emphasis/State chain (references/building.md) to the rows `rows` mode
@@ -68,7 +71,7 @@ const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 // in the order the sample gives them. Labels are the segments with a capital
 // first letter, as the tables print them (Soft, Rest).
 function rowsFor(names) {
-  const issues = [], rows = [], seen = new Set(), categories = new Set();
+  const issues = [], gaps = [], rows = [], seen = new Set(), categories = new Set();
   for (const name of names) {
     const seg = String(name).split("/");
     if (seen.has(name)) { issues.push({ variable: name, problem: "listed twice in the sample" }); continue; }
@@ -88,7 +91,7 @@ function rowsFor(names) {
   if (categories.size > 1) issues.push({ problem: `the sample spans ${[...categories].join(", ")} — a section shows one category` });
   const category = categories.size === 1 ? [...categories][0] : null;
   const content = category ? CONTENT_BY_CATEGORY[category] || null : null;
-  if (category && !content) issues.push({ problem: `no Content variant for "${category}" in CONTENT_BY_CATEGORY (scripts/tokens-mapping.js) — decide which, and add it there` });
+  if (category && !content) gaps.push({ at: category, kind: "content variant", why: `no Content variant for "${category}" in CONTENT_BY_CATEGORY (scripts/tokens-mapping.js) — decide which, and add it there` });
   // The chain references/building.md builds: Role → Type (or Empy) → Emphasis → State (or Empy) → token.
   const tree = [];
   const node = (list, label) => {
@@ -100,7 +103,7 @@ function rowsFor(names) {
     const leaf = node(node(node(node(tree, r.role).children, r.type).children, r.emphasis).children, r.state);
     leaf.cell = { variable: r.variable, content: r.content, label: r.label };
   }
-  return { category, content, rows, tree, cells: rows.map((r) => ({ variable: r.variable, content: r.content, label: r.label })), issues };
+  return { category, content, rows, tree, cells: rows.map((r) => ({ variable: r.variable, content: r.content, label: r.label })), issues, unstated: { gaps, assisted: {} } };
 }
 
 const child = (node, name) => (node && node.children || []).find((c) => c.name === name) || null;
@@ -133,7 +136,7 @@ function applyCell(node, cell, variable, deps) {
 
 // Audit every `Level token` under `table`. `deps.getVariableById(id)` resolves a binding.
 async function auditTable(table, deps) {
-  const issues = [], found = new Set();
+  const issues = [], gaps = [], found = new Set();
   const measures = { cells: 0, bound: 0 };
   const walk = async (node) => {
     if (node.name === "Level token" && node.type === "INSTANCE") { await auditCell(node); return; }
@@ -158,7 +161,7 @@ async function auditTable(table, deps) {
     const id = boundId(target[plan.paint]);
     if (!id) { say("swatch not bound"); return; }
     const v = await deps.getVariableById(id);
-    if (!v) { say(`swatch bound to ${id}, which does not resolve`); return; }
+    if (!v) { gaps.push({ at: node.id, kind: "variable", why: `swatch bound to ${id}, which does not resolve` }); return; }
     measures.bound++;
     found.add(v.name);
     if (label !== null && label !== labelFor(v.name)) say(`label reads "${label}" but the swatch is bound to ${v.name}`);
@@ -181,21 +184,21 @@ async function auditTable(table, deps) {
     for (const c of node.children || []) frames(c);
   };
   frames(table);
-  return { cells: measures.cells, found: [...found].sort(), issues, measures };
+  return { cells: measures.cells, found: [...found].sort(), issues, unstated: { gaps, assisted: {} }, measures };
 }
 
 // The token-mode write loop. Each cell is its own try: a missing Content
 // variant or a paint Figma refuses (a gradient swatch) is an issue for that
 // cell, and the batch goes on, so a half-written section always says so.
 async function writeCells(cells, getNode, resolve, deps) {
-  const issues = [];
+  const issues = [], gaps = [];
   let done = 0;
   for (const cell of cells) {
     try {
       const node = await getNode(cell.id);
       if (!node || node.type !== "INSTANCE") { issues.push({ id: cell.id, problem: "not a Level token instance" }); continue; }
       const v = await resolve(cell.variable);
-      if (!v) { issues.push({ id: cell.id, problem: `variable "${cell.variable}" not found locally or bound anywhere on this page` }); continue; }
+      if (!v) { gaps.push({ at: cell.id, kind: "variable", why: `[check-token] variable "${cell.variable}" not found locally or bound anywhere on this page` }); continue; }
       const got = applyCell(node, cell, v, deps);
       issues.push(...got);
       if (!got.length) done++;
@@ -203,7 +206,7 @@ async function writeCells(cells, getNode, resolve, deps) {
       issues.push({ id: cell.id, problem: "write failed: " + ((e && e.message) || String(e)) });
     }
   }
-  return { done, issues };
+  return { done, issues, unstated: { gaps, assisted: {} } };
 }
 
 if (typeof figma === "undefined") return { NEUTRAL_PAINT, CONTENT_BY_CATEGORY, swatchPlan, labelFor, rowsFor, applyCell, auditTable, writeCells };
@@ -243,7 +246,7 @@ if (MODE === "token") return await writeCells(CELLS, (id) => figma.getNodeByIdAs
 if (MODE === "rows") {
   const out = rowsFor(SAMPLE);
   // T3: a name that fits the formula is not evidence the token exists.
-  for (const r of out.rows) if (!(await resolve(r.variable))) out.issues.push({ variable: r.variable, problem: "[check-token] no such variable locally or bound on this page" });
+  for (const r of out.rows) if (!(await resolve(r.variable))) out.unstated.gaps.push({ at: r.variable, kind: "variable", why: "[check-token] no such variable locally or bound on this page" });
   return out;
 }
 

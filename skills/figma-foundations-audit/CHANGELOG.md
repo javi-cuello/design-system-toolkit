@@ -1,5 +1,6 @@
 # Changelog — figma-foundations-audit
 
+- 1.37.0 (2026-12-22): a stored run names the pages no component reaches and the parts whose component cannot be told in `unstated` (toolkit-standard §D 15), in place of `pagesWithNoComponent` and `namesNotSettled`.
 - 1.36.0 (2026-12-22): the scan returns `nodes`, every component it read by id, so a row follows a component drawn again and never one that took its name (report f01da68f).
 - 1.35.0 (2026-12-15): two components of one name are a warning of their own (figma-standard rule 19, 2.39.0), with both ids; case F4a.
 - 1.34.1 (2026-12-14): the collection lookup's catch says why: a pin whose collection is not found reads (unresolved).

@@ -21,6 +21,11 @@
  * names those finding families: a stored run raises none of them and closes
  * none of their rows (tools/figma-audit/rows.mjs `unseen`).
  *
+ * `unstated` (toolkit-standard §D 15) names each fact, not each family: a gap
+ * where one layer's fact is not in the store and nothing is written for it,
+ * `assisted` where a value was taken by a rule. A layer is said as
+ * `<component> | <variant> | <path>`.
+ *
  * Four rules, each proven on a real store (2026-12-04, 49 rows against an open
  * record of 44, all 44 matched; without them 87):
  *  1. Only COMPONENT variants. The store adds a FRAME rendering per boolean
@@ -74,17 +79,22 @@ const parseColour = (s) => { const c = typeof s === 'string' ? readColour(s) : n
 const variantValues = (name) => Object.fromEntries(String(name ?? '').split(/,\s*/).filter((p) => p.includes('='))
   .map((p) => { const i = p.indexOf('='); return [p.slice(0, i).trim(), p.slice(i + 1).trim()]; }));
 const WEIGHT = { thin: 100, extralight: 200, light: 300, regular: 400, medium: 500, semibold: 600, bold: 700, extrabold: 800, black: 900 };
+// what the store writes for a paint that has no variable name: Figma's own type, an image's with its scale mode
+const PAINT_TYPE = /^(IMAGE|VIDEO|PATTERN|SOLID|GRADIENT_[A-Z]+)(:|$)/;
 const BOXED = new Set(['FRAME', 'COMPONENT', 'INSTANCE', 'RECTANGLE']);
 const SIDES = ['strokeTopWeight', 'strokeRightWeight', 'strokeBottomWeight', 'strokeLeftWeight'];
 const PADS = ['paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft'];
 const CORNERS = ['topLeftRadius', 'topRightRadius', 'bottomRightRadius', 'bottomLeftRadius'];
 
 /**
- * `{ facts, resolveVar, file, unseen }`, the arguments checkFacts takes after
+ * `{ facts, resolveVar, file, unseen, held, unstated }`, the first three the arguments checkFacts takes after
  * the settings: `checkFacts(facts, T, SCALES, [], resolveVar, file)`.
  */
 export function factsFromSnapshot({ pages: names = [], specs = [], tokens = {}, fileKey = null } = {}, T = {}) {
   const C = tokens.collections || {};
+  const gaps = new Map(), assisted = {};
+  const gap = (at, kind, why) => gaps.set(kind + ' ' + at, { at, kind, why });
+  const assist = (kind, at) => (assisted[kind] = assisted[kind] || new Set()).add(at);
   // every variable by name: [{ collection, values: { mode: resolved }, defaultMode }]
   const vars = new Map();
   for (const [cn, c] of Object.entries(C)) for (const mode of c.modes || []) for (const [vn, v] of Object.entries((c.values || {})[mode] || {})) {
@@ -110,16 +120,20 @@ export function factsFromSnapshot({ pages: names = [], specs = [], tokens = {}, 
   const real = (s) => (s.variants || []).filter((v) => v.type === 'COMPONENT');   // the header's 1.
   const idOf = (name, n) => (n.collections && n.collections[name] && !Array.isArray(n.collections[name]) ? name + SEP + n.collections[name] : name);
 
-  const paints = (list, n, bv, key, modes) => {
+  const paints = (list, n, bv, key, modes, at) => {
+    // a text painted in parts: the store says only 'mixed', which is no paint to judge
+    if (list === 'mixed') { gap(at, key === 'fills' ? 'fill colour' : 'stroke colour', 'the store says only that its paints are mixed'); return undefined; }
     const out = [], bound = [];
     for (const p of list || []) {
       const c = parseColour(p);
       if (c) { out.push({ type: 'SOLID', visible: true, opacity: c.a, color: { r: c.r, g: c.g, b: c.b } }); continue; }
-      if (typeof p === 'string' && vars.has(p)) {
-        const id = idOf(p, n), col = colourOf(id, modes) || { r: 0, g: 0, b: 0, a: 1 };
+      const id = typeof p === 'string' && vars.has(p) ? idOf(p, n) : null, col = id && colourOf(id, modes);
+      if (col) {
         out.push({ type: 'SOLID', visible: true, opacity: col.a, color: { r: col.r, g: col.g, b: col.b } }); bound.push({ id }); continue;
       }
-      out.push({ type: String(p).split(':')[0], visible: true });
+      // a paint whose colour is not known has no SOLID to judge: never black
+      if (typeof p === 'string' && !PAINT_TYPE.test(p)) gap(at, key === 'fills' ? 'fill colour' : 'stroke colour', `the stored tokens hold no colour for \`${p}\``);
+      out.push({ type: (p && p.type) || String(p).split(':')[0], visible: true });
     }
     if (bound.length) bv[key] = bound;
     return out;
@@ -127,30 +141,37 @@ export function factsFromSnapshot({ pages: names = [], specs = [], tokens = {}, 
 
   // A main component as the scanner reads one: its set and the variant placed, from the store where it is there.
   const mains = new Map();
-  const mainOf = (n) => {
+  const mainOf = (n, at) => {
     if (n.instanceOf == null) return null;   // the plugin records null where the main is gone
     const k = n.instanceOfId + SEP + n.instanceOf + SEP + JSON.stringify(n.props || {});
-    if (mains.has(k)) return mains.get(k);
+    // a main is worked out once; what it could not say is said at every layer that places it
+    if (mains.has(k)) { const kept = mains.get(k); kept.say(at); return kept.m; }
     const s = specById.get(n.instanceOfId);
-    let m;
+    let m, say = () => {};
     if (s) {
       const setName = s.figmaName || s.name, vs = real(s), want = n.props || {};
-      const v = isSet(s) ? (vs.find((x) => Object.entries(variantValues(x.name)).every(([a, val]) => want[a] === undefined || String(want[a]) === val)) || vs[0]) : vs[0];
+      // the variant its recorded values name; one a value is not recorded for can fit several, and the first is taken
+      const fits = isSet(s) ? vs.filter((x) => Object.entries(variantValues(x.name)).every(([a, val]) => want[a] === undefined || String(want[a]) === val)) : vs;
+      const v = fits[0];
+      if (!v) say = (layer) => gap(layer, 'variant', `no stored variant of ${setName} has the values the instance records`);
+      else if (isSet(s) && fits.length > 1) say = (layer) => assist('variant', layer);
       m = isSet(s)
         ? { name: v ? v.name : setName, type: 'COMPONENT', key: s.key, id: n.instanceOfId, tree: v, parent: { type: 'COMPONENT_SET', name: setName, id: s.id, children: vs } }
         : { name: setName, type: 'COMPONENT', key: s.key, id: s.id, tree: v, parent: { type: 'PAGE' } };
     } else {
       // another library's (an icon): its name and key, its variant count unknown
       const [setName, ...rest] = String(n.instanceOf).split(' / ');
+      if (rest.length) { gap(n.instanceOf, 'variant count', 'the component is another library\'s, which this store does not hold'); assist('set name', n.instanceOf); }
       m = rest.length
         ? { name: rest.join(' / '), type: 'COMPONENT', key: n.instanceOfKey, id: n.instanceOfId, parent: { type: 'COMPONENT_SET', name: setName, id: n.instanceOfId, children: [] } }
         : { name: setName, type: 'COMPONENT', key: n.instanceOfKey, id: n.instanceOfId, parent: { type: 'PAGE' } };
     }
-    mains.set(k, m);
+    mains.set(k, { m, say });
+    say(at);
     return m;
   };
 
-  const convert = (n, variant, path, links, modes) => {
+  const convert = (n, variant, path, links, modes, at) => {
     const here = Object.assign({}, modes || {}, n.modes || {});
     const o = { id: null, name: n.name, type: n.type, visible: true, width: n.w, height: n.h, x: n.x ?? 0, y: n.y ?? 0, opacity: n.opacity ?? 1 };
     const bv = {}, B = n.bindings || {};
@@ -173,8 +194,8 @@ export function factsFromSnapshot({ pages: names = [], specs = [], tokens = {}, 
     const [h, v] = String(n.constraints || 'MIN/MIN').split('/'); o.constraints = { horizontal: h, vertical: v };
     for (const k of ['minWidth', 'maxWidth', 'minHeight', 'maxHeight']) { if (n[k] !== undefined) o[k] = n[k]; if (B[k]) bv[k] = { id: idOf(B[k], n) }; }
     if (B.opacity) bv.opacity = { id: idOf(B.opacity, n) };
-    o.fills = paints(n.fills, n, bv, 'fills', here);
-    o.strokes = paints(n.strokes, n, bv, 'strokes', here);
+    o.fills = paints(n.fills, n, bv, 'fills', here, at);
+    o.strokes = paints(n.strokes, n, bv, 'strokes', here, at);
     if (n.strokes) {
       const sides = n.strokeSides || [1, 1, 1, 1];
       // a frame, rectangle or component has a weight per side; a vector, line or ellipse only the shorthand
@@ -183,6 +204,7 @@ export function factsFromSnapshot({ pages: names = [], specs = [], tokens = {}, 
       if (sw) { if (BOXED.has(n.type)) SIDES.forEach((k, i) => { if (sw[i]) bv[k] = { id: idOf(sw[i], n) }; }); else if (sw[0]) bv.strokeWeight = { id: idOf(sw[0], n) }; }
     }
     // a shadow with a spread is stored as `<type>:spread`, a bound spread included; its size is not, so 1 stands for any
+    if ((n.effects || []).some((t) => /:spread$/.test(String(t)))) assist('shadow spread', at);
     o.effects = (n.effects || []).map((t) => Object.assign({ type: String(t).split(':')[0], visible: true }, /:spread$/.test(String(t)) ? { spread: 1 } : {}));
     o.clipsContent = !!n.clips;
     // a mode the layer pins, by collection name, as the scanner's per-mode colours take it
@@ -196,7 +218,8 @@ export function factsFromSnapshot({ pages: names = [], specs = [], tokens = {}, 
         // a styled text's font bindings are its style's, as Figma reports them on the layer
         const sb = Object.fromEntries(Object.entries(st.bound || {}).map(([k, x]) => [k, { id: x.name + SEP + x.collection }]));
         o.textStyle = { id: 'S:' + st.name, name: st.name, boundVariables: sb, remote: !!st.remote };
-        o.fontSize = st.size; o.fontWeight = WEIGHT[String(st.weight || '').toLowerCase().replace(/\s/g, '')] || 400;
+        o.fontSize = st.size; o.fontWeight = WEIGHT[String(st.weight || '').toLowerCase().replace(/\s/g, '')];
+        if (!o.fontWeight) gap(at, 'font weight', `the text style's weight \`${st.weight}\` is no known weight name`);
         o.fontName = { family: st.family, style: st.weight };
         if (sb.fontFamily) bv.fontFamily = [sb.fontFamily];
         if (sb.fontSize) bv.fontSize = [sb.fontSize];
@@ -223,7 +246,7 @@ export function factsFromSnapshot({ pages: names = [], specs = [], tokens = {}, 
     o.componentPropertyReferences = refs;
     let kids = n.children;
     if (n.type === 'INSTANCE') {
-      const main = mainOf(n);
+      const main = mainOf(n, at);
       o.mainComponent = main;
       o.getMainComponentAsync = async () => main;
       if (n.overrides) o.overrides = n.overrides.map((x) => ({ overriddenFields: String(x).split(',') }));
@@ -232,14 +255,14 @@ export function factsFromSnapshot({ pages: names = [], specs = [], tokens = {}, 
     if (kids) {
       const seen = {};
       o.children = kids.map((c) => { const i = (seen[c.name] = (seen[c.name] || 0) + 1);
+        const step = c.name + (i > 1 ? `[${i}]` : ''), below = at + (at.endsWith('/') ? '' : '/') + step;
         // inside an instance a reference is its component's own, never this set's
-        return n.type === 'INSTANCE' ? convert(c, variant, [], null, here) : convert(c, variant, [...path, c.name + (i > 1 ? `[${i}]` : '')], links, here); });
+        return n.type === 'INSTANCE' ? convert(c, variant, [], null, here, below) : convert(c, variant, [...path, step], links, here, below); });
     }
     return o;
   };
 
   const pages = names.map((name) => ({ name, id: null, sets: [] }));
-  const unplaced = [];
   /*
    * What the store holds of each set: every layer path any variant draws (the scanner's own `at`, "/" for the
    * variant, "/Content/Label" below it, inside instances too), and each of those with a fill recorded as "<path>|fills".
@@ -257,7 +280,7 @@ export function factsFromSnapshot({ pages: names = [], specs = [], tokens = {}, 
     const defs = {};
     for (const [k, t] of Object.entries(s.props || {})) defs[k] = Array.isArray(t) ? { type: 'VARIANT', variantOptions: t, defaultValue: dv[k] } : { type: t };
     const nodes = vs.map((v) => {
-      const o = convert(v, v.name, [], s.links || {}, null);
+      const o = convert(v, v.name, [], s.links || {}, null, `${name} | ${v.name} | /`);
       o.findAll = (f) => { const out = []; const g = (x) => { for (const c of x.children || []) { if (f(c)) out.push(c); g(c); } }; g(o); return out; };   // the header's 2.
       return o;
     });
@@ -267,7 +290,7 @@ export function factsFromSnapshot({ pages: names = [], specs = [], tokens = {}, 
       ? { id: s.id, type: 'COMPONENT_SET', name, description: s.description || '', componentPropertyDefinitions: defs, linked, children: nodes }
       : Object.assign(nodes[0], { id: s.id, name, description: s.description || '', componentPropertyDefinitions: defs, linked });
     const page = pages.find((p) => p.name === s.page);
-    if (page) page.sets.push(node); else unplaced.push(name);
+    if (page) page.sets.push(node); else gap(name, 'page', `the page it is stored under, \`${s.page}\`, is not in the file's page list, so it is not scanned`);
   }
 
   // The file's own tokens, as the live scan counts them: what it owns, never what it uses from another library.
@@ -293,7 +316,8 @@ export function factsFromSnapshot({ pages: names = [], specs = [], tokens = {}, 
     textStyles: local(tokens.textStyles, 'textStyles').length,
     effectStyles: local(tokens.effects, 'effects').length,
   };
-  return { facts: { pages }, resolveVar, file, unseen: UNSEEN, held, unplaced };
+  return { facts: { pages }, resolveVar, file, unseen: UNSEEN, held,
+    unstated: { gaps: [...gaps.values()], assisted: Object.fromEntries(Object.entries(assisted).map(([k, l]) => [k, [...l]])) } };
 }
 
 /** The scanner's checkFacts, from this skill's own scanner: it returns it when `figma` is not in scope. */
@@ -305,15 +329,20 @@ export async function loadCheckFacts() {
 /**
  * The scan of a stored snapshot: checkFacts' own result over every set, plus
  * `unseen`, and with no finding under an unseen family (one there would be a
- * guess: an overlay read as unlocked because the store keeps no lock).
+ * guess: an overlay read as unlocked because the store keeps no lock): each one
+ * dropped is a gap of kind `check`, at `<component> | <row key>`.
  */
 export async function auditStored(input, T = {}, SCALES = {}) {
-  const { facts, resolveVar, file, unseen, held, unplaced } = factsFromSnapshot(input, T);
+  const { facts, resolveVar, file, unseen, held, unstated } = factsFromSnapshot(input, T);
   const checkFacts = await loadCheckFacts();
   const out = await checkFacts(facts, T, SCALES, [], resolveVar, file);
   const blind = (k) => unseen.some((p) => k === p || String(k).startsWith(p + '|'));
-  for (const e of out.audited) e.candidates = e.candidates.filter((c) => !blind(c.key));
-  return Object.assign(out, { unseen, held, unplaced });
+  for (const e of out.audited) e.candidates = e.candidates.filter((c) => {
+    if (!blind(c.key)) return true;
+    unstated.gaps.push({ at: `${e.set} | ${c.key}`, kind: 'check', why: 'the store does not keep what this check reads' });
+    return false;
+  });
+  return Object.assign(out, { unseen, held, unstated });
 }
 
 // run as a command only when it is the script itself (a test named test-from-snapshot.mjs ends the same way)

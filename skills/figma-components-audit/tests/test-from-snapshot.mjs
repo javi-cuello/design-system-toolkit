@@ -23,6 +23,36 @@ let out = await stored();
 expect("the stored slice raises only its one real finding", keys(out), ["_Label | properties|single-option|Size"]);
 expect("a stored run claims the families checkFacts ran", out.ran, ["naming", "structure", "properties", "metadata", "tokens", "accessibility", "states", "schema", "annotations"]);
 expect("and names the families it cannot see", out.unseen, UNSEEN);
+expect("and names each check it dropped, on the component it was dropped from", out.unstated.gaps.filter((g) => g.kind === "check").map((g) => g.at), ["Icon button | structure|overlay|State layer"]);
+// per fact: what one layer's store entry does not say is named at that layer, and nothing is written for it
+{ const fx = fresh(), v = fx.specs[0].variants[0], at = "Button | " + v.name + " | /";
+  v.fills = ["Opacity/loading"]; v.strokes = ["No/such", { type: "GRADIENT_LINEAR", stops: [] }, "IMAGE:FILL"];
+  fx.specs[2].page = "Elsewhere";
+  fx.specs[1].variants[0].children[0].props = { Size: "xl" };
+  const f = factsFromSnapshot(input(fx)), b = setOf(f.facts, "Button").children[0], said = f.unstated.gaps.map((g) => g.kind + " " + g.at);
+  expect("a bound paint whose colour the tokens do not hold is a gap, never black", [b.fills, b.strokes.map((p) => p.type)], [[{ type: "Opacity/loading", visible: true }], ["No/such", "GRADIENT_LINEAR", "IMAGE"]]);
+  expect("…named at its layer, a gradient or an image not", said.filter((x) => x.includes("colour")), ["fill colour " + at, "stroke colour " + at]);
+  expect("a component stored under a page the file does not list is a gap", said.filter((x) => x.startsWith("page ")), ["page " + (fx.specs[2].figmaName || fx.specs[2].name)]);
+  const i = setOf(f.facts, fx.specs[1].name).children[0].children[0];
+  expect("an instance whose values fit no stored variant is a gap, never the first variant", [said.filter((x) => x.startsWith("variant ")).length, i.children], [1, undefined]); }
+{ const fx = fresh(), v = fx.specs[0].variants[0]; v.effects = ["DROP_SHADOW:spread"];
+  v.children.push({ name: "Star", type: "INSTANCE", w: 1, h: 1, instanceOf: "Glyph / Star", instanceOfId: "x:1", instanceOfKey: "k" });
+  for (const s of fx.tokens.textStyles) s.weight = "Book";
+  const f = factsFromSnapshot(input(fx));
+  expect("a value taken by a rule is under assisted: a spread's size, another library's set name", [f.unstated.assisted["shadow spread"], f.unstated.assisted["set name"]], [["Button | " + v.name + " | /"], ["Glyph / Star"]]);
+  expect("another library's variant count, and a weight no name gives, are gaps", [...new Set(f.unstated.gaps.map((g) => g.kind))].sort(), ["font weight", "variant count"]); }
+{ const fx = fresh(), v = fx.specs[1].variants[0], placed = v.children[0], path = (fx.specs[1].figmaName || fx.specs[1].name) + " | " + v.name + " | /";
+  v.children.push({ ...placed, name: "Second" });
+  placed.props = v.children.at(-1).props = {};
+  const label = fx.specs.find((x) => x.id === placed.instanceOfId || (x.variants || []).some((y) => y.id === placed.instanceOfId));
+  label.variants.push({ ...label.variants[0], name: "Size=lg" });
+  const layers = [path + placed.name, path + "Second"];
+  expect("an instance that records no variant values takes the first one, marked at every layer that places it", factsFromSnapshot(input(fx)).unstated.assisted.variant, layers);
+  placed.props = v.children.at(-1).props = { Size: "xl" };
+  expect("…and one no variant fits is a gap at every layer that places it", factsFromSnapshot(input(fx)).unstated.gaps.filter((g) => g.kind === "variant").map((g) => g.at), layers); }
+{ const fx = fresh(), v = fx.specs[0].variants[0]; v.fills = "mixed";
+  const f = factsFromSnapshot(input(fx));
+  expect("paints the store calls only mixed are a gap, and no paint is written", [setOf(f.facts, "Button").children[0].fills, f.unstated.gaps.map((g) => g.kind)], [undefined, ["fill colour"]]); }
 
 // Rule 1: only COMPONENT variants
 const F = factsFromSnapshot(input(fresh()));

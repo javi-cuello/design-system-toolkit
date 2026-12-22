@@ -61,9 +61,9 @@ It walks every `Level token` under the table and reports, per cell:
 
 The frame-name check covers every frame whose direct child is a filled `Level 1`, `Level 2` or `Level 3-4`.
 
-It returns `{ cells, found, issues, measures }`. `measures.cells` and `measures.levelFrames` say how much it saw. A zero there is a probe that recognised nothing, not a clean table.
+It returns `{ cells, found, issues, unstated, measures }`. `measures.cells` and `measures.levelFrames` say how much it saw. A zero there is a probe that recognised nothing, not a clean table.
 
-**Always check that `issues` is empty.** For full coverage, compare `found` against the variable list. For a representative sample, confirm every intended row is bound correctly. Re-run the audit after any bulk edit: it is cheap and catches the most common regression.
+**Always check that `issues` and `unstated.gaps` are empty.** A gap is a swatch bound to a variable that does not resolve. For full coverage, compare `found` against the variable list. For a representative sample, confirm every intended row is bound correctly. Re-run the audit after any bulk edit: it is cheap and catches the most common regression.
 
 Whether a finding is a defect stays your call. Case T1 records a file whose pills are bound to a neutral token on purpose, against the pill rule, as an open question.
 

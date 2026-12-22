@@ -48,12 +48,16 @@
         ]
       }
     ],
-    "broken": [
-      {
-        "variant": "Size=Small, Disabled=False, State=Rest",
-        "instance": "Ghost"
-      }
-    ],
+    "unstated": {
+      "gaps": [
+        {
+          "at": "Size=Small, Disabled=False, State=Rest::Ghost",
+          "kind": "nested instance",
+          "why": "main component does not exist"
+        }
+      ],
+      "assisted": {}
+    },
     "properties": [
       {
         "name": "Size",
@@ -126,7 +130,10 @@
         "inEvery": true
       }
     ],
-    "broken": [],
+    "unstated": {
+      "gaps": [],
+      "assisted": {}
+    },
     "properties": []
   },
   {

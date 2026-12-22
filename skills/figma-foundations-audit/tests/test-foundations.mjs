@@ -248,7 +248,7 @@ const snap = {
   ],
 };
 const ST = { sectionHeader: "^\u2756 [A-Z][A-Z &]*$", excludeSections: ["\u2756 DEPRECATED"] };
-const { facts, unread } = factsFromSnapshot(snap, ST);
+const { facts, unstated } = factsFromSnapshot(snap, ST);
 expect("every page in the file's order, components keyed to their page",
   [facts.pages.length, facts.components.map((c) => c.name).join()],
   [6, "Text input,Icon,Glyph,Old thing"]);
@@ -257,7 +257,7 @@ expect("a section the project excludes puts its components out of scope",
 expect("a direct child gets its parent; a child of a child does not get the grandparent",
   [facts.components.find((c) => c.name === "Icon").parents, facts.components.find((c) => c.name === "Glyph").parents],
   [["Text input"], []]);
-expect("a page no component reaches is named, not silently clean", unread, ["Cover", "\u2756 INPUTS", "\u2756 DEPRECATED"]);
+expect("a page no component reaches is named, not silently clean", unstated.gaps.map((g) => g.kind + " " + g.at), ["page Cover", "page \u2756 INPUTS", "page \u2756 DEPRECATED"]);
 
 // The store namespaces a component whose name does not start with its page's:
 // `cursor` on the Graphic page is stored `Graphic/cursor`. Read as the name,
@@ -269,8 +269,15 @@ const ns = factsFromSnapshot({ pages: ["\u2756 Graphic"], specs: [
   { name: "Tag", id: "7:7", page: "\u2756 Graphic", variants: [] },
 ] }, {});
 expect("figmaName settles it; without one the prefix is stripped and the name is flagged unsettled",
-  [ns.facts.components.map((c) => c.name).join(), ns.unsettled],
-  ["cursor,earth,Tag", ["Graphic/earth"]]);
+  [ns.facts.components.map((c) => c.name).join(), ns.unstated.assisted],
+  ["cursor,earth,Tag", { name: ["Graphic/earth"] }]);
+const two = factsFromSnapshot({ pages: ["A"], specs: [
+  { name: "Badge", id: "9:1", page: "A", variants: [] }, { name: "Badge", id: "9:2", page: "A", variants: [] },
+  { name: "Card", id: "9:3", page: "A", variants: [{ name: "Default", type: "COMPONENT", children: [inst("Mark", "Badge / Size=1"), inst("Lost", null)] }] },
+] }, {});
+expect("a placed part whose component cannot be told is a gap, never a parent credited to one of two",
+  [two.unstated.gaps.map((g) => g.kind + " " + g.at), two.facts.components.flatMap((c) => c.parents)],
+  [["parent Card > Badge", "parent Card > Lost"], []]);
 expect("neither reaches the rules as a bare slash",
   texts(checkFacts(ns.facts, { groupSeparator: " / " })).filter((t) => t.includes("bare")), []);
 

@@ -62,25 +62,28 @@ globalThis.__PT_FACTORY = function () {
   // A broken instance layer can throw "does not exist" on any read of its
   // children, name or parent, and one throw used to end a whole audit. Every
   // read of an arbitrary node goes through `safe`; what it cannot read it
-  // skips and counts, and the public calls return the count as `unreadable`.
+  // skips and names, by layer id, in the public calls' `unstated.gaps`
+  // (toolkit-standard §D 15).
   // Only "does not exist" is caught: any other error is a fault in this script
-  // or in Figma, and swallowing it would count a healthy node as unreadable.
-  let unreadable = 0;
+  // or in Figma, and swallowing it would name a healthy node as unreadable.
+  let unread = new Map();
+  const skip = (n, kind, e) => { unread.set(kind + ' ' + n.id, { at: n.id, kind, why: String(e && e.message || e) }); };
+  const unstated = () => ({ gaps: [...unread.values()], assisted: {} });
   const GONE = /does not exist/;
   const gone = e => GONE.test(String(e && e.message || e));
-  const safe = (fn, fallback) => { try { return fn(); } catch (e) { if (!gone(e)) throw e; unreadable++; return fallback; } };
-  const kids = n => safe(() => ('children' in n ? n.children : []), []);
+  const safe = (n, fn, fallback) => { try { return fn(); } catch (e) { if (!gone(e)) throw e; skip(n, 'layer', e); return fallback; } };
+  const kids = n => safe(n, () => ('children' in n ? n.children : []), []);
   // Figma's own findAll throws as a whole when its traversal meets such a
   // layer, so the fallback is a walk that skips it.
   const walkAll = (node, test) => {
     const out = [];
-    const step = (n) => { for (const c of kids(n)) { if (safe(() => test(c), false)) out.push(c); step(c); } };
+    const step = (n) => { for (const c of kids(n)) { if (safe(c, () => test(c), false)) out.push(c); step(c); } };
     step(node);
     return out;
   };
   const descendants = (node, test) => {
     if (typeof node.findAll !== 'function') return [];
-    try { return node.findAll(n => safe(() => test(n), false)); }
+    try { return node.findAll(n => safe(n, () => test(n), false)); }
     catch (e) { if (!gone(e)) throw e; return walkAll(node, test); }
   };
   const firstSlot = (node, slotName) =>
@@ -91,7 +94,7 @@ globalThis.__PT_FACTORY = function () {
   // slot of the name is the rows slot before one holding something else.
   const rowsSlot = (table, cfg) => {
     const named = descendants(table, n => n.type === 'SLOT' && n.name === cfg.rowsSlotName);
-    return named.find(sl => kids(sl).some(r => safe(() => r.type, null) === 'INSTANCE' && cellsOf(r, cfg.cellTextProp).length))
+    return named.find(sl => kids(sl).some(r => safe(r, () => r.type, null) === 'INSTANCE' && cellsOf(r, cfg.cellTextProp).length))
       || named.find(sl => !kids(sl).length) || named[0];
   };
 
@@ -100,9 +103,9 @@ globalThis.__PT_FACTORY = function () {
   const componentsOn = (page) => {
     const out = [];
     const walk = (n) => {
-      const type = safe(() => n.type, null);
+      const type = safe(n, () => n.type, null);
       if (type === 'COMPONENT_SET') { out.push(n); return; }
-      if (type === 'COMPONENT' && safe(() => !n.parent || n.parent.type !== 'COMPONENT_SET', false)) { out.push(n); return; }
+      if (type === 'COMPONENT' && safe(n, () => !n.parent || n.parent.type !== 'COMPONENT_SET', false)) { out.push(n); return; }
       kids(n).forEach(walk);
     };
     walk(page);
@@ -122,7 +125,7 @@ globalThis.__PT_FACTORY = function () {
       textPropName ? pid(n, textPropName)
                    : Object.values(n.componentProperties || {}).filter(p => p.type === 'TEXT').length === 1
     ));
-    const inside = (node, ancestor) => safe(() => {
+    const inside = (node, ancestor) => safe(node, () => {
       for (let p = node.parent; p; p = p.parent) if (p === ancestor) return true;
       return false;
     }, false);
@@ -309,7 +312,7 @@ globalThis.__PT_FACTORY = function () {
 
   const tablesOn = (page, cfg) => {
     let found;
-    try { found = page.findAllWithCriteria({ types: ['INSTANCE'] }).filter(n => safe(() => n.name === cfg.tableName, false)); }
+    try { found = page.findAllWithCriteria({ types: ['INSTANCE'] }).filter(n => safe(n, () => n.name === cfg.tableName, false)); }
     catch (e) { if (!gone(e)) throw e; found = descendants(page, n => n.type === 'INSTANCE' && n.name === cfg.tableName); }
     // No shape-based fallback here on purpose. If the named table is absent the
     // page is skipped. Matching "anything table-shaped" would sooner or later
@@ -367,9 +370,9 @@ globalThis.__PT_FACTORY = function () {
       const per = Math.max(20, Math.floor(cap / Math.max(1, variants.length)));
       const insts = [];
       for (const v of variants) insts.push(...descendants(v, n => n.type === 'INSTANCE').slice(0, per));
-      // a main that "does not exist" is a broken instance, counted; any
+      // a main that "does not exist" is a broken instance, named; any
       // other error ends the audit (it used to read as "no main component")
-      const mains = await Promise.all(insts.map(i => i.getMainComponentAsync().catch(e => { if (!gone(e)) throw e; unreadable++; return null; })));
+      const mains = await Promise.all(insts.map(i => i.getMainComponentAsync().catch(e => { if (!gone(e)) throw e; skip(i, 'main component', e); return null; })));
       for (const m of mains) {
         if (!m) continue;
         const holder = m.parent && m.parent.type === 'COMPONENT_SET' ? m.parent : m;
@@ -565,6 +568,7 @@ globalThis.__PT_FACTORY = function () {
   PT.plan = async (pageName) => {
     const cfg = PT.config();
     if (!cfg) return { error: 'Run PT.profile() first.' };
+    unread = new Map();
     const prep = await preparePage(pageName, cfg);
     if (prep.skipped) return prep;
     // A component with no rows loaded is not drawn from the file instead: the page waits for its rows
@@ -575,6 +579,7 @@ globalThis.__PT_FACTORY = function () {
       page: pageName,
       primaryGuessed: prep.primaryGuessed,
       containmentScanned: prep.containmentScanned,
+      unstated: unstated(),
       tables: prep.comps.map((comp, i) => ({
         component: comp.name,
         subcomponent: prep.isSub(comp, i),
@@ -586,7 +591,7 @@ globalThis.__PT_FACTORY = function () {
   PT.applyPage = async (pageName) => {
     const cfg = PT.config();
     if (!cfg) return { error: 'Run PT.profile() first.' };
-    unreadable = 0;
+    unread = new Map();
     const prep = await preparePage(pageName, cfg);
     if (prep.skipped) return prep;
     // A component with no rows loaded is not drawn from the file instead: the page waits for its rows
@@ -639,7 +644,7 @@ globalThis.__PT_FACTORY = function () {
         notes: rows.filter(r => r.values[3] !== '-').map(r => r.values[0] + ': ' + r.values[3])
       });
     }
-    return { page: pageName, primaryGuessed: prep.primaryGuessed, containmentScanned: prep.containmentScanned, tables: report, unreadable };
+    return { page: pageName, primaryGuessed: prep.primaryGuessed, containmentScanned: prep.containmentScanned, tables: report, unstated: unstated() };
   };
 
   // Resumable so a long file can't be lost to an execution timeout.
@@ -685,7 +690,7 @@ globalThis.__PT_FACTORY = function () {
   PT.audit = async (opts = {}) => {
     const cfg = PT.config();
     if (!cfg) return { error: 'Run PT.profile() first.' };
-    unreadable = 0;
+    unread = new Map();
     const problems = [], orderDisagreements = [], labelsUnchecked = [];
     let pages = 0, tables = 0, rows = 0;
 
@@ -718,7 +723,7 @@ globalThis.__PT_FACTORY = function () {
         problems.push(page.name + ': ' + found.length + ' tables vs ' + comps.length + ' components');
       }
       for (const t of found) {
-        const titleNode = kids(t).find(c => safe(() => c.name === cfg.titleNodeName, false));
+        const titleNode = kids(t).find(c => safe(c, () => c.name === cfg.titleNodeName, false));
         const tk = titleNode && pid(titleNode, cfg.titleTextProp);
         const title = tk ? titleNode.componentProperties[tk].value : null;
         if (!title) problems.push(page.name + ': table with no title');
@@ -753,7 +758,7 @@ globalThis.__PT_FACTORY = function () {
         }
       }
     }
-    return opts.labels ? { pages, tables, rows, problems, orderDisagreements, labelsUnchecked, unreadable } : { pages, tables, rows, problems, orderDisagreements, unreadable };
+    return opts.labels ? { pages, tables, rows, problems, orderDisagreements, labelsUnchecked, unstated: unstated() } : { pages, tables, rows, problems, orderDisagreements, unstated: unstated() };
   };
 
   globalThis.PT = PT;

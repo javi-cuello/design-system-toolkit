@@ -1,5 +1,6 @@
 # Changelog — figma-components-audit
 
+- 2.73.0 (2026-12-22): a stored run names each fact the store lacks, by layer, in `unstated` (toolkit-standard §D 15), in place of `unplaced`. An unknown colour is no longer read as black, an unmatched instance as the first variant, or an unknown weight as 400.
 - 2.72.1 (2026-12-22): a part of a text with no text style, bound to a type variable of another library, is named too.
 - 2.72.0 (2026-12-22): the finder names every variable and text style a drawn layer takes from another library, or the file itself: a text's colours, a width, an effect, a gradient's stop, each part of a text styled in parts.
 - 2.71.2 (2026-12-22): a raw minimum or maximum size on no step of the sizing scale is advised a size primitive of its own value, never the nearest step (report 8d562202). A hidden only child its sibling variants wire is one finding.

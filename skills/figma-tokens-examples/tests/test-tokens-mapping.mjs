@@ -135,6 +135,10 @@ await check("the audit finds a bound pill, a Text cell whose layer is named A, a
   assert.equal(r.issues.length, 4);
 });
 
+await check("a swatch bound to a variable that does not resolve is a gap, not a fault", async () => {
+  const r = await auditTable({ name: "Table", type: "FRAME", children: [built("4:2", "Frame", "v:bg")] }, { ...deps, getVariableById: async () => null });
+  assert.deepEqual([r.unstated.gaps.map((g) => [g.at, g.kind]), r.issues], [[["4:2", "variable"]], []]);
+});
 await check("a Stroke cell whose Sample keeps fills is reported", async () => {
   const n = built("4:1", "Stroke", "v:st");
   sampleOf(n).fills = [solid()];
@@ -156,6 +160,12 @@ await check("a cell that throws is an issue, and the batch goes on", async () =>
   assert.equal(r.done, 1);
   assert.deepEqual(r.issues.map((i) => i.id + " " + i.problem.split(":")[0]),
     ["5:2 write failed", "5:3 write failed", "5:4 not a Level token instance"]);
+});
+await check("a cell whose variable is not found is a gap: nothing written, not counted done", async () => {
+  const n = levelToken("5:5", "Frame"), before = JSON.stringify(n.componentProperties);
+  const r = await writeCells([{ id: "5:5", content: "Frame", variable: "Colour/No/such" }], async () => n, async () => null, deps);
+  assert.deepEqual([r.done, r.issues, r.unstated.gaps.map((g) => g.kind + " " + g.at)], [0, [], ["variable 5:5"]]);
+  assert.equal(JSON.stringify(n.componentProperties), before);
 });
 
 // ---- rowsFor / rows mode (T8) --------------------------------------------
@@ -192,7 +202,7 @@ await check("rowsFor names what it cannot place: a wrong shape, a duplicate, a m
   assert.ok(problems.some((p) => /3 segments/.test(p)), "shape");
   assert.ok(problems.some((p) => /listed twice/.test(p)), "duplicate");
   assert.ok(problems.some((p) => /spans Background, Text/.test(p)), "mixed");
-  assert.match(rowsFor(["Colour/Shadow/Neutral/soft"]).issues[0].problem, /no Content variant for "Shadow"/);
+  assert.match(rowsFor(["Colour/Shadow/Neutral/soft"]).unstated.gaps[0].why, /no Content variant for "Shadow"/);
 });
 await check("rows mode in Figma marks a name that resolves to nothing as [check-token] (T3)", async () => {
   const figma = {
@@ -200,7 +210,7 @@ await check("rows mode in Figma marks a name that resolves to nothing as [check-
     currentPage: { findAll: () => [{ fills: [solid("v:2")] }] },
   };
   const r = await new AsyncFunction("figma", `const MODE = "rows"; const SAMPLE = ${JSON.stringify(SAMPLE.slice(0, 3))};\n` + src)(figma);
-  assert.deepEqual(r.issues.map((i) => i.variable + " " + i.problem.split(" ")[0]), [SAMPLE[2] + " [check-token]"]);
+  assert.deepEqual(r.unstated.gaps.map((g) => g.at + " " + g.why.split(" ")[0]), [SAMPLE[2] + " [check-token]"]);
   assert.equal(r.rows.length, 3, "a name bound on the page resolves as well as a local one");
 });
 

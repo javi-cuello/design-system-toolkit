@@ -86,12 +86,12 @@ Send it with `CONFIG.ids` set to the full-tier subjects. Save the result as JSON
 | `parts` | The instances the subject places itself, each named by its main (or the main's set) |
 | `properties` | The interface, with Figma's `#id` suffixes stripped |
 | `sizes` | Each variant's width and height: a number where the side is fixed, `hug` where it grows |
-| `broken` | Nested instances whose main does not exist or resolves to null (the latter with a `reason`) |
+| `unstated` | What Figma would not say. `gaps` (`at`, `kind`, `why`) names each nested instance with no main, at `<variant>::<instance>`. It also names a set whose definitions Figma refused |
 | `description` | The existing description as typed, read through the same fallback as `enumerate.js` and `verify.js` |
 
 A part is marked `inEvery`, or lists the `variants` it appears in. It names the booleans that show or hide it (`toggledBy`) and the swap props bound to it (`swappedBy`).
 
-`parts` never holds an instance inside a nested instance. That belongs to the nested component's composition, and its broken mains are that component's to report. A `broken` instance is reported, never ending the call and never vanishing.
+`parts` never holds an instance inside a nested instance. That belongs to the nested component's composition, and its broken mains are that component's to report. An instance in `unstated.gaps` is reported, never ending the call and never vanishing.
 
 The counts are the point. A part present in every variant is unconditional. One present in a subset is revealed by an axis or boolean, and Composition says so ("revealed by the `<Boolean>` prop"). Deduping by instance name alone loses this.
 
@@ -147,7 +147,11 @@ An axis that switches a side between fixed and growing gets a generated line giv
 
 For a virtual set, paste the one entry into every member, and write the purpose paragraph for the group.
 
-The `gaps` list names what the source could not settle. Examples are what a boolean with no nested component shows, runtime behaviour the code owns, and which variants show a part no axis condition selects. Write one line for each. An Accessibility gap asks for a `Component kinds` row, or names a KB gap (SKILL.md step 5). A gap that names a defect (a single-option axis, a broken instance) goes in the report, and stays out of the description.
+`unstated.gaps` names what the source could not settle, each at the layer or prop it is about. Examples are what a boolean with no nested component shows, and which variants show a part no axis condition selects. Write one line for each. An Accessibility gap asks for a `Component kinds` row, or names a KB gap (SKILL.md step 5). A broken instance goes in the report, and stays out of the description.
+
+`unstated.assisted` names each value a rule chose. A `part` is the KB part taken where the kind has several and the context document records none. A `WCAG level` is a target that names no level, so the lines cite AA. Check each one, and name it in the report.
+
+`prompts` lists what is yours to write or report. It asks for runtime behaviour the code owns and a virtual set's purpose paragraph. It also names an axis with one option, a defect for the report.
 
 The generated lines are English. For another language, write both lists by hand.
 

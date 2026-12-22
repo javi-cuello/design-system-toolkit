@@ -19,6 +19,7 @@ const subjects = json('sections-composition.json');
 const settings = settingsFrom(json('sections-settings.json'));
 
 let n = 0;
+const said = (r) => r.unstated.gaps.map((g) => g.at + ' | ' + g.why);
 const ok = (name, cond) => { n++; assert.ok(cond, name); console.log('ok', name); };
 
 const cli = execFileSync('node', [join(HERE, '../scripts/sections.mjs'), '--composition', FIX('sections-composition.json'), '--settings', FIX('sections-settings.json')], { encoding: 'utf8' });
@@ -37,11 +38,11 @@ ok('sections: neither the state nor the disabled axis gets an "offers" line',
 ok('sections: a part one axis value selects exactly is said as that condition',
   g.composition.includes('Contains `Spinner` where `Size` is `Large`'));
 ok('sections: a part no condition selects keeps its count and names the gap',
-  g.composition.includes('Contains `Badge` in 3 of 8 variants') && g.gaps.some((x) => x.includes('which variants show `Badge`')));
+  g.composition.includes('Contains `Badge` in 3 of 8 variants') && said(g).some((x) => x.includes('which variants show `Badge`')));
 ok('sections: a single-option axis is a reported defect, never an "offers" line',
-  !g.behaviour.some((l) => l.includes('`Theme`')) && g.gaps.some((x) => x.includes('`Theme` axis has one option')));
+  !g.behaviour.some((l) => l.includes('`Theme`')) && g.prompts.some((x) => x.includes('`Theme` axis has one option')));
 ok('sections: a broken nested instance is a gap, never a Composition line',
-  !g.composition.some((l) => l.includes('Ghost')) && g.gaps.some((x) => x.includes('`Ghost`')));
+  !g.composition.some((l) => l.includes('Ghost')) && said(g).some((x) => x.startsWith('Size=Small, Disabled=False, State=Rest::Ghost | ')));
 
 // Same input, same output: the part order composition.js happens to return does not move a line.
 const shuffled = Object.assign({}, button, { parts: button.parts.slice().reverse() });
@@ -54,7 +55,7 @@ ok('sections: (negative) a language the lines are not written in is refused, not
 
 const bare = sections(button, {});
 ok('sections: with no settings the state line is not guessed, and the gap says so',
-  !bare.behaviour.some((l) => l.startsWith('Interactive states')) && bare.gaps.some((x) => x.startsWith('no stateAxis setting')));
+  !bare.behaviour.some((l) => l.startsWith('Interactive states')) && said(bare).some((x) => x.includes('no stateAxis setting')));
 
 ok('sections: a component with no axes has no Behaviour list and no Behaviour heading', !sections(card, settings).markdown.includes('## Behaviour'));
 
@@ -65,19 +66,19 @@ const reworded = written.replace('Contains `Spinner` where `Size` is `Large`', '
 ok('check: (negative) a reworded generated line is named', JSON.stringify(check(reworded, g)) === JSON.stringify(['Composition: Contains `Spinner` where `Size` is `Large`']));
 
 // a live run (2026-10-30): one part swapped by two props read "the `Icon (20)` and `Icon (16)` prop"
-const two = sections({ id: '1:1', name: 'X', variantCount: 1, variantNames: ['V=a'], broken: false, properties: [], parts: [{ name: 'house', inEvery: true, swappedBy: ['Icon (20)', 'Icon (16)'] }] }, settings);
+const two = sections({ id: '1:1', name: 'X', variantCount: 1, variantNames: ['V=a'], properties: [], parts: [{ name: 'house', inEvery: true, swappedBy: ['Icon (20)', 'Icon (16)'] }] }, settings);
 ok('a part swapped by two props names them as props', two.composition.some((l) => /^The `Icon \(20\)` and `Icon \(16\)` props swap a nested instance$/.test(l)));
 
 // report 142e3795: a swap prop's default is only its default (often another library's component, which verify.js
 // cannot know): 'Contains `Search`, swapped through the `Illustration` prop' cited it as a part
-const swapped = sections({ id: '1:1', name: 'Empty state', variantCount: 2, variantNames: ['Size=S', 'Size=L'], broken: false,
+const swapped = sections({ id: '1:1', name: 'Empty state', variantCount: 2, variantNames: ['Size=S', 'Size=L'],
   properties: [{ name: 'Size', type: 'VARIANT', options: ['S', 'L'] }, { name: 'Show art', type: 'BOOLEAN' }, { name: 'Illustration', type: 'INSTANCE_SWAP' }],
   parts: [{ name: 'Search', inEvery: true, toggledBy: ['Show art'], swappedBy: ['Illustration'] }, { name: 'Title', inEvery: true, toggledBy: ['Show art'] }] }, settings);
 ok('a swap-bound part is said as what its prop swaps, never by its default\'s name',
   JSON.stringify(swapped.composition) === JSON.stringify(['The `Illustration` prop swaps a nested instance, revealed by the `Show art` prop', 'Contains `Title`, revealed by the `Show art` prop']) && !/`Search`/.test(swapped.markdown));
 ok('…and a boolean that shows it names the swap prop\'s instance', swapped.behaviour.includes('The `Show art` boolean shows or hides the `Illustration` prop\'s instance and `Title`'));
 // review: the order follows what is said, not the default's hidden name, and one prop over two defaults is one line
-const twoDefaults = (defaults) => sections({ id: '1:1', name: 'Row', variantCount: 1, variantNames: ['V=a'], broken: false,
+const twoDefaults = (defaults) => sections({ id: '1:1', name: 'Row', variantCount: 1, variantNames: ['V=a'],
   properties: [{ name: 'Show', type: 'BOOLEAN' }, { name: 'Icon', type: 'INSTANCE_SWAP' }],
   parts: [...defaults.map((d) => ({ name: d, inEvery: true, toggledBy: ['Show'], swappedBy: ['Icon'] })), { name: 'Label', inEvery: true, toggledBy: ['Show'] }] }, settings);
 const az = twoDefaults(['Apple', 'Zebra']), z = twoDefaults(['Zebra']);
@@ -100,7 +101,7 @@ ok('check: (negative) a subject missing from the descriptions file is reported m
 rmSync(tmp, { recursive: true, force: true });
 
 // A virtual set (step 2c): the members' lines as one union, a line only some have saying which subpart.
-const barSubject = (id, name, props, parts) => ({ id, name, variantCount: 1, variantNames: ['Size=M'], broken: [], properties: props, parts });
+const barSubject = (id, name, props, parts) => ({ id, name, variantCount: 1, variantNames: ['Size=M'], properties: props, parts });
 const barA = barSubject('8:1', 'Top bar / Default', [{ name: 'Back', type: 'BOOLEAN' }], [{ name: 'Title', inEvery: true }, { name: 'Back button', inEvery: true, toggledBy: ['Back'] }]);
 const barB = barSubject('8:2', 'Top bar / Main', [], [{ name: 'Title', inEvery: true }]);
 const solo = barSubject('8:3', 'Lone / One', [], []);
@@ -111,7 +112,11 @@ ok('virtual sets: a line every member has stands as it is', u.composition.includ
 ok('virtual sets: a line one member has says which subpart, and no axis is claimed for the set',
   u.behaviour.includes('The `Back` boolean shows or hides `Back button` (in the `Default` subpart)') && u.composition.includes('Contains `Back button`, revealed by the `Back` prop (in the `Default` subpart)'));
 ok('virtual sets: one entry for the group, every member\'s id beside it, and the purpose paragraph named as the writer\'s',
-  u.name === 'Top bar' && JSON.stringify(u.ids) === '["8:1","8:2"]' && u.gaps.some((x) => /opens with the group/.test(x)));
+  u.name === 'Top bar' && JSON.stringify(u.ids) === '["8:1","8:2"]' && u.prompts.some((x) => /opens with the group/.test(x)));
+const lost = (x, at) => ({ ...x, unstated: { gaps: [{ at, kind: 'nested instance', why: 'gone' }], assisted: {} } });
+const gapsOf = (a, b) => union([lost(barA, a), lost(barB, b)].map((x) => sections(x, settings)), ' / ').unstated.gaps.filter((x) => x.kind === 'nested instance').map((x) => x.at);
+ok('virtual sets: a gap every member has is said once, and one a member has names its subpart',
+  JSON.stringify(gapsOf('V::Ghost', 'V::Ghost')) === '["V::Ghost"]' && JSON.stringify(gapsOf('V::A', 'V::B')) === '["Default: V::A","Main: V::B"]');
 const tmp2 = mkdtempSync(join(tmpdir(), 'sections-'));
 const comp = join(tmp2, 'composition.json'), desc = join(tmp2, 'descriptions.json');
 writeFileSync(comp, JSON.stringify([barA, barB]));
@@ -123,7 +128,7 @@ ok('virtual sets: --check holds every member to the union; one written from its 
 rmSync(tmp2, { recursive: true, force: true });
 // A screen template (2026-11-10, a project's Screen): the size its axis decides, and the reference
 // screens the snapshot records, generated so neither is a hand copy that goes stale on a rename.
-const shell = { id: '9:1', name: 'Screen', variantCount: 2, variantNames: ['Fixed height=True', 'Fixed height=False'], broken: [],
+const shell = { id: '9:1', name: 'Screen', variantCount: 2, variantNames: ['Fixed height=True', 'Fixed height=False'],
   properties: [{ name: 'Fixed height', type: 'VARIANT', options: ['True', 'False'] }, { name: 'Content slot', type: 'SLOT' }],
   sizes: { 'Fixed height=True': { w: 1440, h: 900 }, 'Fixed height=False': { w: 1440, h: 'hug' } }, parts: [{ name: 'App header', inEvery: true }] };
 const recipes = { templates: [{ component: 'Components/Screen', names: ['<Screens> 1-1 - Table', '<Screens> 3-1 - Settings'] }] };
@@ -138,7 +143,7 @@ ok('templates: (negative) with no recipe, or none built on it, there is no Usage
 const twin = { templates: [{ component: 'Desktop/Screen', names: ['A'] }, { component: 'Mobile/Screen', names: ['B'] }] };
 const tw = sections(shell, Object.assign({}, settings, { recipes: twin }));
 ok('templates: two templates ending in the name give no Usage line and a gap; an exact name wins over a path',
-  tw.usage.length === 0 && tw.gaps.some((x) => x.startsWith('Usage: which reference screens'))
+  tw.usage.length === 0 && said(tw).some((x) => x.includes('which reference screens'))
   && sections(shell, Object.assign({}, settings, { recipes: { templates: [{ component: 'Old/Screen', names: ['A'] }, { component: 'Screen', names: ['B'] }] } })).usage[0].endsWith('`B`'));
 const shellMd = 'The shell.\n\n' + sh.markdown + '\n- Put only the page body in `Content slot`';
 ok('check: the generated Usage line is held like the others, and the writer\'s lines beside it pass', check(shellMd, sh).length === 0 && check(shellMd.replace('closest to the new one', 'nearest'), sh).length === 1);

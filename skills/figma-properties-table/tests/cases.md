@@ -1,4 +1,6 @@
-# Eval cases — figma-properties-table (v1.15.4)
+# Eval cases — figma-properties-table (v1.16.0)
+
+**Walked: 2026-12-22 for 1.16.0** — the broken-layer case changed: `node tests/test-properties-table.js` 55 passed; the layer's gap and the main component's are each red with the line removed.
 
 **Walked: 2026-12-02 for 1.15.4** — skill-standard §A clause L: every case read against the reworded lines (the mode, not the host); a case naming one host records where it ran, and still holds.
 
@@ -109,13 +111,13 @@ Walked live: 2026-09-11 — Project A's web library, 54 pages and 87 tables.
 
 ## A7 · One broken instance layer does not end the audit — WALKED 2026-10-02
 Fixture: a page holding a documented component, its properties table, and an instance layer whose `children`, `name` and `parent` all throw "does not exist" — one web library has one, three instances deep and reached through 20 instances, found while filling a modal's tables. Figma's own `findAll` throws as a whole on meeting it.
-Assert: `PT.audit()` returns; `unreadable` counts what it skipped; the table beside the layer is still read and its title still matched to the component. `PT.applyPage()` returns the same count.
-Assert also: only "does not exist" is caught. A node read failing any other way ends `PT.audit()` instead of being counted as unreadable (review S13, the over-catch found in figma-component-descriptions 1.10.2, present here too).
+Assert: `PT.audit()` returns; `unstated.gaps` names what it skipped, once each, by layer id; the table beside the layer is still read and its title still matched to the component. `PT.applyPage()` returns the same list.
+Assert also: only "does not exist" is caught. A node read failing any other way ends `PT.audit()` instead of reading as a gap (review S13, the over-catch found in figma-component-descriptions 1.10.2, present here too).
 Assert also: each of the three fallbacks from Figma's own search to the walk (a node's `findAll`, the slot scan, the table lookup) rethrows a search failing any other way than "does not exist" — widening any one of them alone fails its assertion (round 4).
-Assert also: in the containment scan, a main that cannot be read ends `PT.plan()` unless the error is "does not exist", which is counted as unreadable — the scan caught every error as "no main component" until 1.3.4 (round 4).
+Assert also: in the containment scan, a main that cannot be read ends `PT.plan()` unless the error is "does not exist", which is a gap of kind `main component` — the scan caught every error as "no main component" until 1.3.4 (round 4).
 Assert the negative: 1.3.1's script throws on the same fixture with the live message; 1.3.2's returns on the other error, counting it as unreadable.
 
-Runs: node tests/test-properties-table.js — "a broken instance layer does not end PT.audit", "the skipped layer is counted as unreadable", "the table beside it is still read and its title still matched", "any other error in a node read ends PT.audit rather than counting as unreadable", "a main that cannot be read for any reason but \"does not exist\" ends PT.plan", "and a main that does not exist is skipped", "a page search failing any other way than \"does not exist\" ends PT.audit (tablesOn)", "and PT.detect (the slot scan)", "and a node search (descendants)"
+Runs: node tests/test-properties-table.js — "a broken instance layer does not end PT.audit", "the skipped layer is named once in unstated.gaps, by its id", "the table beside it is still read and its title still matched", "any other error in a node read ends PT.audit rather than reading as a gap", "a main that cannot be read for any reason but \"does not exist\" ends PT.plan", "and a main that does not exist is skipped", "a page search failing any other way than \"does not exist\" ends PT.audit (tablesOn)", "and PT.detect (the slot scan)", "and a node search (descendants)"
 
 ## A8 · A leading status marker stays out of the title — WALKED 2026-10-07
 Fixture: a page whose component is named `🚧 Badge`, with its properties table.

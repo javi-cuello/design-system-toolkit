@@ -10,7 +10,7 @@ How to read what `plan()`, `applyPage()` and `audit()` return, and what the skil
 | `containmentScanned: false` | `plan()`, `applyPage()` | The containment scan ran out of budget; matters only on a page with several components |
 | `problems` | `audit()` | Should be empty: missing and stale rows, titles, and labels with `{ labels: true }` |
 | `orderDisagreements` | `audit()` | Usually not empty, and not errors: a hygiene finding about the component |
-| `unreadable` | `audit()`, `applyPage()` | Broken layers skipped because Figma said they do not exist |
+| `unstated.gaps` | `audit()`, `plan()`, `applyPage()` | Broken layers skipped because Figma said they do not exist, each by its id (`at`), its `kind` and Figma's own words (`why`) |
 
 `primaryGuessed` is usually right. It also catches a page name and component name that have drifted apart, which is worth fixing at the source.
 
@@ -18,7 +18,7 @@ How to read what `plan()`, `applyPage()` and `audit()` return, and what the skil
 
 `orderDisagreements` is the one live read left, and never table content. Each means a component's stored option order and its variant grid have drifted apart. That normally points at untidy arrangement in the set.
 
-`unreadable` counts only "does not exist" errors. Any other error ends the call, because counting it would let a fault in the script read as a clean audit.
+`unstated.gaps` holds only "does not exist" errors. Any other error ends the call, because listing it would let a fault in the script read as a clean audit.
 
 Also surface to the person any note that reads oddly, and any component whose mirrored defaults look wrong. Both are findings about components, not about tables.
 

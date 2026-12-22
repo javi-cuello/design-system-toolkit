@@ -1,4 +1,6 @@
-# Eval cases — figma-foundations-audit (v1.34.1)
+# Eval cases — figma-foundations-audit (v1.37.0)
+
+**Walked: 2026-12-22 for 1.37.0** — the stored run's gaps: `node tests/test-foundations.mjs` 113 of 113; each is red with its line removed.
 
 **Walked: 2026-12-14 for 1.34.1** — the scan's one catch only, behaviour unchanged: node tests/test-foundations.mjs 110 of 110.
 

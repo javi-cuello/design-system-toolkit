@@ -5,7 +5,7 @@ description: Builds, extends, or repairs the "Tokens mapping" example tables on 
 
 # Figma Tokens Examples
 
-**Version 1.6.1** — history in CHANGELOG.md.
+**Version 1.7.0** — history in CHANGELOG.md.
 
 This skill builds, extends or repairs the "Tokens mapping" example tables on a Figma page. Each table shows how the design system's Role, Type, Emphasis and State taxonomy maps onto real colour variables. The tables are examples, not a mirror of every variable: a representative set of rows is usually enough. A script lays out the rows, binds the swatches and audits the result; the agent chooses the sample and clones the frames. Use it to build or fix a mapping table, add a category section, or fill missing rows.
 
@@ -57,9 +57,10 @@ It reads step 4's shape off each name and returns:
 | `rows` | Each row's Role, Type, Emphasis and State labels; `null` marks an `Empy` cell |
 | `tree` | The same rows as the Role → Type → Emphasis → State chain, in the sample's order: the clones to make |
 | `cells` | Each token cell's `Content` variant and dot-notation label, ready for `token` mode once the instances have ids |
-| `issues` | What it could not place (below) |
+| `issues` | Names it could not place (below) |
+| `unstated.gaps` | What the file or the anatomy table does not say (below) |
 
-An issue names a name fitting none of step 4's shapes, or a sample spanning two categories. It also names a category with no `Content` variant in the anatomy table. A name that resolves to no variable is marked `[check-token]`, never built (case T3).
+An issue names a name fitting none of step 4's shapes, or a sample spanning two categories. A gap names a category with no `Content` variant in the anatomy table, or a name that resolves to no variable. That name is marked `[check-token]`, never built (case T3).
 
 **6. Read the table's components once per file.** Get their shape from an existing instance, and never hardcode a property key from another project. Missing columns are blank `Empy` cells, never absent ones: [anatomy.md](references/anatomy.md).
 
@@ -67,7 +68,7 @@ An issue names a name fitting none of step 4's shapes, or a sample spanning two 
 
 **8. Bind the swatches with the script's `token` mode,** one call per section. Never hand-write the bind, and never take the first filled child as the swatch: [anatomy.md](references/anatomy.md), *Binding a swatch*.
 
-**9. Audit with the script's `audit` mode.** A screenshot is not a check. Confirm `issues` is empty and `measures` is not zero, and re-run after any bulk edit: [building.md](references/building.md), *The audit*.
+**9. Audit with the script's `audit` mode.** A screenshot is not a check. Confirm `issues` and `unstated.gaps` are empty and `measures` is not zero, and re-run after any bulk edit: [building.md](references/building.md), *The audit*.
 
 **10. Record the page as authored.** A run that creates or extends a mapping page is not finished until this is done.
 

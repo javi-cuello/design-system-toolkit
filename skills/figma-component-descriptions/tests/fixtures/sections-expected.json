@@ -25,13 +25,34 @@
     ],
     "usage": [],
     "markdown": "## Behaviour\n- The `Size` axis offers `Small` and `Large`\n- The `Show icon` boolean shows or hides the `Icon swap` prop's instance\n- Interactive states on the `State` axis (`Hover`, `Focus`) and `Disabled` are managed by code and not applied in static designs\n\n## Composition\n- The `Icon swap` prop swaps a nested instance, revealed by the `Show icon` prop\n- Contains `Label`\n- Contains `Badge` in 3 of 8 variants\n- Contains `Spinner` where `Size` is `Large`\n- The `Trailing` prop swaps a nested instance\n- The `Content` slot takes any custom content, passed in rather than hardcoded\n\n## Accessibility\n- Element: `button` (source: WAI-ARIA APG Button; HTML-AAM)\n- Name: its content, the `Label` text property (source: WAI-ARIA APG Button; HTML-AAM; WCAG 4.1.2)\n- States: `Disabled`=`True` → `disabled` (source: WAI-ARIA APG Button; HTML-AAM; WCAG 4.1.2)\n- Focus: a visible focus indicator (source: WCAG 2.4.7)",
-    "gaps": [
+    "unstated": {
+      "gaps": [
+        {
+          "at": "Inverted",
+          "kind": "behaviour",
+          "why": "what the `Inverted` boolean shows or hides (no nested component carries it)"
+        },
+        {
+          "at": "Badge",
+          "kind": "composition",
+          "why": "which variants show `Badge` (no axis condition selects exactly its 3)"
+        },
+        {
+          "at": "Trailing",
+          "kind": "composition",
+          "why": "what the `Trailing` prop swaps (no nested component is bound to it)"
+        },
+        {
+          "at": "Size=Small, Disabled=False, State=Rest::Ghost",
+          "kind": "nested instance",
+          "why": "main component does not exist: reported, never documented"
+        }
+      ],
+      "assisted": {}
+    },
+    "prompts": [
       "the `Theme` axis has one option: an interface defect, reported rather than documented",
-      "Behaviour: what the `Inverted` boolean shows or hides (no nested component carries it)",
-      "Behaviour: runtime behaviour the code owns (opening, animation, focus, sorting), if any",
-      "Composition: which variants show `Badge` (no axis condition selects exactly its 3)",
-      "Composition: what the `Trailing` prop swaps (no nested component is bound to it)",
-      "a broken nested instance `Ghost` in `Size=Small, Disabled=False, State=Rest`: reported, never documented"
+      "Behaviour: runtime behaviour the code owns (opening, animation, focus, sorting), if any"
     ]
   },
   {
@@ -46,7 +67,11 @@
     "accessibility": [],
     "usage": [],
     "markdown": "## Composition\n- Contains `Label`",
-    "gaps": [
+    "unstated": {
+      "gaps": [],
+      "assisted": {}
+    },
+    "prompts": [
       "Behaviour: runtime behaviour the code owns (opening, animation, focus, sorting), if any"
     ]
   },
@@ -60,8 +85,16 @@
     "accessibility": [],
     "usage": [],
     "markdown": "",
-    "gaps": [
-      "not found"
-    ]
+    "unstated": {
+      "gaps": [
+        {
+          "at": "8:8",
+          "kind": "interface",
+          "why": "not found"
+        }
+      ],
+      "assisted": {}
+    },
+    "prompts": []
   }
 ]

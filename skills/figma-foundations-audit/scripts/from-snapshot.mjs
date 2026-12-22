@@ -84,23 +84,26 @@ const setOf = (instanceOf, known) => {
  * exactly. An older store cannot be settled at all — a prefixed `cursor` and a
  * component genuinely called `Graphic/cursor` are the same string there — so
  * the prefix is stripped (the far commoner case, and the one that does not
- * invent a finding) and the component is named in `unsettled`, for a run to
- * report as unchecked rather than clean.
+ * invent a finding) and the component is named in `unstated.assisted.name`, for
+ * a run to report as unchecked rather than clean.
  */
 const bare = (page) => String(page || '').replace(/^\W+\s*/, '').trim();
 function fileName(spec) {
-  if (spec.figmaName) return { name: spec.figmaName, unsettled: false };
+  if (spec.figmaName) return { name: spec.figmaName, stripped: false };
   const prefix = bare(spec.page) + '/';
   if (bare(spec.page) && String(spec.name || '').startsWith(prefix)) {
-    return { name: String(spec.name).slice(prefix.length), unsettled: true };
+    return { name: String(spec.name).slice(prefix.length), stripped: true };
   }
-  return { name: spec.name, unsettled: false };
+  return { name: spec.name, stripped: false };
 }
 
 /**
  * { pages, components } from a stored snapshot, in `checkFacts`'s own shape.
  * `tokens` is the library's audit settings (the same TOKENS the live body
  * takes); it decides which pages are in scope, exactly as it does live.
+ * `unstated` (toolkit-standard §D 15) holds what the store does not say: a gap for a
+ * page no component reaches and for a placed part whose parent cannot be told, and
+ * under `assisted.name` each stored name whose page prefix was stripped by rule.
  */
 export function factsFromSnapshot({ pages: names = [], specs = [], icons = [] }, T = {}, opts = {}) {
   const SECTION = T.sectionHeader ? new RegExp(T.sectionHeader) : null;
@@ -122,12 +125,14 @@ export function factsFromSnapshot({ pages: names = [], specs = [], icons = [] },
   const byName = new Map();      // by the file's name, for the rules
   const byStored = new Map();    // by the store's name, for instanceOf
   const ambiguous = new Set();   // names two stored specs both claim
-  const unsettled = [];
+  const gaps = new Map();        // by kind and place, so a part placed in every variant is said once
+  const gap = (at, kind, why) => gaps.set(kind + ' ' + at, { at, kind, why });
+  const stripped = new Set();
   for (const s of specs) {
     const sec = sectionOf.get(s.page) || null;
     const inScope = !(sec && SKIP.has(sec)) && !(PAGES && !PAGES.test(s.page || ''));
     const f = fileName(s);
-    if (f.unsettled) unsettled.push(s.name);
+    if (f.stripped) stripped.add(s.name);
     const c = { name: f.name, id: s.id || null, page: s.page || '', inScope, parents: [] };
     components.push(c);
     byName.set(c.name, c);
@@ -222,6 +227,8 @@ export function factsFromSnapshot({ pages: names = [], specs = [], icons = [] },
               if (!seen.has(key)) {
                 seen.add(key);
                 const of = setOf(k.instanceOf, byStored.keys());
+                if (!of) gap(s.name + ' > ' + k.name, 'parent', 'the store records no component for this instance');
+                else if (ambiguous.has(of)) gap(s.name + ' > ' + of, 'parent', 'two stored components have this name, so neither is credited with the parent');
                 const child = ambiguous.has(of) ? null : (byStored.get(of) || byName.get(of));
                 if (child && child !== parent && !child.parents.includes(parent.name)) child.parents.push(parent.name);
               }
@@ -236,17 +243,16 @@ export function factsFromSnapshot({ pages: names = [], specs = [], icons = [] },
     }
   }
 
+  for (const n of names) if (!components.some((c) => c.page === n)) gap(n, 'page', 'no component on it reached the store');
   return {
     facts: { pages, components },
     // Which derivation stood behind `parents`. `names` is the weaker one and
     // says so, rather than letting a reader assume the relation was resolved
     // by identity.
     parentsFrom: given ? 'given' : 'names',
-    unread: names.filter((n) => !components.some((c) => c.page === n)),
-    // Names the store cannot settle: re-snapshot with plugin >= 0.34.0 and
-    // this list empties. Until it does, a name check over these is unchecked,
-    // not clean.
-    unsettled,
+    // `assisted.name`: re-snapshot with plugin >= 0.34.0 and it empties. Until
+    // it does, a name check over these is unchecked, not clean.
+    unstated: { gaps: [...gaps.values()], assisted: stripped.size ? { name: [...stripped] } : {} },
   };
 }
 
@@ -266,9 +272,9 @@ if (process.argv[1] && process.argv[1].endsWith('from-snapshot.mjs')) {
   // same door the skill's own tests use, and why it is a pure function.
   const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
   const checkFacts = await new AsyncFunction(readFileSync(join(HERE, 'foundations.js'), 'utf8'))();
-  const { facts, unread, unsettled, parentsFrom } = factsFromSnapshot(readJson(input), T, parents ? { parents } : {});
+  const { facts, unstated, parentsFrom } = factsFromSnapshot(readJson(input), T, parents ? { parents } : {});
   const out = checkFacts(facts, T);
   console.log(JSON.stringify({ audited: out.audited, reach: out.reach, ran: out.ran, rules: out.rules, unseen: out.unseen, notRun: out.notRun,
     pages: facts.pages.length, components: facts.components.length,
-    parentsFrom, pagesWithNoComponent: unread, namesNotSettled: unsettled }, null, 2));
+    parentsFrom, unstated }, null, 2));
 }

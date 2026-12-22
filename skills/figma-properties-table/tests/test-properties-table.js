@@ -110,17 +110,17 @@ eq(printed, hash(src), 'scripts/hash.js prints exactly what the library computes
   let out, threw = null;
   try { out = await PT.audit(); } catch (e) { threw = e.message; }
   ok(!threw, 'a broken instance layer does not end PT.audit (' + threw + ')');
-  ok(out && out.unreadable > 0, 'the skipped layer is counted as unreadable');
+  ok(out && JSON.stringify(out.unstated.gaps.map(g => [g.at, g.kind])) === '[["I1:2;3:4","layer"]]' && /does not exist/.test(out.unstated.gaps[0].why), 'the skipped layer is named once in unstated.gaps, by its id');
   ok(out && out.tables === 1 && !out.problems.some(p => /no title|matches no component/.test(p)), 'the table beside it is still read and its title still matched');
   // Only "does not exist" is a broken layer (review S13): any other error is a
-  // fault, and counting it as unreadable would hide it behind a green audit.
+  // fault, and naming it as unreadable would hide it behind a green audit.
   const odd = { id: '4:9', type: 'INSTANCE', children: [] };
   Object.defineProperty(odd, 'name', { get: () => { throw new TypeError('something else'); } });
   example.children.push(odd); odd.parent = example;
   delete globalThis.PT;
   let threwOdd = null;
   try { await factory().audit(); } catch (e) { threwOdd = e; }
-  ok(threwOdd instanceof TypeError, 'any other error in a node read ends PT.audit rather than counting as unreadable');
+  ok(threwOdd instanceof TypeError, 'any other error in a node read ends PT.audit rather than reading as a gap');
   example.children.pop();
   // Round 4 of the 2026-10-02 review: the containment scan turned every error
   // from getMainComponentAsync into "no main component". A second family on
@@ -243,6 +243,15 @@ eq(printed, hash(src), 'scripts/hash.js prints exactly what the library computes
     delete globalThis.PT;
     const l2 = await factory().audit({ labels: true });
     ok(!l2.problems.some(p => /labelled/.test(p)) && Array.isArray(l2.labelsUnchecked) && !l2.labelsUnchecked.length, 'A13: labels that follow containment raise nothing');
+    // the containment scan meets a main that does not exist: both callers name the instance
+    inner.getMainComponentAsync = async () => { throw new Error('The node with id "9:9" does not exist'); };
+    const rowsOf = (name) => ({ name, key: null, rows: [{ values: ['Size', 'Variant', 'md', '-'] }] });
+    factory().rows({ 'Chip group': rowsOf('Chip group'), Chip: rowsOf('Chip') });
+    delete globalThis.PT;
+    const l3 = await factory().audit({ labels: true });
+    delete globalThis.PT;
+    const p3 = await factory().plan('Chip group');
+    ok([l3, p3].every(r => r.unstated && r.unstated.gaps.some(g => g.at === '9:5' && g.kind === 'main component')), 'a main the containment scan cannot read is named in unstated.gaps, by audit and by plan');
   }
   // A14: detect reads the slot it measured. A table holding an earlier slot of
   // the same name with no cells used to be re-found by name and throw.
