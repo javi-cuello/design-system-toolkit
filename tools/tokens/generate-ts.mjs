@@ -55,6 +55,7 @@ const raw = expr => ({ __raw: expr });
 const hex2 = n => Math.round(Math.max(0, Math.min(1, n)) * 255).toString(16).padStart(2, '0');
 function colorLiteral(v) {
   if (typeof v === 'string') return v;                 // legacy hex-string exports
+  // no alpha is a stated fact, opaque: the DTCG Color Module (2025.10) makes `alpha` optional and 1 where it is left out
   const a = v.alpha === undefined ? 1 : v.alpha;
   if (a >= 1) return v.hex ?? `#${v.components.map(hex2).join('')}`;
   const [r, g, b] = v.components.map(c => Math.round(c * 255));
@@ -170,20 +171,33 @@ function value(v, type, ref) {
   return v;
 }
 
+// what the token files do not state (toolkit-standard §D 15): said on the console, never in a module
+const gaps = [];
+// the five members DTCG's typography requires (Format 2025.10 §9.8)
+const TYPOGRAPHY = ['fontFamily', 'fontSize', 'fontWeight', 'letterSpacing', 'lineHeight'];
+
 /* ---- walk one DTCG document ---- */
 function tree(doc, slug, mode) {
   const root = rootOf(doc, slug);
   const ref = (target) => (inlined(slug, target.split('.')[0]) ? literal(target, mode, new Set()) : refExpr(target, mode));
   const leaf = token => value(token.$value, token.$type, ref);
-  const walk = node => {
+  const walk = (node, at) => {
     const out = {};
     for (const [k, v] of Object.entries(node)) {
       if ((k.startsWith('$') && k !== '$root') || !v || typeof v !== 'object') continue;
-      out[keyIn(Object.keys(node), k)] = v.$value === undefined ? walk(v) : leaf(v);
+      const here = [...at, k];
+      // a type and nothing under it is a token with no value; a group may carry a type for the tokens it holds
+      if (v.$value === undefined && v.$type && Object.keys(v).every(x => x.startsWith('$') && x !== '$root')) {
+        gaps.push({ at: here.join('.'), kind: 'no-value', why: `a ${v.$type} token with no $value in ${mode}: left out` });
+        continue;
+      }
+      if (v.$type === 'typography' && v.$value && typeof v.$value === 'object')
+        for (const m of TYPOGRAPHY) if (v.$value[m] === undefined) gaps.push({ at: here.join('.'), kind: 'typography-member', why: `no ${m} in ${mode}` });
+      out[keyIn(Object.keys(node), k)] = v.$value === undefined ? walk(v, here) : leaf(v);
     }
     return out;
   };
-  return walk(root);
+  return walk(root, [slug]);
 }
 
 /* ---- build every module ---- */
@@ -216,3 +230,4 @@ fs.writeFileSync(path.join(OUT, 'index.ts'),
 console.log(`${modules.size} modules → ${path.relative(process.cwd(), OUT)}`);
 for (const [slug, { modes, single }] of collections)
   console.log(`  ${slug}${single ? '' : `  { ${[...modes.keys()].join(', ')} }`}`);
+if (gaps.length) console.log(`unstated: ${JSON.stringify({ gaps, assisted: {} })}`);

@@ -40,13 +40,14 @@ const { nameOf } = require('../snapshot/graph.cjs');
 
 /* Every node's box in the frame's own coordinates, the frame at 0,0: what a
    page's document-relative boxes are compared with. A node's drawn box
-   (`visual`) where the store keeps one, else its layout box. */
+   (`visual`) where the store keeps one, else its layout box; a size it does
+   not record is null, never 0. */
 export function frameBoxes(tree) {
   const boxes = new Map();
   (function walk(n, ax, ay, top) {
     const b = n.visual || n;
     const x = top ? 0 : ax + (b.x || 0), y = top ? 0 : ay + (b.y || 0);
-    boxes.set(n, { x, y, w: Math.round(b.w || 0), h: Math.round(b.h || 0) });
+    boxes.set(n, { x, y, w: b.w == null ? null : Math.round(b.w), h: b.h == null ? null : Math.round(b.h) });
     (n.children || []).forEach((c) => walk(c, x, y, false));
   })(tree, 0, 0, true);
   return boxes;
@@ -121,7 +122,7 @@ export function selectorFor(el, byIndex) {
 }
 
 /* Further than this (position and size apart, in px, after the signals) is
-   nothing close enough: said as unmatched, never guessed. */
+   nothing close enough: named as a gap, never guessed. */
 export const FAR = 120;
 
 /*
@@ -130,15 +131,18 @@ export const FAR = 120;
  * layer prefers the element holding its words and refuses one holding none;
  * an instance prefers the element its component renders as, and any other
  * layer the element of its own name's component, where there is one (`instanceTag`).
- * Greedy in the frame's order, one element a layer.
+ * Greedy in the frame's order, one element a layer. Every pair is a proposal
+ * by place and shape, not a fact, so each is marked: → { proposal, unstated:
+ * { gaps: [{ at, kind, why }], assisted: { 'place-and-shape': [layer] } } }.
  */
 export function propose(layers, els, { all = els, taken = [], instanceTag = () => null } = {}) {
   // ancestors from every element read, a box of no size or `display: contents` among them
   const byIndex = Object.fromEntries(all.map((e) => [e.i, e]));
   const used = new Set(taken);
   const proposal = {};
-  const unmatched = [];
+  const gaps = [];
   for (const l of layers) {
+    if (l.w == null || l.h == null) { gaps.push({ at: l.path, kind: 'no-box', why: 'the design records no size for it, so nothing on the page can be compared with it' }); continue; }
     const tag = instanceTag(l.node);
     const words = l.node.type === 'TEXT' && l.node.text ? String(l.node.text).trim() : null;
     const score = (e) => {
@@ -150,11 +154,11 @@ export function propose(layers, els, { all = els, taken = [], instanceTag = () =
     };
     let best = null;
     for (const e of els) { if (used.has(e.i)) continue; const s = score(e); if (!best || s < best[0]) best = [s, e]; }
-    if (!best || best[0] > FAR) { unmatched.push(l.path); continue; }
+    if (!best || best[0] > FAR) { gaps.push({ at: l.path, kind: 'no-element', why: `no element of the page within ${FAR}px of its place and size` }); continue; }
     used.add(best[1].i);
     proposal[l.path] = selectorFor(best[1], byIndex);
   }
-  return { proposal, unmatched };
+  return { proposal, unstated: { gaps, assisted: { 'place-and-shape': Object.keys(proposal) } } };
 }
 
 /*
@@ -299,12 +303,15 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   } catch (e) { stop(`${key}: the page could not be read — ${String(e.message).split('\n')[0]}`); }
   const seen = read.els.filter((e) => e.w > 0 || e.h > 0);
   if (!seen.length) stop(`${key}: the page at ${target.mapping.route} rendered no elements`);
-  const { proposal, unmatched } = propose(layers, seen, { all: read.els, taken: read.taken, instanceTag: instanceTagger(project) });
+  const { proposal, unstated: { gaps, assisted } } = propose(layers, seen, { all: read.els, taken: read.taken, instanceTag: instanceTagger(project) });
 
   const entries = Object.entries(proposal);
-  console.log(`${key}: ${total} layers counted, ${layers.length} unmapped, ${entries.length} proposed, ${unmatched.length} nothing matched${target.mapping.rootLayer ? ` (under ${target.mapping.rootLayer})` : ''}`);
+  console.log(`${key}: ${total} layers counted, ${layers.length} unmapped, ${assisted['place-and-shape'].length} proposed by place and shape, ${gaps.length} not proposed${target.mapping.rootLayer ? ` (under ${target.mapping.rootLayer})` : ''}`);
   for (const [k, v] of entries) console.log(`  ${JSON.stringify(k)}: ${JSON.stringify(v)},`);
-  if (unmatched.length) console.log(`  no element close enough for: ${unmatched.slice(0, 10).join(', ')}${unmatched.length > 10 ? ` …+${unmatched.length - 10}` : ''}`);
+  for (const [kind, says] of [['no-element', 'no element close enough for'], ['no-box', 'no size recorded in the design for']]) {
+    const at = gaps.filter((g) => g.kind === kind).map((g) => g.at);
+    if (at.length) console.log(`  ${says}: ${at.slice(0, 10).join(', ')}${at.length > 10 ? ` …+${at.length - 10}` : ''}`);
+  }
 
   if (write && entries.length) {
     const how = (project.parity.mappings || {}).screens || {};

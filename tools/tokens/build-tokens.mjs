@@ -59,8 +59,9 @@ const FIXED = /(^|-)(radius|stroke|border|blur|spread|position|offset|shadow|ele
 const { RESPONSIVE } = MODES;
 /* How an axis's modes switch on a page (`{ colorScheme: { light|dark: mode }, breakpoints: { mode: name|null } }`,
    modes as slugs): the project's (`modes`, its context document's tokens.modes keyed by Figma collection name) where it
-   says; else what the modes' names leave (modes.cjs kindOf), one reading only, said as a guess; else none. */
-export function switchesOf(axis, modes = {}) {
+   says; else what the modes' names leave (modes.cjs kindOf), one reading only, said as a guess and marked in
+   `assisted`; else none. */
+export function switchesOf(axis, modes = {}, assisted = {}) {
   const slugged = (o) => o && Object.fromEntries(Object.entries(o).map(([k, v]) => [k, v === null ? null : MODES.slug(v)]));
   const own = MODES.switchEntries(axis, modes);
   if (own.length) {
@@ -69,6 +70,7 @@ export function switchesOf(axis, modes = {}) {
     return { ...(o.colorScheme && { colorScheme: slugged(o.colorScheme) }), ...(bps && { breakpoints: bps }) };
   }
   const guess = axis.kind === 'theme' ? { colorScheme: { light: 'light', dark: 'dark' } } : axis.kind === 'responsive' ? { breakpoints: RESPONSIVE } : null;
+  if (guess) (assisted[guess.colorScheme ? 'colour-scheme-by-name' : 'breakpoints-by-name'] ||= []).push(...axis.members);
   if (guess) console.warn(`tokens: ${axis.members.join(', ')}: guessed by its modes' names to switch by ${guess.colorScheme ? 'the colour scheme' : 'breakpoint (mobile first, then sm, md)'}; say how in the context document's audit-settings tokens.modes`);
   return guess || {};
 }
@@ -340,7 +342,7 @@ function register(SD) {
 
 /** One text style applied whole, as the declarations the `text-style` mixin writes: what a generated stylesheet
     writes where it cannot call the mixin (to-code's plain CSS). Fields a style does not set fall back to the
-    platform default rather than to nothing. */
+    platform default (each property's initial value: CSS Fonts 4, CSS Inline 3, CSS Text 3) rather than to nothing. */
 export const textStyleFields = (name) => [
   ['font-family', `var(--${name}-font-family)`],
   ['font-weight', `var(--${name}-font-weight, 400)`],
@@ -380,7 +382,8 @@ const TRANSFORMS = (SD) => [
 
 /**
  * Build `out/_tokens.scss`, `_breakpoints.scss`, `_text-styles.scss` from a
- * folder of DTCG files. Returns the file map; writes unless `write: false`.
+ * folder of DTCG files. Returns the file map, with what it took by a name on
+ * it as `unstated`; writes unless `write: false`.
  */
 export async function buildTokens(SD, { tokens, out, write = true, modes = {}, breakpointGroup = null, banner = 'Generated from the Figma snapshot by the toolkit token build. Do not edit: change Figma, snapshot, and this regenerates.' }) {
   register(SD);
@@ -391,7 +394,10 @@ export async function buildTokens(SD, { tokens, out, write = true, modes = {}, b
 
 async function build(SD, collections, { kept, dropped }, { tokens, out, write, banner, modes, breakpointGroup: where }) {
   const { single, axes } = axesOf(collections);
-  const switches = new Map(axes.map((a) => [a, switchesOf(a, modes)]));
+  // what the token files do not state and this took by a name or an order (toolkit-standard §D 15), returned beside the
+  // files, never in one: a generated file's bytes are the project's drift check
+  const unstated = { gaps: [], assisted: {} };
+  const switches = new Map(axes.map((a) => [a, switchesOf(a, modes, unstated.assisted)]));
   // An axis's base (:root) is its collection's default mode in Figma, which the export's resolver records as the
   // modifier's default (dtcg.js buildResolver). The files are read in name order, so their first is no base: one
   // library's :root was an accent theme, not Light. The default is trusted only where the export marks it recorded
@@ -409,6 +415,7 @@ async function build(SD, collections, { kept, dropped }, { tokens, out, write, b
       // resolver, Figma's order is unknown and the first by name is all there is
       const light = colorScheme && colorScheme.light;
       mode = light || (d && d.order.find((m) => axis.modes.includes(m))) || axis.modes[0];
+      (unstated.assisted['base-mode'] ||= []).push(...axis.members);
       const why = d ? `${RESOLVER} names Figma's first mode, not its recorded default` : `no ${RESOLVER} for it, so the order by name`;
       console.warn(`tokens: ${axis.members.join(', ')}: no default mode recorded (${why}); ${mode} taken as the base. Snapshot the file again and export the tokens`);
     }
@@ -429,6 +436,7 @@ async function build(SD, collections, { kept, dropped }, { tokens, out, write, b
       if (name) { breakpoints[name] = px(vs[0]); bpPaths.add(k); }
     }
   }
+  if (!where && bpPaths.size) unstated.assisted['breakpoint-tokens-by-name'] = [...bpPaths];
   if (!where && bpPaths.size) console.warn(`tokens: ${[...bpPaths].join(', ')}: guessed to be breakpoints by their names; say where they are in the context document's audit-settings tokens.breakpointGroup`);
   // (a `Breakpoint` token beside `Breakpoint/md` names no breakpoint: a Sass name of nothing is not written)
   // (a Style Dictionary path, asFile below, first called once it is defined)
@@ -543,7 +551,7 @@ async function build(SD, collections, { kept, dropped }, { tokens, out, write, b
     mkdirSync(out, { recursive: true });
     for (const [f, body] of files) writeFileSync(join(out, f), body);
   }
-  return files;
+  return Object.assign(files, { unstated });
 }
 
 const indent = (s) => s.split('\n').map((l) => (l ? `  ${l}` : l)).join('\n');

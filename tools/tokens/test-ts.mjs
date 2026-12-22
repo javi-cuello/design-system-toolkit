@@ -123,4 +123,18 @@ const baseTs = xg.status === 0 ? fs.readFileSync(path.join(clash, 'dist', 'ts', 
 ok('two tokens whose names camel alike are both generated under names of their own, referred to and verified; one that clashes with none keeps its camel name',
   xg.status === 0 && xv.status === 0 && /rgb\(1 4 4|0\.46/.test(baseTs) && /0\.04/.test(baseTs) && /grey12/.test(baseTs), baseTs.slice(0, 700) + xv.stdout.slice(-300) + xv.stderr.slice(0, 600));
 fs.rmSync(clash, { recursive: true, force: true });
+// a fact the token files lack is named and left out of the module (toolkit-standard §D 15): a token's value, a text style's line height
+ok('a complete export says nothing is unstated', !/^unstated:/m.test(gen.stdout), gen.stdout);
+const lacking = fs.mkdtempSync(path.join(os.tmpdir(), 'tokens-ts-lacking-'));
+fs.mkdirSync(path.join(lacking, 'set'));
+fs.writeFileSync(path.join(lacking, 'set', 'value.json'), JSON.stringify({ set: {
+  ink: { $type: 'color' }, paper: { $type: 'color', $value: '#ffffff' },
+  body: { $type: 'typography', $value: { fontFamily: 'Inter', fontWeight: 400, fontSize: { value: 14, unit: 'px' }, letterSpacing: { value: 0, unit: 'px' } } },
+} }));
+const lg = run('generate-ts.mjs', lacking);
+const said = JSON.parse((lg.stdout.match(/^unstated: (.*)$/m) || [])[1] || '{"gaps":[]}').gaps.map((g) => `${g.at} ${g.kind}`);
+const lackTs = lg.status === 0 ? fs.readFileSync(path.join(lacking, 'dist', 'ts', 'set.ts'), 'utf8') : '';
+ok('a token with no value and a text style with no line height are gaps that name them, and the module holds neither',
+  said.join() === 'set.ink no-value,set.body typography-member' && /paper/.test(lackTs) && !/ink|lineHeight/.test(lackTs), lg.stdout + lg.stderr + lackTs);
+fs.rmSync(lacking, { recursive: true, force: true });
 console.log(`${n}/${n} passed`);

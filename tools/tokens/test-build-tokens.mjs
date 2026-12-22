@@ -121,6 +121,14 @@ test('with no resolver, the build says so, naming the collection and the base it
   assert.ok(said.some((x) => /palette/.test(x) && /light/.test(x)), said.join('\n'));
 });
 
+// (toolkit-standard §D 15: what a name or an order gave is marked beside the files, never in one)
+test('what no resolver and no context document states is marked as assisted, and nothing is where both state it', { skip }, async () => {
+  const run = async (dir, modes) => (await warned(() => buildTokens(SD, { tokens: dir, out: '', write: false, modes })))[0].unstated;
+  assert.deepEqual(await run(folder(THEMED)), { gaps: [], assisted: { 'colour-scheme-by-name': ['palette'], 'base-mode': ['palette'] } });
+  const stated = resolver(folder(THEMED), 'palette', ['light', 'dark'], 'light', true);
+  assert.deepEqual(await run(stated, { palette: { colorScheme: { light: 'light', dark: 'dark' } } }), { gaps: [], assisted: {} });
+});
+
 test('lengths are rem except the ones that must not scale; colours are untouched', { skip }, async () => {
   const css = (await build(LIBRARY))['_tokens.scss'];
   assert.match(css, /--space-2: 0\.5rem;/);
@@ -163,7 +171,10 @@ test("where the breakpoints are is the context document's (tokens.breakpointGrou
   assert.match(said.get('_breakpoints.scss'), /\$md: 64rem;/);
   assert.match(said.get('_tokens.scss'), /@media \(min-width: 64rem\)/);
   assert.ok(!guessed.some((x) => /breakpointGroup/.test(x)), guessed.join('\n'));
-  const [, named] = await warned(() => buildTokens(SD, { tokens: folder(LIBRARY), out: '', write: false }));
+  const [marked, named] = await warned(() => buildTokens(SD, { tokens: folder(LIBRARY), out: '', write: false }));
+  assert.equal(said.unstated.assisted['breakpoint-tokens-by-name'], undefined);
+  assert.ok(marked.unstated.assisted['breakpoint-tokens-by-name'].includes('primitive.breakpoint.md'), JSON.stringify(marked.unstated));
+  assert.ok((marked.unstated.assisted['breakpoints-by-name'] || []).length, JSON.stringify(marked.unstated));
   assert.ok(named.some((x) => /primitive\.breakpoint\.md.*guessed to be breakpoints.*tokens\.breakpointGroup/.test(x)), named.join('\n'));
   assert.equal(breakpointOf(['primitive', 'width', 'md'], ['1024px'], { group: 'Width' }), 'md');
   assert.equal(breakpointOf(['primitive', 'breakpoint', 'md'], ['1024px'], { group: 'Width' }), null);

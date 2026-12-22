@@ -164,7 +164,7 @@ ok('an unbound size carries no tracking extension', !h.$extensions);
 var body = byName['text-style/value.json']['text-style'].body.md;
 ok('AUTO line height is omitted, not faked', body.$value.lineHeight === undefined, body.$value);
 ok('and omitting it was reported',
-  built.report.warnings.some(function (w) { return /AUTO/.test(w.reason); }), built.report.warnings);
+  built.report.unstated.gaps.some(function (w) { return /AUTO/.test(w.why); }), built.report.unstated);
 // DTCG 2025.10 §9.8: the five members, all required, nothing else
 var noTracking = DTCG.typographyToken({ name: 'Plain', fontFamily: 'Inter', fontWeight: 'Regular', fontSize: 16,
   lineHeight: { unit: 'PERCENT', value: 150 } }, {}).token;
@@ -251,14 +251,14 @@ eq('the default is the mode Figma records as the collection\'s default, not its 
 var brand = { collections: [{ name: 'Brand', modes: ['Accent', 'Light'], defaultMode: 'Light', variables: [{ name: 'Stroke/width', type: 'FLOAT', values: { 'Accent': 1, Light: 2 } }] }] };
 var withDefault = DTCG.buildFiles(brand, {});
 eq('buildFiles carries a collection\'s defaultMode to its modifier', withDefault.resolver.modifiers.brand['default'], 'light');
-ok('and says nothing of a default it was given', !withDefault.report.warnings.some(function (w) { return /default mode/.test(w.reason); }), withDefault.report.warnings);
+ok('and says nothing of a default it was given', !withDefault.report.unstated.assisted['first-mode-as-default'], withDefault.report.unstated);
 var noDefault = DTCG.buildFiles({ collections: [{ name: 'Brand', modes: ['Accent', 'Light'], variables: brand.collections[0].variables }] }, {});
 eq('a collection with no recorded default takes its first mode in Figma\'s order', noDefault.resolver.modifiers.brand['default'], 'accent');
 // the marker a reader trusts the default by: an export from before defaultMode was recorded carries only Figma's first mode
 eq('a recorded default is marked as recorded, under the export\'s own $extensions key',
   withDefault.resolver.modifiers.brand.$extensions, { 'com.figma.variables': { defaultMode: 'Light' } });
 ok('an unrecorded one is not', noDefault.resolver.modifiers.brand.$extensions === undefined, noDefault.resolver.modifiers.brand);
-ok('and says so, naming the collection', noDefault.report.warnings.some(function (w) { return w.name === 'Brand' && /default mode/.test(w.reason); }), noDefault.report.warnings);
+ok('and says so, naming the collection', noDefault.report.unstated.assisted['first-mode-as-default'].indexOf('Brand') !== -1, noDefault.report.unstated);
 
 /* ---- A12 effects are declared missing, not silently dropped ---- */
 ok('the effect styles this version does not export are reported',
@@ -371,7 +371,13 @@ eq('its dimension neighbour is untouched', opa.tokens.state.state.focus['stroke-
 var unmeasured = DTCG.typographyToken({ name: 'Body', fontFamily: 'Example Sans', fontWeight: 'Regular', fontSize: 16,
   lineHeight: { unit: 'AUTO' }, letterSpacing: { unit: 'PERCENT', value: 0 } });
 ok('an AUTO the collector could not measure is omitted and says so',
-  unmeasured.token.$value.lineHeight === undefined && /could not be measured/.test(unmeasured.warnings[0].reason), unmeasured.warnings);
+  unmeasured.token.$value.lineHeight === undefined && /could not be measured/.test(unmeasured.gaps[0].why), unmeasured.gaps);
+var unweighed = DTCG.typographyToken({ name: 'Body', fontFamily: 'Example Sans', fontWeight: 'Poster', fontSize: 16, lineHeight: { unit: 'PERCENT', value: 150 } });
+ok('a weight that is none DTCG knows is a gap, and no weight is written in its place',
+  !('fontWeight' in unweighed.token.$value) && unweighed.gaps.length === 1 && unweighed.gaps[0].at === 'Body' && unweighed.gaps[0].kind === 'font-weight', unweighed);
+var valueless = DTCG.buildFiles({ collections: [{ name: 'Space', modes: ['A', 'B'], defaultMode: 'A', variables: [{ name: 'gap', type: 'FLOAT', values: { A: 4 } }] }] }, {});
+eq('a variable with no value in a mode is a gap naming both, and that mode holds no token for it',
+  [valueless.report.unstated.gaps, JSON.stringify(valueless.files[1].tokens)], [[{ at: 'Space/gap', kind: 'no-value', why: 'no value in mode B' }], '{}']);
 
 /* ---- A25 colour styles: solid → color, linear gradient → gradient, the rest reported ---- */
 var ps = DTCG.buildPaintStyles([

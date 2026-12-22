@@ -42,6 +42,9 @@ const sorted = (m) => Object.fromEntries(Object.entries(m).sort((a, b) => b[1] -
  * implements each template is the project's fact, `templates` in its snapshot.config.json, passed in as `code`;
  * `exists` says whether a named file is there.
  */
+// the order the snapshot keeps a padding in
+const SIDES = ['top', 'right', 'bottom', 'left'];
+
 const templateOf = (laid) => (laid.length === 1 && isInstance(laid[0]) && (laid[0].children || []).length ? laid[0] : null);
 
 function derive(screens, { code = {}, exists = null } = {}) {
@@ -73,17 +76,21 @@ function derive(screens, { code = {}, exists = null } = {}) {
     // each frame path once per screen for the screen count, every occurrence for the values
     const seen = new Set();
     const region = (c, p) => {
-      const r = regions.get(p) || { path: p, screens: 0, occurrences: 0, children: kinds(), overlays: kinds(), gap: {}, pad: {} };
+      const r = regions.get(p) || { path: p, screens: 0, occurrences: 0, children: kinds(), overlays: kinds(), gap: {}, pad: {}, gaps: new Map() };
       if (!seen.has(p)) { r.screens++; seen.add(p); }
       r.occurrences++;
       for (const k of c.children || []) count(k.absolute ? r.overlays : r.children, k);
       // a side with no token is its raw number, marked: an unbound value is itself what to fix
       const b = c.bindings || {};
-      const raw = (v) => (v == null ? null : `${v} (unbound)`);
+      // (and named, once a side: a value the design binds to no token)
+      const gapAt = (side, v) => { const at = `${p}.${side}`; r.gaps.set(`${at}\0${v}`, { at, kind: 'unbound', why: `${v}, bound to no token` }); };
+      const raw = (v, side) => { if (v == null) return null; gapAt(side, v); return `${v} (unbound)`; };
       // a space-between row has no gap (Figma ignores the number the plugin records), and a grid's
       // row and column gaps are not that number either: neither is a value to bind
-      tally(r.gap, /SPACE_BETWEEN/.test(c.align || '') ? 'auto (space between)' : c.layout === 'GRID' ? null : b.gap || raw(c.gap));
-      const pads = [0, 1, 2, 3].map((i) => (Array.isArray(b.pad) && b.pad[i]) || raw(Array.isArray(c.pad) ? c.pad[i] : null));
+      tally(r.gap, /SPACE_BETWEEN/.test(c.align || '') ? 'auto (space between)' : c.layout === 'GRID' ? null : b.gap || raw(c.gap, 'gap'));
+      const pads = [0, 1, 2, 3].map((i) => (Array.isArray(b.pad) && b.pad[i]) || raw(Array.isArray(c.pad) ? c.pad[i] : null, `pad.${SIDES[i]}`));
+      // a side the snapshot records nothing for, beside sides it does: `?`, and named
+      if (pads.some((v) => v != null)) pads.forEach((v, i) => { if (v == null) r.gaps.set(`${p}.pad.${SIDES[i]}\0`, { at: `${p}.pad.${SIDES[i]}`, kind: 'unrecorded', why: 'the snapshot records no padding on this side' }); });
       if (pads.some((v) => v != null)) tally(r.pad, pads.map((v) => v ?? '?').join(' '));
       regions.set(p, r);
     };
@@ -113,13 +120,16 @@ function derive(screens, { code = {}, exists = null } = {}) {
       types.set(k, ty);
     }
   }
-  const repeated = [...regions.values()].filter((r) => r.screens >= 2).sort((a, b) => b.screens - a.screens || a.path.localeCompare(b.path, 'en'))
-    .map((r) => ({ ...r, children: { components: sorted(r.children.components), frames: sorted(r.children.frames) }, overlays: { components: sorted(r.overlays.components), frames: sorted(r.overlays.frames) }, gap: sorted(r.gap), pad: sorted(r.pad) }));
+  const kept = [...regions.values()].filter((r) => r.screens >= 2).sort((a, b) => b.screens - a.screens || a.path.localeCompare(b.path, 'en'));
+  const gaps = kept.flatMap((r) => [...r.gaps.values()]);
+  const repeated = kept.map(({ gaps: _gaps, ...r }) => ({ ...r, children: { components: sorted(r.children.components), frames: sorted(r.children.frames) }, overlays: { components: sorted(r.overlays.components), frames: sorted(r.overlays.frames) }, gap: sorted(r.gap), pad: sorted(r.pad) }));
   return {
     screens: screens.length,
     shells: [...shells.values()].sort((a, b) => b.screens - a.screens).map((s) => ({ ...s, overlays: { components: sorted(s.overlays.components), frames: sorted(s.overlays.frames) }, sections: [...s.sections].sort() })),
     regions: repeated,
     varies: repeated.flatMap((r) => ['gap', 'pad'].filter((k) => Object.keys(r[k]).length > 1).map((k) => ({ path: r.path, what: k, values: r[k] }))),
+    // what no token states in those regions (toolkit-standard §D 15); left out where there is none
+    ...(gaps.length && { unstated: { gaps, assisted: {} } }),
     // a name rule 24's taxonomy does not read is listed, never dropped quietly
     unnamed,
     templates: [...templates.values()].sort((a, b) => b.screens - a.screens || a.component.localeCompare(b.component, 'en')).map((t) => {

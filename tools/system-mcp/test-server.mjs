@@ -60,7 +60,10 @@ try {
     ["screen templates are served with their code file, filtered by section (case-blind)",
       JSON.stringify({ screens: 2, shells: [], regions: [], varies: [], screenTypes: [{ section: "Desktop", screen: "Main", states: ["Default"] }, { section: "Mobile", screen: "Main", states: ["Default"] }],
         templates: [{ component: "T/_Home", sections: ["Desktop"], code: "pages/home.tsx" }, { component: "T/_Phone", sections: ["Mobile"], code: null }] }),
-      (r) => !r.isError && JSON.stringify(r.data.templates) === '[{"component":"T/_Phone","sections":["Mobile"],"code":null}]', { section: "mobile" }]]) {
+      (r) => !r.isError && JSON.stringify(r.data.templates) === '[{"component":"T/_Phone","sections":["Mobile"],"code":null}]', { section: "mobile" }],
+    ["what no token states in a region is served with it, filtered by its path",
+      JSON.stringify({ screens: 2, shells: [], regions: [], varies: [], screenTypes: [], unstated: { gaps: [{ at: "Main.gap", kind: "unbound", why: "12, bound to no token" }, { at: "Nav.gap", kind: "unbound", why: "8, bound to no token" }], assisted: {} } }),
+      (r) => !r.isError && JSON.stringify(r.data.unstated.gaps.map((g) => g.at)) === '["Main.gap"]', { path: "main" }]]) {
     // every step inside the try, so a failed start never leaves a server listening or a folder behind
     const dir = mkdtempSync(join(tmpdir(), "mcp-site-"));
     let site2 = null, c2 = null;

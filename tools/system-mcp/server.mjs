@@ -297,6 +297,7 @@ tool("get_screen_recipe", {
     shells: r.shells.filter((x) => !s || x.sections.some(inSection)),
     regions: r.regions.filter((x) => !p || has(x.path, p)),
     varies: r.varies.filter((x) => !p || has(x.path, p)),
+    ...(r.unstated && { unstated: { ...r.unstated, gaps: r.unstated.gaps.filter((g) => !p || has(g.at, p)) } }),
     unnamed: r.unnamed || [],
     // a site built before templates were paired has none: an empty list, not an error
     templates: (r.templates || []).filter((x) => !s || x.sections.some(inSection)),

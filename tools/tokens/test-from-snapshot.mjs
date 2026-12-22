@@ -511,12 +511,12 @@ test('an alias whose name finds a variable holding another value than Figma reso
   assert.deepEqual(vars.Theme['border/default'], figmaRgba('rgb(11 18 40 / 0.14)'), 'a colour');
   assert.equal(vars.Theme['radius/small'], 4, 'a number');
   assert.deepEqual(vars.Theme['space/one'], { alias: { collection: 'Base', name: 'Space/8' } }, 'one that holds the value stays a reference');
-  assert.deepEqual(snap.unfollowed.map((u) => u.name), ['Theme/border/default', 'Theme/radius/small', 'Legacy/border/default']);
-  assert.match(snap.unfollowed[0].reason, /aliases Palette\/N300, which Base holds at rgb\(11 18 14 \/ 0\.14\), not the rgb\(11 18 40 \/ 0\.14\) Figma resolved in Light/);
+  assert.deepEqual(snap.unstated.gaps.map((u) => u.at), ['Theme/border/default', 'Theme/radius/small', 'Legacy/border/default']);
+  assert.match(snap.unstated.gaps[0].why, /aliases Palette\/N300, which Base holds at rgb\(11 18 14 \/ 0\.14\), not the rgb\(11 18 40 \/ 0\.14\) Figma resolved in Light/);
   // written, said among the export's warnings, and the two collections' values now differ: each kept with its collection
   const dir = mkdtempSync(join(tmpdir(), 'dtcg-unfollowed-'));
   const built = writeDtcg(t, dir);
-  assert.deepEqual(built.report.warnings.filter((w) => /Figma resolved/.test(w.reason)).map((w) => w.name), snap.unfollowed.map((u) => u.name));
+  assert.deepEqual(built.report.unstated.gaps.filter((w) => /Figma resolved/.test(w.why)).map((w) => w.at), snap.unstated.gaps.map((u) => u.at));
   const { kept } = sharedNames(discover(dir));
   assert.deepEqual([...kept].filter((k) => k.endsWith('\0border.default')).sort(), ['legacy\0border.default', 'theme\0border.default']);
   // and a binding recorded to one of them names its own property, the build's
@@ -558,27 +558,27 @@ test("a line height bound to a variable per mode is that mode's px over its size
   const split = toDtcgSnapshot(two);
   assert.equal(varOf(split).values.Desktop, 53);
   assert.ok(split.textStyles.every((s) => !s.bound.lineHeight));
-  assert.ok(split.unfollowed.some((u) => /Heading\/lg\/leading/.test(u.name) && /binds it over another size/.test(u.reason)), JSON.stringify(split.unfollowed));
+  assert.ok(split.unstated.gaps.some((u) => /Heading\/lg\/leading/.test(u.at) && /binds it over another size/.test(u.why)), JSON.stringify(split.unstated));
   // a size in another collection with modes of its own does not switch with this one
   const apart = snapshot(); leading(apart, 53, 34); bind(apart.textStyles[0]);
   apart.collections.Other = { modes: ['A', 'B'], values: { A: { 'Size/lg': 48 }, B: { 'Size/lg': 20 } }, alias: {} };
   apart.textStyles[0].bound.fontSize = { collection: 'Other', name: 'Size/lg' };
   const other = toDtcgSnapshot(apart);
   assert.equal(varOf(other).values.Mobile, 34);
-  assert.ok(other.unfollowed.some((u) => /in every mode of Responsive type/.test(u.reason)), JSON.stringify(other.unfollowed));
+  assert.ok(other.unstated.gaps.some((u) => /in every mode of Responsive type/.test(u.why)), JSON.stringify(other.unstated));
   // a variable another aliases stays px, as the alias reads it
   const held = snapshot(); leading(held, 53, 34); bind(held.textStyles[0]);
   held.collections.Semantic.values.Light['Space/lead'] = 53; held.collections.Semantic.values.Dark['Space/lead'] = 53;
   held.collections.Semantic.alias.Light['Space/lead'] = 'Heading/lg/leading'; held.collections.Semantic.alias.Dark['Space/lead'] = 'Heading/lg/leading';
   const kept = toDtcgSnapshot(held);
   assert.equal(varOf(kept).values.Desktop, 53);
-  assert.ok(kept.unfollowed.some((u) => /aliases it/.test(u.reason)), JSON.stringify(kept.unfollowed));
+  assert.ok(kept.unstated.gaps.some((u) => /aliases it/.test(u.why)), JSON.stringify(kept.unstated));
   // an effect binding it as a length keeps it px
   const blur = snapshot(); leading(blur, 53, 34); bind(blur.textStyles[0]);
   blur.effects[0].layers[0].bound = { blur: { collection: 'Responsive type', name: 'Heading/lg/leading' } };
   const asBlur = toDtcgSnapshot(blur);
   assert.equal(varOf(asBlur).values.Desktop, 53);
-  assert.ok(asBlur.unfollowed.some((u) => /binds it as a length/.test(u.reason)), JSON.stringify(asBlur.unfollowed));
+  assert.ok(asBlur.unstated.gaps.some((u) => /binds it as a length/.test(u.why)), JSON.stringify(asBlur.unstated));
   // a size in a one-mode collection is one size in every mode: still a ratio per mode
   const fixed = snapshot(); leading(fixed, 53, 34); bind(fixed.textStyles[0]);
   fixed.collections.Prim = { modes: ['Value'], values: { Value: { 'Size/48': 48 } }, alias: {} };
@@ -591,7 +591,7 @@ test("a line height bound to a variable per mode is that mode's px over its size
   const single = toDtcgSnapshot(flat);
   assert.ok(!single.textStyles[0].bound.lineHeight);
   assert.equal(single.collections.find((c) => c.name === 'Prim').variables[0].values.Value, 53);
-  assert.ok(!single.unfollowed.some((u) => /line height/.test(u.reason)));
+  assert.ok(!single.unstated.gaps.some((u) => /line height/.test(u.why)));
   // a size that aliases a primitive per mode (Font size/48, Font size/28) is read at the value Figma resolved
   const prim = snapshot(); leading(prim, 53, 34); bind(prim.textStyles[0]);
   prim.collections.Prim = { modes: ['Value'], values: { Value: { 'Font size/48': 48, 'Font size/28': 28 } }, alias: {} };
@@ -599,7 +599,27 @@ test("a line height bound to a variable per mode is that mode's px over its size
   assert.deepEqual(varOf(toDtcgSnapshot(prim)).values, { Desktop: 1.104167, Mobile: 1.214286 });
   // refused once, said once, however many styles bind it
   for (const size of [40, 36]) held.textStyles.push(bind({ ...structuredClone(held.textStyles[0]), name: `Heading/${size}`, size, bound: {} }));
-  assert.equal(toDtcgSnapshot(held).unfollowed.filter((u) => /line height/.test(u.reason)).length, 1);
+  assert.equal(toDtcgSnapshot(held).unstated.gaps.filter((u) => /line height/.test(u.why)).length, 1);
+});
+
+test('a shadow whose colour cannot be read and a paint naming a variable the snapshot does not hold are gaps, neither written, never black', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'dtcg-'));
+  const { report } = writeDtcg({ collections: { C: { modes: ['Value'], values: { Value: { Ink: '#112233' } }, alias: {}, scopes: { Ink: ['ALL_FILLS'] } } }, textStyles: [],
+    effects: [{ name: 'Raised', layers: [{ type: 'DROP_SHADOW', x: 0, y: 1, blur: 2, spread: 0 }] }, { name: 'Flat', layers: [{ type: 'DROP_SHADOW', x: 0, y: 1, blur: 2, spread: 0, color: '#445566' }] }],
+    paintStyles: [{ name: 'Gone', paints: [{ type: 'SOLID', color: 'Nowhere/ink' }] }],
+  }, dir);
+  assert.deepEqual(report.unstated.gaps.map((g) => [g.at.split('/').pop(), g.kind]).sort(), [['Gone', 'colour'], ['Raised', 'colour']]);
+  const written = readdirSync(dir, { recursive: true }).filter((f) => f.endsWith('value.json')).map((f) => readFileSync(join(dir, f), 'utf8')).join('\n');
+  assert.match(written, /flat/);
+  assert.doesNotMatch(written, /raised|gone|#000000/i);
+});
+
+test('a variable typed by its name, its scopes naming no kind, is marked as assisted; one its scope types is not', () => {
+  const by = (scopes, name = 'Weight/Bold', value = 'Bold') => toDtcgSnapshot({ collections: { S: { modes: ['Value'], values: { Value: { [name]: value } }, alias: {}, scopes: { [name]: scopes } } } }).unstated.assisted;
+  assert.deepEqual(by([]), { 'type-by-name': ['S/Weight/Bold'] });
+  assert.deepEqual(by(['OPACITY'], 'Fade/opacity', 50), {});
+  assert.deepEqual(by(['TEXT_CONTENT'], 'Body/Font weight', 400), { 'type-by-name': ['S/Body/Font weight'] });
+  assert.deepEqual(by(['FONT_WEIGHT'], 'Body/Font weight', 400), {});
 });
 
 test('a boolean variable that moves by mode is said per mode, by the axis attribute the build writes, where no page-wide switch moves its axis', () => {
@@ -620,4 +640,12 @@ test('a boolean variable that moves by mode is said per mode, by the axis attrib
   // one name two collections hold at other values names no one axis: left out
   t.collections.Other = { modes: ['A', 'B'], defaultMode: 'A', values: { A: { 'Breakpoint/XL+L+M': false }, B: { 'Breakpoint/XL+L+M': true } } };
   assert.ok(!('Breakpoint/XL+L+M' in MODES.booleanModes(t)));
+});
+
+test('an alias whose name two other collections hold at the same value is marked, the first taken; one collection holds it: not', () => {
+  const col = (values, alias = {}) => ({ modes: ['V'], values: { V: values }, alias: { V: alias }, scopes: {} });
+  const by = (second) => toDtcgSnapshot({ collections: { A: col({ ink: '#112233', a: '#000001' }), B: col({ ink: second, b: '#000002' }), Use: col({ text: '#112233' }, { text: 'ink' }) } }).unstated.assisted['alias-home'];
+  assert.equal(by('#445566'), undefined);
+  const two = toDtcgSnapshot({ collections: { A: { modes: ['V', 'W'], values: { V: { ink: '#112233' }, W: { ink: '#445566' } }, alias: {}, scopes: {} }, B: { modes: ['V', 'W'], values: { V: { ink: '#112233' }, W: { ink: '#778899' } }, alias: {}, scopes: {} }, Use: col({ text: '#112233' }, { text: 'ink' }) } });
+  assert.deepEqual(two.unstated.assisted['alias-home'], ['Use/text']);
 });

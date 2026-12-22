@@ -101,7 +101,23 @@ ok('an id or a label CSS cannot read bare is quoted, so the selector parses', se
   ok('a selector climbs through an ancestor the pairing does not see', propose([{ path: 'A', node: { type: 'FRAME' }, x: 0, y: 0, w: 40, h: 20 }], [all[1]], { all }).proposal.A === 'div[data-list] > span');
 }
 ok('an element the map already names is never proposed again: the next nearest is', propose([{ path: 'Main', node: { type: 'FRAME' }, x: 0, y: 60, w: 400, h: 240 }], els, { taken: [0] }).proposal.Main === 'section[aria-label="Results"]');
-ok(`a layer with nothing within ${FAR}px of it is said as unmatched, never guessed`, propose([{ path: 'Far', node: { type: 'FRAME' }, x: 0, y: 2000, w: 10, h: 10 }], els).unmatched[0] === 'Far');
+ok(`a layer with nothing within ${FAR}px of it is named a gap, never guessed`, propose([{ path: 'Far', node: { type: 'FRAME' }, x: 0, y: 2000, w: 10, h: 10 }], els).unstated.gaps[0].at === 'Far');
+{
+  // the design does not say how big it is: it was read as 0 by 0 and paired with whatever stood nearest
+  const sized = structuredClone(tree); delete sized.children[0].children[0].w; delete sized.children[0].children[0].h;
+  const box = frameBoxes(sized).get(sized.children[0].children[0]);
+  const at = { path: 'Header > Title', node: sized.children[0].children[0], ...box };
+  const page = [{ i: 0, tag: 'h1', parent: null, attrs: {}, x: 16, y: 20, w: 0, h: 0, text: 'Items' }];
+  const p = propose([at], page);
+  ok('a layer whose size the design does not record is a gap that names it, and no element is proposed',
+    Object.keys(p.proposal).length === 0 && p.unstated.gaps.length === 1 && p.unstated.gaps[0].kind === 'no-box' && p.unstated.gaps[0].at === 'Header > Title');
+  // the same layer sized, its element on the page, then taken off it
+  const layer = { ...at, w: 80, h: 20 }, h1 = { ...page[0], w: 80, h: 20 }, far = { ...h1, i: 1, tag: 'p', y: 900, text: 'Other' };
+  const on = propose([layer], [h1, far]), off = propose([layer], [far]);
+  ok('an element taken off the page leaves its layer a gap that names it, never paired with another; one found is marked as taken by place and shape',
+    on.proposal['Header > Title'] === 'h1' && JSON.stringify(on.unstated) === '{"gaps":[],"assisted":{"place-and-shape":["Header > Title"]}}'
+    && Object.keys(off.proposal).length === 0 && off.unstated.gaps[0].kind === 'no-element' && off.unstated.gaps[0].at === 'Header > Title' && off.unstated.assisted['place-and-shape'].length === 0);
+}
 
 const raw = { list: { route: '/list', nodes: { Header: 'header', Gone: false } }, other: { route: '/o', nodes: {} } };
 const m1 = merge(raw, 'list', { route: '/elsewhere' }, { Header: 'body > header', Gone: 'p', Main: 'main' });
@@ -191,10 +207,10 @@ try {
   ok('the page is read with every element\'s window box, its hooks and its words; a selector the page cannot parse marks nothing',
     read.els.find((e) => e.tag === 'x-card').y === 76 && 'data-card' in read.els.find((e) => e.tag === 'x-card').attrs && read.els.find((e) => e.tag === 'h1').text === 'Items'
     && read.taken.length === 1 && read.els[read.taken[0]].tag === 'header');
-  const { proposal, unmatched } = propose(w.layers, read.els, { taken: read.taken, instanceTag: instanceTagger(project) });
+  const { proposal, unstated } = propose(w.layers, read.els, { taken: read.taken, instanceTag: instanceTagger(project) });
   ok('each unmapped layer is paired with the element in its place and shape: a text by its words over an empty box, an instance by its element',
     JSON.stringify(proposal) === JSON.stringify({ 'Header > Title': 'header > h1', Main: 'main', 'Main > Card': 'x-card[data-card]' }));
-  ok('the layer the page does not build is said, not paired', JSON.stringify(unmatched) === '["Footer"]');
+  ok('the layer the page does not build is said, not paired', JSON.stringify(unstated.gaps.map((g) => g.at)) === '["Footer"]');
   ok('a quoted id and label parse in the page', await tab.evaluate(`(() => { try { document.querySelectorAll(${JSON.stringify(selectorFor({ tag: 'div', attrs: { id: '1st.a' }, parent: null }, {}))}); document.querySelectorAll(${JSON.stringify(selectorFor({ tag: 'nav', attrs: { 'aria-label': 'Say "hi" \\ x' }, parent: null }, {}))}); return true; } catch { return false; } })()`));
   // a scrolled state's frame draws the window, its content moved by the scroll: so is the page read
   await tab.evaluate('document.body.style.height = "2000px"; scrollTo(0, 50)');

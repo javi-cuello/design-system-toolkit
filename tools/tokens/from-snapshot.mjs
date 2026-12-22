@@ -159,7 +159,9 @@ export function toDtcgSnapshot(t) {
   const valuesAt = (cname, n) => { const c = byCollection.get(cname) || {}; return (c.modes || []).map((m) => ((c.values || {})[m] || {})[n]).filter((x) => x !== undefined); };
   const heldIn = (cname, n, raw) => valuesAt(cname, n).includes(raw);
   const heldAt = (cname, n) => [...new Set(valuesAt(cname, n).map(String))].join(' | ');
-  const unfollowed = [];
+  // what the snapshot does not state, or states and code cannot follow, and what was taken by a name (toolkit-standard §D 15)
+  const unstated = { gaps: [], assisted: {} };
+  const mark = (kind, at) => { const list = (unstated.assisted[kind] ||= []); if (!list.includes(at)) list.push(at); };
 
   // each collection under the name its slug is built from (dtcg.js collectionSlugs: another library's that slugs like
   // one already taken is numbered), its Figma name kept for the export's extensions
@@ -190,7 +192,9 @@ export function toDtcgSnapshot(t) {
           // (an alias is recorded by name, and the variable of that name found here may be another than the one Figma
           // resolved: another library's of the same name. Where it holds Figma's resolved value in none of its modes, the
           // reference would draw another colour than the design's: the value Figma resolved is written, and said)
-          if (at && !heldIn(at, alias, raw)) { unfollowed.push({ name: `${cname}/${name}`, reason: `aliases ${alias}, which ${at} holds at ${heldAt(at, alias)}, not the ${raw} Figma resolved in ${mode}: written as that value` }); at = null; }
+          if (at && !heldIn(at, alias, raw)) { unstated.gaps.push({ at: `${cname}/${name}`, kind: 'alias', why: `aliases ${alias}, which ${at} holds at ${heldAt(at, alias)}, not the ${raw} Figma resolved in ${mode}: written as that value` }); at = null; }
+          // (more than one other collection holds the name at that value: the first is taken, and marked)
+          if (at && at !== cname && homes.get(alias).filter((h) => h !== cname && remoteCol(h) === remoteCol(at) && heldIn(h, alias, raw)).length > 1) mark('alias-home', `${cname}/${name}`);
           if (at) values[mode] = { alias: { collection: built(at), name: alias } };
           else values[mode] = isColour(raw) ? figmaRgba(raw) : raw;
         }
@@ -257,16 +261,16 @@ export function toDtcgSnapshot(t) {
   const variableAt = (x) => x && byName.get(x.collection)?.get(x.name);
   const asLength = new Set([...(t.textStyles || []).flatMap((s) => Object.keys(s.bound).filter((k) => k !== 'fontWeight').map((k) => s.bound[k])),
     ...(t.effects || []).flatMap((e) => (e.layers || []).flatMap((l) => Object.values(l.bound || {})))].map((b) => variableAt(own(b))));
-  const couldWeigh = new Set(), weighs = new Set(), said = new Set();
+  const couldWeigh = new Set(), weighs = new Set(), said = new Set(), named = new Map();
   out.forEach((c, i) => c.variables.forEach((v) => {
     const scopes = (collections[i][1].scopes || {})[v.name] || [];
     if (v.type !== 'FLOAT' || asLength.has(v) || DTCG.classify(v) !== 'dimension') return;
     if (!scopes.every((s) => ['FONT_WEIGHT', 'FONT_STYLE', 'TEXT_CONTENT', 'ALL_SCOPES'].includes(s))) return;
     if (!Object.values(v.values).every((x) => x?.alias || DTCG.fontWeight(x) !== null)) return;
     couldWeigh.add(v);
-    if (scopes.includes('FONT_WEIGHT') || /font[\s/_-]*weight/i.test(v.name)) { weighs.add(v); said.add(v); }
+    if (scopes.includes('FONT_WEIGHT') || /font[\s/_-]*weight/i.test(v.name)) { weighs.add(v); said.add(v); if (!scopes.includes('FONT_WEIGHT')) named.set(v, `${c.figmaName || c.name}/${v.name}`); }
   }));
-  for (const s of t.textStyles || []) { const v = variableAt(own(s.bound.fontWeight)); if (couldWeigh.has(v)) weighs.add(v); }
+  for (const s of t.textStyles || []) { const v = variableAt(own(s.bound.fontWeight)); if (couldWeigh.has(v)) weighs.add(v); named.delete(v); }
   const links = out.flatMap((c) => c.variables.flatMap((v) => Object.values(v.values).map((x) => [v, variableAt(x?.alias)]).filter(([, to]) => to)));
   const aliasedBy = new Map();
   for (const [from, to] of links) aliasedBy.set(to, (aliasedBy.get(to) || new Set()).add(from));
@@ -282,6 +286,7 @@ export function toDtcgSnapshot(t) {
     for (const [from, to] of links) if (weighs.has(from) !== weighs.has(to)) { weighs.delete(from); weighs.delete(to); }
   }
   for (const v of weighs) v.font = 'fontWeight';
+  for (const [v, at] of named) if (weighs.has(v)) mark('type-by-name', at);
   // (a number left a length is no reference for a weight: the style's own weight stands)
   const asWeight = (b) => { const v = variableAt(b); return v?.type === 'FLOAT' && !weighs.has(v) ? null : b; };
   // A line height bound to a variable with a value per mode is px (Figma binds no percentage: KB figma-handoff, Text
@@ -307,7 +312,7 @@ export function toDtcgSnapshot(t) {
     const why = aliased.has(L) ? 'another variable aliases it' : lengthElse.has(L) ? 'an effect or another text field binds it as a length'
       : !Object.values(per).every((x) => Number.isFinite(x) && x > 0) ? `no line height and size hold in every mode of ${c.figmaName || c.name}`
         : ratios.get(L) && JSON.stringify(ratios.get(L).per) !== JSON.stringify(per) ? `${ratios.get(L).by} binds it over another size` : null;
-    if (why) { unfollowed.push({ name: `${c.figmaName || c.name}/${L.name}`, reason: `line height of ${s.name}, by mode in Figma: one ratio for every mode in code, as ${why}` }); ratios.set(L, null); continue; }
+    if (why) { unstated.gaps.push({ at: `${c.figmaName || c.name}/${L.name}`, kind: 'line-height-by-mode', why: `line height of ${s.name}, by mode in Figma: one ratio for every mode in code, as ${why}` }); ratios.set(L, null); continue; }
     if (!ratios.has(L)) ratios.set(L, { by: s.name, per });
   }
   for (const [L, r] of ratios) if (r) { L.values = r.per; L.lineHeight = true; }
@@ -334,7 +339,7 @@ export function toDtcgSnapshot(t) {
     name: e.name,
     description: e.description || '',
     effects: (e.layers || []).map((l) => ({
-      type: l.type, visible: true, color: figmaRgba(l.color) || { r: 0, g: 0, b: 0, a: 1 },
+      type: l.type, visible: true, color: figmaRgba(l.color), // (none read: a gap in dtcg.js, never black)
       offset: { x: l.x, y: l.y }, radius: l.blur, spread: l.spread || 0,
       // The snapshot's names for the layer's fields; DTCG's shadowLayer reads
       // Figma's (offsetX, offsetY, radius). A foreign variable keeps the literal.
@@ -344,7 +349,7 @@ export function toDtcgSnapshot(t) {
   }));
 
   // A stop or solid names a variable when it holds a path, a colour otherwise.
-  const paintColour = (c) => (isColour(c) ? { color: figmaRgba(c) } : { color: { r: 0, g: 0, b: 0, a: 1 }, bound: { color: own({ name: c }) } });
+  const paintColour = (c) => (isColour(c) ? { color: figmaRgba(c) } : { color: null, bound: { color: own({ name: c }) } });
   const paintStyles = (t.paintStyles || []).map((s) => ({
     name: s.name,
     description: s.description || '',
@@ -358,9 +363,10 @@ export function toDtcgSnapshot(t) {
   // a type its name gave, Figma's scopes naming none: a guess, said once a collection (dtcg.js typedByName)
   for (const c of out) {
     const guessed = c.variables.filter(DTCG.typedByName);
+    for (const v of guessed) mark('type-by-name', `${c.figmaName || c.name}/${v.name}`);
     if (guessed.length) require('../snapshot/projects.cjs').saidOnce(`guess: ${guessed.length} of ${c.figmaName || c.name}'s variables typed by their names, e.g. ${guessed[0].name}; Figma records no scope that names their kind`);
   }
-  return { collections: out, textStyles, effectStyles, paintStyles, deduped, clashes, unfollowed };
+  return { collections: out, textStyles, effectStyles, paintStyles, deduped, clashes, unstated };
 }
 
 /** Write DTCG files for a snapshot tokens file into `dir`, replacing what is there. */
@@ -378,8 +384,9 @@ export function writeDtcg(tokens, dir, opts = {}) {
   const built = DTCG.buildFiles(snap, { colorFormat: 'object', unit: 'px', rootSize: 16, ...opts });
   // (another library's copies left out, each said: build.mjs lists them whole)
   built.report.deduped = snap.deduped;
-  // (an alias written as Figma's value, the variable its name finds holding another: a warning each, as the build lists them)
-  built.report.warnings = [...(built.report.warnings || []), ...snap.unfollowed];
+  // (what the reading of the snapshot left unstated, beside what the writing did: one list)
+  built.report.unstated.gaps.unshift(...snap.unstated.gaps);
+  Object.assign(built.report.unstated.assisted, snap.unstated.assisted);
   /* Paragraph and list spacing belong to a text style and DTCG's typography
      type has no member for them (Format 2025.10 §9.8 lists exactly five). They
      go in the token's $extensions, merged beside any tracking fraction already
@@ -446,6 +453,12 @@ export function writeDtcg(tokens, dir, opts = {}) {
 /** The resolver's file name, at the export's root: the Resolver Module asks for a `.resolver.json` extension. */
 export const RESOLVER = 'tokens.resolver.json';
 
+/** What a token step left unstated, a line for the gaps and one per kind it assisted: what each command prints. */
+export const unstatedLines = ({ gaps, assisted }) => [
+  ...(gaps.length ? [`${gaps.length} not stated: ${gaps.slice(0, 4).map((g) => `${g.at} (${g.why})`).join('; ')}${gaps.length > 4 ? ' …' : ''}`] : []),
+  ...Object.entries(assisted).map(([kind, at]) => `${at.length} assisted, ${kind}: ${at.slice(0, 4).join(', ')}${at.length > 4 ? ' …' : ''}`),
+];
+
 /** The tokens from either input: a stored `tokens.json`, or the whole file the
  *  snapshot plugin saves when no receiver is listening, which holds them under
  *  `tokens` beside the components. */
@@ -466,6 +479,7 @@ if ((process.argv[1] && (() => { try { return realpathSync(process.argv[1]); } c
   const r = built.report;
   console.log(`${built.files.length} files → ${dir}`);
   for (const k of ['skipped', 'warnings', 'renamed', 'aliased']) if ((r[k] || []).length) console.log(`  ${k}: ${r[k].length} (${r[k].slice(0, 3).map((x) => x.name).join(', ')}${r[k].length > 3 ? ', …' : ''})`);
+  for (const line of unstatedLines(r.unstated)) console.log(`  ${line}`);
   // The TypeScript mirror and its check, as every refresh has run them: a
   // failure here means the JSON is written and the modules are not to be trusted.
   for (const step of ['generate-ts.mjs', 'verify-ts.mjs']) {

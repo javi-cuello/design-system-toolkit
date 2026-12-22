@@ -39,6 +39,13 @@ ok('an unbound value is its raw number, marked, so it shows as what to fix',
   (() => { const s = { name: '<A> 1-1 - B', tree: { children: [frame('Main', 0, [], { bindings: { gap: 'Spacing/0', pad: [null, 'Spacing/0', 'Spacing/0', 'Spacing/0'] }, pad: [204, 0, 0, 0] })] } };
     const m = derive([s, s]).regions.find((x) => x.path === 'Main'); return m && m.pad['204 (unbound) Spacing/0 Spacing/0 Spacing/0'] === 2; })());
 
+ok('a gap or a side bound to no token is named in `unstated` by its region, one the snapshot does not record too, each once; none where every value is a token',
+  (() => { const s = (bindings, pad) => ({ name: '<A> 1-1 - B', tree: { children: [frame('Main', 12, [], { bindings, pad })] } });
+    const at = (x) => (derive([x, x]).unstated || { gaps: [] }).gaps.map((g) => `${g.at} ${g.kind}`).join();
+    return at(s({ gap: null, pad: [null, 'Spacing/0', 'Spacing/0', 'Spacing/0'] }, [204, 0, 0, null])) === 'Main.gap unbound,Main.pad.top unbound'
+      && at(s({ gap: 'Spacing/12', pad: ['Spacing/0', 'Spacing/0', 'Spacing/0'] }, [0, 0, 0, null])) === 'Main.pad.left unrecorded'
+      && !('unstated' in r); })());
+
 ok('screen types come from the name taxonomy: each screen with the states drawn, a numbered state as one, no state as Default',
   JSON.stringify(r.screenTypes) === JSON.stringify([
     { section: 'Login', screen: 'Login', states: ['Default', 'Error'] },

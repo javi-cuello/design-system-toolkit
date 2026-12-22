@@ -292,7 +292,8 @@
   }
 
   /* Build one file's token tree for one collection in one mode.
-   * Returns { tokens, skipped:[{name, reason}] }. */
+   * Returns { tokens, skipped:[{name, reason}], renamed, gaps:[{at, kind, why}] }: skipped is what was read and DTCG
+   * cannot hold, a gap what the snapshot does not state, nothing written for it (toolkit-standard §D 15). */
   function buildCollection(collection, mode, opts) {
     var o = opts || {};
     var vendor = o.vendor || VENDOR;
@@ -302,6 +303,7 @@
     var tokens = {};
     var skipped = [];
     var renamed = [];
+    var gaps = [], named = (collection.figmaName || collection.name) + '/';
 
     var opacityValues = [];
     for (var a = 0; a < collection.variables.length; a++) {
@@ -321,7 +323,7 @@
         continue;
       }
       var raw = v.values[mode];
-      if (raw === undefined) { skipped.push({ name: v.name, reason: 'no value in mode ' + mode }); continue; }
+      if (raw === undefined) { gaps.push({ at: named + v.name, kind: 'no-value', why: 'no value in mode ' + mode }); continue; }
 
       var value;
       if (raw && raw.alias) {
@@ -334,7 +336,7 @@
         value = v.lineHeight ? raw : round(raw / opacityDivisor, 6);
       } else if (type === 'fontWeight') {
         var w = fontWeight(raw);
-        if (w === null) { skipped.push({ name: v.name, reason: 'font weight "' + raw + '" is not a DTCG weight' }); continue; }
+        if (w === null) { gaps.push({ at: named + v.name, kind: 'font-weight', why: 'font weight "' + raw + '" in mode ' + mode + ' is not a DTCG weight' }); continue; }
         value = w;
       } else if (type === 'fontFamily') {
         value = String(raw);
@@ -354,7 +356,7 @@
         if (lossy.length) renamed.push({ name: v.name, path: at.join('.'), segments: lossy });
       }
     }
-    return { tokens: tokens, skipped: skipped, renamed: renamed };
+    return { tokens: tokens, skipped: skipped, renamed: renamed, gaps: gaps };
   }
 
   /* ---------- text styles → typography ---------- */
@@ -367,7 +369,7 @@
     var o = opts || {};
     var unit = o.unit || 'px';
     var rootSize = o.rootSize || 16;
-    var warnings = [];
+    var gaps = [];
     var value = {};
     var bound = style.bound || {};
 
@@ -383,18 +385,16 @@
       ? refFor(pathFor(bound.fontWeight.collection, bound.fontWeight.name))
       : fontWeight(style.fontWeight);
     if (w === null) {
-      warnings.push({ name: style.name, reason: 'font weight "' + style.fontWeight + '" is not a DTCG weight' });
-      w = 400;
-    }
-    value.fontWeight = w;
+      gaps.push({ at: style.name, kind: 'font-weight', why: 'font weight "' + style.fontWeight + '" is not a DTCG weight: omitted' });
+    } else value.fontWeight = w;
 
     // AUTO is the font's ascender + descender rounded to whole pixels; the
     // snapshot plugin measures it and from-snapshot.mjs passes it as PERCENT.
     // An AUTO that reaches here unmeasured is omitted — never faked — and the
-    // warning says the token then falls short of DTCG, which requires it.
+    // gap says the token then falls short of DTCG, which requires it.
     var lh = style.lineHeight;
     if (!lh || lh.unit === 'AUTO') {
-      warnings.push({ name: style.name, reason: 'line height is AUTO and could not be measured — omitted, so this typography token lacks a member DTCG 2025.10 requires' });
+      gaps.push({ at: style.name, kind: 'line-height', why: 'line height is AUTO and could not be measured — omitted, so this typography token lacks a member DTCG 2025.10 requires' });
     } else {
       // (bound to a variable written per mode as ratios, from-snapshot.mjs: the reference, which switches with the size)
       value.lineHeight = bound.lineHeight ? refFor(pathFor(bound.lineHeight.collection, bound.lineHeight.name)) : lineRatio(lh, style.fontSize);
@@ -402,7 +402,7 @@
 
     // DTCG's typography requires all five members (Format 2025.10 §9.8): a
     // style with no tracking has none, which is zero. A line height the
-    // snapshot could not measure stays omitted and warned, never invented.
+    // snapshot could not measure stays omitted and named, never invented.
     var ls = style.letterSpacing;
     var px = !ls ? 0 : ls.unit === 'PERCENT' ? (ls.value / 100) * style.fontSize : ls.value;
     value.letterSpacing = dimension(px, unit, rootSize);
@@ -418,22 +418,22 @@
       token.$extensions = {};
       token.$extensions[o.vendor || VENDOR] = { letterSpacingEm: +(ls.value / 100).toFixed(4) };
     }
-    return { token: token, warnings: warnings };
+    return { token: token, gaps: gaps };
   }
 
   function buildTextStyles(styles, opts) {
     var o = opts || {};
     var root = o.root || 'text-style';
     var tokens = {};
-    var warnings = [];
+    var warnings = [], gaps = [];
     for (var i = 0; i < styles.length; i++) {
       var built = typographyToken(styles[i], o);
-      warnings = warnings.concat(built.warnings);
+      gaps = gaps.concat(built.gaps);
       var path = [slug(root)].concat(String(styles[i].name).split('/').map(slug).filter(Boolean));
       if (!setDeep(tokens, path, built.token))
         warnings.push({ name: styles[i].name, reason: 'name collides with another style at ' + path.join('.') });
     }
-    return { tokens: tokens, warnings: warnings };
+    return { tokens: tokens, warnings: warnings, gaps: gaps };
   }
 
   /* ---------- effect styles → shadow ---------- */
@@ -470,6 +470,8 @@
         warnings.push({ name: style.name, reason: 'layer ' + i + ' is ' + e.type + ' — no DTCG shadow equivalent, omitted' });
         continue;
       }
+      // (a stack short of a layer is another shadow: the style is not written)
+      if (!e.color && !(e.bound && e.bound.color)) return { token: null, warnings: warnings, gap: { at: style.name, kind: 'colour', why: 'the colour of layer ' + i + ' could not be read: the style is not written' } };
       layers.push(shadowLayer(e, opts));
     }
     if (!layers.length) return { token: null, warnings: warnings };
@@ -479,16 +481,17 @@
   }
 
   function buildEffectStyles(styles, opts) {
-    var o = opts || {}, root = o.effectRoot || 'effect-style', tokens = {}, warnings = [], skipped = [];
+    var o = opts || {}, root = o.effectRoot || 'effect-style', tokens = {}, warnings = [], skipped = [], gaps = [];
     for (var i = 0; i < styles.length; i++) {
       var built = shadowToken(styles[i], o);
       warnings = warnings.concat(built.warnings);
+      if (built.gap) { gaps.push(built.gap); continue; }
       if (!built.token) { skipped.push({ name: styles[i].name, reason: 'no expressible shadow layers' }); continue; }
       var path = [slug(root)].concat(String(styles[i].name).split('/').map(slug).filter(Boolean));
       if (!setDeep(tokens, path, built.token))
         warnings.push({ name: styles[i].name, reason: 'name collides at ' + path.join('.') });
     }
-    return { tokens: tokens, warnings: warnings, skipped: skipped };
+    return { tokens: tokens, warnings: warnings, skipped: skipped, gaps: gaps };
   }
 
   /* ---------- colour styles → color / gradient ---------- */
@@ -509,6 +512,8 @@
     if (!paints.length) return { token: null, reason: 'no visible paint' };
     if (paints.length > 1) return { token: null, reason: paints.length + ' stacked paints — DTCG carries one' };
     var p = paints[0];
+    var unread = (p.type === 'SOLID' ? [p] : p.type === 'GRADIENT_LINEAR' ? p.stops : []).some(function (x) { return !x.color && !(x.bound && x.bound.color); });
+    if (unread) return { token: null, gap: { at: style.name, kind: 'colour', why: 'a colour of it could not be read (no value, or a variable the snapshot does not hold): the style is not written' } };
     var token;
     if (p.type === 'SOLID') {
       token = { $type: 'color', $value: ref(p.bound && p.bound.color) || colorValue(p.color, colorFormat) };
@@ -541,17 +546,18 @@
   }
 
   function buildPaintStyles(styles, opts) {
-    var o = opts || {}, root = o.paintRoot || 'color-style', tokens = {}, warnings = [], skipped = [], aliased = [];
+    var o = opts || {}, root = o.paintRoot || 'color-style', tokens = {}, warnings = [], skipped = [], aliased = [], gaps = [];
     for (var i = 0; i < styles.length; i++) {
       var same = sameNamedVariable(styles[i]);
       if (same) { aliased.push({ name: styles[i].name, reason: 'the variable ' + same.name + ' (' + same.collection + ') again, written once as it' }); continue; }
       var built = paintToken(styles[i], o);
+      if (built.gap) { gaps.push(built.gap); continue; }
       if (!built.token) { skipped.push({ name: styles[i].name, reason: built.reason }); continue; }
       var path = [slug(root)].concat(String(styles[i].name).split('/').map(slug).filter(Boolean));
       if (!setDeep(tokens, path, built.token))
         warnings.push({ name: styles[i].name, reason: 'name collides at ' + path.join('.') });
     }
-    return { tokens: tokens, warnings: warnings, skipped: skipped, aliased: aliased };
+    return { tokens: tokens, warnings: warnings, skipped: skipped, aliased: aliased, gaps: gaps };
   }
 
   /* ---------- files + resolver ---------- */
@@ -578,7 +584,7 @@
   function buildFiles(snapshot, opts) {
     var o = opts || {};
     var files = [];
-    var report = { skipped: [], warnings: [], notExported: [], renamed: [], aliased: [] };
+    var report = { skipped: [], warnings: [], notExported: [], renamed: [], aliased: [], unstated: { gaps: [], assisted: {} } };
     var axes = [];
 
     for (var i = 0; i < snapshot.collections.length; i++) {
@@ -594,6 +600,7 @@
         files.push({ name: name, tokens: built.tokens });
         variants.push({ mode: c.modes[m], file: name });
         if (Object.keys(built.tokens).length) held = true;
+        report.unstated.gaps = report.unstated.gaps.concat(built.gaps);
         for (var s = 0; s < built.skipped.length; s++) {
           built.skipped[s].collection = c.name;
           built.skipped[s].mode = c.modes[m];
@@ -608,9 +615,9 @@
       // a collection holding nothing DTCG can type (only booleans, say) adds
       // no axis: its modes would multiply the resolutions with nothing between them
       // Figma's default mode (the snapshot records it, `defaultMode`) is the modifier's default; a snapshot from
-      // before it was recorded takes the first mode in Figma's order, and says so: a guess at the base is never silent
+      // before it was recorded takes the first mode in Figma's order, marked (`assisted`): a guess at the base is never silent
       if (held && !single && !(c.defaultMode && c.modes.indexOf(c.defaultMode) !== -1))
-        report.warnings.push({ name: c.name, reason: 'no default mode recorded: Figma\'s first mode, ' + c.modes[0] + ', taken as the base; snapshot the file again' });
+        (report.unstated.assisted['first-mode-as-default'] = report.unstated.assisted['first-mode-as-default'] || []).push(c.figmaName || c.name);
       if (held) axes.push({ collection: c.name, single: single, defaultMode: c.defaultMode, variants: variants });
       else files.splice(files.length - variants.length, variants.length);
     }
@@ -619,6 +626,7 @@
       var ts = buildTextStyles(snapshot.textStyles, o);
       files.push({ name: slug(o.root || 'text-style') + '/value.json', tokens: ts.tokens });
       report.warnings = report.warnings.concat(ts.warnings);
+      report.unstated.gaps = report.unstated.gaps.concat(ts.gaps);
       axes.push({ collection: o.root || 'text-style', single: true, variants: [{ mode: null, file: slug(o.root || 'text-style') + '/value.json' }] });
     }
 
@@ -626,6 +634,7 @@
       var ps = buildPaintStyles(snapshot.paintStyles, o);
       var psName = slug(o.paintRoot || 'color-style') + '/value.json';
       report.warnings = report.warnings.concat(ps.warnings);
+      report.unstated.gaps = report.unstated.gaps.concat(ps.gaps);
       report.skipped = report.skipped.concat(ps.skipped);
       report.aliased = report.aliased.concat(ps.aliased);
       // (every style its variable again: no file of none)
@@ -642,6 +651,7 @@
       var fxName = slug(o.effectRoot || 'effect-style') + '/value.json';
       files.push({ name: fxName, tokens: fx.tokens });
       report.warnings = report.warnings.concat(fx.warnings);
+      report.unstated.gaps = report.unstated.gaps.concat(fx.gaps);
       report.skipped = report.skipped.concat(fx.skipped);
       axes.push({ collection: o.effectRoot || 'effect-style', single: true, variants: [{ mode: null, file: fxName }] });
     } else if (snapshot.effectStyles || snapshot.effectStyleCount) {

@@ -71,12 +71,12 @@ test('every token file and the resolver an export writes are valid DTCG 2025.10'
 // The one known gap: an AUTO line height the snapshot could not measure is
 // left out, never faked, so that token falls short of DTCG. Pinned so the gap
 // stays warned and visible; when it closes, this case says so.
-test('an unmeasured line height is warned, and its token is the one the schema rejects', { skip }, () => {
+test('an unmeasured line height is named, and its token is the one the schema rejects', { skip }, () => {
   const format = schema('format.json');
   const s = snapshot();
   delete s.textStyles[0].lineHeight;
   const { built, docs } = exported(s);
-  assert.match(built.report.warnings.map((w) => w.reason).join('\n'), /line height is AUTO/);
+  assert.match(built.report.unstated.gaps.map((w) => w.why).join('\n'), /line height is AUTO/);
   assert.ok(!format(docs['text-style/value.json']));
   assert.match(why(format), /lineHeight/);
 });

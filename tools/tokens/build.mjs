@@ -68,7 +68,7 @@ export async function tokenBuild(repo, { check = false, quiet = false } = {}) {
     return done(2);
   }
 
-  const { writeDtcg } = await import(pathToFileURL(join(TOOLKIT, 'tools/tokens/from-snapshot.mjs')).href);
+  const { writeDtcg, unstatedLines } = await import(pathToFileURL(join(TOOLKIT, 'tools/tokens/from-snapshot.mjs')).href);
   const { buildTokens, sharedNames, discover } = await import(pathToFileURL(join(TOOLKIT, 'tools/tokens/build-tokens.mjs')).href);
   const { collisionNames, stylesUnderVariables } = await import(pathToFileURL(join(TOOLKIT, 'tools/tokens/names.mjs')).href);
 
@@ -145,6 +145,7 @@ export async function tokenBuild(repo, { check = false, quiet = false } = {}) {
     const list = built.report[k] || [];
     if (list.length) out.push(`  tokens: ${list.length} ${k}: ${list.slice(0, 4).map((x) => `${x.name} (${x.reason})`).join('; ')}${list.length > 4 ? ' …' : ''}`);
   }
+  for (const u of [built.report.unstated, files.unstated]) for (const line of unstatedLines(u)) out.push(`  tokens: ${line}`);
   // every copy written once, each said: another library's left out of the export (from-snapshot), and one name two
   // collections hold in the same modes at the same values (build-tokens sharedNames)
   const deduped = [...(built.report.deduped || []), ...[...shared.dropped].map(([k, from]) => ({ name: k.replace('\0', '/'), reason: `written once, from ${from}: the same in every mode` }))];
