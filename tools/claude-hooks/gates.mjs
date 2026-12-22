@@ -489,7 +489,6 @@ function sedFiles(bare, held) {
   return files;
 }
 export function shellWrites(cmd, cwd) {
-  const base = shellDir(bareShell(cmd), cwd);
   // a quoted word is held as one opaque token, so a target written in quotes
   // (another repo's path, a name with spaces) is still read, and code inside
   // quotes still never is (2026-10-30 review)
@@ -497,6 +496,23 @@ export function shellWrites(cmd, cwd) {
   const bare = String(cmd || '').replace(/<<-?\s*['"]?(\w+)['"]?([^\n]*)\n[\s\S]*?\n\1\b/g, '$2')
     .replace(/'([^']*)'|"([^"]*)"/g, (_, a, b) => `\0${held.push(a ?? b) - 1}\0`);
   const word = (t) => t.replace(/\0(\d+)\0/g, (_, k) => held[k]).replace(/^\$HOME(?=$|\/)/, '~');
+  return inDirs(bare, cwd, word).flatMap(([part, base]) => writesIn(part, base, held, word));
+}
+/* A command cut at each `cd`, each part with the folder it runs in: one in a subshell ends with it. */
+function inDirs(bare, cwd, word) {
+  const parts = [], outer = [];
+  let dir = cwd, from = 0;
+  const cut = (at) => { parts.push([bare.slice(from, at), dir]); from = at; };
+  for (const m of bare.matchAll(/[()]|(?<=^|[;&|(\n{]|\b(?:then|do|else))[ \t]*cd[ \t]+([^\s;&|()]+)/g)) {
+    if (m[0] === '(') outer.push(dir);
+    else if (m[0] === ')') { if (outer.length) { cut(m.index); dir = outer.pop(); } }
+    // (a folder only the shell knows, `cd "$D"` or `cd -`: the last one known stands)
+    else { cut(m.index); const to = word(m[1]); if (!/[$`]|^-/.test(to)) dir = path.resolve(dir, expandHome(to)); }
+  }
+  cut(bare.length);
+  return parts;
+}
+function writesIn(bare, base, held, word) {
   const out = [...bare.matchAll(/(?:^|[\s;&|(])\d?>>?\s*([^\s;&|()<>]+)/g)].map((m) => m[1]);
   for (const m of bare.matchAll(/\btee\s+(?:-a\s+)?([^\s;&|]+)/g)) out.push(m[1]);
   out.push(...sedFiles(bare, held));

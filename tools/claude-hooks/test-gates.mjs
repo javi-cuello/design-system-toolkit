@@ -65,7 +65,7 @@ test('a shell command writes only where it redirects, tees or edits in place, ne
     ["sed --in-place -e 's/a/b/' -e 's/c/d/' x.md", ['x.md'], '--in-place, and -e scripts'],
     ["sed -i.bak 's/a/b/' x.md", ['x.md'], 'a GNU suffix'],
     ["sed 's/a/b/' x.md > y.md", ['y.md'], 'a sed without -i writes only its redirect'],
-    ["(cd sub && sed -i '' 's/a/b/' x.md)", ['x.md'], 'a subshell\'s paren is not part of the file'],
+    ["(cd sub && sed -i '' 's/a/b/' x.md)", ['sub/x.md'], 'a subshell\'s paren is not part of the file'],
     ["sed -i -e's/a/b/' x.md", ['x.md'], 'a script stuck to -e'],
     ["sed -i -fscript.sed x.md", ['x.md'], 'or to -f'],
     ["/usr/bin/sed -i 's/a/b/' x.md", ['x.md'], 'sed by its path'],
@@ -80,6 +80,10 @@ test('a shell command writes only where it redirects, tees or edits in place, ne
   ]) assert.deepEqual(shellWrites(cmd, TOOLKIT), want.map(T), why);
   assert.deepEqual(shellWrites('echo hi > notes/a.md', TOOLKIT), [path.join(TOOLKIT, 'notes/a.md')]);
   assert.deepEqual(shellWrites("cd /tmp && sed -i '' 's/a/b/' x.txt", TOOLKIT), ['/tmp/x.txt']);
+  // each write is read in the folder its own command runs in, not the first `cd`'s or the session's
+  assert.deepEqual(shellWrites('cd /tmp; echo hi > x.txt\ncd "/opt/a b" && echo hi > y.txt', TOOLKIT), ['/tmp/x.txt', '/opt/a b/y.txt']);
+  assert.deepEqual(shellWrites('(cd /tmp && echo hi > x.txt); echo hi > notes/a.md', TOOLKIT), ['/tmp/x.txt', path.join(TOOLKIT, 'notes/a.md')]);
+  assert.deepEqual(shellWrites('cd "$D" && echo hi > notes/a.md', TOOLKIT), [path.join(TOOLKIT, 'notes/a.md')], 'a folder it cannot read never loosens the gate');
   assert.deepEqual(shellWrites('python3 - <<EOF\nopen("a.md","w") > 1\nEOF', TOOLKIT), []);
 });
 
