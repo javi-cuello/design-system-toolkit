@@ -1,5 +1,6 @@
 # Changelog — figma-screens-repair
 
+- 1.26.4 (2026-12-22): a text style that cannot be compared is never called different, nor passed over beside one that matches: both say "not judged" and are gaps. So is a pick that cannot be imported.
 - 1.26.3 (2026-12-22): a text whose style holds a property nobody can read is named in `unstated.gaps`, as every other relink already named what it could not judge.
 - 1.26.2 (2026-12-22): a repair names each field it could not judge or read, in `unstated.gaps`, in place of the row's `notJudged` count. A relink names there each layer it could not read, reach or import.
 - 1.26.1 (2026-12-22): an edit made while a relink judges stays, and the layer is offered. A stale pick never takes another match. A printed write refuses any other file. An audit that stopped early counts as unread screens. Flags that would do nothing are refused.

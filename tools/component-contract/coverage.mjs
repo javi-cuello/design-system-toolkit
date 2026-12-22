@@ -263,7 +263,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   const unknown = argv.filter((a, i) => !['--check', '--stage'].includes(a) && !(at >= 0 && i === at + 1) && !(asked && ['--count', asked, '--items', '--root', argv[argv.indexOf('--root') + 1]].includes(a)));
   if (unknown.length) { console.error(`no such option: ${unknown.join(' ')}; coverage.mjs [--check | --stage S<n> | --count changes|sides]`); process.exit(2); }
   let waivers, scenarios;
-  try { ({ waivers, scenarios } = readJson(path.join(root, 'tools/component-contract/coverage.json'))); } catch (e) { console.log(`error: coverage.json: ${e.message}`); process.exit(1); }
+  try { ({ waivers, scenarios } = readJson(path.join(root, 'tools/component-contract/coverage.json'))); } catch (e) { console[asked ? 'error' : 'log'](`error: coverage.json: ${e.message}`); process.exit(1); }
   if (stage) {
     const left = waiversFor(cells(), waivers, stage);
     const result = classify(cells(), readTags(), waivers, specSources(), { root: ROOT, entries: scenarios || {} });

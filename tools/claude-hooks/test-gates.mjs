@@ -2214,8 +2214,12 @@ test('answers: "nothing" with its reason is one, and a cited line is one the cha
   try {
     for (const at of ['a.mjs:2', `${dir}/a.mjs:2`, 'a.mjs:4', 'gone.mjs:1', 'new.mjs:1']) assert.equal(says(`Class: a guess nobody checked, ${at}`), 'Class', `${at}: changed, removed or new`);
     for (const at of ['README.md:1', 'a.mjs:1', 'a.mjs:3', 'a.mjs:22', 'new.mjs:2', 'b/a.mjs:2']) assert.equal(says(`Class: a guess nobody checked, ${at}`), '', `${at}: not of this change`);
-    for (const t of ['Replaced: nothing — the check is new and no script did its job', '**Replaced:** nothing, because the check is new, README.md:1']) assert.equal(says(t), 'Replaced', t);
-    for (const t of ['Replaced: nothing', 'Replaced: nothing removed', 'Replaced: nothing — README.md:1', 'Replaced: nothing — n/a', 'Replaced: nothing, a.mjs:2', 'Replaced: none, a.mjs:2', 'Replaced: a.mjs:2', 'Replaced: x a.mjs:2', 'Class: a.mjs:2', 'Class: x, a.mjs:2', 'Class: nothing — there is no class of fault here']) assert.equal(says(t), '', t);
+    for (const t of ['Replaced: nothing — the check is new and no script did its job', '**Replaced:** nothing, because the check is new, README.md:1', 'Replaced: none — the check is new here', 'Replaced: nothing was removed — the gate is new, a.mjs:2', 'Replaced: nothing in a.mjs: the gate is new']) assert.equal(says(t), 'Replaced', t);
+    for (const t of ['Replaced: nothing', 'Replaced: nothing removed', 'Replaced: nothing — README.md:1', 'Replaced: nothing — n/a', 'Replaced: nothing, a.mjs:2', 'Replaced: none, a.mjs:2', 'Replaced: a.mjs:2', 'Replaced: x a.mjs:2', 'Class: a.mjs:2', 'Class: x, a.mjs:2', 'Class: tools/shared/lock.mjs and bin/check, a.mjs:2', 'Replaced: nothing — tools/shared/lock.mjs', 'Class: nothing — there is no class of fault here']) assert.equal(says(t), '', t);
+    const two = 'Replaced: the second reader of the list, a.mjs:2';
+    for (const t of [`Class:\n${two}`, `Class: tbd\n**${two}`, `- Class:\n- ${two}`]) assert.equal(says(t), 'Replaced', `${t}: the next answer's words are not this one's`);
+    assert.equal(says(`Replaced:\nClass: a guess nobody checked, a.mjs:2`), 'Class', 'either way round');
+    assert.equal(says(`Class: a guess\nnobody checked, a.mjs:2\n${two}`), 'Class,Replaced', 'an answer over two lines is whole');
   } finally { touched.of = stub; fs.rmSync(dir, { recursive: true, force: true }); }
 });
 

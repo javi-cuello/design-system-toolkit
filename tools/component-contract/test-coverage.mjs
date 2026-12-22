@@ -188,6 +188,8 @@ ok('…while a count of it is still a number, the error said beside it: a rule m
 write('tools/component-contract/coverage.json', '{ not json');
 const broken = run({ TOOLKIT_COVERAGE_ROOT: root }, '--check');
 ok('…and 1 on a coverage.json that does not read, saying so', broken.status === 1 && /^error: coverage\.json: /m.test(broken.stdout), broken.stdout + broken.stderr);
+const uncounted = run({}, '--count', 'sides', '--root', root);
+ok('…a count of it too, on stderr, where who counts looks', uncounted.status === 1 && !uncounted.stdout && /^error: coverage\.json: /.test(uncounted.stderr), uncounted.stdout + uncounted.stderr);
 fs.rmSync(path.join(root, 'tools/component-contract/coverage.json'));
 const gone = run({ TOOLKIT_COVERAGE_ROOT: root }, '--check');
 ok('…or none at all', gone.status === 1 && /^error: coverage\.json: /m.test(gone.stdout), gone.stdout + gone.stderr);

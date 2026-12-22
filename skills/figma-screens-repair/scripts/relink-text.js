@@ -144,7 +144,7 @@ async function relinkTexts(screen, styles, opts) {
         // (a binding the style does not hold would be lost to it, and a put back cannot name it again)
         if (!got.value) row.refused = got.why; else if (!keeps(got.value, bound)) row.refused = "the picked style would replace what the text is bound to"; else if (features) row.refused = "the picked style may take off its OpenType features (" + features + "): applied by hand"; else chosen = { s, style: got.value };
       }
-      if (!chosen && (open || pick)) { offer(!names.length ? none : exact.length ? exact.length + (exact.length > 1 ? " text styles match" : " text style matches") : features ? "not judged: its OpenType features (" + features + ") may be lost: Figma does not say which a text style holds" : "not judged: a property of the style or the text cannot be read", names.length ? names : losing); continue; }
+      if (!chosen && (open || pick)) { offer(!names.length ? none : !unjudged.length ? exact.length + (exact.length > 1 ? " text styles match" : " text style matches") : features ? "not judged: its OpenType features (" + features + ") may be lost: Figma does not say which a text style holds" : "not judged: a property of the style or the text cannot be read", names.length ? names : losing); continue; }
       // (its fonts now, so a missing one leaves this text alone and no other)
       const to = chosen || exact[0], font = (chosen ? to.style : node).fontName;
       try { await RELINK.held(() => loadFonts(node, to.style), ms); }
@@ -199,12 +199,12 @@ async function relinkForeignStyles(screen, styles, opts) {
       for (const s of styles.filter((s) => s.name === old.name)) {
         const got = await imported(s.key); if (got.hung) end.left = { key, why: got.why };
         const v = got.value ? judge(node, got.value) : null, differs = got.value ? PROPS.filter((p) => canon(node[p]) !== canon(got.value[p])).map((p) => ({ field: p, from: canon(node[p]), to: canon(got.value[p]) })) : [];
-        judged.push({ s, style: got.value, same: v === "same" && !lost.length, say: { name: s.name, key: s.key, ...(got.value ? { mark: markOf(got.value) } : { why: got.why }), ...(differs.length && { differs }), ...(lost.length && { lost }) } });
+        judged.push({ s, style: got.value, v, same: v === "same" && !lost.length, say: { name: s.name, key: s.key, ...(got.value ? { mark: markOf(got.value) } : { why: got.why }), ...(differs.length && { differs }), ...(lost.length && { lost }) } });
       }
       if (judged.length === 1) row.to = judged[0].s.name;
       const asked = { candidates: judged.map((j) => j.say) }, pick = RELINK.pickOf(picks, "screen-foreign", { ...row, ...asked });
       let to = judged.length === 1 && judged[0].same ? judged[0] : null;
-      const why = !judged.length ? "no text style of that name" : judged.length > 1 ? judged.length + " text styles have that name" : judged[0].say.why || (lost.length ? "the text style " + (extra.length ? "would" : "may") + " replace " + lost.join(", ") : judged[0].say.differs ? "the text style of that name looks different" : "not judged: the text or the style of that name shows a property that cannot be compared");
+      const why = !judged.length ? "no text style of that name" : judged.length > 1 ? judged.length + " text styles have that name" : judged[0].say.why || (lost.length ? "the text style " + (extra.length ? "would" : "may") + " replace " + lost.join(", ") : judged[0].v === "differs" ? "the text style of that name looks different" : "not judged: the text or the style of that name shows a property that cannot be compared");
       if (pick) {
         const s = styles.find((x) => x.key === pick.take), got = pick.stale ? { why: pick.stale } : lost.length ? { why: extra.length ? "the picked style would replace what the text is bound to" : "the picked style may take off " + lost[0] } : s ? await imported(s.key) : { why: "the picked text style is not in the library" };
         if (got.hung) end.left = { key, why: got.why };

@@ -39,9 +39,10 @@ export const counter = { ms: COUNT_MS, run(root, base = false) {
 const say = (c) => (!c ? 'not counted' : c.late ? `not counted (${c.why})` : c.why ? `not measured (${c.why})` : `${c.n} of ${c.of}`);
 export const numbers = (got) => Object.entries(got || {}).map(([id, c]) => (id === '*' ? say(c) : `${id} ${say(c)}`)).join(', ');
 
-// a reason, or an answer, is in words: three of them, a file:line none
-const FILE_LINE = /[\w.@/-]+:\d+/g;
-const inWords = (t) => (String(t || '').replace(FILE_LINE, '').match(/[a-z]{2,}/gi) || []).length > 2;
+// a reason, or an answer, is in words: three of them, a file's name or a file:line none
+const FILE_LINE = /[\w.@/-]+:\d+/g, PATH = /\S*\/\S*|[\w@.-]+\.[a-z]\w{1,4}\b/gi;
+const unfiled = (t) => String(t || '').replace(FILE_LINE, '').replace(PATH, '');
+const inWords = (t) => (unfiled(t).match(/[a-z]{2,}/gi) || []).length > 2;
 
 // "A1 to 2, C1 to 0" → { A1: 2, C1: 0 }, null when it is not that
 const targets = (line) => { const parts = line.split(/[,;]\s*/).filter(Boolean).map((p) => p.trim().match(/^([A-Z]\d+) to (\d+)\.?$/)); return parts.length && parts.every(Boolean) ? Object.fromEntries(parts.map((m) => [m[1], Number(m[2])])) : null; };
@@ -129,17 +130,18 @@ export const touched = { of(tree) {
 } };
 // a cited line, its path from the tree's root or whole, that the change touched
 const cites = (ref, trees, read) => trees.some((t) => (read[t] ||= touched.of(t)).has(ref.startsWith(t + path.sep) ? ref.slice(t.length + 1) : ref));
-// "nothing" is an answer to what was replaced once it says why, whatever line is cited beside it
+// "nothing" is an answer to what was replaced once it says why (what follows its first stop), whatever line is cited beside it
 const NONE = /^\W*(?:nothing|none)\b/i;
-const says = (k, line, cited) => { const t = line.slice(line.indexOf(':') + 1); return k === 'Replaced' && NONE.test(t) ? inWords(t.match(/^\W*nothing\W*?(?:[—–:;,.-]|\bbecause\b|\bsince\b)([\s\S]*)$/i)?.[1]) : inWords(t) && cited(t.match(FILE_LINE) || []); };
-// (a notification wraps the report in tags, its first line on the tag's own)
-export const answered = (text, trees, read = {}) => SET.map(([k]) => k).filter((k) => [...String(text || '').replace(/<\/?[\w-]+>/g, '\n').matchAll(new RegExp(`^\\W*${k}\\W*:[\\s\\S]*?(?=\\n\\s*\\n|(?![\\s\\S]))`, 'gim'))].some((m) => says(k, m[0], (refs) => refs.some((ref) => cites(ref, trees, read)))));
+const says = (k, line, cited) => { const t = line.slice(line.indexOf(':') + 1); return k === 'Replaced' && NONE.test(t) ? inWords(unfiled(t).match(/(?:[—–:;,.]|\s-\s|\bbecause\b|\bsince\b)([\s\S]*)$/i)?.[1]) : inWords(t) && cited(t.match(FILE_LINE) || []); };
+// (a notification wraps the report in tags, its first line on the tag's own. An answer ends at a blank line or at the next one's word)
+const OPENS = `\\W*(?:${SET.map(([k]) => k).join('|')})\\W*:`;
+export const answered = (text, trees, read = {}) => SET.map(([k]) => k).filter((k) => [...String(text || '').replace(/<\/?[\w-]+>/g, '\n').matchAll(new RegExp(`^\\W*${k}\\W*:[\\s\\S]*?(?=\\n\\s*\\n|\\n${OPENS}|(?![\\s\\S]))`, 'gim'))].some((m) => says(k, m[0], (refs) => refs.some((ref) => cites(ref, trees, read)))));
 export const unanswered = (st) => (st.answers ? SET.map(([k]) => k).filter((k) => !st.answers.got.includes(k)) : []);
 export function setQuestions(keys = SET.map(([k]) => k)) {
   const md = fs.readFileSync(path.join(HERE, 'standards/toolkit-standard.md'), 'utf8'), q = md.slice(md.indexOf('### 0 · '), md.indexOf('### 1 · ')).replace(/\s+/g, ' ');
   return SET.filter(([k]) => keys.includes(k)).map(([k, re]) => `  ${k}: ${(q.match(re) || [`(toolkit-standard §D 0 no longer asks it)`])[0]}`).join('\n');
 }
-export const NOTHING = 'or "Replaced: nothing — <why>"';
+export const NOTHING = 'in at least three words, or "Replaced: nothing — <why>", the why in three';
 /* What a toolkit push hands its reviewers beside the rules: before, promised and now of each number, and the questions. */
 export function movesBrief(plan, measure) {
   const piece = pieceOf(plan), { to, changes } = held(piece, measure), now = piece && Object.keys(to).length ? recount(piece) : {};

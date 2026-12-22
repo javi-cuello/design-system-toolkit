@@ -86,6 +86,22 @@ const setup = (texts, lives, { hangs = false, wrote } = {}) => {
   ok('…and it alone is a gap of the run: a text no style matches is the person\'s to pick', w.offered.length === 2 && JSON.stringify(w.unstated) === JSON.stringify({ gaps: [{ at: '1:2', kind: 'layer', why: row.why }], assisted: {} }), JSON.stringify(w));
 }
 {
+  // (one style matches and another of its look cannot be judged: it may match too)
+  const t = textOf(), s = live('k2'); delete s.leadingTrim;
+  const { screen, L } = setup([t], { k1: live('k1'), k2: s }), styles = [snap('A', 'k1'), snap('B', 'k2')];
+  const w = await L.relinkTexts(screen, styles, { write: true });
+  ok('one match beside a style that cannot be judged: not judged, and a gap', !w.applied.length && /^not judged: /.test(w.offered[0].why) && w.offered[0].candidates.join() === 'A,B' && w.unstated.gaps.length === 1, JSON.stringify(w));
+}
+{
+  // (two match, the person picked one, and it does not come)
+  const t = textOf(), { screen, L, fig } = setup([t], { k1: live('k1'), k2: live('k2') }), styles = [snap('A', 'k1'), snap('B', 'k2')], load = fig.importStyleByKeyAsync;
+  const r = await L.relinkTexts(screen, styles, {}), { picksOf } = await import('../scripts/offers.mjs');
+  const offers = offersOf({ rows: [{ rule: 'screen-text', ...r }] }, { variables: [], styles }); offers.groups[0].pick = 'C'; offers.groups[0].alternatives.push({ ...offers.groups[0].alternatives[0], name: 'C', key: 'k3' });
+  fig.importStyleByKeyAsync = (k) => (k === 'k3' ? Promise.reject(new Error('no such style')) : load(k));
+  const w = await L.relinkTexts(screen, [...styles, { ...snap('C', 'k3'), size: 99 }], { write: true, picks: picksOf(offers) });
+  ok('a pick that cannot be imported: refused, and a gap', !w.applied.length && /could not be imported/.test(w.offered[0].refused) && w.unstated.gaps.length === 1 && w.unstated.gaps[0].why === w.offered[0].refused, JSON.stringify(w));
+}
+{
   const { screen, L, fig } = setup([textOf()], { k1: live('k1') });
   const t = screen.children[0]; t.fontSize = fig.mixed;
   const w = await L.relinkTexts(screen, [snap('Body/Strong', 'k1')], { write: true });
@@ -238,6 +254,11 @@ const farOf = (o = {}, lives = {}, more = {}) => {
   ok('…offers: it comes first, to pick', g.alternatives.length === 1 && g.alternatives[0].key === 'k1' && /fontSize 16 → 18/.test(g.alternatives[0].off), JSON.stringify(g));
   g.pick = 'Body/Strong'; const p = await h.run(styles, { write: true, picks: picksOf(offers) });
   ok('…picked: ours, with its own look', p.written && p.restyled[0].pick === 'Body/Strong' && h.t.textStyleId === 'S:k1' && h.t.fontSize === 18, JSON.stringify(p));
+}
+{
+  const s = live('k1'); delete s.leadingTrim;
+  const h = farOf({}, { k1: s }), r = await h.run([snap('Body/Strong', 'k1')], { write: true });
+  ok('ours of its name has a property nobody can read: not judged, never "looks different", and a gap', !r.written && /^not judged: /.test(r.offered[0].why) && r.unstated.gaps.length === 1 && h.t.textStyleId === 'S:far', JSON.stringify(r));
 }
 {
   const none = await farOf({}, { k1: live('k1') }).run([snap('Other', 'k1')]), two = await farOf({}, { k1: live('k1'), k2: live('k2') }).run([snap('Body/Strong', 'k1'), snap('Body/Strong', 'k2')]);

@@ -76,7 +76,7 @@ async function account(screen, key, name, named, work) {
   const rows = named.map((f) => settled.get(f) || { done: false, row: { key, layer: f.path, id: f.id, ...(f.prop && { field: f.prop }), ...(["variable", "text style"].includes(f.what) && { what: f.what }), ...(f.what === "text style" && { field: f.what }), why } });
   const offered = rows.filter((r) => !r.done).map((r) => r.row);
   // (an offer the person picks from is no gap; one made because something could not be read or reached is)
-  const gaps = offered.filter((r) => UNREAD.test(r.why || "")).map((r) => ({ at: r.id, kind: r.field || r.what || "layer", why: r.why }));
+  const gaps = offered.map((r) => ({ at: r.id, kind: r.field || r.what || "layer", why: [r.why, r.refused].find((w) => UNREAD.test(w || "")) })).filter((g) => g.why);
   return { id: screen.id, screen: screen.name, [name]: rows.filter((r) => r.done).map((r) => r.row), offered, unstated: { gaps, assisted: {} }, ...end };
 }
 

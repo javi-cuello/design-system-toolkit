@@ -48,10 +48,10 @@ export function principles(md) {
 export const listOf = (root) => principles(fs.readFileSync(path.join(root, LIST), 'utf8'));
 const countersOf = (list) => list.flatMap((p) => p.parts.filter((x) => x.id));
 
-/* One counter, by `code`'s script, on the tree at `root` → { n, of, items } or { why } */
+/* One counter, by `code`'s script, on the tree at `root` → { n, of, items, beside? } or { why }. `beside`: what it says on stderr */
 const run = (code, c, root) => new Promise((done) => execFile(process.execPath, [path.join(code, c.script), ...c.args, '--items', '--root', root], { encoding: 'utf8', timeout: 60000, maxBuffer: 1 << 26 }, (e, out, err) => {
   const items = e ? null : readItems(out);
-  done(items ? { ...tally(items), items } : { why: String(err || (e && e.message) || 'it printed no items (tools/shared/count.mjs)').trim().split('\n').find((l) => /\S/.test(l)).slice(0, 200) });
+  done(items ? { ...tally(items), items, ...(err.trim() && { beside: err.trim().split('\n') }) } : { why: String(err || (e && e.message) || 'it printed no items (tools/shared/count.mjs)').trim().split('\n').find((l) => /\S/.test(l)).slice(0, 200) });
 }));
 /* → { <id>: { n, of, items } | { why } } */
 export async function counts(root, { code = root, list = listOf(code) } = {}) {
@@ -99,6 +99,7 @@ export function lost(old, list, now = (f) => f, tell = () => {}) {
         if (!same) out.push(`${p.id}: "${x.text}" is held by a test on origin/main and is not on this list`);
         else if (same.none) out.push(`${p.id}: "${x.text}" lost its check`);
       } else if (!same) none.push([p.id, x]);
+      else if (same.none && same.none !== x.none) tell(`${p.id}: "${x.text}" has no check until ${same.none}, was ${x.none}`);
     }
   }
   for (const [id, x] of none) {
@@ -117,6 +118,7 @@ export function worse(before, after, { was = Object.keys(before), has = () => tr
   for (const [id, a] of Object.entries(after)) {
     const b = before[id];
     if (a.why) { out.push(`${id}: not measured: ${a.why}`); continue; }
+    for (const l of (a.beside || []).slice(0, SAID)) tell(`${id}: ${l}`);
     if (!was.includes(id)) continue;
     if (!b || b.why) { out.push(`${id}: not measured on origin/main's tree, so not compared: ${b?.why || 'no count'}`); continue; }
     const old = new Map(b.items.map((i) => [keyOf({ ...i, file: now(i.file) }), i])), here = new Map(a.items.map((i) => [keyOf(i), i])), bad = [];
@@ -147,6 +149,7 @@ function baseTree(root) {
 const said = (x, c) => (x.none ? `no check (${x.none})` : x.test ? 'by a test' : c.why ? `not measured: ${c.why}` : `${c.n} of ${c.of}`);
 export const table = (list, got) => list.flatMap((p) => [`${p.id}  ${p.name}`, ...p.parts.map((x) => `   ${(x.id || '-').padEnd(3)} ${said(x, got[x.id]).padEnd(13)} ${x.text}`)]);
 
+const NUMBERS = (k, v) => (['items', 'beside'].includes(k) ? undefined : v);
 const isMain = (() => { try { return fs.realpathSync(process.argv[1]) === fs.realpathSync(fileURLToPath(import.meta.url)); } catch { return false; } })();
 if (isMain) {
   const root = countRoot(ROOT), list = listOf(root);
@@ -154,12 +157,12 @@ if (isMain) {
     const base = baseTree(root), clear = () => { if (base) fs.rmSync(base.dir, { recursive: true, force: true }); };
     process.once('SIGTERM', () => { clear(); process.exit(1); }); // its caller's limit
     if (!base) { console.error('no origin/main here to count from'); process.exit(1); }
-    try { console.log(JSON.stringify(await counts(base.dir, { code: root, list }), (k, v) => (k === 'items' ? undefined : v))); } finally { clear(); }
+    try { console.log(JSON.stringify(await counts(base.dir, { code: root, list }), NUMBERS)); } finally { clear(); }
     process.exit(0);
   }
   const now = await counts(root, { list });
   const dirty = git(root, 'status', '--porcelain') ? ' and what is not committed' : '';
-  if (process.argv.includes('--json')) console.log(JSON.stringify(now, (k, v) => (k === 'items' ? undefined : v)));
+  if (process.argv.includes('--json')) console.log(JSON.stringify(now, NUMBERS));
   else if (!process.argv.includes('--check')) console.log([...table(list, now), `counted at ${git(root, 'rev-parse', '--short', 'HEAD')}${dirty}`].join('\n'));
   else {
     const bad = wrongs(list, root), base = baseTree(root);

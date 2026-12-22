@@ -73,6 +73,8 @@ const COUNT = `import fs from 'node:fs'; const r = process.argv[process.argv.ind
   git('remote', 'add', 'origin', 'https://example.com/acme/kit.git');
   put('tools/count.mjs', `import { execFileSync } from 'node:child_process'; const u = execFileSync('git', ['-C', process.argv[process.argv.indexOf('--root') + 1], 'remote', 'get-url', 'origin'], { encoding: 'utf8' }); console.log(JSON.stringify([{ file: 'data/a', bad: /acme/.test(u) ? 5 : 1 }]));`);
   green('main\'s tree is read under the repo\'s own address');
+  put('tools/count.mjs', `${COUNT}\nconsole.error('error: an entry covers nothing');`);
+  ok('what a counter says beside its number is said with it', /^A1: error: an entry covers nothing$/m.test(run('--check').out), run('--check').out);
   put('tools/count.mjs', `console.log('none');`);
   red('a counter that says no items is red, "not measured"', /A1: not measured/);
   put('tools/count.mjs', COUNT.replace("+ '/data';", "+ '/data'; if (!fs.existsSync(r + '/new')) throw new Error('boom');")); put('data/new', '');
@@ -108,6 +110,7 @@ const COUNT = `import fs from 'node:fs'; const r = process.argv[process.argv.ind
   ok('a part with no check may gain one, or be reworded, and may not vanish', !gone(COUNTER, TEST, '  - 0 lists of words. *Checked:* `tools/count.mjs` "words".') && !gone(COUNTER, TEST, '  - no check (S4): 0 lists') && /"0 word lists" \(no check\) is gone/.test(gone(COUNTER, TEST)));
   const told = (...parts) => { const t = []; lost(was, list(parts), (f) => f, (x) => t.push(x)); return t.join('\n'); };
   ok('a part kept in other words, by another case, or with no check and another in its place is said, both texts beside each other', /^A1: reworded, .*"marks left" → "some marks left"$/.test(told(COUNTER.replace('marks left', 'some marks left'), TEST, NONE)) && /^A: "A mark is said" is held by another case, .* → "easier"$/.test(told(COUNTER, TEST.replace(/"[^"]+"/, '"easier"'), NONE)) && /^A: with no check, .*"0 word lists" → "few lists"$/.test(told(COUNTER, TEST, '  - no check (S3): few lists')), told(COUNTER.replace('marks left', 'some marks left'), TEST.replace(/"[^"]+"/, '"easier"'), '  - no check (S3): few lists'));
+  ok('…and one with no check, put off to another stage', told(COUNTER, TEST, NONE.replace('S3', 'S9')) === 'A: "0 word lists" has no check until S9, was S3', told(COUNTER, TEST, NONE.replace('S3', 'S9')));
   ok('…and the same parts say nothing', !told(COUNTER, TEST, NONE));
   ok('a whole principle taken off is red', /A: "Derived" is gone, with its 3 part\(s\)/.test(lost(was, principles(md().replace('**A · ', '**B · ')))));
 
