@@ -10,13 +10,16 @@
  * the change and still rebuild every stored variant (selfCheck). A control delivers the changed walk with the store's
  * write stubbed (or the derive skipped) and the same assertions fail.
  *
+ * The other start, a contract changed in the contract editor, is held here too, on the same library: saved through the
+ * editor's server, to the code and the drawing both.
+ *
  *   --count   the number of assertions, for the scenario cells' measure
  */
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import { walkChip, CHIP_KEY, FILE_KEY } from './fixtures/walked-chip.mjs';
@@ -210,6 +213,105 @@ ok('the sheet now carries each change: a rule for the new Size value, the reboun
   /\[data-size="medium"\]\)? \{\s*padding: var\(--space-300\)/.test(css) && !/medium/.test(sheetBefore) && /padding: var\(--space-250\)/.test(css) && !/space-250/.test(sheetBefore)
   && /border-radius: 6px/.test(css) && !/border-radius: 6px/.test(sheetBefore) && /border-radius: 4px/.test(sheetBefore), css);
 ok('…and the markup the contract feeds offers the new Size value', /medium/.test(markup(coded)) && !/medium/.test(markupBefore), markup(coded));
+
+/* ---- a library on the contract, its contract changed in the contract editor: the draft saved by the editor's own
+   server (serve.mjs save-official), then both outputs made from the official file, the sheet and markup
+   (to-code, to-markup) and the drawing (offline-figma.mjs, on its stand-in Figma). Each change must be in both, be all
+   that moved, and be gone from both once undone ---- */
+const { drawLibrary, shapeDiff } = await import('./offline-figma.mjs');
+const begun = project('begun');
+await snapshot(begun, await walkChip());
+switchTo(begun, 'contract');
+const server = spawn(process.execPath, [path.join(TOOLKIT, 'tools/contract-editor/serve.mjs'), '--port', '0', '--project', begun], { stdio: ['ignore', 'pipe', 'inherit'], env: process.env });
+process.on('exit', () => server.kill());
+const url = await new Promise((res, rej) => { server.stdout.on('data', (d) => { const at = String(d).match(/http:\/\/localhost:\d+/); if (at) res(at[0]); }); server.on('exit', () => rej(new Error('the editor\'s server stopped'))); });
+// (this file's fetch is refused above, so a Figma read cannot pass for an offline one: the editor is asked over node:http)
+const http = await import('node:http');
+const ask = (at, body) => new Promise((res, rej) => { const r = http.request(url + at, { method: body ? 'POST' : 'GET', headers: { origin: url } }, (m) => { let t = ''; m.on('data', (d) => { t += d; }); m.on('end', () => res(JSON.parse(t))); }); r.on('error', rej); r.end(body && JSON.stringify(body)); });
+const chipIn = async () => (await ask(`/project.json?label=${begun}`)).contracts.find((c) => c.component === 'Chip');
+/* both outputs as they stand, made from the official contract */
+async function outputs() {
+  const made = [tool('to-code.mjs', begun), tool('to-markup.mjs', begun)];
+  if (made.some((r) => r.status !== 0)) throw new Error(made.map((r) => r.stdout + r.stderr).join('\n'));
+  return { css: sheet(begun), tsx: markup(begun), drawn: (await drawLibrary(begun, { only: ['chip'] })).chip };
+}
+const save = async (change) => { const was = await chipIn(), draft = JSON.parse(JSON.stringify(was)); change(draft); return ask('/sync', { label: begun, action: 'save-official', base: was, contract: draft }); };
+const lines = (a, b) => { const left = b.split('\n'); return a.split('\n').filter((l) => { const i = left.indexOf(l); if (i >= 0) left.splice(i, 1); return i < 0 && l.trim(); }).map((l) => l.trim()); };
+const step = (was, is) => ({ css: [lines(is.css, was.css), lines(was.css, is.css)], tsx: [lines(is.tsx, was.tsx), lines(was.tsx, is.tsx)], drawn: shapeDiff(was.drawn, is.drawn) });
+const first = await outputs();
+/* one edit saved, both outputs made, and what moved in each, against what the change alone moves: `css` and `tsx` the
+   lines [added, taken away], `drawn(rows)` true of the drawing's rows. Then the edit taken back the same way: both
+   outputs are again what they first were. Answers why not, for each way. */
+async function edited(change, { css, tsx, drawn }, keep = save) {
+  const was = await chipIn(), there = [], back = [];
+  const saved = await keep(change);
+  if (!saved.ok) there.push(saved.output);
+  const got = step(first, await outputs());
+  for (const [k, want] of [['css', css], ['tsx', tsx]]) if (JSON.stringify(got[k]) !== JSON.stringify(want)) there.push(`${k}: ${JSON.stringify(got[k])}, wanted ${JSON.stringify(want)}`);
+  if (!drawn(got.drawn)) there.push(`drawn: ${JSON.stringify(got.drawn)}`);
+  const undone = await save((c) => { for (const k of Object.keys(c)) delete c[k]; Object.assign(c, was); });
+  if (!undone.ok) back.push(undone.output);
+  const left = step(first, await outputs());
+  if (JSON.stringify(left) !== JSON.stringify({ css: [[], []], tsx: [[], []], drawn: [] })) back.push(JSON.stringify(left));
+  return { there: there.join('\n'), back: back.join('\n') };
+}
+const only = (rows, want) => JSON.stringify(rows.map((r) => `${r.at} ${r.field}`).sort()) === JSON.stringify([...want].sort());
+const VARIANTS = ['Chip/Size=Small', 'Chip/Size=Large'];
+const definitions = (rows) => { const r = rows.find((x) => x.at === 'Chip' && x.field === 'defs'); return r ? [r.was, r.now].map((d) => (typeof d === 'string' ? JSON.parse(d) : d)) : [{}, {}]; };
+
+const CORNERS = ['topLeftRadius', 'topRightRadius', 'bottomLeftRadius', 'bottomRightRadius'];
+const rounder = (c) => { c.anatomy.root.radius = 6; }, ROUNDER = {
+  css: [['border-radius: 6px; /* no token in the design */'], ['border-radius: 4px; /* no token in the design */']], tsx: [[], []],
+  drawn: (rows) => only(rows, VARIANTS.flatMap((v) => CORNERS.map((k) => `${v} ${k}`))) && rows.every((r) => r.was === 4 && r.now === 6),
+};
+let went = await edited(rounder, ROUNDER);
+// (coverage.json scenarios: contract:change)
+ok('a radius changed in the contract editor is in the code and in the drawing of every variant, and nothing else moved', !went.there, went.there);
+ok('…and changed back, both are what they were', !went.back, went.back);
+went = await edited(rounder, ROUNDER, async () => ({ ok: true }));
+ok('(control: a draft never saved is in neither the code nor the drawing, and the same check says so)', /^css: /m.test(went.there) && /^drawn: /m.test(went.there), went.there);
+
+/* a value of an axis: Medium, drawn as Large is but for its gap. The set's own size and its variants' places are the
+   stored ones only while every variant has one, so a new variant leaves them unstated */
+const PLACED = new Set(['x', 'y', 'index', 'width', 'height', 'layoutMode']);
+const chosen = (values) => `/* Chosen by: size: data-size="${values}" (default small, or none); showIcon: data-show-icon. */`;
+went = await edited((c) => {
+  c.props.size.values.splice(1, 0, 'medium'); c.props.size.figmaValues.splice(1, 0, 'Medium');
+  const v = JSON.parse(JSON.stringify(c.variants.find((x) => x.when.size === 'large')));
+  v.when.size = 'medium'; v.set['root.layout'].gap = 8;
+  c.variants.unshift(v);
+}, {
+  css: [[chosen('small|medium|large'), '.ds-chip:where([data-size="medium"]) {', 'gap: 0.5rem; /* no token in the design */', 'padding: var(--space-300);', '}'], [chosen('small|large')]],
+  tsx: [['size?: "small" | "medium" | "large";'], ['size?: "small" | "large";']],
+  drawn: (rows) => { const [a, b] = definitions(rows), fresh = rows.filter((r) => r.field === '(node)').map((r) => r.at);
+    return b.Size?.variantOptions.join() === 'Small,Medium,Large' && JSON.stringify({ ...a, Size: 0 }) === JSON.stringify({ ...b, Size: 0 })
+      && fresh.sort().join() === ['', '/Icon', '/Label'].map((p) => `Chip/Size=Medium${p}`).join()
+      && rows.every((r) => r.field === '(node)' || r.field === 'defs' || r.field === 'missing' || (['Chip', ...VARIANTS].includes(r.at) && PLACED.has(r.field))); },
+});
+// (coverage.json scenarios: contract:add-variant)
+ok('a Size value added in the contract editor is in the code (its rule, its prop\'s type) and is a variant of the drawing, and no other variant changed', !went.there, went.there);
+// (coverage.json scenarios: contract:remove-variant)
+ok('a Size value removed in the contract editor is gone from the code and from the drawing, which are what they were before it', !went.back, went.back);
+
+/* a property, taken out and put back: a boolean that shows the icon, a text */
+const signature = (own) => `export function Chip({ size = "small", ${own}icon = "Glyph", className, ...rest }: ChipProps) {`;
+const TAKEN = {
+  'Show icon': { change: (c) => { delete c.props.showIcon; c.variants = c.variants.filter((v) => !('showIcon' in v.when)); }, layer: 'Icon',
+    css: [['/* Chosen by: size: data-size="small|large" (default small, or none). */'], [chosen('small|large'), 'order: 1;', 'order: 2;', '.ds-chip:where([data-show-icon="false"]) > .ds-chip__label {', 'order: 1;', 'z-index: 1;', '}']],
+    tsx: [[signature('label = "Chip", '), '<span {...rest} className={cx("ds-chip", className)} data-size={size}>', '<span className="ds-chip__icon" data-icon={icon}></span>'],
+      ['/** @default true */', 'showIcon?: boolean;', signature('showIcon = true, label = "Chip", '), '<span {...rest} className={cx("ds-chip", className)} data-size={size} data-show-icon={String(showIcon)}>', '{showIcon && (', '<span className="ds-chip__icon" data-icon={icon}></span>', ')}']] },
+  Label: { change: (c) => { delete c.props.label; c.anatomy.label.content = 'Chip'; }, layer: 'Label', css: [[], []],
+    tsx: [[signature('showIcon = true, '), '<span className="ds-chip__label">{"Chip"}</span>'], ['/** @default "Chip" */', 'label?: string;', signature('showIcon = true, label = "Chip", '), '<span className="ds-chip__label">{label}</span>']] },
+};
+for (const [prop, p] of Object.entries(TAKEN)) {
+  went = await edited(p.change, { css: p.css, tsx: p.tsx, drawn: (rows) => { const [a, b] = definitions(rows); const { [prop]: gone, ...rest } = a;
+    return only(rows, ['Chip defs', ...VARIANTS.map((v) => `${v}/${p.layer} componentPropertyReferences`)]) && !!gone && JSON.stringify(rest) === JSON.stringify(b); } });
+  // (coverage.json scenarios: contract:remove-prop)
+  ok(`the ${prop} property removed in the contract editor is gone from the code and from the drawing, and nothing else moved`, !went.there, went.there);
+  // (coverage.json scenarios: contract:add-prop)
+  ok(`the ${prop} property added in the contract editor is in the code and in the drawing, which are what they were with it`, !went.back, went.back);
+}
+server.kill();
 
 if (process.argv.includes('--count')) console.log(n);
 else console.log(`${n}/${n} passed`);
