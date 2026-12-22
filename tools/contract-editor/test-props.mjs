@@ -162,6 +162,8 @@ ok('the Kind menu: a plain kind keeps what fits; a code-only kind is code only, 
   const named = { ...by('enum').make(), name: 'Tone', values: ['a', 'b'], default: 'a', role: 'interaction', only: 'figma' };
   const asBool = applyKind(named, by('boolean'));
   assert.equal(asBool.type, 'boolean');
+  assert.equal(asBool.default, false, 'a prop turned into an on/off starts as a new one does, whatever its old default was');
+  assert.equal(applyKind(draft({ name: 'Busy', type: 'boolean' }), by('boolean')).default, null, 'an on/off whose default is not recorded stays so');
   assert.equal(asBool.role, undefined, 'interaction states are an enum\'s, gone with it');
   assert.equal(asBool.uid, named.uid, 'the same prop, not a new one');
   const asEvent = applyKind({ ...named, only: 'both' }, by('event'));
@@ -230,6 +232,17 @@ ok('a renamed prop carries its variants, invalid combinations and conditions; a 
   assert.deepEqual([out.variants[0].when, out.invalid[0], out.when.ring], [{ scale: 'sm' }, { scale: 'sm', state: 'focus' }, { scale: ['lg'], state: ['focus'] }]);
   const gone = toContract('B', r.drafts.filter((d) => d.name !== 'Size'), r.base);
   assert.deepEqual([gone.variants.length, gone.invalid.length, gone.when.ring], [0, 0, { state: ['focus'] }]);
+});
+
+ok('a default the contract could not say leaves its list once it is given, and stays, under the new key, while it is not', () => {
+  const gap = (at, kind) => ({ at, kind, why: 'w' });
+  const c = { contract: 1, component: 'B', props: { busy: { type: 'boolean', figma: 'Busy' }, open: { type: 'boolean', figma: 'Open' } }, anatomy: {}, unstated: { gaps: [gap('props.busy.default', 'boolean-default'), gap('props.open.default', 'boolean-default'), gap('icon.content', 'slot-property')], assisted: {} } };
+  const saved = (edit) => { const r = fromContract(c); return toContract('B', edit(r.drafts), r.base).unstated.gaps.map((g) => g.at); };
+  assert.deepEqual(saved((ds) => ds), ['props.busy.default', 'props.open.default', 'icon.content']);
+  assert.deepEqual(saved((ds) => ds.map((d) => (d.name === 'Busy' ? { ...d, default: false } : { ...d, name: 'Shown', figma: 'Shown' }))), ['props.shown.default', 'icon.content']);
+  assert.deepEqual(saved((ds) => ds.filter((d) => d.name !== 'Busy')), ['props.open.default', 'icon.content']);
+  const one = fromContract({ ...c, unstated: { gaps: [gap('props.busy.default', 'boolean-default')], assisted: {} } });
+  assert.equal('unstated' in toContract('B', one.drafts.map((d) => ({ ...d, default: true })), one.base), false, 'nothing left unsaid, no list');
 });
 
 ok('a malformed variant is refused, said where it is, before it can break the page', () => {

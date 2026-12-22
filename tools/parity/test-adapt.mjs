@@ -487,6 +487,11 @@ ok('an INSIDE stroke that takes room leaves no free space to align in; one drawn
   const box = (inLayout) => of(F({ w: 10, h: 10, sizing: 'HUG/HUG', layout: 'HORIZONTAL', align: 'CENTER/CENTER', strokes: ['Colour/Text/inverse'], strokeSides: [1, 1, 1, 1], strokeAlign: 'INSIDE', strokesInLayout: inLayout, children: kid }));
   return box(true)['justify-content'] === undefined && box(true)['align-items'] === undefined && box(false)['justify-content'] === 'center';
 })());
+ok('an INSIDE stroke in the layout whose width nothing records leaves an alignment unresolved where there may be space, and asks none where there is none', (() => {
+  const box = (o) => of(F({ w: 10, h: 10, sizing: 'HUG/HUG', layout: 'HORIZONTAL', align: 'CENTER/CENTER', strokes: ['Colour/Text/inverse'], strokeAlign: 'INSIDE', strokesInLayout: true, children: [{ name: 'A', type: 'FRAME', x: 1, y: 1, w: 8, h: 10, sizing: 'FIXED/FIXED' }], ...o }));
+  return box({})['justify-content'] === 'unresolved: a stroke whose width the snapshot does not record' && box({})['align-items'] === undefined
+    && box({ strokeSides: [0, 0, 0, 0] })['justify-content'] === 'center' && box({ strokeWeight: 1 })['justify-content'] === undefined;
+})());
 // item 2: the slack reached 28 and 33 and absorbed defects that had been bounded waivers
 ok('the hug slack is capped, however many text boxes run in series', (() => {
   const T = (i) => ({ name: `T${i}`, type: 'TEXT', w: 20, h: 16, sizing: 'HUG/HUG' });
@@ -581,6 +586,16 @@ ok('a dash is asserted on the top, right or left side, whichever is the first th
   const style = (o) => Object.keys(o).filter((k) => /^border-.*-style$/.test(k));
   return d([1, 0, 0, 0])['border-top-style'] === 'dashed' && d([0, 1, 0, 0])['border-right-style'] === 'dashed' && d([0, 0, 0, 1])['border-left-style'] === 'dashed'
     && style(d([0, 1, 1, 0])).join() === 'border-right-style';
+})());
+ok('a dash whose first side has no recorded width is unresolved, never asserted on the top', (() => {
+  const d = (o) => of(S({ dashed: true, strokesInLayout: true, ...o }))['border-top-style'];
+  return d({}) === 'unresolved: a stroke whose width the snapshot does not record' && d({ strokeWeight: 1 }) === 'dashed' && d({ strokeSides: [1, null, 0, 0] }) === 'dashed';
+})());
+ok('a gradient stroke with no recorded width says so, and one whose width is a token is painted at the token\'s', (() => {
+  const paint = { type: 'GRADIENT_LINEAR', angle: 90, stops: [{ position: 0, color: '#000000' }, { position: 1, color: '#ffffff' }] };
+  const g = (o) => of(F({ strokes: [paint], strokeAlign: 'INSIDE', strokesInLayout: true, ...o }));
+  const bound = g({ bindings: { strokeWeight: ['Stroke/2', 'Stroke/2', 'Stroke/2', 'Stroke/2'] } });
+  return g({})['border-image-source'] === 'unresolved: a stroke whose width the snapshot does not record' && bound['border-top-width'] === '2px' && !/off the layout/.test(bound['border-image-source']);
 })());
 // covers probe: backdrop-filter
 ok('a background blur is unresolved on backdrop-filter, said, never a box-shadow', (() => {

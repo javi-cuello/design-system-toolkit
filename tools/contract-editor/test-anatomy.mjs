@@ -121,6 +121,7 @@ ok('the preview resolves each token to its value, fills the words, and draws the
   const c = pv.children[0];
   assert.deepEqual([c.style.gap, c.style.padding, c.style.background, c.style.borderRadius, c.style.flexDirection], ['8px', '12px', '#123456', '8px', 'row']);
   assert.deepEqual(c.children.map((x) => x.off || null), ['Show icon', null], 'the icon, off by default, is drawn marked with the prop that shows it');
+  assert.deepEqual(preview([r, content, { ...icon, shownBy: show.uid }, { ...label, textProp: text.uid }], [text, { ...show, default: null }], tokens).children[0].children.map((x) => x.off || null), [null, null], 'a default the contract does not record is not said to be off');
   assert.equal(c.children[1].text, 'Save', 'the words are the text prop\'s default');
   assert.deepEqual([c.children[1].style.fontWeight, c.children[1].style.fontSize, c.children[1].style.color], [600, '14px', '#ffffff']);
   assert.deepEqual(preview([r, { ...content, background: 'Colour/Missing' }], [], tokens).children[0].style.background, undefined, 'a token not in the snapshot stays unset');

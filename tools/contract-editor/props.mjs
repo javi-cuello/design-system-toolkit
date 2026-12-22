@@ -85,7 +85,7 @@ export function applyKind(d, block) {
     else if (CODE_ONLY.has(d.type)) out.only = 'both';
     if (p.type === 'enum' && !d.values.length) { out.values = p.values; out.default = p.default; }
     else if (p.type === 'enum') out.default = d.values.includes(d.default) ? d.default : d.values[0];
-    else if (p.type === 'boolean') out.default = !!d.default;
+    else if (p.type === 'boolean') out.default = d.type === 'boolean' ? d.default : p.default;   // (a default not recorded stays so)
     else out.default = null;
     if (p.type !== 'boolean') out.axis = false;
     delete out.role; delete out.pointer;
@@ -229,6 +229,12 @@ export function toContract(component, drafts, base = {}, parts = null) {
       .map(([at, cs]) => [rename(at), cs.filter((x) => x && typeof x === 'object' && !Array.isArray(x)).map((x) => Object.fromEntries(Object.entries(rekey(x)).filter(([k]) => k in props)))])
       .filter(([at]) => !anatomy || partOf(at) in anatomy || !read.has(partOf(at))));
     if (Object.keys(folded).length) rest[name] = folded; else delete rest[name];
+  }
+  // a default given here is no longer one the contract could not say; a prop removed has none to miss
+  if (rest.unstated && Array.isArray(rest.unstated.gaps)) {
+    const gaps = rest.unstated.gaps.map((g) => { const at = /^props\.(.+)\.default$/.exec(g.at); return at ? { g: { ...g, at: `props.${key.get(at[1]) || at[1]}.default` }, prop: props[key.get(at[1]) || at[1]] || null } : { g }; })
+      .filter((x) => x.prop === undefined || (x.prop && x.prop.default === undefined)).map((x) => x.g);
+    if (gaps.length || Object.keys(rest.unstated.assisted || {}).length) rest.unstated = { ...rest.unstated, gaps }; else delete rest.unstated;
   }
   // a new contract says it has no variants and no invalid combinations yet; one opened keeps what it had
   return { contract: 1, component: component.trim(), props, anatomy: {}, ...(Object.keys(base).length ? {} : { variants: [], invalid: [] }), ...rest, ...(anatomy && (Object.keys(anatomy).length > 1 || JSON.stringify(anatomy.root) !== BARE) ? { anatomy } : {}) };

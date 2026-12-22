@@ -86,6 +86,8 @@ test('an alias into a collection with modes of its own was read at the mode of i
     Ramp: { modes: ['Light', 'Dark'], values: { Light: { 'Grey/1': '#fff', 'Grey/2': '#eee' }, Dark: { 'Grey/1': '#000', 'Grey/2': '#111' } }, alias: { Light: { 'Grey/2': 'Grey/1' }, Dark: {} } },
     Space: { modes: ['Default'], values: { Default: { 's/1': 4 } }, alias: {} }, Gap: { modes: ['A', 'B'], values: { A: { g: 4 }, B: { g: 4 } }, alias: { A: { g: 's/1' }, B: { g: 's/1' } } } };
   assert.deepStrictEqual(payload.unstatedOf({ tokens: { collections: t, _meta: {} } }), { gaps: [], assisted: { 'alias-mode-by-name': ['Theme → Ramp'] } });
+  // a name two collections with modes hold: which one the alias leads into is not stored, so the line says either, never nothing
+  assert.deepStrictEqual(payload.unstatedOf({ tokens: { collections: { ...t, Brand: t.Ramp }, _meta: {} } }).assisted['alias-mode-by-name'], ['Brand → Brand or Ramp', 'Ramp → Brand or Ramp', 'Theme → Brand or Ramp']);
   assert.equal(payload.unstatedOf({ tokens: { _meta: {}, collections: { Gap: t.Gap, Space: t.Space } } }), null, 'one mode is no choice');
 });
 

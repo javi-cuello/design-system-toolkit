@@ -368,8 +368,9 @@ export function preview(parts, drafts, tokens = {}, { dark = false, nested = () 
     // no size for taken as 100, through the same translation, and said to be near
     if (style.unsaid.some((u) => /diagonal gradient on a box/.test(u))) { const side = (v) => (typeof v === 'number' ? v : typeof value('lengths', v) === 'number' ? value('lengths', v) : 100); const f = fillCss(e.background, { w: side(e.width), h: side(e.height) }, paint); if (f.value && f.value !== style.background) { style.background = f.value; near = 'its fill drawn with each side it has no size for taken as 100: the code says it once the box has a size'; } }
     const out = { uid: p.uid, kind: p.kind, name: p.uid === 'root' ? 'Outer box' : p.name, style, children: [], ...(near && { near }) };
+    // (a default the contract does not record hides nothing: it is not known to be off)
     // a part its on/off prop hides by default is marked with that prop: drawn as any part, its title saying so (figma-handoff: the preview)
-    if (shownBy && shownBy.type === 'boolean' && !shownBy.default) { out.off = shownBy.name; out.offKey = propKey(drafts, shownBy); }
+    if (shownBy && shownBy.type === 'boolean' && shownBy.default === false) { out.off = shownBy.name; out.offKey = propKey(drafts, shownBy); }
     // the outer box laid out as the sketch's own block, over the parts it lays out
     if (p.uid === 'root' && style.display === 'inline-flex') style.display = 'flex';
     if (p.uid === 'root' && style.display === 'inline-block') style.display = 'block';
@@ -387,7 +388,7 @@ export function preview(parts, drafts, tokens = {}, { dark = false, nested = () 
       const outOf = (x) => { const a = anatomy[id[x.uid]] || {}; return a.position === 'absolute' || !!a.absolute; };
       // (the first the component draws at its defaults: one its on/off prop hides by default is drawn here marked, but
       // to-code draws it only where shown, after another, so it pulls back too)
-      const off = (x) => { const d = prop(x.shownBy); return !!d && d.type === 'boolean' && !d.default; };
+      const off = (x) => { const d = prop(x.shownBy); return !!d && d.type === 'boolean' && d.default === false; };
       const first = kids.find((x) => !outOf(x) && !off(x)) || kids.find((x) => !outOf(x));
       out.children = kids.map((x) => node(x, L.direction !== 'column', !pulls || outOf(x) ? null : x === first ? 0 : L.gap)).filter(Boolean);
     }

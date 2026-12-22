@@ -160,6 +160,9 @@ eq(props.map((p) => p.name), rows.map((r) => r[0]), 'propsOf lists the props in 
   { const w = rowsFromWalk([{ ...raw, props: { ...raw.props, Lone: 'BOOLEAN' } }]).rows.kt.unstated; eq(w && w.gaps.map((g) => `${g.at} ${g.kind}`), ['Lone default'], 'an entry carries the facts its rows leave out, in the one shape'); }
   { const said = { gaps: [{ at: 'x #Lone', kind: 'flip-pairing', why: 'w' }, { at: 'props.lone.default', kind: 'boolean-default', why: 'w' }], assisted: { 'by-name': ['x'] } };
     eq(contractGaps({ unstated: said }).map((g) => g.kind), ['flip-pairing'], 'what the contract itself could not state is said too; a missing default once, by its property'); eq(contractGaps({}), [], 'and none where it states all'); }
+  { const w = rowsFromWalk([{ ...raw, props: { ...raw.props, Lone: 'BOOLEAN' } }]).rows; eq(rowsFromWalk([raw, { ...raw, name: 'Other', key: 'ko', props: { ...raw.props, Lone: 'BOOLEAN' } }]).rows.ko.unstated, w.kt.unstated, 'an entry\'s gaps are its own, not the ones of another in the run'); eq('unstated' in rowsFromWalk([raw, { ...raw, name: 'Other', key: 'ko', props: { ...raw.props, Lone: 'BOOLEAN' } }]).rows.kt, false, 'and one that states all carries none beside it'); }
+  { const { booleanRoles } = await import('./layers.mjs'); const p = (d) => ({ type: 'boolean', ...d });
+    eq([...booleanRoles({ props: { a: p({ default: false }), b: p({ default: true }), c: p({}) } }).off], ['a'], 'a boolean is off by default only where the contract says false: one with none recorded is not'); }
   eq(rowsFromWalk([{ name: 'Broken', props: {}, variants: 'no' }]).noContract.length, 1, 'a component no contract can be derived for is named, not dropped silently');
   fsm.rmSync(dir, { recursive: true, force: true });
 }

@@ -76,7 +76,7 @@ ok('and never reads the stale live site', !/object Object/.test(said) && /clean:
   // a contract whose own reading named gaps: a default it could not say, and a layer matched by nothing
   const { default: _, ...untold } = contract.props.label;
   put('snapshot/components/tag/figma.json', { ...spec('Tag', '1:3'), description: 'Labels a thing.' });
-  put('snapshot/components/tag/contract.json', { ...contract, component: 'Tag', props: { ...contract.props, label: untold }, unstated: { gaps: [{ at: 'props.label.default', kind: 'text-default', why: 'the walk records no default' }, { at: 'icon.content', kind: 'slot-property', why: 'the walk records no slot property' }], assisted: {} } });
+  put('snapshot/components/tag/contract.json', { ...contract, component: 'Tag', props: { ...contract.props, label: untold, tone: { type: 'enum', figma: 'Tone', values: [], default: 'calm' } }, unstated: { gaps: [{ at: 'props.label.default', kind: 'text-default', why: 'the walk records no default' }, { at: 'icon.content', kind: 'slot-property', why: 'the walk records no slot property' }], assisted: {} } });
   put('parity/parity.json', { components: { tag: { status: 'match', failed: 0, diffs: [] }, badge: { status: 'match', failed: 0, diffs: [] } } });
   // a repo's own paths: only those name a parity record
   const home = 'figma-design-system';
@@ -94,6 +94,7 @@ ok('and never reads the stale live site', !/object Object/.test(said) && /clean:
   const tag = data('tag'), pageOf = (slug) => { const list = fs.readdirSync(at, { recursive: true }).filter((f) => f.endsWith(`${slug}/index.html`)); return list.map((f) => fs.readFileSync(path.join(at, f), 'utf8')).join(''); };
   ok("a contract's own gaps are its page's, a missing default said once", (tag.unstated?.gaps || []).filter((g) => /slot-property/.test(g.kind)).length === 1 && (tag.unstated?.gaps || []).filter((g) => /default$/.test(g.kind)).length === 1, JSON.stringify(tag.unstated));
   ok('…and the page says "Not recorded" for that default, where a page with every default does not', /Not recorded/.test(pageOf('tag')) && pageOf('badge') !== '' && !/Not recorded/.test(pageOf('badge')), pageOf('tag').match(/<tbody>[\s\S]*?<\/tbody>/)?.[0]);
+  ok('…and a variant whose options are not recorded says so in their own cell', /Not recorded/.test(pageOf('tag').match(/<th scope="row"[^>]*>Tone<\/th>\s*<td[^>]*>[^<]*<\/td>\s*<td[^>]*>(.*?)<\/td>/s)?.[1] || ''), pageOf('tag').match(/Tone<\/th>[\s\S]{0,300}/)?.[0]);
   ok("a component missing from the code's parity record is a gap, and no verdict is written", gap(button, 'parity') === 'button' && button.parity === null, JSON.stringify(button));
 }
 console.log(`${n}/${n} passed`);

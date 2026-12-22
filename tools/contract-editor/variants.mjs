@@ -19,7 +19,8 @@ import { variantDefaults as defaults, expand, stacked } from '../component-contr
 
 export { defaults, expand };
 
-// the props a person may view the component at: each option, and each on/off, with its values in order
+// the props a person may view the component at: each option, and each on/off, with its values in order. `default` is the
+// value the page opens at, its first where the contract records none: a view, never the contract's default (`defaults`)
 export function choosers(contract) {
   return Object.entries((contract && contract.props) || {})
     .filter(([, p]) => p.only !== 'code' && (p.type === 'enum' || p.type === 'boolean'))

@@ -163,11 +163,12 @@ function screens(p) {
 
 /* The collections whose aliases lead into another with modes of its own, as `from → to`: Figma takes that collection's
    mode from the layer that uses the variable, so the value written under a mode is the one its namesake there gives (its
-   default where none has the name), taken by rule, never said by the file. */
+   default where none has the name), taken by rule, never said by the file. An alias is stored by its variable's name, so
+   where several such collections hold that name the line says which it may be (`from → to or to`). */
 function aliasModes(t) {
   const cols = Object.entries((t && t.collections) || {}).filter(([, c]) => isObj(c) && Array.isArray(c.modes) && isObj(c.values)), home = new Map(), out = new Set();
-  for (const [k, c] of cols) if (c.modes.length > 1) for (const m of c.modes) for (const v of Object.keys(c.values[m] || {})) home.set(v, home.has(v) && home.get(v) !== k ? null : k);
-  for (const [k, c] of cols) for (const m of Object.values(c.alias || {})) for (const v of Object.values(m || {})) { const to = home.get(v); if (to && to !== k) out.add(`${k} → ${to}`); }
+  for (const [k, c] of cols) if (c.modes.length > 1) for (const m of c.modes) for (const v of Object.keys(c.values[m] || {})) home.set(v, (home.get(v) || new Set()).add(k));
+  for (const [k, c] of cols) for (const m of Object.values(c.alias || {})) for (const v of Object.values(m || {})) { const to = [...(home.get(v) || [])]; if (to.some((x) => x !== k)) out.add(`${k} → ${to.sort().join(' or ')}`); }
   return [...out].sort();
 }
 
