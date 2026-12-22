@@ -5161,6 +5161,7 @@ ok('inWordsOf: neither a drawn prop of another case nor one of another type is t
   const wing = (await drawFlip(turnedFlip())).shape;
   const ww = wing[Object.keys(wing).find((k) => k.endsWith('/Wing'))], mw = ww.relativeTransform.map((r, i) => [r[0], r[1], i ? ww.y : ww.x]);
   // covers to-figma: position-xy
+  // covers to-figma: flip rotation
   ok('a layer mirrored across x and turned is drawn with the matrix of both, read back as mirrored and turned by the snapshot\'s own reading', readBack(mw).det < 0 && Math.abs(readBack(mw).deg - 75) < 0.1, JSON.stringify(mw));
   ok('…its x the turned box\'s near edge less the matrix\'s reach left of its origin (8 + 5.27), its y the origin as stated', Math.abs(mw[0][2] - (8 + 20.36 * Math.cos(75 * Math.PI / 180))) < 0.01 && mw[1][2] === 85.97, JSON.stringify(mw));
   // a turn alone, the other way: the box's near edges again, both axes (x 10 less the turned box's reach left of the origin, y likewise)
@@ -5255,6 +5256,7 @@ ok('inWordsOf: neither a drawn prop of another case nor one of another type is t
   ok('derive: a text of two fills carries each run\'s colour by where it starts and ends', JSON.stringify(t.colorRanges) === JSON.stringify([{ start: 0, end: 7, color: '#161616' }, { start: 7, end: 14, color: '#8f8f8f' }]), JSON.stringify(t.colorRanges));
   const r = await drawnOffline(c);
   const calls = (Object.entries(r.shape).find(([k]) => /Count$/.test(k)) || [, {}])[1].calls || [];
+  // covers to-figma: mixed-ranges
   ok('drawing: each run painted with its own fill, after the words', calls.length === 2 && /^setRangeFills\(0, 7,/.test(calls[0]) && /^setRangeFills\(7, 14, .*0\.561/.test(calls[1]), JSON.stringify(calls));
 }
 // (review of dab3a7cf) a run of a colour style takes the style; runs are painted only on the words they were recorded on;
@@ -5394,6 +5396,7 @@ ok('inWordsOf: neither a drawn prop of another case nor one of another type is t
   const wants = [[words, [[9, 14, 'k-link', 'UNDERLINE'], [22, 30, 'k-code', null], [0, 4, 'k-gone', 'UNDERLINE']]], ['Words no text reads', [[0, 5, 'k-link', null], [3, 99, 'k-link', null]]]];
   const r = await rangeStyles(fake, wants);
   ok('range styles: each style imported once by key, however many ranges and texts use it', imported.length === 3 && new Set(imported).size === 3, JSON.stringify(imported));
+  // covers to-figma: mixed-ranges
   ok('…every text reading the words takes each range\'s style, then its decoration', ['a', 'b'].every((id) => log.includes(`${id} style 9-14 S:link`) && log.includes(`${id} deco 9-14 UNDERLINE`) && log.includes(`${id} style 22-30 S:code`)) && log.indexOf('a style 9-14 S:link') < log.indexOf('a deco 9-14 UNDERLINE') && !log.some((l) => l.startsWith('c ')), JSON.stringify(log));
   ok('…a style the key does not import is said, its range left as drawn, never another style put in its place', r.missing.some((m) => /k-gone/.test(m) && /no style with key/.test(m)) && !log.some((l) => / 0-4 /.test(l)), JSON.stringify({ r, log }));
   ok('…words no text on the page reads are said, a range outside them too', r.missing.some((m) => /^no text on the page reads "Words no text reads/.test(m)) && r.missing.some((m) => /3-99/.test(m)), JSON.stringify(r));
@@ -5496,6 +5499,7 @@ ok('inWordsOf: neither a drawn prop of another case nor one of another type is t
     ok('a swap property is made with the default its walk recorded; an older walk\'s, said with retake at 0.135.0, none made', JSON.stringify(made) === '[["Icon","INSTANCE_SWAP","7:7"]]' && defaults.get('icon') === '7:7' && [...m2].some((m) => /not recorded by key: retake at 0\.135\.0/.test(m)), JSON.stringify([made, [...m2]])); }
   // a recorded scale, drawn with Figma's Scale tool call
   { const scaled = await run(card({ b: { kind: 'instance', parent: 'root', order: 0, component: 'B', key: 'k-b2', with: {} } }), { variants: { B: { B: 'k-b2' } }, idsRecorded: true, records: { '': { root: { id: '1:1' }, b: { id: '1:9', scaleFactor: 2 } } } }, { known: { 'k-b2': { name: 'B' } } });
+    // covers to-figma: instance-scale
     ok('an instance its walk records at a scale is rescaled to it', JSON.stringify(scaled.at('B')).includes('rescale(2)'), JSON.stringify(scaled.at('B'))); }
   // the Node side: what a stored spec says by id, and derive's records
   { const tokens = { collections: { Theme: { id: 'C:t', key: 'k-theme', keys: { 'Color/bg': 'k-bg', 'Color/fg': 'k-fg' }, hidden: [] } } };
@@ -5647,5 +5651,103 @@ ok('inWordsOf: neither a drawn prop of another case nor one of another type is t
   ok("…nor is the set's own stroke given its variants' value: which collection it is bound in is not recorded", !('edge' in withSet) && withSet.pad === 4, JSON.stringify(withSet));
   const srcs = ['to-figma.mjs', 'offline-figma.mjs'].map((f) => fs.readFileSync(new URL(`./${f}`, import.meta.url), 'utf8'));
   ok('…and both the drawing and the offline one take their values from it', srcs.every((s) => /values(: T\.| = )drawnValues\(tokenFile, want\.vars, settings\.mode, .*arrangement && arrangement\.set\)/.test(s)));
+}
+// stage S3's battery, to-figma's leg: one row per capability, its part as the contract states it and what the node Figma
+// holds after the drawing reads (against the stand-in, offline-figma.mjs). The property and its source are capabilities.json's,
+// said in a failure; the values are Figma's own (its plugin API's words, a colour 0 to 1). Every row is a part of one drawing.
+// A row: [ids, the part, the property of its node, the value], then the part it sits in where it needs one
+{
+  const { fakeFigma, runOffline } = await import('./offline-figma.mjs');
+  const caps = new Map(createRequire(import.meta.url)('./capabilities.json').map((c) => [c.id, c]));
+  const at = [[0.5, 0, 0.25], [0, 1, 0]], stops = [{ position: 0, color: 'rgb(255 0 0)' }, { position: 0.4, color: 'rgb(0 0 255 / 0.5)' }];
+  const red = { a: 1, b: 0, g: 0, r: 1 }, drawnStops = [{ color: red, position: 0 }, { color: { a: 0.5, b: 1, g: 0, r: 0 }, position: 0.4 }];
+  const gradient = (type, more = {}) => ({ type, transform: at, stops, ...more }), drawnGradient = (type) => [{ gradientStops: drawnStops, gradientTransform: at, type }];
+  const picture = { type: 'IMAGE', imageHash: 'h-1', scaleMode: 'CROP', imageTransform: [[0.5, 0, 0.25], [0, 0.5, 0.25]], filters: { contrast: 0.5, saturation: -0.25 } };
+  const solid = (r, g, b, opacity = 1) => ({ color: { b, g, r }, opacity, type: 'SOLID' });
+  const drop = (more = {}) => ({ type: 'DROP_SHADOW', x: 1, y: 2, blur: 6, spread: 3, color: 'rgb(255 0 0)', blendMode: 'NORMAL', ...more });
+  const drawnDrop = (more = {}) => ({ blendMode: 'NORMAL', color: red, offset: { x: 1, y: 2 }, radius: 6, spread: 3, type: 'DROP_SHADOW', visible: true, ...more });
+  const box = (more) => ({ kind: 'container', width: 40, height: 20, ...more }), fx = (...layers) => box({ shadow: { layers } });
+  const text = (more) => ({ kind: 'text', typography: 'literal 14/20 semibold Brand Sans', content: 'Words here', ...more });
+  const row = (more) => box({ layout: { direction: 'row', align: 'start', crossAlign: 'start', ...more } }), line = (more) => box({ border: { color: 'rgb(255 0 0)', width: 2, ...more } });
+  const grid = { columns: 2, rows: 1, columnGap: 16, rowGap: 24, columnSizes: [{ type: 'FIXED', value: 120 }, { type: 'FLEX', value: 1 }], rowSizes: [{ type: 'HUG' }] };
+  const gridBox = box({ width: 300, height: 100, layout: { direction: 'grid', align: 'start', crossAlign: 'start', grid } }), cell = { row: 0, column: 1, rowSpan: 1, columnSpan: 1, alignX: 'CENTER', alignY: 'MAX' };
+  const free = box({ width: 200, height: 100 }), pin = (horizontal, vertical) => box({ absolute: { x: 10, y: 5, end: 150, bottom: 75 }, constraints: { horizontal, vertical } });
+  const rows = [
+    ['auto-layout-frame', row({}), 'layoutMode', 'HORIZONTAL'], ['auto-layout-frame', row({ direction: 'column' }), 'layoutMode', 'VERTICAL'],
+    ['layout-grid', gridBox, 'layoutMode', 'GRID'], ['layout-grid', gridBox, 'gridColumnCount', 2], ['layout-grid', gridBox, 'gridRowCount', 1],
+    ['grid-track-sizes', gridBox, 'gridColumnSizes', [{ type: 'FIXED', value: 120 }, { type: 'FLEX', value: 1 }]], ['grid-track-sizes', gridBox, 'gridRowSizes', [{ type: 'HUG' }]],
+    ['grid-gap', gridBox, 'gridRowGap', 24], ['grid-gap', gridBox, 'gridColumnGap', 16],
+    ['grid-child-anchor', box({ cell }), 'calls', ['setGridChildPosition(0, 1)'], gridBox], ['grid-child-span', box({ cell: { ...cell, column: 0, columnSpan: 2 } }), 'gridColumnSpan', 2, gridBox],
+    ['grid-child-align', box({ cell }), 'gridChildHorizontalAlign', 'CENTER', gridBox], ['grid-child-align', box({ cell }), 'gridChildVerticalAlign', 'MAX', gridBox],
+    ['fill-in-grid', box({ cell, width: 'fill' }), 'layoutSizingHorizontal', 'FILL', gridBox],
+    ['wrap', row({ wrap: true, crossGap: 6 }), 'layoutWrap', 'WRAP'], ['counter-axis-spacing', row({ wrap: true, crossGap: 6 }), 'counterAxisSpacing', 6],
+    ['negative-gap', row({ gap: -8 }), 'itemSpacing', -8], ['item-spacing-auto', row({ align: 'space-between' }), 'primaryAxisAlignItems', 'SPACE_BETWEEN'],
+    ...[['start', 'MIN'], ['center', 'CENTER'], ['end', 'MAX']].flatMap(([v, want]) => [['main-align-start-center-end', row({ align: v, crossAlign: 'baseline' }), 'primaryAxisAlignItems', want], ['cross-align', row({ align: 'space-between', crossAlign: v }), 'counterAxisAlignItems', want]]),
+    ['cross-align-baseline', row({ crossAlign: 'baseline' }), 'counterAxisAlignItems', 'BASELINE'],
+    ...[['constraint-min', 'min', 'MIN'], ['constraint-max', 'max', 'MAX'], ['constraint-center', 'center', 'CENTER']].map(([id, v, want]) => [id, pin(v, v), 'constraints', { horizontal: want, vertical: want }, free]),
+    ['rotation', box({ rotation: 30 }), 'rotation', 30], ['flip', { ...pin('min', 'min'), flip: 'x' }, 'relativeTransform', [[-1, 0, 50], [0, 1, 5]], free], ['flip', { ...pin('min', 'min'), flip: 'y' }, 'relativeTransform', [[1, 0, 10], [0, -1, 25]], free],
+    ...[['height', 'HEIGHT'], ['width_and_height', 'WIDTH_AND_HEIGHT'], ['none', 'NONE']].map(([v, want]) => [`text-autoresize-${v.replace(/_(and_)?/g, '-')}`, text({ autoResize: v }), 'textAutoResize', want]),
+    ['text-autoresize-truncate', text({ autoResize: 'none', truncate: true }), 'textTruncation', 'ENDING'], ['truncation-ending', text({ truncate: true }), 'textTruncation', 'ENDING'], ['max-lines', text({ truncate: true, maxLines: 3 }), 'maxLines', 3],
+    ['font-family', text({}), 'fontName.family', 'Brand Sans'], ['font-style-name', text({}), 'fontName.style', 'semibold'], ['font-weight', text({}), 'fontName.style', 'semibold'], ['font-size', text({}), 'fontSize', 14],
+    ['line-height-px', text({}), 'lineHeight', { unit: 'PIXELS', value: 20 }], ['line-height-percent', text({ lineHeight: '150%' }), 'lineHeight', { unit: 'PERCENT', value: 150 }], ['line-height-auto', text({ lineHeight: 'auto' }), 'lineHeight', { unit: 'AUTO' }],
+    ['letter-spacing-px', text({ letterSpacing: 0.5 }), 'letterSpacing', { unit: 'PIXELS', value: 0.5 }], ['letter-spacing-percent', text({ letterSpacing: '-2%' }), 'letterSpacing', { unit: 'PERCENT', value: -2 }],
+    ['paragraph-spacing', text({ paragraphSpacing: 8 }), 'paragraphSpacing', 8],
+    ...[['start', 'LEFT'], ['center', 'CENTER'], ['end', 'RIGHT']].map(([v, want]) => ['align-left-center-right', text({ textAlign: v }), 'textAlignHorizontal', want]), ['align-justified', text({ textAlign: 'justify' }), 'textAlignHorizontal', 'JUSTIFIED'],
+    ...[['start', 'TOP'], ['center', 'CENTER'], ['end', 'BOTTOM']].map(([v, want]) => ['align-vertical', text({ verticalAlign: v }), 'textAlignVertical', want]),
+    ...['upper', 'lower', 'title', 'small_caps', 'small_caps_forced'].map((v) => [`case-${v.replace(/_/g, '-')}`, text({ textCase: v }), 'textCase', v.toUpperCase()]),
+    ['decoration-underline', text({ textDecoration: 'underline' }), 'textDecoration', 'UNDERLINE'], ['decoration-strikethrough', text({ textDecoration: 'strikethrough' }), 'textDecoration', 'STRIKETHROUGH'],
+    ['text-fill', text({ color: 'rgb(255 0 0)' }), 'fills', [solid(1, 0, 0)]],
+    ...[['fill-linear', 'GRADIENT_LINEAR'], ['fill-radial', 'GRADIENT_RADIAL'], ['fill-angular', 'GRADIENT_ANGULAR'], ['fill-diamond', 'GRADIENT_DIAMOND'], ['gradient-stops', 'GRADIENT_RADIAL']].map(([id, type]) => [id, box({ background: gradient(type) }), 'fills', drawnGradient(type)]),
+    ['bound-gradient-stop', box({ background: gradient('GRADIENT_LINEAR', { stops: [{ position: 0, color: 'Color/start' }, stops[1]] }) }), 'fills.0.gradientStops.0.boundVariables.color', 'var Color/start'],
+    ['fill-multiple', box({ background: ['rgb(255 0 0)', 'rgb(0 0 255)'] }), 'fills', [solid(1, 0, 0), solid(0, 0, 1)]], ['fill-opacity', box({ background: 'rgb(255 0 0 / 0.25)' }), 'fills', [solid(1, 0, 0, 0.25)]], ['fill-visible', box({}), 'fills', []],
+    // an image: the picture the library's own layer holds, its crop and filters with it, at the scale the contract states
+    ...['FILL', 'FIT', 'CROP'].map((m) => [`fill-image-${m.toLowerCase()}`, box({ background: `IMAGE:${m}` }), 'fills', [{ ...picture, scaleMode: m }]]), ['image-filters', box({ background: 'IMAGE:CROP' }), 'fills.0.filters', picture.filters],
+    ['stroke-outside', line({ align: 'outside' }), 'strokeAlign', 'OUTSIDE'], ['stroke-center', line({ align: 'center' }), 'strokeAlign', 'CENTER'],
+    ...[['strokeTopWeight', 1], ['strokeRightWeight', 2], ['strokeBottomWeight', 3], ['strokeLeftWeight', 4]].map(([k, want]) => ['stroke-per-side', line({ width: [1, 2, 3, 4] }), k, want]),
+    ['stroke-gradient', line({ color: gradient('GRADIENT_ANGULAR') }), 'strokes', drawnGradient('GRADIENT_ANGULAR')], ['stroke-multiple', line({ color: ['rgb(255 0 0)', 'rgb(0 0 255)'] }), 'strokes', [solid(1, 0, 0), solid(0, 0, 1)]],
+    ['drop-shadow', fx(drop()), 'effects', [drawnDrop()]], ['shadow-spread', fx(drop()), 'effects.0.spread', 3], ['shadow-multiple', fx(drop(), drop({ y: 9 })), 'effects', [drawnDrop(), drawnDrop({ offset: { x: 1, y: 9 } })]],
+    ['inner-shadow', fx(drop({ type: 'INNER_SHADOW' })), 'effects', [drawnDrop({ type: 'INNER_SHADOW' })]], ['shadow-behind-node', fx(drop({ showShadowBehindNode: true })), 'effects.0.showShadowBehindNode', true], ['shadow-blend', fx(drop({ blendMode: 'MULTIPLY' })), 'effects.0.blendMode', 'MULTIPLY'],
+    ['shadow-on-vector', { kind: 'graphic', width: 10, height: 10, paths: [{ windingRule: 'NONZERO', data: 'M 0 0 L 10 0 L 10 10 L 0 10 Z' }], shadow: { layers: [drop()] } }, 'effects', [drawnDrop()]],
+    ['blend-plus-lighter', box({ blend: 'linear_dodge' }), 'blendMode', 'LINEAR_DODGE'], ['blend-plus-darker', box({ blend: 'linear_burn' }), 'blendMode', 'LINEAR_BURN'],
+    ...['topLeftRadius', 'topRightRadius', 'bottomRightRadius', 'bottomLeftRadius'].flatMap((k, i) => [['radius-uniform', box({ radius: 6 }), k, 6], ['radius-per-corner', box({ radius: [1, 2, 3, 4] }), k, i + 1], ['radius-full', box({ radius: 9999 }), k, 9999]]),
+    ['var-boolean', box({ visible: 'Show/part' }), 'bound.visible', 'var Show/part'],
+  ];
+  const drawRows = async () => { const anatomy = {};
+    rows.forEach(([, part, , , parent], i) => { if (parent) anatomy[`in${i}`] = { ...parent, parent: 'root', order: i, name: `In${i}` }; anatomy[`p${i}`] = { ...part, parent: parent ? `in${i}` : 'root', order: parent ? 0 : i, name: `P${i}` }; });
+    const f = fakeFigma({ families: ['Brand Sans'], names: { 'k-start': 'Color/start', 'k-show': 'Show/part' }, types: { 'k-start': 'COLOR', 'k-show': 'BOOLEAN' } }), library = f.figma.createComponent();
+    rows.forEach(([, { background }], i) => { if (/^IMAGE:/.test(background)) { const p = f.figma.createRectangle(); p.name = `P${i}`; p.fills = [picture]; library.appendChild(p); } });
+    f.figma.importComponentByKeyAsync = async () => library;
+    const d = await runOffline(pluginCode(bare(anatomy), { image: 'k-pictures', vars: { 'Color/start': 'k-start', 'Show/part': 'k-show' }, values: { 'Color/start': 'rgb(255 0 0)' } }), f); if (d.error) throw new Error(d.error); return d; };
+  const [r, again] = [await drawRows(), await drawRows()];
+  const off = rows.flatMap(([id, , field, want], i) => {
+    const c = caps.get(id), got = field.split('.').reduce((v, k) => (v == null ? v : v[k]), Object.entries(r.shape).find(([k]) => k.endsWith(`/P${i}`))[1]);
+    return c && c.source && isDeepStrictEqual(got, want) ? [] : [{ id, figma: c && c.figma, source: c && c.source, field, want, got: got === undefined ? 'none' : got, said: r.missing.filter((m) => new RegExp(`\\bp${i}\\b`, 'i').test(m)) }];
+  });
+  // covers to-figma: layout-grid grid-track-sizes grid-gap grid-child-span grid-child-anchor grid-child-align item-spacing-auto main-align-start-center-end cross-align cross-align-baseline wrap counter-axis-spacing
+  // covers to-figma: negative-gap fill-in-grid text-autoresize-width-height text-autoresize-height text-autoresize-none text-autoresize-truncate constraint-min constraint-max constraint-center rotation flip fill-linear
+  // covers to-figma: fill-radial fill-angular fill-diamond gradient-stops fill-image-fill fill-image-fit fill-image-crop image-filters fill-multiple fill-opacity fill-visible text-fill
+  // covers to-figma: stroke-center stroke-outside stroke-per-side stroke-gradient stroke-multiple drop-shadow inner-shadow shadow-multiple shadow-spread shadow-behind-node shadow-blend shadow-on-vector
+  // covers to-figma: blend-plus-lighter blend-plus-darker radius-uniform radius-per-corner radius-full font-family font-style-name font-weight font-size line-height-px line-height-percent line-height-auto
+  // covers to-figma: letter-spacing-px letter-spacing-percent align-left-center-right align-justified align-vertical truncation-ending max-lines case-upper case-lower case-title case-small-caps case-small-caps-forced
+  // covers to-figma: decoration-underline decoration-strikethrough paragraph-spacing auto-layout-frame var-boolean bound-gradient-stop
+  ok('each capability a contract states on a part is on the node the drawing makes, as Figma\'s plugin API holds it, the same twice', !off.length && !r.missing.length && isDeepStrictEqual(r.shape, again.shape), JSON.stringify([off, r.missing], null, 1));
+  // the states Figma draws as variants, the boolean and text properties, and a layer one state renames
+  const states = ['Hover', 'Focus', 'Pressed', 'Disabled'], reds = { Rest: 0, Hover: 0.2, Focus: 0.4, Pressed: 0.6, Disabled: 0.8 };
+  const set = { ...bare({ i: box({ parent: 'root', order: 0, name: 'Icon' }), l: text({ parent: 'root', order: 1, name: 'Label', content: '{label}' }) }),
+    props: { state: { type: 'enum', values: ['rest', ...states.map((x) => x.toLowerCase())], default: 'rest', figma: 'State' }, checked: { type: 'boolean', default: false, figma: 'Checked' }, icon: { type: 'boolean', default: true, figma: 'Show icon' }, label: { type: 'string', default: 'Save', figma: 'Label' } },
+    variants: [...states.map((x) => ({ when: { state: x.toLowerCase() }, set: { 'root.background': `rgb(${reds[x] * 255} 0 0)`, ...(x === 'Hover' && { 'l.name': 'Label over' }) } })), { when: { checked: true }, set: { 'root.radius': 7 } }, { when: { icon: false }, remove: ['i'] }] };
+  set.anatomy.root.background = 'rgb(0 0 0)';
+  const [s, sAgain] = [await drawnOffline(set, {}, { families: ['Brand Sans'] }), await drawnOffline(set, {}, { families: ['Brand Sans'] })];
+  const drawn = (state, checked, layer = '') => s.shape[`X/Checked=${checked}, State=${state}${layer}`] || {}, { defs = {} } = s.shape.X;
+  // covers to-figma: variant state-hover state-focus state-pressed state-disabled state-checked
+  ok('each state is the variant of its name with its own look, the variant properties saying every value, the same twice',
+    isDeepStrictEqual(defs.State, { type: 'VARIANT', defaultValue: 'Rest', variantOptions: ['Rest', ...states] }) && isDeepStrictEqual(defs.Checked, { type: 'VARIANT', defaultValue: 'False', variantOptions: ['False', 'True'] })
+    && Object.entries(reds).every(([x, red_]) => ['False', 'True'].every((on) => isDeepStrictEqual(drawn(x, on).fills, [solid(red_, 0, 0)]) && drawn(x, on).topLeftRadius === (on === 'True' ? 7 : undefined))) && isDeepStrictEqual(s.shape, sAgain.shape), JSON.stringify(s.shape));
+  // covers to-figma: boolean-visibility text-prop
+  ok('…a boolean property shows its layer and a text property is its layer\'s words',
+    isDeepStrictEqual(defs['Show icon'], { type: 'BOOLEAN', defaultValue: true }) && /^Show icon#/.test((drawn('Rest', 'False', '/Icon').componentPropertyReferences || {}).visible) && isDeepStrictEqual(defs.Label, { type: 'TEXT', defaultValue: 'Save' })
+    && /^Label#/.test((drawn('Rest', 'False', '/Label').componentPropertyReferences || {}).characters) && drawn('Rest', 'False', '/Label').characters === 'Save', JSON.stringify([defs, drawn('Rest', 'False', '/Icon'), drawn('Rest', 'False', '/Label')]));
+  // covers to-figma: pointer-name
+  ok('…a layer one pointer state renames has that name in its variant and its own in every other', ['False', 'True'].every((on) => ['Rest', ...states].every((x) => ['Label', 'Label over'].every((name) => (drawn(x, on, `/${name}`).type === 'TEXT') === (name === (x === 'Hover' ? 'Label over' : 'Label'))))), JSON.stringify(Object.keys(s.shape)));
 }
 console.log(`${n}/${n} passed`);

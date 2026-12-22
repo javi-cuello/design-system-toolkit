@@ -2963,5 +2963,11 @@ ok('combinations too many to list are said to be unlisted, never left to read as
   ok('a pressed and a checked variant each say what they change, under the prop and value that select them, the same twice',
     isDeepStrictEqual(pressed[0].variants, [{ when: { state: 'pressed' }, set: { 'root.background': 'Color/on' } }]) && isDeepStrictEqual(checked[0].variants, [{ when: { checked: true }, set: { 'root.background': 'Color/on' } }])
     && [pressed, checked].every(([a, b]) => a.anatomy.root.background === 'Color/off' && isDeepStrictEqual(a, b)), JSON.stringify([pressed[0], checked[0]]));
+  // a layer a pointer state renames is one part, its name set in that state, where a property names both (Figma matches layers by name)
+  const icon = (state, name) => ({ name: `State=${state}`, type: 'COMPONENT', w: 40, h: 20, children: [{ name, type: 'INSTANCE', instanceOf: 'Icon', instanceOfKey: 'k-icon', w: 16, h: 16 }] });
+  const renamed = () => derive({ name: 'T', id: '9:62', props: { State: ['Rest', 'Hover'], Swap: 'INSTANCE_SWAP' }, links: { Swap: { kind: 'mainComponent', layers: [['Icon'], ['Icon over']] } }, variants: [icon('Rest', 'Icon'), icon('Hover', 'Icon over')] });
+  const [named, namedAgain] = [renamed(), renamed()];
+  // covers derive: pointer-name
+  ok('…a layer a pointer state renames is one part, the new name set in that state, the same twice', isDeepStrictEqual(named.props.state.pointer, ['hover']) && named.anatomy.icon && isDeepStrictEqual(named.variants, [{ when: { state: 'hover' }, set: { 'icon.name': 'Icon over' } }]) && isDeepStrictEqual(named, namedAgain), JSON.stringify(named));
 }
 console.log(`${n}/${n} passed`);
