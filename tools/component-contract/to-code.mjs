@@ -2109,7 +2109,7 @@ export function drawn(c, when, mains = NO_MAINS, t = HOUSE, known = {}) {
       // up its chain otherwise, a variant swapping the instance for another component or detaching one around it, the
       // part is keyed by this combination's placing (placingAt), so its hooks are the ones the element drawn here reads;
       // one that placing cannot reach is said, not written under the recorded one's names
-      const placing = placingAt(c, a, id);
+      const placing = placingAt(c, a, id, mains);
       if (placing && !placingReaches(c, `${id}${placing}`, mains)) { out[id] = { decls: new Map(), unread: [`an override on ${rel}, inside ${a[host].component}, placed here otherwise than the contract records it`] }; continue; }
       // a numbered copy takes its first's class and place (nth-child), and its first's rule styles every copy: an
       // override on one of them is said, not written on all
@@ -2154,7 +2154,7 @@ export function drawn(c, when, mains = NO_MAINS, t = HOUSE, known = {}) {
       // (the pair, icon and glyph, settled once both are met, after this loop: glyphPairs)
       // (each keyed by this combination's placing, as the glyph is below: the icon's colour set through the hooks of the
       // component drawn here, never the recorded one's; review)
-      const iconKey = og ? `${e.parent}${placingAt(c, a, e.parent)}` : null;
+      const iconKey = og ? `${e.parent}${placingAt(c, a, e.parent, mains)}` : null;
       if (og) glyphPairs.set(iconKey, { glyph: `${id}${placing}`, icon: OA[OA[mk].parent], own: OA[mk] });
       else if (gk) glyphPairs.set(`${id}${placing}`, { glyph: `${id}/${placedKey(gk).slice(pk.length + 1)}${placing}`, icon: OA[mk], own: OA[gk] });
       const up = og ? decls.filter(([p]) => p === 'background') : [];
@@ -2424,7 +2424,7 @@ export function drawn(c, when, mains = NO_MAINS, t = HOUSE, known = {}) {
     const now = overrideOf(at, host, id.slice(host.length + 1), m, mains, ALL, c, t);
     // (keyed by this combination's placing, as the rule that overrode it keys it (placingAt): a part inside a component a
     // variant swaps in, whose override another combination writes there, goes back to that component's own)
-    const k = `${id}${placingAt(c, { ...at, [id]: ALL[id] }, id)}`;
+    const k = `${id}${placingAt(c, { ...at, [id]: ALL[id] }, id, mains)}`;
     if (now) out[k] = { decls: new Map([...now.theirs].map(([p, v]) => [p, { v, given: true }])), unread: [] };
     // (an icon's colour too: back to the one the placed component draws it in, not unset, which would inherit)
     const own = now && ALL[id].kind === 'instance' && placedGlyph({ ...ALL, [host]: at[host] || ALL[host] }, host, id.slice(host.length + 1), m, mains);
@@ -2540,7 +2540,7 @@ export function drawn(c, when, mains = NO_MAINS, t = HOUSE, known = {}) {
     const own = placedSettings(m, mains, t), own0 = ownPointerOf(m, a[id].with), skip = own0 ? own0.q.figma : null;
     const w = Object.fromEntries(Object.entries(a[id].with || {}).filter(([k]) => k !== skip)), rw = { ...(r.with || {}), ...(skip && a[id].with && { [skip]: a[id].with[skip] }) };
     const P = drawnAt(m, { ...rw, ...w }, mains, own), R = drawnAt(m, rw, mains, own);
-    const match = placedOf(a, id, placedAs(a, id, m, mains).M), mine = (k) => new Set(Object.keys(out).filter((x) => !x.includes('::') && (k === 'root' ? x === id : x.startsWith(`${id}/`) && match[x.slice(id.length + 1)] === k)).flatMap((x) => [...out[x].decls].filter(([, d]) => !d.given).map(([q]) => q))); // (a write that is only the placed component's own value, `given`, leaves the property to the restyle)
+    const match = placedOf(a, id, placedAs(a, id, m, mains).M), mine = (k) => new Set(Object.keys(out).filter((y) => { const x = y.split(AT)[0]; return !x.includes('::') && (k === 'root' ? x === id : x.startsWith(`${id}/`) && match[x.slice(id.length + 1)] === k); }).flatMap((x) => [...out[x].decls].filter(([, d]) => !d.given).map(([q]) => q))); // (a write that is only the placed component's own value, `given`, leaves the property to the restyle)
     for (const k of new Set([...Object.keys(P), ...Object.keys(R)])) {
       if (k.includes('::')) continue;
       const p = (P[k] || {}).decls || new Map(), q0 = (R[k] || {}).decls || new Map(), taken = mine(k);
@@ -2564,7 +2564,7 @@ export function drawn(c, when, mains = NO_MAINS, t = HOUSE, known = {}) {
   const restOf = statesOf(c);
   for (const { id, m, w, rest } of drawnAsOf(c, when, mains, t, a)) {
     const own = placedSettings(m, mains, t), P = drawnAt(m, w, mains, own), R = drawnAt(m, rest, mains, own);
-    const match = placedOf(a, id, placedAs(a, id, m, mains).M), mine = (k) => new Set(Object.keys(out).filter((x) => !x.includes('::') && (k === 'root' ? x === id : x.startsWith(`${id}/`) && match[x.slice(id.length + 1)] === k)).flatMap((x) => [...out[x].decls].filter(([, d]) => !d.given).map(([q]) => q)));
+    const match = placedOf(a, id, placedAs(a, id, m, mains).M), mine = (k) => new Set(Object.keys(out).filter((y) => { const x = y.split(AT)[0]; return !x.includes('::') && (k === 'root' ? x === id : x.startsWith(`${id}/`) && match[x.slice(id.length + 1)] === k); }).flatMap((x) => [...out[x].decls].filter(([, d]) => !d.given).map(([q]) => q)));
     for (const k of new Set([...Object.keys(P), ...Object.keys(R)])) {
       if (k.includes('::')) continue;
       const p = (P[k] || {}).decls || new Map(), r = (R[k] || {}).decls || new Map(), taken = mine(k);
@@ -2751,6 +2751,49 @@ function cascadeOf(held, id) {
   return won;
 }
 
+/* The parts a variant swaps for another component inside a placed one, by the keys that say so (AT, placingAt): each such
+   part has a key per component that stands there, and two of them can write one hook (the holder's for the part). */
+const swapsSelf = (id) => { const i = id.indexOf(AT); return i > 0 && JSON.parse(id.slice(i + AT.length)).some(([p]) => p === id.slice(0, i)); };
+const partOfKey = (id) => (id.includes(AT) ? id.slice(0, id.indexOf(AT)) : id.endsWith(EDGE) ? id.slice(0, -EDGE.length) : null);
+const swappedParts = (keys) => new Set(keys.filter(swapsSelf).map(partOfKey));
+/* The hooks a part's key writes, each by the element it is set on and its name, the property aside. */
+const HOOKS_OF = new WeakMap();
+function hooksOf(c, id, mains) {
+  const byLib = HOOKS_OF.get(c) || HOOKS_OF.set(c, new WeakMap()).get(c), memo = byLib.get(mains) || byLib.set(mains, new Map()).get(mains);
+  if (!memo.has(id)) { const E = edgeOf(c, namer(c.folder || folderOf(c.component)), id, '', mains, mains.library || {}); memo.set(id, E ? E.paths.map(([P]) => `${E.selOf(P)} ${nextHook('', P.slice(hookFrom(P, mains)), 'q')}`) : []); }
+  return memo.get(id);
+}
+/* What a combination must still write of a swapped part (swappedParts) after the rules that hold there, settled per hook
+   name, never per key: each hook's last write, whichever key made it, against what the component standing there draws; and
+   what a component no longer there was given, given back. The give-backs first, and a value they share a hook with said
+   again after them, so the last line of a rule is the one that stands. `{ part, property, d, got }`. */
+function swapMisses(c, part, now, held, mains) {
+  const mine = (o) => Object.keys(o).filter((k) => partOfKey(k) === part);
+  const live = mine(now).find((k) => swapsSelf(k)) || `${part}${EDGE}`, keys = [...new Set([...held.flatMap((r) => mine(r.parts)), ...mine(now), live])];
+  const reset = { v: 'unset', given: true }, isReset = (d) => !d || (d.v === 'unset' && !!d.given);
+  const wants = (now[live] || { decls: new Map() }).decls, own = new Set(hooksOf(c, live, mains)), won = new Map();
+  // (a rule writes one combination's component last, so of two keys one rule names, a value stands over a give-back)
+  for (const r of [...held].map((x, i) => [x, i]).sort((x, y) => x[0].weight - y[0].weight || x[1] - y[1]).map(([x]) => x)) {
+    for (const k of keys.filter((x) => r.parts[x]).sort((x, y) => (swapsSelf(x) ? 1 : 0) - (swapsSelf(y) ? 1 : 0))) for (const [p, d] of r.parts[k]) for (const h of hooksOf(c, k, mains)) {
+      const at = won.get(p) || won.set(p, new Map()).get(p), had = at.get(h);
+      if (!had || had.rule !== r || !isReset(d)) at.set(h, { ...d, rule: r });
+    }
+  }
+  const back = [], said = [];
+  for (const p of new Set([...won.keys(), ...wants.keys()])) {
+    const at = won.get(p) || new Map(), want = wants.get(p);
+    let shared = false;
+    for (const k of keys) {
+      if (k === live) continue;
+      const hs = hooksOf(c, k, mains), stale = hs.filter((h) => !own.has(h)).map((h) => at.get(h)).find((d) => !isReset(d));
+      if (stale) { back.push({ part: k, property: p, d: reset, got: stale.v }); shared ||= hs.some((h) => own.has(h)); }
+    }
+    const got = [...own].map((h) => at.get(h)), bad = !want ? got.find((d) => !isReset(d)) : want.given ? got.find((d) => d && !isReset(d) && !sameDecl(d, want)) : got.some((d) => !d || !sameDecl(d, want));
+    if (bad || (want && !want.given && shared)) said.push({ part: live, property: p, d: want || reset, got: (got.find((d) => !want || !d || !sameDecl(d, want)) || {}).v });
+  }
+  return [...back, ...said];
+}
+
 /* The contract's rules: the defaults, then each variant layer, each saying only what it changes. */
 // the parts a pointer state takes away at this combination (outermost only): drawn with the state at its default, gone
 // at this one
@@ -2767,7 +2810,7 @@ function pointerGone(c, full, dflt, mains, t = HOUSE, draw = drawn) {
   // (one keyed by its placing, AT, said there too where this combination places its boxes alike: hidden through the hooks
   // of the component that placing draws)
   const own = (id) => (id.includes(AT) ? id.slice(0, id.indexOf(AT)) : id.replace(EDGE, ''));
-  const placedAlike = (id) => id.includes(AT) && placingAt(c, { ...nowA, [own(id)]: restA[own(id)] }, own(id)) === id.slice(id.indexOf(AT));
+  const placedAlike = (id) => id.includes(AT) && placingAt(c, { ...nowA, [own(id)]: restA[own(id)] }, own(id), mains) === id.slice(id.indexOf(AT));
   return Object.keys(rest).filter((id) => [...rest[id].decls.values()].some((d) => !d.given) && restA[own(id)] && !nowA[own(id)] && (!id.includes('::') || id.endsWith(EDGE) || placedAlike(id)) && (!restA[own(id)].parent || restA[own(id)].parent === 'root' || nowA[restA[own(id)].parent]));
 }
 
@@ -2813,8 +2856,10 @@ export function rulesOf(c, mains, t = HOUSE) {
     .map((v, i) => ({ v, i })).sort((x, y) => Object.keys(x.v.when || {}).length - Object.keys(y.v.when || {}).length || x.i - y.i).map((x) => x.v);
   const rules = [], unread = new Map(), draw = drawnOnce(c);
   DRAWN_FOR.set(rules, { c, mains, t, draw });
+  const whenOf = (v) => (v.combination ? { ...v.when } : Object.fromEntries(Object.entries(v.when || {}).filter(([k, x]) => x !== dflt[k] || v.combination)));
+  const swapped = swappedParts(layers.flatMap((v) => Object.keys(draw(c, { ...dflt, ...whenOf(v) }, mains, t))));
   for (const v of layers) {
-    const when = v.combination ? { ...v.when } : Object.fromEntries(Object.entries(v.when || {}).filter(([k, x]) => x !== dflt[k] || v.combination));
+    const when = whenOf(v);
     const full = { ...dflt, ...when }, held = rulesAt(rules, full);
     const now = draw(c, full, mains, t);
     // (the parts a pointer state takes away here, hidden below)
@@ -2822,6 +2867,7 @@ export function rulesOf(c, mains, t = HOUSE) {
     const parts = {};
     for (const [id, { decls, unread: u, back }] of Object.entries(now)) {
       for (const f of u) { if (!unread.has(f)) unread.set(f, new Set()); unread.get(f).add(id); }
+      if (swapped.has(partOfKey(id))) continue;
       const given = cascadeOf(held, id);
       const own = new Map();
       // a property the rules before it set that this combination does not draw goes back to the element's own
@@ -2831,6 +2877,7 @@ export function rulesOf(c, mains, t = HOUSE) {
       for (const [p, d] of decls) if (d.given ? given.has(p) && !sameDecl(given.get(p), d) : !given.has(p) || !sameDecl(given.get(p), d)) own.set(p, d);
       if (own.size) parts[id] = own;
     }
+    for (const part of swapped) for (const o of swapMisses(c, part, now, held, mains)) (parts[o.part] ||= new Map()).set(o.property, o.d);
     // a part a pointer state takes away (a field's chevron at focus, where another stands): the markup holds it at every
     // state, so the sheet hides it there (to-markup names it pointerGone); the outermost part gone, its insides with it
     for (const id of gone) if ((cascadeOf(held, id).get('display') || {}).v !== 'none') (parts[id] ||= new Map()).set('display', { v: 'none' });
@@ -2855,7 +2902,7 @@ export function rulesOf(c, mains, t = HOUSE) {
   for (const [key, miss] of groupBy(selfCheck(c, rules, mains, t, draw), (o) => JSON.stringify([o.when, o.except || []]))) {
     const [when, except] = JSON.parse(key), parts = {};
     // (unsets first, as the rules above write them: a shorthand drawn after an unset longhand sets it)
-    for (const o of [...miss].sort((a, b) => (a.want == null ? 0 : 1) - (b.want == null ? 0 : 1))) (parts[o.part] ||= new Map()).set(o.property, { v: o.want ?? 'unset', ...(o.knob && { knob: o.knob }), ...(o.hook !== undefined && { hook: o.hook }) });
+    for (const o of [...miss].sort((a, b) => (a.want == null ? 0 : 1) - (b.want == null ? 0 : 1))) (parts[o.part] ||= new Map()).set(o.property, { v: o.want ?? 'unset', ...(o.given && { given: true }), ...(o.knob && { knob: o.knob }), ...(o.hook !== undefined && { hook: o.hook }) });
     rules.push({ when, weight: Object.keys(when).length, parts, ...(except.length && { except }) });
   }
   const lean = mergeAxes(c, rules);
@@ -2869,6 +2916,8 @@ export function rulesOf(c, mains, t = HOUSE) {
    rule's place in the cascade moves, and each value the prop has is in the group, so the same combinations are reached.
    A new list: the index rulesAt keeps follows the list it was built on. Proven by selfCheck, which replays the cascade. */
 function mergeAxes(c, rules) {
+  // (a swapped part's keys one, as they can write one hook)
+  const swapped = swappedParts(rules.flatMap((r) => Object.keys(r.parts))), placeOf = (id) => (swapped.has(partOfKey(id)) ? partOfKey(id) : id);
   const tag = (v) => `${typeof v}:${String(v)}`, byName = ([a], [b]) => (a < b ? -1 : 1);
   const values = (k) => { const p = (c.props || {})[k] || {}; return (p.type === 'boolean' ? [false, true] : p.values || [Symbol('unlisted')]).map(tag); };
   const sigOf = (r) => JSON.stringify([Object.entries(r.parts).sort(byName).map(([id, m]) => [id, [...m]]), r.except || []]);
@@ -2887,13 +2936,13 @@ function mergeAxes(c, rules) {
       const drop = new Set(), put = new Map();
       for (const g of groups.values()) {
         if (g.at.length < 2 || g.at.length !== g.seen.size || !want.every((v) => g.seen.has(v))) continue;
-        const first = g.at[0], last = g.at[g.at.length - 1], mine = new Set(g.at), r0 = out[last], ids = new Set(Object.keys(r0.parts));
+        const first = g.at[0], last = g.at[g.at.length - 1], mine = new Set(g.at), r0 = out[last], ids = new Set(Object.keys(r0.parts).map(placeOf));
         let safe = true;
         for (let i = first + 1; i < last && safe; i++) {
           if (mine.has(i)) continue;
           if (drop.has(i) || put.has(i)) { safe = false; continue; }
           const o = out[i];
-          if (Object.keys(o.parts).some((id) => ids.has(id)) && Object.entries(g.rest).every(([x, v]) => !(x in o.when) || o.when[x] === v)) safe = false;
+          if (Object.keys(o.parts).some((id) => ids.has(placeOf(id))) && Object.entries(g.rest).every(([x, v]) => !(x in o.when) || o.when[x] === v)) safe = false;
         }
         if (!safe) continue;
         for (const i of g.at) drop.add(i);
@@ -2924,6 +2973,8 @@ export function selfCheck(c, rules, mains, t = HOUSE, draw = null, { each = fals
   draw ||= drawnFor(rules, c, mains, t);
   const dflt = variantDefaults(c);
   const out = [], P = partsOf(c, t);
+  // (a part a variant swaps inside a placed component, checked by the hook names the sheet writes: swapMisses)
+  const swapped = swappedParts(rules.flatMap((r) => Object.keys(r.parts))), naming = new Set(rules.map((r, i) => (Object.keys(r.parts).some((id) => swapped.has(partOfKey(id))) ? i : -1)));
   // Two combinations that differ in nothing this check reads are one check: what drawn reads of each (draw.key), the
   // same at the pointer state's rest (pointerGone), and what the rules that hold there give, part by part. Each is
   // checked once and its findings said of every combination that shares it. `each`: every combination checked on its
@@ -2945,7 +2996,7 @@ export function selfCheck(c, rules, mains, t = HOUSE, draw = null, { each = fals
   const seen = new Map();
   for (const m of combinations(c)) {
     const full = { ...dflt, ...m }, ids = indicesAt(rules, full), held = ids.map((i) => rules[i]);
-    const sig = each ? null : [draw.key(full), pk ? draw.key({ ...full, [pk]: dflt[pk] }) : '', given(ids)].join('#');
+    const sig = each ? null : [draw.key(full), pk ? draw.key({ ...full, [pk]: dflt[pk] }) : '', given(ids), ...(swapped.size ? [ids.filter((i) => naming.has(i)).join()] : [])].join('#');
     if (sig != null && seen.has(sig)) { for (const o of seen.get(sig)) out.push({ ...o, when: m }); continue; }
     const from = out.length;
     // the parts a pointer state takes away or puts in, hidden here (below), so never a display this one lacks; less one
@@ -2954,7 +3005,10 @@ export function selfCheck(c, rules, mains, t = HOUSE, draw = null, { each = fals
     const now = draw(c, full, mains, t), own = (id) => !!now[id] && now[id].decls.size > 0 && [...now[id].decls.values()].every((d) => d.given);
     const nowA = draw.expand(c, full), hidden = sparingDrawn(c, [...pointerGone(c, full, dflt, mains, t, draw), ...pointerShown(c, full, t, draw.expand).map((id) => edgeKey(c, id, nowA, mains)).filter((id) => !own(id))], nowA, mains);
     const gone = new Set(withTurns(c, hidden));
+    const here = new Set([...swapped, ...swappedParts(Object.keys(now))]);
+    for (const part of here) for (const o of swapMisses(c, part, now, held, mains)) if (!(o.property === 'display' && [...gone].some((id) => partOfKey(id) === part))) out.push({ when: m, part: o.part, property: o.property, want: o.d.v, got: o.got, ...(o.d.given && { given: true }), ...(o.d.knob && { knob: o.d.knob }) });
     for (const [id, { decls }] of Object.entries(now)) {
+      if (here.has(partOfKey(id))) continue;
       const got = cascadeOf(held, id);
       for (const [p, d] of decls) if (d.given ? got.has(p) && !sameDecl(got.get(p), d) : !got.has(p) || !sameDecl(got.get(p), d)) out.push({ when: m, part: id, property: p, want: d.v, got: got.get(p)?.v, ...(d.knob && { knob: d.knob }), ...(d.hook !== undefined && { hook: d.hook }) });
       // (a pointer state's hide is the check below's, never a declaration this one lacks)
@@ -3104,17 +3158,24 @@ const passedAsContent = (m, k, x, library) => {
 export const swappedDrawing = (c, id, e, mains) => e.kind === 'instance' && isDrawing(mains(e.component, e.key)) && Object.values(c.props || {}).some((q) => q.type === 'instance' && (q.swaps || []).includes(id));
 /* Where a combination places a part's boxes otherwise than the contract records them (chain reads each box's record,
    the anatomy's or the variant's that adds it): a variant that swaps a placed instance for another component, or
-   detaches one around the part (layers.mjs expand). The part is then keyed by that placing, `::at=` and each such box
+   detaches one around the part (layers.mjs expand), or swaps the part itself, an instance a placed component draws. The part is then keyed by that placing, `::at=` and each such box
    as this combination draws it, so its hooks are named as the element drawn there reads them (edgeOf); '' where every
    box is placed as recorded. */
 export const AT = '::at=';
-function placingAt(c, a, id) {
-  const moved = [];
+function placingAt(c, a, id, mains) {
+  const moved = [], said = () => (moved.length ? `${AT}${JSON.stringify(moved)}` : '');
+  // (the part itself, first: another component there, told by folder as hookFrom tells it, a change of key alone none;
+  // left out where no hook reaches it so, one passed in as content its own element whatever stands there)
+  const x = a[id], r = x && x.kind === 'instance' && (c.anatomy[id] || findAdded(c, id));
+  if (r && r.kind === 'instance') {
+    const [mx, mr] = [x, r].map((y) => mains && mains(y.component, y.key ?? null));
+    if (mx && mr && folderOfC(mx) !== folderOfC(mr)) { moved.push([id, x.kind, x.component, x.key ?? null]); if (!placingReaches(c, `${id}${said()}`, mains)) moved.pop(); }
+  }
   for (let p = a[id] && a[id].parent; p && p !== 'root' && a[p]; p = a[p].parent) {
     const x = a[p], r = c.anatomy[p] || findAdded(c, p);
     if (r && (x.kind !== r.kind || (x.kind === 'instance' && (x.component !== r.component || (x.key ?? null) !== (r.key ?? null))))) moved.push([p, x.kind, x.kind === 'instance' ? x.component : null, x.kind === 'instance' ? x.key ?? null : null]);
   }
-  return moved.length ? `${AT}${JSON.stringify(moved)}` : '';
+  return said();
 }
 /* The contract with each such box recorded as that placing draws it, once per contract and placing. */
 const PLACED_AT = new WeakMap();
@@ -3519,7 +3580,9 @@ function sheetOf(c, folder, { naming, layer = 'components', settings = HOUSE, ma
     for (const [id, decls] of Object.entries(r.parts)) {
       const E = edgeOf(c, n, id, rootCond, mains, library);
       if (E) {
-        const put = (kind, [sel, line]) => (edges.get(sel) || edges.set(sel, { own: [], forced: [] }).get(sel))[kind].push(line);
+        // (one hook once in a block: a swapped part's give-back and the value of the one that stands there share the holder's
+        // hook for it, the later line's the one that holds: swapMisses)
+        const put = (kind, [sel, line]) => { const e = edges.get(sel) || edges.set(sel, { own: [], forced: [] }).get(sel), name = line.trim().split(':')[0]; e[kind] = [...e[kind].filter((x) => x.trim().split(':')[0] !== name), line]; };
         // (the placed component's hook for its part, or, two deep, its forward for the inner one's; each value giving way
         // to this component's own forward, which a component placing this one sets: forwardHook)
         // (never a placed root's hook its holder's own part rule always outweighs: edgeDemandsOf)

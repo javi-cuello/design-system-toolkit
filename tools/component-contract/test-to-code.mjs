@@ -7,7 +7,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { entrySample, heldOf, toCss, tokenNames, rulesOf, rulesAt, combinations, selfCheck, namer, condition, controlOf, buttonByName, unsaidSettings, HOUSE, nestedSelector, copySelector, copyPlace, drawn, paintsAny, partsOf, childrenOf, markupOrder, pointerModesOf, pointerNamesOf, figmaNameProperty, figmaModesProperty, entryOf, entryProps, selectorOf } from './to-code.mjs';
 import { declarations, outlineOf, borderBox } from './css.mjs';
-import { openForeign } from './layers.mjs';
+import { expand, openForeign } from './layers.mjs';
 import { toElement } from './to-markup.mjs';
 import { ELEMENT } from './site.mjs';
 import { fillCss, fillsFromCss, throughHooks, hookFrom, centreInset, centredInset } from './rules.mjs';
@@ -2259,6 +2259,72 @@ ok('a placed component stretched by its insets takes no size from its main', dec
   const gapped = (x) => ({ ...x, layout: { ...x.layout, gap: 3 } }), p = page(gapped(at('bar', 'Tip', 2, 'k2')));
   const twin = toCss(p, 'page', { naming, library: { a: one('Tip', 2, 'tip-a', 'k1'), b: one('Tip', 8, 'tip-b', 'k2'), Bar: host(gapped(at('root', 'Tip', 2, 'k1'))), Page: p } });
   ok('a part swapped for another component of the same name is a swap: its value equal to the replaced one\'s is written', /__a__padding-block: var\([^,]+, 0\.125rem\)/.test(twin) && !/__gap: /.test(twin), twin);
+}
+// a variant that swaps a host's part sets the hooks of the component that stands there in that variant, never the base's:
+// the swapped-in one's own on its own element, the recorded one's through its host; what the base set goes back to no
+// value there, and the host's hook for the part, which both share, is said once
+{ const pad = (n) => ({ top: n, end: 6, bottom: n, start: 6 }), row = (n) => ({ direction: 'row', padding: pad(n) });
+  const one = (component, n, folder = component.toLowerCase(), key) => ({ contract: 1, component, folder, ...(key && { figma: { key } }), props: {}, anatomy: { root: { kind: 'container', layout: row(n) } }, variants: [] });
+  const at = (parent, component, n, key) => ({ kind: 'instance', parent, component, ...(key && { key }), with: {}, ...(n !== undefined && { layout: row(n) }) });
+  const host = (a) => ({ contract: 1, component: 'Bar', folder: 'bar', props: {}, anatomy: { root: { kind: 'container', layout: { direction: 'row' } }, a }, variants: [] });
+  const page = (a, variants = []) => ({ contract: 1, component: 'Page', folder: 'page', props: { on: { type: 'boolean', default: false, axis: true, figma: 'On' } }, anatomy: { root: { kind: 'container', layout: { direction: 'row' } }, bar: at('root', 'Bar'), 'bar/a': a }, variants });
+  const naming = { kind: 'class', prefix: 'ds-', part: '__' };
+  const swap = (from, to) => { const p = page(at('bar', from, 5), [{ when: { on: true }, set: { 'bar/a.component': to, 'bar/a.layout': row(9) } }]);
+    const css = toCss(p, 'page', { naming, library: { Tip: one('Tip', 4), Prim: one('Prim', 2), Bar: host(at('root', 'Prim')), Page: p } });
+    const lines = (sel) => sheetRules(css).filter((r) => !r.hook && /data-on/.test(r.sel) && r.sel.endsWith(sel)).map((r) => r.raw);
+    return { css, bar: Object.assign({}, ...lines('> .ds-page__bar')), a: Object.assign({}, ...lines('> .ds-bar__a')) }; };
+  const to = swap('Prim', 'Tip'), from = swap('Tip', 'Prim');
+  ok('a variant swapping a host\'s part sets the hook of the component swapped in, on its element, and gives the recorded one\'s back',
+    /, 0\.5625rem\)$/.test(to.a['--ds-tip__root__padding-block'] || '') && to.bar['--ds-bar__a-root__padding-block'] === 'var(--ds-page__bar-a-root__padding-block)', to.css);
+  ok('…and one swapping it back to the component the host records sets that one\'s, and gives the swapped one\'s back',
+    /, 0\.5625rem\)$/.test(from.bar['--ds-bar__a-root__padding-block'] || '') && from.a['--ds-tip__root__padding-block'] === 'var(--ds-page__bar-a-root__padding-block)', from.css);
+  ok('…the host\'s hook for the part, which both read, is said once a rule', [to, from].every(({ css, bar }) => /, 0\.5625rem\)$/.test(bar['--ds-bar__a__padding-block'] || '') && css.split('}').every((r) => (r.match(/--ds-bar__a__padding-block:/g) || []).length < 2)), `${to.css}\n${from.css}`);
+  // (the host placed at its own hover, which restyles that part: the page's value on the one swapped in stands over it)
+  const state = { type: 'enum', values: ['rest', 'hover'], default: 'rest', role: 'interaction', pointer: ['hover'], figma: 'State' };
+  const hovering = { ...host(at('root', 'Prim')), props: { state }, variants: [{ when: { state: 'hover' }, set: { 'a.layout': row(7) } }] };
+  const held = page(at('bar', 'Prim', 5), [{ when: { on: true }, set: { 'bar/a.component': 'Tip', 'bar/a.layout': row(9) } }]); held.anatomy.bar.with = { State: 'hover' };
+  const heldCss = toCss(held, 'page', { naming, library: { Tip: one('Tip', 4), Prim: one('Prim', 2), Bar: hovering, Page: held } });
+  ok('…and the look of a state the host is placed at never writes over the value set on the one swapped in', /, 0\.5625rem\)/.test(heldCss) && !/, 0\.4375rem\)/.test(heldCss), heldCss);
+  // the cascade settled per hook name: every pair of the swap and a second axis, whichever sets the later value, read back
+  // from the sheet as the browser would (the last rule that holds, by hook) on the element that stands there
+  const b = { type: 'boolean', default: false, axis: true, figma: 'B' }, lib = (p, ...more) => ({ Tip: one('Tip', 4), Prim: one('Prim', 2), Bar: host(at('root', 'Prim')), Page: p, ...Object.fromEntries(more.map((x) => [x.folder, x])) });
+  const two = (first, variants, bar) => { const p = page(first, variants); p.props.b = b; if (bar) p.anatomy = Object.fromEntries(Object.entries(p.anatomy).filter(([k]) => k !== 'bar/a')); return p; };
+  const readBack = (p, library, bar = library.Bar) => {
+    const { rules } = rulesOf(p, Object.assign((n, k) => Object.values(library).find((m) => (k ? (m.figma || {}).key === k : m.component === n)) || null, { library })), css = toCss(p, 'page', { naming, library }), wrong = [];
+    for (const on of [false, true]) for (const bb of [false, true]) {
+      const hooks = new Map(), now = expand(p, { on, b: bb })['bar/a'];
+      for (const x of sheetRules(css).filter((y) => !y.hook)) {
+        const is = (k, v) => { const at = [...x.sel.matchAll(new RegExp(`:where\\((:not\\()?\\[data-${k}\\]`, 'g'))]; return at.every((m) => v === !m[1]); };
+        if (!is('on', on) || !is('b', bb)) continue;
+        const el = /__a$/.test(x.sel) ? 'a' : /__bar$/.test(x.sel) ? 'bar' : null;
+        if (el) for (const [k, v] of Object.entries(x.raw)) if (/padding-block$/.test(k)) hooks.set(`${el} ${k}`, v);
+      }
+      const said = (k) => (/, ([\d.]+)rem\)$/.exec(hooks.get(k) || '') || [])[1];
+      const got = now && [said('bar --ds-bar__a__padding-block'), said(now.component === 'Tip' ? 'a --ds-tip__root__padding-block' : 'bar --ds-bar__a-root__padding-block')];
+      const want = now && now.layout && String(now.layout.padding.top / 16);
+      if (now && want && got.some((g) => g !== want)) wrong.push(`${JSON.stringify({ on, b: bb })}: ${got} for ${want}`);
+    }
+    return { wrong, css, unsaid: selfCheck(p, rules, Object.assign((n, k) => Object.values(library).find((m) => (k ? (m.figma || {}).key === k : m.component === n)) || null, { library })) };
+  };
+  const swapSet = (to, n) => ({ when: { on: true }, set: { 'bar/a.component': to, ...(n && { 'bar/a.layout': row(n) }) } }), bSet = (n) => ({ when: { b: true }, set: { 'bar/a.layout': row(n) } });
+  for (const [name, p] of Object.entries({
+    'the same value on both axes': two(at('bar', 'Prim', 5), [swapSet('Tip', 9), bSet(9)]),
+    'the second axis\'s value later': two(at('bar', 'Prim', 5), [swapSet('Tip', 9), bSet(7)]),
+    'the swap later': two(at('bar', 'Prim', 5), [bSet(7), swapSet('Tip', 9)]),
+    'a swap that sets no value of its own': two(at('bar', 'Prim', 5), [swapSet('Tip'), bSet(9)]),
+    'the swap the other way': two(at('bar', 'Tip', 5), [swapSet('Prim', 9), bSet(9)]),
+    'a swap swapped back by the second axis': two(at('bar', 'Prim', 5), [swapSet('Tip', 9), { when: { on: true, b: true }, set: { 'bar/a.component': 'Prim', 'bar/a.layout': row(7) } }]),
+  })) { const got = readBack(p, lib(p)); ok(`a swapped part's padding is the design's at every combination, by hook: ${name}`, !got.wrong.length && !got.unsaid.length, `${got.wrong.join('; ')} ${JSON.stringify(got.unsaid.slice(0, 3))}\n${got.css}`); }
+  // two variants adding different components at one part
+  { const p = two(at('bar', 'Prim', 5), [{ when: { on: true }, add: { 'bar/a': at('bar', 'Tip', 9) } }, { when: { b: true }, add: { 'bar/a': at('bar', 'Prim', 7) } }], true), got = readBack(p, lib(p));
+    ok('…and where two variants add different components there', !got.wrong.length && !got.unsaid.length, `${got.wrong.join('; ')} ${JSON.stringify(got.unsaid.slice(0, 3))}\n${got.css}`); }
+  // a change of key alone, both keys the one component the library holds: no swap, the recorded one's hook throughout
+  { const prim = one('Prim', 2, 'prim', 'k1'), p = two(at('bar', 'Prim', 5, 'k1'), [{ when: { on: true }, set: { 'bar/a.key': 'k2', 'bar/a.layout': row(9) } }]), byKey = Object.assign((n) => ({ Prim: prim, Bar: host(at('root', 'Prim', undefined, 'k1')) })[n] || null, { library: { Prim: prim, Page: p } });
+    ok('a change of key alone, the same component there, is no swap', !Object.keys(Object.assign({}, ...rulesOf(p, byKey).rules.map((r) => r.parts))).some((k) => k.includes('::at=')), JSON.stringify(rulesOf(p, byKey).rules.map((r) => Object.keys(r.parts)))); }
+  // the check itself: a rule that gives the holder's hook another value, by whichever key wrote it, is found
+  { const p = two(at('bar', 'Prim', 5), [swapSet('Tip', 9), bSet(9)]), library = lib(p), mains = Object.assign((n) => library[n] || null, { library }), { rules } = rulesOf(p, mains);
+    const spoilt = [...rules, { when: { on: true, b: true }, weight: 2, parts: { 'bar/a::edge': new Map([['padding', { v: 'unset', given: true }]]) } }];
+    ok('the check finds a give-back that erases a hook the standing component\'s value is on', !selfCheck(p, rules, mains).length && selfCheck(p, spoilt, mains).some((o) => o.property === 'padding' && o.when.on && o.when.b), JSON.stringify(selfCheck(p, spoilt, mains))); }
 }
 // what a page passes where its host draws a placeholder drawing replaces it, under the page's own name (to-markup), so
 // no rule of the host's reaches it: its size there is written though equal to the placeholder's, and per combination (a
