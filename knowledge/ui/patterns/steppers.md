@@ -162,7 +162,8 @@ A numbered outline of a whole journey that spans several pieces of guidance and 
 
 **How**
 - [strong] **Numbered steps, each a heading with instructions and links** to the guidance and services that complete it: GOV.UK, Scotland's step navigation ([Scotland step navigation](https://raw.githubusercontent.com/scottish-government-design-system/design-system/main/src/components/step-navigation/step-navigation.html)) and the California courts' Step by Step ("Each step includes a heading, relevant instructions, and links to content that supports the task", [California Judicial Branch step by step](https://webservices.courts.ca.gov/design-system/component-library/step-step)).
-- [strong] **Steps expand and collapse**, as an accordion: GOV.UK, Scotland and California. [moderate] A "Show all steps" ([GOV.UK step by step component](https://raw.githubusercontent.com/alphagov/govuk_publishing_components/main/app/views/govuk_publishing_components/components/docs/step_by_step_nav.yml)) or "Open all" (Scotland) control opens every step at once.
+- [moderate] **Steps expand and collapse**, as an accordion: GOV.UK and Scotland.
+- [moderate] **One control opens every step:** a "Show all steps" ([GOV.UK step by step component](https://raw.githubusercontent.com/alphagov/govuk_publishing_components/main/app/views/govuk_publishing_components/components/docs/step_by_step_nav.yml)) or "Open all" (Scotland) control opens every step at once.
 - [weak] **Collapsed by default, all open without script.** "User research suggested that each step should be collapsed by default"; "If JavaScript is disabled the step by step navigation expands fully." ([GOV.UK step by step component](https://raw.githubusercontent.com/alphagov/govuk_publishing_components/main/app/views/govuk_publishing_components/components/docs/step_by_step_nav.yml)).
 - [moderate] **Steps done together or as a choice** show "and" or "or" in place of a number and are not counted: GOV.UK ("Use ‘or’ to show when there’s a choice between 2 steps", GOV.UK step by step navigation) and Scotland ("or" steps).
 - [weak] **A cost goes after the link text** of the task that charges it ("If there is a cost for completing a task, show it after the link text.", GOV.UK step by step navigation).
@@ -184,9 +185,10 @@ A numbered outline of a whole journey that spans several pieces of guidance and 
 - [moderate] *Elements:* an `ol` of steps (GOV.UK, Scotland); each `li` holds a heading (GOV.UK `h2` by default, settable) with a visually hidden "Step" and the number, the instructions, and a `ul` of task links; "and"/"or" steps carry the word instead of the number.
 - [weak] *Toggles:* script wraps each heading's text in a `button` with `aria-expanded` and `aria-controls` naming the step's panel, so a step cannot be opened in a new tab; the "Show all steps" `button` carries `aria-expanded` too (GOV.UK step by step component). The disclosure mechanics are the [accordion's](../components/accordion.md#accordions).
 - [required] *No script:* every step is open and every link works (code-standard rule 20).
-- [required] *States:* the link to the page being read carries `aria-current` (code-standard rule 64); open steps are remembered in `sessionStorage`, never in the address (GOV.UK).
+- [required] *States:* the link to the page being read carries `aria-current` (code-standard rule 64).
+- [weak] *Memory:* open steps are remembered in `sessionStorage`, never in the address (GOV.UK step by step component).
 - [weak] *Header:* a "Part of" line, `<strong>Part of</strong>` and a link to the journey, at heading level 2, placed before `main` ([GOV.UK step by step header](https://raw.githubusercontent.com/alphagov/govuk_publishing_components/main/app/views/govuk_publishing_components/components/docs/step_by_step_nav_header.yml)).
-- [weak] Detail: [HTML semantics: *Lists, description lists and figures*](../../code/html-semantics.md#lists-description-lists-and-figures); [accessibility: *Hidden content*](../../code/accessibility.md#hidden-content).
+Detail: [HTML semantics: *Lists, description lists and figures*](../../code/html-semantics.md#lists-description-lists-and-figures); [accessibility: *Hidden content*](../../code/accessibility.md#hidden-content).
 
 **Check**
 - *Script:* could check that the steps are an `ol`, that each step has a heading, that every toggle has `aria-expanded` and an `aria-controls` that resolves, that all panels are open with script off, and that each content page in the journey links back to the outline.

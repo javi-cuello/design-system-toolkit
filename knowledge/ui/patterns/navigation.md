@@ -188,11 +188,12 @@ A control that takes a person at risk off the page at once, to a neutral site, w
 **Build**
 - [moderate] *Element:* a real link, `<a href="https://www.bbc.co.uk/weather" rel="nofollow noreferrer">`, styled as a button, so it works with no script (GOV.UK's template; NSW: "Without JavaScript, it remains a standard link", NSW quick exit); code-standard rule 20.
 - [weak] *Name:* `<span class="visually-hidden">Emergency</span> Exit this page` (GOV.UK; [accessibility: *Hidden content*](../../code/accessibility.md#hidden-content)).
-- [required] *Placement:* first in the DOM after the skip link, so it comes early in the tab order (code-standard rule 2); `position: sticky` with a stacking token, never a literal `z-index` (code-standard rule 22).
+- [required] *Placement:* placed in the DOM where it is to be reached, since DOM order is its tab order (code-standard rule 2); `position: sticky` with a stacking token, never a literal `z-index` (code-standard rule 22).
+- [weak] *Early:* it is the first thing Tab reaches after the skip link: NSW moves first-Tab focus to it (NSW quick exit).
 - [moderate] *On activation:* add a class to `body` that hides the content and an overlay, set `document.title` to something blank, then navigate: `location.assign(href)` (NSW) or `location.href = href` (GOV.UK), or `window.open` plus `location.replace` where the system chose that.
 - [weak] *Shortcut:* listen on `keyup`, count only an unmodified key (GOV.UK counts Shift only when no other key was pressed with it), and skip the shortcut while focus is in a field, dialog, combobox or menu (NSW).
 - [weak] *States:* a `span` with `role="status"` holds the press count (GOV.UK); a `pageshow` listener removes the overlay when the person comes back.
-- [weak] Detail: [HTML semantics: *Links and buttons*](../../code/html-semantics.md#links-and-buttons); [accessibility: *Live regions and status messages*](../../code/accessibility.md#live-regions-and-status-messages).
+Detail: [HTML semantics: *Links and buttons*](../../code/html-semantics.md#links-and-buttons); [accessibility: *Live regions and status messages*](../../code/accessibility.md#live-regions-and-status-messages).
 
 **Check**
 - *Script:* could check the control is an `a` with an outside `href` and `rel` containing `noreferrer` or `nofollow`, that it is sticky or fixed, that it is present on every page of the section, and that activating it hides `main` before the next page loads.

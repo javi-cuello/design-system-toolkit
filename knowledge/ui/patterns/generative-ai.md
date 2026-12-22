@@ -8,7 +8,7 @@ A vendor's guidance about its own AI product weighs one level lower here (toolki
 
 **Use when / don't use**
 - [moderate] **A chat only when a conversation is the shortest route.** PatternFly: "Do not create a ChatBot simply for the sake of novelty", and not when "A task could be accomplished more efficiently through the UI" ([PatternFly chatbot design guidelines](https://www.patternfly.org/extensions/chatbot/overview/design-guidelines)); Cloudscape starts generative features from the page as well as from a chat ([Cloudscape ingress](https://cloudscape.design/gen-ai/patterns/ingress/)). Atlassian: "Design agents for interaction beyond the chat box" ([Atlassian AMP](https://atlassian.design/amp), vendor's own).
-- [moderate] **An AI action on a page is a secondary button, once per view.** Cloudscape: for a primary button, "there can be only one per page" (Cloudscape ingress), so the generative button is secondary when a primary exists; Spectrum: "Limit usage to once per view" and "Do not use AI button for Upsells or marketing Calls to Action" ([Spectrum AI button](https://spectrum.adobe.com/web/rsp/components/ai-button)). Ranking is [button: *Button hierarchy*](../components/button.md#button-hierarchy).
+- [weak] **An AI action on a page is a secondary button where the page has a primary.** Cloudscape: "The Highlander rule for a primary button applies; there can be only one per page", so "don't use another primary button for generative AI, instead use the secondary button with generative AI affordance" ([Cloudscape ingress](https://cloudscape.design/gen-ai/patterns/ingress/)). Ranking is [button: *Button hierarchy*](../components/button.md#button-hierarchy).
 
 **What good looks like**
 - [moderate] **The chat lives in one dependable place.** PatternFly: "Your users will expect your ChatBot to be in a reliable, permanent location" (PatternFly chatbot design guidelines), in one of overlay, docked, embedded, full screen or drawer; Cloudscape chooses message alignment "based on the surface that the conversation lives on" and keeps one alignment per conversation ([Cloudscape generative AI chat](https://cloudscape.design/gen-ai/patterns/generative-ai-chat/)).
@@ -19,7 +19,7 @@ A vendor's guidance about its own AI product weighs one level lower here (toolki
 
 **Cases**
 - A settings page gains a chat for `change my time zone` → no chat; the setting itself, searchable (PatternFly: when the UI is quicker).
-- Every card on a dashboard has a sparkle `Summarise` button → one per view, secondary, where the summary is most needed (Spectrum, Cloudscape).
+- A page whose primary action is Save also has a primary sparkle `Summarise` button → make the AI button secondary (Cloudscape).
 - User and assistant bubbles in a narrow side panel told apart only by alignment → one alignment, a name or avatar on each (Cloudscape).
 
 **Accessibility**
@@ -35,7 +35,7 @@ A vendor's guidance about its own AI product weighs one level lower here (toolki
 - *Script* could: assert the chat region has an accessible name, every message shows an author name or label, and starter prompts are gone after the first sent message.
 - *Judgement:* would the task be quicker through the interface the product already has?
 
-**Sources.** PatternFly, Cloudscape, Spectrum and GOV.UK as linked; Atlassian and Primer as vendors' own. Material 3's site could not be read as text and its sitemap lists no AI component, which is not proof of absence. Polaris publishes no AI or chat guidance.
+**Sources.** PatternFly, Cloudscape and GOV.UK as linked; Spectrum's AI button guidance ("Limit usage to one AI button per view") is in an open pull request to Spectrum Web Components ([#7018](https://github.com/adobe/spectrum-web-components/pull/7018), read 2026-12-22), not on a shipped page, so it is not counted; Atlassian and Primer as vendors' own. Material 3's site could not be read as text and its sitemap lists no AI component, which is not proof of absence. Polaris publishes no AI or chat guidance.
 
 ## Messages and how they are announced
 
@@ -121,7 +121,7 @@ A vendor's guidance about its own AI product weighs one level lower here (toolki
 - [strong] **The wait is said in words, specific to the work.** Cloudscape: "Pair loading indicators with visible loading text", in the form "Generating a response" ([Cloudscape loading states](https://cloudscape.design/gen-ai/patterns/generative-ai-loading-states/)); PatternFly's loading dots carry "Loading message" for screen readers ([PatternFly messages](https://www.patternfly.org/extensions/chatbot/messages)); Carbon's chat says "{assistantName} is thinking" ([Carbon AI Chat strings](https://github.com/carbon-design-system/carbon-ai-chat/blob/main/packages/ai-chat/src/languages/en.json)). Fluent: "describes what the AI is doing — not anthropomorphized filler text" ([Fluent responsible AI](https://fluent2.microsoft.design/responsible-AI/), vendor's own).
 - [strong] **While a response is generating, Send becomes Stop, and stopping is immediate.** Cloudscape: "the send button changes to a stop button" and "Don't add additional friction to stopping generating responses" ([Cloudscape response regeneration](https://cloudscape.design/gen-ai/patterns/response-regeneration/)); PatternFly: "a stop button will be displayed as the only action in the message bar" ([PatternFly chatbot design guidelines](https://www.patternfly.org/extensions/chatbot/overview/design-guidelines)); Carbon's stop button replaces the send button ([Carbon AI Chat source](https://github.com/carbon-design-system/carbon-ai-chat)).
 - [moderate] **A stopped response keeps what arrived and says it stopped.** PatternFly: stop "will halt the bot's message where it's at" (PatternFly chatbot design guidelines); Carbon's chat marks it "Response stopped" (Carbon AI Chat strings); Cloudscape lets people regenerate "after stopping" (Cloudscape response regeneration).
-- [strong] **Reasoning is collapsed by default and opens on request.** Cloudscape: "Collapsed by default is recommended for chat interfaces where the response is the primary content" ([Cloudscape thinking](https://cloudscape.design/gen-ai/patterns/thinking/)); PatternFly shows deep thinking as "a customizable, expandable card" (PatternFly messages); Carbon's chat toggles "Show reasoning" and "Hide reasoning" (Carbon AI Chat strings).
+- [moderate] **Reasoning is collapsed by default and opens on request.** Cloudscape: "Collapsed by default is recommended for chat interfaces where the response is the primary content" ([Cloudscape thinking](https://cloudscape.design/gen-ai/patterns/thinking/)); PatternFly shows deep thinking as "a customizable, expandable card" (PatternFly messages); Carbon's chat toggles "Show reasoning" and "Hide reasoning" (Carbon AI Chat strings).
 - [weak] **No message actions while a response loads.** PatternFly renders actions only when not loading (PatternFly Message source).
 
 **How**
@@ -200,7 +200,7 @@ The label's wording and review state are [content: *AI disclosure*](../design/co
 
 **Cases**
 - Each of twenty AI-written product descriptions in a table has its own sparkle badge → one label at the column or table header (Cloudscape, PatternFly).
-- A sparkle on a "Premium" upsell → remove it; the mark is for AI output only (Cloudscape, Spectrum).
+- A sparkle on a "Premium" upsell → remove it; the mark is for AI output only (Cloudscape).
 
 **Accessibility**
 - [required] [1.1.1 Non-text Content](https://www.w3.org/WAI/WCAG22/Understanding/non-text-content.html): the label is text, or an icon with a name (code-standard rule 18).

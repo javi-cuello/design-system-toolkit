@@ -241,7 +241,7 @@ The large heading block at the top of a landing, start or overview page: a headi
 - [required] [1.4.3 Contrast (Minimum)](https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html) for every text over the background, at every crop and breakpoint; Primer Brand holds its description to "a minimum contrast ratio of 4.5:1 at all times" ([Primer Brand Hero](https://primer.style/brand/components/Hero/)).
 - [required] [2.2.2 Pause, Stop, Hide](https://www.w3.org/WAI/WCAG22/Understanding/pause-stop-hide.html) for a background video or animation that runs over five seconds.
 - [required] [1.1.1 Non-text Content](https://www.w3.org/WAI/WCAG22/Understanding/non-text-content.html): a decorative background or illustration is a CSS background or `alt=""`; an image that carries meaning has alt text ([content: *Alt text*](content.md#alt-text)).
-- [required] [1.3.1](https://www.w3.org/WAI/WCAG22/Understanding/info-and-relationships.html): the hero's heading is the page's `h1` (code-standard rule 1 owns the outline).
+- [required] [1.3.1](https://www.w3.org/WAI/WCAG22/Understanding/info-and-relationships.html): the hero's heading is a heading element, not styled text, and the page keeps one `h1` (code-standard rule 1).
 
 **Build**
 - [strong] *Elements:* the hero's heading is the `h1`, then a `p` description, then an actions group of a primary `a` or `button` and at most one secondary; the image, when it carries no meaning, is a CSS background or `img alt=""` (Cloudscape, Primer Brand, USWDS, Carbon for IBM.com above).
