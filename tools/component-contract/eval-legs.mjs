@@ -7,6 +7,7 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { contracts } from './official.mjs';
 import { ACCOUNT_SPENT } from './cloud-draw.mjs';
+import { drawTargetRefusal } from './draw-target.mjs';
 import { ADOPT, chooseRoute } from './to-figma.mjs';
 import { installedChrome } from '../shared/cdp.mjs';
 import { byCodePoint } from '../shared/output.mjs';
@@ -525,13 +526,13 @@ export function claimedPorts(projects = req('../snapshot/projects.cjs'), list = 
 }
 
 /* --projects … --draw's libraries: each project's draw.scratch and panel, or why one cannot be drawn. targetOf(label) →
-   { scratch, panel } or { error }. { targets: [{ label, scratch }] } or { error }. */
+   { panel } and drawFacts' (draw-target.mjs), or { error }. { targets: [{ label, scratch }] } or { error }. */
 export function drawTargets(labels, targetOf) {
   const bad = [], targets = [];
   for (const label of labels) {
     const t = targetOf(label);
-    if (t.error) { bad.push(t.error); continue; }
-    if (!t.scratch) { bad.push(`${label}: no draw.scratch in its library settings: name the file it draws into there`); continue; }
+    const no = t.error || drawTargetRefusal({ into: t.scratch, ...t });
+    if (no) { bad.push(no.startsWith(`${label}: `) ? no : `${label}: ${no}`); continue; }
     if (!t.panel) { bad.push(`${label}: no panel to draw: make one with eval.mjs --project ${label} --make-panel 30`); continue; }
     targets.push({ label, scratch: t.scratch });
   }

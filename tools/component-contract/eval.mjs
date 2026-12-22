@@ -68,6 +68,7 @@ import { hashOf, contracts } from './official.mjs';
 import { warnings } from '../shared/figma-route.mjs';
 import { drawRoute, chooseRoute } from './to-figma.mjs';
 import { libraryOf } from '../parity/project.mjs';
+import { drawFacts, drawTargetRefusal } from './draw-target.mjs';
 import { hiddenFromPublishing } from './layers.mjs';
 import { importClosure } from '../shared/import-closure.mjs';
 import { readPanel, panelFile, heldOutFile, readHeldOut } from './panel.mjs';
@@ -82,6 +83,12 @@ import { answer, figmaStaleToday, standing, staleToday, figmaToday, precheckRefu
 import { rankReadings, drawTargets, adoptAll, serviceForDraw, startService, claimedPorts, PROJECTS_USAGE, openLog, asyncStepRunner, exitOnSignals, drawAll, projectsOptions, runAll, stepRunner, heldOutRefused, holdsLock, shortRead, routeTaken, cloudFallBack, roundsFile, toolkitCommit, REFRESH_LEGS, refresh, readSelf, readTwice, uncheckedLegs, reportRound, mutateVerdict } from './eval-legs.mjs';
 const req = createRequire(import.meta.url);
 const HERE = path.dirname(fileURLToPath(import.meta.url));
+
+/* Ends the run, saying why, where `into` is not the file `label`'s components may be drawn into (draw-target.mjs). */
+function refuseDrawInto(label, into) {
+  const facts = drawFacts(label), why = facts.error || drawTargetRefusal({ into, ...facts });
+  if (why) { console.error(`refused: ${label}: ${why}`); process.exit(2); }
+}
 export { fieldOf, accountSpent, ACCOUNT_RC, outputLines, failureLine, readingKey, withReadings, withKinds, readingKeysNow, reportView, markRepeated, readTimes, causes, mechanisms, shapeKey, stageCauses, PHASE_DETAIL_MAX, UNTOUCHED_NOT_COMPUTED, stagePhases, phaseLines, mechanismEntries, nearest, figmaGap, GAPS, unboundProps, notComparedOf, ownedRows, openedIn, openedFor, ownColourRows, gapOf, leftToCode } from './eval-causes.mjs';
 export { INPUTS, COMPLEMENT, assistClass, classified, unsaidNote, notStrictOf, notStrictWhy, identifiedNote, DEFINITIONS, DEFINITION_VERSION, definitionSource, rewriteHint, staleContracts, staleTokens, unknownNames, panelNames, reportScope, libraryBehind, behindRefusal, routeMoved, figmaStale, skippedAsInvalid, unofferedRows, measure, isSame, isSameApartFromSkipped, isStrict, isSameApartFromForeign, isSameApartFromLibrary, NAMED_GAPS, isSameApartFromGaps, ROW_KINDS, textWidthRounded, scaledTextWidthRounded, combinationAnatomies, rowKinds, counts, unaccepted } from './eval-compare.mjs';
 export { worseRows, worse, lostOf, refusedLoss, acceptOutcome, checkOutcome, figmaBase, roundFlips, roundSaid, librarySets, ledgerSets, setLines, drawLedger, figmaRoundLines, pickPanel, scoped, merged, staleOf, keepingStale, unmeasuredOf, keptOf, accepting, keptUnmeasured, causesOf, diff, accessibilityOf, accessibilityLine, report } from './eval-report.mjs';
@@ -168,12 +175,13 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     const projects = req('../snapshot/projects.cjs'), one = opt('--project');
     let targets;
     if (all && !one && !argv.length) {
-      const t = drawTargets(all.split(',').filter(Boolean), (label) => { const w = projects.layout(null, label); return w.error ? { error: w.error } : { scratch: ((libraryOf(label).lib || {}).draw || {}).scratch, panel: true }; });
+      const t = drawTargets(all.split(',').filter(Boolean), (label) => { const w = projects.layout(null, label); return w.error ? { error: w.error } : { ...drawFacts(label), panel: true }; });
       if (t.error) { console.error(t.error); process.exit(2); }
       targets = t.targets;
     } else if (one && !all && argv.length === 1 && !argv[0].startsWith('-')) {
       const w = projects.layout(null, one);
       if (w.error) { console.error(w.error); process.exit(2); }
+      refuseDrawInto(one, argv[0]);
       targets = [{ label: one, scratch: argv[0] }];
     } else { console.error(usage); process.exit(2); }
     guardLabels(targets.map((t) => t.label));
@@ -194,7 +202,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
       const w = projects.layout(null, label);
       if (w.error) return { error: w.error };
       let panel; try { panel = readPanel(w.projectDir); } catch (e) { return { error: `${label}: ${e.message}` }; }
-      return { scratch: ((libraryOf(label).lib || {}).draw || {}).scratch, panel };
+      return { ...drawFacts(label), panel };
     });
     if (t.error) { console.error(t.error); process.exit(2); }
     guardLabels(all.split(',').filter(Boolean));
@@ -404,6 +412,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     process.exit(r.failed.length || same < r.results.length ? 1 : 0);
   }
   if (makePanel || makeHeld || into || self || second || browser || refreshing || accept || round) req('../shared/trial.cjs').refuseProjectWrite(where);
+  if (into) refuseDrawInto(label, into);
   // the components a panel or a held-out set is picked from, each with its page and whether it is hidden from publishing
   const paged = (list) => {
     let index = {}; try { index = JSON.parse(fs.readFileSync(where.paths.index, 'utf8')).components || {}; } catch { /* no index: no pages */ }
@@ -481,10 +490,6 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   let broker = null;
   // (this run clears what its drawings keep in a project's own file when it ends, so the drawings may keep there, §D 29)
   if (into) process.env.TOOLKIT_CLEARS_KEPT = 'eval';
-  // (a component is drawn into the library, a scratch or a copy, never into a project's screens or docs file: the
-  // library is any file the project registers as one, as well as its source library's key; a registered library drawn
-  // in place was refused when only the source key was asked, 2026-12-12)
-  if (into && !screensAsked) { const { productionFile } = await import('./cloud-draw.mjs'); const { libraryOf } = await import('../parity/project.mjs'); const P = createRequire(import.meta.url)('../snapshot/projects.cjs'); const own = P.projects().list.find((p) => p.name === label); const libraries = new Set([libraryOf(label).libKey, ...(own ? P.entries((own.files || {}).library || []).map((e) => e && e.key) : [])]); if (productionFile(into) && !libraries.has(into)) { console.error(`refused: ${into} is a project's own registered file and not ${label}'s library: components are drawn into the library, a scratch or a copy`); process.exit(2); } }
   let fallBack = null, fallBroker = null;
   if (into) {
     let route = (() => { try { return drawRoute(); } catch (e) { console.error(e.message); process.exit(2); } })();
