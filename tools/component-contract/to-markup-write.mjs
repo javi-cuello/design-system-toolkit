@@ -16,7 +16,8 @@ const tsType = (x) => (x.type === 'enum' ? x.values.map(str).join(' | ') : x.typ
 const litOf = (x) => (x.type === 'node' || x.type === 'event' || x.type === 'value' || (['string', 'number', 'boolean'].includes(x.type) && x.default === undefined) ? null : x.type === 'boolean' ? String(x.default === true) : x.type === 'number' ? String(Number(x.default)) : str(x.default));
 
 // (a prop as the function takes it: an event under a name that is not used, a default the design states written)
-const argOf = (x) => (x.type === 'event' ? `${x.name}: _${x.name}` : litOf(x) == null ? x.name : `${x.name} = ${litOf(x)}`);
+// (and one whose name the function cannot bind under another, its caller's name kept: JS.ref)
+const argOf = (x) => { const v = x.type === 'event' ? `_${x.name}` : JS.ref(x.name); return `${v === x.name ? v : `${x.name}: ${v}`}${x.type === 'event' || litOf(x) == null ? '' : ` = ${litOf(x)}`}`; };
 // (each attribute a prop is written as, with its values and default, for the header)
 const attrsOf = (own, n) => own.filter((x) => x.attr).map((x) => `${n.attr(x.key)}${x.type === 'enum' ? ` (${x.values.map(str).join(' | ')}, default ${str(x.default)})` : ` ("true" | "false", default "${x.default}")`}`);
 // (an element holding words alone is written on one line)

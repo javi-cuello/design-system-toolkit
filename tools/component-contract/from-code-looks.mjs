@@ -921,14 +921,12 @@ export function flagsInside(n, controls, flags) {
   return flags.filter((f) => { if (f === 'disabled' || takes(n, f)) return false; const own = controls.filter((c) => takes(c, f) && c.type !== 'hidden' && !(f === 'readonly' && (c.getAttribute('role') === 'combobox' || !['', 'false'].includes(c.getAttribute('aria-haspopup') ?? '')))); return own.length > 0 && own.every((c) => c.hasAttribute(f)); });
 }
 
-/* The attribute an element carries an arg as, its value, else undefined. Tested by test-from-code.mjs (carries). */
+/* The attribute an element carries an arg as, its value, else undefined: by the arg's own name, one to-markup renamed
+   already back under its contract's (attrsByArg). Tested by test-from-code.mjs (carries). */
 export function attrOf(attrs, k) {
   // (an arg as markup spells an attribute: isChecked as is-checked, the house's own words for a placed web component)
   const kk = String(k).replace(/([a-z0-9])([A-Z])/g, '$1-$2').toLowerCase();
-  // (and an arg to-markup renamed off an HTML attribute's name, typeOption for Type, which its markup still writes under
-  // that attribute: type)
-  const renamed = /^([a-z]+)Option\d*$/.exec(String(k));
-  return attrs[k] ?? attrs[`data-${k}`] ?? attrs[`aria-${k}`] ?? (kk !== k ? attrs[kk] ?? attrs[`data-${kk}`] : undefined) ?? (renamed ? attrs[renamed[1]] : undefined);
+  return attrs[k] ?? attrs[`data-${k}`] ?? attrs[`aria-${k}`] ?? (kk !== k ? attrs[kk] ?? attrs[`data-${kk}`] : undefined);
 }
 export function carries(attrs, k, v, taken = null, takes = null) {
   const kk = String(k).replace(/([a-z0-9])([A-Z])/g, '$1-$2').toLowerCase();

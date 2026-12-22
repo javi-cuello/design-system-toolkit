@@ -5,7 +5,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { argId, camel, contractLibrary, libraryChanged } from './layers.mjs';
 import { swappedDrawing, placedPseudo, drawnAsOf } from './to-code.mjs';
-import { ownIconOf } from './to-markup.mjs';
+import { ownIconOf, propsOf } from './to-markup.mjs';
 import { CLEARED } from './rules.mjs';
 import { variantValues } from '../shared/names.js';
 import { cacheOff, pageKey, recorder } from './read-cache.mjs';
@@ -337,7 +337,8 @@ export async function governedSource(project, name) {
     // another component's layers, by its folder: each contract element's selector, as its own mapping places it
     partsOf: sourceParts(project, 'governed', false, (slug) => { const x = project.targets.find((y) => y.kind === 'component' && y.folder === slug); return x && x.mapping ? x : null; }),
     // another component's mapping axes, by its folder: the props an instance of it is drawn at
-    axesOf: (slug) => { const x = project.targets.find((y) => y.kind === 'component' && y.folder === slug); return x && x.mapping ? x.mapping.axes || null : null; },
+    // (`fc`, its contract: an arg the toolkit's markup renamed read by the attribute it is written as, attrsByArg)
+    axesOf: (slug, fc) => { const x = project.targets.find((y) => y.kind === 'component' && y.folder === slug), axes = x && x.mapping ? x.mapping.axes || null : null; return axes && fc ? attrsByArg(axes, propsOf(fc, {}, undefined, librarySettings(project.paths.components)(slug))) : axes; },
     // its mapping's named combinations (Inverse=True, Feedback=Neutral → { inverse: true }), where it lists them instead of axes
     combosOf: (slug) => combosFor(project.targets.find((y) => y.kind === 'component' && y.folder === slug)),
     // its contract's defaults, by the contract's own keys (defaultsByArg): a governed mapping lists args only for the values
@@ -351,7 +352,7 @@ export async function governedSource(project, name) {
     api: async () => api || S.PAGE.api(tab),
     elements: async () => elements,
     // the mapping's joins, and the engine's one rule (effectiveProps) for a prop the mapping's variants do not move (a text)
-    joins: (figma, argTypes, g = G.joins(figma, variantDefaults(figma))) => ({ twice: g.twice, map: { props: renamedJoins(X.effectiveProps(figma, g.props, Object.fromEntries(Object.keys(argTypes).map((k) => [k, {}])), argTypes, lib.codeProfile || {}), argTypes, figma.props) }, code: argTypes, framework: null, fw: lib.codeProfile || {} }),
+    joins: (figma, argTypes, g = G.joins(figma, variantDefaults(figma))) => ({ twice: g.twice, map: { props: renamedJoins(X.effectiveProps(figma, g.props, Object.fromEntries(Object.keys(argTypes).map((k) => [k, {}])), argTypes, lib.codeProfile || {}), argTypes, figma.props, propsOf(figma, {}, undefined, librarySettings(project.paths.components)(t.folder))) }, code: argTypes, framework: null, fw: lib.codeProfile || {} }),
     argsOf: (all) => G.argsOf(all) || {},
     close: () => S.close(),
   };
@@ -594,7 +595,7 @@ async function selfSource(project, name, { second = false, shared = null } = {})
   const { expand } = await import('../parity/project.mjs');
   const { rootPattern } = await import('../parity/pair.mjs');
   const { contracts } = await import('./official.mjs');
-  const { propsOf, withProjectIcons } = await import('./to-markup.mjs');
+  const { withProjectIcons } = await import('./to-markup.mjs');
   const { selfSiteFiles, selfMapping, closureOf, drawnAll, ELEMENT } = await import('./site.mjs'), served_ = await import('./served.mjs'), { facesMissing } = served_, { facesOf } = await import('./faces.mjs');
   const cdp = await import('../shared/cdp.mjs'), { pool, navigate, call, waitFor, media } = cdp;
   // one page served and one Chrome per reading, launched at its first need, its forks' windows opened in them (fork,
@@ -795,7 +796,7 @@ async function selfSource(project, name, { second = false, shared = null } = {})
     },
     api: async () => api,
     elements: async () => elements,
-    joins: (figma, argTypes, g = G.joins(figma, variantDefaults(figma))) => ({ twice: g.twice, map: { props: renamedJoins(X.effectiveProps(figma, g.props, Object.fromEntries(Object.keys(argTypes).map((k) => [k, {}])), argTypes, lib.codeProfile || {}), argTypes, figma.props) }, code: argTypes, framework: null, fw: lib.codeProfile || {} }),
+    joins: (figma, argTypes, g = G.joins(figma, variantDefaults(figma))) => ({ twice: g.twice, map: { props: renamedJoins(X.effectiveProps(figma, g.props, Object.fromEntries(Object.keys(argTypes).map((k) => [k, {}])), argTypes, lib.codeProfile || {}), argTypes, figma.props, own) }, code: argTypes, framework: null, fw: lib.codeProfile || {} }),
     argsOf: (all) => G.argsOf(all) || {},
     // the same reading on a window of its own in this reading's Chrome (its own page, pointer state and read cache
     // chain), for reads beside each other (readInOrder): what the run has learned of the state axis carried over

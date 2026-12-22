@@ -504,8 +504,8 @@ export async function main() {
       // were it not disabled (`enabledAs`) and the swaps naming the glyph it draws (`glyphOf`): read once the walk is done,
       // for where its insides sit (layoutOf, unplacedIn) and for its `with` below)
       const placedProps = (id, x) => {
-        const axes = L.axesOf ? L.axesOf(x.slug) : null;
         const fc = official.get(x.slug);
+        const axes = L.axesOf ? L.axesOf(x.slug, fc) : null;
         const w = {};
         // the arg's own attribute (size, data-size) first; else a data attribute holding the value (data-hierarchy for
         // variant); a flag by its presence. Never class, style or the walk's own marks

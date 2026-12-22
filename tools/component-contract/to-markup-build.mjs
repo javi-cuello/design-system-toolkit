@@ -438,7 +438,7 @@ export function build(c, folder, { naming, library = {}, jsx, lang = JS, setting
       return [{ when: and(`${r} != null && typeof ${r} !== "string"`), node: { code: r } }, { when: and(`${r} == null || typeof ${r} === "string"`), node: mark }];
     } else if (slot) {
       // marked as a slot, so a reading of a component that fills it finds it (from-code)
-      const given = lang.php ? `$slots->${slot.name}()` : slot.name;
+      const given = lang.php ? `$slots->${slot.name}()` : ref(slot.name);
       // what the design holds in the slot, its sample, is the slot's fallback: drawn while the caller passes nothing, as a
       // <slot>'s own content is (a card's header and subhead, a rail's items), each part as the design draws it there
       const none = `${given} == null`, fallback = (e.kind === 'slot' ? kids.get(id) || [] : []).flatMap((k) => node(k, known, true)).filter(Boolean)
@@ -732,7 +732,7 @@ export function build(c, folder, { naming, library = {}, jsx, lang = JS, setting
   // attribute of no namespace: https://html.spec.whatwg.org/multipage/custom-elements.html#autonomous-custom-element);
   // never as a data- attribute (a class-named element's, or a name HTML takes), which a reading takes for an axis's value)
   const given = (x) => (x.default === undefined ? `${ref(x.name)} != null` : `${ref(x.name)} !== ${lang.str(x.default)}`);
-  const hooks = [...props.filter((x) => x.attr).map((x) => [n.attr(x.key), x.type === 'boolean' ? { code: lang.php ? `${ref(x.name)} ? 'true' : 'false'` : `String(${x.name})` } : { code: ref(x.name) }]),
+  const hooks = [...props.filter((x) => x.attr).map((x) => [n.attr(x.key), x.type === 'boolean' ? { code: lang.php ? `${ref(x.name)} ? 'true' : 'false'` : `String(${ref(x.name)})` } : { code: ref(x.name) }]),
     ...(n.element ? props.filter((x) => x.carried && !n.attr(x.key).startsWith('data-')).map((x) => [n.attr(x.key), lang.php ? { code: ref(x.name), when: given(x) } : { code: `${given(x)} ? ${ref(x.name)} : undefined` }]) : []), ...modeAttrs('root')];
   const own = [];
   const ariaDisabled = (code) => ['aria-disabled', lang.php ? { code, bool: 'true' } : { code: jsx ? `${code} || undefined` : `(${code}) ? 'true' : null` }];
@@ -747,7 +747,7 @@ export function build(c, folder, { naming, library = {}, jsx, lang = JS, setting
   // aria-disabled, code-standard rules 9 and 62)
   const checked = role && checkedKey(c) && props.find((x) => x.key === checkedKey(c));
   // (an option focusable by script, tabindex -1, so its Focus variant's :focus-visible can match; the arrow keys its holder's)
-  if (role) own.push(['role', { lit: role }], ...(role === 'option' ? [[jsx ? 'tabIndex' : 'tabindex', { lit: '-1' }]] : []), ...(checked ? [['aria-selected', { code: lang.php ? `${ref(checked.name)} ? 'true' : 'false'` : `${checked.name} ? "true" : "false"` }]] : []));
+  if (role) own.push(['role', { lit: role }], ...(role === 'option' ? [[jsx ? 'tabIndex' : 'tabindex', { lit: '-1' }]] : []), ...(checked ? [['aria-selected', { code: lang.php ? `${ref(checked.name)} ? 'true' : 'false'` : `${ref(checked.name)} ? "true" : "false"` }]] : []));
   if (role === 'option') gaps.push(`its listbox's script moves focus and selection by the arrow keys, this one focusable by script alone (tabindex -1): APG listbox, knowledge/code/accessibility.md, *Composite widgets and roving tabindex*`);
   if (role && (dis || busyCode)) own.push(ariaDisabled([dis && ref(dis.name), busyCode && (dis ? `(${busyCode})` : busyCode)].filter(Boolean).join(' || ')));
   if (dis && control && !role) own.push(['disabled', { code: ref(dis.name), bool: true }]);
@@ -786,7 +786,7 @@ export function build(c, folder, { naming, library = {}, jsx, lang = JS, setting
   else if (control === 'textarea') gaps.push(`its text entry: audit-settings variants.textEntry names no texts for it; ${held}`);
   for (const x of props) if (x.type === 'event') gaps.push(`${x.name}: when it fires, frontend-build's to wire (taken here, so it reaches no element)`);
   for (const x of props) if (x.type === 'number') gaps.push(`${x.name}: what the number does`);
-  for (const x of props.filter((y) => y.renamed && y.renamed !== 'role')) gaps.push(x.callerName ? `${x.name}: Figma's ${x.p.figma || x.renamed} shares its name with the accessible name its caller gives (figma-standard rule 40), so it is ${x.name} here` : `${x.name}: Figma's ${x.p.figma || x.renamed} is an HTML attribute's name, so it is ${x.name} here; name it for what it means`);
+  for (const x of props.filter((y) => y.renamed)) gaps.push(x.callerName ? `${x.name}: Figma's ${x.p.figma || x.renamed} shares its name with the accessible name its caller gives (figma-standard rule 40), so it is ${x.name} here` : `${x.name}: Figma's ${x.p.figma || x.renamed} is an HTML attribute's name, so it is ${x.name} here; name it for what it means`);
   // (a snippet's caller is made to give no name by any type: each said, as what it does no design says)
   if (lang.php) for (const x of names) gaps.push(`${x.name}: ${x.part ? `${partName(x.part)}'s accessible name, passed down as its ${x.passes}` : 'its accessible name, its caller\'s to give'} (figma-standard rule 40); nothing here requires it`);
   // (a group named by its visible title: aria-labelledby that part, by an id each drawing makes its own (`titleId`: dom.js

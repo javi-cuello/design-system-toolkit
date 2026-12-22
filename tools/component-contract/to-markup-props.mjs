@@ -27,7 +27,12 @@ export const NAMING = { react: 'class', 'web-components': 'element', kirby: 'ele
    nothing in it is read in), with the names a Kirby snippet is handed already (kirby, site, page, slot, slots) and the
    ones it binds itself taken. */
 export const phpStr = (s) => `'${String(s).replace(/[\\']/g, (m) => `\\${m}`)}'`;
-export const JS = { ref: (n) => n, str, taken: new Set() };
+// the names the generated JavaScript binds itself, and whether a prop's name can be one: a prop called one of them, or a
+// word JavaScript keeps (New, Default), has that name to its caller and is bound in the function under another (name_)
+const BOUND = new Set(['rest', 'cx', 'h', 'String', 'undefined']);
+const binds = (n) => { try { new Function(`"use strict"; return async (${n}) => {};`); return true; } catch { return false; } };
+const localOf = (n) => (BOUND.has(n) || !binds(n) ? `${n}_` : n);
+export const JS = { ref: localOf, str, taken: new Set() };
 export const PHP = { ref: (n) => `$${n}`, str: phpStr, php: true, taken: new Set(['kirby', 'site', 'page', 'slot', 'slots', 'attrs', 'host', 'restAttrs', 'hostAttrs', 'GLOBALS']) };
 export const cap = (s) => camel(s).replace(/^./, (x) => x.toUpperCase());
 // a name code can use: a component's, from its words (one that starts with a digit is given a letter)
@@ -397,11 +402,8 @@ const busyIn = (settings) => {
   return (v) => { const k = wordKey(v); return !!k && said.has(k); };
 };
 // a prop spelt as an HTML or ARIA attribute says something else to a reader and to the element it reaches
-// (code-standard rules 9 and 10): Role is a variant
-// and the names the generated code binds itself: a prop spelt as one would be bound twice, or hide the helper
-const TAKEN = new Set(['role', 'hidden', 'title', 'lang', 'dir', 'id', 'slot', 'style', 'className', 'class', 'tabIndex', 'type', 'name', 'form', 'ref', 'key', 'children', 'rest', 'host', 'cx', 'h', 'onClick', 'String',
-  // and JavaScript's own words: a Figma boolean called New or Default is camel-cased into one
-  ...'break case catch class const continue debugger default delete do else enum export extends false finally for function if implements import in instanceof interface let new null package private protected public return static super switch this throw true try typeof var void while with yield await arguments eval undefined'.split(' ')]);
+// (code-standard rules 9 and 10), or is one the generated function takes beside its props (host)
+const TAKEN = new Set(['role', 'hidden', 'title', 'lang', 'dir', 'id', 'slot', 'style', 'className', 'class', 'tabIndex', 'type', 'name', 'form', 'ref', 'key', 'children', 'host', 'onClick']);
 // the handlers React and the DOM both know: one is the element's own, passed with the rest; another on- name (onPress,
 // onOpenChange) is the component's own event, a gap
 const HANDLERS = new Set(['onClick', 'onDoubleClick', 'onChange', 'onInput', 'onFocus', 'onBlur', 'onKeyDown', 'onKeyUp', 'onSubmit', 'onMouseEnter', 'onMouseLeave', 'onMouseDown', 'onMouseUp', 'onPointerDown', 'onPointerUp', 'onPointerEnter', 'onPointerLeave', 'onContextMenu', 'onScroll', 'onWheel']);
@@ -494,11 +496,11 @@ export function propsOf(c, library = {}, lang = JS, settings = HOUSE) {
     out.splice(out.indexOf(x), 1);
   }
   for (const x of icons.values()) { const bare = x.key.replace(/\d+$/, ''); if (x.figmas && bare && !out.some((y) => y.name === bare)) x.name = bare; }
-  // Role is appearance (figma-standard rule 1; variant, where appearance is taken): its hook stays the attribute the sheet keys on
+  // one that clashes is <name>Option, for every name alike (code-standard rule 9): its hook stays the attribute the sheet keys on
   const names = new Set(out.map((x) => x.name));
   // a rename never lands on a name another prop has (type beside typeOption)
   const free = (n, i = 2) => (names.has(n) ? (names.has(n + i) ? free(n, i + 1) : n + i) : n);
-  for (const x of out) if (TAKEN.has(x.name) || lang.taken.has(x.name)) { x.renamed = x.name; x.name = x.name === 'role' && !names.has('appearance') ? 'appearance' : x.name === 'role' && !names.has('variant') ? 'variant' : free(`${x.name}Option`); names.add(x.name); }
+  for (const x of out) if (TAKEN.has(x.name) || lang.taken.has(x.name)) { x.renamed = x.name; x.name = free(`${x.name}Option`); names.add(x.name); }
   // (and off a name its caller gives an accessible name by, callerNamesOf: a Figma Label on an icon-only control is
   // labelOption, never taken for the name)
   const callers = new Set(callerNamesOf(c, library).map((x) => x.name));

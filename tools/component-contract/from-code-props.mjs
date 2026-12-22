@@ -118,16 +118,16 @@ export function placedAxes(axes, combos, host, { innerDisabled = false, pseudo =
 }
 
 /* A design prop the engine's rule joined to no arg, where the toolkit's own markup renamed it off an HTML attribute's name
-   (to-markup's propsOf: title as titleOption, type as typeOption), of the design prop's kind: that arg, as the code's for it. Else the prop read as
+   (to-markup's propsOf: title as titleOption, type as typeOption), of the design prop's kind: that arg, as the code's for it. `own`: to-markup's propsOf, which says each rename. Else the prop read as
    one the code lacks, and its text as another prop under the house's name (a flag's ✏️ title read as Title). Changes
    `props` in place. Tested by test-from-code.mjs. */
-export function renamedJoins(props, argTypes = {}, design = {}) {
+export function renamedJoins(props, argTypes = {}, design = {}, own = []) {
   // (of the design prop's own kind: an arg offering options is an enum, a flag a boolean, the rest take text)
   const kindOf = (a) => (Array.isArray(a && a.options) && a.options.length ? 'enum' : a && (a.control === 'boolean' || typeof a.default === 'boolean') ? 'boolean' : 'string');
   for (const [k, v] of Object.entries(props)) {
     if (!v || typeof v !== 'object' || !v.missing) continue;
-    const arg = Object.keys(argTypes).find((a) => a.startsWith(`${k}Option`) && /^\d*$/.test(a.slice(k.length + 6)) && (design[k] || {}).type === kindOf(argTypes[a]));
-    if (arg) props[k] = { code: arg, fixed: v.fixed };
+    const x = own.find((y) => y.key === k && y.renamed), arg = x && argTypes[x.name];
+    if (arg && (design[k] || {}).type === kindOf(arg)) props[k] = { code: x.name, fixed: v.fixed };
   }
   return props;
 }
