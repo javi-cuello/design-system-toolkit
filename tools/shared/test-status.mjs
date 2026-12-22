@@ -267,6 +267,17 @@ ok('an unknown stage is refused', run('--exit', 'S9', '--sweep', 'none found').s
     ok('--meets S3: a part of a set is no line of it, and a held-out set with none of its own is named', part.status === 1 && /^axpart: no accessibility line for its panel/m.test(part.stdout) && half.status === 1 && /^axhalf: no accessibility line for its held-out set/m.test(half.stdout), part.stdout + half.stdout);
     const old = s3('axold,axoldheld,axboth');
     ok('--meets S3: a line that holds no static gates is named, with its set, and no other', old.status === 1 && /^axold: no static gates on the accessibility line of its panel$/m.test(old.stdout) && /^axoldheld: no static gates on the accessibility line of its held-out set$/m.test(old.stdout) && !/^axboth/m.test(old.stdout), old.stdout + old.stderr);
+    const three = { a: {}, b: {}, c: {} }, bytes = { a: { sheet: 1, markup: 1 }, b: { sheet: 1, markup: 1 }, c: { sheet: 1, markup: 1 } }, full = { sameSet: ['a', 'b', 'c'], quality: three, bytes, measured: 3, stale: 0, of: 3 };
+    for (const [name, o, says] of [['axstale', { stale: 2 }, '2 stale'], ['axfew', { measured: 1, quality: { a: {} } }, '1 of 3 measured'], ['axempty', { bytes: {} }, '3 with no static gates'], ['axsome', { bytes: { a: bytes.a } }, '2 with no static gates'],
+      ['axunrun', { notRun: { a: ['svg:refused'] }, missing: { a: ['x.svg'], b: ['y.svg'] } }, '2 a static gate did not run on'], ['axzero', { of: 0, measured: 0, quality: {}, bytes: {} }, '0 of 0 measured']]) {
+      mk(name, [ax({ ...full, ...o })]); const got = s3(`${name},axboth`);
+      ok(`--meets S3: a line with ${says} is not met, said so`, got.status === 1 && got.stdout.split('\n')[0] === `${name}: the accessibility line of its panel is not whole: ${says}` && !/^axboth/m.test(got.stdout), got.stdout + got.stderr);
+    }
+    mk('axfull', [ax(full)]); ok('--meets S3: control, a whole line of three is met', s3('axfull').status === 0, s3('axfull').stdout);
+    { const { lacksQuality } = await import('./status.mjs'), led = (x) => [{ label: 'axfull', home: path.join(mroot, 'axfull', 'figma-design-system'), root: mroot, last: { a11y: ax(x) } }];
+      const asked = [], on = (today) => lacksQuality(['axfull'], led(full), [], null, { staleNow: (p, legs) => { asked.push(legs.join()); return today; } }).join('|');
+      const set = (o) => ({ unchecked: null, sets: [{ set: null, names: ['a', 'b', 'c'], stale: {}, unread: {}, ...o }] });
+      ok('--meets S3: today\'s inputs are asked as S2 asks them, on the self leg: fresh is met, stale, unread, a component the line lacks and inputs not checked are not', on(set({})) === '' && asked[0] === 'self' && /1 stale by today's inputs$/.test(on(set({ stale: { 'self a': 'moved' } }))) && /1 not read today$/.test(on(set({ unread: { 'self a': 'none' } }))) && /1 of the set today not on it$/.test(on(set({ names: ['a', 'b', 'c', 'd'] }))) && /today's inputs not checked \(no store\)/.test(on({ error: 'no store' })) && /not checked \(half\)/.test(on({ ...set({}), unchecked: 'half' })), on(set({ stale: { 'self a': 'moved' } }))); }
     ok('--meets S3: --root says which root is read; no project named is a usage error', s3('axpanel', '--root', mroot).status === 0 && s3('axpanel', '--root', tmp).status === 1 && s3('').status === 2); }
   // a label under two roots, by the pure function (the sandbox root reads only its own)
   ok('--meets: control, the label under one root passes', meet('exact').status === 0);

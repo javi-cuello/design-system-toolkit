@@ -20,7 +20,8 @@
  *                                            under the bar as the blocker a whole-stage re-measure waits on
  *   node tools/shared/status.mjs --meets S3 --projects <label,label…> [--root <path>]   S3's first gate: exit 0 only when each
  *                                            project's ledger holds a whole accessibility line (leg `a11y`) for its panel, and
- *                                            for its held-out set where it keeps one, the static gates counted on it
+ *                                            for its held-out set where it keeps one: none stale, by today's inputs
+ *                                            too, every component measured, the static gates run on each
  *                                            (static-gates.mjs withBytes); else 1, each lacking one named. No
  *                                            finding is judged here: the land refuses a gained one (reading-gate.mjs)
  *   bin/status --due                          the reports this session still has to handle before its checkout (reports.mjs
@@ -257,16 +258,28 @@ export function meets(id, projects, panelLedgers, heldLedgers, root = null, { st
 export const underBar = (r) => { const ps = r.rows.filter((row, i) => r.under[i]).map((row) => row[0]);
   return ps.length ? `\nblocked by ${ps.join(', ')}, under the bar: a whole-stage re-measure waits on their fronts (measure.mjs refuses it; one alone, --projects <it>, runs)` : ''; };
 /* S3's first gate, off the ledgers' accessibility lines (`panel`, `held`: ledgers read with `legs: ['a11y']`): what each
-   project lacks, by name, a held-out set where it keeps one (held-out.json) included: a line, or on it the static gates,
-   which its `bytes` say it holds (static-gates.mjs withBytes). → [line], none where all have theirs. */
-export function lacksQuality(projects, panel, held, root = null) {
+   project lacks, by name, a held-out set where it keeps one (held-out.json) included. A set's line is whole only with no
+   reading stale, every component of the set measured and in its `quality`, and the static gates run on each (its `bytes`,
+   none in `notRun` or `missing`: static-gates.mjs withBytes); and the self readings it was counted on are none stale or
+   unread by today's inputs, asked as meets asks them (`staleNow(project, ['self'])`), each component of the set today on
+   the line. A component is counted, never named: one may be held out. → [line], none where all have theirs. */
+export function lacksQuality(projects, panel, held, root = null, { staleNow = null } = {}) {
   return projects.flatMap((label) => {
     const at = foundIn(panel, label, root);
     if (at.length !== 1) return [at.length ? `${label}: found under ${at.length} roots (${at.map((p) => p.root).join(', ')}): name one with --root` : `${label}: no rounds ledger`];
     const { home, last } = at[0], keeps = fs.existsSync(path.join(home, 'round-trip', 'held-out.json'));
-    const sets = [['panel', last.a11y], ...(keeps ? [['held-out set', held.find((p) => p.home === home)?.last.a11y]] : [])];
+    const sets = [['panel', last.a11y, null], ...(keeps ? [['held-out set', held.find((p) => p.home === home)?.last.a11y, 'held-out']] : [])];
     const none = sets.filter(([, x]) => !x).map(([set]) => set), bare = sets.filter(([, x]) => x && !x.bytes).map(([set]) => set);
-    return [none.length && `${label}: no accessibility line for its ${none.join(' and ')}`, bare.length && `${label}: no static gates on the accessibility line of its ${bare.join(' and ')}`].filter(Boolean);
+    const today = staleNow ? staleNow(at[0], ['self']) : null, unchecked = today && (today.error || today.unchecked);
+    const part = sets.filter(([, x]) => x).flatMap(([set, x, key]) => {
+      const on = Object.keys(x.quality || {}), now = (today?.sets || []).find((s) => (s.set || null) === key), n = (o) => Object.keys(o || {}).length;
+      const without = x.bytes ? on.filter((c) => !x.bytes[c]).length : 0, unrun = new Set([...Object.keys(x.notRun || {}), ...Object.keys(x.missing || {})]).size;
+      const off = ((now && now.names) || []).filter((c) => !on.includes(c)).length;
+      const why = [x.stale !== 0 && `${x.stale ?? 'an unsaid number of'} stale`, !(x.of > 0 && x.measured === x.of && on.length === x.of) && `${Math.min(x.measured ?? 0, on.length)} of ${x.of ?? 'an unsaid number'} measured`,
+        without && `${without} with no static gates`, unrun && `${unrun} a static gate did not run on`, n(now?.stale) && `${n(now.stale)} stale by today's inputs`, n(now?.unread) && `${n(now.unread)} not read today`, off && `${off} of the set today not on it`].filter(Boolean);
+      return why.length ? [`${label}: the accessibility line of its ${set} is not whole: ${why.join(', ')}`] : [];
+    });
+    return [none.length && `${label}: no accessibility line for its ${none.join(' and ')}`, bare.length && `${label}: no static gates on the accessibility line of its ${bare.join(' and ')}`, ...part, unchecked && `${label}: today's inputs not checked (${unchecked})`].filter(Boolean);
   });
 }
 /* The ledgers of `label` meets reads, under `root` where one is named: more than one is refused there, never picked. */
@@ -405,8 +418,10 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   if (a.includes('--meets')) {
     const id = opt('--meets'), projects = (opt('--projects') || '').split(',').filter(Boolean);
     if (id === 'S3' && projects.length) {
-      const legs = ['a11y'], lacks = lacksQuality(projects, ledgers({ registered: true, legs }), ledgers({ set: 'held-out', registered: true, legs }), opt('--root'));
-      console.log([...lacks, `S3: ${lacks.length ? `not met, ${new Set(lacks.map((l) => l.split(':')[0])).size} of ${projects.length} project(s) lack an accessibility line or its static gates` : 'met, every project named has its accessibility line, the static gates on it'}; no finding is judged here`].join('\n'));
+      const legs = ['a11y'], panel = ledgers({ registered: true, legs });
+      const today = await staleAll(projects.map((l) => foundIn(panel, l, opt('--root'))).filter((x) => x.length === 1).map((x) => x[0]), ['self']);
+      const lacks = lacksQuality(projects, panel, ledgers({ set: 'held-out', registered: true, legs }), opt('--root'), { staleNow: (p) => today.get(p) });
+      console.log([...lacks, `S3: ${lacks.length ? `not met, ${new Set(lacks.map((l) => l.split(':')[0])).size} of ${projects.length} project(s) lack a whole accessibility line, the static gates run on it` : 'met, every project named has its accessibility line whole, the static gates run on every component'}; no finding is judged here`].join('\n'));
       process.exit(lacks.length ? 1 : 0);
     }
     if (!MEASURES[id]?.target || !projects.length) { console.error(`status: --meets <${[...Object.keys(MEASURES).filter((k) => MEASURES[k].target), 'S3'].join('|')}> --projects <label,label…>`); process.exit(2); }

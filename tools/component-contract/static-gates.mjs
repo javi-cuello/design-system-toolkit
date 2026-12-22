@@ -181,7 +181,7 @@ export async function staticOfProject(where, folders) {
     beside: `${BASE}\n${tokensCss}`, lengths: L.tokenLengths([tokensCss]), families: Object.fromEntries(req('../snapshot/store.cjs').readSpecs(where.paths.components).map((x) => [x.folder, L.boundFamilies([x.spec])])) });
 }
 
-if (process.argv[1] && fs.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return fs.realpathSync(process.argv[1]); } catch { return null; } })()) {
   const a = process.argv.slice(2), label = a[0] === '--project' ? a[1] : null, named = a.slice(2);
   if (!label || named.some((x) => x.startsWith('-'))) { console.error('static-gates: --project <label> [component …]'); process.exit(2); }
   const st = await staticOfProject(req('../snapshot/projects.cjs').layout(null, label), named.length ? named : undefined);
