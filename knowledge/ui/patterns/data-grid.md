@@ -1,6 +1,6 @@
 # Data grid
 
-When a table becomes a data grid and how to build one: the threshold between them; a table of inputs edited in place; anatomy; the toolbar and bulk actions; column management (resize, reorder, hide, pin); editing; pagination or virtual scroll; the keyboard model and focus; roles; performance. A data grid is an interactive widget with a tabular structure: people move through it cell by cell, edit cells, select ranges, and manage its columns. Everything a grid shares with a table stays in [tables](tables.md) (what earns a column, alignment, cell content, density, sticky header, sorting, selection and bulk actions, empty and loading states, captions); filtering its rows is [filtering](filtering.md). This page adds only what a grid changes. It serves design-standard's principles *efficient for people who know it* and *for everyone, in any context*, and applies design-standard rule 2 (the layout holds still while the grid's rows change).
+When a table becomes a data grid and how to build one: the threshold between them; a table of inputs edited in place; anatomy; the toolbar and bulk actions; column management (resize, reorder, hide, pin); editing; copy and paste; pagination or virtual scroll; the keyboard model and focus; roles; performance. A data grid is an interactive widget with a tabular structure: people move through it cell by cell, edit cells, select ranges, and manage its columns. Everything a grid shares with a table stays in [tables](tables.md) (what earns a column, alignment, cell content, density, sticky header, sorting, selection and bulk actions, empty and loading states, captions); filtering its rows is [filtering](filtering.md). This page adds only what a grid changes. It serves design-standard's principles *efficient for people who know it* and *for everyone, in any context*, and applies design-standard rule 2 (the layout holds still while the grid's rows change).
 
 ## Table or data grid
 
@@ -132,9 +132,10 @@ Saving and error states, their attributes and the status region are [*Editing*](
 - [weak] Don't offer all four by reflex: each is a control on every header and a state to persist.
 
 **How**
-- [weak] Resize: drag the header's trailing edge, and also by keyboard (a column-menu item or arrow keys on the focused handle); a double-click fits the column to its content. React Spectrum: resizable columns let "users … dynamically adjust the width of a column" ([React Spectrum TableView](https://react-spectrum.adobe.com/react-spectrum/TableView.html)).
-- [moderate] Hide and reorder: a "Columns" panel from the toolbar listing every column with a checkbox and a drag handle, and "Hide" in each column menu ([MUI X column visibility](https://mui.com/x/react-data-grid/column-visibility/)). The identifier cannot be hidden (MUI X's `hideable: false`). NN/g: "Hiding and reordering columns must be easy to accomplish", with a visible sign that columns are hidden.
-- [moderate] Pin: identifier left, actions right ([MUI X column pinning](https://mui.com/x/react-data-grid/column-pinning/) pins to "either the left or right side"); the pinned set must fit the grid's minimum width. Smashing's complex-table write-up: "One of the frequent features of complex tables is pinned columns" ([Shestopalov, Smashing Magazine](https://www.smashingmagazine.com/2019/02/complex-web-tables/)).
+- [moderate] Resize: drag the header's trailing edge, and also by keyboard (a column-menu item or arrow keys on the focused handle); a double-click fits the column to its content. React Spectrum: resizable columns let "users … dynamically adjust the width of a column" ([React Spectrum TableView](https://react-spectrum.adobe.com/react-spectrum/TableView.html)). AG Grid: "each column can also be auto-resized by double clicking the right side of the header", and "When a column header is focused, press Alt + ← / → to resize the column" ([AG Grid column sizing](https://www.ag-grid.com/javascript-data-grid/column-sizing/)).
+- [strong] Hide and reorder: a "Columns" panel from the toolbar listing every column with a checkbox and a drag handle, and "Hide" in each column menu ([MUI X column visibility](https://mui.com/x/react-data-grid/column-visibility/)). The identifier cannot be hidden (MUI X's `hideable: false`). NN/g: "Hiding and reordering columns must be easy to accomplish", with a visible sign that columns are hidden. The Cloudscape kit's collection preferences hold "Column preferences: Customize the columns visibility and order."; the Elastic kit's data grid toolbar opens a Columns popover with a search, a toggle per column, and "Show all" and "Hide all" (both read 2026-12-22).
+- [weak] Reorder by keyboard: MUI X: "Alt + Arrow Left and Alt + Arrow Right move the column of the focused cell or column header by one position" ([MUI X column ordering](https://mui.com/x/react-data-grid/column-ordering/)); the panel's "Move up" and "Move down" are the route every grid can offer (*Build*).
+- [strong] Pin: identifier left, actions right ([MUI X column pinning](https://mui.com/x/react-data-grid/column-pinning/) pins to "either the left or right side"); the pinned set must fit the grid's minimum width. Smashing's complex-table write-up: "One of the frequent features of complex tables is pinned columns" ([Shestopalov, Smashing Magazine](https://www.smashingmagazine.com/2019/02/complex-web-tables/)). The Cloudscape kit's preferences offer "Stick first column(s)" ("Keep the first column(s) visible while horizontally scrolling") and "Stick last column" (read 2026-12-22).
 - [weak] Persist the person's column state (widths, order, hidden, pinned) per person and grid, with a "Reset columns" action. A saved combination of columns, filters and sort is a saved view ([filtering: saved views](filtering.md#saved-views)).
 - [weak] Which columns appear by default is still [tables: what earns a column](tables.md#what-earns-a-column); column settings are not a reason to ship thirty.
 
@@ -159,7 +160,7 @@ Saving and error states, their attributes and the status region are [*Editing*](
 - *Script* could: assert each resize handle and drag handle has a keyboard alternative in the column menu; reload and assert column state persisted.
 - *Judgement*: do people's tasks differ enough to need column settings?
 
-**Sources.** MUI X, React Spectrum, NN/g and Smashing; persistence and reset are commentary.
+**Sources.** MUI X, AG Grid, React Spectrum, NN/g and Smashing; the Cloudscape and Elastic kits (read 2026-12-22); persistence and reset are commentary.
 
 ## Editing
 
@@ -168,16 +169,27 @@ Saving and error states, their attributes and the status region are [*Editing*](
 - [moderate] Edit in a panel, dialog or page when a change spans several fields, needs validation across fields, or is rare (*Table or data grid*).
 
 **How**
-- [weak] Cell mode by default, one cell at a time; row mode when a row's fields are saved together ([MUI X editing](https://mui.com/x/react-data-grid/editing/): "By default, only one cell can be editable at a time").
-- [moderate] Enter edit: Enter, F2, double-click or typing a character (typing replaces the value). Leave: Escape reverts, Tab and Enter commit; Enter moves down a column (MUI X; APG grid's Enter and F2 conventions).
-- [weak] Validate on commit; an invalid value keeps the cell in edit with its message, and the change is not saved. Atlassian: "highlight the affected row or text input with a supporting error icon".
-- [weak] Save model: each committed cell saves, with the saving and saved state shown in the cell and undo for the last change ([interaction: saving, explicit or automatic](../design/interaction.md#saving-explicit-or-automatic); [undo or confirmation](../design/interaction.md#undo-or-confirmation)). A batch model (edit many, then Save) needs a visible count of unsaved changes and a warning before leaving.
+- [moderate] Cell mode by default, one cell at a time; row mode when a row's fields are saved together. MUI X: "By default, only one cell can be editable at a time", with `editMode="row"` for the row ([MUI X editing](https://mui.com/x/react-data-grid/editing/)). AG Grid's full row editing "is for when you want all cells in the row to become editable at the same time" ([AG Grid full row editing](https://www.ag-grid.com/javascript-data-grid/cell-editing-full-row/)).
+- [strong] Enter edit with Enter, or by typing a character, which replaces the value. APG: Enter and alphanumeric keys place focus "in an input field" when the cell holds editable content ([APG grid](https://www.w3.org/WAI/ARIA/apg/patterns/grid/), Keyboard Interaction). AG Grid starts on "Enter, F2" and places a printable character "into the edit field" ([AG Grid start and stop editing](https://www.ag-grid.com/javascript-data-grid/cell-editing-start-stop/)). MUI X starts on Enter and on "any printable key, such as a, E, 0, or $" (MUI X editing).
+- [moderate] F2 enters and a second F2 leaves (APG, AG Grid); double-click enters (AG Grid, MUI X). Backspace and Delete enter with the value cleared (AG Grid, MUI X).
+- [strong] Escape leaves and reverts. AG Grid: "the Esc action will discard changes rather than taking the new value". MUI X: Escape "also reverts any changes made". Atlassian's inline edit: "use return to save and esc to cancel" ([Atlassian inline edit](https://atlassian.design/components/inline-edit/usage)).
+- [moderate] Tab commits and moves to the next cell, Shift+Tab to the previous (AG Grid, MUI X).
+- [contested] Where Enter goes after a commit. MUI X: Enter "saves any changes made and moves the focus to the next cell in the same column". AG Grid's default: "editing will stop and focus will remain on the editing cell", with `enterNavigatesVerticallyAfterEdit` for the spreadsheet move. APG allows both: a second Enter "may either restore grid navigation functions or move focus to an input field in a neighboring cell". Pick one per product and keep it in every grid.
+- [contested] Whether leaving the cell commits. MUI X: clicking outside the cell "also saves any changes made". AG Grid by default "will not stop editing the currently editing cell when the cell loses focus, unless another cell is clicked on", with `stopEditingWhenCellsLoseFocus` to commit.
+- [strong] Save and cancel controls sit at the end of the editing cell for pointer users. Atlassian: "When using a mouse, controls should always display at the end of the field". Cloudscape: "Always allow users to save or discard changes" ([Cloudscape inline edit](https://cloudscape.design/patterns/resource-management/edit/inline-edit/)). The Cloudscape kit's editing cell holds a check (save) and a close (cancel) icon; the Atlassian kit's inline edit shows confirm and cancel buttons in its edit state; the PatternFly kit's inline edit action group carries Save and Cancel (all read 2026-12-22).
+- [strong] An editable cell looks editable before it is entered. Cloudscape: "Always provide a visual indication that the value is editable. For example, an icon like in the editable cells in tables." The Cloudscape kit's editable column header carries an edit (pencil) icon; the PatternFly kit has an Edit toggle per field, section and table row; APG marks the rest `aria-readonly` ([APG treegrid](https://www.w3.org/WAI/ARIA/apg/patterns/treegrid/): "aria-readonly is set to true on cells where editing is disabled").
+- [contested] What an invalid value does. Keep the cell in edit with its message: Cloudscape shows validation "in context of the field being edited", and Atlassian says "highlight the affected row or text input with a supporting error icon". AG Grid's default "Cancels the edit and reverts the cell to its original value if the value is invalid", showing the errors "in a tooltip when hovering the editor"; its `block` mode "Keeps the invalid editing session open" ([AG Grid validation](https://www.ag-grid.com/javascript-data-grid/cell-editing-validation/)). The PatternFly kit's action group has an Invalid state. This page keeps the cell in edit: a silent revert loses the typed value (Cases).
+- [weak] Save model: each committed cell saves, with the saving and saved state shown in the cell and undo for the last change ([interaction: saving, explicit or automatic](../design/interaction.md#saving-explicit-or-automatic); [undo or confirmation](../design/interaction.md#undo-or-confirmation)). A batch model (edit many, then Save) needs a visible count of unsaved changes and a warning before leaving. AG Grid's batch editing holds edits as pending values, "not applied to the data until committed" ([AG Grid batch editing](https://www.ag-grid.com/javascript-data-grid/cell-editing-batch/)).
+- [moderate] Undo with Control+Z (Command+Z), redo with Control+Y or Control+Shift+Z, while the grid has focus. AG Grid: Ctrl+Z "will undo the last cell edit(s)" ([AG Grid undo and redo](https://www.ag-grid.com/javascript-data-grid/undo-redo-edits/)). MUI X: "Redo an action using Ctrl + Shift + Z and Ctrl + Y" ([MUI X undo and redo](https://mui.com/x/react-data-grid/undo-redo/)).
 - [moderate] The row looks different in edit mode, so people see what is editable (NN/g).
 
 **Cases**
 - An edit that saves on blur with no sign it saved → a saving then saved state in the cell, and undo.
 - Escape that keeps the half-typed value → Escape reverts.
 - An invalid value silently replaced by the old one → keep the cell in edit with the message.
+- Enter commits and stays in one grid, moves down in the next → one rule across the product.
+- Editable and read-only cells look the same until double-clicked → an edit icon on editable columns, `aria-readonly` on the rest.
+- Save and cancel only by key → check and cross buttons at the end of the editing cell.
 
 **Accessibility**
 - [required] 3.3.1 Error Identification: the message is text tied to the cell (`aria-describedby`, code-standard rule 15); 3.3.4 for reversible changes.
@@ -194,7 +206,34 @@ Saving and error states, their attributes and the status region are [*Editing*](
 - *Script* could: enter a cell with Enter, type, press Escape, and assert the value reverted; commit an invalid value and assert an error with a description.
 - *Judgement*: is in-place editing faster than opening the record, for the edits people make?
 
-**Sources.** MUI X and APG for keys; Atlassian and NN/g for when not to edit in place.
+**Sources.** MUI X, AG Grid and APG for keys, row mode, validation and undo; Atlassian, Cloudscape and NN/g for affordance, controls and when not to edit in place; the Cloudscape, Atlassian and PatternFly kits (read 2026-12-22) for the editing cell. The Carbon, Fluent 2, Codex and USWDS kits have no editing cell state, and the Material 3 kit has no table. Not read: SLDS, Polaris, Carbon's inline edit, Glide Data Grid.
+
+## Copy and paste
+
+**Use when / don't use**
+- [weak] Where people move values between the grid and a spreadsheet, or fill many cells with one value. Not in a read-only table, where the browser's own text selection is enough.
+
+**How**
+- [moderate] Copy the focused cell or the selected range as tab-separated text. AG Grid copies "in an Excel compatible format, with fields separated by a \t (tab) character" ([AG Grid clipboard](https://www.ag-grid.com/javascript-data-grid/clipboard/)); MUI X: "The cell values are separated by a tab (\t) character. The rows are separated by a new line (\n) character." ([MUI X clipboard](https://mui.com/x/react-data-grid/clipboard/)).
+- [moderate] Paste writes only into editable cells. AG Grid: "non-editable cells cannot be modified, even with a paste operation". MUI X: "The paste operation only affects cells in the columns that are editable."
+- [moderate] A paste is one undo step (AG Grid and MUI X undo cover edits and pastes, *Editing*).
+
+**Cases**
+- A paste that overwrites a read-only column → skipped, and the count of skipped cells said.
+- A paste that runs past the last row → stops at the last row, or asks before adding rows.
+
+**Accessibility**
+- [required] 4.1.3: "12 cells pasted, 3 skipped" goes to the status region.
+
+**Build**
+- [weak] Listen to the `copy` and `paste` events on the grid and read or write `clipboardData` as `text/plain` with tabs and newlines; no custom key handler for Control+C and Control+V.
+- [required] A pasted value goes through the same validation as a typed one, and an invalid cell shows its message as in *Editing* (code-standard rule 15).
+
+**Check**
+- *Script* could: copy a 2 × 2 range and assert the clipboard holds two tab-separated lines; paste into a range holding a read-only column and assert that column is unchanged.
+- *Judgement*: do people move data between this grid and a spreadsheet?
+
+**Sources.** AG Grid and MUI X; the event-based build is commentary.
 
 ## Pagination or virtual scroll
 
@@ -245,6 +284,8 @@ Saving and error states, their attributes and the status region are [*Editing*](
 - [strong] Inside a cell: Enter or F2 enters the cell (an editor or the cell's widgets) and suspends grid navigation; Escape or F2 restores it (APG).
 - [strong] Selection keys where selection exists (APG): Shift+Space selects the row, Control+Space the column, Control+A all, Shift+arrows extend.
 - [moderate] Focus lands on the cell or on the one control inside it: MUI X focuses "the first inner element with `tabIndex={0}`", else the cell. Fluent's DataGrid defaults to cell focus (`focusMode` "cell"), with composite and row modes ([Fluent DataGrid source](https://github.com/microsoft/fluentui/blob/master/packages/react-components/react-table/library/src/components/DataGrid/DataGrid.types.ts)).
+- [strong] Focus and selection are separate states, drawn differently. APG: in a multi-select treegrid "the selected state is independent of the focus", and "It is important that the visual design distinguish between items that are selected and the item that has focus" (APG treegrid). The Codex kit's cell has hover, active and selected states, and the Fluent 2 kit's cell a separate Focus boolean (read 2026-12-22). Row selection itself is [tables: selection and bulk actions](tables.md#selection-and-bulk-actions).
+- [weak] The grid lists its keys in its own help. The Elastic kit's data grid has a "Keyboard shortcuts" popover in its toolbar listing APG's keys, with Enter to "Open cell details and actions" and Escape to close them (read 2026-12-22).
 - [weak] Returning by Tab restores the last active cell, not the first.
 - [required] Re-sorting or reloading keeps focus on the same record's cell where it still exists (code-standard rule 14).
 
@@ -268,7 +309,7 @@ Saving and error states, their attributes and the status region are [*Editing*](
 - *Script* could: tab into the grid and assert one stop; press each APG key and assert the focused cell moved as specified; assert focus is visible and unobscured after each move.
 - *Judgement*: does the grid add any key APG does not define, and is it needed?
 
-**Sources.** APG is the source; MUI X and Fluent implement it. This section uses APG's set unchanged.
+**Sources.** APG is the source; MUI X and Fluent implement it, and the Elastic kit lists it (read 2026-12-22). This section uses APG's set unchanged.
 
 ## Roles
 

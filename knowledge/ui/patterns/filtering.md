@@ -1,6 +1,6 @@
 # Filtering
 
-How a person narrows a list or table to the rows they want: where the filters sit, which control each facet gets, how a long facet is truncated and filtered, the counts on its options, how facets narrow each other, facets scoped to one kind of row, what happens to options that lead nowhere, how applied filters are shown and cleared, when filters apply, how they live in the address, what an empty result offers, how sorting differs, quick presets and saved views. It serves the principles *show state* (what is applied is always visible), *discoverable* (choices in sight where they fit), *people in control* (every filter undone in one step) and *honest* (a count says what a choice leads to). It applies design-standard rule 2, design-standard rule 3, design-standard rule 4, design-standard rule 5, design-standard rule 6, design-standard rule 11 and design-standard rule 12. The search box in the bar is `search.md`'s.
+How a person narrows a list or table to the rows they want: where the filters sit, which control each facet gets, how a long facet is truncated and filtered, the counts on its options, how facets narrow each other, facets scoped to one kind of row, what happens to options that lead nowhere, how applied filters are shown and cleared, when filters apply, how they live in the address, what an empty result offers, how sorting differs, the text, select or property filter above a table, quick presets and saved views. It serves the principles *show state* (what is applied is always visible), *discoverable* (choices in sight where they fit), *people in control* (every filter undone in one step) and *honest* (a count says what a choice leads to). It applies design-standard rule 2, design-standard rule 3, design-standard rule 4, design-standard rule 5, design-standard rule 6, design-standard rule 11 and design-standard rule 12. The search box in the bar is `search.md`'s.
 
 Vocabulary: a **facet** is one aspect of the rows (level, area, component); its **values** are the choices within it. Filters combine by AND across facets and OR within one ([Baymard](https://baymard.com/blog/allow-applying-of-multiple-filter-values)).
 
@@ -170,7 +170,7 @@ Whenever a screen has two or more facets, design-standard rule 6 applies.
 - [required] The order runs left to right, or top to bottom in a sidebar; ruled-out values stay in place, disabled at "(0)" (design-standard rules 6 and 5; *Unavailable options*).
 - [required] Changing an earlier facet recomputes the later ones; a later choice that no longer fits resets to "All" and says so in the chips row, never silently (design-standard rules 6 and 18).
 - [strong] Within that order, the facets readers use most come first where specificity does not decide. Anvil: "Most usable filters should always be placed first" ([Anvil](https://anvil.servicetitan.com/docs/web/patterns/filters)); Polaris: "promoting the filtering categories that are most commonly used" ([Polaris index filters](https://github.com/Shopify/polaris/blob/main/polaris.shopify.com/content/components/selection-and-input/index-filters.mdx)); NN/g: facets "need to be ordered according to importance" and "Relevance to users is the ultimate prioritization criterion" ([NN/g filter categories](https://www.nngroup.com/articles/filter-categories-values/)).
-- [weak] NN/g's rule of thumb puts "the most general, high-level filter categories at the top" (brand, rating, price) and "the more specific ones towards the bottom" (Lens Mount), broken when a specific one matters more to readers ([NN/g filter categories](https://www.nngroup.com/articles/filter-categories-values/)). Its "specific" is a niche attribute; design-standard rule 6's "most specific first" is the facet that narrows the others, a different axis no source opened addresses.
+- [weak] NN/g's rule of thumb puts "the most general, high-level filter categories at the top" (brand, rating, price) and "the more specific ones towards the bottom" (Lens Mount), broken when a specific one matters more to readers ([NN/g filter categories](https://www.nngroup.com/articles/filter-categories-values/)). Its "specific" is a niche attribute; design-standard rule 6's "most specific first" is the facet that narrows the others, a different axis no source opened addresses. The Ministry of Justice filter component leaves the order to evidence: "User research will tell you the best order of filters" ([MOJ filter](https://design-patterns.service.justice.gov.uk/components/filter/)).
 
 **Cases**
 - Area sits before component, and after choosing an area the component menu still lists every component → put component first; then area offers only its areas, the others disabled at "(0)" (design-standard rules 6 and 5).
@@ -189,7 +189,7 @@ Whenever a screen has two or more facets, design-standard rule 6 applies.
 - *Script:* could choose a value in the first facet and assert every enabled value in the second has at least one matching row.
 - *Judgement:* design-standard rule 6 is read at review: is the most specific facet first?
 
-**Sources:** Baymard, Anvil, Polaris and NN/g as linked. Anvil, Polaris and NN/g order facets by use or importance; no source opened orders them by which narrows the others, which rests on design-standard rule 6. Searched: NN/g, Polaris, Anvil and Baymard (no Baymard article on facet order found).
+**Sources:** Baymard, Anvil, Polaris, NN/g and MOJ as linked. Anvil, Polaris and NN/g order facets by use or importance, and MOJ by user research; no source opened orders them by which narrows the others, which rests on design-standard rule 6. Searched: NN/g, Polaris, Anvil, Baymard (no Baymard article on facet order found) and MOJ (2026-12-22); the silence stays open.
 
 ## Scoped filters
 
@@ -237,7 +237,7 @@ Whenever a screen has two or more facets, design-standard rule 6 applies.
 
 **How**
 - [weak] Decide by cause, as [interaction: disabled, hidden or read-only](../design/interaction.md#disabled-hidden-or-read-only) sets out ([PatternFly menus](https://www.patternfly.org/components/menus/menu/design-guidelines) applies it to menus): for a filter option the usual cause is another choice the reader can change, so disable it, keep its place and show its zero.
-- [weak] A disabled option shows "(0)" so the reason is visible; saying why in words is guidance, not yet a rule.
+- [moderate] A disabled option shows its count, "(0)", so the reason is visible before the click. NN/g names the aim as "continuous feedback about which filters are available or disabled and how many results there are for each filter" ([NN/g, User Intent Affects Filter Design](https://www.nngroup.com/articles/applying-filters/)); Baymard: a combination with no result must be handled "either by preventing the selection or by offering a clear recovery path" ([Baymard, filter UI](https://baymard.com/blog/ecommerce-filter-ui)). Neither prints "(0)" itself; saying why in words ("No results for these filters. Try removing X.", Baymard) belongs to *Empty result*.
 - [weak] A disabled segment keeps the segmented control's shape; a disabled menu item keeps the menu's length.
 
 **Cases**
@@ -261,7 +261,7 @@ Whenever a screen has two or more facets, design-standard rule 6 applies.
 - *Script:* tools/ui-check/check.mjs: design-standard rule 5 ("offers nothing to choose and is not disabled"; "disabled, not hidden"). Could check that the selected option is present in its control even at zero.
 - *Judgement:* Can this control ever apply on this view? If not, remove it.
 
-**Sources:** NN/g, Smashing and PatternFly as linked; every source that addresses it disables rather than hides, which design-standard rule 5 admits.
+**Sources:** NN/g, Baymard, Smashing and PatternFly as linked; every source that addresses it disables rather than hides, which design-standard rule 5 admits. No source opened prints a zero count on a disabled option; NN/g and Baymard ask for the feedback, not the form. Algolia's facet docs were searched (2026-12-22) and say nothing on it.
 
 ## Applied filters and clear all
 
@@ -339,7 +339,7 @@ Whenever a screen has two or more facets, design-standard rule 6 applies.
 ## Filters in the address
 
 **Use when / don't use**
-- [moderate] Always: every facet, the search, the sort and the page live in the address, so reload, Back and a shared link restore the view ([Baymard back button](https://baymard.com/blog/back-button-expectations)).
+- [strong] Always: every facet, the search, the sort and the page live in the address, so reload, Back and a shared link restore the view ([Baymard back button](https://baymard.com/blog/back-button-expectations)). Baymard: "ensure filter state is reflected in the URL (query parameters) so it survives navigation" ([Baymard, filter UI](https://baymard.com/blog/ecommerce-filter-ui)). GitHub: "When you filter or sort issues and pull requests, your browser's URL is automatically updated to match the new view", so a link shows another person "the same filter view" ([GitHub, filtering issues](https://docs.github.com/en/issues/tracking-your-work-with-issues/using-issues/filtering-and-searching-issues-and-pull-requests)). Cloudscape applies a default filter set "unless specific filter parameters are present in the URL" ([Cloudscape saved filter sets](https://cloudscape.design/patterns/general/filter-patterns/saved-filter-sets/)).
 - [weak] Each filter change is a new history entry ([ux: state persistence and restore](../design/ux.md#state-persistence-and-restore) owns push, replace and Baymard's evidence).
 
 **How**
@@ -364,7 +364,7 @@ Whenever a screen has two or more facets, design-standard rule 6 applies.
 - *Script:* could set each facet, reload, and assert the same controls and rows; could press Back and assert the previous filter returns.
 - *Judgement:* none beyond the script; it is mechanical.
 
-**Sources:** Baymard as linked.
+**Sources:** Baymard, GitHub and Cloudscape as linked.
 
 ## Empty result
 
@@ -435,11 +435,44 @@ Whenever a screen has two or more facets, design-standard rule 6 applies.
 
 **Sources:** Carbon and Baymard as linked.
 
+## Filtering a table: text, select or property filter
+
+**Use when / don't use**
+- [moderate] Choose the filter by how many properties the rows have. Cloudscape offers three for tables: a text filter for "Simple resource (small set of properties)" and an exact text query, a select filter for "one or two properties", and a property filter for a "Complex resource (large set of properties)" where people "Find resources with multiple combinations of values" ([Cloudscape filtering patterns](https://cloudscape.design/patterns/general/filter-patterns/)). PatternFly: "Use an attribute-value filter when users have multiple attributes to filter on" ([PatternFly filters](https://www.patternfly.org/patterns/filters/design-guidelines)).
+- [weak] Don't reach for a query field where a bar of a few facets fits: a property filter asks people to know the properties by name (*Filter bar, sidebar or filter dialog* still decides the form).
+- [weak] Filters in the column headers, and a filter row in a data grid, are [tables: column-header filters](tables.md#column-header-filters)'s; this section is the toolbar above the table.
+
+**How**
+- [strong] The table's filter sits in the toolbar above it, with the match count beside it. The Cloudscape kit's table filter comes as Text, Property and Text+Select, with a "2 Matches" count; the PatternFly kit's table toolbar has a search filter, a filter group, filter chips and "3 filters applied"; the Primer kit's FilterInput reads "Search or filter" (all read 2026-12-22). MUI X opens its filter panel "By clicking the Filters button in the Data Grid toolbar" or from "the column menu" ([MUI X filtering](https://mui.com/x/react-data-grid/filtering/)).
+- [moderate] A property filter turns each condition into a token, property, operator and value ("Status = Active"), combined by AND or OR. Cloudscape: users filter "by using properties, property values, typing free text, and combining these with operators" (Cloudscape filtering patterns). The Cloudscape kit's property filter holds tokens, an operator between them and a Clear button, its token atom having a "Property filter" type and an Operator state; the Primer kit's FilterInput offers qualifiers (`label:`, `state:`, `assignee:`) with AND and OR in its suggestions (both read 2026-12-22).
+- [moderate] Each applied condition stays visible and removable on its own, as *Applied filters and clear all* sets out. PatternFly's filter labels are "A way for users to see their selections when the menu is closed"; MOJ: "The selected filters are displayed at the top to let users see what they've selected and remove them easily" ([MOJ filter](https://design-patterns.service.justice.gov.uk/components/filter/)).
+- [weak] A filter row under the headers and the toolbar filter are kept in step: MUI X's header filters add "a row to the top of the Data Grid", and "Filters added through the filter panel are synchronized with header filters, and vice versa" ([MUI X header filters](https://mui.com/x/react-data-grid/filtering/header-filters/)); AG Grid's floating filters are "an additional row under the column headers" ([AG Grid floating filters](https://www.ag-grid.com/javascript-data-grid/floating-filters/)).
+
+**Cases**
+- A table of 40 columns with a toolbar of 40 menus → a property filter.
+- A table with three filterable columns behind a query field → a bar of three facets.
+- A property filter's tokens read "status:act" → render each token as "Status = Active" with its own remove button.
+- A filter row and a toolbar filter that disagree → one filter model behind both.
+
+**Accessibility**
+- [required] 1.3.1 and 4.1.2: the query field is labelled, and its suggestions are a combobox listbox ([combobox: *Combobox and autocomplete*](../components/combobox.md#combobox-and-autocomplete)); 4.1.3: the match count is announced.
+- [required] Each token's remove button is named for its condition ("Remove Status = Active"), as chips are (code-standard rule 18).
+
+**Build**
+- [required] The query is one parameter in the address (`?q=status:active label:bug`), parsed by the server, so a link restores the tokens and a no-script submit filters (code-standard rule 20; [javascript: *State in the address and history*](../../code/javascript.md#state-in-the-address-and-history)).
+- [weak] Tokens are rendered from the parsed query, never kept as a second state beside it.
+
+**Check**
+- *Script:* could type a query, reload, and assert the same tokens and rows; remove one token and assert only its condition left the address.
+- *Judgement:* Do people know the properties well enough to type them, or would a bar of facets serve?
+
+**Sources:** Cloudscape, PatternFly, MUI X, AG Grid and MOJ as linked; the Cloudscape, PatternFly and Primer kits (read 2026-12-22). No source opened compares header filters with a toolbar filter; tables.md owns that choice. Not read: Polaris IndexFilters, Atlassian, USWDS, GOV.UK, Cloudscape's property-filter usage tab (rendered by script).
+
 ## Filter presets
 
 **Use when / don't use**
 - [moderate] Use quick presets when a few combinations cover most visits ("My open findings", "Errors this week"). Baymard finds that promoting popular filters above the list gives readers a shortcut, especially on phones where the filters sit behind a button, and that 61% of benchmarked sites do not ([Baymard, promoting product filters](https://baymard.com/research-articles/promoting-product-filters)).
-- [weak] A preset is set by the team that designs the screen; a combination the reader names and keeps is a saved view (*Saved views*, next). Jira's saved filters are the second kind: "saving filters will allow you to save, reuse, and easily access them later" ([Atlassian, save your filters](https://support.atlassian.com/jira-software-cloud/docs/save-your-filters-in-business-projects/)).
+- [weak] A preset is set by the team that designs the screen; a combination the reader names and keeps is a saved view (*Saved views*, next). Jira's saved filters are the second kind: "saving filters will allow you to save, reuse, and easily access them later" ([Atlassian, save your filters](https://support.atlassian.com/jira-software-cloud/docs/save-your-filters-in-business-projects/)). Cloudscape's filter sets hold both, saving "filter configurations as filter sets" to "quickly apply them", where "Filter sets can be user generated, or provided by your service" ([Cloudscape saved filter sets](https://cloudscape.design/patterns/general/filter-patterns/saved-filter-sets/)).
 - [weak] A one-facet shortcut is not a preset; it is that facet's control, made visible (a segmented facet or [filter chips](../components/chip.md#filter-chips)).
 - [weak] Don't add presets the reader cannot see inside: a preset that hides which filters it set breaks *show state*.
 
@@ -470,7 +503,7 @@ Whenever a screen has two or more facets, design-standard rule 6 applies.
 - *Script:* could follow each preset's link and assert the facets show its values, exactly one preset is current when the address matches, and none after a facet edit.
 - *Judgement:* Do the presets match combinations readers actually repeat, and are they few enough to stay in sight?
 
-**Sources:** Baymard, Atlassian and Carbon as linked. No Primer or NN/g page opened in this session covers presets or saved filters. Baymard promotes single popular filter values; no source opened sets presets that combine several facets. Baymard's condition holds that the filters themselves stay in place and in sight.
+**Sources:** Baymard, Atlassian, Cloudscape and Carbon as linked. Baymard promotes single popular filter values; Cloudscape's service-provided filter sets are presets that combine several facets. No NN/g, Polaris, PatternFly or Primer page opened (2026-12-22) covers presets as distinct from saved views. Baymard's condition holds that the filters themselves stay in place and in sight.
 
 ## Saved views
 
