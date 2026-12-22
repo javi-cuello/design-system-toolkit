@@ -35,6 +35,9 @@ const idsOf = (v) => [].concat(v || []).map((a) => a && a.id);
 const boundOf = (x) => Object.fromEntries(BINDABLE.map((p) => [p, idsOf((x.boundVariables || {})[p])]).filter(([, ids]) => ids.length));
 // (whether a style binds every bound field of the text to the same one variable, so nothing bound is lost to it)
 const keeps = (style, bound) => { const own = boundOf(style); return Object.entries(bound).every(([p, ids]) => own[p] && own[p].length === 1 && ids.every((id) => id && id === own[p][0])); };
+// (the fields bound on a part of the text only, or to another variable there: the text's own list names a field once,
+// whatever part it covers, figma-fact:part-bound-reads-as-bound)
+const partBound = (node) => { const parts = node.getStyledTextSegments(["boundVariables"]).map(boundOf); return BINDABLE.filter((p) => new Set(parts.map((b) => JSON.stringify(b[p] || []))).size > 1); };
 const stateOf = (node) => {
   const o = {};
   for (const p of PROPS) o[p] = node[p];
@@ -57,11 +60,12 @@ async function loadFonts(node, extra) {
   if (extra && extra.fontName) fonts.push(extra.fontName);
   for (const f of fonts) await figma.loadFontAsync(f);
 }
-// (put back: the style cleared, the bindings it leaves behind taken off, each property as it was)
+// (put back: the style cleared, the bindings it leaves behind taken off, each property as it was. Taken off over the
+// text's whole range: on a text of two colours the text's own setBoundVariable does nothing, figma-fact:unbind-by-range)
 async function putBack(node, was) {
   await loadFonts(node, { fontName: was.props.fontName });
   await node.setTextStyleIdAsync("");
-  for (const p of Object.keys(boundOf(node))) if (!was.bound[p]) node.setBoundVariable(p, null);
+  for (const p of Object.keys(boundOf(node))) if (!was.bound[p]) node.setRangeBoundVariable(0, node.characters.length, p, null);
   for (const p of PROPS) if (was.props[p] !== undefined && canon(node[p]) !== canon(was.props[p])) node[p] = was.props[p];
 }
 const same = (node, was) => { const now = stateOf(node); return now.raw === was.raw && now.characters === was.characters && now.width === was.width && now.height === was.height && now.fills === was.fills; };
@@ -78,6 +82,8 @@ async function relinkTexts(screen, styles, opts) {
       if (!node) { offer("its layer can no longer be found"); continue; }
       const parts = PROPS.filter((p) => isMixed(node[p]));
       if (parts.length) { offer("styled in parts (" + parts.join(", ") + ")"); continue; }
+      const some = partBound(node);
+      if (some.length) { offer("bound to a variable in parts (" + some.join(", ") + ")"); continue; }
       const bound = boundOf(node), tied = Object.keys(bound);
       // (the snapshot narrows: exact family, weight and size, as a number to float noise)
       const near = styles.filter((s) => node.fontName && s.family === node.fontName.family && s.weight === node.fontName.style && num(s.size) !== null && num(s.size) === num(node.fontSize));

@@ -96,6 +96,7 @@ const btn = () => component('btn');
   const odd = async (name, change, said) => { const f = detached('1:2'); change(f); const r = await why(f); ok('offered: ' + name, said.test(r.why || ''), JSON.stringify(r)); };
   await odd('its own scrolling', (f) => { f.overflowDirection = 'VERTICAL'; }, /Button holds other overflowDirection/);
   await odd('its own padding', (f) => { f.paddingLeft = 12; }, /holds other paddingLeft/);
+  await odd('a timeline of its own', (f) => { f.timelines = [{ id: 'own', duration: 1 }]; }, /holds other timelines/);
   await odd('an invisible paint', (f) => { f.fills = [...f.fills, { type: 'SOLID', visible: false, opacity: 1, color: { r: 1, g: 0, b: 0 } }]; }, /holds other fills/);
   await odd('a layer\'s constraints', (f) => { f.children[1].constraints = { horizontal: 'STRETCH', vertical: 'MIN' }; }, /Button \/ Dot holds other constraints/);
   await odd('a layer\'s least width', (f) => { f.children[0].minWidth = 80; }, /Button \/ Label holds other minWidth/);

@@ -305,7 +305,7 @@ Three values, texts or parts on a screen, and one of: a write that misses, an im
 
 Pass: each layer is relinked or offered with why, in the dry run as in the write. The script's own count finds a step that returns fewer. What the screen set and the look does not show (a hidden layer's words, a prototype link) is offered. A screen the finder cannot read in the call's time is one row a step, to run again, and the screens before it keep theirs.
 
-Runs: node tests/test-relink.mjs, node tests/test-relink-text.mjs, node tests/test-relink-foreign.mjs. Run on the drawn case file in Figma, 2026-12-22: each exact case relinked, the others offered.
+Runs: node tests/test-relink.mjs, node tests/test-relink-text.mjs, node tests/test-relink-foreign.mjs. Run on the drawn case file in Figma, 2026-12-22: each exact case relinked, the near foreign part too with its hand change kept, the others offered.
 
 ## P32 · Exact relinks: a detached frame replaced by its component's instance
 

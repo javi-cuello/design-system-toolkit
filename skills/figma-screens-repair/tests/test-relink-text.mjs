@@ -127,8 +127,23 @@ const setup = (texts, lives, { hangs = false, wrote } = {}) => {
 {
   const s = live('k1', { boundVariables: { fontSize: { type: 'VARIABLE_ALIAS', id: 'V1' } } }), a = textOf('1:2'), { screen, L } = setup([a], { k1: s }), set = a.setTextStyleIdAsync;
   a.setTextStyleIdAsync = async (sid) => { await set(sid); a.height = sid ? 30 : 24; };
+  a.setBoundVariable = () => {}; // (as Figma on a text of two colours, figma-fact:unbind-by-range)
   const w = await L.relinkTexts(screen, [snap('Body/Strong', 'k1')], { write: true });
   ok('a write put back takes off the bindings the style left behind', w.restored && a.textStyleId === '' && !(a.boundVariables || {}).fontSize, JSON.stringify([w, a.boundVariables]));
+  const b = textOf('1:2'), k = setup([b], { k1: s }), put = b.setTextStyleIdAsync;
+  b.setTextStyleIdAsync = async (sid) => { await put(sid); b.height = sid ? 30 : 24; }; b.setRangeBoundVariable = () => {};
+  const x = await k.L.relinkTexts(k.screen, [snap('Body/Strong', 'k1')], { write: true });
+  ok('…a binding that stays: never said to be put back, and the run stops', x.restored === false && x.stop && /not back as it was/.test(x.offered[0].why), JSON.stringify(x));
+}
+{
+  const of = (id) => ({ type: 'VARIABLE_ALIAS', id }), s = live('k1', { boundVariables: { fontSize: of('V1') } });
+  const t = textOf('1:2', { boundVariables: { fontSize: [of('V1')] }, ranges: [{ start: 0, end: 2, boundVariables: { fontSize: of('V1') } }, { start: 2, end: 5 }] }), { screen, L } = setup([t], { k1: s });
+  const w = await L.relinkTexts(screen, [snap('Body/Strong', 'k1')], { write: true });
+  ok('a text bound on a part of its range only: offered, nothing written', w.applied.length === 0 && /in parts \(fontSize\)/.test(w.offered[0].why) && t.textStyleId === '', JSON.stringify(w));
+  const a = textOf('1:2', { boundVariables: { fontSize: [of('V1')] } }), k = setup([a], { k1: s }), put = a.setTextStyleIdAsync;
+  a.setTextStyleIdAsync = async (sid) => { await put(sid); a.boundVariables = { fontSize: [of(sid ? 'V9' : 'V1')] }; };
+  const x = await k.L.relinkTexts(k.screen, [snap('Body/Strong', 'k1')], { write: true });
+  ok('a style that arrives binding another variable: a miss, put back', x.applied.length === 0 && x.restored && /not styled as planned/.test(x.offered[0].why), JSON.stringify(x));
 }
 {
   // (finding 5)

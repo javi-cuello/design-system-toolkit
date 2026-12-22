@@ -899,6 +899,20 @@
       "on": "2026-12-22"
     },
     {
+      "id": "part-bound-reads-as-bound",
+      "fact": "A text's boundVariables lists a type field (fontSize read) with the variable's alias once, whether every range binds it or only a part does; getStyledTextSegments([\"boundVariables\"]) tells the ranges apart.",
+      "status": "checked",
+      "source": "unscripted probe through the toolkit's bridge on a scratch file, 2026-12-22: clones of one text of a library style, fontSize bound on a part of the range, both reads compared. No script kept",
+      "on": "2026-12-22"
+    },
+    {
+      "id": "unbind-by-range",
+      "fact": "On a text of two or three colours that had a text style set and taken off, setBoundVariable(field, null) leaves the type fields bound and says nothing; setRangeBoundVariable(0, length, field, null) takes them off. On a text of one colour both work.",
+      "status": "checked",
+      "source": "unscripted probe through the toolkit's bridge on a scratch file, 2026-12-22: clones of one text of a library style, a part recoloured, the style set and taken off, seven ways to unbind compared. No script kept",
+      "on": "2026-12-22"
+    },
+    {
       "id": "timelines-name-the-top-frame",
       "fact": "A layer's `timelines` reads the timeline of the frame at the top of its page or section, by that frame's id ({ id, duration }), on every layer beneath it: it names the screen, not the layer, so equal layers on two screens read different timelines.",
       "status": "checked",
@@ -907,7 +921,7 @@
     },
     {
       "id": "detached-info-names-the-variant",
-      "fact": "The detachedInfo of a frame detached from a library component in a set is { type: \"library\", componentKey }, the key the variant's own, never the set's.",
+      "fact": "The detachedInfo of a frame detached from a library component in a set is { type: \"library\", componentKey }, the key the variant's own, not the set's (read on one variant of one component).",
       "status": "checked",
       "source": "unscripted probe through the toolkit's bridge on a scratch file, 2026-12-22: an instance of one variant of a published Button detached, its detachedInfo read. No script kept",
       "on": "2026-12-22"

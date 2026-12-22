@@ -74,7 +74,9 @@ export function tree(n, parent = null) {
     }
     // (Figma's getter is per field, getRangeBoundVariable, singular: there is no getRangeBoundVariables)
     n.getRangeBoundVariable = function (s, e, k) { const vs = rangesOf(this).filter((r) => r.start < e && r.end > s).map((r) => JSON.stringify(((r.boundVariables || {})[k]) || null)); return new Set(vs).size === 1 ? JSON.parse(vs[0]) : MIXED; };
-    n.setRangeBoundVariable = function (s, e, k, v) { for (const r of inside(this, s, e)) { r.boundVariables = { ...(r.boundVariables || {}) }; if (v) r.boundVariables[k] = { type: 'VARIABLE_ALIAS', id: v.id }; else delete r.boundVariables[k]; } merged(this); };
+    n.setRangeBoundVariable = function (s, e, k, v) { for (const r of inside(this, s, e)) { r.boundVariables = { ...(r.boundVariables || {}) }; if (v) r.boundVariables[k] = { type: 'VARIABLE_ALIAS', id: v.id }; else delete r.boundVariables[k]; } merged(this);
+      // (as Figma: the text's own list names a field any of its ranges binds)
+      const b = { ...(this.boundVariables || {}) }; if (v) b[k] = [{ type: 'VARIABLE_ALIAS', id: v.id }]; else if (!this.ranges.some((r) => (r.boundVariables || {})[k])) delete b[k]; if (v || this.boundVariables) this.boundVariables = b; };
   }
   if (n.type === 'INSTANCE') {
     n.getMainComponentAsync = async function () { return this.comp || null; };
