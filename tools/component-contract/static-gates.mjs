@@ -18,6 +18,7 @@ import { fileURLToPath } from 'node:url';
 import * as L from '../css-lint/lint.mjs';
 import { ELEMENT, drawnAll } from './site.mjs';
 import { ICONS, ownIconOf, withProjectIcons } from './to-markup.mjs';
+import { placedOf } from './layers.mjs';
 import { BASE } from './to-code.mjs';
 import { byCodePoint } from '../shared/output.mjs';
 
@@ -39,41 +40,67 @@ const ASKS = {
 };
 export const CSS_GATES = Object.fromEntries(Object.entries(L).filter(([name, f]) => typeof f === 'function' && !Object.hasOwn(NOT_A_SHEET, name)).map(([name, f]) => [`css:${name}`, ASKS[name] || ((s) => f(s))]));
 
-/* A sheet's text outside its reduced-motion blocks, and inside them, as css-lint's own `!important` gate tells the two
-   apart: one statement to a line, each marked, and it names the lines outside. */
+/* A sheet's text outside its prefers-reduced-motion blocks, inside those that ask for less, and inside those for who does
+   not (no-preference), as css-lint's own `!important` gate tells inside from outside: one statement to a line, each
+   marked, and it names the lines outside. A block's own query is the last line outside before it. */
 function byReduced(sheet) {
   const lines = L.blankComments(sheet, { line: false }).replace(/\s*\n\s*/g, ' ').replace(/[{};]/g, '$&\n').split('\n');
-  const outside = new Set(L.important(lines.map((l) => `!important ${l}`).join('\n')));
-  return [lines.filter((_, i) => outside.has(i + 1)).join('\n'), lines.filter((_, i) => !outside.has(i + 1)).join('\n')];
+  const outside = new Set(L.important(lines.map((l) => `!important ${l}`).join('\n'))), out = [[], [], []];
+  let to = 1;
+  lines.forEach((l, i) => {
+    if (outside.has(i + 1)) { out[0].push(l); if (/prefers-reduced-motion/.test(l)) to = /no-preference/.test(l) === /\bnot\b/.test(l) ? 1 : 2; } else out[to].push(l);
+  });
+  return out.map((ls) => ls.join('\n'));
 }
 const familyOf = (prop) => (/^(?:-webkit-)?(transition|animation)(?:-|$)/.exec(prop) || [])[1] || null;
+/* What a declaration makes of its family's motion: true where it stops it (`none`, or every duration at most the base
+   block's own 0.01ms, knowledge: accessibility in code, "The base block"), false where it gives one, or one it does not
+   state as a number, null where it says neither (a delay, an easing). A shorthand with no duration has the initial 0s. */
+const NEAR_ZERO_MS = 0.01;
+function stops({ prop, value }) {
+  const v = value.replace(/\s*!\s*important$/, ''), own = prop.replace(/^-webkit-/, '');
+  if (/-(?:property|name)$/.test(own)) return v === 'none' ? true : null;
+  if (own !== familyOf(prop) && !own.endsWith('-duration')) return null;
+  return v.replace(/\([^()]*\)/g, (m) => m.replace(/,/g, ' ')).split(',').every((x) => { const t = /(?<![\w.-])(\d*\.?\d+)(m?s)(?![\w-])/i.exec(x); return t ? Number(t[1]) * (t[2].toLowerCase() === 's' ? 1000 : 1) <= NEAR_ZERO_MS : !/var\(/.test(x); });
+}
 const each = (selector) => selector.split(',').map((s) => s.trim());
 /* The motion a sheet and its markup's inline styles give with no reduced form. A declaration has one inside a
-   prefers-reduced-motion query, where one restates its property family at the same selector, or where a universal rule in
+   `no-preference` query, where a reduced-motion one stops its property family at the same selector (`stops`: a block that
+   gives another motion is no reduced form, and motion given there alone is said too), or where a universal rule in
    `beside` (the base the sheet is served with) does, `!important`, as the base layer loses to the sheet's without it
    (knowledge: accessibility in code, the base block); a @keyframes, where an animation that has one names it. An inline
    style can hold no query, so only that universal rule reduces it. Which of two blocks comes later is not read. */
 export function unreducedMotion(sheet, markup = '', beside = '') {
-  const [outside, inside] = byReduced(sheet);
+  const [outside, inside, free] = byReduced(sheet);
   const motionIn = (text) => L.parse(text).rules.flatMap((r) => r.decls.filter((d) => familyOf(d.prop) && !/^none\b/.test(d.value)).map((d) => ({ ...d, selector: r.selector })));
-  const statedIn = (text, keep) => new Set(L.parse(text).rules.flatMap((r) => r.decls.filter((d) => familyOf(d.prop) && keep(d)).flatMap((d) => each(r.selector).map((s) => `${s.replace(/^\*(?=::)/, '')}\0${familyOf(d.prop)}`))));
-  const own = statedIn(inside, () => true), universal = statedIn(byReduced(beside)[1], (d) => /!\s*important$/.test(d.value));
+  // (in the order written: a later declaration of the family that gives motion takes back what an earlier one stopped)
+  const stoppedIn = (text, keep) => { const at = new Set();
+    for (const r of L.parse(text).rules) for (const d of r.decls) { const is = familyOf(d.prop) && keep(d) ? stops(d) : null; if (is !== null) for (const s of each(r.selector)) at[is ? 'add' : 'delete'](`${s.replace(/^\*(?=::)/, '')}\0${familyOf(d.prop)}`); }
+    return at; };
+  const own = stoppedIn(inside, () => true), universal = stoppedIn(byReduced(beside)[1], (d) => /!\s*important$/.test(d.value));
   // (a universal rule reaches a pseudo-element only by its name: `*` matches none)
   const reduced = (d) => each(d.selector).every((s) => own.has(`${s}\0${familyOf(d.prop)}`) || universal.has(`${(/::[\w-]+$/.exec(s) || ['*'])[0]}\0${familyOf(d.prop)}`));
-  const moving = motionIn(outside), kept = [...moving.filter(reduced), ...motionIn(inside)].filter((d) => familyOf(d.prop) === 'animation').flatMap((d) => d.value.split(/[\s,]+/));
+  const moving = motionIn(outside), said = new Set(moving.flatMap((d) => each(d.selector).map((s) => `${s}\0${familyOf(d.prop)}`)));
+  const only = motionIn(inside).filter((d) => stops(d) === false && !reduced(d) && !each(d.selector).every((s) => said.has(`${s}\0${familyOf(d.prop)}`)));
+  const kept = [...moving.filter(reduced), ...motionIn(inside), ...motionIn(free)].filter((d) => familyOf(d.prop) === 'animation').flatMap((d) => d.value.split(/[\s,]+/));
   const frames = [...outside.matchAll(/@(?:-webkit-)?keyframes\s+([^\s{]+)/g)].map((m) => m[1]).filter((name) => !kept.includes(name));
   const inline = [...markup.matchAll(/["']?\bstyle["']?\s*:\s*("(?:[^"\\]|\\.)*")/g)].flatMap((m) => motionIn(`style { ${JSON.parse(m[1])} }`));
-  return [...moving.filter((d) => !reduced(d)).map((d) => `${d.selector} { ${d.prop}: ${d.value} }`), ...frames.map((n) => `@keyframes ${n}`), ...inline.filter((d) => !reduced(d)).map((d) => `inline ${d.prop}: ${d.value}`)];
+  return [...moving.filter((d) => !reduced(d)).map((d) => `${d.selector} { ${d.prop}: ${d.value} }`), ...only.map((d) => `under reduced motion ${d.selector} { ${d.prop}: ${d.value} }`), ...frames.map((n) => `@keyframes ${n}`), ...inline.filter((d) => !reduced(d)).map((d) => `inline ${d.prop}: ${d.value}`)];
 }
 
-/* The stored icon files a component's parts name, at rest and at each variant (to-markup ownIconOf): { refused, missing },
-   those its whitelist refuses, and those paths.icons does not hold, which is a gap and no refusal. */
+/* The stored icon files a component's parts name, at rest and at each variant (to-markup ownIconOf): { refused, missing,
+   unread }: those its whitelist refuses; those paths.icons does not hold, a gap and no refusal; and the parts whose file
+   nothing names, so none was read: an icon given no size that says which, or, with no icon store at all, a placed
+   component the library does not hold, which may be one. */
 export function iconFilesOf(c, library) {
-  const I = library[ICONS];
-  if (!I) return { refused: [], missing: [] };
-  const ids = new Set([...Object.keys(c.anatomy || {}), ...(c.variants || []).flatMap((v) => Object.keys(v.add || {}))]);
-  const files = [...new Set([...ids].flatMap((id) => { const own = ownIconOf(c, id, library); return !own ? [] : own.at ? own.at.map((x) => x.file) : own.files; }))].sort(byCodePoint);
-  return { refused: files.filter((f) => I.files.has(f) && !I.svg(f)), missing: files.filter((f) => !I.files.has(f)) };
+  const I = library[ICONS], parts = [[null, c.anatomy || {}], ...(c.variants || []).map((v) => [v, v.add || {}])];
+  const ids = [...new Set(parts.flatMap(([, add]) => Object.keys(add)))];
+  if (!I) return { refused: [], missing: [], unread: ids.filter((id) => parts.some(([, add]) => add[id] && add[id].kind === 'instance' && !placedOf(library, add[id]))) };
+  const own = ids.map((id) => [id, ownIconOf(c, id, library)]).filter(([, o]) => o);
+  const filesIn = (o) => (o.at ? o.at.map((x) => x.file) : o.files), refused = (f) => I.files.has(f) && !I.svg(f), missing = (f) => !I.files.has(f);
+  const files = [...new Set(own.flatMap(([, o]) => filesIn(o)))].sort(byCodePoint);
+  // (one refused by ownIconOf for no file it names, the call known, is one whose size nothing says)
+  return { refused: files.filter(refused), missing: files.filter(missing), unread: own.filter(([, o]) => !o.at && (!o.files.length || (I.call && !o.files.some((f) => refused(f) || missing(f))))).map(([id]) => id) };
 }
 
 /* Every component drawn, and why each that is not could not be: { drawn: { folder: drawing }, failed: { folder: why } }.
@@ -89,13 +116,15 @@ export function drawnEach(library, options = {}, draw = drawnAll) {
 
 /* The gates over `drawn` ({ folder: { sheet, markup } }), for the components `folders` names: { met, judged, rows: { rule: n },
    failing: [folder], quality: { folder: { rule: n } }, found: { folder: { rule: [what] } }, bytes: { folder: { sheet, markup } },
-   notJudged: { folder: why }, missing: { folder: [file] }, notRun: [rule] }. `lengths` is css-lint's tokenLengths of the project and
+   notJudged: { folder: why }, missing: { folder: [file] }, notRun: { folder: [rule] } }. A component is met only where it
+   breaks no rule and every gate ran on it: one with a gate not run is judged, held to what ran, and never met. `lengths` is css-lint's tokenLengths of the project and
    `families` its boundFamilies of each component's own spec, by folder: a number equal to a token only another component
-   binds is a coincidence. With no length, or no binding in any, the token gate has nothing to compare, and is said as not
-   run, never as passed. `beside` is what is served with every sheet. Pure but for the icon files read. */
+   binds is a coincidence. With no length, no binding in any, or none read of the component's own, the token gate has
+   nothing to compare, and is said as not run, never as passed; so is the icon gate where a file it names is not there. `beside` is what is served with every sheet. Pure but for the icon files read. */
 export function staticOf({ drawn, failed = {} }, library, { folders = Object.values(library).map((c) => c.folder), lengths = new Map(), families = {}, beside = BASE } = {}) {
   const byFolder = Object.fromEntries(Object.values(library).map((c) => [c.folder, c]));
-  const o = { met: 0, judged: 0, rows: {}, failing: [], quality: {}, found: {}, bytes: {}, notJudged: {}, missing: {}, notRun: lengths.size && folders.some((f) => Object.keys(families[f] || {}).length) ? [] : ['css:literalTokens'] };
+  const o = { met: 0, judged: 0, rows: {}, failing: [], quality: {}, found: {}, bytes: {}, notJudged: {}, missing: {}, notRun: {} };
+  const bound = lengths.size > 0 && folders.some((f) => Object.keys(families[f] || {}).length);
   for (const f of folders) {
     const d = drawn[f];
     if (!d || !byFolder[f]) { o.notJudged[f] = failed[f] || 'not drawn'; continue; }
@@ -105,12 +134,14 @@ export function staticOf({ drawn, failed = {} }, library, { folders = Object.val
     found['motion:not-reduced'] = unreducedMotion(d.sheet, d.markup, beside);
     for (const [rule, xs] of Object.entries(found)) if (!xs.length) delete found[rule];
     if (icons.missing.length) o.missing[f] = icons.missing;
+    const notRun = [...(bound && families[f] ? [] : ['css:literalTokens']), ...(icons.missing.length || icons.unread.length ? ['svg:refused'] : [])];
+    if (notRun.length) o.notRun[f] = notRun;
     o.judged++;
     o.found[f] = found;
     o.quality[f] = Object.fromEntries(Object.entries(found).map(([rule, xs]) => [rule, xs.length]));
     o.bytes[f] = { sheet: Buffer.byteLength(d.sheet), markup: Buffer.byteLength(d.markup) };
     for (const [rule, n] of Object.entries(o.quality[f])) o.rows[rule] = (o.rows[rule] || 0) + n;
-    if (Object.keys(found).length) o.failing.push(f); else o.met++;
+    if (Object.keys(found).length) o.failing.push(f); else if (!notRun.length) o.met++;
   }
   return o;
 }
@@ -118,21 +149,27 @@ export function staticOf({ drawn, failed = {} }, library, { folders = Object.val
 const summed = (a, b) => { const out = { ...a }; for (const [k, n] of Object.entries(b)) out[k] = (out[k] || 0) + n; return out; };
 /* The self leg's accessibility (accessibilityOf's `self`) with these findings added, by component and rule, so one ledger
    line holds both. A component only one of them judged is not judged whole: left out of `quality`, as an unread one is, and
-   out of `judged` where accessibility alone found it clean (`noStatic` counts those), never met on half its rules. */
+   out of `judged` where accessibility alone found it clean (`noStatic` counts those), never met on half its rules; one
+   a static gate did not run on is judged and never met (`notWhole` counts those that break nothing). */
 export function withStatic(ax, st) {
   const both = Object.keys(ax.quality).filter((f) => Object.hasOwn(st.quality, f)), failing = [...new Set([...ax.failing, ...both.filter((f) => Object.keys(st.quality[f]).length)])].sort(byCodePoint);
   const noStatic = Object.keys(ax.quality).filter((f) => !both.includes(f) && !ax.failing.includes(f)).length, judged = ax.judged - noStatic;
-  return { ...ax, failing, judged, noStatic, met: judged - failing.length, rows: both.reduce((rows, f) => summed(rows, st.quality[f]), ax.rows), quality: Object.fromEntries(both.map((f) => [f, summed(ax.quality[f], st.quality[f])])) };
+  const notWhole = both.filter((f) => (st.notRun || {})[f] && !failing.includes(f)).length;
+  return { ...ax, failing, judged, noStatic, notWhole, met: judged - failing.length - notWhole, rows: both.reduce((rows, f) => summed(rows, st.quality[f]), ax.rows), quality: Object.fromEntries(both.map((f) => [f, summed(ax.quality[f], st.quality[f])])) };
 }
 /* qualityLines' lines, each with the bytes of the components it holds: recorded, judged by nothing, and what says the
-   line holds these gates (status.mjs lacksQuality). */
-export const withBytes = (lines, st) => lines.map((l) => ({ ...l, bytes: Object.fromEntries(Object.keys(l.quality).filter((f) => st.bytes[f]).map((f) => [f, st.bytes[f]])) }));
+   line holds these gates (status.mjs lacksQuality); and where a gate did not run on one, or an icon file it names is not
+   there, `notRun` and `missing`, so what the line says of it is never read as whole. */
+export const withBytes = (lines, st) => lines.map((l) => {
+  const of = (by) => Object.fromEntries(Object.keys(l.quality).filter((f) => (by || {})[f]).map((f) => [f, by[f]])), notRun = of(st.notRun), missing = of(st.missing);
+  return { ...l, bytes: of(st.bytes), ...(Object.keys(notRun).length && { notRun }), ...(Object.keys(missing).length && { missing }) };
+});
 
 const totals = (st) => Object.values(st.bytes).reduce((t, b) => ({ sheet: t.sheet + b.sheet, markup: t.markup + b.markup }), { sheet: 0, markup: 0 });
 export function staticLine(label, st) {
   const by = Object.entries(st.rows).sort((p, q) => q[1] - p[1] || byCodePoint(p[0], q[0])).map(([rule, n]) => `${n} ${rule} in ${Object.values(st.quality).filter((q) => q[rule]).length}`);
-  const t = totals(st), not = Object.entries(st.notJudged), missing = Object.keys(st.missing);
-  return `${label} self static: ${st.met} of ${st.judged} judged break no rule${by.length ? `; ${by.join(', ')} component(s)` : ''}; ${t.sheet} bytes of sheet, ${t.markup} of markup, held to nothing${st.notRun.length ? `; not run, no token length or no binding to read: ${st.notRun.join(', ')}` : ''}${missing.length ? `; ${missing.length} name an icon file paths.icons does not hold (${missing.slice(0, 5).join(', ')})` : ''}${not.length ? `; not judged ${not.length}: ${not.map(([f, why]) => `${f} (${why})`).join(', ')}` : ''}`;
+  const t = totals(st), not = Object.entries(st.notJudged), missing = Object.keys(st.missing), unrun = Object.values(st.notRun).flat().reduce((o, r) => ({ ...o, [r]: (o[r] || 0) + 1 }), {});
+  return `${label} self static: ${st.met} of ${st.judged} judged break no rule, every gate run${by.length ? `; ${by.join(', ')} component(s)` : ''}; ${t.sheet} bytes of sheet, ${t.markup} of markup, held to nothing${Object.keys(unrun).length ? `; not run, nothing to read, so not met: ${Object.entries(unrun).map(([r, n]) => `${r} on ${n}`).join(', ')}` : ''}${missing.length ? `; ${missing.length} name an icon file paths.icons does not hold (${missing.slice(0, 5).join(', ')})` : ''}${not.length ? `; not judged ${not.length}: ${not.map(([f, why]) => `${f} (${why})`).join(', ')}` : ''}`;
 }
 
 /* A project's own: its contracts drawn as the self leg draws them, its tokens and what its specs bind. */

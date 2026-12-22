@@ -49,8 +49,11 @@ same('a clean sheet breaks nothing: judged, met, {}', (({ met, judged: j, qualit
 ok('a number equal to a token only another component binds is no finding', !staticOf({ drawn: { card: { sheet: BREAKS['css:literalTokens'], markup: '' } } }, library, { folders: ['card'], ...facts, families: { card: { gap: new Set(['--spacing-']) }, tile: facts.families.card } }).found.card['css:literalTokens']);
 for (const [what, none] of [['token length', { lengths: new Map() }], ['binding', { families: {} }]]) {
   const st = staticOf({ drawn: { card: { sheet: BREAKS['css:literalTokens'], markup: '' } } }, library, { folders: ['card'], ...facts, ...none });
-  ok(`with no ${what} to read the token gate is said as not run`, st.notRun[0] === 'css:literalTokens' && /not run.*css:literalTokens/.test(staticLine('x', st)), st); }
-same('and with both it runs', judged(clean).notRun, []);
+  ok(`with no ${what} to read the token gate is said as not run`, st.notRun.card?.[0] === 'css:literalTokens' && /not run.*css:literalTokens on 1/.test(staticLine('x', st)), st);
+  const still = staticOf({ drawn: { card: { sheet: clean, markup: '' } } }, library, { folders: ['card'], ...facts, ...none });
+  same(`…and one that breaks nothing is judged, never met (no ${what})`, [still.judged, still.met, still.failing], [1, 0, []]); }
+same('and with both it runs, and one that breaks nothing is met', [judged(clean).notRun, judged(clean).met], [{}, 1]);
+same('a component whose own binding was not read is not met by another\'s', staticOf({ drawn: { card: { sheet: clean, markup: '' }, chip: { sheet: clean, markup: '' } } }, library, facts), { ...staticOf({ drawn: { card: { sheet: clean, markup: '' }, chip: { sheet: clean, markup: '' } } }, library, facts), met: 1, notRun: { chip: ['css:literalTokens'] } });
 
 // motion
 const still = '@media (prefers-reduced-motion: reduce) {\n';
@@ -61,6 +64,11 @@ same('each selector of a list needs its own', unreducedMotion(layer(`ds-card, ds
 same('motion given only where none is asked to be reduced has its form', unreducedMotion(layer('@media (prefers-reduced-motion: no-preference) { ds-card { transition: opacity 1s; } }')), []);
 same('transition: none is no motion, nor is one in a comment', unreducedMotion(layer('/* transition: opacity 1s; */ ds-card { transition: none; }')), []);
 same('an animation and its keyframes are each said', unreducedMotion('@keyframes spin { to { rotate: 1turn; } }\n@layer components { ds-card { animation: spin 1s; } }'), ['ds-card { animation: spin 1s }', '@keyframes spin']);
+for (const [what, block, n] of [['another motion', 'transition: transform 9s;', 1], ['a duration under a variable', 'transition: opacity var(--fast);', 1], ['a delay alone', 'transition-delay: 0s;', 1], ['none, then a motion', 'transition: none; transition: transform 9s;', 1], ['100ms', 'transition-duration: 100ms;', 1],
+  ['the base block\'s 0.01ms', 'transition-duration: 0.01ms;', 0], ['0s on each of a list', 'transition: opacity 0s, rotate 0s cubic-bezier(0, 0, 1, 1);', 0], ['property none', 'transition-property: none;', 0]])
+  same(`a reduced block holding ${what} is ${n ? 'no' : 'a'} reduced form`, unreducedMotion(layer(`ds-card { transition: opacity 1s; }\n${still}ds-card { ${block} } }`)).length, n);
+same('motion given only where less is asked for is said, once', unreducedMotion(layer(`${still}ds-card { transition: transform 9s; } }`)), ['under reduced motion ds-card { transition: transform 9s }']);
+same('a second motion under no-preference reduces none', unreducedMotion(layer('ds-card { transition: opacity 1s; }\n@media (prefers-reduced-motion: no-preference) { ds-card { transition: none; } }')).length, 1);
 same('keyframes a reduced animation names have its form', unreducedMotion(`@keyframes spin { to { rotate: 1turn; } }\n@layer components { ds-card { animation: spin 1s; } ${still}ds-card { animation: none; } } }`), []);
 same('an inline style can hold no query', unreducedMotion(clean, 'h("i", { "style": "color: red; transition: opacity 1s" })'), ['inline transition: opacity 1s']);
 { const base = (block) => `@layer base {\n${still}${block} }\n}`, moved = layer('ds-card { transition: opacity 1s; }'), before = layer('ds-card::before { animation: spin 1s; }');
@@ -73,25 +81,34 @@ ok('it is counted with the rest', judged(layer('  ds-card {\n    transition: opa
 // icons: the file the whitelist refuses is a finding, one not there is a gap and no refusal
 {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'static-gates-'));
-  const iconed = (svg) => {
-    const icons = path.join(root, svg === null ? 'none' : svg.length.toString()), e = (name, order) => ({ kind: 'instance', parent: 'root', component: `Icon/${name}`, key: `k-${name}`, with: { Size: '16' }, width: 16, height: 16, order });
+  let last;
+  const iconed = (svg, given = { Size: '16' }) => {
+    const icons = path.join(root, svg === null ? 'none' : svg.length.toString()), e = (name, order) => ({ kind: 'instance', parent: 'root', component: `Icon/${name}`, key: `k-${name}`, with: given, width: 16, height: 16, order });
     fs.mkdirSync(icons, { recursive: true });
     if (svg !== null) fs.writeFileSync(path.join(icons, 'pin-16.svg'), svg);
     const lib = contractLibrary([['card', { ...card, anatomy: { ...card.anatomy, icon: e('pin', 0) } }]]);
     Object.defineProperty(lib, ICONS, { value: projectIcons({ icons, components: root, tokens: { _meta: { sources: { L: { file: 'UI library', owns: { icons: ['pin'], iconPage: 'Icon' } } } } }, framework: 'web-components' }) });
+    last = lib;
     return iconFilesOf(Object.values(lib)[0], lib);
   };
   const good = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><path d="M0 0h16v16z"/></svg>';
-  same('a file the whitelist takes is no finding', iconed(good), { refused: [], missing: [] });
-  same('one holding a script is refused', iconed(good.replace('<path', '<script>x()</script><path')), { refused: ['pin-16.svg'], missing: [] });
-  same('one not stored is missing, never refused', iconed(null), { refused: [], missing: ['pin-16.svg'] });
+  same('a file the whitelist takes is no finding', iconed(good), { refused: [], missing: [], unread: [] });
+  same('one holding a script is refused', iconed(good.replace('<path', '<script>x()</script><path')), { refused: ['pin-16.svg'], missing: [], unread: [] });
+  same('one not stored is missing, never refused', iconed(null), { refused: [], missing: ['pin-16.svg'], unread: [] });
+  same('one whose size nothing says is unread', iconed(good, {}), { refused: [], missing: [], unread: ['icon'] });
+  const metOf = (lib) => { const st = staticOf({ drawn: { card: { sheet: clean, markup: '' } } }, lib, { folders: ['card'], ...facts }); return [st.met, st.notRun, st.missing]; };
+  iconed(good); same('with its file read, it is met', metOf(last), [1, {}, {}]);
+  iconed(null); same('with its file missing, the icon gate did not run and it is not met', metOf(last), [0, { card: ['svg:refused'] }, { card: ['pin-16.svg'] }]);
+  const bare = contractLibrary([['card', { ...card, anatomy: { ...card.anatomy, icon: last.Card.anatomy.icon } }]]);
+  same('with no icon store at all, one that may place an icon is not met', metOf(bare), [0, { card: ['svg:refused'] }, {}]);
+  same('…and one that places a component the library holds is', metOf(contractLibrary([['card', { ...card, anatomy: { ...card.anatomy, chip: { kind: 'instance', parent: 'root', component: 'Chip', width: 16, height: 16, order: 0 } } }], ['chip', { ...card, component: 'Chip' }]])), [1, {}, {}]);
   fs.rmSync(root, { recursive: true, force: true });
 }
 
 // not drawn: said, with no quality, and it takes no other component with it
 {
   const draw = (lib, { only } = {}) => { if (!only || only.has('chip')) throw new Error('Chip: no such part\nat x'); return { card: { sheet: clean, markup: '' } }; };
-  const each = drawnEach(library, {}, draw), st = staticOf(each, library);
+  const each = drawnEach(library, {}, draw), st = staticOf(each, library, facts);
   same('one that cannot be drawn is not judged, its reason kept, the other judged', [st.notJudged, st.quality, st.judged, st.met], [{ chip: 'Chip: no such part' }, { card: {} }, 1, 1]);
   ok('and the line says so', /1 of 1 judged/.test(staticLine('x', st)) && /not judged 1: chip \(Chip: no such part\)/.test(staticLine('x', st)), staticLine('x', st));
 }
@@ -106,6 +123,8 @@ ok('it is counted with the rest', judged(layer('  ds-card {\n    transition: opa
   same('the two are one, a component only one judged left out, and never met', [one.quality, one.rows, one.failing, one.met, one.judged, one.noStatic], [{ card: { 'css:outlineNone': 2 }, chip: { name: 1 } }, { name: 1, 'css:outlineNone': 2 }, ['card', 'chip'], 0, 2, 1]);
   const [line] = withBytes(qualityLines('x', one, at, sets), st);
   same('its line holds the bytes of the components it holds', [line.leg, line.sameSet, line.bytes], ['a11y', [], { card: { sheet: 10, markup: 5 }, chip: { sheet: 1, markup: 1 } }]);
+  const [gap] = withBytes(qualityLines('x', withStatic({ ...ax, failing: [], quality: { card: {}, chip: {} }, judged: 2 }, { ...st, quality: { card: {}, chip: {} }, notRun: { chip: ['svg:refused'], extra: ['svg:refused'] } }), at, sets), { ...st, notRun: { chip: ['svg:refused'], extra: ['svg:refused'] }, missing: { chip: ['pin-16.svg'] } });
+  same('what did not run on a component is on its line, and it is not met', [gap.notRun, gap.missing, line.notRun, withStatic({ ...ax, failing: [], quality: { card: {}, chip: {} }, judged: 2 }, { ...st, quality: { card: {}, chip: {} }, notRun: { chip: ['svg:refused'] } }).met], [{ chip: ['svg:refused'] }, { chip: ['pin-16.svg'] }, undefined, 1]);
   const [grown] = withBytes([line], { bytes: { card: { sheet: 999, markup: 5 }, chip: st.bytes.chip } });
   same('a sheet that grew is not worse; a finding more is', [qualityWorse(line.quality, grown.quality).worse, qualityWorse(line.quality, { ...line.quality, card: { 'css:outlineNone': 3 } }).worse], [{}, { card: { 'css:outlineNone': [2, 3] } }]);
 }
