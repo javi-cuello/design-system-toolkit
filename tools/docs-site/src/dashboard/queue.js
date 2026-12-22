@@ -1031,7 +1031,7 @@ export function queueStatus(text, tone) {
 /*
  * The line of a check that waits on Figma (report 27864c80: 362 s with only a spinner): the step's words, the time since
  * the press after them, and whom a Figma call of its own waits for once it has been out WAIT_SAY.
- *   const wait = queueWait("Verifying…");  wait.say("Checking 1 of 2…");  bridge.exec(code, ms, wait);  wait.end();
+ *   const line = queueWait("Verifying…");  line.say("Checking 1 of 2…");  bridge.exec(code, wait, line);  line.end();
  * Each wait has its own line, apart from the status, so a row saved or checked beside it erases neither. The time is
  * hidden from a screen reader, which hears each step's words once. `wait.id` goes with its calls to the service, and
  * `wait.call` is the one out now, both kept by api.exec.
@@ -1499,27 +1499,27 @@ const targetOf = (r) => componentOf(r.where);
  */
 const OWNER_CHECK = {
   // component -> what that check currently raises for it: candidates ({ key, text }), or plain texts where it has no keys.
-  "figma-components-audit": async (targets, rulesV, wait) => {
+  "figma-components-audit": async (targets, rulesV, line) => {
     const { audit, stages } = await api.scripts();
     if (!audit) throw new Error("The components audit script could not be loaded from the service.");
     const scan = await bridge.exec("const TARGETS = " + JSON.stringify(targets) + ";\n" +
                                    "const SCALES = " + JSON.stringify(rulesV.optionOrder) + ";\n" +
-                                   "const TOKENS = " + JSON.stringify(rulesV.tokens) + ";\n" + audit, gatherTimeout(stageById(stages, "components")), wait);
+                                   "const TOKENS = " + JSON.stringify(rulesV.tokens) + ";\n" + audit, gatherTimeout(stageById(stages, "components")), line);
     if (!scan || !scan.audited) throw new Error("The components audit ran in Figma but returned nothing to compare against.");
     if (scan.fileKey && ctx.libKey && scan.fileKey !== ctx.libKey)
       throw new Error("Figma answered from a different file than this library, so its result cannot clear these rows.");
     return candidatesBySet(scan.audited);
   },
-  "figma-foundations-audit": async (targets, rulesV, wait) => {
+  "figma-foundations-audit": async (targets, rulesV, line) => {
     const { foundations, stages } = await api.scripts();
     if (!foundations) throw new Error("The foundations audit script could not be loaded from the service.");
-    const out = await bridge.exec("const TOKENS = " + JSON.stringify(rulesV.tokens) + ";\n" + foundations, gatherTimeout(stageById(stages, "foundations")), wait);
+    const out = await bridge.exec("const TOKENS = " + JSON.stringify(rulesV.tokens) + ";\n" + foundations, gatherTimeout(stageById(stages, "foundations")), line);
     if (!out || !out.audited) throw new Error("The foundations audit ran in Figma but returned nothing to compare against.");
     if (out.fileKey && ctx.libKey && out.fileKey !== ctx.libKey)
       throw new Error("Figma answered from a different file than this library, so its result cannot clear these rows.");
     return candidatesBySet(out.audited);
   },
-  "component-validator": async (targets, rulesV, wait) => {
+  "component-validator": async (targets, rulesV, line) => {
     if (!rulesV.codeTarget) throw new Error("This project records no code target, so the validator has nothing to check against.");
     // The live file, by the snapshot plugin's headless walk — the same input
     // the audit stage gives the engine. A verify that read the stored
@@ -1527,7 +1527,7 @@ const OWNER_CHECK = {
     const { snapshot, stages } = await api.scripts();
     if (!snapshot) throw new Error("The service has no snapshot plugin to read the library with.");
     const T = rulesV.tokens || {};
-    const live = await bridge.exec("const PAGES = " + JSON.stringify(T.componentPages || "") + ";\nconst SECTION = " + JSON.stringify(T.sectionHeader || "") + ";\nconst EXCLUDE = " + JSON.stringify(T.excludeSections || []) + ";\n" + snapshot, gatherTimeout(stageById(stages, "validator")), wait);
+    const live = await bridge.exec("const PAGES = " + JSON.stringify(T.componentPages || "") + ";\nconst SECTION = " + JSON.stringify(T.sectionHeader || "") + ";\nconst EXCLUDE = " + JSON.stringify(T.excludeSections || []) + ";\n" + snapshot, gatherTimeout(stageById(stages, "validator")), line);
     if (!live || !Array.isArray(live.components)) throw new Error("The bridge answered, but not with the library's components.");
     if (live.fileKey && ctx.libKey && live.fileKey !== ctx.libKey)
       throw new Error("Figma answered from a different file than this library, so its result cannot clear these rows.");
@@ -1537,18 +1537,18 @@ const OWNER_CHECK = {
     for (const f of v.findings) (by[f.component] = by[f.component] || []).push({ key: f.key, text: f.class + " · " + f.layer + " · " + f.detail });
     return by;
   },
-  "figma-variable-audit": async (targets, rulesV, wait) => {
+  "figma-variable-audit": async (targets, rulesV, line) => {
     const { links, stages } = await api.scripts();
     const source = rulesV.sourceLibrary;
-    const ms = gatherTimeout(stageById(stages, "links"));
+    const wait = gatherTimeout(stageById(stages, "links"));
     if (!links) throw new Error("The variable audit script could not be loaded from the service.");
     if (!source) throw new Error("This project records no source library, so the variable audit cannot resolve its keys.");
-    const k = await api.exec("const MODE = \"keys\";\n" + links, ms, source, wait);
+    const k = await api.exec("const MODE = \"keys\";\n" + links, wait, source, line);
     // The source is shut: unchecked, not cleared — and which file it is matters.
     if (!k.ok) throw Object.assign(new Error("The source library isn\u2019t open in Figma, so its keys could not be read."), { code: "no_plugin" });
     const keys = k.result && k.result.result !== undefined ? k.result.result : k.result;
     if (!keys || !keys.variables) throw new Error("The source library returned no variables, so nothing can be resolved against it.");
-    const listed = await bridge.exec("const MODE = \"sets\";\nconst TOKENS = " + JSON.stringify(rulesV.tokens) + ";\n" + links, ms, wait);
+    const listed = await bridge.exec("const MODE = \"sets\";\nconst TOKENS = " + JSON.stringify(rulesV.tokens) + ";\n" + links, wait, line);
     if (!listed || !listed.sets) throw new Error("The library returned no variable sets to scan.");
     const want = new Set(targets.map((t) => t.toLowerCase()));
     const scope = listed.sets.filter((e) => want.has(String(e.name).toLowerCase())).map((e) => e.id);
@@ -1559,7 +1559,7 @@ const OWNER_CHECK = {
     const out = await bridge.exec("const MODE = \"scan\";\n" +
       "const KEYS = " + JSON.stringify({ variables: keys.variables, styles: keys.styles, published: listed.published || { variables: [], styles: [] } }) + ";\n" +
       "const SCOPE = " + JSON.stringify(scope) + ";\n" +
-      "const TOKENS = " + JSON.stringify(rulesV.tokens) + ";\n" + links, ms, wait);
+      "const TOKENS = " + JSON.stringify(rulesV.tokens) + ";\n" + links, wait, line);
     if (!out || !out.audited) throw new Error("The variable audit ran in Figma but returned nothing to compare against.");
     return candidatesBySet(out.audited);
   },
@@ -1572,7 +1572,7 @@ const OWNER_CHECK = {
  */
 const writesDescription = (r) => /^metadata\|/.test((r && r.key) || "");
 // component name -> what figma-component-descriptions' verify.js raises on its description, the CONFIG from the project's settings
-async function descriptionFaults(rules, wait) {
+async function descriptionFaults(rules, line) {
   const { descriptions, stages } = await api.scripts();
   if (!descriptions) throw new Error("The service did not return figma-component-descriptions' verify.js, so the description written cannot be checked.");
   const T = (rules && rules.tokens) || {};
@@ -1580,7 +1580,7 @@ async function descriptionFaults(rules, wait) {
                    headerName: null, headerBodyLayer: null, headings: [], requiredHeadings: [], forbiddenChars: [], compactTierExtra: [] };
   const body = descriptions.replace(/const CONFIG = \{[\s\S]*?\n\};/, () => "const CONFIG = " + JSON.stringify(config) + ";");
   if (body === descriptions) throw new Error("figma-component-descriptions' verify.js no longer opens with its CONFIG, so it cannot be set for this library.");
-  const v = await bridge.exec(body, gatherTimeout(stageById(stages, "components")), wait);
+  const v = await bridge.exec(body, gatherTimeout(stageById(stages, "components")), line);
   if (!v || typeof v.ok !== "number") throw new Error("figma-component-descriptions' verify.js ran in Figma but returned nothing to compare against.");
   const by = {};
   const add = (name, text) => (by[name] = by[name] || []).push(text);
@@ -1607,9 +1607,9 @@ const candidatesBySet = (audited) => {
  *          "shut" (Figma could not be reached); "failed" (the check could not
  *          run); "absent" (the component was outside what the check read)
  * Only "ran" is evidence either way: `null` is never a clear.
- * `wait` (queueWait), where the page shows one, is given each check's words as it starts, and its calls to Figma.
+ * `line` (queueWait), where the page shows one, is given each check's words as it starts, and its calls to Figma.
  */
-async function recheck(rows, rules, wait) {
+async function recheck(rows, rules, line) {
   const byOwner = {};
   for (const [id, r] of Object.entries(rows)) (byOwner[r.owner || OWNER] = byOwner[r.owner || OWNER] || []).push(id);
   const out = {}, plans = Object.entries(byOwner).map(([owner, ids]) => {
@@ -1631,8 +1631,8 @@ async function recheck(rows, rules, wait) {
     if (!run) failure = new Error("No check is registered for " + ownerLabel(owner) + " here, so nothing can re-run these.");
     else if (!targets.length) failure = new Error("These rows name no component to re-read.");
     else {
-      if (wait) wait.say("Checking " + (running.length > 1 ? (running.indexOf(p) + 1) + " of " + running.length + ": " : "") + ownerLabel(owner) + " on " + (targets.length === 1 ? targets[0] : targets.length + " components") + "\u2026");
-      try { found = await run(targets, rules, wait); } catch (e) { failure = e || new Error("The check failed."); }
+      if (line) line.say("Checking " + (running.length > 1 ? (running.indexOf(p) + 1) + " of " + running.length + ": " : "") + ownerLabel(owner) + " on " + (targets.length === 1 ? targets[0] : targets.length + " components") + "\u2026");
+      try { found = await run(targets, rules, line); } catch (e) { failure = e || new Error("The check failed."); }
     }
     for (const id of rest) {
       // `bridge.exec` tells "the library isn't open in Figma" from every other failure: three causes, three answers
@@ -1654,9 +1654,9 @@ async function recheck(rows, rules, wait) {
   // A description the audit no longer raises is read by the descriptions skill's check as well, once for them all.
   const written = Object.keys(out).filter((id) => out[id].still === false && writesDescription(rows[id]));
   if (written.length) {
-    if (wait) wait.say("Checking the descriptions written\u2026");
+    if (line) line.say("Checking the descriptions written\u2026");
     let faults = null, failure = null;
-    try { faults = await descriptionFaults(rules, wait); } catch (e) { failure = e || new Error("The check failed."); }
+    try { faults = await descriptionFaults(rules, line); } catch (e) { failure = e || new Error("The check failed."); }
     for (const id of written) {
       if (!faults) { out[id] = { still: null, hits: [], reach: failure && failure.code === "no_plugin" ? "shut" : "failed", why: failure && failure.message ? sentence(failure.message) : "" }; continue; }
       const hits = (faults[targetOf(rows[id])] || []).map((x) => "the description " + x);
@@ -1745,15 +1745,15 @@ async function verifyTicked() {
   // Every ticked row not checked since its last change; a row's own Verify (verifyRow) re-checks one, ticked or not.
   const ids = unverifiedRows();
   if (!ids.length) return queueStatus("No row marked done is waiting to be verified.");
-  const wait = queueWait("Verifying " + ids.length + " row" + (ids.length === 1 ? "" : "s") + " marked done\u2026");
+  const line = queueWait("Verifying " + ids.length + " row" + (ids.length === 1 ? "" : "s") + " marked done\u2026");
   // what was written, for a run that stops part-way: its words never say nothing was stamped over rows that were
   let stamped = 0, reproducing = 0;
   try {
     const rulesV = await contextRules();
     // Each owner's check is re-run once over its rows (recheck).
     const rows = Object.fromEntries(ids.map((id) => [id, Object.assign({}, state[id])]));
-    const checked = await recheck(rows, rulesV, wait);
-    wait.say("Saving what the checks said\u2026");
+    const checked = await recheck(rows, rulesV, line);
+    line.say("Saving what the checks said\u2026");
     const now = new Date().toISOString();
     let cleared = 0, unchecked = 0, noted = 0, needsAudit = 0, bridgeShut = 0, unsaved = 0;
     const unknown = [], whyUnsaved = new Set();
@@ -1796,7 +1796,7 @@ async function verifyTicked() {
     const stuck = unchecked - needsAudit - bridgeShut;
     if (stuck) parts.push(stuck + " not re-checked" + (unknown.length ? " (" + [...new Set(unknown)].join(", ") + ")" : ""));
     if (unsaved) parts.push(unsaved + " checked but not saved");
-    wait.end();
+    line.end();
     queueStatus(parts.join(", ") + ".", reproducing || unchecked || unsaved ? "warn" : null);
     // The headline says what happened, and "0 of 1 verified" does not when
     // nothing could run: it reads as a verdict on the rows rather than as a
@@ -1818,7 +1818,7 @@ async function verifyTicked() {
           + (unsaved ? unsaved + " " + (unsaved === 1 ? "was" : "were") + " re-checked, but the service did not save the verdict, so " + (unsaved === 1 ? "it keeps" : "they keep") + " your tick. " + [...whyUnsaved].join(" ") : ""),
         linkText: "See the queue \u2192", onLink: showCleared });
   } catch (e) {
-    wait.end();
+    line.end();
     queueStatus("Couldn't check: " + (e && e.message ? e.message : "unknown"), "warn");
     if (stamped && stamped === ids.length) return toast(reproducing ? "Checked; the page did not refresh" : "Verified; the page did not refresh", "warn", { detail: sentence(e && e.message ? e.message : "unknown") + " Every row was stamped" + (reproducing ? ", " + reproducing + " still reproducing" : "") + "; reload to see them." });
     toast(stamped ? "Verification stopped part-way" : "Verification did not run", "error",
@@ -1843,10 +1843,10 @@ async function verifyRow(id) {
   if (ctx.running) return rowMessage(id, "An audit is running. Press Verify again once it has finished.");
   const done = busy(btn);
   const label = ownerLabel(r.owner || OWNER, r.target), t = targetOf(r);
-  const wait = queueWait("Re-running " + label + "\u2019s check on " + t + "\u2026");
+  const line = queueWait("Re-running " + label + "\u2019s check on " + t + "\u2026");
   try {
-    const v = (await recheck({ [id]: Object.assign({}, r) }, await contextRules(), wait))[id];
-    wait.end();
+    const v = (await recheck({ [id]: Object.assign({}, r) }, await contextRules(), line))[id];
+    line.end();
     if (v.reach !== "ran") {
       const why = v.reach === "shut" ? (v.why ? v.why + " " : "") + "Open the library in Figma with the Desktop Bridge plugin running, then press Verify again."
         : v.reach === "absent" ? label + "\u2019s check did not reach " + t + " in this file."
@@ -1869,7 +1869,7 @@ async function verifyRow(id) {
     }
     await pullRecord().catch(() => {});
   } catch (e) {
-    wait.end();
+    line.end();
     rowMessage(id, "Not verified \u2014 " + sentence((e && e.message) || "unknown") + " The row is unchanged.");
     queueStatus("Not verified: " + t + ".", "warn");
   } finally { done(); }

@@ -261,7 +261,7 @@ ok('recheck runs each owner\'s check once over its rows\' components', JSON.stri
   const after = wait.call; await assert.rejects(E.exec('x', 1, 'L', wait));
   ok('a call to Figma carries its wait\'s id, and is what the wait is on until it answers or fails', bodies[0].by === 'w1' && during === 'L' && after === null && wait.call === null, JSON.stringify(bodies));
   const checks = queue.slice(queue.indexOf('const OWNER_CHECK = {'), queue.indexOf('const candidatesBySet'));
-  ok('…every check a Verify runs hands its wait to each Figma call', (checks.match(/(api|bridge)\.exec\(/g) || []).length === 7 && (checks.match(/, wait\);/g) || []).length === 7);
+  ok('…every check a Verify runs hands its waiting line to each Figma call', (checks.match(/(api|bridge)\.exec\(/g) || []).length === 7 && (checks.match(/, line\);/g) || []).length === 7);
 }
 // a Verify that throws ends its wait: no clock runs on over its result
 {
