@@ -6,7 +6,8 @@ import { createHash } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { contracts } from './official.mjs';
-import { drawSettings, drawingKey, drawRoute } from './to-figma.mjs';
+import { drawSettings, drawingKey, drawRoute, unpackWalked } from './to-figma.mjs';
+import { nodesStand } from './rest-read.mjs';
 import { libraryOf } from '../parity/project.mjs';
 import { withProjectIcons, ownIconFiles } from './to-markup.mjs';
 import { contractLibrary } from './layers.mjs';
@@ -17,7 +18,7 @@ import { facesOf } from './faces.mjs';
 import { autoLinedLibrary } from './line-box.mjs';
 import { byCodePoint } from '../shared/output.mjs';
 import { readerCode as fromCodeReader, cacheStatsOf } from './from-code.mjs';
-import { readTaken, readingKeysNow, withReadings } from './eval-causes.mjs';
+import { readTaken, noteTimes, readingKeysNow, withReadings } from './eval-causes.mjs';
 import { walkVersion, libraryBehind, figmaStale, measure, isStrict, isSameApartFromGaps, isSame, isSameApartFromForeign, isSameApartFromLibrary, rowKinds } from './eval-compare.mjs';
 import { ledgerSets, librarySets } from './eval-report.mjs';
 const req = createRequire(import.meta.url);
@@ -92,6 +93,32 @@ export function publishedMoved(was, now) {
     if (was[f] !== v.id) return `library file ${f} was published since (${was[f]}, now ${v.id})`;
   }
   return null;
+}
+
+/* The id of the set a stored reading was walked from, in the file it was drawn into, or null where it kept no walk. */
+export const drawnSetOf = (back) => { try { return (back && back.walked && unpackWalked(back.walked).id) || null; } catch { return null; } };
+const setsOf = (where, folders) => folders.map((f) => { try { return drawnSetOf(JSON.parse(fs.readFileSync(path.join(where.projectDir, 'round-trip', `${f}.roundtrip.json`), 'utf8'))); } catch { return null; } }).filter(Boolean);
+const tokenOf = (where) => req('../snapshot/version.cjs').tokenFor(where.repo, {});
+/* Whether the drawings recorded in the file `into` are still there, read once per run (nodesStand's answer) for the
+   components asked for (all where `only` is empty): what draw() keeps by. No recorded drawing, no request. */
+export async function scratchNow(where, into, only = [], { token = tokenOf(where), read = nodesStand } = {}) {
+  const taken = readTaken(where.projectDir).figma || {};
+  const ids = setsOf(where, Object.keys(taken).filter((f) => taken[f].into === into && (!only.length || only.includes(f))));
+  return ids.length ? read({ fileKey: into, token, ids }) : { stands: {}, version: null };
+}
+/* The file's version once its saved copy holds every set this run drew (`folders`), noted for the next run to compare
+   (the machine's times file: a version moves at every run, so the project's folder never holds it). → why it was not
+   noted, or null. The copy trails a drawing by seconds; the wait is readOverRest's, for the same copy. */
+export async function noteScratch(where, into, folders, { token = tokenOf(where), read = nodesStand, within = 90000, every = 6000, sleep = (ms) => new Promise((ok) => setTimeout(ok, ms)) } = {}) {
+  const ids = setsOf(where, folders);
+  if (!ids.length) return null;
+  for (const end = Date.now() + within; ; await sleep(every)) {
+    const r = await read({ fileKey: into, token, ids });
+    if (r.why) return r.why;
+    if (!r.version) return 'Figma\'s answer names no version';
+    if (Object.values(r.stands).every(Boolean)) { noteTimes(where.projectDir, 'files', into, { version: r.version }); return null; }
+    if (Date.now() >= end) return `Figma's saved copy did not hold every drawing after ${Math.round(within / 1000)} s`;
+  }
 }
 
 /* The reader's own code: every file a self reading runs through (from-code.mjs and what it imports), but to-markup's and

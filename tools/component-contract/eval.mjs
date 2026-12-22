@@ -79,7 +79,7 @@ import { mechanisms, nearest, stageCauses, PHASE_DETAIL_MAX, phaseLines, guardLa
 import { staleContracts, rewriteHint, panelNames, unknownNames, withPlaced, staleTokens, behindRefusal, walkVersion, measure, reportScope, counts } from './eval-compare.mjs';
 import { pickPanel, ledgerSets, librarySets, figmaRoundLines, drawLedger, figmaBase, roundSaid, report, accessibilityOf, accessibilityLine, diff, scoped, causesOf, staleOf, acceptOutcome, setLines, checkOutcome } from './eval-report.mjs';
 import { drawScreens, draw } from './eval-draw.mjs';
-import { answer, publishedNow, figmaStaleToday, standing, staleToday, figmaToday, precheckRefusals, todayBuilt } from './eval-today.mjs';
+import { answer, publishedNow, scratchNow, noteScratch, figmaStaleToday, standing, staleToday, figmaToday, precheckRefusals, todayBuilt } from './eval-today.mjs';
 import { rankReadings, drawTargets, adoptAll, serviceForDraw, startService, claimedPorts, PROJECTS_USAGE, openLog, asyncStepRunner, exitOnSignals, drawAll, projectsOptions, runAll, stepRunner, heldOutRefused, holdsLock, shortRead, routeTaken, cloudFallBack, roundsFile, toolkitCommit, REFRESH_LEGS, refresh, readSelf, readTwice, uncheckedLegs, reportRound, mutateVerdict } from './eval-legs.mjs';
 const req = createRequire(import.meta.url);
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -541,22 +541,28 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     }
   }
   if (into) {
-    const t0 = Date.now(), drawnNow = new Set(), undrawn = new Map();
+    const t0 = Date.now(), drawnNow = new Set(), redrawn = new Set(), undrawn = new Map();
     // (each library's last publish, read once for the run: a drawing made at another is never kept, publishedMoved)
     const published = await publishedNow(where, label);
+    // (and whether what would be kept still stands in the file drawn into, scratchNow)
+    const scratch = keepUnchanged ? await scratchNow(where, into, argv) : null;
     // (a draw that throws still clears what it kept and stops its session, below, before the error goes on)
-    let thrown = null; const codeBefore = process.exitCode;
+    let thrown = null, ended = null; const codeBefore = process.exitCode;
     try {
       // (an import unanswered on its retry too, the cloud able to reach the file: the run drawn again through the cloud,
       // whole, as chooseRoute sent it before the probe passed such a bridge; each reading on one route, routeMoved)
-      if (draw(where, label, into, argv, { keepUnchanged, published, drawnNow, undrawn, fallBack }) === 'cloud') {
+      const given = { keepUnchanged, published, scratch, drawnNow, redrawn, undrawn };
+      ended = draw(where, label, into, argv, { ...given, fallBack });
+      if (ended === 'cloud') {
         const taken = routeTaken({ route: 'cloud', said: "drawn through Figma's cloud instead, the backup (a reading the bridge drew is stale on this route, routeMoved, so it is drawn again)" }, { legs: holdsLock({ into, self, second, browser, refreshing, route: 'cloud' }) });
         console.log(taken.say);
         await lockFor(taken);
         broker = fallBroker; fallBroker = null; process.env.TOOLKIT_CLOUD_BROKER = String(broker.port);
         console.log(`drawing through Figma's cloud (one session for the run, port ${broker.port})`);
         drawnNow.clear(); undrawn.clear(); process.exitCode = codeBefore; // (the bridge pass's failures are drawn again here, so only this pass's own count)
-        draw(where, label, into, argv, { keepUnchanged, published, drawnNow, undrawn });
+        // (the first pass said what the file's version told, and stopped had it kept anything unread: what this one keeps
+        // beyond that pass was drawn by it)
+        ended = draw(where, label, into, argv, { ...given, scratch: scratch && { stands: scratch.stands || {} } });
       }
     } catch (e) { thrown = e; }
     if (fallBroker) { fallBroker.stop(); fallBroker = null; }
@@ -574,6 +580,9 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
       broker.stop();
     }
     if (thrown) throw thrown;
+    // (nothing drawn and nothing read: no round to record)
+    if (ended === 'unread') process.exit(1);
+    { const why = await noteScratch(where, into, [...redrawn]); if (why) console.log(`${into}: its version after this run's draws not noted (${why})`); }
     // the leg's count as the run leaves it, a ledger line with the toolkit's commit (figmaRoundLines), so a fall between two
     // draws is bisected by commit; measured on the Figma leg's own inputs alone, as the report reads them (figmaToday)
     // (the held-out set measured apart: its own line, `set: held-out`, its counts alone, no component named in it; each

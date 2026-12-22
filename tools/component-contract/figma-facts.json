@@ -962,6 +962,13 @@
       "on": "2026-12-22"
     },
     {
+      "id": "rest-nodes-null-when-absent",
+      "fact": "GET /v1/files/:key/nodes answers null in its `nodes` map for an id the file does not hold, and carries the file's `version` beside it.",
+      "status": "checked",
+      "source": "https://developers.figma.com/docs/rest-api/file-endpoints/, GET file nodes: \"the nodes map may contain values that are null. This may be due to the node id not existing within the specified file\"; \"The name, lastModified, thumbnailUrl, editorType, and version attributes are all metadata of the specified file\"",
+      "on": "2026-12-22"
+    },
+    {
       "id": "rest-branch-names-its-main-file",
       "fact": "GET /v1/files/:key answers a branch's key with `mainFileKey`, its main file's key, only when asked with `branch_data=true` (default false).",
       "status": "checked",
