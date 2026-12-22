@@ -1,6 +1,6 @@
 # Toolkit check
 
-The checks that keep the toolkit itself honest. They make sure the standards stay consistent and every rule's check exists. They make sure no project writes again a job the toolkit owns, and that every folder has a README. They also make sure nothing is left uncommitted or unanswered at the end of a piece of work. The commands `bin/check` and `bin/closing` run them.
+The checks that keep the toolkit itself honest. They make sure the standards stay consistent and every rule's check exists. No project writes again a job the toolkit owns, and every folder has a README. Nothing is left uncommitted or unanswered at the end of a piece of work. The commands `bin/check` and `bin/closing` run them.
 
 ## Use
 
@@ -17,9 +17,9 @@ bin/closing                                            # what is open across the
 |---|---|
 | `check-standards.mjs` | Every rule names a check that exists, every citation resolves, every setting is registered ([toolkit-standard](../../standards/toolkit-standard.md) §C). |
 | `rules.mjs`, `strip.mjs`, `settings-allowlist.json` | What `check-standards.mjs` reads rules, code and accepted literals through. |
-| `check-parallel.mjs` | Runs `bin/check`'s steps a few at a time, the longest by its last run first, and keeps apart steps that share a resource. The output reads as a serial run's. A step past 30 min is killed and named red; each step is told when it began and its ceiling. Its flags, --workers, --limit, --durations and --state, are explained in the header of the file. |
+| `check-parallel.mjs` | Runs `bin/check`'s steps a few at a time, the longest by its last run first, and keeps apart steps that share a resource. The output reads as a serial run's. A step past 30 min is killed and named red; each step is told when it began and its ceiling. Its flags, --workers, --limit, --durations and --state, are explained in its header. |
 | `ceiling.mjs` | A step's ceiling, and `stepLeftMs()`: how much of it is left, so a long part of a step skips before the kill. |
-| `project-red.mjs` | Judges a red in a step that reads a project's own data. It compares the red with the record main's own run left with `--record`, kept 14 days in `~/.toolkit/project-red`. With no record, main's toolkit runs the step again. The same red is the project's own, a warning. Anything else blocks. |
+| `project-red.mjs` | Judges a red in a step that reads a project's own data. It compares the red with the record main's own run left with `--record`, kept 14 days in `~/.toolkit/project-red`. With no record, main's toolkit runs the step again. The same red is the project's own, a warning; another blocks. |
 | `check-runs.mjs` | Every assertion a skill's `tests/cases.md` says it runs still exists in the test it names. |
 | `owned-check.mjs` + `owned.json` | Fails a repo that writes again a job the toolkit owns, instead of calling the toolkit. |
 | `principles.mjs` | The principles' parts and numbers (§D 0). `--check` compares by item with main's, bar §C clause D's trade. |
@@ -42,9 +42,9 @@ bin/closing                                            # what is open across the
 | `closing.mjs` | The end-of-work pass (§D 13). `--queue` prints, as JSON, what was left for later since the last periodic review. Its slow reads (each project's gate plan, main's CI) start together, for the hook's 20 s. Other machines' `wip/*` branches it says from the daily review's list, never reading origin. Its `plansOwed` names what plans owe (§D 28): an owner, an estimate per stage, a done plan's removal. |
 | `route-callers.mjs` | The places that read the route to Figma themselves instead of asking `tools/shared/figma-route.mjs` (report 4067e459's R3 measure); exit 1 while any is left. |
 | `multigrep.mjs` | Which tracked files name which fixed strings, all needles in one pass. It says what `git grep -l -F` says for each; `closing.mjs` asks it which deleted files are still named. |
-| `review-run.mjs` | The periodic review run without the maintainer (§D 11), behind `bin/review`. Each daily start first runs `bin/status --machines` under its lock. It keeps the list for the closing pass and notifies a new `wip/*` branch. |
+| `review-run.mjs` | The periodic review run without the maintainer (§D 11), behind `bin/review`. Each daily start first runs `bin/status --machines` under its lock. It keeps the list for closing and notifies a new `wip/*` branch. |
 | `route-probe.mjs` | Which skill a request reaches (`review.md` point 22). |
-| `test-separation.mjs` | Runs every gate path that reads a project's data on broken stand-in projects. With `--map` it prints what each path does today. With `--live` it checks that a land reads only the frozen copies. With `--privacy` it checks offline-figma's trailers, not its other lines, the reading gate's output and the freeze's line for private labels. Any other argument is refused. |
+| `test-separation.mjs` | Runs every gate path that reads a project's data on broken stand-in projects. With `--map` it prints what each path does today. With `--live` it checks that a land reads only the frozen copies. With `--privacy` it checks offline-figma's trailers, not its other lines, the reading gate's output and the freeze's line for private labels. |
 | `test-*.mjs` | Each script's tests, and a few checks of their own, such as `test-missing-input.mjs`, `test-sandbox-paste.mjs`, `test-content-is-data.mjs`, `test-dependabot.mjs` and `test-paste-hash.mjs`. |
 
 [REFERENCE.md](REFERENCE.md) says what each file does in full, with its test seams and exceptions.
