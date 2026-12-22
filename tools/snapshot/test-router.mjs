@@ -1231,6 +1231,25 @@ test('a page marker is read anywhere before the name, the leftmost winning', () 
   assert.equal(contract.status('Tabs ❖', m), null);
 });
 
+test('what a run left unrecorded is stored beside its own file and said, and goes when a later run records it, a library or a screens file', async () => {
+  const { createRequire } = await import('node:module');
+  const store = createRequire(import.meta.url)('./store.cjs');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'unstated-'));
+  const P = store.paths(dir);
+  const take = (id, unrecorded) => { const p = lib(id); if (unrecorded) p.tokens._meta.unrecorded = unrecorded; return store.writeLibrary(p, P, { ids: [id] }); };
+  const counted = () => Object.fromEntries(Object.entries(JSON.parse(fs.readFileSync(P.tokens, 'utf8'))._meta.sources).map(([k, v]) => [k, v.unstated && v.unstated.gaps.map((g) => g.at)]));
+  const said = take('A', ['Icon.strokeCap']);
+  assert.match(said.lines.find((l) => l.label === 'not recorded').text, /^1 fact.*Icon\.strokeCap/, 'said in the run');
+  assert.ok(!take('B').lines.some((l) => l.label === 'not recorded'), 'a whole reading says nothing');
+  assert.deepEqual(counted(), { A: ['Icon.strokeCap'], B: undefined }, 'each file keeps its own count');
+  take('A');
+  assert.deepEqual(counted(), { A: undefined, B: undefined }, 'a later run that records it clears it');
+  const post = (unrecorded) => { const p = scr('S'); if (unrecorded) p._meta.unrecorded = unrecorded; store.writeScreens(p, P); return JSON.parse(fs.readFileSync(P.index, 'utf8')).screens.S.unstated; };
+  assert.deepEqual(post(['Row.blur']).gaps.map((g) => g.at), ['Row.blur'], 'a screens file, in the index');
+  assert.equal(post(), undefined, 'and cleared too');
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
 test('screens: addressed by section, page and name without its prefix or numbers; the prefix is the section; a name the taxonomy refuses, or two frames on one folder or one number, refuse the snapshot; a renamed frame moves; a frame no longer ready stays', async () => {
   const { createRequire } = await import('node:module');
   const store = createRequire(import.meta.url)('./store.cjs');

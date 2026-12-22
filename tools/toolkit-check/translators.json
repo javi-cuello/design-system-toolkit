@@ -10,10 +10,6 @@
       "count": "the contract's `unstated`: { gaps, assisted }",
       "gapTests": {
         "design": "tools/component-contract/test-contract.mjs#a text property's default the walk does not record is left unwritten and said as a gap, never the words its layer holds in the default variant, and never a key a variant is chosen by"
-      },
-      "owed": {
-        "assists": "the `flip-pairing` kind still assists: a gap, or a fact the design states",
-        "invents": "a boolean no tree was flipped for is written `default: false`, with no gap"
       }
     },
     {
@@ -102,13 +98,10 @@
         "contract",
         "design"
       ],
-      "count": null,
-      "gapTests": {},
-      "owed": {
-        "count": "a count of facts a row leaves out (a component with no contract is named already)",
-        "contract": "a test that a missing fact is a gap",
-        "design": "a test that an axis whose options the stored spec lacks is a gap",
-        "invents": "a boolean with no default is shown \"False (default)\", and its default given to the docs site as the word \"undefined\"; an axis with no recorded options is given False, True"
+      "count": "each component's `unstated` beside its rows, and a line per gap on stderr",
+      "gapTests": {
+        "contract": "tools/component-contract/test-contract-rows.mjs#a boolean whose default the contract does not record marks neither value as the default",
+        "design": "tools/component-contract/test-contract-rows.mjs#an axis whose options neither the contract nor the stored spec records lists none, never False and True"
       }
     },
     {
@@ -118,12 +111,9 @@
       "sources": [
         "design"
       ],
-      "count": "the reading's `unmeasured` list",
+      "count": "the reading's `unstated`: { gaps, assisted }, a gap per `unmeasured` line",
       "gapTests": {
         "design": "tools/component-contract/test-rest-walk.mjs#a component placed from another file by key is no node here: it throws, and the reading says it"
-      },
-      "owed": {
-        "shape": "the count in the one shape (`unstated`)"
       }
     },
     {
@@ -133,12 +123,9 @@
       "sources": [
         "design"
       ],
-      "count": null,
+      "count": "the stored snapshot's `unstated`, per file (tools/snapshot/payload.cjs unstatedOf)",
       "gapTests": {
         "design": "plugins/design-system-snapshot/tests/test-walk.mjs#…an Auto line height nothing measures or bounds is recorded unmeasured, with no number guessed"
-      },
-      "owed": {
-        "count": "a count of the facts left unrecorded, in the snapshot"
       }
     },
     {

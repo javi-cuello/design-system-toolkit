@@ -161,4 +161,19 @@ function screens(p) {
   return errors;
 }
 
-module.exports = { SCHEMA_VERSION, DRAWING_PAGE, drawnPage, tokens, component, library, screens };
+/* What the walk left unrecorded or read off a name, a library's or a screens file's, in the one shape a translator's
+   count takes (toolkit-standard §D 15), or null where it left nothing: worked out here, from the lists every run sends,
+   so a run of the plugin, one through the bridge and a kept payload posted again are counted alike. A lookup Figma left
+   unanswered is no gap here: the store refuses that payload whole. The plugin sends 40 `unrecorded` at most. */
+function unstatedOf(p) {
+  const meta = (p.tokens && p.tokens._meta) || p._meta || {};
+  const gaps = [
+    ...(meta.unrecorded || []).map((at) => ({ at, kind: 'unrecorded', why: 'Figma draws this property and the walk has no key for it' })),
+    ...((p.tokens && p.tokens.textStyles) || []).filter((s) => s.lineHeight === null).map((s) => ({ at: s.name, kind: 'line-height', why: 'an Auto line height nothing in the file measures' })),
+    ...(p.unreadable || []).map((x) => ({ at: x.page ? `${x.page} / ${x.name}` : x.name, kind: 'unreadable', why: x.reason })),
+  ];
+  const named = meta.guessed || [];
+  return gaps.length || named.length ? { gaps, assisted: named.length ? { 'by-name': [...named] } : {} } : null;
+}
+
+module.exports = { SCHEMA_VERSION, DRAWING_PAGE, drawnPage, unstatedOf, tokens, component, library, screens };

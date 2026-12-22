@@ -80,3 +80,17 @@ test('a layer whose visibility a boolean variable binds (plugin 0.95.0, bindings
   assert.deepStrictEqual(payload.component(c), []);
   assert.deepStrictEqual(payload.component({ ...c, default: c.variants[0], variants: [{ name: 'Size=md', delta: {} }] }), []);
 });
+
+test('what a walk left unrecorded, unmeasured, unread or read off a name is counted in one shape; a whole reading counts none (toolkit-standard §D 15)', () => {
+  assert.equal(payload.unstatedOf(library()), null);
+  const p = library();
+  p.tokens._meta.unrecorded = ['Icon.strokeCap'];
+  p.tokens._meta.guessed = ['pages.icons: Icons taken by its name'];
+  Object.assign(p.tokens.textStyles[0], { lineHeight: null, lineHeightSource: 'unmeasured' });
+  p.unreadable = [{ name: 'Tabs', page: 'Nav', reason: 'conflicting variant names' }];
+  const u = payload.unstatedOf(p);
+  assert.deepStrictEqual(u.gaps.map((g) => [g.at, g.kind]), [['Icon.strokeCap', 'unrecorded'], [p.tokens.textStyles[0].name, 'line-height'], ['Nav / Tabs', 'unreadable']]);
+  assert.ok(u.gaps.every((g) => g.why));
+  assert.deepStrictEqual(u.assisted, { 'by-name': ['pages.icons: Icons taken by its name'] });
+  assert.deepStrictEqual(payload.unstatedOf({ _meta: { unrecorded: ['Row.blur'] }, screens: [] }), { gaps: [{ at: 'Row.blur', kind: 'unrecorded', why: 'Figma draws this property and the walk has no key for it' }], assisted: {} });
+});

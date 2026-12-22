@@ -1630,6 +1630,12 @@ function writeLibrary(p, P, { now = new Date(), platform = null, version, atOrAf
   // Each file's own release beside its entry: a project routes several library
   // files, and the top-level stamp is only the last writer's (deliver.cjs pinned).
   if (m.sources && m.sources[fileRef]) m.sources[fileRef].version = version || null;
+  // What this run left unrecorded, in the one shape, beside the file it was read from (payload.cjs unstatedOf). Its
+  // unreadable sets and names read are said on their own lines; the rest is said here.
+  const unstated = payload.unstatedOf(p);
+  if (unstated && m.sources && m.sources[fileRef]) m.sources[fileRef].unstated = unstated;
+  const silent = unstated ? unstated.gaps.filter((g) => g.kind !== 'unreadable') : [];
+  if (silent.length) say('not recorded', `${silent.length} fact(s) Figma holds and the snapshot does not: ${silent.slice(0, 8).map((g) => g.at).join(', ')}${silent.length > 8 ? ' …' : ''}`, silent.map((g) => `${g.at} — ${g.why}`));
   // The file's newest version as this snapshot arrived (deliver.cjs): the snapshot is at or after it, so a reader of
   // Figma's REST API reads the file there. Kept while nothing moved, as `at` is; absent from older snapshots.
   if (m.sources && m.sources[fileRef] && atOrAfter && !m.sources[fileRef].atOrAfter) m.sources[fileRef].atOrAfter = { id: atOrAfter.id, at: atOrAfter.at };
@@ -2013,6 +2019,8 @@ function writeScreens(p, P, { now = new Date(), version, states = [], ids: route
   // (each layer's place among its parent's children left out, as screenChanges leaves it: it moves the release with nothing drawn changed)
   const hash = hashOf(JSON.stringify(ready.map((s) => [s.page, s.frame, s.tree]), (k, v) => (k === 'index' && typeof v === 'number' ? undefined : v)));
   Object.assign(meta, { file: p._meta.file || null, snapshotAt: meta.hash === hash ? meta.snapshotAt : now.toISOString(), hash, version: version || null });
+  const unstated = payload.unstatedOf(p);
+  if (unstated) meta.unstated = unstated; else delete meta.unstated;
   writeIfChanged(P.index, text(withAudit(index, audit)));
 
   say('ready', `${ready.length} of ${p.screens.length} frames marked ready for dev${images ? `, ${images} exported as images` : ''}`);
