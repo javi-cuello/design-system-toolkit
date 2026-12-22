@@ -164,6 +164,7 @@ ok('the Kind menu: a plain kind keeps what fits; a code-only kind is code only, 
   assert.equal(asBool.type, 'boolean');
   assert.equal(asBool.default, false, 'a prop turned into an on/off starts as a new one does, whatever its old default was');
   assert.equal(applyKind(draft({ name: 'Busy', type: 'boolean' }), by('boolean')).default, null, 'an on/off whose default is not recorded stays so');
+  assert.equal(applyKind({ ...named, default: null }, by('enum')).default, null, 'and so for options');
   assert.equal(asBool.role, undefined, 'interaction states are an enum\'s, gone with it');
   assert.equal(asBool.uid, named.uid, 'the same prop, not a new one');
   const asEvent = applyKind({ ...named, only: 'both' }, by('event'));
@@ -241,6 +242,8 @@ ok('a default the contract could not say leaves its list once it is given, and s
   assert.deepEqual(saved((ds) => ds), ['props.busy.default', 'props.open.default', 'icon.content']);
   assert.deepEqual(saved((ds) => ds.map((d) => (d.name === 'Busy' ? { ...d, default: false } : { ...d, name: 'Shown', figma: 'Shown' }))), ['props.shown.default', 'icon.content']);
   assert.deepEqual(saved((ds) => ds.filter((d) => d.name !== 'Busy')), ['props.open.default', 'icon.content']);
+  assert.deepEqual(saved((ds) => ds.filter((d) => d.name !== 'Open').map((d) => ({ ...d, name: 'Open', figma: 'Open' }))), ['props.open.default', 'icon.content'], 'a prop that takes a removed one\'s name brings its own gap, once');
+  assert.deepEqual(saved((ds) => ds.map((d) => (d.name === 'Busy' ? applyKind(d, blocks().find((b) => b.id === 'event')) : d))), ['props.open.default', 'icon.content'], 'an event has no default to miss');
   const one = fromContract({ ...c, unstated: { gaps: [gap('props.busy.default', 'boolean-default')], assisted: {} } });
   assert.equal('unstated' in toContract('B', one.drafts.map((d) => ({ ...d, default: true })), one.base), false, 'nothing left unsaid, no list');
 });

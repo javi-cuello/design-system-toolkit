@@ -84,8 +84,8 @@ export function applyKind(d, block) {
     if (CODE_ONLY.has(p.type)) out.only = 'code';
     else if (CODE_ONLY.has(d.type)) out.only = 'both';
     if (p.type === 'enum' && !d.values.length) { out.values = p.values; out.default = p.default; }
-    else if (p.type === 'enum') out.default = d.values.includes(d.default) ? d.default : d.values[0];
-    else if (p.type === 'boolean') out.default = d.type === 'boolean' ? d.default : p.default;   // (a default not recorded stays so)
+    else if (p.type === 'enum') out.default = d.values.includes(d.default) || (d.type === 'enum' && d.default == null) ? d.default : d.values[0];   // (a default not recorded stays so)
+    else if (p.type === 'boolean') out.default = d.type === 'boolean' ? d.default : p.default;
     else out.default = null;
     if (p.type !== 'boolean') out.axis = false;
     delete out.role; delete out.pointer;
@@ -232,8 +232,13 @@ export function toContract(component, drafts, base = {}, parts = null) {
   }
   // a default given here is no longer one the contract could not say; a prop removed has none to miss
   if (rest.unstated && Array.isArray(rest.unstated.gaps)) {
-    const gaps = rest.unstated.gaps.map((g) => { const at = /^props\.(.+)\.default$/.exec(g.at); return at ? { g: { ...g, at: `props.${key.get(at[1]) || at[1]}.default` }, prop: props[key.get(at[1]) || at[1]] || null } : { g }; })
-      .filter((x) => x.prop === undefined || (x.prop && x.prop.default === undefined)).map((x) => x.g);
+    // (found by the key it was read under: another prop may have taken its name since)
+    const gaps = rest.unstated.gaps.flatMap((g) => {
+      const at = /^props\.(.+)\.default$/.exec(g.at);
+      if (!at) return [g];
+      const d = drafts.find((x) => x.was === at[1]), k = d && propKey(drafts, d), p = k && props[k];
+      return p && p.default === undefined && (g.kind !== 'boolean-default' || p.type === 'boolean') ? [{ ...g, at: `props.${k}.default` }] : [];
+    });
     if (gaps.length || Object.keys(rest.unstated.assisted || {}).length) rest.unstated = { ...rest.unstated, gaps }; else delete rest.unstated;
   }
   // a new contract says it has no variants and no invalid combinations yet; one opened keeps what it had

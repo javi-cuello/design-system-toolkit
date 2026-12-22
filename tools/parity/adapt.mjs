@@ -41,6 +41,10 @@ const { strokeEffect, drawsStroke } = require('../snapshot/spec.cjs');
    never 1px (toolkit-standard §D 15). */
 const strokeWidths = (node) => [0, 1, 2, 3].map((i) => { const w = Array.isArray(node.strokeSides) ? node.strokeSides[i] : node.strokeWeight; return typeof w === 'number' ? w : null; });
 const weightOf = (w) => (w === null ? { unresolved: 'a stroke whose width the snapshot does not record' } : { value: `${w}px` });
+// what a side's width is asserted as: its token's value where one is bound, else the recorded one, unresolved where neither says it
+const widthOf = (node, V, i) => { const name = bound(node, 'strokeWeight', i); return name ? V.length(name) : weightOf(strokeWidths(node)[i]); };
+// and what it took of the box as walked: the recorded width, which the sizes beside it were read with, else its token's; null where neither says it
+const takenBy = (node, V, i) => { const w = strokeWidths(node)[i], r = w === null ? widthOf(node, V, i) : null; return !r ? w : r.unresolved === undefined ? parseFloat(r.value) : null; };
 /* Whether an INSIDE stroke is a CSS border (taking room) or a ring over the content: where the box holds children, as
    Figma lays them out (spec.cjs strokeEffect, figma-fact:stroke-room-own-inside-only: only an auto layout's own stroke,
    included); on a leaf the two draw alike at a border-box size, so a border, as the stroke says it unless left out. */
@@ -353,8 +357,7 @@ export function assertionsFor(at, ctx) {
   const own = Object.assign({}, ...ancestors.map((a) => (a && a.modes) || {}), node.modes || {});
   const V = (ctx.values && ctx.values.at && ctx.values.at(own)) || ctx.values;
   const out = [];
-  // a stroke's width on one side: its token's value where one is bound, else the recorded one, unresolved where neither says it
-  const widthAt = (i) => (bound(node, 'strokeWeight', i) ? V.length(bound(node, 'strokeWeight', i)) : weightOf(strokeWidths(node)[i]));
+  const widthAt = (i) => widthOf(node, V, i), taken = SIDES.map((_, i) => takenBy(node, V, i));
   const add = (kind, prop, expected, from, extra) => {
     if (expected === undefined || expected === null) return;
     out.push({ kind, prop, expected, ...(from === undefined ? null : { from }), ...extra });
@@ -393,11 +396,12 @@ export function assertionsFor(at, ctx) {
      space and a 1px stroke, and asserting an alignment there judged a choice
      nobody can see (item 13 of the 2026-10-02 review). */
   const stroked = Array.isArray(node.strokes) && node.strokes.length && node.strokeAlign === 'INSIDE' && borderRoom(node)
-    ? SIDES.map((_, i) => widthAt(i)) : [];
+    ? taken : [0, 0, 0, 0];
   // (a width not recorded takes room nobody can size: with none taken there may be free space, and with it none)
-  const unsized = (axis) => (known(axis) ? (axis === 'v' ? [0, 2] : [1, 3]).map((i) => stroked[i]).find((r) => r && r.unresolved !== undefined) : undefined);
+  const unsized = (axis) => (known(axis) ? (axis === 'v' ? [0, 2] : [1, 3])
+    .filter((i) => stroked[i] === null).map(widthAt)[0] : undefined);
   const align = (prop, value, axis) => (unsized(axis) ? put('alignment', prop, unsized(axis)) : add('alignment', prop, value, node.align, { axis }));
-  const pad = (Array.isArray(node.pad) ? node.pad : [0, 0, 0, 0]).map((p, i) => p + (stroked[i] && stroked[i].unresolved === undefined ? parseFloat(stroked[i].value) || 0 : 0));
+  const pad = (Array.isArray(node.pad) ? node.pad : [0, 0, 0, 0]).map((p, i) => p + (stroked[i] || 0));
   const extent = (c, axis) => (axis === 'v' ? c.h : c.w);
   const inner = (axis) => (axis === 'v' ? node.h - pad[0] - pad[2] : node.w - pad[3] - pad[1]);
   const known = (axis) => node.w !== undefined && node.h !== undefined && kids.every((c) => extent(c, axis) !== undefined);
@@ -428,7 +432,9 @@ export function assertionsFor(at, ctx) {
   const overruns = known(primaryAxis)
     ? kids.reduce((t, c) => t + extent(c, primaryAxis), 0) + spacing * (kids.length - 1) - inner(primaryAxis) > 0.5
     : true;
-  if (node.wrap !== undefined && auto && kids.length > 1 && overruns) add('text', 'flex-wrap', node.wrap ? 'wrap' : 'nowrap', node.wrap);
+  // (children that fit only if that stroke takes nothing may form a second line or not)
+  const mayOverrun = !overruns && unsized(primaryAxis);
+  if (node.wrap !== undefined && auto && kids.length > 1 && (overruns || mayOverrun)) put('text', 'flex-wrap', mayOverrun || { value: node.wrap ? 'wrap' : 'nowrap' }, node.wrap);
 
   /*
    * Gap (A5). Figma's itemSpacing is the primary axis's spacing: between the
@@ -451,9 +457,9 @@ export function assertionsFor(at, ctx) {
      Only where a second line forms: children that fit on one line have no
      space between lines, and the gap a page sets there draws nothing (review
      2026-10-02 round 3, S8). */
-  if (auto && node.wrap === true && typeof node.crossGap === 'number' && kids.length > 1 && overruns) {
+  if (auto && node.wrap === true && typeof node.crossGap === 'number' && kids.length > 1 && (overruns || mayOverrun)) {
     const name = bound(node, 'crossGap');
-    put('length', vertical ? 'column-gap' : 'row-gap', name ? V.length(name) : { value: `${node.crossGap}px` }, name || node.crossGap, hint(vertical ? 'column-gap' : 'row-gap', name, `${node.crossGap}px`));
+    put('length', vertical ? 'column-gap' : 'row-gap', mayOverrun || (name ? V.length(name) : { value: `${node.crossGap}px` }), name || node.crossGap, hint(vertical ? 'column-gap' : 'row-gap', name, `${node.crossGap}px`));
   }
 
   /*
@@ -597,11 +603,11 @@ export function assertionsFor(at, ctx) {
   // (INSIDE, in the layout), all round at one width with square corners; any other no CSS channel paints, said
   const gradedStroke = strokes && strokes[0] && typeof strokes[0] === 'object' && /^GRADIENT_/.test(strokes[0].type || '');
   if (gradedStroke) {
-    const sides = SIDES.map((_, i) => widthAt(i)), unsaid = sides.find((r) => r.unresolved !== undefined);
+    const unsaid = taken.indexOf(null);
     const square = !node.radius || (Array.isArray(node.radius) ? node.radius.every((r) => !r) : false);
-    if (unsaid) out.push({ kind: 'unresolved', prop: 'border-image-source', expected: null, from: unsaid.unresolved });
-    else if (node.strokeAlign === 'INSIDE' && borderRoom(node) && sides.every((r) => parseFloat(r.value) > 0 && r.value === sides[0].value) && square && !(node.dashed && node.dashed.length)) {
-      SIDES.forEach((side, i) => put('strokeWidth', `border-${side}-width`, sides[i], bound(node, 'strokeWeight', i) || strokeWidths(node)[i]));
+    if (unsaid >= 0) put('text', 'border-image-source', widthAt(unsaid));
+    else if (node.strokeAlign === 'INSIDE' && borderRoom(node) && taken.every((x) => x > 0 && x === taken[0]) && square && !(node.dashed && node.dashed.length)) {
+      SIDES.forEach((side, i) => put('strokeWidth', `border-${side}-width`, widthAt(i), bound(node, 'strokeWeight', i) || strokeWidths(node)[i]));
       if (/^GRADIENT_(LINEAR|RADIAL)$/.test(strokes[0].type)) gradient(strokes[0], 'gradient stroke', 'borderGradient', 'border-image-source');
       else out.push({ kind: 'unresolved', prop: 'border-image-source', expected: null, from: `a ${strokes[0].type.toLowerCase().replace(/_/g, ' ')} stroke, which no CSS gradient draws as Figma does` });
     } else out.push({ kind: 'unresolved', prop: 'border-image-source', expected: null, from: 'a gradient stroke off the layout, on some sides or round corners: border-image is the one CSS channel that paints a gradient edge, and it takes room and draws no rounded corner' });
@@ -803,9 +809,9 @@ export function assertionsFor(at, ctx) {
   else if (node.blendMode) add('text', 'mix-blend-mode', node.blendMode === 'LINEAR_DODGE' ? 'plus-lighter' : node.blendMode.toLowerCase().replace(/_/g, '-'), node.blendMode);
   // dashed on the edge the stroke draws, the first side with a weight
   if (node.dashed && drawsStroke(node)) {
-    const weights = strokeWidths(node), first = weights.findIndex((w) => w === null || w > 0);
+    const first = taken.findIndex((w) => w === null || w > 0);
     // (a side of no recorded width may draw none, so which side comes first is not known)
-    if (weights[first] === null) put('text', `border-${SIDES[first]}-style`, weightOf(null));
+    if (taken[first] === null) put('text', `border-${SIDES[first]}-style`, widthAt(first));
     else if (first >= 0) add('text', `border-${SIDES[first]}-style`, 'dashed', 'dashed', { hint: 'border-style: dashed' });
   }
   if (node.type === 'TEXT' && (ctx.copy || []).includes(layer)) add('text', '-text', node.text, 'the copy the design decides');
@@ -932,7 +938,7 @@ export function assertionsFor(at, ctx) {
 function ringAssertions({ node, parent, ancestors = [] }, ctx) {
   const V = (ctx.values && ctx.values.at && ctx.values.at(Object.assign({}, ...ancestors.map((a) => (a && a.modes) || {}), node.modes || {}))) || ctx.values;
   const name = bound(node, 'strokeWeight', 0);
-  const width = name ? V.length(name) : weightOf(strokeWidths(node)[0]);
+  const width = widthOf(node, V, 0);
   const colour = V.colour((node.strokes || [])[0]);
   const out = [];
   const put = (kind, prop, r, from) => out.push(r.unresolved !== undefined ? { kind: 'unresolved', prop, expected: null, from: r.unresolved } : { kind, prop, expected: r.value, from });

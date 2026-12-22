@@ -587,15 +587,28 @@ ok('a dash is asserted on the top, right or left side, whichever is the first th
   return d([1, 0, 0, 0])['border-top-style'] === 'dashed' && d([0, 1, 0, 0])['border-right-style'] === 'dashed' && d([0, 0, 0, 1])['border-left-style'] === 'dashed'
     && style(d([0, 1, 1, 0])).join() === 'border-right-style';
 })());
+ok('a recorded stroke width is what the box was walked with: a token that resolves to nothing, or to another width, moves no alignment', (() => {
+  const box = (o) => of(F({ w: 42, h: 10, sizing: 'FIXED/FIXED', layout: 'HORIZONTAL', align: 'CENTER/MIN', strokes: ['Colour/Text/inverse'], strokeAlign: 'INSIDE', strokesInLayout: true, children: [{ name: 'A', type: 'FRAME', x: 1, y: 1, w: 30, h: 8, sizing: 'FIXED/FIXED' }], ...o }))['justify-content'];
+  const wide = { children: [{ name: 'A', type: 'FRAME', x: 1, y: 1, w: 40, h: 8, sizing: 'FIXED/FIXED' }] }, four = (n) => ({ bindings: { strokeWeight: [n, n, n, n] } });
+  return box({ strokeSides: [1, 1, 1, 1], ...four('Stroke/none such') }) === 'center' && box({ strokeSides: [1, 0, 0, 0], ...wide, ...four('Stroke/2') }) === 'center' && box({ ...wide, ...four('Stroke/2') }) === undefined;
+})());
+ok('children that fit only if a stroke of no recorded width takes nothing leave the wrap and its line gap unresolved', (() => {
+  const kid = (name, x) => ({ name, type: 'FRAME', x, y: 0, w: 50, h: 10, sizing: 'FIXED/FIXED' });
+  const box = (o) => of(F({ w: 100, h: 40, sizing: 'FIXED/FIXED', layout: 'HORIZONTAL', wrap: true, gap: 0, crossGap: 4, strokes: ['Colour/Text/inverse'], strokeAlign: 'INSIDE', strokesInLayout: true, children: [kid('A', 0), kid('B', 50)], ...o }));
+  const none = box({}), one = box({ strokeWeight: 1 }), flat0 = box({ strokeSides: [0, 0, 0, 0] });
+  return /^unresolved: a stroke/.test(none['flex-wrap']) && /^unresolved: a stroke/.test(none['row-gap']) && one['flex-wrap'] === 'wrap' && one['row-gap'] === '4px' && flat0['flex-wrap'] === undefined;
+})());
 ok('a dash whose first side has no recorded width is unresolved, never asserted on the top', (() => {
   const d = (o) => of(S({ dashed: true, strokesInLayout: true, ...o }))['border-top-style'];
-  return d({}) === 'unresolved: a stroke whose width the snapshot does not record' && d({ strokeWeight: 1 }) === 'dashed' && d({ strokeSides: [1, null, 0, 0] }) === 'dashed';
+  return d({}) === 'unresolved: a stroke whose width the snapshot does not record' && d({ strokeWeight: 1 }) === 'dashed' && d({ strokeSides: [1, null, 0, 0] }) === 'dashed'
+    && d({ bindings: { strokeWeight: ['Stroke/2', 'Stroke/2', 'Stroke/2', 'Stroke/2'] } }) === 'dashed';
 })());
 ok('a gradient stroke with no recorded width says so, and one whose width is a token is painted at the token\'s', (() => {
   const paint = { type: 'GRADIENT_LINEAR', angle: 90, stops: [{ position: 0, color: '#000000' }, { position: 1, color: '#ffffff' }] };
   const g = (o) => of(F({ strokes: [paint], strokeAlign: 'INSIDE', strokesInLayout: true, ...o }));
   const bound = g({ bindings: { strokeWeight: ['Stroke/2', 'Stroke/2', 'Stroke/2', 'Stroke/2'] } });
-  return g({})['border-image-source'] === 'unresolved: a stroke whose width the snapshot does not record' && bound['border-top-width'] === '2px' && !/off the layout/.test(bound['border-image-source']);
+  return g({})['border-image-source'] === 'unresolved: a stroke whose width the snapshot does not record' && bound['border-top-width'] === '2px' && !/off the layout/.test(bound['border-image-source'])
+    && JSON.stringify(g({ strokeSides: [2, 2, 2, 2], bindings: { strokeWeight: ['No/such', 'No/such', 'No/such', 'No/such'] } })['border-image-source']) === JSON.stringify(bound['border-image-source']);
 })());
 // covers probe: backdrop-filter
 ok('a background blur is unresolved on backdrop-filter, said, never a box-shadow', (() => {
