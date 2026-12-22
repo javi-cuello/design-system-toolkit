@@ -76,7 +76,7 @@ const answered = async (value, text) => { const o = await offers(); for (const g
   const o = await offers(), bad = (pick, more) => { const c = JSON.parse(JSON.stringify(o)); c.groups[0].pick = pick; if (more) c.groups[0].alternatives.push(...more); try { picksOf(c); return ''; } catch (e) { return e.message; } };
   ok('a pick that is no alternative is refused', /none of its alternatives/.test(bad('S/99')));
   ok('a name two alternatives share is picked by its key', /pick one by its key/.test(bad('S/8', [{ name: 'S/8', key: 'other' }])) && bad('other', [{ name: 'S/8', key: 'other' }]) === '');
-  ok('a part that differs is no pick a script takes', /replaced by hand/.test((() => { try { picksOf({ groups: [{ rule: 'screen-detached', what: 'x', pick: 'Button', layers: [], alternatives: [{ name: 'Button' }] }] }); return ''; } catch (e) { return e.message; } })()));
+  ok('a detached frame that differs is no pick a script takes', /replaced by hand/.test((() => { try { picksOf({ groups: [{ rule: 'screen-detached', what: 'x', pick: 'Button', layers: [], alternatives: [{ name: 'Button' }] }] }); return ''; } catch (e) { return e.message; } })()));
 }
 {
   // (met live 2026-12-22: a text bound to variables, and a picked style of another size that holds the very same ones)
@@ -113,7 +113,7 @@ const answered = async (value, text) => { const o = await offers(); for (const g
   ok('ranked again, what was kept is still answered "keep"', kept.groups.length === 2 && kept.groups.every((g) => g.pick === 'keep') && Object.values(picksOf(kept)).length === 3, kept);
   const twins = { rows: [{ rule: 'screen-foreign', id: '1:1', offered: [{ id: '1:9', layer: 'B', from: 'B', to: null, why: '2 components of that name', candidates: [{ name: 'B', key: 'k1' }, { name: 'B', key: 'k2' }] }] }] };
   const two = offersOf(twins, { variables: candidates, styles }); two.groups[0].pick = 'B';
-  ok('two official parts of one name: by hand at once, never a key that is refused next', (() => { try { picksOf(two); return false; } catch (e) { return /replaced by hand/.test(e.message); } })());
+  ok('two official parts of one name: picked by key, never by the name', (() => { try { picksOf(two); return false; } catch (e) { return /pick one by its key/.test(e.message); } })() && (two.groups[0].pick = 'k2', picksOf(two)['screen-foreign|1:9|'].take === 'k2'));
 }
 {
   // (a second ranking: what the dry run took, what it never reached and what stays open all come with it)

@@ -1,5 +1,6 @@
 # Changelog — figma-screens-repair
 
+- 1.19.0 (2026-12-22): a part from another library that shows differently can be picked, nearest variants of its set included. The write is held to what the clone showed. An alternative that would lose anything the screen set cannot be picked, and says what goes.
 - 1.18.3 (2026-12-22): every offered text in a variable font says its axes. Two weights under one style name were one question, and a picked style of another size could change the weight unsaid.
 - 1.18.2 (2026-12-22): a text in a variable font is matched by its axes too. At weight 650 Figma still names it "Regular", so `--relink` could give it the Regular style and thin it. It is now offered, its axes said.
 - 1.18.1 (2026-12-22): screens the audit or the run did not read are said in `notRead`, and `--go` fails where its last audit left one out (report 26562d0e). A relink wait the deadline cut always says to run again (report de4e319e).

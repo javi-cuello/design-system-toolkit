@@ -5,7 +5,7 @@ description: "Repair a Figma product file's screens in place, for what a script 
 
 # Figma Screens Repair
 
-**Version 1.18.3** — history in CHANGELOG.md.
+**Version 1.19.0** — history in CHANGELOG.md.
 
 **The goal: clean screens.** Every part comes from the main library only. No change a component's properties do not allow, invalid or stale: both are cleared. Nothing valid breaks. A design that drops one of these to be simpler is refused, never offered.
 
@@ -72,7 +72,7 @@ node skills/figma-screens-repair/scripts/session.mjs --relink <tokens.json> [--l
 ```
 
 - **Exact or offered.** What nothing matches, or several things match, is never relinked. It is offered with its candidates, for step 3. So is a value on a layer showing another mode of the variable's collection: the match is made in the default mode.
-- **Offered, so nothing is undone.** A text bound to a variable is offered unless a style binds the same one. One bound only in parts is always offered. So is a part the screen changed where the comparison cannot see. A hidden layer's words and a prototype link are two such changes.
+- **Offered, so nothing is undone.** A text bound to a variable is offered unless a style binds the same one. One bound only in parts is always offered. So is a part whose swap would lose something the screen set, a hidden layer's words among them.
 - **A detached frame.** Its component comes from the key Figma keeps on the frame, never from its name. When that key is a set's, every variant is tried, and exactly one must look the same.
 - **What it carries.** The instance takes the frame's place, name, sizing and modes. Each text, boolean and swap property takes what the frame's own layer at the same place shows.
 - **A detached frame that is offered.** One with a prototype link on it, in it or to it. One inside an instance, a component drawn on the screen or a grid, fixed while its parent scrolls, or holding another detached frame. One a comment is pinned to, a text's link points at, a measurement is drawn on, or a dev resource is attached in. One holding a kind of layer the comparison does not cover.
@@ -108,7 +108,9 @@ node skills/figma-screens-repair/scripts/session.mjs --relink <tokens.json> [--l
 - **Held to what was offered.** A pick covers its group's layers only where each still shows what was ranked. The layer is read back showing the picked value or style, or its screen's step is put back. A row says its `pick`, or `refused` with why.
 - **Kept means kept.** No step relinks a layer answered "keep", even one with an exact match or changed since. A keep on one value holds for that value; any other holds for the whole layer. A frame or part with a kept layer inside is offered, never swapped.
 - **Every pick is answered for.** It is on its layer's row, or in `unused` with why. Rank a run again and the picks still standing come with it: on their groups, or under `answered`. Leave that part as it is. The layer may be gone or already fixed, or its step did not run.
-- **By hand.** A part or a detached frame that differs takes only "keep". Replacing it would lose what differs, so the person does that.
+- **A part from another library.** One that shows differently can be picked. Where no component has every property of its name, the nearest in the set of that name are offered, fewest unlike properties first. The write is held to what the clone showed in the dry run, and swapped back on any other result.
+- **Nothing set is lost.** The words, properties, slot content, bindings and prototype links the screen set must all come through the swap. An alternative that would lose one has no key to pick; its `off` names what goes, and the person replaces it by hand.
+- **By hand.** A detached frame that differs takes only "keep".
 
 ## What it leaves
 
@@ -127,7 +129,7 @@ Landed in three steps, each proven on a copy of a screens file first:
 
    Moving to another library swaps each placed instance to that library's own component by its published key, then resets it.
 
-3. Offers for near matches: alternatives ranked by a stated measure, picked per case or group, each pick recorded. Built for values and texts (*Near matches*). A part or a detached frame that differs can only be kept.
+3. Offers for near matches: alternatives ranked by a stated measure, picked per case or group, each pick recorded. Built for values and texts (*Near matches*). A detached frame that differs can only be kept.
 
 ## Decisions
 
@@ -151,9 +153,9 @@ Landed in three steps, each proven on a copy of a screens file first:
 - Data another plugin keeps on a detached frame cannot be listed, so it is not checked and does not carry over. Text links to it, and prototype links that open its address, are looked for in the whole file. Measurements are looked for on the frame's own page, where Figma keeps them. Dev resources and measurements were read through the bridge on a file holding none. Where Figma does not give them, the frame is offered.
 - The part relink (`relink-foreign.js`) keeps its own narrower comparison: what the instance lists as changed, and what shows.
 - A dry run also lists the values and texts inside a detached frame that a write would replace first.
-- A part the screen resized is swapped only when the clone keeps its size, sizing and bindings. Whether a library swap keeps them in Figma is unprobed.
+- A part the screen resized is swapped only when the clone keeps its size, sizing and bindings. Figma's swap kept them in two live probes, prototype links too; a part with a slot was not among them.
 - The value, text, part and detached frame relinks have run on one Figma file, the drawn case file. Each exact case was fixed, and the audit after found only offered ones. They have met no real screen. Show the person the dry run on a copy before any other file.
-- Picks ran on the same file: numbers, one text style and "keep". No colour pick has met Figma.
+- Picks ran on the same file: numbers, a colour, one text style and "keep".
 - Live, the write has run on every screen of a copy of a product file, checked by screens-diff against the version before. Its read back holds the fields it lists and the names and places it was seen to lose, nothing else.
 - A slot's own size, a modes change and a library swap's listings are unprobed, as figma-screens-audit says.
 

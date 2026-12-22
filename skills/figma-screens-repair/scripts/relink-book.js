@@ -66,7 +66,9 @@ async function account(screen, key, name, named, work) {
   return { id: screen.id, screen: screen.name, [name]: rows.filter((r) => r.done).map((r) => r.row), offered: rows.filter((r) => !r.done).map((r) => r.row), ...end };
 }
 
-const shown = (row) => JSON.stringify([row.type, row.value, row.scope, row.modes, row.look, row.from, row.to, row.differs].map((x) => (x === undefined ? null : x)));
+// (`mark` stands for every difference of a part, those past the eighth too; of several judged options, each by its key)
+const judged = (row) => { const all = (row.candidates || []).filter((c) => c && c.key).map((c) => [c.key, c.mark || null, c.lost || null]); return all.length ? all : undefined; };
+const shown = (row) => JSON.stringify([row.type, row.value, row.scope, row.modes, row.look, row.from, row.to, row.differs, row.mark, row.lost, judged(row)].map((x) => (x === undefined ? null : x)));
 function pickOf(picks, rule, row) {
   const p = (picks || {})[[rule, row.id, row.field || ""].join("|")];
   return !p ? null : p.shown === shown(row) ? { take: p.take, name: p.name } : { stale: "the layer has changed since the pick was made: rank it again" };

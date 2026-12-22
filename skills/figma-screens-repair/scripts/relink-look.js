@@ -73,6 +73,8 @@ function fieldsOf(x, unread) {
         const s = shown({ ...rest, fills: seenOnly(rest.fills) }), last = parts[parts.length - 1];
         if (last && last.end === start && JSON.stringify(last.style) === JSON.stringify(s)) last.end = end; else parts.push({ start, end, style: s });
       }
+      // (one part is the whole text: how long the words are is no part of its style)
+      if (parts.length === 1) { delete parts[0].start; delete parts[0].end; }
       out.text = JSON.parse(JSON.stringify(parts, (k, v) => (typeof v === "number" ? Math.round(v * 1000) / 1000 : v)));
     }
   } else { const f = get("fills", PAINTED.includes(x.type)); if (f !== undefined) out.fills = shown(seenOnly(f)); }

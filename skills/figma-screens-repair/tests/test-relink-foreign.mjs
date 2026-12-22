@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import * as OVERRIDES from '../../../tools/shared/overrides.mjs';
-import { offersOf } from '../scripts/offers.mjs';
+import { offersOf, picksOf } from '../scripts/offers.mjs';
 import * as FAKE from '../../../tools/shared/fake-clone.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -67,7 +67,7 @@ const setUp = (children, officials, { hangs = false } = {}) => {
   globalThis.figma = fig;
   const W = new Function('FCA', 'figma', 'OVERRIDES', walkSrc)(FCA, fig, OVERRIDES);
   const LOOK = new Function('figma', 'W', lookSrc)(fig, W);
-  const L = new Function('FCA', 'figma', 'W', 'RELINK', 'LOOK', src)(FCA, fig, W, RELINK, LOOK);
+  const L = new Function('FCA', 'figma', 'W', 'RELINK', 'LOOK', 'OVERRIDES', src)(FCA, fig, W, RELINK, LOOK, OVERRIDES);
   const sources = { components: new Set(officials.flatMap((c) => [c.key, ...(c.parent ? [c.parent.key] : [])])) };
   const run = (opts = {}) => L.relinkForeign(screen, officials.map(listed), { sources, ...opts });
   // (only the file's own page is left)
@@ -109,10 +109,12 @@ const first = (r) => r.offered[0] || {};
 }
 {
   const r = await setUp([instance('1:2', component('old'))], [component('new', { name: 'Size=lg, State=Default' }), component('n2', { set: 'Button new' })]).run();
-  ok('no counterpart: another variant and a near name are none', first(r).why === 'no component of that name' && first(r).to === null, JSON.stringify(r));
+  ok('no variant of its name: the nearest in the set of that name offered, judged; a set of a near name is none', /^no component has every property/.test(first(r).why) && first(r).to === null && first(r).candidates.length === 1 && first(r).candidates[0].key === 'new' && first(r).candidates[0].off === 'Size md → lg', JSON.stringify(r));
+  const none = await setUp([instance('1:2', component('old'))], [component('n2', { set: 'Button new' })]).run();
+  ok('…and with that near name alone, no component', first(none).why === 'no component of that name' && !first(none).candidates, JSON.stringify(none));
   const s = await setUp([instance('1:2', component('old'))], [component('a'), component('b')]).run();
   const both = offersOf({ rows: [{ rule: 'screen-foreign', ...s }] }, {}).groups[0];
-  ok('…both listed as alternatives, told apart by key', both.alternatives.length === 2 && /: a$/.test(both.alternatives[0].off) && /: b$/.test(both.alternatives[1].off) && !both.none, JSON.stringify(both));
+  ok('…both listed as alternatives, told apart by key', both.alternatives.length === 2 && both.alternatives[0].key === 'a' && both.alternatives[1].key === 'b' && !both.none, JSON.stringify(both));
   ok('two of one name: offered, naming both, neither picked', !s.swapped.length && /^2 components of that name \(a, b\)$/.test(first(s).why), JSON.stringify(s));
   const o = await setUp([instance('1:2', component('old'))], [component('new', { name: 'State=Default, Size=md' })]).run();
   ok('the order of a variant\'s properties ignored', o.swapped.length === 1, JSON.stringify(o));
@@ -156,7 +158,7 @@ const first = (r) => r.offered[0] || {};
   const go = (held) => setUp([instance('1:2', panel('old', inner))], [panel('new', held), inner]).run();
   const kept = await go(inner), lost = await go(other);
   ok('slot content the clone shows kept: swapped', kept.swapped.length === 1, JSON.stringify(kept));
-  ok('…replaced by another component that looks the same: offered, saying so', !lost.swapped.length && /slot content/.test(first(lost).why) && first(lost).differs[0].field === 'component', JSON.stringify(lost));
+  ok('…replaced by another component that looks the same: offered, saying so', !lost.swapped.length && /content on Button \/ Body/.test(first(lost).why) && first(lost).differs[0].field === 'component', JSON.stringify(lost));
 }
 {
   // a foreign button in a slot of an official card: judged on a clone of the card, written in its place
@@ -186,9 +188,11 @@ const first = (r) => r.offered[0] || {};
   const link = await go((i) => { i.children[0].ranges[0].hyperlink = { type: 'URL', value: 'https://example.com' }; });
   ok('a link on its words: offered', !link.swapped.length && link.offered.length === 1, JSON.stringify(link));
   const h = await go(hidden);
-  ok('a hidden layer\'s words: offered, naming the layer', !h.swapped.length && /characters on Button \/ Hint, hidden/.test(first(h).why), JSON.stringify(h));
+  ok('a hidden layer\'s words: offered, naming the layer', !h.swapped.length && /characters on Button \/ Hint, hidden/.test(first(h).why) && first(h).lost.length === 1, JSON.stringify(h));
   const proto = await go((i) => { i.reactions = [{ trigger: { type: 'ON_CLICK' }, actions: [{ type: 'BACK' }] }]; });
-  ok('a prototype link: offered', !proto.swapped.length && /prototype link/.test(first(proto).why), JSON.stringify(proto));
+  ok('a prototype link the swap keeps: swapped', proto.swapped.length === 1, JSON.stringify(proto));
+  const cut = await go((i) => { i.reactions = [{ trigger: { type: 'ON_CLICK' }, actions: [{ type: 'BACK' }] }]; i.onSwap = function () { this.reactions = []; }; });
+  ok('…one it loses: offered, naming it', !cut.swapped.length && first(cut).lost[0] === 'reactions on Button', JSON.stringify(cut));
   const field = await go((i) => { i.overrides = [{ id: '1:2', overriddenFields: ['exportSettings'] }]; });
   ok('any listed field the look does not compare: offered with it', !field.swapped.length && /exportSettings on Button/.test(first(field).why), JSON.stringify(field));
   const seen = await go((i) => { i.overrides = [{ id: i.children[0].id, overriddenFields: ['characters'] }]; });
@@ -207,5 +211,61 @@ const first = (r) => r.offered[0] || {};
   ok('…its sizing lost: offered with it', !hug.r.swapped.length && first(hug.r).differs[0].field === 'primaryAxisSizingMode' && hug.i.comp.key === 'old', JSON.stringify(hug.r));
   const bound = await go(function () { this.boundVariables = { width: { type: 'VARIABLE_ALIAS', id: 'Vn' } }; });
   ok('…a binding the screen had taken off back: offered with it', !bound.r.swapped.length && first(bound.r).differs[0].field === 'binding of width', JSON.stringify(bound.r));
+}
+// ---- a part that differs, picked
+const ask = (r) => offersOf({ rows: [{ rule: 'screen-foreign', ...r }] }, {});
+const pickOne = (r, name) => { const o = ask(r); for (const g of o.groups) g.pick = name; return picksOf(o); };
+{
+  const i = instance('1:2', component('old')), t = setUp([i], [component('new', { pad: 16 })]), picks = pickOne(await t.run(), 'Button / Size=md, State=Default');
+  const d = await t.run({ picks }), w = await t.run({ picks, write: true });
+  ok('a part that differs, picked: planned in the dry run with what changes, nothing written', d.swapped.length === 1 && d.swapped[0].pick === 'Button / Size=md, State=Default' && d.swapped[0].differs.length === 1 && d.dry, JSON.stringify(d));
+  ok('…written, held to what the clone showed, its words kept', w.written && i.comp.key === 'new' && i.children[0].x === 16 && i.children[0].characters === 'Save' && t.clean(), JSON.stringify(w));
+}
+{
+  // (the clone shows the text at 16; the screen's own swap widens the button too)
+  const i = instance('1:2', component('old')), t = setUp([i], [component('new', { pad: 16 })]), picks = pickOne(await t.run(), 'new');
+  i.onSwap = function (m) { if (this.id === '1:2') this.width = m.key === 'new' ? 120 : 100; };
+  const w = await t.run({ picks, write: true });
+  ok('a picked one that shows something else than its clone did: swapped back, said', !w.written && w.restored === true && i.comp.key === 'old' && i.width === 100 && i.children[0].x === 12, JSON.stringify(w));
+}
+{
+  const i = instance('1:2', component('old')), picks = pickOne(await setUp([i], [component('new', { pad: 16 })]).run(), 'new'), t = setUp([i], [component('new', { pad: 20 })]), w = await t.run({ picks, write: true });
+  ok('the library\'s part changed since the pick: offered again, saying so', !w.swapped.length && /changed since the pick/.test(first(w).refused) && i.comp.key === 'old', JSON.stringify(w));
+}
+{
+  // (nine layers differ: the ninth is past the eight a row lists, and only it changes after the pick)
+  const many = (key, last) => component(key, { set: null, name: 'Many', props: {}, kids: (id) => Array.from({ length: 9 }, (_, k) => F('FRAME', 'L' + k, `I${id};${key}${k}`, { x: key === 'old' ? 0 : k === 8 ? last : 5 })) });
+  const i = instance('1:2', many('old')), r = await setUp([i], [many('new', 5)]).run(), picks = pickOne(r, 'new'), w = await setUp([i], [many('new', 9)]).run({ picks, write: true });
+  ok('a difference past the eighth changed since the pick: offered again', first(r).differs.length === 8 && first(r).more === 1 && !w.swapped.length && /changed since the pick/.test(first(w).refused), JSON.stringify(w));
+}
+{
+  const i = instance('1:2', component('old')), t = setUp([i], [component('lg', { name: 'Size=lg, State=Default' }), component('sm', { name: 'Size=sm, State=Hover' })]), r = await t.run(), g = ask(r).groups[0];
+  ok('no exact name: the variant with fewer unlike properties first, each keyed', g.alternatives.map((a) => a.key + a.rank).join() === 'lg1,sm2' && /^Size md → lg/.test(g.alternatives[0].off), JSON.stringify(g));
+  const w = await t.run({ picks: pickOne(r, 'lg'), write: true });
+  ok('…one of them picked: swapped to it', w.swapped.length === 1 && w.swapped[0].to === 'Button / Size=lg, State=Default' && i.comp.key === 'lg' && i.children[0].characters === 'Save', JSON.stringify(w));
+}
+{
+  const i = instance('1:2', component('old')), t = setUp([i], [component('a'), component('b')]), r = await t.run();
+  ok('two of one name: a pick by name says to pick by key', (() => { try { pickOne(r, 'Button / Size=md, State=Default'); return false; } catch (e) { return /pick one by its key/.test(e.message); } })());
+  const w = await t.run({ picks: pickOne(r, 'b'), write: true });
+  ok('…by its key: swapped to that one', w.swapped.length === 1 && i.comp.key === 'b', JSON.stringify(w));
+}
+{
+  // (what the screen set would go: no key to pick it by, and a pick written by hand is refused by the step too)
+  const i = instance('1:2', component('old', { props: { 'Label#old': { type: 'TEXT', value: 'Label' }, 'Loading#old': { type: 'BOOLEAN', value: false } } }), { props: { 'Loading#old': true } });
+  const t = setUp([i], [component('new')]), r = await t.run(), g = ask(r).groups[0];
+  ok('a pick that would lose what the screen set: no key, by hand, the loss named', !g.alternatives[0].key && /would lose what the screen set: property Loading/.test(g.alternatives[0].off) && (() => { try { pickOne(r, g.alternatives[0].name); return false; } catch (e) { return /by hand/.test(e.message); } })(), JSON.stringify(g));
+  const w = await t.run({ write: true, picks: { 'screen-foreign|1:2|': { take: 'new', name: 'x', shown: g.layers[0].shown, screen: '1:1' } } });
+  ok('…and given by hand, refused', !w.swapped.length && /would lose/.test(first(w).refused) && i.comp.key === 'old', JSON.stringify(w));
+}
+{
+  const old = component('old'), t = setUp([instance('1:2', old, { words: 'Save' }), instance('1:3', old, { words: 'Send' })], [component('new', { pad: 16 })]);
+  ok('two buttons with other words, the same difference: one question', ask(await t.run()).groups.length === 1);
+}
+{
+  // (picked before; the next run cannot reach the library: the answer is not lost)
+  const old = component('old'), i = instance('1:2', old), picks = pickOne(await setUp([i], [component('new', { pad: 16 })]).run(), 'new'), r = await setUp([i], [component('new', { pad: 16 })], { hangs: true }).run({ picks, importMs: 20 });
+  const o = offersOf({ answers: picks, rows: [{ rule: 'screen-foreign', ...r }] }, {});
+  ok('a library that did not answer: the pick handed on', Object.values(picksOf(o))[0].take === 'new', JSON.stringify(o));
 }
 console.log(`pass — ${n} of ${n} assertions`);

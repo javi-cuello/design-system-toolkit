@@ -327,10 +327,18 @@ Runs: node tests/test-offers.mjs. Tried on the offered rows of a dry run on the 
 
 The person answers the group of sevens with the 8 variable, the text with a style, and another group with "keep". One layer is edited before the run.
 
-Pass: each layer still showing what was ranked takes the pick, is read back and says `pick`. The kept ones are untouched and say so. The edited one is offered again with `refused`. A pick that is none of the alternatives, or a part that differs, is refused before Figma is reached. A write that does not show the picked value is put back.
+Pass: each layer still showing what was ranked takes the pick, is read back and says `pick`. The kept ones are untouched and say so. The edited one is offered again with `refused`. A pick that is none of the alternatives, or a detached frame that differs, is refused before Figma is reached. A write that does not show the picked value is put back.
 
 A frame or a part holding a kept layer is offered, never swapped. A pick whose layer is gone, or fixed since, is listed in `unused`. One on a layer not reached in time says that. Ranked again, a kept group still says "keep".
 
 A layer kept is never replaced, even by one that looks the same.
 
 Runs: node tests/test-picks.mjs, test-relink-detached.mjs and test-relink-foreign.mjs. Run in Figma on the drawn case file, 2026-12-22: three numbers and a text style applied. That run replaced a frame answered "keep"; the rule above came from it, and a second run left such a frame alone. A third run bound a fill of #ffebde to the nearest colour variable, #ffeadc, and read it back.
+
+## P35 · A part from another library that differs, picked
+
+Buttons from another library. The official one of the same name has wider padding, or lacks a property the screen set, or exists only in another size, or twice under one name. Source: "Leave screen repair perfect", 2026-12-22.
+
+Pass: the wider one is offered with what differs, and picked it is written, read back equal to the clone, the words kept. The one that would lose what the screen set has no key and says what goes; a pick given by hand is refused. The nearest variants of the set come first, fewest unlike properties first. Two of one name are picked by key, never by name. A part changed since the pick is offered again, a difference past the eighth included. A write that shows anything else is swapped back. A library that does not answer leaves the pick standing.
+
+Runs: node tests/test-relink-foreign.mjs, node tests/test-picks.mjs.

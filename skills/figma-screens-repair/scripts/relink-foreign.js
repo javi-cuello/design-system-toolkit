@@ -1,19 +1,23 @@
 // figma-screens-repair — scripts/relink-foreign.js (step 2, exact relinks: a component from another library)
 // Runs inside the Figma plugin context after the screens prelude (FCA, figma, W: tools/shared/screens-walk.js),
 // relink-book.js (RELINK) and relink-look.js (LOOK): the audit's own finder (FCA.composedFrame) names each placed instance whose component is not the official library's. It is
-// swapped for the official one of the same name only when Figma's own swap, tried on a throwaway clone, leaves all the
-// screen shows the same. Anything else is offered with what would differ. A dry run unless `write`.
-//   relinkForeign(screen, official, { write, sources, importMs }) →
+// swapped for the official one of the same name when Figma's own swap, tried on a throwaway clone, leaves all the
+// screen shows the same. Else each official one it could be is tried the same way and offered with what would differ:
+// the one of its name, or the variants nearest to it in the set of its name. One the person picks is swapped in, held to
+// the differences they were shown. A swap that would lose what the screen itself set is never made, picked or not. A dry run unless `write`.
+//   relinkForeign(screen, official, { write, sources, importMs, picks }) →
 //     { id, screen, swapped: [row], offered: [row], left?: { key, why }, dry | written, restored?, stop? }
 // `official`: the official library's published components, [{ key, name, set: { key, name } | null }], name the variant's
 // own ("Size=md, State=Default") in a set. `sources`: as the finder takes it, { components: Set of published keys }.
-// row: { key, layer, id, from, to, why?, differs?: [{ layer, at, field, from, to }], candidates? }, at most eight
-// differences, `at` as relink-look.js says it; `candidates` ({ name, key }), the components that share its name.
+// row: { key, layer, id, from, to, why?, pick?, refused?, take?, differs?, more?, mark?, lost?, candidates? }. `take`, the key a pick
+// names. `differs`: [{ layer, at, field, from, to }], at most eight, `at` as relink-look.js says it, and `mark` stands for all of them.
+// `lost`: what the screen set that the swap would lose, so nothing can be picked. `candidates`, where more than one is offered: each
+// { name, key, off?, unlike?, differs?, more?, mark?, lost?, why? }, `off` the properties it differs by and `unlike` how many.
 // `written`: whether any was swapped. `left`: an import that hung, or a write that missed; `restored` whether that one
 // is back as it was, `stop` when it is not.
 
 const said = RELINK.said;
-const { MAX_DIFFS, OWN, COMPARED, setOf, nameOf, baseOf, lookOf, differencesOf, setProps, cloneOn } = LOOK;
+const { MAX_DIFFS, OWN, COMPARED, setOf, nameOf, baseOf, shown, lookOf, mainsIn, differencesOf, setProps, cloneOn } = LOOK;
 
 // (the one official component of that name: the set's name and the same property=value pairs in any order, or the
 // component's own name where neither is in a set)
@@ -23,6 +27,19 @@ function matchesOf(main, official) {
   return official.filter((o) => (set ? !!o.set && o.set.name === set.name && pairsOf(o.name) === pairsOf(main.name) : !o.set && o.name === main.name));
 }
 
+// (where none has its name whole, those in the set of its name, or the one alone: nearest first, `off` the properties that
+// differ, at most MOST and any tied with the last)
+const MOST = 3;
+function nearestOf(main, official) {
+  const set = setOf(main), name = set ? set.name : main.name, was = set ? main.name.split(",").map((s) => s.trim()) : [];
+  const all = official.filter((o) => (o.set ? o.set.name : o.name) === name).map((o) => {
+    const is = o.set ? o.name.split(",").map((s) => s.trim()) : [], of = (list, p) => { const x = list.find((y) => y.split("=")[0] === p); return x ? x.split("=").slice(1).join("=") : "none"; };
+    const off = [...new Set([...was, ...is].map((x) => x.split("=")[0]))].filter((p) => of(was, p) !== of(is, p)).map((p) => p + " " + of(was, p) + " → " + of(is, p));
+    return { ...o, unlike: off.length, off: off.join(", ") };
+  }).sort((a, b) => a.unlike - b.unlike || (a.name < b.name ? -1 : 1));
+  return all.filter((o, k) => k < MOST || o.unlike === all[MOST - 1].unlike).slice(0, 2 * MOST);
+}
+
 // (what the screen set on the instance itself: of OWN the fields Figma lists, and each binding that is not its
 // component's → { fields, bound })
 function ownOf(node, main) {
@@ -30,27 +47,66 @@ function ownOf(node, main) {
   const a = node.boundVariables || {}, b = main.boundVariables || {}, unlike = (f) => JSON.stringify(a[f] || null) !== JSON.stringify(b[f] || null);
   return { fields: OWN.filter((f) => set.has(f)), bound: set.has("boundVariables") ? [...new Set([...Object.keys(a), ...Object.keys(b)])].filter(unlike) : [] };
 }
-// (what the screen set on the instance that the look above does not compare → why, or null. Figma's own lists say it: the
-// instance's and each one's nested in it, a slot's content aside, which is compared as layers. A hidden layer shows
-// nothing, so all it lists but its own hiding is unseen. A prototype link is read too, on the instance itself)
-function unseenOn(node, main) {
-  const at = new Map(), lists = [];
-  const go = (x, path, hidden) => {
-    at.set(x.id, { path, hidden, shut: hidden || x.visible === false });
-    if (x.type === "INSTANCE") lists.push(...(x.overrides || []));
-    for (const c of x.children || []) { if (x.type === "SLOT") at.set(c.id, null); else go(c, path + " / " + c.name, hidden || x.visible === false); }
+// ---- what the screen set, to be found again after the swap
+// (each layer by the names on the way down to it, a repeated one counted, since a swap gives every layer another id;
+// `slot`, inside a slot; `hidden`, shut by a layer above; `shut`, by itself too)
+function placesOf(root) {
+  const ids = new Map(), at = new Map();
+  const go = (x, path, slot, hidden) => {
+    const seen = {}, l = { node: x, path, slot, hidden, shut: hidden || x.visible === false };
+    ids.set(x.id, l); at.set(path, l);
+    for (const c of x.children || []) { seen[c.name] = (seen[c.name] || 0) + 1; go(c, path + " / " + c.name + (seen[c.name] > 1 ? " (" + seen[c.name] + ")" : ""), slot || x.type === "SLOT", l.shut); }
   };
-  go(node, node.name, false);
-  const links = node.reactions || [];
-  if (links.length && JSON.stringify(links) !== JSON.stringify(main.reactions || [])) return "the screen set a prototype link on " + node.name + ", which the swap may lose";
-  const inSlot = (id) => { for (let x = node.findOne((y) => y.id === id); x && x.id !== node.id; x = x.parent) if (at.has(x.id) && at.get(x.id) === null) return true; return false; };
+  go(root, "", false, false);
+  return { ids, at };
+}
+const text = (v) => (v === undefined ? undefined : JSON.stringify(v));
+// (one thing a layer holds, as text to compare: a property by its base name, a binding, a slot's content layer by layer,
+// a component, or a field. Throws where it cannot be read)
+function heldBy(l, what, name, mains) {
+  const x = l.node;
+  if (what === "property") { const p = Object.entries(x.componentProperties || {}).filter(([k]) => baseOf(k) === name); return p.length === 1 ? text([p[0][1].type, p[0][1].value]) : undefined; }
+  if (what === "binding") return text((x.boundVariables || {})[name] || null);
+  if (what === "slot") return text(x.findAll(() => true).map((y) => [y.type, y.name, y.visible !== false, y.type === "INSTANCE" ? mains.get(y.id) || null : null, y.type === "TEXT" ? y.characters : null, y.reactions || []]));
+  if (name === "mainComponent") { const m = mains.get(x.id); if (!m) throw new Error("mainComponent cannot be read"); return text(m); }
+  if (name === "reactions") return text(x.reactions || []);
+  return text(shown(OVERRIDES.rounded(W.readValue(x, name))));
+}
+// (what the screen set on the instance: what Figma's own lists name, the instance's and each one's nested in it, its
+// prototype links and what its slots hold, save what its component has the same → { set: [{ path, what, name, value,
+// said }] } or { why } where one cannot be found or read. A shown field that cannot be read alone is left to the look)
+async function setOn(node, main) {
+  const here = placesOf(node), there = placesOf(main), mains = await mainsIn(node), own = await mainsIn(main), set = new Map();
+  const add = (l, what, name) => {
+    let v, was; const plain = there.at.get(l.path);
+    try { v = heldBy(l, what, name, mains); } catch (e) { return what === "field" && !l.shut && COMPARED.includes(name) ? null : said(e); }
+    try { was = plain && heldBy(plain, what, name, own); } catch (e) { was = undefined; }
+    if (v !== was) set.set([l.path, what, name].join("|"), { path: l.path, what, name, value: v, said: (what === "field" ? name : what === "slot" ? "content" : what + " " + name) + " on " + node.name + l.path + (l.path && l.shut ? ", hidden" : "") });
+    return null;
+  };
+  const lists = [...here.ids.values()].filter((l) => l.node.type === "INSTANCE" && !l.slot).flatMap((l) => l.node.overrides || []);
+  if ((node.reactions || []).length) lists.push({ id: node.id, overriddenFields: ["reactions"] });
   for (const o of lists) {
-    const l = at.get(o.id);
-    if (!l && inSlot(o.id)) continue;
-    const lost = (o.overriddenFields || []).filter((f) => !l || (l.shut ? l.hidden || f !== "visible" : !COMPARED.includes(f) && !(o.id === node.id && (f === "boundVariables" || OWN.includes(f)))));
-    if (lost.length) return "the screen set " + lost.join(", ") + " on " + (l ? l.path + (l.shut ? ", hidden" : "") : "a layer that cannot be found") + ", which the swap may lose unseen";
+    const l = here.ids.get(o.id), fields = o.overriddenFields || [];
+    if (!l && fields.length) return { why: "the screen set " + fields.join(", ") + " on a layer that cannot be found, which the swap may lose unseen" };
+    // (a slot's content is held whole, below; the instance's own properties go with the swap)
+    if (!l || l.slot) continue;
+    const a = l.node, plain = (there.at.get(l.path) || {}).node, keys = (p) => [a, plain].flatMap((x) => Object.keys((x && x[p]) || {}));
+    for (const f of fields) {
+      let bad = null;
+      if (f === "componentProperties") { if (l.path) for (const k of keys(f).filter((k) => ((a[f] || {})[k] || {}).type !== "SLOT")) bad = bad || add(l, "property", baseOf(k)); }
+      else if (f === "boundVariables") for (const k of keys(f)) bad = bad || add(l, "binding", k);
+      else bad = add(l, "field", f);
+      if (bad) return { why: "not judged: the screen set " + f + " on " + node.name + l.path + ", " + bad };
+    }
   }
-  return null;
+  for (const l of here.ids.values()) if (l.node.type === "SLOT" && !l.slot) add(l, "slot", "");
+  return { set: [...set.values()] };
+}
+// (what of it a swapped one no longer holds, each in words)
+async function lostOn(node, set) {
+  const at = placesOf(node).at, mains = await mainsIn(node);
+  return set.filter((q) => { const l = at.get(q.path); try { return !l || heldBy(l, q.what, q.name, mains) !== q.value; } catch (e) { return true; } }).map((q) => q.said);
 }
 // ---- the swap and its props, the same on the clone and on the screen
 function propsOf(node, main) {
@@ -63,8 +119,8 @@ async function swapTo(node, component, props) {
   node.swapComponent(component);
   const now = Object.entries(node.componentProperties || {}), want = {}, lost = [];
   for (const p of props) {
-    // (a slot's content is compared as layers, never set as a value)
-    if (p.type === "SLOT") continue;
+    // (a slot's content is compared as layers, never set as a value; a variant's axes are the component's own)
+    if (p.type === "SLOT" || p.type === "VARIANT") continue;
     // (one at its old component's default was never the screen's: the official one's own default stands, and the look judges it)
     if (p.def !== undefined && p.value === p.def) continue;
     const same = now.filter(([k, v]) => baseOf(k) === p.base && v.type === p.type);
@@ -74,8 +130,9 @@ async function swapTo(node, component, props) {
   return [...lost, ...await setProps(node, want)];
 }
 
-// Figma's own swap on a clone → { why, differs? }, or { before } when all the screen shows is the same.
-async function judge(page, host, node, component, props, own) {
+// Figma's own swap on a clone → { why } where it could not be judged, else { before, after, all, lost }: the look before and
+// after, every difference between them, and what the screen set that it would lose, in words.
+async function judge(page, host, node, component, props, own, set) {
   const before = await lookOf(host, node, own);
   if (before.unread.length) return { why: "not judged: " + before.unread[0] + " cannot be read" };
   const clone = await cloneOn(page, host);
@@ -85,14 +142,20 @@ async function judge(page, host, node, component, props, own) {
     // (a clone that shows something else before the swap judges another screen)
     const start = await lookOf(clone, twin, own), off = differencesOf(before, start, false)[0];
     if (start.unread.length || off) return { why: "not judged: a clone does not show the same before the swap (" + (start.unread[0] || off.layer + " " + off.field) + ")" };
-    const lost = await swapTo(twin, component, props), after = await lookOf(clone, twin, own);
+    // (nor one that does not hold what the screen set: nothing could be said of what the swap loses)
+    const bare = await lostOn(twin, set);
+    if (bare.length) return { why: "not judged: a clone does not hold the " + bare[0] };
+    const gone = await swapTo(twin, component, props), after = await lookOf(clone, twin, own);
     if (after.unread.length) return { why: "not judged: " + after.unread[0] + " cannot be read after the swap" };
-    const all = [...lost, ...differencesOf(before, after, false)];
-    if (!all.length) return { before };
-    const why = all.some((d) => d.inSlot) ? "holds slot content the swap does not keep the same" : host !== node ? "nested inside another instance, and the swap changes what it shows" : "the swap changes what the screen shows";
-    return { why, differs: all.slice(0, MAX_DIFFS).map(({ layer, at, field, from, to }) => ({ layer, at, field, from, to })), more: all.length - MAX_DIFFS };
+    // (the clone stands elsewhere: the place is the screen's)
+    for (const f of ["x", "y"]) after.layers[0].fields[f] = before.layers[0].fields[f];
+    return { before, after, all: [...gone, ...differencesOf(before, after, false)], lost: [...gone.map((d) => d.field + " (" + d.from + ")"), ...await lostOn(twin, set)] };
   } finally { try { clone.remove(); } catch (e) { /* the page goes with it */ } }
 }
+// (a judged one as its row says it; `mark`, all its differences as one short string, those past the eighth too)
+const markOf = (all) => { let h = 0x811c9dc5; for (const ch of JSON.stringify(all.map((d) => [d.at === null ? d.layer : d.at, d.field, d.from, d.to]))) { h ^= ch.charCodeAt(0); h = Math.imul(h, 0x01000193); } return (h >>> 0).toString(16); };
+const saidOf = (j) => (j.why ? { why: j.why } : { ...(j.lost.length && { lost: j.lost.slice(0, MAX_DIFFS) }), ...(j.all.length && { differs: j.all.slice(0, MAX_DIFFS).map(({ layer, at, field, from, to }) => ({ layer, at, field, from, to })), ...(j.all.length > MAX_DIFFS && { more: j.all.length - MAX_DIFFS }), mark: markOf(j.all) }) });
+const whyOf = (j, nested) => (j.lost.length ? "the swap would lose what the screen set: " + j.lost[0] : j.all.some((d) => d.inSlot) ? "holds slot content the swap does not keep the same" : nested ? "nested inside another instance, and the swap changes what it shows" : "the swap changes what the screen shows");
 
 // (the outermost instance around a layer, itself where none; `slot`: false where the nearest one holds it as its own
 // layer, not in a slot)
@@ -124,33 +187,43 @@ async function relinkForeign(screen, official, opts) {
       } catch (e) { main = null; }
       if (!main) { offer("not judged: its component cannot be read"); continue; }
       row.from = nameOf(main, setOf(main));
-      const matches = matchesOf(main, official);
-      if (matches.length !== 1) { offer(matches.length ? matches.length + " components of that name (" + matches.map((m) => m.key).join(", ") + ")" : "no component of that name", matches.length > 1 && { candidates: matches.map((m) => ({ name: nameOf(m, m.set), key: m.key })) }); continue; }
-      row.to = nameOf(matches[0], matches[0].set);
       const { host, slot } = hostOf(node);
       if (!slot) { offer("nested inside another instance, not in a slot of it"); continue; }
-      let unseen; try { unseen = unseenOn(node, main); } catch (e) { unseen = "not judged: " + said(e); }
-      if (unseen) { offer(unseen); continue; }
-      const got = await imported(matches[0].key);
-      if (got.hung) end.left = { key, why: got.why };
-      if (!got.value) { offer(got.why); continue; }
-      const component = got.value;
-      let j, props, own;
-      try {
-        props = propsOf(node, main); own = ownOf(node, main);
-        if (!page) { page = W.throwaway(); }
-        j = await judge(page, host, node, component, props, own);
-      } catch (e) { j = { why: "not judged: " + said(e) }; }
-      if (!j.before) { offer(j.why, j.differs && { differs: j.differs, ...(j.more > 0 && { more: j.more }) }); continue; }
+      const same = matchesOf(main, official), options = same.length ? same : nearestOf(main, official), one = same.length === 1;
+      if (!options.length) { offer("no component of that name"); continue; }
+      let props, own, on;
+      try { props = propsOf(node, main); own = ownOf(node, main); on = await setOn(node, main); } catch (e) { on = { why: "not judged: " + said(e) }; }
+      if (one) row.to = nameOf(same[0], same[0].set);
+      if (on.why) { offer(on.why); continue; }
+      for (const o of options) {
+        const got = RELINK.over() ? { why: RELINK.LATE } : await imported(o.key);
+        if (got.hung) end.left = { key, why: got.why };
+        o.component = got.value; o.unread = !!got.hung || got.why === RELINK.LATE;
+        try { o.j = !got.value ? { why: got.why } : await judge(page || (page = W.throwaway()), host, node, got.value, props, own, on.set); } catch (e) { o.j = { why: "not judged: " + said(e) }; }
+      }
+      // (nothing known of one the library or the call's time left unread: its row asks nothing, so an answer given stands)
+      const unread = options.find((o) => o.unread); if (unread) { row.to = null; offer(unread.j.why); continue; }
+      const exact = one && !options[0].j.why && !options[0].j.all.length && !options[0].j.lost.length;
+      if (one && !exact) { const { why, ...judged } = saidOf(options[0].j); Object.assign(row, why ? {} : { take: options[0].key }, judged); }
+      if (!one) row.candidates = options.map((o) => ({ name: nameOf(o, o.set), key: o.key, ...(o.off && { off: o.off, unlike: o.unlike }), ...saidOf(o.j) }));
+      const why = one ? options[0].j.why || whyOf(options[0].j, host !== node) : same.length ? same.length + " components of that name (" + same.map((m) => m.key).join(", ") + ")" : "no component has every property of its name: the nearest in its set are offered";
       if (RELINK.kept(opts && opts.picks, "screen-foreign", row)) { offer(RELINK.KEPT); continue; }
+      // (a pick is taken on the differences it was given on, and never where something the screen set would go)
+      const pick = exact ? null : RELINK.pickOf(opts && opts.picks, "screen-foreign", row), chosen = exact ? options[0] : pick && pick.take ? options.find((o) => o.key === pick.take) : null;
+      if (pick && pick.stale) row.refused = pick.stale;
+      else if (pick && !chosen) row.refused = "the picked component is not one of those offered";
+      else if (chosen && (chosen.j.why || chosen.j.lost.length)) row.refused = chosen.j.why || whyOf(chosen.j);
+      if (!chosen || row.refused) { offer(why); continue; }
       const holds = RELINK.holds(opts && opts.picks, node); if (holds) { offer(holds); continue; }
-      if (!write) { book.done(f, row); continue; }
-      // (the write: the same swap, read back against the look taken before it. A miss is swapped back and ends the screen)
+      const j = chosen.j, component = chosen.component, name = nameOf(chosen, chosen.set), { candidates, ...rest } = row, taken = { ...rest, to: name, ...(!exact && { pick: name, ...saidOf(j) }) };
+      if (!write) { book.done(f, taken); continue; }
+      // (the write: the same swap, read back against what the clone showed after its own, and against what the screen set.
+      // A miss is swapped back and ends the screen)
       try {
-        const lost = await swapTo(node, component, props), now = await lookOf(host, node, own), m = await node.getMainComponentAsync();
-        const d = [...lost, ...differencesOf(j.before, now, true)][0];
-        if (!m || m.id !== component.id || now.unread.length || d) throw new Error("not the same once swapped (" + (d ? d.layer + " " + d.field : now.unread[0] || "its component") + ")");
-        book.done(f, row); any = true;
+        const gone = await swapTo(node, component, props), now = await lookOf(host, node, own), m = await node.getMainComponentAsync();
+        const d = [...gone, ...differencesOf(j.after, now, true)][0], lost = (await lostOn(node, on.set))[0];
+        if (!m || m.id !== component.id || now.unread.length || d || lost) throw new Error("not the same once swapped (" + (d ? d.layer + " " + d.field : now.unread[0] || lost || "its component") + ")");
+        book.done(f, taken); any = true;
       } catch (e) {
         let back = false;
         try {
@@ -158,11 +231,11 @@ async function relinkForeign(screen, official, opts) {
           if (!m || m.id !== main.id) node.swapComponent(main);
           await W.setPropsBack(node, Object.fromEntries(props.filter((p) => p.type !== "SLOT").map((p) => [p.key, p.value])));
           const now = await lookOf(host, node, own), held = node.componentProperties || {}, is = await node.getMainComponentAsync();
-          back = !!is && is.id === main.id && !now.unread.length && !differencesOf(j.before, now, true).length && props.every((p) => p.type === "SLOT" || (held[p.key] && held[p.key].value === p.value));
+          back = !!is && is.id === main.id && !now.unread.length && !differencesOf(j.before, now, true).length && !(await lostOn(node, on.set)).length && props.every((p) => p.type === "SLOT" || (held[p.key] && held[p.key].value === p.value));
         } catch (err) { back = false; }
-        const why = row.layer + ": " + said(e) + (back ? ", swapped back" : ", and not back as it was");
-        end.left = { key, why }; end.restored = back; if (!back) end.stop = true;
-        offer(why); halted = "not reached: the write of another instance on this screen missed";
+        const missed = row.layer + ": " + said(e) + (back ? ", swapped back" : ", and not back as it was");
+        end.left = { key, why: missed }; end.restored = back; if (!back) end.stop = true;
+        offer(missed); halted = "not reached: the write of another instance on this screen missed";
       }
     }
   } finally {

@@ -13,7 +13,9 @@
 //   answers given before on no open row, handed on for the next run as they are.
 //   `note`, what the ranking could not see or left out; `notJudged`, each step of a screen that failed whole: { screen, rule, why }.
 // The measures are the components audit's own (audit.js): a number by its distance to the step, a colour by OKLab
-// distance, none past NEAR_COLOUR or at another alpha. A text style by how many of its five type properties differ, then by the size.
+// distance, none past NEAR_COLOUR or at another alpha. A text style by how many of its five type properties differ, then by
+// the size. A part from another library was judged on a clone by the relink itself, its variants by how many properties
+// are unlike; it has a `key` only where taking it loses nothing the screen set, else `off` names the loss.
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -87,11 +89,12 @@ function stylesNear(row, styles) {
 const BY = {
   'screen-unbound': 'distance to the value, then a variable made for the field before one open to every field',
   'screen-text': 'how many of family, weight, size, line height and letter spacing differ, then the size',
-  'screen-foreign': 'the component of the same name, with what would differ',
+  'screen-foreign': 'the component of the same name, else the nearest in its set by the variant properties that differ, each with what would differ',
   'screen-detached': 'the component Figma says it was detached from, with what would differ',
 };
 const hexOf = (v) => '#' + v.split(',').map((x) => Math.round(+x).toString(16).padStart(2, '0')).join('').replace(/^(.{6})ff$/, '$1');
 // (one difference in words, `at` the layer's place inside the part, or its whole path outside it)
+const SIZES = ['width', 'height', 'x', 'y'];
 const placeOf = (d) => (typeof d.at === 'string' ? d.at : d.layer);
 const saidOf = (d) => {
   const at = placeOf(d) || 'the layer itself';
@@ -115,15 +118,26 @@ function askOf(rule, r) {
   const to = r.to || ((r.candidates || []).length && r.candidates[0].name);
   if (!to) return null;
   // (a difference is the same one in two places by where it is inside the part, never by the part's own name there)
-  const differs = (r.differs || []).map((d) => [d.variant || null, placeOf(d), d.field, ...(d.field === 'layer' ? [d.from !== null, d.to !== null] : [d.from, d.to])]);
+  // (a size or a place by how much it moves: two labels of one button are as wide as their words)
+  const moved = (d) => (SIZES.includes(d.field) && typeof d.from === 'number' && typeof d.to === 'number' ? [round(d.to - d.from)] : [d.from, d.to]);
+  const change = (d) => [d.variant || null, placeOf(d), d.field, ...(d.field === 'layer' ? [d.from !== null, d.to !== null] : moved(d))];
+  // (past the eighth only the mark tells two apart)
+  const lookOf = (x) => [(x.differs || []).map(change), x.more ? x.mark || x.more : 0, x.lost || []];
   // (a detached frame's own name is the person's, a part's is its component's)
-  return { same: [rule === 'screen-foreign' ? r.from : null, to, r.candidates || [], differs, r.more || 0, r.differs ? null : r.why], what: `${r.from} → ${to}` };
+  return { same: [rule === 'screen-foreign' ? r.from : null, to, (r.candidates || []).map((c) => [c.key || c.name, lookOf(c)]), lookOf(r), r.differs || r.candidates ? null : r.why], what: `${r.from} → ${to}` };
+}
+// (one official part, judged on a clone: its key only where a pick can take it, so never where the screen would lose what it set)
+function partOf(c, rank) {
+  const differs = (c.differs || []).map(saidOf).join(', ') + (c.more ? `, and ${c.more} more` : ''), lost = c.lost || [];
+  const off = [c.off, lost.length && `would lose what the screen set: ${lost.join(', ')}`, differs || (c.why ? c.why : c.key ? !lost.length && 'looks the same' : 'not compared')].filter(Boolean).join('; ');
+  return { rank, name: c.name, ...(c.key && !c.why && !lost.length && { key: c.key }), off };
 }
 function alternativesOf(rule, r, given) {
   if (rule === 'screen-unbound') return variablesNear(r, given.variables);
   if (rule === 'screen-text') return stylesNear(r, given.styles);
   const differs = r.differs || [], more = r.more ? `, and ${r.more} more` : '';
-  if ((r.candidates || []).length) return r.candidates.map((c) => ({ rank: 1, name: c.name, off: c.key ? `not compared, one of ${r.candidates.length} of that name: ${c.key}` : 'looks the same' }));
+  if (rule === 'screen-foreign') return ((r.candidates || []).length ? r.candidates : [{ ...r, name: r.to, key: r.take, why: r.take ? null : r.why, off: null }]).map((c, _, all) => partOf(c, 1 + all.filter((x) => (x.unlike || 0) < (c.unlike || 0)).length));
+  if ((r.candidates || []).length) return r.candidates.map((c) => ({ rank: 1, name: c.name, off: 'looks the same' }));
   if (differs.some((d) => d.variant)) return differs.map((d, i) => ({ rank: 1, name: d.variant, off: `${saidOf(d)}, the first of its differences${more && i === differs.length - 1 ? `; ${r.more} more variants were tried and differ` : ''}` }));
   return [{ rank: 1, name: r.to, off: differs.length ? differs.map(saidOf).join(', ') + more : 'not compared' }];
 }
@@ -165,9 +179,9 @@ export function picksOf(offers) {
   const picks = { ...(offers.answered || {}) };
   for (const g of offers.groups || []) {
     if (g.pick === undefined || g.pick === null) continue;
-    if (g.pick !== 'keep' && g.alternatives.length && !g.alternatives.some((a) => a.key)) throw new Error(`${g.what}: a part or a detached frame that differs is replaced by hand; pick "keep", or leave it open`);
-    const named = g.alternatives.filter((a) => a.key === g.pick || a.name === g.pick);
+    const named = g.alternatives.filter((a) => (a.key && a.key === g.pick) || a.name === g.pick);
     if (g.pick !== 'keep' && named.length !== 1) throw new Error(`${g.what}: ${named.length ? `${named.length} alternatives are named "${g.pick}": pick one by its key` : `"${g.pick}" is none of its alternatives`}`);
+    if (g.pick !== 'keep' && !named[0].key) throw new Error(`${g.what}: "${named[0].name}" is replaced by hand${named[0].off ? ` (${named[0].off})` : ''}; pick "keep", or leave it open`);
     for (const l of g.layers) picks[[g.rule, l.id, l.field || ''].join('|')] = { take: g.pick === 'keep' ? 'keep' : named[0].key, name: g.pick === 'keep' ? 'keep' : named[0].name, shown: l.shown, screen: l.screen };
   }
   return picks;
