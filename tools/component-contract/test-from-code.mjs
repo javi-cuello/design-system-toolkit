@@ -1646,6 +1646,12 @@ ok('an absent flag is off only where it is HTML\'s own boolean attribute; a data
     ok('a mapping of whole combinations reads an inner disabled as an axis does: after what the host states, before the other inner flags', read === 'M/Disabled,S/Disabled,M/Disabled,M/Checked,M/Checked,S/Busy,S/Disabled,S/Rest', read);
     const were = [by({ size: 's' }, { innerDisabled: true }), by({}, { inner: ['checked'], innerDisabled: true }), by({ size: 's', disabled: '' }), by({ size: 's' })].map((x) => JSON.stringify(x.enabledAs)).join();
     ok('…and says what it would be were it not disabled, on the axes that differ', were === '{"State":"Rest"},{"State":"Checked"},{"State":"Rest"},{}', were);
+    // (each axis's own value in one combination: what the inner input states together is asked together, and its mirror, on both mappings)
+    const both = { 'State=Rest, On=False': {}, 'State=Rest, On=True': { checked: true }, 'State=Disabled, On=False': { disabled: true }, 'State=Disabled, On=True': { disabled: true, checked: true } };
+    const flat = { State: { Rest: {}, Checked: { checked: true }, Disabled: { disabled: true }, 'Checked disabled': { checked: true, disabled: true } } };
+    const pair = (o) => { const x = placedAxes(null, both, {}, { takes, ...o }); return `${x.w.State}/${x.w.On}/${x.enabledAs.State}/${placedAxes(flat, null, {}, { takes, ...o }).w.State}`; };
+    const pairs = [pair({ inner: ['checked'], innerDisabled: true }), pair({ innerDisabled: true }), pair({ inner: ['checked'] }), pair({})].join();
+    ok('an inner input checked and disabled reads the combination that asks both, never one that leaves either out; an unchecked disabled one reads its mirror', pairs === 'Disabled/True/Rest/Checked disabled,Disabled/False/Rest/Disabled,Rest/True/undefined/Checked,Rest/False/undefined/Rest', pairs);
     const two = (inner) => placedAxes({ Required: { No: { required: false }, Yes: { required: true } } }, null, {}, { takes: ['required'], inner }).w.Required;
     ok('…and a value asking a flag off is never read where an inner control states it', two(['required']) === 'Yes' && two([]) === 'No', `${two(['required'])} ${two([])}`);
     const ro = (host) => placedAxes({ RO: { No: {}, Yes: { readonly: true } } }, null, host, { takes: ['readonly'], inner: ['readonly'] }).w.RO;
@@ -2421,6 +2427,11 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
     const axes = attrsByArg({ Type: { Round: {}, Square: { typeOption: 'square' } } }, props), d = defaultsByArg({ props: { type: { type: 'enum', values: ['round', 'square'], default: 'round' }, label: { type: 'string' } } }, props);
     ok('a renamed arg\'s default is keyed as its host carries it, and read there', JSON.stringify(d) === '{"type":"round"}' && axisValueOf(axes.Type, { type: 'round' }, false, null, d) === 'Round'
       && axisValueOf(axes.Type, { type: 'oval' }, false, null, d) === undefined && JSON.stringify(defaultsByArg({ props: { size: { default: 'md' } } })) === '{"size":"md"}'); }
+  // (a rename the module records and the writer no longer makes: the default is keyed as the axes are, by the record)
+  { const props = [{ key: 'type', name: 'type', attr: true }], recorded = { typeOption: 'type' }, c = { props: { type: { type: 'enum', values: ['round', 'square'], default: 'round' } } };
+    const old = [{ key: 'kind', name: 'kindNow', attr: true }], oldC = { props: { kind: { type: 'enum', values: ['a', 'b'], default: 'a' } } }, was = { kindOption: 'kind' };
+    const axes = attrsByArg({ Kind: { A: {}, B: { kindOption: 'b' } } }, old, was), d = defaultsByArg(oldC, old, was);
+    ok('a default is keyed by the rename the module records, as the axes are, whatever the writer names it today', JSON.stringify(defaultsByArg(c, props, recorded)) === '{"type":"round"}' && JSON.stringify(d) === '{"kind":"a"}' && axisValueOf(axes.Kind, { kind: 'a' }, false, null, d) === 'A', JSON.stringify(d)); }
   { const fe = { Rest: {}, Strong: { emphasis: true, tone: 'bold' } }, d = { tone: 'plain' };
     ok('a value asking a flag and an enum is stated off by its enum at its default alone', axisValueOf(fe, { 'data-tone': 'plain' }, false, null, d) === 'Rest'
       && axisValueOf(fe, { 'data-tone': 'loud' }, false, null, d) === undefined && restStated([{ emphasis: true, tone: 'bold' }], { 'data-tone': 'plain' }, null) === false); }
@@ -7409,6 +7420,11 @@ ok('standIn: a default\'s own characters in another order, never the same; empty
   Object.assign(scaled.anatomy['icon/mark'], { width: 16, height: 12 }); markColourInside(scaled, mains, atP);
   const unsized = read(); markColourInside(unsized, mains, atP);
   delete warn.anatomy.root.width; delete warn.anatomy.root.height; delete warn.anatomy.box.height; delete warn.anatomy['box/glyph'].height;
+  { const { lengthsAt } = await import('./from-code.mjs'), at = (b, kx, ky) => { const r = lengthsAt({ border: b }, kx, ky); return JSON.stringify([r.at.border, r.unsaid]); }, b = { color: 'Line', width: 1, dash: [4, 2] };
+    const got = [at(b, 2, 2), at(b, 2, 3), at({ color: 'Line', dash: [4, 2] }, 2, 2), at({ ...b, dash: 'dashed' }, 2, 2), at(b, 1, 1)].join(' ');
+    ok('a stroke\'s dash is scaled as its width is, unsaid with it where the box is scaled unevenly; one stated as dashed holds no length', got === '[{"color":"Line","width":2,"dash":[8,4]},[]] [null,["border","dash"]] [{"color":"Line","dash":[8,4]},[]] [{"color":"Line","width":2,"dash":"dashed"},[]] [null,[]]', got);
+    const more = lengthsAt({ shadow: { layers: [{ blur: 4 }] }, vertexRadii: [[0, 0, 2]] }, 2, 2).unsaid.join();
+    ok('…and a shadow and a vector\'s own corners, whose lengths no field here scales, are named', more === 'shadow,vertexRadii', more); }
   ok('…a mark read at another box than the drawing\'s root draws each layer at that box\'s share of it, each axis its own; a box unread keeps the drawing\'s own',
     scaled.anatomy['icon/mark/box'].width === 12 && scaled.anatomy['icon/mark/box'].height === 9 && scaled.anatomy['icon/mark/box/glyph'].width === 12 && scaled.anatomy['icon/mark/box/glyph'].height === 9
     && unsized.anatomy['icon/mark/box/glyph'].width === 15, JSON.stringify([scaled.anatomy, unsized.anatomy['icon/mark/box/glyph']]));

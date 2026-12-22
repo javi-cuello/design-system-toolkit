@@ -358,10 +358,10 @@ export async function governedSource(project, name) {
     axesOf: (slug, fc) => { const x = project.targets.find((y) => y.kind === 'component' && y.folder === slug), axes = x && x.mapping ? x.mapping.axes || null : null; if (!axes || !fc) return axes; const n = namesIn(slug, fc); return attrsByArg(axes, n.props, n.recorded); },
     // its mapping's named combinations (Inverse=True, Feedback=Neutral → { inverse: true }), where it lists them instead of axes
     combosOf: (slug) => combosFor(project.targets.find((y) => y.kind === 'component' && y.folder === slug)),
-    // its contract's defaults, by the contract's own keys (defaultsByArg): a governed mapping lists args only for the values
+    // its contract's defaults, by each arg as axesOf names it, its module's recorded renames asked (defaultsByArg): a governed mapping lists args only for the values
     // that ask for some, never the arg and spelling its code gives the default, so one naming an arg otherwise never
     // matches and restStated reads no enum there (fails safe, no guess)
-    defaultsOf: (slug, fc) => defaultsByArg(fc),
+    defaultsOf: (slug, fc) => { const n = namesIn(slug, fc); return defaultsByArg(fc, n.props, n.recorded); },
     render: renderOn(tab),
     // the same source on another tab of the pool, its own page and its own pointer state: what a read beside others is
     // given (readInOrder)

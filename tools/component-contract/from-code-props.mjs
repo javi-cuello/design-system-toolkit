@@ -37,7 +37,19 @@ export function attrsByArg(axes, props, recorded = {}) {
   return Object.fromEntries(Object.entries(axes).map(([ax, vals]) => [ax, Object.fromEntries(Object.entries(vals).map(([v, a]) => [v, a && typeof a === 'object' ? Object.fromEntries(Object.entries(a).map(([k, x]) => [by.get(k) ?? k, x])) : a]))]));
 }
 
-/* An axis's value from the attributes an element carries: the value whose args it all carries, else the one that asks
+/* Of a mapping's entries that ask for args (`asks`, each [name, args]), the one an element carries whole, undefined where it
+   carries none: what it states itself (`own`), then an inner control's disabled beside that (`inside`), then the other flags
+   its inner controls state (`more`), then those and the disabled together, so an entry asking both a checked box and a
+   disabled one is read (one asking either alone was, the other flag dropped unsaid). At every step nothing the element or its
+   controls state may contradict it. The one asking the most of all the steps, the earlier step's where two ask as many. */
+function carriedOf(asks, own, inside, more, taken, takes) {
+  const off = { disabled: '' }, said = { ...more, ...own }, all = inside ? { ...said, ...off } : said;
+  const steps = [[own, said], ...(inside ? [[{ ...own, ...off }, all]] : []), [said, all], ...(inside ? [[all, all]] : [])];
+  const fit = steps.flatMap(([h, whole]) => asks.filter(([, a]) => Object.entries(a).every(([k, v]) => carries(h, k, v, taken, takes) && carries(whole, k, v, taken, takes))));
+  return fit.sort((a, b) => Object.keys(b[1]).length - Object.keys(a[1]).length)[0];
+}
+
+/* An axis's value from the attributes an element carries (carriedOf): the value whose args it all carries, else the one that asks
    for none. The host's own attributes first; only where they say none, an inner control's disabled (a loading button
    whose <button> is disabled because it is busy stays loading), then the other flags its inner controls state (`inner`,
    flagsInside: a checked box that is disabled is disabled), which no value may contradict at any step, then the pointer state the reader forced on the element
@@ -46,16 +58,14 @@ export function attrsByArg(axes, props, recorded = {}) {
    off (restStated, with `defaults`: defaultsByArg). None of these: undefined, never that value by default: a prop the code does not pass is absent from the reading, and the compare holds it to the
    contract's own default (2026-12-11, no guesses). Tested by test-from-code.mjs. */
 export function axisValueOf(vals, attrs, innerDisabled = false, pseudo = null, defaults = null, { dflt = null, taken = null, takes = null, inner = {} } = {}) {
-  const said = { ...inner, ...attrs }, off = { disabled: '' };
-  const fits = (h) => Object.entries(vals).find(([, a]) => a && Object.keys(a).length && !('pseudo' in a) && Object.entries(a).every(([k, v]) => h(k, v)));
+  const said = { ...inner, ...attrs }, others = Object.entries(vals).filter(([, a]) => a && Object.keys(a).length && !('pseudo' in a));
   const forced = pseudo ? Object.entries(vals).find(([, a]) => a && a.pseudo === pseudo) : undefined;
   // (a forced pointer state beats a match on the axis's default value alone (`dflt`, its word): a placed select at its
   // default state forced to hover is hovered; any other value the host states (disabled, loading) still beats it)
-  const by = (own, all) => fits((k, v) => carries(own, k, v, taken, takes) && carries(all, k, v, taken, takes));
-  let hit = by(attrs, said) || (innerDisabled ? by({ ...attrs, ...off }, { ...said, ...off }) : undefined) || by(said, innerDisabled ? { ...said, ...off } : said);
+  let hit = carriedOf(others, attrs, innerDisabled, inner, taken, takes);
   if (hit && forced && dflt != null && hit[0] === dflt) hit = forced;
   hit = hit || forced;
-  const rest = Object.entries(vals).find(([, a]) => a && !Object.keys(a).length), others = Object.entries(vals).filter(([, a]) => a && Object.keys(a).length && !('pseudo' in a));
+  const rest = Object.entries(vals).find(([, a]) => a && !Object.keys(a).length);
   return (hit || (rest && restStated(others.map(([, a]) => a), said, defaults, taken, takes) ? rest : []))[0];
 }
 
@@ -73,15 +83,16 @@ export function restStated(others, attrs, defaults = null, taken = null, takes =
 
 /* Each contract prop's own default, keyed by its arg as a placed one's mapping names it (attrsByArg's: to-markup's
    propsOf name, a prop renamed off an HTML attribute's name, typeOption, back to its own, type). `props`: to-markup's
-   propsOf, or none where the mapping keys args by the contract's own keys. A prop with no default stated is left out.
+   propsOf, or none where the mapping keys args by the contract's own keys; `recorded`: the renames its module records, asked
+   first, as attrsByArg asks them (writtenArg). A prop with no default stated is left out.
    Tested by test-from-code.mjs. */
-export function defaultsByArg(c, props = []) {
+export function defaultsByArg(c, props = [], recorded = {}) {
   const byKey = new Map(props.map((x) => [x.key, x]));
   const out = {};
   for (const [key, p] of Object.entries((c && c.props) || {})) {
     if (!p || p.default == null) continue;
     const x = byKey.get(key);
-    out[x && x.attr && x.renamed ? x.key : x ? x.name : key] = p.default;
+    out[x && x.attr && writtenArg(x, recorded) ? x.key : x ? x.name : key] = p.default;
   }
   return out;
 }
@@ -109,13 +120,9 @@ export function placedAxes(axes, combos, host, { innerDisabled = false, pseudo =
   if (!axes && combos) {
     const named = Object.entries(combos).filter(([, a]) => a && typeof a === 'object' && !('pseudo' in a)).map(([n, a]) => [n, a.args || a]);
     const asks = named.filter(([, a]) => Object.keys(a).length);
-    const rest = named.find(([, a]) => !Object.keys(a).length), off = { disabled: '' };
-    // (in axisValueOf's order, what the host states, an inner disabled, the other inner flags, none contradicted at any
-    // step; the one with the most args of them all, the earlier step's where two have as many)
+    const rest = named.find(([, a]) => !Object.keys(a).length);
     const read = (own, inside, takes) => {
-      const said = { ...more, ...own }, all = inside ? { ...said, ...off } : said, steps = [[own, said], ...(inside ? [[{ ...own, ...off }, all]] : []), [said, all]];
-      const fit = steps.flatMap(([h, whole]) => asks.filter(([, a]) => Object.entries(a).every(([k, v]) => carries(h, k, v, taken, takes) && carries(whole, k, v, taken, takes))));
-      const best = fit.sort((a, b) => Object.keys(b[1]).length - Object.keys(a[1]).length)[0];
+      const said = { ...more, ...own }, best = carriedOf(asks, own, inside, more, taken, takes);
       const at = best || (rest && restStated(asks.map(([, a]) => a), said, defaults, taken, takes) ? rest : null);
       return at ? Object.fromEntries(at[0].split(', ').map((part) => part.split('=')).filter(([ax, v]) => ax && v)) : {};
     };
@@ -487,9 +494,10 @@ export function markGlyph(M) {
 }
 
 /* Each length of a drawing's layer `g` at a box `kx` and `ky` times the drawing's own (width, height): a length along one
-   axis by that axis's share, a corner and a stroke of one width by the one share both axes have. `at` the fields that
-   change, whole, as a variant's set replaces them; `unsaid` the ones no number says: a length a token names, and a corner
-   or a stroke of a box scaled unevenly (as to-figma's radiiScaled). Tested by test-from-code.mjs. */
+   axis by that axis's share, a corner, a stroke of one width and its dash by the one share both axes have. `at` the fields
+   that change, whole, as a variant's set replaces them; `unsaid` the ones no number says: a length a token names, a corner,
+   a stroke or a dash of a box scaled unevenly (as to-figma's radiiScaled), and a shadow and a vector's own corners, whose
+   lengths this scales at no size. Tested by test-from-code.mjs. */
 export function lengthsAt(g, kx, ky) {
   const at = {}, unsaid = [];
   if (kx === 1 && ky === 1) return { at, unsaid };
@@ -509,7 +517,13 @@ export function lengthsAt(g, kx, ky) {
     at.layout = l;
   }
   if (g.radius !== undefined) at.radius = Array.isArray(g.radius) ? g.radius.map((n) => by(n, one, 'radius')) : whole(g.radius, 'radius');
-  if (g.border && typeof g.border === 'object' && g.border.width !== undefined) at.border = { ...g.border, width: Array.isArray(g.border.width) ? g.border.width.map((n, i) => by(n, i % 2 ? kx : ky, 'border')) : whole(g.border.width, 'border') };
+  if (g.border && typeof g.border === 'object') {
+    const b = at.border = { ...g.border };
+    if (b.width !== undefined) b.width = Array.isArray(b.width) ? b.width.map((n, i) => by(n, i % 2 ? kx : ky, 'border')) : whole(b.width, 'border');
+    // (a dash stated as a word, dashed, holds no length)
+    if (Array.isArray(b.dash)) b.dash = b.dash.map((n) => by(n, one, 'dash'));
+  }
+  for (const f of ['shadow', 'vertexRadii']) if (g[f]) unsaid.push(f);
   for (const f of Object.keys(at)) if (JSON.stringify(at[f]) === JSON.stringify(g[f])) delete at[f];
   return { at, unsaid };
 }
