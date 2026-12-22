@@ -372,6 +372,26 @@ expect("a layer that is the same in every variant still fires when some forget i
   expect("a hidden layer wired in some variants is raised once, as ignoring its boolean in the others; one wired nowhere is still dead",
     [said.length, said.filter((x) => /^"Badge" ignores a boolean property in 1 of 2/.test(x)).length, said.filter((x) => /^"Ghost" is hidden in every variant/.test(x)).length], [2, 1, 1]);
 }
+// …and the layer is one finding however alone it sits in the variant that forgot it --
+{
+  const fx = fresh(); const s = find(fx, "Chip"); const [v0, v1] = s.children;
+  const badge = (wired) => leaf("FRAME", "Badge", { visible: false, children: [], ...(wired && { componentPropertyReferences: { visible: "Show badge#0:1" } }) });
+  const dot = () => leaf("FRAME", "Dot", { children: [] });
+  v0.children.push(leaf("FRAME", "Slot", { children: [badge(true), dot()] })); v1.children.push(leaf("FRAME", "Slot", { children: [badge(false)] }));
+  const said = keyed(await run(fx), "Chip", /^(structure\|hidden|properties\|wired\|visible)\|/).map((x) => x.split(" | ")[2]);
+  expect("a hidden only child no property shows is the same layer its sibling variant wires: one finding, not two",
+    [said.length, /^"Slot > Badge" ignores a boolean property in 1 of 2/.test(said[0])], [1, true]);
+}
+// ---- report 8d562202: a raw minimum on no step of the scale is bound to its own value, never to the nearest step --
+{
+  const at = async (v, sizing) => { const fx = fresh(); find(fx, "Chip").children[0].minHeight = v;
+    const c = (await run(fx, { tokens: Object.assign({}, fx.settings.tokens, { sizing }) })).audited.find((e) => e.set === "Chip").candidates.find((x) => /^tokens\|minHeight\|/.test(x.key)); return [c.text, c.advice]; };
+  const on = await at(48, [32, 40, 48]), off = await at(56, [32, 40, 48]), none = await at(56);
+  expect("a raw minimum height on a step binds that step", [/on the sizing scale/.test(on[0]), on[1]], [true, "Bind the minimum height to the sizing variable for 48."]);
+  expect("…on no step it binds a size primitive of its own value, or a component token aliasing one", [/on no step of the sizing scale/.test(off[0]), off[1]],
+    [true, "Bind the minimum height to a size primitive of 56, or to a component token that aliases one."]);
+  expect("…and with no scale recorded the advice names no step", [/scale/.test(none[0]), none[1]], [false, "Bind the minimum height to a sizing variable."]);
+}
 // ---- figma-standard rule 25: a private part's missing description is hygiene --
 {
   const fx = fresh(); const TK = Object.assign({}, fx.settings.tokens, { internalPrefix: "_" });

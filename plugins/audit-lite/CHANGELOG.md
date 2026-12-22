@@ -2,6 +2,10 @@
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
 
+## [0.25.127] - 2026-12-22
+### Fixed
+- The scans (components 2.71.2, foundations 1.36.0) are regenerated: a raw minimum or maximum size on no step of the sizing scale is advised a size primitive of its own value, never the nearest step; a hidden only child its sibling variants wire is one finding.
+
 ## [0.25.126] - 2026-12-22
 ### Fixed
 - The components scan (2.71.1) is regenerated: a layer wired to a boolean in only some variants is raised once, as ignoring it in the others, no longer also as hidden with no property to show it.

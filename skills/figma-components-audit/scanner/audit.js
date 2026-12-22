@@ -631,8 +631,9 @@ async function checkFacts(facts, T, SCALES, TARGETS, resolveVar, file) {
       const nV=n=>n+" variant"+(n===1?"":"s");
       for(const [kk,e] of Object.entries(rawSize)){ const vals=[...e.values], v=vals[0];
         F.push({on:e.on,sev:"warning",rule:"tokens",key:"tokens|"+kk,
-          text:e.name+" has a raw "+SAY[e.k]+" of "+vals.join(", ")+(vals.length===1?onScale(v,SIZING,"sizing"):"")+" in "+nV(e.variants.length)+", so a change to the size tokens never reaches it",
-          advice:vals.length===1?bindTo(SAY[e.k],v,SIZING,"sizing"):"Bind the "+SAY[e.k]+" in each variant to a size variable."}); }
+          text:e.name+" has a raw "+SAY[e.k]+" of "+vals.join(", ")+(vals.length===1&&SIZING?(SIZING.includes(v)?" (on the sizing scale)":" (on no step of the sizing scale)"):"")+" in "+nV(e.variants.length)+", so a change to the size tokens never reaches it",
+          // a value on no step is no control height: the nearest step would resize the component (knowledge/code/tokens.md, height tokens)
+          advice:vals.length===1&&SIZING&&!SIZING.includes(v)?"Bind the "+SAY[e.k]+" to a size primitive of "+v+", or to a component token that aliases one.":vals.length===1?bindTo(SAY[e.k],v,SIZING,"sizing"):"Bind the "+SAY[e.k]+" in each variant to a size variable."}); }
       for(const [at,e] of Object.entries(smallText)){ const sz=[...e.sizes].sort((a,b)=>a-b);
         F.push({on:e.on,sev:"warning",rule:"accessibility",visible:true,key:"accessibility|small-text|"+at,
           text:'Text "'+e.name+'" is '+sz.join(", ")+"px in "+nV(e.variants.length)+", under the "+TOK.minText+"px minimum, so many people cannot read it comfortably at any contrast — e.g. "+e.variants.slice(0,3).join("; "),
@@ -1152,16 +1153,19 @@ async function checkFacts(facts, T, SCALES, TARGETS, resolveVar, file) {
       // of 108 stayed bound, and every check in this file reported it clean.
       const KINDS=["characters","mainComponent","visible"];
       const KINDNAME={characters:"a text property",mainComponent:"an instance-swap property",visible:"a boolean property"};
-      const wired={};
+      const wired={}, late=[];
       for(const v of vs){const g=(n,at,alone)=>{
         const r=n.componentPropertyReferences||{};
         const what=n.type+(n.type==="INSTANCE"?":"+(n.children||[]).map(c=>c.name).join("|"):"");
         for(const k of KINDS){
           if(k==="characters"&&n.type!=="TEXT") continue;
           if(k==="mainComponent"&&n.type!=="INSTANCE") continue;
-          const key=at+"\u0000"+what+(k==="visible"&&alone?"\u0000alone":"");
+          const base=at+"\u0000"+what, key=base+(k==="visible"&&alone?"\u0000alone":"");
+          // `alone` spares an only child from being asked for a boolean, which holds of one that shows: a hidden one
+          // nothing wires joins whichever group is wired, once every variant is read.
+          if(k==="visible"&&!r[k]&&n.visible===false){ late.push({base,name:v.name,n}); continue; }
           const s=(wired[key]=wired[key]||{at:at,key:key}), t=(s[k]=s[k]||{on:0,off:[]});
-          if(r[k]) t.on++; else { t.off.push(v.name); if(k==="visible") (t.nodes=t.nodes||[]).push(n); }
+          if(r[k]) t.on++; else { t.off.push(v.name); }
         }
         // Same-named SIBLINGS get an ordinal. A dialog footer holds two layers
         // both called "Button" — the primary, always visible, and the secondary,
@@ -1177,6 +1181,9 @@ async function checkFacts(facts, T, SCALES, TARGETS, resolveVar, file) {
           }
         }
       }; g(v,"",false);}
+      const order=vs.map(v=>v.name);
+      for(const l of late){ const t=[l.base,l.base+"\u0000alone"].map(k=>(wired[k]||{}).visible).find(x=>x&&x.on); if(!t) continue;
+        t.off.push(l.name); t.off.sort((a,b)=>order.indexOf(a)-order.indexOf(b)); (t.nodes=t.nodes||[]).push(l.n); }
       for(const kinds of Object.values(wired))
         for(const k of KINDS){
           const at=kinds.at, t=kinds[k]; if(!t||!t.on||!t.off.length) continue;
