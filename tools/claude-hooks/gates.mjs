@@ -1297,7 +1297,7 @@ function planGateRun(session, transcript, repos, call, cwd, sub) {
     const sigs = {}, msg = counted || was ? '' : messageOf(transcript, call.id), trees = was || counted ? [] : reviewedTrees(st, call, repos, sigs);
     // after the Root-cause round, no further round until the plan settles the piece (§D 28); a settled one still names its root cause
     const over = trees.filter((t) => st.rounds[t]?.n > ROUNDS && !joins(st, t, call, msg, sigs));
-    if (over.length && !(planText !== null && settled(planText, plan))) { if (call.id) st.denied.push(call.id); save(session, st); return reviewCap(over); }
+    if (over.length && !(planText !== null && settled(planText, plan))) { if (call.id) st.denied.push(call.id); save(session, st); return reviewCap(over) + earlierOutcome(planText, plan); }
     const held = was ? was.trees : counted ? [] : rootless(st, call, trees, msg, sigs);
     if (held.length) { if (call.id) { st.denied.push(call.id); delete st.held[call.id]; st.rootless = st.rootless.filter((r) => r.id !== call.id); } save(session, st); return rootCause(held); }
   }
@@ -1464,7 +1464,7 @@ export function appetiteSpent(text, plan, now = Date.now()) {
   if (planDone(text)) return '';
   const budget = section(text, 'Budget'), piece = pieceStart(text, plan, section(text, 'Goal'), budget, now), ms = appetiteMs(budget);
   if (!piece || now - piece.at <= ms || settled(text, plan)) return '';
-  return `Appetite spent: this piece passed its Budget's appetite (${Math.round((now - piece.at) / 60000)} of ${Math.round(ms / 60000)} min, §D 28), so it starts no new agent or worktree until the plan at ${plan} has an "outcome:" line under Goal saying land or park ("${PARK_SHAPE}").`;
+  return `Appetite spent: this piece passed its Budget's appetite (${Math.round((now - piece.at) / 60000)} of ${Math.round(ms / 60000)} min, §D 28), so it starts no new agent or worktree until the plan at ${plan} has an "outcome:" line under Goal saying land or park ("${PARK_SHAPE}").${earlierOutcome(text, plan)}`;
 }
 /* The Goal's outcome says land or park for this piece: an outcome line the open piece's start record already saw is an
    earlier piece's. A plan with no appetite keeps no start record, so any land or park outcome counts there. */
@@ -1474,6 +1474,10 @@ export function settled(text, plan) {
   const piece = openPiece(plan, goal);
   return !piece || outcomeLines(goal) !== piece.outcomes;
 }
+/* An outcome that says land or park and still settles nothing is an earlier piece's: a refusal that asks for the line
+   without saying so names one the reader can see is there (report b0a5d041). '' when there is none, or it settles. */
+const earlierOutcome = (text, plan) => (text && SETTLED.test(section(text, 'Goal')) && !settled(text, plan)
+  ? ' The one there was written before this piece began, so it does not count: write this piece\'s own, in new words.' : '');
 export const reviewCap = (trees) => `Review cap: ${shown(trees)} had its Root-cause round, so no further review until the plan's "outcome:" line under Goal says land or park ("${PARK_SHAPE}"); fix in place the findings that move the measure and file the rest with bin/report open (§D 28).`;
 
 /* Plans other sessions left open (no Status: done), oldest first: each is taken up, revised or marked done. */

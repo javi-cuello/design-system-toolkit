@@ -1858,7 +1858,10 @@ test('piece clock: plans are matched by path, an earlier piece\'s outcome settle
   fs.writeFileSync(P, PLAN_TEXT.replace('## Goal\nx', '## Goal\nthe reader\noutcome: land'));
   fs.appendFileSync(startFile(), JSON.stringify({ plan: path.resolve(P), goal: goalHash('the reader\noutcome: land'), outcomes: 'outcome: land', at: t0 }) + '\n');
   const agent = { id: 'o-new', name: 'Agent', input: { description: 'Build it', prompt: 'build it', subagent_type: 'general-purpose' } };
-  assert.match(String(planGate(s.id, s.file, REPOS, agent, TOOLKIT)), /^Appetite spent/, 'the outcome the piece started with is the last piece\'s: it settles nothing');
+  assert.match(String(planGate(s.id, s.file, REPOS, agent, TOOLKIT)), /^Appetite spent[^\n]*written before this piece began[^\n]*in new words\.$/, 'the outcome the piece started with is the last piece\'s: it settles nothing, and the refusal says so');
+  fs.writeFileSync(P, PLAN_TEXT.replace('## Goal\nx', '## Goal\nthe reader'));
+  fs.appendFileSync(startFile(), JSON.stringify({ plan: path.resolve(P), goal: goalHash('the reader'), outcomes: '', at: t0 }) + '\n');
+  assert.doesNotMatch(String(planGate(s.id, s.file, REPOS, { ...agent, id: 'o-1' }, TOOLKIT)), /before this piece began/, 'with no outcome line, nothing is said of one');
   fs.writeFileSync(P, PLAN_TEXT.replace('## Goal\nx', '## Goal\nthe reader\noutcome: park — fix: a cached reader; reopens: the person rules'));
   assert.equal(planGate(s.id, s.file, REPOS, { ...agent, id: 'o-2' }, TOOLKIT), null, 'an outcome written in this piece settles it');
   fs.rmSync(P, { force: true }); s.clean();
@@ -1910,6 +1913,10 @@ test('review cap: after the Root-cause round, a further review is refused until 
   assert.match(String(gate(`Review ${W}`)), /^Review cap/, 'split is no outcome that lifts the cap');
   plan('x\noutcome: land');
   assert.equal(gate(`Review ${W}${ROOT}`), null, 'an outcome of land lets the landing review run');
+  fs.appendFileSync(startFile(), JSON.stringify({ plan: path.resolve(planPath(s.id)), goal: goalHash('x\noutcome: land'), outcomes: 'outcome: land', at: Date.now() }) + '\n');
+  assert.match(String(gate(`Review ${W}${ROOT}`)), /^Review cap[^\n]*written before this piece began/, 'an outcome the piece started with lifts nothing, and the refusal says why');
+  plan('x\noutcome: land, the parser alone');
+  assert.equal(gate(`Review ${W}${ROOT}`), null, 'the same outcome in new words is this piece\'s');
   s.clean();
 });
 
