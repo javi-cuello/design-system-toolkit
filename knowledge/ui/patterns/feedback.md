@@ -267,14 +267,14 @@ The page a person lands on when a transaction is complete: an application sent, 
 - [strong] Lead with a heading that says the transaction is done: GOV.UK's panel title, "Application complete" (GOV.UK confirmation pages); NHS's panel heading; ONS's "Thank you for completing the survey" (ONS confirmation page); Scotland's success notification panel. VA departs: its `h1` stays the form's title and a success alert below it confirms.
 - [strong] Give the reference number, set apart, and say what it is for: GOV.UK in its panel, NHS (explain it, and show it only if people need to keep it), ONS (may include a date and reference), VA (the confirmation number in its alert), USWDS (record the reference numbers, [USWDS keep a record](https://designsystem.digital.gov/patterns/complete-a-complex-form/keep-a-record/)).
 - [strong] Say what happens next and when: GOV.UK, NHS, "what will happen next and when" (NHS confirmation page); Scotland, "What happens next" (Scottish Government); VA (a process list), USWDS (next steps and timeframes). NHS also reassures where nothing more is needed.
-- [strong] Link to a feedback page ([help and feedback: *Service feedback and satisfaction*](help-and-feedback.md#service-feedback-and-satisfaction)): GOV.UK, NHS, "Tell us about your experience using this service" (NHS confirmation page); ONS (a call to action and link to the feedback form).
-- [strong] Give a way to reach a person ([help and feedback: *Contacting a person*](help-and-feedback.md#contacting-a-person)): GOV.UK's contact details, VA's Need help block, Scotland's who to contact on an incomplete result.
 - [strong] Let the person keep a record of what they sent: GOV.UK (a way to save it, such as a PDF), VA (a download link and a primary Print button, printing being the most-clicked action in its research), USWDS, "Include a complete recap of all questions and their submitted answers" (USWDS keep a record); and NHS shows a summary list of what was sent.
 - [moderate] Show a copy of the answers on the page, not only in a download: VA, "An HTML representation of a form submission is required in addition to a PDF download" ([VA keep a record](https://design.va.gov/patterns/help-users-to/keep-a-record-of-submitted-information)); USWDS, a complete recap.
 - [moderate] Mask identifiers in the record: VA masks social security numbers and the like; USWDS shows at most the last four digits.
 - [moderate] Link to what people are likely to need next: GOV.UK's links to likely next needs; VA's "Back to VA.gov" (VA confirmation page template) secondary action.
 - [weak] Keep the page sparse: NHS, "Avoid including too many different components on a confirmation page" (NHS confirmation page), after screen reader users were confused.
 - [weak] Never time the person out of the page: ONS.
+
+The page also links to a feedback page and gives a way to reach a person: both are owned by help and feedback, [*Service feedback and satisfaction*](help-and-feedback.md#service-feedback-and-satisfaction) and [*Contacting a person*](help-and-feedback.md#contacting-a-person).
 - [weak] No exclamation marks and no "Thanks!": ONS; Atlassian's wording guidance above says the same of success messages.
 
 **Cases**
@@ -286,13 +286,14 @@ The page a person lands on when a transaction is complete: an application sent, 
 **Accessibility**
 - [required] The page has a title that says the transaction is complete, 2.4.2 Page Titled; it is a new page, so its `h1` is where reading starts (code-standard rule 1).
 - [required] A coloured panel keeps its text at 4.5:1 and anything interactive inside it visible on focus (1.4.3 Contrast (Minimum), 2.4.7 Focus Visible); NHS: "If you add any interactive elements, make sure the panel or focus state are still accessible" (NHS confirmation page).
-- [moderate] Keep links and buttons out of the coloured panel: GOV.UK warns interactive elements inside it are not accessible by default; NHS asks the same care.
+- [weak] Keep links and buttons out of the coloured panel: GOV.UK warns interactive elements inside it are not accessible by default; NHS, which follows GOV.UK, asks the same care.
 - [contested] **Whether the panel is announced.** ONS's success panel carries `role="alert"` and `tabindex="-1"` with a visually hidden "Completed:" (ONS confirmation page); GOV.UK and NHS use a plain heading on a new page, which a screen reader reads from the top.
 
 **Build**
-- [required] The page is reached by a redirect after the POST that completed the transaction, so it has its own address, a refresh resends nothing, and a bookmark returns to it (code-standard rule 20; [javascript: *State in the address and history*](../../code/javascript.md#state-in-the-address-and-history)). GOV.UK notes people bookmark it as a receipt; Scotland gives the results page its own URL apart from the form.
-- [moderate] The confirmation is a `div` holding the `h1` and the reference: GOV.UK's `govuk-panel govuk-panel--confirmation`, an `h1` and a body with the reference in `strong`; NHS's panel heading is an `h1` too.
-- [moderate] Identifiers that mix letters and digits are set in a fixed-width face or `pre`: USWDS; GOV.UK sets the reference on its own line in bold.
+- [required] The transaction that leads here is a real POST form that completes with no script (code-standard rule 20).
+- [moderate] The page is reached by a redirect after that POST, so it has its own address, a refresh resends nothing, and a bookmark returns to it ([javascript: *State in the address and history*](../../code/javascript.md#state-in-the-address-and-history)): GOV.UK notes people bookmark it as a receipt; Scotland gives the results page its own URL apart from the form.
+- [weak] The confirmation is a `div` holding the `h1` and the reference: GOV.UK's `govuk-panel govuk-panel--confirmation`, an `h1` and a body with the reference in `strong`; NHS's panel heading, after GOV.UK's, is an `h1` too.
+- [weak] Identifiers that mix letters and digits are set in a fixed-width face or `pre`: USWDS alone; GOV.UK sets the reference on its own line in bold instead.
 - [moderate] The record of answers is a description list, the check-answers list without its change links ([forms: *Check answers before submitting*](forms.md#check-answers-before-submitting)); NHS uses a summary list without borders, VA an accordion.
 - [moderate] A print stylesheet: VA and USWDS drop the breadcrumbs and print at full width; USWDS uses 12pt type or more, half-inch margins, full link addresses and repeated table headers; VA prints accordion content even when closed ([CSS paged media](https://www.w3.org/TR/css-page-3/)).
 - [weak] The Print button is a `button type="button"` calling `window.print()`, shown only when script runs (code-standard rule 20); VA's is a primary button. A `beforeprint` listener opens closed `details` so they print, as VA's closed accordion content prints ([HTML `beforeprint`](https://html.spec.whatwg.org/multipage/indices.html#event-beforeprint)).
