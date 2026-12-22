@@ -168,7 +168,7 @@ export function toContract(component, drafts, base = {}, parts = null) {
       // would change ("lg"), as derive.cjs keeps it
       if (d.only !== 'code') p.figmaValues = d.values.map((v) => v.trim());
     }
-    else if (d.type === 'boolean') p.default = !!d.default;
+    else if (d.type === 'boolean') { if (d.default != null) p.default = !!d.default; }   // (one the contract does not record stays so)
     else if (d.type === 'string' && d.default) p.default = d.default;
     else if (d.type === 'number' && d.default != null && d.default !== '') p.default = Number(d.default);
     else if (d.type === 'instance' && d.default) p.default = d.default;

@@ -2233,5 +2233,5 @@ Expected: one finding a layer and part, whatever field takes it. The hidden pain
 Fixture: the source `from-snapshot.mjs` reads, with one fact it needs taken out.
 Assert: the output names that fact in `unstated.gaps`, with no value written in its place, and the reply to the person names it.
 Negative: a default, the nearest match or a neighbour's value stands where the fact was, or the reply calls the run whole.
-Runs: node tests/test-from-snapshot.mjs — "and names the families it cannot see"
+Runs: node tests/test-from-snapshot.mjs — "and names each check it dropped, on the component it was dropped from", "paints the store calls only mixed are a gap, and no paint is written"
 Not walked: the reply, which no script reads.

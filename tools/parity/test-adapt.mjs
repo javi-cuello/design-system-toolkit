@@ -341,6 +341,11 @@ ok('an opacity bound to a token resolves through the token', of(F({ opacity: 0, 
 
 // ---- strokes (A1–A4) ------------------------------------------------------------------------
 const S = (o) => F({ strokes: ['Colour/Text/inverse'], strokeAlign: 'INSIDE', ...o });
+ok('a stroke whose width the snapshot does not record is a finding, never 1px; a side of 0 draws none', (() => {
+  const w = (o) => of(S({ layout: 'HORIZONTAL', strokesInLayout: true, children: [{ name: 'k', type: 'FRAME', w: 4, h: 4 }], ...o })), said = 'unresolved: a stroke whose width the snapshot does not record';
+  return w({})['border-top-width'] === said && w({ strokeWeight: 2 })['border-top-width'] === '2px' && w({ strokeSides: [0, 0, 3, 0] })['border-bottom-width'] === '3px' && !['1px', said].includes(w({ strokeSides: [0, 0, 3, 0] })['border-top-width'])
+    && Object.values(of(S({}))).includes(said);
+})());
 // strokes by what Figma draws (spec.cjs strokeEffect): a dash on a layer painting no stroke is no border style; a box
 // with no auto layout holding children draws its inside stroke over them (a ring), with auto layout including strokes a border
 { const kid = [{ name: 'k', type: 'FRAME', w: 4, h: 4 }];

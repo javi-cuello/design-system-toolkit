@@ -123,7 +123,7 @@
       "sources": [
         "design"
       ],
-      "count": "the stored snapshot's `unstated`, per file (tools/snapshot/payload.cjs unstatedOf)",
+      "count": "the stored snapshot's `unstated`, per file (tools/snapshot/payload.cjs unstatedOf): gaps; assisted `by-name`, `alias-mode-by-name`",
       "gapTests": {
         "design": "plugins/design-system-snapshot/tests/test-walk.mjs#…an Auto line height nothing measures or bounds is recorded unmeasured, with no number guessed"
       }

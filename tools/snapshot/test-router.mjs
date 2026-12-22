@@ -1240,6 +1240,8 @@ test('what a run left unrecorded is stored beside its own file and said, and goe
   const counted = () => Object.fromEntries(Object.entries(JSON.parse(fs.readFileSync(P.tokens, 'utf8'))._meta.sources).map(([k, v]) => [k, v.unstated && v.unstated.gaps.map((g) => g.at)]));
   const said = take('A', ['Icon.strokeCap']);
   assert.match(said.lines.find((l) => l.label === 'not recorded').text, /^1 fact.*Icon\.strokeCap/, 'said in the run');
+  assert.match(take('A', Array.from({ length: 40 }, (_, i) => `L${i}.x`)).lines.find((l) => l.label === 'not recorded').text, /^40 or more fact/, 'a list the plugin cut at 40 is no exact count');
+  take('A', ['Icon.strokeCap']);
   assert.ok(!take('B').lines.some((l) => l.label === 'not recorded'), 'a whole reading says nothing');
   assert.deepEqual(counted(), { A: ['Icon.strokeCap'], B: undefined }, 'each file keeps its own count');
   take('A');

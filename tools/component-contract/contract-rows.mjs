@@ -207,9 +207,12 @@ export function rowsOf(contract, spec, gaps = []) {
 }
 
 // One entry per component, keyed as the table's script looks it up: by key, else by full name.
+/** What the contract itself could not state, which a reader of it says beside its own gaps; a missing default is left to
+ * rowsOf and propsOf, which name it by the property wherever they show one. */
+export const contractGaps = (c) => ((c.unstated && c.unstated.gaps) || []).filter((g) => !/^props\..*\.default$/.test(g.at));
 const entryOf = (spec, c) => {
-  const key = spec.key || c.figma?.key || null, gaps = [], rows = rowsOf(c, spec, gaps);
-  return [key || spec.name, { name: spec.name, key, rows, ...(gaps.length && { unstated: { gaps, assisted: {} } }) }];
+  const key = spec.key || c.figma?.key || null, gaps = contractGaps(c), assisted = (c.unstated && c.unstated.assisted) || {}, rows = rowsOf(c, spec, gaps);
+  return [key || spec.name, { name: spec.name, key, rows, ...((gaps.length || Object.keys(assisted).length) && { unstated: { gaps, assisted } }) }];
 };
 // the facts the rows leave out, one line, on stderr: the rows themselves are the output
 const sayLeftOut = (entries) => {

@@ -42,6 +42,12 @@ ok('a contract round-trips through the editor: order, defaults, axis and side al
   assert.notEqual(draft({ uid: 'p1' }).uid, 'p1', 'a draft always gets its own uid');
 });
 
+ok('a boolean whose default the contract does not record leaves the editor without one, never as off', () => {
+  const c = { contract: 1, component: 'Button', props: { loading: { type: 'boolean', figma: 'Loading' }, open: { type: 'boolean', default: false, figma: 'Open' } } };
+  const back = toContract('Button', fromContract(c).drafts).props;
+  assert.deepEqual(['default' in back.loading, back.open.default], [false, false]);
+});
+
 ok('a derived False/True axis keeps its Figma spelling through the editor', () => {
   const c = { contract: 1, component: 'Button', props: { isDisabled: { type: 'boolean', default: false, axis: true, figmaValues: ['true', 'false'], figma: 'isDisabled' } } };
   assert.deepEqual(toContract('Button', fromContract(c).drafts).props.isDisabled.figmaValues, ['true', 'false']);

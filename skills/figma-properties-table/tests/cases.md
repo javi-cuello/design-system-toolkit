@@ -1,4 +1,6 @@
-# Eval cases — figma-properties-table (v1.16.1)
+# Eval cases — figma-properties-table (v1.16.2)
+
+**Walked: 2026-12-22 for 1.16.2** — no case changed; A16 covers it.
 
 **Walked: 2026-12-22 for 1.16.1** — A16 added, as it says of itself; one line on where a missing fact is named is new in SKILL.md, and no other case reads it.
 

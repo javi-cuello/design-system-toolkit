@@ -348,5 +348,5 @@ Runs: node tests/test-describe-coverage.mjs — "every collection, counted acros
 Fixture: the source `docgen.js` and `recipes.js` reads, with one fact it needs taken out.
 Assert: the output names that fact in `unstated.gaps`, with no value written in its place, and the reply to the person names it.
 Negative: a default, the nearest match or a neighbour's value stands where the fact was, or the reply calls the run whole.
-Runs: node tests/test-docgen.js — "stylesFromSnapshot: a snapshot without authored units is refused, not guessed"; node tests/test-recipes.js — "unstated: a text style with no line height or letter spacing is a gap for each, never Auto or 0em"
+Runs: node tests/test-docgen.js — "stylesFromSnapshot: a snapshot without authored units is refused, not guessed"; node tests/test-recipes.js — "unstated: a text style with no line height or letter spacing is a gap for each, never Auto or 0em", "unstated: a value missing from a mode and an alias to nothing come back from verifyPage, each by variable and mode"
 Not walked: the reply, which no script reads.

@@ -1,4 +1,6 @@
-# Eval cases — frontend-build (v3.6.0)
+# Eval cases — frontend-build (v3.6.1)
+
+**Walked: 2026-12-22 for 3.6.1** — no case changed; T18 was walked on the wording of build-steps.md, which SKILL.md now repeats.
 
 **Walked: 2026-12-22 for 3.6.0** — T18 added, as it says of itself; one line on where a missing fact is named is new in SKILL.md, and no other case reads it.
 

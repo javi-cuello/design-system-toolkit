@@ -129,5 +129,5 @@ Runs: node tests/test-tokens-mapping.mjs — "rowsFor reads each name's shape on
 Fixture: the source `tokens-mapping.js` reads, with one fact it needs taken out.
 Assert: the output names that fact in `unstated.gaps`, with no value written in its place, and the reply to the person names it.
 Negative: a default, the nearest match or a neighbour's value stands where the fact was, or the reply calls the run whole.
-Runs: node tests/test-tokens-mapping.mjs — "rows mode in Figma marks a name that resolves to nothing as [check-token] (T3)"
+Runs: node tests/test-tokens-mapping.mjs — "a swatch bound to a variable that does not resolve is a gap, not a fault", "rows mode in Figma marks a name that resolves to nothing as [check-token] (T3)"
 Not walked: the reply, which no script reads.

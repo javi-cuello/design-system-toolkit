@@ -1,6 +1,6 @@
 // Tests for the rows read from a contract — run: node tools/component-contract/test-contract-rows.mjs
 // A fixture contract in contract 1's shape (tools/component-contract/REFERENCE.md, The shape (contract 1)).
-import { rowsOf, propsOf, rowsFromWalk } from './contract-rows.mjs';
+import { rowsOf, propsOf, rowsFromWalk, contractGaps } from './contract-rows.mjs';
 
 let pass = 0, fail = 0; const failures = [];
 const eq = (a, e, label) => { if (JSON.stringify(a) === JSON.stringify(e)) pass++; else { fail++; failures.push(`${label}\n    expected ${JSON.stringify(e)}\n    actual   ${JSON.stringify(a)}`); } };
@@ -158,6 +158,8 @@ eq(props.map((p) => p.name), rows.map((r) => r[0]), 'propsOf lists the props in 
   eq(live.rows.kt.rows.map((r) => r.values.slice(0, 3)), [['Size', 'Variant', 'Large\nSmall'], ['Disabled', 'Variant', 'False (default)\nTrue'], ['Label text', 'Editable string', '-']], 'a live walk\'s rows carry the component\'s props, a False/True axis with its default marked');
   eq('unstated' in live.rows.kt, false, 'an entry with nothing left out carries no unstated');
   { const w = rowsFromWalk([{ ...raw, props: { ...raw.props, Lone: 'BOOLEAN' } }]).rows.kt.unstated; eq(w && w.gaps.map((g) => `${g.at} ${g.kind}`), ['Lone default'], 'an entry carries the facts its rows leave out, in the one shape'); }
+  { const said = { gaps: [{ at: 'x #Lone', kind: 'flip-pairing', why: 'w' }, { at: 'props.lone.default', kind: 'boolean-default', why: 'w' }], assisted: { 'by-name': ['x'] } };
+    eq(contractGaps({ unstated: said }).map((g) => g.kind), ['flip-pairing'], 'what the contract itself could not state is said too; a missing default once, by its property'); eq(contractGaps({}), [], 'and none where it states all'); }
   eq(rowsFromWalk([{ name: 'Broken', props: {}, variants: 'no' }]).noContract.length, 1, 'a component no contract can be derived for is named, not dropped silently');
   fsm.rmSync(dir, { recursive: true, force: true });
 }

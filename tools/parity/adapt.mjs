@@ -40,6 +40,10 @@ const { strokeEffect, drawsStroke } = require('../snapshot/spec.cjs');
 /* Whether an INSIDE stroke is a CSS border (taking room) or a ring over the content: where the box holds children, as
    Figma lays them out (spec.cjs strokeEffect, figma-fact:stroke-room-own-inside-only: only an auto layout's own stroke,
    included); on a leaf the two draw alike at a border-box size, so a border, as the stroke says it unless left out. */
+/* A stroke's width on each side as the snapshot records it, null where it records none: a width nobody stated is a finding,
+   never 1px (toolkit-standard §D 15). */
+const strokeWidths = (node) => [0, 1, 2, 3].map((i) => { const w = Array.isArray(node.strokeSides) ? node.strokeSides[i] : node.strokeWeight; return typeof w === 'number' ? w : null; });
+const weightOf = (w) => (w === null ? { unresolved: 'a stroke whose width the snapshot does not record' } : { value: `${w}px` });
 const borderRoom = (node) => ((node.children || []).length ? strokeEffect(node, 'strokesInLayout') === true : node.strokesInLayout !== false);
 const { nameOf } = require("../snapshot/graph.cjs");
 const { valueOf } = require('../snapshot/tokens.cjs');
@@ -387,7 +391,7 @@ export function assertionsFor(at, ctx) {
      space and a 1px stroke, and asserting an alignment there judged a choice
      nobody can see (item 13 of the 2026-10-02 review). */
   const stroked = Array.isArray(node.strokes) && node.strokes.length && node.strokeAlign === 'INSIDE' && borderRoom(node)
-    ? (Array.isArray(node.strokeSides) ? node.strokeSides : [1, 1, 1, 1].map(() => node.strokeWeight || 1)) : [0, 0, 0, 0];
+    ? strokeWidths(node).map((x) => x || 0) : [0, 0, 0, 0];
   const pad = (Array.isArray(node.pad) ? node.pad : [0, 0, 0, 0]).map((p, i) => p + (stroked[i] || 0));
   const extent = (c, axis) => (axis === 'v' ? c.h : c.w);
   const inner = (axis) => (axis === 'v' ? node.h - pad[0] - pad[2] : node.w - pad[3] - pad[1]);
@@ -588,7 +592,7 @@ export function assertionsFor(at, ctx) {
   // (INSIDE, in the layout), all round at one width with square corners; any other no CSS channel paints, said
   const gradedStroke = strokes && strokes[0] && typeof strokes[0] === 'object' && /^GRADIENT_/.test(strokes[0].type || '');
   if (gradedStroke) {
-    const weights = Array.isArray(node.strokeSides) ? node.strokeSides : [1, 1, 1, 1];
+    const weights = strokeWidths(node);
     const square = !node.radius || (Array.isArray(node.radius) ? node.radius.every((r) => !r) : false);
     if (node.strokeAlign === 'INSIDE' && borderRoom(node) && weights.every((x) => x > 0 && x === weights[0]) && square && !(node.dashed && node.dashed.length)) {
       SIDES.forEach((side, i) => put('strokeWidth', `border-${side}-width`, bound(node, 'strokeWeight', i) ? V.length(bound(node, 'strokeWeight', i)) : { value: `${weights[i]}px` }, bound(node, 'strokeWeight', i) || weights[i]));
@@ -598,10 +602,10 @@ export function assertionsFor(at, ctx) {
   }
   else if (strokes) {
     const colour = V.colour(strokes[0]);
-    const weights = Array.isArray(node.strokeSides) ? node.strokeSides : [1, 1, 1, 1];
+    const weights = strokeWidths(node);
     const width = (i) => {
       const name = bound(node, 'strokeWeight', i);
-      return name ? V.length(name) : { value: `${weights[i] || node.strokeWeight || 1}px` };
+      return name ? V.length(name) : weightOf(weights[i]);
     };
     const isLine = node.type === 'VECTOR' && (flat(node.w) || flat(node.h));
     const align = isLine ? 'INSIDE' : node.strokeAlign;
@@ -609,7 +613,7 @@ export function assertionsFor(at, ctx) {
       put('colour', 'stroke', colour, strokes[0]);
       put('strokeWidth', 'stroke-width', width(0), bound(node, 'strokeWeight', 0) || weights[0]);
     } else {
-      let on = weights.map((w) => w > 0);
+      let on = weights.map((w) => w === null || w > 0);   // (a width not recorded is a stroke all the same, its width said unresolved)
       if (isLine) on = flat(node.h) ? [true, false, false, false] : [false, false, false, true];
       if (align === 'OUTSIDE' && ancestors.length) {
         // cut off at a clipping ancestor's edge, whichever generation it is
@@ -924,7 +928,7 @@ export function assertionsFor(at, ctx) {
 function ringAssertions({ node, parent, ancestors = [] }, ctx) {
   const V = (ctx.values && ctx.values.at && ctx.values.at(Object.assign({}, ...ancestors.map((a) => (a && a.modes) || {}), node.modes || {}))) || ctx.values;
   const name = bound(node, 'strokeWeight', 0);
-  const width = name ? V.length(name) : { value: `${(node.strokeSides || [])[0] || node.strokeWeight || 1}px` };
+  const width = name ? V.length(name) : weightOf(strokeWidths(node)[0]);
   const colour = V.colour((node.strokes || [])[0]);
   const out = [];
   const put = (kind, prop, r, from) => out.push(r.unresolved !== undefined ? { kind: 'unresolved', prop, expected: null, from: r.unresolved } : { kind, prop, expected: r.value, from });

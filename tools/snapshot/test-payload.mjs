@@ -81,6 +81,14 @@ test('a layer whose visibility a boolean variable binds (plugin 0.95.0, bindings
   assert.deepStrictEqual(payload.component({ ...c, default: c.variants[0], variants: [{ name: 'Size=md', delta: {} }] }), []);
 });
 
+test('an alias into a collection with modes of its own was read at the mode of its name: said as assisted, one line per pair of collections', () => {
+  const t = { Theme: { modes: ['Light', 'Dark'], values: { Light: { bg: '#fff' }, Dark: { bg: '#000' } }, alias: { Light: { bg: 'Grey/1' }, Dark: { bg: 'Grey/1' } } },
+    Ramp: { modes: ['Light', 'Dark'], values: { Light: { 'Grey/1': '#fff', 'Grey/2': '#eee' }, Dark: { 'Grey/1': '#000', 'Grey/2': '#111' } }, alias: { Light: { 'Grey/2': 'Grey/1' }, Dark: {} } },
+    Space: { modes: ['Default'], values: { Default: { 's/1': 4 } }, alias: {} }, Gap: { modes: ['A', 'B'], values: { A: { g: 4 }, B: { g: 4 } }, alias: { A: { g: 's/1' }, B: { g: 's/1' } } } };
+  assert.deepStrictEqual(payload.unstatedOf({ tokens: { collections: t, _meta: {} } }), { gaps: [], assisted: { 'alias-mode-by-name': ['Theme → Ramp'] } });
+  assert.equal(payload.unstatedOf({ tokens: { _meta: {}, collections: { Gap: t.Gap, Space: t.Space } } }), null, 'one mode is no choice');
+});
+
 test('what a walk left unrecorded, unmeasured, unread or read off a name is counted in one shape; a whole reading counts none (toolkit-standard §D 15)', () => {
   assert.equal(payload.unstatedOf(library()), null);
   const p = library();

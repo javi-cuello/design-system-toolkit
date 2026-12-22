@@ -367,7 +367,7 @@ export function booleanRoles(contract) {
   const styles = (k) => props[k].axis === true || vs.some((v) => !v.combination && Object.keys(v.when).join() === k && (Object.keys(v.set || {}).some((f) => !/\.order$/.test(f)) || (v.when[k] === true && (v.remove || []).length > 0)));
   const gone = (k) => vs.filter((v) => Object.keys(v.when).join() === k && (v.remove || []).includes('root')).map((v) => v.when[k]);
   const whole = (k) => props[k].type !== 'enum' && gone(k).length > 0;
-  const off = new Set(Object.entries(props).filter(([k, p]) => p.type === 'boolean' && !whole(k) && !styles(k) && !p.default).map(([k]) => k));
+  const off = new Set(Object.entries(props).filter(([k, p]) => p.type === 'boolean' && !whole(k) && !styles(k) && p.default === false).map(([k]) => k));
   return { styles, gone, whole, off };
 }
 // a boolean's own layer is named for the prop that shows it in its id (derive.cjs idOf: Show icon's Icon is

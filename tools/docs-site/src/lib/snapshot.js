@@ -12,7 +12,7 @@ const storeTool = toolkitRequire('tools/snapshot/store.cjs');
 import { partName, mainSet } from './format.js';
 import { variantValues } from '../../../shared/names.js';
 // A component's props come from its contract, read as the properties-table skill reads it.
-import { propsOf } from '../../../component-contract/contract-rows.mjs';
+import { propsOf, contractGaps } from '../../../component-contract/contract-rows.mjs';
 // Its interaction states from the contract too, by the rule the contract editor uses (component-contract's layers.mjs).
 import { statesOf as contractStates, hiddenFromPublishing } from '../../../component-contract/layers.mjs';
 import { pathToFileURL } from 'node:url';
@@ -271,8 +271,9 @@ const codeNotes = (spec) => {
 };
 
 // What a component's page could not state (toolkit-standard §D 15), in the one shape: nothing is written for a gap.
-const unstatedOf = (spec, contract) => {
+const unstatedOf = (spec, contract, inProps) => {
   const gaps = [
+    ...(contract ? contractGaps(contract) : []), ...inProps,
     // A snapshot from before the plugin sent descriptions has no field at
     // all: that is "not in this snapshot", never "empty in Figma".
     !('description' in spec) && { at: spec.folder, kind: 'description', why: 'the snapshot holds no description field for it' },
@@ -285,13 +286,13 @@ const unstatedOf = (spec, contract) => {
 export const isGap = (component, kind) => Boolean(component.unstated?.gaps.some((g) => g.kind === kind));
 
 const shapeSpec = (spec) => {
-  const contract = contractOf(spec.folder);
+  const contract = contractOf(spec.folder), inProps = [], props = contract ? propsOf(contract, spec, inProps) : [];
   return {
-    ...unstatedOf(spec, contract),
+    ...unstatedOf(spec, contract, inProps),
     name: spec.name,
     id: spec.id,
     // from the contract the router stores beside the spec; none where it could not be derived
-    props: contract ? propsOf(contract, spec) : [],
+    props,
     states: contract ? contractStates(contract) : [],
     // the component opened in the project's contract editor, where a change to its API is proposed; none without a contract to open
     editor: contract ? `${project.editor}&component=${encodeURIComponent(spec.name)}` : null,

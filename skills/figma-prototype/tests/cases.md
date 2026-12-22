@@ -1,4 +1,6 @@
-# Eval cases — figma-prototype (v1.6.0)
+# Eval cases — figma-prototype (v1.6.1)
+
+**Walked: 2026-12-22 for 1.6.1** — no case changed; P7 covers it.
 
 **Walked: 2026-12-22 for 1.6.0** — P7 added, as it says of itself; one line on where a missing fact is named is new in SKILL.md, and no other case reads it.
 

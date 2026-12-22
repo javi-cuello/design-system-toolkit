@@ -1635,7 +1635,7 @@ function writeLibrary(p, P, { now = new Date(), platform = null, version, atOrAf
   const unstated = payload.unstatedOf(p);
   if (unstated && m.sources && m.sources[fileRef]) m.sources[fileRef].unstated = unstated;
   const silent = unstated ? unstated.gaps.filter((g) => g.kind !== 'unreadable') : [];
-  if (silent.length) say('not recorded', `${silent.length} fact(s) Figma holds and the snapshot does not: ${silent.slice(0, 8).map((g) => g.at).join(', ')}${silent.length > 8 ? ' …' : ''}`, silent.map((g) => `${g.at} — ${g.why}`));
+  if (silent.length) say('not recorded', `${silent.length}${silent.filter((g) => g.kind === 'unrecorded').length >= 40 ? ' or more' : ''} fact(s) Figma holds and the snapshot does not: ${silent.slice(0, 8).map((g) => g.at).join(', ')}${silent.length > 8 ? ' …' : ''}`, silent.map((g) => `${g.at} — ${g.why}`));
   // The file's newest version as this snapshot arrived (deliver.cjs): the snapshot is at or after it, so a reader of
   // Figma's REST API reads the file there. Kept while nothing moved, as `at` is; absent from older snapshots.
   if (m.sources && m.sources[fileRef] && atOrAfter && !m.sources[fileRef].atOrAfter) m.sources[fileRef].atOrAfter = { id: atOrAfter.id, at: atOrAfter.at };

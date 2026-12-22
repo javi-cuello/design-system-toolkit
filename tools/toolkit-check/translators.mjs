@@ -40,10 +40,10 @@ export function candidates(root, files) {
 const hasCase = (text, name) => ["'", '"', '`'].some((q) => text.replace(/\\(['"`])/g, '$1').includes(q + name + q));
 
 /* A skill that translates (one with a translator in its folder, or listed in `skills`) says in its SKILL.md where its
-   gaps are, and has a case for a missing fact (skill-standard §A clause M). A fenced example says nothing. */
+   gaps are, and has a case for a missing fact (skill-standard §A clause M). A fenced example or a comment says nothing. */
 function skillsWrong(root, translators, listed) {
   const own = new Set(translators.map((e) => /^skills\/([^/]+)\//.exec(e.path)?.[1]).filter(Boolean)), wrong = [];
-  const read = (f) => { try { return readFileSync(join(root, f), 'utf8').replace(/^```[^]*?^```/gm, ''); } catch { return null; } };
+  const read = (f) => { try { return readFileSync(join(root, f), 'utf8').replace(/^(```|~~~)[^]*?^\1/gm, '').replace(/<!--[^]*?-->/g, ''); } catch { return null; } };
   for (const e of listed) if (own.has(e.skill)) wrong.push(`skills/${e.skill}: listed in \`skills\`, but it has a translator of its own`);
   for (const { skill, turns, says = 'unstated' } of [...[...own].map((skill) => ({ skill, turns: true })), ...listed]) {
     const text = read(`skills/${skill}/SKILL.md`);

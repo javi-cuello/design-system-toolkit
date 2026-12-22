@@ -161,6 +161,16 @@ function screens(p) {
   return errors;
 }
 
+/* The collections whose aliases lead into another with modes of its own, as `from → to`: Figma takes that collection's
+   mode from the layer that uses the variable, so the value written under a mode is the one its namesake there gives (its
+   default where none has the name), taken by rule, never said by the file. */
+function aliasModes(t) {
+  const cols = Object.entries((t && t.collections) || {}).filter(([, c]) => isObj(c) && Array.isArray(c.modes) && isObj(c.values)), home = new Map(), out = new Set();
+  for (const [k, c] of cols) if (c.modes.length > 1) for (const m of c.modes) for (const v of Object.keys(c.values[m] || {})) home.set(v, home.has(v) && home.get(v) !== k ? null : k);
+  for (const [k, c] of cols) for (const m of Object.values(c.alias || {})) for (const v of Object.values(m || {})) { const to = home.get(v); if (to && to !== k) out.add(`${k} → ${to}`); }
+  return [...out].sort();
+}
+
 /* What the walk left unrecorded or read off a name, a library's or a screens file's, in the one shape a translator's
    count takes (toolkit-standard §D 15), or null where it left nothing: worked out here, from the lists every run sends,
    so a run of the plugin, one through the bridge and a kept payload posted again are counted alike. A lookup Figma left
@@ -172,8 +182,8 @@ function unstatedOf(p) {
     ...((p.tokens && p.tokens.textStyles) || []).filter((s) => s.lineHeight === null).map((s) => ({ at: s.name, kind: 'line-height', why: 'an Auto line height nothing in the file measures' })),
     ...(p.unreadable || []).map((x) => ({ at: x.page ? `${x.page} / ${x.name}` : x.name, kind: 'unreadable', why: x.reason })),
   ];
-  const named = meta.guessed || [];
-  return gaps.length || named.length ? { gaps, assisted: named.length ? { 'by-name': [...named] } : {} } : null;
+  const named = meta.guessed || [], byMode = aliasModes(p.tokens), assisted = { ...(named.length && { 'by-name': [...named] }), ...(byMode.length && { 'alias-mode-by-name': byMode }) };
+  return gaps.length || Object.keys(assisted).length ? { gaps, assisted } : null;
 }
 
 module.exports = { SCHEMA_VERSION, DRAWING_PAGE, drawnPage, unstatedOf, tokens, component, library, screens };

@@ -77,6 +77,8 @@ try {
   ok('…one that never says where they are is refused', /skills\/s: its SKILL\.md never says/.test(skillWrongs([], true)));
   put2('Run `look.js`.\n```\nunstated\n```\n', M);
   ok('…a fenced example does not count as saying it', /never says/.test(skillWrongs([], true)));
+  put2('Run `look.js`.\n~~~\nunstated\n~~~\n<!-- unstated -->', M);
+  ok('…nor does a tilde fence or a comment', /never says/.test(skillWrongs([], true)));
   put2('Run `look.js`; its `unstated`.', '## S1 · A missing fact');
   ok('…one without the case is refused', /skills\/s: no case/.test(skillWrongs([], true)));
   ok('a skill with no translator and not listed owes nothing', skillWrongs([]) === '');

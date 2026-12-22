@@ -5,7 +5,7 @@ description: Generate and insert a Properties table into a Figma component docum
 
 # Figma Properties Table Generator
 
-**Version 1.16.1** — history in CHANGELOG.md.
+**Version 1.16.2** — history in CHANGELOG.md.
 
 This skill fills the Properties table on a Figma component's documentation page, in any file. Each table lists every variant axis, boolean, text property, instance swap and slot the component exposes. The rows come from the component's contract, read live from the open file by the snapshot plugin's own walk. Use it to generate, add, refresh or check the properties section of a component page.
 
@@ -45,7 +45,7 @@ Two scripts do the work, and they are the specification: never reimplement their
 
 **1. Load the script.** Paste `scripts/properties-table.js` once per file, ever, not once per session. Verify the paste against `node scripts/hash.js` before it is cached. Later calls load it with the two-line bootstrap. Details: [running.md](references/running.md) §1.
 
-**2. Load the rows, at the start of every run.** Run `node tools/component-contract/contract-rows.mjs --live <project> <page name…>`, then run the `PT.rows({...})` call it prints through the bridge. Never write rows by hand, and never read the properties another way. Details: [running.md](references/running.md) §2.
+**2. Load the rows, at the start of every run.** Run `node tools/component-contract/contract-rows.mjs --live <project> <page name…>`, then run the `PT.rows({...})` call it prints through the bridge. It also prints each fact the rows leave out, as `left out of the rows`: name each to the person. Never write rows by hand, and never read the properties another way. Details: [running.md](references/running.md) §2.
 
 **3. Profile the file, once.** Run `await PT.profile()` and check the returned config before applying. Re-profile with `PT.profile({ force: true })` after the documentation library is republished. What to check: [profile.md](references/profile.md).
 
@@ -55,7 +55,7 @@ Two scripts do the work, and they are the specification: never reimplement their
 
 **6. Apply, one call at a time.** Call `await PT.apply()` until `done` is true. After a timeout, wait and read what the last call left before calling again. Details: [running.md](references/running.md) §3.
 
-**7. Audit and review.** Run `await PT.audit()`; `problems` should be empty. Surface what it and `plan()` return to the person. Name each layer in `unstated.gaps`: Figma would not read it, so its row is not known. Details: [review-and-limits.md](references/review-and-limits.md).
+**7. Audit and review.** Run `await PT.audit()`; `problems` should be empty. Surface what it and `plan()` return to the person. Name each entry in `unstated.gaps` with its `why`: its row is not known. Details: [review-and-limits.md](references/review-and-limits.md).
 
 For an unfamiliar file, take every step in this order.
 
