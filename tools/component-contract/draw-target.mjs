@@ -2,7 +2,8 @@
    draw.scratch), never a production library. eval.mjs (--draw, --adopt-legacy, --projects … --draw), to-figma.mjs --run
    and the contract editor ask it before any probe, lock or call to Figma. The files the projects register are listed
    here once, for it, the screens leg's own gate (to-figma.mjs screenTargetRefusal) and what a run clears when it ends
-   (cloud-draw.mjs productionFile). Tested by test-draw-target.mjs. */
+   (cloud-draw.mjs productionFile). A key says nothing of what the file is, so to-figma.mjs also asks Figma before a
+   run's first write (targetFileRefusal). Tested by test-draw-target.mjs. */
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
@@ -66,4 +67,23 @@ export function drawFacts(label) {
 export function drawRefusal(label, into) {
   const facts = drawFacts(label), why = facts.error || drawTargetRefusal({ into, ...facts });
   return why ? `${label}: ${why}` : null;
+}
+
+/* Why the file `into` is not written, by what Figma says it is: a branch, of a library or of any other file, or a file
+   that cannot be read. Null for a file of its own. Asked after the gates above, which need no call. Without
+   `branch_data` a branch answers as any file does (figma-fact:rest-branch-names-its-main-file). A library no project
+   registers, named as a scratch file, passes: nothing Figma or a project states tells it from a scratch file.
+   One read per file a run: what passed is kept in the environment, so each component's own process takes it from there. */
+export async function targetFileRefusal(into, { token, facts = registeredFiles, fetch, sleep, env = process.env }) {
+  const passed = (env.TOOLKIT_TARGET_READ || '').split(' ').filter(Boolean);
+  if (passed.includes(into)) return null;
+  const unread = (why) => `${into} could not be read, so it is not known to be a file of its own: ${why}`;
+  if (!token) return unread('no Figma token on this machine; store one with bin/set-key figma');
+  let file;
+  try { file = await (await import('./cloud-draw.mjs')).readFile(into, token, { query: 'depth=1&branch_data=true', what: `${into}, the file drawn into`, fetch, sleep }); } catch (e) { return unread(String((e && e.message) || e).split('\n')[0]); }
+  if (!file || !file.document) return unread('Figma answered with no document');
+  const main = file.mainFileKey;
+  if (main) return `${into} is a branch of ${registeredRefusal(main, facts()) || main}. A branch merges into its main file: name a separate Figma file`;
+  env.TOOLKIT_TARGET_READ = [...passed, into].join(' ');
+  return null;
 }

@@ -22,6 +22,7 @@ const P = createRequire(import.meta.url)('../snapshot/projects.cjs');
 const EVAL = fileURLToPath(new URL('./eval.mjs', import.meta.url)), TO_FIGMA = fileURLToPath(new URL('./to-figma.mjs', import.meta.url));
 let n = 0; const failed = [];
 const ok = (name, fn) => { try { fn(); n++; console.log(`ok ${name}`); } catch (e) { failed.push(name); console.log(`FAIL ${name}\n${e.message}`); } };
+const okLater = async (name, fn) => { let bad = null; try { await fn(); } catch (e) { bad = e; } ok(name, () => { if (bad) throw bad; }); };
 
 const facts = { into: 'SCRATCH', scratch: 'SCRATCH', libKey: 'LIB', registered: new Set(['LIB', 'SCREENS', 'OTHERLIB']) };
 const why = (over) => drawTargetRefusal({ ...facts, ...over });
@@ -37,6 +38,27 @@ ok('the toolkit\'s own copy of a public library is drawn in place, and only by t
   assert.match(why({ into: 'LIB', toolkitLibraries }) || '', /is not its scratch file/);
 });
 
+// what the file itself is, asked of Figma once a run: each answer here is a made-up one
+{ const asked = [], list = { registered: new Set(['LIB']), unread: [] };
+  const file = (key, body, { status = 200, env = {}, token = 'none' } = {}) => D.targetFileRefusal(key, { token, env, facts: () => list, sleep: async () => {}, fetch: async (u) => { asked.push(String(u)); return { status, ok: status < 400, headers: { get: () => null }, json: async () => body, text: async () => JSON.stringify(body) }; } });
+  await okLater('a branch of a registered file is refused, its main file named, read with its branch data', async () => {
+    assert.match(await file('BRANCH', { document: {}, mainFileKey: 'LIB' }) || '', /BRANCH is a branch of LIB.*a file a project registers/);
+    assert.match(asked.at(-1), /\/v1\/files\/BRANCH\?depth=1&branch_data=true$/);
+  });
+  await okLater('a branch of any other file is refused too', async () => assert.match(await file('BRANCH', { document: {}, mainFileKey: 'ELSE' }) || '', /BRANCH is a branch of ELSE/));
+  await okLater('a file that cannot be read is refused, saying why', async () => {
+    assert.match(await file('GONE', { err: 'Not found' }, { status: 404 }) || '', /GONE could not be read.*404.*Not found/);
+    assert.match(await file('ODD', { name: 'no document' }) || '', /ODD could not be read/);
+    assert.match(await file('ANY', {}, { token: null }) || '', /ANY could not be read.*no Figma token.*bin\/set-key figma/);
+  });
+  await okLater('control: a file of its own passes, and is read once a run, by its child processes too', async () => {
+    const env = {}, before = asked.length;
+    for (let i = 0; i < 2; i++) assert.equal(await file('SCRATCH', { document: {}, branches: [] }, { env }), null);
+    assert.equal(await file('SCRATCH', {}, { env: { ...env }, token: null }), null);
+    assert.equal(asked.length, before + 1);
+    assert.match(await file('BRANCH', { document: {}, mainFileKey: 'LIB' }, { env }) || '', /is a branch of/);
+  }); }
+
 const R = fs.mkdtempSync(path.join(os.tmpdir(), 'draw-target-'));
 try {
   const projects = path.join(R, 'projects'), open = path.join(R, 'public'), real = path.join(R, 'real'), standard = path.join(R, 'standard'), copy = path.join(R, 'copy');
@@ -51,6 +73,7 @@ try {
   made(projects, 'bare', 'BARELIB', null);
   made(projects, 'inplace', 'INLIB', 'INLIB');
   made(projects, 'other', 'OTHERLIB', 'GOODSCREENS', 'GOODSCREENS');
+  made(projects, 'branched', 'BRANCHEDLIB', 'ABRANCH');
   made(open, 'kit', 'KITLIB', 'KITLIB');
   made(copy, 'kit', 'KITLIB', 'KITLIB');
   made(real, 'live', 'LIVELIB', null, 'LIVESCREENS', { files: { documentation: [{ key: 'LIVEDOCS' }] }, libraries: { AUDITONLY: { name: 'named in the settings alone' } } });
@@ -71,7 +94,8 @@ try {
   fs.writeFileSync(stop, `import cp from 'node:child_process'; import net from 'node:net'; import fs from 'node:fs'; import { syncBuiltinESMExports } from 'node:module';
 const stopAt = (what) => { fs.writeSync(2, 'STARTED ' + what + '\\n'); process.exit(99); };
 for (const k of ['spawn', 'spawnSync', 'execFile', 'execFileSync', 'exec', 'execSync', 'fork']) { const real = cp[k]; cp[k] = (cmd, ...a) => (cmd === 'git' || /check-specs\\.cjs/.test(String(a[0])) ? real(cmd, ...a) : stopAt(cmd + ' ' + String(a[0]))); }
-net.Socket.prototype.connect = () => stopAt('a connection'); globalThis.fetch = (u) => stopAt('a fetch of ' + u);
+net.Socket.prototype.connect = () => stopAt('a connection'); // (the read of the file drawn into is answered: a file of its own, a branch where its key says so)
+globalThis.fetch = (u) => { const m = /\\/files\\/(\\w+)\\?depth=1&branch_data=true$/.exec(String(u)); if (!m) return stopAt('a fetch of ' + u); fs.writeSync(2, 'READ ' + m[1] + '\\n'); return Promise.resolve(new Response(JSON.stringify({ document: {}, ...(/BRANCH/.test(m[1]) && { mainFileKey: 'OTHERLIB' }) }))); };
 syncBuiltinESMExports();
 `);
   // (the cloud route: --projects … --draw takes the measuring slot only on the bridge's)
@@ -133,6 +157,11 @@ syncBuiltinESMExports();
     refused(direct('INLIB', [], 'inplace'), /refused: inplace: .*the project's own library/);
   });
   ok('control: to-figma --run into the scratch file goes on, and so does --patch, the library\'s confirmed update', () => { for (const r of [direct('GOODSCRATCH'), direct('GOODLIB', ['--patch', '1:2'])]) assert.doesNotMatch(r.said, /not its scratch file|draw\.scratch/); });
+  ok('to-figma --run refuses a branch, for a component and for a screen, with nothing started', () => {
+    refused(direct('ABRANCH', [], 'branched'), /refused: branched: ABRANCH is a branch of OTHERLIB/);
+    refused(direct('ABRANCH', ['--screen', '1:2']), /refused: good: ABRANCH is a branch of OTHERLIB/);
+  });
+  ok('control: a scratch file and a screens copy are read, then drawn into', () => { for (const r of [direct('GOODSCRATCH'), direct('COPY', ['--screen', '1:2'])]) assert.match(r.said, /READ (GOODSCRATCH|COPY)\n(?!refused)/); });
   ok('the screens leg refuses another project\'s registered file, by eval --screens and to-figma --screen, with nothing started', () => {
     refused(run(['--project', 'good', '--screens', '--draw', 'OTHERLIB']), /OTHERLIB is a file a project registers/);
     refused(direct('OTHERLIB', ['--screen', '1:2']), /OTHERLIB is a file a project registers/);

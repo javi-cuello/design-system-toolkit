@@ -227,11 +227,17 @@ export function heldTo(s, calls, fileKey) {
   return { answers };
 }
 
-/* The file's root shared plugin data under NS, over REST: { parts: Set of hashes, answers: { key: text } }. */
-export async function readRoot(fileKey, token, { fetch: send = globalThis.fetch, sleep } = {}) {
-  const r = await limited(() => send(`https://api.figma.com/v1/files/${fileKey}?depth=1&plugin_data=shared`, { headers: { 'X-Figma-Token': token }, signal: AbortSignal.timeout(120000) }), { what: `${fileKey}'s kept parts`, sleep });
+/* GET /v1/files/:key with `query`, its answer or an error carrying Figma's status and words. */
+export async function readFile(fileKey, token, { query, what, fetch: send = globalThis.fetch, sleep }) {
+  const r = await limited(() => send(`https://api.figma.com/v1/files/${fileKey}?${query}`, { headers: { 'X-Figma-Token': token }, signal: AbortSignal.timeout(120000) }), { what, sleep });
   if (!r.ok) throw Object.assign(new Error(`Figma answered ${r.status} reading ${fileKey}: ${(await r.text()).slice(0, 200)}`), { status: r.status });
-  const d = ((await r.json()).document || {}).sharedPluginData || {}, mine = d[NS] || {};
+  return r.json();
+}
+
+/* The file's root shared plugin data under NS, over REST: { parts: Set of hashes, answers: { key: text } }. */
+export async function readRoot(fileKey, token, { fetch, sleep } = {}) {
+  const file = await readFile(fileKey, token, { query: 'depth=1&plugin_data=shared', what: `${fileKey}'s kept parts`, fetch, sleep });
+  const d = (file.document || {}).sharedPluginData || {}, mine = d[NS] || {};
   return { parts: new Set(Object.keys(mine).filter((k) => k.startsWith('part ') && mine[k]).map((k) => k.slice(5))), entries: mine };
 }
 

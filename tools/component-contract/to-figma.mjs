@@ -50,7 +50,7 @@ import { createHash } from 'node:crypto';
 import { gzipSync, gunzipSync } from 'node:zlib';
 import { sharedOf } from '../tokens/names.mjs';
 import { NS as DATA_NS, LAPSE } from './cloud-draw.mjs';
-import { drawRefusal, registeredFiles, registeredRefusal } from './draw-target.mjs';
+import { drawRefusal, targetFileRefusal, registeredFiles, registeredRefusal } from './draw-target.mjs';
 import { lookupFigma, unreadVars, lookupOverRest } from './rest-lookup.mjs';
 import { COLOUR_FUNCTION } from '../shared/colour.js';
 
@@ -5982,6 +5982,8 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   // version of the file first: drawn here it would overwrite with nothing to go back to)
   if (sourceLib && sourceLib === into) { console.error('refused: --library names the file the screen would be drawn into: the source library is never drawn in'); process.exit(2); }
   if (screenAt && inPlaceAsked && !process.env.TOOLKIT_SCREEN_VERSION_SAVED) { console.error('refused: --in-place draws over the file\'s own screen; run it through eval.mjs --screens --in-place, which saves a version first'); process.exit(2); }
+  // (what Figma says the file is, once a run, before a service starts or anything is written)
+  if (run && !target) { const no = await targetFileRefusal(into, { token: req('../snapshot/version.cjs').tokenFor(where.repo, {}) }); if (no) { console.error(`refused: ${label}: ${no}`); process.exit(2); } }
   // (the key of the contract a read-back is held to, read before anything is asked of Figma)
   let lent; if (check && libraryFile && !target) try { lent = (JSON.parse(fs.readFileSync(libraryFile, 'utf8')).figma || {}).key; } catch (e) { console.error(`refused: --library ${libraryFile} cannot be read (${e.message})`); process.exit(2); }
   // an entry's published key, as its stored figma.json has it (entryOf)

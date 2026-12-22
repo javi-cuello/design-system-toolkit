@@ -960,6 +960,13 @@
       "status": "checked",
       "source": "probe through the bridge on a scratch file, 2026-12-22: a library's button placed, its label set with setProperties; overrides then read height, name and width, both sizings HUG. No script kept",
       "on": "2026-12-22"
+    },
+    {
+      "id": "rest-branch-names-its-main-file",
+      "fact": "GET /v1/files/:key answers a branch's key with `mainFileKey`, its main file's key, only when asked with `branch_data=true` (default false).",
+      "status": "checked",
+      "source": "https://raw.githubusercontent.com/figma/rest-api-spec/main/openapi/openapi.yaml, GET /v1/files/{file_key}, branch_data: \"Returns branch metadata for the requested file. If the file is a branch, the main file's key will be included in the returned response.\"; default false. Not run against a branch",
+      "on": "2026-12-22"
     }
   ]
 }
