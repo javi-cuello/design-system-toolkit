@@ -32,6 +32,10 @@ const ROLE = 'role';
 export const CSS_WIDE = Object.freeze(css.wide);
 export const cssWide = (more = [], less = []) => { const all = new Set([...CSS_WIDE.filter((k) => !less.includes(k)), ...more]); return (v) => all.has(String(v ?? '').trim().toLowerCase()); };
 
+/* The elements that have no content (https://html.spec.whatwg.org/multipage/syntax.html#void-elements: no published
+   table marks them, so this is the standard's own sentence, held here once). */
+export const VOID = new Set(['area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'source', 'track', 'wbr']);
+
 const low = (s) => String(s).toLowerCase();
 // a custom element, whose name holds a hyphen (https://html.spec.whatwg.org/multipage/custom-elements.html#valid-custom-element-name)
 const custom = (el) => /^[a-z][^A-Z]*-/.test(el);
@@ -57,6 +61,15 @@ export function clashOf(name, el, framework = null, { content = false } = {}) {
   const a = low((fw && fw.spelt[name]) || name), hit = a === ROLE || ariaNames().has(a) ? a
     : (custom(el) ? [...everyAttribute()] : [...htmlNames().global, ...attributesOf(el)]).find((x) => x === a || x.replace(/-/g, '') === a);
   return hit ? { name: hit, of: hit === ROLE || hit.startsWith('aria-') ? 'ARIA' : 'HTML', on: el } : null;
+}
+
+/* The name a prop that clashes takes in code: `<name>Option` (code-standard rule 9), numbered where another of `names`
+   (a Set or a list) is that already. The converters and the contract editor's warning both ask here. */
+export function optionName(name, names = []) {
+  const has = new Set(names), to = `${name}Option`;
+  if (!has.has(to)) return to;
+  let i = 2; while (has.has(to + i)) i++;
+  return to + i;
 }
 
 /* A clash in words, the element and whose name it is: "HTML's type on <button>". */

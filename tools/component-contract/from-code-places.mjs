@@ -4,10 +4,12 @@ import { kebab, setValue, bareProp } from './layers.mjs';
 import { EMPTY_ONLY, isDrawing } from './to-code.mjs';
 import { topWords, centredInset, centredShift } from './rules.mjs';
 import { atProps } from './from-code-boxes.mjs';
-import { cssWide } from '../shared/web-names.mjs';
+import { CSS_WIDE, cssWide } from '../shared/web-names.mjs';
 
-// a size taken back to none (inherit takes the parent's, and revert another rule's: each said on its own)
-const UNSIZED = cssWide(['auto', 'none'], ['inherit', 'revert', 'revert-layer']);
+// (a function the page runs by its source carries the words in it: emptyRuleSource)
+// a size taken back to none (inherit takes the parent's, and revert another rule's, https://www.w3.org/TR/css-cascade-5/#defaulting-keywords:
+// each said on its own)
+const KEPT = ['inherit', 'revert', 'revert-layer'], UNSIZED = ['auto', 'none', ...CSS_WIDE.filter((k) => !KEPT.includes(k))];
 const req = createRequire(import.meta.url);
 
 /* Whether the placed component `m` (the instance `hid`'s, in `anatomy`) has the layer `id` inside it, matched as derive
@@ -81,7 +83,8 @@ export const EMPTY_FORMS = [EMPTY_ONLY, ':not(:has(> *))', ':empty'];
    that comes to no length). `matched`: the selectors that held. `hiddenAll`: every element `n` holds is drawn as none
    (display: none), so the rule does not apply though the box draws nothing. With `n` null, `rules`: every empty-only
    selector the sheets hold (`sel`), and whether the component (the element `within` selects) or an element in it is the box it names (`present`). `seen`: the selectors whose box is `n`, taken or not (an :empty on a box holding text beside its elements is not: said). Runs in the page (passed as source); tested by test-from-code.mjs. */
-export function emptyRuleOf(n, forms, min, within = null) {
+export const emptyRuleSource = () => `(n, forms, min, within) => (${emptyRuleOf})(n, forms, min, within ?? null, ${JSON.stringify(UNSIZED)})`;
+export function emptyRuleOf(n, forms, min, within = null, unsized = UNSIZED) {
   const split = (t) => { const out = []; let depth = 0, at = 0; for (let i = 0; i < t.length; i++) { const ch = t[i]; if (ch === '(') depth++; else if (ch === ')') depth--; else if (ch === ',' && !depth) { out.push(t.slice(at, i).trim()); at = i + 1; } } out.push(t.slice(at).trim()); return out; };
   const said = [], hits = [], rules = [], seen = [], scope = within && document.querySelector(within);
   const ending = (s) => forms.find((f) => s.endsWith(f));
@@ -186,7 +189,7 @@ export function emptyRuleOf(n, forms, min, within = null) {
     // (rolled back to another origin's or layer's value, which is not weighed here: said, never taken for none)
     if (/^revert(-layer)?$/i.test(last.raw)) { said.push(`${side}: written ${last.raw} while empty, which gives it back to a rule not weighed here: not read`); continue; }
     // (a winner that gives it no size, unset or auto: the box keeps none while empty)
-    if (UNSIZED(last.raw)) continue;
+    if (unsized.includes(String(last.raw).trim().toLowerCase())) continue;
     const resolved = toPx(resolve(last.raw));
     if (!resolved) said.push(`${side}: written ${last.raw} while empty, which comes to no length here: not read`);
     sides[side] = { raw: last.raw, resolved };

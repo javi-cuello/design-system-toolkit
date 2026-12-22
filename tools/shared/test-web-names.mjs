@@ -3,7 +3,8 @@
 // Run: node tools/shared/test-web-names.mjs
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { clashOf, takes, isBoolean, isElement, htmlNames, cssWide, CSS_WIDE, FRAMEWORK_NAMES } from './web-names.mjs';
+import { HTML_BOOLEAN } from '../component-contract/from-code-looks.mjs';
+import { VOID, booleans, clashOf, takes, isBoolean, isElement, htmlNames, cssWide, CSS_WIDE, FRAMEWORK_NAMES } from './web-names.mjs';
 
 let n = 0;
 const ok = (name, cond, got = '') => { n++; assert.ok(cond, `${name}${got && `: ${got}`}`); console.log('ok', name); };
@@ -23,6 +24,7 @@ ok('an element HTML has not, and a framework with no entry, are refused, never r
 ok('takes, isBoolean and isElement', takes('button', 'disabled') && !takes('div', 'disabled') && takes('div', 'hidden') && isBoolean('checked') && isBoolean('hidden') && !isBoolean('type') && isElement('dialog') && !isElement('dialogue'));
 { const plain = cssWide(), more = cssWide(['none'], ['revert']);
   ok('cssWide: the published words in any case, and a caller\'s own beside or without', CSS_WIDE.length > 0 && CSS_WIDE.every(plain) && plain(' Inherit ') && !plain('none') && more('none') && !more('revert')); }
+ok('the subsets held by hand name nothing the published lists lack: the void elements, and the yes-or-no attributes a reading of code takes as off when absent', [...VOID].every(isElement) && [...HTML_BOOLEAN].every((a) => booleans().includes(a)));
 
 // the data is what the pins say
 const pins = JSON.parse(fs.readFileSync(new URL('../ui-check/vendor/package.json', import.meta.url), 'utf8')).devDependencies, from = Object.entries(htmlNames().packages);

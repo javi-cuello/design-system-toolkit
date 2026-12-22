@@ -7,7 +7,7 @@ import { partsOf, controlOf, boundRoleOf, unsaidSettings, HOUSE, entryOf, disabl
 import { typeOfValue, PARAGRAPH_BREAK } from './rules.mjs';
 import { openForeign, camel, placedOf, partName, swapIn, bareProp, argId, expand, swapsOf, variantDefaults, everyLayer } from './layers.mjs';
 import { IDENT } from '../shared/prop-attr.mjs';
-import { clashOf, takes } from '../shared/web-names.mjs';
+import { clashOf, optionName, takes } from '../shared/web-names.mjs';
 import { slotPartOf, swapOf, slotParts, sampled, keyOfSwap, heldByKey, unkeyedWhy } from './to-markup-insides.mjs';
 import { snippetBase } from './to-markup-write.mjs';
 // (another library's instance whose insides the contract records is drawn open, its layers this component's own:
@@ -510,14 +510,12 @@ export function propsOf(c, library = {}, lang = JS, settings = HOUSE) {
   for (const x of icons.values()) { const bare = x.key.replace(/\d+$/, ''); if (x.figmas && bare && !out.some((y) => y.name === bare)) x.name = bare; }
   // one that clashes is <name>Option, for every name alike (code-standard rule 9): its hook stays the attribute the sheet keys on
   const names = new Set(out.map((x) => x.name));
-  // a rename never lands on a name another prop has (type beside typeOption)
-  const free = (n, i = 2) => (names.has(n) ? (names.has(n + i) ? free(n, i + 1) : n + i) : n);
-  for (const x of out) { const clash = takenBy(c, x, lang); if (!clash) continue; x.renamed = x.name; x.clash = clash; x.name = free(`${x.name}Option`); names.add(x.name); }
+  for (const x of out) { const clash = takenBy(c, x, lang); if (!clash) continue; x.renamed = x.name; x.clash = clash; x.name = optionName(x.name, names); names.add(x.name); }
   // (and off a name its caller gives an accessible name by, callerNamesOf: a Figma Label on an icon-only control is
   // labelOption, never taken for the name)
   const callers = new Set(callerNamesOf(c, library).map((x) => x.name));
   for (const n of callers) names.add(n);
-  for (const x of out) if (callers.has(x.name)) { x.renamed = x.name; x.callerName = true; x.name = free(`${x.name}Option`); names.add(x.name); }
+  for (const x of out) if (callers.has(x.name)) { x.renamed = x.name; x.callerName = true; x.name = optionName(x.name, names); names.add(x.name); }
   return out;
 }
 /* The props of a placed instance whose value names the component placed straight inside it, in any variant (a wrapper's

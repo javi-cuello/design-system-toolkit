@@ -368,7 +368,8 @@ export const emptyLabels = (source) => source.split('\n').flatMap((line, i) => (
    on any element, an unknown custom one included: `align="center"` on a
    container centred the text of everything inside it. `width` and `height`
    are a component's mistake only on a custom element; on img, svg, video,
-   canvas and iframe they are the platform's own. Read off the markup, by line. */
+   canvas and iframe they are the platform's own. Read off the markup, by line. The names: the attributes HTML retired
+   that only style (https://html.spec.whatwg.org/multipage/obsolete.html#non-conforming-features). */
 const PRESENTATIONAL = ['align', 'valign', 'bgcolor', 'background', 'border', 'nowrap', 'hspace', 'vspace', 'clear', 'cellpadding', 'cellspacing'];
 export const presentationalAttrs = (source) => {
   const out = [];

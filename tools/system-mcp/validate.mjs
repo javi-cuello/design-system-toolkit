@@ -56,7 +56,8 @@ export function unwaived(found, rulings, rel) {
 const same = (a, b) => a && b && a.slice(0, 3).every((x, i) => Math.abs(x - b[i]) <= 1) && Math.abs(a[3] - b[3]) <= 0.01;
 
 // the HTML element each kind of library component replaces, by the names libraries give it; the first
-// name the library has is the one to use (an input's type picks among them)
+// name the library has is the one to use (an input's type picks among them); the elements that are controls or
+// structure a library draws (https://html.spec.whatwg.org/multipage/indices.html#elements-3)
 const REPLACES = {
   button: ['Button'], select: ['Dropdown input', 'Select', 'Dropdown'], textarea: ['Text area input', 'Text area', 'Textarea'],
   dialog: ['Dialog', 'Modal'], progress: ['Progress bar', 'Progress'], hr: ['Divider'], a: ['Link'], table: ['Table'],

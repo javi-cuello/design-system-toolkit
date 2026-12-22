@@ -8,6 +8,7 @@ import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import { parse } from "@babel/parser";
+import { VOID } from "../../../shared/web-names.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 // The Audits page holds the dashboard and, in its hero, the actions and the files list: both are its markup
@@ -354,7 +355,6 @@ for (const [file, text] of [["stock-ui.css", system], ["site.scss", site]]) {
 // nobody could see (2026-11-26). Hidden is the attribute written in the markup, or a view or pane the script hides
 // (an id starting view- or pane-), on any element.
 {
-  const VOID = new Set(["area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track", "wbr"]);
   const open = [];
   const idOf = (attrs) => (attrs.match(/\bid="([^"]+)"/) || [])[1];
   const hides = (o) => /(^|\s)hidden(\s|$|=)/.test(o.attrs.replace(/"[^"]*"|\{[^}]*\}/g, '""')) || /^(view|pane)-/.test(idOf(o.attrs) || "");

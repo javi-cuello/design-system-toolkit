@@ -32,6 +32,7 @@ const MARKUP = ['knowledge/ui/design/ux.md', 'knowledge/ui/design/interaction.md
 const PATTERNS = [
   [/^(dialog|modal|drawer|sheet|popover|tooltip|panel|confirm)/, 'dialogs'],
   [/^(upload|dropzone|attach|import)/, 'upload'],
+  // (the controls HTML names, https://html.spec.whatwg.org/multipage/forms.html, and a form's own words)
   [/^(form|field|input|edit|textarea|fieldset)/, 'forms'],
   [/^(settings?|preferences?|account|profile)$/, 'settings'],
   [/^(nav|navigation|tabs?|breadcrumbs?)$/, 'navigation'],

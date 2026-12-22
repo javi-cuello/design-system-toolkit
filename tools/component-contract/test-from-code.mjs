@@ -5451,7 +5451,7 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
   const { findChrome, launch, newPage, attach, navigate, waitFor, call } = await import('../shared/cdp.mjs');
   const { selfSiteFiles } = await import('./site.mjs'), { serveSite } = await import('./served.mjs');
   const { HOUSE } = await import('./to-code.mjs');
-  const { emptyRuleOf, BOUND_CSS, EMPTY_FORMS } = await import('./from-code.mjs');
+  const { emptyRuleSource, BOUND_CSS, EMPTY_FORMS } = await import('./from-code.mjs');
   const { centredGroupSpec } = await import('./fixtures/centred-group-spec.mjs');
   const { derive } = createRequire(import.meta.url)('./derive.cjs');
   const panel = { ...derive(centredGroupSpec()), folder: 'panel' };
@@ -5486,7 +5486,7 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
         const got = new Function(`return ${src}`)()(g, sel, min);
         seen.push(...mo.takeRecords()); mo.disconnect();
         return { got, moved: seen.length, same: kids.every((k, i) => g.childNodes[i] === k), focused: document.activeElement === lead, width: g.getBoundingClientRect().width };
-      }, [emptyRuleOf.toString(), EMPTY_FORMS, MIN, hide]);
+      }, [emptyRuleSource(), EMPTY_FORMS, MIN, hide]);
       const shown = await read(false), hidden = await read(true);
       // covers from-code: min-width
       ok('the size a box keeps while empty is read off the stylesheet, nothing on the page moved',
@@ -5502,7 +5502,7 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
 // rules giving one size different values)
 { const fs = await import('node:fs');
   const { findChrome, launch, newPage, attach, navigate, call } = await import('../shared/cdp.mjs');
-  const { emptyRuleOf, BOUND_CSS, EMPTY_FORMS } = await import('./from-code.mjs');
+  const { emptyRuleSource, BOUND_CSS, EMPTY_FORMS } = await import('./from-code.mjs');
   const MIN = Object.fromEntries(['minWidth', 'minHeight'].map((f) => [f, BOUND_CSS.filter(([, side]) => side === f).map(([css]) => css)]));
   if (!fs.existsSync(findChrome())) ok('Chrome is here to read empty-only rules in (none found: install Chrome, the toolkit\'s one browser)', false);
   else {
@@ -5516,9 +5516,9 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
         @layer one { .g:not(:has(*)) { min-width: 3px; } } .g:not(:has(*)) { min-width: 4px; } .h:not(:has(*)) { min-width: 6px !important; } .h:not(:has(*)) { min-width: 8px; }
         .i:empty, #i:empty { min-width: 12px; } .i.i2:empty { min-width: 14px; } .j:empty { min-width: revert-layer; min-height: revert; } .k:not(:has(*)), .k:empty { min-width: 16px; }`;
       await navigate(tab, 'http://round-trip.test/', { html: `<!doctype html><style>${css}</style><div class="a" id="a"><i></i></div><div class="b" id="b"><i></i></div><div class="c" id="c"><i></i></div><div class="d" id="d">words<i></i></div><div class="e" data-x><div class="f" id="f"><i></i></div></div><div class="e" data-x data-y><div class="f" id="f2"><i></i></div></div><div class="g" id="g"><i></i></div><div class="h" id="h"><i></i></div><div class="i i2" id="i"><i></i></div><div class="j" id="j"><i></i></div><div class="k" id="k">words<i></i></div>` });
-      const read = (id) => call(tab, ([src, id, forms, min]) => new Function(`return ${src}`)()(document.getElementById(id), forms, min), [emptyRuleOf.toString(), id, EMPTY_FORMS, MIN]);
+      const read = (id) => call(tab, ([src, id, forms, min]) => new Function(`return ${src}`)()(document.getElementById(id), forms, min), [emptyRuleSource(), id, EMPTY_FORMS, MIN]);
       const a = await read('a'), b = await read('b'), c = await read('c');
-      const all = await call(tab, ([src, forms]) => new Function(`return ${src}`)()(null, forms, {}), [emptyRuleOf.toString(), EMPTY_FORMS]);
+      const all = await call(tab, ([src, forms]) => new Function(`return ${src}`)()(null, forms, {}), [emptyRuleSource(), EMPTY_FORMS]);
       ok('a nested empty-only rule is read with & resolved, its var() from its own custom property and a fallback calc() summed; one below another box is not this box\'s',
         JSON.stringify(a.sides) === '{"minWidth":{"raw":"var(--w)","resolved":"32px"},"minHeight":{"raw":"var(--none, calc(1rem + 4px))","resolved":"20px"}}', JSON.stringify(a));
       // two values, the cascade's taken: the last in sheet order (14px) is not the one it picks (.b:empty is 0,2,0,
@@ -5542,7 +5542,7 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
       const d = await read('d');
       ok('…an :empty on a box holding text beside its elements is not read, and said', !d.sides.minWidth && d.seen.includes('.d:empty') && d.said.some((x) => /^\.d:empty: :empty never holds/.test(x)), JSON.stringify(d));
       // and asked within the component, a rule naming a box outside it is not its own (present only inside)
-      const inA = await call(tab, ([src, forms]) => new Function(`return ${src}`)()(null, forms, {}, '#a'), [emptyRuleOf.toString(), EMPTY_FORMS]);
+      const inA = await call(tab, ([src, forms]) => new Function(`return ${src}`)()(null, forms, {}, '#a'), [emptyRuleSource(), EMPTY_FORMS]);
       ok('…a rule is the component\'s only where its box is the component or inside it', inA.rules.filter((x) => x.present).every((x) => x.sel.startsWith(':is(.a)')) && inA.rules.some((x) => x.sel === '.b:empty' && !x.present), JSON.stringify(inA.rules));
     } finally { await browser.close(); }
   }

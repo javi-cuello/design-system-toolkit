@@ -49,6 +49,7 @@
  */
 import { componentBlocks, ariaRoles, slugOf, kindRow, kindOf } from '../shared/kb-facts.mjs';
 import { AXE_SOURCE, AXE_VERSION, TAGS, axeScoped } from '../ui-check/axe.mjs';
+import { VOID } from '../shared/web-names.mjs';
 import { createRequire } from 'node:module';
 import fs from 'node:fs';
 const VOCAB = createRequire(import.meta.url)('../shared/kb-facts-vocab.json');
@@ -82,7 +83,8 @@ export const AXE_FACTS = {
   [`${FACT}aria-the-first-rule-and-when-it-is.8`]: ['aria-required-attr', 'aria-required-children', 'aria-required-parent', 'aria-roles', 'aria-allowed-attr', 'aria-valid-attr-value', 'aria-allowed-role'],
 };
 const factOfAxe = (id) => (Object.entries(AXE_FACTS).find(([, ids]) => ids.includes(id)) || [''])[0];
-/* The states the tree reports, each the WAI-ARIA attribute of its name (held to the vocabulary at load). */
+/* The states the tree reports, each the WAI-ARIA attribute of its name (held to the vocabulary at load;
+   https://www.w3.org/TR/wai-aria-1.2/#state_prop_def). */
 export const STATES = ['disabled', 'checked', 'pressed', 'expanded', 'selected'];
 for (const s of STATES) if (!VOCAB.aria.includes(`aria-${s}`)) throw new Error(`ax.mjs: aria-${s} is not in kb-facts-vocab.json`);
 /* Chrome's names for its own nodes, which no ARIA role is: text and the document (Chrome's AXRole list). */
@@ -280,8 +282,7 @@ export function statesSaid(combo = {}) {
 const CONTEXT_RULES = ['aria-required-parent', 'listitem', 'dlitem'];
 /* HTML's void elements have no children (HTML, *Void elements*), so a node under one in a path is in its user-agent
    shadow root: the browser's own parts of a native control, a date input's day, month and year. */
-const VOID = /^(area|base|br|col|embed|hr|img|input|link|meta|source|track|wbr):/;
-const voidHost = (p) => { const s = (p || '').split(' > '), i = s.findIndex((x, k) => k < s.length - 1 && VOID.test(x)); return i < 0 ? null : s.slice(0, i + 1).join(' > '); };
+const voidHost = (p) => { const s = (p || '').split(' > '), i = s.findIndex((x, k) => k < s.length - 1 && VOID.has(x.split(':')[0])); return i < 0 ? null : s.slice(0, i + 1).join(' > '); };
 
 /* The rows a read breaks: the spec's always, its kind's where `block` is the knowledge base's. What is judged elsewhere
    goes to `aside` ([{ rule, path, why, detail }]) where the caller passes one, said beside the rows, never as one; `why`

@@ -771,6 +771,7 @@ export const DOM_COVERAGE = (sections, opaque) => {
     const top = s.section ? root.firstElementChild : root;
     const slotted = s.slots.flatMap((sel) => one(sel, root));
     const all = [...root.querySelectorAll('*')].filter((e) => {
+      // (elements that draw no box: https://html.spec.whatwg.org/multipage/rendering.html#hidden-elements, and a line break)
       if (/^(script|style|template|br|link|meta)$/i.test(e.tagName)) return false;
       if (hidden(e)) return false;
       if (e.closest('svg') || (opaque && e.closest(opaque) && root.contains(e.closest(opaque)))) return false;

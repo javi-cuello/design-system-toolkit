@@ -899,6 +899,8 @@ export function typedText(t, { styles = [], raw = false, designed = null } = {})
    and not "false" (markup that writes every flag as a string: selected="false"), off where it is absent or "false";
    absent only where the element takes that attribute (`takes`, flagsTakenBy; none given, every one). Never class, style
    or the walk's own marks. */
+// (the yes-or-no attributes HTML still has, https://html.spec.whatwg.org/multipage/indices.html#attributes-3: the obsolete ones, compact and nowrap among them,
+// are names libraries give props of their own, so one absent says nothing; each held to the published list by test-web-names)
 export const HTML_BOOLEAN = new Set(['disabled', 'checked', 'selected', 'readonly', 'required', 'hidden', 'open', 'multiple', 'autofocus', 'inert', 'novalidate', 'formnovalidate', 'default', 'reversed', 'ismap', 'allowfullscreen', 'async', 'defer', 'nomodule', 'playsinline', 'loop', 'muted', 'controls', 'autoplay']);
 /* Which of HTML's boolean attributes (`flags`) an element takes, lower case, as its DOM properties say them
    (a <label> has no `required`), with those of the controls inside it that are its own (`controls`), which its host

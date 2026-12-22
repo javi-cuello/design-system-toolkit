@@ -247,6 +247,7 @@ const decode = (t) => t.replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/
 function textOf(h) {
   const main = (h.match(/<main[\s\S]*?<\/main>/) || [h])[0];
   return decode(main
+    // (no text a reader sees: https://html.spec.whatwg.org/multipage/rendering.html#hidden-elements, and a drawing)
     .replace(/<(script|style|svg|template)[\s\S]*?<\/\1>/g, "")
     .replace(/<h([1-6])[^>]*>/g, (_, n) => "\n\n" + "#".repeat(+n) + " ").replace(/<\/h[1-6]>/g, "\n")
     .replace(/<\/t[dh]>\s*<t[dh][^>]*>/g, " | ").replace(/<tr[^>]*>/g, "\n").replace(/<li[^>]*>/g, "\n- ")

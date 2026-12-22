@@ -935,8 +935,8 @@ export function validate(components, target, { textStyles, framework, frameworkM
 // references/<target>.md. Web only so far; the other targets return none.
 const POINTER = { hover: ':hover', hovered: ':hover', focus: ':focus-visible', focused: ':focus-visible', pressed: ':active', press: ':active', active: ':active' };
 const REST = /^(rest|default|enabled|idle|normal|none)$/i;
-// HTML attributes every element has, or that browsers still map to CSS on any
-// element; `disabled` and `role` have entries of their own.
+// HTML attributes every element has, or that browsers still map to CSS
+// (https://html.spec.whatwg.org/multipage/rendering.html#presentational-hints); `disabled` and `role` have entries of their own.
 const TAKEN = ['align', 'valign', 'hidden', 'title', 'lang', 'width', 'height', 'border', 'bgcolor', 'color', 'dir'];
 const code = (x) => `\`${x}\``;
 // `pluralWord`, not `plural`: it returns the WORD, and the docs site's

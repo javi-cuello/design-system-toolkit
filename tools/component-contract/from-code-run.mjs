@@ -16,7 +16,7 @@ import { figmaNameIn, booleanProp, slotProp, emptyShows, unsetSlots, onlyInCode,
 import { instanceInsides, codeKeys, holderOf, keepsRoom, huggedRoom, insetsStretch, stretchedLength, keyInstances, codeName, designDraws, foreignAsInstance, markWithRead, ownIconsRead, joinedValues, joinsOf } from './from-code-parts.mjs';
 import { zeroTokens, delta, figmaNamesOf, asFigma, addedIn, cacheSaid } from './from-code-figma.mjs';
 import { openSource, slotsDrawn } from './from-code-sources.mjs';
-import { restOf, stateProp, EMPTY_FORMS, BOUND_CSS, emptyRuleOf, insetsIn, unturn, passedSwaps, swapLayerOf, placedLayoutOf, unplacedIn } from './from-code-places.mjs';
+import { restOf, stateProp, EMPTY_FORMS, BOUND_CSS, emptyRuleSource, insetsIn, unturn, passedSwaps, swapLayerOf, placedLayoutOf, unplacedIn } from './from-code-places.mjs';
 import { CSS_WIDE } from '../shared/web-names.mjs';
 import { walkPage, readSizes } from './from-code-page.mjs';
 import { refusalLine, readPaint, compareWithDesign, takeDesignNames, secondsStale } from './from-code-paint.mjs';
@@ -462,7 +462,7 @@ export async function main() {
       // own rule already says, or one no such rule writes, is not. Where every element it holds is drawn as none, the rule
       // cannot apply (the box still holds them), so it is not read: the minimum the design keeps there is missing, a row.
       // What it cannot weigh, and an empty-only rule no part's box matches, are notes
-      const sheetEmpty = await call(L.tab, ([src, forms, within]) => new Function(`return ${src}`)()(null, forms, {}, within), [emptyRuleOf.toString(), EMPTY_FORMS, styledAt('root')]);
+      const sheetEmpty = await call(L.tab, ([src, forms, within]) => new Function(`return ${src}`)()(null, forms, {}, within), [emptyRuleSource(), EMPTY_FORMS, styledAt('root')]);
       for (const why of sheetEmpty.said) if (!notes.includes(why)) notes.push(why);
       if (sheetEmpty.rules.length) {
         const MIN = Object.fromEntries(['minWidth', 'minHeight'].map((f) => [f, BOUND_CSS.filter(([, side]) => side === f).map(([css]) => css)]));
@@ -470,7 +470,7 @@ export async function main() {
         // (every part's box asked which rules name it, so one no part's box matches is said; only a container's or a
         // slot's sizes read)
         for (const e of raw) {
-          const got = await call(L.tab, ([src, q, forms, min]) => { const n = document.querySelector(q); return n ? { ...new Function(`return ${src}`)()(n, forms, min), empty: !n.firstElementChild } : null; }, [emptyRuleOf.toString(), flowAt(e.id), EMPTY_FORMS, MIN]);
+          const got = await call(L.tab, ([src, q, forms, min]) => { const n = document.querySelector(q); return n ? { ...new Function(`return ${src}`)()(n, forms, min), empty: !n.firstElementChild } : null; }, [emptyRuleSource(), flowAt(e.id), EMPTY_FORMS, MIN]);
           if (!got) continue;
           for (const x of got.seen) held.add(x);
           // (nor a part inside a placed instance: its component's rules size it there, as derive keeps none for it)

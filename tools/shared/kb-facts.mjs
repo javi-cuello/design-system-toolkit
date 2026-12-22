@@ -94,6 +94,7 @@ const ROLES_FILE = new URL('../ui-check/vendor/aria-roles.json', import.meta.url
 const WCAG_FILE = new URL('../ui-check/vendor/wcag-sc.json', import.meta.url);
 export const VOCAB = JSON.parse(fs.readFileSync(new URL('./kb-facts-vocab.json', import.meta.url), 'utf8'));
 const ROLES = new Set(VOCAB.roles), ARIA = new Set(VOCAB.aria), PSEUDO = new Set(VOCAB.pseudo);
+// what gives an element its accessible name (https://www.w3.org/TR/html-aam-1.0/#accessible-name-and-description-computation)
 const NAMES = new Set(['content', 'label', 'aria-labelledby', 'aria-label', 'title', 'alt', 'legend', 'caption', 'figcaption']);
 const KEY = /^((Shift|Control|Alt|Meta)\+)?(Enter|Space|Tab|Escape|ArrowUp|ArrowDown|ArrowLeft|ArrowRight|Home|End|PageUp|PageDown|Delete|Backspace|Printable)$/;
 const PART_KEYS = ['part', 'element', 'role', 'name', 'aria', 'pseudo', 'keys', 'focus'];
