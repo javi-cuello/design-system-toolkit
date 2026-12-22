@@ -164,7 +164,7 @@ ok('a project whose every page is a route may name the app host, and then owes t
 {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'parity-kinds-'));
   const doc = path.join(dir, 'design-system-context.md');
-  fs.writeFileSync(doc, '# P\n\n#### Component kinds\n\n| Set | Kind |\n|---|---|\n| Icon button | button |\n| Checkbox | switch |\n| Tabs | tree-view |\n');
+  fs.writeFileSync(doc, '# P\n\n#### Component kinds\n\n| Set | Kind |\n|---|---|\n| Icon button | button |\n| Checkbox | switch |\n| Tabs | carousel |\n');
   const kinds = componentKindsOf({ where: { doc } });
   ok('accessibility kind: a target named as no page takes its Component kinds row (by its folder\'s slug)', ax.kindOf('icon-button', ax.blocks(), kinds) === 'button');
   ok('accessibility kind: the row outranks a name that is a page', ax.kindOf('checkbox', ax.blocks(), kinds) === 'switch');
