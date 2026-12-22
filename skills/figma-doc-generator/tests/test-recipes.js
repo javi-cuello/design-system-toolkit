@@ -339,6 +339,9 @@ console.log("test-recipes — the page recipe against a fake Figma\n");
       const titleOf = t => { const ti = t.findOne(n => n.name === "_Title");
         const k = Object.keys(ti.componentProperties).find(x => x.indexOf("Title text") === 0);
         return ti.componentProperties[k].value; };
+      const kept = JSON.parse(page.getPluginData("dg.expect")).unstated;
+      check("unstated: a preview drawn from a style's values, with no style linked, is marked by style name",
+        !!kept && JSON.stringify(kept.assisted.effectStyle) === '["Shadow/Base/Drop/raised","Shadow/Base/Drop/floating"]', JSON.stringify(kept));
       check("shadows: frame named for the group", frame.name === "1 - Base / Drop", frame.name);
       check("shadows: library order kept, NOT alphabetised",
         tables.map(titleOf).join() === "raised,floating", tables.map(titleOf).join());
@@ -421,6 +424,8 @@ console.log("test-recipes — the page recipe against a fake Figma\n");
       return global.generateTextStyles(styles, { mode: "per-parent" }, shSet, tvComp, tsComp, { "Web app": true, "Mobile app": false }, vidx).then(again => {
         const it = again[0].children.find(c => c.name === "2 - Samples").children.find(c => c.name === "Table - Text sample").findOne(n => n.name === "Content slot").children[0];
         check("text: a sample whose style will not link says so on its label", it.findOne(n => n.name === "Label").characters === "lg (style not linked)", it.findOne(n => n.name === "Label").characters);
+        const kept = JSON.parse(again[0].getPluginData("dg.expect")).unstated;
+        check("unstated: a sample whose style will not link is a gap, stored with the page", !!kept && kept.gaps.some(g => g.kind === "sample" && g.why.indexOf("its key would not import") !== -1), JSON.stringify(kept));
       });
     }));
 })
@@ -1060,6 +1065,56 @@ console.log("test-recipes — the page recipe against a fake Figma\n");
     check("verify: with no stored expectation the verdict is partial, never clean",
       r.verdict !== "clean" && r.notRun.indexOf("coverage") !== -1 && r.expectation === "none", r.verdict + " " + r.notRun.join());
   });
+})
+
+/* 1.28.0 — what a page cannot state is named, and nothing is written in its place (toolkit-standard §D 15) */
+.then(async function () {
+  buildWorld({ collections: [], vars: [], extern: {}, externColl: {}, libCollections: [], libVars: [] });
+  loadScripts();
+  const lbl = c => { const k = Object.keys(c.componentProperties).find(x => x.indexOf("Label text") === 0); return c.componentProperties[k].value; };
+  const row6 = () => [makeCell(), makeCell(), makeCell(), makeCell(), makeCell(), makeCell()];
+  const none = () => ({ gaps: [], assisted: {} });
+  const ats = u => u.gaps.map(g => g.kind + " " + g.at).join();
+
+  let u = none(), cells = row6();
+  await global.fillTextValueRow(cells, { row: "md", web: true, s: { name: "Body/md", family: "Inter", fontSize: 16, style: "Regular", bound: {} } }, { byName: {}, collById: {} }, {}, u);
+  check("unstated: a text style with no line height or letter spacing is a gap for each, never Auto or 0em",
+    ats(u) === "value Body/md.letterSpacing,value Body/md.lineHeight" && lbl(cells[4]) === "-" && lbl(cells[5]) === "-", ats(u) + " " + lbl(cells[4]) + " " + lbl(cells[5]));
+
+  const variant = makeTableVariant("Alias=False", 2), host = node("FRAME", "Type");
+  variant.createInstance = () => { const i = deepClone(variant); i.name = "Table - Global"; return i; };
+  const res = global.generateMetricTables(host, variant, [{ name: "Body/md", fontSize: 16, lineHeight: { unit: "PERCENT", value: 150 }, bound: {} }, { name: "Body/lg", fontSize: 18, bound: {} }],
+    { lineHeightUnit: "unitless", fields: ["lineHeight"] });
+  check("unstated: a style the metric table has no row for is named beside the table", res[0].rows === 1 && !!res[0].unstated && ats(res[0].unstated) === "value Body/lg.lineHeight", JSON.stringify(res));
+
+  u = none(); cells = row6();
+  await global.fillEffectRow(cells, { type: "DROP_SHADOW", x: 0, y: 2, radius: 4, spread: 0, color: null, bound: {} }, { byName: {}, collById: {} }, "hex", u, "Soft[0]");
+  await global.fillEffectRow(row6(), { type: "LAYER_BLUR", radius: 4, bound: {} }, { byName: {}, collById: {} }, "hex", u, "Soft[1]");
+  check("unstated: a shadow with no colour is a gap, and a field a blur does not have is none", ats(u) === "value Soft[0].color" && lbl(cells[5]) === "-", ats(u));
+
+  u = none();
+  const drawn = global.liveEffects([{ type: "DROP_SHADOW", x: 0, y: 2, radius: 4, spread: 0, color: null }, { type: "GLASS" }, { type: "LAYER_BLUR", radius: 4 }], u, "Soft");
+  check("unstated: a layer with a missing colour, or of a type the page does not draw, is left out of the preview and named",
+    drawn.length === 1 && drawn[0].type === "LAYER_BLUR" && ats(u) === "preview Soft[0],preview Soft[1]", JSON.stringify(drawn) + ats(u));
+
+  u = none();
+  await global.fillEffectRow(row6(), { type: "DROP_SHADOW", x: 0, y: 2, radius: 4, spread: 0, color: rgb(0, 0, 0), bound: { color: "Hidden/1" } }, { byName: {}, collById: {} }, "hex", u, "Soft[0]");
+  check("unstated: a swatch painted from the style because its variable is out of reach is marked", !u.gaps.length && JSON.stringify(u.assisted) === '{"swatch":["Soft[0].color"]}', JSON.stringify(u));
+})
+.then(async function () {
+  const gone = colourVar("v1", "Blue/1", rgb(1, 1, 1), rgb(0, 0, 0)), lost = colourVar("v2", "Blue/2", rgb(1, 1, 1), { type: "VARIABLE_ALIAS", id: "nowhere" });
+  delete gone.valuesByMode[DARK];
+  buildWorld({ collections: [coll], vars: [gone, lost], extern: {}, externColl: {}, libVars: [] });
+  loadScripts();
+  (0, eval)(fs.readFileSync(path.join(__dirname, "..", "scripts", "verify.js"), "utf8"));
+  const shSet = makeSet("Section header", ["Subtitle=False"], () => {
+    const n = node("INSTANCE", "Section header");
+    n.componentProperties = { "Heading text#0:7": { type: "TEXT", value: "Heading" } }; return n;
+  });
+  const page = await global.generate("Palette", "Palette", "hex", shSet, makeSet("Table - Colour", ["Alias=False", "Alias=True"], makeTableVariant), "Name");
+  const r = await global.verifyPage(page), dark = coll.modes.find(m => m.modeId === DARK).name;
+  check("unstated: a value missing from a mode and an alias to nothing come back from verifyPage, each by variable and mode",
+    !!r.unstated && r.unstated.gaps.map(g => g.kind + " " + g.at).join() === "value Blue/1/" + dark + ",alias Blue/2/" + dark, JSON.stringify(r.unstated));
 })
 
 .then(function () {

@@ -16,17 +16,20 @@
 //             reads 4, `-4` reads -4), `px` (the union of every mode's values) and `pxByMode`, each with
 //             `gaps` (a jump larger than the step on both sides; a missing first or last step cannot be
 //             seen and is never reported), `steps` where the step changes, `unparsed` names that are no
-//             plain number, `notNumeric` values that are no number (`"1rem"`, null, an alias the snapshot
-//             did not follow), `kind` from whole words of the family's name, `complete` false when the
-//             names are pass C's truncated list
+//             plain number, `kind` (below), `complete` false when the names are pass C's truncated list
 //   skipped   families that are not scales but may hide one: a lone numbered name, mostly unparsed names,
 //             or a family named for spacing or radius with no number at all, each with what it holds
-//   notInSnapshot  with --tokens, the collections the snapshot does not hold for their library, or holds
-//             under a name more than one source owns, and why (naming the snapshot's source files)
+//   unstated  what it could not read, or took from elsewhere (toolkit-standard §D 15); absent when nothing:
+//             `gaps` with --tokens, each { at, kind, why } and nothing written for it: `collection` (at its
+//             key; the snapshot does not hold it for its library), `shared` (at its key; more than one source
+//             owns its name), `value` (at key/name/mode: no value there, or one that is no number, `"1rem"`)
+//             `assisted.kind`, the families (key/family) whose kind was guessed from the words of their name
 //   grammar   per collection: separator, how many names have each slot count, each slot's values counted
 //   spelling  colour and color counted over every collection and variable name, with the tag they earn
 //   audit     { spacing, radius } from px only, a kind with no values left out; null without --tokens, and
 //             null with `auditWhy` (on stderr too, exit 1) when no collection matched the snapshot
+// A family's `kind` is what its variables' Figma scopes state in the snapshot (Gap alone is spacing, Corner
+// radius alone is radius); where they state neither, it is read from whole words of its name and marked.
 // What they mean stays the agent's: which family is spacing or radius, whether a gap is intended, what an
 // unparsed step stands for, and the slots' official names, which no name list carries.
 import { readFileSync, realpathSync } from "node:fs";
@@ -82,6 +85,15 @@ const kindOf = (family) => {
   return (KINDS.find(([, re]) => words.some((w) => re.test(w))) || [null])[0];
 };
 
+// The kind the snapshot states: every variable of the family scoped in Figma to that one use and no other.
+const SCOPE_KIND = { GAP: "spacing", CORNER_RADIUS: "radius" };
+const scopedKind = (entry, names) => {
+  const said = new Set(names.map((n) => { const s = ((entry && entry.scopes) || {})[n] || []; return s.length === 1 ? s[0] : null; }));
+  return said.size === 1 ? SCOPE_KIND[[...said][0]] || null : null;
+};
+// a colour the snapshot holds was read; it is only no step of a scale
+const isColour = (v) => typeof v === "string" && /^#|^[a-z]+\(/i.test(v);
+
 // The snapshot collection pass C's collection is, or why there is none. The join is by file name: pass C's
 // library read gives only `libraryName`, the library file's name, never its key, so the source whose `file`
 // equals it is the library's (a renamed library file breaks the join until it is snapshotted again). The store
@@ -118,38 +130,41 @@ const readOf = (passC) => [...(passC.collections || []),
 
 export function scales(passC, tokens = null) {
   const read = readOf(passC);
-  const out = { scales: [], skipped: [], ...(tokens ? { notInSnapshot: [] } : {}), grammar: [], spelling: { colour: 0, color: 0, tag: null }, audit: null,
+  const out = { scales: [], skipped: [], grammar: [], spelling: { colour: 0, color: 0, tag: null }, audit: null,
     note: "nameSteps are numbers read from names, not px; the end steps of a scale cannot be seen to be missing" };
+  const gaps = [], guessed = [];
   for (const c of read) {
     let names = c.names || [], entry = null;
     if (tokens) {
       const s = snapshotOf(tokens, c);
       if (s.entry) { entry = s.entry; names = [...new Set(Object.values(entry.values || {}).flatMap((v) => Object.keys(v || {})))]; }
-      else out.notInSnapshot.push({ key: c.key, collection: c.name, library: c.library, why: s.why, ...(s.shared ? { shared: true } : {}) });
+      else gaps.push({ at: c.key, kind: s.shared ? "shared" : "collection", why: JSON.stringify(c.name) + " of " + JSON.stringify(c.library) + ": " + s.why });
     }
     const id = { key: c.key, collection: c.name, library: c.library, ...(c.local ? { local: true } : {}), complete: entry ? true : !c.truncated };
     for (const f of families(names)) {
-      const byMode = {}, notNumeric = [];
+      const byMode = {}, unread = [];
       if (entry) for (const mode of entry.modes || Object.keys(entry.values || {})) {
         const vals = (entry.values || {})[mode] || {};
         for (const n of f.names) {
-          if (!(n in vals)) continue;
           if (typeof vals[n] === "number") (byMode[mode] || (byMode[mode] = [])).push(vals[n]);
-          else notNumeric.push({ name: n, mode, value: vals[n] === undefined ? null : vals[n] });
+          else if (!isColour(vals[n])) unread.push({ at: c.key + "/" + n + "/" + mode, kind: "value", why: vals[n] == null ? "the snapshot holds no value" : JSON.stringify(vals[n]) + " is no number" });
         }
       }
       const px = Object.values(byMode).flat();
       const byName = f.steps.length >= 2 && f.steps.length >= f.unparsed.length, byValue = new Set(px).size >= 2;
+      const stated = scopedKind(entry, f.names), kind = stated || kindOf(f.family);
+      if (!byName && !byValue && !(f.steps.length || px.length || kind)) continue;
+      gaps.push(...unread);
+      if (kind && !stated) guessed.push(c.key + "/" + f.family);
       if (!byName && !byValue) {
-        const kind = kindOf(f.family);
-        if (f.steps.length || px.length || kind) out.skipped.push({ ...id, family: f.family, kind, nameSteps: f.steps, px: [...new Set(px)], unparsed: f.unparsed,
+        out.skipped.push({ ...id, family: f.family, kind, nameSteps: f.steps, px: [...new Set(px)], unparsed: f.unparsed,
           why: f.steps.length === 0 && px.length === 0 ? "no numbered name" : Math.max(f.steps.length, new Set(px).size) < 2 ? "one numbered name" : "mostly unparsed" });
         continue;
       }
       const ns = run(f.steps);
-      out.scales.push({ ...id, family: f.family, kind: kindOf(f.family),
+      out.scales.push({ ...id, family: f.family, kind,
         nameSteps: ns.values, gaps: ns.gaps, steps: ns.steps, duplicates: ns.duplicates, unparsed: f.unparsed,
-        ...(entry ? { px: run(px), pxByMode: Object.fromEntries(Object.entries(byMode).map(([m, v]) => [m, [...new Set(v)].sort((a, b) => a - b)])), notNumeric } : {}) });
+        ...(entry ? { px: run(px), pxByMode: Object.fromEntries(Object.entries(byMode).map(([m, v]) => [m, [...new Set(v)].sort((a, b) => a - b)])) } : {}) });
     }
     const sep = sepOf(names);
     const depths = {}, slots = [];
@@ -165,6 +180,8 @@ export function scales(passC, tokens = null) {
       out.spelling.color += (String(s).match(/color/gi) || []).length;
     }
   }
+  if (gaps.length || guessed.length) out.unstated = { gaps, assisted: guessed.length ? { kind: guessed } : {} };
+  const unmatched = gaps.filter((g) => g.kind !== "value");
   const { colour, color } = out.spelling;
   if (colour || color) out.spelling.tag = colour === color ? "[TBD — tied: ask]"
     : (colour && color ? "[inferred] " : "[confirmed] ") + (colour > color ? "colour" : "color");
@@ -172,10 +189,10 @@ export function scales(passC, tokens = null) {
     // nothing read: an older pass C output (no `file`) over a library that is its own source
     out.audit = null;
     out.auditWhy = "pass C read no collection: no library collection, and no local ones (re-run pass-c-libraries.js, which names the file and its locals)";
-  } else if (tokens && out.notInSnapshot.length === read.length) {
+  } else if (tokens && unmatched.length === read.length) {
     // nothing matched: the wrong store, or a renamed library. An empty block would read as "no scale found".
     out.audit = null;
-    out.auditWhy = out.notInSnapshot.every((x) => x.shared)
+    out.auditWhy = unmatched.every((g) => g.kind === "shared")
       ? "every collection of pass C is in shared ownership: more than one source owns its name, and the store names no copy as the library's"
       : "no collection of pass C is in this snapshot; its source files are " + (filesOf(tokens).map((f) => JSON.stringify(f)).join(", ") || "unnamed");
   } else if (tokens) {

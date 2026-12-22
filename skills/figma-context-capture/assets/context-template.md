@@ -157,7 +157,7 @@ another platform's.
 `tokens.spacing` and `tokens.radius` are added beside `semantic` only as
 lists of numbers in px (`"spacing": [0, 4, 8]`), copied from `pass-c-scales.mjs`'s
 `audit` block run with the source's snapshot tokens; a kind it leaves out stays
-out. With no snapshot, or a `notInSnapshot` entry not yet resolved, leave both
+out. With no snapshot, or a `collection` or `shared` gap in its `unstated` not yet resolved, leave both
 keys out and put the `[TBD]` in the Tokens prose: a scale read from names, a
 string, or `[]` is a wrong scale, and the audit ignores one that is not numbers.
 

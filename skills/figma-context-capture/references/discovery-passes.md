@@ -129,9 +129,9 @@ Each pass C collection is looked up only in the snapshot collection of its own n
 - Every source carrying the library's file name is considered.
 - A matched collection's names come from the snapshot, which is complete, not from pass C's list, which is capped at 400.
 
-Each collection that did not match is listed in `notInSnapshot`, with why and the snapshot's source files. `shared: true` marks one whose reason is shared ownership.
+Each collection that did not match is a gap in `unstated.gaps`, at its key, with why and the snapshot's source files. Its `kind` is `collection`, or `shared` where the reason is shared ownership.
 
-- **Resolve every `notInSnapshot` entry**, with the right store or a fresh snapshot. Otherwise record its scale as `[TBD]` in the Tokens prose.
+- **Resolve every `collection` and `shared` gap**, with the right store or a fresh snapshot. Otherwise record its scale as `[TBD]` in the Tokens prose.
 - While any collection is unmatched, never record what matched as the whole scale.
 - When nothing matched at all, `audit` is null, `auditWhy` says why, and the command exits 1.
 
@@ -147,8 +147,7 @@ Per collection it lists every family with two or more numbered names, matched wi
 | `gaps` | Jumps larger than the step on both sides, in each list. "0–32, no 10" is a finding |
 | `steps` | Where the step changes |
 | `unparsed` | Names that are not a plain number (`0-5`, `full`) |
-| `notNumeric` | Values that are no number (`"1rem"`, null, an alias the snapshot did not follow), each with its mode |
-| `kind` | Read from whole words of the family's name |
+| `kind` | Stated by the variables' Figma scopes (Gap alone, Corner radius alone); else guessed from whole words of the family's name, and listed in `unstated.assisted.kind` |
 | `complete` | False when the names are pass C's truncated list |
 
 - A missing first or last step cannot be seen, and is never reported as a gap.
@@ -157,9 +156,12 @@ Per collection it lists every family with two or more numbered names, matched wi
 
 Beside the families it gives:
 
+- `unstated`, absent when empty: `gaps`, what it could not read, and `assisted.kind`, each family whose kind is a guess. Beside the collection gaps, a `value` gap names a mode with no value, or one that is no number;
 - the grammar's **structure**: the separator, how many names carry each slot count, and each slot's values with counts;
 - the `colour`/`color` counts in `spelling`, with their tag;
 - `audit`: `{ spacing, radius }`, from px only. A kind with no values is left out, never written as `[]`.
+
+**Confirm every family in `unstated.assisted.kind` with the user** before its values are recorded: they are in `audit` on the word of a name.
 
 The `audit` block goes into the context document's audit-settings, `libraries[<fileKey>].tokens`, for each component file that consumes this library. The audit's scanner reads it as `TOKENS.spacing` and `TOKENS.radius`.
 
@@ -343,7 +345,7 @@ Passes B, D and E target component conventions. They usually have nothing to bit
 
 When several files are captured in one engagement:
 
-- **Registry.** Run `scripts/registry.mjs` in node, with each file's pass A output and its pass C output after `--c`. It prints the template's §2 rows, one per file. Each role is a proposal from the inventory, tagged `[inferred]`, with audience `[TBD]`.
+- **Registry.** Run `scripts/registry.mjs` in node, with each file's pass A output and its pass C output after `--c`. It prints the template's §2 rows, one per file. Each role is a proposal from the inventory, tagged `[inferred]`, with audience `[TBD]`. On stderr it lists the same as `unstated`, by fileKey: the roles it guessed, and what to ask.
 - Correct each role from the evidence (pass F's findings, pass C's consumed libraries) at the step 5 summary. A role is never silently assigned.
 - **Dependency graph.** The same command prints the dependency line. File X consuming collections whose `libraryName` is file Y gives the edge Y → X, with the collection **keys** behind each edge.
 - **Shared conventions.** A convention goes in the shared section only when it is independently evidenced in **every** captured library.

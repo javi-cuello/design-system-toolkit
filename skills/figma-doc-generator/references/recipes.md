@@ -94,6 +94,7 @@ These are extra tables on the globals page whose rows come from the source's **t
 | `opts.rootSize`, `opts.badgeText` | the root size for rem, and the badge phrase |
 
 - It refuses a missing unit, and refuses `rem` without `rootSize`, rather than defaulting either.
+- A style that states neither a value nor a variable for a field has no row. The returned table names it in `unstated.gaps`.
 - Line-height rows are keyed by value. Letter-spacing rows are keyed by (value, size) under `rem`. Both go through `DOCGEN.metricRows`, which skips bound fields.
 - Each table goes through `setupTableBadged`, gets a `Name | Value` header, and is inserted at its alphabetical place. A rerun replaces its own tables.
 - It returns `{table, rows, badged}` per table. A `badged: false` means the doc library's `_Title` lacks the badge properties: say so in the report.
@@ -137,7 +138,7 @@ Cells live in a **FRAME named `Content`**, fixed at six: Type, X, Y, Blur, Sprea
 - An unbound field falls to the literal.
 - A colour with no backing variable has no authored OKLCH, so it correctly stays hex whatever the format says.
 
-`BACKGROUND_BLUR` binds only `radius`, with no offset, spread or colour. Those cells correctly fall to the literal path and render `-`.
+`BACKGROUND_BLUR` binds only `radius`, with no offset, spread or colour. Those cells correctly fall to the literal path and render `-`, and are no gap; a shadow's own missing value is one.
 
 ## Text styles page
 
@@ -198,7 +199,7 @@ Their form is the **per-group** decision from Step 2.1. Route every literal thro
 | Line-height `Auto` | `Auto` | `Auto` | Font-metric leading. `normal` differs across platforms: report it, and let the user pin a real value in the style |
 | Letter spacing `2%` | `2%` | `0.02em` | Exact |
 | Letter spacing `-0.32px`, size 16 | `-0.32px` | `-0.02em` | **Derived**: report |
-| Letter spacing absent | `0%` | `0em` | |
+| No value and no variable, any metric | `-` | `-` | A gap: `verifyPage` names it in `unstated.gaps`. A letter spacing the style states as 0 stays `0%` or `0em` |
 
 Three things not to do:
 

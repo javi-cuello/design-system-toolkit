@@ -1,5 +1,7 @@
 # Eval cases — component-validator (v2.33.8)
 
+**Walked: 2026-12-22 for 2.34.0** — walk-figma.js returns `{ components, unstated }`; no case asserts on the shape of its return, and `node tests/test-walk-figma.mjs` passes 6/6; no live walk was run.
+
 **Walked: 2026-12-21 for 2.33.8** — a finding's key names its question where a class asks several of one layer; the case on the shape of a finding asserts `variants`, never a key's text, so each still holds.
 
 **Walked: 2026-12-04 for 2.33.7** — one qualifier added where the rulings log is named (`decisions.md`, or the context document's §6 where there is none); every case read against it still holds, since none asserts which file a project without decisions.md uses.

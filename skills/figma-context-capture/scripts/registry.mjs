@@ -6,6 +6,8 @@
 // Each --c belongs to the pass A before it. Markdown on stdout, in the template's shape. A role is a proposal
 // from the inventory, tagged [inferred] for the user to confirm (no components = a variable source); audience
 // is never read from a file, so it is [TBD]. Edges are drawn from collection keys, labelled by library name.
+// What it could not read goes to stderr as one JSON line, `{ unstated: { gaps, assisted } }` (toolkit-standard
+// §D 15), each at a fileKey: gaps `name`, `audience` and `libraries` (no pass C); assisted `role`, its proposals.
 import { readFileSync, realpathSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
@@ -13,23 +15,27 @@ const count = (a, k) => (a.pages || []).reduce((n, p) => n + (p[k] || 0), 0);
 
 export function registry(files) {
   const rows = ["| File | fileKey | Role | Audience |", "|---|---|---|---|"];
-  const edges = [];
+  const edges = [], gaps = [], role = [];
   for (const { a, c } of files) {
     const sets = count(a, "sets"), comps = count(a, "comps");
-    const role = sets + comps === 0
+    const proposed = sets + comps === 0
       ? "variable source `[inferred — no components; confirm]`"
       : "component library `[inferred — " + sets + " sets, " + comps + " components; confirm]`";
-    rows.push("| " + String(a.fileName || "").replace(/\|/g, "\\|") + " | `" + a.fileKey + "` | " + role + " | `[TBD — ask]` |");
+    rows.push("| " + String(a.fileName || "[TBD — ask]").replace(/\|/g, "\\|") + " | `" + a.fileKey + "` | " + proposed + " | `[TBD — ask]` |");
+    role.push(a.fileKey);
+    if (!a.fileName) gaps.push({ at: a.fileKey, kind: "name", why: "pass A gives no file name" });
+    gaps.push({ at: a.fileKey, kind: "audience", why: "no file states it" });
+    if (!c) gaps.push({ at: a.fileKey, kind: "libraries", why: "no pass C output was given" });
     const libs = new Map();
     for (const col of (c && c.collections) || []) {
       const l = libs.get(col.library) || [];
       l.push(col.key);
       libs.set(col.library, l);
     }
-    for (const [lib, keys] of [...libs].sort((x, y) => String(x[0]).localeCompare(String(y[0])))) edges.push(lib + " → " + a.fileName + " (collections " + keys.map((k) => "`" + k + "`").join(", ") + ")");
+    for (const [lib, keys] of [...libs].sort((x, y) => String(x[0]).localeCompare(String(y[0])))) edges.push(lib + " → " + (a.fileName || a.fileKey) + " (collections " + keys.map((k) => "`" + k + "`").join(", ") + ")");
   }
-  const dep = edges.length ? "Dependency: " + edges.join("; ") + "." : "Dependency: `[TBD — pass C did not run for any file]`.";
-  return rows.join("\n") + "\n\n" + dep + "\n";
+  const dep = edges.length ? "Dependency: " + edges.join("; ") + "." : files.some((f) => f.c) ? "Dependency: none; no file given with pass C consumes a library collection." : "Dependency: `[TBD — pass C did not run for any file]`.";
+  return { markdown: rows.join("\n") + "\n\n" + dep + "\n", unstated: { gaps, assisted: { role } } };
 }
 
 if (process.argv[1] && (() => { try { return realpathSync(process.argv[1]); } catch { return null; } })() === fileURLToPath(import.meta.url)) {
@@ -42,5 +48,7 @@ if (process.argv[1] && (() => { try { return realpathSync(process.argv[1]); } ca
     files.push({ a });
   }
   if (!files.length) { console.error("usage: node scripts/registry.mjs <pass-a.json> [--c <pass-c.json>]..."); process.exit(2); }
-  process.stdout.write(registry(files));
+  const { markdown, unstated } = registry(files);
+  process.stdout.write(markdown);
+  console.error(JSON.stringify({ unstated }));
 }

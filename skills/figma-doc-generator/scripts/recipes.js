@@ -20,17 +20,31 @@
 // installed explicitly below rather than left to scope.
 globalThis.__RECIPES_FACTORY = function () {
 
+/* What a page could not state, in the one shape toolkit-standard §D 15 gives it:
+ * a gap wrote no value, only "-" or "?" in its cell; `assisted` took one from a
+ * second source. Each recipe stores its own in the page's `dg.expect`, and
+ * verifyPage returns it. `at` is the source's own name, never a cell's place. */
+function newUnstated() { return { gaps: [], assisted: {} }; }
+function gapAt(unstated, at, kind, why) { unstated.gaps.push({ at: at, kind: kind, why: why }); }
+function assistAt(unstated, kind, at) { (unstated.assisted[kind] = unstated.assisted[kind] || []).push(at); }
+function storeExpect(page, expect, unstated) {
+  if (unstated.gaps.length || Object.keys(unstated.assisted).length) expect.unstated = unstated;
+  page.setPluginData("dg.expect", JSON.stringify(expect));
+}
+
 /* One value cell. This is the whole of what used to be four prose snippets in
  * references/recipes.md, and leaving it there is why a seven-page run wrote it
  * by hand — badly, in one case: an alias cell needs its nested Pill set, and a
  * hand-rolled version that set only the cell property shipped 367 cells reading
  * "Label". setAliasCell has always done both; call it, never reimplement it. */
-async function fillValueCell(cell, row, mode, modeNames, fmt, idx, collObj) {
-  var val = row.v.values[mode.modeId];
-  if (val === undefined) { setCellContent(cell, "Text"); setSwatchBool(cell, false); setCellText(cell, "-"); return; }
+async function fillValueCell(cell, row, mode, modeNames, fmt, idx, collObj, unstated) {
+  unstated = unstated || newUnstated();
+  var val = row.v.values[mode.modeId], at = row.v.name + "/" + mode.name;
+  if (val === undefined) { gapAt(unstated, at, "value", "the variable has no value in this mode"); setCellContent(cell, "Text"); setSwatchBool(cell, false); setCellText(cell, "-"); return; }
 
   if (val && val.type === "VARIABLE_ALIAS") {
     var pv = await resolveAlias(idx, val.id);
+    if (!pv) gapAt(unstated, at, "alias", "the variable it points at (" + val.id + ") could not be read");
     var isColor = !!pv && pv.resolvedType === "COLOR";
     setAliasCell(cell, pv ? pv.name : "?", isColor);       // Content + text + PILL + swatch bool
     if (isColor) {
@@ -38,8 +52,10 @@ async function fillValueCell(cell, row, mode, modeNames, fmt, idx, collObj) {
       if (pc) {
         // Match the target collection's mode BY NAME, so a Light column shows the
         // primitive's Light value and not merely its first mode.
-        var pmId = pc.modes[0].modeId;
+        var pmId = null;
         for (var i = 0; i < pc.modes.length; i++) if (pc.modes[i].name === mode.name) pmId = pc.modes[i].modeId;
+        // no mode of that name: its first one, and said where there was a choice
+        if (pmId === null) { pmId = pc.modes[0].modeId; if (pc.modes.length > 1) assistAt(unstated, "swatchMode", at); }
         await bindSwatch(cell, pv, pc, pmId);
         await pinAliasChain(cell, idx, pv, mode.name, collObj);
       }
@@ -155,7 +171,7 @@ async function generate(collName, pageName, fmt, shSet, tblSet, firstColLabel, l
   if (!plainVariant) plainVariant = tblSet.defaultVariant;
   if (!aliasVariant) aliasVariant = plainVariant;
 
-  var groups = Object.keys(plan).sort(), frames = [], xOffset = 0;
+  var groups = Object.keys(plan).sort(), frames = [], xOffset = 0, unstated = newUnstated();
   var expect = { fmt: fmt, frames: [] };               // what verifyPage checks the page against
   for (var gi = 0; gi < groups.length; gi++) {
     var g = groups[gi];
@@ -202,7 +218,7 @@ async function generate(collName, pageName, fmt, shSet, tblSet, firstColLabel, l
         setSwatchBool(cells[0], false);
         setCellText(cells[0], rows[r].rn);
         for (var m = 0; m < modes.length; m++) {
-          await fillValueCell(cells[m + 1], rows[r], modes[m], modeNames, fmt, idx, collObj);
+          await fillValueCell(cells[m + 1], rows[r], modes[m], modeNames, fmt, idx, collObj, unstated);
         }
       }
     }
@@ -210,7 +226,7 @@ async function generate(collName, pageName, fmt, shSet, tblSet, firstColLabel, l
   }
   // frame 1 to the top of the layers panel
   for (var z = frames.length - 1; z >= 0; z--) page.appendChild(frames[z]);
-  page.setPluginData("dg.expect", JSON.stringify(expect));
+  storeExpect(page, expect, unstated);
   built = true;
   } finally { if (!built) await discardPage(page, old); }
   await swapInPage(page, old, oldIdx);              // regenerating replaces; it never appends
@@ -243,7 +259,7 @@ async function generateShadows(pageName, shSet, teComp, peComp, styles, vidx, fm
   var built = false;
   try {
 
-  var frames = [], xOffset = 0;
+  var frames = [], xOffset = 0, unstated = newUnstated();
   var EFFECT_FIELDS = ["offsetX", "offsetY", "radius", "spread", "color"];   // fillEffectRow's columns 2-6
   var expect = { fmt: fmt, frames: [] };               // what verifyPage checks the page against
   for (var g = 0; g < groupOrder.length; g++) {
@@ -267,8 +283,10 @@ async function generateShadows(pageName, shSet, teComp, peComp, styles, vidx, fm
           var ip = item.componentProperties;
           for (var k in ip) if (ip[k].type === "TEXT") { var o = {}; o[k] = entries[pi].table; item.setProperties(o); break; }
           var sw = item.findOne(function (n) { return n.name === "Swatch"; });
-          if (sw && entries[pi].style.id) { try { await sw.setEffectStyleIdAsync(entries[pi].style.id); } catch { sw.effects = liveEffects(entries[pi].style.effects); /* the style would not link: its values, as for a style with no id */ } }
-          else if (sw) sw.effects = liveEffects(entries[pi].style.effects);
+          if (!sw) continue;
+          var es = entries[pi].style, linked = false;
+          if (es.id) { try { await sw.setEffectStyleIdAsync(es.id); linked = true; } catch { /* the style would not link: its values below, as for a style with no id */ } }
+          if (!linked) { sw.effects = liveEffects(es.effects, unstated, es.name); assistAt(unstated, "effectStyle", es.name); }
         }
       }
     }
@@ -292,38 +310,57 @@ async function generateShadows(pageName, shSet, teComp, peComp, styles, vidx, fm
       adjustRowCount(rowsSlot, effects.length);
       for (var r = 0; r < effects.length; r++) {
         var cells = getCells(rowsSlot.children[r]);
-        await fillEffectRow(cells, effects[r], vidx, fmt);
+        await fillEffectRow(cells, effects[r], vidx, fmt, unstated, ent.style.name + "[" + r + "]");
       }
     }
     xOffset += frame.width + 160;
   }
   for (var z = frames.length - 1; z >= 0; z--) page.appendChild(frames[z]);
-  page.setPluginData("dg.expect", JSON.stringify(expect));
+  storeExpect(page, expect, unstated);
   built = true;
   } finally { if (!built) await discardPage(page, old); }
   await swapInPage(page, old, oldIdx);
   return page;
 }
 
-function liveEffects(effects) {
+// A layer whose facts are not all stated is left out of the preview and named: a
+// default colour or offset would draw a shadow the style does not have.
+function liveEffects(effects, unstated, styleName) {
   var out = [];
+  unstated = unstated || newUnstated();
   for (var i = 0; i < effects.length; i++) {
     var e = effects[i];
+    var needs = effectFields(e.type).filter(function (f) { return f !== "spread"; });   // Figma takes a shadow with no spread
+    var missing = needs.filter(function (f) { return effectValue(e, f) == null; });
+    if (!needs.length || missing.length) {
+      gapAt(unstated, styleName + "[" + i + "]", "preview", needs.length ? "no " + missing.join(", ") + " to draw it with" : "a " + e.type + " layer, which this page does not draw");
+      continue;
+    }
     if (e.type === "BACKGROUND_BLUR" || e.type === "LAYER_BLUR") { out.push({ type: e.type, visible: true, radius: e.radius }); continue; }
     // Build the key, never assign it undefined. Figma validates effects by exact
     // key set per type, and an INNER_SHADOW carrying showShadowBehindNode:undefined
     // is rejected as an unrecognized key — the property is present whatever its
     // value. Killed a whole Shadows run at the first inner shadow it met.
     var shadow = { type: e.type, visible: true, blendMode: "NORMAL",
-      color: e.color || { r: 0, g: 0, b: 0, a: 0.1 },
-      offset: { x: e.x || 0, y: e.y || 0 }, radius: e.radius || 0, spread: e.spread || 0 };
+      color: e.color, offset: { x: e.x, y: e.y }, radius: e.radius };
+    if (e.spread != null) shadow.spread = e.spread;
     if (e.type === "DROP_SHADOW") shadow.showShadowBehindNode = false;
     out.push(shadow);
   }
   return out;
 }
 
-async function fillEffectRow(cells, eff, vidx, fmt) {
+// The fields a layer of this type has; none for a type this page does not document.
+function effectFields(type) {
+  if (type === "BACKGROUND_BLUR" || type === "LAYER_BLUR") return ["radius"];
+  return type === "DROP_SHADOW" || type === "INNER_SHADOW" ? ["offsetX", "offsetY", "radius", "spread", "color"] : [];
+}
+function effectValue(e, field) { return field === "offsetX" ? e.x : field === "offsetY" ? e.y : e[field]; }
+
+async function fillEffectRow(cells, eff, vidx, fmt, unstated, at) {
+  unstated = unstated || newUnstated();
+  var has = effectFields(eff.type);
+  if (!has.length) gapAt(unstated, at, "effect", "a " + eff.type + " layer, whose fields this page does not read");
   var FIELDS = [null, "offsetX", "offsetY", "radius", "spread", "color"];
   var RAW = [null, eff.x, eff.y, eff.radius, eff.spread, eff.color];
   setCellContent(cells[0], "Text"); setSwatchBool(cells[0], false);
@@ -346,6 +383,8 @@ async function fillEffectRow(cells, eff, vidx, fmt) {
         // all showed Background/Neutral/soft. Paint the literal and drop the
         // inherited binding; a static swatch is correct for a hidden tier.
         var sw = swatchOf(cells[c]);
+        if (!RAW[c]) { setSwatchBool(cells[c], false); gapAt(unstated, at + ".color", "swatch", "its variable is out of reach and the style states no colour"); }
+        else assistAt(unstated, "swatch", at + ".color");
         if (sw && RAW[c]) sw.fills = [{ type: "SOLID", visible: true, blendMode: "NORMAL",
           opacity: (RAW[c].a === undefined ? 1 : RAW[c].a),
           color: { r: RAW[c].r, g: RAW[c].g, b: RAW[c].b } }];
@@ -353,7 +392,11 @@ async function fillEffectRow(cells, eff, vidx, fmt) {
       continue;
     }
     setCellContent(cells[c], "Text"); setSwatchBool(cells[c], false);
-    if (RAW[c] === undefined || RAW[c] === null) { setCellText(cells[c], "-"); continue; }
+    if (RAW[c] === undefined || RAW[c] === null) {
+      // "-" also marks a field this type does not have, which is no gap
+      if (has.indexOf(FIELDS[c]) !== -1) gapAt(unstated, at + "." + FIELDS[c], "value", "the style states no value and no variable");
+      setCellText(cells[c], "-"); continue;
+    }
     // no backing variable means no authored OKLCH, so a colour correctly stays hex
     setCellText(cells[c], isColor ? DOCGEN.colourLabel(RAW[c], null, fmt) : DOCGEN.num(RAW[c]));
   }
@@ -396,7 +439,7 @@ async function generateTextStyles(styles, plan, shSet, tvComp, tsComp, webByGrou
     for (var q = 0; q < figma.root.children.length; q++)
       if (figma.root.children[q].name === pageName2) { old = figma.root.children[q]; oldIdx = q; }
     var page = figma.createPage(); page.name = pageName2;   // the old page stays until this one is built
-    var pageDone = false;
+    var pageDone = false, unstated = newUnstated();
     try {
 
     var mk = function (nm, x, heading) {
@@ -428,7 +471,7 @@ async function generateTextStyles(styles, plan, shSet, tvComp, tsComp, webByGrou
       adjustRowCount(rs, rows.length);
       for (var r = 0; r < rows.length; r++) {
         var cells = getCells(rs.children[r]);
-        await fillTextValueRow(cells, rows[r], vidx, opts);
+        await fillTextValueRow(cells, rows[r], vidx, opts, unstated);
       }
 
       if (tsComp) {
@@ -445,10 +488,12 @@ async function generateTextStyles(styles, plan, shSet, tvComp, tsComp, webByGrou
             if (!body) body = sample.findAll(function (n) { return n.type === "TEXT"; })[0];
             // import and apply in the SAME call — a style id does not survive a
             // plugin restart, so a cached one comes back "Cannot find style"
+            var noLink = "it has no key and no id";
             if (body && rows[si].s.key) {
-              try { var st = await figma.importStyleByKeyAsync(rows[si].s.key); await body.setTextStyleIdAsync(st.id); }
-              catch { if (lab) lab.characters = rows[si].row + " (style not linked)"; /* key unpublished or revoked: said on the label, which verify reads against the row */ }
-            } else if (body && rows[si].s.id) { try { await body.setTextStyleIdAsync(rows[si].s.id); } catch { if (lab) lab.characters = rows[si].row + " (style not linked)"; /* a stale id (lost on a plugin restart): said on the label, which verify reads against the row */ } }
+              try { var st = await figma.importStyleByKeyAsync(rows[si].s.key); await body.setTextStyleIdAsync(st.id); noLink = null; }
+              catch { noLink = "its key would not import"; if (lab) lab.characters = rows[si].row + " (style not linked)"; /* key unpublished or revoked: said on the label, which verify reads against the row */ }
+            } else if (body && rows[si].s.id) { try { await body.setTextStyleIdAsync(rows[si].s.id); noLink = null; } catch { noLink = "its id would not link"; if (lab) lab.characters = rows[si].row + " (style not linked)"; /* a stale id (lost on a plugin restart): said on the label, which verify reads against the row */ } }
+            if (noLink) gapAt(unstated, rows[si].s.name, "sample", body ? "the sample carries no style: " + noLink : "the sample has no text layer to carry the style");
           }
         }
       }
@@ -456,7 +501,7 @@ async function generateTextStyles(styles, plan, shSet, tvComp, tsComp, webByGrou
     var ordered = page.children.slice();
     for (var z = ordered.length - 1; z >= 0; z--) page.appendChild(ordered[z]);
     // fmt null: a text-styles page carries no colour, so the format check does not apply
-    page.setPluginData("dg.expect", JSON.stringify({ fmt: null, frames: [exV, exS] }));
+    storeExpect(page, { fmt: null, frames: [exV, exS] }, unstated);
     pageDone = true;
     } finally { if (!pageDone) await discardPage(page, old); }
     await swapInPage(page, old, oldIdx);
@@ -477,15 +522,20 @@ function letterSpacingText(st, web, opts) {
   return DOCGEN.unitTextFor("letterSpacing", st.letterSpacing, st.fontSize, web);
 }
 
-async function fillTextValueRow(cells, entry, vidx, opts) {
-  opts = opts || {};
+async function fillTextValueRow(cells, entry, vidx, opts, unstated) {
+  opts = opts || {}; unstated = unstated || newUnstated();
   var st = entry.s, b = st.bound || {};
   var FIELD = [null, "fontFamily", "fontSize", "fontStyle", "letterSpacing", "lineHeight"];
+  var RAW = [null, st.family, st.fontSize, st.style, st.letterSpacing, st.lineHeight];
   setCellContent(cells[0], "Text"); setSwatchBool(cells[0], false); setCellText(cells[0], entry.row);
   for (var c = 1; c < cells.length && c < FIELD.length; c++) {
     var name = b[FIELD[c]];
     if (name) { setAliasCell(cells[c], DOCGEN.lastSegment(name), false); continue; }  // never convert an alias
     setCellContent(cells[c], "Text"); setSwatchBool(cells[c], false);
+    if (RAW[c] == null) {                                   // never "0em" or "Auto" for a value nobody stated
+      gapAt(unstated, st.name + "." + FIELD[c], "value", "the style states no value and no variable");
+      setCellText(cells[c], "-"); continue;
+    }
     if (FIELD[c] === "letterSpacing") setCellText(cells[c], letterSpacingText(st, entry.web, opts));
     else if (FIELD[c] === "lineHeight") setCellText(cells[c], DOCGEN.unitTextFor("lineHeight", st.lineHeight, st.fontSize, entry.web));
     else if (FIELD[c] === "fontFamily") setCellText(cells[c], st.family);
@@ -552,7 +602,13 @@ function generateMetricTables(frame, tblVariant, styles, opts) {
     for (var q = 0; q < rows.length; q++) if (labels[q] === null) throw new Error(
       "generateMetricTables: " + field + " " + DOCGEN.metricRowName(rows[q]) + " is in pixels, and " + unit +
       " needs the font size to convert it — answer 'authored' for this field, or bind the value to a variable.");
-    plan.push({ isLs: isLs, rows: rows, labels: labels, name: isLs ? "Letter spacing" : "Line height" });
+    // a style with neither a variable nor a value has no row to put it in: named in what this returns
+    var unstated = newUnstated();
+    styles.forEach(function (s) {
+      if ((s.boundVariables && s.boundVariables[field]) || (s.bound && s.bound[field])) return;
+      if (!s[field]) gapAt(unstated, s.name + "." + field, "value", "the style states no value and no variable");
+    });
+    plan.push({ unstated: unstated, isLs: isLs, rows: rows, labels: labels, name: isLs ? "Letter spacing" : "Line height" });
   }
   for (var p = 0; p < plan.length; p++) {
     var rows = plan[p].rows, labels = plan[p].labels, name = plan[p].name;
@@ -583,7 +639,9 @@ function generateMetricTables(frame, tblVariant, styles, opts) {
       setCellText(cells[0], DOCGEN.metricRowName(rows[r]));
       setCellText(cells[1], labels[r]);
     }
-    out.push({ table: name, rows: rows.length, badged: badged });
+    var done = { table: name, rows: rows.length, badged: badged };
+    if (plan[p].unstated.gaps.length) done.unstated = plan[p].unstated;
+    out.push(done);
   }
   return out;
 }

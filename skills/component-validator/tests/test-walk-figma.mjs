@@ -22,14 +22,22 @@ const ok = (name, cond) => { n++; assert.ok(cond, name); console.log('ok', name)
   const sets = [set('1:1', 'Chip'), set('2:2', 'Tag')];
   const figma = { mixed: Symbol('mixed'), currentPage: { findAll: (f) => sets.filter(f) }, getNodeByIdAsync: async (id) => sets.find((s) => s.id === id) || null, getStyleByIdAsync: async () => null };
   const run = (prefix) => new Function('figma', `${prefix}\n${src}`)(figma);
-  const all = await run('');
+  const all = (await run('')).components;
   ok('walk-figma · no SCOPE walks every set on the page', all.map((c) => c.name).join() === 'Chip,Tag');
-  ok('walk-figma · a prepended SCOPE walks those sets alone', (await run('const SCOPE = ["2:2"];')).map((c) => c.name).join() === 'Tag');
+  ok('walk-figma · a prepended SCOPE walks those sets alone', (await run('const SCOPE = ["2:2"];')).components.map((c) => c.name).join() === 'Tag');
   const [hint, icon, ring] = all[0].variants[0].children;
   ok('walk-figma · a hidden leaf layer is recorded hidden, a shown one is not', hint.hidden === true && icon.hidden === undefined);
   const pinned = all[0].variants[0].children[3];
   ok('walk-figma · a placed layer\'s constraints are recorded as the snapshot\'s walk records them, none at the default', ring.constraints === 'STRETCH/STRETCH' && pinned.constraints === undefined);
   ok('walk-figma · a bound spread whose stored value a colour re-bind zeroed is still a spread', JSON.stringify(ring.effects) === '["DROP_SHADOW:spread"]');
+
+  // facts Figma does not give are gaps, each at its node, with nothing written in their place (toolkit-standard §D 15)
+  const top = sets[0].children[0];
+  Object.assign(top.children[0], { id: '1:3', textStyleId: 'S:gone', fills: figma.mixed });
+  Object.assign(top.children[1], { id: '1:4', type: 'INSTANCE', children: [], getMainComponentAsync: async () => null });
+  const lost = await run('const SCOPE = ["1:1", "9:9"];');
+  const [text, inst] = lost.components[0].variants[0].children;
+  ok('walk-figma · a style, a main component, a SCOPE id and a mixed fill it cannot read are gaps, nothing written for them', JSON.stringify(lost.unstated.gaps.map((g) => [g.at, g.kind])) === '[["9:9","component"],["1:3","fills"],["1:3","textStyle"],["1:4","instanceOf"]]' && !('textStyle' in text) && !('fills' in text) && !('instanceOf' in inst) && lost.components.length === 1);
 }
 
 console.log(`${n}/${n} passed`);

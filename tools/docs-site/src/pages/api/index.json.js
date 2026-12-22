@@ -2,7 +2,7 @@
 // with its sets' names and first line of guidance, the token collections, and
 // the size of the change log and the audit.
 import { project } from '../../lib/project.js';
-import { componentPages, snapshot, meta, changes } from '../../lib/snapshot.js';
+import { componentPages, isGap, snapshot, meta, changes } from '../../lib/snapshot.js';
 import { json, auditRows, pageScore } from './_shared.js';
 
 export function GET() {
@@ -14,7 +14,7 @@ export function GET() {
       slug: p.slug, title: p.title, platform: p.platform, status: p.status ? p.status.label || p.status.marker || null : null,
       // each set's own page (`path`, under /components/): the contract editor links a component to it
       sets: p.components.map((c) => ({ name: c.name, path: c.path, private: c.private,
-        summary: (c.guidance && !c.guidance.unknown && (c.guidance.purpose || c.guidance.summary || '')) || '' })),
+        summary: (c.guidance && !isGap(c, 'description') && (c.guidance.purpose || c.guidance.summary || '')) || '' })),
       openFindings: rows.filter((r) => r.open && r.page === p.slug).length,
       score: pageScore(p.slug),
     })),

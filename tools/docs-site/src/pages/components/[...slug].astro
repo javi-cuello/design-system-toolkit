@@ -20,7 +20,7 @@ import ChangeLog from '../../components/ChangeLog.astro';
 import EmptyState from '../../components/EmptyState.astro';
 import UpdatedBy from '../../components/UpdatedBy.astro';
 import Time from '../../components/Time.astro';
-import { componentPages, hasStorybook, parity, figmaBehind, officialPending } from '../../lib/snapshot.js';
+import { componentPages, hasStorybook, isGap, parity, figmaBehind, officialPending } from '../../lib/snapshot.js';
 import { ladder, LEVEL_LABEL } from '../../lib/ladder.js';
 import DoneTable from '../../components/DoneTable.astro';
 import { shows, project, ours } from '../../lib/project.js';
@@ -54,7 +54,7 @@ const hasUsage = g.usage.length > 0 || g.dont.length > 0;
 // when it has nothing to say, so its absence is no gap. A private part takes
 // the compact form, which has neither. An empty description is already said
 // at the top.
-const gaps = g.empty || g.unknown || lead.private ? [] : [['Usage', g.usage.length], ["Don't", g.dont.length]].filter(([, n]) => !n).map(([l]) => l);
+const gaps = g.empty || isGap(lead, 'description') || lead.private ? [] : [['Usage', g.usage.length], ["Don't", g.dont.length]].filter(([, n]) => !n).map(([l]) => l);
 
 
 // The WAI-ARIA pattern a component follows, where the name says which.
@@ -104,7 +104,7 @@ const docTitle = `${part ? `${title} · ${page.title}` : title} component${page.
   <div class="hero" slot="hero">
     <h1>{title}{page.platform && <span class="h1__platform"> · {page.platform[0].toUpperCase() + page.platform.slice(1)}</span>}</h1>
     <UpdatedBy from={hasAudit ? ['snapshot', 'audit'] : ['snapshot']} />
-    {g.unknown ? null : g.empty
+    {isGap(lead, 'description') ? null : g.empty
       ? <p class="lede lede--empty">No purpose or usage written yet: the component's Figma description is empty.</p>
       : g.purpose && <p class="lede" set:html={md(g.purpose)} />}
     {officialPending && <p class="hero__behind">{officialPending}</p>}
@@ -220,7 +220,7 @@ const docTitle = `${part ? `${title} · ${page.title}` : title} component${page.
           <PropsTable props={lead.props} name={title} />
         </section>
       )}
-      {lead.noContract && (
+      {isGap(lead, 'contract') && (
         <section class="section" id="properties" aria-labelledby="properties-h">
           <h2 id="properties-h">Properties</h2>
           <EmptyState title="Properties land here" small id="properties-empty">No contract is stored for this component, so its properties cannot be listed. Take a snapshot to store one.</EmptyState>

@@ -1043,7 +1043,7 @@ if (process.argv[1] && import.meta.url.endsWith(process.argv[1].split('/').pop()
   // The state axis and its options, from the library's settings; absent, the state checks stay silent.
   const states = statesJson ? JSON.parse(statesJson) : undefined;
   const findings = validate(components, target, { textStyles, states });
-  console.log(JSON.stringify({ target, silent: silentClasses(components, target), findings }, null, 2));
+  console.log(JSON.stringify({ target, silent: silentClasses(components, target), ...(data.unstated ? { unstated: data.unstated } : {}), findings }, null, 2));
   // exitCode, not exit(): exit() drops whatever of a piped stdout is still
   // buffered, and a report past 64 KB reached its reader cut in half.
   process.exitCode = findings.length ? 1 : 0;

@@ -49,6 +49,7 @@ The flag also tells the engine this shape's conventions. The plugin writes a fie
 
 Run `walk-figma.js` through `figma_execute` in the library file. It walks the current page, or the node ids in `const SCOPE = [ids];` prepended to it.
 
+- It returns `{ components, unstated }`, and the engine takes that whole. `unstated.gaps` is what Figma did not give, each at its node id. A gap is a scoped id or a text style that resolves to nothing. So is an instance with no main component, or a text of several fills or styles.
 - Every lookup in it is the async form. A library file runs under `documentAccess: dynamic-page`, where the sync forms throw.
 - Its output is not the snapshot plugin's shape (no boolean-flipped variants, no `compact`). The two are not interchangeable as a store.
 - It is small enough to paste per run. A file outside any project (a stranger's library, a file being evaluated) still gets it.
@@ -82,6 +83,7 @@ node tools/component-validator/validate.mjs --target web|ios|android [--text-sty
 
 The engine exits 1 when anything was found. It prints `{ target, silent, findings }`:
 
+- `unstated`, only from the live walk, is what the walk could not read. Say it in the report.
 - `silent` is the class ids the input cannot show.
 - `findings` is an array of `{ class, component, layer, detail, align, variants }`, one per decision. Identical findings collapse across variants.
 

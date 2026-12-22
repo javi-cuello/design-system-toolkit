@@ -212,13 +212,14 @@ Assert:
 - With tokens:
   - name steps 100–700 sit beside px 8–32;
   - names come from the snapshot, complete;
-  - `"1rem"` and null are in `notNumeric`;
+  - `"1rem"`, null and a mode with no value are `value` gaps in `unstated`, a colour is not;
+  - a kind read from a family's name is in `unstated.assisted.kind`, one its variables' scopes state is not;
   - radii are a scale by value, and `Corner/8` is skipped;
   - `Spacing/4` reads 16, never 999;
-  - the other library's `Core` and the unowned collection are `notInSnapshot`;
+  - the other library's `Core` and the unowned collection are `collection` gaps;
   - an absent kind is left out of `audit`, never `[]`;
   - the density collection gives px per mode and their union;
-  - a collection two sources own is not read, and says so (`shared: true`), and when every rejection is shared, `auditWhy` says shared ownership;
+  - a collection two sources own is not read, and says so (a `shared` gap), and when every rejection is shared, `auditWhy` says shared ownership;
   - every source with the library's file name is considered, not the first;
   - with nothing matched, `audit` is null with `auditWhy` naming the snapshot's source files, said on stderr, exit 1;
   - a library that is its own source reads its locals as the library named `file`, and an output that read nothing is null with the reason.

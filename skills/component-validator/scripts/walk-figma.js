@@ -1,12 +1,14 @@
 /*
  * Live reader for component-validator. Paste into figma_execute (or the
- * plugin console) in the library file; it returns the component trees the
- * validator reads, one `{ name, props, variants: [tree] }` per component set
+ * plugin console) in the library file; it returns `{ components, unstated }`: the
+ * trees the validator reads, one `{ name, props, variants: [tree] }` per component set
  * (or plain component) on the current page, or, with `const SCOPE = [ids];`
  * prepended, for those node ids alone. (SCOPE was declared inside the walk,
  * so a prepended one was shadowed and the walk always took the whole page.)
+ * `unstated` is what it could not read (toolkit-standard §D 15), each gap
+ * `{ at: node id, kind, why }` with nothing written in its place.
  *
- * Small on purpose (~4 KB) so it is pasted per run rather than cached. Every
+ * Small on purpose (~5 KB) so it is pasted per run rather than cached. Every
  * lookup is the async form, because a library file runs under
  * documentAccess: dynamic-page and the sync ones throw there.
  */
@@ -14,6 +16,7 @@ return (async () => {
 // node ids to limit the walk, from a prepended `const SCOPE = [ids];`; absent or empty = every component on the page
 const SCOPED = typeof SCOPE !== 'undefined' && Array.isArray(SCOPE) ? SCOPE : [];
 const paintKinds = (ps) => (ps === figma.mixed || !ps) ? null : ps.filter((p) => p.visible !== false).map((p) => p.type === 'SOLID' ? (p.boundVariables && p.boundVariables.color ? 'VAR' : 'SOLID') : p.type === 'IMAGE' ? 'IMAGE:' + p.scaleMode : p.type);
+const gaps = [], gap = (at, kind, why) => { gaps.push({ at, kind, why }); };
 const walk = async (n) => {
   const o = { name: n.name, type: n.type, w: Math.round(n.width), h: Math.round(n.height) };
   if ('x' in n) { o.x = Math.round(n.x); o.y = Math.round(n.y); }
@@ -30,7 +33,7 @@ const walk = async (n) => {
   const placed = o.absolute || !(n.parent && 'layoutMode' in n.parent && n.parent.layoutMode !== 'NONE');
   if (placed && n.type !== 'COMPONENT' && n.constraints && (n.constraints.horizontal !== 'MIN' || n.constraints.vertical !== 'MIN')) o.constraints = n.constraints.horizontal + '/' + n.constraints.vertical;
   if ('clipsContent' in n && n.clipsContent) o.clips = true;
-  if ('fills' in n) { const f = paintKinds(n.fills); if (f && f.length) o.fills = f; }
+  if ('fills' in n) { const f = paintKinds(n.fills); if (f && f.length) o.fills = f; if (n.fills === figma.mixed) gap(n.id, 'fills', 'the text has more than one fill'); }
   if ('strokes' in n && n.strokes.length) { o.strokes = paintKinds(n.strokes); o.strokeAlign = n.strokeAlign; o.strokeWeight = n.strokeWeight === figma.mixed ? 'mixed' : n.strokeWeight; if ('strokesIncludedInLayout' in n) o.strokesInLayout = n.strokesIncludedInLayout; }
   if ('cornerRadius' in n && n.cornerRadius) { o.radius = n.cornerRadius === figma.mixed ? 'mixed' : n.cornerRadius; if (n.cornerSmoothing) o.smoothing = n.cornerSmoothing; }
   if ('effects' in n && n.effects.length) { o.effect = n.effectStyleId ? 'style' : 'literal'; o.effects = n.effects.filter((e) => e.visible !== false).map((e) => e.type + (e.blurType === 'PROGRESSIVE' ? '_PROGRESSIVE' : '') + (e.type === 'INNER_SHADOW' || e.type === 'DROP_SHADOW' ? (e.spread || (e.boundVariables && e.boundVariables.spread) ? ':spread' : '') : '')); }
@@ -39,13 +42,15 @@ const walk = async (n) => {
   if (n.isMask) o.mask = true;
   if (n.type === 'TEXT') {
     o.text = n.characters.slice(0, 60);
-    o.textStyle = n.textStyleId && n.textStyleId !== figma.mixed ? ((await figma.getStyleByIdAsync(n.textStyleId)) || {}).name || 'style' : 'literal';
+    if (n.textStyleId === figma.mixed) gap(n.id, 'textStyle', 'the text has more than one text style');
+    else if (n.textStyleId) { const s = await figma.getStyleByIdAsync(n.textStyleId); if (s) o.textStyle = s.name; else gap(n.id, 'textStyle', 'its style resolves to nothing: ' + n.textStyleId); }
+    else o.textStyle = 'literal';
     const lh = n.lineHeight; o.lineHeight = lh === figma.mixed ? 'mixed' : lh.unit === 'AUTO' ? 'auto' : lh.unit;
     const ls = n.letterSpacing; o.letterSpacing = ls === figma.mixed ? 'mixed' : ls.unit; o.letterSpacingValue = ls === figma.mixed ? 'mixed' : ls.value;
     o.textAutoResize = n.textAutoResize; o.truncation = n.textTruncation; if (n.maxLines) o.maxLines = n.maxLines;
     o.fontSize = n.fontSize === figma.mixed ? 'mixed' : n.fontSize;
   }
-  if (n.type === 'INSTANCE') { const m = await n.getMainComponentAsync(); if (m) o.instanceOf = (m.parent && m.parent.type === 'COMPONENT_SET' ? m.parent.name : m.name); }
+  if (n.type === 'INSTANCE') { const m = await n.getMainComponentAsync(); if (m) o.instanceOf = (m.parent && m.parent.type === 'COMPONENT_SET' ? m.parent.name : m.name); else gap(n.id, 'instanceOf', 'the instance has no main component'); }
   // on every layer: a hidden icon or label was walked as shown, and judged as if the build drew it
   if ('visible' in n && !n.visible) o.hidden = true;
   if (n.type === 'INSTANCE' || n.type === 'FRAME' || n.type === 'COMPONENT' || n.type === 'GROUP' || n.type === 'SECTION') {
@@ -59,11 +64,12 @@ const propsOf = (set) => {
   return out;
 };
 const roots = SCOPED.length ? await Promise.all(SCOPED.map((id) => figma.getNodeByIdAsync(id))) : figma.currentPage.findAll((n) => (n.type === 'COMPONENT_SET') || (n.type === 'COMPONENT' && n.parent.type !== 'COMPONENT_SET'));
+if (SCOPED.length) roots.forEach((r, i) => { if (!r) gap(SCOPED[i], 'component', 'the SCOPE id resolves to nothing in this file'); });
 const out = [];
 for (const set of roots.filter(Boolean)) {
   const variants = [];
   for (const v of set.type === 'COMPONENT_SET' ? set.children : [set]) variants.push(await walk(v));
   out.push({ name: set.name, props: propsOf(set), variants });
 }
-return out;
+return { components: out, unstated: { gaps, assisted: {} } };
 })();

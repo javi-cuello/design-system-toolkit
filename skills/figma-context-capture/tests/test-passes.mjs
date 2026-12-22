@@ -103,7 +103,18 @@ const figma = { root, fileKey: 'KEY', loadAllPagesAsync: async () => { throw new
   const space = v.scales.find((s) => s.family.toLowerCase() === 'space');
   ok('pass C scales: a name\'s number is a name step; the px come from the tokens, and only px reach the audit', JSON.stringify(space.nameSteps) === '[100,200,300,400,600,700]' && JSON.stringify(space.px.values) === '[8,16,24,32]' && JSON.stringify(v.audit.spacing) === '[8,16,24,32]');
   ok('pass C scales: with tokens, names come from the snapshot collection, complete, not pass C\'s capped list', space.complete === true && v.scales.filter((s) => s.family.toLowerCase() === 'space').length === 1);
-  ok('pass C scales: a value that is no number (a string, null) is listed, never dropped', JSON.stringify(space.notNumeric) === '[{"name":"space/600","mode":"Value","value":"1rem"},{"name":"space/700","mode":"Value","value":null}]');
+  ok('pass C scales: a value that is no number (a string, null) is listed, never dropped', JSON.stringify(v.unstated.gaps) === '[{"at":"k3/space/600/Value","kind":"value","why":"\\"1rem\\" is no number"},{"at":"k3/space/700/Value","kind":"value","why":"the snapshot holds no value"}]' && !('notNumeric' in space));
+  ok('pass C scales: a kind guessed from a family\'s name is marked, in the audit or skipped, and one with no kind is not', JSON.stringify(v.unstated.assisted) === '{"kind":["k3/space","k3/Radius","k3/Corner"]}');
+  const scoped = (scopes) => scales({ collections: [{ key: 'ks', name: 'Core', library: 'Foundations', names: [] }] }, src({ Core: { ...one({ 'Step/1': 4, 'Step/2': 8, 'Space/1': 2, 'Space/2': 6, 'Grey/1': '#111111', 'Grey/2': '#222222' }), scopes } }));
+  const gap = { 'Step/1': ['GAP'], 'Step/2': ['GAP'], 'Space/1': ['CORNER_RADIUS'], 'Space/2': ['CORNER_RADIUS'] };
+  const st = scoped(gap);
+  ok('pass C scales: a kind the variables\' scopes state is taken over the name and is no guess; a colour is no gap', JSON.stringify(st.audit) === '{"spacing":[4,8],"radius":[2,6]}' && !('unstated' in st));
+  const lost = scoped({ ...gap, 'Space/2': undefined });
+  ok('pass C scales: with one variable\'s scopes missing, the kind is a guess and says so', JSON.stringify(lost.unstated) === '{"gaps":[],"assisted":{"kind":["ks/Space"]}}');
+  const twoUses = scoped({ ...gap, 'Space/1': ['CORNER_RADIUS', 'GAP'], 'Space/2': ['CORNER_RADIUS', 'GAP'] });
+  ok('pass C scales: a variable scoped to two uses states neither: the kind is a guess and says so', JSON.stringify(twoUses.unstated) === '{"gaps":[],"assisted":{"kind":["ks/Space"]}}');
+  const half = scales({ collections: [{ key: 'kh', name: 'Core', library: 'Foundations', names: [] }] }, src({ Core: { modes: ['A', 'B'], values: { A: { 'Space/1': 4, 'Space/2': 8 }, B: { 'Space/1': 6 } } } }));
+  ok('pass C scales: a value missing from one mode is a gap there, with no px written for it', JSON.stringify(half.unstated.gaps) === '[{"at":"kh/Space/2/B","kind":"value","why":"the snapshot holds no value"}]' && JSON.stringify(half.scales[0].pxByMode) === '{"A":[4,8],"B":[6]}');
   ok('pass C scales: with tokens, a word-named radius is a scale by its values', JSON.stringify(v.audit.radius) === '[4,8,16]' && v.scales.find((s) => s.family === 'Radius').nameSteps.length === 0);
   ok('pass C scales: a lone numbered name is skipped, listed with its values, never dropped', JSON.stringify(v.skipped.map((s) => [s.family, s.nameSteps, s.px, s.why])) === '[["Corner",[8],[8],"one numbered name"]]');
   ok('pass C scales: kind matches whole words: Background holds no "round", Workspace no "spac"', v.scales.find((s) => s.family === 'Background').kind === null && v.scales.find((s) => s.family === 'Workspace').kind === null && !v.audit.spacing.includes(1));
@@ -112,13 +123,13 @@ const figma = { root, fileKey: 'KEY', loadAllPagesAsync: async () => { throw new
   const two = { collections: [{ key: 'kc', name: 'Core', library: 'Foundations', names: [] }, { key: 'kb', name: 'Core', library: 'Brand kit', names: ['Spacing/4'] }, { key: 'kx', name: 'Extra', library: 'Foundations', names: [] }] };
   const shared = src({ Primitives: one({ 'Spacing/4': 999, 'Spacing/8': 998 }), Core: one({ 'Spacing/4': 16, 'Spacing/8': 32 }), Extra: one({}) }, ['Primitives', 'Core']);
   const t2 = scales(two, shared);
-  ok('pass C scales: a name is looked up only in its own collection of its own library', JSON.stringify(t2.audit.spacing) === '[16,32]' && JSON.stringify(t2.notInSnapshot.map((x) => [x.key, /not of/.test(x.why) ? 'library' : 'collection'])) === '[["kb","library"],["kx","collection"]]');
+  ok('pass C scales: a name is looked up only in its own collection of its own library', JSON.stringify(t2.audit.spacing) === '[16,32]' && JSON.stringify(t2.unstated.gaps.map((x) => [x.at, /not of/.test(x.why) ? 'library' : 'collection'])) === '[["kb","library"],["kx","collection"]]');
   ok('pass C scales: a kind with no values is left out of the audit block, never []', !('radius' in t2.audit));
 
   // a store from before `shared` (no seq, no kept copy): which library's the one copy is is unknowable, so neither is read
   const both = { _meta: { sources: { A: { file: 'Foundations', owns: { collections: ['Core'] } }, B: { file: 'Brand kit', owns: { collections: ['Core'] } } } }, collections: { Core: one({ 'Spacing/4': 4, 'Spacing/8': 8 }) } };
   const t3 = scales({ collections: [{ key: 'kc', name: 'Core', library: 'Foundations', names: [] }] }, both);
-  ok('pass C scales: a collection more than one source owns is not read, and says why', t3.scales.length === 0 && /more than one source/.test(t3.notInSnapshot[0].why) && /shared ownership/.test(t3.auditWhy));
+  ok('pass C scales: a collection more than one source owns is not read, and says why', t3.scales.length === 0 && t3.unstated.gaps[0].kind === 'shared' && /more than one source/.test(t3.unstated.gaps[0].why) && /shared ownership/.test(t3.auditWhy));
   // with `seq` and `shared` (the store from snapshot's shared copies): each library reads its own copy
   const kept = { _meta: { sources: { A: { file: 'Foundations', seq: 1, owns: { collections: ['Core'] } }, B: { file: 'Brand kit', seq: 2, owns: { collections: ['Core'] } } } }, collections: { Core: one({ 'Spacing/4': 40, 'Spacing/8': 80 }) }, shared: { collections: { Core: { A: one({ 'Spacing/4': 4, 'Spacing/8': 8 }) } } } };
   const read = (library) => scales({ collections: [{ key: 'kc', name: 'Core', library, names: [] }] }, kept).audit;
@@ -130,7 +141,7 @@ const figma = { root, fileKey: 'KEY', loadAllPagesAsync: async () => { throw new
   const split = { _meta: { sources: { A: { file: 'Foundations', owns: { collections: ['Other'] } }, B: { file: 'Foundations', owns: { collections: ['Core'] } } } }, collections: { Core: one({ 'Spacing/4': 4, 'Spacing/8': 8 }), Other: one({}) } };
   ok('pass C scales: every source with the library\'s file name is considered, not the first', JSON.stringify(scales({ collections: [{ key: 'kc', name: 'Core', library: 'Foundations', names: [] }] }, split).audit.spacing) === '[4,8]');
   const wrong = scales({ collections: [{ key: 'kc', name: 'Core', library: 'Renamed library', names: [] }] }, src({ Core: one({ 'Spacing/4': 4 }) }));
-  ok('pass C scales: when nothing matches, audit is null with the reason, naming the snapshot\'s source files', wrong.audit === null && /"Foundations"/.test(wrong.auditWhy) && /"Foundations"/.test(wrong.notInSnapshot[0].why));
+  ok('pass C scales: when nothing matches, audit is null with the reason, naming the snapshot\'s source files', wrong.audit === null && /"Foundations"/.test(wrong.auditWhy) && /"Foundations"/.test(wrong.unstated.gaps[0].why));
   // a library that is its own source: no library collection, its scales in its own locals, named by `file`
   const self = scales({ file: 'Foundations', collections: [], localCollections: [{ id: 'L1', name: 'Core', names: ['Spacing/4', 'Spacing/8'] }] }, src({ Core: one({ 'Spacing/4': 4, 'Spacing/8': 8 }) }));
   ok("pass C scales: a library that is its own source reads its local collections as that library's", JSON.stringify(self.audit.spacing) === '[4,8]' && self.scales[0].local === true);
@@ -323,10 +334,13 @@ const figma = { root, fileKey: 'KEY', loadAllPagesAsync: async () => { throw new
   const lib = { fileKey: 'LIB', fileName: 'Web | Components', pages: [{ sets: 4, comps: 2 }, { sets: 1, comps: 0 }] };
   const src = { fileKey: 'SRC', fileName: 'Foundations', pages: [{ sets: 0, comps: 0 }] };
   const c = { collections: [{ key: 'k2', library: 'Foundations' }, { key: 'k1', library: 'Foundations' }, { key: 'i1', library: 'Icons' }] };
-  const md = registry([{ a: lib, c }, { a: src }]);
+  const { markdown: md, unstated } = registry([{ a: lib, c }, { a: src }]);
   ok('registry: one row per file, roles proposed from the inventory and tagged, audience asked', md.includes('| Web \\| Components | `LIB` | component library `[inferred — 5 sets, 2 components; confirm]` | `[TBD — ask]` |') && md.includes('| Foundations | `SRC` | variable source `[inferred — no components; confirm]`'));
   ok('registry: the dependency line names each library and the collection keys behind the edge', md.includes('Dependency: Foundations → Web | Components (collections `k2`, `k1`); Icons → Web | Components (collections `i1`).'));
-  ok('registry: with no pass C, the dependency is TBD, never empty', registry([{ a: src }]).includes('Dependency: `[TBD'));
+  ok('registry: with no pass C, the dependency is TBD, never empty', registry([{ a: src }]).markdown.includes('Dependency: `[TBD'));
+  ok('registry: roles it proposes and what no file states are counted, by fileKey', JSON.stringify(unstated.assisted) === '{"role":["LIB","SRC"]}' && JSON.stringify(unstated.gaps.map((g) => [g.at, g.kind])) === '[["LIB","audience"],["SRC","audience"],["SRC","libraries"]]');
+  const bare = registry([{ a: { ...src, fileName: undefined }, c: { collections: [] } }]);
+  ok('registry: a file with no name is a gap, asked in its row, and a pass C that found no library is not said to have not run', bare.unstated.gaps.some((g) => g.kind === 'name' && g.at === 'SRC') && bare.markdown.includes('| [TBD — ask] | `SRC`') && /Dependency: none/.test(bare.markdown));
 }
 
 console.log(`${n}/${n} passed`);

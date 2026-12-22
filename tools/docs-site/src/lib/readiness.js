@@ -5,7 +5,7 @@
 // deprecations that name a replacement), for the overview and the Tracker's
 // Documentation page. What each component lacks is the audit's. The method
 // and why these three: Research/ai-and-docs/machine-readable-design-systems.md, sections 7 and 8.
-import { snapshot, meta, componentPages, collectionPages, isPrivateName } from './snapshot.js';
+import { snapshot, meta, componentPages, collectionPages, isGap, isPrivateName } from './snapshot.js';
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { deprecation, project } from './project.js';
@@ -52,7 +52,7 @@ const replacement = (c) => {
   const self = bare(c.name);
   return names.filter((n) => n !== self && !isPrivateName(n) && new RegExp(`\\b${n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i').test(text)).sort((a, b) => b.length - a.length)[0] || null;
 };
-export const deprecated = componentPages.flatMap((p) => p.components.filter((c) => isDeprecated(p, c)).map((c) => ({ page: p, name: c.name, unknown: Boolean(c.guidance.unknown), replacement: replacement(c) })));
+export const deprecated = componentPages.flatMap((p) => p.components.filter((c) => isDeprecated(p, c)).map((c) => ({ page: p, name: c.name, unknown: isGap(c, 'description'), replacement: replacement(c) })));
 export const deprecatedClear = deprecated.filter((d) => d.replacement).length;
 
 // Agent runs: the one behavioural measure a design-only library has, an agent

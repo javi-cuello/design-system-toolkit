@@ -463,12 +463,15 @@ eq(D.num(undefined), '-', 'num: absent renders as a dash, not "undefined"');
   s = snap(); s.children.reverse();
   ok(checks(D.verifyDoc(s, expect)).indexOf('structure') !== -1, 'verifyDoc: frame 1 not first in the layers panel');
   r = D.verifyDoc(snap(), Object.assign({}, expect, { fmt: 'oklch' }));
-  eq([r.verdict, r.fallbacks.length], ['clean', 3], 'verifyDoc: in an oklch run each hex label is a fallback to name, not a defect (defect 8)');
+  eq([r.verdict, r.unstated.assisted.colour.length], ['clean', 3], 'verifyDoc: in an oklch run each hex label is a fallback to name, not a defect (defect 8)');
   // Reviewed 2026-10-30: the generator's own translucent label (toHex: "#RRGGBB / 50.00%") read as a format defect.
   var translucent = function () { var t = snap(); t.children[1].tables[0].rows[0].cells[1] = lit('#EEEEFF / 50.00%', 'Blue/1'); return t; };
   eq(checks(D.verifyDoc(translucent(), expect)), [], 'verifyDoc: (negative) a translucent hex label, as toHex writes it, is hex in a hex run');
   r = D.verifyDoc(translucent(), Object.assign({}, expect, { fmt: 'oklch' }));
-  eq([checks(r), r.fallbacks.length], [[], 3], 'verifyDoc: (negative) a translucent hex label in an oklch run is a fallback, not a defect');
+  eq([checks(r), r.unstated.assisted.colour.length], [[], 3], 'verifyDoc: (negative) a translucent hex label in an oklch run is a fallback, not a defect');
+  eq(D.verifyDoc(snap(), expect).unstated, undefined, 'verifyDoc: (negative) a page that stated everything has no unstated list');
+  r = D.verifyDoc(snap(), Object.assign({}, expect, { unstated: { gaps: [{ at: 'Blue/1/Dark', kind: 'value', why: 'none' }], assisted: { swatch: ['S[0].color'] } } }));
+  eq(r.unstated, { gaps: [{ at: 'Blue/1/Dark', kind: 'value', why: 'none' }], assisted: { swatch: ['S[0].color'] } }, 'verifyDoc: what the recipe could not state comes back with the verdict');
   r = D.verifyDoc(snap(), null);
   eq([r.verdict, r.notRun.indexOf('coverage') !== -1], ['partial', true], 'verifyDoc: no expectation is partial, never clean');
 })();

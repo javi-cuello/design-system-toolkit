@@ -270,9 +270,24 @@ const codeNotes = (spec) => {
   return [...translations(comps, target, { states: statesFor(spec) }).map(({ figma, code, why }) => ({ figma, code, why })), ...decided];
 };
 
+// What a component's page could not state (toolkit-standard §D 15), in the one shape: nothing is written for a gap.
+const unstatedOf = (spec, contract) => {
+  const gaps = [
+    // A snapshot from before the plugin sent descriptions has no field at
+    // all: that is "not in this snapshot", never "empty in Figma".
+    !('description' in spec) && { at: spec.folder, kind: 'description', why: 'the snapshot holds no description field for it' },
+    !contract && Object.keys(spec.props || {}).length > 0 && { at: spec.folder, kind: 'contract', why: 'it has properties and no contract is stored' },
+    parity && !parity.components?.[spec.folder] && { at: spec.folder, kind: 'parity', why: "the code's parity record has no entry for it" },
+  ].filter(Boolean);
+  return gaps.length ? { unstated: { gaps, assisted: {} } } : {};
+};
+/** Whether a component's page has a gap of this kind. */
+export const isGap = (component, kind) => Boolean(component.unstated?.gaps.some((g) => g.kind === kind));
+
 const shapeSpec = (spec) => {
   const contract = contractOf(spec.folder);
   return {
+    ...unstatedOf(spec, contract),
     name: spec.name,
     id: spec.id,
     // from the contract the router stores beside the spec; none where it could not be derived
@@ -280,14 +295,11 @@ const shapeSpec = (spec) => {
     states: contract ? contractStates(contract) : [],
     // the component opened in the project's contract editor, where a change to its API is proposed; none without a contract to open
     editor: contract ? `${project.editor}&component=${encodeURIComponent(spec.name)}` : null,
-    noContract: !contract && Object.keys(spec.props || {}).length > 0,
     // Figma marks a component private by a leading underscore: a part other
     // components are built from, not one a product uses on its own.
     private: isPrivateName(spec.name),
     stories: storiesByFolder.get(spec.folder) || [],
-    // A snapshot from before the plugin sent descriptions has no field at
-    // all: that is "not in this snapshot", never "empty in Figma".
-    guidance: 'description' in spec ? guidance.parse(spec.description) : { ...guidance.parse(''), unknown: true },
+    guidance: guidance.parse(spec.description || ''),
     preview: previewOf(spec.folder),
     anatomy: anatomyOf(spec.folder),
     implementation: codeNotes(spec),

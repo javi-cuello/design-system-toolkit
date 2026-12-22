@@ -1,5 +1,6 @@
 # Changelog — figma-context-capture
 
+- 3.5.0 (2026-12-22): pass-c-scales.mjs takes a family's kind from its variables' scopes and marks one guessed from its name; it and registry.mjs list what they could not read in `unstated` (toolkit-standard §D 15).
 - 3.4.1 (2026-12-08): the Component kinds table takes Kind `none` for a set that only looks interactive, and a nested part's name in Name (figma-component-descriptions 1.27.0). C24 re-walked.
 - 3.4.0 (2026-12-07): pass G proposes the page surfaces, a page's background colour variables, for `components.pageSurfaces`, which the audit measures surface-less components over (case C25).
 - 3.3.0 (2026-12-07): pass G and the template write the project's accessibility target into the audit-settings block's `a11yTarget`, `"WCAG 2.2 AA"` with a `[TBD]` where the project states none, no longer as prose (case C23).

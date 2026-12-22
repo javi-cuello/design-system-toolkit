@@ -61,4 +61,32 @@ ok('and never reads the stale live site', !/object Object/.test(said) && /clean:
   const progress = fs.readFileSync(path.join(at, 'overview', 'progress', 'index.html'), 'utf8');
   ok('…and its Progress page says it is archived, its design progress not tracked', /This library is archived: design progress is no longer tracked/.test(progress));
 }
+
+// what a component's page cannot state is named in its data, with nothing written in its place (toolkit-standard §D 15):
+// one component with every fact stated, one with its description, its contract and its parity entry removed
+{
+  const store = path.join(root, 'gaps', 'figma-design-system');
+  const put = (at, v) => { fs.mkdirSync(path.dirname(path.join(store, at)), { recursive: true }); fs.writeFileSync(path.join(store, at), typeof v === 'string' ? v : JSON.stringify(v)); };
+  const spec = (name, id) => ({ name, id, page: `❖ ${name}`, props: { Label: { type: 'TEXT', default: name } }, default: { name, type: 'COMPONENT', width: 80, height: 40 }, variants: [] });
+  const contract = JSON.parse(fs.readFileSync(path.join(HERE, '..', 'contract-editor', 'sample', 'components', 'badge', 'contract.json'), 'utf8'));
+  put('snapshot/tokens.json', tokens);
+  put('snapshot/components/badge/figma.json', { ...spec('Badge', '1:1'), description: 'Shows a short status.' });
+  put('snapshot/components/badge/contract.json', contract);
+  put('snapshot/components/button/figma.json', spec('Button', '1:2'));
+  put('parity/parity.json', { components: { badge: { status: 'match', failed: 0, diffs: [] } } });
+  // a repo's own paths: only those name a parity record
+  const home = 'figma-design-system';
+  put('../snapshot.config.json', { toolkit: path.join(HERE, '..', '..'), project: 'gaps', paths: { tokens: `${home}/snapshot/tokens.json`, components: `${home}/snapshot/components`, index: `${home}/snapshot/index.json`, parity: `${home}/parity/parity.json` } });
+  put('design-system-context.md', '# Gaps\n\n' + block('project', { name: 'Gaps', phase: 'maintenance' }) + '\n' + block('snapshot-routing', { repo: path.join(root, 'gaps'), files: { library: { key: 'GAPSKEY0000000', id: 'fgaps', roles: ['components', 'tokens'] } } }));
+  const at = path.join(root, 'gaps-site');
+  const b = spawnSync(process.execPath, [path.join(HERE, 'build.mjs')], { cwd: HERE, encoding: 'utf8', env: { ...process.env, DOCS_PROJECT: 'gaps', DOCS_OUT: at, TOOLKIT_PROJECTS_ROOT: root } }); // projects-path: the run's own root
+  ok('a project with facts missing builds', b.status === 0, `${b.stdout}\n${b.stderr}`.slice(-1500));
+  const data = (slug) => JSON.parse(fs.readFileSync(path.join(at, 'api', 'components', `${slug}.json`), 'utf8')).components[0];
+  const badge = data('badge'), button = data('button');
+  const gap = (c, kind) => (c.unstated?.gaps || []).filter((g) => g.kind === kind).map((g) => g.at).join();
+  ok('a component with every fact stated has no gaps', badge.unstated === undefined, JSON.stringify(badge.unstated));
+  ok('a description missing from the snapshot is a gap, and none is written', gap(button, 'description') === 'button' && button.guidance.empty === true, JSON.stringify(button));
+  ok('a contract that is not stored is a gap, and no property is written', gap(button, 'contract') === 'button' && button.props.length === 0, JSON.stringify(button));
+  ok("a component missing from the code's parity record is a gap, and no verdict is written", gap(button, 'parity') === 'button' && button.parity === null, JSON.stringify(button));
+}
 console.log(`${n}/${n} passed`);

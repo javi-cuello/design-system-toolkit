@@ -5,7 +5,7 @@
 // only points into it, so there is one copy of the data, not a third
 // (knowledge/ui/profiles/documentation.md *Docs for agents*).
 import { project } from '../lib/project.js';
-import { componentPages, meta } from '../lib/snapshot.js';
+import { componentPages, isGap, meta } from '../lib/snapshot.js';
 import { base } from '../lib/format.js';
 
 // the guidance's first sentence, on one line, without Markdown's link brackets breaking the list
@@ -24,7 +24,7 @@ export function GET() {
     '',
     ...(componentPages.length ? componentPages.map((p) => {
       const lead = p.components.find((c) => c.path === p.slug) || p.components[0];
-      const g = lead && lead.guidance && !lead.guidance.unknown ? oneLine(lead.guidance.purpose) : '';
+      const g = lead && lead.guidance && !isGap(lead, 'description') ? oneLine(lead.guidance.purpose) : '';
       return `- [${esc(p.title)}${p.platform ? ` (${esc(p.platform)})` : ''}](${base}/components/${p.slug}/): ${g ? `${g} ` : ''}[JSON](${base}/api/components/${p.slug}.json)`;
     }) : ['None yet: the library has no component specs in its snapshot.']),
     '',

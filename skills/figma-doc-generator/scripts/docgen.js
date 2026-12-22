@@ -908,7 +908,7 @@ globalThis.__DOCGEN_FACTORY = function () {
   function frameGroupOf(name) { return String(name).replace(/^\d+ - /, ''); }
 
   function verifyDoc(snap, expect) {
-    var issues = [], notRun = [], fallbacks = [];
+    var issues = [], notRun = [], hexLabels = [];
     var counts = { frames: 0, tables: 0, badged: 0, rows: 0, cells: 0, aliasCells: 0, boundSwatches: 0 };
     function say(check, where, problem) { issues.push({ check: check, where: where, problem: problem }); }
     function close(a, b, tol) { return typeof a === 'number' && Math.abs(a - b) <= tol; }
@@ -932,7 +932,7 @@ globalThis.__DOCGEN_FACTORY = function () {
     });
 
     var exFrames = expect && expect.frames;
-    if (!exFrames) notRun.push('coverage', 'row order', 'library order', 'header labels', 'alias coverage', 'headings');
+    if (!exFrames) notRun.push('unstated', 'coverage', 'row order', 'library order', 'header labels', 'alias coverage', 'headings');
     else {
       var gotF = frames.map(function (f) { return f.name; }), wantF = exFrames.map(function (f) { return f.name; });
       if (gotF.join('\n') !== wantF.join('\n')) say('structure', snap.page, 'frames read ' + JSON.stringify(gotF) + ', expected ' + JSON.stringify(wantF));
@@ -1014,7 +1014,7 @@ globalThis.__DOCGEN_FACTORY = function () {
             if (expect && expect.fmt && c.content !== 'Alias' && c.swatchOn) {
               var isHex = /^#[0-9A-F]{6}([0-9A-F]{2})?( \/ \d+(\.\d+)?%)?$/i.test(c.label), isOk = /^oklch\(/i.test(c.label), isRgb = /^rgba?\(/i.test(c.label);
               // isHex takes toHex's translucent form too ("#RRGGBB / 50.00%"): the generator's own label is never a format defect
-              if (expect.fmt === 'oklch' && isHex) fallbacks.push(at + ': ' + c.label);   // name it in the report (defect 8)
+              if (expect.fmt === 'oklch' && isHex) hexLabels.push(at);   // no authored OKLCH: Figma's own colour, named in the report (defect 8)
               else if (expect.fmt === 'hex' && !isHex) say('colour format', at, '"' + c.label + '" in a hex run');
               else if (expect.fmt === 'oklch' && !isOk && !isRgb) say('colour format', at, '"' + c.label + '" in an oklch run');
             }
@@ -1045,7 +1045,12 @@ globalThis.__DOCGEN_FACTORY = function () {
     });
 
     var verdict = issues.length ? 'issues' : (notRun.length ? 'partial' : 'clean');
-    return { verdict: verdict, issues: issues, notRun: notRun, fallbacks: fallbacks, counts: counts };
+    var result = { verdict: verdict, issues: issues, notRun: notRun, counts: counts };
+    // what the recipe could not state (stored with the expectation) and the hex labels read back here
+    var stored = (expect && expect.unstated) || { gaps: [], assisted: {} };
+    var assisted = Object.assign({}, stored.assisted, hexLabels.length ? { colour: hexLabels } : {});
+    if (stored.gaps.length || Object.keys(assisted).length) result.unstated = { gaps: stored.gaps, assisted: assisted };
+    return result;
   }
 
   /* -------------------------------------------------------------------- export */

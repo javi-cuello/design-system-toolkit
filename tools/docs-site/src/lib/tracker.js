@@ -6,7 +6,7 @@
 import { readFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { project, contract } from './project.js';
-import { componentPages, fileName } from './snapshot.js';
+import { componentPages, fileName, isGap } from './snapshot.js';
 import { isOpen } from '../dashboard/labels.js';
 import { displayName } from '../../../shared/names.js';
 import { compareNames } from '../../../shared/output.mjs';
@@ -298,7 +298,7 @@ export const rows = componentPages.map((p) => {
     // stand between this page and its next level.
     findings: open,
     // null when the snapshot carries no descriptions: unknown, not missing.
-    guided: p.components.every((c) => c.guidance.unknown) ? null : p.components.some((c) => !c.guidance.empty),
+    guided: p.components.every((c) => isGap(c, 'description')) ? null : p.components.some((c) => !c.guidance.empty),
     group: statusGroup(p.status),
   };
 });

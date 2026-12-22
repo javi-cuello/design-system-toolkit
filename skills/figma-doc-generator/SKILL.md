@@ -5,7 +5,7 @@ description: Auto-generate or regenerate documentation pages that mirror a Figma
 
 # Figma Documentation Generator
 
-**Version 1.27.4** — history in CHANGELOG.md.
+**Version 1.28.0** — history in CHANGELOG.md.
 
 This skill writes documentation pages that mirror a Figma library: a page per variable collection, a Shadows page and text-style pages. Every name, count and value comes from the source file at run time. Only the frame chrome (padding, corner radius, spacing) is the skill's own fixed design, and verification asserts it on purpose.
 
@@ -177,11 +177,11 @@ Load [recipes.md](references/recipes.md) for the page type and [helpers.md](refe
 
 ### Step 5 — Verify
 
-**Run `scripts/verify.js`** in a call after the last one that built or resized the page, with the three scripts loaded: `return await verifyPage(page)`. It reads every frame, table, row and cell back and runs failures.md's *Verification queries* against the expectation the recipe stored (`dg.expect`). It returns `{ verdict, issues, notRun, fallbacks, counts }`.
+**Run `scripts/verify.js`** in a call after the last one that built or resized the page, with the three scripts loaded: `return await verifyPage(page)`. It reads every frame, table, row and cell back and runs failures.md's *Verification queries* against the expectation the recipe stored (`dg.expect`). It returns `{ verdict, issues, notRun, counts, unstated }`.
 
 - `partial` means a check had nothing to compare against. Say so, and never call it clean.
 - After a hand refill in place, pass the expectation as the second argument.
-- `fallbacks` are the hex labels of an OKLCH run; name each in the report.
+- `unstated` is there when the page could not state something. Its `gaps` list each fact with no value: the cell reads "-" or "?". Its `assisted` lists each value taken from a second source, such as `colour`, the hex labels of an OKLCH run. Name each in the report.
 - Whether an issue is a defect is still yours (governing lesson 3).
 
 **What `verifyPage` checks is not checked again by hand** (toolkit-standard §D 23). The checks below are about intent, or span pages, so no query makes them:

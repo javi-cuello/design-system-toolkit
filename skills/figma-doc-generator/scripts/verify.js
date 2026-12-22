@@ -3,7 +3,7 @@
  * Reads a generated page back into plain data (readDocPage) and hands it to
  * DOCGEN.verifyDoc, which runs every query in references/failures.md's
  * *Verification queries* table over every row and returns
- *   { verdict: "clean" | "partial" | "issues", issues, notRun, fallbacks, counts }.
+ *   { verdict: "clean" | "partial" | "issues", issues, notRun, counts, unstated? }.
  * The checks are the tested half (tests/test-docgen.js); this file only reads,
  * and is exercised against the fake Figma in tests/test-recipes.js.
  *
