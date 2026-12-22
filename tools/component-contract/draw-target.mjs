@@ -2,8 +2,8 @@
    draw.scratch), never a production library. eval.mjs (--draw, --adopt-legacy, --projects … --draw), to-figma.mjs --run,
    looks.mjs and the contract editor ask it before any probe, lock or call to Figma. The files the projects register are listed
    here once, for it, the screens leg's own gate (to-figma.mjs screenTargetRefusal) and what a run clears when it ends
-   (cloud-draw.mjs productionFile). A key says nothing of what the file is, so to-figma.mjs also asks Figma before a
-   run's first write (targetFileRefusal). Tested by test-draw-target.mjs. */
+   (cloud-draw.mjs productionFile). A key says nothing of what the file is, so eval.mjs and to-figma.mjs also ask
+   Figma before a run's first write (targetFileRefusal). Tested by test-draw-target.mjs. */
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';

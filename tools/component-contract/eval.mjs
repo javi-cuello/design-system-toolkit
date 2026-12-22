@@ -68,7 +68,7 @@ import { hashOf, contracts } from './official.mjs';
 import { warnings } from '../shared/figma-route.mjs';
 import { drawRoute, chooseRoute } from './to-figma.mjs';
 import { libraryOf } from '../parity/project.mjs';
-import { drawFacts, drawRefusal } from './draw-target.mjs';
+import { drawFacts, drawRefusal, targetFileRefusal } from './draw-target.mjs';
 import { hiddenFromPublishing } from './layers.mjs';
 import { importClosure } from '../shared/import-closure.mjs';
 import { readPanel, panelFile, heldOutFile, readHeldOut } from './panel.mjs';
@@ -88,6 +88,16 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 function refuseDrawInto(label, into) {
   const no = drawRefusal(label, into);
   if (no) { console.error(`refused: ${no}`); process.exit(2); }
+}
+/* …and where what Figma says of a file forbids writing in it: asked after every gate that needs no call, before a run's
+   first write there (the probe's page, a saved version, the records copied) or a service's start. A file passed is not
+   read again by the run's children (draw-target.mjs TOOLKIT_TARGET_READ). */
+async function refuseTargetFiles(targets) {
+  const { tokenFor } = req('../snapshot/version.cjs'), { layout } = req('../snapshot/projects.cjs');
+  for (const { label, scratch } of targets) {
+    const no = await targetFileRefusal(scratch, { token: tokenFor(layout(null, label).repo, {}) });
+    if (no) { console.error(`refused: ${label}: ${no}`); process.exit(2); }
+  }
 }
 export { fieldOf, accountSpent, ACCOUNT_RC, outputLines, failureLine, readingKey, withReadings, withKinds, readingKeysNow, reportView, markRepeated, readTimes, causes, mechanisms, shapeKey, stageCauses, PHASE_DETAIL_MAX, UNTOUCHED_NOT_COMPUTED, stagePhases, phaseLines, mechanismEntries, nearest, figmaGap, GAPS, unboundProps, notComparedOf, ownedRows, openedIn, openedFor, ownColourRows, gapOf, leftToCode } from './eval-causes.mjs';
 export { INPUTS, COMPLEMENT, assistClass, classified, unsaidNote, notStrictOf, notStrictWhy, identifiedNote, DEFINITIONS, DEFINITION_VERSION, definitionSource, rewriteHint, staleContracts, staleTokens, unknownNames, panelNames, reportScope, libraryBehind, behindRefusal, routeMoved, figmaStale, skippedAsInvalid, unofferedRows, measure, isSame, isSameApartFromSkipped, isStrict, isSameApartFromForeign, isSameApartFromLibrary, NAMED_GAPS, isSameApartFromGaps, ROW_KINDS, textWidthRounded, scaledTextWidthRounded, combinationAnatomies, rowKinds, counts, unaccepted } from './eval-compare.mjs';
@@ -185,6 +195,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
       targets = [{ label: one, scratch: argv[0] }];
     } else { console.error(usage); process.exit(2); }
     guardLabels(targets.map((t) => t.label));
+    await refuseTargetFiles(targets);
     const { statusOf, running, connectedService, figmaExec } = await import('../figma-audit/services.mjs');
     const serviceLog = path.join((await import('node:os')).tmpdir(), `eval-adopt-service-${process.pid}.log`);
     const say = (l) => console.log(l);
@@ -206,6 +217,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     });
     if (t.error) { console.error(t.error); process.exit(2); }
     guardLabels(all.split(',').filter(Boolean));
+    await refuseTargetFiles(t.targets);
     const { fd, say } = logTo(log && path.resolve(process.cwd(), log));
     const { statusOf } = await import('../figma-audit/services.mjs');
     // the service's own output, kept apart from any project's folder: what it said when a draw went wrong
@@ -283,6 +295,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     // (a production target refused before anything is read from or written to it: the probe, the lock, the lookups below)
     { const { screenTargetRefusal } = await import('./to-figma.mjs'); const no = screenTargetRefusal(where, label, into, { inPlace }); if (no) { console.error(`refused: ${no}`); process.exit(2); } }
     if (sourceLibrary && sourceLibrary === into) { console.error('refused: --library names the file the screens would be drawn into: the source library is never drawn in'); process.exit(2); }
+    await refuseTargetFiles([{ label, scratch: into }]);
     const contract = req('../snapshot/projects.cjs');
     const project = contract.projects().list.find((p) => p.name === label);
     const screensKey = (contract.entries(project.files.screens)[0] || {}).key;
@@ -483,6 +496,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   // starts, as the report would call every reading of it stale; seen: two libraries drawn 30 of 30, then stale at the push
   { const b = behindRefusal(where.paths.tokens, walkVersion(), !!into);
     if (b) { if (b.refuse) { console.error(`${label}: ${b.said}`); process.exit(2); } console.log(`warning: ${b.said}`); } }
+  if (into) await refuseTargetFiles([{ label, scratch: into }]);
   // a draw holds its file's lock first (shared/lock.mjs holdKey, by the file key): a second draw into the same file waits
   // for it, saying for whom, while draws into other files go on side by side; it is let go with the process
   if (into) await (await import('../shared/lock.mjs')).holdKey('draw', into, `eval.mjs ${process.argv.slice(2).join(' ')}`, { say: (l) => console.log(l) });

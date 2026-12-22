@@ -121,6 +121,20 @@ syncBuiltinESMExports();
     refused(draw('inplace', 'INLIB'), /refused: inplace: .*the project's own library/);
   });
   ok('control: eval --project --draw into the scratch file goes on, to the component it does not know', () => assert.match(draw('good', 'GOODSCRATCH').said, /no such component: nosuch/));
+  // (its own first writes: the probe's page, the screens' saved version, the records copied, each before to-figma asks)
+  const reads = (r) => [...r.said.matchAll(/^READ (\w+)$/gm)].map((m) => m[1]).join();
+  ok('every eval that writes in a file refuses a branch, read before anything is started, for the other projects too', () => {
+    refused(run(['--project', 'branched', '--draw', 'ABRANCH']), /refused: branched: ABRANCH is a branch of OTHERLIB/);
+    refused(run(['--project', 'good', '--screens', '--draw', 'ABRANCH']), /refused: good: ABRANCH is a branch of OTHERLIB/);
+    refused(run(['--project', 'branched', '--adopt-legacy', 'ABRANCH']), /refused: branched: ABRANCH is a branch of OTHERLIB/);
+    for (const mode of ['--draw', '--adopt-legacy']) refused(run(['--projects', 'good,branched', mode]), /refused: branched: ABRANCH is a branch of OTHERLIB/);
+  });
+  ok('control: each reads a file of its own once, then goes on', () => {
+    for (const [args, key] of [[['--project', 'good', '--draw', 'GOODSCRATCH'], 'GOODSCRATCH'], [['--project', 'good', '--screens', '--draw', 'COPY'], 'COPY'], [['--project', 'good', '--adopt-legacy', 'GOODSCRATCH'], 'GOODSCRATCH'], [['--projects', 'good', '--draw'], 'GOODSCRATCH'], [['--projects', 'good', '--adopt-legacy'], 'GOODSCRATCH']]) {
+      const r = run(args); assert.equal(reads(r), key, `${args.join(' ')}: ${r.said}`); assert.doesNotMatch(r.said, /refused: good: /);
+    }
+  });
+  ok('a run that draws nothing asks Figma nothing', () => assert.equal(reads(draw('good', 'GOODSCRATCH')), ''));
   ok('control: a public root\'s library is drawn in place from a copy of it under another root', () => assert.match(draw('kit', 'KITLIB', copy).said, /no such component: nosuch/));
   ok('a copy under another root is held to the files the real projects register', () => refused(draw('stray', 'LIVELIB', copy), /LIVELIB is a file a project registers/));
   ok('eval --project --adopt-legacy refuses a file that is not the scratch file, with nothing started', () => {
