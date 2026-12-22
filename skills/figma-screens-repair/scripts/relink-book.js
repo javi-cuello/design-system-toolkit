@@ -90,8 +90,8 @@ function unused(picks, id, rows) {
   const out = [];
   for (const [k, p] of Object.entries(picks || {})) {
     if (p.screen !== id) continue;
-    const [rule, layer, field] = k.split("|"), row = rows.find((r) => r.id === id && r.rule === rule);
-    const spoken = row && Object.values(row).some((v) => Array.isArray(v) && v.some((o) => o && o.id === layer && (o.field || "") === field));
+    const [rule, layer, field] = k.split("|"), of = rows.filter((r) => r.id === id && r.rule === rule), row = of.find((r) => r.left) || of[0];
+    const spoken = of.flatMap((r) => Object.values(r)).some((v) => Array.isArray(v) && v.some((o) => o && o.id === layer && (o.field || "") === field));
     if (spoken) continue;
     const why = !row ? "its step did not run on this screen" : row.left && !(row.offered || []).length ? String(row.left.why || row.left) : "nothing is open there now: already applied, or the layer was fixed, replaced or deleted since it was offered";
     out.push({ rule, id: layer, ...(field && { field }), pick: p.name, why });

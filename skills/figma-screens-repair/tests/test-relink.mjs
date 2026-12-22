@@ -198,7 +198,89 @@ const runs = (fig, code) => new (Object.getPrototypeOf(async () => {}).construct
   const text = F('TEXT', 'Note', '1:9', { characters: 'Hi', textStyleId: 'S:far', fontName: { family: 'Inter', style: 'Bold' }, fontSize: 16, fills: [] }), { screen, fig } = home(text);
   fig.getStyleByIdAsync = async (id) => ({ id, key: 'far', name: 'Their body', remote: true, type: 'TEXT' });
   const r = await runs(fig, relinkScript({ only: [screen.id], given: { official: [], sources: { components: [], styles: ['ours'] } }, rules: { [screen.id]: ['screen-foreign'] } }));
-  ok('…a text style of another library comes back as a row, counted', r.rows[0].offered.length === 1 && /text style/.test(r.rows[0].offered[0].why) && r.rows[0].found === 1 && !r.short, JSON.stringify(r));
+  ok('…a text style of another library comes back as a row, counted', r.rows.length === 3 && r.rows[2].offered.length === 1 && r.rows[2].offered[0].why === 'no text style of that name' && r.rows[2].found === 1 && r.rows[0].found === 0 && r.rows[1].found === 0 && !r.short, JSON.stringify(r));
+}
+// ---- a variable from another library
+const rgb = (h) => { const [r, g, b] = [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255); return { r, g, b, a: 1 }; };
+const alias = (id) => ({ type: 'VARIABLE_ALIAS', id });
+// (theirs `far…`, ours by the snapshot's keys; `shows`: what one shows on a layer, where that is not its stored value)
+const abroad = (box, far, { shows = {}, ours = candidates, onBind } = {}) => {
+  const h = home(box), all = new Map();
+  const add = (key, name, type, value, remote = true) => all.set('V:' + key, { id: 'V:' + key, key, name, remote, resolvedType: type, variableCollectionId: 'C:' + key, resolveForConsumer: () => { const v = key in shows ? shows[key] : value; if (v instanceof Error) throw v; return { value: v, resolvedType: type }; } });
+  for (const c of ours) add(c.key, c.name, c.type, c.type === 'COLOR' ? rgb(c.value) : c.value);
+  for (const [key, name, type, value] of far) add(key, name, type, value);
+  h.fig.variables.getVariableByIdAsync = async (id) => all.get(id) || null;
+  h.fig.variables.importVariableByKeyAsync = async (key) => { h.imports = (h.imports || 0) + 1; const v = all.get('V:' + key); if (!v) throw new Error('no variable ' + key); return v; };
+  h.fig.variables.getVariableCollectionByIdAsync = async (id) => ({ id, name: /^C:(far|kf?40|k24|kg24)/.test(id) ? 'Global' : 'Semantic', defaultModeId: 'd' });
+  for (const n of [].concat(box)) { const bind = n.setBoundVariable; n.setBoundVariable = function (p, v) { if (bind) bind.call(this, p, v); else this.boundVariables = { ...this.boundVariables, [p]: alias(v.id) }; if (v && typeof this[p] === 'number') this[p] = v.resolveForConsumer(this).value; if (onBind) onBind(this, p, v); }; }
+  const sources = { variables: new Set(ours.map((c) => c.key)) };
+  return { ...h, all, run: (o = {}) => h.L.relinkForeignVariables(h.screen, ours, { sources, ...o }) };
+};
+const farPad = (id, key = 'far40', o = {}) => pad(id, 40, { boundVariables: { paddingTop: alias('V:' + key) }, ...o });
+const FAR40 = ['far40', 'Spacing/40', 'FLOAT', 40];
+{
+  const box = farPad('1:2'), h = abroad(box, [FAR40]), d = await h.run();
+  ok('a variable from another library, the official one of its name showing the same: planned, nothing written', d.dry && d.rebound.length === 1 && d.rebound[0].to === 'Spacing/40' && d.rebound[0].what === 'variable' && d.rebound[0].field === 'paddingTop' && box.boundVariables.paddingTop.id === 'V:far40', JSON.stringify(d));
+  const w = await h.run({ write: true });
+  ok('…written: bound to ours, its value as it was', w.written && box.boundVariables.paddingTop.id === 'V:k40' && box.paddingTop === 40, JSON.stringify(w));
+  ok('…run again: nothing from another library left', !(await h.run()).rebound.length);
+}
+{
+  const box = farPad('1:2', 'far40', { paddingBottom: 40 }); box.boundVariables.paddingBottom = alias('V:far40');
+  const h = abroad(box, [FAR40]), w = await h.run({ write: true });
+  ok('one variable in two fields of a layer: one row, both rebound', w.rebound.length === 1 && w.rebound[0].field === 'paddingTop, paddingBottom' && ['paddingTop', 'paddingBottom'].every((p) => box.boundVariables[p].id === 'V:k40'), JSON.stringify(w));
+}
+{
+  // (two libraries' variables of one name on one layer: a finding and a row each)
+  const box = farPad('1:2', 'far40', { paddingBottom: 40 }); box.boundVariables.paddingBottom = alias('V:farB');
+  const h = abroad(box, [FAR40, ['farB', 'Spacing/40', 'FLOAT', 40]]), w = await h.run({ write: true });
+  ok('two variables of one name, from two libraries: a row each, both rebound', w.rebound.length === 2 && !w.short && box.boundVariables.paddingTop.id === 'V:k40' && box.boundVariables.paddingBottom.id === 'V:k40', JSON.stringify(w));
+}
+{
+  // (the value on the screen decides, never the stored one: ours shows 48 here, in the mode the layer is in)
+  const box = farPad('1:2'), h = abroad(box, [FAR40], { shows: { k40: 48 } }), w = await h.run({ write: true }), o = w.offered[0] || {};
+  ok('the one of its name shows another value here: offered with both values, nothing written', !w.written && /another value/.test(o.why) && o.candidates[0].differs[0].from === 40 && o.candidates[0].differs[0].to === 48 && box.boundVariables.paddingTop.id === 'V:far40', JSON.stringify(w));
+  const offers = offersOf({ rows: [{ rule: 'screen-foreign', ...w }] }, { variables: candidates, styles: [] }), g = offers.groups[0];
+  ok('…offers: the one of its name first, then the nearest values, each to pick', g.alternatives[0].name === 'Spacing/40' && g.alternatives[0].key === 'k40' && /40 → 48/.test(g.alternatives[0].off) && g.alternatives.slice(1).every((a) => a.rank > 1 && a.key !== 'k40') && /variable of the same name/.test(g.by), JSON.stringify(g));
+  const { picksOf } = await import('../scripts/offers.mjs'); g.pick = 'Spacing/40';
+  const picks = picksOf(offers), p = await h.run({ write: true, picks });
+  ok('…picked: bound, showing its own value, the row naming the pick', p.written && p.rebound[0].pick === 'Spacing/40' && box.boundVariables.paddingTop.id === 'V:k40' && box.paddingTop === 48, JSON.stringify([picks, p]));
+}
+{
+  const box = farPad('1:2'), h = abroad(box, [['far40', 'Their/40', 'FLOAT', 40]]), d = await h.run(), o = d.offered[0] || {};
+  ok('no variable of its name: offered, saying its value, type and scope to rank by', /no variable of that name/.test(o.why) && o.value === 40 && o.type === 'FLOAT' && o.scope === 'GAP', JSON.stringify(d));
+  const offers = offersOf({ rows: [{ rule: 'screen-foreign', ...d }] }, { variables: candidates, styles: [] }), g = offers.groups[0], { picksOf } = await import('../scripts/offers.mjs'); g.pick = 'Spacing/40';
+  const p = await h.run({ write: true, picks: picksOf(offers) });
+  ok('…a near one picked: bound', p.written && box.boundVariables.paddingTop.id === 'V:k40', JSON.stringify([g, p]));
+  const kept = farPad('1:2'), k = abroad(kept, [['far40', 'Their/40', 'FLOAT', 40]]), r = await k.run({ write: true, picks: { 'screen-foreign|1:2|paddingTop': { take: 'keep', name: 'keep', shown: 'x', screen: '1:1' } } });
+  ok('…"keep": left as it is', !r.written && r.offered[0].why === 'kept as it is, as picked' && kept.boundVariables.paddingTop.id === 'V:far40', JSON.stringify(r));
+}
+{
+  // (colours: a fill of a shape, a text's fill, a gradient and a paint whose colour a style gives)
+  const paint = (id) => ({ ...solid, boundVariables: { color: alias(id) } }), far = ['farS', 'Colour/Stroke/soft', 'COLOR', rgb('#eeeeee')];
+  const box = pad('1:2', 0, { strokes: [paint('V:farS')] }), h = abroad(box, [far]), w = await h.run({ write: true });
+  ok('a colour bound to another library: its paint rebound, the colour as it was', w.written && box.strokes[0].boundVariables.color.id === 'V:kstroke' && box.strokes[0].color.r === solid.color.r, JSON.stringify(w));
+  const grad = { type: 'GRADIENT_LINEAR', visible: true, gradientStops: [{ color: solid.color, position: 0, boundVariables: { color: alias('V:farS') } }] };
+  const g = await abroad(pad('1:2', 0, { strokes: [grad] }), [far]).run({ write: true });
+  ok('…in a gradient: offered by hand', !g.written && /in a gradient/.test((g.offered[0] || {}).why), JSON.stringify(g));
+  const s = await abroad(pad('1:2', 0, { strokes: [paint('V:farS')], strokeStyleId: 'S:1' }), [far]).run({ write: true });
+  ok('…its colour given by a style: offered by hand', !s.written && s.offered.every((o) => /comes from a style/.test(o.why)), JSON.stringify(s));
+}
+{
+  const a = farPad('1:2'), b = farPad('1:3'), h = abroad([a, b], [FAR40], { onBind: (n, p, v) => { if (n === b && v.key === 'k40') n[p] = 41; } }), w = await h.run({ write: true });
+  ok('a write that reads back wrong: every one bound to its old variable again, said', !w.written && w.restored && !w.stop && w.offered.length === 2 && [a, b].every((n) => n.boundVariables.paddingTop.id === 'V:far40' && n.paddingTop === 40), JSON.stringify(w));
+}
+{
+  const r = await abroad(farPad('1:2'), [FAR40], { shows: { far40: new Error('gone') } }).run({ write: true });
+  ok('a value that cannot be read: not judged, never bound', !r.written && /^not judged: /.test(r.offered[0].why), JSON.stringify(r));
+  const str = await abroad(F('TEXT', 'Note', '1:2', { characters: 'Hi', textStyleId: '', fontName: { family: 'Inter', style: 'Bold' }, fills: [], boundVariables: { fontFamily: [alias('V:farF')] } }), [['farF', 'Font/Body', 'STRING', 'Inter']]).run({ write: true });
+  ok('a font family: offered by hand, the stored tokens hold none', !str.written && /string variable/.test((str.offered[0] || {}).why), JSON.stringify(str));
+}
+{
+  // (the printed script: the answers of all three steps of the rule are accounted for together)
+  const h = abroad(farPad('1:2'), [['far40', 'Their/40', 'FLOAT', 40]]), given = { official: [], sources: { variables: candidates.map((c) => c.key) }, candidates, styles: [] };
+  const r = await runs(h.fig, relinkScript({ only: ['1:1'], given: { ...given, picks: { 'screen-foreign|1:2|paddingTop': { take: 'keep', name: 'keep', shown: 'x', screen: '1:1' } } }, rules: { '1:1': ['screen-foreign'] } }));
+  ok('a "keep" the variable step took is not said unused by the parts step', !r.unused && !r.short && r.rows[1].offered[0].pick === 'keep', JSON.stringify(r));
 }
 {
   // (a step that loses a layer is caught by the script's own count; finding 10: a thrown step's row has its key)
@@ -217,8 +299,8 @@ for (const write of [false, true]) {
   const all = SESSION.RELINK_RULES, given = { candidates, styles: [], official: [], sources: {}, comments: { ids: [] } };
   const code = relinkScript({ only: ['1:1', '2:1'], given, write, rules: { '1:1': ['screen-unbound'], '2:1': all } });
   globalThis.__toolkitDeadline = Date.now() + 10000 + 1500; const from = Date.now(), r = await runs(fig, code); delete globalThis.__toolkitDeadline;
-  const stuck = r.rows.filter((x) => x.id === '2:1'), run = write ? 'a write' : 'a dry run';
-  ok(`a part that never answers, ${run}: the call ends in time, each step says to run that screen again, by its key`, asked > 0 && Date.now() - from < 8000 && stuck.length === all.length && stuck.every((x) => x.left && x.left.key === x.rule + '|2:1' && /run again/.test(x.left.why)), JSON.stringify(r));
+  const stuck = r.rows.filter((x) => x.id === '2:1'), steps = SESSION.relinkSource().steps.length, run = write ? 'a write' : 'a dry run';
+  ok(`a part that never answers, ${run}: the call ends in time, each step says to run that screen again, by its key`, asked > 0 && Date.now() - from < 8000 && stuck.length === steps && stuck.every((x) => x.left && x.left.key === x.rule + '|2:1' && /run again/.test(x.left.why)), JSON.stringify(r));
   ok(`…and the screen read before it keeps its row, ${run}`, r.rows[0].id === '1:1' && r.rows[0].bound.length === 1 && !r.short, JSON.stringify(r));
 }
 {
@@ -227,6 +309,6 @@ for (const write of [false, true]) {
   let asked = 0, answer; far.getMainComponentAsync = () => { asked++; if (asked === 1) return new Promise((r) => { answer = r; }); if (asked === 2) { answer(null); return new Promise(() => {}); } return Promise.resolve(null); };
   const code = relinkScript({ only: ['1:1'], given: { candidates, official: [], sources: {} }, rules: { '1:1': ['screen-foreign', 'screen-unbound'] } });
   globalThis.__toolkitDeadline = Date.now() + 10000 + 300; const r = await runs(fig, code); delete globalThis.__toolkitDeadline;
-  ok('…a late answer is counted in no other step', asked >= 2 && r.rows.length === 2 && r.rows.every((x) => x.left && !('found' in x)) && !r.short, JSON.stringify({ asked, r }));
+  ok('…a late answer is counted in no other step', asked >= 2 && r.rows.length === 4 && r.rows.slice(0, 2).every((x) => x.left && !('found' in x)) && r.rows[2].found === 0 && r.rows[3].found === 1 && !r.short, JSON.stringify({ asked, r }));
 }
 console.log(`pass — ${n} of ${n} assertions`);

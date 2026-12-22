@@ -90,6 +90,8 @@ const BY = {
   'screen-unbound': 'distance to the value, then a variable made for the field before one open to every field',
   'screen-text': 'how many of family, weight, size, line height and letter spacing differ, then the size',
   'screen-foreign': 'the component of the same name, else the nearest in its set by the variant properties that differ, each with what would differ',
+  variable: 'the variable of the same name, then distance to the value',
+  'text style': 'the text style of the same name, then how many of family, weight, size, line height and letter spacing differ',
   'screen-detached': 'the component Figma says it was detached from, with what would differ',
 };
 const hexOf = (v) => '#' + v.split(',').map((x) => Math.round(+x).toString(16).padStart(2, '0')).join('').replace(/^(.{6})ff$/, '$1');
@@ -104,6 +106,8 @@ const saidOf = (d) => {
 const words = (o) => Object.entries(o || {}).map(([p, v]) => `${p.replace(/[A-Z]/g, (c) => ' ' + c.toLowerCase())} ${v}`).join(', ');
 // (what makes rows one question, and how a reader is told it; null where the run could not read what to rank by)
 function askOf(rule, r) {
+  if (r.what === 'variable') return !r.type ? null : { same: [r.what, r.from, r.scope, r.type, r.value, r.modes || [], (r.candidates || []).map((c) => [c.key, c.mark || null])], what: `variable ${r.from} (${r.type === 'COLOR' ? hexOf(r.value) : r.value})` };
+  if (r.what === 'text style') return !r.look || !r.look.family ? null : { same: [r.what, r.from, r.look, (r.candidates || []).map((c) => [c.key, c.mark || null, c.lost || []])], what: `text style ${r.from}` };
   if (rule === 'screen-unbound') {
     if (!r.type || !r.scope) return null;
     const modes = r.modes || [];
@@ -133,6 +137,12 @@ function partOf(c, rank) {
   return { rank, name: c.name, ...(c.key && !c.why && !lost.length && { key: c.key }), off };
 }
 function alternativesOf(rule, r, given) {
+  // (a variable or text style from another library: the official ones of its name, then what is near in value or look)
+  if (r.what) {
+    const named = (r.candidates || []).map((c) => ({ ...partOf(c, 1), ...(c.collection && { collection: c.collection }) })), keys = new Set((r.candidates || []).map((c) => c.key));
+    const near = r.what === 'variable' ? variablesNear(r, given.variables.filter((c) => !keys.has(c.key))) : stylesNear(r, given.styles.filter((s) => !keys.has(s.key)));
+    return [...named, ...near.map((a) => ({ ...a, rank: a.rank + (named.length ? 1 : 0) }))];
+  }
   if (rule === 'screen-unbound') return variablesNear(r, given.variables);
   if (rule === 'screen-text') return stylesNear(r, given.styles);
   const differs = r.differs || [], more = r.more ? `, and ${r.more} more` : '';
@@ -163,7 +173,7 @@ export function offersOf(run, given) {
       const lapsed = stands && !pick ? `picked before, no longer near: ${was.name}` : null, note = [ask && ask.note, lapsed].filter(Boolean).join('; ');
       const id = [s.rule, ...(ask ? ask.same.map((x) => (x && typeof x === 'object' ? JSON.stringify(x) : x)) : ['alone', r.id, r.field || '']), ...(pick === 'keep' ? ['kept'] : pick ? ['picked', pick] : lapsed ? [lapsed] : [])].join('|');
       if (!groups.has(id)) {
-        groups.set(id, { id, rule: s.rule, what: ask ? ask.what : r.layer, ...(note && { note }), why: [], layers: [], by: BY[s.rule], ...(pick && { pick }), alternatives, ...(!alternatives.length && { none: ask ? 'nothing in the library is near' : 'not ranked: ' + r.why }) });
+        groups.set(id, { id, rule: s.rule, what: ask ? ask.what : r.layer, ...(note && { note }), why: [], layers: [], by: BY[r.what || s.rule], ...(pick && { pick }), alternatives, ...(!alternatives.length && { none: ask ? 'nothing in the library is near' : 'not ranked: ' + r.why }) });
       }
       const g = groups.get(id);
       if (!g.why.includes(r.why)) g.why.push(r.why);

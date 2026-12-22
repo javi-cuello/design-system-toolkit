@@ -171,7 +171,7 @@ const first = (r) => r.offered[0] || {};
   const was = FCA.composedFrame, t = setUp([], []);
   FCA.composedFrame = async () => ({ findings: [{ kind: 'foreign', what: 'text style', name: 'Body', path: 'Home / Note', id: '9' }] });
   const r = await t.run(); FCA.composedFrame = was;
-  ok('a foreign text style: offered, not this step\'s, no page made', first(r).why === 'a foreign variable or text style: not swapped by this step' && t.fig.made === 0, JSON.stringify(r));
+  ok('a foreign text style: another step\'s, no row and no page made', !r.offered.length && !r.swapped.length && t.fig.made === 0, JSON.stringify(r));
 }
 // ---- the review of 1.15.0
 {

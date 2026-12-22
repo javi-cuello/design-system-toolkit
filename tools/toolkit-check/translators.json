@@ -414,7 +414,7 @@
       ],
       "count": "the `offered` rows, with why",
       "gapTests": {
-        "library": "skills/figma-screens-repair/tests/test-relink-foreign.mjs#no counterpart: another variant and a near name are none",
+        "library": "skills/figma-screens-repair/tests/test-relink-foreign.mjs#…and with that near name alone, no component",
         "design": "skills/figma-screens-repair/tests/test-relink-foreign.mjs#a look that cannot be read: not judged, never taken as equal"
       },
       "owed": {

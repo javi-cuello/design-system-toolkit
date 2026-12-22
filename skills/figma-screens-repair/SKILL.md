@@ -5,7 +5,7 @@ description: "Repair a Figma product file's screens in place, for what a script 
 
 # Figma Screens Repair
 
-**Version 1.19.0** — history in CHANGELOG.md.
+**Version 1.20.0** — history in CHANGELOG.md.
 
 **The goal: clean screens.** Every part comes from the main library only. No change a component's properties do not allow, invalid or stale: both are cleared. Nothing valid breaks. A design that drops one of these to be simpler is refused, never offered.
 
@@ -62,6 +62,8 @@ Each screen is judged first (`judgeScreen`), and its plan (`planOf`) gives the v
 |---|---|---|
 | `screen-detached` | a frame Figma marks as detached, with `--library` | key is the one Figma says it was detached from, and whose instance a clone shows the same |
 | `screen-foreign` | a part from another library, with `--library` | name and set are the same, and whose clone shows the same after Figma's swap |
+| `screen-foreign` | a variable from another library, with `--library` | name and kind are the same, showing the same value on that layer |
+| `screen-foreign` | a text style from another library, with `--library` | name is the same, and every type property |
 | `screen-unbound` | a value bound to nothing | value is the same in its collection's default mode, its scopes allowing the field |
 | `screen-text` | a text with no style | every type property is the same |
 
@@ -83,7 +85,7 @@ node skills/figma-screens-repair/scripts/session.mjs --relink <tokens.json> [--l
 - **The write.** With `--write`, the run saves a version, writes and reads back. A step that misses on a screen puts back what it changed there. One that cannot be put back stops the run.
 - **One row a screen and step.** Each carries the audit's own key, so the audit after it can be read against it. A step whose library was not given is a row that says so.
 - **Nothing lost in silence.** Every layer the finder names comes back relinked, or offered with why. That holds after a miss, an error or the end of the call's time. The script counts them itself, and `short` names any row holding fewer. A screen the finder cannot read in time is one row, to run again. The finder and the imports are held to that time under `--file`; Figma's other reads are not, nor is a script pasted by hand.
-- **The library's keys.** `--library` reads its published components, variables and text styles. A kind that cannot be read is said and not judged. A foreign variable or text style is offered, never swapped.
+- **The library's keys.** `--library` reads its published components, variables and text styles. A kind that cannot be read is said and not judged. A variable or text style from another library takes the official one of its name, read back on the layer. One that would show anything else is offered.
 - **The variable.** A variable the file already binds anywhere is taken by its id, read once from the file over REST. Any other is imported by key. So are styles and components. An import can hang when the file has not enabled the library (figma-fact:import-variable-hangs-without-library).
 - **A hung import.** Each is held to 15 s, and the first that hangs is the last waited for on that step of the screen. What needed it is offered with the step by hand. Enable the library in the file, then run again.
 
@@ -100,6 +102,7 @@ node skills/figma-screens-repair/scripts/session.mjs --relink <tokens.json> [--l
 | A colour | How near it looks (OKLab), up to 0.03 and at the same alpha, as the components audit does |
 | A text | How many of family, weight, size, line height and letter spacing differ, then the size |
 | A part or a detached frame | The component it names, with what would differ |
+| A variable or text style from another library | The official one of its name first, then as a number, a colour or a text |
 
 - **What it costs.** Each alternative's `off` says what would change. Equal ones share a rank, so a tie is never shown as a best. A variable made for the field comes before one open to every field.
 - **What is not ranked is said.** A value that changes by mode has a `note`: one number cannot stand for it. A layer the run could not judge is in `notJudged`, to run again.
@@ -157,6 +160,8 @@ Landed in three steps, each proven on a copy of a screens file first:
 - The value, text, part and detached frame relinks have run on one Figma file, the drawn case file. Each exact case was fixed, and the audit after found only offered ones. They have met no real screen. Show the person the dry run on a copy before any other file.
 - Picks ran on the same file: numbers, a colour, one text style and "keep".
 - Live, the write has run on every screen of a copy of a product file, checked by screens-diff against the version before. Its read back holds the fields it lists and the names and places it was seen to lose, nothing else.
+- A colour, effect or grid style from another library is not looked for. A variable in a gradient, an effect, one part of a text or a paint a style gives is offered, to change by hand.
+- The swaps of a variable and of a text style from another library have run on stand-ins, not in Figma.
 - A slot's own size, a modes change and a library swap's listings are unprobed, as figma-screens-audit says.
 
 ## Files
@@ -168,8 +173,8 @@ Landed in three steps, each proven on a copy of a screens file first:
 | `scripts/relink-book.js` | What the relink steps share: one row for every layer the finder named, each import held to a time |
 | `scripts/relink-look.js` | What the two steps that replace a layer share: all a layer shows, how two looks differ, the clone they are judged on |
 | `scripts/relink-detached.js` | `relinkDetached`: each detached frame replaced by an instance of its component, when a clone shows it equal |
-| `scripts/relink.js` | `relinkScreen`: each unbound value bound to its one variable, read back |
-| `scripts/relink-text.js` | `relinkTexts`: each unstyled text given its one text style, read back |
+| `scripts/relink.js` | `relinkScreen`: each unbound value bound to its one variable; `relinkForeignVariables`: each variable from another library swapped for the official one. Both read back |
+| `scripts/relink-text.js` | `relinkTexts`: each unstyled text given its one text style; `relinkForeignStyles`: each style from another library swapped for the official one. Both read back |
 | `scripts/relink-foreign.js` | `relinkForeign`: each part from another library swapped for the official one its clone shows equal |
 | `scripts/offers.mjs` | Groups what a relink run offered, each group's alternatives ranked by a stated measure |
 | `tests/case-file.mjs` | Draws a scratch file holding an exact, a near and an unmatched case of each rule, to prove a relink on |

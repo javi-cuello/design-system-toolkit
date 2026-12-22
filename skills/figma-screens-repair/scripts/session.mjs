@@ -105,11 +105,14 @@ export async function fileVariableIds(fileKey) {
 // (`names`, what of the finder's findings is the step's; `rows`, its list of what it relinked: the script counts by them)
 const RELINKS = [
   { rule: 'screen-detached', file: 'relink-detached.js', given: 'official', rows: 'replaced', names: 'f.kind === "detached" && f.by === "figma" && !f.root', call: 'relinkDetached(s, given.official, { write, comments: given.comments, picks: given.picks })' },
-  { rule: 'screen-foreign', file: 'relink-foreign.js', given: 'official', rows: 'swapped', names: 'f.kind === "foreign"', call: 'relinkForeign(s, given.official, { write, sources: given.sources, picks: given.picks })' },
+  { rule: 'screen-foreign', file: 'relink-foreign.js', given: 'official', rows: 'swapped', names: 'f.kind === "foreign" && f.what === "component"', call: 'relinkForeign(s, given.official, { write, sources: given.sources, picks: given.picks })' },
+  // (after the parts: a swapped part takes its own variables and styles with it)
+  { rule: 'screen-foreign', file: 'relink.js', given: 'sources', rows: 'rebound', names: 'f.kind === "foreign" && f.what === "variable"', call: 'relinkForeignVariables(s, given.candidates || [], { write, ids: given.ids || {}, sources: given.sources, picks: given.picks })' },
+  { rule: 'screen-foreign', file: 'relink-text.js', given: 'sources', rows: 'restyled', names: 'f.kind === "foreign" && f.what === "text style"', call: 'relinkForeignStyles(s, given.styles || [], { write, sources: given.sources, picks: given.picks })' },
   { rule: 'screen-unbound', file: 'relink.js', given: 'candidates', rows: 'bound', names: 'f.kind === "unbound"', call: 'relinkScreen(s, given.candidates, { write, ids: given.ids || {}, picks: given.picks })' },
   { rule: 'screen-text', file: 'relink-text.js', given: 'styles', rows: 'applied', names: 'f.kind === "raw" && f.type === "TEXT" && !f.styled', call: 'relinkTexts(s, given.styles, { write, picks: given.picks })' },
 ];
-export const RELINK_RULES = RELINKS.map((r) => r.rule);
+export const RELINK_RULES = [...new Set(RELINKS.map((r) => r.rule))];
 export const relinkSource = () => ({ prelude: screensPrelude(), book: fs.readFileSync(path.join(HERE, 'relink-book.js'), 'utf8'), look: fs.readFileSync(path.join(HERE, 'relink-look.js'), 'utf8'), steps: RELINKS.map((r) => ({ ...r, source: fs.readFileSync(path.join(HERE, r.file), 'utf8') })) });
 /* One script relinking what the given screens hold to its one exact match, a dry run unless `write`. `given`:
    { candidates, ids } the library's variables (relink.js), { styles } its text styles (relink-text.js), { official,
@@ -118,7 +121,7 @@ export const relinkSource = () => ({ prelude: screensPrelude(), book: fs.readFil
    finder named, by the script's own count */
 export function relinkScript({ only, given, rules = null, write = false, source = relinkSource() }) {
   const wanted = (r) => given[r.given] && (!rules || only.some((id) => (rules[id] || []).includes(r.rule)));
-  const steps = source.steps.filter(wanted), without = source.steps.filter((r) => !given[r.given]).map((r) => r.rule);
+  const steps = source.steps.filter(wanted), without = [...new Set(source.steps.filter((r) => !given[r.given]).map((r) => r.rule))], files = [...new Set(steps.map((r) => r.file))];
   return [
     ...source.prelude,
     `const write = ${write ? 'true' : 'false'}, ids = ${JSON.stringify(only)}, rules = ${JSON.stringify(rules && Object.fromEntries(only.map((id) => [id, rules[id] || []])))}, given = ${JSON.stringify(given)}, rows = [];`,
@@ -134,7 +137,9 @@ export function relinkScript({ only, given, rules = null, write = false, source 
     // (`turn`: a finder a step stopped waiting for may answer in a later step's turn, whose count it is not)
     'const finder = FCA.composedFrame; let named = null, turn = 0; FCA.composedFrame = async (...a) => { const mine = turn, r = await finder(...a); if (!named && mine === turn) named = r.findings; return r; };',
     `const steps = [], without = ${JSON.stringify(without)};`,
-    ...steps.map((r) => `steps.push({ rule: ${JSON.stringify(r.rule)}, list: ${JSON.stringify(r.rows)}, names: (f) => ${r.names}, run: ((L) => (s) => L.${r.call})((function () {\n${r.source}\n})()) });`),
+    // (each step's file once, whichever of its steps run)
+    ...files.map((file, i) => `const F${i} = (function () {\n${steps.find((r) => r.file === file).source}\n})();`),
+    ...steps.map((r) => `steps.push({ rule: ${JSON.stringify(r.rule)}, list: ${JSON.stringify(r.rows)}, names: (f) => ${r.names}, run: (s) => F${files.indexOf(r.file)}.${r.call} });`),
     // (a step that throws is that step's row, said; a screen not put back ends the run, each step it leaves said)
     'let halted = false; for (const id of ids) { const s = halted ? null : await figma.getNodeByIdAsync(id); for (const rule of without) if (!rules || rules[id].includes(rule)) rows.push({ rule, id, left: { key: rule + "|" + id, why: "not run: what it matches against was not given" } }); for (const step of steps) { if (rules && !rules[id].includes(step.rule)) continue;',
     'const key = step.rule + "|" + id; let r; named = null; turn++; if (halted) r = { id, left: { key, why: "not run: a screen could not be put back" } }; else if (!s) r = { id, left: { key, why: "no longer in the file" } }; else try { r = await step.run(s); } catch (e) { const why = String((e && e.message) || e); r = { id, screen: s.name, error: why, left: { key, why } }; }',

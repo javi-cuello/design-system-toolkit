@@ -167,7 +167,7 @@ function hostOf(node) {
 
 async function relinkForeign(screen, official, opts) {
   const write = !!(opts && opts.write), ms = (opts && opts.importMs) || 15000, key = "screen-foreign|" + screen.id;
-  const found = (await RELINK.finds(() => FCA.composedFrame(screen, [], { sources: (opts && opts.sources) || {} }))).filter((f) => f.kind === "foreign");
+  const found = (await RELINK.finds(() => FCA.composedFrame(screen, [], { sources: (opts && opts.sources) || {} }))).filter((f) => f.kind === "foreign" && f.what === "component");
   const end = {};
   let page = null, halted = null, any = false;
   return RELINK.account(screen, key, "swapped", found, async (book) => {
@@ -177,7 +177,6 @@ async function relinkForeign(screen, official, opts) {
     for (const f of [...found].reverse()) {
       const row = { key, layer: f.path, id: f.id, from: f.name, to: null };
       const offer = (why, more) => book.offer(f, { ...row, why, ...more });
-      if (f.what !== "component") { offer("a foreign variable or text style: not swapped by this step"); continue; }
       if (!halted && RELINK.over()) halted = RELINK.LATE;
       if (halted) { offer(halted); continue; }
       let node = null, main = null;

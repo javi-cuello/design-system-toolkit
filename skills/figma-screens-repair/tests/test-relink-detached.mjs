@@ -282,7 +282,7 @@ const btn = () => component('btn');
   const c = btn(), t = setUp([detached('1:2'), detached('1:3', 'gone')], [c]), run = (code) => new (Object.getPrototypeOf(async () => {}).constructor)('figma', code)(t.fig);
   const rules = relinkRules({ audited: [{ id: '1:1', candidates: [{ rule: 'screen-text' }, { rule: 'screen-foreign' }, { rule: 'screen-detached' }] }] });
   const r = await run(relinkScript({ only: ['1:1'], given: { comments: { ids: [] }, official: [listed(c)], sources: {}, styles: [] }, rules }));
-  ok('the script runs it first and counts it', r.rows.map((x) => x.rule).join() === 'screen-detached,screen-foreign,screen-text' && r.rows[0].found === 2 && r.rows[0].replaced.length === 1 && r.rows[0].offered.length === 1 && !r.short && r.rows.every((x) => !x.error), JSON.stringify(r));
+  ok('the script runs it first and counts it', r.rows.map((x) => x.rule).join() === 'screen-detached,screen-foreign,screen-foreign,screen-foreign,screen-text' && r.rows[0].found === 2 && r.rows[0].replaced.length === 1 && r.rows[0].offered.length === 1 && !r.short && r.rows.every((x) => !x.error), JSON.stringify(r));
 }
 {
   // (a set's key reaches the step: the REST lists joined by the set's node id)

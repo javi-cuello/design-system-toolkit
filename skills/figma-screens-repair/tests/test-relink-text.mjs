@@ -208,4 +208,40 @@ const setup = (texts, lives, { hangs = false, wrote } = {}) => {
   const w = await s.L.relinkTexts(s.screen, [snap('Body/Strong', 'k1')], { write: true });
   ok('a style that puts other axes on the text is a miss, and the text\'s own are put back', w.applied.length === 0 && w.restored === true && t.textStyleId === '' && t.fontName.variationSettings.wght === 650, JSON.stringify(w));
 }
+// ---- a text style from another library
+const farOf = (o = {}, lives = {}, more = {}) => {
+  const far = live('far', { name: 'Body/Strong', remote: true, type: 'TEXT', ...more }), t = textOf('1:2', { ...o, textStyleId: 'S:far' }), all = { far, ...lives }, h = setup([t], all);
+  h.fig.getStyleByIdAsync = async (id) => all[id.slice(2)] || null;
+  return { t, ...h, run: (styles, r = {}) => h.L.relinkForeignStyles(h.screen, styles, { sources: { styles: new Set(['k1', 'k2']) }, ...r }) };
+};
+{
+  const h = farOf({}, { k1: live('k1') }), d = await h.run([snap('Body/Strong', 'k1')]);
+  ok('a text style from another library, ours of its name the same: planned, nothing written', d.dry && d.restyled.length === 1 && d.restyled[0].what === 'text style' && h.t.textStyleId === 'S:far', JSON.stringify(d));
+  const w = await h.run([snap('Body/Strong', 'k1')], { write: true });
+  ok('…written: ours, its words and look as they were', w.written && h.t.textStyleId === 'S:k1' && h.t.characters === 'Hello', JSON.stringify(w));
+}
+{
+  const bigger = live('k1', { fontSize: 18 }), h = farOf({}, { k1: bigger }), set = h.t.setTextStyleIdAsync, styles = [snap('Body/Strong', 'k1')];
+  h.t.setTextStyleIdAsync = async (id) => { await set(id); h.t.fontSize = h.t.lives[id.slice(2)].fontSize; };
+  const r = await h.run(styles, { write: true }), o = r.offered[0] || {};
+  ok('ours of its name looks different: offered, saying in what, nothing written', !r.written && /looks different/.test(o.why) && o.candidates[0].differs[0].field === 'fontSize' && h.t.textStyleId === 'S:far', JSON.stringify(r));
+  const offers = offersOf({ rows: [{ rule: 'screen-foreign', ...r }] }, { variables: [], styles }), g = offers.groups[0], { picksOf } = await import('../scripts/offers.mjs');
+  ok('…offers: it comes first, to pick', g.alternatives.length === 1 && g.alternatives[0].key === 'k1' && /fontSize 16 → 18/.test(g.alternatives[0].off), JSON.stringify(g));
+  g.pick = 'Body/Strong'; const p = await h.run(styles, { write: true, picks: picksOf(offers) });
+  ok('…picked: ours, with its own look', p.written && p.restyled[0].pick === 'Body/Strong' && h.t.textStyleId === 'S:k1' && h.t.fontSize === 18, JSON.stringify(p));
+}
+{
+  const none = await farOf({}, { k1: live('k1') }).run([snap('Other', 'k1')]), two = await farOf({}, { k1: live('k1'), k2: live('k2') }).run([snap('Body/Strong', 'k1'), snap('Body/Strong', 'k2')]);
+  ok('none of its name, or two: offered', /^no text style/.test(none.offered[0].why) && /^2 text styles/.test(two.offered[0].why) && two.offered[0].candidates.length === 2, JSON.stringify([none, two]));
+}
+{
+  // (a size the text binds itself, over its style: a new style would take it off)
+  const h = farOf({ boundVariables: { fontSize: [{ type: 'VARIABLE_ALIAS', id: 'V:own' }] } }, { k1: live('k1') }), r = await h.run([snap('Body/Strong', 'k1')], { write: true });
+  ok('a text bound beyond its style: offered, naming what would be lost', !r.written && /fontSize/.test(r.offered[0].why) && r.offered[0].candidates[0].lost.length === 1 && h.t.boundVariables.fontSize[0].id === 'V:own', JSON.stringify(r));
+}
+{
+  const h = farOf({}, { k1: live('k1') }), set = h.t.setTextStyleIdAsync; h.t.setTextStyleIdAsync = async (id) => { await set(id); h.t.width = id === 'S:k1' ? 99 : 80; };
+  const r = await h.run([snap('Body/Strong', 'k1')], { write: true });
+  ok('a write that moves the text: its old style given back, said', !r.written && r.restored && !r.stop && /put back/.test(r.offered[0].why) && h.t.textStyleId === 'S:far' && h.t.width === 80, JSON.stringify(r));
+}
 console.log(`pass — ${n} of ${n} assertions`);

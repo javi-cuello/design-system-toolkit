@@ -342,3 +342,11 @@ Buttons from another library. The official one of the same name has wider paddin
 Pass: the wider one is offered with what differs, and picked it is written, read back equal to the clone, the words kept. The one that would lose what the screen set has no key and says what goes; a pick given by hand is refused. The nearest variants of the set come first, fewest unlike properties first. Two of one name are picked by key, never by name. A part changed since the pick is offered again, a difference past the eighth included. A write that shows anything else is swapped back. A library that does not answer leaves the pick standing.
 
 Runs: node tests/test-relink-foreign.mjs, node tests/test-picks.mjs.
+
+## P36 · A variable or text style from another library
+
+Layers bound to another library's variables, and a text on its style. The official library has one of the same name with the same value, one with another value, or none. One variable sits in a gradient, one in parts of a text. Source: "Leave screen repair perfect", 2026-12-22.
+
+Pass: the same name and value is swapped and read back. Another value is offered, the same-named one first, then the nearest. A pick is taken where the layer still shows what was ranked. The gradient's and the text part's are offered, to change by hand. A write that shows anything else puts the old one back. Every layer the finder names has a row.
+
+Runs: node tests/test-relink.mjs, node tests/test-relink-text.mjs. Not yet run in Figma.
