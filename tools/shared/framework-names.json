@@ -1,0 +1,19 @@
+{
+ "_note": "What each framework keeps for itself of the names a component's props may have, read by web-names.mjs clashOf. One entry per framework, each with the pages of its own documentation it is read from; `spelt`: the framework's own spelling of an HTML attribute; `content`: a reserved name that is the framework's own for a component's content, so a prop that is content may have it. Another framework is one more entry.",
+ "react": {
+  "label": "React",
+  "source": ["https://react.dev/reference/react-dom/components/common", "https://react.dev/learn/rendering-lists", "https://react.dev/reference/react/forwardRef"],
+  "date": "2026-12-22",
+  "reserved": ["key", "ref", "children", "dangerouslySetInnerHTML"],
+  "content": ["children"],
+  "spelt": { "className": "class", "htmlFor": "for" }
+ },
+ "kirby": {
+  "label": "Kirby",
+  "source": ["https://getkirby.com/docs/guide/templates/snippets", "https://getkirby.com/docs/guide/templates/php-api"],
+  "date": "2026-12-22",
+  "reserved": ["slot", "slots", "this", "kirby", "site", "pages", "page"],
+  "content": [],
+  "spelt": {}
+ }
+}
