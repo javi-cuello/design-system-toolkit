@@ -1,0 +1,33 @@
+#!/bin/sh
+# Reads the message of the commit being made against the files it holds, with the scans the land runs
+# (tools/toolkit-check/messages-check.sh): a trailer the files call for and the message lacks, a project's
+# name. Asked here, mending it is a retry; at the land it meant rewriting every commit on top
+# (report 1440b76f). Installed with the pre-push hook (core.hooksPath). Override: git commit --no-verify
+#
+# The scans read commits, so one is made of what git is about to commit, on no branch: git hands a hook the
+# index the commit is made from (a commit of named paths has its own), so no command is parsed for its files.
+# Limit: an amend's own files are what it changes and what it replaces, and git does not say a commit is one.
+# So a refusal stands only if the commit is refused read on top of HEAD and in HEAD's place; the land reads it whole.
+REPO=$(git rev-parse --show-toplevel) && GIT=$(git rev-parse --absolute-git-dir) || exit 0
+# commits made before and only replayed or joined: a merge, a cherry-pick, a revert, a rebase
+for f in MERGE_HEAD CHERRY_PICK_HEAD REVERT_HEAD rebase-merge rebase-apply; do [ -e "$GIT/$f" ] && exit 0; done
+# the tree the commit is made in, never the main checkout's (as pre-push); one with no scan has nothing to ask
+CHECK="$REPO/tools/toolkit-check/messages-check.sh"
+[ -f "$CHECK" ] || exit 0
+HEAD=$(git rev-parse -q --verify HEAD) || exit 0
+# the message as git will keep it: from an editor (git sets GIT_EDITOR to : where it opened none), without
+# the comments and the diff `commit -v` shows; from -m or -F as written, a line starting with # included
+if [ "$GIT_EDITOR" = : ]; then MSG=$(cat "$1"); else MSG=$(sed '/^. -* >8 -*$/,$d' "$1" | git stripspace --strip-comments); fi
+# a commit made to be folded into another is judged once folded: the land refuses it until it is
+case "$MSG" in 'fixup! '*|'squash! '*|'amend! '*) exit 0 ;; esac
+TREE=$(git write-tree) || { echo "commit-msg: the files of the commit could not be read; the land reads them" >&2; exit 0; }
+SAID=""
+for ON in "$HEAD" "$(git rev-parse -q --verify "$HEAD^")"; do
+  [ -n "$ON" ] || continue
+  MADE=$(printf '%s\n' "$MSG" | git commit-tree "$TREE" -p "$ON") || { echo "commit-msg: the message could not be read; the land reads it" >&2; exit 0; }
+  OUT=$(cd "$REPO" && sh "$CHECK" "$ON..$MADE" 2>&1); RC=$?
+  [ "$RC" = 1 ] || { [ -z "$OUT" ] || printf 'commit-msg: %s\n' "$OUT" >&2; exit 0; }
+  [ -n "$SAID" ] || SAID=$(printf '%s\n' "$OUT" | sed "s/$(printf %.7s "$MADE")[0-9a-f]* //")
+done
+printf 'commit-msg: not committed, %s\n' "$SAID" >&2
+exit 1

@@ -1,10 +1,12 @@
 #!/bin/sh
 # What the commit messages of a range say that no file check reads: messages-check.sh <git rev-list arguments…>
-# The one entry bin/check (before its cache), bin/land (tools/shared/land.mjs) and .githooks/pre-push call, so the
+# The one entry bin/check (before its cache), bin/land (tools/shared/land.mjs), .githooks/pre-push and .githooks/commit-msg (the commit being made) call, so the
 # scans cannot drift apart: a message naming a project (messages-named.sh), a trailer git does not read
 # (trailers-unread.mjs) a commit touching a toolkit interface file without its Knowledge: pages (knowledge-unread.mjs) and one touching a file resting on Figma or the browser without its facts (facts-unread.mjs). Exits 0 with nothing printed where the range is clean; 1 with each finding under its heading;
 # 2, saying why, where a scan could not run: a failure never reads as a clean range.
 HERE=$(cd "$(dirname "$0")" && pwd)
+# (a hook's GIT_DIR and the rest point every git at this repo: in a linked worktree each project would answer with its remote)
+unset $(git rev-parse --local-env-vars)
 NAMED=$(sh "$HERE/messages-named.sh" "$@") || { echo "the commit messages could not be read for project names" >&2; exit 2; }
 UNREAD=$(node "$HERE/trailers-unread.mjs" "$@") || { echo "the commit messages could not be read for their trailers" >&2; exit 2; }
 KB=$(node "$HERE/knowledge-unread.mjs" "$@") || { echo "the commit messages could not be read for their Knowledge: trailers" >&2; exit 2; }

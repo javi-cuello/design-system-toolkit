@@ -39,7 +39,7 @@ if [ "${SKIP_CHECKS:-0}" != 1 ] && [ "$sparse" != true ]; then
   echo
 fi
 
-# The toolkit's own push hook (.githooks/pre-push): a push runs bin/check.
+# The toolkit's own git hooks (.githooks): a push runs bin/check, a commit the message scans.
 [ "$sparse" = true ] || git -C "$repo" config core.hooksPath .githooks
 
 # The skills are Agent Skills, read from each agent's own folder: Claude Code ~/.claude/skills,

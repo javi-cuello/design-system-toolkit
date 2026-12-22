@@ -1,7 +1,8 @@
 #!/usr/bin/env node
-// node tools/toolkit-check/test-pre-push-names.mjs — the push hook refuses a commit whose message names a
+// node tools/toolkit-check/test-pre-push-names.mjs — the toolkit's git hooks on commit messages. The push hook refuses a commit whose message names a
 // project, and lets a clean one, a deleted branch and a machine with no projects through. Its message
-// scan runs alone: the hook cut before its bin/check, on a stub project and a throwaway repo.
+// scan runs alone: the hook cut before its bin/check, on a stub project and a throwaway repo. The commit hook
+// (.githooks/commit-msg) asks the same scans of the commit being made.
 import assert from 'node:assert/strict';
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync, symlinkSync } from 'node:fs';
 import { execFileSync, spawnSync } from 'node:child_process';
@@ -65,6 +66,88 @@ try {
   ok('…a branch begun before the scan landed is warned, with how to name pages from now on', r.status === 0 && /began before the toolkit's Knowledge: scan landed[\s\S]*from now on/.test(r.stderr), r.stdout + r.stderr);
   git('update-ref', '-d', 'refs/remotes/origin/main');
   git('reset', '-q', '--hard', clean);
+  { // .githooks/commit-msg asks the same scans of the commit being made, from the index git makes it from (report 1440b76f)
+    const cm = join(tmp, 'cm'), W = 'tools/component-contract/rest-read.mjs', P = 'tools/shared/plain.mjs';
+    const put = (rel, text) => { mkdirSync(join(cm, rel, '..'), { recursive: true }); writeFileSync(join(cm, rel), text); };
+    mkdirSync(cm);
+    const env = { ...process.env, TOOLKIT_PROJECTS_ROOT: join(tmp, 'projects') };
+    const cg = (...a) => execFileSync('git', ['-C', cm, ...a], { encoding: 'utf8', env, stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+    const commit = (m, ...a) => { const before = cg('rev-parse', 'HEAD'), c = spawnSync('git', ['-C', cm, 'commit', '-q', '-F', '-', ...a], { encoding: 'utf8', input: m, env }); return { made: cg('rev-parse', 'HEAD') !== before, said: c.stderr + c.stdout }; };
+    cg('init', '-q', '-b', 'main'); cg('config', 'user.email', 't@example.com'); cg('config', 'user.name', 't');
+    put('tools/toolkit-check/messages-check.sh', `#!/bin/sh\nexec sh '${join(ROOT, 'tools/toolkit-check/messages-check.sh')}' "$@"\n`);
+    // (what the scans look for as their own start: a commit made before they landed is let through)
+    for (const f of ['facts-unread.mjs', 'knowledge-unread.mjs', 'trailers-unread.mjs']) put(`tools/toolkit-check/${f}`, '//\n');
+    put(W, '1\n'); put(P, '1\n'); cg('add', '.'); cg('commit', '-q', '-m', 'start');
+    cg('config', 'core.hooksPath', join(ROOT, '.githooks'));
+    put(W, '2\n'); put(P, '2\n'); cg('add', '.');
+    let c = commit('a change\n', '--', P);
+    ok('commit-msg: a commit of one path is judged by that path, not by what else is staged', c.made, c.said);
+    c = commit('a change\n');
+    ok('…a file resting on Figma with no Figma-facts: trailer is not committed, by the trailer it lacks', !c.made && /not committed[\s\S]*Figma-facts/.test(c.said), c.said);
+    c = commit('a change\n\nFigma-facts: none — a rename only\n');
+    ok('…and with it is', c.made, c.said);
+    put(W, '3\n');
+    c = commit('a change\n', '-a');
+    ok('…-a is judged by what it takes', !c.made && /Figma-facts/.test(c.said), c.said);
+    cg('checkout', '-q', '--', '.'); cg('mv', W, 'tools/moved.mjs');
+    c = commit('a move\n');
+    ok('…a file moved away is judged as the land judges it, by its old path', !c.made && /Figma-facts/.test(c.said), c.said);
+    cg('reset', '-q', '--hard'); put(P, '4\n');
+    c = commit("found on acmeweb's page\n", '-a');
+    ok('…a message naming a project is not committed', !c.made && /name a project/.test(c.said), c.said);
+    // the message is read as git will keep it
+    cg('reset', '-q', '--hard'); put(W, '4\n');
+    c = commit('#12 a fix\n\nFigma-facts: none — a rename only\n', '-a');
+    ok('…a subject starting with # and given by hand is kept, so its trailer is read', c.made, c.said);
+    const typed = (text, ...a) => { const ed = join(tmp, 'ed.sh'); writeFileSync(ed, `#!/bin/sh\n{ printf '%s\\n' '${text}'; cat "$1"; } > "$1.n" && mv "$1.n" "$1"\n`, { mode: 0o755 });
+      const before = cg('rev-parse', 'HEAD'), e = spawnSync('git', ['-C', cm, 'commit', ...a], { encoding: 'utf8', env: { ...env, GIT_EDITOR: `sh '${ed}'` } }); return { made: cg('rev-parse', 'HEAD') !== before, said: e.stderr + e.stdout }; };
+    put(W, 'acmeweb\n');
+    c = typed('a fix\n\nFigma-facts: none — a rename only', '-a', '-v');
+    ok('…typed in an editor over the diff commit -v shows, its comments and diff are not the message', c.made, c.said);
+    put(W, '4b\n'); c = typed('a fix', '-a');
+    ok('…and one typed without its trailer is refused', !c.made && /Figma-facts/.test(c.said), c.said);
+    c = commit('fixup! a fix\n', '-a');
+    ok('…a fixup is judged once folded', c.made, c.said);
+    put(W, '4\n'); put(P, '4c\n'); cg('commit', '-q', '--no-verify', '-a', '-m', 'made without'); cg('checkout', '-q', 'HEAD~1', '--', W);
+    c = commit('a move back\n', '--amend');
+    ok('…an amend that takes the file out again is judged by what is left', c.made, c.said);
+    // in a linked worktree git points every git at the toolkit: a project's own remote is still its own
+    const linked = join(tmp, 'linked'); cg('worktree', 'add', '-q', linked, '-b', 'linked');
+    writeFileSync(join(linked, P), 'x\n'); cg('remote', 'add', 'origin', 'https://github.com/toolmaker/sparekit.git');
+    c = spawnSync('git', ['-C', linked, 'commit', '-q', '-a', '-F', '-'], { encoding: 'utf8', input: 'a sparekit fix\n', env });
+    ok('…in a linked worktree a project is never named by the toolkit\'s own remote', c.status === 0, c.stderr + c.stdout);
+    cg('remote', 'remove', 'origin'); cg('worktree', 'remove', '--force', linked);
+    // a commit made before is replayed as it is: the land judges it
+    cg('reset', '-q', '--hard'); cg('checkout', '-q', '-b', 'side'); put(W, '5\n'); cg('commit', '-q', '--no-verify', '-a', '-m', 'made before');
+    const side = cg('rev-parse', 'HEAD');
+    cg('checkout', '-q', 'main'); put(P, '5\n'); cg('commit', '-q', '-a', '-m', 'main moves');
+    cg('cherry-pick', side); ok('…a cherry-pick is let through', cg('log', '-1', '--format=%s') === 'made before');
+    cg('reset', '-q', '--hard', 'HEAD~1'); cg('merge', '-q', '--no-edit', 'side'); ok('…a merge is let through', cg('log', '-1', '--format=%P').includes(' '));
+    cg('reset', '-q', '--hard', 'HEAD~1'); cg('rebase', '-q', 'side'); cg('checkout', '-q', 'side'); cg('rebase', '-q', '--force-rebase', 'main~1~1'); ok('…and a rebase', cg('log', '--format=%s').includes('made before'));
+    // …with a conflict mended by hand too, where git asks the hook
+    cg('checkout', '-q', '-f', 'main'); cg('checkout', '-q', '-b', 'theirs'); put(W, 'theirs\n'); cg('commit', '-q', '--no-verify', '-a', '-m', 'theirs');
+    cg('checkout', '-q', 'main'); put(W, 'ours\n'); cg('commit', '-q', '--no-verify', '-a', '-m', 'ours');
+    for (const [what, verb] of [['cherry-pick', ['cherry-pick', 'theirs']], ['merge', ['merge', 'theirs']], ['revert', ['revert', '--no-edit', 'theirs']], ['rebase', ['rebase', 'theirs']]]) {
+      const start = cg('rev-parse', 'HEAD'), v = spawnSync('git', ['-C', cm, ...verb], { encoding: 'utf8', env });
+      assert.ok(v.status !== 0 && /^(UU|DU|UD|AA)/m.test(cg('status', '--porcelain')), `${what} meets a conflict: ${v.stderr}${v.stdout}`);
+      put(W, `mended ${what}\n`); cg('add', '-A');
+      c = commit('made before\n'); ok(`…a ${what} whose conflict was mended is let through`, c.made, c.said);
+      spawnSync('git', ['-C', cm, what, '--quit'], { env }); cg('checkout', '-q', '-f', 'main'); if (what !== 'rebase') cg('reset', '-q', '--hard', start);
+    }
+    { // a repo with no commit yet has nothing to be read against, and a tree with no scan nothing to ask
+      const first = join(tmp, 'first'); mkdirSync(join(first, 'tools/toolkit-check'), { recursive: true });
+      writeFileSync(join(first, 'tools/toolkit-check/messages-check.sh'), '#!/bin/sh\nexit 1\n');
+      const sh = (line) => spawnSync('sh', ['-c', line], { cwd: first, encoding: 'utf8', env });
+      const f = sh(`git init -q && git config user.email t@example.com && git config user.name t && git config core.hooksPath '${join(ROOT, '.githooks')}' && git add . && git commit -q -m first`);
+      ok('…a first commit is made', f.status === 0 && !f.stderr, f.stderr + f.stdout);
+      const g = sh('git rm -q -r tools && echo 1 > a && git add a && git commit -q -m none');
+      ok('…and one in a tree that holds no scan', g.status === 0 && !g.stderr, g.stderr);
+    }
+    // a tree with no scan of its own, or one that cannot run, never stops a commit: the land still reads it
+    put('tools/toolkit-check/messages-check.sh', '#!/bin/sh\necho broken >&2\nexit 2\n'); put(W, '6\n');
+    c = commit('a change\n', '-a');
+    ok('…a scan that cannot run is said and the commit made', c.made && /commit-msg: broken/.test(c.said), c.said);
+  }
   { // trailers-unread.mjs compares by key and value: the forms git reads pass, a body line starting with a key is refused
     const tr = join(tmp, 'tr'); mkdirSync(tr);
     const tg = (...a) => execFileSync('git', ['-C', tr, ...a], { encoding: 'utf8' }).trim();
