@@ -714,9 +714,16 @@ ok('combinations too many to list are said to be unlisted, never left to read as
   const fieldIn = (figma) => { const { gaps } = unclipped([figma], { open: false }); return gaps.length === 1 ? (/the walk lists (.*?) overridden/.exec(gaps[0]) || [])[1] : gaps.length; };
   // covers derive: instance-overrides nested-instance
   ok('…so is every other field that styles the part, Figma\'s own spelling of a top border\'s weight among them, and one Figma adds and no table knows, by its own name; its size, its words and its name are none',
-    JSON.stringify(['stokeTopWeight', 'strokeMiterLimit', 'itemSpacing', 'paddingLeft', 'minWidth', 'someNewField', 'toString', 'width', 'characters', 'name', 'locked'].map(fieldIn))
-      === JSON.stringify(['border.width', 'border.join', 'layout', 'layout.padding, padding', 'minWidth', 'someNewField', 'toString', 0, 0, 0, 0]),
-    JSON.stringify(['stokeTopWeight', 'strokeMiterLimit', 'itemSpacing', 'paddingLeft', 'minWidth', 'someNewField', 'toString', 'width', 'characters', 'name', 'locked'].map(fieldIn)));
+    JSON.stringify(['stokeTopWeight', 'strokeMiterLimit', 'itemSpacing', 'paddingLeft', 'minWidth', 'someNewField', 'toString', 'explicitVariableModes', 'width', 'characters', 'name', 'locked'].map(fieldIn))
+      === JSON.stringify(['border.width', 'border.join', 'layout', 'layout.padding, padding', 'minWidth', 'someNewField', 'toString', 'modes', 0, 0, 0, 0]),
+    JSON.stringify(['stokeTopWeight', 'strokeMiterLimit', 'itemSpacing', 'paddingLeft', 'minWidth', 'someNewField', 'toString', 'explicitVariableModes', 'width', 'characters', 'name', 'locked'].map(fieldIn)));
+  // (a mode the held component sets on its icon, the swapped-in one walked in place with it too: compared with what the
+  // swap was taken to carry, it read as the component's own and went unsaid)
+  const tuned = (() => { const [v] = trail.variants, [icon] = v.children, modes = { Palette: 'Blue' }, r = row('Text/muted');
+    Object.assign(r.variants[0].children[0].children[0], { modes });
+    return derive(r, ['Trail', 'More', 'Arrow'], { mains: mainsFrom({ Trail: { ...trail, variants: [{ ...v, children: [{ ...icon, overrides: ['fills', 'explicitVariableModes'], modes }] }] }, More: more }) }).anatomy['trail/icon']; })();
+  // covers derive: instance-overrides nested-instance
+  ok('…and a mode set on the icon a swap puts in is stated from its own walk, though the swapped-out one had it too', !!tuned && !!tuned.modes, JSON.stringify(tuned));
   // (every field Figma can list as overridden, held to the plugin typings where a checkout installs them)
   const home = path.dirname(fileURLToPath(import.meta.url)), git = spawnSync('git', ['-C', home, 'rev-parse', '--git-common-dir'], { encoding: 'utf8' }).stdout.trim();
   const typings = [path.resolve(home, '..', '..'), ...(git ? [path.dirname(path.resolve(home, git))] : [])]

@@ -3,9 +3,11 @@
 import assert from 'node:assert/strict';
 import { parseColour as rgba } from './values.mjs';
 import { createRequire as __cr } from 'node:module';
-import { gotTokenOf, wholeVars, judge, expected, combinations, argsFor, group, where, compareProps, frameworkProps, draftEntry, joinProp, suspectMappings, tokenWords, cssShadows, shadowKey, compareTokens, readApi, elementIn, winning, invisibleBorder, storyKey, componentKey, insideAudited, contractEntry, varChain, valueJoin, findStory, effectiveProps, exceptionsUnsaid, engineFiles } from './external.mjs';
+import { gotTokenOf, wholeVars, judge, expected, combinations, argsFor, group, where, compareProps, frameworkProps, draftEntry, joinProp, suspectMappings, tokenWords, cssShadows, shadowKey, compareTokens, readApi, elementIn, tokenSides, winning, invisibleBorder, storyKey, componentKey, insideAudited, contractEntry, varChain, valueJoin, findStory, effectiveProps, exceptionsUnsaid, engineFiles } from './external.mjs';
 
-import { readFileSync } from 'node:fs';
+import { readFileSync, mkdtempSync, writeFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import { fieldsFor } from './pair.mjs';
 import { createRequire } from 'node:module';
 // what a library on the framework these fixtures are written in is given (audit-defaults codeProps, then frameworks): no MUI fact lives in the code
@@ -31,6 +33,25 @@ ok('numbers are the same within half a pixel', judge(18.4, 18) === 'same' && jud
 
 const value = (t) => ({ 'S/12': 12, 'C/red': '#c40d22', 'Stroke/1': 1, 'C/soft': 'rgb(0 0 0 / 0.1)' }[t] ?? t);
 const style = () => ({ size: 16, lineHeight: 1.15, weight: 'Medium', letterSpacing: -0.01 });
+// (2026-12-22: read by name alone, a name two collections hold gave the first one's value)
+ok('a name two collections hold is read in the one its element records', (() => {
+  const { valueOf } = __cr(import.meta.url)('../snapshot/tokens.cjs');
+  const snap = { collections: { A: { modes: ['V'], values: { V: { 'C/x': '#111111', 'S/x': 4 } } }, B: { modes: ['V'], values: { V: { 'C/x': '#222222', 'S/x': 8 } } } } };
+  const r = expected({ kind: 'container', background: 'C/x', radius: 'S/x', minWidth: 'S/x', collections: { 'C/x': 'B', 'S/x': 'B' } }, ['background', 'radius', 'size'], (t, from) => valueOf(snap, t, 'V', from) ?? t, () => null);
+  return r.background.want.color === '#222222' && r.radius.want === 8 && r['min-width'].want === 8;
+})());
+
+{
+  const { valueOf } = __cr(import.meta.url)('../snapshot/tokens.cjs');
+  const dir = mkdtempSync(path.join(tmpdir(), 'sides-'));
+  writeFileSync(path.join(dir, 't.mjs'), "export const tree = { light: { x: '#222222' } }; export const sizes = { s: 4 };");
+  const snap = { collections: { Old: { modes: ['Light'], values: { Light: { 'C/x': '#111111' } } }, Semantic: { modes: ['Light'], values: { Light: { 'C/x': '#222222' } } },
+    Prim: { modes: ['V'], values: { V: { 'Size/s': 4 } } }, Late: { modes: ['V'], values: { V: { 'Size/s': 9 } } } } };
+  const { ours } = await tokenSides(snap, dir, { colours: { collection: 'Semantic', file: 't.mjs', export: 'tree' }, sizes: { Size: { file: 't.mjs', export: 'sizes', as: 'size' } } }, valueOf);
+  rmSync(dir, { recursive: true });
+  ok('the token comparison reads a name two collections hold in the collection it is comparing', JSON.stringify(ours.map((o) => o.value)) === JSON.stringify(['#222222', 4]));
+}
+
 const e = expected({ kind: 'container', background: 'C/red', layout: { padding: { top: 'S/12', end: 'S/12', bottom: 'S/12', start: 'S/12' } }, border: { color: 'C/soft', width: ['Stroke/1'] } }, ['background', 'padding', 'border'], value, style);
 const t = expected({ kind: 'text', color: 'C/red', typography: 'Label/md' }, ['color', 'typography'], value, style);
 ok('what the contract says an element should measure, each value with the token it came from',

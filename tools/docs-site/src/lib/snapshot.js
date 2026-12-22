@@ -104,7 +104,9 @@ const collectionVariables = (collection) => [...(byCollection.get(collection) ||
 // owner of "a token's value by name and mode", written after three readers
 // had each written their own. This was the fourth, and the one that matched
 // the mode by exact name: against a file spelling its mode `Dark`, a caller
-// passing `dark` got the FIRST mode's value and no error.
+// passing `dark` got the FIRST mode's value and no error. A name several
+// collections hold with different values stays the name: a paint style's stop
+// records no collection, and one picked for it could be the wrong colour.
 export const resolve = (nameOrValue, mode) => {
   const found = tokens.valueOf(snapshot, nameOrValue, mode);
   return found === undefined ? nameOrValue : found;

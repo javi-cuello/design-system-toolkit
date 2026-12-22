@@ -85,7 +85,9 @@ export function judge(want, got, under) {
 export function expected(element, fields, value, textStyle, effectOf = () => null) {
   if (!element) return {};
   const out = {};
-  const tok = (t) => ({ token: typeof t === 'string' ? t : null, v: value(t) });
+  // (each name read in the collection the element records it bound in, where several hold it)
+  const read = (t) => value(t, typeof t === 'string' ? (element.collections || {})[t] : undefined);
+  const tok = (t) => ({ token: typeof t === 'string' ? t : null, v: read(t) });
   for (const f of fields) {
     if (f === 'background') { const t = tok(element.background); out.background = { want: { color: element.background == null ? 'rgb(0 0 0 / 0)' : t.v }, token: t.token }; }
     if (f === 'color') { const src = element.kind === 'graphic' ? element.background : element.color; const t = tok(src); out.color = { want: { color: t.v }, token: t.token }; }
@@ -108,7 +110,7 @@ export function expected(element, fields, value, textStyle, effectOf = () => nul
     }
     // a shadow: the effect style's layers, as the key both sides are compared by (what they draw)
     if (f === 'shadow' && element.shadow) { const fx = effectOf(element.shadow); if (fx) out.shadow = { want: shadowKey(shadowOrder((fx.layers || []).filter((l) => /SHADOW/.test(l.type))).map((l) => ({ inset: l.type === 'INNER_SHADOW', x: l.x, y: l.y, blur: l.blur, spread: l.spread, color: l.color }))), token: element.shadow }; }
-    if (f === 'size') { if (element.minWidth != null) out['min-width'] = { want: value(element.minWidth), token: null }; if (element.minHeight != null) out['min-height'] = { want: value(element.minHeight), token: null }; }
+    if (f === 'size') { if (element.minWidth != null) out['min-width'] = { want: read(element.minWidth), token: null }; if (element.minHeight != null) out['min-height'] = { want: read(element.minHeight), token: null }; }
   }
   return out;
 }
@@ -1479,7 +1481,7 @@ export async function openLibrary(label, { rebuild = false } = {}) {
   // files, and the framework's root-class pattern (audit-defaults frameworks), where the library names one
   const map = { components, mode: P.tiers[0], tokens: P.tokens, ...(lib.frameworkProfile.instance && { rootClass: lib.frameworkProfile.instance }) };
   const tokens = project.snapshot;
-  const value = (t) => (typeof t === 'string' ? valueOf(tokens, t, map.mode) ?? t : t);
+  const value = (t, from) => (typeof t === 'string' ? valueOf(tokens, t, map.mode, from) ?? t : t);
   const textStyle = (name) => (tokens.textStyles || []).find((s) => s.name === name);
   const effectOf = (name) => (tokens.effects || []).find((e) => e.name === name);
   const out = project.storybookOut;

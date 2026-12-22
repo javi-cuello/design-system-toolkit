@@ -310,11 +310,12 @@ function resolver(snapshot, tier, typeTier, modes = null, collections = null) {
   // (a layer's own modes, recorded by the walk on it or an ancestor, win for the collection each names; the window's
   // tier for every other: a Mobile section's spacing resolves at Mobile on any screen, report ba6b626b)
   // (`collections`: the one a layer's token is bound in, where the walk recorded that several hold its name)
-  const token = (name, mode = tier) => readToken(snapshot, name, modes ? { ...modes, default: mode } : mode, collections && Object.hasOwn(collections, name) ? collections[name] : undefined);
-  const colour = (name) => {
+  // (`from`: a style's binding names its variable's collection itself, which the layer's record does not speak for)
+  const token = (name, mode = tier, from = collections && Object.hasOwn(collections, name) ? collections[name] : undefined) => readToken(snapshot, name, modes ? { ...modes, default: mode } : mode, from);
+  const colour = (name, from) => {
     const literal = parseColour(name);
     if (literal) return { value: css(literal) };
-    const { value: v, unread } = token(name);
+    const { value: v, unread } = token(name, tier, from);
     const c = typeof v === 'string' ? parseColour(v) : null;
     return c ? { value: css(c) } : { unresolved: unread || String(name) };
   };
@@ -711,7 +712,7 @@ export function assertionsFor(at, ctx) {
       // a blur is a filter, not a shadow: said, not dropped
       for (const l of style.layers.filter((x) => !/SHADOW/.test(x.type))) out.push({ kind: 'unresolved', prop: l.type === 'BACKGROUND_BLUR' ? 'backdrop-filter' : 'filter', expected: null, from: `a ${l.type} in effect style ${effect}, which no rule translates` });
       for (const l of shadowOrder(style.layers.filter((x) => /SHADOW/.test(x.type)))) {
-        const c = l.bound && l.bound.color ? V.colour(l.bound.color.name) : V.colour(l.color);
+        const c = l.bound && l.bound.color ? V.colour(l.bound.color.name, l.bound.color.collection) : V.colour(l.color);
         if (c.unresolved !== undefined) { shadowUnresolved = shadowUnresolved || c; continue; }
         shadowLayers.push(`${l.type === 'INNER_SHADOW' ? 'inset ' : ''}${l.x}px ${l.y}px ${l.blur}px ${l.spread}px ${c.value}`);
       }
@@ -751,7 +752,7 @@ export function assertionsFor(at, ctx) {
       const via = (key, fallback) => {
         const b = style.bound && style.bound[key];
         if (!b) return { value: fallback };
-        const { value: v, unread } = V.token(b.name, V.typeTier);
+        const { value: v, unread } = V.token(b.name, V.typeTier, b.collection);
         return v === undefined ? { unresolved: unread || b.name } : { value: v };
       };
       const family = via('fontFamily', style.family);

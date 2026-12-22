@@ -630,6 +630,16 @@ ok('a token two collections hold is read in the one the layer binds it from, and
   return bg({ 'Colour/Text/inverse': 'other' })['background-color'] === 'rgba(0, 0, 255, 1)' && bg({ 'Colour/Text/inverse': 'c' })['background-color'] === 'rgba(18, 18, 18, 1)'
     && /^unresolved: Colour\/Text\/inverse, which c and other each hold/.test(bg()['background-color']) && bg()['padding-top'] === '12px';
 })());
+// covers parity: bound-text-fields
+ok('a style\'s binding is read in the collection it names itself, whatever the layer records for that name: a text style\'s size, an effect style\'s colour', (() => {
+  const snap = { ...SNAPSHOT, collections: { ...SNAPSHOT.collections, other: { modes: ['Value'], values: { Value: { 'Body/md/size': 20, 'Colour/Text/inverse': '#0000ff' } } } },
+    textStyles: [{ name: 'Own', family: 'Inter', weight: 'Regular', size: 16, lineHeight: 1.5, letterSpacing: 0, bound: { fontSize: { name: 'Body/md/size', collection: 'type' } } }],
+    effects: [{ name: 'Own', layers: [{ type: 'DROP_SHADOW', x: 0, y: 2, blur: 8, spread: 0, color: 'rgb(1 1 1 / 1)', bound: { color: { name: 'Colour/Text/inverse', collection: 'other' } } }] }] };
+  const text = (collections) => of({ name: 'B', type: 'TEXT', w: 1, h: 1, sizing: 'HUG/HUG', textStyle: 'Own', ...(collections && { collections }) }, { snapshot: snap, typeTier: 'mobile' });
+  const shadow = (collections) => of(F({ effect: 'Own', ...(collections && { collections }) }), { snapshot: snap })['box-shadow'];
+  return [undefined, { 'Body/md/size': 'other' }].every((c) => text(c)['font-size'] === '14px' && text(c)['line-height'] === '21px')
+    && [undefined, { 'Colour/Text/inverse': 'c' }].every((c) => /0, 0, 255/.test(shadow(c)));
+})());
 // covers probe: backdrop-filter
 ok('a background blur is unresolved on backdrop-filter, said, never a box-shadow', (() => {
   const snap = { ...SNAPSHOT, effects: [...SNAPSHOT.effects, { name: 'Blur/back', layers: [{ type: 'BACKGROUND_BLUR', radius: 8 }] }] };
