@@ -339,7 +339,7 @@ Runs: node tests/test-picks.mjs, test-relink-detached.mjs and test-relink-foreig
 
 Buttons from another library. The official one of the same name has wider padding, or lacks a property the screen set, or exists only in another size, or twice under one name. Source: "Leave screen repair perfect", 2026-12-22.
 
-Pass: the wider one is offered with what differs, and picked it is written, read back equal to the clone, the words kept. The one that would lose what the screen set has no key and says what goes; a pick given by hand is refused. The nearest variants of the set come first, fewest unlike properties first. Two of one name are picked by key, never by name. A part changed since the pick is offered again, a difference past the eighth included. A write that shows anything else is swapped back. A library that does not answer leaves the pick standing.
+Pass: the wider one is offered with what differs, and picked it is written, read back equal to the clone, the words kept. The one that would lose what the screen set has no key and says what goes; a pick given by hand is refused. The nearest variants of the set come first, fewest unlike properties first. Two of one name are picked by key, never by name. A part changed since the pick is offered again, a difference past the eighth included. A write that shows anything else is swapped back. A library that does not answer leaves the pick standing. The words of a part with one text property go to the other's one, whatever each calls it; with two, none is guessed. A width that hugs those words is no loss.
 
 Runs: node tests/test-relink-foreign.mjs, node tests/test-picks.mjs.
 
@@ -349,15 +349,15 @@ Layers bound to another library's variables, and a text on its style. The offici
 
 Pass: the same name and value is swapped and read back. Another value is offered, the same-named one first, then the nearest. A pick is taken where the layer still shows what was ranked, an opacity among them. The gradient's and the text part's are offered, to change by hand. A write that shows anything else puts the old one back. Every layer the finder names has a row.
 
-Runs: node tests/test-relink.mjs, node tests/test-relink-text.mjs. Not yet run in Figma.
+Runs: node tests/test-relink.mjs, node tests/test-relink-text.mjs. Run in Figma on the drawn case file, 2026-12-22: two numbers swapped, a colour and a text style picked.
 
 ## P37 · Screens moved to another library
 
 A file whose screens use one library is moved to another with `--to-library`. Some parts, variables and styles show the same there, some differ under the same name, two share a name, and one has no match. Source: the ruling of 2026-12-13, `--to-library` as part of the repair.
 
-Pass: every audited screen is looked at, one with no finding included. A difference with one official match of its name comes back already picked, and says it was filled in. Two of one name, a near variant and a refused answer are left to the person. A "keep" stands. Tokens of another library, a second `--library` and a missing key are refused before anything runs.
+Pass: every audited screen is looked at, one with no finding included. A difference with one official match of its name comes back already picked, and says it was filled in. Two of one name, a near variant and a refused answer are left to the person. A "keep" stands. Variables Figma will not list for the plan are known from the tokens given. Tokens of another library, a second `--library` and a missing key are refused before anything runs.
 
-Runs: node tests/test-offers.mjs, node tests/test-picks.mjs. Not yet run in Figma.
+Runs: node tests/test-offers.mjs, node tests/test-picks.mjs. Run in Figma on the drawn case file, 2026-12-22, a part of another library's among them.
 
 ## P38 · A detached frame that differs, picked
 
@@ -365,7 +365,7 @@ Frames detached from the official button. One has another colour, one has words 
 
 Pass: the recoloured one is offered with its difference. Picked, it is planned in the dry run, then replaced, its words kept. The ones that would lose words or a layer have no key and say what goes; a pick given by hand is refused. A set's variants come with the fewest differences first, and each can be picked by its key. A frame changed since the pick is offered again. A write that shows anything else is undone, the frame back in its place. A library that does not answer leaves the pick standing. A wider component in an auto-layout parent may move, and is no miss.
 
-Runs: node tests/test-relink-detached.mjs, node tests/test-relink-foreign.mjs, node tests/test-offers.mjs, node tests/test-picks.mjs. Not yet run in Figma.
+Runs: node tests/test-relink-detached.mjs, node tests/test-relink-foreign.mjs, node tests/test-offers.mjs, node tests/test-picks.mjs. Run in Figma on the drawn case file, 2026-12-22: one picked and replaced, one that would lose a layer offered with no key.
 
 ## P39 · The go held to the dry run's list
 
@@ -373,4 +373,4 @@ A dry run plans one relink. Before the write, the library gains a variable that 
 
 Pass: `--write` without `--approved`, or with a repair's dry run, is refused. The write makes the listed relink and offers the two new matches, "not in the dry run the go was given on". A screen the dry run never listed is left alone. Both frames in the card are replaced. The pick not reached says to run again. Where a row has more than eight differences, a layer that would go is said first, moves and sizes last.
 
-Runs: node tests/test-picks.mjs, node tests/test-relink.mjs, node tests/test-relink-text.mjs, node tests/test-relink-foreign.mjs, node tests/test-relink-detached.mjs. Not yet run in Figma.
+Runs: node tests/test-picks.mjs, node tests/test-relink.mjs, node tests/test-relink-text.mjs, node tests/test-relink-foreign.mjs, node tests/test-relink-detached.mjs. Run in Figma, 2026-12-22: the write without a dry run refused, the listed one made.

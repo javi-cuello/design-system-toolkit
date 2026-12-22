@@ -8,7 +8,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as FAKE from '../../../tools/shared/fake-clone.mjs';
 import { offersOf, picksOf } from '../scripts/offers.mjs';
-import { approvedRelinks, moveRules, relinkScript, tokensOf } from '../scripts/session.mjs';
+import { approvedRelinks, foreignGiven, moveRules, relinkScript, tokensOf } from '../scripts/session.mjs';
 
 let n = 0; const ok = (name, cond, why = '') => { n++; assert.ok(cond, name + (why ? '\n' + JSON.stringify(why) : '')); };
 const F = FAKE.L, run = (fig, code) => new (Object.getPrototypeOf(async () => {}).constructor)('figma', code)(fig);
@@ -169,6 +169,8 @@ const answered = async (value, text) => { const o = await offers(); for (const g
   ok('tokens of another library are refused', /another library's/.test(tokensOf(own, got({ variables: ['x'], styles: ['y'] })) || ''));
   ok('…its own are taken, one kind in common being enough', tokensOf(own, got({ variables: ['v1'], styles: ['y'] })) === null);
   ok('…and nothing is claimed of a kind not read, or not published', tokensOf(own, got({ variables: ['x'], unread: [{ kind: 'variables' }] })) === null);
+  const unread = { ...got({ unread: [{ kind: 'variables' }] }), components: [], named: [] };
+  ok('variables Figma lists on no plan below Enterprise are known from the tokens of the library moved to', JSON.stringify(foreignGiven(unread, ['v1']).sources.variables) === '["v1"]' && !('variables' in foreignGiven(unread).sources) && foreignGiven({ ...unread, variables: ['v2'], unread: [] }, ['v1']).sources.variables[0] === 'v2');
   const w = world(), said = await run(w.fig, relinkScript({ only: ['1:1'], given: { candidates, styles, to: 'L' } }));
   ok('the run says the library it moves to, for the ranking after it', said.to === 'L' && offersOf(said, { variables: candidates, styles }).to === 'L', said);
   const cmd = (...a) => spawnSync(process.execPath, [fileURLToPath(new URL('../scripts/session.mjs', import.meta.url)), '--screen', '1:1', ...a], { encoding: 'utf8' });

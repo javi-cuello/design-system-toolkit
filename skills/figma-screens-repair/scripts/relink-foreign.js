@@ -60,6 +60,7 @@ function placesOf(root) {
   go(root, "", false, false);
   return { ids, at };
 }
+const HUGS = { width: "layoutSizingHorizontal", height: "layoutSizingVertical" };
 const text = (v) => (v === undefined ? undefined : JSON.stringify(v));
 // (one thing a layer holds, as text to compare: a property by its base name, a binding, a slot's content layer by layer,
 // a component, or a field. Throws where it cannot be read)
@@ -78,6 +79,9 @@ function heldBy(l, what, name, mains) {
 async function setOn(node, main) {
   const here = placesOf(node), there = placesOf(main), mains = await mainsIn(node), own = await mainsIn(main), set = new Map();
   const add = (l, what, name) => {
+    // (a side that hugs its content is not a size the screen set, though Figma lists it as one once the words change:
+    // figma-fact:hug-size-listed-as-override. The look after the swap still names the new size)
+    if (what === "field" && HUGS[name] && l.node[HUGS[name]] === "HUG") return null;
     let v, was; const plain = there.at.get(l.path);
     try { v = heldBy(l, what, name, mains); } catch (e) { return what === "field" && !l.shut && COMPARED.includes(name) ? null : said(e); }
     try { was = plain && heldBy(plain, what, name, own); } catch (e) { was = undefined; }
@@ -118,12 +122,14 @@ function propsOf(node, main) {
 async function swapTo(node, component, props) {
   node.swapComponent(component);
   const now = Object.entries(node.componentProperties || {}), want = {}, lost = [];
+  // (libraries name a part's one text their own way: where each has a single text property, the words go to it)
+  const texts = now.filter(([, v]) => v.type === "TEXT"), lone = texts.length === 1 && props.filter((p) => p.type === "TEXT").length === 1 ? texts : [];
   for (const p of props) {
     // (a slot's content is compared as layers, never set as a value; a variant's axes are the component's own)
     if (p.type === "SLOT" || p.type === "VARIANT") continue;
     // (one at its old component's default was never the screen's: the official one's own default stands, and the look judges it)
     if (p.def !== undefined && p.value === p.def) continue;
-    const same = now.filter(([k, v]) => baseOf(k) === p.base && v.type === p.type);
+    const same = p.type === "TEXT" && lone.length ? lone : now.filter(([k, v]) => baseOf(k) === p.base && v.type === p.type);
     if (same.length === 1) want[same[0][0]] = p.value;
     else lost.push({ layer: node.name, at: "", field: "property " + p.base, from: p.value, to: null });
   }

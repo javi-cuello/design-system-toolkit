@@ -5,7 +5,7 @@ description: "Repair a Figma product file's screens in place, for what a script 
 
 # Figma Screens Repair
 
-**Version 1.23.1** — history in CHANGELOG.md.
+**Version 1.24.0** — history in CHANGELOG.md.
 
 **The goal: clean screens.** Every part comes from the main library only. No change a component's properties do not allow, invalid or stale: both are cleared. Nothing valid breaks. A design that drops one of these to be simpler is refused, never offered.
 
@@ -141,7 +141,7 @@ What it cannot fix stays with figma-screens-audit as rows, never dropped:
 Landed in three steps, each proven on a copy of a screens file first:
 
 1. The audit and this revert and report, in place.
-2. Exact relinks, and moving screens to another library (`--to-library`). Unbound values, texts, parts and detached frames are built (*Exact relinks*), and so is `--to-library` (*Moving to another library*). The move has run on stand-ins only.
+2. Exact relinks, and moving screens to another library (`--to-library`). Unbound values, texts, parts and detached frames are built (*Exact relinks*), and so is `--to-library` (*Moving to another library*). The move has run on the drawn case file.
 
 3. Offers for near matches: alternatives ranked by a stated measure, picked per case or group, each pick recorded. Built for every relink (*Near matches*).
 
@@ -169,11 +169,12 @@ Landed in three steps, each proven on a copy of a screens file first:
 - A dry run also lists the values and texts inside a detached frame that a write would replace first.
 - A part the screen resized is swapped only when the clone keeps its size, sizing and bindings. Figma's swap kept them in two live probes, prototype links too; a part with a slot was not among them.
 - The value, text, part and detached frame relinks have run on one Figma file, the drawn case file. Each exact case was fixed, and the audit after found only offered ones. They have met no real screen. Show the person the dry run on a copy before any other file.
-- Picks ran on the same file: numbers, a colour, one text style and "keep".
+- Picks ran on the same file: numbers, a colour, a text style, a detached frame, a part from another library and "keep". So did a move: a part, two number variables, a colour and a text style, with nothing of the other library found after it.
 - Live, the write has run on every screen of a copy of a product file, checked by screens-diff against the version before. Its read back holds the fields it lists and the names and places it was seen to lose, nothing else.
 - A colour, effect or grid style from another library is not looked for. A variable in a gradient, an effect, one part of a text or a paint a style gives is offered, to change by hand.
 - Some things from another library get no row, in a move too. They are a hidden layer or paint, a value set on an instance or inside one, and a component property bound to a variable. Look for them by hand after a move.
-- The swaps of a variable and of a text style from another library have run on stand-ins, not in Figma.
+- Figma lists a library's variables over REST on an Enterprise plan alone. A move then knows them from the stored tokens it is given, so tokens older than the library name its newest variables as another's. A relink with `--library` judges no variable there, and says so.
+- Where two parts each have one text property, the words go across whatever each is called. With more, only a property of the same name takes them.
 - A slot's own size, a modes change and a library swap's listings are unprobed, as figma-screens-audit says.
 
 ## Files

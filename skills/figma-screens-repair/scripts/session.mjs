@@ -162,7 +162,10 @@ export function relinkScript({ only, given: all, rules = null, write = false, so
 /* What the detached and the part relinks are given, from the official library's published keys (screens-session.mjs publishedKeys): its
    components, and as `sources` every kind that could be read, as the audit judges by them; an unread kind is left out,
    since an empty list would name every part foreign. */
-export function foreignGiven(got) {
+export function foreignGiven(got, own = []) {
+  // (Figma lists a library's variables over REST on an Enterprise plan alone: a move knows them from that library's
+  // own stored tokens: `own`, every key they hold, of whatever type, hidden ones too)
+  if (own.length && got.unread.some((u) => u.kind === 'variables')) got = { ...got, variables: own, unread: got.unread.filter((u) => u.kind !== 'variables') };
   const read = ['components', 'variables', 'styles'].filter((k) => !got.unread.some((u) => u.kind === k));
   return { official: got.named.map((c) => ({ key: c.key, name: c.name, set: c.set ? { name: c.set, key: c.setKey || null } : null })), sources: Object.fromEntries(read.map((k) => [k, got[k]])) };
 }
@@ -277,9 +280,10 @@ if (process.argv[1] && fs.realpathSync(fileURLToPath(import.meta.url)) === fs.re
     if (libraries.length) {
       const got = await publishedKeys(libraries, { token: libraryToken(libraries, fail) }), lost = got.unread.filter((u) => u.kind === 'components');
       if (lost.length) fail(`the library's published components could not be read: ${lost.map((u) => u.why).join(', ')}`);
-      for (const u of got.unread) console.error(`not read, so its kind is not judged: ${u.why}`);
+      const own = to ? Object.values(tokens.collections || {}).flatMap((c) => Object.values(c.keys || {})) : [];
+      for (const u of got.unread) console.error(own.length && u.kind === 'variables' ? `not read, so its variables are known from the stored tokens given: ${u.why}` : `not read, so its kind is not judged: ${u.why}`);
       const wrong = to && tokensOf(given, got); if (wrong) fail(wrong);
-      Object.assign(given, foreignGiven(got));
+      Object.assign(given, foreignGiven(got, own));
     } else { const n = rules ? ids.filter((id) => RELINKS.some((r) => r.given === 'official' && (rules[id] || []).includes(r.rule))).length : 0; if (n) console.error(`${n} screen(s) hold detached frames or parts from another library, not relinked: give --library <the official library's file key>`); }
     if (!fileKey) { await printed(relinkScript({ only: ids, given, rules: screen ? null : rules, write })); process.exit(0); }
     const { serviceForScreens } = await import('../../../tools/shared/screens-session.mjs');

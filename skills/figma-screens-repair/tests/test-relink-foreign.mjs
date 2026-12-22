@@ -278,4 +278,17 @@ const pickOne = (r, name) => { const o = ask(r); for (const g of o.groups) g.pic
   const o = offersOf({ answers: picks, rows: [{ rule: 'screen-foreign', ...r }] }, {});
   ok('a library that did not answer: the pick handed on', Object.values(picksOf(o))[0].take === 'new', JSON.stringify(o));
 }
+{
+  // (met live: another library's button, its words set, its width hugging them: "width" and "Label" read as what a swap loses)
+  const words = { 'Label text#new': { type: 'TEXT', value: 'Label' } }, relabelled = (more = {}) => { const i = instance('1:2', component('old')); return Object.assign(i, { layoutSizingHorizontal: 'HUG', overrides: [{ id: '1:2', overriddenFields: ['width'] }], ...more }); };
+  const grows = function (m) { this.width = m.key === 'new' ? 120 : 100; };
+  const i = relabelled({ onSwap: grows }), t = setUp([i], [component('new', { props: words, pad: 16 })]), r = await t.run();
+  ok('the one text of a part goes to the one text of the other, whatever each calls it; a width that hugs the words is no loss, and is said', !first(r).lost && first(r).differs.some((d) => d.field === 'width') && !first(r).differs.some((d) => /^property/.test(d.field)), JSON.stringify(r));
+  const w = await t.run({ picks: pickOne(r, 'new'), write: true });
+  ok('…picked: swapped, its words kept', w.swapped.length === 1 && i.componentProperties['Label text#new'].value === 'Save' && i.children[0].characters === 'Save', JSON.stringify(w));
+  const fixed = await setUp([relabelled({ layoutSizingHorizontal: 'FIXED', onSwap: grows })], [component('new', { props: words })]).run();
+  ok('…a width the screen fixed is one', /^width on/.test((first(fixed).lost || [])[0] || ''), JSON.stringify(fixed));
+  const two = await setUp([instance('1:2', component('old'))], [component('new', { props: { ...words, 'Hint#new': { type: 'TEXT', value: 'Hint' } } })]).run();
+  ok('…and with two texts to choose from, none is guessed', /property Label/.test((first(two).lost || [])[0] || ''), JSON.stringify(two));
+}
 console.log(`pass — ${n} of ${n} assertions`);

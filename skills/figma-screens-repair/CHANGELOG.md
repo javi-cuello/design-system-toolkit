@@ -1,5 +1,6 @@
 # Changelog — figma-screens-repair
 
+- 1.24.0 (2026-12-22): a move finds other libraries' variables on every Figma plan, from the tokens given. A part's one text goes to the other's one, whatever each is called. A width that hugs its words is no loss. All three met in the first live move.
 - 1.23.1 (2026-12-22): a picked opacity variable is read back as a hundredth of its value, as Figma counts it. Every such pick was undone before.
 - 1.23.0 (2026-12-22): a relink's `--write` needs `--approved <the dry run's result>` and makes only what it listed. Two picks in one row both hold. A pick not reached in time says so. A row's eight differences start with what would be lost. A type variable bound in part of a text is offered.
 - 1.22.0 (2026-12-22): a detached frame that differs can be picked, a set's nearest variants included. The write is held to what the clone showed. One that would lose words, layers or links from the frame has no key. A picked part of another size may move where its parent lays it out.

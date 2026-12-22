@@ -953,6 +953,13 @@
       "status": "checked",
       "source": "probe through the bridge on a scratch file, 2026-12-22: a frame and a text, each bound with setBoundVariable('opacity', …) to a local variable, then removed. No script kept",
       "on": "2026-12-22"
+    },
+    {
+      "id": "hug-size-listed-as-override",
+      "fact": "An instance that hugs its content lists width and height among its overriddenFields once a text property changes its size, though nobody set a size: layoutSizingHorizontal and layoutSizingVertical still read HUG.",
+      "status": "checked",
+      "source": "probe through the bridge on a scratch file, 2026-12-22: a library's button placed, its label set with setProperties; overrides then read height, name and width, both sizings HUG. No script kept",
+      "on": "2026-12-22"
     }
   ]
 }
