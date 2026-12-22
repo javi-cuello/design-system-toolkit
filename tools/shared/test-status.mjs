@@ -260,9 +260,9 @@ ok('an unknown stage is refused', run('--exit', 'S9', '--sweep', 'none found').s
     const held = meets('S1', ['w'], fresh, fresh, null, { staleNow: today({}, { z: 'its contract changed since' }) });
     ok('--meets: a held-out reading stale today fails too', !held.ok && held.rows[0][3] === '1', JSON.stringify(held));
     const unk = meets('S1', ['w'], fresh, fresh, null, { staleNow: () => ({ error: 'eval.mjs --figma-stale exit 2: no context document' }) });
-    ok('--meets: today\'s inputs not checked fails, never read as none stale', !unk.ok && /today's inputs not checked \(eval\.mjs --figma-stale exit 2/.test(unk.rows[0][5]), JSON.stringify(unk));
-    const un2 = meets('S1', ['w'], fresh, fresh, null, { staleNow: () => ({ unchecked: 'no store', sets: [] }) });
-    ok('--meets: inputs eval could not compute fail', !un2.ok && /not checked \(no store\)/.test(un2.rows[0][5]), JSON.stringify(un2));
+    ok('--meets: today\'s inputs not checked fails, never read as none stale', !unk.ok && /^not checked/.test(unk.rows[0][5]) && /today's inputs not checked \(eval\.mjs --figma-stale exit 2/.test(unk.notes.join()), JSON.stringify(unk));
+    const un2 = meets('S1', ['w'], fresh, fresh, null, { staleNow: () => ({ unchecked: 'no store', sets: [{ set: null, stale: { 'self a': 'its inputs could not be checked today' } }] }) });
+    ok('--meets: inputs eval could not compute fail', !un2.ok && /^not checked, stale/.test(un2.rows[0][5]) && /not checked \(no store\): its Stale count is no finding/.test(un2.notes.join()), JSON.stringify(un2));
     // what the CLI asks: eval.mjs --stale-today on the stage's legs under the project's own root, its last stdout line
     let asked = null;
     const said = staleNow({ label: 'w', root: '/rw' }, ['self', 'second'], (bin, args, o) => { asked = { args, root: o.env.TOOLKIT_PROJECTS_ROOT }; return { status: 0, stdout: 'settings: x\n{"unchecked":null,"sets":[{"set":null,"stale":{"self a":"why"}}]}\n' }; });

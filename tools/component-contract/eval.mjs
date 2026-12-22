@@ -77,7 +77,7 @@ import { libraryOf } from '../parity/project.mjs';
 import { partsOf, unexposed, pointerWords, swapKeysOf, unsaidIn, requiredIn, withProjectIcons, ownIconFiles } from './to-markup.mjs';
 import { expand, variantDefaults, foreignOpened, placedOf, hiddenFromPublishing, contractLibrary } from './layers.mjs';
 import { tokenNames, pointerModesOf, pointerNamesOf, pointerWithOf, ownPointerOf, placedPseudo, settingFor } from './to-code.mjs';
-import { chromeMajor } from '../shared/cdp.mjs';
+import { chromeMajor, chromeVersion } from '../shared/cdp.mjs';
 import { importClosure } from '../shared/import-closure.mjs';
 import { panelFile, readPanel, heldOutFile, readHeldOut } from './panel.mjs';
 import { closureOf, closuresOf } from './site.mjs';
@@ -2320,6 +2320,10 @@ const readerCode = () => fromCodeReader(['to-markup.mjs', 'to-code.mjs']);
 /* What a reading takes of one component's drawing. */
 export const drawingInputs = ({ markup, sheet, mapping, parts }) => [markup, sheet, JSON.stringify(mapping), JSON.stringify(parts)];
 
+/* The installed Chrome's major, asked once more with a longer wait where it gave none: under load it missed the 10 s it is
+   given, and every reading of a library was then said stale (an S2 exit read not met, 2026-12-22). null where there is none. */
+export const installedChrome = (ask = chromeVersion) => chromeMajor(ask()) ?? chromeMajor(ask(undefined, 60_000));
+
 /* What each component's self reading is read from, as one hash per component: it and every component it places,
    transitively (each one's contract, spec, markup, sheet, parity mapping, parts' selectors and props as stories give
    them), the base sheet,
@@ -2363,7 +2367,7 @@ export async function selfKeys(label, where, only = []) {
   // contract (a token field offers the groups the whole library's contracts use, from-code offerFor), the
   // project's faces (each served by its content's hash, so their rules say their bytes), and the Chrome major and
   // system the page is measured in
-  const chrome = chromeMajor();
+  const chrome = installedChrome();
   if (chrome == null) throw new Error('the installed Chrome\'s version could not be read');
   const fonts = facesOf(where).css, env = JSON.stringify((await import('../parity/session.mjs')).envOf(project));
   const project_ = [fonts, env, where.paths.styles ? read(path.join(where.paths.styles, '_tokens.scss')) : '', JSON.stringify(project.parity), JSON.stringify(tokensRead(project.snapshot, namesIn(Object.values(library)))), JSON.stringify(project.lib || null), JSON.stringify(Object.values(library)), chrome, `${process.platform} ${(await import('node:os')).release()}`];
@@ -2491,7 +2495,7 @@ export async function staleToday(where, label, legs, { today = (names) => todayO
   return { unchecked: unchecked.length ? unchecked.join('; ') : null, sets: out };
 }
 async function todayOfAll(label, where, only, log, figma = true) {
-  const today = { chrome: chromeMajor() };
+  const today = { chrome: installedChrome() };
   try { today.browserReader = fromCodeReader(); } catch (e) { today.browserUnchecked = String(e.message).split('\n')[0]; log(`warning: the browser leg's reader not checked (${today.browserUnchecked}): every reading from code is said stale`); }
   if (figma) Object.assign(today, figmaNow(where, label, only, log));
   try { const k = await selfKeys(label, where, only); Object.assign(today, { inputs: k.inputs, own: k.own, reader: readerCode() }); } catch (e) { today.selfUnchecked = String(e.message).split('\n')[0]; log(`warning: the self leg's inputs not checked (${today.selfUnchecked}): every self and second reading is said stale`); }
@@ -2586,7 +2590,7 @@ export async function readSelf(where, label, only, second = false, { changed = f
   const firstOf = (folder) => read1(path.join(where.projectDir, 'round-trip', 'self', 'from-code', `${folder}.json`));
   const read1 = (f) => { try { return fs.readFileSync(f, 'utf8'); } catch { return null; } };
   const keyOf = (folder) => (second ? secondKey(inputs[folder], firstOf(folder)) : inputs[folder]);
-  const reader = readerCode(), chrome = chromeMajor();
+  const reader = readerCode(), chrome = installedChrome();
   // (with the project's own inputs alone, `own`, and the toolkit commit it was read on, `toolkit`: what a push holds it to)
   const ownOf = (folder) => (own[folder] && (second ? secondKey(own[folder], firstOf(folder)) : own[folder]));
   const toolkit = toolkitCommit();
