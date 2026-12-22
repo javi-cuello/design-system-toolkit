@@ -2,7 +2,7 @@
 // tools/shared/facts.mjs: which toolkit files rest on Figma's or the browser's mechanics, and what a trailer names.
 import assert from 'node:assert/strict';
 import { readdirSync } from 'node:fs';
-import { facing, trailerIds, KINDS } from './facts.mjs';
+import { facing, trailerIds, settled, KINDS } from './facts.mjs';
 
 let n = 0;
 const ok = (name, cond, why = '') => { n++; assert.ok(cond, `${name}${why ? `\n${why}` : ''}`); console.log('ok', name); };
@@ -33,6 +33,9 @@ ok('a test, a fixture, a document, a vendored file and a page measuring itself f
   && facing('tools/ui-check/vendor/axe.min.js', "send('Runtime.evaluate')").length === 0
   && facing('tools/docs-site/src/dashboard/ask.js', 'el.getBoundingClientRect()').length === 0
   && facing('tools/y/plain.mjs', 'const a = 1;').length === 0);
+{ const F = [{ id: 'seen', status: 'checked' }, { id: 'thought', status: 'believed' }, { id: 'from-seen', status: 'derived', from: ['seen'] }, { id: 'twice', status: 'derived', from: ['from-seen', 'seen'] },
+    { id: 'bare', status: 'derived' }, { id: 'from-thought', status: 'derived', from: ['seen', 'thought'] }, { id: 'from-none', status: 'derived', from: ['no-such'] }, { id: 'round', status: 'derived', from: ['back'] }, { id: 'back', status: 'derived', from: ['round'] }];
+  ok('a derived fact is settled by the settled facts it names, never by its label', F.filter((f) => settled(f, F)).map((f) => f.id).join() === 'seen,from-seen,twice'); }
 ok('a trailer names ids, bare or cited, around a note in brackets; none names none',
   trailerIds('ring-stroke-corner-grows, figma-fact:hug-ignores-bound-size (added)').join() === 'ring-stroke-corner-grows,hug-ignores-bound-size'
   && trailerIds('none — a rename') === null && trailerIds('').length === 0);

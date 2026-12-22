@@ -27,7 +27,7 @@ const tree = (o = {}) => {
   put("standards/naming-preferences.json", JSON.stringify(o.naming || { preferences: {}, keys: {} }, null, 2));
   put("standards/figma-standard.md", o.figma || FIGMA());
   put("standards/changelog/figma-standard.md", o.history || HISTORY("figma-standard"));
-  put("standards/toolkit-standard.md", TOOLKIT);
+  put("standards/toolkit-standard.md", o.toolkit || TOOLKIT);
   put("standards/changelog/toolkit-standard.md", HISTORY("toolkit-standard"));
   put("projects/p/design-system-context.md", o.project || fence("audit-settings", { libraries: { K: { name: "Lib", tokens: { semantic: "S" } } } }));
   put("s/rule.js", o.rule || "key:'check|one'");
@@ -46,6 +46,15 @@ let d = tree(), r = run(d);
 ok("a clean tree passes", r.status === 0 && /standards clean/.test(r.stdout));
 // figma-standard 2 and toolkit-standard §C A and §D 1 are *Reviewed:* only; figma 1 is *Checked:*; the tombstone is neither.
 ok("the rules *Reviewed:* with no *Checked:* are counted", /; 3 rule\(s\) \*Reviewed:\* with no \*Checked:\*/.test(r.stdout));
+
+// the principles (§D 0): every other rule of Part D is on a "Rules:" line
+{
+  const zero = (rules) => TOOLKIT.replace("### 1 · Rule", `### 0 · First\n\n- **A · One.** Rules: ${rules}.\n  - no check (S3): a part\n\n*Why:* a reason.\n\n*Reviewed:* \`s/rule.js\` "check|one" — when read.\n\n### 1 · Rule`);
+  const on = (rules) => run(tree({ toolkit: zero(rules) }));
+  const off = on("toolkit-standard §C clause A");
+  ok("a rule of Part D on no principle is refused, the list itself and a retired rule never", /toolkit-standard §D 1: on no principle/.test(off.stdout) && !/§D [02]: on no/.test(off.stdout));
+  ok("one that is on a principle passes", on("toolkit-standard §C clause A and §D 1").status === 0);
+}
 
 // rules
 d = tree({ figma: FIGMA("1. **One.** Text with no marker.\n") });

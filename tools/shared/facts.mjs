@@ -9,7 +9,8 @@
  *   facing(rel, text)     → the kinds a toolkit file (repo-relative) rests on: [] for a test, a fixture, a document, or a
  *                           file neither names, calls nor cites; `text` is its content, where the caller has it
  *   trailerIds(value)     → the fact ids a trailer's value names; null for "none — <why>"; [] for a bare none
- *   node tools/shared/facts.mjs --count [--root <dir>]   the facts no run has checked, of all in the stores (toolkit-standard §D 0)
+ *   settled(fact, facts)  → whether a run checked it, or it is `derived` and every fact its `from` names is settled
+ *   node tools/shared/facts.mjs --count [--root <dir>]   the facts not settled, of all in the stores (toolkit-standard §D 0)
  *   candidate(rel)        → whether a path could face at all (a source file, no test), before its content is read
  *
  * Facing is decided by the path, for the files that encode a mechanic without calling the tool (the translation, its
@@ -65,10 +66,19 @@ export function trailerIds(value) {
   return v.split(/\s+[—–]\s+|\s+--?\s+/)[0].replace(/\([^)]*\)/g, ' ').split(/[\s,;]+/).map((w) => w.replace(/^(figma|browser)-fact:/, '')).filter(Boolean);
 }
 
+/* `facts`: every fact of both stores, so one may follow from the other's; a fact that rests on itself is not settled. */
+export function settled(fact, facts, under = []) {
+  if (fact.status === 'checked') return true;
+  if (fact.status !== 'derived' || !fact.from?.length || under.includes(fact.id)) return false;
+  return fact.from.every((id) => { const f = facts.find((x) => x.id === id); return !!f && settled(f, facts, [...under, fact.id]); });
+}
+
 const isMain = (() => { try { return fs.realpathSync(process.argv[1]) === fs.realpathSync(fileURLToPath(import.meta.url)); } catch { return false; } })();
 if (isMain) {
   if (!counting()) { console.error('usage: facts.mjs --count [--root <dir>]'); process.exit(2); }
   const root = countRoot(path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..'));
-  const facts = Object.values(KINDS).flatMap((k) => JSON.parse(fs.readFileSync(path.join(root, k.store), 'utf8')).facts);
-  sayCount(facts.filter((f) => f.status !== 'checked' && f.status !== 'derived').length, facts.length);
+  const stores = Object.values(KINDS).map((k) => [k.store, JSON.parse(fs.readFileSync(path.join(root, k.store), 'utf8')).facts]);
+  const all = stores.flatMap(([, facts]) => facts);
+  // (a fact not settled gives no text: it is settled or found false, never only taken out)
+  sayCount(stores.flatMap(([file, facts]) => facts.map((f) => (settled(f, all) ? { file, what: f.id, text: `"${f.id}"`, bad: 0 } : { file, what: f.id, bad: 1 }))));
 }

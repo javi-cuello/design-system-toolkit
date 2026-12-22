@@ -116,8 +116,8 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   const base = fs.existsSync(BASE) ? JSON.parse(fs.readFileSync(BASE, 'utf8')) : {};
   const arg = process.argv[2];
   if (counting()) {
-    const root = countRoot(ROOT), all = readmes(root);
-    sayCount(all.filter((f) => over(measureFile(root, f), kindOf(f)).length).length, all.length);
+    const root = countRoot(ROOT);
+    sayCount(readmes(root).map((f) => ({ file: f, bad: over(measureFile(root, f), kindOf(f)).length })));
   } else if (arg === '--report') {
     const rows = readmes(ROOT).map((f) => ({ f, k: kindOf(f), m: measureFile(ROOT, f) })).sort((a, b) => over(b.m, b.k).length - over(a.m, a.k).length || b.m.longSentences - a.m.longSentences);
     for (const { f, k, m } of rows) console.log(`${over(m, k).length ? 'over ' : 'ok   '} ${f}: ${k === 'readme' ? m.words + ' words' : m.lines + ' lines, ' + m.dated + ' dated'}, ${m.longSentences} long sentences, ${m.longParagraphs} long paragraphs, ${m.codeParagraphs} code-heavy, grade ${m.grade}`);

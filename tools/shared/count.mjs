@@ -1,12 +1,20 @@
 /*
- * The one shape of a check's number, `<n> of <m>`, fewer being better: how a script's `--count [--root <dir>]` says it
- * and how tools/toolkit-check/principles.mjs reads it (toolkit-standard §D 0).
+ * The one shape of a check's number: the items a script read and which of them are bad, fewer bad being better. How a
+ * script's `--count [--root <dir>]` says it and how tools/toolkit-check/principles.mjs reads it (toolkit-standard §D 0).
  *
  *   counting()          → whether --count was asked
  *   countRoot(own)      → the tree to count: --root's, else the caller's own
- *   sayCount(n, of)     → prints it as the last line; refuses what is not a count
- *   readCount(output)   → { n, of } from a script's output, or null
+ *   sayCount(items)     → prints `<bad> of <all>` as the last line, or with --items the items as JSON
+ *   readItems(output)   → the items from a script's --items output, or null
+ *   tally(items)        → { n: how many are bad, of: how many there are }
+ *   keyOf(item)         → what names it in both trees: its id, else its file and what of it
+ *
+ * An item is { file, what?, id?, text?, bad }: the repo-relative file it lives in; which of that file's things it is,
+ * where there are several; a name of its own, where it may move to another file; a text the file holds while the item
+ * is still there; and how many faults it has (0: none). Items, never totals, are compared between two trees, so an item
+ * that left with its file is told from one no longer counted.
  */
+import fs from 'node:fs';
 import path from 'node:path';
 
 export const counting = (argv = process.argv) => argv.includes('--count');
@@ -15,11 +23,25 @@ export function countRoot(own, argv = process.argv) {
   if (at >= 0 && !argv[at + 1]) throw new Error('--root names no folder');
   return path.resolve(at < 0 ? own : argv[at + 1]);
 }
-export function sayCount(n, of) {
-  if (![n, of].every((x) => Number.isInteger(x) && x >= 0)) throw new Error(`not a count: ${n} of ${of}`);
-  console.log(`${n} of ${of}`);
+export const keyOf = (i) => i.id || i.file + (i.what ? ` · ${i.what}` : '');
+export const tally = (items) => ({ n: items.filter((i) => i.bad).length, of: items.length });
+function wrongItem(items) {
+  const seen = new Set();
+  for (const i of Array.isArray(items) ? items : [items]) {
+    if (!i || typeof i.file !== 'string' || !i.file || path.isAbsolute(i.file) || !Number.isInteger(i.bad) || i.bad < 0) return `not an item: ${JSON.stringify(i)}`;
+    if (seen.has(keyOf(i))) return `counted twice: ${keyOf(i)}`;
+    seen.add(keyOf(i));
+  }
+  return Array.isArray(items) ? '' : 'not a list';
 }
-export function readCount(output) {
-  const m = String(output).trim().split('\n').at(-1).match(/^(\d+) of (\d+)$/);
-  return m && { n: +m[1], of: +m[2] };
+export function sayCount(items, argv = process.argv) {
+  const wrong = wrongItem(items);
+  if (wrong) throw new Error(wrong);
+  const { n, of } = tally(items);
+  // (written whole before the caller exits: a pipe takes a console.log in pieces)
+  let out = Buffer.from((argv.includes('--items') ? JSON.stringify(items) : `${n} of ${of}`) + '\n');
+  while (out.length) try { out = out.subarray(fs.writeSync(1, out)); } catch (e) { if (e.code !== 'EAGAIN') throw e; }
+}
+export function readItems(output) {
+  try { const items = JSON.parse(String(output).trim().split('\n').at(-1)); return wrongItem(items) ? null : items; } catch { return null; }
 }

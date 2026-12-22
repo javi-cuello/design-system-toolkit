@@ -4,19 +4,20 @@
  *
  *   node tools/toolkit-check/translators.mjs             what is declared and what each owes; exit 1 on a wrong registry
  *   node tools/toolkit-check/translators.mjs --strict    exit 1 while anything is owed
- *   … --count untruths                                   the translators owing a named untruth, of all (toolkit-standard §D 0)
- *   … --count gaps                                       what is owed of a count, its one shape and a gap test per source, of all three over every translator
+ *   … --count untruths                                   the named untruths owed, beside every translator and those paid (toolkit-standard §D 0)
+ *   … --count gaps                                       the counts, one shapes and gap tests per source owed, of all three over every translator
  *   … --root <dir>                                       another tree (the tests' fixtures)
  *
  * Candidates are the tracked scripts named to-*, from-* or derive*, and the scripts a SKILL.md names. Each is an
  * entry of translators.json or in its `not` list with a reason. A translator neither rule finds is declared by hand,
- * and says so (`byHand`). `owed` is an object: `count`, a source with no gap test, or a named untruth (`invents`).
+ * and says so (`byHand`). `owed` is an object: `count`, `shape`, a source with no gap test, or a named untruth
+ * (`invents`). `paid` names, for a `shape` or an untruth no longer owed, the test that shows it gone.
  */
 import { readFileSync, realpathSync } from 'node:fs';
 import { join, resolve, posix } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { counting, sayCount } from '../shared/count.mjs';
+import { counting, countRoot, sayCount } from '../shared/count.mjs';
 
 const REGISTRY = 'tools/toolkit-check/translators.json';
 const SOURCES = ['design', 'library', 'contract', 'code'];
@@ -58,6 +59,9 @@ function skillsWrong(root, translators, listed) {
   return wrong;
 }
 
+/* A named untruth is any debt that is not one of the measured ones. */
+const untruth = (k) => k !== 'count' && k !== 'shape' && !SOURCES.includes(k);
+
 /* → { wrong: [text], owed: [{ path, owed: { key: text } }], translators, found } */
 export function check(root) {
   const files = execFileSync('git', ['-C', root, 'ls-files', '-z'], { encoding: 'utf8', maxBuffer: 1 << 26 }).split('\0').filter(Boolean);
@@ -73,19 +77,21 @@ export function check(root) {
     declare(e.path);
     if (!e.turns || !e.sources?.length || e.sources.some((s) => !SOURCES.includes(s))) wrong.push(`${e.path}: needs \`turns\`, and \`sources\` from ${SOURCES.join(', ')}`);
     if (!!e.byHand === found.includes(e.path)) wrong.push(e.byHand ? `${e.path}: \`byHand\`, but discovery finds it` : `${e.path}: no discovery rule finds it; mark it \`byHand\``);
-    const tests = e.gapTests || {};
+    const tests = e.gapTests || {}, paid = e.paid || {};
     let debt = e.owed ?? {};
     if (typeof debt !== 'object' || Array.isArray(debt) || Object.values(debt).some((v) => typeof v !== 'string' || !v)) wrong.push(`${e.path}: \`owed\` is an object, what is owed → what is missing`), debt = {};
     if (!e.count && !debt.count) wrong.push(`${e.path}: neither a count nor \`owed.count\``);
     if (e.count && debt.count) wrong.push(`${e.path}: owes a count it has`);
+    if (e.count && !debt.shape && !paid.shape) wrong.push(`${e.path}: has a count and says nothing of its shape: owe it (\`owed.shape\`) or name the test that shows it (\`paid.shape\`)`);
+    for (const k of Object.keys(paid)) if (debt[k] || (k !== 'shape' && !untruth(k))) wrong.push(`${e.path}: \`paid.${k}\` ${debt[k] ? 'is still owed' : 'is a count or a gap test, named in its own field'}`);
     for (const s of e.sources || []) if (!tests[s] && !debt[s]) wrong.push(`${e.path}: no gap test for its ${s} source, and no \`owed.${s}\``);
     for (const s of SOURCES) if (debt[s] && (tests[s] || !e.sources?.includes(s))) wrong.push(`${e.path}: owes a gap test for ${s}, which it ${tests[s] ? 'has' : 'does not read'}`);
-    for (const [source, test] of Object.entries(tests)) {
-      const cut = test.indexOf('#'), file = test.slice(0, cut), name = test.slice(cut + 1);
-      if (!e.sources?.includes(source)) wrong.push(`${e.path}: a gap test for ${source}, which is not one of its sources`);
-      if (cut < 1 || !name) wrong.push(`${e.path}: the gap test "${test}" is not <test file>#<case name>`);
-      else if (!tracked.has(file)) wrong.push(`${e.path}: its gap test's file is gone: ${file}`);
-      else if (!/^test-[^/]*\.(mjs|js|cjs)$/.test(posix.basename(file))) wrong.push(`${e.path}: its gap test's file is no test file: ${file}`);
+    for (const source of Object.keys(tests)) if (!e.sources?.includes(source)) wrong.push(`${e.path}: a gap test for ${source}, which is not one of its sources`);
+    for (const [kind, test] of [...Object.values(tests).map((t) => ['gap test', t]), ...Object.entries(paid).map(([k, t]) => [`\`paid.${k}\` test`, t])]) {
+      const cut = String(test).indexOf('#'), file = String(test).slice(0, cut), name = String(test).slice(cut + 1);
+      if (cut < 1 || !name) wrong.push(`${e.path}: the ${kind} "${test}" is not <test file>#<case name>`);
+      else if (!tracked.has(file)) wrong.push(`${e.path}: its ${kind}'s file is gone: ${file}`);
+      else if (!/^test-[^/]*\.(mjs|js|cjs)$/.test(posix.basename(file))) wrong.push(`${e.path}: its ${kind}'s file is no test file: ${file}`);
       else if (!hasCase(readFileSync(join(root, file), 'utf8'), name)) wrong.push(`${e.path}: ${file} has no case "${name}"`);
     }
     if (Object.keys(debt).length) owed.push({ path: e.path, owed: debt });
@@ -99,17 +105,26 @@ export function check(root) {
   return { wrong, owed, translators, found };
 }
 
+/* What `--count` reads: each translator, and each thing it owes or has paid. A debt taken off with no test named is an
+   item gone while its file is there, which principles.mjs refuses. */
+export function items(translators, which) {
+  return translators.flatMap(({ path: file, sources, owed = {}, paid = {} }) => {
+    const item = (what, bad) => ({ file, what, bad: bad ? 1 : 0 });
+    if (which === 'untruths') return [{ file, bad: 0 }, ...[...new Set([...Object.keys(owed), ...Object.keys(paid)])].filter(untruth).map((k) => item(k, owed[k]))];
+    return [item('count', owed.count), item('shape', !paid.shape), ...sources.map((s) => item(s, owed[s]))];
+  });
+}
+
 const isMain = (() => { try { return realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url)); } catch { return false; } })();
 if (isMain) {
-  const at = process.argv.indexOf('--root');
-  const { wrong, owed, translators } = check(at < 0 ? resolve(fileURLToPath(import.meta.url), '../../..') : resolve(process.argv[at + 1]));
-  const counted = process.argv[process.argv.indexOf('--count') + 1], untruth = (k) => k !== 'count' && k !== 'shape' && !SOURCES.includes(k);
+  const root = countRoot(resolve(fileURLToPath(import.meta.url), '../../..'));
   if (counting()) {
-    if (counted === 'untruths') sayCount(owed.filter((o) => Object.keys(o.owed).some(untruth)).length, translators.length);
-    else if (counted === 'gaps') sayCount(owed.flatMap((o) => Object.keys(o.owed)).filter((k) => !untruth(k)).length, translators.reduce((a, t) => a + 2 + t.sources.length, 0));
-    else { console.error('translators: --count takes untruths or gaps'); process.exit(2); }
+    const which = process.argv[process.argv.indexOf('--count') + 1];
+    if (!['untruths', 'gaps'].includes(which)) { console.error('translators: --count takes untruths or gaps'); process.exit(2); }
+    sayCount(items(JSON.parse(readFileSync(join(root, REGISTRY), 'utf8')).translators, which));
     process.exit(0);
   }
+  const { wrong, owed, translators } = check(root);
   for (const o of owed) for (const [key, text] of Object.entries(o.owed)) console.log(`owed  ${o.path}: ${key}: ${text}`);
   for (const w of wrong) console.error(`wrong  ${w}`);
   const bad = new Set(wrong.map((w) => w.split(': ')[0]));

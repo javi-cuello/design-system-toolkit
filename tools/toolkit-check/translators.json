@@ -1,5 +1,5 @@
 {
-  "_note": "Every file that turns a design, a contract or code into another form (toolkit-standard §D 15), and every candidate that does not, with why. `count` is where its output counts what it could not read; `gapTests` names, per source, the test that removes a fact and sees it said, by its whole name; `owed` says what is missing, by key: `count`, a source with no gap test, or a named untruth (`invents`, `guesses`, `assists`, `shape`); `byHand` marks an entry discovery cannot find. `skills` lists the translating skills with no translator in their own folder, and the words their SKILL.md marks a gap with where those are not `unstated` (skill-standard §A clause M). Checked by translators.mjs.",
+  "_note": "Every file that turns a design, a contract or code into another form (toolkit-standard §D 15), and every candidate that does not, with why. `count` is where its output counts what it could not read; `gapTests` names, per source, the test that removes a fact and sees it said, by its whole name; `owed` says what is missing, by key: `count`, a source with no gap test, `shape` (its count is not in the one shape), or a named untruth (`invents`, `guesses`, `assists`); `paid` names, for a `shape` or an untruth no longer owed, the test that shows it gone, so a debt never leaves unsaid; `byHand` marks an entry discovery cannot find. `skills` lists the translating skills with no translator in their own folder, and the words their SKILL.md marks a gap with where those are not `unstated` (skill-standard §A clause M). Checked by translators.mjs.",
   "translators": [
     {
       "path": "tools/component-contract/derive.cjs",
@@ -10,6 +10,9 @@
       "count": "the contract's `unstated`: { gaps, assisted }",
       "gapTests": {
         "design": "tools/component-contract/test-contract.mjs#a text property's default the walk does not record is left unwritten and said as a gap, never the words its layer holds in the default variant, and never a key a variant is chosen by"
+      },
+      "paid": {
+        "shape": "tools/component-contract/test-contract.mjs#a text property's default the walk does not record is left unwritten and said as a gap, never the words its layer holds in the default variant, and never a key a variant is chosen by"
       }
     },
     {
@@ -102,6 +105,9 @@
       "gapTests": {
         "contract": "tools/component-contract/test-contract-rows.mjs#a boolean whose default the contract does not record marks neither value as the default",
         "design": "tools/component-contract/test-contract-rows.mjs#an axis whose options neither the contract nor the stored spec records lists none, never False and True"
+      },
+      "paid": {
+        "shape": "tools/component-contract/test-contract-rows.mjs#an entry carries the facts its rows leave out, in the one shape"
       }
     },
     {
@@ -114,6 +120,9 @@
       "count": "the reading's `unstated`: { gaps, assisted }, a gap per `unmeasured` line",
       "gapTests": {
         "design": "tools/component-contract/test-rest-walk.mjs#a component placed from another file by key is no node here: it throws, and the reading says it"
+      },
+      "paid": {
+        "shape": "tools/component-contract/test-rest-walk.mjs#what REST cannot give is a gap each in the one shape, at the set, beside the list its callers read; none where it gives all"
       }
     },
     {
@@ -126,6 +135,9 @@
       "count": "the stored snapshot's `unstated`, per file (tools/snapshot/payload.cjs unstatedOf): gaps; assisted `by-name`, `alias-mode-by-name`",
       "gapTests": {
         "design": "plugins/design-system-snapshot/tests/test-walk.mjs#…an Auto line height nothing measures or bounds is recorded unmeasured, with no number guessed"
+      },
+      "paid": {
+        "shape": "tools/snapshot/test-payload.mjs#what a walk left unrecorded, unmeasured, unread or read off a name is counted in one shape; a whole reading counts none (toolkit-standard §D 15)"
       }
     },
     {
@@ -137,6 +149,9 @@
       "count": "`report.unstated` from `writeDtcg`: gaps `alias`, `line-height-by-mode` and dtcg.js's own; assisted `type-by-name`; printed by its CLI and build.mjs",
       "gapTests": {
         "design": "tools/tokens/test-from-snapshot.mjs#a snapshot without text-style bindings is refused, never guessed at"
+      },
+      "paid": {
+        "shape": "tools/tokens/test-from-snapshot.mjs#an alias whose name finds a variable holding another value than Figma resolved is written as that value and said, and the collections it then differs in are written apart"
       }
     },
     {
@@ -149,6 +164,9 @@
       "count": "`report.unstated`: gaps `no-value`, `font-family`, `font-size`, `font-weight`, `font-style`, `line-height`, `letter-spacing`, `colour`, `shadow`; assisted `first-mode-as-default`",
       "gapTests": {
         "design": "tools/tokens/test-dtcg.js#an AUTO the collector could not measure is omitted and says so"
+      },
+      "paid": {
+        "shape": "tools/tokens/test-dtcg.js#a weight that is none DTCG knows is a gap, and no weight is written in its place"
       }
     },
     {
@@ -160,6 +178,9 @@
       "count": "`unstated` on the returned file map, never in a file: assisted `base-mode`, `colour-scheme-by-name`, `breakpoints-by-name`, `breakpoint-tokens-by-name`; printed by build.mjs",
       "gapTests": {
         "design": "tools/tokens/test-build-tokens.mjs#with no resolver, the build says so, naming the collection and the base it took"
+      },
+      "paid": {
+        "shape": "tools/tokens/test-build-tokens.mjs#what no resolver and no context document states is marked as assisted, and nothing is where both state it"
       }
     },
     {
@@ -172,6 +193,9 @@
       "count": "the `unstated:` line it prints when there are gaps: `no-value`, `typography-member`",
       "gapTests": {
         "design": "tools/tokens/test-ts.mjs#a token with no value and a text style with no line height are gaps that name them, and the module holds neither"
+      },
+      "paid": {
+        "shape": "tools/tokens/test-ts.mjs#a token with no value and a text style with no line height are gaps that name them, and the module holds neither"
       }
     },
     {
@@ -184,6 +208,9 @@
       "count": "`unstated.gaps`, repeated regions only: `unbound`, `unrecorded`; left out when there are none",
       "gapTests": {
         "design": "tools/snapshot/test-recipes.mjs#an unbound value is its raw number, marked, so it shows as what to fix"
+      },
+      "paid": {
+        "shape": "tools/snapshot/test-recipes.mjs#a gap or a side bound to no token is named in `unstated` by its region, one the snapshot does not record too, each once; none where every value is a token"
       }
     },
     {
@@ -200,6 +227,9 @@
         "design": "tools/docs-site/test-empty-build.mjs#a description missing from the snapshot is a gap, and none is written",
         "contract": "tools/docs-site/test-empty-build.mjs#a contract that is not stored is a gap, and no property is written",
         "code": "tools/docs-site/test-empty-build.mjs#a component missing from the code's parity record is a gap, and no verdict is written"
+      },
+      "paid": {
+        "shape": "tools/docs-site/test-empty-build.mjs#a component missing from the code's parity record is a gap, and no verdict is written"
       }
     },
     {
@@ -213,6 +243,9 @@
       "gapTests": {
         "design": "tools/parity/test-propose.mjs#a layer whose size the design does not record is a gap that names it, and no element is proposed",
         "code": "tools/parity/test-propose.mjs#an element taken off the page leaves its layer a gap that names it, never paired with another; one found is marked as taken by place and shape"
+      },
+      "paid": {
+        "shape": "tools/parity/test-propose.mjs#an element taken off the page leaves its layer a gap that names it, never paired with another; one found is marked as taken by place and shape"
       }
     },
     {
@@ -224,6 +257,9 @@
       "count": "each component's `unstated.gaps`: a nested instance whose main it could not read, a set whose definitions Figma refused",
       "gapTests": {
         "design": "skills/figma-component-descriptions/tests/test-engines.mjs#composition: a nested instance whose main resolves to null is a gap, with the reason"
+      },
+      "paid": {
+        "shape": "skills/figma-component-descriptions/tests/test-engines.mjs#composition: a nested instance whose main resolves to null is a gap, with the reason"
       }
     },
     {
@@ -235,6 +271,9 @@
       "count": "`unstated`: gaps by layer or prop; assisted `part` (a knowledge part taken by rule), `WCAG level` (none named, AA cited)",
       "gapTests": {
         "design": "skills/figma-component-descriptions/tests/test-sections.mjs#sections: with no settings the state line is not guessed, and the gap says so"
+      },
+      "paid": {
+        "shape": "skills/figma-component-descriptions/tests/test-sections.mjs#virtual sets: a gap every member has is said once, and one a member has names its subpart"
       }
     },
     {
@@ -246,6 +285,9 @@
       "count": "`unstated`, per layer: gaps for a colour, variant, variant count, font weight, page or check; assisted variant, set name, shadow spread",
       "gapTests": {
         "design": "skills/figma-components-audit/tests/test-from-snapshot.mjs#and names the families it cannot see"
+      },
+      "paid": {
+        "shape": "skills/figma-components-audit/tests/test-from-snapshot.mjs#and names each check it dropped, on the component it was dropped from"
       }
     },
     {
@@ -257,6 +299,9 @@
       "count": "`unstated`: gaps `page` (no component reaches it), `parent` (its component cannot be told); assisted `name` (a prefix stripped), `parent` (credited by the name walk)",
       "gapTests": {
         "design": "skills/figma-foundations-audit/tests/test-foundations.mjs#a page no component reaches is named, not silently clean"
+      },
+      "paid": {
+        "shape": "skills/figma-foundations-audit/tests/test-foundations.mjs#a page no component reaches is named, not silently clean"
       }
     },
     {
@@ -268,6 +313,9 @@
       "count": "`unstated` from audit, plan, applyPage and apply: gaps, each layer or main component Figma would not read, by id, and a page whose containment scan ran out of time; assisted `primary-by-order`",
       "gapTests": {
         "design": "skills/figma-properties-table/tests/test-properties-table.js#the skipped layer is named once in unstated.gaps, by its id"
+      },
+      "paid": {
+        "shape": "skills/figma-properties-table/tests/test-properties-table.js#the skipped layer is named once in unstated.gaps, by its id"
       }
     },
     {
@@ -279,6 +327,9 @@
       "count": "`unstated.gaps`: a variable that does not resolve, a category with no Content variant",
       "gapTests": {
         "library": "skills/figma-tokens-examples/tests/test-tokens-mapping.mjs#rows mode in Figma marks a name that resolves to nothing as [check-token] (T3)"
+      },
+      "paid": {
+        "shape": "skills/figma-tokens-examples/tests/test-tokens-mapping.mjs#rows mode in Figma marks a name that resolves to nothing as [check-token] (T3)"
       }
     },
     {
@@ -290,6 +341,9 @@
       "count": "`verifyDoc`'s `unstated`: { gaps, assisted }, an OKLCH run's hex labels under `assisted.colour`",
       "gapTests": {
         "design": "skills/figma-doc-generator/tests/test-docgen.js#stylesFromSnapshot: a snapshot without authored units is refused, not guessed"
+      },
+      "paid": {
+        "shape": "skills/figma-doc-generator/tests/test-docgen.js#verifyDoc: what the recipe could not state comes back with the verdict"
       }
     },
     {
@@ -301,6 +355,9 @@
       "count": "`unstated` in the page's stored expectation (`dg.expect`), returned by `verifyPage`; a metric table's own in what `generateMetricTables` returns",
       "gapTests": {
         "design": "skills/figma-doc-generator/tests/test-recipes.js#unstated: a text style with no line height or letter spacing is a gap for each, never Auto or 0em"
+      },
+      "paid": {
+        "shape": "skills/figma-doc-generator/tests/test-recipes.js#unstated: a text style with no line height or letter spacing is a gap for each, never Auto or 0em"
       }
     },
     {
@@ -314,6 +371,9 @@
       "gapTests": {
         "library": "skills/figma-screens-repair/tests/test-relink.mjs#…the 24 offered with its two candidates, never bound to a guess",
         "design": "skills/figma-screens-repair/tests/test-relink.mjs#a value the design does not give: offered as not judged, never bound"
+      },
+      "paid": {
+        "shape": "skills/figma-screens-repair/tests/test-relink.mjs#…and it alone is a gap of the run: a value with two candidates is the person's to pick"
       }
     },
     {
@@ -327,6 +387,9 @@
       "gapTests": {
         "library": "skills/figma-screens-repair/tests/test-relink-detached.mjs#a key the library lacks: offered, never matched by its name",
         "design": "skills/figma-screens-repair/tests/test-relink-detached.mjs#a look that cannot be read: not judged"
+      },
+      "paid": {
+        "shape": "skills/figma-screens-repair/tests/test-relink.mjs#…and it alone is a gap of the run: a value with two candidates is the person's to pick"
       }
     },
     {
@@ -340,6 +403,9 @@
       "gapTests": {
         "library": "skills/figma-screens-repair/tests/test-relink-text.mjs#same family, weight and size but another line height unit: unmatched and offered",
         "design": "skills/figma-screens-repair/tests/test-relink-text.mjs#a property not there to judge: offered with the style, never exact"
+      },
+      "paid": {
+        "shape": "skills/figma-screens-repair/tests/test-relink.mjs#…and it alone is a gap of the run: a value with two candidates is the person's to pick"
       }
     },
     {
@@ -353,6 +419,9 @@
       "gapTests": {
         "library": "skills/figma-screens-repair/tests/test-relink-foreign.mjs#…and with that near name alone, no component",
         "design": "skills/figma-screens-repair/tests/test-relink-foreign.mjs#a look that cannot be read: not judged, never taken as equal"
+      },
+      "paid": {
+        "shape": "skills/figma-screens-repair/tests/test-relink.mjs#…and it alone is a gap of the run: a value with two candidates is the person's to pick"
       }
     },
     {
@@ -366,6 +435,9 @@
       "gapTests": {
         "design": "skills/figma-screens-repair/tests/test-repair.mjs#…a revert on a text styled in parts is left to a step by hand, nothing written",
         "library": "skills/figma-screens-repair/tests/test-repair.mjs#a value the library does not give: a gap named in `unstated`, nothing written"
+      },
+      "paid": {
+        "shape": "skills/figma-screens-repair/tests/test-repair.mjs#a value the library does not give: a gap named in `unstated`, nothing written"
       }
     },
     {
@@ -379,6 +451,9 @@
       "gapTests": {
         "design": "tools/parity/test-adapt.mjs#a text style the snapshot does not hold is a finding, not a skipped layer",
         "library": "tools/parity/test-adapt.mjs#an instance's missing library spec is a gap; a spec found by name and a prop typed by its name are assisted"
+      },
+      "paid": {
+        "shape": "tools/parity/test-adapt.mjs#an instance's missing library spec is a gap; a spec found by name and a prop typed by its name are assisted"
       }
     },
     {
@@ -391,6 +466,9 @@
       "count": "the walk's `unstated`: { gaps, assisted }",
       "gapTests": {
         "design": "skills/component-validator/tests/test-walk-figma.mjs#walk-figma · a style, a main component, a SCOPE id and a mixed fill it cannot read are gaps, nothing written for them"
+      },
+      "paid": {
+        "shape": "skills/component-validator/tests/test-walk-figma.mjs#walk-figma · a style, a main component, a SCOPE id and a mixed fill it cannot read are gaps, nothing written for them"
       }
     },
     {
@@ -402,6 +480,9 @@
       "count": "the output's `unstated`: { gaps, assisted }, a kind guessed from a family's name under `assisted.kind`",
       "gapTests": {
         "library": "skills/figma-context-capture/tests/test-passes.mjs#pass C scales: a value that is no number (a string, null) is listed, never dropped"
+      },
+      "paid": {
+        "shape": "skills/figma-context-capture/tests/test-passes.mjs#pass C scales: a value that is no number (a string, null) is listed, never dropped"
       }
     },
     {
@@ -413,6 +494,9 @@
       "count": "the `unstated` line on stderr: { gaps, assisted }, the roles it proposes under `assisted.role`",
       "gapTests": {
         "library": "skills/figma-context-capture/tests/test-passes.mjs#registry: with no pass C, the dependency is TBD, never empty"
+      },
+      "paid": {
+        "shape": "skills/figma-context-capture/tests/test-passes.mjs#registry: roles it proposes and what no file states are counted, by fileKey"
       }
     }
   ],

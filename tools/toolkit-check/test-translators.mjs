@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { check } from './translators.mjs';
+import { check, items } from './translators.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 let n = 0;
@@ -13,7 +13,8 @@ const ok = (name, cond, why = '') => { n++; assert.ok(cond, `${name}\n${why}`); 
 
 const root = mkdtempSync(join(tmpdir(), 'translators-'));
 const put = (f, text) => { mkdirSync(dirname(join(root, f)), { recursive: true }); writeFileSync(join(root, f), text); };
-const entry = (more) => ({ path: 'tools/a/to-css.mjs', turns: 'contract → CSS', sources: ['contract'], count: 'its banner', gapTests: { contract: "tools/a/test-to-css.mjs#a part's missing size is a gap" }, ...more });
+const SHOWN = "tools/a/test-to-css.mjs#a part's missing size is a gap";
+const entry = (more) => ({ path: 'tools/a/to-css.mjs', turns: 'contract → CSS', sources: ['contract'], count: 'its banner', gapTests: { contract: SHOWN }, paid: { shape: SHOWN }, ...more });
 const registry = (translators, not = [{ reason: 'an audit', paths: ['skills/s/scripts/look.js'] }]) => put('tools/toolkit-check/translators.json', JSON.stringify({ translators, not }));
 const wrongs = (...reg) => { registry(...reg); return check(root).wrong.join('\n'); };
 const run = (...flags) => spawnSync(process.execPath, [join(HERE, 'translators.mjs'), '--root', root, ...flags], { encoding: 'utf8' });
@@ -49,6 +50,14 @@ try {
   ok('a debt already paid fails: a count, a gap test', /owes a count it has/.test(wrongs([entry({ owed: { count: 'a count' } })])) && /owes a gap test for contract, which it has/.test(wrongs([entry({ owed: { contract: 'a test' } })])));
   ok('a debt in free text fails', /`owed` is an object/.test(wrongs([entry({ owed: 'a count' })])));
   ok('a named untruth is owed beside a count and its tests', wrongs([entry({ owed: { invents: 'a default' } })]) === '' && check(root).owed.length === 1);
+
+  // a debt leaves by the test that shows it paid, never by its line alone: gone with no word, its item is gone
+  ok('a count with its shape neither owed nor paid fails', /says nothing of its shape/.test(wrongs([entry({ paid: {} })])) && wrongs([entry({ paid: {}, owed: { shape: 'the one shape' } })]) === '');
+  ok('a paid untruth names a test that exists', wrongs([entry({ paid: { shape: SHOWN, invents: SHOWN } })]) === '' && /has no case "no such"/.test(wrongs([entry({ paid: { shape: SHOWN, invents: 'tools/a/test-to-css.mjs#no such' } })])));
+  ok('a debt both owed and paid fails, and so does a count paid by a test', /is still owed/.test(wrongs([entry({ owed: { invents: 'x' }, paid: { shape: SHOWN, invents: SHOWN } })])) && /named in its own field/.test(wrongs([entry({ paid: { shape: SHOWN, count: SHOWN } })])));
+  const read = (e, which) => items([e], which).map((i) => `${i.what || 'itself'} ${i.bad}`).join();
+  ok('an untruth is an item while owed or paid, and none once neither', read(entry({ owed: { invents: 'x' } }), 'untruths') === 'itself 0,invents 1' && read(entry({ paid: { invents: SHOWN } }), 'untruths') === 'itself 0,invents 0' && read(entry(), 'untruths') === 'itself 0');
+  ok('a count, its shape and each source are items, bad while owed', read(entry(), 'gaps') === 'count 0,shape 0,contract 0' && read(entry({ count: null, paid: {}, owed: { count: 'x', contract: 'y' } }), 'gaps') === 'count 1,shape 1,contract 1');
 
   // a gap test is a case of a test file, by its whole name
   ok('a gap test in a file that is no test fails', /is no test file/.test(wrongs([entry({ gapTests: { contract: 'tools/a/cases.mjs#a case' } })])));

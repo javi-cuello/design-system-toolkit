@@ -3,7 +3,8 @@
  * A job the toolkit owns is called, never written again here.
  *
  *   node tools/toolkit-check/owned-check.mjs --repo <path>
- *   … --count --root <path>    the jobs written again in that toolkit tree, of the jobs owned (toolkit-standard §D 0)
+ *   … --count --root <path>    the owned names and refused files written again in that toolkit tree, of all that tree's
+ *                              own list has (toolkit-standard §D 0)
  *
  * Every repo's own check runs this, so the answer arrives before a push
  * rather than in an audit months later. It reads `owned.json` — the jobs, the
@@ -34,18 +35,22 @@ const COUNT = counting();
 const repo = countRoot(arg('--repo', process.cwd()));
 // another tree of the toolkit holds the owners at their own paths
 const OWNERS = COUNT ? repo : TOOLKIT;
-const { owned } = JSON.parse(readFileSync(join(HERE, 'owned.json'), 'utf8'));
+const LIST = 'tools/toolkit-check/owned.json';
+const { owned } = JSON.parse(readFileSync(COUNT ? join(repo, LIST) : join(HERE, 'owned.json'), 'utf8'));
 
 const files = walkRepo(repo, ['.js', '.mjs', '.cjs', '.ts'], { reject: (_, name) => /\.(test|stories)\./.test(name) });
 
 // each file is read once, not once per job, and only one that defines an owned name is read further; one a build swapped
 // out between the walk and this read is no definition (the docs site rebuilds beside this check)
+// (the name is looked at, never taken: "a function" ending a comment took the next line's `const` as its name, and the
+// name that const defines was missed)
+const definedIn = (text) => [...text.matchAll(/(?:function|const|let|var)\s+(?=(\w+))/g)].map((m) => m[1]);
 const NAMES = new Set(owned.flatMap((entry) => entry.names || []));
 const definers = [];
 for (const file of files) {
   let text;
   try { text = readFileSync(file, 'utf8'); } catch (e) { if (e.code !== 'ENOENT') throw e; continue; }
-  const defined = new Set([...text.matchAll(/(?:function|const|let|var)\s+(\w+)/g)].map((m) => m[1]).filter((n) => NAMES.has(n)));
+  const defined = new Set(definedIn(text).filter((n) => NAMES.has(n)));
   if (!defined.size) continue;
   // The names this file takes from the toolkit: used, not re-implemented. A project names the toolkit in the path;
   // a file inside the toolkit takes an owner by a relative path, which counts once it resolves into the toolkit
@@ -80,7 +85,7 @@ const findings = [];
 for (const entry of owned) {
   for (const f of entry.files || []) {
     if (existsSync(join(repo, f)) && statSync(join(repo, f)).isFile()) {
-      findings.push([entry.job, `${f} exists — that job is ${entry.module}`]);
+      findings.push([entry.job, `${f} exists — that job is ${entry.module}`, f]);
     }
   }
   for (const { file, defined, imported, own } of definers) {
@@ -99,13 +104,28 @@ for (const entry of owned) {
         // tolerance or its paths around a shared part, and often should.
         const body = own.slice(m.index, own.indexOf('\n\n', m.index) + 1 || m.index + 400);
         if ([...imported].some((i) => new RegExp(`\\b${i}\\b`).test(body))) continue;
-        findings.push([entry.job, `${relative(repo, file)} defines \`${name}\` — call ${entry.module}`]);
+        findings.push([entry.job, `${relative(repo, file)} defines \`${name}\` — call ${entry.module}`, name]);
       }
     }
   }
 }
 
-if (COUNT) { sayCount(new Set(findings.map(([job]) => job)).size, owned.length); process.exit(0); }
+if (COUNT) {
+  // a name lives where its owner defines it, so one cut from the list while its owner still has it is told from one that
+  // went with it; one its owner no longer defines lives in the list alone, and may leave it
+  const owns = (entry, rel) => (entry.owners || []).some((o) => rel.startsWith(o)), items = new Map();
+  for (const entry of owned) {
+    const home = (entry.owners || []).find((o) => existsSync(join(repo, o))) || entry.owners?.[0] || LIST;
+    for (const name of entry.names || []) {
+      const at = definers.find((d) => d.defined.has(name) && owns(entry, relative(repo, d.file)));
+      items.set(name, at ? { file: relative(repo, at.file), id: name, text: name, bad: 0 } : { file: LIST, id: name, text: `"${name}"`, bad: 0 });
+    }
+    for (const f of entry.files || []) items.set(f, { file: home, id: f, bad: 0 });
+  }
+  for (const [, , what] of findings) items.get(what).bad++;
+  sayCount([...items.values()]);
+  process.exit(0);
+}
 if (!findings.length) {
   console.log(`shared: ${owned.length} job(s) the toolkit owns, none re-implemented here`);
   process.exit(0);

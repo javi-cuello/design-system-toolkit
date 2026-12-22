@@ -8,48 +8,50 @@
  *   node tools/toolkit-check/principles.mjs --json     the numbers alone, for the plan gate (claude-hooks/moves.mjs)
  *   … --root <dir>                                     another tree (the tests')
  *
- * No number is typed here. A counter is a script's own `--count`, whose last line reads `<n> of <m>`; fewer is better.
- * A new counter is one line of the list. "not measured" is a counter that gave no number here, never a 0.
- * --check takes origin/main's merge base out into a clone of its own and runs this tree's counters on both trees, so a
- * counter that changed judges both sides alike. It is red on a number that rose, on a total that fell by more than the
- * files deleted (a smaller set hides what it stopped counting), and on a counter the base's list had and this one lacks,
- * and on more parts with no check than the parts this change adds.
+ * No number is typed here. A counter is a script's own `--count`, which says which items it read and which are bad
+ * (tools/shared/count.mjs); fewer is better. A new counter is one line of the list. "not measured" is a counter that
+ * gave no number here, never a 0.
+ * --check takes origin/main's merge base out into a clone of its own and compares item by item, never two totals: this
+ * tree's counters run on both trees, so a counter that changed judges both sides alike, and each list is read from its
+ * own tree, so nothing leaves by being taken off a list. Red: a part of the base's list this one dropped, unchecked or
+ * counts by another script; an item newly bad, or with more faults, whatever else was fixed; an item no longer counted
+ * though what it names is still here; a counter with no number on either side, unless its part is new.
  */
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { execFile, execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { countRoot, readCount } from '../shared/count.mjs';
+import { countRoot, readItems, tally, keyOf } from '../shared/count.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 export const LIST = 'standards/toolkit-standard.md';
 const git = (root, ...a) => execFileSync('git', ['-C', root, ...a], { encoding: 'utf8', maxBuffer: 1 << 26, stdio: ['ignore', 'pipe', 'pipe'] }).trim();
 
-/* The list as §D 0 writes it → [{ id, name, parts }]. A part is counted, { id, text, script, args }; or held by a test
-   that passes or fails, { text, test }; or without a check, { text, none: <the stage that builds it> }; else { text, bad }. */
+/* The list as §D 0 writes it → [{ id, name, rules, parts }]. A part is counted, { id, text, script, args }; or held by a test
+   that passes or fails, { text, test, case }; or without a check, { text, none: <the stage that builds it> }; else { text, bad }. */
 export function principles(md) {
   const from = md.indexOf('### 0 · '), out = [];
   for (const line of from < 0 ? [] : md.slice(from, (md.indexOf('\n### 1 · ', from) + 1 || md.length + 1) - 1).split('\n')) {
     const head = line.match(/^- \*\*([A-Z]) · ([^*]+?)\.?\*\*/), part = line.match(/^ {2}- (.*)/), last = out.at(-1);
-    if (head) { out.push({ id: head[1], name: head[2], parts: [] }); continue; }
+    if (head) { out.push({ id: head[1], name: head[2], rules: line.match(/ Rules: ([^.]+)\./)?.[1] || '', parts: [] }); continue; }
     if (/^\S/.test(line)) { if (last) last.done = true; continue; }
     if (!last || last.done) continue;
     if (!part) continue;
-    const c = part[1].match(/^`([A-Z]\d+)` (.+): `(\S+)((?: \S+)*)`\.?$/), none = part[1].match(/^no check \((S\d[a-z]?)\): (.+?)\.?$/), test = part[1].match(/^(?!no check|`)([^*]+?)\.? \*Checked:\* `([^`]+)` "/);
-    last.parts.push(c ? { id: c[1], text: c[2], script: c[3], args: c[4].trim().split(' ').filter(Boolean) } : none ? { text: none[2], none: none[1] } : test ? { text: test[1], test: test[2] } : { text: part[1], bad: true });
+    const c = part[1].match(/^`([A-Z]\d+)` (.+): `(\S+)((?: \S+)*)`\.?$/), none = part[1].match(/^no check \((S\d[a-z]?)\): (.+?)\.?$/), test = part[1].match(/^(?!no check|`)([^*]+?)\.? \*Checked:\* `([^`]+)` "([^"]+)"/);
+    last.parts.push(c ? { id: c[1], text: c[2], script: c[3], args: c[4].trim().split(' ').filter(Boolean) } : none ? { text: none[2], none: none[1] } : test ? { text: test[1], test: test[2], case: test[3] } : { text: part[1], bad: true });
   }
   return out;
 }
 export const listOf = (root) => principles(fs.readFileSync(path.join(root, LIST), 'utf8'));
 const countersOf = (list) => list.flatMap((p) => p.parts.filter((x) => x.id));
 
-/* One counter, by `code`'s script, on the tree at `root` → { n, of } or { why } */
-const run = (code, c, root) => new Promise((done) => execFile(process.execPath, [path.join(code, c.script), ...c.args, '--root', root], { encoding: 'utf8', timeout: 60000, maxBuffer: 1 << 26 }, (e, out, err) => {
-  const got = readCount(out);
-  done(got && !e ? got : { why: String(err || (e && e.message) || 'it printed no "<n> of <m>"').trim().split('\n').find((l) => /\S/.test(l)).slice(0, 200) });
+/* One counter, by `code`'s script, on the tree at `root` → { n, of, items } or { why } */
+const run = (code, c, root) => new Promise((done) => execFile(process.execPath, [path.join(code, c.script), ...c.args, '--items', '--root', root], { encoding: 'utf8', timeout: 60000, maxBuffer: 1 << 26 }, (e, out, err) => {
+  const items = e ? null : readItems(out);
+  done(items ? { ...tally(items), items } : { why: String(err || (e && e.message) || 'it printed no items (tools/shared/count.mjs)').trim().split('\n').find((l) => /\S/.test(l)).slice(0, 200) });
 }));
-/* → { <id>: { n, of } | { why } } */
+/* → { <id>: { n, of, items } | { why } } */
 export async function counts(root, { code = root, list = listOf(code) } = {}) {
   return Object.fromEntries(await Promise.all(countersOf(list).map(async (c) => [c.id, await run(code, c, root)])));
 }
@@ -72,25 +74,51 @@ export function wrongs(list, root) {
   return out;
 }
 
-/* What got worse between two counts of the same counters. */
-export function worse(before, now, { was = Object.keys(before), deleted = 0 } = {}) {
-  const out = [];
-  for (const id of was) if (!(id in now)) out.push(`${id}: origin/main counts it and this list does not`);
-  for (const [id, a] of Object.entries(now)) {
-    const b = before[id];
-    if (a.why) { out.push(`${id}: not measured: ${a.why}`); continue; }
-    if (!b || b.why) continue;
-    if (a.n > b.n) out.push(`${id}: ${b.n} → ${a.n} (of ${a.of}): it may only fall`);
-    if (b.of - a.of > deleted) out.push(`${id}: counted out of ${b.of}, now out of ${a.of}, with ${deleted} file(s) deleted: what left the count?`);
+/* What the base's list held and this one does not. A counted part keeps its id, script and flags; one held by a test
+   keeps its sentence or its case, and a check; one with no check is still there, or another part of its principle took
+   its place. `now` gives a renamed file's new path. */
+export function lost(old, list, now = (f) => f) {
+  const out = [], free = new Set(list.flatMap((p) => p.parts));
+  const take = (part) => { free.delete(part); return part; };
+  const find = (fits) => [...free].find(fits) || list.flatMap((p) => p.parts).find(fits);
+  const none = [];
+  for (const p of old) {
+    if (!list.some((q) => q.id === p.id)) { out.push(`${p.id}: "${p.name}" is gone, with its ${p.parts.length} part(s)`); continue; }
+    for (const x of p.parts) {
+      const same = take(find((y) => (x.id ? y.id === x.id : y.text === x.text)) || (x.test && find((y) => y.test === now(x.test) && y.case === x.case)));
+      const by = (y) => [y.script === x.script ? y.script : now(y.script), ...y.args].join(' ');
+      if (x.id) {
+        if (!same) out.push(`${x.id}: origin/main counts it and this list does not`);
+        else if (same.script !== now(x.script) || same.args.join(' ') !== x.args.join(' ')) out.push(`${x.id}: counted by \`${by(x)}\` on origin/main, by \`${by(same)}\` here: a new count is a new id beside it`);
+      } else if (x.test) {
+        if (!same) out.push(`${p.id}: "${x.text}" is held by a test on origin/main and is not on this list`);
+        else if (same.none) out.push(`${p.id}: "${x.text}" lost its check`);
+      } else if (!same) none.push([p.id, x]);
+    }
+  }
+  for (const [id, x] of none) {
+    const next = list.find((q) => q.id === id).parts.find((y) => free.has(y));
+    if (next) take(next); else out.push(`${id}: "${x.text}" (no check) is gone, and no part took its place`);
   }
   return out;
 }
 
-/* A part with no check may gain one and never the reverse: more of them than the parts added is red. */
-export function unchecked(old, list) {
-  const parts = (l) => l.flatMap((p) => p.parts), none = (l) => parts(l).filter((x) => x.none).length;
-  const added = Math.max(0, parts(list).length - parts(old).length);
-  return old.length && none(list) - none(old) > added ? [`${none(old)} → ${none(list)} parts with no check, with ${added} part(s) added: it may only fall`] : [];
+const SAID = 5; // of one counter's findings, those printed; the rest are counted
+/* What got worse between two counts, item by item. `was`: the ids the base's list had. `has(file, text)`: this tree
+   holds the file, with the text in it. `now(file)`: its path here, where it was renamed. */
+export function worse(before, after, { was = Object.keys(before), has = () => true, now = (f) => f } = {}) {
+  const out = [];
+  for (const [id, a] of Object.entries(after)) {
+    const b = before[id];
+    if (a.why) { out.push(`${id}: not measured: ${a.why}`); continue; }
+    if (!was.includes(id)) continue;
+    if (!b || b.why) { out.push(`${id}: not measured on origin/main's tree, so not compared: ${b?.why || 'no count'}`); continue; }
+    const old = new Map(b.items.map((i) => [keyOf({ ...i, file: now(i.file) }), i])), here = new Map(a.items.map((i) => [keyOf(i), i])), bad = [];
+    for (const [key, i] of here) if (i.bad > (old.get(key)?.bad || 0)) bad.push(`${id}: ${old.get(key)?.bad ? `worse, ${old.get(key).bad} → ${i.bad}` : 'newly bad'}: ${key}`);
+    for (const [key, i] of old) if (!here.has(key) && has(now(i.file), i.text)) bad.push(`${id}: no longer counted, though ${now(i.file)} ${i.text ? 'still holds it' : 'is still here'}: ${key}`);
+    out.push(...bad.slice(0, SAID), ...(bad.length > SAID ? [`${id}: and ${bad.length - SAID} more`] : []));
+  }
+  return out;
 }
 
 /* The tree this change began from, in a clone of its own (the repo's worktrees and index are never written). */
@@ -101,9 +129,9 @@ function baseTree(root) {
   git(dir, 'checkout', '-q', '--detach', sha);
   // (a counter that reads the repo's own address reads the same one on both sides)
   try { git(dir, 'remote', 'set-url', 'origin', git(root, 'remote', 'get-url', 'origin')); } catch { /* the repo has no origin to copy */ }
-  // a renamed file is not a deleted one
-  const deleted = git(root, 'diff', '-M', '--diff-filter=D', '--name-only', sha).split('\n').filter(Boolean).length;
-  return { sha, dir, deleted };
+  const moved = new Map(), f = git(root, 'diff', '-M', '--diff-filter=R', '--name-status', '-z', sha).split('\0');
+  for (let i = 0; i + 2 < f.length; i += 3) moved.set(f[i + 1], f[i + 2]);
+  return { sha, dir, now: (file) => moved.get(file) || file };
 }
 
 const said = (x, c) => (x.none ? `no check (${x.none})` : x.test ? 'by a test' : c.why ? `not measured: ${c.why}` : `${c.n} of ${c.of}`);
@@ -114,13 +142,14 @@ if (isMain) {
   const root = countRoot(ROOT);
   const list = listOf(root), now = await counts(root, { list });
   const dirty = git(root, 'status', '--porcelain') ? ' and what is not committed' : '';
-  if (process.argv.includes('--json')) console.log(JSON.stringify(now));
+  if (process.argv.includes('--json')) console.log(JSON.stringify(now, (k, v) => (k === 'items' ? undefined : v)));
   else if (!process.argv.includes('--check')) console.log([...table(list, now), `counted at ${git(root, 'rev-parse', '--short', 'HEAD')}${dirty}`].join('\n'));
   else {
     const bad = wrongs(list, root), base = baseTree(root);
     let old = {}, was = [];
-    if (base) try { const l = listOf(base.dir); was = countersOf(l).map((c) => c.id); bad.push(...unchecked(l, list)); old = await counts(base.dir, { code: root, list }); } finally { fs.rmSync(base.dir, { recursive: true, force: true }); }
-    bad.push(...worse(old, now, { was, deleted: base?.deleted ?? 0 }));
+    if (base) try { const l = listOf(base.dir); was = countersOf(l).map((c) => c.id); bad.push(...lost(l, list, base.now)); old = await counts(base.dir, { code: root, list }); } finally { fs.rmSync(base.dir, { recursive: true, force: true }); }
+    const has = (file, text) => { const at = path.join(root, file); return fs.existsSync(at) && (!text || fs.readFileSync(at, 'utf8').includes(text)); };
+    bad.push(...worse(old, now, { was, has, now: base?.now }));
     for (const b of bad) console.log(b);
     const parts = list.flatMap((p) => p.parts), of = (k) => parts.filter((x) => x[k]).length;
     console.log(`${Object.keys(now).length} number(s), ${bad.length} worse or wrong${base ? ` against ${base.sha.slice(0, 9)}` : '; not compared: no origin/main here'}; of ${parts.length} parts ${of('test')} are held by a test and ${of('none')} by no check`);

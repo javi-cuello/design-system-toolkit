@@ -5,11 +5,12 @@ import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { readItems } from '../shared/count.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const TOOLKIT = join(HERE, '..', '..');
 let n = 0;
-const ok = (name, cond) => { n++; assert.ok(cond, name); console.log('ok  ' + name); };
+const ok = (name, cond, why = '') => { n++; assert.ok(cond, `${name}\n${why}`); console.log('ok  ' + name); };
 const run = (repo) => { try { return execFileSync(process.execPath, [join(HERE, 'owned-check.mjs'), '--repo', repo], { encoding: 'utf8' }); } catch (e) { return String(e.stdout) + 'EXIT ' + e.status; } };
 const repoWith = (root, files) => { const d = mkdtempSync(join(root, '.owned-test-')); for (const [f, t] of Object.entries(files)) { mkdirSync(dirname(join(d, f)), { recursive: true }); writeFileSync(join(d, f), t); } return d; };
 
@@ -46,5 +47,15 @@ try {
   const mixed = repoWith(tmpdir(), { 'plugin/code.js': '/* audit-lite generated start */\nfunction parseColour(s) { return null; }\n/* adoption-score generated end */\n' });
   made.push(mixed);
   ok('(refused) a start and an end that name two generators are no block: the definition is a copy', /defines `parseColour`/.test(run(mixed)) && /EXIT 1/.test(run(mixed)));
+  // a comment ending in a keyword took the next line's `const` as the name, so the definition after it was missed
+  const worded = repoWith(tmpdir(), { 'src/colour.mjs': '// a function\nconst parseColour = (s) => null;\n' });
+  made.push(worded);
+  ok('a definition under a comment that ends in "function" fails', /defines `parseColour`/.test(run(worded)) && /EXIT 1/.test(run(worded)));
+  // --count reads the list of the tree it counts, one item a name, each where its owner defines it
+  const LIST = 'tools/toolkit-check/owned.json', owned = (names) => JSON.stringify({ owned: [{ job: 'a job', module: 'lib/a.mjs', names, files: ['old.js'], owners: ['lib/'] }] });
+  const items = (repo) => readItems(execFileSync(process.execPath, [join(HERE, 'owned-check.mjs'), '--count', '--items', '--root', repo], { encoding: 'utf8' })).map((i) => `${i.id} ${i.file} ${i.text ?? '-'} ${i.bad}`).join();
+  const tree = repoWith(tmpdir(), { [LIST]: owned(['readIt', 'goneIt']), 'lib/a.mjs': 'export function readIt() {}\n', 'b.mjs': 'export function readIt() {}\n', 'old.js': '' });
+  made.push(tree);
+  ok('--count: a name written again and a file kept out are bad items, a name its owner lost is the list\'s alone', items(tree) === `readIt lib/a.mjs readIt 1,goneIt ${LIST} "goneIt" 0,old.js lib/ - 1`, items(tree));
 } finally { for (const d of made) rmSync(d, { recursive: true, force: true }); }
 console.log(`\n${n} passed`);

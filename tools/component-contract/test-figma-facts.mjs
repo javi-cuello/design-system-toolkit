@@ -8,6 +8,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { settled } from '../shared/facts.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url)), ROOT = path.resolve(HERE, '../..');
 const STATUS = ['checked', 'derived', 'believed', 'unchecked'];
@@ -26,6 +27,9 @@ const storeOf = (file) => {
   return { facts, ids };
 };
 const { facts, ids } = storeOf('figma-facts.json'), browser = storeOf('browser-facts.json');
+// derived is a claim about the store: it names the facts it follows from, and each is settled
+{ const all = [...facts, ...browser.facts];
+  for (const f of all.filter((x) => x.status === 'derived')) assert.ok(settled(f, all), `${f.id}: derived, so \`from\` names the facts it follows from, each checked or derived in turn; else it is believed`); }
 // a browser fact checked is one a test measures in Chrome: its source names that test, by file and name, and both exist
 for (const f of browser.facts.filter((x) => x.status === 'checked')) {
   const m = /^(tools\/[\w/.-]+\.mjs) "([^"]+)"/.exec(f.source);

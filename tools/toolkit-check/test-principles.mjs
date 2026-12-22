@@ -1,12 +1,12 @@
 // node tools/toolkit-check/test-principles.mjs — the principles' list is whole, its numbers come from scripts, none gets worse.
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, appendFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, existsSync, renameSync, writeFileSync, readFileSync, appendFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { principles, wrongs, worse, unchecked, table, counts, listOf } from './principles.mjs';
-import { readCount } from '../shared/count.mjs';
+import { principles, wrongs, worse, lost, table, counts, listOf } from './principles.mjs';
+import { readItems, keyOf } from '../shared/count.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 let n = 0;
@@ -23,7 +23,8 @@ const run = (...flags) => { const r = spawnSync(process.execPath, [join(HERE, 'p
 
 try {
   // a counter that counts the word MARK over the tree's data files, as the real ones read their own tree
-  put('tools/count.mjs', `import fs from 'node:fs'; const r = process.argv[process.argv.indexOf('--root') + 1] + '/data'; const f = fs.readdirSync(r); console.log(f.filter((x) => fs.readFileSync(r + '/' + x, 'utf8').includes('MARK')).length + ' of ' + f.length);`);
+const COUNT = `import fs from 'node:fs'; const r = process.argv[process.argv.indexOf('--root') + 1] + '/data'; console.log(JSON.stringify(fs.readdirSync(r).map((x) => ({ file: 'data/' + x, bad: fs.readFileSync(r + '/' + x, 'utf8').split('MARK').length - 1 }))));`;
+  put('tools/count.mjs', COUNT);
   for (const f of ['a', 'b', 'c']) put(`data/${f}`, f === 'a' ? 'MARK' : f.repeat(200));
   put('standards/toolkit-standard.md', md());
   git('init', '-q'); git('add', '.'); git('commit', '-qm', 'base'); git('update-ref', 'refs/remotes/origin/main', 'HEAD');
@@ -45,23 +46,55 @@ try {
 
   // the land
   ok('a tree as main left it passes', run('--check').status === 0, run('--check').out);
+  const red = (name, why) => { const r = run('--check'); ok(name, r.status === 1 && why.test(r.out), r.out); };
+  const green = (name) => { const r = run('--check'); ok(name, r.status === 0, r.out); };
+  const back = () => { git('checkout', '-q', '.'); git('clean', '-fdq'); };
   put('data/b', 'MARK');
-  ok('a number that rose is red', run('--check').status === 1 && /A1: 1 → 2 \(of 3\)/.test(run('--check').out), run('--check').out);
-  put('data/b', 'b'.repeat(200)); put('tools/count.mjs', `console.log('0 of 2');`);
-  ok('a changed counter is run by its new code on both sides', run('--check').status === 0, run('--check').out);
+  red('an item newly bad is red', /A1: newly bad: data\/b/);
+  put('data/a', 'clean');
+  red('…and still red when an old one was fixed with it, the number the same', /A1: newly bad: data\/b/);
+  back(); put('data/a', 'MARK MARK');
+  red('a bad item with more faults is red', /A1: worse, 1 → 2: data\/a/);
+  back(); rmSync(join(root, 'data/b')); rmSync(join(root, 'data/a'));
+  green('an item gone with its file is no loss, good or bad');
+  back(); renameSync(join(root, 'data/a'), join(root, 'data/z')); git('add', '-A');
+  green('a renamed file is the same item');
+  git('reset', '-q'); back(); put('tools/count.mjs', COUNT.replace('fs.readdirSync(r)', "fs.readdirSync(r).filter((x) => x !== 'b' || !fs.existsSync(r + '/skip'))")); put('data/skip', '');
+  red('an item dropped while its file is still here is red', /A1: no longer counted, though data\/b is still here: data\/b/);
+  back(); put('tools/count.mjs', COUNT.replace('- 1', '- 1 + 1'));
+  green('a changed counter is run by its new code on both sides');
   git('remote', 'add', 'origin', 'https://example.com/acme/kit.git');
-  put('tools/count.mjs', `import { execFileSync } from 'node:child_process'; const u = execFileSync('git', ['-C', process.argv[process.argv.indexOf('--root') + 1], 'remote', 'get-url', 'origin'], { encoding: 'utf8' }); console.log((/acme/.test(u) ? 5 : 1) + ' of 9');`);
-  ok('main\'s tree is read under the repo\'s own address', run('--check').status === 0, run('--check').out);
-  ok('a total that fell with no file deleted is red', /counted out of 3, now out of 2, with 0 file/.test(worse({ A1: { n: 1, of: 3 } }, { A1: { n: 1, of: 2 } })));
-  ok('…and passes when that many files went', !worse({ A1: { n: 1, of: 3 } }, { A1: { n: 1, of: 2 } }, { deleted: 1 }).length);
+  put('tools/count.mjs', `import { execFileSync } from 'node:child_process'; const u = execFileSync('git', ['-C', process.argv[process.argv.indexOf('--root') + 1], 'remote', 'get-url', 'origin'], { encoding: 'utf8' }); console.log(JSON.stringify([{ file: 'data/a', bad: /acme/.test(u) ? 5 : 1 }]));`);
+  green('main\'s tree is read under the repo\'s own address');
   put('tools/count.mjs', `console.log('none');`);
-  ok('a counter that prints no number is red, "not measured"', run('--check').status === 1 && /A1: not measured/.test(run('--check').out), run('--check').out);
-  ok('a part with no check may gain one', !unchecked(list([COUNTER, NONE]), list([COUNTER, TEST])).length);
-  ok('a part that lost its check is red', /1 → 2 parts with no check, with 0 part/.test(unchecked(list([TEST, NONE]), list([NONE, NONE]))));
-  ok('…and one added with no check yet is not', !unchecked(list([COUNTER]), list([COUNTER, NONE])).length);
-  put('standards/toolkit-standard.md', md([NONE]));
-  ok('a counter taken off the list is red', /A1: origin\/main counts it and this list does not/.test(run('--check').out), run('--check').out);
-  ok('a number is the last line, whole', readCount('a\n2 of 3\n').n === 2 && [ '2 of 3 left', '', '-1 of 3', '2 of 3\nend'].every((t) => readCount(t) === null));
+  red('a counter that says no items is red, "not measured"', /A1: not measured/);
+  put('tools/count.mjs', COUNT.replace("+ '/data';", "+ '/data'; if (!fs.existsSync(r + '/new')) throw new Error('boom');")); put('data/new', '');
+  red('a counter that ran here and not on main\'s tree is red', /A1: not measured on origin\/main's tree, so not compared: .*/);
+  ok('…unless its part is new', !worse({ A1: { why: 'boom' } }, { A1: { n: 9, of: 9, items: [] } }, { was: [] }).length);
+  back(); put('standards/toolkit-standard.md', md([NONE]));
+  red('a counter taken off the list is red', /A1: origin\/main counts it and this list does not/);
+  back();
+  const text = { id: 'x', file: 'f', text: 'x()', bad: 0 }, one = (items) => ({ A1: { n: 0, of: items.length, items } });
+  ok('an item cut from a list while its file still holds it is red, and one its file no longer holds is not', /no longer counted, though f still holds it: x/.test(worse(one([text]), one([]), { has: () => true })) && !worse(one([text]), one([]), { has: () => false }).length);
+  ok('one that has an id may move to another file', !worse(one([text]), one([{ ...text, file: 'g' }])).length);
+  ok('a counter with much to say is cut, the rest counted', worse(one([]), one('abcdefg'.split('').map((file) => ({ file, bad: 1 })))).join().endsWith('A1: and 2 more'));
+
+  // the parts: each of the base's is matched to one of this list's
+  const was = list([COUNTER, TEST, NONE]), gone = (...parts) => lost(was, list(parts)).join('\n');
+  ok('the same parts lose nothing, and one added loses nothing', !gone(COUNTER, TEST, NONE) && !gone(COUNTER, TEST, NONE, '  - no check (S4): another'));
+  ok('a part held by a test and taken off is red', /A: "A mark is said" is held by a test on origin\/main and is not on this list/.test(gone(COUNTER, NONE)));
+  ok('…and one that lost its check is red', /A: "A mark is said" lost its check/.test(gone(COUNTER, NONE, '  - no check (S3): A mark is said')));
+  ok('…and one reworded over the same case, or now counted, is not', !gone(COUNTER, NONE, TEST.replace('A mark is said', 'Every mark is said')) && !gone(COUNTER, NONE, '  - `A2` A mark is said: `tools/count.mjs --count`'));
+  ok('a counter pointed at another script, or other flags, is red', [COUNTER.replace('tools/count.mjs', 'tools/other.mjs'), COUNTER.replace('--count`', '--count less`')].every((c) => /A1: counted by `tools\/count\.mjs --count` on origin\/main, by/.test(gone(c, TEST, NONE))));
+  ok('…and one whose script was renamed is not', !lost(was, list([COUNTER.replace('count.mjs', 'tally.mjs'), TEST.replace('count.mjs', 'tally.mjs'), NONE]), (f) => f.replace('count.mjs', 'tally.mjs')).length);
+  ok('a part with no check may gain one, or be reworded, and may not vanish', !gone(COUNTER, TEST, '  - 0 lists of words. *Checked:* `tools/count.mjs` "words".') && !gone(COUNTER, TEST, '  - no check (S4): 0 lists') && /"0 word lists" \(no check\) is gone/.test(gone(COUNTER, TEST)));
+  ok('a whole principle taken off is red', /A: "Derived" is gone, with its 3 part\(s\)/.test(lost(was, principles(md().replace('**A · ', '**B · ')))));
+
+  // the shape
+  const said = (x) => readItems(typeof x === 'string' ? x : JSON.stringify(x));
+  ok('items are the last line, whole', said('a\n[{"file":"a","bad":0}]\n').length === 1 && ['2 of 3', '', '[{"file":"a","bad":0}]\nend'].every((t) => said(t) === null));
+  ok('an item with no file, no count or an absolute path is refused, and so is one twice', [[{ bad: 0 }], [{ file: 'a' }], [{ file: '/a', bad: 0 }], [{ file: 'a', bad: -1 }], [{ file: 'a', bad: 0 }, { file: 'a', bad: 1 }]].every((x) => said(x) === null));
+  ok('what names an item is its id, else its file and what of it', keyOf({ file: 'a', id: 'x' }) === 'x' && keyOf({ file: 'a', what: 'b' }) === 'a · b');
 
   // every counter of the real list, on a clone of this repo: one fault planted for each is counted, so none is a number that never moves
   const repo = join(root, 'repo'), at = (f) => join(repo, f), CODE = join(HERE, '../..');
@@ -82,11 +115,32 @@ try {
   const real = listOf(CODE), ids = real.flatMap((p) => p.parts).filter((x) => x.id).map((x) => x.id);
   ok('every counter on the list has a fault planted here', ids.join() === Object.keys(PLANTS).join(), ids.join());
   // (planted together and counted once: each fault is one only its own counter sees)
+  // (one debt and one fact not run are seeded, so the cheats below have them once the real ones are paid)
+  json(TRANSLATORS, (d) => { d.translators[0].owed = { ...d.translators[0].owed, invents: 'seeded' }; });
+  json('tools/component-contract/figma-facts.json', (d) => { d.facts[0].status = 'believed'; });
+  execFileSync('git', ['-C', repo, '-c', 'user.name=t', '-c', 'user.email=t@example.com', 'commit', '-qam', 'seeded']);
   const before = await counts(repo, { code: CODE, list: real });
   for (const id of ids) PLANTS[id]();
   execFileSync('git', ['-C', repo, 'add', '-A']);
   const after = await counts(repo, { code: CODE, list: real });
-  for (const id of ids) ok(`${id}: one fault planted, one more counted`, after[id].n === before[id].n + 1, JSON.stringify([before[id], after[id]]));
+  for (const id of ids) ok(`${id}: one fault planted, one more counted`, after[id].n === before[id].n + 1, `${before[id].n} → ${after[id].n || after[id].why}`);
+
+  // the same list, cheated: what would lower a number by hiding it is said (review of 2026-12-22)
+  execFileSync('git', ['-C', repo, 'reset', '-q', '--hard']);
+  const OWNED = 'tools/toolkit-check/owned.json', { translators } = JSON.parse(readFileSync(at(TRANSLATORS), 'utf8'));
+  const name = before.C1.items.find((i) => i.text && i.file !== OWNED), debt = translators[0], leaves = translators.find((t) => t !== debt && t.path.endsWith('.mjs'));
+  writeFileSync(at('tools/planted.mjs'), `export function ${name.id}() {}\n`);
+  json(OWNED, (d) => { for (const o of d.owned) o.names = o.names?.filter((x) => x !== name.id); });
+  json(TRANSLATORS, (d) => { d.translators = d.translators.filter((t) => t.path !== leaves.path); for (const u of untruths) delete d.translators.find((t) => t.path === debt.path).owed[u]; });
+  rmSync(at(leaves.path));
+  json('tools/component-contract/figma-facts.json', (d) => { d.facts.shift(); });
+  execFileSync('git', ['-C', repo, 'add', '-A']);
+  const has = (file, t) => existsSync(at(file)) && (!t || readFileSync(at(file), 'utf8').includes(t));
+  const cheats = worse(before, await counts(repo, { code: CODE, list: real }), { has });
+  ok('an owned name cut from its list beside a copy of it is red', cheats.includes(`C1: no longer counted, though ${name.file} still holds it: ${name.id}`), cheats.join('\n'));
+  ok('an untruth taken off with no test named is red', cheats.some((c) => c.startsWith(`A1: no longer counted, though ${debt.path} is still here`)), cheats.join('\n'));
+  ok('a fact nobody checked, taken out, is red', cheats.some((c) => /^A3: no longer counted/.test(c)), cheats.join('\n'));
+  ok('a converter deleted with its entry is not', !cheats.some((c) => c.includes(leaves.path)), cheats.join('\n'));
 } finally { rmSync(root, { recursive: true, force: true }); }
 
 console.log(`${n} passed`);

@@ -55,12 +55,13 @@ const TOP = new Set(readdirSync(ROOT));
 // The handle table and the rule reader are tools/toolkit-check/rules.mjs's, shared with
 // the edit hook and the closing pass. A standard with no entry is refused, never skipped.
 import { STANDARDS, rulesOf, unfence, names, numeric, parted, titled, CITE_NUM, CITE_PART, partOwner, canon } from "./rules.mjs";
+import { principles } from "./principles.mjs";
 import { code, stripComments, regexes as regexesOf } from "./strip.mjs";
 import { GENERATED } from "../../skills/figma-plugin-creator/scripts/conformance.mjs";
 const MARKER = /\*Checked:\*|\*Reviewed:\*/;
 const standards = readdirSync(join(ROOT, "standards")).filter((f) => /-standard\.md$/.test(f)); // a standard is <name>-standard.md; the README is the folder's guide
 const handles = {}, retiredHandles = {};
-let reviewedOnly = 0, ruleCount = 0;
+const counted = []; // each rule, bad when only a reader holds it
 for (const f of standards) {
   const name = basename(f, ".md");
   if (!STANDARDS[name]) { problems.push(`standards/${f}: no entry in tools/toolkit-check/rules.mjs's STANDARDS; add one so its rules are read`); continue; }
@@ -72,8 +73,8 @@ for (const f of standards) {
   const tombs = rules.filter((r) => /^(?:### \S+ [—·] |\d+\. |\*\*\d+ · )\**Retired(?: \d{4}-| —)/.test(r.title));
   retiredHandles[name] = new Set(tombs.map((r) => r.handle));
   if (rules.length !== handles[name].size) problems.push(`standards/${f}: two rules share a handle`);
-  // (a retired rule still counts, so retiring one is no smaller set)
-  ruleCount += rules.length;
+  // (a retired rule still counts, so retiring one is no item gone)
+  counted.push(...rules.map((r) => ({ file: `standards/${f}`, id: `${name} ${r.handle}`, bad: 0 })));
   rules.forEach((r) => {
     const m = [null, r.handle];
     // A marker quoted in inline code is prose about markers, not this rule's own.
@@ -85,7 +86,7 @@ for (const f of standards) {
     if (!MARKER.test(block)) { problems.push(`${at}: has no enforcement marker (*Checked:* or *Reviewed:*)`); return; }
     // Counted: their number may only fall at a land (principle G, §D 0), so a new judgement rule comes with an old one
     // checked or retired, and the periodic review leaves fewer (tools/toolkit-check/review.md, *How a review runs*).
-    if (!/\*Checked:\*/.test(block)) reviewedOnly++;
+    if (!/\*Checked:\*/.test(block)) counted.find((i) => i.id === at).bad = 1;
     if (!/\*Why:\*/.test(block.replace(/`[^`\n]*`/g, ""))) problems.push(`${at}: has no *Why:* (§C clause C)`);
     // A *Checked:* runs to the end of its paragraph or the next marker.
     // A quoted string is one unit, so a marker quoted inside it ends nothing.
@@ -141,7 +142,7 @@ for (const f of standards) {
   else if (v && !read(`standards/changelog/${f}`).includes(`- ${v} (`)) problems.push(`standards/changelog/${f}: no line for v${v}`);
 }
 // --count [--root <dir>]: the rules only a reader holds, of every rule (toolkit-standard §D 0, principle G)
-if (counting()) { sayCount(reviewedOnly, ruleCount); process.exit(0); }
+if (counting()) { sayCount(counted); process.exit(0); }
 
 // ─── history (§C clause A) ───────────────────────────────────────────────────
 // A standard's history and a skill's: one line of reference per version, newest first.
@@ -519,6 +520,14 @@ for (const rel of SCANNERS) {
   const cite = src.match(new RegExp("\\b(?:" + names.join("|") + ") rule \\d+" + (stems.length ? "|" + stems.map(esc).join("|") + " \\d+" : "")));
   if (cite) problems.push(`${rel}: writes "${cite[0]}" into what it outputs; a finding names the setting, not a standard's numbering`);
 }
+// every rule of the ecosystem part is on a principle's `Rules:` line (§D 0), which is itself the list and a retired one is none
+if (has("standards/toolkit-standard.md")) {
+  const md = read("standards/toolkit-standard.md"), list = principles(md);
+  const on = new Set(list.flatMap((p) => [...p.rules.matchAll(/§D (\d+)/g)].map((m) => m[1])));
+  if (list.length) for (const r of rulesOf("toolkit-standard", md)) if (/^\d+$/.test(r.handle) && r.handle !== "0" && !retiredHandles["toolkit-standard"].has(r.handle) && !on.has(r.handle))
+    problems.push(`toolkit-standard §D ${r.handle}: on no principle's "Rules:" line (§D 0); add it to the one it serves`);
+}
+
 const READERS = SCANNERS.concat(process.env.STANDARDS_READERS ? process.env.STANDARDS_READERS.split(",") : ["tools/figma-audit/server.mjs", "tools/snapshot/projects.cjs", "tools/docs-site/src/lib/project.js", "tools/ui-check/check.mjs"]);
 const readSrc = READERS.filter(has).map((r) => code(read(r))).join("\n");
 for (const sec of [...SECTIONS, "derived"]) for (const k of Object.keys(keys[sec] || {}))
@@ -528,6 +537,6 @@ for (const h of healed) console.log("healed  " + h);
 for (const s of skipped) console.log("skipped " + s);
 for (const p of problems) console.log("FAIL    " + p);
 const tail = (healed.length ? ` (${healed.length} healed)` : "") + (skipped.length ? ` (${skipped.length} heal(s) skipped)` : "") +
-  `; ${reviewedOnly} rule(s) *Reviewed:* with no *Checked:*`;
+  `; ${counted.filter((i) => i.bad).length} rule(s) *Reviewed:* with no *Checked:*`;
 console.log(problems.length ? `${problems.length} problem(s)${tail}` : `standards clean${tail}`);
 process.exit(problems.length ? 1 : 0);

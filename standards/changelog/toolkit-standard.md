@@ -7,6 +7,7 @@ Parts A and B moved to skill-standard in 2.0.0; a citation of the old form resol
 | toolkit-standard §A | skill-standard §A |
 | toolkit-standard §B | skill-standard §B |
 
+- 2.117.0 (2026-12-22): §D 0: numbers are compared item by item with origin/main's, and parts one by one; every §D rule is on a principle's `Rules:` line, §D 3 and §D 20 added; A1, A2, A3 and C1 say what their command measures.
 - 2.116.0 (2026-12-22): §D 13, §D 28: a toolkit piece says in its plan which of §D 0's numbers it moves, and does not land with one missed; its push waits for the review's `Class:` and `Replaced:` answers, each at a line that exists.
 - 2.115.0 (2026-12-22): §D 0: nine principles, each part counted, held by a test, or "no check" with its stage; `bin/check` refuses a worse number or a lost check. Its questions lose what a number answers and gain two set ones. §C clause D: judgement rules may only fall.
 - 2.114.3 (2026-12-22): §D 13's review row: a third round's prompt carries a `Class:` line beside its `Root cause:` line, whoever made the fixes.

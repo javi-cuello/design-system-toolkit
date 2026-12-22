@@ -1167,11 +1167,16 @@ async function main(argv) {
   const ctx = defaultCtx();
   await ctx.ready;
   if (argv.includes('--all')) {
-    // --all --count [--root <dir>]: the loose ends, those allowed by name with them, of the tracked files (toolkit-standard §D 0)
+    // --all --count [--root <dir>]: the loose ends, those allowed by name with them, beside every tracked file (toolkit-standard §D 0)
     if (counting(argv)) {
       const root = countRoot(repo, argv);
       const named = JSON.parse(fs.readFileSync(path.join(root, 'tools/claude-hooks/loose-ends.json'), 'utf8')).allowed?.lines ?? [];
-      sayCount(checkAll(root, { ctx }).hits.length + named.length, git(root, ['ls-files']).split('\n').filter(Boolean).length);
+      const ends = new Map();
+      for (const { file, kind, text } of [...checkAll(root, { ctx }).hits, ...named]) {
+        const at = `${file}\n${kind}\n${text}`;
+        ends.set(at, { file, what: `${kind}: ${text}`, text, bad: (ends.get(at)?.bad || 0) + 1 });
+      }
+      sayCount([...git(root, ['ls-files', '-z']).split('\0').filter(Boolean).map((file) => ({ file, bad: 0 })), ...ends.values()], argv);
       return 0;
     }
     const r = checkAll(repo, { ctx });
