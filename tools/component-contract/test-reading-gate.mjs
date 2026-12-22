@@ -158,16 +158,22 @@ const { aliasOf, maskHeld } = (await import('node:module')).createRequire(import
       ok('inTime: under a minute left takes no fresh base reading, and a kept one is still used', /too little/.test(late.error || '') && again.kept && again.now.panel.sameSet.join() === 'a', JSON.stringify([late, again]));
     } finally { fs.rmSync(process.env.TOOLKIT_READING_GATE_CACHE, { recursive: true, force: true }); if (was === undefined) delete process.env.TOOLKIT_READING_GATE_CACHE; else process.env.TOOLKIT_READING_GATE_CACHE = was; }
   }
-  { // (readOutside itself, over an eval that breaks one component and then hangs: its round dying too drops nothing said)
+  { // (readOutside itself, over an eval whose leg and round each end every way: what broke on the leg is red in all of them)
     const { readOutside } = await import('./reading-gate.mjs');
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cut-round-')), led = path.join(dir, 'rounds.jsonl'), ev = path.join(dir, 'eval.mjs');
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cut-round-'));
     try {
-      fs.writeFileSync(led, '');
-      const taken = async (said) => { fs.writeFileSync(ev, `if (process.argv.includes('--round')) process.exit(2);\nconsole.log(${JSON.stringify(said)});\nsetTimeout(() => {}, 60000);\n`); return readOutside(ev, dir, 'lib', led, { left: () => 2500, budget: '2 s' }); };
-      const r = await taken('b: not read — it threw'), q = await taken('b: 2 props');
-      const judged = r.now ? outsideFalls('lib', last, r.now) : { lines: [r.error] };
-      ok('readOutside: a leg stopped for its time whose round dies too is red for what broke on it', !!r.now && !r.whole && judged.failed && judged.broken, JSON.stringify([r, judged.lines]));
-      ok('…and with nothing broken it is an error to say, as before', /broke/.test(q.error || '') && !q.now, JSON.stringify(q));
+      const hang = 'setTimeout(() => {}, 60000);', wrong = [];
+      // (`ms`: what a step that hangs is given; the first leg's is long enough for node to start on a loaded machine)
+      const taken = async (said, leg, round, ms) => { const at = fs.mkdtempSync(path.join(dir, 'c-')), led = path.join(at, 'rounds.jsonl'), ev = path.join(at, 'eval.mjs'); fs.writeFileSync(led, ''); fs.writeFileSync(ev, `if (process.argv.includes('--round')) { ${round} } else { console.log(${JSON.stringify(said)}); ${leg} }\n`); const r = await readOutside(ev, at, 'lib', led, { left: () => ms, budget: '2 s' }); return { r, j: r.now ? outsideFalls('lib', last, r.now) : null }; };
+      const legs = { cut: hang, 'exit 1': 'process.exitCode = 1;', 'exit 2': 'process.exitCode = 2;' }, rounds = { over: hang, 'exit 2': 'process.exit(2);' };
+      // (a leg that died takes no round)
+      const pairs = Object.keys(legs).flatMap((a) => Object.keys(rounds).map((b) => [a, b])).filter(([a, b]) => a !== 'exit 2' || b !== 'over');
+      await Promise.all(pairs.map(async ([a, b]) => {
+        const y = await taken('b: not read — it threw', legs[a], rounds[b], 7500), n = await taken('b: 2 props', legs[a], rounds[b], 1500);
+        if (!y.j || y.r.whole || !y.j.failed || !y.j.broken) wrong.push([a, b, 'broke', y.r, y.j && y.j.lines]);
+        if (!n.r.error || n.r.now) wrong.push([a, b, 'nothing broke', n.r]);
+      }));
+      ok('readOutside: however the leg and its round end, what broke on the leg is red, and with nothing broken a dead one is an error to say', !wrong.length, JSON.stringify(wrong));
     } finally { fs.rmSync(dir, { recursive: true, force: true }); }
     ok('…and the base\'s reading there is asked for its minute only when taken fresh (inTime, inside readKept)', /const read = inTime\(until, \(\) => readOutside\(/.test(fs.readFileSync(new URL('./reading-gate.mjs', import.meta.url), 'utf8')));
   }

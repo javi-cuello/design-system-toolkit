@@ -759,7 +759,7 @@ export async function judgeFalls(name, last, now, { excused = new Map(), heldExc
   // (a reading cut short leaves the base little time: what fell cannot be told from main's own move, so it is a skip, never a
   // red the change may not own; the skip line says what fell, the one line bin/check prints of a skip. One that could not be
   // read at all stays red, said as held to the ledger alone: main breaking it too is not told apart here, report ef3d2f06)
-  if (why && r.failed && !r.broken && Object.values(now).some((o) => o && o.cut)) return { ...r, failed: false, skipped: true, lines: [`skip: outside: ${name}: stopped for its time and not read on the base too (${why}): not told from main's own moves, no longer the same: ${r.open.join(', ')}`, ...r.lines] };
+  if (why && r.failed && !r.broken && Object.values(now).some((o) => o && o.cut)) return { ...r, failed: false, skipped: true, lines: [`skip: outside: ${name}: not read whole, and not on the base (${why}): not told from main's own moves, no longer the same: ${r.open.join(', ')}`, ...r.lines] };
   if (why) return { ...r, lines: [`outside: ${name}: not read on the base too (${why}): held to the ledger's line alone`, ...r.lines] };
   return outsideFalls(name, last, now, excused, heldExcused, b.now);
 }
@@ -839,16 +839,17 @@ export async function readOutside(evalFile, root, label, ledger, { left, budget,
   const leg = [`--${OUTSIDE_LEG}`, '--panel', '--held-out', '--jobs', String(JOBS())];
   for (const args of [leg, ['--panel', '--held-out', '--diff', '--round']]) {
     const r = await run([evalFile, '--project', label, ...args], { env, timeout: args === leg && !whole ? Math.max(1, left() - Math.min(ROUND_RESERVE_MS, left() / 5)) : left() });
-    if (r.over && args === leg && !whole) { read = false; cut = true; broke = brokeIn(r.before); continue; }
-    // (a cut leg's round that dies too: what broke on the leg is still said, never dropped with the round)
-    if (cut && broke.length && (r.over || r.status == null || r.status >= 2)) break;
+    if (args === leg && !whole) broke = brokeIn(r.over ? r.before : r.stdout);
+    if (r.over && args === leg && !whole) { read = false; cut = budget; continue; }
+    // (the leg or its round dying, however the leg ended: what broke on the leg is said, never dropped with it)
+    if (broke.length && (r.over || r.status == null || r.status >= 2)) { read = false; cut = cut || 'reading, which broke'; break; }
     if (r.over) return { error: `its reading took over its ${budget} (its own ${OUTSIDE_TIMEOUT()} s, or what the step's ceiling left) and was stopped` };
     if (r.status == null || r.status >= 2) return { error: `eval ${args.join(' ')} broke: ${sentence(r.stderr || r.stdout)}` };
     if (whole && r.status !== 0) return { error: `eval ${args.join(' ')} exited ${r.status}: ${sentence(r.stderr || r.stdout)}` };
     if (r.status !== 0) read = false;
   }
   const now = lastBySet(fs.readFileSync(ledger, 'utf8').slice(text.length));
-  return { now: cut ? cutLines(now, budget, broke) : now, whole: read };
+  return { now: cut ? cutLines(now, cut, broke) : now, whole: read };
 }
 /* One outside library: copied, re-derived, read, its new self lines held to its base lines (judgeOutside); where they
    fell, a second copy, as stored, read by the base's own eval.mjs (`baseTools`), so a fall already on main is main's
