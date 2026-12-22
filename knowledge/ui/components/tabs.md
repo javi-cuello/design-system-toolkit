@@ -8,7 +8,7 @@ Tabs switch between views of one context without leaving it: a row of labels ove
   "parts": [
     {"part": "tablist", "element": null, "role": "tablist", "name": ["aria-labelledby", "aria-label"], "aria": ["aria-orientation"], "pseudo": [], "keys": [], "focus": ["roving"]},
     {"part": "tab", "element": "button", "role": "tab", "name": ["content"], "aria": ["aria-selected", "aria-controls"], "pseudo": [":hover", ":active", ":focus-visible", ":disabled"], "keys": ["Tab", "ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End", "Enter", "Space"], "focus": ["roving"]},
-    {"part": "tabpanel", "element": null, "role": "tabpanel", "name": ["aria-labelledby"], "aria": [], "pseudo": [], "keys": [], "focus": []},
+    {"part": "tabpanel", "element": null, "role": "tabpanel", "name": ["aria-labelledby"], "aria": [], "pseudo": [], "keys": [], "focus": ["self"]},
     {"part": "nav", "element": "nav", "role": "navigation", "name": [], "aria": [], "pseudo": [], "keys": [], "focus": []},
     {"part": "link-tab", "element": "a[href]", "role": "link", "name": ["content"], "aria": ["aria-current=page"], "pseudo": [":hover", ":active", ":focus-visible"], "keys": ["Enter"], "focus": ["self"]}
   ],

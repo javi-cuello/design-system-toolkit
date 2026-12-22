@@ -34,10 +34,12 @@
  * pattern allows two (APG, "Keyboard Navigation Inside Components"): "self", the
  * part is a tab stop of its own; "roving", it is one of a set whose single tab
  * stop moves among them (roving tabindex): the items carry it, and so does the
- * composite that manages them; "active-descendant", the part holds DOM focus and
+ * composite whose script manages them (a native radio group's fieldset, which the
+ * browser manages, takes []); "active-descendant", the part holds DOM focus and
  * points at its active item with aria-activedescendant: the composite carries it
  * (a listbox, a combobox), never the item, and only on a role WAI-ARIA lets take
- * aria-activedescendant (aria-roles.json); [] a part that takes no focus.
+ * aria-activedescendant (aria-roles.json; it also lets row and group take it, so
+ * the check refuses a role, never an item on a permitted one); [] no focus.
  * Required on every part; written 2026-12-23 for the contract's semantics (S4).
  * An id is frozen once written: a new item takes the section's next number,
  * and a removed item's number is never reused. Written 2026-12-04 for the
@@ -233,7 +235,8 @@ function checkBlock(kind, b, roles = ariaRoles()) {
     if (!list(p.focus, (x) => FOCUS.includes(x)) || new Set(p.focus).size !== (p.focus || []).length) at(`${name}: focus lists ${FOCUS.join(', ')}, each once, preferred first ([] for none)`);
     else if (p.focus.includes('active-descendant')) {
       const role = p.role || implicitRole(p.element, roles), r = role && roles.roles[role];
-      if (!r || ![...r.requiredProps, ...r.props].includes('aria-activedescendant')) at(`${name}: focus active-descendant on role "${role}", which takes no aria-activedescendant in aria-query ${roles.version}`);
+      const said = role ? `role "${role}"` : `"${p.element}", whose role is not read`;
+      if (!r || ![...r.requiredProps, ...r.props].includes('aria-activedescendant')) at(`${name}: focus active-descendant on ${said}, which takes no aria-activedescendant in aria-query ${roles.version}`);
     }
   }
   const parts = (Array.isArray(b.parts) ? b.parts : []).map((p) => p && p.part);
@@ -282,14 +285,14 @@ export function unresolved(root, sources) {
 }
 
 export function validate(root, prior = priorPages(root)) {
-  const errors = [];
+  const errors = [], roles = ariaRoles();
   for (const f of pages(root)) {
     const kind = f.replace(/\.md$/, '');
     const blocks = blocksOf(read(root, `${COMPONENTS}/${f}`));
     if (blocks.length !== 1) { errors.push(`${COMPONENTS}/${f}: ${blocks.length} kb-facts blocks, one wanted`); continue; }
     let b;
     try { b = JSON.parse(blocks[0]); } catch (err) { errors.push(`${COMPONENTS}/${f}: kb-facts is not JSON (${err.message})`); continue; }
-    errors.push(...checkBlock(kind, b));
+    errors.push(...checkBlock(kind, b, roles));
   }
   const seen = new Map();
   for (const f of factIds(root)) {

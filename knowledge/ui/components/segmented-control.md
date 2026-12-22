@@ -8,7 +8,7 @@ A segmented control is a row of joined buttons that picks one of two to four sho
   "parts": [
     {"part": "group", "element": null, "role": "group", "name": ["aria-labelledby", "aria-label"], "aria": [], "pseudo": [], "keys": [], "focus": []},
     {"part": "segment", "element": "button[type=button]", "role": "button", "name": ["content", "aria-labelledby", "aria-label"], "aria": ["aria-pressed", "aria-disabled", "aria-describedby"], "pseudo": [":hover", ":active", ":focus-visible", ":disabled"], "keys": ["Enter", "Space"], "focus": ["self"]},
-    {"part": "radio group", "element": "fieldset", "role": "radiogroup", "name": ["legend", "aria-labelledby", "aria-label"], "aria": [], "pseudo": [], "keys": [], "focus": ["roving"]},
+    {"part": "radio group", "element": "fieldset", "role": "radiogroup", "name": ["legend", "aria-labelledby", "aria-label"], "aria": [], "pseudo": [], "keys": [], "focus": []},
     {"part": "radio segment", "element": "input[type=radio]", "role": "radio", "name": ["label"], "aria": ["aria-describedby"], "pseudo": [":checked", ":hover", ":focus-visible", ":disabled"], "keys": ["Tab", "Shift+Tab", "Space", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"], "focus": ["roving"]}
   ],
   "sources": ["https://www.w3.org/WAI/ARIA/apg/patterns/button/", "https://www.w3.org/TR/wai-aria-1.2/", "https://www.w3.org/TR/html-aam-1.0/", "https://www.w3.org/WAI/ARIA/apg/patterns/radio/"]
