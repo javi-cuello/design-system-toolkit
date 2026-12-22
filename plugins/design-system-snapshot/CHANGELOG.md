@@ -1,6 +1,10 @@
 # Changelog — Design system snapshot
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.143.0] - 2026-12-22
+### Added
+- What the components bind is read of every variant of another library's component (or one deleted from the file) placed here, not only of the variants an instance shows: each such main is read whole, once, those met inside it too, so a variable only an unplaced variant binds, and its collection, is among the tokens. The walk stored those components already, naming a variable the tokens lacked. In a run in parts they are read by the same calls as the file's own, within the same time, each once across all of them. One Figma does not give is said in `unreadable` as `what <component> binds`, never read as binding nothing. Report ae1c4b66. Retake needed for it to show.
+
 ## [0.142.1] - 2026-12-20
 ### Fixed
 - An instance's swap is off only where the component its bound layer draws differs, by key, from the one its own variant's bound layer draws: a set states one default per property, so every instance of a variant that places another component there read as swapped and was walked inside; ids of one remote component also differ between imports. A component unread on either side is not called off.

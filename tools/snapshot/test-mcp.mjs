@@ -99,7 +99,7 @@ ok(`parts are sized at the limit given (1500 here), a set over the limit walked 
 // left out here, the assertions below are of the parts that follow)
 const kept = (w) => /its code, part \d+ of \d+, kept for the last/.test(w);
 const made = calls(plan).filter((c) => !kept(c.call));
-ok('the calls are the walk of what the components bind (handed over, no holder), the tokens call, the store call with the first part, one call a part, then the call that walks another library\'s components the parts met', made.length === 17 && made[0].handover === true && /boundOn\(\[/.test(made[0].code) && made[1].call === 'tokens' && /boundGiven = /.test(made[1].code) && /storing the walk/.test(made[2].call) && /^part 14 of 14: 450 walks on page 4$/.test(made[15].call) && made[16].remote === true && made[16].call === REMOTE_CALL && /\(null, null, null\)/.test(made[16].code), made.map((c) => c.call));
+ok('the calls are the walk of what the components bind (handed over, no holder), the tokens call, the store call with the first part, one call a part, then the call that walks another library\'s components the parts met', made.length === 17 && made[0].handover === true && /boundRoots\(\[/.test(made[0].code) && made[1].call === 'tokens' && /boundGiven = /.test(made[1].code) && /storing the walk/.test(made[2].call) && /^part 14 of 14: 450 walks on page 4$/.test(made[15].call) && made[16].remote === true && made[16].call === REMOTE_CALL && /\(null, null, null\)/.test(made[16].code), made.map((c) => c.call));
 ok(`parts default to ${LIMIT} walks, and a set over that is walked in slices, each call saying which walks of the set it takes (2026-12-07: the cloud ends a call at about 200 s)`, LIMIT === 500 && made.filter((c) => /of one set/.test(c.call)).length === 10 && /^part 3 of 14: walks 1–500 of 4000 of one set on page 2$/.test(made[4].call) && !made.some((c) => /cannot be split/.test(c.call)), made.map((c) => c.call));
 { // a part that stopped for its time: the part that takes up there, made at once after it, its own slice's end kept
   const pl = [{ index: 3, name: 'P', sets: [{ id: 'a', walks: 100 }, { id: 'b', walks: 40 }, { id: 'c', walks: 5 }] }];
@@ -393,6 +393,41 @@ ok("the stored walk round-trips: new Function('return ' + its text) gives the sa
     delete globalThis.__RUN;
     ok('…and a walk not finished is not taken by the tokens call (it walks for itself)', unfinished.at === 1 && !tmp0.children.some((f) => f.name === 'handover bound'), JSON.stringify(unfinished && unfinished.at));
   }
+  { // 0.143.0: another library's components placed here, each read whole once across every call of the walk, not once a
+    // call, their time the call's own; the parted walk hands over what the whole one does, one it could not read said by
+    // the tokens call and kept in the joined payload (report ae1c4b66)
+    const tmp0 = pages.find((p) => p.name === 'Snapshot (temporary)'), was = globalThis.figma.getNodeByIdAsync;
+    const handed = () => { const f = tmp0.children.find((x) => x.name === 'handover bound'); return JSON.parse(Array.from({ length: Number(f.getSharedPluginData(NS, 'n')) }, (_, i) => f.getSharedPluginData(NS, `c${i}`)).join('')); };
+    const asks = {}, lent = Object.fromEntries(['a', 'b', 'c'].map((k) => {
+      const set = { type: 'COMPONENT_SET', id: 'Z:' + k, key: 'k' + k, name: 'Lent ' + k, remote: true, boundVariables: {}, children: [] };
+      set.children = ['On', 'Off'].map((v) => ({ type: 'COMPONENT', id: `Z:${k}${v}`, name: v, remote: true, parent: set, boundVariables: v === 'Off' ? { opacity: alias('Lib/' + k) } : {}, children: [] }));
+      return [set.id, set];
+    }));
+    globalThis.figma.getNodeByIdAsync = async (id) => (id === 'Z:lost' ? null : lent[id] ? (asks[id] = (asks[id] || 0) + 1, lent[id]) : was(id));
+    const lost = { type: 'COMPONENT', id: 'Z:lost', key: 'klost', name: 'Lost', remote: true, parent: null, boundVariables: {}, children: [] };
+    const placed = (main) => ({ type: 'INSTANCE', id: 'i' + main.id, name: 'Placed', visible: true, boundVariables: {}, children: [], getMainComponentAsync: async () => main });
+    // (placed by two components, so by two calls; one lent main holds another)
+    lent['Z:a'].children[1].children.push(placed(lent['Z:c'].children[0]));
+    const at = [pages[1].children[0], pages[2].children[0]], kids = at.map((c) => c.children);
+    for (const c of at) c.children = [placed(lent['Z:a'].children[0]), placed(lent['Z:b'].children[0]), placed(lost)];
+    globalThis.__RUN = 'L1 what the components bind';
+    await run(boundCode());
+    const whole = handed(), once = JSON.stringify(asks);
+    for (const k of Object.keys(asks)) delete asks[k];
+    globalThis.__RUN = 'L2 what the components bind';
+    const rs = []; let r; do { r = await run(boundCode({}, 0)); rs.push(r); } while (r && r.more && rs.length < 50);
+    const parted = handed();
+    ok("another library's placed components are read by the calls too, their unplaced variants' variables among what is handed over", ['Lib/a', 'Lib/b', 'Lib/c'].every((i) => whole.ids.includes(i)), JSON.stringify(whole.ids));
+    ok('…each once across all the calls, with no time left a call one a call after the file\'s own, each call further than the one before', JSON.stringify(asks) === once && Object.values(asks).join() === '1,1,1' && !rs.at(-1).more && rs.slice(1, -1).every((x, i) => x.at === rs[i].at + 1) && rs.length === rs.at(-2).of, JSON.stringify([asks, rs]));
+    ok('…and the calls hand over what one whole walk does, the one not in the file said', JSON.stringify([parted.ids, parted.fx, parted.unread].map((x) => x.map((y) => JSON.stringify(y)).sort())) === JSON.stringify([whole.ids, whole.fx, whole.unread].map((x) => x.map((y) => JSON.stringify(y)).sort())) && parted.unread.length === 1 && parted.unread[0].name === 'what klost binds', JSON.stringify([whole.unread, parted.unread]));
+    globalThis.__RUN = 'L2 tokens';
+    const h = await run(made[1].code);
+    delete globalThis.__RUN;
+    const head = joined(asRest(tmp0.children.find((x) => x.id === h.holder)));
+    ok('…which the tokens call says in its own holder', JSON.stringify(head.unreadable) === JSON.stringify(parted.unread), JSON.stringify(head.unreadable));
+    at.forEach((c, i) => { c.children = kids[i]; });
+    globalThis.figma.getNodeByIdAsync = was;
+  }
   globalThis.setTimeout = realTimeout;
   delete globalThis.figma;
 }
@@ -406,6 +441,7 @@ ok("the stored walk round-trips: new Function('return ' + its text) gives the sa
   ok('each lookup given up on is named in the joined tokens, the tokens call\'s first, then each part\'s in plan order', j.tokens._meta.unansweredLookups.map((x) => x.id).join() === 'v:0,v:1,v:2');
   ok('the unrecorded are kept as the whole walk keeps them: a node\'s all while fewer than 200 are kept, in plan order, then the first 40 kinds', j.tokens._meta.unrecorded.join() === 'x0,x1,x2,over1,over2');
   ok('the run\'s unanswered count is the tokens call\'s plus what each part added, whatever order the parts ran in', j.tokens._meta.variablesUnanswered === 4);
+  ok('what the tokens call could not read of what a component binds is kept in the joined payload', join([{ ...head, tokens: { _meta: {} }, unreadable: [{ name: 'what kx binds', page: 'Another library', reason: 'r' }] }, part('a'), part('b')]).unreadable[0].name === 'what kx binds');
   ok('a variant unreadable in two parts is listed once, as the walk lists it; a set\'s entry, which says its page, each time', j.unreadable.map((x) => x.name).join() === 'Bad,Set,Worse,Set');
   const c = part('a', { unreadable: [{ name: 'Card', page: 'P', reason: 'r' }] }), d = part('b', { unreadable: [{ name: 'Card', reason: 'r' }] });
   ok('a variant\'s entry after a set\'s of the same name, in another part, is dropped, as the walk drops it', join([head, c, d]).unreadable.length === 1);

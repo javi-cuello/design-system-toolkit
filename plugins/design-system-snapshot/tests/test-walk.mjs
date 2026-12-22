@@ -557,7 +557,7 @@ ok("an icon counts its visible solid paints that no variable or style binds", un
   let calls = 0;
   pg.findAllWithCriteria = () => [set, variant, lone];
   for (const n of [set, variant, lone]) n.findAll = () => { calls++; return []; };
-  const ids = [...boundOn([pg])].sort().join();
+  const ids = [...(await boundOn([pg]))].sort().join();
   ok("the bound variables are every layer's under every component, read without findAll()", ids === "v:deep,v:fill,v:gap,v:lone,v:pad,v:stroke" && calls === 0, ids);
 }
 // 0.130.7: an instance Figma's cloud has not built yet hands over no children while skipInvisibleInstanceChildren is on, so a
@@ -574,7 +574,7 @@ ok("an icon counts its visible solid paints that no variable or style binds", un
   const pg = { type: "PAGE", name: "Tab bar", children: [comp] }; comp.parent = pg;
   pg.findAllWithCriteria = () => [comp];
   figma.skipInvisibleInstanceChildren = true;
-  const ids = [...boundOn([pg])].join();
+  const ids = [...(await boundOn([pg]))].join();
   ok("a variable bound inside an instance not built yet is reached, and a hidden layer's still is not", ids === "v:brand", ids);
   ok("…and skipInvisibleInstanceChildren is put back on", figma.skipInvisibleInstanceChildren === true);
   delete figma.skipInvisibleInstanceChildren;
@@ -586,8 +586,41 @@ ok("an icon counts its visible solid paints that no variable or style binds", un
   const comp = { type: "COMPONENT", name: "Cell", boundVariables: {}, children: [slot] }; slot.parent = comp;
   const pg = { type: "PAGE", name: "Cell", children: [comp] }; comp.parent = pg;
   pg.findAllWithCriteria = () => [comp];
-  const ids = [...boundOn([pg])].join();
+  const ids = [...(await boundOn([pg]))].join();
   ok("a collection a layer sets a mode on is reached with the variables the components bind", ids === "VariableCollectionId:k/1:2", ids);
+}
+// 0.143.0: a component of another library placed here (or one deleted from the file) has variants no instance shows: a
+// variable only such a variant binds was missing from the tokens, though the walk stores that component whole. Each such
+// main is read once, whole, those met inside it too; one that cannot be read is said, never read as binding none.
+// Report ae1c4b66.
+{
+  const alias = (id) => ({ type: "VARIABLE_ALIAS", id });
+  const reads = {};
+  const main = (id, key, x = {}) => {
+    const kids = ["A", "B"].map((v) => ({ type: "COMPONENT", id: id + v, name: "State=" + v, remote: true, boundVariables: v === "B" ? { opacity: alias("v:" + key) } : {}, children: [] }));
+    const set = { type: "COMPONENT_SET", id, key, name: "Lent " + key, remote: true, boundVariables: {}, ...x };
+    Object.defineProperty(set, "children", { get: () => { reads[key] = (reads[key] || 0) + 1; return kids; } });
+    for (const k of kids) k.parent = set;
+    return set;
+  };
+  const place = (set) => ({ type: "INSTANCE", id: "i" + set.id, name: "Placed", boundVariables: {}, children: [], getMainComponentAsync: async () => set.children[0] });
+  const inner = main("L:2", "kin"), outer = main("L:1", "kout"), gone = main("L:3", "kgone", { remote: false }), lost = main("L:4", "klost");
+  const instances = [place(outer), place(outer), place(gone), place(lost)];
+  outer.children[1].children.push(place(inner), place(outer));
+  for (const g of gone.children) g.remote = false;
+  const comp = { type: "COMPONENT", id: "1:1", name: "Card", boundVariables: {}, children: instances }; 
+  const pg = { type: "PAGE", name: "Card", children: [comp] }; comp.parent = pg; pg.findAllWithCriteria = () => [comp];
+  const held = { "L:1": outer, "L:2": inner, "L:3": gone };
+  figma.getNodeByIdAsync = async (id) => held[id] || null;
+  // (read by the getMainComponentAsync stand-in too: only what the walk of the main itself reads is counted)
+  const got = await boundOn([pg]);
+  figma.getNodeByIdAsync = findById;
+  ok("a variable only an unplaced variant of another library's component binds is read, one inside such a component and one deleted from the file too", [...got].sort().join() === "v:kgone,v:kin,v:kout", [...got].sort().join());
+  ok("…each such component walked once, however often it is placed", got.done && [...got.done].sort().join() === "kgone,kin,klost,kout", got.done && [...got.done].join());
+  ok("…and one Figma does not give is said, never read as binding nothing", got.unread && got.unread.length === 1 && got.unread[0].name === "what klost binds" && /L:4, met placed, is not in the file to read/.test(got.unread[0].reason), JSON.stringify(got.unread));
+  comp.children = [{ ...place(outer), getMainComponentAsync: async () => { throw new Error("no connection"); } }];
+  const none = await boundOn([pg]);
+  ok("…and so is a component holding an instance whose main Figma does not give", none.unread && none.unread.length === 1 && none.unread[0].name === "what Card binds" && /1 instance/.test(none.unread[0].reason), JSON.stringify(none.unread));
 }
 // 0.116.0: a set too large for one call is walked in slices of its walks, every other field the whole set's
 {

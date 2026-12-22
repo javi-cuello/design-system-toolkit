@@ -44,7 +44,7 @@ The first run in a file writes the Tools-panel button (relaunch data), which Fig
 ## Known limit
 *Open:* Cancel during a run (0.87.0) has been tested only on the walk, in `tests/test-walk.mjs`. Nobody has seen it in Figma's plugin window, in light or dark.
 
-A component set Figma holds in error ("Component set has existing errors") cannot have its properties read; the walk lists it under `unreadable` and goes on. Through the MCP (`tools/snapshot/mcp.mjs`) each call sends only the code it reaches, and code past 40,000 characters goes in parts, so the plugin's size bounds no change (checked by its test).
+A component set Figma holds in error ("Component set has existing errors") cannot have its properties read; the walk lists it under `unreadable` and goes on. An entry `what <component> binds` says the read of the variables could not reach a component another library lends (or one deleted) or an instance's main, so a variable only it binds may be missing from the tokens. Through the MCP (`tools/snapshot/mcp.mjs`) each call sends only the code it reaches, and code past 40,000 characters goes in parts, so the plugin's size bounds no change (checked by its test).
 
 The manifest sets `enablePrivatePluginApi`, so a development run carries `_meta.fileKey` too, and the router addresses a payload by it. The plugin also stamps `_meta.fileId` into the document once. A duplicated file carries that id too, but its key is its own, so it is never written as the original. A project's context document states both ids (snapshot-standard rule 2).
 

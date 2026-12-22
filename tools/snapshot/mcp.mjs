@@ -327,7 +327,7 @@ globalThis.__step = 'loading pages';
 await loadPages(true);
 // (what the components bind, where this run's calls before walked it whole: BOUND; another run's, or one not finished, is
 // never taken, and it is removed once read)
-{ const __b = __get('bound', null); if (__b && __b.run && __tag && __b.run === __tag.split(' ')[0] && __b.at === undefined) boundGiven = Object.assign(new Set(__b.ids), { effectStyles: new Set(__b.fx) }); for (const f of scratch().children.filter((x) => x.name === 'handover bound')) f.remove(); }
+{ const __b = __get('bound', null); if (__b && __b.run && __tag && __b.run === __tag.split(' ')[0] && __b.at === undefined) boundGiven = boundSet(__b); for (const f of scratch().children.filter((x) => x.name === 'handover bound')) f.remove(); }
 // (another library's components the parts meet, and those the last calls walked: none yet, whatever a run before left)
 __put('remote', []); __put('remoteDone', []);
 globalThis.__step = 'reading tokens';
@@ -337,7 +337,7 @@ __put('shared', [...sharedNames]); __put('read', Object.values(varCache).filter(
 ${LEAVE}
 globalThis.__step = 'reading the icon pages';
 %ICONS%
-${written(`{ tokens, unanswered, unread, sets: ${PLANNED}.flatMap((pg) => pg.sets.map((s) => s.id)), iconSets: iconSets.map((s) => s.name), iconPage: iconPage ? iconPage.name : null, ...(Object.keys(iconGroups).length && { iconGroups }), ...(Object.keys(iconDescriptions).length && { iconDescriptions }) }`, ', sets: __payload.sets.length')}}`;
+${written(`{ tokens, unanswered, unread, ...(boundUnread().length && { unreadable: boundUnread() }), sets: ${PLANNED}.flatMap((pg) => pg.sets.map((s) => s.id)), iconSets: iconSets.map((s) => s.name), iconPage: iconPage ? iconPage.name : null, ...(Object.keys(iconGroups).length && { iconGroups }), ...(Object.keys(iconDescriptions).length && { iconDescriptions }) }`, ', sets: __payload.sets.length')}}`;
 /* A part's time for its walks: past it, the part stops before its next walk and says where, and bridged makes the rest
    a part of its own. Figma's cloud ends a call at about 200 s (measured 2026-12-07); what is left covers writing the
    holder (a part of 483 walks wrote ~0.6 MB) and the time a call takes to start. */
@@ -372,7 +372,9 @@ ${written('{ components: __components, sets: __walked, remoteMet: [...remoteMet.
    And the walk itself in calls: past BOUND_BUDGET ms a call stops after the component it is in, hands over what it
    found and where it stopped (`at`, of the stored pages' components in order), and says `more`; bridged makes the same
    call again, which takes up there. Carbon's one walk ran the cloud out of memory, a bare null thrown, at 75 000 and
-   78 000 layers, 46 s in (2 runs of 2, 2026-12-11, 48e118c8, once 0.130.7 built the instances Figma had not). A
+   78 000 layers, 46 s in (2 runs of 2, 2026-12-11, 48e118c8, once 0.130.7 built the instances Figma had not). Then
+   the mains they place that are on no page of the file (another library's, one deleted) are read after them, by the same
+   calls and the same time, the ones met and the ones read handed on, so each is read once a run (0.143.0). A
    call with no run's tag (an agent making the calls by hand) walks whole, as it cannot be taken up. One component
    past what a call can hold is not split. */
 export const BOUND_BUDGET = 15000;
@@ -391,19 +393,21 @@ globalThis.__step = 'walking the components';
 const __run = __tag ? __tag.split(' ')[0] : null;
 const __was = __get('bound', null), __on = __run && __was && __was.run === __run && __was.at ? __was : null;
 const __roots = storedPages().flatMap((p) => p.findAllWithCriteria({ types: ['COMPONENT_SET', 'COMPONENT'] }).filter((c) => c.type === 'COMPONENT_SET' || !c.parent || c.parent.type !== 'COMPONENT_SET'));
-const __b = Object.assign(new Set(__on ? __on.ids : []), { effectStyles: new Set(__on ? __on.fx : []) });
+const __b = boundSet(__on || {});
 let __i = __on ? __on.at : 0;
-for (const __from = __i; __i < __roots.length && (__i === __from || !__run || Date.now() - __t0 < %BUDGET%); __i++) {
-  const __one = boundOn([{ findAllWithCriteria: () => [__roots[__i]] }]);
-  for (const x of __one) __b.add(x);
-  for (const x of __one.effectStyles) __b.effectStyles.add(x);
+const __from = __i, __pageOf = (n) => { while (n && n.type !== 'PAGE') n = n.parent; return n ? n.name : undefined; };
+for (; __i < __roots.length && (__i === __from || !__run || Date.now() - __t0 < %BUDGET%); __i++) {
+  await boundRoots([{ name: __pageOf(__roots[__i]), findAllWithCriteria: () => [__roots[__i]] }], __b);
 }
+// (then the mains those met that are on no page of the file, each once across the calls, where time is left or this call
+// began here: what is left goes to the next)
+if (__i === __roots.length && (__i === __from || !__run || Date.now() - __t0 < %BUDGET%)) await boundLent(__b, __run ? __t0 + %BUDGET% : 0);
 globalThis.__step = 'handing it over';
-const __more = __i < __roots.length;
-__put('bound', { run: __run, ids: [...__b], fx: [...__b.effectStyles], ...(__more && { at: __i }) });
-return { handed: __b.size, effectStyles: __b.effectStyles.size, ...(__more && { more: true, at: __i, of: __roots.length }) };
+const __more = __i < __roots.length || __b.done.size < __b.met.size;
+__put('bound', { run: __run, ...boundKept(__b), ...(__more && { at: __i }) });
+return { handed: __b.size, effectStyles: __b.effectStyles.size, ...(__more && { more: true, at: __i + __b.done.size, of: __roots.length + __b.met.size }) };
 }`;
-export const boundCode = (settings = {}, budget = BOUND_BUDGET) => { const code = BOUND.replace('%BUDGET%', String(budget)); return capped(`${shaped(code, settings).join('\n')}\n${code}`, 'bound call'); };
+export const boundCode = (settings = {}, budget = BOUND_BUDGET) => { const code = BOUND.replaceAll('%BUDGET%', String(budget)); return capped(`${shaped(code, settings).join('\n')}\n${code}`, 'bound call'); };
 
 export function tokensCode(settings = {}) {
   const source = plugin();
@@ -582,7 +586,7 @@ export function join(found) {
   if (lookups.length) tokens._meta.unansweredLookups = lookups.slice(0, 40);
   // as the walk lists them: a set's entry, which says its page, each time; a variant's only when no entry before it has its name
   const unreadable = [];
-  for (const x of parts.flatMap((p) => p.unreadable)) if (x.page !== undefined || !unreadable.some((y) => y.name === x.name)) unreadable.push(x);
+  for (const x of [head, ...parts].flatMap((p) => p.unreadable || [])) if (x.page !== undefined || !unreadable.some((y) => y.name === x.name)) unreadable.push(x);
   // (a whole run's components call brings the icons, graphics and previews; parts bring none)
   const all = (k) => parts.flatMap((p) => p[k] || []);
   return withLookups(lookups, { tokens, components: all('components'), icons: all('icons'), iconSets: head.iconSets, iconPage: head.iconPage, ...(head.iconGroups && { iconGroups: head.iconGroups }), ...(head.iconDescriptions && { iconDescriptions: head.iconDescriptions }), graphics: all('graphics'), previews: all('previews'), ...(unreadable.length && { unreadable }) });

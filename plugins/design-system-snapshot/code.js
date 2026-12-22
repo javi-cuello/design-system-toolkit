@@ -1,4 +1,4 @@
-// Design system snapshot — v0.142.1 · plugin-standard v1.1.0
+// Design system snapshot — v0.143.0 · plugin-standard v1.1.0
 // @ts-check
 // Reads everything a codebase takes from a design file and posts it to a
 // local server (the toolkit's snapshot ROUTER, which hands it to whichever
@@ -383,6 +383,17 @@ async function bounded(kind, id, ask) {
 }
 // (and every other call the walk awaits of Figma's, a layer's main component and a style by its id, the same way)
 const nodeById = (/** @type {string} */ id) => bounded('layer', id, () => timed('node', figma.getNodeByIdAsync(id)));
+const mainOf = (/** @type {InstanceNode} */ n) => bounded('main component', n.id, () => timed('main', n.getMainComponentAsync()));
+/* An instance's main where it is on no page of the file, [key, id] of its set or itself: another library's, or one deleted
+   from the file (no page above it: Figma keeps it for its instances, 0.141.0; itself deleted, or inside a frame or section
+   deleted), by its id where it has no key; null for the file's own. Throws where Figma does not say. */
+const lentOf = (/** @type {any} */ mc) => {
+  if (!mc) return null;
+  const owner = mc.parent && mc.parent.type === 'COMPONENT_SET' ? mc.parent : mc;
+  let top = owner; while (top && top.parent) top = top.parent;
+  const key = mc.remote ? owner.key : top.type !== 'PAGE' && top.type !== 'DOCUMENT' && (owner.key || owner.id);
+  return key ? /** @type {[string, string]} */ ([key, owner.id]) : null;
+};
 async function variable(id) {
   if (id in varCache) return varCache[id];
   const mine = (await ownVariables().catch(() => new Map())).get(id);
@@ -900,26 +911,72 @@ const aliasesOn = (/** @type {any} */ n, /** @type {Set<string>} */ ids) => {
 // Figma's cloud out of memory on a library of 233 sets, "in findAll: InternalError: out of memory", 2026-12-07)
 // (an instance not built yet, which hands over no children, built by kidsOf as the walk builds it: in Figma's cloud a
 // nested one held a remote collection's only binding, and the tokens lacked the collection the walk named, 7ab5305e)
-const boundOn = (/** @type {readonly PageNode[]} */ pages) => {
-  const ids = /** @type {Set<string> & { effectStyles: Set<string> }} */ (Object.assign(new Set(), { effectStyles: new Set() }));
+/** @typedef {Set<string> & { effectStyles: Set<string>, met: Map<string, string>, done: Set<string>, unread: { name: string, page?: string, reason: string }[] }} Bound */
+/* What a walk of the bindings has found, empty or taken up from what an earlier call kept (boundKept): the ids, the effect
+   styles, the mains met that are on no page of the file (lentOf: key → id), those of them read, and what could not be. */
+/** @param {{ ids?: string[], fx?: string[], met?: [string, string][], done?: string[], unread?: Bound['unread'] }} [was] @returns {Bound} */
+const boundSet = (was = {}) => Object.assign(new Set(was.ids || []), { effectStyles: new Set(was.fx || []), met: new Map(was.met || []), done: new Set(was.done || []), unread: [...(was.unread || [])] });
+const boundKept = (/** @type {Bound} */ b) => ({ ids: [...b], fx: [...b.effectStyles], met: [...b.met], done: [...b.done], unread: b.unread });
+/* One component read whole into `ids`. An instance whose main Figma does not give is counted and said (`unread`), never
+   read as placing nothing, and its lookup taken off the run's count: the walk of the component asks it again, and the store
+   refuses a run where that goes unanswered. */
+const boundUnder = async (/** @type {any} */ c, /** @type {Bound} */ ids, /** @type {string | undefined} */ page) => {
+  let missing = 0;
   // (and each collection a layer sets a mode on, by its id: a collection whose variables nothing here binds, an icon's colour helper
   // or a tile's, is otherwise missing from the tokens, so no axis names it and a drawing cannot set its mode)
-  const under = (/** @type {any} */ n) => { aliasesOn(n, ids); try { for (const c of Object.keys(n.explicitVariableModes || {})) ids.add(c); } catch { /* a node that cannot be read here adds no collection */ } try { const s = n.effectStyleId; if (typeof s === 'string' && s) ids.effectStyles.add(s); } catch { /* a node that cannot be read here adds no effect style */ } if ('children' in n) for (const c of n.children.length ? n.children : kidsOf(n)) under(c); };
-  for (const p of pages) for (const c of p.findAllWithCriteria({ types: ['COMPONENT_SET', 'COMPONENT'] })) if (c.type === 'COMPONENT_SET' || !c.parent || c.parent.type !== 'COMPONENT_SET') under(c);
-  return ids;
+  const under = async (/** @type {any} */ n) => {
+    aliasesOn(n, ids);
+    try { for (const m of Object.keys(n.explicitVariableModes || {})) ids.add(m); } catch { /* a node that cannot be read here adds no collection */ }
+    try { const s = n.effectStyleId; if (typeof s === 'string' && s) ids.effectStyles.add(s); } catch { /* a node that cannot be read here adds no effect style */ }
+    if (n.type === 'INSTANCE') {
+      const was = { unanswered, unread: unread.length };
+      try {
+        const lent = lentOf(await mainOf(n));
+        if (lent && !ids.met.has(lent[0])) ids.met.set(...lent);
+      } catch { missing++; }
+      if (unanswered > was.unanswered) { missing++; unanswered = was.unanswered; unread.length = was.unread; }
+    }
+    if ('children' in n) for (const k of n.children.length ? n.children : kidsOf(n)) await under(k);
+  };
+  try { await under(c); } finally { if (missing) ids.unread.push({ name: `what ${c.name} binds`, page, reason: `Figma did not give the main component of ${missing} instance(s) inside it: what only that component binds is not read` }); }
 };
+/* The components on `pages`, each read whole into `ids`. */
+const boundRoots = async (/** @type {readonly PageNode[]} */ pages, /** @type {Bound} */ ids) => {
+  for (const p of pages) for (const c of p.findAllWithCriteria({ types: ['COMPONENT_SET', 'COMPONENT'] })) if (c.type === 'COMPONENT_SET' || !c.parent || c.parent.type !== 'COMPONENT_SET') await boundUnder(c, ids, p.name);
+};
+/* Then each main those met that is on no page (another library's, or one deleted), once, its variants no instance shows
+   among it, and those met inside it (0.143.0, report ae1c4b66: the walk stores each whole, and a variable only such a
+   variant binds was missing from the tokens). One that cannot be read is said. `until`, a time by the clock (0: none):
+   past it, none is begun after the first. */
+const boundLent = async (/** @type {Bound} */ ids, until = 0) => {
+  let read = 0;
+  // (a Map's iteration takes the entries added while it runs)
+  for (const [key, id] of ids.met) {
+    if (ids.done.has(key)) continue;
+    if (until && read && Date.now() >= until) return;
+    ids.done.add(key); read++;
+    const was = { unanswered, unread: unread.length }, page = key === id ? ORPHAN_PAGE : REMOTE_PAGE;
+    const c = await nodeById(id).catch(() => null);
+    if (unanswered > was.unanswered) { unanswered = was.unanswered; unread.length = was.unread; }
+    if (!c || (c.type !== 'COMPONENT_SET' && c.type !== 'COMPONENT')) { ids.unread.push({ name: `what ${key} binds`, page, reason: `the main ${id}, met placed, is not in the file to read` }); continue; }
+    try { await boundUnder(c, ids, c.remote ? REMOTE_PAGE : ORPHAN_PAGE); } catch (e) { ids.unread.push({ name: `what ${c.name} binds`, page, reason: `its bindings left unread: ${message(e)}` }); }
+  }
+};
+const boundOn = async (/** @type {readonly PageNode[]} */ pages) => { const ids = boundSet(); await boundRoots(pages, ids); await boundLent(ids); return ids; };
 /* The pages whose components a snapshot stores: never this plugin's scratch page or one a person marks Scratch, which
    the stored specs leave out too, so the live and stored audits count the same bindings. */
 const storedPages = () => figma.root.children.filter((p) => p.name !== SCRATCH && !isScratchPage(p));
 /* What the file's components bind, read once a run (collectTokens starts it afresh): the tokens read uses it to find
    another library's collections. */
-let boundIds = null;
+/** @type {Bound | null} */ let boundIds = null;
 /* What the components bind, read by an earlier call of a cloud run and handed to this one (tools/snapshot/mcp.mjs): one
    call walking every layer and reading the tokens ran Figma's cloud out of memory, 2026-12-10. null: walked here. */
-let boundGiven = null;
+/** @type {Bound | null} */ let boundGiven = null;
 /* Where collectComponents stopped for its time (`until`), or null: { id, at, of }. */
 let cutShort = null;
-function boundVariableIds() { return boundIds || (boundIds = boundOn(storedPages())); }
+async function boundVariableIds() { return boundIds || (boundIds = await boundOn(storedPages())); }
+/* What that read could not (`unread`), for the run's `unreadable`. */
+const boundUnread = () => (boundIds ? boundIds.unread : []);
 
 async function collectTokens() {
   boundIds = boundGiven;   // a run reads the file as it is now: the window stays open between runs
@@ -1018,7 +1075,7 @@ async function collectTokens() {
   const byName = {};
   // and the collections of another library whose variables the components bind (a component file whose colours, spaces
   // and radii live in a foundations file has none local), marked remote: a name a local one holds is that one
-  const ids = boundVariableIds(), others = new Map(), joined = /** @type {Record<string, number>} */ ({}), here = new Set(collections.map((c) => c.name)), localIds = new Set(collections.map((c) => c.id));
+  const ids = await boundVariableIds(), others = new Map(), joined = /** @type {Record<string, number>} */ ({}), here = new Set(collections.map((c) => c.name)), localIds = new Set(collections.map((c) => c.id));
   let n = 0; const libs = new Set();
   for (const i of ids) {
     // counted: a large library binds thousands, each fetched on its own, and a still window reads as hung
@@ -1249,7 +1306,7 @@ async function collectTokens() {
   const localFx = await figma.getLocalEffectStylesAsync(), fxNames = new Set(localFx.map((e) => e.name));
   // (read off the components on the pages a snapshot stores, as the variables they bind are: a whole-file search of
   // every layer, the round trip's drawing pages with it, crashed Figma on a large library, 2026-11-26)
-  const fxIds = boundVariableIds().effectStyles;
+  const fxIds = (await boundVariableIds()).effectStyles;
   const remoteFx = /** @type {EffectStyle[]} */ ((await Promise.all([...fxIds].map((i) => bounded('style', i, () => figma.getStyleByIdAsync(i)).catch(() => null)))).filter((e) => e && e.type === 'EFFECT' && e.remote && !fxNames.has(e.name) && fxNames.add(e.name)));
   for (const e of [...localFx, ...remoteFx]) {
     const layers = [];
@@ -1312,7 +1369,7 @@ let treeName = '';
    as nothing, because the field was recorded nowhere in the older snapshot
    (review of 2 October 2026, round 4). Kept equal to package.json by
    tests/test-walk.mjs. */
-const VERSION = '0.142.1';
+const VERSION = '0.143.0';
 
 /**
  * An instance sized as its component `v` is drawn: resized only where it is
@@ -1934,18 +1991,15 @@ async function walk(n, depth, at, inInstance = false, asFrame = false) {
     }
   }
   if (n.type === 'INSTANCE' && !asFrame) {
-    const mc = await bounded('main component', n.id, () => timed('main', n.getMainComponentAsync()));
+    const mc = await mainOf(n);
     // named as the library names the component (page namespace included),
     // so an instance of Graphic/Switch is not read as the Switch control
     const owner = mc && mc.parent && mc.parent.type === 'COMPONENT_SET' ? mc.parent : mc;
     o.instanceOf = mc ? componentName(owner) + (owner !== mc ? ' / ' + mc.name : '') : null;
-    // (another library's main, or one deleted from the file (no page above it: Figma keeps it for its instances, 0.141.0;
-    // itself deleted, or inside a frame or section deleted), noted for collectComponents to walk: remoteMet, by key, by
-    // id where it has none; a flag that throws is said below)
+    // (one on no page of the file, noted for collectComponents to walk: remoteMet; a flag that throws is said below)
     try {
-      let top = owner; while (top && top.parent) top = top.parent;
-      const met = mc && !wholeAt && (mc.remote ? owner.key : top && top.type !== 'PAGE' && top.type !== 'DOCUMENT' && (owner.key || owner.id));
-      if (met && !remoteMet.has(met)) remoteMet.set(met, owner.id);
+      const met = wholeAt ? null : lentOf(mc);
+      if (met && !remoteMet.has(met[0])) remoteMet.set(...met);
     } catch (e) { /* said where `foreign` is read */ }
     /*
      * The component's IDENTITY, beside its name.
@@ -2397,7 +2451,7 @@ async function collectLibrary(withIcons, given = null) {
   // Each icon's description, where it has one: an icon library keeps its
   // search keywords there (Lucide's tags), which the docs show and search.
   const iconDescriptions = Object.fromEntries(iconSets.map((s) => [s.name, unescaped(s.description || '').trim()]).filter(([, d]) => d));
-  return { tokens, components, icons, iconSets: iconSets.map((s) => s.name), iconPage: iconPage ? iconPage.name : null, ...(Object.keys(iconGroups).length && { iconGroups }), ...(Object.keys(iconDescriptions).length && { iconDescriptions }), graphics, previews, ...(unreadable.length && { unreadable }) };
+  return { tokens, components, icons, iconSets: iconSets.map((s) => s.name), iconPage: iconPage ? iconPage.name : null, ...(Object.keys(iconGroups).length && { iconGroups }), ...(Object.keys(iconDescriptions).length && { iconDescriptions }), graphics, previews, ...(boundUnread().length + unreadable.length && { unreadable: [...boundUnread(), ...unreadable] }) };
 }
 
 
@@ -3222,9 +3276,10 @@ async function collectFacts() {
   // what the components bind, off the icon page as the stored specs are: a glyph's colour counts through the icon facts (owns.iconColours)
   const pages = storedPages().filter((p) => p !== iconPage);
   const used = new Set();
-  for (const id of boundOn(pages)) { const v = await variable(id).catch(() => null); if (v) used.add(v.name); }
+  const bound = await boundOn(pages);
+  for (const id of bound) { const v = await variable(id).catch(() => null); if (v) used.add(v.name); }
   const components = pages.reduce((n, p) => n + componentSets(p).length, 0);
-  return { tokens, icons, iconSets: iconSets.map((s) => s.name), iconPage: iconPage ? iconPage.name : null, used: [...used].sort(), components };
+  return { tokens, icons, iconSets: iconSets.map((s) => s.name), iconPage: iconPage ? iconPage.name : null, used: [...used].sort(), components, ...(bound.unread.length && { unreadable: bound.unread }) };
 }
 
 // No `return` at the top level: Figma evaluates this file as a SCRIPT, and a
@@ -3241,7 +3296,7 @@ async function namesShared() {
   const take = async (c, key = c.name, extra = []) => { const into = ((byName[key] ||= { values: { names: {} } }).values.names); for (const id of [...c.variableIds, ...extra]) { const v = await variable(id); if (v) into[v.name] = 1; } };
   const local = [...(await ownCollections()).values()], here = new Set(local.map((c) => c.name)), seen = new Set(), apartKeys = new Set();
   for (const c of local) await take(c);
-  for (const i of boundVariableIds()) {
+  for (const i of await boundVariableIds()) {
     const isCol = i.startsWith('VariableCollectionId:');
     const v = isCol ? null : await variable(i).catch(() => null);
     const cid = isCol ? i : v && v.remote ? v.variableCollectionId : null;
@@ -3286,6 +3341,6 @@ async function __headless() {
     // read by names alone, never the whole tokens)
     sharedNames = typeof SHARED !== 'undefined' && Array.isArray(SHARED) ? new Set(SHARED) : await namesShared();
     const components = await collectComponents({ withIcons: false, previews: [], darkModes: async () => [], scope, pages, section, exclude });
-    return { components, ...(unanswered && { unanswered, unread: unread.slice(0, 40) }), ...(unreadable.length && { unreadable }), fileKey: figma.fileKey || null, fileName: figma.root.name, at: new Date().toISOString() };
+    return { components, ...(unanswered && { unanswered, unread: unread.slice(0, 40) }), ...(boundUnread().length + unreadable.length && { unreadable: [...boundUnread(), ...unreadable] }), fileKey: figma.fileKey || null, fileName: figma.root.name, at: new Date().toISOString() };
   } finally { figma.skipInvisibleInstanceChildren = skip; if (scratchPage) { scratchPage.remove(); scratchPage = null; } }
 }
