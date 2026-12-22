@@ -1630,7 +1630,7 @@ ok('an absent flag is off only where it is HTML\'s own boolean attribute; a data
     { const pops = ['false', '', 'true', 'menu', 'listbox', 'tree', 'grid', 'dialog'].map((v) => inside(el({ readonly: '', 'aria-haspopup': v })) || '-').join(); ok('…while one stating aria-haspopup false or empty opens nothing: it is read-only', pops === 'readonly,readonly,-,-,-,-,-,-', pops); } }
   ok('what a placed instance would be were it not disabled is read whatever its element takes', placedAxes({ State: { Rest: {}, Disabled: { disabled: true } } }, null, { 'data-disabled': 'true' }, { takes: label }).enabledAs.State === 'Rest'); }
 ok('an arg by its own attribute, else by a data attribute holding its value, never the walk\'s own marks', carries({ size: 'sm' }, 'size', 'sm') && !carries({ size: 'md' }, 'size', 'sm') && carries({ 'data-hierarchy': 'primary' }, 'variant', 'primary') && !carries({ 'data-figma-id': 'primary' }, 'variant', 'primary'));
-ok('an arg renamed off an HTML attribute\'s name (typeOption) is read from that attribute, as its markup writes it', carries({ type: 'revealed' }, 'typeOption', 'revealed') && !carries({ type: 'revealed' }, 'typeOption', 'swipe-action') && carries({ 'type-option': 'x' }, 'typeOption', 'x'));
+ok('an arg is read by its own name alone: one that only ends in Option is no other attribute\'s (a rename is what the writer says, attrsByArg)', !carries({ type: 'revealed' }, 'typeOption', 'revealed') && carries({ 'type-option': 'x' }, 'typeOption', 'x'));
 // a box that only wraps one svg and names its glyph (data-icon, or data-name as the parity probe reads a library icon's) is
 // that glyph: a mark named so, never a container with a graphic inside
 {
@@ -6680,8 +6680,9 @@ ok('stateProp: the read-back interaction prop takes the design\'s axis name; non
 // joins that arg: a flag's title (titleOption) keeps the design's name, never read back as Title beside it
 { const design = { title: { type: 'string' }, size: { type: 'string' }, label: { type: 'string' }, hidden: { type: 'string' } };
   const p = renamedJoins({ title: { fixed: undefined, missing: true }, size: { fixed: 'm', missing: true }, label: 'label', hidden: { missing: true } },
-    { titleOption: { control: 'text' }, sizeOptional: {}, label: {}, hiddenOption: { control: 'boolean', default: false } }, design);
-  ok('a design prop renamed off an HTML attribute in the markup joins that arg, of its own kind; another word that begins so, or an arg of another kind, does not',
+    { titleOption: { control: 'text' }, sizeOption: { control: 'text' }, label: {}, hiddenOption: { control: 'boolean', default: false } }, design,
+    [{ key: 'title', name: 'titleOption', renamed: 'title' }, { key: 'size', name: 'size' }, { key: 'hidden', name: 'hiddenOption', renamed: 'hidden' }]);
+  ok('a design prop renamed off an HTML attribute in the markup joins the arg the writer says it is, of its own kind; an arg only spelt as a rename would be, or one of another kind, does not',
     p.title.code === 'titleOption' && !p.title.missing && p.size.missing === true && p.label === 'label' && p.hidden.missing === true, JSON.stringify(p)); }
 // 2026-11-27: a mark (data-icon, a component the library does not hold) keeps its layout as read, the room about its glyph
 // to-code writes on it, so a frame's padding goes round

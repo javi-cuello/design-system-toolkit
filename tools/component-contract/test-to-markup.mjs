@@ -107,7 +107,7 @@ ok('React: the rest reaches the native button first, so what the component sets 
 ok('React: the caller\'s class joins the component\'s, never replaces it', /className=\{cx\("ds-button", className\)\}/.test(button));
 ok('React: a value is the attribute the sheet keys on; a yes-or-no "true" or "false", as the sheet reads either default', /data-size=\{size\}/.test(button) && /data-show-icon=\{String\(showIcon\)\}/.test(button));
 // covers markup: button
-ok('React: Role is appearance, its hook still the sheet\'s data-role (code-standard rule 9)', /appearance\?: ButtonAppearance;/.test(button) && /data-role=\{appearance\}/.test(button) && !/\brole\?:/.test(button));
+ok('React: Role, ARIA\'s own attribute, is roleOption as any clash is <name>Option, said, its hook still the sheet\'s data-role (code-standard rule 9)', /roleOption\?: ButtonRoleOption;/.test(button) && /data-role=\{roleOption\}/.test(button) && !/\brole\?:/.test(button) && /frontend-build: roleOption: Figma's /.test(button));
 // covers markup: button
 ok('React: a busy state keeps the button focusable and refuses its action, and is a gap to announce', /aria-disabled=\{state === "loading" \|\| undefined\}/.test(button) && /onClick=\{state === "loading" \? undefined : onClick\}/.test(button) && /frontend-build: state: say it in the page's status region/.test(button) && !/ disabled=\{state/.test(button));
 { // which value is busy is the settings' busyStates (the house's Loading among them), in any case: a project names its own
@@ -127,7 +127,7 @@ ok('React: a busy state keeps the button focusable and refuses its action, and i
 ok('React: a pointer state is the browser\'s, so State offers only what the product sets', /export type ButtonState = "rest" \| "loading";/.test(button) && /state\?: ButtonState;/.test(button));
 // (report d71d7e6d: a screen that names a set of values, AvatarTone, had only <Name>Props to import)
 ok('React: each named set of values the contract states is a type of its own, exported by the component\'s name and the prop\'s name in code',
-  /^export type ButtonAppearance = "primary" \| "secondary";$/m.test(button) && Object.values(library).every((c) => { const r = toReact(c, c.folder, { naming: CLASS, library, settings: SAMPLE_SETTINGS }); return !/^  \w+\?: "/m.test(r) && (r.match(/^export type \w+ = "/gm) || []).length === propsOf(c, library, undefined, SAMPLE_SETTINGS).filter((x) => x.type === 'enum').length; }));
+  /^export type ButtonRoleOption = "primary" \| "secondary";$/m.test(button) && Object.values(library).every((c) => { const r = toReact(c, c.folder, { naming: CLASS, library, settings: SAMPLE_SETTINGS }); return !/^  \w+\?: "/m.test(r) && (r.match(/^export type \w+ = "/gm) || []).length === propsOf(c, library, undefined, SAMPLE_SETTINGS).filter((x) => x.type === 'enum').length; }));
 { // a name the file already has is not taken twice: its own <Name>Props, a component it imports
   const e = (figma) => ({ type: 'enum', values: ['a', 'b'], default: 'a', figma });
   const c = { contract: 1, component: 'Tag', props: { props: e('Props'), icon: e('Icon'), tone: e('Tone') }, anatomy: { root: { kind: 'container' }, icon: { kind: 'instance', parent: 'root', order: 0, component: 'Tag icon' } }, variants: [] };
@@ -1229,7 +1229,7 @@ ok('words from the design never end a comment early: none of them is code in eit
 }
 // (2026-12-11, S2 NG-b, no-guess row 91: a default that is no number was written 0; none is written, the gap says so)
 ok('a number is a number in code: a default the design wrote that is no number is none, never 0, and said', /\bcount,/.test(tileReact) && !/count = /.test(tileReact) && unsaidOf(hostile).some((u) => u.kind === 'no-default' && u.at === 'props.count'), tileReact.split('\n').filter((l) => /count/.test(l)).join('\n'));
-ok('a prop spelt as a name the generated code binds is renamed, never bound twice', /restOption/.test(toReact({ component: 'R', props: { rest: { type: 'string', default: 'x', figma: 'Rest', sets: ['t'] } }, anatomy: { root: { kind: 'container' }, t: { kind: 'text', parent: 'root' } } }, 'r', { naming: CLASS, library: {} })));
+ok('a prop spelt as a name the generated code binds keeps its name to its caller and is bound under another, never bound twice', ((t) => /^  rest\?: string;$/m.test(t) && /\{ rest: rest_ = "x", className, \.\.\.rest \}/.test(t) && /\{rest_\}/.test(t) && !/restOption/.test(t))(toReact({ component: 'R', props: { rest: { type: 'string', default: 'x', figma: 'Rest', sets: ['t'] } }, anatomy: { root: { kind: 'container' }, t: { kind: 'text', parent: 'root' } } }, 'r', { naming: CLASS, library: {} })));
 ok('a DOM handler is the element\'s own, passed with the rest and named once; another event is taken, never reaching an element', (tileReact.match(/\bonClick\b(?!=)/g) || []).length >= 1 && !/onClick, [^}]*onClick,/.test(tileReact) && /changed: _changed/.test(tileReact) && /frontend-build: changed: when it fires/.test(tileReact));
 ok('a prop named as an HTML attribute is never the host\'s own attribute', /"data-style": styleOption/.test(tileEl) && !/[{ ,]style: styleOption/.test(tileEl));
 ok('a part a pointer state draws again is read without fault', /ds-tile-button__label|data-part": "label"/.test(tileReact + tileEl));
@@ -1246,7 +1246,9 @@ ok('a part a pointer state draws again is read without fault', /ds-tile-button__
   fs.writeFileSync(f, toElement(words, 'w', { naming: ELEMENT, library: {} }));
   let parsed = true; try { execFileSync(process.execPath, ['--check', f], { stdio: 'pipe' }); } catch { parsed = false; }
   const r = toReact(words, 'w', { naming: CLASS, library: {} });
-  ok('a prop named as a word JavaScript keeps, or as another prop\'s renamed name, still parses', parsed && /newOption/.test(r) && /defaultOption/.test(r) && /typeOption2/.test(r));
+  ok('a prop named as a word JavaScript keeps has that name to its caller, bound under another; one named as as another prop\'s renamed name still parses', parsed && /new: new_ = false, default: default_ = true/.test(r) && /^  new\?: boolean;$/m.test(r) && /data-default=\{String\(default_\)\}/.test(r) && !/newOption|defaultOption/.test(r) && /typeOption2/.test(r));
+  const php = toSnippet(words, 'w', { naming: KIRBY, library: {} });
+  ok('Kirby: a word JavaScript keeps is a variable\'s name like any other', /\$new = \$new \?\? false;/.test(php) && /\$default = \$default \?\? true;/.test(php));
   ok('an event the DOM does not know (onPress) is the component\'s own, a gap, never a listener', /frontend-build: onPress: when it fires/.test(r));
 }
 
