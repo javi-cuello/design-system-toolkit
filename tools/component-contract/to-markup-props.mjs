@@ -5,7 +5,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { partsOf, controlOf, unsaidSettings, HOUSE, entryOf, disabledKey, pseudoClasses, combinations, pointerAt, isDrawing, MARKUP_BANNER as BANNER } from './to-code.mjs';
 import { typeOfValue, PARAGRAPH_BREAK } from './rules.mjs';
-import { openForeign, camel, placedOf, partName, swapIn, bareProp, argId, expand, swapsOf, variantDefaults } from './layers.mjs';
+import { openForeign, camel, placedOf, partName, swapIn, bareProp, argId, expand, swapsOf, variantDefaults, everyLayer } from './layers.mjs';
 import { IDENT } from '../shared/prop-attr.mjs';
 import { slotPartOf, swapOf, slotParts, sampled, keyOfSwap, heldByKey, unkeyedWhy } from './to-markup-insides.mjs';
 import { snippetBase } from './to-markup-write.mjs';
@@ -347,8 +347,6 @@ export function unsaidOf(c, library = {}) {
   for (const id of [...auto].sort()) out.push({ at: id, kind: 'line-height', why: `${partName(id)}: Figma's Auto line height, written normal, which the browser takes from the font's metrics (CSS 2.1 §10.8.1): the two need not draw one height` });
   return out;
 }
-/* Every layer of a contract by id: the base's, and those a variant adds. */
-export const everyLayer = (c) => ({ ...(c.anatomy || {}), ...Object.assign({}, ...(c.variants || []).map((v) => v.add || {})) });
 /* Whether a layer, of `all` (everyLayer), sits inside a placed component the library holds. */
 const insidePlaced = (all, id, library) => { for (let up = (all[id] || {}).parent; up; up = (all[up] || {}).parent) if ((all[up] || {}).kind === 'instance' && placedOf(library, all[up])) return true; return false; };
 export const at = (c, id) => (c.anatomy || {})[id] || (c.variants || []).map((v) => (v.add || {})[id]).find(Boolean);

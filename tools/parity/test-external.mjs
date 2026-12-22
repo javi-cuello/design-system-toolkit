@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { parseColour as rgba } from './values.mjs';
 import { createRequire as __cr } from 'node:module';
-import { gotTokenOf, wholeVars, judge, expected, combinations, argsFor, group, where, compareProps, frameworkProps, draftEntry, joinProp, suspectMappings, tokenWords, cssShadows, shadowKey, compareTokens, readApi, elementIn, winning, invisibleBorder, storyKey, componentKey, insideAudited, contractEntry, varChain, valueJoin, findStory, effectiveProps, exceptionsUnsaid } from './external.mjs';
+import { gotTokenOf, wholeVars, judge, expected, combinations, argsFor, group, where, compareProps, frameworkProps, draftEntry, joinProp, suspectMappings, tokenWords, cssShadows, shadowKey, compareTokens, readApi, elementIn, winning, invisibleBorder, storyKey, componentKey, insideAudited, contractEntry, varChain, valueJoin, findStory, effectiveProps, exceptionsUnsaid, engineFiles } from './external.mjs';
 
 import { readFileSync } from 'node:fs';
 import { fieldsFor } from './pair.mjs';
@@ -557,4 +557,8 @@ ok('a px length with a leading plus sign is read, as CSS writes a number', winni
   const same = (v) => JSON.stringify(designTokenFor('background', v, full)) === JSON.stringify(designTokenFor('background', v, valued));
   ok('a token row with no value at the mode leaves designTokenFor\'s pick by value as it was: one match, a tie, none',
     full.length > valued.length && same('#ff0000') && designTokenFor('background', '#ff0000', full).token === 'Brand' && same('#00ff00') && same('#0000ff') && !designTokenFor('background', '#0000ff', full).token); }
+// 2026-12-22 (from-code.mjs split into parts): a kept result is keyed on the file that picks a drift's token, wherever it sits
+{ const files = engineFiles(), text = files.map((f) => readFileSync(f, 'utf8'));
+  ok('the engine a kept result is keyed on holds the code that picks and offers its tokens',
+    ['designTokenFor', 'tokenTable', 'offerFor'].every((name) => text.some((s) => new RegExp(`^export (function ${name}\\(|const ${name} =)`, "m").test(s))), files.map((f) => f.split('/').pop()).join(' ')); }
 console.log(`${n}/${n} passed`);

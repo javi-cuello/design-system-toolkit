@@ -257,8 +257,6 @@ export function outOfFlowIn(up, layoutOf = (u) => u.layout, mainOf = () => null)
   return !!(l && l.direction);
 }
 
-/* ---- the run ---- */
-
 /* A part turned (CSS rotate, or a transform that only turns and moves it) is measured as laid out, in its parent's axes as
    Figma measures a rotated layer, never the page's, where a quarter turn swaps x and y: each turn set aside while the
    boxes are measured, then put back. Its degrees are Figma's, counter-clockwise from -180 to 180 (css.mjs writes rotation as rotate: -<n>deg; a

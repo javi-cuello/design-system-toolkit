@@ -8,7 +8,7 @@
  *
  * The component is one the project's parity mappings name, governed or
  * compared (tools/parity loadParity): rendered on its own host (a Storybook,
- * a site's fragments) through the engine's session (openSource, below), and
+ * a site's fragments) through the engine's session (from-code-sources.mjs openSource), and
  *
  *   props     the story's controls: an enum where it lists options, a boolean,
  *             a string or a number where its control or source type is one;
@@ -52,7 +52,7 @@ export { flowOf, paddingCss, wholeShadowStyle, anyWrites, instanceWrites, asShap
 export { openSource, argsAtDefaults, governedReading, controlsApi, governedSource, argsInPlace, slotsDrawn, mainlessIcon, glyphsDown } from './from-code-sources.mjs';
 export { statedIn, placedLayoutOf, unplacedIn, BOUND_CSS, EMPTY_FORMS, emptyRuleOf, insetsIn, autoSized, statedCentre, outOfFlowIn, unturn, stateProp, restOf, swapLayerOf, passedSwaps, namedAt, layerNamesOf } from './from-code-places.mjs';
 export { secondsStale, noFirstReading, refusalLine } from './from-code-paint.mjs';
-// (the outline a style paints, one rule with the parity probe's: passed into the page as source below)
+// (the outline a style paints, one rule with the parity probe's: passed into the page as source, from-code-page.mjs)
 export { outlineDrawn };
 export { shorthandOf, sidePiece } from '../parity/values.mjs';
 

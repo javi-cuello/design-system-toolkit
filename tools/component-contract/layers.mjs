@@ -16,6 +16,9 @@ export function variantDefaults(contract) {
   return Object.fromEntries(Object.entries((contract && contract.props) || {}).filter(([, p]) => 'default' in p && p.type !== 'string').map(([k, p]) => [k, p.default]));
 }
 
+/* Every layer of a contract by id: its base's, and those each variant adds (a later add over an earlier). */
+export const everyLayer = (c) => ({ ...(c.anatomy || {}), ...Object.assign({}, ...(c.variants || []).map((v) => v.add || {})) });
+
 // one layer over a flat anatomy, as a new one: what it removes, adds and sets
 export function apply(flat, d) {
   return applyTo(structuredClone(flat), d);

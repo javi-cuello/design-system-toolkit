@@ -17,7 +17,7 @@ import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { toElement, toParity, DOM, ICONS, ownIconFiles } from './to-markup.mjs';
 import { sheetAndGaps, missingSaid, BASE, edgeDemandsOf, edgeHooks, placesAny, settingsOfContract } from './to-code.mjs';
-import { swapsOf } from './layers.mjs';
+import { everyLayer, swapsOf } from './layers.mjs';
 import { importClosure } from '../shared/import-closure.mjs';
 import { createRequire } from 'node:module';
 const { byComponentName } = createRequire(import.meta.url)('./derive.cjs');
@@ -69,7 +69,7 @@ export function closuresOf(library) {
     });
     for (const x of swapsOf(byFolder[f])) take(x.component, x.key);
     // (and a main a variant places by its key alone, the part's name kept: to-markup's instanceOut draws it there)
-    const c = byFolder[f] || {}, all = { ...(c.anatomy || {}), ...Object.assign({}, ...(c.variants || []).map((v) => v.add || {})) };
+    const c = byFolder[f] || {}, all = everyLayer(c);
     for (const v of c.variants || []) for (const [k, key] of Object.entries(v.set || {})) { const id = k.slice(0, -'.key'.length); if (k.endsWith('.key') && typeof key === 'string' && !(`${id}.component` in v.set) && all[id] && all[id].component) take(all[id].component, key); }
     placedAt.set(f, out);
     return out;

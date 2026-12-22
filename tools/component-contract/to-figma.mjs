@@ -39,7 +39,7 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { SCREEN_SETS, PROP_FIELD, resetOverridesOf, fontsUnder } from '../shared/overrides.mjs';
-import { partName, figmaWord, camel, sentence, variantDefaults, bareProp, keyMatches, hiddenFromPublishing, componentOfInstance, stacked as stackedCombos, booleanRoles, layerName } from './layers.mjs';
+import { partName, figmaWord, camel, sentence, variantDefaults, bareProp, keyMatches, hiddenFromPublishing, componentOfInstance, stacked as stackedCombos, booleanRoles, layerName, everyLayer } from './layers.mjs';
 import { parseColour } from '../parity/values.mjs';
 import { radialOf, ALIGN_DATA, SIZE_ROWS, centreOffset, heldOpacity, heldGlyph, bareGlyph, GLYPH_BOX, looksLikeValue, CLEARED, noPaintEither, belowZero, sameAsRead, inWordsOf, UNBLENDED } from './rules.mjs';
 export { inWordsOf };
@@ -873,7 +873,7 @@ function openUnpainted(contract, mains) {
     }
     return out || anat;
   };
-  const all = { ...(contract.anatomy || {}), ...Object.assign({}, ...(contract.variants || []).map((v) => v.add || {})) };
+  const all = everyLayer(contract);
   const anatomy = fill(contract.anatomy, all);
   const variants = (contract.variants || []).map((v) => (v.add ? (() => { const add = fill(v.add, all); return add === v.add ? v : { ...v, add }; })() : v));
   return anatomy === contract.anatomy && variants.every((v, i) => v === contract.variants[i]) ? contract : { ...contract, anatomy, variants };

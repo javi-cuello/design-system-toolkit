@@ -245,7 +245,7 @@ export async function readPaint({
           if (clearRing && typeof x.border.color === 'string' && /^(rgba?\(|transparent$)/.test(x.border.color)) delete x.border;
           lineEdge(x, width, raw0);
         }
-        // a vector drawn as an SVG of its paths (vectorSvg, above): each path's d, its fill rule the one the sheet writes
+        // a vector drawn as an SVG of its paths (`x.vectorSvg`, set by from-code-page.mjs): each path's d, its fill rule the one the sheet writes
         // (windingOf: as written; none written, SVG's initial nonzero, or on the toolkit's own page Figma's NONE), its corners rounded vertex by vertex back off the
         // arcs (rules.mjs unroundPaths), its fill and stroke the path's, their tokens from the sheet's words; the stroke
         // centred, as an SVG strokes and as Figma strokes the vectors drawn so (rules.mjs vectorAsSvg)

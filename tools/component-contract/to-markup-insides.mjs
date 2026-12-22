@@ -2,8 +2,8 @@
    Reached through to-markup.mjs only. */
 import { declarations, borderBox } from './css.mjs';
 import { HOUSE, isDrawing, partSeg, vectorSvgOf, namesFor, wordsOf as sheetWords, tokenNames, markupOrder, combinations, condition, entryOf, stepOf } from './to-code.mjs';
-import { bareProp, foreignOpened, partName, camel, placedOf, expand, variantDefaults, stacked } from './layers.mjs';
-import { JS, placedAs, placedMatch, atProps, propsOf, givenOf, MODES, swapKeysOf, isSelf, at, ownIconOf, pointerWords, everyLayer } from './to-markup-props.mjs';
+import { bareProp, foreignOpened, partName, camel, placedOf, expand, variantDefaults, everyLayer, stacked } from './layers.mjs';
+import { JS, placedAs, placedMatch, atProps, propsOf, givenOf, MODES, swapKeysOf, isSelf, at, ownIconOf, pointerWords } from './to-markup-props.mjs';
 
 /* What this component sets inside a placed instance that no prop of it carries, as the instance's render function takes
    it (its third argument, `parts`): by the placed component's own part names (data-part), each part's words (content),

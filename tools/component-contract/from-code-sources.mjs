@@ -19,6 +19,28 @@ import { forceAt, combosFor, selfPlan, forwardedAt, drawnAsSeen, pageReusable, s
 import { noFirstReading } from './from-code-paint.mjs';
 const req = createRequire(import.meta.url);
 
+/* ---- where the code is opened ---- */
+
+/*
+ * A component's code, opened the one way for every project (tools/parity:
+ * loadParity, then the engine's session and its host), whoever governs it.
+ * What the run (from-code-run.mjs) asks of it:
+ *
+ *   render(args, state)  the component on screen with those args, a pointer
+ *                        state forced where one is asked; `container` holds it
+ *   api()                the code's own props: { args, argTypes } — a story's
+ *                        controls, or, where the host declares none, the
+ *                        mapping's `controls`
+ *   root, pseudoOf       where it starts, and each pointer state: its pseudo class and the element it is forced on
+ *   elements(figma)      each Figma element the mapping (or the rule) places, by selector
+ *   joins(figma, argTypes)  which code prop does each Figma prop's job
+ *   argsOf(when)         the args that draw a combination of Figma's props
+ *
+ * A library built elsewhere is compared: its mapping is sparse and joined by
+ * rule (tools/parity/external.mjs). A repo whose code follows the design is
+ * governed: its mapping states every variant's args, so a combination's args
+ * are read off it and nothing is guessed.
+ */
 export async function openSource(label, name, { rebuild, codeOnly, self, second } = {}) {
   // (the round trip's legs read against a design, the one a code-only read has none of)
   if (codeOnly && (self || second)) throw Object.assign(new Error('from-code: --code-only reads a component with no design, and --self and --second read against one: give one of them'), { usage: true });

@@ -2,7 +2,7 @@
 import { createRequire } from 'node:module';
 import { isColourFunction } from '../shared/colour.js';
 import { shadowOrder } from '../parity/values.mjs';
-import { sentence, camel } from './layers.mjs';
+import { sentence, camel, everyLayer } from './layers.mjs';
 import { ringOf, ownPointerOf } from './to-code.mjs';
 import { spillingParts, clipsOverflow, inWordsOf } from './rules.mjs';
 import { pageCode } from './read-cache.mjs';
@@ -479,10 +479,6 @@ export function delta(base, other, def = base) {
   return { ...(Object.keys(set).length && { set }), ...(Object.keys(add).length && { add }), ...(remove.length && { remove }) };
 }
 
-/* Every layer of a reading, its base's and each variant's add, by id (a later add over an earlier, the base's last
-   over all). Shared by asFigma and addedIn. */
-export const everyLayer = (c) => ({ ...(c.anatomy || {}), ...Object.assign({}, ...(c.variants || []).map((v) => v.add || {})) });
-
 /* The nearest placed instance a layer (`id`) is inside, among `all` (id → layer), or null. */
 const nearestInstance = (all, id) => { for (let up = (all[id] || {}).parent; up; up = (all[up] || {}).parent) if ((all[up] || {}).kind === 'instance') return up; return null; };
 
@@ -611,7 +607,7 @@ export function asFigma(contract, { axisOrder = [], foreign = new Set(), added =
   // (a variant's own: what it sets of the element, its parent, position and place, over the element as drawn where the
   // variant holds: the base's, else the adds of the variants in force there, never another variant's add of it, which
   // may draw it otherwise: a menu one ruled-out combination draws in flow)
-  // (in force there: every value it names holds there; compatible, below labelGlyphs: both may hold at once)
+  // (in force there: every value it names holds there; compatible, from-code-props.mjs: both may hold at once)
   const holds = (u, v) => Object.entries(u.when || {}).every(([k, x]) => (v.when || {})[k] === x);
   const PLACE = ['parent', 'position', 'absolute', 'constraints'];
   const drawnAt = (v, id) => {
@@ -651,28 +647,6 @@ export function asFigma(contract, { axisOrder = [], foreign = new Set(), added =
 export const figmaNamesOf = (officials) => Object.fromEntries([...officials].filter((c) => c.figma && c.figma.name && (c.figma.key || c.figma.id)
   && c.component !== c.figma.name && ['remote', 'deleted'].some((w) => c.component.endsWith(` (${w} ${String(c.figma.key || c.figma.id).slice(0, 6)})`))).map((c) => [c.component, c.figma.name]));
 
-/* ---- where the code is opened ---- */
-
-/*
- * A component's code, opened the one way for every project (tools/parity:
- * loadParity, then the engine's session and its host), whoever governs it.
- * What the run below asks of it:
- *
- *   render(args, state)  the component on screen with those args, a pointer
- *                        state forced where one is asked; `container` holds it
- *   api()                the code's own props: { args, argTypes } — a story's
- *                        controls, or, where the host declares none, the
- *                        mapping's `controls`
- *   root, pseudoOf       where it starts, and each pointer state: its pseudo class and the element it is forced on
- *   elements(figma)      each Figma element the mapping (or the rule) places, by selector
- *   joins(figma, argTypes)  which code prop does each Figma prop's job
- *   argsOf(when)         the args that draw a combination of Figma's props
- *
- * A library built elsewhere is compared: its mapping is sparse and joined by
- * rule (tools/parity/external.mjs). A repo whose code follows the design is
- * governed: its mapping states every variant's args, so a combination's args
- * are read off it and nothing is guessed.
- */
 /* A pointer state forced where the mapping says that state is taken (`on`, a selector in the page), then
    held until its transitions have run: what both kinds of source do after a render. */
 export async function forceAt(tab, at, also = []) {

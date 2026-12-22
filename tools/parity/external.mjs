@@ -998,6 +998,14 @@ export async function pairedElements(tab, show, contract, map, value, textStyle,
   return { elements: Object.fromEntries(Object.entries({ ...auto, ...rulings }).filter(([, e]) => !e.skip)), paired, notCompared, drawn: Object.fromEntries(Object.entries(drawn).map(([k, x]) => [k, [...x]])) };
 }
 
+/* The files a component's kept result depends on, the engine's own: from-code.mjs with each part it is split into
+   (from-code-*.mjs), since the tokens a drift is named by are picked in one of those. */
+export function engineFiles() {
+  const here = path.dirname(fileURLToPath(import.meta.url)), contract = path.join(here, '../component-contract');
+  const fromCode = fs.readdirSync(contract).filter((f) => /^from-code(-[a-z]+)*\.mjs$/.test(f)).sort().map((f) => path.join(contract, f));
+  return [...['external.mjs', 'pair.mjs', 'probe.mjs', 'values.mjs', 'project.mjs', 'session.mjs', 'hosts.mjs', '../shared/cdp.mjs', '../shared/names.js', '../shared/outline.mjs', '../shared/colour.js', '../component-contract/derive.cjs', '../component-contract/layers.mjs', '../component-contract/official.mjs', '../snapshot/tokens.cjs', '../snapshot/projects.cjs', '../snapshot/store.cjs'].map((f) => path.join(here, f)), ...fromCode];
+}
+
 /* A built Storybook's stories: each id, and the one story a component's name
    finds, keyed without case or punctuation ("App header" is the story
    AppHeader, "Table - Toolbar" TableToolbar), its playground where it has one. */
@@ -1579,7 +1587,7 @@ async function main() {
   // tokens and the engine itself; unchanged, the last result stands and nothing is rendered (--rebuild redoes all)
   const { createHash } = await import('node:crypto');
   const sha = (...xs) => createHash('sha1').update(xs.join('\0')).digest('hex').slice(0, 16);
-  const engine = sha(...['external.mjs', 'pair.mjs', 'probe.mjs', 'values.mjs', 'project.mjs', 'session.mjs', 'hosts.mjs', '../shared/cdp.mjs', '../shared/names.js', '../shared/outline.mjs', '../shared/colour.js', '../component-contract/derive.cjs', '../component-contract/layers.mjs', '../component-contract/from-code.mjs', '../component-contract/official.mjs', '../snapshot/tokens.cjs', '../snapshot/projects.cjs', '../snapshot/store.cjs'].map((f) => fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), f), 'utf8')));
+  const engine = sha(...engineFiles().map((f) => fs.readFileSync(f, 'utf8')));
   // every contract (they name the tokens a code value is matched to), the code's installed packages
   // (a library upgrade moves neither the build stamp nor its sources), the mode, and how the run pairs
   const contracts = sha(...allContracts.map((c) => JSON.stringify(c)));

@@ -1214,9 +1214,9 @@ ok('a percentage radius is of the box, not pixels: 50% on a 120px avatar is a fu
 // 2026-12-11 (no guesses): the reader's own walk names a token only through the var the code wrote (namedBy); it never
 // asks for one by value (designTokenFor, the parity engine's drift report's), nor takes the design's own at the spot (the
 // design's name only parts two names the var itself names, namedBy's `designed`)
-{ const src = sourceOf('from-code.mjs'), main = src.slice(src.indexOf('async function main()'));
+{ const src = sourceOf('from-code.mjs'), asked = src.replace('function designTokenFor(', '');
   ok('the reading names a token only where a var the code wrote names it: no by-value pick, no design token taken at the spot',
-    !/designTokenFor\(/.test(main) && !/designed(Token|Read|At)\(/.test(src) && /namedBy\(kind, v, table, vars, tokenNames[,)]/.test(main)); }
+    asked !== src && !/designTokenFor\(/.test(asked) && !/designed(Token|Read|At)\(/.test(src) && /namedBy\(kind, v, table, vars, tokenNames[,)]/.test(src)); }
 // 2026-12-11 (no guesses): a collection without the mode asked is read at its recorded default mode, never its first; a
 // one-mode collection at its one mode; with neither, its tokens carry no value at that mode, only their every-mode values
 { const t = tokenTable({ collections: { C: { modes: ['A', 'B'], defaultMode: 'B', values: { A: { x: '#000000' }, B: { x: '#ffffff' } } }, One: { modes: ['M'], values: { M: { y: 4 } } }, N: { modes: ['P', 'Q'], values: { P: { z: 1 }, Q: { z: 2 } } } } }, 'dark');

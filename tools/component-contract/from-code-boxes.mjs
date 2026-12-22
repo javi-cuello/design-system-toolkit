@@ -21,7 +21,7 @@ export const PLACE_CSS = ['position', 'inset', 'inset-inline-start', 'inset-inli
 export const SIZING_CSS = ['display', 'flex-direction', 'flex-wrap', 'justify-content', 'align-items', 'align-self', 'justify-self', 'justify-items', 'flex', 'flex-grow', 'flex-basis', 'inline-size', 'width', 'block-size', 'height'];
 export const { expand, variantDefaults, atProps, propsAt, drawnChildren } = req('./derive.cjs');
 
-/* The reader's own code, as one hash: every file a reading runs through (this module and what it imports), less the
+/* The reader's own code, as one hash: every file a reading runs through (from-code.mjs and what it imports), less the
    ones named in `skip` (file names in this folder) and NOT_READING. A browser reading carries it whole (`reader`), so eval.mjs says one
    read by other code than today's stale, as it says a self reading's (where to-markup and to-code are skipped: their
    output is hashed instead). */

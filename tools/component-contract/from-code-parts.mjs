@@ -1,11 +1,11 @@
 /* What from-code.mjs reads of a placed part: who wrote its styles, what it holds, its joined properties, its padding and
    the component it stands for. Reached through from-code.mjs only. */
 import { createRequire } from 'node:module';
-import { setValue, bareProp, swapsOf, swapIn } from './layers.mjs';
+import { setValue, bareProp, swapsOf, swapIn, everyLayer } from './layers.mjs';
 import { glyphOnly } from './rules.mjs';
 import { byCodePoint } from '../shared/output.mjs';
 import { variantDefaults, expand } from './from-code-boxes.mjs';
-import { everyLayer, paddingCss } from './from-code-figma.mjs';
+import { paddingCss } from './from-code-figma.mjs';
 import { autoSized } from './from-code-places.mjs';
 const req = createRequire(import.meta.url);
 
