@@ -5,7 +5,7 @@ description: Audit and fix components in a Figma component-library file, reporti
 
 # Figma Components Audit
 
-**Version 2.73.0** — history in CHANGELOG.md.
+**Version 2.73.1** — history in CHANGELOG.md.
 
 This skill audits the components in a Figma library file and reports only what needs attention. A script scans every variant, and the agent verifies each candidate before it reaches the maintainer. The output is a fix queue, grouped by the action each finding needs. Use it to check, lint, review or fix how components are built, or to update the audit a previous run left. On request only, it also scores components from 0 to 100.
 
@@ -104,6 +104,8 @@ Everything deterministic a session does beyond the scan is one file of `FCA.*` f
 The report is exception-based and grouped by the action each finding needs. It has four buckets: **1 · Approve & I fix**, **2 · Quick manual fixes**, **3 · Decide** and **4 · Breaking — schedule**. Severity orders rows within a bucket, and user-visible defects lead theirs. Silence on pass: no matrix, no totals and no praise.
 
 The chat report comes first, and the `.md` mirror is an optional, fuller copy. In a terminal the mirror is mandatory, since the deep links live there.
+
+**What was not read.** A stored run lists in `unstated.gaps` each fact the snapshot lacks, by layer. Name them under the queue as not checked, never as passed.
 
 **The tracked metric**. Every audit report ends with exactly three lines, regardless of findings: `Coverage:`, `Scope:` and `Date:`. Coverage is semantic-token coverage per library, the one metric tracked over time. It also lands in the context document's audit line for the library. No composite score is given unless the maintainer asks.
 

@@ -39,11 +39,27 @@ export function candidates(root, files) {
 /* Whether a test file holds the case's whole name as one quoted string (a quote inside it is escaped there). */
 const hasCase = (text, name) => ["'", '"', '`'].some((q) => text.replace(/\\(['"`])/g, '$1').includes(q + name + q));
 
+/* A skill that translates (one with a translator in its folder, or listed in `skills`) says in its SKILL.md where its
+   gaps are, and has a case for a missing fact (skill-standard §A clause M). A fenced example says nothing. */
+function skillsWrong(root, translators, listed) {
+  const own = new Set(translators.map((e) => /^skills\/([^/]+)\//.exec(e.path)?.[1]).filter(Boolean)), wrong = [];
+  const read = (f) => { try { return readFileSync(join(root, f), 'utf8').replace(/^```[^]*?^```/gm, ''); } catch { return null; } };
+  for (const e of listed) if (own.has(e.skill)) wrong.push(`skills/${e.skill}: listed in \`skills\`, but it has a translator of its own`);
+  for (const { skill, turns, says = 'unstated' } of [...[...own].map((skill) => ({ skill, turns: true })), ...listed]) {
+    const text = read(`skills/${skill}/SKILL.md`);
+    if (text === null) { wrong.push(`skills/${skill}: a translating skill with no SKILL.md`); continue; }
+    if (!turns) wrong.push(`skills/${skill}: needs \`turns\``);
+    if (!text.includes(says)) wrong.push(`skills/${skill}: its SKILL.md never says where a missing fact is named ("${says}")`);
+    if (!/^## \S+ · \[M\] A missing fact is a gap/m.test(read(`skills/${skill}/tests/cases.md`) || '')) wrong.push(`skills/${skill}: no case "[M] A missing fact is a gap"`);
+  }
+  return wrong;
+}
+
 /* → { wrong: [text], owed: [{ path, owed: { key: text } }], translators, found } */
 export function check(root) {
   const files = execFileSync('git', ['-C', root, 'ls-files', '-z'], { encoding: 'utf8', maxBuffer: 1 << 26 }).split('\0').filter(Boolean);
   const tracked = new Set(files);
-  const { translators, not = [] } = JSON.parse(readFileSync(join(root, REGISTRY), 'utf8'));
+  const { translators, not = [], skills = [] } = JSON.parse(readFileSync(join(root, REGISTRY), 'utf8'));
   const wrong = [], owed = [], seen = new Set(), found = candidates(root, files);
   const declare = (path) => {
     if (seen.has(path)) wrong.push(`${path}: declared twice`);
@@ -75,6 +91,7 @@ export function check(root) {
     if (!group.reason) wrong.push(`${(group.paths || []).join(', ')}: in \`not\` with no reason`);
     for (const path of group.paths) declare(path);
   }
+  wrong.push(...skillsWrong(root, translators, skills));
   for (const f of found) if (!seen.has(f)) wrong.push(`${f}: looks like a translator; declare it in ${REGISTRY}, or put it in \`not\` with why`);
   return { wrong, owed, translators, found };
 }

@@ -5,7 +5,7 @@ description: "Reverse-engineer a Figma library's conventions and fill (or update
 
 # Figma Context Capture
 
-**Version 3.5.0** — history in CHANGELOG.md.
+**Version 3.5.1** — history in CHANGELOG.md.
 
 This skill reads one or more Figma files and writes the project's **context document**. Every other figma-* skill reads its conventions instead of running discovery again. Use it to capture a new project, add a library to a project, or refresh a library that changed. It also keeps the project's other documents: the product file, the decisions file (`decisions.md`) and guidance pages.
 
@@ -63,6 +63,7 @@ Read [discovery-passes.md](references/discovery-passes.md) before the first `fig
 4. **Run the passes** from the shipped scripts, as [discovery-passes.md](references/discovery-passes.md) says. Batch the calls, and re-probe after any failure. Two rules carry the failure modes:
 
    - **Every recorded value carries a confidence tag**: `[confirmed]`, `[inferred]` (with its sample size) or `[TBD]`. An untagged capture is worse than none, because downstream skills will trust it.
+   - **A script's `unstated` takes its tag** (`pass-c-scales.mjs`, `registry.mjs`). Its gaps are `[TBD]`, its assisted values `[inferred]`.
    - **A contradiction becomes an open question**, never a coin-flip. Examples: a child prefixed on one page and bare on another, one sparse set among full ones, two heading spellings. Each goes in the section's *Open questions* verbatim, with its evidence. The maintainer rules, and the ruling then moves to the rulings log.
 
 5. **Confirm the summary before assembling.** Present a short chat summary per file, each value with its tag. It gives the prefix, separator, scales, state order, dialect, sparse stance, proposed registry role and audience. **Wait for the user's confirmation or corrections.** A correction here is a `[confirmed]` value with "maintainer-stated" as its evidence.

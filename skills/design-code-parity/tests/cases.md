@@ -1,4 +1,6 @@
-# Eval cases — design-code-parity (v1.73.1)
+# Eval cases — design-code-parity (v1.75.1)
+
+**Walked: 2026-12-22 for 1.75.1** — T107 added, as it says of itself; one line on where a missing fact is named is new in SKILL.md, and no other case reads it.
 
 **Walked: 2026-12-05 for 1.73.1** — gates 5 and 7's coverage walk ignores shape geometry by type and a frame only by Figma's default name (an instance is always mapped); the tier's colour scheme is read from tokens.modes. Cases naming a layer ignored by name (`Icon`, `Vector`) read against it still hold. `node tools/parity/test-gates.mjs` 30 of 30, `test-hosts.mjs`, `test-project.mjs`, `test-pages.mjs` green.
 
@@ -1195,3 +1197,10 @@ Runs: node tools/parity/test-ax.mjs; node tools/component-contract/test-eval.mjs
 Fixture: `a11y:` keys with and without a variant prefix, owned by a decision, a fix, or nothing, one with a bound, one on `unmeasured`; a stored reading whose combination the prefix names, and one it does not; a mapping whose frame draws no layer of the key.
 Assert: the shape check takes rule, owner and reason and refuses an owner missing, a bound, live data and `unmeasured`; the prefix matches Figma's axes and the contract's props alike, and no other combination or rule; eval's leg counts the row waived and the component met; gate 6 asks no drawn layer of it.
 Runs: node tools/parity/test-waivers.mjs; node tools/parity/test-gates.mjs; node tools/component-contract/test-eval.mjs — "a11y: waiver"
+
+## T107 · [M] A missing fact is a gap — *executed in part* 2026-12-22
+Fixture: the source `propose.mjs` reads, with one fact it needs taken out.
+Assert: the output names that fact in `unstated.gaps`, with no value written in its place, and the reply to the person names it.
+Negative: a default, the nearest match or a neighbour's value stands where the fact was, or the reply calls the run whole.
+Runs: node tools/parity/test-propose.mjs — "a layer whose size the design does not record is a gap that names it, and no element is proposed", "an element taken off the page leaves its layer a gap that names it, never paired with another; one found is marked as taken by place and shape"
+Not walked: the reply, which no script reads.

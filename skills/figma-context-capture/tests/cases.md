@@ -1,4 +1,6 @@
-# Eval cases — figma-context-capture (v3.4.1)
+# Eval cases — figma-context-capture (v3.5.1)
+
+**Walked: 2026-12-22 for 3.5.1** — C26 added, as it says of itself; one line on where a missing fact is named is new in SKILL.md, and no other case reads it.
 
 **Walked: 2026-12-08 for 3.4.1** — step 5 and the template's Component kinds paragraph reworded (Kind `none`, a part in Name); C24 re-read and holds, its rows unchanged; the reader's `none` is executed in figma-component-descriptions D28.
 
@@ -285,3 +287,10 @@ Fixture: a library whose semantic collection holds `Background/Primary` and `Bac
 Assert: the step 5 summary proposes both by name, and once confirmed the components library's audit-settings entry carries `"components": { "pageSurfaces": ["Background/Primary", "Background/Secondary"] }`.
 Negative: names written without being proposed, a guessed name the collection does not hold, or the key left out with no `[TBD]` in the Quality line.
 Traced: 2026-12-07 for 3.4.0 — to references/discovery-passes.md *Pass G*; the key is read by figma-components-audit's scanner (case A150).
+
+## C26 · [M] A missing fact is a gap — *executed in part* 2026-12-22
+Fixture: the source `pass-c-scales.mjs` and `registry.mjs` reads, with one fact it needs taken out.
+Assert: the output names that fact in `unstated.gaps`, with no value written in its place, and the reply to the person names it.
+Negative: a default, the nearest match or a neighbour's value stands where the fact was, or the reply calls the run whole.
+Runs: node tests/test-passes.mjs — "pass C scales: a value that is no number (a string, null) is listed, never dropped", "registry: with no pass C, the dependency is TBD, never empty"
+Not walked: the reply, which no script reads.

@@ -1,5 +1,6 @@
 # Changelog — figma-prototype
 
+- 1.6.0 (2026-12-22): a fact in the copy that the brief and the documents do not give is an invented item, named in the receipt (skill-standard §A clause M). Case P7.
 - 1.5.3 (2026-12-09): step 2 copies from the library's examples (an `Examples` page or `_example` components) first, the closest screen on the template only where there are none, and then says so and replaces deprecated instances (report a031daa7, case P6).
 - 1.5.2 (2026-12-04): where rulings are read and written says `decisions.md`, or the context document's §6 where there is none, so an unsplit project gets no bare decisions.md (review of report 76a11917).
 - 1.5.1 (2026-12-04): decisions are read from and written to decisions.md beside the context document, not its §6; open items go to its open items, not §7 (report 76a11917).

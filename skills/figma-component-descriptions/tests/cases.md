@@ -367,3 +367,10 @@ Assert: Composition reads "The `Illustration` prop swaps a nested instance, reve
 Assert the negative: on 1.28.0's script the line read "Contains `Search`, swapped through the `Illustration` prop", and `verify.js` listed `Search` as unknown.
 Recorded: 2026-12-14, from report 142e3795 (a project's Empty state, whose swap default is the Search illustration).
 Runs: node tests/test-sections.mjs — "a swap-bound part is said as what its prop swaps…", "…and a boolean that shows it…", "a part swapped by two props…"; node tests/test-verify.mjs — "142e3795: …".
+
+## D32 · [M] A missing fact is a gap — *executed in part* 2026-12-22
+Fixture: the source `composition.js` and `sections.mjs` reads, with one fact it needs taken out.
+Assert: the output names that fact in `unstated.gaps`, with no value written in its place, and the reply to the person names it.
+Negative: a default, the nearest match or a neighbour's value stands where the fact was, or the reply calls the run whole.
+Runs: node tests/test-engines.mjs — "composition: a nested instance whose main resolves to null is a gap, with the reason"; node tests/test-sections.mjs — "sections: with no settings the state line is not guessed, and the gap says so"
+Not walked: the reply, which no script reads.

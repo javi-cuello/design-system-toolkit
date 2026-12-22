@@ -5,7 +5,7 @@ description: Audit a Figma library file as a whole rather than component by comp
 
 # Figma Foundations Audit
 
-**Version 1.37.0** — history in CHANGELOG.md.
+**Version 1.37.1** — history in CHANGELOG.md.
 
 This skill audits a Figma library file as a whole, not one component at a time. It checks the order of pages, names that collide on export, grouped-name separators, and whether a part carries its parent's name. A walk over component sets never reaches these rules, so one script reads the page list and every component's name and parents instead. Use it to check page order, naming across the library or the file's structure, and as the foundations stage of `figma-project-audit`.
 
@@ -47,7 +47,7 @@ What each check asks, the keys it reads, and the rules on absent keys, preferenc
 4. **Judge each candidate** against the document's rulings. A ruled page position or name is suppressed, not reported. Nothing else suppresses one, since these checks are deterministic. Detail: [filing.md](references/filing.md), *Judging*.
 5. **File the survivors through the record's one writer**: `POST /rows` on the dashboard service, or `node tools/figma-audit/rows.mjs --data <record>`. Never write a row by hand. The payload and each finding's fields: [filing.md](references/filing.md), *Filing*.
 6. **Close only your own rows, and only from a full run that says what it read.** Send `full: true` with the fields filing.md lists. A partial run sends `full: false` and can only add. Detail: [filing.md](references/filing.md), *Closing*.
-7. **Report** one line per check that ran and the findings in the fix-queue format. Add a *Not checked* line naming every check whose setting was absent, or that the gather path cannot read. A check with nothing to look at is *not applicable*, not unchecked.
+7. **Report** one line per check that ran and the findings in the fix-queue format. Add a *Not checked* line naming every check whose setting was absent, or that the gather path cannot read. Name each entry of a stored run's `unstated.gaps` there too: a page or part it could not place. A check with nothing to look at is *not applicable*, not unchecked.
 
 ## Tests
 

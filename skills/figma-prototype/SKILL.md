@@ -5,7 +5,7 @@ description: Compose a screen or short flow in Figma from a project's own compon
 
 # Figma prototype — screens composed from the library, for a designer to continue
 
-**Version 1.5.3** — history in CHANGELOG.md.
+**Version 1.6.0** — history in CHANGELOG.md.
 
 This skill composes a screen or short flow in Figma from a project's own library, on a scratch page, for a designer to continue. It reads what the project decided first, starts from the closest existing screen and leaves a receipt on each frame. It also handles the comments people leave on a composed prototype. Use it to prototype a screen or flow from the library, or to act on feedback left on one. The result is never a source of truth and never converted to code: code is built from the same template.
 
@@ -21,7 +21,7 @@ The plan behind it is the agent prototyping plan, Outcome 4; the evidence is `kn
 1. **Know the whole system before building.** List every component the library offers, not only those the reference screen holds ([compose.md](references/compose.md), *Step 1*). Use only these; anything else the screen needs is invented, built from what exists and marked.
 2. **Find the reference.** List the screens built on the template ([compose.md](references/compose.md), *Step 2*). Start from a copy of the closest one, never the bare template, and change only what the content decides.
 3. **Walk the knowledge base, where the toolkit is present**, beside the project's guidance page for each topic ([compose.md](references/compose.md), *Step 3*). The guidance page wins where they differ. A run without the toolkit skips this and says so in the receipt.
-4. **Compose** through Figma Console in the desktop app, which has the team's fonts, by the rules in [compose.md](references/compose.md), *Step 4*. Write real copy, never "Label".
+4. **Compose** through Figma Console in the desktop app, which has the team's fonts, by the rules in [compose.md](references/compose.md), *Step 4*. Write real copy, never "Label". A fact the brief and step 0's documents do not give (a price, a limit, a policy) is an invented item too.
 5. **Settle where the knowledge base and the reference disagree, without blocking** ([compose.md](references/compose.md), *Step 5*). Fix what the content decides and keep what the designer's pattern decides. Otherwise keep it as drawn and ask in a Figma comment on that layer. Skipped when step 3 was.
 6. **Write the receipt** on each frame as shared plugin data, overwriting any a copied frame brought with it ([compose.md](references/compose.md), *Step 6*). Wire the flow's prototype connections where a flow is the point.
 7. **Check it.** Run `figma-components-audit`'s composed-frame check on every frame, with its receipt check, then take a screenshot of each ([compose.md](references/compose.md), *Step 7*). Report the receipt's invented items: each is a gap in the system for someone to rule on.

@@ -5,7 +5,7 @@ description: "Set up and run the loop that keeps a coded design system measurabl
 
 # Design–code parity
 
-**Version 1.75.0** — history in CHANGELOG.md.
+**Version 1.75.1** — history in CHANGELOG.md.
 
 This skill sets up and runs the loop that keeps a coded design system measurably equal to its Figma source. A script copies the design out of Figma, and another measures the rendered code against that copy. A check then goes red naming the component, the variant, the layer and the property, with both values. Use it when a project wants design-to-code parity, a snapshot pipeline or a drift check in CI, or when a parity report is red. Comparison mode runs the same measurement as a report with nothing blocking.
 
@@ -77,7 +77,7 @@ Six parts, each with one job. A project that has all six can answer "does the co
 3. **Read each snapshot before building from it**. Diff it, say it back to the designer, and separate a design change from an export change ([habits.md](references/habits.md)).
 4. **Validate before building**. Run `component-validator` over the new or changed trees ([running.md](references/running.md)).
 5. **Build each component** in dependency order (part 3b), with a story that declares what each axis value means (part 4). Run the one-component comparison until it matches, then the full check.
-6. **Build each screen**. Mark its frame Ready for dev, snapshot, and propose the map with `tools/parity/propose.mjs` rather than typing it ([running.md](references/running.md)).
+6. **Build each screen**. Mark its frame Ready for dev, snapshot, and propose the map with `tools/parity/propose.mjs` rather than typing it ([running.md](references/running.md)). Map each of its `unstated.gaps` by hand, and check each `unstated.assisted` pair, which it matched by place and shape.
 7. **Run the check** with `node tools/parity/run.mjs --repo <dir>`, or the project's `bin/parity`. Scope runs while iterating, and run the whole suite once before the commit ([habits.md](references/habits.md)).
 8. **Read a red report in order**: release gate, coverage, stale waivers, then measured differences ([running.md](references/running.md)). Answer each row with one of the three honest answers ([waivers.md](references/waivers.md)).
 9. **Triage each new ruling** in the commit that writes it ([habits.md](references/habits.md)). It is a project fact, or a toolkit gap for `bin/report open`. `--accept` refuses until `--triaged` names where it went.

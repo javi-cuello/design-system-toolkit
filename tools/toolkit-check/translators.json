@@ -1,5 +1,5 @@
 {
-  "_note": "Every file that turns a design, a contract or code into another form (toolkit-standard §D 15), and every candidate that does not, with why. `count` is where its output counts what it could not read; `gapTests` names, per source, the test that removes a fact and sees it said, by its whole name; `owed` says what is missing, by key: `count`, a source with no gap test, or a named untruth (`invents`, `guesses`, `assists`, `shape`); `byHand` marks an entry discovery cannot find. Checked by translators.mjs.",
+  "_note": "Every file that turns a design, a contract or code into another form (toolkit-standard §D 15), and every candidate that does not, with why. `count` is where its output counts what it could not read; `gapTests` names, per source, the test that removes a fact and sees it said, by its whole name; `owed` says what is missing, by key: `count`, a source with no gap test, or a named untruth (`invents`, `guesses`, `assists`, `shape`); `byHand` marks an entry discovery cannot find. `skills` lists the translating skills with no translator in their own folder, and the words their SKILL.md marks a gap with where those are not `unstated` (skill-standard §A clause M). Checked by translators.mjs.",
   "translators": [
     {
       "path": "tools/component-contract/derive.cjs",
@@ -395,7 +395,6 @@
     },
     {
       "path": "skills/figma-context-capture/scripts/pass-c-scales.mjs",
-      "byHand": true,
       "turns": "a library's variables → the audit's spacing and radius scales",
       "sources": [
         "library"
@@ -407,7 +406,6 @@
     },
     {
       "path": "skills/figma-context-capture/scripts/registry.mjs",
-      "byHand": true,
       "turns": "each library's inventory → the context document's file rows and dependency line",
       "sources": [
         "library"
@@ -613,6 +611,22 @@
         "skills/figma-context-capture/scripts/pass-s2-primitives.js",
         "skills/figma-context-capture/scripts/pass-s3-styles.js"
       ]
+    }
+  ],
+  "skills": [
+    {
+      "skill": "design-code-parity",
+      "turns": "a design → its map to the page, with tools/parity/propose.mjs"
+    },
+    {
+      "skill": "frontend-build",
+      "turns": "a design → markup and styles, by judgement where no script writes them",
+      "says": "frontend-build: gap"
+    },
+    {
+      "skill": "figma-prototype",
+      "turns": "a brief → a screen in Figma, by judgement",
+      "says": "invented item"
     }
   ]
 }

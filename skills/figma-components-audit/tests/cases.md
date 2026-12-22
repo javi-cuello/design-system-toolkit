@@ -1,4 +1,6 @@
-# Eval cases — figma-components-audit (v2.73.0)
+# Eval cases — figma-components-audit (v2.73.1)
+
+**Walked: 2026-12-22 for 2.73.1** — A164 added, as it says of itself; one line on where a missing fact is named is new in SKILL.md, and no other case reads it.
 
 **Walked: 2026-12-22 for 2.73.0** — A146 changed: `node tests/test-from-snapshot.mjs` 39 of 39, `node tests/test-audit.mjs` 232 of 232, `node tools/figma-audit/test-stored-components.mjs` 18 of 18; each new gap is red with its line removed or its old default restored.
 
@@ -2226,3 +2228,10 @@ Runs: node tests/test-audit.mjs and tools/figma-audit/test-fix-queue.mjs; contro
 Fixture: a frame whose minimum width and shadow are bound to another library's variables. Inside it, a text with a bound colour, one with that library's text style, one styled and coloured in parts, and a shape with a bound gradient stop. A hidden paint is bound too.
 
 Expected: one finding a layer and part, whatever field takes it. The hidden paint is left out, and so is the type binding a text style brings: the style is the part named. A caller that gives no sources pays no lookup.
+
+## A164 · [M] A missing fact is a gap — *executed in part* 2026-12-22
+Fixture: the source `from-snapshot.mjs` reads, with one fact it needs taken out.
+Assert: the output names that fact in `unstated.gaps`, with no value written in its place, and the reply to the person names it.
+Negative: a default, the nearest match or a neighbour's value stands where the fact was, or the reply calls the run whole.
+Runs: node tests/test-from-snapshot.mjs — "and names the families it cannot see"
+Not walked: the reply, which no script reads.

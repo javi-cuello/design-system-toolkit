@@ -1,4 +1,6 @@
-# Eval cases — figma-properties-table (v1.16.0)
+# Eval cases — figma-properties-table (v1.16.1)
+
+**Walked: 2026-12-22 for 1.16.1** — A16 added, as it says of itself; one line on where a missing fact is named is new in SKILL.md, and no other case reads it.
 
 **Walked: 2026-12-22 for 1.16.0** — the broken-layer case changed: `node tests/test-properties-table.js` 55 passed; the layer's gap and the main component's are each red with the line removed.
 
@@ -161,3 +163,10 @@ Runs: node tests/test-properties-table.js — "A14: detect reads the slot it mea
 Fixture: a stand-in page holding the `Pill` set and a `Side panel` instance whose slot holds two rows of three cells, its heading's text `Title`; then the same with the heading reading `Pill`.
 Assert: `PT.profile()` returns an `error` saying it is probably not a properties table, with the config, and stores no config; titled `Pill`, it stores one, `titleResolvedBy: 'value match'`, and so it does for a component named `🚧 Pill` with no status marker set; a forced re-profile that is refused says the stored config is unchanged. Production finding: on a library with no properties table, `profile()` stored a component's own instance as the table.
 Runs: node tests/test-properties-table.js — "A15: a one-page table titled with no component on its page is not stored, and its config is returned", "A15: a one-page table titled with a component on its page is stored", "A15: before any status marker is set, a title matches its component past a leading marker", "A15: a forced re-profile refused says the stored config is unchanged"
+
+## A16 · [M] A missing fact is a gap — *executed in part* 2026-12-22
+Fixture: the source `properties-table.js` reads, with one fact it needs taken out.
+Assert: the output names that fact in `unstated.gaps`, with no value written in its place, and the reply to the person names it.
+Negative: a default, the nearest match or a neighbour's value stands where the fact was, or the reply calls the run whole.
+Runs: node tests/test-properties-table.js — "the skipped layer is named once in unstated.gaps, by its id"
+Not walked: the reply, which no script reads.

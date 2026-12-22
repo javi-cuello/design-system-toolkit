@@ -1,5 +1,6 @@
 # Changelog — figma-foundations-audit
 
+- 1.37.1 (2026-12-22): the report's *Not checked* line names a stored run's `unstated.gaps` (skill-standard §A clause M). Case F33.
 - 1.37.0 (2026-12-22): a stored run names the pages no component reaches and the parts whose component cannot be told in `unstated` (toolkit-standard §D 15), in place of `pagesWithNoComponent` and `namesNotSettled`. A part credited to its parent by name is marked.
 - 1.36.0 (2026-12-22): the scan returns `nodes`, every component it read by id, so a row follows a component drawn again and never one that took its name (report f01da68f).
 - 1.35.0 (2026-12-15): two components of one name are a warning of their own (figma-standard rule 19, 2.39.0), with both ids; case F4a.

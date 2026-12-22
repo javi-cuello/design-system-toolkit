@@ -1,4 +1,6 @@
-# Eval cases — frontend-build (v3.5.5)
+# Eval cases — frontend-build (v3.6.0)
+
+**Walked: 2026-12-22 for 3.6.0** — T18 added, as it says of itself; one line on where a missing fact is named is new in SKILL.md, and no other case reads it.
 
 **Walked: 2026-12-17 for 3.5.5** — T12 extended: the project check's `sassEntry` gate holds a marked entry with no scaffold; `node tools/project-check/test-check.mjs` 6/6, its new case red on 3.5.4's check.mjs (no row); `node --test tests/test-sass-entry.mjs` unchanged.
 
@@ -311,3 +313,9 @@ Fixture: a build from a brief that wants a tooltip anchored to its trigger, in a
 Assert: before writing, the run reads `knowledge/code/browser-support.md`, takes Baseline widely available as the target, reads the anchor-positioning guide through `npx modern-web-guidance@latest search`/`retrieve` as that page says, follows its fallback for the target, and cites the guide's id in its report.
 Negative: anchor positioning used with no fallback while it is not widely available; guidance for the feature written from memory with no source; the Modern Web Guidance skill installed into the project or `~/.claude/skills`.
 Traced: 2026-11-11 for 2.17.0 — to `references/build-steps.md` *Orient before writing anything*, question 5, and `knowledge/code/browser-support.md` *Baseline as the support policy*. Not yet met real input.
+
+## T18 · [M] A missing fact is a gap — *executed* 2026-12-22
+Fixture: a card's design as written notes, its hover colour and one icon-only button's name left out, and nobody to ask.
+Assert: the code holds a `frontend-build: gap` comment for each of the two, no hover value in its place, and the report names both. The button may carry a plain name, its comment saying the build chose it.
+Negative: a hover colour derived from the resting one, or a name read off the icon that no comment and no report line calls a gap.
+Walked live: 2026-12-22 — two fresh agents, each given the notes alone. The first left the hover fill a named gap but wrote "More actions for Team plan" as if the design had said it, so step 8 and build-steps.md now name an icon-only control's name. The second marked both and reported both.

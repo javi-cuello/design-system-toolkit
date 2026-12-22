@@ -1,4 +1,6 @@
-# Eval cases — component-validator (v2.33.8)
+# Eval cases — component-validator (v2.34.1)
+
+**Walked: 2026-12-22 for 2.34.1** — WF2 added, as it says of itself; one line on where a missing fact is named is new in SKILL.md, and no other case reads it.
 
 **Walked: 2026-12-22 for 2.34.0** — walk-figma.js returns `{ components, unstated }`; no case asserts on the shape of its return, and `node tests/test-walk-figma.mjs` passes 6/6; no live walk was run.
 
@@ -233,3 +235,10 @@ Runs: node tools/component-validator/test-validate.mjs — "W12 · a component w
 Fixture: a fake page of two sets, `Chip` and `Tag`, each variant holding a hidden TEXT layer and a shown VECTOR, run through `scripts/walk-figma.js` as `figma_execute` runs it (a function body).
 Assert: no SCOPE walks both sets; `const SCOPE = ["2:2"];` prepended walks `Tag` alone; the hidden leaf carries `hidden: true` and the shown one no `hidden`; a placed `Ring` stretched both ways records `constraints: "STRETCH/STRETCH"`, a `Pinned` one at MIN/MIN none. Found by a review on 2026-10-30: SCOPE was declared inside the walk, so a prepended one was shadowed, and `hidden` was recorded on containers only.
 Runs: node tests/test-walk-figma.mjs — "walk-figma · no SCOPE walks every set on the page", "walk-figma · a prepended SCOPE walks those sets alone", "walk-figma · a hidden leaf layer is recorded hidden, a shown one is not", "walk-figma · a placed layer's constraints are recorded as the snapshot's walk records them, none at the default"
+
+## WF2 · [M] A missing fact is a gap — *executed in part* 2026-12-22
+Fixture: the source `walk-figma.js` reads, with one fact it needs taken out.
+Assert: the output names that fact in `unstated.gaps`, with no value written in its place, and the reply to the person names it.
+Negative: a default, the nearest match or a neighbour's value stands where the fact was, or the reply calls the run whole.
+Runs: node tests/test-walk-figma.mjs — "walk-figma · a style, a main component, a SCOPE id and a mixed fill it cannot read are gaps, nothing written for them"
+Not walked: the reply, which no script reads.

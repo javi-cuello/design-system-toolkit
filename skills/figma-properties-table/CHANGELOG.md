@@ -1,5 +1,6 @@
 # Changelog — figma-properties-table
 
+- 1.16.1 (2026-12-22): step 7 names `unstated.gaps` to the person (skill-standard §A clause M). Case A16.
 - 1.16.0 (2026-12-22): a layer or main component Figma would not read is named by id in `unstated.gaps` (toolkit-standard §D 15), in place of the `unreadable` count, `apply()` included. A page ordered by rule, or whose containment scan ran out of time, is named there too; source hash changes.
 - 1.15.4 (2026-12-02): names the mode it runs in, a coding agent or a chat app, and the project's agent instructions as AGENTS.md or CLAUDE.md, never one host alone (skill-standard §A clause L).
 - 1.15.3 (2026-11-30): a prop driving several parts is noted with what every part needs, and only where that is exact; it was read off the first part. Source hash unchanged. Case A11 walked.

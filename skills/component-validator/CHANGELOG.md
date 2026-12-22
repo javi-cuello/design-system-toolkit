@@ -1,5 +1,6 @@
 # Changelog — component-validator
 
+- 2.34.1 (2026-12-22): the report names the walk's `unstated.gaps` (skill-standard §A clause M). Case WF2.
 - 2.34.0 (2026-12-22): walk-figma.js returns `{ components, unstated }`: a style, a main component, a SCOPE id or a mixed fill it cannot read is a gap with nothing written for it, and the CLI passes the list on (toolkit-standard §D 15).
 - 2.33.8 (2026-12-21): a finding's key names its question where one class asks several of one layer (a blend, a blur, the shadow count …): two shared a key and were filed as one row (report 9a457377). A loose effect keeps its bare key, as on record. An icon in two tokens is caught (1b97b8ff).
 - 2.33.7 (2026-12-04): where rulings are read and written says `decisions.md`, or the context document's §6 where there is none, so an unsplit project gets no bare decisions.md (review of report 76a11917).

@@ -1,5 +1,6 @@
 # Changelog — figma-context-capture
 
+- 3.5.1 (2026-12-22): what the scripts list in `unstated` takes its tag: a gap `[TBD]`, an assisted value `[inferred]` (skill-standard §A clause M). Case C26.
 - 3.5.0 (2026-12-22): pass-c-scales.mjs takes a family's kind from its variables' scopes and marks one guessed from its name; it and registry.mjs list what they could not read in `unstated` (toolkit-standard §D 15).
 - 3.4.1 (2026-12-08): the Component kinds table takes Kind `none` for a set that only looks interactive, and a nested part's name in Name (figma-component-descriptions 1.27.0). C24 re-walked.
 - 3.4.0 (2026-12-07): pass G proposes the page surfaces, a page's background colour variables, for `components.pageSurfaces`, which the audit measures surface-less components over (case C25).

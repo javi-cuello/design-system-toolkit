@@ -5,7 +5,7 @@ description: Build and audit an interface — a Figma design, a built front end,
 
 # Front-end build and audit — interfaces that look, behave, read and build right
 
-**Version 3.5.5** — history in CHANGELOG.md.
+**Version 3.6.0** — history in CHANGELOG.md.
 
 This skill builds and audits an interface against the toolkit's design standard and code standard. **Build** turns a Figma design, or a brief, into simple, accessible, token-driven HTML, Sass and CSS. **Audit** checks a design, a built page, or both, and reports what breaks a rule. Use it to build a design, set up a stylesheet, wire tokens, choose breakpoints or add a theme. Use it too to review how a page looks, behaves and reads, and how its code is built.
 
@@ -71,7 +71,7 @@ Each step's output is the next step's input. The detail of every step is in [bui
 5. **Layout.** Size intrinsically first, and add a breakpoint only where the layout changes (code-standard rules 3, 46, 54; build-steps.md, *Layout*).
 6. **Components.** A component Figma has drawn has its stylesheet generated, never written; write the markup to the hooks its header names. Its own sheet never holds a value the generated sheet sets. One with no stored contract yet is written by hand until it is drawn. A mismatch is a project fact for the context document, or a toolkit gap reported with `bin/report open`, never worked around (toolkit-standard §D 8; build-steps.md, *Components*).
 7. **Audit what you built**, as *Audit* below says, and **look before you ship**: no interface change ships before its screenshots are looked at.
-8. **Report back what the build decided** that the design did not, as it happens (build-steps.md, *Reporting back from a build*).
+8. **Report back what the build decided** that the design did not, as it happens (build-steps.md, *Reporting back from a build*). A fact it does not state and nobody answered is a `frontend-build: gap` comment in the code, never a value made up. An icon-only control's name is such a fact.
 
 **Generated markup (step 6).** In a React, web-component or Kirby repo (its `framework`), `tools/component-contract/to-markup.mjs` writes the markup too, with its parity mapping and stories.
 

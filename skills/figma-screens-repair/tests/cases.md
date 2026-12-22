@@ -384,3 +384,10 @@ An audit could not judge one screen and left another out. A flag is given that t
 Pass: the result names each screen not run, and why. The flags and the other file's go are refused with exit 2. The hung load is offered and leaves no clone. The edited label is left as the person wrote it. The bound property keeps its variable. The icons are not judged by name, and the text is offered with its features named. A write run saves one version before its first write, also when an older run left its state.
 
 Runs: node tests/test-repair.mjs, node tests/test-relink.mjs, node tests/test-relink-foreign.mjs, node tests/test-relink-detached.mjs, node tests/test-relink-text.mjs, node tests/test-picks.mjs.
+
+## P41 · [M] A missing fact is a gap — *executed in part* 2026-12-22
+Fixture: the source `relink.js`, `relink-detached.js`, `relink-text.js`, `relink-foreign.js`, `repair.js` reads, with one fact it needs taken out.
+Assert: the output names that fact in `unstated.gaps`, with no value written in its place, and the reply to the person names it.
+Negative: a default, the nearest match or a neighbour's value stands where the fact was, or the reply calls the run whole.
+Runs: node tests/test-relink.mjs — "…the 24 offered with its two candidates, never bound to a guess", "a value the design does not give: offered as not judged, never bound"; node tests/test-relink-detached.mjs — "a key the library lacks: offered, never matched by its name", "a look that cannot be read: not judged"; node tests/test-relink-text.mjs — "same family, weight and size but another line height unit: unmatched and offered", "a property not there to judge: offered with the style, never exact"; node tests/test-relink-foreign.mjs — "…and with that near name alone, no component", "a look that cannot be read: not judged, never taken as equal"; node tests/test-repair.mjs — "…a revert on a text styled in parts is left to a step by hand, nothing written", "a value the library does not give: a gap named in `unstated`, nothing written"
+Not walked: the reply, which no script reads.

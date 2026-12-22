@@ -124,3 +124,10 @@ Fixture: a five-name Background sample — an Accent Type with `soft-rest` and `
 Assert: each row's Role, Type, Emphasis and State are read from its own name, capitalised, with `null` (an `Empy` cell, T4) where its shape lacks the column; the tree is the chain in references/building.md in the sample's order, and `Inverse` keeps its one State rather than its sibling's two (T5); each cell carries the category's `Content` variant from references/anatomy.md and its dot-notation label. Assert (negative): the wrong shape, the duplicate, and the mixed sample are each an issue, not a guessed row; the category with no variant and the name that resolves to nothing, marked `[check-token]` (T3), are each in `unstated.gaps`, while a name bound on the page resolves as well as a local one. Recorded under toolkit-standard §D 23: the rows were assembled by the agent from the sample each run.
 
 Runs: node tests/test-tokens-mapping.mjs — "rowsFor reads each name's shape on its own, and blanks what it lacks", "rows mode in Figma marks a name that resolves to nothing as [check-token] (T3)"
+
+## T9 · [M] A missing fact is a gap — *executed in part* 2026-12-22
+Fixture: the source `tokens-mapping.js` reads, with one fact it needs taken out.
+Assert: the output names that fact in `unstated.gaps`, with no value written in its place, and the reply to the person names it.
+Negative: a default, the nearest match or a neighbour's value stands where the fact was, or the reply calls the run whole.
+Runs: node tests/test-tokens-mapping.mjs — "rows mode in Figma marks a name that resolves to nothing as [check-token] (T3)"
+Not walked: the reply, which no script reads.

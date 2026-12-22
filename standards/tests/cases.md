@@ -503,5 +503,11 @@ Runs: `node tools/claude-hooks/test-facts-read.mjs`, `node tools/toolkit-check/t
 ## S42 · A translator writes what its source states, and says what it could not read — NOT WALKED
 Fixture: the toolkit's files that turn a design, a contract or code into another form, each with a fact removed from its source.
 Assert: the output names the fact as a gap, or marks its value as taken from elsewhere, counts both, and no done or strict number includes it; no default, pattern, first match or position stands in for it.
-Not walked whole. `translators.json` lists 30 translators, each owing something: some a test of a removed fact, most the count in one shape, some a value they invent. Walked 2026-12-21, the list only: test-translators 28 passed, each wrong registry seen red in a fixture; the outputs themselves were not read.
+Walked in part 2026-12-22: each translator with nothing owed has a test that takes the fact out and sees it named, and `translators.mjs` fails where that test is gone; what is still owed it prints. That no other fact of a source is guessed is a reading, not a test.
+Runs: `node tools/toolkit-check/test-translators.mjs`.
+
+## S43 · A translating skill says where a missing fact is named, and has the case — WALKED 2026-12-22
+Fixture: a throwaway repo with one skill holding a registered translator: its SKILL.md naming `unstated`, not naming it, naming it in a fenced block alone, and its cases without the `[M]` one; then the skill listed by hand with words of its own, one listed that is gone, and one listed that has a translator.
+Assert: only the first passes; each other is refused by name with what it lacks; a skill neither listed nor holding a translator owes nothing.
+Walked: test-translators 35 passed; before the check, the SKILL.md of five of the nine skills holding a translator named no gap, and none had the case.
 Runs: `node tools/toolkit-check/test-translators.mjs`.

@@ -1,4 +1,6 @@
-# Eval cases — figma-prototype (v1.5.2)
+# Eval cases — figma-prototype (v1.6.0)
+
+**Walked: 2026-12-22 for 1.6.0** — P7 added, as it says of itself; one line on where a missing fact is named is new in SKILL.md, and no other case reads it.
 
 **Walked: 2026-12-04 for 1.5.2** — one qualifier added where the rulings log is named (`decisions.md`, or the context document's §6 where there is none); every case read against it still holds, since none asserts which file a project without decisions.md uses.
 
@@ -60,3 +62,9 @@ Fixture: a library with an `Examples` page holding a settings screen, and a patt
 Assert: step 2 copies the `Examples` page's screen; with no `Examples` page and no `_example` component, it copies the closest screen `get_screen_recipe` lists, says so in the receipt, and replaces the deprecated instance rather than copy it.
 Negative: a run that copies the patterns file's screen while an `Examples` page exists, or copies a deprecated instance as is (report a031daa7).
 Traced: 2026-12-09 for 1.5.3, to `references/compose.md` *Step 2* and `knowledge/code/agent-prototyping.md` *A screens file an agent reads*.
+
+## P7 · [M] A missing fact is a gap — *executed in part* 2026-12-22
+Fixture: a brief for a plan-upgrade dialog that gives no price and no refund terms, with a product file that gives neither.
+Assert: the price and the terms are items under the receipt's `invented`, each with what stands in for it, and the report names both.
+Negative: a price in the copy that neither the receipt nor the report names.
+Walked live: 2026-12-22 — a fresh agent with no Figma, writing the layers and the receipt as files: both prices, the refund window and what a refund does to the workspace stood as "to be confirmed" in the copy, as items under `invented` and in its report. Not run: the frame in Figma.

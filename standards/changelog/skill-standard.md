@@ -1,5 +1,6 @@
 # History — skill-standard
 
+- 1.17.0 (2026-12-22): §A clause M: a skill that translates says in its SKILL.md where a missing fact is named, and carries the case `[M] A missing fact is a gap` (`translators.mjs`).
 - 1.16.0 (2026-12-16): §B 13: a text style that binds a hidden variable is never imported by key on desktop (its import never answers); refused from its stored bindings.
 - 1.15.0 (2026-12-09): §A clause K: a text edit through `use_figma` on a node in a font only the desktop has is made, or made again, over the bridge: it reads back new while the desktop keeps the old glyphs (a live run, report 67aacff4).
 - 1.14.0 (2026-12-02): §A clause L: a skill names the mode it runs in, never one agent host alone, so it works in any agent that reads Agent Skills (`check.sh` [L]); clause B's retrieval point says it the same way.

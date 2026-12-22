@@ -64,6 +64,24 @@ try {
   // a bare name in a SKILL.md: the skill's own file, else the tools' one
   put('skills/s/SKILL.md', 'Run `look.js`, then `shape.mjs`.'); put('tools/a/look.js', ''); execFileSync('git', ['-C', root, 'add', '.']);
   ok('a bare name the skill has no file for is found in tools/; one it has is its own', check(root).found.join() === 'skills/s/scripts/look.js,tools/a/shape.mjs,tools/a/to-css.mjs', check(root).found.join());
+
+  // skill-standard §A clause M: a translating skill says where its gaps are, and has the case
+  const M = '## S1 · [M] A missing fact is a gap — *executed*', put2 = (says, cases) => { put('skills/s/SKILL.md', says); put('skills/s/tests/cases.md', cases); };
+  const skillWrongs = (skills, own = false) => {
+    put('tools/toolkit-check/translators.json', JSON.stringify({ translators: own ? [entry(), entry({ path: 'skills/s/scripts/look.js' })] : [entry()], not: own ? [] : [{ reason: 'an audit', paths: ['skills/s/scripts/look.js'] }], skills }));
+    return check(root).wrong.join('\n');
+  };
+  put2('Run `look.js`; name each of its `unstated.gaps`.', M);
+  ok('a translating skill that says its gaps and has the case passes', skillWrongs([], true) === '', skillWrongs([], true));
+  put2('Run `look.js`.', M);
+  ok('…one that never says where they are is refused', /skills\/s: its SKILL\.md never says/.test(skillWrongs([], true)));
+  put2('Run `look.js`.\n```\nunstated\n```\n', M);
+  ok('…a fenced example does not count as saying it', /never says/.test(skillWrongs([], true)));
+  put2('Run `look.js`; its `unstated`.', '## S1 · A missing fact');
+  ok('…one without the case is refused', /skills\/s: no case/.test(skillWrongs([], true)));
+  ok('a skill with no translator and not listed owes nothing', skillWrongs([]) === '');
+  ok('one listed by hand is held to its own words', /never says .*"invented"/.test(skillWrongs([{ skill: 's', turns: 'a brief → a screen', says: 'invented' }])));
+  ok('…a listed skill that is gone, or has a translator, is refused', /no SKILL\.md/.test(skillWrongs([{ skill: 'gone', turns: 'x' }])) && /a translator of its own/.test(skillWrongs([{ skill: 's', turns: 'x' }], true)));
 } finally { rmSync(root, { recursive: true, force: true }); }
 
 const live = check(join(HERE, '..', '..'));

@@ -1,6 +1,6 @@
 # Skill standard — definition of done for a skill and a plugin
 
-**Version 1.16.0** — history in [`changelog/skill-standard.md`](changelog/skill-standard.md).
+**Version 1.17.0** — history in [`changelog/skill-standard.md`](changelog/skill-standard.md).
 
 What a skill (`skills/`) and a plugin (`plugins/`) must be before they are committed. What every standard shares, including how these clauses are enforced and changed, is [`toolkit-standard.md`](toolkit-standard.md)'s; this file adds only what is particular to a skill or a plugin.
 
@@ -255,6 +255,18 @@ The skill-level form of toolkit-standard §D 26. A skill says the mode it runs i
 
 *Checked:* `standards/tests/check.sh` "names one agent host alone". It reads SKILL.md and `references/*.md`, not scripts; a code span is a name, not wording, unless it holds a host's path, file or address. *Reviewed:* `tools/toolkit-check/closing.mjs` "judgement rules to read against this change" — a plugin's text handed to an agent (Part B) is read for one host named alone, and a line that names a second host only to exclude it.
 
+### M — A skill that translates names what its source did not say
+
+The skill-level form of toolkit-standard §D 15. A skill that turns a design, a contract, a brief or code into another form says, in its SKILL.md, where a fact its source does not state is named, and that the person is told. A script's gaps are its output's `unstated`. A form written by judgement marks the gap in place, in words the registry holds. Its cases hold one titled `[M] A missing fact is a gap`: the source with a fact taken out, and the output naming it.
+
+Such a skill is one with a translator in its own folder (`tools/toolkit-check/translators.json`), or one that file's `skills` lists by hand.
+
+*Why:* a script can list every gap and the person still hear that the run is whole, because the step that reports it never says to read the list. What a skill writes by judgement has no script at all, so only its own words and a case hold it.
+
+*Evidence:* on 2026-12-22, with every such skill's script returning `unstated`, the SKILL.md of five of the nine skills holding one never named it. Two skills that work by judgement were walked with a fact taken out: a screen composed from a brief named each one, and a card built from notes gave its icon button a made-up name and said nothing until the skill named that fact.
+
+*Checked:* `tools/toolkit-check/translators.mjs` "its SKILL.md never says where a missing fact is named"; `tools/toolkit-check/translators.mjs` "no case". *Reviewed:* `tools/toolkit-check/closing.mjs` "judgement rules to read against this change" — whether a skill added or changed translates by judgement, and so belongs in `skills`: no script tells.
+
 ### Verifying a skill
 
 Run the checks over every skill at once, from the repo root:
@@ -262,6 +274,7 @@ Run the checks over every skill at once, from the repo root:
 ```sh
 standards/tests/check.sh            # A, C, E, F, G, K, L over all skills; B as information
 standards/tests/check.sh --strict    # warnings become errors — the release gate
+node tools/toolkit-check/translators.mjs   # M
 ```
 
 `install.sh` runs it before linking, so nothing reaches any agent's skills folder while clause F is failing. Every design-systems skill also has a row in `ds-model-routing`'s table, which names the skills outside its scope; no script checks it, so it is read when a skill is added.

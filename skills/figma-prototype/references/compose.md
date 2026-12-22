@@ -117,7 +117,7 @@ Write it on each frame as shared plugin data, so any bridge reads it: `setShared
 |---|---|
 | `reference` | The reference screen's name |
 | `components` | The components used |
-| `invented` | Each invented item, with what stands in for it |
+| `invented` | Each invented item, with what stands in for it: a part the library lacks, and a fact in the copy that nobody gave |
 | `knowledge` | The knowledge and guidance pages read |
 | `rulings` | Each decision or ruling applied, by its date and a few words |
 

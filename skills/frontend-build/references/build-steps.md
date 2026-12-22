@@ -84,6 +84,7 @@ A build makes decisions the design did not. Say which, as they happen:
 
 - what the design did not specify, and what was chosen;
 - where the build deviates and why (a contrast failure fixed in the token layer, a target padded to 24px);
-- what the design implies but does not contain (a missing empty state).
+- what the design implies but does not contain (a missing empty state);
+- each fact it does not state and nobody answered. Its place in the code holds a `frontend-build: gap` comment naming the fact. No value is made up for it, and none is taken from a neighbour or from what other sites do. An icon-only control still needs a name to be usable: write the plainest one its icon allows. The gap comment beside it says the name is yours, and the report says so too.
 
 A build that silently corrects a design teaches nobody anything, and gets reverted at review.

@@ -1,4 +1,6 @@
-# Eval cases — figma-foundations-audit (v1.37.0)
+# Eval cases — figma-foundations-audit (v1.37.1)
+
+**Walked: 2026-12-22 for 1.37.1** — F33 added, as it says of itself; one line on where a missing fact is named is new in SKILL.md, and no other case reads it.
 
 **Walked: 2026-12-22 for 1.37.0** — the stored run's gaps: `node tests/test-foundations.mjs` 113 of 113; each is red with its line removed.
 
@@ -260,3 +262,10 @@ Assert: `rules` holds `naming`; the run without the setting names `status-marker
 Negative: filed with `ran` as the check ids (the payload before the fix), the row stays open after the rename.
 Traced: report 8d9d5981 — the rows carry rule `naming`, `ran` named `status-marker`, so rows.mjs skipped every naming row and none could close.
 Runs: node tests/test-foundations.mjs — "report 8d9d5981: a status-marker row closes once its component is renamed, and stays when the check did not run", "a case pair carries a key, is one row with the keyless row filed before…".
+
+## F33 · [M] A missing fact is a gap — *executed in part* 2026-12-22
+Fixture: the source `from-snapshot.mjs` reads, with one fact it needs taken out.
+Assert: the output names that fact in `unstated.gaps`, with no value written in its place, and the reply to the person names it.
+Negative: a default, the nearest match or a neighbour's value stands where the fact was, or the reply calls the run whole.
+Runs: node tests/test-foundations.mjs — "a page no component reaches is named, not silently clean"
+Not walked: the reply, which no script reads.
