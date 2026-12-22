@@ -43,6 +43,12 @@ const { aliasOf, maskHeld } = (await import('node:module')).createRequire(import
   await readKept(outsideParts({ ...base, copy: 'part' }), async () => { reads++; return { now: { panel: { sameSet: [] } }, whole: false }; });
   await readKept(outsideParts({ ...base, copy: 'part' }), async () => { reads++; return { now: { panel: { sameSet: [] } }, whole: false }; });
   ok('outside cache: a reading not whole (an eval exit 1, a component not read) is never kept', reads === 3, [reads]);
+  { // (its key moved as it was read: kept, it was handed to every later land of that code, each red on 39 of 39)
+    let taken = 0;
+    const stale = async () => { taken++; return { now: { panel: { sameSet: [], stale: 1, staleSet: ['x'] } }, whole: true }; };
+    for (let i = 0; i < 2; i++) await readKept(outsideParts({ ...base, copy: 'stale' }), stale);
+    ok('outside cache: a reading its round calls stale is never kept', taken === 2, [taken]);
+  }
   ok('outside cache: the Chrome major is in the key, as the counts\' is', outsideParts(base).chrome === chrome && outsideKey(outsideParts({ ...base, chrome: chrome + 1 })) !== outsideKey(outsideParts(base)));
   { // (a stand-in Chrome that fails its first call and gives its version at the second)
     const slow = path.join(R, 'slow-chrome'), had = process.env.CHROME;

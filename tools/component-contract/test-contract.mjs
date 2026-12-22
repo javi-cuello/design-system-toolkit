@@ -2446,6 +2446,12 @@ ok('combinations too many to list are said to be unlisted, never left to read as
     left({}).background === undefined && JSON.stringify(left({}).collections) === '{"other/x":"Color"}'
     && left({ color: 'surface/overlay' }).collections['surface/overlay'] === 'Color'
     && (() => { const d = ownStyling({ d: { kind: 'instance', component: 'Dialog', background: 'surface/overlay', collections: { 'surface/overlay': 'Color' } } }, byComponentName([held])).d; return d.collections === undefined && d.background === undefined; })());
+  // (the part a drawing styles shares its `collections` with the contract it was read from: that contract stays as it was,
+  // or the first drawing of a library from cold moves the key of every reading of it, report c3b2290a)
+  ok('…and the collections it was handed are left as they were, a part of a contract still in use', (() => {
+    const own = { 'surface/overlay': 'Color', 'other/x': 'Color' }, d = ownStyling({ d: { kind: 'instance', component: 'Dialog', background: 'surface/overlay', collections: own } }, byComponentName([held], { written: perCol })).d;
+    return JSON.stringify(own) === '{"surface/overlay":"Color","other/x":"Color"}' && JSON.stringify(d.collections) === '{"other/x":"Color"}';
+  })());
   // (a field given back where the placed component clears it and the instance draws its own component's again takes the
   // collection its name was bound from with it: O places P, which places C and clears its border; O's p/c draws it again)
   { const C = { component: 'C', props: {}, variants: [], anatomy: { root: { kind: 'container', border: { color: 't', width: 1 }, collections: { t: 'A' } } } };

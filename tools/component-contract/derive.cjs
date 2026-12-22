@@ -1340,11 +1340,13 @@ function ownStyling(anatomy, mains, written = writtenBy(mains)) {
     const sameHolding = (f) => words(e[f]).every((t) => { const a = (e.collections || {})[t], b = (root.collections || {})[t]; return a === undefined || b === undefined || Array.isArray(a) || Array.isArray(b) || !(written && written(t)) || a === b; });
     const gone = [];
     if (root) for (const f of OWN) if (e[f] !== undefined && !(f === 'border' && e.shadow === CLEARED) && sorted(one(f, e[f])) === sorted(one(f, root[f])) && sameHolding(f)) { gone.push(...words(e[f])); delete e[f]; }
-    // (and the collection a dropped field's name was bound from, where nothing the instance still says names it)
+    // (and the collection a dropped field's name was bound from, where nothing the instance still says names it; the map is
+    // made anew, never edited: placedAs's part shares it with the contract it was read from, and a drawing that took the
+    // name off that contract moved every reading's key of the library (report c3b2290a))
     if (gone.length && e.collections && typeof e.collections === 'object') {
       const still = new Set(Object.entries(e).filter(([k]) => k !== 'collections').flatMap(([, v]) => words(v)));
-      for (const t of new Set(gone)) if (!still.has(t)) delete e.collections[t];
-      if (!Object.keys(e.collections).length) delete e.collections;
+      const kept = Object.entries(e.collections).filter(([t]) => still.has(t) || !gone.includes(t));
+      if (kept.length) e.collections = Object.fromEntries(kept); else delete e.collections;
     }
     // (a size kept only while empty goes with the size: one the instance no longer states is its component's)
     if (Array.isArray(e.whileEmpty)) { const kept = e.whileEmpty.filter((f) => e[f] !== undefined); if (kept.length) e.whileEmpty = kept; else delete e.whileEmpty; }

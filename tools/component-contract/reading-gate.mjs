@@ -344,7 +344,9 @@ export const countsKey = (parts) => path.join(cacheDir(), `${prefixOf(parts.labe
    held to, the held-out set, the runner, the Chrome major and the system (the self leg reads through Chrome), node's version and the
    environment the read takes (JOBS, TOOLKIT_READ_CACHE). `reading-gate.mjs --warm` fills it before the lock; under the lock a hit is
    reused, a miss read in full. Only a whole reading is kept: every eval exit 0, every component read (readOutside's
-   `whole`), as keepLegs keeps whole legs alone. A hit is touched, so pruneKept ages out only what no land used. */
+   `whole`) and none called stale by the round just after it (its key moved as it was read, so it says nothing, and kept
+   it was handed to every later land of that code), as keepLegs keeps whole legs alone. A hit is touched, so pruneKept
+   ages out only what no land used. */
 export const outsideParts = ({ side, label, code, copy, last, held = [], runner = sha(RUNNER), chrome = installedChrome(), node = process.version, system = `${process.platform} ${os.release()}`, env = { jobs: JOBS(), readCache: process.env.TOOLKIT_READ_CACHE || '' } }) => ({ outside: side, label, code: Object.fromEntries(Object.entries(code || {}).sort()), copy, last, held: [...held].sort(), runner, chrome, node, system, env });
 export const outsideKey = (parts) => path.join(cacheDir(), `${prefixOf(parts.label, `outside ${parts.outside}`)}-${sha(JSON.stringify(parts))}.json`);
 export const copyOf = (dir, into) => inputsOf(dir, into, { whole: true });
@@ -352,7 +354,7 @@ export function keptOutside(parts) {
   const file = outsideKey(parts);
   try { const k = JSON.parse(fs.readFileSync(file, 'utf8')); if (!(JSON.stringify(k.parts) === JSON.stringify(parts) && k.now)) return null; try { const t = new Date(); fs.utimesSync(file, t, t); } catch { /* read-only: kept as it is */ } return { now: k.now }; } catch { return null; }
 }
-export function keepOutside(parts, r) { if (r && r.now && r.whole && !r.error) try { writeWhole(outsideKey(parts), JSON.stringify({ parts, now: r.now })); } catch { /* a cache that cannot be written is a miss next time */ } }
+export function keepOutside(parts, r) { if (r && r.now && r.whole && !r.error && !Object.values(r.now).some((l) => l && l.stale)) try { writeWhole(outsideKey(parts), JSON.stringify({ parts, now: r.now })); } catch { /* a cache that cannot be written is a miss next time */ } }
 /* One side's reading, kept or read: `read` runs only on a miss, and is kept only where `still` says its inputs are the
    ones the key names (a file edited while it was read would be kept under the old key). */
 export async function readKept(parts, read, still = () => true) {
