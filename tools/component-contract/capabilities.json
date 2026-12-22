@@ -104,8 +104,9 @@
   "figma": "itemSpacing",
   "css": "gap (row-gap or column-gap along main axis)",
   "relation": "synonym",
-  "note": "Main-axis gap; variable-bindable. (CSS side unverified: MDN page not read)",
-  "source": "https://developers.figma.com/docs/plugins/api/FrameNode/"
+  "note": "Main-axis gap; variable-bindable.",
+  "source": "https://developers.figma.com/docs/plugins/api/FrameNode/",
+  "cssSource": "https://developer.mozilla.org/en-US/docs/Web/CSS/gap"
  },
  {
   "family": "layout",
@@ -114,7 +115,8 @@
   "css": "justify-content: space-between",
   "relation": "synonym",
   "note": "Figma treats space-between as a gap mode.",
-  "source": "https://developers.figma.com/docs/plugins/api/FrameNode/ https://developer.mozilla.org/en-US/docs/Web/CSS/justify-content"
+  "source": "https://developers.figma.com/docs/plugins/api/FrameNode/ https://developer.mozilla.org/en-US/docs/Web/CSS/justify-content",
+  "cssSource": "https://developer.mozilla.org/en-US/docs/Web/CSS/justify-content"
  },
  {
   "family": "layout",
@@ -123,7 +125,8 @@
   "css": "justify-content: flex-start | center | flex-end",
   "relation": "synonym",
   "note": "",
-  "source": "https://developers.figma.com/docs/plugins/api/FrameNode/ https://developer.mozilla.org/en-US/docs/Web/CSS/justify-content"
+  "source": "https://developers.figma.com/docs/plugins/api/FrameNode/ https://developer.mozilla.org/en-US/docs/Web/CSS/justify-content",
+  "cssSource": "https://developer.mozilla.org/en-US/docs/Web/CSS/justify-content"
  },
  {
   "family": "layout",
@@ -132,7 +135,8 @@
   "css": "justify-content: space-evenly",
   "relation": "same",
   "note": "Listed in FrameNode enum.",
-  "source": "https://developers.figma.com/docs/plugins/api/FrameNode/ https://developer.mozilla.org/en-US/docs/Web/CSS/justify-content"
+  "source": "https://developers.figma.com/docs/plugins/api/FrameNode/ https://developer.mozilla.org/en-US/docs/Web/CSS/justify-content",
+  "cssSource": "https://developer.mozilla.org/en-US/docs/Web/CSS/justify-content"
  },
  {
   "family": "layout",
@@ -141,7 +145,8 @@
   "css": "justify-content: space-around",
   "relation": "same",
   "note": "Listed in FrameNode enum.",
-  "source": "https://developers.figma.com/docs/plugins/api/FrameNode/ https://developer.mozilla.org/en-US/docs/Web/CSS/justify-content"
+  "source": "https://developers.figma.com/docs/plugins/api/FrameNode/ https://developer.mozilla.org/en-US/docs/Web/CSS/justify-content",
+  "cssSource": "https://developer.mozilla.org/en-US/docs/Web/CSS/justify-content"
  },
  {
   "family": "layout",
@@ -150,7 +155,8 @@
   "css": "align-items: flex-start | center | flex-end",
   "relation": "synonym",
   "note": "",
-  "source": "https://developers.figma.com/docs/plugins/api/FrameNode/ https://developer.mozilla.org/en-US/docs/Web/CSS/align-items"
+  "source": "https://developers.figma.com/docs/plugins/api/FrameNode/ https://developer.mozilla.org/en-US/docs/Web/CSS/align-items",
+  "cssSource": "https://developer.mozilla.org/en-US/docs/Web/CSS/align-items"
  },
  {
   "family": "layout",
@@ -159,7 +165,8 @@
   "css": "align-items: baseline",
   "relation": "same",
   "note": "First-baseline alignment (horizontal only in Figma; unverified).",
-  "source": "https://developers.figma.com/docs/plugins/api/FrameNode/ https://developer.mozilla.org/en-US/docs/Web/CSS/align-items"
+  "source": "https://developers.figma.com/docs/plugins/api/FrameNode/ https://developer.mozilla.org/en-US/docs/Web/CSS/align-items",
+  "cssSource": "https://developer.mozilla.org/en-US/docs/Web/CSS/align-items"
  },
  {
   "family": "layout",
@@ -248,8 +255,9 @@
   "figma": "itemSpacing < 0 (negative gap)",
   "css": "negative margin (gap cannot be negative)",
   "relation": "synonym",
-  "note": "Negative itemSpacing allowed in Figma UI (unverified in API); CSS gap disallows negatives. (CSS side unverified: MDN page not read)",
-  "source": "https://developers.figma.com/docs/plugins/api/FrameNode/"
+  "note": "Negative itemSpacing allowed in Figma UI (unverified in API); CSS gap disallows negatives. MDN gap: values are <length-percentage [0,∞]>, so a negative gap is invalid.",
+  "source": "https://developers.figma.com/docs/plugins/api/FrameNode/",
+  "cssSource": "https://developer.mozilla.org/en-US/docs/Web/CSS/gap"
  },
  {
   "family": "layout",
@@ -303,7 +311,8 @@
   "css": "align-self: stretch",
   "relation": "synonym",
   "note": "STRETCH fills counter axis excluding padding.",
-  "source": "https://developers.figma.com/docs/plugins/api/properties/nodes-layoutalign/ https://developer.mozilla.org/en-US/docs/Web/CSS/align-items"
+  "source": "https://developers.figma.com/docs/plugins/api/properties/nodes-layoutalign/ https://developer.mozilla.org/en-US/docs/Web/CSS/align-items",
+  "cssSource": "https://developer.mozilla.org/en-US/docs/Web/CSS/align-items"
  },
  {
   "family": "sizing",
@@ -960,7 +969,8 @@
   "css": "box-shadow: x y blur spread color",
   "relation": "same",
   "note": "CSS blur radius vs Figma radius scale unverified.",
-  "source": "https://developers.figma.com/docs/plugins/api/Effect/ https://developer.mozilla.org/en-US/docs/Web/CSS/box-shadow"
+  "source": "https://developers.figma.com/docs/plugins/api/Effect/ https://developer.mozilla.org/en-US/docs/Web/CSS/box-shadow",
+  "cssSource": "https://developer.mozilla.org/en-US/docs/Web/CSS/box-shadow"
  },
  {
   "family": "effect",
@@ -978,7 +988,8 @@
   "css": "comma-separated box-shadow",
   "relation": "same",
   "note": "Order inversion unverified.",
-  "source": "https://developers.figma.com/docs/plugins/api/Effect/ https://developer.mozilla.org/en-US/docs/Web/CSS/box-shadow"
+  "source": "https://developers.figma.com/docs/plugins/api/Effect/ https://developer.mozilla.org/en-US/docs/Web/CSS/box-shadow",
+  "cssSource": "https://developer.mozilla.org/en-US/docs/Web/CSS/box-shadow"
  },
  {
   "family": "effect",
@@ -1013,8 +1024,9 @@
   "figma": "DROP_SHADOW on TextNode",
   "css": "text-shadow (no spread)",
   "relation": "synonym",
-  "note": " (CSS side unverified: MDN page not read)",
-  "source": "https://developers.figma.com/docs/plugins/api/Effect/"
+  "note": "MDN text-shadow takes no spread; Figma accepts spread only on rectangles, ellipses and frames with fills (Effect page).",
+  "source": "https://developers.figma.com/docs/plugins/api/Effect/",
+  "cssSource": "https://developer.mozilla.org/en-US/docs/Web/CSS/text-shadow"
  },
  {
   "family": "effect",
@@ -1122,7 +1134,8 @@
   "css": "mix-blend-mode: plus-lighter",
   "relation": "synonym",
   "note": "",
-  "source": "https://developers.figma.com/docs/plugins/api/BlendMode/ https://developer.mozilla.org/en-US/docs/Web/CSS/mix-blend-mode"
+  "source": "https://developers.figma.com/docs/plugins/api/BlendMode/ https://developer.mozilla.org/en-US/docs/Web/CSS/mix-blend-mode",
+  "cssSource": "https://developer.mozilla.org/en-US/docs/Web/CSS/mix-blend-mode"
  },
  {
   "family": "effect",
@@ -1130,8 +1143,9 @@
   "figma": "blendMode: LINEAR_BURN",
   "css": "mix-blend-mode: plus-darker",
   "relation": "synonym",
-  "note": "plus-darker status unclear on MDN.",
-  "source": "https://developers.figma.com/docs/plugins/api/BlendMode/ https://developer.mozilla.org/en-US/docs/Web/CSS/mix-blend-mode"
+  "note": "MDN lists plus-darker as a value but its formal syntax holds plus-lighter only.",
+  "source": "https://developers.figma.com/docs/plugins/api/BlendMode/ https://developer.mozilla.org/en-US/docs/Web/CSS/mix-blend-mode",
+  "cssSource": "https://developer.mozilla.org/en-US/docs/Web/CSS/mix-blend-mode"
  },
  {
   "family": "effect",
@@ -1202,7 +1216,7 @@
   "figma": "cornerRadius large (pill)",
   "css": "border-radius: 9999px / 50%",
   "relation": "synonym",
-  "note": "Figma clamps to half side (unverified).",
+  "note": "Figma clamps a radius to half the shorter edge (FrameNode cornerRadius).",
   "source": "https://developers.figma.com/docs/plugins/api/FrameNode/"
  },
  {
@@ -1319,8 +1333,9 @@
   "figma": "textAlignHorizontal: LEFT | CENTER | RIGHT",
   "css": "text-align: left | center | right",
   "relation": "same",
-  "note": "(CSS side unverified: no MDN page read)",
-  "source": "https://developers.figma.com/docs/plugins/api/TextNode/"
+  "note": "",
+  "source": "https://developers.figma.com/docs/plugins/api/TextNode/",
+  "cssSource": "https://developer.mozilla.org/en-US/docs/Web/CSS/text-align"
  },
  {
   "family": "text",
@@ -1328,8 +1343,9 @@
   "figma": "textAlignHorizontal: JUSTIFIED",
   "css": "text-align: justify",
   "relation": "same",
-  "note": "(CSS side unverified: no MDN page read)",
-  "source": "https://developers.figma.com/docs/plugins/api/TextNode/"
+  "note": "",
+  "source": "https://developers.figma.com/docs/plugins/api/TextNode/",
+  "cssSource": "https://developer.mozilla.org/en-US/docs/Web/CSS/text-align"
  },
  {
   "family": "text",
@@ -1373,8 +1389,9 @@
   "figma": "textCase: LOWER",
   "css": "text-transform: lowercase",
   "relation": "same",
-  "note": "(CSS side unverified: no MDN page read)",
-  "source": "https://developers.figma.com/docs/plugins/api/TextCase/"
+  "note": "",
+  "source": "https://developers.figma.com/docs/plugins/api/TextCase/",
+  "cssSource": "https://developer.mozilla.org/en-US/docs/Web/CSS/text-transform"
  },
  {
   "family": "text",
@@ -1382,8 +1399,9 @@
   "figma": "textCase: TITLE",
   "css": "text-transform: capitalize",
   "relation": "synonym",
-  "note": "CSS does not lowercase the rest. (CSS side unverified: no MDN page read)",
-  "source": "https://developers.figma.com/docs/plugins/api/TextCase/"
+  "note": "CSS does not lowercase the rest. MDN: capitalize leaves other letters as written; Figma TITLE lowercases them.",
+  "source": "https://developers.figma.com/docs/plugins/api/TextCase/",
+  "cssSource": "https://developer.mozilla.org/en-US/docs/Web/CSS/text-transform"
  },
  {
   "family": "text",
@@ -1392,7 +1410,8 @@
   "css": "font-variant-caps: all-small-caps",
   "relation": "synonym",
   "note": "Figma renders all characters as small caps.",
-  "source": "https://developers.figma.com/docs/plugins/api/TextCase/ https://developer.mozilla.org/en-US/docs/Web/CSS/font-variant-caps"
+  "source": "https://developers.figma.com/docs/plugins/api/TextCase/ https://developer.mozilla.org/en-US/docs/Web/CSS/font-variant-caps",
+  "cssSource": "https://developer.mozilla.org/en-US/docs/Web/CSS/font-variant-caps"
  },
  {
   "family": "text",
@@ -1401,7 +1420,8 @@
   "css": "font-variant-caps: small-caps + capitalize",
   "relation": "synonym",
   "note": "Approximation.",
-  "source": "https://developers.figma.com/docs/plugins/api/TextCase/ https://developer.mozilla.org/en-US/docs/Web/CSS/font-variant-caps"
+  "source": "https://developers.figma.com/docs/plugins/api/TextCase/ https://developer.mozilla.org/en-US/docs/Web/CSS/font-variant-caps",
+  "cssSource": "https://developer.mozilla.org/en-US/docs/Web/CSS/font-variant-caps"
  },
  {
   "family": "text",
@@ -1418,8 +1438,9 @@
   "figma": "textDecoration: STRIKETHROUGH",
   "css": "text-decoration-line: line-through",
   "relation": "synonym",
-  "note": "(CSS side unverified: no MDN page read)",
-  "source": "https://developers.figma.com/docs/plugins/api/TextDecoration/"
+  "note": "",
+  "source": "https://developers.figma.com/docs/plugins/api/TextDecoration/",
+  "cssSource": "https://developer.mozilla.org/en-US/docs/Web/CSS/text-decoration-line"
  },
  {
   "family": "text",

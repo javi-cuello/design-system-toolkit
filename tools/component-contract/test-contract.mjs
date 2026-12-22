@@ -2908,13 +2908,13 @@ ok('combinations too many to list are said to be unlisted, never left to read as
   const drops = (...ls) => ({ effect: 'literal', effects: ls.map((l) => l.type), effectLayers: ls });
   const text = (more) => ({ type: 'TEXT', text: 'Words here', ...more }), line = (more) => ({ strokes: ['rgb(0 0 0)'], strokeSides: [2, 2, 2, 2], strokeAlign: 'INSIDE', ...more });
   const grid = { columns: 2, rows: 1, columnGap: 16, rowGap: 24, columnSizes: [{ type: 'FIXED', value: 120 }, { type: 'FLEX', value: 1 }], rowSizes: [{ type: 'HUG' }] };
-  const inGrid = { layout: 'GRID', grid }, cell = { row: 0, column: 1, rowSpan: 1, columnSpan: 2, alignX: 'CENTER', alignY: 'MAX' };
+  const inGrid = { layout: 'GRID', grid }, cell = { row: 0, column: 1, rowSpan: 1, columnSpan: 1, alignX: 'CENTER', alignY: 'MAX' }, spanning = { ...cell, column: 0, columnSpan: 2 };
   const row = (more) => ({ layout: 'HORIZONTAL', pad: [0, 0, 0, 0], gap: 0, align: 'MIN/MIN', ...more });
   const rows = [
     ['layout-grid', inGrid, 'layout.direction', 'grid'], ['layout-grid', inGrid, 'layout.grid.columns', 2], ['layout-grid', inGrid, 'layout.grid.rows', 1],
     ['grid-track-sizes', inGrid, 'layout.grid.columnSizes', [{ type: 'FIXED', value: 120 }, { type: 'FLEX', value: 1 }]], ['grid-track-sizes', inGrid, 'layout.grid.rowSizes', [{ type: 'HUG' }]],
     ['grid-gap', inGrid, 'layout.grid.rowGap', 24], ['grid-gap', { ...inGrid, bindings: { gridColumnGap: 'Space/16' } }, 'layout.grid.columnGap', 'Space/16'],
-    ['grid-child-span', { cell }, 'cell.columnSpan', 2, inGrid], ['grid-child-anchor', { cell }, 'cell.column', 1, inGrid], ['grid-child-anchor', { cell }, 'cell.row', 0, inGrid],
+    ['grid-child-span', { cell: spanning }, 'cell.columnSpan', 2, inGrid], ['grid-child-anchor', { cell }, 'cell.column', 1, inGrid], ['grid-child-anchor', { cell }, 'cell.row', 0, inGrid],
     ['grid-child-align', { cell }, 'cell.alignX', 'CENTER', inGrid], ['grid-child-align', { cell }, 'cell.alignY', 'MAX', inGrid],
     ['fill-in-grid', { cell, sizing: 'FILL/FIXED' }, 'width', 'fill', inGrid],
     ['size-fill-cross', { sizing: 'FILL/FIXED' }, 'width', 'fill', { layout: 'VERTICAL', align: 'MIN/MIN' }],
@@ -2936,7 +2936,7 @@ ok('combinations too many to list are said to be unlisted, never left to read as
     ['drop-shadow', drops(shadow()), 'shadow.layers', [{ type: 'DROP_SHADOW', x: 1, y: 2, blur: 6, spread: 3, color: 'rgb(0 0 0 / 0.2)' }]],
     ['shadow-multiple', drops(shadow(), shadow({ y: 9 })), 'shadow.layers', [shadow(), shadow({ y: 9 })]],
     ['shadow-behind-node', drops(shadow({ showShadowBehindNode: true })), 'shadow.layers.0.showShadowBehindNode', true], ['shadow-blend', drops(shadow({ blendMode: 'MULTIPLY' })), 'shadow.layers.0.blendMode', 'MULTIPLY'],
-    ['shadow-on-text', text(drops(shadow())), 'shadow.layers', [shadow()]], ['shadow-on-vector', { type: 'VECTOR', ...drops(shadow()) }, 'shadow.layers', [shadow()]],
+    ['shadow-on-text', text(drops(shadow({ spread: 0 }))), 'shadow.layers', [shadow({ spread: 0 })]], ['shadow-on-vector', { type: 'VECTOR', ...drops(shadow({ spread: 0 })) }, 'shadow.layers', [shadow({ spread: 0 })]],
     ['background-blur', drops({ type: 'BACKGROUND_BLUR', blur: 8 }), 'shadow.layers', [{ type: 'BACKGROUND_BLUR', blur: 8 }]],
     ['blend-plus-lighter', { blendMode: 'LINEAR_DODGE' }, 'blend', 'linear_dodge'], ['blend-plus-darker', { blendMode: 'LINEAR_BURN' }, 'blend', 'linear_burn'],
     ['radius-full', { radius: 9999 }, 'radius', 9999],

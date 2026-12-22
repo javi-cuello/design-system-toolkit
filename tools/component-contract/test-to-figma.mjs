@@ -5666,7 +5666,7 @@ ok('inWordsOf: neither a drawn prop of another case nor one of another type is t
   const solid = (r, g, b, opacity = 1) => ({ color: { b, g, r }, opacity, type: 'SOLID' });
   const drop = (more = {}) => ({ type: 'DROP_SHADOW', x: 1, y: 2, blur: 6, spread: 3, color: 'rgb(255 0 0)', blendMode: 'NORMAL', ...more });
   const drawnDrop = (more = {}) => ({ blendMode: 'NORMAL', color: red, offset: { x: 1, y: 2 }, radius: 6, spread: 3, type: 'DROP_SHADOW', visible: true, ...more });
-  const box = (more) => ({ kind: 'container', width: 40, height: 20, ...more }), fx = (...layers) => box({ shadow: { layers } });
+  const box = (more) => ({ kind: 'container', width: 40, height: 20, ...more }), fx = (...layers) => box({ background: 'rgb(0 0 255)', overflow: 'hidden', shadow: { layers } });
   const text = (more) => ({ kind: 'text', typography: 'literal 14/20 semibold Brand Sans', content: 'Words here', ...more });
   const row = (more) => box({ layout: { direction: 'row', align: 'start', crossAlign: 'start', ...more } }), line = (more) => box({ border: { color: 'rgb(255 0 0)', width: 2, ...more } });
   const grid = { columns: 2, rows: 1, columnGap: 16, rowGap: 24, columnSizes: [{ type: 'FIXED', value: 120 }, { type: 'FLEX', value: 1 }], rowSizes: [{ type: 'HUG' }] };
@@ -5707,9 +5707,9 @@ ok('inWordsOf: neither a drawn prop of another case nor one of another type is t
     ['stroke-gradient', line({ color: gradient('GRADIENT_ANGULAR') }), 'strokes', drawnGradient('GRADIENT_ANGULAR')], ['stroke-multiple', line({ color: ['rgb(255 0 0)', 'rgb(0 0 255)'] }), 'strokes', [solid(1, 0, 0), solid(0, 0, 1)]],
     ['drop-shadow', fx(drop()), 'effects', [drawnDrop()]], ['shadow-spread', fx(drop()), 'effects.0.spread', 3], ['shadow-multiple', fx(drop(), drop({ y: 9 })), 'effects', [drawnDrop(), drawnDrop({ offset: { x: 1, y: 9 } })]],
     ['inner-shadow', fx(drop({ type: 'INNER_SHADOW' })), 'effects', [drawnDrop({ type: 'INNER_SHADOW' })]], ['shadow-behind-node', fx(drop({ showShadowBehindNode: true })), 'effects.0.showShadowBehindNode', true], ['shadow-blend', fx(drop({ blendMode: 'MULTIPLY' })), 'effects.0.blendMode', 'MULTIPLY'],
-    ['shadow-on-vector', { kind: 'graphic', width: 10, height: 10, paths: [{ windingRule: 'NONZERO', data: 'M 0 0 L 10 0 L 10 10 L 0 10 Z' }], shadow: { layers: [drop()] } }, 'effects', [drawnDrop()]],
+    ['shadow-on-vector', { kind: 'graphic', width: 10, height: 10, paths: [{ windingRule: 'NONZERO', data: 'M 0 0 L 10 0 L 10 10 L 0 10 Z' }], shadow: { layers: [drop({ spread: 0 })] } }, 'effects', [drawnDrop({ spread: 0 })]],
     ['blend-plus-lighter', box({ blend: 'linear_dodge' }), 'blendMode', 'LINEAR_DODGE'], ['blend-plus-darker', box({ blend: 'linear_burn' }), 'blendMode', 'LINEAR_BURN'],
-    ...['topLeftRadius', 'topRightRadius', 'bottomRightRadius', 'bottomLeftRadius'].flatMap((k, i) => [['radius-uniform', box({ radius: 6 }), k, 6], ['radius-per-corner', box({ radius: [1, 2, 3, 4] }), k, i + 1], ['radius-full', box({ radius: 9999 }), k, 9999]]),
+    ...['topLeftRadius', 'topRightRadius', 'bottomRightRadius', 'bottomLeftRadius'].flatMap((k, i) => [['radius-uniform', box({ radius: 6 }), k, 6], ['radius-per-corner', box({ radius: [1, 2, 3, 4] }), k, i + 1], ['radius-full', box({ radius: 9999 }), k, 10]]),
     ['var-boolean', box({ visible: 'Show/part' }), 'bound.visible', 'var Show/part'],
   ];
   const drawRows = async () => { const anatomy = {};
