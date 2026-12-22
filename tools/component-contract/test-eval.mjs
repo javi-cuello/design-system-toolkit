@@ -7,12 +7,12 @@ import os from 'node:os';
 import { createRequire } from 'node:module';
 import { createHash } from 'node:crypto';
 import path from 'node:path';
-import { installedChrome, unsaidNote, holdsLock, shortRead, routeTaken, cloudFallBack, PROJECTS_USAGE, routeMoved, outputLines, readTimes, scoped, merged, pickPanel, figmaRoundLines, importClosure, fieldOf, counts, worse, diff, causesOf, measure, causes, hashOf, closureHashes, scopedTo, staleContracts, staleTokens, rewriteHint, runAll, projectsOptions, stepRunner, openLog, closureOf, drawingInputs, todayOf, mechanisms, isSame, draw, figmaInputs, isStrict, isSameApartFromForeign, isSameApartFromLibrary, gapOf as gapOf0, GAPS, unboundProps, leftToCode as leftToCode0, unaccepted, identifiedNote, skippedAsInvalid, readSelf, isSameApartFromSkipped, unofferedRows, INPUTS, COMPLEMENT, assistClass, classified, cacheLine, accountSpent, ACCOUNT_RC, failureLine, queueLongestFirst, combinationCount } from './eval.mjs';
+import { unsaidNote, holdsLock, shortRead, routeTaken, cloudFallBack, PROJECTS_USAGE, routeMoved, outputLines, readTimes, scoped, merged, pickPanel, figmaRoundLines, importClosure, fieldOf, counts, worse, diff, causesOf, measure, causes, hashOf, closureHashes, scopedTo, staleContracts, staleTokens, rewriteHint, runAll, projectsOptions, stepRunner, openLog, closureOf, drawingInputs, todayOf, mechanisms, isSame, draw, figmaInputs, isStrict, isSameApartFromForeign, isSameApartFromLibrary, gapOf as gapOf0, GAPS, unboundProps, leftToCode as leftToCode0, unaccepted, identifiedNote, skippedAsInvalid, readSelf, isSameApartFromSkipped, unofferedRows, INPUTS, COMPLEMENT, assistClass, classified, cacheLine, accountSpent, ACCOUNT_RC, failureLine, queueLongestFirst, combinationCount } from './eval.mjs';
 import { ACCOUNT_SPENT } from './cloud-draw.mjs';
 import { drawSettings, ownerSilent, busyRead, UNANSWERED, PAGE_HOLDS, writeKept, writeReading } from './to-figma.mjs';
 import { partsOf, HOUSE as HOUSE_FLAT, settingsOfContract } from './to-code.mjs';
 import { spawnSync } from 'node:child_process';
-import { chromeMajor, chromeVersion } from '../shared/cdp.mjs';
+import { chromeMajor, chromeVersion, installedChrome } from '../shared/cdp.mjs';
 import { selfDrawn, siteFiles, drawnAll, GENERATOR } from './site.mjs';
 import { withoutComments } from './faces.mjs';
 import { isDeepStrictEqual } from 'node:util';
@@ -97,7 +97,10 @@ ok('a component measured since the accept is held until accepted; one that came 
   ok('a sheet whose every rule names its element is scoped; one rule past it is not', scopedTo('@layer c { ds-tag { color: red } :where(ds-tag[size="s"]) > [data-part="x"], ds-tag:hover { gap: 0 } }', 'ds-tag') && !scopedTo('ds-tag { a: 0 } button { b: 0 }', 'ds-tag') && !scopedTo('ds-tag-item { a: 0 }', 'ds-tag') && scopedTo('ds-tag:where(:disabled, :has(> :disabled)) > b { a: 0 }', 'ds-tag') && !scopedTo('ds-tag { animation: spin 1s } @keyframes spin { from { a: 0 } }', 'ds-tag'));
   const part = closureHashes(lib, { a: '1', b: '1', c: '1' }, 's', ['a']);
   { const asked = []; const late = (_, ms) => { asked.push(ms); return ms ? 'Google Chrome 158.0.1' : ''; };
-    ok('installedChrome: a Chrome that gave no version in time is asked once more, longer; one that never does is null', installedChrome(late) === 158 && asked.length === 2 && asked[1] === 60000 && installedChrome(() => '') === null); }
+    ok('installedChrome: a Chrome that gave no version in time is asked once more, longer; one that never does is null', installedChrome(late) === 158 && asked.length === 2 && asked[1] === 60000 && installedChrome(() => '') === null);
+    // (a reading's cache key and its report's record ask it so too, never the one short ask)
+    const reader = fs.readFileSync(new URL('./from-code.mjs', import.meta.url), 'utf8');
+    ok('the reader asks the Chrome\'s version only through installedChrome', (reader.match(/\.installedChrome\(\)/g) || []).length === 2 && !/chromeMajor|chromeVersion/.test(reader)); }
   ok('closureOf: a component and what it places, transitively; hashes asked for some are theirs, from their closure\'s own only', JSON.stringify([...closureOf(lib, ['a', 'gone'])].sort()) === '["a","b","c"]' && JSON.stringify(part) === JSON.stringify({ a: before.a }));
   // a variant that swaps an instance to another component names it in its set (`icon.component`): placed too
   { const swaps = { A: { folder: 'a', anatomy: { root: {}, icon: { kind: 'instance', component: 'Icon' } }, variants: [{ when: { loading: true }, set: { 'icon.component': 'S' } }] }, S: { folder: 's', anatomy: { root: {} } }, Icon: { folder: 'icon', anatomy: { root: {} } } };
@@ -3153,7 +3156,7 @@ ok('--check: only a strict count absent from accepted.json is spared; a `left` o
 // pinned, on real keys (review of eb38e4351): selfKeys' `own` and figmaInputs' `contracts` on a registered project move
 // with each of the project's own inputs (a placed component's contract, one placed by nothing (an unscoped sheet's),
 // its library's settings, which library holds it), and `own` stays where only the reader's code moved
-if (chromeMajor() != null) {
+if (installedChrome() != null) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'pin-own-')), home = path.join(root, 'acme', 'figma-design-system');
   const was = process.env.TOOLKIT_PROJECTS_ROOT; process.env.TOOLKIT_PROJECTS_ROOT = root; // projects-path: a temp root
   try {

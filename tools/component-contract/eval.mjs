@@ -78,7 +78,7 @@ import { libraryOf } from '../parity/project.mjs';
 import { partsOf, unexposed, pointerWords, swapKeysOf, unsaidIn, requiredIn, withProjectIcons, ownIconFiles } from './to-markup.mjs';
 import { expand, variantDefaults, foreignOpened, placedOf, hiddenFromPublishing, contractLibrary } from './layers.mjs';
 import { tokenNames, pointerModesOf, pointerNamesOf, pointerWithOf, ownPointerOf, placedPseudo, settingFor } from './to-code.mjs';
-import { chromeMajor, chromeVersion } from '../shared/cdp.mjs';
+import { installedChrome } from '../shared/cdp.mjs';
 import { importClosure } from '../shared/import-closure.mjs';
 import { panelFile, readPanel, heldOutFile, readHeldOut } from './panel.mjs';
 import { closureOf, closuresOf } from './site.mjs';
@@ -962,7 +962,7 @@ export async function staleTokens(repo) {
 }
 
 /* Every leg for one project: { home, legs: { browser, self, figma } }, each leg { <component>: { rows, combinations, cut? } | { skipped } }.
-   `now` is what a reading is read from today ({ inputs: selfInputs, reader: readerCode, chrome: chromeMajor, browserReader:
+   `now` is what a reading is read from today ({ inputs: selfInputs, reader: readerCode, chrome: installedChrome, browserReader:
    from-code's whole readerCode }); a
    field left out is not checked. */
 // The names a run was given that the library lacks: one a panel lists is said (a panel shrinks out loud), one typed
@@ -2320,10 +2320,6 @@ const readerCode = () => fromCodeReader(['to-markup.mjs', 'to-code.mjs']);
 
 /* What a reading takes of one component's drawing. */
 export const drawingInputs = ({ markup, sheet, mapping, parts }) => [markup, sheet, JSON.stringify(mapping), JSON.stringify(parts)];
-
-/* The installed Chrome's major, asked once more with a longer wait where it gave none: under load it missed the 10 s it is
-   given, and every reading of a library was then said stale (an S2 exit read not met, 2026-12-22). null where there is none. */
-export const installedChrome = (ask = chromeVersion) => chromeMajor(ask()) ?? chromeMajor(ask(undefined, 60_000));
 
 /* What each component's self reading is read from, as one hash per component: it and every component it places,
    transitively (each one's contract, spec, markup, sheet, parity mapping, parts' selectors and props as stories give

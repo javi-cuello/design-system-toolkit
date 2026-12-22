@@ -76,6 +76,10 @@ export function findChrome() {
    reading is taken under, so one taken under another major is said stale (Chrome 158 read flex-start as flow-start). */
 export function chromeVersion(chrome = findChrome(), timeout = 10_000) { try { return execFileSync(chrome, ['--version'], { encoding: 'utf8', timeout }); } catch { return ''; } }
 export function chromeMajor(version = chromeVersion()) { const m = /(\d+)\./.exec(version); return m ? +m[1] : null; }
+/* The installed Chrome's major, asked once more with a longer wait where it gave none: under load it missed the 10 s it is
+   given, and every reading of a library was then said stale (an S2 exit read not met, 2026-12-22). null where there is none.
+   `ask` is chromeVersion's stand-in in a test. */
+export const installedChrome = (ask = chromeVersion) => chromeMajor(ask()) ?? chromeMajor(ask(undefined, 60_000));
 
 /* A launch whose DevTools did not open in time is tried once more, in a fresh profile, and said: under load a first
    try can miss its 30 s while a second opens (2026-12-17: three browser readings of one land read "not measured", the
