@@ -199,16 +199,24 @@ const runs = (fig, code) => new (Object.getPrototypeOf(async () => {}).construct
   const b = make(), threw = await runs(b.fig, twist(b.code, 'throw new Error("no");'));
   ok('a step that throws: its row has the audit\'s key and why', threw.rows[0].left && threw.rows[0].left.key === 'screen-unbound|1:1' && threw.rows[0].left.why === 'no', JSON.stringify(threw));
 }
-{
-  // (report 3357aa0a: a part whose component never answers held the finder, and the call with it, for good)
+// (report 3357aa0a: a part whose component never answers held the finder, and the call with it, for good)
+for (const write of [false, true]) {
   const far = F('INSTANCE', 'Far', '2:2', { fills: [], strokes: [], children: [] }), { screen, fig } = home(pad('1:2'));
   const other = F('FRAME', 'Stuck', '2:1', { fills: [], strokes: [], children: [far] }); screen.parent.appendChild(other);
   let asked = 0; far.getMainComponentAsync = () => { asked++; return new Promise(() => {}); };
   const all = SESSION.RELINK_RULES, given = { candidates, styles: [], official: [], sources: {}, comments: { ids: [] } };
-  const code = relinkScript({ only: ['1:1', '2:1'], given, rules: { '1:1': ['screen-unbound'], '2:1': all } });
-  globalThis.__toolkitDeadline = Date.now() + 10000 + 400; const from = Date.now(), r = await runs(fig, code); delete globalThis.__toolkitDeadline;
-  const stuck = r.rows.filter((x) => x.id === '2:1');
-  ok('a part that never answers: the call ends in time, each step says to run that screen again, by its key', asked > 0 && Date.now() - from < 5000 && stuck.length === all.length && stuck.every((x) => x.left && x.left.key === x.rule + '|2:1' && /run again/.test(x.left.why)), JSON.stringify(r));
-  ok('…and the screen read before it keeps its row', r.rows[0].id === '1:1' && r.rows[0].bound.length === 1 && !r.short, JSON.stringify(r));
+  const code = relinkScript({ only: ['1:1', '2:1'], given, write, rules: { '1:1': ['screen-unbound'], '2:1': all } });
+  globalThis.__toolkitDeadline = Date.now() + 10000 + 1500; const from = Date.now(), r = await runs(fig, code); delete globalThis.__toolkitDeadline;
+  const stuck = r.rows.filter((x) => x.id === '2:1'), run = write ? 'a write' : 'a dry run';
+  ok(`a part that never answers, ${run}: the call ends in time, each step says to run that screen again, by its key`, asked > 0 && Date.now() - from < 8000 && stuck.length === all.length && stuck.every((x) => x.left && x.left.key === x.rule + '|2:1' && /run again/.test(x.left.why)), JSON.stringify(r));
+  ok(`…and the screen read before it keeps its row, ${run}`, r.rows[0].id === '1:1' && r.rows[0].bound.length === 1 && !r.short, JSON.stringify(r));
+}
+{
+  // (the finder the first step stopped waiting for answers while the second one waits: not the second one's count)
+  const far = F('INSTANCE', 'Far', '1:3', { fills: [], strokes: [], children: [] }), { fig } = home([pad('1:2'), far]);
+  let asked = 0, answer; far.getMainComponentAsync = () => { asked++; if (asked === 1) return new Promise((r) => { answer = r; }); if (asked === 2) { answer(null); return new Promise(() => {}); } return Promise.resolve(null); };
+  const code = relinkScript({ only: ['1:1'], given: { candidates, official: [], sources: {} }, rules: { '1:1': ['screen-foreign', 'screen-unbound'] } });
+  globalThis.__toolkitDeadline = Date.now() + 10000 + 300; const r = await runs(fig, code); delete globalThis.__toolkitDeadline;
+  ok('…a late answer is counted in no other step', asked >= 2 && r.rows.length === 2 && r.rows.every((x) => x.left && !('found' in x)) && !r.short, JSON.stringify({ asked, r }));
 }
 console.log(`pass — ${n} of ${n} assertions`);

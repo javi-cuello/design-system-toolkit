@@ -147,12 +147,13 @@ export function relinkScript({ only, given, rules = null, write = false, source 
     // (what the finder gives each step, seen here, so a step cannot vouch for its own count)
     // (a run the plugin was closed on leaves its throwaway page: gone before the next one reads)
     'const swept = await W.sweep();',
-    'const finder = FCA.composedFrame; let named = null; FCA.composedFrame = async (...a) => { const r = await finder(...a); if (!named) named = r.findings; return r; };',
+    // (`turn`: a finder a step stopped waiting for may answer in a later step's turn, whose count it is not)
+    'const finder = FCA.composedFrame; let named = null, turn = 0; FCA.composedFrame = async (...a) => { const mine = turn, r = await finder(...a); if (!named && mine === turn) named = r.findings; return r; };',
     `const steps = [], without = ${JSON.stringify(without)};`,
     ...steps.map((r) => `steps.push({ rule: ${JSON.stringify(r.rule)}, list: ${JSON.stringify(r.rows)}, names: (f) => ${r.names}, run: ((L) => (s) => L.${r.call})((function () {\n${r.source}\n})()) });`),
     // (a step that throws is that step's row, said; a screen not put back ends the run, each step it leaves said)
     'let halted = false; for (const id of ids) { const s = halted ? null : await figma.getNodeByIdAsync(id); for (const rule of without) if (!rules || rules[id].includes(rule)) rows.push({ rule, id, left: { key: rule + "|" + id, why: "not run: what it matches against was not given" } }); for (const step of steps) { if (rules && !rules[id].includes(step.rule)) continue;',
-    'const key = step.rule + "|" + id; let r; named = null; if (halted) r = { id, left: { key, why: "not run: a screen could not be put back" } }; else if (!s) r = { id, left: { key, why: "no longer in the file" } }; else try { r = await step.run(s); } catch (e) { const why = String((e && e.message) || e); r = { id, screen: s.name, error: why, left: { key, why } }; }',
+    'const key = step.rule + "|" + id; let r; named = null; turn++; if (halted) r = { id, left: { key, why: "not run: a screen could not be put back" } }; else if (!s) r = { id, left: { key, why: "no longer in the file" } }; else try { r = await step.run(s); } catch (e) { const why = String((e && e.message) || e); r = { id, screen: s.name, error: why, left: { key, why } }; }',
     'const found = (named || []).filter(step.names).length, back = (r[step.list] || []).length + (r.offered || []).length; if (named) r.found = found; if (back !== found) r.short = (found - back) + " of the " + found + " layers the finder named came back with no row";',
     'rows.push({ rule: step.rule, ...r }); if (r.stop) halted = true; } }',
     'const short = rows.filter((r) => r.short).map((r) => ({ rule: r.rule, id: r.id, why: r.short }));',
