@@ -38,7 +38,12 @@ function jsxOf(item, depth) {
   const pad = '  '.repeat(depth);
   if (item.comment) return `${pad}{/* ${said(item.comment)} */}`;
   // an either-or is bracketed, or the && after it would bind to its last term alone
-  if (item.when) return `${pad}{${/\|\|/.test(item.when) ? `(${item.when})` : item.when} && (\n${jsxOf(item.node, depth + 1)}\n${pad})}`;
+  // (what it draws is JavaScript there: an element as JSX spells it, an expression without the braces a child of an element
+  // takes, which would make it an object)
+  if (item.when) {
+    const node = jsxOf(item.node, depth + 1), bare = item.node.when || item.node.code !== undefined || item.node.lit !== undefined || item.node.paragraphs;
+    return `${pad}{${/\|\|/.test(item.when) ? `(${item.when})` : item.when} && (\n${bare ? node.replace(/^(\s*)\{/, '$1').replace(/\}$/, '') : node}\n${pad})}`;
+  }
   if (item.code !== undefined) return `${pad}{${item.code}}`;
   if (item.lit !== undefined) return `${pad}{${str(item.lit)}}`;
   if (item.paragraphs) return `${pad}{${paragraphsJs(item.paragraphs)}.map((p, i) => <span key={i} data-paragraph="">{p}</span>)}`;
@@ -82,7 +87,8 @@ export function toReact(c, folder, { naming, library = {}, stylesheet = null, se
   const own = t.props.filter((x) => x.type !== 'value');
   // the element the rest of the props reach: the control, the field's input, else the root
   const target = t.entry ? entryTag(t) : t.control || (t.inline ? 'span' : 'div');
-  const placed = t.placed;
+  // (a variant that places a sibling of its own set calls this file's own component: no import of itself)
+  const placed = t.placed.filter((p) => !isSelf(library[p], c));
   const types = enumTypes(name, own, placed.map((p) => pascal(codeName(library[p]))), t.gaps);
   const root = { tag: t.entry ? 'div' : target, attrs: [], children: t.children };
   const cls = ['className', { code: `cx(${str(t.n.root.slice(1))}, className)` }];

@@ -443,6 +443,9 @@ const alert = { component: 'Alert', props: { tone: { type: 'enum', values: ['inf
     ok('…a swap that takes content draws its default open where nothing or that default is passed, the mark naming no component elsewhere; a component whose one box is that fallback stays phrasing, its frame a span',
       /\(a == null \|\| a === "Other"\) && h\("span", \{ "data-part": "swapped", "data-component": "Other" \},\s*h\("span", \{ "data-part": "vector"/.test(ne) && /\(typeof a === "string" && a !== "Other"\) && h\("span", \{ "data-part": "swapped", "data-icon"/.test(ne)
         && /h\("span", \{ "data-part": "swapped", "data-component": "Other" \}/.test(pe), `${ne}\n${pe}`);
+    // (after && in JSX comes JavaScript: braces there would make what the caller passes an object React refuses)
+    const re = toReact(one, 'pip', { naming: CLASS, library: { Pip: one, 'Forms/Cal': cal, Sel: sel } });
+    ok('…and in JSX what the caller passes, drawn under a condition, has no braces of its own', /typeof a !== "string"\)? && \(\s*a\s*\)\}/.test(re) && !/&& \(\s*\{/.test(re), re);
     // (the holder's value matched by the key it records, never by the name, the page left off, it shares with Forms/Cal; one
     // with no key, a walk before snapshot 0.135.0, takes no one component: drawn as an icon, the swap said unkeyed)
     const oldSel = { ...sel, anatomy: { ...sel.anatomy, pip: { ...sel.anatomy.pip, withKeys: undefined } } };
@@ -1368,6 +1371,17 @@ ok('and to-code styles that input and its placeholder by the same selectors: the
     variants: [{ when: { size: 'narrow' }, remove: ['inner'] }] };
   const js = toElement(screen, 'screen', { naming: ELEMENT, library: { Screen: { ...screen, folder: 'screen' } } });
   ok('a component placing a sibling of its own set does not import itself', !/import \{ renderScreen \}/.test(js) && /export function renderScreen\(/.test(js) && /placed\(parts\["[^"]*"\], renderScreen, \{ size: "narrow"/.test(js));
+  const tsx = toReact(screen, 'screen', { naming: CLASS, library: { Screen: { ...screen, folder: 'screen' } } });
+  ok('…nor in React, where the import would be a second Screen', !/import \{ Screen \}/.test(tsx) && /<Screen [^>]*size="narrow" \/>/.test(tsx), tsx);
+}
+
+/* ── a variable mode under the name of a prop: an element holds an attribute once, the prop's ── */
+{
+  const page = (modes) => ({ component: 'Page', props: { width: { type: 'enum', values: ['wide', 'narrow'], default: 'wide', figma: 'Width' } }, anatomy: { root: { kind: 'container', modes: { width: modes[0] } } }, variants: [{ when: { width: 'narrow' }, set: { 'root.modes': { width: modes[1] } } }] });
+  const drawn = (c) => [toReact(c, 'page', { naming: CLASS, library: { Page: c } }), toElement(c, 'page', { naming: ELEMENT, library: { Page: c } }), toSnippet(c, 'page', { naming: ELEMENT, library: { Page: c } })];
+  const once = (xs) => xs.every((x) => (x.replace(/\/\*[\s\S]*?\*\//g, '').match(/data-width['"]?(?:=| =>|:)/g) || []).length === 1), apart = drawn(page(['w-1200', 'w-320'])), same = drawn(page(['wide', 'narrow']));
+  ok('a mode under a prop\'s own attribute is written once, the prop\'s value, and the mode said', once(apart) && apart.every((x) => /its width mode: data-width holds its width prop's value/.test(x)), apart.join('\n'));
+  ok('…and nothing is said where the mode is that value', once(same) && same.every((x) => !/its width mode/.test(x)), same.join('\n'));
 }
 
 /* ── what a component puts in a placed component's slot (a menu's items) ── */
@@ -1535,7 +1549,7 @@ ok('and to-code styles that input and its placeholder by the same selectors: the
   ok('…and the sheet and the reading reach it by its role, its disabled state by its aria-disabled', selectorOf(item, n, 'label') === 'ds-menu-item > [role="option"] > [data-part="label"]' && dis.includes(':has(> [role="option"][aria-disabled="true"])'), JSON.stringify([selectorOf(item, n, 'label'), dis]));
   // (review of 8023a64c) focusable by script, so its Focus variant's :focus-visible can match, the arrow keys its
   // listbox's script's (APG listbox; knowledge/code/accessibility.md, composite widgets and roving tabindex)
-  ok('…focusable by script (tabindex -1), the listbox\'s script owning its arrow keys, said as a gap', /tabindex: "-1"/.test(el) && /tabindex="-1"/.test(php) && /tabIndex="-1"/.test(r) && /arrow keys/.test(el) && /roving tabindex/.test(el), el);
+  ok('…focusable by script (tabindex -1), the listbox\'s script owning its arrow keys, said as a gap', /tabindex: "-1"/.test(el) && /tabindex="-1"/.test(php) && /tabIndex=\{-1\}/.test(r) && /arrow keys/.test(el) && /roving tabindex/.test(el), el);
   ok('…a component of that role is no native interactive one in the gallery', /'tier'\s*=> 'Visual'/.test(toGallery(item)), toGallery(item));
   const loose = PROJECTS.recordSettings({ ...item, props: { ...item.props, selected: { type: 'boolean', figma: 'Selected' } } }, { ...HOUSE, elements: { 'Menu item': 'option' }, checkedAxis: 'Selected' });
   const le = toElement(loose, 'menu-item', { naming: ELEMENT }), lr = toReact(loose, 'menu-item', { naming: CLASS, stylesheet: '../styles/menu-item.css' });

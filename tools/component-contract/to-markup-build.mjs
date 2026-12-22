@@ -705,8 +705,17 @@ export function build(c, folder, { naming, library = {}, jsx, lang = JS, setting
   // attribute of no namespace: https://html.spec.whatwg.org/multipage/custom-elements.html#autonomous-custom-element);
   // never as a data- attribute (a class-named element's, or a name HTML takes), which a reading takes for an axis's value)
   const given = (x) => (x.default === undefined ? `${ref(x.name)} != null` : `${ref(x.name)} !== ${lang.str(x.default)}`);
-  const hooks = [...props.filter((x) => x.attr).map((x) => [n.attr(x.key), x.type === 'boolean' ? { code: lang.php ? `${ref(x.name)} ? 'true' : 'false'` : `String(${ref(x.name)})` } : { code: ref(x.name) }]),
-    ...(n.element ? props.filter((x) => x.carried && !n.attr(x.key).startsWith('data-')).map((x) => [n.attr(x.key), lang.php ? { code: ref(x.name), when: given(x) } : { code: `${given(x)} ? ${ref(x.name)} : undefined` }]) : []), ...modeAttrs('root')];
+  // (and its modes, save one whose attribute a prop's value has: an element holds an attribute once, and the component's own
+  // sheet reads the prop's there. The mode is the prop's value at each it takes, or it is said)
+  const valued = props.filter((x) => x.attr), modes = modeAttrs('root').filter(([k]) => {
+    const x = valued.find((y) => n.attr(y.key) === k);
+    if (!x) return true;
+    const key = k.slice(MODES.attribute('').length), whens = [{}, ...(c.variants || []).map((v) => v.when)];
+    if (whens.some((w) => (x.type === 'boolean' ? [true, false] : x.values || []).some((v) => (expandAt({ ...D, ...w, [x.key]: v }).root.modes || {})[key] !== String(v)))) gaps.push(`its ${key} mode: ${k} holds its ${x.name} prop's value, so the mode the design sets there has no attribute: frontend-build's to set, or the design's to name apart`);
+    return false;
+  });
+  const hooks = [...valued.map((x) => [n.attr(x.key), x.type === 'boolean' ? { code: lang.php ? `${ref(x.name)} ? 'true' : 'false'` : `String(${ref(x.name)})` } : { code: ref(x.name) }]),
+    ...(n.element ? props.filter((x) => x.carried && !n.attr(x.key).startsWith('data-')).map((x) => [n.attr(x.key), lang.php ? { code: ref(x.name), when: given(x) } : { code: `${given(x)} ? ${ref(x.name)} : undefined` }]) : []), ...modes];
   const own = [];
   const ariaDisabled = (code) => ['aria-disabled', lang.php ? { code, bool: 'true' } : { code: jsx ? `${code} || undefined` : `(${code}) ? 'true' : null` }];
   // (`type` as a button's kind is a <button>'s alone: an <input>'s is another list, which of it unstated, and an <a>'s or
@@ -720,7 +729,7 @@ export function build(c, folder, { naming, library = {}, jsx, lang = JS, setting
   // aria-disabled, code-standard rules 9 and 62)
   const checked = role && checkedKey(c) && props.find((x) => x.key === checkedKey(c));
   // (an option focusable by script, tabindex -1, so its Focus variant's :focus-visible can match; the arrow keys its holder's)
-  if (role) own.push(['role', { lit: role }], ...(role === 'option' ? [[jsx ? 'tabIndex' : 'tabindex', { lit: '-1' }]] : []), ...(checked ? [['aria-selected', { code: lang.php ? `${ref(checked.name)} ? 'true' : 'false'` : `${ref(checked.name)} ? "true" : "false"` }]] : []));
+  if (role) own.push(['role', { lit: role }], ...(role === 'option' ? [[jsx ? 'tabIndex' : 'tabindex', { lit: jsx ? -1 : '-1' }]] : []), ...(checked ? [['aria-selected', { code: lang.php ? `${ref(checked.name)} ? 'true' : 'false'` : `${ref(checked.name)} ? "true" : "false"` }]] : []));
   if (role === 'option') gaps.push(`its listbox's script moves focus and selection by the arrow keys, this one focusable by script alone (tabindex -1): APG listbox, knowledge/code/accessibility.md, *Composite widgets and roving tabindex*`);
   if (role && (dis || busyCode)) own.push(ariaDisabled([dis && ref(dis.name), busyCode && (dis ? `(${busyCode})` : busyCode)].filter(Boolean).join(' || ')));
   if (dis && control && !role) own.push(['disabled', { code: ref(dis.name), bool: true }]);
@@ -788,5 +797,5 @@ export function build(c, folder, { naming, library = {}, jsx, lang = JS, setting
   const title = role === 'group' && titlePartOf(c), titleHook = title && hook(title.id)[0];
   const titleNode = titleHook && (function find(list) { for (const x of list || []) { const y = x.node || x; if ((y.attrs || []).some(([k, v]) => k === titleHook[0] && v && v.lit === titleHook[1].lit)) return y; const z = find(y.children); if (z) return z; } return null; })(children);
   if (titleNode) { titleNode.attrs.push(['id', { code: ref('titleId') }]); own.push(['aria-labelledby', { code: ref('titleId') }]); }
-  return { n, props, gaps, unsaid, hooks, own, children, control, typed, entry, busy: busyCode, inline, placed: [...used].sort(), titled: !!titleNode, iconOnly: iconOnlyOf(c) && !nameArg, modeNames: new Set(modeAttrs('root').map(([k]) => k)) };
+  return { n, props, gaps, unsaid, hooks, own, children, control, typed, entry, busy: busyCode, inline, placed: [...used].sort(), titled: !!titleNode, iconOnly: iconOnlyOf(c) && !nameArg, modeNames: new Set(modes.map(([k]) => k)) };
 }
