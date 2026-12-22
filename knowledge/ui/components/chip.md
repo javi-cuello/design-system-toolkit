@@ -6,15 +6,15 @@ A chip is a compact, rounded control for one value: a value to filter by, a valu
 {
   "kind": "chip",
   "parts": [
-    { "part": "filter set", "element": "fieldset", "role": "group", "name": ["legend", "aria-labelledby", "aria-label"], "aria": [], "pseudo": [], "keys": [] },
-    { "part": "filter chip", "element": "input[type=checkbox]", "role": "checkbox", "name": ["label", "aria-labelledby", "aria-label"], "aria": [], "pseudo": [":checked", ":disabled", ":hover", ":active", ":focus-visible"], "keys": ["Space", "Tab", "Shift+Tab"] },
-    { "part": "choice set", "element": "fieldset", "role": "group", "name": ["legend", "aria-labelledby", "aria-label"], "aria": [], "pseudo": [], "keys": [] },
-    { "part": "choice chip", "element": "input[type=radio]", "role": "radio", "name": ["label", "aria-labelledby", "aria-label"], "aria": [], "pseudo": [":checked", ":hover", ":active", ":focus-visible"], "keys": ["Tab", "Shift+Tab", "Space", "ArrowDown", "ArrowRight", "ArrowUp", "ArrowLeft"] },
-    { "part": "tag input", "element": "input", "role": "combobox", "name": ["label", "aria-labelledby", "aria-label"], "aria": ["aria-expanded", "aria-controls", "aria-activedescendant", "aria-invalid", "aria-describedby"], "pseudo": [":focus-visible"], "keys": ["ArrowDown", "Escape", "Enter", "Printable", "Tab"] },
-    { "part": "chip list", "element": "ul", "role": "list", "name": [], "aria": [], "pseudo": [], "keys": [] },
-    { "part": "remove button", "element": "button", "role": "button", "name": ["content", "aria-label"], "aria": [], "pseudo": [":hover", ":active", ":focus-visible"], "keys": ["Enter", "Space"] },
-    { "part": "overflow button", "element": "button", "role": "button", "name": ["content"], "aria": ["aria-expanded", "aria-controls"], "pseudo": [":hover", ":active", ":focus-visible"], "keys": ["Enter", "Space"] },
-    { "part": "status", "element": null, "role": "status", "name": [], "aria": [], "pseudo": [], "keys": [] }
+    { "part": "filter set", "element": "fieldset", "role": "group", "name": ["legend", "aria-labelledby", "aria-label"], "aria": [], "pseudo": [], "keys": [], "focus": [] },
+    { "part": "filter chip", "element": "input[type=checkbox]", "role": "checkbox", "name": ["label", "aria-labelledby", "aria-label"], "aria": [], "pseudo": [":checked", ":disabled", ":hover", ":active", ":focus-visible"], "keys": ["Space", "Tab", "Shift+Tab"], "focus": ["self"] },
+    { "part": "choice set", "element": "fieldset", "role": "group", "name": ["legend", "aria-labelledby", "aria-label"], "aria": [], "pseudo": [], "keys": [], "focus": [] },
+    { "part": "choice chip", "element": "input[type=radio]", "role": "radio", "name": ["label", "aria-labelledby", "aria-label"], "aria": [], "pseudo": [":checked", ":hover", ":active", ":focus-visible"], "keys": ["Tab", "Shift+Tab", "Space", "ArrowDown", "ArrowRight", "ArrowUp", "ArrowLeft"], "focus": ["roving"] },
+    { "part": "tag input", "element": "input", "role": "combobox", "name": ["label", "aria-labelledby", "aria-label"], "aria": ["aria-expanded", "aria-controls", "aria-activedescendant", "aria-invalid", "aria-describedby"], "pseudo": [":focus-visible"], "keys": ["ArrowDown", "Escape", "Enter", "Printable", "Tab"], "focus": ["active-descendant"] },
+    { "part": "chip list", "element": "ul", "role": "list", "name": [], "aria": [], "pseudo": [], "keys": [], "focus": [] },
+    { "part": "remove button", "element": "button", "role": "button", "name": ["content", "aria-label"], "aria": [], "pseudo": [":hover", ":active", ":focus-visible"], "keys": ["Enter", "Space"], "focus": ["self"] },
+    { "part": "overflow button", "element": "button", "role": "button", "name": ["content"], "aria": ["aria-expanded", "aria-controls"], "pseudo": [":hover", ":active", ":focus-visible"], "keys": ["Enter", "Space"], "focus": ["self"] },
+    { "part": "status", "element": null, "role": "status", "name": [], "aria": [], "pseudo": [], "keys": [], "focus": [] }
   ],
   "sources": ["https://www.w3.org/WAI/ARIA/apg/patterns/checkbox/", "https://www.w3.org/WAI/ARIA/apg/patterns/radio/", "https://www.w3.org/WAI/ARIA/apg/patterns/button/", "https://www.w3.org/WAI/ARIA/apg/patterns/combobox/", "https://www.w3.org/WAI/ARIA/apg/patterns/disclosure/", "https://www.w3.org/TR/wai-aria-1.2/", "https://www.w3.org/TR/html-aam-1.0/", "https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Selectors/:checked", "https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Selectors/:focus-visible"]
 }

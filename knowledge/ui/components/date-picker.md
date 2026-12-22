@@ -6,12 +6,12 @@ A date picker is a text field for one date with a button that opens a calendar b
 {
   "kind": "date-picker",
   "parts": [
-    { "part": "picker", "element": null, "role": "group", "name": ["aria-labelledby"], "aria": ["aria-describedby", "aria-disabled"], "pseudo": [":focus-within"], "keys": [] },
-    { "part": "field", "element": "input[type=text]", "role": "textbox", "name": ["label", "aria-labelledby"], "aria": ["aria-describedby", "aria-invalid", "aria-readonly"], "pseudo": [":focus-visible", ":disabled", ":read-only", ":invalid", ":user-invalid"], "keys": ["Printable"] },
-    { "part": "calendar-button", "element": "button", "role": "button", "name": ["aria-label", "aria-labelledby"], "aria": ["aria-haspopup=dialog", "aria-expanded"], "pseudo": [":focus-visible", ":disabled"], "keys": ["Enter", "Space"] },
-    { "part": "popup", "element": null, "role": "dialog", "name": ["aria-label"], "aria": ["aria-modal"], "pseudo": [":popover-open"], "keys": ["Escape", "Tab", "Shift+Tab"] },
-    { "part": "month", "element": "table", "role": "grid", "name": ["aria-labelledby", "aria-label"], "aria": [], "pseudo": [], "keys": ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Home", "End", "PageUp", "PageDown", "Shift+PageUp", "Shift+PageDown"] },
-    { "part": "day", "element": "td", "role": "gridcell", "name": ["content", "aria-label"], "aria": ["aria-selected", "aria-current=date", "aria-disabled"], "pseudo": [":focus-visible"], "keys": ["Enter", "Space"] }
+    { "part": "picker", "element": null, "role": "group", "name": ["aria-labelledby"], "aria": ["aria-describedby", "aria-disabled"], "pseudo": [":focus-within"], "keys": [], "focus": [] },
+    { "part": "field", "element": "input[type=text]", "role": "textbox", "name": ["label", "aria-labelledby"], "aria": ["aria-describedby", "aria-invalid", "aria-readonly"], "pseudo": [":focus-visible", ":disabled", ":read-only", ":invalid", ":user-invalid"], "keys": ["Printable"], "focus": ["self"] },
+    { "part": "calendar-button", "element": "button", "role": "button", "name": ["aria-label", "aria-labelledby"], "aria": ["aria-haspopup=dialog", "aria-expanded"], "pseudo": [":focus-visible", ":disabled"], "keys": ["Enter", "Space"], "focus": ["self"] },
+    { "part": "popup", "element": null, "role": "dialog", "name": ["aria-label"], "aria": ["aria-modal"], "pseudo": [":popover-open"], "keys": ["Escape", "Tab", "Shift+Tab"], "focus": [] },
+    { "part": "month", "element": "table", "role": "grid", "name": ["aria-labelledby", "aria-label"], "aria": [], "pseudo": [], "keys": ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Home", "End", "PageUp", "PageDown", "Shift+PageUp", "Shift+PageDown"], "focus": ["roving"] },
+    { "part": "day", "element": "td", "role": "gridcell", "name": ["content", "aria-label"], "aria": ["aria-selected", "aria-current=date", "aria-disabled"], "pseudo": [":focus-visible"], "keys": ["Enter", "Space"], "focus": ["roving"] }
   ],
   "sources": ["https://www.w3.org/WAI/ARIA/apg/patterns/dialog-modal/examples/datepicker-dialog/", "https://www.w3.org/TR/wai-aria-1.2/#group", "https://www.w3.org/TR/wai-aria-1.2/#dialog", "https://www.w3.org/TR/wai-aria-1.2/#grid", "https://www.w3.org/TR/wai-aria-1.2/#aria-current", "https://github.com/adobe/react-spectrum/blob/main/packages/react-aria/src/datepicker/useDatePicker.ts", "https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/input/date"]
 }

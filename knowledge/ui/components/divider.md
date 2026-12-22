@@ -6,9 +6,9 @@ A divider is a thin line between two groups of content. It runs horizontal betwe
 {
   "kind": "divider",
   "parts": [
-    {"part": "horizontal divider", "element": "hr", "role": "separator", "name": [], "aria": [], "pseudo": [], "keys": []},
-    {"part": "vertical divider", "element": "div", "role": "separator", "name": [], "aria": ["aria-orientation=vertical"], "pseudo": [], "keys": []},
-    {"part": "labelled divider", "element": "div", "role": "separator", "name": ["aria-labelledby"], "aria": ["aria-labelledby", "aria-orientation"], "pseudo": [], "keys": []}
+    {"part": "horizontal divider", "element": "hr", "role": "separator", "name": [], "aria": [], "pseudo": [], "keys": [], "focus": []},
+    {"part": "vertical divider", "element": "div", "role": "separator", "name": [], "aria": ["aria-orientation=vertical"], "pseudo": [], "keys": [], "focus": []},
+    {"part": "labelled divider", "element": "div", "role": "separator", "name": ["aria-labelledby"], "aria": ["aria-labelledby", "aria-orientation"], "pseudo": [], "keys": [], "focus": []}
   ],
   "sources": ["https://html.spec.whatwg.org/multipage/grouping-content.html#the-hr-element", "https://www.w3.org/TR/wai-aria-1.2/#separator", "https://www.w3.org/TR/html-aria/#el-hr"]
 }

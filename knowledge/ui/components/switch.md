@@ -6,8 +6,8 @@ A switch turns one setting on or off, and the change takes effect the moment it 
 {
   "kind": "switch",
   "parts": [
-    { "part": "switch", "element": "input[type=checkbox]", "role": "switch", "name": ["label", "aria-labelledby", "aria-label"], "aria": ["aria-describedby"], "pseudo": [":checked", ":hover", ":active", ":focus-visible", ":disabled"], "keys": ["Space"] },
-    { "part": "save-status", "element": null, "role": "status", "name": [], "aria": [], "pseudo": [], "keys": [] }
+    { "part": "switch", "element": "input[type=checkbox]", "role": "switch", "name": ["label", "aria-labelledby", "aria-label"], "aria": ["aria-describedby"], "pseudo": [":checked", ":hover", ":active", ":focus-visible", ":disabled"], "keys": ["Space"], "focus": ["self"] },
+    { "part": "save-status", "element": null, "role": "status", "name": [], "aria": [], "pseudo": [], "keys": [], "focus": [] }
   ],
   "sources": ["https://www.w3.org/WAI/ARIA/apg/patterns/switch/", "https://www.w3.org/TR/wai-aria-1.2/#switch", "https://www.w3.org/TR/wai-aria-1.2/#status", "https://www.w3.org/TR/html-aam-1.0/#el-input-checkbox", "https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Selectors/:checked", "https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Selectors/:focus-visible"]
 }

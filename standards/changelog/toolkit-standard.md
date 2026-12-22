@@ -7,6 +7,7 @@ Parts A and B moved to skill-standard in 2.0.0; a citation of the old form resol
 | toolkit-standard §A | skill-standard §A |
 | toolkit-standard §B | skill-standard §B |
 
+- 2.123.0 (2026-12-23): §D 21: each part of a `kb-facts` block names how it takes focus (`self`, `roving`, `active-descendant`, or none); the vocabulary splits ARIA states from properties by WAI-ARIA 1.2's marking.
 - 2.122.0 (2026-12-22): §D 21: a knowledge example is evidence or a consensus of two or more systems, never invented; check-standards enforces it (case S44).
 - 2.121.1 (2026-12-22): §D 0: `J2` asks each tested change of each start to be followed to every side it goes to, never one change for all of them.
 - 2.121.0 (2026-12-22): §D 0: a tenth principle, J: work starts in Figma, the contract editor or code alike, counted from each start and to each side ("The whole point of roundtrip is that work can start from anywhere").

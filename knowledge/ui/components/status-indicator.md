@@ -6,9 +6,9 @@ A status indicator is a small marker (an icon, a dot or a shape) beside a word n
 {
   "kind": "status-indicator",
   "parts": [
-    { "part": "indicator", "element": "span", "role": "generic", "name": [], "aria": [], "pseudo": [], "keys": [] },
-    { "part": "marker", "element": "svg", "role": "img", "name": ["aria-label"], "aria": ["aria-hidden", "aria-label"], "pseudo": [], "keys": [] },
-    { "part": "live status", "element": null, "role": "status", "name": [], "aria": ["aria-live"], "pseudo": [], "keys": [] }
+    { "part": "indicator", "element": "span", "role": "generic", "name": [], "aria": [], "pseudo": [], "keys": [], "focus": [] },
+    { "part": "marker", "element": "svg", "role": "img", "name": ["aria-label"], "aria": ["aria-hidden", "aria-label"], "pseudo": [], "keys": [], "focus": [] },
+    { "part": "live status", "element": null, "role": "status", "name": [], "aria": ["aria-live"], "pseudo": [], "keys": [], "focus": [] }
   ],
   "sources": ["https://www.w3.org/TR/html-aam-1.0/", "https://www.w3.org/TR/wai-aria-1.2/#img", "https://www.w3.org/TR/wai-aria-1.2/#status", "https://www.w3.org/WAI/WCAG22/Understanding/status-messages.html", "https://www.w3.org/WAI/WCAG22/Understanding/use-of-color.html"]
 }

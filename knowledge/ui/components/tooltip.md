@@ -6,8 +6,8 @@ A tooltip is a few words that appear beside an interactive element on hover and 
 {
   "kind": "tooltip",
   "parts": [
-    { "part": "tooltip", "element": null, "role": "tooltip", "name": ["content"], "aria": [], "pseudo": [":popover-open"], "keys": [] },
-    { "part": "trigger", "element": "button", "role": "button", "name": ["content", "aria-labelledby", "aria-label"], "aria": ["aria-describedby", "aria-labelledby"], "pseudo": [":hover", ":focus-visible"], "keys": ["Escape"] }
+    { "part": "tooltip", "element": null, "role": "tooltip", "name": ["content"], "aria": [], "pseudo": [":popover-open"], "keys": [], "focus": [] },
+    { "part": "trigger", "element": "button", "role": "button", "name": ["content", "aria-labelledby", "aria-label"], "aria": ["aria-describedby", "aria-labelledby"], "pseudo": [":hover", ":focus-visible"], "keys": ["Escape"], "focus": ["self"] }
   ],
   "sources": ["https://www.w3.org/WAI/ARIA/apg/patterns/tooltip/", "https://www.w3.org/TR/wai-aria-1.2/#tooltip", "https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Selectors/:popover-open", "https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Selectors/:focus-visible"]
 }

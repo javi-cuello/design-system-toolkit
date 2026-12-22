@@ -1,5 +1,5 @@
 {
- "$comment": "Closed vocabularies tools/shared/kb-facts.mjs checks a kb-facts block against. roles: WAI-ARIA 1.2's non-abstract roles; aria: its states and properties (https://www.w3.org/TR/wai-aria-1.2/); pseudo: MDN's pseudo-class index without vendor prefixes (https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Selectors/Pseudo-classes). Read 2026-12-04; regenerate from the same pages when a role, attribute or pseudo-class is added.",
+ "$comment": "Closed vocabularies tools/shared/kb-facts.mjs checks a kb-facts block against. roles: WAI-ARIA 1.2's non-abstract roles; aria: its states and properties; states: the ten aria (each a state, the rest properties, as WAI-ARIA 1.2 §6.6 marks each: \"state\" or \"property\" beside its name, read 2026-12-23) (https://www.w3.org/TR/wai-aria-1.2/); pseudo: MDN's pseudo-class index without vendor prefixes (https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Selectors/Pseudo-classes). Read 2026-12-04; regenerate from the same pages when a role, attribute or pseudo-class is added.",
  "roles": [
   "alert",
   "alertdialog",
@@ -133,6 +133,18 @@
   "aria-valuemin",
   "aria-valuenow",
   "aria-valuetext"
+ ],
+ "states": [
+  "aria-busy",
+  "aria-checked",
+  "aria-current",
+  "aria-disabled",
+  "aria-expanded",
+  "aria-grabbed",
+  "aria-hidden",
+  "aria-invalid",
+  "aria-pressed",
+  "aria-selected"
  ],
  "pseudo": [
   ":active",

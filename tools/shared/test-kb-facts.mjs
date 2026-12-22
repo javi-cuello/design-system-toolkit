@@ -7,7 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { validate, componentBlocks, factIds, unresolved, ariaRoles, wcagCriteria, COMPONENTS, A11Y_PAGES, componentKinds, kindOf, kindRow, implicitRole, kbConstant } from './kb-facts.mjs';
+import { validate, ariaSplit, componentBlocks, factIds, unresolved, ariaRoles, wcagCriteria, COMPONENTS, A11Y_PAGES, componentKinds, kindOf, kindRow, implicitRole, kbConstant } from './kb-facts.mjs';
 import { axeStandards } from '../ui-check/axe-standards.mjs';
 
 const TK = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
@@ -15,7 +15,7 @@ let n = 0;
 const ok = (name, cond) => { n++; assert.ok(cond, name); console.log('ok', name); };
 
 // a fixture knowledge base: one component page, the two accessibility pages
-const good = { kind: 'switch', parts: [{ part: 'switch', element: 'button', role: 'switch', name: ['content', 'aria-labelledby'], aria: ['aria-checked'], pseudo: [':focus-visible'], keys: ['Space', 'Enter'] }], sources: ['https://www.w3.org/WAI/ARIA/apg/patterns/switch/'] };
+const good = { kind: 'switch', parts: [{ part: 'switch', element: 'button', role: 'switch', name: ['content', 'aria-labelledby'], aria: ['aria-checked'], pseudo: [':focus-visible'], keys: ['Space', 'Enter'], focus: ['self'] }], sources: ['https://www.w3.org/WAI/ARIA/apg/patterns/switch/'] };
 const page = (b) => b === null ? '# Switch\n\nIntro.\n' : `# Switch\n\nIntro.\n\n\`\`\`kb-facts\n${typeof b === 'string' ? b : JSON.stringify(b, null, 2)}\n\`\`\`\n\n## Build\n`;
 const made = [];
 function fixture({ crlf = false, block = good, extraBlock = false, code = '- [required] Name it. <!-- id: code-a11y.names.1 -->\n', design = '- [strong] See it. <!-- id: design-a11y.focus.1 -->\n' } = {}) {
@@ -128,4 +128,25 @@ for (const d of made) fs.rmSync(d, { recursive: true, force: true });
   ok('kbConstant is one const line the scanner reads, holding every component page', !!m && Object.keys(JSON.parse(m[1])).length === Object.keys(componentBlocks(TK)).length && Object.keys(JSON.parse(m[1])).length > 0);
   ok('(negative) pages that cannot be read give no constant, never a broken one', kbConstant(path.join(os.tmpdir(), 'no-such-toolkit')) === '');
 }
+ok('focus: missing, off the list, or listed twice fails; [] and a preferred-first pair pass', (() => {
+  const p = good.parts[0], { focus, ...nof } = p;
+  const lb = (f, role = 'listbox') => ({ block: { ...good, parts: [{ ...p, element: null, role, focus: f }] } });
+  return errs({ block: { ...good, parts: [nof] } }).some((e) => /missing focus/.test(e))
+    && errs({ block: { ...good, parts: [{ ...p, focus: ['tab'] }] } }).some((e) => /focus lists/.test(e))
+    && errs({ block: { ...good, parts: [{ ...p, focus: ['self', 'self'] }] } }).some((e) => /focus lists/.test(e))
+    && errs({ block: { ...good, parts: [{ ...p, focus: [] }] } }).length === 0
+    && errs(lb(['roving', 'active-descendant'])).length === 0;
+})());
+ok('focus: active-descendant on a role that takes no aria-activedescendant fails (an option, a switch); on a listbox or a combobox element it passes', (() => {
+  const p = good.parts[0];
+  const on = (q) => errs({ block: { ...good, parts: [{ ...p, ...q, focus: ['active-descendant'] }] } });
+  return on({ element: null, role: 'option' }).some((e) => /takes no aria-activedescendant/.test(e))
+    && on({}).some((e) => /role "switch", which takes no aria-activedescendant/.test(e))
+    && on({ element: null, role: 'listbox' }).length === 0
+    && on({ element: 'input[type=text][list]', role: null }).length === 0;
+})());
+ok('ariaSplit splits aria by WAI-ARIA 1.2\'s own marking: aria-checked and aria-expanded=true are states, aria-controls a property', (() => {
+  const { states, properties } = ariaSplit({ aria: ['aria-checked', 'aria-expanded=true', 'aria-controls'] });
+  return states.join() === 'aria-checked,aria-expanded=true' && properties.join() === 'aria-controls';
+})());
 console.log(`${n} passed`);

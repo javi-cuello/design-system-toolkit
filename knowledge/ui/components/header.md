@@ -6,11 +6,11 @@ The header is the band at the top of every page that says whose product this is 
 {
   "kind": "header",
   "parts": [
-    { "part": "header", "element": "header", "role": "banner", "name": [], "aria": [], "pseudo": [], "keys": [] },
-    { "part": "identity link", "element": "a", "role": "link", "name": ["content", "alt"], "aria": [], "pseudo": [":hover", ":focus-visible"], "keys": ["Enter"] },
-    { "part": "utility action", "element": "button", "role": "button", "name": ["aria-label", "content"], "aria": ["aria-expanded", "aria-haspopup", "aria-controls"], "pseudo": [":hover", ":active", ":focus-visible"], "keys": ["Enter", "Space"] },
-    { "part": "footer", "element": "footer", "role": "contentinfo", "name": [], "aria": [], "pseudo": [], "keys": [] },
-    { "part": "footer navigation", "element": "nav", "role": "navigation", "name": ["aria-label", "aria-labelledby"], "aria": [], "pseudo": [], "keys": [] }
+    { "part": "header", "element": "header", "role": "banner", "name": [], "aria": [], "pseudo": [], "keys": [], "focus": [] },
+    { "part": "identity link", "element": "a", "role": "link", "name": ["content", "alt"], "aria": [], "pseudo": [":hover", ":focus-visible"], "keys": ["Enter"], "focus": ["self"] },
+    { "part": "utility action", "element": "button", "role": "button", "name": ["aria-label", "content"], "aria": ["aria-expanded", "aria-haspopup", "aria-controls"], "pseudo": [":hover", ":active", ":focus-visible"], "keys": ["Enter", "Space"], "focus": ["self"] },
+    { "part": "footer", "element": "footer", "role": "contentinfo", "name": [], "aria": [], "pseudo": [], "keys": [], "focus": [] },
+    { "part": "footer navigation", "element": "nav", "role": "navigation", "name": ["aria-label", "aria-labelledby"], "aria": [], "pseudo": [], "keys": [], "focus": [] }
   ],
   "sources": ["https://www.w3.org/WAI/ARIA/apg/practices/landmark-regions/", "https://www.w3.org/TR/html-aam-1.0/", "https://html.spec.whatwg.org/multipage/sections.html#the-header-element", "https://html.spec.whatwg.org/multipage/sections.html#the-footer-element", "https://www.w3.org/WAI/ARIA/apg/patterns/disclosure/"]
 }

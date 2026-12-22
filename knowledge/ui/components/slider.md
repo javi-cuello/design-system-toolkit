@@ -6,7 +6,7 @@ A slider sets a number in a range by moving a thumb along a track: a volume, a z
 {
   "kind": "slider",
   "parts": [
-    { "part": "slider", "element": "input[type=range]", "role": "slider", "name": ["label", "aria-labelledby", "aria-label"], "aria": ["aria-valuetext", "aria-describedby", "aria-invalid"], "pseudo": [":hover", ":active", ":focus-visible", ":disabled"], "keys": ["ArrowRight", "ArrowUp", "ArrowLeft", "ArrowDown", "Home", "End", "PageUp", "PageDown"] }
+    { "part": "slider", "element": "input[type=range]", "role": "slider", "name": ["label", "aria-labelledby", "aria-label"], "aria": ["aria-valuetext", "aria-describedby", "aria-invalid"], "pseudo": [":hover", ":active", ":focus-visible", ":disabled"], "keys": ["ArrowRight", "ArrowUp", "ArrowLeft", "ArrowDown", "Home", "End", "PageUp", "PageDown"], "focus": ["self"] }
   ],
   "sources": ["https://www.w3.org/WAI/ARIA/apg/patterns/slider/", "https://www.w3.org/TR/html-aam-1.0/", "https://www.w3.org/TR/wai-aria-1.2/"]
 }

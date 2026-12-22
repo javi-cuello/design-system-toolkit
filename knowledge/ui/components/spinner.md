@@ -6,8 +6,8 @@ A spinner is a small turning ring that says work is under way here, now, with no
 {
   "kind": "spinner",
   "parts": [
-    { "part": "spinner", "element": "svg", "role": null, "name": [], "aria": ["aria-hidden=true"], "pseudo": [], "keys": [] },
-    { "part": "status", "element": null, "role": "status", "name": [], "aria": [], "pseudo": [], "keys": [] }
+    { "part": "spinner", "element": "svg", "role": null, "name": [], "aria": ["aria-hidden=true"], "pseudo": [], "keys": [], "focus": [] },
+    { "part": "status", "element": null, "role": "status", "name": [], "aria": [], "pseudo": [], "keys": [], "focus": [] }
   ],
   "sources": ["https://www.w3.org/TR/wai-aria-1.2/#status", "https://www.w3.org/TR/wai-aria-1.2/#aria-hidden"]
 }

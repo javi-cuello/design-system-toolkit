@@ -6,9 +6,9 @@ A progress indicator shows how far a piece of work the system is doing has got: 
 {
   "kind": "progress-indicator",
   "parts": [
-    { "part": "progress-indicator", "element": "progress", "role": "progressbar", "name": ["label", "aria-labelledby", "aria-label"], "aria": ["aria-valuetext", "aria-describedby"], "pseudo": [":indeterminate"], "keys": [] },
-    { "part": "meter", "element": "meter", "role": "meter", "name": ["label", "aria-labelledby", "aria-label"], "aria": ["aria-describedby"], "pseudo": [], "keys": [] },
-    { "part": "status", "element": null, "role": "status", "name": [], "aria": [], "pseudo": [], "keys": [] }
+    { "part": "progress-indicator", "element": "progress", "role": "progressbar", "name": ["label", "aria-labelledby", "aria-label"], "aria": ["aria-valuetext", "aria-describedby"], "pseudo": [":indeterminate"], "keys": [], "focus": [] },
+    { "part": "meter", "element": "meter", "role": "meter", "name": ["label", "aria-labelledby", "aria-label"], "aria": ["aria-describedby"], "pseudo": [], "keys": [], "focus": [] },
+    { "part": "status", "element": null, "role": "status", "name": [], "aria": [], "pseudo": [], "keys": [], "focus": [] }
   ],
   "sources": ["https://www.w3.org/TR/wai-aria-1.2/", "https://www.w3.org/TR/html-aam-1.0/", "https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/progress", "https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Selectors/:indeterminate"]
 }

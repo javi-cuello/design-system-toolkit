@@ -6,9 +6,9 @@ A popover shows a little information or a few related controls next to the one e
 {
   "kind": "popover",
   "parts": [
-    { "part": "trigger", "element": "button[popovertarget]", "role": "button", "name": ["content", "aria-labelledby", "aria-label"], "aria": ["aria-expanded"], "pseudo": [], "keys": ["Enter", "Space"] },
-    { "part": "popover", "element": "[popover]", "role": null, "name": [], "aria": ["aria-labelledby", "aria-describedby"], "pseudo": [":popover-open"], "keys": ["Escape", "Tab", "Shift+Tab"] },
-    { "part": "close", "element": "button[popovertargetaction=hide]", "role": "button", "name": ["content", "aria-label"], "aria": [], "pseudo": [], "keys": ["Enter", "Space"] }
+    { "part": "trigger", "element": "button[popovertarget]", "role": "button", "name": ["content", "aria-labelledby", "aria-label"], "aria": ["aria-expanded"], "pseudo": [], "keys": ["Enter", "Space"], "focus": ["self"] },
+    { "part": "popover", "element": "[popover]", "role": null, "name": [], "aria": ["aria-labelledby", "aria-describedby"], "pseudo": [":popover-open"], "keys": ["Escape", "Tab", "Shift+Tab"], "focus": [] },
+    { "part": "close", "element": "button[popovertargetaction=hide]", "role": "button", "name": ["content", "aria-label"], "aria": [], "pseudo": [], "keys": ["Enter", "Space"], "focus": ["self"] }
   ],
   "sources": ["https://html.spec.whatwg.org/multipage/popover.html", "https://www.w3.org/TR/html-aam-1.0/", "https://developer.mozilla.org/en-US/docs/Web/API/Popover_API/Using", "https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Selectors/:popover-open", "https://www.w3.org/WAI/ARIA/apg/patterns/button/"]
 }

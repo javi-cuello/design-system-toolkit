@@ -6,9 +6,9 @@ A link takes the person somewhere: another page, a place on this page, a file. T
 {
   "kind": "link",
   "parts": [
-    { "part": "link", "element": "a[href]", "role": "link", "name": ["content", "aria-labelledby", "aria-label", "title"], "aria": [], "pseudo": [":any-link", ":visited", ":hover", ":active", ":focus-visible"], "keys": ["Enter"] },
-    { "part": "disabled link", "element": "a:not([href])", "role": "link", "name": ["content"], "aria": ["aria-disabled=true"], "pseudo": [], "keys": [] },
-    { "part": "icon", "element": "svg", "role": null, "name": [], "aria": ["aria-hidden=true"], "pseudo": [], "keys": [] }
+    { "part": "link", "element": "a[href]", "role": "link", "name": ["content", "aria-labelledby", "aria-label", "title"], "aria": [], "pseudo": [":any-link", ":visited", ":hover", ":active", ":focus-visible"], "keys": ["Enter"], "focus": ["self"] },
+    { "part": "disabled link", "element": "a:not([href])", "role": "link", "name": ["content"], "aria": ["aria-disabled=true"], "pseudo": [], "keys": [], "focus": [] },
+    { "part": "icon", "element": "svg", "role": null, "name": [], "aria": ["aria-hidden=true"], "pseudo": [], "keys": [], "focus": [] }
   ],
   "sources": ["https://www.w3.org/WAI/ARIA/apg/patterns/link/", "https://www.w3.org/TR/html-aam-1.0/", "https://www.w3.org/TR/wai-aria-1.2/", "https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Selectors/:visited", "https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Selectors/:any-link"]
 }

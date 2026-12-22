@@ -6,11 +6,11 @@ Breadcrumbs show where a page sits in the site: a trail of links from the top le
 {
   "kind": "breadcrumbs",
   "parts": [
-    {"part": "navigation", "element": "nav", "role": "navigation", "name": ["aria-label", "aria-labelledby"], "aria": [], "pseudo": [], "keys": []},
-    {"part": "list", "element": "ol", "role": "list", "name": [], "aria": [], "pseudo": [], "keys": []},
-    {"part": "item", "element": "li", "role": "listitem", "name": [], "aria": [], "pseudo": [], "keys": []},
-    {"part": "link", "element": "a[href]", "role": "link", "name": ["content"], "aria": [], "pseudo": [":hover", ":focus-visible"], "keys": []},
-    {"part": "current", "element": "[aria-current=page]", "role": null, "name": ["content"], "aria": ["aria-current=page"], "pseudo": [], "keys": []}
+    {"part": "navigation", "element": "nav", "role": "navigation", "name": ["aria-label", "aria-labelledby"], "aria": [], "pseudo": [], "keys": [], "focus": []},
+    {"part": "list", "element": "ol", "role": "list", "name": [], "aria": [], "pseudo": [], "keys": [], "focus": []},
+    {"part": "item", "element": "li", "role": "listitem", "name": [], "aria": [], "pseudo": [], "keys": [], "focus": []},
+    {"part": "link", "element": "a[href]", "role": "link", "name": ["content"], "aria": [], "pseudo": [":hover", ":focus-visible"], "keys": [], "focus": ["self"]},
+    {"part": "current", "element": "[aria-current=page]", "role": null, "name": ["content"], "aria": ["aria-current=page"], "pseudo": [], "keys": [], "focus": []}
   ],
   "sources": ["https://www.w3.org/WAI/ARIA/apg/patterns/breadcrumb/", "https://www.w3.org/TR/html-aam-1.0/"]
 }

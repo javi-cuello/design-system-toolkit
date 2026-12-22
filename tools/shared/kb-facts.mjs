@@ -20,7 +20,7 @@
  *
  * A block:
  *   { "kind": "<the page's file name>",
- *     "parts": [{ "part", "element", "role", "name": [], "aria": [], "pseudo": [], "keys": [] }],
+ *     "parts": [{ "part", "element", "role", "name": [], "aria": [], "pseudo": [], "keys": [], "focus": [] }],
  *     "sources": ["https://…"] }
  * `element` is the native element (a CSS selector such as `input[type=checkbox]`)
  * or null; `role` the ARIA role it has or is given, or null; one of the two is
@@ -28,7 +28,17 @@
  * `aria`, `pseudo` and `keys` list what the part takes in any of the forms the
  * page owns (a toggle button's `aria-pressed`, a menu button's
  * `aria-expanded`): a reader treats them as what to cover, not as required on
- * every instance.
+ * every instance. Which of `aria` are states and which properties is WAI-ARIA 1.2's
+ * own marking, in the vocabulary's `states` (ariaSplit), never a second list on a page.
+ * `focus` says how keyboard focus reaches the part, preferred first, where a
+ * pattern allows two (APG, "Keyboard Navigation Inside Components"): "self", the
+ * part is a tab stop of its own; "roving", it is one of a set whose single tab
+ * stop moves among them (roving tabindex): the items carry it, and so does the
+ * composite that manages them; "active-descendant", the part holds DOM focus and
+ * points at its active item with aria-activedescendant: the composite carries it
+ * (a listbox, a combobox), never the item, and only on a role WAI-ARIA lets take
+ * aria-activedescendant (aria-roles.json); [] a part that takes no focus.
+ * Required on every part; written 2026-12-23 for the contract's semantics (S4).
  * An id is frozen once written: a new item takes the section's next number,
  * and a removed item's number is never reused. Written 2026-12-04 for the
  * coverage guard, which counts what a component must do from here rather than
@@ -82,7 +92,14 @@ export const VOCAB = JSON.parse(fs.readFileSync(new URL('./kb-facts-vocab.json',
 const ROLES = new Set(VOCAB.roles), ARIA = new Set(VOCAB.aria), PSEUDO = new Set(VOCAB.pseudo);
 const NAMES = new Set(['content', 'label', 'aria-labelledby', 'aria-label', 'title', 'alt', 'legend', 'caption', 'figcaption']);
 const KEY = /^((Shift|Control|Alt|Meta)\+)?(Enter|Space|Tab|Escape|ArrowUp|ArrowDown|ArrowLeft|ArrowRight|Home|End|PageUp|PageDown|Delete|Backspace|Printable)$/;
-const PART_KEYS = ['part', 'element', 'role', 'name', 'aria', 'pseudo', 'keys'];
+const PART_KEYS = ['part', 'element', 'role', 'name', 'aria', 'pseudo', 'keys', 'focus'];
+export const FOCUS = ['self', 'roving', 'active-descendant'];
+const STATES = new Set(VOCAB.states);
+/* A part's aria split by WAI-ARIA 1.2's own marking: { states, properties }, each as the page wrote it. */
+export const ariaSplit = (part) => {
+  const a = (part && part.aria) || [];
+  return { states: a.filter((x) => STATES.has(x.split('=')[0])), properties: a.filter((x) => !STATES.has(x.split('=')[0])) };
+};
 
 const read = (root, rel) => fs.readFileSync(path.join(root, rel), 'utf8').replace(/\r\n?/g, '\n');
 const pages = (root) => fs.readdirSync(path.join(root, COMPONENTS)).filter((f) => f.endsWith('.md')).sort();
@@ -190,7 +207,7 @@ export function factIds(root) {
 
 const list = (v, test) => Array.isArray(v) && v.every((x) => typeof x === 'string' && test(x));
 
-function checkBlock(kind, b) {
+function checkBlock(kind, b, roles = ariaRoles()) {
   const e = [];
   const at = (s) => e.push(`${COMPONENTS}/${kind}.md: ${s}`);
   if (!b || typeof b !== 'object' || Array.isArray(b)) return [`${COMPONENTS}/${kind}.md: kb-facts is not a JSON object`];
@@ -213,6 +230,11 @@ function checkBlock(kind, b) {
     if (!list(p.aria, (x) => /^aria-[a-z]+(=[a-z0-9-]+)?$/.test(x) && ARIA.has(x.split('=')[0]))) at(`${name}: aria lists WAI-ARIA 1.2 attributes, each optionally =value`);
     if (!list(p.pseudo, (x) => /^:[a-z-]+(\([^)]*\))?$/.test(x) && PSEUDO.has(x.replace(/\(.*$/, '')))) at(`${name}: pseudo lists pseudo-classes MDN indexes`);
     if (!list(p.keys, (x) => KEY.test(x))) at(`${name}: keys are key names (Enter, Space, ArrowDown, Shift+Tab, Printable …)`);
+    if (!list(p.focus, (x) => FOCUS.includes(x)) || new Set(p.focus).size !== (p.focus || []).length) at(`${name}: focus lists ${FOCUS.join(', ')}, each once, preferred first ([] for none)`);
+    else if (p.focus.includes('active-descendant')) {
+      const role = p.role || implicitRole(p.element, roles), r = role && roles.roles[role];
+      if (!r || ![...r.requiredProps, ...r.props].includes('aria-activedescendant')) at(`${name}: focus active-descendant on role "${role}", which takes no aria-activedescendant in aria-query ${roles.version}`);
+    }
   }
   const parts = (Array.isArray(b.parts) ? b.parts : []).map((p) => p && p.part);
   if (new Set(parts).size !== parts.length) at('two parts share a name');

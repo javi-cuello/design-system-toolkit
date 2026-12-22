@@ -6,9 +6,9 @@ An accordion stacks headed sections whose content the person opens and closes in
 {
   "kind": "accordion",
   "parts": [
-    {"part": "heading", "element": "h2, h3, h4, h5, h6", "role": "heading", "name": ["content"], "aria": [], "pseudo": [], "keys": []},
-    {"part": "button", "element": "button", "role": "button", "name": ["content"], "aria": ["aria-expanded", "aria-controls", "aria-disabled"], "pseudo": [":hover", ":active", ":focus-visible", ":disabled"], "keys": ["Enter", "Space", "Tab", "Shift+Tab"]},
-    {"part": "panel", "element": null, "role": "region", "name": ["aria-labelledby"], "aria": ["aria-labelledby"], "pseudo": [], "keys": []}
+    {"part": "heading", "element": "h2, h3, h4, h5, h6", "role": "heading", "name": ["content"], "aria": [], "pseudo": [], "keys": [], "focus": []},
+    {"part": "button", "element": "button", "role": "button", "name": ["content"], "aria": ["aria-expanded", "aria-controls", "aria-disabled"], "pseudo": [":hover", ":active", ":focus-visible", ":disabled"], "keys": ["Enter", "Space", "Tab", "Shift+Tab"], "focus": ["self"]},
+    {"part": "panel", "element": null, "role": "region", "name": ["aria-labelledby"], "aria": ["aria-labelledby"], "pseudo": [], "keys": [], "focus": []}
   ],
   "sources": ["https://www.w3.org/WAI/ARIA/apg/patterns/accordion/", "https://www.w3.org/TR/html-aam-1.0/"]
 }

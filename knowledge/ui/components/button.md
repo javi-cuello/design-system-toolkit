@@ -6,7 +6,7 @@ A button does something here: submits, saves, opens a dialog, toggles, deletes. 
 {
   "kind": "button",
   "parts": [
-    {"part": "button", "element": "button", "role": "button", "name": ["content", "aria-labelledby", "aria-label"], "aria": ["aria-describedby", "aria-disabled", "aria-pressed", "aria-haspopup=menu", "aria-expanded"], "pseudo": [":hover", ":active", ":focus-visible", ":disabled"], "keys": ["Enter", "Space"]}
+    {"part": "button", "element": "button", "role": "button", "name": ["content", "aria-labelledby", "aria-label"], "aria": ["aria-describedby", "aria-disabled", "aria-pressed", "aria-haspopup=menu", "aria-expanded"], "pseudo": [":hover", ":active", ":focus-visible", ":disabled"], "keys": ["Enter", "Space"], "focus": ["self"]}
   ],
   "sources": ["https://www.w3.org/WAI/ARIA/apg/patterns/button/", "https://www.w3.org/WAI/ARIA/apg/patterns/menu-button/", "https://www.w3.org/TR/html-aam-1.0/"]
 }

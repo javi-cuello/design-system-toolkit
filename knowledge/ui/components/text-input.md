@@ -6,8 +6,8 @@ A text input takes one line of free text: a name, an email address, a reference,
 {
   "kind": "text-input",
   "parts": [
-    { "part": "text-input", "element": "input", "role": "textbox", "name": ["label", "aria-labelledby", "aria-label", "title"], "aria": ["aria-describedby", "aria-invalid=true"], "pseudo": [":hover", ":focus-visible", ":placeholder-shown", ":read-only", ":disabled", ":user-invalid"], "keys": [] },
-    { "part": "trailing-action", "element": "button[type=button]", "role": "button", "name": ["content", "aria-label", "aria-labelledby"], "aria": [], "pseudo": [":hover", ":focus-visible"], "keys": ["Enter", "Space"] }
+    { "part": "text-input", "element": "input", "role": "textbox", "name": ["label", "aria-labelledby", "aria-label", "title"], "aria": ["aria-describedby", "aria-invalid=true"], "pseudo": [":hover", ":focus-visible", ":placeholder-shown", ":read-only", ":disabled", ":user-invalid"], "keys": [], "focus": ["self"] },
+    { "part": "trailing-action", "element": "button[type=button]", "role": "button", "name": ["content", "aria-label", "aria-labelledby"], "aria": [], "pseudo": [":hover", ":focus-visible"], "keys": ["Enter", "Space"], "focus": ["self"] }
   ],
   "sources": ["https://www.w3.org/TR/html-aam-1.0/#el-input-text", "https://www.w3.org/TR/html-aam-1.0/#input-type-text-input-type-password-input-type-number-input-type-search-input-type-tel-input-type-email-input-type-url-and-textarea-elements-accessible-name-computation", "https://www.w3.org/WAI/ARIA/apg/patterns/button/", "https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Selectors/:user-invalid", "https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Selectors/:placeholder-shown", "https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Selectors/:read-only", "https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Selectors/:focus-visible"]
 }

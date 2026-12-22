@@ -6,10 +6,10 @@ A code snippet shows read-only code: inline in a sentence, as a single-line comm
 {
   "kind": "code-snippet",
   "parts": [
-    {"part": "inline", "element": "code", "role": "code", "name": [], "aria": [], "pseudo": [], "keys": []},
-    {"part": "block", "element": "pre", "role": "region", "name": ["aria-label", "aria-labelledby"], "aria": ["aria-label", "aria-labelledby"], "pseudo": [":focus-visible"], "keys": []},
-    {"part": "copy", "element": "button", "role": "button", "name": ["content", "aria-label"], "aria": ["aria-label"], "pseudo": [":hover", ":active", ":focus-visible", ":disabled"], "keys": ["Enter", "Space"]},
-    {"part": "status", "element": null, "role": "status", "name": [], "aria": [], "pseudo": [], "keys": []}
+    {"part": "inline", "element": "code", "role": "code", "name": [], "aria": [], "pseudo": [], "keys": [], "focus": []},
+    {"part": "block", "element": "pre", "role": "region", "name": ["aria-label", "aria-labelledby"], "aria": ["aria-label", "aria-labelledby"], "pseudo": [":focus-visible"], "keys": [], "focus": ["self"]},
+    {"part": "copy", "element": "button", "role": "button", "name": ["content", "aria-label"], "aria": ["aria-label"], "pseudo": [":hover", ":active", ":focus-visible", ":disabled"], "keys": ["Enter", "Space"], "focus": ["self"]},
+    {"part": "status", "element": null, "role": "status", "name": [], "aria": [], "pseudo": [], "keys": [], "focus": []}
   ],
   "sources": ["https://html.spec.whatwg.org/multipage/text-level-semantics.html#the-code-element", "https://html.spec.whatwg.org/multipage/grouping-content.html#the-pre-element", "https://www.w3.org/TR/wai-aria-1.2/#generic", "https://www.w3.org/TR/wai-aria-1.2/#region", "https://www.w3.org/TR/wai-aria-1.2/#status", "https://www.w3.org/TR/html-aam-1.0/"]
 }

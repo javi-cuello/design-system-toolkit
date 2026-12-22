@@ -6,8 +6,8 @@ A text area takes free text longer than one line: a description, a message, a re
 {
   "kind": "text-area",
   "parts": [
-    { "part": "text-area", "element": "textarea", "role": "textbox", "name": ["label", "aria-labelledby", "aria-label", "title"], "aria": ["aria-describedby", "aria-invalid=true"], "pseudo": [":hover", ":focus-visible", ":placeholder-shown", ":read-only", ":user-invalid"], "keys": [] },
-    { "part": "count-status", "element": null, "role": "status", "name": [], "aria": [], "pseudo": [], "keys": [] }
+    { "part": "text-area", "element": "textarea", "role": "textbox", "name": ["label", "aria-labelledby", "aria-label", "title"], "aria": ["aria-describedby", "aria-invalid=true"], "pseudo": [":hover", ":focus-visible", ":placeholder-shown", ":read-only", ":user-invalid"], "keys": [], "focus": ["self"] },
+    { "part": "count-status", "element": null, "role": "status", "name": [], "aria": [], "pseudo": [], "keys": [], "focus": [] }
   ],
   "sources": ["https://www.w3.org/TR/html-aam-1.0/#el-textarea", "https://www.w3.org/TR/html-aam-1.0/#input-type-text-input-type-password-input-type-number-input-type-search-input-type-tel-input-type-email-input-type-url-and-textarea-elements-accessible-name-computation", "https://www.w3.org/TR/wai-aria-1.2/#status", "https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Selectors/:user-invalid", "https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Selectors/:placeholder-shown", "https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Selectors/:read-only"]
 }

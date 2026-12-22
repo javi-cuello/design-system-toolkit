@@ -6,7 +6,7 @@ A badge is a short label for the state of an object, in a list, a table or a hea
 {
   "kind": "badge",
   "parts": [
-    {"part": "badge", "element": null, "role": "generic", "name": [], "aria": [], "pseudo": [], "keys": []}
+    {"part": "badge", "element": null, "role": "generic", "name": [], "aria": [], "pseudo": [], "keys": [], "focus": []}
   ],
   "sources": ["https://www.w3.org/TR/html-aam-1.0/"]
 }

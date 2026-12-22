@@ -6,8 +6,8 @@ A checkbox picks any number of options from a set, none included, or turns one s
 {
   "kind": "checkbox",
   "parts": [
-    {"part": "group", "element": "fieldset", "role": "group", "name": ["legend"], "aria": ["aria-describedby"], "pseudo": [], "keys": []},
-    {"part": "checkbox", "element": "input[type=checkbox]", "role": "checkbox", "name": ["label"], "aria": ["aria-describedby"], "pseudo": [":checked", ":indeterminate", ":focus-visible", ":user-invalid", ":disabled"], "keys": ["Space"]}
+    {"part": "group", "element": "fieldset", "role": "group", "name": ["legend"], "aria": ["aria-describedby"], "pseudo": [], "keys": [], "focus": []},
+    {"part": "checkbox", "element": "input[type=checkbox]", "role": "checkbox", "name": ["label"], "aria": ["aria-describedby"], "pseudo": [":checked", ":indeterminate", ":focus-visible", ":user-invalid", ":disabled"], "keys": ["Space"], "focus": ["self"]}
   ],
   "sources": ["https://www.w3.org/WAI/ARIA/apg/patterns/checkbox/", "https://www.w3.org/TR/html-aam-1.0/", "https://developer.mozilla.org/en-US/docs/Web/CSS/:indeterminate", "https://developer.mozilla.org/en-US/docs/Web/CSS/:user-invalid"]
 }

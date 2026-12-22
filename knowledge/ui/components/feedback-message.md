@@ -6,9 +6,9 @@ A feedback message is the short line on one form field that says what is wrong w
 {
   "kind": "feedback-message",
   "parts": [
-    { "part": "control", "element": ":is(input, select, textarea)", "role": null, "name": ["label", "aria-labelledby", "aria-label"], "aria": ["aria-invalid=true", "aria-describedby"], "pseudo": [":user-invalid"], "keys": [] },
-    { "part": "feedback-message", "element": "p", "role": null, "name": [], "aria": [], "pseudo": [], "keys": [] },
-    { "part": "icon", "element": "svg", "role": null, "name": [], "aria": ["aria-hidden=true"], "pseudo": [], "keys": [] }
+    { "part": "control", "element": ":is(input, select, textarea)", "role": null, "name": ["label", "aria-labelledby", "aria-label"], "aria": ["aria-invalid=true", "aria-describedby"], "pseudo": [":user-invalid"], "keys": [], "focus": ["self"] },
+    { "part": "feedback-message", "element": "p", "role": null, "name": [], "aria": [], "pseudo": [], "keys": [], "focus": [] },
+    { "part": "icon", "element": "svg", "role": null, "name": [], "aria": ["aria-hidden=true"], "pseudo": [], "keys": [], "focus": [] }
   ],
   "sources": ["https://www.w3.org/TR/wai-aria-1.2/", "https://www.w3.org/TR/html-aam-1.0/", "https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Selectors/:user-invalid"]
 }

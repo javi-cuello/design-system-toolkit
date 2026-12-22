@@ -6,10 +6,10 @@ A file upload is the control a person picks files with: the native file input, t
 {
   "kind": "file-upload",
   "parts": [
-    { "part": "file-input", "element": "input[type=file]", "role": null, "name": ["label", "aria-labelledby", "aria-label"], "aria": ["aria-describedby", "aria-invalid=true"], "pseudo": [":hover", ":focus-visible", ":disabled", ":user-invalid"], "keys": [] },
-    { "part": "trigger", "element": "button[type=button]", "role": "button", "name": ["aria-labelledby", "content"], "aria": ["aria-describedby"], "pseudo": [":hover", ":focus-visible", ":disabled"], "keys": ["Enter", "Space"] },
-    { "part": "drop-zone", "element": "div", "role": null, "name": [], "aria": [], "pseudo": [], "keys": [] },
-    { "part": "status", "element": null, "role": "status", "name": [], "aria": [], "pseudo": [], "keys": [] }
+    { "part": "file-input", "element": "input[type=file]", "role": null, "name": ["label", "aria-labelledby", "aria-label"], "aria": ["aria-describedby", "aria-invalid=true"], "pseudo": [":hover", ":focus-visible", ":disabled", ":user-invalid"], "keys": [], "focus": ["self"] },
+    { "part": "trigger", "element": "button[type=button]", "role": "button", "name": ["aria-labelledby", "content"], "aria": ["aria-describedby"], "pseudo": [":hover", ":focus-visible", ":disabled"], "keys": ["Enter", "Space"], "focus": ["self"] },
+    { "part": "drop-zone", "element": "div", "role": null, "name": [], "aria": [], "pseudo": [], "keys": [], "focus": [] },
+    { "part": "status", "element": null, "role": "status", "name": [], "aria": [], "pseudo": [], "keys": [], "focus": [] }
   ],
   "sources": ["https://www.w3.org/TR/html-aam-1.0/#el-input-file", "https://www.w3.org/TR/html-aria/#el-input-file", "https://html.spec.whatwg.org/multipage/input.html#file-upload-state-(type=file)", "https://www.w3.org/WAI/WCAG22/Understanding/dragging-movements.html", "https://www.w3.org/WAI/ARIA/apg/patterns/button/", "https://www.w3.org/TR/wai-aria-1.2/#status"]
 }

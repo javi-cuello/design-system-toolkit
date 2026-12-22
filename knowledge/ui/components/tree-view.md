@@ -6,9 +6,9 @@ A tree view shows a hierarchy of items whose parents open and close in place: fi
 {
   "kind": "tree-view",
   "parts": [
-    { "part": "tree", "element": "ul", "role": "tree", "name": ["aria-labelledby", "aria-label"], "aria": ["aria-multiselectable", "aria-activedescendant", "aria-describedby"], "pseudo": [":focus-within"], "keys": ["ArrowUp", "ArrowDown", "Home", "End", "Printable"] },
-    { "part": "item", "element": "li", "role": "treeitem", "name": ["content", "aria-labelledby", "aria-label"], "aria": ["aria-expanded", "aria-selected", "aria-checked", "aria-current", "aria-disabled", "aria-level", "aria-setsize", "aria-posinset", "aria-describedby"], "pseudo": [":hover", ":focus-visible"], "keys": ["ArrowRight", "ArrowLeft", "Enter", "Space"] },
-    { "part": "group", "element": "ul", "role": "group", "name": ["aria-labelledby"], "aria": [], "pseudo": [], "keys": [] }
+    { "part": "tree", "element": "ul", "role": "tree", "name": ["aria-labelledby", "aria-label"], "aria": ["aria-multiselectable", "aria-activedescendant", "aria-describedby"], "pseudo": [":focus-within"], "keys": ["ArrowUp", "ArrowDown", "Home", "End", "Printable"], "focus": ["roving", "active-descendant"] },
+    { "part": "item", "element": "li", "role": "treeitem", "name": ["content", "aria-labelledby", "aria-label"], "aria": ["aria-expanded", "aria-selected", "aria-checked", "aria-current", "aria-disabled", "aria-level", "aria-setsize", "aria-posinset", "aria-describedby"], "pseudo": [":hover", ":focus-visible"], "keys": ["ArrowRight", "ArrowLeft", "Enter", "Space"], "focus": ["roving"] },
+    { "part": "group", "element": "ul", "role": "group", "name": ["aria-labelledby"], "aria": [], "pseudo": [], "keys": [], "focus": [] }
   ],
   "sources": ["https://www.w3.org/WAI/ARIA/apg/patterns/treeview/", "https://www.w3.org/TR/wai-aria-1.2/#tree", "https://www.w3.org/TR/wai-aria-1.2/#treeitem", "https://www.w3.org/TR/wai-aria-1.2/#group", "https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Selectors/:focus-visible"]
 }

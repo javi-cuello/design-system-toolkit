@@ -6,10 +6,10 @@ An inline edit shows a value as text, and turns it into a field in the same plac
 {
   "kind": "inline-edit",
   "parts": [
-    { "part": "trigger", "element": "button[type=button]", "role": "button", "name": ["aria-label", "aria-labelledby", "content"], "aria": ["aria-describedby"], "pseudo": [":hover", ":focus-visible", ":disabled"], "keys": ["Enter", "Space"] },
-    { "part": "input", "element": "input[type=text]", "role": "textbox", "name": ["label", "aria-labelledby", "aria-label"], "aria": ["aria-invalid", "aria-describedby"], "pseudo": [":focus-visible", ":invalid"], "keys": ["Enter", "Escape"] },
-    { "part": "save", "element": "button[type=submit]", "role": "button", "name": ["aria-label", "content"], "aria": [], "pseudo": [":hover", ":focus-visible"], "keys": ["Enter", "Space"] },
-    { "part": "cancel", "element": "button[type=button]", "role": "button", "name": ["aria-label", "content"], "aria": [], "pseudo": [":hover", ":focus-visible"], "keys": ["Enter", "Space"] }
+    { "part": "trigger", "element": "button[type=button]", "role": "button", "name": ["aria-label", "aria-labelledby", "content"], "aria": ["aria-describedby"], "pseudo": [":hover", ":focus-visible", ":disabled"], "keys": ["Enter", "Space"], "focus": ["self"] },
+    { "part": "input", "element": "input[type=text]", "role": "textbox", "name": ["label", "aria-labelledby", "aria-label"], "aria": ["aria-invalid", "aria-describedby"], "pseudo": [":focus-visible", ":invalid"], "keys": ["Enter", "Escape"], "focus": ["self"] },
+    { "part": "save", "element": "button[type=submit]", "role": "button", "name": ["aria-label", "content"], "aria": [], "pseudo": [":hover", ":focus-visible"], "keys": ["Enter", "Space"], "focus": ["self"] },
+    { "part": "cancel", "element": "button[type=button]", "role": "button", "name": ["aria-label", "content"], "aria": [], "pseudo": [":hover", ":focus-visible"], "keys": ["Enter", "Space"], "focus": ["self"] }
   ],
   "sources": ["https://www.w3.org/TR/html-aam-1.0/", "https://www.w3.org/WAI/ARIA/apg/patterns/button/", "https://www.w3.org/TR/wai-aria-1.2/", "https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Selectors/:focus-visible"]
 }

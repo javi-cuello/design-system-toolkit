@@ -6,12 +6,12 @@ A card is a container for a few related pieces of content about one subject: an 
 {
   "kind": "card",
   "parts": [
-    {"part": "card", "element": null, "role": "generic", "name": [], "aria": [], "pseudo": [":has(a:hover)", ":has(a:focus-visible)", ":has(input:checked)"], "keys": []},
-    {"part": "list", "element": "ul", "role": "list", "name": [], "aria": [], "pseudo": [], "keys": []},
-    {"part": "item", "element": "li", "role": "listitem", "name": [], "aria": [], "pseudo": [], "keys": []},
-    {"part": "region", "element": "section", "role": "region", "name": ["aria-labelledby"], "aria": ["aria-labelledby"], "pseudo": [], "keys": []},
-    {"part": "heading", "element": "h2, h3, h4, h5, h6", "role": "heading", "name": ["content"], "aria": [], "pseudo": [], "keys": []},
-    {"part": "link", "element": "a[href]", "role": "link", "name": ["content"], "aria": [], "pseudo": [":hover", ":focus-visible"], "keys": []}
+    {"part": "card", "element": null, "role": "generic", "name": [], "aria": [], "pseudo": [":has(a:hover)", ":has(a:focus-visible)", ":has(input:checked)"], "keys": [], "focus": []},
+    {"part": "list", "element": "ul", "role": "list", "name": [], "aria": [], "pseudo": [], "keys": [], "focus": []},
+    {"part": "item", "element": "li", "role": "listitem", "name": [], "aria": [], "pseudo": [], "keys": [], "focus": []},
+    {"part": "region", "element": "section", "role": "region", "name": ["aria-labelledby"], "aria": ["aria-labelledby"], "pseudo": [], "keys": [], "focus": []},
+    {"part": "heading", "element": "h2, h3, h4, h5, h6", "role": "heading", "name": ["content"], "aria": [], "pseudo": [], "keys": [], "focus": []},
+    {"part": "link", "element": "a[href]", "role": "link", "name": ["content"], "aria": [], "pseudo": [":hover", ":focus-visible"], "keys": [], "focus": ["self"]}
   ],
   "sources": ["https://www.w3.org/TR/html-aam-1.0/", "https://html.spec.whatwg.org/multipage/text-level-semantics.html#the-a-element"]
 }

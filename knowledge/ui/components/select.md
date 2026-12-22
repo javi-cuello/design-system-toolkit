@@ -6,9 +6,9 @@ A select is a closed field that opens a list for one choice from more options th
 {
   "kind": "select",
   "parts": [
-    {"part": "select", "element": "select", "role": "combobox", "name": ["label", "aria-labelledby", "aria-label"], "aria": ["aria-invalid", "aria-describedby"], "pseudo": [":hover", ":active", ":focus-visible", ":disabled", ":user-invalid", ":open"], "keys": ["Enter", "Space", "ArrowDown", "Alt+ArrowDown", "ArrowUp", "Home", "End", "Printable", "Tab", "Escape", "Alt+ArrowUp", "PageUp", "PageDown"]},
-    {"part": "option", "element": "option", "role": "option", "name": ["content"], "aria": [], "pseudo": [], "keys": []},
-    {"part": "optgroup", "element": "optgroup", "role": "group", "name": ["label"], "aria": [], "pseudo": [], "keys": []}
+    {"part": "select", "element": "select", "role": "combobox", "name": ["label", "aria-labelledby", "aria-label"], "aria": ["aria-invalid", "aria-describedby"], "pseudo": [":hover", ":active", ":focus-visible", ":disabled", ":user-invalid", ":open"], "keys": ["Enter", "Space", "ArrowDown", "Alt+ArrowDown", "ArrowUp", "Home", "End", "Printable", "Tab", "Escape", "Alt+ArrowUp", "PageUp", "PageDown"], "focus": ["self"]},
+    {"part": "option", "element": "option", "role": "option", "name": ["content"], "aria": [], "pseudo": [], "keys": [], "focus": []},
+    {"part": "optgroup", "element": "optgroup", "role": "group", "name": ["label"], "aria": [], "pseudo": [], "keys": [], "focus": []}
   ],
   "sources": ["https://www.w3.org/WAI/ARIA/apg/patterns/combobox/", "https://www.w3.org/WAI/ARIA/apg/patterns/combobox/examples/combobox-select-only/", "https://www.w3.org/TR/html-aam-1.0/", "https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Selectors/:open", "https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Selectors/:user-invalid"]
 }

@@ -6,9 +6,9 @@ A toast is a brief message that appears over the page, in one corner, about some
 {
   "kind": "toast",
   "parts": [
-    { "part": "region", "element": null, "role": "status", "name": [], "aria": [], "pseudo": [], "keys": [] },
-    { "part": "action", "element": "button", "role": "button", "name": ["content"], "aria": [], "pseudo": [":focus-visible"], "keys": ["Enter", "Space"] },
-    { "part": "close", "element": "button", "role": "button", "name": ["aria-label", "aria-labelledby"], "aria": [], "pseudo": [":focus-visible"], "keys": ["Enter", "Space"] }
+    { "part": "region", "element": null, "role": "status", "name": [], "aria": [], "pseudo": [], "keys": [], "focus": [] },
+    { "part": "action", "element": "button", "role": "button", "name": ["content"], "aria": [], "pseudo": [":focus-visible"], "keys": ["Enter", "Space"], "focus": ["self"] },
+    { "part": "close", "element": "button", "role": "button", "name": ["aria-label", "aria-labelledby"], "aria": [], "pseudo": [":focus-visible"], "keys": ["Enter", "Space"], "focus": ["self"] }
   ],
   "sources": ["https://www.w3.org/TR/wai-aria-1.2/#status", "https://www.w3.org/WAI/ARIA/apg/patterns/button/", "https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Selectors/:focus-visible"]
 }

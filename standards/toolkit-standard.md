@@ -1,6 +1,6 @@
 # Toolkit standard — the root every other standard defers to
 
-**Version 2.122.0** — history in [`changelog/toolkit-standard.md`](changelog/toolkit-standard.md).
+**Version 2.123.0** — history in [`changelog/toolkit-standard.md`](changelog/toolkit-standard.md).
 
 What holds for everything the toolkit contains, whatever kind of thing it is: how a rule is admitted, enforced, tested, changed and retired (§C), and how the parts hold together as one system (§D). Anything common to two standards belongs here and nowhere else.
 
@@ -873,7 +873,7 @@ A weight drops a level for a source not checked, a study on other users or anoth
 
 **Asked what the knowledge base says, an agent answers from its pages alone.** Every point names the page and section it came from, with the item's weight; nothing is added from the agent's own judgement; where the pages are silent or the item is `weak`, the answer says so rather than filling the gap. A suggestion of the agent's own is given only when asked, labelled as its own, and kept apart from what the pages say.
 
-**What a tool reads from the knowledge base, a page holds in one fixed shape.** Each page in `knowledge/ui/components/` holds one fenced `kb-facts` block: the component's parts, each with its native element, ARIA role, name sources, ARIA states, pseudo-classes and keys, and the primary sources they come from. Every weighted item on the two accessibility pages ends in an id, `<!-- id: <page>.<section>.<n> -->`, frozen once written: a new item takes its section's next number, and a removed item's number is never reused. A new component page or accessibility item comes with its block or id. A tool reads these through `tools/shared/kb-facts.mjs` alone, never from the prose. The block's roles, ARIA attributes and pseudo-classes come from closed lists read from WAI-ARIA 1.2 and MDN (`tools/shared/kb-facts-vocab.json`).
+**What a tool reads from the knowledge base, a page holds in one fixed shape.** Each page in `knowledge/ui/components/` holds one fenced `kb-facts` block: the component's parts, each with its native element, ARIA role, name sources, ARIA states and properties, pseudo-classes, keys and how it takes focus, and the primary sources they come from. Every weighted item on the two accessibility pages ends in an id, `<!-- id: <page>.<section>.<n> -->`, frozen once written: a new item takes its section's next number, and a removed item's number is never reused. A new component page or accessibility item comes with its block or id. A tool reads these through `tools/shared/kb-facts.mjs` alone, never from the prose. The block's roles, ARIA attributes and pseudo-classes come from closed lists read from WAI-ARIA 1.2 and MDN (`tools/shared/kb-facts-vocab.json`).
 
 *Why:* a check that keeps its own copy of a component's roles and keys drifts from the page that owns them, so the facts sit on that page in a shape one parser reads (§D 1). Design guidance for whole interfaces outgrew both homes on its first day: as candidates in a standard it read as twelve rules and a list, and inside one skill it was unreachable from every other and broke the skill's one job. Guidance that two standards and several skills draw on needs one owner of its own (§D 1).
 

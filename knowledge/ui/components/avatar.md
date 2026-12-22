@@ -6,9 +6,9 @@ An avatar is a small image standing for a person or an entity: a photo, their in
 {
   "kind": "avatar",
   "parts": [
-    { "part": "avatar", "element": "img", "role": "img", "name": ["alt", "aria-label"], "aria": ["aria-hidden"], "pseudo": [], "keys": [] },
-    { "part": "avatar group", "element": "ul", "role": "list", "name": ["aria-label", "aria-labelledby"], "aria": [], "pseudo": [], "keys": [] },
-    { "part": "overflow indicator", "element": "button", "role": "button", "name": ["content", "aria-label"], "aria": ["aria-haspopup", "aria-expanded"], "pseudo": [":hover", ":active", ":focus-visible"], "keys": ["Enter", "Space"] }
+    { "part": "avatar", "element": "img", "role": "img", "name": ["alt", "aria-label"], "aria": ["aria-hidden"], "pseudo": [], "keys": [], "focus": [] },
+    { "part": "avatar group", "element": "ul", "role": "list", "name": ["aria-label", "aria-labelledby"], "aria": [], "pseudo": [], "keys": [], "focus": [] },
+    { "part": "overflow indicator", "element": "button", "role": "button", "name": ["content", "aria-label"], "aria": ["aria-haspopup", "aria-expanded"], "pseudo": [":hover", ":active", ":focus-visible"], "keys": ["Enter", "Space"], "focus": ["self"] }
   ],
   "sources": ["https://html.spec.whatwg.org/multipage/images.html#alt", "https://www.w3.org/TR/wai-aria-1.2/#img", "https://www.w3.org/TR/wai-aria-1.2/#list", "https://www.w3.org/WAI/ARIA/apg/patterns/button/", "https://www.w3.org/WAI/tutorials/images/decorative/"]
 }

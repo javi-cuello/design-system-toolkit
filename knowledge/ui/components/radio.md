@@ -6,8 +6,8 @@ A radio button picks exactly one option from a small set shown in full, saved wi
 {
   "kind": "radio",
   "parts": [
-    { "part": "group", "element": "fieldset", "role": "group", "name": ["legend"], "aria": ["aria-describedby"], "pseudo": [":disabled"], "keys": [] },
-    { "part": "radio", "element": "input[type=radio]", "role": "radio", "name": ["label"], "aria": ["aria-invalid", "aria-describedby"], "pseudo": [":checked", ":hover", ":active", ":focus-visible", ":disabled", ":user-invalid"], "keys": ["Tab", "Shift+Tab", "Space", "ArrowDown", "ArrowRight", "ArrowUp", "ArrowLeft"] }
+    { "part": "group", "element": "fieldset", "role": "group", "name": ["legend"], "aria": ["aria-describedby"], "pseudo": [":disabled"], "keys": [], "focus": [] },
+    { "part": "radio", "element": "input[type=radio]", "role": "radio", "name": ["label"], "aria": ["aria-invalid", "aria-describedby"], "pseudo": [":checked", ":hover", ":active", ":focus-visible", ":disabled", ":user-invalid"], "keys": ["Tab", "Shift+Tab", "Space", "ArrowDown", "ArrowRight", "ArrowUp", "ArrowLeft"], "focus": ["roving"] }
   ],
   "sources": ["https://www.w3.org/WAI/ARIA/apg/patterns/radio/", "https://www.w3.org/TR/html-aam-1.0/", "https://www.w3.org/TR/wai-aria-1.2/", "https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Selectors/:user-invalid"]
 }

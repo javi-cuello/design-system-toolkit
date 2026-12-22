@@ -6,11 +6,11 @@ A list is a vertical stack of like items, read or acted on one at a time: Primer
 {
   "kind": "list",
   "parts": [
-    { "part": "list", "element": "ul", "role": "list", "name": ["aria-labelledby", "aria-label"], "aria": ["aria-describedby"], "pseudo": [], "keys": [] },
-    { "part": "item", "element": "li", "role": "listitem", "name": [], "aria": [], "pseudo": [], "keys": [] },
-    { "part": "item-action", "element": "button", "role": "button", "name": ["content", "aria-labelledby", "aria-label"], "aria": ["aria-describedby", "aria-disabled", "aria-current"], "pseudo": [":hover", ":active", ":focus-visible", ":disabled"], "keys": ["Enter", "Space"] },
-    { "part": "item-link", "element": "a[href]", "role": "link", "name": ["content", "aria-labelledby", "aria-label"], "aria": ["aria-describedby", "aria-current"], "pseudo": [":hover", ":active", ":focus-visible"], "keys": ["Enter"] },
-    { "part": "trailing-action", "element": "button", "role": "button", "name": ["aria-labelledby", "aria-label"], "aria": ["aria-haspopup=menu", "aria-expanded"], "pseudo": [":hover", ":active", ":focus-visible"], "keys": ["Enter", "Space"] }
+    { "part": "list", "element": "ul", "role": "list", "name": ["aria-labelledby", "aria-label"], "aria": ["aria-describedby"], "pseudo": [], "keys": [], "focus": [] },
+    { "part": "item", "element": "li", "role": "listitem", "name": [], "aria": [], "pseudo": [], "keys": [], "focus": [] },
+    { "part": "item-action", "element": "button", "role": "button", "name": ["content", "aria-labelledby", "aria-label"], "aria": ["aria-describedby", "aria-disabled", "aria-current"], "pseudo": [":hover", ":active", ":focus-visible", ":disabled"], "keys": ["Enter", "Space"], "focus": ["self"] },
+    { "part": "item-link", "element": "a[href]", "role": "link", "name": ["content", "aria-labelledby", "aria-label"], "aria": ["aria-describedby", "aria-current"], "pseudo": [":hover", ":active", ":focus-visible"], "keys": ["Enter"], "focus": ["self"] },
+    { "part": "trailing-action", "element": "button", "role": "button", "name": ["aria-labelledby", "aria-label"], "aria": ["aria-haspopup=menu", "aria-expanded"], "pseudo": [":hover", ":active", ":focus-visible"], "keys": ["Enter", "Space"], "focus": ["self"] }
   ],
   "sources": ["https://html.spec.whatwg.org/multipage/grouping-content.html#the-ul-element", "https://www.w3.org/TR/wai-aria-1.2/#list", "https://www.w3.org/TR/wai-aria-1.2/#listitem", "https://www.w3.org/TR/html-aam-1.0/", "https://www.w3.org/WAI/ARIA/apg/patterns/listbox/", "https://www.w3.org/WAI/ARIA/apg/patterns/grid/", "https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Selectors/:focus-visible"]
 }

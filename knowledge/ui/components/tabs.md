@@ -6,11 +6,11 @@ Tabs switch between views of one context without leaving it: a row of labels ove
 {
   "kind": "tabs",
   "parts": [
-    {"part": "tablist", "element": null, "role": "tablist", "name": ["aria-labelledby", "aria-label"], "aria": ["aria-orientation"], "pseudo": [], "keys": []},
-    {"part": "tab", "element": "button", "role": "tab", "name": ["content"], "aria": ["aria-selected", "aria-controls"], "pseudo": [":hover", ":active", ":focus-visible", ":disabled"], "keys": ["Tab", "ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End", "Enter", "Space"]},
-    {"part": "tabpanel", "element": null, "role": "tabpanel", "name": ["aria-labelledby"], "aria": [], "pseudo": [], "keys": []},
-    {"part": "nav", "element": "nav", "role": "navigation", "name": [], "aria": [], "pseudo": [], "keys": []},
-    {"part": "link-tab", "element": "a[href]", "role": "link", "name": ["content"], "aria": ["aria-current=page"], "pseudo": [":hover", ":active", ":focus-visible"], "keys": ["Enter"]}
+    {"part": "tablist", "element": null, "role": "tablist", "name": ["aria-labelledby", "aria-label"], "aria": ["aria-orientation"], "pseudo": [], "keys": [], "focus": ["roving"]},
+    {"part": "tab", "element": "button", "role": "tab", "name": ["content"], "aria": ["aria-selected", "aria-controls"], "pseudo": [":hover", ":active", ":focus-visible", ":disabled"], "keys": ["Tab", "ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End", "Enter", "Space"], "focus": ["roving"]},
+    {"part": "tabpanel", "element": null, "role": "tabpanel", "name": ["aria-labelledby"], "aria": [], "pseudo": [], "keys": [], "focus": []},
+    {"part": "nav", "element": "nav", "role": "navigation", "name": [], "aria": [], "pseudo": [], "keys": [], "focus": []},
+    {"part": "link-tab", "element": "a[href]", "role": "link", "name": ["content"], "aria": ["aria-current=page"], "pseudo": [":hover", ":active", ":focus-visible"], "keys": ["Enter"], "focus": ["self"]}
   ],
   "sources": ["https://www.w3.org/WAI/ARIA/apg/patterns/tabs/", "https://www.w3.org/WAI/ARIA/apg/patterns/link/", "https://www.w3.org/TR/wai-aria-1.2/#tab", "https://www.w3.org/TR/wai-aria-1.2/#tablist", "https://www.w3.org/TR/wai-aria-1.2/#tabpanel", "https://www.w3.org/TR/html-aam-1.0/#el-nav", "https://www.w3.org/TR/html-aam-1.0/#el-a", "https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Selectors/:focus-visible"]
 }

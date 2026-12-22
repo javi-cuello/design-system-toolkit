@@ -6,10 +6,10 @@ A search input is the one-line field a person types a query into, to search a si
 {
   "kind": "search-input",
   "parts": [
-    { "part": "landmark", "element": "search", "role": "search", "name": ["aria-labelledby", "aria-label"], "aria": [], "pseudo": [], "keys": [] },
-    { "part": "input", "element": "input[type=search]", "role": "searchbox", "name": ["label", "aria-labelledby", "aria-label"], "aria": [], "pseudo": [":hover", ":focus-visible", ":placeholder-shown"], "keys": ["Escape", "Enter"] },
-    { "part": "clear", "element": "button[type=button]", "role": "button", "name": ["aria-label", "content"], "aria": [], "pseudo": [], "keys": ["Enter", "Space"] },
-    { "part": "submit", "element": "button[type=submit]", "role": "button", "name": ["content", "aria-label"], "aria": [], "pseudo": [], "keys": ["Enter", "Space"] }
+    { "part": "landmark", "element": "search", "role": "search", "name": ["aria-labelledby", "aria-label"], "aria": [], "pseudo": [], "keys": [], "focus": [] },
+    { "part": "input", "element": "input[type=search]", "role": "searchbox", "name": ["label", "aria-labelledby", "aria-label"], "aria": [], "pseudo": [":hover", ":focus-visible", ":placeholder-shown"], "keys": ["Escape", "Enter"], "focus": ["self"] },
+    { "part": "clear", "element": "button[type=button]", "role": "button", "name": ["aria-label", "content"], "aria": [], "pseudo": [], "keys": ["Enter", "Space"], "focus": ["self"] },
+    { "part": "submit", "element": "button[type=submit]", "role": "button", "name": ["content", "aria-label"], "aria": [], "pseudo": [], "keys": ["Enter", "Space"], "focus": ["self"] }
   ],
   "sources": ["https://www.w3.org/TR/html-aam-1.0/", "https://www.w3.org/WAI/ARIA/apg/patterns/landmarks/examples/search.html", "https://www.w3.org/WAI/ARIA/apg/patterns/button/", "https://www.w3.org/TR/wai-aria-1.2/", "https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Selectors/:placeholder-shown"]
 }

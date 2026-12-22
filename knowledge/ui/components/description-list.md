@@ -6,13 +6,13 @@ A description list shows facts about one thing as pairs: a key, such as "Status"
 {
   "kind": "description-list",
   "parts": [
-    {"part": "list", "element": "dl", "role": "list", "name": ["aria-labelledby", "aria-label"], "aria": ["aria-labelledby", "aria-label"], "pseudo": [], "keys": []},
-    {"part": "row", "element": "div", "role": "generic", "name": [], "aria": [], "pseudo": [], "keys": []},
-    {"part": "key", "element": "dt", "role": "term", "name": [], "aria": [], "pseudo": [], "keys": []},
-    {"part": "value", "element": "dd", "role": "definition", "name": [], "aria": [], "pseudo": [], "keys": []},
-    {"part": "heading", "element": "h2, h3, h4, h5, h6", "role": "heading", "name": ["content"], "aria": [], "pseudo": [], "keys": []},
-    {"part": "help", "element": "button", "role": "button", "name": ["content", "aria-labelledby"], "aria": ["aria-expanded"], "pseudo": [":hover", ":focus-visible"], "keys": ["Enter", "Space"]},
-    {"part": "action", "element": "a", "role": "link", "name": ["content"], "aria": [], "pseudo": [":hover", ":focus-visible"], "keys": ["Enter"]}
+    {"part": "list", "element": "dl", "role": "list", "name": ["aria-labelledby", "aria-label"], "aria": ["aria-labelledby", "aria-label"], "pseudo": [], "keys": [], "focus": []},
+    {"part": "row", "element": "div", "role": "generic", "name": [], "aria": [], "pseudo": [], "keys": [], "focus": []},
+    {"part": "key", "element": "dt", "role": "term", "name": [], "aria": [], "pseudo": [], "keys": [], "focus": []},
+    {"part": "value", "element": "dd", "role": "definition", "name": [], "aria": [], "pseudo": [], "keys": [], "focus": []},
+    {"part": "heading", "element": "h2, h3, h4, h5, h6", "role": "heading", "name": ["content"], "aria": [], "pseudo": [], "keys": [], "focus": []},
+    {"part": "help", "element": "button", "role": "button", "name": ["content", "aria-labelledby"], "aria": ["aria-expanded"], "pseudo": [":hover", ":focus-visible"], "keys": ["Enter", "Space"], "focus": ["self"]},
+    {"part": "action", "element": "a", "role": "link", "name": ["content"], "aria": [], "pseudo": [":hover", ":focus-visible"], "keys": ["Enter"], "focus": ["self"]}
   ],
   "sources": ["https://www.w3.org/TR/html-aam-1.0/#el-dl", "https://html.spec.whatwg.org/multipage/grouping-content.html#the-dl-element"]
 }

@@ -6,9 +6,9 @@ An alert is a message with a severity, shown in the page: a banner about the who
 {
   "kind": "alert",
   "parts": [
-    {"part": "alert", "element": "section", "role": "region", "name": ["aria-labelledby"], "aria": ["aria-labelledby"], "pseudo": [], "keys": []},
-    {"part": "live alert", "element": null, "role": "alert", "name": [], "aria": [], "pseudo": [], "keys": []},
-    {"part": "live status", "element": null, "role": "status", "name": [], "aria": [], "pseudo": [], "keys": []}
+    {"part": "alert", "element": "section", "role": "region", "name": ["aria-labelledby"], "aria": ["aria-labelledby"], "pseudo": [], "keys": [], "focus": []},
+    {"part": "live alert", "element": null, "role": "alert", "name": [], "aria": [], "pseudo": [], "keys": [], "focus": []},
+    {"part": "live status", "element": null, "role": "status", "name": [], "aria": [], "pseudo": [], "keys": [], "focus": []}
   ],
   "sources": ["https://www.w3.org/WAI/ARIA/apg/patterns/alert/", "https://www.w3.org/TR/html-aam-1.0/"]
 }

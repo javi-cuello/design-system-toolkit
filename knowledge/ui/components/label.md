@@ -6,10 +6,10 @@ A label names a form field: the words above a text field or select, or beside a 
 {
   "kind": "label",
   "parts": [
-    { "part": "label", "element": "label", "role": null, "name": [], "aria": [], "pseudo": [], "keys": [] },
-    { "part": "control", "element": ":is(input, select, textarea)", "role": null, "name": ["label", "aria-labelledby", "aria-label", "title"], "aria": ["aria-describedby"], "pseudo": [":disabled"], "keys": [] },
-    { "part": "required mark", "element": "span", "role": null, "name": [], "aria": ["aria-hidden=true"], "pseudo": [], "keys": [] },
-    { "part": "hint", "element": "[id]", "role": null, "name": [], "aria": [], "pseudo": [], "keys": [] }
+    { "part": "label", "element": "label", "role": null, "name": [], "aria": [], "pseudo": [], "keys": [], "focus": [] },
+    { "part": "control", "element": ":is(input, select, textarea)", "role": null, "name": ["label", "aria-labelledby", "aria-label", "title"], "aria": ["aria-describedby"], "pseudo": [":disabled"], "keys": [], "focus": ["self"] },
+    { "part": "required mark", "element": "span", "role": null, "name": [], "aria": ["aria-hidden=true"], "pseudo": [], "keys": [], "focus": [] },
+    { "part": "hint", "element": "[id]", "role": null, "name": [], "aria": [], "pseudo": [], "keys": [], "focus": [] }
   ],
   "sources": ["https://www.w3.org/TR/html-aam-1.0/", "https://www.w3.org/TR/wai-aria-1.2/", "https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Selectors/:disabled"]
 }
