@@ -158,6 +158,19 @@ const { aliasOf, maskHeld } = (await import('node:module')).createRequire(import
       ok('inTime: under a minute left takes no fresh base reading, and a kept one is still used', /too little/.test(late.error || '') && again.kept && again.now.panel.sameSet.join() === 'a', JSON.stringify([late, again]));
     } finally { fs.rmSync(process.env.TOOLKIT_READING_GATE_CACHE, { recursive: true, force: true }); if (was === undefined) delete process.env.TOOLKIT_READING_GATE_CACHE; else process.env.TOOLKIT_READING_GATE_CACHE = was; }
   }
+  { // (readOutside itself, over an eval that breaks one component and then hangs: its round dying too drops nothing said)
+    const { readOutside } = await import('./reading-gate.mjs');
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cut-round-')), led = path.join(dir, 'rounds.jsonl'), ev = path.join(dir, 'eval.mjs');
+    try {
+      fs.writeFileSync(led, '');
+      const taken = async (said) => { fs.writeFileSync(ev, `if (process.argv.includes('--round')) process.exit(2);\nconsole.log(${JSON.stringify(said)});\nsetTimeout(() => {}, 60000);\n`); return readOutside(ev, dir, 'lib', led, { left: () => 2500, budget: '2 s' }); };
+      const r = await taken('b: not read — it threw'), q = await taken('b: 2 props');
+      const judged = r.now ? outsideFalls('lib', last, r.now) : { lines: [r.error] };
+      ok('readOutside: a leg stopped for its time whose round dies too is red for what broke on it', !!r.now && !r.whole && judged.failed && judged.broken, JSON.stringify([r, judged.lines]));
+      ok('…and with nothing broken it is an error to say, as before', /broke/.test(q.error || '') && !q.now, JSON.stringify(q));
+    } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+    ok('…and the base\'s reading there is asked for its minute only when taken fresh (inTime, inside readKept)', /const read = inTime\(until, \(\) => readOutside\(/.test(fs.readFileSync(new URL('./reading-gate.mjs', import.meta.url), 'utf8')));
+  }
   const wholeStale = outsideFalls('lib', last, { panel: { sameSet: ['a', 'b'], staleSet: ['c'], read: { a: '1', b: '2', c: '3' } }, 'held-out': { sameSet: ['h1', 'h2'] } });
   ok('…while a stale component of a reading that was not stopped is a fall, as before', wholeStale.failed && !wholeStale.skipped);
   // (report 71729e4e: the ledger's line older than main's own move, a reader commit since or the library's data retaken:

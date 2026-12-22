@@ -176,11 +176,13 @@ export async function waitQueue(queued, { say = console.log, sleep = (ms) => new
 
 /* The audit settings `main` (the project's own, parsed) records that `copy` lacks or holds another value of, each by its
    path: a setting recorded after a copy was made is measured without (report 0b70feeb, 2026-12-22: a root width ruling
-   six days old read as rows). Its own aside: where it is (`repo`), the file it draws in (`draw`), notes (`_…`). Pure. */
+   six days old read as rows). Its own aside, at the top or a library's: where it is
+   (`repo`), the file it draws in (`draw`), notes (`_…`); deeper, such a key is a setting's own. Pure. */
 export function settingsBehind(copy, main, at = []) {
   const obj = (x) => x && typeof x === 'object' && !Array.isArray(x);
+  const aside = !at.length || (at.length === 2 && at[0] === 'libraries');
   return Object.entries(main || {}).flatMap(([k, v]) => {
-    if (k === 'repo' || k === 'draw' || k.startsWith('_')) return [];
+    if (aside && (k === 'repo' || k === 'draw' || k.startsWith('_'))) return [];
     const mine = obj(copy) ? copy[k] : undefined, name = [...at, k];
     if (obj(v) && obj(mine)) return settingsBehind(mine, v, name);
     return mine === undefined ? [`${name.join('.')} (lacks it)`] : JSON.stringify(mine) === JSON.stringify(v) ? [] : [`${name.join('.')} (differs)`];

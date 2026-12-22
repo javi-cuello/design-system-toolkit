@@ -819,16 +819,16 @@ export async function judgeOutside({ repo = TOOLKIT, base, work, excusedOf = () 
 }
 /* The components a leg's output says it could not read (eval.mjs readSelf's "<folder>: not read — <why>"): of a leg stopped
    for its time, tried and failed, never "not reached". Pure. */
+export const brokeIn = (said) => [...new Set(String(said || '').split('\n').map((l) => /^(.+?): not read — /.exec(l)?.[1]).filter(Boolean))];
 /* A cut reading's lines, each set's: `cut` (its budget) and `broke` on it, and a set the round wrote no line for one that
    holds nothing read, so a component that broke is still said and red, the rest not judged (outsideFalls). Pure. */
 export const cutLines = (now, cut, broke) => Object.fromEntries(['panel', 'held-out'].map((set) => [set, { sameSet: [], ...now[set], cut, broke }]));
 /* A base's own reading taken only with a minute of the step's ceiling (`until`) left; a kept one never asks (readKept). */
 export const inTime = (until, read) => async () => (until - Date.now() < 60000 ? { error: 'too little of the step\'s ceiling is left' } : read());
-export const brokeIn = (said) => [...new Set(String(said || '').split('\n').map((l) => /^(.+?): not read — /.exec(l)?.[1]).filter(Boolean))];
 /* One copy of an outside library read by `evalFile` (this change's, or the base's): its new self lines per set
    ({ now }), or { error } to say. `whole`: the base's reading, where exit 1 (a component not read) is an error too,
    since a component missing from its line would excuse the change's fall. */
-async function readOutside(evalFile, root, label, ledger, { left, budget, whole = false }) {
+export async function readOutside(evalFile, root, label, ledger, { left, budget, whole = false }) {
   const text = fs.readFileSync(ledger, 'utf8');
   const env = { ...process.env, TOOLKIT_PROJECTS_ROOT: root, TOOLKIT_LOCK_DIR: lockDir() }; // not-shared: the working tree's lock and read cache
   // (`read`: every step exited 0, every component read; only such a reading is kept, keepOutside)
@@ -840,6 +840,8 @@ async function readOutside(evalFile, root, label, ledger, { left, budget, whole 
   for (const args of [leg, ['--panel', '--held-out', '--diff', '--round']]) {
     const r = await run([evalFile, '--project', label, ...args], { env, timeout: args === leg && !whole ? Math.max(1, left() - Math.min(ROUND_RESERVE_MS, left() / 5)) : left() });
     if (r.over && args === leg && !whole) { read = false; cut = true; broke = brokeIn(r.before); continue; }
+    // (a cut leg's round that dies too: what broke on the leg is still said, never dropped with the round)
+    if (cut && broke.length && (r.over || r.status == null || r.status >= 2)) break;
     if (r.over) return { error: `its reading took over its ${budget} (its own ${OUTSIDE_TIMEOUT()} s, or what the step's ceiling left) and was stopped` };
     if (r.status == null || r.status >= 2) return { error: `eval ${args.join(' ')} broke: ${sentence(r.stderr || r.stdout)}` };
     if (whole && r.status !== 0) return { error: `eval ${args.join(' ')} exited ${r.status}: ${sentence(r.stderr || r.stdout)}` };
