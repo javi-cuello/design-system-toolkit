@@ -404,6 +404,7 @@ ok("an ellipse's arc is kept where it is not whole, in degrees, and a stroke's r
 
 // 0.144.0: how a stroke turns its corners was not read, so a rounded or cut join drew back square
 { const ink = [{ type: "SOLID", visible: true, color: { r: 0, g: 0, b: 0 } }], join = async (j, strokes = ink) => (await walk({ ...box("Line", "VECTOR"), strokes, strokeJoin: j }, 1)).strokeJoin;
+  // covers walk: stroke-join
   ok("a stroke's join is kept where it is not Figma's default, never where no stroke is drawn, and one that varies along a vector is said",
     await join("ROUND") === "ROUND" && await join("BEVEL") === "BEVEL" && await join("MITER") === undefined && await join("ROUND", []) === undefined && await join(Symbol("mixed")) === "MIXED"); }
 
@@ -951,6 +952,7 @@ ok("a mirror and a turn are carried apart", both.flip === "x" && both.rotation =
   grid.children.pop();
   ok("…a cell whose span the API does not give records no span, never 1", g3.children && g3.children.at(-1).cell && !("rowSpan" in g3.children.at(-1).cell) && !("columnSpan" in g3.children.at(-1).cell) && g3.children[0].cell.rowSpan === 1, JSON.stringify(g3.children && g3.children.at(-1).cell));
   ok("…an absolute layer of a grid records no cell (Figma gives it none)", g2.children && g2.children.at(-1).name === "Badge" && !("cell" in g2.children.at(-1)), JSON.stringify(g2.children && g2.children.at(-1)));
+  // covers walk: layout-grid grid-gap grid-child-anchor
   ok("a grid records its columns, rows, gaps and tracks, and each layer its cell", g.grid && g.grid.columns === 4 && g.grid.rows === 3 && g.grid.columnGap === 16 && g.grid.rowGap === 24 && g.grid.columnSizes.length === 4 && g.grid.columnSizes[0].type === "FLEX" && g.children && g.children[4].cell && g.children[4].cell.row === 1 && g.children[4].cell.column === 0, JSON.stringify({ grid: g.grid, cell: g.children && g.children[4] && g.children[4].cell }));
 }
 // 0.131.0, report dab3a7cf: a text whose words carry two fills (a count in dark, its total in grey) read its fills mixed
@@ -1722,6 +1724,7 @@ ok("a mirror and a turn are carried apart", both.flip === "x" && both.rotation =
   const und = { textDecoration: "UNDERLINE", textDecorationStyle: "SOLID", textDecorationOffset: { unit: "AUTO" }, textDecorationThickness: { unit: "AUTO" }, textDecorationColor: { value: "AUTO" }, textDecorationSkipInk: true };
   const plain = await walk(txt(), 1), dflt = await walk(txt(und), 1);
   const keys = ["textDecorationStyle", "textDecorationOffset", "textDecorationThickness", "textDecorationColor", "textDecorationSkipInk", "paragraphIndent", "textWrapStyle", "hangingPunctuation", "hangingList"];
+  // covers walk: decoration-underline
   ok("a text at Figma's defaults records none of the new fields, underlined or not", keys.every((k) => !(k in plain) && !(k in dflt)) && dflt.textDecoration === "UNDERLINE", JSON.stringify(dflt));
   const set = await walk(txt({ ...und, textDecorationStyle: "WAVY", textDecorationOffset: { unit: "PIXELS", value: 3 }, textDecorationThickness: { unit: "PERCENT", value: 8 }, textDecorationColor: { value: { type: "SOLID", color: { r: 1, g: 0, b: 0 } } }, textDecorationSkipInk: false, paragraphIndent: 12.004, textWrapStyle: "BALANCE", hangingPunctuation: true, hangingList: true }), 1);
   // covers walk: decoration-style decoration-offset decoration-thickness decoration-color decoration-skip-ink
@@ -1820,6 +1823,7 @@ ok("a mirror and a turn are carried apart", both.flip === "x" && both.rotation =
   const [a, b, c] = t.children;
   ok("a mode on an older version of a remote collection is named by the later version of its key the walk met, as Figma paints it", JSON.stringify(a.modes) === JSON.stringify({ Helper: "primary" }), JSON.stringify(a.modes));
   ok("…one only the later version holds is named, not left out", JSON.stringify(b.modes) === JSON.stringify({ Helper: "danger" }), JSON.stringify(b.modes));
+  // covers walk: explicit-mode
   ok("…and one on the later version stays as it was", JSON.stringify(c.modes) === JSON.stringify({ Helper: "primary" }), JSON.stringify(c.modes));
   cols["M/1:1"] = { ...old, id: "M/1:1", key: "M" };
   const alone = await walk({ ...row(null), name: "Alone", children: [layer("D", { "M/1:1": "b" })] }, 0);
@@ -2141,5 +2145,257 @@ ok("a mirror and a turn are carried apart", both.flip === "x" && both.rotation =
   ok("…a snapshot's run walks the one in the deleted frame as deleted, the live one once on its own page, never deleted", whole.find((c) => c.name === "Inside")?.orphan === true && whole.filter((c) => /Live$/.test(c.name)).length === 1 && !whole.find((c) => /Live$/.test(c.name)).orphan, JSON.stringify(whole.map((c) => [c.name, c.page, c.orphan])));
   ok("…a deleted main whose read throws is said in unreadable on the page Deleted from the file and left out, the run carried on", !whole.some((c) => c.name === "Broken") && said.some((x) => x.name === "Broken" && x.page === "Deleted from the file" && /deleted component left unread: Figma refused it/.test(x.reason)), JSON.stringify(said));
   ok("…one met but gone says the page Deleted from the file", said.some((x) => x.name === "43:1" && x.page === "Deleted from the file"), JSON.stringify(said));
+}
+// The capabilities the walk reads, one row each: [id, the layer that states it, what its record holds, by path; undefined:
+// no such field]. A row's Figma property and values are its capability's own (capabilities.json, `figma`), its page there
+// the source of what is expected, said where a row fails; a value the row adds is said beside it. Each layer is walked twice.
+{
+  const caps = new Map();
+  const collect = (x) => { if (!x || typeof x !== "object") return; if (x.id && "figma" in x) caps.set(x.id, x); else Object.values(x).forEach(collect); };
+  collect(JSON.parse(readFileSync(fileURLToPath(new URL("../../../tools/component-contract/capabilities.json", import.meta.url)), "utf8")));
+  const stated = (id) => { const m = /(\w+): ([A-Z_]+(?: \| [A-Z_]+)*)/.exec(caps.get(id).figma); return m ? m[2].split(" | ").map((v) => [v, m[1]]) : [[]]; };
+  const at = (o, path) => path.split(".").reduce((x, k) => (x === undefined || x === null ? undefined : x[k]), o);
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  const black = { r: 0, g: 0, b: 0 }, white = { r: 1, g: 1, b: 1 }, red = { r: 1, g: 0, b: 0 };
+  const paint = (color, more) => ({ type: "SOLID", visible: true, opacity: 1, blendMode: "NORMAL", color, ...more });
+  const layer = (more) => ({ ...box("Part", "FRAME"), ...more });
+  const flow = (more) => ({ ...row(null, "NO_WRAP"), ...more });
+  const inside = (parent, more) => { const c = layer(more); parent.children = [c]; c.parent = parent; return parent; };
+  const grid = (more) => flow({ layoutMode: "GRID", gridColumnCount: 3, gridRowCount: 2, gridColumnGap: 0, gridRowGap: 0, gridColumnSizes: [], gridRowSizes: [], ...more });
+  const cell = { gridRowAnchorIndex: 0, gridColumnAnchorIndex: 0, gridRowSpan: 1, gridColumnSpan: 1, gridChildHorizontalAlign: "AUTO", gridChildVerticalAlign: "AUTO" };
+  const words = (more) => ({ ...box("Words", "TEXT"), characters: "One two", textStyleId: "", textAlignHorizontal: "LEFT", textAlignVertical: "TOP", fontSize: 16, fontName: { family: "Inter", style: "Regular" }, ...more });
+  const stroked = (more) => layer({ strokes: [paint(red)], strokeWeight: 2, strokeAlign: "INSIDE", ...more });
+  // (the identity transform runs a gradient left to right: CSS 90deg, "to right", MDN linear-gradient())
+  const gradient = (type, more) => ({ type, visible: true, opacity: 1, blendMode: "NORMAL", gradientTransform: [[1, 0, 0], [0, 1, 0]], gradientStops: [{ position: 0, color: { ...black, a: 1 } }, { position: 1, color: { ...white, a: 1 } }], ...more });
+  const stops = [{ position: 0, color: "#000000" }, { position: 1, color: "#ffffff" }];
+  const shadow = (more) => ({ type: "DROP_SHADOW", visible: true, blendMode: "NORMAL", color: { ...black, a: 0.25 }, offset: { x: 1, y: 2 }, radius: 4, spread: 3, showShadowBehindNode: false, ...more });
+  // (black at a quarter, CSS Color 4's rgb(r g b / a))
+  const cast = { "effectLayers.0.type": "DROP_SHADOW", "effectLayers.0.x": 1, "effectLayers.0.y": 2, "effectLayers.0.blur": 4, "effectLayers.0.spread": 3, "effectLayers.0.color": "rgb(0 0 0 / 0.25)" };
+  const wasVariable = figma.variables.getVariableByIdAsync;
+  figma.variables.getVariableByIdAsync = async (id) => (id === "V:stop" ? { id, name: "Accent", key: "k-stop", variableCollectionId: "C:stop", resolvedType: "COLOR", valuesByMode: {} } : null);
+  const rows = [
+    // covers walk: layout-none
+    ["layout-none", (v, p) => inside(layer({ [p]: v }), { x: 12, y: 7 }), () => ({ layout: undefined, "children.0.x": 12, "children.0.y": 7 })],
+    // covers walk: grid-track-sizes
+    ["grid-track-sizes", () => grid({ gridColumnSizes: [{ type: "FIXED", value: 80 }, { type: "FLEX", value: 2 }, { type: "HUG" }], gridRowSizes: [{ type: "FIXED", value: 40 }, { type: "HUG" }] }),
+      () => ({ "grid.columnSizes": [{ type: "FIXED", value: 80 }, { type: "FLEX", value: 2 }, { type: "HUG" }], "grid.rowSizes": [{ type: "FIXED", value: 40 }, { type: "HUG" }] })],
+    // covers walk: grid-child-span
+    ["grid-child-span", () => inside(grid(), { ...cell, gridRowSpan: 2, gridColumnSpan: 3 }), () => ({ "children.0.cell.rowSpan": 2, "children.0.cell.columnSpan": 3 })],
+    // (AUTO is Figma's default alignment, left out)
+    // covers walk: grid-child-align
+    ["grid-child-align", (v) => inside(grid(), { ...cell, gridChildHorizontalAlign: v, gridChildVerticalAlign: "MAX" }), (v) => ({ "children.0.cell.alignX": v === "AUTO" ? undefined : v, "children.0.cell.alignY": "MAX" })],
+    // covers walk: item-spacing-auto
+    ["item-spacing-auto", (v, p) => flow({ [p]: v }), (v) => ({ align: v + "/MIN" })],
+    // covers walk: main-align-start-center-end
+    ["main-align-start-center-end", (v, p) => flow({ [p]: v }), (v) => ({ align: v + "/MIN" })],
+    // covers walk: main-align-space-evenly
+    ["main-align-space-evenly", (v, p) => flow({ [p]: v }), (v) => ({ align: v + "/MIN" })],
+    // covers walk: main-align-space-around
+    ["main-align-space-around", (v, p) => flow({ [p]: v }), (v) => ({ align: v + "/MIN" })],
+    // covers walk: cross-align
+    ["cross-align", (v, p) => flow({ [p]: v }), (v) => ({ align: "MIN/" + v })],
+    // covers walk: cross-align-baseline
+    ["cross-align-baseline", (v, p) => flow({ [p]: v }), (v) => ({ align: "MIN/" + v })],
+    // covers walk: wrap
+    ["wrap", (v, p) => flow({ [p]: v }), (v) => ({ wrap: v === "WRAP" })],
+    // covers walk: negative-gap
+    ["negative-gap", () => flow({ itemSpacing: -8 }), () => ({ gap: -8 })],
+    // covers walk: size-fill-main
+    ["size-fill-main", (v, p) => inside(flow(), { [p]: v, layoutSizingVertical: "FIXED", layoutGrow: 1 }), (v) => ({ "children.0.sizing": v + "/FIXED" })],
+    // (a STRETCH layer of a row reads layoutSizingVertical FILL, the capability's own words for it)
+    // covers walk: size-fill-cross
+    ["size-fill-cross", (v, p) => inside(flow(), { [p]: v, layoutSizingHorizontal: "FIXED", layoutSizingVertical: "FILL" }), () => ({ "children.0.sizing": "FIXED/FILL" })],
+    // covers walk: max-width
+    ["max-width", () => layer({ maxWidth: 320, maxHeight: 90, minWidth: null, minHeight: null }), () => ({ maxWidth: 320, maxHeight: 90 })],
+    // covers walk: fill-in-grid
+    ["fill-in-grid", () => inside(grid(), { ...cell, layoutSizingHorizontal: "FILL", layoutSizingVertical: "FILL" }), () => ({ "children.0.sizing": "FILL/FILL", "children.0.cell.row": 0 })],
+    // covers walk: text-autoresize-width-height
+    ["text-autoresize-width-height", (v, p) => words({ [p]: v }), (v) => ({ textAutoResize: v })],
+    // covers walk: text-autoresize-height
+    ["text-autoresize-height", (v, p) => words({ [p]: v }), (v) => ({ textAutoResize: v })],
+    // covers walk: text-autoresize-none
+    ["text-autoresize-none", (v, p) => words({ [p]: v }), (v) => ({ textAutoResize: v })],
+    // covers walk: text-autoresize-truncate
+    ["text-autoresize-truncate", (v, p) => words({ [p]: v }), (v) => ({ textAutoResize: v })],
+    // covers walk: absolute-in-auto-layout
+    ["absolute-in-auto-layout", (v, p) => inside(flow(), { [p]: v, x: 5, y: 6 }), () => ({ "children.0.absolute": true, "children.0.x": 5, "children.0.y": 6 })],
+    // covers walk: position-xy
+    ["position-xy", () => inside(layer(), { x: -3, y: 21 }), () => ({ "children.0.x": -3, "children.0.y": 21 })],
+    // (pinned left and top is Figma's default, left out where both are: said here beside an axis that is not)
+    // covers walk: constraint-min
+    ["constraint-min", (v) => inside(layer(), { constraints: { horizontal: v, vertical: "MAX" } }), (v) => ({ "children.0.constraints": v + "/MAX" })],
+    // covers walk: constraint-max
+    ["constraint-max", (v) => inside(layer(), { constraints: { horizontal: v, vertical: v } }), (v) => ({ "children.0.constraints": v + "/" + v })],
+    // covers walk: constraint-center
+    ["constraint-center", (v) => inside(layer(), { constraints: { horizontal: v, vertical: v } }), (v) => ({ "children.0.constraints": v + "/" + v })],
+    // covers walk: constraint-scale
+    ["constraint-scale", (v) => inside(layer(), { constraints: { horizontal: v, vertical: v } }), (v) => ({ "children.0.constraints": v + "/" + v })],
+    // covers walk: clips-content
+    ["clips-content", () => layer({ clipsContent: true }), () => ({ clips: true })],
+    // covers walk: instance-scale
+    ["instance-scale", () => ({ ...box("Placed", "INSTANCE"), scaleFactor: 1.5, getMainComponentAsync: async () => null, componentProperties: {}, overrides: [] }), () => ({ scaleFactor: 1.5 })],
+    // covers walk: fill-solid
+    ["fill-solid", () => layer({ fills: [paint(red)] }), () => ({ fills: ["#ff0000"] })],
+    // covers walk: fill-linear
+    ["fill-linear", (v) => layer({ fills: [gradient(v)] }), (v) => ({ "fills.0.type": v, "fills.0.angle": 90, "fills.0.stops": stops })],
+    // covers walk: fill-radial
+    ["fill-radial", (v) => layer({ fills: [gradient(v)] }), (v) => ({ "fills.0.type": v, "fills.0.transform": [[1, 0, 0], [0, 1, 0]], "fills.0.stops": stops })],
+    // covers walk: fill-angular
+    ["fill-angular", (v) => layer({ fills: [gradient(v)] }), (v) => ({ "fills.0.type": v, "fills.0.transform": [[1, 0, 0], [0, 1, 0]], "fills.0.stops": stops })],
+    // covers walk: fill-diamond
+    ["fill-diamond", (v) => layer({ fills: [gradient(v)] }), (v) => ({ "fills.0.type": v, "fills.0.transform": [[1, 0, 0], [0, 1, 0]], "fills.0.stops": stops })],
+    // covers walk: fill-image-fill
+    ["fill-image-fill", (v, p) => layer({ fills: [{ type: "IMAGE", visible: true, opacity: 1, imageHash: "h", [p]: v }] }), (v) => ({ fills: ["IMAGE:" + v] })],
+    // covers walk: fill-image-fit
+    ["fill-image-fit", (v, p) => layer({ fills: [{ type: "IMAGE", visible: true, opacity: 1, imageHash: "h", [p]: v }] }), (v) => ({ fills: ["IMAGE:" + v] })],
+    // covers walk: fill-multiple
+    ["fill-multiple", () => layer({ fills: [paint(red), paint(white)] }), () => ({ fills: ["#ff0000", "#ffffff"] })],
+    // covers walk: fill-visible
+    ["fill-visible", () => layer({ fills: [paint(red, { visible: false }), paint(white)] }), () => ({ fills: ["#ffffff"] })],
+    // covers walk: text-fill
+    ["text-fill", () => words({ fills: [paint(red)] }), () => ({ fills: ["#ff0000"] })],
+    // covers walk: bound-gradient-stop
+    ["bound-gradient-stop", () => layer({ fills: [gradient("GRADIENT_LINEAR", { gradientStops: [{ position: 0, color: { ...black, a: 1 }, boundVariables: { color: { type: "VARIABLE_ALIAS", id: "V:stop" } } }, { position: 1, color: { ...white, a: 1 } }] })] }),
+      () => ({ "fills.0.stops": [{ position: 0, color: "Accent" }, { position: 1, color: "#ffffff" }] })],
+    // covers walk: stroke-center
+    ["stroke-center", (v, p) => stroked({ [p]: v }), (v) => ({ strokeAlign: v })],
+    // covers walk: stroke-outside
+    ["stroke-outside", (v, p) => stroked({ [p]: v }), (v) => ({ strokeAlign: v })],
+    // covers walk: stroke-weight
+    ["stroke-weight", () => stroked({ strokeWeight: 3 }), () => ({ strokeSides: [3, 3, 3, 3] })],
+    // covers walk: stroke-solid
+    ["stroke-solid", () => stroked(), () => ({ strokes: ["#ff0000"] })],
+    // covers walk: stroke-dash
+    ["stroke-dash", () => stroked({ dashPattern: [6, 2] }), () => ({ dashed: [6, 2] })],
+    // covers walk: stroke-multiple
+    ["stroke-multiple", () => stroked({ strokes: [paint(red), paint(white)] }), () => ({ strokes: ["#ff0000", "#ffffff"] })],
+    // covers walk: drop-shadow
+    ["drop-shadow", () => layer({ effects: [shadow()] }), () => ({ effects: ["DROP_SHADOW:spread"], ...cast })],
+    // covers walk: shadow-multiple
+    ["shadow-multiple", () => layer({ effects: [shadow(), shadow({ radius: 9 })] }), () => ({ ...cast, "effectLayers.1.blur": 9, "effectLayers.2": undefined })],
+    // covers walk: shadow-behind-node
+    ["shadow-behind-node", () => layer({ effects: [shadow({ showShadowBehindNode: true })] }), () => ({ ...cast, "effectLayers.0.showShadowBehindNode": true })],
+    // covers walk: shadow-blend
+    ["shadow-blend", () => layer({ effects: [shadow({ blendMode: "MULTIPLY" })] }), () => ({ ...cast, "effectLayers.0.blendMode": "MULTIPLY" })],
+    // covers walk: shadow-on-text
+    ["shadow-on-text", () => words({ effects: [shadow()] }), () => ({ type: "TEXT", ...cast })],
+    // covers walk: shadow-on-vector
+    ["shadow-on-vector", () => ({ ...box("Glyph", "VECTOR"), effects: [shadow()] }), () => ({ type: "VECTOR", ...cast })],
+    // covers walk: background-blur
+    ["background-blur", () => layer({ effects: [{ type: "BACKGROUND_BLUR", visible: true, radius: 12, blurType: "NORMAL" }] }), () => ({ effects: ["BACKGROUND_BLUR"], "effectLayers.0.type": "BACKGROUND_BLUR", "effectLayers.0.blur": 12 })],
+    // covers walk: opacity
+    ["opacity", () => layer({ opacity: 0.4 }), () => ({ opacity: 0.4 })],
+    // covers walk: blend-plus-lighter
+    ["blend-plus-lighter", (v, p) => layer({ [p]: v }), (v) => ({ blendMode: v })],
+    // covers walk: blend-plus-darker
+    ["blend-plus-darker", (v, p) => layer({ [p]: v }), (v) => ({ blendMode: v })],
+    // (top left, top right, bottom right, bottom left: the order of CSS's border-radius, MDN)
+    // covers walk: radius-per-corner
+    ["radius-per-corner", () => layer({ cornerRadius: Symbol("mixed"), topLeftRadius: 1, topRightRadius: 2, bottomRightRadius: 3, bottomLeftRadius: 4 }), () => ({ radius: [1, 2, 3, 4] })],
+    // covers walk: corner-smoothing
+    ["corner-smoothing", () => layer({ cornerRadius: 8, cornerSmoothing: 0.6 }), () => ({ radius: 8, smoothing: 0.6 })],
+    // covers walk: radius-full
+    ["radius-full", () => layer({ cornerRadius: 9999 }), () => ({ radius: 9999 })],
+    // covers walk: line-height-px
+    ["line-height-px", (v, p) => words({ lineHeight: { [p]: v, value: 24 } }), () => ({ lineHeight: "24" })],
+    // covers walk: line-height-percent
+    ["line-height-percent", (v, p) => words({ lineHeight: { [p]: v, value: 150 } }), () => ({ lineHeight: "150%" })],
+    // covers walk: letter-spacing-px
+    ["letter-spacing-px", (v, p) => words({ letterSpacing: { [p]: v, value: 0.5 } }), () => ({ letterSpacing: "0.5" })],
+    // covers walk: letter-spacing-percent
+    ["letter-spacing-percent", (v, p) => words({ letterSpacing: { [p]: v, value: -2 } }), () => ({ letterSpacing: "-2%" })],
+    // covers walk: align-left-center-right
+    ["align-left-center-right", (v, p) => words({ [p]: v }), (v) => ({ textAlign: v })],
+    // covers walk: align-justified
+    ["align-justified", (v, p) => words({ [p]: v }), (v) => ({ textAlign: v })],
+    // (TOP is Figma's default, left out)
+    // covers walk: align-vertical
+    ["align-vertical", (v, p) => words({ [p]: v }), (v) => ({ textAlignVertical: v === "TOP" ? undefined : v })],
+    // covers walk: truncation-ending
+    ["truncation-ending", (v, p) => words({ [p]: v }), (v) => ({ truncate: v })],
+    // covers walk: max-lines
+    ["max-lines", () => words({ textTruncation: "ENDING", maxLines: 3 }), () => ({ truncate: "ENDING", maxLines: 3 })],
+    // covers walk: case-upper
+    ["case-upper", (v, p) => words({ [p]: v }), (v) => ({ textCase: v, text: "One two" })],
+    // covers walk: case-lower
+    ["case-lower", (v, p) => words({ [p]: v }), (v) => ({ textCase: v, text: "One two" })],
+    // covers walk: case-title
+    ["case-title", (v, p) => words({ [p]: v }), (v) => ({ textCase: v, text: "One two" })],
+    // covers walk: case-small-caps
+    ["case-small-caps", (v, p) => words({ [p]: v }), (v) => ({ textCase: v, text: "One two" })],
+    // covers walk: case-small-caps-forced
+    ["case-small-caps-forced", (v, p) => words({ [p]: v }), (v) => ({ textCase: v, text: "One two" })],
+    // covers walk: decoration-strikethrough
+    ["decoration-strikethrough", (v, p) => words({ [p]: v }), (v) => ({ textDecoration: v })],
+    // covers walk: paragraph-spacing
+    ["paragraph-spacing", () => words({ paragraphSpacing: 12 }), () => ({ paragraphSpacing: 12 })],
+    // covers walk: auto-layout-frame
+    ["auto-layout-frame", () => flow({ paddingTop: 1, paddingRight: 2, paddingBottom: 3, paddingLeft: 4 }), () => ({ type: "FRAME", layout: "HORIZONTAL", pad: [1, 2, 3, 4], gap: 8 })],
+    // covers walk: group
+    ["group", () => { const g = box("Pair", "GROUP", [box("One", "FRAME"), box("Two", "FRAME")]); delete g.layoutMode; return g; }, () => ({ type: "GROUP", layout: undefined, "children.0.name": "One", "children.1.name": "Two" })],
+    // (a hidden layer is not drawn, so not walked; the place of the one after it still counts it)
+    // covers walk: hidden-layer
+    ["hidden-layer", () => layer({ children: [box("Off", "FRAME", [], false), box("On", "FRAME")] }), () => ({ "children.0.name": "On", "children.0.index": 1, "children.1": undefined })],
+  ];
+  for (const [id, make, expected] of rows) {
+    const wrong = [];
+    for (const [v, prop] of stated(id)) {
+      const got = await walk(make(v, prop), 0), again = await walk(make(v, prop), 0);
+      if (!same(got, again)) wrong.push(`${v || id}: two walks of one layer differ`);
+      for (const [path, want] of Object.entries(expected(v))) if (!same(at(got, path), want)) wrong.push(`${v || id}: ${path} is ${JSON.stringify(at(got, path))}, not ${JSON.stringify(want)}`);
+    }
+    ok(`the walk records ${id} (${caps.get(id).figma})`, !wrong.length, wrong.join("\n") + "\n" + caps.get(id).source);
+  }
+  figma.variables.getVariableByIdAsync = wasVariable;
+
+  // A set of variants, one a state: each kept under its own name with what it alone draws. The states' names are their
+  // capabilities' own, and the walk reads none of them for its meaning.
+  const states = Object.fromEntries(["state-hover", "state-pressed", "state-focus", "state-disabled", "state-checked"].map((id) => [id, /variant\S* (?:State=)?(\w+)/.exec(caps.get(id).figma)[1]]));
+  const names = ["Rest", ...Object.values(states)], shade = (i) => ({ r: i / 5, g: 0, b: 0 });
+  const readSet = async () => {
+    const set = { type: "COMPONENT_SET", name: "Chip", id: "90:1", width: 100, height: 40, boundVariables: {}, componentPropertyDefinitions: { State: { type: "VARIANT", defaultValue: "Rest", variantOptions: names } },
+      children: names.map((s, i) => ({ ...box("State=" + s, "COMPONENT", [{ ...box(s === states["state-hover"] ? "Mark on" : "Mark", "FRAME"), id: `90:${i + 20}` }]), id: `90:${i + 2}`, fills: [paint(shade(i))], componentPropertyDefinitions: {} })) };
+    for (const c of set.children) c.parent = set;
+    const page = { type: "PAGE", name: "Chip", children: [set] };
+    set.parent = page; page.findAll = (f) => page.children.filter(f); page.findAllWithCriteria = ({ types }) => page.children.filter((x) => types.includes(x.type));
+    figma.root = { children: [page] };
+    freshLookups();
+    return (await collectComponents({ withIcons: false, previews: [], darkModes: async () => [] }))[0];
+  };
+  const chip = await readSet(), again = await readSet();
+  ok("a set read twice records the same", same(chip, again));
+  // covers walk: variant
+  ok("a set records its variant property's options, and each variant by its value", same(chip.props.State, names) && same(chip.variants.map((v) => v.name), names.map((s) => "State=" + s)), JSON.stringify(chip));
+  // (red at i fifths, i × 51 in hex)
+  const drawn = (id) => { const i = names.indexOf(states[id]); return same((chip.variants.find((v) => v.name === "State=" + states[id]) || {}).fills, ["#" + (i * 51).toString(16).padStart(2, "0") + "0000"]); };
+  // covers walk: state-hover state-pressed state-focus state-disabled state-checked
+  ok("a state drawn as a variant is recorded with the fill it alone has", Object.keys(states).every(drawn), JSON.stringify(chip.variants));
+  // covers walk: pointer-name
+  ok("a layer a pointer state renames is recorded by its name there, and by the rest's at rest, one place in both", same(chip.variants.slice(0, 2).map((v) => [v.children.length, v.children[0].name, v.children[0].index]), [[1, "Mark", 0], [1, "Mark on", 0]]), JSON.stringify(chip.variants.slice(0, 2)));
+
+  // The variables: a value is Figma's own (VariableValue: a string, a number, a MotionEasing), and so are its scopes, its
+  // code names and whether publishing hides it.
+  const coll = { id: "C:1", name: "Base", key: "kc", modes: [{ modeId: "m", name: "Only" }], defaultModeId: "m", variableIds: ["V:1", "V:2", "V:3"], hiddenFromPublishing: false };
+  const variable = (id, name, resolvedType, value, more) => ({ id, name, key: "k" + id, resolvedType, scopes: [], variableCollectionId: "C:1", valuesByMode: { m: value }, hiddenFromPublishing: false, codeSyntax: {}, description: "", ...more });
+  const vars = [variable("V:1", "Face", "STRING", "Inter", { scopes: ["FONT_FAMILY", "TEXT_CONTENT"], codeSyntax: { WEB: "--face", ANDROID: "face", iOS: "Face" }, hiddenFromPublishing: true }),
+    variable("V:2", "Ease", "EASING", { type: "EASE_OUT" }), variable("V:3", "Time", "TIMING", 0.2)];
+  const readVars = async () => {
+    const ff = { root: { name: "Lib", children: [{ type: "PAGE", name: "P", children: [], findAll: () => [], findAllWithCriteria: () => [] }], getPluginData: () => "", findAllWithCriteria: () => [] }, fileKey: "K",
+      variables: { getLocalVariablesAsync: async () => vars, getLocalVariableCollectionsAsync: async () => [coll], getVariableByIdAsync: async (id) => vars.find((v) => v.id === id) || null, getVariableCollectionByIdAsync: async () => coll },
+      getLocalTextStylesAsync: async () => [], getLocalPaintStylesAsync: async () => [], getLocalEffectStylesAsync: async () => [], getStyleByIdAsync: async () => null };
+    return (await vm.runInContext(src + "\n;collectTokens()", vm.createContext({ figma: ff, console, setTimeout, clearTimeout }))).collections.Base;
+  };
+  const base = await readVars();
+  ok("a collection read twice records the same", same(base, await readVars()));
+  // covers walk: var-string
+  ok("a STRING variable keeps its words", at(base, "values.Only.Face") === "Inter", JSON.stringify(base));
+  // covers walk: var-easing-timing
+  ok("an EASING variable keeps its curve and a TIMING one its number", same(at(base, "values.Only.Ease"), { type: "EASE_OUT" }) && at(base, "values.Only.Time") === 0.2, JSON.stringify(base));
+  // covers walk: var-scopes
+  ok("a variable keeps its scopes", same(at(base, "scopes.Face"), ["FONT_FAMILY", "TEXT_CONTENT"]), JSON.stringify(base));
+  // covers walk: var-code-syntax
+  ok("a variable keeps its name in code, a platform each", same(at(base, "codeSyntax.Face"), { WEB: "--face", ANDROID: "face", iOS: "Face" }), JSON.stringify(base));
+  // covers walk: var-hidden
+  ok("a variable hidden from publishing is said, and no other", same(base.hidden, ["Face"]), JSON.stringify(base));
 }
 console.log(n + "/" + n + " passed");
