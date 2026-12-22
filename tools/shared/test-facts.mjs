@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // tools/shared/facts.mjs: which toolkit files rest on Figma's or the browser's mechanics, and what a trailer names.
 import assert from 'node:assert/strict';
+import { readdirSync } from 'node:fs';
 import { facing, trailerIds, KINDS } from './facts.mjs';
 
 let n = 0;
@@ -12,6 +13,11 @@ ok('the translation, the snapshot\'s spec, a plugin\'s code, a probe and the sto
 ok('the code side, its driver and its store face the browser by their path',
   ['tools/component-contract/from-code.mjs', 'tools/component-contract/to-code.mjs', 'tools/component-contract/to-markup.mjs', 'tools/component-contract/oracle-dom.mjs',
     'tools/shared/cdp.mjs', 'tools/component-contract/browser-facts.json'].every((f) => facing(f).includes('browser')));
+// 2026-12-22 (from-code, eval and to-markup split into parts): a part faces what its entry file faces, by its path alone
+{ const dir = 'tools/component-contract/', kinds = (f) => facing(dir + f).join();
+  const parts = readdirSync(new URL('../component-contract/', import.meta.url)).filter((f) => /^(from-code|eval|to-markup)-[a-z-]+\.mjs$/.test(f));
+  const off = parts.filter((f) => kinds(f) !== kinds(`${/^(from-code|eval|to-markup)/.exec(f)[0]}.mjs`));
+  ok('each part of a split file faces what the file it was cut from faces', parts.length > 0 && !off.length, off.join(' ')); }
 ok('any other script faces Figma when it calls the Plugin API or REST, or cites a fact',
   facing('skills/x/scripts/walk.js', 'const n = await figma.getNodeByIdAsync(id);').join() === 'figma'
   && facing('tools/y/read.mjs', "fetch('https://api.figma.com/v1/files/' + key)").join() === 'figma'

@@ -20,13 +20,13 @@
 export const KINDS = {
   figma: {
     trailer: 'Figma-facts', store: 'tools/component-contract/figma-facts.json', cite: 'figma-fact',
-    paths: /^(plugins\/[^/]+\/code\.[jt]s|tools\/snapshot\/spec\.cjs|tools\/component-contract\/((to-figma|from-code|derive|geometry|offline-figma|oracle-figma|rest-[\w-]+|compare-rest-walk|cloud-draw|stored-state|looks|lend|eval|css|rules)\.(m|c)?js|probes\/.+\.(m|c)?js|figma-facts\.json))$/,
+    paths: /^(plugins\/[^/]+\/code\.[jt]s|tools\/snapshot\/spec\.cjs|tools\/component-contract\/((to-figma|(from-code|eval)(-[a-z]+)*|derive|geometry|offline-figma|oracle-figma|rest-[\w-]+|compare-rest-walk|cloud-draw|stored-state|looks|lend|css|rules)\.(m|c)?js|probes\/.+\.(m|c)?js|figma-facts\.json))$/,
     // the Plugin API's root objects, a REST call, a route that runs plugin code (read in code, not comments)
     uses: /\bfigma\.(createFrame|createComponent|getNodeByIdAsync|currentPage|variables\.|root\b|loadAllPagesAsync|importComponent)|api\.figma\.com|\buse_figma\b|\bfigma_execute\b/,
   },
   browser: {
     trailer: 'Browser-facts', store: 'tools/component-contract/browser-facts.json', cite: 'browser-fact',
-    paths: /^(tools\/shared\/cdp\.mjs|tools\/component-contract\/((from-code|to-code|to-markup|css|rules|oracle-dom)\.mjs|browser-facts\.json))$/,
+    paths: /^(tools\/shared\/cdp\.mjs|tools\/component-contract\/(((from-code|to-markup)(-[a-z]+)*|to-code|css|rules|oracle-dom)\.mjs|browser-facts\.json))$/,
     // a page driven from Node: the DevTools protocol, the toolkit's own driver
     // (a page's own script measuring itself, a panel's or the docs site's, is not held: it reads its own layout)
     uses: /\bRuntime\.evaluate\b|\bDOM\.getBoxModel\b|\/cdp\.mjs['"]/,

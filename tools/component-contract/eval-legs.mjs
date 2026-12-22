@@ -266,7 +266,7 @@ export const roundArgs = (p) => ['--project', p, '--panel', '--held-out', '--dif
    its own eval.mjs process, so each measuring leg takes the lock and lets it go, and a queued bin/land gets in between. Each
    step is logged `== HH:MM <args>` before and `== rc N` after; three failures in a row (rc 2 or more) stop the run.
    run(args) → its exit code; say(line) logs. Returns 1 when any step returned 2 or more (stopped or not), else 0. */
-/* Whether an eval.mjs or write.cjs run failed: at 2 or more (an error, a crash included: the process handlers below); its 1
+/* Whether an eval.mjs or write.cjs run failed: at 2 or more (an error, a crash included: eval.mjs's process handlers); its 1
    is findings (eval) or a component or more not derived (write.cjs), never a failure. runAll, drawAll and measure.mjs read it. */
 export const stepFailed = (rc) => rc >= 2;
 export async function runAll(projects, legs, { run, say, jobs = 4, now = () => new Date() }) {
