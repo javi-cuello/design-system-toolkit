@@ -255,9 +255,10 @@ const run = (args, { env, timeout }) => new Promise((done) => {
   c.on('close', (status) => { live.delete(c.pid); clearTimeout(t); if (over) { clearTimeout(kill); stop('SIGKILL'); } done({ status, over, before, stdout: out, stderr: err }); });
 });
 /* A read the machine refused, by the system's own error code, whatever words its reader puts before it (selfKeys' "could
-   not be read", store.cjs' "does not parse", none): too many files open, an i/o fault, a file busy. A folder where a file
-   should be, or one closed to its reader (EISDIR, EACCES, ELOOP), is the project's own. */
-export const unopened = (said) => /\b(EMFILE|ENFILE|EIO|EAGAIN|EBUSY): /.test(String(said || ''));
+   not be read", store.cjs' "does not parse", none): too many files or processes open, no memory, room or time, an i/o
+   fault, a file busy; a program it would not start ends on the code (spawn EAGAIN). A folder where a file should be, or
+   one closed to its reader (EISDIR, EACCES, ELOOP), is the project's own. */
+export const unopened = (said) => /\b(EMFILE|ENFILE|EIO|EAGAIN|EBUSY|ENOMEM|ENOSPC|ETIMEDOUT)\b/.test(String(said || ''));
 export async function readSide(tools, root, label, components, { work, legs = LEGS, held = [], t0 = Date.now() }) {
   // (`components`: one list for every leg, or { leg: [component] }, each leg read with its own)
   const compsOf = (leg) => (Array.isArray(components) ? components : components[leg] || []);

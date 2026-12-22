@@ -2382,6 +2382,19 @@ test("a component the store keeps from another library is derived under the libr
   } finally { console.warn = was; fs.rmSync(root, { recursive: true, force: true }); }
 });
 
+// report 205c4d61: the settings a library is read under say where its snapshot holds a variable named as the CSS keyword
+test("the settings name a library's own variable called currentColor, in its own spelling, and say nothing where it holds none", () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'keyword-settings-')), home = path.join(root, 'p'), dir = path.join(home, 'snapshot', 'components');
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(home, 'design-system-context.md'), '# x\n\n```json snapshot-routing\n' + JSON.stringify({ files: { library: { key: 'A', roles: ['components'] } } }) + '\n```\n\n```json audit-settings\n{ "libraries": { "A": { "variants": { "stateAxis": "Mode" } } } }\n```\n');
+  fs.writeFileSync(path.join(home, 'snapshot', 'index.json'), JSON.stringify({ components: { chip: { file: 'A' } } }));
+  const told = (names) => { fs.writeFileSync(path.join(home, 'snapshot', 'tokens.json'), JSON.stringify({ collections: { helper: { values: { light: Object.fromEntries(names.map((k) => [k, '#ffffff'])) } } } })); return contract.librarySettingsFor(dir, root)('chip').currentColorToken; };
+  try {
+    assert.equal(told(['Color/Icon', 'CurrentColor']), 'CurrentColor');
+    assert.equal(told(['Color/Icon', 'Color/currentColor']), undefined);
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});
+
 // review of the above (2026-12-19): with two libraries of different settings, a remote takes its via's, by both readers;
 // a folder the index does not hold has no one library to fall back on, so takes the house's, said
 test("a remote placed by the second of two libraries takes that library's settings, and an unindexed folder with two libraries the house's, said", () => {
