@@ -57,7 +57,7 @@ A list is a vertical stack of like items, read or acted on one at a time: Primer
 
 **Build**
 - [required] A static or one-action list is `ul` (or `ol` where order matters) of `li`; each action is a native `button` or `a` inside its `li` (code-standard rules 1 and 8; [html-semantics: lists](../../code/html-semantics.md#lists-description-lists-and-figures)).
-- [strong] Where list styling is removed, `role="list"` restores the list in WebKit. Carbon sets it on purpose, citing the WebKit bug ([Carbon ContainedList source](https://github.com/carbon-design-system/carbon/blob/main/packages/react/src/components/ContainedList/ContainedList.tsx)); Cloudscape and Primer render a `ul` the same way ([Cloudscape List internal](https://github.com/cloudscape-design/components/blob/main/src/list/internal.tsx)).
+- [weak] Where styling removes list markers and the count matters, add `role="list"` ([html-semantics: *Lists*](../../code/html-semantics.md#lists-description-lists-and-figures)). Carbon sets it on purpose, citing the WebKit bug ([Carbon ContainedList source](https://github.com/carbon-design-system/carbon/blob/main/packages/react/src/components/ContainedList/ContainedList.tsx)); Cloudscape and Primer render a `ul` the same way ([Cloudscape List internal](https://github.com/cloudscape-design/components/blob/main/src/list/internal.tsx)).
 - [required] A selection list is a listbox built as [selection: visible listbox](../patterns/selection.md#visible-listbox) sets out; a grid follows [accessibility: composite widgets and roving tabindex](../../code/accessibility.md#composite-widgets-and-roving-tabindex) (code-standard rule 20 for the no-script path).
 - [required] Without script, every action is a link or a form button (code-standard rule 20).
 

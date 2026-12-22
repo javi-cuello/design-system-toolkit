@@ -22,7 +22,7 @@ A number input takes a quantity a person may also step up or down: a count, a pa
 
 **Anatomy**
 - [strong] The text field and two step buttons, one to increase and one to decrease, the APG's three parts ([APG spinbutton](https://www.w3.org/WAI/ARIA/apg/patterns/spinbutton/)). Carbon's anatomy adds the label, helper text, status icon and error text the [text input](text-input.md) owns ([Carbon number input](https://carbondesignsystem.com/components/number-input/usage/)).
-- [contested] Where the steppers sit differs. Carbon puts decrement then increment side by side at the trailing end ([Carbon NumberInput source](https://github.com/carbon-design-system/carbon/blob/main/packages/react/src/components/NumberInput/NumberInput.tsx)). Fluent 2 stacks increase above decrease ((the Fluent 2 kit, read 2026-12-22)). PatternFly puts minus before the field and plus after it ([PatternFly NumberInput source](https://github.com/patternfly/patternfly-react/blob/main/packages/react-core/src/components/NumberInput/NumberInput.tsx)).
+- [contested] Where the steppers sit differs. Carbon puts decrement then increment side by side at the trailing end ([Carbon NumberInput source](https://github.com/carbon-design-system/carbon/blob/main/packages/react/src/components/NumberInput/NumberInput.tsx)). Fluent 2 stacks increase above decrease (the Fluent 2 kit, read 2026-12-22). PatternFly puts minus before the field and plus after it ([PatternFly NumberInput source](https://github.com/patternfly/patternfly-react/blob/main/packages/react-core/src/components/NumberInput/NumberInput.tsx)).
 - [moderate] The field is narrow, sized to the longest value it takes ([forms: *Field widths*](../patterns/forms.md#field-widths)).
 - [required] Focus shows on the text field, which keeps it while a stepper is pressed ([APG spinbutton](https://www.w3.org/WAI/ARIA/apg/patterns/spinbutton/): "Focus remains on the text field during operation"; figma-standard rule 39).
 
@@ -34,10 +34,10 @@ A number input takes a quantity a person may also step up or down: a count, a pa
 - [strong] Don't use for a number that is an identifier: card numbers, postal codes, account numbers. The HTML standard, MDN and GOV.UK each name these ([HTML: Number state](https://html.spec.whatwg.org/multipage/input.html#number-state-(type=number)); [forms: *Input types*](../patterns/forms.md#input-types-and-autocomplete-attributes)).
 - [moderate] Don't use for a wide range where the exact value matters, nor for continuous measures. Carbon: "avoid number input for continuous variables such as prices, distances, lengths, or human heights" ([Carbon number input](https://carbondesignsystem.com/components/number-input/usage/)).
 - [moderate] Don't use for fewer than three values: Fluent 2 sends those, and very large ranges, to an input ([Fluent 2 spin button](https://fluent2.microsoft.design/components/web/react/core/spin/usage)). Two or three named choices are a [segmented control](segmented-control.md) or radios.
-- [weak] Primer, Material 3, USWDS and GOV.UK ship no number component (their React, web and package sources, read 2026-12-22). The Atlassian, Primer, Material 3, USWDS and Codex kits draw none ((read 2026-12-22)).
+- [weak] Primer, Material 3, USWDS and GOV.UK ship no number component (their React, web and package sources, read 2026-12-22). The Atlassian, Primer, Material 3, USWDS and Codex kits draw none (read 2026-12-22).
 
 **How**
-- [moderate] Whatever the element, the on-screen keyboard is set with `inputmode`: `numeric` for whole numbers, `decimal` for decimals ([GOV.UK text input](https://design-system.service.gov.uk/components/text-input/)). Carbon defaults `inputMode` to `decimal` ([Carbon NumberInput source](https://github.com/carbon-design-system/carbon/blob/main/packages/react/src/components/NumberInput/NumberInput.tsx)).
+- [moderate] Whatever the element, the on-screen keyboard is set with `inputmode` ([forms: *Input types*](../patterns/forms.md#input-types-and-autocomplete-attributes)). Carbon defaults `inputMode` to `decimal` ([Carbon NumberInput source](https://github.com/carbon-design-system/carbon/blob/main/packages/react/src/components/NumberInput/NumberInput.tsx)).
 - [strong] A value that can be negative needs a keyboard with a minus key. GOV.UK: "Some devices do not allow users to enter negative values using the on-screen keypad" ([GOV.UK text input](https://design-system.service.gov.uk/components/text-input/)).
 - [moderate] React Aria picks `inputmode` per platform for that reason: on iPhone `text` when negatives are allowed; on Android `numeric`, since "decimal does not have a minus key" ([React Aria useNumberField](https://github.com/adobe/react-spectrum/blob/main/packages/react-aria/src/numberfield/useNumberField.ts)).
 
@@ -84,7 +84,7 @@ A number input takes a quantity a person may also step up or down: a count, a pa
 
 **Accessibility**
 - [required] 4.1.2: the value, minimum and maximum are exposed, natively or with `aria-valuenow`, `aria-valuemin` and `aria-valuemax` ([APG spinbutton](https://www.w3.org/WAI/ARIA/apg/patterns/spinbutton/)).
-- [required] 2.5.8 Target Size applies to each step button; figma-standard rule 26 asks 24 by 24 at AA. Fluent 2's stepper is 24 by 16 ((the Fluent 2 kit, read 2026-12-22)).
+- [required] 2.5.8 Target Size applies to each step button; figma-standard rule 26 asks 24 by 24 at AA. Fluent 2's stepper is 24 by 16 (the Fluent 2 kit, read 2026-12-22).
 - [required] 2.1.1: every stepper action is also a key; typing the value is always possible.
 
 **Build**
@@ -160,24 +160,24 @@ A number input takes a quantity a person may also step up or down: a count, a pa
 
 **Layers**
 - [required] One set holds the field and its control (figma-standard rule 54): the [text input](text-input.md#in-figma)'s `Label`, `Description` and `Error message`, then the field row. The row holds `Value`, then `Decrement` and `Increment`, each an instance of a private step-button set.
-- [moderate] The Carbon kit draws it so: label, a private `_Number input base` holding the value and two `_Number input action item` instances, then helper text. The Fluent 2 kit nests two `.Spin button stepper` instances in a `Stepper container` ((read 2026-12-22)).
+- [moderate] The Carbon kit draws it so: label, a private `_Number input base` holding the value and two `_Number input action item` instances, then helper text. The Fluent 2 kit nests two `.Spin button stepper` instances in a `Stepper container` (read 2026-12-22).
 - [required] Each layer is named for its role, the same in every variant (figma-standard rule 10). The steppers' order comes from auto layout, so it mirrors where the project mirrors (figma-standard rule 50).
 
 **Properties**
 - [required] `Label`, `Value`, `Description` and `Error message` are text properties in the code's words (figma-standard rules 21 and 37). Carbon's kit adds `Warning text`.
 - [moderate] `Show steppers` hides the step buttons where the code can: Carbon `hideSteppers`, React Aria `hideStepper`, Ant `controls` ([Carbon NumberInput source](https://github.com/carbon-design-system/carbon/blob/main/packages/react/src/components/NumberInput/NumberInput.tsx), [React Spectrum NumberField](https://react-spectrum.adobe.com/NumberField), [Ant InputNumber source](https://github.com/ant-design/ant-design/blob/master/components/input-number/index.tsx)). The Carbon kit has no such property.
-- [weak] A unit is a `Suffix`, as on the text input. The PatternFly kit has `Unit` with a `Left unit` or `Right unit` ((read 2026-12-22)).
+- [weak] A unit is a `Suffix`, as on the text input. The PatternFly kit has `Unit` with a `Left unit` or `Right unit` (read 2026-12-22).
 
 **Variants and states**
 - [required] Axes in the order `Size → Validation → Disabled → State` (figma-standard rules 1 to 4 and 57).
-- [moderate] `State` runs `Rest → Focus → Hover`, then `Read-only`, as on the [text input](text-input.md#in-figma). The Carbon kit's `Default` set has no Hover; its Fluid set does ((the Carbon kit, read 2026-12-22)).
-- [required] The step-button set carries its own `State`, with Press, and a `Disabled` axis. The Carbon kit draws `Enabled`, `Hover`, `Focus`, `Active` and `Disabled`; the Fluent 2 kit `Rest`, `Hover`, `Pressed` and `Disabled` ((read 2026-12-22)).
+- [moderate] `State` runs `Rest → Focus → Hover`, then `Read-only`, as on the [text input](text-input.md#in-figma). The Carbon kit's `Default` set has no Hover; its Fluid set does (the Carbon kit, read 2026-12-22).
+- [required] The step-button set carries its own `State`, with Press, and a `Disabled` axis. The Carbon kit draws `Enabled`, `Hover`, `Focus`, `Active` and `Disabled`; the Fluent 2 kit `Rest`, `Hover`, `Pressed` and `Disabled` (read 2026-12-22).
 - [weak] A stepper disabled at a limit is set by the field, which owns its parts' state (figma-standard rule 7). No kit read draws a field at its minimum.
 - [required] Sizes follow figma-standard rule 6. Carbon's kit has `Large`, `Medium`, `Small` and `Extra small`; Fluent 2's `Medium` and `Small`.
 
 **Tokens**
 - [required] Bindings follow figma-standard rules 24, 28 and 29; state variants follow figma-standard rule 48.
-- [weak] The Carbon kit binds the value to its `Code 01` type tokens, a monospace face ((the Carbon kit, read 2026-12-22)). Value text in general is [text input: *Value text*](text-input.md#value-text-style-size-and-weight).
+- [weak] The Carbon kit binds the value to its `Code 01` type tokens, a monospace face (the Carbon kit, read 2026-12-22). Value text in general is [text input: *Value text*](text-input.md#value-text-style-size-and-weight).
 - [required] The step buttons' icons and borders meet WCAG 1.4.11 against the field in every mode.
 
 **Check**
@@ -190,7 +190,7 @@ A number input takes a quantity a person may also step up or down: a count, a pa
 
 **Structure**
 - [moderate] Code builds a group holding the input and two buttons. React Aria composes `Group`, `Input` and `Button` slots `increment` and `decrement` ([React Aria Components NumberField](https://github.com/adobe/react-spectrum/blob/main/packages/react-aria-components/src/NumberField.tsx)). Fluent 2 has `root`, `input`, `incrementButton` and `decrementButton` slots ([Fluent 2 SpinButton types](https://github.com/microsoft/fluentui/blob/master/packages/react-components/react-spinbutton/library/src/components/SpinButton/SpinButton.types.ts)).
-- [moderate] Some systems draw no steppers. Elastic's `EuiFieldNumber` renders a bare `input type="number"`, and its kit draws none ([Elastic EuiFieldNumber source](https://github.com/elastic/eui/blob/main/packages/eui/src/components/form/field_number/field_number.tsx); the Elastic kit, read 2026-12-22). The Cloudscape kit's Input has a `Show number control` boolean ((read 2026-12-22)).
+- [moderate] Some systems draw no steppers. Elastic's `EuiFieldNumber` renders a bare `input type="number"`, and its kit draws none ([Elastic EuiFieldNumber source](https://github.com/elastic/eui/blob/main/packages/eui/src/components/form/field_number/field_number.tsx); the Elastic kit, read 2026-12-22). The Cloudscape kit's Input has a `Show number control` boolean (read 2026-12-22).
 
 **Mapping**
 - [required] Each Figma axis maps to one attribute, property or pseudo-class (code-standard rules 9 and 10; [figma-handoff: *Variants to attributes*](../../code/figma-handoff.md#variants-to-attributes)). Carbon's Code Connect maps its kit this way ([Carbon NumberInput.figma.ts](https://github.com/carbon-design-system/carbon/blob/main/packages/react/code-connect/NumberInput/NumberInput.figma.ts)):
