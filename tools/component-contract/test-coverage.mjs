@@ -73,6 +73,11 @@ ok('the scenario cells are start x action, the rows the matrix names, and one pe
   && ['concurrent:draft-official', 'library:update', 'screens:measured', 'source:default-contract', 'source:editor-default', 'contract:one-command', 'contract:graded-logged', 'code:tokens'].every((k) => all.has(k))
   && all.has('editor:save-official') && all.has('editor:archive') && all.has('editor:edit-props') && !all.has('editor:source-default') && !all.has('editor:edit-icons') && !all.has('editor:edit-serve') && all.has('editor:rename') && all.has('editor:delete'),
   editorRows(root));
+// a quality check moved to a later stage is a cell: the live waiver file cannot drop one and stay green
+{ const live = JSON.parse(fs.readFileSync(path.join(HERE, 'coverage.json'), 'utf8')), moved = ['keyboard-focus', 'accessibility-tree', 'unit-tests', 'figma-audits', 'screen-reader'].map((k) => `quality:${k}`);
+  const without = (k) => classify(all, [], live.waivers.map((w) => ({ ...w, cells: w.cells.filter((c) => c !== k) })), undefined, { root, entries: {} }).unclassified.includes(k);
+  const kept = classify(all, [], live.waivers, undefined, { root, entries: {} }).unclassified;
+  ok('a quality check left to a later stage is a cell: its waiver taken out with nothing covering it leaves it unclassified', moved.every((k) => all.has(k) && without(k) && (!kept.includes(k) || live.scenarios[k])), { moved, kept: kept.filter((k) => moved.includes(k)) }); }
 // Figma, the contract and code are equal starts: a change one start has, each has, carried to the outputs that are not it
 { const starts = ['figma', 'contract', 'code'], sides = ['figma', 'code'];
   const changes = (s) => [...all.values()].filter((c) => c.family === 'scenario' && c.leg === s).map((c) => c.id);

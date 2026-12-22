@@ -71,6 +71,8 @@ export const SCENARIO_ROWS = {
   screens: ['measured', 'reached'],
   source: ['editor-default', 'default-contract', 'figma-ruling', 'no-contract-folder', 'no-library', 'switch-contract', 'switch-figma'],
   editor: ['rename', 'delete'], // (the actions serve.mjs lacks: the others are read from it)
+  // the quality checks a later stage builds: each a cell, so the stage its waiver names cannot close without it
+  quality: ['keyboard-focus', 'accessibility-tree', 'unit-tests', 'figma-audits', 'screen-reader'],
 };
 /* The contract editor's rows: each action its server answers (serve.mjs, `action === '<name>'`), and each module beside it that has
    a test of its own (props, variants, anatomy): a new one is a new cell. */

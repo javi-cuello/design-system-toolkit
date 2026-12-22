@@ -1641,6 +1641,23 @@
    ]
   },
   {
+   "date": "2026-12-23",
+   "reason": "stage S4: each pattern's keyboard and focus run scripted from the contract's own keys (WCAG 2.4.7, 2.4.11), and its accessibility tree compared with a kept one, wait for the contract to state its semantics",
+   "cells": [
+    "quality:keyboard-focus",
+    "quality:accessibility-tree"
+   ]
+  },
+  {
+   "date": "2026-12-23",
+   "reason": "stage S6: the generated components' own unit tests, run by the project's runner, the Figma audits over what was drawn, and a person's dated screen-reader sample, wait for generated components in use",
+   "cells": [
+    "quality:unit-tests",
+    "quality:figma-audits",
+    "quality:screen-reader"
+   ]
+  },
+  {
    "date": "2026-12-05",
    "reason": "stage S4: tokens code-first (CSS or DTCG into variables) are not built",
    "cells": [
