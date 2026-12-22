@@ -1286,6 +1286,9 @@ ok('a custom element with no hyphen in its name is refused (HTML: a valid custom
     ['contract', 'figma'].every((source) => propsOf(said, Object.defineProperty({}, 'source', { value: source })).map((x) => x.name).join() === 'emphasis,titleOption'));
   const r = toReact(made({ It: 'button' }), 'it', { naming: CLASS, library: {}, settings: { ...HOUSE, elements: { It: 'button' } } });
   ok('the rename is said in the file with the element and what the name clashes with', /frontend-build: typeOption: Figma's type is HTML's type on <button>, so it is typeOption here/.test(r), (r.match(/frontend-build: typeOption.*/) || [])[0]);
+  // (code's own name, kept where Figma's spelling of it makes another id: no clash, so no gap)
+  const coded = toReact({ component: 'Go', code: { from: 'code' }, props: { urlText: { type: 'string', default: 'a', figma: 'Url text', code: 'URLText', sets: ['t'] } }, anatomy: { root: { kind: 'container' }, t: { kind: 'text', parent: 'root' } }, variants: [] }, 'go', { naming: CLASS, library: {} });
+  ok('a name code gave is written as code has it, and said as no clash', /^  URLText\?: string;$/m.test(coded) && !/frontend-build: URLText/.test(coded), coded);
 }
 
 /* ── a contract written to break it: words that are code, a text entry ── */

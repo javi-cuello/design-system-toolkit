@@ -1,6 +1,6 @@
 # Code standard — front-end defaults for any project that ships HTML, CSS and JavaScript
 
-**Version 1.46.0** — history in [`changelog/code-standard.md`](changelog/code-standard.md).
+**Version 1.47.0** — history in [`changelog/code-standard.md`](changelog/code-standard.md).
 
 **Scope.** How the code of a site or app is structured: markup, styles, the scripts that enhance them, and how a design-system component is implemented. Project-agnostic by construction — it names no framework, no CMS, no file layout. It governs no directory of this repo; like `figma-standard.md` it holds cross-project defaults that a project applies.
 
@@ -80,7 +80,7 @@
 
    *Reviewed:* `tools/toolkit-check/closing.mjs` "judgement rules to read against this change" — at the independent review of the change that touches it (the closing pass, `bin/closing`).
 
-9. **A variant axis is an attribute; a state is a pseudo-class; disabled is the control's own.** Figma's variant axes map to attributes on the component's root (the custom element, or under class naming the native element), with two exceptions that are not negotiable: `State` (rest/hover/focus/press) is `:hover`, `:focus-visible`, `:active`, because an attribute would let a template claim a state the control is not in; `Disabled` is the native `disabled`, which the browser keeps out of the tab order and out of form submission, or `aria-disabled`, which leaves the control focusable so it can explain itself. A prop keeps Figma's name in code, except one that collides with a native name of the element it is drawn on, which is `<name>Option`, for every name alike (`Role` → `roleOption`, because `role` is ARIA's on every element; figma-standard rule 1 says what to name the axis in Figma instead). A word only the language reserves (`New`, `Default`) is no collision: the prop keeps it, and the code binds it locally under another.
+9. **A variant axis is an attribute; a state is a pseudo-class; disabled is the control's own.** Figma's variant axes map to attributes on the component's root (the custom element, or under class naming the native element), with two exceptions that are not negotiable: `State` (rest/hover/focus/press) is `:hover`, `:focus-visible`, `:active`, because an attribute would let a template claim a state the control is not in; `Disabled` is the native `disabled`, which the browser keeps out of the tab order and out of form submission, or `aria-disabled`, which leaves the control focusable so it can explain itself. A prop keeps the source's name in code, whichever that is (toolkit-standard §D 27: the contract's, Figma's where a project rules Figma, or code's own where a component is read from the library's own code). One the contract or Figma names that collides with a native name of the element it is drawn on is `<name>Option`, for every name alike (`Role` → `roleOption`, because `role` is ARIA's on every element; figma-standard rule 1 says what to name the axis in Figma instead). A word only the language reserves (`New`, `Default`) is no collision: the prop keeps it, and the code binds it locally under another. A name code gave is never renamed for a collision: its callers already use it.
 
    *Why:* the template must not be able to lie about what the control is doing.
 

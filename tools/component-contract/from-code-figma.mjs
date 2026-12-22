@@ -490,6 +490,11 @@ export function addedIn(c, mainOf) {
   return out;
 }
 
+/* What a contract read from code says of where it was read (its `code`): the story, and `governed` where that code is built
+   from the design (the source's own `governed`: a governed project's, or the toolkit's own page), so Figma or the contract is
+   the source and code's names are theirs (toolkit-standard §D 27, to-markup propsOf). Tested by test-from-code.mjs. */
+export const readFrom = (L, story) => ({ story, from: 'code', ...(L.governed && { governed: true }) });
+
 /* The code's contract in the house's Figma conventions (figma-standard), so
    that it reads as the one derive.cjs would read from a Figma component:
    - an enum's name and values are the code's own words, never its tokens' (code is the source: code-standard rule 9);

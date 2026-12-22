@@ -444,15 +444,16 @@ export function propsOf(c, library = {}, lang = JS, settings = HOUSE) {
   const entry = entryOf(c), dis = disabledKey(c, settings);
   // (on an element with no disabled of its own, a <nav>, it is an attribute the sheet keys on, as a box's is)
   const disables = !!entry || takes(controlOf(c), 'disabled');
-  const out = [], own = !!c.code && c.code.from === 'code';
+  // (code is the source where it is the library's own; code built from the design is read back under the source's names: readFrom)
+  const out = [], own = !!c.code && c.code.from === 'code' && !c.code.governed;
   for (const [key, p] of Object.entries(c.props || {})) {
     // (a prop whose id is no name code can use, `50% height` camel-cased `50Height`, is no argument: never renamed here,
     // which is the project's to rule, and said in the file's gap list, unsaidOf's unusable-name)
     if (!IDENT.test(key)) continue;
     // (each argument named as a reader keys it back, argId: a prop's id is its own name)
     // (one read from code is code's own, whatever Figma spells it; a name two props carry, a swap and the boolean that
-    // shows it, names neither)
-    const word = own && typeof p.code === 'string' && IDENT.test(p.code) && Object.values(c.props).filter((q) => q.code === p.code).length === 1 ? p.code : argId(key);
+    // shows it, names neither; a pointer state's is the reading's own marker, `__state`, no name of code's)
+    const word = own && p.role !== 'interaction' && typeof p.code === 'string' && IDENT.test(p.code) && Object.values(c.props).filter((q) => q.code === p.code).length === 1 ? p.code : argId(key);
     const base = { key, p, name: word, ...(word !== argId(key) && { renamed: argId(key) }) };
     if (p.role === 'interaction') {
       // (a pointer state the settings give no pseudo-class is the product's to set, as the sheet keys it: to-code
