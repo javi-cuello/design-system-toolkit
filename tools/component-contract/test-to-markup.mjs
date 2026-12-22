@@ -107,7 +107,7 @@ ok('React: the rest reaches the native button first, so what the component sets 
 ok('React: the caller\'s class joins the component\'s, never replaces it', /className=\{cx\("ds-button", className\)\}/.test(button));
 ok('React: a value is the attribute the sheet keys on; a yes-or-no "true" or "false", as the sheet reads either default', /data-size=\{size\}/.test(button) && /data-show-icon=\{String\(showIcon\)\}/.test(button));
 // covers markup: button
-ok('React: Role is appearance, its hook still the sheet\'s data-role (code-standard rule 9)', /appearance\?: "primary" \| "secondary";/.test(button) && /data-role=\{appearance\}/.test(button) && !/\brole\?:/.test(button));
+ok('React: Role is appearance, its hook still the sheet\'s data-role (code-standard rule 9)', /appearance\?: ButtonAppearance;/.test(button) && /data-role=\{appearance\}/.test(button) && !/\brole\?:/.test(button));
 // covers markup: button
 ok('React: a busy state keeps the button focusable and refuses its action, and is a gap to announce', /aria-disabled=\{state === "loading" \|\| undefined\}/.test(button) && /onClick=\{state === "loading" \? undefined : onClick\}/.test(button) && /frontend-build: state: say it in the page's status region/.test(button) && !/ disabled=\{state/.test(button));
 { // which value is busy is the settings' busyStates (the house's Loading among them), in any case: a project names its own
@@ -124,7 +124,16 @@ ok('React: a busy state keeps the button focusable and refuses its action, and i
     && ((c) => propsOf(c, {}, undefined, { ...HOUSE, busyStates: ['Загрузка'] }).find((x) => x.key === 'state').busy.join())({ ...library.Button, props: { ...library.Button.props, state: { ...library.Button.props.state, values: ['rest', 'загрузка'] } } }) === 'загрузка'
     && ((c) => propsOf(c, {}, undefined, { ...HOUSE, busyStates: ['ＬＯＡＤＩＮＧ'] }).find((x) => x.key === 'state').busy.join())(library.Button) === 'loading'
     && /variants\.busyStates is 7/.test((() => { try { busyOf({ ...HOUSE, busyStates: 7 }); return ''; } catch (e) { return e.message; } })())); }
-ok('React: a pointer state is the browser\'s, so State offers only what the product sets', /state\?: "rest" \| "loading";/.test(button));
+ok('React: a pointer state is the browser\'s, so State offers only what the product sets', /export type ButtonState = "rest" \| "loading";/.test(button) && /state\?: ButtonState;/.test(button));
+// (report d71d7e6d: a screen that names a set of values, AvatarTone, had only <Name>Props to import)
+ok('React: each named set of values the contract states is a type of its own, exported by the component\'s name and the prop\'s name in code',
+  /^export type ButtonAppearance = "primary" \| "secondary";$/m.test(button) && Object.values(library).every((c) => { const r = toReact(c, c.folder, { naming: CLASS, library, settings: SAMPLE_SETTINGS }); return !/^  \w+\?: "/m.test(r) && (r.match(/^export type \w+ = "/gm) || []).length === propsOf(c, library, undefined, SAMPLE_SETTINGS).filter((x) => x.type === 'enum').length; }));
+{ // a name the file already has is not taken twice: its own <Name>Props, a component it imports
+  const e = (figma) => ({ type: 'enum', values: ['a', 'b'], default: 'a', figma });
+  const c = { contract: 1, component: 'Tag', props: { props: e('Props'), icon: e('Icon'), tone: e('Tone') }, anatomy: { root: { kind: 'container' }, icon: { kind: 'instance', parent: 'root', order: 0, component: 'Tag icon' } }, variants: [] };
+  const r = toReact(c, 'tag', { naming: CLASS, library: { 'Tag icon': { contract: 1, component: 'Tag icon', folder: 'tag-icon', props: {}, anatomy: { root: { kind: 'container' }, t: { kind: 'text', parent: 'root', order: 0, content: 'x' } }, variants: [] } } });
+  ok('…a set whose name the file already gives something else stays in its prop, and the header says so', /import \{ TagIcon \}/.test(r) && /export type TagTone = "a" \| "b";/.test(r) && !/export type TagIcon\b/.test(r) && (r.match(/export type TagProps\b/g) || []).length === 1
+    && /  props\?: "a" \| "b";/.test(r) && /  icon\?: "a" \| "b";/.test(r) && /frontend-build: props: its values are not exported as a type: TagProps is already a name in this file/.test(r) && /frontend-build: icon: [^\n]*TagIcon is already/.test(r), r); }
 { // (2026-12-20, a remove button's pressed: a pointer state the settings give no pseudo-class is the sheet's attribute,
   // to-code condition's [state="pressed"], so the markup offers it as the prop's value, or no markup reaches that rule)
   const c = { contract: 1, component: 'Remove', props: { state: { type: 'enum', values: ['default', 'hover', 'pressed'], default: 'default', role: 'interaction', pointer: ['hover', 'pressed'], figma: 'state' } }, anatomy: { root: { kind: 'container' } } };

@@ -53,8 +53,23 @@ function jsxOf(item, depth) {
   return `${pad}${open}>\n${item.children.map((x) => jsxOf(x, depth + 1)).join('\n')}\n${pad}</${item.tag}>`;
 }
 
-/* The React component: its own props typed and documented, the root element's other props, its ref and its events
-   passed through, the root's hooks, the parts, the generated sheet imported. */
+/* The type each enum prop's values are exported as, by the prop's name: the component's name and the prop's in code
+   (AvatarTone), so a screen names the set the contract states. A name the file already has (its <Name>Props, a component
+   it imports, another prop's type) is not taken twice: that set stays in its prop, and is said. */
+function enumTypes(name, own, imported, gaps) {
+  const taken = new Set([name, `${name}Props`, 'Own', 'ReactNode', 'ComponentPropsWithRef', ...imported]), types = new Map();
+  for (const x of own.filter((y) => y.type === 'enum')) {
+    const type = `${name}${cap(x.name)}`;
+    if (taken.has(type)) { gaps.push(`${x.name}: its values are not exported as a type: ${type} is already a name in this file`); continue; }
+    taken.add(type);
+    types.set(x.name, type);
+  }
+  return types;
+}
+
+/* The React component: its own props typed and documented, each enum's values a type of their own (enumTypes), the root
+   element's other props, its ref and its events passed through, the root's hooks, the parts, the generated sheet
+   imported. */
 export function toReact(c, folder, { naming, library = {}, stylesheet = null, settings = HOUSE, settingsOf = null } = {}) {
   const name = pascal(codeName(c));
   // (a token the build writes per collection, by the collection the contract records: to-code withTokenNames)
@@ -65,6 +80,7 @@ export function toReact(c, folder, { naming, library = {}, stylesheet = null, se
   // the element the rest of the props reach: the control, the field's input, else the root
   const target = t.entry ? 'input' : t.control || (t.inline ? 'span' : 'div');
   const placed = t.placed;
+  const types = enumTypes(name, own, placed.map((p) => pascal(codeName(library[p]))), t.gaps);
   const root = { tag: t.entry ? 'div' : target, attrs: [], children: t.children };
   const cls = ['className', { code: `cx(${str(t.n.root.slice(1))}, className)` }];
   if (t.entry) {
@@ -87,10 +103,12 @@ export function toReact(c, folder, { naming, library = {}, stylesheet = null, se
     '',
     `const cx = (...names: Array<string | false | null | undefined>) => names.filter(Boolean).join(' ');`,
     '',
+    ...own.filter((x) => types.has(x.name)).map((x) => `export type ${types.get(x.name)} = ${tsType(x)};`),
+    ...(types.size ? [''] : []),
     ...(own.length ? [
       `type Own = {`,
       // (an accessible name its caller gives, figma-standard rule 40, is required: no default, the caller's to give)
-      ...own.flatMap((x) => [doc(x), `  ${x.name}${x.caller ? '' : '?'}: ${tsType(x)};`].filter((l) => l.trim())),
+      ...own.flatMap((x) => [doc(x), `  ${x.name}${x.caller ? '' : '?'}: ${types.get(x.name) || tsType(x)};`].filter((l) => l.trim())),
       `};`,
       '',
       `export type ${name}Props = Own & Omit<ComponentPropsWithRef<${str(target)}>, keyof Own>${t.iconOnly ? ` & { 'aria-label': string }` : ''};`,
