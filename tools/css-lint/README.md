@@ -57,4 +57,4 @@ It exits 1 on any finding (`STYLES_ALL=1` lists every one, not the first 30 a ga
 
 It feeds each gate a violation and the shape it must allow; `bin/check` runs it by discovery.
 
-*Open:* two gates hold less than their rule says (independent review, 2026-12-10). The code-standard rule 18 gate sees an `aria-label` that is there and empty, never an icon-only button with none. The code-standard rule 17 gate sees a `hidden` attribute in the markup, never one a script sets. Each needs a reading of what an icon-only control or a script's hide looks like, a design call left to the maintainer.
+Two gates read the source only so far. A script's hide (code-standard rule 17) passes under one global `[hidden]` rule. Without that rule its lines are listed as not run: the source does not say which element they hide. The label gate (code-standard rule 18) reads an empty `aria-label`. A control with no name at all is found on the rendered page, by [axe](../ui-check/README.md).

@@ -105,12 +105,14 @@ if (S.tokens) {
 
 // code-standard rules 17 and 18, off the markup
 if (S.markup) {
-  const files = S.markup.flatMap((d) => walk(path.join(REPO, d))).filter((f) => f.endsWith(S.markupExt || '.tsx'));
+  const all = S.markup.flatMap((d) => walk(path.join(REPO, d))), files = all.filter((f) => f.endsWith(S.markupExt || '.tsx'));
   const rules = S.compile ? sources.flatMap((f) => L.parse(compile(f)).rules) : L.parse(read(path.join(REPO, S.compiled))).rules;
   const hiddenOnes = [...new Set(files.flatMap((f) => L.hiddenByScript(read(f), S.naming)))];
   // nothing found hidden is the reader's silence, not a pass (code-standard 30)
   if (!hiddenOnes.length) gate('hidden beats the sheet', 17, null, `no element the markup hides was found in ${files.length} file(s)`);
   else gate('hidden beats the sheet', 17, L.unhidden(hiddenOnes, rules), `${hiddenOnes.length} hidden by the markup`);
+  const scripted = [...new Set([...files, ...all.filter((f) => /\.[cm]?[jt]sx?$/.test(f))])].flatMap((f) => L.scriptHides(read(f)).map((n) => `${rel(f)}:${n}`));
+  if (scripted.length) gate("a script's hide beats the sheet", 17, L.hiddenGlobally(rules) ? [] : null, L.hiddenGlobally(rules) ? `${scripted.length} set by a script, one global rule` : `no global [hidden] rule, and the source does not say what these hide: ${scripted.join(', ')}`);
   gate('icon controls are named', 18, files.flatMap((f) => L.emptyLabels(read(f)).map((n) => `${rel(f)}:${n}`)));
 } else { gate('hidden beats the sheet', 17, null, 'no `markup`'); gate('icon controls are named', 18, null, 'no `markup`'); }
 

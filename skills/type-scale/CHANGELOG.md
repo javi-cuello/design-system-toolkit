@@ -1,5 +1,6 @@
 # Changelog — type-scale
 
+- 1.2.5 (2026-12-22): *Sources* says its rules come from the knowledge base or the toolkit's research guides, which closes the *Open:* line of 1.2.4. No rule changed.
 - 1.2.4 (2026-12-10): an *Open:* line under *Known limitations*: four *Sources* rows are research guides, though the line above them says every rule comes from the knowledge base (independent review). No rule changed.
 - 1.2.3 (2026-12-04): where rulings are read and written says `decisions.md`, or the context document's §6 where there is none, so an unsplit project gets no bare decisions.md (review of report 76a11917).
 - 1.2.2 (2026-12-04): decisions are read from and written to decisions.md beside the context document, not its §6 (report 76a11917).

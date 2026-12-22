@@ -1,6 +1,6 @@
 # Code standard — front-end defaults for any project that ships HTML, CSS and JavaScript
 
-**Version 1.45.3** — history in [`changelog/code-standard.md`](changelog/code-standard.md).
+**Version 1.45.4** — history in [`changelog/code-standard.md`](changelog/code-standard.md).
 
 **Scope.** How the code of a site or app is structured: markup, styles, the scripts that enhance them, and how a design-system component is implemented. Project-agnostic by construction — it names no framework, no CMS, no file layout. It governs no directory of this repo; like `figma-standard.md` it holds cross-project defaults that a project applies.
 
@@ -179,7 +179,7 @@
 
     *Why:* the glyph says nothing to a screen reader, and a defaulted empty label is a silent omission.
 
-    *Evidence:* one project's icon button defaulted `aria-label` to the empty string; a review flagged it as plausible rather than confirmed because every caller happened to pass one. **Mechanical** (an `aria-label=""` is greppable). *Checked:* `tools/css-lint/check.mjs` "gate('icon controls are named', 18" (each project's check calls it).
+    *Evidence:* one project's icon button defaulted `aria-label` to the empty string; a review flagged it as plausible rather than confirmed because every caller happened to pass one. **Mechanical** (an `aria-label=""` is greppable; a missing name is measurable on the page). *Checked:* `tools/css-lint/check.mjs` "gate('icon controls are named', 18" for an empty label (each project's check calls it), and axe's `button-name` and `link-name` for a missing one, on rendered pages (`tools/ui-check/axe.mjs`).
 
 19. **`Escape` and light dismiss are not given by `details`.** A disclosure built on `details` gets open state and exclusivity from the platform and nothing else; if it is used as a menu, the script adds click-outside and `Escape`, and the comment above it does not claim the platform gave them.
 

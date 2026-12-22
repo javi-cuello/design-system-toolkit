@@ -351,9 +351,12 @@ export const hiddenByScript = (markup, naming) => {
   }
   return [...new Set(out)];
 };
+const hides = (r) => r.decls.some((d) => d.prop === 'display' && d.value.replace(/\s*!important$/, '') === 'none');
+export const hiddenGlobally = (rules) => rules.some((r) => /^\[hidden\]$/.test(r.selector.trim()) && hides(r));
+/* The lines where a script sets the attribute. Which element it hides is not in the source, so only a global rule answers for it. */
+export const scriptHides = (source) => source.split('\n').flatMap((line, i) => (/\.hidden\s*=(?!=)|\b(set|toggle)Attribute\(\s*['"`]hidden['"`]/.test(line) ? [i + 1] : []));
 export const unhidden = (classes, rules) => {
-  const hides = (r) => r.decls.some((d) => d.prop === 'display' && d.value.replace(/\s*!important$/, '') === 'none');
-  if (rules.some((r) => /^\[hidden\]$/.test(r.selector.trim()) && hides(r))) return [];
+  if (hiddenGlobally(rules)) return [];
   return classes.filter((cls) => !rules.some((r) => (r.selector.includes(`.${cls}[hidden]`) || new RegExp(`(^|[\\s,>])${cls}\\[hidden\\]`).test(r.selector)) && hides(r)));
 };
 

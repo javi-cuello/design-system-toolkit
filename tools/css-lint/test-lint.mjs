@@ -67,6 +67,10 @@ ok('code-standard rule 17: an element a script hides, by class or as a custom el
   && JSON.stringify(L.hiddenByScript('<ds-error-message hidden>\n<ds-tag>', EL)) === '["ds-error-message"]'
   && L.unhidden(['ds-error-message'], L.parse('@layer c{ds-error-message[hidden]{display:none}}').rules).length === 0);
 
+ok('code-standard rule 17: a line where a script sets `hidden` is read, never one that reads it; only a global rule answers for it',
+  JSON.stringify(L.scriptHides("note.hidden = false;\nif (a.hidden === b) {}\nel.toggleAttribute('hidden', x)\nel.setAttribute(\"hidden\", '')\nel.removeAttribute('hidden')")) === '[1,3,4]'
+  && L.hiddenGlobally(L.parse('@layer b{[hidden]{display:none !important}}').rules)
+  && !L.hiddenGlobally(L.parse('.ds-x[hidden]{display:none}').rules));
 ok('code-standard rule 18: every spelling of an empty aria-label is named',
   JSON.stringify(L.emptyLabels('aria-label=""\naria-label={\'\'}\n{ ariaLabel = "" }\n"aria-label": \'\'\naria-label="Close"\naria-label={label}')) === '[1,2,3,4]');
 
