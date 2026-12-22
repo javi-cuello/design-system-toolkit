@@ -7,7 +7,8 @@
 //     { id, screen, swapped: [row], offered: [row], left?: { key, why }, dry | written, restored?, stop? }
 // `official`: the official library's published components, [{ key, name, set: { key, name } | null }], name the variant's
 // own ("Size=md, State=Default") in a set. `sources`: as the finder takes it, { components: Set of published keys }.
-// row: { key, layer, id, from, to, why?, differs?: [{ layer, field, from, to }] }, at most eight differences.
+// row: { key, layer, id, from, to, why?, differs?: [{ layer, at, field, from, to }], candidates? }, at most eight
+// differences, `at` as relink-look.js says it; `candidates` ({ name, key }), the components that share its name.
 // `written`: whether any was swapped. `left`: an import that hung, or a write that missed; `restored` whether that one
 // is back as it was, `stop` when it is not.
 
@@ -68,7 +69,7 @@ async function swapTo(node, component, props) {
     if (p.def !== undefined && p.value === p.def) continue;
     const same = now.filter(([k, v]) => baseOf(k) === p.base && v.type === p.type);
     if (same.length === 1) want[same[0][0]] = p.value;
-    else lost.push({ layer: node.name, field: "property " + p.base, from: p.value, to: null });
+    else lost.push({ layer: node.name, at: "", field: "property " + p.base, from: p.value, to: null });
   }
   return [...lost, ...await setProps(node, want)];
 }
@@ -89,7 +90,7 @@ async function judge(page, host, node, component, props, own) {
     const all = [...lost, ...differencesOf(before, after, false)];
     if (!all.length) return { before };
     const why = all.some((d) => d.inSlot) ? "holds slot content the swap does not keep the same" : host !== node ? "nested inside another instance, and the swap changes what it shows" : "the swap changes what the screen shows";
-    return { why, differs: all.slice(0, MAX_DIFFS).map(({ layer, field, from, to }) => ({ layer, field, from, to })) };
+    return { why, differs: all.slice(0, MAX_DIFFS).map(({ layer, at, field, from, to }) => ({ layer, at, field, from, to })) };
   } finally { try { clone.remove(); } catch (e) { /* the page goes with it */ } }
 }
 
@@ -124,7 +125,7 @@ async function relinkForeign(screen, official, opts) {
       if (!main) { offer("not judged: its component cannot be read"); continue; }
       row.from = nameOf(main, setOf(main));
       const matches = matchesOf(main, official);
-      if (matches.length !== 1) { offer(matches.length ? matches.length + " components of that name (" + matches.map((m) => m.key).join(", ") + ")" : "no component of that name"); continue; }
+      if (matches.length !== 1) { offer(matches.length ? matches.length + " components of that name (" + matches.map((m) => m.key).join(", ") + ")" : "no component of that name", matches.length > 1 && { candidates: matches.map((m) => ({ name: nameOf(m, m.set), key: m.key })) }); continue; }
       row.to = nameOf(matches[0], matches[0].set);
       const { host, slot } = hostOf(node);
       if (!slot) { offer("nested inside another instance, not in a slot of it"); continue; }
@@ -141,6 +142,7 @@ async function relinkForeign(screen, official, opts) {
         j = await judge(page, host, node, component, props, own);
       } catch (e) { j = { why: "not judged: " + said(e) }; }
       if (!j.before) { offer(j.why, j.differs && { differs: j.differs }); continue; }
+      if (RELINK.kept(opts && opts.picks, "screen-foreign", row)) { offer(RELINK.KEPT); continue; }
       if (!write) { book.done(f, row); continue; }
       // (the write: the same swap, read back against the look taken before it. A miss is swapped back and ends the screen)
       try {

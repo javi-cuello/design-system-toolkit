@@ -9,6 +9,7 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import * as OVERRIDES from '../../../tools/shared/overrides.mjs';
 import * as FAKE from '../../../tools/shared/fake-clone.mjs';
+import { offersOf } from '../scripts/offers.mjs';
 import { commentedNodes, foreignGiven, relinkRules, relinkScript } from '../scripts/session.mjs';
 import { publishedKeys } from '../../../tools/shared/screens-session.mjs';
 
@@ -51,6 +52,11 @@ const setUp = (children, comps, { hangs = false, screenIs = {} } = {}) => {
   return { screen, fig, P, run: (o = {}) => L.relinkDetached(screen, comps.map(listed), { comments: { ids: [] }, ...o }), clean: () => fig.root.children.length === 1 && P.children.length === 1 && P.children[0] === screen };
 };
 const first = (r) => r.offered[0] || {};
+{
+  // (a frame the person kept, whatever it shows since, though an instance would look the same)
+  const f = detached('1:2'), t = setUp([f], [component('btn')]), picks = { 'screen-detached|1:2|': { take: 'keep', shown: 'something else' } }, r = await t.run({ write: true, picks });
+  ok('kept by the person: never replaced, though an instance looks the same', !r.replaced.length && /^kept as it is/.test(first(r).why) && t.screen.children[0] === f && !f.removed && f.visible && t.clean(), JSON.stringify(r));
+}
 const btn = () => component('btn');
 
 {
@@ -241,6 +247,8 @@ const btn = () => component('btn');
   const threw = await t3.run({ write: true });
   ok('…one that throws: offered, naming it', !threw.replaced.length && /Button \/ Size=sm: .*broken/.test(first(threw).why), JSON.stringify(threw));
   const none = await setUp([detached('1:2', 'set')], [v('a', 'Size=sm', 0.1), v('b', 'Size=md', 0.2)]).run();
+  const each = offersOf({ rows: [{ rule: 'screen-detached', ...none }] }, {}).groups[0].alternatives;
+  ok('…one alternative a variant, each with its own difference', each.map((x) => x.rank + ' ' + x.name).join() === '1 Button / Size=sm,1 Button / Size=md' && each.every((x) => /^fills .*the first of its differences$/.test(x.off)), JSON.stringify(each));
   ok('…none: offered with how each differs', !none.replaced.length && first(none).differs.map((d) => d.variant + ' ' + d.field).join() === 'Button / Size=sm fills,Button / Size=md fills', JSON.stringify(none));
 }
 {

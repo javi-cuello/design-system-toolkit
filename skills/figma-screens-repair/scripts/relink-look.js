@@ -1,10 +1,11 @@
 // figma-screens-repair — scripts/relink-look.js (step 2, exact relinks: how the two steps that replace a layer compare it)
 // Runs inside the Figma plugin context after the screens prelude (figma, W: tools/shared/screens-walk.js), as LOOK,
 // before relink-foreign.js and relink-detached.js.
-//   lookOf(root, target, own) → { layers: [{ id, path, depth, type, name, inSlot, fields }], unread }: all that shows
+//   lookOf(root, target, own) → { layers: [{ id, path, at, depth, type, name, inSlot, fields }], unread }: all that shows;
+//     `at`, the layer's place inside `target` by name ("" for itself), null outside it
 //   lookNow(root, target, own, mains) → the same with no await, the components (mainsIn) read before
 //   mainsIn(root, which) → Map: each instance's id under a root → its component's id, null where it cannot be read
-//   differencesOf(a, b, placed) → [{ layer, field, from, to, inSlot }] between two looks, empty when they are the same
+//   differencesOf(a, b, placed) → [{ layer, at, field, from, to, inSlot }] between two looks, empty when they are the same
 //   cloneOn(page, host) → a clone of `host` on the throwaway page, in the screen's mode context
 //   setProps(node, want) → the properties set on an instance; what did not take, as differences
 //   shown, setOf, nameOf, baseOf, OWN, COMPARED, MAX_DIFFS
@@ -99,10 +100,10 @@ const underSlot = (x) => { for (let p = x.parent; p; p = p.parent) { if (p.type 
 const lookOf = async (root, target, own) => lookNow(root, target, own, await mainsIn(root, underSlot));
 function lookNow(root, target, own, mains) {
   const layers = [], unread = [];
-  const go = (x, trail, depth, inSlot) => {
+  const go = (x, trail, depth, inSlot, inside) => {
     const hidden = x.visible === false;
     if (hidden && !inSlot) return;
-    const t = [...trail, x.name], path = t.join(" / "), miss = [];
+    const t = [...trail, x.name], path = t.join(" / "), miss = [], within = x.id === target.id ? [] : inside && [...inside, x.name];
     const fields = hidden ? { visible: false } : fieldsOf(x, miss);
     if (inSlot && x.type === "INSTANCE" && x.id !== target.id) { const m = mains.get(x.id); if (m) fields.component = m; else miss.push("component"); }
     if (own && x.id === target.id) {
@@ -110,12 +111,12 @@ function lookNow(root, target, own, mains) {
       for (const f of own.bound) fields["binding of " + f] = (x.boundVariables || {})[f] || null;
     }
     for (const f of miss) unread.push(path + " " + f);
-    layers.push({ id: x.id, path, depth, type: x.type, name: x.name, inSlot, fields });
+    layers.push({ id: x.id, path, at: within && within.join(" / "), depth, type: x.type, name: x.name, inSlot, fields });
     if (inSlot && !hidden && x.reactions && x.reactions.length) fields.reactions = x.reactions;
     if (hidden) return;
-    for (const c of x.children || []) go(c, t, depth + 1, x.type === "SLOT" || (inSlot && x.type !== "INSTANCE"));
+    for (const c of x.children || []) go(c, t, depth + 1, x.type === "SLOT" || (inSlot && x.type !== "INSTANCE"), within);
   };
-  go(root, [], 0, false);
+  go(root, [], 0, false, null);
   return { layers, unread };
 }
 const short = (v) => (v === undefined ? null : v && typeof v === "object" ? JSON.stringify(v).slice(0, 300) : v);
@@ -125,10 +126,10 @@ function differencesOf(a, b, placed) {
   for (let k = 0; k < Math.max(a.layers.length, b.layers.length); k++) {
     const p = a.layers[k], q = b.layers[k];
     // (past a layer that is not the same one, no pair can be trusted)
-    if (!p || !q || p.type !== q.type || p.name !== q.name || p.depth !== q.depth) { out.unshift({ layer: (p || q).path, field: "layer", from: one(p), to: one(q), inSlot: !!((p && p.inSlot) || (q && q.inSlot)) }); break; }
+    if (!p || !q || p.type !== q.type || p.name !== q.name || p.depth !== q.depth) { out.unshift({ layer: (p || q).path, at: (p || q).at, field: "layer", from: one(p), to: one(q), inSlot: !!((p && p.inSlot) || (q && q.inSlot)) }); break; }
     for (const f of new Set([...Object.keys(p.fields), ...Object.keys(q.fields)])) {
       if (k === 0 && !placed && (f === "x" || f === "y")) continue;
-      if (JSON.stringify(p.fields[f]) !== JSON.stringify(q.fields[f])) out.push({ layer: p.path, field: f, from: short(p.fields[f]), to: short(q.fields[f]), inSlot: p.inSlot });
+      if (JSON.stringify(p.fields[f]) !== JSON.stringify(q.fields[f])) out.push({ layer: p.path, at: p.at, field: f, from: short(p.fields[f]), to: short(q.fields[f]), inSlot: p.inSlot });
     }
   }
   return out;
@@ -140,7 +141,7 @@ const baseOf = (k) => k.replace(/#[^#]*$/, "");
 async function setProps(node, want) {
   await W.setPropsBack(node, want);
   const lost = [];
-  for (const [k, v] of Object.entries(want)) { const h = (node.componentProperties || {})[k]; if (!h || h.value !== v) lost.push({ layer: node.name, field: "property " + baseOf(k), from: v, to: h ? h.value : null }); }
+  for (const [k, v] of Object.entries(want)) { const h = (node.componentProperties || {})[k]; if (!h || h.value !== v) lost.push({ layer: node.name, at: "", field: "property " + baseOf(k), from: v, to: h ? h.value : null }); }
   return lost;
 }
 

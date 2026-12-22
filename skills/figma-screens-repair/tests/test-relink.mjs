@@ -7,8 +7,9 @@ import path from 'node:path';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
+import { offersOf, variablesOf } from '../scripts/offers.mjs';
 import * as FAKE from '../../../tools/shared/fake-clone.mjs';
-import { variablesOf, relinkBatches, relinkRules, relinkScript, variableIdsOf } from '../scripts/session.mjs';
+import { relinkBatches, relinkRules, relinkScript, variableIdsOf } from '../scripts/session.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '../../..');
@@ -94,6 +95,8 @@ const load = (fig, { hangs = false } = {}) => {
   const get = fig.variables.importVariableByKeyAsync; fig.variables.importVariableByKeyAsync = async (k) => ({ ...(await get(k)), variableCollectionId: 'C1' });
   fig.variables.getVariableCollectionByIdAsync = async (id) => ({ id, name: 'Semantic', defaultModeId: 'light' });
   const w = await L2.relinkScreen(screen, candidates, { write: true });
+  const asked = offersOf({ rows: [{ rule: 'screen-unbound', ...w }] }, { variables: [{ name: 'S/x', key: 'kx', collection: w.offered.find((o) => o.modes).modes[0], type: 'FLOAT', value: 8, scopes: ['ALL_SCOPES'] }], styles: [] });
+  ok('…and none of that collection is ranked for it, the mode said', asked.groups.some((g) => /another mode of/.test(g.note) && !g.alternatives.length), JSON.stringify(asked));
   ok('…a layer showing another mode of the collection is offered, never bound', !w.written && w.bound.length === 0 && w.offered.some((o) => /another mode/.test(o.why)) && !(b2.boundVariables || {}).paddingTop, JSON.stringify(w));
 }
 {

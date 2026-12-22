@@ -8,6 +8,7 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import * as OVERRIDES from '../../../tools/shared/overrides.mjs';
+import { offersOf } from '../scripts/offers.mjs';
 import * as FAKE from '../../../tools/shared/fake-clone.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -74,6 +75,10 @@ const setUp = (children, officials, { hangs = false } = {}) => {
   return { screen, fig, run, clean };
 };
 const first = (r) => r.offered[0] || {};
+{
+  const old = component('old'), i = instance('1:2', old), t = setUp([i], [component('new')]), r = await t.run({ write: true, picks: { 'screen-foreign|1:2|': { take: 'keep', shown: 'something else' } } });
+  ok('kept by the person: never swapped, though the library\'s looks the same', !r.swapped.length && /^kept as it is/.test(first(r).why) && i.comp === old && t.clean(), JSON.stringify(r));
+}
 
 {
   const old = component('old'), off = component('new'), i = instance('1:2', old), t = setUp([i], [off]);
@@ -91,6 +96,7 @@ const first = (r) => r.offered[0] || {};
 {
   const t = setUp([instance('1:2', component('old'))], [component('new', { fill: 0.01 })]), r = await t.run();
   ok('another text fill, however near: offered with it', !r.swapped.length && first(r).differs.length === 1 && first(r).differs[0].field === 'text' && first(r).differs[0].layer === 'Button / Label', JSON.stringify(r));
+  ok('…its place inside the part said, not the part\'s own name', first(r).differs[0].at === 'Label' && /^Label text /.test(offersOf({ rows: [{ rule: 'screen-foreign', ...r }] }, {}).groups[0].alternatives[0].off), JSON.stringify(r));
 }
 {
   const icon = (key, data) => component(key, { set: null, name: 'Icon', props: {}, kids: (id) => [F('VECTOR', 'Vector', `I${id};${key}`, { fillGeometry: [{ windingRule: 'NONZERO', data }] })] });
@@ -103,6 +109,8 @@ const first = (r) => r.offered[0] || {};
   const r = await setUp([instance('1:2', component('old'))], [component('new', { name: 'Size=lg, State=Default' }), component('n2', { set: 'Button new' })]).run();
   ok('no counterpart: another variant and a near name are none', first(r).why === 'no component of that name' && first(r).to === null, JSON.stringify(r));
   const s = await setUp([instance('1:2', component('old'))], [component('a'), component('b')]).run();
+  const both = offersOf({ rows: [{ rule: 'screen-foreign', ...s }] }, {}).groups[0];
+  ok('…both listed as alternatives, told apart by key', both.alternatives.length === 2 && /: a$/.test(both.alternatives[0].off) && /: b$/.test(both.alternatives[1].off) && !both.none, JSON.stringify(both));
   ok('two of one name: offered, naming both, neither picked', !s.swapped.length && /^2 components of that name \(a, b\)$/.test(first(s).why), JSON.stringify(s));
   const o = await setUp([instance('1:2', component('old'))], [component('new', { name: 'State=Default, Size=md' })]).run();
   ok('the order of a variant\'s properties ignored', o.swapped.length === 1, JSON.stringify(o));

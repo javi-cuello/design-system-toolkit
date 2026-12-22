@@ -20,6 +20,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { houseExempt, libraryToken, publishedKeys, screensPrelude } from '../../../tools/shared/screens-session.mjs';
+import { picksOf, variablesOf } from './offers.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 
@@ -67,23 +68,6 @@ export async function repairBatches({ svc, fileKey, screens, state, write = fals
   return figmaBatches(svc, fileKey, { items: screens, size: 1, state, per: 100000, exec: stopping(run, state, 'the repair'), ...(say && { say }), code: (batch) => repairScript({ ...(exempt && { exempt }), write, findings, approved, only: batch, source }) });
 }
 
-/* Step 2, exact relinks (relink.js): the library's variables as its stored snapshot holds them (tokens.json, the
-   collections' resolved values in each default mode, keys and scopes), every number and colour, save those the library
-   hides from publishing (a collection's `hidden` list): no consumer may bind one, nor import it by key. → [candidate] */
-export function variablesOf(tokens) {
-  const out = [];
-  for (const [collection, c] of Object.entries((tokens && tokens.collections) || {})) {
-    // (an older snapshot names no default mode: its first, as the token reader takes it)
-    const values = (c.values || {})[c.defaultMode || (c.modes || [])[0]] || {}, hidden = new Set(c.hidden || []);
-    for (const [name, value] of Object.entries(values)) {
-      if (hidden.has(name)) continue;
-      const type = typeof value === 'number' ? 'FLOAT' : typeof value === 'string' && /^(#[0-9a-f]{6}([0-9a-f]{2})?|rgba?\(.*\))$/i.test(value.trim()) ? 'COLOR' : null;
-      const key = (c.keys || {})[name];
-      if (type && key) out.push({ name, key, collection, type, value, scopes: (c.scopes || {})[name] || [] });
-    }
-  }
-  return out;
-}
 /* Each library variable the file binds anywhere → its id in the file, from the file's REST JSON: a remote variable's
    id is VariableID:<its key>/<its id in the library> (read on the copy, 2026-12-14). An import by key can hang where
    the file has not enabled the library, so a variable the file already holds is taken by its id. → { key: id } */
@@ -120,8 +104,8 @@ export async function fileVariableIds(fileKey) {
    A detached frame comes first, then a swap: each brings layers the steps after it read. */
 // (`names`, what of the finder's findings is the step's; `rows`, its list of what it relinked: the script counts by them)
 const RELINKS = [
-  { rule: 'screen-detached', file: 'relink-detached.js', given: 'official', rows: 'replaced', names: 'f.kind === "detached" && f.by === "figma" && !f.root', call: 'relinkDetached(s, given.official, { write, comments: given.comments })' },
-  { rule: 'screen-foreign', file: 'relink-foreign.js', given: 'official', rows: 'swapped', names: 'f.kind === "foreign"', call: 'relinkForeign(s, given.official, { write, sources: given.sources })' },
+  { rule: 'screen-detached', file: 'relink-detached.js', given: 'official', rows: 'replaced', names: 'f.kind === "detached" && f.by === "figma" && !f.root', call: 'relinkDetached(s, given.official, { write, comments: given.comments, picks: given.picks })' },
+  { rule: 'screen-foreign', file: 'relink-foreign.js', given: 'official', rows: 'swapped', names: 'f.kind === "foreign"', call: 'relinkForeign(s, given.official, { write, sources: given.sources, picks: given.picks })' },
   { rule: 'screen-unbound', file: 'relink.js', given: 'candidates', rows: 'bound', names: 'f.kind === "unbound"', call: 'relinkScreen(s, given.candidates, { write, ids: given.ids || {}, picks: given.picks })' },
   { rule: 'screen-text', file: 'relink-text.js', given: 'styles', rows: 'applied', names: 'f.kind === "raw" && f.type === "TEXT" && !f.styled', call: 'relinkTexts(s, given.styles, { write, picks: given.picks })' },
 ];
@@ -215,6 +199,8 @@ function summaryOf(write, check) {
 
 if (process.argv[1] && fs.realpathSync(fileURLToPath(import.meta.url)) === fs.realpathSync(path.resolve(process.argv[1]))) {
   const args = process.argv.slice(2);
+  // (an exit cuts a pipe at 64 KB: what was said is handed over first)
+  const printed = (text) => new Promise((done) => { process.stdout.write(text + '\n', done); });
   const fail = (why) => { console.error(why); process.exit(2); };
   let exempt, selection = false, write = false, go = false, findings = null, fileKey = null, screen = null, approved = null, tokens = null, picked = null;
   const libraries = [];
@@ -241,14 +227,14 @@ if (process.argv[1] && fs.realpathSync(fileURLToPath(import.meta.url)) === fs.re
     const rules = findings ? relinkRules(findings) : null, ids = screen ? [screen] : rules ? Object.keys(rules) : null;
     if (!ids) fail('--relink runs from the audit\'s findings or one --screen');
     const given = { candidates: variablesOf(tokens), styles: tokens.textStyles || [] };
-    if (picked) { const { picksOf } = await import('./offers.mjs'); try { given.picks = picksOf(picked); } catch (e) { fail(e.message); } }
+    if (picked) { try { given.picks = picksOf(picked); } catch (e) { fail(e.message); } }
     if (libraries.length) {
       const got = await publishedKeys(libraries, { token: libraryToken(libraries, fail) }), lost = got.unread.filter((u) => u.kind === 'components');
       if (lost.length) fail(`the library's published components could not be read: ${lost.map((u) => u.why).join(', ')}`);
       for (const u of got.unread) console.error(`not read, so its kind is not judged: ${u.why}`);
       Object.assign(given, foreignGiven(got));
     } else { const n = rules ? ids.filter((id) => RELINKS.some((r) => r.given === 'official' && (rules[id] || []).includes(r.rule))).length : 0; if (n) console.error(`${n} screen(s) hold detached frames or parts from another library, not relinked: give --library <the official library's file key>`); }
-    if (!fileKey) { process.stdout.write(relinkScript({ only: ids, given, rules: screen ? null : rules, write }) + '\n'); process.exit(0); }
+    if (!fileKey) { await printed(relinkScript({ only: ids, given, rules: screen ? null : rules, write })); process.exit(0); }
     const { serviceForScreens } = await import('../../../tools/shared/screens-session.mjs');
     let got; try { got = await serviceForScreens(fileKey); } catch (e) { fail(e.message); }
     const state = path.join((await import('node:os')).tmpdir(), `screens-relink-${fileKey}-${write ? 'write' : 'dry'}.json`);
@@ -258,7 +244,7 @@ if (process.argv[1] && fs.realpathSync(fileURLToPath(import.meta.url)) === fs.re
       if (given.official) { given.comments = await commentedNodes(fileKey); if (given.comments.why) console.error(`comments: ${given.comments.why}, so a write offers every detached frame`); }
       const out = await relinkBatches({ svc: got.svc, fileKey, screens: ids, state, write, given, rules: screen ? null : rules });
       for (const x of out.flatMap((b) => b.short || [])) console.error(`${x.rule} on ${x.id}: ${x.why}`);
-      process.stdout.write(JSON.stringify(out, null, 1) + '\n');
+      await printed(JSON.stringify(out, null, 1));
     } finally { await got.stop(); }
     process.exit(0);
   }

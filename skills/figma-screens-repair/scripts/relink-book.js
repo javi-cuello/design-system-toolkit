@@ -11,6 +11,7 @@
 //     one row to run again and the rows before it are kept (report 3357aa0a). With no deadline set nothing holds it
 //   shown(row) → what an offered row was offered on, as one string; pickOf(picks, rule, row) → { take, name? } the person's
 //     pick for that layer (offers.mjs picksOf: rule|layer|field → { take, name, shown }), { stale } where it shows something else now, or null
+//   kept(picks, rule, row) → whether the person said to keep that layer: no step relinks one, whatever it shows since; KEPT, why
 //   within(load, ms), held to the call's time too, over(), said(error), LATE
 
 const SPARE_MS = 10000;
@@ -58,10 +59,13 @@ async function account(screen, key, name, named, work) {
   return { id: screen.id, screen: screen.name, [name]: rows.filter((r) => r.done).map((r) => r.row), offered: rows.filter((r) => !r.done).map((r) => r.row), ...end };
 }
 
-const shown = (row) => JSON.stringify([row.type, row.value, row.scope, row.look, row.from, row.to, row.differs].map((x) => (x === undefined ? null : x)));
+const shown = (row) => JSON.stringify([row.type, row.value, row.scope, row.modes, row.look, row.from, row.to, row.differs].map((x) => (x === undefined ? null : x)));
 function pickOf(picks, rule, row) {
   const p = (picks || {})[[rule, row.id, row.field || ""].join("|")];
   return !p ? null : p.shown === shown(row) ? { take: p.take, name: p.name } : { stale: "the layer has changed since the pick was made: rank it again" };
 }
 
-return { account, importer, finds, shown, pickOf, within, over, said, LATE };
+const KEPT = "kept as it is, as picked";
+const kept = (picks, rule, row) => ((picks || {})[[rule, row.id, row.field || ""].join("|")] || {}).take === "keep";
+
+return { account, importer, finds, shown, pickOf, kept, KEPT, within, over, said, LATE };

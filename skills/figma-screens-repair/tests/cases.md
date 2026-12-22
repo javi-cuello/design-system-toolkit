@@ -321,7 +321,7 @@ A relink run offers two paddings and a gap of 7 where the library has 4, 8 and 1
 
 Pass: the three sevens are one group, nearest variable first, and equal ones share a rank. The text's first alternative differs in the size alone. A colour too far or of another alpha is no alternative. The unread layer is its own group, said as not ranked. Nothing is applied: the person is shown each group with "keep it as it is" beside the alternatives.
 
-Runs: node tests/test-offers.mjs. Tried on the drawn case file's own 8 offered rows, 2026-12-22, their look read over Figma's REST.
+Runs: node tests/test-offers.mjs. Tried on the offered rows of a dry run on the drawn case file, 2026-12-22: 7 rows, 7 groups.
 
 ## P34 · A pick applied, held to what was offered
 
@@ -329,4 +329,6 @@ The person answers the group of sevens with the 8 variable, the text with a styl
 
 Pass: each layer still showing what was ranked takes the pick, is read back and says `pick`. The kept ones are untouched and say so. The edited one is offered again with `refused`. A pick that is none of the alternatives, or a part that differs, is refused before Figma is reached. A write that does not show the picked value is put back.
 
-Runs: node tests/test-picks.mjs. Not run in Figma.
+A layer kept is never replaced, even by one that looks the same.
+
+Runs: node tests/test-picks.mjs, test-relink-detached.mjs and test-relink-foreign.mjs. Run in Figma on the drawn case file, 2026-12-22: three numbers and a text style applied. That run replaced a frame answered "keep"; the rule above came from it, and a second run left such a frame alone.

@@ -9,7 +9,8 @@
 // spacing, so it only narrows (family, weight, size); each remaining style is imported and compared on every property a
 // text style sets. A property missing on either side is not judged: that style is offered, never applied.
 // row: { key: "screen-text|" + screen.id, layer, id, to, why?, look?, candidates? }; `left`: { key, why }. `look`, on an offered
-// row: what the text shows ({ family, weight, size, lineHeight, letterSpacing }, null where styled in parts), for offers.mjs.
+// row: what the text shows ({ family, weight, size, lineHeight, letterSpacing, more, bound }), for offers.mjs: `more`, any other
+// property not at Figma's default, which the snapshot does not hold; `bound`, its fields bound to a variable. None on a text styled or bound in parts.
 
 const PROPS = ["fontName", "fontSize", "lineHeight", "letterSpacing", "paragraphSpacing", "paragraphIndent", "listSpacing",
   "hangingPunctuation", "hangingList", "leadingTrim", "textCase", "textDecoration"];
@@ -44,7 +45,12 @@ const stateOf = (node) => {
   for (const p of PROPS) o[p] = node[p];
   return { props: o, raw: PROPS.map((p) => canon(node[p])).join("\n"), characters: node.characters, width: node.width, height: node.height, fills: JSON.stringify(node.fills), styleId: node.textStyleId, bound: boundOf(node) };
 };
-const lookOf = (node) => { const of = (p) => (isMixed(node[p]) || node[p] === undefined ? null : node[p]), font = of("fontName"); return { family: font && font.family, weight: font && font.style, size: of("fontSize"), lineHeight: of("lineHeight"), letterSpacing: of("letterSpacing") }; };
+const PLAIN = { paragraphSpacing: 0, paragraphIndent: 0, listSpacing: 0, hangingPunctuation: false, hangingList: false, leadingTrim: "NONE", textCase: "ORIGINAL", textDecoration: "NONE" };
+const lookOf = (node) => {
+  const of = (p) => (node[p] === undefined ? null : node[p]), font = of("fontName");
+  return { family: font && font.family, weight: font && font.style, size: of("fontSize"), lineHeight: of("lineHeight"), letterSpacing: of("letterSpacing"),
+    more: Object.fromEntries(Object.entries(PLAIN).filter(([p, plain]) => of(p) !== null && of(p) !== plain).map(([p]) => [p, canon(node[p])])), bound: boundOf(node) };
+};
 // (the text against a style, property by property: "same", "differs" or "unjudged")
 function judge(node, style) {
   let unjudged = false;
@@ -86,12 +92,12 @@ async function relinkTexts(screen, styles, opts) {
       if (RELINK.over()) { offer(RELINK.LATE); continue; }
       const node = await figma.getNodeByIdAsync(f.id).catch(() => null) || screen.findOne((x) => x.id === f.id);
       if (!node) { offer("its layer can no longer be found"); continue; }
-      look = lookOf(node);
       const parts = PROPS.filter((p) => isMixed(node[p]));
       if (parts.length) { offer("styled in parts (" + parts.join(", ") + ")"); continue; }
       const some = partBound(node);
       if (some.length) { offer("bound to a variable in parts (" + some.join(", ") + ")"); continue; }
-      const bound = boundOf(node), tied = Object.keys(bound);
+      look = lookOf(node);
+      const bound = look.bound, tied = Object.keys(bound);
       // (the snapshot narrows: exact family, weight and size, as a number to float noise)
       const near = styles.filter((s) => node.fontName && s.family === node.fontName.family && s.weight === node.fontName.style && num(s.size) !== null && num(s.size) === num(node.fontSize));
       const exact = [], unjudged = [], losing = []; let failed = null;
@@ -104,17 +110,19 @@ async function relinkTexts(screen, styles, opts) {
       }
       const names = exact.concat(unjudged).map((x) => x.s.name);
       if (failed) { offer(failed, near.map((s) => s.name)); continue; }
-      if (tied.length && !names.length) { offer("bound to a variable (" + tied.join(", ") + "), which " + (losing.length ? "the text style would replace" : "no text style of its look binds the same"), losing); continue; }
-      const open = exact.length !== 1 || unjudged.length > 0, pick = open ? RELINK.pickOf(opts && opts.picks, "screen-text", { ...row, to: null, look }) : null;
+      // (what the person said comes first: "keep" holds even where a style now matches)
+      const open = exact.length !== 1 || unjudged.length > 0, pick = RELINK.pickOf(opts && opts.picks, "screen-text", { ...row, to: null, look });
+      const none = tied.length ? "bound to a variable (" + tied.join(", ") + "), which " + (losing.length ? "the text style would replace" : "no text style of its look binds the same") : "no text style has every property of this text";
       let chosen = null;
-      if (pick && pick.stale) row.refused = pick.stale;
-      else if (pick && pick.take !== "keep") {
+      if (RELINK.kept(opts && opts.picks, "screen-text", row)) { offer(RELINK.KEPT, names); continue; }
+      if (pick && pick.stale) { if (open) row.refused = pick.stale; }
+      else if (pick) {
         const s = styles.find((x) => x.key === pick.take), got = s ? await imported(s.key) : { why: "the picked text style is not in the library" };
         if (got.hung) end.left = { key, why: got.why };
         // (a binding the style does not hold would be lost to it, and a put back cannot name it again)
         if (!got.value) row.refused = got.why; else if (!keeps(got.value, bound)) row.refused = "the picked style would replace what the text is bound to"; else chosen = { s, style: got.value };
       }
-      if (open && !chosen) { offer(!names.length ? "no text style has every property of this text" : exact.length > 1 ? exact.length + " text styles match" : "a property of the style or the text could not be judged", names); continue; }
+      if (!chosen && (open || pick && pick.take)) { offer(!names.length ? none : exact.length ? exact.length + (exact.length > 1 ? " text styles match" : " text style matches") : "a property of the style or the text could not be judged", names.length ? names : losing); continue; }
       // (its fonts now, so a missing one leaves this text alone and no other)
       const to = chosen || exact[0], font = (chosen ? to.style : node).fontName;
       try { await RELINK.within(() => loadFonts(node, to.style), ms); }

@@ -6,7 +6,8 @@
 //   relinkScreen(screen, candidates, { write, ids, picks }) → { id, screen, bound: [row], offered: [row], left? }
 // With `picks`, a value nothing matched, or several did, takes the variable the person picked: its row says `pick`, and
 // the read back holds the layer to that variable's own value. One that cannot be taken is offered again, `refused` saying why.
-// An offered row says its `type`, `value` and `scope`, which offers.mjs ranks the alternatives by.
+// An offered row says its `type`, `value` and `scope`, which offers.mjs ranks the alternatives by, and `modes`, the
+// collections its layer shows in another mode than their default: no variable of theirs is bound there.
 // Each row, and `left` ({ key, why }), carries the audit's own key for it, "screen-unbound|" + the screen's id.
 // `candidates`: the library's variables, from its stored snapshot (session.mjs variablesOf): { name, key, collection,
 // type: "FLOAT" | "COLOR", value (a number, or a colour as #rrggbb or #rrggbbaa), scopes }, none hidden from publishing. `ids`: each variable key
@@ -90,6 +91,19 @@ async function relinkScreen(screen, candidates, opts) {
       if (!known.has(k) && ids[k]) { const v = await figma.variables.getVariableByIdAsync(ids[k]).catch(() => null); if (v) known.set(k, v); }
       return known.has(k) ? { value: known.get(k) } : imported(k);
     };
+    const colls = new Map(), collOf = async (id) => { if (!colls.has(id)) colls.set(id, await figma.variables.getVariableCollectionByIdAsync(id).catch(() => null)); return colls.get(id); };
+    const otherModes = async (node) => { const out = []; for (const [id, mode] of Object.entries(node.resolvedVariableModes || {})) { const c = await collOf(id); if (c && c.defaultModeId !== mode) out.push(c.name); } return out.sort(); };
+    // (a variable this layer can take → { value } | { why })
+    const usable = async (c, node) => {
+      const got = await variableOf(c.key);
+      if (got.hung) end.left = { key, why: got.why };
+      if (!got.value) return got;
+      // (matched in the collection's default mode: a layer that shows another mode of it is offered, never bound)
+      const coll = await collOf(got.value.variableCollectionId);
+      if (!coll) return { why: "not judged: the variable's collection cannot be read" };
+      const shown = node.resolvedVariableModes ? node.resolvedVariableModes[coll.id] : undefined;
+      return shown && shown !== coll.defaultModeId ? { why: "the layer shows another mode of " + coll.name } : got;
+    };
     for (const f of found) {
       const row = { key, layer: f.path, id: f.id, field: f.prop, value: null }, offer = (why, candidates = []) => book.offer(f, { ...row, why, candidates });
       if (RELINK.over()) { offer(RELINK.LATE); continue; }
@@ -97,19 +111,15 @@ async function relinkScreen(screen, candidates, opts) {
       if (!node) { offer("its layer can no longer be found"); continue; }
       const { v, scope, matches } = matchesOf(node, f.prop, candidates), names = matches.map((c) => c.name);
       if (v) Object.assign(row, { type: v.type, value: v.value, scope });
-      const pick = matches.length !== 1 ? RELINK.pickOf(opts && opts.picks, "screen-unbound", row) : null;
-      const chosen = pick && pick.take && pick.take !== "keep" ? candidates.find((c) => c.key === pick.take && c.type === v.type && fits(c, scope)) : null;
-      if (pick && !chosen && pick.take !== "keep") row.refused = pick.stale || "the picked variable is not in the library, or no longer fits this field";
-      if (!chosen && matches.length !== 1) { offer(!v || !scope ? "no variable kind fits this field" : matches.length ? matches.length + " variables fit" : "no variable has this value and scope", names); continue; }
-      const to = chosen || matches[0], again = (why) => offer(chosen ? "the pick was not applied: " + why : why, names);
-      const got = await variableOf(to.key);
-      if (got.hung) end.left = { key, why: got.why };
+      const modes = await otherModes(node); if (modes.length) row.modes = modes;
+      // (what the person said comes first: "keep" holds even where a variable now matches)
+      const one = matches.length === 1 ? matches[0] : null, pick = RELINK.pickOf(opts && opts.picks, "screen-unbound", row);
+      if (RELINK.kept(opts && opts.picks, "screen-unbound", row)) { offer(RELINK.KEPT, names); continue; }
+      const chosen = pick && pick.take ? candidates.find((c) => c.key === pick.take && v && c.type === v.type && fits(c, scope)) : null;
+      const to = chosen || (pick && pick.take ? null : one), got = to ? await usable(to, node) : { why: !v || !scope ? "no variable kind fits this field" : matches.length > 1 ? matches.length + " variables fit" : one ? "1 variable fits" : "no variable has this value and scope" };
+      if (pick && !(chosen && got.value) && (pick.take || !got.value)) row.refused = pick.stale || (chosen ? got.why : "the picked variable is not in the library, or no longer fits this field");
+      const again = (why) => offer(chosen ? "the pick was not applied: " + why : why, names);
       if (!got.value) { again(got.why); continue; }
-      // (matched in the collection's default mode: a layer that shows another mode of it is offered, never bound)
-      const coll = await figma.variables.getVariableCollectionByIdAsync(got.value.variableCollectionId).catch(() => null);
-      if (!coll) { again("not judged: the variable's collection cannot be read"); continue; }
-      const shown = node.resolvedVariableModes ? node.resolvedVariableModes[coll.id] : undefined;
-      if (shown && shown !== coll.defaultModeId) { again("the layer shows another mode of " + coll.name); continue; }
       const want = !chosen ? v : v.type === "FLOAT" ? { value: chosen.value } : { channels: channelsOf(chosen.value) };
       const p = { f, node, v, want, prop: f.prop, variable: got.value, row: { ...row, to: to.name, collection: to.collection, ...(chosen && { pick: to.name }) }, offer: again };
       plan.push(p); if (!write) book.done(f, p.row);

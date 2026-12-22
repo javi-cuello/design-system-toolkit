@@ -1,6 +1,11 @@
 // tests/test-picks.mjs — a person's picks, from the offers to the write: a dry run, its offers ranked, a pick, the write
 //   node skills/figma-screens-repair/tests/test-picks.mjs
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import * as FAKE from '../../../tools/shared/fake-clone.mjs';
 import { offersOf, picksOf } from '../scripts/offers.mjs';
 import { relinkScript } from '../scripts/session.mjs';
@@ -46,6 +51,12 @@ const answered = async (value, text) => { const o = await offers(); for (const g
   ok('keep: the layers untouched, each row saying the pick', w.box.paddingTop === 7 && w.text.textStyleId === '' && kept.length === 3 && kept.every((o) => o.pick === 'keep'), r);
 }
 {
+  // (kept, then the library gained the very variable: the person's word stands)
+  const picks = await answered('keep', 'keep'), w = world(), more = [...candidates, V('S/7', 7)];
+  const r = await run(w.fig, relinkScript({ only: ['1:1'], given: { candidates: more, styles, picks }, write: true }));
+  ok('keep holds even where one variable now matches', w.box.paddingTop === 7 && !(w.box.boundVariables || {}).paddingTop && row(r, 'screen-unbound').offered.every((o) => o.pick === 'keep'), r);
+}
+{
   const picks = await answered('S/8', 'Body'), w = world(); w.box.paddingTop = 9; w.text.fontSize = 14;
   const r = await go(w, picks, true), open = [...row(r, 'screen-unbound').offered, ...row(r, 'screen-text').offered];
   ok('a layer changed since the pick: offered again, saying so, the pick never taken', w.box.paddingTop === 9 && w.box.paddingBottom === 8 && w.text.textStyleId === '' && open.length === 2 && open.every((o) => /changed since the pick/.test(o.refused) && !o.pick), r);
@@ -55,15 +66,34 @@ const answered = async (value, text) => { const o = await offers(); for (const g
   ok('a write that does not show the picked value is put back and said', w.box.paddingTop === 7 && !(w.box.boundVariables || {}).paddingTop && u.bound.length === 0 && u.restored === true && u.offered.every((o) => !o.pick), r);
 }
 {
-  const picks = await answered('keep', 'Body'), w = world({ style: { boundVariables: {} } });
-  w.text.boundVariables = { fontSize: [{ id: 'V:own' }] };
-  const r = await go(w, picks, true), t = row(r, 'screen-text');
-  ok('a pick on a text bound to a variable is not taken, and says so', w.text.textStyleId === '' && t.offered.length === 1 && /bound to a variable/.test(t.offered[0].refused), r);
+  const tied = () => { const w = world({ style: { boundVariables: {} } }); w.text.boundVariables = { fontSize: [{ id: 'V:own' }] }; return w; };
+  const o = offersOf(await go(tied()), { variables: candidates, styles }), g = o.groups.find((x) => x.rule === 'screen-text'); g.pick = 'Body';
+  ok('a bound text says so beside its ranking', /bound to a variable \(fontSize\)/.test(g.note), g);
+  const picks = picksOf(o), w = tied(), r = await go(w, picks, true), t = row(r, 'screen-text');
+  ok('a pick on a text bound to a variable is not taken, and says so', w.text.textStyleId === '' && t.offered.length === 1 && /would replace what the text is bound to/.test(t.offered[0].refused), r);
 }
 {
   const o = await offers(), bad = (pick, more) => { const c = JSON.parse(JSON.stringify(o)); c.groups[0].pick = pick; if (more) c.groups[0].alternatives.push(...more); try { picksOf(c); return ''; } catch (e) { return e.message; } };
   ok('a pick that is no alternative is refused', /none of its alternatives/.test(bad('S/99')));
   ok('a name two alternatives share is picked by its key', /pick one by its key/.test(bad('S/8', [{ name: 'S/8', key: 'other' }])) && bad('other', [{ name: 'S/8', key: 'other' }]) === '');
   ok('a part that differs is no pick a script takes', /replaced by hand/.test((() => { try { picksOf({ groups: [{ rule: 'screen-detached', what: 'x', pick: 'Button', layers: [], alternatives: [{ name: 'Button' }] }] }); return ''; } catch (e) { return e.message; } })()));
+}
+{
+  // (met live 2026-12-22: a text bound to variables, and a picked style of another size that holds the very same ones)
+  const own = { lineHeight: [{ id: 'V:own' }] }, tied = () => { const w = world({ style: { boundVariables: { lineHeight: [{ id: 'V:own' }], fontSize: [{ id: 'V:size' }] } } }); w.text.boundVariables = { ...own }; return w; };
+  const o = offersOf(await go(tied()), { variables: candidates, styles }); for (const g of o.groups) if (g.rule === 'screen-text') g.pick = 'Body';
+  const w = tied(), r = await go(w, picksOf(o), true), x = row(r, 'screen-text');
+  ok('a bound text takes a picked style that holds what it is bound to', x.applied.length === 1 && x.applied[0].pick === 'Body' && w.text.textStyleId === 'S:kb' && w.text.fontSize === 16, x);
+}
+{
+  // (met live 2026-12-22: the command waited on a module that waited on it, and ended with no result)
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'picks-')), at = (f, x) => { const p = path.join(dir, f); fs.writeFileSync(p, JSON.stringify(x)); return p; };
+  const o = await offers(); for (const g of o.groups) g.pick = 'keep';
+  const tokens = at('t.json', { collections: {}, textStyles: styles });
+  const cmd = (picks) => spawnSync(process.execPath, [fileURLToPath(new URL('../scripts/session.mjs', import.meta.url)), '--relink', tokens, '--screen', '1:1', '--picks', at('p.json', picks)], { encoding: 'utf8' });
+  const c = cmd(o); o.groups[0].pick = 'Nope'; const bad = cmd(o);
+  fs.rmSync(dir, { recursive: true, force: true });
+  ok('the command itself takes the picks into the script it prints', c.status === 0 && /take\\*":\\*"keep/.test(c.stdout), { status: c.status, err: c.stderr });
+  ok('…and refuses a pick that is no alternative', bad.status === 2 && /none of its alternatives/.test(bad.stderr), { status: bad.status, err: bad.stderr });
 }
 console.log(`pass — ${n} of ${n} assertions`);

@@ -8,7 +8,7 @@
 // only what it drew itself, known by shared plugin data (namespace "fca", key "case"), never by name.
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { variablesOf } from '../scripts/session.mjs';
+import { variablesOf } from '../scripts/offers.mjs';
 
 export const PAGE = 'Screens repair cases';
 

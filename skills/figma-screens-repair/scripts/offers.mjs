@@ -5,21 +5,38 @@
 //
 //   node skills/figma-screens-repair/scripts/offers.mjs <relink result.json> --relink <tokens.json>
 //
-// → { offered, groups: [{ id, rule, what, why: [text], layers: [{ screen, id, layer, field? }], by, alternatives }] }, the
+// → { offered, groups: [{ id, rule, what, note?, why: [text], layers: [{ screen, id, layer, field? }], by, alternatives }], notJudged? }, the
 //   largest group first. Rows are one group when one answer fits them all: the same value for the same kind of field, the
 //   same type look, the same part. `by` says the measure, `alternatives` are [{ rank, name, key?, collection?, off }]:
 //   `off` what taking it would change, equal ones sharing a rank. None near is an empty list, said in `none`.
+//   `note`, what the ranking could not see or left out; `notJudged`, each step of a screen that failed whole: { screen, rule, why }.
 // The measures are the components audit's own (audit.js): a number by its distance to the step, a colour by OKLab
 // distance, none past NEAR_COLOUR or at another alpha. A text style by how many of its five type properties differ, then by the size.
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { oklabDistance } from '../../../tools/shared/colour.js';
-import { variablesOf } from './session.mjs';
 
 // (whether a variable's scopes allow a field, and a colour as four channels: the value relink's own)
 const { fits, channelsOf } = new Function(fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), 'relink.js'), 'utf8'))();
 const { shown } = new Function(fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), 'relink-book.js'), 'utf8'))();
+/* Step 2, exact relinks (relink.js): the library's variables as its stored snapshot holds them (tokens.json, the
+   collections' resolved values in each default mode, keys and scopes), every number and colour, save those the library
+   hides from publishing (a collection's `hidden` list): no consumer may bind one, nor import it by key. → [candidate] */
+export function variablesOf(tokens) {
+  const out = [];
+  for (const [collection, c] of Object.entries((tokens && tokens.collections) || {})) {
+    // (an older snapshot names no default mode: its first, as the token reader takes it)
+    const values = (c.values || {})[c.defaultMode || (c.modes || [])[0]] || {}, hidden = new Set(c.hidden || []);
+    for (const [name, value] of Object.entries(values)) {
+      if (hidden.has(name)) continue;
+      const type = typeof value === 'number' ? 'FLOAT' : typeof value === 'string' && /^(#[0-9a-f]{6}([0-9a-f]{2})?|rgba?\(.*\))$/i.test(value.trim()) ? 'COLOR' : null;
+      const key = (c.keys || {})[name];
+      if (type && key) out.push({ name, key, collection, type, value, scopes: (c.scopes || {})[name] || [] });
+    }
+  }
+  return out;
+}
 export const NEAR_COLOUR = 0.03, MOST = 3;
 const round = (n, to = 1000) => Math.round(n * to) / to;
 const byName = (a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
@@ -35,7 +52,8 @@ function ranked(list, order) {
 }
 
 function variablesNear(row, variables) {
-  const pool = variables.filter((c) => c.type === row.type && fits(c, row.scope));
+  // (none of a collection the layer shows in another mode: its stored value is not the one it would show, and none is bound there)
+  const pool = variables.filter((c) => c.type === row.type && fits(c, row.scope) && !(row.modes || []).includes(c.collection));
   // (a variable made for this kind of field before one open to every field, at the same distance)
   const open = (c) => ((c.scopes || []).includes('ALL_SCOPES') ? 1 : 0), order = (a, b) => a.d - b.d || a.open - b.open;
   if (row.type === 'FLOAT') return ranked(pool.map((c) => ({ ...c, d: round(Math.abs(c.value - row.value)), open: open(c), off: c.value === row.value ? 'the same value' : `${row.value} → ${c.value}` })), order);
@@ -60,7 +78,7 @@ function stylesNear(row, styles) {
   const is = textLook(row.look), said = (v) => (v === null || v === undefined ? 'not known' : v);
   return ranked(styles.map((s) => {
     const to = styleLook(s), off = PROPS.filter(([p]) => is[p] === null || is[p] === undefined || is[p] !== to[p]);
-    return { name: s.name, key: s.key, n: off.length, d: Math.abs(is.size - to.size), off: off.length ? off.map(([p, word]) => `${word} ${said(is[p])} → ${said(to[p])}`).join(', ') : 'the same type' };
+    return { name: s.name, key: s.key, n: off.length, d: Math.abs(is.size - to.size), off: off.length ? off.map(([p, word]) => `${word} ${said(is[p])} → ${said(to[p])}`).join(', ') : 'the same ' + PROPS.map(([, word]) => word).join(', ') };
   }), (a, b) => a.n - b.n || a.d - b.d);
 }
 
@@ -71,34 +89,62 @@ const BY = {
   'screen-detached': 'the component Figma says it was detached from, with what would differ',
 };
 const hexOf = (v) => '#' + v.split(',').map((x) => Math.round(+x).toString(16).padStart(2, '0')).join('').replace(/^(.{6})ff$/, '$1');
+// (one difference in words, `at` the layer's place inside the part, or its whole path outside it)
+const placeOf = (d) => (typeof d.at === 'string' ? d.at : d.layer);
+const saidOf = (d) => {
+  const at = placeOf(d) || 'the layer itself';
+  if (d.field === 'layer') return d.to === null ? `${at} is not in the component` : d.from === null ? `${at} is only in the component` : `${at}: ${d.from} → ${d.to}`;
+  return `${placeOf(d) ? at + ' ' : ''}${d.field} ${d.from} → ${d.to}`;
+};
+const words = (o) => Object.entries(o || {}).map(([p, v]) => `${p.replace(/[A-Z]/g, (c) => ' ' + c.toLowerCase())} ${v}`).join(', ');
 // (what makes rows one question, and how a reader is told it; null where the run could not read what to rank by)
 function askOf(rule, r) {
-  if (rule === 'screen-unbound') return r.type && r.scope ? { same: [r.scope, r.type, r.value], what: `${r.scope} ${r.type === 'COLOR' ? hexOf(r.value) : r.value}` } : null;
-  if (rule === 'screen-text') { if (!r.look || !r.look.family || r.look.size === null) return null; const l = textLook(r.look); return { same: Object.values(l), what: `${l.family} ${l.weight} ${l.size}, line height ${l.line}, letter spacing ${l.space}` }; }
-  const differs = (r.differs || []).map((d) => [d.layer.split(' / ').slice(2).join(' / '), d.field, d.from, d.to]);
-  return r.to ? { same: [r.from, r.to, differs], what: `${r.from} → ${r.to}` } : null;
+  if (rule === 'screen-unbound') {
+    if (!r.type || !r.scope) return null;
+    const modes = r.modes || [];
+    return { same: [r.scope, r.type, r.value, modes], what: `${r.scope} ${r.type === 'COLOR' ? hexOf(r.value) : r.value}`, ...(modes.length && { note: `shown in another mode of ${modes.join(', ')}, so no variable of it is offered` }) };
+  }
+  if (rule === 'screen-text') {
+    if (!r.look || !r.look.family || r.look.size === null) return null;
+    const l = textLook(r.look), more = words(r.look.more), bound = Object.keys(r.look.bound || {}).join(', ');
+    const note = [more && `not compared, the stored tokens do not say it of a style: ${more}`, bound && `bound to a variable (${bound}): only a style bound to the same one can be applied`].filter(Boolean).join('; ');
+    return { same: [...Object.values(l), r.look.more || {}, r.look.bound || {}], what: `${l.family} ${l.weight} ${l.size}, line height ${l.line}, letter spacing ${l.space}`, ...(note && { note }) };
+  }
+  const to = r.to || ((r.candidates || []).length && r.candidates[0].name);
+  if (!to) return null;
+  // (a difference is the same one in two places by where it is inside the part, never by the part's own name there)
+  const differs = (r.differs || []).map((d) => [d.variant || null, placeOf(d), d.field, ...(d.field === 'layer' ? [d.from !== null, d.to !== null] : [d.from, d.to])]);
+  // (a detached frame's own name is the person's, a part's is its component's)
+  return { same: [rule === 'screen-foreign' ? r.from : null, to, r.candidates || [], differs, r.differs ? null : r.why], what: `${r.from} → ${to}` };
 }
 function alternativesOf(rule, r, given) {
   if (rule === 'screen-unbound') return variablesNear(r, given.variables);
   if (rule === 'screen-text') return stylesNear(r, given.styles);
-  return [{ rank: 1, name: r.to, off: (r.differs || []).length ? r.differs.map((d) => `${d.layer.split(' / ').pop()} ${d.field} ${d.from} → ${d.to}`).join(', ') : 'not compared' }];
+  const differs = r.differs || [];
+  if ((r.candidates || []).length) return r.candidates.map((c) => ({ rank: 1, name: c.name, off: c.key ? `not compared, one of ${r.candidates.length} of that name: ${c.key}` : 'looks the same' }));
+  if (differs.some((d) => d.variant)) return differs.map((d) => ({ rank: 1, name: d.variant, off: `${saidOf(d)}, the first of its differences` }));
+  return [{ rank: 1, name: r.to, off: differs.length ? differs.map(saidOf).join(', ') : 'not compared' }];
 }
 
 /* `run`: the relink's result, its batches or one; `given`: { variables (session.mjs variablesOf), styles } */
 export function offersOf(run, given) {
-  const groups = new Map(); let offered = 0;
-  for (const s of [].concat(run).flatMap((b) => b.rows || [])) for (const r of s.offered || []) {
-    offered++;
-    const ask = askOf(s.rule, r), id = [s.rule, ...(ask ? ask.same.map((x) => (typeof x === 'object' ? JSON.stringify(x) : x)) : ['alone', r.id, r.field || ''])].join('|');
-    if (!groups.has(id)) {
-      const alternatives = ask ? alternativesOf(s.rule, r, given) : [];
-      groups.set(id, { id, rule: s.rule, what: ask ? ask.what : r.layer, why: [], layers: [], by: BY[s.rule], alternatives, ...(!alternatives.length && { none: ask ? 'nothing in the library is near' : 'not ranked: the run could not read what to compare, or found no component' }) });
+  const groups = new Map(), notJudged = []; let offered = 0;
+  for (const s of [].concat(run).flatMap((b) => b.rows || [])) {
+    const failed = s.error || (s.left && (s.left.why || s.left));
+    if (failed && !(s.offered || []).length) notJudged.push({ screen: s.id, ...(s.rule && { rule: s.rule }), why: String(failed) });
+    for (const r of s.offered || []) {
+      offered++;
+      const ask = askOf(s.rule, r), id = [s.rule, ...(ask ? ask.same.map((x) => (x && typeof x === 'object' ? JSON.stringify(x) : x)) : ['alone', r.id, r.field || ''])].join('|');
+      if (!groups.has(id)) {
+        const alternatives = ask ? alternativesOf(s.rule, r, given) : [];
+        groups.set(id, { id, rule: s.rule, what: ask ? ask.what : r.layer, ...(ask && ask.note && { note: ask.note }), why: [], layers: [], by: BY[s.rule], alternatives, ...(!alternatives.length && { none: ask ? 'nothing in the library is near' : 'not ranked: ' + r.why }) });
+      }
+      const g = groups.get(id);
+      if (!g.why.includes(r.why)) g.why.push(r.why);
+      g.layers.push({ screen: s.id, id: r.id, layer: r.layer, ...(r.field && { field: r.field }), shown: shown(r) });
     }
-    const g = groups.get(id);
-    if (!g.why.includes(r.why)) g.why.push(r.why);
-    g.layers.push({ screen: s.id, id: r.id, layer: r.layer, ...(r.field && { field: r.field }), shown: shown(r) });
   }
-  return { offered, groups: [...groups.values()].sort((a, b) => b.layers.length - a.layers.length) };
+  return { offered, groups: [...groups.values()].sort((a, b) => b.layers.length - a.layers.length), ...(notJudged.length && { notJudged }) };
 }
 
 /* The person's picks, one a layer: the offers with `pick` on each group answered, an alternative's name (or its key, where

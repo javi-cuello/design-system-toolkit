@@ -5,8 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { offersOf } from '../scripts/offers.mjs';
-import { variablesOf } from '../scripts/session.mjs';
+import { offersOf, variablesOf } from '../scripts/offers.mjs';
 
 const V = (name, value, scopes, collection = 'Tokens') => ({ name, key: 'k' + name, collection, type: typeof value === 'number' ? 'FLOAT' : 'COLOR', value, scopes });
 const variables = [V('Space/4', 4, ['GAP']), V('Space/8', 8, ['GAP']), V('Any/8', 8, ['ALL_SCOPES']), V('Prose/8', 8, ['GAP']), V('Space/12', 12, ['GAP']), V('Radius/5', 5, ['CORNER_RADIUS']),
@@ -44,7 +43,7 @@ test('a text style is ranked by how many properties differ, then the size; px an
   const r = run('screen-text', text({ size: 15, lineHeight: { unit: 'PIXELS', value: 24 } }));
   assert.deepEqual(names(r), ['1 Body/md', '2 Body/md-bold', '2 Body/sm']);
   assert.equal(r.groups[0].alternatives[0].off, 'size 15 → 16');
-  assert.equal(run('screen-text', text()).groups[0].alternatives[0].off, 'the same type');
+  assert.equal(run('screen-text', text()).groups[0].alternatives[0].off, 'the same family, weight, size, line height, letter spacing');
   assert.match(run('screen-text', text({ lineHeight: { unit: 'AUTO' } })).groups[0].alternatives[0].off, /^line height auto → 24$/);
   assert.match(run('screen-text', text({ letterSpacing: { unit: 'PIXELS', value: 0.16 } })).groups[0].alternatives[0].off, /^letter spacing 0.01 → 0$/);
 });
@@ -55,10 +54,10 @@ test('rows one answer fits are one group, the largest first', () => {
   assert.deepEqual(r.groups[0].layers.map((l) => l.field), ['paddingLeft', 'itemSpacing', 'paddingTop']);
 });
 test('a detached frame and a part name their component and what would differ; the same difference is one group', () => {
-  const d = (screen, to) => row({ from: 'Button', to: 'Button / Size=md', why: 'the component does not look the same', differs: [{ layer: screen + ' / Button', field: 'height', from: 49, to }] });
+  const d = (screen, to) => row({ from: 'Button', to: 'Button / Size=md', why: 'the component does not look the same', differs: [{ layer: screen + ' / Button', at: '', field: 'height', from: 49, to }] });
   const r = run('screen-detached', d('A', 48), d('B', 48), d('C', 40));
   assert.deepEqual(r.groups.map((g) => g.layers.length), [2, 1]);
-  assert.deepEqual(r.groups[0].alternatives, [{ rank: 1, name: 'Button / Size=md', off: 'Button height 49 → 48' }]);
+  assert.deepEqual(r.groups[0].alternatives, [{ rank: 1, name: 'Button / Size=md', off: 'height 49 → 48' }]);
   assert.match(run('screen-foreign', row({ from: 'Chip', to: null, why: 'no component of that name' })).groups[0].none, /^not ranked/);
 });
 test('a row that says nothing to rank by is its own group, said, never dropped', () => {
@@ -66,6 +65,34 @@ test('a row that says nothing to rank by is its own group, said, never dropped',
   assert.equal(r.groups.length, 2);
   assert.match(r.groups[0].none, /^not ranked/);
   assert.match(run('screen-text', text({ size: null })).groups[0].none, /^not ranked/);
+});
+test('the place inside a part tells two differences apart; the name a person gave a detached frame does not', () => {
+  const d = (from, at) => row({ from, to: 'Button', why: 'x', differs: [{ layer: from + ' / ' + at, at, field: 'text', from: 'A', to: 'B' }] });
+  assert.deepEqual(run('screen-detached', d('Button', 'Label'), d('Button', 'Icon')).groups.map((g) => g.alternatives[0].off), ['Label text A → B', 'Icon text A → B']);
+  assert.equal(run('screen-detached', d('Button', 'Label'), d('Button 2', 'Label')).groups.length, 1);
+  assert.equal(run('screen-foreign', d('Button', 'Label'), d('Knob', 'Label')).groups.length, 2);
+});
+test('a value in two kinds of field is two questions, and so is one in another mode', () => {
+  assert.equal(run('screen-unbound', gap(7), row({ field: 'topLeftRadius', type: 'FLOAT', value: 7, scope: 'CORNER_RADIUS' })).groups.length, 2);
+  const r = run('screen-unbound', gap(7), row({ field: 'paddingTop', type: 'FLOAT', value: 7, scope: 'GAP', modes: ['Tokens'] }));
+  assert.deepEqual(r.groups.map((g) => g.alternatives.length), [3, 0]);
+});
+test('the colour limit is 0.03 by OKLab, on both sides of it', () => {
+  const near = (value) => { const o = offersOf({ rows: [{ rule: 'screen-unbound', id: '1:0', offered: [row({ field: 'fills[0]', type: 'COLOR', scope: 'TEXT_FILL', value: '128,128,128,255' })] }] }, { variables: [V('C', value, ['TEXT_FILL'])], styles }); return o.groups[0].alternatives.map((a) => a.off); };
+  assert.match(near('#888888')[0], /^#888888, 0\.02\d* away$/);
+  assert.deepEqual(near('#8c8c8c'), []);
+  assert.deepEqual(near('#80a080'), []);
+  assert.deepEqual(near('#808080'), ['the same colour']);
+});
+test('of styles that differ in as many properties, the nearer size is first; what a side does not say is said', () => {
+  const two = { variables, styles: [S('A/far', 'Inter', 'Regular', 30, 150), S('B/near', 'Inter', 'Regular', 18, 150)] };
+  const of = (g, look) => offersOf({ rows: [{ rule: 'screen-text', id: '1:0', offered: [text(look)] }] }, g).groups[0].alternatives;
+  assert.deepEqual(of(two, { lineHeight: { unit: 'PERCENT', value: 150 } }).map((a) => a.name), ['B/near', 'A/far']);
+  assert.match(of({ variables, styles: [styles[0]] }, { letterSpacing: null })[0].off, /^letter spacing not known → 0$/);
+});
+test('a step that failed whole is said, never read as nothing to offer', () => {
+  const r = offersOf({ rows: [{ rule: 'screen-text', id: '1:0', error: 'boom', left: { key: 'k', why: 'boom' } }, { rule: 'screen-unbound', id: '1:0', bound: [], offered: [] }] }, given);
+  assert.deepEqual(r, { offered: 0, groups: [], notJudged: [{ screen: '1:0', rule: 'screen-text', why: 'boom' }] });
 });
 test('the command reads a run and the stored tokens; a file that is no run is refused', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'offers-')), at = (f, x) => { const p = path.join(dir, f); fs.writeFileSync(p, JSON.stringify(x)); return p; };

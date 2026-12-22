@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import * as FAKE from '../../../tools/shared/fake-clone.mjs';
+import { offersOf } from '../scripts/offers.mjs';
 import { TEXT_BINDABLE } from '../../../tools/shared/overrides.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -80,7 +81,14 @@ const setup = (texts, lives, { hangs = false, wrote } = {}) => {
   const t = screen.children[0]; t.fontSize = fig.mixed;
   const w = await L.relinkTexts(screen, [snap('Body/Strong', 'k1')], { write: true });
   ok('a text styled in parts is offered, saying so', w.applied.length === 0 && /in parts/.test(w.offered[0].why) && t.textStyleId === '', JSON.stringify(w));
-  ok('…what is styled in parts is null in its look, never guessed', w.offered[0].look && Object.values(w.offered[0].look).some((v) => v === null), JSON.stringify(w.offered));
+  ok('…with no look: a pick could not be applied to it, so nothing is ranked', !w.offered[0].look && /^not ranked: styled in parts/.test(offersOf({ rows: [{ rule: 'screen-text', ...w }] }, { variables: [], styles: [snap('Body/Strong', 'k1')] }).groups[0].none), JSON.stringify(w.offered));
+}
+{
+  // (two texts alike in family, weight, size and spacing, one in capitals: two questions, the capitals said)
+  const caps = textOf(), plain = textOf(); caps.textCase = 'UPPER'; plain.textDecoration = 'NONE'; plain.id = '1:9';
+  const { screen, L } = setup([caps, plain], {}), w = await L.relinkTexts(screen, [], {});
+  const o = offersOf({ rows: [{ rule: 'screen-text', ...w }] }, { variables: [], styles: [snap('Body/Strong', 'k1')] });
+  ok('a text in capitals is another question, its case said as not compared', w.offered.length === 2 && o.groups.length === 2 && /text case UPPER/.test(o.groups[0].note) && !o.groups[1].note, JSON.stringify(o));
 }
 {
   const t = textOf(), { screen, L } = setup([t], {}, { hangs: true });

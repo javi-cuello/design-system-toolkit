@@ -102,9 +102,11 @@ node skills/figma-screens-repair/scripts/session.mjs --relink <tokens.json> [--l
 | A part or a detached frame | The component it names, with what would differ |
 
 - **What it costs.** Each alternative's `off` says what would change. Equal ones share a rank, so a tie is never shown as a best. A variable made for the field comes before one open to every field.
+- **What is not ranked is said.** A value that changes by mode has a `note`: one number cannot stand for it. A layer the run could not judge is in `notJudged`, to run again.
 - **The person picks.** Show each group with its alternatives, and "keep it as it is" beside them. Never apply the first one unasked. A group with no alternative says why in `none`.
 - **A pick is written down, then applied.** Save the offers to a file. Give each group answered a `pick`: an alternative's name, its key where two share a name, or `"keep"`. Run the same `--relink` again with `--picks <that file>`, dry first.
 - **Held to what was offered.** A pick covers its group's layers only where each still shows what was ranked. The layer is read back showing the picked value or style, or its screen's step is put back. A row says its `pick`, or `refused` with why.
+- **Kept means kept.** No step relinks a layer answered "keep", even one with an exact match. If the layer changed since, its row is offered again and says so.
 - **By hand.** A part or a detached frame that differs takes only "keep". Replacing it would lose what differs, so the person does that.
 
 ## What it leaves
@@ -150,6 +152,7 @@ Landed in three steps, each proven on a copy of a screens file first:
 - A dry run also lists the values and texts inside a detached frame that a write would replace first.
 - A part the screen resized is swapped only when the clone keeps its size, sizing and bindings. Whether a library swap keeps them in Figma is unprobed.
 - The value, text, part and detached frame relinks have run on one Figma file, the drawn case file. Each exact case was fixed, and the audit after found only offered ones. They have met no real screen. Show the person the dry run on a copy before any other file.
+- Picks ran on the same file: numbers, one text style and "keep". No colour pick has met Figma.
 - Live, the write has run on every screen of a copy of a product file, checked by screens-diff against the version before. Its read back holds the fields it lists and the names and places it was seen to lose, nothing else.
 - A slot's own size, a modes change and a library swap's listings are unprobed, as figma-screens-audit says.
 

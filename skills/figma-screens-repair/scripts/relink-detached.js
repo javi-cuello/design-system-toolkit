@@ -9,7 +9,9 @@
 // `comments`: { ids: [the node each comment of the file is pinned to] }, or { why } where they could not be read: a dry
 // run then says so in `unchecked`, and a write offers the frame.
 // `official`: the official library's published components, [{ key, name, set: { key, name } | null }].
-// row: { key, layer, id, from, to, why?, differs?: [{ layer, field, from, to }] }, at most eight differences.
+// row: { key, layer, id, from, to, why?, differs?: [{ layer, at, field, from, to, variant? }], candidates? }, at most
+// eight differences, `at` as relink-look.js says it. Of a set, `variant` names whose first difference it is, and
+// `candidates` ({ name }) the variants that look the same.
 // `written`: whether any was replaced. `left`: an import that hung, or a write that missed; `restored` whether that
 // frame is back as it was, `stop` when it is not.
 
@@ -87,18 +89,18 @@ function heldIn(x, f, root, side) {
 // every layer under a root, itself first, each by its place in the tree, never by its name
 function layersOf(root, nested) {
   const out = [];
-  const go = (x, spot, path, hidden) => {
-    out.push({ node: x, spot, path, hidden });
-    if (nested || x === root || x.type !== "INSTANCE") (x.children || []).forEach((c, k) => go(c, spot + "/" + k, path + " / " + c.name, hidden || c.visible === false));
+  const go = (x, spot, path, at, hidden) => {
+    out.push({ node: x, spot, path, at, hidden });
+    if (nested || x === root || x.type !== "INSTANCE") (x.children || []).forEach((c, k) => go(c, spot + "/" + k, path + " / " + c.name, at ? at + " / " + c.name : c.name, hidden || c.visible === false));
   };
-  go(root, "", root.name, false);
+  go(root, "", root.name, "", false);
   return out;
 }
-// → [{ spot, on, held }], `held` each property's value; it throws on the first that cannot be read
-const wholeOf = (root, side) => layersOf(root, true).map(({ node, spot, path, hidden }) => {
+// → [{ spot, on, at, held }], `held` each property's value; it throws on the first that cannot be read
+const wholeOf = (root, side) => layersOf(root, true).map(({ node, spot, path, at, hidden }) => {
   const held = { type: spot ? node.type : null }, on = path + (hidden ? ", hidden" : "");
   for (const f of TABLE) if (spot || !CARRIED.includes(f)) try { held[f] = bare(heldIn(node, f, !spot, side)); } catch (e) { throw new Error(on + " " + f + " cannot be read"); }
-  return { spot, on, held };
+  return { spot, on, at, held };
 });
 // what the two hold otherwise, as differences: [] when the instance holds all the frame does and nothing more
 function lossesOf(frame, instance) {
@@ -106,10 +108,10 @@ function lossesOf(frame, instance) {
   const cut = (v) => (v && typeof v === "object" ? JSON.stringify(v).slice(0, 300) : v);
   for (const a of frame) {
     const b = there.get(a.spot);
-    if (!b) out.push({ layer: a.on, field: "layer", from: a.on, to: null });
-    else for (const f of ["type", ...TABLE]) if (!same(a.held[f], b.held[f])) out.push({ layer: a.on, field: f, from: cut(a.held[f]), to: cut(b.held[f]) });
+    if (!b) out.push({ layer: a.on, at: a.at, field: "layer", from: a.on, to: null });
+    else for (const f of ["type", ...TABLE]) if (!same(a.held[f], b.held[f])) out.push({ layer: a.on, at: a.at, field: f, from: cut(a.held[f]), to: cut(b.held[f]) });
   }
-  for (const b of instance) if (!here.has(b.spot)) out.push({ layer: b.on, field: "layer", from: null, to: b.on });
+  for (const b of instance) if (!here.has(b.spot)) out.push({ layer: b.on, at: b.at, field: "layer", from: null, to: b.on });
   return out;
 }
 function saidOf({ layer, field, from, to }) {
@@ -190,7 +192,7 @@ function swap(node, now, was, placed) {
   node.remove();
   const late = check(); return late && { ...late, gone: true };
 }
-const plain = (all) => all.slice(0, MAX_DIFFS).map(({ layer, field, from, to }) => ({ layer, field, from, to }));
+const plain = (all) => all.slice(0, MAX_DIFFS).map(({ layer, at, field, from, to }) => ({ layer, at, field, from, to }));
 
 // One component tried on a clone of the frame's parent → { same: true } | { differs, why? } | { unjudged: why }
 async function trial(page, node, component, was) {
@@ -314,7 +316,7 @@ async function relinkDetached(screen, official, opts) {
       let t; try { t = await trial(page, node, got.value, was); } catch (e) { t = { unjudged: said(e) }; }
       if (t.unjudged) return { why: "not judged: " + at + t.unjudged };
       if (t.same) matches.push({ name, component: got.value }); else misses.push({ name, differs: t.differs, why: t.why });
-      if (matches.length > 1) return { why: "more than one variant looks the same (" + matches.map((m) => m.name).join(", ") + ")" };
+      if (matches.length > 1) return { why: "more than one variant looks the same (" + matches.map((m) => m.name).join(", ") + ")", candidates: matches.map((m) => ({ name: m.name })) };
     }
     // (none of a set's variants: the first difference of each, never the nearest one picked)
     if (!matches.length) return many ? { why: "none of the " + candidates.length + " variants looks the same", differs: misses.slice(0, MAX_DIFFS).map((m) => ({ variant: m.name, ...m.differs[0] })) } : { why: misses[0].why || "the component does not look the same", differs: misses[0].differs };
@@ -340,7 +342,8 @@ async function relinkDetached(screen, official, opts) {
         if (refused) { offer(refused); continue; }
         j = await proven(node, candidates, row);
       } catch (e) { j = { why: "not judged: " + said(e) }; }
-      if (!j.component) { offer(j.why, j.differs && { differs: j.differs }); continue; }
+      if (!j.component) { offer(j.why, { ...(j.differs && { differs: j.differs }), ...(j.candidates && { candidates: j.candidates }) }); continue; }
+      if (RELINK.kept(opts && opts.picks, "screen-detached", row)) { offer(RELINK.KEPT); continue; }
       if (!write) { book.done(f, row); continue; }
       // (the write: the instance made aside, then the same swap, read back against what was read before the trial)
       let now = null, miss = null, parent = null, order = "", fixed;
