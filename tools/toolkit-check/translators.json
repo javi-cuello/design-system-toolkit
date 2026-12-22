@@ -501,6 +501,30 @@
   ],
   "not": [
     {
+      "reason": "part of tools/component-contract/from-code.mjs, declared above with the gap tests of the whole",
+      "paths": [
+        "tools/component-contract/from-code-boxes.mjs",
+        "tools/component-contract/from-code-figma.mjs",
+        "tools/component-contract/from-code-looks.mjs",
+        "tools/component-contract/from-code-page.mjs",
+        "tools/component-contract/from-code-paint.mjs",
+        "tools/component-contract/from-code-parts.mjs",
+        "tools/component-contract/from-code-places.mjs",
+        "tools/component-contract/from-code-props.mjs",
+        "tools/component-contract/from-code-run.mjs",
+        "tools/component-contract/from-code-sources.mjs"
+      ]
+    },
+    {
+      "reason": "part of tools/component-contract/to-markup.mjs, declared above with the gap tests of the whole",
+      "paths": [
+        "tools/component-contract/to-markup-build.mjs",
+        "tools/component-contract/to-markup-insides.mjs",
+        "tools/component-contract/to-markup-props.mjs",
+        "tools/component-contract/to-markup-write.mjs"
+      ]
+    },
+    {
       "reason": "audits or verifies: reports what it finds, turns nothing into another form",
       "paths": [
         "skills/figma-component-descriptions/scripts/consumer-usage.js",

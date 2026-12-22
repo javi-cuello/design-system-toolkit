@@ -154,6 +154,16 @@ eval.mjs        eval-causes.mjs        rows folded to causes
                 eval-draw.mjs          --draw
                 eval-today.mjs         what is stale
                 eval-legs.mjs          the runs
+from-code.mjs   from-code-boxes.mjs    words, glyphs, boxes, layers
+                from-code-looks.mjs    rings, borders, tokens
+                from-code-props.mjs    axes, arguments, slots, modes
+                from-code-parts.mjs    a placed part
+                from-code-figma.mjs    the reading as Figma holds it
+                from-code-sources.mjs  where it reads from
+                from-code-places.mjs   insets, centring, turns
+                from-code-run.mjs      the run
+                from-code-page.mjs     a page walked and sized
+                from-code-paint.mjs    paint as tokens, the design's names
 source-of.mjs   a split file's whole text, for cases that read it
 ```
 
