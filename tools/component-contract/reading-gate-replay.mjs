@@ -29,7 +29,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { TOOLKIT, keyAt, closureAt, sameKey } from './offline-figma.mjs';
-import { READER, BROWSER_READER } from './reading-gate.mjs';
+import { BROWSER_READER, readerAt, readerSides } from './reading-gate.mjs';
 import { groupLands } from '../shared/land-gap.mjs';
 import { fileURLToPath } from 'node:url';
 
@@ -197,20 +197,19 @@ export function reachOf(repo, rev, key) {
 
 /* One land: the gate's trigger and what moved under it. */
 export function replayLand(repo, land) {
-  const head = closureAt(repo, land.commit, READER), baseClosure = closureAt(repo, land.base, READER);
-  if (!head) return { ...land, ran: false, readMoved: false, files: [], fns: [], why: 'no self legs at the land' };
+  const sides = readerSides(repo, land.base, land.commit), baseCode = readerAt(repo, land.base);
+  if (!sides) return { ...land, ran: false, readMoved: false, files: [], fns: [], why: 'no self legs at the land' };
   // (the gate skips a base with no self legs to read: reading-gate.mjs checkRegistered)
-  if (!baseClosure) return { ...land, ran: false, readMoved: false, files: [], fns: [], why: 'no self legs at the base' };
-  const baseKey = keyAt(repo, land.base, Object.keys(head));
-  const ran = !sameKey(head, baseKey);
+  if (!baseCode) return { ...land, ran: false, readMoved: false, files: [], fns: [], why: 'no self legs at the base' };
+  const { head, moved: ran } = sides;
   const bHead = closureAt(repo, land.commit, BROWSER_READER);
   const browser = !!bHead && !sameKey(bHead, keyAt(repo, land.base, Object.keys(bHead)));
-  const all = [...new Set([...Object.keys(head), ...Object.keys(baseClosure)])].sort();
-  const was = { ...baseClosure, ...baseKey }, now = Object.fromEntries(all.map((f) => [f, head[f] ?? null]));
+  const all = [...new Set([...Object.keys(head), ...Object.keys(baseCode)])].sort();
+  const was = { ...baseCode, ...sides.was }, now = Object.fromEntries(all.map((f) => [f, head[f] ?? null]));
   const files = all.filter((f) => (was[f] ?? null) !== now[f]);
   const why = [], fns = [], unsure = [];
   if (files.length) {
-    const reach = [reachOf(repo, land.base, baseClosure), reachOf(repo, land.commit, head)];
+    const reach = [reachOf(repo, land.base, baseCode), reachOf(repo, land.commit, head)];
     const reached = (nms) => nms.some((nm) => reach.some((r) => r.names.has(nm)));
     for (const f of files) {
       if (!was[f] || !now[f]) { why.push(`${f} ${now[f] ? 'joined' : 'left'} the closure`); continue; }
@@ -253,7 +252,7 @@ if (process.argv[1] && (() => { try { return fs.realpathSync(process.argv[1]); }
   if (process.argv.includes('--cross-check')) {
     const kept = keptCodes();
     for (const r of rows) {
-      const k = JSON.stringify(Object.entries(closureAt(TOOLKIT, r.commit, READER) || {}).sort());
+      const k = JSON.stringify(Object.entries(readerAt(TOOLKIT, r.commit) || {}).sort());
       if (r.ran && !kept.has(k)) console.log(`  cross-check: ${r.commit.slice(0, 9)} ran, but no kept reading holds its reader code`);
     }
   }

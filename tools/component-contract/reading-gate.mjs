@@ -57,7 +57,7 @@ import { worseRows, ROW_KINDS, roundsFile } from './eval.mjs';
 import { installedChrome } from '../shared/cdp.mjs';
 import { lockDir, slots } from '../shared/lock.mjs';
 import { stepLeftMs } from '../toolkit-check/ceiling.mjs';
-import { COMPONENTS as PAGES } from '../shared/kb-facts.mjs';
+import { COMPONENTS as PAGES, blockIn } from '../shared/kb-facts.mjs';
 
 const req = createRequire(import.meta.url);
 const { aliasOf, maskHeld } = req('../shared/privacy.cjs');
@@ -81,10 +81,48 @@ function idsAt(repo, rev, dirs, keep = () => true) {
   return Object.fromEntries(here.map((f, i) => [f, ids[i]]));
 }
 /* The knowledge base's component pages, which the self legs' accessibility is judged by (ax.mjs blocks) and no import names:
-   part of READER's code and of GATE's, by the one folder dataKeys keys too, each side its own, so a page added or taken
-   away moves it as one changed does (report 002818f4). The browser read (BROWSER_READER) opens none: from-code.mjs records
-   what the page said, eval.mjs judges it. */
-const pagesAt = (repo, rev = null) => idsAt(repo, rev, [PAGES]);
+   part of READER's code, of GATE's and of dataKeys, each side its own, so a page added or taken away moves it as one
+   changed does (report 002818f4). The judgement takes a page's facts block and nothing else of it, so a page is keyed by
+   its block, parsed as the judgement parses it (kb-facts.mjs blockIn), and one with none is left out: its prose moves no
+   reading. A block that does not parse breaks the judgement: its key is its side's own, so it always counts as moved. The
+   browser read (BROWSER_READER) opens no page: from-code.mjs records what the page said, eval.mjs judges it.
+   → { path: key }, at `rev`, or in the working tree with none given. Throws where git cannot say. */
+function pagesAt(repo, rev = null) {
+  const sha1 = (x) => createHash('sha1').update(x).digest('hex'), out = {};
+  for (const [f, text] of pageTexts(repo, rev)) {
+    let block; try { block = blockIn(text); } catch { out[f] = `does not parse, ${rev || 'here'}: ${sha1(text)}`; continue; }
+    if (block) out[f] = sha1(JSON.stringify(block));
+  }
+  return out;
+}
+/* The component pages' texts, [path, text], as the judgement lists them (kb-facts.mjs): every .md of the one folder. At a
+   commit, their blobs in one git call. */
+function pageTexts(repo, rev) {
+  const page = (f) => path.posix.dirname(f) === PAGES && f.endsWith('.md');
+  if (!rev) { const dir = path.join(repo, PAGES); return fs.existsSync(dir) ? fs.readdirSync(dir).sort().map((f) => `${PAGES}/${f}`).filter(page).map((f) => [f, fs.readFileSync(path.join(repo, f), 'utf8')]) : []; }
+  const ids = Object.entries(idsAt(repo, rev, [PAGES], page));
+  if (!ids.length) return [];
+  const out = execFileSync('git', ['-C', repo, 'cat-file', '--batch'], { input: ids.map(([, id]) => `${id}\n`).join(''), maxBuffer: 1 << 28 });
+  // (each blob: `<id> blob <bytes>`, a newline, its bytes, a newline)
+  let at = 0;
+  return ids.map(([f, id]) => {
+    const eol = out.indexOf(10, at), m = /^([0-9a-f]+) blob (\d+)$/.exec(out.toString('utf8', at, eol));
+    if (!m || m[1] !== id) throw new Error(`git gave no blob for ${f}`);
+    at = eol + 1 + Number(m[2]) + 1;
+    return [f, out.toString('utf8', eol + 1, at - 1)];
+  });
+}
+/* The self legs' code at a commit, READER's closure and the pages, path → key; null where it holds no self legs. */
+export function readerAt(repo, rev) { const code = closureAt(repo, rev, READER); return code && { ...code, ...pagesAt(repo, rev) }; }
+/* A change's self legs' code and what its base holds of the same files: `head` at `rev`, or in the working tree with none
+   given, `was` those files and the base's pages at `base`; `moved` where a reading can move. null where `rev` holds no
+   self legs. The gate's trigger, and its replay's (reading-gate-replay.mjs). */
+export function readerSides(repo, base, rev = null) {
+  const code = rev ? closureAt(repo, rev, READER) : codeKey(repo, codeFiles(HERE, READER));
+  if (!code) return null;
+  const head = { ...code, ...pagesAt(repo, rev) }, was = { ...keyAt(repo, base, Object.keys(code)), ...pagesAt(repo, base) };
+  return { head, was, moved: !sameKey(head, was) };
+}
 /* The browser read's own code: from-code.mjs's closure (parity, shared/cdp and what they import) and the house settings, but
    not eval.mjs, which READER holds for the self legs. A browser reading is read only where this moved. */
 export const BROWSER_READER = { entries: ['from-code.mjs'], skip: [...READER.skip, 'eval.mjs'], also: READER.also };
@@ -92,16 +130,19 @@ export const BROWSER_READER = { entries: ['from-code.mjs'], skip: [...READER.ski
    (this file's closure: the runner, offline-figma's helpers, eval.mjs's worseRows) and the head copy's re-derive
    (check-specs.cjs --against, write.cjs), by import, with the house settings and the files that code reads by path
    (ax.mjs's aria exceptions, axe.mjs's vendored axe, eval.mjs's walk version from the plugin's code.js), and the
-   component pages (pagesAt). A branch that
+   component pages whose facts moved (pagesAt). A branch that
    touches none of these moves no reading; the rest of what moves one is no branch's file (a project's data, a
    `Reading:` trailer, which excuses, never reddens). land.mjs blames a red s_reading_gate only on a branch that touches
    one (`--reads`), never on its folder's neighbours, and never halves a batch for a culprit outside
    tools/component-contract/ (report cc0e6ef0). */
 export const GATE = { entries: ['reading-gate.mjs', 'eval.mjs', 'from-code.mjs', '../snapshot/check-specs.cjs', 'write.cjs'], skip: [], also: [...READER.also, '../parity/aria-exceptions.json', '../ui-check/vendor/axe.min.js', '../ui-check/vendor/aria-roles.json', '../../plugins/design-system-snapshot/code.js'] };
-/* GATE's files at each rev, as paths from the repo's top, the union sorted; null where a rev holds no gate. */
+/* GATE's files at each rev, as paths from the repo's top, the union sorted; null where a rev holds no gate. A component
+   page is among them where its facts are not the same at every rev given (at one rev, where it has any), so a branch that
+   moved a page's prose alone is not blamed. */
 export function readsAt(repo, revs) {
-  const all = new Set();
-  for (const rev of revs) { const k = closureAt(repo, rev, GATE); if (!k) return null; for (const f of [...Object.keys(k), ...Object.keys(pagesAt(repo, rev))]) all.add(f); }
+  const all = new Set(), pages = [];
+  for (const rev of revs) { const k = closureAt(repo, rev, GATE); if (!k) return null; for (const f of Object.keys(k)) all.add(f); pages.push(pagesAt(repo, rev)); }
+  for (const f of new Set(pages.flatMap((p) => Object.keys(p)))) if (pages.length === 1 || pages.some((p) => p[f] !== pages[0][f])) all.add(f);
   return [...all].sort();
 }
 // (the legs said as a sentence: self and second, self, second and browser)
@@ -865,14 +906,14 @@ export function takeBase(repo, base, to) {
   return path.join(to, 'tools');
 }
 /* The data files a reading can open by path, which no import names: under every tool folder `code` runs from, all but code
-   and prose; the standards' the same; every component page of the knowledge base. Found by folder, never listed by hand: a
-   listed set missed the pages, then aria-roles.json (2026-12-21). → { head, base }: path → blob id in the working tree
-   and at `base`, each side holding its own files alone. Throws where git cannot say. Tested by test-reading-gate.mjs. */
+   and prose; the standards' the same; the facts of every component page of the knowledge base (pagesAt). Found by folder,
+   never listed by hand: a listed set missed the pages, then aria-roles.json (2026-12-21). → { head, base }: path → blob id
+   (a page's, its facts' key) in the working tree and at `base`, each side holding its own files alone. Throws where git cannot say. Tested by test-reading-gate.mjs. */
 const NOT_DATA = /\.(mjs|cjs|js|md|sh)$/;
 export function dataKeys(repo, base, code) {
-  const dirs = [...new Set(Object.keys(code).map((f) => /^tools\/[^/]+(?=\/)/.exec(f)?.[0]).filter(Boolean)), 'standards', PAGES];
-  const data = (f) => f.startsWith(`${PAGES}/`) || !NOT_DATA.test(f);
-  return { head: idsAt(repo, null, dirs, data), base: idsAt(repo, base, dirs, data) };
+  const dirs = [...new Set(Object.keys(code).map((f) => /^tools\/[^/]+(?=\/)/.exec(f)?.[0]).filter(Boolean)), 'standards'];
+  const at = (rev) => ({ ...idsAt(repo, rev, dirs, (f) => !NOT_DATA.test(f)), ...pagesAt(repo, rev) });
+  return { head: at(null), base: at(base) };
 }
 /* What keeps each side's reading: its code (GATE's closure) and its data files (dataKeys). A side whose code or data
    cannot be read is null: read in full, never kept. */
@@ -1008,18 +1049,16 @@ export async function checkRegistered({ repo = TOOLKIT, mains = undefined, say =
   const projects = req('../snapshot/projects.cjs');
   const base = baseOf(repo, mains);
   if (!base) { say('skip: no base to measure this change from (no origin/main or main)'); return 77; }
-  const code = codeKey(repo, codeFiles(HERE, READER)), pages = pagesAt(repo), basePages = pagesAt(repo, base), head = { ...code, ...pages };
+  const { head, moved: readerMoved } = readerSides(repo, base);
   // (a change to the gate's own code (its closure, less the Figma bridge READER also leaves out) runs it once though no reading can move: 80ce81c6 landed an outside read that had
   // never run inside a land, and its first real run killed the next land's step at the ceiling, round-trip 2026-12-18)
   const own = codeKey(repo, codeFiles(HERE, { entries: ['reading-gate.mjs'], skip: ['../figma-audit/services.mjs', '../figma-audit/probe.mjs'], also: READER.also })), ownMoved = !sameKey(own, keyAt(repo, base, Object.keys(own)));
-  const readerMoved = !sameKey(code, keyAt(repo, base, Object.keys(code))) || !sameKey(pages, basePages);
   if (!ownMoved && !readerMoved) { say(`the self legs' code is its base's (${base.slice(0, 9)}): no reading can move`); return 0; }
   if (!readerMoved) say(`the gate's own code moved since its base (${base.slice(0, 9)}): run once, though no reading can move`);
   // (the browser leg only where its own code moved)
   const browserHead = codeKey(repo, codeFiles(HERE, BROWSER_READER)), browserMoved = !sameKey(browserHead, keyAt(repo, base, Object.keys(browserHead)));
-  const baseClosure = closureAt(repo, base, READER);
-  if (!baseClosure) { say(`skip: the base (${base.slice(0, 9)}) has no self legs to read`); return 77; }
-  const baseCode = { ...baseClosure, ...basePages };
+  const baseCode = readerAt(repo, base);
+  if (!baseCode) { say(`skip: the base (${base.slice(0, 9)}) has no self legs to read`); return 77; }
   const t0 = Date.now(), tasks = [];
   // (the causes a change names for its held-out moves, once: judgeHeld)
   const causes = causeExcuses(repo, base);

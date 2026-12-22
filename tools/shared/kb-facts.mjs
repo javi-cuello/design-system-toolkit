@@ -6,6 +6,8 @@
  *   componentBlocks(root) → { <kind>: block } from each page in
  *                          knowledge/ui/components: the one fenced `kb-facts`
  *                          JSON block it holds
+ *   blockIn(text)        → the block one page's text holds, or null: what a judgement takes of a page
+ *                          (the reading gate keys a page by it, at a commit too)
  *   factIds(root)        → [{ id, page, section, tag, text }] for every tagged
  *                          item of the two accessibility pages, each ending in
  *                          `<!-- id: <page>.<section>.<n> -->`
@@ -103,7 +105,8 @@ export const ariaSplit = (part) => {
   return { states: a.filter((x) => STATES.has(x.split('=')[0])), properties: a.filter((x) => !STATES.has(x.split('=')[0])) };
 };
 
-const read = (root, rel) => fs.readFileSync(path.join(root, rel), 'utf8').replace(/\r\n?/g, '\n');
+const unix = (text) => text.replace(/\r\n?/g, '\n');
+const read = (root, rel) => unix(fs.readFileSync(path.join(root, rel), 'utf8'));
 const pages = (root) => fs.readdirSync(path.join(root, COMPONENTS)).filter((f) => f.endsWith('.md')).sort();
 
 function blocksOf(text) {
@@ -118,11 +121,15 @@ export function kbConstant(root) {
   try { return `const KBLOCKS = ${JSON.stringify(componentBlocks(root))};\n`; } catch { return ''; }
 }
 
+export function blockIn(text) {
+  const [body] = blocksOf(unix(text));
+  return body ? JSON.parse(body) : null;
+}
 export function componentBlocks(root) {
   const out = {};
   for (const f of pages(root)) {
-    const [body] = blocksOf(read(root, `${COMPONENTS}/${f}`));
-    if (body) out[f.replace(/\.md$/, '')] = JSON.parse(body);
+    const block = blockIn(read(root, `${COMPONENTS}/${f}`));
+    if (block) out[f.replace(/\.md$/, '')] = block;
   }
   return out;
 }

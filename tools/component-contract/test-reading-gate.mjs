@@ -72,9 +72,10 @@ const { aliasOf, maskHeld } = (await import('node:module')).createRequire(import
   { // (the data files a reading opens by path are its inputs too: a page, a tool's json, a standard's)
     const { sideCodes } = await import('./reading-gate.mjs');
     const kr = path.join(R, 'data-repo'), page = 'knowledge/ui/components/button.md', roles = 'tools/ui-check/vendor/roles.json', other = 'tools/unread/facts.json';
+    const facts = (kind, prose = '') => `# ${kind}\n${prose}\n\`\`\`kb-facts\n${JSON.stringify({ kind })}\n\`\`\`\n`;
     const put = (f, s) => { fs.mkdirSync(path.dirname(path.join(kr, f)), { recursive: true }); fs.writeFileSync(path.join(kr, f), s); };
     const g = (...a) => execFileSync('git', ['-C', kr, '-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...a], { stdio: 'pipe' });
-    for (const [f, s] of [[page, 'a\n'], [roles, '{}\n'], [other, '{}\n'], ['standards/settings.json', '{}\n'], ['tools/ui-check/README.md', 'r\n']]) put(f, s);
+    for (const [f, s] of [[page, facts('button')], [roles, '{}\n'], [other, '{}\n'], ['standards/settings.json', '{}\n'], ['tools/ui-check/README.md', 'r\n']]) put(f, s);
     g('init', '-q'); g('add', '.'); g('commit', '-q', '-m', 'b');
     const code = () => ({ 'tools/ui-check/reader.mjs': 'c1' }), sides = (o = {}) => sideCodes(kr, 'HEAD', { head: code, base: code, ...o });
     const keyOf = (c) => outsideKey(outsideParts({ ...base, code: c }));
@@ -83,17 +84,24 @@ const { aliasOf, maskHeld } = (await import('node:module')).createRequire(import
     ok('…prose, and a folder no reader code runs from, are not', !was.head['tools/ui-check/README.md'] && !was.head[other], was);
     for (const f of [page, roles, 'standards/settings.json']) {
       const old = fs.readFileSync(path.join(kr, f), 'utf8');
-      put(f, 'moved\n');
+      put(f, f === page ? facts('moved') : 'moved\n');
       const now = sides();
       ok(`outside cache: ${f} changed moves the change's key, never the base's`, keyOf(now.head) !== keyOf(was.head) && keyOf(now.base) === keyOf(was.base), now);
       fs.rmSync(path.join(kr, f));
       ok(`outside cache: ${f} deleted moves the change's key`, keyOf(sides().head) !== keyOf(was.head));
       put(f, old);
     }
+    put(page, facts('button', 'A line of prose.'));
+    ok('outside cache: a page whose prose alone changed keeps the change\'s key: the judgement reads its facts block alone', keyOf(sides().head) === keyOf(was.head), sides());
+    put(page, '# button\n\n```kb-facts\n{ not json\n```\n');
+    ok('…and one whose block does not parse moves it', keyOf(sides().head) !== keyOf(was.head) && !!sides().head[page], sides());
+    g('commit', '-qam', 'a broken block');
+    { const both = sides(); ok('…the same broken page on both sides counted as moved', both.head[page] && both.base[page] && both.head[page] !== both.base[page], both); }
+    g('reset', '-q', '--hard', 'HEAD^');
     let read = 0;
     const count = async () => { read++; return { now: { panel: { sameSet: ['x'] } }, whole: true }; };
     await readKept(outsideParts({ ...base, code: sides().head }), count); await readKept(outsideParts({ ...base, code: sides().head }), count);
-    put('knowledge/ui/components/tabs.md', 't\n');
+    put('knowledge/ui/components/tabs.md', facts('tabs'));
     await readKept(outsideParts({ ...base, code: sides().head }), count);
     ok('outside cache: a page added is read again, and the base\'s key stays', read === 2 && keyOf(sides().base) === keyOf(was.base), [read]);
     const noBase = sides({ base: () => { throw new Error('git'); } });
@@ -351,7 +359,8 @@ const { aliasOf, maskHeld } = (await import('node:module')).createRequire(import
   fs.mkdirSync(path.join(repo, 'plugins', 'design-system-snapshot'), { recursive: true }); fs.copyFileSync(path.join(HERE, '..', '..', 'plugins', 'design-system-snapshot', 'code.js'), path.join(repo, 'plugins', 'design-system-snapshot', 'code.js'));
   // (a component page of the knowledge base, which the accessibility leg reads by path)
   const page = path.join(repo, 'knowledge', 'ui', 'components', 'box.md');
-  fs.mkdirSync(path.dirname(page), { recursive: true }); fs.writeFileSync(page, '# Box\n');
+  fs.mkdirSync(path.dirname(page), { recursive: true }); const factsOf = (kind, name = 'content') => `# ${kind}\n\n\`\`\`kb-facts\n${JSON.stringify({ kind, parts: [{ part: 'root', element: 'button', role: null, name: [name], aria: [], pseudo: [], keys: [] }], sources: [] })}\n\`\`\`\n`;
+  fs.writeFileSync(page, factsOf('box'));
   const evalFile = path.join(repo, 'tools', 'component-contract', 'eval.mjs');
   // (the rule of a fall stays eval.mjs's own: the stub hands on the real one's worseRows, kept beside it)
   fs.copyFileSync(evalFile, path.join(repo, 'tools', 'component-contract', 'eval-real.mjs'));
@@ -455,14 +464,23 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(proces
   fs.appendFileSync(path.join(repo, 'tools', 'component-contract', 'README.md'), '\nA line.\n'); git('commit', '-qam', 'docs');
   const unrelated = gate();
   ok('an unrelated land: the self legs\' code is its base\'s, so nothing is read and it passes', unrelated.status === 0 && /the self legs' code is its base's/.test(unrelated.stdout) && !fs.existsSync(cache), said(unrelated));
-  // (a component page judges the self legs' accessibility: a page changed, added or taken away moves a reading, and is
-  // among the files a red gate is blamed on. Report 002818f4: a land of a page alone was "no reading can move")
-  for (const [how, move] of [['changed', () => fs.appendFileSync(page, 'A rule.\n')], ['added', () => fs.writeFileSync(path.join(path.dirname(page), 'rule.md'), '# Rule\n')], ['taken away', () => fs.rmSync(page)]]) {
+  // (a component page's facts block judges the self legs' accessibility: a block changed, added or taken away moves a
+  // reading, and its page is among the files a red gate is blamed on (report 002818f4: a land of a page alone was "no
+  // reading can move"). Its prose judges nothing: a land of wording read every library and project again)
+  const rulePage = path.join(path.dirname(page), 'rule.md');
+  for (const [how, moves, file, move] of [
+    ['whose facts changed', true, 'box', () => fs.writeFileSync(page, factsOf('box', 'aria-label'))],
+    ['added with facts', true, 'rule', () => fs.writeFileSync(rulePage, factsOf('rule'))],
+    ['with facts, taken away,', true, 'box', () => fs.rmSync(page)],
+    ['whose facts block no longer parses', true, 'box', () => fs.writeFileSync(page, factsOf('box').replace('{"kind"', '{"kind'))],
+    ['whose prose changed', false, 'box', () => fs.appendFileSync(page, 'A rule.\n')],
+    ['added with no facts', false, 'rule', () => fs.writeFileSync(rulePage, '# Rule\n')],
+  ]) {
     const at = git('rev-parse', 'HEAD').stdout.trim(); move(); git('add', 'knowledge'); git('commit', '-qm', `a page ${how}`);
-    const paged = gate();
-    ok(`a land of a component page ${how} alone reads: the self legs' code is not its base's`, paged.status === 0 && !/the self legs' code is its base's|the gate's own code moved/.test(paged.stdout) && /for 1 of 1 project/.test(paged.stdout), said(paged));
+    const paged = gate(), still = /the self legs' code is its base's \([0-9a-f]+\): no reading can move/.test(paged.stdout);
+    ok(`a land of a component page ${how} and nothing else ${moves ? 'reads: the self legs\' code is not its base\'s' : 'reads nothing: no reading can move'}`, paged.status === 0 && (moves ? !still && !/the gate's own code moved/.test(paged.stdout) && /for 1 of 1 project/.test(paged.stdout) : still && !fs.existsSync(cache)), said(paged));
     const reads = spawnSync(process.execPath, [path.join(repo, 'tools', 'component-contract', 'reading-gate.mjs'), '--reads', 'main', 'HEAD'], { encoding: 'utf8', cwd: repo, env });
-    ok(`…and the page ${how} is among the files --reads names`, reads.status === 0 && reads.stdout.split('\n').includes(`knowledge/ui/components/${how === 'added' ? 'rule' : 'box'}.md`), said(reads));
+    ok(`…and the page ${how} is ${moves ? 'among' : 'not among'} the files --reads names`, reads.status === 0 && reads.stdout.split('\n').includes(`knowledge/ui/components/${file}.md`) === moves, said(reads));
     git('reset', '-q', '--hard', at); fs.rmSync(cache, { recursive: true, force: true });
   }
   // (a change to the gate alone runs it once: report 181bb66f's outside read reached main never run inside a land)

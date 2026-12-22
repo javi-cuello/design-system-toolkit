@@ -42,6 +42,22 @@ test('landsAt: a scratch repo\'s lands newest first, each with the parent of its
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
+test('replayLand keys a component page as the gate does: a facts block that moved ran it, prose alone did not', () => {
+  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'rgr-page-')));
+  try {
+    const g = (...a) => execFileSync('git', ['-C', dir, '-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...a], { encoding: 'utf8' }).trim();
+    const put = (f, s) => { fs.mkdirSync(path.dirname(path.join(dir, f)), { recursive: true }); fs.writeFileSync(path.join(dir, f), s); };
+    const land = (page) => { put('knowledge/ui/components/box.md', page); g('add', '.'); g('commit', '-qm', 'c'); return g('rev-parse', 'HEAD'); };
+    const page = (kind, prose) => `# Box\n${prose}\n\`\`\`kb-facts\n${JSON.stringify({ kind })}\n\`\`\`\n`;
+    g('init', '-q', '-b', 'main');
+    for (const f of ['eval.mjs', 'from-code.mjs', 'reading-gate.mjs']) put(`tools/component-contract/${f}`, 'export const RUNNER = ``;\n');
+    const c0 = land(page('box', '')), c1 = land(page('box', 'A line.\n')), c2 = land(page('moved', 'A line.\n'));
+    const at = (commit, base) => { const r = replayLand(dir, { commit, base, subject: '', commits: 1 }); return [r.ran, r.readMoved, r.files]; };
+    assert.deepEqual(at(c1, c0), [false, false, []]);
+    assert.deepEqual(at(c2, c1), [true, true, ['knowledge/ui/components/box.md']]);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
 // main's history is never rewritten: 7b18dc1b moved only eval.mjs code the legs do not reach; a1df7b51 moved reached code
 const has = (c) => { try { execFileSync('git', ['-C', TOOLKIT, 'cat-file', '-e', `${c}^{commit}`], { stdio: 'ignore' }); return true; } catch { return false; } };
 test('replayLand on main\'s own history: a needless run and a needed one', { skip: !has('7b18dc1b7f') && 'a shallow clone' }, () => {
