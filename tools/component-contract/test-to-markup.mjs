@@ -161,8 +161,15 @@ const panel = toReact(library['Nav panel'], 'nav-panel', { naming: CLASS, librar
 ok('React: a list\'s numbered rows take the first row\'s class; a placed yes-or-no is a JSX boolean', (panel.match(/className="ds-nav-panel__item"/g) || []).length === 6 && /label="Home" icon="home" selected \/>/.test(panel) && /selected=\{false\} \/>/.test(panel) && !/=false\b/.test(panel));
 ok('a component that is neither a button nor a field has its element and role as a gap', /frontend-build: its element and role: a div until frontend-build says/.test(panel));
 ok('a field drawn with a Placeholder and no Value is a gap for its input', /frontend-build: a field drawn with a Placeholder and no Value text/.test(toReact(library['Search input'], 'search-input', { naming: CLASS, library })));
+// a condition is asked once: a test the ones around or beside it settle is left out, and one at a state the prop does
+// not offer is no branch (a comparison that can only answer one way is an error under tsc strict)
+{ const lamp = { component: 'Lamp', props: { kind: { type: 'enum', values: ['a', 'b'], default: 'a', figma: 'Kind' }, size: { type: 'enum', values: ['s', 'm'], default: 's', figma: 'Size' } },
+    anatomy: { root: { kind: 'container' } }, variants: [{ when: { kind: 'b' }, add: { box: { kind: 'container', parent: 'root' }, 'box/in': { kind: 'text', parent: 'box', content: 'One' } } },
+      { when: { kind: 'a', size: 'm' }, remove: ['box', 'box/in'] }, { when: { kind: 'a' }, set: { 'box/in.content': 'Never' } }, { when: { kind: 'b', size: 'm' }, set: { 'box/in.content': 'Two' } }] };
+  const l = toReact(lamp, 'lamp', { naming: CLASS, library: {} });
+  ok('a part\'s condition asks nothing its own other terms settle, and what is under it nothing it says', l.includes('{kind === "b" && (') && l.includes('{(size === "m") ? "Two" : "One"}') && !l.includes('kind === "a"') && !l.includes('Never'), l); }
 const twice = { component: 'Meter', props: { status: { type: 'enum', values: ['idle', 'busy', 'done'], default: 'idle', figma: 'Status' } }, anatomy: { root: { kind: 'container' } }, variants: [{ when: { status: 'busy' }, add: { bar: { kind: 'graphic', parent: 'root' } } }, { when: { status: 'done' }, add: { bar: { kind: 'graphic', parent: 'root' } } }] };
-ok('a part two values draw is drawn at either, the either-or bracketed before the && that draws it', /\{\(\(status === "busy"\) \|\| \(status === "done"\)\) && \(/.test(toReact(twice, 'meter', { naming: CLASS, library: {} })) && /\(\(status === "busy"\) \|\| \(status === "done"\)\) && h\(/.test(toElement(twice, 'meter', { naming: ELEMENT, library: {} })));
+ok('a part two values draw is drawn at either, the either-or bracketed before the && that draws it', /\{\(status === "busy" \|\| status === "done"\) && \(/.test(toReact(twice, 'meter', { naming: CLASS, library: {} })) && /\(status === "busy" \|\| status === "done"\) && h\(/.test(toElement(twice, 'meter', { naming: ELEMENT, library: {} })));
 const lead = { component: 'Chip', props: { lead: { type: 'boolean', default: false, figma: 'Lead' } }, anatomy: { root: { kind: 'container' }, label: { kind: 'text', parent: 'root', order: 0, content: 'Chip' } }, variants: [{ when: { lead: true }, add: { mark: { kind: 'graphic', parent: 'root', order: 0 } }, set: { 'label.order': 1 } }] };
 // a part turned a quarter in some combination is drawn inside a wrapper (to-code turnedParts: the box its turn is laid out
 // by), in every combination, so one markup serves both; any other turn is drawn as it stands
@@ -315,7 +322,7 @@ ok('each layer draws the swap that drives it, handed over where a variant says',
     variants: [{ when: { count: '3' }, add: { button_3: { kind: 'instance', parent: 'root', component: 'Btn', with: { Label: 'Three' }, order: 1 } } }] };
   const w3 = toElement(three, 'group', { naming: ELEMENT, library: { ...lib, Group: three } });
   ok('a swap of a layer only a variant adds draws the design\'s instance there, where that variant holds and nothing is passed',
-    /\(\(count === "3"\) && button3 == null\) && placed\(parts\["[^"]*"\], renderBtn, \{ label: "Three" \}/.test(w3) && JSON.stringify(propsOf(three, { ...lib, Group: three }).find((x) => x.name === 'button3').placed.parts) === '["button_3"]', w3);
+    /\(count === "3" && button3 == null\) && placed\(parts\["[^"]*"\], renderBtn, \{ label: "Three" \}/.test(w3) && JSON.stringify(propsOf(three, { ...lib, Group: three }).find((x) => x.name === 'button3').placed.parts) === '["button_3"]', w3);
 }
 // a swap that drives two layers draws the design's instance in each where nothing is passed; a variant that swaps that
 // instance for another of the library's draws the other where it holds, the base's elsewhere (as the instance branch does)
@@ -327,7 +334,7 @@ ok('each layer draws the swap that drives it, handed over where a variant says',
     anatomy: { root: { kind: 'container' }, bg: { kind: 'instance', parent: 'root', component: 'Outlined' } }, variants: [{ when: { style: 'elevated' }, set: { 'bg.component': 'Elevated' } }], folder: 'sty' };
   const w3 = toElement(sty, 'sty', { naming: ELEMENT, library: { Outlined: st('Outlined'), Elevated: st('Elevated'), Sty: sty } });
   ok('a swap whose instance a variant changes draws the variant\'s component where it holds, the base\'s elsewhere, where nothing is passed',
-    /bgSwap == null\) && \(styleOption === "elevated"\)\) && placed\(parts\["[^"]*"\], renderElevated, /.test(w3) && /bgSwap == null\) && !\(styleOption === "elevated"\)\) && placed\(parts\["[^"]*"\], renderOutlined, /.test(w3), w3);
+    /\(bgSwap == null && styleOption === "elevated"\) && placed\(parts\["[^"]*"\], renderElevated, /.test(w3) && /\(bgSwap == null && !\(styleOption === "elevated"\)\) && placed\(parts\["[^"]*"\], renderOutlined, /.test(w3), w3);
 }
 // a variant that places another of the library's components (a card's: its Elevated state at Style Elevated, for
 // the base's Outlined): each where its variant holds, the base's where none does, in all three languages
@@ -338,12 +345,12 @@ ok('each layer draws the swap that drives it, handed over where a variant says',
   const lib = { Card: card, Outlined: st('Outlined'), Elevated: st('Elevated'), Filled: st('Filled') };
   const r = toReact(card, 'card', { naming: CLASS, library: lib }), w = toElement(card, 'card', { naming: ELEMENT, library: lib }), k = toSnippet(card, 'card', { naming: KIRBY, library: lib });
   ok('a variant that swaps a placed component draws the one it swaps in where it holds, the base\'s elsewhere',
-    /\{show && \(styleOption === "elevated"\) && \(\s*<Elevated/.test(r) && /\{show && \(styleOption === "filled"\) && \(\s*<Filled/.test(r) && /\{show && \(!\(styleOption === "elevated"\) && !\(styleOption === "filled"\)\) && \(\s*<Outlined/.test(r)
-    && /\(show && \(styleOption === "elevated"\)\) && placed\(parts\["[^"]*"\], renderElevated, /.test(w) && /\(show && \(styleOption === "filled"\)\) && placed\(parts\["[^"]*"\], renderFilled, /.test(w) && /\(show && \(!\(styleOption === "elevated"\) && !\(styleOption === "filled"\)\)\) && placed\(parts\["[^"]*"\], renderOutlined, /.test(w)
-    && /if \(\$show && \(\$styleOption === 'elevated'\)\): \?>\s*<\?php snippet\('ds\/elevated'/.test(k) && /if \(\$show && \(\$styleOption === 'filled'\)\): \?>\s*<\?php snippet\('ds\/filled'/.test(k) && /'filled'\)\)\): \?>\s*<\?php snippet\('ds\/outlined'/.test(k), r);
+    /\{show && styleOption === "elevated" && \(\s*<Elevated/.test(r) && /\{show && styleOption === "filled" && \(\s*<Filled/.test(r) && /\{show && !\(styleOption === "elevated"\) && !\(styleOption === "filled"\) && \(\s*<Outlined/.test(r)
+    && /\(show && styleOption === "elevated"\) && placed\(parts\["[^"]*"\], renderElevated, /.test(w) && /\(show && styleOption === "filled"\) && placed\(parts\["[^"]*"\], renderFilled, /.test(w) && /\(show && !\(styleOption === "elevated"\) && !\(styleOption === "filled"\)\) && placed\(parts\["[^"]*"\], renderOutlined, /.test(w)
+    && /if \(\$show && \$styleOption === 'elevated'\): \?>\s*<\?php snippet\('ds\/elevated'/.test(k) && /if \(\$show && \$styleOption === 'filled'\): \?>\s*<\?php snippet\('ds\/filled'/.test(k) && /'filled'\)\): \?>\s*<\?php snippet\('ds\/outlined'/.test(k), r);
   const combos = { ...card, variants: [{ when: { style: 'elevated', show: true }, combination: true, set: { 'bg.component': 'Elevated', 'bg.key': 'k-Elevated' } }, { when: { style: 'elevated' }, combination: true, set: { 'bg.component': 'Filled', 'bg.key': 'k-Filled' } }] };
   const rc = toReact(combos, 'card', { naming: CLASS, library: { ...lib, Card: combos } });
-  ok('of two combinations that swap it, the more specific that holds is drawn, as expand stacks them', /\{styleOption === "elevated" && show && \(\s*<Elevated/.test(rc) && /!\(styleOption === "elevated" && show\) && \(\s*<Filled/.test(rc), rc);
+  ok('of two combinations that swap it, the more specific that holds is drawn, as expand stacks them', /\{styleOption === "elevated" && show && \(\s*<Elevated/.test(rc) && /\{styleOption === "elevated" && !show && \(\s*<Filled/.test(rc), rc);
   // a variant that places the part by its key alone, the part's name kept (another main of that name the library holds
   // apart, a copy deleted from the file): that main drawn where it holds, the base's elsewhere, never the base's drawn on
   const gone = { component: 'Outlined (deleted k-Old)', props: {}, anatomy: { root: { kind: 'container' } }, variants: [], folder: 'outlined-deleted-k-old', figma: { key: 'k-Old', name: 'Outlined' } };
@@ -375,7 +382,7 @@ const two = { component: 'Find', props: { placeholderText: { type: 'string', fig
 { const back = { ...two, props: { ...two.props, inline: { type: 'boolean', default: false, figma: 'Inline' } }, anatomy: { ...two.anatomy, label: { kind: 'text', parent: 'root', content: '{placeholderText}' } },
     variants: [{ when: { value: true }, remove: ['label'] }, { when: { inline: true, value: true }, add: { label: { kind: 'text', parent: 'root', content: '{valueText}' } } }] };
   const out = toElement(back, 'find', { naming: ELEMENT, library: {} });
-  ok('one text two strings set, put back by a variant\'s add bound to the other, draws that other there', /inline && value \? valueText : placeholderText|\(inline && value\) \? valueText : placeholderText/.test(out), out); }
+  ok('one text two strings set, put back by a variant\'s add bound to the other, draws that other there', /\(!value \|\| inline\) && h\("span", \{ "data-part": "label" \},\s*value \? valueText : placeholderText/.test(out), out); }
 const alert = { component: 'Alert', props: { tone: { type: 'enum', values: ['info', 'error'], default: 'info', figma: 'Tone' } }, anatomy: { root: { kind: 'container' }, icon: { kind: 'instance', parent: 'root', component: 'Icon/info' } }, variants: [{ when: { tone: 'error' }, set: { 'icon.component': 'Icon/alert' } }], folder: 'alert' };
 { // a wrapper the library does not hold, its glyph named by its own prop and placed inside it: the glyph is marked
   const banner = { component: 'Banner', props: { tone: { type: 'enum', values: ['info', 'error'], default: 'info', figma: 'Tone' } }, folder: 'banner',
@@ -384,7 +391,7 @@ const alert = { component: 'Alert', props: { tone: { type: 'enum', values: ['inf
   ok('a wrapper the library does not hold marks the glyph its own prop names and places, as its variants change it; the prop is its swap',
     toElement(banner, 'banner', { naming: ELEMENT, library: {} }).includes('"data-icon": (tone === "error") ? "Error" : "Info"') && [...swapKeysOf(banner, 'icon')].join() === '<icon>');
   const added = { ...banner, anatomy: { root: banner.anatomy.root }, variants: [{ when: { tone: 'info' }, add: { icon: banner.anatomy.icon, 'icon/info': banner.anatomy['icon/info'] } }, { when: { tone: 'error' }, add: { icon: { ...banner.anatomy.icon, with: { '<icon>': 'Error' } }, 'icon/error': { kind: 'instance', parent: 'icon', component: 'Error' } } }] };
-  ok('a wrapper each variant adds at props of its own marks the glyph that variant gives it', toElement(added, 'banner', { naming: ELEMENT, library: {} }).includes('"data-icon": (tone === "error") ? "Error" : ((tone === "info") ? "Info" : "Info")'), toElement(added, 'banner', { naming: ELEMENT, library: {} })); }
+  ok('a wrapper each variant adds at props of its own marks the glyph that variant gives it', toElement(added, 'banner', { naming: ELEMENT, library: {} }).includes('"data-icon": (tone === "error") ? "Error" : "Info"'), toElement(added, 'banner', { naming: ELEMENT, library: {} })); }
 { // another library's instance whose insides the contract records: drawn open, its frames and glyphs this component's own
   // parts, its name and props said for the reading (data-component, data-with) as a variant changes them; one nested in
   // it opens too; a held one, one a prop swaps, and one inside a held one stay closed (2026-11-27: a library's icons,
@@ -450,8 +457,8 @@ const alert = { component: 'Alert', props: { tone: { type: 'enum', values: ['inf
       variants: [{ when: { tone: 'ok' }, set: { 'icon.swappedBy': null, 'icon.with': { '<icon>': 'Done' } }, remove: ['icon/image'], add: { 'icon/done': { kind: 'instance', parent: 'icon', component: 'Done', width: 16, height: 16 }, 'icon/done/glyph': { kind: 'graphic', parent: 'icon/done', width: 16, height: 16, background: 'C/b' } } }] };
     const fe = toElement(flag, 'flag', { naming: ELEMENT, library: { Flag: flag } });
     ok('…and where a variant hands the layer back from the prop, whatever is passed, its props and its own glyph said there',
-      /\(\(tone === "ok"\) \|\| glyph == null \|\| glyph === "Wrap"\) && h\("div", \{ "data-part": "icon", "data-component": "Wrap", "data-with": \(tone === "ok"\) \? "\{\\"<icon>\\":\\"Done\\"\}" : "\{\\"<icon>\\":\\"Image\\"\}" \}/.test(fe)
-        && /\(tone === "ok"\) && h\("div", \{ "data-part": "done", "data-component": "Done" \}/.test(fe) && /\(!\(\(tone === "ok"\) \|\| glyph == null \|\| glyph === "Wrap"\)\) && h\("span", \{ "data-part": "icon", "data-icon": glyph/.test(fe), fe);
+      /\(tone === "ok" \|\| glyph == null \|\| glyph === "Wrap"\) && h\("div", \{ "data-part": "icon", "data-component": "Wrap", "data-with": \(tone === "ok"\) \? "\{\\"<icon>\\":\\"Done\\"\}" : "\{\\"<icon>\\":\\"Image\\"\}" \}/.test(fe)
+        && /\(tone === "ok"\) && h\("div", \{ "data-part": "done", "data-component": "Done" \}/.test(fe) && /\(!\(tone === "ok" \|\| glyph == null \|\| glyph === "Wrap"\)\) && h\("span", \{ "data-part": "icon", "data-icon": glyph \}/.test(fe), fe);
   }
   const css = toCss(chip, 'chip', { naming: ELEMENT, library: lib });
   ok('…and styled by the sheet as its own: the frame\'s padding, the glyph\'s size and fill, as a variant changes it; its key and mark no unwritten field',
@@ -2172,7 +2179,7 @@ else {
   // a base part one variant takes away and a later one puts back is drawn there too
   const bar = { contract: 1, component: 'Bar', props: { sm: { type: 'boolean', default: false, figma: 'Sm' }, end: { type: 'boolean', default: false, figma: 'End' } }, anatomy: { root: { kind: 'container' }, menu: { kind: 'container', parent: 'root' } },
     variants: [{ when: { sm: true }, remove: ['menu'] }, { when: { sm: true, end: true }, add: { menu: { kind: 'container', parent: 'root' } } }] };
-  ok('a base part a later variant puts back is drawn where it does', /\(?!sm\)? \|\| \(sm && end\)/.test(toReact(bar, 'bar', { naming: CLASS, library: { Bar: { ...bar, folder: 'bar' } } })));
+  ok('a base part a later variant puts back is drawn where it does', /\{\(!sm \|\| end\) && \(/.test(toReact(bar, 'bar', { naming: CLASS, library: { Bar: { ...bar, folder: 'bar' } } })));
   // its child the later variant does not put back keeps its own removal
   const bar2 = { ...bar, anatomy: { ...bar.anatomy, 'menu/badge': { kind: 'container', parent: 'menu' } }, variants: [{ when: { sm: true }, remove: ['menu', 'menu/badge'] }, bar.variants[1]] };
   ok('a child of a part put back, that is not put back itself, stays taken away', /\{!sm && \(\s*<div className="ds-bar__badge"/.test(toReact(bar2, 'bar', { naming: CLASS, library: { Bar: { ...bar2, folder: 'bar' } } })));
@@ -2182,7 +2189,7 @@ else {
       variants: [{ when: { tip: true }, add: { 'menu/tip': { kind: 'container', parent: 'menu' } } }, ...bar.variants, ...(own ? [{ when: { sm: true, end: true, tip: true }, add: { 'menu/tip': { kind: 'container', parent: 'menu' } } }] : [])] });
     const tipOf = (x) => toReact(x, 'bar', { naming: CLASS, library: { Bar: { ...x, folder: 'bar' } } }).split('\n').find((l) => /\{.*&& \($/.test(l) && /tip/.test(l)) || '';
     const pruned = tipOf(tipBar(false)), kept = tipOf(tipBar(true));
-    ok('a child an earlier variant adds is not revived where its parent alone is put back; an add of its own as narrow draws it', /\{tip && !sm && \($/.test(pruned) && /\|\| \(sm && end && tip\)\) && \($/.test(kept), pruned + ' | ' + kept);
+    ok('a child an earlier variant adds is not revived where its parent alone is put back; an add of its own as narrow draws it', /\{tip && !sm && \($/.test(pruned) && /^\s*\{tip && \($/.test(kept), pruned + ' | ' + kept);
     // two down: a box put back by an add of its own where its parent is put back, but not its child an earlier variant adds
     const deep = { ...bar, props: { ...bar.props, tip: { type: 'boolean', default: false, figma: 'Tip' } }, anatomy: { ...bar.anatomy, 'menu/box': { kind: 'container', parent: 'menu' } },
       variants: [{ when: { tip: true }, add: { 'menu/box/tip': { kind: 'container', parent: 'menu/box' } } }, ...bar.variants, { when: { sm: true, end: true }, add: { 'menu/box': { kind: 'container', parent: 'menu' } } }] };
@@ -2196,7 +2203,7 @@ else {
     // never revived where a later variant puts the box back without it — a spacer added with its row)
     const rowed = { ...tipBar(false), variants: [bar.variants[0], { when: { tip: true }, add: { 'menu/row': { kind: 'container', parent: 'menu' }, 'menu/row/tip': { kind: 'container', parent: 'menu/row' } } }, { when: { sm: true, tip: true }, add: { menu: { kind: 'container', parent: 'root' }, 'menu/row': { kind: 'container', parent: 'menu' } } }] };
     const rowedTip = toReact(rowed, 'bar', { naming: CLASS, library: { Bar: { ...rowed, folder: 'bar' } } }).split('\n').filter((l) => /\{.*&& \($/.test(l)).at(-1) || '';
-    ok('a child landing in a box its own variant adds, under a part an earlier variant removed, is pruned with that box', /^\s*\{tip && !sm && \($/.test(rowedTip), rowedTip);
+    ok('a child landing in a box its own variant adds, under a part an earlier variant removed, is pruned with that box', /^\s*\{!sm && \($/.test(rowedTip), rowedTip);
     // (the markup's nesting read as each part's condition, every enclosing one held too, set against expand at every
     // combination of the three booleans: the oracle)
     const disagrees = (x, id) => {
@@ -2224,11 +2231,11 @@ else {
     // (one that covers the prune in part brings it back there alone: pruned exactly where nothing adds it again)
     const part = { ...late, variants: [...late.variants, { when: { end: true, tip: true }, add: { 'menu/tip': { kind: 'container', parent: 'menu' } } }] };
     const partTip = toReact(part, 'bar', { naming: CLASS, library: { Bar: { ...part, folder: 'bar' } } }).split('\n').filter((l) => /\{.*&& \($/.test(l)).at(-1) || '';
-    ok('a child pruned as it lands that a later add covers in part is pruned only where it stays uncovered', /!\(sm && tip && !end\)/.test(partTip), partTip);
+    ok('a child pruned as it lands that a later add covers in part is pruned only where it stays uncovered', /^\s*\{tip && \($/.test(partTip), partTip);
     // (and one by a prop whose values are not listed, a text, brings it back where that add holds)
     const worded = { ...late, props: { ...late.props, hint: { type: 'string', default: '', figma: 'Hint' } }, variants: [...late.variants, { when: { hint: 'Help', tip: true }, add: { 'menu/tip': { kind: 'container', parent: 'menu' } } }] };
     const wordTip = toReact(worded, 'bar', { naming: CLASS, library: { Bar: { ...worded, folder: 'bar' } } }).split('\n').filter((l) => /\{.*&& \($/.test(l)).at(-1) || '';
-    ok('a child pruned as it lands that a later add by a text covers in part is back where that add holds', /\|\| \(sm && tip && hint === "Help"\)/.test(wordTip), wordTip); }
+    ok('a child pruned as it lands that a later add by a text covers in part is back where that add holds', wordTip.trim() === '{((tip && !sm) || (hint === "Help" && tip)) && (', wordTip); }
   // the markup against expand, the oracle, over many small contracts drawn at random (seeded, so every run draws the
   // same ones): boxes and parts in a few levels, two or three booleans, and variants that remove and add them in any
   // order, a part removed and added by one variant too, and one added by a variant and taken away by a later one. Each part's condition is read from the markup's nesting, every
@@ -2294,13 +2301,13 @@ else {
     ok(`every part of ${N} random contracts with combinations is drawn by the markup where expand draws it`, !badly.length, `${badly.length} disagree, the first: ${badly[0]}`); }
   // a narrower removal stacked on the put-back still takes it away
   const bar3 = { ...bar, props: { ...bar.props, busy: { type: 'boolean', default: false, figma: 'Busy' } }, variants: [...bar.variants, { when: { sm: true, end: true, busy: true }, remove: ['menu'] }] };
-  ok('a removal narrower than a put-back still takes the part away', /\(sm && end\) && !\(sm && end && busy\)/.test(toReact(bar3, 'bar', { naming: CLASS, library: { Bar: { ...bar3, folder: 'bar' } } })));
+  ok('a removal narrower than a put-back still takes the part away', /\{\(!sm \|\| \(end && !busy\)\) && \(/.test(toReact(bar3, 'bar', { naming: CLASS, library: { Bar: { ...bar3, folder: 'bar' } } })));
   // a part only variants draw, taken away by one and put back by a narrower one, is drawn there too; a broader add that
   // the removal overrides is no put-back
   const tag = { contract: 1, component: 'Tag', props: { x: { type: 'boolean', default: false, figma: 'X' }, off: { type: 'boolean', default: false, figma: 'Off' }, sm: { type: 'boolean', default: false, figma: 'Sm' } }, anatomy: { root: { kind: 'container' } },
     variants: [{ when: { x: true }, add: { close: { kind: 'container', parent: 'root' } } }, { when: { x: true, off: true }, remove: ['close'] }, { when: { x: true, off: true, sm: true }, add: { close: { kind: 'container', parent: 'root' } } }] };
   { const tr = toReact(tag, 'tag', { naming: CLASS, library: { Tag: { ...tag, folder: 'tag' } } });
-    ok('a part only variants draw, put back by a narrower add over a removal, is drawn there', tr.includes('{((((x) || (x && off && sm)) && !(x && off)) || (x && off && sm)) && ('), tr.split('\n').find((l) => /close/.test(l))); }
+    ok('a part only variants draw, put back by a narrower add over a removal, is drawn there', tr.includes('{((x && !off) || (x && sm)) && ('), tr.split('\n').find((l) => /close/.test(l))); }
   // a part a variant puts back with other words says those there, the later variant over the earlier
   { const lab = { contract: 1, component: 'Lab', props: { required: { type: 'boolean', default: true, figma: 'Required' }, compact: { type: 'boolean', default: false, figma: 'Compact' } },
       anatomy: { root: { kind: 'container' }, mark: { kind: 'text', parent: 'root', content: '*' } },
@@ -2373,7 +2380,7 @@ else {
   const dense = { ...field, props: { ...field.props, dense: { type: 'boolean', default: false, figma: 'Dense' } }, variants: [...field.variants, { when: { state: 'read-only', dense: true }, combination: true, add: { base: { kind: 'instance', parent: 'root', component: 'Base', order: 0 } } }] };
   const ed = toElement(dense, 'field', { naming: ELEMENT, library: { ...lib, Field: { ...dense, folder: 'field' } } });
   ok('a narrower combination that adds a detached instance again places the component there',
-    /placed\(parts\["base"\], renderBase/.test(ed) && /state === "read-only" && dense/.test(ed.split('\n').filter((l) => /parts\["base"\]|data-part": "base"/.test(l)).join('\n')), ed.split('\n').filter((l) => /parts\["base"\]|data-part": "base"/.test(l)).join('\n'));
+    /placed\(parts\["base"\], renderBase/.test(ed) && /!\(!dense && state === "read-only"\)\) && placed/.test(ed.split('\n').filter((l) => /parts\["base"\]|data-part": "base"/.test(l)).join('\n')), ed.split('\n').filter((l) => /parts\["base"\]|data-part": "base"/.test(l)).join('\n'));
   ok('an instance a variant detaches is that frame, with its listed layers, where the variant holds, and the placed component elsewhere',
     /\(!\(state === "read-only"\)\) && placed\(parts\["base"\], renderBase/.test(el) && /\(state === "read-only"\) && h\("div", \{ "data-part": "base" \},\s*h\("div", \{ "data-part": "items" \},\s*h\("span", \{ "data-part": "words" \},\s*"Read"\)/.test(el), el);
   // (and read back by that hook: the mapping names the detached layer as the sheet and the markup do, never skipped)
@@ -2397,7 +2404,7 @@ else {
   // (and where the instance is placed, the layer the variant adds inside it is read at the instance's own hook too: the
   // frame's selector alone matched nothing there, so a layer the design draws read as absent)
   ok('a layer a detached instance also draws placed is mapped under the frame\'s condition, and at the placed instance', bmap['Base > Items > Extra'] === 'ds-field:is([state="read-only"]):not([state="read-only"][small]:not([small="false"])) > [data-part="base"] > [data-part="items"] > [data-part="extra"], ds-field > [data-part="base"] > [data-part="items"] > [data-part="extra"]', JSON.stringify(bmap));
-  ok('a narrower variant that sets a detached instance back places the component there', /\(state === "read-only" && small\) \? false : \(\(state === "read-only"\) \? true : false\)/.test(bel), bel); }
+  ok('a narrower variant that sets a detached instance back places the component there', /\(!\(!small && state === "read-only"\)\) && placed\(parts\["base"\]/.test(bel) && /\(!small && state === "read-only"\) && h\("div", \{ "data-part": "base" \}/.test(bel), bel); }
 
 // a part a variant adds inside a box another takes away and a narrower one puts back alone (a field's focus border, added
 // open, its trigger gone at inline and back at inline and open): gone there with its box, as expand takes it
