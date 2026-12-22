@@ -155,7 +155,10 @@ export async function main() {
       // required as the source says it (the docgen's), for the props a contract holds
       const must = a.required ? { required: true } : {};
       if (a.options && a.options.length) props[argId(k)] = { type: 'enum', values: a.options.map(String), default: String(a.default ?? start ?? a.options[0]), code: k, ...must, ...(a.default == null && { undeclared: true }) };
-      else if (a.control === 'boolean' || a.type === 'boolean') props[argId(k)] = booleanProp(k, a, start, story.argTypes);
+      else if (a.control === 'boolean' || a.type === 'boolean') {
+        props[argId(k)] = booleanProp(k, a, start, story.argTypes);
+        if (a.undefaulted) notes.push(`${k}: the contract states no default for it; read from off, and none written`);
+      }
       // (its sample, the words that bind a text to it: the story's, else its own default where the story starts it empty)
       else if ((a.control === 'text' || a.type === 'string') && typeof start === 'string') props[argId(k)] = { type: 'string', code: k, sample: start || (typeof a.default === 'string' ? a.default : start), ...must };
       else if (a.control === 'number' || a.type === 'number') props[argId(k)] = { type: 'number', code: k, ...((a.default ?? start) != null && { default: a.default ?? start }), ...must };

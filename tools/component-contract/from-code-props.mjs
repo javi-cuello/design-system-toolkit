@@ -862,7 +862,7 @@ export const unsetBy = (props, q) => q.type === 'slot' && Object.values(props).s
    name (checked beside defaultChecked, `argTypes`), is `unsent`: its false would make the input controlled and hold it
    so, so its default is the component's own; any other is sent false (a showIcon the component defaults true, with no
    docgen default, still drawn off). Tested by test-from-code.mjs. */
-export const booleanProp = (k, a, start, argTypes = {}) => ({ type: 'boolean', default: a.default === true || (a.default == null && start === true), code: k, ...(a.required && { required: true }),
+export const booleanProp = (k, a, start, argTypes = {}) => ({ type: 'boolean', default: a.default === true || (a.default == null && start === true), code: k, ...(a.required && { required: true }), ...(a.undefaulted && { undefaulted: true }),
   ...(a.default == null && start === undefined && `default${k[0].toUpperCase()}${k.slice(1)}` in (argTypes || {}) && { unsent: true }) });
 /* The args every render starts from: each prop at its default, a slot at its stand-in, a text and a slot an axis speaks
    for (unsetBy) left out. An `unsent` boolean goes unset, never false: React takes checked={false} as controlled and holds
@@ -938,9 +938,11 @@ export function standIn(w) {
 }
 /* A markup prop's control in the self story. A text entry's value (`flag.value`) has as its words the sample the
    has-value state fills it with (entrySample: its default, else the word to-markup draws), so the reading binds those
-   words to it where no default is stated (2026-12-15: a search field's "Value" read as a literal). Tested by test-from-code.mjs. */
+   words to it where no default is stated (2026-12-15: a search field's "Value" read as a literal). A boolean the contract
+   states no default for is drawn from off, as a render needs a side to start at, and marked `undefaulted`: off is no
+   default of its (dropPlaced). Tested by test-from-code.mjs. */
 export const selfControl = (x, flag = null) => (x.type === 'enum' && (x.values || []).length ? { options: x.values, control: 'select', default: x.default }
-  : x.type === 'boolean' ? { control: 'boolean', type: 'boolean', default: x.default === true }
+  : x.type === 'boolean' ? { control: 'boolean', type: 'boolean', default: x.default === true, ...(typeof x.default !== 'boolean' && { undefaulted: true }) }
   : x.type === 'number' ? { control: 'number', type: 'number', default: x.default }
   : x.type === 'node' ? selfSlotControl(x)
   : { control: 'text', type: 'string', default: flag && x.name === flag.value ? flag.sample : x.default ?? '' });
@@ -948,9 +950,12 @@ export const selfSlotControl = (x) => ({ control: 'slot', ...(x.placed && { plac
 /* A code prop that takes content: a slot, found where a stand-in for it lands; one the self story marks `placed` is read
    at the component it draws by default, with no stand-in (asDesignSwaps then takes the design's swap). Tested by
    test-from-code.mjs. */
-/* The reading's own mark taken off every prop of each props map given: no contract written carries `placed`. Tested by
+/* The reading's own marks taken off every prop of each props map given: no contract written carries `placed`, nor a
+   default for a boolean marked `undefaulted` (selfControl), whose off was the reading's start alone. Tested by
    test-from-code.mjs. */
-export function dropPlaced(...maps) { for (const m of maps) for (const p of Object.values(m || {})) { delete p.placed; delete p.sample; } }
+export function dropPlaced(...maps) {
+  for (const m of maps) for (const p of Object.values(m || {})) { delete p.placed; delete p.sample; if (p.undefaulted) { delete p.undefaulted; delete p.default; } }
+}
 export const slotProp = (k, a, must = {}) => ({ type: 'slot', code: k, ...must, ...(a.placed && { placed: true }), ...(a.sample && { sample: a.sample }) });
 /* An icon the code takes by name (a string) where the design swaps an instance: the design's swap of its key, one per
    size where the code merged them (to-markup's one `icon` for Icon (16) and Icon (20)), or the one the mapping joins to
