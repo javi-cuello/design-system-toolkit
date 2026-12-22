@@ -23,14 +23,14 @@
 // record) and only a file with no uncommitted changes, which may be another
 // session's work. Exit 1 on anything left.
 import { readFileSync, writeFileSync, existsSync, readdirSync, statSync } from "node:fs";
-import { join, dirname, basename, relative } from "node:path";
+import { join, dirname, basename, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { execFileSync } from "node:child_process";
 import { createRequire } from "node:module";
 
 const REPO = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 // STANDARDS_ROOT points the check at another tree, which is how its tests run it.
-const ROOT = process.env.STANDARDS_ROOT || REPO;
+const ROOT = process.env.STANDARDS_ROOT || (process.argv.includes("--root") ? resolve(process.argv[process.argv.indexOf("--root") + 1]) : REPO);
 const FIX = process.argv.includes("--fix");
 const { fenced, homes } = createRequire(import.meta.url)(join(REPO, "tools/snapshot/projects.cjs"));
 const problems = [], healed = [], skipped = [];
@@ -59,7 +59,7 @@ import { GENERATED } from "../../skills/figma-plugin-creator/scripts/conformance
 const MARKER = /\*Checked:\*|\*Reviewed:\*/;
 const standards = readdirSync(join(ROOT, "standards")).filter((f) => /-standard\.md$/.test(f)); // a standard is <name>-standard.md; the README is the folder's guide
 const handles = {}, retiredHandles = {};
-let reviewedOnly = 0;
+let reviewedOnly = 0, ruleCount = 0;
 for (const f of standards) {
   const name = basename(f, ".md");
   if (!STANDARDS[name]) { problems.push(`standards/${f}: no entry in tools/toolkit-check/rules.mjs's STANDARDS; add one so its rules are read`); continue; }
@@ -71,6 +71,8 @@ for (const f of standards) {
   const tombs = rules.filter((r) => /^(?:### \S+ [—·] |\d+\. |\*\*\d+ · )\**Retired(?: \d{4}-| —)/.test(r.title));
   retiredHandles[name] = new Set(tombs.map((r) => r.handle));
   if (rules.length !== handles[name].size) problems.push(`standards/${f}: two rules share a handle`);
+  // (a retired rule still counts, so retiring one is no smaller set)
+  ruleCount += rules.length;
   rules.forEach((r) => {
     const m = [null, r.handle];
     // A marker quoted in inline code is prose about markers, not this rule's own.
@@ -80,8 +82,8 @@ for (const f of standards) {
     // A rule with no check is a rule nobody sees broken: there is no debt marker to hide behind (§C clause D).
     if (/no check yet/i.test(block)) problems.push(`${at}: says it has no check yet, in whole or in part; a rule ships with its check (*Checked:*) or the file that prompts its reading (*Reviewed:*), and a half with neither is a second rule nobody sees`);
     if (!MARKER.test(block)) { problems.push(`${at}: has no enforcement marker (*Checked:* or *Reviewed:*)`); return; }
-    // Counted, never refused: a judgement rule is allowed, and the periodic review reports how many
-    // remain so each run can leave fewer (tools/toolkit-check/review.md, *How a review runs*).
+    // Counted: their number may only fall at a land (principle G, §D 0), so a new judgement rule comes with an old one
+    // checked or retired, and the periodic review leaves fewer (tools/toolkit-check/review.md, *How a review runs*).
     if (!/\*Checked:\*/.test(block)) reviewedOnly++;
     if (!/\*Why:\*/.test(block.replace(/`[^`\n]*`/g, ""))) problems.push(`${at}: has no *Why:* (§C clause C)`);
     // A *Checked:* runs to the end of its paragraph or the next marker.
@@ -137,6 +139,8 @@ for (const f of standards) {
   if (!has(`standards/changelog/${f}`)) problems.push(`standards/${f}: no history file at standards/changelog/${f}`);
   else if (v && !read(`standards/changelog/${f}`).includes(`- ${v} (`)) problems.push(`standards/changelog/${f}: no line for v${v}`);
 }
+// --count [--root <dir>]: the rules only a reader holds, of every rule (toolkit-standard §D 0, principle G)
+if (process.argv.includes("--count")) { console.log(`${reviewedOnly} of ${ruleCount}`); process.exit(0); }
 
 // ─── history (§C clause A) ───────────────────────────────────────────────────
 // A standard's history and a skill's: one line of reference per version, newest first.

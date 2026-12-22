@@ -22,6 +22,7 @@ bin/closing                                            # what is open across the
 | `project-red.mjs` | Judges a red in a step that reads a project's own data. It compares the red with the record main's own run left with `--record`, kept 14 days in `~/.toolkit/project-red`. With no record, main's toolkit runs the step again. The same red is the project's own, a warning. Anything else blocks. |
 | `check-runs.mjs` | Every assertion a skill's `tests/cases.md` says it runs still exists in the test it names. |
 | `owned-check.mjs` + `owned.json` | Fails a repo that writes again a job the toolkit owns, instead of calling the toolkit. |
+| `principles.mjs` | The nine principles' numbers (§D 0), each from a script's `--count`. `--check` refuses one that got worse than main's. |
 | `leftovers.mjs` | Worktrees, branches and stashes left behind. It removes what is clean, old and merged, and parks work left untouched for a week. It also runs `tools/shared/chromes.mjs`, which kills the headless Chromes the toolkit started whose run is gone. |
 | `translators.mjs` + `translators.json` | Every file that turns a design, a contract or code into another form is listed, with what it owes (§D 15). Each translating skill says where its gaps are, and has the case (skill-standard §A clause M). |
 | `twins.mjs` | Warns when two projects each wrote the same job, before the toolkit owns it. |

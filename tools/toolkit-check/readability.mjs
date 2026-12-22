@@ -7,6 +7,7 @@
  *
  *   node tools/toolkit-check/readability.mjs             fail on a README over a limit or worse than its baseline
  *   node tools/toolkit-check/readability.mjs --report    every README's numbers, worst first
+ *   node tools/toolkit-check/readability.mjs --count [--root <dir>]   the pages over a limit, of all (toolkit-standard §D 0)
  *   node tools/toolkit-check/readability.mjs --tighten   record each README that improved at its new, lower numbers
  *
  * The limits (LIMITS) are §D 22's. A README recorded in readability.json (those written before the rule) may not get
@@ -113,7 +114,10 @@ export function compare(root, base) {
 if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return fs.realpathSync(process.argv[1]); } catch { return null; } })()) {
   const base = fs.existsSync(BASE) ? JSON.parse(fs.readFileSync(BASE, 'utf8')) : {};
   const arg = process.argv[2];
-  if (arg === '--report') {
+  if (process.argv.includes('--count')) {
+    const at = process.argv.indexOf('--root'), root = at < 0 ? ROOT : path.resolve(process.argv[at + 1]), all = readmes(root);
+    console.log(`${all.filter((f) => over(measureFile(root, f), kindOf(f)).length).length} of ${all.length}`);
+  } else if (arg === '--report') {
     const rows = readmes(ROOT).map((f) => ({ f, k: kindOf(f), m: measureFile(ROOT, f) })).sort((a, b) => over(b.m, b.k).length - over(a.m, a.k).length || b.m.longSentences - a.m.longSentences);
     for (const { f, k, m } of rows) console.log(`${over(m, k).length ? 'over ' : 'ok   '} ${f}: ${k === 'readme' ? m.words + ' words' : m.lines + ' lines, ' + m.dated + ' dated'}, ${m.longSentences} long sentences, ${m.longParagraphs} long paragraphs, ${m.codeParagraphs} code-heavy, grade ${m.grade}`);
     console.log(`${rows.filter((r) => !over(r.m, r.k).length).length} of ${rows.length} within the limits`);

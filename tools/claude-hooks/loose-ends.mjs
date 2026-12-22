@@ -1165,6 +1165,13 @@ async function main(argv) {
   const ctx = defaultCtx();
   await ctx.ready;
   if (argv.includes('--all')) {
+    // --all --count [--root <dir>]: the loose ends, those allowed by name with them, of the tracked files (toolkit-standard §D 0)
+    if (argv.includes('--count')) {
+      const root = arg('--root') ? path.resolve(arg('--root')) : repo;
+      const named = JSON.parse(fs.readFileSync(path.join(root, 'tools/claude-hooks/loose-ends.json'), 'utf8')).allowed?.lines ?? [];
+      console.log(`${checkAll(root, { ctx }).hits.length + named.length} of ${git(root, ['ls-files']).split('\n').filter(Boolean).length}`);
+      return 0;
+    }
     const r = checkAll(repo, { ctx });
     for (const h of r.hits) console.log(`${h.kind}: ${h.file}:${h.line}: ${h.text.slice(0, 120)}`);
     for (const x of r.stale) console.log(x.gone === 'owner' ? `allowed, its owner gone: ${x.file} (${x.kind}): ${x.owner} no longer resolves; fix the line, or give the entry an owner that does` : `allowed, its line gone: ${x.file} (${x.kind}): take the entry out of loose-ends.json`);

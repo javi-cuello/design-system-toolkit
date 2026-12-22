@@ -4,6 +4,8 @@
  *
  *   node tools/toolkit-check/translators.mjs             what is declared and what each owes; exit 1 on a wrong registry
  *   node tools/toolkit-check/translators.mjs --strict    exit 1 while anything is owed
+ *   … --count untruths                                   the translators owing a named untruth, of all (toolkit-standard §D 0)
+ *   … --count gaps                                       what is owed of a count, its one shape and a gap test per source, of all three over every translator
  *   … --root <dir>                                       another tree (the tests' fixtures)
  *
  * Candidates are the tracked scripts named to-*, from-* or derive*, and the scripts a SKILL.md names. Each is an
@@ -100,6 +102,13 @@ const isMain = (() => { try { return realpathSync(process.argv[1]) === realpathS
 if (isMain) {
   const at = process.argv.indexOf('--root');
   const { wrong, owed, translators } = check(at < 0 ? resolve(fileURLToPath(import.meta.url), '../../..') : resolve(process.argv[at + 1]));
+  const counted = process.argv[process.argv.indexOf('--count') + 1], untruth = (k) => k !== 'count' && k !== 'shape' && !SOURCES.includes(k);
+  if (process.argv.includes('--count')) {
+    if (counted === 'untruths') console.log(`${owed.filter((o) => Object.keys(o.owed).some(untruth)).length} of ${translators.length}`);
+    else if (counted === 'gaps') console.log(`${owed.flatMap((o) => Object.keys(o.owed)).filter((k) => !untruth(k)).length} of ${translators.reduce((a, t) => a + 2 + t.sources.length, 0)}`);
+    else { console.error('translators: --count takes untruths or gaps'); process.exit(2); }
+    process.exit(0);
+  }
   for (const o of owed) for (const [key, text] of Object.entries(o.owed)) console.log(`owed  ${o.path}: ${key}: ${text}`);
   for (const w of wrong) console.error(`wrong  ${w}`);
   const bad = new Set(wrong.map((w) => w.split(': ')[0]));

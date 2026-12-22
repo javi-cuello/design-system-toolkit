@@ -1,6 +1,6 @@
 # Toolkit standard — the root every other standard defers to
 
-**Version 2.114.3** — history in [`changelog/toolkit-standard.md`](changelog/toolkit-standard.md).
+**Version 2.115.0** — history in [`changelog/toolkit-standard.md`](changelog/toolkit-standard.md).
 
 What holds for everything the toolkit contains, whatever kind of thing it is: how a rule is admitted, enforced, tested, changed and retired (§C), and how the parts hold together as one system (§D). Anything common to two standards belongs here and nowhere else.
 
@@ -60,7 +60,7 @@ Each rule ends with one of two markers, and a rule without either is refused, ne
 - `*Checked:*` names what fails or warns when the rule is broken. It opens with pairs, `` `path` "string" `` or `` `path` `symbol` ``, joined by `;`; each is verified: the file exists and its code, comments removed, still holds the string; a skill's file must be a test `bin/check` runs, or say in its header what runs it (`@runs:`), since a script a session pastes checks nothing on its own. The first thing that is not a pair ends them, and what follows is prose that checks nothing, so a string meant as a check carries its own path; a `;` promises a pair, so what follows one is a pair or is refused, and a string holds no double quote. Comment removal is per file type and best effort: a regex literal holding a lone quote, or a quote inside a shell comment, can defeat it. A grammar rather than a reading of prose, because four review rounds each found a prose list the reading missed.
 - `*Reviewed:*` names the moment a person or agent reads it, and opens, like `*Checked:*`, with the pair that names the file prompting that reading, so the moment is concrete: a step of the closing pass (`bin/closing`), an audit skill's step, a check's warning.
 
-A judgement rule says so; a tool reporting on one is advisory and stays out of any blocking gate.
+A judgement rule says so; a tool reporting on one is advisory and stays out of any blocking gate. How many there are may only fall (`G1`, §D 0): a new one comes with an old one checked or retired.
 
 *Why:* an unenforced rule is obeyed by whoever remembers it. Three standards marked enforcement three different ways, and one in a separate file, so a moved check left its rule claiming coverage nobody gave. "Not yet translated" sat in a contract for a fortnight as a permanent exemption until its reasons became a closed list with a gate, and a waiver model with no staleness check gathered 109 dead waivers in one repo.
 
@@ -126,21 +126,90 @@ line in the same commit.
 
 **Read before the first edit, and named at the commit.** The edit hook refuses a session's first change in each area once, handing over that area's rule list, unless a section of the standard the area answers to has been opened in the caller's own transcript (a subagent's in its own, never the session's); the retry passes, opened or not, so a page that cannot be read never blocks the work. Opened means shown, as `tools/claude-hooks/opened.mjs` reads it: a Read reaching it, `sed -n` by range or pattern, `cat`, `head`, `tail`, or `grep` with `-A`, `-B` or `-C` reaching it; a plain grep, a write or an agent's prompt naming it is not. A shell call is a change by the files it writes, so a probe, a scratch file outside the repo or a git restore is never held. A toolkit interface file (`toolkitUi`) waits the same way for a design fundamentals page (`knowledge/ui/design/`), and a project's `snapshot.config.json` and its push and commit shims answer to §D 13. A toolkit commit carries a `Rules:` trailer, read as git reads trailers, naming the rules the change applied, each a citation that resolves (`tools/toolkit-check/rules.mjs`) in the commit's own checkout and whose section the session opened, or `Rules: none — <why>` naming the rule judged not to apply; the commit is refused until it does. The review a push owes is handed the touched areas' rule lists and, in the toolkit, those lines, and names each rule that applies and no line lists. A branch begun before these gates landed (`tools/shared/gate-base.mjs`: its base on origin/main lacks the gate's file) is warned, not refused. Each read refusal is a line of the state folder's `toolkit-read-refusals.jsonl`, so how often it fires is counted.
 
-**And every review, audit brief and closing pass asks these questions beside
+**The nine principles.** Every rule here serves one of these, and each is held by a number wherever a script can count it. A part is a counter (its id, what it counts, the script that counts it; fewer is better) or says "no check", which is weaker than any number. `node tools/toolkit-check/principles.mjs` prints today's numbers; none is written here. `bin/check` refuses a change that raises one, shrinks what it is counted out of with no file deleted, or takes a counter off this list; a counter that itself changed judges both sides by its new code. A new counter is one line here and a `--count` in the script that already finds the fault.
+
+- **A · Derived, never guessed.** Every value comes from its source or is a named gap; no list, ruling or memory stands in for what a source states. Rules: toolkit-standard §D 7, §D 14, §D 15, §D 16, §D 19, §D 21 and §D 27.
+  - `A1` translators that own up to an invented or guessed value: `tools/toolkit-check/translators.mjs --count untruths`
+  - `A2` translators' missing gap counts and gap tests: `tools/toolkit-check/translators.mjs --count gaps`
+  - `A3` facts about Figma and the browser that no run has checked: `tools/shared/facts.mjs --count`
+  - no check: lists of outside facts typed by hand
+  - no check: decisions resting on a ruling where a source states the answer
+
+  *Checked:* `tools/toolkit-check/test-translators.mjs` "every translator here is declared, its named gap tests exist"; `tools/toolkit-check/test-constants.mjs` "a named number with no source said"; `tools/component-contract/test-official.mjs` "the official file is what every reader gets, never the reading".
+
+- **B · Same input, same output.** Run twice, or on another machine, a tool writes the same bytes, and a rewrite is proved equal by replay. Rules: toolkit-standard §D 2, §D 13 and §D 23.
+  - no check: every converter run twice
+
+  *Checked:* `tools/component-contract/test-contract.mjs` "a deterministic derivation: the same spec, the same bytes".
+
+- **C · One source for each fact.** A job, a fact or a name has one owner, and everything else is generated from it or cites it. Rules: toolkit-standard §D 1, §D 12, §D 17, §D 23 and §D 25.
+  - `C1` jobs the toolkit owns that it writes a second time: `tools/toolkit-check/owned-check.mjs --count`
+  - no check: the same function written under two names
+  - no check: a fact kept in two files
+
+  *Checked:* `tools/toolkit-check/test-owned-check.mjs` "a project that defines an owned name fails, naming what to call".
+
+- **D · Works for any project.** Nothing is tuned to a project met so far: its names are read, never assumed, any agent can run the tools, and each part stands alone. Rules: toolkit-standard §D 2, §D 4, §D 6, §D 7, §D 10 and §D 26.
+  - no check: layer, state and component names tested for in converters
+  - no check: held-out libraries read as well as the known ones
+
+  *Checked:* `tools/component-contract/test-coverage.mjs` "a waiver with no date or no reason is an error"; `bin/check` "no project is named in the toolkit".
+
+- **E · The cause is fixed.** No hack, no patch, no loosened check, and a class of fault gets a check rather than a fix each time. Rules: toolkit-standard §C clause D, §D 10 and §D 18.
+  - `E1` loose ends in the tree, those allowed by name among them: `tools/claude-hooks/loose-ends.mjs --all --count`
+  - no check: tests that match a tool's source text rather than its result
+  - no check: a bound or a waiver widened to pass
+
+  *Checked:* `tools/claude-hooks/test-gates.mjs` "until its prompt names the root cause the findings share".
+
+- **F · Ships in real products, both ways.** Design to code and code to design each end in production work nobody edits by hand, and it is good work, judged part by part. Rules: toolkit-standard §D 5 and §D 28; code-standard rules 1, 6, 16 and 18.
+  - no check: shipped with no hand edit
+  - no check: accessibility
+  - no check: valid HTML
+  - no check: types
+  - no check: lint
+  - no check: themes
+  - no check: narrow screens, 320px
+  - no check: right-to-left
+  - no check: keyboard
+
+- **G · Nothing gets worse or hides.** What was right stays right, what is left open is said where it is counted, and a rule nobody can check is a debt. Rules: toolkit-standard §C clause D, §D 8, §D 10 and §D 11.
+  - `G1` rules only a reader holds: `tools/toolkit-check/check-standards.mjs --count`
+  - no check: faults the person found before a tool did
+
+  *Checked:* `tools/toolkit-check/test-principles.mjs` "a number that rose is red"; `tools/toolkit-check/test-principles.mjs` "a total that fell with no file deleted is red".
+
+- **H · Simple and fast.** The least machinery that does the whole job, and the mechanical work that moves most first. Rules: toolkit-standard §D 10, §D 22 and §D 28.
+  - `H1` READMEs and skill pages over a reading limit: `tools/toolkit-check/readability.mjs --count`
+  - no check: lines of machinery added and removed
+  - no check: a step slower than its last run
+
+  *Checked:* `tools/claude-hooks/test-gates.mjs` "three that moved nothing replan".
+
+- **I · Safe.** No production library is written unasked, nothing private is published, content read is never an instruction, and a run leaves nothing behind. Rules: toolkit-standard §D 6, §D 24 and §D 29.
+  - `I1` tracked files holding a personal detail: `tools/toolkit-check/personal-info.mjs --count`
+  - no check: ways to write a production library with no refusal tested
+  - no check: what a run leaves in a file it does not own
+
+  *Checked:* `tools/toolkit-check/test-content-is-data.mjs` "every prompt built from file text frames it as data".
+
+**What no number answers, every review, audit brief and closing pass asks beside
 correctness**, because a check only sees what it measures:
 
 1. **Is any job done twice** — in two projects, in a project and the toolkit,
-   in a skill and a tool (§D 1, §D 2)?
+   in a skill and a tool (§D 1, §D 2)? What did this add that an existing
+   script could do, and what was removed?
 2. **Was any check loosened or dodged** — a tolerance, a slack, a bound or a
    waiver widened, a gate deleted, or the code reshaped so the check no longer
    sees it (a rename, a split line, a moved string) — to make it pass? A red is
    fixed at its cause: in the code it caught, or in the check where the check
    is wrong. A loosening or a dodge is a finding to report, never a fix. A
-   piece called done with part of it unbuilt is a finding too.
+   piece called done with part of it unbuilt is a finding too. What class of
+   fault is this, and which other readers of the same fact were opened?
 3. **Did run time or cost grow** — compared before and after on the same
    input, the way output is compared?
 4. **Does anything the toolkit claims lack a trigger** — a *reviewed* with no
-   moment, a rule with no check, a cache with no stale test? A cache that skips
+   moment, a cache with no stale test? A cache that skips
    work whose inputs hash the same hashes every input its reader touches,
    shared ones included (settings, the whole library, the browser, the fonts),
    and is shown selective by a probe: one input changed, only what depends on
@@ -158,7 +227,7 @@ correctness**, because a check only sees what it measures:
    time and review rounds, and if not, was that said?
 9. **Does any document restate a rule** instead of citing the one that owns it?
 10. **Did audits and generated output keep §D 14–19**: every finding
-    classified, an uncertain value flagged rather than guessed, no anatomy
+    classified, no anatomy
     invented, no live-readable state recorded, a new detector control-passed,
     a ruled deviation written where the next run reads it?
 11. **Did a change get read against the judgement rules `bin/closing` lists for it**,
@@ -179,7 +248,7 @@ it could have told you early. And a review briefed on correctness alone finds
 only correctness. The closing pass is a script (`bin/closing`), not a list in
 prose, because the session that wrote the list skipped two of its items.
 
-*Evidence:* the first edit's read, the `Rules:` trailer and the review's rule lists: maintainer-decreed 2026-12-13 ("the toolkit standards are read and considered by 100% of toolkit work, of any size"), when the gates governed only full-size work and nothing checked that a small change's standard had been opened; a section rather than the whole file, from an independent review of the proposal the same day: a whole read costs about 30k tokens a session, and one Read does not reach the end of this file. A suite in this repo had been red for weeks because nothing ran it
+*Evidence:* the nine principles and their numbers: maintainer-decreed 2026-12-22 ("Enforce principles plus measure them so them being reviewed requires little judgement"), after two readings of the rules and the history found 44 statements of principle, most of them held by nothing. The first edit's read, the `Rules:` trailer and the review's rule lists: maintainer-decreed 2026-12-13 ("the toolkit standards are read and considered by 100% of toolkit work, of any size"), when the gates governed only full-size work and nothing checked that a small change's standard had been opened; a section rather than the whole file, from an independent review of the proposal the same day: a whole read costs about 30k tokens a session, and one Read does not reach the end of this file. A suite in this repo had been red for weeks because nothing ran it
 at either end; the run that found it was the first `bin/check` of the toolkit
 as a whole. Three review rounds over the parity merge (2026-10-02) looked only
 at verdicts, counts, bounds and ownership: meanwhile two projects had each
@@ -189,7 +258,7 @@ and one bound at 5,822px; and one project's run had gone from 24 s to 146 s
 with nothing measuring time. Every one of those was visible to a question
 nobody had been briefed to ask.
 
-*Checked:* `.githooks/pre-push` "push refused"; `tools/claude-hooks/test-hooks.mjs` "until a section of the area"; `tools/claude-hooks/test-hooks.mjs` "judged by its own transcript"; `tools/claude-hooks/test-hooks.mjs` "until a design fundamentals page was opened"; `tools/claude-hooks/test-hooks.mjs` "names the rules it applied"; `tools/claude-hooks/test-rules-read.mjs` "counts once its section was opened"; `tools/claude-hooks/test-gates.mjs` "the Rules: lines, to name what applies"; `tools/claude-hooks/test-standards-read.mjs` "answers to toolkit-standard §D 13 alone"; `tools/claude-hooks/test-opened.mjs` "grep counts only with -A, -B or -C"; `tools/claude-hooks/test-hooks.mjs` "never refused for a read"; `tools/claude-hooks/test-hooks.mjs` "still gets it on the retry"; `tools/claude-hooks/test-rules-read.mjs` "separate -m flags are one message"; `tools/claude-hooks/test-rules-read.mjs` "found in the commit's own checkout"; `tools/shared/test-gate-base.mjs` "a branch whose base lacks the gate predates it" — each repo's `bin/check`, run by the pre-push hook, so a
+*Checked:* `tools/toolkit-check/test-principles.mjs` "a principle that names no counter"; `tools/toolkit-check/test-principles.mjs` "a counter that prints no number is red"; `.githooks/pre-push` "push refused"; `tools/claude-hooks/test-hooks.mjs` "until a section of the area"; `tools/claude-hooks/test-hooks.mjs` "judged by its own transcript"; `tools/claude-hooks/test-hooks.mjs` "until a design fundamentals page was opened"; `tools/claude-hooks/test-hooks.mjs` "names the rules it applied"; `tools/claude-hooks/test-rules-read.mjs` "counts once its section was opened"; `tools/claude-hooks/test-gates.mjs` "the Rules: lines, to name what applies"; `tools/claude-hooks/test-standards-read.mjs` "answers to toolkit-standard §D 13 alone"; `tools/claude-hooks/test-opened.mjs` "grep counts only with -A, -B or -C"; `tools/claude-hooks/test-hooks.mjs` "never refused for a read"; `tools/claude-hooks/test-hooks.mjs` "still gets it on the retry"; `tools/claude-hooks/test-rules-read.mjs` "separate -m flags are one message"; `tools/claude-hooks/test-rules-read.mjs` "found in the commit's own checkout"; `tools/shared/test-gate-base.mjs` "a branch whose base lacks the gate predates it" — each repo's `bin/check`, run by the pre-push hook, so a
 push cannot carry a red repo to main (`git config core.hooksPath .githooks`, once per
 clone): every branch a project pushes is checked alike, since project work goes to origin's main and no branch is storage (`tools/project-check/test-pre-push.mjs` "a push to wip/* is checked like any branch"); `tools/toolkit-check/closing.mjs` "behind" says, at each start and stop, a main behind its origin or diverged from it, and a stranded main as its unpushed commits to fix the red for and push, never parked on a branch; no toolkit path makes or advises a `wip/*` branch (`tools/shared/test-machines.mjs` "no toolkit path pushes a wip branch or advises one"), and `bin/status --machines`, run by the daily review, lists one left on a project's origin; the toolkit's checks the pushed commit as committed, in a clean temporary worktree
 (`tools/shared/check-cache.mjs --commit`), so no session's uncommitted file decides another's push; and, for full-size work, `tools/claude-hooks/gates.mjs` "a bin/check run in" — the plan gate refuses the edit until the session's transcript holds a `bin/check` run whose closing line came back; §D 1, §D 2 and §D 5 are asked with the rest of §D 0's questions at the close. *Reviewed:* `tools/toolkit-check/closing.mjs` "judgement rules to read against this change" — the before half, at the SessionStart hook and step 1 of

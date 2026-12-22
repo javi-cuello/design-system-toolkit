@@ -3,6 +3,7 @@
  * A job the toolkit owns is called, never written again here.
  *
  *   node tools/toolkit-check/owned-check.mjs --repo <path>
+ *   … --count --root <path>    the jobs written again in that toolkit tree, of the jobs owned (toolkit-standard §D 0)
  *
  * Every repo's own check runs this, so the answer arrives before a push
  * rather than in an audit months later. It reads `owned.json` — the jobs, the
@@ -28,10 +29,21 @@ import { blankGenerated } from '../../skills/figma-plugin-creator/scripts/confor
 const HERE = dirname(fileURLToPath(import.meta.url));
 const TOOLKIT = resolve(HERE, '..', '..');
 const arg = (flag, fallback) => { const i = process.argv.indexOf(flag); return i === -1 ? fallback : process.argv[i + 1]; };
-const repo = arg('--repo', process.cwd());
+const COUNT = process.argv.includes('--count');
+const repo = resolve(arg('--root', arg('--repo', process.cwd())));
+// another tree of the toolkit holds the owners at their own paths
+const OWNERS = COUNT ? repo : TOOLKIT;
 const { owned } = JSON.parse(readFileSync(join(HERE, 'owned.json'), 'utf8'));
 
 const files = walkRepo(repo, ['.js', '.mjs', '.cjs', '.ts'], { reject: (_, name) => /\.(test|stories)\./.test(name) });
+
+// each file is read once, not once per job; one a build swapped out between the walk and this read is no definition
+// (the docs site rebuilds beside this check)
+const texts = new Map();
+const textOf = (file) => {
+  if (!texts.has(file)) { let t = null; try { t = readFileSync(file, 'utf8'); } catch (e) { if (e.code !== 'ENOENT') throw e; } texts.set(file, t); }
+  return texts.get(file);
+};
 
 const findings = [];
 for (const entry of owned) {
@@ -41,13 +53,12 @@ for (const entry of owned) {
     }
   }
   for (const file of files) {
-    // a file a build swapped out between the walk and this read is no definition (the docs site rebuilds beside this check)
-    let text;
-    try { text = readFileSync(file, 'utf8'); } catch (e) { if (e.code === 'ENOENT') continue; throw e; }
+    const text = textOf(file);
+    if (text === null || !(entry.names || []).some((name) => text.includes(name))) continue;
     // The names this file takes from the toolkit: used, not re-implemented. A project names the toolkit in the path;
     // a file inside the toolkit takes an owner by a relative path, which counts once it resolves into the toolkit
     // (without it, every module that imported an owner and handed its code on was flagged as defining it)
-    const toolkitPath = (spec) => /toolkit|skills\/|\/snapshot\//.test(spec) || (/^['"`]?\.\.?\//.test(spec) && resolve(dirname(file), spec.replace(/^['"`]|['"`]$/g, '')).startsWith(TOOLKIT + '/'));
+    const toolkitPath = (spec) => /toolkit|skills\/|\/snapshot\//.test(spec) || (/^['"`]?\.\.?\//.test(spec) && resolve(dirname(file), spec.replace(/^['"`]|['"`]$/g, '')).startsWith(OWNERS + '/'));
     const imported = new Set();
     for (const m of text.matchAll(/(?:const|let|var)\s*\{([^}]*)\}\s*=\s*(?:await\s+)?(?:require|import)\s*\(([^)]*)\)/g)) {
       if (!toolkitPath(m[2].trim())) continue;
@@ -91,6 +102,7 @@ for (const entry of owned) {
   }
 }
 
+if (COUNT) { console.log(`${new Set(findings.map(([job]) => job)).size} of ${owned.length}`); process.exit(0); }
 if (!findings.length) {
   console.log(`shared: ${owned.length} job(s) the toolkit owns, none re-implemented here`);
   process.exit(0);

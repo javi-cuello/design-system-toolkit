@@ -9,6 +9,7 @@
  *   facing(rel, text)     → the kinds a toolkit file (repo-relative) rests on: [] for a test, a fixture, a document, or a
  *                           file neither names, calls nor cites; `text` is its content, where the caller has it
  *   trailerIds(value)     → the fact ids a trailer's value names; null for "none — <why>"; [] for a bare none
+ *   node tools/shared/facts.mjs --count [--root <dir>]   the facts no run has checked, of all in the stores (toolkit-standard §D 0)
  *   candidate(rel)        → whether a path could face at all (a source file, no test), before its content is read
  *
  * Facing is decided by the path, for the files that encode a mechanic without calling the tool (the translation, its
@@ -17,6 +18,10 @@
  * fact, and the commit that adds a probe adds its fact (facts-unread.mjs). Written 2026-12-18, on the person's ruling
  * that anything involving Figma reads and feeds the Figma facts, and the code counterpart the browser facts, enforced.
  */
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
 export const KINDS = {
   figma: {
     trailer: 'Figma-facts', store: 'tools/component-contract/figma-facts.json', cite: 'figma-fact',
@@ -57,4 +62,12 @@ export function trailerIds(value) {
   if (/^none\b/i.test(v)) return [];
   // the ids stop where a note does: "alpha — relied on" names alpha
   return v.split(/\s+[—–]\s+|\s+--?\s+/)[0].replace(/\([^)]*\)/g, ' ').split(/[\s,;]+/).map((w) => w.replace(/^(figma|browser)-fact:/, '')).filter(Boolean);
+}
+
+const isMain = (() => { try { return fs.realpathSync(process.argv[1]) === fs.realpathSync(fileURLToPath(import.meta.url)); } catch { return false; } })();
+if (isMain) {
+  if (!process.argv.includes('--count')) { console.error('usage: facts.mjs --count [--root <dir>]'); process.exit(2); }
+  const at = process.argv.indexOf('--root'), root = at < 0 ? path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..') : process.argv[at + 1];
+  const facts = Object.values(KINDS).flatMap((k) => JSON.parse(fs.readFileSync(path.join(root, k.store), 'utf8')).facts);
+  console.log(`${facts.filter((f) => f.status !== 'checked' && f.status !== 'derived').length} of ${facts.length}`);
 }

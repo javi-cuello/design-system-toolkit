@@ -294,6 +294,12 @@ OUT=$(node tools/toolkit-check/research-index.mjs 2>&1)
 # The half check.mjs cannot see: a job no one has moved here yet, written in
 # two projects. Warned, not failed — a twin is a decision (toolkit-standard
 # §D 2). Fired first on two parity engines, 2026-10-01.
+s_principles() {
+step "no principle's number is worse than main's"
+OUT=$(node tools/toolkit-check/principles.mjs --check 2>&1)
+[ $? -eq 0 ] && { ok; printf '%s\n' "$OUT" | tail -1 | sed 's/^/  /'; } || bad "$OUT"
+}
+
 s_twins() {
 step "no job written in two projects"
 OUT=$(node tools/toolkit-check/twins.mjs 2>&1)
@@ -988,6 +994,7 @@ tools/toolkit-check/test-missing-input.mjs                       -
 tools/toolkit-check/test-owned-check.mjs                         -
 tools/toolkit-check/test-paste-hash.mjs                          -
 tools/toolkit-check/test-pre-push-names.mjs                      -
+tools/toolkit-check/test-principles.mjs                          -
 tools/toolkit-check/test-project-red.mjs                         -
 tools/toolkit-check/test-readability.mjs                         -
 tools/toolkit-check/test-readmes.mjs                             -
@@ -1049,6 +1056,7 @@ steps_list() {
     l tree     s_history
     l -        s_dep_links
     l -        s_owned
+    l tree     s_principles
     l -        s_project_paths
     l -        s_machine_home
     l -        s_readability

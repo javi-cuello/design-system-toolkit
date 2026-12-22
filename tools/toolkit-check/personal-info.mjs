@@ -72,6 +72,13 @@ const isMain = (() => { try { return realpathSync(process.argv[1]) === realpathS
 if (isMain) {
   try {
     let hits = [];
+    // --count [--root <dir>]: the tracked files holding one, of all (toolkit-standard §D 0)
+    if (process.argv.includes('--count')) {
+      const at = process.argv.indexOf('--root'), root = at < 0 ? process.cwd() : process.argv[at + 1];
+      const all = execFileSync('git', ['ls-files', '-z'], { cwd: root, encoding: 'utf8' }).split('\0').filter(Boolean);
+      console.log(`${new Set(scanRepo(root).map((h) => h.split(':')[0])).size} of ${all.length}`);
+      process.exit(0);
+    }
     if (process.argv.includes('--stdin')) scanText(readFileSync(0, 'utf8'), 'message', patterns(), hits);
     else hits = scanRepo();
     if (hits.length) { console.log(hits.join('\n')); process.exit(1); }
