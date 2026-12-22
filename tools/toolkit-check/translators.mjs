@@ -12,6 +12,9 @@
  * entry of translators.json or in its `not` list with a reason. A translator neither rule finds is declared by hand,
  * and says so (`byHand`). `owed` is an object: `count`, `shape`, a source with no gap test, or a named untruth
  * (`invents`). `paid` names, for a `shape` or an untruth no longer owed, the test that shows it gone.
+ *
+ * Debts only shrink: a key an entry does not owe on origin/main fails, and so does a new converter that owes anything
+ * (one moved to another path is new there). With no registry on origin/main to read, the run says "not compared".
  */
 import { readFileSync, realpathSync } from 'node:fs';
 import { join, resolve, posix } from 'node:path';
@@ -62,7 +65,21 @@ function skillsWrong(root, translators, listed) {
 /* A named untruth is any debt that is not one of the measured ones. */
 const untruth = (k) => k !== 'count' && k !== 'shape' && !SOURCES.includes(k);
 
-/* → { wrong: [text], owed: [{ path, owed: { key: text } }], translators, found } */
+/* The registry as origin/main has it, or null where git has none to show. */
+function onMain(root) {
+  let text;
+  try { text = execFileSync('git', ['-C', root, 'show', `origin/main:${REGISTRY}`], { encoding: 'utf8', maxBuffer: 1 << 26, stdio: ['ignore', 'pipe', 'ignore'] }); } catch { return null; }
+  return JSON.parse(text);
+}
+
+/* The debts `now` has and `was` has not, each said. */
+function debtsAdded(now, was) {
+  const before = new Map(was.map((e) => [e.path, e.owed || {}]));
+  return now.flatMap(({ path, owed }) => Object.keys(owed).filter((k) => !Object.hasOwn(before.get(path) || {}, k))
+    .map((k) => (before.has(path) ? `${path}: owes \`${k}\`, which it does not on origin/main: pay it, a debt is never added` : `${path}: new, and owes \`${k}\`: a new converter owes nothing`)));
+}
+
+/* → { wrong: [text], owed: [{ path, owed: { key: text } }], translators, found, compared: whether origin/main's debts were read } */
 export function check(root) {
   const files = execFileSync('git', ['-C', root, 'ls-files', '-z'], { encoding: 'utf8', maxBuffer: 1 << 26 }).split('\0').filter(Boolean);
   const tracked = new Set(files);
@@ -102,7 +119,9 @@ export function check(root) {
   }
   wrong.push(...skillsWrong(root, translators, skills));
   for (const f of found) if (!seen.has(f)) wrong.push(`${f}: looks like a translator; declare it in ${REGISTRY}, or put it in \`not\` with why`);
-  return { wrong, owed, translators, found };
+  const main = onMain(root);
+  if (main) wrong.push(...debtsAdded(owed, main.translators));
+  return { wrong, owed, translators, found, compared: !!main };
 }
 
 /* What `--count` reads: each translator, and each thing it owes or has paid. A debt taken off with no test named is an
@@ -124,9 +143,10 @@ if (isMain) {
     sayCount(items(JSON.parse(readFileSync(join(root, REGISTRY), 'utf8')).translators, which));
     process.exit(0);
   }
-  const { wrong, owed, translators } = check(root);
+  const { wrong, owed, translators, compared } = check(root);
   for (const o of owed) for (const [key, text] of Object.entries(o.owed)) console.log(`owed  ${o.path}: ${key}: ${text}`);
   for (const w of wrong) console.error(`wrong  ${w}`);
+  console.log(compared ? 'debts compared with origin/main' : 'debts not compared: no registry on origin/main to read');
   const bad = new Set(wrong.map((w) => w.split(': ')[0]));
   console.log(`${translators.filter((t) => !bad.has(t.path)).length}/${new Set([...translators.map((t) => t.path), ...bad]).size} declared, ${owed.length} owed`);
   process.exitCode = wrong.length || (process.argv.includes('--strict') && owed.length) ? 1 : 0;

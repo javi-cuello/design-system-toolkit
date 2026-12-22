@@ -65,6 +65,22 @@ try {
 
   ok('a registry with no `not` is read', (() => { put('tools/toolkit-check/translators.json', JSON.stringify({ translators: [entry()] })); return /look\.js: looks like a translator/.test(check(root).wrong.join()); })());
 
+  // debts only shrink: what is owed is held to the registry on origin/main
+  {
+    const git = (...a) => execFileSync('git', ['-C', root, '-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { stdio: 'pipe' });
+    const owing = (owed, more) => entry({ count: null, gapTests: {}, owed, ...more }), both = { count: 'a count', contract: 'a test' };
+    registry([owing(both)]);
+    ok('with no origin/main to read, the run says "not compared", and never that it compared', /^debts not compared: /m.test(run().stdout) && !/^debts compared/m.test(run().stdout) && check(root).compared === false, run().stdout);
+    git('add', '.'); git('commit', '-qm', 'main'); git('update-ref', 'refs/remotes/origin/main', 'HEAD');
+    ok('the debts origin/main has pass, said as compared', wrongs([owing(both)]) === '' && run().status === 0 && /^debts compared with origin\/main$/m.test(run().stdout), run().stdout + run().stderr);
+    ok('…in other words too: the key is what is owed', wrongs([owing({ ...both, count: 'a count, somewhere' })]) === '');
+    ok('a debt paid passes', wrongs([entry()]) === '' && wrongs([entry({ gapTests: {}, owed: { contract: 'a test' } })]) === '');
+    ok('a debt origin/main does not have fails, by its key', /to-css\.mjs: owes `invents`, which it does not on origin\/main/.test(wrongs([owing({ ...both, invents: 'a default' })])) && run().status === 1);
+    ok('a new converter that owes anything fails', /shape\.mjs: new, and owes `count`/.test(wrongs([owing(both), entry({ path: 'tools/a/shape.mjs', byHand: true, count: null, owed: { count: 'a count' } })])));
+    ok('…and one that owes nothing passes', wrongs([owing(both), entry({ path: 'tools/a/shape.mjs', byHand: true })]) === '');
+    git('update-ref', '-d', 'refs/remotes/origin/main');
+  }
+
   // byHand: exactly the entries discovery cannot find
   const hand = (more) => entry({ path: 'tools/a/shape.mjs', ...more });
   ok('an entry no rule finds must say byHand', /shape\.mjs: no discovery rule finds it/.test(wrongs([entry(), hand()])) && wrongs([entry(), hand({ byHand: true })]) === '');
@@ -97,5 +113,6 @@ try {
 
 const live = check(join(HERE, '..', '..'));
 ok('every translator here is declared, its named gap tests exist', !live.wrong.length, live.wrong.join('\n'));
+console.log(live.compared ? 'debts compared with origin/main' : 'debts not compared: no registry on origin/main to read');
 console.log(`${live.translators.length}/${live.translators.length} declared, ${live.owed.length} owed`);
 console.log(`${n} passed`);
