@@ -5,19 +5,22 @@ How a product lets people set it up for themselves: how a settings area is struc
 ## Settings pages
 
 **Use when / don't use**
-- [weak] Use a settings area when a product has preferences that persist past one session: account, notifications, appearance, integrations.
+- [moderate] Use a settings area when a product has preferences that persist past one session: account, notifications, appearance, integrations. Windows: "Configuration options that affect the behavior of the app and don't require frequent readjustment" ([Windows app settings](https://learn.microsoft.com/en-us/windows/apps/design/app-settings/guidelines-for-app-settings)); Apple: "Put general, infrequently changed settings in your custom settings area" ([Apple HIG settings](https://developer.apple.com/design/human-interface-guidelines/settings)).
+- [moderate] **Keep settings few, with good defaults.** Apple: "Minimize the number of settings you offer" and "Aim to provide default settings that give the best experience to the largest number of people" (Apple HIG settings). Windows: "Define smart defaults and keep the number of settings to a minimum" (Windows app settings).
 - [weak] Use one page of grouped sections while it fits; once it does not, a side list of sections with a page each.
-- [weak] Don't scatter a setting across several places, and don't put a setting where only its first use can reach it; a preference a person changes later lives in settings even if it was first asked elsewhere.
+- [moderate] Don't put in settings what belongs to the task. Windows: "Commands that are part of the typical app workflow (for example, changing the brush size in an art app) shouldn't be in a settings page" (Windows app settings); Apple: "When possible, prefer letting people modify task-specific options without going to your settings area" (Apple HIG settings).
+- [weak] Don't scatter a general preference across several places, and don't put it where only its first use can reach it; a preference a person changes later lives in settings even if it was first asked elsewhere.
+- [moderate] **One entry point where the platform puts it.** Windows puts settings as "the last item in the list of navigational choices and be pinned to the bottom" of a navigation pane (Windows app settings); Apple: "Make settings available in ways people expect", such as Command-Comma (Apple HIG settings).
 
 **How**
 - [weak] **Group by what the person is setting;** rows that lead to their own page pair a heading with a short subdued description ([Shopify settings template](https://shopify.dev/docs/api/app-home/patterns/templates/settings)). Each group's heading and one-line description are [forms: *Layout of a one-page form*](forms.md#layout-of-a-one-page-form-sections-spacing-and-width).
-- [contested] **A section's title in a left column, its settings on the right,** was Polaris's archived settings layout: "In the left column, glanceable labels and descriptions", "In the right column, settings are grouped in cards" ([Polaris app settings layout](https://github.com/Shopify/polaris-react-archive/blob/main/polaris.shopify.com/content/patterns/app-settings-layout/variants/default.mdx)), wrapping to one column when narrow (`flex-wrap`, [Polaris Layout CSS](https://github.com/Shopify/polaris-react-archive/blob/main/polaris-react/src/components/Layout/Layout.module.css)). Polaris keeps it to settings: "Annotated layouts should be used on their own and only on settings pages", where "the title and description on each section helps merchants quickly find the setting they’re looking for" ([Polaris layout](https://raw.githubusercontent.com/Shopify/polaris/main/polaris.shopify.com/content/components/layout-and-structure/layout.mdx)). Carbon and Primer give no label column and default forms to one column ([forms: *Form structure*](forms.md#form-structure)). Shopify's current template is one narrow column of sections, `<s-page heading="Settings" inlineSize="small">` (Shopify settings template).
+- [contested] **A section's title in a left column, its settings on the right,** was Polaris's archived settings layout: "In the left column, glanceable labels and descriptions", "In the right column, settings are grouped in cards" ([Polaris app settings layout](https://github.com/Shopify/polaris-react-archive/blob/main/polaris.shopify.com/content/patterns/app-settings-layout/variants/default.mdx)), wrapping to one column when narrow (`flex-wrap`, [Polaris Layout CSS](https://github.com/Shopify/polaris-react-archive/blob/main/polaris-react/src/components/Layout/Layout.module.css)). Polaris keeps it to settings: "Annotated layouts should be used on their own and only on settings pages", where "the title and description on each section helps merchants quickly find the setting they’re looking for" ([Polaris layout](https://raw.githubusercontent.com/Shopify/polaris/main/polaris.shopify.com/content/components/layout-and-structure/layout.mdx)). Carbon and Primer give no label column and default forms to one column ([forms: *Form structure*](forms.md#form-structure)). Shopify's current template is one narrow column of sections, `<s-page heading="Settings" inlineSize="small">` (Shopify settings template). Windows: "Present content from top to bottom in a single column, scrollable if necessary", each setting a card with its header and description and the control aligned right (Windows app settings).
 - [moderate] **Destructive and reset actions in their own section** at the end, clearly labelled, each confirmed before it runs (Shopify, same page; [Primer saving](https://primer.style/product/ui-patterns/saving/)).
-- [weak] **Help beside the control,** not on a separate page (Shopify).
-- [contested] **How the sections are reached: one stacked page, a side list of pages, or tabs.** Polaris: "Stack all setting groups vertically on the page" ([Polaris app settings layout](https://raw.githubusercontent.com/Shopify/polaris/main/polaris.shopify.com/content/patterns/app-settings-layout/variants/default.mdx)). Primer shows a repository's settings as a sidebar "index of links to detail pages", where "On wide viewports, the sidebar is always visible" ([Primer navigation](https://raw.githubusercontent.com/primer/design/main/content/ui-patterns/navigation.mdx)). Carbon: "Tabs can be used to organize content such as forms, settings, and dashboards so a user does not have to navigate away" ([Carbon tabs](https://raw.githubusercontent.com/carbon-design-system/carbon-website/main/src/pages/components/tabs/usage.mdx)). PatternFly's jump links "navigate through section headings on a page without scrolling" on one long page ([PatternFly jump links](https://raw.githubusercontent.com/patternfly/patternfly-org/main/packages/documentation-site/patternfly-docs/content/components/jump-link/jump-link.md)). The project decides.
+- [moderate] **Help beside the control,** not on a separate page (Shopify); Windows gives each setting's card "an optional **Description**" under its header (Windows app settings).
+- [contested] **How the sections are reached: one stacked page, a side list of pages, or tabs.** Polaris: "Stack all setting groups vertically on the page" ([Polaris app settings layout](https://raw.githubusercontent.com/Shopify/polaris/main/polaris.shopify.com/content/patterns/app-settings-layout/variants/default.mdx)). Primer shows a repository's settings as a sidebar "index of links to detail pages", where "On wide viewports, the sidebar is always visible" ([Primer navigation](https://raw.githubusercontent.com/primer/design/main/content/ui-patterns/navigation.mdx)). Carbon: "Tabs can be used to organize content such as forms, settings, and dashboards so a user does not have to navigate away" ([Carbon tabs](https://raw.githubusercontent.com/carbon-design-system/carbon-website/main/src/pages/components/tabs/usage.mdx)). PatternFly's jump links "navigate through section headings on a page without scrolling" on one long page ([PatternFly jump links](https://raw.githubusercontent.com/patternfly/patternfly-org/main/packages/documentation-site/patternfly-docs/content/components/jump-link/jump-link.md)). Windows keeps one page and folds less-used settings into expanders (Windows app settings); Apple's macOS settings window switches between "panes — that each contain a group of related settings" from a toolbar (Apple HIG settings).
 - [weak] **A side list on small screens becomes the settings home.** Primer: on narrow viewports the sidebar "is not visible if the user is navigated to `/{parent}/{detail-page}`. To see the detail page links, users must go back to `/{parent}`" (Primer navigation).
 - [weak] **Search in settings** once there are more than a few dozen settings; it finds a setting by its label and its synonyms, and lands on the setting, not the section.
-- [moderate] **Each setting says its current value** in the control itself; a setting the person cannot change (managed by an administrator) shows as read-only and says who manages it ([interaction: disabled, hidden or read-only](../design/interaction.md#disabled-hidden-or-read-only)).
+- [moderate] **Each setting says its current value** in the control itself; a setting the person cannot change (managed by an administrator) shows as read-only and says who manages it ([interaction: disabled, hidden or read-only](../design/interaction.md#disabled-hidden-or-read-only)). Windows: "Display the same settings regardless of the app context", disabling one that does not apply, and "Use the `Description` property of `SettingsCard` to explain why the setting is unavailable" (Windows app settings).
 
 **Cases**
 - Forty settings on one long page under no headings → five groups with descriptions, and a side list once it outgrows a screen or two.
@@ -40,20 +43,22 @@ How a product lets people set it up for themselves: how a settings area is struc
 - *Script:* could check every settings group has a heading, every radio set a `fieldset` with a `legend`, the side list exactly one `aria-current`, and every destructive button opens a dialog.
 - *Judgement:* Would a person looking for this setting look in this group?
 
-**Sources:** Shopify (Polaris), Primer, Carbon and PatternFly as linked, docs sources read raw. Material 3 and Fluent 2 render their guidance with script and were not read. None sets a count for when a side list replaces one page, so this section gives none.
+**Sources:** Shopify (Polaris), Primer, Carbon and PatternFly as linked, docs sources read raw; Microsoft's Windows app settings guidelines and Apple HIG settings (its JSON source) read. Material's settings guidance (m2.material.io and m3.material.io render with script) was not read; [material-web's switch docs](https://raw.githubusercontent.com/material-components/material-web/main/docs/components/switch.md) only picture switches on a settings page. Fluent 2's web guidance has no settings pattern in the fluentui repo; GOV.UK, Atlassian and Cloudscape publish none. None sets a count for when a side list replaces one page, so this section gives none; [Windows](https://learn.microsoft.com/en-us/windows/apps/design/app-settings/guidelines-for-app-settings) says "Try to keep the total number of settings to a maximum of four or five", which fits an app, not a product's account area.
 
 ## Saving settings
 
 **Use when / don't use**
 - [weak] Use the save model [interaction: saving, explicit or automatic](../design/interaction.md#saving-explicit-or-automatic) chooses; this section only applies it to a settings page.
-- [weak] Use instant saving for controls whose change is the action (a switch, a segmented control); use an explicit Save for text fields, checkbox and radio groups and native selects ([Primer saving](https://primer.style/product/ui-patterns/saving/)).
-- [weak] Don't mix the two in one form ([Primer saving](https://primer.style/product/ui-patterns/saving/)).
+- [strong] **A switch saves at once;** a control that needs a button press is a checkbox. Primer: instant saving for controls whose change is the action ([Primer saving](https://primer.style/product/ui-patterns/saving/)). Atlassian: "Toggles should never require people to press a button to apply the settings" ([Atlassian toggle](https://atlassian.design/components/toggle/usage)). Fluent: "When people need to perform extra steps for changes to take effect, use a check box instead" ([Fluent switch](https://raw.githubusercontent.com/microsoft/fluentui/master/packages/react-components/react-switch/stories/src/Switch/SwitchBestPractices.md)).
+- [contested] **Whether the rest of a settings page saves at once or waits for Save.** Primer uses an explicit Save for text fields, checkbox and radio groups and native selects (Primer saving); GOV.UK's cookie settings are radios with a "Save cookie settings" button ([GOV.UK cookies page](https://design-system.service.gov.uk/patterns/cookies-page/)). Windows: "When a user changes a setting, the app should immediately reflect the change — don't require a confirmation button" ([Windows app settings](https://learn.microsoft.com/en-us/windows/apps/design/app-settings/guidelines-for-app-settings)). The project decides, per [interaction: saving, explicit or automatic](../design/interaction.md#saving-explicit-or-automatic).
+- [moderate] Don't mix the two in one form (Primer saving); Atlassian's toggle "doesn't work within the form component by default" for the same reason (Atlassian toggle).
 
 **How**
-- [weak] **One Save per form,** named for what it saves ("Save notification settings"); several identical "Save" buttons on a page confuse screen-reader and voice users (Primer).
+- [moderate] **One Save per form,** named for what it saves (*Save notification settings*); several identical "Save" buttons on a page confuse screen-reader and voice users (Primer). GOV.UK's example names its button "Save cookie settings" ([GOV.UK cookies page](https://design-system.service.gov.uk/patterns/cookies-page/)).
+- [weak] **An explicit save confirms at the top:** GOV.UK says to "use a green Notification banner component to confirm that the service has updated the user’s cookie settings" (GOV.UK cookies page).
 - [moderate] **Keep Save enabled,** even when nothing changed or a field is invalid; pressing it explains what is wrong (Primer).
 - [weak] **Instant changes confirm in place,** close to the control, in a way that cannot be mistaken for a validation state (Primer).
-- [moderate] **Unsaved changes are protected:** warn on leaving with the browser's own prompt (Primer); or show a save bar that appears only when the form has changes, with Save and Discard (Shopify settings template, which uses this bar).
+- [strong] **Unsaved changes are protected:** warn on leaving with the browser's own prompt (Primer); or show a save bar that appears only when the form has changes, with Save and Discard (Shopify settings template, which uses this bar). Cloudscape confirms in a modal when leaving in the page, shows "the browser-native confirmation modal when users use any browser functions that will result in data loss", and says a warning "it’s not necessary if a user hasn’t made any changes on the page" ([Cloudscape unsaved changes](https://cloudscape.design/patterns/general/unsaved-changes/)).
 - [moderate] **Failure keeps the input** and says why (Primer).
 
 **Cases**
@@ -76,7 +81,7 @@ How a product lets people set it up for themselves: how a settings area is struc
 - *Script:* could check no form mixes instant controls and a submit button, every Save's accessible name is unique on the page, and no Save carries `disabled`.
 - *Judgement:* Does each control's change read as an action (instant) or a draft (explicit)?
 
-**Sources:** Primer and Shopify as linked.
+**Sources:** Primer, Shopify, Atlassian, Fluent (the fluentui repo's switch best practices), GOV.UK, Cloudscape and Microsoft's Windows app settings guidelines as linked. Cloudscape's toggle usage section was cut off in the fetch and not read; Material's switch guidance renders with script and was not read, and material-web's docs do not say when a switch applies; Apple HIG settings says nothing on saving.
 
 ## Language selector
 
@@ -112,7 +117,7 @@ How a product lets people set it up for themselves: how a settings area is struc
 - *Script:* could check every option carries `hreflang` and a `lang` on its name, no option is an image of a flag alone, the current option has `aria-current`, and each option's link points at the same path in its language.
 - *Judgement:* Can a person who cannot read the current language find their own?
 
-**Sources:** Friedman and MDN as linked.
+**Sources:** Friedman and MDN as linked. Windows app settings, Apple HIG settings and GOV.UK's pattern list were read and have no language selector; Material 3 and Fluent 2 render with script, and Atlassian and Cloudscape were not read for it.
 
 ## Time zone selection
 
@@ -146,17 +151,17 @@ How a product lets people set it up for themselves: how a settings area is struc
 - *Script:* could check every displayed time near a zone-sensitive value carries its zone, and the stored value is an IANA name.
 - *Judgement:* Will the reader recognise their own place in the list?
 
-**Sources:** Friedman and MDN as linked.
+**Sources:** Friedman and MDN as linked. Windows app settings, Apple HIG settings and GOV.UK's pattern list have no time zone guidance; Material 3, Fluent 2, Atlassian and Cloudscape were not read for it.
 
 ## Theme and appearance
 
 **Use when / don't use**
-- [weak] Use when the product ships a dark theme: follow the system by default, and offer Light, Dark and System as a three-way choice ([MDN prefers-color-scheme](https://developer.mozilla.org/en-US/docs/Web/CSS/@media/prefers-color-scheme) reports the system preference; [visual: theming and dark mode](../design/visual.md#theming-and-dark-mode)).
-- [weak] Don't offer a two-way toggle that loses "follow the system" once touched.
+- [contested] **Whether to offer a theme setting at all.** Windows offers Light, Dark and "Use system setting" in a combo box ([Windows app settings](https://learn.microsoft.com/en-us/windows/apps/design/app-settings/guidelines-for-app-settings)), the system preference reported on the web by [MDN prefers-color-scheme](https://developer.mozilla.org/en-US/docs/Web/CSS/@media/prefers-color-scheme); the visual side is [visual: theming and dark mode](../design/visual.md#theming-and-dark-mode). Apple: "Respect people's systemwide settings and avoid including redundant versions of them in your custom settings area", noting that "an app can detect whether people are currently using Dark Mode" ([Apple HIG settings](https://developer.apple.com/design/human-interface-guidelines/settings)). Where one is offered, it follows the system by default.
+- [moderate] Don't offer a two-way toggle that loses following the system once touched. Windows: with a binary switch, "explicitly define whether **Off** means Light or the system preference" ([Windows app settings](https://learn.microsoft.com/en-us/windows/apps/design/app-settings/guidelines-for-app-settings)).
 
 **How**
-- [weak] **Three choices, the current one shown:** a segmented control or radio group in settings; a compact menu in the header of a docs site.
-- [weak] **Apply at once** and remember the choice; a theme change is an instant setting (see *Saving settings*).
+- [weak] **Three choices, the current one shown:** a segmented control or radio group in settings; a compact menu in the header of a docs site. Windows uses a combo box (Windows app settings).
+- [moderate] **Apply at once** and remember the choice; a theme change is an instant setting (see *Saving settings*). Windows applies it while the app runs and, when saved between sessions, says to "load it when the app starts" (Windows app settings).
 - [weak] **No flash of the wrong theme** on load: the remembered choice is applied before the first paint.
 
 **Cases**
@@ -176,6 +181,6 @@ How a product lets people set it up for themselves: how a settings area is struc
 
 **Check**
 - *Script:* could load with each stored choice and assert the root attribute is set before first paint, `color-scheme` matches, and System follows an emulated `prefers-color-scheme`.
-- *Judgement:* Is every screen checked in both themes, not only the home page?
+- *Judgement:* Is every screen checked in both themes, not only the home page? Windows: "Inspect the entire XAML shell, not just the settings card" ([Windows app settings](https://learn.microsoft.com/en-us/windows/apps/design/app-settings/guidelines-for-app-settings)).
 
-**Sources:** MDN as linked; the three-way choice follows from the media query having a system value the person may want to keep.
+**Sources:** MDN, Microsoft's Windows app settings guidelines and Apple HIG settings as linked. Material 3 and Fluent 2 theme guidance render with script and were not read; GOV.UK, Atlassian and Cloudscape say nothing on a theme setting in what was read.
