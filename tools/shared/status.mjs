@@ -20,7 +20,8 @@
  *                                            under the bar as the blocker a whole-stage re-measure waits on
  *   node tools/shared/status.mjs --meets S3 --projects <label,label…> [--root <path>]   S3's first gate: exit 0 only when each
  *                                            project's ledger holds a whole accessibility line (leg `a11y`) for its panel, and
- *                                            for its held-out set where it keeps one; else 1, each lacking one named. No
+ *                                            for its held-out set where it keeps one, the static gates counted on it
+ *                                            (static-gates.mjs withBytes); else 1, each lacking one named. No
  *                                            finding is judged here: the land refuses a gained one (reading-gate.mjs)
  *   bin/status --due                          the reports this session still has to handle before its checkout (reports.mjs
  *                                            due): claimed by it, or routed to its name with no one on it; exit 1 when any
@@ -256,14 +257,16 @@ export function meets(id, projects, panelLedgers, heldLedgers, root = null, { st
 export const underBar = (r) => { const ps = r.rows.filter((row, i) => r.under[i]).map((row) => row[0]);
   return ps.length ? `\nblocked by ${ps.join(', ')}, under the bar: a whole-stage re-measure waits on their fronts (measure.mjs refuses it; one alone, --projects <it>, runs)` : ''; };
 /* S3's first gate, off the ledgers' accessibility lines (`panel`, `held`: ledgers read with `legs: ['a11y']`): what each
-   project lacks, by name, a held-out set where it keeps one (held-out.json) included. → [line], none where all have theirs. */
+   project lacks, by name, a held-out set where it keeps one (held-out.json) included: a line, or on it the static gates,
+   which its `bytes` say it holds (static-gates.mjs withBytes). → [line], none where all have theirs. */
 export function lacksQuality(projects, panel, held, root = null) {
   return projects.flatMap((label) => {
     const at = foundIn(panel, label, root);
     if (at.length !== 1) return [at.length ? `${label}: found under ${at.length} roots (${at.map((p) => p.root).join(', ')}): name one with --root` : `${label}: no rounds ledger`];
     const { home, last } = at[0], keeps = fs.existsSync(path.join(home, 'round-trip', 'held-out.json'));
-    const none = [!last.a11y && 'panel', keeps && !held.find((p) => p.home === home)?.last.a11y && 'held-out set'].filter(Boolean);
-    return none.length ? [`${label}: no accessibility line for its ${none.join(' and ')}`] : [];
+    const sets = [['panel', last.a11y], ...(keeps ? [['held-out set', held.find((p) => p.home === home)?.last.a11y]] : [])];
+    const none = sets.filter(([, x]) => !x).map(([set]) => set), bare = sets.filter(([, x]) => x && !x.bytes).map(([set]) => set);
+    return [none.length && `${label}: no accessibility line for its ${none.join(' and ')}`, bare.length && `${label}: no static gates on the accessibility line of its ${bare.join(' and ')}`].filter(Boolean);
   });
 }
 /* The ledgers of `label` meets reads, under `root` where one is named: more than one is refused there, never picked. */
@@ -403,7 +406,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     const id = opt('--meets'), projects = (opt('--projects') || '').split(',').filter(Boolean);
     if (id === 'S3' && projects.length) {
       const legs = ['a11y'], lacks = lacksQuality(projects, ledgers({ registered: true, legs }), ledgers({ set: 'held-out', registered: true, legs }), opt('--root'));
-      console.log([...lacks, `S3: ${lacks.length ? `not met, ${lacks.length} of ${projects.length} project(s) lack an accessibility line` : 'met, every project named has its accessibility line'}; no finding is judged here`].join('\n'));
+      console.log([...lacks, `S3: ${lacks.length ? `not met, ${new Set(lacks.map((l) => l.split(':')[0])).size} of ${projects.length} project(s) lack an accessibility line or its static gates` : 'met, every project named has its accessibility line, the static gates on it'}; no finding is judged here`].join('\n'));
       process.exit(lacks.length ? 1 : 0);
     }
     if (!MEASURES[id]?.target || !projects.length) { console.error(`status: --meets <${[...Object.keys(MEASURES).filter((k) => MEASURES[k].target), 'S3'].join('|')}> --projects <label,label…>`); process.exit(2); }

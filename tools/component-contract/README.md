@@ -117,6 +117,7 @@ It reads a project's stored specs and, for the code commands, its rendered code,
 | `to-markup.mjs` | writes each component's markup, mapping and stories |
 | `line-box.mjs` | writes Figma's Auto line height as px from the served font's hhea box |
 | `site.mjs` | renders a library with no project code |
+| `static-gates.mjs` | judges a generated component with no browser: CSS rules, icon files, motion, bytes |
 | `served.mjs`, `faces.mjs` | serve that page, checking its text draws in the faces its stylesheets name |
 | `from-code.mjs` | reads a contract back from code |
 | `read-cache.mjs` | keeps the self reading's page answers (`TOOLKIT_READ_CACHE=off` bypasses it) |
