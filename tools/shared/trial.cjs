@@ -541,6 +541,15 @@ function copy(label, { into = null, judged = false, committed = false } = {}) {
       fs.copyFileSync(from, path.join(to, f), fs.constants.COPYFILE_FICLONE);
     }
   }
+  // (a trial builds with the packages its source has installed, linked: git tracks none, and every token build stopped
+  // there (report d9b57725). Never in a judged copy: a frozen root is committed, links and all)
+  if (!judged && !committed) for (const [top, to] of tops) {
+    const listed = git(top, 'ls-files', '-z', '--', 'package.json', '**/package.json');
+    for (const f of (listed.stdout || '').split('\0').filter(Boolean)) {
+      const has = path.join(top, path.dirname(f), 'node_modules'), at = path.join(to, path.dirname(f), 'node_modules');
+      if (fs.existsSync(has) && fs.existsSync(path.dirname(at)) && !fs.existsSync(at)) fs.symlinkSync(real(has), at, 'dir');
+    }
+  }
   const doc = path.join(dest, path.relative(real(src), real(where.doc)));
   if (!fs.existsSync(doc)) throw new Error(`the copy of ${label} holds no context document (${doc}): its home's files are not tracked in any repo, so a copy cannot stand in for it`);
   // (the routing block's repo keys, never another "repo" in the document): each absolute one to its copy

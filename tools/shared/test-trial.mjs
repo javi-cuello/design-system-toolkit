@@ -207,6 +207,19 @@ try {
   { let from = null; try { from = JSON.parse(fs.readFileSync(path.join(root, '.trial-sources.json'), 'utf8')).pc; } catch { /* none written */ }
     ok('copy: the projects root each label was copied from is recorded beside the mark (bin/train ready holds the copy to it)', !!from && from !== root && fs.existsSync(path.join(from, 'pc', 'figma-design-system')), String(from)); }
   const copied = root && fs.readFileSync(path.join(root, 'pc', 'figma-design-system', 'design-system-context.md'), 'utf8');
+  // (its packages, git-ignored in every project: a token build in the copy resolves them, report d9b57725)
+  { const pn = project(tmp, 'pn', { routing: { files: lib } }), pack = (at) => { fs.mkdirSync(path.join(at, 'node_modules', 'some-pack'), { recursive: true }); fs.writeFileSync(path.join(at, 'node_modules', 'some-pack', 'index.js'), 'module.exports = 1;\n'); };
+    fs.mkdirSync(path.join(pn.repo, 'app')); fs.mkdirSync(path.join(pn.repo, 'bare'));
+    fs.writeFileSync(path.join(pn.repo, '.gitignore'), 'node_modules/\n');
+    for (const d of ['', 'app', 'bare']) fs.writeFileSync(path.join(pn.repo, d, 'package.json'), '{}');
+    git(pn.repo, 'add', '.'); git(pn.repo, 'commit', '-qm', 'packages'); pack(pn.repo); pack(path.join(pn.repo, 'app'));
+    const twice = [node([trialCjs, 'copy', 'pn']), node([trialCjs, 'copy', 'pn'])], at = (d) => path.join(root, 'pn', d, 'package.json');
+    const finds = (d) => { try { return createRequire(at(d))('some-pack') === 1; } catch { return false; } };
+    ok('copy: a package its source has installed resolves in the copy, a workspace\'s own too, and a copy taken again leaves the source\'s in place',
+      twice.every((r) => r.status === 0) && finds('') && finds('app') && fs.lstatSync(path.join(root, 'pn', 'node_modules')).isSymbolicLink() && !fs.existsSync(path.join(root, 'pn', 'bare', 'node_modules')) && fs.existsSync(path.join(pn.repo, 'node_modules', 'some-pack', 'index.js')), twice.map(said).join('\n'));
+    const into = path.join(tmp, 'judged-pn');
+    const j = spawnSync(process.execPath, ['-e', `require(${JSON.stringify(trialCjs)}).copy('pn', { into: ${JSON.stringify(into)}, judged: true })`], { cwd: tk, env: { ...process.env, TOOLKIT_PROJECTS_ROOT: tmp }, encoding: 'utf8' });
+    ok('copy: a judged copy holds tracked files alone, no link to packages', j.status === 0 && fs.existsSync(path.join(into, 'pn', 'package.json')) && !fs.existsSync(path.join(into, 'pn', 'node_modules')), said(j)); }
   ok('copy: the project goes under temp/trial/<branch>/, the root to run under is printed', c.status === 0 && root === path.join(tmp, 'temp', 'trial', 'trial-x'), said(c));
   ok('copy: its routed code repo is copied too, and the routing names the copy', fs.existsSync(path.join(root, '_repos', 'pc', 'code', 'design', 'components', 'button', 'figma.json')) && copied.includes(JSON.stringify(path.join(root, '_repos', 'pc', 'code'))), copied);
   ok('copy: a "repo" outside the snapshot-routing block is left as it was', copied.includes('{ "repo": "kept" }'), copied);
