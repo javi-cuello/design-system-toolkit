@@ -90,6 +90,7 @@ node tools/shared/kb-facts.mjs --spec                              # check each 
 | `prop-attr.mjs` | a prop's name as an HTML attribute |
 | `colour.js` | sRGB, contrast ratio and OKLab maths |
 | `web-names.mjs` | the names HTML, ARIA, CSS and each framework keep, and whether a prop's name is one |
+| `code-names.mjs` | the names a generated component function binds, per language, and the name a prop gives way to |
 | `text-units.js` | line height and spacing per font size |
 | `knowledge.mjs` | the knowledge pages for an interface file |
 | `kb-quotes.mjs` | each quote on a knowledge page, checked against the page it cites |

@@ -17,7 +17,7 @@ const litOf = (x) => (x.type === 'node' || x.type === 'event' || x.type === 'val
 
 // (a prop as the function takes it: an event under a name that is not used, a default the design states written)
 // (and one whose name the function cannot bind under another, its caller's name kept: JS.ref)
-const argOf = (x) => { const v = x.type === 'event' ? `_${x.name}` : JS.ref(x.name); return `${v === x.name ? v : `${x.name}: ${v}`}${x.type === 'event' || litOf(x) == null ? '' : ` = ${litOf(x)}`}`; };
+const argOf = (x) => { const v = (x.type === 'event' ? JS.event : JS.ref)(x.name); return `${v === x.name ? v : `${x.name}: ${v}`}${x.type === 'event' || litOf(x) == null ? '' : ` = ${litOf(x)}`}`; };
 // (each attribute a prop is written as, with its values and default, for the header)
 const attrsOf = (own, n) => own.filter((x) => x.attr).map((x) => `${n.attr(x.key)}${x.type === 'enum' ? ` (${x.values.map(str).join(' | ')}, default ${str(x.default)})` : ` ("true" | "false", default "${x.default}")`}`);
 // (an element holding words alone is written on one line)
@@ -91,13 +91,14 @@ export function toReact(c, folder, { naming, library = {}, stylesheet = null, se
   const placed = t.placed.filter((p) => !isSelf(library[p], c));
   const types = enumTypes(name, own, placed.map((p) => pascal(codeName(library[p]))), t.gaps);
   const root = { tag: t.entry ? 'div' : target, attrs: [], children: t.children };
-  const cls = ['className', { code: `cx(${str(t.n.root.slice(1))}, className)` }];
+  // (an argument of the element's own is taken only where no prop has its name: build's `ours`)
+  const mark = str(t.n.root.slice(1)), cls = ['className', t.ours('className') ? { code: `cx(${mark}, className)` } : { code: `cx(${mark})` }], styled = t.entry && t.ours('style'), guarded = t.busy && !t.entry && t.ours('onClick');
   if (t.entry) {
-    root.attrs = [cls, ['style', { code: 'style' }], ...t.hooks];
+    root.attrs = [cls, ...(styled ? [['style', { code: 'style' }]] : []), ...t.hooks];
     root.children.forEach((x) => spreadOnInput(x, ' {...rest}'));
   } else {
     root.spread = ' {...rest}';
-    root.attrs = [...t.own, cls, ...t.hooks, ...(t.busy ? [['onClick', { code: `${t.busy} ? undefined : onClick` }]] : [])];
+    root.attrs = [...t.own, cls, ...t.hooks, ...(guarded ? [['onClick', { code: `${t.busy} ? undefined : onClick` }]] : [])];
   }
   const doc = (x) => {
     const what = x.caller ? (x.caller.part ? `${partName(x.caller.part)}'s accessible name, passed down as its ${x.caller.passes} (figma-standard rule 40).` : 'Its accessible name, the control\'s aria-label (figma-standard rule 40).') : x.type === 'icon' ? 'The icon\'s name.' : x.type === 'node' ? 'What a caller puts here.' : x.busy && x.busy.length ? `${x.busy.map(str).join(' or ')} keeps the control focusable and refuses its action.` : '';
@@ -122,7 +123,7 @@ export function toReact(c, folder, { naming, library = {}, stylesheet = null, se
       `export type ${name}Props = Own & Omit<ComponentPropsWithRef<${str(target)}>, keyof Own>${t.iconOnly ? ` & { 'aria-label': string }` : ''};`,
     ] : [`export type ${name}Props = ComponentPropsWithRef<${str(target)}>${t.iconOnly ? ` & { 'aria-label': string }` : ''};`]),
     '',
-    `export function ${name}({ ${[...own.map(argOf), ...(t.typed ? ['type = "button"'] : []), 'className', ...(t.entry ? ['style'] : []), ...(t.busy && !t.entry ? ['onClick'] : []), '...rest'].join(', ')} }: ${name}Props) {`,
+    `export function ${name}({ ${[...own.map(argOf), ...(t.typed ? ['type = "button"'] : []), ...(t.ours('className') ? ['className'] : []), ...(styled ? ['style'] : []), ...(guarded ? ['onClick'] : []), '...rest'].join(', ')} }: ${name}Props) {`,
     ...(t.titled ? ['  const titleId = useId();'] : []),
     `  return (`,
     jsxOf(root, 2),
@@ -179,7 +180,7 @@ export function toElement(c, folder, { naming, library = {}, settings = HOUSE, s
   const placed = t.placed;
   let host;
   // a busy control is not given its click (React's onClick guard, the same): h() adds no listener for a null
-  const guard = t.control && t.busy ? [['onClick', { code: `(${t.busy}) ? null : onClick` }]] : [];
+  const guard = t.control && t.busy && t.ours('onClick') ? [['onClick', { code: `(${t.busy}) ? null : onClick` }]] : [];
   const lead = t.hooks.filter(([k]) => t.modeNames.has(k)), hooks = t.hooks.filter(([k]) => !t.modeNames.has(k));
   if (t.control) host = { tag, lead, attrs: hooks, spread: '...host', children: [{ tag: t.control, spread: '...rest', attrs: [...t.own, ...guard], children: t.children }] };
   else if (t.entry) {
@@ -273,7 +274,6 @@ export function glyphKeys(c, library = {}) {
    holds the two to one tree), every value through Kirby's esc() for where it lands (skills/kirby-cms, *Security*), a
    slot Kirby's own, and what a caller adds to the control in `attrs` and to the host in `host`, through the scaffold's
    `<prefix>_attrs()`. */
-const PHPVAR = /^[A-Za-z_]\w*$/;
 export const snippetBase = (naming) => String(naming.prefix || '').replace(/-$/, '');
 const phpLit = (v) => (typeof v === 'boolean' || typeof v === 'number' ? String(v) : phpStr(v));
 // (a string or number with no default said: null, PHP's none, unsaidOf's gap; a field's value '', an input's own)
@@ -317,7 +317,6 @@ export function toSnippet(c, folder, { naming, library = {}, settings = HOUSE, s
   const base = snippetBase(naming), tag = t.n.root;
   // a slot is Kirby's ($slots), an event no server's: the rest are the snippet's variables
   const own = t.props.filter((x) => x.type !== 'event' && x.type !== 'node');
-  for (const x of own) if (!PHPVAR.test(x.name)) throw new Error(`${c.component}: ${str(x.name)} is not a name PHP can use`);
   let host;
   if (t.control) host = { tag, attrs: t.hooks, spread: '$hostAttrs', children: [{ tag: t.control, spread: '$restAttrs', attrs: t.own, children: t.children }] };
   else if (t.entry) {
@@ -335,7 +334,7 @@ export function toSnippet(c, folder, { naming, library = {}, settings = HOUSE, s
     ' */',
     // (the accessible name, its caller's (figma-standard rule 40): a caller's own aria-label in $attrs where none is given,
     // taken out of what is spread, so the attribute is written once)
-    ...own.map((x) => `$${x.name} = $${x.name} ?? ${x.caller && !x.caller.part && t.control ? "($attrs['aria-label'] ?? null)" : phpDefault(x)};`),
+    ...own.map((x) => `${PHP.ref(x.name)} = $${x.name} ?? ${x.caller && !x.caller.part && t.control ? "($attrs['aria-label'] ?? null)" : phpDefault(x)};`),
     ...(t.typed ? ["$type = $type ?? 'button';"] : []),
     ...(t.titled ? ["$titleId = 'ds-' . bin2hex(random_bytes(4));"] : []),
     t.control || t.entry ? `$restAttrs = ${base}_attrs(${own.some((x) => x.caller && !x.caller.part) && t.control ? "array_diff_key($attrs ?? [], ['aria-label' => true])" : '$attrs ?? []'});` : `$restAttrs = ${base}_attrs(array_merge($attrs ?? [], $host ?? []));`,

@@ -1,0 +1,67 @@
+/*
+ * The names a generated component function binds, per language, each held here once: the arguments and values it binds
+ * for itself, how it binds a prop's name beside them, and what name a prop gives way to. The writers (to-markup), the
+ * readers (from-code) and the contract editor's warning all ask here, so no two of them settle a name apart.
+ * It runs in a page as in Node (the contract editor imports it).
+ *
+ *   JS.ref('tone')        → 'tone'
+ *   JS.ref('parts')       → 'parts_'      (its caller still says `parts`)
+ *   takenFrom({ name: 'type', type: 'enum' }, ['button'], JS)  → { name: 'type', of: 'HTML', on: 'button' }
+ *
+ * Tested by component-contract/test-to-markup.mjs, which generates a component with a prop of every name in `bound` and
+ * `args` and parses it, and holds every name the generated files bind to these sets.
+ */
+import { clashOf, isElement } from './web-names.mjs';
+
+export const phpStr = (s) => `'${String(s).replace(/[\\']/g, (m) => `\\${m}`)}'`;
+
+// the handlers React and the DOM both know, those a control's own use needs (https://react.dev/reference/react-dom/components/common#common-props):
+// one is the element's own, passed with the rest; another on- name (onPress, onOpenChange, a dialog's onClose) is the
+// component's own event, a gap
+export const HANDLERS = new Set(['onClick', 'onDoubleClick', 'onChange', 'onInput', 'onFocus', 'onBlur', 'onKeyDown', 'onKeyUp', 'onSubmit', 'onMouseEnter', 'onMouseLeave', 'onMouseDown', 'onMouseUp', 'onPointerDown', 'onPointerUp', 'onPointerEnter', 'onPointerLeave', 'onContextMenu', 'onScroll', 'onWheel']);
+
+const parses = (n) => { try { new Function(`"use strict"; return async (${n}) => {};`); return true; } catch { return false; } };
+// a name as the function binds it: one it cannot (`taken`) with an underscore after it. A name that is such a one with
+// underscores already after it takes one more, so no two names are ever bound under one
+const apart = (taken) => (n) => (taken(n.replace(/_+$/, '')) || taken(n) ? `${n}_` : n);
+
+/* `ref`: a prop's name as the function binds it, its caller's name kept. `event`: an event's, bound so it reaches no
+   element and used nowhere. `framework`: the one whose kept names a prop gives way to (web-names.mjs; the web component's
+   markup takes React's, so a prop has one name in both). `own`: the names of the function's own that a prop named by
+   Figma or the contract gives way to. `bound`: every name the generated file binds or reads that no caller says, a prop's
+   bound beside it. `args`: the arguments it takes for its element where no prop has the name. `kept`: the names no caller
+   can pass a prop by. */
+const JS_BOUND = new Set(['rest', 'cx', 'h', 'String', 'Object', 'undefined', 'host', 'parts', 'titleId', 'useId', 'uid', 'dressed', 'placed', 'figma']);
+// (a component's own function and each it places: a capital first, React's rule for one, or `render` and the same)
+const COMPONENT = /^(render)?[A-Z]/;
+const jsName = apart((n) => JS_BOUND.has(n) || COMPONENT.test(n) || !parses(n));
+export const JS = {
+  // (an event is bound with an underscore before it, so a prop that starts with one is bound apart from every event)
+  ref: (n) => (/^\$*_/.test(n) ? `$${n}` : jsName(n)), event: (n) => `_${n}`, str: JSON.stringify, framework: 'react',
+  own: new Set(['host']), bound: JS_BOUND, args: new Set(['type', 'className', 'style', 'onClick']), kept: new Set(),
+};
+const PHP_BOUND = new Set(['restAttrs', 'hostAttrs', 'titleId', '__paragraph']);
+const phpName = apart((n) => PHP_BOUND.has(n));
+export const PHP = {
+  ref: (n) => `$${phpName(n)}`, str: phpStr, php: true, framework: 'kirby',
+  own: new Set(['attrs', 'host', 'restAttrs', 'hostAttrs', 'GLOBALS']), bound: PHP_BOUND, args: new Set(['type']),
+  // (`attrs` and `host` are what a caller adds; PHP assigns neither `$this` nor `$GLOBALS`,
+  // https://www.php.net/manual/en/language.variables.basics.php; `$slot` and `$slots` are Kirby's own,
+  // https://getkirby.com/docs/guide/templates/snippets)
+  kept: new Set(['attrs', 'host', 'this', 'GLOBALS', 'slot', 'slots']),
+};
+/* The language a framework's component is written in: Kirby's a PHP snippet, every other a JavaScript module. */
+export const langOf = (framework) => (framework === PHP.framework ? PHP : JS);
+/* Whether a snippet or a function can take a prop by this name. */
+export const passable = (n, lang) => !lang.kept.has(n) && !(lang.php && !/^[A-Za-z_]\w*$/.test(n));
+
+/* What a prop's name would take from the elements it reaches, from the framework, or from the generated function:
+   { name, of, on }, or null (code-standard rule 9). None for a prop that is that very attribute (a button's own disabled,
+   an input's placeholder and value). An element HTML does not have (a settings' misspelling) takes what every element does. */
+export function takenFrom(x, elements, lang = JS) {
+  if (lang.own.has(x.name)) return { name: x.name, of: 'the generated function', on: elements[0] };
+  if (HANDLERS.has(x.name)) return { name: x.name, of: 'the DOM', on: elements[0] };
+  if ((x.native && x.name === 'disabled') || x.input === x.name || (x.type === 'value' && x.name === 'value')) return null;
+  for (const el of elements) { const hit = clashOf(x.name, isElement(el) || el.includes('-') ? el : 'div', lang.framework, { content: x.type === 'node' }); if (hit) return hit; }
+  return null;
+}

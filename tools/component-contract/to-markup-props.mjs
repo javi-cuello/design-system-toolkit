@@ -7,7 +7,8 @@ import { partsOf, controlOf, boundRoleOf, unsaidSettings, HOUSE, entryOf, disabl
 import { typeOfValue, PARAGRAPH_BREAK } from './rules.mjs';
 import { openForeign, camel, placedOf, partName, swapIn, bareProp, argId, expand, swapsOf, variantDefaults, everyLayer } from './layers.mjs';
 import { IDENT } from '../shared/prop-attr.mjs';
-import { clashOf, optionName, takes } from '../shared/web-names.mjs';
+import { optionName, takes, isElement } from '../shared/web-names.mjs';
+import { JS, PHP, phpStr, HANDLERS, passable, takenFrom } from '../shared/code-names.mjs';
 import { slotPartOf, swapOf, slotParts, sampled, keyOfSwap, heldByKey, unkeyedWhy } from './to-markup-insides.mjs';
 import { snippetBase } from './to-markup-write.mjs';
 // (another library's instance whose insides the contract records is drawn open, its layers this component's own:
@@ -24,19 +25,8 @@ export const FRAMEWORKS = ['react', 'web-components', 'kirby'];
 // the naming each framework's markup is written to: a React root is the native element, a class its hook; a web
 // component is a custom element, its parts by data-part
 export const NAMING = { react: 'class', 'web-components': 'element', kirby: 'element' };
-/* How the tree spells a prop and a literal: JavaScript's, or a PHP snippet's (a variable, a single-quoted string that
-   nothing in it is read in), with the names each one's framework keeps and the ones the
-   generated function binds itself. */
-export const phpStr = (s) => `'${String(s).replace(/[\\']/g, (m) => `\\${m}`)}'`;
-// the names the generated JavaScript binds itself, and whether a prop's name can be one: a prop called one of them, or a
-// word JavaScript keeps (New, Default), has that name to its caller and is bound in the function under another (name_)
-const BOUND = new Set(['rest', 'cx', 'h', 'String', 'undefined']);
-const binds = (n) => { try { new Function(`"use strict"; return async (${n}) => {};`); return true; } catch { return false; } };
-const localOf = (n) => (BOUND.has(n) || !binds(n) ? `${n}_` : n);
-// (`framework`: the one whose kept names a prop gives way to, web-names.mjs; the web component's markup takes React's, so
-// a prop has one name in both. `own`: the names the generated function takes beside its props)
-export const JS = { ref: localOf, str, framework: 'react', own: new Set(['host']) };
-export const PHP = { ref: (n) => `$${n}`, str: phpStr, php: true, framework: 'kirby', own: new Set(['attrs', 'host', 'restAttrs', 'hostAttrs', 'GLOBALS']) };
+/* How the tree spells a prop and a literal, and the names a generated function binds: code-names.mjs, for every reader too. */
+export { JS, PHP, phpStr };
 export const cap = (s) => camel(s).replace(/^./, (x) => x.toUpperCase());
 // a name code can use: a component's, from its words (one that starts with a digit is given a letter)
 export const pascal = (s) => { const p = cap(s); return /^[A-Za-z_$]/.test(p) ? p : `C${p}`; };
@@ -65,7 +55,8 @@ export const iconOnlyOf = (c) => !!controlOf(c) && !titlePartOf(c);
 const partArg = (id) => { const m = /^(.*?)(_\d+)?$/.exec(String(id)); return camel(m[1]) + (m[2] || ''); };
 export function callerNamesOf(c, library = {}, seen = new Set()) {
   if (seen.has(placedFolder(c) || c.component)) return [];
-  const out = iconOnlyOf(c) ? [{ name: 'label', part: null, passes: null }] : [];
+  const words = codeWords(c), out = iconOnlyOf(c) && !words.has('label') ? [{ name: 'label', part: null, passes: null }] : [];
+  // (a name code gave a prop of its own is that prop's, never asked for a second time: unsaidOf's one-name)
   if (!library || !Object.keys(library).length) return out;
   const all = everyLayer(c);
   const inside = (id) => insidePlaced(all, id, library);
@@ -73,7 +64,7 @@ export function callerNamesOf(c, library = {}, seen = new Set()) {
   for (const [id, e] of Object.entries(all)) {
     const m = e && e.kind === 'instance' && !inside(id) ? placedOf(library, e) : null;
     if (!m || isSelf(m, c)) continue;
-    for (const x of callerNamesOf(opened(m, library), library, deeper)) out.push({ name: partArg(id) + x.name[0].toUpperCase() + x.name.slice(1), part: id, passes: x.name });
+    for (const x of callerNamesOf(opened(m, library), library, deeper)) { const name = partArg(id) + x.name[0].toUpperCase() + x.name.slice(1); if (!words.has(name)) out.push({ name, part: id, passes: x.name }); }
   }
   return out;
 }
@@ -327,13 +318,21 @@ const wordsOfProp = (c, p) => {
   const ws = [...new Set(set)];
   return ws.length === 1 && typeof ws[0] === 'string' && !/^\{.+\}$/.test(ws[0]) ? ws[0] : undefined;
 };
-export function unsaidOf(c, library = {}) {
+export function unsaidOf(c, library = {}, lang = JS, settings = HOUSE) {
   // (as build draws it: another library's instance whose insides the contract records drawn open, layers.mjs openForeign)
   c = opened(c, library);
   const out = [...unsaidSettings(c)];
   // (a prop whose id is no name code can use: no argument is written for it (propsOf), so the component draws at its default
   // there; never renamed, as no setting names a prop's code name: its id is its Figma name camel-cased, layers.mjs propIds)
   for (const [key, p] of Object.entries(c.props || {})) if (!IDENT.test(key)) out.push({ at: `props.${key}`, kind: 'unusable-name', why: `${p.figma || key}: its code name, ${str(key)}, is no name code can use (ASCII letters, digits, _ and $, not starting with a digit), so no argument is written for it and the component draws at its default there; no setting names a prop's code name, which is its Figma name camel-cased (layers.mjs propIds): a Figma name starting with a letter gives one; frontend-build's to draw` });
+  // (a prop whose name another has, or no caller can say, argsOf: no argument either, never renamed)
+  const figmaOf = (x) => x.p.figma || x.key;
+  for (const x of argsOf(c, library, lang, settings).left) out.push({ at: `props.${x.key}`, kind: x.by ? 'one-name' : 'unusable-name', why: x.by
+    ? `${figmaOf(x)} and ${figmaOf(x.by)}: both are ${x.name} in code, and one argument answers to one prop: it is ${figmaOf(x.by)}'s${x.by.coded ? ', which code named it' : ''}, and none is written for ${figmaOf(x)}, drawn at its default; rename either in its source`
+    : `${figmaOf(x)}: no caller can pass a ${lang.php ? 'snippet' : 'component'} a prop named ${x.name}, so no argument is written for it and the component draws at its default there; rename it in its source` });
+  if (iconOnlyOf(c) && codeWords(c).has('label')) out.push({ at: 'root', kind: 'one-name', why: 'its accessible name: label is a prop of its own in code, so its caller is not asked for a second one: whether that prop is the name, frontend-build\'s to say' });
+  // (an element the settings name that HTML does not have: its props are named as any element's)
+  for (const el of elementsOf(c)) if (!isElement(el) && !el.includes('-')) out.push({ at: 'root', kind: 'no-element', why: `its element: audit-settings components.elements says <${el}>, which HTML does not have: correct it there` });
   const all = everyLayer(c);
   const held = library && Object.keys(library).length;
   // (an instance inside a held placed one is that component's file's to say, never this one's)
@@ -410,20 +409,16 @@ export const elementsOf = (c) => {
   const control = controlOf(c), entry = entryOf(c);
   return control ? [boundRoleOf(control) ? 'div' : control] : entry ? [entry.element || 'input', 'div'] : [phrasing(c) ? 'span' : 'div'];
 };
-/* What a prop's name would take from the element it reaches, from the framework, or from the generated function (host):
-   { name, of, on }, or null (code-standard rule 9). None for a prop that is that very attribute (a button's own
-   disabled, an input's placeholder and value). */
-export function takenBy(c, x, lang = JS) {
-  if (lang.own.has(x.name)) return { name: x.name, of: 'the generated function', on: elementsOf(c)[0] };
-  if (HANDLERS.has(x.name)) return { name: x.name, of: 'the DOM', on: elementsOf(c)[0] };
-  if ((x.native && x.name === 'disabled') || x.input === x.name || (x.type === 'value' && x.name === 'value')) return null;
-  for (const el of elementsOf(c)) { const hit = clashOf(x.name, el, lang.framework, { content: x.type === 'node' }); if (hit) return hit; }
-  return null;
-}
-// the handlers React and the DOM both know, those a control's own use needs (https://react.dev/reference/react-dom/components/common#common-props):
-// one is the element's own, passed with the rest; another on- name (onPress, onOpenChange, a dialog's onClose) is the
-// component's own event, a gap
-const HANDLERS = new Set(['onClick', 'onDoubleClick', 'onChange', 'onInput', 'onFocus', 'onBlur', 'onKeyDown', 'onKeyUp', 'onSubmit', 'onMouseEnter', 'onMouseLeave', 'onMouseDown', 'onMouseUp', 'onPointerDown', 'onPointerUp', 'onPointerEnter', 'onPointerLeave', 'onContextMenu', 'onScroll', 'onWheel']);
+/* What a prop's name would take from the elements this component's props reach (code-names.mjs takenFrom), or null. */
+export const takenBy = (c, x, lang = JS) => takenFrom(x, elementsOf(c), lang);
+/* Whether the component's names are code's own: read from the library's own code (toolkit-standard §D 27), where code
+   built from the design is read back under the source's names (from-code readFrom). */
+export const namedByCode = (c) => !!c.code && c.code.from === 'code' && !c.code.governed;
+/* The name code itself gave a prop, or null: one read from code is code's own, whatever Figma spells it. A name two props
+   carry, a swap and the boolean that shows it, names neither; a pointer state's is the reading's own marker, `__state`, no
+   name of code's. */
+const codeWord = (c, p) => (namedByCode(c) && p.role !== 'interaction' && typeof p.code === 'string' && IDENT.test(p.code) && Object.values(c.props).filter((q) => q.code === p.code).length === 1 ? p.code : null);
+const codeWords = (c) => new Set(Object.values(c.props || {}).map((p) => codeWord(c, p)).filter(Boolean));
 
 /* Storybook's id for a story: its title and its export, each lower case, a run of what is not a letter or digit one
    hyphen (Storybook's `sanitize`). */
@@ -440,21 +435,22 @@ export const hiddenSwap = (c, p) => !!p && p.type === 'instance' && (p.swaps || 
 /* What the markup knows of each prop: its name in code, how it reaches the element (an attribute the sheet keys on,
    the control's own disabled, a part's text, an input's placeholder, a placed component's prop) and its type. A
    pointer state is the browser's (a pseudo-class), so only the values the product sets (a Loading) are a prop. */
-export function propsOf(c, library = {}, lang = JS, settings = HOUSE) {
+export const propsOf = (c, library = {}, lang = JS, settings = HOUSE) => argsOf(c, library, lang, settings).props;
+/* The same, with each prop no argument is written for because of its name (`left`): { key, p, name, by }, `by` the prop
+   that has the name, or null where the language can take none by it. unsaidOf says each. */
+export function argsOf(c, library = {}, lang = JS, settings = HOUSE) {
   const entry = entryOf(c), dis = disabledKey(c, settings);
   // (on an element with no disabled of its own, a <nav>, it is an attribute the sheet keys on, as a box's is)
   const disables = !!entry || takes(controlOf(c), 'disabled');
   // (code is the source where it is the library's own; code built from the design is read back under the source's names: readFrom)
-  const out = [], own = !!c.code && c.code.from === 'code' && !c.code.governed;
+  const out = [], own = namedByCode(c);
   for (const [key, p] of Object.entries(c.props || {})) {
     // (a prop whose id is no name code can use, `50% height` camel-cased `50Height`, is no argument: never renamed here,
     // which is the project's to rule, and said in the file's gap list, unsaidOf's unusable-name)
     if (!IDENT.test(key)) continue;
     // (each argument named as a reader keys it back, argId: a prop's id is its own name)
-    // (one read from code is code's own, whatever Figma spells it; a name two props carry, a swap and the boolean that
-    // shows it, names neither; a pointer state's is the reading's own marker, `__state`, no name of code's)
-    const word = own && p.role !== 'interaction' && typeof p.code === 'string' && IDENT.test(p.code) && Object.values(c.props).filter((q) => q.code === p.code).length === 1 ? p.code : argId(key);
-    const base = { key, p, name: word, ...(word !== argId(key) && { renamed: argId(key) }) };
+    const said = codeWord(c, p), word = said || argId(key);
+    const base = { key, p, name: word, ...(said && { coded: true }), ...(word !== argId(key) && { renamed: argId(key) }) };
     if (p.role === 'interaction') {
       // (a pointer state the settings give no pseudo-class is the product's to set, as the sheet keys it: to-code
       // condition's attribute, toParity's axis)
@@ -483,7 +479,7 @@ export function propsOf(c, library = {}, lang = JS, settings = HOUSE) {
     // (`sample`: the design holds something in it, which the markup draws while the caller passes nothing)
     else if (p.type === 'slot') { const slots = slotParts(c, key); out.push({ ...base, type: 'node', slot: slotPartOf(c, key), slots, ...(sampled(c, slots) && { sample: true }) }); }
     // an event: a DOM handler (onClick) is the element's own, typed by it and passed with the rest; another is a gap
-    else if (p.type === 'event') { if (!HANDLERS.has(key)) out.push({ ...base, type: 'event' }); }
+    else if (p.type === 'event') { if (!HANDLERS.has(word)) out.push({ ...base, type: 'event' }); }
   }
   // one icon in code where Figma keeps a swap for each size of one part (Icon (16), Icon (20)): the first stays, named
   // without its size, and answers to each one's Figma name; the sheet sizes the icon. Never two swaps that each drive
@@ -511,17 +507,21 @@ export function propsOf(c, library = {}, lang = JS, settings = HOUSE) {
     first.merged = [...(first.merged || [{ key: first.key, p: first.p }]), { key: x.key, p: x.p }];
     out.splice(out.indexOf(x), 1);
   }
-  for (const x of icons.values()) { const bare = x.key.replace(/\d+$/, ''); if (x.figmas && bare && !out.some((y) => y.name === bare)) x.name = bare; }
+  for (const x of icons.values()) { const bare = x.key.replace(/\d+$/, ''); if (x.figmas && !x.coded && bare && !out.some((y) => y.name === bare)) x.name = bare; }
   // one that clashes is <name>Option, for every name alike (code-standard rule 9), but one code
-  // already has, which is never renamed (only a name the generated function itself binds is): its hook stays the attribute the sheet keys on
+  // already has, which is never renamed (one the function binds for itself is bound beside it, JS.ref): its hook stays the attribute the sheet keys on
   const names = new Set(out.map((x) => x.name));
-  for (const x of out) { const clash = takenBy(c, x, lang); if (!clash || (own && !lang.own.has(x.name))) continue; x.renamed = x.name; x.clash = clash; x.name = optionName(x.name, names); names.add(x.name); }
+  for (const x of out) { const clash = takenBy(c, x, lang); if (!clash || own) continue; x.renamed = x.name; x.clash = clash; x.name = optionName(x.name, names); names.add(x.name); }
   // (and off a name its caller gives an accessible name by, callerNamesOf: a Figma Label on an icon-only control is
   // labelOption, never taken for the name)
   const callers = new Set(callerNamesOf(c, library).map((x) => x.name));
   for (const n of callers) names.add(n);
-  for (const x of out) if (callers.has(x.name)) { x.renamed = x.name; x.callerName = true; x.name = optionName(x.name, names); names.add(x.name); }
-  return out;
+  for (const x of out) if (callers.has(x.name) && !x.coded) { x.renamed = x.name; x.callerName = true; x.name = optionName(x.name, names); names.add(x.name); }
+  // (two props under one name: the one code gave it keeps it, else the first; a name the language takes no argument by, none)
+  const left = [], drop = (x, by) => { left.push({ key: x.key, p: x.p, name: x.name, by }); out.splice(out.indexOf(x), 1); };
+  for (const x of [...out]) if (x.type !== 'event' && !passable(x.name, lang)) drop(x, null);
+  for (const x of [...out]) { const same = out.filter((y) => y.name === x.name), keep = same.find((y) => y.coded) || same[0]; if (x !== keep) drop(x, keep); }
+  return { props: out, left };
 }
 /* The props of a placed instance whose value names the component placed straight inside it, in any variant (a wrapper's
    <icon>: Warning, placing Warning): its swaps, which say the glyph it draws. One source for the markup's

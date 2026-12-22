@@ -26,7 +26,7 @@ export function build(c, folder, { naming, library = {}, jsx, lang = JS, setting
   const role = boundRoleOf(controlOf(c)), control = role ? 'div' : controlOf(c);
   const inline = phrasing(c);
   // (what no source states, so nothing is written for it: unsaidOf's, counted by eval)
-  const unsaid = unsaidOf(c, library), gaps = [...new Set(unsaid.map((u) => u.why))];
+  const unsaid = unsaidOf(c, library, lang, settings), gaps = [...new Set(unsaid.map((u) => u.why))];
   // (a refusal the drawing meets, said and counted as unsaidOf's are: one list, the file's and eval's)
   const refuse = (at, kind, why) => { if (!gaps.includes(why)) { gaps.push(why); unsaid.push({ at, kind, why }); } };
   const used = new Set(); // the placed components the markup draws, each imported once
@@ -720,10 +720,17 @@ export function build(c, folder, { naming, library = {}, jsx, lang = JS, setting
   const ariaDisabled = (code) => ['aria-disabled', lang.php ? { code, bool: 'true' } : { code: jsx ? `${code} || undefined` : `(${code}) ? 'true' : null` }];
   // (`type` as a button's kind is a <button>'s alone: an <input>'s is another list, which of it unstated, and an <a>'s or
   // an <ol>'s means something else, https://html.spec.whatwg.org/multipage/indices.html#attributes-3)
-  const typed = control === 'button';
+  // (each argument the function takes for its element is its own where no prop has that name, `ours`: one that has is the
+  // prop's, as code named it, and the element is given what it needs without it)
+  const ours = (name) => !props.some((x) => x.name === name);
+  const typed = control === 'button', takenArg = (name, so) => { if (!ours(name)) gaps.push(`${name}: a prop of its own in code, so its ${control ? `<${control}>` : 'element'}'s ${name} is no argument: ${so}`); };
+  if (typed) takenArg('type', 'written button, so no caller makes it submit');
+  if (jsx) takenArg('className', 'its class is its own alone');
+  if (jsx && entry) takenArg('style', 'none is written');
+  if (!lang.php && busyCode) takenArg('onClick', 'the click it refuses while busy is that prop\'s to refuse');
   if (control === 'input') gaps.push('its input type: the settings name an <input>, not which kind (a checkbox, a radio button, text), so none is written and the browser takes it for text');
   // busy, a submit button is a plain one, so the form it is in is not sent either
-  if (typed) own.push(['type', { code: busyCode ? (lang.php ? `(${busyCode}) ? 'button' : $type` : `${busyCode} ? "button" : type`) : ref('type') }]);
+  if (typed) own.push(['type', !ours('type') ? { lit: 'button' } : { code: busyCode ? (lang.php ? `(${busyCode}) ? 'button' : $type` : `${busyCode} ? "button" : type`) : ref('type') }]);
   const dis = props.find((x) => x.native);
   // (one in its ARIA role, an option outside a select: the role, its checked state aria-selected, disabled or busy
   // aria-disabled, code-standard rules 9 and 62)
@@ -796,6 +803,7 @@ export function build(c, folder, { naming, library = {}, jsx, lang = JS, setting
   // uid, React's useId, PHP's random_bytes), so two on a page never share one; code-standard rule 9)
   const title = role === 'group' && titlePartOf(c), titleHook = title && hook(title.id)[0];
   const titleNode = titleHook && (function find(list) { for (const x of list || []) { const y = x.node || x; if ((y.attrs || []).some(([k, v]) => k === titleHook[0] && v && v.lit === titleHook[1].lit)) return y; const z = find(y.children); if (z) return z; } return null; })(children);
-  if (titleNode) { titleNode.attrs.push(['id', { code: ref('titleId') }]); own.push(['aria-labelledby', { code: ref('titleId') }]); }
-  return { n, props, gaps, unsaid, hooks, own, children, control, typed, entry, busy: busyCode, inline, placed: [...used].sort(), titled: !!titleNode, iconOnly: iconOnlyOf(c) && !nameArg, modeNames: new Set(modes.map(([k]) => k)) };
+  const titleId = lang.php ? '$titleId' : 'titleId';
+  if (titleNode) { titleNode.attrs.push(['id', { code: titleId }]); own.push(['aria-labelledby', { code: titleId }]); }
+  return { n, props, gaps, unsaid, hooks, own, children, control, typed: typed && ours('type'), ours, entry, busy: busyCode, inline, placed: [...used].sort(), titled: !!titleNode, iconOnly: iconOnlyOf(c) && !nameArg, modeNames: new Set(modes.map(([k]) => k)) };
 }

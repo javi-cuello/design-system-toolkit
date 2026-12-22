@@ -9,12 +9,12 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { toReact, toElement, toSnippet, toGallery, toParity, toStories, partsOf, propsOf, filesFor, namingFault, partSelector, storyIdOf, storybookOf, BANNER, DOM, unexposed, swapKeysOf, insideOf, glyphKeys, ringKeys, unsaidOf, unsaidIn, requiredIn, givenOf, swappedIn, keysStated, ORIGINS, originsOf } from './to-markup.mjs';
-import { elementsOf, PHP } from './to-markup-props.mjs';
+import { elementsOf, argsOf, callerNamesOf, PHP, JS } from './to-markup-props.mjs';
 import * as WHEN from './to-markup-when.mjs';
-import { clashSaid } from '../shared/web-names.mjs';
+import { clashSaid, FRAMEWORK_NAMES } from '../shared/web-names.mjs';
 import { siteFiles } from './site.mjs';
 import { autoLined, autoLinedLibrary, autoLines } from './line-box.mjs';
 import { face, wrap } from './fixtures/face.mjs';
@@ -1353,6 +1353,50 @@ ok('a custom element with no hyphen in its name is refused (HTML: a valid custom
   ok('a prop called Parts keeps its name to its caller, beside what a holder sets inside', !wrong(parts) && /\{ parts: parts_ = "x", /.test(el(parts)), wrong(parts));
   const misspelt = it({ type: pick('Type'), title: txt('Title', { sets: ['t'] }) }, { element: 'buton' });
   ok('an element the settings misspell stops nothing: its props are read and it is said by name', (() => { try { return propsOf(misspelt, {}).some((x) => x.name === 'titleOption') && unsaidOf(misspelt).some((u) => u.kind === 'no-element' && /<buton>/.test(u.why)) && /<buton>/.test(re(misspelt)); } catch (e) { return false; } })());
+  // every name the owner says a generated file binds or takes, as a prop code gave and as one Figma gave, in every shape a
+  // component has (a box, a button, a busy one, a text entry, a group named by its title), beside the names one step from it
+  const php = spawnSync('php', ['-v']).status === 0;
+  const TEXTS = { placeholder: 'Placeholder', value: 'Value' };
+  const frame = { root: { kind: 'container' }, t: { kind: 'text', parent: 'root', content: 'x' } };
+  const shapesOf = {
+    box: { el: {}, anatomy: frame }, button: { el: { It: 'button' }, anatomy: frame }, group: { el: { It: 'optgroup' }, anatomy: frame }, icon: { el: { It: 'button' }, anatomy: { root: frame.root } },
+    busy: { el: { It: 'button' }, anatomy: frame, props: { state: { type: 'enum', role: 'interaction', values: ['Rest', 'Loading'], pointer: [], default: 'Rest', figma: 'State' } } },
+    entry: { el: {}, anatomy: { root: frame.root, placeholder: { kind: 'text', parent: 'root', content: 'Search' } }, props: { filled: { type: 'boolean', default: false, figma: 'Filled' }, placeholder: { type: 'string', default: 'Search', figma: 'Placeholder', sets: ['placeholder'] }, value: { type: 'string', default: 'Ada', figma: 'Value', sets: ['value'] } }, variants: [{ when: { filled: true }, add: { value: { kind: 'text', parent: 'root', content: 'Ada' } }, remove: ['placeholder'] }] },
+  };
+  const shapeOf = (sh, props, coded) => { const x = shapesOf[sh]; return PROJECTS.recordSettings({ component: 'It', ...(coded && { code: { from: 'code', governed: false } }), props: { ...props, ...(x.props || {}) }, anatomy: x.anatomy, variants: x.variants || [] }, { ...HOUSE, elements: x.el, textEntry: TEXTS }); };
+  const setOf = (sh) => ({ library: {}, settings: { ...HOUSE, elements: shapesOf[sh].el, textEntry: TEXTS } });
+  const kinds = { enum: { type: 'enum', values: ['a', 'b'], default: 'a' }, string: { type: 'string', default: 'x' }, event: { type: 'event' }, slot: { type: 'slot' } };
+  const FW = FRAMEWORK_NAMES;
+  const names = (lang) => [...new Set([...lang.bound, ...lang.args, ...lang.kept, ...lang.own, ...FW[lang.framework].reserved, 'It', 'renderIt', 'default', '_press', '$x', 'label'])];
+  const bad = [], js = [], phps = [];
+  for (const [lang, L] of [['JavaScript', JS], ['PHP', PHP]]) for (const name of names(L)) for (const sh of Object.keys(shapesOf)) for (const coded of [true, false]) for (const [kind, k] of Object.entries(kinds)) {
+    // (its neighbours: the same name with the underscore an alias takes, before and after)
+    const props = Object.fromEntries([name, `${name}_`, `_${name}`].map((n, i) => [coded ? `p${i}` : n, { ...k, figma: n, ...(coded && { code: n }) }])); props.press = { type: 'event', figma: 'Press' };
+    const c = shapeOf(sh, props, coded), more = setOf(sh), at = `${lang} ${name} ${sh} ${kind} ${coded ? 'code' : 'Figma'}`;
+    try {
+      const kept = argsOf(c, {}, L, more.settings), said = unsaidOf(c, {}, L, more.settings);
+      if (coded && kept.props.some((x) => x.coded && x.name !== x.p.code)) bad.push(`${at}: renamed`);
+      if (kept.left.some((x) => !said.some((u) => u.at === `props.${x.key}`))) bad.push(`${at}: left out unsaid`);
+      if (L === PHP) phps.push([at, toSnippet(c, 'it', { naming: KIRBY, ...more })]);
+      else { js.push([at, toElement(c, 'it', { naming: ELEMENT, ...more })]); const w = signature(toReact(c, 'it', { naming: CLASS, ...more })); if (w) bad.push(`${at}: React ${w}`); }
+    } catch (e) { bad.push(`${at}: ${e.message}`); }
+  }
+  // (all in one file each language, every module a function of its own, so one parser run reads them; a red one is then named)
+  const whole = (src) => `{\n${src.replace(/^import .*$/gm, '').replace(/^export /gm, '')}\n}`;
+  if (node(js.map(([, x]) => whole(x)).join('\n'))) bad.push(...js.map(([at, x]) => [at, node(whole(x))]).filter(([, w]) => w).slice(0, 3).map((x) => x.join(': ')));
+  if (php) { const lint = (x) => { const f = path.join(dir, `p${at++}.php`); fs.writeFileSync(f, x); const r = spawnSync('php', ['-l', f], { encoding: 'utf8' }); return r.status === 0 ? '' : r.stdout; }; if (lint(phps.map(([, x]) => x).join('\n'))) bad.push(...phps.map(([at, x]) => [at, lint(x)]).filter(([, w]) => w).slice(0, 3).map((x) => x.join(': '))); }
+  ok(`a prop of every name a generated file binds, in every shape, is a file its language parses (${js.length} modules and as many React ones, ${phps.length} snippets), one from code never renamed, one left out always said`, js.length > 500 && phps.length > 300 && !bad.length, bad.slice(0, 6).join('\n'));
+  // …and the owner holds every one: what the generated files import, declare or take is in it
+  const loose = [];
+  for (const sh of Object.keys(shapesOf)) {
+    const c = shapeOf(sh, {}, false), more = setOf(sh), asked = callerNamesOf(c, {}).map((x) => x.name), mine = new Set([...propsOf(c, {}, JS, more.settings).map((x) => x.name), ...asked]), files = [toElement(c, 'it', { naming: ELEMENT, ...more }), toReact(c, 'it', { naming: CLASS, ...more })];
+    const taken = files.flatMap((f) => [...[...f.matchAll(/^import \{ (.*?) \}/gm), ...f.matchAll(/^export function \w+\(\{ (.*?) \}/gm)].flatMap((m) => m[1].split(', ').map((x) => x.replace(/^\.\.\.| =.*$/g, ''))), ...[...f.matchAll(/^\s*(?:export )?const (\w+)/gm)].map((m) => m[1]), ...[...f.matchAll(/\b(\w+) = \{\}/g)].map((m) => m[1])]);
+    loose.push(...taken.filter((x) => !JS.bound.has(x) && !JS.args.has(x) && !mine.has(x)).map((x) => `${sh} ${x}`));
+    const own = new Set([...propsOf(c, {}, PHP, more.settings).map((x) => x.name), ...asked]), body = toSnippet(c, 'it', { naming: KIRBY, ...more }).replace(/\/\*[\s\S]*?\*\//g, '');
+    loose.push(...[...body.matchAll(/\$(\w+)/g)].map((m) => m[1]).filter((x) => !PHP.bound.has(x) && !PHP.args.has(x) && !PHP.kept.has(x) && !own.has(x)).map((x) => `${sh} $${x}`));
+  }
+  ok('every name a generated file imports, declares or takes for itself is one the owner holds', !loose.length, [...new Set(loose)].join());
+  fs.rmSync(dir, { recursive: true, force: true });
 }
 
 /* ── a contract written to break it: words that are code, a text entry ── */
