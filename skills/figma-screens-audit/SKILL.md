@@ -5,7 +5,7 @@ description: Audit the screens of a Figma product file against the design system
 
 # Figma Screens Audit
 
-**Version 0.9.22** — history in CHANGELOG.md.
+**Version 0.9.23** — history in CHANGELOG.md.
 
 This skill audits the screens of a product file: the files where designers compose pages from a library, not the library itself. It reports what breaks the link to the system and asks whether each component is used as its description says.
 
@@ -25,7 +25,7 @@ A screen is a visible frame or placed instance at the top of a page, or inside a
 
 - A library holds no screens, so its cover, guides and changelog are never read. A file is a library when a page holds a component or set at its top, or in a section there.
 - In a product file, every page is read but those `exemptPages` names. A component made inside a screen leaves its page a product page.
-- A file that mixes component pages and screen pages is read as a library: split it, or audit its screens from a copy.
+- A file that mixes component pages and screen pages is read as a library: split it, or audit its screens from a copy. The run says so in `asLibrary`.
 
 ## What it checks
 

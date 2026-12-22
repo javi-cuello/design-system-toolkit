@@ -5266,6 +5266,7 @@ const W = (function (/** @type {any} */ FCA) {
 //
 //   pages(exempt)    the pages that hold screens: none in a library (a file with a component page: its other pages
 //                    are its cover and docs), else every page but those `exempt` names (the project's exemptPages)
+//   asLibrary()      why pages() finds none in a file read as a library, naming its first component page; null in any other
 //   hasScreens(ex)   whether any such page holds a screen (the stage's `screens` fact), stopping at the first
 //   covered(sel)     the screens a selection covers, as nodes: a selected screen, the screen a selected layer sits in,
 //                    every screen in a selected section
@@ -5286,10 +5287,17 @@ const W = (function (/** @type {any} */ FCA) {
 // a component page holds a component or set at its top, or in a section there; one made inside a screen does not count
 const holdsComponents = (nodes) => nodes.some((c) => c.type === "COMPONENT" || c.type === "COMPONENT_SET" || (c.type === "SECTION" && holdsComponents(c.children || [])));
 
+const componentPage = () => figma.root.children.find((p) => holdsComponents(p.children)) || null;
+async function asLibrary() {
+  await figma.loadAllPagesAsync();
+  const p = componentPage();
+  return p ? "no screen was read: the file is taken as a library, because its page \"" + p.name + "\" holds components" : null;
+}
+
 async function pages(exempt) {
   await figma.loadAllPagesAsync();
   const all = figma.root.children;
-  if (all.some((p) => holdsComponents(p.children))) return [];
+  if (componentPage()) return [];
   return all.filter((p) => !(exempt || []).includes(p.name) && p.name !== THROWAWAY);
 }
 
@@ -5849,7 +5857,7 @@ async function planOf(screen, verdicts) {
 }
 
 
-return { forget, pages, hasScreens, covered, selected, walk, instancesOf, judgeScreen, planOf, wantOf, resetAs, setPropsBack, loadFonts, read, readValue, setValue, pathOf, at, sweep, unmarked, throwaway };
+return { forget, pages, asLibrary, hasScreens, covered, selected, walk, instancesOf, judgeScreen, planOf, wantOf, resetAs, setPropsBack, loadFonts, read, readValue, setValue, pathOf, at, sweep, unmarked, throwaway };
 
 })(FCA);
 // figma-screens-audit — scripts/screens.js
@@ -6034,19 +6042,20 @@ async function run(exempt, only, sources, go, part) {
   const { walked, failed, swept, stopped } = await W.walk(exempt, only, sources, go);
   // (the file as a whole: one entry for what its screens take from a missing library)
   const libs = part ? null : await missingLibraries(exempt, only, sources, walked), missing = part ? [] : missingRows(libs);
-  const older = W.unmarked();
+  const older = W.unmarked(), library = await W.asLibrary();
   const audited = walked.map(candidatesOf).filter((s) => s.candidates.length);
   if (missing.length) audited.push({ set: "Missing libraries", id: "", page: "", candidates: missing });
-  return { audited, screens: walked.length, names: walked.map((s) => s.screen), pages: new Set(walked.map((s) => s.pageId)).size, ...(part && { pageIds: [...new Set(walked.map((s) => s.pageId))], foreign: foreignOf(walked) }), failed, ...(older && { olderPages: older }), distinct: distinctOf(walked), overrides: stopped ? { stopped } : go ? { judged: true, swept } : { notRun: "the override check writes a throwaway clone of each screen, so it runs only with the person's go for this file" }, libraries: libs ? librariesSaid(libs) : null };
+  return { audited, screens: walked.length, names: walked.map((s) => s.screen), pages: new Set(walked.map((s) => s.pageId)).size, ...(part && { pageIds: [...new Set(walked.map((s) => s.pageId))], foreign: foreignOf(walked) }), failed, ...(older && { olderPages: older }), ...(library && { asLibrary: library }), distinct: distinctOf(walked), overrides: stopped ? { stopped } : go ? { judged: true, swept } : { notRun: "the override check writes a throwaway clone of each screen, so it runs only with the person's go for this file" }, libraries: libs ? librariesSaid(libs) : null };
 }
 
 // what a run says of the libraries it read: one that could not be, and whether components were judged against sources
 const librariesSaid = (libs) => ({ ...(libs.unread && { unread: libs.unread }), components: libs.components !== null });
 // The last call of a run made one screen a call: the file-wide entry for what its screens take from a missing library,
-// from the parts' foreign components, and what the run says of the libraries. → { entry (or null), libraries }
+// from the parts' foreign components, and what the run says of the libraries. → { entry (or null), libraries, asLibrary? }
 async function libraries(exempt, sources, foreign) {
   const libs = await missingLibraries(exempt, null, sources, [], foreign), missing = missingRows(libs);
-  return { entry: missing.length ? { set: "Missing libraries", id: "", page: "", candidates: missing } : null, libraries: librariesSaid(libs) };
+  const library = await W.asLibrary();
+  return { ...(library && { asLibrary: library }), entry: missing.length ? { set: "Missing libraries", id: "", page: "", candidates: missing } : null, libraries: librariesSaid(libs) };
 }
 
 return { ...W, candidatesOf, distinctOf, missingLibraries, missingRows, run, libraries };

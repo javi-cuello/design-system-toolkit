@@ -161,6 +161,7 @@ const cover = page('Cover', [node('FRAME', 'Thumbnail')]);
 const lib = page('❖ Button', [node('SECTION', 'Button', { children: [node('COMPONENT_SET', 'Button')] }), node('FRAME', 'Doc frame')]);
 const flows = page('Flows', [node('FRAME', 'Checkout', { fills: [], children: [node('COMPONENT', 'List item')] }), node('SECTION', 'Onboarding', { children: [node('FRAME', 'Welcome')] })]);
 ok('a library holds no screens: its cover and docs pages are not read', (await load(fakeFigma([cover, lib, page('Changelog', [node('FRAME', 'Notes')])])).pages()).length === 0);
+ok('…and it says which page made it one; a product file says nothing', /page "❖ Button" holds components/.test(await load(fakeFigma([cover, lib, flows])).asLibrary()) && await load(fakeFigma([cover, flows])).asLibrary() === null);
 ok('a library has no screens fact', await load(fakeFigma([cover, lib])).hasScreens() === false);
 const api = load(fakeFigma([cover, flows]));
 ok('in a product file every page is read but an exempt one, a component made inside a screen notwithstanding', (await api.pages(['Cover'])).map((p) => p.name).join() === 'Flows');
@@ -234,6 +235,12 @@ ok('run with no selection walks every screen', (await api2.run(['Archive'], []))
   const parted = await auditBatches({ svc: null, fileKey: 'F', state, exec, say: () => {} });
   const strip = (r) => JSON.stringify({ audited: r.audited, screens: r.screens, names: r.names, pages: r.pages, failed: r.failed, distinct: r.distinct, libraries: r.libraries });
   ok('--file: one screen a call, then one for the libraries, the parts merged equal to one call over the file', calls.length === 4 && calls.every((ms) => ms <= 100000) && strip(parted) === strip(whole), strip(parted) + ' | ' + strip(whole));
+  {
+    // (report 26562d0e: a file of screens with one component page came back clean, no screen read and nothing said)
+    const mixed = { ...fig, root: { children: [...fig.root.children, link({ type: 'PAGE', name: 'Parts', id: 'PP', children: [n2('COMPONENT', 'Chip')] }, null)] } }, told = [];
+    const one = await new AF('figma', sessionScript())(mixed), file = await auditBatches({ svc: null, fileKey: 'F', state: tmpState(), exec: async (svc, key, code) => new AF('figma', code)(mixed), say: (m) => told.push(m) });
+    ok('a file of screens with a component page says that no screen was read, in one call and by --file; one without says nothing', one.screens === 0 && /page "Parts"/.test(one.asLibrary) && file.asLibrary === one.asLibrary && told.includes(one.asLibrary) && !('asLibrary' in whole) && !('asLibrary' in parted), JSON.stringify([one.asLibrary, file.asLibrary, told]));
+  }
   // (screens.js read once a run: a file edited mid-run never mixes versions across its calls)
   const readFile = fs.readFileSync; let reads = 0;
   fs.readFileSync = function (f, ...a) { if (String(f).endsWith('screens.js')) reads++; return readFile.call(this, f, ...a); };

@@ -930,6 +930,11 @@ for (const refuse of [false, true]) {
   const prev = globalThis.figma; globalThis.figma = fig;
   try {
     const dry = await new AF('figma', repairScript({ exempt: ['Cover'] }))(fig);
+    // (report 26562d0e: one component page makes the file a library, and a run that repaired nothing said nothing)
+    const parts = { type: 'PAGE', name: 'Parts', id: 'PP', children: [{ type: 'COMPONENT', name: 'Chip', id: 'PC', children: [] }] }, kids = fig.root.children;
+    fig.root.children = [...kids, parts];
+    const mixed = await new AF('figma', repairScript({ exempt: ['Cover'] }))(fig); fig.root.children = kids;
+    ok('a file read as a library: no screen repaired, and the run says why; any other says nothing', !mixed.rows.length && /page "Parts"/.test(mixed.asLibrary) && !('asLibrary' in dry), JSON.stringify(mixed));
     ok('the session\'s dry run judges every screen and counts the same revert on copied screens once', dry.rows.length === 2 && dry.distinct.counts.reverted === 1 && dry.distinct.reverted[0].instances === 2 && !a.card.resets, JSON.stringify(dry.distinct));
     a.card.refuseSet = true; a.screen.cloneHook = (c) => { delete c.children[0].refuseSet; };
     const approved = Object.fromEntries(dry.rows.map((r) => [r.id, { hash: r.hash, judged: r.judged }]));

@@ -38,11 +38,11 @@ export function repairScript({ exempt = houseExempt(), selection = false, write 
       : 'const ids = []; for (const page of await W.pages(exempt)) for (const s of FCA.screensIn(page.children)) ids.push(s.id);',
     // (a write holds each screen to the plan of the dry run the go was given on, by its hash)
     `const approved = ${JSON.stringify(only && approved ? Object.fromEntries(only.filter((id) => approved[id]).map((id) => [id, approved[id]])) : approved || {})};`,
-    'const swept = await W.sweep(), rows = [];',
+    'const swept = await W.sweep(), rows = [], asLibrary = ids.length ? null : await W.asLibrary();',
     'figma.skipInvisibleInstanceChildren = false;',
     // (each screen judged, then, on the go, repaired; the first one's clone held to its lists; a stop ends the run)
     `for (const id of ids) { const s = await figma.getNodeByIdAsync(id); if (!s) { rows.push({ id, left: 'no longer in the file' }); continue; } let r; try { r = await R.repairScreen(s, { write: ${write ? 'true' : 'false'}, ...(approved[id] && { hash: approved[id].hash, judged: approved[id].judged }) }); } catch (e) { r = { screen: s.name, id, error: String((e && e.message) || e), ...(e && e.stop && { stop: true }) }; } rows.push(r); if (r.stop) break; }`,
-    `return { write: ${write ? 'true' : 'false'}, swept, distinct: R.distinct(rows), rows, ...(rows.some((r) => r.stop) && { stopped: rows.find((r) => r.stop).error }) };`,
+    `return { write: ${write ? 'true' : 'false'}, swept, ...(asLibrary && { asLibrary }), distinct: R.distinct(rows), rows, ...(rows.some((r) => r.stop) && { stopped: rows.find((r) => r.stop).error }) };`,
   ].join('\n');
 }
 

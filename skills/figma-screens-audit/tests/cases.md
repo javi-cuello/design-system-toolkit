@@ -33,7 +33,7 @@ Runs: node tests/test-screens.mjs — "a usage row carries the count, the varian
 
 Fixture: a library (a Cover page, a component page whose set sits in a section, a Changelog page); a product file (a Cover page, a page with a screen holding a component made in place, and a section holding another frame); one screen that throws when walked.
 Assert:
-- The library has no screen pages and no `screens` fact, its cover and changelog included.
+- The library has no screen pages and no `screens` fact, its cover and changelog included. A run on it says no screen was read, naming the page that holds components.
 - In the product file every page but Cover is read; the component made in a screen leaves its page a product page.
 - Both screens are walked; a screen that throws is named in `failed`, and the rest are still walked.
 

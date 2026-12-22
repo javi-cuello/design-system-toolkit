@@ -23,8 +23,9 @@
 //                clone of each screen (a page it removes, and sweeps if a run stopped). Without it, the check does not
 //                run and the result says so.
 //
-// The script returns { audited, screens, names, pages, failed, scope }: audited is one entry per screen with
-// candidates, in the audit's shape ({ set, id, page, candidates }); scope says whether a selection scoped it.
+// The script returns { audited, screens, names, pages, failed, scope, asLibrary? }: audited is one entry per screen with
+// candidates, in the audit's shape ({ set, id, page, candidates }); scope says whether a selection scoped it,
+// and asLibrary why no screen was read in a file that holds a component page.
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -105,6 +106,8 @@ export async function auditBatches({ svc, fileKey, state, exempt = houseExempt()
   const lib = await run(svc, fileKey, librariesScript({ exempt, sources, foreign: merged.foreign, source }), 100000);
   if (lib.entry) merged.audited.push(lib.entry);
   merged.libraries = lib.libraries;
+  // (nothing read is said, or a file of screens with one component page looks clean)
+  if (lib.asLibrary) { merged.asLibrary = lib.asLibrary; say(lib.asLibrary); }
   fs.rmSync(kept, { force: true });
   return merged;
 }

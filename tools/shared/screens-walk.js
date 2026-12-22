@@ -7,6 +7,7 @@
 //
 //   pages(exempt)    the pages that hold screens: none in a library (a file with a component page: its other pages
 //                    are its cover and docs), else every page but those `exempt` names (the project's exemptPages)
+//   asLibrary()      why pages() finds none in a file read as a library, naming its first component page; null in any other
 //   hasScreens(ex)   whether any such page holds a screen (the stage's `screens` fact), stopping at the first
 //   covered(sel)     the screens a selection covers, as nodes: a selected screen, the screen a selected layer sits in,
 //                    every screen in a selected section
@@ -27,10 +28,17 @@
 // a component page holds a component or set at its top, or in a section there; one made inside a screen does not count
 const holdsComponents = (nodes) => nodes.some((c) => c.type === "COMPONENT" || c.type === "COMPONENT_SET" || (c.type === "SECTION" && holdsComponents(c.children || [])));
 
+const componentPage = () => figma.root.children.find((p) => holdsComponents(p.children)) || null;
+async function asLibrary() {
+  await figma.loadAllPagesAsync();
+  const p = componentPage();
+  return p ? "no screen was read: the file is taken as a library, because its page \"" + p.name + "\" holds components" : null;
+}
+
 async function pages(exempt) {
   await figma.loadAllPagesAsync();
   const all = figma.root.children;
-  if (all.some((p) => holdsComponents(p.children))) return [];
+  if (componentPage()) return [];
   return all.filter((p) => !(exempt || []).includes(p.name) && p.name !== THROWAWAY);
 }
 
@@ -590,4 +598,4 @@ async function planOf(screen, verdicts) {
 }
 
 
-return { forget, pages, hasScreens, covered, selected, walk, instancesOf, judgeScreen, planOf, wantOf, resetAs, setPropsBack, loadFonts, read, readValue, setValue, pathOf, at, sweep, unmarked, throwaway };
+return { forget, pages, asLibrary, hasScreens, covered, selected, walk, instancesOf, judgeScreen, planOf, wantOf, resetAs, setPropsBack, loadFonts, read, readValue, setValue, pathOf, at, sweep, unmarked, throwaway };
