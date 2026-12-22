@@ -347,10 +347,11 @@ async function sync(body) {
     fs.writeFileSync(was, JSON.stringify(reading ? reading.contract : base));
     // (the patch may keep its parts in the library through the cloud: cleared here when it and its verify end, §D 29)
     // (the marker given to these two runs alone, never the server's shared environment: a request beside it keeps its own)
+    // (the update alone is told the person confirmed it, in the page's dialog: draw-target.mjs patchRefusal)
     const clears = { ...process.env, TOOLKIT_CLEARS_KEPT: 'contract-editor' };
     let r, v;
     try {
-      r = await run([path.join(CONTRACT, 'to-figma.mjs'), file, '--patch', id, '--base', was, '--project', label, '--into', libKey], clears);
+      r = await run([path.join(CONTRACT, 'to-figma.mjs'), file, '--patch', id, '--base', was, '--project', label, '--into', libKey], { ...clears, TOOLKIT_LIBRARY_UPDATE: 'contract-editor' });
       v = r.ok ? await run([path.join(CONTRACT, 'to-figma.mjs'), file, '--verify', '--patch', id, '--project', label, '--into', libKey], clears) : null;
     } finally {
       // (the route the drawing went by, as its one owner says it: report 4067e459; an unreadable setting is no cloud run)

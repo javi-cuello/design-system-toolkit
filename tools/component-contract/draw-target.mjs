@@ -69,6 +69,14 @@ export function drawRefusal(label, into) {
   return why ? `${label}: ${why}` : null;
 }
 
+/* Why a component of `into` is not updated in place (to-figma.mjs --patch), or null: the project's own library only as
+   the contract editor's confirmed update, with the contract it was made from (`base`), else the scratch file.
+   TOOLKIT_LIBRARY_UPDATE is set by serve.mjs alone, on the update the person confirmed. */
+export function patchRefusal(label, into, { base = null, env = process.env } = {}) {
+  if (into !== libraryOf(label).libKey) return drawRefusal(label, into);
+  return base && env.TOOLKIT_LIBRARY_UPDATE === 'contract-editor' ? null : `${label}: ${into} is its library, updated only from the contract editor: open the component there, Edit as draft, then Figma, Update the library component`;
+}
+
 /* Why the file `into` is not written, by what Figma says it is: a branch, of a library or of any other file, or a file
    that cannot be read. Null for a file of its own. Asked after the gates above, which need no call. Without
    `branch_data` a branch answers as any file does (figma-fact:rest-branch-names-its-main-file). A library no project

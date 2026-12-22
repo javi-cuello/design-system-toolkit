@@ -128,7 +128,7 @@ try {
   const tools = join(dir, 'tools'), LOG = join(dir, 'asked.jsonl');
   mkdirSync(tools);
   writeFileSync(join(tools, 'to-figma.mjs'), `import fs from 'node:fs'; const a = process.argv.slice(2);
-fs.appendFileSync(${JSON.stringify(LOG)}, JSON.stringify({ tool: 'to-figma', args: a.slice(1), contract: JSON.parse(fs.readFileSync(a[0], 'utf8')) }) + '\\n'); console.log('drew ' + a.slice(1).join(' '));`);
+fs.appendFileSync(${JSON.stringify(LOG)}, JSON.stringify({ tool: 'to-figma', args: a.slice(1), update: process.env.TOOLKIT_LIBRARY_UPDATE, contract: JSON.parse(fs.readFileSync(a[0], 'utf8')) }) + '\\n'); console.log('drew ' + a.slice(1).join(' '));`);
   writeFileSync(join(tools, 'from-code.mjs'), `import fs from 'node:fs'; import path from 'node:path'; import { createRequire } from 'node:module';
 const a = process.argv.slice(2), where = createRequire(import.meta.url)(${JSON.stringify(fileURLToPath(new URL('../snapshot/projects.cjs', import.meta.url)))}).layout(null, a[1]);
 fs.appendFileSync(${JSON.stringify(LOG)}, JSON.stringify({ tool: 'from-code', args: a }) + '\\n'); fs.mkdirSync(path.join(where.parity, 'from-code'), { recursive: true });
@@ -190,6 +190,7 @@ fs.writeFileSync(path.join(where.parity, 'from-code', a[2] + '.json'), JSON.stri
     const [patch, verify] = asked().slice(before);
     ok('Update the library component patches the node the snapshot names, held to the base, then verifies; the draft is saved as the official contract',
       patched.ok && patched.saved === true && patch.args.join(' ').startsWith('--patch 1:1 --base ') && patch.args.slice(-4).join(' ') === '--project acme --into KEYA' && verify.args.includes('--verify') && patch.contract.props.size.default === 'sm' && official(KEY).props.size.default === 'sm');
+    ok('the library update alone is told the person confirmed it: not its read back, nor Push as new', patch.update === 'contract-editor' && verify.update === undefined && drew.update === undefined);
     const askedBefore = asked().length;
     const late = await sync({ action: 'patch-figma', contract: edited, base: { ...base, props: { size: { type: 'enum', values: ['sm', 'md'], default: 'md' } } } });
     group = 'concurrent-draft-library';

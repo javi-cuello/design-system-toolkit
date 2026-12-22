@@ -99,8 +99,8 @@ globalThis.fetch = (u) => { const m = /\\/files\\/(\\w+)\\?depth=1&branch_data=t
 syncBuiltinESMExports();
 `);
   // (the cloud route: --projects … --draw takes the measuring slot only on the bridge's)
-  const run = (args, root = projects, tool = EVAL) => {
-    const r = spawnSync(process.execPath, ['--import', stop, tool, ...args], { encoding: 'utf8', timeout: 60000, env: { ...process.env, TOOLKIT_PROJECTS_ROOT: root, TOOLKIT_ROUND_TRIP_ROOTS: path.join(R, 'roots'), TOOLKIT_DRAW_ROUTE: 'cloud', FIGMA_TOKEN: 'none' } });
+  const run = (args, root = projects, tool = EVAL, env = {}) => {
+    const r = spawnSync(process.execPath, ['--import', stop, tool, ...args], { encoding: 'utf8', timeout: 60000, env: { ...process.env, TOOLKIT_PROJECTS_ROOT: root, TOOLKIT_ROUND_TRIP_ROOTS: path.join(R, 'roots'), TOOLKIT_DRAW_ROUTE: 'cloud', FIGMA_TOKEN: 'none', ...env } });
     return { status: r.status, said: r.stdout + r.stderr };
   };
   const refused = (r, re) => { assert.equal(r.status, 2, r.said); assert.match(r.said, re); assert.doesNotMatch(r.said, /STARTED|no such component/); };
@@ -150,13 +150,25 @@ syncBuiltinESMExports();
 
   const report = path.join(R, 'contract.json');
   fs.writeFileSync(report, JSON.stringify({ contract: 1, component: 'Rule', props: {}, anatomy: { root: { kind: 'container', layout: {} } } }));
-  const direct = (into, more = [], label = 'good') => run([report, '--run', '--project', label, '--into', into, ...more], projects, TO_FIGMA);
+  const direct = (into, more = [], label = 'good', env = {}) => run([report, '--run', '--project', label, '--into', into, ...more], projects, TO_FIGMA, env);
   ok('to-figma --run refuses a component anywhere but the scratch file, with nothing started', () => {
     refused(direct('GOODLIB'), /refused: good: GOODLIB is not its scratch file/);
     refused(direct('UNKNOWN'), /refused: good: UNKNOWN is not its scratch file/);
     refused(direct('INLIB', [], 'inplace'), /refused: inplace: .*the project's own library/);
   });
-  ok('control: to-figma --run into the scratch file goes on, and so does --patch, the library\'s confirmed update', () => { for (const r of [direct('GOODSCRATCH'), direct('GOODLIB', ['--patch', '1:2'])]) assert.doesNotMatch(r.said, /not its scratch file|draw\.scratch/); });
+  // (a read past the gate: the project's stored tokens, which these made-up projects have none of yet)
+  const PAST = /ENOENT.*\/snapshot\/tokens\.json/, confirmed = { TOOLKIT_LIBRARY_UPDATE: 'contract-editor' };
+  ok('control: to-figma --run into the scratch file goes on past the gate, to the project\'s tokens', () => assert.match(direct('GOODSCRATCH').said, PAST));
+  ok('to-figma --patch refuses the library without the editor\'s confirmation or without its base, and any other file, with nothing started', () => {
+    refused(direct('GOODLIB', ['--patch', '1:2', '--base', report]), /refused: good: GOODLIB is its library.*contract editor/);
+    refused(direct('GOODLIB', ['--patch', '1:2'], 'good', confirmed), /refused: good: GOODLIB is its library.*contract editor/);
+    refused(direct('OTHERLIB', ['--patch', '1:2', '--base', report], 'good', confirmed), /refused: good: OTHERLIB is not its scratch file/);
+    refused(direct('INLIB', ['--patch', '1:2', '--base', report], 'inplace'), /refused: inplace: INLIB is its library.*contract editor/);
+    refused(direct('ABRANCH', ['--patch', '1:2'], 'branched'), /ABRANCH is a branch of OTHERLIB/);
+  });
+  ok('control: to-figma --patch goes on past the gate into the scratch file, and into the library as the editor asks it; its --verify only reads', () => {
+    for (const r of [direct('GOODSCRATCH', ['--patch', '1:2']), direct('GOODLIB', ['--patch', '1:2', '--base', report], 'good', { ...confirmed, TOOLKIT_CLEARS_KEPT: 'contract-editor' }), run([report, '--verify', '--patch', '1:2', '--project', 'good', '--into', 'GOODLIB'], projects, TO_FIGMA, { TOOLKIT_CLEARS_KEPT: 'contract-editor' })]) assert.match(r.said, PAST);
+  });
   ok('to-figma --run refuses a branch, for a component and for a screen, with nothing started', () => {
     refused(direct('ABRANCH', [], 'branched'), /refused: branched: ABRANCH is a branch of OTHERLIB/);
     refused(direct('ABRANCH', ['--screen', '1:2']), /refused: good: ABRANCH is a branch of OTHERLIB/);

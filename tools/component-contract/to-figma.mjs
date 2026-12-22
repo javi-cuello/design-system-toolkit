@@ -50,7 +50,7 @@ import { createHash } from 'node:crypto';
 import { gzipSync, gunzipSync } from 'node:zlib';
 import { sharedOf } from '../tokens/names.mjs';
 import { NS as DATA_NS, LAPSE } from './cloud-draw.mjs';
-import { drawRefusal, targetFileRefusal, registeredFiles, registeredRefusal } from './draw-target.mjs';
+import { drawRefusal, patchRefusal, targetFileRefusal, registeredFiles, registeredRefusal } from './draw-target.mjs';
 import { lookupFigma, unreadVars, lookupOverRest } from './rest-lookup.mjs';
 import { COLOUR_FUNCTION } from '../shared/colour.js';
 
@@ -5975,15 +5975,17 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   const TOOLKIT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
   const where = contractRouter.layout(null, label);
   if (where.error) { console.error(where.error); process.exit(2); }
+  const { libraryOf } = await import('../parity/project.mjs');
   if (screenAt) { const no = screenTargetRefusal(where, label, into, { inPlace: inPlaceAsked }); if (no) { console.error(`refused: ${no}`); process.exit(2); } }
-  // (a component drawn new, the scratch file's alone; --patch is the editor's confirmed update of the library)
-  if (run && !screenAt && !target) { const no = drawRefusal(label, into); if (no) { console.error(`refused: ${no}`); process.exit(2); } }
+  // (a component drawn new, the scratch file's alone; one updated in place, there or as the editor's confirmed update)
+  if (run && (target || !screenAt)) { const no = target ? patchRefusal(label, into, { base: baseFile }) : drawRefusal(label, into); if (no) { console.error(`refused: ${no}`); process.exit(2); } }
   // (the source library is never drawn in; and a screen drawn in place only through eval.mjs --screens, which saves a
   // version of the file first: drawn here it would overwrite with nothing to go back to)
   if (sourceLib && sourceLib === into) { console.error('refused: --library names the file the screen would be drawn into: the source library is never drawn in'); process.exit(2); }
   if (screenAt && inPlaceAsked && !process.env.TOOLKIT_SCREEN_VERSION_SAVED) { console.error('refused: --in-place draws over the file\'s own screen; run it through eval.mjs --screens --in-place, which saves a version first'); process.exit(2); }
   // (what Figma says the file is, once a run, before a service starts or anything is written)
-  if (run && !target) { const no = await targetFileRefusal(into, { token: req('../snapshot/version.cjs').tokenFor(where.repo, {}) }); if (no) { console.error(`refused: ${label}: ${no}`); process.exit(2); } }
+  // (an update of the library is let by above only as the person confirmed it: the file is the project's own, stated)
+  if (run && !(target && into === libraryOf(label).libKey)) { const no = await targetFileRefusal(into, { token: req('../snapshot/version.cjs').tokenFor(where.repo, {}) }); if (no) { console.error(`refused: ${label}: ${no}`); process.exit(2); } }
   // (the key of the contract a read-back is held to, read before anything is asked of Figma)
   let lent; if (check && libraryFile && !target) try { lent = (JSON.parse(fs.readFileSync(libraryFile, 'utf8')).figma || {}).key; } catch (e) { console.error(`refused: --library ${libraryFile} cannot be read (${e.message})`); process.exit(2); }
   // an entry's published key, as its stored figma.json has it (entryOf)
@@ -6008,7 +6010,6 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   const LONG = 'a drawing runs whole in one call (drawRun, up to 540 s), and the library lookup in one (lookIn, 180 s)';
   const exec = cloud ? async (code, fileKey, timeout) => (await cloudFor(fileKey))(code, timeout) : (code, fileKey, timeout) => figmaExec(svc, fileKey, code, timeout, { long: LONG });
   // the library the drawing takes its components, styles and variables from, as every tool chooses it (libraryOf)
-  const { libraryOf } = await import('../parity/project.mjs');
   const settings = drawSettings(libraryOf(label)); if (sourceLib) settings.libKey = sourceLib; const { libKey } = settings;
   // (a run that would keep its parts in a project's own registered file, through the cloud or a lend, runs only under a
   // caller that clears them when it ends: eval.mjs and the contract editor say so in TOOLKIT_CLEARS_KEPT, §D 29)
