@@ -443,23 +443,27 @@ test('a gate that throws, or will not load, is told to the session, not swallowe
 test('the loop runs end to end: plan, edit, review, close, push', (t) => {
   const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'test-loop-')));
   t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
+  // the work is done in a clone running these hooks, whose change is this test's own: a review's answer cites a line of it
+  const repo = path.join(tmp, 'toolkit');
+  spawnSync('git', ['clone', '-q', '--shared', TOOLKIT, repo]);
+  fs.cpSync(HERE, path.join(repo, 'tools/claude-hooks'), { recursive: true });
   const env = { ...process.env, TMPDIR: tmp, TOOLKIT_STATE_DIR: tmp, TOOLKIT_VALIDATE: 'off', TOOLKIT_RULES: 'off' };
   delete env.TOOLKIT_GATES; delete env.TOOLKIT_EVAL_COPY;
-  const hook = (m, pl) => spawnSync('node', [path.join(HERE, 'hooks.mjs'), m], { input: JSON.stringify(pl), encoding: 'utf8', env });
+  const hook = (m, pl) => spawnSync('node', [path.join(repo, 'tools/claude-hooks/hooks.mjs'), m], { input: JSON.stringify(pl), encoding: 'utf8', env });
   const session_id = `test-loop-${process.pid}-${Date.now()}`;
   const transcript_path = path.join(tmp, `${session_id}.jsonl`);
   const old = (rec) => ({ ...rec, timestamp: '2020-01-01T00:00:00.000Z' });
-  const call = (name, input, id) => ({ type: 'assistant', cwd: TOOLKIT, message: { content: [{ type: 'tool_use', id, name, input }] } });
+  const call = (name, input, id) => ({ type: 'assistant', cwd: repo, message: { content: [{ type: 'tool_use', id, name, input }] } });
   const result = (id, content = 'x') => ({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: id, content }] } });
   const add = (...recs) => fs.appendFileSync(transcript_path, recs.map((r) => JSON.stringify(r)).join('\n') + '\n');
-  const big = { file_path: path.join(TOOLKIT, 'loop-e2e.mjs'), old_string: 'a', new_string: Array(200).fill('b').join('\n') };
+  const big = { file_path: path.join(repo, 'loop-e2e.mjs'), old_string: 'a', new_string: Array(200).fill('b').join('\n') };
   const denied = (out) => (JSON.parse(out.stdout || '{}').hookSpecificOutput || {}).permissionDecision === 'deny';
   const blocked = (out) => JSON.parse(out.stdout || '{}').decision === 'block' ? JSON.parse(out.stdout).reason : null;
 
   // the work opens with the repo's check, run and read, and the user's ask
   add(old(call('Bash', { command: 'bin/check' }, 'c1')), old(result('c1', 'skills ok\ngreen')), { type: 'user', origin: { kind: 'human' }, message: { content: 'build it' } });
   // 1. the edit that makes it full-size, with no plan: refused
-  const pre = { session_id, transcript_path, cwd: TOOLKIT, tool_name: 'Edit', tool_input: big, tool_use_id: 'e0' };
+  const pre = { session_id, transcript_path, cwd: repo, tool_name: 'Edit', tool_input: big, tool_use_id: 'e0' };
   // Claude Code writes the call before its PreToolUse hook runs, and a refused one comes back as an error
   add(call('Edit', big, 'e0'));
   let out = hook('edit', pre);
@@ -471,19 +475,22 @@ test('the loop runs end to end: plan, edit, review, close, push', (t) => {
   add(call('Edit', big, 'e1'));
   out = hook('edit', { ...pre, tool_use_id: 'e1' });
   assert.ok(!denied(out) && !/failed/.test(out.stdout), `a planned edit goes through: ${out.stdout}`);
+  fs.writeFileSync(big.file_path, big.new_string);
+  const git = (...a) => assert.equal(spawnSync('git', ['-C', repo, '-c', 'user.name=t', '-c', 'user.email=t@example.com', ...a]).status, 0);
+  git('add', '-A'); git('commit', '-qm', 'the work');
   add(result('e1'));
   // 3. the turn ends unreviewed without a review demand (one review per batch, 2026-12-03); the push is held
-  assert.equal(blocked(hook('stop', { session_id, transcript_path, cwd: TOOLKIT, last_assistant_message: 'Done.\nOpen: the review, waits on the push gate' })), null);
-  const push = { session_id, transcript_path, cwd: TOOLKIT, tool_name: 'Bash', tool_input: { command: 'git push' } };
+  assert.equal(blocked(hook('stop', { session_id, transcript_path, cwd: repo, last_assistant_message: 'Done.\nOpen: the review, waits on the push gate' })), null);
+  const push = { session_id, transcript_path, cwd: repo, tool_name: 'Bash', tool_input: { command: 'git push' } };
   assert.ok(denied(hook('edit', push)), 'unreviewed full-size work is not pushed');
   // 4. a fresh read-only reviewer reports: the close's lines are owed
-  add(call('Agent', { description: 'Review the change', prompt: 'Review this diff', subagent_type: 'Explore' }, 'r1'), result('r1', 'No High findings.\nClass: none, bin/check:1\nReplaced: nothing, bin/check:1'));
-  assert.match(blocked(hook('stop', { session_id, transcript_path, cwd: TOOLKIT, last_assistant_message: 'Done.' })) || '', /^Reviewed full-size work ends/);
+  add(call('Agent', { description: 'Review the change', prompt: 'Review this diff', subagent_type: 'Explore' }, 'r1'), result('r1', 'No High findings.\nClass: none, loop-e2e.mjs:1\nReplaced: nothing — no script does this job'));
+  assert.match(blocked(hook('stop', { session_id, transcript_path, cwd: repo, last_assistant_message: 'Done.' })) || '', /^Reviewed full-size work ends/);
   // 5. the plan measured again and marked done (a plan not done stays open for the next piece), the close said: the turn ends, and the push goes
   const planFile = path.join(tmp, `toolkit-plan-${session_id}.md`);
   fs.writeFileSync(planFile, 'Status: done\n' + fs.readFileSync(planFile, 'utf8').replace('3 of 9 differ\n', '3 of 9 differ\nafter: node eval.mjs — 0 of 9 differ\n').replace('## Goal\nx', '## Goal\nx\noutcome: land'));
   const close = 'Done.\nMeasure: 3 of 9 differ → 0.\nToolkit: nothing; checked the standards.\nOpen: nothing.\nDocs: README.md still right.';
-  assert.equal(hook('stop', { session_id, transcript_path, cwd: TOOLKIT, last_assistant_message: close, stop_hook_active: true }).stdout, '');
+  assert.equal(hook('stop', { session_id, transcript_path, cwd: repo, last_assistant_message: close, stop_hook_active: true }).stdout, '');
   // the gate ran and closed the work (a gate that threw would also print nothing): the plan is put aside
   assert.ok(fs.readdirSync(tmp).some((f) => f.startsWith(`toolkit-plan-${session_id}-`) && f.endsWith('.done.md')), 'a plan marked done is put aside');
   out = hook('edit', push);
