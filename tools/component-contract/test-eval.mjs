@@ -1990,7 +1990,10 @@ const noTokens = (home) => { const f = path.join(home, 'tokens.json'); fs.writeF
     fs.writeFileSync(tokens, JSON.stringify({ _meta: { sources: { L: {}, ICONS: {} }, unreadKeys: { k1: { status: 200, file: 'OTHER' }, k2: { status: 404 }, k3: { status: 200, file: 'ICONS' } } } }));
     const at = { projectDir: home, paths: { ...where.paths, tokens } }, read = async (f, mode) => { asked.push(`${f} ${mode}`); if (f === 'OTHER') throw new Error('Not found\nmore'); return f === 'L' ? { id: 'p1' } : null; };
     const got = await publishedNow(at, 'x', { settings: S, token: 't', read });
-    ok('publishedNow: the settings\' library, each file the store is read from and each its unread keys name, asked once; a failed read is its reason', JSON.stringify(got) === '{"L":{"id":"p1"},"ICONS":{"id":"never published"},"OTHER":{"why":"Not found"}}' && JSON.stringify(asked) === '["L published","ICONS published","OTHER published"]', { got, asked });
+    ok('publishedNow: the settings\' library, each file the store is read from and each its unread keys name, asked once; a failed read is its reason', JSON.stringify(got) === '{"L":{"id":"p1"},"ICONS":{"why":"Figma lists no published component or style in it, and a publish of variables alone would not show"},"OTHER":{"why":"Not found"}}' && JSON.stringify(asked) === '["L published","ICONS published","OTHER published"]', { got, asked });
+    // (a library that publishes only variables lists nothing: never the same as last time, its publish unseen)
+    const vars = { L: { id: 'p1' }, ICONS: got.ICONS }; go(vars); said = go(vars);
+    ok('draw: …a library that lists nothing published is an unknown version, never one that has not moved: drawn again, said why', runs.length === 2 && /library file ICONS is unknown \(Figma lists no published component or style/.test(said), { runs, said });
     asked.length = 0; const none = await publishedNow(at, 'x', { settings: S, token: null, read });
     ok('publishedNow: with no token nothing is asked, and each says so', !asked.length && Object.values(none).every((v) => /no Figma token/.test(v.why)), none); }
   fs.rmSync(lockTmp, { recursive: true, force: true }); if (lockWas === undefined) delete process.env.TOOLKIT_LOCK_DIR; else process.env.TOOLKIT_LOCK_DIR = lockWas;

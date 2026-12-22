@@ -79,12 +79,13 @@ async function released(fileKey, mode, token, { timeout = TIMEOUT, before = null
 }
 
 /* Each of `files`' last publish, { [key]: { id } | { why } }, never thrown: `why` is what stopped the read. A file that
-   lists nothing published answers 'never published', which is Figma's answer and not a failed read. `read` is
-   `released` (a stand-in in the tests). What `released` cannot see, this cannot: a publish of variables alone. */
+   lists nothing published has no known version: a library of variables alone publishes unseen (`released`), so no two
+   reads of it are the same publish. Where a file lists some, a publish of its variables alone is still unseen. `read`
+   is `released` (a stand-in in the tests). */
 async function publishedOf(files, token, { read = released } = {}) {
   const one = async (key) => {
     if (!token) return { why: 'no Figma token: bin/set-key figma' };
-    try { const v = await read(key, 'published', token); return { id: v ? v.id : 'never published' }; } catch (e) { return { why: String((e && e.message) || e).split('\n')[0] }; }
+    try { const v = await read(key, 'published', token); return v ? { id: v.id } : { why: 'Figma lists no published component or style in it, and a publish of variables alone would not show' }; } catch (e) { return { why: String((e && e.message) || e).split('\n')[0] }; }
   };
   return Object.fromEntries(await Promise.all(files.map(async (key) => [key, await one(key)])));
 }
