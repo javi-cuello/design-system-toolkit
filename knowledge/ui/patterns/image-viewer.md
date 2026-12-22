@@ -9,7 +9,7 @@ Viewing an image larger than the page shows it: opening it in an overlay from it
 - [weak] Not for an image already shown at its natural size or one that is decorative: UI5 states the control's purpose as showing "an image in its original size as long as this is possible", so it adds nothing where the page already does (UI5 `LightBox.js`, above).
 
 **How**
-- [strong] **It opens fitted to the screen, never larger than the image.** UI5: "display an image in its original size as long as this is possible. On smaller screens images are scaled down to fit" (UI5 `LightBox.js`, above); Atlassian's viewer has a "Fit to screen" control ([Atlassian `zoomControls.js`](https://cdn.jsdelivr.net/npm/@atlaskit/media-viewer@54.15.2/dist/esm/zoomControls.js)); Ant Design's preview starts at scale 1, its `minScale` default ([Ant Design Image](https://ant.design/components/image)).
+- [strong] **It opens fitted to the screen, never larger than the image.** UI5: "display an image in its original size as long as this is possible. On smaller screens images are scaled down to fit" (UI5 `LightBox.js`, above); Atlassian's viewer has a "Fit to screen" control ([Atlassian `media-ui` messages](https://cdn.jsdelivr.net/npm/@atlaskit/media-ui@latest/dist/esm/messages.js)); Ant Design's preview starts at scale 1, its `minScale` default ([Ant Design Image](https://ant.design/components/image)).
 - [strong] **A visible close, and Escape.** UI5's close button "has to have text in it" (UI5 `LightBox.js`, above); Atlassian's viewer carries a "Close" control ([Atlassian `media-ui` messages](https://cdn.jsdelivr.net/npm/@atlaskit/media-ui@latest/dist/esm/messages.js)); Ant Design's preview has a close button and closes on Escape ([rc-image `Preview/index.tsx`](https://github.com/react-component/image/blob/master/src/Preview/index.tsx), the component Ant Design's `Image` is built on); Elastic's closes on Escape and shows a full-screen-exit icon ([Elastic `image_fullscreen_wrapper.tsx`](https://github.com/elastic/eui/blob/main/packages/eui/src/components/image/image_fullscreen_wrapper.tsx)).
 - [strong] **A click on the backdrop closes it.** Elastic's focus trap closes on `onClickOutside`; Ant Design's preview has `maskClosable`, on by default (rc-image, above); and Atlassian closes when the click lands on the overlay itself, not on the image ([Atlassian `closeOnDirectClick.js`](https://cdn.jsdelivr.net/npm/@atlaskit/media-viewer@54.15.2/dist/esm/utils/closeOnDirectClick.js)).
 - [moderate] **The page behind is dimmed and does not scroll.** Elastic renders the image on an overlay mask with `scrollLock` (`image_fullscreen_wrapper.tsx`, above); Ant Design's preview sits on a mask (Ant Design Image, above).
@@ -28,7 +28,7 @@ Viewing an image larger than the page shows it: opening it in an overlay from it
 - [required] 4.1.2 Name, Role, Value: the overlay is a dialog with a name. Ant Design's preview is `role="dialog"` with `aria-modal="true"` and `aria-label` set to the image's alt (rc-image, above); Elastic names its `figure` by the caption's text (`image_fullscreen_wrapper.tsx`, above); UI5 announces the title and subtitle as the enlarged image (UI5 `LightBox.js`, above).
 - [required] 2.1.1 Keyboard: the thumbnail is a control reached by Tab; Elastic renders it as a `button type="button"` around the image (`image_button.tsx`, above).
 - [required] 2.4.3 Focus Order: focus moves into the overlay, stays there and returns to the thumbnail ([modal dialog: focus](../components/modal-dialog.md#focus-in-trapped-returned)); Elastic and Ant Design trap focus (`EuiFocusTrap`; Ant Design's `focusTrap`, default on).
-- [weak] Elastic reads its exit instructions, "Press Escape or click to close image fullscreen mode", before the alt text, so a screen-reader user hears how to leave before a long description (`image_button.tsx`, above).
+- [weak] Elastic reads its exit instructions, "Press Escape or click to close image fullscreen mode" ([Elastic `image_button.tsx`, raw](https://raw.githubusercontent.com/elastic/eui/main/packages/eui/src/components/image/image_button.tsx)), before the alt text, so a screen-reader user hears how to leave before a long description.
 
 **Build**
 - [required] *Elements:* the thumbnail is a link to the full-size file, so it works without script (code-standard rule 20); the script turns its activation into opening a `dialog` with `showModal()` (code-standard rule 8) holding a `figure` with the `img` and its `figcaption`, and a Close `button`.
@@ -49,10 +49,10 @@ Viewing an image larger than the page shows it: opening it in an overlay from it
 - [weak] A magnifier lens over a thumbnail on hover: no system checked ships one (Elastic, Ant Design, UI5 and Atlassian zoom inside the overlay instead). Where one is built, it repeats what the overlay offers, since keyboard and touch have no hover ([interaction: *Hover-only affordances*](../design/interaction.md#hover-only-affordances)).
 
 **How**
-- [moderate] **Zoom in and Zoom out buttons, disabled at their limits, with the level shown.** Atlassian's are disabled when it can zoom no further and show the level as a percentage ([Atlassian `zoomControls.js`](https://cdn.jsdelivr.net/npm/@atlaskit/media-viewer@54.15.2/dist/esm/zoomControls.js)); Ant Design's toolbar has zoom in and zoom out between `minScale` and `maxScale` (Ant Design Image, above).
+- [moderate] **Zoom in and Zoom out buttons, disabled at their limits, with the level shown.** Atlassian's are disabled when it can zoom no further and show the level as a percentage ([Atlassian `zoomControls.js`](https://cdn.jsdelivr.net/npm/@atlaskit/media-viewer@54.15.2/dist/esm/zoomControls.js)); Ant Design's toolbar has zoom in and zoom out between `minScale` and `maxScale` ([Ant Design Image](https://ant.design/components/image)).
 - [moderate] **Zoom moves in steps.** Atlassian's levels are fixed (6%, 12%, 24%, 48%, 100%, 150%, 200%, 400%, 600%, 800%); Ant Design multiplies by 1 + `scaleStep`, 0.5 by default (sources above).
-- [moderate] **One action back to fit.** Atlassian's level indicator is a button named "{zoomLevel} zoom, fit to screen"; Ant Design's double-click returns to scale 1 from any zoom, and from 1 zooms one step in at the pointer (rc-image `Preview/index.tsx`, above).
-- [weak] **Wheel zoom and drag to pan.** Ant Design zooms on the mouse wheel (`wheel`, default on) and lets the image "be dragged when it is larger than the viewport" (`movable`) (Ant Design Image, above).
+- [moderate] **One action back to fit.** Atlassian's level indicator is a button named "{zoomLevel} zoom, fit to screen" ([Atlassian `media-ui` messages](https://cdn.jsdelivr.net/npm/@atlaskit/media-ui@latest/dist/esm/messages.js)); Ant Design's double-click returns to scale 1 from any zoom, and from 1 zooms one step in at the pointer (rc-image `Preview/index.tsx`, above).
+- [weak] **Wheel zoom and drag to pan.** Ant Design zooms on the mouse wheel (`wheel`, default on) and lets the image "be dragged when it is larger than the viewport" (Ant Design Image; its `movable` prop).
 - [weak] **Rotate and flip** for photographs taken sideways: Ant Design's toolbar actions only (Ant Design Image, above).
 
 **Cases**
@@ -65,7 +65,7 @@ Viewing an image larger than the page shows it: opening it in an overlay from it
 - [required] 2.5.1 Pointer Gestures and 2.5.7 Dragging Movements: pinch and wheel have the zoom buttons, and drag-to-pan has a non-drag way (keys, scrollbars or buttons) ([interaction: *Gestures and drag*](../design/interaction.md#gestures-and-drag)).
 - [required] 2.1.1 Keyboard: every zoom and pan action works from the keyboard.
 - [required] 1.4.4 Resize Text: the viewer's zoom never replaces the browser's own; the page keeps pinch zoom ([responsive: viewport](../../code/responsive.md), which owns the viewport rule).
-- [weak] The level is part of a control's name: Atlassian names its fit button with the current percentage, since "the label replaces the visible percentage" (`zoomControls.js`, above).
+- [weak] The level is part of a control's name: Atlassian names its fit button with the current percentage, since "the label replaces the visible percentage" (Atlassian `zoomControls.js`).
 - [required] 1.4.13 Content on Hover or Focus: a hover magnifier, if built, is dismissable with Escape, hoverable and stays until the pointer leaves ([interaction: *Hover-only affordances*](../design/interaction.md#hover-only-affordances)).
 
 **Build**
@@ -90,7 +90,7 @@ An auto-advancing carousel is a different thing, and [design: accessibility](../
 - [moderate] **Left and Right arrow keys move between images.** Ant Design's preview moves on the left and right keys when it has more than one image (rc-image `Preview/index.tsx`, [source](https://github.com/react-component/image/blob/master/src/Preview/index.tsx)); Atlassian binds `ArrowLeft` and `ArrowRight` to Previous and Next (`navigation.js`, above).
 - [weak] **No Previous on the first image, no Next on the last.** Atlassian renders each arrow only when there is an image that way (`navigation.js`, above).
 - [weak] **The position is shown** ("3 of 12"): Ant Design's `countRender` receives the current image and the total (Ant Design Image, above).
-- [weak] **Named for what they move through.** Atlassian names them "Previous attachment" and "Next attachment" behind a feature flag, "Previous" and "Next" otherwise (`navigation.js`, above).
+- [weak] **Named for what they move through.** Atlassian names them "Previous attachment" and "Next attachment" behind a feature flag, `Previous` and `Next` otherwise ([Atlassian `navigation.js`](https://cdn.jsdelivr.net/npm/@atlaskit/media-viewer@54.15.2/dist/esm/navigation.js)).
 
 **Cases**
 - Eight product photos, each opening its own lightbox → one viewer with Previous and Next, opening at the photo chosen.

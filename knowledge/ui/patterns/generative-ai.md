@@ -8,18 +8,18 @@ A vendor's guidance about its own AI product weighs one level lower here (toolki
 
 **Use when / don't use**
 - [moderate] **A chat only when a conversation is the shortest route.** PatternFly: "Do not create a ChatBot simply for the sake of novelty", and not when "A task could be accomplished more efficiently through the UI" ([PatternFly chatbot design guidelines](https://www.patternfly.org/extensions/chatbot/overview/design-guidelines)); Cloudscape starts generative features from the page as well as from a chat ([Cloudscape ingress](https://cloudscape.design/gen-ai/patterns/ingress/)). Atlassian: "Design agents for interaction beyond the chat box" ([Atlassian AMP](https://atlassian.design/amp), vendor's own).
-- [moderate] **An AI action on a page is a secondary button, once per view.** Cloudscape: the "only one primary button per page" rule makes the generative button secondary when a primary exists (Cloudscape ingress); Spectrum: "Limit usage to once per view" and "Do not use AI button for Upsells or marketing Calls to Action" ([Spectrum AI button](https://spectrum.adobe.com/web/rsp/components/ai-button)). Ranking is [button: *Button hierarchy*](../components/button.md#button-hierarchy).
+- [moderate] **An AI action on a page is a secondary button, once per view.** Cloudscape: for a primary button, "there can be only one per page" (Cloudscape ingress), so the generative button is secondary when a primary exists; Spectrum: "Limit usage to once per view" and "Do not use AI button for Upsells or marketing Calls to Action" ([Spectrum AI button](https://spectrum.adobe.com/web/rsp/components/ai-button)). Ranking is [button: *Button hierarchy*](../components/button.md#button-hierarchy).
 
 **What good looks like**
-- [moderate] **The chat lives in one dependable place.** PatternFly: "Your users will expect your ChatBot to be in a reliable, permanent location", in one of overlay, docked, embedded, full screen or drawer (PatternFly design guidelines); Cloudscape chooses message alignment "based on the surface that the conversation lives on" and keeps one alignment per conversation ([Cloudscape generative AI chat](https://cloudscape.design/gen-ai/patterns/generative-ai-chat/)).
-- [moderate] **The composer stays put; only the messages scroll.** Cloudscape: "Keep the composer pinned and let only the message log scroll so the input is always reachable"; PatternFly's footer is "A persistent region at the bottom" holding the message bar.
-- [strong] **People always know they are talking to software, and who wrote each message.** GOV.UK: users must "understand that the answers they receive do not come from a human and might not be accurate" ([GOV.UK using AI in services](https://www.gov.uk/service-manual/technology/using-artificial-intelligence-ai-in-services)); Cloudscape: "Don't rely on alignment alone to show who wrote a message. Pair every bubble with an avatar or visible label" ([Cloudscape chat bubble](https://cloudscape.design/components/chat-bubble/)); PatternFly marks bot messages with an "AI" label, a name and an avatar. Primer and Atlassian say the same of their own assistants.
-- [moderate] **A route to a person.** PatternFly: "you must provide them with a method to contact human support"; GOV.UK: users must "know how to contact a human being".
-- [moderate] **A few starter prompts, gone once the conversation starts.** PatternFly: "present no more than 3 prompts at a time"; Cloudscape: "Don't display more than five support prompts at a time" and "Hide previous support prompts once a message is sent" ([Cloudscape support prompt group](https://cloudscape.design/components/support-prompt-group/)).
+- [moderate] **The chat lives in one dependable place.** PatternFly: "Your users will expect your ChatBot to be in a reliable, permanent location" (PatternFly chatbot design guidelines), in one of overlay, docked, embedded, full screen or drawer; Cloudscape chooses message alignment "based on the surface that the conversation lives on" and keeps one alignment per conversation ([Cloudscape generative AI chat](https://cloudscape.design/gen-ai/patterns/generative-ai-chat/)).
+- [moderate] **The composer stays put; only the messages scroll.** Cloudscape: "Keep the composer pinned and let only the message log scroll so the input is always reachable" (Cloudscape generative AI chat); PatternFly's footer is "A persistent region at the bottom" (PatternFly chatbot design guidelines) holding the message bar.
+- [strong] **People always know they are talking to software, and who wrote each message.** GOV.UK: users must "understand that the answers they receive do not come from a human and might not be accurate" ([GOV.UK using AI in services](https://www.gov.uk/service-manual/technology/using-artificial-intelligence-ai-in-services)); Cloudscape: "Don't rely on alignment alone to show who wrote a message. Pair every bubble with an avatar or visible label" ([Cloudscape chat bubble](https://cloudscape.design/components/chat-bubble/?tabId=usage)); PatternFly marks bot messages with an "AI" label, a name and an avatar. Primer and Atlassian say the same of their own assistants.
+- [moderate] **A route to a person.** PatternFly: "you must provide them with a method to contact human support" (PatternFly chatbot design guidelines); GOV.UK: users must "know how to contact a human being" (GOV.UK using AI in services).
+- [moderate] **A few starter prompts, gone once the conversation starts.** PatternFly: "present no more than 3 prompts at a time" (PatternFly chatbot design guidelines); Cloudscape: "Don't display more than five support prompts at a time" and "Hide previous support prompts once a message is sent" ([Cloudscape support prompt group](https://cloudscape.design/components/support-prompt-group/?tabId=usage)).
 
 **Cases**
-- A settings page gains a chat for "change my time zone" → no chat; the setting itself, searchable (PatternFly: when the UI is quicker).
-- Every card on a dashboard has a sparkle "Summarise" button → one per view, secondary, where the summary is most needed (Spectrum, Cloudscape).
+- A settings page gains a chat for `change my time zone` → no chat; the setting itself, searchable (PatternFly: when the UI is quicker).
+- Every card on a dashboard has a sparkle `Summarise` button → one per view, secondary, where the summary is most needed (Spectrum, Cloudscape).
 - User and assistant bubbles in a narrow side panel told apart only by alignment → one alignment, a name or avatar on each (Cloudscape).
 
 **Accessibility**
@@ -40,9 +40,9 @@ A vendor's guidance about its own AI product weighs one level lower here (toolki
 ## Messages and how they are announced
 
 **What good looks like**
-- [moderate] **Each message names its author and time for a screen reader.** Cloudscape: "Provide a unique ariaLabel for each chat bubble ... For example, use a timestamp, Jane Doe at 2:30:25 pm"; PatternFly names each message "Message from {role} - {date}" ([PatternFly Message source](https://github.com/patternfly/chatbot/blob/main/packages/module/src/Message/Message.tsx)).
-- [moderate] **A new message is announced once, politely.** Cloudscape: "Ensure any new message is announced using visually hidden LiveRegion component" (Cloudscape generative AI chat); PatternFly: "set the announcement prop on `<MessageBox>` whenever you display a new message" (PatternFly chatbot UI).
-- [moderate] **The view does not jump while the person reads.** Cloudscape: "don't auto-scroll the user to the new message when the user is interacting with (scrolling, reading, copying) older messages"; PatternFly pauses auto-scroll when the person scrolls and shows a "Back to bottom" button ([PatternFly MessageBox source](https://github.com/patternfly/chatbot/blob/main/packages/module/src/MessageBox/MessageBox.tsx)).
+- [moderate] **Each message names its author and time for a screen reader.** Cloudscape: "Provide a unique ariaLabel for each chat bubble … For example, use a timestamp, Jane Doe at 2:30:25 pm" ([Cloudscape chat bubble](https://cloudscape.design/components/chat-bubble/?tabId=usage)); PatternFly names each message's `section` from its role and date ([PatternFly Message source](https://github.com/patternfly/chatbot/blob/main/packages/module/src/Message/Message.tsx)).
+- [moderate] **A new message is announced once, politely.** Cloudscape: "Ensure any new message is announced using visually hidden LiveRegion component" ([Cloudscape generative AI chat](https://cloudscape.design/gen-ai/patterns/generative-ai-chat/)); PatternFly: "set the announcement prop on `<MessageBox>` whenever you display a new message" ([PatternFly chatbot UI](https://www.patternfly.org/extensions/chatbot/ui)).
+- [moderate] **The view does not jump while the person reads.** Cloudscape: "don't auto-scroll the user to the new message when the user is interacting with (scrolling, reading, copying) older messages" (Cloudscape generative AI chat); PatternFly pauses auto-scroll when the person scrolls and shows a jump-to-bottom button ([PatternFly MessageBox source](https://github.com/patternfly/chatbot/blob/main/packages/module/src/MessageBox/MessageBox.tsx)).
 
 **How**
 - [weak] Several bubbles in a row from one author show one avatar, on the first (Cloudscape generative AI chat).
@@ -80,25 +80,25 @@ A vendor's guidance about its own AI product weighs one level lower here (toolki
 ## The prompt input
 
 **What good looks like**
-- [strong] **Enter sends, Shift+Enter adds a line, and Enter during IME composition does neither.** Cloudscape: "Users can press the Enter key to trigger the action. Users can press the Shift + Enter keys to move to a new line", and its source skips `isComposing` ([Cloudscape prompt input source](https://github.com/cloudscape-design/components/blob/main/src/prompt-input/internal.tsx)); PatternFly's message bar does the same, guarding composition ([PatternFly MessageBar source](https://github.com/patternfly/chatbot/blob/main/packages/module/src/MessageBar/MessageBar.tsx)); Carbon's chat: "Enter still sends" ([Carbon AI Chat source](https://github.com/carbon-design-system/carbon-ai-chat)).
-- [moderate] **It grows with the text to a limit, then scrolls.** Cloudscape: "one row as the minimum and three rows as the maximum" by default ([Cloudscape prompt input](https://cloudscape.design/components/prompt-input/)); PatternFly's message bar is an auto-growing text area. Sizing is [text area: *Height and resizing*](../components/text-area.md#height-and-resizing).
-- [moderate] **What persists is not in the placeholder.** Cloudscape: "The placeholder disappears when the user has typed ... For important information that you want to persist on the page, use constraint text instead"; Primer: "Don't use placeholders as an input label" ([Primer Copilot accessibility practices](https://primer.style/accessibility/patterns/copilot-accessibility-practices), vendor's own). Placeholders are [content: *Labels, hints and placeholder text in forms*](../design/content.md#labels-hints-and-placeholder-text-in-forms).
+- [strong] **Enter sends, Shift+Enter adds a line, and Enter during IME composition does neither.** Cloudscape: "Users can press the Enter key to trigger the action. Users can press the Shift + Enter keys to move to a new line" ([Cloudscape prompt input](https://cloudscape.design/components/prompt-input/?tabId=usage)), and its source skips `isComposing` ([Cloudscape prompt input source](https://github.com/cloudscape-design/components/blob/main/src/prompt-input/internal.tsx)); PatternFly's message bar does the same, guarding composition ([PatternFly MessageBar source](https://github.com/patternfly/chatbot/blob/main/packages/module/src/MessageBar/MessageBar.tsx)); Carbon's chat sends on Enter too ([Carbon AI Chat source](https://github.com/carbon-design-system/carbon-ai-chat)).
+- [moderate] **It grows with the text to a limit, then scrolls.** Cloudscape: "one row as the minimum and three rows as the maximum" by default (Cloudscape prompt input); PatternFly's message bar is an auto-growing text area. Sizing is [text area: *Height and resizing*](../components/text-area.md#height-and-resizing).
+- [moderate] **What persists is not in the placeholder.** Cloudscape: "The placeholder disappears when the user has typed … For important information that you want to persist on the page, use constraint text instead" (Cloudscape prompt input); Primer: "Don't use placeholders as an input label" ([Primer Copilot accessibility practices](https://primer.style/accessibility/patterns/copilot-accessibility-practices), vendor's own). Placeholders are [content: *Labels, hints and placeholder text in forms*](../design/content.md#labels-hints-and-placeholder-text-in-forms).
 
 **How**
-- [weak] The placeholder says what to do and how far the assistant reaches: Cloudscape's "Ask a question", without terminal punctuation; Fluent: "Define the scope of the AI's reasoning capabilities through prompt bar placeholder text or explainer text in the welcome card" ([Fluent responsible AI](https://fluent2.microsoft.design/responsible-AI/), vendor's own).
+- [weak] The placeholder says what to do and how far the assistant reaches: Cloudscape's "Ask a question" (Cloudscape prompt input), without terminal punctuation; Fluent: "Define the scope of the AI's reasoning capabilities through prompt bar placeholder text or explainer text in the welcome card" ([Fluent responsible AI](https://fluent2.microsoft.design/responsible-AI/), vendor's own).
 - [weak] Frequent extras (attach a file) are buttons beside the input, not hidden in a slash menu (Cloudscape generative AI chat); when every attachment is removed, focus returns to the input (Cloudscape prompt input).
-- [weak] A prompt input is not a form field: Cloudscape: "Don't use prompt input with an action button as a replacement for input or text area in a form."
+- [weak] A prompt input is not a form field: Cloudscape: "Don't use prompt input with an action button as a replacement for input or text area in a form." (Cloudscape prompt input)
 - [weak] An editable starter prompt fills the input and waits; a fixed one sends at once ([Cloudscape support prompts](https://cloudscape.design/gen-ai/patterns/support-prompts/)).
 
 **Cases**
 - Japanese input sends half a word on Enter → ignore Enter while composing (Cloudscape, PatternFly).
-- "Do not include personal information" is the placeholder → it vanishes on the first keystroke; move it to text under the input.
+- `Do not include personal information` is the placeholder → it vanishes on the first keystroke; move it to text under the input.
 
 **Accessibility**
 - [required] [4.1.2 Name, Role, Value](https://www.w3.org/WAI/WCAG22/Understanding/name-role-value.html) and [3.3.2 Labels or Instructions](https://www.w3.org/WAI/WCAG22/Understanding/labels-or-instructions.html): the input has a name, and the icon-only send button is named "Send" (code-standard rule 18).
 
 **Build**
-- [moderate] *Elements:* a `form` with a `textarea` and a submit `button`; Cloudscape renders a native `textarea`, PatternFly a text area named from its placeholder ("Send a message..."). A visible label or the send button's name labels it (Cloudscape: "The action button serves as the label").
+- [moderate] *Elements:* a `form` with a `textarea` and a submit `button`; Cloudscape renders a native `textarea`, PatternFly a text area named from its placeholder, "Send a message..." (PatternFly MessageBar source). A visible label or the send button's name labels it (Cloudscape: "The action button serves as the label", Cloudscape prompt input).
   ```html
   <form data-composer>
     <label class="visually-hidden" for="prompt">Message the assistant</label>
@@ -118,32 +118,32 @@ A vendor's guidance about its own AI product weighs one level lower here (toolki
 ## Waiting, streaming and stopping
 
 **What good looks like**
-- [strong] **The wait is said in words, specific to the work.** Cloudscape: "Pair loading indicators with visible loading text", in the form "Generating a response" ([Cloudscape loading states](https://cloudscape.design/gen-ai/patterns/generative-ai-loading-states/)); PatternFly's loading dots carry "Loading message" for screen readers ([PatternFly messages](https://www.patternfly.org/extensions/chatbot/messages)); Carbon's chat says "{assistantName} is thinking" (Carbon AI Chat source). Fluent: "describes what the AI is doing — not anthropomorphized filler text" ([Fluent wait UX](https://fluent2.microsoft.design/wait-ux/), vendor's own).
-- [strong] **While a response is generating, Send becomes Stop, and stopping is immediate.** Cloudscape: "the send button changes to a stop button" and "Don't add additional friction to stopping generating responses" ([Cloudscape response regeneration](https://cloudscape.design/gen-ai/patterns/response-regeneration/)); PatternFly: "a stop button will be displayed as the only action in the message bar"; Carbon: the stop button "takes the place of the send button" (Carbon AI Chat source).
-- [moderate] **A stopped response keeps what arrived and says it stopped.** PatternFly: stop "will halt the bot's message where it's at"; Carbon's chat marks it "response stopped" (Carbon AI Chat source); Cloudscape lets people regenerate "after stopping".
-- [strong] **Reasoning is collapsed by default and opens on request.** Cloudscape: "Collapsed by default is recommended for chat interfaces where the response is the primary content" ([Cloudscape thinking](https://cloudscape.design/gen-ai/patterns/thinking/)); PatternFly shows deep thinking as "a customizable, expandable card"; Carbon's chat toggles "Show reasoning" and "Hide reasoning".
-- [moderate] **No message actions while a response loads.** Cloudscape: "Don't display inline actions button group in a message when it is loading"; PatternFly renders actions only when not loading (PatternFly Message source).
+- [strong] **The wait is said in words, specific to the work.** Cloudscape: "Pair loading indicators with visible loading text", in the form "Generating a response" ([Cloudscape loading states](https://cloudscape.design/gen-ai/patterns/generative-ai-loading-states/)); PatternFly's loading dots carry "Loading message" for screen readers ([PatternFly messages](https://www.patternfly.org/extensions/chatbot/messages)); Carbon's chat says "{assistantName} is thinking" ([Carbon AI Chat strings](https://github.com/carbon-design-system/carbon-ai-chat/blob/main/packages/ai-chat/src/languages/en.json)). Fluent: "describes what the AI is doing — not anthropomorphized filler text" ([Fluent responsible AI](https://fluent2.microsoft.design/responsible-AI/), vendor's own).
+- [strong] **While a response is generating, Send becomes Stop, and stopping is immediate.** Cloudscape: "the send button changes to a stop button" and "Don't add additional friction to stopping generating responses" ([Cloudscape response regeneration](https://cloudscape.design/gen-ai/patterns/response-regeneration/)); PatternFly: "a stop button will be displayed as the only action in the message bar" ([PatternFly chatbot design guidelines](https://www.patternfly.org/extensions/chatbot/overview/design-guidelines)); Carbon's stop button replaces the send button ([Carbon AI Chat source](https://github.com/carbon-design-system/carbon-ai-chat)).
+- [moderate] **A stopped response keeps what arrived and says it stopped.** PatternFly: stop "will halt the bot's message where it's at" (PatternFly chatbot design guidelines); Carbon's chat marks it "Response stopped" (Carbon AI Chat strings); Cloudscape lets people regenerate "after stopping" (Cloudscape response regeneration).
+- [strong] **Reasoning is collapsed by default and opens on request.** Cloudscape: "Collapsed by default is recommended for chat interfaces where the response is the primary content" ([Cloudscape thinking](https://cloudscape.design/gen-ai/patterns/thinking/)); PatternFly shows deep thinking as "a customizable, expandable card" (PatternFly messages); Carbon's chat toggles "Show reasoning" and "Hide reasoning" (Carbon AI Chat strings).
+- [weak] **No message actions while a response loads.** PatternFly renders actions only when not loading (PatternFly Message source).
 
 **How**
-- [contested] **When the indicator appears.** Fluent: "In AI chat scenarios, response indicators should appear immediately" (vendor's own); Cloudscape: "Avoid displaying a loading state for under one second", and with a fast model start streaming directly. The general thresholds are [interaction: *Response times and perceived performance*](../design/interaction.md#response-times-and-perceived-performance).
-- [contested] **Enter while streaming.** PatternFly's message bar ignores Enter while Stop shows; Carbon's: "Enter still sends".
+- [contested] **When the indicator appears.** Fluent: "In AI chat scenarios, response indicators should appear immediately" ([Fluent wait UX](https://fluent2.microsoft.design/wait-ux/), vendor's own); Cloudscape: "Avoid displaying a loading state for under one second" (Cloudscape loading states), and with a fast model start streaming directly. The general thresholds are [interaction: *Response times and perceived performance*](../design/interaction.md#response-times-and-perceived-performance).
+- [contested] **Enter while streaming.** PatternFly's message bar ignores Enter while Stop shows; Carbon's still sends on Enter (Carbon AI Chat source).
 - [weak] Stream text and inline code only; a table or a code block shows a loading bar in its place until complete (Cloudscape loading states).
-- [weak] Thinking shows its duration only when done ("Thought for 14s"), and a skip option only when a useful answer is possible without it (Cloudscape thinking).
+- [weak] Thinking shows its duration only when done (`Thought for 14s`), and a skip option only when a useful answer is possible without it (Cloudscape thinking).
 - [weak] A guardrail that trips mid-stream replaces the partial text with a refusal rather than deleting it ([PatternFly conversation design](https://www.patternfly.org/ai/guidelines/conversation-design)).
-- [weak] Carbon can show Stop before the first chunk arrives, "allowing users to cancel requests before the first streaming chunk arrives" (Carbon AI Chat source).
+- [weak] Carbon can show Stop before the first chunk arrives, so a request can be cancelled before anything streams (Carbon AI Chat source).
 
 **Cases**
-- Three bouncing dots for 20 seconds and nothing else → a line of text ("Searching 3 documents", "Generating a response") beside the indicator (Cloudscape, Fluent).
-- A Stop button that opens "Are you sure?" → stop at once; the partial response stays and can be regenerated (Cloudscape).
+- Three bouncing dots for 20 seconds and nothing else → a line of text (`Searching 3 documents`, `Generating a response`) beside the indicator (Cloudscape, Fluent).
+- A Stop button that opens `Are you sure?` → stop at once; the partial response stays and can be regenerated (Cloudscape).
 - Copy and thumbs appear under a half-streamed answer → show them when the response completes (Cloudscape, PatternFly).
 
 **Accessibility**
 - [required] [4.1.3 Status Messages](https://www.w3.org/WAI/WCAG22/Understanding/status-messages.html): the waiting text goes through a live region (Cloudscape wraps it in its LiveRegion); Primer's assistant repeats "loading" every five seconds ([Primer Copilot accessibility practices](https://primer.style/accessibility/patterns/copilot-accessibility-practices), vendor's own).
 - [required] [2.2.2 Pause, Stop, Hide](https://www.w3.org/WAI/WCAG22/Understanding/pause-stop-hide.html): a looping indicator past five seconds; PatternFly: "Don't allow animations to play before the user interacts with them, or allow animations to loop endlessly" ([PatternFly animation](https://www.patternfly.org/ai/guidelines/animation)). Reduced motion is [feedback: *Loading*](feedback.md#loading).
-- [required] Stop and regenerate have names (code-standard rule 18); Primer lists "regenerate, stop generation" among the controls that need them.
+- [required] Stop and regenerate have names (code-standard rule 18); Primer lists "regenerate, stop generation" (Primer Copilot accessibility practices) among the controls that need them.
 
 **Build**
-- [strong] *Stop:* the submit button swaps to a `button` named "Stop" (Carbon: "Stop response") while the message's `data-state` is `streaming`, and calls `abort()` on the request's `AbortController` (PatternFly: "You can use this callback to trigger an AbortController"); the stream itself is [javascript: *Polling and live data*](../../code/javascript.md#polling-and-live-data).
+- [strong] *Stop:* the submit button swaps to a `button` named "Stop" (Carbon: "Stop response", Carbon AI Chat strings) while the message's `data-state` is `streaming`, and calls `abort()` on the request's `AbortController` (PatternFly: "You can use this callback to trigger an AbortController", [PatternFly chatbot UI](https://www.patternfly.org/extensions/chatbot/ui)); the stream itself is [javascript: *Polling and live data*](../../code/javascript.md#polling-and-live-data).
 - [contested] *`aria-busy` on the streaming message.* WAI-ARIA lets assistive technology hold changes while `aria-busy="true"` and read them "as a single, atomic update" when it clears ([WAI-ARIA 1.2 aria-busy](https://www.w3.org/TR/wai-aria-1.2/#aria-busy)); Fluent's Copilot message sets it while streaming (vendor's own); Cloudscape and PatternFly set no `aria-busy` and announce through their separate live region instead.
 - [weak] *Reasoning:* a disclosure (`details` and `summary`, or a `button` with `aria-expanded`), collapsed by default ([disclosure: *Show more and truncation*](disclosure.md#show-more-and-truncation)).
 
@@ -156,8 +156,8 @@ A vendor's guidance about its own AI product weighs one level lower here (toolki
 ## Sources and citations
 
 **What good looks like**
-- [strong] **A response built from documents shows its sources so people can check them.** Cloudscape: "List the sources of content, or cite the sources inline ... This enhances credibility and allows users to verify the information" (Cloudscape generative AI chat); PatternFly passes sources to each message as source cards (PatternFly messages); Carbon's chat lists them under "Sources" (Carbon AI Chat source).
-- [moderate] **Each source shows a title, a short description and, where known, a date.** Cloudscape: "add the title of source, description, and date of publish"; PatternFly: "limiting the title to 1 line and the body to 2 lines", with an external-link icon when it opens outside the chat.
+- [strong] **A response built from documents shows its sources so people can check them.** Cloudscape: "List the sources of content, or cite the sources inline … This enhances credibility and allows users to verify the information" ([Cloudscape generative AI chat](https://cloudscape.design/gen-ai/patterns/generative-ai-chat/)); PatternFly passes sources to each message as source cards ([PatternFly messages](https://www.patternfly.org/extensions/chatbot/messages)); Carbon's chat lists them under "Sources" ([Carbon AI Chat strings](https://github.com/carbon-design-system/carbon-ai-chat/blob/main/packages/ai-chat/src/languages/en.json)).
+- [moderate] **Each source shows a title, a short description and, where known, a date.** Cloudscape: "add the title of source, description, and date of publish" (Cloudscape generative AI chat); PatternFly: "limiting the title to 1 line and the body to 2 lines" (PatternFly messages), with an external-link icon when it opens outside the chat.
 
 **How**
 - [weak] Inline markers are numbered in reading order, [1], [2], each opening the source's title in a popover; the full list sits in an expandable "Sources" section under the response (Cloudscape generative AI chat). PatternFly instead pages through source cards, hiding pagination for a single source.
@@ -171,7 +171,7 @@ A vendor's guidance about its own AI product weighs one level lower here (toolki
 - [required] [2.4.4 Link Purpose (In Context)](https://www.w3.org/WAI/WCAG22/Understanding/link-purpose-in-context.html): a marker "[1]" has a name that says which source it is; [1.3.1 Info and Relationships](https://www.w3.org/WAI/WCAG22/Understanding/info-and-relationships.html) for the sources list.
 
 **Build**
-- [moderate] *Elements:* an inline marker is a `button` opening a [popover](../components/popover.md) with the source's title and a dismiss control (Cloudscape), named for its source ("Source 1: Leave policy"); Fluent's citation close control is named "Close Reference N" (vendor's own). The list is a disclosure holding an ordered list of links (Cloudscape's "Sources" expandable section, PatternFly's cards).
+- [moderate] *Elements:* an inline marker is a `button` opening a [popover](../components/popover.md) with the source's title and a dismiss control (Cloudscape), named for its source (`Source 1: Leave policy`). The list is a disclosure holding an ordered list of links (Cloudscape's "Sources" expandable section, PatternFly's cards).
   ```html
   <p>Annual leave carries over up to five days<button type="button" popovertarget="src-1" aria-label="Source 1: Leave policy">[1]</button>.</p>
   <details><summary>Sources</summary><ol><li><a href="…">Leave policy</a>, updated 3 March</li></ol></details>
@@ -189,14 +189,14 @@ The label's wording and review state are [content: *AI disclosure*](../design/co
 
 **What good looks like**
 - [strong] **AI output carries a text label with an icon, next to the output.** Cloudscape: "Generated by AI", "in close proximity to the output" ([Cloudscape output label](https://cloudscape.design/gen-ai/patterns/generative-ai-output-label/)); PatternFly: "AI-generated content ... must include a label and icon" ([PatternFly transparency notices](https://www.patternfly.org/ai/guidelines/transparency-notices)) and an "AI" label on every assistant message; Carbon: "Use the AI label and styling to mark any instances of AI usage" ([Carbon for AI](https://carbondesignsystem.com/guidelines/carbon-for-ai/)).
-- [moderate] **One label per group, not per item.** Cloudscape: "if there is a list of outputs and all are produced by generative AI, place the label close to the header of the group"; PatternFly: "Don't label AI-generated images or ads individually".
-- [moderate] **The AI mark means AI and nothing else.** Cloudscape: "Sparkle icon should not be used in any other labels other than generative AI output"; Carbon: "Don't use the Carbon for AI styling as decoration"; Atlassian: "Don't use the generative border as decoration" ([Atlassian generative border](https://atlassian.design/rovo-ui/generative-border), vendor's own).
-- [moderate] **The label leads to an explanation.** Carbon: "Use the AI label as the path to explainability", opening a popover of overview, details and resources ([Carbon AI label](https://carbondesignsystem.com/components/ai-label/usage/)); PatternFly's footnote opens a popover and its notices sit under an "i" icon.
+- [moderate] **One label per group, not per item.** Cloudscape: "if there is a list of outputs and all are produced by generative AI, place the label close to the header of the group" (Cloudscape output label); PatternFly: "Don't label AI-generated images or ads individually" (PatternFly transparency notices).
+- [moderate] **The AI mark means AI and nothing else.** Cloudscape: "Sparkle icon should not be used in any other labels other than generative AI output" (Cloudscape output label); Carbon: "Don't use the Carbon for AI styling as decoration" (Carbon for AI); Atlassian: "Don't use the generative border as decoration" ([Atlassian generative border](https://atlassian.design/rovo-ui/generative-border), vendor's own).
+- [moderate] **The label leads to an explanation.** Carbon: "Use the AI label as the path to explainability" (Carbon for AI), opening a popover of overview, details and resources ([Carbon AI label](https://carbondesignsystem.com/components/ai-label/usage/)); PatternFly's footnote opens a popover and its notices sit under an "i" icon.
 
 **How**
-- [weak] The label is not an action: Carbon: it "should not be used with buttons or other call-to-actions to trigger an AI action like 'regenerate'", and it "should never be disabled".
+- [weak] The label is not an action: Carbon: it "should not be used with buttons or other call-to-actions to trigger an AI action" (Carbon AI label), and it "should never be disabled" (Carbon AI label).
 - [weak] AI-filled content the person edits can go back to the AI version: Carbon: "a revert to AI button" (Carbon for AI).
-- [weak] A confidence signal has no "high" level and appears only after generation: "There's no high level. When the evidence confirms a response, show no signal" (Cloudscape confidence signal).
+- [weak] A confidence signal has no "high" level and appears only after generation: "There's no high level. When the evidence confirms a response, show no signal" ([Cloudscape confidence signal](https://cloudscape.design/gen-ai/patterns/confidence-signal/)).
 
 **Cases**
 - Each of twenty AI-written product descriptions in a table has its own sparkle badge → one label at the column or table header (Cloudscape, PatternFly).
@@ -218,27 +218,27 @@ The label's wording and review state are [content: *AI disclosure*](../design/co
 ## Feedback, copy and regenerate
 
 **What good looks like**
-- [strong] **Each finished response carries visible actions: copy, rate, regenerate.** Cloudscape: "Ensure the inline action button groups are always visible without requiring additional interaction, such as hover" (Cloudscape generative AI chat); PatternFly's response actions are good, bad, copy, share and listen; Carbon's chat has "I like this response" and "I dislike this response" (Carbon AI Chat source).
-- [moderate] **A rating confirms it was recorded.** Cloudscape's states end in "Feedback submitted"; PatternFly: "Even if you don't use a feedback form, you should still display the thank-you card, so that users can be confident their rating went through", and its button's name changes to "Good response recorded" (PatternFly design guidelines).
-- [strong] **A negative rating may open a short, optional form of fixed reasons.** Cloudscape: "Tell us more - optional" with Harmful, Incomplete, Inaccurate, Other, and "Enable users to dismiss the additional feedback dialog"; PatternFly: a form of quick responses and an optional text area; Carbon: "Why did you choose this rating?" (Carbon AI Chat source). Fluent's categories are similar ([Fluent AI harm](https://fluent2.microsoft.design/ai-harm/), vendor's own).
+- [strong] **Each finished response carries visible actions: copy, rate, regenerate.** Cloudscape: "Ensure the inline action button groups are always visible without requiring additional interaction, such as hover" ([Cloudscape generative AI chat](https://cloudscape.design/gen-ai/patterns/generative-ai-chat/)); PatternFly's response actions are good, bad, copy, share and listen; Carbon's chat has "I like this response" and "I dislike this response" ([Carbon AI Chat strings](https://github.com/carbon-design-system/carbon-ai-chat/blob/main/packages/ai-chat/src/languages/en.json)).
+- [moderate] **A rating confirms it was recorded.** Cloudscape's states end in "Feedback submitted" (Cloudscape generative AI chat); PatternFly: "Even if you don't use a feedback form, you should still display the thank-you card, so that users can be confident their rating went through" ([PatternFly chatbot design guidelines](https://www.patternfly.org/extensions/chatbot/overview/design-guidelines)).
+- [strong] **A negative rating may open a short, optional form of fixed reasons.** Cloudscape: "Tell us more - optional" (Cloudscape generative AI chat) with Harmful, Incomplete, Inaccurate, Other, and "Enable users to dismiss the additional feedback dialog" (Cloudscape generative AI chat); PatternFly: a form of quick responses and an optional text area; Carbon: "Why did you choose this rating?" (Carbon AI Chat strings). Fluent's categories are similar ([Fluent AI harm](https://fluent2.microsoft.design/ai-harm/), vendor's own).
 
 **How**
-- [weak] Regenerate "replays the exact same input", is offered after a stop and after completion, and removes the messages that came after the regenerated one (Cloudscape response regeneration).
+- [weak] Regenerate "replays the exact same input" ([Cloudscape response regeneration](https://cloudscape.design/gen-ai/patterns/response-regeneration/)), is offered after a stop and after completion, and removes the messages that came after the regenerated one.
 - [weak] At most five actions visible; the rest in an overflow menu (Cloudscape generative AI chat).
-- [weak] Say what feedback sends: Fluent: "Vague language like 'Help us improve' obscures what users are consenting to share" (vendor's own); PAIR: "Don't implicitly collect data without telling people" ([PAIR feedback and controls](https://pair.withgoogle.com/chapter/feedback-controls/), over three years old).
-- [weak] Feedback controls are for AI output only: Cloudscape: "Don't use feedback on generative AI responses for non-generative AI use cases."
+- [weak] Say what feedback sends: Fluent (vendor's own): "Vague language like 'Help us improve' obscures what users are consenting to share" (Fluent AI harm); PAIR: "Don't implicitly collect data without telling people" ([PAIR feedback and controls](https://pair.withgoogle.com/chapter/feedback-controls/), over three years old).
+- [weak] Feedback controls are for AI output only: Cloudscape: "Don't use feedback on generative AI responses for non-generative AI use cases" (Cloudscape generative AI chat).
 
 **Cases**
 - Thumbs appear only on hover → always visible under a finished response (Cloudscape).
 - A thumbs-down click shows nothing → the button's state and name change, and a thank-you or a short optional form follows (PatternFly, Cloudscape).
 
 **Accessibility**
-- [required] [4.1.2 Name, Role, Value](https://www.w3.org/WAI/WCAG22/Understanding/name-role-value.html): each icon button is named ("Copy", "Good response") and its recorded state is exposed.
-- [required] [4.1.3 Status Messages](https://www.w3.org/WAI/WCAG22/Understanding/status-messages.html): "Copied" and "Feedback submitted" are announced; PatternFly's action tooltip is `aria-live="polite"`.
+- [required] [4.1.2 Name, Role, Value](https://www.w3.org/WAI/WCAG22/Understanding/name-role-value.html): each icon button is named (`Copy`, `Good response`) and its recorded state is exposed.
+- [required] [4.1.3 Status Messages](https://www.w3.org/WAI/WCAG22/Understanding/status-messages.html): `Copied` and `Feedback submitted` are announced; PatternFly's action tooltip is `aria-live="polite"`.
 
 **Build**
-- [moderate] *Elements:* a named group of icon buttons under the response (Cloudscape's `ariaLabel="Chat bubble actions"`; Fluent's actions are a `role="toolbar"`, vendor's own); a rating is a toggle whose state is an attribute (`aria-pressed`) and whose name changes on record (PatternFly's "Good response recorded").
-- [weak] *Focus:* PatternFly moves focus to the feedback card when it opens ("you should generally keep the default focus behavior"); its thank-you card closes after 8000 ms by default. Focus on a replaced element is code-standard rule 14.
+- [moderate] *Elements:* a named group of icon buttons under the response (Cloudscape's `ariaLabel="Chat bubble actions"`; Fluent's actions are a `role="toolbar"`, vendor's own); a rating is a toggle whose state is an attribute (`aria-pressed`).
+- [weak] *Focus:* PatternFly moves focus to the feedback card when it opens ("you should generally keep the default focus behavior", [PatternFly messages](https://www.patternfly.org/extensions/chatbot/messages)); its thank-you card closes after 8000 ms by default. Focus on a replaced element is code-standard rule 14.
 
 **Check**
 - *Script* could: assert each finished response has named copy and rating buttons visible without hover, and that a rating changes the button's pressed state and announces once.
@@ -249,19 +249,19 @@ The label's wording and review state are [content: *AI disclosure*](../design/co
 ## Errors, refusals and disclaimers
 
 **What good looks like**
-- [strong] **A failure says what failed, inside the conversation, with a way on.** Cloudscape: "display an error alert and include an action to recover, for example, try again" (Cloudscape generative AI chat); PatternFly renders "an inline danger alert" in the message ([PatternFly ErrorMessage source](https://github.com/patternfly/chatbot/blob/main/packages/module/src/Message/ErrorMessage/ErrorMessage.tsx)); Carbon's chat carries a retry button (Carbon AI Chat source). Fluent: "Name what failed, explain why, and offer two paths forward" (vendor's own). Error wording is [content: *Error messages*](../design/content.md#error-messages).
-- [strong] **A short, persistent note says responses can be wrong.** Cloudscape puts the disclaimer in the input's constraint text; PatternFly's footnote is "optional, but strongly recommended" ([PatternFly design guidelines](https://www.patternfly.org/extensions/chatbot/overview/design-guidelines)); GOV.UK: users must understand answers "might not be accurate". Fluent's text: "AI-generated content may be incorrect. Check for accuracy." (vendor's own).
-- [moderate] **A refusal is a message, never silence or a vanished reply.** PatternFly: "provide a clear system-level message in the UI so the user isn't left waiting for a response that will never arrive", and "avoid simply deleting the message" (PatternFly conversation design); Cloudscape routes failed regeneration through the same error states.
+- [strong] **A failure says what failed, inside the conversation, with a way on.** Cloudscape: "display an error alert and include an action to recover, for example, try again" ([Cloudscape generative AI chat](https://cloudscape.design/gen-ai/patterns/generative-ai-chat/)); PatternFly renders "an inline danger alert" in the message ([PatternFly ErrorMessage source](https://github.com/patternfly/chatbot/blob/main/packages/module/src/Message/ErrorMessage/ErrorMessage.tsx)); Carbon's chat carries a retry button (Carbon AI Chat source). Fluent: "Name what failed, explain why, and offer two paths forward" ([Fluent responsible AI](https://fluent2.microsoft.design/responsible-AI/), vendor's own). Error wording is [content: *Error messages*](../design/content.md#error-messages).
+- [strong] **A short, persistent note says responses can be wrong.** Cloudscape puts the disclaimer in the input's constraint text; PatternFly's footnote is "optional, but strongly recommended" ([PatternFly design guidelines](https://www.patternfly.org/extensions/chatbot/overview/design-guidelines)); GOV.UK: users must understand answers "might not be accurate" ([GOV.UK using AI in services](https://www.gov.uk/service-manual/technology/using-artificial-intelligence-ai-in-services)). Fluent's text: "AI-generated content may be incorrect. Check for accuracy." ([Fluent AI harm](https://fluent2.microsoft.design/ai-harm/), vendor's own).
+- [moderate] **A refusal is a message, never silence or a vanished reply.** PatternFly: "provide a clear system-level message in the UI so the user isn't left waiting for a response that will never arrive", and "avoid simply deleting the message" ([PatternFly conversation design](https://www.patternfly.org/ai/guidelines/conversation-design)); Cloudscape routes failed regeneration through the same error states.
 
 **How**
 - [weak] The note under the input is not repeated inside responses: Atlassian: "Don't open with filler or self-referential AI disclaimers" ([Atlassian Rovo voice and tone](https://atlassian.design/rovo-ui/voice-and-tone), vendor's own).
 - [weak] At the start of the experience, say not to enter personal or sensitive information (PatternFly transparency notices).
-- [weak] A disclaimer that must be accepted blocks only the input until accepted: Carbon: "the user can't chat until they accept it" (Carbon AI Chat source). Use it only where a policy requires acceptance.
+- [weak] A disclaimer that must be accepted blocks only the input until accepted: in Carbon's chat the person cannot chat until they accept ([Carbon AI Chat source](https://github.com/carbon-design-system/carbon-ai-chat)). Use it only where a policy requires acceptance.
 - [weak] When the assistant fails, let the person take over: PAIR: "often the easiest path forward is to let the user take over" ([PAIR errors and failing](https://pair.withgoogle.com/chapter/errors-failing/), over three years old).
 
 **Cases**
-- A network drop mid-response leaves the dots spinning → stop the indicator, show an inline error in that message with "Try again" (Cloudscape, PatternFly).
-- Every response begins "As an AI, I may make mistakes" → one note under the input instead (Atlassian, Cloudscape).
+- A network drop mid-response leaves the dots spinning → stop the indicator, show an inline error in that message with `Try again` (Cloudscape, PatternFly).
+- Every response begins `As an AI, I may make mistakes` → one note under the input instead (Atlassian, Cloudscape).
 
 **Accessibility**
 - [required] [3.3.1 Error Identification](https://www.w3.org/WAI/WCAG22/Understanding/error-identification.html) and [4.1.3 Status Messages](https://www.w3.org/WAI/WCAG22/Understanding/status-messages.html): the error is text and announced; Primer announces errors through a live region (vendor's own).
@@ -278,20 +278,20 @@ The label's wording and review state are [content: *AI disclosure*](../design/co
 ## Actions the assistant takes
 
 **What good looks like**
-- [moderate] **The assistant proposes; the person confirms before anything changes.** PatternFly: "Instead of automatically initiating what sounds like a request from a user, the ChatBot should ask users to confirm or deny their intent" (PatternFly design guidelines); PatternFly's tool calls show a card "with actions for running the tool and cancelling" (PatternFly messages). Fluent: "Ensure users can approve or reject agent actions before they happen" (vendor's own); Shopify's assistant extensions: "Stage changes for user review and confirmation" ([Shopify Sidekick](https://shopify.dev/docs/apps/build/sidekick), vendor's own); Primer: "Allow users to review, correct, or reverse actions" ([Primer Copilot principles](https://primer.style/accessibility/foundations/copilot-principles), vendor's own).
+- [moderate] **The assistant proposes; the person confirms before anything changes.** PatternFly: "Instead of automatically initiating what sounds like a request from a user, the ChatBot should ask users to confirm or deny their intent" ([PatternFly chatbot design guidelines](https://www.patternfly.org/extensions/chatbot/overview/design-guidelines)); PatternFly's tool calls show a card with "actions for running the tool and cancelling" ([PatternFly messages](https://www.patternfly.org/extensions/chatbot/messages)). Fluent: "Ensure users can approve or reject agent actions before they happen" ([Fluent responsible AI](https://fluent2.microsoft.design/responsible-AI/), vendor's own); Shopify's assistant extensions: Sidekick "will suggest changes", "but merchants stay in control of what gets updated" ([Shopify Sidekick](https://shopify.dev/docs/apps/build/sidekick), vendor's own); Primer: "Allow users to review, correct, or reverse actions" ([Primer Copilot principles](https://primer.style/accessibility/foundations/copilot-principles), vendor's own).
 
 **How**
 - [weak] What the assistant did stays visible and checkable: Atlassian: "Show the work people can check, while it happens and afterwards" ([Atlassian AI interaction guidelines](https://atlassian.design/rovo-ui/ai-interaction-guidelines), vendor's own).
 - [weak] Undo over confirmation where the change is reversible: [interaction: *Undo or confirmation*](../design/interaction.md#undo-or-confirmation).
 
 **Cases**
-- "Archive last year's projects" archives 140 projects at once → show the list and an "Archive 140 projects" button; nothing changes until it is pressed (PatternFly, Fluent).
+- `Archive last year's projects` archives 140 projects at once → show the list and an `Archive 140 projects` button; nothing changes until it is pressed (PatternFly, Fluent).
 
 **Accessibility**
 - [required] [3.3.4 Error Prevention (Legal, Financial, Data)](https://www.w3.org/WAI/WCAG22/Understanding/error-prevention-legal-financial-data.html) for an action that changes data the person cannot get back.
 
 **Build**
-- [moderate] *Elements:* a proposed action is a card in the conversation with two `button`s named for the outcomes ("Archive 140 projects", "Cancel") (PatternFly tool call); after the choice the card's state is an attribute and the buttons are gone, with the result in the live region.
+- [moderate] *Elements:* a proposed action is a card in the conversation with two `button`s named for the outcomes (`Archive 140 projects`, `Cancel`) (PatternFly tool call); after the choice the card's state is an attribute and the buttons are gone, with the result in the live region.
 
 **Check**
 - *Script* could: assert no mutating request is sent between a prompt and a confirm press.
@@ -302,15 +302,15 @@ The label's wording and review state are [content: *AI disclosure*](../design/co
 ## Conversation history
 
 **What good looks like**
-- [moderate] **Past conversations in a panel, newest first, grouped by recency, each a link with a title.** Cloudscape groups "Today, Yesterday, Past 7 days" then dates, titles each from "the first user message or an AI-generated summary" ([Cloudscape conversational history](https://cloudscape.design/gen-ai/patterns/conversational-history/)); PatternFly opens a history drawer from the header, with search and a "New chat" button (PatternFly design guidelines).
-- [weak] No deletion without consent: Cloudscape: "Avoid auto deletion of conversations without explicit user consent or advance warning".
+- [moderate] **Past conversations in a panel, newest first, grouped by recency, each a link with a title.** Cloudscape groups "Today, Yesterday, Past 7 days" then dates, titles each from "the first user message or an AI-generated summary" ([Cloudscape conversational history](https://cloudscape.design/gen-ai/patterns/conversational-history/)); PatternFly opens a history drawer from the header, with search and a `New chat` button ([PatternFly chatbot design guidelines](https://www.patternfly.org/extensions/chatbot/overview/design-guidelines)).
+- [weak] No deletion without consent: Cloudscape: "Avoid auto deletion of conversations without explicit user consent or advance warning" (Cloudscape conversational history).
 
 **Cases**
 - Conversations titled "Chat 1", "Chat 2" → title from the first message (Cloudscape).
 - History loads slowly → skeleton rows (PatternFly; [feedback: *Loading*](feedback.md#loading)).
 
 **Accessibility**
-- [required] [2.4.4 Link Purpose (In Context)](https://www.w3.org/WAI/WCAG22/Understanding/link-purpose-in-context.html): each entry's title says which conversation it is; the icon-only "New chat" button is named (code-standard rule 18).
+- [required] [2.4.4 Link Purpose (In Context)](https://www.w3.org/WAI/WCAG22/Understanding/link-purpose-in-context.html): each entry's title says which conversation it is; the icon-only `New chat` button is named (code-standard rule 18).
 
 **Build**
 - [moderate] *Elements:* a [drawer](../components/drawer.md) with a search field and a list of links grouped under headings, each with its actions in a [menu](menus.md); the open conversation marked with `aria-current="page"` (Cloudscape list, PatternFly drawer).

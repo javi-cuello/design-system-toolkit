@@ -121,7 +121,7 @@ export function check(root) {
       if (!at.length) { found.push(`knowledge/README.md: ${page} sits outside the index's folders`); continue; }
       const row = text.split('\n').find((l) => l.startsWith(`| \`${at.join('/')}/\``)) || '';
       // whole items of what the row holds, so "data grid" does not name data.md
-      const items = (row.split('|')[2] || '').toLowerCase().split(/[,`:()]|\band\b/).map((x) => x.trim());
+      const items = (row.split('|')[2] || '').toLowerCase().split(/[,`:()]|\sand\s/).map((x) => x.trim());
       if (!items.includes(`${name}.md`) && !items.includes(name.replace(/-/g, ' '))) found.push(`knowledge/README.md: the index does not name ${page}`);
     }
     // docs' guides: each a page a newcomer reads (title, lead, links that resolve), each linked from the index

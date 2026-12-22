@@ -611,3 +611,43 @@ WCAG 3.3.7 Redundant Entry and 1.3.5 Identify Input Purpose; the How items apply
 - *Judgement:* What does this process ask for twice, and is either time essential?
 
 **Sources:** W3C as linked.
+
+## Start pages
+
+The page a transaction starts from: what the service does, what the person needs, and the one action into it. What a product shows on its first run is [ux: *Onboarding and first run*](../design/ux.md#onboarding-and-first-run); a journey's steps once started are [ux: *Journeys and multi-step flows*](../design/ux.md#journeys-and-multi-step-flows) and [steppers: *Task lists*](steppers.md#task-lists). NHS follows GOV.UK's pattern ([NHS start page](https://service-manual.nhs.uk/design-system/patterns/start-page): "We follow the GOV.UK start page pattern"), so the two count once below.
+
+**Use when / don't use**
+- [moderate] Use one at the start of a transaction in which the person enters information to get something: GOV.UK ([GOV.UK start using a service](https://design-system.service.gov.uk/patterns/start-using-a-service/)) and NHS ("At the start of a service which involves the user inputting information in order to get something", [NHS start page](https://service-manual.nhs.uk/design-system/patterns/start-page)); VA's form template opens on an introduction page ([VA form introduction](https://design.va.gov/templates/forms/introduction)).
+- [weak] Canada.ca's own service initiation template, the same idea, is being withdrawn: "We're decommissioning this pattern and don't recommend using it on your pages" ([Canada.ca service initiation pages](https://design.canada.ca/recommended-templates/service-initiation-pages.html)).
+- [moderate] Don't use the start page to sort out who is eligible: GOV.UK asks to avoid complex eligibility on it and check suitability inside the service ([GOV.UK check a service is suitable](https://design-system.service.gov.uk/patterns/check-a-service-is-suitable/)); VA lists eligibility as the first of its steps and links out for the detail.
+
+**How**
+- [moderate] The heading names the task: GOV.UK names the service after the problem it solves; VA's `h1` is a plain-language call to action beginning with a verb, 52 characters at most; Canada.ca's template used the task name.
+- [strong] Say only what the person needs before starting: what the service does, what they will need, how long it takes, and other ways to do it: GOV.UK, "just enough information to help them understand what the service does" (GOV.UK start using a service), with cost, time, documents, and phone and paper routes; VA, a process list, "Follow these steps to get started" (VA form introduction), with up to about five items to gather and how many minutes it takes; and Canada.ca's template (how long, other ways to access).
+- [weak] Put what everyone needs above the start action: NHS, "Many users do not look at information below the start button" (NHS start page); GOV.UK, its origin, says nothing on it.
+- [moderate] One start action on the page: GOV.UK uses its start button for "the main call to action on your service's Start page" ([GOV.UK button](https://design-system.service.gov.uk/components/button/)); the GC Design System's start button is "Only use once on a page" and never beside a primary button ([GC Design System button](https://design-system.canada.ca/en/components/button/)), as Canada.ca's template had it once in the sequence (one government, counted once); VA uses one primary entry action link.
+- [moderate] The action's words match what it does: GOV.UK words it "Start now", "Sign in" or "Register or update your details" (GOV.UK start using a service); VA, "Continue your form" (VA form introduction) for a saved one. NHS's Start now is GOV.UK's wording.
+- [moderate] Let people come back: GOV.UK lets users sign in or carry on where they left off; VA shows "Continue your form" with a "Start a new form" link (VA form introduction) when a saved form exists, and sign-in alerts. Saving itself is [*Long forms: saving and resuming*](#long-forms-saving-and-resuming).
+- [moderate] Any second way in is a plain link, never a second button: GOV.UK (a secondary action is a standard link) and VA (its start-again link).
+- [weak] An address with a verb: NHS.
+
+**Cases**
+- A start page with three paragraphs of eligibility rules above the button → one line on who it is for, and the eligibility questions inside the service.
+- A start link worded *Click here to begin* → name the action, and the task in the heading.
+- A start page with Start, Sign in and Learn more as three buttons → one start action; the rest are links.
+- Documents needed listed below the button → move them above it, where people read before starting.
+
+**Accessibility**
+- [required] The start action is a link that says where it leads, 2.4.4 Link Purpose (In Context); an arrow drawn beside it is hidden from assistive technology (code-standard rule 18).
+- [required] One `h1` naming the task, 2.4.2 Page Titled and 2.4.6 Headings and Labels (code-standard rule 1).
+
+**Build**
+- [moderate] The start action is an `a href` styled as the start button, not a `button`, since it submits nothing: GOV.UK, "Start buttons do not usually submit form data, so use a link tag instead of a button tag" (GOV.UK button); VA's entry action is a link (`va-link-action--primary-entry`); NHS uses an anchor too ([HTML semantics: *Links and buttons*](../../code/html-semantics.md#links-and-buttons)). Modified clicks then open it in a new tab as any link does (code-standard rule 21).
+- [contested] **`role="button"` on that link.** GOV.UK's and NHS's start link carries `role="button"` and `draggable="false"`, so it is announced as a button though it navigates; the code page holds that what navigates is a link ([HTML semantics: *Links and buttons*](../../code/html-semantics.md#links-and-buttons)).
+- [weak] GOV.UK's arrow is an inline `svg` with `aria-hidden="true"` and `focusable="false"` (code-standard rule 18).
+
+**Check**
+- *Script* could: flag a start page with more than one start-styled action; flag a start action that is a `button` inside no form; assert an `h1` and a start link whose text names the action.
+- *Judgement*: could a person decide from this page alone whether to start, and what to have ready?
+
+**Sources.** GOV.UK (start using a service, the button), NHS, VA's form introduction, the GC Design System's button and Canada.ca's decommissioned service initiation template, as linked. No product design system read publishes a start page.

@@ -42,6 +42,9 @@ ok('a knowledge page the index does not name is named', check(root).some((p) => 
 write('knowledge/ui/patterns/data.md', '# Data\n');
 ok('a page whose name is only part of another item is not named', check(root).some((p) => p === 'knowledge/README.md: the index does not name ui/patterns/data.md'));
 rmSync(join(root, 'knowledge/ui/patterns/data.md'));
+write('knowledge/README.md', '# Knowledge\n\nWhat the toolkit knows.\n\n| Folder | Holds |\n|---|---|\n| `code/` | `tokens.md`, `accessibility.md` |\n| `ui/patterns/` | Data grid, `help-and-feedback.md` |\n| `ui/design/` | `visual.md` |\n');
+write('knowledge/ui/patterns/help-and-feedback.md', '# Help\n'); rmSync(join(root, 'knowledge/ui/patterns/stepper.md'));
+ok('a page whose file name holds "and" is named by its file', !check(root).some((p) => p.startsWith('knowledge/')));
 write('knowledge/ui/design/accessibility.md', '# A11y\n');
 ok('a page named only in another folder\'s row is not named', check(root).some((p) => p === 'knowledge/README.md: the index does not name ui/design/accessibility.md'));
 rmSync(join(root, 'knowledge'), { recursive: true });

@@ -56,6 +56,10 @@ const PATTERNS = [
   [/^(calendar|agenda|schedule|month|week)/, 'calendars'],
   [/^(events?|bookings?|appointments?|timeoff)$/, 'calendar-events'],
   [/^time(sheets?|logs?)$/, 'timesheets'],
+  [/^(lightbox|gallery|zoom|viewer)$/, 'image-viewer'],
+  [/^(help|support|contact|survey)$/, 'help-and-feedback'],
+  [/^(address|addresses|phone|postcode|birthday|payment)$/, 'personal-details'],
+  [/^(chat|chatbot|assistant|copilot|prompt|genai)$/, 'generative-ai'],
 ];
 
 // a word of the path → the component page it names, listed before the patterns: the component is what is being built.

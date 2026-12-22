@@ -157,7 +157,7 @@ What to ask a person about themselves and how to ask it: the profile as a whole 
 
 **Cases**
 - A sign-up has a `Confirm email` field with paste blocked → remove the second field, or at least allow paste; a confirmation link checks the address better.
-- `name@gmial.com` → suggest `gmail.com` in a hint and let the person continue.
+- an address ending `@gmial.com` → suggest `gmail.com` in a hint and let the person continue.
 
 **Accessibility**
 - [required] 1.3.5 Identify Input Purpose: `autocomplete="email"` ([WHATWG autofill](https://html.spec.whatwg.org/multipage/form-control-infrastructure.html#autofill)).
