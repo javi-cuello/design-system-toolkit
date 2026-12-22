@@ -226,8 +226,20 @@ ok('…it keeps its place on the page, takes the screen\'s stored name, and lose
   const at = (re) => { const m = re.exec(block); return m ? m.index : Infinity; };
   const refuse = at(/screenTargetRefusal\(where, label, into, \{ inPlace \}\)/), sameLib = at(/sourceLibrary === into/);
   ok('eval --screens refuses a production target and a target that is the source library before it probes, locks or looks anything up', refuse < at(/probe\(label, into/) && refuse < at(/L\.hold\(/) && refuse < at(/const named = async/) && refuse < at(/const exists = async/) && sameLib < at(/probe\(label, into/), JSON.stringify({ refuse, sameLib }));
-  const tf = fs.readFileSync(new URL('./to-figma.mjs', import.meta.url), 'utf8'), main = tf.slice(tf.indexOf("if (screenAt) { const no = screenTargetRefusal"));
-  ok('to-figma --screen refuses the source library as a target, and an in-place draw no version was saved before, ahead of its first call', /sourceLib === into/.test(main.slice(0, 800)) && /TOOLKIT_SCREEN_VERSION_SAVED/.test(main.slice(0, 1200)) && main.indexOf('drawRun(') > 1200);
+  // (the command itself over a made-up project, any call it would make said and refused)
+  { const os = await import('node:os'), path = await import('node:path'), { spawnSync } = await import('node:child_process');
+    const R = fs.mkdtempSync(path.join(os.tmpdir(), 'screen-refused-')), home = path.join(R, 'projects', 'good', 'figma-design-system');
+    try {
+      fs.mkdirSync(path.join(home, 'snapshot'), { recursive: true });
+      fs.writeFileSync(path.join(home, 'design-system-context.md'), `# good\n\n\`\`\`json snapshot-routing\n${JSON.stringify({ files: { library: [{ key: 'GOODLIB', roles: ['tokens', 'components'] }], screens: [{ key: 'GOODSCREENS' }] } })}\n\`\`\`\n`);
+      const contract = path.join(R, 'screen.json'), stand = path.join(R, 'stand.mjs'); fs.writeFileSync(contract, JSON.stringify({ name: 'Home', props: {} }));
+      fs.writeFileSync(stand, "import fs from 'node:fs'; globalThis.fetch = async (u) => { fs.writeSync(1, 'ASKED ' + u + '\\n'); throw new Error('no network here'); };");
+      const { TOOLKIT_SCREEN_VERSION_SAVED, ...env } = process.env;
+      const drawn = (...more) => { const r = spawnSync(process.execPath, ['--import', stand, new URL('./to-figma.mjs', import.meta.url).pathname, contract, '--run', '--project', 'good', '--screen', 'new', ...more], { encoding: 'utf8', timeout: 60000, env: { ...env, TOOLKIT_PROJECTS_ROOT: path.join(R, 'projects'), TOOLKIT_ROUND_TRIP_ROOTS: path.join(R, 'none'), TOOLKIT_LOCK_DIR: path.join(R, 'lock'), TOOLKIT_BRIDGE_PORT: '1', FIGMA_TOKEN: 't' } }); return { status: r.status, out: r.stdout + r.stderr }; };
+      const source = drawn('--into', 'COPY', '--library', 'COPY'), unsaved = drawn('--into', 'GOODSCREENS', '--in-place'), other = drawn('--into', 'COPY', '--library', 'SOURCE');
+      ok('to-figma --screen refuses the source library as a target, and an in-place draw no version was saved before, ahead of its first call', source.status === 2 && /the source library is never drawn in/.test(source.out) && !/ASKED/.test(source.out) && unsaved.status === 2 && /saves a version first/.test(unsaved.out) && !/ASKED/.test(unsaved.out), JSON.stringify({ source, unsaved }));
+      ok('…and a copy with another source library passes both, on to the first call', /ASKED/.test(other.out) && !/never drawn in|saves a version first/.test(other.out), JSON.stringify(other));
+    } finally { fs.rmSync(R, { recursive: true, force: true }); } }
   const mcp = fs.readFileSync(new URL('../snapshot/mcp.mjs', import.meta.url), 'utf8');
   const evSrc = sourceOf('eval.mjs'), stop = evSrc.indexOf('      broker.stop();');
   const tfSrc = fs.readFileSync(new URL('./to-figma.mjs', import.meta.url), 'utf8');

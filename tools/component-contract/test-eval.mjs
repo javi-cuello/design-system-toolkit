@@ -2031,7 +2031,7 @@ registerHooks({ resolve: (s, c, next) => (/\\/eval\\.mjs$/.test(c.parentURL || '
 `);
   const r = spawnSync(process.execPath, ['--import', stand, path.join(path.dirname(fileURLToPath(import.meta.url)), 'eval.mjs'), '--project', 'good', '--draw', 'GOODSCRATCH', 'tag'],
     { encoding: 'utf8', timeout: 60000, env: { ...process.env, TOOLKIT_PROJECTS_ROOT: path.join(R, 'projects'), TOOLKIT_ROUND_TRIP_ROOTS: path.join(R, 'none'), TOOLKIT_LOCK_DIR: path.join(R, 'lock'), TOOLKIT_BRIDGE_PORT: '1', TOOLKIT_DRAW_ROUTE: '', FIGMA_TOKEN: 't' } });
-  const lines = r.stdout.split('\n'), draws = lines.filter((l) => l.startsWith('DRAW ')), asked = lines.filter((l) => /^ASKED GOODLIB\/versions/.test(l));
+  const lines = r.stdout.split('\n'), draws = lines.filter((l) => l.startsWith('DRAW ')), asked = lines.filter((l) => /^ASKED GOODLIB\/components/.test(l));
   ok('eval --draw: both of its draws, the bridge\'s and the cloud\'s it falls back to, are given the libraries\' published versions, read once for the run', r.status === 0 && draws.length === 2 && draws[0] === draws[1] && /^DRAW \{"GOODLIB":\{"id":"p1 [0-9a-f]{16}"\}\}$/.test(draws[0]) && asked.length === 1, r.stdout + r.stderr);
   const given = lines.filter((l) => l.startsWith('SCRATCH '));
   ok('eval --draw: the cloud\'s draw is told, as the bridge\'s is, that the file could not be read and what this run drew', given.length === 2 && given[0] === given[1] && /"why":"Figma answered 403.*true$/.test(given[1]), r.stdout + r.stderr);
