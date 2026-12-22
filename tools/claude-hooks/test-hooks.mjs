@@ -929,3 +929,27 @@ test('a review launched as a type the push gate does not count is refused once a
     passes(launch({ description: 'review a thing elsewhere', subagent_type: 'general-purpose' }, { cwd: dir }));
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
+
+test('an edit in a front\'s worktree is told the plan\'s rulings that name it, once, and again when one changes', () => {
+  const session_id = `test-front-${process.pid}-${Date.now()}`;
+  const plan = path.join(process.env.TOOLKIT_STATE_DIR, `toolkit-plan-${session_id}.md`);
+  const write = (sub, log = '') => fs.writeFileSync(plan, `# Plan: x\n\n## Rulings\n- 2026-12-20, the person: "Ask a fresh agent": built as a-copy, by the derive.\n${sub}- 2026-12-19, the person: "Speed up" (a-copy2 and my-a-copy only).\n\n# Log\n${log}`);
+  const edit = (name, agent_id) => { const out = run('edit', { session_id, agent_id, tool_name: 'Write', cwd: os.tmpdir(), tool_input: { file_path: `/nowhere/.claude/worktrees/${name}/src/x.txt`, content: 'x' } }).stdout; return out ? JSON.parse(out).hookSpecificOutput : {}; };
+  write('');
+  const first = edit('a-copy');
+  assert.equal(first.permissionDecision, undefined, 'told, never refused');
+  assert.match(first.additionalContext, /rulings that name a-copy [\s\S]*built as a-copy, by the derive/);
+  assert.doesNotMatch(first.additionalContext, /Speed up/, 'a longer name is another front');
+  assert.equal(edit('a-copy').additionalContext, undefined, 'once');
+  assert.match(edit('a-copy', 'agent-1').additionalContext, /built as a-copy/, 'an agent in the front has not been told');
+  // the front parked, its approach taken back, and reopened in the same session
+  write('  - 2026-12-21, replaced by evidence: the derive was taken back.\n');
+  assert.match(edit('a-copy').additionalContext, /built as a-copy[\s\S]*the derive was taken back/, 'a changed ruling is told again, its sub-line with it');
+  assert.equal(edit('a-copy').additionalContext, undefined);
+  assert.equal(edit('b-other').additionalContext, undefined, 'a front no ruling names');
+  write('', '- 2026-12-01: b-other landed\n');
+  assert.equal(edit('b-other').additionalContext, undefined, 'the log is no ruling');
+  fs.writeFileSync(plan, `${fs.readFileSync(plan, 'utf8')}`.replace('# Plan: x\n', '# Plan: x\nStatus: done\n'));
+  assert.equal(edit('a-copy', 'agent-2').additionalContext, undefined, 'a done plan says nothing');
+  fs.rmSync(path.join(os.tmpdir(), `toolkit-rules-${session_id}`), { force: true });
+});

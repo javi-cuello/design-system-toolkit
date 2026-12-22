@@ -103,5 +103,6 @@ While a session's plan is open, every prompt carries the plan's agreed method an
 | The open items: the newest whole, the older held for the next prompt | `OPEN_ITEMS_CHARS` in [`hooks.mjs`](hooks.mjs) |
 | Sent whole once a context and when it changes; else one line pointing back | `planBriefAgain` |
 | Not sent with a machine notice, such as a task's result | `machinePrompt` |
+| At an edit in a worktree, the rulings that name it, whole with their dated sub-lines; once an agent, and again when one changes | `frontRulings` in [`gates.mjs`](gates.mjs), `hooks.mjs edit` |
 
 A session start says when the `brief` entry is missing from the settings.

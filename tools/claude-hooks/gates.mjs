@@ -1399,6 +1399,25 @@ const METHOD_HEAD = new RegExp(`^#+\\s*[*_\`]*${METHOD_WORD}\\b`, 'i');
 // a ruling's stamp, "2026-12-18 11:45" at its start, after the item's marker (a "≤" before the time kept out), or ''
 // where it has none, a date later in the line included: the oldest (review of a31c1596)
 const stamp = (l) => { const m = l.match(/^[\s>*_`+\-|]*(?:\d+[.)]\s*)?[*_`]*(\d{4}-\d{2}-\d{2})(?:[ T,]+[≤<~]?\s*(\d{1,2}:\d{2}))?/); return m ? `${m[1]} ${(m[2] || '').padStart(5, '0')}` : ''; };
+// a ruling is a list item with every line under it that opens no item: indented, or wrapped at the margin; a table
+// row and a heading are each their own
+function rulingsOf(head) {
+  const rulings = [];
+  for (const l of section(head, 'Rulings').split('\n').filter((x) => x.trim())) {
+    if (rulings.length && !/^(([-*+]|\d+[.)])\s|\s*\||#)/.test(l)) rulings.at(-1).push(l); else rulings.push([l]);
+  }
+  return rulings;
+}
+/* The head's rulings that name a front (its worktree's name, as a whole word), each whole with its dated sub-lines:
+   said at an edit in that worktree (hooks.mjs edit), once an agent and again when one of them changes. A parked front
+   reopened in the session that parked it ran 25 minutes on an approach its ruling's sub-line had taken back
+   (report bd85ff2b). Null where the plan is done or none names it. */
+export function frontRulings(text, name, plan) {
+  if (!text || planDone(text)) return null;
+  const named = new RegExp(`(?<![\\w-])${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w-])`);
+  const hits = rulingsOf(headText(text)).filter((r) => named.test(r.join('\n')));
+  return hits.length ? `The plan's rulings that name ${name} (${plan}). A dated line under a ruling replaces what it says above: check that this change follows the latest.\n${hits.flat().join('\n')}` : null;
+}
 export function planBrief(text, plan) {
   const cap = PROMPT_PLAN_CHARS;
   if (!text || planDone(text)) return null;
@@ -1408,12 +1427,7 @@ export function planBrief(text, plan) {
     if (/^#+\s/.test(l)) sub = METHOD_HEAD.test(l);
     return l.trim() && (sub || METHOD_LINE.test(l));
   }).map((l) => [l]);
-  // a ruling is a list item with every line under it that opens no item: indented, or wrapped at the margin; a table
-  // row and a heading are each their own
-  const rulings = [];
-  for (const l of section(head, 'Rulings').split('\n').filter((x) => x.trim())) {
-    if (rulings.length && !/^(([-*+]|\d+[.)])\s|\s*\||#)/.test(l)) rulings.at(-1).push(l); else rulings.push([l]);
-  }
+  const rulings = rulingsOf(head);
   if (!aim.length && !rulings.length) return null;
   const lead = [PROMPT_PLAN_ASK, `From the plan at ${plan}:`];
   const len = (e) => e.join('\n').length + 1;

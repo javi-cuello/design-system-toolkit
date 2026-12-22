@@ -251,7 +251,8 @@ if (mode === 'edit') {
   // the token rules on an Agent call (a model per agent) and a Bash command (a long log read whole): economy.mjs.
   // A mechanical brief on the session's model is refused; the rest is advice, a Bash one once a session.
   // (the Bash advice's once-a-session mark, beside the session's other marks, is written by say, when it is printed)
-  let economy = '', economyMark = '';
+  let economy = '', economyMark = '', front = '';
+  const frontKeys = [];
   if (!refused && !gatesOff && ['Agent', 'Task', 'Bash'].includes(payload.tool_name) && inEcosystem(payload.cwd || process.cwd())) {
     try {
       const e = await import('./economy.mjs');
@@ -285,7 +286,8 @@ if (mode === 'edit') {
   if (broken && seen.has('gate-broken')) broken = '';
   const say = (text) => {
     if (broken) { seen.add('gate-broken'); try { fs.writeFileSync(seenFile, [...seen].join('\n')); } catch { /* said again next call */ } }
-    const all = [broken, note, economy, save, text].filter(Boolean).join('\n\n');
+    if (front) { for (const k of frontKeys) seen.add(k); try { fs.writeFileSync(seenFile, [...seen].join('\n')); } catch { /* said again next call */ } }
+    const all = [broken, note, economy, save, front, text].filter(Boolean).join('\n\n');
     if (save) saveSaid();
     if (economyMark) try { fs.writeFileSync(economyMark, 'bash\n'); } catch { /* said again next call */ }
     if (all) console.log(JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', additionalContext: all } }));
@@ -315,6 +317,17 @@ if (mode === 'edit') {
   let changed;
   if (payload.tool_name === 'Bash') { const { shellWrites } = await import('./gates.mjs'); changed = shellWrites(payload.tool_input?.command, payload.cwd || process.cwd()); }
   else changed = targets(payload.tool_name, payload.tool_input || {}, payload.cwd || process.cwd());
+  // the plan's rulings on the front whose worktree this edits (gates.mjs frontRulings); a refusal below leaves them unsaid
+  // and unmarked, for the retry
+  try {
+    const { frontRulings, planPath } = await import('./gates.mjs');
+    const plan = planPath(payload.session_id), text = fs.existsSync(plan) ? fs.readFileSync(plan, 'utf8') : '';
+    for (const name of new Set([...changed].map((f) => (String(f).match(/\/\.claude\/worktrees\/([^/]+)\//) || [])[1]).filter(Boolean))) {
+      const said = frontRulings(text, name, plan);
+      const key = said && `front:${payload.agent_id || 'main'}:${name}:${createHash('sha1').update(said).digest('hex').slice(0, 12)}`;
+      if (key && !seen.has(key)) { frontKeys.push(key); front = [front, said].filter(Boolean).join('\n\n'); }
+    }
+  } catch { /* advice only: a check that fails never blocks */ }
   for (const f of changed) {
     for (const a of areas(f, TOOLKIT, repos)) found.set(areaKey(a), a);
     for (const p of knowledge(f, TOOLKIT, repos)) pages.add(p);
