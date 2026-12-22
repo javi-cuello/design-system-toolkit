@@ -2917,14 +2917,15 @@ export function sheetOwner(css, sheets) {
 }
 /* In the page: whether a rule standing in the sheet of a component placed in itself is the one the outer writes on the
    part (true) or the component's own on any of its instances (false), by what the selector proves; else null. The
-   outer's: it names on the instance what the holder's mapping finds the part by (`hook`), which an outer one (`outer`,
+   outer's: it names on the instance (where the part read is the instance itself, by the rule's last compound, the ones
+   before it naming what holds it) what the holder's mapping finds the part by (`hook`), which an outer one (`outer`,
    their selectors) is not. Its own: it reaches no holder, and all it names on the instance each outer one is too. */
 export function nestedRule(parts, elSel, instSel, outer, hook, reaches) {
   const el = document.querySelector(elSel), inst = document.querySelector(instSel), same = outer.map((q) => document.querySelector(q)).filter(Boolean);
   const ok = (q, n) => { try { return n.matches(q); } catch { return false; } };
   const names = (c) => c.match(/[.#][\w-]+|\[[^\]]*\]/g) || [], placed = hook ? names(hook) : [];
   const said = inst && same.length ? parts.filter((p) => ok(p.text, el)).map((p) => {
-    const on = names(p.text).filter((q) => ok(q, inst));
+    const on = names(el === inst ? p.compounds.at(-1) : p.text).filter((q) => ok(q, inst));
     if (on.some((q) => placed.includes(q) && same.some((h) => !ok(q, h)))) return true;
     return !reaches && on.every((q) => same.every((h) => ok(q, h))) ? false : null;
   }) : [];
@@ -3780,6 +3781,15 @@ export function wholeShadowStyle(layers, named, effects, key, coloursOf = (l) =>
   return effects.find((fx) => key(of(fx)) === key(layers));
 }
 
+/* Whether any of a field's properties is this component's own to write, asked in turn (`asks`: each answers whether it is,
+   given where to say what it cannot tell). What one cannot tell is said (`say`) only where no later one settles the field:
+   settled, it is read, and nothing about it is unknown. Tested by test-from-code.mjs. */
+export async function anyWrites(asks, say) {
+  const untold = [];
+  for (const ask of asks) if (await ask((why) => untold.push(why))) return true;
+  untold.forEach(say);
+  return false;
+}
 /* Whether a placed instance's field is this component's own drawing: a rule of this component's, or of a host
    placed in it, reaching the instance (`byHolder`, holderOf over the winning rule, its `selector`), or an
    opacity written inline on it (`inline`, the winning declaration's value where no rule's selector won), which no placed component's own sheet writes. */
@@ -6522,10 +6532,10 @@ async function main() {
       // (what holds a part: the placed ones it stands in, by the page or by its id, and the component read, the root)
       const holdersOf = (id) => { const ids = new Set(); for (let p = parentOf.get(id); p && p !== 'root' && !ids.has(p); p = parentOf.get(p)) ids.add(p); const up = id.split('/'); for (let i = up.length - 1; i > 0; i--) ids.add(up.slice(0, i).join('/')); return [...[...ids].filter((p) => slugs.get(p)).map((p) => [slugs.get(p), boxSelector(p, null)]), [name, '[data-contract-id="root"]']]; };
       const hookOf = (id) => { const e = (m.elements || {})[id]; if (e) return typeof e === 'string' ? e : e.selector || null; const up = id.split('/'); for (let i = up.length - 1; i > 0; i--) { const ps = partsBySlug.get(slugs.get(up.slice(0, i).join('/'))); if (ps) return ps[up.slice(i).join('/')] || null; } return null; };
-      const ruledAt = async (id, at, prop, slugOf = slugs.get(id)) => {
+      const ruledAt = async (id, at, prop, slugOf = slugs.get(id), say = (why) => sayUntold(C, why)) => {
         const held = holdersOf(id), rule = await authoredRule(L.tab, at, prop, styles);
         const by = await holderOf(L.tab, call, rule, at, boxSelector(id, null), { slug: slugOf, owner: L.sheetOwner ? L.sheetOwner() : null, hook: hookOf(id), holders: held.map(([f]) => f), outer: held.filter(([f]) => f === slugOf).map(([, q]) => q) });
-        if (by === null) sayUntold(C, `${id}: whose rule writes its ${prop} cannot be told (${rule.selector}); not read as this component's`);
+        if (by === null) say(`${id}: whose rule writes its ${prop} cannot be told (${rule.selector}); not read as this component's`);
         return [rule && rule.selector, by === true];
       };
       const flowAt = (id) => (flowBoxAt.has(id) ? `[data-contract-id="${id}"] ${flowBoxAt.get(id)}` : boxSelector(id, null));
@@ -6995,9 +7005,9 @@ async function main() {
         // component's own (its sheet, a theme) is that component's drawing, whatever the design's root says, never an override
         if (x.kind === 'instance') for (const [f, css] of Object.entries(INSTANCE_CSS)) {
           if (x[f] === undefined) continue;
-          let mine = false;
           // (its opacity compounds its host's and its root's, placedBoxOf: written on either is its own)
-          for (const at of f === 'opacity' && styledAt(id) !== flowAt(id) ? [styledAt(id), flowAt(id)] : [styledAt(id)]) for (const p of css) { const [sel, by] = await ruledAt(id, at, p); if (instanceWrites(f, sel, by, sel ? null : await authoredValue(L.tab, at, p, styles))) { mine = true; break; } }
+          const ats = f === 'opacity' && styledAt(id) !== flowAt(id) ? [styledAt(id), flowAt(id)] : [styledAt(id)];
+          let mine = await anyWrites(ats.flatMap((at) => css.map((p) => async (say) => { const [sel, by] = await ruledAt(id, at, p, undefined, say); return instanceWrites(f, sel, by, sel ? null : await authoredValue(L.tab, at, p, styles)); })), (why) => sayUntold(C, why));
           // (an outline on it that is a focus ring is no override: on the toolkit's own page, one written through its ring knob
           // (ringKnobbed, its own naming); on a project's code, whose names are its own, any outline of a focused render)
           if (mine && f === 'ownOutline' && outlineIsRing(L.self, focused, L.self ? [await authoredValue(L.tab, styledAt(id), 'outline', styles), await authoredValue(L.tab, styledAt(id), 'outline-color', styles)] : [])) mine = false;

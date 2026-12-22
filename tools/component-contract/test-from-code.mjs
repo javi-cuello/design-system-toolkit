@@ -3316,6 +3316,11 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
         await page((x) => div('outer', 'card', x)); const nest = { holders: ['deck', 'card'], outer: ['[data-contract-id="outer"]'] }, n = {}; for (const p of ['opacity', 'padding-top', 'padding-left', 'overflow', 'box-shadow']) n[p] = await whose(p, know, '.card > .card__sub', nest);
         ok('a component placed in itself, one sheet for both: its own rule on any of it, the outer\'s naming the part it places, and what the selector does not prove untold',
           n.opacity === false && n['padding-top'] === true && n['padding-left'] === true && n.overflow === null && n['box-shadow'] === null, JSON.stringify(n)); }
+      // (a rule names the instance by its last compound: the part it is placed as, named before that, is what holds it)
+      { const own3 = '.card__sub > .card { gap: 1px; }\n.card > .card__sub { padding-top: 5px; }\n.card { opacity: 1; }\n', know = sheetOwner(own3, { card: own3 });
+        await navigate(tab, 'http://round-trip.test/', { html: `<!doctype html><style>${own3}</style>${div('root', 'deck', div('outer', 'card', div('sub', 'card card__sub', div('in', 'card card__sub'))))}` });
+        const nest = { holders: ['deck', 'card'], outer: ['[data-contract-id="outer"]', '[data-contract-id="sub"]'] }, n = {}; for (const p of ['gap', 'padding-top', 'opacity']) n[p] = await whose(p, know, '.card > .card__sub', nest);
+        ok('a rule whose last compound is the component\'s own class is never the outer\'s for the part named before it; one ending in that part is', n.gap === null && n['padding-top'] === true && n.opacity === false, JSON.stringify(n)); }
       // a real generated page: every component rule on a placed part is found in the sheet of the component that wrote it
       const { siteFiles, drawnAll } = await import('./site.mjs');
       const btn = { component: 'Btn', folder: 'btn', props: {}, variants: [], anatomy: { root: { kind: 'container', layout: { direction: 'row' }, opacity: 0.5 }, label: { kind: 'text', parent: 'root', content: 'Go', order: 0 } } };
@@ -3334,6 +3339,11 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
     } finally { await browser.close(); }
   }
 }
+// a field asked by several properties: one that cannot be told is unknown only where no other settles the field
+{ const { anyWrites } = await import('./from-code.mjs'), ask = (writes, why) => async (say) => { if (why) say(why); return writes; };
+  const run = async (...asks) => { const said = []; return JSON.stringify([await anyWrites(asks, (w) => said.push(w)), said]); };
+  const got = [await run(ask(false, 'a'), ask(true)), await run(ask(true), ask(false, 'a')), await run(ask(false, 'a'), ask(false), ask(false, 'b')), await run(ask(false), ask(false))].join(' ');
+  ok('anyWrites: a property nobody can tell is said only where no later one settles the field', got === '[true,[]] [true,[]] [false,["a","b"]] [false,[]]', got); }
 // a second leg whose first reading was refused is refused for that, a finding about its component; one with none taken is
 // a wrong call
 { const { noFirstReading } = await import('./from-code.mjs');
