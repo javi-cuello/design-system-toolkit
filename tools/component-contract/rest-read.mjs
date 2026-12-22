@@ -20,18 +20,30 @@ const restOf = ({ fileKey, token, fetch: send = globalThis.fetch, sleep }) => as
   return r.json();
 };
 
-/* Whether each node of a file is in Figma's saved copy of it, with the copy's version: { stands: { id: true | false },
-   version } or { why }. An id the file does not hold comes back null (figma-fact:rest-nodes-null-when-absent); one the
-   answer leaves out is neither, so the read failed. Twenty ids a request, as oracle-figma.mjs fetchSets: depth=1 brings
-   each set's variants. */
-export async function nodesStand({ fileKey, token, ids, fetch, sleep }) {
+/* Whether each drawn set (`sets`: its id and its variants' ids, as its walk kept them) still stands in Figma's saved copy
+   of the file: { stands: { id: true | why not }, version } or { why }. It stands where a page's record names it as its
+   current drawing (a draw stopped before its reading was kept leaves the reading naming the set it superseded, which may
+   still be there, in use) and the file holds it with those variants and no other. A component alone is its own one
+   variant. An id the file does not hold comes back null (figma-fact:rest-nodes-null-when-absent); one the answer leaves
+   out is neither, so the read failed. Twenty ids a request, as oracle-figma.mjs fetchSets: depth=1 brings each set's
+   variants. */
+export async function nodesStand({ fileKey, token, sets, fetch, sleep }) {
   if (!token) return { why: 'no Figma token: bin/set-key figma' };
-  const get = restOf({ fileKey, token, fetch, sleep }), want = [...new Set(ids)], stands = {};
+  const get = restOf({ fileKey, token, fetch, sleep }), drawn = new Map(sets.map((x) => [x.id, x.variants])), stands = {};
   let version = null;
   try {
+    const file = await get('?depth=1&plugin_data=shared', 'the pages'), current = new Set();
+    version = file.version || null;
+    for (const page of file.document.children || []) { const rec = ((page.sharedPluginData || {})[NS] || {}).drawings; if (rec) for (const id of Object.values(JSON.parse(rec).by || {})) current.add(id); }
+    for (const id of drawn.keys()) if (!current.has(id)) stands[id] = 'superseded in the scratch file by a later drawing';
+    const want = [...drawn.keys()].filter((id) => current.has(id));
     for (let i = 0; i < want.length; i += 20) {
       const batch = want.slice(i, i + 20), r = await get(`/nodes?ids=${batch.map(encodeURIComponent).join(',')}&depth=1`, 'the recorded drawings'), nodes = r.nodes || {};
-      for (const id of batch) { if (nodes[id] === undefined) throw new Error(`Figma's answer leaves out ${id}`); stands[id] = nodes[id] !== null; }
+      for (const id of batch) {
+        if (nodes[id] === undefined) throw new Error(`Figma's answer leaves out ${id}`);
+        const d = nodes[id] && nodes[id].document, was = new Set(drawn.get(id)), now = d && (d.type === 'COMPONENT_SET' ? (d.children || []).map((v) => v.id) : [d.id]);
+        stands[id] = !d ? 'deleted from the scratch file' : now.length === was.size && now.every((v) => was.has(v)) ? true : 'its variants in the scratch file are not those drawn';
+      }
       version = r.version || null;
     }
   } catch (e) { return { why: String((e && e.message) || e).split('\n')[0] }; }

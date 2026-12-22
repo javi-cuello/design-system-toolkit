@@ -95,28 +95,29 @@ export function publishedMoved(was, now) {
   return null;
 }
 
-/* The id of the set a stored reading was walked from, in the file it was drawn into, or null where it kept no walk. */
-export const drawnSetOf = (back) => { try { return (back && back.walked && unpackWalked(back.walked).id) || null; } catch { return null; } };
+/* The set a stored reading was walked from, in the file it was drawn into: { id, variants } (their ids; a boolean's
+   flipped tree carries its variant's), or null where it kept no walk. */
+export const drawnSetOf = (back) => { try { const w = unpackWalked(back.walked); return w.id ? { id: w.id, variants: [...new Set(w.variants.map((v) => v.id))] } : null; } catch { return null; } };
 const setsOf = (where, folders) => folders.map((f) => { try { return drawnSetOf(JSON.parse(fs.readFileSync(path.join(where.projectDir, 'round-trip', `${f}.roundtrip.json`), 'utf8'))); } catch { return null; } }).filter(Boolean);
 const tokenOf = (where) => req('../snapshot/version.cjs').tokenFor(where.repo, {});
 /* Whether the drawings recorded in the file `into` are still there, read once per run (nodesStand's answer) for the
    components asked for (all where `only` is empty): what draw() keeps by. No recorded drawing, no request. */
 export async function scratchNow(where, into, only = [], { token = tokenOf(where), read = nodesStand } = {}) {
   const taken = readTaken(where.projectDir).figma || {};
-  const ids = setsOf(where, Object.keys(taken).filter((f) => taken[f].into === into && (!only.length || only.includes(f))));
-  return ids.length ? read({ fileKey: into, token, ids }) : { stands: {}, version: null };
+  const sets = setsOf(where, Object.keys(taken).filter((f) => taken[f].into === into && (!only.length || only.includes(f))));
+  return sets.length ? read({ fileKey: into, token, sets }) : { stands: {}, version: null };
 }
 /* The file's version once its saved copy holds every set this run drew (`folders`), noted for the next run to compare
    (the machine's times file: a version moves at every run, so the project's folder never holds it). → why it was not
    noted, or null. The copy trails a drawing by seconds; the wait is readOverRest's, for the same copy. */
 export async function noteScratch(where, into, folders, { token = tokenOf(where), read = nodesStand, within = 90000, every = 6000, sleep = (ms) => new Promise((ok) => setTimeout(ok, ms)) } = {}) {
-  const ids = setsOf(where, folders);
-  if (!ids.length) return null;
+  const sets = setsOf(where, folders);
+  if (!sets.length) return null;
   for (const end = Date.now() + within; ; await sleep(every)) {
-    const r = await read({ fileKey: into, token, ids });
+    const r = await read({ fileKey: into, token, sets });
     if (r.why) return r.why;
     if (!r.version) return 'Figma\'s answer names no version';
-    if (Object.values(r.stands).every(Boolean)) { noteTimes(where.projectDir, 'files', into, { version: r.version }); return null; }
+    if (Object.values(r.stands).every((v) => v === true)) { noteTimes(where.projectDir, 'files', into, { version: r.version }); return null; }
     if (Date.now() >= end) return `Figma's saved copy did not hold every drawing after ${Math.round(within / 1000)} s`;
   }
 }

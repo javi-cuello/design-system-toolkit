@@ -210,7 +210,7 @@ const NONE_YET = 'no drawing of it recorded'; // why a first drawing is drawn
    --verify reads it back and writes <component>.roundtrip.json beside the contract it was given. The library file's keys
    are looked up once for the run (to-figma --lookup); each step's time is logged and noted (timesFile: the machine's, apart from taken.json and the project's folder). A
    component whose contract, inputs (figmaInputs) and file drawn into are its last drawing's keeps that reading, unless it is stale, kept no walked drawing, places (at any depth) a component drawn again in this run,
-   its set is gone from the file drawn into (`scratch`, scratchNow's answer), or a library was published since it was
+   its set no longer stands in the file drawn into (`scratch`, scratchNow's answer), or a library was published since it was
    drawn, or that is unknown (`published`, publishedNow's answer); the caller reads both once, and each drawing records
    its publishes. A file that could not be read stops the run before anything is drawn, returning 'unread': keeping
    would be on trust, and drawing a whole library again for one failed request costs an hour. `redraw`
@@ -289,7 +289,7 @@ export function draw(where, label, into, only, { retry = true, redraw = false, r
     const moved = drawingMoved(t.drawnFrom, from[folder]);
     if (moved) return moved;
     if (!set) return 'its reading kept no walked drawing';
-    return publishedMoved(t.published, published) || (ownDraw(folder) || (scratch && scratch.why) ? null : !scratch ? 'the file drawn into was not read in this run' : scratch.stands[set] === true ? null : scratch.stands[set] === false ? 'deleted from the scratch file' : `whether it is still in ${into} was not checked`);
+    return publishedMoved(t.published, published) || (ownDraw(folder) || (scratch && scratch.why) ? null : !scratch ? 'the file drawn into was not read in this run' : scratch.stands[set.id] === true ? null : scratch.stands[set.id] || `whether it is still in ${into} was not checked`);
   };
   const ownDraw = (f) => !!redrawn && redrawn.has(f), kept = new Set();
   for (const x of asked) { const why = whyDrawn(x); if (why) again.set(x.folder, why); else kept.add(x.folder); }
