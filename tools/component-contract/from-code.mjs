@@ -161,6 +161,14 @@ export function wordsOf(fc, texts, own = {}, shown = {}, at = null) {
   return Object.fromEntries(said.map((q, i) => [q.figma, ownProp(bound[i])]));
 }
 
+/* wordsOf over the texts an instance draws, each [its words, whether aria-hidden]: those a screen reader is told first,
+   and where they do not count alike every one drawn, as an aria-hidden "*" is still drawn and its main counts it
+   (report e6571c5a). Tested by test-from-code.mjs. */
+export function wordsDrawn(fc, texts, ...how) {
+  const told = texts.filter(([, hidden]) => !hidden), of = (ts) => wordsOf(fc, ts.map(([w]) => w), ...how), w = of(told);
+  return Object.keys(w).length || told.length === texts.length ? w : of(texts);
+}
+
 /* Whether the walk opens a placed instance to read the layers the mapping names inside it: one the mapping names, at
    any depth of placing, where it is itself named inside the instance holding it (`inside`: that one's id), so an
    override two deep (a slider's stop's dot, inside its Stops) is read as the design keeps it and not left to the
@@ -1720,9 +1728,21 @@ export function typedText(t, { styles = [], raw = false, designed = null } = {})
    token for it: the drawing binds what the design binds. `value` is a token's value by its name. */
 /* Whether a placed component's markup carries one arg of its mapping: the arg's own attribute (size, data-size, aria-)
    first; else a data attribute holding the value (data-hierarchy for variant). A flag is on where its attribute is there
-   and not "false" (markup that writes every flag as a string: selected="false"), off where it is absent or "false".
-   Never class, style or the walk's own marks. */
+   and not "false" (markup that writes every flag as a string: selected="false"), off where it is absent or "false";
+   absent only where the element takes that attribute (`takes`, flagsTakenBy; none given, every one). Never class, style
+   or the walk's own marks. */
 const HTML_BOOLEAN = new Set(['disabled', 'checked', 'selected', 'readonly', 'required', 'hidden', 'open', 'multiple', 'autofocus', 'inert', 'novalidate', 'formnovalidate', 'default', 'reversed', 'ismap', 'allowfullscreen', 'async', 'defer', 'nomodule', 'playsinline', 'loop', 'muted', 'controls', 'autoplay']);
+/* Which of HTML's boolean attributes (`flags`) an element takes, lower case, as its DOM properties say them
+   (a <label> has no `required`), with those of the controls inside it that are its own (`controls`), which its host
+   states them for; null for a custom element, whose attributes are its own to name. Runs in the page (passed as
+   source); tested by test-from-code.mjs. */
+export function flagsTakenBy(n, controls, flags) {
+  if (n.tagName.includes('-')) return null;
+  const has = new Set();
+  for (const el of [n, ...controls]) for (const k in el) if (flags.includes(k.toLowerCase())) has.add(k.toLowerCase());
+  return [...has];
+}
+
 /* The attribute an element carries an arg as, its value, else undefined. Tested by test-from-code.mjs (carries). */
 export function attrOf(attrs, k) {
   // (an arg as markup spells an attribute: isChecked as is-checked, the house's own words for a placed web component)
@@ -1732,14 +1752,15 @@ export function attrOf(attrs, k) {
   const renamed = /^([a-z]+)Option\d*$/.exec(String(k));
   return attrs[k] ?? attrs[`data-${k}`] ?? attrs[`aria-${k}`] ?? (kk !== k ? attrs[kk] ?? attrs[`data-${kk}`] : undefined) ?? (renamed ? attrs[renamed[1]] : undefined);
 }
-export function carries(attrs, k, v, taken = null) {
+export function carries(attrs, k, v, taken = null, takes = null) {
   const kk = String(k).replace(/([a-z0-9])([A-Z])/g, '$1-$2').toLowerCase();
   const own = attrOf(attrs, k);
   if (v === true) return own != null && own !== 'false';
   // (an attribute written "false" is off; one absent is off only where it is HTML's own boolean attribute, which its
   // absence states false (HTML, boolean attributes: https://html.spec.whatwg.org/multipage/common-microsyntaxes.html#boolean-attributes);
-  // a data- or aria- flag, or any other, absent says nothing)
-  if (v === false) return own === 'false' || (own == null && HTML_BOOLEAN.has(kk));
+  // a data- or aria- flag, or any other, absent says nothing; nor does one the element has no such attribute for, as a
+  // <label> has no required: report e6571c5a)
+  if (v === false) return own === 'false' || (own == null && HTML_BOOLEAN.has(kk) && (!takes || takes.includes(kk)));
   if (own != null) return own === String(v);
   // (never another arg's own attribute (`taken`, every arg the mapping names): a select's data-appearance="default" is its
   // appearance, never its state at default)
@@ -1782,16 +1803,16 @@ export function attrsByArg(axes, props) {
    the value the mapping takes at that pseudo-class; the value that asks for no args only where every other is stated
    off (restStated, with `defaults`: defaultsByArg). None of these: undefined, never that value by default: a prop the code does not pass is absent from the reading, and the compare holds it to the
    contract's own default (2026-12-11, no guesses). Tested by test-from-code.mjs. */
-export function axisValueOf(vals, attrs, innerDisabled = false, pseudo = null, defaults = null, { dflt = null, taken = null } = {}) {
+export function axisValueOf(vals, attrs, innerDisabled = false, pseudo = null, defaults = null, { dflt = null, taken = null, takes = null } = {}) {
   const fits = (h) => Object.entries(vals).find(([, a]) => a && Object.keys(a).length && !('pseudo' in a) && Object.entries(a).every(([k, v]) => h(k, v)));
   const forced = pseudo ? Object.entries(vals).find(([, a]) => a && a.pseudo === pseudo) : undefined;
   // (a forced pointer state beats a match on the axis's default value alone (`dflt`, its word): a placed select at its
   // default state forced to hover is hovered; any other value the host states (disabled, loading) still beats it)
-  let hit = fits((k, v) => carries(attrs, k, v, taken)) || (innerDisabled ? fits((k, v) => carries({ ...attrs, disabled: '' }, k, v, taken)) : undefined);
+  let hit = fits((k, v) => carries(attrs, k, v, taken, takes)) || (innerDisabled ? fits((k, v) => carries({ ...attrs, disabled: '' }, k, v, taken, takes)) : undefined);
   if (hit && forced && dflt != null && hit[0] === dflt) hit = forced;
   hit = hit || forced;
   const rest = Object.entries(vals).find(([, a]) => a && !Object.keys(a).length), others = Object.entries(vals).filter(([, a]) => a && Object.keys(a).length && !('pseudo' in a));
-  return (hit || (rest && restStated(others.map(([, a]) => a), attrs, defaults, taken) ? rest : []))[0];
+  return (hit || (rest && restStated(others.map(([, a]) => a), attrs, defaults, taken, takes) ? rest : []))[0];
 }
 
 /* Whether an element's attributes state off every value that asks for args (`others`, each its args), so it is at the one
@@ -1801,9 +1822,9 @@ export function axisValueOf(vals, attrs, innerDisabled = false, pseudo = null, d
    enum prop, its default too (data-spacing-deprecated="none"). A value stated that is not the default (hand-written
    size="sm" where the default is md) says nothing; no defaults, no enum read (2026-12-20, no guesses). Tested by
    test-from-code.mjs. */
-export function restStated(others, attrs, defaults = null, taken = null) {
+export function restStated(others, attrs, defaults = null, taken = null, takes = null) {
   const atDefault = (k, v) => typeof v === 'string' && defaults != null && defaults[k] != null && attrOf(attrs, k) === String(defaults[k]) && !others.some((b) => typeof b[k] === 'string' && carries(attrs, k, b[k], taken));
-  return others.length > 0 && others.every((a) => Object.entries(a).some(([k, v]) => (v === true && carries(attrs, k, false, taken)) || atDefault(k, v)));
+  return others.length > 0 && others.every((a) => Object.entries(a).some(([k, v]) => (v === true && carries(attrs, k, false, taken, takes)) || atDefault(k, v)));
 }
 
 /* Each contract prop's own default, keyed by its arg as a placed one's mapping names it (attrsByArg's: to-markup's
@@ -1826,23 +1847,24 @@ export function defaultsByArg(c, props = []) {
    mapping that names whole combinations, the one whose args it carries, the most of them, else the one that asks for
    none where every other is stated off (restStated). `defaults`: defaultsByArg of its contract. Tested by
    test-from-code.mjs. */
-export function placedAxes(axes, combos, attrs, { innerDisabled = false, pseudo = null, defaults = null, taken = null, dfltOf = null } = {}) {
+export function placedAxes(axes, combos, attrs, { innerDisabled = false, pseudo = null, defaults = null, taken = null, dfltOf = null, takes = null } = {}) {
   const w = {}, enabledAs = {};
   const plain = Object.fromEntries(Object.entries(attrs).filter(([k]) => !/^(data-|aria-)?disabled$/.test(k)));
   if (axes) for (const [ax, vals] of Object.entries(axes)) {
-    const how = { dflt: dfltOf ? dfltOf(ax, vals) : null, taken };
+    const how = { dflt: dfltOf ? dfltOf(ax, vals) : null, taken, takes };
     const got = axisValueOf(vals, attrs, innerDisabled, pseudo, defaults, how);
     if (got != null) w[ax] = got;
-    const was = axisValueOf(vals, plain, false, pseudo, defaults, how);
+    // (asked as if it were not disabled, so disabled is off here whatever the element takes)
+    const was = axisValueOf(vals, plain, false, pseudo, defaults, { ...how, takes: takes && [...takes, 'disabled'] });
     if (got != null && was != null && was !== got) enabledAs[ax] = was;
   }
   if (!axes && combos) {
     const named = Object.entries(combos).filter(([, a]) => a && typeof a === 'object' && !('pseudo' in a)).map(([n, a]) => [n, a.args || a]);
     const asks = named.filter(([, a]) => Object.keys(a).length);
-    const fit = asks.filter(([, a]) => Object.entries(a).every(([k, v]) => carries(attrs, k, v, taken)));
+    const fit = asks.filter(([, a]) => Object.entries(a).every(([k, v]) => carries(attrs, k, v, taken, takes)));
     const best = fit.sort((a, b) => Object.keys(b[1]).length - Object.keys(a[1]).length)[0];
     const rest = named.find(([, a]) => !Object.keys(a).length);
-    const at = best || (rest && restStated(asks.map(([, a]) => a), attrs, defaults, taken) ? rest : null);
+    const at = best || (rest && restStated(asks.map(([, a]) => a), attrs, defaults, taken, takes) ? rest : null);
     if (at) for (const part of at[0].split(', ')) { const [ax, v] = part.split('='); if (ax && v) w[ax] = v; }
   }
   return { w, enabledAs };
@@ -5970,7 +5992,7 @@ async function main() {
       // each element two layers of the design share, by what it draws (namedAt): its icon's name, else the first inside it
       const twice = [...new Set(named.map((x) => x[0]).filter((sl, i, a) => a.indexOf(sl) !== i))];
       const glyphs = twice.length ? await call(L.tab, (sels) => Object.fromEntries(sels.map((sl) => { const n = document.querySelector(sl), g = n && (n.getAttribute('data-icon') || (n.querySelector('[data-icon]') || { getAttribute: () => null }).getAttribute('data-icon')); return [sl, g || null]; })), twice) : {};
-      const raw = await call(L.tab, ([sel, others, rootRe, container, named, partRe, modRe, iconRe, cornerSrc, WEIGHT, strokeSrc, marks, climb, shownSel, swapSel, sidesSrc, elementOfLayerSrc, entryIds, modeKeys, unturnSrc, opensPlacedSrc, nameInsideSrc, designNames, cssOrderSrc, cornersSrc, glyphsDrawnSrc, ownLayerSrc, textTypeSrc, wordsSrc, paddingSrc, stackSrc, siblingOrderSrc, liftsSrc, turnSrc, ringsSrc, ownBoxSrc, flowSrc, layerShownSrc, markFillSrc, zeroShown, seeThroughSrc, glyphlessSrc, alignedSrc, wordsRectSrc, MARK_FIELDS, [paintedClearSrc, outlineDrawnSrc, glyphBoxSrc, fillsBoxSrc, listWrapperSrc, repeatIdSrc, afterRingSrc], childrenMeetSrc, strokeShapesSrc, mapped, stateModesSrc, stateKeys, ownRoots, [figmaNamePropertySrc, statedNameSrc, figmaModesPropertySrc, figmaWithPropertySrc]]) => {
+      const raw = await call(L.tab, ([sel, others, rootRe, container, named, partRe, modRe, iconRe, cornerSrc, WEIGHT, strokeSrc, marks, climb, shownSel, swapSel, sidesSrc, elementOfLayerSrc, entryIds, modeKeys, unturnSrc, opensPlacedSrc, nameInsideSrc, designNames, cssOrderSrc, cornersSrc, glyphsDrawnSrc, ownLayerSrc, textTypeSrc, wordsSrc, paddingSrc, stackSrc, siblingOrderSrc, liftsSrc, turnSrc, ringsSrc, ownBoxSrc, flowSrc, layerShownSrc, markFillSrc, zeroShown, seeThroughSrc, glyphlessSrc, alignedSrc, wordsRectSrc, MARK_FIELDS, [paintedClearSrc, outlineDrawnSrc, glyphBoxSrc, fillsBoxSrc, listWrapperSrc, repeatIdSrc, afterRingSrc], childrenMeetSrc, strokeShapesSrc, mapped, stateModesSrc, stateKeys, ownRoots, [figmaNamePropertySrc, statedNameSrc, figmaModesPropertySrc, figmaWithPropertySrc], [flagsTakenSrc, HTML_FLAGS]]) => {
         const corner = new Function(`return ${cornerSrc}`)(), corners = new Function(`return ${cornersSrc}`)();
         const atState = stateKeys ? new Function(`return ${stateModesSrc}`)()(stateKeys.keys) : null;
         const [shadowOnlyRings, shadowDrops] = new Function(`return ${ringsSrc}`)(), [ownBox, boxOpacity, laidOut, laidOutRect, placedBox] = new Function(`return ${ownBoxSrc}`)(), childrenMeet = new Function(`return ${childrenMeetSrc}`)(), [lineCap, centreRing, outsideRing] = new Function(`return ${strokeShapesSrc}`)();
@@ -5993,7 +6015,7 @@ async function main() {
         // (the props a pointer state gives a placed component drawn once, stated at the forced state as its own custom
         // property, to-code figmaWithProperty: URL search parameters by Figma's names in one CSS string)
         const withProperty = new Function('figmaNameProperty', `return ${figmaWithPropertySrc}`)(nameProperty);
-        const nameInside = new Function(`return ${nameInsideSrc}`)(), glyphsDrawn = new Function(`return ${glyphsDrawnSrc}`)(), ownLayer = new Function(`return ${ownLayerSrc}`)(), [layerShown, shownState, aroundGone] = new Function(`return ${layerShownSrc}`)(), markFill = new Function(`return ${markFillSrc}`)(), paintedClear = new Function(`return ${paintedClearSrc}`)(), outlineDrawn = new Function(`return ${outlineDrawnSrc}`)(), glyphBox = new Function(`return ${glyphBoxSrc}`)(), fillsBox = new Function(`return ${fillsBoxSrc}`)(), listWrapper = new Function(`return ${listWrapperSrc}`)(), repeatId = new Function(`return ${repeatIdSrc}`)(), afterRing = new Function(`return ${afterRingSrc}`)(); const seeThrough = new Function(`return ${seeThroughSrc}`)(), glyphless = new Function(`return ${glyphlessSrc}`)(), alignedOf = new Function(`return ${alignedSrc}`)();
+        const nameInside = new Function(`return ${nameInsideSrc}`)(), flagsTakenBy = new Function(`return ${flagsTakenSrc}`)(), glyphsDrawn = new Function(`return ${glyphsDrawnSrc}`)(), ownLayer = new Function(`return ${ownLayerSrc}`)(), [layerShown, shownState, aroundGone] = new Function(`return ${layerShownSrc}`)(), markFill = new Function(`return ${markFillSrc}`)(), paintedClear = new Function(`return ${paintedClearSrc}`)(), outlineDrawn = new Function(`return ${outlineDrawnSrc}`)(), glyphBox = new Function(`return ${glyphBoxSrc}`)(), fillsBox = new Function(`return ${fillsBoxSrc}`)(), listWrapper = new Function(`return ${listWrapperSrc}`)(), repeatId = new Function(`return ${repeatIdSrc}`)(), afterRing = new Function(`return ${afterRingSrc}`)(); const seeThrough = new Function(`return ${seeThroughSrc}`)(), glyphless = new Function(`return ${glyphlessSrc}`)(), alignedOf = new Function(`return ${alignedSrc}`)();
         for (const [s, id, kind] of named) { const [n, words] = elementOfLayer(document.querySelector(s), id, kind, rootRe, others); if (!n) continue; if (words) { if (!n.hasAttribute('data-figma-text')) n.setAttribute('data-figma-text', id); continue; } if (!n.hasAttribute('data-figma-id')) n.setAttribute('data-figma-id', id); else if (!n.hasAttribute('data-figma-text')) n.setAttribute('data-figma-text', id); }
         const out = [], seen = {};
         // (an id taken: read already, or a layer the mapping places, so a repeat's number never lands on it: repeatId)
@@ -6129,6 +6151,7 @@ async function main() {
               // (the props the sheet states it is given at the forced state, over what its markup says, which no pointer
               // state changes: to-code pointerRestyledOf)
               ...((w) => w != null && { statedWith: w })(statedNameOf(s.getPropertyValue(withProperty(n.getAttribute('data-figma-id') ?? id)))),
+              takes: flagsTakenBy(n, [...n.querySelectorAll('button, input, select, textarea, fieldset, details, dialog')].filter((m) => { for (let up = m; up && up !== n; up = up.parentElement) if (isRoot(up)) return false; return true; }), HTML_FLAGS),
               innerDisabled: !n.hasAttribute('disabled') && [...n.querySelectorAll('button[disabled], input[disabled], select[disabled], textarea[disabled], fieldset[disabled]')].some((m) => { for (let up = m.parentElement; up && up !== n; up = up.parentElement) if (isRoot(up)) return false; return true; }),
               // its words, in the order it shows them: each element's own text, where it is drawn
               // each boolean that shows a layer: whether that layer is drawn in it, found where its own mapping places it
@@ -6144,15 +6167,16 @@ async function main() {
                 const boxedOut = (m) => { for (let up = m.parentElement; up && up !== n; up = up.parentElement) if (getComputedStyle(up).display === 'none') return true; return false; };
                 return [p, shownState(ms.map((m) => [seen(m), boxedOut(m)]), aroundGone(around, id, mapped, (q2) => !!document.querySelector(q2)))];
               })),
-              // (its own root's included; none hidden, read to screen readers only, or of another instance nested in it)
+              // (its own root's included; none hidden, read to screen readers only, or of another instance nested in it; each with
+              // whether it is aria-hidden: wordsDrawn)
               texts: [n, ...n.querySelectorAll('*')].filter((t) => {
                 // (words drawn one block per paragraph, to-markup's data-paragraph, are their text's: one text, never one per block)
                 if (t.hasAttribute('data-paragraph') || !t.getClientRects().length || ![...t.childNodes].some((c) => (c.nodeType === 3 && c.textContent.trim()) || (c.nodeType === 1 && c.hasAttribute('data-paragraph') && c.textContent.trim()))) return false;
                 const cs = getComputedStyle(t), r = t.getBoundingClientRect();
-                if (cs.visibility === 'hidden' || +cs.opacity === 0 || r.width <= 1 || r.height <= 1 || t.closest('[aria-hidden="true"]')) return false;
+                if (cs.visibility === 'hidden' || +cs.opacity === 0 || r.width <= 1 || r.height <= 1) return false;
                 for (let up = t === n ? null : t; up && up !== n; up = up.parentElement) if (isRoot(up)) return false;
                 return true;
-              }).map((t) => wordsAsDrawn(t, getComputedStyle(t))),
+              }).map((t) => [wordsAsDrawn(t, getComputedStyle(t)), !!t.closest('[aria-hidden="true"]')]),
               // its icons' names, all and by the swapped layer each is drawn in
               ...glyphsDrawn(n, swapSel[other], iconRe, isRoot, ownLayer) });
             // its own styling over its component's root (a toggle's fill on its toggle item), folded back where it is that root's
@@ -6375,7 +6399,7 @@ async function main() {
           ranked.forEach((e, i) => { if (!e.keepOrder) e.order = i; delete e.keepOrder; delete e.cssOrder; delete e.stack; delete e.rect; delete e.rects; });
         }
         return out;
-      }, [rootAt, others, L.instancePattern, L.container, namedAt(named, drawnHere(), glyphs, (id) => (figmaContract ? layerNamesOf(figmaContract, id) : [])), partClass, partModifiers, iconClass, cornerOf.toString(), Object.fromEntries([100, 200, 300, 400, 500, 600, 700, 800, 900, 950].map((w) => [w, weightName(w)])), insetStroke.toString(), marks, !L.root, shownSel, swapSel, sideStrokes.toString(), elementOfLayer.toString(), entryIds, modeKeys, unturn.toString(), opensPlaced.toString(), nameInside.toString(), designNames, `[${cssOrderOf.toString()}, ${cellOf.toString()}, ${keptPlace.toString()}]`, cornersOf.toString(), glyphsDrawn.toString(), ownLayer.toString(), textTypeOf.toString(), `[${wordsAsDrawn.toString()}, ${wordNodes.toString()}, ${runsAsDrawn.toString()}]`, `[${paddingOf.toString()}, ${borderSides.toString()}]`, stackOf.toString(), `[${siblingOrder.toString()}, ${stackedFirst.toString()}, ${childOrder.toString()}, ${spilledBoxes.toString()}, ${spillingParts.toString()}, ${clipsOverflow.toString()}, ${placedSpills.toString()}, ${drawsPast.toString()}]`, liftsAlone.toString(), turnOf.toString(), `[${shadowOnlyRings}, ${shadowDrops}]`, `[${ownBoxOf.toString()}, ${boxOpacity.toString()}, ${laidOutOf.toString()}, ${laidOutRect.toString()}, ${placedBoxOf.toString()}]`, flowOf.toString(), `[${layerShown.toString()}, ${shownState.toString()}, ${aroundGone.toString()}]`, markFill.toString(), zeroShown, seeThrough.toString(), glyphless.toString(), alignedOf.toString(), wordsRect.toString(), MARK_FIELDS, [paintedClear.toString(), outlineDrawn.toString(), glyphBox.toString(), fillsBox.toString(), listWrapper.toString(), repeatId.toString(), afterRing.toString()], childrenMeet.toString(), `[${lineCap.toString()}, ${centreRing.toString()}, ${outsideRing.toString()}]`, Object.fromEntries(named.map(([q, id]) => [id, q])), stateModes.toString(), stateKeyed, ownRoots, [figmaNameProperty.toString(), statedName.toString(), figmaModesProperty.toString(), figmaWithProperty.toString()]]);
+      }, [rootAt, others, L.instancePattern, L.container, namedAt(named, drawnHere(), glyphs, (id) => (figmaContract ? layerNamesOf(figmaContract, id) : [])), partClass, partModifiers, iconClass, cornerOf.toString(), Object.fromEntries([100, 200, 300, 400, 500, 600, 700, 800, 900, 950].map((w) => [w, weightName(w)])), insetStroke.toString(), marks, !L.root, shownSel, swapSel, sideStrokes.toString(), elementOfLayer.toString(), entryIds, modeKeys, unturn.toString(), opensPlaced.toString(), nameInside.toString(), designNames, `[${cssOrderOf.toString()}, ${cellOf.toString()}, ${keptPlace.toString()}]`, cornersOf.toString(), glyphsDrawn.toString(), ownLayer.toString(), textTypeOf.toString(), `[${wordsAsDrawn.toString()}, ${wordNodes.toString()}, ${runsAsDrawn.toString()}]`, `[${paddingOf.toString()}, ${borderSides.toString()}]`, stackOf.toString(), `[${siblingOrder.toString()}, ${stackedFirst.toString()}, ${childOrder.toString()}, ${spilledBoxes.toString()}, ${spillingParts.toString()}, ${clipsOverflow.toString()}, ${placedSpills.toString()}, ${drawsPast.toString()}]`, liftsAlone.toString(), turnOf.toString(), `[${shadowOnlyRings}, ${shadowDrops}]`, `[${ownBoxOf.toString()}, ${boxOpacity.toString()}, ${laidOutOf.toString()}, ${laidOutRect.toString()}, ${placedBoxOf.toString()}]`, flowOf.toString(), `[${layerShown.toString()}, ${shownState.toString()}, ${aroundGone.toString()}]`, markFill.toString(), zeroShown, seeThrough.toString(), glyphless.toString(), alignedOf.toString(), wordsRect.toString(), MARK_FIELDS, [paintedClear.toString(), outlineDrawn.toString(), glyphBox.toString(), fillsBox.toString(), listWrapper.toString(), repeatId.toString(), afterRing.toString()], childrenMeet.toString(), `[${lineCap.toString()}, ${centreRing.toString()}, ${outsideRing.toString()}]`, Object.fromEntries(named.map(([q, id]) => [id, q])), stateModes.toString(), stateKeyed, ownRoots, [figmaNameProperty.toString(), statedName.toString(), figmaModesProperty.toString(), figmaWithProperty.toString()], [flagsTakenBy.toString(), [...HTML_BOOLEAN]]]);
       if (!raw) throw new Error(`${rootAt} drew nothing with ${JSON.stringify(args)}`);
       // a box whose children say by z-index how they stack but not the design's order of them (one in the flow, no CSS
       // order: rules.mjs stackedFirst): its children read as painted, and said so; the box keeps the mark (stackUnknown),
@@ -6578,9 +6602,9 @@ async function main() {
         // (a mapping that names whole combinations, where it has no axes: its args are the mapping's too)
         const combos = !axes && L.combosOf ? L.combosOf(x.slug) : null;
         const taken = mappingArgs([...Object.values(axes || {}), combos]);
-        const pa = placedAxes(axes, combos, x.attrs, { innerDisabled: x.innerDisabled, pseudo: C.forwarded.get(id), defaults: fc && L.defaultsOf ? L.defaultsOf(x.slug, fc) : null, taken, dfltOf: (ax, vals) => axisDefault(fc, ax, vals) });
+        const pa = placedAxes(axes, combos, x.attrs, { innerDisabled: x.innerDisabled, takes: x.takes, pseudo: C.forwarded.get(id), defaults: fc && L.defaultsOf ? L.defaultsOf(x.slug, fc) : null, taken, dfltOf: (ax, vals) => axisDefault(fc, ax, vals) });
         Object.assign(w, pa.w);
-        if (fc && x.texts) Object.assign(w, wordsOf(fc, x.texts, props, x.shown, { ...w }));
+        if (fc && x.texts) Object.assign(w, wordsDrawn(fc, x.texts, props, x.shown, { ...w }));
         // (a text prop it binds to no layer, carried on its element as an attribute (to-markup propsOf `carried`): read
         // from that one attribute alone, as the code gives it; none where the element carries none. S2 F45)
         if (fc && L.carriedAttr) for (const [k, p] of Object.entries(fc.props || {})) if (p.type === 'string' && p.figma && !(p.sets || []).length && w[p.figma] === undefined) { const at = L.carriedAttr(k), v = at.startsWith('data-') ? null : x.attrs[at]; if (v != null) w[p.figma] = v; }
@@ -6879,7 +6903,7 @@ async function main() {
         // part as the component's own. S2: a swipe row's list item's trailing icon, more_vert's clip stopped. Asked only
         // where the component its mark names (data-key, else its name) clips at the props it says, as for an instance)
         if (x.kind === 'graphic' && x.openBox && x.overflow === undefined && (((m) => (m ? atProps(m, x.markWith || {}).root || {} : {}))(mainOf(x.asset, x.markKey))).overflow === 'hidden') { if (instanceWrites('overflow', ...await ruledAt(id, styledAt(id), 'overflow', ([...official].find(([, y]) => y === mainOf(x.asset, x.markKey)) || [])[0]))) x.overflow = UNCLIPPED; }
-        delete x.slug; delete x.attrs; delete x.statedWith; delete x.innerDisabled; delete x.glyphs; delete x.layerGlyphs; delete x.texts; delete x.shown; delete x.openBox;
+        delete x.slug; delete x.attrs; delete x.statedWith; delete x.innerDisabled; delete x.takes; delete x.glyphs; delete x.layerGlyphs; delete x.texts; delete x.shown; delete x.openBox;
         // an instance's own styling is what this component writes on it: a field whose CSS wins from a rule of the placed
         // component's own (its sheet, a theme) is that component's drawing, whatever the design's root says, never an override
         if (x.kind === 'instance') for (const [f, css] of Object.entries(INSTANCE_CSS)) {
