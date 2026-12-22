@@ -1,4 +1,4 @@
-# Eval cases — design-system-research (v3.15.2)
+# Eval cases — design-system-research (v3.17.0)
 
 **Walked: 2026-12-22 for 3.17.0** — A39 added for the Figma kits; A1 to A38 read against Step 4's new item 6 and the roster's new section: none asserts on how a kit is read, so each still holds.
 
