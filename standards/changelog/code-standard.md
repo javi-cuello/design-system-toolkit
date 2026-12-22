@@ -1,5 +1,6 @@
 # History — code-standard
 
+- 1.46.0 (2026-12-22): rule 9: a prop keeps Figma's name; one that collides with a native name of its element is `<name>Option`, for every name alike (`Role` was `appearance`); a word only the language reserves is kept. Maintainer-decreed.
 - 1.45.4 (2026-12-22): rule 18's *Checked:* names axe's `button-name` and `link-name` for a control with no name at all; the source gate reads only an empty label. No rule changed.
 - 1.45.3 (2026-12-17): rule 23's *Checked:* names the project check's `sassEntry` gate, which holds a Sass entry's generated components list at every project's push, not only where `bin/css --check` runs.
 - 1.45.2 (2026-12-17): rule 63's table says an inset ring paints over the box's background and under its children, not "over the content" (CSS 2.2 Appendix E; a covered avatar ring, report 4308974c).
