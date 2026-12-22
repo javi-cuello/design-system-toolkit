@@ -471,7 +471,7 @@ async function judgeProject({ root, label, name, acc, excused, browserMoved, hel
   try { const r = await judgeCopied(); return { ...r, lines: r.lines.map((l) => maskHeld(l, held)) }; } finally { fs.rmSync(dir, { recursive: true, force: true }); }
   async function judgeCopied() {
     // (the browser leg reads through Chrome: without one it cannot be judged, and what is not judged is a skip, never a pass)
-    if (acc.legs.includes('browser') && !installedChrome()) return { lines: [`skip: ${name}: its accepted browser readings cannot be judged, no Chrome is installed here (CHROME names one)`], skipped: true, browserSkip: true };
+    if (acc.legs.includes('browser') && !installedChrome()) return { lines: [`skip: ${name}: its accepted browser readings cannot be judged, no Chrome here gave its version (none installed, or none answered in time; CHROME names one)`], skipped: true, browserSkip: true };
     const no = copyInto(headRoot);
     if (no) return { lines: [no], browserSkip: acc.legs.includes('browser') };
     // (the inputs, which key the base's counts, are the project as stored, taken before the re-derive below)

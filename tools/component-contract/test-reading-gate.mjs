@@ -11,11 +11,10 @@ import { spawn, spawnSync, execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { acceptedOf, fallsOf, unmeasured, notJudged, inputsOf, READER, staleOf, staleLine, gapText, baseLayoutError, gapsSaid, NOT_READ, pruneKept, KEEP_DAYS, missSaid, countsKey, lastBySet, outsideFalls, heldCountExcuses, judgeFalls, baseUsable , takeBase } from './reading-gate.mjs';
-import { worse } from './eval.mjs';
+import { worse, installedChrome } from './eval.mjs';
 import { codeFiles } from './offline-figma.mjs';
-import { chromeMajor } from '../shared/cdp.mjs';
 import { notBuilt } from '../shared/built.mjs';
-const chrome = chromeMajor();
+const chrome = installedChrome();
 
 let n = 0;
 const ok = (name, cond, detail) => { n++; if (!cond && detail !== undefined) console.error(detail); assert.ok(cond, name); console.log('ok', name); };
@@ -44,6 +43,13 @@ const { aliasOf, maskHeld } = (await import('node:module')).createRequire(import
   await readKept(outsideParts({ ...base, copy: 'part' }), async () => { reads++; return { now: { panel: { sameSet: [] } }, whole: false }; });
   ok('outside cache: a reading not whole (an eval exit 1, a component not read) is never kept', reads === 3, [reads]);
   ok('outside cache: the Chrome major is in the key, as the counts\' is', outsideParts(base).chrome === chrome && outsideKey(outsideParts({ ...base, chrome: chrome + 1 })) !== outsideKey(outsideParts(base)));
+  { // (a stand-in Chrome that fails its first call and gives its version at the second)
+    const slow = path.join(R, 'slow-chrome'), had = process.env.CHROME;
+    fs.writeFileSync(slow, '#!/bin/sh\n[ -e "$0.asked" ] || { : > "$0.asked"; exit 1; }\necho "Google Chrome 158.0.1"\n', { mode: 0o755 });
+    process.env.CHROME = slow;
+    try { const got = outsideParts(base).chrome; ok('outside cache: a Chrome that gave no version at first is asked once more', got === 158, got); }
+    finally { if (had == null) delete process.env.CHROME; else process.env.CHROME = had; }
+  }
   const after = await readKept(outsideParts({ ...base, copy: 'c9' }), read);
   ok('outside cache: a moved input reads again', reads === 4 && !after.kept, [reads]);
   let edited = 0;
