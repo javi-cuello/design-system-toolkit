@@ -5,7 +5,7 @@ import { PARAGRAPH_BREAK } from './rules.mjs';
 import { partName, placedOf, swapsOf, figmaWord, variantDefaults, expand, booleanRoles, layerName, setValue, foreignOpened, camel } from './layers.mjs';
 import { IDENT } from '../shared/prop-attr.mjs';
 import { VOID } from '../shared/web-names.mjs';
-import { importSaid } from '../shared/code-names.mjs';
+import { importNames, importSaid } from '../shared/code-names.mjs';
 import { phpStr, pascal, codeName, placedFolder, isSelf, PHP, propsOf, opened, JS, ownIconParts, pointerWords, wholeIn, storyIdOf, titleOf, cap, NAMING } from './to-markup-props.mjs';
 import { detachedHost, detachedWhere, insideOf } from './to-markup-insides.mjs';
 import { build } from './to-markup-build.mjs';
@@ -709,7 +709,8 @@ export function toStories(c, folder, framework, { library = {}, platform = null,
   const args = Object.fromEntries(shown.map((x) => [x.name, x.default]));
   // (no aria-label for a control with no words: what it does no design says, unsaidOf's gap; never its name)
   const stories = [['Default', {}]];
-  const seen = new Set(['Default']);
+  // (and the types a React file imports, which no story's name takes)
+  const typed = framework === 'react' ? ['Meta', 'StoryObj'] : [], seen = new Set(['Default', ...typed]);
   const add = (id, a) => { let s = id.replace(/[^\w$]/g, ''); if (!IDENT.test(s)) s = `S${s}`; while (seen.has(s)) s += '_'; seen.add(s); stories.push([s, a]); };
   for (const x of shown) {
     if (x.type === 'enum') for (const v of x.values) { if (v !== x.default) add(`${cap(x.name)}${cap(String(v))}`, { [x.name]: v }); }
@@ -717,8 +718,10 @@ export function toStories(c, folder, framework, { library = {}, platform = null,
   }
   const title = titleOf(c, platform);
   const each = stories.map(([s, a]) => (framework === 'react' ? `export const ${s}: Story = ${Object.keys(a).length ? `{ args: ${str(a)} }` : '{}'};` : `export const ${s} = ${Object.keys(a).length ? `{ args: ${str(a)} }` : '{}'};`)).join('\n');
-  if (framework === 'react') return [`/* ${BANNER} */`, `import type { Meta, StoryObj } from '${storybook}';`, `import { ${name} } from './${folder}';`, '',
-    `const meta = { title: ${str(title)}, component: ${name}, args: ${str(args)}, parameters: { a11y: { test: 'error' } } } satisfies Meta<typeof ${name}>;`,
+  // (the component imported under another name where the file has its own already: a story, Default or a boolean's, or a type)
+  const to = importNames([...typed, 'Story', ...stories.map(([s]) => s)])(folder, name);
+  if (framework === 'react') return [`/* ${BANNER} */`, `import type { ${typed.join(', ')} } from '${storybook}';`, `import { ${importSaid(name, to)} } from './${folder}';`, '',
+    `const meta = { title: ${str(title)}, component: ${to}, args: ${str(args)}, parameters: { a11y: { test: 'error' } } } satisfies Meta<typeof ${to}>;`,
     `export default meta;`, `type Story = StoryObj<typeof meta>;`, '', each, ''].join('\n');
   return [`/* ${BANNER} */`, `import { ${fnOf(c)} } from './${folder}.js';`, '',
     `export default { title: ${str(title)}, render: (args) => ${fnOf(c)}(args), args: ${str(args)}, parameters: { a11y: { test: 'error' } } };`, '', each, ''].join('\n');

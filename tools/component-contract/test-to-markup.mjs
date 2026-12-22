@@ -1700,6 +1700,19 @@ ok('and to-code styles that input and its placeholder by the same selectors: the
   }
   ok('no two names a generated file binds are one, and none is a global it reads', !bad.length, bad.join('\n')); }
 
+// nor in its stories: a component named as a story or a type of that file is imported under another name (importNames), and
+// no story takes a type's name
+{ const bare = (component, props = {}) => PROJECTS.recordSettings({ contract: 1, component, folder: 'it', props, anatomy: { root: { kind: 'container' } }, variants: [] }, HOUSE), flag = (figma) => ({ [figma.toLowerCase()]: { type: 'boolean', default: false, figma } });
+  const values = (src) => [...[...src.matchAll(/^import (?:type )?\{ (.*?) \}/gm)].flatMap((m) => m[1].split(', ').map((x) => x.split(' as ').pop())), ...[...src.matchAll(/^(?:export )?const (\w+)/gm)].map((m) => m[1])];
+  const bad = [];
+  for (const [name, props] of [['Default', {}], ['Story', {}], ['Meta', {}], ['StoryObj', {}], ['Open', flag('Open')], ['Card', flag('Meta')]]) {
+    const src = toStories(bare(name, props), 'it', 'react'), own = values(src), types = [...src.matchAll(/^type (\w+)/gm)].map((m) => m[1]), to = name === 'Card' ? 'Card' : `Placed${name}`;
+    if (new Set(own).size !== own.length || !src.includes(`import { ${name === to ? name : `${name} as ${to}`} } from './it';`) || !src.includes(`component: ${to},`) || !src.includes(`Meta<typeof ${to}>`) || types.includes(to)) bad.push(`${name}: ${src}`);
+    const el = toStories(bare(name, props), 'it', 'web-components'), had = values(el);
+    if (new Set(had).size !== had.length || !el.includes(`import { render${name} } from './it.js';`)) bad.push(`${name}, element: ${el}`);
+  }
+  ok('a component named Default, Story or Meta, or as one of its own stories, binds one name once in its stories file', !bad.length, bad.join('\n')); }
+
 // a combination says the same with its props in any order: the same markup, to the byte
 { const c = (flip) => { const w = (x) => (flip ? Object.fromEntries(Object.entries(x).reverse()) : x); return PROJECTS.recordSettings({ contract: 1, component: 'Order', folder: 'order', props: { size: { type: 'enum', values: ['s', 'm'], default: 's', figma: 'Size' }, tone: { type: 'enum', values: ['a', 'b'], default: 'a', figma: 'Tone' }, open: { type: 'boolean', default: false, axis: true, figma: 'Open' } },
     anatomy: { root: { kind: 'container', layout: { direction: 'row' }, modes: { theme: 'x' } }, t: { kind: 'text', parent: 'root', order: 0, content: 'One' }, gone: { kind: 'container', parent: 'root', order: 1 } },
