@@ -256,7 +256,7 @@ export async function readPaint({
           if (u) Object.assign(x, { paths: u.paths, vertexRadii: u.vertexRadii }, x.radius === undefined || x.radius === 0 ? { radius: 'mixed' } : {}); else if (ps.length) x.paths = ps;
           if (v.fill && v.fill !== 'none') x.background = await tok('background', v.fill, `${id}.background`, ['fill']);
           if (v.stroke && v.stroke !== 'none' && num(v.width) > 0) {
-            const dash = v.dash && v.dash !== 'none' ? v.dash.split(/[\s,]+/).filter(Boolean).map(px) : null;
+            const dash = v.dash && v.dash !== 'none' ? v.dash.split(/[\s,]+/).filter(Boolean).map(num) : null;
             x.border = { color: await tok('stroke', v.stroke, `${id}.border`, ['stroke']), width: await tok('width', num(v.width), `${id}.border-width`, ['stroke-width']), align: 'center', ...(dash && { dash }), ...(/^(round|square)$/.test(v.cap) && { cap: v.cap }) };
           }
           delete x.vectorSvg;

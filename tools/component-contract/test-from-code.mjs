@@ -4722,8 +4722,9 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
       anatomy: { root: { kind: 'container', layout: { direction: 'row', gap: 4 }, width: 80, height: 20, background: '#000000' },
         wave: { kind: 'graphic', parent: 'root', order: 0, width: 20, height: 4, paths: wave, border: { color: '#ff0000', width: 2, cap: 'round' } },
         tip: { kind: 'graphic', parent: 'root', order: 1, width: 15, height: 9, radius: 'mixed', vertexRadii: [[7.5, 0, 1]], paths: tip, background: '#ffffff', border: { color: '#00ff00', width: 1, align: 'center' } },
-        hair: { kind: 'graphic', parent: 'root', order: 2, width: 12, height: 6, paths: hair } }, variants: [] });
-    put(path.join(comps, 'pin', 'figma.json'), { name: 'Pin', id: '1:1', page: 'P', description: '', props: {}, key: 'k1', default: { name: 'Pin', type: 'COMPONENT', w: 80, h: 20, sizing: 'FIXED/FIXED', children: [{ name: 'Wave', type: 'VECTOR', w: 20, h: 4 }, { name: 'Tip', type: 'VECTOR', w: 15, h: 9 }, { name: 'Hair', type: 'VECTOR', w: 12, h: 6 }] }, variants: [] });
+        hair: { kind: 'graphic', parent: 'root', order: 2, width: 12, height: 6, paths: hair },
+        dots: { kind: 'graphic', parent: 'root', order: 3, width: 12, height: 6, paths: hair, border: { color: '#0000ff', width: 1, dash: [4, 2.5] } } }, variants: [] });
+    put(path.join(comps, 'pin', 'figma.json'), { name: 'Pin', id: '1:1', page: 'P', description: '', props: {}, key: 'k1', default: { name: 'Pin', type: 'COMPONENT', w: 80, h: 20, sizing: 'FIXED/FIXED', children: [{ name: 'Wave', type: 'VECTOR', w: 20, h: 4 }, { name: 'Tip', type: 'VECTOR', w: 15, h: 9 }, { name: 'Hair', type: 'VECTOR', w: 12, h: 6 }, { name: 'Dots', type: 'VECTOR', w: 12, h: 6 }] }, variants: [] });
     if (!fs.existsSync(findChrome())) ok('Chrome is here to read a vector drawn as an SVG in (none found: install Chrome, the toolkit\'s one browser)', false);
     else {
       const r = spawnSync(process.execPath, [new URL('./from-code.mjs', import.meta.url).pathname, '--project', 'p', 'pin', '--self'], { encoding: 'utf8', env: { ...process.env, TOOLKIT_PROJECTS_ROOT: home, TOOLKIT_READ_CACHE: 'off' } });
@@ -4738,6 +4739,8 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
         !!a.tip && JSON.stringify(a.tip.vertexRadii) === '[[7.5,0,1]]' && a.tip.radius === 'mixed' && JSON.stringify(at4(a.tip.paths)) === JSON.stringify(tip) && /^(#ffffff|rgba?\(255, 255, 255(, 1)?\))$/i.test(a.tip.background) && !!a.tip.border && a.tip.border.align === 'center' && a.tip.border.width === 1,
         JSON.stringify(a.tip));
       ok('the self leg reads an open vector that paints nothing back as its paths alone', !!a.hair && JSON.stringify(at4(a.hair.paths)) === JSON.stringify(hair) && a.hair.border === undefined && a.hair.background === undefined, JSON.stringify(a.hair));
+      // (its dash read threw: no case held one, and no stored contract does, 2026-12-22)
+      ok('the self leg reads an open vector with a dashed stroke back, its dashes in px as the design gives them', !!a.dots && !!a.dots.border && JSON.stringify(a.dots.border.dash) === '[4,2.5]' && a.dots.border.width === 1, JSON.stringify(a.dots));
     }
   } finally { fs.rmSync(home, { recursive: true, force: true }); }
 }
