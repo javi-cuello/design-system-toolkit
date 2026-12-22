@@ -73,7 +73,11 @@ ok('and never reads the stale live site', !/object Object/.test(said) && /clean:
   put('snapshot/components/badge/figma.json', { ...spec('Badge', '1:1'), description: 'Shows a short status.' });
   put('snapshot/components/badge/contract.json', contract);
   put('snapshot/components/button/figma.json', spec('Button', '1:2'));
-  put('parity/parity.json', { components: { badge: { status: 'match', failed: 0, diffs: [] } } });
+  // a contract whose own reading named gaps: a default it could not say, and a layer matched by nothing
+  const { default: _, ...untold } = contract.props.label;
+  put('snapshot/components/tag/figma.json', { ...spec('Tag', '1:3'), description: 'Labels a thing.' });
+  put('snapshot/components/tag/contract.json', { ...contract, component: 'Tag', props: { ...contract.props, label: untold }, unstated: { gaps: [{ at: 'props.label.default', kind: 'text-default', why: 'the walk records no default' }, { at: 'icon.content', kind: 'slot-property', why: 'the walk records no slot property' }], assisted: {} } });
+  put('parity/parity.json', { components: { tag: { status: 'match', failed: 0, diffs: [] }, badge: { status: 'match', failed: 0, diffs: [] } } });
   // a repo's own paths: only those name a parity record
   const home = 'figma-design-system';
   put('../snapshot.config.json', { toolkit: path.join(HERE, '..', '..'), project: 'gaps', paths: { tokens: `${home}/snapshot/tokens.json`, components: `${home}/snapshot/components`, index: `${home}/snapshot/index.json`, parity: `${home}/parity/parity.json` } });
@@ -87,6 +91,9 @@ ok('and never reads the stale live site', !/object Object/.test(said) && /clean:
   ok('a component with every fact stated has no gaps', badge.unstated === undefined, JSON.stringify(badge.unstated));
   ok('a description missing from the snapshot is a gap, and none is written', gap(button, 'description') === 'button' && button.guidance.empty === true, JSON.stringify(button));
   ok('a contract that is not stored is a gap, and no property is written', gap(button, 'contract') === 'button' && button.props.length === 0, JSON.stringify(button));
+  const tag = data('tag'), pageOf = (slug) => { const list = fs.readdirSync(at, { recursive: true }).filter((f) => f.endsWith(`${slug}/index.html`)); return list.map((f) => fs.readFileSync(path.join(at, f), 'utf8')).join(''); };
+  ok("a contract's own gaps are its page's, a missing default said once", (tag.unstated?.gaps || []).filter((g) => /slot-property/.test(g.kind)).length === 1 && (tag.unstated?.gaps || []).filter((g) => /default$/.test(g.kind)).length === 1, JSON.stringify(tag.unstated));
+  ok('…and the page says "Not recorded" for that default, where a page with every default does not', /Not recorded/.test(pageOf('tag')) && pageOf('badge') !== '' && !/Not recorded/.test(pageOf('badge')), pageOf('tag').match(/<tbody>[\s\S]*?<\/tbody>/)?.[0]);
   ok("a component missing from the code's parity record is a gap, and no verdict is written", gap(button, 'parity') === 'button' && button.parity === null, JSON.stringify(button));
 }
 console.log(`${n}/${n} passed`);
