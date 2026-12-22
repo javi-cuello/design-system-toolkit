@@ -50,6 +50,8 @@ const DONE = 'Done.\nMeasure: 3 of 9 differ → 0.\nToolkit: nothing; checked th
 const call = (name, input) => ({ type: 'assistant', cwd: TOOLKIT, message: { content: [{ type: 'tool_use', name, input }] } });
 const edit = (rel, lines = 1) => call('Edit', { file_path: path.join(TOOLKIT, rel), old_string: 'a', new_string: Array(lines).fill('b').join('\n') });
 const review = (extra = {}) => call('Agent', { description: 'Review the gates', prompt: 'Review this diff', subagent_type: 'Explore', ...extra });
+// a reviewer's report with both set answers (§D 0), each at a line this tree has
+const ANSWERS = 'No High.\nClass: one reader, tools/claude-hooks/gates.mjs:1\nReplaced: nothing, tools/claude-hooks/moves.mjs:1';
 const result = (id, is_error) => ({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: id, is_error, content: 'x' }] } });
 const withId = (rec, id) => { rec.message.content[0].id = id; return rec; };
 const checkResult = (id, out = 'skills ok\ngreen') => ({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: id, content: out }] } });
@@ -537,7 +539,7 @@ test('review gate: full-size edits are reviewed once per batch, at the push, nev
   const forked = session([user('build it'), edit('a.mjs', 200), review({ subagent_type: 'fork' })]);
   assert.match(push(forked, 'v3'), /^Not pushed/, 'a fork shares the reasoning, so it is not a review');
   forked.clean();
-  const fixed = session([user('build it'), edit('a.mjs', 200), review(), edit('a.mjs', 3)]);
+  const fixed = session([user('build it'), edit('a.mjs', 200), withId(review(), 'v0'), checkResult('v0', ANSWERS), edit('a.mjs', 3)]);
   assert.equal(push(fixed, 'v4'), null, 'a small fix after the review needs no second one');
   assert.equal(stopGate(fixed.id, fixed.file, REPOS, DONE + '\nDocs: README.md still right.'), null);
   fixed.clean();
@@ -1042,7 +1044,7 @@ test('hooks.mjs speaks the gates in the harness forms: a deny before the tool, a
 
 test("the harness's own records are not a person speaking: only its notification closes a running review", () => {
   const launched = { type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 'h1', content: 'Async agent launched successfully.' }] } };
-  const note = '<task-notification>\n<tool-use-id>h1</tool-use-id>\n<status>completed</status>';
+  const note = '<task-notification>\n<tool-use-id>h1</tool-use-id>\n<status>completed</status>\n<result>' + ANSWERS + '</result>';
   const s = session([user('build it'), edit('a.mjs', 200), withId(review(), 'h1'), launched, harness('Stop hook feedback:\nReviewed full-size work ends'), harness('Base directory for this skill: x'), user(note)]);
   const push = (id) => planGate(s.id, s.file, REPOS, { id, name: 'Bash', input: { command: 'git push' } }, TOOLKIT);
   assert.match(push('h2'), /a review is still running/, "a person pasting a notification is not the harness's: the review still runs");
