@@ -520,8 +520,8 @@ export const isSameApartFromLibrary = (x) => compared(x) && (x.left || []).every
    need to be 100% sure these are gaps that cannot be solved, otherwise we are cheating"): kind → the name of the test in
    test-eval.mjs that shows it, each landed by its own proof step (primary-source research into what Figma's plugin and
    REST APIs and the snapshot's walk can record, a probe or test showing no source states it, an independent review);
-   test-eval holds each name to a case. Empty: no kind is proven, so every gap counts against the exit. */
-/* A row kind may be set aside too, by its own key: text-width-rounded (figma-fact:auto-width-text-rounds-up, the person's
+   test-eval holds each name to a case. No kind of the gap list is proven, so each of those counts against the exit. */
+/* A row kind may be set aside too, by its own key, and one is: text-width-rounded (figma-fact:auto-width-text-rounds-up, the person's
    ruling of 2026-12-17 on S2 B2: no calc-size). */
 export const NAMED_GAPS = { 'text-width-rounded': 'text-width-rounded: proven by its figma fact and probe, a component held back by such rooms alone is the same apart from named gaps, never strictly' };
 export const isSameApartFromGaps = (x, allowed = NAMED_GAPS) => !!x.rows && compared({ ...x, rows: [] }) && x.rows.every((r, i) => { const k = (x.kinds || [])[i]; return k === 'generator-unsaid' ? !(r && r.unsaid && !Object.hasOwn(allowed, r.kind)) : !!k && Object.hasOwn(ROW_KINDS, k) && Object.hasOwn(allowed, k); })
@@ -539,7 +539,7 @@ export const ROW_KINDS = {
   'generator-unsaid': 'a row at a place the generated file\'s gap list holds, as the reading\'s `unsaid` gives it (to-markup unsaidIn, S2 NG-b): one of its own entries, a row at or inside a part it names, a text a prop it names sets, or a props row differing only in props it names',
   'raw-against-token': 'a row where one side names a token and the other holds a plain number or colour, the value the code wrote with no var naming that token (from-code keeps it raw, S2 NG-a), which the compare could not hold to the token by its value there',
   'zero-token-assisted': 'an entry the reading marks assisted by design-zero-token (from-code: a zero the code wrote raw, given the design\'s zero token at that place, counted in the strict count, never a value of its own)',
-  'text-width-rounded': 'a row at a box\'s xRoom, the box hugging auto-width texts alone, wider in code than in the design by less than 1 px a text along the box (a column: 1), or a part scaled with such a box by that share of it: Figma rounds each such text\'s width up to a whole px, the browser keeps its fraction (figma-fact:auto-width-text-rounds-up; textWidthRounded, scaledTextWidthRounded)',
+  'text-width-rounded': 'a row at a box\'s xRoom, the box hugging auto-width texts alone, wider in code than in the design by less than 1 px a text along the box (a column: 1), or a part scaled with such a box, narrower in code by that share of it: Figma rounds each such text\'s width up to a whole px, the browser keeps its fraction (figma-fact:auto-width-text-rounds-up; textWidthRounded, scaledTextWidthRounded)',
 };
 /* Whether a row is a box's room that the rounding of its texts' widths alone accounts for (text-width-rounded): at
    `<box>.absolute.xRoom`, both sides numbers, code's (drawn) wider than the design's (library) by more than 0 and less
@@ -612,8 +612,9 @@ function widthOfTexts(A, id, placed = () => null, seen = 0) {
    rounding of the parent's texts' widths alone moves (text-width-rounded too, the same fact seen through a share): at
    `<part>.width`, `.absolute.x` or `.absolute.end`, both sides numbers, in a combination (`anatomies`) whose part
    states that value, scaled horizontally, its x, width and end numbers, so its parent as wide as their sum; the
-   parent's width made of auto-width texts alone (widthOfTexts); the code's value that share of a parent wider than the
-   design's by more than 0 and less than 1 px a text along it. Returns the texts, or null. Only the self leg's rows. */
+   parent's width made of auto-width texts alone (widthOfTexts); the code's value that share of a parent narrower than
+   the design's by more than 0 and less than 1 px a text along it (the design's box is the wider: a wider part in code is
+   no rounding, and stays a row). Returns the texts, or null. Only the self leg's rows. */
 export function scaledTextWidthRounded(anatomies, r, placed = () => null) {
   const m = r && typeof r.at === 'string' && /^(.+)\.(width|absolute\.x|absolute\.end)$/.exec(r.at);
   if (!m || typeof r.library !== 'number' || typeof r.drawn !== 'number' || Math.abs(r.library) < 0.5) return null;
@@ -627,8 +628,8 @@ export function scaledTextWidthRounded(anatomies, r, placed = () => null) {
     if (!placedBy || !e.constraints || e.constraints.horizontal !== 'scale') return null;
     const P = e.absolute.x + e.width + e.absolute.end, w = widthOfTexts(A, e.parent, placed);
     if (!w || !w.n || P <= 0) return null;
-    const over = (r.drawn * P) / r.library - P;
-    if (!(over > 0.005 && over < w.n)) return null;
+    const under = P - (r.drawn * P) / r.library;
+    if (!(under > 0.005 && under < w.n)) return null;
     texts = [...new Set([...(texts || []), ...w.texts])];
   }
   return texts;
