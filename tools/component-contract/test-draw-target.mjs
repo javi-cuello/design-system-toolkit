@@ -2,7 +2,8 @@
 /*
  * node tools/component-contract/test-draw-target.mjs — the round trip draws components only into the project's scratch
  * file (draw-target.mjs): each refusal, what passes, which files count as registered, and each path of eval.mjs and
- * to-figma.mjs refusing with nothing started; the screens leg is held to the same registered files. Both run over made-up projects in the temp folder, under a preload that ends the process, saying STARTED, at the
+ * to-figma.mjs refusing with nothing started; the screens leg, looks.mjs and the two probes
+ * are held to the same registered files. All run over made-up projects in the temp folder, under a preload that ends the process, saying STARTED, at the
  * first program it would start (git and the specs' input list apart), connection or fetch: no case reaches Figma, a
  * service or a lock, before the gate existed too.
  */
@@ -199,6 +200,18 @@ syncBuiltinESMExports();
     ok('to-figma --screen --library takes the screen from the library named', () => assert.match(onto(['--library', 'SOURCELIB']).said, /STARTED a fetch of \S*\/files\/SOURCELIB\?/));
     ok('control: with no --library a screen is taken from the project\'s own', () => assert.match(onto([]).said, /STARTED a fetch of \S*\/files\/GOODLIB\?/));
     ok('control: a component\'s --library is its official contract, refused where it cannot be read, with nothing started', () => refused(run([report, '--verify', '--project', 'good', '--into', 'GOODSCRATCH', '--library', path.join(R, 'none.json')], projects, TO_FIGMA), /refused: --library \S*none\.json cannot be read/)); }
+  // the tools that place temporary nodes, where a file is only looked at or probed
+  { const LOOKS = fileURLToPath(new URL('./looks.mjs', import.meta.url)), BRIDGE = fileURLToPath(new URL('../figma-audit/probe.mjs', import.meta.url)), FACTS = fileURLToPath(new URL('./probes/probe.mjs', import.meta.url));
+    const looks = (label, root) => run(['--project', label, '--out', path.join(R, 'looks'), 'nosuch'], root, LOOKS);
+    const bridge = (label, file, root) => run(['--project', label, ...(file ? ['--file', file] : [])], root, BRIDGE), probes = (file) => run(['--file', file], projects, FACTS);
+    ok('looks.mjs and both probes refuse a registered file and a branch, with nothing started', () => {
+      refused(looks('inplace'), /refused: inplace: .*the project's own library/); refused(looks('branched'), /ABRANCH is a branch of OTHERLIB/);
+      refused(bridge('good', 'GOODLIB'), /refused: GOODLIB is a file a project registers/); refused(bridge('inplace'), /refused: INLIB is a file a project registers/); refused(bridge('good', 'ABRANCH'), /ABRANCH is a branch of OTHERLIB/);
+      refused(probes('GOODLIB'), /refused: GOODLIB is a file a project registers/); refused(probes('https://www.figma.com/design/GOODLIB/x'), /write the file's key alone/); refused(probes('ABRANCH'), /ABRANCH is a branch of OTHERLIB/);
+    });
+    ok('control: they go on in a scratch file, a toolkit copy drawn in place, and a file no project registers', () => {
+      for (const [r, key] of [[looks('good'), 'GOODSCRATCH'], [looks('kit', open), 'KITLIB'], [bridge('good'), 'GOODSCRATCH'], [bridge('kit', null, open), 'KITLIB'], [bridge('good', 'PROBEFILE'), 'PROBEFILE'], [probes('PROBEFILE'), 'PROBEFILE']]) { assert.match(r.said, new RegExp(`READ ${key}\\n`)); assert.doesNotMatch(r.said, /refused/); }
+    }); }
   ok('control: the screens leg draws into a copy, and in place into the project\'s own screens file', () => at(projects, (facts) => {
     const where = { files: { screens: [{ key: 'GOODSCREENS' }] } };
     assert.equal(screenTargetRefusal(where, 'other', 'COPY', { facts }), null);

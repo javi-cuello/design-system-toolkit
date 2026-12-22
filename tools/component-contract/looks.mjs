@@ -132,8 +132,10 @@ async function main() {
   if (!label) { console.error('usage: looks.mjs --project <label> [components…] [--out <dir>]'); process.exit(2); }
   const where = req('../snapshot/projects.cjs').layout(null, label);
   if (where.error) { console.error(where.error); process.exit(2); }
-  const scratch = (fs.readFileSync(where.doc, 'utf8').match(/"draw":\s*\{[^}]*"scratch":\s*"([A-Za-z0-9]+)"/) || [])[1];
-  if (!scratch) { console.error(`${label}'s library settings name no scratch file (draw.scratch)`); process.exit(2); }
+  // (an instance is placed in the scratch file for each picture: held to the draws' own gate)
+  const { drawFacts, drawRefusal, targetFileRefusal } = await import('./draw-target.mjs'), { scratch } = drawFacts(label);
+  const no = drawRefusal(label, scratch) || await targetFileRefusal(scratch, { token: req('../snapshot/version.cjs').tokenFor(where.repo, {}) });
+  if (no) { console.error(`refused: ${no}`); process.exit(2); }
   // the drawing's page as to-figma chose it: apart from the library's own page where the scratch file is the library
   const { drawingPage } = await import('./to-figma.mjs');
   const own = (await import('../parity/project.mjs')).libraryOf(label).libKey === scratch;

@@ -1,6 +1,6 @@
 /* Which Figma file the round trip may draw components into: the project's own scratch file (its library settings'
-   draw.scratch), never a production library. eval.mjs (--draw, --adopt-legacy, --projects … --draw), to-figma.mjs --run
-   and the contract editor ask it before any probe, lock or call to Figma. The files the projects register are listed
+   draw.scratch), never a production library. eval.mjs (--draw, --adopt-legacy, --projects … --draw), to-figma.mjs --run,
+   looks.mjs and the contract editor ask it before any probe, lock or call to Figma. The files the projects register are listed
    here once, for it, the screens leg's own gate (to-figma.mjs screenTargetRefusal) and what a run clears when it ends
    (cloud-draw.mjs productionFile). A key says nothing of what the file is, so to-figma.mjs also asks Figma before a
    run's first write (targetFileRefusal). Tested by test-draw-target.mjs. */
@@ -100,4 +100,11 @@ export async function targetFileRefusal(into, { token, facts = registeredFiles, 
   if (main) return `${into} is a branch of ${registeredRefusal(main, facts()) || main}. A branch merges into its main file: name a separate Figma file`;
   env.TOOLKIT_TARGET_READ = [...passed, into].join(' ');
   return null;
+}
+
+/* Why a tool that draws no component but leaves something in a file while it runs (a probe's page, its imports) is not
+   run in `key`, or null: any file but a project's own, or a toolkit copy drawn in place (figma-audit/probe.mjs,
+   probes/probe.mjs). */
+export async function probeRefusal(key, { token, facts = registeredFiles() }) {
+  return keyRefusal(key) || (facts.toolkitLibraries.has(key) ? null : registeredRefusal(key, facts)) || targetFileRefusal(key, { token, facts: () => facts });
 }

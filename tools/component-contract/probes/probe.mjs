@@ -18,7 +18,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
+import { createRequire } from 'node:module';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { probeRefusal } from '../draw-target.mjs';
+const { tokenFor } = createRequire(import.meta.url)('../../snapshot/version.cjs');
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const FACTS = path.join(HERE, '..', 'figma-facts.json');
@@ -57,6 +60,9 @@ try { return await (async () => { ${code}\n })(); }
 catch (e) { return { error: String(e && e.message || e) }; }
 finally { page.remove(); }`;
 
+/* Why no probe runs in a file, or null: never a project's own, by --file or by its name (draw-target.mjs). */
+const refusal = async (key) => { const no = await probeRefusal(key, { token: tokenFor(null, null) }); return no && `refused: ${no}`; };
+
 /* The probe file opened for a run, once no round trip draws: { exec(id, code), stop() }, or { error }. */
 export async function openProbeFile(fileArg = null) {
   for (let said = false; drawing(); await new Promise((ok) => setTimeout(ok, 5000))) if (!said) { said = true; console.log('a round trip is drawing: waiting for it to end'); }
@@ -67,7 +73,7 @@ export async function openProbeFile(fileArg = null) {
   for (const t0 = Date.now(); !fileKey; await new Promise((ok) => setTimeout(ok, 1000))) {
     const files = ((await statusOf(svc).catch(() => ({}))).files || []).filter((f) => f.fileName === FILE_NAME);
     if (files.length > 1) { await svc.stop(); return { error: `${files.length} open files are named "${FILE_NAME}": name one with --file` }; }
-    if (files.length) fileKey = files[0].fileKey;
+    if (files.length) { fileKey = files[0].fileKey; const no = await refusal(fileKey); if (no) { await svc.stop(); return { error: no }; } }
     else if (Date.now() - t0 > 45000) { await svc.stop(); return { error: `no open file named "${FILE_NAME}" connected to the bridge in 45 s: open it in the Figma app and run the Desktop Bridge plugin there` }; }
   }
   return {
@@ -83,6 +89,7 @@ async function main(argv) {
   const known = probeIds(), unknown = ids.filter((x) => !known.includes(x));
   if (unknown.length) { console.error(`no probe for ${unknown.join(', ')}: probes are ${known.join(', ')}`); return 2; }
   const run = ids.length ? ids : known;
+  if (fileArg) { const no = await refusal(fileArg); if (no) { console.error(no); return 2; } }
   const figma = figmaVersion();
   if (!figma) { console.error('the Figma desktop app\'s version cannot be read here: a probe\'s result is kept with the version it ran under'); return 2; }
   const probes = await openProbeFile(fileArg);

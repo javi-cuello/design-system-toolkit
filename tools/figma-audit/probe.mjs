@@ -394,6 +394,8 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   const { libraryOf } = await import('../parity/project.mjs');
   const file = opt('--file') || ((libraryOf(label).lib || {}).draw || {}).scratch;
   if (!file) { console.error(`${label}: no --file and no draw.scratch in its library settings`); process.exit(2); }
+  // (the check imports into the file and records there what it imported)
+  { const no = await (await import('../component-contract/draw-target.mjs')).probeRefusal(file, { token: req('../snapshot/version.cjs').tokenFor(where.repo, {}) }); if (no) { console.error(`refused: ${no}`); process.exit(2); } }
   const out = await probe(label, file, world(where, libraryOf(label).libKey === file));
   for (const o of out) console.log(`${o.skipped ? 'skip' : o.warn ? 'warn' : o.ok ? 'ok  ' : 'FAIL'} ${o.check.padEnd(10)} ${o.said}`);
   process.exit(out.every((o) => o.ok) ? 0 : 1);
