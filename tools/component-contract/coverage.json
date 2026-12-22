@@ -1572,17 +1572,28 @@
    ]
   },
   {
-   "date": "2026-12-05",
-   "reason": "stage S4b: a contract-start change does not yet propagate to Figma and code; rename and delete have no editor action",
+   "date": "2026-12-22",
+   "reason": "stage S8e: the contract editor cannot add a component to the library: serve.mjs save-official refuses one with no contracts/ file (\"New has no official contract\")",
    "cells": [
-    "contract:create",
-    "contract:change",
-    "contract:add-variant",
-    "contract:remove-variant",
-    "contract:add-prop",
-    "contract:remove-prop",
+    "contract:create"
+   ]
+  },
+  {
+   "date": "2026-12-22",
+   "reason": "stage S8e: the contract editor cannot delete a component: drop-official drops the contracts/ file, the component is then read from Figma again, and its code and drawing do not change",
+   "cells": [
+    "contract:delete",
+    "contract:delete-figma",
+    "contract:delete-code"
+   ]
+  },
+  {
+   "date": "2026-12-22",
+   "reason": "stage S9: a component renamed in its contract (Chip to Tag, saved through save-official) half arrives: to-markup exports Tag from chip/chip.tsx still, the stylesheet stays chip.css with .ds-chip, and the drawing is a new Tag, with nothing asserting that Figma's own Chip takes the name",
+   "cells": [
     "contract:rename",
-    "contract:delete"
+    "contract:rename-figma",
+    "contract:rename-code"
    ]
   },
   {
@@ -1608,8 +1619,8 @@
    ]
   },
   {
-   "date": "2026-12-05",
-   "reason": "stage S4: code-side add, remove, rename and delete into the contract and Figma are not built",
+   "date": "2026-12-22",
+   "reason": "stage S8: no suite follows a component's edited source to the official contract and the drawing: where the code is generated, the edit is overwritten by the next to-markup (its --check names the file); where it is the project's own, from-code.mjs reads it only through a browser and a built Storybook, and its reading is a draft in the editor until a person saves it",
    "cells": [
     "code:create",
     "code:change",
@@ -1618,7 +1629,9 @@
     "code:add-prop",
     "code:remove-prop",
     "code:rename",
-    "code:delete"
+    "code:delete",
+    "code:rename-figma",
+    "code:delete-figma"
    ]
   },
   {
@@ -1657,13 +1670,19 @@
    "rule": "code-standard rule 58",
    "test": "tools/component-contract/test-gone-code.mjs \"a component renamed in Figma: its generated code moves to the new name, hand-written code is named with its fix\"",
    "measure": "node tools/component-contract/test-gone-code.mjs --count",
-   "enforcer": "check:suite tools/component-contract/test-gone-code.mjs"
+   "enforcer": "check:suite tools/component-contract/test-gone-code.mjs",
+   "reaches": [
+    "code"
+   ]
   },
   "figma:delete-code": {
    "rule": "code-standard rule 58",
    "test": "tools/component-contract/test-gone-code.mjs \"a component deleted in Figma: its generated code goes, hand-written code is named, not touched\"",
    "measure": "node tools/component-contract/test-gone-code.mjs --count",
-   "enforcer": "check:suite tools/component-contract/test-gone-code.mjs"
+   "enforcer": "check:suite tools/component-contract/test-gone-code.mjs",
+   "reaches": [
+    "code"
+   ]
   },
   "source:default-contract": {
    "rule": "toolkit-standard §D 27",
@@ -1711,49 +1730,73 @@
    "rule": "toolkit-standard §D 5",
    "test": "tools/contract-editor/test-serve.mjs \"a component created in Figma is taken as official\"",
    "measure": "node tools/contract-editor/test-serve.mjs --count",
-   "enforcer": "check:suite tools/contract-editor/test-serve.mjs"
+   "enforcer": "check:suite tools/contract-editor/test-serve.mjs",
+   "reaches": [
+    "contract"
+   ]
   },
   "figma:change": {
    "rule": "toolkit-standard §D 11",
    "test": "tools/contract-editor/test-serve.mjs \"a change made in Figma reaches the official contract once taken\"",
    "measure": "node tools/contract-editor/test-serve.mjs --count",
-   "enforcer": "check:suite tools/contract-editor/test-serve.mjs"
+   "enforcer": "check:suite tools/contract-editor/test-serve.mjs",
+   "reaches": [
+    "contract"
+   ]
   },
   "figma:add-variant": {
    "rule": "toolkit-standard §D 5",
    "test": "tools/component-contract/test-resnapshot.mjs \"a Size value added in Figma, snapshotted again, is in the official contract: the value, its variant layer, the default kept, and nothing else\"",
    "measure": "node tools/component-contract/test-resnapshot.mjs --count",
-   "enforcer": "check:suite tools/component-contract/test-resnapshot.mjs"
+   "enforcer": "check:suite tools/component-contract/test-resnapshot.mjs",
+   "reaches": [
+    "contract"
+   ]
   },
   "figma:remove-variant": {
    "rule": "toolkit-standard §D 5",
    "test": "tools/component-contract/test-resnapshot.mjs \"a Size value removed in Figma is gone from the official contract, its variant layer with it, and nothing else moved\"",
    "measure": "node tools/component-contract/test-resnapshot.mjs --count",
-   "enforcer": "check:suite tools/component-contract/test-resnapshot.mjs"
+   "enforcer": "check:suite tools/component-contract/test-resnapshot.mjs",
+   "reaches": [
+    "contract"
+   ]
   },
   "figma:add-prop": {
    "rule": "toolkit-standard §D 5",
    "test": "tools/component-contract/test-resnapshot.mjs \"a ${p.kind} property added in Figma is in the official contract with its default and what it drives, and nothing else moved\"",
    "measure": "node tools/component-contract/test-resnapshot.mjs --count",
-   "enforcer": "check:suite tools/component-contract/test-resnapshot.mjs"
+   "enforcer": "check:suite tools/component-contract/test-resnapshot.mjs",
+   "reaches": [
+    "contract"
+   ]
   },
   "figma:remove-prop": {
    "rule": "toolkit-standard §D 5",
    "test": "tools/component-contract/test-resnapshot.mjs \"a ${p.kind} property removed in Figma is gone from the official contract, and nothing else moved\"",
    "measure": "node tools/component-contract/test-resnapshot.mjs --count",
-   "enforcer": "check:suite tools/component-contract/test-resnapshot.mjs"
+   "enforcer": "check:suite tools/component-contract/test-resnapshot.mjs",
+   "reaches": [
+    "contract"
+   ]
   },
   "figma:rename": {
    "rule": "toolkit-standard §D 5",
    "test": "tools/component-contract/test-official.mjs \"a component renamed in Figma keeps its official contract, by its key\"",
    "measure": "node tools/component-contract/test-official.mjs --count",
-   "enforcer": "check:suite tools/component-contract/test-official.mjs"
+   "enforcer": "check:suite tools/component-contract/test-official.mjs",
+   "reaches": [
+    "contract"
+   ]
   },
   "figma:delete": {
    "rule": "toolkit-standard §D 11",
    "test": "tools/contract-editor/test-serve.mjs \"a component deleted in Figma is said gone, and dropping its official contract removes the file\"",
    "measure": "node tools/contract-editor/test-serve.mjs --count",
-   "enforcer": "check:suite tools/contract-editor/test-serve.mjs"
+   "enforcer": "check:suite tools/contract-editor/test-serve.mjs",
+   "reaches": [
+    "contract"
+   ]
   },
   "concurrent:draft-official": {
    "rule": "toolkit-standard §D 11",
@@ -1856,6 +1899,56 @@
    "test": "tools/component-contract/test-resnapshot.mjs \"to-code --check reports the sheet stale before it is regenerated\"",
    "measure": "node tools/component-contract/test-resnapshot.mjs --count",
    "enforcer": "check:suite tools/component-contract/test-resnapshot.mjs"
+  },
+  "contract:change": {
+   "rule": "toolkit-standard §D 27",
+   "test": "tools/component-contract/test-resnapshot.mjs \"a radius changed in the contract editor is in the code and in the drawing of every variant, and nothing else moved\"",
+   "measure": "node tools/component-contract/test-resnapshot.mjs --count",
+   "enforcer": "check:suite tools/component-contract/test-resnapshot.mjs",
+   "reaches": [
+    "figma",
+    "code"
+   ]
+  },
+  "contract:add-variant": {
+   "rule": "toolkit-standard §D 27",
+   "test": "tools/component-contract/test-resnapshot.mjs \"a Size value added in the contract editor is in the code (its rule, its prop\\'s type) and is a variant of the drawing, and no other variant changed\"",
+   "measure": "node tools/component-contract/test-resnapshot.mjs --count",
+   "enforcer": "check:suite tools/component-contract/test-resnapshot.mjs",
+   "reaches": [
+    "figma",
+    "code"
+   ]
+  },
+  "contract:remove-variant": {
+   "rule": "toolkit-standard §D 27",
+   "test": "tools/component-contract/test-resnapshot.mjs \"a Size value removed in the contract editor is gone from the code and from the drawing, which are what they were before it\"",
+   "measure": "node tools/component-contract/test-resnapshot.mjs --count",
+   "enforcer": "check:suite tools/component-contract/test-resnapshot.mjs",
+   "reaches": [
+    "figma",
+    "code"
+   ]
+  },
+  "contract:remove-prop": {
+   "rule": "toolkit-standard §D 27",
+   "test": "tools/component-contract/test-resnapshot.mjs \"property removed in the contract editor is gone from the code and from the drawing, and nothing else moved\"",
+   "measure": "node tools/component-contract/test-resnapshot.mjs --count",
+   "enforcer": "check:suite tools/component-contract/test-resnapshot.mjs",
+   "reaches": [
+    "figma",
+    "code"
+   ]
+  },
+  "contract:add-prop": {
+   "rule": "toolkit-standard §D 27",
+   "test": "tools/component-contract/test-resnapshot.mjs \"property added in the contract editor is in the code and in the drawing, which are what they were with it\"",
+   "measure": "node tools/component-contract/test-resnapshot.mjs --count",
+   "enforcer": "check:suite tools/component-contract/test-resnapshot.mjs",
+   "reaches": [
+    "figma",
+    "code"
+   ]
   }
  }
 }

@@ -9,8 +9,8 @@
  *   css         each standard CSS property (css-properties.json, from MDN's mdn-data) × probe
  *   kb-kind     the knowledge base's component kinds (kb-facts.mjs componentBlocks) × markup
  *   kb-fact     the accessibility pages' fact ids (kb-facts.mjs factIds) × kb
- *   scenario    one cell per row of the scenario matrix, by group: start (figma, contract, code) × action (create, change,
- *               add/remove variant, add/remove prop, rename, delete), the concurrent pairs, library update, screens, the source
+ *   scenario    one cell per row of the scenario matrix, by group: start (figma, contract, code) × change (changesOf: one
+ *               list for every start, so none can lack a change another has), the concurrent pairs, library update, screens, the source
  *               rulings, and one per contract-editor action (read from the contract editor's serve.mjs, its own `action ===`
  *               list, and one per editor module with a test beside it), so a new editor action is a new, unclassified cell
  * A cell is covered where a test file says so on its own line, directly above the assertion on the tool's result for
@@ -23,11 +23,16 @@
  * enforcer (`check:<s_step>` or `check:suite <test file>` in bin/check, `gate:<name>` in the claude hooks' gates.mjs); a field missing
  * or naming what is not there is an error. A scenario cell whose test file can exit 77 (no Chrome) is not covered: it is counted under
  * needs-chrome, and --check is red on it unless it is waived. A scenario cell's waiver says `stage S<n>[a-z]` in its reason.
+ * A start's cell also names what its test follows the change to, `reaches`: of figma, contract and code, those it did not
+ * start in and the test asserts on.
  *
  *   node tools/component-contract/coverage.mjs           covered, waived and unclassified cells per family and leg
  *   node tools/component-contract/coverage.mjs --check   also exit 1 on an unclassified cell, a tag or waiver naming no
  *                                                        cell, a waiver with no date or reason, a cell tagged and waived
  *   node tools/component-contract/coverage.mjs --stage S4b   exit 1 while a cell is still waived for that stage: the stage's exit
+ *   node tools/component-contract/coverage.mjs --starts lacking|waived|unreached   one number, 0 is met (startCounts):
+ *                                                        changes one start has tested and another has not; changes of a
+ *                                                        start with no test; starts whose change no test follows to a side
  *   node tools/component-contract/coverage.mjs --css-from <mdn-data css/properties.json> <version>
  *                                                        css-properties.json made again, by hand, from a new mdn-data
  */
@@ -49,11 +54,15 @@ const DATE = /^\d{4}-\d{2}-\d{2}$/;
 // (a scenario waiver names its stage as "stage S4b", never a bare token a first match could guess at)
 const STAGE = /\bstage (S\d+[a-z]?)\b/;
 
-/* The scenario matrix. Start × action is the cross product; the rest are the rows the matrix names besides. */
+/* The scenario matrix. Work starts in Figma, the contract or code alike: every change is listed here once, for all three;
+   one that moves or removes a component (CARRIED) is also a row per output that is not the start, whose old files or
+   layers must not stay. The rest are the rows the matrix names besides, which are no change of a component. */
 export const STARTS = ['figma', 'contract', 'code'];
+export const OUTPUTS = ['figma', 'code'];
 export const ACTIONS = ['create', 'change', 'add-variant', 'remove-variant', 'add-prop', 'remove-prop', 'rename', 'delete'];
+export const CARRIED = ['rename', 'delete'];
+export const changesOf = (start) => [...ACTIONS, ...OUTPUTS.filter((o) => o !== start).flatMap((o) => CARRIED.map((a) => `${a}-${o}`))];
 export const SCENARIO_ROWS = {
-  figma: ['rename-code', 'delete-code'],
   contract: ['one-command', 'graded-logged'], // one command, contract to every output; changes graded (semver) and logged
   code: ['tokens'], // tokens code-first (CSS or DTCG to variables)
   concurrent: ['draft-official', 'draft-library', 'figma-code', 'contract-code'],
@@ -85,7 +94,7 @@ export function cells(root = ROOT) {
       if (!(c.relation === 'figma-only' && CODE_LEGS.includes(leg)) && !(c.relation === 'css-only' && FIGMA_LEGS.includes(leg))) add('capability', leg, c.id);
   for (const p of readJson(path.join(root, 'tools/component-contract/css-properties.json')).properties) add('css', 'probe', p);
   for (const k of Object.keys(componentBlocks(root))) add('kb-kind', 'markup', k);
-  for (const g of STARTS) for (const a of ACTIONS) add('scenario', g, a);
+  for (const g of STARTS) for (const a of changesOf(g)) add('scenario', g, a);
   for (const [g, ids] of Object.entries(SCENARIO_ROWS)) for (const id of ids) if (g !== 'editor') add('scenario', g, id);
   for (const id of new Set([...SCENARIO_ROWS.editor, ...editorRows(root)])) add('scenario', 'editor', id);
   // (a citation-only line, `kind: cite`, states no fact: no cell)
@@ -113,9 +122,10 @@ const RULE = /^([a-z]+-standard) (?:§D (\d+)|§C ([A-F])|rule (\d+))$/;
 /* A name is a test's only where it stands in the opening of an ok(, test( or it( call: a comment that says it, or a string
    elsewhere, is no test. */
 const inCall = (body, name) => body.split('\n').some((l) => { const i = l.indexOf(name); return i >= 0 && !/^\s*\/\//.test(l) && /(?:^|[^\w.$])(?:ok|test|it)\(\s*['"`][^'"`]*$/.test(l.slice(0, i)); });
-export function scenarioProblems(e, root, tracked) {
+export function scenarioProblems(e, root, tracked, start = null) {
   const out = [], text = (f) => { try { return fs.readFileSync(path.join(root, f), 'utf8'); } catch { return null; } };
   for (const f of ['rule', 'test', 'measure', 'enforcer']) if (!(typeof e[f] === 'string' && e[f].trim())) out.push(`${f} is missing`);
+  if (start && !(Array.isArray(e.reaches) && e.reaches.length && e.reaches.every((x) => STARTS.includes(x) && x !== start))) out.push(`reaches names none, or no side, of ${STARTS.filter((x) => x !== start).join(' and ')}: what the test follows the change to`);
   if (typeof e.rule === 'string' && e.rule.trim()) {
     const m = e.rule.match(RULE), doc = m && text(`standards/${m[1]}.md`);
     if (!m) out.push(`rule "${e.rule}" is no handle (<standard> §D <n>, §C <letter> or rule <n>)`);
@@ -173,7 +183,7 @@ export function classify(all, tags, waivers, sources = specSources(), scen = { r
   const entries = scen.entries || {}, tracked = new Set(Object.keys(entries).length ? execFileSync('git', ['ls-files'], { cwd: scen.root, encoding: 'utf8' }).split('\n') : []);
   for (const k of Object.keys(entries)) if (!(all.has(k) && all.get(k).family === 'scenario')) errors.push(`coverage.json scenarios: ${k} is no scenario cell now: take it out`);
   for (const [k, c] of all) if (c.family === 'scenario' && entries[k]) {
-    const why = scenarioProblems(entries[k], scen.root, tracked);
+    const why = scenarioProblems(entries[k], scen.root, tracked, STARTS.includes(c.leg) && changesOf(c.leg).includes(c.id) ? c.leg : null);
     if (why.length) for (const w of why) errors.push(`coverage.json scenarios ${k}: ${w}`);
     else {
       // a test that can exit 77 (no Chrome) is a skip there, never a pass: the cell is not covered, it is counted apart
@@ -205,11 +215,26 @@ export function classify(all, tags, waivers, sources = specSources(), scen = { r
     r.cells++;
     if (covered.has(k)) r.covered++; else if (waived.has(k)) r.waived++; else if (chrome.has(k)) r.chrome++; else { r.unclassified++; unclassified.push(k); }
   }
-  return { rows: [...rows.values()], unclassified, errors, chrome: [...chrome].filter((k) => !waived.has(k)) };
+  return { covered, rows: [...rows.values()], unclassified, errors, chrome: [...chrome].filter((k) => !waived.has(k)) };
 }
 
 /* The scenario cells a stage still owes: those waived under a reason that names it. */
 export const waiversFor = (all, waivers, stage) => (waivers || []).filter((w) => (w.reason || '').match(STAGE)?.[1] === stage).flatMap((w) => (w.cells || []).filter((k) => all.get(k)?.family === 'scenario'));
+
+/* How evenly work can start in Figma, the contract and code, each a count that is 0 when met. `lacking`: changes another
+   start has tested and this one has not (carried to an output, a change is one kind whichever output it is). `waived`:
+   changes of a start no test follows end to end, whatever the others have. `unreached`: a start and a side it must
+   reach, with no tested change that gets there. */
+export function startCounts(covered, entries) {
+  const kind = (id) => id.replace(new RegExp(`-(${OUTPUTS.join('|')})$`), '-output'), tested = (s) => changesOf(s).filter((id) => covered.has(`${s}:${id}`));
+  const had = (s) => new Set(STARTS.filter((o) => o !== s).flatMap((o) => tested(o).map(kind)));
+  const open = STARTS.flatMap((s) => changesOf(s).filter((id) => !covered.has(`${s}:${id}`)).map((id) => [s, id]));
+  return {
+    lacking: open.filter(([s, id]) => had(s).has(kind(id))).length,
+    waived: open.length,
+    unreached: STARTS.flatMap((s) => STARTS.filter((o) => o !== s && !tested(s).some((id) => entries[`${s}:${id}`].reaches.includes(o)))).length,
+  };
+}
 
 const pad = (s, n) => String(s).padEnd(n);
 export function table({ rows }) {
@@ -236,8 +261,10 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   }
   const at = argv.indexOf('--stage'), stage = at >= 0 ? argv[at + 1] : null;
   if (at >= 0 && !/^S\d+[a-z]?$/.test(stage || '')) { console.error('--stage S<n>[a-z], e.g. S4b'); process.exit(2); }
-  const unknown = argv.filter((a, i) => a !== '--check' && a !== '--stage' && !(at >= 0 && i === at + 1));
-  if (unknown.length) { console.error(`no such option: ${unknown.join(' ')}; coverage.mjs [--check | --stage S<n>]`); process.exit(2); }
+  const sat = argv.indexOf('--starts'), asked = sat >= 0 ? argv[sat + 1] : null;
+  if (sat >= 0 && !['lacking', 'waived', 'unreached'].includes(asked)) { console.error('--starts lacking|waived|unreached'); process.exit(2); }
+  const unknown = argv.filter((a, i) => !['--check', '--stage', '--starts'].includes(a) && !(at >= 0 && i === at + 1) && !(sat >= 0 && i === sat + 1));
+  if (unknown.length) { console.error(`no such option: ${unknown.join(' ')}; coverage.mjs [--check | --stage S<n> | --starts <count>]`); process.exit(2); }
   let waivers, scenarios;
   try { ({ waivers, scenarios } = readJson(path.join(ROOT, 'tools/component-contract/coverage.json'))); } catch (e) { console.log(`error: coverage.json: ${e.message}`); process.exit(1); }
   if (stage) {
@@ -248,6 +275,12 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     process.exit(left.length || result.errors.length ? 1 : 0);
   }
   const result = classify(cells(), readTags(), waivers, specSources(), { root: ROOT, entries: scenarios || {} });
+  // (a count read off a broken coverage.json is no count: said, and nothing printed)
+  if (asked) {
+    if (result.errors.length) { for (const e of result.errors) console.error(`error: ${e}`); process.exit(1); }
+    console.log(startCounts(result.covered, scenarios || {})[asked]);
+    process.exit(0);
+  }
   console.log(table(result));
   for (const e of result.errors) console.log(`error: ${e}`);
   if (result.unclassified.length) console.log(`unclassified ${result.unclassified.length}: ${result.unclassified.slice(0, 20).join(' ')}${result.unclassified.length > 20 ? ' …' : ''} (tag the test that asserts on it, or waive it in coverage.json with a date and a reason)`);

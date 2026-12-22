@@ -7,7 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { cells, readTags, tagsIn, classify, table, editorRows, waiversFor } from './coverage.mjs';
+import { cells, readTags, tagsIn, classify, table, editorRows, waiversFor, changesOf, startCounts } from './coverage.mjs';
 import { COMPONENTS, A11Y_PAGES } from '../shared/kb-facts.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -72,6 +72,27 @@ ok('the scenario cells are start x action, the rows the matrix names, and one pe
   && ['concurrent:draft-official', 'library:update', 'screens:measured', 'source:default-contract', 'source:editor-default', 'contract:one-command', 'contract:graded-logged', 'code:tokens'].every((k) => all.has(k))
   && all.has('editor:save-official') && all.has('editor:archive') && all.has('editor:edit-props') && !all.has('editor:source-default') && !all.has('editor:edit-icons') && !all.has('editor:edit-serve') && all.has('editor:rename') && all.has('editor:delete'),
   editorRows(root));
+// Figma, the contract and code are equal starts: a change one start has, each has, carried to the outputs that are not it
+{ const starts = ['figma', 'contract', 'code'], sides = ['figma', 'code'];
+  const changes = (s) => [...all.values()].filter((c) => c.family === 'scenario' && c.leg === s).map((c) => c.id);
+  const kinds = new Set(starts.flatMap((s) => changes(s).map((id) => (id.match(/^(.+)-(figma|code)$/) || [])[1]).filter(Boolean)));
+  const lacks = starts.flatMap((s) => sides.filter((o) => o !== s).flatMap((o) => [...kinds].filter((k) => !changes(s).includes(`${k}-${o}`)).map((k) => `${s}:${k}-${o}`)));
+  const left = 'code:delete-figma', tagged = classify(all, readTags(root), []).covered;
+  write('tools/component-contract/coverage.json', JSON.stringify({ waivers: [{ date: '2026-12-22', reason: 'stage S4 builds it', cells: [...all.keys()].filter((k) => k !== left && !tagged.has(k)) }] }));
+  const r1 = spawnSync(process.execPath, [path.join(HERE, 'coverage.mjs'), '--check'], { encoding: 'utf8', env: { ...process.env, TOOLKIT_COVERAGE_ROOT: root } });
+  ok('--check is red when one start lacks a change another start has, naming it', r1.status === 1 && r1.stdout.includes(`unclassified 1: ${left}`) && !/^error/m.test(r1.stdout), r1.stdout);
+  ok('a change one start carries to the other side, every start carries to each side that is not it', kinds.size === 2 && lacks.length === 0, lacks); }
+// how evenly the starts are tested, each count 0 only when every start has every change and reaches both other sides
+{ const starts = ['figma', 'contract', 'code'], whole = {};
+  for (const c of all.values()) if (c.family === 'scenario' && starts.includes(c.leg) && changesOf(c.leg).includes(c.id)) whole[`${c.leg}:${c.id}`] = { reaches: starts.filter((s) => s !== c.leg) };
+  const count = (out = []) => { const left = Object.fromEntries(Object.entries(whole).filter(([k]) => !out.includes(k))); return Object.values(startCounts(new Set(Object.keys(left)), left)).join(); };
+  ok('with every change of every start tested to both other sides, the three counts are 0', count() === '0,0,0', count());
+  ok('a change only one start lacks is lacking and waived', count(['code:change']) === '1,1,0', count(['code:change']));
+  ok('…one carried to an output counts against what another start carries to its own', count(['code:rename-figma']) === '1,1,0', count(['code:rename-figma']));
+  ok('a change no start has tested is waived three times and lacking in none', count(starts.map((s) => `${s}:change`)) === '0,3,0', count(starts.map((s) => `${s}:change`)));
+  const far = Object.fromEntries(Object.entries(whole).map(([k, e]) => [k, k.startsWith('code:') ? { reaches: ['contract'] } : e]));
+  ok('a side no test of a start follows a change to is unreached', startCounts(new Set(Object.keys(far)), far).unreached === 1); }
+
 const good = { rule: 'toolkit-standard §D 27', test: 'tools/x/test-s.mjs "a draft is saved as the official contract"', measure: 'node tools/x/measure.mjs --count --project acme', enforcer: 'check:s_demo' };
 const withEntry = (e, ws = []) => classify(all, [], ws, undefined, { root, entries: { 'editor:save-official': e } });
 const bad = (e, re) => { const c = withEntry(e); return c.errors.some((x) => re.test(x)) && c.unclassified.includes('editor:save-official'); };
@@ -167,6 +188,9 @@ const gone = run({ TOOLKIT_COVERAGE_ROOT: root }, '--check');
 ok('…or none at all', gone.status === 1 && /^error: coverage\.json: /m.test(gone.stdout), gone.stdout + gone.stderr);
 fs.rmSync(root, { recursive: true, force: true });
 
+const counted = (name) => run({}, '--starts', name);
+ok('--starts prints one number for each count', ['lacking', 'waived', 'unreached'].every((c) => counted(c).status === 0 && /^\d+\n$/.test(counted(c).stdout)), counted('lacking').stderr);
+ok('…and refuses a count it does not have', counted('others').status === 2 && counted('').status === 2);
 // the toolkit's own cells: every one classified
 const real = run({}, '--check');
 ok('the toolkit\'s own cells are all classified: --check exits 0', real.status === 0, real.stdout.split('\n').filter((l) => /^error|^unclassified/.test(l)).join('\n'));
