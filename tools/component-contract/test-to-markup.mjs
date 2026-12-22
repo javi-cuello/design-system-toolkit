@@ -14,7 +14,7 @@ import { fileURLToPath } from 'node:url';
 import { toReact, toElement, toSnippet, toGallery, toParity, toStories, partsOf, propsOf, filesFor, namingFault, partSelector, storyIdOf, storybookOf, BANNER, DOM, unexposed, swapKeysOf, insideOf, glyphKeys, ringKeys, unsaidOf, unsaidIn, requiredIn, givenOf, swappedIn, keysStated, ORIGINS, originsOf } from './to-markup.mjs';
 import { elementsOf, argsOf, callerNamesOf, PHP, JS } from './to-markup-props.mjs';
 import * as WHEN from './to-markup-when.mjs';
-import { clashSaid, FRAMEWORK_NAMES } from '../shared/web-names.mjs';
+import { clashSaid, FRAMEWORK_NAMES, VOID } from '../shared/web-names.mjs';
 import { siteFiles } from './site.mjs';
 import { autoLined, autoLinedLibrary, autoLines } from './line-box.mjs';
 import { face, wrap } from './fixtures/face.mjs';
@@ -1671,6 +1671,43 @@ ok('and to-code styles that input and its placeholder by the same selectors: the
   ok('…a button keeps both; the other form controls take disabled and no button type', typed(kinds.button) && Object.values(kinds).every(native) && Object.entries(kinds).every(([k, x]) => k === 'button' || !typed(x)), JSON.stringify(Object.entries(kinds).map(([k, x]) => [k, typed(x), native(x)])));
   ok('…and an <input> whose kind nothing states says so, never a button', /frontend-build: its input type: the settings name an <input>, not which kind/.test(kinds.input.el) && !/its input type/.test(kinds.select.el), kinds.input.el); }
 
+// an element HTML gives no content (web-names.mjs VOID) is written with none, in every framework, and what the design draws
+// in it is said, by name: React throws on a child of one, and a browser closes it before the child
+{ const c = (element, anatomy = {}) => PROJECTS.recordSettings({ contract: 1, component: 'Rule', folder: 'rule', props: {}, anatomy: { root: { kind: 'container', layout: { direction: 'row' } }, ...anatomy }, variants: [] }, { ...HOUSE, elements: { Rule: element } });
+  const glyph = { contract: 1, component: 'Mark', folder: 'mark', props: {}, anatomy: { root: { kind: 'container' }, dot: { kind: 'container', parent: 'root', order: 0 } }, variants: [] };
+  const held = { line: { kind: 'container', name: 'Line', parent: 'root', order: 0 }, words: { kind: 'text', name: 'Words', parent: 'root', order: 1, content: 'One' }, mark: { kind: 'instance', name: 'Mark', component: 'Mark', parent: 'root', order: 2 } };
+  const files = (x) => [toReact(x, 'rule', { naming: CLASS, library: { Rule: x, Mark: glyph } }), toElement(x, 'rule', { naming: ELEMENT, library: { Rule: x, Mark: glyph } }), toSnippet(x, 'rule', { naming: KIRBY, library: { Rule: x, Mark: glyph } })];
+  const bad = [], bare = (t) => t.replace(/\/\*[\s\S]*?\*\//g, '');
+  for (const el of VOID) for (const [i, t] of files(c(el, held)).entries()) {
+    if (!new RegExp(`frontend-build: its <${el}> holds nothing inside it in HTML[^\\n]*line, words, mark`, "i").test(t)) bad.push(`${el} ${i}: unsaid`);
+    if (/One|Mark|"line"/.test(bare(t).replace(/^export const figma.*$/m, '')) || bare(t).includes(`</${el}>`)) bad.push(`${el} ${i}: ${bare(t).slice(-300)}`);
+  }
+  for (const [i, t] of files(c('hr')).entries()) if (/holds nothing inside it/.test(t) || t.includes('</hr>')) bad.push(`hr, nothing in it ${i}`);
+  ok('an element HTML gives no content is written with none and no end tag, in each framework, what the design draws in it said by name', VOID.size > 10 && !bad.length, bad.slice(0, 4).join('\n')); }
+
+// a name the file has already is never imported under: the placed component's, after Placed (code-names.mjs importNames)
+{ const placing = (component, folder, ...others) => PROJECTS.recordSettings({ contract: 1, component, folder, props: { on: { type: 'boolean', default: false, figma: 'On' } }, anatomy: { root: { kind: 'container', layout: { direction: 'row' } }, ...Object.fromEntries(others.map((o, i) => [`p${i}`, { kind: 'instance', component: o, parent: 'root', order: i }])) }, variants: [{ when: { on: true }, set: { 'root.opacity': 0.5 } }] }, HOUSE);
+  const lib = (...cs) => Object.fromEntries(cs.map((x) => [x.component, x]));
+  const bound = (src) => [...[...src.matchAll(/^import (?:type )?\{ (.*?) \}/gm)].flatMap((m) => m[1].split(', ').map((x) => x.split(' as ').pop())), ...[...src.matchAll(/^(?:export )?(?:type|function|const) (\w+)/gm)].map((m) => m[1])];
+  const bad = [], react = (c, l) => toReact(c, c.folder, { naming: CLASS, library: l }), element = (c, l) => toElement(c, c.folder, { naming: ELEMENT, library: l });
+  const own = placing('Icon button', 'icon-button', 'IconButton'), two = placing('Bar', 'bar', 'Icon button', 'IconButton'), l = lib(own, placing('IconButton', 'iconbutton'), two);
+  const r = react(own, l), e = element(own, l);
+  ok('a component placing one of its own name in code imports it under another, and draws that one', /import \{ IconButton as PlacedIconButton \} from '\.\.\/iconbutton\/iconbutton';/.test(r) && /<PlacedIconButton /.test(r) && /export function IconButton\(/.test(r)
+    && /import \{ renderIconButton as renderPlacedIconButton \} from '\.\.\/iconbutton\/iconbutton\.js';/.test(e) && /, renderPlacedIconButton, \{/.test(e) && /export function renderIconButton\(/.test(e), `${r}\n${e}`);
+  for (const [c, lb] of [[own, l], [two, l], ...['Own', 'ReactNode', 'String', 'Boolean', 'Array', 'Object', 'Holder props', 'ComponentPropsWithRef'].map((x) => { const h = placing('Holder', 'holder', x); return [h, lib(h, placing(x, 'leaf'))]; })]) for (const [how, src] of [['React', react(c, lb)], ['element', element(c, lb)]]) {
+    const b = bound(src), twice = b.filter((x, i) => b.indexOf(x) !== i), shadow = b.filter((x) => ['String', 'Boolean', 'Array', 'Object', 'ReactNode', 'ComponentPropsWithRef', 'Own'].includes(x) && !new RegExp(`^(type ${x} |import type .*\\b${x}\\b)`, 'm').test(src));
+    if (twice.length || shadow.length) bad.push(`${c.component} ${how}: ${[...twice, ...shadow].join()}`);
+  }
+  ok('no two names a generated file binds are one, and none is a global it reads', !bad.length, bad.join('\n')); }
+
+// a combination says the same with its props in any order: the same markup, to the byte
+{ const c = (flip) => { const w = (x) => (flip ? Object.fromEntries(Object.entries(x).reverse()) : x); return PROJECTS.recordSettings({ contract: 1, component: 'Order', folder: 'order', props: { size: { type: 'enum', values: ['s', 'm'], default: 's', figma: 'Size' }, tone: { type: 'enum', values: ['a', 'b'], default: 'a', figma: 'Tone' }, open: { type: 'boolean', default: false, axis: true, figma: 'Open' } },
+    anatomy: { root: { kind: 'container', layout: { direction: 'row' }, modes: { theme: 'x' } }, t: { kind: 'text', parent: 'root', order: 0, content: 'One' }, gone: { kind: 'container', parent: 'root', order: 1 } },
+    variants: [{ when: w({ size: 'm', tone: 'b' }), combination: true, set: { 'root.opacity': 0.5, 't.content': 'Two', 'root.modes': { theme: 'y' } }, remove: ['gone'] }, { when: w({ size: 'm', tone: 'b', open: true }), combination: true, set: { 'root.radius': 4 }, add: { more: { kind: 'container', parent: 'root', order: 2 } } }] }, HOUSE); };
+  const files = (x) => ({ react: toReact(x, 'order', { naming: CLASS }), element: toElement(x, 'order', { naming: ELEMENT }), snippet: toSnippet(x, 'order', { naming: KIRBY }) });
+  const a = files(c(false)), b = files(c(true));
+  ok('a combination whose props are said in another order gives the same markup', /size === "m" && tone === "b"/.test(a.react) && Object.keys(a).every((k) => a[k] === b[k]), Object.keys(a).filter((k) => a[k] !== b[k]).map((k) => { const x = a[k].split('\n'), y = b[k].split('\n'), i = x.findIndex((v, j) => v !== y[j]); return `${k}\n< ${x[i]}\n> ${y[i]}`; }).join('\n')); }
+
 /* ── the mapping and the stories ── */
 const parity = toParity(library.Button, 'button', { naming: CLASS, library, settings: SAMPLE_SETTINGS });
 const every = Object.entries(library.Button.props).filter(([, p]) => p.type === 'enum' || p.axis || (p.shows || []).length || p.role === 'interaction');
@@ -2264,17 +2301,17 @@ else {
   // one that gives back the base's value still outranks what it follows
   const pair = { ...lib.Row, variants: [{ when: { size: 'l' }, set: { 'check.with': { Selected: 'False', Tone: 'Loud' } } }, { when: { size: 'l', on: true }, set: { 'check.with': { Selected: 'False', Tone: 'Plain' } } }] };
   const rp = toReact(pair, 'row', { naming: CLASS, library: { ...lib, Row: pair } });
-  ok('a later variant outranks an earlier one it overlaps, even one that gives back the base\'s value', /tone=\{\(size === "l" && on\) \? "plain" : \(\(?size === "l"\)? \? "loud" : "plain"\)\}/.test(rp));
+  ok('a later variant outranks an earlier one it overlaps, even one that gives back the base\'s value', /tone=\{\(on && size === "l"\) \? "plain" : \(\(?size === "l"\)? \? "loud" : "plain"\)\}/.test(rp));
   // the combinations stack, the more specific last (layers.mjs expand): one that holds and states nothing on the placed
   // component never shadows a more specific one that does
   const combo = { ...lib.Row, variants: [{ when: { on: true }, set: { 'check.with': { Selected: 'False', Tone: 'Loud' } } }, { when: { size: 'l' }, combination: true, set: { 'root.opacity': 0.5 } }, { when: { size: 'l', on: true }, combination: true, set: { 'check.with': { Selected: 'True', Tone: 'Loud' } } }] };
   const rc = toReact(combo, 'row', { naming: CLASS, library: { ...lib, Row: combo } });
-  ok('a combination that holds and states nothing on a placed component leaves it to a more specific one that does', /selected=\{\(size === "l" && on\) \? true : false\}/.test(rc), rc);
+  ok('a combination that holds and states nothing on a placed component leaves it to a more specific one that does', /selected=\{\(on && size === "l"\) \? true : false\}/.test(rc), rc);
   // a more specific combination that adds the instance again with no `with` draws it at its own defaults there, never
   // at what a less specific one gives it (the add replaces the part whole)
   const readd = { ...lib.Row, variants: [{ when: { size: 'l' }, combination: true, set: { 'check.with': { Selected: 'True', Tone: 'Loud' } } }, { when: { size: 'l', on: true }, combination: true, add: { check: { ...lib.Row.anatomy.check, with: undefined } } }] };
   const rr = toReact(readd, 'row', { naming: CLASS, library: { ...lib, Row: readd } });
-  ok('a more specific combination that adds a placed component again with no with gives it its defaults there', /tone=\{\(size === "l" && on\) \? undefined : \(\(size === "l"\) \? "loud" : "plain"\)\}/.test(rr), (rr.match(/tone=\{[^}]*\}/) || [rr])[0]);
+  ok('a more specific combination that adds a placed component again with no with gives it its defaults there', /tone=\{\(on && size === "l"\) \? undefined : \(\(size === "l"\) \? "loud" : "plain"\)\}/.test(rr), (rr.match(/tone=\{[^}]*\}/) || [rr])[0]);
   // a layer's with replaces the one before it whole: what it leaves out is the placed component's default there
   const cleared = { ...lib.Row, variants: [{ when: { size: 'l' }, set: { 'check.with': { Selected: 'False', Tone: 'Loud' } } }, { when: { on: true }, set: { 'check.with': { Selected: 'True' } } }] };
   ok('a later layer\'s with that leaves a prop out gives that prop back to the placed component\'s default', /tone=\{on \? undefined : \(\(size === "l"\) \? "loud" : "plain"\)\}/.test(toReact(cleared, 'row', { naming: CLASS, library: { ...lib, Row: cleared } })));
@@ -2282,7 +2319,7 @@ else {
   // combination's included: the prop an earlier layer gave goes back to the default there
   const unstated = { ...lib.Row, anatomy: { ...lib.Row.anatomy, check: { ...lib.Row.anatomy.check, with: { Selected: 'False' } } }, variants: [{ when: { size: 'l' }, set: { 'check.with': { Selected: 'False', Tone: 'Loud' } } }, { when: { on: true }, set: { 'check.with': { Selected: 'True' } } }, { when: { size: 'l', on: true }, combination: true, set: { 'check.with': { Selected: 'True' } } }] };
   { const ru = toReact(unstated, 'row', { naming: CLASS, library: { ...lib, Row: unstated } });
-    ok('a later layer\'s with that leaves out a prop the base states nothing of gives it back to the placed component\'s default', /tone=\{\(size === "l" && on\) \? undefined : \(on \? undefined : \(\(size === "l"\) \? "loud" : undefined\)\)\}/.test(ru), (ru.match(/tone=\{[^}]*\}/) || [ru])[0]); }
+    ok('a later layer\'s with that leaves out a prop the base states nothing of gives it back to the placed component\'s default', /tone=\{\(on && size === "l"\) \? undefined : \(on \? undefined : \(\(size === "l"\) \? "loud" : undefined\)\)\}/.test(ru), (ru.match(/tone=\{[^}]*\}/) || [ru])[0]); }
   const reset = { ...lib.Row, variants: [{ when: { size: 'l' }, set: { 'check.with': { Selected: 'False', Tone: 'Loud' } } }, { when: { on: true }, set: { 'check.with': null } }] };
   ok('a layer that sets with to null draws the placed component at its own defaults there', /tone=\{on \? undefined : \(\(size === "l"\) \? "loud" : "plain"\)\}/.test(toReact(reset, 'row', { naming: CLASS, library: { ...lib, Row: reset } })));
   // a layer at a prop code has no name for, at its default, always holds in the markup: it ends the choice
@@ -2347,7 +2384,7 @@ else {
     // (and one by a prop whose values are not listed, a text, brings it back where that add holds)
     const worded = { ...late, props: { ...late.props, hint: { type: 'string', default: '', figma: 'Hint' } }, variants: [...late.variants, { when: { hint: 'Help', tip: true }, add: { 'menu/tip': { kind: 'container', parent: 'menu' } } }] };
     const wordTip = toReact(worded, 'bar', { naming: CLASS, library: { Bar: { ...worded, folder: 'bar' } } }).split('\n').filter((l) => /\{.*&& \($/.test(l)).at(-1) || '';
-    ok('a child pruned as it lands that a later add by a text covers in part is back where that add holds', wordTip.trim() === '{((tip && !sm) || (hint === "Help" && tip)) && (', wordTip); }
+    ok('a child pruned as it lands that a later add by a text covers in part is back where that add holds', wordTip.trim() === '{((tip && !sm) || (tip && hint === "Help")) && (', wordTip); }
   // the markup against expand, the oracle, over many small contracts drawn at random (seeded, so every run draws the
   // same ones): boxes and parts in a few levels, two or three booleans, and variants that remove and add them in any
   // order, a part removed and added by one variant too, and one added by a variant and taken away by a later one. Each part's condition is read from the markup's nesting, every

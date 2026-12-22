@@ -40,6 +40,22 @@ export const JS = {
   ref: (n) => (/^\$*_/.test(n) ? `$${n}` : jsName(n)), event: (n) => `_${n}`, str: JSON.stringify, framework: 'react',
   own: new Set(['host']), bound: JS_BOUND, args: new Set(['type', 'className', 'style', 'onClick']), kept: new Set(),
 };
+// (what a generated file says at its top beside its imports: React's types and its own, the globals it reads)
+const FILE_BOUND = ['Own', 'ReactNode', 'ComponentPropsWithRef', 'Omit', 'Array', 'Boolean', 'String', 'Object'];
+/* What a generated file binds each component it imports to, asked as each is placed: `at` its file, `name` what that file
+   exports, `mark` what the name starts with there (a function's `render`). Its own name; where the file has that already
+   (`taken`: its own component, its types; a global it reads; another file's component of one name in code), the same
+   after `Placed` (`PlacedIconButton`, `renderPlacedIconButton`), which COMPONENT keeps off every prop. */
+export function importNames(taken = [], mark = '') {
+  const has = new Set([...FILE_BOUND, ...taken]), by = new Map();
+  return (at, name) => {
+    const key = `${at} ${name}`;
+    if (!by.has(key)) { let to = name; while (has.has(to)) to = `${mark}Placed${to.slice(mark.length)}`; has.add(to); by.set(key, to); }
+    return by.get(key);
+  };
+}
+/* An import's words: its name, and the one it is bound to where that is another. */
+export const importSaid = (name, to) => (to === name ? name : `${name} as ${to}`);
 const PHP_BOUND = new Set(['restAttrs', 'hostAttrs', 'titleId', '__paragraph']);
 const phpName = apart((n) => PHP_BOUND.has(n));
 export const PHP = {

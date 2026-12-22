@@ -4,10 +4,11 @@ import { HOUSE, namer, partsOf, pointerWordsOf, pointerWithOf, heldOf, entryOf, 
 import { roundPaths } from './rules.mjs';
 import { stacked, placedOf, partName, variantDefaults, expand, foreignOpened, swapIn, bareProp } from './layers.mjs';
 import { IDENT } from '../shared/prop-attr.mjs';
-import { takes, clashSaid } from '../shared/web-names.mjs';
+import { takes, clashSaid, VOID } from '../shared/web-names.mjs';
+import { importNames } from '../shared/code-names.mjs';
 import { JS, opened, propsOf, callerNamesOf, phrasing, unsaidOf, pointerWords, MODES, wholeIn, isSelf, emptyShape, at, ownIconDrawn, swapKeysOf, FOREIGN_ATTRS, ICONS, atProps, asPlaced, placedFolder, unexposed, overrideHost, titlePartOf, iconOnlyOf } from './to-markup-props.mjs';
 import { inOrder, detachedHost, insideOf, testAt, conditionOf, kindIn, redrawnAsShape, keyOfSwap, unkeyedWhy, keysStated } from './to-markup-insides.mjs';
-import { atCopyOf, fnOf } from './to-markup-write.mjs';
+import { atCopyOf, exportOf } from './to-markup-write.mjs';
 import { TRUE, FALSE, EVERYWHERE, raw, not, all, any, knowing, simplified, whenCode, choice } from './to-markup-when.mjs';
 const str = JSON.stringify;
 /* The tree, built once for both frameworks: each element as a tag, its attributes (a literal, or code) and its
@@ -15,6 +16,9 @@ const str = JSON.stringify;
 export function build(c, folder, { naming, library = {}, jsx, lang = JS, settings = HOUSE, settingsOf = null }) {
   c = opened(c, library);
   const n = namer(folder, naming);
+  // (what the file binds each component it places to, code-names.mjs importNames; its own set's sibling is this file's own)
+  const mine = exportOf(c, jsx), bind = importNames(jsx ? [mine, `${mine}Props`] : [mine], jsx ? '' : 'render');
+  const nameIn = (x) => (isSelf(x, c) ? exportOf(x, jsx) : bind(placedFolder(x), exportOf(x, jsx)));
   const props = propsOf(c, library, lang, settings), ref = lang.ref;
   // (the accessible names its caller gives, callerNamesOf: arguments of their own, required, with no default and no Figma
   // prop; the snippet, which no type makes its caller give them, says them)
@@ -255,14 +259,14 @@ export function build(c, folder, { naming, library = {}, jsx, lang = JS, setting
   // (`host`: the attributes of the part it takes the place of, its hook, said first so the node's own name stays)
   const nodeLit = (x, host = null) => {
     const attrs = `{ ${[...(host ? [`...${host}`] : []), ...Object.entries(x.attrs || {}).filter(([k]) => !(host && k === 'data-part')).map(([k, v]) => `${str(k)}: ${str(v)}`)].join(', ')} }`;
-    if (x.render) { const name = Object.keys(library).find((k2) => library[k2] === x.render) || x.render.component; if (!isSelf(x.render, c)) used.add(name); return `${fnOf(x.render)}({ ${Object.entries(x.props || {}).map(([p, l]) => `${IDENT.test(p) ? p : str(p)}: ${str(l)}`).join(', ')} }, ${attrs})`; }
+    if (x.render) { const name = Object.keys(library).find((k2) => library[k2] === x.render) || x.render.component; if (!isSelf(x.render, c)) used.add(name); return `${nameIn(x.render)}({ ${Object.entries(x.props || {}).map(([p, l]) => `${IDENT.test(p) ? p : str(p)}: ${str(l)}`).join(', ')} }, ${attrs})`; }
     return `h(${str(x.tag)}, ${attrs}${x.text !== undefined ? `, ${str(x.text)}` : ''}${(x.kids || []).map((k) => `, ${nodeLit(k)}`).join('')})`;
   };
   const partsLit = (x) => `{ ${Object.entries(x).map(([k, v]) => `${str(k)}: { ${[
     ...(v.hidden ? ['hidden: true'] : []),
     ...(v.render && v.render.node ? [`render: (_, host) => ${nodeLit(v.render.node, 'host')}`] : []),
     ...(v.render && v.render.icon ? [`render: (_, host) => h("span", { ...host, "data-icon": ${str(v.render.icon)}, ${Object.entries(v.render.attrs || {}).map(([k, x]) => `${str(k)}: ${str(x)}, `).join('')} })`] : []),
-    ...(v.render && !v.render.icon && !v.render.node ? (() => { const name = Object.keys(library).find((k2) => library[k2] === v.render) || v.render.component; if (!isSelf(v.render, c)) used.add(name); return [`render: ${fnOf(v.render)}`]; })() : []),
+    ...(v.render && !v.render.icon && !v.render.node ? (() => { const name = Object.keys(library).find((k2) => library[k2] === v.render) || v.render.component; if (!isSelf(v.render, c)) used.add(name); return [`render: ${nameIn(v.render)}`]; })() : []),
     ...(v.props ? [`props: { ${Object.entries(v.props).map(([p, l]) => `${IDENT.test(p) ? p : str(p)}: ${str(l)}`).join(', ')} }`] : []),
     ...(v.parts ? [`parts: ${partsLit(v.parts)}`] : []),
     ...(v.content !== undefined ? [`content: ${str(v.content)}`] : []),
@@ -684,7 +688,7 @@ export function build(c, folder, { naming, library = {}, jsx, lang = JS, setting
       if ((ownUndrawn(e.with) || vs.map(stated).some(({ w, when }) => ownUndrawn(w) && !pointerWords(c, when)) || byMine) && !gaps.includes(gap)) gaps.push(gap);
       for (const x of props.filter((y) => y.pass && y.pass.part === id && y.type !== 'value')) { const i = given.findIndex(([k]) => k === x.pass.to); if (i >= 0) given.splice(i, 1); given.push([x.pass.to, { code: ref(x.name) }]); }
       used.add(Object.keys(library).find((k2) => library[k2] === placed) || placed.component);
-      return { placed: placed, folder: placedFolder(placed), attrs: given, hook: hook(id, copy), own: theirs.map((x) => x.name), ...(withParts && { parts: partsCode(id, e, copy), key: partSeg(c, id) }) };
+      return { placed: placed, bound: nameIn(placed), folder: placedFolder(placed), attrs: given, hook: hook(id, copy), own: theirs.map((x) => x.name), ...(withParts && { parts: partsCode(id, e, copy), key: partSeg(c, id) }) };
     }
   };
   const figmaWordOf = (k) => (c.props[k] || {}).figma || k;
@@ -754,7 +758,11 @@ export function build(c, folder, { naming, library = {}, jsx, lang = JS, setting
     // a server's markup has no handler to refuse the click: the page's script does, as a busy control is not disabled
     if (lang.php) gaps.push(`${busy.name}: the page's script refuses the click while aria-disabled is "true", as a busy control stays enabled`);
   }
-  const children = (kids.get('root') || []).flatMap((k) => node(k)).filter(Boolean);
+  // (an element HTML gives no content, web-names.mjs VOID, is written with none: React throws on a child of one and a
+  // browser puts it outside; what the design draws there is said, by name)
+  const empty = VOID.has(control), drawnIn = kids.get('root') || [];
+  const children = empty ? [] : drawnIn.flatMap((k) => node(k)).filter(Boolean);
+  if (empty && drawnIn.length) gaps.push(`its <${control}> holds nothing inside it in HTML, so what the design draws there is not drawn: ${[...new Set(drawnIn.map((k) => partName(k.id || k)))].join(', ')}`);
   // what a pointer state alone changes in a part the markup draws, which no prop says and no sheet can: its name, the
   // component drawn there, its icon, what kind of layer it is. Held to the same combination with that state at rest, so
   // one restating what the rest of its props give loses nothing; a part's words, modes and a placed one's props are said
@@ -782,7 +790,7 @@ export function build(c, folder, { naming, library = {}, jsx, lang = JS, setting
     // (a part inside one no prop passes as a whole is said once, as that part; one the component exposes, as its own)
     for (const part of partsOf(c).values()) {
       const u = !carried.has(part.id) && unexposed(c, part.id, placed);
-      if (!u || ancestors(part.id).some((up) => /^(exposed-)?part$/.test(String(unexposed(c, up, placed))))) continue;
+      if (!u || empty || ancestors(part.id).some((up) => /^(exposed-)?part$/.test(String(unexposed(c, up, placed))))) continue;
       gaps.push(/^exposed/.test(u) ? `${partName(part.id)}: inside ${partName(overrideHost(c, part.id))}, which exposes it in Figma: forward its props` : `${partName(part.id)}: drawn here inside ${partName(overrideHost(c, part.id))}, which has no prop for it — an override frontend-build adds, or a prop to give that component`);
     } }
   if (!control && !entry) gaps.push(`its element and role: a ${n.element ? 'custom element' : inline ? 'span' : 'div'} until frontend-build says what it is (code-standard rule 8)`);
@@ -805,5 +813,5 @@ export function build(c, folder, { naming, library = {}, jsx, lang = JS, setting
   const titleNode = titleHook && (function find(list) { for (const x of list || []) { const y = x.node || x; if ((y.attrs || []).some(([k, v]) => k === titleHook[0] && v && v.lit === titleHook[1].lit)) return y; const z = find(y.children); if (z) return z; } return null; })(children);
   const titleId = lang.php ? '$titleId' : 'titleId';
   if (titleNode) { titleNode.attrs.push(['id', { code: titleId }]); own.push(['aria-labelledby', { code: titleId }]); }
-  return { n, props, gaps, unsaid, hooks, own, children, control, typed: typed && ours('type'), ours, entry, busy: busyCode, inline, placed: [...used].sort(), titled: !!titleNode, iconOnly: iconOnlyOf(c) && !nameArg, modeNames: new Set(modes.map(([k]) => k)) };
+  return { n, props, gaps, unsaid, hooks, own, children, control, typed: typed && ours('type'), ours, entry, busy: busyCode, inline, placed: [...used].sort(), nameIn, titled: !!titleNode, iconOnly: iconOnlyOf(c) && !nameArg, modeNames: new Set(modes.map(([k]) => k)) };
 }

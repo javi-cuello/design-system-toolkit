@@ -370,8 +370,8 @@ export function declarations(e, { vector = false, root = false, holds = false, r
   const ch = vector || angular || listed ? null : strokeChannel(e);
   // how a box's stroke turns its corners, where that shows: a square corner whose stroke reaches outside it
   // (figma-fact:ring-stroke-corner-grows). ROUND is a quarter circle of the reach, which Chrome's outline draws round any
-  // corner not square, so the box's is written all but square; its box-shadow stays square there, and an outline's corner
-  // is each browser's own (CSS UI 4, https://drafts.csswg.org/css-ui-4/#outline-props). BEVEL is a straight cut, which
+  // corner not square and never round a square one (browser-fact:outline-zero-radius-stays-square), so the box's is
+  // written all but square; its box-shadow stays square there, and an outline's corner is each browser's own (CSS UI 4, https://drafts.csswg.org/css-ui-4/#outline-props). BEVEL is a straight cut, which
   // only corner-shape draws, not in every browser (https://developer.mozilla.org/docs/Web/CSS/corner-shape): said
   if (ch && b.join && b.join !== 'miter' && (b.align || 'inside') !== 'inside' && ch !== 'line' && shape !== 'ellipse') {
     const corners = Array.isArray(radius) ? radius : [radius ?? 0], square = corners.every((r) => r === 0);

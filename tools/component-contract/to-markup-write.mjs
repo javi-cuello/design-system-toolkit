@@ -4,6 +4,8 @@ import { said, HOUSE, withTokenNames, missingSaid, MARKUP_BANNER as BANNER, ring
 import { PARAGRAPH_BREAK } from './rules.mjs';
 import { partName, placedOf, swapsOf, figmaWord, variantDefaults, expand, booleanRoles, layerName, setValue, foreignOpened, camel } from './layers.mjs';
 import { IDENT } from '../shared/prop-attr.mjs';
+import { VOID } from '../shared/web-names.mjs';
+import { importSaid } from '../shared/code-names.mjs';
 import { phpStr, pascal, codeName, placedFolder, isSelf, PHP, propsOf, opened, JS, ownIconParts, pointerWords, wholeIn, storyIdOf, titleOf, cap, NAMING } from './to-markup-props.mjs';
 import { detachedHost, detachedWhere, insideOf } from './to-markup-insides.mjs';
 import { build } from './to-markup-build.mjs';
@@ -51,10 +53,10 @@ function jsxOf(item, depth) {
   if (item.placed) {
     // its class and its layer name; data-part is the element's own, and a placed component renders its own root
     const own = item.hook.filter(([k]) => k === 'className' || k === 'data-figma-name' || (k.startsWith('data-') && k !== 'data-part'));
-    return `${pad}<${pascal(codeName(item.placed))}${own.map(attr).join('')}${item.attrs.map(attr).join('')} />`;
+    return `${pad}<${item.bound}${own.map(attr).join('')}${item.attrs.map(attr).join('')} />`;
   }
   const open = `<${item.tag}${(item.spread || '')}${item.attrs.map(attr).join('')}`;
-  if (item.tag === 'input' || !item.children.length) return `${pad}${open}${item.tag === 'input' ? ' />' : `></${item.tag}>`}`;
+  if (VOID.has(item.tag) || !item.children.length) return `${pad}${open}${VOID.has(item.tag) ? ' />' : `></${item.tag}>`}`;
   const inline = wordsAlone(item);
   if (inline) return `${pad}${open}>${jsxOf(item.children[0], 0)}</${item.tag}>`;
   if (item.joined) return `${pad}${open}>${item.children.map((x) => jsxOf(x, 0)).join('')}</${item.tag}>`;
@@ -89,7 +91,7 @@ export function toReact(c, folder, { naming, library = {}, stylesheet = null, se
   const target = t.entry ? entryTag(t) : t.control || (t.inline ? 'span' : 'div');
   // (a variant that places a sibling of its own set calls this file's own component: no import of itself)
   const placed = t.placed.filter((p) => !isSelf(library[p], c));
-  const types = enumTypes(name, own, placed.map((p) => pascal(codeName(library[p]))), t.gaps);
+  const types = enumTypes(name, own, placed.map((p) => t.nameIn(library[p])), t.gaps);
   const root = { tag: t.entry ? 'div' : target, attrs: [], children: t.children };
   // (an argument of the element's own is taken only where no prop has its name: build's `ours`)
   const mark = str(t.n.root.slice(1)), cls = ['className', t.ours('className') ? { code: `cx(${mark}, className)` } : { code: `cx(${mark})` }], styled = t.entry && t.ours('style'), guarded = t.busy && !t.entry && t.ours('onClick');
@@ -107,7 +109,7 @@ export function toReact(c, folder, { naming, library = {}, stylesheet = null, se
   const lines = [`/* ${BANNER} */`, ...(t.gaps.length ? ['/*', ...[...new Set(t.gaps)].map((g) => ` * frontend-build: ${said(g)}`), ' */'] : []),
     `import type { ComponentPropsWithRef${own.some((x) => x.type === 'node') ? ', ReactNode' : ''} } from 'react';`,
     ...(t.titled ? [`import { useId } from 'react';`] : []),
-    ...placed.map((p) => `import { ${pascal(codeName(library[p]))} } from '../${placedFolder(library[p])}/${placedFolder(library[p])}';`),
+    ...placed.map((p) => `import { ${importSaid(exportOf(library[p], true), t.nameIn(library[p]))} } from '../${placedFolder(library[p])}/${placedFolder(library[p])}';`),
     ...(stylesheet ? [`import ${str(stylesheet)};`] : []),
     '',
     `const cx = (...names: Array<string | false | null | undefined>) => names.filter(Boolean).join(' ');`,
@@ -135,6 +137,8 @@ export function toReact(c, folder, { naming, library = {}, stylesheet = null, se
 /* ── web components ──────────────────────────────────────────────────── */
 
 export const fnOf = (c) => `render${pascal(codeName(c))}`;
+/* What a component's file exports it as: React's component, or the web component's function. */
+export const exportOf = (c, jsx) => (jsx ? pascal(codeName(c)) : fnOf(c));
 function hOf(item, depth) {
   const pad = '  '.repeat(depth);
   if (item.comment) return `${pad}/* ${said(item.comment)} */ null`;
@@ -147,7 +151,7 @@ function hOf(item, depth) {
   const seg = (list) => (list.find(([k]) => k === 'data-part') || [])[1];
   const key = (list) => `parts[${str(seg(list).lit)}]`;
   // (a numbered copy by its own name: it shares its first's data-part, but a holder may set each apart)
-  if (item.placed) return seg(item.hook) ? `${pad}placed(${item.key ? `parts[${str(item.key)}]` : key(item.hook)}, ${fnOf(item.placed)}, ${obj(item.attrs)}, ${obj(item.hook)}${item.parts ? `, ${item.parts}` : ''})` : `${pad}${fnOf(item.placed)}(${obj(item.attrs)}, ${obj(item.hook)}${item.parts ? `, ${item.parts}` : ''})`;
+  if (item.placed) return seg(item.hook) ? `${pad}placed(${item.key ? `parts[${str(item.key)}]` : key(item.hook)}, ${item.bound}, ${obj(item.attrs)}, ${obj(item.hook)}${item.parts ? `, ${item.parts}` : ''})` : `${pad}${item.bound}(${obj(item.attrs)}, ${obj(item.hook)}${item.parts ? `, ${item.parts}` : ''})`;
   // (`lead`: what a holder's own attributes override, written before them: the component's own variable modes, which an
   // instance's mode, set by the component placing it (the host), replaces, as Figma's instance override does)
   const lead = (item.lead || []).length ? `${obj(item.lead).slice(2, -2)}, ` : '';
@@ -210,7 +214,7 @@ export function toElement(c, folder, { naming, library = {}, settings = HOUSE, s
   return [`/* ${BANNER} */`, ...(t.gaps.length ? ['/*', ...[...new Set(t.gaps)].map((g) => ` * frontend-build: ${said(g)}`), ' */'] : []),
     `import { ${['h', 'dressed', ...['placed'].filter((f) => new RegExp(`\\b${f}\\(`).test(body)), ...(t.titled ? ['uid'] : [])].join(', ')} } from '../dom.js';`,
     // (a variant that places a sibling of its own set calls this file's own function: no import of itself)
-    ...placed.filter((p) => !isSelf(library[p], c)).map((p) => `import { ${fnOf(library[p])} } from '../${placedFolder(library[p])}/${placedFolder(library[p])}.js';`),
+    ...placed.filter((p) => !isSelf(library[p], c)).map((p) => `import { ${importSaid(fnOf(library[p]), t.nameIn(library[p]))} } from '../${placedFolder(library[p])}/${placedFolder(library[p])}.js';`),
     '',
     `/**`,
     ` * ${said(`<${tag}>${attrsSaid.length ? `: ${attrsSaid.join('; ')}` : ''}.`)}`,
@@ -303,7 +307,7 @@ function phpOf(item, depth, base) {
     : v.when ? `<?= ${v.when} ? ' ${k}="' . esc(${v.code}, 'attr') . '"' : '' ?>`
     : v.lit !== undefined ? ` ${k}="${attrLit(String(v.lit))}"` : ` ${k}="<?= esc(${v.code}, 'attr') ?>"`);
   const open = `<${item.tag}${item.attrs.map(attr).join('')}${item.spread ? `<?= ${item.spread} ?>` : ''}>`;
-  if (item.tag === 'input') return `${pad}${open}`;
+  if (VOID.has(item.tag)) return `${pad}${open}`;
   if (!item.children.length) return `${pad}${open}</${item.tag}>`;
   const inline = wordsAlone(item);
   if (inline) return `${pad}${open}${phpOf(item.children[0], 0, base)}</${item.tag}>`;

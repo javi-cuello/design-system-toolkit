@@ -432,7 +432,7 @@ export function redrawnAsShape(c, id) {
   return all.every((m) => { const M = expand(c, { ...dflt, ...m }), e = M[id]; return !e || e.kind !== 'container' || !!e.layout || Object.values(M).some((x) => x && x.parent === id); });
 }
 export function detachedWhere(c, n, id, { settings, mains, library }) {
-  const whenSel = (w) => Object.entries(w || {}).map(([k, v]) => condition(c, n, k, v, settings, mains, library)).join('');
+  const whenSel = (w) => whenIn(c, w).map(([k, v]) => condition(c, n, k, v, settings, mains, library)).join('');
   let out = '';
   for (let up = (at(c, id) || {}).parent; up && up !== 'root'; up = (at(c, up) || {}).parent) {
     if ((at(c, up) || {}).kind !== 'instance' || !detaches(c, up)) continue;
@@ -447,9 +447,12 @@ export function detachedHost(c, id) {
   return null;
 }
 
+/* A combination's props and values in the order the component lists its props, one that is no prop after them: the same
+   markup whatever order the contract says them in. */
+const whenIn = (c, when) => { const ks = Object.keys((c || {}).props || {}), at = (k) => (ks.includes(k) ? ks.indexOf(k) : ks.length); return Object.entries(when || {}).sort(([a], [b]) => at(a) - at(b) || (a < b ? -1 : 1)); };
 /* The condition (to-markup-when.mjs) that holds at a variant's props, over the props' names in code: FALSE where the
    markup never draws it, a prop with no name in code holding its default alone. */
-export const testAt = (c, props, when, lang = JS) => all(...Object.entries(when || {}).map(([k, v]) => {
+export const testAt = (c, props, when, lang = JS) => all(...whenIn(c, when).map(([k, v]) => {
   const x = props.find((y) => y.key === k);
   return x ? is(x, v, lang) : v === ((c.props || {})[k] || {}).default ? TRUE : FALSE;
 }));
