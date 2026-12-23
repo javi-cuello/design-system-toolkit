@@ -784,6 +784,10 @@ All notable changes. Format: Keep a Changelog; versioning: SemVer.
 ### Changed
 - Carries snapshot 0.93.1: a remote text style whose family the file lacks is recorded, its family read off its text's first segment.
 
+## [0.16.0] - 2026-11-26
+### Changed
+- Carries snapshot 0.93.0: a nested instance the component exposes is recorded as exposed.
+
 ## [0.15.2] - 2026-11-26
 ### Changed
 - Carries figma-components-audit 2.54.2: deleting a hidden layer is breaking unless no instance shows it.
@@ -792,10 +796,6 @@ All notable changes. Format: Keep a Changelog; versioning: SemVer.
 ### Changed
 - Re-synced with the audit dashboard: its severities in the order its menu lists them (Needs ruling after Warning).
 - Re-synced with the rulings log: a table cell's escaped backslash, pipe or backtick is read as typed, so a ruling holding one is matched.
-
-## [0.16.0] - 2026-11-26
-### Changed
-- Carries snapshot 0.93.0: a nested instance the component exposes is recorded as exposed.
 
 ## [0.15.0] - 2026-11-26
 ### Changed
