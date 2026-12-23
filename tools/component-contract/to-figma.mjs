@@ -53,6 +53,9 @@ import { NS as DATA_NS, LAPSE } from './cloud-draw.mjs';
 import { drawRefusal, keyRefusal, patchRefusal, targetFileRefusal, registeredFiles, registeredRefusal } from './draw-target.mjs';
 import { lookupFigma, unreadVars, lookupOverRest } from './rest-lookup.mjs';
 import { COLOUR_FUNCTION } from '../shared/colour.js';
+import { declarations } from './css.mjs';
+import FEATURES from './capabilities.json' with { type: 'json' };
+import CONTRACT_FIELDS from './contract-fields.json' with { type: 'json' };
 
 import { realpathSync } from 'node:fs';
 const req = createRequire(import.meta.url);
@@ -1399,6 +1402,38 @@ export function sizingAxes(e, turned) {
   return q ? [['width', 'layoutSizingVertical'], ['height', 'layoutSizingHorizontal']] : [['width', 'layoutSizingHorizontal'], ['height', 'layoutSizingVertical']];
 }
 
+/* Whether a plan writes none of the text fields a REST answer leaves out, so its silence is Figma's own default (rest-walk
+   `textDefaults`: a trim read as NONE, LeadingTrim's one word for no trim). */
+export const writesNoTextFace = (p) => !/"(textWrapStyle|hangingPunctuation|hangingList|leadingTrim|textDecoration\w*)"/.test(JSON.stringify(p));
+
+/* What a part of the contract states that Figma has no field for, each said with its part, field and value: a field every
+   feature naming it gives no Figma field (capabilities.json, whose Figma side is held to the plugin typings), at its place
+   in the part; and a field of the part's own that no reading of Figma writes (contract-fields.json `fields`) and no
+   feature gives a Figma field, where css.mjs writes CSS from it or says it does not know it, and the drawing's own code
+   (RUNTIME) reads no such field either. */
+const FEATURE_FIELDS = (() => { const m = new Map();
+  for (const f of FEATURES) for (const { at, field } of f.contract || []) { const k = `${at === 'text part' ? 'part' : at}.${field}`; m.set(k, [...(m.get(k) || []), f]); }
+  return m; })();
+const UNHELD = [...FEATURE_FIELDS].filter(([, fs]) => fs.every((f) => Array.isArray(f.figma) && !f.figma.length)).map(([k, fs]) => ({ path: k.replace(/^part\./, '').split('.'), by: fs.map((f) => f.id).join(', ') }));
+const OWN_FIELDS = new Set(CONTRACT_FIELDS.fields.part);
+let drawnFields = null;
+export function unheldIn(id, e) {
+  drawnFields ||= new Set([...String(RUNTIME).matchAll(/\be\.([A-Za-z]\w*)/g)].map((m) => m[1]));
+  const out = [], say = (field, v, why) => out.push(`${id}'s ${field} (${typeof v === 'string' ? v : JSON.stringify(v)}): ${why}, not drawn`);
+  for (const { path: at, by } of UNHELD) {
+    let xs = [e]; for (const k of at) xs = xs.flat().flatMap((x) => (x && typeof x === 'object' && Object.hasOwn(x, k) && x[k] !== undefined ? [x[k]] : []));
+    for (const v of xs) say(at.join('.'), v, `Figma has no field for it (${by})`);
+  }
+  const css = (x) => declarations(x, {}, { token: (n) => `var(--${n})`, textStyle: () => [] }), base = { kind: e.kind };
+  for (const [k, v] of Object.entries(e)) {
+    if (v === undefined || OWN_FIELDS.has(k) || FEATURE_FIELDS.has(`part.${k}`) || drawnFields.has(k)) continue;
+    const got = css({ ...base, [k]: v }), said = got.unread.find((u) => u === k || u.startsWith(`${k} (`));
+    if (said) say(k, v, said === k ? 'no field of the contract' : said.slice(k.length + 2, -1));
+    else if (got.decls.length > css(base).decls.length) say(k, v, 'only CSS is written from it, and no feature names a Figma field for it');
+  }
+  return out;
+}
+
 export function plan(contract, { axisOrder = [] } = {}) {
   contract = figmaSide(contract);
   const props = contract.props;
@@ -1460,9 +1495,11 @@ export function plan(contract, { axisOrder = [] } = {}) {
   // (a remove that also asks another boolean is off is one a Figma boolean cannot say: not counted)
   const axisKeys = new Set(axes.map((a) => a.key));
   const hides = (key, id) => (contract.variants || []).some((v) => v.when && v.when[key] === false && Object.keys(v.when).every((k) => k === key || axisKeys.has(k)) && (v.remove || []).includes(id));
+  const unheld = new Set();
   const variants = grid.map((w) => {
     const on = Object.fromEntries(booleans.map((b) => [b.key, true]));
     const anatomy = expand(contract, { ...w, ...on });
+    for (const [id, e] of Object.entries(anatomy)) for (const x of unheldIn(id, e)) unheld.add(x);
     // (an absolute part rests where the booleans' defaults put it: Figma moves it by its constraints only on a resize,
     // not when a sibling a boolean shows comes and goes, so a main drawn with every boolean on kept the place one of
     // them gives, a loading button's spinner beside an icon it does not show)
@@ -1497,7 +1534,7 @@ export function plan(contract, { axisOrder = [] } = {}) {
     return { name: axes.map((a) => `${a.figma}=${show(a, w[a.key])}`).join(', '), cell: cellOf(w), anatomy: Object.fromEntries(Object.entries(anatomy).map(([id, e]) => [id, { ...e, name: layerName(id, e, contract.props || {}, offByDefault) }])) };
   });
   const slots = Object.values(contract.props || {}).filter((p) => p.type === 'slot' && p.figma).map((p) => ({ figma: p.figma, settings: p.settings || null, description: p.description || '', preferred: p.preferred || [], ...(p.preferredTypes && { types: p.preferredTypes }) }));
-  return { name: /^[a-z][A-Za-z0-9-]*$/.test(contract.component) ? sentence(contract.component) : contract.component, slots, axes: axes.map((a) => a.figma), asSet: (contract.code || {}).from !== 'code' && axes.some((a) => props[a.key].figmaValues), booleans: booleans.map((b) => ({ key: b.key, figma: b.figma, default: b.default })), axisDefaults: Object.fromEntries(axes.map((a) => [a.figma, show(a, a.values[0])])), swaps: swaps.map((x) => ({ key: x.key, figma: x.figma, ...(typeof props[x.key].default === 'string' && { default: props[x.key].default }) })), text: text.map((t) => ({ key: t.key, figma: t.figma, default: t.default })), unplaced: variants.flatMap((v) => Object.entries(v.anatomy).filter(([, e]) => e.placeUnrecorded).map(([id]) => `${id} at ${v.name}: no point recorded (placeUnrecorded), not placed`)), notDrawn: Object.keys(props).filter((k) => gone(k).length).map((k) => (whole(k) ? `${props[k].figma || k} (it takes the whole component away)` : `${props[k].figma || k}=${gone(k).join(', ')} (takes the whole component away)`)), order: Object.entries(props).filter(([, p]) => p.figma).map(([k]) => k), fromCode: (contract.code || {}).from === 'code', walked: !!(contract.figma && contract.figma.id) && (contract.code || {}).from !== 'code', align: ALIGN_DATA.toFigma, size: Object.fromEntries(SIZE_ROWS), cleared: CLEARED, rows: Math.max(rowKeys.length, 1), cols: last ? last.values.length : 1, variants };
+  return { name: /^[a-z][A-Za-z0-9-]*$/.test(contract.component) ? sentence(contract.component) : contract.component, slots, axes: axes.map((a) => a.figma), asSet: (contract.code || {}).from !== 'code' && axes.some((a) => props[a.key].figmaValues), booleans: booleans.map((b) => ({ key: b.key, figma: b.figma, default: b.default })), axisDefaults: Object.fromEntries(axes.map((a) => [a.figma, show(a, a.values[0])])), swaps: swaps.map((x) => ({ key: x.key, figma: x.figma, ...(typeof props[x.key].default === 'string' && { default: props[x.key].default }) })), text: text.map((t) => ({ key: t.key, figma: t.figma, default: t.default })), unplaced: variants.flatMap((v) => Object.entries(v.anatomy).filter(([, e]) => e.placeUnrecorded).map(([id]) => `${id} at ${v.name}: no point recorded (placeUnrecorded), not placed`)), unheld: [...unheld], notDrawn: Object.keys(props).filter((k) => gone(k).length).map((k) => (whole(k) ? `${props[k].figma || k} (it takes the whole component away)` : `${props[k].figma || k}=${gone(k).join(', ')} (takes the whole component away)`)), order: Object.entries(props).filter(([, p]) => p.figma).map(([k]) => k), fromCode: (contract.code || {}).from === 'code', walked: !!(contract.figma && contract.figma.id) && (contract.code || {}).from !== 'code', align: ALIGN_DATA.toFigma, size: Object.fromEntries(SIZE_ROWS), cleared: CLEARED, rows: Math.max(rowKeys.length, 1), cols: last ? last.values.length : 1, variants };
 }
 
 /* An instance's property a contract's `with` sets, by its name and the value's type: two of one name (Title the
@@ -4217,10 +4254,9 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   const sameNames = (a, b) => { const by = (x) => String(x).split(',').map((v) => v.trim()).sort().join(','); return by(a) === by(b); };
   const reachIn = (root) => async (ref) => {
     if (ref.layer) {
-      const seen = {}, found = [];
-      const walk = (n, at) => { for (const c of n.type === 'INSTANCE' ? [] : n.children || []) { if (c.visible === false) continue; const path = [...at, c.name].join(' > '), k = (seen[path] = (seen[path] || 0) + 1); if ((k > 1 ? `${path}#${k}` : path) === ref.layer) found.push(c); walk(c, [...at, c.name]); } };
-      walk(root, []);
-      return found.length === 1 ? { node: found[0] } : { why: `${found.length ? 'more than one layer' : 'no layer'} of its variant is at ${ref.layer}` };
+      const shown = (n) => ({ name: n.name, n, children: (n.type === 'INSTANCE' ? [] : n.children || []).filter((c) => c.visible !== false).map(shown) }), found = [];
+      layerPaths(shown(root), (x, path) => { if (path === ref.layer) found.push(x.n); });
+      return found.length ? { node: found[0] } : { why: `no layer of its variant is at ${ref.layer}` };
     }
     const mine = !ref.component || ref.component === P.figmaKey;
     if (mine && !ref.variant) return ref.component ? { node: set } : { why: 'the layer it names is not stated' };
@@ -4646,6 +4682,7 @@ export function pluginCode(contract, keys, { before = '', after = '', failed = '
   // before (the update's live read, the audit), leaves Figma skipping them
   return `figma.skipInvisibleInstanceChildren = false;\n${DEADLINES}\nconst DATA_NS = ${DQ};\n${before}const P = ${JSON.stringify(packed)}; for (const v of P.variants) for (const id in v.anatomy) v.anatomy[id] = P.elements[v.anatomy[id]];\nconst parseColour = ${parseColour.toString()};
 const variantValues = ${variantValues.toString()};
+const layerPaths = ${req('../snapshot/spec.cjs').layerPaths.toString()};
 const imageOptionOf = ${imageOptionOf.toString()};
 const bareProp = ${bareProp.toString()};
 const dashedFor = ${dashedFor.toString()};
@@ -5769,7 +5806,7 @@ export async function drawRun(exec, contract, keys, { into = 'the file', project
   } finally { drawing = false; await awake; }
   if (res && res.refused) throw Object.assign(new Error(`refused: ${res.refused}`), res.unanswered ? { unanswered: res.unanswered } : {});
   // a prop or value Figma cannot draw: the library's combinations at it stay a difference, said by the caller
-  return { res, p, ms: Date.now() - t0, notes: [...p.notDrawn.map((x) => `not drawn: ${x}`), ...p.unplaced] };
+  return { res, p, ms: Date.now() - t0, notes: [...p.notDrawn.map((x) => `not drawn: ${x}`), ...p.unplaced, ...p.unheld] };
 }
 
 /* The set last drawn for a component, as code Figma runs: the one its page's record names, or null. Never found by its
@@ -6492,7 +6529,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
       };
       const { readDrawn, readOverRest, saidOf } = await import('./rest-read.mjs');
       const token = cloud && drew && !target ? req('../snapshot/version.cjs').tokenFor(where.repo, {}) : null;
-      const got = await readDrawn({ cloud, drew, target, figma: viaFigma, rest: () => readOverRest({ fileKey: into, token, pageName, name: p.name, drew, tokens: tokenFile, shared, libraryKey: (tokenFile._meta || {}).fileKey, wholeAt, textDefaults: !/"(textWrapStyle|hangingPunctuation|hangingList|textDecoration\w*)"/.test(JSON.stringify(p)) }) });
+      const got = await readDrawn({ cloud, drew, target, figma: viaFigma, rest: () => readOverRest({ fileKey: into, token, pageName, name: p.name, drew, tokens: tokenFile, shared, libraryKey: (tokenFile._meta || {}).fileKey, wholeAt, textDefaults: writesNoTextFace(p) }) });
       for (const line of saidOf(p.name, got)) console.log(line);
       const { id: setId, live } = got.read || {};
       const comp = live && (live.components || []).find((x) => x.id === setId);
