@@ -80,7 +80,7 @@ ok('a switch turned inside the placed instance is a finding on that inner layer,
   const two = { name: 'F', children: [{ name: 'Section', instanceOf: 'Section / Default', instanceOfKey: 'K-s', children: [p({ instanceOfKey: 'K-p', fills: ['Red'] }), p({ instanceOfKey: 'K-p', fills: ['Red'] })] }] };
   const T2 = (excluded) => ({ name: 't', kind: 'screen', mapping: { layers: {}, overrides: {}, excluded }, spec: { variants: [two] } });
   ok('an excluded layer\'s twins are exempt with it, as coverage exempts them',
-    overrides({ library: lib, targets: [T2({})] }).length === 2 && !overrides({ library: lib, targets: [T2({ 'Section > p': 'one text' })] }).length);
+    overrides({ library: lib, targets: [T2({})] }).length === 3 && !overrides({ library: lib, targets: [T2({ 'Section > p': 'one text' })] }).length);
   // an instance placing another key than the stored spec's has no prop types to read: its props are not compared
   const lib2 = new Map([...lib, ['_Label', { name: '_Label', key: 'K-l', set: {}, props: { Required: ['True', 'False'] }, variants: [{ name: 'Required=True' }] }]]);
   lib2.set('Section', { ...lib.get('Section'), variants: [{ name: 'Default', children: [{ name: 'Label', instanceOf: '_Label / Required=True', instanceOfKey: 'K-l', props: { Required: 'True' } }] }] });
@@ -112,6 +112,38 @@ ok('a switch turned inside the placed instance is a finding on that inner layer,
     eq(run(inst({ instanceOf: 'Bar / Size=lg' }), lib({ ...old, defaultVariant: 'Size=sm' })), [{ layer: 'Bar', field: 'fills', was: ['Ink'], now: ['Red'] }]));
   const T = { name: 't', kind: 'screen', mapping: { layers: {} }, spec: { variants: [inst()] } };
   ok('the gate\'s line names the instance it could not compare', /^t: Bar places Bar, .*not compared/.test(overrides({ library: lib(sizes), targets: [T] })[0] || ''));
+}
+// inside a placed instance, a layer hidden, added or refilled, and a prop its twin lacks, returned nothing
+{
+  const icon = (o) => ({ name: 'Icon', type: 'VECTOR', fills: ['Ink'], ...o }), text = { name: 'Text', type: 'TEXT', fills: ['Ink'] };
+  const Tag = (o) => ({ name: 'Tag', type: 'INSTANCE', instanceOf: 'Tag / Size=sm', props: { Size: 'sm' }, ...o });
+  const lib = (children, more = [], tag) => new Map([['Card', { name: 'Card', key: 'K-c', set: {}, props: { Tone: ['A'], 'Show icon': 'BOOLEAN' }, variants: [{ name: 'Tone=A', children }, ...more] }], ...(tag ? [['Tag', tag]] : [])]);
+  const at = (children, props = {}) => ({ name: 'F', children: [{ name: 'Card', type: 'INSTANCE', instanceOf: 'Card / Tone=A', instanceOfKey: 'K-c', props: { Tone: 'A', ...props }, children }] });
+  const run = (children, library, { props, waived, excluded } = {}) => unnamedOverrides(at(children, props), { layers: new Set(), library, waived, excluded });
+  const both = lib([icon(), text]);
+  ok('inside a placed instance, a layer refilled is a finding on it, and one left alone is none',
+    eq(run([icon({ fills: ['Red'] }), text], both), [{ layer: 'Card > Icon', field: 'fills', was: ['Ink'], now: ['Red'] }]) && !run([icon(), text], both).length);
+  ok('inside a placed instance, a layer hidden or added is a finding by how many of its name are drawn',
+    eq(run([text], both), [{ layer: 'Card > Icon', field: 'drawn', was: 1, now: 0 }]) && eq(run([icon(), text, text], both), [{ layer: 'Card > Text', field: 'drawn', was: 1, now: 2 }])
+    && !run([text], both, { waived: { '* > Icon.drawn': 'no icon here' } }).length);
+  ok('…one the instance\'s own boolean switches is the placement\'s, and a swapped instance or a slot\'s content is content', (() => {
+    const flips = lib([icon(), text], [{ name: 'Tone=A, Show icon=False', children: [text] }]), slot = (...children) => ({ name: 'Slot', type: 'SLOT', children });
+    return !run([text], flips, { props: { 'Show icon': false } }).length && run([text], flips, { props: { 'Show icon': true } }).length === 1
+      && !run([{ ...Tag(), name: 'x', instanceOf: 'x' }], lib([{ ...Tag(), name: 'y', instanceOf: 'y' }])).length
+      && !run([slot(icon({ fills: ['Red'] }), text)], lib([slot(icon())])).length;
+  })());
+  ok('a prop only the frame or only the component records is said, not compared',
+    eq(run([Tag({ props: { Size: 'sm', Dot: true } })], lib([Tag()])), [{ layer: 'Card > Tag', field: 'props.Dot', unresolved: 'the frame' }])
+    && eq(run([Tag()], lib([Tag({ props: { Size: 'sm', Dot: true } })])), [{ layer: 'Card > Tag', field: 'props.Dot', unresolved: 'the component' }])
+    && /^t: Card > Tag\.props\.Dot is recorded by the frame alone, so it was not compared/.test(overrides({ library: lib([Tag()]), targets: [{ name: 't', kind: 'screen', mapping: { layers: {} }, spec: { variants: [at([Tag({ props: { Size: 'sm', Dot: true } })])] } }] })[0] || ''));
+  ok('a nested instance only the component\'s walk opened, or a depth cut, is said; one only the frame\'s opened is held to its own component once', (() => {
+    const tag = { name: 'Tag', set: {}, props: { Size: ['sm'] }, variants: [{ name: 'Size=sm', children: [icon()] }] }, red = Tag({ children: [icon({ fills: ['Red'] })] });
+    const said = [{ layer: 'Card > Tag > Icon', field: 'fills', was: ['Ink'], now: ['Red'] }];
+    return eq(run([Tag()], lib([Tag({ children: [icon()] })])), [{ layer: 'Card > Tag', field: 'inside', unresolved: 'the component' }])
+      && eq(run([{ name: 'Box', type: 'FRAME', cut: true }], lib([{ name: 'Box', type: 'FRAME', children: [text] }])), [{ layer: 'Card > Box', field: 'inside', unresolved: 'the component' }])
+      && eq(run([red], lib([Tag()], [], tag)), said) && eq(run([red], lib([Tag({ children: [icon()] })], [], tag)), said)
+      && !run([red], lib([red], [], tag)).length;
+  })());
 }
 ok('an empty library is refused, not passed', (() => { try { unnamedOverrides(frame([]), { layers: new Set(), library: new Map() }); return false; } catch { return true; } })());
 
