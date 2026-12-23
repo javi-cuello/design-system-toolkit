@@ -1888,7 +1888,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   for (const t of (P.setSize || {}).strokes || []) if (typeof t === 'string' && isToken(t)) names.add(t);
   // (and the set's own fills and the variables its corners, padding and gap bind, as a walk from 0.135.0 records them)
   for (const t of [...((P.setSize || {}).fills || []), ...Object.values((P.setSize || {}).bindings || {}).flat()]) if (typeof t === 'string' && isToken(t)) names.add(t);
-  for (const e of els) for (const t of [...[e.background, e.color, e.border && e.border.color, ...(e.colorRanges || []).map((r) => r.color)].flat().flatMap((p) => (p && p.stops ? p.stops.map((st) => st.color) : [p])), ...[].concat((e.border && e.border.width) || []), ...[].concat(e.radius ?? []), e.opacity, e.visible, e.layout && e.layout.gap, e.layout && e.layout.crossGap, e.layout && e.layout.grid && e.layout.grid.rowGap, e.layout && e.layout.grid && e.layout.grid.columnGap, ...Object.values((e.layout && e.layout.padding) || {}), ...Object.values(e.padding || {}), ...Object.values(e.bound || {}), ...((e.shadow && e.shadow.layers) || []).flatMap((l) => [l.color, l.x, l.y, l.blur, l.spread]), e.width, e.height, e.minWidth, e.maxWidth, e.minHeight, e.maxHeight].flat()) if (typeof t === 'string' && isToken(t)) names.add(t);
+  for (const e of els) for (const t of [...[e.background, e.color, e.border && e.border.color, ...(e.styledTextSegments || e.colorRanges || []).map((r) => r.color)].flat().flatMap((p) => (p && p.stops ? p.stops.map((st) => st.color) : [p && p.color ? p.color : p])), ...[].concat((e.border && e.border.width) || []), ...[].concat(e.radius ?? []), e.opacity, e.visible, e.layout && e.layout.gap, e.layout && e.layout.crossGap, e.layout && e.layout.grid && e.layout.grid.rowGap, e.layout && e.layout.grid && e.layout.grid.columnGap, ...Object.values((e.layout && e.layout.padding) || {}), ...Object.values(e.padding || {}), ...Object.values(e.bound || {}), ...((e.shadow && e.shadow.layers) || []).flatMap((l) => [l.color, l.secondaryColor, l.x, l.y, l.blur, l.spread]), e.width, e.height, e.minWidth, e.maxWidth, e.minHeight, e.maxHeight].flat()) if (typeof t === 'string' && isToken(t)) names.add(t);
   // in the library's own file, each variable its own component binds, by name: the one to draw with, over the snapshot's
   // key, which can name another variable of that name (two collections of one name, from two copies of a library)
   // and, where it is hidden from publishing, one no import reaches
@@ -2289,29 +2289,59 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   // the drawing looks right, and the report still says what is not bound
   // read as the parity engine reads a colour (its parseColour, written into the plugin code beside this, as the
   // shared variant-name reader is)
-  const colourOf = (c) => { const x = parseColour(c); return x ? { rgb: x.slice(0, 3).map((v) => v / 255), a: x[3] } : null; };
+  // (a Display P3 colour is given to Figma as one, which turns it into the file's own profile: figma.util.rgb takes a
+  // ColorWithColorSpace, plugin-api.d.ts:2925)
+  const P3 = /^color\(\s*display-p3\s+([-\d.e]+)\s+([-\d.e]+)\s+([-\d.e]+)(?:\s*\/\s*([\d.]+)(%?))?\s*\)$/i;
+  const colourOf = (c) => {
+    const p3 = P3.exec(String(c ?? ''));
+    if (p3) { const x = figma.util.rgb({ space: 'DISPLAY_P3', r: +p3[1], g: +p3[2], b: +p3[3] }); return { rgb: [x.r, x.g, x.b], a: p3[4] === undefined ? 1 : +p3[4] / (p3[5] ? 100 : 1) }; }
+    const x = parseColour(c); return x ? { rgb: x.slice(0, 3).map((v) => v / 255), a: x[3] } : null;
+  };
+  const rgbaOf = (c) => { const x = typeof c === 'string' ? colourOf((K.values || {})[c] ?? c) : null; return x && { r: x.rgb[0], g: x.rgb[1], b: x.rgb[2], a: x.a }; };
   // an effect with no style as Figma's effects: each shadow at its offset, blur, spread and colour (a raw colour, or the
   // token's own value from the snapshot, K.values, as an unbound fill is drawn); null where a layer cannot be painted.
   // The contract keeps Figma's order, bottom first, so the layers go in as they are (values.mjs shadowOrder)
   // (each value a token names is drawn at the token's own and bound to it: setBoundVariableForEffect, whose fields are
   // VariableBindableEffectField. Its `boundVariables` alone are taken, the values standing as stated; a blur is the
-  // typings' BlurEffectNormal, a progressive one's offsets not in the contract, so refused, said)
+  // typings' BlurEffectNormal, or BlurEffectProgressive where its start and end are stated, refused where one is not)
   const EFFECT_FIELDS = { color: 'color', x: 'offsetX', y: 'offsetY', blur: 'radius', spread: 'spread' };
   const boundEffect = async (fx, l) => {
     for (const [k, f] of Object.entries(EFFECT_FIELDS)) { const v = typeof l[k] === 'string' ? await V(l[k]) : null; if (v) fx = { ...fx, boundVariables: figma.variables.setBoundVariableForEffect(fx, f, v).boundVariables }; }
     return fx;
   };
+  // (a noise, a texture and a glass, each field Figma requires as the contract states it (plugin-api.d.ts NoiseEffect,
+  // TextureEffect, GlassEffect); one it does not state refuses the effect, said. A grain of two sizes is noiseSizeVector,
+  // whose x noiseSize must equal)
+  const grainOf = (s) => (typeof s === 'number' ? { noiseSize: s } : s && typeof s.x === 'number' && typeof s.y === 'number' ? { noiseSize: s.x, noiseSizeVector: { x: s.x, y: s.y } } : {});
+  const SURFACE = {
+    NOISE: (l) => [['noiseType', 'noiseSize', 'density', 'color', 'blendMode', ...(l.noiseType === 'DUOTONE' ? ['secondaryColor'] : l.noiseType === 'MULTITONE' ? ['opacity'] : [])], { noiseType: l.noiseType, density: l.density, color: rgbaOf(l.color), blendMode: l.blendMode, ...(l.noiseType === 'DUOTONE' && { secondaryColor: rgbaOf(l.secondaryColor) }), ...(l.noiseType === 'MULTITONE' && { opacity: l.opacity }) }],
+    TEXTURE: (l) => [['noiseSize', 'radius', 'clipToShape'], { radius: l.blur, clipToShape: l.clipToShape }],
+    GLASS: (l) => [['radius', 'lightIntensity', 'lightAngle', 'refraction', 'depth', 'dispersion'], { radius: l.blur, lightIntensity: l.lightIntensity, lightAngle: l.lightAngle, refraction: l.refraction, depth: l.depth, dispersion: l.dispersion }],
+  };
+  const surfaceOf = (l) => {
+    const [required, fields] = SURFACE[l.type](l), fx = { type: l.type, visible: true, ...(l.type !== 'GLASS' && grainOf(l.noiseSize)), ...fields };
+    const unsaid = required.filter((k) => fx[k] == null);
+    return unsaid.length ? { refused: `${l.type.toLowerCase()} (its ${unsaid.join(', ')} not stated)` } : fx;
+  };
   const effectsOf = async (layers) => {
     const out = [];
     for (const stated of layers || []) {
+      if (SURFACE[stated.type]) {
+        const blur = typeof stated.blur === 'string' ? (K.values || {})[stated.blur] : stated.blur, fx = surfaceOf({ ...stated, blur });
+        if (fx.refused) return fx;
+        out.push(stated.type === 'NOISE' ? fx : await boundEffect(fx, stated.type === 'GLASS' ? { blur: stated.blur } : {}));
+        for (const k of ['color', 'secondaryColor', ...(stated.type === 'TEXTURE' ? ['blur'] : [])]) if (typeof stated[k] === 'string' && await V(stated[k])) missing.add(`${stated[k]} on a ${stated.type.toLowerCase()} (drawn at its value: Figma binds no variable there, plugin-api.d.ts ${stated.type === 'NOISE' ? 'NoiseEffectBase' : 'TextureEffect'}.boundVariables)`);
+        continue;
+      }
       const blurs = stated.type === 'LAYER_BLUR' || stated.type === 'BACKGROUND_BLUR';
       if (!blurs && stated.type !== 'DROP_SHADOW' && stated.type !== 'INNER_SHADOW') return null;
       const l = { ...stated };
       for (const k of ['x', 'y', 'blur', 'spread']) if (typeof l[k] === 'string') { l[k] = (K.values || {})[l[k]]; if (typeof l[k] !== 'number') return { refused: `${blurs ? 'blur' : 'shadow'} (the value of ${stated[k]} is not known)` }; }
       if (blurs) {
-        if (l.blurType === 'PROGRESSIVE') return { refused: 'blur (progressive: where it starts and ends is not stated)' };
+        const point = (q) => (q && typeof q.x === 'number' && typeof q.y === 'number' ? { x: q.x, y: q.y } : null), ends = l.blurType === 'PROGRESSIVE' && { startRadius: l.startRadius, startOffset: point(l.startOffset), endOffset: point(l.endOffset) };
+        if (ends && !(typeof ends.startRadius === 'number' && ends.startOffset && ends.endOffset)) return { refused: 'blur (progressive: where it starts and ends is not stated)' };
         if (typeof l.blur !== 'number') return { refused: 'blur (its radius is not stated)' };
-        out.push(await boundEffect({ type: l.type, blurType: 'NORMAL', visible: true, radius: l.blur }, stated));
+        out.push(await boundEffect({ type: l.type, blurType: ends ? 'PROGRESSIVE' : 'NORMAL', visible: true, radius: l.blur, ...ends }, stated));
         continue;
       }
       const c = colourOf(/^(#|rgba?\()/i.test(String(l.color)) ? l.color : (K.values || {})[l.color]);
@@ -2369,14 +2399,22 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
     const same = list.filter((x) => (x.variant === null || x.variant === at.variant) && x.path === at.path);
     return same.length === 1 ? same[0].fill : null;
   };
+  // (a paint whose content the contract does not hold: Figma refuses one without it)
+  const NOT_HELD = { VIDEO: 'its video is the library\'s own, VideoPaint.videoHash, which the contract does not hold', PATTERN: 'the layer it repeats, PatternPaint.sourceNodeId, is not stated', SHADER: 'its shader is not stated' };
+  const paintedOn = (n) => (n && (n.name || (n.place && n.place.name))) || 'a layer';
   const paints = async (x, layer = null) => (await Promise.all([].concat(x).filter((p) => p != null).map(async (p) => {
     if (typeof p === 'string' && /^IMAGE/.test(p)) { const img = await imageOf(layer); if (!img) missing.add(`an image fill (${p})`); return img ? { ...img, scaleMode: p.split(':')[1] || img.scaleMode } : null; }
+    // (a paint that carries more than its string says: its own blend and opacity, as Figma's paint holds them)
+    const own = p && typeof p === 'object' ? { ...(p.blendMode && { blendMode: p.blendMode }), ...(typeof p.opacity === 'number' && { opacity: p.opacity }) } : {};
+    if (p && p.type === 'SOLID') { const sp = await solid(p.color); return sp && { ...sp, ...own }; }
+    if (p && p.type === 'IMAGE') { const [img] = await paints(`IMAGE${p.scaleMode ? `:${p.scaleMode}` : ''}`, layer); return img ? { ...img, ...own } : null; }
+    if (p && NOT_HELD[p.type || p]) { missing.add(`${paintedOn(layer)}'s ${String(p.type || p).toLowerCase()} fill (${NOT_HELD[p.type || p]}: not painted)`); return null; }
     if (!p || typeof p !== 'object' || !/^GRADIENT_/.test(p.type || '')) return solid(p);
     const stops = await Promise.all((p.stops || []).map(async (st) => {
       const v = await V(st.color); const c = colourOf((K.values || {})[st.color] ?? st.color);
       return { position: st.position, color: c ? { r: c.rgb[0], g: c.rgb[1], b: c.rgb[2], a: c.a } : { r: 0.5, g: 0.5, b: 0.5, a: 1 }, ...(v ? { boundVariables: { color: figma.variables.createVariableAlias(v) } } : {}) };
     }));
-    return { type: p.type, gradientTransform: p.transform || [[1, 0, 0], [0, 1, 0]], gradientStops: stops };
+    return { type: p.type, gradientTransform: p.transform || [[1, 0, 0], [0, 1, 0]], gradientStops: stops, ...own };
   }))).filter(Boolean);
   // (bound, the variable gives its colour; neither a variable nor a colour, no paint: said, never grey, no-guess audit row 56
   // where the set's stroke reached it)
@@ -2447,7 +2485,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   const ALIGN = P.align, SIZE = P.size;
   const styles = {}, fonts = {}, icons = {}, sets = {}, effects = {}, toEffect = [], fillStyles = {}, toFill = [];
   // (a colour style an instance clears, `none` (P.cleared), is no style's name)
-  const fillNames = [...new Set(els.flatMap((e) => [e.fillStyle, ...(e.colorRanges || []).map((r) => r.fillStyle)]).filter((x) => x && x !== P.cleared))];
+  const fillNames = [...new Set(els.flatMap((e) => [e.fillStyle, e.border && e.border.strokeStyle, ...(e.styledTextSegments || e.colorRanges || []).map((r) => r.fillStyle)]).filter((x) => x && x !== P.cleared))];
   // each font loaded once a run, its answer kept (true, or false where it failed or never answered), and said by its
   // own name: asked again per text per variant, a font Figma never answered waited its half minute at every one, and a
   // drawing of 120 variants outran its time at variant 86 on one label's font
@@ -2460,7 +2498,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   // whether the font a new text is made in loaded: where it did not, a new text's words and sizing are written in its
   // own style's or literal's font where that loaded, else not at all (Figma refuses them, "unloaded font")
   let newFont = false;
-  const typos = [...new Set(els.map((e) => e.typography).filter(Boolean))], assets = [...new Set(els.map((e) => e.asset).filter(Boolean))];
+  const typos = [...new Set(els.flatMap((e) => [e.typography, ...(e.styledTextSegments || []).map((r) => r.typography)]).filter(Boolean))], assets = [...new Set(els.map((e) => e.asset).filter(Boolean))];
   const [container] = await Promise.all([
     K.iconContainer ? tried('icon container', () => own(K.iconContainer, () => figma.importComponentSetByKeyAsync(K.iconContainer))) : null,
     ...typos.map(async (t) => { const key = K.styles && K.styles[t]; if (key) styles[key] = await tried(t, () => own(key, () => importStyle(key))); }),
@@ -2765,9 +2803,19 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
     if (rec && (said.length || [].concat(paint ?? []).includes('none')) && JSON.stringify(rec) !== JSON.stringify(said)) { missing.add(`colour style ${e.fillStyle} (it no longer matches its colour: ${kept ? 'the style kept, as its component has it' : 'the colour drawn'})`); return; }
     if (kept) return;
     const key = K.fillStyles && K.fillStyles[e.fillStyle], st = key && fillStyles[key]; if (!st) missing.add(`colour style ${e.fillStyle}`); else if (n.fillStyleId !== st.id) toFill.push([n, st, e.fillStyle]); };
+  // a stroke's colour style, as a fill's: one that no longer matches the stroke drawn is said and left off
+  const styleStroke = (n, e) => {
+    const name = e.border && typeof e.border === 'object' && e.border.strokeStyle;
+    if (!name || !('strokeStyleId' in n)) return;
+    const rec = K.fillStyleColours && K.fillStyleColours[name], key = K.fillStyles && K.fillStyles[name], st = key && fillStyles[key];
+    if (rec && JSON.stringify(rec) !== JSON.stringify(saidOf(e.border.color))) missing.add(`colour style ${name} (it no longer matches its stroke: the colour drawn)`);
+    else if (!st) missing.add(`colour style ${name}`); else if (n.strokeStyleId !== st.id) toFill.push([n, st, name, 'setStrokeStyleIdAsync']);
+  };
   // (a paint an instance clears, `none` (P.cleared): emptied; an image, the library's picture of the layer's name, as a
   // layer the drawing makes takes it (paints), else the layer's own left as it is, said, never a solid painted grey)
-  const paintIf = async (n, field, token, force = false) => { if (token === P.cleared) { if (field in n && n[field].length) n[field] = []; return; } if (typeof token !== 'string' || !(field in n)) return;
+  const paintIf = async (n, field, token, force = false) => { if (token === P.cleared) { if (field in n && n[field].length) n[field] = []; return; } if (!(field in n)) return;
+    if (token && typeof token === 'object') { const drawn = await paints(token, n); if (drawn.length) n[field] = drawn; return; }
+    if (typeof token !== 'string') return;
     if (/^IMAGE/.test(token)) { const img = await paints(token, n); if (img.length) n[field] = img; return; }
     const v = await V(token); if (v && await sameVar(n, boundTo(n[field]), v)) { if (!force) return; n[field] = [{ type: 'SOLID', color: { r: 1, g: 0, b: 1 } }]; } const sp = await solid(token); if (sp) n[field] = [sp]; };
   // an instance's own layout where the design overrides it there (a pill's content centred in one block): its
@@ -2853,6 +2901,34 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
     else if (e.shadow && typeof e.shadow === 'object' && 'effects' in n) { const fx = await effectsOf(e.shadow.layers); if (Array.isArray(fx)) n.effects = fx; else missing.add(`${e.name || 'a layer'}'s ${fx ? fx.refused : 'shadow (an effect with no style, a layer of which this drawing cannot paint)'}`); }
     else if (e.shadow && 'effectStyleId' in n) { if (!effects[e.shadow]) missing.add(`shadow ${e.shadow}`); else if (n.effectStyleId !== effects[e.shadow].id) toEffect.push([n, effects[e.shadow], e.shadow]); }
   };
+  // what a layer holds under Figma's own name for it, written as stated where it differs, on a layer made and on one inside
+  // a placed instance; one its kind of layer has not, or Figma refuses, is said
+  const factsOn = async (n, e) => {
+    const put = (field, value, what) => {
+      if (value === undefined) return;
+      if (!(field in n)) { missing.add(`${e.name || n.name}'s ${what} (a ${n.type.toLowerCase()} holds none)`); return; }
+      try { if (JSON.stringify(n[field]) !== JSON.stringify(value)) n[field] = value; } catch (x) { missing.add(`${e.name || n.name}'s ${what} (${String(x && x.message || x).split('\n')[0]})`); }
+    };
+    // (`none` (P.cleared): what its component holds and this one took off)
+    if (e.targetAspectRatio === P.cleared && n.targetAspectRatio) n.unlockAspectRatio();
+    put('layoutGrids', e.layoutGrids === P.cleared ? [] : e.layoutGrids, 'layout grids'); put('maskType', e.maskType, 'mask type'); put('overflowDirection', e.overflowDirection === P.cleared ? 'NONE' : e.overflowDirection, 'scrolling');
+    if (e.border && typeof e.border === 'object') put('variableWidthStrokeProperties', e.border.variableWidthStrokeProperties, 'stroke width profile');
+    if (e.leadingTrim) { if (n.type === 'TEXT' && (n.fontName === figma.mixed || !(await loadFont(n.fontName)))) missing.add(`${e.name || n.name}'s leading trim (its font did not load: not set)`); else put('leadingTrim', e.leadingTrim, 'leading trim'); }
+    // (a link to a layer names one of the library's own file: written where this file holds it)
+    if (e.hyperlink) { if (e.hyperlink.type === 'NODE' && !(await read(`the layer ${e.hyperlink.value}`, () => figma.getNodeByIdAsync(e.hyperlink.value)))) missing.add(`${e.name || n.name}'s link (to the layer ${e.hyperlink.value}, which this file does not hold)`); else put('hyperlink', e.hyperlink, 'link'); }
+    // (TextNode.openTypeFeatures is readonly, plugin-api.d.ts:9832, with no setter beside it)
+    if (e.openTypeFeatures) missing.add(`${e.name || n.name}'s OpenType features ${Object.entries(e.openTypeFeatures).map(([k, on]) => `${k} ${on ? 'on' : 'off'}`).join(', ')} (the plugin API reads them and writes none)`);
+    if (e.annotations) {
+      if (!noteKinds) noteKinds = tried('the note categories', () => figma.annotations.getAnnotationCategoriesAsync());
+      const kinds = (await noteKinds) || [];
+      put('annotations', e.annotations.map((a) => {
+        const kind = a.category ? kinds.filter((c) => c.label === a.category) : [];
+        if (a.category && kind.length !== 1) missing.add(`${e.name || n.name}'s note category ${a.category} (${kind.length ? 'several' : 'none'} of that name in this file: the note written without it)`);
+        return { ...(a.text && { labelMarkdown: a.text }), ...(a.properties && { properties: a.properties.map((type) => ({ type })) }), ...(kind.length === 1 && { categoryId: kind[0].id }) };
+      }), 'notes');
+    }
+  };
+  let noteKinds = null;
   // a stroke's join and miter limit, as Figma names them (StrokeJoin, strokeMiterLimit), where the contract states one the
   // layer has not; joins that differ by vertex are not told apart in the contract, said
   const joinOn = (n, e) => {
@@ -2908,7 +2984,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   // with the others at the end (a time picker's option text whose fills the library set by hand kept its component's
   // style, 2026-12-01); not a nested instance, whose style is its own component's
   const unstyleOpen = (n, e) => { if (e.fillStyle === undefined && e.kind !== 'instance' && n.type !== 'INSTANCE' && 'fillStyleId' in n && typeof n.fillStyleId === 'string' && n.fillStyleId) toFill.push([n, { id: '' }, 'an open layer\'s colour style']); };
-  // texts whose words carry more than one fill (colorRanges): each run painted once the words are written (rangeFills)
+  // texts whose words differ along them (styledTextSegments, or the colorRanges of one that differs in its fills alone): each run painted once the words are written (rangeFills)
   const toRanges = [];
   // (words a screen set by hand on a text inside a library instance that no text prop of it drives (`byRef`, the
   // screens audit's test): never drawn, their ids listed for the comparison)
@@ -2919,7 +2995,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
     await layoutOver(n, e, true);
     if (e.kind === 'text' && n.type === 'TEXT') {
       await paintIf(n, 'fills', e.color);
-      if (Array.isArray(e.colorRanges) && e.colorRanges.length) toRanges.push([n, e]);
+      if ((e.styledTextSegments || e.colorRanges || []).length) toRanges.push([n, e, e.styledTextSegments || e.colorRanges]);
       let words = typeof e.content === 'string' && !/^\{.*\}$/.test(e.content) ? e.content : null;
       if (words !== null && P.screen && e.byRef && e.byRef.content) { let refs = null; try { refs = n.componentPropertyReferences; } catch (x) { refs = null; } if (!(refs && refs[e.byRef.content])) { if (n.characters !== words && id) handWords.push(id); words = null; } }
       if (words !== null && n.characters !== words && n.fontName !== figma.mixed) { if (await loadFont(n.fontName)) n.characters = words; }
@@ -2946,6 +3022,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
     styleFill(n, e, e.kind === 'text' ? e.color : e.background);
     await opacityOver(n, e);
     blendLook(n, e);
+    await factsOn(n, e); styleStroke(n, e);
     // (a reading from code states what it read, not Figma's defaults: only its stroke's colour, as before)
     if (e.kind !== 'text' && P.fromCode) clipOver(n, e);
     if (e.kind === 'text' && !P.fromCode) await shadowOver(n, e);
@@ -3248,7 +3325,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
           if (e.hangingList) n.hangingList = true;
         }
         if (e.color) n.fills = await paints(e.color);
-        if (Array.isArray(e.colorRanges) && e.colorRanges.length) toRanges.push([n, e]);
+        if ((e.styledTextSegments || e.colorRanges || []).length) toRanges.push([n, e, e.styledTextSegments || e.colorRanges]);
         styleFill(n, e, e.color);
         // its typography variables, bound on the layer where no style gives them (K.textVars: the field each one's scopes
         // name), over the values just set; one whose field its scopes do not tell, not found, or that Figma refuses, said;
@@ -3378,6 +3455,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
       if (e.opacity != null) await num(n, 'opacity', e.opacity);
       blendLook(n, e);
       if (e.mask) n.isMask = true;
+      await factsOn(n, e); styleStroke(n, e);
       // an icon placed as an instance (a button's Icon/house) takes its colour on its paths, as one drawn as a graphic
       // does: the instance itself has no fill, and the code's colour went nowhere
       // read from code only (a Figma contract's instance background is its own fill override); a token, not a gradient;
@@ -3471,9 +3549,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
       }
       if (['FRAME', 'COMPONENT', 'SLOT', 'VECTOR', 'ELLIPSE', 'RECTANGLE', 'LINE', 'TEXT'].includes(n.type)) {
         // its shadow: the library's effect style, bound at the end with the text styles; an unmatched one, said
-        if (e.shadow === P.cleared) n.effects = [];
-        else if (e.shadow && typeof e.shadow === 'object') { const fx = await effectsOf(e.shadow.layers); if (Array.isArray(fx)) n.effects = fx; else missing.add(`${e.name || 'a layer'}'s ${fx ? fx.refused : 'shadow (an effect with no style, a layer of which this drawing cannot paint)'}`); }
-        else if (e.shadow) { if (effects[e.shadow]) toEffect.push([n, effects[e.shadow], e.shadow]); else missing.add(`shadow ${e.shadow}`); }
+        await shadowOver(n, e);
       }
       if (id !== 'root' && n.parent !== nodes[e.parent]) {
         step('appendChild');
@@ -3764,7 +3840,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
     comps.push({ node: nodes.root, anatomy: variant.anatomy, nodes, inner, cell: variant.cell, place: variant.place, order: variant.order, libraryIds });
   }
   doing.variant = 'the set'; doing.part = ''; step('text, effect and colour styles', true);
-  await Promise.all([...toStyle.map(([n, st, t]) => tried(t, () => n.setTextStyleIdAsync(st.id))), ...toEffect.map(([n, st, t]) => tried(t, () => n.setEffectStyleIdAsync(st.id))), ...toFill.map(([n, st, t]) => tried(t, () => n.setFillStyleIdAsync(st.id)))]);
+  await Promise.all([...toStyle.map(([n, st, t]) => tried(t, () => n.setTextStyleIdAsync(st.id))), ...toEffect.map(([n, st, t]) => tried(t, () => n.setEffectStyleIdAsync(st.id))), ...toFill.map(([n, st, t, set = 'setFillStyleIdAsync']) => tried(t, () => n[set](st.id)))]);
   // where it stands in its parent: pinned to the end or bottom, from there; centred, as code read it (centred within
   // 0.75 px), at the centre; a Figma contract's layer where it sat. Set again once the set is built: a parent that
   // hugs its words still changes size after (its properties made), and a centre constraint moves the layer with it
@@ -4015,19 +4091,39 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   }
   // each run of a text's words painted with its own fill, the words written by now (a count in dark, its total in grey:
   // drawn all in Figma's default black before, report dab3a7cf); a run Figma refuses is said
-  for (const [n, e] of toRanges) {
+  // (what a run has beside its fill: its style or its literal face first, then its own spacing, case, line and link over them)
+  const typeRun = async (n, e, r) => {
+    const at = [r.start, r.end], who = `${e.name || 'a text'}'s run ${r.start}-${r.end}`;
+    if (r.typography) {
+      const st = K.styles && K.styles[r.typography] && styles[K.styles[r.typography]], lit = literals[r.typography];
+      if (st && fonts[JSON.stringify(fontOf(st))]) await tried(`the text style of ${who}`, () => n.setRangeTextStyleIdAsync(...at, st.id), 'local');
+      else if (lit) { n.setRangeFontName(...at, lit.fontName); n.setRangeFontSize(...at, lit.size); n.setRangeLineHeight(...at, lit.lineHeight ? { unit: 'PIXELS', value: lit.lineHeight } : { unit: 'AUTO' }); }
+      else missing.add(`${who} (${r.typography}: not drawn)`);
+    }
+    if (r.letterSpacing != null) n.setRangeLetterSpacing(...at, /%$/.test(String(r.letterSpacing)) ? { value: parseFloat(r.letterSpacing), unit: 'PERCENT' } : { value: +r.letterSpacing, unit: 'PIXELS' });
+    if (r.textCase) n.setRangeTextCase(...at, r.textCase.toUpperCase());
+    if (r.textDecoration) n.setRangeTextDecoration(...at, r.textDecoration.toUpperCase());
+    if (r.paragraphSpacing != null) n.setRangeParagraphSpacing(...at, r.paragraphSpacing);
+    if (r.paragraphIndent != null) n.setRangeParagraphIndent(...at, r.paragraphIndent);
+    if (r.listSpacing != null) n.setRangeListSpacing(...at, r.listSpacing);
+    if (r.hyperlink) { if (r.hyperlink.type === 'NODE' && !(await read(`the layer ${r.hyperlink.value}`, () => figma.getNodeByIdAsync(r.hyperlink.value)))) missing.add(`${who} (its link, to a layer this file does not hold)`); else n.setRangeHyperlink(...at, r.hyperlink); }
+    for (const k of ['textWrapStyle', 'openTypeFeatures']) if (r[k]) missing.add(`${who} (its ${k}: the plugin API writes none on a part of a text)`);
+  };
+  for (const [n, e, runs] of toRanges) {
     // (a layer an instance's props rebuilt since: said, never skipped in silence)
     let len;
     try { len = n.removed || n.type !== 'TEXT' ? null : n.characters.length; } catch (x) { len = null; }
     if (len === null) { missing.add(`${e.name || 'a text'}'s colour runs (its layer was rebuilt since: not painted)`); continue; }
     // (only on the words they were recorded on: runs are places in those words, and a text whose words are another's (an
     // instance's text prop, a main's sample) would be painted at the wrong places)
-    const last = e.colorRanges[e.colorRanges.length - 1].end;
+    const last = runs[runs.length - 1].end;
     const recorded = typeof e.content === 'string' && !/^\{.*\}$/.test(e.content) ? e.content : null;
     if (len !== last || (recorded !== null && n.characters !== recorded)) { missing.add(`${e.name || 'a text'}'s colour runs (its words are not the ones they were recorded on: not painted)`); continue; }
-    for (const r of e.colorRanges) {
+    for (const r of runs) {
       // (each run on its own: one refused leaves the rest; a drawing given up on, or Figma busy, stops here as anywhere)
       try {
+        await typeRun(n, e, r);
+        if (r.color === undefined && r.fillStyle === undefined) continue;
         // (a run of a colour style takes the style, as a layer does; else its paint, an empty one too)
         const st = r.fillStyle && K.fillStyles && fillStyles[K.fillStyles[r.fillStyle]];
         // (a style refused (said by tried, null) leaves the run its own paint)
@@ -4093,6 +4189,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   // drawn at others than the contract's is said, never locked to them
   for (const c of comps) for (const [id, e] of Object.entries(c.anatomy)) {
     const n = e.targetAspectRatio ? c.nodes[id] : null; if (!n || n.removed) continue;
+    if (e.targetAspectRatio === P.cleared) continue;
     const { x, y } = e.targetAspectRatio, has = n.targetAspectRatio;
     if (has && !apart(has.x * y / x, has.y)) continue;
     if (apart(n.width * y / x, n.height)) { missing.add(`${e.name || id}'s aspect ratio ${x}:${y} (drawn ${n.width} by ${n.height}: not locked)`); continue; }
@@ -4578,7 +4675,7 @@ export function needs(p, isVar = varNamer(), mains = null, set = null) {
     return Object.entries(e.with || {}).filter(([k, v]) => typeof v === 'string' && (!typed || typed.has(low(bareProp(k))))).map(([, v]) => v);
   };
   const vars = new Set();
-  for (const e of els) for (const t of [...[e.background, e.color, e.border && e.border.color, ...(e.colorRanges || []).map((r) => r.color)].flat().flatMap((p) => (p && p.stops ? p.stops.map((st) => st.color) : [p])), ...[].concat((e.border && e.border.width) || []), ...[].concat(e.radius ?? []), e.opacity, e.visible, e.layout && e.layout.gap, e.layout && e.layout.crossGap, e.layout && e.layout.grid && e.layout.grid.rowGap, e.layout && e.layout.grid && e.layout.grid.columnGap, ...Object.values((e.layout && e.layout.padding) || {}), ...Object.values(e.padding || {}), ...Object.values(e.bound || {}), ...((e.shadow && e.shadow.layers) || []).flatMap((l) => [l.color, l.x, l.y, l.blur, l.spread]), e.width, e.height, e.minWidth, e.maxWidth, e.minHeight, e.maxHeight].flat()) if (isVar(t)) vars.add(t);
+  for (const e of els) for (const t of [...[e.background, e.color, e.border && e.border.color, ...(e.styledTextSegments || e.colorRanges || []).map((r) => r.color)].flat().flatMap((p) => (p && p.stops ? p.stops.map((st) => st.color) : [p && p.color ? p.color : p])), ...[].concat((e.border && e.border.width) || []), ...[].concat(e.radius ?? []), e.opacity, e.visible, e.layout && e.layout.gap, e.layout && e.layout.crossGap, e.layout && e.layout.grid && e.layout.grid.rowGap, e.layout && e.layout.grid && e.layout.grid.columnGap, ...Object.values((e.layout && e.layout.padding) || {}), ...Object.values(e.padding || {}), ...Object.values(e.bound || {}), ...((e.shadow && e.shadow.layers) || []).flatMap((l) => [l.color, l.secondaryColor, l.x, l.y, l.blur, l.spread]), e.width, e.height, e.minWidth, e.maxWidth, e.minHeight, e.maxHeight].flat()) if (isVar(t)) vars.add(t);
   // (and the variables the library's set binds its stroke's weight to, as arrangementOf gives the set: setStroke's `bound`)
   for (const t of ((set && set.stroke) || {}).bound || []) if (isVar(t)) vars.add(t);
   for (const t of (set && set.strokes) || []) if (isVar(t)) vars.add(t);
@@ -4586,7 +4683,7 @@ export function needs(p, isVar = varNamer(), mains = null, set = null) {
   for (const t of [...((set && set.fills) || []), ...Object.values((set && set.bindings) || {}).flat()]) if (isVar(t)) vars.add(t);
   // (and each name a part binds from the collection it says, `collection\0name`: a name two collections hold)
   const held = [...new Set(els.flatMap((e) => Object.entries(e.collections || {}).filter(([n, c]) => typeof c === 'string' && vars.has(n)).map(([n, c]) => `${c}\0${n}`)))];
-  return { held, styles: [...new Set(els.map((e) => e.typography).filter(Boolean))], icons: [...new Set(els.map((e) => e.asset).filter(Boolean))], vars: [...vars], components: [...new Set(els.filter((e) => e.kind === 'instance' && e.component).map((e) => e.component))], swaps: [...new Set(els.flatMap(swapsOf))], effects: [...new Set(els.map((e) => e.shadow).filter((x) => x && x !== CLEARED && !/\(/.test(x)))], fillStyles: [...new Set(els.flatMap((e) => [e.fillStyle, ...(e.colorRanges || []).map((r) => r.fillStyle)]).filter((x) => x && x !== CLEARED))] };
+  return { held, styles: [...new Set(els.flatMap((e) => [e.typography, ...(e.styledTextSegments || []).map((r) => r.typography)]).filter(Boolean))], icons: [...new Set(els.map((e) => e.asset).filter(Boolean))], vars: [...vars], components: [...new Set(els.filter((e) => e.kind === 'instance' && e.component).map((e) => e.component))], swaps: [...new Set(els.flatMap(swapsOf))], effects: [...new Set(els.map((e) => e.shadow).filter((x) => x && x !== CLEARED && !/\(/.test(x)))], fillStyles: [...new Set(els.flatMap((e) => [e.fillStyle, e.border && e.border.strokeStyle, ...(e.styledTextSegments || e.colorRanges || []).map((r) => r.fillStyle)]).filter((x) => x && x !== CLEARED))] };
 }
 
 /** Each mode axis's collections, as the drawing sets a layer's mode on them: { axis: [{ collection, key, name, names }] },
@@ -5002,7 +5099,7 @@ export const PATCH_AFTER = `{ const DATA_NS = ${DQ}; const smoothingEffect = ${r
     return fontLoads.get(k);
   };
   // what a layer is, copied: each field Figma lets a node of its type take, in the order layout needs
-  const FIELDS = ['visible', 'opacity', 'blendMode', 'isMask', 'layoutMode', 'layoutWrap', 'primaryAxisSizingMode', 'counterAxisSizingMode', 'primaryAxisAlignItems', 'counterAxisAlignItems', 'counterAxisAlignContent', 'itemSpacing', 'counterAxisSpacing', 'itemReverseZIndex', 'paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft', 'strokesIncludedInLayout', 'minWidth', 'maxWidth', 'minHeight', 'maxHeight', 'fills', 'strokes', 'strokeWeight', 'strokeTopWeight', 'strokeRightWeight', 'strokeBottomWeight', 'strokeLeftWeight', 'strokeAlign', 'dashPattern', 'strokeCap', 'strokeJoin', 'strokeMiterLimit', 'topLeftRadius', 'topRightRadius', 'bottomRightRadius', 'bottomLeftRadius', 'cornerSmoothing', 'clipsContent', 'effects', 'arcData', 'vectorPaths', 'constraints', 'isExposedInstance', 'fontName', 'fontSize', 'textAlignHorizontal', 'textAlignVertical', 'textAutoResize', 'textTruncation', 'maxLines', 'textCase', 'textDecoration', 'letterSpacing', 'lineHeight', 'paragraphSpacing', 'listSpacing'];
+  const FIELDS = ['visible', 'opacity', 'blendMode', 'isMask', 'maskType', 'layoutMode', 'layoutWrap', 'primaryAxisSizingMode', 'counterAxisSizingMode', 'primaryAxisAlignItems', 'counterAxisAlignItems', 'counterAxisAlignContent', 'itemSpacing', 'counterAxisSpacing', 'itemReverseZIndex', 'paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft', 'strokesIncludedInLayout', 'minWidth', 'maxWidth', 'minHeight', 'maxHeight', 'fills', 'strokes', 'strokeWeight', 'strokeTopWeight', 'strokeRightWeight', 'strokeBottomWeight', 'strokeLeftWeight', 'strokeAlign', 'dashPattern', 'strokeCap', 'strokeJoin', 'strokeMiterLimit', 'variableWidthStrokeProperties', 'topLeftRadius', 'topRightRadius', 'bottomRightRadius', 'bottomLeftRadius', 'cornerSmoothing', 'clipsContent', 'overflowDirection', 'layoutGrids', 'annotations', 'effects', 'arcData', 'vectorPaths', 'constraints', 'isExposedInstance', 'fontName', 'fontSize', 'textAlignHorizontal', 'textAlignVertical', 'textAutoResize', 'textTruncation', 'maxLines', 'textCase', 'textDecoration', 'letterSpacing', 'lineHeight', 'paragraphSpacing', 'listSpacing', 'leadingTrim', 'hyperlink'];
   const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   const unlisted = (t) => { const segs = t.characters && typeof t.getStyledTextSegments === "function" ? t.getStyledTextSegments(['listOptions']) : []; return Array.isArray(segs) && segs.length > 0 && segs.every((x) => x.listOptions && x.listOptions.type === 'NONE'); };
   const fontsOfText = (t) => (t.characters ? t.getRangeAllFontNames(0, t.characters.length) : [t.fontName]).filter((f) => f && f !== figma.mixed);
@@ -5910,7 +6007,7 @@ export function drawingOf(c, where, { settings, into, folder = null, mains, toke
   // an image fill is the library's asset, not the contract's: the library's own component of this name, by its key, so
   // the drawing paints each image layer with the picture the library's layer of the same name holds
   // (by the contract's own key, never a component found by its name, no-guess audit row 18)
-  if (JSON.stringify(c).includes('"IMAGE:')) keys.image = (c.figma && typeof c.figma.key === 'string' && c.figma.key) || null;
+  if (/"IMAGE[:"]/.test(JSON.stringify(c))) keys.image = (c.figma && typeof c.figma.key === 'string' && c.figma.key) || null;
   // a colour style's key, looked up where the library uses it (the snapshot records none); its colour from the snapshot
   keys.fillStyles = {};
   keys.fillStyleColours = styleColours(tokenFile, want.fillStyles);

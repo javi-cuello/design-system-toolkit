@@ -79,7 +79,7 @@ const ANY_NODE = new Set(Object.values(SETS).flatMap((x) => [...x.props, ...x.me
    default read so, 12,184 rows of one library's on 2026-12-01. */
 const INSIDE = new Set(['FRAME', 'COMPONENT', 'COMPONENT_SET', 'INSTANCE', 'RECTANGLE', 'ELLIPSE', 'SLOT']);
 const startOf = (type) => ({
-  name: type === 'TEXT' ? 'Text' : type[0] + type.slice(1).toLowerCase(), visible: true, locked: false, opacity: 1, blendMode: 'PASS_THROUGH', isMask: false, rotation: 0, x: 0, y: 0,
+  name: type === 'TEXT' ? 'Text' : type[0] + type.slice(1).toLowerCase(), visible: true, locked: false, opacity: 1, blendMode: 'PASS_THROUGH', isMask: false, maskType: 'ALPHA', layoutGrids: [], overflowDirection: 'NONE', annotations: [], variableWidthStrokeProperties: null, leadingTrim: 'NONE', hyperlink: null, rotation: 0, x: 0, y: 0,
   width: 100, height: type === 'LINE' ? 0 : 100, effects: [], effectStyleId: '', fillStyleId: '', strokeStyleId: '', boundVariables: {},
   fills: type === 'FRAME' || type === 'COMPONENT' || type === 'SLOT' ? [{ type: 'SOLID', color: { r: 1, g: 1, b: 1 } }] : type === 'TEXT' || type === 'RECTANGLE' || type === 'ELLIPSE' || type === 'VECTOR' ? [{ type: 'SOLID', color: { r: 0, g: 0, b: 0 } }] : [],
   strokes: type === 'LINE' || type === 'VECTOR' ? [{ type: 'SOLID', color: { r: 0, g: 0, b: 0 } }] : [], strokeWeight: 1, strokeTopWeight: 1, strokeRightWeight: 1, strokeBottomWeight: 1, strokeLeftWeight: 1,
@@ -100,7 +100,7 @@ const ALSO = { strokeWeight: ['strokeTopWeight', 'strokeRightWeight', 'strokeBot
    arguments, and nothing done. Any other method the stand-in lacks throws, so a new call is met, never passed by. */
 /* A text's list formatting as the stand-in holds it (setRangeListOptions), apart from what the drawing's shape keeps. */
 const LISTS = new WeakMap();
-export const STUBBED = new Set(['setGridChildPosition', 'setRangeFills', 'setRangeFontName', 'setRangeFontSize', 'setRangeTextStyleIdAsync', 'setRangeFillStyleIdAsync', 'setRangeLetterSpacing', 'setRangeLineHeight', 'setRangeTextCase', 'setRangeTextDecoration',
+export const STUBBED = new Set(['setGridChildPosition', 'setRangeFills', 'setRangeFontName', 'setRangeFontSize', 'setRangeTextStyleIdAsync', 'setRangeFillStyleIdAsync', 'setRangeLetterSpacing', 'setRangeLineHeight', 'setRangeTextCase', 'setRangeTextDecoration', 'setRangeParagraphSpacing', 'setRangeParagraphIndent', 'setRangeListSpacing', 'setRangeHyperlink',
   'setRangeBoundVariable', 'setRelaunchData', 'setReactionsAsync', 'setVectorNetworkAsync', 'resetOverrides', 'setGridStyleIdAsync', 'clearExplicitVariableModeForCollection']);
 /* The properties the shape leaves out: identity, plugin bookkeeping, what the shape says its own way. */
 const SKIP = new Set(['id', 'parent', 'children', 'removed', 'mainComponent', 'componentPropertyDefinitions', 'variantProperties', 'componentProperties', 'defaultVariant', 'key', 'boundVariables']);
@@ -315,7 +315,7 @@ export const sayFrozen = (label, counts) => { const all = Object.entries(counts)
 export const typeOfField = (f) => (f === 'visible' ? 'BOOLEAN' : f === 'characters' ? 'STRING' : f === 'color' ? 'COLOR' : 'FLOAT');
 // (`collections`: [{ id, key, name, modes: [{ modeId, name }], variables: [key] }], collections a test states, each answering
 // getVariableCollectionByIdAsync by its id and holding the variables of those keys; any other id is the made-up one)
-export function fakeFigma({ known = {}, names = {}, families = [], types = {}, locals = [], collections = [] } = {}) {
+export function fakeFigma({ known = {}, names = {}, families = [], types = {}, locals = [], collections = [], noteCategories = [] } = {}) {
   // (`locals`: variables the file holds itself, each { id, key, name, resolvedType, … }, as getLocalVariablesAsync gives them)
   // (a variable whose key `types` does not name is taken on any field: its type is not known here)
   const typed = (f, v) => { const t = types[v && v.key]; if (t && t !== typeOfField(f)) throw new Error(`in setBoundVariable: Variable of type ${t} cannot be bound to ${f}, which takes ${typeOfField(f)}`); };
@@ -538,7 +538,7 @@ export function fakeFigma({ known = {}, names = {}, families = [], types = {}, l
       if (dw || dh) rehug(proxy);
     };
     const impl = {
-      appendChild(c) { if (vals.removed) throw new Error(`in appendChild: the node ${vals.id} was removed`); const was = c.parent; detach(c); c.__set('parent', proxy); vals.children.push(c); takeSlots(c, was); if (was && was !== proxy) rehug(was); rehug(proxy); },
+      appendChild(c) { if (vals.removed) throw new Error(`in appendChild: the node ${vals.id} was removed`); const was = c.parent; detach(c); c.__set('parent', proxy); vals.children.push(c); if (vals.gridItemsPositioning === 'ROW_AUTO_FLOW') { const i = vals.children.length - 1; c.__set('gridRowAnchorIndex', Math.floor(i / vals.gridColumnCount)); c.__set('gridColumnAnchorIndex', i % vals.gridColumnCount); } takeSlots(c, was); if (was && was !== proxy) rehug(was); rehug(proxy); },
       insertChild(i, c) { if (vals.removed) throw new Error(`in insertChild: the node ${vals.id} was removed`); const was = c.parent; detach(c); c.__set('parent', proxy); vals.children.splice(i, 0, c); takeSlots(c, was); if (was && was !== proxy) rehug(was); rehug(proxy); },
       appendChildAt(c, i) { impl.insertChild(i, c); },
       remove() { if ((vals.__refuses || []).includes('remove')) throw new Error(`in remove: refused (${type} ${vals.name})`); vals.removed = true; for (const d of all(proxy).slice(1)) d.__set('removed', true); const up = vals.parent; detach(proxy); vals.parent = null; if (up) rehug(up); },
@@ -653,6 +653,9 @@ export function fakeFigma({ known = {}, names = {}, families = [], types = {}, l
   root.children.push(page);
   const figma = {
     root, currentPage: page, mixed: Symbol('mixed'),
+    // (a Display P3 colour in a P3 file keeps its channels; another conversion is Figma's own, which the stand-in does not act out)
+    util: { rgb: (c) => { if (c.space !== 'DISPLAY_P3') throw new Error('figma.util.rgb: a colour space the stand-in does not turn'); return { r: c.r, g: c.g, b: c.b }; } },
+    annotations: { getAnnotationCategoriesAsync: async () => noteCategories },
     loadAllPagesAsync: async () => {}, setCurrentPageAsync: async (p) => { figma.currentPage = p; }, getNodeByIdAsync: async (id) => byId.get(id) || null,
     loadFontAsync: async () => {}, listAvailableFontsAsync: async () => families.flatMap((family) => FACES.flatMap((style) => [{ fontName: { family, style } }, { fontName: { family, style: `${style} Italic` } }])),
     getLocalTextStylesAsync: async () => [], getLocalEffectStylesAsync: async () => [], getLocalPaintStylesAsync: async () => [],

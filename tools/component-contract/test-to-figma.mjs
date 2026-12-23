@@ -4797,6 +4797,18 @@ ok('inWordsOf: neither a drawn prop of another case nor one of another type is t
     return target.children[0].children[0].fillStyleId;
   };
   ok('an update in place carries a layer\'s colour style over with its fills, and leaves the library\'s where the drawing has none', (await patched({ library: 'S:old', drawing: 'S:new' })) === 'S:new' && (await patched({ library: '', drawing: 'S:new' })) === 'S:new' && (await patched({ library: 'S:old', drawing: 'S:old' })) === 'S:old');
+  // each field a contract states under Figma's own name goes over too: a box's and a text's, the drawing's over the library's
+  const carried = {
+    FRAME: { counterAxisAlignContent: 'SPACE_BETWEEN', strokeJoin: 'ROUND', strokeMiterLimit: 9, maskType: 'LUMINANCE', overflowDirection: 'VERTICAL', layoutGrids: [{ pattern: 'GRID', sectionSize: 8 }], variableWidthStrokeProperties: { widthProfile: 'TAPER' }, annotations: [{ labelMarkdown: 'Read me' }] },
+    TEXT: { leadingTrim: 'CAP_HEIGHT', hyperlink: { type: 'URL', value: 'https://example.com' } } };
+  const { figma: F } = fakeFigma(), saved = globalThis.figma;
+  const variant = (own) => { const v = F.createComponent(); v.name = 'Size=md'; v.layoutMode = 'HORIZONTAL'; const c = F.createFrame(), t = F.createText(); c.name = 'Container'; t.name = 'Words'; v.appendChild(c); v.appendChild(t); c.layoutMode = 'HORIZONTAL'; c.layoutWrap = 'WRAP'; if (own) { Object.assign(c, carried.FRAME); Object.assign(t, carried.TEXT); } return v; };
+  const target = F.combineAsVariants([variant(false)], F.currentPage), fresh = F.combineAsVariants([variant(true)], F.currentPage);
+  const token = Date.now(); F.root.setSharedPluginData('toolkit.roundtrip', 'to-figma-running', String(token));
+  globalThis.figma = F;
+  try { await after({ set: fresh.id, missing: [] }, target, token, () => {}); } finally { globalThis.figma = saved; }
+  const left = target.children[0].children.flatMap((c) => Object.entries(carried[c.type]).filter(([k, v]) => !isDeepStrictEqual(c[k], v)).map(([k]) => [k, c[k]]));
+  ok('…and each fact a contract states under Figma\'s own name: the join, the tracks, the mask, the guides, the scrolling, the notes, the trim and the link', !left.length, JSON.stringify(left));
 }
 { // the update path matches a slot's property by the drawing's id, never its name: two slots of one name are two
   // properties (figma-fact:slot-same-name-in-component-kept-apart); every slot references a property the set holds,
@@ -5035,6 +5047,20 @@ ok('inWordsOf: neither a drawn prop of another case nor one of another type is t
     const at = (name) => Object.entries(r.shape || {}).find(([k]) => k.endsWith(`/${name}`))?.[1] || {};
     // covers to-figma: shadow-on-text layer-blur stroke-join stroke-miter align-content
     ok('…and its effects, a text\'s too, its stroke\'s join and miter limit, and how its wrap shares the room across', !r.error && isDeepStrictEqual(at('words').effects, effects) && isDeepStrictEqual(at('box').effects, effects) && at('box').strokeJoin === 'ROUND' && at('box').strokeMiterLimit === 9 && at('tags').counterAxisAlignContent === 'SPACE_BETWEEN', JSON.stringify([r.error, at('words'), at('box'), at('tags'), r.missing])); }
+  { // what a part states under Figma's own name, on the layers of a placed instance
+    const main = { 'k-btn': { name: 'Btn', layers: [{ type: 'TEXT', name: 'words', characters: 'x' }, { type: 'FRAME', name: 'box', strokes: solid, strokeWeight: 1 }] } };
+    const guides = [{ pattern: 'GRID', sectionSize: 8, visible: true }], link = { type: 'URL', value: 'https://example.com' };
+    const r = await runOffline(pluginCode(row({}, { words: { kind: 'text', leadingTrim: 'CAP_HEIGHT', hyperlink: link }, box: { kind: 'container', background: { type: 'SOLID', color: '#ff0000', blendMode: 'MULTIPLY' }, layoutGrids: guides, maskType: 'LUMINANCE', overflowDirection: 'VERTICAL', annotations: [{ text: 'Note' }], shadow: { layers: [{ type: 'TEXTURE', noiseSize: 2, blur: 3, clipToShape: true }] }, border: { color: '#000000', width: 1, align: 'inside', strokeStyle: 'Line/strong', variableWidthStrokeProperties: { widthProfile: 'TAPER' } } } }), { variants: { Btn: { Btn: 'k-btn' } }, fillStyles: { 'Line/strong': 'k-line' } }), fakeFigma({ known: main }));
+    const at = (name) => Object.entries(r.shape || {}).find(([k]) => k.endsWith(`/${name}`))?.[1] || {}, box = at('box'), words = at('words');
+    // covers to-figma: fill-blend layout-grids mask leading-trim hyperlink stroke-style stroke-variable-width texture annotations css-overflow-scroll
+    ok('…and what it states under Figma\'s own name: its paint\'s blend, guides, mask type, scrolling, notes, texture, stroke style and width profile, a text\'s trim and link', !r.error && !r.missing.some((m) => /words|box|Line/.test(m)) && words.leadingTrim === 'CAP_HEIGHT' && isDeepStrictEqual(words.hyperlink, link) && box.fills[0].blendMode === 'MULTIPLY' && isDeepStrictEqual(box.layoutGrids, guides) && box.maskType === 'LUMINANCE' && box.overflowDirection === 'VERTICAL' && isDeepStrictEqual(box.annotations, [{ labelMarkdown: 'Note' }]) && isDeepStrictEqual(box.effects, [{ type: 'TEXTURE', noiseSize: 2, radius: 3, clipToShape: true, visible: true }]) && /k-line/.test(box.strokeStyleId) && isDeepStrictEqual(box.variableWidthStrokeProperties, { widthProfile: 'TAPER' }), JSON.stringify([r.error, r.missing, words, box]));
+  }
+  { // `none`: what a placed instance took off its component
+    const main = { 'k-btn': { name: 'Btn', layers: [{ type: 'FRAME', name: 'box', width: 40, height: 20, targetAspectRatio: { x: 40, y: 20 }, overflowDirection: 'BOTH', layoutGrids: [{ pattern: 'GRID', sectionSize: 8 }] }] } };
+    const draw = async (more) => { const r = await runOffline(pluginCode(row({}, { box: { kind: 'container', ...more } }), { variants: { Btn: { Btn: 'k-btn' } } }), fakeFigma({ known: main })), box = Object.entries(r.shape || {}).find(([k]) => k.endsWith('/box'))?.[1] || {}; return r.error || ['overflowDirection', 'layoutGrids'].map((k) => (k in box ? box[k] : 'unwritten')); };
+    const [off, kept] = [await draw({ overflowDirection: 'none', layoutGrids: 'none' }), await draw({})];
+    ok('…and what it cleared (`none`) is taken off: its scrolling and guides, each kept where nothing is said', isDeepStrictEqual(off, ['NONE', []]) && isDeepStrictEqual(kept, ['unwritten', 'unwritten']), JSON.stringify([off, kept]));
+  }
   const unstated = await draw(row({}, { icon: { kind: 'graphic' } }));
   ok('…and one the design says nothing of is left as its component has it', unstated.at('icon').opacity === undefined && unstated.at('icon').blendMode === undefined && unstated.at('icon').clipsContent === false);
   const dotOf = (extra, e = {}) => draw(row({}, { dot: { kind: 'instance', component: 'Dot', key: 'k-dot', ...e } }, extra));
@@ -5318,7 +5344,7 @@ ok('inWordsOf: neither a drawn prop of another case nor one of another type is t
   const { fakeFigma, runOffline } = await import('./offline-figma.mjs');
   const f = fakeFigma({}); const was = f.figma.createText;
   let made = null; f.figma.createText = () => (made = was());
-  const code = pluginCode(c, {}).replace('  for (const [n, e] of toRanges) {', '  for (const [n] of toRanges) n.remove();\n  for (const [n, e] of toRanges) {');
+  const code = pluginCode(c, {}).replace('  for (const [n, e, runs] of toRanges) {', '  for (const [n] of toRanges) n.remove();\n  for (const [n, e, runs] of toRanges) {');
   const r = await runOffline(code, f);
   ok('runs on a text rebuilt since are said, not skipped in silence', (r.missing || []).some((m) => /Count's colour runs \(its layer was rebuilt since/.test(m)), JSON.stringify({ error: r.error, missing: r.missing }));
 }
@@ -5678,6 +5704,7 @@ ok('inWordsOf: neither a drawn prop of another case nor one of another type is t
   const row = (more) => box({ layout: { direction: 'row', align: 'start', crossAlign: 'start', ...more } }), line = (more) => box({ border: { color: 'rgb(255 0 0)', width: 2, ...more } });
   const grid = { columns: 2, rows: 1, columnGap: 16, rowGap: 24, columnSizes: [{ type: 'FIXED', value: 120 }, { type: 'FLEX', value: 1 }], rowSizes: [{ type: 'HUG' }] };
   const gridBox = box({ width: 300, height: 100, layout: { direction: 'grid', align: 'start', crossAlign: 'start', grid } }), cell = { row: 0, column: 1, rowSpan: 1, columnSpan: 1, alignX: 'CENTER', alignY: 'MAX' };
+  const guides = [{ pattern: 'COLUMNS', alignment: 'STRETCH', gutterSize: 16, count: 4, offset: 0, visible: true, color: red }];
   const autoGrid = { ...gridBox, layout: { ...gridBox.layout, grid: { ...grid, gridAutoTracks: 'ROWS', gridItemsPositioning: 'ROW_AUTO_FLOW' } } };
   const free = box({ width: 200, height: 100 }), pin = (horizontal, vertical) => box({ absolute: { x: 10, y: 5, end: 150, bottom: 75 }, constraints: { horizontal, vertical } });
   const rows = [
@@ -5727,16 +5754,27 @@ ok('inWordsOf: neither a drawn prop of another case nor one of another type is t
     ['stroke-join', line({ join: 'round' }), 'strokeJoin', 'ROUND'], ['stroke-join', line({ join: 'bevel' }), 'strokeJoin', 'BEVEL'], ['stroke-miter', line({ strokeMiterLimit: 10 }), 'strokeMiterLimit', 10],
     ...[['layer-blur', 'LAYER_BLUR'], ['background-blur', 'BACKGROUND_BLUR']].map(([id, type]) => [id, fx(drop(), { type, blur: 12 }), 'effects', [drawnDrop(), { blurType: 'NORMAL', radius: 12, type, visible: true }]]),
     ['align-content', row({ wrap: true, counterAxisAlignContent: 'SPACE_BETWEEN' }), 'counterAxisAlignContent', 'SPACE_BETWEEN'],
-    ['grid-auto-tracks', autoGrid, 'gridAutoTracks', 'ROWS'], ['grid-auto-flow', autoGrid, 'gridItemsPositioning', 'ROW_AUTO_FLOW'], ['grid-auto-flow', box({ cell }), 'calls', undefined, autoGrid],
+    ['grid-auto-tracks', autoGrid, 'gridAutoTracks', 'ROWS'], ['grid-auto-flow', autoGrid, 'gridItemsPositioning', 'ROW_AUTO_FLOW'], ['grid-auto-flow', box({ cell: { ...cell, column: 0 } }), 'calls', undefined, autoGrid],
     ['aspect-ratio', box({ targetAspectRatio: { x: 2, y: 1 } }), 'targetAspectRatio', { x: 40, y: 20 }],
     ['var-boolean', box({ visible: 'Show/part' }), 'bound.visible', 'var Show/part'],
+    ['fill-blend', box({ background: { type: 'SOLID', color: 'rgb(255 0 0)', blendMode: 'MULTIPLY' } }), 'fills', [{ ...solid(1, 0, 0), blendMode: 'MULTIPLY' }]], ['fill-blend', box({ background: { type: 'SOLID', color: 'Color/start', blendMode: 'SCREEN', opacity: 0.5 } }), 'fills', [{ ...solid(1, 0, 0, 0.5), blendMode: 'SCREEN', boundVariables: { color: 'var Color/start' } }]],
+    ['fill-blend', box({ background: gradient('GRADIENT_LINEAR', { blendMode: 'OVERLAY' }) }), 'fills.0.blendMode', 'OVERLAY'], ['fill-blend', box({ background: { type: 'IMAGE', scaleMode: 'FIT', blendMode: 'DARKEN' } }), 'fills', [{ ...picture, scaleMode: 'FIT', blendMode: 'DARKEN' }]],
+    ['color-space', box({ background: 'color(display-p3 1 0.5 0 / 0.5)' }), 'fills', [solid(1, 0.5, 0, 0.5)]],
+    ['layout-grids', box({ layoutGrids: guides }), 'layoutGrids', guides], ['mask', box({ mask: true, maskType: 'LUMINANCE' }), 'maskType', 'LUMINANCE'], ['mask', box({ mask: true, maskType: 'VECTOR' }), 'isMask', true],
+    ['leading-trim', text({ leadingTrim: 'CAP_HEIGHT' }), 'leadingTrim', 'CAP_HEIGHT'], ['hyperlink', text({ hyperlink: { type: 'URL', value: 'https://example.com' } }), 'hyperlink', { type: 'URL', value: 'https://example.com' }],
+    ['stroke-style', line({ strokeStyle: 'Line/strong' }), 'strokeStyleId', 'S:k-line'], ['stroke-variable-width', line({ variableWidthStrokeProperties: { widthProfile: 'WEDGE' } }), 'variableWidthStrokeProperties', { widthProfile: 'WEDGE' }],
+    ['css-overflow-scroll', box({ overflowDirection: 'BOTH' }), 'overflowDirection', 'BOTH'], ['annotations', box({ annotations: [{ text: 'Keep 8 apart', category: 'Spacing', properties: ['itemSpacing'] }] }), 'annotations', [{ labelMarkdown: 'Keep 8 apart', properties: [{ type: 'itemSpacing' }], categoryId: 'N:1' }]],
+    ['progressive-blur', fx({ type: 'LAYER_BLUR', blur: 12, blurType: 'PROGRESSIVE', startRadius: 2, startOffset: { x: 0.5, y: 0 }, endOffset: { x: 0.5, y: 1 } }), 'effects', [{ type: 'LAYER_BLUR', blurType: 'PROGRESSIVE', radius: 12, startRadius: 2, startOffset: { x: 0.5, y: 0 }, endOffset: { x: 0.5, y: 1 }, visible: true }]],
+    ...[['MONOTONE', {}, {}], ['DUOTONE', { secondaryColor: 'rgb(255 0 0)' }, { secondaryColor: red }], ['MULTITONE', { opacity: 0.4 }, { opacity: 0.4 }]].map(([noiseType, more, drawnMore]) => ['noise', fx({ type: 'NOISE', noiseType, noiseSize: 2, density: 0.5, color: 'rgb(255 0 0)', blendMode: 'NORMAL', ...more }), 'effects', [{ type: 'NOISE', noiseType, noiseSize: 2, density: 0.5, color: red, blendMode: 'NORMAL', visible: true, ...drawnMore }]]),
+    ['texture', fx({ type: 'TEXTURE', noiseSize: { x: 2, y: 3 }, blur: 4, clipToShape: false }), 'effects', [{ type: 'TEXTURE', noiseSize: 2, noiseSizeVector: { x: 2, y: 3 }, radius: 4, clipToShape: false, visible: true }]],
+    ['glass', fx({ type: 'GLASS', blur: 6, lightIntensity: 0.5, lightAngle: 45, refraction: 0.3, depth: 2, dispersion: 0.1 }), 'effects', [{ type: 'GLASS', radius: 6, lightIntensity: 0.5, lightAngle: 45, refraction: 0.3, depth: 2, dispersion: 0.1, visible: true }]],
   ];
   const drawRows = async () => { const anatomy = {};
     rows.forEach(([, part, , , parent], i) => { if (parent) anatomy[`in${i}`] = { ...parent, parent: 'root', order: i, name: `In${i}` }; anatomy[`p${i}`] = { ...part, parent: parent ? `in${i}` : 'root', order: parent ? 0 : i, name: `P${i}` }; });
-    const f = fakeFigma({ families: ['Brand Sans'], names: { 'k-start': 'Color/start', 'k-show': 'Show/part', 'k-fx': 'Space/fx' }, types: { 'k-start': 'COLOR', 'k-show': 'BOOLEAN', 'k-fx': 'FLOAT' } }), library = f.figma.createComponent();
-    rows.forEach(([, { background }], i) => { if (/^IMAGE:/.test(background)) { const p = f.figma.createRectangle(); p.name = `P${i}`; p.fills = [picture]; library.appendChild(p); } });
+    const f = fakeFigma({ families: ['Brand Sans'], noteCategories: [{ id: 'N:1', label: 'Spacing' }], names: { 'k-start': 'Color/start', 'k-show': 'Show/part', 'k-fx': 'Space/fx' }, types: { 'k-start': 'COLOR', 'k-show': 'BOOLEAN', 'k-fx': 'FLOAT' } }), library = f.figma.createComponent();
+    rows.forEach(([, { background }], i) => { if (/^IMAGE:/.test(background) || (background && background.type === 'IMAGE')) { const p = f.figma.createRectangle(); p.name = `P${i}`; p.fills = [picture]; library.appendChild(p); } });
     f.figma.importComponentByKeyAsync = async () => library;
-    const d = await runOffline(pluginCode(bare(anatomy), { image: 'k-pictures', vars: { 'Color/start': 'k-start', 'Show/part': 'k-show', 'Space/fx': 'k-fx' }, values: { 'Color/start': 'rgb(255 0 0)', 'Space/fx': 5 } }), f); if (d.error) throw new Error(d.error); return d; };
+    const d = await runOffline(pluginCode(bare(anatomy), { image: 'k-pictures', fillStyles: { 'Line/strong': 'k-line' }, vars: { 'Color/start': 'k-start', 'Show/part': 'k-show', 'Space/fx': 'k-fx' }, values: { 'Color/start': 'rgb(255 0 0)', 'Space/fx': 5 } }), f); if (d.error) throw new Error(d.error); return d; };
   const [r, again] = [await drawRows(), await drawRows()];
   const off = rows.flatMap(([id, , field, want], i) => {
     const c = caps.get(id), got = field.split('.').reduce((v, k) => (v == null ? v : v[k]), Object.entries(r.shape).find(([k]) => k.endsWith(`/P${i}`))[1]);
@@ -5750,13 +5788,22 @@ ok('inWordsOf: neither a drawn prop of another case nor one of another type is t
   // covers to-figma: letter-spacing-px letter-spacing-percent align-left-center-right align-justified align-vertical truncation-ending max-lines case-upper case-lower case-title case-small-caps case-small-caps-forced
   // covers to-figma: decoration-underline decoration-strikethrough paragraph-spacing auto-layout-frame var-boolean bound-gradient-stop
   // covers to-figma: shadow-on-text bound-effect stroke-join stroke-miter layer-blur background-blur align-content grid-auto-tracks grid-auto-flow aspect-ratio
+  // covers to-figma: fill-blend color-space layout-grids mask leading-trim hyperlink stroke-style stroke-variable-width css-overflow-scroll annotations progressive-blur noise texture glass
   ok('each capability a contract states on a part is on the node the drawing makes, as Figma\'s plugin API holds it, the same twice', !off.length && !r.missing.length && isDeepStrictEqual(r.shape, again.shape), JSON.stringify([off, r.missing], null, 1));
+  // a text whose parts differ: each part's style, face, spacing, case, line, link and colour on its own words
+  const parts = await drawnOffline(bare({ t: { ...text({ content: 'Words here', styledTextSegments: [{ start: 0, end: 5, textDecoration: 'underline', color: 'rgb(255 0 0)' }, { start: 5, end: 10, typography: 'literal 18/24 semibold Brand Sans', letterSpacing: '10%', textCase: 'upper', hyperlink: { type: 'URL', value: 'https://example.com' } }] }), parent: 'root', order: 0, name: 'Parts' } }), {}, { families: ['Brand Sans'] });
+  const calls = (parts.at('Parts').calls || []).join(' ');
+  ok('…and a text\'s parts that differ are each written on their own words', !parts.missing.length && [/setRangeTextDecoration\(0, 5, .?UNDERLINE/, /setRangeFills\(0, 5/, /setRangeFontSize\(5, 10, 18/, /setRangeLineHeight\(5, 10/, /setRangeFontName\(5, 10/, /setRangeLetterSpacing\(5, 10/, /setRangeTextCase\(5, 10, .?UPPER/, /setRangeHyperlink\(5, 10/].every((re) => re.test(calls)) && !/setRangeFills\(5/.test(calls), JSON.stringify([parts.missing, calls]));
   // what the contract states and Figma cannot be given is said, never dropped
   const lacks = await drawnOffline(bare({
     p: { ...fx({ type: 'BACKGROUND_BLUR', blur: 4, blurType: 'PROGRESSIVE' }), parent: 'root', order: 0, name: 'Fades' }, j: { ...line({ join: 'mixed' }), parent: 'root', order: 1, name: 'Joins' },
     a: { ...box({ targetAspectRatio: { x: 1, y: 1 } }), parent: 'root', order: 2, name: 'Off' }, c: { ...row({ counterAxisAlignContent: 'SPACE_BETWEEN' }), parent: 'root', order: 3, name: 'Flat' },
-    b: { ...fx({ type: 'LAYER_BLUR' }), parent: 'root', order: 4, name: 'Blurs' }, u: { ...fx(drop({ blur: 'Space/none' })), parent: 'root', order: 5, name: 'Unread' } }));
-  ok('…and one Figma cannot be given as stated is said by its layer', [/^Fades's .*progressive/, /^Joins's stroke join/, /^Off's aspect ratio/, /^Flat's .*does not wrap/, /^Blurs's .*not stated/, /^Unread's .*not known/].every((re) => lacks.missing.some((m) => re.test(m))), JSON.stringify(lacks.missing));
+    b: { ...fx({ type: 'LAYER_BLUR' }), parent: 'root', order: 4, name: 'Blurs' }, u: { ...fx(drop({ blur: 'Space/none' })), parent: 'root', order: 5, name: 'Unread' },
+    t: { ...text({ openTypeFeatures: { SMCP: true, LIGA: false }, hyperlink: { type: 'NODE', value: '9:9' } }), parent: 'root', order: 6, name: 'Set' }, v: { ...box({ background: { type: 'VIDEO', scaleMode: 'FILL' }, annotations: [{ text: 'x', category: 'Nowhere' }] }), parent: 'root', order: 7, name: 'Plays' },
+    g: { ...fx({ type: 'GLASS', blur: 6 }), parent: 'root', order: 8, name: 'Glazed' }, q: { ...fx({ type: 'NOISE', noiseType: 'DUOTONE', noiseSize: 1, density: 1, color: 'rgb(0 0 0)', blendMode: 'NORMAL' }), parent: 'root', order: 9, name: 'Grainy' },
+    w: { ...autoGrid, parent: 'root', order: 10, name: 'Flows' }, z: { ...box({ cell }), parent: 'w', order: 0, name: 'First' }, m: { ...line({ strokeStyle: 'Line/none' }), parent: 'root', order: 11, name: 'Styled' } }), {}, { families: ['Brand Sans'] });
+  // covers to-figma: opentype fill-video
+  ok('…and one Figma cannot be given as stated is said by its layer', [/^Fades's .*progressive/, /^Joins's stroke join/, /^Off's aspect ratio/, /^Flat's .*does not wrap/, /^Blurs's .*not stated/, /^Unread's .*not known/, /^Set's OpenType features SMCP on, LIGA off/, /^Set's link/, /^Plays's video fill/, /^Plays's note category Nowhere/, /^Glazed's glass \(its lightIntensity/, /^Grainy's noise \(its secondaryColor/, /^First's cell in its grid \(its grid flows its layers: at 0, 0 for 0, 1\)/, /^colour style Line\/none/].every((re) => lacks.missing.some((m) => re.test(m))), JSON.stringify(lacks.missing));
   // the states Figma draws as variants, the boolean and text properties, and a layer one state renames
   const states = ['Hover', 'Focus', 'Pressed', 'Disabled'], reds = { Rest: 0, Hover: 0.2, Focus: 0.4, Pressed: 0.6, Disabled: 0.8 };
   const set = { ...bare({ i: box({ parent: 'root', order: 0, name: 'Icon' }), l: text({ parent: 'root', order: 1, name: 'Label', content: '{label}' }) }),
