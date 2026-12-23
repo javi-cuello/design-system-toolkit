@@ -14,7 +14,7 @@ const ok = (what, cond, more = '') => { n++; if (!cond) failed++; console.log(`$
 { const asked = [], given = [];
   // (the page: #row runs right to left, #root left to right)
   const tab = { evaluate: async (expr) => { asked.push(expr); return expr.includes('"#row"'); } };
-  const read = () => run.tokenReader({ tab, call, styles: new Map(), styledAt: (id) => `#${id}`, table: tokenTable({ _meta: {} }, null), prefixed: new Set(), tokenNames: { kept: new Set(), slugs: null }, drawnHere: () => ({}), heldAt: [],
+  const read = () => run.tokenNamer({ tab, call, styles: new Map(), styledAt: (id) => `#${id}`, table: tokenTable({ _meta: {} }, null), prefixed: new Set(), tokenNames: { kept: new Set(), slugs: null }, drawnHere: () => ({}), heldAt: [],
     authoredVars: async () => [], authoredLayerVars: async () => [], authoredStrokeVars: async () => [], authoredValue: async () => null,
     authoredSideVars: async (_tab, at, p, rtl) => { given.push([at, p, rtl]); return []; } });
   const SIDES = ['padding-top', 'padding-right', 'padding-bottom', 'padding-left'];
@@ -75,6 +75,7 @@ const ok = (what, cond, more = '') => { n++; if (!cond) failed++; console.log(`$
       ok('…so does one whose stated axis is another, read at the default window alone', other.widths.every(([w]) => w === 1280) && other.rows[1][1] === 'differs' && /no setting says/.test(other.why[0]), JSON.stringify(other));
       const unsized = await readAt({ axis: 'Breakpoint', windows: { md: { atLeast: 1024 } } });
       ok('…and one the project says is the window\'s, with no window stated for that value, is not compared, and says so', JSON.stringify(unsized.rows.map(([k, v]) => [k, v])) === '[["md","same token"],["sm","not compared"]]' && /no window for that Breakpoint/.test(unsized.why[0]), JSON.stringify(unsized));
+      ok('…with the default\'s own stated window told from the default one it was read at', /at the default window, not the one parity\.breakpoints states for Breakpoint=md/.test(unsized.why[0]) && / is, at one window;/.test(other.why[0]) && / is, at one window;/.test(none.why[0]), JSON.stringify([unsized.why, other.why]));
     } finally { site.close(); fs.rmSync(dir, { recursive: true, force: true }); }
   }
 }

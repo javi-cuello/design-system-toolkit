@@ -435,16 +435,21 @@ import { pxOf, saysNothing } from './fixtures/page-stand-ins.mjs';
       await readSizes({ authoredWidth: async (_, sel, p) => (!/contract-up/.test(sel) && p === 'width' ? width : null), call: async () => null, L: {}, notes, A: { add() {} }, raw: [e], styles: new Map(), lengthOf: (v) => (v === '40px' ? 40 : null), mark: new Set(), turnedIds: new Set(), unsized: [], pulledBy: {}, insetBy: {}, shown: { root: ['block', 'block'] } }); roots.push([e.width, e.canvas ?? null]); }
     ok('a root that is a share of its room says the share and the size it came to there, as one that fills it does', JSON.stringify(roots) === JSON.stringify([['fill', { width: 180 }], ['50%', { width: 180 }], [40, null]]), JSON.stringify(roots)); }
   // cssom-1 §6.4.4: an @import's rules are its own sheet's; one that sets how a text hangs or a mode's properties is a rule of the page
-  { const rule = (selectorText) => ({ conditionText: '(hanging-punctuation: first)', cssRules: [{ selectorText }] }), hung = (sheet, matches = (q) => q === '.t') => { const [n, s, w] = typed({}); delete s.hangingPunctuation; return textTypeOf({ ...n, matches, ownerDocument: { styleSheets: [sheet] } }, s, w); };
+  // (the page's rules name their sheet, and the value is read from its text parsed again: stood in for by the same rules, each giving it)
+  { const rule = (selectorText) => { const r = { conditionText: '(hanging-punctuation: first)' }, x = { selectorText, parentRule: r }; r.cssRules = [x]; return r; };
+    const text = (...cssRules) => { const sh = { cssRules, ownerNode: { localName: 'style', textContent: '' } }; for (const r of cssRules) r.parentStyleSheet = sh; return sh; };
+    const was = globalThis.CSSStyleSheet; globalThis.CSSStyleSheet = class { replaceSync() { this.cssRules = [{ cssRules: [{ selectorText: SEL, style: { getPropertyValue: () => 'first', getPropertyPriority: () => '' } }] }]; } }; let SEL = '.t';
+    const hung = (sheet, matches = (q) => q === '.t') => { const [n, s, w] = typed({}); delete s.hangingPunctuation; return textTypeOf({ ...n, matches, ownerDocument: { styleSheets: [sheet] } }, s, w); };
     const shut = { get cssRules() { throw new Error('SecurityError'); } };
-    ok('hanging punctuation set in an imported sheet is read, one the page may not read stopping none after it', JSON.stringify([hung({ cssRules: [{ styleSheet: { cssRules: [rule('.t')] } }] }), hung({ cssRules: [{ styleSheet: shut }, rule('.t')] })].map((t) => !!(t.face && t.face.hangingPunctuation))) === '[true,true]');
-    const odd = hung({ cssRules: [rule('svg|t')] }, () => { throw new Error('SyntaxError'); });
+    ok('hanging punctuation set in an imported sheet is read, one the page may not read stopping none after it', JSON.stringify([hung({ cssRules: [{ styleSheet: text(rule('.t')) }] }), hung(text({ styleSheet: shut }, rule('.t')))].map((t) => !!(t.face && t.face.hangingPunctuation))) === '[true,true]');
+    SEL = 'svg|t'; const odd = hung(text(rule('svg|t')), () => { throw new Error('SyntaxError'); });
     // (what the page is handed names nothing outside itself: evaluated with no import in reach, both read an imported sheet)
-    { const { stateModesSource } = await import('./from-code.mjs'), { textTypeSource } = await import('./from-code-type.mjs'), [n, s, w] = typed({}); delete s.hangingPunctuation;
-      const t = new Function(`return ${textTypeSource()}`)()({ ...n, matches: (q) => q === '.t', ownerDocument: { styleSheets: [{ cssRules: [{ styleSheet: { cssRules: [rule('.t')] } }] }] } }, s, w);
+    { SEL = '.t'; const { stateModesSource } = await import('./from-code.mjs'), { textTypeSource } = await import('./from-code-type.mjs'), [n, s, w] = typed({}); delete s.hangingPunctuation;
+      const t = new Function(`return ${textTypeSource()}`)()({ ...n, matches: (q) => q === '.t', ownerDocument: { styleSheets: [{ cssRules: [{ styleSheet: text(rule('.t')) }] }] } }, s, w);
       let asked = 0; const doc = { styleSheets: [{ cssRules: [{ styleSheet: { get cssRules() { asked++; return []; } } }] }] };
       const at = stateModesSource && new Function('document', 'getComputedStyle', `return ${stateModesSource()}`)(doc, () => ({}))({ ink: [] });
       ok('the page\'s own copies of both readers walk an imported sheet, by one helper handed in with each', !!(t.face && t.face.hangingPunctuation) && typeof at === 'function' && asked === 1); }
-    ok('…and a rule for it whose selector the page cannot match is said by its selector', (odd.unsaid || []).length === 1 && /`svg\|t`.*hanging-punctuation: first/.test(odd.unsaid[0]), JSON.stringify(odd.unsaid)); }
+    ok('…and a rule for it whose selector the page cannot match is said by its selector', (odd.unsaid || []).length === 1 && /`svg\|t`.*hanging-punctuation: first/.test(odd.unsaid[0]), JSON.stringify(odd.unsaid));
+    if (was) globalThis.CSSStyleSheet = was; else delete globalThis.CSSStyleSheet; }
 }
 passed();

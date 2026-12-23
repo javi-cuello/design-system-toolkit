@@ -25,7 +25,7 @@ const req = createRequire(import.meta.url);
 
 /* One render's reading of a value as its token: `tok(kind, value, '<id>.<field>', css properties, from)`, made anew at
    each combination drawn (read), so what it asks of the page once stands for that render alone. */
-export function tokenReader({ tab, call, styles, styledAt, table, prefixed, tokenNames, drawnHere, heldAt, authoredVars, authoredSideVars, authoredLayerVars, authoredStrokeVars, authoredValue }) {
+export function tokenNamer({ tab, call, styles, styledAt, table, prefixed, tokenNames, drawnHere, heldAt, authoredVars, authoredSideVars, authoredLayerVars, authoredStrokeVars, authoredValue }) {
   const asRgba = (v) => { const c = parseColour(v); return c ? `rgba(${c[0]}, ${c[1]}, ${c[2]}, ${c[3]})` : v; };
   // an element's direction, asked once a render (the question kept, not its answer: sides are read at once)
   const dirs = new Map();
@@ -624,7 +624,7 @@ export async function main() {
       // (the collection each token was read from where the build writes its name per collection: heldBy, by where it was read)
       const heldAt = [];
       const tokenNames = { kept: prefixed, slugs: (settings && settings.collectionSlugs) || null };
-      const tok = tokenReader({ tab: L.tab, call, styles, styledAt, table, prefixed, tokenNames, drawnHere, heldAt, authoredVars, authoredSideVars, authoredLayerVars, authoredStrokeVars, authoredValue });
+      const tok = tokenNamer({ tab: L.tab, call, styles, styledAt, table, prefixed, tokenNames, drawnHere, heldAt, authoredVars, authoredSideVars, authoredLayerVars, authoredStrokeVars, authoredValue });
       // (each part read, by id: where a text sits, for placedEcho)
       const partsRead = Object.fromEntries(raw.map((e) => [e.id, e]));
       await readPaint({

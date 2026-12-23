@@ -383,7 +383,7 @@ export async function governedSource(project, name) {
     if (sent(n) !== sent(base)) return null;
     const [to, from] = [variantValues(n), variantValues(base)], moved = Object.keys({ ...from, ...to }).filter((a) => to[a] !== from[a]);
     const excused = !!B && moved.length > 0 && moved.every((a) => a === B.axis);
-    return { excused, why: `the mapping sends the code nothing new for ${n}, so it was read as ${base} is, at one window; ${excused ? `parity.breakpoints states no window for that ${B.axis}` : 'no setting says that axis is the window\'s (parity.breakpoints)'}` };
+    return { excused, why: `the mapping sends the code nothing new for ${n}, so it was read as ${base} is, ${windowRule(base, B) ? `but at the default window, not the one parity.breakpoints states for ${base}` : 'at one window'}; ${excused ? `parity.breakpoints states no window for that ${B.axis}` : 'no setting says that axis is the window\'s (parity.breakpoints)'}` };
   };
   // a tab's own page: whether Storybook's story is open on it, and whether a state was forced there, so one tab never
   // takes another's for its own (fork, below, reads on more tabs of this session's pool)

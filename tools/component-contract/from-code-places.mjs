@@ -92,12 +92,15 @@ export function emptyRuleOf(n, forms, min, within = null, unsized = UNSIZED, sel
   const holdsEmpty = (r) => (r.selectorText && split(r.selectorText).some(ending)) || [...(r.cssRules || [])].some(holdsEmpty);
   // (whether a rule in it styles the component or an element inside it, a pseudo-element's by the element it is on)
   const styles = (r) => (r.selectorText && !!scope && split(r.selectorText.replace(/::[\w-]+(\([^)]*\))?/g, '')).some((q) => { try { return scope.matches(q || '*') || !!scope.querySelector(q || '*'); } catch { return false; } })) || [...(r.cssRules || [])].some(styles);
+  // (what the browser does not apply: a sheet turned off, one under media that does not match)
+  const off = (sh) => !!(sh.disabled || (sh.media && sh.media.mediaText && !matchMedia(sh.media.mediaText).matches));
   const visit = (list, parent, layer) => { for (const r of list) {
     const kind = r.constructor && r.constructor.name;
     if (kind === 'CSSImportRule') {
+      if (off(r) || (r.styleSheet && off(r.styleSheet))) continue;
       let inner = null; try { inner = r.styleSheet && r.styleSheet.cssRules; } catch { /* another origin */ }
       if (!inner) said.push(`@import ${r.href}: its sheet not readable here, its rules not read`);
-      else if (!r.media || !r.media.mediaText || matchMedia(r.media.mediaText).matches) visit(inner, parent, r.layerName ?? layer);
+      else visit(inner, parent, r.layerName ?? layer);
       continue;
     }
     if (kind === 'CSSContainerRule') { if (holdsEmpty(r)) said.push(`@container ${r.conditionText}: a rule sized while empty inside it, not evaluated here, not read`); else if (!n && styles(r)) said.push(`@container ${r.conditionText}: its rules hold by a container's size, not evaluated here: read at the size drawn alone`); continue; }
@@ -131,7 +134,7 @@ export function emptyRuleOf(n, forms, min, within = null, unsized = UNSIZED, sel
     if (!hits.length || hits[hits.length - 1].rule !== r) said.push(...held);
     if (r.cssRules && r.cssRules.length) visit(r.cssRules, own.join(', '), layer);
   } };
-  for (const sheet of document.styleSheets) { let list = null; try { list = sheet.cssRules; } catch { /* another origin's: said once, where no box is asked of */ if (!n) said.push(`${sheet.href}: a stylesheet not readable here, its rules not read`); } if (list) visit(list, null, null); }
+  for (const sheet of document.styleSheets) { if (off(sheet)) continue; let list = null; try { list = sheet.cssRules; } catch { /* another origin's: said once, where no box is asked of */ if (!n) said.push(`${sheet.href}: a stylesheet not readable here, its rules not read`); } if (list) visit(list, null, null); }
   // (what a custom property the component's rules reach, itself or through another, is registered as or holds that no
   // field does: its @property, css-properties-values-api-1 §2; a time or an easing, css-values-4 §7.2, css-easing-2 §2)
   if (!n) {

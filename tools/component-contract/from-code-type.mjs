@@ -100,12 +100,16 @@ export function unsaidOf(s, up, { shaped = false, text = false, before = null, a
 }
 
 /* Every rule of `sheets` in sheet order, handed to `take` one by one, then the rules inside it (an @import's sheet, a
-   group's) unless `take` answers true. A sheet of another origin gives its rules to no script (cssom-1, cssRules): passed over
+   group's) unless `take` answers true. What the browser does not apply is passed over: a sheet turned off, one or a group
+   under media that does not match, and what a feature test it fails holds (the test itself is handed over first, so
+   `take` may read it). A sheet of another origin gives its rules to no script (cssom-1, cssRules): passed over
    here, said once by name in from-code-places emptyRuleOf, whose own walk keeps each rule's parent and layer. Runs in the
    page, handed in as source (textTypeSource, stateModesSource). Tested by test-from-code.mjs. */
 export function eachRule(sheets, take) {
-  const visit = (rules) => { for (const r of rules || []) { if (take(r) === true) continue; if (r.styleSheet) open(r.styleSheet); else visit(r.cssRules); } };
-  const open = (sh) => { let rules = null; try { rules = sh.cssRules; } catch { /* another origin's: said there */ } visit(rules); };
+  const off = (x) => !!(x.disabled || (x.media && x.media.mediaText && !matchMedia(x.media.mediaText).matches));
+  const fails = (r) => !!r.constructor && r.constructor.name === 'CSSSupportsRule' && !CSS.supports(r.conditionText);
+  const visit = (rules) => { for (const r of rules || []) { if (off(r) || take(r) === true || fails(r)) continue; if (r.styleSheet) open(r.styleSheet); else visit(r.cssRules); } };
+  const open = (sh) => { if (off(sh)) return; let rules = null; try { rules = sh.cssRules; } catch { /* another origin's: said there */ } visit(rules); };
   for (const sh of sheets) open(sh);
 }
 
@@ -184,13 +188,13 @@ export function textTypeOf(n, s, WEIGHT, wide = CSS_WIDE, noField = TEXT_UNSAID,
   let face = s.textDecorationSkipInk === 'none' ? { textDecorationSkipInk: false } : null;
   // (hanging punctuation, which a browser lacking it computes nothing of: read from the sheet's feature test of it,
   // css.mjs's @supports (code-standard rule 68), of the rules that select the text the one the cascade picks, by
-  // importance, specificity, then order (css-cascade-5 §6.1); one that computes it, as computed. A layer another rule
-  // disagrees with, an @container, @scope or another @supports around it, an importance no text of its sheet tells, or
-  // an ancestor's (it inherits, css-text-3 §8.2.1) is said, not weighed)
+  // importance, specificity, then order (css-cascade-5 §6.1), at the value the rule itself gives, never the test's; one that
+  // computes it, as computed. A layer another rule disagrees with, an @container, @scope or another @supports around it, a
+  // value no text of its sheet tells, or an ancestor's (it inherits, css-text-3 §8.2.1) is said, not weighed)
   let hang = s.hangingPunctuation;
   const unsaid = [];
   if (hang === undefined) {
-    const set = [], off = (r) => !!(r.media && r.media.mediaText && !matchMedia(r.media.mediaText).matches);
+    const set = [];
     // (what stands around a rule that sheet order does not weigh, up through the @import that brought its sheet)
     const around = (x, test) => {
       for (let p = x; p; p = p.parentRule || (p.parentStyleSheet && p.parentStyleSheet.ownerRule)) {
@@ -200,7 +204,7 @@ export function textTypeOf(n, s, WEIGHT, wide = CSS_WIDE, noField = TEXT_UNSAID,
       }
       return null;
     };
-    // (whether a rule sets it !important: the page's own rules drop a declaration the browser lacks
+    // (what a rule gives it, and whether !important: the page's own rules drop a declaration the browser lacks
     // (browser-fact:unsupported-declaration-not-kept), so its sheet's text is parsed again with the property under a custom one's name, which every browser keeps, and the rule at the same
     // place read; null where the sheet has no text to read or the page has changed its rules since)
     const HANG = '--hanging-punctuation', { split, heavier, weightOf } = selectors();
@@ -216,33 +220,61 @@ export function textTypeOf(n, s, WEIGHT, wide = CSS_WIDE, noField = TEXT_UNSAID,
       }
       return texts.get(sh);
     };
-    const importantIn = (x) => {
+    // (declarations after a nested rule are a rule of their own, css-nesting-1 §4.3, which the page lacks where it dropped
+    // them all: left out of the count, and read with the rule they stand in)
+    const loose = (y) => !!y.constructor && y.constructor.name === 'CSSNestedDeclarations';
+    const givenIn = (x) => {
       const at = []; let p = x;
       // (a constructed sheet keeps no @import, cssom-1 §6.1.2, so they are left out of the count)
-      for (; p.parentRule; p = p.parentRule) at.unshift([...p.parentRule.cssRules].indexOf(p));
+      for (; p.parentRule; p = p.parentRule) at.unshift([...p.parentRule.cssRules].filter((y) => !loose(y)).indexOf(p));
       const sh = p.parentStyleSheet, own = sh && parsed(sh); if (!own) return null;
       at.unshift([...sh.cssRules].filter((y) => !y.styleSheet).indexOf(p));
-      let y = own; for (const i of at) y = y && y.cssRules && y.cssRules[i];
-      return y && y.selectorText === x.selectorText ? y.style.getPropertyPriority(HANG) === 'important' : null;
+      let y = own; for (const i of at) y = y && y.cssRules && [...y.cssRules].filter((z) => !loose(z))[i];
+      if (!y || y.selectorText !== x.selectorText) return null;
+      let v = '', important = false;
+      for (const d of [y, ...[...(y.cssRules || [])].filter(loose)]) {
+        const w = d.style ? d.style.getPropertyValue(HANG).trim() : ''; if (!w) continue;
+        const bang = d.style.getPropertyPriority(HANG) === 'important';
+        if (bang || !important) { v = w; important = bang; }
+      }
+      // (a var() is the page's to resolve, and revert-layer another layer's to give: neither is the value)
+      return /\bvar\(|^revert-layer$/i.test(v) ? null : { v, important };
     };
-    const hangs = (v) => v !== 'none' && !wide.includes(v.toLowerCase());
-    each(n.ownerDocument.styleSheets, (r) => {
-      const m = r.conditionText && /^\(\s*hanging-punctuation\s*:\s*([^)]+?)\s*\)$/.exec(r.conditionText);
-      if (m) { each([r], (x) => { if (x.selectorText) set.push({ x, q: x.selectorText, v: m[1], at: around(x, r) }); return !!x.selectorText || off(x); }); return true; }
-      return off(r);
-    });
+    // (a nested rule's selector: `&` the rule it sits in, else a descendant of it; a group's inside one, that rule's)
+    const whole = (x) => {
+      const up = x.parentRule ? whole(x.parentRule) : null;
+      if (!x.selectorText || up == null) return x.selectorText || up;
+      return split(x.selectorText).map((q) => (q.includes('&') ? q.replace(/&/g, `:is(${up})`) : `:is(${up}) ${q}`)).join(', ');
+    };
+    // (a value not told is one that may hang)
+    const hangs = (v) => v === null || (v !== 'none' && !wide.includes(v.toLowerCase())), named = (v) => `\`hanging-punctuation${v === null ? '' : `: ${v}`}\``;
+    const tests = (r) => /^\(\s*hanging-punctuation\s*:[^)]+\)$/.test(r.conditionText || '');
+    // (each rule inside the feature test that gives it a value, the test's own where it stands inside a style rule)
+    const inTest = (r, test) => {
+      const take = (x) => {
+        if (loose(x)) return true;
+        if (x !== r && tests(x)) { inTest(x, test); return true; }
+        const q = whole(x); if (!q) return false;
+        const got = givenIn(x); if (!got || got.v) set.push({ x, q, v: got && got.v, important: got && got.important, at: around(x, test) });
+        return false;
+      };
+      if (take(r) !== true) each([r], take);
+    };
+    each(n.ownerDocument.styleSheets, (r) => { if (!tests(r)) return false; inTest(r, r); return true; });
     for (let el = n; el && set.length; el = el.parentElement) {
-      const hits = set.filter(({ q, v }) => { try { return el.matches(q); } catch { if (el === n) unsaid.push(`\`${q}\`: a selector the page cannot match, so its \`hanging-punctuation: ${v}\` is not read`); return false; } });
+      const hits = set.filter(({ q, v }) => { try { return el.matches(q); } catch { if (el === n) unsaid.push(`\`${q}\`: a selector the page cannot match, so its ${named(v)} is not read`); return false; } });
       if (!hits.length) continue;
       // (weighed only where the rules disagree; a list's weight is its heaviest selector that holds, Selectors 4 §17)
       const apart = hits.some((h) => h.v !== hits[0].v);
-      if (apart) for (const h of hits) { h.important = importantIn(h.x); h.weight = split(h.q).filter((q) => { try { return el.matches(q); } catch { return false; } }).map(weightOf).reduce((a, b) => (heavier(b, a) > 0 ? b : a), [0, 0, 0]); }
+      if (apart) for (const h of hits) { h.weight = split(h.q).filter((q) => { try { return el.matches(q); } catch { return false; } }).map(weightOf).reduce((a, b) => (heavier(b, a) > 0 ? b : a), [0, 0, 0]); }
       const last = apart ? hits.reduce((a, b) => ((b.important - a.important || heavier(b.weight, a.weight)) >= 0 ? b : a)) : hits.at(-1);
-      const some = [last, ...hits].find((h) => hangs(h.v)), untold = apart && hits.some((h) => h.important === null), odd = hits.find((h) => h.at && (h.at !== 'layer' || hits.some((o) => o.v !== h.v)));
-      if (some && odd) unsaid.push(`\`hanging-punctuation: ${some.v}\`: a rule for it stands in an @${odd.at}, which is not weighed, so it is not read`);
-      else if (some && untold) unsaid.push(`\`hanging-punctuation: ${some.v}\`: another rule disagrees, and whether either is !important is not told by a sheet whose text is not readable, so it is not read`);
+      const some = [last, ...hits].find((h) => hangs(h.v)), untold = hits.some((h) => h.v === null), odd = hits.find((h) => h.at && (h.at !== 'layer' || hits.some((o) => o.v !== h.v)));
+      if (some && odd) unsaid.push(`${named(some.v)}: a rule for it stands in an @${odd.at}, which is not weighed, so it is not read`);
+      else if (some && untold) unsaid.push(`${named(null)}: what a rule behind its feature test gives it is not told: a var() or another layer's, or a sheet whose text is not readable or no longer the page's, so it is not read`);
+      // (one that gives it back takes its parent's: it inherits, and no browser's own sheet sets it; initial is none)
+      else if (wide.includes(last.v.toLowerCase()) && last.v.toLowerCase() !== 'initial') continue;
       // (a run of a text is said by its text)
-      else if (some && el !== n) { if (last === some && !n.hasAttribute('data-run')) unsaid.push(`\`hanging-punctuation: ${some.v}\`: set on an ancestor and inherited, which is not read`); } else hang = last.v;
+      else if (some && el !== n) { if (last === some && !n.hasAttribute('data-run')) unsaid.push(`${named(some.v)}: set on an ancestor and inherited, which is not read`); } else hang = last.v;
       break;
     }
   }
