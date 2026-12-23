@@ -1,4 +1,4 @@
-// Design system snapshot — v0.145.0 · plugin-standard v1.1.0
+// Design system snapshot — v0.146.0 · plugin-standard v1.1.0
 // @ts-check
 // Reads everything a codebase takes from a design file and posts it to a
 // local server (the toolkit's snapshot ROUTER, which hands it to whichever
@@ -437,9 +437,9 @@ const PAD_FIELDS = ['paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft'
 const RADIUS_FIELDS = ['topLeftRadius', 'topRightRadius', 'bottomRightRadius', 'bottomLeftRadius'];
 const STROKE_FIELDS = ['strokeTopWeight', 'strokeRightWeight', 'strokeBottomWeight', 'strokeLeftWeight'];
 const SIZE_FIELDS = ['minWidth', 'minHeight', 'maxWidth', 'maxHeight', 'width', 'height'];
-/* The fields a text style or a text binds, each with the keys Figma binds it under: a weight through `fontStyle` (a string
-   variable such as "Semi Bold") as often as through `fontWeight`. A text alone binds the last two here (0.145.0). */
-const STYLE_FIELDS = [['fontFamily', ['fontFamily']], ['fontSize', ['fontSize']], ['fontWeight', ['fontWeight', 'fontStyle']], ['lineHeight', ['lineHeight']], ['letterSpacing', ['letterSpacing']]];
+/* The fields a text style or a text binds, each with the keys Figma binds it under: a face's style (`fontStyle`, a string
+   variable such as "Semi Bold") apart from its weight, a number, since one is no reading of the other (0.146.0). A text alone binds the last two here (0.145.0). */
+const STYLE_FIELDS = [['fontFamily', ['fontFamily']], ['fontSize', ['fontSize']], ['fontWeight', ['fontWeight']], ['fontStyle', ['fontStyle']], ['lineHeight', ['lineHeight']], ['letterSpacing', ['letterSpacing']]];
 const TEXT_FIELDS = [...STYLE_FIELDS, ['paragraphSpacing', ['paragraphSpacing']], ['paragraphIndent', ['paragraphIndent']]];
 /* The one variable a text's field is bound to, by id: null where none, or where its parts bind two or a part
    binds none (the text lists a part's as its own: figma-fact:part-bound-reads-as-bound). Of a text with no
@@ -480,10 +480,10 @@ async function numberBindings(n) {
 }
 
 /**
- * A text style's variable bindings: `{ fontFamily, fontSize, fontWeight,
+ * A text style's variable bindings: `{ fontFamily, fontSize, fontWeight, fontStyle,
  * lineHeight, letterSpacing }`, each `{ collection, name }`, present only where
- * bound. A weight is bound through `fontStyle` (a string variable such as
- * "Semi Bold") as often as through `fontWeight`; either is the weight.
+ * bound. A face's style (a string variable such as "Semi Bold") is its own
+ * field, never read as the weight (0.146.0).
  * @param {TextStyle} s
  */
 async function textStyleBindings(s) {
@@ -714,6 +714,52 @@ async function swapOf(id) {
   }
   return swapCache[id];
 }
+/** A value of Figma's with every number in it at `exact`. @param {any} v @returns {any} */
+const exactly = (v) => (typeof v === 'number' ? exact(v) : Array.isArray(v) ? v.map(exactly) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, exactly(x)])) : v);
+/* The component a layer belongs to, or its outermost instance where it is in none: what a path is read from.
+   @param {any} n */
+const rootOf = (n) => {
+  let top = null;
+  for (let x = n; x; x = x.parent) { if (x.type === 'COMPONENT') return x; if (x.type === 'INSTANCE') top = x; }
+  return top;
+};
+/* A layer's path from its component, as spec.cjs `layerPaths` writes it over what a walk records (its shown layers; the
+   sandbox imports nothing, so tests/test-walk.mjs holds the two equal). null inside a nested instance, whose layers are
+   its own component's, and for one not shown.
+   @param {any} root @param {string} id @returns {string | null} */
+const pathIn = (root, id) => {
+  const seen = new Set();
+  const look = (/** @type {any} */ n, /** @type {string} */ prefix) => {
+    for (const c of n.children || []) {
+      if (c.visible === false) continue;
+      let path = prefix ? `${prefix} > ${c.name}` : c.name;
+      if (seen.has(path)) { let i = 2; while (seen.has(`${path}#${i}`)) i++; path = `${path}#${i}`; }
+      seen.add(path);
+      if (c.id === id) return path;
+      const got = c.type === 'INSTANCE' ? null : look(c, path);
+      if (got) return got;
+    }
+    return null;
+  };
+  return look(root, '');
+};
+/* What a pattern repeats or a reaction leads to, named as another file can find it (0.146.0): a component by its key (a
+   variant by its set's and its own name), a layer of the same component by its path. null where it is neither: the
+   caller says it unread.
+   @param {any} from the layer that names it; null for a style @param {string} id
+   @returns {Promise<{ component: string, variant?: string } | { layer: string } | null>} */
+async function placeOf(from, id) {
+  const node = /** @type {any} */ (await nodeById(id));
+  if (!node) return null;
+  if (node.type === 'COMPONENT' || node.type === 'COMPONENT_SET') {
+    const ref = /** @type {any} */ ((await swapOf(id)).ref);
+    if (ref.variant) return ref.setKey ? { component: ref.setKey, variant: ref.variant } : null;
+    return ref.key ? { component: ref.key } : null;
+  }
+  const root = from && rootOf(from), theirs = rootOf(node);
+  const path = root && theirs && theirs.id === root.id ? pathIn(root, id) : null;
+  return path ? { layer: path } : null;
+}
 /* What a paint says that its colour or its one word does not, under Figma's own names (0.145.0): how an image is cropped,
    tiled and filtered, how a pattern repeats, a blend mode off NORMAL, and an opacity no colour holds (an image's,
    a gradient's with a bound stop; an unbound colour holds it in its alpha, and a bound solid's is its variable's:
@@ -737,9 +783,9 @@ const paintMore = (p) => {
 };
 /** The named values an object of Figma's has, numbers at `exact`. @param {any} x @param {string[]} keys */
 const given = (x, keys) => Object.fromEntries(keys.filter((k) => x[k] !== undefined && x[k] !== null).map((k) => [k, typeof x[k] === 'object' ? { x: exact(x[k].x), y: exact(x[k].y) } : exact(x[k])]));
-/* What a paint or an effect says that nothing records: a layer or a shader named by one file's own id, and a video's own
+/* What a paint or an effect says that nothing records: a shader named by one file's own id, and a video's own
    crop, scale and filters. Said in `unrecorded`. */
-const UNREAD_IN = { PATTERN: ['sourceNodeId'], SHADER: ['id', 'properties'], VIDEO: ['videoTransform', 'scalingFactor', 'filters'] };
+const UNREAD_IN = { SHADER: ['id', 'properties'], VIDEO: ['videoTransform', 'scalingFactor', 'filters'] };
 /** @param {any} x @returns {string[]} */
 const unreadOf = (x) => (UNREAD_IN[x.type] || []).filter((k) => x[k] !== undefined && x[k] !== null && !(typeof x[k] === 'object' && !Object.keys(x[k]).length));
 /** @param {unknown} paints */
@@ -850,14 +896,19 @@ async function paintKept(p, all) {
   if (!all && v && Object.values(v.valuesByMode).every((c) => c && typeof c === 'object' && 'a' in c && clear(c.a))) return { kept: false, bound, v };
   return { kept: true, bound, v: v || null };
 }
-async function paintNames(paints, all = false) {
+/** A paint switched off, as it reads switched on. @param {any} p */
+const switchedOn = (p) => ({ ...p, visible: true });
+/** @param {any} paints @param {boolean} all @param {any} from the layer painted, which a pattern's source is named from */
+async function paintNames(paints, all = false, from = null) {
   if (!Array.isArray(paints)) return 'mixed';
   const out = [];
   for (const p of paints) {
     const { kept, bound, v } = await paintKept(p, all);
     if (!kept) continue;
     // (an object only where the paint says more than its one word, paintMore: never both forms for one paint, 0.145.0)
-    const more = paintMore(p), says = Object.keys(more).length > 0;
+    const more = paintMore(p), source = p.type === 'PATTERN' && p.sourceNodeId ? await placeOf(from, p.sourceNodeId) : null;
+    if (source) more.source = source;
+    const says = Object.keys(more).length > 0;
     if (bound || p.type === 'SOLID') { const color = bound ? (v ? noted(v) : bound.id) : colour(p.color, p.opacity); out.push(says ? { type: 'SOLID', color, ...more } : color); }
     else if (GRADIENTS.has(p.type)) out.push(await gradient(p));
     // An image's scale mode is the whole question for a reader: Crop and Tile
@@ -1049,6 +1100,8 @@ async function collectTokens() {
     /** @type {Record<string, string[]>} */ const scopes = {};
     // the string Dev Mode prints for the variable, per platform (WEB, ANDROID, iOS); hand-typed, so it can drift from the exported name
     /** @type {Record<string, Record<string, string>>} */ const codeSyntax = {};
+    // the type of a variable whose value does not say it: a time is a number, an easing an object (0.146.0)
+    /** @type {Record<string, string>} */ const types = {};
     /** @type {Record<string, string>} */ const described = {};
     /** @type {string[]} */ const hidden = [];
     /** @type {Map<string, string>} each name written, by the variable it was read from */ const wrote = new Map();
@@ -1106,10 +1159,12 @@ async function collectTokens() {
         const tm = tc ? (tc.modes.find((m) => m.name.toLowerCase() === mode.name.toLowerCase()) || tc.modes.find((m) => m.modeId === tc.defaultModeId) || tc.modes[0]) : null;
         raw = tm ? target.valuesByMode[tm.modeId] : undefined;
       }
-      out[v.name] = raw && typeof raw === 'object' && 'r' in raw ? colour(raw) : raw;
+      const motion = v.resolvedType === 'EASING' || v.resolvedType === 'TIMING';
+      if (motion) types[v.name] = v.resolvedType;
+      out[v.name] = raw && typeof raw === 'object' && 'r' in raw ? colour(raw) : motion ? exactly(raw) : raw;
       if (ref) alias[v.name] = ref;
     }
-    return { values: out, alias, described, hidden, keys, scopes, codeSyntax };
+    return { values: out, alias, described, hidden, keys, scopes, codeSyntax, types };
   }
 
   say('reading variables');
@@ -1209,6 +1264,7 @@ async function collectTokens() {
       entry.keys = r.keys;
       entry.scopes = r.scopes;
       if (Object.keys(r.codeSyntax).length) entry.codeSyntax = r.codeSyntax;
+      if (Object.keys(r.types).length) entry.types = r.types;
     }
     // (a second library's collection of the same name: its variables join, mode by mode name, a name the first holds
     // kept as the first's; a component binds either, and the walk names a binding by its variable's name alone)
@@ -1227,6 +1283,7 @@ async function collectTokens() {
         if (r.described[k]) entry.descriptions[k] = r.described[k];
         if (r.hidden.includes(k)) entry.hidden = [...(entry.hidden || []), k];
         if (r.codeSyntax[k]) entry.codeSyntax = { ...(entry.codeSyntax || {}), [k]: r.codeSyntax[k] };
+        if (r.types[k]) entry.types = { ...(entry.types || {}), [k]: r.types[k] };
       }
       }
       // (a third of that name keeps the second's where they meet, values and keys alike)
@@ -1244,12 +1301,13 @@ async function collectTokens() {
     if (key === c.name || !e) continue;
     const others = new Set(Object.entries(byName).filter(([k]) => k !== key).flatMap(([, x]) => Object.keys(x.keys || {})));
     for (const n of Object.keys(e.keys || {})) if (others.has(n)) {
-      delete e.keys[n]; if (e.scopes) delete e.scopes[n]; if (e.descriptions) delete e.descriptions[n]; if (e.codeSyntax) delete e.codeSyntax[n];
+      delete e.keys[n]; if (e.scopes) delete e.scopes[n]; if (e.descriptions) delete e.descriptions[n]; if (e.codeSyntax) delete e.codeSyntax[n]; if (e.types) delete e.types[n];
       for (const m of Object.keys(e.values)) { delete e.values[m][n]; if (e.alias[m]) delete e.alias[m][n]; }
       if (e.hidden) e.hidden = e.hidden.filter((h) => h !== n);
     }
     joined[key] = Object.keys(e.keys || {}).length;
     if (e.hidden && !e.hidden.length) delete e.hidden;
+    if (e.types && !Object.keys(e.types).length) delete e.types;
     // (a mode left with no variable, one of the other libraries' copies of the collection, is not kept: a build would write an empty file for it)
     for (const m of e.modes.filter((x) => !Object.values(e.values[x] || {}).some((y) => y !== undefined))) { e.modes = e.modes.filter((x) => x !== m); delete e.values[m]; delete e.alias[m]; delete e.modeIds[m]; }
     if (e.modes.length && !e.modes.includes(e.defaultMode)) e.defaultMode = e.modes[0];
@@ -1340,6 +1398,8 @@ async function collectTokens() {
     for (const p of ps.paints) {
       if (p.visible === false) continue;
       const [said] = await paintNames([p], true);
+      // (a style is in no component, so a pattern of a layer has no path: said unread)
+      if (p.type === 'PATTERN' && p.sourceNodeId && !said.source) unrecordedSeen.push(`${ps.name}.paints.sourceNodeId`);
       paints.push(typeof said === 'object' ? said : p.type === 'SOLID' ? { type: 'SOLID', color: said } : { type: p.type });
     }
     paintStyles.push({ name: ps.name, paints });
@@ -1414,7 +1474,7 @@ let treeName = '';
    as nothing, because the field was recorded nowhere in the older snapshot
    (review of 2 October 2026, round 4). Kept equal to package.json by
    tests/test-walk.mjs. */
-const VERSION = '0.145.0';
+const VERSION = '0.146.0';
 
 /**
  * An instance sized as its component `v` is drawn: resized only where it is
@@ -1681,14 +1741,42 @@ async function cleared(n, kind) {
   const mc = /** @type {any} */ (await mainOf(n));
   return !!mc && Array.isArray(mc[kind]) && (await paintNames(mc[kind], kind === 'strokes')).length > 0;
 }
-/* A layer's prototype reactions: each trigger and its actions as Figma gives them, but for the ids, one file's own, of the
-   layers, variables and modes they name (`ids`: which, said in `unrecorded`). `action` is Figma's older word for the first
-   of `actions`. (0.145.0) */
-/** @param {any} n @returns {{ list: any[], ids: string[] }} */
-function reactionsOf(n) {
-  const ids = new Set(), list = Array.isArray(n.reactions) ? n.reactions : [];
-  const bare = (/** @type {any} */ x) => JSON.parse(JSON.stringify(x, (k, v) => { if (k !== 'id' && !/Id$/.test(k)) return v; if (v) ids.add(k); return undefined; }));
-  return { list: list.map((r) => bare({ trigger: r.trigger, actions: r.actions || (r.action ? [r.action] : []) })), ids: [...ids] };
+/** Whether a layer is one of those its frame keeps in place while it scrolls. @param {any} n */
+const staysPut = (n) => { const at = n.parent; return !!(at && at.numberOfFixedChildren && at.children.slice(-at.numberOfFixedChildren).some((/** @type {any} */ c) => c.id === n.id)); };
+/* A layer's prototype reactions: each trigger and its actions as Figma gives them, a layer they lead to by `placeOf` and a
+   variable, collection or mode by its name, never one file's own id (0.146.0). What is named by neither is left out, its
+   key kept in `reactionsUnread` for `unrecorded` to say. `action` is Figma's older word for the first of `actions`. (0.145.0) */
+/** @type {Record<string, string>} */ const NAMED_AS = { destinationId: 'destination', variableId: 'variable', variableCollectionId: 'collection', variableModeId: 'mode' };
+/** @type {WeakMap<object, string[]>} */ const reactionsUnread = new WeakMap();
+/** @param {any} n @returns {Promise<any[]>} */
+async function reactionsOf(n) {
+  /** @type {Set<string>} */ const unread = new Set();
+  const named = async (/** @type {any} */ x) => {
+    if (Array.isArray(x)) { const all = []; for (const y of x) all.push(await named(y)); return all; }
+    if (!x || typeof x !== 'object') return x;
+    /** @type {[string, unknown][]} */ const kept = [];
+    for (const [k, v] of Object.entries(x)) {
+      if (v === undefined) continue;
+      if (k !== 'id' && !/Id$/.test(k)) { kept.push([k, await named(v)]); continue; }
+      const as = k === 'id' && x.type === 'VARIABLE_ALIAS' ? 'variable' : NAMED_AS[k];
+      if (as && v === null) { kept.push([as, null]); continue; }
+      if (!v) continue;
+      let got = null;
+      if (as === 'destination') got = await placeOf(n, v);
+      else if (as === 'variable') { const it = await variable(v); got = it && noted(it); }
+      else if (as) {
+        const c = x.variableCollectionId ? await collectionOf(x.variableCollectionId) : null;
+        const m = as === 'mode' && c ? c.modes.find((/** @type {any} */ y) => y.modeId === v) : c;
+        got = m && m.name;
+      }
+      if (as && got) kept.push([as, got]); else unread.add(k);
+    }
+    return Object.fromEntries(kept);
+  };
+  const list = [];
+  for (const r of Array.isArray(n.reactions) ? n.reactions : []) list.push(await named({ trigger: r.trigger, actions: r.actions || (r.action ? [r.action] : []) }));
+  reactionsUnread.set(list, [...unread]);
+  return list;
 }
 /* The fields a text's parts can differ in, but for their fills (`fillRanges`), each as a text layer records it (0.145.0). */
 const SPAN = (/** @type {any} */ v) => (v.unit === 'AUTO' ? 'auto' : round(v.value) + (v.unit === 'PERCENT' ? '%' : ''));
@@ -1719,7 +1807,7 @@ async function runsOf(n) {
 /** @param {any} n @param {Record<string, unknown>} o */
 async function strokeOf(n, o) {
   if ('strokes' in n && Array.isArray(n.strokes) && (n.strokes.length || await cleared(n, 'strokes'))) {
-    o.strokes = await paintNames(n.strokes, true);
+    o.strokes = await paintNames(n.strokes, true, n);
     o.strokeSides = 'strokeTopWeight' in n
       ? [n.strokeTopWeight, n.strokeRightWeight, n.strokeBottomWeight, n.strokeLeftWeight]
       : [clean(n.strokeWeight), clean(n.strokeWeight), clean(n.strokeWeight), clean(n.strokeWeight)];
@@ -1934,7 +2022,10 @@ async function walk(n, depth, at, inInstance = false, asFrame = false) {
   // which way it scrolls, how many of its layers stay put while it does, and its prototype reactions (0.145.0)
   if (n.overflowDirection && n.overflowDirection !== 'NONE') o.overflowDirection = n.overflowDirection;
   if (n.numberOfFixedChildren) o.numberOfFixedChildren = n.numberOfFixedChildren;
-  if (n.reactions && n.reactions.length) o.reactions = reactionsOf(n).list;
+  // (and each of them by itself, 0.146.0: they are the last of the frame's layers, hidden ones counted, which this record
+  // leaves out, so the count alone named the wrong ones: figma-fact:fixed-children-are-the-last)
+  if (staysPut(n)) o.scrollBehavior = 'FIXED';
+  if (n.reactions && n.reactions.length) o.reactions = await reactionsOf(n);
   // (NORMAL kept too, 0.145.0: a layer set to it blends its own layers apart from what lies under it, and one that passes
   // through, Figma's default, does not)
   // a blend mode and a dashed stroke both change what is drawn, and neither
@@ -1984,14 +2075,19 @@ async function walk(n, depth, at, inInstance = false, asFrame = false) {
       if (read && Math.abs(read) !== 180) o.rotation = exact(deg) + 0;
     } else if (turned(n)) o.rotation = turned(n);
   } else if (turned(n)) o.rotation = turned(n);
-  if ('fills' in n && Array.isArray(n.fills)) { const f = await paintNames(n.fills); if (f.length || await cleared(n, 'fills')) o.fills = f; }
+  if ('fills' in n && Array.isArray(n.fills)) { const f = await paintNames(n.fills, false, n); if (f.length || await cleared(n, 'fills')) o.fills = f;
+    // (one switched off, apart from those painted, which every reader draws: where it lies in Figma's list, and its paint, 0.146.0)
+    const off = [];
+    for (const [at, p] of n.fills.entries()) if (p.visible === false) off.push({ at, paint: (await paintNames([switchedOn(p)], true, n))[0] });
+    if (off.length) o.hiddenFills = off;
+  }
   // A text whose words carry more than one fill (a count in dark, its total in grey) reads its fills mixed, and was
   // stored with no colour at all: drawn back in Figma's default black. Each run of one fill is recorded by where it
   // starts and ends, its paints and colour style named as a layer's are (0.131.0).
   else if (n.type === 'TEXT' && typeof n.fills === 'symbol' && typeof n.getStyledTextSegments === 'function') {
     const ranges = [];
     // (a run's own colour style named too, as a layer's is: a styled run draws with its style, not the raw paint)
-    for (const seg of n.getStyledTextSegments(['fills', 'fillStyleId'])) { const f = await paintNames(seg.fills); const st = typeof seg.fillStyleId === 'string' && seg.fillStyleId ? await styleName(seg.fillStyleId) : null; ranges.push({ start: seg.start, end: seg.end, fills: f, ...(st && { fillStyle: st }) }); }
+    for (const seg of n.getStyledTextSegments(['fills', 'fillStyleId'])) { const f = await paintNames(seg.fills, false, n); const st = typeof seg.fillStyleId === 'string' && seg.fillStyleId ? await styleName(seg.fillStyleId) : null; ranges.push({ start: seg.start, end: seg.end, fills: f, ...(st && { fillStyle: st }) }); }
     // (the layer keeps no fills of its own: every reader of a layer's fills (a store's diff, a parity gate, an audit) reads
     // this text as before, colourless, and a reader of the runs reads fillRanges)
     if (ranges.length) o.fillRanges = ranges;
@@ -2641,11 +2737,20 @@ function unrecorded(n, o) {
     if (typeof n.textStyleId === 'symbol' || !n.textStyleId) for (const [field, keys] of TEXT_FIELDS) if (!(field in kept)) for (const k of keys) if ([].concat((n.boundVariables || {})[k] || []).length) missing.push(`${n.name}.boundVariables.${k}`);
   }
   for (const kind of ['fills', 'strokes', 'effects']) if (Array.isArray(has[kind])) for (const x of /** @type {any[]} */ (has[kind])) if (x.visible !== false) for (const k of unreadOf(x)) missing.push(`${n.name}.${kind}.${k}`);
-  for (const k of reactionsOf(n).ids) missing.push(`${n.name}.reactions.${k}`);
+  for (const k of (o.reactions && reactionsUnread.get(/** @type {any} */ (o.reactions))) || []) missing.push(`${n.name}.reactions.${k}`);
   // (the end a layer that stays put is pinned to, where an auto layout places it and `constraints` is left out: the fixed
   // ones are the last of their frame's children, on top of what scrolls, @figma/plugin-typings 1.142.0)
-  const at = /** @type {any} */ (n.parent), pin = /** @type {any} */ (has.constraints);
-  if (at && at.numberOfFixedChildren && pin && !('constraints' in o) && (pin.horizontal !== 'MIN' || pin.vertical !== 'MIN') && at.children.slice(-at.numberOfFixedChildren).some((c) => c.id === n.id)) missing.push(`${n.name}.constraints`);
+  const pin = /** @type {any} */ (has.constraints);
+  if (staysPut(n) && pin && !('constraints' in o) && (pin.horizontal !== 'MIN' || pin.vertical !== 'MIN')) missing.push(`${n.name}.constraints`);
+  // (a scrolling auto layout's count reads 0 whatever was set, so its 0 is no answer; REST, which marks each layer, says so
+  // by `fixedChildrenStated`: figma-fact:fixed-children-count-reads-0-in-auto-layout, 0.146.0)
+  if (has.numberOfFixedChildren === 0 && !has.fixedChildrenStated && has.layoutMode && has.layoutMode !== 'NONE' && has.overflowDirection && has.overflowDirection !== 'NONE') missing.push(`${n.name}.numberOfFixedChildren`);
+  // (a pattern whose source `placeOf` could not name, a hidden one too)
+  for (const kind of ['fills', 'strokes']) if (Array.isArray(has[kind])) {
+    const asked = /** @type {any[]} */ (has[kind]).filter((p) => p.type === 'PATTERN' && p.sourceNodeId && (kind === 'fills' || p.visible !== false)).length;
+    const kept = [.../** @type {any[]} */ (o[kind] || []), ...(kind === 'fills' ? /** @type {any[]} */ (o.hiddenFills || []).map((h) => h.paint) : [])].filter((p) => p && p.type === 'PATTERN' && p.source).length;
+    if (asked > kept) missing.push(`${n.name}.${kind}.sourceNodeId`);
+  }
   if (stroked && has.strokeStyleId && !('strokeStyle' in o)) missing.push(`${n.name}.strokeStyleId`);
   return missing;
 }

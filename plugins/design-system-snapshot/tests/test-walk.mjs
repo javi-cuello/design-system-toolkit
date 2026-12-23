@@ -1011,6 +1011,12 @@ ok("a mirror and a turn are carried apart", both.flip === "x" && both.rotation =
   ok("a collection records its default mode by name, not its first", t.collections.Theme.defaultMode === "Base" && t.collections.Primitives.defaultMode === "Two");
   // covers walk: var-alias
   ok("…and an alias into a collection without the mode reads its default mode", t.collections.Theme.values.Alt.Fg === 2 && t.collections.Theme.values.Base.Fg === 2);
+  ok("a collection of no time and no easing says no types", !("types" in t.collections.Theme) && !("types" in t.collections.Primitives));
+  const curve = { type: "EASE_OUT", easingFunctionCubicBezier: { x1: 0, y1: 0, x2: Math.fround(0.58), y2: 1 } }, motion = { Fast: ["TIMING", Math.fround(0.1)], Out: ["EASING", curve], Spring: ["EASING", { type: "CUSTOM_SPRING", easingFunctionSpring: { bounce: Math.fround(0.3) } }], Hold: ["EASING", { type: "HOLD" }] };
+  Object.entries(motion).forEach(([name, [resolvedType, value]], i) => { vars["m" + i] = { id: "m" + i, name, key: "mk" + i, scopes: [], resolvedType, variableCollectionId: "Primitives", valuesByMode: { "p-1": value, "p-2": value } }; prim.variableIds.push("m" + i); });
+  const m = (await vm.runInContext(src + "\n;collectTokens()", vm.createContext({ figma: ff, console, setTimeout, clearTimeout }))).collections.Primitives;
+  // covers walk: var-easing-timing
+  ok("a time and an easing keep their type, and their value as Figma gives it, float noise aside", JSON.stringify([m.types, m.values.One.Fast, m.values.One.Out, m.values.One.Spring, m.values.One.Hold]) === JSON.stringify([{ Fast: "TIMING", Out: "EASING", Spring: "EASING", Hold: "EASING" }, 0.1, { type: "EASE_OUT", easingFunctionCubicBezier: { x1: 0, y1: 0, x2: 0.58, y2: 1 } }, { type: "CUSTOM_SPRING", easingFunctionSpring: { bounce: 0.3 } }, { type: "HOLD" }]), JSON.stringify([m.types, m.values.One]));
 }
 
 // 0.103.0: the file's own lists are read once a run, by the tokens, the names collections share, a layer's collections
@@ -2539,7 +2545,7 @@ ok("a mirror and a turn are carried apart", both.flip === "x" && both.rotation =
   const fields = "fontFamily fontSize fontWeight lineHeight letterSpacing paragraphSpacing paragraphIndent".split(" "), alias = (name) => [{ type: "VARIABLE_ALIAS", id: "V:" + name }];
   const bound = { boundVariables: Object.fromEntries(fields.map((k) => [k, alias("Type " + k)])) };
   // covers walk: bound-text-fields
-  ok("a text's own bound fields are recorded by their variables' names, a face's style as its weight, as a text style's is", eq((await text(bound)).bindings, Object.fromEntries(fields.map((k) => [k, "Type " + k]))) && eq((await text({ boundVariables: { fontStyle: alias("Bold") } })).bindings, { fontWeight: "Bold" }) && !("bindings" in await text({})), JSON.stringify((await text(bound)).bindings));
+  ok("a text's own bound fields are recorded by their variables' names, a face's style apart from its weight", eq((await text(bound)).bindings, Object.fromEntries(fields.map((k) => [k, "Type " + k]))) && eq((await text({ boundVariables: { fontStyle: alias("Bold") } })).bindings, { fontStyle: "Bold" }) && !("bindings" in await text({})), JSON.stringify((await text(bound)).bindings));
   const split = words({ boundVariables: { fontSize: [...alias("One"), ...alias("Two")] } }), splitRead = await walk(split, 1);
   ok("…and one bound to two variables in two parts is said unread, never one of them", !("bindings" in splitRead) && eq(unrecorded(split, splitRead), ["Words.boundVariables.fontSize"]), JSON.stringify(unrecorded(split, splitRead)));
 
@@ -2558,6 +2564,12 @@ ok("a mirror and a turn are carried apart", both.flip === "x" && both.rotation =
   };
   ok("a layer that stays put while its auto layout scrolls has the end it is pinned to named unread, where the walk does not record it", eq(await stays({}), [undefined, ["Bar.constraints"]]), JSON.stringify(await stays({})));
   ok("…recorded where it is placed by hand, and nothing said of one that scrolls or is pinned top left", eq([await stays({ layoutPositioning: "ABSOLUTE" }), await stays({}, { layoutMode: "NONE" }), await stays({}, { numberOfFixedChildren: 0 }), await stays({ constraints: { horizontal: "MIN", vertical: "MIN" } })], [["STRETCH/MAX", []], ["STRETCH/MAX", []], [undefined, []], [undefined, []]]));
+  const pinned = { ...box("Screen"), numberOfFixedChildren: 2, overflowDirection: "VERTICAL", children: [["Body"], ["Bar"], ["Ghost", false]].map(([n, v = true], i) => ({ ...box(n, "FRAME", [], v), id: "8:" + i })) };
+  for (const c of pinned.children) c.parent = pinned;
+  // covers walk: css-fixed
+  ok("the layers that stay put are the last ones, a hidden one counted, each marked itself", eq((await walk(pinned, 1)).children.map((c) => [c.name, c.scrollBehavior]), [["Body", undefined], ["Bar", "FIXED"]]));
+  const scrolls = { overflowDirection: "VERTICAL", numberOfFixedChildren: 0 };
+  ok("a scrolling auto layout's count of 0 is said unread, and no other 0 is", eq([await said({ ...scrolls, layoutMode: "VERTICAL" }), await said({ ...scrolls, layoutMode: "NONE" }), await said({ layoutMode: "VERTICAL", numberOfFixedChildren: 0 })], [["Layer.numberOfFixedChildren"], [], []]));
   // covers walk: css-overflow-scroll
   ok("a frame says which way it scrolls, and nothing where it does not", eq(await Promise.all(["HORIZONTAL", "VERTICAL", "BOTH", "NONE"].map(async (overflowDirection) => (await on({ overflowDirection })).overflowDirection)), ["HORIZONTAL", "VERTICAL", "BOTH", undefined]));
 
@@ -2575,6 +2587,32 @@ ok("a mirror and a turn are carried apart", both.flip === "x" && both.rotation =
   const { destinationId, ...kept } = go;
   // covers walk: reactions
   ok("a layer's prototype reactions keep their trigger and what they do, and the layer one leads to is said unread", eq((await on({ reactions })).reactions, [{ trigger: { type: "ON_CLICK" }, actions: [kept] }, { trigger: { type: "AFTER_TIMEOUT", timeout: 2 }, actions: [{ type: "BACK" }] }]) && eq(await said({ reactions }), ["Layer.reactions.destinationId"]) && eq(await said({ reactions: [reactions[1]] }), []) && !("reactions" in await on({ reactions: [] })), JSON.stringify([(await on({ reactions })).reactions, await said({ reactions })]));
+
+  // what a pattern repeats and a reaction leads to, by a component's key or a layer's path, never an id (0.146.0)
+  {
+    const { layerPaths } = await import("../../../tools/snapshot/spec.cjs");
+    const lay = (id, name, children = [], extra) => { const n = { ...box(name, "FRAME", children), id, ...extra }; for (const c of children) c.parent = n; return n; };
+    const inner = lay("907:6", "Dot"), nest = lay("907:5", "Icon", [inner], { type: "INSTANCE" }), second = lay("907:4", "Dot"), group = lay("907:2", "Group", [lay("907:3", "Dot"), lay("907:9", "Dot", [], { visible: false }), second]), user = lay("907:7", "User");
+    const comp = lay("907:1", "Card", [group, nest, user], { type: "COMPONENT", key: "card" }), other = lay("906:1", "Else", [lay("906:2", "Far")], { type: "COMPONENT", key: "else" });
+    const set = { ...box("Tile", "COMPONENT_SET"), id: "905:1", key: "tiles" }, variant = { ...box("Size=S", "COMPONENT"), id: "905:2", key: "v", parent: set };
+    const all = Object.fromEntries([comp, group, second, nest, inner, other, other.children[0], set, variant].map((n) => [n.id, n])), was = [figma.getNodeByIdAsync, figma.variables.getVariableCollectionByIdAsync];
+    figma.getNodeByIdAsync = async (id) => all[id] || null;
+    figma.variables.getVariableCollectionByIdAsync = async (id) => (id === "C:look" ? { id, name: "Look", modes: [{ modeId: "m:2", name: "Night" }] } : null);
+    const read = async (extra) => { Object.assign(user, { fills: [], reactions: [], ...extra }); const o = await walk(user, 1); return [o, unrecorded(user, o)]; };
+    const from = async (sourceNodeId) => { const [o, u] = await read({ fills: [{ ...pattern, visible: true, sourceNodeId }] }); return [o.fills[0].source, u]; };
+    const want = [["907:4", { layer: "Group > Dot#2" }], ["906:1", { component: "else" }], ["905:2", { component: "tiles", variant: "Size=S" }], ["905:1", { component: "tiles" }], ["906:2", undefined], ["907:6", undefined], ["0:0", undefined]];
+    // covers walk: fill-pattern
+    for (const [id, source] of want) ok(`a pattern's source ${id} is ${source ? JSON.stringify(source) : "neither, and said unread"}`, eq(await from(id), [source, source ? [] : ["User.fills.sourceNodeId"]]), JSON.stringify(await from(id)));
+    const paths = []; layerPaths({ children: [{ name: "Group", children: [{ name: "Dot" }, { name: "Dot" }] }] }, (n, p) => { paths.push(p); });
+    ok("…its path the one spec.cjs layerPaths writes", paths.includes((await from("907:4"))[0].layer));
+    // covers walk: reactions
+    for (const [id, destination] of want) { const [o, u] = await read({ reactions: [{ trigger: null, actions: [{ type: "NODE", destinationId: id, navigation: "NAVIGATE" }] }] }), act = o.reactions[0].actions[0]; ok(`a reaction to ${id} names it the same way, or says it unread`, eq([act.destination, u], [destination, destination ? [] : ["User.reactions.destinationId"]]) && !("destinationId" in act), JSON.stringify([act, u])); }
+    const [sets, unsaid] = await read({ reactions: [{ trigger: null, actions: [{ type: "SET_VARIABLE", variableId: "V:Open", variableValue: { type: "VARIABLE_ALIAS", value: { type: "VARIABLE_ALIAS", id: "V:Shut" } } }, { type: "SET_VARIABLE_MODE", variableCollectionId: "C:look", variableModeId: "m:2" }, { type: "NODE", destinationId: null, navigation: "NAVIGATE" }] }] });
+    ok("a reaction's variables, collection and mode are named, and one that leads nowhere says so", eq([sets.reactions[0].actions, unsaid], [[{ type: "SET_VARIABLE", variable: "Open", variableValue: { type: "VARIABLE_ALIAS", value: { type: "VARIABLE_ALIAS", variable: "Shut" } } }, { type: "SET_VARIABLE_MODE", collection: "Look", mode: "Night" }, { type: "NODE", destination: null, navigation: "NAVIGATE" }], []]), JSON.stringify([sets.reactions, unsaid]));
+    [figma.getNodeByIdAsync, figma.variables.getVariableCollectionByIdAsync] = was;
+  }
+  // covers walk: fill-visible
+  ok("a fill switched off is kept apart from those painted, with its place in the list, and nothing where none is", await (async () => { const o = await on({ fills: [{ ...ink, visible: false }, { type: "SOLID", visible: true, color: black }] }); return eq(o.hiddenFills, [{ at: 0, paint: "Ink" }]) && o.fills.length === 1 && !("hiddenFills" in await on({ fills: [{ type: "SOLID", visible: true, color: black }] })); })());
 
   const solid = { type: "SOLID", visible: true, color: black }, placed = (own, main) => on({ componentProperties: {}, overrides: [], strokeWeight: 2, ...own, getMainComponentAsync: async () => ({ ...box("Chip", "COMPONENT"), id: "96:1", parent: { type: "PAGE", name: "Chip" }, ...main }) }, "INSTANCE");
   const emptied = await placed({ fills: [], strokes: [] }, { fills: [solid], strokes: [solid] }), hidden = await placed({ fills: [{ ...solid, visible: false }], strokes: [{ ...solid, visible: false }] }, { fills: [solid], strokes: [solid] }), bare = await placed({ fills: [], strokes: [] }, { fills: [], strokes: [] });
