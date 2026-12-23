@@ -162,7 +162,7 @@ ok('…it keeps its place on the page, takes the screen\'s stored name, and lose
 // back by id and compared part by part; a reference read at a git revision
 {
   const fs = (await import('node:fs')).default, os = (await import('node:os')).default, path = (await import('node:path')).default, { execFileSync } = await import('node:child_process');
-  const { drawScreens } = await import('./eval.mjs');
+  const { drawScreens } = await import('./eval.mjs'), { savesVersion } = await import('./eval-draw.mjs'), { sendRefusal } = await import('./draw-target.mjs');
   const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'screens-leg-'));
   const g = (...a) => execFileSync('git', ['-C', repo, ...a], { encoding: 'utf8', env: { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_AUTHOR_NAME: 'x', GIT_AUTHOR_EMAIL: 'x@x', GIT_COMMITTER_NAME: 'x', GIT_COMMITTER_EMAIL: 'x@x' } });
   try {
@@ -189,6 +189,8 @@ ok('…it keeps its place on the page, takes the screen\'s stored name, and lose
     const saved = [];
     const inPlace = await drawScreens(where, 'p', 'PROD', { run, inPlace: true, log: () => {}, saveVersion: async (t) => { saved.push(t); return 'v1'; } });
     ok('--in-place (the skill\'s ask) draws into the registered file, a version saved first', inPlace.drawn === 1 && saved.length === 1, JSON.stringify({ inPlace, saved }));
+    const facts = () => ({ registered: new Set(['PROD']), unread: [], toolkitLibraries: new Set() }), says = [], title = await savesVersion(async (code, ms, long, say) => { says.push(say); return null; })('Before');
+    ok('…and that version is sent as a write the person asked for, which a registered file takes and a read or an unasked write is not', title === 'Before' && says[0]?.does === 'writes' && !!says[0].asked && sendRefusal('PROD', { ...says[0], facts }) === null && !!sendRefusal('PROD', { does: 'writes', facts }), JSON.stringify(says));
     // an empty file (none of the frames there): each screen drawn new, never into an id the file does not hold
     const ranNew = [];
     await drawScreens(where, 'p', 'EMPTY', { run: (a) => { ranNew.push(a); return run(a); }, log: () => {}, exists: async () => [] });

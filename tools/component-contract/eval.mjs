@@ -78,7 +78,7 @@ import { UNDRAWN } from './geometry.mjs';
 import { mechanisms, nearest, stageCauses, PHASE_DETAIL_MAX, phaseLines, guardLabels, readingKeysNow, reportView } from './eval-causes.mjs';
 import { staleContracts, rewriteHint, panelNames, unknownNames, withPlaced, staleTokens, behindRefusal, walkVersion, measure, reportScope, counts } from './eval-compare.mjs';
 import { pickPanel, ledgerSets, librarySets, figmaRoundLines, drawLedger, figmaBase, roundSaid, report, accessibilityOf, accessibilityLine, diff, scoped, causesOf, staleOf, acceptOutcome, setLines, checkOutcome } from './eval-report.mjs';
-import { drawScreens, draw } from './eval-draw.mjs';
+import { drawScreens, savesVersion, draw } from './eval-draw.mjs';
 import { answer, publishedNow, scratchNow, noteScratch, figmaStaleToday, standing, staleToday, figmaToday, precheckRefusals, todayBuilt } from './eval-today.mjs';
 import { rankReadings, drawTargets, adoptAll, serviceForDraw, startService, claimedPorts, PROJECTS_USAGE, openLog, asyncStepRunner, exitOnSignals, drawAll, projectsOptions, runAll, stepRunner, heldOutRefused, holdsLock, shortRead, routeTaken, cloudFallBack, roundsFile, toolkitCommit, REFRESH_LEGS, refresh, readSelf, readTwice, uncheckedLegs, reportRound, mutateVerdict } from './eval-legs.mjs';
 const req = createRequire(import.meta.url);
@@ -350,15 +350,14 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     if (cloud) {
       const { libraryOf } = await import('../parity/project.mjs');
       const runner = await (await import('./lend.mjs')).cloudRunner(where.repo, into, { libKey: libraryOf(label).libKey, into }).catch((e) => { console.error(e.message); process.exit(2); });
-      exec = (code, ms) => runner(code, ms, { does: 'reads' });
+      exec = (code, ms, long, says = { does: 'reads' }) => runner(code, ms, says);
       console.log(`drawing through Figma's cloud: no Figma app needed`);
     } else {
       process.env.TOOLKIT_BRIDGE_PORT = String(svc.port);
-      exec = (code, ms, long) => figmaExec(svc, into, code, ms, { long, does: 'reads' });
+      exec = (code, ms, long, says = { does: 'reads' }) => figmaExec(svc, into, code, ms, { long, ...says });
     }
     // (the readback of the drawn screens is one call, as the snapshot's screens read is: allowed long, LONG_MS)
     const readBack = (ids) => exec(screensCode(settings, ids), 600000, 'the drawn screens read back in one call, as the screens snapshot reads them (mcp.mjs screensRun)');
-    const saveVersion = async (title) => { const v = await exec(`const v = await figma.saveVersionHistoryAsync(${JSON.stringify(title)}); return v && v.id;`, 60000); return v || title; };
     // the version the pictures are read at: the screens file as it stood when the reference was taken (the store's
     // snapshotAt for that file, at the reference's revision), the newest saved version at or before it (--pictures-at names one)
     let at = templatesAt;
@@ -415,7 +414,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     // (this run clears what its screens' drawings keep in a project's file, clearKept: they may keep there, §D 29)
     process.env.TOOLKIT_CLEARS_KEPT = 'eval';
     let r;
-    try { r = await drawScreens(where, label, into, { reference, inPlace, redrawTemplates, pictures: picturesAt, exists, named, templateProps: templatePropsAt, library: sourceLibrary, only: argv.filter((a) => !a.startsWith('--')), readBack, saveVersion }); } finally { await clearKept(); }
+    try { r = await drawScreens(where, label, into, { reference, inPlace, redrawTemplates, pictures: picturesAt, exists, named, templateProps: templatePropsAt, library: sourceLibrary, only: argv.filter((a) => !a.startsWith('--')), readBack, saveVersion: savesVersion(exec) }); } finally { await clearKept(); }
     if (r.refused) { console.error(`refused: ${r.refused}`); process.exit(2); }
     const out = path.join(where.projectDir, 'round-trip', 'screens.json');
     fs.mkdirSync(path.dirname(out), { recursive: true });

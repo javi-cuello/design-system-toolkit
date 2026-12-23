@@ -111,6 +111,8 @@ async function comparedBack(drawn, readBack, templateNotes) {
   }
   return results;
 }
+// A version saved in the file, sent as the write it is: it stays in the file's history (draw-target.mjs sendRefusal)
+export const savesVersion = (exec) => async (title) => (await exec(`const v = await figma.saveVersionHistoryAsync(${JSON.stringify(title)}); return v && v.id;`, 60000, null, { does: 'writes', asked: 'the screens drawn in place, --in-place' })) || title;
 export async function drawScreens(where, label, into, { reference = null, inPlace = false, redrawTemplates = false, pictures = null, exists = null, named = null, templateProps = null, library = null, only = [], run = toFigma, readBack = null, saveVersion = null, log = console.log } = {}) {
   if (redrawTemplates && inPlace) return { refused: '--redraw-templates rebuilds a template with content, which drops its instances\' overrides: in a copy only, never with --in-place' };
   const { screenTargetRefusal } = await import('./to-figma.mjs');

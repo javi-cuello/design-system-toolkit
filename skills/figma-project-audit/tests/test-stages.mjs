@@ -192,7 +192,7 @@ const callsIn = (src, head) => { const out = []; let i = 0;
     out.push(src.slice(i, j + 1)); i = j; }
   return out; };
 // queue.js's fix plan writes a few layers, not a walk: the bridge's default holds it
-const FIX = /^bridge\.exec\(plan\.code\)$/;
+const FIX = /^bridge\.exec\(plan\.code, \{ does: "", asked: "" \}\)$/;
 for (const [f, heads] of [["tools/figma-audit/audit-session.mjs", ["exec(port, fileKey,"]], ["tools/docs-site/src/dashboard/audit.js", ["bridge.exec(", "api.exec("]], ["tools/docs-site/src/dashboard/queue.js", ["bridge.exec(", "api.exec("]]]) {
   // strings blanked first, so a paren inside one neither ends a call early nor runs it on into the next
   const raw = readFileSync(join(ROOT, f), "utf8");

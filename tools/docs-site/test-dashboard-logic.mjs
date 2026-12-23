@@ -255,11 +255,12 @@ ok('recheck runs each owner\'s check once over its rows\' components', JSON.stri
 {
   const bodies = [], wait = { id: 'w1', call: null }; let during = null;
   const src = read('./src/dashboard/api.js');
-  const E = vm.runInNewContext('({' + src.slice(src.indexOf('  async exec(code, timeout, fileKey, wait) {'), src.indexOf('  async claude(')) + '})', { readOnly: () => false, performance: { now: () => 7 }, JSON,
+  const E = vm.runInNewContext('({' + src.slice(src.indexOf('  async exec('), src.indexOf('  async claude(')) + '})', { readOnly: () => false, performance: { now: () => 7 }, JSON,
     fetch: async (u, o) => { bodies.push(JSON.parse(o.body)); during = wait.call && wait.call.file; if (bodies.length > 1) throw new Error('gone'); return { json: async () => ({ ok: true }) }; } });
-  await E.exec('x', 1, 'L', wait);
-  const after = wait.call; await assert.rejects(E.exec('x', 1, 'L', wait));
+  await E.exec('x', { does: 'writes', asked: 'the person' }, 1, 'L', wait);
+  const after = wait.call; await assert.rejects(E.exec('x', { does: 'reads' }, 1, 'L', wait));
   ok('a call to Figma carries its wait\'s id, and is what the wait is on until it answers or fails', bodies[0].by === 'w1' && during === 'L' && after === null && wait.call === null, JSON.stringify(bodies));
+  ok('…and says whether it reads or writes, and who asked for a write, beside its file and its timeout', JSON.stringify(bodies.map((b) => [b.does, b.asked, b.timeout, b.fileKey])) === JSON.stringify([['writes', 'the person', 1, 'L'], ['reads', undefined, 1, 'L']]), JSON.stringify(bodies));
   const checks = queue.slice(queue.indexOf('const OWNER_CHECK = {'), queue.indexOf('const candidatesBySet'));
   ok('…every check a Verify runs hands its waiting line to each Figma call', (checks.match(/(api|bridge)\.exec\(/g) || []).length === 7 && (checks.match(/, line\);/g) || []).length === 7);
 }
