@@ -719,10 +719,71 @@ const openedIn = (tree, out = new Set()) => { for (const c of tree.children || [
 /* A layer's export presets as the walk records them: an image's scale or size, which the plugin API states for PNG and JPG
    alone where REST gives every format one (ExportSettingsImage, ExportSettingsSVG, @figma/plugin-typings). */
 const exportsOf = (n) => (n.exportSettings || []).map((e) => ({ format: e.format, ...(['PNG', 'JPG'].includes(e.format) && e.constraint && { constraint: e.constraint.type, value: e.constraint.value }), ...(e.suffix && { suffix: e.suffix }) }));
+/* What the sets of a file say of a layer drawn elsewhere: `texts`, each component's own text by its id, and `painted`, the
+   layers inside an instance some instance lists as painted over. An instance placed inside another does not repeat what its
+   counterpart in that one's component lists (seen in REST's answers: "fills" listed on the icon in its host, an empty list on
+   the same icon where that host is placed): the layer's id is looked up from each instance around it. */
+const PAINTING = ['fills', 'strokes', 'inheritFillStyleId', 'inheritStrokeStyleId', 'strokeWeight', 'opacity', 'blendMode', 'visible', 'isMask', 'styleOverrideTable'];
+export function readElsewhere(docs) {
+  const texts = new Map(), painted = new Set();
+  const visit = (n) => {
+    if (n.type === 'TEXT' && !String(n.id).startsWith('I')) texts.set(n.id, n);
+    for (const o of n.overrides || []) if (o.overriddenFields.some((f) => PAINTING.includes(f))) painted.add(o.id);
+    for (const c of n.children || []) visit(c);
+  };
+  docs.forEach(visit);
+  return { texts, painted };
+}
+const paintedOver = (id, painted) => { const ids = String(id).replace(/^I/, '').split(';'); return ids.slice(0, -1).some((_, i) => painted.has(`I${ids.slice(i).join(';')}`)); };
+/* How much wider, and how far along, each layer of a tree is where its hugging texts take the width their own component
+   draws them at. REST keeps the size a text was last laid out at: the same words in the same style can be 21 wide in their
+   component and 16 in an instance of it (a character the face lacks, drawn by another font), and every layer that hugs
+   the text, fills beside it or follows it moves with that. Figma's auto layout, exactly, on the horizontal axis; NaN
+   where it is not settled here (a wrap, a grid, a clamp, a turn, a constraint), which equals no stored value. */
+function remeasured(root, texts) {
+  const moved = new Map(), grown = new Map();
+  if (!texts || !texts.size) return moved;
+  const shown = (n) => (n.children || []).filter((c) => c.visible !== false), fills = (n) => n.layoutSizingHorizontal === 'FILL', hugs = (n) => n.layoutSizingHorizontal === 'HUG';
+  const flows = (c) => c.layoutPositioning !== 'ABSOLUTE', clamped = (n) => n.minWidth !== undefined || n.maxWidth !== undefined, sum = (l) => l.reduce((x, y) => x + y, 0);
+  const row = (n) => n.layoutMode === 'HORIZONTAL' && n.layoutWrap !== 'WRAP';
+  const ownText = (n) => { const id = String(n.id), m = id.startsWith('I') && texts.get(id.split(';').pop()); return m && m.size && n.size && ['characters', 'style', 'characterStyleOverrides', 'styleOverrideTable'].every((k) => same(m[k], n[k])) ? m : null; };
+  // how much wider what a layer hugs makes it
+  const grow = (n) => {
+    const kids = shown(n), each = new Map(kids.map((c) => [c, grow(c)])), inFlow = kids.filter((c) => flows(c) && !fills(c));
+    let g = 0;
+    if (hugs(n)) {
+      if (n.type === 'TEXT') { const m = ownText(n); g = m ? m.size.x - n.size.x : 0; }
+      else if (inFlow.some((c) => each.get(c))) g = row(n) ? sum(inFlow.map((c) => each.get(c))) : n.layoutMode === 'VERTICAL' ? Math.max(...inFlow.map((c) => c.size.x + each.get(c))) - Math.max(...inFlow.map((c) => c.size.x)) : NaN;
+      if (g && (clamped(n) || placeOf(n).turned)) g = NaN;
+    }
+    grown.set(n, g);
+    return g;
+  };
+  const lay = (n, g) => {
+    const kids = shown(n), inFlow = kids.filter(flows), put = (c, w, x) => { moved.set(c, { w, x }); lay(c, w); };
+    const spare = g - sum(inFlow.filter((c) => !fills(c)).map((c) => grown.get(c))), filling = inFlow.filter(fills);
+    let along = !row(n) || !spare || filling.length ? 0 : { MIN: 0, CENTER: spare / 2, MAX: spare }[n.primaryAxisAlignItems || 'MIN'] ?? NaN;
+    for (const c of kids) {
+      const own = grown.get(c);
+      if (!flows(c) || !(row(n) || n.layoutMode === 'VERTICAL')) { const none = g || own ? NaN : 0; put(c, none, none); continue; }
+      let w = !fills(c) ? own : row(n) ? spare / filling.length : g;
+      if (w && fills(c) && clamped(c)) w = NaN;
+      if (row(n)) { put(c, w, along); along += w; } else put(c, w, g === w ? 0 : { MIN: 0, CENTER: (g - w) / 2, MAX: g - w }[n.counterAxisAlignItems || 'MIN'] ?? NaN);
+    }
+  };
+  const g = grow(root);
+  moved.set(root, { w: g, x: 0 });
+  lay(root, g);
+  return moved;
+}
+const REMEASURED = "a hugging text its own component draws at another width in REST: the store holds the layout at that width";
 /* The one colour the layers inside an instance paint, as the walk's mainGlyph reads it off the component: BOUND, or the
    colour; undefined where they paint none, several, or what is no one colour. `why`: REST cannot say. */
 function glyphOf(n, ctx) {
   if (Object.values(n.componentProperties || {}).some((p) => p.type === 'BOOLEAN' || p.type === 'INSTANCE_SWAP')) return { why: "glyph: an instance's own booleans or swaps may draw other layers than its component" };
+  // (the walk's glyph is the component's own colour, which a layer an instance around it paints over does not show)
+  const over = (x) => (x.children || []).some((c) => paintedOver(c.id, ctx.painted) || over(c));
+  if (ctx.painted && over(n)) return { why: "glyph: an instance around the icon paints its layers over, its component's own colour not read" };
   const ids = new Set(), colours = new Set();
   let mixed = false;
   const visit = (x) => {
@@ -990,7 +1051,7 @@ function diffTree(walked, stored, restRoot, t, ctx, latest = null) {
   const variant = walked.name;
   const fig = new Map([['$root', walked]]); layerPaths(walked, (n, p) => { fig.set(p, n); });
   const ours = new Map([['$root', stored]]); layerPaths(stored, (n, p) => { ours.set(p, n); });
-  const rest = byPath(restRoot);
+  const rest = byPath(restRoot), moved = remeasured(restRoot, ctx.texts);
   const late = new Map([['$root', latest]]); if (latest) layerPaths(latest, (n, p) => { late.set(p, n); });
   for (const [p, f] of fig) {
     const o = ours.get(p);
@@ -1031,6 +1092,8 @@ function diffTree(walked, stored, restRoot, t, ctx, latest = null) {
       // how many layers an instance overrides (of the first eight, restOurs); the fields' names are REST's own, not checkable
       if (k === 'overrides' && Array.isArray(a[k]) && Array.isArray(b[k])) { t.check(variant, p, k, a[k].length, b[k].length); continue; }
       if (k === 'instanceOf' && typeof a[k] === 'string' && typeof b[k] === 'string') { t.check(variant, p, k, a[k], b[k], (x, y) => y === x || y.endsWith('/' + x)); continue; }
+      // (the one other value Figma's own reading gives it, to the hundredth: any third one is a row)
+      if ((k === 'w' || k === 'x') && a[k] !== b[k] && moved.get(n) && moved.get(n)[k] && r2(a[k] + moved.get(n)[k]) === b[k]) { t.skip(`${k}: ${REMEASURED}`); continue; }
       if (k === 'props' || k === 'swaps') { const [x, y, n] = dropUnnamed(a[k], b[k]); if (n) { a[k] = x; b[k] = y; t.skip('swap REST does not name', n); } }
       if (k === 'fills' || k === 'strokes' || k === 'effectLayers') { t.check(variant, p, k, ...unsaid(t, k, a[k], b[k])); continue; }
       t.check(variant, p, k, a[k], b[k]);
@@ -2041,11 +2104,11 @@ async function main(argv) {
       try { got = await fetchSets(get, file, sets, { version: version && version.id, cache, offline: opt.offline, log: (s) => console.error(s) }); } catch (e) { console.error(e.message); return 1; }
       if (!opt.offline) fs.writeFileSync(path.join(cache, file, (version && version.id) || 'latest', 'version.json'), JSON.stringify({ ...(version || { id: null, pinned: false }), snapshotAt: at || null }) + '\n');
       // (the variables the walk drops as clear in every mode, named through every set's paint styles)
-      const clearIds = clearVariables(tokens, sets.map((s) => got[s.id]).filter((r) => r && !r.missing));
+      const read = sets.map((s) => got[s.id]).filter((r) => r && !r.missing), clearIds = clearVariables(tokens, read), elsewhere = readElsewhere(read.map((r) => r.document).filter(Boolean));
       for (const s of sets) {
         const r = got[s.id];
         if (!r || r.missing || !r.document) { results.push({ component: s.folder, missing: true, readAt: said }); continue; }
-        const ctx = { styles: r.styles || {}, components: r.components || {}, componentSets: r.componentSets || {}, mains, icons: new Set((meta && meta.icons) || []), own, ownKeys, layerParts, layerTrees, clearIds, walk: meta && ((meta.sources && meta.sources[file] && meta.sources[file].plugin) || (!meta.sources && meta.plugin)) };
+        const ctx = { styles: r.styles || {}, components: r.components || {}, componentSets: r.componentSets || {}, mains, icons: new Set((meta && meta.icons) || []), own, ownKeys, layerParts, layerTrees, clearIds, ...elsewhere, walk: meta && ((meta.sources && meta.sources[file] && meta.sources[file].plugin) || (!meta.sources && meta.plugin)) };
         const spec = resolveSpec(s.stored);
         let contract = null;
         try { contract = JSON.parse(fs.readFileSync(path.join(w.paths.components, s.folder, 'contract.json'), 'utf8')); folderOf.set(contract, s.folder); } catch { /* no contract: the spec alone */ }

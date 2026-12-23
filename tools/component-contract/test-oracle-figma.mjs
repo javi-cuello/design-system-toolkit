@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
-import { UNHEARD, readVariables, track, restUnread, recordedOf, readAt, BOUND, UNNAMED, plainText, partOurs, FIELDS, NOT_CHECKABLE, REASONS, paintsOf, paintOurs, clearVariables, restWalk, restPart, tracksOf, compareSpec, compareContract as judged, compareVariables, propsOfDefs, linksOf, addressParts, client, fetchSets, versionAt, report } from './oracle-figma.mjs';
+import { readElsewhere, UNHEARD, readVariables, track, restUnread, recordedOf, readAt, BOUND, UNNAMED, plainText, partOurs, FIELDS, NOT_CHECKABLE, REASONS, paintsOf, paintOurs, clearVariables, restWalk, restPart, tracksOf, compareSpec, compareContract as judged, compareVariables, propsOfDefs, linksOf, addressParts, client, fetchSets, versionAt, report } from './oracle-figma.mjs';
 
 const require = createRequire(import.meta.url);
 const { compact, resolve } = require('../snapshot/spec.cjs');
@@ -1627,5 +1627,37 @@ const contract = () => ({ contract: 1, component: 'Chip', props: { size: { type:
     [0, 0, 1, 1, 1, 1, 1, 0], 'one bound colour is held as bound; none kept, a literal, none painted, two colours or a thinned one is a row');
   const flips = rows({ ...icon(bound('V:1')), componentProperties: { 'Dot#1:0': { type: 'BOOLEAN', value: true } } }, { ...held, glyph: 'Ink' });
   assert.deepEqual([flips.rows.filter((r) => r.kind === 'spec:glyph').length, flips.skipped["glyph: an instance's own booleans or swaps may draw other layers than its component"]], [0, 1], 'what REST cannot say of the component is a skip by name');
+}
+/* ---- a text REST measures two ways, its component's width kept by the store: what hugs, fills beside and follows it is held to
+   Figma's own layout at that width, and any other value is a row */
+{
+  const text = (id, w, more = {}) => ({ id, name: 'Keys', type: 'TEXT', characters: '⌘C', style: { fontFamily: 'Face', fontSize: 14, textAutoResize: 'WIDTH_AND_HEIGHT' }, layoutSizingHorizontal: 'HUG', layoutSizingVertical: 'HUG', relativeTransform: T(0, 0), size: { x: w, y: 20 }, ...more });
+  const end = (more) => ({ id: '1:4', name: 'End', type: 'FRAME', layoutMode: 'HORIZONTAL', itemSpacing: 8, layoutSizingHorizontal: 'HUG', layoutSizingVertical: 'HUG', relativeTransform: T(56, 0), size: { x: 44, y: 20 }, children: [text('I1:4;9:3', 16, more), { id: '1:5', name: 'Mark', type: 'RECTANGLE', layoutSizingHorizontal: 'FIXED', layoutSizingVertical: 'FIXED', relativeTransform: T(24, 0), size: { x: 20, y: 20 } }] });
+  const box = (more, rest = {}) => ({ id: '1:1', name: 'Box', type: 'COMPONENT', layoutMode: 'HORIZONTAL', itemSpacing: 12, layoutSizingHorizontal: 'FIXED', layoutSizingVertical: 'HUG', relativeTransform: T(0, 0), size: { x: 100, y: 20 }, children: [{ id: '1:2', name: 'Body', type: 'RECTANGLE', layoutSizingHorizontal: 'FILL', layoutSizingVertical: 'FIXED', relativeTransform: T(0, 0), size: { x: 44, y: 20 } }, end(more)], ...rest });
+  const run = ({ body = 39, endX = 51, endW = 49, keys = 21, mark = 29 } = {}, main = text('9:3', 21), more = {}, rest = {}) => {
+    const r = compareSpec('box', box(more, rest), { name: 'Box', variants: [{ name: 'Box', type: 'COMPONENT', id: '1:1', w: 100, h: 20, children: [{ name: 'Body', type: 'RECTANGLE', id: '1:2', w: body, h: 20, x: 0, y: 0 }, { name: 'End', type: 'FRAME', id: '1:4', w: endW, h: 20, x: endX, y: 0, children: [{ name: 'Keys', type: 'TEXT', id: 'I1:4;9:3', w: keys, h: 20, x: 0, y: 0, text: '⌘C' }, { name: 'Mark', type: 'RECTANGLE', id: '1:5', w: 20, h: 20, x: mark, y: 0 }] }] }] },
+      { styles: {}, components: {}, componentSets: {}, mains: () => null, ...readElsewhere([main]) });
+    return [r.rows.filter((x) => ['spec:w', 'spec:x'].includes(x.kind)).map((x) => `${x.path.split(' > ').pop()} ${x.kind.slice(5)} ${x.ours}`), Object.entries(r.skipped).filter(([k]) => k.includes('hugging text')).reduce((n, [, v]) => n + v, 0)];
+  };
+  const all = ['Body w 39', 'End w 49', 'End x 51', 'Keys w 21', 'Mark x 29'];
+  const sorted = (r) => [r[0].sort(), r[1]];
+  assert.deepEqual(sorted(run()), [[], 5], "the store's layout at the width the text's component has: five skips by name");
+  assert.deepEqual(run({ body: 44, endX: 56, endW: 44, keys: 16, mark: 24 }), [[], 0], "the instance's own width is a plain match");
+  assert.deepEqual([run({ keys: 22 }), run({ body: 40 }), run({ endX: 52 }), run({ endW: 48 }), run({ mark: 30 })], [[['Keys w 22'], 4], [['Body w 40'], 4], [['End x 52'], 4], [['End w 48'], 4], [['Mark x 30'], 4]], 'a third value is a row, each layer alone');
+  assert.deepEqual([run({}, text('9:3', 16)), run({}, text('9:3', 21, { characters: '⌘V' })), run({}, text('9:3', 21, { style: { fontFamily: 'Face', fontSize: 16 } })), run({}, text('9:4', 21))].map(sorted), Array(4).fill([all, 0]), 'a component that agrees, says other words, another style, or is not read excuses nothing');
+  assert.deepEqual(sorted(run({}, undefined, {}, { layoutWrap: 'WRAP' }))[0], ['Body w 39', 'End w 49', 'End x 51'], 'a layout not settled here stays a row');
+}
+/* ---- a bare icon whose layers the component around it paints over: listed there, never again on the instance placed of it.
+   The store's glyph is the icon's own colour, which REST does not show here */
+{
+  const leaf = (id) => ({ id, name: 'Shape', type: 'VECTOR', fills: [], relativeTransform: T(1, 1), size: { x: 4, y: 4 } }), at = { relativeTransform: T(0, 0), size: { x: 10, y: 10 } };
+  const run = (fields, id = 'I5:2;9:2') => {
+    const elsewhere = readElsewhere([{ id: '5:1', type: 'COMPONENT', children: [{ id: '5:2', type: 'INSTANCE', overrides: [{ id, overriddenFields: fields }] }] }]);
+    const r = compareSpec('box', { id: '1:1', name: 'Box', type: 'COMPONENT', ...at, children: [{ id: 'I1:2;5:2', name: 'Star', type: 'INSTANCE', componentId: '9:1', overrides: [], ...at, children: [leaf('I1:2;5:2;9:2')] }] },
+      { name: 'Box', variants: [{ name: 'Box', type: 'COMPONENT', id: '1:1', w: 10, h: 10, children: [{ name: 'Star', type: 'INSTANCE', id: 'I1:2;5:2', instanceOf: 'Star', instanceOfKey: 'k1', glyph: 'Ink', w: 10, h: 10, x: 0, y: 0 }] }] },
+      { styles: {}, components: { '9:1': { key: 'k1', name: 'Star', remote: false } }, componentSets: {}, mains: () => null, icons: new Set(['Star']), ...elsewhere });
+    return [r.rows.filter((x) => x.kind === 'spec:glyph').length, r.skipped["glyph: an instance around the icon paints its layers over, its component's own colour not read"] || 0];
+  };
+  assert.deepEqual([run(['fills']), run(['name']), run(['fills'], 'I5:2;9:7'), run(['fills'], 'I5:3;9:2')], [[0, 1], [1, 0], [1, 0], [1, 0]], 'painted over is a skip by name; another field, another layer or another instance listed leaves the row');
 }
 console.log('oracle-figma: ok');
