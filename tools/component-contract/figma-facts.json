@@ -1036,6 +1036,13 @@
         "figma": "126.13.7",
         "on": "2026-12-23"
       }
+    },
+    {
+      "id": "transform-group-follows-its-children",
+      "fact": "A transform group (TRANSFORM_GROUP) states no constraints either, and each of its layers moves by its own as in a group (group-follows-its-children). With no modifiers its box is then its layers' union. A linear repeat adds its offset in px to that box and the offset is not scaled: two layers all SCALE, repeated once 15 px on, are 55 wide in a 100 frame and 79 at 160, not 88. So its near edge goes by its layers' one word, and with a repeat its width does not.",
+      "status": "checked",
+      "source": "probe through the bridge, 2026-12-23: nine transform groups in a 100 by 100 component, an instance of it and the component itself made 160 by 200, alike: six with no modifiers (one word each of the five, and SCALE beside MIN) at the boxes a group has; three with a LINEAR repeat of 2, 15 px across: MIN 20,20,55,30 as it was, MAX 20,20,55,30 → 80,120,55,30, SCALE 20,20,55,30 → 32,40,79,60. Radial repeats, a relative offset and skew not probed. The typings give TransformGroupNode the mixins GroupNode has, no ConstraintMixin (@figma/plugin-typings 1.142.0). No script kept",
+      "on": "2026-12-23"
     }
   ]
 }
