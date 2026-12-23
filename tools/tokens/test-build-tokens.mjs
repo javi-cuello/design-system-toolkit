@@ -3,9 +3,9 @@
 // Style Dictionary is injected, so this borrows the copy a registered repo has
 // installed, and skips (saying so) where none has.
 // Run: node tools/tokens/test-build-tokens.mjs   (as bin/check does: under --test, its exit 77 reads as a failure)
-import test from 'node:test';
+import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, writeFileSync, existsSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, existsSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -29,12 +29,16 @@ if (skip) console.log(`skip: ${skip}`);
 // a run whose Style Dictionary cases all skipped exits 77, a skip to bin/check and a failure in CI, never a bare 0
 if (skip) process.on('exit', (code) => { if (!code) process.exitCode = 77; });
 
+/* Every folder the cases write into is made in this one, removed when they end. */
+const TEMP = mkdtempSync(join(tmpdir(), 'build-tokens-'));
+after(() => rmSync(TEMP, { recursive: true, force: true }));
+
 const colour = (hex) => ({ $type: 'color', $value: hex });
 const dim = (n) => ({ $type: 'dimension', $value: { value: n, unit: 'px' } });
 
 /** A DTCG folder: { collection: { mode: tree } } → <dir>/<collection>/<mode>.json */
 function folder(sets) {
-  const dir = mkdtempSync(join(tmpdir(), 'dtcg-'));
+  const dir = mkdtempSync(join(TEMP, 'dtcg-'));
   for (const [c, modes] of Object.entries(sets)) {
     mkdirSync(join(dir, c));
     for (const [m, tree] of Object.entries(modes)) writeFileSync(join(dir, c, `${m}.json`), JSON.stringify({ [c]: tree }));
@@ -396,7 +400,7 @@ test("a line height bound to a variable per mode reaches the stylesheet as each 
   type.values.Mobile['Heading/lg/size'] = 28;
   t.textStyles[0].lineHeight = 53 / 48;
   t.textStyles[0].bound.lineHeight = { collection: 'Responsive type', name: 'Heading/lg/leading' };
-  const dir = mkdtempSync(join(tmpdir(), 'dtcg-'));
+  const dir = mkdtempSync(join(TEMP, 'dtcg-'));
   writeDtcg(t, dir);
   const css = (await buildTokens(SD, { tokens: dir, out: '', write: false })).get('_tokens.scss');
   const block = (sel) => css.slice(css.indexOf(sel)).split('}')[0];
@@ -409,7 +413,7 @@ test("a line height bound to a variable per mode reaches the stylesheet as each 
 
 test('a time and an easing are custom properties a transition takes, by the name cssName gives, an alias a reference', { skip }, async () => {
   const { writeDtcg } = await import('./from-snapshot.mjs'), { cssName } = await import('./names.mjs');
-  const dir = mkdtempSync(join(tmpdir(), 'dtcg-')), curve = { type: 'EASE_IN', easingFunctionCubicBezier: { x1: 0.42, y1: 0, x2: 1, y2: 1 } };
+  const dir = mkdtempSync(join(TEMP, 'dtcg-')), curve = { type: 'EASE_IN', easingFunctionCubicBezier: { x1: 0.42, y1: 0, x2: 1, y2: 1 } };
   writeDtcg({ collections: { Motion: { modes: ['Base'], values: { Base: { 'Time/fast': 0.2, 'Time/hover': 0.2, 'Ease/in': curve, 'Ease/enter': curve, 'Ease/spring': { type: 'GENTLE', easingFunctionSpring: { bounce: 0.25 } } } },
     alias: { Base: { 'Time/hover': 'Time/fast', 'Ease/enter': 'Ease/in' } }, types: { 'Time/fast': 'TIMING', 'Time/hover': 'TIMING', 'Ease/in': 'EASING', 'Ease/enter': 'EASING', 'Ease/spring': 'EASING' },
     codeSyntax: { 'Time/fast': { WEB: 'var(--quick)' } } } } }, dir);

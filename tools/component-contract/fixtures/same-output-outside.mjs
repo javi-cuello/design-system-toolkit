@@ -55,6 +55,11 @@ const icon = (L, key) => ({ type: 'COMPONENT', id: `c${key}`, key, name: 'Icon',
 
 export const RUNS = {
   'tools/tokens/from-snapshot.mjs': dtcg,
+  'tools/tokens/from-css.mjs': async () => {
+    put('a.css', ':root{--ink:#000;--bg:#fff;--on:var(--bg);--gap:1rem;--fast:200ms;--what:red-ish} [data-theme="dark"]{--bg:#111}');
+    put('b.css', '@property --size{syntax:"<length>";inherits:true;initial-value:4px} :root{--size:8px} [data-theme="light"]{--bg:#fff}');
+    put('says.txt', command('tools/tokens/from-css.mjs', path.join(out, 'tokens.json'), path.join(out, 'a.css'), path.join(out, 'b.css')).replaceAll(out, ''));
+  },
   'tools/tokens/dtcg.js': async () => {
     const { toDtcgSnapshot } = await load('tools/tokens/from-snapshot.mjs');
     put('files.json', req('./tools/tokens/dtcg.js').buildFiles(toDtcgSnapshot(await snapshot()), { colorFormat: 'object', unit: 'px', rootSize: 16 }));

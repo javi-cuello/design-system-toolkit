@@ -1,8 +1,8 @@
 // The snapshot → DTCG converter, walked on a small snapshot shaped like the
 // plugin's. Run: node --test tools/tokens/test-from-snapshot.mjs
-import test from 'node:test';
+import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, readdirSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { execFileSync } from 'node:child_process';
@@ -14,6 +14,10 @@ const DTCG = createRequire(import.meta.url)('./dtcg.js');
 
 import { snapshot } from './fixture-snapshot.mjs';
 
+/* Every folder the cases write into is made in this one, removed when they end. */
+const TEMP = mkdtempSync(join(tmpdir(), 'from-snapshot-'));
+after(() => rmSync(TEMP, { recursive: true, force: true }));
+
 test('colours parse from the strings the snapshot carries', () => {
   assert.deepEqual(figmaRgba('#ff0000'), { r: 1, g: 0, b: 0, a: 1 });
   assert.deepEqual(figmaRgba('rgb(0 0 0 / 0.5)'), { r: 0, g: 0, b: 0, a: 0.5 });
@@ -21,7 +25,7 @@ test('colours parse from the strings the snapshot carries', () => {
 });
 
 test('an alias recorded by name stays a reference into the collection that defines it', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'dtcg-'));
+  const dir = mkdtempSync(join(TEMP, 'dtcg-'));
   writeDtcg(snapshot(), dir);
   const light = JSON.parse(readFileSync(join(dir, 'semantic/light.json'), 'utf8'));
   assert.equal(light.semantic.colour.text.strong.$value, '{primitives-colour.palette.grey.12}');
@@ -43,16 +47,16 @@ test('a string Figma scopes to font family is a fontFamily where its name says n
   // aliases Brand/weight, a weight by name the build skips ("Bold Italic"), so it is no family and the build writes
   const named = { collections: { A: { modes: ['Base'], values: { Base: { 'Brand/weight': 'Bold Italic', 'Display/Font': 'Bold Italic' } }, alias: { Base: { 'Display/Font': 'Brand/weight' } }, scopes: { 'Brand/weight': ['FONT_FAMILY'], 'Display/Font': ['FONT_FAMILY'] } } } };
   assert.equal(toDtcgSnapshot(named).collections[0].variables.find((v) => v.name === 'Display/Font').font, undefined);
-  const nd = mkdtempSync(join(tmpdir(), 'dtcg-')); writeDtcg(named, nd);
+  const nd = mkdtempSync(join(TEMP, 'dtcg-')); writeDtcg(named, nd);
   // nor one whose name is also a group: typed, Brand/Font would take the path Brand/Font/Family needs
   const grouped = { collections: { T: { modes: ['Base'], values: { Base: { 'Brand/Font': 'Roboto', 'Brand/Font/Family': 'Inter', 'Body/Family': 'Inter' } }, alias: { Base: { 'Body/Family': 'Brand/Font/Family' } }, scopes: { 'Brand/Font': ['FONT_FAMILY'] } } } };
-  writeDtcg(grouped, mkdtempSync(join(tmpdir(), 'dtcg-')));
+  writeDtcg(grouped, mkdtempSync(join(TEMP, 'dtcg-')));
   // and a string a text style binds as its family is a family, whatever its name and scope
   const bound = { collections: { Type: { modes: ['Base'], values: { Base: { 'Body/Font family': 'Plex' } }, alias: {}, scopes: { 'Body/Font family': ['ALL_SCOPES'] } } },
     textStyles: [{ name: 'Body', family: 'Plex', weight: 'Regular', size: 14, lineHeight: 1.5, bound: { fontFamily: { collection: 'Type', name: 'Body/Font family' } } }] };
   assert.equal(toDtcgSnapshot(bound).collections[0].variables[0].font, 'fontFamily');
-  writeDtcg(bound, mkdtempSync(join(tmpdir(), 'dtcg-')));
-  const dir = mkdtempSync(join(tmpdir(), 'dtcg-'));
+  writeDtcg(bound, mkdtempSync(join(TEMP, 'dtcg-')));
+  const dir = mkdtempSync(join(TEMP, 'dtcg-'));
   writeDtcg(t, dir); // and the build writes: no reference left to a string it skips
 });
 
@@ -62,7 +66,7 @@ test('a numeric weight is a fontWeight by scope, by name, by binding or along an
   const t = { collections: { T: { modes: ['V'], values: { V }, alias: { V: { Strong: 'Heavy', 'Display/Font weight': 'Base/653', 'Quiet/Font weight': 'Number/400', 'Panel/width': 'Number/400' } },
     scopes: { Heavy: ['FONT_WEIGHT'], 'font/Body M/Font weight': ['TEXT_CONTENT'], Strong: ['ALL_SCOPES'], 'Body/W': ['ALL_SCOPES'], 'Stroke/Weight/thin': ['STROKE_FLOAT'], 'Panel/width': ['WIDTH_HEIGHT'] } } },
     textStyles: [{ name: 'Body', family: 'Inter', weight: 'Medium', size: 14, lineHeight: 1.5, bound: { fontWeight: { collection: 'T', name: 'Body/W' } } }] };
-  const dir = mkdtempSync(join(tmpdir(), 'dtcg-'));
+  const dir = mkdtempSync(join(TEMP, 'dtcg-'));
   writeDtcg(t, dir);
   const at = (n) => DTCG.pathFor('T', n).reduce((o, k) => o[k], JSON.parse(readFileSync(join(dir, 't', readdirSync(join(dir, 't'))[0]), 'utf8')));
   const got = (n) => [at(n).$type, at(n).$value];
@@ -107,7 +111,7 @@ test('a weight keeps shared numbers lengths, and a style bound to one takes the 
 test('a text style binds to the variables the snapshot records', () => {
   const t = toDtcgSnapshot(snapshot()).textStyles[0];
   assert.deepEqual(t.bound.fontSize, { collection: 'Responsive type', name: 'Heading/lg/size' });
-  const dir = mkdtempSync(join(tmpdir(), 'dtcg-'));
+  const dir = mkdtempSync(join(TEMP, 'dtcg-'));
   writeDtcg(snapshot(), dir);
   const ts = JSON.parse(readFileSync(join(dir, 'text-style/value.json'), 'utf8'));
   assert.equal(ts['text-style'].heading.lg.$value.fontSize, '{responsive-type.heading.lg.size}');
@@ -136,7 +140,7 @@ test('a line height authored in pixels is written as a ratio a browser lays out 
 });
 
 test('effects keep inset layers, gradients keep bound stops and the angle', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'dtcg-'));
+  const dir = mkdtempSync(join(TEMP, 'dtcg-'));
   writeDtcg(snapshot(), dir);
   const fx = JSON.parse(readFileSync(join(dir, 'effect-style/value.json'), 'utf8'));
   assert.equal(fx['effect-style'].elevation.raised.$value.inset, true);
@@ -150,7 +154,7 @@ test('typography holds the spec\'s five members; paragraph and list spacing ride
   const s = snapshot();
   s.textStyles[0].letterSpacing = -0.02; // the snapshot stores tracking as a share of the size
   s.textStyles[0].paragraphSpacing = 12;
-  const dir = mkdtempSync(join(tmpdir(), 'dtcg-'));
+  const dir = mkdtempSync(join(TEMP, 'dtcg-'));
   writeDtcg(s, dir);
   const t = JSON.parse(readFileSync(join(dir, 'text-style/value.json'), 'utf8'))['text-style'].heading.lg;
   assert.deepEqual(Object.keys(t.$value).sort(), ['fontFamily', 'fontSize', 'fontWeight', 'letterSpacing', 'lineHeight']);
@@ -158,7 +162,7 @@ test('typography holds the spec\'s five members; paragraph and list spacing ride
 });
 
 test('the export writes a DTCG 2025.10 resolver: one set, one modifier per mode axis, relative references', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'dtcg-'));
+  const dir = mkdtempSync(join(TEMP, 'dtcg-'));
   writeDtcg(snapshot(), dir);
   const r = JSON.parse(readFileSync(join(dir, RESOLVER), 'utf8'));
   assert.equal(r.version, '2025.10');
@@ -169,7 +173,7 @@ test('the export writes a DTCG 2025.10 resolver: one set, one modifier per mode 
 });
 
 test('a resolver someone else wrote is not this export\'s: the folder is refused, nothing deleted', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'dtcg-'));
+  const dir = mkdtempSync(join(TEMP, 'dtcg-'));
   writeFileSync(join(dir, RESOLVER), JSON.stringify({ version: '2025.10', resolutionOrder: [] }));
   mkdirSync(join(dir, 'theirs'));
   writeFileSync(join(dir, 'theirs/value.json'), '{}');
@@ -178,14 +182,14 @@ test('a resolver someone else wrote is not this export\'s: the folder is refused
 });
 
 test('the design in $extensions (tracking fraction, paragraph and list spacing) survives noExtensions, under the vendor key given', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'dtcg-'));
+  const dir = mkdtempSync(join(TEMP, 'dtcg-'));
   writeDtcg(snapshot(), dir, { noExtensions: true, vendor: 'com.example' });
   const t = JSON.parse(readFileSync(join(dir, 'text-style/value.json'), 'utf8'))['text-style'].heading.lg;
   assert.deepEqual(t.$extensions, { 'com.example': { letterSpacingEm: 0, paragraphSpacing: { value: 0, unit: 'px' }, listSpacing: { value: 0, unit: 'px' } } });
 });
 
 test('a folder an older export wrote, marked by manifest.json, is taken over and the manifest removed', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'dtcg-'));
+  const dir = mkdtempSync(join(TEMP, 'dtcg-'));
   writeFileSync(join(dir, 'manifest.json'), '{"builds":[]}');
   writeFileSync(join(dir, 'README.md'), 'kept');
   writeDtcg(snapshot(), dir);
@@ -207,7 +211,7 @@ test('an alias to a same-named variable points at the other collection, never it
 test('a collection holding only what DTCG cannot type adds no files and no modifier', () => {
   const s = snapshot();
   s.collections['Collection 1'] = { modes: ['Expanded', 'Collapsed'], values: { Expanded: { 'Sidebar variant': true }, Collapsed: { 'Sidebar variant': false } }, alias: {} };
-  const dir = mkdtempSync(join(tmpdir(), 'dtcg-'));
+  const dir = mkdtempSync(join(TEMP, 'dtcg-'));
   const built = writeDtcg(s, dir);
   assert.ok(!readdirSync(dir).includes('collection-1'), readdirSync(dir).join(', '));
   assert.ok(!Object.keys(JSON.parse(readFileSync(join(dir, RESOLVER), 'utf8')).modifiers).some((m) => m.includes('collection-1')));
@@ -217,7 +221,7 @@ test('a collection holding only what DTCG cannot type adds no files and no modif
 test('two collections whose names slug alike are refused, nothing written', () => {
   const s = snapshot();
   s.collections.semantic = { modes: ['Light', 'Dark'], values: { Light: { 'A/b': '#000000' }, Dark: { 'A/b': '#ffffff' } }, alias: {} };
-  const dir = mkdtempSync(join(tmpdir(), 'dtcg-'));
+  const dir = mkdtempSync(join(TEMP, 'dtcg-'));
   assert.throws(() => writeDtcg(s, dir), /"Semantic" and "semantic" both become semantic\//);
   assert.deepEqual(readdirSync(dir), []);
   // modes that differ still share the folder and the token paths
@@ -230,17 +234,17 @@ test('two collections whose names slug alike are refused, nothing written', () =
 test('two modes whose names slug alike are refused, nothing written', () => {
   const s = snapshot();
   s.collections.Brand = { modes: ['Light', 'light'], values: { Light: { 'A/b': '#000000' }, light: { 'A/b': '#ffffff' } }, alias: {} };
-  const dir = mkdtempSync(join(tmpdir(), 'dtcg-'));
+  const dir = mkdtempSync(join(TEMP, 'dtcg-'));
   assert.throws(() => writeDtcg(s, dir), /modes "Light" and "light" both become brand\/light\.json/);
   assert.deepEqual(readdirSync(dir), []);
 });
 
 test('an export refuses to clear a non-empty folder it did not write', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'dtcg-'));
+  const dir = mkdtempSync(join(TEMP, 'dtcg-'));
   writeFileSync(join(dir, 'notes.txt'), 'mine');
   assert.throws(() => writeDtcg(snapshot(), dir), /not a token export/);
   assert.equal(readFileSync(join(dir, 'notes.txt'), 'utf8'), 'mine');
-  const ours = mkdtempSync(join(tmpdir(), 'dtcg-'));
+  const ours = mkdtempSync(join(TEMP, 'dtcg-'));
   writeDtcg(snapshot(), ours);
   writeDtcg(snapshot(), ours); // its own resolver: replaced, no throw
 });
@@ -265,7 +269,7 @@ test('a shadow layer keeps the variables its fields are bound to, and a foreign 
   s.collections.Semantic.values.Light['Colour/Shadow/soft'] = 'rgb(0 0 0 / 0.1)';
   s.collections.Semantic.values.Dark['Colour/Shadow/soft'] = 'rgb(0 0 0 / 0.3)';
   s.effects[0].layers[0].bound = { color: { collection: 'Semantic', name: 'Colour/Shadow/soft' }, blur: { collection: 'Elsewhere', name: 'Blur/8' } };
-  const dir = mkdtempSync(join(tmpdir(), 'dtcg-'));
+  const dir = mkdtempSync(join(TEMP, 'dtcg-'));
   writeDtcg(s, dir);
   const fx = JSON.parse(readFileSync(join(dir, 'effect-style/value.json'), 'utf8'))['effect-style'].elevation.raised.$value;
   assert.equal(fx.color, '{semantic.colour.shadow.soft}');
@@ -274,7 +278,7 @@ test('a shadow layer keeps the variables its fields are bound to, and a foreign 
 
 test('a refresh replaces only what the export owns: a README and dist/ stay, a vanished collection goes', async () => {
   const { mkdirSync, existsSync } = await import('node:fs');
-  const dir = mkdtempSync(join(tmpdir(), 'dtcg-'));
+  const dir = mkdtempSync(join(TEMP, 'dtcg-'));
   writeDtcg(snapshot(), dir);
   writeFileSync(join(dir, 'README.md'), '# kept\n');
   mkdirSync(join(dir, 'dist/ts'), { recursive: true });
@@ -290,7 +294,7 @@ test('a refresh replaces only what the export owns: a README and dist/ stay, a v
 test('a variable the snapshot records as hidden from publishing stays marked hidden', () => {
   const s = snapshot();
   s.collections['Primitives - Colour'].hidden = ['Palette/Grey/12'];
-  const dir = mkdtempSync(join(tmpdir(), 'dtcg-'));
+  const dir = mkdtempSync(join(TEMP, 'dtcg-'));
   writeDtcg(s, dir);
   const t = JSON.parse(readFileSync(join(dir, 'primitives-colour/light.json'), 'utf8'))['primitives-colour'].palette.grey['12'];
   assert.equal(t.$extensions['com.figma.variables'].hiddenFromPublishing, true);
@@ -317,7 +321,7 @@ test('a reference that resolves only in another resolution is refused, nothing w
   // together it resolves, which is what verify-ts sees.
   s.collections['Primitives - Colour'].values.Light['Palette/Accent/9'] = '#0055ff';
   s.collections.Brand = { modes: ['Value'], values: { Value: { 'Accent/base': '#0055ff' } }, alias: { Value: { 'Accent/base': 'Palette/Accent/9' } } };
-  const dir = mkdtempSync(join(tmpdir(), 'dtcg-'));
+  const dir = mkdtempSync(join(TEMP, 'dtcg-'));
   // (one resolution it fails in is named per reference: the list of every one is the product of the modes)
   assert.throws(() => writeDtcg(s, dir), /1 reference\(s\) do not resolve inside their resolution, nothing written: dark-desktop: \{primitives-colour\.palette\.accent\.9\}/);
   assert.deepEqual(readdirSync(dir), [], 'a refused export writes nothing');
@@ -358,7 +362,7 @@ test("another library's variable a local one names at the same values is that on
   const css = { collections: { Lib: { modes: ['V', 'W'], values: { V: { 'logo/text': 1, 'logo - text': 2, '🌮 Weight/Bold': 700, 'Weight/Bold': 700 }, W: { 'logo/text': 1, 'logo - text': 2, '🌮 Weight/Bold': 600, 'Weight/Bold': 600 } }, alias: {}, remote: true } } };
   assert.deepEqual(toDtcgSnapshot(css).collections[0].variables.map((v) => v.name), ['logo/text', 'logo - text', '🌮 Weight/Bold']);
   assert.deepEqual(toDtcgSnapshot(css).deduped.map((d) => [d.name, d.reason]), [['Lib/Weight/Bold', 'one token with 🌮 Weight/Bold in Lib, the same in every mode']]);
-  const dir = mkdtempSync(join(tmpdir(), 'one-col-'));
+  const dir = mkdtempSync(join(TEMP, 'one-col-'));
   assert.deepEqual(toDtcgSnapshot(css).clashes.map((x) => x.property), ['--logo-text']);
   assert.throws(() => writeDtcg(css, dir), /"logo\/text" and "logo - text" \(variables in Lib\) both become --logo-text: rename one in Figma \(code-standard rule 52\)$/);
   assert.deepEqual(readdirSync(dir), [], 'nothing written');
@@ -370,12 +374,12 @@ test("another library's variable a local one names at the same values is that on
   // refused, never one left out as the third's copy and the other written
   const third = { collections: { Theme: { modes: ['V'], values: { V: { 'Weight/Bold': 700 } }, alias: {} }, Lib: { modes: ['V'], values: { V: { '🌮 Weight/Bold': 700, 'Weight/Bold': 600 } }, alias: {}, remote: true } } };
   assert.deepEqual(toDtcgSnapshot(third).clashes, [{ collection: 'Lib', names: ['🌮 Weight/Bold', 'Weight/Bold'], property: '--weight-bold' }]);
-  assert.throws(() => writeDtcg(third, mkdtempSync(join(tmpdir(), 'third-'))), /"🌮 Weight\/Bold" and "Weight\/Bold" \(variables in Lib\) both become --weight-bold/);
+  assert.throws(() => writeDtcg(third, mkdtempSync(join(TEMP, 'third-'))), /"🌮 Weight\/Bold" and "Weight\/Bold" \(variables in Lib\) both become --weight-bold/);
   // …but a pair both exact copies of the property's holder writes nothing of theirs: nothing refused, both said
   const copies = { collections: { Theme: { modes: ['V'], values: { V: { 'Weight/Bold': 700 } }, alias: {} }, Lib: { modes: ['V'], values: { V: { '🌮 Weight/Bold': 700, 'Weight/Bold': 700 } }, alias: {}, remote: true } } };
   assert.deepEqual(toDtcgSnapshot(copies).clashes, []);
   assert.deepEqual(toDtcgSnapshot(copies).deduped.map((d) => d.name), ['Lib/🌮 Weight/Bold', 'Lib/Weight/Bold']);
-  assert.doesNotThrow(() => writeDtcg(copies, mkdtempSync(join(tmpdir(), 'copies-'))));
+  assert.doesNotThrow(() => writeDtcg(copies, mkdtempSync(join(TEMP, 'copies-'))));
   // across collections, an alias is compared as the property it names: one to `🌮 Font Weight/Bold` and one to `Font
   // Weight/Bold` are the same value
   const al = { collections: {
@@ -403,7 +407,7 @@ test("another library's variable a local one names at the same values is that on
   const typed = { collections: { Local: { modes: ['M'], values: { M: { 'Body/Font': 'Inter' } }, alias: {} }, Lib: { modes: ['M'], values: { M: { 'Body/Font': 'Inter' } }, alias: {}, remote: true } },
     textStyles: [{ name: 'Body', family: 'Inter', weight: 'Regular', size: 14, lineHeight: 1.5, bound: { fontFamily: { collection: 'Lib', name: 'Body/Font' } } }] };
   assert.equal(toDtcgSnapshot(typed).collections.find((c) => c.name === 'Local').variables[0].font, 'fontFamily');
-  writeDtcg(typed, mkdtempSync(join(tmpdir(), 'dtcg-')));
+  writeDtcg(typed, mkdtempSync(join(TEMP, 'dtcg-')));
 });
 
 test("another library's collection that slugs like one already taken is numbered, for the build and the mode axes alike", async () => {
@@ -415,7 +419,7 @@ test("another library's collection that slugs like one already taken is numbered
     Color: { modes: ['Light', 'Dark'], values: { Light: { ink: '#000000' }, Dark: { ink: '#ffffff' } }, alias: {}, remote: true },
     '🌮 Color': { modes: ['Light', 'Dark'], values: { Light: { paper: '#ffffff' }, Dark: { paper: '#000000' } }, alias: {}, remote: true },
   } };
-  const dir = mkdtempSync(join(tmpdir(), 'dtcg-'));
+  const dir = mkdtempSync(join(TEMP, 'dtcg-'));
   writeDtcg(t, dir);
   const two = JSON.parse(readFileSync(join(dir, 'spacing-2/value.json'), 'utf8'))['spacing-2'].space['025'];
   assert.equal(two.$value.value, 2);
@@ -424,12 +428,12 @@ test("another library's collection that slugs like one already taken is numbered
   const axis = MODES.axesOfTokens(t).find((a) => a.kind === 'theme');
   assert.deepEqual([axis.members, MODES.modeOf([axis], '🌮 Color', 'Dark')], [['color', 'color-2'], { key: 'theme', value: 'dark' }]);
   // two local ones are still refused
-  assert.throws(() => writeDtcg({ collections: { Spacing: t.collections.Spacing, '🌮 Spacing': { ...t.collections['🌮 Spacing'], remote: false } } }, mkdtempSync(join(tmpdir(), 'dtcg-'))), /both become spacing\//);
+  assert.throws(() => writeDtcg({ collections: { Spacing: t.collections.Spacing, '🌮 Spacing': { ...t.collections['🌮 Spacing'], remote: false } } }, mkdtempSync(join(TEMP, 'dtcg-'))), /both become spacing\//);
 });
 
 test('a name that is a token and a group is a group with its own token, $root, and a reference to it says so', () => {
   const t = { collections: { Color: { modes: ['Light'], values: { Light: { 'text/warning': '#ff0000', 'text/warning/inverse': '#00ff00', 'icon/warning': '#ff0000' } }, alias: { Light: { 'icon/warning': 'text/warning' } } } } };
-  const dir = mkdtempSync(join(tmpdir(), 'dtcg-'));
+  const dir = mkdtempSync(join(TEMP, 'dtcg-'));
   writeDtcg(t, dir);
   const c = JSON.parse(readFileSync(join(dir, 'color/value.json'), 'utf8')).color;
   assert.ok(c.text.warning.$root.$value && c.text.warning.inverse.$value);
@@ -438,7 +442,7 @@ test('a name that is a token and a group is a group with its own token, $root, a
   const ts = { collections: {}, textStyles: [
     { name: 'Heading', fontFamily: 'Inter', fontWeight: 600, fontSize: 20, lineHeight: { unit: 'AUTO' }, letterSpacing: { unit: 'PIXELS', value: 0 }, paragraphSpacing: 12, bound: {} },
     { name: 'Heading/Large', fontFamily: 'Inter', fontWeight: 600, fontSize: 28, lineHeight: { unit: 'AUTO' }, letterSpacing: { unit: 'PIXELS', value: 0 }, bound: {} }] };
-  const d3 = mkdtempSync(join(tmpdir(), 'dtcg-'));
+  const d3 = mkdtempSync(join(TEMP, 'dtcg-'));
   writeDtcg(ts, d3);
   const tsf = readdirSync(d3, { recursive: true }).find((f) => /text-style.*\.json$/.test(f));
   const h = JSON.parse(readFileSync(join(d3, tsf), 'utf8'))['text-style'].heading.$root;
@@ -446,7 +450,7 @@ test('a name that is a token and a group is a group with its own token, $root, a
   // a group in one mode's file and a plain token in another's (the child skipped in Dark) is one shape in both
   const m = { collections: { Type: { modes: ['Light', 'Dark'], values: { Light: { w: '#000000', 'w/x': '#111111' }, Dark: { w: '#ffffff' } }, alias: {} },
     Use: { modes: ['Value'], values: { Value: { u: '#000000' } }, alias: { Value: { u: 'w' } } } } };
-  const d2 = mkdtempSync(join(tmpdir(), 'dtcg-'));
+  const d2 = mkdtempSync(join(TEMP, 'dtcg-'));
   writeDtcg(m, d2);
   const dark = JSON.parse(readFileSync(join(d2, 'type/dark.json'), 'utf8')).type;
   assert.ok(dark.w.$root && dark.w.$root.$value, JSON.stringify(dark));
@@ -455,7 +459,7 @@ test('a name that is a token and a group is a group with its own token, $root, a
 
 test("the default mode the snapshot records is the resolver's default, whatever the modes' order", () => {
   const t = { collections: { Brand: { modes: ['Accent', 'Light'], defaultMode: 'Light', values: { 'Accent': { Stroke: 1 }, Light: { Stroke: 2 } }, alias: {} } } };
-  const d = mkdtempSync(join(tmpdir(), 'dtcg-default-'));
+  const d = mkdtempSync(join(TEMP, 'dtcg-default-'));
   writeDtcg(t, d);
   assert.equal(JSON.parse(readFileSync(join(d, RESOLVER), 'utf8')).modifiers.brand.default, 'light');
 });
@@ -475,14 +479,14 @@ test("another library's variable joined into a collection of the same name resol
   assert.deepEqual(fam.values, { Sans: 'Inter', System: 'SF Pro', Other: 'Inter' }, 'the default mode\'s value in the other library\'s mode');
   assert.deepEqual(size.values, { Other: 14 }, 'a variable its own default mode does not hold is never given one');
   // (a local collection's gap is no join: still refused, the test above)
-  writeDtcg(t, mkdtempSync(join(tmpdir(), 'dtcg-joined-')));
+  writeDtcg(t, mkdtempSync(join(TEMP, 'dtcg-joined-')));
   // a lone remote collection's gap, in a mode of its own that holds the default's other variables, is no join: still refused
   const lone = { collections: {
     Palette: { remote: true, modes: ['Light', 'Dark'], defaultMode: 'Light', values: { Light: { 'Accent/9': '#0055ff', 'Grey/12': '#111111' }, Dark: { 'Grey/12': '#eeeeee' } }, alias: {} },
     Brand: { modes: ['Value'], values: { Value: { 'Accent/base': '#0055ff' } }, alias: { Value: { 'Accent/base': 'Accent/9' } } },
   } };
   assert.deepEqual(toDtcgSnapshot(lone).collections.find((c) => c.name === 'Palette').variables.find((x) => x.name === 'Accent/9').values, { Light: { r: 0, g: 1 / 3, b: 1, a: 1 } }, 'no value given in a mode of its own');
-  assert.throws(() => writeDtcg(lone, mkdtempSync(join(tmpdir(), 'dtcg-lone-'))), /do not resolve inside their resolution/);
+  assert.throws(() => writeDtcg(lone, mkdtempSync(join(TEMP, 'dtcg-lone-'))), /do not resolve inside their resolution/);
 });
 
 test('the declarations under each mode\'s attribute are read from the built sheet, at any nesting, comments aside, each with the at-rule it sits in', () => {
@@ -515,7 +519,7 @@ test('an alias whose name finds a variable holding another value than Figma reso
   assert.deepEqual(snap.unstated.assisted, {});
   assert.match(snap.unstated.gaps[0].why, /aliases Palette\/N300, which Base holds at rgb\(11 18 14 \/ 0\.14\), not the rgb\(11 18 40 \/ 0\.14\) Figma resolved in Light/);
   // written, said among the export's warnings, and the two collections' values now differ: each kept with its collection
-  const dir = mkdtempSync(join(tmpdir(), 'dtcg-unfollowed-'));
+  const dir = mkdtempSync(join(TEMP, 'dtcg-unfollowed-'));
   const built = writeDtcg(t, dir);
   assert.deepEqual(built.report.unstated.gaps.filter((w) => /Figma resolved/.test(w.why)).map((w) => w.at), snap.unstated.gaps.map((u) => u.at));
   assert.deepEqual(built.report.unstated.assisted, {});
@@ -533,7 +537,7 @@ test('an axis key does not depend on the machine locale: members sort by code po
 });
 
 test('both discover() walks list collections in code-point order, whatever order the directory returns them in', async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'disc-'));
+  const dir = mkdtempSync(join(TEMP, 'disc-'));
   for (const c of ['zeta', 'alpha', 'Mid', 'beta']) { mkdirSync(join(dir, c)); writeFileSync(join(dir, c, 'value.json'), '{}'); }
   const { discover: a } = await import('./build-tokens.mjs'), { discover: b } = await import('./discover.mjs');
   // (a directory read as a Linux filesystem may give it: not sorted. The read is stubbed to hand the entries back reversed)
@@ -606,7 +610,7 @@ test("a line height bound to a variable per mode is that mode's px over its size
 
 test('a letter spacing or a spread the snapshot does not hold is a gap; a stored zero is written', () => {
   const style = (name, more) => ({ name, family: 'Example Sans', weight: 'Regular', size: 16, lineHeight: 1.5, bound: {}, ...more });
-  const layer = { type: 'DROP_SHADOW', x: 0, y: 1, blur: 2, color: '#112233' }, dir = mkdtempSync(join(tmpdir(), 'dtcg-'));
+  const layer = { type: 'DROP_SHADOW', x: 0, y: 1, blur: 2, color: '#112233' }, dir = mkdtempSync(join(TEMP, 'dtcg-'));
   const { report } = writeDtcg({ collections: { C: { modes: ['Value'], values: { Value: { Ink: '#112233' } }, alias: {}, scopes: { Ink: ['ALL_FILLS'] } } },
     textStyles: [style('Zero', { letterSpacing: 0 }), style('None', { letterSpacing: null })],
     effects: [{ name: 'Flat', layers: [{ ...layer, spread: 0 }] }, { name: 'Raised', layers: [layer] }], paintStyles: [] }, dir);
@@ -614,7 +618,7 @@ test('a letter spacing or a spread the snapshot does not hold is a gap; a stored
 });
 
 test('a shadow whose colour cannot be read and a paint naming a variable the snapshot does not hold are gaps, neither written, never black', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'dtcg-'));
+  const dir = mkdtempSync(join(TEMP, 'dtcg-'));
   const { report } = writeDtcg({ collections: { C: { modes: ['Value'], values: { Value: { Ink: '#112233' } }, alias: {}, scopes: { Ink: ['ALL_FILLS'] } } }, textStyles: [],
     effects: [{ name: 'Raised', layers: [{ type: 'DROP_SHADOW', x: 0, y: 1, blur: 2, spread: 0 }] }, { name: 'Flat', layers: [{ type: 'DROP_SHADOW', x: 0, y: 1, blur: 2, spread: 0, color: '#445566' }] }],
     paintStyles: [{ name: 'Gone', paints: [{ type: 'SOLID', color: 'Nowhere/ink' }] }],
@@ -665,7 +669,7 @@ test('a time is a duration in seconds and an easing its curve, a reference where
   const curve = (x1, y1, x2, y2, type = 'CUSTOM_CUBIC_BEZIER') => ({ type, easingFunctionCubicBezier: { x1, y1, x2, y2 } }), spring = { type: 'GENTLE', easingFunctionSpring: { bounce: 0.25 } };
   const values = { Fast: 0.20000000298023224, Quick: 0.2, In: curve(0.42, 0, 1, 1, 'EASE_IN'), Enter: curve(0.42, 0, 1, 1, 'EASE_IN'), Over: curve(0.1, -0.5, 0.2, 1.5), Spring: spring, Bouncy: { ...spring }, Hold: { type: 'HOLD' }, Wide: curve(1.2, 0, 1, 1), Back: -1 };
   const types = Object.fromEntries(Object.keys(values).map((n) => [n, /Fast|Quick|Back/.test(n) ? 'TIMING' : 'EASING']));
-  const dir = mkdtempSync(join(tmpdir(), 'dtcg-'));
+  const dir = mkdtempSync(join(TEMP, 'dtcg-'));
   const built = writeDtcg({ collections: { Motion: { modes: ['Base'], values: { Base: { ...values, Fast: 0.2, Same: 0.2 } }, alias: { Base: { Quick: 'Fast', Enter: 'In', Bouncy: 'Spring' } }, types: { ...types, Same: 'FLOAT' } } } }, dir);
   const m = JSON.parse(readFileSync(join(dir, 'motion/value.json'), 'utf8')).motion, at = (n) => m[n] && [m[n].$type, m[n].$value];
   // covers to-code: var-easing-timing
@@ -686,7 +690,7 @@ test('a variable made of a colour and an opacity is that colour at that alpha, b
     // (one mode here, two there: which of the two it draws in is the layer's to say)
     Fixed: { modes: ['Value'], values: { Value: { Veil: { color: by('Ink', 'Theme'), opacity: 40 } } }, types: { Veil: 'COLOR' } },
   } };
-  const dir = mkdtempSync(join(tmpdir(), 'dtcg-')), before = JSON.stringify(t), built = writeDtcg(t, dir);
+  const dir = mkdtempSync(join(TEMP, 'dtcg-')), before = JSON.stringify(t), built = writeDtcg(t, dir);
   const read = (m) => JSON.parse(readFileSync(join(dir, `theme/${m}.json`), 'utf8')).theme, of = (x) => x && (typeof x.$value === 'string' ? x.$value : [x.$type, x.$value.hex, x.$value.alpha]);
   // covers to-code: var-composed-color
   assert.deepEqual(['light', 'dark'].map((m) => ['both', 'own', 'through', 'lost', 'clear'].map((n) => of(read(m)[n]))), [
