@@ -9,6 +9,7 @@ import { reviewLaunch, rulesBrief, planGate, inlineScript, stopGate, shellWrites
 import { stageOrder, orderWarning, reportState, planTitle, exitCommand, numberingGaps, noteCurrent, revalidationGaps, currentFile, REVALIDATE_FROM, progressGaps, logProgress, progressFile, appetiteMs, startFile, sizeGaps, pieceStart, pieceEnd, goalHash, lessonGaps } from './stages.mjs';
 import * as movesModule from './moves.mjs';
 import { counter, movesOf, movesOwed, answered, principleList, principleAnswers, principleGaps, judged } from './moves.mjs';
+import { listOf } from '../toolkit-check/principles.mjs';
 import { fold } from './reports.mjs';
 import { note, gateCost, gateOf, target, RETRY_MS } from './refusals.mjs';
 // the hooks' shared-state sync (state.mjs) never runs from a test: it would reach this machine's repo
@@ -2252,18 +2253,32 @@ test('a principle\'s answer: only "met" or "not met" opens one, and a report tha
   assert.match(judged('met — at 10:30, https://x.dev/a.mjs:1', on()), /names no file:line/, 'a time and an address are no file');
 });
 
-test('a stage\'s exit takes "met" on what proves it: a test file, a counter of the principle, or a line its reviewed diff touched', () => {
-  const [a, b] = principleList(), real = touched.of, asked = [];
-  touched.of = (...args) => { asked.push(args); return new Set(['bin/check:2']); };
+test('a stage\'s exit takes "met" on a whole letter: every number of it at 0, shown by its counter, its listed test, or what the reviewed diff touched', () => {
+  const [a, b] = principleList(), real = touched.of, asked = [], parts = listOf(TOOLKIT).map((p) => p.parts);
+  const ids = parts.flat().map((x) => x.id).filter(Boolean), own = ids.filter((x) => x[0] === a.id), zero = Object.fromEntries(ids.map((x) => [x, { n: 0, of: 9 }]));
+  const its = parts[0].find((x) => x.test).test, others = parts[1].find((x) => x.test && x.test !== its).test;
+  touched.of = (...args) => { asked.push(args); return new Set(['bin/check:2', 'tools/shared/test-status.mjs:7']); };
   try {
-    const on = { trees: [TOOLKIT], held: () => '', diff: ['from', 'to'], id: a.id }, why = (t, o = on) => judged(t, o);
+    const on = { trees: [TOOLKIT], held: () => '', diff: ['from', 'to'], id: a.id, now: zero }, why = (t, now = zero) => judged(t, { ...on, now });
     assert.match(why('met — bin/check:1'), /bin\/check:1, which the reviewed diff did not touch/, 'a line that only exists proves nothing');
-    for (const t of ['met — bin/check:2', 'met — tools/claude-hooks/test-gates.mjs', `met — ${a.id}1 is 0`, 'met — bin/check:1, bin/check:2']) assert.equal(why(t), '', t);
+    for (const t of ['met — bin/check:2', `met — ${its}`, 'met — tools/shared/test-status.mjs', `met — ${own[0]} is 0`, 'met — bin/check:1, bin/check:2']) assert.equal(why(t), '', t);
+    assert.match(why(`met — ${others}`), /did not touch/, "a test of another principle's, untouched");
     assert.match(why(`met — ${b.id}1`), /names no/, "another principle's counter");
     assert.match(why(`met — ${a.id}99`), /names no/, 'a counter nobody lists');
-    assert.match(why(`met — ${a.id}1, tools/gone.mjs:3`), /does not exist/, 'a wrong citation is still said');
+    assert.match(why(`met — ${own[0]}, tools/gone.mjs:3`), /does not exist/, 'a wrong citation is still said');
     assert.deepEqual(asked[0], [TOOLKIT, 'from', 'to'], 'read over the range reviewed');
-    assert.deepEqual(principleGaps({ [a.id]: [`met — ${a.id}1`], [b.id]: [`met — ${a.id}1`] }, { ...on, id: undefined }, [a, b]).map((g) => g.id), [b.id], 'each answer against its own principle');
+    // the letter's numbers: the one cited, another of its own, one not counted, one nothing here can measure
+    const but = (id, c) => ({ ...zero, [id]: c });
+    for (const t of [`met — ${own[0]}`, `met — ${its}`, 'met — bin/check:2']) assert.match(why(t, but(own[1], { n: 4, of: 9 })), new RegExp(`${own[1]} is 4 of 9: "${a.id}: not met — report <id>"`), `${t}, another of its numbers bad`);
+    assert.match(why(`met — ${own[0]}`, but(own[0], { n: 1, of: 34 })), new RegExp(`${own[0]} is 1 of 34`));
+    assert.equal(why(`met — ${own[0]}`, but(`${b.id}1`, { n: 4, of: 9 })), '', "another letter's number is not its own");
+    assert.match(why(`met — ${own[0]}`, but(own[1], { why: 'it crashed' })), new RegExp(`${own[1]} is not measured \\(it crashed\\)`));
+    assert.match(why(`met — ${own[0]}`, {}), new RegExp(`${own[0]} is not counted`), 'no numbers, no met');
+    const none = { why: 'not measurable here: nothing is published' };
+    assert.equal(why(`met — ${own[0]}`, but(own[1], none)), '', 'what nothing here can measure holds no letter back');
+    assert.match(why(`met — ${own[0]}`, but(own[0], none)), /names no/, '…and shows none met');
+    assert.equal(judged('not met — report 1a2b3c4d', { ...on, now: but(own[0], { n: 1, of: 34 }), stages: ['S4'], held: () => 'S4', report: () => 'open' }), '', 'the way out');
+    assert.deepEqual(principleGaps({ [a.id]: [`met — ${own[0]}`], [b.id]: [`met — ${own[0]}`] }, { ...on, id: undefined }, [a, b]).map((g) => g.id), [b.id], 'each answer against its own principle');
   } finally { touched.of = real; }
 });
 
@@ -2332,5 +2347,5 @@ test('moves: the line and the answers are read as written, and the real tree giv
   assert.deepEqual(answered('**Class:** a reader that skips\n\nbin/check:3\nReplaced: the second reader there bin/check:4', [TOOLKIT]), ['Replaced'], 'a file:line past the answer\'s own paragraph is not its');
   assert.deepEqual(answered(`<result>Class: a reader that skips ${TOOLKIT}/bin/check:1</result>`, [TOOLKIT]), ['Class'], 'an answer on its tag\'s line, its path whole');
   const got = realCount(TOOLKIT);
-  assert.ok(Object.keys(got).length > 3 && Object.values(got).every((c) => Number.isInteger(c.n)), JSON.stringify(got));
+  assert.ok(Object.values(got).filter((c) => Number.isInteger(c.n)).length > 3 && Object.values(got).every((c) => Number.isInteger(c.n) || /^not (recorded|measurable) here\b/.test(c.why)), JSON.stringify(got)); // (one this machine has no record of says so: any other cause is a counter that broke)
 });

@@ -38,8 +38,9 @@
  *                                            "stage <id>" is logged 1, the lines named (waiversNaming); refused, nothing
  *                                            run, while the stage's own lines settle a gap with no source cited (§D 10),
  *                                            or while the plan holds no review of the stage's work that answers every
- *                                            principle and covers its last commit, or an item a principle counts is
- *                                            worse than at the stage's start, or was not measured then or now
+ *                                            principle and covers its last commit, or answers "met" where one of the
+ *                                            principle's numbers is not 0, or an item a principle counts is worse than at the
+ *                                            stage's start, or was not measured then or now
  *                                            (principlesReview; §D 0); a stage whose exit is
  *                                            already logged 0 is not asked again
  *
@@ -434,18 +435,20 @@ async function principlesReview(text, plan, stage, root) {
   const git = (...a) => { const r = spawnSync('git', ['-C', root, ...a], { encoding: 'utf8' }); return r.status === 0 ? r.stdout.trim() : ''; };
   const list = principleList(root), why = [], head = git('rev-parse', '--short=9', 'HEAD');
   if (!list.length) return { said: '', refused: ` ${NO_LIST}` };
+  // the numbers, by this tree's counters, counted once: a "met" is held to them, and they are compared with the start's below
+  const numbered = listOf(root), now = await counts(root, { list: numbered });
   const got = reviewOf(text, stage), at = got && git('rev-parse', '--verify', '--quiet', `${got.at}^{commit}`);
   if (!got) why.push(`the plan holds no review of ${stage}'s work against the principles`);
   else {
     const late = at && git('merge-base', at, 'HEAD') === at ? unreviewed(at, git) : null;
     if (!late) why.push(`its review is of ${got.at}, which is no commit of this tree's history (a land rebases: name the landed one)`);
     else if (late.length) why.push(`its review is stale: ${late.length} commit(s) of its work came after ${got.at}; review them, then head the block with the last\n${late.slice(0, 5).map((l) => `    ${l}`).join('\n')}${late.length > 5 ? `\n    and ${late.length - 5} more` : ''}`);
-    const gaps = principleGaps(principleAnswers(got.body, list), { trees: [root], stages: openStages(text, plan, stage), held: heldStage, diff: at ? [stageStart(text, plan, stage, git) || `${at}^`, at] : null }, list);
+    const gaps = principleGaps(principleAnswers(got.body, list), { trees: [root], stages: openStages(text, plan, stage), held: heldStage, diff: at ? [stageStart(text, plan, stage, git) || `${at}^`, at] : null, now }, list);
     if (gaps.length) why.push(`its review answers ${list.length - gaps.length} of the ${list.length} principles\n${gaps.map((g) => `    ${g.id} · ${g.name}: ${g.why}`).join('\n')}`);
   }
   const write = why.length > 0;
-  // the numbers, by this tree's counters on both trees, compared item by item as a land's are (principles.mjs)
-  const from = stageStart(text, plan, stage, git), numbered = listOf(root), told = [], now = await counts(root, { list: numbered });
+  // the start's, by the same counters, compared item by item as a land's are (principles.mjs)
+  const from = stageStart(text, plan, stage, git), told = [];
   if (!from) why.push(`where ${stage} began is not known, so its numbers are compared with nothing: no other stage of this plan has a logged exit, and ${stage} is not its "Current stage:"`);
   let start = null;
   try { start = from ? await against(root, { at: from, from: 'the start', list: numbered, after: now, tell: (l) => told.push(l) }) : null; if (from && !start) throw new Error(`no commit ${from}`); } catch (e) { why.push(`the principles' numbers were not counted at its start: ${e.message.trim().split('\n')[0]}`); }

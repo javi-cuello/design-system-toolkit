@@ -145,10 +145,10 @@ env.TOOLKIT_STATUS_WAIVERS_ROOT = kit; delete env.CLAUDE_CODE_BRIDGE_SESSION_ID;
 const inKit = (f, body) => { fs.mkdirSync(path.dirname(path.join(kit, f)), { recursive: true }); fs.writeFileSync(path.join(kit, f), body); };
 const git = (a, on) => { const r = spawnSync('git', ['-C', kit, '-c', 'user.name=t', '-c', 'user.email=t@example.com', ...a], { encoding: 'utf8', env: { ...process.env, ...(on && { GIT_COMMITTER_DATE: DAY(on), GIT_AUTHOR_DATE: DAY(on) }) } }); assert.equal(r.status, 0, r.stderr); return r.stdout.trim(); };
 const commit = (what, on, by = 'one') => { git(['add', '.']); git(['commit', '-q', '--allow-empty', '-m', `${what}\n\nClaude-Session: https://claude.ai/code/session_${by}`], on); return git(['rev-parse', '--short', 'HEAD']); };
-const LISTED = (...more) => ['### 0 · Before', '', '- **A · Derived.** From the source.', '  - `A1` marks left: `tools/count.mjs --count`', '- **B · Same.** Twice.', '  - It reads twice. *Checked:* `tools/count.mjs` "of".', ...more, '', '### 1 · One', ''].join('\n');
+const LISTED = (...more) => ['### 0 · Before', '', '- **A · Derived.** From the source.', '  - `A1` marks left: `tools/count.mjs --count`', '- **B · Same.** Twice.', '  - It reads twice. *Checked:* `tools/test-count.mjs` "of".', ...more, '', '### 1 · One', ''].join('\n');
 inKit('standards/toolkit-standard.md', LISTED());
-inKit('tools/count.mjs', `import fs from 'node:fs'; const r = process.argv[process.argv.indexOf('--root') + 1] + '/data'; console.log(JSON.stringify(fs.readdirSync(r).map((x) => ({ file: 'data/' + x, bad: 1 }))));\n`);
-inKit('data/a', ''); inKit('tools/test-count.mjs', '// a case\n');
+inKit('tools/count.mjs', `import fs from 'node:fs'; const r = process.argv[process.argv.indexOf('--root') + 1] + '/data'; console.log(JSON.stringify(fs.readdirSync(r).map((x) => ({ file: 'data/' + x, bad: Number(fs.readFileSync(r + '/' + x, 'utf8')) }))));\n`);
+inKit('data/a', '0'); inKit('tools/test-count.mjs', '// a case\n');
 git(['init', '-q']); commit('before the stage', '2026-12-01'); const landed = commit('the stage', '2026-12-10');
 const base0 = fs.readFileSync(plan, 'utf8'), REVIEW = (stage, at, lines, on = '2026-12-10') => `### Principles review of ${stage} at ${at} (${on})\n${lines.join('\n')}\n`;
 const A = 'A: met — A1 is no worse, tools/count.mjs:1', B = 'B · Same: met — `tools/test-count.mjs` "of"';
@@ -157,7 +157,7 @@ const reviewed = (...blocks) => fs.writeFileSync(plan, `${base0}# Log\n${blocks.
 const refusedExit = (name, re, stage = 'S0', not = null) => { const r = run('--exit', stage, '--sweep', 'none found'); ok(name, r.status === 2 && re.test(r.stderr) && !(not && not.test(r.stderr)) && !fs.existsSync(exits), r.stdout + r.stderr); return r; };
 { const r = refusedExit('no review: refused, nothing logged, and the block to write said once, whole', new RegExp(`holds no review of S0's work[^]*### Principles review of S0 at ${landed}[0-9a-f]* \\(\\d{4}-\\d\\d-\\d\\d\\)\\nA: …\\nB: …\\n$`));
   ok('…once', r.stderr.split('### Principles review').length === 2 && r.stderr.split('<letter>: met').length === 2, r.stderr);
-  ok('each principle\'s number at the stage\'s start and now, one with none said so', /A · Derived: A1 1 → 1\n {2}B · Same: no number/.test(r.stdout), r.stdout); }
+  ok('each principle\'s number at the stage\'s start and now, one with none said so', /A · Derived: A1 0 → 0\n {2}B · Same: no number/.test(r.stdout), r.stdout); }
 reviewed(REVIEW('S1', landed, [A, B]));
 refusedExit('a review of another stage is none of this one\'s', /holds no review of S0's work/);
 reviewed(REVIEW('S0', landed, [A]));
@@ -166,6 +166,10 @@ reviewed(REVIEW('S0', landed, ['A: met — tools/gone.mjs:4', B]));
 refusedExit('an answer citing a file that is not there', /A · Derived: cites tools\/gone\.mjs:4, which does not exist/);
 reviewed(REVIEW('S0', landed, ['A: met — tools/count.mjs:1', B]));
 refusedExit('a met citing a line the stage never touched proves nothing', /A · Derived: cites tools\/count\.mjs:1, which the reviewed diff did not touch/);
+inKit('data/a', '3');
+reviewed(REVIEW('S0', landed, [A, B]));
+refusedExit('a met on a counter that holds a bad item is refused, with the number and the way out', /A · Derived: says met, and A1 is 1 of 1: "A: not met — report <id>"/);
+git(['checkout', '-q', '.']);
 inKit('standards/toolkit-standard.md', LISTED('- **C · New.** One more.', '  - It is asked. *Checked:* `tools/count.mjs` "of".'));
 reviewed(REVIEW('S0', landed, [A, B]));
 refusedExit('a principle added to the list is asked with no code changed', /C · New: no answer/);
@@ -182,11 +186,11 @@ git(['checkout', '-q', '.']);
   put(claim, hold('stage S0: later')); refusedExit('…or held for the stage that exits', /held for no stage/);
   put(claim, hold('stage S9: later')); refusedExit('…or for one the plan does not have', /held for no stage/);
   put(claim, hold('stage S1: built there'));
-  inKit('data/b', '');
+  inKit('data/b', '1'); reviewed(REVIEW('S0', landed, [`A: not met — report ${id}`, `B: not met — report ${id}`]));
   refusedExit('a number worse than at the stage\'s start is refused, with nothing to write', /A1: newly bad: data\/b \(node tools\/count\.mjs --count --items\)/, 'S0', /Principles review of|B · Same/);
   inKit('tools/count.mjs', 'console.log("none")');
   refusedExit('a number that cannot be counted is refused, never read as no worse', /A1: not measured: /);
-  git(['checkout', '-q', '.']); fs.rmSync(path.join(kit, 'data/b'));
+  git(['checkout', '-q', '.']); fs.rmSync(path.join(kit, 'data/b')); reviewed(REVIEW('S0', landed, [A, `B: not met — report ${id}`]));
   // stale: a commit of the same session's after the reviewed one, not another's
   commit('another session\'s', '2026-12-11', 'two');
   const mine = commit('one more of the stage', '2026-12-12');
@@ -243,8 +247,8 @@ ok('an exit that fails: its code, logged', fail.status === 3 && last.stage === '
   ok('a stage already exited is not asked again', again.status === 0 && !/principles/.test(again.stdout + again.stderr), again.stdout + again.stderr);
   // S1 began where S0 exited: what S0 left worse is not S1's, what came after is
   fs.writeFileSync(exits, was.split('\n').filter(Boolean).map((l) => JSON.stringify({ ...JSON.parse(l), at: DAY('2026-12-14') })).join('\n') + '\n');
-  inKit('data/b', ''); commit('before S0 exited', '2026-12-13', 'two');
-  const r1 = run('--exit', 'S1', '--sweep', 'none found'); ok('a stage starts at the exit before it', /A1 2 → 2/.test(r1.stdout), r1.stdout + r1.stderr);
+  inKit('data/b', '1'); commit('before S0 exited', '2026-12-13', 'two');
+  const r1 = run('--exit', 'S1', '--sweep', 'none found'); ok('a stage starts at the exit before it', /A1 1 → 1/.test(r1.stdout), r1.stdout + r1.stderr);
   fs.writeFileSync(exits, was); fs.writeFileSync(plan, text); }
 const none = run('--exit', 'S2', '--sweep', 'none found');
 ok('a stage whose Exit names no command is refused, nothing logged', none.status === 2 && /no command/.test(none.stderr) && fs.readFileSync(exits, 'utf8').trim().split('\n').length === 2);

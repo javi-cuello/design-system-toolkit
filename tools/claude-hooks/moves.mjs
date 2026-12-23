@@ -13,7 +13,7 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { addedLines } from './loose-ends.mjs';
 import { appetiteMs, dated, pieceOf, keepOnPiece, stageOrder, reportState } from './stages.mjs';
-import { listOf } from '../toolkit-check/principles.mjs';
+import { listOf, nowhere } from '../toolkit-check/principles.mjs';
 import { events, fold, heldName } from './reports.mjs';
 
 const HERE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
@@ -170,7 +170,7 @@ export function movesBrief(plan, measure) {
 
 /* The principles answered one by one (§D 0; the person, 2026-12-23: "All work is held accountable on how they applied
    them"): the form a review and a stage's exit share. The letters and names are §D 0's own list, read here. */
-const MET = '"<letter>: met — <file:line, or a test file, that shows it>"', PROVEN = '"<letter>: met — <a test file, a counter\'s id of that principle, or a file:line the reviewed diff touched>"';
+const MET = '"<letter>: met — <file:line, or a test file, that shows it>"', PROVEN = '"<letter>: met — <a counter\'s id of that principle, a test §D 0 lists for it, or a test or file:line the reviewed diff touched>", with every number of the letter at 0';
 export const ANSWER = MET + ', or "<letter>: not met — report <id>" (an open one), or "<letter>: not met — S<n>" (a stage of the plan not yet done, that owns it)';
 // a stage's exit takes no stage alone: what it leaves is a report, held for the stage that builds it
 export const EXIT_ANSWER = PROVEN + ', or "<letter>: not met — report <id>", an open one held for a stage of the plan still to run (bin/report claim <id>, then bin/report hold <id> --why "stage S<n>: <why>")';
@@ -212,15 +212,20 @@ export const openStages = (text, plan, but) => (text ? stageOrder(text, plan).st
 export const heldStage = (id) => heldName(fold(events()).get(id));
 /* Why one answer does not stand, '' when it does. `held`, a stage's exit's alone: gives the stage a report is held for,
    and "not met" then stands only on an open report held for one of `stages`. `diff`, the [from, to] an exit's review
-   read: "met" then stands only on what proves it, a test file, a counter of the principle `id`, or a line that diff touched. */
-export function judged(said, { trees, stages = [], report = reportState, held = null, diff = null, id = '' }) {
+   read: "met" then speaks for the whole principle `id`. It stands where each of its numbers (`now`, principles.mjs's at
+   this commit) holds no bad item, and on what shows it: a counter of its own that has a number, a test the list names for
+   one of its parts, or a test or a line that diff touched. A part nothing here can measure holds no letter back and shows none met. */
+export function judged(said, { trees, stages = [], report = reportState, held = null, diff = null, id = '', now = {} }) {
   const cited = citations(said, trees), wrong = cited.find((c) => c.why);
   if (wrong) return wrong.why;
   if (diff && !/^not/i.test(said)) {
-    const ids = new Set(trees.flatMap((t) => listOf(t)).flatMap((p) => p.parts).map((x) => x.id).filter((x) => x && x.startsWith(id))), read = {};
-    if (cited.some((c) => TEST_FILE.test(c.file)) || (said.match(/\b[A-Z]\d+\b/g) || []).some((x) => ids.has(x))) return '';
-    if (cited.some((c) => trees.some((t) => (read[t] ||= touched.of(t, ...diff)).has(`${path.isAbsolute(c.file) ? path.relative(t, c.file) : c.file}:${c.line}`)))) return '';
-    return cited.length ? `cites ${cited.map((c) => `${c.file}:${c.line}`).join(', ')}, which the reviewed diff did not touch, and no test file and no counter of its own` : 'says met and names no test file, no counter of its own and no line of the reviewed diff';
+    const parts = trees.flatMap((t) => listOf(t)).filter((p) => p.id === id).flatMap((p) => p.parts), ids = [...new Set(parts.map((x) => x.id).filter(Boolean))], tests = new Set(parts.map((x) => x.test)), read = {};
+    const bad = ids.filter((x) => now[x]?.n !== 0 && !nowhere(now[x]));
+    if (bad.length) return `says met, and ${bad.map((x) => `${x} is ${say(now[x])}`).join(', ')}: "${id}: not met — report <id>"`;
+    if ((said.match(/\b[A-Z]\d+\b/g) || []).some((x) => ids.includes(x) && now[x].n === 0)) return '';
+    const shows = (c, t) => { const file = path.isAbsolute(c.file) ? path.relative(t, c.file) : c.file, lines = () => (read[t] ||= touched.of(t, ...diff)); return TEST_FILE.test(file) ? tests.has(file) || [...lines()].some((l) => l.startsWith(`${file}:`)) : lines().has(`${file}:${c.line}`); };
+    if (cited.some((c) => trees.some((t) => shows(c, t)))) return '';
+    return cited.length ? `cites ${cited.map((c) => (c.line === undefined ? c.file : `${c.file}:${c.line}`)).join(', ')}, which the reviewed diff did not touch and §D 0 does not list for ${id}, and no measured counter of its own` : 'says met and names no measured counter of its own, no test and no line of the reviewed diff';
   }
   if (!/^not/i.test(said)) return cited.length ? '' : 'says met and names no file:line and no test file';
   const ids = [...said.matchAll(/\breport\W+([0-9a-f]{8})\b/gi)].map((m) => m[1].toLowerCase()), owners = said.match(/\bS\d+[a-z]?\b/g) || [];
