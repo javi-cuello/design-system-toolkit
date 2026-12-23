@@ -7,7 +7,8 @@ import { partsOf, controlOf, boundRoleOf, unsaidSettings, HOUSE, entryOf, disabl
 import { typeOfValue, PARAGRAPH_BREAK } from './rules.mjs';
 import { openForeign, camel, placedOf, partName, swapIn, bareProp, argId, expand, swapsOf, variantDefaults, everyLayer, booleanRoles, ownLayerId, slotLayerName } from './layers.mjs';
 import { IDENT } from '../shared/prop-attr.mjs';
-import { optionName, takes, isElement } from '../shared/web-names.mjs';
+import { optionName, takes, isElement, VOID } from '../shared/web-names.mjs';
+import { htmlContent } from './html-content.mjs';
 import { JS, PHP, phpStr, HANDLERS, passable, takenFrom, mergedSwaps } from '../shared/code-names.mjs';
 import { slotPartOf, swapOf, slotParts, sampled, keyOfSwap, heldByKey, twiceWhy, unkeyedWhy } from './to-markup-insides.mjs';
 import { snippetBase } from './to-markup-write.mjs';
@@ -294,6 +295,7 @@ export function emptyShape(c, id) {
      argument is written for it (propsOf), never one renamed, which is the project's to rule (2026-12-17);
    - no-such-prop, no-such-value: what this component gives a placed one that the placed one's contract does not have
      (lackOf), at the base, a variant or inside another placed one: not passed, so it draws at its default there;
+   - content-model: the element stated for it stands, or holds a part, where HTML does not allow it (misplacedIn);
    - unread-library: a placed component no library the project reads holds, drawn closed: a mark of its name, never
      taken for an icon (it was, aria-hidden), as no icon library is declared to hold its key (no-guess row 9); its `key`
      kept, and the cause Figma's REST API gave for it said where the store records one (ORIGINS);
@@ -355,6 +357,7 @@ export function unsaidOf(c, library = {}, lang = JS, settings = HOUSE) {
   for (const el of elementsOf(c)) if (!isElement(el) && !el.includes('-')) out.push({ at: 'root', kind: 'no-element', why: `its element: audit-settings components.elements says <${el}>, which HTML does not have: correct it there` });
   const all = everyLayer(c);
   const held = library && Object.keys(library).length;
+  out.push(...misplacedIn(c, all, library));
   // (an instance inside a held placed one is that component's file's to say, never this one's)
   const insideHeld = (id) => !!held && insidePlaced(all, id, library);
   for (const [id, e] of Object.entries(all)) {
@@ -411,6 +414,34 @@ export function unsaidOf(c, library = {}, lang = JS, settings = HOUSE) {
   for (const [id, e] of Object.entries(all)) if (e && isAuto(e.typography)) auto.add(id);
   for (const v of c.variants || []) for (const [k, x] of Object.entries(v.set || {})) if (k.endsWith('.typography') && isAuto(x)) auto.add(k.slice(0, -'.typography'.length));
   for (const id of [...auto].sort()) out.push({ at: id, kind: 'line-height', why: `${partName(id)}: Figma's Auto line height, written normal, which the browser takes from the font's metrics (CSS 2.1 §10.8.1): the two need not draw one height` });
+  return out;
+}
+/* Whether HTML's index of elements lets `up` hold `el` (html-content.mjs, its conditions not read), and the parents that
+   name it. */
+let CONTENT = null;
+const contentOf = () => CONTENT || (CONTENT = htmlContent().elements);
+const plain = (xs) => xs.map((x) => x.replace(/\*$/, '').replace(/ (content|elements)$/, ''));
+const mayHold = (up, el) => { const kids = plain(contentOf()[up].children); return kids.includes(el) || plain(contentOf()[el].categories).some((k) => kids.includes(k)); };
+const namedBy = (el) => Object.keys(contentOf()).filter((up) => plain(contentOf()[up].children).includes(el)).sort();
+/* Where the element the settings state for a component stands or holds what HTML does not allow (report ab361a84; HTML
+   Standard, 4.10.7 select, 4.10.10 option, 4.9.8 tr, 4.9.9 td, their content models and contexts): said, as the file still
+   writes it. One in a role of its own (boundRoleOf) is drawn as a div, so it stands anywhere. Its children only where the
+   element names each it takes (a tr, a select): what flow or phrasing content allows is counted on the page drawn,
+   ships.mjs `content`. */
+function misplacedIn(c, all, library) {
+  const el = controlOf(c), out = [], add = (at, why) => out.push({ at, kind: 'content-model', why });
+  if (!el || boundRoleOf(el) || !contentOf()[el] || VOID.has(el)) return out;
+  const names = (xs) => xs.map((x) => `<${x}>`).join(', ');
+  if (!mayHold('body', el)) add('root', `its element: HTML allows <${el}> only in ${names(namedBy(el))}, and this file does not write one round it, so the parser drops it wherever its holder is no such element; frontend-build's to place`);
+  const kids = plain(contentOf()[el].children), closed = !['flow', 'phrasing', 'transparent'].some((k) => kids.includes(k));
+  if (closed) for (const [id, e] of Object.entries(all)) {
+    if (!e || id === 'root' || insidePlaced(all, id, library)) continue;
+    const m = e.kind === 'instance' ? placedOf(library, e) : null, said = m && controlOf(m);
+    if (said && boundRoleOf(said) && mayHold(el, said)) { add(id, `${partName(id)}: ${m.component} is an <${said}>, which <${el}> holds, and is drawn as a <div> in its role: no <${said}> of the <${el}>, which has none to choose; frontend-build's to write`); continue; }
+    if (e.parent !== 'root') continue;
+    const drawn = m ? elementsOf(m).at(-1) : e.kind === 'container' && !phrasing(c) ? 'div' : 'span';
+    if (contentOf()[drawn] && !mayHold(el, drawn)) add(id, `${partName(id)}: drawn as a <${drawn}>, which HTML does not allow in <${el}> (it holds ${kids.join(', ')}); frontend-build's to write`);
+  }
   return out;
 }
 /* Whether a layer, of `all` (everyLayer), sits inside a placed component the library holds. */

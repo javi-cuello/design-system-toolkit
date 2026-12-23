@@ -1713,6 +1713,17 @@ ok('and to-code styles that input and its placeholder by the same selectors: the
   ok('a part overridden inside a held placed component: set through that component\'s hook on the instance, which its own sheet reads at the part',
     !!sel && !d.sheet.includes(`${sel} {`) && /ds-card > \[data-part="close"\] \{\s*--ds-close-buttonb__label__color: var\(--[\w-]+, var\(--b\)\);/.test(d.sheet)
     && /ds-close-buttonb > button > \[data-part="label"\] \{[^}]*color: var\(--ds-close-buttonb__label__color, var\(--a\)\);/.test(all['close-buttonb'].sheet), JSON.stringify({ sel, parts: d.parts, sheet: d.sheet, theirs: all['close-buttonb'].sheet })); }
+// (report ab361a84: an element whose parent or children HTML does not allow, by the standard's index of elements
+// (html-content.json), was written with nothing said: a select holding divs, a tr and a td in a host of their own)
+{ const el = { Pick: 'select', Item: 'option', Row: 'tr', Cell: 'td', Press: 'button', Odd: 'tr' }, stated = (name, anatomy) => PROJECTS.recordSettings({ contract: 1, component: name, folder: name.toLowerCase(), props: {}, anatomy: { root: { kind: 'container', layout: { direction: 'row' } }, ...anatomy }, variants: [] }, { ...HOUSE, elements: el });
+  const text = { label: { kind: 'text', parent: 'root', order: 0, content: 'One' } }, place = (x) => ({ [x.toLowerCase()]: { kind: 'instance', parent: 'root', order: 0, component: x } });
+  const L = { Item: stated('Item', text), Cell: stated('Cell', text), Press: stated('Press', text), Plain: stated('Plain', text) };
+  Object.assign(L, { Pick: stated('Pick', place('Item')), Row: stated('Row', place('Cell')), Odd: stated('Odd', place('Plain')) });
+  const says = (n) => unsaidOf(L[n], L).filter((u) => u.kind === 'content-model'), at = (n) => says(n).map((u) => u.at).join(), inFile = (n) => says(n).every((u) => toReact(L[n], L[n].folder, { naming: CLASS, library: L }).includes(u.why) && toElement(L[n], L[n].folder, { naming: ELEMENT, library: L }).includes(u.why));
+  ok('a <select> placing an <option>, which the markup draws as a div in its role, is said: no option of the select', at('Pick') === 'item' && /<option>/.test(says('Pick')[0].why) && inFile('Pick'), JSON.stringify(says('Pick')));
+  ok('…a <tr> and a <td> are said to stand only in the parents the standard names, and a <tr> placing a <td> is not said of the <td>', at('Row') === 'root' && /only in <table>, <tbody>, <tfoot>, <thead>/.test(says('Row')[0].why) && at('Cell') === 'root' && /only in <tr>/.test(says('Cell')[0].why) && inFile('Row') && inFile('Cell'), JSON.stringify([says('Row'), says('Cell')]));
+  ok('…a <tr> placing a component that is no cell is said of that too', at('Odd') === 'root,plain' && /<span>/.test(says('Odd')[1].why), JSON.stringify(says('Odd')));
+  ok('…and a button, a box and an option by itself say nothing of it', ['Press', 'Plain', 'Item'].every((n) => !says(n).length), JSON.stringify(['Press', 'Plain', 'Item'].map(says))); }
 // a component the library says is an <option>: HTML allows one only in a select, datalist or optgroup, and the markup
 // never gives it one (its host, or its caller, holds it), where Chrome draws its own label and none of its children
 // (2026-12-17, a select's menu items: text 0 px wide). Drawn as its ARIA equivalent, <div role="option">, its
