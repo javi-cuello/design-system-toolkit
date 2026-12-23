@@ -256,7 +256,6 @@
     "parity:css-font-variation",
     "parity:css-fluid-type",
     "parity:css-decoration-double-dashed",
-    "parity:boolean-visibility",
     "parity:slot",
     "parity:css-has",
     "parity:css-pseudo-elements",

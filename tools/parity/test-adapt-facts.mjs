@@ -5,6 +5,7 @@
 // scrolling, isolation), each as the adapter reads it: a comparison where CSS states the same thing, said where it cannot.
 import assert from 'node:assert/strict';
 import { adapt, SPEC_KEYS } from './adapt.mjs';
+import { diff } from './diff.mjs';
 import { KINDS } from './schema.mjs';
 import { REASONS } from './spec-keys.mjs';
 
@@ -99,6 +100,15 @@ ok('an instance that clears its component\'s fill and stroke owes none of either
 // https://developers.figma.com/docs/plugins/api/TextNode/#getstyledtextsegments
 // covers parity: mixed-ranges
 ok('a text of several styles is said with how many runs it has', said(T({ textStyle: 'mixed', styledTextSegments: [{ start: 0, end: 2, fontSize: 12 }, { start: 2, end: 5, fontSize: 14 }] }), 'font-family', /2 runs/));
+
+// https://developers.figma.com/docs/plugins/api/properties/nodes-componentpropertyreferences: a boolean bound to visible; the walk leaves out a layer that is not
+// covers parity: boolean-visibility
+ok('a layer a boolean shows is measured while it is on, and a difference where the code draws it while it is off', (() => {
+  const icon = { name: 'Icon', type: 'FRAME', w: 4, h: 4, sizing: 'FIXED/FIXED' };
+  const at = (on) => adapt({ name: 'F', type: 'FRAME', w: 9, h: 9, sizing: 'FIXED/FIXED', props: { 'Show icon': on }, children: on ? [icon] : [] }, { layers: { Icon: '.icon' } }, { snapshot: SNAPSHOT, tier: 'Dark' });
+  const drawn = { Icon: { '-rendered': 'yes', width: '4px', height: '4px' } }, row = (on, m) => diff(at(on), m).map((r) => r.kind).join();
+  return row(true, drawn) === 'match,match' && row(false, drawn) === 'present' && row(false, { Icon: { '-rendered': 'no' } }) === 'absent';
+})());
 
 ok('every key the whole-design walk writes on a layer is read or says why not', ['overflowDirection', 'numberOfFixedChildren', 'reactions', 'trigger', 'actions', 'styledTextSegments', 'fontWeight', 'imageTransform', 'scalingFactor', 'filters', 'scaleMode', 'tileType', 'spacing', 'horizontalAlignment',
   'noiseType', 'noiseSize', 'density', 'clipToShape', 'lightIntensity', 'lightAngle', 'refraction', 'depth', 'dispersion', 'secondaryColor', 'startRadius', 'startOffset', 'endOffset'].every((k) => SPEC_KEYS[k] && (SPEC_KEYS[k].rule || REASONS.includes(SPEC_KEYS[k].why.because))));
