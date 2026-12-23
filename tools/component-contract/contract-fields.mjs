@@ -35,7 +35,7 @@ export function contractFieldsJson() {
   const lines = (o) => Object.entries(o).map(([k, v]) => `${JSON.stringify(k)}: ${JSON.stringify(v)}`).join(',\n');
   try {
     const fields = over(['test-contract.mjs', 'test-contract-facts.mjs']), read = over(['test-to-code.mjs', 'test-to-code-facts.mjs'], { CONTRACT_FIELDS_KNOWN: JSON.stringify(fields) });
-    return `{\n"source": "by place: fields, what derive.cjs writes over test-contract.mjs's cases; read, what css.mjs writes CSS from besides, over test-to-code.mjs's. contract-fields.mjs, never by hand",\n"fields": {\n${lines(fields)}\n},\n"read": {\n${lines(read)}\n}\n}\n`;
+    return `{\n"source": "by place: fields, what derive.cjs writes over test-contract.mjs's cases; read, what css.mjs writes CSS from besides, over test-to-code.mjs's. contract-fields.mjs, never by hand",\n"heldBy": ${JSON.stringify('tools/component-contract/test-coverage.mjs "contract-fields.json is what derive writes over its own cases"')},\n"fields": {\n${lines(fields)}\n},\n"read": {\n${lines(read)}\n}\n}\n`;
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 }
 

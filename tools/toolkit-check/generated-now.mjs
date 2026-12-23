@@ -13,7 +13,10 @@
  *   - a data file that names its source (a `source` at its head), or that a script here writes and whose head holds the
  *     release it was made from.
  * Each is compared by the generator of the tree counted: its own `--check`, a contract by deriving it again in a temp
- * folder, and a generated fixture by running the tests that read it. One nothing here can make again (its package, page
+ * folder, and a generated fixture by running the tests that read it. A data file whose source is outside the repo is
+ * equal only by a case that makes it again and compares it, named in its head (`"heldBy": "<test file> \"<case name>\""`):
+ * the test is there, names the file and holds the case, and nothing lets the case be skipped (heldWhy). bin/check runs the
+ * test, so a file that differs is red there. One nothing here can make again (its package, page
  * or typings are not in the repo, so no run compares it) is bad, and says so: unproven is not equal.
  *
  * One item per file, whatever it holds of generated blocks.
@@ -28,6 +31,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { GENERATORS } from '../../skills/figma-plugin-creator/scripts/conformance.mjs';
 import { countRoot, counting, sayCount } from '../shared/count.mjs';
+import { inCall } from '../component-contract/coverage.mjs';
 
 const SCRIPT = String.raw`[\w./-]+\.(?:mjs|cjs|js|py|sh)\b`;
 const BANNER = new RegExp(String.raw`^\s*(?://|/\*|<!--|#)\s*(?:Auto-generated|Generated|Regenerated|Written|Made)\b[^\n]*?\bby (?:the toolkit's )?(${SCRIPT})`);
@@ -44,6 +48,20 @@ export function recordsIn(file, text) {
 }
 
 const TEST = /(^|\/)test-[^/]*\.(mjs|cjs|js)$/, CODE = /\.(mjs|cjs|js)$/;
+/* Why the check a data file names does not hold it, '' where it does. `read`: a tracked file's text. Whether the case
+   compares the file with what is made again is the review's to judge; a case under an `if`, or a test that says it skips
+   the file, can pass with nothing compared. */
+// counts less (2026-12-23): a data file that names the test case which makes it again and compares it is held to its generator, where the older count called every file with an outside source unproven
+const heldWhy = (file, said, all, read) => {
+  const [, test, name] = /^(\S+) "(.+)"$/.exec(said) || [], base = path.basename(file);
+  if (!test) return `heldBy "${said}" is no <test file> "<case name>"`;
+  if (!TEST.test(test) || !all.has(test)) return `heldBy: ${test} is no tracked test`;
+  const text = read(test);
+  if (!text.includes(base)) return `heldBy: ${test} never names ${base}`;
+  if (!inCall(text, name)) return `heldBy: ${test} holds no case "${name}"`;
+  const can = text.split('\n').some((l) => (l.includes(name) && /^\s*(?:\} )?(?:else )?if \(/.test(l) && inCall(l, name)) || (/\bskip: /.test(l) && l.includes(base))) || /^[^'"`]*process\.exit\(77\)/m.test(text); // (a call, never one in a fixture's string)
+  return can ? `heldBy: the case in ${test} can be skipped, with nothing compared` : '';
+};
 export function itemsOf(root) {
   const files = execFileSync('git', ['ls-files', '-z'], { cwd: root, encoding: 'utf8' }).split('\0').filter((f) => f && fs.statSync(path.join(root, f), { throwIfNoEntry: false })?.isFile()), all = new Set(files);
   const texts = new Map(), read = (f) => { if (!texts.has(f)) texts.set(f, fs.readFileSync(path.join(root, f), 'utf8')); return texts.get(f); };
@@ -103,7 +121,8 @@ export function itemsOf(root) {
     let head; try { head = JSON.parse(read(file)); } catch { continue; }
     if (!head || typeof head !== 'object' || Array.isArray(head)) continue;
     const source = typeof head.source === 'string', release = Object.values(head).some((v) => typeof v === 'string' && /^\d+\.\d+(\.\d+)?$/.test(v));
-    if (source || (written.has(file) && release)) add(file, written.get(file) ?? null, `its source is not in the repo, so no run compares it${source ? `: ${head.source.slice(0, 80)}` : ''}`);
+    if (typeof head.heldBy === 'string') add(file, written.get(file) ?? null, heldWhy(file, head.heldBy, all, read));
+    else if (source || (written.has(file) && release)) add(file, written.get(file) ?? null, `its source is not in the repo, so no run compares it${source ? `: ${head.source.slice(0, 80)}` : ''}`);
   }
   if (!found.size) throw new Error(`no generated file found in ${root}: nothing was counted`);
   return [...found.values()];

@@ -1,5 +1,6 @@
 {
 "source": "by place: fields, what derive.cjs writes over test-contract.mjs's cases; read, what css.mjs writes CSS from besides, over test-to-code.mjs's. contract-fields.mjs, never by hand",
+"heldBy": "tools/component-contract/test-coverage.mjs \"contract-fields.json is what derive writes over its own cases\"",
 "fields": {
 "absolute": ["bottom","end","x","y"],
 "annotations": ["category","properties","text"],

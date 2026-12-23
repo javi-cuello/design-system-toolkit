@@ -108,7 +108,7 @@ export function valueSetsFrom(dts) {
 export const nodeSetsJson = (dts, version) => {
   const lines = (o) => `{\n${Object.entries(o).map(([t, x]) => `${JSON.stringify(t)}: ${JSON.stringify(x)}`).join(',\n')}\n}`;
   const { values, objects } = valueSetsFrom(dts);
-  return `{\n"typings": ${JSON.stringify(version)},\n"types": ${lines(nodeSetsFrom(dts))},\n"values": ${lines(values)},\n"objects": ${lines(objects)}\n}\n`;
+  return `{\n"typings": ${JSON.stringify(version)},\n"heldBy": ${JSON.stringify('tools/component-contract/test-offline-figma.mjs "figma-nodes.json is what the plugin typings"')},\n"types": ${lines(nodeSetsFrom(dts))},\n"values": ${lines(values)},\n"objects": ${lines(objects)}\n}\n`;
 };
 const SETS = (() => { try { return JSON.parse(fs.readFileSync(path.join(HERE, 'figma-nodes.json'), 'utf8')).types; } catch { return {}; } })();
 const SET_OF = Object.fromEntries(Object.entries(SETS).map(([t, x]) => [t, { props: new Set(x.props), methods: new Set(x.methods), readonly: new Set(x.readonly || []) }]));
