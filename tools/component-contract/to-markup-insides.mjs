@@ -17,6 +17,8 @@ export function insideOf(a, hid, mainOf, { whole = new Set(), seen = new Set(), 
   const e = a[hid], m = e && e.kind === 'instance' && mainOf(e.component, e.key);
   // (a swap's value with no key, givenOf's refusal: in the file's gap list and counted where they are kept, else thrown)
   const unkeyed = refuse || (gaps && unsaid ? (why) => { if (!gaps.includes(why)) { gaps.push(why); unsaid.push({ at: hid, kind: 'unkeyed', why }); } } : null);
+  // (a fact the contract does not record of a layer added here, which no sheet writes: in the file's gap list, by its layer)
+  const lack = gaps && unsaid ? (at, g) => { const why = `${partName(at)}: ${g.at} is not recorded by the contract (${g.why}), so its style leaves it out`; if (!gaps.includes(why)) { gaps.push(why); unsaid.push({ at: `${at}.${g.at}`, kind: g.kind, why: g.why }); } } : null;
   if (!m) return {};
   const { M, back, into } = placedAs(a, hid, m, mainOf);
   const inner = Object.fromEntries(Object.keys(a).filter((k) => k.startsWith(`${hid}/`)).map((k) => [k.slice(hid.length + 1), a[k]]));
@@ -77,7 +79,7 @@ export function insideOf(a, hid, mainOf, { whole = new Set(), seen = new Set(), 
     // (another library's component swapped in where no prop swaps it, whose layers the design records: drawn open in that
     // part's place, as this component draws one of its own; which ones, layers.mjs openForeign says: `opened`)
     else if (L.kind === 'instance' && opened.has(at)) {
-      entry.render = { node: addedOf(a, at, mainOf, { library, lang, settings, refuse: unkeyed }) };
+      entry.render = { node: addedOf(a, at, mainOf, { library, lang, settings, refuse: unkeyed, lack }) };
       // (its layers read by their own hooks under the part's, as a layer added inside the instance is: toParity's `added`)
       for (const k of Object.keys(a)) if (k.startsWith(`${at}/`)) { seen.add(k); if (added) added.add(k); }
     }
@@ -86,7 +88,7 @@ export function insideOf(a, hid, mainOf, { whole = new Set(), seen = new Set(), 
     // its data-icon, is no override of a part drawn open, which is read by its data-with: a split button's chevron in
     // an icon button's own icon)
     else if (L.kind === 'instance' && X.kind === 'instance' && !Lm && !Xm && L.component && L.component === X.component && !same(L.with, X.with) && foreignOpened(m, library).has(back[mk] || mk) && Object.keys(a).some((k) => k.startsWith(`${at}/`))) {
-      entry.render = { node: addedOf(a, at, mainOf, { library, lang, settings, refuse: unkeyed }) };
+      entry.render = { node: addedOf(a, at, mainOf, { library, lang, settings, refuse: unkeyed, lack }) };
       // (its layers read under it by the hooks it is drawn with, over the placed component's own parts there: `redrawn`)
       for (const k of Object.keys(a)) if (k.startsWith(`${at}/`)) { seen.add(k); if (added) added.add(k); if (redrawn) redrawn.add(k); }
     } else if (L.kind === 'instance' && X.kind === 'instance' && !Xm && L.component && L.component !== X.component) entry.attrs = { 'data-icon': L.component, ...swappedLook(L, inner, rel, e) };
@@ -163,7 +165,7 @@ export function insideOf(a, hid, mainOf, { whole = new Set(), seen = new Set(), 
     // (one directly under the instance goes into its root, the entry named '')
     const up = rel.includes('/') ? rel.slice(0, rel.lastIndexOf('/')) : 'root', mk = up === 'root' ? 'root' : match[up];
     if (!mk || (mk !== 'root' && !own(mk)) || ['instance', 'slot'].includes((M[mk] || {}).kind)) continue;
-    const node = addedOf(a, `${hid}/${rel}`, mainOf, { library, lang, settings, refuse: unkeyed });
+    const node = addedOf(a, `${hid}/${rel}`, mainOf, { library, lang, settings, refuse: unkeyed, lack });
     if (!node) continue;
     for (const k of Object.keys(a)) if (k === `${hid}/${rel}` || k.startsWith(`${hid}/${rel}/`)) { seen.add(k); if (added) added.add(k); }
     const key = mk === 'root' ? '' : segOf(mk), was = out[key] || {};
@@ -251,7 +253,7 @@ function swappedLook(L, inner, rel, host) {
 /* A layer added inside a placed instance (insideOf), as a tree to draw: its element, its name, its look as an inline
    style (css.mjs declarations, as its sheet would say it), its words, its own layers; a component of the library's
    its render function at its props, one it does not hold an icon's mark. */
-function addedOf(a, id, mainOf, { library, lang, settings, refuse = null }) {
+function addedOf(a, id, mainOf, { library, lang, settings, refuse = null, lack = null }) {
   const e = a[id], held = a[e.parent] || {};
   // (its parent a placed instance: that instance's layout is its main's root's, which the holder's record of it omits)
   const main = held.kind === 'instance' && !held.layout ? mainOf(held.component, held.key) : null;
@@ -267,14 +269,18 @@ function addedOf(a, id, mainOf, { library, lang, settings, refuse = null }) {
   const box = { width: up.width, height: up.height, border: borderBox(up) };
   // (a layer of its own out of the flow makes it the box that layer is placed in, as the sheet's css.mjs `anchors` does)
   const anchors = Object.keys(a).some((k) => a[k].parent === id && (a[k].position === 'absolute' || !!a[k].absolute));
-  const { decls } = declarations(open ? { ...e, kind: 'container' } : e, { holds: open || e.kind === 'container', row: !up.layout || up.layout.direction !== 'column', grid: !!(up.layout && up.layout.direction === 'grid'), box, anchors, words: e.kind === 'text' ? e.content : null }, namesFor(settings));
+  const { decls, unstated } = declarations(open ? { ...e, kind: 'container' } : e, { holds: open || e.kind === 'container', row: !up.layout || up.layout.direction !== 'column', grid: !!(up.layout && up.layout.direction === 'grid'), box, anchors, words: e.kind === 'text' ? e.content : null }, namesFor(settings));
   const style = decls.map(([k, v]) => `${k}: ${v}`).join('; ');
+  const lacks = (keep) => { if (lack && unstated) for (const g of unstated.gaps) if (keep(g)) lack(id, g); };
   if (e.kind === 'instance' && !open) {
     const m = mainOf(e.component, e.key);
+    // (its own look is its sheet's to say; its place is said here)
+    if (m) lacks((g) => /^(absolute|constraints)\b/.test(g.at));
     // (a placed component keeps its own place, as the sheet writes a placed instance's (css.mjs declarations))
     return m ? { render: m, props: givenOf(m, e.with, library, lang, settings, { keys: e.withKeys, refuse }), attrs: { ...attrs, ...(style && { style }) } } : { tag: 'span', attrs: { ...attrs, 'data-icon': e.component } };
   }
-  const kids = Object.keys(a).filter((k) => a[k].parent === id).sort((x, y) => (a[x].order ?? 0) - (a[y].order ?? 0)).map((k) => addedOf(a, k, mainOf, { library, lang, settings, refuse })).filter(Boolean);
+  lacks(() => true);
+  const kids = Object.keys(a).filter((k) => a[k].parent === id).sort((x, y) => (a[x].order ?? 0) - (a[y].order ?? 0)).map((k) => addedOf(a, k, mainOf, { library, lang, settings, refuse, lack })).filter(Boolean);
   return { tag: e.kind === 'container' || open ? 'div' : 'span', attrs: { ...attrs, ...(style && { style }), ...(e.kind === 'graphic' && { 'aria-hidden': 'true' }) }, text: e.kind === 'text' && typeof e.content === 'string' && !/^\{.*\}$/.test(e.content) ? e.content : undefined, kids };
 }
 

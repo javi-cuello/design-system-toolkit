@@ -596,6 +596,11 @@ const alert = { component: 'Alert', props: { tone: { type: 'enum', values: ['inf
   const tinted = { ...b, 'cell/slot': { ...b['cell/slot'], modes: { 'tile-tone': 'blue-bold' } } };
   const tn = ((insideOf(tinted, 'cell', mainOf, { opened }).slot || {}).render || {}).node;
   ok('…and carries the variable modes the design sets on it, each as the token build\'s attribute', !!tn && tn.attrs['data-tile-tone'] === 'blue-bold', JSON.stringify(tn && tn.attrs));
+  // (toolkit-standard §D 15: what the contract does not record of such a layer is in no sheet, so the markup says it)
+  const far = { ...b, 'cell/slot/glyph': { ...b['cell/slot/glyph'], position: 'absolute', absolute: { x: 3, y: 2 }, constraints: { horizontal: 'max', vertical: 'min' } } };
+  const fg = [], fu = [], fn = [0, 1].map(() => ((insideOf(far, 'cell', mainOf, { opened, gaps: fg, unsaid: fu }).slot || {}).render || {}).node)[0];
+  ok('…a layer in it pinned to an end the contract does not record is given no inset there, and said once in the file\'s gaps',
+    !!fn && !/inset-inline/.test(fn.kids[0].attrs.style) && /inset-block-start: 0\.125rem/.test(fn.kids[0].attrs.style) && fg.length === 1 && fu.length === 1 && fu[0].at === 'cell/slot/glyph.absolute.end' && fu[0].kind === 'not-recorded', JSON.stringify([fn && fn.kids, fg, fu]));
   // (2026-11-28, a checkbox group's row: a part of the placed component the design puts in another mode carries it over
   // the part's own; one at the part's own modes carries nothing)
   const box = { component: 'Box', props: {}, anatomy: { root: { kind: 'container' }, row: { kind: 'container', parent: 'root', order: 0, modes: { ai: 'no-ai' } } }, variants: [] };
