@@ -9,7 +9,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { libraryOf } from '../parity/project.mjs';
-const req = createRequire(import.meta.url);
+const req = createRequire(import.meta.url), ROOT = path.resolve(import.meta.dirname, '..', '..');
 
 /* Why a text is no file key, one sentence, or null: an address, a branch's path or a stray space reaches the same file as
    the key in it, and equals no key the registry lists, so every comparison below would let it by. */
@@ -73,16 +73,26 @@ export function screensWriteRefusal(key, { notScreens, unread } = registeredFile
   return keyRefusal(key) || (notScreens.has(key) ? `${key} is registered as a library or a docs file, not as a screens file: the screens repair never writes there` : registeredRefusal(key, { unread }));
 }
 
+/* Why code sent as a read is not one, by what it calls, or null. Loaded where it is asked: a parser and Figma's typings. */
+function readRefusal(code) {
+  if (typeof code !== 'string' || !code.trim()) return 'refused: a read is judged by its code, and none was handed over';
+  let may;
+  try { const { unasked, api } = req('../toolkit-check/figma-writes.mjs'); may = unasked(code, '', api(ROOT)); } catch (e) { return `refused: this read's code could not be judged, so it may write: ${String(e.message).split('\n')[0]}`; }
+  return may.length ? `refused: sent as a read, and its code may write: ${may.slice(0, 3).map((w) => `${w.what} (line ${w.line})`).join(', ')}${may.length > 3 ? ` and ${may.length - 3} more` : ''}. Send it as a write, or say in words what it leaves there and clears (leaves: '<what>')` : null;
+}
+
 /* Why a call is not sent into the file `key`, one line starting "refused", or null: asked of every call by the bridge's
    service (figma-audit/server.mjs exec) and the cloud (cloud-draw.mjs cloudExec), whatever gate its caller asked before.
    `does`: 'reads', nothing in the file is changed but what the run itself puts there and clears (a temporary page, a
    claim, its kept parts, an import), or 'writes', anything else. A write into a file a project registers needs `asked`:
-   in words, who asked for that write. No default: a call that says neither is refused, never taken as a read. The word is
-   the caller's own, so a write sent as a read passes here; and a branch of a library is not known to be one
-   (targetFileRefusal asks Figma that, before a drawing). `facts` is read for a write alone, so a read costs nothing. */
-export function sendRefusal(key, { does, asked = null, facts = registeredFiles } = {}) {
+   in words, who asked for that write. No default: a call that says neither is refused, never taken as a read.
+   A read is judged by its `code` (toolkit-check/figma-writes.mjs unasked, by the plugin typings): a call or a property set
+   that may write is refused, one that cannot be told included, unless the caller says in words what it leaves there and
+   clears (`leaves`). Those words are the caller's own, so a write sent with them passes here; and a branch of a library is
+   not known to be one (targetFileRefusal asks Figma that, before a drawing). `facts` is read for a write alone. */
+export function sendRefusal(key, { does, asked = null, code = null, leaves = null, facts = registeredFiles } = {}) {
   if (does !== 'reads' && does !== 'writes') return "refused: a call into Figma says what it does there, does: 'reads' or 'writes', and this one does not (a dashboard page open since before that was asked: reload it)";
-  if (does === 'reads') return null;
+  if (does === 'reads') return typeof leaves === 'string' && leaves.trim() ? null : readRefusal(code);
   if (!key) return 'refused: a write names no file, so nothing says whose it is: name the file';
   const bad = keyRefusal(key);
   if (bad) return `refused: ${bad}`;

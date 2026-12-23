@@ -32,7 +32,7 @@ function fake({ delay = 600 } = {}) {
       if (req.url === '/checkout') return res.end(JSON.stringify({ root: ROOT, data: null }));
       if (req.url !== '/exec') { res.statusCode = 404; return res.end('{}'); }
       const j = JSON.parse(body);
-      s.now++; s.most = Math.max(s.most, s.now); s.execs.push({ code: j.code, at: Date.now(), does: j.does, asked: j.asked });
+      s.now++; s.most = Math.max(s.most, s.now); s.execs.push({ code: j.code, at: Date.now(), does: j.does, asked: j.asked, leaves: j.leaves });
       await wait(j.timeout <= 10000 ? 50 : delay);
       s.now--;
       res.end(JSON.stringify({ ok: true, result: { success: true, result: j.code } }));
@@ -49,8 +49,8 @@ try {
     const both = await Promise.all([figmaExec(svc, 'FILE-A', 'one', 20000, { lockDir, say: () => {} }), figmaExec(svc, 'FILE-A', 'two', 20000, { lockDir, say: () => {} })]);
     ok('two calls to one file from one process run one after the other', f.most === 1 && both.join() === 'one,two', `most in flight ${f.most}`);
     // what a call says it does, and who asked for a write, reach the service as the caller gave them (draw-target.mjs sendRefusal)
-    await figmaExec(svc, 'FILE-A', 'says', 5000, { lockDir, say: () => {}, does: 'writes', asked: 'the person' });
-    ok('what a call does is sent as its caller said, and nothing is said for one that did not', f.execs.at(-1).does === 'writes' && f.execs.at(-1).asked === 'the person' && f.execs[0].does === undefined && f.execs[0].asked === undefined, JSON.stringify(f.execs));
+    await figmaExec(svc, 'FILE-A', 'says', 5000, { lockDir, say: () => {}, does: 'writes', asked: 'the person', leaves: 'a page' });
+    ok('what a call does is sent as its caller said, and nothing is said for one that did not', f.execs.at(-1).does === 'writes' && f.execs.at(-1).asked === 'the person' && f.execs.at(-1).leaves === 'a page' && f.execs[0].does === undefined && f.execs[0].asked === undefined, JSON.stringify(f.execs));
     f.most = 0;
     await Promise.all([figmaExec(svc, 'FILE-A', 'three', 20000, { lockDir, say: () => {} }), figmaExec(svc, 'FILE-B', 'four', 20000, { lockDir, say: () => {} })]);
     ok('calls to two files run side by side', f.most === 2, `most in flight ${f.most}`);

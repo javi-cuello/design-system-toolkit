@@ -1038,7 +1038,7 @@ async function bridge(name, flag) {
   if (process.argv.includes('--cloud')) {
     const { cloudExec, stream } = await import('../component-contract/cloud-draw.mjs');
     const st = stream(), ex = cloudExec(fileKey, token, { run: st.turn });
-    run = (code, timeout) => ex(code, timeout, { does: 'reads' });
+    run = (code, timeout) => ex(code, timeout, { does: 'reads', leaves: 'the run\'s claim, its temporary page and its kept parts, cleared when it ends' });
     // (its parts kept in the file as the calls ran, the code a call needs past one call's cap: cleared as it lets the
     // file go, under its claim, so a library it does not draw in keeps none of them, cloud-draw's keepsIn; a claim
     // refused clears nothing of the run holding the file)
@@ -1059,7 +1059,7 @@ async function bridge(name, flag) {
     // (a part took up to 132 s in the cloud, 2026-11-25: ten minutes a call)
     // (allowed past the bridge's budget, services.mjs LONG_MS: each part stops itself at BUDGET's 120 s of walks, then
     // writes its holder, and the plan and token calls read the whole file)
-    run = (code, timeout) => figmaExec(svc, fileKey, code, timeout, { long: 'a snapshot part stops itself at its 120 s BUDGET of walks, then writes its holder; the plan and the tokens read the whole file', does: 'reads' });
+    run = (code, timeout) => figmaExec(svc, fileKey, code, timeout, { long: 'a snapshot part stops itself at its 120 s BUDGET of walks, then writes its holder; the plan and the tokens read the whole file', does: 'reads', leaves: 'the run\'s claim, its temporary page and its kept parts, cleared when it ends' });
   }
   const exec = async (code, what, timeout = 600000) => { const t = Date.now(); const r = await run(code, timeout); console.error(`${what}: ${Math.round((Date.now() - t) / 1000)} s`); return r; };
   let release = async () => {};
@@ -1123,7 +1123,7 @@ async function screensBridge(project, flag, fileKey, cloud = false) {
     let runner;
     // (what it keeps in the screens file, the project's own, cleared when the run ends: screensCloudRun's forget, §D 29)
     try { runner = await cloudRunner(where.repo, fileKey, { libKey: libraryKey(contract.entries(project.files.library)).key || null, into: fileKey }); } catch (e) { console.error(`${project.name}: ${e.message}`); process.exit(2); }
-    const exec = async (code, what) => { const t = Date.now(); const r = await runner(code, 600000, { does: 'reads' }); console.error(`${what}: ${Math.round((Date.now() - t) / 1000)} s`); return r; };
+    const exec = async (code, what) => { const t = Date.now(); const r = await runner(code, 600000, { does: 'reads', leaves: 'the run\'s claim, its temporary page and its kept parts, cleared when it ends' }); console.error(`${what}: ${Math.round((Date.now() - t) / 1000)} s`); return r; };
     let payload;
     try { payload = await screensCloudRun(exec, { settings, check, route }); } catch (e) { console.error(`${project.name}: ${e.message}`); process.exit(1); }
     return delivered(project, target, flag, payload, began);
@@ -1140,7 +1140,7 @@ async function screensBridge(project, flag, fileKey, cloud = false) {
     }));
   } catch (e) { console.error(`${project.name}: ${e.message}`); process.exit(2); }
   // (the screens read is one call, allowed past the bridge's budget, services.mjs LONG_MS: screensRun)
-  const exec = async (code, what, timeout) => { const t = Date.now(); const r = await figmaExec(svc, fileKey, code, timeout, { long: 'the screens snapshot reads every frame in one call (screensRun)', does: 'reads' }); console.error(`${what}: ${Math.round((Date.now() - t) / 1000)} s`); return r; };
+  const exec = async (code, what, timeout) => { const t = Date.now(); const r = await figmaExec(svc, fileKey, code, timeout, { long: 'the screens snapshot reads every frame in one call (screensRun)', does: 'reads', leaves: 'the run\'s claim, its temporary page and its kept parts, cleared when it ends' }); console.error(`${what}: ${Math.round((Date.now() - t) / 1000)} s`); return r; };
   let payload;
   try {
     payload = await screensRun(exec, { settings, check, route });

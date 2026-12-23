@@ -59,7 +59,7 @@ function sameFile(file) { return file ? [`if (figma.fileKey && figma.fileKey !==
 /* A bridge call that ends the run where a screen could not be put back, its rows kept beside the state file. */
 /* What a run says of its calls, which the bridge and the cloud ask of each (draw-target.mjs sendRefusal): a dry run reads,
    and a write is the one the person gave its go for (--approved), so the project's own screens file takes it. */
-const saysOf = (write) => (write ? { does: 'writes', asked: "the person's go on the dry run" } : { does: 'reads' });
+const saysOf = (write) => (write ? { does: 'writes', asked: "the person's go on the dry run" } : { does: 'reads', leaves: 'nothing: a dry run plans its writes and makes none' });
 const stopping = (run, state, what) => async (...a) => {
   const r = await run(...a);
   if (r && r.stopped) { fs.writeFileSync(state + '.stopped.json', JSON.stringify(r, null, 1)); throw new Error(`${what} stopped: ${r.stopped} (its rows: ${state}.stopped.json)`); }

@@ -6033,7 +6033,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   // (what each call says it does, asked again where it passes, draw-target.mjs sendRefusal: every one here reads but the
   // drawing; that one is asked for in a registered file only where the gates above let it: the editor's confirmed update
   // of the library, and a screen the person had drawn in place)
-  const exec = sent({ does: 'reads' }), draws = sent({ does: 'writes', asked: target && into === libraryOf(label).libKey && process.env.TOOLKIT_LIBRARY_UPDATE === 'contract-editor' ? "the contract editor's confirmed update" : screenAt && inPlaceAsked ? 'the screen drawn in place, --in-place' : null });
+  const exec = sent({ does: 'reads', leaves: 'what a lookup imports and a reading keeps, cleared when the run ends' }), draws = sent({ does: 'writes', asked: target && into === libraryOf(label).libKey && process.env.TOOLKIT_LIBRARY_UPDATE === 'contract-editor' ? "the contract editor's confirmed update" : screenAt && inPlaceAsked ? 'the screen drawn in place, --in-place' : null });
   // the library the drawing takes its components, styles and variables from, as every tool chooses it (libraryOf)
   const settings = drawSettings(libraryOf(label)); if (sourceLib) settings.libKey = sourceLib; const { libKey } = settings;
   // (a run that would keep its parts in a project's own registered file, through the cloud or a lend, runs only under a

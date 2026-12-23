@@ -32,6 +32,9 @@ import { fileURLToPath } from 'node:url';
 import { houseExempt, publishedKeys, libraryToken, screensPrelude } from '../../../tools/shared/screens-session.mjs';
 import * as OVERRIDES from '../../../tools/shared/overrides.mjs';
 
+/* What its calls say they leave in the file (draw-target.mjs sendRefusal): the code alone does not show that what it sets is its own. */
+const SCANS = 'nothing: a scan sets only what it builds in memory';
+
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 
 // (`source`, screens.js and the prelude read once by a run of many calls, so a file edited mid-run never mixes versions)
@@ -88,7 +91,7 @@ export function mergeParts(parts) {
 export async function auditBatches({ svc, fileKey, state, exempt = houseExempt(), sources = null, go = false, screens = null, exec, say = (m) => console.error(m) }) {
   const { figmaBatches, figmaExec } = await import('../../../tools/figma-audit/services.mjs');
   const run = exec || figmaExec, source = auditSource();
-  const listed = await run(svc, fileKey, listScript({ exempt, source }), 60000, { does: 'reads' });
+  const listed = await run(svc, fileKey, listScript({ exempt, source }), 60000, { does: 'reads', leaves: SCANS });
   const ids = screens ? listed.filter((id) => screens.includes(id)) : listed;
   // (the parts kept beside the state once all are in, until the libraries call is done: figmaBatches removes its own
   // state at its end, and a failed last call would otherwise judge every screen again)
@@ -98,12 +101,12 @@ export async function auditBatches({ svc, fileKey, state, exempt = houseExempt()
   if (!parts) {
     // (a part whose clone check stops the run stops it there, as one call over the file would)
     const stopping = async (...a) => { const r = await run(...a); if (r && r.overrides && r.overrides.stopped) throw Object.assign(new Error(r.overrides.stopped), { stopped: r }); return r; };
-    try { parts = await figmaBatches(svc, fileKey, { items: ids, size: 1, state, per: 100000, does: 'reads', exec: stopping, say, code: (batch) => sessionScript({ exempt, sources, go, only: batch, source }) }); }
+    try { parts = await figmaBatches(svc, fileKey, { items: ids, size: 1, state, per: 100000, does: 'reads', leaves: SCANS, exec: stopping, say, code: (batch) => sessionScript({ exempt, sources, go, only: batch, source }) }); }
     catch (e) { const st = e.cause && e.cause.stopped; if (!st) throw e; let done = []; try { done = JSON.parse(fs.readFileSync(state, 'utf8')).results || []; } catch { done = []; } return mergeParts([...done, st]); }
     fs.writeFileSync(kept, JSON.stringify({ sig, parts }));
   }
   const merged = mergeParts(parts);
-  const lib = await run(svc, fileKey, librariesScript({ exempt, sources, foreign: merged.foreign, source }), 100000, { does: 'reads' });
+  const lib = await run(svc, fileKey, librariesScript({ exempt, sources, foreign: merged.foreign, source }), 100000, { does: 'reads', leaves: SCANS });
   if (lib.entry) merged.audited.push(lib.entry);
   merged.libraries = lib.libraries;
   // (nothing read is said, or a file of screens with one component page looks clean)

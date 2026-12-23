@@ -286,23 +286,23 @@ async function inTurn(fileKey, what, { lockDir, say }, run) {
     if (turns.get(key) === tail) turns.delete(key);
   }
 }
-export async function figmaExec(svc, fileKey, code, timeout = 30000, { within = REJOIN_MS, every = 1000, say = (m) => console.error(m), sleep = (ms) => new Promise((ok) => setTimeout(ok, ms)), now = Date.now, long = null, who = caller(), lockDir = null, does, asked } = {}) {
+export async function figmaExec(svc, fileKey, code, timeout = 30000, { within = REJOIN_MS, every = 1000, say = (m) => console.error(m), sleep = (ms) => new Promise((ok) => setTimeout(ok, ms)), now = Date.now, long = null, who = caller(), lockDir = null, does, asked, leaves } = {}) {
   if (timeout > LONG_MS && !long) throw new Error(`${who}: a Figma call allowed ${Math.round(timeout / 1000)} s is over the ${LONG_MS / 1000} s budget (services.mjs LONG_MS), and refused before it was sent: Figma runs it on its main thread and drops the plugin when it freezes for minutes. Split it into calls under the budget (services.mjs figmaBatches), or pass { long: '<why>' } where one call must run long`);
   const run = async () => {
     const t0 = now();
-    try { return await exec1(svc, fileKey, code, timeout, { within, every, say, sleep, now, does, asked }); } finally {
+    try { return await exec1(svc, fileKey, code, timeout, { within, every, say, sleep, now, does, asked, leaves }); } finally {
       const ms = now() - t0;
       if (ms > LONG_MS) say(`${who}: a Figma call to ${fileKey || 'the open file'} ran ${Math.round(ms / 1000)} s, over the ${LONG_MS / 1000} s budget${long ? ` (allowed long: ${long})` : ''}`);
     }
   };
   return timeout <= PING_MS ? run() : inTurn(fileKey, who, { lockDir, say }, run);
 }
-async function exec1(svc, fileKey, code, timeout, { within, every, say, sleep, now, does, asked }) {
+async function exec1(svc, fileKey, code, timeout, { within, every, say, sleep, now, does, asked, leaves }) {
   const k = `${svc.port}\0${fileKey || ''}`;
   let j, joined = false;
   try {
     for (const end = now() + (away.has(k) ? 0 : within); ;) {
-      try { j = await call(svc, '/exec', { code, fileKey, timeout, does, asked }); away.delete(k); break; } catch (e) {
+      try { j = await call(svc, '/exec', { code, fileKey, timeout, does, asked, leaves }); away.delete(k); break; } catch (e) {
         // (a service not answering is waited for whether or not a file is named; a file not open only when one is)
         const before = /ECONNREFUSED/.test(e.message) || e.code === 'ECONNREFUSED' || (fileKey && /^wrong_file_not_open/.test(e.message));
         if (!before || now() >= end) { if (before) away.add(k); throw e; }
@@ -328,7 +328,7 @@ async function exec1(svc, fileKey, code, timeout, { within, every, say, sleep, n
    the same command (a call cut off mid-run may have landed its writes: the batch is run again on resume, so its code
    must be safe to run twice). The state file is removed once every batch is done; one written for another list of items,
    another file or other code is set aside, said, and the job starts at its first batch; one that cannot be read is
-   refused, said, with nothing run. `does` and `asked` go with each batch's call (figmaExec). → every batch's result, in order. */
+   refused, said, with nothing run. `does`, `asked` and `leaves` go with each batch's call (figmaExec). → every batch's result, in order. */
 export async function figmaBatches(svc, fileKey, { items, size, code, state, per = 60000, fresh = null, say = (m) => console.error(m), exec = figmaExec, ...opts }) {
   if (!Array.isArray(items) || !(size > 0) || typeof code !== 'function' || !state) throw new Error('figmaBatches: items, size, code(batch) and a state file are required');
   if (per > LONG_MS) throw new Error(`figmaBatches: a batch allowed ${Math.round(per / 1000)} s is over the ${LONG_MS / 1000} s budget: make the batches smaller`);

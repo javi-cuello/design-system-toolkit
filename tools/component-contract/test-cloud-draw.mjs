@@ -215,6 +215,9 @@ ok('the parts join back into the code', parts(a).join('') === a && parts(b).join
     let turns = 0;
     const CLOUD = 'cloud-draw.mjs', file = fakeFile();
     const door = async (key, say) => { turns = 0; try { return await doorExec(key, 't', { keep: false, run: async (calls) => { turns++; return { server: 'connected', uses: calls.map((c) => ({ fileKey: key, code: c.code })), sent: [], results: await Promise.all(calls.map((c) => inFile(file, c.code))), cost: 0 }; } })('return 7;', 60000, say); } catch (e) { return e.message; } };
+    { let sent = 0; const plant = (say) => doorExec('PRODLIB', 't', { keep: false, run: async () => { sent++; throw new Error('sent'); }, tries: 1 })("figma.currentPage.name = 'x'; return 7;", 60000, say).catch((e) => e.message);
+      const no = await plant({ does: 'reads' }), none = sent; ok(`${CLOUD}: a write sent as a read is refused by what its code calls, no turn made`, /^refused: .*may write: figma\.currentPage\.name set/.test(no) && none === 0, no);
+      await plant({ does: 'reads', leaves: 'the test' }); ok('…and is sent where the caller says what it leaves there and clears', sent > 0); }
     const unsaid = await door('SCRATCH'), held = await door('PRODLIB', { does: 'writes' }), heldTurns = turns;
     ok(`${CLOUD}: a call that does not say whether it reads or writes is refused, no turn made`, /^refused: .*does: 'reads' or 'writes'/.test(unsaid), unsaid);
     ok(`${CLOUD}: a write into a file a project registers is refused, no turn made`, /^refused: PRODLIB is a file a project registers/.test(held) && heldTurns === 0, held);

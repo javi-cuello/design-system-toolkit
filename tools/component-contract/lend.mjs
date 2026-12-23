@@ -113,7 +113,7 @@ export async function lend(want, { at, exec, cloud, since = 0, now = Date.now(),
   const ask = want.filter((x) => !have[x.key]);
   let fresh = {}, missing = [];
   if (ask.length) {
-    try { fresh = (await cloud(lendCode(ask), 180000, { does: 'reads' })) || {}; } catch (e) { said.push(`the cloud did not answer: ${String(e.message).split('\n')[0]}; those imported here`); }
+    try { fresh = (await cloud(lendCode(ask), 180000, { does: 'reads', leaves: 'the parts it lends, imported' })) || {}; } catch (e) { said.push(`the cloud did not answer: ${String(e.message).split('\n')[0]}; those imported here`); }
     missing = Object.keys(fresh);
     for (let i = 0; missing.length && i < tries; i++) {
       if (i) await sleep(wait);
@@ -137,7 +137,7 @@ export async function namesOf(keys, { at, cloud, now = Date.now() }) {
   const ask = keys.filter((k) => !(k in names));
   if (ask.length) {
     let got = {};
-    try { got = (await cloud(nameCode(ask), 120000, { does: 'reads' })) || {}; } catch { /* the walk names them itself, as before */ }
+    try { got = (await cloud(nameCode(ask), 120000, { does: 'reads', leaves: 'what it imports to name' })) || {}; } catch { /* the walk names them itself, as before */ }
     for (const k of ask) if (k in got) { names[k] = got[k]; if (typeof got[k] === 'string') kept[k] = { name: got[k], at: now }; else delete kept[k]; }
     for (const [k, x] of Object.entries(kept)) if (!x || now - (x.at || 0) >= NAMES_MS) delete kept[k];
     writeJson(at, kept);

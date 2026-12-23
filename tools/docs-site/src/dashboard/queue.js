@@ -3,7 +3,7 @@
 import { cssEsc, esc, fmtDate, scrollMotion, sentence } from './format.js';
 import { fillPrompt } from './prompt.js';
 import { DASH, ctx } from './context.js';
-import { api, askClaude, bridge, claudeReady } from './api.js';
+import { SCANS, api, askClaude, bridge, claudeReady } from './api.js';
 import { pullRecord, store } from './record.js';
 import { contextRules, loadContext, ownerChipLabel as ownerLabel } from './owners.js';
 import { BREAKING, LANDS, isBreaking, ownerKey, componentOf, openNodeOf, placeOf, slugOf } from './labels.js';
@@ -1504,7 +1504,7 @@ const OWNER_CHECK = {
     if (!audit) throw new Error("The components audit script could not be loaded from the service.");
     const scan = await bridge.exec("const TARGETS = " + JSON.stringify(targets) + ";\n" +
                                    "const SCALES = " + JSON.stringify(rulesV.optionOrder) + ";\n" +
-                                   "const TOKENS = " + JSON.stringify(rulesV.tokens) + ";\n" + audit, { does: "reads" }, gatherTimeout(stageById(stages, "components")), line);
+                                   "const TOKENS = " + JSON.stringify(rulesV.tokens) + ";\n" + audit, { does: "reads", leaves: SCANS }, gatherTimeout(stageById(stages, "components")), line);
     if (!scan || !scan.audited) throw new Error("The components audit ran in Figma but returned nothing to compare against.");
     if (scan.fileKey && ctx.libKey && scan.fileKey !== ctx.libKey)
       throw new Error("Figma answered from a different file than this library, so its result cannot clear these rows.");
@@ -1513,7 +1513,7 @@ const OWNER_CHECK = {
   "figma-foundations-audit": async (targets, rulesV, line) => {
     const { foundations, stages } = await api.scripts();
     if (!foundations) throw new Error("The foundations audit script could not be loaded from the service.");
-    const out = await bridge.exec("const TOKENS = " + JSON.stringify(rulesV.tokens) + ";\n" + foundations, { does: "reads" }, gatherTimeout(stageById(stages, "foundations")), line);
+    const out = await bridge.exec("const TOKENS = " + JSON.stringify(rulesV.tokens) + ";\n" + foundations, { does: "reads", leaves: SCANS }, gatherTimeout(stageById(stages, "foundations")), line);
     if (!out || !out.audited) throw new Error("The foundations audit ran in Figma but returned nothing to compare against.");
     if (out.fileKey && ctx.libKey && out.fileKey !== ctx.libKey)
       throw new Error("Figma answered from a different file than this library, so its result cannot clear these rows.");
@@ -1527,7 +1527,7 @@ const OWNER_CHECK = {
     const { snapshot, stages } = await api.scripts();
     if (!snapshot) throw new Error("The service has no snapshot plugin to read the library with.");
     const T = rulesV.tokens || {};
-    const live = await bridge.exec("const PAGES = " + JSON.stringify(T.componentPages || "") + ";\nconst SECTION = " + JSON.stringify(T.sectionHeader || "") + ";\nconst EXCLUDE = " + JSON.stringify(T.excludeSections || []) + ";\n" + snapshot, { does: "reads" }, gatherTimeout(stageById(stages, "validator")), line);
+    const live = await bridge.exec("const PAGES = " + JSON.stringify(T.componentPages || "") + ";\nconst SECTION = " + JSON.stringify(T.sectionHeader || "") + ";\nconst EXCLUDE = " + JSON.stringify(T.excludeSections || []) + ";\n" + snapshot, { does: "reads", leaves: SCANS }, gatherTimeout(stageById(stages, "validator")), line);
     if (!live || !Array.isArray(live.components)) throw new Error("The bridge answered, but not with the library's components.");
     if (live.fileKey && ctx.libKey && live.fileKey !== ctx.libKey)
       throw new Error("Figma answered from a different file than this library, so its result cannot clear these rows.");
@@ -1543,12 +1543,12 @@ const OWNER_CHECK = {
     const wait = gatherTimeout(stageById(stages, "links"));
     if (!links) throw new Error("The variable audit script could not be loaded from the service.");
     if (!source) throw new Error("This project records no source library, so the variable audit cannot resolve its keys.");
-    const k = await api.exec("const MODE = \"keys\";\n" + links, { does: "reads" }, wait, source, line);
+    const k = await api.exec("const MODE = \"keys\";\n" + links, { does: "reads", leaves: SCANS }, wait, source, line);
     // The source is shut: unchecked, not cleared — and which file it is matters.
     if (!k.ok) throw Object.assign(new Error("The source library isn\u2019t open in Figma, so its keys could not be read."), { code: "no_plugin" });
     const keys = k.result && k.result.result !== undefined ? k.result.result : k.result;
     if (!keys || !keys.variables) throw new Error("The source library returned no variables, so nothing can be resolved against it.");
-    const listed = await bridge.exec("const MODE = \"sets\";\nconst TOKENS = " + JSON.stringify(rulesV.tokens) + ";\n" + links, { does: "reads" }, wait, line);
+    const listed = await bridge.exec("const MODE = \"sets\";\nconst TOKENS = " + JSON.stringify(rulesV.tokens) + ";\n" + links, { does: "reads", leaves: SCANS }, wait, line);
     if (!listed || !listed.sets) throw new Error("The library returned no variable sets to scan.");
     const want = new Set(targets.map((t) => t.toLowerCase()));
     const scope = listed.sets.filter((e) => want.has(String(e.name).toLowerCase())).map((e) => e.id);
@@ -1559,7 +1559,7 @@ const OWNER_CHECK = {
     const out = await bridge.exec("const MODE = \"scan\";\n" +
       "const KEYS = " + JSON.stringify({ variables: keys.variables, styles: keys.styles, published: listed.published || { variables: [], styles: [] } }) + ";\n" +
       "const SCOPE = " + JSON.stringify(scope) + ";\n" +
-      "const TOKENS = " + JSON.stringify(rulesV.tokens) + ";\n" + links, { does: "reads" }, wait, line);
+      "const TOKENS = " + JSON.stringify(rulesV.tokens) + ";\n" + links, { does: "reads", leaves: SCANS }, wait, line);
     if (!out || !out.audited) throw new Error("The variable audit ran in Figma but returned nothing to compare against.");
     return candidatesBySet(out.audited);
   },
@@ -1580,7 +1580,7 @@ async function descriptionFaults(rules, line) {
                    headerName: null, headerBodyLayer: null, headings: [], requiredHeadings: [], forbiddenChars: [], compactTierExtra: [] };
   const body = descriptions.replace(/const CONFIG = \{[\s\S]*?\n\};/, () => "const CONFIG = " + JSON.stringify(config) + ";");
   if (body === descriptions) throw new Error("figma-component-descriptions' verify.js no longer opens with its CONFIG, so it cannot be set for this library.");
-  const v = await bridge.exec(body, { does: "reads" }, gatherTimeout(stageById(stages, "components")), line);
+  const v = await bridge.exec(body, { does: "reads", leaves: SCANS }, gatherTimeout(stageById(stages, "components")), line);
   if (!v || typeof v.ok !== "number") throw new Error("figma-component-descriptions' verify.js ran in Figma but returned nothing to compare against.");
   const by = {};
   const add = (name, text) => (by[name] = by[name] || []).push(text);

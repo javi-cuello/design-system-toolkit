@@ -342,11 +342,11 @@ code is the whole attack. So every route checks `Origin` against this service's
 own, with `/health` the one exception, because the plugin probes it from its own
 sandbox origin before opening the socket.
 
-**Every call says whether it reads or writes, and a write into a library is refused unless it was asked for.** `does` is `'reads'` (nothing in the file changes but what the run itself puts there and clears) or `'writes'`; a call with neither is refused, and one naming no file is asked about the file it would reach. A write into a file a project registers also needs `asked`, who asked for it, in words: the dashboard's fix a person runs, the contract editor's confirmed update, a screen drawn in place, an approved screens repair. The question has one owner, `draw-target.mjs` `sendRefusal`, and the cloud (`cloud-draw.mjs` `cloudExec`) asks it too. The word is the caller's: a write sent as a read is not caught here.
+**Every call says whether it reads or writes, and a write into a library is refused unless it was asked for.** `does` is `'reads'` (nothing in the file changes but what the run itself puts there and clears) or `'writes'`; a call with neither is refused, and one naming no file is asked about the file it would reach. A write into a file a project registers also needs `asked`, who asked for it, in words: the dashboard's fix a person runs, the contract editor's confirmed update, a screen drawn in place, an approved screens repair. The question has one owner, `draw-target.mjs` `sendRefusal`, and the cloud (`cloud-draw.mjs` `cloudExec`) asks it too. A read is judged by what its code calls, held to the plugin typings: one that may write, or cannot be told, is refused unless the caller says in words what it leaves there and clears (`leaves`). Those words are the caller's: a write sent with them is not caught here.
 
 **A session can use the same bridge.** When the figma-console MCP reports no files
 connected, the project's service may still hold them: `GET /status` lists them, and
-`POST /exec` with `{ code, fileKey, timeout, does: 'reads' }` and the header
+`POST /exec` with `{ code, fileKey, timeout, does: 'reads' }` (and `leaves`, where the code can write) and the header
 `origin: http://localhost:<port>` runs the code in the file named; the value comes
 back at `result.result`. A project's dashboard runs on demand and may sit off its own port: find it by its folder (`services.mjs`, `ensureServiceFor`), never by the project block's `port`.
 `bin/audit` (`audit-session.mjs`) is that path for an audit with no API key, the stages the list gives a session, through

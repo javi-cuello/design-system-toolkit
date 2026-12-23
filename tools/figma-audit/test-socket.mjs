@@ -107,6 +107,9 @@ try {
   refusedBy(`${SERVER}: a write naming no file is refused where the one open is registered`, await door(library, "return 'd3'", null, { does: "writes" }), "return 'd3'", /REALLIB is a file a project registers/);
   ok("the same write goes through where the person asked for it, named or not", (await door(library, "return 'd4'", "REALLIB", { does: "writes", asked: "the test" })).ok && (await door(library, "return 'd5'", null, { does: "writes", asked: "the test" })).ok && ran(library, "'d4'") && ran(library, "'d5'"));
   ok("a read goes through", (await door(library, "return 'd6'", "REALLIB", { does: "reads" })).ok && ran(library, "'d6'"));
+  const planted = "figma.currentPage.name = 'd7'";
+  refusedBy(`${SERVER}: a write sent as a read is refused by what its code calls, never sent`, await door(library, planted, "REALLIB", { does: "reads" }), planted, /its code may write: figma\.currentPage\.name set/);
+  ok("…and goes through where the caller says what it leaves there and clears", (await door(library, `${planted}; 'd8'`, "REALLIB", { does: "reads", leaves: "the test's name" })).ok);
   library.s.destroy();
   await waitFor(async () => !(await status()).files.length);
   const scratch = await connect();

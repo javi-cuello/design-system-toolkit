@@ -48,7 +48,7 @@ async function serviceOf(project, fileKey) {
 const call = (port, route, body) => serve({ port }, route, body);
 // (allowed past the bridge's budget, services.mjs LONG_MS: a stage's gather runs whole in one call, allowed what
 // stages.json gives it, up to 20 minutes for the components scanner)
-const exec = (port, fileKey, code, ms) => figmaExec({ port }, fileKey, code, ms, { long: 'an audit stage\'s gather runs whole in one call, allowed its stages.json timeout', does: 'reads' });
+const exec = (port, fileKey, code, ms) => figmaExec({ port }, fileKey, code, ms, { long: 'an audit stage\'s gather runs whole in one call, allowed its stages.json timeout', does: 'reads', leaves: 'no layer: a gather writes only what it builds in memory' });
 
 if (args[0] === '--file') {
   const file = args[1]; if (!file || !fs.existsSync(file)) die('usage: bin/audit --file <payload> [--write]');

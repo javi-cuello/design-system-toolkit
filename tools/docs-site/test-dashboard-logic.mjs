@@ -188,7 +188,7 @@ let raisedOnButton = ['Button padding is raw'];
 const RC = run(queue, ['FILE_WIDE', 'WHOLE_FILE_CHECK', 'targetOf', 'writesDescription', 'descriptionFaults', 'recheck', 'recheckable'], 'queue.js', {
   OWNER: labels.OWNER, componentOf: labels.componentOf, ownerLabel: (o) => o, sentence: (x) => String(x).replace(/\.?$/, '.'), Object, Set, Error, RegExp, String, JSON,
   api: { scripts: async () => desc.scripts }, gatherTimeout: () => 1000, stageById: () => null,
-  bridge: { exec: async (code) => { desc.sent = code; if (desc.answer instanceof Error) throw desc.answer; return desc.answer; } },
+  SCANS: 'nothing', bridge: { exec: async (code) => { desc.sent = code; if (desc.answer instanceof Error) throw desc.answer; return desc.answer; } },
   OWNER_CHECK: {
     'figma-components-audit': async (targets) => { runs.push(['c', targets]); return { Button: raisedOnButton, Card: [] }; },
     'figma-variable-audit': async () => { throw Object.assign(new Error('The source library isn\u2019t open'), { code: 'no_plugin' }); },
@@ -288,7 +288,7 @@ ok('recheck runs each owner\'s check once over its rows\' components', JSON.stri
 // the validator's own re-run hands the key on (second review of 2.71.0): one of a finding's two particulars fixed, the wording moves and the row is not cleared
 {
   const V = run(queue, ['OWNER_CHECK'], 'queue.js', { Object, Array, Error, JSON, String, Set, ctx: {}, gatherTimeout: () => 1000, stageById: () => null, candidatesBySet: () => ({}),
-    bridge: { exec: async () => ({ components: [] }) },
+    SCANS: 'nothing', bridge: { exec: async () => ({ components: [] }) },
     api: { scripts: async () => ({ snapshot: 'x' }), validate: async () => ({ ok: true, findings: [{ component: 'Chip', class: 'WC2', layer: 'Icon', key: 'WC2|Icon', detail: 'inside stroke of 2' }] }) } });
   const raised = await V.OWNER_CHECK['component-validator'](['Chip'], { codeTarget: 'web' });
   ok('the validator\'s re-run gives each finding its key beside its words', raised.Chip[0].key === 'WC2|Icon' && raised.Chip[0].text === 'WC2 \u00b7 Icon \u00b7 inside stroke of 2', JSON.stringify(raised));

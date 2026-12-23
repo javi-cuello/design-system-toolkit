@@ -337,7 +337,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
       // (refused after the probe's lend kept its parts in a project's own file: cleared first, §D 29)
       if (taken.refuse) {
         const { productionFile } = await import('./cloud-draw.mjs');
-        if (productionFile(into)) { const { FORGET } = await import('../snapshot/mcp.mjs'); await (await (await import('./lend.mjs')).cloudRunner(where.repo, into, { into, keep: false }))(FORGET, 60000, { does: 'reads' }).catch((e) => console.error(`what the probe kept in ${into} was not cleared (${String(e && e.message || e).split('\n')[0]})`)); }
+        if (productionFile(into)) { const { FORGET } = await import('../snapshot/mcp.mjs'); await (await (await import('./lend.mjs')).cloudRunner(where.repo, into, { into, keep: false }))(FORGET, 60000, { does: 'reads', leaves: 'nothing: it clears what the drawings kept' }).catch((e) => console.error(`what the probe kept in ${into} was not cleared (${String(e && e.message || e).split('\n')[0]})`)); }
         process.exit(1);
       }
       if (taken.route === 'cloud') { cloud = true; svc = { cloud: true }; process.env.TOOLKIT_DRAW_ROUTE = 'cloud'; }
@@ -350,11 +350,11 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     if (cloud) {
       const { libraryOf } = await import('../parity/project.mjs');
       const runner = await (await import('./lend.mjs')).cloudRunner(where.repo, into, { libKey: libraryOf(label).libKey, into }).catch((e) => { console.error(e.message); process.exit(2); });
-      exec = (code, ms, long, says = { does: 'reads' }) => runner(code, ms, says);
+      exec = (code, ms, long, says = { does: 'reads', leaves: 'what a lookup imports and a reading keeps, cleared when the run ends' }) => runner(code, ms, says);
       console.log(`drawing through Figma's cloud: no Figma app needed`);
     } else {
       process.env.TOOLKIT_BRIDGE_PORT = String(svc.port);
-      exec = (code, ms, long, says = { does: 'reads' }) => figmaExec(svc, into, code, ms, { long, ...says });
+      exec = (code, ms, long, says = { does: 'reads', leaves: 'what a lookup imports and a reading keeps, cleared when the run ends' }) => figmaExec(svc, into, code, ms, { long, ...says });
     }
     // (the readback of the drawn screens is one call, as the snapshot's screens read is: allowed long, LONG_MS)
     const readBack = (ids) => exec(screensCode(settings, ids), 600000, 'the drawn screens read back in one call, as the screens snapshot reads them (mcp.mjs screensRun)');
@@ -588,7 +588,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
       const cd = await import('./cloud-draw.mjs');
       if (cd.productionFile(into)) {
         const { FORGET } = await import('../snapshot/mcp.mjs');
-        try { await cd.cloudExec(into, req('../snapshot/version.cjs').tokenFor(where.repo, {}), { run: cd.brokered(broker.port), keep: false })(FORGET, 60000, { does: 'reads' }); console.log(`cleared what the drawings kept in ${into}`); } catch (e) { console.log(`what the drawings kept in ${into} was not cleared (${String(e && e.message || e).split('\n')[0]})`); }
+        try { await cd.cloudExec(into, req('../snapshot/version.cjs').tokenFor(where.repo, {}), { run: cd.brokered(broker.port), keep: false })(FORGET, 60000, { does: 'reads', leaves: 'nothing: it clears what the drawings kept' }); console.log(`cleared what the drawings kept in ${into}`); } catch (e) { console.log(`what the drawings kept in ${into} was not cleared (${String(e && e.message || e).split('\n')[0]})`); }
       }
       broker.stop();
     }
