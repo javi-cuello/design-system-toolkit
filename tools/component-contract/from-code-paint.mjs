@@ -464,6 +464,8 @@ export async function compareWithDesign({
       for (const when of whens) {
         // a text prop's default is the design's sample copy: the map's fixed sample stands in, as in the code audit
         const all = { ...fDefaults, ...Object.fromEntries(Object.entries(m.props || {}).filter(([, x]) => x && typeof x === 'object' && x.fixed != null).map(([k, x]) => [k, x.fixed])), ...when };
+        const single = L.oneWindow ? L.oneWindow(when, fDefaults) : null;
+        if (single) { compare.push({ when, figma: 'root', code: 'root', field: `look at ${Object.entries(when).map(([k, v]) => `${k} ${v}`).join(', ')}`, verdict: 'not compared', why: single }); continue; }
         const f = expand(figma, all);
         // the code's own starting values give way to every prop the map drives, under whichever name it
         // drives it (a switch's `checked` set through `defaultChecked`)
@@ -473,7 +475,9 @@ export async function compareWithDesign({
         // except a prop the component requires that the map names no value for: it keeps the story's own (the icon
         // sidebar menu item and context menu item action require; unset, they do not draw)
         for (const p of Object.values(props)) if (p.required && sent[p.code] === undefined && (p.type === 'swap' ? defaults[p.code] : p.type === 'string' ? p.sample : undefined) !== undefined) sent[p.code] = p.type === 'swap' ? defaults[p.code] : p.sample;
-        const c = await read(sent);
+        // (read at the window the project states for this combination's breakpoint, where it states one)
+        const at = L.windowOf ? L.windowOf(all) : null;
+        const c = await read(at ? { ...sent, __window: at } : sent);
         for (const [mapped, cid] of Object.entries(pairs).filter(([k]) => !k.includes('@'))) {
           const fid = elementIn(f, mapped, pairs) || mapped;
           if (!f[fid] && !c[cid]) continue;

@@ -22,6 +22,7 @@ import crypto from 'node:crypto';
 import { spawn, spawnSync, execSync } from 'node:child_process';
 import * as hosts from './hosts.mjs';
 import { launch, pool, forceState, findChrome } from '../shared/cdp.mjs';
+import { variantValues } from '../shared/names.js';
 import { serve } from './serve.mjs';
 import { layerAt } from './layers.mjs';
 import { createRequire } from 'node:module';
@@ -212,6 +213,22 @@ export function holdBuild(lock, say = () => {}, { wait = BUILD_MS + 5 * 60000, s
 export function screenWindow(t, tree) {
   const box = t.kind === 'screen' ? t.frame.tree : tree;
   return [Math.round(box.w), Math.min(Math.round((t.mapping.page && t.mapping.page.height) || box.h), 16000)];
+}
+
+/* What the project says of the window a variant is drawn in (`parity.breakpoints`: the axis, and each value's `atLeast` or
+   `atMost`), by the variant's name; undefined where it states none for that value. */
+export const windowRule = (name, breakpoints) => ((breakpoints && breakpoints.windows) || {})[variantValues(name)[(breakpoints || {}).axis]];
+
+/* The window a variant is drawn in: a Breakpoint variant's own frame width, bounded by what the project says that
+   breakpoint's window is; else the project's `window`, null where it names none. `height` is a component's window height
+   where the project names no window. The parity run and the code reader (from-code-sources.mjs) both ask it here. */
+export function windowFor(t, tree, parity, height) {
+  if (t.kind === 'screen' || t.mapping.viewport) return screenWindow(t, tree);
+  const rule = windowRule(tree.name, parity.breakpoints);
+  if (!rule) return parity.window || null;
+  const own = Math.round(tree.w);
+  const w = rule.atLeast !== undefined ? Math.max(own, rule.atLeast) : rule.atMost !== undefined ? Math.min(own, rule.atMost) : own;
+  return [w, parity.window ? parity.window[1] : height];
 }
 
 /* Where a page is scrolled to: px, 'end', or a layer of the frame — the page

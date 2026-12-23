@@ -44,6 +44,9 @@ export function markupNames({ framework, components, library, settingsOf }) {
  *   api()                the code's own props: { args, argTypes } — a story's
  *                        controls, or, where the host declares none, the
  *                        mapping's `controls`
+ *   windowOf(all), oneWindow(when, defaults)  a governed project's alone: the window the project states for a design
+ *                        combination (null: the default one), given to render as `__window`; and why an axis cannot be
+ *                        compared, where the project states no window and the code is sent nothing for it
  *   root, pseudoOf       where it starts, and each pointer state: its pseudo class and the element it is forced on
  *   elements(figma)      each Figma element the mapping (or the rule) places, by selector
  *   joins(figma, argTypes)  which code prop does each Figma prop's job
@@ -159,6 +162,8 @@ export function governedReading(t, b, { stateAxis = null, container = '' } = {})
   for (const [n, v] of t.variants) if (v.pseudo && stateId) { const w = whenOf(n); if (w[stateId] && !pseudoOf[w[stateId]]) pseudoOf[w[stateId]] = { pseudo: v.pseudo, on: at(v.on || t.mapping.state || t.mapping.root) }; }
   return {
     pseudoOf,
+    // (the Figma variant drawn at a combination, by name)
+    variantOf: variantFor,
     argsOf(all) { const v = t.variants.get(variantFor(all)); return v ? { ...(t.mapping.sample || {}), ...v.args } : null; },
     joins(figma, defaults) {
       // (no variant drawn at the defaults: the args the mapping gives each axis's default, argsAtDefaults, never none, as
@@ -310,7 +315,7 @@ const noDesign = (dir) => `no Figma design is stored for it (${path.join(dir, 'f
 export async function governedSource(project, name) {
   const { bridge } = req('./derive.cjs');
   const X = await import('../parity/external.mjs');
-  const { session } = await import('../parity/session.mjs');
+  const { session, windowFor, windowRule } = await import('../parity/session.mjs');
   const t = project.targets.find((x) => x.kind === 'component' && (x.folder === name || x.name === name));
   // (one with no stored design, a project that starts from a contract: this leg has nothing to hold its code to)
   const own = project.paths?.components && path.join(project.paths.components, name);
@@ -338,23 +343,43 @@ export async function governedSource(project, name) {
   const S = await session(project, { app: false });
   const tab = await S.acquire();
   const tokens = project.snapshot;
+  // the window the project states for a combination's Breakpoint value, as the parity run draws that variant; null where
+  // it states none, read at the default window
+  const windowOf = (all) => {
+    const n = G.variantOf(all), tree = n && windowRule(n, project.parity.breakpoints) && t.spec.variants.find((v) => v.name === n);
+    return tree ? windowFor(t, tree, project.parity, project.limits.componentWindowHeight) : null;
+  };
+  // where the project states no windows: an axis whose value sends the code what its default sends (no arg, no state) can
+  // only differ by the window, and it was read at one. Said, never compared, and never guessed from the axis's name
+  const oneWindow = (when, defaults) => {
+    if (project.parity.breakpoints) return null;
+    const [n, base] = [G.variantOf({ ...defaults, ...when }), G.variantOf(defaults)];
+    if (!n || !base || n === base) return null;
+    const sent = (v) => { const { args, pseudo, layers } = t.variants.get(v); return JSON.stringify([args, pseudo, layers]); };
+    if (sent(n) !== sent(base)) return null;
+    return `the mapping sends the code nothing for ${n}, and it was read at one window, as the project states none for it (parity.breakpoints)`;
+  };
   // a tab's own page: whether Storybook's story is open on it, and whether a state was forced there, so one tab never
   // takes another's for its own (fork, below, reads on more tabs of this session's pool)
   const renderOn = (tab) => {
-    let opened = false, forced = false;
+    let opened = false, forced = false, at0 = null;
     return async (all, { reload = false } = {}) => {
-      const { __state, ...args } = all;
+      const { __state, __window = null, ...args } = all;
+      const moved = String(__window) !== String(at0);
+      at0 = __window;
       // the story already on screen takes new args through Storybook's own channel, with no reload of the preview
       // (a reload is most of a read: avatar's 600 reads took 2 minutes); a forced pointer state, before or now, reloads,
       // as a forced state would outlive the args it was forced for; so does a slot's stand-in
       const at = src.pseudoOf[__state];
-      if (host === 'storybook' && opened && !forced && !reload && !(at && at.on)) {
+      if (host === 'storybook' && opened && !forced && !reload && !moved && !(at && at.on)) {
         if (await argsInPlace(tab, args, name)) return;
       }
       forced = !!(at && at.on) || reload;
       opened = host === 'storybook';
-      if (host === 'storybook') await S.PAGE.open(tab, { storyId: t.mapping.storyId, args, tier });
-      else await S.PAGE.open(tab, [{ key: 'c', html: await S.PAGE.fragment(t.name, Object.fromEntries(Object.entries(args).filter(([, v]) => v !== undefined))) }], { tier, viewport: [project.limits.viewportWidth, project.limits.componentWindowHeight] });
+      // (back from a stated window, a story's tab takes its own again: the host sets one only where it is given)
+      if (host === 'storybook' && moved && !__window) await tab.send('Emulation.clearDeviceMetricsOverride');
+      if (host === 'storybook') await S.PAGE.open(tab, { storyId: t.mapping.storyId, args, tier, ...(__window && { viewport: __window }) });
+      else await S.PAGE.open(tab, [{ key: 'c', html: await S.PAGE.fragment(t.name, Object.fromEntries(Object.entries(args).filter(([, v]) => v !== undefined))) }], { tier, viewport: __window || [project.limits.viewportWidth, project.limits.componentWindowHeight] });
       await forceAt(tab, src.pseudoOf[__state]);
     };
   };
@@ -388,7 +413,7 @@ export async function governedSource(project, name) {
     // that ask for some, never the arg and spelling its code gives the default, so one naming an arg otherwise never
     // matches and restStated reads no enum there (fails safe, no guess)
     defaultsOf: (slug, fc) => { const n = namesIn(slug, fc); return defaultsByArg(fc, n.props, n.recorded); },
-    render: renderOn(tab),
+    render: renderOn(tab), windowOf, oneWindow,
     // the same source on another tab of the pool, its own page and its own pointer state: what a read beside others is
     // given (readInOrder)
     fork: async () => { const t2 = await S.acquire(); return { ...src, tab: t2, levelsAsked: undefined, render: renderOn(t2) }; },

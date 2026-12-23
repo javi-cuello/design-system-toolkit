@@ -44,7 +44,7 @@ import * as shots from './shots.mjs';
 import { baseline } from './baseline.mjs';
 import { saveReport, closeTarget, NOTHING_MATCHED } from './parity-report.mjs';
 import { compareNames } from '../shared/output.mjs';
-import { session, screenWindow, drivePage, measuredOf, sharedPages, readShares } from './session.mjs';
+import { session, windowFor, drivePage, measuredOf, sharedPages, readShares } from './session.mjs';
 import { timer, summary, slower, keep, scopeOf } from './timing.mjs';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
@@ -133,18 +133,6 @@ const WINDOW = P.window || null;
    carries no width of its own: the interface settings' page width, and a component's window height (taller than a
    page's, so a tall component is measured whole), the project's own over the house's. */
 const DEFAULT_WINDOW = [project.limits.viewportWidth, project.limits.componentWindowHeight];
-/* The window a variant is drawn in: a Breakpoint variant's own frame width,
-   bounded by what the project says each breakpoint's window is. */
-const windowFor = (t, tree) => {
-  if (t.kind === 'screen' || t.mapping.viewport) return screenWindow(t, tree);
-  const B = P.breakpoints;
-  const at = B && (new RegExp(`(?:^|, )${B.axis}=([^,]+)`).exec(tree.name) || [])[1];
-  const rule = at && B.windows && B.windows[at];
-  if (!rule) return WINDOW;
-  const own = Math.round(tree.w);
-  const w = rule.atLeast !== undefined ? Math.max(own, rule.atLeast) : rule.atMost !== undefined ? Math.min(own, rule.atMost) : own;
-  return [w, (WINDOW || DEFAULT_WINDOW)[1]];
-};
 /* The type tier a window lands in, where the project's type scale has them. */
 const typeTierFor = (win) => {
   if (!P.typeTiers) return undefined;
@@ -195,7 +183,7 @@ for (const t of targets) {
       const layers = gates.variantLayers(project, t, name, r);
       for (const l of Object.keys(layers)) mapped.add(`${t.name}:${l}`);
       if (m.root) mapped.add(`${t.name}:$root`);
-      const win = windowFor(t, tree);
+      const win = windowFor(t, tree, P, DEFAULT_WINDOW[1]);
       const tokens = Boolean(m.root) && !tokensAsked.has(tier);
       if (tokens) tokensAsked.add(tier);
       const docs = adapt(tree, { root: m.root, layers }, {

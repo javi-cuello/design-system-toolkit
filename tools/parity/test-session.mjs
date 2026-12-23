@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { inputsHash, scratch, lockfiles, measuredOf, session, servedFrom, foreignApp, sharedPages, readShares } from './session.mjs';
+import { inputsHash, scratch, lockfiles, measuredOf, session, servedFrom, foreignApp, sharedPages, readShares, windowFor } from './session.mjs';
 import { spawn } from 'node:child_process';
 
 const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'parity-inputs-'));
@@ -46,6 +46,14 @@ assert.deepEqual(lockfiles(repo, repo).dirs, [repo], 'a build at the root instal
 fs.rmSync(repo, { recursive: true, force: true });
 assert.notEqual(scratch('site', '/a/site', 'build'), scratch('site', '/tmp/eval-x/site', 'build'), 'an eval copy and its original never share a build folder');
 assert.equal(scratch('site', '/a/site', 'build'), scratch('site', '/a/site', 'build'));
+
+// the window a variant is drawn in, which the parity run and the code reader share (report 32a5e39c)
+{ const t = { kind: 'component', mapping: {} }, at = (name, w, P = {}, on = t) => windowFor(on, { name, w, h: 50 }, { breakpoints: { axis: 'Breakpoint', windows: { md: { atLeast: 1024 }, sm: { atMost: 402 }, own: {} } }, ...P }, 900);
+  assert.deepEqual([at('Size=lg, Breakpoint=md', 216), at('Breakpoint=md', 1440)], [[1024, 900], [1440, 900]], 'atLeast: the frame\'s own width, never under the bound');
+  assert.deepEqual([at('Breakpoint=sm', 800), at('Breakpoint=sm', 216.4)], [[402, 900], [216, 900]], 'atMost: the frame\'s own width, never over the bound');
+  assert.deepEqual([at('Breakpoint=own', 640), at('Breakpoint=sm', 800, { window: [1280, 1400] })], [[640, 900], [402, 1400]], 'a value stated with no bound is its frame\'s width; the height is the project\'s window\'s, where it names one');
+  assert.deepEqual([at('Breakpoint=xl', 800), at('Size=sm', 800), at('Breakpoint=sm', 800, { breakpoints: undefined }), at('Size=sm', 800, { window: [1280, 1400] })], [null, null, null, [1280, 1400]], 'no rule: the project\'s window, none where it names none');
+  assert.deepEqual(at('Breakpoint=sm', 800, {}, { kind: 'component', mapping: { viewport: true } }), [800, 50], 'a mapping that needs the window takes the variant\'s box'); }
 
 // what a live page must hold still is what is measured: the root, then the job's measured documents, deduped; with
 // none given every layer the mapping and its variants name; a screen mapped with no layers is its root

@@ -684,7 +684,8 @@ export async function main() {
       // Kept with the combination as the design names it, for eval to judge against the knowledge base's kind
       // (reads beside each other in a wave that ask this same combination each read it, and the later is dropped as it is
       // taken: the run keeps the first, as the serial read does, which skipped the second)
-      const at = JSON.stringify(args);
+      // (the window it was read at is no part of the combination: one row each)
+      const at = JSON.stringify({ ...args, __window: undefined });
       if (!a11y.has(at)) {
         const AX = await import('../parity/ax.mjs');
         const got = L.cache ? await L.cache.step('a11y', `${AX.A11Y_SOURCE}\0${L.container}`, (t) => AX.a11yRead(t, L.container)) : await AX.a11yRead(L.tab, L.container);
