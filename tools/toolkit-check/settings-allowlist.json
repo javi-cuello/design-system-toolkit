@@ -220,5 +220,11 @@
       "literal": "|(?:play|ready)State)",
       "reason": "the DOM's own playState and readyState, no variant axis"
     }
+  ],
+  "tools/toolkit-check/figma-writes.mjs": [
+    {
+      "literal": "\\w*Error",
+      "reason": "JavaScript's own error classes, no feedback value"
+    }
   ]
 }
