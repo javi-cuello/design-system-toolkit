@@ -113,7 +113,7 @@ const LISTS = { transition: ['property', 'duration', 'timing-function', 'delay',
   animation: ['name', 'duration', 'timing-function', 'delay', 'iteration-count', 'direction', 'fill-mode', 'play-state'] };
 // (a field whose value the page gives back as one word or number, by the property that holds it)
 const WORDS = { cursor: 'cursor', whiteSpace: 'white-space', wordBreak: 'word-break', hyphens: 'hyphens', zIndex: 'z-index', flexShrink: 'flex-shrink', positionAnchor: 'position-anchor',
-  textDecorationStyle: 'text-decoration-style', textDecorationSkipInk: 'text-decoration-skip-ink', textWrapStyle: 'text-wrap-style', hangingPunctuation: 'hanging-punctuation', fontStyle: 'font-style' };
+  textDecorationStyle: 'text-decoration-style', textDecorationSkipInk: 'text-decoration-skip-ink', textWrapStyle: 'text-wrap-style', hangingPunctuation: 'hanging-punctuation', fontStyle: 'font-style', writingMode: 'writing-mode' };
 const LENGTHS = { flexBasis: 'flex-basis', textDecorationOffset: 'text-underline-offset', textDecorationThickness: 'text-decoration-thickness', fontSize: 'font-size' };
 const COLOURS = { background: 'background-color', color: 'color', textDecorationColor: 'text-decoration-color' };
 export const PROPS = [...new Set([...EDGES.flatMap((k) => [`border-${k}-style`, `border-${k}-color`, `margin-${k}`]), ...CORNERS.flatMap((k) => [`border-${k}-radius`, `corner-${k}-shape`]),

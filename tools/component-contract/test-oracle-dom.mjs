@@ -118,6 +118,8 @@ facts('an animation the same (CSS Animations 1 §3)', { animation: 'spin 1s line
 ok('a transition whose time is a var() is said, never passed', held({ transition: 'opacity var(--fast)' }, TR('opacity', '0.2s', 'ease', '0s')).unread.join() === 'transition: a var() the page gives no name of');
 // covers oracle: css-cursor
 facts('a cursor is its keyword', { cursor: 'not-allowed' }, { cursor: 'not-allowed' }, { cursor: 'auto' });
+// covers oracle: css-logical-direction
+facts('a writing mode is its keyword', { kind: 'text', writingMode: 'vertical-rl' }, { 'writing-mode': 'vertical-rl' }, { 'writing-mode': 'horizontal-tb' }, { field: 'writingMode' });
 // covers oracle: css-white-space
 facts('white space, word breaking and hyphens are their keywords', { kind: 'text', whiteSpace: 'pre-line', wordBreak: 'keep-all', hyphens: 'manual' }, { 'white-space': 'pre-line', 'word-break': 'keep-all', hyphens: 'manual' }, { 'white-space': 'normal', 'word-break': 'keep-all', hyphens: 'manual' }, { field: 'whiteSpace' });
 // covers oracle: css-z-index
