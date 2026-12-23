@@ -111,7 +111,7 @@ export function otherSide(c, name, mode) {
 /** The snapshot's tokens → the shape dtcg.js's buildFiles takes. */
 export function toDtcgSnapshot(t) {
   const collections = Object.entries(t.collections || {});
-  // Which collection defines a name, for aliases (recorded by name only).
+  // Which collection defines a name, for an alias a snapshot before 0.151.0 recorded by name only (aliasAt).
   // A name can live in two collections (a semantic `Colour/Primary` over a
   // primitive of the same name); an alias never points at itself, so prefer a
   // collection other than the aliasing variable's own.
@@ -187,6 +187,20 @@ export function toDtcgSnapshot(t) {
     if (remoteCol(from)) { const own = list.filter(remoteCol); if (alias !== name && own.includes(from)) return from; if (own.find((c) => c !== from)) return own.find((c) => c !== from); }
     return list.find((c) => c !== from) || (alias !== name ? list[0] : undefined);
   };
+  /* The variable an alias leads to, as the build names it: { alias, at }, `at` its collection, null where it can be no
+     reference, with `lost` saying why. The snapshot records its collection and the mode it was read at by id (`aliasTo`,
+     0.151.0), and that settles it; an older one names it alone, so the collection is read off the name (`byName`). */
+  const entryOf = (id) => (collections.find(([, x]) => id && (x.id === id || (x.copies || []).includes(id))) || [])[0];
+  const aliasAt = (cname, c, mode, name) => {
+    const to = ((c.alias || {})[mode] || {})[name], led = ((c.aliasTo || {})[mode] || {})[name];
+    if (!to) return { at: null };
+    if (!led) { const alias = held(to); return { alias, at: homeOf(alias, cname, name) || null, byName: true }; }
+    const home = entryOf(led.collectionId), h = byCollection.get(home);
+    if (!h || !namesOf(h).has(to)) return { alias: to, at: null, lost: `aliases ${to}, whose collection (${led.collection || led.collectionId}) this snapshot holds no ${h ? 'such variable' : 'entry'} of` };
+    const hc = copyOf(home, h, to), at = hc ?? home, alias = hc !== null ? holder.get(css(to)).split('\u0000')[1] : sibling.get(`${home}\u0000${to}`) ?? to;
+    // (one that leads to the copy left out for this very variable is this variable: no reference to itself)
+    return at === cname && alias === name ? { at: null } : { alias, at, value: (h.values[Object.keys(h.modeIds || {}).find((m) => h.modeIds[m] === led.modeId)] || {})[to] };
+  };
   // (a variable's type as Figma states it (the snapshot's `types`); one taken before they were recorded, by its value)
   const typeOf = (v) => (isColour(v) || isComposed(v) ? 'COLOR' : typeof v === 'number' ? 'FLOAT' : typeof v === 'boolean' ? 'BOOLEAN' : 'STRING');
   // an object's value (an easing, a composed colour) compared and shown as written
@@ -201,8 +215,8 @@ export function toDtcgSnapshot(t) {
   // the value a named variable has in a mode, every collection its aliases cross holding that mode; undefined where one does not
   const valueIn = (cname, n, mode, hops = 0) => {
     const c = byCollection.get(cname), m = c && modeIn(c, mode), raw = m === undefined ? undefined : ((c.values || {})[m] || {})[n];
-    const a = raw === undefined ? undefined : held(((c.alias || {})[m] || {})[n]), to = a && homeOf(a, cname, n);
-    return to && (hops > 9 || valueIn(to, a, mode, hops + 1) === undefined) ? undefined : raw;
+    const { alias, at, lost } = raw === undefined ? {} : aliasAt(cname, c, m, n);
+    return lost || (at && (hops > 9 || valueIn(at, alias, mode, hops + 1) === undefined)) ? undefined : raw;
   };
   /* A value as dtcg.js takes it, or { gap, kind } where Figma states none code can write. A time is seconds, an easing
      its curve (figma-facts: a spring states only its bounce, a hold nothing), held to what CSS accepts (no negative
@@ -256,16 +270,18 @@ export function toDtcgSnapshot(t) {
           const raw = ((c.values || {})[own] || {})[name];
           if (raw === undefined) continue;
           type = type || (c.types || {})[name] || typeOf(raw);
-          const alias = held(((c.alias || {})[own] || {})[name]);
-          let at = alias && homeOf(alias, cname, name);
-          // (an alias is recorded by name, and the variable of that name found here may be another than the one Figma
-          // resolved: another library's of the same name. Where it holds Figma's resolved value in none of its modes, the
-          // reference would draw another colour than the design's: the value Figma resolved is written, and said)
-          if (at && !heldIn(at, alias, raw)) { unstated.gaps.push({ at: `${cname}/${name}`, kind: 'alias', why: `aliases ${alias}, which ${at} holds at ${heldAt(at, alias)}, not the ${flat(raw)} Figma resolved in ${mode}: written as that value` }); at = null; }
+          const { alias, byName, lost, value, ...led } = aliasAt(cname, c, own, name);
+          let { at } = led;
+          if (byName && at) mark('alias-by-name', `${cname}/${name}`);
+          if (lost) unstated.gaps.push({ at: `${cname}/${name}`, kind: 'alias', why: `${lost}: written as the ${flat(raw)} Figma resolved in ${mode}` });
+          // (where the variable found does not hold Figma's resolved value in the mode it was read at, or in any where that
+          // is not known (one of the same name may be another library's, one stored since may have changed), the reference
+          // would draw another colour than the design's: the value Figma resolved is written, and said)
+          if (at && (value !== undefined ? flat(value) !== flat(raw) : !heldIn(at, alias, raw))) { unstated.gaps.push({ at: `${cname}/${name}`, kind: 'alias', why: `aliases ${alias}, which ${at} holds at ${heldAt(at, alias)}, not the ${flat(raw)} Figma resolved in ${mode}: written as that value` }); at = null; }
           // (nor a reference to one left unwritten: the same value is unwritten here, and said)
           if (at) { const c2 = byCollection.get(at), m2 = modeIn(c2, mode); if ((m2 === undefined ? valuesAt(at, alias).map((v, i) => [v, c2.modes[i]]) : [[((c2.values || {})[m2] || {})[alias], m2]]).some(([v, m]) => v !== undefined && isGap(written(v, type, m)))) at = null; }
           // (more than one other collection holds the name at that value: the first is taken, and marked)
-          if (at && at !== cname && homes.get(alias).filter((h) => h !== cname && remoteCol(h) === remoteCol(at) && heldIn(h, alias, raw)).length > 1) mark('alias-home', `${cname}/${name}`);
+          if (byName && at && at !== cname && homes.get(alias).filter((h) => h !== cname && remoteCol(h) === remoteCol(at) && heldIn(h, alias, raw)).length > 1) mark('alias-home', `${cname}/${name}`);
           if (at) values[mode] = { alias: { collection: built(at), name: alias } };
           else values[mode] = written(raw, type, mode);
         }

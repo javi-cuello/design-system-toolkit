@@ -675,6 +675,28 @@ test('an alias whose name two other collections hold at the same value is marked
   assert.deepEqual(two.unstated.assisted['alias-home'], ['Use/text']);
 });
 
+test('an alias is to the variable the snapshot records, by its collection\'s id and the mode it was read at, never the first of its name; with no record the name is read and said', () => {
+  const col = (id, modes, values, more) => ({ id, modes, modeIds: Object.fromEntries(modes.map((m, i) => [m, `${id}.${i}`])), values, alias: {}, ...more });
+  const to = (collectionId, modeId, modes = 2) => ({ id: 'V:1', collection: null, collectionId, modeId, modes });
+  const made = (led, more = {}) => {
+    const { collections, unstated } = toDtcgSnapshot({ collections: {
+      A: col('a', ['V', 'W'], { V: { ink: '#112233' }, W: { ink: '#112233' } }), B: col('b', ['Day', 'Night'], { Day: { ink: '#112233' }, Night: { ink: '#445566' } }, { copies: ['b2'] }), ...more,
+      Use: col('u', ['V'], { V: { text: '#112233' } }, { alias: { V: { text: 'ink' } }, ...(led && { aliasTo: { V: { text: led } } }) }) } });
+    const v = collections.find((c) => c.name === 'Use').variables[0].values.V;
+    return [v.alias ? `${v.alias.collection}/${v.alias.name}` : 'value', unstated.gaps.map((g) => g.kind), unstated.assisted];
+  };
+  assert.deepEqual(made(to('b', 'b.0')), ['B/ink', [], {}]);
+  assert.deepEqual(made(to('b2', 'elsewhere')), ['B/ink', [], {}], 'a joined copy\'s id is its entry\'s');
+  // the mode it was read at holds another value: the entry is not the one Figma resolved in, whatever another mode holds
+  assert.deepEqual(made(to('b', 'b.1')), ['value', ['alias'], {}]);
+  // a collection this snapshot has no entry of, or one without the variable: its value, said; no other of the name is taken
+  assert.deepEqual(made(to('gone', 'g.0', 3)), ['value', ['alias'], {}]);
+  assert.deepEqual(made(to('e', 'e.0'), { E: col('e', ['V'], { V: { other: 1 } }) }), ['value', ['alias'], {}]);
+  // one the build writes under the collection holding the same variable is a reference to that
+  assert.deepEqual(made(to('r', 'r.0'), { R: col('r', ['V', 'W'], { V: { ink: '#112233' }, W: { ink: '#112233' } }, { remote: true }) }), ['A/ink', [], {}]);
+  assert.deepEqual(made(null), ['A/ink', [], { 'alias-by-name': ['Use/text'], 'alias-home': ['Use/text'] }]);
+});
+
 test('a time is a duration in seconds and an easing its curve, a reference where one names the other; a spring, a hold and a curve CSS refuses are named', () => {
   const curve = (x1, y1, x2, y2, type = 'CUSTOM_CUBIC_BEZIER') => ({ type, easingFunctionCubicBezier: { x1, y1, x2, y2 } }), spring = { type: 'GENTLE', easingFunctionSpring: { bounce: 0.25 } };
   const values = { Fast: 0.20000000298023224, Quick: 0.2, In: curve(0.42, 0, 1, 1, 'EASE_IN'), Enter: curve(0.42, 0, 1, 1, 'EASE_IN'), Over: curve(0.1, -0.5, 0.2, 1.5), Spring: spring, Bouncy: { ...spring }, Hold: { type: 'HOLD' }, Wide: curve(1.2, 0, 1, 1), Back: -1 };
