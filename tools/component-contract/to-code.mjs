@@ -1409,7 +1409,7 @@ function standsIn(A, pid, id, t) {
   // a gap below 0 the contract does not number, leaves the padding alone)
   // (a gap at its least; one bound to a token of no known range, 0 unless it can go below)
   const least = lengthOf(L.gap, t, false);
-  const gap = L.align === 'space-between' ? 0 : isNum(least) ? least : L.gap !== undefined && !belowZero(L.gap, t.belowZero) ? 0 : null;
+  const gap = L.align === 'space-between' ? 0 : isNum(least) ? least : !belowZero(L.gap, t.belowZero) ? 0 : null;
   const flow = Object.entries(A).filter(([, y]) => y && y.parent === pid && !(y.position === 'absolute' || y.absolute)).sort(([, p], [, q]) => (p.order ?? 0) - (q.order ?? 0));
   const i = flow.findIndex(([k]) => k === id);
   // (a wrap's lines each start at the padding; an unnumbered pull leaves only the first and the last at it)
