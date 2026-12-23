@@ -1330,6 +1330,12 @@ const contract = () => ({ contract: 1, component: 'Chip', props: { size: { type:
   // …and an answer that states one is said so, on the layer and in its type style, never called silent
   { const d = doc([kid('Bar', { scaleFactor: 2 })]), w = doc([{ ...kid('Bar'), type: 'TEXT', characters: 'One', style: { fontSize: 14, fontFamily: 'A', fontStyle: 'Regular', hangingList: true } }]), said = (x, k) => [x.skipped[`${k}: REST silent`], x.skipped[`${k}: REST states it, and it is not read`]];
     assert.deepEqual([said(part(d, { scaleFactor: 1.5 }), 'scaleFactor'), said(spec(d, {}, { scaleFactor: 1.5 }), 'scaleFactor'), said(part(w, { kind: 'text', hangingList: true }), 'hangingList'), said(spec(w, {}, { type: 'TEXT', hangingList: true }), 'hangingList')], Array(4).fill([undefined, 1])); }
+  // two of them Figma's answers do state in a text's style, though its specification names neither (the cached answers of three public
+  // libraries: hangingPunctuation true on 170 texts, leadingTrim CAP_HEIGHT on 2): held where stated, said silent where not
+  { const w = (style) => doc([{ ...kid('Bar'), type: 'TEXT', characters: 'One', style: { fontSize: 14, fontFamily: 'A', fontStyle: 'Regular', ...style } }]);
+    for (const [k, v] of [['hangingPunctuation', true], ['leadingTrim', 'CAP_HEIGHT']]) for (const read of [(d, o) => part(d, { kind: 'text', ...o }), (d, o) => spec(d, {}, { type: 'TEXT', ...o })]) {
+      assert.deepEqual([rows(read(w({ [k]: v }), { [k]: v }), k), rows(read(w({ [k]: v }), {}), k).map((r) => r.slice(1))], [[], [[v, undefined]]], k);
+      assert.deepEqual([rows(read(w({}), { [k]: v }), k), read(w({}), { [k]: v }).skipped[`${k}: REST silent`]], [[], 1], k); } }
   // the same answer read twice: the same rows and the same skips, byte for byte
   { const d = () => doc([kid('Bar', { cornerRadius: 4, fills: [{ type: 'SOLID', color: { r: 1, g: 0, b: 0, a: 1 } }], zzNew: 1 })]), once = () => JSON.stringify([part(d(), { radius: 6, background: '#0000ff', scaleFactor: 2 }), spec(d(), {}, { radius: 6, fills: ['#0000ff'], scaleFactor: 2 })]);
     assert.equal(once(), once()); assert.ok(JSON.parse(once()).every((x) => x.rows.length > 1 && Object.keys(x.skipped).length > 1), once()); }

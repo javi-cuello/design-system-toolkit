@@ -161,8 +161,8 @@ export const NOT_CHECKABLE = [
   { reason: 'named otherwise', field: 'overridden style ids (fillStyleId, strokeStyleId…)', why: 'REST names them inherit…StyleId and leaves some out where the plugin API lists them; the other overridden fields are held' },
   { reason: 'not in the response', field: 'smoothing of an instance, radius of an ellipse', why: 'REST leaves them out where the plugin API reads an instance\'s through to its component and gives an ellipse one; held where REST states them' },
   { reason: 'not in the response', field: 'smoothing of a layer with no radius', why: 'REST states cornerSmoothing only beside a corner radius; with none on either side it rounds nothing; held wherever a radius is' },
-  { reason: 'not in the response', silent: ['textDecorationStyle', 'textDecorationOffset', 'textDecorationThickness', 'textDecorationColor', 'textDecorationSkipInk', 'textWrapStyle', 'hangingPunctuation', 'hangingList'], field: 'textDecorationStyle, textDecorationOffset, textDecorationThickness, textDecorationColor, textDecorationSkipInk, textWrapStyle, hangingPunctuation, hangingList of a text', why: 'REST\'s TypeStyle holds textDecoration and paragraphIndent but none of these (developers.figma.com/docs/rest-api/file-property-types, read 2026-12-05); the plugin API\'s walk is the only reader' },
-  { reason: 'not in the response', silent: ['leadingTrim'], field: 'leadingTrim', why: 'no TypeStyle or node field says it in the published typings (@figma/rest-api-spec); the plugin API\'s walk is the only reader' },
+  { reason: 'not in the response', silent: ['textDecorationStyle', 'textDecorationOffset', 'textDecorationThickness', 'textDecorationColor', 'textDecorationSkipInk', 'textWrapStyle', 'hangingPunctuation', 'hangingList'], field: 'textDecorationStyle, textDecorationOffset, textDecorationThickness, textDecorationColor, textDecorationSkipInk, textWrapStyle, hangingPunctuation, hangingList of a text', why: 'hangingPunctuation is held where an answer states it; REST\'s TypeStyle holds textDecoration and paragraphIndent but none of these (developers.figma.com/docs/rest-api/file-property-types, read 2026-12-05); the plugin API\'s walk is the only reader' },
+  { reason: 'not in the response', silent: ['leadingTrim'], field: 'leadingTrim', why: 'held where an answer states it; no TypeStyle or node field says it in the published typings (@figma/rest-api-spec); the plugin API\'s walk is the only reader' },
   { reason: 'not in the response', field: 'the width of a radial, angular or diamond gradient (its third handle)', why: 'its centre and its end are held; which point of the paint the third handle marks is stated for no kind but the linear one; each such paint is counted as skipped, by name' },
   { reason: 'scope', field: 'the source of a pattern that is a layer', why: 'REST states sourceNodeId (PatternPaint, @figma/rest-api-spec), one file\'s own id: a component\'s is held by its key where the response names it, a layer\'s is counted as skipped, by name' },
   { reason: 'not in the response', field: 'layout.align space-evenly and space-around', why: 'REST\'s primaryAxisAlignItems is MIN, CENTER, MAX or SPACE_BETWEEN (HasFramePropertiesTrait, @figma/rest-api-spec); the plugin API states both words' },
@@ -180,6 +180,8 @@ export const NOT_CHECKABLE = [
 // the plugin API's fields no REST node states, each said and never judged: NOT_CHECKABLE's `silent`, held to every property of REST's
 // specification by test-oracle-figma (fixtures/oracle-figma/rest-words.json)
 export const UNHEARD = NOT_CHECKABLE.flatMap((x) => x.silent || []);
+// (two an answer does state in a text's style, though the specification names neither: read where it does, as the walk records them)
+const faceStated = (st, o) => { if (st.hangingPunctuation === true) o.hangingPunctuation = true; if (st.leadingTrim === 'CAP_HEIGHT') o.leadingTrim = st.leadingTrim; };
 // (an answer that states one after all, on the layer or in its type style: said so, never called silent)
 const unheard = (t, k, n, label = k) => t.skip(`${label}: REST ${n && (k in n || (n.style && k in n.style)) ? 'states it, and it is not read' : 'silent'}`);
 const colour = (c, opacity = 1) => {
@@ -647,6 +649,7 @@ export function restWalk(n, ctx, depth = 0, parent = null, at, inInstance = fals
     // (beside it, whether the text holds a list, as the walk records it from its segments (0.138.0): REST's lineTypes, one
     // per line, the one type every line holds or MIXED; none where REST gives none)
     if (st.listSpacing > 0 && n.characters && Array.isArray(n.lineTypes) && n.lineTypes.length && n.lineTypes.every((t) => typeof t === 'string')) { const ts = [...new Set(n.lineTypes)]; o.listType = ts.length === 1 ? ts[0] : 'MIXED'; }
+    faceStated(st, o);
     if (st.paragraphIndent > 0) o.paragraphIndent = r2(st.paragraphIndent);
     if (st.textCase && st.textCase !== 'ORIGINAL') o.textCase = st.textCase;
     if (st.textDecoration && st.textDecoration !== 'NONE') o.textDecoration = st.textDecoration;
@@ -1076,6 +1079,7 @@ export function restPart(n, parent, ctx, propIds, frame = parent, { turned = fal
     if (st.textAlignVertical === 'CENTER') e.verticalAlign = 'center'; else if (st.textAlignVertical === 'BOTTOM') e.verticalAlign = 'end';
     if (st.textTruncation === 'ENDING') e.truncate = true;
     if (st.maxLines > 0) e.maxLines = st.maxLines;
+    faceStated(st, e);
     if (!style && faceBound(bv, 'paragraphIndent', ctx.walk)) e.paragraphIndent = BOUND; else if (st.paragraphIndent > 0) e.paragraphIndent = r2(st.paragraphIndent);
     if (!style && faceBound(bv, 'letterSpacing', ctx.walk)) e.letterSpacing = BOUND; else if (st.letterSpacing) e.letterSpacing = r2(st.letterSpacing);
     if (st.textCase && st.textCase !== 'ORIGINAL') e.textCase = st.textCase.toLowerCase();
