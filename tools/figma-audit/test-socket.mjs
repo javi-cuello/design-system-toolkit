@@ -18,16 +18,17 @@ import { decoder } from "./frames.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 let n = 0;
-const ok = (name, cond) => { n++; assert.ok(cond, name); console.log("ok", name); };
+const ok = (name, cond, said) => { n++; if (!cond && said) console.error(said); assert.ok(cond, name); console.log("ok", name); };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "audit-socket-"));
-fs.mkdirSync(path.join(dir, "audit"));
-// a made-up project's own library, registered, and the only projects root the service sees
-const projects = path.join(dir, "projects"), home = path.join(projects, "acme", "figma-design-system");
-fs.mkdirSync(home, { recursive: true });
-fs.writeFileSync(path.join(home, "design-system-context.md"), "# acme\n\n```json snapshot-routing\n" + JSON.stringify({ files: { library: [{ key: "REALLIB", id: "IDL", roles: ["components", "tokens"] }] } }) + "\n```\n");
+// the project it serves, whose store was read by an older snapshot plugin than the one here (below, a table's rows)
+const home = path.join(dir, "projects", "kit", "figma-design-system"), tick = "`".repeat(3), block = (name, o) => `${tick}json ${name}\n${JSON.stringify(o)}\n${tick}\n`;
+fs.mkdirSync(path.join(home, "audit"), { recursive: true });
+fs.mkdirSync(path.join(home, "snapshot"));
+fs.writeFileSync(path.join(home, "design-system-context.md"), `# kit\n\n${block("audit-settings", { libraries: { KITLIB: { name: "kit" } } })}\n${block("snapshot-routing", { files: { library: [{ key: "KITLIB", roles: ["tokens", "components"] }] } })}`);
+fs.writeFileSync(path.join(home, "snapshot", "tokens.json"), JSON.stringify({ _meta: { plugin: "0.100.0", sources: { KITLIB: { plugin: "0.100.0" } } } }));
 let server = null, log = "";
 const done = () => { if (server) server.kill(); fs.rmSync(dir, { recursive: true, force: true }); };
 process.on("exit", done);
@@ -35,7 +36,7 @@ process.on("exit", done);
 // dials in (it scans 9223–9232, the flake this had), and a machine whose ten bridge ports are all held still runs it
 const up = await onFreePort([await freePort()], async (port) => {
   log = "";
-  const s = server = spawn("node", [path.join(HERE, "server.mjs"), "--data", path.join(dir, "audit"), "--port", String(port), "--key-file", path.join(dir, "no-key"), "--openai-key-file", path.join(dir, "no-key")], { stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, ANTHROPIC_API_KEY: "", OPENAI_API_KEY: "", FIGMA_AUDIT_TEST_PORT: "1", TOOLKIT_PROJECTS_ROOT: projects, TOOLKIT_ROUND_TRIP_ROOTS: "" } });
+  const s = server = spawn("node", [path.join(HERE, "server.mjs"), "--data", path.join(home, "audit"), "--port", String(port), "--key-file", path.join(dir, "no-key"), "--openai-key-file", path.join(dir, "no-key")], { stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, TOOLKIT_PROJECTS_ROOT: path.join(dir, "projects"), ANTHROPIC_API_KEY: "", OPENAI_API_KEY: "", FIGMA_AUDIT_TEST_PORT: "1" } });
   s.stdout.on("data", (c) => { log += c; });
   s.stderr.on("data", (c) => { log += c; });
   for (let i = 0; i < 80 && !log.includes("figma audit") && s.exitCode === null; i++) await sleep(100);
@@ -266,7 +267,7 @@ try {
   // the one client (services.mjs figmaExec) waits a bounded time for a file's bridge to come back, saying so once,
   // rather than failing the call at once: Figma ends a plugin's runtime and the bridge dials back within ~10 s
   const { figmaExec } = await import("./services.mjs");
-  const svc = { port: PORT, data: path.join(dir, "audit") };
+  const svc = { port: PORT, data: path.join(home, "audit") };
   const said = [];
   const late = figmaExec(svc, "LATE", "return 7", 4000, { does: "reads", within: 8000, every: 200, say: (m) => said.push(m) });
   await sleep(1200);
@@ -290,10 +291,20 @@ try {
   await waitFor(async () => pair.got.filter((m) => m.method === "EXECUTE_CODE").length === 2);
   for (const m of pair.got.filter((x) => x.method === "EXECUTE_CODE")) pair.send({ id: m.id, result: { success: true, result: m.params.code } });
   ok("two calls at once to a file that is away wait together, said once", (await Promise.all(two)).length === 2 && told.length === 1, told.join(" | "));
+  // a table's rows are read from the open file by the snapshot plugin here, so what they could not read is that plugin's
+  // to say: a store an older one took says nothing of them
+  const table = await connect();
+  table.send({ type: "FILE_INFO", data: { fileKey: "KITLIB", fileName: "Kit" } });
+  await waitFor(async () => (await status()).files.some((f) => f.fileKey === "KITLIB"));
+  const rows = fetch(`${base}/table-rows`, { method: "POST", headers: { origin: base, "content-type": "application/json" }, body: JSON.stringify({ fileKey: "KITLIB", pages: ["Tag"] }) }).then((r) => r.json());
+  await waitFor(async () => table.got.some((m) => m.method === "EXECUTE_CODE"));
+  table.send({ id: table.got.find((m) => m.method === "EXECUTE_CODE").id, result: { success: true, result: { fileKey: "KITLIB", components: [{ name: "Tag", key: "k-tag", id: "1:2", props: {}, variants: [{ name: "Tag", type: "COMPONENT", w: 40, h: 20 }] }] } } });
+  const read = await rows, tag = read.rows && Object.values(read.rows)[0];
+  ok("a table's rows read just now say no fact unread for the older plugin that took the store", read.ok === true && !!tag && tag.name === "Tag" && !JSON.stringify(tag).includes("walked at 0.100.0"), JSON.stringify(read));
   // a service that is restarting is waited for with no file named too: nothing was sent
   const shut = await freePort();
-  const gone = { port: shut, data: path.join(dir, "audit") }, heard = [];
-  const t2 = Date.now(), refusedNoFile = await figmaExec(gone, null, "return 1", 1000, { does: "reads", within: 800, every: 200, say: (m) => heard.push(m) }).catch((e) => e);
+  const gone = { port: shut, data: path.join(home, "audit") }, heard = [];
+  const t2 = Date.now(), refusedNoFile = await figmaExec(gone, null, "return 1", 1000, { within: 800, every: 200, say: (m) => heard.push(m) }).catch((e) => e);
   ok("a service not answering is waited for with no file named, said once, then fails", refusedNoFile instanceof Error && Date.now() - t2 >= 800 && heard.length === 1, `${refusedNoFile && refusedNoFile.message} ${heard.join("|")}`);
   console.log(`${n}/${n} passed`);
 } finally { done(); }
