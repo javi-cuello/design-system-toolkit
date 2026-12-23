@@ -148,12 +148,17 @@ const CACHE = join(tmpdir(), 'kb-quotes');
 let fresh = false;
 
 export function fetchRaw(url) {
-  return cached(CACHE, 'raw', url, () => {
+  const src = sourceUrl(url);
+  return cached(CACHE, 'raw', src, () => {
     try {
-      const out = execFileSync('curl', ['-sL', '--max-time', '30', '-A', 'Mozilla/5.0 (Macintosh) AppleWebKit/537.36 Chrome/120 Safari/537.36', '-w', '\n%{http_code}', sourceUrl(url)], { encoding: 'utf8', maxBuffer: 64 << 20 });
+      const out = execFileSync('curl', ['-sL', '--max-time', '30', '-A', 'Mozilla/5.0 (Macintosh) AppleWebKit/537.36 Chrome/120 Safari/537.36', '-w', '\n%{http_code}', src], { encoding: 'utf8', maxBuffer: 64 << 20 });
       const at = out.lastIndexOf('\n');
       const code = +out.slice(at + 1);
-      return code >= 200 && code < 300 ? { text: out.slice(0, at) } : { error: `HTTP ${code || 'no answer'}` };
+      const text = out.slice(0, at);
+      if (code < 200 || code >= 300) return { error: `HTTP ${code || 'no answer'}` };
+      // an API source that throttles answers 200 with a page of HTML: kept, it would read as the source for a week
+      if (src !== url && /\.json$|BioC_json/.test(src) && !/^\s*[[{]/.test(text)) return { error: 'not JSON (throttled?)' };
+      return { text };
     } catch (e) { return { error: `curl: ${e.status ?? e.message}` }; }
   }, { fresh });
 }
@@ -187,7 +192,7 @@ export async function fetchRendered(url) {
         last = text.length;
       }
       // a tab, accordion or menu the page hides still holds the quote: innerText skips it, textContent keeps it (browser-fact:inner-text-skips-hidden)
-      if (text) text += '\n' + await tab.evaluate('document.body.textContent');
+      if (text) text += '\n' + await tab.evaluate('(() => { const c = document.body.cloneNode(true); c.querySelectorAll("script, style, noscript, template").forEach(e => e.remove()); return c.textContent; })()');
       return text ? { text } : { error: `HTTP ${status || 'no answer'}, nothing drawn` };
     } catch (e) { return { error: `render: ${e.message}` }; } finally {
       if (tab) { tab.close(); await fetch(`${browser.endpoint}/json/close/${tab.id}`).catch(() => {}); }
