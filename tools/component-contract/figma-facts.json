@@ -1175,6 +1175,13 @@
       "status": "checked",
       "source": "Plugin probe through the bridge, Figma 126.13.7, 2026-12-23, in a frame made and removed. Asked on a horizontal auto layout component and its instance: itemSpacing, paddingLeft, topLeftRadius, minWidth, width and strokeTopWeight (width's own setter not asked). Snippet: const col = figma.variables.createVariableCollection('probe'); try { const v = figma.variables.createVariable('gap', col, 'FLOAT'), mode = col.modes[0].modeId, f = figma.createFrame(), seen = []; box.appendChild(f); f.layoutMode = 'HORIZONTAL'; f.itemSpacing = 5; v.setValueForMode(mode, 24); f.setBoundVariable('itemSpacing', v); const read = () => seen.push([f.itemSpacing, !!f.boundVariables.itemSpacing]); read(); try { f.itemSpacing = null; } catch (e) { seen.push(e.message); } read(); f.setBoundVariable('itemSpacing', null); read(); v.setValueForMode(mode, 40); read(); f.setBoundVariable('itemSpacing', v); f.itemSpacing = 7; read(); return seen; } finally { col.remove(); } Returned: [[24, true], the message above, [24, true], [24, false], [24, false], [7, false]]. No probe file kept",
       "on": "2026-12-23"
+    },
+    {
+      "id": "two-styles-one-name",
+      "fact": "One file keeps two local text styles of the same name, and two paint styles and two effect styles alike: neither is renamed or refused, each has its own id, and the two text styles each their own key. A text set to the second reads the second's size, and its style's name is the same as the first's. So a style's name alone does not say which style a layer holds; its id or key does.",
+      "status": "checked",
+      "source": "Plugin probe through the bridge, Figma 126.13.7, 2026-12-23, in styles made and removed; grid styles not asked. Snippet: const a = figma.createTextStyle(), b = figma.createTextStyle(); a.name = 'probe/same'; b.name = 'probe/same'; a.fontSize = 11; b.fontSize = 22; const t = figma.createText(); t.characters = 'x'; await t.setTextStyleIdAsync(b.id); return [a.name, b.name, a.id !== b.id, a.key !== b.key, t.fontSize]; answered ['probe/same', 'probe/same', true, true, 22]; createPaintStyle and createEffectStyle pairs named so answered the same name twice and two ids.",
+      "on": "2026-12-23"
     }
   ]
 }
