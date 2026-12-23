@@ -21,7 +21,7 @@
  * --check takes origin/main's merge base out into a clone of its own and compares item by item, never two totals: this
  * tree's counters run on both trees, so a counter that changed judges both sides alike, and each list is read from its
  * own tree, so nothing leaves by being taken off a list. Where a counter's own file changed, the base's reads this tree as
- * well: what only the new one lets go is said, and red without a line `counts less (<date>): <why>` in that file. Red: a part of the base's list this one dropped, unchecked or
+ * well: what only the new one lets go is said, and red without a line `counts less (<date>, <id>): <why>` in that file, its id the counter's. Red: a part of the base's list this one dropped, unchecked or
  * counts by another script; an item newly bad, or with more faults, whatever else was fixed; an item no longer counted
  * though what it names is still here; a counter with no number on either side, unless its part is new. One trade is
  * accepted, §C clause D's: a new rule nothing checks (G1), with one of the base's now checked or retired, both printed.
@@ -215,13 +215,11 @@ function baseTree(root, at) {
   return { sha, dir, now: (file) => moved.get(file) || file };
 }
 
-const LESS = /counts less \((20\d\d-\d\d-\d\d)\): (\S.*)/g;
+const LESS = /counts less \((20\d\d-\d\d-\d\d), ([A-J]\d+)\): (\S.*)/g;
 /* What a counter changed since the base lets go: the base's own, where its file differs, reads this tree too, and each item
-   it finds worse than the new one does is named. Red without a line of the new file, one the base's lacks, that gives the
-   reason in words, dated the base commit's day or later (widened.mjs asks the same of a bound). Only the counter's own
-   file may say it. Compared with it: the files it imports, and each list one of them reads beside its own code, written
-   `join(HERE, '<list>.json')`, `join(ROOT, …)` or `new URL('<list>.json', import.meta.url)`. A list read from the tree it counts is worse()'s, item by item. */
-const LISTS = /\bjoin\((HERE|ROOT), '([\w./-]+\.json)'\)|\bnew URL\('([\w./-]+\.json)', import\.meta\.url\)/g;
+   it finds worse than the new one does is named. Red without a line of the new file, one the base's lacks, that names the
+   counter, one file holding several, and gives the reason in words, dated the base commit's day or later (widened.mjs asks the same of a bound). Only the counter's own
+   file is compared: one loosened through a file it imports, or a list it reads, is not seen here. */
 async function letGo(root, base, then, after, { from = 'origin/main', tell = () => {} }) {
   const read = (dir, f) => { try { return fs.readFileSync(path.join(dir, f), 'utf8'); } catch { return null; } };
   const moved = new Map(), differs = (script) => { // (a file only this tree's counter imports: the one that names it changed too)
@@ -241,9 +239,9 @@ async function letGo(root, base, then, after, { from = 'origin/main', tell = () 
   for (const { id, was, is } of changed) {
     const o = old[id], here = new Map(after[id].items.map((i) => [keyOf(i), i.bad])), gone = (o.items || []).filter((i) => i.bad > (here.get(keyOf(i)) || 0)).map(keyOf);
     if (nowhere(o) || (!o.why && !gone.length)) continue;
-    const why = [...is.matchAll(LESS)].find(([line, date, said]) => !was.includes(line) && date >= day && (said.match(/[a-z]{2,}/gi) || []).length > 2)?.[2].replace(/\s*\*\/\s*$/, '');
+    const why = [...is.matchAll(LESS)].find(([line, date, of, said]) => of === id && !was.includes(line) && date >= day && (said.match(/[a-z]{2,}/gi) || []).length > 2)?.[3].replace(/\s*\*\/\s*$/, '');
     const line = o.why ? `${id}: a changed counter, and ${from}'s own gives this tree no number (${o.why})` : `${id}: counted by a changed counter: ${o.n} → ${after[id].n}, ${gone[0]} the first it lets go${gone.length > 1 ? `, of ${gone.length}` : ''}`;
-    if (why) tell(`${line}: ${why}`); else out.push(`${line}; count it again, or say in the counter's file "counts less (<date>): <why>"`);
+    if (why) tell(`${line}: ${why}`); else out.push(`${line}; count it again, or say in the counter's file "counts less (<date>, ${id}): <why>"`);
   }
   return out;
 }

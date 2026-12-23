@@ -119,14 +119,18 @@ const COUNT = `import fs from 'node:fs'; const r = process.argv[process.argv.ind
   // a counter changed with the tree: main's own reads this tree too, and what only the new one lets go is said and needs its reason
   const LOOSE = COUNT.replace("split('MARK').length - 1", "split('MARK').length > 2 ? 1 : 0"), DAY = git('log', '-1', '--format=%as');
   put('tools/count.mjs', LOOSE);
-  red('a counter loosened until an old fault is gone is red', /^A1: counted by a changed counter: 1 → 0, data\/a the first it lets go[^]*counts less \(<date>\): <why>/m);
+  red('a counter loosened until an old fault is gone is red', /^A1: counted by a changed counter: 1 → 0, data\/a the first it lets go[^]*counts less \(<date>, A1\): <why>/m);
   put('data/b', 'MARK');
   red('…and so is a new fault it no longer sees', /^A1: counted by a changed counter: 2 → 0/m);
-  put('tools/count.mjs', `${LOOSE}\n// counts less (2020-01-01): an old reason that stands no more`);
+  put('tools/count.mjs', `${LOOSE}\n// counts less (2020-01-01, A1): an old reason that stands no more`);
   red('…a reason dated before main\'s commit is none', /^A1: counted by a changed counter: 2 → 0/m);
-  put('tools/count.mjs', `${LOOSE}\n// counts less (${DAY}): short`);
+  put('tools/count.mjs', `${LOOSE}\n// counts less (${DAY}, A1): short`);
   red('…nor is one of a word', /^A1: counted by a changed counter: 2 → 0/m);
   put('tools/count.mjs', `${LOOSE}\n// counts less (${DAY}): one mark alone is a heading, never a fault`);
+  red('…nor is one that names no counter', /^A1: counted by a changed counter: 2 → 0/m);
+  put('tools/count.mjs', `${LOOSE}\n// counts less (${DAY}, A2): one mark alone is a heading, never a fault`);
+  red('…nor one that names another counter of the same file', /^A1: counted by a changed counter: 2 → 0/m);
+  put('tools/count.mjs', `${LOOSE}\n// counts less (${DAY}, A1): one mark alone is a heading, never a fault`);
   green('…with its dated reason it passes');
   ok('…and is said', /^A1: counted by a changed counter: 2 → 0[^\n]*: one mark alone is a heading/m.test(run('--check').out), run('--check').out);
   back(); put('tools/count.mjs', `${COUNT}\n// the same count`);

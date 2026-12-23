@@ -73,7 +73,7 @@ async function runsOf(root) {
   const load = (f) => import(pathToFileURL(path.join(root, OWN, f)).href), read = (f) => JSON.parse(fs.readFileSync(path.join(root, f), 'utf8'));
   const { derive } = createRequire(import.meta.url)(path.join(root, OWN, 'derive.cjs'));
   const [code, markup, css, rows, { centredGroupSpec }] = await Promise.all(['to-code.mjs', 'to-markup.mjs', 'css.mjs', 'contract-rows.mjs', 'fixtures/centred-group-spec.mjs'].map(load));
-  // counts less (2026-12-23): to-figma-tokens.mjs and from-css.mjs each have a run here now, so the two items saying no run takes them are gone; every field of their own sources is counted instead
+  // counts less (2026-12-23, A6): to-figma-tokens.mjs and from-css.mjs each have a run here now, so the two items saying no run takes them are gone; every field of their own sources is counted instead
   // (null in a tree from before that converter, main's when this one is compared with it)
   const tokens = fs.existsSync(path.join(root, OWN, 'to-figma-tokens.mjs')) ? { ...await load('to-figma-tokens.mjs'), ...await load('fixtures/token-file.mjs') } : null;
   const fixtures = Object.fromEntries(fs.readdirSync(path.join(root, SAMPLE)).sort().map((f) => { const file = `${SAMPLE}/${f}/contract.json`; return [f, { file, input: read(file) }]; }));

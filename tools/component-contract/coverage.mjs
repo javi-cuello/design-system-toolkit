@@ -106,7 +106,8 @@ export const readJson = (f) => JSON.parse(fs.readFileSync(f, 'utf8'));
    the DOM's Node, for what the document holds and no property says (its text, its children in order); `at` where in the contract
    (contract-fields.json: `part`, a path of keys under one, `prop`, `variant`, `contract`); an empty side is one it does not have. `doubt`, where
    there is one, says why a browser may not take the CSS word (rules-paint.mjs blendDoubt); the note is for a reader, no code reads it. */
-// counts less (2026-12-23): a feature in data says a side it lacks by an empty list, where the older count reads a `relation` no feature has now, and so counts a side the base left out too; one CSS cannot state keeps its CSS side and its code legs where it names the CSS page read (unstatable), so progressive-blur is still counted
+// counts less (2026-12-23, A4): a feature in data says a side it lacks by an empty list, and owes no page for it, where the older count reads a `relation` no feature has now
+// counts less (2026-12-23, D1): a feature in data says a side it lacks by an empty list, where the older count reads a `relation` no feature has now, and so counts the tools of a side the base left out too; one CSS cannot state keeps its CSS side and its code legs where it names the CSS page read (unstatable), so progressive-blur is still counted
 const isData = (c) => Array.isArray(c.figma) && Array.isArray(c.css);
 /* A feature the contract holds and CSS has no word for, its `cssSource` the page that shows it: each code tool still meets it,
    so each owes a tagged case showing that it names the gap, or that it reads CSS as what CSS does state; silence covers none. */

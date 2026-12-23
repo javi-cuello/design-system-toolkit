@@ -7,6 +7,7 @@ Parts A and B moved to skill-standard in 2.0.0; a citation of the old form resol
 | toolkit-standard §A | skill-standard §A |
 | toolkit-standard §B | skill-standard §B |
 
+- 2.131.0 (2026-12-23): §D 0: a dated reason for what a changed counter lets go names the counter it excuses, and excuses that one alone.
 - 2.130.0 (2026-12-23): §D 0: `A7`, the features whose Figma and CSS sides are still prose, counted and only falling.
 - 2.129.0 (2026-12-23): §D 28: at a stage's exit, "met" needs every number of its letter at 0, and a test that is the letter's own or the diff's; §D 0: an item only a changed counter lets go needs a dated reason.
 - 2.128.0 (2026-12-23): §D 0: `I2` says what is enforced: a call sent as a read passes only where its code is shown to write nothing, and one whose caller says what it leaves is sent, and printed, unheld to its words.
