@@ -73,7 +73,7 @@ export function officials(where) {
     return f && fs.existsSync(f) ? readJson(f) : c;
   };
   // every official contract, by its key
-  const all = () => (active ? fs.readdirSync(dir).filter((f) => f.endsWith('.json')).map((f) => readJson(path.join(dir, f))) : []);
+  const all = () => (active ? fs.readdirSync(dir).filter((f) => f.endsWith('.json')).sort().map((f) => readJson(path.join(dir, f))) : []);
   // an official contract stored by hand (source: contract) is read in the one spelling every reader writes (derive's normalForm)
   const spelt = (o) => (o && active ? inOneSpelling(o) : o);
   // (and read under its library's settings, by the folder the store holds it in: projects.cjs recordSettings, which

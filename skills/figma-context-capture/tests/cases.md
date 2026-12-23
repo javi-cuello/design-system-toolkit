@@ -1,4 +1,6 @@
-# Eval cases — figma-context-capture (v3.5.1)
+# Eval cases — figma-context-capture (v3.6.0)
+
+**Walked: 2026-12-23 for 3.6.0** — C16 changed: the registry's libraries stand in one order whatever the machine's locale; `node tests/test-passes.mjs` passes, the new assertion seen red first.
 
 **Walked: 2026-12-22 for 3.5.1** — C26 added, as it says of itself; one line on where a missing fact is named is new in SKILL.md, and no other case reads it.
 
@@ -187,7 +189,7 @@ Runs: node tests/test-passes.mjs — "pass S1: hiding on every variable is told 
 
 ## C16 · Passes B, E, F/S4, S2 and the registry run from scripts; what the counts mean stays the agent's — 2026-10-31
 Fixture: fake files (`tests/test-passes.mjs`): a pass A output with three `_` names, a lone `.` name, a two-sibling `Top bar / …` stem and a lone slash-name, and `Label` bare on one page while `_Label` is on another; pass D layers from two sets sharing `-icon` and `-label`; a described set beside an undescribed component, a header instance outside any component and one inside; remote doc cells, a local table and a `_Ratios grid`; a primitives collection of every variable hidden with a 12-step ramp carrying `8-anchor` and an alpha ramp, beside a published one; and two files' pass A with one pass C.
-Assert: pass B marks `_` recordable and `.` not, records the `Top bar` stem and not the lone one, does not count ` / ` as a bare `/`, reports the `Label` contradiction with both pages, lists only suffixes found in two sets, and says suffixes are unread with no pass D. Pass E samples the described set and never a variant, returns headings as written, bullets and stops, both spellings counted, and the header candidate outside a component only. Pass F counts local, instance and remote furniture with the set's key, and `_Ratios grid` per page. Pass S2 reads only hidden collections by default, groups the ramp with its marker and the alpha ramp, tallies step lengths, and reads a named collection whatever its hiding. The registry tags each role `[inferred]` and audience `[TBD]`, and draws the dependency from collection keys, `[TBD]` with no pass C.
+Assert: pass B marks `_` recordable and `.` not, records the `Top bar` stem and not the lone one, does not count ` / ` as a bare `/`, reports the `Label` contradiction with both pages, lists only suffixes found in two sets, and says suffixes are unread with no pass D. Pass E samples the described set and never a variant, returns headings as written, bullets and stops, both spellings counted, and the header candidate outside a component only. Pass F counts local, instance and remote furniture with the set's key, and `_Ratios grid` per page. Pass S2 reads only hidden collections by default, groups the ramp with its marker and the alpha ramp, tallies step lengths, and reads a named collection whatever its hiding. The registry tags each role `[inferred]` and audience `[TBD]`, and draws the dependency from collection keys, its libraries by code point, `[TBD]` with no pass C.
 Assert the negative: none of these scripts decides a convention; each contradiction stays an open question for step 5.
 Recorded under toolkit-standard §D 23: passes B, E, F, S2, S4 and the registry were done by hand each run.
 

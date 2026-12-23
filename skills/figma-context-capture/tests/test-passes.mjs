@@ -337,6 +337,11 @@ const figma = { root, fileKey: 'KEY', loadAllPagesAsync: async () => { throw new
   const { markdown: md, unstated } = registry([{ a: lib, c }, { a: src }]);
   ok('registry: one row per file, roles proposed from the inventory and tagged, audience asked', md.includes('| Web \\| Components | `LIB` | component library `[inferred — 5 sets, 2 components; confirm]` | `[TBD — ask]` |') && md.includes('| Foundations | `SRC` | variable source `[inferred — no components; confirm]`'));
   ok('registry: the dependency line names each library and the collection keys behind the edge', md.includes('Dependency: Foundations → Web | Components (collections `k2`, `k1`); Icons → Web | Components (collections `i1`).'));
+  // (two real locales may order these alike: the compare is turned as a machine of another would turn it)
+  const own = String.prototype.localeCompare; let turned;
+  String.prototype.localeCompare = function (b, ...a) { return own.call(this, b, ...a) * (a.length ? 1 : -1); };
+  try { turned = registry([{ a: lib, c }, { a: src }]).markdown; } finally { String.prototype.localeCompare = own; }
+  ok('registry: the libraries stand in one order whatever the machine\'s locale', turned === md);
   ok('registry: with no pass C, the dependency is TBD, never empty', registry([{ a: src }]).markdown.includes('Dependency: `[TBD'));
   ok('registry: roles it proposes and what no file states are counted, by fileKey', JSON.stringify(unstated.assisted) === '{"role":["LIB","SRC"]}' && JSON.stringify(unstated.gaps.map((g) => [g.at, g.kind])) === '[["LIB","audience"],["SRC","audience"],["SRC","libraries"]]');
   const bare = registry([{ a: { ...src, fileName: undefined }, c: { collections: [] } }]);

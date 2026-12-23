@@ -32,7 +32,7 @@ export function registry(files) {
       l.push(col.key);
       libs.set(col.library, l);
     }
-    for (const [lib, keys] of [...libs].sort((x, y) => String(x[0]).localeCompare(String(y[0])))) edges.push(lib + " → " + (a.fileName || a.fileKey) + " (collections " + keys.map((k) => "`" + k + "`").join(", ") + ")");
+    for (const [lib, keys] of [...libs].sort(([x], [y]) => (String(x) < String(y) ? -1 : 1))) edges.push(lib + " → " + (a.fileName || a.fileKey) + " (collections " + keys.map((k) => "`" + k + "`").join(", ") + ")");
   }
   const dep = edges.length ? "Dependency: " + edges.join("; ") + "." : files.some((f) => f.c) ? "Dependency: none; no file given with pass C consumes a library collection." : "Dependency: `[TBD — pass C did not run for any file]`.";
   return { markdown: rows.join("\n") + "\n\n" + dep + "\n", unstated: { gaps, assisted: { role } } };

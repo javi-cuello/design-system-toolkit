@@ -334,7 +334,8 @@ export async function loadCheckFacts() {
 export async function auditStored(input, T = {}, SCALES = {}) {
   const { facts, resolveVar, file, unseen, held, unstated } = factsFromSnapshot(input, T);
   const checkFacts = await loadCheckFacts();
-  const out = await checkFacts(facts, T, SCALES, [], resolveVar, file);
+  // (the scanner's clock says when a live file was read; a stored run's time is its caller's to say)
+  const { at: _clock, ...out } = await checkFacts(facts, T, SCALES, [], resolveVar, file);
   const blind = (k) => unseen.some((p) => k === p || String(k).startsWith(p + '|'));
   for (const e of out.audited) e.candidates = e.candidates.filter((c) => {
     if (!blind(c.key)) return true;
