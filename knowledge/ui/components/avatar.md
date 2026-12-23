@@ -75,7 +75,7 @@ An avatar is a small image standing for a person or an entity: a photo, their in
 **How**
 - [moderate] The mark sits on the avatar's edge, ringed in the surface colour, sized with the avatar. Atlassian puts presence bottom right and status top right; Fluent puts presence bottom right ([Fluent avatar usage](https://fluent2.microsoft.design/components/web/react/core/avatar/usage)).
 - [moderate] Each presence differs by shape or icon, not colour alone. Atlassian's online, busy, focus and offline marks differ in form (the Atlassian kit, read 2026-12-22); Fluent's presence badges carry icons.
-- [weak] At 32 px and under, give the presence in text too. Fluent finds the badge hard to see "on medium avatars (32 pixels) and smaller". It adds "a text representation of their status, like a tooltip" ([Fluent avatar usage](https://fluent2.microsoft.design/components/web/react/core/avatar/usage)).
+- [weak] At 32 px and under, give the presence in text too. Fluent finds the badge hard to see "on medium avatars (32px) and smaller". It adds "a textual representation of their status, like a tooltip" ([Fluent avatar usage](https://fluent2.microsoft.design/components/web/react/core/avatar/usage)).
 
 **Cases**
 - A green dot is the only sign someone is online → a shape per presence, and the word in the avatar's name.
@@ -114,7 +114,7 @@ An avatar is a small image standing for a person or an entity: a photo, their in
 - Two groups on one page, both announced "avatar group" → a label for each ("Editors", "Viewers").
 
 **Accessibility**
-- [moderate] The group is a named list. Atlassian announces "list, avatar group, X items", and asks a unique `label` where several groups share a page ([Atlassian avatar group](https://atlassian.design/components/avatar-group/usage)).
+- [moderate] The group is a named list. Atlassian announces "list, avatar group, X items", and asks a unique `label` where several groups share a page ([Atlassian avatar group types](https://unpkg.com/@atlaskit/avatar-group@14.4.20/dist/types/components/avatar-group.d.ts)).
 - [required] The overflow indicator is a button named for what it reveals, reachable and operated by keyboard (4.1.2, 2.1.1). Atlassian's default name is "N more people".
 
 **Build**

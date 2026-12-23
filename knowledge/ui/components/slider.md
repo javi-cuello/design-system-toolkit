@@ -6,7 +6,7 @@ A slider sets a number in a range by moving a thumb along a track: a volume, a z
 {
   "kind": "slider",
   "parts": [
-    { "part": "slider", "element": "input[type=range]", "role": "slider", "name": ["label", "aria-labelledby", "aria-label"], "aria": ["aria-valuetext", "aria-describedby", "aria-invalid"], "pseudo": [":hover", ":active", ":focus-visible", ":disabled"], "keys": ["ArrowRight", "ArrowUp", "ArrowLeft", "ArrowDown", "Home", "End", "PageUp", "PageDown"], "focus": ["self"] }
+    { "part": "slider", "element": "input[type=range]", "role": "slider", "name": ["label", "aria-labelledby", "aria-label"], "aria": ["aria-valuetext", "aria-orientation", "aria-describedby", "aria-invalid"], "pseudo": [":hover", ":active", ":focus-visible", ":disabled"], "keys": ["ArrowRight", "ArrowUp", "ArrowLeft", "ArrowDown", "Home", "End", "PageUp", "PageDown"], "focus": ["self"] }
   ],
   "sources": ["https://www.w3.org/WAI/ARIA/apg/patterns/slider/", "https://www.w3.org/TR/html-aam-1.0/", "https://www.w3.org/TR/wai-aria-1.2/"]
 }
@@ -35,7 +35,7 @@ A slider sets a number in a range by moving a thumb along a track: a volume, a z
 - [weak] Pair the slider with a number input that shows and accepts the value ([Carbon](https://carbondesignsystem.com/components/slider/usage/)); a range slider has two.
 - [weak] Show the minimum, maximum and unit; the current value is always visible, not only while dragging.
 - [required] Clicking the track moves the thumb there, so dragging is never the only way ([WCAG 2.5.7 Understanding](https://www.w3.org/WAI/WCAG22/Understanding/dragging-movements.html)).
-- [moderate] Arrow keys step by one; a larger step with Shift or Page Up and Down; Home and End jump to the limits.
+- [moderate] Arrow keys step by one; Page Up and Down take a larger step ([APG slider](https://www.w3.org/WAI/ARIA/apg/patterns/slider/), optional there), and Carbon adds Shift with an arrow for ten steps ([Carbon slider](https://carbondesignsystem.com/components/slider/usage/)); Home and End jump to the limits.
 - [weak] A slider that filters waits for release before it re-queries, so the list does not jump at every step.
 
 **Cases**
@@ -45,7 +45,7 @@ A slider sets a number in a range by moving a thumb along a track: a volume, a z
 - A slider operable only by dragging the thumb → make the track clickable and the thumb keyboard-operable (WCAG 2.5.7).
 
 **Accessibility**
-- [required] 2.5.7 Dragging Movements (AA): a single-pointer alternative (track click, or the paired input). 4.1.2: a native `input type="range"`, or `role="slider"` with `aria-valuenow`, `aria-valuemin`, `aria-valuemax` and `aria-valuetext` when the number needs a unit. 2.1.1: the keys above. 2.5.8: the thumb meets the target size.
+- [required] 2.5.7 Dragging Movements (AA): a single-pointer alternative (track click, or the paired input). 4.1.2: a native `input type="range"`, or `role="slider"` with `aria-valuenow`, `aria-valuemin`, `aria-valuemax` and `aria-valuetext` when the number needs a unit; `aria-orientation="vertical"` on a vertical slider. 2.1.1: the keys above. 2.5.8: the thumb meets the target size.
 - [required] Implementation: code-standard rule 8 (wrap the native range input), code-standard rule 16 (it follows the theme). In Figma: figma-standard rule 26 (the thumb), figma-standard rules 31 and 32.
 
 **Build**

@@ -56,7 +56,7 @@ A link takes the person somewhere: another page, a place on this page, a file. T
   ```html
   <a href="/help/income" target="_blank" rel="noopener noreferrer">Help with income<span class="visually-hidden"> (opens in new tab)</span></a>
   ```
-- [required] A download: `<a href="/files/accounts-2025.csv" download>` with type and size in the text; MDN: `download` "only works for same-origin URLs, or the `blob:` and `data:` schemes". Size is read from the file at render, never typed (code-standard rule 57).
+- [required] A download: `<a href="/files/accounts-2025.csv" download>` with type and size in the text; [MDN `a`](https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/a): `download` "only works for same-origin URLs, same-origin `blob:`, and `data:` schemes". Size is read from the file at render, never typed (code-standard rule 57).
 - [required] A script that takes over a link follows code-standard rule 21.
 
 **Check**

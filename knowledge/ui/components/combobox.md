@@ -54,7 +54,7 @@ A combobox is a text field with a list of suggestions: the person types to narro
 - A tag field that accepts new values → show "Create 'design-ops'" as the last option, so creating is explicit.
 
 **Accessibility**
-- [required] 4.1.2: `role="combobox"` with `aria-expanded`, `aria-controls` and `aria-activedescendant` on the active option, per the APG. 4.1.3 Status Messages: the number of results is announced in a polite live region. 2.1.1: the keys above. 1.3.5 Identify Input Purpose where the field asks about the person (a country of residence takes `autocomplete="country-name"`).
+- [required] 4.1.2: `role="combobox"` with `aria-expanded`, `aria-controls`, and `aria-activedescendant` pointing at the active option, per the APG. 4.1.3 Status Messages: the number of results is announced in a polite live region. 2.1.1: the keys above. 1.3.5 Identify Input Purpose where the field asks about the person (a country of residence takes `autocomplete="country-name"`).
 - [required] Implementation: code-standard rules 8, 19 and 20. A composite role shipped with its keyboard is a [code candidate](../../code/candidates.md). In Figma: figma-standard rules 26, 31, 32 and 39.
 
 **Build**

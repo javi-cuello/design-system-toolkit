@@ -31,7 +31,7 @@ A feed is a scrolling list of articles that loads more as the reader nears eithe
 ## Articles, names and position
 
 **Use when / don't use**
-- [required] Every article in a feed carries a name and its position in the feed (WAI-ARIA 1.2 [feed](https://www.w3.org/TR/wai-aria-1.2/#feed) and [article](https://www.w3.org/TR/wai-aria-1.2/#article); WCAG 1.3.1).
+- [strong] Every article in a feed carries a name and its position in the feed ([APG feed](https://www.w3.org/WAI/ARIA/apg/patterns/feed/); WAI-ARIA 1.2 [article](https://www.w3.org/TR/wai-aria-1.2/#article) allows `aria-posinset` and `aria-setsize` in a feed).
 
 **How**
 - [strong] **Name and description.** Each article has `aria-labelledby` pointing at its distinguishing title. `aria-describedby` pointing at its main content is "optional but strongly recommended" ([APG feed](https://www.w3.org/WAI/ARIA/apg/patterns/feed/)). Both let a screen reader skim from article to article.

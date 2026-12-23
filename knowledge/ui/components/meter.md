@@ -6,7 +6,7 @@ A meter is a gauge: a bar showing a known quantity within a known range, such as
 {
   "kind": "meter",
   "parts": [
-    { "part": "meter", "element": "meter", "role": "meter", "name": ["label", "aria-labelledby", "aria-label"], "aria": ["aria-valuetext", "aria-describedby"], "pseudo": [], "keys": [], "focus": [] }
+    { "part": "meter", "element": "meter", "role": "meter", "name": ["label", "aria-labelledby", "aria-label"], "aria": ["aria-valuenow", "aria-valuemin", "aria-valuemax", "aria-valuetext", "aria-describedby"], "pseudo": [], "keys": [], "focus": [] }
   ],
   "sources": ["https://html.spec.whatwg.org/multipage/form-elements.html#the-meter-element", "https://www.w3.org/TR/wai-aria-1.2/", "https://www.w3.org/WAI/ARIA/apg/patterns/meter/", "https://www.w3.org/TR/html-aam-1.0/", "https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/meter"]
 }
@@ -49,6 +49,7 @@ The label, value label and helper text follow the progress bar's: [progress indi
 **Build**
 - [required] `min` and `max` are always set, since their defaults differ. HTML's range without them "is assumed to be 0..1" (HTML `meter`). ARIA's `aria-valuemax` "defaults to 100" ([WAI-ARIA `meter`](https://w3c.github.io/aria/#meter)).
 - [required] `value` never above `max` or below `min`: HTML's authoring requirement is "minimum ≤ value ≤ maximum" ([HTML `meter`](https://html.spec.whatwg.org/multipage/form-elements.html#the-meter-element)). ARIA: "The value of aria-valuenow MUST NOT fall below or exceed the computed values of aria-valuemin and aria-valuemax" (WAI-ARIA `meter`).
+- [required] A `role="meter"` element sets `aria-valuenow`, which WAI-ARIA 1.2 lists under the role's required states and properties, with `aria-valuemin` and `aria-valuemax` ([WAI-ARIA 1.2 `meter`](https://www.w3.org/TR/wai-aria-1.2/#meter)).
 - [required] A unit or a count goes in `aria-valuetext` on a `role="meter"` element, or in visible text tied by `aria-describedby` (code-standard rule 15). React Aria sets `aria-valuetext` from its value label ([useProgressBar](https://github.com/adobe/react-spectrum/blob/main/packages/react-aria/src/progress/useProgressBar.ts)).
 
 **Check**

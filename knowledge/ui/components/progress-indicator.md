@@ -6,7 +6,7 @@ A progress indicator shows how far a piece of work the system is doing has got: 
 {
   "kind": "progress-indicator",
   "parts": [
-    { "part": "progress-indicator", "element": "progress", "role": "progressbar", "name": ["label", "aria-labelledby", "aria-label"], "aria": ["aria-valuetext", "aria-describedby"], "pseudo": [":indeterminate"], "keys": [], "focus": [] },
+    { "part": "progress-indicator", "element": "progress", "role": "progressbar", "name": ["label", "aria-labelledby", "aria-label"], "aria": ["aria-valuenow", "aria-valuemin", "aria-valuemax", "aria-valuetext", "aria-describedby"], "pseudo": [":indeterminate"], "keys": [], "focus": [] },
     { "part": "status", "element": null, "role": "status", "name": [], "aria": [], "pseudo": [], "keys": [], "focus": [] }
   ],
   "sources": ["https://www.w3.org/TR/wai-aria-1.2/", "https://www.w3.org/TR/html-aam-1.0/", "https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/progress", "https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Selectors/:indeterminate"]
@@ -23,7 +23,7 @@ A progress indicator shows how far a piece of work the system is doing has got: 
 A measurement that is not work in progress (storage used, a score, a battery level) is a [meter](meter.md), which owns when a value is one and a value past its maximum.
 
 **Anatomy**
-- [strong] A label naming the process, a track, a fill (Carbon's "bar indicator"), an optional value label ("26%", "42 of 256") and optional helper or status text below. React Aria's anatomy diagram names Label, Value, Track and Fill ([React Aria ProgressBar](https://react-aria.adobe.com/ProgressBar)); Carbon names Label, Helper text, Track, Bar indicator and Status icon ([Carbon progress bar](https://carbondesignsystem.com/components/progress-bar/usage/)); Primer draws a container holding one or more `ProgressBar.Item` fills ([Primer ProgressBar source](https://github.com/primer/react/blob/main/packages/react/src/ProgressBar/ProgressBar.tsx)).
+- [strong] A label naming the process, a track, a fill (Carbon's "bar indicator", [Carbon progress bar](https://carbondesignsystem.com/components/progress-bar/usage/)), an optional value label (`26%`, `42 of 256`) and optional helper or status text below. React Aria's anatomy diagram names Label, Value, Track and Fill ([React Aria ProgressBar](https://react-aria.adobe.com/ProgressBar)); Carbon names Label, Helper text, Track, Bar indicator and Status icon ([Carbon progress bar](https://carbondesignsystem.com/components/progress-bar/usage/)); Primer draws a container holding one or more `ProgressBar.Item` fills ([Primer ProgressBar source](https://github.com/primer/react/blob/main/packages/react/src/ProgressBar/ProgressBar.tsx)).
 - [required] An accessible name: the `progressbar` role lists "Accessible Name Required: True" ([WAI-ARIA `progressbar`](https://w3c.github.io/aria/#progressbar)).
 - [required] Not focusable and not interactive: the role is read-only ("It is not possible for the user to alter the value of a progressbar", WAI-ARIA), so no focus ring and no 24px target (figma-standard rule 26 exempts a component that is not interactive).
 
@@ -40,7 +40,7 @@ A measurement that is not work in progress (storage used, a score, a battery lev
 - [weak] Segments (Primer's several `ProgressBar.Item`s) need a legend and colours told apart at 3:1 from each other and the background ([Primer ProgressBar accessibility](https://primer.style/product/components/progress-bar/accessibility/)); past three or four, use a chart.
 
 **Cases**
-- A determinate ring with no number beside it on a 40-minute export → a linear bar with "Exported 1,204 of 5,000 rows" and Cancel ([steppers](../patterns/steppers.md#progress-for-long-running-tasks)).
+- A determinate ring with no number beside it on a 40-minute export → a linear bar with `Exported 1,204 of 5,000 rows` and Cancel ([steppers](../patterns/steppers.md#progress-for-long-running-tasks)).
 - A bar stretched across a 1,600px screen for a 2 KB upload → a bar at the width of the upload row.
 - An Arabic page whose bar fills from the left → logical properties, so it fills from the right.
 
@@ -75,8 +75,8 @@ A measurement that is not work in progress (storage used, a score, a battery lev
 
 **Cases**
 - An upload whose server reports no size shows a bar stuck at 0% → indeterminate until the size arrives, then determinate.
-- A bar reaches 100% and the page waits another 20 s for processing → switch to indeterminate with "Processing", or count processing in the total.
-- A failed import turns the bar red with no words → "Import failed: row 212 has no email" in the helper text.
+- A bar reaches 100% and the page waits another 20 s for processing → switch to indeterminate with `Processing`, or count processing in the total.
+- A failed import turns the bar red with no words → `Import failed: row 212 has no email` in the helper text.
 
 **Accessibility**
 - [required] 2.2.2 Pause, Stop, Hide binds an indeterminate bar beside other content, unless it is the only content, as WCAG's own "loading" example allows ([Understanding 2.2.2](https://www.w3.org/WAI/WCAG22/Understanding/pause-stop-hide.html)), or where nothing can be done meanwhile: WCAG 2.2's Note 4 also counts a preload animation as essential "if interaction cannot occur during that phase for all users" ([WCAG 2.2, 2.2.2](https://www.w3.org/TR/WCAG22/#pause-stop-hide)); MUI's scorecard records this gap for its indeterminate variant ([MUI CircularProgress accessibility](https://github.com/mui/material-ui/blob/master/packages/mui-material/src/CircularProgress/accessibility.md)).
@@ -98,18 +98,18 @@ A measurement that is not work in progress (storage used, a score, a battery lev
 
 **Use when / don't use**
 - [required] Every bar has a name ([WAI-ARIA 1.2 `progressbar`](https://www.w3.org/TR/wai-aria-1.2/#progressbar), name required); a visible label is the default, a hidden one only where the context already says it (Carbon: "The label can be visually hidden, but must be defined in order to be accessible", [Carbon progress bar](https://carbondesignsystem.com/components/progress-bar/usage/)).
-- [strong] Show the value as text unless the progress is deliberately vague. Primer: "Default to pairing the ProgressBar with text that explicitly shows the value(s)" ([Primer ProgressBar](https://primer.style/product/components/progress-bar/)); Carbon's helper text carries "42/256 items"; React Aria's `valueLabel` is "e.g. 1 of 4" ([React Aria ProgressBar](https://react-aria.adobe.com/ProgressBar)).
+- [strong] Show the value as text unless the progress is deliberately vague. Primer: "Default to pairing the ProgressBar with text that explicitly shows the value(s)" ([Primer ProgressBar](https://primer.style/product/components/progress-bar/)); Carbon's helper text carries "42/256 items" ([Carbon progress bar](https://carbondesignsystem.com/components/progress-bar/usage/)); React Aria's `valueLabel` is "e.g. 1 of 4" ([React Aria ProgressBar](https://react-aria.adobe.com/ProgressBar)).
 
 **How**
-- [moderate] The label names the process ("Uploading report.pdf"), never "Loading", and does not change while it runs: Carbon, "Label text should never change as the progress bar is loading" ([Carbon progress bar](https://carbondesignsystem.com/components/progress-bar/usage/)); React Aria's anatomy diagram labels its sample bar "Loading data…" ([React Aria ProgressBar](https://react-aria.adobe.com/ProgressBar)).
-- [moderate] Count in the person's units where they exist ("12 of 48 components") over a bare percentage; React Aria formats a percentage by default and takes a `valueLabel` for the units ([useProgressBar](https://github.com/adobe/react-spectrum/blob/main/packages/react-aria/src/progress/useProgressBar.ts)).
+- [moderate] The label names the process (`Uploading report.pdf`), never `Loading`, and does not change while it runs: Carbon, "Label text should never change as the progress bar is loading" ([Carbon progress bar](https://carbondesignsystem.com/components/progress-bar/usage/)); React Aria's anatomy diagram labels its sample bar "Loading data…" ([React Aria ProgressBar](https://react-aria.adobe.com/ProgressBar)).
+- [moderate] Count in the person's units where they exist (`12 of 48 components`) over a bare percentage; React Aria formats a percentage by default and takes a `valueLabel` for the units ([useProgressBar](https://github.com/adobe/react-spectrum/blob/main/packages/react-aria/src/progress/useProgressBar.ts)).
 - [weak] Label above the bar, value and helper text beside or below, nothing inside the track: Carbon, "Avoid placing text inside the progress bar indicator or track" ([Carbon progress bar](https://carbondesignsystem.com/components/progress-bar/usage/)).
 - [weak] Don't say the value twice to a screen reader: Primer, "If the progress value is already displayed as adjacent text, avoid duplicating it" ([Primer ProgressBar accessibility](https://primer.style/product/components/progress-bar/accessibility/)).
 - [required] Numbers and percent signs come from the locale's formatter: Carbon notes "the placement of the percent sign differs depending on the locale" ([Carbon progress bar](https://carbondesignsystem.com/components/progress-bar/usage/)); React Aria formats with `Intl.NumberFormat` options ([useProgressBar](https://github.com/adobe/react-spectrum/blob/main/packages/react-aria/src/progress/useProgressBar.ts)) ([i18n: *Numbers, dates, plurals and lists*](../../code/i18n.md#numbers-dates-plurals-and-lists)).
 
 **Cases**
 - `<progress value="33" max="100">33%</progress>` with no label → a `label` naming the upload; the inner "33%" is only fallback text.
-- A bar named "Loading" among three bars → "Uploading invoice.pdf", "Uploading receipt.png".
+- A bar named `Loading` among three bars → `Uploading invoice.pdf`, `Uploading receipt.png`.
 - The value "4 of 12" written inside a `role="progressbar"` span → move it beside the bar; text inside the role is not read.
 
 **Accessibility**
@@ -119,9 +119,9 @@ A measurement that is not work in progress (storage used, a score, a battery lev
 **Build**
 - [required] `<progress>` takes its name from a `label` (wrapping, or `for`); text between its tags "is not an accessible label, it is only recommended as a fallback" ([MDN `progress`](https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/progress)). A `role="progressbar"` element takes `aria-labelledby` pointing at the visible label, as Carbon and React Aria do ([Carbon ProgressBar source](https://github.com/carbon-design-system/carbon/blob/main/packages/react/src/components/ProgressBar/ProgressBar.tsx), [useProgressBar](https://github.com/adobe/react-spectrum/blob/main/packages/react-aria/src/progress/useProgressBar.ts)).
 - [required] The value label sits outside the `progressbar` element: the role's children are presentational ("Children Presentational: True", [WAI-ARIA `progressbar`](https://w3c.github.io/aria/#progressbar)).
-- [strong] `aria-valuetext` carries the value in words where a percentage would mislead ("4 of 12 tasks"): assistive technologies render `aria-valuenow` "as a percent… unless `aria-valuetext` is specified" (WAI-ARIA); React Aria sets `aria-valuetext` from its formatted value label every time, and Primer passes it through (useProgressBar; [Primer ProgressBar source](https://github.com/primer/react/blob/main/packages/react/src/ProgressBar/ProgressBar.tsx)).
+- [strong] `aria-valuetext` carries the value in words where a percentage would mislead (`4 of 12 tasks`): assistive technologies render `aria-valuenow` "as a percent… unless `aria-valuetext` is specified" (WAI-ARIA); React Aria sets `aria-valuetext` from its formatted value label every time, and Primer passes it through (useProgressBar; [Primer ProgressBar source](https://github.com/primer/react/blob/main/packages/react/src/ProgressBar/ProgressBar.tsx)).
 - [required] Helper and status text is a description (`aria-describedby`), never part of the name (code-standard rule 15); Carbon wires its helper text so ([Carbon ProgressBar source](https://github.com/carbon-design-system/carbon/blob/main/packages/react/src/components/ProgressBar/ProgressBar.tsx)).
-- [required] The region the bar reports on carries `aria-busy="true"` and `aria-describedby` pointing at the bar until it finishes; ARIA says authors "SHOULD" do both ([WAI-ARIA `progressbar`](https://w3c.github.io/aria/#progressbar); [accessibility: *Live regions and status messages*](../../code/accessibility.md#live-regions-and-status-messages)).
+- [strong] The region the bar reports on carries `aria-busy="true"` and `aria-describedby` pointing at the bar until it finishes; ARIA says authors "SHOULD" do both ([WAI-ARIA `progressbar`](https://w3c.github.io/aria/#progressbar); [accessibility: *Live regions and status messages*](../../code/accessibility.md#live-regions-and-status-messages)).
   ```html
   <label for="upload-1">Uploading report.pdf</label>
   <progress id="upload-1" max="100" value="33" aria-describedby="upload-1-count"></progress>
@@ -139,7 +139,7 @@ A measurement that is not work in progress (storage used, a score, a battery lev
 
 **Layers**
 - [required] Auto layout throughout: the label row (`Label`, `Value`) above the `Track`, `Helper text` below; the `Fill` nests in the `Track` (figma-standard rule 33). Layers are named for their role in the code's words, the same in every variant (figma-standard rule 10; React Aria's Label, Track, Fill and Value label, [React Aria ProgressBar](https://react-aria.adobe.com/ProgressBar)).
-- [required] The fill's width is a fixed fraction of the track, a raw value that serves the mechanism; figma-standard rule 29 names "a progress fill driven by padding" as a question to answer, not a defect, so record how the fill is sized in the description.
+- [required] The fill's width is a fixed fraction of the track, a raw value that serves the mechanism; figma-standard rule 29 names a progress fill driven by padding as a question to answer, not a defect, so record how the fill is sized in the description.
 - [required] An indeterminate frame is drawn at one still moment, a segment part-way along the track (figma-standard rule 52).
 
 **Properties**
@@ -213,7 +213,7 @@ A measurement that is not work in progress (storage used, a score, a battery lev
 - [weak] GOV.UK's component list has neither a progress bar nor a spinner ([GOV.UK components](https://design-system.service.gov.uk/components/)); a project without long-running work may not need one.
 
 **Props**
-- [strong] `value`, `max` (and `min` only with the role, since `progress` has none: "the `min` attribute is not allowed", MDN), `label`, a value label or `valueText`, `indeterminate` (or no `value`), `size`, and `status` where the project keeps statuses. Carbon (`label`, `value`, `max`, `helperText`, `status`, `size`, `type`), React Aria (`value`, `minValue`, `maxValue`, `label`, `valueLabel`, `isIndeterminate`, `formatOptions`) and MUI (`value`, `variant`, `valueBuffer`) share this shape ([Carbon ProgressBar source](https://github.com/carbon-design-system/carbon/blob/main/packages/react/src/components/ProgressBar/ProgressBar.tsx), [useProgressBar](https://github.com/adobe/react-spectrum/blob/main/packages/react-aria/src/progress/useProgressBar.ts), [MUI LinearProgress source](https://github.com/mui/material-ui/blob/master/packages/mui-material/src/LinearProgress/LinearProgress.js)).
+- [strong] `value`, `max` (and `min` only with the role, since `progress` has none: "the `min` attribute is not allowed", [MDN `progress`](https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/progress)), `label`, a value label or `valueText`, `indeterminate` (or no `value`), `size`, and `status` where the project keeps statuses. Carbon (`label`, `value`, `max`, `helperText`, `status`, `size`, `type`), React Aria (`value`, `minValue`, `maxValue`, `label`, `valueLabel`, `isIndeterminate`, `formatOptions`) and MUI (`value`, `variant`, `valueBuffer`) share this shape ([Carbon ProgressBar source](https://github.com/carbon-design-system/carbon/blob/main/packages/react/src/components/ProgressBar/ProgressBar.tsx), [useProgressBar](https://github.com/adobe/react-spectrum/blob/main/packages/react-aria/src/progress/useProgressBar.ts), [MUI LinearProgress source](https://github.com/mui/material-ui/blob/master/packages/mui-material/src/LinearProgress/LinearProgress.js)).
 - [required] The value is clamped to the range, as React Aria (`clamp(value, minValue, maxValue)`, [useProgressBar](https://github.com/adobe/react-spectrum/blob/main/packages/react-aria/src/progress/useProgressBar.ts)) and Carbon (`cappedValue`, [Carbon ProgressBar source](https://github.com/carbon-design-system/carbon/blob/main/packages/react/src/components/ProgressBar/ProgressBar.tsx)) do, so a server that overshoots never draws past the track.
 - [moderate] A label is required in the component's API, not optional: Carbon's `label: string` is required (Carbon source); MUI documents that a progress bar "must be given an accessible name" ([MUI progress](https://mui.com/material-ui/react-progress/)).
 

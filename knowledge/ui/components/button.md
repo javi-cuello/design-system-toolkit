@@ -353,7 +353,7 @@ The threshold is [interaction: response times](../design/interaction.md#response
 
 **Accessibility**
 - [required] 4.1.2: the trigger exposes `aria-haspopup` and `aria-expanded` (W3C [menu button](https://www.w3.org/WAI/ARIA/apg/patterns/menu-button/)); a composite menu role ships with its arrow keys or not at all (a [code candidate](../../code/candidates.md)).
-- [strong] 2.1.1: Enter, Space (optionally Down Arrow) open and focus the first item; Escape closes and returns focus.
+- [strong] 2.1.1: Enter, Space (optionally Down Arrow) open and focus the first item; optionally Up Arrow opens and focuses the last; Escape closes and returns focus.
 - [required] A `details` menu meets code-standard rule 19; check the Popover API first (code-standard rule 8).
 
 **Build**

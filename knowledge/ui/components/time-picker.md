@@ -93,7 +93,7 @@ Which control a time takes (a field, segments, a list of slots, a dial or radios
 - [required] Implementation: code-standard rule 15 (the hint is a description), code-standard rule 20 (a text input without script).
 
 **Build**
-- [required] Each segment carries `aria-valuenow`, `aria-valuemin`, `aria-valuemax` and an `aria-valuetext` such as "9 AM" (WAI-ARIA 1.2 [`spinbutton`](https://www.w3.org/TR/wai-aria-1.2/#spinbutton)); React Aria formats the hour segment's text with its period ([useDateSegment](https://github.com/adobe/react-spectrum/blob/main/packages/react-aria/src/datepicker/useDateSegment.ts)).
+- [strong] Each segment carries `aria-valuenow`, `aria-valuemin` and `aria-valuemax` (WAI-ARIA 1.2 [`spinbutton`](https://www.w3.org/TR/wai-aria-1.2/#spinbutton): authors "SHOULD set the aria-valuenow attribute when the spinbutton has a value"), and an `aria-valuetext` such as `9 AM` where the number alone is unclear; React Aria formats the hour segment's text with its period ([useDateSegment](https://github.com/adobe/react-spectrum/blob/main/packages/react-aria/src/datepicker/useDateSegment.ts)).
 - [moderate] Separators such as the colon are `aria-hidden` and take no focus; numeric segments set `inputmode="numeric"`, and the AM/PM segment none ([useDateSegment](https://github.com/adobe/react-spectrum/blob/main/packages/react-aria/src/datepicker/useDateSegment.ts); [number input](number-input.md)).
 - [weak] The value submits through a hidden input named for the field: React Aria renders `HiddenDateInput` in its `TimeField` ([React Aria DateField.tsx](https://github.com/adobe/react-spectrum/blob/main/packages/react-aria-components/src/DateField.tsx)).
 

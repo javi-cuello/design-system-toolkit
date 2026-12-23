@@ -23,40 +23,40 @@ An accordion stacks headed sections whose content the person opens and closes in
 **Anatomy**
 - [strong] A group of items, each a header and a panel; the header is a button inside a heading, holding the title and a chevron at its end. The APG, MUI (`AccordionSummary` with `expandIcon`, its heading an `h3` by default) and Carbon (`title`) build it so ([APG accordion](https://www.w3.org/WAI/ARIA/apg/patterns/accordion/), [MUI Accordion types](https://github.com/mui/material-ui/blob/master/packages/mui-material/src/Accordion/Accordion.d.ts), [Carbon AccordionItem source](https://github.com/carbon-design-system/carbon/blob/main/packages/react/src/components/Accordion/AccordionItem.tsx)).
 - [required] The chevron's side is `Trailing` or `Leading`, never left or right; Carbon's `align` takes `'start' | 'end'` ([Carbon Accordion source](https://github.com/carbon-design-system/carbon/blob/main/packages/react/src/components/Accordion/Accordion.tsx); figma-standard rule 21).
-- [required] The whole header is the target, with a focus ring (WCAG 2.5.8 and 2.4.7; figma-standard rules 26 and 39).
+- [required] The whole header is the button, with a focus ring (APG [accordion](https://www.w3.org/WAI/ARIA/apg/patterns/accordion/): "The title of each accordion header is contained in an element with role button"; WCAG 2.5.8 and 2.4.7; figma-standard rules 26 and 39).
 
 ## Accordions
 
 **Use when / don't use**
 - [weak] Several independent sections of which most people need one or two: FAQs, product details, reference sections, settings groups on a narrow screen. NN/g's [accordions on desktop](https://www.nngroup.com/articles/accordions-on-desktop/): use them "When users need only a few pieces of information on the page" and when sections are "independent and users are unlikely to need simultaneous access".
 - [moderate] Not when people will read most of it. Carbon's [accordion](https://carbondesignsystem.com/components/accordion/usage/): "If a user is likely to read all of the content, then don't use an accordion as it adds the burden of an extra click; instead use a full scrolling page with normal headers."
-- [moderate] Not for little content (NN/g: closed accordions make a short page "look mostly empty"), for deep hierarchies, for a series of questions (GOV.UK), or for anything everyone needs.
+- [moderate] Not for little content ([NN/g](https://www.nngroup.com/articles/accordions-on-desktop/): closed accordions make a short page "look mostly empty"), for deep hierarchies, for a series of questions (GOV.UK), or for anything everyone needs.
 - [weak] Test the page without one first. GOV.UK's [accordion](https://design-system.service.gov.uk/components/accordion/): "Test your content without an accordion first", and prefer simplifying, splitting pages, headings on one page, or anchor links.
 
 **How**
-- [weak] **Accordion, tabs or a long page.** GOV.UK's decision: an accordion when the person needs more than one section at a time or there are many sections (they stack vertically); tabs when they switch quickly between few sections; one section of short, less important content is a `details`. A long page with headings and an "On this page" list when they read in order ([`navigation.md`](../patterns/navigation.md), *In-page navigation*).
-- [moderate] **Start closed.** Carbon: "Accordions begin by default in the collapsed state with all content panels closed", which gives "a high level overview". NN/g's [accordions on mobile](https://www.nngroup.com/articles/mobile-accordions/) found an expanded first section hid the page's structure. Open a section at start only when evidence says most visitors need it, or when the address targets it.
-- [strong] **Allow several open.** Carbon: "allowing for multiple sections to be open at once." NN/g: "Allow users to open or collapse multiple sections at a time"; auto-closing others stops people combining information. Exclusive groups (`details name`) only when sections are alternatives, such as one payment method at a time.
-- [weak] **Expand all.** Offer "Show all sections" when there are many sections or people print; NN/g recommends it, and for printing to expand all.
-- [strong] **Headings inside headings.** Each header is a button inside a heading whose level fits the page outline (W3C [accordion pattern](https://www.w3.org/WAI/ARIA/apg/patterns/accordion/); GOV.UK uses `h2` and asks you to change the level to fit; Carbon: "Each title should be wrapped in a role heading"). Panels may contain sub-headings; never an accordion inside an accordion (GOV.UK).
-- [weak] **Header text**: short, describes what will show, sentence case (GOV.UK: "Write the heading and summary line like any other button text"). A summary line only if needed, kept very short.
-- [moderate] **Signifier**: a chevron or plus at the end of the header; NN/g found "the caret and the plus work best"; Carbon puts it at the end so titles align with other text. Whole header clickable.
-- [moderate] **Scrolling**: the page scrolls, never the panel (Carbon: "Content should not scroll inside of an individual panel"). Don't scroll the opened section to the top: NN/g saw users think a new page had loaded and press Back. For a long open panel on mobile, a sticky header lets people close it (NN/g's Amazon example).
+- [weak] **Accordion, tabs or a long page.** GOV.UK's decision: an accordion when the person needs more than one section at a time or there are many sections (they stack vertically); tabs when they switch quickly between few sections; one section of short, less important content is a `details`. A long page with headings and an `On this page` list when they read in order ([`navigation.md`](../patterns/navigation.md), *In-page navigation*).
+- [moderate] **Start closed.** [Carbon](https://carbondesignsystem.com/components/accordion/usage/): "Accordions begin by default in the collapsed state with all content panels closed", which gives "a high level overview". NN/g's [accordions on mobile](https://www.nngroup.com/articles/mobile-accordions/) found an expanded first section hid the page's structure. Open a section at start only when evidence says most visitors need it, or when the address targets it.
+- [strong] **Allow several open.** [Carbon](https://carbondesignsystem.com/components/accordion/usage/): "allowing for multiple sections to be open at once." [NN/g](https://www.nngroup.com/articles/accordions-on-desktop/): "Allow users to open or collapse multiple sections at a time"; auto-closing others stops people combining information. Exclusive groups (`details name`) only when sections are alternatives, such as one payment method at a time.
+- [weak] **Expand all.** Offer `Show all sections` when there are many sections or people print; NN/g recommends it, and for printing to expand all.
+- [strong] **Headings inside headings.** Each header is a button inside a heading whose level fits the page outline (W3C [accordion pattern](https://www.w3.org/WAI/ARIA/apg/patterns/accordion/); GOV.UK uses `h2` and asks you to change the level to fit; [Carbon](https://carbondesignsystem.com/components/accordion/usage/): "Each title should be wrapped in a role heading"). Panels may contain sub-headings; never an accordion inside an accordion (GOV.UK).
+- [weak] **Header text**: short, describes what will show, sentence case ([GOV.UK](https://design-system.service.gov.uk/components/accordion/): "Write the heading and summary line like any other button text"). A summary line only if needed, kept very short.
+- [moderate] **Signifier**: a chevron or plus at the end of the header; [NN/g](https://www.nngroup.com/articles/accordions-on-desktop/) found "the caret and the plus work best"; Carbon puts it at the end so titles align with other text. Whole header clickable.
+- [moderate] **Scrolling**: the page scrolls, never the panel ([Carbon](https://carbondesignsystem.com/components/accordion/usage/): "Content should not scroll inside of an individual panel"). Don't scroll the opened section to the top: NN/g saw users think a new page had loaded and press Back. For a long open panel on mobile, a sticky header lets people close it (NN/g's Amazon example).
 - [weak] **State**: GOV.UK remembers open sections within the session; with JavaScript off, all content shows under headings (code-standard rule 20).
-- [weak] **Empty sections**: GOV.UK says "Do not disable sections"; remove the section, or explain inside it why it is empty.
+- [weak] **Empty sections**: [GOV.UK](https://design-system.service.gov.uk/components/accordion/) says "Do not disable sections"; remove the section, or explain inside it why it is empty.
 
 **Cases**
 - A product page with Description, Specifications, Delivery, Returns → an accordion, all closed, several may open; Delivery may start open if most visitors ask about it.
-- An application-requirements page people read end to end → headings on one page with an "On this page" list (NN/g's university example).
-- An FAQ of 30 questions → an accordion of questions with "Show all sections", or grouped under headings with an accordion per group.
+- An application-requirements page people read end to end → headings on one page with an `On this page` list (NN/g's university example).
+- An FAQ of 30 questions → an accordion of questions with `Show all sections`, or grouped under headings with an accordion per group.
 - An accordion inside an accordion for a course structure → one level of accordion with sub-headings inside panels, or a [tree view](tree-view.md) (Carbon) for real hierarchy.
-- A section with no content for this user → remove it, or open to "No invoices yet" (GOV.UK). Note this differs from a filter option at zero, which design-standard rule 5 keeps visible and disabled.
+- A section with no content for this user → remove it, or open to `No invoices yet` (GOV.UK). Note this differs from a filter option at zero, which design-standard rule 5 keeps visible and disabled.
 
 **Accessibility**
-- [required] 4.1.2 Name, Role, Value: each header button exposes `aria-expanded`; the W3C pattern lets the button be "the only element inside the heading element".
+- [required] 4.1.2 Name, Role, Value: each header button exposes `aria-expanded`; the [APG](https://www.w3.org/WAI/ARIA/apg/patterns/accordion/) requires it: "The button element is the only element inside the heading element".
 - [required] 1.3.1 Info and Relationships and 2.4.6 Headings and Labels: headers are real headings at the right level; markup is code-standard rule 1.
 - [required] 2.1.1 Keyboard: Enter and Space toggle; every header is in the Tab sequence (W3C).
-- [weak] The W3C advises `role="region"` on panels except when more than about six can be open at once, to avoid landmark proliferation.
+- [weak] The [APG](https://www.w3.org/WAI/ARIA/apg/patterns/accordion/) makes `role="region"` on panels optional ("Optionally, each element that serves as a container for panel content has role region"), and advises against it when more than about six can be open at once, to avoid landmark proliferation.
 - [required] Hidden panels are hidden from assistive technology too (code-standard rule 17).
 
 **Build**
@@ -64,7 +64,7 @@ An accordion stacks headed sections whose content the person opens and closes in
 - [weak] Panels use `hidden="until-found"`, so find-in-page and a fragment link open them; listen for `beforematch` to set `aria-expanded` ([accessibility: *Hidden content*](../../code/accessibility.md#hidden-content)).
 - [required] The server renders headings and open panels; the script adds the buttons and hides panels when it starts, so no script reads as a headed page (code-standard rule 20).
 - [weak] `role="region"` with `aria-labelledby` on panels only up to about six that can be open at once (APG).
-- [required] Open state is styled from `[aria-expanded="true"]`, the chevron rotated by that selector; an "Expand all" button sets every header in one handler (code-standard rule 9).
+- [required] Open state is styled from `[aria-expanded="true"]`, the chevron rotated by that selector; an `Expand all` button sets every header in one handler (code-standard rule 9).
 - [weak] Open sections persist in `sessionStorage` keyed by panel `id`, read before first paint to avoid a jump; a targeted fragment wins.
 
 **Check**
@@ -77,22 +77,22 @@ An accordion stacks headed sections whose content the person opens and closes in
 
 **Use when / don't use**
 - [weak] One section of help or detail that only some people need, below the content it explains. GOV.UK's [details](https://design-system.service.gov.uk/components/details/): "Use the details component instead of tabs or an accordion if you only have 1 section of content."
-- [weak] Not for information most people need: "Do not use the details component to hide information that the majority of your users will need" (GOV.UK).
+- [weak] Not for information most people need: "Do not use the details component to hide information that the majority of your users will need" ([GOV.UK](https://design-system.service.gov.uk/components/details/)).
 - [required] Not as a menu or popover unless it meets code-standard rule 19.
 
 **How**
 - [required] Native `details` and `summary` first: open state and keyboard come free, and content shows without scripts (code-standard rules 8 and 20).
-- [weak] **Summary text**: short and descriptive, so people can tell if they need it (GOV.UK: "Make the link text short and descriptive"), such as "Help with nationality". Never "More" or "Click here".
+- [weak] **Summary text**: short and descriptive, so people can tell if they need it ([GOV.UK](https://design-system.service.gov.uk/components/details/): "Make the link text short and descriptive"), such as `Help with nationality`. Never `More` or `Click here`.
 - [moderate] **Signifier**: a triangle or chevron next to descriptive text. Primer's [progressive disclosure](https://primer.style/product/ui-patterns/progressive-disclosure/): "Pair progressive disclosure icons with descriptive text"; text-only toggles are discouraged. Apple's [disclosure controls](https://developer.apple.com/design/human-interface-guidelines/disclosure-controls): "Provide a descriptive label… like 'Advanced Options.'"
 - [weak] **Visual weight**: less prominent than an accordion (GOV.UK), so reserve it for secondary help.
 - [moderate] **Exclusive groups**: `details` elements sharing a `name` let only one open at a time (MDN [`details`](https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/details)); use that only for true alternatives.
-- [weak] **Advanced options**: Apple puts the controls people most use at the top level and hides advanced ones behind one disclosure; "Use no more than one disclosure button in a single view."
+- [weak] **Advanced options**: Apple puts the controls people most use at the top level and hides advanced ones behind one disclosure ([Apple](https://developer.apple.com/design/human-interface-guidelines/disclosure-controls)): "Use no more than one disclosure button in a single view."
 
 **Cases**
-- A form question with a "Why we ask this" explanation → a `details` under the field.
+- A form question with a `Why we ask this` explanation → a `details` under the field.
 - Four `details` stacked as a pseudo-accordion → use the accordion pattern, with headings.
 - A `details` used as a dropdown menu that stays open after a click elsewhere → add click-outside and Escape, or use a popover (code-standard rule 19).
-- An "Advanced settings" `details` holding the one setting most people change → move that setting out.
+- An `Advanced settings` `details` holding the one setting most people change → move that setting out.
 
 **Accessibility**
 - [required] 4.1.2: `summary` is exposed as a button with expanded state natively. GOV.UK's research notes some voice-control users may need to call it a button, and some people avoid clicking because they expect it to navigate; descriptive text and a triangle help.
