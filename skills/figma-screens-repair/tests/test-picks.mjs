@@ -188,7 +188,7 @@ const answered = async (value, text) => { const o = await offers(); for (const g
   const cmd = (...a) => spawnSync(process.execPath, [fileURLToPath(new URL('../scripts/session.mjs', import.meta.url)), '--screen', '1:1', ...a], { encoding: 'utf8' });
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'move-')), t = path.join(dir, 't.json'); fs.writeFileSync(t, JSON.stringify({ collections: {}, textStyles: styles }));
   const alone = cmd('--to-library', 'L'), beside = cmd('--relink', t, '--to-library', 'L', '--library', 'M'), bare = cmd('--relink', t, '--to-library', '--write');
-  const wrong = path.join(dir, 'd.json'); fs.writeFileSync(wrong, JSON.stringify([{ rows: [{ id: '1:1', hash: 'x', changes: [] }] }]));
+  const wrong = path.join(dir, 'd.json'); fs.writeFileSync(wrong, JSON.stringify([{ file: 'COPY', rows: [{ id: '1:1', hash: 'x', changes: [] }] }]));
   const loose = cmd('--relink', t, '--write'), mixed = cmd('--relink', t, '--write', '--approved', wrong);
   ok('the command writes a relink only on its dry run\'s result', [loose, mixed].every((c) => c.status === 2) && /needs --approved/.test(loose.stderr) && /holds no relink run/.test(mixed.stderr), [loose.stderr, mixed.stderr]);
   fs.rmSync(dir, { recursive: true, force: true });

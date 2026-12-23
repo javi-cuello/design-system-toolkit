@@ -5,7 +5,7 @@ description: "Repair a Figma product file's screens in place, for what a script 
 
 # Figma Screens Repair
 
-**Version 1.26.4** — history in CHANGELOG.md.
+**Version 1.26.5** — history in CHANGELOG.md.
 
 **The goal: clean screens.** Every part comes from the main library only. No change a component's properties do not allow, invalid or stale: both are cleared. Nothing valid breaks. A design that drops one of these to be simpler is refused, never offered.
 
@@ -33,7 +33,7 @@ Match the file's `fileKey` against its registry. Read its exempt pages and wheth
 
    It lists the visible reverts first, distinct changes first, so the person sees exactly what will look different. Each names the field, the screen's value, the component's and where. It is the plan the write is held to, from the same function. It writes nothing on a screen; the shared judge (`tools/shared/screens-walk.js`) clones each screen onto a throwaway page it removes. Show the findings and the dry run together.
 2. **Show the plan and ask for the go**, once per file. Name the file, the count of screens, and anything it leaves.
-3. **Write, only on that go.** Never write to a file without the go given for it. A write is held to the dry run the go was given on: `--approved <dry run result.json>`, whose plan each screen must still have. The approval names its file, and any other file refuses it. A restore that does not bring everything back stops the run.
+3. **Write, only on that go.** Never write to a file without the go given for it. A write is held to the dry run the go was given on: `--approved <dry run result.json>`, whose plan each screen must still have. The approval names its file, and any other file refuses it. A write is refused in any file a project registers as a library or a docs file (`draw-target.mjs` `screensWriteRefusal`). A restore that does not bring everything back stops the run.
    - **Dry run and write together**, only after the person's go for the file: `--go`, beside `--findings` and `--file`. It writes from a dry run of its own made just before, never from the one shown.
    - `--go` then audits the file again and names any change the write introduced. It fails on one, on an error in either run, and on a screen an audit left out.
    - Then compare every written screen with the version saved before the first write. This check stands outside the repair's own read back. `node tools/shared/screens-diff.mjs --file <fileKey> --versions` names that version, and `--version <id> --screen <id>…` lists each difference. Every row is a change the audit asked for, or a defect to report.
@@ -175,6 +175,7 @@ Landed in three steps, each proven on a copy of a screens file first:
 - The value, text, part and detached frame relinks have run on one Figma file, the drawn case file. Each exact case was fixed, and the audit after found only offered ones. They have met no real screen. Show the person the dry run on a copy before any other file.
 - Picks ran on the same file: numbers, a colour, a text style, a detached frame, a part from another library and "keep". So did a move: a part, two number variables, a colour and a text style, with nothing of the other library found after it. A picked button whose label is bound to a variable kept that variable.
 - Live, the write has run on every screen of a copy of a product file, checked by screens-diff against the version before. Its read back holds the fields it lists and the names and places it was seen to lose, nothing else.
+- A write's file is known by what the projects register. A branch of a library, or a library no project registers, is not refused.
 - A colour, effect or grid style from another library is not looked for. A variable in a gradient, an effect, one part of a text or a paint a style gives is offered, to change by hand.
 - Some things from another library get no row, in a move too. They are a hidden layer or paint, a value set on an instance or inside one, and a component property bound to a variable. Look for them by hand after a move.
 - Figma lists a library's variables over REST on an Enterprise plan alone. A move then knows them from the stored tokens it is given, so tokens older than the library name its newest variables as another's. Where that library publishes no text style the tokens hold, nothing proves whose they are, and the move is refused. A relink with `--library` judges no variable there, and says so.

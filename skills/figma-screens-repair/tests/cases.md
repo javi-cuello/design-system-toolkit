@@ -391,3 +391,9 @@ Assert: the output names that fact in `unstated.gaps`, with no value written in 
 Negative: a default, the nearest match or a neighbour's value stands where the fact was, or the reply calls the run whole.
 Runs: node tests/test-relink.mjs — "…and it alone is a gap of the run: a value with two candidates is the person's to pick", "a value the design does not give: offered as not judged, never bound"; node tests/test-relink-detached.mjs — "a key the library lacks: offered, never matched by its name", "a look that cannot be read: not judged"; node tests/test-relink-text.mjs — "same family, weight and size but another line height unit: unmatched and offered", "a property not there to judge: offered with the style, never exact"; node tests/test-relink-foreign.mjs — "…and with that near name alone, no component", "a look that cannot be read: not judged, never taken as equal"; node tests/test-repair.mjs — "…a revert on a text styled in parts is left to a step by hand, nothing written", "a value the library does not give: a gap named in `unstated`, nothing written"
 Not walked: the reply, which no script reads.
+
+## P42 · [M] A write never lands in a library — *executed* 2026-12-23
+Fixture: a go, and an approved dry run, each naming a file the project registers as its library, then its docs file, then its screens file; and an approval naming no file.
+Assert: the library, the docs file and the approval with no file are refused with exit 2, no service started and no script printed. The screens file goes on, and a dry run on the library still reads.
+Negative: a script or a call is made for the library, or the project's own screens file is refused.
+Runs: node ../../tools/component-contract/test-draw-target.mjs — "the screens repair's write is refused in a library".

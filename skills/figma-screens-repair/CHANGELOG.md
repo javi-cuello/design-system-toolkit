@@ -1,5 +1,6 @@
 # Changelog — figma-screens-repair
 
+- 1.26.5 (2026-12-23): a write is refused, before anything starts or prints, in a file a project registers as a library or a docs file, and where the approval names no file. A dry run still reads any file.
 - 1.26.4 (2026-12-22): a text style that cannot be compared is never called different, nor passed over beside one that matches: both say "not judged" and are gaps. So is a pick that cannot be imported.
 - 1.26.3 (2026-12-22): a text whose style holds a property nobody can read is named in `unstated.gaps`, as every other relink already named what it could not judge.
 - 1.26.2 (2026-12-22): a repair names each field it could not judge or read, in `unstated.gaps`, in place of the row's `notJudged` count. A relink names there each layer it could not read, reach or import.

@@ -103,6 +103,7 @@ try {
   made(standard, 'plain', 'PLAINLIB', null);
   made(open, 'mixed2', 'PLAINLIB', 'PLAINLIB');
   made(copy, 'stray', 'STRAYLIB', 'LIVELIB');
+  made(copy, 'onefile', 'ONEFILE', null, 'ONEFILE');
   fs.writeFileSync(path.join(open, '.round-trip-public'), '');
   fs.writeFileSync(path.join(R, 'roots'), `${open}\n${real}\n`);
   const stop = path.join(R, 'stop.mjs');
@@ -254,6 +255,21 @@ syncBuiltinESMExports();
     });
     ok('control: they go on in a scratch file, a toolkit copy drawn in place, and an unpublished file no project registers', () => {
       for (const [r, key] of [[looks('good'), 'GOODSCRATCH'], [looks('kit', open), 'KITLIB'], [bridge('good'), 'GOODSCRATCH'], [bridge('kit', null, open), 'KITLIB'], [bridge('good', 'PROBEFILE'), 'PROBEFILE'], [probes('PROBEFILE'), 'PROBEFILE']]) { assert.match(r.said, new RegExp(`READ ${key}\\n`)); assert.doesNotMatch(r.said, /refused/); }
+    }); }
+  // the screens repair writes where the person's go names: a file of screens, never a library or a docs file
+  { const REPAIR = fileURLToPath(new URL('../../skills/figma-screens-repair/scripts/session.mjs', import.meta.url));
+    const at = (name, x) => { const f = path.join(R, name); fs.writeFileSync(f, JSON.stringify(x)); return f; };
+    const findings = at('findings.json', { audited: [{ id: '1:1', candidates: [] }], screenIds: ['1:1'] }), tokens = at('repair-tokens.json', { collections: { C: { modes: ['M'], values: { M: { 'Space/2': 8 } }, keys: { 'Space/2': 'k1' } } } });
+    const dry = (file) => at(`dry-${file}.json`, [{ ...(file && { file }), rows: [{ id: '1:1', hash: 'h' }, { id: '1:1', rule: 'screen-unbound', bound: [] }] }]);
+    const repair = (args, root) => run(['--findings', findings, ...args], root, REPAIR);
+    const writes = (file) => [['--file', file, '--go'], ['--file', file, '--write', '--approved', dry(file)], ['--screen', '1:1', '--write', '--approved', dry(file)], ['--relink', tokens, '--file', file, '--write', '--approved', dry(file)]];
+    ok('the screens repair\'s write is refused in a library, a docs file and one a broken document names, on every way it writes, with nothing started', () => {
+      for (const [file, no] of [['GOODLIB', /GOODLIB is registered as a library or a docs file/], ['LIVEDOCS', /LIVEDOCS is registered as a library or a docs file/], ['BROKENDOCS', /BROKENDOCS is in \S+, which cannot be read/]]) for (const args of writes(file)) refused(repair(args), no);
+    });
+    ok('…and one whose approval names no file is refused, since nothing says where it would land', () => refused(repair(['--screen', '1:1', '--write', '--approved', dry('')]), /does not say which file/));
+    ok('control: it goes on in a screens file, one that is also its project\'s library, and a copy; a dry run goes on in a library', () => {
+      for (const [file, root] of [['GOODSCREENS'], ['ONEFILE', copy], ['ACOPY']]) { const [go, write, printed] = writes(file).map((args) => repair(args, root)); for (const r of [go, write]) assert.match(r.said, /STARTED/); assert.equal(printed.status, 0, printed.said); }
+      assert.match(repair(['--file', 'GOODLIB']).said, /STARTED/); assert.equal(repair([]).status, 0);
     }); }
   ok('control: the screens leg draws into a copy, and in place into the project\'s own screens file', () => at(projects, (facts) => {
     const where = { files: { screens: [{ key: 'GOODSCREENS' }] } };

@@ -38,9 +38,10 @@ export function drawTargetRefusal({ into, scratch, libKey, registered, toolkitLi
 /* The files every project registers, by its routing or as a library its audit settings name, under every projects root:
    the one in use, the default one and the registered ones, so a run in a copy under another root is held to the real
    projects' files too. { registered, unread } as registeredRefusal takes them, and `toolkitLibraries`: the libraries the
-   public roots route (projects.cjs PUBLIC_MARK), less any key the default root or a registered private one holds. */
+   public roots route (projects.cjs PUBLIC_MARK), less any key the default root or a registered private one holds; and
+   `notScreens`: the files some project registers and does not name among its own screens files. */
 export function registeredFiles(P = req('../snapshot/projects.cjs')) {
-  const registered = new Set(), open = new Set(), held = new Set(), unread = [], heldText = [];
+  const registered = new Set(), notScreens = new Set(), open = new Set(), held = new Set(), unread = [], heldText = [];
   const real = (p) => { try { return fs.realpathSync.native(p); } catch { return path.resolve(p); } };
   const textOf = (f) => { try { return fs.readFileSync(f, 'utf8'); } catch { return ''; } };
   const own = new Set([P.defaultRoot(), ...P.registeredRoots().filter((r) => !P.publicRoot(r))].map(real));
@@ -48,19 +49,27 @@ export function registeredFiles(P = req('../snapshot/projects.cjs')) {
   try {
     for (const root of new Set([P.root(), P.defaultRoot(), ...P.registeredRoots()].map(real))) {
       process.env.TOOLKIT_PROJECTS_ROOT = root;
-      const add = (key, library) => { if (!key) return; registered.add(key); if (own.has(root)) held.add(key); else if (library && P.publicRoot(root)) open.add(key); };
+      const add = (key, library, screens) => { if (!key) return; registered.add(key); if (!screens.has(key)) notScreens.add(key); if (own.has(root)) held.add(key); else if (library && P.publicRoot(root)) open.add(key); };
       const { list } = P.projects();
       for (const doc of new Set([...list.map((p) => p.doc), ...P.homes().filter((h) => !list.some((p) => p.name === h.name)).map((h) => path.join(h.home, P.CONTEXT))])) {
         const text = textOf(doc), { files, error, missing } = P.routing(doc), settings = P.fenced(text, 'audit-settings');
         let libraries = {}, broken = !!error && !missing;
         try { libraries = (settings && JSON.parse(settings).libraries) || {}; } catch { broken = true; }
-        for (const [kind, value] of Object.entries(files || {})) for (const { key } of P.entries(value)) add(key, kind === 'library');
-        for (const key of Object.keys(libraries)) add(key, false);
+        const screens = new Set(P.entries((files || {}).screens).map((x) => x.key));
+        for (const [kind, value] of Object.entries(files || {})) for (const { key } of P.entries(value)) add(key, kind === 'library', screens);
+        for (const key of Object.keys(libraries)) add(key, false, screens);
         if (broken) { unread.push({ doc, text }); if (own.has(root)) heldText.push(text); }
       }
     }
   } finally { if (was === undefined) delete process.env.TOOLKIT_PROJECTS_ROOT; else process.env.TOOLKIT_PROJECTS_ROOT = was; }
-  return { registered, unread, toolkitLibraries: new Set([...open].filter((k) => !held.has(k) && !heldText.some((t) => t.includes(k)))) };
+  return { registered, notScreens, unread, toolkitLibraries: new Set([...open].filter((k) => !held.has(k) && !heldText.some((t) => t.includes(k)))) };
+}
+
+/* Why the screens repair does not write in `key`, or null: a library or a docs file of any project, or one a document that
+   cannot be read names. A project's own screens file passes, one that is its library too: the person's go names it. Asked
+   with no call to Figma, so a branch of a library, or a published library no project registers, is not known here. */
+export function screensWriteRefusal(key, { notScreens, unread } = registeredFiles()) {
+  return keyRefusal(key) || (notScreens.has(key) ? `${key} is registered as a library or a docs file, not as a screens file: the screens repair never writes there` : registeredRefusal(key, { unread }));
 }
 
 /* What drawTargetRefusal is asked with, for one project: { scratch, libKey } and registeredFiles', or { error }. */

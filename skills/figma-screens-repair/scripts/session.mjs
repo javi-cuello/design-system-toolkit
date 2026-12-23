@@ -23,6 +23,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { houseExempt, libraryToken, publishedKeys, screensPrelude } from '../../../tools/shared/screens-session.mjs';
+import { screensWriteRefusal } from '../../../tools/component-contract/draw-target.mjs';
 import { ownTokens, picksOf, variablesOf } from './offers.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -309,6 +310,8 @@ if (process.argv[1] && fs.realpathSync(fileURLToPath(import.meta.url)) === fs.re
   if (screen && findings && ![...(findings.screenIds || []), ...(findings.audited || []).map((s) => s.id)].includes(screen)) fail(`--screen ${screen} is not among the screens these findings read`);
   if (dryRun && fileKey) { const other = notFor(dryRun, fileKey); if (other) fail(other); }
   const goFile = write && dryRun ? filesOf(dryRun).find(Boolean) || null : null;
+  // (a write lands in a file of screens alone, asked before a service starts or a script is printed; a dry run only reads)
+  if (go || (write && dryRun)) { const into = fileKey || goFile, no = into ? screensWriteRefusal(into) : write && notFor(dryRun, null); if (no) fail(`refused: ${no}`); }
   if (to && !tokens) fail('--to-library goes with --relink <that library\'s stored tokens.json>');
   if (to && !screen && stoppedAt(findings)) fail(`--to-library needs an audit that ran to its end, and this one stopped: ${stoppedAt(findings)}`);
   if (to && libraries.length) fail('--to-library is the one library the screens end on: give no --library beside it');
