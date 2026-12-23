@@ -138,12 +138,13 @@ export function movesOwed(plan, { text = '', measure, budget, landed, said = nul
 /* The two set questions, worded once in §D 0, and the line that opens each answer. */
 const SET = [['Class', /What class of fault[^?]*\?/], ['Replaced', /What did this add[^?]*\?/]];
 /* The lines a tree's change touches, as "file:line": those it has now, those it removed (by their old number), and an
-   untracked file whole. An object, like counter, so a test says what was touched. */
-export const touched = { of(tree) {
+   untracked file whole. With `from` and `to`, those the commits between them touched. An object, like counter, so a test
+   says what was touched. */
+export const touched = { of(tree, from, to) {
   const git = (...a) => spawnSync('git', ['-C', tree, '-c', 'core.quotepath=off', ...a], { encoding: 'utf8', maxBuffer: 1 << 28 }).stdout || '';
-  const base = git('merge-base', 'origin/main', 'HEAD').trim() || 'HEAD';
-  const diff = (...a) => addedLines(git('diff', '-U0', '--no-color', '--no-ext-diff', '--no-renames', '--src-prefix=b/', '--dst-prefix=b/', ...a, base)).map((l) => `${l.file}:${l.line}`);
-  const whole = git('ls-files', '--others', '--exclude-standard', '-z').split('\0').filter(Boolean).flatMap((f) => { try { return fs.readFileSync(path.join(tree, f), 'utf8').replace(/\n$/, '').split('\n').map((_, i) => `${f}:${i + 1}`); } catch { return []; /* gone since */ } });
+  const base = from || git('merge-base', 'origin/main', 'HEAD').trim() || 'HEAD';
+  const diff = (...a) => addedLines(git('diff', '-U0', '--no-color', '--no-ext-diff', '--no-renames', '--src-prefix=b/', '--dst-prefix=b/', ...a, base, ...(from ? [to] : []))).map((l) => `${l.file}:${l.line}`);
+  const whole = from ? [] : git('ls-files', '--others', '--exclude-standard', '-z').split('\0').filter(Boolean).flatMap((f) => { try { return fs.readFileSync(path.join(tree, f), 'utf8').replace(/\n$/, '').split('\n').map((_, i) => `${f}:${i + 1}`); } catch { return []; /* gone since */ } });
   return new Set([...diff(), ...diff('-R'), ...whole]);
 } };
 // a cited line, its path from the tree's root or whole, that the change touched
@@ -169,10 +170,10 @@ export function movesBrief(plan, measure) {
 
 /* The principles answered one by one (§D 0; the person, 2026-12-23: "All work is held accountable on how they applied
    them"): the form a review and a stage's exit share. The letters and names are §D 0's own list, read here. */
-const MET = '"<letter>: met — <file:line, or a test file, that shows it>"';
+const MET = '"<letter>: met — <file:line, or a test file, that shows it>"', PROVEN = '"<letter>: met — <a test file, a counter\'s id of that principle, or a file:line the reviewed diff touched>"';
 export const ANSWER = MET + ', or "<letter>: not met — report <id>" (an open one), or "<letter>: not met — S<n>" (a stage of the plan not yet done, that owns it)';
 // a stage's exit takes no stage alone: what it leaves is a report, held for the stage that builds it
-export const EXIT_ANSWER = MET + ', or "<letter>: not met — report <id>", an open one held for a stage of the plan still to run (bin/report claim <id>, then bin/report hold <id> --why "stage S<n>: <why>")';
+export const EXIT_ANSWER = PROVEN + ', or "<letter>: not met — report <id>", an open one held for a stage of the plan still to run (bin/report claim <id>, then bin/report hold <id> --why "stage S<n>: <why>")';
 export const principleList = (root = HERE) => { try { return listOf(root).map(({ id, name }) => ({ id, name })); } catch { return []; } };
 const RE = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 /* A text's answers → { <letter>: [what follows "met" or "not met", with it] }: a line opening with the letter (its name may
@@ -201,7 +202,7 @@ function citations(said, trees) {
     const found = tries.map((c) => ({ ...c, text: read(c.file) })).find((c) => c.text !== null), { file, line } = found || tries.at(-1);
     if (!found && !/[./]/.test(file)) continue; // "Class:3" is no path
     const lines = found ? found.text.replace(/\n$/, '').split('\n').length : 0;
-    out.push({ why: !found ? `cites ${file}${line === undefined ? '' : `:${line}`}, which does not exist in ${trees.join(' or ')}` : line !== undefined && (line < 1 || line > lines) ? `cites ${file}:${line}, and that file has ${lines} line(s)` : '' });
+    out.push({ file, line, why: !found ? `cites ${file}${line === undefined ? '' : `:${line}`}, which does not exist in ${trees.join(' or ')}` : line !== undefined && (line < 1 || line > lines) ? `cites ${file}:${line}, and that file has ${lines} line(s)` : '' });
   }
   return out;
 }
@@ -210,10 +211,17 @@ export const openStages = (text, plan, but) => (text ? stageOrder(text, plan).st
 /* The stage a report's hold names, '' where it is held for none. */
 export const heldStage = (id) => heldName(fold(events()).get(id));
 /* Why one answer does not stand, '' when it does. `held`, a stage's exit's alone: gives the stage a report is held for,
-   and "not met" then stands only on an open report held for one of `stages`. */
-export function judged(said, { trees, stages = [], report = reportState, held = null }) {
+   and "not met" then stands only on an open report held for one of `stages`. `diff`, the [from, to] an exit's review
+   read: "met" then stands only on what proves it, a test file, a counter of the principle `id`, or a line that diff touched. */
+export function judged(said, { trees, stages = [], report = reportState, held = null, diff = null, id = '' }) {
   const cited = citations(said, trees), wrong = cited.find((c) => c.why);
   if (wrong) return wrong.why;
+  if (diff && !/^not/i.test(said)) {
+    const ids = new Set(trees.flatMap((t) => listOf(t)).flatMap((p) => p.parts).map((x) => x.id).filter((x) => x && x.startsWith(id))), read = {};
+    if (cited.some((c) => TEST_FILE.test(c.file)) || (said.match(/\b[A-Z]\d+\b/g) || []).some((x) => ids.has(x))) return '';
+    if (cited.some((c) => trees.some((t) => (read[t] ||= touched.of(t, ...diff)).has(`${path.isAbsolute(c.file) ? path.relative(t, c.file) : c.file}:${c.line}`)))) return '';
+    return cited.length ? `cites ${cited.map((c) => `${c.file}:${c.line}`).join(', ')}, which the reviewed diff did not touch, and no test file and no counter of its own` : 'says met and names no test file, no counter of its own and no line of the reviewed diff';
+  }
   if (!/^not/i.test(said)) return cited.length ? '' : 'says met and names no file:line and no test file';
   const ids = [...said.matchAll(/\breport\W+([0-9a-f]{8})\b/gi)].map((m) => m[1].toLowerCase()), owners = said.match(/\bS\d+[a-z]?\b/g) || [];
   const open = ids.filter((id) => ['open', 'routed', 'unread'].includes(report(id)));
@@ -225,7 +233,7 @@ export function judged(said, { trees, stages = [], report = reportState, held = 
 /* What each principle lacks → [{ id, name, why }]. `said`: principleAnswers' shape, or true for one already judged; one
    answer that stands is enough. */
 export const principleGaps = (said, on, list = principleList()) => list.flatMap(({ id, name }) => {
-  const whys = said[id] === true ? [''] : (said[id] || []).map((t) => judged(t, on));
+  const whys = said[id] === true ? [''] : (said[id] || []).map((t) => judged(t, { ...on, id }));
   return whys.includes('') ? [] : [{ id, name, why: whys.at(-1) || 'no answer' }];
 });
 export const REPORT_HOW = `${path.join(HERE, 'bin/report')} open --where <toolkit file> --repro "<command>" --expected "…" --actual "…"`;

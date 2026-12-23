@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { reviewLaunch, rulesBrief, planGate, inlineScript, stopGate, shellWrites, shellDir, bareShell, readOnlyShell, scriptWritten, planPath, size, advance, isReview, lineDiff, isPush, CHECK_TAIL, citing, openPlans, planDone, OUTCOME, methodGaps, methodTerms, reviewedTrees, reviewHookGap, briefHookGap, treeSig } from './gates.mjs';
 import { stageOrder, orderWarning, reportState, planTitle, exitCommand, numberingGaps, noteCurrent, revalidationGaps, currentFile, REVALIDATE_FROM, progressGaps, logProgress, progressFile, appetiteMs, startFile, sizeGaps, pieceStart, pieceEnd, goalHash, lessonGaps } from './stages.mjs';
 import * as movesModule from './moves.mjs';
-import { counter, movesOf, movesOwed, answered, principleList, principleAnswers, judged } from './moves.mjs';
+import { counter, movesOf, movesOwed, answered, principleList, principleAnswers, principleGaps, judged } from './moves.mjs';
 import { fold } from './reports.mjs';
 import { note, gateCost, gateOf, target, RETRY_MS } from './refusals.mjs';
 // the hooks' shared-state sync (state.mjs) never runs from a test: it would reach this machine's repo
@@ -2252,6 +2252,21 @@ test('a principle\'s answer: only "met" or "not met" opens one, and a report tha
   assert.match(judged('met — at 10:30, https://x.dev/a.mjs:1', on()), /names no file:line/, 'a time and an address are no file');
 });
 
+test('a stage\'s exit takes "met" on what proves it: a test file, a counter of the principle, or a line its reviewed diff touched', () => {
+  const [a, b] = principleList(), real = touched.of, asked = [];
+  touched.of = (...args) => { asked.push(args); return new Set(['bin/check:2']); };
+  try {
+    const on = { trees: [TOOLKIT], held: () => '', diff: ['from', 'to'], id: a.id }, why = (t, o = on) => judged(t, o);
+    assert.match(why('met — bin/check:1'), /bin\/check:1, which the reviewed diff did not touch/, 'a line that only exists proves nothing');
+    for (const t of ['met — bin/check:2', 'met — tools/claude-hooks/test-gates.mjs', `met — ${a.id}1 is 0`, 'met — bin/check:1, bin/check:2']) assert.equal(why(t), '', t);
+    assert.match(why(`met — ${b.id}1`), /names no/, "another principle's counter");
+    assert.match(why(`met — ${a.id}99`), /names no/, 'a counter nobody lists');
+    assert.match(why(`met — ${a.id}1, tools/gone.mjs:3`), /does not exist/, 'a wrong citation is still said');
+    assert.deepEqual(asked[0], [TOOLKIT, 'from', 'to'], 'read over the range reviewed');
+    assert.deepEqual(principleGaps({ [a.id]: [`met — ${a.id}1`], [b.id]: [`met — ${a.id}1`] }, { ...on, id: undefined }, [a, b]).map((g) => g.id), [b.id], 'each answer against its own principle');
+  } finally { touched.of = real; }
+});
+
 const LATE = { '*': { late: true, why: 'the count took over 8 s' } };
 test('a count that ran out of time says "not counted": the edit passes, the push waits, and it is no pass at the close', () => {
   const s = session([user('build it')]), plan = planPath(s.id), push = (id) => planGate(s.id, s.file, REPOS, { id, name: 'Bash', input: { command: 'git push' } }, TOOLKIT);
@@ -2293,6 +2308,8 @@ test('answers: "nothing" with its reason is one, and a cited line is one the cha
   fs.writeFileSync(path.join(dir, 'a.mjs'), 'one\ntwo\nthree\nfour\n'); fs.writeFileSync(path.join(dir, 'gone.mjs'), 'x\ny\n'); fs.writeFileSync(path.join(dir, 'README.md'), '# r\n');
   g('add', '.'); g('commit', '-qm', 'base'); g('update-ref', 'refs/remotes/origin/main', 'HEAD');
   fs.writeFileSync(path.join(dir, 'a.mjs'), 'one\nTWO\nthree\n'); fs.rmSync(path.join(dir, 'gone.mjs')); g('commit', '-qam', 'change');
+  assert.deepEqual([...realTouched(dir, 'HEAD~1', 'HEAD')].sort(), ['a.mjs:2', 'a.mjs:4', 'gone.mjs:1', 'gone.mjs:2'], 'between two commits');
+  assert.equal(realTouched(dir, 'HEAD', 'HEAD').size, 0, 'an empty range touched nothing');
   fs.writeFileSync(path.join(dir, 'new.mjs'), 'n\n');
   const stub = touched.of, says = (t) => answered(t, [dir]).join();
   touched.of = realTouched;
