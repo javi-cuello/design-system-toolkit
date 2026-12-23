@@ -407,9 +407,9 @@ export function expected(c, combo, { value, tokens }) {
       if (e.color !== undefined && facts.color === undefined) { const v = col(e.color); if (v !== undefined) x.color = v; else skip('color'); }
       if (e.typography && typeof e.typography === 'object') {
         // (a field whose value can be words names its variable as { token }, derive.cjs textBindings; no string beside one is a variable)
-        const told = Object.values(e.typography).some((v) => v && typeof v === 'object' && v.token), t = Object.fromEntries(Object.entries(e.typography).map(([k, v]) => [k, v && typeof v === 'object' && v.token ? v.token : v]));
+        const t = Object.fromEntries(Object.entries(e.typography).map(([k, v]) => [k, v && typeof v === 'object' && v.token ? v.token : v]));
         const str = (v) => (typeof value(v, modes) === 'string' ? value(v, modes) : v), had = (k, v) => { if (v === undefined || v === null) skip(`typography ${k}`); else x[k] = v; };
-        if (t.fontFamily !== undefined) had('fontFamily', told && typeof e.typography.fontFamily === 'string' ? t.fontFamily : str(t.fontFamily));
+        if (t.fontFamily !== undefined) had('fontFamily', typeof e.typography.fontFamily === 'string' ? t.fontFamily : str(t.fontFamily));
         if (t.fontWeight !== undefined) had('fontWeight', num(t.fontWeight) ?? weightOf(str(t.fontWeight)));
         if (t.lineHeight !== undefined) had('lineHeight', num(t.lineHeight));
         if (t.fontSize !== undefined) { if (typeof t.fontSize === 'string' && num(t.fontSize) === undefined && /\(/.test(t.fontSize)) x.facts = { ...x.facts, fontSize: t.fontSize }; else had('fontSize', num(t.fontSize)); }
