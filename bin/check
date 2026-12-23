@@ -733,6 +733,7 @@ plugins/component-graph/tests/test-graph.js                      -
 plugins/component-graph/tests/test-ui-keyboard.mjs               chrome
 plugins/component-guidelines/tests/test-guidelines.js            -
 plugins/design-system-snapshot/tests/test-walk.mjs               -
+plugins/design-system-snapshot/tests/test-walk-paints.mjs        -
 plugins/lucide-icon-importer/tests/test-importer.mjs             -
 plugins/lucide-icon-importer/tests/test-svg-clean.mjs            chrome
 plugins/lucide-icon-importer/tests/test-ui-fetch.mjs             -
