@@ -6,7 +6,7 @@ import { shadowOrder } from '../parity/values.mjs';
 import { cssShadows } from '../parity/external.mjs';
 import { kebab } from './layers.mjs';
 import { ringOf, pseudoClasses, visibilityName } from './to-code.mjs';
-import { CLEARED, UNCLIPPED, UNBLENDED, fillsFromCss, sameAsRead, typeValue, spacingFromCss, textFromCss, CASE_ROWS, DECORATION_ROWS, firstFamily } from './rules.mjs';
+import { CLEARED, UNCLIPPED, fillsFromCss, sameAsRead, typeValue, spacingFromCss, textFromCss, CASE_ROWS, DECORATION_ROWS, firstFamily } from './rules.mjs';
 import { perCollection, tokenProperty, collectionSlug } from '../tokens/names.mjs';
 import { compareNames } from '../shared/output.mjs';
 import { isDeepStrictEqual } from 'node:util';
@@ -71,8 +71,8 @@ export function readCleared(anatomy, mains, valueOf = () => undefined, { squared
     // (and a clip the page draws none of, `clipless` (its computed overflow visible), where its root clips: stopped, UNCLIPPED)
     if (clip && R && R.overflow === 'hidden' && e.overflow === undefined) e.overflow = UNCLIPPED;
     // (and a blend the page draws none of, `blendless` (its computed mix-blend-mode normal), where its root has one: set
-    // back, UNBLENDED)
-    if (blend && R && R.blend && R.blend !== UNBLENDED && e.blend === undefined) e.blend = UNBLENDED;
+    // back, CLEARED; `normal` is a group of its own, isolatedBlend's, and computes the same mode set back or not)
+    if (blend && R && R.blend && R.blend !== 'normal' && R.blend !== CLEARED && e.blend === undefined) e.blend = CLEARED;
     // (and an opacity the page draws at 1, `opaque`, where its root is below it: set back, said 1, as derive's cleared()
     // says it; the reading records every opacity below 1, so this is no opacity merely unread)
     if (opaque && R && dims(R.opacity) && e.opacity === undefined) e.opacity = 1;

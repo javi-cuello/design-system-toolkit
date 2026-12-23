@@ -3936,14 +3936,17 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
     && src.includes("if (cs.overflow === 'visible' && drawsPast(bx, getComputedStyle, clipsOverflow)) ie.clipless = true;"));
 }
 {
-  // a placed component computing no blend where its component's root blends reads back as the blend set back, `normal`
-  // (rules.mjs UNBLENDED, as css.mjs writes it); one whose component does not blend reads nothing of it
+  // a placed component computing no blend where its component's root blends reads back as the blend set back, `none`
+  // (rules.mjs CLEARED): `normal` is Figma's NORMAL, a group its children blend within (isolatedBlend); one whose component does not blend, or is
+  // only such a group, which computes the same mode set back or not, reads nothing of it, and a blend already read stays
+  const G = { component: 'Group', props: {}, anatomy: { root: { kind: 'container', blend: 'normal' } }, variants: [] };
+  const g = readCleared({ root: { kind: 'container' }, g: { kind: 'instance', component: 'Group', blendless: true }, i: { kind: 'instance', component: 'Item', blend: 'normal', blendless: true } }, (n) => (n === 'Group' ? G : { component: 'Item', props: {}, anatomy: { root: { kind: 'container', blend: 'darken' } }, variants: [] }));
   const C = { component: 'Item', props: {}, anatomy: { root: { kind: 'container', blend: 'darken' } }, variants: [] };
   const P = { component: 'Plain', props: {}, anatomy: { root: { kind: 'container' } }, variants: [] };
   const a = readCleared({ root: { kind: 'container' }, c: { kind: 'instance', component: 'Item', blendless: true }, p: { kind: 'instance', component: 'Plain', blendless: true }, d: { kind: 'instance', component: 'Item' } }, (n) => (n === 'Item' ? C : n === 'Plain' ? P : null));
   const src = sourceOf('from-code.mjs');
   ok('a placed component computing no blend its component draws reads as the blend set back; nothing else does, and the mark is gone',
-    a.c.blend === 'normal' && a.p.blend === undefined && a.d.blend === undefined && !Object.values(a).some((x) => 'blendless' in x)
+    a.c.blend === 'none' && g.g.blend === undefined && g.i.blend === 'normal' && a.p.blend === undefined && a.d.blend === undefined && !Object.values(a).some((x) => 'blendless' in x)
     && src.includes("if (cs.mixBlendMode === 'normal') ie.blendless = true;"));
 }
 {
@@ -6231,8 +6234,8 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
   }
 }
 // a blend an instance sets back goes round: css.mjs (through to-code's held instance) writes mix-blend-mode normal over
-// its component's darken, Chrome computes it so, and the reader's mark and readCleared read back `normal` (rules.mjs
-// UNBLENDED); the same instance with nothing said computes its component's darken and reads nothing
+// its component's darken, Chrome computes it so, and the reader's mark and readCleared read back `none` (rules.mjs
+// CLEARED); the same instance with nothing said computes its component's darken and reads nothing
 { const fs = await import('node:fs');
   const { findChrome, launch, newPage, attach, navigate, call } = await import('../shared/cdp.mjs');
   if (!fs.existsSync(findChrome())) ok('Chrome is here to read a blend in (none found: install Chrome, the one browser these tests use)', false);
@@ -6254,8 +6257,8 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
       };
       const [setBack, unsaid] = [await back({ blend: 'normal' }), await back({})];
       // covers from-code: blend-standard instance-overrides
-      ok('a blend an instance sets back reads back from Chrome as written, normal; one left unsaid computes its component\'s and reads nothing',
-        setBack[0] === 'normal' && setBack[1] === 'normal' && unsaid[0] === 'darken' && unsaid[1] === undefined, JSON.stringify([setBack, unsaid]));
+      ok('a blend an instance sets back reads back from Chrome as set back, none; one left unsaid computes its component\'s and reads nothing',
+        setBack[0] === 'normal' && setBack[1] === 'none' && unsaid[0] === 'darken' && unsaid[1] === undefined, JSON.stringify([setBack, unsaid]));
     } finally { await browser.close(); }
   }
 }
