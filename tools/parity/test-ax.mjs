@@ -84,6 +84,28 @@ ok('the read cache\'s question carries the rules axe is asked by value: another 
   ok('the landing is read only after a rendering frame has passed since the press', calls[lastKey + 1] === 'frame' && calls[lastKey + 2] === 'evaluate', JSON.stringify(calls));
   ok('Tab is pressed only after a rendering frame has passed since the scope took focus', firstKey > 0 && calls.slice(0, firstKey).includes('frame'), JSON.stringify(calls));
 }
+// Report: 2a19d505 — a timer of 200 ms could end the wait before the frames came, and the landing was read as if they had.
+// The page's own wait is run here on a page whose frames come when told, its clock ten times as fast (`every`: ms to a
+// frame, null where none is ever drawn; the update after a press hides the control Tab landed on)
+{
+  const paged = (every, moving = 0) => {
+    let drawnSince = 0, asks = 0; const put = [];
+    const raf = (f) => { if (every !== null) setTimeout(() => { drawnSince++; f(); }, every); };
+    const document = { documentElement: { getBoundingClientRect: () => ({}) } };
+    return { put, send: async () => { drawnSince = 0; }, evaluate: async (x) => { const src = String(x);
+      if (/__axRadio = new WeakMap/.test(src)) return { max: 2, ahead: [], own: null };
+      if (src.includes('requestAnimationFrame')) return new Function('requestAnimationFrame', 'document', 'setTimeout', `return ${src}`)(raf, document, (f, ms) => setTimeout(f, ms / 10));
+      if (src.includes('getAnimations')) return asks++ >= moving;
+      if (src.includes('delete window.__axSeen')) { put.push('put back'); return true; }
+      return drawnSince >= 2 && asks >= moving ? { end: true } : { path: 'button', dom: 0, hidden: false }; } };
+  };
+  const late = await tabOrder(paged(40), '#s');
+  ok('frames that come late are waited for: a control the update hides is no tab stop, however slow the machine', late.stops.length === 0, JSON.stringify(late));
+  const moved = await tabOrder(paged(1, 2), '#s');
+  ok('what the focus itself sets moving is run to its end before the landing is read', moved.stops.length === 0, JSON.stringify(moved));
+  const still = paged(null), said = await tabOrder(still, '#s').then((r) => JSON.stringify(r), (e) => e.message);
+  ok('a page that draws no frame is no answer: the walk stops saying so, and what it held is put back', /drew no frame/.test(said) && still.put.length === 1, said);
+}
 const CHROME = findChrome();
 if (!existsSync(CHROME)) {
   console.log(`skip: no Chrome at ${CHROME} — set CHROME to run the rendered half of tools/parity/test-ax.mjs (${n} passed)`);
@@ -99,6 +121,11 @@ const read = async (body) => {
 const at = async (body, kind, combo) => { const r = await read(body); return { r, rows: judge(r, kind ? B[kind] : null, combo) }; };
 
 try {
+  {
+    // Report: 2a19d505 — (a page whose frames never come, as a tab in the background has none)
+    const none = await read('<button>Save</button><script>window.requestAnimationFrame = () => 0;</script>');
+    ok('a page that draws no frame gives an unread accessibility leg with why, never a list', /drew no frame/.test(none.unread || '') && !none.tab, JSON.stringify(none));
+  }
   {
     const { r, rows } = await at('<button>Save</button>', 'button');
     ok('a native button: its role, name and Tab stop read off the tree', r.nodes.length === 1 && r.nodes[0].role === 'button' && r.nodes[0].name === 'Save' && r.nodes[0].focusable && r.tab.length === 1 && r.tab[0].path === r.nodes[0].path, JSON.stringify(r.nodes));

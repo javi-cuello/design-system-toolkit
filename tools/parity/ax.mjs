@@ -50,6 +50,7 @@
 import { componentBlocks, ariaRoles, slugOf, kindRow, kindOf } from '../shared/kb-facts.mjs';
 import { AXE_SOURCE, AXE_VERSION, TAGS, axeScoped } from '../ui-check/axe.mjs';
 import { VOID } from '../shared/web-names.mjs';
+import { settled } from './hosts.mjs';
 import { createRequire } from 'node:module';
 import fs from 'node:fs';
 const VOCAB = createRequire(import.meta.url)('../shared/kb-facts-vocab.json');
@@ -198,10 +199,15 @@ export async function tabOrder(tab, scope) {
   // forced for the read, or a style that taking focus changed, takes effect at the next rendering update, and Chrome blurs
   // a focused control that update hides. A Tab pressed or read before it met such a control in one read and not in the
   // next: the one stop of a tooltip's button was in one combination's list or its neighbour's, run to run, 2026-12-18.
-  // Capped: a tab in the background draws no frames, and then the wait is a short sleep, not a stall)
-  const drawn = () => tab.evaluate('(async () => { document.documentElement.getBoundingClientRect(); await Promise.race([new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))), new Promise((r) => setTimeout(r, 200))]); return true; })()');
-  await drawn();
+  // Then what the update set moving, a focus style's transition, is run to its end (hosts.mjs settled). A page that
+  // draws no frame, a tab in the background, is no answer: the walk stops and says so, at settled's own cap, 3 s)
+  const drawn = async () => {
+    const came = await tab.evaluate('(async () => { document.documentElement.getBoundingClientRect(); return Promise.race([new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(true)))), new Promise((r) => setTimeout(() => r(false), 3000))]); })()');
+    if (!came) throw new Error('the page drew no frame in 3 s, so where Tab lands was not read');
+    await settled(tab, 'where Tab lands');
+  };
   try {
+    await drawn();
     // (one already met ends the walk only twice running: Tab in an open menu closes it and hands focus back to its
     // trigger, and the next press goes on past it; a trap that cycles meets only met ones, 2026-12-09: a sidebar's
     // open menus left every control after the trigger "never reached")
@@ -261,7 +267,7 @@ export async function a11yRead(tab, scope) {
   }
 }
 /* The read's question, for the read cache: axe's version and the rules it is asked (TAGS, by value) and the reader's source. */
-export const a11ySource = (tags = TAGS) => [`axe ${AXE_VERSION}`, JSON.stringify(tags), pathIn, readAx, activeIn, tabOrder, axeAt, axeScoped, a11yRead].map(String).join('\0');
+export const a11ySource = (tags = TAGS) => [`axe ${AXE_VERSION}`, JSON.stringify(tags), pathIn, readAx, activeIn, tabOrder, settled, axeAt, axeScoped, a11yRead].map(String).join('\0');
 export const A11Y_SOURCE = a11ySource();
 
 /* The kind a component is: kb-facts.mjs owns it (slugOf, kindOf), read here and by the descriptions skill's sections.mjs. */
