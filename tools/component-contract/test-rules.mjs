@@ -62,6 +62,11 @@ ok('a 100% height in a flex parent with no height of its own is auto, so hugs, a
   ok('a flex-shrink is read where it is not what the size gives: 0 for a hug or a size, 1 for a fill',
     of(0, 'hug') === null && of(0, 40) === null && of(0, '25%') === null && of(1, 'fill') === null
     && of(1, 'hug') === 1 && of(1, 40) === 1 && of(1, '25%') === 1 && of(0, 'fill') === 0 && of(2, 'hug') === 2);
+  // (what each number read off a sheet is written as again: nothing said stays `none`, so a contract from Figma and the one
+  // read from its code say the same, and CSS's own initial, stated, stays a part that gives way)
+  { const { declarations } = await import('./css.mjs'), initial = +JSON.parse((await import('node:fs')).readFileSync(new URL('./css-properties.json', import.meta.url), 'utf8')).initial['flex-shrink'];
+    const again = (n) => { const f = R.shrinkFromCss(n, 'hug'); return [f, (declarations({ width: 'hug', ...(f !== null && { flexShrink: f }) }, { row: true, flow: true }, () => null).decls.find(([p]) => p === 'flex') || [])[1]]; };
+    ok('a part that hugs with no flex-shrink said reads back with none; CSS\'s initial is said, and written so', initial === 1 && JSON.stringify([again(0), again(initial)]) === '[[null,"none"],[1,"0 1 auto"]]', JSON.stringify([initial, again(0), again(initial)])); }
   // the one table held to what css.mjs writes for each size
   const { declarations } = await import('./css.mjs'), flexOf = (width) => (declarations({ width }, { row: true, flow: true }, () => null).decls.find(([p]) => p === 'flex') || [])[1];
   ok('…as css.mjs writes each size along the flow', !!R.shrinkGiven && ['hug', 'fill', 40, '25%'].every((v) => R.shrinkGiven(v) === (flexOf(v) === 'none' ? 0 : +String(flexOf(v)).split(' ')[1])), JSON.stringify(['hug', 'fill', 40, '25%'].map(flexOf))); }

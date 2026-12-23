@@ -949,7 +949,7 @@ export function typeBound(t, fields, vars, table, names = {}) {
   const bound = { fontFamily: by('family', 'font-family', t.family), fontWeight: by('number', 'font-weight', weight), fontSize: by('number', 'font-size', t.size), lineHeight: by('number', 'line-height', t.lineHeight) };
   const said = Object.values(bound).filter(Boolean);
   if (said.length && t.italic) unsaid.push(`type bound to ${said.join(', ')} on an italic text: the contract's type fields have no word for italic, so its values are read`);
-  else if (said.length) out.typography = { fontFamily: bound.fontFamily ? { token: bound.fontFamily } : firstFamily(t.family), fontWeight: bound.fontWeight || weight, fontSize: bound.fontSize || t.size, lineHeight: bound.lineHeight ? { token: bound.lineHeight } : t.lineHeight };
+  else if (said.length) out.typography = { fontFamily: bound.fontFamily ? { token: bound.fontFamily } : firstFamily(t.family), fontWeight: bound.fontWeight || weight, fontSize: bound.fontSize || t.size, lineHeight: bound.lineHeight ? { token: bound.lineHeight } : t.lineHeight, ...(t.axes && { variationSettings: t.axes }) };
   const style = (vars['font-style'] || []).find((v) => table.some((r) => isRow(v, r, names)));
   if (style) unsaid.push(`\`font-style: var(${style})\`: a font style's token names a face in Figma and a slant in CSS, so it is not read`);
   const ls = by('number', 'letter-spacing', parseFloat((t.own || {})['letter-spacing'])), indent = by('number', 'text-indent', out.paragraphIndent);
@@ -1133,8 +1133,12 @@ export function textTypeOf(n, s, WEIGHT, wide = CSS_WIDE, noField = TEXT_UNSAID)
   const indent = s.textIndent && span(s.textIndent);
   if (indent && /px$/.test(indent) && parseFloat(indent) > 0) put('paragraphIndent', parseFloat(indent)); else if (s.textIndent && !(indent && parseFloat(indent) === 0)) say('text-indent', s.textIndent);
   if (s.textWrapStyle === 'balance' || s.textWrapStyle === 'pretty') put('textWrapStyle', s.textWrapStyle); else if (s.textWrapStyle && s.textWrapStyle !== 'auto') say('text-wrap-style', s.textWrapStyle);
-  for (const [p, initial] of Object.entries(noField)) { const v = s[p.replace(/-(\w)/g, (_, c) => c.toUpperCase())]; if (v && v !== initial) say(p, v); }
-  return { size: px(s.fontSize), lineHeight: px(s.lineHeight), weight: WEIGHT[s.fontWeight] ?? String(s.fontWeight), italic: s.fontStyle !== 'normal', family: s.fontFamily, own: { 'letter-spacing': s.letterSpacing, 'text-transform': s.textTransform, 'font-variant-caps': s.fontVariantCaps, 'text-decoration-line': [...lines].join(' ') || 'none' }, ...(face && { face }), ...(unsaid.length && { unsaid }) };
+  // (each font axis it sets, css-fonts-4 §6.12's list of a tag and a number, but one its weight, width and slant already set
+  // to that value, §7.12, as derive.cjs axesBeside leaves it out; a list that reads as none is said below, whole)
+  const listed = s.fontVariationSettings, found = [...String(listed || '').matchAll(/"([^"]{4})" (-?[\d.]+(?:e[-+]?\d+)?)/g)], whole = !!listed && found.map((m) => m[0]).join(', ') === listed;
+  const given = { wght: +s.fontWeight, ...((s.fontStretch || '100%') === '100%' && { wdth: 100 }), ...(s.fontStyle === 'normal' && { slnt: 0, ital: 0 }) }, axes = whole ? found.map((m) => [m[1], +m[2]]).filter(([k, v]) => v !== given[k]) : [];
+  for (const [p, initial] of Object.entries(noField)) { if (whole && p === 'font-variation-settings') continue; const v = s[p.replace(/-(\w)/g, (_, c) => c.toUpperCase())]; if (v && v !== initial) say(p, v); }
+  return { size: px(s.fontSize), lineHeight: px(s.lineHeight), weight: WEIGHT[s.fontWeight] ?? String(s.fontWeight), italic: s.fontStyle !== 'normal', family: s.fontFamily, own: { 'letter-spacing': s.letterSpacing, 'text-transform': s.textTransform, 'font-variant-caps': s.fontVariantCaps, 'text-decoration-line': [...lines].join(' ') || 'none' }, ...(axes.length && { axes: Object.fromEntries(axes) }), ...(face && { face }), ...(unsaid.length && { unsaid }) };
 }
 
 /* A text's type (textTypeOf's) as the contract says it: the style that holds its values, else those values (`raw`: the
@@ -1151,9 +1155,13 @@ export function typedText(t, { styles = [], raw = false, designed = null } = {})
     if (tc) fields.textCase = tc;
     if (td) fields.textDecoration = td;
   }
+  // (a font axis is a field of the values' own, css.mjs's; a style's name says the whole type and no axis beside it)
+  if (t.axes && !pick.token) fields.typography = { fontFamily: type.family, fontSize: t.size, fontWeight: WEIGHTS[t.weight] ?? (+t.weight || t.weight), ...(t.italic && { italic: true }), lineHeight: t.lineHeight, variationSettings: t.axes };
   Object.assign(fields, t.face);
-  return { pick, fields };
+  return { pick, fields, ...(pick.token && t.axes && { unsaid: axesUnsaid(t) }) };
 }
+/* A text's font axes beside a style its code names or draws, which the contract has nowhere to hold: said. */
+export const axesUnsaid = (t) => (t.axes ? [`\`font-variation-settings: ${Object.entries(t.axes).map(([k, v]) => `"${k}" ${v}`).join(', ')}\`: beside a text style, whose name says no axis; not read`] : []);
 
 /* A value the code draws as the design does, written raw or left unset (a 0 padding, no radius), takes the design's
    token for it: the drawing binds what the design binds. `value` is a token's value by its name. */

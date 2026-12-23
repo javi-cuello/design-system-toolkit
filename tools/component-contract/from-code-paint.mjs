@@ -8,7 +8,7 @@ import { shareOf, autoResizeOf, UNCLIPPED, angularRingRead, fillsFromCss, pathsO
 import { textStyleFields } from '../tokens/build-tokens.mjs';
 import { cssName } from '../tokens/names.mjs';
 import { atProps, glyphKeywordByDesign, keywordFill, iconColour, setsColour, markInherits, insidePlaced, ringRadius, variantDefaults, expand } from './from-code-boxes.mjs';
-import { nameBorrowed, sayUntold, borderGradient, strokeProps, lineEdge, keepsRing, outlineIsOwn, writtenAs, shadeIn, shadowLayers, shadowsWithPlaces, ringStrokes, blurLayers, filterRead, isolatedBlend, textParts, withBlurs, booleansOf, visibilityOf, visibleAgrees, codeStyled, heldOn, shadowLengths, castBound, styleUnsaid, videoPaint, svgStroke, mixRead, mixedPaint, heldIn, typeBound, TYPE_VARS } from './from-code-looks.mjs';
+import { axesUnsaid, nameBorrowed, sayUntold, borderGradient, strokeProps, lineEdge, keepsRing, outlineIsOwn, writtenAs, shadeIn, shadowLayers, shadowsWithPlaces, ringStrokes, blurLayers, filterRead, isolatedBlend, textParts, withBlurs, booleansOf, visibilityOf, visibleAgrees, codeStyled, heldOn, shadowLengths, castBound, styleUnsaid, videoPaint, svgStroke, mixRead, mixedPaint, heldIn, typeBound, TYPE_VARS } from './from-code-looks.mjs';
 import { INSTANCE_CSS, outlineIsRing, boxFillKept, boundText, placedEcho, declaredKeys, labelSlots, slotSaid, labelGlyphs, ownColourIds, ownGlyphColour, markColourInside, modesInside, propNames, joinedNames } from './from-code-props.mjs';
 import { ownPaddingRead, paddingRead, markOwn, selectorParts, iconHere, markOwnOnly, squareCorner, opacityRead, windingOf, placedOver, boxPadding, joinedPropKeys, booleansAsEnumValues, swapReading, designKeyOf, designSetsColour, dropAround, swapKeyOf, dropOwnGlyph, propSwapped, swappedMark, sameWhen, axisNames } from './from-code-parts.mjs';
 import { instanceWrites, anyWrites, ownImage, drawnShape, asShape, placedHere, paddingCss, wholeShadowStyle, figmaNamesOf, wrapGlyph, withsOf, isToken, zeroTokens, zeroKin, undrawnLayer, stackLikeDesign, stackPaths, seeThroughIn } from './from-code-figma.mjs';
@@ -212,7 +212,8 @@ export async function readPaint({
           const parts = [];
           for (const r of x.colorRanges) {
             for (const w of r.type.unsaid || []) if (!notes.includes(`${id}: ${w}`)) notes.push(`${id}: ${w}`);
-            const { fields } = codeStyled(r.type, [], L.tokens.textStyles || [], {});
+            const { fields, unsaid = [] } = codeStyled(r.type, [], L.tokens.textStyles || [], {});
+            for (const w of unsaid) if (!notes.includes(`${id}: ${w}`)) notes.push(`${id}: ${w}`);
             parts.push({ start: r.start, end: r.end, color: await tok('text', r.color, `${id}.colorRanges`, ['color'], `${styledAt(id)} > [data-run="${r.run}"]`), fields: { ...fields, ...(r.href && { hyperlink: { type: 'URL', value: r.href } }) } });
           }
           delete x.colorRanges; Object.assign(x, textParts(parts));
@@ -405,17 +406,17 @@ export async function readPaint({
         const fluid = authored && shareOf(authored['font-size'] || '');
         for (const w of [...((x.type && x.type.unsaid) || []), ...(fluid ? [`font-size ${fluid}; read as the px drawn at the width read`] : [])]) if (!notes.includes(`${id}: ${w}`)) notes.push(`${id}: ${w}`);
         const said = namedHere.length === 1 ? namedHere[0] : null;
-        if (said) { x.typography = said; Object.assign(x, x.type.face); delete x.type; }
+        if (said) { for (const w of axesUnsaid(x.type)) if (!notes.includes(`${id}: ${w}`)) notes.push(`${id}: ${w}`); x.typography = said; Object.assign(x, x.type.face); delete x.type; }
         if (x.type) {
           const sel = `[data-contract-id="${id in shown ? id : x.parent}"]`;
           // (the toolkit's own rendering writes a style's fields var() for var(): a size it wrote raw is the design's own
           // values, never a style that happens to share them, as a raw colour is never a token guessed by value)
           const raw = self && lengthPx(await authoredWidth(L.tab, sel, 'font-size', { raw: true, cache: styles }), C.remPx) != null;
-          const { pick, fields } = codeStyled(x.type, namedHere, L.tokens.textStyles || [], { raw, designed: (drawnHere()[id] || {}).typography || null });
+          const { pick, fields, unsaid = [] } = codeStyled(x.type, namedHere, L.tokens.textStyles || [], { raw, designed: (drawnHere()[id] || {}).typography || null });
           if (pick.tie) ties.push({ at: `${id}.typography`, token: pick.token, tie: pick.tie });
           // (no style: each field the code wrote var() keeps its token)
           const typeVars = pick.token ? {} : Object.fromEntries(await Promise.all(TYPE_VARS.map(async (p) => [p, await authoredVars(L.tab, sel, p, styles)])));
-          const kept = pick.token ? { fields, unsaid: [] } : typeBound(x.type, fields, typeVars, table, tokenNames);
+          const kept = pick.token ? { fields, unsaid } : typeBound(x.type, fields, typeVars, table, tokenNames);
           if (!pick.token) for (const [k, v] of Object.entries(kept.fields)) heldAt.push(...heldIn(`${id}.${k}`, v, Object.values(typeVars).flat(), table, tokenNames));
           for (const w of kept.unsaid) if (!notes.includes(`${id}: ${w}`)) notes.push(`${id}: ${w}`);
           Object.assign(x, kept.fields); delete x.type;

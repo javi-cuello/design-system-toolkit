@@ -108,7 +108,9 @@ const ok = (name, cond, detail) => { n++; if (!cond && detail !== undefined) con
     ...['wrap-balance', 'wrap-pretty'].map((id) => [id, () => ['auto', css(id)['text-wrap-style'], 'stable'].map((v) => faced({ textWrapStyle: v })), [[{}, []], [{ textWrapStyle: id.slice(5) }, []], [{}, ['text-wrap-style: stable']]]]),
     // css-fonts-4 §6.12, §8.1, §8.2 and css-inline-3 §6.2: a feature, an axis or a trimmed box changes what is drawn; the contract has no field for one
     ['opentype', () => ['normal', '"tnum"'].map((v) => faced({ fontFeatureSettings: v })), [[{}, []], [{}, ['font-feature-settings: "tnum"']]]],
-    ['css-font-variation', () => [faced({ fontVariationSettings: 'normal', fontOpticalSizing: 'auto' }), faced({ fontVariationSettings: '"wdth" 80' }), faced({ fontOpticalSizing: 'none' })], [[{}, []], [{}, ['font-variation-settings: "wdth" 80']], [{}, ['font-optical-sizing: none']]]],
+    ['css-font-variation', () => [faced({ fontVariationSettings: 'normal', fontOpticalSizing: 'auto' }), faced({ fontVariationSettings: '"wdth" 80' }), faced({ fontOpticalSizing: 'none' }), text({ fontVariationSettings: '"GRAD" 80, "slnt" -10, "wght" 400, "wdth" 100' }).typography, text({ fontVariationSettings: '"wght" 400, "slnt" 0' }).typography],
+      // (css-fonts-4 §7.12: an axis the weight, width and slant already set to that value says nothing, as derive leaves it out)
+      [[{}, []], [{}, []], [{}, ['font-optical-sizing: none']], { fontFamily: 'Inter', fontSize: 16, fontWeight: 400, lineHeight: 24, variationSettings: { GRAD: 80, slnt: -10 } }, 'literal 16/24 regular Inter']],
     // css-values-4 §10.2, §6.1.2: clamp() between two lengths by a share of the viewport is no one size; between lengths alone it is
     ['css-fluid-type', () => ['16px', 'clamp(1rem, 1.5em, 2rem)', 'clamp(1rem, 2.5vw, 2rem)'].map((v) => quoted(R.shareOf(v))), [null, null, 'clamp(1rem, 2.5vw, 2rem)']],
     // css-images-4 §3.3, §3.4: a conic sweeps the box's own angles and a repeating gradient is stripes, neither read as a fill, each said by what it is
@@ -242,6 +244,8 @@ const ok = (name, cond, detail) => { n++; if (!cond && detail !== undefined) con
       JSON.stringify([L.namedBy('space', 8, T, ['--card-gap']), L.namedBy('space', 8, T, ['--space-card']), L.namedBy('space', 9, T, ['--card-gap']), L.namedBy('space', 2, T, ['offsetLow'])]) === JSON.stringify(['Space/Card', 'Space/Card', null, null]), JSON.stringify(T.at(-1)));
     const read = (o, vars) => { const t = textTypeOf(...typed(o)), f = typedText(t).fields; return L.typeBound ? L.typeBound(t, f, vars, T) : { fields: f, unsaid: [] }; };
     const plain = 'literal 16/24 regular Inter';
+    { const { isDeepStrictEqual } = await import('node:util'), wide = { fontVariationSettings: '"wdth" 80' }, t = textTypeOf(...typed(wide)), styled = typedText(t, { styles: [{ name: 'Body', size: 16, lineHeight: 1.5, weight: 'Regular', family: 'Inter' }] });
+      ok('a text\'s font axes stay beside a field its code binds; beside a style, whose name says none, they are said', isDeepStrictEqual(read(wide, { 'font-size': ['--size-300'] }).fields.typography, { fontFamily: 'Inter', fontWeight: 400, fontSize: 'Size/300', lineHeight: 24, variationSettings: { wdth: 80 } }) && styled.pick.token === 'Body' && /`font-variation-settings: "wdth" 80`/.test(String(styled.unsaid)), JSON.stringify([read(wide, { 'font-size': ['--size-300'] }), styled])); }
     // covers from-code: var-string
     ok('a family written var() reads back as its string token, the rest of the type beside it as values; one of another family, or written raw, stays the string',
       JSON.stringify([read({}, { 'font-family': ['--family-body'] }).fields.typography, read({ fontFamily: 'Georgia' }, { 'font-family': ['--family-body'] }).fields.typography, read({}, {}).fields.typography])
@@ -405,13 +409,13 @@ const ok = (name, cond, detail) => { n++; if (!cond && detail !== undefined) con
   }
 }
 // what a page of a project's own says that no order holds, or against the window: each said with its value (2026-12-23)
-{ const fs = await import('node:fs'), { findChrome, launch, newPage, attach, navigate, call } = await import('../shared/cdp.mjs'), { walkPage } = await import('./from-code-page.mjs');
+{ const fs = await import('node:fs'), { findChrome, launch, newPage, attach, navigate, call } = await import('../shared/cdp.mjs'), { walkPage, readSizes } = await import('./from-code-page.mjs'), { authoredWidth } = await import('../parity/external.mjs');
   if (!fs.existsSync(findChrome())) ok('Chrome is here to walk a page with a stacked and a fixed box in (none found: install Chrome, the toolkit\'s one browser)', false);
   else {
     const browser = await launch({});
     try {
       const tab = await attach(await newPage(browser.endpoint));
-      await navigate(tab, 'http://round-trip.test/', { html: '<!doctype html><style>body { margin: 0 } .bar { position: fixed; inset: auto 0 0 0; z-index: 9; display: flex; cursor: pointer } .bar > * { width: 40px; height: 20px } .up { position: relative; z-index: 3 } .pin { position: fixed; top: 8px } .alone { position: relative; z-index: 4 }</style><div id="stage"><div class="bar"><div class="up">A</div><div class="plain"><b class="alone">B</b></div><div class="pin">C</div></div></div>' });
+      await navigate(tab, 'http://round-trip.test/', { html: '<!doctype html><style>body { margin: 0 } .bar { position: fixed; inset: auto 0 0 0; z-index: 9; display: flex; cursor: pointer } .bar > * { width: 40px; height: 20px } .up { position: relative; z-index: 3 } .pin { position: fixed; top: 8px } .alone { position: relative; z-index: 4 } .bar > .grow { width: auto; flex: 1 1 200px } .tiles { display: grid; grid-template-columns: 16px 16px; gap: 8px 4px }</style><div id="stage"><div class="bar"><div class="up">A</div><div class="plain"><b class="alone">B</b></div><div class="pin">C</div><div class="grow">D</div><div class="tiles"><i>E</i><i>F</i></div></div></div>' });
       const walked = () => walkPage({ call, figmaContract: null, others: {}, partClass: null, partModifiers: null, iconClass: null, marks: [], shownSel: {}, zeroShown: {}, swapSel: {}, ownRoots: {}, named: [], designNames: null, L: { tab, container: '#stage', instancePattern: null, root: '.bar' }, rootAt: '.bar', drawnHere: () => ({}), entryIds: null, modeKeys: [], stateKeyed: null, glyphs: {} });
       const raw = await walked(), again = await walked();
       const root = (raw || []).find((e) => e.parent == null) || {}, by = (w) => (raw || []).find((e) => e.content === w) || {}, says = (e, re) => (e.unsaid || []).some((w) => re.test(w));
@@ -420,6 +424,11 @@ const ok = (name, cond, detail) => { n++; if (!cond && detail !== undefined) con
       ok('an only child\'s z-index is said: no order can hold it', says(by('B'), /`z-index: 4`/), JSON.stringify(raw));
       // (what a walk leaves on the page, a mark or a class, would show in the next one)
       ok('one page walked twice gives the same bytes', !!raw && JSON.stringify(again) === JSON.stringify(raw), JSON.stringify([raw, again]));
+      // (and its sizes from the sheet, the walk before them each time)
+      const sized = async () => { const parts = await walked(), notes = [], shown = await call(tab, () => Object.fromEntries([...document.querySelectorAll('[data-contract-id]')].map((n) => [n.getAttribute('data-contract-id'), [getComputedStyle(n).display, getComputedStyle(n.parentElement).display]])));
+        await readSizes({ authoredWidth, call, L: { tab }, notes, A: { add() {} }, raw: parts, styles: new Map(), readCut: async () => {}, lengthOf: (v) => (/^-?[\d.]+px$/.test(v || '') ? parseFloat(v) : null), mark: new Set(), turnedIds: new Set(), unsized: [], pulledBy: {}, insetBy: {}, shown, insets: {} }); return { parts, notes }; };
+      const once = await sized(), twice = await sized(), grid = ((once.parts.find((e) => (e.layout || {}).direction === 'grid') || {}).layout || {}).grid || {}, grown = once.parts.find((e) => e.content === 'D') || {};
+      ok('a page with a grid and a part that grows from a basis, walked and sized twice, gives the same bytes: the grid\'s gaps read, the part a fill and its basis said', JSON.stringify(once) === JSON.stringify(twice) && grid.rowGap === 8 && grid.columnGap === 4 && grown.width === 'fill' && once.notes.some((w) => w.startsWith(`${grown.id}: width`) && /`flex-basis: 200px`/.test(w)), JSON.stringify([once, twice]));
       ok('a cursor is the part\'s that sets it, never what it holds', root.cursor === 'pointer' && !raw.some((e) => e !== root && e.cursor), JSON.stringify(raw));
       ok('a root and a part fixed against the window say so', /position: fixed/.test(root.unfixed || '') && /position: fixed/.test(by('C').unfixed || ''), JSON.stringify(raw));
       tab.close();
@@ -452,7 +461,7 @@ const ok = (name, cond, detail) => { n++; if (!cond && detail !== undefined) con
       two: box(4, { background: 'color-mix(in oklab, #ff0000 50%, #0000ff)' }),
       left: text(5, 'Left', { textAlign: 'start' }), middle: text(6, 'Middle', { textAlign: 'center' }), right: text(7, 'Right', { textAlign: 'end' }), even: text(8, 'Even', { textAlign: 'justify' }),
       points: box(12, { cursor: 'pointer' }), tall: text(13, 'Tall', { writingMode: 'vertical-rl', width: 'hug', height: 'hug' }),
-      line: box(14, { width: 400 }), mark: { kind: 'graphic', parent: 'line', order: 4, icon: '#ff0000', width: 16, height: 16, flexShrink: 1 }, gives: box(0, { parent: 'line', width: 60, flexShrink: 1 }), keeps: box(1, { parent: 'line', width: 60 }), stays: box(2, { parent: 'line', width: 'fill', flexShrink: 0 }), quarter: box(3, { parent: 'line', width: '25%' }),
+      line: box(14, { width: 400 }), mark: { kind: 'graphic', parent: 'line', order: 4, icon: '#ff0000', width: 16, height: 16, flexShrink: 1 }, gives: box(0, { parent: 'line', width: 60, flexShrink: 1 }), keeps: box(1, { parent: 'line', width: 60 }), stays: box(2, { parent: 'line', width: 'fill', flexShrink: 0 }), quarter: box(3, { parent: 'line', width: '25%' }), spun: box(5, { parent: 'line', width: 20, height: 30, rotation: 90, flexShrink: 1 }), held: box(6, { parent: 'line', width: 20, height: 30, rotation: 90 }),
       cast: text(9, 'Cast', { shadow: cast }), link: text(10, 'Link', { hyperlink: link }), runs: text(11, 'One words', { styledTextSegments: runs }) };
     put(path.join(comps, 'card', 'contract.json'), { contract: 1, component: 'Card', props: { on: { type: 'boolean', default: false, axis: true, figma: 'On' } }, anatomy, variants: [{ when: { on: true }, set: { 'root.background': '#eeeeee' } }] });
     const kidsOf = (up) => Object.entries(anatomy).filter(([, p]) => p.parent === up).map(([id, p]) => ({ name: id[0].toUpperCase() + id.slice(1), type: p.kind === 'text' ? 'TEXT' : p.kind === 'graphic' ? 'VECTOR' : 'FRAME', w: p.width === 'fill' ? 320 : p.width, h: p.height, ...(p.kind === 'text' ? { text: p.content } : kidsOf(id).length && { children: kidsOf(id) }) }));
@@ -474,6 +483,7 @@ const ok = (name, cond, detail) => { n++; if (!cond && detail !== undefined) con
         ['css-cursor', [of('points').cursor, of('left').cursor], ['pointer', undefined]],
         ['css-logical-direction', [of('tall').writingMode, of('left').writingMode], ['vertical-rl', undefined]],
         ['css-flex-basis-shrink', ['line/gives', 'line/keeps', 'line/stays', 'line/quarter', 'line', 'line/mark'].map((id) => of(id).flexShrink), [1, undefined, 0, undefined, undefined, 1]],
+        ['css-flex-basis-shrink, a part turned a quarter', ['line/spun', 'line/held'].map((id) => [of(id).rotation, of(id).flexShrink]), [[90, 1], [90, undefined]]],
         ['a share along the flow', of('line/quarter').width, '25%'],
         ['mixed-ranges', of('runs').styledTextSegments, runs]].filter(([, got, want]) => !isDeepStrictEqual(got, want));
       // (when it was read and how long that took, `at` and `seconds`, are the run's and not the page's)

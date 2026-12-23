@@ -864,8 +864,10 @@ const grows = (flex, grow) => {
 /* How far a part of each size along its parent's flow gives way, as css.mjs writes that size: a fill `1 1 0`, a hug or a
    size of its own `none`, 0 0 auto (css-flexbox-1 §7.1.1). test-rules.mjs holds it to css.mjs's own output. */
 export const shrinkGiven = (size) => (size === 'fill' ? 1 : 0);
-/* A flex item's computed flex-shrink where that is not what its size, as read (`size`), already gives it, CSS's initial 1
-   on one that hugs too; else null. */
+/* A flex item's computed flex-shrink where that is not what its size, as read (`size`), already gives it; else null. A
+   default the contract leaves out is its own, what a part with nothing said is drawn as: Figma never shrinks one, so a hug
+   is 0. CSS's initial 1 (css-properties.json) is not that default, so on a hug it is stated: left out, the part would be
+   written `none` and stop giving way. */
 export const shrinkFromCss = (shrink, size) => (shrink === shrinkGiven(size) ? null : shrink);
 
 export function sizeFromCss(axis, own, parent, { root = false } = {}) {

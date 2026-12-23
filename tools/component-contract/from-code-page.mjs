@@ -659,9 +659,10 @@ export async function readSizes({
         for (const [axis, i] of [['width', 0], ['height', 1]]) {
           const { value: v, lossy } = sizeFromCss(axis, own, up, { root: e.parent == null });
           if (lossy && !notes.includes(`${e.id}: ${axis} ${lossy}`)) notes.push(`${e.id}: ${axis} ${lossy}`);
+          // (by its size along its parent's flow, the wrapper's where it is turned a quarter: before the two are swapped)
+          if (shrink != null && (axis === 'height') === /column/.test(String(up['flex-direction'] || ''))) { const n = shrinkFromCss(shrink, v); if (n != null) e.flexShrink = n; }
           if (turnedHere) { const k = axis === 'width' ? 'height' : 'width', j = 1 - i; e[k] = v === 'hug' || v === 'fill' ? v : lengthOf(v) ?? (e.box ? e.box[j] : e[k]); continue; }
           e[axis] = v === 'hug' || v === 'fill' || /^[\d.]+%$/.test(v) ? v : lengthOf(v) ?? (e.box ? e.box[i] : e[axis]);
-          if (shrink != null && (axis === 'height') === /column/.test(String(up['flex-direction'] || ''))) { const n = shrinkFromCss(shrink, v); if (n != null) e.flexShrink = n; }
           // a root sized by the room it is read in (the room's own width, which from-code set): what it renders at, never
           // the room's number, so a max-width, a margin or a min-width of its own still shows
           if (e.parent == null && room && axis === 'width' && v === `${room}px` && e.box) e.width = e.box[0];
