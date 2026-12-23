@@ -1018,7 +1018,7 @@
   "rows": [],
   "source": "https://developers.figma.com/docs/plugins/api/FrameNode/",
   "cssSource": "https://developer.mozilla.org/docs/Web/CSS/order",
-  "note": "No contract field holds it (S2's build-brief.md, Settled 02:45, 2026-12-23)."
+  "note": "No contract field holds it (contract-fields.json)."
  },
  {
   "id": "css-logical-direction",
@@ -1104,7 +1104,7 @@
   "rows": [],
   "source": "https://developers.figma.com/docs/plugins/api/FrameNode/",
   "cssSource": "https://developer.mozilla.org/docs/Web/CSS/@container https://developer.mozilla.org/docs/Web/CSS/@media",
-  "note": "No contract field holds it (S2's build-brief.md, Settled 02:45, 2026-12-23)."
+  "note": "No contract field holds it (contract-fields.json)."
  },
  {
   "id": "size-fixed",
@@ -1769,7 +1769,7 @@
   "rows": [],
   "source": "https://developers.figma.com/docs/plugins/api/FrameNode/",
   "cssSource": "https://developer.mozilla.org/docs/Web/CSS/length",
-  "note": "Figma's sizes are px. No contract field holds the unit (S2's build-brief.md, Settled 02:45, 2026-12-23)."
+  "note": "Figma's sizes are px. No contract field holds the unit: from-code reads the pixels it came to."
  },
  {
   "id": "absolute-in-auto-layout",
@@ -5262,7 +5262,7 @@
   ],
   "source": "https://developers.figma.com/docs/plugins/api/Effect/",
   "cssSource": "",
-  "note": "The contract holds none and says it unread: no source says a shader's id is the same in another file (cov/fields.json, SHADER). Figma applies one only after importShaderById."
+  "note": "The contract holds none and says it unread: no source says a shader's id is the same in another file. Figma applies one only after importShaderById."
  },
  {
   "id": "opacity",
@@ -7154,7 +7154,7 @@
   "rows": [],
   "source": "https://developers.figma.com/docs/plugins/api/TextNode/",
   "cssSource": "https://developer.mozilla.org/docs/Web/CSS/white-space https://developer.mozilla.org/docs/Web/CSS/word-break https://developer.mozilla.org/docs/Web/CSS/hyphens",
-  "note": "No contract field holds them yet: whiteSpace, wordBreak and hyphens are decided (cov/fields.json)."
+  "note": "No contract field holds them (contract-fields.json)."
  },
  {
   "id": "css-font-variation",
@@ -7209,7 +7209,7 @@
   "rows": [],
   "source": "https://developers.figma.com/docs/plugins/api/TextNode/",
   "cssSource": "https://developer.mozilla.org/docs/Web/CSS/font-size https://developer.mozilla.org/docs/Web/CSS/clamp",
-  "note": "The contract is decided to hold the function as written (cov/fields.json); today it holds a number or a token."
+  "note": "The contract holds a number or a token, never the function: from-code says one that is a share of the viewport or a container (rules.mjs, shareOf)."
  },
  {
   "id": "css-placeholder",
@@ -7227,7 +7227,7 @@
   "rows": [],
   "source": "https://developers.figma.com/docs/plugins/api/TextNode/",
   "cssSource": "https://developer.mozilla.org/docs/Web/CSS/::placeholder https://developer.mozilla.org/docs/Web/CSS/::selection",
-  "note": "No contract field: ::selection is said as lost (cov/build-brief.md, settled 2026-12-23), ::placeholder is still open."
+  "note": "No contract field of its own: ::placeholder is the colour of the entry's Placeholder text (from-code-looks.mjs, entryInk; to-code.mjs), ::selection is said as lost."
  },
  {
   "id": "css-decoration-double-dashed",
@@ -8339,7 +8339,7 @@
   ],
   "source": "https://developers.figma.com/docs/plugins/api/VariableResolvedDataType/ https://developers.figma.com/docs/plugins/api/VariableValue/",
   "cssSource": "https://developer.mozilla.org/docs/Web/CSS/--* https://developer.mozilla.org/docs/Web/CSS/var https://developer.mozilla.org/docs/Web/CSS/transition-timing-function https://developer.mozilla.org/docs/Web/CSS/transition-duration",
-  "note": "TIMING is a number of seconds. Figma's springs and HOLD have no easing keyword in CSS. The contract names the variable only: this is read from the token file (tokens.json, values; fields.json)."
+  "note": "TIMING is a number of seconds. Figma's springs and HOLD have no easing keyword in CSS. The contract names the variable only: this is read from the token file (tokens.json, values)."
  },
  {
   "id": "var-alias",
@@ -8374,7 +8374,7 @@
   ],
   "source": "https://developers.figma.com/docs/plugins/api/Variable/ https://developers.figma.com/docs/plugins/api/VariableAlias/ https://developers.figma.com/docs/plugins/api/VariableValue/",
   "cssSource": "https://developer.mozilla.org/docs/Web/CSS/--* https://developer.mozilla.org/docs/Web/CSS/var",
-  "note": "The contract names the variable only: this is read from the token file (tokens.json, alias; fields.json)."
+  "note": "The contract names the variable only: this is read from the token file (tokens.json, alias)."
  },
  {
   "id": "var-modes",
@@ -8405,7 +8405,7 @@
   "rows": [],
   "source": "https://developers.figma.com/docs/plugins/api/Variable/ https://developers.figma.com/docs/plugins/api/VariableCollection/",
   "cssSource": "https://developer.mozilla.org/docs/Web/CSS/--* https://developer.mozilla.org/docs/Web/CSS/@media/prefers-color-scheme",
-  "note": "Only a light and dark pair has a media feature, prefers-color-scheme; any other mode is the project's own selector. The contract names the variable only: this is read from the token file (tokens.json, modes and values; fields.json)."
+  "note": "Only a light and dark pair has a media feature, prefers-color-scheme; any other mode is the project's own selector. The contract names the variable only: this is read from the token file (tokens.json, modes and values)."
  },
  {
   "id": "explicit-mode",
@@ -8450,7 +8450,7 @@
   "rows": [],
   "source": "https://developers.figma.com/docs/plugins/api/Variable/ https://developers.figma.com/docs/plugins/api/VariableScope/",
   "cssSource": "",
-  "note": "Filters Figma's variable picker only. The contract names the variable only: this is read from the token file (tokens.json, scopes; fields.json)."
+  "note": "Filters Figma's variable picker only. The contract names the variable only: this is read from the token file (tokens.json, scopes)."
  },
  {
   "id": "var-code-syntax",
@@ -8470,7 +8470,7 @@
   "rows": [],
   "source": "https://developers.figma.com/docs/plugins/api/Variable/ https://developers.figma.com/docs/plugins/api/CodeSyntaxPlatform/",
   "cssSource": "https://developer.mozilla.org/docs/Web/CSS/--*",
-  "note": "The WEB entry names the custom property; Figma enforces no form on it, CSS wants two leading dashes and minds the case. The contract names the variable only: this is read from the token file (tokens.json, codeSyntax; fields.json)."
+  "note": "The WEB entry names the custom property; Figma enforces no form on it, CSS wants two leading dashes and minds the case. The contract names the variable only: this is read from the token file (tokens.json, codeSyntax)."
  },
  {
   "id": "var-hidden",
@@ -8490,7 +8490,7 @@
   "rows": [],
   "source": "https://developers.figma.com/docs/plugins/api/Variable/ https://developers.figma.com/docs/plugins/api/VariableCollection/",
   "cssSource": "",
-  "note": "The contract names the variable only: this is read from the token file (tokens.json, hidden; fields.json)."
+  "note": "The contract names the variable only: this is read from the token file (tokens.json, hidden)."
  },
  {
   "id": "bound-text-fields",
@@ -8747,7 +8747,7 @@
   "rows": [],
   "source": "https://developers.figma.com/docs/plugins/api/VariableValue/",
   "cssSource": "https://developer.mozilla.org/docs/Web/CSS/calc https://developer.mozilla.org/docs/Web/CSS/var",
-  "note": "A Figma variable's value is a literal, an alias or a composed colour, never a sum. The contract holds none (fields.json, css-calc-tokens)."
+  "note": "A Figma variable's value is a literal, an alias or a composed colour, never a sum. The contract holds none (contract-fields.json)."
  },
  {
   "id": "css-fallback",
@@ -8762,7 +8762,7 @@
   "rows": [],
   "source": "https://developers.figma.com/docs/plugins/api/VariableAlias/",
   "cssSource": "https://developer.mozilla.org/docs/Web/CSS/var",
-  "note": "The second argument of var(). A Figma alias holds only a type and an id. The contract holds none (fields.json, css-fallback)."
+  "note": "The second argument of var(). A Figma alias holds only a type and an id. The contract holds none (contract-fields.json)."
  },
  {
   "id": "css-property-registered",
@@ -8780,7 +8780,7 @@
   "rows": [],
   "source": "https://developers.figma.com/docs/plugins/api/Variable/",
   "cssSource": "https://developer.mozilla.org/docs/Web/CSS/@property",
-  "note": "A Figma variable is always typed (resolvedType), but states no inheritance and no initial value. The contract holds none (fields.json, css-property-registered)."
+  "note": "A Figma variable is always typed (resolvedType), but states no inheritance and no initial value. The contract holds none (contract-fields.json)."
  },
  {
   "id": "var-composed-color",
