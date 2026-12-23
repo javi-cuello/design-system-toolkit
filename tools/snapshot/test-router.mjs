@@ -13,7 +13,7 @@ import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import test, { mock } from 'node:test';
-import { spawn, execFileSync } from 'node:child_process';
+import { spawn, spawnSync, execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import contract from './projects.cjs';
 import { notBuilt } from '../shared/built.mjs';
@@ -1058,6 +1058,11 @@ test('a token comes from the environment, else the project\'s command, else the 
     // (a token no header can carry comes back whole in fetch's own error: it is none, and what is said does not hold it)
     const said = mock.method(console, 'error', () => {});
     try { process.env.FIGMA_TOKEN = 'one\ntwo'; assert.equal(tokenFor(dir, {}), null); } finally { said.mock.restore(); }
+    // (nor by a script run on its own)
+    for (const [file, ...args] of [['version.cjs', 'KEY', 'named'], ['../../skills/design-system-research/scripts/reference-kits.mjs']]) {
+      const r = spawnSync(process.execPath, [path.join(import.meta.dirname, file), ...args], { encoding: 'utf8', env: { ...process.env, FIGMA_TOKEN: 'sec\nret', FIGMA_REFERENCE_FOLDER: '1' } });
+      assert.ok(r.status !== 0 && /set it again with bin\/set-key/.test(r.stderr) && !/sec|ret\b/.test(r.stdout + r.stderr), file + r.stderr);
+    }
     const [{ arguments: [line] }, ...more] = said.mock.calls; assert.ok(!more.length && !/one|two/.test(line), line);
   } finally {
     if (saved !== undefined) process.env.FIGMA_TOKEN = saved; else delete process.env.FIGMA_TOKEN;

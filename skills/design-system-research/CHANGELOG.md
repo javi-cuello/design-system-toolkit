@@ -1,5 +1,6 @@
 # Changelog — design-system-research
 
+- 3.17.1 (2026-12-23): scripts/reference-kits.mjs takes the Figma token through the toolkit's one reader, so a malformed one is refused and never printed in an error.
 - 3.17.0 (2026-12-22): Step 4 item 6 reads a Figma question in the official kits, through Figma's cloud server; scripts/reference-kits.mjs lists the kit folder live; system-sources.md gains *Figma kits*. Case A39.
 - 3.16.0 (2026-12-14): Step 3 reads a domain pattern's leading products (help, release notes, developer docs) as primary sources beside the design systems; system-sources.md gains *Domain products*.
 - 3.15.2 (2026-12-02): where the host has no research feature, deep mode runs after the light answer, or asks once (review of 3.15.1).

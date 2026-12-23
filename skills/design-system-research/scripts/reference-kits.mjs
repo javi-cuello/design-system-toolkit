@@ -8,6 +8,7 @@
 // (Figma's v2 folders endpoint; v1 projects:read is deprecated and no longer offered).
 // Prints JSON: [{ key, name }], one per file, for Figma's cloud server to read by key.
 import { readFileSync, realpathSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
@@ -33,7 +34,7 @@ export async function listKits({ folder, token, fetchImpl = fetch }) {
 
 if (process.argv[1] && (() => { try { return realpathSync(process.argv[1]); } catch { return null; } })() === fileURLToPath(import.meta.url)) {
   const folder = folderId(process.env.FIGMA_REFERENCE_FOLDER || readOr(join(homedir(), 'Projects/toolkit-state/figma-reference-folder')).split('\n')[0]);
-  const token = process.env.FIGMA_TOKEN || readOr(process.env.FIGMA_TOKEN_FILE || join(homedir(), '.config/figma/token')).trim();
+  const token = createRequire(import.meta.url)('../../../tools/snapshot/version.cjs').tokenFor();
   const out = await listKits({ folder, token });
   if (out.error) { console.error(`reference-kits: ${out.error}`); process.exit(1); }
   console.log(JSON.stringify(out.kits, null, 1));

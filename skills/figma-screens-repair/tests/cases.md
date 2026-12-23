@@ -1,6 +1,6 @@
 # Eval cases — figma-screens-repair (v1.27.0)
 
-**Walked: 2026-12-23 for 1.27.0** — P43 is new: thirteen assertions in `test-relink.mjs` and one in `test-relink-detached.mjs`; three hold what must not change, the rest fail on 1.26.9 or on this version before its review. The relink suites pass (93, 57, 73, 104); not run in live Figma.
+**Walked: 2026-12-23 for 1.27.0** — P43 is new: fifteen assertions in `test-relink.mjs` and one in `test-relink-detached.mjs`; three hold what must not change, the rest fail on 1.26.9 or on this version before its review. The relink suites pass (95, 57, 73, 104); not run in live Figma.
 
 **Walked: 2026-12-23 for 1.26.9** — P41 gains thirteen assertions from a review of 1.26.8, the first of each file failing on 1.26.8: two of a name with one or neither read, a variable, a collection and a mode nobody can read, comments unread in a dry run, and a pick made on an older look. The relink suites pass (80, 57, 73, 104); not run in live Figma.
 

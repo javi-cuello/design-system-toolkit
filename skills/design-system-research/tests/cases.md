@@ -1,4 +1,6 @@
-# Eval cases — design-system-research (v3.17.0)
+# Eval cases — design-system-research (v3.17.1)
+
+**Walked: 2026-12-23 for 3.17.1** — the kit script's token reader only: `node tests/test-reference-kits.mjs` 4 of 4, and `tools/snapshot/test-router.mjs` runs the script with a malformed token. A39 holds; no other case reads the script.
 
 **Walked: 2026-12-22 for 3.17.0** — A39 added for the Figma kits, `node tests/test-reference-kits.mjs` 4 of 4; A1 to A38 read against Step 4's new item 6 and the roster's new section: none asserts on how a kit is read, so each still holds.
 

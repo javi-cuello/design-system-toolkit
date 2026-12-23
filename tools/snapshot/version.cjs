@@ -187,6 +187,7 @@ module.exports = { released, publishedLists, publishedOf, tokenFor, lastEdit, ne
    live answer (FIGMA_TOKEN in the environment). */
 if (require.main === module) {
   const [key, mode] = process.argv.slice(2);
-  if (!key || !['published', 'named'].includes(mode) || !process.env.FIGMA_TOKEN) { console.error('usage: FIGMA_TOKEN=… version.cjs <fileKey> published|named'); process.exit(2); }
-  released(key, mode, process.env.FIGMA_TOKEN).then((v) => console.log(JSON.stringify(v)), (e) => { console.error(`figma: ${e.message}`); process.exit(1); });
+  const token = process.env.FIGMA_TOKEN && tokenFor();
+  if (!key || !['published', 'named'].includes(mode) || !token) { console.error('usage: FIGMA_TOKEN=… version.cjs <fileKey> published|named'); process.exit(2); }
+  released(key, mode, token).then((v) => console.log(JSON.stringify(v)), (e) => { console.error(`figma: ${e.message}`); process.exit(1); });
 }

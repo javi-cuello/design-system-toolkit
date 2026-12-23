@@ -421,7 +421,7 @@ for (const [what, takes] of [['the value picked', true], ['another value', false
   ok('…nor does an import the library never answers, which another try would not mend', /enable the library/.test(hung.offered[0].why) && RELINK.late() === false, JSON.stringify(hung));
   const go = async (first, second, o = {}) => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'late-')), state = path.join(dir, 's.json'), codes = [];
-    const exec = async (svc, key, c) => { codes.push(c); if (/saveVersionHistoryAsync/.test(c)) return true; const r = codes.filter((x) => !/saveVersionHistoryAsync/.test(x)).length === 1 ? first : second; if (r instanceof Error) throw r; return r; };
+    const exec = async (svc, key, c) => { if (c === 'return true;') { if (o.gone) throw new Error('not connected'); return true; } codes.push(c); if (/saveVersionHistoryAsync/.test(c)) return true; const r = codes.filter((x) => !/saveVersionHistoryAsync/.test(x)).length === 1 ? first : second; if (r instanceof Error) throw r; return r; };
     try { return { out: await SESSION.relinkBatches({ svc: {}, fileKey: 'f', screens: ['1:1'], state, given, rules, exec, ...o }), codes }; } finally { fs.rmSync(dir, { recursive: true }); }
   };
   const once = { write: false, rows: [{ rule: 'screen-text', id: '1:1', n: 1 }, { rule: 'screen-unbound', id: '1:1', n: 1, late: true }], short: [{ rule: 'screen-unbound', id: '1:1', why: 'x' }], unused: [{ rule: 'screen-text', id: 'a' }] };
@@ -430,10 +430,14 @@ for (const [what, takes] of [['the value picked', true], ['another value', false
   const twice = await go(once, { rows: [{ rule: 'screen-unbound', id: '1:1', n: 2, late: true }] }), lost = await go(once, new Error('gone'));
   ok('…never a third time, and still said late', twice.codes.length === 2 && twice.out[0].rows[1].late === true, JSON.stringify(twice.out));
   ok('…a second try that fails keeps what the first read', lost.out[0].rows.length === 2 && lost.out[0].rows[1].late === true, JSON.stringify(lost.out));
+  const cutOff = await go(once, new Error('not connected'), { gone: true }).catch((e) => e.message);
+  ok('…and where Figma is gone by then the run stops there, the screen read again on resume', /not connected/.test(cutOff), JSON.stringify(cutOff));
   // (three steps share this rule: what a try read is counted over all its rows)
   const parts = (n, late) => ['swapped', 'rebound', 'restyled'].map((k, i) => ({ rule: 'screen-foreign', id: '1:1', [k]: i === 1 ? Array(n).fill({}) : [], offered: [], ...(late && i === 1 && { late: true }) }));
   const poorer = await go({ rows: parts(3, true) }, { rows: parts(1, true) }), fuller = await go({ rows: parts(3, true) }, { rows: parts(4, true) });
   ok('…a second try late again that read less leaves the first\'s rows, one that read more takes their place', [poorer, fuller].map((x) => x.out[0].rows.length + ':' + x.out[0].rows[1].rebound.length).join() === '3:3,3:4', JSON.stringify([poorer.out, fuller.out]));
+  const left = await go({ rows: parts(3, true) }, { rows: [{ rule: 'screen-foreign', id: '1:1', left: { why: 'an import hung' } }] });
+  ok('…and one that left the step whole, neither late nor failed, takes nobody\'s place', left.out[0].rows.length === 3 && left.out[0].rows[1].rebound.length === 3, JSON.stringify(left.out));
   const wrote = await go({ ...once, write: true }, null, { write: true, given: { ...given, approved: {} } });
   ok('…and a write is never repeated', wrote.codes.length === 2 && /saveVersionHistoryAsync/.test(wrote.codes[0]) && wrote.out[0].rows[1].late === true, JSON.stringify(wrote.out));
 }

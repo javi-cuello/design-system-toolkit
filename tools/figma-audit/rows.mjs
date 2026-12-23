@@ -36,7 +36,7 @@
 //            fill row whose layer was read with no fill (a paint that paints nothing, dropped the same way)
 //   unstated { gaps: [{ at, kind, why }], assisted: { kind: [at] } } what the run could not read, or read by a weaker way
 //            (toolkit-standard §D 15): kept on the library under this owner (and target), replaced by its next run that
-//            says one, and counted in the result's `gaps`
+//            says one, cleared by an `exhaustive` one that says none, and counted in the result's `gaps`
 //   findings [{ where, layer?, layerNode?, check, key?, rule?, sev?, bucket?, node?, visible?, lands?, fix?[], rec?[] }]
 //            `check` is the scanner's own wording; `fix`/`rec` short claims;
 //            `key` is what the finding is ABOUT — rule, subject, layer path,
@@ -716,8 +716,8 @@ export function applyRows(record, payload, now = new Date().toISOString()) {
       totalFindings: all.length, openFindings: all.filter(isOpen).length
     });
     if (unstated) lib.unstated = Object.assign({}, lib.unstated, { [target ? owner + "|" + target : owner]: { origin: norm(payload.origin), gaps: unstated.gaps, assisted: unstated.assisted || {} } });
-    // (a whole run that says nothing of its reading: what an older run could not read is not this one's)
-    else if (payload.full && lib.unstated) delete lib.unstated[target ? owner + "|" + target : owner];
+    // (a run over the whole file that says nothing of its reading: what an older run could not read is not this one's)
+    else if (payload.exhaustive && lib.unstated) delete lib.unstated[target ? owner + "|" + target : owner];
   }
 
   return Object.assign({ ok: true, added, updated, reopened, closed, ids }, rekeyed ? { rekeyed } : {}, waiting ? { waiting } : {}, unstated ? { gaps: unstated.gaps.length } : {}, refused ? { refused } : {});
