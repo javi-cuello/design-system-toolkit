@@ -213,6 +213,8 @@ export function declarations(e, { vector = false, root = false, holds = false, r
     }
     // (a gap below 0, which no CSS gap says, css-align-3 §8.1: said, never written)
     for (const [k, prop] of [['rowGap', 'row-gap'], ['columnGap', 'column-gap']]) if (g[k] !== undefined) { if (belowZero(g[k], below)) unread.push(`layout.grid.${k} (below 0: no CSS gap says it)`); else put(prop, len(g[k]), literal(g[k])); }
+    // (an auto layout's gap, which names no axis of a grid: said, never taken for one of the two)
+    for (const k of ['gap', 'crossGap']) if (l[k] !== undefined) unread.push(`layout.${k} (on a grid, whose gaps are layout.grid.rowGap and layout.grid.columnGap)`);
     // (the areas as CSS names them, css-grid-1 §7.3)
     if (g.gridTemplateAreas !== undefined) put('grid-template-areas', g.gridTemplateAreas);
     // items placed by their order, row by row, are CSS's own grid-auto-flow: row (Figma's typings, gridItemsPositioning, name

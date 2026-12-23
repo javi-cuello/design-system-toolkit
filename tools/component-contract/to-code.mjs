@@ -1121,14 +1121,21 @@ export function condition(c, n, key, value, t = HOUSE, mains = null, library = {
     // a state the contract draws no disabled variant of does not reach a disabled control: there, a disabled box
     // hovered or focused is still drawn at rest
     const notDrawn = (v) => dis && (c.invalid || []).some((w) => w[dis] === true && [].concat(w[key]).includes(v) && Object.keys(w).length === 2);
-    const live = (v) => PS[v] + (notDrawn(v) ? `:not(${disabled})` : '');
+    // a value's held half, where its settings give one (`stateAttributes`, a tile's "Hover (expanded)"): the attribute on
+    // the box or its own control, or the state attribute at the value the settings rule held by it (the markup's own
+    // spelling); a pointer state with none is the box's while none of those it shares a pseudo-class with holds
+    const HELD = Object.fromEntries(Object.entries(t.stateAttributes || {}).map(([v, x]) => [kebab(v), x])), native = n.element && controlOf(c);
+    const holds = (x) => `:is(${[x, ...(control || placed.length ? reach(x) : []), ...(native ? [`:has(> ${controlSel(native)}${x})`] : []), ...(p.values || []).filter((v) => HELD[v] === x && !PS[v]).map((v) => `[${n.attr(key)}="${v}"]`)].join(', ')})`;
+    const others = (v) => [...new Set((p.values || []).filter((w) => HELD[w] && HELD[w] !== HELD[v] && (!PS[v] || PS[w] === PS[v])).map((w) => HELD[w]))].map((x) => `:not(${holds(x)})`).join('');
+    const live = (v) => PS[v] + (HELD[v] ? holds(HELD[v]) : others(v)) + (notDrawn(v) ? `:not(${disabled})` : '');
     if (PS[value]) return live(value);
+    if (HELD[value]) return holds(HELD[value]) + (p.values || []).filter((v) => PS[v] && HELD[v] === HELD[value]).map((v) => `:not(${live(v)})`).join('');
     // (and where the product sets values of its own too, a disabled or read-only state, the default is not those:
     // its attribute at the default, or none; a rule for the rest state would otherwise reach a disabled box)
     const set = (p.values || []).filter((v) => v !== p.default && !PS[v]);
     // (the rest state is not only this prop's own pointer states: one it has no value for, hovering a box with no Hover,
     // draws it at rest)
-    if (value === p.default) return Object.keys(PS).filter((v) => (p.values || []).includes(v)).map((v) => `:not(${live(v)})`).join('') + (set.length ? `:is([${n.attr(key)}="${value}"], :not([${n.attr(key)}]))` : '');
+    if (value === p.default) return Object.keys(PS).filter((v) => (p.values || []).includes(v)).map((v) => `:not(${live(v)})`).join('') + (set.length ? `:is([${n.attr(key)}="${value}"], :not([${n.attr(key)}]))` : '') + others(value);
   }
   if (entry && key === entry.flag) return (value === entry.on) ? `:has(> ${control}:not(:placeholder-shown))` : `:has(> ${control}:placeholder-shown)`;
   if (key === dis) return value ? disabled : `:not(${disabled})`;

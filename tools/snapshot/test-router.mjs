@@ -2973,6 +2973,14 @@ test('a state value ruled for one component is its own: a press in one, held in 
   assert.match(bad({ 'Mood=Active': { pseudo: ':active', source: src } }), /names no value of its state axis, State/);
   assert.match(bad({ 'State=Active': { pseudo: 'active', source: src } }), /pseudo is one pseudo-class/);
   assert.match(bad({ 'State=Active': { pseudo: ':active' } }), /says no source/);
+  // (a value of two halves, a pointer state and an attribute the product holds: each says its own source)
+  const both = (source, attribute = '[aria-expanded="true"]') => bad({ 'State=Active': { pseudo: ':hover', attribute, source } });
+  assert.strictEqual(both({ pseudo: src, attribute: src }).includes('Button, State=Active'), false);
+  assert.match(both(src), /Button, State=Active: says no source for its pseudo, for its attribute/);
+  assert.match(both({ pseudo: src }), /says no source for its attribute/);
+  assert.match(both({ attribute: src }), /says no source for its pseudo/);
+  assert.match(both({ pseudo: src, attribute: src }, 'aria-expanded'), /attribute is one attribute selector/);
+  assert.match(both({ pseudo: src, attribute: src }, '[a="b"], .c'), /attribute is one attribute selector/);
 });
 
 test('the project\'s a11yTarget picks the target size and text contrast from the house\'s WCAG levels; a library\'s own minTarget wins', () => {

@@ -4405,6 +4405,25 @@ for (const [id, mode, css] of [
   // covers to-code: css-z-index css-flex-basis-shrink
   ok('a z-index and a flex basis are no field of their own: each is said with the field that holds it', said(alone({ zIndex: 2 }), 'zIndex', 'z-index') && /order.*firstOnTop/.test(alone({ zIndex: 2 }).unread[0]) && said(alone({ flexBasis: '25%' }), 'flexBasis', 'flex-basis') && /width or height/.test(alone({ flexBasis: '25%' }).unread[0]) && alone({ width: '25%' }, { flow: true }).v['inline-size'] === '25%', JSON.stringify([alone({ zIndex: 2 }), alone({ flexBasis: '25%' })]));
 }
+// a grid's gaps are its own two; one stated as an auto layout's, which names no axis of a grid, is said, never dropped
+{
+  const { declarations } = await import('./css.mjs'), names = { token: (x) => `var(--${x})` };
+  const read = (l) => declarations({ kind: 'container', layout: { direction: 'grid', grid: { columns: 1, rows: 1, columnSizes: [{ type: 'HUG' }], rowSizes: [{ type: 'HUG' }], rowGap: 'a', columnGap: 'b' }, ...l } }, { holds: true }, names);
+  const own = read({}), stray = read({ gap: 8, crossGap: 'c' }), has = (d, p, v) => d.decls.some(([q, w]) => q === p && w === v);
+  ok('a grid writes its row and column gaps, tokens kept, and says a gap stated outside them', has(own, 'row-gap', 'var(--a)') && has(own, 'column-gap', 'var(--b)') && !own.unread.length
+    && has(stray, 'row-gap', 'var(--a)') && ['gap', 'crossGap'].every((k) => stray.unread.some((u) => u.startsWith(`layout.${k} (`))), JSON.stringify([own, stray]));
+}
+// one value that states a pointer state and one the product holds (a tile's "Hover (expanded)"): its settings give each half,
+// so its rule is the hover of a box held open; the plain hover, the rest and the held rest each leave the others alone
+{
+  const P = createRequire(import.meta.url)('../snapshot/projects.cjs'), open = '[aria-expanded="true"]';
+  const t = P.flatSettings({ variants: { stateAxis: 'State', pseudoClasses: { Focus: ':focus-visible', Hover: ':hover' } } }, { variants: { stateValues: { Act: {
+    'State=Rest (open)': { pseudo: null, attribute: open, source: 'a.tsx#L1' }, 'State=Hover (open)': { pseudo: ':hover', attribute: open, source: { pseudo: 'a.scss#L1', attribute: 'a.tsx#L1' } } } } } });
+  const c = P.recordSettings({ ...chip, component: 'Act', props: { state: { type: 'enum', values: ['rest', 'hover', 'rest-open', 'hover-open'], figmaValues: ['Rest', 'Hover', 'Rest (open)', 'Hover (open)'], default: 'rest', role: 'interaction', pointer: ['hover'] } }, variants: [{ when: { state: 'hover-open' }, set: { 'root.background': 'C/press' } }] }, t);
+  const at = (v) => condition(c, namer('chip'), 'state', v, P.contractSettings(c)), is = `:is(${open}, [${namer('chip').attr('state')}="rest-open"])`;
+  ok('a value that states a pointer state and a held one is drawn as both, and each state beside it leaves it alone',
+    at('hover-open') === `:hover${is}` && at('hover') === `:hover:not(${is})` && at('rest-open') === `${is}:not(:hover${is})` && at('rest').endsWith(`:not(${is})`) && at('rest').includes(`:not(:hover${is})`), JSON.stringify(['rest', 'hover', 'rest-open', 'hover-open'].map(at)));
+}
 // a state value ruled for one component (audit-settings variants.stateValues) that the design has not: the CLI writes no
 // sheet and ends 2, each reason a line; ruled as the design has it, the press is its :active
 {

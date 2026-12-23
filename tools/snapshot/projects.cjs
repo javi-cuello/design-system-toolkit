@@ -1307,8 +1307,10 @@ function recordSettings(c, settings) {
 }
 /* What a state value means in one component, where the library's one map cannot say it (audit-settings
  * `variants.stateValues`: `{ "<component>": { "<property>=<value>": { "pseudo": ":active" | null, "source": "…" } } }`,
- * Figma's own spelling): one word is a press in a button and the current item in a menu. The library's settings with
- * that component's rulings over its `pseudoClasses` and `pointerStates`; the settings themselves where it has none. */
+ * Figma's own spelling): one word is a press in a button and the current item in a menu. A value that states two things
+ * (a tile's "Hover (expanded)") gives its held half as `attribute`, the selector of what the product sets there
+ * (`[aria-expanded="true"]`), and a source for each half. The library's settings with that component's rulings over its
+ * `pseudoClasses` and `pointerStates`, the attributes as `stateAttributes`; the settings themselves where it has none. */
 const stateKey = (s) => require('../shared/slug.mjs').slug(s);
 const statesRuled = (t, component) => (t && t.stateValues && Object.prototype.hasOwnProperty.call(t.stateValues, component) ? t.stateValues[component] : null);
 const valueRuled = (t, key) => (key.startsWith(`${t.stateAxis}=`) ? key.slice(t.stateAxis.length + 1) : null);
@@ -1320,14 +1322,16 @@ function componentSettings(t, component) {
   if (!memo.has(component)) {
     const pseudo = { ...(t.pseudoClasses || {}) };
     let pointer = [...(t.pointerStates || [])];
-    for (const [key, { pseudo: ps }] of Object.entries(own)) {
+    const attributes = {};
+    for (const [key, { pseudo: ps, attribute }] of Object.entries(own)) {
       const v = valueRuled(t, key);
       if (v === null) continue;
       for (const k of Object.keys(pseudo)) if (stateKey(k) === stateKey(v)) delete pseudo[k];
       pointer = pointer.filter((k) => stateKey(k) !== stateKey(v));
       if (ps) { pseudo[v] = ps; pointer.push(v); }
+      if (attribute) attributes[v] = attribute;
     }
-    memo.set(component, { ...t, pseudoClasses: pseudo, pointerStates: pointer });
+    memo.set(component, { ...t, pseudoClasses: pseudo, pointerStates: pointer, ...(Object.keys(attributes).length && { stateAttributes: attributes }) });
   }
   return memo.get(component);
 }
@@ -1346,7 +1350,10 @@ function stateValuesRefused(contracts) {
       if (v === null || !p) out.add(`${at}: names no value of its state axis${t.stateAxis ? `, ${t.stateAxis}` : ''}`);
       else if (!(p.figmaValues || p.values || []).includes(v)) out.add(`${at}: the design has no such value (${(p.figmaValues || p.values || []).join(', ')})`);
       if (!x || !(x.pseudo === null || /^:[a-z-]+$/.test(x.pseudo))) out.add(`${at}: pseudo is one pseudo-class (":active"), or null for a state the product holds`);
-      if (!x || typeof x.source !== 'string' || !x.source.trim()) out.add(`${at}: says no source`);
+      if (x && x.attribute !== undefined && !/^\[[a-z][a-z-]*(="[^"\\\]]*")?\]$/.test(x.attribute)) out.add(`${at}: attribute is one attribute selector ('[aria-expanded="true"]')`);
+      const says = (s) => typeof s === 'string' && !!s.trim(), two = !!(x && x.pseudo && x.attribute !== undefined);
+      const lacks = two ? ['pseudo', 'attribute'].filter((h) => !says((x.source || {})[h])) : [];
+      if (two ? lacks.length : !x || !says(x.source)) out.add(`${at}: says no source${lacks.map((h) => ` for its ${h}`).join(',')}`);
     }
   }
   return [...out].sort();
