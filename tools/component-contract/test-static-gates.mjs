@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import * as L from '../css-lint/lint.mjs';
-import { CSS_GATES, NOT_A_SHEET, unreducedMotion, iconFilesOf, drawnEach, staticOf, withStatic, withBytes, staticLine } from './static-gates.mjs';
+import { CSS_GATES, NOT_A_SHEET, unreducedMotion, iconFilesOf, drawnEach, staticOf, withStatic, withBytes, staticLine, qualityRoundLines, STATIC_RULES } from './static-gates.mjs';
 import { ICONS, projectIcons } from './to-markup.mjs';
 import { BASE } from './to-code.mjs';
 import { contractLibrary } from './layers.mjs';
@@ -112,8 +112,14 @@ ok('it is counted with the rest', judged(layer('  ds-card {\n    transition: opa
   same('one that cannot be drawn is not judged, its reason kept, the other judged', [st.notJudged, st.quality, st.judged, st.met], [{ chip: 'Chip: no such part' }, { card: {} }, 1, 1]);
   ok('and the line says so', /1 of 1 judged/.test(staticLine('x', st)) && /not judged 1: chip \(Chip: no such part\)/.test(staticLine('x', st)), staticLine('x', st));
 }
+{ const asked = [], draw = (lib, { only } = {}) => { asked.push(only ? [...only].join() : 'all'); throw new Error('no'); };
+  same('one named is asked again alone, never the library', [Object.keys(drawnEach(library, { only: new Set(['chip']) }, draw).failed), asked], [['chip'], ['chip', 'chip']]); }
 { const { drawn, failed: none } = drawnEach(library, { dir: null }); const st = staticOf({ drawn, failed: none }, library, facts);
   ok('the toolkit\'s own generated markup and sheet are read, their bytes with them', st.judged === 2 && st.bytes.card.sheet === Buffer.byteLength(drawn.card.sheet) && st.bytes.card.markup > 0, st); }
+
+{ const drawn = { card: { sheet: clean, markup: '' }, chip: { sheet: clean, markup: '' } }, lengths = new Map([['8px', ['--space-8']]]), run = (families, folders) => staticOf({ drawn }, library, { ...facts, lengths, families, folders }).notRun.card || [];
+  same('one that binds nothing is judged the same alone or beside another; with no binding in the library, or no spec of its own, the token gate did not run',
+    [run({ card: {}, chip: { gap: new Set(['space']) } }, ['card']), run({ card: {}, chip: { gap: new Set(['space']) } }, ['card', 'chip']), run({ card: {}, chip: {} }, ['card']), run({ chip: { gap: new Set(['space']) } }, ['card'])], [[], [], ['css:literalTokens'], ['css:literalTokens']]); }
 
 // one line with accessibility's, held by the same judge; bytes are on it and held to nothing
 {
@@ -125,6 +131,9 @@ ok('it is counted with the rest', judged(layer('  ds-card {\n    transition: opa
   same('its line holds the bytes of the components it holds', [line.leg, line.sameSet, line.bytes], ['a11y', [], { card: { sheet: 10, markup: 5 }, chip: { sheet: 1, markup: 1 } }]);
   const [gap] = withBytes(qualityLines('x', withStatic({ ...ax, failing: [], quality: { card: {}, chip: {} }, judged: 2 }, { ...st, quality: { card: {}, chip: {} }, notRun: { chip: ['svg:refused'], extra: ['svg:refused'] } }), at, sets), { ...st, notRun: { chip: ['svg:refused'], extra: ['svg:refused'] }, missing: { chip: ['pin-16.svg'] } });
   same('what did not run on a component is on its line, and it is not met', [gap.notRun, gap.missing, line.notRun, withStatic({ ...ax, failing: [], quality: { card: {}, chip: {} }, judged: 2 }, { ...st, quality: { card: {}, chip: {} }, notRun: { chip: ['svg:refused'] } }).met], [{ chip: ['svg:refused'] }, { chip: ['pin-16.svg'] }, undefined, 1]);
+  const round = qualityRoundLines('x', at, [{ set: null, names: ['card', 'lost'], whole: true }, { set: 'held-out', names: ['chip'], whole: false }], { ax, st, before: { card: 'k1', chip: 'k2' }, after: { card: 'k1', chip: 'k3' } });
+  same('a round has a line per set, its readings and rules on it, one that moved while judged bound to none', round.map((l) => [l.set, l.partial, l.of, l.measured, l.read, l.rules, l.quality]), [[undefined, undefined, 2, 1, { card: 'k1' }, STATIC_RULES, { card: { 'css:outlineNone': 2 } }], ['held-out', true, 1, 1, { chip: null }, STATIC_RULES, { chip: { name: 1 } }]]);
+  same('a stale one is counted and its findings left out; nothing judged is no line', [qualityRoundLines('x', at, sets, { ax, st, stale: ['card'] }).map((l) => [l.staleSet, Object.keys(l.quality)]), qualityRoundLines('x', at, sets, { ax: { ...ax, quality: {} }, st })], [[[['card'], ['chip']]], []]);
   const [grown] = withBytes([line], { bytes: { card: { sheet: 999, markup: 5 }, chip: st.bytes.chip } });
   same('a sheet that grew is not worse; a finding more is', [qualityWorse(line.quality, grown.quality).worse, qualityWorse(line.quality, { ...line.quality, card: { 'css:outlineNone': 3 } }).worse], [{}, { card: { 'css:outlineNone': [2, 3] } }]);
 }

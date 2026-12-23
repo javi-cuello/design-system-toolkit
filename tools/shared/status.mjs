@@ -278,7 +278,7 @@ export const underBar = (r) => { const ps = r.rows.filter((row, i) => r.under[i]
    reading stale, every component of the set measured and in its `quality`, and the static gates run on each (its `bytes`,
    none in `notRun` or `missing`: static-gates.mjs withBytes); and the self readings it was counted on are none stale or
    unread by today's inputs, asked as meets asks them (`staleNow(project, ['self'])`), each component of the set today on
-   the line. A component is counted, never named: one may be held out. → [line], none where all have theirs. */
+   the line and each reading it names (`read`) the one there now. A component is counted, never named: one may be held out. → [line], none where all have theirs. */
 export function lacksQuality(projects, panel, held, root = null, { staleNow = null } = {}) {
   return projects.flatMap((label) => {
     const at = foundIn(panel, label, root);
@@ -291,8 +291,10 @@ export function lacksQuality(projects, panel, held, root = null, { staleNow = nu
       const on = Object.keys(x.quality || {}), now = (today?.sets || []).find((s) => (s.set || null) === key), n = (o) => Object.keys(o || {}).length;
       const without = x.bytes ? on.filter((c) => !x.bytes[c]).length : 0, unrun = new Set([...Object.keys(x.notRun || {}), ...Object.keys(x.missing || {})]).size;
       const off = ((now && now.names) || []).filter((c) => !on.includes(c)).length;
+      // (as meets binds a leg's line: the reading each component was judged on is the one there now)
+      const moved = now?.readings && x.read ? on.filter((c) => !x.read[c] || x.read[c] !== now.readings[`self ${c}`]).length : 0;
       const why = [x.stale !== 0 && `${x.stale ?? 'an unsaid number of'} stale`, !(x.of > 0 && x.measured === x.of && on.length === x.of) && `${Math.min(x.measured ?? 0, on.length)} of ${x.of ?? 'an unsaid number'} measured`,
-        without && `${without} with no static gates`, unrun && `${unrun} a static gate did not run on`, n(now?.stale) && `${n(now.stale)} stale by today's inputs`, n(now?.unread) && `${n(now.unread)} not read today`, off && `${off} of the set today not on it`].filter(Boolean);
+        without && `${without} with no static gates`, unrun && `${unrun} a static gate did not run on`, n(now?.stale) && `${n(now.stale)} stale by today's inputs`, n(now?.unread) && `${n(now.unread)} not read today`, now?.readings && !x.read && 'it names no readings', moved && `${moved} read since`, off && `${off} of the set today not on it`].filter(Boolean);
       return why.length ? [`${label}: the accessibility line of its ${set} is not whole: ${why.join(', ')}`] : [];
     });
     return [none.length && `${label}: no accessibility line for its ${none.join(' and ')}`, bare.length && `${label}: no static gates on the accessibility line of its ${bare.join(' and ')}`, ...part, unchecked && `${label}: today's inputs not checked (${unchecked})`].filter(Boolean);

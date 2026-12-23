@@ -661,15 +661,22 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   const { m, scope, only, said } = reportView(mAll, scopeAll, onlyAll, held);
   report(label, m, fields, byCause);
   for (const l of said) console.log(`${label} ${l}`);
-  { const byFolder = new Map(contracts(where).map(({ folder, contract }) => [folder, contract]));
-    // (the parity mappings' a11y: waivers)
-    let waivers = new Map();
-    try { const { loadParity } = await import('../parity/project.mjs'), { waiversByFolder } = await import('../parity/waivers.mjs'); waivers = waiversByFolder((await loadParity(label)).targets); } catch { /* no parity mappings: nothing waived */ }
-    const ax = await accessibilityOf({ browser: path.join(where.projectDir, 'parity', 'from-code'), self: path.join(where.projectDir, 'round-trip', 'self', 'from-code') }, scope, (f) => byFolder.get(f), (f) => waivers.get(f));
-    for (const [leg, o] of Object.entries(ax)) if (o.judged || o.noKind || o.unread) console.log(accessibilityLine(label, leg, o)); }
+  const byFolder = new Map(contracts(where).map(({ folder, contract }) => [folder, contract]));
+  // (the parity mappings' a11y: waivers)
+  let waivers = new Map();
+  try { const { loadParity } = await import('../parity/project.mjs'), { waiversByFolder } = await import('../parity/waivers.mjs'); waivers = waiversByFolder((await loadParity(label)).targets); } catch { /* no parity mappings: nothing waived */ }
+  const selfDir = path.join(where.projectDir, 'round-trip', 'self', 'from-code'), judged = (dirs, names) => accessibilityOf(dirs, names, (f) => byFolder.get(f), (f) => waivers.get(f));
+  for (const [leg, o] of Object.entries(await judged({ browser: path.join(where.projectDir, 'parity', 'from-code'), self: selfDir }, scope))) if (o.judged || o.noKind || o.unread) console.log(accessibilityLine(label, leg, o));
   // (a round of --projects: one ledger line per leg, measured as the report above measures it)
   if (round) { const at = { commit: toolkitCommit(), date: new Date().toISOString(), unchecked: uncheckedLegs(today) };
-    const lines = reportRound(where, label, mAll, at, scopeAll, held, before); fs.appendFileSync(roundsFile(where.projectDir), lines.map((l) => JSON.stringify(l) + '\n').join('')); console.log(`round: ${lines.length} line(s) appended to ${roundsFile(where.projectDir)}`); }
+    const lines = reportRound(where, label, mAll, at, scopeAll, held, before); fs.appendFileSync(roundsFile(where.projectDir), lines.map((l) => JSON.stringify(l) + '\n').join('')); console.log(`round: ${lines.length} line(s) appended to ${roundsFile(where.projectDir)}`);
+    // (and what it is worth beside what it was made from: accessibility and the gates that need no browser, over every
+    // component of the round, appended after, so a drawing that throws never loses the legs' lines)
+    const { staticOfProject, staticLine, qualityRoundLines } = await import('./static-gates.mjs');
+    const { self: ax } = await judged({ self: selfDir }, scopeAll), st = await staticOfProject(where, scopeAll), after = readingKeysNow(where.projectDir).self;
+    const worth = qualityRoundLines(label, at, ledgerSets(scopeAll, librarySets(where.projectDir, [...byFolder.keys()], held)), { ax, st, stale: scopeAll.filter((c) => mAll.legs.self?.[c]?.stale), before: before.self, after });
+    fs.appendFileSync(roundsFile(where.projectDir), worth.map((l) => JSON.stringify(l) + '\n').join(''));
+    console.log(staticLine(label, st)); console.log(`round: ${worth.length} accessibility line(s) appended to ${roundsFile(where.projectDir)}`); }
   // (its own process: mutate.mjs imports this module, which is still running here). Under --check a kind caught under
   // mutate.mjs's floor fails the check (rc 1); a run that died, or ended with no status, fails it as an error (rc 2)
   const mutated = mutate && mutateVerdict(spawnSync(process.execPath, [path.join(HERE, 'mutate.mjs'), '--project', label, '--sample', String(mutate.sample), '--seed', String(mutate.seed), ...(check ? ['--check'] : [])], { stdio: 'inherit' }).status, check);

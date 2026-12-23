@@ -21,6 +21,7 @@ import { ICONS, ownIconOf, withProjectIcons } from './to-markup.mjs';
 import { placedOf } from './layers.mjs';
 import { BASE } from './to-code.mjs';
 import { byCodePoint } from '../shared/output.mjs';
+import { qualityLines } from './eval-report.mjs';
 
 const req = createRequire(import.meta.url);
 /* What css-lint exports that has no compiled sheet of attribute-named parts to judge, and why. Every other function it
@@ -104,11 +105,12 @@ export function iconFilesOf(c, library) {
 }
 
 /* Every component drawn, and why each that is not could not be: { drawn: { folder: drawing }, failed: { folder: why } }.
-   drawnAll draws all or throws, so a throw is asked again one component at a time. */
+   drawnAll draws all or throws, so a throw is asked again one component at a time, of those `options.only` names (a Set
+   of folders), else of all. */
 export function drawnEach(library, options = {}, draw = drawnAll) {
   try { return { drawn: draw(library, options), failed: {} }; } catch { /* one at a time, below */ }
   const drawn = {}, failed = {};
-  for (const { folder } of Object.values(library)) {
+  for (const { folder } of Object.values(library).filter((c) => !options.only || options.only.has(c.folder))) {
     try { Object.assign(drawn, draw(library, { ...options, only: new Set([folder]) })); } catch (e) { failed[folder] = String(e.message || e).split('\n')[0]; }
   }
   return { drawn, failed };
@@ -119,12 +121,12 @@ export function drawnEach(library, options = {}, draw = drawnAll) {
    notJudged: { folder: why }, missing: { folder: [file] }, notRun: { folder: [rule] } }. A component is met only where it
    breaks no rule and every gate ran on it: one with a gate not run is judged, held to what ran, and never met. `lengths` is css-lint's tokenLengths of the project and
    `families` its boundFamilies of each component's own spec, by folder: a number equal to a token only another component
-   binds is a coincidence. With no length, no binding in any, or none read of the component's own, the token gate has
+   binds is a coincidence. With no length, no binding in any spec of the library (never of those named alone: one component is judged the same whatever is judged beside it), or no spec read of the component's own, the token gate has
    nothing to compare, and is said as not run, never as passed; so is the icon gate where a file it names is not there. `beside` is what is served with every sheet. Pure but for the icon files read. */
 export function staticOf({ drawn, failed = {} }, library, { folders = Object.values(library).map((c) => c.folder), lengths = new Map(), families = {}, beside = BASE } = {}) {
   const byFolder = Object.fromEntries(Object.values(library).map((c) => [c.folder, c]));
   const o = { met: 0, judged: 0, rows: {}, failing: [], quality: {}, found: {}, bytes: {}, notJudged: {}, missing: {}, notRun: {} };
-  const bound = lengths.size > 0 && folders.some((f) => Object.keys(families[f] || {}).length);
+  const bound = lengths.size > 0 && Object.values(families).some((x) => Object.keys(x || {}).length);
   for (const f of folders) {
     const d = drawn[f];
     if (!d || !byFolder[f]) { o.notJudged[f] = failed[f] || 'not drawn'; continue; }
@@ -146,6 +148,10 @@ export function staticOf({ drawn, failed = {} }, library, { folders = Object.val
   return o;
 }
 
+/* Every rule these gates run, by the name `quality` counts it under: on a ledger line (`rules`), so a line written before
+   a gate existed is never read as clean of it (reading-gate.mjs unheldRule). */
+export const STATIC_RULES = [...Object.keys(CSS_GATES), 'svg:refused', 'motion:not-reduced'];
+
 const summed = (a, b) => { const out = { ...a }; for (const [k, n] of Object.entries(b)) out[k] = (out[k] || 0) + n; return out; };
 /* The self leg's accessibility (accessibilityOf's `self`) with these findings added, by component and rule, so one ledger
    line holds both. A component only one of them judged is not judged whole: left out of `quality`, as an unread one is, and
@@ -165,6 +171,14 @@ export const withBytes = (lines, st) => lines.map((l) => {
   return { ...l, bytes: of(st.bytes), ...(Object.keys(notRun).length && { notRun }), ...(Object.keys(missing).length && { missing }) };
 });
 
+/* A round's accessibility lines, one per ledger set: accessibility and these gates as one (withStatic, qualityLines,
+   withBytes), the rules run, and `read`, each component's own reading key, what binds the line to the readings it
+   judged (status.mjs lacksQuality). `before` and `after` are readingKeysNow's `self` around the judging: a reading that
+   moved between the two binds none (null). `ax` is accessibilityOf's `self`, `st` staticOf's, `stale` the components
+   whose reading is stale. Pure. Tested by test-static-gates.mjs. */
+export const qualityRoundLines = (label, at, sets, { ax, st, stale = [], before = {}, after = {} }) => withBytes(qualityLines(label, withStatic(ax, st), at, sets, stale), st)
+  .map((l) => ({ ...l, rules: STATIC_RULES, read: Object.fromEntries(Object.keys(l.quality).map((c) => [c, before[c] && before[c] === after[c] ? before[c] : null])) }));
+
 const totals = (st) => Object.values(st.bytes).reduce((t, b) => ({ sheet: t.sheet + b.sheet, markup: t.markup + b.markup }), { sheet: 0, markup: 0 });
 export function staticLine(label, st) {
   const by = Object.entries(st.rows).sort((p, q) => q[1] - p[1] || byCodePoint(p[0], q[0])).map(([rule, n]) => `${n} ${rule} in ${Object.values(st.quality).filter((q) => q[rule]).length}`);
@@ -177,7 +191,7 @@ export async function staticOfProject(where, folders) {
   const { contracts } = await import('./official.mjs'), { contractLibrary } = await import('./layers.mjs'), { facesOf } = await import('./faces.mjs'), { autoLinedLibrary } = await import('./line-box.mjs');
   const library = autoLinedLibrary(withProjectIcons(contractLibrary(contracts(where).map(({ folder, contract }) => [folder, contract])), where, { framework: 'web-components' }), facesOf(where));
   const tokens = path.join(where.paths.styles, '_tokens.scss'), tokensCss = fs.existsSync(tokens) ? fs.readFileSync(tokens, 'utf8') : '';
-  return staticOf(drawnEach(library, { settingsOf: req('../snapshot/projects.cjs').librarySettingsFor(where.paths.components) }), library, { ...(folders && { folders }),
+  return staticOf(drawnEach(library, { settingsOf: req('../snapshot/projects.cjs').librarySettingsFor(where.paths.components), ...(folders && { only: new Set(folders) }) }), library, { ...(folders && { folders }),
     beside: `${BASE}\n${tokensCss}`, lengths: L.tokenLengths([tokensCss]), families: Object.fromEntries(req('../snapshot/store.cjs').readSpecs(where.paths.components).map((x) => [x.folder, L.boundFamilies([x.spec])])) });
 }
 

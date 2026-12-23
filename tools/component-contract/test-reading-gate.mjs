@@ -129,6 +129,12 @@ const { aliasOf, maskHeld } = (await import('node:module')).createRequire(import
   const { judgeQuality } = await import('./reading-gate.mjs');
   const lost = judgeQuality('x', { a: {}, b: {} }, { a: {} }, { counted: new Set(['a']) });
   ok('judgeQuality: a component this change did not count is the counts\' to judge, not said again', !lost.failed && lost.unjudged === 0 && !lost.lines.some((l) => l.startsWith('skip:')), lost);
+  { const { outsideFalls: O } = await import('./reading-gate.mjs'), R = ['css:x', 'svg:refused'], ran = { rules: R }, j = (b, n, gb, gn) => judgeQuality('x', { a: b }, { a: n }, { counted: new Set(['a']), gates: { base: gb, now: gn } });
+    const grew = j({}, { 'css:x': 1 }, ran, ran), fresh = j({}, { 'css:x': 1 }, null, ran), there = j({}, { 'css:x': 1 }, { rules: R, notRun: { a: ['css:x'] } }, ran), axe = j({}, { name: 1 }, null, ran), gone = j({ 'css:x': 1 }, {}, ran, { rules: R, notRun: { a: ['css:x'] } });
+    ok('judgeQuality: a gate\'s finding is worse only where the base ran that gate there; an accessibility one always is', grew.failed && !fresh.failed && !there.failed && axe.failed && fresh.lines.some((l) => /gate\(s\) the base did not run: nothing to hold them to: css:x on 1, svg:refused on 1/.test(l)), [grew, fresh, there, axe]);
+    ok('judgeQuality: a gate that stopped running is not judged, never a fix', gone.unjudged === 1 && gone.lines.some((l) => /^skip: x: self: gate\(s\) that ran at the base and not on this change, so not judged: css:x on 1/.test(l)), gone);
+    const line = (quality, more) => ({ panel: { sameSet: ['a'], read: { a: '1' }, a11y: { commit: 'abc', quality: { a: quality }, ...more } } }), out = (b, n) => JSON.stringify(O('lib', b, n));
+    ok('outsideFalls: the same, by the rules each ledger line names', /worse on accessibility/.test(out(line({}, ran), line({ 'css:x': 1 }, ran))) && /nothing to hold them to: css:x on 1/.test(out(line({}), line({ 'css:x': 1 }, ran))) && /no component worse on accessibility/.test(out(line({}), line({ 'css:x': 1 }, ran))), [out(line({}, ran), line({ 'css:x': 1 }, ran)), out(line({}), line({ 'css:x': 1 }, ran))]); }
   const none = judgeQuality('x', null, null);
   ok('…and where neither side judged any and no count is given, nothing is said', !none.failed && none.unjudged === 0 && !none.lines.length, none);
   const dark = judgeQuality('x', { a: {} }, { a: {} }, { counted: new Set(['a', 'b', 'h']), held: ['h'] });
@@ -426,6 +432,11 @@ export const counts = () => ({});
   const evalFile = path.join(repo, 'tools', 'component-contract', 'eval.mjs');
   // (the rule of a fall stays eval.mjs's own: the stub hands on the real one's worseRows, kept beside it)
   fs.copyFileSync(evalFile, path.join(repo, 'tools', 'component-contract', 'eval-real.mjs'));
+  // (the static gates stood in as accessibilityOf is: STATIC_BASE, STATIC_HEAD { component: { rule: n } }; a side given none ran none)
+  fs.writeFileSync(path.join(repo, 'tools', 'component-contract', 'static-gates.mjs'), `const got = process.env.TOOLKIT_PROJECTS_ROOT.endsWith('/head') ? process.env.STATIC_HEAD : process.env.STATIC_BASE;
+export const STATIC_RULES = got ? ['css:x'] : [];
+export async function staticOfProject(where, folders) { return { quality: Object.fromEntries(Object.entries(JSON.parse(got || '{}')).filter(([c]) => folders.includes(c))), notRun: {}, notJudged: {} }; }
+`);
   const stub = (bias) => `import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
@@ -555,6 +566,8 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(proces
     let qn = 0; const qg = (was, now, more = {}) => gate({ TOOLKIT_READING_GATE_CACHE: path.join(R, `cache-q-${++qn}`), ...(was && { QUALITY_BASE: q(was) }), ...(now && { QUALITY_HEAD: q(now) }), ...more });
     const same = qg({ box: { a: 1 }, rule: {} }, { box: { a: 1 }, rule: {} });
     ok('private accessibility: the findings the base has pass, said', same.status === 0 && same.stdout.includes(`${p}: self: no component worse on accessibility than at the base (2 held to it)`), said(same));
+    const gated = qg({ box: {} }, { box: {} }, { STATIC_BASE: q({ box: {} }), STATIC_HEAD: q({ box: { 'css:x': 1 } }) }), first = qg({ box: {} }, { box: {} }, { STATIC_HEAD: q({ box: { 'css:x': 1 } }) });
+    ok('private static gates: a finding the base has not is refused where the base ran the gate, and held to nothing, said, where it did not', gated.status === 1 && gated.stdout.includes('box: worse on accessibility (css:x 0 → 1)') && first.status === 0 && first.stdout.includes('gate(s) the base did not run: nothing to hold them to: css:x on 1'), said(gated) + said(first));
     const swap = qg({ box: { a: 1 }, rule: {} }, { box: { b: 1 }, rule: {} });
     ok('private accessibility: one finding lost and another gained is refused, by its rule, with the trailer that says it is meant', swap.status === 1 && swap.stdout.includes('box: worse on accessibility (b 0 → 1)') && swap.stdout.includes(`Reading: ${p}/box: b: <why>`), said(swap));
     const again = gate({ TOOLKIT_READING_GATE_CACHE: path.join(R, `cache-q-${qn}`), QUALITY_BASE: q({}), QUALITY_HEAD: q({}) });
