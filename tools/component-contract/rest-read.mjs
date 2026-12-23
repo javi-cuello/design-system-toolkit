@@ -84,15 +84,16 @@ export async function readOverRest({ fileKey, token, pageName, name, drew, token
     }
     const lookup = async (ids) => { const q = await get(`/nodes?ids=${ids.map(encodeURIComponent).join(',')}&depth=1`, 'swapped components'); const nodes = Object.values(q.nodes || {}); return { components: Object.assign({}, ...nodes.map((x) => x && x.components)), componentSets: Object.assign({}, ...nodes.map((x) => x && x.componentSets)) }; };
     const out = await walkRest({ doc: d.document, components: d.components, componentSets: d.componentSets, styles: d.styles, pageName, tokens, shared, lookup, textDefaults, wholeAt });
-    return out.unmeasured ? { why: `REST cannot give all of it: ${out.unmeasured.join('; ')}` } : { comp: out.comp };
+    return out.unmeasured ? { why: `REST cannot give all of it: ${out.unmeasured.join('; ')}` } : { comp: out.comp, ...(out.unread && { unread: out.unread }) };
   } catch (e) { return { why: `REST failed: ${e.message.split('\n')[0]}` }; }
 }
 
-/* One reading of a set: over REST where it gives all of it, else through `figma()` (use_figma). → { comp, via, why }.
+/* One reading of a set: over REST where it gives all of it, else through `figma()` (use_figma). → { comp, via, why, unread }
+   (`unread`: what REST leaves open in a reading that stands, rest-walk.mjs).
    `figma` is asked only on a refusal, so a set is read once. */
 export async function readSet({ rest, figma }) {
   const r = await rest();
-  return r.comp ? { comp: r.comp, via: 'rest' } : { comp: await figma(), via: 'figma', why: r.why };
+  return r.comp ? { comp: r.comp, via: 'rest', ...(r.unread && { unread: r.unread }) } : { comp: await figma(), via: 'figma', why: r.why };
 }
 
 /* The drawn set as --verify reads it: over REST (then through use_figma where REST refuses) only on the cloud route, with the
@@ -101,5 +102,5 @@ export async function readSet({ rest, figma }) {
 export async function readDrawn({ cloud, drew, target, rest, figma }) {
   if (!(cloud && drew && !target)) return { read: await figma() };
   const got = await readSet({ rest, figma });
-  return got.via === 'rest' ? { read: { id: got.comp.id, live: { components: [got.comp] } }, via: 'rest' } : { read: got.comp, via: 'figma', why: got.why };
+  return got.via === 'rest' ? { read: { id: got.comp.id, live: { components: [got.comp] } }, via: 'rest', ...(got.unread && { unread: got.unread }) } : { read: got.comp, via: 'figma', why: got.why };
 }

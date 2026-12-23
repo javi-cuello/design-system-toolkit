@@ -187,6 +187,7 @@ const plain = set([box('9:2', 'Size=sm')]);
   ok('a library edited after the stored tokens is read through use_figma', edited.via === 'figma' && /edited/.test(edited.why), edited);
   const kept = await through(lib('2025-12-01T00:00:00Z'), { tokens: old, libraryKey: 'LIB' });
   ok('control: a library not edited since is read over REST', kept.via === 'rest', kept);
+  ok('a reading over REST carries what it leaves unread to its caller', kept.unread && /colour profile/.test(kept.unread[0]), kept.unread);
   const none = await readSet({ rest: () => readOverRest({ fileKey: 'f', token: 't', pageName: 'Tag', name: 'Tag', drew: null, tokens }), figma: async () => 'f' });
   ok('a draw that named no set id is read through use_figma', none.via === 'figma' && /no set id/.test(none.why), none);
 }
