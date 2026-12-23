@@ -127,6 +127,8 @@ const metaOf = (m) => ({
   unrecorded: m.unrecorded || null,
   // The file's pages in order, category headers included (plugin 0.21.0).
   pages: m.pages || null,
+  // How many components each holds, in that order (plugin 0.153.0); null for one Figma would not read.
+  pageComponents: m.pageComponents || null,
 });
 function mergeTokens(before, incoming, { iconSets = [], iconPage = null, iconGroups = null, iconDescriptions = null, icons = [], ref = null, ids = [], orphan = () => false } = {}) {
   /*
@@ -148,7 +150,7 @@ function mergeTokens(before, incoming, { iconSets = [], iconPage = null, iconGro
   // is simply not there, and a reader reports icons as unaddressed.
   // What the icon library's checks read, and the names this file owns (owns.cjs, which the live audit calls too).
   const { owns, exported } = ownsOf(incoming, { iconSets, iconPage, icons });
-  const source = { [id]: { file: incoming._meta.file, at: incoming._meta.snapshot, ...(incoming._meta.pages && { pages: incoming._meta.pages }), ...(incoming._meta.plugin && { plugin: incoming._meta.plugin }), owns } };
+  const source = { [id]: { file: incoming._meta.file, at: incoming._meta.snapshot, ...(incoming._meta.pages && { pages: incoming._meta.pages }), ...(incoming._meta.pageComponents && { pageComponents: incoming._meta.pageComponents }), ...(incoming._meta.plugin && { plugin: incoming._meta.plugin }), owns } };
   const stored = before && before._meta && before._meta.sources;
   // The same file under another of its identities is this entry, not another.
   // A source no routed file claims is a file that moved (writeLibrary): it goes, and so does what only it owned.
@@ -307,8 +309,9 @@ const VALUE_ROWS = 200;
 const higher = (a, b) => ((RANK[a] || 0) >= (RANK[b] || 0) ? a : b);
 const jsonOf = (x) => JSON.stringify(x === undefined ? null : x);
 // The fields a plugin release began recording that change nothing drawn by arriving: a vector's outline (0.85.0) and
-// paths (0.86.0). Only these, never every field an older snapshot lacks: a library's first rotation is a change.
-const SINCE = ['outline', 'paths'];
+// paths (0.86.0), an instance's property types and the values of two properties of one name (0.153.0). Only these, never
+// every field an older snapshot lacks: a library's first rotation is a change.
+const SINCE = ['outline', 'paths', 'propTypes', 'propValues'];
 // (those of SINCE a stored spec records on none of its layers: from before that release)
 const unrecordedIn = (x) => { const seen = new Set(); try { for (const v of resolve(x).variants || []) { for (const k of SINCE) if (v[k] !== undefined) seen.add(k); layerPaths(v, (n) => { for (const k of SINCE) if (n[k] !== undefined) seen.add(k); }); } } catch { return []; } return SINCE.filter((k) => !seen.has(k)); };
 /* Two variants' layer trees, copied, each layer's bound names' collections (`collections`, 0.96.0) kept only where the
@@ -330,10 +333,11 @@ function pairCollections(va, vb) {
 }
 // Two specs, the same with each layer's place among all its parent's children (`index`, 0.83.0) left out: every layer
 // added before one moves it, a hidden one too, and it is how a reader orders layers, never a change of its own; and a
-// collection one side alone names (pairCollections). And `drop`, the fields of SINCE the stored spec never recorded
+// collection one side alone names (pairCollections); and how many variants another library's set has
+// (`instanceOfVariants`, 0.153.0), which moves when that library does. And `drop`, the fields of SINCE the stored spec never recorded
 // (unrecordedIn): their first arrival is no change.
 const samePlaced = (x, y, drop = []) => {
-  const strip = (n) => { const { index: _i, children, ...rest } = n; for (const k of drop) delete rest[k]; return children ? { ...rest, children: children.map(strip) } : rest; };
+  const strip = (n) => { const { index: _i, instanceOfVariants: _v, children, ...rest } = n; for (const k of drop) delete rest[k]; return children ? { ...rest, children: children.map(strip) } : rest; };
   try {
     const vx = resolve(x).variants || [], vy = resolve(y).variants || [], byName = new Map(vy.map((v) => [v.name, v]));
     const px = [], py = [];
@@ -1047,7 +1051,7 @@ function specNotes(a, b, known = recordedFields({ a }), names = [a && a.name, b 
   const list = (xs) => xs.join(', ');
   // Node ids and stamps are how the store finds things, not what a designer changed; nor a layer's place among all its
   // parent's children (`index`, 0.83.0), which every layer added before it moves, a hidden one too.
-  const IDS = new Set(['id', 'key', 'instanceOfId', 'instanceOfKey', 'index']);
+  const IDS = new Set(['id', 'key', 'instanceOfId', 'instanceOfKey', 'instanceOfVariants', 'index']);
   // 0.100.6 began recording a blur's bound radius in `effectLayers` (`bound`): from an older release, a blur's binding
   // arriving where its layer had none is the record said longer, not a change
   const blurBoundNew = olderThan(known, '0.100.6');
@@ -1211,7 +1215,7 @@ function specFields(a, b, ignore = [], known = null) {
     const v1 = B.get(name); if (!v1) continue;
     const [va, vb] = pairCollections(v0, v1);
     // `known` (the grade's): a field the old snapshot never recorded is left out on both sides
-    const drop = (o) => { const c = { ...o }; delete c.index; for (const k of ignore) delete c[k]; if (known) for (const k of Object.keys(c)) if (k !== 'children' && k !== 'bindings' && !known.has(k)) delete c[k]; if (known && c.bindings) c.bindings = Object.fromEntries(Object.entries(c.bindings).filter(([k]) => known.has(`bindings.${k}`))); return c; };
+    const drop = (o) => { const c = { ...o }; delete c.index; delete c.instanceOfVariants; for (const k of ignore) delete c[k]; if (known) for (const k of Object.keys(c)) if (k !== 'children' && k !== 'bindings' && !known.has(k)) delete c[k]; if (known && c.bindings) c.bindings = Object.fromEntries(Object.entries(c.bindings).filter(([k]) => known.has(`bindings.${k}`))); return c; };
     const walk = (tree) => { const paths = [], binds = {}, rest = {}; layerPaths(tree, (n, p) => { paths.push(p); const { children, bindings, ...other } = drop(n); if (n.type === 'INSTANCE' && other.props) other.props = byKey(other.props); binds[p] = j(bindings); rest[p] = j(other); }); return { paths: paths.sort(), binds, rest }; };
     const wa = walk(va), wb = walk(vb);
     if (j(wa.paths) !== j(wb.paths)) layers = true;
@@ -1660,7 +1664,7 @@ function writeLibrary(p, P, { now = new Date(), platform = null, version, atOrAf
     // Pinned to the release (version.cjs), or null: never omitted, so nothing
     // later reads its absence as "at the latest release".
     version: version || null,
-    lineHeightNote: m.lineHeightNote, unrecorded: m.unrecorded, pages: m.pages, hash,
+    lineHeightNote: m.lineHeightNote, unrecorded: m.unrecorded, pages: m.pages, ...(m.pageComponents && { pageComponents: m.pageComponents }), hash,
     // What the loop reads off the library: the components and icon sets it names.
     components: [...new Set(Object.values(index.components).map((e) => e.name))].sort(),
     icons: [...new Set(Object.values(m.sources || {}).flatMap((x) => (x.owns && x.owns.icons) || []))].sort(),
@@ -1869,8 +1873,9 @@ function screenChanges(oldTree, newTree) {
     const was = o.get(p);
     if (!was) continue;
     for (const k of new Set([...Object.keys(was), ...Object.keys(node)])) {
-      // (nor a layer's place among all its parent's children, `index`: every layer added before it moves it, a hidden one too)
-      if (k === 'children' || k === 'id' || k === 'index' || arrived(k, was) || same(k, was, node)) continue;
+      // (nor a layer's place among all its parent's children, `index`: every layer added before it moves it, a hidden one
+      // too; nor how many variants another library's set has)
+      if (k === 'children' || k === 'id' || k === 'index' || k === 'instanceOfVariants' || arrived(k, was) || same(k, was, node)) continue;
       if (content.has(k)) { moved++; continue; }
       lines.push(`~ ${p} ${k}: ${short(was[k])} → ${short(node[k])}`);
     }

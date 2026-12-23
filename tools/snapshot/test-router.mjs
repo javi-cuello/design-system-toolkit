@@ -1151,6 +1151,7 @@ test('DESIGN-ONLY: a project with no repo is stored in its own toolkit folder, a
     assert.equal((await post('/library', lib('CORE', { tokens: { textStyles: [{ name: 'Body', family: 'Inter', size: 16, lineHeight: 1.5 }], collections: { Base: { modes: ['Mode 1'], values: { 'Mode 1': { 'Spacing/4': 4 } }, alias: {} }, Colour: { modes: ['Light'], values: { Light: { ink: 1 } }, alias: {} } } } }))).status, 200);
     const comps = lib('COMPS', { components: [button] });
     comps.tokens._meta.pages = ['Cover', '---', '🔷 ACTIONS', '🚧 Button'];
+    comps.tokens._meta.pageComponents = [0, 0, null, 1];
     // and the collections of another library its components bind (plugin 0.80.0): the core file's, and one no file here sends
     comps.tokens.collections = { Local: { modes: ['Mode 1'], values: { 'Mode 1': { x: 1 } }, alias: {} },
       Colour: { modes: ['Light'], values: { Light: { ink: 2 } }, alias: {}, remote: true }, Space: { modes: ['Mode 1'], values: { 'Mode 1': { s: 4 } }, alias: {}, remote: true } };
@@ -1213,6 +1214,7 @@ test('DESIGN-ONLY: a project with no repo is stored in its own toolkit folder, a
   assert.equal(tokens.textStyles.length, 1, "nor its text styles");
   assert.deepEqual(Object.keys(tokens._meta.sources).sort(), ['COMPS', 'CORE', 'MOBILE'], 'every file is recorded as a source, the first included');
   assert.deepEqual(tokens._meta.sources.COMPS.pages, ['Cover', '---', '🔷 ACTIONS', '🚧 Button'], "each file's page list stays with that file, not overwritten by the next file");
+  assert.deepEqual(tokens._meta.sources.COMPS.pageComponents, [0, 0, null, 1], 'and how many components each page holds, an unread page null');
   const spec = JSON.parse(fs.readFileSync(path.join(store, 'components/button/figma.json'), 'utf8'));
   assert.equal(spec.description, '## Usage\n- One per view');
   assert.ok(spec.default, 'stored compacted');
@@ -2829,6 +2831,33 @@ test('a vector\'s outline and paths first recorded change no component and edit 
     post();
     assert.equal(post('a1b2c3d4').lines.find((l) => l.label === 'changed').text, 'none since the last snapshot');
     assert.notEqual(post('b2c3d4e5').lines.find((l) => l.label === 'changed').text, 'none since the last snapshot', 'a new outline edits the screen');
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+// 2026-12-23: snapshot 0.153.0 records each instance's property types, the values of two properties of one name, and how
+// many variants another library's set has. That count is the other library's, so it never changes this one's component.
+test('an instance\'s property types first recorded change no component and edit no screen; a value that then moves does, another library\'s count never', async () => {
+  const { createRequire } = await import('node:module');
+  const store = createRequire(import.meta.url)('./store.cjs');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'prop-types-'));
+  try {
+    const P = { ...store.paths(dir), screens: path.join(dir, 'screens'), index: path.join(dir, 'index.json'), logs: null };
+    const icon = (shown, count) => ({ name: 'Icon', type: 'INSTANCE', w: 8, h: 8, x: 0, y: 0, instanceOf: 'Icon', instanceOfKey: 'k-icon', props: { Mark: 'star' },
+      ...(count && { propTypes: { 'Mark#1:1': 'BOOLEAN', 'Mark#1:2': 'INSTANCE_SWAP' }, propValues: { 'Mark#1:1': shown, 'Mark#1:2': { name: 'star', key: 'k-star' } }, instanceOfVariants: count }) });
+    const chip = (...a) => ({ name: 'Chip', id: '1:1', page: 'A', props: { Size: ['sm'] }, variants: [{ name: 'Size=sm', type: 'COMPONENT', w: 10, h: 10, children: [icon(...a)] }] });
+    const wrote = (...a) => store.writeLibrary(lib('L', { components: [chip(...a)] }), P).lines.find((l) => l.label === 'components').text;
+    const logged = (a, b) => store.diff({ tokens: lib('L').tokens, specs: { chip: chip(...a) } }, { tokens: lib('L').tokens, specs: { chip: chip(...b) } }).components.changed;
+    const post = (...a) => store.writeScreens({ _meta: { fileId: 'A' }, screens: [{ section: 'S', page: 'P', frame: '<S> 1-1 - List', id: '1:1', devStatus: { type: 'READY_FOR_DEV' }, tree: { name: '<S> 1-1 - List', type: 'FRAME', w: 100, children: [icon(...a)] } }] }, P).lines.find((l) => l.label === 'changed').text;
+    wrote(); post();
+    assert.equal(wrote(true, 3), 'none changed', 'the types arrive');
+    assert.deepEqual(logged([], [true, 3]), [], 'nor does the change log say so');
+    assert.equal(post(true, 3), 'none since the last snapshot');
+    assert.equal(wrote(true, 5), 'none changed', 'the other library gained two variants');
+    assert.deepEqual(logged([true, 3], [true, 5]), []);
+    assert.equal(post(true, 5), 'none since the last snapshot');
+    assert.notEqual(wrote(false, 5), 'none changed', 'the boolean of the two moved');
+    assert.deepEqual(logged([true, 5], [false, 5]), ['chip']);
+    assert.notEqual(post(false, 5), 'none since the last snapshot');
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 

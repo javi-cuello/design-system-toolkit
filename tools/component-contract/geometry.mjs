@@ -36,7 +36,10 @@ const IDS = new Set(['id', 'key', 'instanceOfId', 'instanceOfKey', 'index', 'nam
   'foreign',
   // the ids of the modes a layer sets, by its collection's id (code.js 0.135.0): ids are the file's own, a drawing in
   // another file never shares one, and the same modes are compared by name in `modes`
-  'modeIds', 'unread']);
+  'modeIds', 'unread',
+  // what the instance's component is, not how the instance looks (code.js 0.153.0): its properties' types, and how many
+  // variants its set has in the other library
+  'propTypes', 'instanceOfVariants']);
 /* What the walk records that the drawing does not draw, or that the drawn side cannot state, each a row set aside by its
    name (eval.mjs's Figma leg puts a row's `undrawn` among its left rows and counts it by name, never as a difference and
    never dropped): test-walk-keys.mjs NOT_DRAWN lists the keys the drawing never reads. */
@@ -45,9 +48,10 @@ export const UNDRAWN = {
   'undrawn-scale': 'an instance\'s scale-tool factor (snapshot 0.135.0): the drawing places the instance at the recorded size, at factor 1',
   'undrawn-exports': 'a layer\'s export settings (snapshot 0.135.0): what an export of it makes, which the drawing sets none of',
   'undrawn-notes': 'a designer\'s Dev Mode annotations on a layer: behaviour to build, which the drawing writes none of',
+  'undrawn-twin-props': 'the values of two properties of one name on an instance (snapshot 0.153.0): the drawing sets a property by its name, which holds the last of the two',
   'unstored-glyph': 'the one colour an instance\'s main paints (snapshot 0.134.0), with its collection and whether it sits at its set\'s defaults (0.136.0), which the walk records only where the main is the file\'s own: a drawing\'s main is the library\'s, imported by its key, so its glyph is the one the library\'s store records on its instances of that key and variant (glyphsIn), and here the store records none for them, or two that disagree',
 };
-const UNDRAWN_FIELD = { scaleFactor: 'undrawn-scale', exports: 'undrawn-exports', notes: 'undrawn-notes' };
+const UNDRAWN_FIELD = { scaleFactor: 'undrawn-scale', exports: 'undrawn-exports', notes: 'undrawn-notes', propValues: 'undrawn-twin-props' };
 /* How the comparison holds a layer's field the drawing does not draw: `never compared` (how the store finds a layer, or
    an id of the file's own), its UNDRAWN name, or null where it is compared. test-walk-keys.mjs holds every key its
    NOT_DRAWN lists to it, so a key the drawing never draws is never a row of every redraw. */

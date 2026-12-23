@@ -51,6 +51,8 @@ test('each broken field is named', () => {
     [(p) => { p.previews[0].dark = 3; }, 'previews[0]: needs name, w, h and png; id and key only as strings; dark only as a png'],
     [(p) => { p.previews[0].anatomy = { parts: [] }; }, 'previews[0]: needs name, w, h and png; id and key only as strings; dark only as a png; anatomy only with a png and parts'],
     [(p) => { p.tokens._meta.pages = ['Cover', 3]; }, 'tokens._meta.pages: must list page names when present'],
+    [(p) => { p.tokens._meta.pages = ['Cover', 'Button']; p.tokens._meta.pageComponents = [1]; }, 'tokens._meta.pageComponents: must hold one count, or null, for each of pages when present'],
+    [(p) => { p.tokens._meta.pages = ['Cover', 'Button']; p.tokens._meta.pageComponents = [0, 1.5]; }, 'tokens._meta.pageComponents: must hold one count, or null, for each of pages when present'],
     [(p) => { p.icons[0].size = undefined; }, 'icons[0]: needs name, size and svg'],
     [(p) => { p.tokens.collections.Semantic.defaultMode = 'Dim'; }, 'tokens.collections["Semantic"].defaultMode: must be one of its modes when present'],
   ];

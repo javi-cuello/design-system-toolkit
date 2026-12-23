@@ -50,6 +50,10 @@ The manifest sets `enablePrivatePluginApi`, so a development run carries `_meta.
 
 A window run says where its time went: `_meta.timing` (a library's under `tokens._meta`) holds the run's length in `ms` and, under `calls`, each kind of Figma call it waited on (`style`, `variable`, `collection`, `list`, `node`, `main`, `import`, `export`, `pages`, `notes`) as `[count, ms]` (0.109.0 on); the finished message says only how long the run took (0.111.0). Calls made at once (a screen's export and its walk) each count their own wait, so the kinds can add up to more than the run. No reader stores it.
 
+`_meta.pageComponents` (0.153.0 on) holds how many components each page of `_meta.pages` has, in the same order, a set counted once. A page Figma refuses to read is null, never 0.
+
+An instance records its properties three ways. `props` has each value by the property's name. `propTypes` (0.153.0 on) has each type by Figma's own key, its id included. `propValues` (0.153.0 on) is there only where two properties share a name, and has each one's value by that key. An instance of another library's set also says how many variants the set has (`instanceOfVariants`, 0.153.0 on).
+
 A snapshot writes nothing Figma counts as a change to a component: a boolean-flipped variant is walked on a live instance on the temporary page, as the frame it would detach to, never detached (0.111.0). A detach left two components of one library listed as modified in the publish dialog.
 
 ## Expects of the library

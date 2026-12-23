@@ -40,6 +40,10 @@ const NOT_DRAWN = {
   notes: 'a designer\'s Dev Mode annotations: behaviour to build, never drawn',
   // recorded since snapshot 0.135.0 for a translator, which reads a value or says it is missing
   exports: 'a layer\'s export settings: what an export of it makes, nothing the drawing draws',
+  // recorded since snapshot 0.153.0 for a reader that types a property or counts another library's variants
+  propTypes: 'each property\'s type: the component\'s own, which the drawing\'s instance has from its main',
+  propValues: 'the values of two properties of one name: the drawing sets a property by its name, which holds the last',
+  instanceOfVariants: 'how many variants another library\'s set has: that library\'s, never this drawing\'s',
 };
 
 /* Keys of NOT_DRAWN the drawing gives back all the same, so the comparison holds them, each with how. Every other key it
@@ -59,6 +63,9 @@ const NOT_DERIVED = {
   place: 'a variant\'s place in its set\'s arrangement, which is the library\'s: a drawing that invents a grid of its own is wrong (code.js, the set\'s own layout)',
   exports: 'a layer\'s export settings (0.135.0): what an export of it makes, no part of how a component looks or behaves',
   variables: 'a screen\'s table of the variables its layers name, by id and key (0.135.0): the contract names a binding by its token name',
+  propTypes: 'each instance property\'s type (0.153.0): the contract states the values set, by the name they are held under',
+  propValues: 'the values of two properties of one name (0.153.0): the contract states a property by its name, which holds the last',
+  instanceOfVariants: 'how many variants another library\'s set has (0.153.0): that library\'s fact, for a count of its variants in use',
 };
 
 /* The drawing's code: offline-figma.mjs, to-figma.mjs and every file of this folder they run, comments taken out. */

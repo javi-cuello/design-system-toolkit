@@ -1,4 +1,4 @@
-// Audit lite — v0.25.146 · skill-standard v1.7.0
+// Audit lite — v0.25.147 · skill-standard v1.7.0
 // @ts-check
 // Runs the audit's stages that apply to the open library (figma-project-audit stages.json: the file, its components, its
 // variables and styles, its icons), with the house settings or a context document's, and saves one Markdown report that
@@ -82,8 +82,9 @@ function flatSettings(house, lib, naming = {}, a11yTarget = null, kinds = null) 
   if (kinds && typeof kinds === 'object' && Object.keys(kinds).length) t.componentKinds = kinds;
   // (a library ruled Figma's says so with its settings, so a contract alone tells whose its names are: to-markup namedByCode)
   if (sourceIn(lib) === 'figma') t.source = 'figma';
-  // which components keys the library states itself, so a minimum it states is held as its own, not as the house's reference
-  t.stated = Object.keys(lib.components || {});
+  // which keys the library states itself, so a minimum it states is held as its own, not as the house's reference, and a
+  // word it states is its own though it is the house's too (to-code unsaidSettings)
+  t.stated = SECTIONS.flatMap((sec) => Object.keys(lib[sec] || {}));
   if (typeof t.a11yTarget === 'string') {
     t.a11yLevel = a11yLevelOf(t.a11yTarget) || 'AA';
     const row = (t.wcagLevels || {})[t.a11yLevel];
@@ -1725,7 +1726,7 @@ const isIconPage = (page) => ICON_PAGE_NAME.test(page.name);
 function snapshotFacts() {
 const __html__ = undefined;
 const FACTS = true;
-// Design system snapshot — v0.152.0 · plugin-standard v1.1.0
+// Design system snapshot — v0.153.0 · plugin-standard v1.1.0
 // @ts-check
 // Reads everything a codebase takes from a design file and posts it to a
 // local server (the toolkit's snapshot ROUTER, which hands it to whichever
@@ -3244,7 +3245,10 @@ async function collectTokens() {
       // The scratch page this run makes for its own renders is not the
       // file's: it reached a docs site's category list once, between being
       // created and removed.
-      pages: figma.root.children.filter((p) => p.name !== SCRATCH && !isScratchPage(p)).map((p) => p.name),
+      pages: storedPages().map((p) => p.name),
+      // how many components each of those pages holds, a set once, in the same order (0.153.0): a page of none was told
+      // from one of some by its name. Null for a page Figma refuses to read, never 0
+      pageComponents: storedPages().map(componentsOn),
     },
     // Every collection, every mode, under Figma's own names.
     collections: byName,
@@ -3278,7 +3282,7 @@ let treeName = '';
    as nothing, because the field was recorded nowhere in the older snapshot
    (review of 2 October 2026, round 4). Kept equal to package.json by
    tests/test-walk.mjs. */
-const VERSION = '0.152.0';
+const VERSION = '0.153.0';
 
 /**
  * An instance sized as its component `v` is drawn: resized only where it is
@@ -4084,6 +4088,9 @@ async function walk(n, depth, at, inInstance = false, asFrame = false) {
     if (mc) {
       if (owner.key) o.instanceOfKey = owner.key;
       o.instanceOfId = owner.id;
+      // how many variants another library's set has (0.153.0): no store of this file holds that set, so a reader asking
+      // whether an instance shows one of many had nothing to count
+      if (owner.type === 'COMPONENT_SET' && owner.remote) { try { o.instanceOfVariants = owner.children.length; } catch (e) { unreadOn(n, o, 'instanceOfVariants', e); } }
     }
     // an instance resized with the scale tool, its layers drawn at that factor (InstanceNode.scaleFactor), where it is
     // not 1 (0.135.0): unread, a drawing placed it at 1
@@ -4093,17 +4100,28 @@ async function walk(n, depth, at, inInstance = false, asFrame = false) {
     let cps = {};
     try { cps = n.componentProperties; } catch (e) { const name = (owner || n).name; if (!unreadable.some((x) => x.name === name)) unreadable.push({ name, reason: message(e) }); }
     /** @type {Record<string, unknown>} */ const swaps = {};
+    // each property's type, by Figma's own key, its id included (0.153.0): `props` holds the value alone, under the name
+    // alone, so a text "true" read as a boolean, and of two properties of one name the last was kept. Those two have each
+    // its value here too, by the same key (a swap's as `swapDefaults` has it: the name, the ids and keys)
+    /** @type {Record<string, string>} */ const propTypes = {};
+    /** @type {Record<string, unknown>} */ const propValues = {};
+    const twin = (/** @type {string} */ k) => Object.keys(cps).some((x) => x !== k && bare(x) === bare(k));
     for (const k of Object.keys(cps)) {
       const cp = cps[k];
+      propTypes[k] = cp.type;
+      if (twin(k)) propValues[k] = cp.value;
       // an instance swap is a node id; the component's name is what a reader needs, and its key what a drawing imports
       // (`swaps`, by the property's name, 0.135.0: the name was the set's alone, its variant lost)
       if (cp.type === 'INSTANCE_SWAP' && typeof cp.value === 'string') {
         const sw = await swapOf(cp.value);
         props[bare(k)] = sw.name;
         if (sw.ref) swaps[bare(k)] = sw.ref;
+        if (sw.ref && twin(k)) propValues[k] = { name: sw.name, ...sw.ref };
       } else props[bare(k)] = cp.value;
     }
     o.props = props;
+    if (Object.keys(propTypes).length) o.propTypes = propTypes;
+    if (Object.keys(propValues).length) o.propValues = propValues;
     if (Object.keys(swaps).length) o.swaps = swaps;
     // (its overrides, and inside a flipped variant its counterpart in the component, below)
     const ovs = await overridesOf(n);
@@ -4407,6 +4425,9 @@ const iconFacts = async (/** @type {(ComponentSetNode | ComponentNode)[]} */ ico
 // library's tokens call, 2026-12-10, as a whole-library findAll did, 2026-12-07)
 const componentSets = (scope) => /** @type {(ComponentSetNode | ComponentNode)[]} */ (scope.findAllWithCriteria({ types: ['COMPONENT_SET', 'COMPONENT'] }).filter((n) =>
   n.type === 'COMPONENT_SET' || (n.parent !== null && n.parent.type !== 'COMPONENT_SET')));
+
+/** @param {PageNode} page */
+const componentsOn = (page) => { try { return componentSets(page).length; } catch (e) { return refusedRead(`the components on the page ${page.name}`, e); } };
 
 /** @param {boolean} withIcons */
 // (`given`: tokens a call before this one read, a whole run's tokens call through the MCP, tools/snapshot/mcp.mjs scriptCalls)

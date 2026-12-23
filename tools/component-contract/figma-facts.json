@@ -996,6 +996,13 @@
       "on": "2026-12-22"
     },
     {
+      "id": "two-properties-can-share-a-name",
+      "fact": "Two properties of one component can share a name, told apart by the id in their key: adding a second `Icon` makes `Icon2`, but renaming a property to `Icon` keeps both (`Icon#60:30`, `Icon#60:31`), and so do a boolean and a variant axis of one name (`Icon#60:35`, `Icon`), in the set and in its instances' `componentProperties`.",
+      "status": "checked",
+      "source": "probe in a scratch file through the Plugin API, every node removed after, 2026-12-23",
+      "on": "2026-12-23"
+    },
+    {
       "id": "fixed-children-are-the-last",
       "fact": "`numberOfFixedChildren` counts from the end of `children`: in a frame of A, B, C set to 1, REST gives C `scrollBehavior: FIXED` and A and B SCROLLS.",
       "status": "checked",

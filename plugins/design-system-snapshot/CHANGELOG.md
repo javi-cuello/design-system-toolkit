@@ -1,6 +1,12 @@
 # Changelog — Design system snapshot
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.153.0] - 2026-12-23
+### Added
+- An instance records each property's type by Figma's own key (`propTypes`): a text "true" and a boolean read the same. Two properties of one name each keep their value (`propValues`); `props` holds the last. Retake needed for it to show.
+- An instance of another library's set says how many variants the set has (`instanceOfVariants`); a set Figma refuses to list is on the layer's `unread`. Retake needed for it to show.
+- `pageComponents` in `_meta`: how many components each page of `pages` holds, null for one Figma refuses to read. A page of components was told by its name. Retake needed for it to show.
+
 ## [0.152.0] - 2026-12-23
 ### Added
 - `aliasTo` says how many modes the collection has (`modes`), so an alias into one the payload holds no entry of is said to depend on its mode too. Retake needed for it to show.

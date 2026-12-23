@@ -959,6 +959,10 @@ ok("a mirror and a turn are carried apart", both.flip === "x" && both.rotation =
   ok("facts mode: run inside a plugin with a __html__ of its own, the shadow keeps it headless and it answers", facts && facts.fileKey === "K" && Array.isArray(facts.icons));
   ok("…each icon variant with its size, unbound paints and glyph fill, and no SVG",
     JSON.stringify(facts.icons) === JSON.stringify([{ name: "plus", size: 16, unbound: 0, fill: "Icon/default" }, { name: "plus", size: 24, unbound: 1 }]));
+  // 0.153.0: how many components each page holds, in the page list's order; a page Figma refuses to read is null, never 0
+  ok("each page says how many components it holds, a set once, in the page list's order", JSON.stringify(facts.tokens._meta.pages) === JSON.stringify(["❖ Button", "❖ Icons"]) && JSON.stringify(facts.tokens._meta.pageComponents) === JSON.stringify([1, 1]), JSON.stringify([facts.tokens._meta.pages, facts.tokens._meta.pageComponents]));
+  const countOn = vm.runInContext(src + "\n;componentsOn", vm.createContext({ figma: { root }, console }));
+  ok("…a page Figma refuses to read has no count, never 0; one that holds none has 0", countOn({ name: "Shut", findAllWithCriteria: () => { throw new Error("the page is not loaded"); } }) === null && countOn(page("Cover", [])) === 0);
   ok("…the icon page and its sets, as a snapshot names them", facts.iconPage === "❖ Icons" && JSON.stringify(facts.iconSets) === JSON.stringify(["plus"]));
   // the icon page's glyph colour reaches the unused check through the icon facts (owns.iconColours), as the stored specs leave the icon page out
   ok("…the variables the components bind, by name, off the icon and scratch pages as the stored specs are, and those components counted", JSON.stringify(facts.used) === JSON.stringify(["Space/4"]) && facts.components === 1, JSON.stringify(facts.used));
@@ -2067,6 +2071,19 @@ ok("a mirror and a turn are carried apart", both.flip === "x" && both.rotation =
   const ib = await walk(inst, 1);
   ok("an instance swap records the component's key, its set's key and its variant beside the set's name", ib.props.Icon === "Icon" && !!ib.swaps && JSON.stringify(ib.swaps.Icon) === JSON.stringify({ id: "9:2", key: "key-star", setKey: "set-key-icon", variant: "Glyph=Star" }), JSON.stringify({ props: ib.props, swaps: ib.swaps }));
   ok("…one Figma does not find keeps its raw id as its name, and no key is made up", ib.props.Gone === "404:1" && !!ib.swaps && !("Gone" in ib.swaps));
+  // 0.153.0: a property's type, under Figma's own key, and the variants of another library's set, which no store here holds
+  ok("an instance records each property's type under Figma's own key", JSON.stringify(ib.propTypes) === JSON.stringify({ "Icon#3:1": "INSTANCE_SWAP", "Gone#3:2": "INSTANCE_SWAP" }), JSON.stringify(ib.propTypes));
+  const twins = await walk({ ...inst, componentProperties: { "Icon#3:1": { type: "INSTANCE_SWAP", value: "9:2" }, "Icon#3:5": { type: "BOOLEAN", value: false }, "Label#3:6": { type: "TEXT", value: "Go" }, Size: { type: "VARIANT", value: "sm" } } }, 1);
+  ok("…two of one name each keep their value under their own key; a name held once is in props alone", !!twins.propValues && Object.keys(twins.propValues).join() === "Icon#3:1,Icon#3:5" && twins.propValues["Icon#3:1"].key === "key-star" && twins.propValues["Icon#3:1"].name === "Icon" && twins.propValues["Icon#3:5"] === false && twins.propTypes["Icon#3:5"] === "BOOLEAN" && twins.propTypes.Size === "VARIANT" && twins.props.Label === "Go", JSON.stringify(twins));
+  ok("…and an instance whose names are each held once says no value twice", !("propValues" in ib));
+  ok("…one with no property says none", !("propTypes" in (await walk({ ...inst, componentProperties: {} }, 1))));
+  const setOf = (over) => { const set = { type: "COMPONENT_SET", id: "9:70", key: "key-set", name: "Button", remote: true, parent: null, children: [{}, {}, {}], ...over }; return { id: "9:71", key: "key-v", name: "Size=sm", type: "COMPONENT", parent: set, remote: set.remote }; };
+  const placedOf = (main) => walk({ ...inst, componentProperties: {}, getMainComponentAsync: async () => main }, 1);
+  ok("an instance of another library's set says how many variants the set has", (await placedOf(setOf({}))).instanceOfVariants === 3);
+  ok("…one of this file's own set, or of a component in no set, says nothing", !("instanceOfVariants" in (await placedOf(setOf({ remote: false })))) && !("instanceOfVariants" in (await placedOf({ ...mainOf, remote: true }))));
+  const shut = setOf({}); Object.defineProperty(shut.parent, "children", { get() { throw new Error("the set is not loaded"); } });
+  const refused = await placedOf(shut);
+  ok("…a set Figma refuses to list is said unread, never counted as none", !("instanceOfVariants" in refused) && !!refused.unread && /not loaded/.test(JSON.stringify(refused.unread)), JSON.stringify(refused.unread));
   ok("…an instance scaled with the scale tool records its factor; one at 1 none", ib.scaleFactor === 1.5 && !("scaleFactor" in (await walk({ ...inst, scaleFactor: 1 }, 1))));
   ok("…and a layer inside it records Figma's address, whose last segment is its id in the main component", ib.children && ib.children[0].id === "I5:1;7:3", JSON.stringify(ib.children));
   // a layer's modes by collection and mode id

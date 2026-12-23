@@ -47,6 +47,8 @@ function tokens(t, where = 'tokens') {
     need(isStr(t._meta.file), `${where}._meta.file`, 'must name the file');
     need(isStr(t._meta.fileKey) || isStr(t._meta.fileId), `${where}._meta`, 'must carry fileKey or fileId');
     need(t._meta.pages === undefined || (Array.isArray(t._meta.pages) && t._meta.pages.every(isStr)), `${where}._meta.pages`, 'must list page names when present');
+    const counts = t._meta.pageComponents;
+    need(counts === undefined || (Array.isArray(counts) && Array.isArray(t._meta.pages) && counts.length === t._meta.pages.length && counts.every((n) => n === null || (Number.isInteger(n) && n >= 0))), `${where}._meta.pageComponents`, 'must hold one count, or null, for each of pages when present');
   }
   if (need(isObj(t.collections), `${where}.collections`, 'must be an object of collections')) {
     for (const [name, c] of Object.entries(t.collections)) {
