@@ -172,6 +172,10 @@ const restWords = (yaml) => {
       const gapped = (gaps) => { const x = compareContract('box', twins, { component: 'Box', props: {}, variants: [], anatomy: { root: { kind: 'container' }, bar: { kind: 'instance', component: 'Dot', key: 'k2', parent: 'root', with: { Lone: 'x' } } }, unstated: { gaps: gaps.map((at) => ({ at: `bar ${at}`, kind: 'twin-props', why: 'w' })), assisted: {} } }, { ...at }); return count(x, 'with') + count(x, 'withKeys'); };
       const G = ['#Icon#1:0=Icon (s1), Icon#1:1=Dot (k2)', '#On#1:2=true, On#1:3=false'];
       assert.deepEqual([gapped(G), gapped([G[0], '#On#1:2=true, On#1:3=true']) > 0, gapped([]) > 0], [0, true, true], 'two properties of one label a contract says as its gap');
+      // …and to those of the variant they are read in: the gap of another variant's values is no word on this one's
+      const inVariant = (variants) => { const x = compareContract('box', twins, { component: 'Box', props: {}, variants: [], anatomy: { root: { kind: 'container' }, bar: { kind: 'instance', component: 'Dot', key: 'k2', parent: 'root', with: { Lone: 'x' } } }, unstated: { gaps: G.map((g) => ({ at: `bar ${g}`, kind: 'twin-props', why: 'w', variants })), assisted: {} } }, { ...at }); return count(x, 'with') + count(x, 'withKeys') > 0; };
+      const drawn = (twins.type === 'COMPONENT_SET' ? twins.children[0] : twins).name;
+      assert.deepEqual([inVariant([drawn]), inVariant(['Another'])], [false, true], 'two properties of one label said of another variant');
       // a walk from 0.153.0 keeps the two under their label in `props` and `swaps`, each value by its key in `propValues` and each type
       // in `propTypes`: read together they are told apart, and a type or a value that differs is a row; an older walk has neither
       const TY = { 'Icon#1:0': 'INSTANCE_SWAP', 'Icon#1:1': 'INSTANCE_SWAP', 'On#1:2': 'BOOLEAN', 'On#1:3': 'BOOLEAN', 'Lone#1:4': 'TEXT' }, PV = { 'Icon#1:0': { name: 'Icon', ...S1.Icon }, 'Icon#1:1': { name: 'Dot', ...S1.Dot }, 'On#1:2': true, 'On#1:3': false };
@@ -220,6 +224,10 @@ const restWords = (yaml) => {
   assert.deepEqual(off({ alias: { Light: {}, Dark: { Danger: 'Red' } } }), [['variables:alias', 'Color/Danger @Light', 'Red', null], ['variables:alias', 'Color/Danger @Dark', null, 'Red']]);
   // and the collection it leads to, by id, where the snapshot records it (0.151.0): another's variable of that name is a row
   const ledTo = (collectionId, more) => off({ id: 'C:1', aliasTo: { Light: { Danger: { id: 'V:1', collection: 'Color', collectionId, modeId: '1:0', modes: 2 } }, Dark: {} }, ...more });
+  // (a walk of 0.151.0 on states it of every alias: one the store lacks is a loss, never an older walk's silence; a store
+  // stating no release is said to state none)
+  { const led = (plugin) => { const x = compareVariables({ ...(plugin && { _meta: { plugin } }), ...token({ id: 'C:1' }) }, answer); return [x.rows.map((r) => [r.kind, r.path, r.figma, r.ours]), Object.keys(x.skipped).filter((k) => /^alias/.test(k))]; };
+    assert.deepEqual([led('0.153.0'), led('0.151.0'), led('0.150.1'), led(null)], [...Array(2).fill([[['variables:alias', 'Color/Danger @Light collection', 'C:1', null]], []]), [[], ['alias: its collection, which a walk before 0.151.0 does not record']], [[], ['alias: its collection, which the store does not record, nor its release']]], 'an alias whose collection the store lacks, by the store\'s own release'); }
   assert.deepEqual([ledTo('C:1'), ledTo('C:9'), ledTo('C:9', { copies: ['C:9'] })], [[], [['variables:alias', 'Color/Danger @Light collection', 'C:1', ['C:9']]], []]);
   assert.deepEqual(off({ scopes: { Red: ['ALL_SCOPES'], Danger: ['TEXT_FILL'] } }), [['variables:scopes', 'Color/Danger', ['FRAME_FILL', 'TEXT_FILL'], ['TEXT_FILL']]]);
   assert.deepEqual(off({ codeSyntax: {} }), [['variables:codeSyntax', 'Color/Danger', { WEB: '--danger' }, {}]]);
@@ -256,7 +264,7 @@ const restWords = (yaml) => {
     const run = (alias, Danger) => { const x = compareVariables(token({ alias: { Light: alias, Dark: {} }, values: { Light: { Danger } } }), gone); return [x.rows.map((r) => [r.kind, r.path, r.figma, r.ours]), x.skipped['alias: its target is not in the answer'] || 0]; }, at = 'Color/Danger @Light';
     assert.deepEqual([run({ Danger: 'Far' }, '#ff0000'), run({}, { type: 'VARIABLE_ALIAS', id: 'V:7' }), run({}, undefined), run({}, '#ff0000'), run({}, { type: 'VARIABLE_ALIAS', id: 'V:8' })],
       [[[], 1], [[], 0], [[], 1], [[['variables:alias', at, 'V:7', '#ff0000']], 0], [[['variables:alias', at, 'V:7', 'V:8']], 0]]); }
-  assert.deepEqual([compareVariables(token({ scopes: undefined, codeSyntax: undefined }), answer).skipped, compareVariables(token({}), { meta: {} }).checked], [{ 'type: the store keeps none': 2, 'scopes: the store keeps none': 2, 'alias: its collection, which a walk before 0.151.0 does not record': 1, 'codeSyntax: the store keeps none': 2 }, 0], 'a store from before a fact was kept is unread, and an empty answer checks nothing');
+  assert.deepEqual([compareVariables(token({ scopes: undefined, codeSyntax: undefined }), answer).skipped, compareVariables(token({}), { meta: {} }).checked], [{ 'type: the store keeps none': 2, 'scopes: the store keeps none': 2, 'alias: its collection, which the store does not record, nor its release': 1, 'codeSyntax: the store keeps none': 2 }, 0], 'a store from before a fact was kept is unread, and an empty answer checks nothing');
 }
 
 console.log('oracle-figma-stated: ok');

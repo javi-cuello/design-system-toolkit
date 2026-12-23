@@ -30,9 +30,14 @@ const SHAPE = 1; // the contract format's version, written as `contract`: raised
    records nothing; `assisted`, a value taken by a rule rather than a record (a guess), is empty: derive takes none.
    Collected per deriveWith run (SAID, saved and restored round a nested run), written only where non-empty. */
 let SAID = null;
-const gap = (at, kind, why) => { if (SAID) SAID.gaps.set(`${kind} ${at}`, { at, kind, why }); };
+// (`variant`, the one a gap was met in: said as `variants` where only some of the set's hold it, SAID.variants)
+const gap = (at, kind, why, variant = null) => {
+  if (!SAID) return;
+  const k = `${kind} ${at}`, met = (SAID.gaps.get(k) || {}).in || new Set();
+  SAID.gaps.set(k, { at, kind, why, in: variant == null ? met : met.add(variant) });
+};
 const saidOf = (S) => {
-  const gaps = [...S.gaps.values()].sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : a.kind < b.kind ? -1 : a.kind > b.kind ? 1 : 0));
+  const gaps = [...S.gaps.values()].map(({ in: met, ...g }) => (met.size && met.size < S.variants.size ? { ...g, variants: [...met].sort() } : g)).sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : a.kind < b.kind ? -1 : a.kind > b.kind ? 1 : 0));
   return gaps.length ? { gaps, assisted: {} } : null;
 };
 const j = (x) => JSON.stringify(x);
@@ -978,7 +983,7 @@ function flatten(list, characters = new Map(), known = [], axes = [], turned = n
     if (node.numberOfFixedChildren > marked) gap(`${id}.position`, 'fixed-children', `${node.numberOfFixedChildren} of its last children stay while it scrolls, hidden ones counted, and the walk marks ${marked || 'none'} it records`);
     if ((node.layout === 'HORIZONTAL' || node.layout === 'VERTICAL') && typeof node.align !== 'string') gap(`${id}.layout.align`, 'layout-align', 'an auto layout the walk records no alignment for');
     for (const [field, why] of Object.entries(node.unread || {})) gap(`${id}.${field}`, 'figma-refused', `Figma refused this read: ${why}`);
-    if (node.type === 'INSTANCE') for (const [name, held] of twinsOf(node)) gap(`${id} ${twinWords(held)}`, 'twin-props', `${node.instanceOf || 'its component'} has ${held.length} properties named ${name}, and a contract states a property by its name: neither value is stated, and it is read here without them`);
+    if (node.type === 'INSTANCE') for (const [name, held] of twinsOf(node)) gap(`${id} ${twinWords(held)}`, 'twin-props', `${node.instanceOf || 'its component'} has ${held.length} properties named ${name}, and a contract states a property by its name: neither value is stated, and it is read here without them`, variant);
     // (a transform group's box is its layers' and its modifiers', which no walk reads: figma-fact:transform-group-follows-its-children)
     if (node.type === 'TRANSFORM_GROUP') gap(id, 'transform-group', 'a transform group: the walk records neither its modifiers (a repeat, a skew) nor what they draw, so its box is all that is said');
     // the layer's own name where its id cannot say it back (a repeat, a boolean's link folded in)
@@ -1273,6 +1278,7 @@ function anatomies(trees, characters, known, L, mains = null, found = null, axes
   // (each tree read as the variant it is of: a boolean's flipped tree as the one it was flipped from, the variant a
   // record's `variants` names)
   const variantOf = (t) => (t.from != null && t.from >= 0 && trees[t.from] ? trees[t.from].tree.name : t.tree.name);
+  if (SAID) for (const t of trees) SAID.variants.add(variantOf(t));
   const kinds = recordsKinds(trees), flat = trees.map((t) => ({ when: t.when, anatomy: flatten(t.list, characters, known, axes, turned, kinds, characters.slots, variantOf(t)) }));
   // (the sizes a part hugs at in Figma while it holds only layers placed out of its flow, element's hugHeld: taken off
   // the part at once, by flat entry, for deriveWith's contract-level hugHeld)
@@ -2442,25 +2448,34 @@ function heldValue(q, v) {
   const at = (q.figmaValues || []).findIndex(is);
   return at >= 0 ? q.values[at] : q.values.find(is);
 }
+/* Each name an instance's props give, with the prop of its component it is: the one of that very name, else the one name
+   that differs from it by letter case alone. Two properties can differ by case alone (`Icon` beside `icon`), so a name
+   that could be two, or one already given by its own name or by another spelling, is none (`key` null), and `alike` says
+   the names it was told from. */
+function propsGiven(m, withProps) {
+  const low = (x) => String(x).toLowerCase(), names = new Map(Object.entries(m.props || {}).map(([k, q]) => [String(q.figma || k), k]));
+  const all = Object.entries(withProps || {}).map(([k, v]) => ({ name: bareProp(k), v })), given = new Set(all.map((x) => x.name));
+  return all.map(({ name, v }) => {
+    if (names.has(name)) return { name, v, key: names.get(name) };
+    const alike = [...names.keys()].filter((n) => low(n) === low(name)), rival = [...given].some((n) => n !== name && low(n) === low(name));
+    return alike.length === 1 && !rival ? { name, v, key: names.get(alike[0]) } : { name, v, key: null, alike };
+  });
+}
 /* What an instance's props say that its component's contract does not hold (a component changed since the instance was
    placed), each [prop, value, why]: propsAt passes such a prop over and finds no variant for such a value. */
 function unheldProps(m, withProps = {}) {
-  const low = (x) => String(x).toLowerCase(), by = new Map(Object.entries(m.props || {}).map(([k, q]) => [low(q.figma || k), q]));
-  return Object.entries(withProps || {}).flatMap(([k, v]) => {
-    const q = by.get(low(bareProp(k)));
+  return propsGiven(m, withProps).flatMap(({ name, v, key, alike }) => {
+    const q = key && m.props[key];
     if (q && (heldValue(q, v) !== undefined || v === undefined)) return [];
-    return [[bareProp(k), v, q ? 'which holds no such value' : 'which holds no such prop']];
+    return [[name, v, q ? 'which holds no such value' : alike.length ? `where only letter case tells it from ${alike.join(', ')}, and which it is is not stated` : 'which holds no such prop']];
   });
 }
 
 /* An instance's props (`with`, by Figma's names; an enum by Figma's own spelling of its value) as its component's own
    values, every other prop at its variant default: what expand() takes. atProps's, shared with from-code's wordsOf. */
 function propsAt(m, withProps = {}) {
-  const low = (x) => String(x).toLowerCase();
-  const by = Object.fromEntries(Object.entries(m.props || {}).map(([k, q]) => [low(q.figma || k), k]));
   const vals = { ...variantDefaults(m) };
-  for (const [k, v] of Object.entries(withProps || {})) {
-    const mk = by[low(bareProp(k))];
+  for (const { v, key: mk } of propsGiven(m, withProps)) {
     if (!mk) continue;
     const q = m.props[mk], held = heldValue(q, v);
     vals[mk] = held !== undefined ? held : q.type === 'enum' ? kebab(String(v)) : q.type === 'boolean' ? false : v;
@@ -2472,13 +2487,12 @@ function propsAt(m, withProps = {}) {
    names; an enum by Figma's own spelling of its value), each text prop's placeholder its words there, else the
    prop's default. One reading for derive (an instance's insides held to it) and to-code (what a placed icon draws in). */
 function atProps(m, withProps = {}) {
-  const low = (x) => String(x).toLowerCase();
-  const M = expand(m, propsAt(m, withProps));
+  const M = expand(m, propsAt(m, withProps)), given = propsGiven(m, withProps);
   const words = (t) => {
     const r = /^\{(.+)\}$/.exec(t || ''), q = r && m.props[r[1]];
     if (!q) return t;
-    const w = Object.entries(withProps || {}).find(([k]) => low(bareProp(k)) === low(q.figma || r[1]));
-    return w ? w[1] : q.default ?? t;
+    const w = given.find((x) => x.key === r[1]);
+    return w ? w.v : q.default ?? t;
   };
   for (const [k, x] of Object.entries(M)) if (x && typeof x.content === 'string') M[k] = { ...x, content: words(x.content) };
   return M;
@@ -2730,12 +2744,12 @@ const partsOf = (trees) => {
    pairs a part with Figma's own layer (oracle-figma.mjs addressParts). Empty for a walk that recorded no id (before 0.135.0). */
 function partsById(stored) {
   const was = SAID;
-  SAID = { gaps: new Map() };
+  SAID = { gaps: new Map(), variants: new Set() };
   try { return partsOf(read(stored).trees); } finally { SAID = was; }
 }
 function deriveWith(...args) {
   const was = SAID;
-  SAID = { gaps: new Map() };
+  SAID = { gaps: new Map(), variants: new Set() };
   try { const contract = deriveBody(...args), said = saidOf(SAID); if (said) contract.unstated = said; return contract; } finally { SAID = was; }
 }
 /* What the walk reads of a layer from each release on, by the walk's own keys: absent in an older snapshot, each is unread,

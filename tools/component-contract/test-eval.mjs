@@ -210,6 +210,25 @@ ok('a component measured since the accept is held until accepted; one that came 
   ok('…while a token against a token, against a var(), another rule\'s assisted entry and a word against a number are neither', sk.slice(3).every((x) => x === null) && skGone.slice(3).every((x) => x === null), sk);
   fs.rmSync(home, { recursive: true, force: true });
 }
+// two properties of one name on a placed instance, whose values its contract says as a gap alone (derive's twin-props): no
+// `with` holds them, so no generated file says them, and a reading that lost both counted strictly the same
+{
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'eval-twins-')), comps = path.join(home, 'components');
+  const chip = { contract: 1, component: 'Chip', props: {}, variants: [], anatomy: { root: { kind: 'container', width: 8, height: 8 } } };
+  const read = (gaps) => {
+    const c = { contract: 1, component: 'Host', props: {}, variants: [], anatomy: { root: { kind: 'container', width: 8, height: 8 }, chip: { kind: 'instance', parent: 'root', component: 'Chip', order: 0 } }, ...(gaps && { unstated: { gaps, assisted: {} } }) };
+    for (const [f, x] of [['host', c], ['chip', chip]]) { fs.mkdirSync(path.join(comps, f), { recursive: true }); fs.writeFileSync(path.join(comps, f, 'contract.json'), JSON.stringify(x)); }
+    const reading = { ...c, asFigma: c };
+    for (const leg of ['self', 'self2']) { const at = path.join(home, 'round-trip', leg, 'from-code'); fs.mkdirSync(at, { recursive: true }); fs.writeFileSync(path.join(at, 'host.json'), JSON.stringify(reading)); }
+    fs.writeFileSync(path.join(home, 'round-trip', 'taken.json'), JSON.stringify({ self: { host: { hash: hashOf(c) } }, second: { host: { hash: hashOf(c) } } }));
+    const { self, second } = measure({ projectDir: home, paths: { components: comps } }, ['host']).legs;
+    return [self.host, second.host].map((x) => (x.unsaid || []).filter((u) => u.kind === 'twin-props').map((u) => u.at));
+  };
+  const at = 'chip #Title#1:1=a, Title#1:2=false', got = [read([{ at, kind: 'twin-props', why: 'w' }]), read(null)];
+  ok('two properties of one name a contract says as its gap are counted unsaid on the self and second legs, so neither leg is strictly the same',
+    JSON.stringify(got) === JSON.stringify([[[at], [at]], [[], []]]) && !isStrict({ rows: [], assisted: {}, unsaid: [{ at, kind: 'twin-props' }] }), got);
+  fs.rmSync(home, { recursive: true, force: true });
+}
 // the project's own icon drawn in place (to-markup's svg data-own-icon, from-code ownIconsRead's `ownIcons`) is one mark
 // on the self and second legs: its box, size and colour compared, its design's insides never walked (the person's ruling
 // of 2026-12-15: two projects' icons read `icon/g (missing)` though drawn)
@@ -2857,7 +2876,7 @@ registerHooks({ resolve: (s, c, next) => (/\\/eval\\.mjs$/.test(c.parentURL || '
   // (a Figma-leg geometry row on a field the drawing does not draw, or its drawn side cannot state, geometry.mjs UNDRAWN:
   // set aside by its name, never the same and never a flip; a redraw went from 30 the same to 11 on such fields, 2026-12-12)
   { const { mechanismEntries, roundLines: lines, figmaGap } = await import('./eval.mjs');
-    const undrawn = ['undrawn-set-look', 'undrawn-scale', 'undrawn-exports', 'undrawn-notes', 'unstored-glyph'];
+    const undrawn = ['undrawn-set-look', 'undrawn-scale', 'undrawn-exports', 'undrawn-notes', 'undrawn-twin-props', 'unstored-glyph'];
     // (each name met where geometry gives it: a row's `undrawn` before the stored file's own gap, any other row the stored one's)
     const gap = figmaGap((at) => (at === 'stored' ? 'stored-text-measure' : null));
     const met = undrawn.map((g) => gap('x.y', { at: 'x.y', undrawn: g }));

@@ -466,10 +466,10 @@ function keyedTwins(o) {
 }
 /* Two properties of one label on an instance, whose values a contract says as a gap and never in `with` (derive's twinsOf): out
    of Figma's side where the gap says these very values, by name; where it says others, or none, they stay, a row. `by`: the
-   contracts that may say it, each with the layer's part in it, the host's first and then each main's around the layer,
+   contracts that may say it, each with the layer's part in it and the variant it is drawn in (a gap naming variants says those alone), the host's first and then each main's around the layer,
    outermost first: the first with a gap of that label is the one held to, as an outer one's word stands over an inner's. */
 function twinsSaid(t, by, a) {
-  const gaps = by.map(([c, id]) => [id, (((c.unstated || {}).gaps) || []).filter((g) => g.kind === 'twin-props').map((g) => g.at)]), all = Object.entries(a.with || {}), keys = a.withKeys || {};
+  const gaps = by.map(([c, id, variant]) => [id, (((c.unstated || {}).gaps) || []).filter((g) => g.kind === 'twin-props' && (!g.variants || g.variants.includes(variant))).map((g) => g.at)]), all = Object.entries(a.with || {}), keys = a.withKeys || {};
   for (const label of new Set(all.map(([k]) => bare(k)))) {
     const held = all.filter(([k]) => bare(k) === label);
     const [id, said] = gaps.find(([part, at]) => at.some((x) => x.startsWith(`${part} #${label}#`))) || [];
@@ -1148,7 +1148,13 @@ export function compareVariables(tokens, answer) {
         t.check(null, `${p} @${m.name}`, 'alias', to ? to.name : null, ((s.alias || {})[m.name] || {})[v.name] || null);
         if (!to) continue;
         const led = ((s.aliasTo || {})[m.name] || {})[v.name];
-        if (!led) { t.skip('alias: its collection, which a walk before 0.151.0 does not record'); continue; }
+        // (walked with every alias from 0.151.0: one missing from such a store is lost, not unread)
+        if (!led) {
+          const release = (tokens._meta || {}).plugin;
+          if (release && !versionLess(release, '0.151.0')) t.check(null, `${p} @${m.name} collection`, 'alias', to.variableCollectionId, null);
+          else t.skip(release ? 'alias: its collection, which a walk before 0.151.0 does not record' : 'alias: its collection, which the store does not record, nor its release');
+          continue;
+        }
         // (the entry it leads to holds the ids of every collection joined in it; one the store has no entry of, its own)
         const home = Object.values(tokens.collections).find((x) => x.id === led.collectionId || (x.copies || []).includes(led.collectionId));
         const ids = home ? [home.id, ...(home.copies || [])] : [led.collectionId];
@@ -1687,7 +1693,7 @@ export function compareContract(component, rawNode, contract, ctx) {
         // (a layer no recorded id names, beside a part of the main's no layer is: which it is is not said)
         if (!x.met.has(n)) { let up = parentOf.get(n); while (up && !x.met.has(up)) up = parentOf.get(up); if (up && x.short.has(x.met.get(up)) && !broughtIn(q, x, up, n)) return { unspelt: NO_ID }; }
         // an instance's own size is its placement's (fill, hug, a fixed width, or its place where stretched), never its main's root's
-        if (x.byNode.has(n)) { by.unshift([x.main, x.byNode.get(n)]); const o = x.part(x.byNode.get(n)); if (q === n) { delete o.width; delete o.height; selfSaid = true; } if (!said.length) { inner = x.turned.has(x.byNode.get(n)); if (q !== n) geo = { q, x }; } said.push(o); }
+        if (x.byNode.has(n)) { by.unshift([x.main, x.byNode.get(n), (ctx.components[q.componentId] || {}).name]); const o = x.part(x.byNode.get(n)); if (q === n) { delete o.width; delete o.height; selfSaid = true; } if (!said.length) { inner = x.turned.has(x.byNode.get(n)); if (q !== n) geo = { q, x }; } said.push(o); }
       }
       // (an outer main's part swapped to another component states the swapped-out one's styling: where the instance's
       // own main says its root, that styling is the target's, its own main's word, never the outer's)
@@ -1760,7 +1766,7 @@ export function compareContract(component, rawNode, contract, ctx) {
       const turnedHere = turned.has(id) || (!!says && says.turned && !('width' in part) && !('height' in part));
       // (a layer inside a placed instance names its component's properties, never this one's unless by this one's key: refId)
       const a = partAt(n, n === v ? null : parent, ownProps(n), n === v ? null : frameOf(n), { turned: turnedHere });
-      twinsSaid(t, [[contract, id], ...((says && says.by) || [])], a);
+      twinsSaid(t, [[contract, id, v.name], ...((says && says.by) || [])], a);
       unheld(t, 'contract', part);
       let b = partOurs(part);
       // an instance, and a layer inside one, says what differs from its component (derive's ownStyling): what it leaves

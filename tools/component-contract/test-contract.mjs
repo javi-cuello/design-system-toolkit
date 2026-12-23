@@ -755,6 +755,22 @@ ok('combinations too many to list are said to be unlisted, never left to read as
     JSON.stringify(got) === JSON.stringify([['part #Bold=Heavy', 'part #Size=Large', 'part #Tone=Green'], []]), JSON.stringify(got));
 }
 {
+  // two properties only letter case tells apart (a boolean Icon beside the text icon) were read as one, a value lost
+  const { propsAt, atProps } = require('./derive.cjs');
+  const m = { contract: 1, component: 'Chip', props: { icon: { type: 'boolean', figma: 'Icon', default: false }, icon2: { type: 'string', figma: 'icon', default: 'd' }, tone: { type: 'string', figma: 'Tone', default: 'd' } }, variants: [], anatomy: { root: { kind: 'container' }, a: { kind: 'text', parent: 'root', content: '{icon2}' } } };
+  const at = (w) => { const v = propsAt(m, w); return [v.icon, v.icon2, v.tone]; };
+  const got = [at({ Icon: true, icon: 'words' }), at({ icon: 'words', Icon: true }), atProps(m, { Icon: true, icon: 'words' }).a.content, at({ tone: 'x' })];
+  ok('two properties only letter case tells apart each keep their own value, whatever their order; one alone is met in any case',
+    JSON.stringify(got) === JSON.stringify([[true, 'words', propsAt(m).tone], [true, 'words', propsAt(m).tone], 'words', [propsAt(m).icon, propsAt(m).icon2, 'x']]), JSON.stringify(got));
+  const rest = at({ ICON: true }), both = at({ TONE: 'x', tone: 'y' });
+  ok('…and a name that is neither, or two names for one property, take none of them', JSON.stringify([rest, both]) === JSON.stringify([at({}), at({})]), JSON.stringify([rest, both]));
+  const chip = { name: 'Chip', id: '9:95', key: 'kc', props: { Icon: 'BOOLEAN', icon: 'TEXT' }, variants: [{ name: 'Chip', type: 'COMPONENT', layout: 'HORIZONTAL', align: 'MIN/MIN', sizing: 'FIXED/FIXED', w: 8, h: 8 }] };
+  const host = (props) => ({ name: 'Host', id: '9:96', props: {}, variants: [{ name: 'Host', type: 'COMPONENT', layout: 'HORIZONTAL', align: 'MIN/MIN', sizing: 'HUG/HUG', children: [{ name: 'Part', type: 'INSTANCE', instanceOf: 'Chip', props, w: 8, h: 8, sizing: 'FIXED/FIXED' }] }] });
+  const said = (props) => ((derive(host(props), ['Chip'], { mains: mainsFrom({ Chip: chip }) }).unstated || {}).gaps || []).filter((g) => g.kind === 'instance-prop');
+  const [none, lost] = [said({ Icon: true, icon: 'words' }), said({ ICON: true })];
+  ok('…and the name only letter case tells from both is a gap naming the two', !none.length && lost.length === 1 && lost[0].at === 'part #ICON=true' && /only letter case tells it from Icon, icon/.test(lost[0].why), JSON.stringify([none, lost]));
+}
+{
   // two properties of one name on an instance (figma-fact:two-properties-can-share-a-name): the contract held the last alone, the
   // other's value lost unsaid
   const twins = { props: { Icon: 'Star', On: false, Lone: 'x' }, swaps: { Icon: { id: '1:2', key: 'k2' } }, propTypes: { 'Icon#1:0': 'INSTANCE_SWAP', 'Icon#1:1': 'INSTANCE_SWAP', 'On#1:2': 'BOOLEAN', On: 'VARIANT', 'Lone#1:4': 'TEXT', 'Body#1:5': 'SLOT', 'Body#1:6': 'TEXT' },
@@ -766,6 +782,12 @@ ok('combinations too many to list are said to be unlisted, never left to read as
   ok('two properties of one name on an instance: a gap naming both keys and both values, neither taken for the name, whatever their order; a name held once is stated',
     JSON.stringify(said(both)) === JSON.stringify(['part #Body#1:5=no value recorded, Body#1:6=words', 'part #Icon#1:0=Dot (k1), Icon#1:1=Star (k2)', 'part #On#1:2=true, On=False']) && JSON.stringify([both.anatomy.part.with, both.anatomy.part.withKeys]) === '[{"Lone":"x"},null]'
     && JSON.stringify(turned) === JSON.stringify(both) && !said(one).length && one.anatomy.part.with === twins.props && one.anatomy.part.withKeys.Icon === 'k2', JSON.stringify([both.anatomy.part, both.unstated, one.anatomy.part]));
+  // a value held in some variants only names them, so values changed over between two variants are told
+  const set = (...on) => ({ name: 'Host', id: '9:97', props: { Size: ['S', 'M'] }, variants: ['S', 'M'].map((s, i) => ({ ...host({ props: { On: false }, propTypes: { 'On#1:2': 'BOOLEAN', 'On#1:3': 'BOOLEAN' }, propValues: { 'On#1:2': on[i], 'On#1:3': false } }).variants[0], name: `Size=${s}` })) });
+  const twinGaps = (x) => derive(x, ['Chip']).unstated.gaps.filter((g) => g.kind === 'twin-props').map((g) => [g.at, g.variants]);
+  const split = twinGaps(set(true, false)), alike = twinGaps(set(true, true));
+  ok('…and one whose values differ between variants names the variants of each, one alike in all names none',
+    JSON.stringify(split) === JSON.stringify([['part #On#1:2=false, On#1:3=false', ['Size=M']], ['part #On#1:2=true, On#1:3=false', ['Size=S']]]) && JSON.stringify(alike) === '[["part #On#1:2=true, On#1:3=false",null]]', JSON.stringify([split, alike]));
 }
 {
   // a slot inside a placed instance is that instance's component's property: the host names no placeholder for it (it has

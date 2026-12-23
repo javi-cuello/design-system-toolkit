@@ -599,13 +599,14 @@ const contract = () => ({ contract: 1, component: 'Chip', props: { size: { type:
       assert.deepEqual([alike('Stop', 'Go'), alike('Go', 'Go')], [[[], true], [[], false]], 'two of one label and type: not told apart, said, never paired by order; of one value, nothing to tell'); }
     // two properties of one name on a layer inside a placed instance, which no part of the host is: the main's gap says both values (derive twin-props)
     { const inside = structuredClone(set); for (const v of inside.children) v.children.at(-1).children[1].componentProperties = { 'On#9:1': { type: 'BOOLEAN', value: true }, 'On#9:2': { type: 'TEXT', value: 'x' } };
-      const twinRows = (gaps, own = []) => { const m = icon(), h = structuredClone(host), of = (l) => ({ gaps: l.map(([part, words]) => ({ at: `${part} ${words}`, kind: 'twin-props', why: 'w' })), assisted: {} }); m.unstated = of(gaps); h.unstated = of(own);
+      const twinRows = (gaps, own = []) => { const m = icon(), h = structuredClone(host), of = (l) => ({ gaps: l.map(([part, words, variants]) => ({ at: `${part} ${words}`, kind: 'twin-props', why: 'w', ...(variants && { variants }) })), assisted: {} }); m.unstated = of(gaps); h.unstated = of(own);
         if (own.length) h.anatomy['icon/badge'] = { kind: 'instance', parent: 'icon', order: 1 };
         const r = compareContract('chip', inside, h, { ...ctx, mains: (key) => (key === 'kset-icon' ? m : null) }); return [r.rows.filter((x) => x.kind === 'contract:with').length, r.skipped['two properties of one name, both values the contract\'s gap'] || 0]; };
       const each = inside.children.length, G = '#On#9:1=true, On#9:2=x', other = '#On#9:1=false, On#9:2=x';
       assert.deepEqual(twinRows([['badge', G]]), [0, each], 'twin props inside a placed instance, the main\'s gap saying both: no row');
       assert.deepEqual([twinRows([]), twinRows([['badge', other]]), twinRows([['note', G]])].map(([n, k]) => [n > 0, k]), [[true, 0], [true, 0], [true, 0]], 'twin props inside a placed instance unstated, of another value or of another layer: a row still');
-      assert.deepEqual([twinRows([['badge', G]], [['icon/badge', other]]), twinRows([['badge', other]], [['icon/badge', G]])].map(([n, k]) => [n > 0, k]), [[true, 0], [false, each]], 'twin props the host says over its main: the host\'s gap is the one held to'); }
+      assert.deepEqual([twinRows([['badge', G]], [['icon/badge', other]]), twinRows([['badge', other]], [['icon/badge', G]])].map(([n, k]) => [n > 0, k]), [[true, 0], [false, each]], 'twin props the host says over its main: the host\'s gap is the one held to');
+      assert.deepEqual([twinRows([['badge', G, [ctx.components['C:9'].name]]]), twinRows([['badge', G, ['Another=one']]])].map(([n, k]) => [n > 0, k]), [[false, each], [true, 0]], 'twin props a main says of some variants: held to the variant placed'); }
     const plain = compareContract('chip', set, host, ctx);
     assert.ok(r.checked > plain.checked, 'the insides are checked, not skipped');
     // a vector the main's contract says is rounded per vertex (mixed), REST silent: a skip, never a row
