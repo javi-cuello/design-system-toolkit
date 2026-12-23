@@ -53,7 +53,7 @@ A radio button picks exactly one option from a small set shown in full, saved wi
 - A "Country" question with 190 radios → a combobox with autocomplete; nobody scans 190 options ([Baymard](https://baymard.com/blog/drop-down-usability)).
 - A settings page shows the theme as three radios and applies each on click with no Save → make it a segmented control, or keep radios and add a Save; radios promise a submit ([NN/g guideline 12](https://www.nngroup.com/articles/checkboxes-vs-radio-buttons/)).
 - `Have you used this service before?` with Yes, No and `I do not know` fails with `Select yes if you have used this service before` → `Select whether you have used this service before`; the yes-or-no wording stops fitting once a third answer is offered.
-- A `How did you hear about us?` question with "Other" → reveal one text field under "Other"; a simple follow-up is what conditional reveal is for.
+- A `How did you hear about us?` question with `Other` → reveal one text field under `Other`; a simple follow-up is what conditional reveal is for.
 
 **Accessibility**
 - [required] 1.3.1: the question is the `legend`. 2.1.1: Tab enters the group once, arrow keys move and select, Space selects the focused radio ([W3C APG radio group](https://www.w3.org/WAI/ARIA/apg/patterns/radio/)); native radios with a shared `name` do this already. 3.2.2 On Input: selecting a radio never navigates or submits. 4.1.2: the checked state is exposed.

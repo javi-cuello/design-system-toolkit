@@ -198,7 +198,7 @@ Heights in CSS px that 13 web systems ship, read from their source on 22 Novembe
 **Build**
 - [required] A `button` with an accessible name, its `svg` `aria-hidden="true"`, the label required in the API (code-standard rule 18); whether that name is an `aria-label` or the tooltip's text through `aria-labelledby`, as Primer wires it, is contested ([tooltip: *Whether the tooltip names an icon button*](tooltip.md#tooltips)), and code-standard rule 18 departs: `aria-label`.
   ```html
-  <button type="button" aria-label=`More actions for invoice 1042`>
+  <button type="button" aria-label="More actions for invoice 1042">
     <svg aria-hidden="true" focusable="false">…</svg></button>
   ```
 - [weak] The tooltip's wiring, hover and focus behaviour and Escape are [accessibility: *Tooltips and toggletips*](../../code/accessibility.md#tooltips-and-toggletips).
