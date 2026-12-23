@@ -265,7 +265,7 @@ export function roundLines(label, { legs }, { commit, date, top = 5, unchecked =
     const gaps = {};
     for (const x of m.filter((y) => isSameApartFromGaps(y))) {
       for (const u of x.unsaid || []) gaps[u.kind] = (gaps[u.kind] || 0) + 1;
-      // (and the rows of a kind the list sets aside itself, text-width-rounded)
+      // (and the rows of a kind the list sets aside itself)
       for (const k of x.kinds || []) if (k && k !== 'generator-unsaid' && Object.hasOwn(NAMED_GAPS, k)) gaps[k] = (gaps[k] || 0) + 1;
     }
     return [{ commit, date, library: label, leg, same: m.filter(isSame).length, strictly: tagged ? m.filter(isStrict).length : null, apartFromGaps: tagged ? m.filter((y) => isSameApartFromGaps(y)).length : null, ...(tagged && { gapsByKind: gaps }), setAside: m.filter(isSameApartFromLibrary).length, setAsideRows: aside, sameSet: named(isSame), setAsideSet: named(isSameApartFromLibrary), measured: fresh.length, stale: m.length - fresh.length, of: Object.keys(cs).length, definition: DEFINITION_VERSION,

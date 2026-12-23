@@ -2648,7 +2648,7 @@ registerHooks({ resolve: (s, c, next) => (/\\/eval\\.mjs$/.test(c.parentURL || '
 // gaps counts a component whose only differing rows are generator-unsaid, its gap list of NAMED_GAPS' kinds, and no guess;
 // strict is unchanged beside it, and any other row, a row left to code or a guess keeps it out of both
 { const { isSameApartFromGaps, NAMED_GAPS, roundLines } = await import('./eval.mjs');
-  // (kinds of the gap list allowed as a test would allow them: none is proven today; the one kind proven is a row's, text-width-rounded)
+  // (kinds of the gap list allowed as a test would allow them: none is proven today, of the gap list or of the rows)
   const proven = { 'unread-library': 'x', 'no-default': 'x', element: 'x' };
   const gap = { rows: [{ at: 'icon.width', library: 24, drawn: null }], kinds: ['generator-unsaid'], assisted: {}, combinations: 2, unsaid: [{ at: 'icon', kind: 'unread-library' }] };
   const listOnly = { rows: [], assisted: {}, combinations: 2, unsaid: [{ at: 'props.label', kind: 'no-default' }, { at: 'root', kind: 'element' }] };
@@ -2677,8 +2677,9 @@ registerHooks({ resolve: (s, c, next) => (/\\/eval\\.mjs$/.test(c.parentURL || '
       && !textWidthRounded(box('column', [{}]), row(331, 331.18), [box('column', [{ width: 120, autoResize: 'none' }])]) && !textWidthRounded(box('column', [{}]), row(331, 331.18), [filled('fill', 'row', true)])
       && !textWidthRounded(box('column', [{}]), row(331, 331.18), [box('row', [{}, {}])]) && !tw([], row(331, 331.18)));
     const rounded = { rows: [row(331, 331.18)], kinds: ['text-width-rounded'], assisted: {}, combinations: 2, unsaid: [] };
-    ok('text-width-rounded: proven by its figma fact and probe, a component held back by such rooms alone is the same apart from named gaps, never strictly',
-      Object.hasOwn(NAMED_GAPS, 'text-width-rounded') && isSameApartFromGaps(rounded) && !isStrict(rounded) && !isSameApartFromGaps({ ...rounded, kinds: ['raw-against-token'] }) && !isSameApartFromGaps(rounded, {}), NAMED_GAPS); }
+    // (2026-12-24: the condition reads no text's width, so a gap 4 px off in a row of five texts is this kind too)
+    ok('text-width-rounded: a described kind that counts as a difference: a box held back by such rooms alone is neither the same apart from named gaps nor strictly the same',
+      !isSameApartFromGaps(rounded) && !isStrict(rounded) && isSameApartFromGaps(rounded, { 'text-width-rounded': 'x' }) && textWidthRounded(box('row', [{}, {}, {}, {}, {}]), row(200, 204)) && !Object.keys(NAMED_GAPS).length, NAMED_GAPS); }
   // (a part scaled with a box that auto-width texts alone make as wide: the same rounding, through the part's share)
   { const { scaledTextWidthRounded: sw } = await import('./eval.mjs');
     const at = (kids = [{ kind: 'text', parent: 'p', width: 'hug', autoResize: 'width_and_height' }], p = {}, s = {}) => new Map([
