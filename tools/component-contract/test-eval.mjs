@@ -3294,6 +3294,7 @@ ok('--check: only a strict count absent from accepted.json is spared; a `left` o
     const sb = path.join(root, 'sb'); fs.mkdirSync(sb); fs.writeFileSync(path.join(sb, '.parity-tag'), 'v1\n');
     const index = (entries) => fs.writeFileSync(path.join(sb, 'index.json'), JSON.stringify({ v: 5, entries: Object.fromEntries(entries.map(([id, title]) => [id, { type: 'story', id, title }])) }));
     fs.mkdirSync(path.join(ph, 'parity'), { recursive: true }); fs.writeFileSync(path.join(ph, 'parity', 'mappings.json'), '{}');
+    fs.writeFileSync(path.join(ph, 'snapshot', 'tokens.json'), JSON.stringify({ _meta: {} })); // (a project with none is refused before its index is read)
     doc({ libraries: { KEYA: { code: { repo: root, components: 'src', parity: { host: { kind: 'storybook', dir: '../../sb', tag: 'v1' }, tiers: ['Light'], mappings: { components: { json: 'parity/mappings.json' } } } } } } });
     const run = async () => { said.length = 0; console.log = (l) => said.push(l); await readSelf(at, 'acme', ['badge', 'panel', 'note', 'card'], false, { browser: true }); console.log = log; return said; };
     // (judged before a browser is opened: with no Chrome to start, the verdict is still the index's; a loaded machine
