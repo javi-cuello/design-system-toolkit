@@ -53,7 +53,7 @@ An accordion stacks headed sections whose content the person opens and closes in
 - A section with no content for this user → remove it, or open to `No invoices yet` (GOV.UK). Note this differs from a filter option at zero, which design-standard rule 5 keeps visible and disabled.
 
 **Accessibility**
-- [required] 4.1.2 Name, Role, Value: each header button exposes `aria-expanded`; the [APG](https://www.w3.org/WAI/ARIA/apg/patterns/accordion/) requires it: "The button element is the only element inside the heading element".
+- [required] 4.1.2 Name, Role, Value: each header button exposes `aria-expanded`; the [APG](https://www.w3.org/WAI/ARIA/apg/patterns/accordion/): "If the panel is not visible, aria-expanded is set to false".
 - [required] 1.3.1 Info and Relationships and 2.4.6 Headings and Labels: headers are real headings at the right level; markup is code-standard rule 1.
 - [required] 2.1.1 Keyboard: Enter and Space toggle; every header is in the Tab sequence (W3C).
 - [weak] The [APG](https://www.w3.org/WAI/ARIA/apg/patterns/accordion/) makes `role="region"` on panels optional ("Optionally, each element that serves as a container for panel content has role region"), and advises against it when more than about six can be open at once, to avoid landmark proliferation.

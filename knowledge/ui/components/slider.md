@@ -35,7 +35,7 @@ A slider sets a number in a range by moving a thumb along a track: a volume, a z
 - [weak] Pair the slider with a number input that shows and accepts the value ([Carbon](https://carbondesignsystem.com/components/slider/usage/)); a range slider has two.
 - [weak] Show the minimum, maximum and unit; the current value is always visible, not only while dragging.
 - [required] Clicking the track moves the thumb there, so dragging is never the only way ([WCAG 2.5.7 Understanding](https://www.w3.org/WAI/WCAG22/Understanding/dragging-movements.html)).
-- [moderate] Arrow keys step by one; Page Up and Down take a larger step ([APG slider](https://www.w3.org/WAI/ARIA/apg/patterns/slider/), optional there), and Carbon adds Shift with an arrow for ten steps ([Carbon slider](https://carbondesignsystem.com/components/slider/usage/)); Home and End jump to the limits.
+- [moderate] Arrow keys step by one; Page Up and Down take a larger step ([APG slider](https://www.w3.org/WAI/ARIA/apg/patterns/slider/), optional there), and Carbon adds Shift with an arrow for `(max - min) / stepMultiplier`, a quarter of the range by default ([Carbon Slider source](https://github.com/carbon-design-system/carbon/blob/main/packages/react/src/components/Slider/Slider.tsx)); Home and End jump to the limits.
 - [weak] A slider that filters waits for release before it re-queries, so the list does not jump at every step.
 
 **Cases**
