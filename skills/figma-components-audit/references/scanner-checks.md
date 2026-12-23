@@ -64,7 +64,7 @@ In reports, label GRID findings "grid row-gap" and "grid column-gap". Tell the m
 | `instance.mainComponent` | Throws under dynamic-page access. Use `getMainComponentAsync()`. |
 | A finding on *every* component | Almost certainly a broken check or a house pattern. Investigate before reporting. |
 | An instance's annotations as its main component's | Figma keeps a note on the layer it was written on (checked 2026-11-10, and again 2026-11-30: five instances of an annotated part reported none). The copied-note check still skips an instance's note its main component holds (§3.11). |
-| Indexing `fills`, `strokes` or `effects` | On a text node with per-character styling it is `figma.mixed`. Indexing it **throws mid-walk and loses every finding already collected**: silent under-reporting, no error surfaced. Check `Array.isArray` first, always. |
+| Indexing `fills`, `strokes` or `effects` | On a text node with per-character styling it is `figma.mixed`. Indexing it **throws mid-walk and loses every finding already collected**: silent under-reporting, no error surfaced. Check `Array.isArray` first, always, and read a text's parts from `getStyledTextSegments` (`runsOf` in `audit.js`). |
 | A property no layer references means unused | Variant axes are resolved at the set level, so **no layer ever references one**. Slot properties fail the same way, being filled by presence in the tree. Filter out both `VARIANT` and `SLOT` (§3.10c). |
 | Treating `BOOLEAN_OPERATION` as a `GROUP` | It reports as its own type and is legitimate inside icons. Never widen a GROUP check to "any non-frame container". |
 | `layoutSizingVertical` alone | Meaningless without an auto-layout parent. Read `textAutoResize` too, or every text node in a plain frame is flagged. |
@@ -367,6 +367,7 @@ A text of mixed sizes is read by its smallest run, and disabled variants are exe
 
 - **Thresholds**: the target level's `textContrast`, or `largeTextContrast` for large text (24px, or 18.66px at weight 700). They are 4.5:1 and 3:1 at AA, 7:1 and 4.5:1 at AAA. Without them the check does not run.
 - **Alpha**: the text's alpha is blended over the surface.
+- **A text in parts**: each part is judged by its own colour, size and weight, and the text by its worst part.
 - **Exempt**: disabled variants.
 - **Opacity 0**: a layer at opacity 0 and its children are skipped. The exception is an opacity bound to a variable that is not 0 in every mode, which another mode may show. That test runs live only, so a headless run judges every bound 0.
 

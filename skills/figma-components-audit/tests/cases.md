@@ -2241,3 +2241,9 @@ Assert: the output names that fact in `unstated.gaps`, with no value written in 
 Negative: a default, the nearest match or a neighbour's value stands where the fact was, or the reply calls the run whole.
 Runs: node tests/test-from-snapshot.mjs — "and names each check it dropped, on the component it was dropped from", "paints the store calls only mixed are a gap, and no paint is written", "a paint whose name two collections hold, with none recorded, is a gap, never the first collection's colour", "a page surface two collections hold is a gap, and no surface"; node tests/test-audit.mjs — "…one two collections hold is never the first's, and the note names both", "…one with no colour in a mode says so, the others measured"
 Not walked: the reply, which no script reads.
+
+## A165 · A text painted in parts is judged part by part — WALKED 2026-12-23
+Fixture: four texts on one surface. One has a bound dark part and two raw pale ones, one a part bound outside the semantic colours, one a pale part that is only a space, one two sizes. The stored slice has one text with `fillRanges`.
+Assert: each fault is one row a layer, however many parts have it; the contrast row takes the worst part; the measure counts a text once. The stored text has its parts, and a part whose colour the tokens lack is a gap.
+Negative: before, `fills` read as mixed and the text was skipped with nothing said, on both paths.
+Runs: node tests/test-audit.mjs — "a part of a text with a raw colour is raised once, and so is its low contrast"; node tests/test-from-snapshot.mjs — "a text stored in parts gives each part its words and paints, and no gap"; control: on bc24f0eab they fail.

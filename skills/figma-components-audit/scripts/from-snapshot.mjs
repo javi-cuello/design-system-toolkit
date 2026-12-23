@@ -207,6 +207,8 @@ export function factsFromSnapshot({ pages: names = [], specs = [], tokens = {}, 
       const x = entryOf(bv.opacity.id), { why } = x; if (o.opacity === 0 && why && !(x.held && allZero(x))) gap(at, 'opacity', why);
     }
     o.fills = paints(n.fills, n, bv, 'fills', here, at);
+    // a text painted in parts: each part's words and paints, as the scanner reads Figma's own segments
+    if (n.fillRanges) o.fillRuns = n.fillRanges.map((r) => { const own = {}; return { characters: String(n.text ?? '').slice(r.start, r.end), fills: paints(r.fills, n, own, 'fills', here, at), boundVariables: own }; });
     o.strokes = paints(n.strokes, n, bv, 'strokes', here, at);
     if (n.strokes) {
       const sides = n.strokeSides || [1, 1, 1, 1];
@@ -240,6 +242,7 @@ export function factsFromSnapshot({ pages: names = [], specs = [], tokens = {}, 
         if (typeof n.fontSize === 'number') o.fontSize = n.fontSize;
         if (n.fontFamily) o.fontName = { family: n.fontFamily, style: n.fontStyle };
       }
+      if (typeof o.fontSize !== 'number') gap(at, 'font size', 'the store holds no size for the text, nor for a text style it names');
       o.textAutoResize = n.textAutoResize; o.textAlignHorizontal = n.textAlign;
       if (n.truncate) o.textTruncation = n.truncate;
       if (n.maxLines) o.maxLines = n.maxLines;

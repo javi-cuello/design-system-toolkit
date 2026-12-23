@@ -6366,6 +6366,18 @@ async function checkFacts(facts, T, SCALES, TARGETS, resolveVar, file) {
   // A variant's name as its prop values: the toolkit's one reader (tools/shared/names.js), a copy
   // for the same reason, held to it by tools/shared/test-names.mjs.
   const variantValues = (name) => Object.fromEntries(String(name ?? '').split(/,\s*/).filter((p) => p.includes('=')).map((p) => { const i = p.indexOf('='); return [p.slice(0, i).trim(), p.slice(i + 1).trim()]; }));
+  // A text painted or sized in parts, as one layer-like object a part: Figma answers `figma.mixed` for what its parts
+  // do not share, and a stored text brings them as `fillRuns`. Any other layer is its own one part. A part of spaces
+  // alone draws nothing. The caller keeps the layer itself for its path, name and node.
+  const runsOf=n=>{
+    if(n.type!=="TEXT") return [n];
+    let segs=Array.isArray(n.fillRuns)?n.fillRuns:null;
+    if(!segs&&["fills","fontSize","fontWeight"].some(k=>typeof n[k]==="symbol")&&typeof n.getStyledTextSegments==="function")
+      segs=n.getStyledTextSegments(["fills","fontSize","fontWeight"]);
+    if(!segs) return [n];
+    return segs.filter(s=>String(s.characters).trim()).map(s=>{
+      const bound=s.boundVariables?s.boundVariables.fills:s.fills.map(p=>p.boundVariables&&p.boundVariables.color);
+      return {type:"TEXT",name:n.name,fills:s.fills,fontSize:def(s.fontSize,n.fontSize),fontWeight:def(s.fontWeight,n.fontWeight),boundVariables:bound&&bound.some(Boolean)?{fills:bound}:{}}; }); };
   const solid=n=>Array.isArray(n.fills)?n.fills.filter(f=>f.visible!==false&&f.type==="SOLID").pop()||null:null;
   // ---- Colour in every mode, for the WCAG checks below (figma-standard rules 32, 39). A bound paint is its variable's
   // colour in each mode, as resolveVar answers it (`colours`, aliases followed by mode NAME, scripts/probes.js
@@ -6639,20 +6651,21 @@ async function checkFacts(facts, T, SCALES, TARGETS, resolveVar, file) {
           }
           for(const k of ["topLeftRadius","topRightRadius","bottomLeftRadius","bottomRightRadius"])
             if(k in n&&typeof n[k]==="number"&&n[k]!==0&&!b(n,k)) F.push({sev:"error",rule:"tokens",key:"tokens|"+k+"|"+at,text:n.name+" has a raw "+SAY[k]+" of "+n[k]+onScale(n[k],RADIUS,"radius")+", "+RAW.radius,advice:bindTo(SAY[k],n[k],RADIUS,"radius")});
-          if(Array.isArray(n.fills)&&n.fills.some(f=>f.visible!==false&&f.type==="SOLID")){
-            const fb=b(n,"fills");
-            if(!fb) F.push({sev:"error",rule:"tokens",key:"tokens|fill|"+at,text:n.name+" has a raw fill colour, "+RAW.colour,advice:bindColour("fill",n.fills.filter(f=>f.visible!==false&&f.type==="SOLID").pop())});
-            else{const t=await resolveVar(Array.isArray(fb)?fb[0].id:fb.id);
+          const said=new Set(), once=f=>{ if(!said.has(f.key)){ said.add(f.key); F.push(f); } };   // one row a layer, however many of its parts have it
+          for(const part of runsOf(n)) if(Array.isArray(part.fills)&&part.fills.some(f=>f.visible!==false&&f.type==="SOLID")){
+            const fb=b(part,"fills");
+            if(!fb) once({sev:"error",rule:"tokens",key:"tokens|fill|"+at,text:n.name+" has a raw fill colour, "+RAW.colour,advice:bindColour("fill",part.fills.filter(f=>f.visible!==false&&f.type==="SOLID").pop())});
+            else{const t=await resolveVar([].concat(fb).find(Boolean).id);
               // `semantic` is a name or a list: a project can publish more than one
               // semantic collection (a brand layer can sit beside the base one).
-              if(COLL&&t&&!COLL.includes(t.collection)) F.push({sev:"warning",rule:"tokens",key:"tokens|fill-collection|"+at,text:n.name+" takes its fill from "+t.collection+"/"+t.name+", outside "+COLL.join(" or ")+", so it skips the theme's colour roles and misses a change made there",
+              if(COLL&&t&&!COLL.includes(t.collection)) once({sev:"warning",rule:"tokens",key:"tokens|fill-collection|"+at,text:n.name+" takes its fill from "+t.collection+"/"+t.name+", outside "+COLL.join(" or ")+", so it skips the theme's colour roles and misses a change made there",
                 advice:"Rebind the fill to the matching colour in "+COLL.join(" or ")+"."});
               // The role SEGMENT is project vocabulary, and so is where it sits
               // in the path: one project writes Colour/Text/Neutral/strong, another
               // writes Text/Neutral/strong. A leading-slash test passes the first
               // and fails the second, which is why this matched a segment anywhere.
               if(TEXTROLE&&t&&n.type==="TEXT"&&!new RegExp("(^|/)"+TEXTROLE+"/").test(t.name))
-                F.push({sev:"warning",rule:"tokens",key:"tokens|text-role|"+at,text:n.name+" is text coloured with "+t.name+", not a "+TEXTROLE+" colour, so a change to text colours passes it by and nothing promises its contrast",
+                once({sev:"warning",rule:"tokens",key:"tokens|text-role|"+at,text:n.name+" is text coloured with "+t.name+", not a "+TEXTROLE+" colour, so a change to text colours passes it by and nothing promises its contrast",
                   advice:"Rebind it to the "+TEXTROLE+" colour for its emphasis."});
               // The other direction: a text-role colour on a shape. Only these
               // two are asserted — inferring icon or background roles from a
@@ -6750,8 +6763,8 @@ async function checkFacts(facts, T, SCALES, TARGETS, resolveVar, file) {
       // same component, in the mode the variant resolves to, INSIDE nested
       // instances too (a label usually lives in one). A text with no opaque
       // surface under it inside the component is not judged: its surface is
-      // wherever the consumer places it. A mixed size or fill is skipped. The
-      // minimums are the project's WCAG level's (textContrast, largeTextContrast,
+      // wherever the consumer places it. A text in parts is judged by its
+      // worst part (runsOf). The minimums are the project's WCAG level's (textContrast, largeTextContrast,
       // derived from a11yTarget); without them the check does not run.
       let hidden=new Set();
       const shade=(n,path,bg)=>{
@@ -6759,16 +6772,19 @@ async function checkFacts(facts, T, SCALES, TARGETS, resolveVar, file) {
         // An opacity bound to a variable may be 1 in another mode, so that layer is still judged,
         // unless the variable is 0 in every mode (`hidden`, resolved before the walk)
         if(n.type==="SLOT"||n.visible===false||(n.opacity===0&&(!b(n,"opacity")||hidden.has(n)))) return;
-        if(n.type==="TEXT"&&!curDisabled&&bg&&typeof n.fontSize==="number"&&TOK.textContrast&&TOK.largeTextContrast){
-          const f=solid(n);
-          if(f&&f.color){ const a=def(f.opacity,1)*(n.opacity===0&&b(n,"opacity")?1:def(n.opacity,1)); // a bound 0 is judged as shown
+        if(n.type==="TEXT"&&!curDisabled&&bg&&TOK.textContrast&&TOK.largeTextContrast){
+          // a text is one in the measure, and passes where its every part does
+          let judged=false, low=null;
+          for(const part of runsOf(n)){ const f=solid(part);
+            if(!f||!f.color||typeof part.fontSize!=="number") continue;
+            judged=true; const a=def(f.opacity,1)*(n.opacity===0&&b(n,"opacity")?1:def(n.opacity,1)); // a bound 0 is judged as shown
             const c={r:f.color.r*a+bg.r*(1-a), g:f.color.g*a+bg.g*(1-a), b:f.color.b*a+bg.b*(1-a)};
-            const large=n.fontSize>=24||(n.fontSize>=18.66&&typeof n.fontWeight==="number"&&n.fontWeight>=700);
+            const large=part.fontSize>=24||(part.fontSize>=18.66&&typeof part.fontWeight==="number"&&part.fontWeight>=700);
             const need=large?TOK.largeTextContrast:TOK.textContrast, got=contrastRatio(c,bg);
-            M.contrastTotal++;
-            if(got>=need) M.contrastPass++;
-            else{ const at=path||"/"; const e=(contrast[at]=contrast[at]||{name:n.name,need,min:got,variants:[],on:{v:curNode,n}}); e.min=Math.min(e.min,got); e.variants.push(curV); }
-          }
+            if(got<need&&(!low||got<low.got)) low={need,got}; }
+          if(judged) M.contrastTotal++;
+          if(judged&&!low) M.contrastPass++;
+          if(low){ const at=path||"/"; const e=(contrast[at]=contrast[at]||{name:n.name,need:low.need,min:low.got,variants:[],on:{v:curNode,n}}); e.min=Math.min(e.min,low.got); e.variants.push(curV); }
         }
         const own=solid(n), surface=own&&own.color&&def(own.opacity,1)===1&&def(n.opacity,1)===1&&n.type!=="TEXT"?own.color:bg;
         for(const c of n.children||[]) shade(c,path+"/"+c.name,surface);
@@ -7056,7 +7072,7 @@ async function checkFacts(facts, T, SCALES, TARGETS, resolveVar, file) {
           const at=path||"/";
           const op=op0*(n.opacity===0&&b(n,"opacity")?1:def(n.opacity,1)); // a bound 0 is judged as shown
           const pn=n.explicitVariableModes&&Object.keys(n.explicitVariableModes).length?Object.assign({},pins,n.explicitVariableModes):pins;
-          if(n.type==="TEXT"){ const f=fade(await paintModes(n,"fills",pn),op); if(f&&typeof n.fontSize==="number") into.push({kind:"text",at,n,name:n.name,fg:[f],bg,large:n.fontSize>=24||(n.fontSize>=18.66&&typeof n.fontWeight==="number"&&n.fontWeight>=700)}); return; }
+          if(n.type==="TEXT"){ for(const [i,part] of runsOf(n).entries()){ const f=fade(await paintModes(part,"fills",pn),op); if(f&&typeof part.fontSize==="number") into.push({kind:"text",at,part:i,n,name:n.name,fg:[f],bg,large:part.fontSize>=24||(part.fontSize>=18.66&&typeof part.fontWeight==="number"&&part.fontWeight>=700)}); } return; }
           const ring=myRings.get(at);
           // a ring drawn past its parent's bounds sits on what is outside the parent, not on the parent's own fill
           const num=x=>typeof x==="number";
@@ -7090,11 +7106,11 @@ async function checkFacts(facts, T, SCALES, TARGETS, resolveVar, file) {
         for(const s of subjects.filter(s=>s.bg&&s.kind!=="text")){ const w=judge(s,s.bg); if(!w) continue;
           const bag=s.kind==="ring"?ringLow:nonText; const e=(bag[s.at]=bag[s.at]||{name:s.name,kind:s.kind,need:w.need,min:w.got,modes:new Set(),variants:[],on:{v,n:s.n}}); e.min=Math.min(e.min,w.got); if(w.mode) e.modes.add(w.mode); e.variants.push(v.name); }
         if(late.length){
-          if(!SURFACES.length) unsurfaced+=late.filter(s=>!(s.kind==="text"&&privateSet)).length;
-          else for(const S of SURFACES){ const over_=[]; await walkA(v,"",S.colours,{},over_); const again=new Map(over_.map(x=>[x.kind+x.at,x]));
-            for(const s of late){ if(s.kind==="text"&&privateSet) continue; const s2=again.get(s.kind+s.at); if(!s2||!s2.bg) continue; const w=judge(s2,s2.bg); if(!w) continue;
+          if(!SURFACES.length) unsurfaced+=late.filter(s=>!(s.kind==="text"&&(privateSet||s.part))).length;
+          else for(const S of SURFACES){ const over_=[]; await walkA(v,"",S.colours,{},over_); const again=new Map(over_.map(x=>[x.kind+def(x.part,"")+x.at,x]));
+            for(const s of late){ if(s.kind==="text"&&privateSet) continue; const s2=again.get(s.kind+def(s.part,"")+s.at); if(!s2||!s2.bg) continue; const w=judge(s2,s2.bg); if(!w) continue;
               const bag=s.kind==="ring"?ringLow:onPage, k=s.at;
-              const e=(bag[k]=bag[k]||{name:s.name,kind:s.kind,need:w.need,min:w.got,modes:new Set(),surfaces:new Set(),variants:[],on:{v,n:s.n}}); e.min=Math.min(e.min,w.got); if(w.mode) e.modes.add(w.mode); (e.surfaces=e.surfaces||new Set()).add(S.name); e.variants.push(v.name); } }
+              const e=(bag[k]=bag[k]||{name:s.name,kind:s.kind,need:w.need,min:w.got,modes:new Set(),surfaces:new Set(),variants:[],on:{v,n:s.n}}); e.min=Math.min(e.min,w.got); if(w.mode) e.modes.add(w.mode); (e.surfaces=e.surfaces||new Set()).add(S.name); if(!s.part||!e.variants.includes(v.name)) e.variants.push(v.name); } }
         }
         if(TOK.focusWidth&&myRings.size){ const thin=Math.min(...[...myRings.values()].map(r=>r.width)); if(thin<TOK.focusWidth) ringThin.push({v:v.name,w:thin}); }
       }
@@ -7723,7 +7739,9 @@ const inScope=s=>!TARGETS.length||TARGETS.includes(s.name);
 // the colour variables bound and whether any paint is raw
 const rawPaint=n=>["fills","strokes"].some(k=>Array.isArray(n[k])&&n[k].some((p,i)=>p.type==="SOLID"&&p.visible!==false&&!(n.boundVariables&&n.boundVariables[k]&&[].concat(n.boundVariables[k])[i])));
 let anyRaw=false;
-const visit=n=>{ for(const k of ["fills","strokes"]){ const bv=n.boundVariables&&n.boundVariables[k]; for(const a of [].concat(bv||[])) if(a&&a.id) usedIds.add(a.id); }
+const visit=n=>{ if(n.type==="TEXT"&&typeof n.fills==="symbol") for(const s of n.getStyledTextSegments(["fills"])) for(const p of s.fills){
+    const a=p.boundVariables&&p.boundVariables.color; if(a&&a.id) usedIds.add(a.id); else if(p.type==="SOLID"&&p.visible!==false) anyRaw=true; }
+  for(const k of ["fills","strokes"]){ const bv=n.boundVariables&&n.boundVariables[k]; for(const a of [].concat(bv||[])) if(a&&a.id) usedIds.add(a.id); }
   if(!anyRaw&&rawPaint(n)) anyRaw=true;
   if(n.type!=="INSTANCE"&&n.type!=="SLOT"&&"children" in n) for(const c of n.children) visit(c); };
 for(const p of pages) for(const s of p.sets.filter(inScope)) visit(s);

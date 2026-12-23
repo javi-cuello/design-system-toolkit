@@ -56,6 +56,17 @@ expect("and names each check it dropped, on the component it was dropped from", 
 { const fx = fresh(), v = fx.specs[0].variants[0]; v.fills = "mixed";
   const f = factsFromSnapshot(input(fx));
   expect("paints the store calls only mixed are a gap, and no paint is written", [setOf(f.facts, "Button").children[0].fills, f.unstated.gaps.map((g) => g.kind)], [undefined, ["fill colour"]]); }
+// a text painted in parts, as the store records it since its 0.131.0: every part is read
+{ const read = async (second, extra) => { const fx = fresh(), v = fx.specs[0].variants[0], bg = "Colour/Bg/default";
+    v.fills = [bg]; v.children.push({ name: "Count", type: "TEXT", w: 40, h: 20, x: 0, y: 0, text: "12 of 40", textStyle: "literal", fontSize: 14, fontFamily: "Inter", fontStyle: "Regular",
+      fillRanges: [{ start: 0, end: 2, fills: ["#000000"] }, { start: 2, end: 8, fills: [second] }], ...extra });
+    const f = factsFromSnapshot(input(fx)), n = setOf(f.facts, "Button").children[0].children.at(-1), out = await stored(fx);
+    return { runs: (n.fillRuns || []).map((x) => [x.characters, x.fills.length, !!x.boundVariables.fills]), gaps: f.unstated.gaps.map((g) => g.kind + " " + g.at.split(" | ").pop()), keys: keys(out).filter((k) => /Count/.test(k)) }; };
+  const pale = await read("#ffffff");
+  expect("a text stored in parts gives each part its words and paints, and no gap", [pale.runs, pale.gaps], [[["12", 1, false], [" of 40", 1, false]], []]);
+  expect("…and a part no one can read is raised from the store", pale.keys.includes("Button | accessibility|contrast|/Count"), true);
+  expect("…a part whose colour the tokens do not hold is a gap at that text", (await read("No/such")).gaps, ["fill colour /Count"]);
+  expect("a text whose size the store does not say is a gap", (await read("#ffffff", { fontSize: undefined })).gaps, ["font size /Count"]); }
 
 // a name two collections hold is the one the layer records, and with none recorded it is neither
 { const fx = fresh(), v = fx.specs[0].variants[0], at = "Button | " + v.name + " | /", bg = "Colour/Bg/default", C = fx.tokens.collections;

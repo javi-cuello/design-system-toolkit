@@ -550,6 +550,28 @@ expect("a layer that is the same in every variant still fires when some forget i
   expect("and one that shows in some mode keeps its text judged",
     keyed(await run(fz), "Chip", /^accessibility\|contrast\|/).length, 1);
 }
+// ---- A text painted in parts is judged part by part ----------------------
+{
+  const MIXED = Symbol("mixed"), seg = (characters, fill, extra) => Object.assign({ characters, start: 0, end: characters.length, fontSize: 14, fontWeight: 400, fills: fill }, extra);
+  const own = (fill, id) => [Object.assign({}, fill[0], { boundVariables: { color: { type: "VARIABLE_ALIAS", id } } })];
+  const parts = (name, segs, extra) => leaf("TEXT", name, Object.assign({ fills: MIXED, fontSize: 14, fontWeight: 400, textStyleId: "S:0", getStyledTextSegments: () => segs }, extra));
+  const on = (r, layer) => keyed(r, "Chip", /^(accessibility\|contrast|tokens\|(fill|fill-collection|text-role))\|/).filter((x) => x.includes(layer)).map((x) => x.replace(/^Chip \| /, ""));
+  const fx = fresh(), v = find(fx, "Chip").children[0], INK = paint(0.1, 0.1, 0.1), PALE = paint(0.8, 0.8, 0.8);
+  fx.vars.good = { name: "Text/strong", collection: "Semantic" }; fx.vars.stray = { name: "Grey/200", collection: "Primitive" };
+  v.children.push(parts("Count", [seg("12", own(INK, "good")), seg(" of ", PALE), seg("40", PALE)]),
+    parts("Total", [seg("12", own(INK, "good")), seg(" of 40", own(INK, "stray"))]),
+    parts("Fine", [seg("12", own(INK, "good")), seg(" ", PALE), seg("40", own(INK, "good"))]),
+    parts("Sizes", [seg("Big", own(PALE, "good"), { fontSize: 14 })], { fills: own(PALE, "good"), boundVariables: { fills: [{ type: "VARIABLE_ALIAS", id: "good" }] }, fontSize: MIXED }));
+  const before = await run(Object.assign(fresh(), {})), r = await run(fx, { tokens: Object.assign({ textRole: "Text" }, fx.settings.tokens) });
+  expect("a part of a text with a raw colour is raised once, and so is its low contrast", on(r, "Count"),
+    ["error tokens | Count has a raw fill colour, so it ignores the theme's modes and every colour change made in the library",
+     'error accessibility | Text "Count" has 1.3:1 contrast against its surface, below the 4.5:1 minimum, so many people cannot read it, in 1 variant']);
+  expect("…a part bound outside the semantic colours is raised, its bound neighbour hiding nothing", on(r, "Total").map((x) => x.split(",")[0]),
+    ["warning tokens | Total takes its fill from Primitive/Grey/200", "warning tokens | Total is text coloured with Grey/200"]);
+  expect("…a part that draws only a space is not judged", on(r, "Fine"), []);
+  expect("…a text of mixed sizes with one fill is judged at each size", on(r, "Sizes").length, 1);
+  expect("…and each text counts once in the measure, however many parts it has", [r.measures.contrastTotal - before.measures.contrastTotal, r.measures.contrastPass - before.measures.contrastPass], [4, 2]);
+}
 // ---- The WCAG checks measured in every mode (figma-standard rules 32, 39, 61, 62) --
 {
   const rgb = (r, g, b, a = 1) => ({ r, g, b, a });
