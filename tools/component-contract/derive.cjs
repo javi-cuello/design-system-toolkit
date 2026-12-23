@@ -44,7 +44,7 @@ const { variantValues: valuesOf } = require('../shared/names.js');
 
 const KIND = { TEXT: 'text', INSTANCE: 'instance', SLOT: 'slot', FRAME: 'container', GROUP: 'container', COMPONENT: 'container', COMPONENT_SET: 'container', SECTION: 'container' };
 // alignment and sizing words, from the one table every direction reads
-const { alignFromFigma, sizeFromFigma, typeFromFigma, faceWeight, spacingFromFigma, belowZero, cornersDrawn, CLEARED, UNCLIPPED, sameAsRead, unnamed: isUnnamed } = require('./rules.mjs');
+const { alignFromFigma, sizeFromFigma, typeFromFigma, faceWeight, familyValue = (f) => f, spacingFromFigma, belowZero, cornersDrawn, CLEARED, UNCLIPPED, sameAsRead, unnamed: isUnnamed } = require('./rules.mjs');
 // a long-running process (the snapshot router) reads this file fresh and keeps the rules.mjs it first loaded, which
 // clearing require.cache never reloads: one without these helpers derives as before them, never a throw (store.cjs
 // deletes a contract whose derive threw)
@@ -106,7 +106,7 @@ function faceOf(n) {
   const { weight, slant } = typeof n.fontStyle === 'string' ? faceWeight(n.fontStyle) : {}, lh = n.lineHeight == null ? undefined : String(n.lineHeight);
   const axes = axesBeside(n);
   // (a face whose name gives no weight, `Condensed`, weighs what Figma says beside its axes)
-  return { fontFamily: n.fontFamily, fontSize: n.fontSize, fontWeight: weight === undefined && axes ? n.fontWeight : weight, italic: slant ? true : undefined, fontStyle: undefined, lineHeight: lh === 'auto' ? 0 : lh === undefined || lh.endsWith('%') ? lh : +lh, variationSettings: axes || undefined };
+  return { fontFamily: familyValue(n.fontFamily), fontSize: n.fontSize, fontWeight: weight === undefined && axes ? n.fontWeight : weight, italic: slant ? true : undefined, fontStyle: undefined, lineHeight: lh === 'auto' ? 0 : lh === undefined || lh.endsWith('%') ? lh : +lh, variationSettings: axes || undefined };
 }
 function typeFields(n, b = {}) {
   return Object.fromEntries(Object.entries(faceOf(n)).map(([k, v]) => [k, b[k] ? (NUMBERS.includes(k) ? b[k] : { token: b[k] }) : v]).filter(([, v]) => v !== undefined));

@@ -41,7 +41,7 @@ import path from 'node:path';
 import { SCREEN_SETS, PROP_FIELD, resetOverridesOf, fontsUnder } from '../shared/overrides.mjs';
 import { partName, figmaWord, camel, sentence, variantDefaults, bareProp, keyMatches, hiddenFromPublishing, componentOfInstance, stacked as stackedCombos, booleanRoles, layerName, ownLayerId, slotLayerName, everyLayer } from './layers.mjs';
 import { WEIGHTS, parseColour } from '../parity/values.mjs';
-import { radialOf, ALIGN_DATA, SIZE_ROWS, centreOffset, heldOpacity, heldGlyph, bareGlyph, GLYPH_BOX, looksLikeValue, CLEARED, noPaintEither, belowZero, sameAsRead, inWordsOf, UNBLENDED } from './rules.mjs';
+import { radialOf, ALIGN_DATA, SIZE_ROWS, centreOffset, heldOpacity, heldGlyph, bareGlyph, GLYPH_BOX, looksLikeValue, CLEARED, noPaintEither, belowZero, sameAsRead, inWordsOf, UNBLENDED, FAMILY_KEYWORD, familyNamed } from './rules.mjs';
 export { inWordsOf };
 import { variantValues } from '../shared/names.js';
 import { turnedParts, ringOf, ringOver, runsUncarried, isDrawing } from './to-code.mjs';
@@ -4932,6 +4932,8 @@ const COLOUR_FUNCTION = ${COLOUR_FUNCTION};
 const clearedLook = ${clearedLook.toString()};
 const trackSizes = ${trackSizes.toString()};
 const faceFor = ${faceFor.toString()};
+const FAMILY_KEYWORD = ${FAMILY_KEYWORD};
+const familyNamed = ${familyNamed.toString()};
 const typeRead = ${typeRead.toString()};
 const blendLook = ${blendLook.toString()};
 const GAP_KINDS = ${JSON.stringify(GAP_KINDS)};
@@ -4963,19 +4965,19 @@ export const varNamer = (names = []) => { const known = new Set(names); return (
    style, lineHeight, italic, axes; one a token names as { token }), null where the words hold none; `fields`, read from an
    object; `bound`, each text field a token names, [field, token], its spacings among them. A family or a style name is
    a token only as { token }; a size, a weight, a line height or a spacing, whose values are numbers, by its plain name too.
-   Runs in Figma too (pluginCode), so it names nothing outside itself. Tested by test-to-figma.mjs. */
+   A family is the font's own name (rules.mjs familyNamed). Runs in Figma too (pluginCode), so it names nothing outside itself but that. Tested by test-to-figma.mjs. */
 export function typeRead(x, weights = null) {
   const t = x && x.typography, number = /^-?(\d+\.?\d*|\.\d+)(px|%)?$/, held = (v) => (v && typeof v === 'object' ? v : typeof v === 'string' && v !== 'auto' && !number.test(v) ? { token: v } : v);
   const pairs = (o) => Object.entries(o).filter(([, v]) => v && typeof v === 'object' && typeof v.token === 'string').map(([f, v]) => [f, v.token]);
   const spaced = pairs({ letterSpacing: held(x && x.letterSpacing), paragraphSpacing: held(x && x.paragraphSpacing), paragraphIndent: held(x && x.paragraphIndent) });
   if (t && typeof t === 'object') {
     const size = held(t.fontSize), weight = weights && typeof t.fontWeight === 'string' && weights[t.fontWeight] != null ? t.fontWeight : held(t.fontWeight), lineHeight = held(t.lineHeight);
-    return { key: JSON.stringify(t), style: null, own: true, fields: true, values: { family: t.fontFamily, size, weight, style: t.fontStyle, lineHeight, italic: t.italic === true, axes: t.variationSettings || null },
+    return { key: JSON.stringify(t), style: null, own: true, fields: true, values: { family: familyNamed(t.fontFamily), size, weight, style: t.fontStyle, lineHeight, italic: t.italic === true, axes: t.variationSettings || null },
       bound: [...pairs({ fontFamily: t.fontFamily, fontStyle: t.fontStyle, fontWeight: weight, fontSize: size, lineHeight }), ...spaced] };
   }
   if (typeof t !== 'string' || !t) return { key: null, style: null, own: false, fields: false, values: null, bound: spaced };
   const own = /^(literal|mixed)\b/.test(t), m = /^literal (\d+(?:\.\d+)?)\/(\d+(?:\.\d+)?) ([a-z]+)( italic)?(?: (.+))?$/.exec(t);
-  const values = m && m[5] && (!weights || weights[m[3]] != null) ? { family: m[5].startsWith('"') ? JSON.parse(m[5]) : m[5], size: +m[1], weight: m[3], lineHeight: +m[2], italic: !!m[4], axes: null } : null;
+  const values = m && m[5] && (!weights || weights[m[3]] != null) ? { family: familyNamed(m[5]), size: +m[1], weight: m[3], lineHeight: +m[2], italic: !!m[4], axes: null } : null;
   return { key: t, style: own ? null : t, own, fields: false, values, bound: spaced };
 }
 /* A family's face for a weight and slant, from the fonts Figma lists (listAvailableFontsAsync's { fontName }): the one whose

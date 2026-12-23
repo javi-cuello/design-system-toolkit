@@ -52,7 +52,7 @@ import { isComposed, partHome } from '../tokens/from-snapshot.mjs';
 // which parts a contract says turned on their own axes: its convention, read, never a value computed
 import { turnedParts } from './to-code.mjs';
 import PLATFORM from './platform-fields.json' with { type: 'json' };
-import { CLEARED, UNCLIPPED, UNBLENDED, faceWeight, PARAGRAPH_SPACING } from './rules.mjs';
+import { CLEARED, UNCLIPPED, UNBLENDED, faceWeight, familyNamed, PARAGRAPH_SPACING } from './rules.mjs';
 
 const require = createRequire(import.meta.url);
 const { pause } = require('../shared/figma-rest.cjs');
@@ -1369,11 +1369,11 @@ const FACE_AS = Object.fromEntries(TEXT_BINDABLE.filter((k) => /^font|^lineHeigh
 function typeOurs(v) {
   if (v && typeof v === 'object') {
     const lh = worded(v.lineHeight), percent = typeof lh === 'string' && lh.endsWith('%');
-    return { size: num(v.fontSize), lineHeight: !percent ? lh : typeof v.fontSize === 'number' ? r2(parseFloat(lh) * v.fontSize / 100) : UNSIZED, weight: num(v.fontWeight), italic: !!v.italic, family: worded(v.fontFamily), ...(v.fontStyle && { style: worded(v.fontStyle) }) };
+    return { size: num(v.fontSize), lineHeight: !percent ? lh : typeof v.fontSize === 'number' ? r2(parseFloat(lh) * v.fontSize / 100) : UNSIZED, weight: num(v.fontWeight), italic: !!v.italic, family: familyNamed(worded(v.fontFamily)), ...(v.fontStyle && { style: worded(v.fontStyle) }) };
   }
   const m = /^literal (\d+(?:\.\d+)?)\/(\d+(?:\.\d+)?) ([a-z]+)( italic)?(?: (.+))?$/.exec(String(v));
   if (!m) return v;
-  return { size: +m[1], lineHeight: +m[2], weight: WEIGHTS[m[3]] ?? m[3], italic: !!m[4], family: m[5] ? m[5].replace(/^"(.*)"$/, '$1') : undefined };
+  return { size: +m[1], lineHeight: +m[2], weight: WEIGHTS[m[3]] ?? m[3], italic: !!m[4], family: familyNamed(m[5]) };
 }
 // the contract's own fields an instance can say it clears (derive)
 const CLEARS = ['border', 'fillStyle', 'background', 'shadow', 'blend', 'targetAspectRatio', 'layoutGrids', 'overflowDirection', 'reactions'];

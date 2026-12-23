@@ -192,6 +192,7 @@ const { compact, resolve } = require('../snapshot/spec.cjs');
   // covers oracle: bound-effect shadow-spread
   assert.deepEqual(restWalk(ring, ctx, 1, parent, 0).effects, ['DROP_SHADOW:spread'], 'a bound spread a colour re-bind stored as 0 is a spread, as the walk tags it');
   assert.equal(partOurs({ kind: 'container', visible: 'Show/Badge' }).visible, BOUND, 'the contract\'s variable name reads as bound');
+  assert.deepEqual([partOurs({ kind: 'text', typography: { fontFamily: '"Fantasy"', fontSize: 14 } }).typography.family, partOurs({ kind: 'text', typography: 'literal 14/20 regular "Fantasy"' }).typography.family], ['Fantasy', 'Fantasy'], 'a font called as a CSS keyword is Figma\'s own name for it, without its quotes');
   assert.ok(!('filled' in partOurs({ kind: 'slot', filled: true })), 'a slot\'s filled mark is derive\'s bookkeeping, no field Figma holds');
   assert.equal(restPart(frame, parent, ctx, {}).visible, undefined, 'none bound, none said');
 }

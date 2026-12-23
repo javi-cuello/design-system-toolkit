@@ -9,7 +9,7 @@
  * project serves no file of, or whose file says otherwise than the probed case, stays Auto, written `normal` and said
  * (to-markup unsaidOf). Tested by test-to-markup.mjs.
  */
-import { typeOfValue, typeValue } from './rules.mjs';
+import { familyNamed, typeOfValue, typeValue } from './rules.mjs';
 import { fontTables, sourceBytes, faceFits } from './served.mjs';
 
 /* A font file's Auto line as a share of the size, (hhea ascender − descender + lineGap) / unitsPerEm, from its tables
@@ -44,7 +44,7 @@ export function autoLines(faces) {
   const shareOf = (f) => { if (!shares.has(f)) { const bytes = sourceBytes(f, faces && faces.files); shares.set(f, bytes ? autoLineShare(Buffer.from(bytes)) : { why: 'not served' }); } return shares.get(f); };
   return (t) => {
     if (!t || !t.family) return null;
-    const family = t.family.replace(/^"(.*)"$/, '$1').toLowerCase(), cs = { 'font-weight': t.cssWeight, 'font-style': t.italic ? 'italic' : 'normal', 'font-stretch': 'normal' };
+    const family = familyNamed(t.family).toLowerCase(), cs = { 'font-weight': t.cssWeight, 'font-style': t.italic ? 'italic' : 'normal', 'font-stretch': 'normal' };
     const files = rules.filter((r) => r.family === family && faceFits(r, cs)).flatMap((r) => r.files);
     const got = files.map(shareOf).filter((x) => !x.skip);
     if (!got.length || got.some((x) => x.why) || new Set(got.map((x) => x.box / x.upm)).size > 1) return null;

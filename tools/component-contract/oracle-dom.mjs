@@ -39,7 +39,7 @@ import { chainsOf } from './part-chains.mjs';
 import { TOLERANCE } from './geometry.mjs';
 import { near } from '../parity/schema.mjs';
 import { ASKED, CURVES, heldBy, pageOnlyLines } from '../parity/page-only.mjs';
-import { CLEARED } from './rules.mjs';
+import { CLEARED, familyNamed } from './rules.mjs';
 import { partHome } from '../tokens/from-snapshot.mjs';
 import { WEIGHTS, parseColour, splitTop } from '../parity/values.mjs';
 import { srgbToOklab, oklabToLinearSrgb, linearToSrgb } from '../shared/colour.js';
@@ -420,7 +420,7 @@ export function expected(c, combo, { value, tokens }) {
         // (a field whose value can be words names its variable as { token }, derive.cjs textBindings; no string beside one is a variable)
         const t = Object.fromEntries(Object.entries(e.typography).map(([k, v]) => [k, v && typeof v === 'object' && v.token ? v.token : v]));
         const str = (v) => (typeof value(v, modes) === 'string' ? value(v, modes) : v), had = (k, v) => { if (v === undefined || v === null) skip(`typography ${k}`); else x[k] = v; };
-        if (t.fontFamily !== undefined) had('fontFamily', typeof e.typography.fontFamily === 'string' ? t.fontFamily : str(t.fontFamily));
+        if (t.fontFamily !== undefined) had('fontFamily', typeof e.typography.fontFamily === 'string' ? familyNamed(t.fontFamily) : str(t.fontFamily));
         if (t.fontWeight !== undefined) had('fontWeight', num(t.fontWeight) ?? weightOf(str(t.fontWeight)));
         if (t.lineHeight !== undefined) had('lineHeight', num(t.lineHeight));
         if (t.fontSize !== undefined) { if (typeof t.fontSize === 'string' && num(t.fontSize) === undefined && /\(/.test(t.fontSize)) x.facts = { ...x.facts, fontSize: t.fontSize }; else had('fontSize', num(t.fontSize)); }

@@ -37,6 +37,7 @@ import { readDrawSet, readHeldOut } from './panel.mjs';
 import { NS as DATA_NS } from './cloud-draw.mjs';
 import { isAlias } from './to-figma-tokens.mjs';
 import { isComposed } from '../tokens/from-snapshot.mjs';
+import { familyNamed, typeOfValue } from './rules.mjs';
 
 const req = createRequire(import.meta.url);
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -844,7 +845,12 @@ export function drawnShape(set, varNames = new Map()) {
 
 /* Every face of every family a drawing names: the stand-in loads them all, so a font is never what a shape differs by. */
 const FACES = Object.keys(req('../tokens/dtcg.js').WEIGHTS);
-export const familiesOf = (contract, tokenFile) => [...new Set([...[...JSON.stringify(contract).matchAll(/"literal [^ "]+ [^ "]+ ([^"]+)"/g)].map((x) => x[1].replace(/ italic$/i, '')), ...(tokenFile.textStyles || []).map((t) => (t.fontName || {}).family || t.fontFamily).filter(Boolean)])].sort();
+export function familiesOf(contract, tokenFile) {
+  const out = new Set((tokenFile.textStyles || []).map((t) => (t.fontName || {}).family || t.fontFamily).filter(Boolean));
+  // (a text's own type, its one string or its fields; a family a token names is that token's to load)
+  JSON.stringify(contract, (_, v) => { const f = typeof v === 'string' ? (typeOfValue(v) || {}).family : v && v.fontFamily; if (typeof f === 'string') out.add(familyNamed(f)); return v; });
+  return [...out].sort();
+}
 
 const Async = Object.getPrototypeOf(async () => {}).constructor;
 

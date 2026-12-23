@@ -68,6 +68,7 @@ const TOKENS = { collections: {
   // covers oracle: bound-text-fields
   ok('a bound family, line height and style name are read through their variables, a typed family as itself', JSON.stringify([faced({ fontFamily: { token: 'family/body' }, lineHeight: { token: 'lead' }, fontStyle: { token: 'style' } }), faced({ fontFamily: 'Arial', lineHeight: { token: 'lead' } })]) === JSON.stringify([['Inter', 18, 'Semi Bold'], ['Arial', 18, undefined]]), JSON.stringify([faced({ fontFamily: { token: 'family/body' }, lineHeight: { token: 'lead' }, fontStyle: { token: 'style' } }), faced({ fontFamily: 'Arial', lineHeight: { token: 'lead' } })]));
   ok('a plain family is the family\'s own name with nothing bound beside it, though a variable has its name', faced({ fontFamily: 'Arial' })[0] === 'Arial' && faced({ fontFamily: { token: 'Arial' } })[0] === 'Georgia', JSON.stringify(faced({ fontFamily: 'Arial' })));
+  ok('a font called as a CSS keyword is measured by its name, without the quotes the contract holds it in', faced({ fontFamily: '"Fantasy"' })[0] === 'Fantasy', JSON.stringify(faced({ fontFamily: '"Fantasy"' })));
   ok('a literal text style is read from its words', lit.size === 13 && lit.lineHeight === 18 && lit.weight === 500 && lit.family === 'Arial');
 }
 

@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { isDeepStrictEqual as is } from 'node:util';
 import { declarations } from './css.mjs';
-import { noPaintEither, CLEARED, alignFromFigma, alignToFigma, alignToCss, alignFromCss, sizeFromFigma, sizeToFigma, sizeFromCss, layoutFromCss, placeFromCss, autoResizeOf, growsDown, writtenNowrap, linesFromCss, styleFromCss, namedStyles, ALIGN_ROWS, pathsToCss, pathsFromCss, pathsOfBox, pathsToMask, pathsFromMask, radiiInBox, maskOfBox, maskScale, roundPaths, unroundPaths, blendToCss, blendFromCss, typeValue, typeOfValue, familyToCss, firstFamily, typeFromFigma, spacingToCss, spacingFromCss, spacingFromFigma, CASE_ROWS, DECORATION_ROWS, textToCss, textFromCss, sameAsRead, sameDecl, rawColour, lengthPx } from './rules.mjs';
+import { noPaintEither, CLEARED, alignFromFigma, alignToFigma, alignToCss, alignFromCss, sizeFromFigma, sizeToFigma, sizeFromCss, layoutFromCss, placeFromCss, autoResizeOf, growsDown, writtenNowrap, linesFromCss, styleFromCss, namedStyles, ALIGN_ROWS, pathsToCss, pathsFromCss, pathsOfBox, pathsToMask, pathsFromMask, radiiInBox, maskOfBox, maskScale, roundPaths, unroundPaths, blendToCss, blendFromCss, typeValue, typeOfValue, familyToCss, familyValue, familyNamed, firstFamily, typeFromFigma, spacingToCss, spacingFromCss, spacingFromFigma, CASE_ROWS, DECORATION_ROWS, textToCss, textFromCss, sameAsRead, sameDecl, rawColour, lengthPx } from './rules.mjs';
 import { tokenNames } from './to-code.mjs';
 import { fillCss, fillsFromCss, inWordsOf } from './rules.mjs';
 
@@ -425,6 +425,9 @@ ok('a size a variant takes back (unset, initial, revert) is no size of its own: 
   // covers to-code: font-family
   ok('a Figma family called as a CSS keyword is a font, quoted, never written as the generic',
     typeFromFigma({ fontSize: 14, lineHeight: '20', fontStyle: 'Regular', fontFamily: 'Fantasy' }) === 'literal 14/20 regular "Fantasy"' && familyToCss('"Fantasy"') === '"Fantasy"');
+  ok('a font\'s name as a contract holds it and back is that name, a keyword\'s quoted; a keyword code wrote bare stays itself',
+    ['Fantasy', 'Cursive', 'Math', 'System-UI', 'Brand Sans', 'Say "Hi"'].every((f) => familyNamed(familyValue(f)) === f && (f === 'System-UI' || firstFamily(familyToCss(familyValue(f))) === familyValue(f)))
+      && familyValue('Fantasy') === '"Fantasy"' && familyValue('Brand Sans') === 'Brand Sans' && familyNamed('fantasy') === 'fantasy' && familyNamed(undefined) === undefined);
   // covers to-code,from-code: case-upper case-lower case-title case-small-caps case-small-caps-forced
   ok('case and decoration read back as written', CASE_ROWS.every(([w]) => { const [p, v] = textToCss(CASE_ROWS, w); return textFromCss(CASE_ROWS, { [p]: v, 'text-transform': p === 'text-transform' ? v : 'none' }) === w; })
     && textFromCss(DECORATION_ROWS, { 'text-decoration-line': 'underline line-through' }) === 'underline' && textFromCss(CASE_ROWS, { 'text-transform': 'none', 'font-variant-caps': 'normal' }) === undefined);

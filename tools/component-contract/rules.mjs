@@ -444,21 +444,27 @@ export function typeFromFigma(n) {
   if (!lh) return null;
   const lineHeight = lh === 'auto' ? 0 : lh.endsWith('%') ? +((size * parseFloat(lh)) / 100).toFixed(2) : +lh;
   // (0 is the form's word for Auto, so a height recorded as 0 has none here: null, never Auto)
-  return Number.isFinite(lineHeight) && (lineHeight || lh === 'auto') ? typeValue({ size, lineHeight, weight: weightName(w), italic: slant, family: FAMILY_KEYWORD.test(n.fontFamily) ? JSON.stringify(n.fontFamily) : n.fontFamily }) : null;
+  return Number.isFinite(lineHeight) && (lineHeight || lh === 'auto') ? typeValue({ size, lineHeight, weight: weightName(w), italic: slant, family: familyValue(n.fontFamily) }) : null;
 }
 /* A family as CSS writes it: a keyword bare (CSS Fonts 4 §2.1.2's generic families, and the two system names browsers
    take as keywords), as quoted it names a font of that name; any other quoted. Back, the first family a computed or
    written font-family names, unquoted and unescaped, whatever a quoted one holds. */
-const FAMILY_KEYWORD = /^(serif|sans-serif|monospace|cursive|fantasy|math|system-ui|ui-serif|ui-sans-serif|ui-monospace|ui-rounded|-apple-system|blinkmacsystemfont)$/i;
+export const FAMILY_KEYWORD = /^(serif|sans-serif|monospace|cursive|fantasy|math|system-ui|ui-serif|ui-sans-serif|ui-monospace|ui-rounded|-apple-system|blinkmacsystemfont)$/i;
 // (a font called as a keyword keeps its quotes where the value read has them: Chrome quotes back only the seven serif,
 // sans-serif, monospace, cursive, fantasy, math and system-ui, so a quoted "ui-rounded" or "-apple-system" reads bare
 // and is written as that keyword; generic(…) is no keyword here, as Chrome refuses the declaration)
-export const familyToCss = (f) => (FAMILY_KEYWORD.test(f) || (/^".*"$/.test(f) && FAMILY_KEYWORD.test(f.slice(1, -1))) ? f : JSON.stringify(f));
+/* A font's own name as a contract holds a family (its one string's, or a typography's fontFamily): a name that is also a
+   keyword quoted, so that it is never read as the keyword, any other as it is; and back, the name a font is asked for by.
+   The one owner of both: derive.cjs writes with the first, every reader that asks for a font uses the second, which runs in
+   Figma too (to-figma pluginCode, beside FAMILY_KEYWORD). */
+export const familyValue = (name) => (FAMILY_KEYWORD.test(name) ? JSON.stringify(name) : name);
+export const familyNamed = (f) => (typeof f === 'string' && /^".*"$/.test(f) && FAMILY_KEYWORD.test(f.slice(1, -1)) ? f.slice(1, -1) : f);
+export const familyToCss = (f) => (FAMILY_KEYWORD.test(familyNamed(f)) ? f : JSON.stringify(f));
 export function firstFamily(v) {
   const s = word(v), m = /^"((?:\\.|[^"\\])*)"|^'((?:\\.|[^'\\])*)'|^((?:\\.|[^,\\])*)/.exec(s);
   const f = (m[1] ?? m[2] ?? m[3].trim()).replace(/\\(?:([0-9a-f]{1,6}) ?|(.))/gi, (_, hex, ch) => (hex ? String.fromCodePoint(parseInt(hex, 16) || 0xfffd) : ch));
   // (Chrome computes BlinkMacSystemFont as a quoted "system-ui", which is that keyword all the same)
-  return (m[1] ?? m[2]) !== undefined && FAMILY_KEYWORD.test(f) && !/^system-ui$/i.test(f) ? JSON.stringify(f) : f;
+  return (m[1] ?? m[2]) !== undefined && FAMILY_KEYWORD.test(f) && !/^system-ui$/i.test(f) ? familyValue(f) : f;
 }
 
 /* Letter spacing where no style gives it: px as a number, a share of the font size as `N%` (the snapshot's own), which
