@@ -31,6 +31,8 @@ try {
     ['module.exports = function f() {};', 'module.exports'],
     ["const s = 'export const no = 1';\n// export const no2 = 1\nconst t = `\nexport const no3 = 1;\n`;", ''],
   ]) ok(`the exports of ${JSON.stringify(src)}`, names(src) === want, names(src));
+  for (const [src, longer] of [['export const A = 1;', 'export const AB = 1;'], ['export function a() {}', 'export function ab() {}'], ['export const x = 1, A = 2;', 'export const x = 1, AB = 2;']])
+    ok(`what is written of ${src} is in it, and not in a longer name's`, [...exportsOf(src)].every(([, t]) => src.includes(t)) && !longer.includes([...exportsOf(src).values()].at(-1)));
   const odd = "a = 'x\\'y'; /* c */ b = `t ${f('q')} \\` u`; r = /['\"]e/.test(z); // end\n";
   ok('the code with its strings blank lines up with the code', code(odd, { blank: true }).length === code(odd).length && !/[xytuq]|e\//.test(code(odd, { blank: true }).replace(/test/, '')), code(odd, { blank: true }));
 

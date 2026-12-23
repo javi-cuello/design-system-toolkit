@@ -55,17 +55,18 @@ function parts(masked, from, to) {
 /* The names a module exports, each with the text that exports it. */
 export function exportsOf(src) {
   const text = code(src), m = code(src, { blank: true }), out = new Map();
-  const add = (name, from, to) => { if (!out.has(name)) out.set(name, text.slice(from, to).trim()); };
+  // (what each is written as, up to the mark that ends its name: a file that has `CLEARED` does not still hold `CLEAR`)
+  const add = (name, from, to) => { if (!out.has(name)) out.set(name, text.slice(from, to).trimStart()); };
   const clause = (open, close, nameOf) => { for (const p of parts(m, open + 1, close - 1)) { const n = nameOf(p.text); if (n) add(n, p.from - 1, p.to + 1); } };
   for (const e of m.matchAll(new RegExp(`(?<=^|[;}\\n])[ \\t]*export\\s+(?:(default)\\b|(?:async\\s+)?(?:function\\s*\\*?|class)\\s*(${W})|(?:const|let|var)\\s+|(\\{)|\\*\\s*as\\s+(${W}))`, 'g'))) {
     const end = e.index + e[0].length;
     if (e[1]) add('default', e.index, end);
-    else if (e[2] || e[4]) add(e[2] || e[4], e.index, end);
+    else if (e[2] || e[4]) add(e[2] || e[4], e.index, end + 1);
     else if (e[3]) clause(end - 1, past(m, end - 1), (t) => t.split(/\s+as\s+/).pop());
     else {
       for (let at = end; at < m.length;) {
         if ('{['.includes(m[at])) { const to = past(m, at); clause(at, to, (t) => t.replace(/^\.{3}/, '').split('=')[0].split(':').pop().trim()); at = to; }
-        else { const n = m.slice(at).match(new RegExp(`^${W}`)); if (!n) break; add(n[0], at === end ? e.index : at, at + n[0].length); at += n[0].length; }
+        else { const n = m.slice(at).match(new RegExp(`^${W}`)); if (!n) break; add(n[0], at === end ? e.index : at, at + n[0].length + 1); at += n[0].length; }
         // to the comma before the next name, or the statement's end: a ; or a line whose neighbours carry nothing over
         let more = false;
         for (; at < m.length; at++) {
