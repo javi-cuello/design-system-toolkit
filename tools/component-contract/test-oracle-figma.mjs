@@ -476,8 +476,12 @@ const contract = () => ({ contract: 1, component: 'Chip', props: { size: { type:
   {
     const set = structuredClone(setNode); set.children[0].children[0].characterStyleOverrides = [0, 1];
     const r = compareSpec('chip', set, storedFull(), ctx);
-    assert.equal(r.skipped['textStyle of mixed text'], 1);
-    assert.equal(r.checked, sp.checked - 1, 'a skipped field is not a checked one');
+    assert.equal(r.skipped['textStyle of mixed text'], undefined);
+    assert.equal(r.checked, sp.checked, 'its base style, which REST names, is held to the one the store names');
+    const said = (style, textStyle, typography) => { const one = structuredClone(set); for (const v of one.children) { v.children[0].characterStyleOverrides = [0, 1]; if (!style) delete v.children[0].styles.text; }
+      const st = storedFull(); for (const v of st.variants) v.children[0].textStyle = textStyle; const c = contract(); c.anatomy.label.typography = typography;
+      const a = compareSpec('chip', one, st, ctx), b = compareContract('chip', one, c, ctx); return [a.rows.some((x) => x.kind === 'spec:textStyle'), !!a.skipped['textStyle of mixed text'], b.rows.some((x) => x.kind === 'contract:typography'), !!b.skipped['textStyle of mixed text']]; };
+    assert.deepEqual([said(true, 'Body/md', 'Body/md'), said(true, 'Body/lg', 'Body/lg'), said(false, 'Body/lg', 'Body/lg'), said(true, 'mixed', 'mixed')], [[false, false, false, false], [true, false, true, false], [false, true, false, true], [false, true, false, true]], 'a text of mixed runs: the style both sides name, compared; one side naming none, said');
   }
   // a boolean's flipped tree is the walk's own, not a variant Figma lacks, and it is counted as skipped
   {
@@ -675,6 +679,10 @@ const contract = () => ({ contract: 1, component: 'Chip', props: { size: { type:
     // the main's own swap property on one of its parts is the main's to say: at the host it is no row
     { const sw = icon(); sw.anatomy.badge.swappedBy = 'tint';
       assert.ok(!compareContract('chip', set, host, { ...ctx, mains: () => sw }).rows.some((x) => x.kind === 'contract:swappedBy'), 'the main\'s swap: not the host\'s'); }
+    // what an instance's swap property holds is held by its key: a layer drawing another component of the same name is a row
+    { const twin = structuredClone(set); for (const v of twin.children) v.children.at(-1).children.find((x) => x.name === 'Badge').componentId = 'C:88';
+      const cx = { ...ctx, components: { ...ctx.components, 'C:88': { ...ctx.components['C:8'], key: 'k-twin' } }, mains }, keyed = (of) => compareContract('chip', of, host, cx);
+      assert.deepEqual([keyed(set), keyed(twin)].map((x) => [...new Set(x.rows.map((y) => `${y.kind} ${y.path} ${y.figma} ${y.ours}`))]), [[], ['contract:key Icon > Badge k-twin k-swap']], 'another component of the swapped-in one\'s name'); }
     // a part the main swaps to another component by its prop states the swapped-out one's styling: where the target's own
     // main says its root, that main's word holds (no radius), never the outer's; with no contract for the target, the
     // outer's word still stands, so a difference there stays a row
@@ -740,6 +748,9 @@ const contract = () => ({ contract: 1, component: 'Chip', props: { size: { type:
     const c = contract(); delete c.anatomy.root.layout; delete c.anatomy.label.width; c.anatomy.label.absolute = { x: 8, y: 6 }; c.anatomy.label.constraints = { horizontal: 'stretch', vertical: 'min' };
     // covers oracle: constraint-stretch
     assert.ok(compareContract('chip', set, c, ctx).rows.some((x) => x.kind === 'contract:width' && x.path === 'label'));
+    // the far edge of a layer whose own constraint keeps one is the contract's to say: left out, a row; under any other, said as a gap
+    const far = (horizontal) => { c.anatomy.label.constraints = { horizontal, vertical: 'min' }; const x = compareContract('chip', set, c, ctx); return [x.rows.some((y) => y.kind === 'contract:absolute.end' && y.path === 'label'), !!x.skipped['absolute.end: unsaid, the contract silent']]; };
+    assert.deepEqual(['stretch', 'max', 'center', 'min', 'scale'].map(far), [[true, false], [true, false], [true, false], [false, true], [false, true]]);
   }
   // a placed instance's size is its placement's, never its main's root's, and the size an empty main keeps only while
   // empty (whileEmpty) is not the instance's: a ring stretched round its box, its end and bottom said, sized by them
@@ -809,6 +820,10 @@ const contract = () => ({ contract: 1, component: 'Chip', props: { size: { type:
     const tr = compareContract('chip', tagged, tc, { ...ctx, components: { ...ctx.components, 'C:7': { key: 'k-tag', name: 'Tag' } }, mains: () => null });
     assert.ok(tr.rows.some((x) => x.path.startsWith('tag/name.')), 'the text\'s other unstated fields stay rows');
     assert.ok(!tr.rows.some((x) => x.path === 'tag/name.letterSpacing'), 'a styled text\'s spacing is not unstated ' + JSON.stringify(tr.rows.filter((x) => /letter/.test(x.path))));
+    // the contract holds no spacing for a text that names its style, so another there is a gap that says so; one it states is held
+    { const own = structuredClone(setNode); for (const v of own.children) v.children[0].style = { ...v.children[0].style, letterSpacing: 0.28 };
+      const spaced = (n) => { const c = contract(); if (n !== undefined) c.anatomy.label.letterSpacing = n; const x = compareContract('chip', own, c, ctx); return [x.rows.some((y) => y.kind === 'contract:letterSpacing'), !!x.skipped['letterSpacing: a styled text\'s, the contract silent']]; };
+      assert.deepEqual([spaced(), spaced(0.28), spaced(0.5)], [[false, true], [false, false], [true, false]]); }
     // inside another library's component: its styled text's decoration is that library's to say, unless the instance
     // overrides it here, when it stays a row (derive never states it, so the row is the override's only signal)
     const remote = (ov, fields = ['textDecoration']) => { const s2 = structuredClone(tagged); for (const v of s2.children) { const g = v.children.find((c) => c.name === 'Tag'); g.children[0].style.textDecoration = 'UNDERLINE'; if (ov) g.overrides = [{ id: g.children[0].id, overriddenFields: fields }]; } return s2; };
@@ -1359,7 +1374,8 @@ const contract = () => ({ contract: 1, component: 'Chip', props: { size: { type:
     { const other = { ...cropped, imageTransform: [[0.5, 0, 0.25], [0, 0.5, 0]] }, { imageTransform, ...untold } = cropped, run = (rest, ours) => quiet({ fills: [{ ...rest, scaleMode: 'STRETCH' }] }, { fills: [ours] }, { background: ours });
       assert.deepEqual(run(cropped, other).map((x) => x[0]), [1, 1], 'an image cropped elsewhere than REST says');
       assert.deepEqual([run(untold, cropped), run(cropped, 'IMAGE:CROP')], [[[0, [['fills.imageTransform: REST silent', 1]]], [0, [['background.imageTransform: REST silent', 1]]]], [[1, []], [1, []]]], 'a crop one side leaves out: said where it is REST, a row where it is the store'); }
-    for (const type of ['GRADIENT_RADIAL', 'GRADIENT_ANGULAR', 'GRADIENT_DIAMOND']) assert.deepEqual(quiet({ fills: [far(type)] }, { fills: [kept(type)] }, { background: kept(type) }), [[0, [['fills: a gradient\'s third handle, unread', 1]]], [0, [['background: a gradient\'s third handle, unread', 1]]]], type);
+    // (a third handle moved alone stays that gap, never a row: neither side says which point it marks)
+    for (const type of ['GRADIENT_RADIAL', 'GRADIENT_ANGULAR', 'GRADIENT_DIAMOND']) assert.deepEqual(quiet({ fills: [far(type)] }, { fills: [kept(type)] }, { background: kept(type) }), [[0, [['fills: a gradient\'s third handle, REST silent on what it marks', 1]]], [0, [['background: a gradient\'s third handle, REST silent on what it marks', 1]]]], type);
     // the same answer in another time zone and locale: every layer above, compared again by a process in each
     const child = `import fs from 'node:fs'; const { restWalk, restPart, compareSpec } = await import(process.argv[1]); const { layers, ctx } = JSON.parse(fs.readFileSync(0, 'utf8'));
       const root = (kids) => ({ id: 'c', name: 'Box', type: 'COMPONENT', size: { x: 50, y: 50 }, children: kids });
@@ -1547,6 +1563,10 @@ const contract = () => ({ contract: 1, component: 'Chip', props: { size: { type:
     assert.deepEqual([[true, true], [true, undefined], [undefined, true]].flatMap(([r, o]) => [count(sp(d({ isExposedInstance: r }), o ? { exposed: o } : {}), 'exposed'), co(d({ isExposedInstance: r }), o ? { exposed: o } : {}).rows.filter((x) => /exposed/.test(x.kind + x.path)).length]), [0, 0, 1, 1, 1, 1], 'an exposed instance, one only REST states a row of its own (not stated)');
     const held = { collections: { 'C/a': 'Color' } }, two = [sp(d(), held), co(d(), held)];
     assert.deepEqual(two.map((x) => [count(x, 'collections'), x.skipped['collections: compared with nothing']]), [[0, 1], [0, 1]], 'a bound name\'s collection');
+    // a swap whose component REST does not name is still one it states: a side without it is a row, and so is another id where the store keeps it
+    { const { Far, ...S2 } = S1, { Far: far, ...K2 } = K1, un = (x) => x.skipped['swap REST does not name'] || 0;
+      const seen = [sp(d(), { swaps: S1 }), sp(d(), { swaps: S2 }), sp(d(), { swaps: { ...S1, Far: { ...Far, id: '9:8' } } })].map((x) => count(x, 'swaps')), code = [co(d(), { withKeys: K1 }), co(d(), { withKeys: K2 })];
+      assert.deepEqual([seen, code.map((x) => count(x, 'withKeys')), un(code[0]) > 0], [[0, 1, 1], [0, 1], true], 'a swap REST names by id alone'); }
     // a part's place and name, by which its layer is found, and an empty frame's minimum
     const named = co(d(), { name: 'Bar', whileEmpty: ['minWidth'] }).skipped;
     assert.deepEqual(['parent: what the part\'s layer is found by', 'name: what the part\'s layer is found by', 'whileEmpty: compared with nothing'].map((k) => named[k]), [1, 1, 1]); }
@@ -1597,9 +1617,18 @@ const contract = () => ({ contract: 1, component: 'Chip', props: { size: { type:
     assert.deepEqual([two(red), two({ ...red, collection: 'Color (remote)' }), two(red, '0.148.0'), held({ color: { variable: 'V:1' }, opacity: 40 }), held(null)],
       [[[], []], [[['variables:value', `${at} color collection`, 'C:1', ['C:9']]], []], [[], [unsettled]], [[], [unsettled]], [[], ['value: the store keeps none']]]);
     const own = compareVariables({ _meta: { plugin: '0.148.1' }, ...token({ id: 'C:1', alias: { Light: {}, Dark: {} }, values: { Light: { Danger: { color: '#ff0000', opacity: { variable: 'Gone', collection: 'Color' } } } } }) }, mixed({ color: { r: 1, g: 0, b: 0 }, opacity: { type: 'VARIABLE_ALIAS', id: 'V:7' } }));
-    assert.deepEqual([own.rows, own.skipped['alias: its target is not in the answer']], [[], 1]); }
+    assert.deepEqual([own.rows, own.skipped['alias: its target is not in the answer']], [[], 1]);
+    const plain = compareVariables({ _meta: { plugin: '0.148.1' }, ...token({ id: 'C:1', alias: { Light: {}, Dark: {} }, values: { Light: { Danger: { color: '#ff0000', opacity: 40 } } } }) }, mixed({ color: { r: 1, g: 0, b: 0 }, opacity: { type: 'VARIABLE_ALIAS', id: 'V:7' } }));
+    assert.deepEqual(plain.rows.map((r) => [r.path, r.figma, r.ours]), [[`${at} opacity`, 'V:7', 40]], 'an opacity bound to a variable the answer does not name, kept as a plain number'); }
   // covers oracle: var-easing-timing
-  { const x = compareVariables(token({ types: { Red: 'EASING', Danger: 'TIMING' } }), answer); assert.deepEqual([x.rows, x.skipped["types: an easing's or a timing's, REST has no such type"]], [compareVariables(token({}), answer).rows, 2]); }
+  { const types = { Red: 'EASING', Danger: 'TIMING' }, untyped = structuredClone(answer); for (const x of Object.values(untyped.meta.variables)) delete x.resolvedType;
+    assert.deepEqual(off({ types }), [['variables:type', 'Color/Red', 'COLOR', 'EASING'], ['variables:type', 'Color/Danger', 'COLOR', 'TIMING']], 'a type REST states is held, whatever the store calls it');
+    const x = compareVariables(token({ types }), untyped); assert.deepEqual([x.rows, x.skipped['type: REST silent']], [compareVariables(token({}), answer).rows, 2]); }
+  // an alias to a variable the answer does not name: the store that holds a plain value there, or another id, differs
+  { const gone = { ...answer, meta: { ...answer.meta, variables: { ...answer.meta.variables, 'V:2': v('V:2', 'Danger', { scopes: ['TEXT_FILL', 'FRAME_FILL'], codeSyntax: { WEB: '--danger' }, valuesByMode: { '1:0': { type: 'VARIABLE_ALIAS', id: 'V:7' }, '1:1': { r: 0, g: 0, b: 0, a: 1 } } }) } } };
+    const run = (alias, Danger) => { const x = compareVariables(token({ alias: { Light: alias, Dark: {} }, values: { Light: { Danger } } }), gone); return [x.rows.map((r) => [r.kind, r.path, r.figma, r.ours]), x.skipped['alias: its target is not in the answer'] || 0]; }, at = 'Color/Danger @Light';
+    assert.deepEqual([run({ Danger: 'Far' }, '#ff0000'), run({}, { type: 'VARIABLE_ALIAS', id: 'V:7' }), run({}, undefined), run({}, '#ff0000'), run({}, { type: 'VARIABLE_ALIAS', id: 'V:8' })],
+      [[[], 1], [[], 0], [[], 1], [[['variables:alias', at, 'V:7', '#ff0000']], 0], [[['variables:alias', at, 'V:7', 'V:8']], 0]]); }
   assert.deepEqual([compareVariables(token({ scopes: undefined, codeSyntax: undefined }), answer).skipped, compareVariables(token({}), { meta: {} }).checked], [{ 'type: the store keeps none': 2, 'scopes: the store keeps none': 2, 'codeSyntax: the store keeps none': 2 }, 0], 'a store from before a fact was kept is unread, and an empty answer checks nothing');
 }
 /* ---- nothing falls silent: what a store's older walk could not hold, and what either side leaves out, is a skip by name */

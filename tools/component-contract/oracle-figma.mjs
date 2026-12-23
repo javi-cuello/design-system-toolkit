@@ -167,7 +167,7 @@ export const NOT_CHECKABLE = [
   { reason: 'named otherwise', field: 'what a reaction points at where the response does not name it, how long it takes', why: 'an id is one file\'s own: a component\'s is held where the response names it, a layer\'s where it is one of the same variant; REST states a duration in milliseconds (figma/rest-api-spec, SimpleTransition) and the plugin typings state no unit' },
   { reason: "the walk's own", field: 'flipped-boolean trees (`<variant>, Prop=value`)', why: 'the walk detaches an instance with the boolean flipped; Figma stores no such node' },
   { reason: 'not in the response', field: 'instanceOf page prefix', why: 'a remote component\'s page is not in the nodes response; the set and variant names are held' },
-  { reason: 'not in the response', field: 'textStyle of mixed text', why: 'REST gives per-range overrides as type styles, not style ids' },
+  { reason: 'not in the response', field: 'textStyle of mixed text', why: 'where both sides name one style it is held; REST gives per-range overrides as type styles, not style ids' },
   { reason: 'inference', field: 'contract whileEmpty, canvas, when, shows', why: 'inferences across variants (and flipped trees), not a field Figma stores' },
   { reason: 'named otherwise', field: 'overridden style ids (fillStyleId, strokeStyleId…)', why: 'REST names them inherit…StyleId and leaves some out where the plugin API lists them; the other overridden fields are held' },
   { reason: 'not in the response', field: 'smoothing of an instance, radius of an ellipse', why: 'REST leaves them out where the plugin API reads an instance\'s through to its component and gives an ellipse one; held where REST states them' },
@@ -181,7 +181,7 @@ export const NOT_CHECKABLE = [
   { reason: 'not in the response', field: 'which shader a paint or an effect runs, and its settings', why: 'an id one file\'s own; the type is held' },
   { reason: 'not in the response', field: 'the space of a colour', why: 'REST gives a colour\'s numbers and names no space (Color, @figma/rest-api-spec), so a Display P3 colour\'s channels and alpha are held and its space is unread' },
   { reason: 'not in the response', field: 'whether a layer of an auto layout stays put while it scrolls, where the store is silent', why: 'REST says it (scrollBehavior) and the plugin API counts 0 in every auto layout (figma-fact:fixed-children-count-reads-0-in-auto-layout)' },
-  { reason: 'not in the response', field: 'a variable of the type EASING or TIMING', why: 'REST\'s VariableResolvedDataType is BOOLEAN, FLOAT, STRING or COLOR (@figma/rest-api-spec)' },
+  { reason: 'not in the response', field: 'the type of a variable REST states none for (an EASING or a TIMING)', why: 'a type it does state is held; REST\'s VariableResolvedDataType is BOOLEAN, FLOAT, STRING or COLOR (@figma/rest-api-spec)' },
   { reason: 'not in the response', field: 'how an image is cropped, where the answer leaves its imageTransform out', why: 'REST states it for a cropped image (ImagePaint, @figma/rest-api-spec) and it is held to the plugin API\'s; one left out is counted as skipped, by name' },
   { reason: 'not in the response', field: 'how a video is scaled', why: 'REST lists VIDEO as a paint\'s type and states scaleMode for image paints alone (developers.figma.com/docs/rest-api/file-property-types)' },
   { reason: 'not in the response', field: 'the second axis of a noise or texture whose size differs on its two', why: 'REST\'s noiseSize is one number, held to the first axis (NoiseEffect, TextureEffect, @figma/rest-api-spec)' },
@@ -393,12 +393,13 @@ function mainOf(ctx, n) {
 export const UNNAMED = '@unnamed';
 const swapName = (ctx, id) => { const c = ctx.components[id]; if (!c) return UNNAMED; const s = c.componentSetId && ctx.componentSets[c.componentSetId]; return s ? s.name : c.name; };
 /* The component each instance swap of an instance holds, by the property's name, as the walk records it from 0.135.0 (its
-   `swaps`): its id, its key, and a variant's set's key and own name; UNNAMED where the response names no component of it. */
+   `swaps`): its id, its key, and a variant's set's key and own name; its id alone, `unnamed`, where the response names no
+   component of it. */
 function swapsOf(ctx, n) {
   if (!since(ctx.walk, '0.135.0')) return null;
   const all = Object.entries(n.componentProperties || {}).filter(([, p]) => p.type === 'INSTANCE_SWAP' && typeof p.value === 'string').map(([k, p]) => {
     const c = ctx.components[p.value], s = c && c.componentSetId && ctx.componentSets[c.componentSetId];
-    return [bare(k), !c || (c.componentSetId && !s) ? UNNAMED : { id: p.value, ...(c.key && { key: c.key }), ...(s && { ...(s.key && { setKey: s.key }), variant: c.name }) }];
+    return [bare(k), !c || (c.componentSetId && !s) ? { id: p.value, unnamed: true } : { id: p.value, ...(c.key && { key: c.key }), ...(s && { ...(s.key && { setKey: s.key }), variant: c.name }) }];
   });
   return all.length ? Object.fromEntries(all) : null;
 }
@@ -519,7 +520,7 @@ function unsaid(t, k, a, b) {
   if (type(a) === 'SHADER' && type(b) === 'SHADER') { t.skip(`${k}: a shader's id and settings, unread`); return [a, b].map((x) => plainPaint({ type: 'SHADER', ...stated(x, ['blendMode', 'opacity']) })); }
   if (type(a) === 'PATTERN' && type(b) === 'PATTERN') { const o = (x) => (typeof x === 'string' ? { type: x } : x), [x, y] = bothNamed(t, k, o(a), o(b), 'source'); return [plainPaint(x), plainPaint(y)]; }
   if (!b || typeof b !== 'object' || type(a) !== type(b)) return [a, b];
-  if (/^GRADIENT_/.test(b.type) && b.type !== 'GRADIENT_LINEAR') t.skip(`${k}: a gradient's third handle, unread`);
+  if (/^GRADIENT_/.test(b.type) && b.type !== 'GRADIENT_LINEAR') t.skip(`${k}: a gradient's third handle, REST silent on what it marks`);
   if (b.type === 'VIDEO' && 'scaleMode' in b) { const { scaleMode, ...rest } = b; t.skip(`${k}.scaleMode: REST silent`); return [a, plainPaint(rest)]; }
   if (b.type === 'IMAGE' && b.imageTransform && (a === 'IMAGE:CROP' || (a.scaleMode === 'CROP' && !a.imageTransform))) { const { imageTransform, ...rest } = b; t.skip(`${k}.imageTransform: REST silent`); return [a, plainPaint(rest)]; }
   // (REST's one number is the first axis's, as noiseSizeVector's x is noiseSize: to-figma.mjs)
@@ -1052,13 +1053,19 @@ export function compareSpec(component, rawNode, spec, ctx) {
  */
 export function compareVariables(tokens, answer) {
   const t = tally('variables', 'variables'), { variables = {}, variableCollections = {} } = (answer && answer.meta) || {};
+  // an alias whose target the answer does not name: the store's own alias there is a name no id settles, a gap; a value it
+  // keeps instead is the alias itself, held by its id, or a plain one, which is no alias
+  const unnamedAlias = (at, id, alias, held, field) => {
+    if (alias || held === undefined) { t.skip('alias: its target is not in the answer'); return; }
+    t.check(null, at, field, id, held && held.type === 'VARIABLE_ALIAS' ? held.id : held);
+  };
   // a colour at an opacity, part by part: a value, or the variable it names, its collection told by its id
   const composed = (at, raw, held) => {
     if (held === undefined) { t.skip('value: the store keeps none'); return; }
     if (!isComposed(held)) { t.differ(null, at, 'value', 'a colour and an opacity', held); return; }
     for (const k of ['color', 'opacity']) {
       const is = raw[k], has = held[k], link = is && is.type === 'VARIABLE_ALIAS', to = link && variables[is.id];
-      if (link && !to) { t.skip('alias: its target is not in the answer'); continue; }
+      if (link && !to) { unnamedAlias(`${at} ${k}`, is.id, has && has.variable, has, 'value'); continue; }
       if (!link || !has || !has.variable) { t.check(null, `${at} ${k}`, 'value', link ? to.name : k === 'color' ? colour(is) : r3(is), typeof has === 'number' ? r3(has) : has); continue; }
       if (has.collection && has.variable !== to.name) { t.differ(null, `${at} ${k}`, 'value', to.name, has.variable); continue; }
       const { home } = partHome(tokens, has), entry = home && tokens.collections[home];
@@ -1075,7 +1082,7 @@ export function compareVariables(tokens, answer) {
       const p = `${c.name}/${v.name}`, sorted = (l) => [...(l || [])].sort();
       const type = (s.types || {})[v.name];
       if (!type) t.skip('type: the store keeps none');
-      else if (type === 'EASING' || type === 'TIMING') t.skip("types: an easing's or a timing's, REST has no such type");
+      else if (!v.resolvedType) t.skip('type: REST silent');
       else t.check(null, p, 'type', v.resolvedType, type);
       if (s.scopes) t.check(null, p, 'scopes', sorted(v.scopes), sorted(s.scopes[v.name])); else t.skip('scopes: the store keeps none');
       if (s.codeSyntax) t.check(null, p, 'codeSyntax', v.codeSyntax || {}, s.codeSyntax[v.name] || {}); else t.skip('codeSyntax: the store keeps none');
@@ -1084,7 +1091,7 @@ export function compareVariables(tokens, answer) {
       for (const m of c.modes) {
         const raw = (v.valuesByMode || {})[m.modeId], to = raw && raw.type === 'VARIABLE_ALIAS' ? variables[raw.id] : null;
         if (isComposed(raw)) { composed(`${p} @${m.name}`, raw, ((s.values || {})[m.name] || {})[v.name]); continue; }
-        if (raw && raw.type === 'VARIABLE_ALIAS' && !to) { t.skip('alias: its target is not in the answer'); continue; }
+        if (raw && raw.type === 'VARIABLE_ALIAS' && !to) { unnamedAlias(`${p} @${m.name}`, raw.id, ((s.alias || {})[m.name] || {})[v.name], ((s.values || {})[m.name] || {})[v.name], 'alias'); continue; }
         t.check(null, `${p} @${m.name}`, 'alias', to ? to.name : null, ((s.alias || {})[m.name] || {})[v.name] || null);
       }
     }
@@ -1140,7 +1147,8 @@ function diffTree(walked, stored, restRoot, t, ctx, latest = null) {
       if (!(k in a) && k === 'radius' && o.radius === 'mixed') { t.skip('radius: mixed per vertex, REST silent'); continue; }
       // (a corner smoothing on a layer with no radius on either side: REST states cornerSmoothing only beside a radius)
       if (k === 'smoothing' && !(k in a) && !('radius' in a) && (!('radius' in b) || b.radius === 'mixed')) { t.skip(b.radius === 'mixed' ? 'smoothing: radius mixed per vertex, REST silent' : 'smoothing: no radius, REST silent'); continue; }
-      if (k === 'textStyle' && a[k] === 'mixed' && k in b) { t.skip('textStyle of mixed text'); continue; }
+      // (one style the store names for every run is the style REST names on the layer, whatever the runs override)
+      if (k === 'textStyle' && a[k] === 'mixed' && k in b) { const own = b[k] !== 'mixed' && styleName(ctx, n, 'text'); if (own) t.check(variant, p, k, own, b[k]); else t.skip('textStyle of mixed text'); continue; }
       // how many layers an instance overrides (of the first eight, restOurs); the fields' names are REST's own, not checkable
       if (k === 'overrides' && Array.isArray(a[k]) && Array.isArray(b[k])) { t.check(variant, p, k, a[k].length, b[k].length); continue; }
       if (k === 'instanceOf' && typeof a[k] === 'string' && typeof b[k] === 'string') { t.check(variant, p, k, a[k], b[k], (x, y) => y === x || y.endsWith('/' + x)); continue; }
@@ -1203,6 +1211,8 @@ export function linksOf(roots, keys, narrow = false) {
 const radiusList = (v) => (v == null ? undefined : Array.isArray(v) ? v.map(num) : [num(v), num(v), num(v), num(v)]);
 const one = (list) => (!list || !list.length ? undefined : list.length === 1 ? list[0] : list);
 
+// the constraints under which derive states a layer's far edge whatever its parent's sizing (derive.cjs, `far`)
+const FAR_KEPT = new Set(['stretch', 'max', 'center']);
 /* One REST node as a contract part says it, the parts ours states where-stated only (absolute.end/bottom). */
 export function restPart(n, parent, ctx, propIds, frame = parent, { turned = false } = {}) {
   const e = { kind: KIND[n.type] || 'graphic' };
@@ -1324,7 +1334,7 @@ export function restPart(n, parent, ctx, propIds, frame = parent, { turned = fal
     if (Object.keys(w).length) e.with = w;
     // (by key, a variant's its set's, as derive states it; null for one with no key)
     const sw = swapsOf(ctx, n);
-    if (sw) e.withKeys = Object.fromEntries(Object.entries(sw).map(([k, r]) => [k, r === UNNAMED ? r : r.setKey || r.key || null]));
+    if (sw) e.withKeys = Object.fromEntries(Object.entries(sw).map(([k, r]) => [k, r.unnamed ? UNNAMED : r.setKey || r.key || null]));
     if (n.isExposedInstance === true && since(ctx.walk, '0.93.0')) e.exposed = true;
     const swap = n.componentPropertyReferences && n.componentPropertyReferences.mainComponent;
     if (refId(propIds, swap)) e.swappedBy = refId(propIds, swap);
@@ -1559,6 +1569,8 @@ export function compareContract(component, rawNode, contract, ctx) {
             o.$out = STYLED.filter((f) => f in o && (!R || sortedJson(o[f]) === sortedJson(R[f])));
           }
           o.component = when[pid]; delete o.key; o.$swapped = true;
+          // (its key as the instance's own property holds it, which `withKeys` is held to: another component of that name is not it)
+          const held = (swapsOf(ctx, inst) || {})[p.figma || pid]; if (held && (held.setKey || held.key)) o.key = held.setKey || held.key;
         }
         return o;
       };
@@ -1727,8 +1739,8 @@ export function compareContract(component, rawNode, contract, ctx) {
     if (b.overflow === UNCLIPPED) { b = { ...b }; delete b.overflow; }
     // (before the walk of 0.145.0, which first told Figma's NORMAL from none, UNBLENDED was the word for a cleared blend)
     if (b.blend === UNBLENDED && !since(ctx.walk, '0.145.0')) { b = { ...b }; delete b.blend; }
-    // a part an instance prop swaps is named by the prop's value; the key of what it swaps to no contract holds
-    if (b.$swapped) { b = { ...b }; delete b.$swapped; if ('key' in a && !('key' in b)) { delete a.key; t.skip('key: a swap the contract names by its component'); } }
+    // a part an instance prop swaps is named by the prop's value; its key is the instance's swap's, where REST names it
+    if (b.$swapped) { b = { ...b }; delete b.$swapped; if ('key' in a && !('key' in b)) { delete a.key; t.skip('key: a swap whose key REST does not name on its property, the contract silent'); } }
     // a layer stretched on an axis is sized by its place where the contract says its end (or bottom); with neither
     // that nor a width, its width is held to Figma's box
     const abs = b.absolute || {};
@@ -1748,9 +1760,11 @@ export function compareContract(component, rawNode, contract, ctx) {
     if (a.typography && typeof a.typography === 'object' && b.typography && b.typography.lineHeight === UNSIZED) { a.typography = { ...a.typography }; b = { ...b, typography: { ...b.typography } }; delete a.typography.lineHeight; delete b.typography.lineHeight; t.skip('typography.lineHeight: a percent of a bound size'); }
     // a styled text's case, decoration and spacings, which derive leaves to the style a text names (Figma's text style holds them; one with a run of its own is `mixed` here and still names its style)
     for (const k of STYLED_OWN.slice(1)) if (typeof a.typography === 'string' && (a.typography !== 'mixed' || styleName(ctx, n, 'text')) && typeof b.typography === 'string' && k in a && !(k in b)) { delete a[k]; t.skip(`${k}: a styled text's, unsaid`); }
+    // (one style the contract names for every run is the style REST names on the layer, whatever the runs override)
+    if (a.typography === 'mixed' && typeof b.typography === 'string' && b.typography !== 'mixed' && styleName(ctx, n, 'text')) a.typography = styleName(ctx, n, 'text');
     if (a.typography === 'mixed') { delete a.typography; delete b.typography; t.skip('textStyle of mixed text'); }
     // a styled text's letter spacing is its style's, said by the contract only where the layer sets its own
-    if (typeof a.typography === 'string' && 'letterSpacing' in a && !('letterSpacing' in b)) { delete a.letterSpacing; t.skip('letterSpacing: a styled text\'s, unsaid'); }
+    if (typeof a.typography === 'string' && 'letterSpacing' in a && !('letterSpacing' in b)) { delete a.letterSpacing; t.skip('letterSpacing: a styled text\'s, the contract silent'); }
     // the fields whose main's parent size is not known, or a group's no one word moves, where Figma or the main has them: skipped, counted
     for (const [f, why] of moved ? [...moved.skip.map((f) => [f, MOVED]), ...moved.mixed.map((f) => [f, TWO_WORDS])] : []) {
       const [k, sub] = f.split('.');
@@ -1767,7 +1781,14 @@ export function compareContract(component, rawNode, contract, ctx) {
         // x and y wherever either side places the layer, end and bottom where the contract states them
         if (!b.absolute) { t.differ(vname, id, 'absolute', a.absolute, undefined); continue; }
         for (const f of ['x', 'y', 'end', 'bottom']) {
-          if ((f === 'end' || f === 'bottom') && !(f in b.absolute)) { if (a.absolute && f in a.absolute) t.skip(`absolute.${f}: unsaid`); continue; }
+          if ((f === 'end' || f === 'bottom') && !(f in b.absolute)) {
+            // (a layer whose own constraint keeps a far edge states it, derive's word: left out there, a difference; under
+            // any other the contract is silent)
+            if (!(a.absolute && f in a.absolute)) continue;
+            const held = FAR_KEPT.has((part.constraints || {})[f === 'end' ? 'horizontal' : 'vertical']) && !(moved && moved.skip.includes(`absolute.${f}`));
+            if (held) t.differ(vname, id, `absolute.${f}`, a.absolute[f], undefined); else t.skip(`absolute.${f}: unsaid, the contract silent`);
+            continue;
+          }
           // (an axis neither side has left, skipped above: no check counted)
           if (!(f in b.absolute) && !(a.absolute && f in a.absolute)) continue;
           t.check(vname, id, `absolute.${f}`, a.absolute && a.absolute[f], b.absolute[f], (x, y) => same(x, y, 0.51));
@@ -1938,8 +1959,12 @@ function whenOfProps(main, ip, given) {
   }
   return when;
 }
-// a swap REST does not name is held by neither side; how many were dropped
-function dropUnnamed(a, b) { const gone = Object.keys(a || {}).filter((k) => a[k] === UNNAMED), less = (o) => { const kept = Object.entries(o || {}).filter(([k]) => !gone.includes(k)); return kept.length ? Object.fromEntries(kept) : undefined; }; return gone.length ? [less(a), less(b), gone.length] : [a, b, 0]; }
+// what a swap REST does not name holds is compared by neither side beyond its id, where both state one; that there is one
+// is REST's word, so a side without it keeps it as a difference. How many were dropped
+function dropUnnamed(a, b) {
+  const named = (x) => x !== UNNAMED && !(x && x.unnamed), gone = Object.keys(a || {}).filter((k) => !named(a[k]) && b && k in b && !(a[k].id && b[k] && b[k].id && a[k].id !== b[k].id)), less = (o) => { const kept = Object.entries(o || {}).filter(([k]) => !gone.includes(k)); return kept.length ? Object.fromEntries(kept) : undefined; }; 
+  return gone.length ? [less(a), less(b), gone.length] : [a, b, 0];
+}
 const sortKeys = (o) => Object.fromEntries(Object.entries(o).sort(([a], [b]) => (a < b ? -1 : 1)));
 
 /* ------------------------------------------------------------- reading Figma */
