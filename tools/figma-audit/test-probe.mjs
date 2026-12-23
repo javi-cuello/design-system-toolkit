@@ -25,6 +25,17 @@ assert.match(await last({ file: 'G' }), /FAIL connected: mode 1: F is not connec
   assert.deepEqual(lentAsked, ['F', [{ key: 'A' }, { key: 'B' }], 7], 'only the two keys the check imports are lent, its alive check through the bridge on this file');
   sent.length = 0; await probe('lib', 'F', w(true));
   assert.ok(!sent.some((c) => c.includes('const LENT')), 'nothing lent in the library\'s own file'); }
+// each call says what it does in that file, and the door lets it by for those words alone: a plain read says none
+{ const { sendRefusal } = await import('../component-contract/draw-target.mjs'), said = [], facts = () => ({ registered: new Set(['F', 'G']), unread: [], toolkitLibraries: new Set() });
+  const w = { ...world(), keys: [['A', true]], fresh: () => ({ styles: [['S', 'style']], components: [] }), status: async () => ({ files: [{ fileKey: 'F' }, { fileKey: 'G' }] }), lend: async (f, list, exec) => { await exec('figma.createPage()', 1000, { does: 'reads' }); return { lent: {} }; },
+    exec: async (svc, f, code, ms, says) => { said.push([code, says, sendRefusal(f, { does: 'reads', ...says, code, facts })]); return code === 'return 1' ? 1 : code.includes('let offline = null') ? 'imports' : { instances: 'ok', font: 3, library: { unreachable: 'Unable to establish connection to Figma', keys: [['A', true]] } }; } };
+  await probe('lib', 'F', w);
+  const [trivial, lent, inFile, elsewhere] = said;
+  assert.equal(said.length, 4, 'the trivial call, the lend, the in-file checks and another file asked');
+  assert.deepEqual([(trivial[1] || {}).leaves, trivial[2]], [undefined, null], 'the trivial call is a plain read');
+  assert.match(lent[2] || '', /its code may write: figma\.createPage/, 'a call of the lend is judged by its own words, none lent to it');
+  assert.equal(inFile[2] || elsewhere[2], null); assert.match(inFile[1].leaves, /imports.*kept/); assert.match(elsewhere[1].leaves, /imports/);
+  assert.ok(said.every(([, s]) => !/page/.test((s && s.leaves) || '')), 'the probe makes no page, and says none'); }
 // no service: the one fix its caller names (eval.mjs --draw: the run that starts one), else where the README says
 assert.match((await probe('lib', 'F', { ...world({ svc: null }), serviceFix: 'draw through eval.mjs --projects lib --draw' })).at(-1).said, /^no docs service running for lib: draw through eval\.mjs --projects lib --draw$/, 'the caller\'s one fix is said');
 assert.match(await last({ inFile: { instances: 'gone', font: 1, library: 1 } }), /FAIL instances: mode 5/, 'a layer inside an instance gone by id is the degraded plugin');

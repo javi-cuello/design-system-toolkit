@@ -883,8 +883,10 @@ function openUnpainted(contract, mains) {
   return anatomy === contract.anatomy && variants.every((v, i) => v === contract.variants[i]) ? contract : { ...contract, anatomy, variants };
 }
 
-export function roundTrip(library, drawn, { limit = Infinity, mains = null, layoutUnit = false, pointerFrom = null, whens = false, opened = null, belowZero: below = undefined, settings = undefined, tokens = null } = {}) {
+export function roundTrip(library, drawn, { limit = Infinity, mains = null, layoutUnit = false, pointerFrom = null, whens = false, opened = null, belowZero: below = undefined, settings = undefined, tokens = null, libraryRelease = undefined } = {}) {
   const design = library.code?.from !== 'code';
+  // (the walk that recorded no literal text's size and face, geometry.mjs's own line; a release not told excuses nothing)
+  const sizeless = libraryRelease !== undefined && (!libraryRelease || req('../snapshot/spec.cjs').versionLess(libraryRelease, '0.82.0'));
   // (the texts whose colour runs the markup cannot carry, which a browser's reading does not hold: counted and said,
   // never compared, never silent)
   const runsUnread = new Set(), farOnce = new Set(), restated = new Map(), uncarriedMemo = new Map(), runsLibrary = library;
@@ -968,10 +970,10 @@ export function roundTrip(library, drawn, { limit = Infinity, mains = null, layo
     // a size the library holds at 0 is drawn at 0.01, the least the plugin API resizes to (@figma/plugin-typings
     // plugin-api.d.ts, LayoutMixin.resize: "Must be >= 0.01"): the same, on Figma's side only (a browser lays out a 0)
     if (!layoutUnit && /^[^.]+\.(width|height)$/.test(at) && a === 0 && b === 0.01) return;
-    // a text the library's snapshot read no single face or size for (its face mixed, or not recorded) says `literal` alone,
+    // a text of a walk that recorded no literal's face or size (`sizeless`) says `literal` alone,
     // no style and nothing more: a drawing of it in any values, with no style either, says all it can be held to (Figma's
     // side only: code that read a browser's default there is the very difference the snapshot records sizes to catch)
-    if (!layoutUnit && /^[^.]+\.typography$/.test(at) && a === 'literal' && (looksLikeValue(b) || (b && typeof b === 'object'))) return;
+    if (!layoutUnit && sizeless && /^[^.]+\.typography$/.test(at) && a === 'literal' && (looksLikeValue(b) || (b && typeof b === 'object'))) return;
     // a raw colour in any spelling is that colour (Figma's #ae2a19, a browser's rgba(174, 42, 25, 1)): channel for channel
     const raw = (v) => typeof v === 'string' && /^(#|rgba?\()/i.test(v.trim()) && parseColour(v);
     if (raw(a) && raw(b) && JSON.stringify(raw(a)) === JSON.stringify(raw(b))) return;
@@ -3062,6 +3064,15 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
     else if (e.shadow && typeof e.shadow === 'object' && 'effects' in n) { const fx = await effectsOf(e.shadow.layers); if (Array.isArray(fx)) n.effects = fx; else missing.add(`${e.name || 'a layer'}'s ${fx ? fx.refused : 'shadow (an effect with no style, a layer of which this drawing cannot paint)'}`); }
     else if (e.shadow && 'effectStyleId' in n) { if (!effects[e.shadow]) missing.add(`shadow ${e.shadow}`); else if (n.effectStyleId !== effects[e.shadow].id) toEffect.push([n, effects[e.shadow], e.shadow]); }
   };
+  // a placed layer's shadow read from code: the page shows its component's own there too, so it is left as the component
+  // has it, and said where what is drawn is another (compared as painted, a colour in the 8 bits a channel CSS reads)
+  const shadowUndrawn = async (n, e) => {
+    if (!e.shadow || !('effects' in n)) return;
+    const painted = (list) => JSON.stringify(list.filter((f) => f.visible !== false).map(({ type, blendMode, offset, radius, spread, color }) => [type, blendMode, offset && [offset.x, offset.y], radius, spread || 0, color && [color.r, color.g, color.b, color.a ?? 1].map((c) => Math.round(c * 255))]));
+    const want = e.shadow === P.cleared ? [] : typeof e.shadow === 'object' ? await effectsOf(e.shadow.layers) : null;
+    if (Array.isArray(want) ? painted(want) === painted(n.effects) : effects[e.shadow] && n.effectStyleId === effects[e.shadow].id) return;
+    missing.add(`${e.name || n.name}'s shadow (read from code, and its component draws another there: left as the component has it)`);
+  };
   // what a layer holds under Figma's own name for it, written as stated where it differs, on a layer made and on one inside
   // a placed instance; one its kind of layer has not, or Figma refuses, is said
   const factsOn = async (n, e) => {
@@ -3199,7 +3210,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
     await factsOn(n, e); styleStroke(n, e);
     // (a reading from code states what it read, not Figma's defaults: only its stroke's colour, as before)
     if (e.kind !== 'text' && P.fromCode) clipOver(n, e);
-    if (e.kind === 'text' && !P.fromCode) await shadowOver(n, e);
+    if (P.fromCode) await shadowUndrawn(n, e); else if (e.kind === 'text') await shadowOver(n, e);
     if (e.kind !== 'text' && !P.fromCode) await lookOver(n, e); else if (e.border === P.cleared) clearedLook(n, { border: e.border }, P.cleared); else if (e.border && e.border.color) await paintIf(n, 'strokes', e.border.color);
     // how it is sized where the contract says otherwise than the instance (a label hugging its words in a message)
     const flowing = (x) => x && 'layoutMode' in x && x.layoutMode !== 'NONE';
@@ -5880,6 +5891,15 @@ export const DEADLINES = `if (!globalThis.__bounded) {
   globalThis.__bounded = async (p, ms, late) => { const d = due(ms); try { return await Promise.race([p, d.ended.then(() => late)]); } finally { drop(d); } };
 }
 const __after = globalThis.__after, __bounded = globalThis.__bounded;`;
+/* How a read is sent through `send` (figmaSender's exec): each says what it leaves in its own words, by the caller that
+   knows its code, and one that says none is judged by its code (draw-target.mjs sendRefusal), so a write never passes as
+   a read. LEAVES: the words of the reads here whose code builds something as it reads. */
+export const readsBy = (send) => (code, fileKey, timeout, says) => send(code, fileKey, timeout, { does: 'reads', ...says });
+export const LEAVES = {
+  lookup: 'nothing: the library lookup sets only what it builds in memory',
+  readback: 'nothing: the readback of the drawing sets only what it builds in memory',
+  walk: "the snapshot's own temporary page, removed as it ends, and the parts of a long answer, cleared when the run ends",
+};
 export const HEARD = `if (globalThis.__wake) globalThis.__wake(); return [figma.root.getSharedPluginData(${DQ}, 'to-figma-step'), +figma.root.getSharedPluginData(${DQ}, 'to-figma-beat') || 0, figma.root.getSharedPluginData(${DQ}, 'to-figma-running')];`;
 /* Where a drawing that outran its time stopped, in words: the step it last said (`heard`, HEARD's answer), how long before
    the end, and whether Figma was answering at all (`silentMs` since it last did): silent, the drawing was busy in calls
@@ -6187,7 +6207,7 @@ export function heldToLibrary(held, comp, snap, { names, deriveOptions, mains, k
   const walked = atWalked(walkedAs(comp, known), libraryRelease !== undefined && (!libraryRelease || req('../snapshot/spec.cjs').versionLess(libraryRelease, '0.127.0')));
   const read = mainOf && snap ? openedAs(snap, walked, mainOf) : walked;
   const now = req('./derive.cjs').derive(req('../snapshot/spec.cjs').compact(read), names, deriveOptions);
-  return { rt: roundTrip(held, now, { mains }), geo: snap ? geometry(snap, walked, { known, mainOf, libraryRelease, aliases: collectionAliases(tokens), glyphOf }) : null };
+  return { rt: roundTrip(held, now, { mains, libraryRelease }), geo: snap ? geometry(snap, walked, { known, mainOf, libraryRelease, aliases: collectionAliases(tokens), glyphOf }) : null };
 }
 const atWalked = (comp, two) => (!two ? comp : JSON.parse(JSON.stringify(comp), (k, v) => {
   if (v && typeof v === 'object' && typeof v.type === 'string') {
@@ -6643,10 +6663,10 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   // 300 variants importing their graphics (drawRun), and the library lookup three (lookIn); a screen is a component here)
   const { cloud, cloudFor, exec: send } = await figmaSender({ where, label, into, libKey: () => libKey, stop: (why) => { console.error(why); process.exit(2); },
     long: 'a drawing runs whole in one call (drawRun, up to 540 s), and the library lookup in one (lookIn, 180 s)' });
-  // (what each call says it does, asked again where it passes, draw-target.mjs sendRefusal: every one here reads but the
+  // (what each call says it does, asked again where it passes, draw-target.mjs sendRefusal: every one here reads (readsBy) but the
   // drawing; that one is asked for in a registered file only where the gates above let it: the editor's confirmed update
   // of the library, and a screen the person had drawn in place)
-  const exec = (code, fileKey, timeout) => send(code, fileKey, timeout, { does: 'reads', leaves: 'what a lookup imports and a reading keeps, cleared when the run ends' });
+  const exec = readsBy(send), { lookup, readback, walk: walking } = Object.fromEntries(Object.entries(LEAVES).map(([k, leaves]) => [k, { leaves }]));
   const draws = (code, fileKey, timeout) => send(code, fileKey, timeout, { does: 'writes', asked: target && into === libraryOf(label).libKey && process.env.TOOLKIT_LIBRARY_UPDATE === 'contract-editor' ? "the contract editor's confirmed update" : screenAt && inPlaceAsked ? 'the screen drawn in place, --in-place' : null });
   // the library the drawing takes its components, styles and variables from, as every tool chooses it (libraryOf)
   const settings = drawSettings(libraryOf(label)); if (sourceLib) settings.libKey = sourceLib; const { libKey } = settings;
@@ -6672,9 +6692,9 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   const lookIn = (missing, ms) => libraryLookup({ into, libKey,
     rest: () => lookupOverRest({ fileKey: libKey, token: req('../snapshot/version.cjs').tokenFor(where.repo, {}), want: missing, source: lookupSource(missing), tokens: tokenFile, timeout: ms }),
     plugin: async () => {
-      if (!cloud) return exec(lookupSource(missing), libKey, ms);
+      if (!cloud) return exec(lookupSource(missing), libKey, ms, lookup);
       const pages = [];
-      for (let i = 0, n = 1; i < n; i++) { const r = await exec(lookupPaged(lookupSource(missing), i), libKey, ms); n = r.n; pages.push(r.page); }
+      for (let i = 0, n = 1; i < n; i++) { const r = await exec(lookupPaged(lookupSource(missing), i), libKey, ms, lookup); n = r.n; pages.push(r.page); }
       return JSON.parse(pages.join(''));
     } });
   if (lookupOut) {
@@ -6699,9 +6719,9 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     // each step timed: the reads in Figma, and the derive, compare and geometry in Node
     let tr = Date.now(), readMs = 0, geoMs = 0;
     // (each read bounded: one Figma leaves unanswered refused as Figma busy, its row printed for eval.mjs, busyRead)
-    const read = (what) => { const r = busyRead((code, ms) => exec(code, into, ms), what); return (code, ms) => r(code, ms).catch((e) => { figmaFault(e, what); if (!e.unanswered && !e.outran) throw e; return stop(e); }); };
+    const read = (what, says) => { const r = busyRead((code, ms) => exec(code, into, ms, says), what); return (code, ms) => r(code, ms).catch((e) => { figmaFault(e, what); if (!e.unanswered && !e.outran) throw e; return stop(e); }); };
     const stop = (e) => new Promise(() => process.stderr.write(`${e.message}\n`, () => process.stdout.write(e.unanswered ? `${UNANSWERED}${JSON.stringify(e.unanswered)}\n` : '', () => process.exit(1))));
-    const drawn = await read('the drawing read back')(`const DATA_NS = ${DQ}; return (${READBACK.toString()})(${JSON.stringify(p.name)}, ${JSON.stringify(target)}, ${JSON.stringify(pageName)});`, 60000);
+    const drawn = await read('the drawing read back', readback)(`const DATA_NS = ${DQ}; return (${READBACK.toString()})(${JSON.stringify(p.name)}, ${JSON.stringify(target)}, ${JSON.stringify(pageName)});`, 60000);
     readMs += Date.now() - tr;
     if (drawn.missing) { console.error(drawn.missing); process.exit(1); }
     const rows = verify(p, drawn, isVar);
@@ -6746,7 +6766,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
       const viaFigma = async () => {
         const id = drew || await read('the drawn set, as its page records it')(`const s = ${DRAWN_SET(p.name, pageName)}; return s ? s.id : null;`, 60000);
         // (with the names the stored tokens share, so the walk reads no tokens of its own: names.mjs sharedOf)
-        return id && { id, live: await walkedWhole(() => read("the snapshot's walk of the drawn set")(`const SCOPE = ${JSON.stringify([id])}; const SHARED = ${JSON.stringify(shared)};${wholeAt ? ` const WHOLE_AT = ${JSON.stringify(wholeAt)};` : ''}${Object.keys(prefNames).length ? ` const PREF_NAMES = ${JSON.stringify(prefNames)};` : ''}${copies}\n${walk}\nreturn __headless();`, 120000), (lv) => settleWalk(lv, { token: bridgeToken })).catch(stop) };
+        return id && { id, live: await walkedWhole(() => read("the snapshot's walk of the drawn set", walking)(`const SCOPE = ${JSON.stringify([id])}; const SHARED = ${JSON.stringify(shared)};${wholeAt ? ` const WHOLE_AT = ${JSON.stringify(wholeAt)};` : ''}${Object.keys(prefNames).length ? ` const PREF_NAMES = ${JSON.stringify(prefNames)};` : ''}${copies}\n${walk}\nreturn __headless();`, 120000), (lv) => settleWalk(lv, { token: bridgeToken })).catch(stop) };
       };
       const { readDrawn, readOverRest, saidOf } = await import('./rest-read.mjs');
       const token = cloud && drew && !target ? req('../snapshot/version.cjs').tokenFor(where.repo, {}) : null;
@@ -6789,7 +6809,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     // contract derived as the snapshot derives it: a draft made before someone changed the component would undo
     // their change. The last snapshot is not enough, being only as new as whoever last took one
     const walk = fs.readFileSync(path.join(TOOLKIT, 'plugins/design-system-snapshot/code.js'), 'utf8');
-    const live = await exec(`const SCOPE = ${JSON.stringify([target])}; const SHARED = ${JSON.stringify(sharedOf(tokenFile.collections))};\n${walk}\nreturn __headless();`, into, 120000);
+    const live = await exec(`const SCOPE = ${JSON.stringify([target])}; const SHARED = ${JSON.stringify(sharedOf(tokenFile.collections))};\n${walk}\nreturn __headless();`, into, 120000, walking);
     const comp = live && (live.components || []).find((x) => x.id === target);
     if (!comp) { console.error(`refused: ${target} could not be read from the library; nothing was changed`); process.exit(1); }
     const { compact } = req('../snapshot/spec.cjs');
@@ -6872,7 +6892,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     // text styles answered nothing and the props of the instances set in them were skipped, 2026-12-11)
     // (an id lent before its library's last version, as its snapshot records it per source, is lent again: lend's `since`)
     const since = lentSince(want, keys, tokenFile, index);
-    const r = await L.lend(want, { at: L.lentFile(into), exec: (code, timeout) => exec(code, into, timeout), cloud: await cloudFor(into), since: since.since, ...(screenAt && { tries: 36 }) });
+    const r = await L.lend(want, { at: L.lentFile(into), exec: (code, timeout, says) => exec(code, into, timeout, says), cloud: await cloudFor(into), since: since.since, ...(screenAt && { tries: 36 }) });
     r.said.unshift(...since.said);
     // (a key the cloud imported that the desktop app's copy still does not hold is refused here: its import in the
     // drawing is the one that may never answer)

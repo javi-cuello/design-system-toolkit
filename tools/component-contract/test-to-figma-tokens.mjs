@@ -37,21 +37,38 @@ await ok('a failed run whose own removal is refused names what it left, and stil
 await ok('the comparison names what a run would add, before it writes, and writes nothing', async () => {
   const f = fakeFigma({}), said = [];
   const c = await execIn(f)(W.compareCode(file));
-  assert.deepEqual(c, { added: ['Roles/Text', 'Base/Red', 'Base/Gap', 'Base/Fast'], differs: [], same: [] });
+  assert.deepEqual(c, { added: ['Roles/Text', 'Base/Red', 'Base/Gap', 'Base/Fast'], differs: [], fileOnly: [], same: [] });
   assert.equal(await W.drawTokens(execIn(f), file, { say: (x) => said.push(x) }), null); assert.equal(await stateOf(f), '[[],[]]');
   let before = null;
   // (each call says what it does there, or neither door sends it: draw-target.mjs sendRefusal)
-  const does = [], telling = (code, say) => { does.push([say.does, sendRefusal('SCRATCH', { ...say, code, facts: () => ({ registered: new Set(), unread: [], toolkitLibraries: new Set() }) })]); return execIn(f)(code); };
+  const does = [], left = [], telling = (code, say) => { left.push(say.leaves); does.push([say.does, sendRefusal('SCRATCH', { ...say, code, facts: () => ({ registered: new Set(), unread: [], toolkitLibraries: new Set() }) })]); return execIn(f)(code); };
   const done = await W.drawTokens(telling, file, { run: true, say: async () => { before = stateOf(f); } });
   assert.deepEqual(does, [['reads', null], ['writes', null]]);
+  // (what it says it leaves is what its code leaves: the deadline's own names, and no import, which it never makes)
+  assert.doesNotMatch(W.compareCode(file), /import\w*Async/); assert.doesNotMatch(left[0], /import/); for (const k of ['__due', '__wake', '__after', '__bounded']) assert.ok(left[0].includes(k), k);
   assert.equal(await before, '[[],[]]'); assert.deepEqual(done.made, ['Roles', 'Base']); assert.match(said[0], /^adds 4:\n {2}\+ Roles\/Text/);
 });
 await ok('the same run twice changes nothing the second time, and the comparison finds every variable the same, 32-bit floats too', async () => {
   const f = fakeFigma({}); await execIn(f)(W.tokensCode(file));
   for (const v of await f.figma.variables.getLocalVariablesAsync()) for (const [m, x] of Object.entries(v.valuesByMode)) v.valuesByMode[m] = typeof x === 'number' ? Math.fround(x) : x && 'r' in x ? Object.fromEntries(Object.entries(x).map(([k, y]) => [k, Math.fround(y)])) : x;
   const before = await stateOf(f);
-  assert.deepEqual(await execIn(f)(W.compareCode(file)), { added: [], differs: [], same: ['Roles/Text', 'Base/Red', 'Base/Gap', 'Base/Fast'] });
+  assert.deepEqual(await execIn(f)(W.compareCode(file)), { added: [], differs: [], fileOnly: [], same: ['Roles/Text', 'Base/Red', 'Base/Gap', 'Base/Fast'] });
   assert.deepEqual((await execIn(f)(W.tokensCode(file))).made, []); assert.equal(await stateOf(f), before);
+});
+await ok('what the file holds and the token file lacks is said, never all the same: a collection, a mode, a variable and a fact of one', async () => {
+  const f = fakeFigma({}); await execIn(f)(W.tokensCode(file));
+  const less = edited((c) => { c.Roles.modes = ['Light']; delete c.Roles.values.Dark; delete c.Base.types.Gap; delete c.Base.values.Value.Gap; delete c.Roles.scopes; delete c.Roles.codeSyntax; delete c.Roles.descriptions; delete c.Base.hidden; });
+  const c = await execIn(f)(W.compareCode(less)), lines = c.fileOnly.map((d) => `${d.at} [${d.field}] ${d.has}`);
+  assert.deepEqual(lines, ['Roles [mode] Dark', 'Roles/Text [scopes] ["SHAPE_FILL","TEXT_FILL"]', 'Roles/Text [code-syntax WEB] "var(--text)"', 'Roles/Text [description] "Words."', 'Base/Red [hidden] true', 'Base/Gap [variable] FLOAT']);
+  assert.deepEqual([c.differs, c.same], [[], ['Base/Fast']]);
+  assert.match(W.changeSaid(c), /in the file only, left alone 6 \(the token file states none of it\):\n {2}= Roles \[mode\] Dark/);
+  const whole = await execIn(f)(W.compareCode(edited((x) => { delete x.Base; x.Roles.alias = {}; })));
+  assert.deepEqual(whole.fileOnly, [{ at: 'Base', field: 'collection', has: '3 variable(s)' }]);
+  // (one the token file names and the plan could not draw is no variable of the file's alone: its gap says it)
+  const untyped = edited((x) => { delete x.Base.types.Gap; }), said = [];
+  assert.deepEqual((await execIn(f)(W.compareCode(untyped))).fileOnly, []);
+  for (const run of [false, true]) { said.length = 0; await W.drawTokens(execIn(f), untyped, { run, say: (x) => said.push(x) }); assert.equal(said.join('\n').split('? Base/Gap [type] not stated').length, 2, `the token file's own gap is said once, run ${run}`); }
+  assert.match(said.join('\n'), /\? Base \[collection\] the file has one of that name: left as it is/);
 });
 await ok('what the file holds otherwise is said, old and new, and a run leaves it', async () => {
   const f = fakeFigma({}); await execIn(f)(W.tokensCode(file)); const before = await stateOf(f);

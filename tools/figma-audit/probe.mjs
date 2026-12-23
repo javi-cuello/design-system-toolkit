@@ -246,12 +246,12 @@ export async function probe(label, fileKey, io, { through = null } = {}) {
   let lentKeys = {};
   // (only the keys the check imports, the first two: IN_FILE's KEYS.slice(0, 2); io.lend checks each alive in this file
   // before it is given, lend.mjs, so a lent id the desktop app's copy does not hold falls to the import, bounded here)
-  if (!io.own && io.lend && io.keys && io.keys.length) { try { lentKeys = (await io.lend(fileKey, io.keys.slice(0, 2).map(([key]) => ({ key })), (code, ms) => io.exec(svc, fileKey, code, ms))).lent || {}; } catch { lentKeys = {}; } }
+  if (!io.own && io.lend && io.keys && io.keys.length) { try { lentKeys = (await io.lend(fileKey, io.keys.slice(0, 2).map(([key]) => ({ key })), (code, ms, says) => io.exec(svc, fileKey, code, ms, says))).lent || {}; } catch { lentKeys = {}; } }
   // (the fresh keys: a library style and component this file was never given, none lent nor checked above: FRESH in IN_FILE)
   const given = new Set([...Object.keys(lentKeys), ...(io.keys || []).map(([k]) => k)]);
   const cand = !io.own && io.fresh ? io.fresh(fileKey) : null;
   const fresh = cand && { styles: (cand.styles || []).filter(([k]) => !given.has(k)), components: (cand.components || []).filter(([k]) => !given.has(k)) };
-  try { r = await within(io.exec(svc, fileKey, (io.own ? 'const OWN = true;\n' : '') + (io.keys && io.keys.length ? `const KEYS = ${JSON.stringify(io.keys)};\n` : '') + (Object.keys(lentKeys).length ? `const LENT = ${JSON.stringify(lentKeys)};\n` : '') + (fresh ? `const FRESH = ${JSON.stringify(fresh)};\n` : '') + IN_FILE, 65000), 70000, 'the in-file checks'); } catch (e) { say('library', false, /timed? ?out|no answer|plugin_timeout/i.test(e.message) ? `mode 3: ${e.message}: a font load or a library import hangs; reopen the plugin in this file` : `the in-file checks failed: ${e.message}`); return out; }
+  try { r = await within(io.exec(svc, fileKey, (io.own ? 'const OWN = true;\n' : '') + (io.keys && io.keys.length ? `const KEYS = ${JSON.stringify(io.keys)};\n` : '') + (Object.keys(lentKeys).length ? `const LENT = ${JSON.stringify(lentKeys)};\n` : '') + (fresh ? `const FRESH = ${JSON.stringify(fresh)};\n` : '') + IN_FILE, 65000, { does: 'reads', leaves: io.own ? 'nothing: in the library\'s own file it imports and marks nothing' : 'the library parts it imports, their keys kept in the file\'s shared data' }), 70000, 'the in-file checks'); } catch (e) { say('library', false, /timed? ?out|no answer|plugin_timeout/i.test(e.message) ? `mode 3: ${e.message}: a font load or a library import hangs; reopen the plugin in this file` : `the in-file checks failed: ${e.message}`); return out; }
   const err = (x) => x && typeof x === 'object' && x.error;
   // Figma's servers out of reach (an instance's insides or an import met only "Unable to establish connection to
   // Figma") says nothing of the plugin, but no draw goes through it: every library import waits out its bound, and the
@@ -265,7 +265,7 @@ export async function probe(label, fileKey, io, { through = null } = {}) {
   // stopped answering and the network was fine (2026-12-07)
   const down = async (check, msg, keys) => {
     const others = keys && keys.length ? files.filter((k) => k !== fileKey).slice(0, 3) : [];
-    const seen = await Promise.all(others.map(async (k) => { try { return [k, await within(io.exec(svc, k, `const KEYS = ${JSON.stringify(keys)};\n` + ELSEWHERE, 25000), 27000, 'an import')]; } catch (e) { return [k, { error: e.message }]; } }));
+    const seen = await Promise.all(others.map(async (k) => { try { return [k, await within(io.exec(svc, k, `const KEYS = ${JSON.stringify(keys)};\n` + ELSEWHERE, 25000, { does: 'reads', leaves: 'the library component it imports' }), 27000, 'an import')]; } catch (e) { return [k, { error: e.message }]; } }));
     const fine = seen.filter(([, r]) => r === 'imports').map(([k]) => nameOf(k));
     const off = seen.filter(([, r]) => r && r.offline).map(([k]) => nameOf(k));
     const said = fine.length ? `imports in ${name} are not answering (${msg}); ${fine.join(', ')} ${fine.length > 1 ? 'import' : 'imports'} fine: close and reopen the Desktop Bridge plugin in ${name}`
@@ -347,7 +347,7 @@ export const world = (where, own = false, fix = null, { borrow = true } = {}) =>
   serviceFix: process.env.TOOLKIT_BRIDGE_PORT ? `nothing serves port ${process.env.TOOLKIT_BRIDGE_PORT}, which TOOLKIT_BRIDGE_PORT names: the run that set it has ended; unset it` : fix || `the dashboards service starts it when it is opened (http://127.0.0.1:9220/); if that page does not answer, start the service: launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.toolkit.plist`,
   service: (fileKey) => serviceOf(where, fileKey, { borrow }), listeners,
   servicePids: (svc) => { try { return running().filter((x) => x.data && samePath(x.data, svc.data)).map((x) => x.pid); } catch { return []; } },
-  status: (svc) => call(svc, '/status'), exec: (svc, f, code, t) => figmaExec(svc, f, code, t, { does: 'reads', leaves: 'the probe\'s own page, removed as it ends' }),
+  status: (svc) => call(svc, '/status'), exec: (svc, f, code, t, says) => figmaExec(svc, f, code, t, { does: 'reads', ...says }),
 });
 
 /* The service the probe checks, and the drawing after it runs its code through: the one TOOLKIT_BRIDGE_PORT names, where

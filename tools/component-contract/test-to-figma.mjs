@@ -657,10 +657,16 @@ ok('and its drawing, a component of its own name, is held to it', verify(one, { 
     // no values for; the text not where one side is a browser's reading (a 0.01 there is within its layout unit anyway)
     const box = (h, t) => ({ contract: 1, component: 'P', props: {}, anatomy: { root: { kind: 'container' }, rail: { kind: 'container', parent: 'root', width: 'fill', height: h }, label: { kind: 'text', parent: 'root', typography: t } }, variants: [] });
     const r = (a, b, o = {}) => roundTrip(a, b, o).rows.map((x) => x.at).join();
-    ok('a size the library holds at 0 is the same as Figma\'s least, 0.01, on Figma\'s side; a bare literal text is any literal drawn there',
-      r(box(0, 'literal'), box(0.01, 'literal 12/0 regular Inter')) === '' && r(box(0, 'literal'), box(0.02, 'literal')) === 'rail.height'
-      && r(box(0, 'literal'), box(0.01, 'literal 12/0 regular Inter'), { layoutUnit: true }) === 'label.typography'
-      && r(box(0, 'Body/01'), box(0, 'literal 12/0 regular Inter')) === 'label.typography' && r(box(0, 'literal 14/20 regular Inter'), box(0, 'literal')) === 'label.typography'); }
+    ok('a size the library holds at 0 is the same as Figma\'s least, 0.01, on Figma\'s side; a bare literal text of a walk that recorded no size or face is any literal drawn there',
+      r(box(0, 'literal'), box(0.01, 'literal 12/0 regular Inter'), { libraryRelease: '0.81.0' }) === '' && r(box(0, 'literal'), box(0.02, 'literal')) === 'rail.height'
+      && r(box(0, 'literal'), box(0.01, 'literal 12/0 regular Inter'), { layoutUnit: true, libraryRelease: '0.81.0' }) === 'label.typography'
+      && r(box(0, 'Body/01'), box(0, 'literal 12/0 regular Inter')) === 'label.typography' && r(box(0, 'literal 14/20 regular Inter'), box(0, 'literal')) === 'label.typography');
+    { const F = await import('./to-figma.mjs'), { sendRefusal } = await import('./draw-target.mjs'), facts = () => ({ registered: new Set(), unread: [], toolkitLibraries: new Set() });
+      const door = F.readsBy && F.readsBy((code, key, ms, says) => sendRefusal(key, { ...says, code, facts })), put = "figma.createFrame(); return 1;";
+      ok('a read of the drawing that says nothing is judged by its code, so a write never passes as one; each that builds as it reads says its own words', !!door && /its code may write: figma\.createFrame/.test(door(put, 'S', 1) || '') && door('return 1', 'S', 1) === null
+        && door(F.lookupSource({}), 'S', 1) !== null && Object.values(F.LEAVES).every((leaves) => door(F.lookupSource({}), 'S', 1, { leaves }) === null) && new Set(Object.values(F.LEAVES)).size === 3); }
+    ok('…and of a walk that records them, or one whose release is not told, it is a row: the library says one text the drawing does not',
+      ['0.82.0', '0.140.0', undefined].every((libraryRelease) => r(box(0, 'literal'), box(0, 'literal 12/0 regular Inter'), { libraryRelease }) === 'label.typography') && r(box(0, 'literal'), box(0, 'literal 12/0 regular Inter'), { libraryRelease: null }) === '' && r(box(0, 'literal'), box(0, 'literal'), { libraryRelease: '0.140.0' }) === ''); }
   { // a text's vertical alignment no CSS writes: where the design's text grows to its words it shows nowhere, so a
     // browser's reading is not held to it, at any combination; a design box of its own height is, a reading that hugs
     // there too (the alignment row beside its height row), and Figma's own drawing always (the file unchanged)
@@ -5874,6 +5880,13 @@ ok('inWordsOf: neither a drawn prop of another case nor one of another type is t
       isDeepStrictEqual(placed.map(face), [[sans('bold'), 18, px(24)], [undefined, undefined, pct], [sans('semibold'), 18, px(24)], [undefined, undefined, undefined]]) && names(put(placed[2])) === 'fontFamily,fontSize,lineHeight' && !placed.some((x) => x.missing.length), JSON.stringify(placed.map((x) => [x.missing, put(x)])));
     const unread = [await over('literal'), await over('literal 14/20 bold Gone Sans')];
     ok('…and values it cannot be drawn in are said, the text left as its main has it', unread[0].missing.some((m) => /^Placed \(literal: not drawn\)/.test(m)) && unread[1].missing.some((m) => /no face of Gone Sans/.test(m)) && unread.every((x) => face(x).every((v) => v === undefined)), JSON.stringify(unread.map((x) => [x.missing, face(x)])));
+    // (a placed layer's shadow read from code: its component's left as it is, and said where it is another)
+    { const cast = { type: 'DROP_SHADOW', visible: true, blendMode: 'NORMAL', offset: { x: 1, y: 2 }, radius: 6, spread: 0, color: { r: 1, g: 0, b: 0, a: 1 } }, shade = { layers: [{ type: 'DROP_SHADOW', x: 1, y: 2, blur: 6, color: 'rgb(255 0 0)' }] };
+      const worn = (kind, shadow, effects = []) => drawnOffline(bare({ i: { kind: 'instance', parent: 'root', order: 0, component: 'Dot', key: 'k-dot', name: 'Dot' }, 'i/w': { ...(kind === 'text' ? text({}) : { kind: 'container' }), ...(shadow && { shadow }), parent: 'i', order: 0, name: 'Placed' } }, { code: { from: 'code' } }), { ...lib, components: { Dot: 'k-dot' } },
+        { families: ['Brand Sans'], known: { 'k-dot': { name: 'Dot', layers: [{ type: kind === 'text' ? 'TEXT' : 'FRAME', name: 'Placed', effects, ...(kind === 'text' && { characters: 'Words here', fontName: { family: 'Brand Sans', style: 'semibold' }, fontSize: 14, lineHeight: { unit: 'PIXELS', value: 20 } }) }] } } });
+      const said = async (...x) => (await worn(...x)).missing.filter((m) => /shadow/.test(m)), all = [];
+      for (const kind of ['text', 'box']) all.push(await said(kind, shade), await said(kind, shade, [{ ...cast, radius: 9 }]), await said(kind, shade, [cast]), await said(kind, null, [cast]));
+      ok('a placed layer\'s shadow read from code, a text\'s or a box\'s, that its component does not draw is said, never skipped in silence; one it draws already is not', isDeepStrictEqual(all.map((x) => x.length), [1, 1, 0, 0, 1, 1, 0, 0]) && /^Placed's shadow \(read from code/.test(all[0][0]), JSON.stringify(all)); }
     const p = plan(one(tokened)), w = needs(p, varNamer(['Font/heading', 'Size/m', 'Leading/m']));
     ok('…its variables are asked of the library, and no style is', isDeepStrictEqual([[...w.vars].sort(), w.styles], [['Font/heading', 'Leading/m', 'Size/m'], []]), JSON.stringify(w)); }
   // what the contract states and Figma cannot be given is said, never dropped

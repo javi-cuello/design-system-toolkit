@@ -3474,5 +3474,12 @@ if (installedChrome() != null) {
     fs.rmSync(dir, { recursive: true, force: true }); }
 }
 
+{ // what a call into the screens file says it does (draw-target.mjs sendRefusal): a call that says nothing is judged by its code, on either route
+  const { sendRefusal } = await import('./draw-target.mjs'), src = fs.readFileSync(new URL('./eval.mjs', import.meta.url), 'utf8'), facts = () => ({ registered: new Set(), unread: [], toolkitLibraries: new Set() });
+  const routes = src.split('\n').filter((l) => /^ +exec = \(code, ms/.test(l)), door = (code, says) => sendRefusal('S', { ...says, code, facts });
+  const sent = routes.map((l) => new Function('runner', 'figmaExec', 'svc', 'into', `let exec; ${l}; return exec;`)((code, ms, says) => door(code, says), (svc, into, code, ms, says) => door(code, says), {}, 'S'));
+  ok('a call into the screens file that says nothing is judged by its code, through the cloud and the bridge: a write is never sent as a read with a notice', sent.length === 2 && sent.every((x) => /its code may write: figma\.createFrame/.test(x('figma.createFrame(); return 1;', 1) || '') && x('return 1', 1) === null && x('figma.createFrame(); return 1;', 1, undefined, { does: 'reads', leaves: 'a frame it removes' }) === null), routes);
+}
+
 console.log(`${n} passed`);
 

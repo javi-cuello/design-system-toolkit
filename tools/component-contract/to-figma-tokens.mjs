@@ -15,7 +15,8 @@ import { fileURLToPath } from 'node:url';
 import { DEADLINES, IMPORT_WAIT, figmaSender } from './to-figma.mjs';
 import { figmaRgba, isComposed, partHome } from '../tokens/from-snapshot.mjs';
 
-/* The token file as data the plugin code writes: { collections: [{ name, modes, variables }], remote, gaps }. */
+/* The token file as data the plugin code writes: { collections: [{ name, modes, variables }], remote, gaps, named: each
+   collection of its own → the variables it names, the ones it draws none of included }. */
 export function tokensPlan(tokenFile) {
   const cols = tokenFile.collections || {}, gaps = [], gap = (at, kind, why) => gaps.push({ at, kind, why });
   const namesOf = (c) => [...new Set((c.modes || []).flatMap((m) => Object.keys((c.values || {})[m] || {})))];
@@ -75,7 +76,8 @@ export function tokensPlan(tokenFile) {
     }
     collections.push({ name: col, modes: [first, ...c.modes.filter((m) => m !== first)], variables });
   }
-  return { collections, remote, gaps };
+  const named = Object.fromEntries(Object.entries(cols).filter(([, c]) => !c.remote).map(([col, c]) => [col, namesOf(c)]));
+  return { collections, remote, gaps, named };
 }
 
 /* Runs in Figma's plugin, so it reaches nothing outside itself. A collection of a name the file already has is left as
@@ -139,11 +141,12 @@ async function writeTokens(T) {
 
 /* Runs in Figma's plugin too, and only reads: what writeTokens would do to the file as it stands. `added`: each variable
    of a collection the file lacks; `differs`: each fact the file holds otherwise, { at, field, has, states }, which a run
-   leaves as it is; `same`: the variables that agree. Compared at the precision each side keeps: a number as the 32-bit
+   leaves as it is; `fileOnly`: each thing the file holds and the token file states nothing of, { at, field, has }, never
+   counted the same; `same`: the variables that agree. Compared at the precision each side keeps: a number as the 32-bit
    float Figma stores (figma-fact:timing-variables-are-32-bit-floats), a colour in the token file's 8 bits a channel. */
 async function variableChanges(T) {
   const held = await figma.variables.getLocalVariableCollectionsAsync(), local = await figma.variables.getLocalVariablesAsync();
-  const added = [], differs = [], same = [], isAlias = (x) => !!x && x.type === 'VARIABLE_ALIAS';
+  const added = [], differs = [], fileOnly = [], same = [], isAlias = (x) => !!x && x.type === 'VARIABLE_ALIAS';
   const hex = (c) => `#${[c.r, c.g, c.b, c.a === undefined ? 1 : c.a].map((x) => Math.round(x * 255).toString(16).padStart(2, '0')).join('')}`;
   const plain = (x) => (typeof x === 'number' ? Math.fround(x) : !x || typeof x !== 'object' ? x : 'r' in x ? hex(x) : Object.fromEntries(Object.keys(x).sort().map((k) => [k, plain(x[k])])));
   const text = (x) => (x === undefined ? 'none' : x && typeof x === 'object' && 'r' in x ? hex(x) : JSON.stringify(x));
@@ -159,11 +162,13 @@ async function variableChanges(T) {
     const has = held.filter((x) => x.name === c.name);
     if (!has.length) { for (const v of c.variables) added.push(`${c.name}/${v.name}`); if (!c.variables.length) added.push(c.name); continue; }
     if (has.length > 1) { differs.push({ at: c.name, field: 'collection', has: `${has.length} of that name`, states: 'one' }); continue; }
-    const modes = Object.fromEntries(has[0].modes.map((m) => [m.name, m.modeId])), before = differs.length;
+    const modes = Object.fromEntries(has[0].modes.map((m) => [m.name, m.modeId])), before = differs.length + fileOnly.length;
+    for (const m of has[0].modes) if (!c.modes.includes(m.name)) fileOnly.push({ at: c.name, field: 'mode', has: m.name });
     for (const m of c.modes) if (!(m in modes)) differs.push({ at: c.name, field: 'mode', has: 'none', states: m });
     for (const v of c.variables) {
-      const name = `${c.name}/${v.name}`, x = local.find((y) => y.variableCollectionId === has[0].id && y.name === v.name), from = differs.length;
+      const name = `${c.name}/${v.name}`, x = local.find((y) => y.variableCollectionId === has[0].id && y.name === v.name), from = differs.length + fileOnly.length;
       const say = (field, a, b) => differs.push({ at: name, field, has: a, states: b });
+      const only = (field, a) => fileOnly.push({ at: name, field, has: a });
       const held1 = (field, a, b) => { if (JSON.stringify(plain(a)) !== JSON.stringify(plain(b))) say(field, text(a), text(b)); };
       if (!x) { say('variable', 'none', v.type); continue; }
       if (x.resolvedType !== v.type) say('type', x.resolvedType, v.type);
@@ -173,22 +178,30 @@ async function variableChanges(T) {
         const found = await Promise.all((mixed ? [is.color, is.opacity] : [is]).map((p, i) => heldAs(p, ...(states[i] || []))));
         if (found.length !== states.length || found.some((h) => !h.same)) say(m, found.map((h) => h.said).join(' at '), states.map(([to, y]) => (to ? `-> ${to.join('/')}` : text(y))).join(' at '));
       }
+      // (a variable is made for every scope, unhidden and with no words: what a file that states none of it would draw)
       if (v.scopes) held1('scopes', [...x.scopes].sort(), [...v.scopes].sort());
+      else if (x.scopes.join() !== 'ALL_SCOPES') only('scopes', text([...x.scopes].sort()));
       for (const [p, s] of Object.entries(v.codeSyntax || {})) held1(`code-syntax ${p}`, x.codeSyntax[p], s);
+      for (const [p, s] of Object.entries(x.codeSyntax)) if (s && !(p in (v.codeSyntax || {}))) only(`code-syntax ${p}`, text(s));
       if (v.description) held1('description', x.description, v.description);
+      else if (x.description) only('description', text(x.description));
       if (v.hidden && !x.hiddenFromPublishing) say('hidden', 'false', 'true');
-      if (differs.length === from) same.push(name);
+      if (!v.hidden && x.hiddenFromPublishing) only('hidden', 'true');
+      if (differs.length + fileOnly.length === from) same.push(name);
     }
-    if (!c.variables.length && differs.length === before) same.push(c.name);
+    for (const x of local) if (x.variableCollectionId === has[0].id && !(T.named[c.name] || []).includes(x.name)) fileOnly.push({ at: `${c.name}/${x.name}`, field: 'variable', has: x.resolvedType });
+    if (!c.variables.length && differs.length + fileOnly.length === before) same.push(c.name);
   }
-  return { added, differs, same };
+  for (const h of held) if (!Object.hasOwn(T.named, h.name)) fileOnly.push({ at: h.name, field: 'collection', has: `${local.filter((x) => x.variableCollectionId === h.id).length} variable(s)` });
+  return { added, differs, fileOnly, same };
 }
 
 /* variableChanges' answer in words, a line each. */
-export const changeSaid = ({ added, differs, same }) => [
+export const changeSaid = ({ added, differs, fileOnly, same }) => [
   `adds ${added.length}${added.length ? ':' : ''}`, ...added.map((x) => `  + ${x}`),
   'changes 0: a collection the file already has is left as it is',
   `held otherwise, left alone ${differs.length}${differs.length ? ' (the file -> the token file):' : ''}`, ...differs.map((d) => `  ~ ${d.at} [${d.field}] ${d.has} -> ${d.states}`),
+  `in the file only, left alone ${fileOnly.length}${fileOnly.length ? ' (the token file states none of it):' : ''}`, ...fileOnly.map((d) => `  = ${d.at} [${d.field}] ${d.has}`),
   `the same, left alone ${same.length}`,
 ].join('\n');
 
@@ -197,10 +210,17 @@ const code = (f, tokenFile, wait) => `${DEADLINES}\n${f.toString()}\nreturn awai
 export const tokensCode = (tokenFile, wait = IMPORT_WAIT) => code(writeTokens, tokenFile, wait);
 export const compareCode = (tokenFile, wait = IMPORT_WAIT) => code(variableChanges, tokenFile, wait);
 
-/* The change said, then made where `run`: `exec` runs plugin code in the file, told what it does there (draw-target.mjs sendRefusal). Answers writeTokens' own, or null. */
+/* The change said, then made where `run`, and what is not stated: the token file's own gaps with the change, what the
+   write adds to them after it. `exec` runs plugin code in the file, told what it does there (draw-target.mjs
+   sendRefusal). Answers writeTokens' own, or null. */
 export async function drawTokens(exec, tokenFile, { run = false, say = console.log } = {}) {
-  say(changeSaid(await exec(compareCode(tokenFile), { does: 'reads', leaves: 'the library variables it imports to compare an alias by' })));
-  return run ? exec(tokensCode(tokenFile), { does: 'writes' }) : null;
+  const { gaps } = tokensPlan(tokenFile), unsaid = (list) => { if (list.length) say(list.map((g) => `  ? ${g.at} [${g.kind}] ${g.why}`).join('\n')); };
+  say(changeSaid(await exec(compareCode(tokenFile), { does: 'reads', leaves: "the wait's own names on globalThis (to-figma.mjs DEADLINES): __due, __wake, __after, __bounded" })));
+  unsaid(gaps);
+  if (!run) return null;
+  const done = await exec(tokensCode(tokenFile), { does: 'writes' });
+  unsaid(done.unstated.gaps.slice(gaps.length)); // (writeTokens' list starts with the file's own)
+  return done;
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return fs.realpathSync(process.argv[1]); } catch { return null; } })()) {
@@ -221,7 +241,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     const { libraryOf } = await import('../parity/project.mjs'), to = await figmaSender({ where, label, into, libKey: () => libraryOf(label).libKey, stop });
     if (to.cloud && !process.env.TOOLKIT_CLEARS_KEPT && (await import('./cloud-draw.mjs')).productionFile(into)) stop(`refused: ${into} is a project's own registered file, and the cloud would keep its parts there with nothing to clear them: use the bridge route`);
     const done = await drawTokens((plugin, does) => to.exec(plugin, into, undefined, does), tokenFile, { run });
-    if (done) { console.log(`made ${done.made.length} collection(s)${done.made.length ? `: ${done.made.join(', ')}` : ''}`); for (const g of done.unstated.gaps) console.log(`  ? ${g.at} [${g.kind}] ${g.why}`); }
+    if (done) console.log(`made ${done.made.length} collection(s)${done.made.length ? `: ${done.made.join(', ')}` : ''}`);
     await new Promise((end) => process.stdout.write('', end)); process.exit(0);
   } catch (e) { stop(`failed: ${String((e && e.message) || e)}`, 1); }
 }
