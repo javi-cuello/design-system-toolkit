@@ -1259,12 +1259,16 @@ ok('the runner chooses the run\'s token, so it can take back its own and leave a
       const rec = JSON.parse(pageOf().getSharedPluginData('toolkit.roundtrip', 'drawings') || '{"by":{},"all":[]}');
       ok(`a redraw refuses to replace a set whose publish status is ${what}${use === 'used' ? ', in use here too' : ''}: the new drawing discarded, the set as it was, the token given back`,
         r !== 'held' && /new component with a new key.*never offered.*--patch/.test(r.refused || '') && !!r.unanswered === (what === 'silence') && last.name === 'Chip' && !gone.includes('1:1') && gone.includes('9:9') && JSON.stringify(rec) === '{"by":{"Chip":"1:1"},"all":["1:1"]}' && root.getSharedPluginData('toolkit.roundtrip', 'to-figma-running') === '', { r, rec, gone, name: last.name });
+      // the person is told each way on, by the set's id; where Figma did not say, asking again is one
+      const ways = (x) => /--patch 1:1\b/.test(x.refused || '') && /unpublish it in Figma/.test(x.refused) && /delete it/.test(x.refused) && /draw again/.test(x.refused) && /Figma did not say/.test(x.refused) === ['an error', 'silence'].includes(what);
+      if (use === true) ok(`the refusal to replace a set whose publish status is ${what} says each way on`, ways(r), r);
       reset(); answers = 'used'; fresh(); publish = pub('UNPUBLISHED'); await superseded();
       root.setSharedPluginData('toolkit.roundtrip', 'to-figma-running', '');
       answers = use; fresh(); publish = pub(what); const later = await next();
       const now = JSON.parse(pageOf().getSharedPluginData('toolkit.roundtrip', 'drawings'));
       if (use === true) ok(`a redraw refuses to remove a superseded set whose publish status is ${what}: it stays, still recorded, the token given back`,
         later !== 'held' && /new component with a new key.*--patch/.test(later.refused || '') && !!later.unanswered === (what === 'silence') && !gone.includes('1:1') && now.all.includes('kept:1:1') && root.getSharedPluginData('toolkit.roundtrip', 'to-figma-running') === '', { later, now, gone });
+      if (use === true) ok(`the refusal to remove a superseded set whose publish status is ${what} says each way on`, ways(later), later);
     }
     publish = pub('UNPUBLISHED');
     // the drawing its page records is found by that record, though another set there has its name

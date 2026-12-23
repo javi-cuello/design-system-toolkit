@@ -5378,7 +5378,7 @@ export const UNRECORDED = `const __u = []; for (const pg of figma.root.children)
    (figma-fact:instance-stays-on-deleted-main), and an update in place keeps its keys and what instances override
    (figma-fact:edit-in-place-keeps-keys, figma-fact:publish-keeps-keys, figma-fact:accepted-update-keeps-overrides). */
 const PUBLISHED = `const __published = async (set) => { const s = await __bounded(Promise.resolve().then(() => set.getPublishStatusAsync()).catch((e) => 'not read, ' + (e && e.message || e)), 60000, 'no answer'); return s === 'UNPUBLISHED' ? null : String(s); };
-  const __redrawn = (set, status) => ({ refused: set.name + ' (' + set.id + ') is published, or not known to be unpublished (publish status: ' + status + '), and is left as it is: a set drawn again is a new component with a new key, so files that use this one are never offered it as an update and stay on the old one. Update the set in place instead, with --patch', ...(status === 'no answer' && { unanswered: ['the publish status of ' + set.name + ' (no answer: Figma busy)'] }) });`;
+  const __redrawn = (set, status) => ({ refused: set.name + ' (' + set.id + ') is published, or not known to be unpublished (publish status: ' + status + '), and is left as it is: a set drawn again is a new component with a new key, so files that use this one are never offered it as an update and stay on the old one. To go on: ' + (/^(no answer|not read)/.test(status) ? 'Figma did not say whether it is published, so first draw again to ask once more; else ' : '') + 'update this set in place, with --patch ' + set.id + ', which files using it are offered once the library is published; or, if no file needs it, unpublish it in Figma or delete it there, then draw again', ...(status === 'no answer' && { unanswered: ['the publish status of ' + set.name + ' (no answer: Figma busy)'] }) });`;
 export const BEFORE = (name, token = null) => `try { await figma.loadAllPagesAsync(); } catch (e) { for (const p of figma.root.children) await p.loadAsync(); }
   // one drawing at a time in the file, asked before any page is made or shown: a run the runner gave up on goes on in
   // Figma, and two at once tangled the record. A run is alive while it beats (each Figma call it makes); one silent
@@ -5548,8 +5548,8 @@ export const AFTER = (name) => `{
    the drawing removed. The set and every variant that stays keep their node and key, so each instance in every file
    stays linked and takes the change when the library publishes; a layer that stays keeps its node, so an
    instance's override on it stays too. A variant matches by its values, a layer by its name (and its number among
-   those of that name). A variant the contract no longer draws is removed, its instances in this file counted, only where
-   the set is unpublished: in a published one it stays, said, since other files may use it; a renamed option is such a
+   those of that name). A variant or a property the contract no longer draws is removed (a variant's instances in this
+   file counted) only where the set is unpublished: in a published one it stays, said, since other files may use it; a renamed option is such a
    variant and a new one; a renamed, added or removed axis is refused. */
 export const PATCH_BEFORE = (target) => `try { await figma.loadAllPagesAsync(); } catch (e) { for (const p of figma.root.children) await p.loadAsync(); }
   const __beat = Math.max(+figma.root.getSharedPluginData(${DQ}, 'to-figma-beat') || 0, +${PRIVATE('figma.root', 'to-figma-beat')} || 0);
@@ -5644,14 +5644,33 @@ const DATA_NS = ${DQ}; const smoothingEffect = ${req('../snapshot/spec.cjs').smo
   figma.root.setSharedPluginData(DATA_NS, 'to-figma-step', new Date().toISOString().slice(11, 19) + ' the library set, its fonts'); figma.root.setSharedPluginData(DATA_NS, 'to-figma-beat', String(Date.now()));
   // (no beat on a timer while the fonts load: the claim's lapse outlasts a call, and a timer inside a cloud call broke it)
   const answered = await Promise.all(wanted.map(loadFont));
-  if (figma.root.getSharedPluginData(DATA_NS, 'to-figma-running') !== String(token)) { fresh.remove(); return { refused: 'a newer drawing began while its fonts loaded; nothing was changed' }; }
-  if (Date.now() - token > 300000) { fresh.remove(); return { refused: 'the drawing took too long while its fonts loaded, and its caller may have stopped waiting; nothing was changed' }; }
+  // (after a wait: a run a newer one took over, or one its caller may have stopped waiting for, changes nothing)
+  const overtaken = (what) => (figma.root.getSharedPluginData(DATA_NS, 'to-figma-running') !== String(token) ? `a newer drawing began while ${what}; nothing was changed`
+    : Date.now() - token > 300000 ? `the drawing took too long while ${what}, and its caller may have stopped waiting; nothing was changed` : null);
+  { const late = overtaken('its fonts loaded'); if (late) { fresh.remove(); return { refused: late }; } }
   // a font that did not load refuses the update before anything changes: a swap, a prop or a text written over it is
   // refused by Figma midway ("unloaded font"), which would leave the library's set half changed
   const unloaded = [...new Set(wanted.filter((f, i) => !answered[i]).map((f) => `${f.family} ${f.style}`))];
   if (unloaded.length) { fresh.remove(); return { refused: `a font would not load (${unloaded.join(', ')}); nothing was changed`, missing: [...missing], unstated: missing.unstated() }; }
   // (two or more properties of one name and type are not paired by order: refused before anything changes, pairProps)
-  { const { ambiguous } = pairProps(target.componentPropertyDefinitions, fresh.componentPropertyDefinitions); if (ambiguous.length) { fresh.remove(); return { refused: `two or more properties of one name and type (${ambiguous.join(', ')}): which of the library's each is is not recorded (Figma's property ids), so nothing was changed` }; } }
+  const { paired, gone, ambiguous } = pairProps(target.componentPropertyDefinitions, fresh.componentPropertyDefinitions);
+  if (ambiguous.length) { fresh.remove(); return { refused: `two or more properties of one name and type (${ambiguous.join(', ')}): which of the library's each is is not recorded (Figma's property ids), so nothing was changed` }; }
+  // one variant each: a set's, matched by its values; a component of one variant, itself
+  const vOf = (n) => JSON.stringify(Object.entries(n.variantProperties || {}).sort());
+  const freshV = fresh.type === 'COMPONENT_SET' ? [...fresh.children] : [fresh];
+  const targetV = target.type === 'COMPONENT_SET' ? [...target.children] : [target];
+  const matched = new Set(), matchOf = new Map();
+  for (const f of freshV) { const t = targetV.find((x) => !matched.has(x) && vOf(x) === vOf(f)); if (t) { matched.add(t); matchOf.set(f, t); } }
+  // what is no longer drawn: removed below where the set is unpublished, else it stays, said. The set is asked once for
+  // all of it, before anything changes (a slot's property is left to Figma whatever the answer, so asks nothing)
+  const undrawn = targetV.filter((t) => !matched.has(t)), dropped = gone.filter((k) => target.componentPropertyDefinitions[k].type !== 'SLOT');
+  let status = null;
+  if (undrawn.length || dropped.length) {
+    figma.root.setSharedPluginData(DATA_NS, 'to-figma-step', new Date().toISOString().slice(11, 19) + ' whether the library set is published'); figma.root.setSharedPluginData(DATA_NS, 'to-figma-beat', String(Date.now()));
+    status = await published(target);
+    const late = overtaken('it asked whether the library set is published'); if (late) { fresh.remove(); return { refused: late }; }
+  }
+  const stays = (what, where) => missing.say('kept', `${what} (no longer drawn, and kept: its set is published, or not known to be unpublished, publish status ${status}, so other files may use it)`, where);
   patching();
   const changed = { kept: 0, added: 0, removed: 0, layers: 0 };
   // a property's own name, Figma's id less its #suffix
@@ -5662,10 +5681,14 @@ const DATA_NS = ${DQ}; const smoothingEffect = ${req('../snapshot/spec.cjs').smo
   // a slot new to the set: made with its layer below, in each variant that draws it, then given the drawing's settings
   // (a slot property new to the set, by the drawing's id: its key on the set is ids[], once a slot layer made it)
   const newSlots = [], merged = new Set();
-  // each drawn property paired with the library's one of its name and type (two of one name and type, where the library
-  // holds one, refused above: never paired by order)
-  const { paired, gone } = pairProps(defsOf(target), defsOf(fresh));
-  for (const k of gone) { if (defsOf(target)[k].type === 'SLOT') missing.say('kept', `slot ${nameOf(k)} (removing a slot is left to Figma)`); else target.deleteComponentProperty(k); }
+  // each drawn property is paired above with the library's one of its name and type (two of one name and type, where the
+  // library holds one, refused there: never paired by order). Deleting one drops its values from every instance, in
+  // every file, which are not seen from here
+  for (const k of gone) {
+    if (!dropped.includes(k)) missing.say('kept', `slot ${nameOf(k)} (removing a slot is left to Figma)`);
+    else if (status) stays(`property ${nameOf(k)}`);
+    else target.deleteComponentProperty(k);
+  }
   for (const [k, d] of Object.entries(defsOf(fresh))) {
     if (d.type === 'VARIANT') continue;
     const was = paired.get(k);
@@ -5905,25 +5928,19 @@ const DATA_NS = ${DQ}; const smoothingEffect = ${req('../snapshot/spec.cjs').smo
     for (const [i, c] of kept.entries()) if (to.children[i] !== c) to.insertChild(i, c);
     changed.layers += await settle(to, drawnIds);
   };
-  // one variant each: a set's, matched by its values; a component of one variant, itself
-  const vOf = (n) => JSON.stringify(Object.entries(n.variantProperties || {}).sort());
-  const freshV = fresh.type === 'COMPONENT_SET' ? [...fresh.children] : [fresh];
-  const targetV = target.type === 'COMPONENT_SET' ? [...target.children] : [target];
   // the set keeps the library's own layout: a variant that stays stays where it is; a new one goes in its cell of a
   // grid, after the rest in an auto layout, else in a row under them, the set grown to hold it
   const cells = new Map(freshV.map((f) => [f, [f.gridRowAnchorIndex, f.gridColumnAnchorIndex]]));
-  const matched = new Set(), added = [];
+  const added = [];
   for (const f of freshV) {
     figma.root.setSharedPluginData(DATA_NS, 'to-figma-step', new Date().toISOString().slice(11, 19) + ' the library set, variant ' + f.name); figma.root.setSharedPluginData(DATA_NS, 'to-figma-beat', String(Date.now()));
-    const t = targetV.find((x) => !matched.has(x) && vOf(x) === vOf(f));
-    if (t) { matched.add(t); await patch(f, t, false); changed.kept++; }
+    const t = matchOf.get(f);
+    if (t) { await patch(f, t, false); changed.kept++; }
     else { added.push(f); changed.added++; }
   }
-  // the variants no longer drawn: removed below where the set is unpublished, else they stay, and a new one goes round them
-  const undrawn = targetV.filter((t) => !matched.has(t));
-  if (undrawn.length) { figma.root.setSharedPluginData(DATA_NS, 'to-figma-step', new Date().toISOString().slice(11, 19) + ' whether the library set is published'); figma.root.setSharedPluginData(DATA_NS, 'to-figma-beat', String(Date.now())); }
-  const status = undrawn.length ? await published(target) : null, standing = status ? targetV : [...matched];
-  if (status) for (const t of undrawn) missing.say('kept', `variant ${t.name} (no longer drawn, and kept: its set is published, or not known to be unpublished, publish status ${status}, so other files may use it)`, whereIs(t));
+  // (a variant that stays, no longer drawn, is one a new one goes round)
+  const standing = status ? targetV : [...matched];
+  if (status) for (const t of undrawn) stays(`variant ${t.name}`, whereIs(t));
   // the new variants in before the old ones go: a set left with none is removed by Figma, and its key with it
   if (target.type === 'COMPONENT_SET') {
     const bottom = Math.max(0, ...standing.map((c) => c.y + c.height));

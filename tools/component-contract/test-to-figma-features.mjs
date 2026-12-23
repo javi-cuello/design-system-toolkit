@@ -292,6 +292,32 @@ import { ok, passed, bare, byTable, drawnOffline } from './fixtures/drawn-offlin
       const off = set.children.find((v) => /off/i.test(v.name)), said = (res.missing || []).filter((m) => m.startsWith(`variant ${on.name} (no longer drawn, and kept`)), detail = JSON.stringify([res, set.children.map((v) => [v.name, v.x, v.y, v.height])]);
       if (what === 'UNPUBLISHED') ok('control: an update in place removes a variant no longer drawn from an unpublished set, its instances here counted', on.removed && !!off && res.changed.removed === 1 && res.orphaned === 1 && !said.length, detail);
       else ok(`an update in place keeps a variant no longer drawn where the set's publish status is ${what}, says so, and puts the new one clear of it`, !on.removed && !!off && res.changed.removed === 0 && res.changed.added === 1 && res.orphaned === 0 && said.length === 1 && off.y >= on.y + on.height, detail);
+    }
+    // a property no longer drawn, by the same rule: deleting it drops its values from every instance, in every file. The
+    // set is asked once for all of them, and drawn onto again it writes nothing and says the same
+    const worded = (props, ...values) => { const c = states(...values); return { ...c, props: { ...c.props, ...Object.fromEntries(props.map((p) => [p.toLowerCase(), { type: 'string', default: p, figma: p, sets: [p.toLowerCase()] }])) }, anatomy: { root: { ...c.anatomy.root, layout: { direction: 'row', align: 'start', crossAlign: 'start' } }, ...Object.fromEntries(['Label', 'Hint'].map((p, i) => [p.toLowerCase(), { ...text({ content: p }), parent: 'root', order: i, name: p }])) } }; };
+    for (const [what, answer] of [['UNPUBLISHED', async () => 'UNPUBLISHED'], ['CURRENT', async () => 'CURRENT'], ['CHANGED', async () => 'CHANGED'], ['an error', async () => { throw new Error('not signed in'); }], ['silence', () => new Promise(() => {})]]) {
+      const fake = fakeFigma({ families: ['Brand Sans'] }), first = await runOffline(pluginCode(worded(['Label', 'Hint'], 'rest', 'on'), {}), fake), set = fake.byId.get(first.set), real = fake.figma.getNodeByIdAsync;
+      let asks = 0; const asked = new Proxy(set, { get: (t, k) => (k === 'getPublishStatusAsync' ? () => { asks++; return answer(); } : t[k]) });
+      fake.figma.getNodeByIdAsync = async (id) => (id === set.id ? asked : real(id));
+      const onto = async (c) => { const was = globalThis.figma; globalThis.figma = fake.figma; fake.figma.saveVersionHistoryAsync = async () => ({ id: '1' }); fake.figma.root.setSharedPluginData(DATA_NS, 'to-figma-running', ''); asks = 0;
+        globalThis.setTimeout = (g, ms) => quiet(g, ms === 60000 && what === 'silence' ? 0 : ms);
+        try { return await new (async () => {}).constructor(pluginCode(c, {}, { before: PATCH_BEFORE(set.id), after: PATCH_AFTER, failed: PATCH_FAILED }))(); } finally { globalThis.setTimeout = quiet; if (was === undefined) delete globalThis.figma; else globalThis.figma = was; } };
+      const texts = () => Object.entries(set.componentPropertyDefinitions).filter(([, d]) => d.type === 'TEXT').map(([k]) => k), all = (n) => [n, ...(n.children || []).flatMap(all)], had = texts();
+      const read = () => JSON.stringify([all(set).map((n) => [n.id, n.name, n.x, n.y, n.width, n.height, n.characters, n.componentPropertyReferences]), set.componentPropertyDefinitions]);
+      const says = (r) => (r.missing || []).filter((m) => /no longer drawn, and kept/.test(m)), row = (p) => new RegExp(`^property ${p} \\(no longer drawn, and kept: its set is published, or not known to be unpublished, publish status `);
+      // every variant drawn still, the two properties alone gone
+      const res = await onto(worded([], 'rest', 'on')), left = texts(), said = says(res), detail = JSON.stringify([had, left, asks, res]);
+      if (what === 'UNPUBLISHED') { ok('control: an update in place deletes a property no longer drawn from an unpublished set', had.length === 2 && !left.length && !!res.changed && !said.length, detail); continue; }
+      ok(`an update in place keeps each property no longer drawn where the set's publish status is ${what}, and says so`, had.length === 2 && isDeepStrictEqual(left, had) && said.length === 2 && ['Label', 'Hint'].every((p) => said.some((m) => row(p).test(m))), detail);
+      if (what !== 'CURRENT') continue;
+      const both = await onto(worded([], 'rest', 'off')), once = asks, was = read(), again = await onto(worded([], 'rest', 'off'));
+      ok('…the set asked once for its properties and its variants together', once === 1 && says(both).length === 3, JSON.stringify([once, both]));
+      ok('…and a second update in place, over the variant and the properties it kept, writes nothing and says the same', isDeepStrictEqual(texts(), had) && set.children.length === 3 && isDeepStrictEqual([again.changed.layers, again.changed.added, again.changed.removed], [0, 0, 0]) && says(again).length === 3 && isDeepStrictEqual(again.missing, both.missing) && read() === was, JSON.stringify([both, again]));
+      const stood = read(), took = { get: (t, k) => (k === 'getPublishStatusAsync' ? async () => { fake.figma.root.setSharedPluginData(DATA_NS, 'to-figma-running', 'newer'); return 'UNPUBLISHED'; } : t[k]) };
+      fake.figma.getNodeByIdAsync = async (id) => (id === set.id ? new Proxy(set, took) : real(id));
+      const lost = await onto(worded([], 'rest', 'off'));
+      ok('…and one a newer drawing took over while the set was asked changes nothing', /^a newer drawing began while it asked whether the library set is published; nothing was changed/.test(lost.refused || '') && read() === stood, JSON.stringify(lost));
     } }
   // a changed contract drawn into the set that exists: field by field, what the patch leaves is what a fresh draw of the
   // second contract makes, and patching again writes nothing. The stand-in only notes a write to a part of a text, a cell,
