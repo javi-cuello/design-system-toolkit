@@ -131,7 +131,7 @@ It reads a project's stored specs and, for the code commands, its rendered code,
 | `offline-figma.mjs`, `reading-gate.mjs` | run the drawing and self legs under this change's and the base's code |
 | `panel.mjs` | reads a library's fixed round-trip panel |
 | `stored-state.mjs` | rows Figma will not draw again |
-| `mutate.mjs` | proves each leg's compare catches known changes (`eval.mjs --mutate`) |
+| `mutate.mjs` | proves each compare catches known changes (`eval.mjs --mutate`) |
 | `eval.mjs` | runs the whole round trip and scores it |
 | `draw-target.mjs` | refuses a draw anywhere but the project's scratch file, and any branch or unreadable file |
 | `integrate-read.mjs` | refuses a branch that raises a component's count |
@@ -140,7 +140,7 @@ It reads a project's stored specs and, for the code commands, its rendered code,
 | `oracle-dom.mjs` | holds the rendered code to the contract with a reader of its own |
 | `official.mjs` | decides which contract is the official one |
 | `contract-rows.mjs` | a component's properties table, from its contract |
-| `analyze.mjs` | finds where a library disagrees with itself |
+| `analyze.mjs` | finds where a library contradicts itself |
 | `capabilities.json` | what Figma and CSS each say |
 | `figma-facts.json`, `browser-facts.json`, `probes/` | the Figma and browser facts the translation rests on |
 | `coverage.mjs` | counts what the tests cover |
