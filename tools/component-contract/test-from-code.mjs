@@ -7507,6 +7507,38 @@ ok('standIn: a default\'s own characters in another order, never the same; empty
     }
   } finally { fs.rmSync(home, { recursive: true, force: true }); }
 }
+// stage S3's cells a page alone answers: a component of a grid of three texts, each aligned its own way, in a box with a
+// stroke in its layout and a maximum width, one text with a glyph shadow; drawn by the self leg and read back as stated.
+// The contract's own values are the expected ones; the grid-gap, strokes-in-layout, max-width, align-left-center-right,
+// align-justified and shadow-on-text cells
+{ const fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path'), { spawnSync } = await import('node:child_process');
+  const { findChrome } = await import('../shared/cdp.mjs');
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'read-back-')), repo = path.join(home, 'p'), comps = path.join(repo, 'figma-design-system', 'snapshot', 'components');
+  const put = (f, x) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, typeof x === 'string' ? x : JSON.stringify(x)); };
+  try {
+    put(path.join(repo, 'snapshot.config.json'), { toolkit: path.resolve(import.meta.dirname, '..', '..'), project: 'p', paths: { tokens: 'figma-design-system/snapshot/tokens.json', components: 'figma-design-system/snapshot/components', styles: 'styles', graphics: false } });
+    put(path.join(repo, 'styles', '_tokens.scss'), ':root { --x: 0; }\n');
+    put(path.join(repo, 'figma-design-system', 'snapshot', 'tokens.json'), {});
+    put(path.join(repo, 'figma-design-system', 'design-system-context.md'), `# p\n\n\`\`\`json audit-settings\n${JSON.stringify({ language: 'en-US', libraries: { K: { name: 'P', code: { parity: { tiers: ['Light'] } } } } })}\n\`\`\`\n\n\`\`\`json snapshot-routing\n${JSON.stringify({ repo, files: { library: [{ key: 'K', roles: ['tokens', 'components'] }] } })}\n\`\`\`\n`);
+    const words = (order, more) => ({ kind: 'text', parent: 'cells', order, content: 'Words', color: '#000000', width: 100, ...more });
+    const anatomy = { root: { kind: 'container', width: 300, maxWidth: 400, border: { color: '#ff00ff', width: 2, inLayout: true }, layout: { direction: 'column' } },
+      cells: { kind: 'container', parent: 'root', order: 0, width: 280, layout: { direction: 'grid', grid: { columns: 2, rows: 2, columnGap: 8, rowGap: 12 } } },
+      middle: words(0, { textAlign: 'center' }), last: words(1, { textAlign: 'end' }), both: words(2, { textAlign: 'justify', shadow: { layers: [{ type: 'DROP_SHADOW', x: 1, y: 2, blur: 3, spread: 0, color: '#0000ff' }] } }) };
+    put(path.join(comps, 'ava', 'contract.json'), { contract: 1, component: 'Ava', props: {}, anatomy, variants: [] });
+    put(path.join(comps, 'ava', 'figma.json'), { name: 'Ava', id: '5:1', page: 'P', description: '', props: {}, key: 'ka', default: { name: 'Ava', type: 'COMPONENT', w: 300, h: 100, sizing: 'FIXED/HUG', children: [] }, variants: [{ name: 'Ava' }] });
+    if (!fs.existsSync(findChrome())) ok('Chrome is here to read a grid of texts in (none found: install Chrome, the toolkit\'s one browser)', false);
+    else {
+      const r = spawnSync(process.execPath, [new URL('./from-code.mjs', import.meta.url).pathname, '--project', 'p', 'ava', '--self'], { encoding: 'utf8', env: { ...process.env, TOOLKIT_PROJECTS_ROOT: home, TOOLKIT_READ_CACHE: 'off', TOOLKIT_SELF_DRAWN_CACHE: '0' } });
+      const out = path.join(repo, 'figma-design-system', 'round-trip', 'self', 'from-code', 'ava.json'), a = fs.existsSync(out) ? JSON.parse(fs.readFileSync(out, 'utf8')).contract.anatomy : {};
+      const shown = JSON.stringify([a, r.stderr.slice(-400)]), grid = ((a.cells || {}).layout || {}).grid || {}, root = a.root || {};
+      ok('a text centred, at its end and justified reads back so', (a.middle || {}).textAlign === 'center' && (a.last || {}).textAlign === 'end' && (a.both || {}).textAlign === 'justify', shown);
+      ok('…the grid that holds them with its two gaps', grid.columnGap === 8 && grid.rowGap === 12, shown);
+      ok('…the box with its stroke in the layout and its maximum width', (root.border || {}).inLayout === true && root.border.width === 2 && root.maxWidth === 400, shown);
+      const glow = (((a.both || {}).shadow || {}).layers || [])[0] || {};
+      ok('…and a text\'s glyph shadow as its shadow', glow.type === 'DROP_SHADOW' && glow.x === 1 && glow.y === 2 && glow.blur === 3 && glow.spread === 0, shown);
+    }
+  } finally { fs.rmSync(home, { recursive: true, force: true }); }
+}
 // (review of 2026-12-17, report 80790276) the paint of an inside ring a child covers, on the toolkit's own markup and
 // sheet: the child is positioned (to-code places a scaled child absolute), which Chrome paints over an inset box-shadow
 // and over the box's outline alike; the box's ::after takes the ring over it. And an instance's override of that ring's
