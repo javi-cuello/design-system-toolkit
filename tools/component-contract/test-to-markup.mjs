@@ -13,7 +13,7 @@ import path from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { toReact, toElement, toSnippet, toGallery, toParity, toStories, partsOf, propsOf, filesFor, namingFault, partSelector, storyIdOf, storybookOf, BANNER, DOM, unexposed, swapKeysOf, insideOf, glyphKeys, ringKeys, unsaidOf, unsaidIn, requiredIn, givenOf, swappedIn, heldByKey, keysStated, ORIGINS, originsOf } from './to-markup.mjs';
-import { elementsOf, argsOf, callerNamesOf, PHP, JS } from './to-markup-props.mjs';
+import { elementsOf, argsOf, callerNamesOf, PHP, JS, ICONS } from './to-markup-props.mjs';
 import * as WHEN from './to-markup-when.mjs';
 import { clashSaid, FRAMEWORK_NAMES, VOID } from '../shared/web-names.mjs';
 import { siteFiles } from './site.mjs';
@@ -3254,6 +3254,8 @@ else {
     ok(`an icon the library does not hold, inside a component it holds, ${what}: its mark is said unread-library, once, in the file too`,
       un.length === 1 && un[0].at === at && /Star, a component no library the project reads holds/.test(un[0].why) && el.includes(un[0].why) && /"data-icon": "Star"/.test(el), JSON.stringify([un, el]));
   }
+  { const h = host({ 'cell/own': { ...star, parent: 'cell', order: 0 } }), un = unsaidIn(h, { library: { Kept: kept, Cell: cell, Host: h, [ICONS]: { names: new Map([['Star', 'star']]), named: new Map(), keyed: new Map(), sizes: new Map(), files: new Set() } } }).filter((u) => u.at === 'cell/own');
+    ok('…one the project\'s own icon page holds is said own-icon there, never another library\'s', un.length === 1 && un[0].kind === 'own-icon' && /the project's own icon/.test(un[0].why), JSON.stringify(un)); }
   ok('…and one the held component draws itself is its own file\'s to say, never this one\'s', !of().un.length, JSON.stringify(of().un));
   const given = (w, m = cell) => insideOf(host({ 'cell/same': { kind: 'instance', parent: 'cell', order: 2, component: 'Glyph', key: 'k-glyph', ...(w && { with: w }) } }).anatomy, 'cell', (n) => ({ Kept: kept, Cell: m })[n] || null).same;
   ok('an icon given other props there than its main\'s says them on its mark (data-with), whole, as the mark of a part says its own',
