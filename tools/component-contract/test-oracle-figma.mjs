@@ -482,6 +482,8 @@ const contract = () => ({ contract: 1, component: 'Chip', props: { size: { type:
       const st = storedFull(); for (const v of st.variants) v.children[0].textStyle = textStyle; const c = contract(); c.anatomy.label.typography = typography;
       const a = compareSpec('chip', one, st, ctx), b = compareContract('chip', one, c, ctx); return [a.rows.some((x) => x.kind === 'spec:textStyle'), !!a.skipped['textStyle of mixed text'], b.rows.some((x) => x.kind === 'contract:typography'), !!b.skipped['textStyle of mixed text']]; };
     assert.deepEqual([said(true, 'Body/md', 'Body/md'), said(true, 'Body/lg', 'Body/lg'), said(false, 'Body/lg', 'Body/lg'), said(true, 'mixed', 'mixed')], [[false, false, false, false], [true, false, true, false], [false, true, false, true], [false, true, false, true]], 'a text of mixed runs: the style both sides name, compared; one side naming none, said');
+    // its own letter spacing, which the contract leaves out, stays a row
+    { const one = structuredClone(set); one.children[0].children[0].style.letterSpacing = 0.28; assert.ok(compareContract('chip', one, contract(), ctx).rows.some((x) => /label.*letterSpacing|letterSpacing/.test(`${x.path} ${x.kind}`)), 'a mixed text\'s spacing'); }
   }
   // a boolean's flipped tree is the walk's own, not a variant Figma lacks, and it is counted as skipped
   {
@@ -1567,6 +1569,9 @@ const contract = () => ({ contract: 1, component: 'Chip', props: { size: { type:
     { const { Far, ...S2 } = S1, { Far: far, ...K2 } = K1, un = (x) => x.skipped['swap REST does not name'] || 0;
       const seen = [sp(d(), { swaps: S1 }), sp(d(), { swaps: S2 }), sp(d(), { swaps: { ...S1, Far: { ...Far, id: '9:8' } } })].map((x) => count(x, 'swaps')), code = [co(d(), { withKeys: K1 }), co(d(), { withKeys: K2 })];
       assert.deepEqual([seen, code.map((x) => count(x, 'withKeys')), un(code[0]) > 0], [[0, 1, 1], [0, 1], true], 'a swap REST names by id alone'); }
+    // a slot, which REST lists with an object for its value and the walk's API with none, is a gap that says so, never a row
+    { const slotted = d({ componentProperties: { 'Body#1:3': { type: 'SLOT', value: { guid: {} } }, 'On#1:4': { type: 'BOOLEAN', value: true } } }), seen = [sp(slotted, { props: { On: true } }), co(slotted, { with: { On: true } })];
+      assert.deepEqual(seen.map((x) => [count(x, 'props') + count(x, 'with'), x.skipped["a slot among an instance's properties, the store silent"]]), [[0, 1], [0, 1]], 'a slot among an instance\'s properties'); }
     // a part's place and name, by which its layer is found, and an empty frame's minimum
     const named = co(d(), { name: 'Bar', whileEmpty: ['minWidth'] }).skipped;
     assert.deepEqual(['parent: what the part\'s layer is found by', 'name: what the part\'s layer is found by', 'whileEmpty: compared with nothing'].map((k) => named[k]), [1, 1, 1]); }

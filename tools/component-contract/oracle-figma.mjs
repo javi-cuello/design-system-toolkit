@@ -391,6 +391,8 @@ function mainOf(ctx, n) {
 }
 // a swap whose component the response does not name is not checkable
 export const UNNAMED = '@unnamed';
+// a slot among an instance's properties, whose value REST gives as an object and the walk's API as none: no value is stored
+const SLOTTED = '@slot';
 const swapName = (ctx, id) => { const c = ctx.components[id]; if (!c) return UNNAMED; const s = c.componentSetId && ctx.componentSets[c.componentSetId]; return s ? s.name : c.name; };
 /* The component each instance swap of an instance holds, by the property's name, as the walk records it from 0.135.0 (its
    `swaps`): its id, its key, and a variant's set's key and own name; its id alone, `unnamed`, where the response names no
@@ -429,7 +431,7 @@ function bothNamed(t, k, a, b, key) {
   return [a, b];
 }
 // (`full`: by each property's full key, so two of one name, Title the boolean and Title the words, are two values)
-const instanceProps = (ctx, n, full = false) => Object.fromEntries(Object.entries(n.componentProperties || {}).map(([k, p]) => [full ? k : bare(k), p.type === 'INSTANCE_SWAP' && typeof p.value === 'string' ? swapName(ctx, p.value) : p.value && typeof p.value === 'object' ? UNNAMED : p.value]));
+const instanceProps = (ctx, n, full = false) => Object.fromEntries(Object.entries(n.componentProperties || {}).map(([k, p]) => [full ? k : bare(k), p.type === 'INSTANCE_SWAP' && typeof p.value === 'string' ? swapName(ctx, p.value) : p.value && typeof p.value === 'object' ? SLOTTED : p.value]));
 // a stroke's join, which REST leaves out at MITER, Figma's default: null there, and against a walk before 0.144.0, which
 // recorded none
 const joinOf = (n, ctx) => (n.strokeJoin && n.strokeJoin !== 'MITER' && (!ctx.walk || !versionLess(ctx.walk, '0.144.0')) ? n.strokeJoin : null);
@@ -1154,7 +1156,7 @@ function diffTree(walked, stored, restRoot, t, ctx, latest = null) {
       if (k === 'instanceOf' && typeof a[k] === 'string' && typeof b[k] === 'string') { t.check(variant, p, k, a[k], b[k], (x, y) => y === x || y.endsWith('/' + x)); continue; }
       // (the one other value Figma's own reading gives it, to the hundredth: any third one is a row)
       if ((k === 'w' || k === 'x') && a[k] !== b[k] && moved.get(n) && moved.get(n)[k] && r2(a[k] + moved.get(n)[k]) === b[k]) { t.skip(`${k}: ${REMEASURED}`); continue; }
-      if (k === 'props' || k === 'swaps') { const [x, y, n] = dropUnnamed(a[k], b[k]); if (n) { a[k] = x; b[k] = y; t.skip('swap REST does not name', n); } }
+      if (k === 'props' || k === 'swaps') { const [x, y, n] = dropUnnamed(t, a[k], b[k]); if (n) { a[k] = x; b[k] = y; } }
       if (k === 'fills' || k === 'strokes' || k === 'effectLayers') { t.check(variant, p, k, ...unsaid(t, k, a[k], b[k])); continue; }
       t.check(variant, p, k, a[k], b[k]);
     }
@@ -1761,8 +1763,11 @@ export function compareContract(component, rawNode, contract, ctx) {
     // a styled text's case, decoration and spacings, which derive leaves to the style a text names (Figma's text style holds them; one with a run of its own is `mixed` here and still names its style)
     for (const k of STYLED_OWN.slice(1)) if (typeof a.typography === 'string' && (a.typography !== 'mixed' || styleName(ctx, n, 'text')) && typeof b.typography === 'string' && k in a && !(k in b)) { delete a[k]; t.skip(`${k}: a styled text's, unsaid`); }
     // (one style the contract names for every run is the style REST names on the layer, whatever the runs override)
-    if (a.typography === 'mixed' && typeof b.typography === 'string' && b.typography !== 'mixed' && styleName(ctx, n, 'text')) a.typography = styleName(ctx, n, 'text');
-    if (a.typography === 'mixed') { delete a.typography; delete b.typography; t.skip('textStyle of mixed text'); }
+    if (a.typography === 'mixed') {
+      const own = typeof b.typography === 'string' && b.typography !== 'mixed' && styleName(ctx, n, 'text');
+      if (own) t.check(vname, id, 'typography', own, b.typography); else t.skip('textStyle of mixed text');
+      delete a.typography; delete b.typography;
+    }
     // a styled text's letter spacing is its style's, said by the contract only where the layer sets its own
     if (typeof a.typography === 'string' && 'letterSpacing' in a && !('letterSpacing' in b)) { delete a.letterSpacing; t.skip('letterSpacing: a styled text\'s, the contract silent'); }
     // the fields whose main's parent size is not known, or a group's no one word moves, where Figma or the main has them: skipped, counted
@@ -1812,7 +1817,7 @@ export function compareContract(component, rawNode, contract, ctx) {
       if (k === 'component' && typeof a[k] === 'string' && typeof b[k] === 'string') { t.check(vname, id, k, a[k], b[k], (x, y) => y === x || y.endsWith('/' + x) || y.endsWith(' / ' + x)); continue; }
       // a swap the property makes everywhere is the prop's `swaps`; `swappedBy` says one that holds in some variants
       if (k === 'swappedBy' && !b[k]) { const p = cprops[a[k]]; t.check(vname, id, k, a[k], p && (p.swaps || []).includes(id) ? a[k] : undefined); continue; }
-      if (k === 'with' || k === 'withKeys') { const [x, y, n2] = dropUnnamed(a[k], b[k]); if (n2) { a = { ...a, [k]: x }; b = { ...b, [k]: y }; t.skip('swap REST does not name', n2); } }
+      if (k === 'with' || k === 'withKeys') { const [x, y, n2] = dropUnnamed(t, a[k], b[k]); if (n2) { a = { ...a, [k]: x }; b = { ...b, [k]: y }; } }
       if (loose.has(k)) { t.check(vname, id, k, a[k], b[k], (x, y) => same(x, y, 0.51)); continue; }
       if (k === 'background' || k === 'color' || k === 'shadow') { t.check(vname, id, k, ...unsaid(t, k, a[k], b[k])); continue; }
       t.check(vname, id, k, a[k], b[k]);
@@ -1948,7 +1953,7 @@ function whenOfProps(main, ip, given) {
   const when = {};
   for (const [fp, fv] of Object.entries(given)) {
     const id = ip[fp], p = id && main.props[id];
-    if (!p || fv === UNNAMED) continue;
+    if (!p || fv === UNNAMED || fv === SLOTTED) continue;
     if (p.type === 'boolean') when[id] = typeof fv === 'boolean' ? fv : /^true$/i.test(fv);
     else if (p.type === 'enum') {
       // by the contract's own figmaValues, as whenOf spells a variant; else a value the contract spells as Figma does;
@@ -1960,9 +1965,14 @@ function whenOfProps(main, ip, given) {
   return when;
 }
 // what a swap REST does not name holds is compared by neither side beyond its id, where both state one; that there is one
-// is REST's word, so a side without it keeps it as a difference. How many were dropped
-function dropUnnamed(a, b) {
-  const named = (x) => x !== UNNAMED && !(x && x.unnamed), gone = Object.keys(a || {}).filter((k) => !named(a[k]) && b && k in b && !(a[k].id && b[k] && b[k].id && a[k].id !== b[k].id)), less = (o) => { const kept = Object.entries(o || {}).filter(([k]) => !gone.includes(k)); return kept.length ? Object.fromEntries(kept) : undefined; }; 
+// is REST's word, so a side without it keeps it as a difference. A slot is stored by neither walk nor contract. Each
+// dropped is counted, by name; how many
+function dropUnnamed(t, a, b) {
+  const slots = Object.keys(a || {}).filter((k) => a[k] === SLOTTED), named = (x) => x !== UNNAMED && !(x && x.unnamed);
+  const swaps = Object.keys(a || {}).filter((k) => !named(a[k]) && b && k in b && !(a[k].id && b[k] && b[k].id && a[k].id !== b[k].id)), gone = [...slots, ...swaps];
+  const less = (o) => { const kept = Object.entries(o || {}).filter(([k]) => !gone.includes(k)); return kept.length ? Object.fromEntries(kept) : undefined; };
+  if (slots.length) t.skip('a slot among an instance\'s properties, the store silent', slots.length);
+  if (swaps.length) t.skip('swap REST does not name', swaps.length);
   return gone.length ? [less(a), less(b), gone.length] : [a, b, 0];
 }
 const sortKeys = (o) => Object.fromEntries(Object.entries(o).sort(([a], [b]) => (a < b ? -1 : 1)));
