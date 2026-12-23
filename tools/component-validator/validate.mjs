@@ -659,9 +659,9 @@ export const targets = Object.keys(TARGETS);
 const kind = (p) => (typeof p !== 'string' ? p : /^#|^rgba?\(/i.test(p) ? 'SOLID' : /^(VAR|SOLID|GRADIENT_|IMAGE)/.test(p) ? p : 'VAR');
 /*
  * A line height arrives in three shapes and the rules only ever understood
- * one of them. The live reader writes the UNIT (`'auto'`, `'PERCENT'`,
- * `'PIXELS'`); the stored snapshot writes the VALUE as a string (`"115%"`,
- * `"24px"`); a text style carries a ratio. So `lineHeight` is normalised to
+ * one of them. The live reader writes `'auto'` or the VALUE as a string
+ * (`"115%"`, `"24px"`; before 2.36.0 the unit alone); the stored snapshot the
+ * same, its pixels bare (`"24"`); a text style carries a ratio. So `lineHeight` is normalised to
  * the unit, and the ratio, where it can be known, is kept beside it as
  * `lineHeightRatio`.
  *
@@ -688,36 +688,34 @@ const RATIO = { unit: (v) => {
   if (typeof v === 'number') return 'PERCENT';
   const t = String(v || '');
   if (/%$/.test(t)) return 'PERCENT';
-  if (/px$/i.test(t)) return 'PIXELS';
+  if (/^[\d.]+(px)?$/i.test(t)) return 'PIXELS';
   return t;                                   // 'auto', 'PERCENT', 'PIXELS'
-}, of: (v) => {
+}, of: (v, size) => {
   if (typeof v === 'number') return v;
-  const m = String(v || '').match(/^([\d.]+)%$/);
-  return m ? Number(m[1]) / 100 : NaN;
+  const m = String(v || '').match(/^([\d.]+)(%|px)?$/i);
+  return !m ? NaN : m[2] === '%' ? Number(m[1]) / 100 : Number(m[1]) / size;   // pixels over the text's size, NaN where it is unknown
 } };
 // a layer's fills; a text in parts reads `mixed` or none itself, and has every part's
 const fillsOf = (n) => (n.fillRanges ? n.fillRanges.flatMap((r) => r.fills || []) : n.fills);
-const normalise = (n, lineHeightOf, ratioOf) => {
+const normalise = (n, styleOf) => {
   const o = { ...n };
   const fills = fillsOf(n);
   if (Array.isArray(fills)) { o.fills = fills.map(kind); o.paints = fills; }
   if (Array.isArray(n.strokes)) o.strokes = n.strokes.map(kind);
   if (n.effect && n.effect !== 'literal') o.effect = 'style';
+  const style = (n.type === 'TEXT' && styleOf && styleOf(n.textStyle)) || {};
   if (n.type === 'TEXT' && n.lineHeight) {
-    const r = RATIO.of(n.lineHeight);
+    const r = RATIO.of(n.lineHeight, typeof n.fontSize === 'number' ? n.fontSize : style.size);
     if (Number.isFinite(r)) o.lineHeightRatio = r;
     o.lineHeight = RATIO.unit(n.lineHeight);
   }
-  if (n.type === 'TEXT' && !n.lineHeight && lineHeightOf) { const src = lineHeightOf(n.textStyle); if (src) o.lineHeight = src === 'style' ? 'PERCENT' : 'auto'; } // anything not set on the style (auto, measured, metric) is Auto
-  // The style's own ratio, where the node carried none: a text layer takes
-  // its line height from its style unless it overrides it, and one of several line heights does.
-  if (n.type === 'TEXT' && n.lineHeight !== 'mixed' && o.lineHeightRatio === undefined && ratioOf) {
-    const r = ratioOf(n.textStyle);
-    if (Number.isFinite(r)) o.lineHeightRatio = r;
-  }
-  if (Array.isArray(n.children)) o.children = n.children.map((k) => normalise(k, lineHeightOf, ratioOf));
+  if (!n.lineHeight && style.lineHeightSource) o.lineHeight = style.lineHeightSource === 'style' ? 'PERCENT' : 'auto'; // anything not set on the style (auto, measured, metric) is Auto
+  // The style's own ratio, only where the text says no line height of its own, or says Auto as its style does
+  // (whose ratio was then measured): any other is an override, and the style's says nothing of it.
+  if ((!n.lineHeight || (n.lineHeight === 'auto' && style.lineHeightSource !== 'style')) && o.lineHeightRatio === undefined && Number.isFinite(style.lineHeight)) o.lineHeightRatio = style.lineHeight;
+  if (Array.isArray(n.children)) o.children = n.children.map((k) => normalise(k, styleOf));
   // A text whose parts differ is judged part by part: each is the text with that part's own fields.
-  if (n.styledTextSegments) o.parts = n.styledTextSegments.map(({ start, end, ...own }) => normalise({ ...n, styledTextSegments: undefined, ...own }, lineHeightOf, ratioOf));
+  if (n.styledTextSegments) o.parts = n.styledTextSegments.map(({ start, end, ...own }) => normalise({ ...n, styledTextSegments: undefined, ...own }, styleOf));
   return o;
 };
 
@@ -816,9 +814,8 @@ export function validate(components, target, { textStyles, framework, frameworkM
     if (f.target !== target) throw new Error(`framework "${framework}" applies on top of ${f.target}, not ${target}`);
     rules = base.concat(f.rules(frameworkMap || {}));
   }
-  const lh = textStyles ? (name) => (textStyles.find((s) => s.name === name) || {}).lineHeightSource : null;
-  const lhr = textStyles ? (name) => (textStyles.find((s) => s.name === name) || {}).lineHeight : null;
-  components = components.map((c) => ({ ...c, variants: (c.variants || []).map((v) => normalise(v, lh, lhr)) }));
+  const styleOf = textStyles ? (name) => textStyles.find((s) => s.name === name) : null;
+  components = components.map((c) => ({ ...c, variants: (c.variants || []).map((v) => normalise(v, styleOf)) }));
   known = known || components.map((c) => c.name).filter(Boolean);
   const out = [];
   for (const c of components) {

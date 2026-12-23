@@ -1,6 +1,6 @@
 # Eval cases — component-validator (v2.36.0)
 
-**Walked: 2026-12-23 for 2.36.0** — WF6 added, and WF3 to WF5 say where a gap stands: `node tests/test-walk-figma.mjs` 13/13, WF6 red on 2.35.0's walk-figma.js; no other case reads a gap's place. No live walk was run.
+**Walked: 2026-12-23 for 2.36.0** — WF6 added, and WF3 to WF5 say where a gap stands: `node tests/test-walk-figma.mjs` 17/17, WF6 red on 2.35.0's walk-figma.js; no other case reads a gap's place. No live walk was run.
 
 **Walked: 2026-12-23 for 2.35.0** — WF3 and WF4 added: `node tests/test-walk-figma.mjs` 10/10, both red on 2.34.1's walk-figma.js; no other case reads a mixed value. No live walk was run.
 
@@ -251,7 +251,7 @@ Not walked: the reply, which no script reads.
 Fixture: a text in two parts that differ in fill, style, line height, letter spacing and size; the same text differing in size alone; a vector whose corners differ; a rectangle whose weight and radius differ by side and corner.
 Assert: no gap. The text gives `fillRanges` and `styledTextSegments`, each part with its own values, and a part never says a style that does not differ. The vector's `radius` has one number per vertex. The rectangle gives `strokeSides` (top, right, bottom, left) and `radius` (top left, top right, bottom right, bottom left).
 Negative: a field Figma gives per part, side or corner is a gap, or reads `mixed` with nothing beside it.
-Runs: node tests/test-walk-figma.mjs — "walk-figma · a text in parts is read part by part, no gap: each part its fill, style, line height, letter spacing and size", "walk-figma · a stroke weight or corner radius that differs per side or corner is read from each, no gap", "walk-figma · a vector whose corners differ gives each vertex its radius"
+Runs: node tests/test-walk-figma.mjs — "walk-figma · a text in parts is read part by part, no gap: each part its fill, style, line height, letter spacing and size", "walk-figma · a stroke weight or corner radius that differs per side or corner is read from each, no gap", "walk-figma · a vector whose corners differ gives each vertex its radius", "walk-figma · one missing style in two parts is one gap, and a vector network that throws is a radius gap", "walk-figma · a line height keeps its value with its unit"
 
 ## WF4 · A broken instance does not end the live walk — *executed* 2026-12-23
 Fixture: a variant whose second layer is an instance whose `getMainComponentAsync` throws "does not exist"; then one that throws "network down".

@@ -497,6 +497,9 @@ ok('a row repaints when anything its markup draws changes: its last failure, che
   e = setup().show({ 'figma-components-audit': { gaps: [null, gap('Card'), { at: 'Chip', kind: 'radius' }], assisted: { variant: 'Tag' } }, 'figma-foundations-audit': null, 'component-validator|web': { gaps: gap('Tabs') } });
   ok('an odd entry is counted and hides nothing beside it', e.unreadCount.textContent === 'The last checks could not read 4 things in this file'
     && same(e, [['Unnamed', 'Components: no reason recorded', 'Place not recorded'], ['Fill colour', `Components: ${mixed}`, 'Card'], ['Radius', 'Components: no reason recorded', 'Chip'], ['Fill colour', `Web build: ${mixed}`, 'Tabs']]), JSON.stringify(table(e)));
+  ok('a component and its variant are two rows, and a name that holds the separator is said whole', rowsOf('Card', 'Card | Size=L | /') === 'Card ;; Card ~ Size=L' && rowsOf('A | B | Size=L | /Row') === 'A › B › Size=L ~ Row', rowsOf('A | B | Size=L | /Row'));
+  e = setup().show({ 'figma-components-audit': { gaps: [gap('Tab | State=Rest | /it`s `on`', 'variant', '`Glyph` is not `here')] } });
+  ok('a reason\'s closed pair of backticks is code, an odd one and a layer\'s own stay as they are', e.unreadList.all('code').map((c) => c.textContent).join() === 'Glyph' && /it`s `on`/.test(e.unreadList.textContent) && /is not `here/.test(e.unreadList.textContent), e.unreadList.textContent);
   ok('a name is never judged by its look: a page named 16:9 is said as it is', rowsOf('16:9', '12:34') === '16:9 ;; 12:34');
   e = setup().show({ 'figma-components-audit': { gaps: Array.from({ length: 30 }, (_, i) => gap(`Part ${i}`)) } });
   ok('a long group is shown whole', table(e)[0].length === 32);

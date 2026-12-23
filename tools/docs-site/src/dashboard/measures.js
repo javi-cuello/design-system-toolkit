@@ -27,10 +27,12 @@ export function renderLibrary(lib) {
 // (tools/figma-audit/rows.mjs), so a clear queue is not taken for a full reading (toolkit-standard §D 15). A value worked
 // out by a rule was read, and stays in the record.
 // A place as its writer says it: a component, its variant and the layer inside it ("Button | State=Rest | /Row/Label"),
-// or one name whole (a page, a property).
+// or one name whole (a page, a property). A name that holds the separator itself has more than two parts before its
+// layer: which are the variant is not recorded, so they are shown together.
 function placeOf(at) {
-  const m = String(at).match(/^(.*?) \| (.*?) \| \/([^]*)$/);
-  return m ? { name: m[1], variant: m[2], layer: m[3] } : { name: String(at).replace(/ \| /g, " › "), variant: "", layer: "" };
+  const [, whole, layer] = String(at).match(/^([^]*?)(?: \| \/([^]*))?$/), parts = whole.split(" | ");
+  const known = layer !== undefined && parts.length === 2;
+  return { name: known ? parts[0] : parts.join(" › "), variant: known ? parts[1] : "", layer: layer || "" };
 }
 // a fact's kind in words, "strokeWeight" as "Stroke weight"
 function inWords(kind) {
@@ -48,7 +50,7 @@ function unreadGroups(unstated) {
       const { kind, why, at } = g || {};
       // (a reason is said without a style's id at its end)
       const reason = why ? String(why).replace(/:? S:[0-9a-f]+,[\d:]*$/i, "") : "no reason recorded";
-      const id = JSON.stringify([key, kind, reason]), place = placeOf(at == null ? "Place not recorded" : at), row = JSON.stringify([place.name, place.layer]);
+      const id = JSON.stringify([key, kind, reason]), place = placeOf(at == null ? "Place not recorded" : at), row = JSON.stringify([place.name, place.layer, !place.variant]);
       if (!groups.has(id)) groups.set(id, { fact: kind ? inWords(kind) : "Unnamed", reason, check, count: 0, rows: new Map() });
       const { rows } = groups.get(id);
       groups.get(id).count++;
@@ -70,16 +72,19 @@ export function renderUnread(unstated = ctx.unstated) {
   if (said === unreadShown) return;
   unreadShown = said;
   document.getElementById("unreadCount").textContent = `The last checks could not read ${plural(groups.reduce((n, g) => n + g.count, 0), "thing")} in this file`;
-  // (a name between backticks is code; the text is set as text, never as markup)
   const el = (tag, text = "", attrs = {}) => {
     const x = document.createElement(tag);
-    if (text) x.append(...text.split("`").map((t, i) => { if (i % 2 === 0) return t; const c = document.createElement("code"); c.textContent = t; return c; }));
+    if (text) x.append(text);
     for (const [k, v] of Object.entries(attrs)) x.setAttribute(k, v);
     return x;
   };
+  // a reason's name between two backticks is code; a layer's own name may hold one, so names are left as they are
+  const coded = (why) => why.split(/`([^`]+)`/).map((t, i) => (i % 2 ? el("code", t) : t));
   list.replaceChildren(list.caption, list.tHead, ...groups.map((g) => {
     const part = el("tbody"), head = el("tr"), th = el("th", g.fact, { colspan: "2", scope: "rowgroup" });
-    th.append(el("p", `${g.check}: ${g.reason}`));
+    const why = el("p", `${g.check}: `);
+    why.append(...coded(g.reason));
+    th.append(why);
     head.append(th);
     part.append(head, ...g.rows.map((r) => {
       const tr = el("tr"), name = el("th", r.name, { scope: "row" });

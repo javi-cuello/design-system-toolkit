@@ -47,9 +47,9 @@ const ok = (name, cond) => { n++; assert.ok(cond, name); console.log('ok', name)
 
   // WF3: a value Figma gives as mixed is read from each side, corner or part of the text, never a gap where Figma can say it
   const m = figma.mixed;
-  const solid = [{ type: 'SOLID', boundVariables: { color: {} } }], raw = [{ type: 'SOLID' }], all12 = { AUTO: { unit: 'AUTO' }, PX: { unit: 'PIXELS', value: 0 }, PC: { unit: 'PERCENT', value: -2 } };
+  const solid = [{ type: 'SOLID', boundVariables: { color: {} } }], raw = [{ type: 'SOLID' }], all12 = { AUTO: { unit: 'AUTO' }, PX: { unit: 'PIXELS', value: 0 }, PC: { unit: 'PERCENT', value: -2 }, LH: { unit: 'PERCENT', value: 120 } };
   // (as Figma answers: one segment per run of the fields asked, each with those fields alone)
-  const parts = [{ characters: '12 ', start: 0, end: 3, textStyleId: 'S:body', fills: solid, lineHeight: all12.PC, letterSpacing: all12.PC, fontSize: 14 }, { characters: 'of 340', start: 3, end: 9, textStyleId: '', fills: raw, lineHeight: all12.AUTO, letterSpacing: all12.PX, fontSize: 11 }];
+  const parts = [{ characters: '12 ', start: 0, end: 3, textStyleId: 'S:body', fills: solid, lineHeight: all12.LH, letterSpacing: all12.PC, fontSize: 14 }, { characters: 'of 340', start: 3, end: 9, textStyleId: '', fills: raw, lineHeight: all12.AUTO, letterSpacing: all12.PX, fontSize: 11 }];
   figma.getStyleByIdAsync = async (id) => (id === 'S:body' ? { name: 'Body' } : null);
   Object.assign(top.children[0], { characters: '12 of 340', textStyleId: m, fills: m, lineHeight: m, letterSpacing: m, fontSize: m, getStyledTextSegments: (keys) => parts.map((p) => Object.fromEntries(['start', 'end', 'characters', ...keys].map((k) => [k, p[k]]))) });
   Object.assign(top.children[1], { type: 'VECTOR', strokes: [{ type: 'SOLID' }], strokeWeight: 1, cornerRadius: m, vectorNetwork: { vertices: [{ cornerRadius: 2 }, {}, { cornerRadius: 4 }] } });
@@ -58,10 +58,16 @@ const ok = (name, cond) => { n++; assert.ok(cond, name); console.log('ok', name)
   const [mt, mv, mr] = mixed.components[0].variants[0].children;
   ok('walk-figma · a text in parts is read part by part, no gap: each part its fill, style, line height, letter spacing and size', mixed.unstated.gaps.length === 0 && JSON.stringify([mt.fillRanges, mt.styledTextSegments]) === JSON.stringify([
     [{ start: 0, end: 3, fills: ['VAR'] }, { start: 3, end: 9, fills: ['SOLID'] }],
-    [{ start: 0, end: 3, textStyle: 'Body', lineHeight: 'PERCENT', letterSpacing: 'PERCENT', letterSpacingValue: -2, fontSize: 14 }, { start: 3, end: 9, textStyle: 'literal', lineHeight: 'auto', letterSpacing: 'PIXELS', letterSpacingValue: 0, fontSize: 11 }]]));
-  Object.assign(top.children[0], { textStyleId: 'S:body', fills: raw, lineHeight: all12.PC, letterSpacing: all12.PC });
+    [{ start: 0, end: 3, textStyle: 'Body', lineHeight: '120%', letterSpacing: 'PERCENT', letterSpacingValue: -2, fontSize: 14 }, { start: 3, end: 9, textStyle: 'literal', lineHeight: 'auto', letterSpacing: 'PIXELS', letterSpacingValue: 0, fontSize: 11 }]]));
+  Object.assign(top.children[0], { textStyleId: 'S:body', fills: raw, lineHeight: { unit: 'PIXELS', value: 18 }, letterSpacing: all12.PC });
   const sized = (await run('const SCOPE = ["1:1"];')).components[0].variants[0].children[0];
   ok('walk-figma · a part says only what differs, so its style is the text\'s own and never "literal"', JSON.stringify([sized.textStyle, sized.styledTextSegments]) === '["Body",[{"start":0,"end":3,"fontSize":14},{"start":3,"end":9,"fontSize":11}]]' && !('fillRanges' in sized));
+  ok('walk-figma · a line height keeps its value with its unit', sized.lineHeight === '18px');
+  // a style both parts name that resolves to nothing is one gap; a network Figma will not give is one, and the walk goes on
+  Object.assign(top.children[0], { textStyleId: m, fontSize: 12, getStyledTextSegments: () => parts.map((p) => ({ ...p, textStyleId: 'S:gone' })) });
+  Object.defineProperty(top.children[1], 'vectorNetwork', { configurable: true, get() { throw new Error('in get_vectorNetwork'); } });
+  const unread = (await run('const SCOPE = ["1:1"];')).unstated.gaps;
+  ok('walk-figma · one missing style in two parts is one gap, and a vector network that throws is a radius gap', JSON.stringify(unread.map((g) => g.kind)) === '["textStyle","radius"]');
   ok('walk-figma · a vector whose corners differ gives each vertex its radius', JSON.stringify(mv.radius) === '[2,0,4]');
   ok('walk-figma · a stroke weight or corner radius that differs per side or corner is read from each, no gap', JSON.stringify([mr.strokeSides, mr.radius]) === '[[1,0,2,0],[8,8,0,4]]' && !('strokeWeight' in mr));
 

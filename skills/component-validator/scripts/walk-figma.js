@@ -16,15 +16,16 @@ return (async () => {
 // node ids to limit the walk, from a prepended `const SCOPE = [ids];`; absent or empty = every component on the page
 const SCOPED = typeof SCOPE !== 'undefined' && Array.isArray(SCOPE) ? SCOPE : [];
 const paintKinds = (ps) => (ps === figma.mixed || !ps) ? null : ps.filter((p) => p.visible !== false).map((p) => p.type === 'SOLID' ? (p.boundVariables && p.boundVariables.color ? 'VAR' : 'SOLID') : p.type === 'IMAGE' ? 'IMAGE:' + p.scaleMode : p.type);
-const gaps = [], gap = (at, id, kind, why) => { gaps.push({ at, id, kind, why }); };
+const gaps = [], gap = (at, id, kind, why) => { if (!gaps.some((g) => g.id === id && g.at === at && g.kind === kind && g.why === why)) gaps.push({ at, id, kind, why }); }; // two parts of one text that miss one style are one gap
 // a text's type, or one part's of it: each field as the validator takes it, one that is mixed or was not asked left out
 const TYPE = {
   textStyleId: async (v, at, id) => { if (!v) return { textStyle: 'literal' }; const s = await figma.getStyleByIdAsync(v); if (s) return { textStyle: s.name }; gap(at, id, 'textStyle', 'its style resolves to nothing: ' + v); return {}; },
-  lineHeight: (v) => ({ lineHeight: v.unit === 'AUTO' ? 'auto' : v.unit }),
+  lineHeight: (v) => ({ lineHeight: v.unit === 'AUTO' ? 'auto' : v.value + (v.unit === 'PERCENT' ? '%' : 'px') }),
   letterSpacing: (v) => ({ letterSpacing: v.unit, letterSpacingValue: v.value }),
   fontSize: (v) => ({ fontSize: v }),
 };
 const typeOf = async (t, at, id) => { const o = {}; for (const k of Object.keys(TYPE)) if (t[k] !== figma.mixed && k in t) Object.assign(o, await TYPE[k](t[k], at, id)); return o; };
+const networkOf = (n) => { try { return n.vectorNetwork; } catch { return null; } }; // Figma throws on a network it cannot give
 const walk = async (n, at) => {
   const o = { name: n.name, type: n.type, w: Math.round(n.width), h: Math.round(n.height) };
   if ('x' in n) { o.x = Math.round(n.x); o.y = Math.round(n.y); }
@@ -53,7 +54,7 @@ const walk = async (n, at) => {
   if ('cornerRadius' in n && n.cornerRadius) {
     if (n.cornerRadius !== figma.mixed) o.radius = n.cornerRadius;
     else if ('topLeftRadius' in n) o.radius = [n.topLeftRadius, n.topRightRadius, n.bottomRightRadius, n.bottomLeftRadius];
-    else if (n.vectorNetwork) o.radius = n.vectorNetwork.vertices.map((v) => v.cornerRadius || 0); // a vector's corners are its vertices'
+    else if (networkOf(n)) o.radius = networkOf(n).vertices.map((v) => v.cornerRadius || 0); // a vector's corners are its vertices'
     else gap(at, n.id, 'radius', 'its corner radii differ, and it has no corners to read them from');
     if (n.cornerSmoothing) o.smoothing = n.cornerSmoothing;
   }
