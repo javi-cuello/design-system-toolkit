@@ -664,6 +664,9 @@ export function declarations(e, { vector = false, root = false, holds = false, r
   else if ((leavesFlow(position) || at) && !cons && !at) { put('position', out); lack('constraints', 'none recorded, nor a point: no inset is written'); }
   else if (leavesFlow(position) || at) {
     put('position', out);
+    // (Figma holds a fixed child to the frame that scrolls (@figma/plugin-typings, numberOfFixedChildren), CSS to the
+    // viewport (css-position-3 §2.1): the same place only where that frame is the page, which no contract says)
+    if (position === 'fixed' && box && box.scrolls) unread.push('position (fixed in a frame that scrolls: CSS fixes it to the viewport, not to that frame)');
     // with no constraints recorded, pinned at its point: the walk leaves out MIN on both axes, Figma's default, and records
     // any other (snapshot plugin code.js, `constraints`, 0.61.0 on), so none recorded is MIN/MIN stated by omission
     const c = cons || { horizontal: 'min', vertical: 'min' };

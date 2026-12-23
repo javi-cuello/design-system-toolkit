@@ -2318,7 +2318,7 @@ export function drawn(c, when, mains = NO_MAINS, t = HOUSE, known = {}) {
       return +Math.max(content + ends[0] + ends[1], p[k === 'width' ? 'minWidth' : 'minHeight'] ?? 0).toFixed(2);
     };
     // (and the border its stroke draws, which a share of it is measured inside: css.mjs borderBox)
-    const box = parent ? { width: sizeOf(e.parent, 'width'), height: sizeOf(e.parent, 'height'), border: borderBox(parent) } : null;
+    const box = parent ? { width: sizeOf(e.parent, 'width'), height: sizeOf(e.parent, 'height'), border: borderBox(parent), scrolls: !!parent.overflowDirection } : null;
     // in a box whose gap is below 0 in any combination, every child says its pull back in every one: the gap after
     // the first in the flow, 0 for the first and for a placed part, 0 where the gap is not below 0 (a variant's own
     // value, never an unset that would leave the base's)

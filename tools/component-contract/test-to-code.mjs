@@ -5,7 +5,7 @@ import { isDeepStrictEqual } from 'node:util';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
-import { BASE, paintReach, entrySample, heldOf, toCss, tokenNames, rulesOf, rulesAt, combinations, selfCheck, namer, condition, controlOf, buttonByName, unsaidSettings, HOUSE, nestedSelector, copySelector, copyPlace, drawn, paintsAny, partsOf, childrenOf, markupOrder, pointerModesOf, pointerNamesOf, figmaNameProperty, figmaModesProperty, entryOf, entryProps, selectorOf } from './to-code.mjs';
+import { BASE, sheetAndGaps, paintReach, entrySample, heldOf, toCss, tokenNames, rulesOf, rulesAt, combinations, selfCheck, namer, condition, controlOf, buttonByName, unsaidSettings, HOUSE, nestedSelector, copySelector, copyPlace, drawn, paintsAny, partsOf, childrenOf, markupOrder, pointerModesOf, pointerNamesOf, figmaNameProperty, figmaModesProperty, entryOf, entryProps, selectorOf } from './to-code.mjs';
 import { declarations, outlineOf, borderBox } from './css.mjs';
 import { expand, openForeign } from './layers.mjs';
 import { toElement } from './to-markup.mjs';
@@ -4263,5 +4263,8 @@ for (const [id, mode, css] of [
   // (seen where a part centred in the hugging box is placed by the sum: css.mjs `box`)
   const hugged = (layout) => toCss({ contract: 1, component: 'Hug', props: {}, anatomy: { root: { kind: 'container', width: 'hug', height: 20, layout }, a: kid(0), b: kid(1), mark: { kind: 'container', parent: 'root', order: 2, position: 'absolute', absolute: { x: 3, y: 0 }, constraints: { horizontal: 'center', vertical: 'min' }, width: 4, height: 4 } }, variants: [] }, 'hug').split('\n').filter((l) => /inset-inline/.test(l)).join();
   ok('a hugging box\'s size is summed from its layout only where every gap and padding is recorded', hugged(told) !== hugged({ ...told, gap: undefined }) && hugged({ ...told, gap: undefined }) === hugged({ ...told, padding: { top: 1, bottom: 1, start: 1 } }), [hugged(told), hugged({ ...told, gap: undefined }), hugged({ ...told, padding: { top: 1, bottom: 1, start: 1 } })].join(' / '));
+  const held = (o) => sheetAndGaps({ contract: 1, component: 'Held', props: {}, anatomy: { root: { kind: 'container', width: 90, height: 90, layout: lay('column', 4), ...o }, bar: { ...kid(0), position: 'fixed', absolute: { x: 0, y: 0 }, constraints: { horizontal: 'min', vertical: 'min' } } }, variants: [] }, 'held');
+  const said = (o) => /fixed in a frame that scrolls/.test(held(o).css);
+  ok('a part fixed in a frame that scrolls says CSS fixes it to the viewport; in one that does not, nothing', said({ overflowDirection: 'VERTICAL' }) && !said({}), JSON.stringify(held({ overflowDirection: 'VERTICAL' })));
 }
 console.log(`${n} passed`);
