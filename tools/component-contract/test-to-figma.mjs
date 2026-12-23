@@ -5856,6 +5856,11 @@ ok('inWordsOf: neither a drawn prop of another case nor one of another type is t
       [{ layout: { direction: 'grid', grid: { rowSizes: [{ type: 'FIXED', value: 3, least: 1 }] } } }, /^a's layout\.grid\.rowSizes\.least \(1\)/], [{ background: { type: 'GRADIENT_LINEAR', stops: [{ color: '#ff0000', position: 0, hint: 1 }] } }, /^a's background\.stops\.hint \(1\)/],
       [{ shadow: { layers: [{ type: 'DROP_SHADOW', hue: 3 }] } }, /^a's shadow\.layers\.hue \(3\)/], [{ typography: { fontSize: 12, stretch: 2 } }, /^a's typography\.stretch \(2\)/], [{ message: 'x' }, /^a's message \(x\): no field of the contract/], [{ busy: true }, /^a's busy \(true\)/], [{ refused: true }, /^a's refused \(true\)/]];
     for (const [e, re] of deep) ok(`${re.source.slice(5).split(' ')[0].replace(/\\/g, '')} is said as Figma cannot hold it`, says(e).length === 1 && re.test(says(e)[0]), JSON.stringify(says(e)));
+    // (a run of a text, a reaction and the collection a mode is set on, each by the fields its own reading and Figma's typings name)
+    const inside = [[{ styledTextSegments: [{ start: 0, end: 2, wobble: 3 }] }, 'styledTextSegments.wobble (3)'], [{ styledTextSegments: [{ start: 0, end: 2, typography: { fontSize: 2, stretch: 1 } }] }, 'styledTextSegments.typography.stretch (1)'], [{ reactions: [{ odd: 1, actions: [] }] }, 'reactions.odd (1)'], [{ reactions: [{ trigger: { type: 'ON_CLICK', zone: 1 }, actions: [] }] }, 'reactions.trigger.zone (1)'],
+      [{ reactions: [{ actions: [{ type: 'NODE', wobble: 1 }] }] }, 'reactions.actions.wobble (1)'], [{ reactions: [{ actions: [{ type: 'NODE', destination: { layer: 'x', page: 1 } }] }] }, 'reactions.actions.destination.page (1)'], [{ reactions: [{ actions: [{ type: 'NODE', transition: { type: 'DISSOLVE', bounce: 1 } }] }] }, 'reactions.actions.transition.bounce (1)'], [{ modes: { mine: 'x' }, modeIn: { other: 'y' } }, 'modeIn.other (y)']];
+    for (const [e, want] of inside) ok(`${want.split(' ')[0]} is said as Figma cannot hold it`, says(e).length === 1 && says(e)[0].startsWith(`a's ${want}: `), JSON.stringify(says(e)));
+    ok('…and what a run and a reaction do hold says nothing', !says({ styledTextSegments: [{ start: 0, end: 2, paragraphSpacing: 3, listSpacing: 2, hyperlink: { type: 'URL', value: 'x' } }], reactions: [{ trigger: { type: 'AFTER_TIMEOUT', timeout: 3 }, actions: [{ type: 'NODE', navigation: 'NAVIGATE', destination: { component: 'k', variant: 'A=b' }, transition: { type: 'DISSOLVE', duration: 1, easing: { type: 'EASE_OUT' } } }] }] }).length);
     const held = [{ padding: { top: 4 } }, { layout: { direction: 'grid', grid: { rowSizes: [{ type: 'FIXED', value: 3 }], columnSizes: [{ type: 'FIXED', value: 3 }] } } }, { typography: { fontSize: 12, variationSettings: { opsz: 20, GRAD: 1 } } }, { modes: { mine: 'x' }, modeIn: { mine: 'x' } }, { kind: 'text', color: { type: 'GRADIENT_LINEAR', opacity: 1, transform: [[1, 0, 0], [0, 1, 0]], stops: [{ color: '#ff0000', position: 0 }] } }];
     ok('…and a frame\'s own padding, a row\'s size, any axis of a font, any mode and a text\'s gradient are held, nothing said', held.every((e) => !says(e).length), JSON.stringify(held.map(says)));
     ok('a part stating only what Figma holds says nothing', !says({ background: '#ff0000', opacity: 0.5, width: 10, asset: 'x', fallback: 'x', border: { color: '#ff0000', width: 1 } }).length, JSON.stringify(says({ asset: 'x', fallback: 'x' })));
@@ -5923,6 +5928,98 @@ ok('inWordsOf: neither a drawn prop of another case nor one of another type is t
     ok('the same contract drawn onto its own set writes nothing, every layer and value the one it was', !first.error && by('Fx')[0].effects.length === 2 && by('Hid')[0].fills.length === 2 && pinned.numberOfFixedChildren === 1 && !!by('Bound')[0].boundVariables.fontSize && res.changed && res.changed.layers === 0 && res.changed.kept === 2 && !res.missing.length && read() === was, JSON.stringify([first, res, sources()]).slice(0, 1500));
     by('Tile')[0].remove(); const back = await update();
     ok('…a pattern\'s layer new to the set repeats the library\'s layer beside it, not the removed drawing\'s', back.changed && isDeepStrictEqual(sources(), by('Fx').map((n) => n.id)), JSON.stringify([back, sources(), by('Fx').map((n) => n.id)])); }
+  // a changed contract drawn into the set that exists: field by field, what the patch leaves is what a fresh draw of the
+  // second contract makes, and patching again writes nothing. The stand-in only notes a write to a part of a text, a cell,
+  // a mode let go and a vector's points, so `kept` holds those as Figma does, over the stand-in's own figma
+  { const { fakeFigma, drawnShape } = await import('./offline-figma.mjs'), NODES = createRequire(import.meta.url)('./figma-nodes.json');
+    const setters = { TextStyleIdAsync: 'textStyleId', FontName: 'fontName', FontSize: 'fontSize', LineHeight: 'lineHeight', LetterSpacing: 'letterSpacing', TextCase: 'textCase', TextDecoration: 'textDecoration', ParagraphSpacing: 'paragraphSpacing', ParagraphIndent: 'paragraphIndent', ListSpacing: 'listSpacing', Hyperlink: 'hyperlink', Fills: 'fills', FillStyleIdAsync: 'fillStyleId' };
+    const kept = (fake) => {
+      const over = new WeakMap(), out = new WeakMap(), raw = new WeakMap(), isNode = (x) => !!x && typeof x === 'object' && typeof x.type === 'string' && typeof x.id === 'string' && !!x.__written;
+      const own = (n) => { if (!over.has(n)) over.set(n, { runs: {}, bound: null, modes: {} }); return over.get(n); }, plain = (v) => JSON.parse(JSON.stringify(v === undefined ? null : v));
+      const give = (v) => (v && typeof v.then === 'function' ? v.then(give) : Array.isArray(v) ? v.map(give) : isNode(v) ? wrap(v) : v);
+      const take = (v) => (raw.has(v) ? raw.get(v) : Array.isArray(v) ? v.map(take) : typeof v === 'function' ? (...a) => take(v(...a.map(give))) : v);
+      const whole = (n, f) => plain(f === 'boundVariables' ? n.boundVariables || {} : n[f]);
+      const cut = (n, fields) => { const o = own(n), chars = [...String(n.characters)].map((_, i) => Object.fromEntries(fields.map((f) => [f, f === 'boundVariables' ? { ...whole(n, f), ...((o.bound || [])[i] || {}) } : o.runs[f] ? o.runs[f][i] : whole(n, f)])));
+        return chars.reduce((segs, c, i) => { const last = segs[segs.length - 1]; if (last && isDeepStrictEqual(last.c, c)) last.end = i + 1; else segs.push({ start: i, end: i + 1, c }); return segs; }, []).map(({ c, ...s }) => ({ ...s, ...c })); };
+      const full = (grid, but) => (r, k) => grid.children.some((x) => x !== but && x.layoutPositioning !== 'ABSOLUTE' && x.gridRowAnchorIndex <= r && r < x.gridRowAnchorIndex + (x.gridRowSpan || 1) && x.gridColumnAnchorIndex <= k && k < x.gridColumnAnchorIndex + (x.gridColumnSpan || 1));
+      const land = (n, c) => { if (n.layoutMode !== 'GRID' || n.gridItemsPositioning === 'ROW_AUTO_FLOW') return; const taken = full(n, c); for (let r = 0; r < n.gridRowCount; r++) for (let k = 0; k < n.gridColumnCount; k++) if (!taken(r, k)) { c.__set('gridRowAnchorIndex', r); c.__set('gridColumnAnchorIndex', k); return; } };
+      const calls = (n, k) => { const o = own(n), run = /^setRange(\w+)$/.exec(k);
+        if (run && setters[run[1]]) return (i, j, v) => { const f = setters[run[1]], len = n.characters.length; if (!(i >= 0 && i < j && j <= len)) throw new Error(`in ${k}: ${i}-${j} of ${len}`); o.runs[f] = [...Array(len)].map((_, c) => (c >= i && c < j ? plain(v) : o.runs[f] ? o.runs[f][c] : whole(n, f))); };
+        if (k === 'setRangeBoundVariable') return (i, j, f, v) => { o.bound = [...String(n.characters)].map((_, c) => { const b = { ...((o.bound || [])[c] || {}) }; if (c >= i && c < j) { if (v) b[f] = { type: 'VARIABLE_ALIAS', id: v.id }; else delete b[f]; } return b; }); };
+        if (k === 'getStyledTextSegments') return (fields) => (fields.every((f) => f === 'listOptions') ? n[k](fields) : cut(n, fields));
+        if (k === 'setGridChildPosition') return (r, c) => { const g = n.parent; if (g.gridItemsPositioning === 'ROW_AUTO_FLOW') throw new Error(`in ${k}: the grid flows`); if (r >= g.gridRowCount || c >= g.gridColumnCount || full(g, n)(r, c)) throw new Error(`in ${k}: no free cell ${r}, ${c}`); n.__set('gridRowAnchorIndex', r); n.__set('gridColumnAnchorIndex', c); };
+        if (k === 'setExplicitVariableModeForCollection') return (col, m) => { n[k](col, m); o.modes[col.id] = m; };
+        if (k === 'clearExplicitVariableModeForCollection') return (col) => { delete o.modes[col.id]; };
+        if (k === 'setVectorNetworkAsync') return async (v) => { o.network = plain(v); };
+        if (k === 'appendChild' || k === 'insertChild') return (...a) => { const c = take(a[a.length - 1]), was = c.parent; n[k](...a.map(take)); if (was !== n) land(n, c); };
+        return null; };
+      const wrap = (n) => { if (out.has(n)) return out.get(n);
+        const p = new Proxy(n, { has: (t, k) => k in t, get(t, k) { const o = own(t);
+          if (o.runs[k]) return o.runs[k].every((v) => isDeepStrictEqual(v, o.runs[k][0])) ? o.runs[k][0] : fake.figma.mixed;
+          if (k === 'boundVariables' && o.bound) { const b = { ...t.boundVariables }; for (const c of o.bound) for (const [f, v] of Object.entries(c)) b[f] = [...(Array.isArray(b[f]) ? b[f] : []), v]; return b; }
+          if (k === 'explicitVariableModes') return { ...o.modes };
+          if (k === 'vectorNetwork' && o.network) return o.network;
+          const v = t[k]; if (typeof v === 'function') return calls(t, k) || ((...a) => give(v.apply(t, a.map(take)))); return give(v); },
+        set(t, k, v) { const o = own(t); if (k === 'characters') { o.runs = {}; o.bound = null; } delete o.runs[k];
+          if (/^grid(Row|Column)Count$/.test(k) && t.children.some((c) => c.layoutPositioning !== 'ABSOLUTE' && c[k.replace('Count', 'AnchorIndex')] + (c[k.replace('Count', 'Span')] || 1) > v)) throw new Error(`in set_${k}: a layer is in the track cut`);
+          t[k] = take(v); return true; } });
+        out.set(n, p); raw.set(p, n); return p; };
+      const figma = new Proxy(fake.figma, { get(t, k) { const v = t[k]; return typeof v === 'function' ? (...a) => give(v.apply(t, a.map(take))) : give(v); }, set(t, k, v) { t[k] = take(v); return true; } });
+      return { figma, own, cut };
+    };
+    const FACES = Object.values(setters), themes = [{ id: 'C:7', name: 'Themes', variables: ['k-themes'], modes: [{ modeId: '7:0', name: 'Light' }, { modeId: '7:1', name: 'Dark' }] }];
+    const keys = byTable({ Ink: 'k-ink', 'Size/s': 'k-s' }, { textVars: true, values: { Ink: '#111111', 'Size/s': 14 }, modes: { theme: [{ collection: 'Themes', key: 'k-themes', names: { light: 'Light', dark: 'Dark' } }] } });
+    const file = () => { const fake = fakeFigma({ families: ['Brand Sans'], names: { 'k-ink': 'Ink', 'k-s': 'Size/s' }, collections: themes }), k = kept(fake); let set = null;
+      const run = async (c, onto) => { const was = globalThis.figma; globalThis.figma = k.figma; fake.figma.saveVersionHistoryAsync = async () => ({ id: '1' }); fake.figma.root.setSharedPluginData(DATA_NS, 'to-figma-running', onto ? '' : '1');
+        try { const res = await new (async () => {}).constructor(onto ? pluginCode(c, keys, { before: PATCH_BEFORE(set), after: PATCH_AFTER, failed: PATCH_FAILED }) : `const __token = 1;\n${pluginCode(c, keys)}`)(); if (!onto) set = res.set; return res; }
+        finally { if (was === undefined) delete globalThis.figma; else globalThis.figma = was; } };
+      // the set as it stands: every property, and what `kept` holds, each layer named by its place, never its id
+      const read = () => { const top = fake.byId.get(set), ids = new Map(), all = (n, at) => { ids.set(n.id, at); return [n, ...(n.children || []).flatMap((c, i) => all(c, `${at}/${i} ${c.name}`))]; }, nodes = all(top, 'set');
+        const named = (v) => JSON.parse(JSON.stringify(v), (key, x) => (key === 'calls' || (key === 'targetAspectRatio' && x === null) ? undefined : typeof x === 'string' && ids.has(x) ? ids.get(x) : x));
+        // (a text's own faces are read by run, where one never written and one written back to what it was read the same; its modes as `kept` holds them, the stand-in noting one set and never one let go)
+        const shape = Object.fromEntries(Object.entries(drawnShape(top, fake.varNames)).map(([at, x]) => [at, Object.fromEntries(Object.entries(x).filter(([k]) => k !== 'modes' && !(x.type === 'TEXT' && FACES.includes(k))))]));
+        return named({ shape, own: nodes.map((n) => { const o = k.own(n); return { at: ids.get(n.id), modes: o.modes, network: o.network, cell: n.parent && n.parent.layoutMode === 'GRID' ? [n.gridRowAnchorIndex, n.gridColumnAnchorIndex] : undefined, runs: n.type === 'TEXT' ? k.cut(n, [...FACES, 'boundVariables']) : undefined }; }) }); };
+      return { run, read }; };
+    const at = { absolute: { x: 10, y: 10 } }, words = (...some) => { const styledTextSegments = some.flatMap((r) => [...(r.start ? [{ start: 0, end: r.start }] : []), r, { start: r.end, end: 10 }]); return { a: { ...text({ ...at, width: 80, height: 20, ...(styledTextSegments.length && { styledTextSegments }) }), parent: 'root', order: 0, name: 'Words' } }; }, whole = (more) => ({ a: { ...words().a, ...more } });
+    const one = (more) => ({ a: part(0, 'One', { ...at, ...more }), b: part(1, 'Two', { absolute: { x: 60, y: 10 } }) }), cell = (row, column, more) => ({ row, column, rowSpan: 1, columnSpan: 1, ...more });
+    const tracks = (g, ...cells) => ({ g: part(0, 'Grid', { ...at, width: 300, height: 100, layout: { direction: 'grid', align: 'start', crossAlign: 'start', grid: { columns: 2, rows: 2, columnGap: 8, rowGap: 8, ...g } } }), ...Object.fromEntries(cells.map((c, i) => [`c${i}`, part(i, `C${i}`, { cell: c }, 'g')])) });
+    const scroll = (...fixed) => ({ s: part(0, 'Scroll', { ...at, width: 100, height: 100, overflowDirection: 'VERTICAL' }), ...Object.fromEntries([0, 1, 2].map((i) => [`k${i}`, part(i, `K${i}`, { absolute: { x: 0, y: i * 20 }, constraints: { horizontal: 'min', vertical: 'min' }, ...(fixed.includes(i) && { position: 'fixed' }) }, 's')])) });
+    const vector = (more) => ({ v: { kind: 'graphic', parent: 'root', order: 0, name: 'Shape', ...at, width: 10, height: 10, background: '#ff0000', paths: [{ windingRule: 'NONZERO', data: 'M 0 0 L 10 0 L 10 10 L 0 10 Z' }], ...more } });
+    const goes = (layer, more) => ({ reactions: [click(node({ layer }, more))] }), two = [cell(0, 0), cell(0, 1)];
+    const cases = [
+      ['reactions', one({}), one(goes('Two'))], ['a reaction\'s action', one(goes('Two')), one(goes('Two', { navigation: 'SCROLL_TO' }))],
+      ['a reaction to a layer new to the set', one({}), { ...one(goes('New')), n: part(2, 'New', { absolute: { x: 90, y: 10 } }) }], ['the reaction of a layer new to the set', one({}), { ...one({}), n: part(2, 'New', { absolute: { x: 90, y: 10 }, ...goes('Two') }) }],
+      ['fixed children', scroll(), scroll(1, 2)], ['fewer fixed children', scroll(1, 2), scroll(2)],
+      ...[['size', { typography: 'literal 18/24 semibold Brand Sans' }], ['spacing', { letterSpacing: '10%' }], ['decoration', { textDecoration: 'underline' }], ['colour', { color: 'rgb(255 0 0)' }], ['bound colour', { color: 'Ink' }], ['link', { hyperlink: { type: 'URL', value: 'https://example.com' } }]].flatMap(([name, r]) => [[`a run's ${name}`, words(), words({ start: 0, end: 5, ...r })], [`a run's ${name} let go`, words({ start: 0, end: 5, ...r }), words()], [`where a run's ${name} ends`, words({ start: 0, end: 5, ...r }), words({ start: 2, end: 8, ...r })]]),
+      ['a run\'s bound size', words(), words({ start: 0, end: 5, typography: { fontFamily: 'Brand Sans', fontSize: 'Size/s', fontWeight: 600 } })],
+      ...Object.entries({ textDecorationStyle: 'wavy', textDecorationOffset: '3px', textDecorationThickness: '8%', textDecorationColor: '#ff0000', textDecorationSkipInk: false }).map(([k, v]) => [k, whole({ textDecoration: 'underline' }), whole({ textDecoration: 'underline', [k]: v })]),
+      ...Object.entries({ paragraphIndent: 12, textWrapStyle: 'balance', hangingPunctuation: true, hangingList: true }).map(([k, v]) => [k, whole({}), whole({ [k]: v })]),
+      ['grid gaps', tracks({}, ...two), tracks({ columnGap: 16, rowGap: 24 }, ...two)], ['more grid tracks', tracks({}, ...two), tracks({ columns: 3, rows: 3 }, ...two, cell(2, 2))], ['fewer grid tracks', tracks({}, cell(0, 0), cell(1, 1)), tracks({ columns: 1, rows: 2 }, cell(0, 0), cell(1, 0))],
+      ['grid track sizes', tracks({}, ...two), tracks({ columnSizes: [{ type: 'FIXED', value: 120 }, { type: 'FLEX', value: 1 }], rowSizes: [{ type: 'FIXED', value: 30 }, { type: 'HUG' }] }, ...two)],
+      ['two cells that change places', tracks({}, ...two), (({ g, c0, c1 }) => ({ g, c1: { ...c1, order: 0, cell: cell(0, 0) }, c0: { ...c0, order: 1, cell: cell(0, 1) } }))(tracks({}, ...two))], ['grid spans', tracks({}, cell(0, 0), cell(1, 0)), tracks({}, cell(0, 0, { columnSpan: 2 }), cell(1, 0))], ['grid spans let go', tracks({}, cell(0, 0, { columnSpan: 2 }), cell(1, 0)), tracks({}, cell(0, 0), cell(0, 1))], ['a cell\'s alignment', tracks({}, ...two), tracks({}, cell(0, 0, { alignX: 'CENTER', alignY: 'MAX' }), cell(0, 1))],
+      ['a grid that adds its rows', tracks({}, ...two), tracks({ gridAutoTracks: 'ROWS', gridItemsPositioning: 'ROW_AUTO_FLOW' }, ...two)],
+      ['modes', one({ modes: { theme: 'light' } }), one({ modes: { theme: 'dark' } })], ['a mode set', one({}), one({ modes: { theme: 'dark' } })], ['a mode let go', one({ modes: { theme: 'dark' } }), one({})],
+      ['rotation', one({}), one({ rotation: 90 })], ['flip', one({}), one({ flip: 'x' })], ['aspect ratio', one({}), one({ targetAspectRatio: { x: 2, y: 1 } })], ['aspect ratio let go', one({ targetAspectRatio: { x: 2, y: 1 } }), one({})],
+      ['a vector\'s radius', vector({}), vector({ radius: 3 })],
+    ];
+    const differ = (a, b, p = '') => (isDeepStrictEqual(a, b) ? [] : a && b && typeof a === 'object' && typeof b === 'object' ? [...new Set([...Object.keys(a), ...Object.keys(b)])].flatMap((k) => differ(a[k], b[k], `${p}.${k}`)) : [`${p}: ${JSON.stringify(a)} for ${JSON.stringify(b)}`]);
+    const free = (anatomy) => { const c = bare(anatomy); delete c.anatomy.root.layout; return c; };
+    for (const [name, a, b] of cases) {
+      const f = file(), g = file(); let res = null, again = null, off = null, same = false;
+      try { await f.run(free(a)); const before = f.read(); await g.run(free(b)); same = isDeepStrictEqual(before, g.read()); res = await f.run(free(b), true); off = differ(f.read(), g.read()); again = await f.run(free(b), true); } catch (e) { off = [e.message]; }
+      ok(`a changed contract writes ${name}: what a fresh draw makes, once`, !same && !off.length && res.changed.layers > 0 && !res.missing.length && again.changed.layers === 0 && !again.missing.length, JSON.stringify([name, { same }, off, res && [res.changed, res.missing], again && [again.changed, again.missing]]).slice(0, 1800));
+    }
+    { const f = file(); await f.run(free(one(goes('Two')))); const was = f.read(), res = await f.run(free(one({})), true);
+      ok('…a contract that states no reaction leaves the library\'s, and says so', isDeepStrictEqual(f.read(), was) && res.missing.length === 1 && /^One's 1 prototype reaction\(s\) \(ON_CLICK: /.test(res.missing[0]), JSON.stringify(res.missing)); }
+    // every property the draw writes on a layer is one the patch can write, both read off their own code: a field the draw
+    // comes to write and the patch does not is red here. Left out, each for its reason
+    const src = fs.readFileSync(new URL('./to-figma.mjs', import.meta.url), 'utf8'), bareCode = (s) => s.replace(/(^|\s)\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, ''), cutAt = (from, to) => { const i = src.indexOf(from), j = src.indexOf(to, i); assert.ok(i >= 0 && j > i, `${from} … ${to}`); return src.slice(i, j); };
+    const runtime = bareCode(cutAt('const RUNTIME = async', '\n};\n').split('\n').filter((l) => !/^\s*const (LEGACY_PROPS|SCREEN_KEEP) =/.test(l)).join('\n')), patch = bareCode(PATCH_AFTER);
+    const writable = new Set(Object.values(NODES.types).flatMap((t) => t.props.filter((p) => !(t.readonly || []).includes(p)))), methods = new Set(Object.values(NODES.types).flatMap((t) => t.methods || []));
+    const writes = (s) => new Set([...[...s.matchAll(/\.([a-zA-Z]\w*)\s*=(?![=>])/g)].map((m) => m[1]).filter((x) => writable.has(x)), ...[...s.matchAll(/(['"])([a-zA-Z]\w*)\1/g)].map((m) => m[2]).filter((x) => writable.has(x) || (methods.has(x) && /^set/.test(x))), ...[...s.matchAll(/\.((?:set|clear|lock|unlock|rescale|swap)\w*)\(/g)].map((m) => m[1]).filter((x) => methods.has(x))]);
+    const elsewhere = { selection: 'the page\'s', setPluginData: 'the drawing\'s own mark', setSharedPluginData: 'the drawing\'s own mark', gridStyleId: 'a screen\'s own frame', setGridStyleIdAsync: 'a screen\'s own frame', explicitVariableModes: 'written by setExplicitVariableModeForCollection', documentationLinks: 'only cleared, on a set drawn over in place' };
+    const lost = [...writes(runtime)].filter((x) => !writes(patch).has(x) && !elsewhere[x]);
+    ok('every property the draw writes the patch writes too', writes(runtime).size > 80 && !lost.length, JSON.stringify([writes(runtime).size, lost])); }
   // the states Figma draws as variants, the boolean and text properties, and a layer one state renames
   const states = ['Hover', 'Focus', 'Pressed', 'Disabled'], reds = { Rest: 0, Hover: 0.2, Focus: 0.4, Pressed: 0.6, Disabled: 0.8 };
   const set = { ...bare({ i: box({ parent: 'root', order: 0, name: 'Icon' }), l: text({ parent: 'root', order: 1, name: 'Label', content: '{label}' }) }),
