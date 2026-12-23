@@ -54,6 +54,15 @@ ok('a plugin-data override is no override, and an instance walks as its main: no
   const [round, none] = [await joined({ strokeJoin: 'ROUND' }), await joined({})];
   ok('a stroke\'s join passes through as REST gives it, and one REST leaves out is its default, MITER', round === 'ROUND' && none === 'MITER', [round, none]); }
 
+// an alias is asked for by its variable's key, in the collection the snapshot recorded by id: two hold one name here
+{ const col = (id, key, ink, more) => ({ id, modes: ['V'], defaultMode: 'V', modeIds: { V: `${id}.0` }, keys: { Ink: key }, values: { V: { Ink: ink } }, alias: {}, ...more });
+  const led = async (aliasTo) => { const { figma, unmeasured } = restFigma({ doc: set([box('9:2', 'Size=sm')]), pageName: 'Tag', tokens: { collections: { A: col('a', 'ka', '#111111'), B: col('b', 'kb', '#222222', { copies: ['b2'] }), Use: { ...col('u', 'ku', '#222222'), keys: { Text: 'kt' }, values: { V: { Text: '#222222' } }, alias: { V: { Text: 'Ink' } }, ...(aliasTo && { aliasTo: { V: { Text: aliasTo } } }) } } } });
+    const v = await figma.variables.getVariableByIdAsync('VariableID:kt/1:1'), to = await figma.variables.getVariableByIdAsync(Object.values(v.valuesByMode)[0].id);
+    return [to && to.name, to && to.variableCollectionId, unmeasured.filter((x) => /alias/.test(x))]; };
+  const rows = [await led({ id: 'V:1', collection: 'B', collectionId: 'b', modeId: 'b.0', modes: 1 }), await led({ id: 'V:1', collection: 'B', collectionId: 'b2', modeId: 'x', modes: 1 }), await led({ id: 'V:1', collection: null, collectionId: 'gone', modeId: 'x', modes: 1 }), await led(null)];
+  ok('an alias leads to the variable of the collection the snapshot recorded, and one it does not hold or an older one did not record is said, never another of the name',
+    JSON.stringify(rows.slice(0, 2)) === '[["Ink","col:B",[]],["Ink","col:B",[]]]' && rows[2][0] === null && /alias to Ink.*hold no entry/.test(rows[2][2][0]) && rows[3][0] === null && /alias to Ink.*before 0\.151\.0.*retake/.test(rows[3][2][0]), rows); }
+
 // a slot layer's link to its property: REST gives componentPropertyReferences.slotContentId on a SLOT layer
 // (figma-fact:rest-gives-slot-content-id), and the readback keeps it, so the slot reads by its record, no REST-only gap
 { const slotted = box('9:2', 'Size=sm', { children: [{ id: '9:s', name: 'Items', type: 'SLOT', layoutMode: 'VERTICAL', size: { x: 40, y: 10 }, relativeTransform: [[1, 0, 0], [0, 1, 0]], fills: [], strokes: [], effects: [], componentPropertyReferences: { slotContentId: 'Content#4:2' }, children: [] }] });

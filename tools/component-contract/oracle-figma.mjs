@@ -1098,6 +1098,13 @@ export function compareVariables(tokens, answer) {
         if (isComposed(raw)) { composed(`${p} @${m.name}`, raw, ((s.values || {})[m.name] || {})[v.name]); continue; }
         if (raw && raw.type === 'VARIABLE_ALIAS' && !to) { unnamedAlias(`${p} @${m.name}`, raw.id, ((s.alias || {})[m.name] || {})[v.name], ((s.values || {})[m.name] || {})[v.name], 'alias'); continue; }
         t.check(null, `${p} @${m.name}`, 'alias', to ? to.name : null, ((s.alias || {})[m.name] || {})[v.name] || null);
+        if (!to) continue;
+        const led = ((s.aliasTo || {})[m.name] || {})[v.name];
+        if (!led) { t.skip('alias: its collection, which a walk before 0.151.0 does not record'); continue; }
+        // (the entry it leads to holds the ids of every collection joined in it; one the store has no entry of, its own)
+        const home = Object.values(tokens.collections).find((x) => x.id === led.collectionId || (x.copies || []).includes(led.collectionId));
+        const ids = home ? [home.id, ...(home.copies || [])] : [led.collectionId];
+        t.check(null, `${p} @${m.name} collection`, 'alias', to.variableCollectionId, ids.includes(to.variableCollectionId) ? to.variableCollectionId : ids);
       }
     }
   }

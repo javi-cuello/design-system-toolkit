@@ -195,6 +195,9 @@ const restWords = (yaml) => {
   assert.deepEqual(off({ types: { Red: 'COLOR', Danger: 'STRING' } }), [['variables:type', 'Color/Danger', 'COLOR', 'STRING']]);
   // covers oracle: var-alias var-scopes var-code-syntax var-hidden
   assert.deepEqual(off({ alias: { Light: {}, Dark: { Danger: 'Red' } } }), [['variables:alias', 'Color/Danger @Light', 'Red', null], ['variables:alias', 'Color/Danger @Dark', null, 'Red']]);
+  // and the collection it leads to, by id, where the snapshot records it (0.151.0): another's variable of that name is a row
+  const ledTo = (collectionId, more) => off({ id: 'C:1', aliasTo: { Light: { Danger: { id: 'V:1', collection: 'Color', collectionId, modeId: '1:0', modes: 2 } }, Dark: {} }, ...more });
+  assert.deepEqual([ledTo('C:1'), ledTo('C:9'), ledTo('C:9', { copies: ['C:9'] })], [[], [['variables:alias', 'Color/Danger @Light collection', 'C:1', ['C:9']]], []]);
   assert.deepEqual(off({ scopes: { Red: ['ALL_SCOPES'], Danger: ['TEXT_FILL'] } }), [['variables:scopes', 'Color/Danger', ['FRAME_FILL', 'TEXT_FILL'], ['TEXT_FILL']]]);
   assert.deepEqual(off({ codeSyntax: {} }), [['variables:codeSyntax', 'Color/Danger', { WEB: '--danger' }, {}]]);
   assert.deepEqual(off({ hidden: ['Danger'] }), [['variables:hidden', 'Color/Red', true, false], ['variables:hidden', 'Color/Danger', false, true]]);
@@ -230,7 +233,7 @@ const restWords = (yaml) => {
     const run = (alias, Danger) => { const x = compareVariables(token({ alias: { Light: alias, Dark: {} }, values: { Light: { Danger } } }), gone); return [x.rows.map((r) => [r.kind, r.path, r.figma, r.ours]), x.skipped['alias: its target is not in the answer'] || 0]; }, at = 'Color/Danger @Light';
     assert.deepEqual([run({ Danger: 'Far' }, '#ff0000'), run({}, { type: 'VARIABLE_ALIAS', id: 'V:7' }), run({}, undefined), run({}, '#ff0000'), run({}, { type: 'VARIABLE_ALIAS', id: 'V:8' })],
       [[[], 1], [[], 0], [[], 1], [[['variables:alias', at, 'V:7', '#ff0000']], 0], [[['variables:alias', at, 'V:7', 'V:8']], 0]]); }
-  assert.deepEqual([compareVariables(token({ scopes: undefined, codeSyntax: undefined }), answer).skipped, compareVariables(token({}), { meta: {} }).checked], [{ 'type: the store keeps none': 2, 'scopes: the store keeps none': 2, 'codeSyntax: the store keeps none': 2 }, 0], 'a store from before a fact was kept is unread, and an empty answer checks nothing');
+  assert.deepEqual([compareVariables(token({ scopes: undefined, codeSyntax: undefined }), answer).skipped, compareVariables(token({}), { meta: {} }).checked], [{ 'type: the store keeps none': 2, 'scopes: the store keeps none': 2, 'alias: its collection, which a walk before 0.151.0 does not record': 1, 'codeSyntax: the store keeps none': 2 }, 0], 'a store from before a fact was kept is unread, and an empty answer checks nothing');
 }
 
 console.log('oracle-figma-stated: ok');

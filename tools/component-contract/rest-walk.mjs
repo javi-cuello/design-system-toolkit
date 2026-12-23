@@ -42,19 +42,28 @@ const colourOf = (s) => {
   // (a colour in another notation is no colour here: the variable is refused where it is read, never taken for a number)
   return typeof s === 'string' && /^(#|rgb|hsl|oklch|color\()/i.test(s) ? { unreadable: s } : s;
 };
-/* The variables the stored tokens hold, by the key REST ids carry (`VariableID:<key>/<local id>`). */
+/* The variables the stored tokens hold, by the key REST ids carry (`VariableID:<key>/<local id>`). An alias is its
+   variable's id by that key, in the collection the snapshot recorded by id (`aliasTo`, 0.151.0): `lost` says of any other
+   id why it leads nowhere. */
 export function variablesOf(tokens) {
-  const byKey = new Map(), cols = new Map();
+  const byKey = new Map(), cols = new Map(), lost = new Map(), entries = Object.values(tokens.collections || {});
+  const aliasId = (to, led) => {
+    const home = led && entries.find((x) => x.id === led.collectionId || (x.copies || []).includes(led.collectionId)), key = home && (home.keys || {})[to];
+    if (key) return `VariableID:${key}/alias`;
+    const id = `alias:${led ? led.id : to}`;
+    lost.set(id, led ? `an alias to ${to}, whose collection (${led.collection || led.collectionId}) the stored tokens hold no ${home ? 'such variable' : 'entry'} of` : `an alias to ${to}, whose collection a snapshot before 0.151.0 does not state: retake it`);
+    return id;
+  };
   for (const [cname, c] of Object.entries(tokens.collections || {})) {
     const modes = (c.modes || []).map((name) => ({ name, modeId: `${cname}:${name}` }));
     cols.set(`col:${cname}`, { id: `col:${cname}`, name: cname, modes, defaultModeId: `${cname}:${c.defaultMode}` });
     for (const [name, key] of Object.entries(c.keys || {})) {
       const valuesByMode = {};
-      for (const m of modes) { const al = ((c.alias || {})[m.name] || {})[name]; valuesByMode[m.modeId] = al ? { type: 'VARIABLE_ALIAS', id: al } : colourOf(((c.values || {})[m.name] || {})[name]); }
+      for (const m of modes) { const al = ((c.alias || {})[m.name] || {})[name]; valuesByMode[m.modeId] = al ? { type: 'VARIABLE_ALIAS', id: aliasId(al, ((c.aliasTo || {})[m.name] || {})[name]) } : colourOf(((c.values || {})[m.name] || {})[name]); }
       byKey.set(key, { id: null, name, variableCollectionId: `col:${cname}`, remote: true, valuesByMode });
     }
   }
-  return { byKey, cols };
+  return { byKey, cols, lost };
 }
 
 /* The nodes a REST tree names by id: `swaps`, an instance's component or a swap's value, which the reading cannot stand
@@ -83,9 +92,9 @@ export function restFigma({ doc, components = {}, componentSets = {}, styles = {
   const unread = [];
   const leave = (why) => { if (!unread.includes(why)) unread.push(why); };
   const { pointed } = namedIn(doc);
-  const { byKey, cols } = variablesOf(tokens);
+  const { byKey, cols, lost } = variablesOf(tokens);
   const byId = new Map();
-  const variableOf = (id) => { const v = byKey.get(String(id).replace(/^VariableID:/, '').split('/')[0]); if (!v) say(`a variable the stored tokens do not hold (${id})`); else if (Object.values(v.valuesByMode).some((x) => x && x.unreadable)) say(`a variable whose stored colour is in a notation not read (${v.name})`); return v ? { ...v, id } : null; };
+  const variableOf = (id) => { const v = byKey.get(String(id).replace(/^VariableID:/, '').split('/')[0]); if (!v) say(lost.get(id) || `a variable the stored tokens do not hold (${id})`); else if (Object.values(v.valuesByMode).some((x) => x && x.unreadable)) say(`a variable whose stored colour is in a notation not read (${v.name})`); return v ? { ...v, id } : null; };
   // a component the file or a library holds, named as the plugin names it: a variant by its set
   const compView = (id) => {
     const c = components[id];
