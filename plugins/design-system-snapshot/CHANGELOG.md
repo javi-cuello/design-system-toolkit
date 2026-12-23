@@ -5,7 +5,7 @@ All notable changes. Format: Keep a Changelog; versioning: SemVer.
 ### Added
 - A variable of type EASING or TIMING says so in its collection's `types`, and its value is Figma's own with float noise rounded to six decimals.
 - What a pattern repeats (`source`) and what a reaction leads to (`destination`), as `{ component, variant? }` by key or `{ layer }` by path in the same component; a reaction's variable, collection and mode by name. One named by neither is left out and listed in `unrecorded`.
-- Each layer that stays put while its frame scrolls is marked (`scrollBehavior: FIXED`): the last ones, hidden ones counted. A scrolling auto layout whose count reads 0 is listed in `unrecorded`, since Figma gives 0 there whatever was set.
+- Each layer that stays put while its frame scrolls is marked (`scrollBehavior: FIXED`): the last ones, hidden ones counted, inside an instance too, where Figma hands the hidden ones over only when asked; one that cannot be told is listed in `unrecorded`. A scrolling auto layout whose count reads 0 is listed in `unrecorded`, since Figma gives 0 there whatever was set.
 - A fill switched off, apart from those painted: `hiddenFills`, each `{ at, paint }` with its place in Figma's list.
 - A pattern's `verticalAlignment`, which Figma fills in beside its horizontal one.
 ### Changed

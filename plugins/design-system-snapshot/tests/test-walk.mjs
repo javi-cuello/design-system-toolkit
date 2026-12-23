@@ -2568,6 +2568,19 @@ ok("a mirror and a turn are carried apart", both.flip === "x" && both.rotation =
   for (const c of pinned.children) c.parent = pinned;
   // covers walk: css-fixed
   ok("the layers that stay put are the last ones, a hidden one counted, each marked itself", eq((await walk(pinned, 1)).children.map((c) => [c.name, c.scrollBehavior]), [["Body", undefined], ["Bar", "FIXED"]]));
+  // (an instance's hidden layers are handed over only while the flag is off: the ids are read then, the mark never moved)
+  {
+    const inst = { ...box("Screen", "INSTANCE"), id: "8:9", numberOfFixedChildren: 2, overflowDirection: "VERTICAL" }, all = [["Body"], ["Bar"], ["Ghost", false]].map(([n, v = true], i) => ({ ...box(n, "FRAME", [], v), id: "I8:9;" + i, parent: inst }));
+    Object.defineProperty(inst, "children", { get: () => (figma.skipInvisibleInstanceChildren ? all.filter((c) => c.visible) : all) });
+    const was = figma.skipInvisibleInstanceChildren; figma.skipInvisibleInstanceChildren = true;
+    const marks = []; for (const c of inst.children) { const o = await walk(c, 1, undefined, true); marks.push([c.name, o.scrollBehavior, unrecorded(c, o)]); }
+    const kept = figma.skipInvisibleInstanceChildren;
+    inst.numberOfFixedChildren = 4; const lost = await walk(all[0], 1, undefined, true), said4 = unrecorded(all[0], lost);
+    figma.skipInvisibleInstanceChildren = was;
+    // covers walk: css-fixed
+    ok("a hidden layer that stays put inside an instance leaves the mark on the right one, found by its id, and the flag as it was", eq(marks, [["Body", undefined, []], ["Bar", "FIXED", []]]) && kept === true, JSON.stringify(marks));
+    ok("…and where the frame counts more than it hands over, which ones is said unread", !("scrollBehavior" in lost) && eq(said4, ["Body.scrollBehavior"]), JSON.stringify([lost.scrollBehavior, said4]));
+  }
   const scrolls = { overflowDirection: "VERTICAL", numberOfFixedChildren: 0 };
   ok("a scrolling auto layout's count of 0 is said unread, and no other 0 is", eq([await said({ ...scrolls, layoutMode: "VERTICAL" }), await said({ ...scrolls, layoutMode: "NONE" }), await said({ layoutMode: "VERTICAL", numberOfFixedChildren: 0 })], [["Layer.numberOfFixedChildren"], [], []]));
   // covers walk: css-overflow-scroll
@@ -2603,8 +2616,7 @@ ok("a mirror and a turn are carried apart", both.flip === "x" && both.rotation =
     const want = [["907:4", { layer: "Group > Dot#2" }], ["906:1", { component: "else" }], ["905:2", { component: "tiles", variant: "Size=S" }], ["905:1", { component: "tiles" }], ["906:2", undefined], ["907:6", undefined], ["0:0", undefined]];
     // covers walk: fill-pattern
     for (const [id, source] of want) ok(`a pattern's source ${id} is ${source ? JSON.stringify(source) : "neither, and said unread"}`, eq(await from(id), [source, source ? [] : ["User.fills.sourceNodeId"]]), JSON.stringify(await from(id)));
-    const paths = []; layerPaths({ children: [{ name: "Group", children: [{ name: "Dot" }, { name: "Dot" }] }] }, (n, p) => { paths.push(p); });
-    ok("…its path the one spec.cjs layerPaths writes", paths.includes((await from("907:4"))[0].layer));
+    ok("…its path by spec.cjs's own layerPaths, letter for letter, never a second rule", src.includes("\n" + layerPaths.toString() + "\n"));
     // covers walk: reactions
     for (const [id, destination] of want) { const [o, u] = await read({ reactions: [{ trigger: null, actions: [{ type: "NODE", destinationId: id, navigation: "NAVIGATE" }] }] }), act = o.reactions[0].actions[0]; ok(`a reaction to ${id} names it the same way, or says it unread`, eq([act.destination, u], [destination, destination ? [] : ["User.reactions.destinationId"]]) && !("destinationId" in act), JSON.stringify([act, u])); }
     const [sets, unsaid] = await read({ reactions: [{ trigger: null, actions: [{ type: "SET_VARIABLE", variableId: "V:Open", variableValue: { type: "VARIABLE_ALIAS", value: { type: "VARIABLE_ALIAS", id: "V:Shut" } } }, { type: "SET_VARIABLE_MODE", variableCollectionId: "C:look", variableModeId: "m:2" }, { type: "NODE", destinationId: null, navigation: "NAVIGATE" }] }] });

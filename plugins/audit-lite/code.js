@@ -2450,25 +2450,32 @@ const rootOf = (n) => {
   for (let x = n; x; x = x.parent) { if (x.type === 'COMPONENT') return x; if (x.type === 'INSTANCE') top = x; }
   return top;
 };
-/* A layer's path from its component, as spec.cjs `layerPaths` writes it over what a walk records (its shown layers; the
-   sandbox imports nothing, so tests/test-walk.mjs holds the two equal). null inside a nested instance, whose layers are
-   its own component's, and for one not shown.
+/* Every layer's path. Owned by tools/snapshot/spec.cjs and written here from it, never edited here: the sandbox imports
+   nothing, and tests/test-walk.mjs fails on a letter that differs. */
+function layerPaths(tree, visit) {
+  const seen = new Set();
+  const walk = (node, prefix, ancestors) => {
+    let path = prefix ? `${prefix} > ${node.name}` : node.name;
+    if (seen.has(path)) {
+      let i = 2;
+      while (seen.has(`${path}#${i}`)) i++;
+      path = `${path}#${i}`;
+    }
+    seen.add(path);
+    if (visit(node, path, ancestors) === false) return;
+    for (const child of node.children || []) walk(child, path, [...ancestors, node]);
+  };
+  for (const child of tree.children || []) walk(child, '', [tree]);
+}
+/* A layer's path from its component, by `layerPaths` over what a walk records: its shown layers. null inside a nested
+   instance, whose layers are its own component's, and for one not shown.
    @param {any} root @param {string} id @returns {string | null} */
 const pathIn = (root, id) => {
-  const seen = new Set();
-  const look = (/** @type {any} */ n, /** @type {string} */ prefix) => {
-    for (const c of n.children || []) {
-      if (c.visible === false) continue;
-      let path = prefix ? `${prefix} > ${c.name}` : c.name;
-      if (seen.has(path)) { let i = 2; while (seen.has(`${path}#${i}`)) i++; path = `${path}#${i}`; }
-      seen.add(path);
-      if (c.id === id) return path;
-      const got = c.type === 'INSTANCE' ? null : look(c, path);
-      if (got) return got;
-    }
-    return null;
-  };
-  return look(root, '');
+  /** @param {any} n @returns {any} */
+  const recorded = (n) => ({ id: n.id, name: n.name, children: n !== root && n.type === 'INSTANCE' ? [] : (n.children || []).filter(isShown).map(recorded) });
+  /** @type {string | null} */ let found = null;
+  layerPaths(recorded(root), (/** @type {any} */ c, /** @type {string} */ path) => { if (c.id === id) found = path; });
+  return found;
 };
 /* What a pattern repeats or a reaction leads to, named as another file can find it (0.146.0): a component by its key (a
    variant by its set's and its own name), a layer of the same component by its path. null where it is neither: the
@@ -3468,8 +3475,21 @@ async function cleared(n, kind) {
   const mc = /** @type {any} */ (await mainOf(n));
   return !!mc && Array.isArray(mc[kind]) && (await paintNames(mc[kind], kind === 'strokes')).length > 0;
 }
-/** Whether a layer is one of those its frame keeps in place while it scrolls. @param {any} n */
-const staysPut = (n) => { const at = n.parent; return !!(at && at.numberOfFixedChildren && at.children.slice(-at.numberOfFixedChildren).some((/** @type {any} */ c) => c.id === n.id)); };
+/* Whether a layer is one of those its frame keeps in place while it scrolls: null where that cannot be told. REST says it
+   of the layer itself; the plugin counts them from the end of all the frame's layers, hidden ones among them, which an
+   instance hands over only while skipInvisibleInstanceChildren is off, so their ids are read then and the layer found by
+   its own (figma-fact:fixed-children-are-the-last). */
+/** @param {any} n @returns {boolean | null} */
+const staysPut = (n) => {
+  if (n.scrollBehavior) return n.scrollBehavior === 'FIXED';
+  const at = n.parent, count = at && at.numberOfFixedChildren;
+  if (!count) return false;
+  const k = 'skipInvisibleInstanceChildren', was = figma[k];
+  /** @type {string[]} */ let ids;
+  if (was) figma[k] = false;
+  try { ids = at.children.map((/** @type {any} */ c) => c.id); } finally { if (was) figma[k] = was; }
+  return count > ids.length || !ids.includes(n.id) ? null : ids.slice(-count).includes(n.id);
+};
 /* A layer's prototype reactions: each trigger and its actions as Figma gives them, a layer they lead to by `placeOf` and a
    variable, collection or mode by its name, never one file's own id (0.146.0). What is named by neither is left out, its
    key kept in `reactionsUnread` for `unrecorded` to say. `action` is Figma's older word for the first of `actions`. (0.145.0) */
@@ -4468,6 +4488,7 @@ function unrecorded(n, o) {
   // (the end a layer that stays put is pinned to, where an auto layout places it and `constraints` is left out: the fixed
   // ones are the last of their frame's children, on top of what scrolls, @figma/plugin-typings 1.142.0)
   const pin = /** @type {any} */ (has.constraints);
+  if (staysPut(n) === null) missing.push(`${n.name}.scrollBehavior`);
   if (staysPut(n) && pin && !('constraints' in o) && (pin.horizontal !== 'MIN' || pin.vertical !== 'MIN')) missing.push(`${n.name}.constraints`);
   // (a scrolling auto layout's count reads 0 whatever was set, so its 0 is no answer; REST, which marks each layer, says so
   // by `fixedChildrenStated`: figma-fact:fixed-children-count-reads-0-in-auto-layout, 0.146.0)
