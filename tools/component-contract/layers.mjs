@@ -375,17 +375,19 @@ export function booleanRoles(contract) {
 // boolean off by default (`off`, its keys: two booleans may share a name): derive's alignFlip names a layer for its prop only where the flip adds
 // it, and a layer one on by default shows is in the base already, read back by its own name (a button's Icon spacer,
 // under Icon, on by default, was drawn Spacer and read back as spacer, not iconSpacer)
-export const ownLayerId = (id, e, off = null) => {
-  if (!e.shownBy || (off && !off.has(e.shownKey))) return id;
+// (derive records such a layer's own `name`, always, as its id cannot say it back: this reads only a contract that records
+// none, which to-figma draws by its id's words and says)
+export const ownLayerId = (id, e, off) => {
+  if (!off || !e.shownBy || !off.has(e.shownKey)) return id;
   const segs = id.split('/'), last = segs.at(-1), pre = camel(e.shownBy);
   // at a word's edge only (showIconIcon, not showMore under Show)
   return last.startsWith(pre) && /^[A-Z]/.test(last.slice(pre.length)) ? [...segs.slice(0, -1), last[pre.length].toLowerCase() + last.slice(pre.length + 1)].join('/') : id;
 };
 // a slot's layer is named as its prop is in Figma: Figma names the slot property after it
 export const slotLayerName = (e, props) => { const ref = e.kind === 'slot' && typeof e.content === 'string' && /^\{(.+)\}$/.exec(e.content); return ref ? (props[ref[1]] || {}).figma ?? null : null; };
-/* A layer's name as Figma draws it: a bound slot's prop, else its own name, else the one its id says (for the boolean
-   that shows it where it is off by default). Missing or null falls through (a set to null unsets it, setValue); an empty
-   name is a name. The one reading for to-figma's drawing and to-markup's paths. */
+/* A layer's name as Figma draws it: a bound slot's prop, else its own name, else the one its id says. Missing or null
+   falls through (a set to null unsets it, setValue); an empty name is a name. `off` (booleanRoles) is to-markup's alone:
+   its paths still take a nameless layer's boolean off its id (ownLayerId), which to-figma no longer does. */
 export const layerName = (id, e, props, off) => slotLayerName(e || {}, props || {}) ?? (e || {}).name ?? partName(ownLayerId(id, e || {}, off));
 /* A part's name as its id says it: content/showIconIcon is "Show icon icon", a repeat's number dropped. A part whose
    Figma name this cannot say (a repeat, a name a boolean's link was folded into) carries its own `name`. */

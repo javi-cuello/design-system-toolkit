@@ -39,7 +39,7 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { SCREEN_SETS, PROP_FIELD, resetOverridesOf, fontsUnder } from '../shared/overrides.mjs';
-import { partName, figmaWord, camel, sentence, variantDefaults, bareProp, keyMatches, hiddenFromPublishing, componentOfInstance, stacked as stackedCombos, booleanRoles, layerName, everyLayer } from './layers.mjs';
+import { partName, figmaWord, camel, sentence, variantDefaults, bareProp, keyMatches, hiddenFromPublishing, componentOfInstance, stacked as stackedCombos, booleanRoles, layerName, ownLayerId, slotLayerName, everyLayer } from './layers.mjs';
 import { WEIGHTS, parseColour } from '../parity/values.mjs';
 import { radialOf, ALIGN_DATA, SIZE_ROWS, centreOffset, heldOpacity, heldGlyph, bareGlyph, GLYPH_BOX, looksLikeValue, CLEARED, noPaintEither, belowZero, sameAsRead, inWordsOf, UNBLENDED } from './rules.mjs';
 export { inWordsOf };
@@ -1577,6 +1577,9 @@ export function plan(contract, { axisOrder = [] } = {}) {
     // may share a Figma name, Title the boolean and Title the words)
     for (const e of Object.values(anatomy)) if (e.shownKey && e.parent && anatomy[e.parent] && anatomy[e.parent].shownKey === e.shownKey) e.under = true;
     for (const e of Object.values(anatomy)) if (e.under) { delete e.shownBy; delete e.shownKey; delete e.under; }
+    // (a layer such a boolean shows may hold the boolean's name in its id, and derive records the layer's own name beside it;
+    // one recorded without is drawn by its id's words, and said: which of them are the boolean's is not known)
+    for (const [id, e] of Object.entries(anatomy)) if (e.shownBy && e.name == null && offByDefault.has(e.shownKey) && ownLayerId(id, e, offByDefault) !== id && slotLayerName(e, props) == null) unheld.add(`${id}'s name: the contract records none, and its id may hold its boolean's (${e.shownBy}), drawn as ${partName(id)}`);
     // (a graphic no asset names keeps none: a swap prop's default is not taken for it, no-guess audit row 91)
     for (const [id, e] of Object.entries(anatomy)) if (e.kind === 'instance') { const by = e.swappedBy ? swaps.filter((x) => x.key === e.swappedBy) : swaps.filter((x) => x.parts.includes(id)); if (by.length) anatomy[id] = { ...e, swapProps: by.map((x) => x.key) }; }
     // (its words the prop's default, as its property's, so a text Figma refuses to link, one inside a slot, still reads so)
@@ -1594,7 +1597,7 @@ export function plan(contract, { axisOrder = [] } = {}) {
     const heldHere = (id) => ['width', 'height'].filter((ax) => ((contract.hugHeld || {})[`${id}.${ax}`] || []).some((c) => holdsAt(c, at)));
     for (const [id, e] of Object.entries(anatomy)) { const ax = heldHere(id); if (ax.length) anatomy[id] = { ...e, hugHeld: ax }; }
     for (const [id, e] of Object.entries(anatomy)) if (e.kind === 'instance' && !e.folded && ((contract.asWalked || {})[id] || []).includes(e.key ? `${e.component}#${e.key}` : e.component)) anatomy[id] = { ...e, walked: true };
-    return { name: axes.map((a) => `${a.figma}=${show(a, w[a.key])}`).join(', '), cell: cellOf(w), anatomy: Object.fromEntries(Object.entries(anatomy).map(([id, e]) => [id, { ...e, name: layerName(id, e, contract.props || {}, offByDefault) }])) };
+    return { name: axes.map((a) => `${a.figma}=${show(a, w[a.key])}`).join(', '), cell: cellOf(w), anatomy: Object.fromEntries(Object.entries(anatomy).map(([id, e]) => [id, { ...e, name: layerName(id, e, contract.props || {}) }])) };
   });
   const slots = Object.values(contract.props || {}).filter((p) => p.type === 'slot' && p.figma).map((p) => ({ figma: p.figma, settings: p.settings || null, description: p.description || '', preferred: p.preferred || [], ...(p.preferredTypes && { types: p.preferredTypes }) }));
   return { name: /^[a-z][A-Za-z0-9-]*$/.test(contract.component) ? sentence(contract.component) : contract.component, slots, axes: axes.map((a) => a.figma), asSet: (contract.code || {}).from !== 'code' && axes.some((a) => props[a.key].figmaValues), booleans: booleans.map((b) => ({ key: b.key, figma: b.figma, default: b.default })), axisDefaults: Object.fromEntries(axes.map((a) => [a.figma, show(a, a.values[0])])), swaps: swaps.map((x) => ({ key: x.key, figma: x.figma, ...(typeof props[x.key].default === 'string' && { default: props[x.key].default }) })), text: text.map((t) => ({ key: t.key, figma: t.figma, default: t.default })), unplaced: variants.flatMap((v) => Object.entries(v.anatomy).filter(([, e]) => e.placeUnrecorded).map(([id]) => `${id} at ${v.name}: no point recorded (placeUnrecorded), not placed`)), unheld: [...unheld], notDrawn: Object.keys(props).filter((k) => gone(k).length).map((k) => (whole(k) ? `${props[k].figma || k} (it takes the whole component away)` : `${props[k].figma || k}=${gone(k).join(', ')} (takes the whole component away)`)), order: Object.entries(props).filter(([, p]) => p.figma).map(([k]) => k), fromCode: (contract.code || {}).from === 'code', walked: !!(contract.figma && contract.figma.id) && (contract.code || {}).from !== 'code', align: ALIGN_DATA.toFigma, size: Object.fromEntries(SIZE_ROWS), cleared: CLEARED, rows: Math.max(rowKeys.length, 1), cols: last ? last.values.length : 1, variants };

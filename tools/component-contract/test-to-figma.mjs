@@ -85,11 +85,19 @@ const hidden = plan({ contract: 1, component: 'toast', props: { state: { type: '
 ok('an enum keeps its axis and drops only the value that takes the component away', hidden.axes.includes('State') && hidden.variants.length === 2 && hidden.variants.every((v) => !/hidden/.test(v.name)) && hidden.notDrawn[0] === 'State=hidden (takes the whole component away)');
 const named = plan({ contract: 1, component: 'tag', props: { showIcon: { type: 'boolean', default: false, figma: 'Show icon', shows: ['showIconIcon', 'showMore'] } },
   anatomy: { root: { kind: 'container' }, showIconIcon: { kind: 'container', parent: 'root' }, showMore: { kind: 'container', parent: 'root' } }, variants: [] }, {});
-ok('a shown layer drops its boolean\'s prefix at a word\'s edge only', named.variants[0].anatomy.showIconIcon.name === 'Icon' && named.variants[0].anatomy.showMore.name !== 'More');
+// 2026-12-23: the layer's own name is the one the contract records (derive's, always, for a layer a boolean shows), never
+// cut from its id by the boolean's name; one recorded without is drawn by its id's words and said
+ok('a shown layer with no name recorded is drawn by its id\'s words, and said where the id may hold its boolean\'s name', named.variants[0].anatomy.showIconIcon.name === 'Show icon icon' && named.variants[0].anatomy.showMore.name === 'Show more'
+  && named.unheld.filter((x) => /'s name: /.test(x)).join() === "showIconIcon's name: the contract records none, and its id may hold its boolean's (Show icon), drawn as Show icon icon", JSON.stringify([named.variants[0].anatomy, named.unheld]));
+{ const { derive } = createRequire(import.meta.url)('./derive.cjs'), layer = (name, children = []) => ({ name, type: 'FRAME', w: 20, h: 20, children }), tag = (...children) => ({ type: 'COMPONENT', w: 80, h: 20, layout: 'HORIZONTAL', children });
+  const c = derive({ name: 'Tag', id: '1:1', props: { 'Show icon': 'BOOLEAN', Size: ['Large'] }, variants: [{ name: 'Size=Large', ...tag(layer('Body')) }, { name: 'Size=Large, Show icon=True', ...tag(layer('Icon'), layer('Body')) }] }, []);
+  const p = plan(c, {});
+  const own = { ...c.anatomy, ...Object.assign({}, ...c.variants.map((v) => v.add || {})) }.showIconIcon;
+  ok('derive records the own name of the layer a boolean shows, and the drawing takes it, nothing said', own && own.name === 'Icon' && p.variants[0].anatomy.showIconIcon.name === 'Icon' && !p.unheld.some((x) => /'s name: /.test(x)), JSON.stringify([c, p.unheld])); }
 // one a boolean on by default shows is in the variant read back already, so read back by its own name: it keeps it whole
 const spaced = plan({ contract: 1, component: 'button', props: { icon: { type: 'boolean', default: true, figma: 'Icon', shows: ['content/iconSpacer'] }, gap: { type: 'boolean', default: false, figma: 'Gap', shows: ['content/gapSpacer'] } },
   anatomy: { root: { kind: 'container' }, content: { kind: 'container', parent: 'root' }, 'content/iconSpacer': { kind: 'graphic', parent: 'content' }, 'content/gapSpacer': { kind: 'graphic', parent: 'content' } }, variants: [] }, {});
-ok('a layer a boolean on by default shows keeps its prefix; one off by default drops it', spaced.variants[0].anatomy['content/iconSpacer'].name === 'Icon spacer' && spaced.variants[0].anatomy['content/gapSpacer'].name === 'Spacer');
+ok('a layer a boolean on by default shows is read back in the base, by its id: only one off by default is said', spaced.variants[0].anatomy['content/iconSpacer'].name === 'Icon spacer' && spaced.variants[0].anatomy['content/gapSpacer'].name === 'Gap spacer' && spaced.unheld.filter((x) => /'s name: /.test(x)).length === 1);
 // the properties are made in the contract's order, which Figma's panel keeps: Show icon, the Icon it reveals, then Label
 const chipContract = { contract: 1, component: 'chip', props: { showIcon: { type: 'boolean', default: false, figma: 'Show icon', shows: ['icon'] }, icon: { type: 'instance', figma: 'Icon', swaps: ['icon'] }, label: { type: 'string', default: 'Label', figma: 'Label' }, state: { type: 'enum', values: ['rest', 'hover'], default: 'rest', figma: 'State' } },
   anatomy: { root: { kind: 'container' }, icon: { kind: 'instance', parent: 'root', component: 'Icon/check' } }, variants: [] };
@@ -138,11 +146,11 @@ ok('two props of one name are two properties, each layer linked to its own by ke
     propKeyFor(defs, 'Title', false) === 'Title#1:2' && propKeyFor(defs, 'Title', 'True') === 'Title#1:2' && propKeyFor(defs, 'Title', 'Hello') === 'Title#1:1' && propKeyFor(defs, 'Title', 3) === 'Title#1:1'
     && propKeyFor(defs, 'Size', 'Large') === 'Size' && propKeyFor(defs, 'Mark', 'Hello') === undefined && propKeyFor(defs, 'Gone', 1) === undefined);
 }
-// a layer a boolean on by default shows keeps its prefix, though another boolean of its name is off by default
+// a layer a boolean on by default shows is not said nameless, though another boolean of its name is off by default
 {
   const two = plan({ contract: 1, component: 'card', props: { title: { type: 'boolean', default: false, figma: 'Title', shows: ['titleMark'] }, title_2: { type: 'boolean', default: true, figma: 'Title', shows: ['titleIcon'] } },
     anatomy: { root: { kind: 'container' }, titleMark: { kind: 'container', parent: 'root' }, titleIcon: { kind: 'container', parent: 'root' } }, variants: [] }, {});
-  ok('a boolean off by default is known by its key, not its name', two.variants[0].anatomy.titleMark.name === 'Mark' && two.variants[0].anatomy.titleIcon.name === 'Title icon');
+  ok('a boolean off by default is known by its key, not its name', two.unheld.filter((x) => /'s name: /.test(x)).map((x) => x.split("'")[0]).join() === 'titleMark' && two.variants[0].anatomy.titleIcon.name === 'Title icon', JSON.stringify(two.unheld));
 }
 
 // a button its own boolean shows, in a row another shows: each linked to its own
@@ -200,9 +208,9 @@ ok('a drawing read back is held to its contract: the same, a different binding, 
   globalThis.figma = { loadAllPagesAsync: async () => {}, root: { children: [] }, getNodeByIdAsync: async () => comp, variables: { getVariableByIdAsync: async (id) => ({ id, name: { 'v:f': 'T/family', 'v:s': 'T/size' }[id] }) }, getStyleByIdAsync: async () => null };
   let back; try { back = await new (async () => {}).constructor(`const DATA_NS = 'x'; return (${READBACK.toString()})('Chip', '1:1');`)(); } finally { if (was === undefined) delete globalThis.figma; else globalThis.figma = was; }
   ok('a text read back names what each field is bound to, run by run', JSON.stringify(back.variants[0].layers.Label.bound) === JSON.stringify({ fontFamily: 'T/family', fontSize: 'T/size, none' }), JSON.stringify(back)); }
-// a boolean is off by default only where the contract says so: with none recorded, its layer keeps the name its id says
-{ const named = (d) => plan({ component: 'Chip', props: { showIcon: { type: 'boolean', figma: 'Show icon', shows: ['showIconMark'], ...d } }, anatomy: { root: { kind: 'container', layout: { direction: 'row', align: 'start', crossAlign: 'start' } }, showIconMark: { kind: 'container', parent: 'root', order: 0 } }, variants: [{ when: { showIcon: false }, remove: ['showIconMark'] }] }).variants[0].anatomy.showIconMark.name;
-  ok('a layer is named after the boolean that shows it only where that is recorded off by default', named({ default: false }) === 'Mark' && named({ default: true }) === 'Show icon mark' && named({}) === 'Show icon mark', JSON.stringify([named({ default: false }), named({ default: true }), named({})])); }
+// a boolean is off by default only where the contract says so: with none recorded, its layer is not said nameless
+{ const said = (d) => plan({ component: 'Chip', props: { showIcon: { type: 'boolean', figma: 'Show icon', shows: ['showIconMark'], ...d } }, anatomy: { root: { kind: 'container', layout: { direction: 'row', align: 'start', crossAlign: 'start' } }, showIconMark: { kind: 'container', parent: 'root', order: 0 } }, variants: [{ when: { showIcon: false }, remove: ['showIconMark'] }] }).unheld.filter((x) => /'s name: /.test(x)).length;
+  ok('a shown layer is said nameless only where its boolean is recorded off by default', said({ default: false }) === 1 && said({ default: true }) === 0 && said({}) === 0, JSON.stringify([said({ default: false }), said({ default: true }), said({})])); }
 
 const ip = { variants: [{ name: 'A', anatomy: { root: { kind: 'container' }, icon: { kind: 'instance', name: 'Icon', component: 'Icon/check' }, badge: { kind: 'instance', name: 'Badge', component: 'Badge' } } }] };
 ok('an instance is of its component by name or, as a swap names it, by its last name; another name differs',
