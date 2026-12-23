@@ -1323,6 +1323,9 @@ export function rulesBrief(repo, files, repos) {
   return `\nThe reviewers also get the rules of the areas this push touches and the Rules: lines of its commits, and each names every rule below that applies to the diff and no Rules: line lists (toolkit-standard §D 0):\n${index}\n  Rules: ${said.length ? [...new Set(said)].join(' | ') : '(none given)'}${none.length ? `\n  commits with no Rules: line: ${none.join(' ')}` : ''}`;
 }
 
+/* What the last call the plan gate let through goes on without, in words ('' for nothing): the hook says it beside the call. */
+export const wentOn = { line: '' };
+
 // every verdict goes to the refusal ledger (refusals.mjs): a refusal, and a retry of one that changed only its form (§D 28)
 export function planGate(session, transcript, repos, call, cwd, sub = false) {
   if (off()) return null;
@@ -1377,6 +1380,8 @@ function planGateRun(session, transcript, repos, call, cwd, sub) {
   const tree = [...writes(call, cwd), ...(call.name === 'Bash' ? [shellDir(bareShell(call.input?.command), cwd)] : [])].map((f) => where(f, repos)?.repo).find(isToolkit) || work.find(isToolkit);
   const keep = {}, gaps = planText !== null ? planGaps(planText, sub ? { ...st, sub } : st, work, fs.statSync(plan).mtimeMs, plan, keep, tree) : null;
   const planned = gaps !== null && !gaps.length;
+  wentOn.line = (planned && keep.late) || '';
+  delete keep.late; // (said once, never kept with the piece)
   if (planned) keepPromise(plan, keep);
   inherit(st, session, repos, cwd);
   // a push carries the work out of reach of the review: unreviewed full-size work stays home

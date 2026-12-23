@@ -97,6 +97,9 @@ export function movesGaps(text, { plan, measure, budget, root, keep = {} }) {
   const from = piece?.before ? withNew(now, Object.fromEntries(Object.entries(h.to).filter(([id]) => !(id in (piece.promised || {})))), root) : now, grown = from !== now;
   const wrong = from ? unheld(wrongs(Object.fromEntries(Object.entries(h.to).filter(([id]) => !from[id]?.late)), from, piece?.before ? 'at the start' : 'now')) : [];
   if (wrong.length) return wrong;
+  // (the edit is never held for a busy machine, and is told what it goes on without)
+  const behind = Object.keys(h.to).filter((id) => got?.['*']?.late || from?.[id]?.late);
+  if (behind.length) keep.late = `Went on without a start number for ${behind.join(', ')}: ${say({ late: true, why: (got?.['*']?.late ? got['*'] : from[behind[0]]).why })}. The push counts it, on the tree the change began from.`;
   if (!piece?.promised || grown || Object.keys(h.first).some((id) => !(id in piece.promised))) Object.assign(keep, { before: from && asked(from), root: grown ? root : piece?.root || root, promised: h.first, none: piece?.none || said?.none, seen: h.seen });
   return [];
 }
@@ -225,9 +228,11 @@ export function judged(said, { trees, stages = [], report = reportState, held = 
     const parts = trees.flatMap((t) => listOf(t)).filter((p) => p.id === id).flatMap((p) => p.parts), ids = [...new Set(parts.map((x) => x.id).filter(Boolean))], tests = new Set(parts.map((x) => x.test)), read = {};
     const bad = ids.filter((x) => now[x]?.n !== 0 && !nowhere(now[x]));
     if (bad.length) return `says met, and ${bad.map((x) => `${x} is ${say(now[x])}`).join(', ')}: "${id}: not met — report <id>"`;
-    if ((said.match(/\b[A-Z]\d+\b/g) || []).some((x) => ids.includes(x) && now[x].n === 0)) return '';
+    const own = (said.match(/\b[A-Z]\d+\b/g) || []).filter((x) => ids.includes(x) && now[x].n === 0);
+    if (own.some((x) => now[x].of !== 0)) return '';
     const shows = (c, t) => { const file = path.isAbsolute(c.file) ? path.relative(t, c.file) : c.file, lines = () => (read[t] ||= touched.of(t, ...diff)); return TEST_FILE.test(file) ? tests.has(file) || [...lines()].some((l) => l.startsWith(`${file}:`)) : lines().has(`${file}:${c.line}`); };
     if (cited.some((c) => trees.some((t) => shows(c, t)))) return '';
+    if (own.length) return `says met by ${own.join(', ')}, which is 0 of 0: nothing was judged`;
     return cited.length ? `cites ${cited.map((c) => (c.line === undefined ? c.file : `${c.file}:${c.line}`)).join(', ')}, which the reviewed diff did not touch and §D 0 does not list for ${id}, and no measured counter of its own` : 'says met and names no measured counter of its own, no test and no line of the reviewed diff';
   }
   if (!/^not/i.test(said)) return cited.length ? '' : 'says met and names no file:line and no test file';

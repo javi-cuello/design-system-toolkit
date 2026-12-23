@@ -90,7 +90,7 @@ const inWords = (t) => typeof t === 'string' && Boolean(t.trim());
 function readRefusal(code) {
   const { may, unread } = judge(code);
   if (unread) return `refused: a read is judged by its code, and this one's could not be, so it may write: ${unread}`;
-  return may && `refused: sent as a read, and its code may write: ${may}. Send it as a write, or say in words what it leaves there and clears (leaves: '<what>')`;
+  return may && `refused: sent as a read, and its code may write: ${may}. What is not judged counts too: send it as a write, or say in words what it leaves there and clears (leaves: '<what>')`;
 }
 
 /* What a read sent with `leaves` is said to do, one line both doors print each time they send it, or null where its code

@@ -111,6 +111,25 @@ for (const [bad, what, main, ui] of [
   [0, 'lists, tables and functions of the script\'s own', "const T = { go() { return 1; } }, fill = (o) => { o.a = 1; }, c = {}, m = new Map(), a = [1, 2].map((x) => ({ x }));\nT.go(); fill({}); a[0].y = 1; for (const n of figma.root.children) { c[n.type] = (c[n.type] || 0) + 1; m.set(n.id, (m.get(n.id) || 0) + 1); }\n(function walk(n) { for (const k of n.children || []) walk(k); })(figma.root);\nconst s = [...m].sort((x, y) => x[1] - y[1]), w = new Promise((ok) => setTimeout(ok, 5));\n"],
 ]) assert.equal(plugin(main, ui), bad, what);
 
+/* What the judge does not know is refused, never passed: each of these puts a node (R) out of its sight by another way. */
+const { api, unasked } = await import('./figma-writes.mjs'), TYPES = api(path.resolve(import.meta.dirname, '../..'));
+const writes = (code) => unasked(`const R = figma.root.children[0];\n${code}`, '', TYPES).length;
+for (const code of [
+  'class A { n = R } new A().n.name = "x";', 'class A { get n() { return R; } } new A().n.name = "x";', 'class A { constructor() { return R; } } new A().name = "x";',
+  'const o = { get n() { return R; } }; o.n.name = "x";', 'const o = { at() { return R; } }; o.at(0).name = "x";', 'const o = { ["at"]() { return R; } }; o.at(0).name = "x";',
+  'const o = {}; [o.id] = [R]; o.id.name = "x";', 'Object.fromEntries([["a", R]]).a.name = "x";', 'Object.fromEntries([["id", R]]).id.name = "x";',
+  'const m = []; (0, m).push(R); m[0].remove();', 'const m = []; (await m).push(R); m[0].remove();', 'const m = [], k = m; k.push(R); m[0].name = "x";',
+  '[0].forEach(Reflect.get(figma, "createFrame"));', 'Array.from([0], figma.root[figma.root.name]);', 'with (R) { name = "x"; }',
+  'const d = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(R), "name"); d.set.call(R, "x");', 'const o = {}; Object.defineProperty(o, "n", { get: () => R }); o.n.name = "x";',
+  'function f(o) { arguments[0] = R; o.name = "x"; } f({});', 'function* g() { yield R; } for (const n of g()) n.name = "x";', '({}).constructor.constructor("1")();',
+  'const { a = R } = {}; a.name = "x";', 'const e = {}; try { throw R; } catch (e) { e.name = "x"; }', '[0].map(() => R)[0].name = "x";', 'const p = new Promise((k) => k(R)); (await p).name = "x";',
+  'new Proxy({}, {}).x();', 'JSON.parse("1", () => R).name = "x";', 'Object.values({ n: R })[0].name = "x";', 'new Map([[1, R]]).get(1).name = "x";', 'const g = (o) => { o.name = "x"; }, h = g; h(R);', '({ then(k) { k(R); } }).then((n) => { n.name = "x"; });',
+]) assert.ok(writes(code) > 0, `not judged, and passed: ${code}`);
+for (const code of [
+  'return R.getMeasurements();', 'return await R.getDevResourcesAsync();', 'const by = Object.create(null); by[R.name] = 1; return by;', 'const by = {}; for (const n of R.children) (by[n.type] ||= []).push(n); return Object.keys(by);',
+  'class Gone extends Error {} if (!R) throw new Gone("none"); return String.raw`a${R.name}`;', 'return R.findAll((n) => n.type === "TEXT").map((n) => ({ id: n.id, name: n.name })).sort((a, b) => a.name.localeCompare(b.name));',
+]) assert.equal(writes(code), 0, `a read refused: ${code}`);
+
 // a script that names use_figma in what it prints sends nothing by it, and hands out code: a test finds the document the same
 const TELLS = `${SENDS}console.log("over use_figma's cap: pass this to use_figma");\n`, SAME = "import { x } from './draw.mjs';\nok('a run leaves the document as it found it', run.before === run.after);\n";
 assert.equal(read({ ...shut, [D]: TELLS, 'tools/x/test-draw.mjs': SAME })[D], 0, 'one that says what it does, the document proven the same, is covered');

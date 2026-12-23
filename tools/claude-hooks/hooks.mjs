@@ -218,9 +218,10 @@ if (mode === 'edit') {
   let refused, broken = '', note = '';
   const gatesOff = process.env.TOOLKIT_GATES === 'off' || !!process.env.TOOLKIT_EVAL_COPY;
   try {
-    const { planGate } = await import('./gates.mjs');
+    const { planGate, wentOn } = await import('./gates.mjs');
     // a subagent's call carries agent_id: its worktree edits are counted at the merge, as at Stop
     refused = planGate(payload.session_id, payload.transcript_path, ecosystemDirs(), { id: payload.tool_use_id, name: payload.tool_name, input: payload.tool_input || {} }, payload.cwd || process.cwd(), Boolean(payload.agent_id));
+    note = wentOn.line;
   } catch (e) {
     // said where the gates act, as at Stop
     if (!gatesOff && inEcosystem(payload.cwd || process.cwd())) broken = `The plan gate (${SHOWN}/tools/claude-hooks/gates.mjs) failed and did not judge this call: ${String(e?.message ?? e)}. Fix it before more full-size work: until then nothing here is gated.`;
@@ -233,7 +234,7 @@ if (mode === 'edit') {
       const own = transcriptOf(payload.agent_id || 'main');
       const missing = unread(payload.tool_input?.command, own, TOOLKIT);
       if (missing.length) refused = `This commit's Knowledge: trailer names pages this session has not read whole (toolkit-standard §D 21). Read each whole with the Read tool, walk it against the work, then retry: a page longer than one Read holds is read on by offset, in parts small enough to be shown, until the parts reach its last line; or name only the pages you did read:\n${missing.map((p) => `  ${SHOWN}/${p}`).join('\n')}`;
-    } catch (e) { note = `The Knowledge: read check (${SHOWN}/tools/claude-hooks/knowledge-read.mjs) failed and did not judge this commit: ${String(e?.message ?? e)}.`; }
+    } catch (e) { note = [note, `The Knowledge: read check (${SHOWN}/tools/claude-hooks/knowledge-read.mjs) failed and did not judge this commit: ${String(e?.message ?? e)}.`].filter(Boolean).join('\n'); }
     // a toolkit commit names the rules it applied, each one whose section this session opened (§D 0); its own module,
     // so a failure loading rules.mjs never takes the Knowledge: check with it
     if (!refused) try {

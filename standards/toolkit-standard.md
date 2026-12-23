@@ -192,7 +192,7 @@ line in the same commit.
 - **I · Safe.** Rules: toolkit-standard §D 6, §D 24 and §D 29.
   - `I1` no tracked file holds a personal detail: `tools/toolkit-check/personal-info.mjs --count`
   - Every prompt built from a file's text frames it as data. *Checked:* `tools/toolkit-check/test-content-is-data.mjs` "every prompt built from file text frames it as data".
-  - `I2` every way to write a production library asks a refusal a test sees refuse, or waits for a press: a call sent as a read is refused unless its code is shown to write nothing, or its caller says in words what it leaves there, which is printed with what the code may write and not held to it: `tools/toolkit-check/figma-doors.mjs --count`
+  - `I2` every way to write a production library asks a refusal a test sees refuse, or waits for a press: a call sent as a read is refused unless its code is all syntax and calls the judge knows and none of them writes (what it does not know is not judged, and refused), or its caller says in words what it leaves there, which is printed with what the code may write and not held to it: `tools/toolkit-check/figma-doors.mjs --count`
   - `I3` a run leaves no file outside its own folder: `tools/toolkit-check/run-leaves.mjs --count`
 
 - **J · Work starts anywhere.** Rules: toolkit-standard §D 27. Figma, the contract editor and code are equal starts, and each is an output of the other two.

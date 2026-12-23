@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { reviewLaunch, rulesBrief, planGate, inlineScript, stopGate, shellWrites, shellDir, bareShell, readOnlyShell, scriptWritten, planPath, size, advance, isReview, lineDiff, isPush, CHECK_TAIL, citing, openPlans, planDone, OUTCOME, methodGaps, methodTerms, reviewedTrees, reviewHookGap, briefHookGap, treeSig } from './gates.mjs';
+import { reviewLaunch, rulesBrief, planGate, wentOn, inlineScript, stopGate, shellWrites, shellDir, bareShell, readOnlyShell, scriptWritten, planPath, size, advance, isReview, lineDiff, isPush, CHECK_TAIL, citing, openPlans, planDone, OUTCOME, methodGaps, methodTerms, reviewedTrees, reviewHookGap, briefHookGap, treeSig } from './gates.mjs';
 import { stageOrder, orderWarning, reportState, planTitle, exitCommand, numberingGaps, noteCurrent, revalidationGaps, currentFile, REVALIDATE_FROM, progressGaps, logProgress, progressFile, appetiteMs, startFile, sizeGaps, pieceStart, pieceEnd, goalHash, lessonGaps } from './stages.mjs';
 import * as movesModule from './moves.mjs';
 import { counter, movesOf, movesOwed, answered, principleList, principleAnswers, principleGaps, judged } from './moves.mjs';
@@ -2274,6 +2274,7 @@ test('a stage\'s exit takes "met" on a whole letter: every number of it at 0, sh
     assert.equal(why(`met — ${own[0]}`, but(`${b.id}1`, { n: 4, of: 9 })), '', "another letter's number is not its own");
     assert.match(why(`met — ${own[0]}`, but(own[1], { why: 'it crashed' })), new RegExp(`${own[1]} is not measured \\(it crashed\\)`));
     assert.match(why(`met — ${own[0]}`, {}), new RegExp(`${own[0]} is not counted`), 'no numbers, no met');
+    assert.match(why(`met — ${own[0]}`, but(own[0], { n: 0, of: 0 })), new RegExp(`${own[0]}, which is 0 of 0: nothing was judged`), 'a counter that found no item judged nothing');
     const none = { why: 'not measurable here: nothing is published' };
     assert.equal(why(`met — ${own[0]}`, but(own[1], none)), '', 'what nothing here can measure holds no letter back');
     assert.match(why(`met — ${own[0]}`, but(own[0], none)), /names no/, '…and shows none met');
@@ -2289,6 +2290,7 @@ test('a count that ran out of time says "not counted": the edit passes, the push
   counter.run = () => LATE;
   try {
     assert.equal(bigEdit(s), null, 'the edit is never held for a busy machine');
+    assert.match(wentOn.line, /^Went on without a start number for A1: not counted \(the count took over 8 s\)/, 'and is told what it goes on without');
     assert.deepEqual([lastStart(s).promised, lastStart(s).before], [{ A1: 2 }, undefined], 'the promise is recorded, its start is not');
     fs.appendFileSync(s.file, [edit('a.mjs', 200), withId(review(), 'v1'), checkResult('v1', ANSWERS)].map((x) => JSON.stringify(x)).join('\n') + '\n');
     assert.match(String(push('p1')), /^Not pushed: [^]*A1[^;]*not counted \(the count took over 8 s\)/);
