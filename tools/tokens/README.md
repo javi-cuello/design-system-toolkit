@@ -32,6 +32,7 @@ It reads the snapshot's `tokens.json`, wherever `snapshot.config.json` puts it. 
 | `build.mjs` | the command a project runs. Its `tokenBuild` is the same build for a caller: eval.mjs uses it to refuse a measure on stale tokens. |
 | `check.mjs` | the token gates |
 | `from-snapshot.mjs` | snapshot to DTCG files |
+| `from-css.mjs` | a project's stylesheets to the `tokens.json` a snapshot would hold, for a project with only code: `node tools/tokens/from-css.mjs <tokens.json> <sheet.css>...` |
 | `dtcg.js` | the converter `from-snapshot.mjs` runs |
 | `discover.mjs` | reads a tokens folder's shape |
 | `build-tokens.mjs` | DTCG to CSS and Sass |
@@ -60,6 +61,7 @@ The output is plain DTCG 2025.10 with a resolver file, so any DTCG tool can read
 node tools/tokens/test-check.mjs              # the token gates, on a throwaway repo (77: skipped)
 node tools/tokens/test-build-tokens.mjs         # the CSS and Sass build (run plainly: its skip exits 77)
 node tools/tokens/test-dtcg.js                  # snapshot names and values → DTCG
+node --test tools/tokens/test-from-css.mjs      # stylesheets to a tokens file, each value it cannot read said
 node --test tools/tokens/test-from-snapshot.mjs # the converter, and the per-resolution reference check
 node tools/tokens/test-schema.mjs               # an export against the DTCG 2025.10 schemas (run plainly: no ajv exits 77)
 node tools/tokens/test-ts.mjs                   # generate-ts and verify-ts, each defect verify-ts exists for

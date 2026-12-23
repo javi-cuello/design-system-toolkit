@@ -989,6 +989,7 @@ tools/system-mcp/test-validate.mjs                               -
 tools/tokens/test-build-tokens.mjs                               -
 tools/tokens/test-check.mjs                                      -
 tools/tokens/test-dtcg.js                                        -
+tools/tokens/test-from-css.mjs                                   -
 tools/tokens/test-from-snapshot.mjs                              -
 tools/tokens/test-names.mjs                                      -
 tools/tokens/test-schema.mjs                                     -

@@ -1,7 +1,8 @@
 /*
  * A built token sheet read back as declarations: the one scanner of custom properties (customProperties, which the
- * self reading's page cuts its tokens with, site.mjs reachedTokens) and the declarations each mode's attribute carries
- * (blocksOf, which a component sheet re-declares where a pointer state sets a mode, to-code pointerModesOf).
+ * self reading's page cuts its tokens with, site.mjs reachedTokens), its blocks (rulesOf, which from-css.mjs reads a
+ * project's own sheets with) and the declarations each mode's attribute carries (blocksOf, which a component sheet
+ * re-declares where a pointer state sets a mode, to-code pointerModesOf).
  */
 
 /* The custom property declarations in a sheet, in order: { name, start, end, value }, `start`..`end` the whole
@@ -47,31 +48,44 @@ function customProperties(css) {
   return out;
 }
 
-/** The custom properties the token build declares under each mode's attribute: { key: { value: [[name, value, at]] } },
- *  `at` the at-rules the block sits in (`@media screen` for a theme's), null where none. Only a rule whose selector is
- *  that attribute alone; each block's declarations read by customProperties. Tested by tools/tokens/test-from-snapshot.mjs. */
-function blocksOf(css) {
-  const text = String(css || ''), out = {}, stack = [];
+/** A sheet's blocks in the order they open: [{ prelude, within, own, from, decls }], `within` the preludes it sits in,
+ *  outermost first, `own` its text with the blocks inside it blanked, `decls` that text's custom properties
+ *  (customProperties), each `start` counted in the sheet. A `{` in a custom property's value opens no block. */
+function rulesOf(css) {
+  const text = String(css || ''), out = [], stack = [];
   let start = 0;
   for (let i = 0; i < text.length; i++) {
     const ch = text[i];
     // (past a comment or a string, whose braces are no block's)
     if (ch === '/' && text[i + 1] === '*') { const e = text.indexOf('*/', i + 2); i = e < 0 ? text.length : e + 1; continue; }
     if (ch === '"' || ch === "'") { for (i++; i < text.length && text[i] !== ch && text[i] !== '\n'; i++) if (text[i] === '\\') i++; continue; }
-    if (ch === ';' && !stack.length) { start = i + 1; continue; }
-    if (ch === '{') { stack.push({ prelude: text.slice(start, i).replace(/\/\*[\s\S]*?\*\//g, '').trim(), from: i + 1 }); start = i + 1; continue; }
+    if (ch === '{') { const prelude = text.slice(start, i).replace(/\/\*[\s\S]*?\*\//g, '').trim(); stack.push({ prelude, value: /^--[^\s:]+\s*:/.test(prelude), from: i + 1, start, inner: [] }); start = i + 1; continue; }
     if (ch === ';') { start = i + 1; continue; }
     if (ch !== '}') continue;
-    const b = stack.pop();
+    const b = stack.pop(), up = stack[stack.length - 1];
+    if (b && b.value) { start = b.start; continue; }
     start = i + 1;
     if (!b) continue;
+    if (up) up.inner.push([b.start, i + 1]);
+    let own = text.slice(b.from, i);
+    for (const [f, t] of b.inner) own = own.slice(0, f - b.from) + ' '.repeat(t - f - 1) + ';' + own.slice(t - b.from);
+    out.push({ prelude: b.prelude, within: stack.filter((x) => !x.value).map((x) => x.prelude), own, from: b.from, decls: customProperties(own).map((d) => ({ ...d, start: d.start + b.from, end: d.end + b.from })) });
+  }
+  return out.sort((a, b) => a.from - b.from);
+}
+
+/** The custom properties the token build declares under each mode's attribute: { key: { value: [[name, value, at]] } },
+ *  `at` the at-rules the block sits in (`@media screen` for a theme's), null where none. Only a rule whose selector is
+ *  that attribute alone; each block's declarations read by rulesOf. Tested by tools/tokens/test-from-snapshot.mjs. */
+function blocksOf(css) {
+  const out = {};
+  for (const b of rulesOf(css)) {
     const m = /^\[data-([a-z0-9-]+)="([^"]*)"\]$/.exec(b.prelude);
-    if (!m) continue;
-    const at = stack.filter((x) => x.prelude.startsWith('@') && !x.prelude.startsWith('@layer')).map((x) => x.prelude).join(' ') || null;
-    const decls = customProperties(text.slice(b.from, i)).map((d) => [d.name, d.value, at]);
-    if (decls.length) ((out[m[1]] ||= {})[m[2]] ||= []).push(...decls);
+    if (!m || !b.decls.length) continue;
+    const at = b.within.filter((x) => x.startsWith('@') && !x.startsWith('@layer')).join(' ') || null;
+    ((out[m[1]] ||= {})[m[2]] ||= []).push(...b.decls.map((d) => [d.name, d.value, at]));
   }
   return out;
 }
 
-module.exports = { customProperties, blocksOf };
+module.exports = { customProperties, rulesOf, blocksOf };

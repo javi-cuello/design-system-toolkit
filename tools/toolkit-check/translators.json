@@ -165,6 +165,20 @@
       "turns": "design → snapshot"
     },
     {
+      "path": "tools/tokens/from-css.mjs",
+      "sources": [
+        "code"
+      ],
+      "count": "`_meta.unstated.gaps` of the tokens file, printed by its CLI: `import`, `rule`, `cascade`, `mode`, `value`, `type`, `number`, `fallback`, `colour`, `name`",
+      "gapTests": {
+        "code": "tools/tokens/test-from-css.mjs#a value whose type its CSS does not state is a named gap; @property states it"
+      },
+      "paid": {
+        "shape": "tools/tokens/test-from-css.mjs#a value whose type its CSS does not state is a named gap; @property states it"
+      },
+      "turns": "code → design snapshot's tokens"
+    },
+    {
       "path": "tools/tokens/from-snapshot.mjs",
       "sources": [
         "design"
