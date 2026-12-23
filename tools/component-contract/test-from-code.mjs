@@ -142,7 +142,7 @@ const ok = (name, cond, detail) => { n++; if (!cond && detail !== undefined) con
     ['css-border-style', () => ['solid', 'dashed', css('css-border-style')['border-style'], 'dotted'].map((v) => gaps(edges(v))), [[], [], ['border-style: double'], ['border-style: dotted']]],
     ['css-per-side-color', () => [gaps(edges('solid')), gaps({ ...edges('solid'), borderTopColor: 'rgb(255, 0, 0)' }), gaps({ ...edges('solid'), borderTopColor: 'rgb(255, 0, 0)', borderTopWidth: '0px' })], [[], ['border-color: rgb(255, 0, 0), rgb(0, 0, 0), rgb(0, 0, 0), rgb(0, 0, 0)'], []]],
     // css-borders-4 §3.7: round is the initial corner, the one border-radius alone draws
-    ['css-corner-shape-other', () => ['round', css('css-corner-shape-other')['corner-shape']].map((v) => gaps({ cornerTopLeftShape: v, cornerTopRightShape: v, cornerBottomRightShape: v, cornerBottomLeftShape: v })), [[], ['corner-shape: bevel']]],
+    ['css-corner-shape-other', () => ['round', 'superellipse(1)', css('css-corner-shape-other')['corner-shape']].map((v) => gaps({ cornerTopLeftShape: v, cornerTopRightShape: v, cornerBottomRightShape: v, cornerBottomLeftShape: v })), [[], [], ['corner-shape: bevel']]],
     // compositing-1 §3.4.3: each background layer's own blend, normal the initial
     ['fill-blend', () => ['normal, normal', 'multiply'].map((v) => gaps({ backgroundBlendMode: v })), [[], ['background-blend-mode: multiply']]],
     // (a text's own places its words, alignedOf's to read)
@@ -291,7 +291,9 @@ const ok = (name, cond, detail) => { n++; if (!cond && detail !== undefined) con
     // css-color-5 §2: a colour mixed with transparent is that colour at the share left; two colours mixed are neither
     const mix = (v) => (L.mixRead ? L.mixRead(v) : null);
     ok('a colour mixed with transparent is that colour at an opacity; two colours mixed are a value, said; anything else is no mix',
-      JSON.stringify([mix('color-mix(in srgb, var(--ink-shade) 40%, transparent)'), mix('color-mix(in oklab, #ff0000 50%, #0000ff)'), mix('var(--ink-shade)'), mix(null)]) === JSON.stringify([{ of: 'var(--ink-shade)', opacity: 0.4 }, { mixed: true }, null, null]), JSON.stringify(mix('color-mix(in srgb, var(--ink-shade) 40%, transparent)')));
+      JSON.stringify([mix('color-mix(in srgb, var(--ink-shade) 40%, transparent)'), mix('color-mix(in oklab, #ff0000 50%, #0000ff)'), mix('var(--ink-shade)'), mix(null)]) === JSON.stringify([{ of: 'var(--ink-shade)', opacity: 0.4 }, { mixed: true }, null, null])
+      // (css-color-5 §2: with no space named it is mixed in oklab, and Chrome gives one written `in oklab` back so)
+      && JSON.stringify([mix('color-mix(var(--ink-shade) 40%, transparent)'), mix('color-mix(rgb(255, 0, 0), rgb(0, 0, 255))')]) === JSON.stringify([{ of: 'var(--ink-shade)', opacity: 0.4 }, { mixed: true }]), JSON.stringify(mix('color-mix(in srgb, var(--ink-shade) 40%, transparent)')));
     const paint = (v, read) => (L.mixedPaint ? L.mixedPaint(v, read, T) : null), at40 = 'color-mix(in srgb, var(--ink-shade) 40%, transparent)';
     // covers from-code: css-color-mix
     ok('a token mixed with transparent reads as that token at its opacity, held to the colour drawn; one drawn another colour, a raw one and two mixed stay values',
@@ -382,30 +384,35 @@ const ok = (name, cond, detail) => { n++; if (!cond && detail !== undefined) con
 }
 // a video and a coded list as the walk finds them on a page of a project's own, which to-code writes neither of (written
 // with no browser to run it, 2026-12-23: what each comes to is held by the cases on videoPaint and listSpacingSaid above)
-{ const fs = await import('node:fs'), { findChrome, launch, newPage, attach, navigate, call } = await import('../shared/cdp.mjs'), { walkPage } = await import('./from-code-page.mjs');
+{ const fs = await import('node:fs'), { findChrome, launch, newPage, attach, navigate, call } = await import('../shared/cdp.mjs'), { walkPage } = await import('./from-code-page.mjs'), { isDeepStrictEqual } = await import('node:util');
   if (!fs.existsSync(findChrome())) ok('Chrome is here to walk a page with a video and a list in (none found: install Chrome, the toolkit\'s one browser)', false);
   else {
     const browser = await launch({});
     try {
       const tab = await attach(await newPage(browser.endpoint));
-      await navigate(tab, 'http://round-trip.test/', { html: '<!doctype html><style>body { margin: 0 } .hero { display: flex; flex-direction: column; width: 400px } video { width: 320px; height: 180px; object-fit: cover; background: #102030 } ul { margin: 0; padding: 0; list-style: none } li + li { margin-top: 8px }</style><div id="stage"><div class="hero"><video><source src="none.mp4"><p>No video here</p></video><ul><li>One</li><li>Two</li></ul></div></div>' });
+      await navigate(tab, 'http://round-trip.test/', { html: '<!doctype html><style>body { margin: 0 } .hero { display: flex; flex-direction: column; width: 400px } video { width: 320px; height: 180px; object-fit: cover; background: #102030 } ul { margin: 0; padding: 0; list-style: none } li + li { margin-top: 8px }</style><div id="stage"><div class="hero"><video><source src="none.mp4"><p>No video here</p></video><ul><li>One</li><li>Two</li></ul><a href="https://example.com/">More</a><a>Here</a></div></div>' });
       const raw = await walkPage({ call, figmaContract: null, others: {}, partClass: null, partModifiers: null, iconClass: null, marks: [], shownSel: {}, zeroShown: {}, swapSel: {}, ownRoots: {}, named: [], designNames: null, L: { tab, container: '#stage', instancePattern: null, root: '.hero' }, rootAt: '.hero', drawnHere: () => ({}), entryIds: null, modeKeys: [], stateKeyed: null, glyphs: {} });
       const video = (raw || []).find((e) => e.video), list = (raw || []).find((e) => (e.unsaid || []).some((w) => /stand 8px apart/.test(w)));
       ok('a video is walked as a layer of its own, its fit and its box\'s colour with it and none of its fallback words a part; a list says the space its items\' margins make',
         !!video && video.kind === 'container' && JSON.stringify(video.video) === '{"objectFit":"cover","objectPosition":"50% 50%"}' && /16, 32, 48/.test(video.background) && !raw.some((e) => e.parent === video.id) && !!list, JSON.stringify(raw));
+      const words = (w) => (raw || []).find((e) => e.kind === 'text' && e.content === w) || {};
+      // covers from-code: hyperlink
+      ok('a text that is itself a link says where it goes, as a run of one does; an <a> with no href is no link (HTML §4.5.1)', isDeepStrictEqual(words('More').hyperlink, { type: 'URL', value: 'https://example.com/' }) && words('Here').content === 'Here' && !('hyperlink' in words('Here')), JSON.stringify(raw));
       tab.close();
     } finally { await browser.close(); }
   }
 }
 // the fields only a page shows, read whole from one component the toolkit writes: grid-gap strokes-in-layout max-width
-// align-left-center-right align-justified css-color-mix shadow-on-text hyperlink mixed-ranges (each waived in
-// coverage.json until this has run, its ids become a covers tag then)
+// align-left-center-right align-justified css-color-mix shadow-on-text mixed-ranges; and a text's link, which its sheet
+// says is the markup's to hold (css.mjs), so none is read here and a project's own page above reads one
 { const fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path'), { spawnSync } = await import('node:child_process'), { isDeepStrictEqual } = await import('node:util');
-  const { findChrome } = await import('../shared/cdp.mjs');
+  const { findChrome } = await import('../shared/cdp.mjs'), { face } = await import('./fixtures/face.mjs');
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'page-fields-')), repo = path.join(home, 'p'), comps = path.join(repo, 'figma-design-system', 'snapshot', 'components');
-  const put = (f, x) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, typeof x === 'string' ? x : JSON.stringify(x)); };
+  const put = (f, x) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, typeof x === 'string' || Buffer.isBuffer(x) ? x : JSON.stringify(x)); };
   try {
-    put(path.join(repo, 'snapshot.config.json'), { toolkit: path.resolve(import.meta.dirname, '..', '..'), project: 'p', paths: { tokens: 'figma-design-system/snapshot/tokens.json', components: 'figma-design-system/snapshot/components', styles: 'styles', graphics: false } });
+    put(path.join(repo, 'snapshot.config.json'), { toolkit: path.resolve(import.meta.dirname, '..', '..'), project: 'p', paths: { tokens: 'figma-design-system/snapshot/tokens.json', components: 'figma-design-system/snapshot/components', styles: 'styles', stylesheets: ['styles/fonts.css'], graphics: false } });
+    put(path.join(repo, 'styles', 'fonts.css'), [400, 700].map((w) => `@font-face { font-family: "Inter"; font-weight: ${w}; src: url(inter-${w}.ttf); }\n`).join(''));
+    for (const weight of [400, 700]) put(path.join(repo, 'styles', `inter-${weight}.ttf`), face('Inter', { advance: 500, weight }));
     put(path.join(repo, 'styles', '_tokens.scss'), ':root { --ink-shade: #102030; }\n');
     put(path.join(repo, 'figma-design-system', 'snapshot', 'tokens.json'), { collections: { Ink: { modes: ['Light'], defaultMode: 'Light', values: { Light: { 'Ink/Shade': '#102030' } } } } });
     put(path.join(repo, 'figma-design-system', 'design-system-context.md'), `# p\n\n\`\`\`json audit-settings\n${JSON.stringify({ language: 'en-US', libraries: { K: { name: 'P', code: { parity: { tiers: ['Light'] } } } } })}\n\`\`\`\n\n\`\`\`json snapshot-routing\n${JSON.stringify({ repo, files: { library: [{ key: 'K', roles: ['tokens', 'components'] }] } })}\n\`\`\`\n`);
@@ -422,7 +429,7 @@ const ok = (name, cond, detail) => { n++; if (!cond && detail !== undefined) con
       left: text(5, 'Left', { textAlign: 'start' }), middle: text(6, 'Middle', { textAlign: 'center' }), right: text(7, 'Right', { textAlign: 'end' }), even: text(8, 'Even', { textAlign: 'justify' }),
       cast: text(9, 'Cast', { shadow: cast }), link: text(10, 'Link', { hyperlink: link }), runs: text(11, 'One words', { styledTextSegments: runs }) };
     put(path.join(comps, 'card', 'contract.json'), { contract: 1, component: 'Card', props: { on: { type: 'boolean', default: false, axis: true, figma: 'On' } }, anatomy, variants: [{ when: { on: true }, set: { 'root.background': '#eeeeee' } }] });
-    put(path.join(comps, 'card', 'figma.json'), { name: 'Card', id: '1:1', page: 'P', description: '', props: { On: { type: 'VARIANT', values: ['False', 'True'], default: 'False' } }, key: 'k1', default: { name: 'On=False', type: 'COMPONENT', w: 400, h: 300, sizing: 'FIXED/HUG', children: [] }, variants: [{ name: 'On=False' }, { name: 'On=True' }] });
+    put(path.join(comps, 'card', 'figma.json'), { name: 'Card', id: '1:1', page: 'P', description: '', props: { On: { type: 'VARIANT', values: ['False', 'True'], default: 'False' } }, key: 'k1', default: { name: 'On=False', type: 'COMPONENT', w: 400, h: 300, sizing: 'FIXED/HUG', children: Object.entries(anatomy).filter(([id]) => id !== 'root').map(([id, p]) => ({ name: id[0].toUpperCase() + id.slice(1), type: p.kind === 'text' ? 'TEXT' : 'FRAME', w: p.width === 'fill' ? 320 : p.width, h: p.height, ...(p.kind === 'text' && { text: p.content }) })) }, variants: [{ name: 'On=False' }, { name: 'On=True' }] });
     if (!fs.existsSync(findChrome())) ok('Chrome is here to read a page\'s fields in (none found: install Chrome, the toolkit\'s one browser)', false);
     else {
       const r = spawnSync(process.execPath, [new URL('./from-code.mjs', import.meta.url).pathname, '--project', 'p', 'card', '--self'], { encoding: 'utf8', env: { ...process.env, TOOLKIT_PROJECTS_ROOT: home, TOOLKIT_READ_CACHE: 'off' } });
@@ -433,11 +440,12 @@ const ok = (name, cond, detail) => { n++; if (!cond && detail !== undefined) con
         ['align-left-center-right', ['left', 'middle', 'right'].map((id) => of(id).textAlign), ['start', 'center', 'end']],
         ['align-justified', of('even').textAlign, 'justify'],
         ['css-color-mix, a token at an opacity', of('mixed').background, { type: 'SOLID', color: 'Ink/Shade', opacity: 0.4 }],
-        ['css-color-mix, two colours', [typeof of('two').background, /two: background `color-mix\(in oklab, .*two colours mixed/.test(JSON.stringify(j))], ['string', true]],
+        ['css-color-mix, two colours', [typeof of('two').background, /two: background `color-mix\((in oklab, )?rgb\(255, 0, 0\).*two colours mixed/.test(JSON.stringify(j && j.notes))], ['string', true]],
         ['shadow-on-text', of('cast').shadow, { layers: [{ ...cast.layers[0], color: 'rgba(255, 0, 0, 1)' }] }],
-        ['hyperlink', of('link').hyperlink, link],
+        ['hyperlink, the markup\'s', [of('link').content, of('link').hyperlink], ['Link', undefined]],
         ['mixed-ranges', of('runs').styledTextSegments, runs]].filter(([, got, want]) => !isDeepStrictEqual(got, want));
-      ok('a page\'s grid gaps, laid out stroke, maximum, alignments, mixed colours, text shadow, link and mixed parts read back as the contract states them', r.status === 0 && !wrong.length, JSON.stringify([r.status, wrong, r.stderr.slice(-400)]));
+      // covers from-code: grid-gap strokes-in-layout max-width align-left-center-right align-justified shadow-on-text mixed-ranges
+      ok('a page\'s grid gaps, laid out stroke, maximum, alignments, mixed colours, text shadow and mixed parts read back as the contract states them', r.status === 0 && !wrong.length, JSON.stringify([r.status, wrong, r.stderr.slice(-400)]));
     }
   } finally { fs.rmSync(home, { recursive: true, force: true }); }
 }
@@ -7853,29 +7861,31 @@ ok('standIn: a default\'s own characters in another order, never the same; empty
 // The contract's own values are the expected ones; the grid-gap, strokes-in-layout, max-width, align-left-center-right,
 // align-justified and shadow-on-text cells
 { const fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path'), { spawnSync } = await import('node:child_process');
-  const { findChrome } = await import('../shared/cdp.mjs');
+  const { findChrome } = await import('../shared/cdp.mjs'), { face } = await import('./fixtures/face.mjs');
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'read-back-')), repo = path.join(home, 'p'), comps = path.join(repo, 'figma-design-system', 'snapshot', 'components');
-  const put = (f, x) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, typeof x === 'string' ? x : JSON.stringify(x)); };
+  const put = (f, x) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, typeof x === 'string' || Buffer.isBuffer(x) ? x : JSON.stringify(x)); };
   try {
-    put(path.join(repo, 'snapshot.config.json'), { toolkit: path.resolve(import.meta.dirname, '..', '..'), project: 'p', paths: { tokens: 'figma-design-system/snapshot/tokens.json', components: 'figma-design-system/snapshot/components', styles: 'styles', graphics: false } });
+    put(path.join(repo, 'snapshot.config.json'), { toolkit: path.resolve(import.meta.dirname, '..', '..'), project: 'p', paths: { tokens: 'figma-design-system/snapshot/tokens.json', components: 'figma-design-system/snapshot/components', styles: 'styles', stylesheets: ['styles/fonts.css'], graphics: false } });
+    put(path.join(repo, 'styles', 'fonts.css'), '@font-face { font-family: "Kit Sans"; src: url(kit.ttf); }\n');
+    put(path.join(repo, 'styles', 'kit.ttf'), face('Kit Sans', { advance: 500 }));
     put(path.join(repo, 'styles', '_tokens.scss'), ':root { --x: 0; }\n');
     put(path.join(repo, 'figma-design-system', 'snapshot', 'tokens.json'), {});
     put(path.join(repo, 'figma-design-system', 'design-system-context.md'), `# p\n\n\`\`\`json audit-settings\n${JSON.stringify({ language: 'en-US', libraries: { K: { name: 'P', code: { parity: { tiers: ['Light'] } } } } })}\n\`\`\`\n\n\`\`\`json snapshot-routing\n${JSON.stringify({ repo, files: { library: [{ key: 'K', roles: ['tokens', 'components'] }] } })}\n\`\`\`\n`);
-    const words = (order, more) => ({ kind: 'text', parent: 'cells', order, content: 'Words', color: '#000000', width: 100, ...more });
+    const track = (value) => ({ type: 'FIXED', value }), words = (order, more) => ({ kind: 'text', parent: 'cells', order, content: 'Words', typography: 'literal 16/24 regular Kit Sans', color: '#000000', width: 100, ...more });
     const anatomy = { root: { kind: 'container', width: 300, maxWidth: 400, border: { color: '#ff00ff', width: 2, inLayout: true }, layout: { direction: 'column' } },
-      cells: { kind: 'container', parent: 'root', order: 0, width: 280, layout: { direction: 'grid', grid: { columns: 2, rows: 2, columnGap: 8, rowGap: 12 } } },
-      middle: words(0, { textAlign: 'center' }), last: words(1, { textAlign: 'end' }), both: words(2, { textAlign: 'justify', shadow: { layers: [{ type: 'DROP_SHADOW', x: 1, y: 2, blur: 3, spread: 0, color: '#0000ff' }] } }) };
+      cells: { kind: 'container', parent: 'root', order: 0, width: 280, layout: { direction: 'grid', grid: { columns: 2, rows: 2, columnSizes: [track(100), track(100)], rowSizes: [track(24), track(24)], columnGap: 8, rowGap: 12 } } },
+      'cells/middle': words(0, { textAlign: 'center' }), 'cells/last': words(1, { textAlign: 'end' }), 'cells/both': words(2, { textAlign: 'justify', shadow: { layers: [{ type: 'DROP_SHADOW', x: 1, y: 2, blur: 3, spread: 0, color: '#0000ff' }] } }) };
     put(path.join(comps, 'ava', 'contract.json'), { contract: 1, component: 'Ava', props: {}, anatomy, variants: [] });
-    put(path.join(comps, 'ava', 'figma.json'), { name: 'Ava', id: '5:1', page: 'P', description: '', props: {}, key: 'ka', default: { name: 'Ava', type: 'COMPONENT', w: 300, h: 100, sizing: 'FIXED/HUG', children: [] }, variants: [{ name: 'Ava' }] });
+    put(path.join(comps, 'ava', 'figma.json'), { name: 'Ava', id: '5:1', page: 'P', description: '', props: {}, key: 'ka', default: { name: 'Ava', type: 'COMPONENT', w: 300, h: 100, sizing: 'FIXED/HUG', children: [{ name: 'Cells', type: 'FRAME', w: 280, h: 60, children: ['Middle', 'Last', 'Both'].map((name) => ({ name, type: 'TEXT', text: 'Words', w: 100, h: 24 })) }] }, variants: [{ name: 'Ava' }] });
     if (!fs.existsSync(findChrome())) ok('Chrome is here to read a grid of texts in (none found: install Chrome, the toolkit\'s one browser)', false);
     else {
       const r = spawnSync(process.execPath, [new URL('./from-code.mjs', import.meta.url).pathname, '--project', 'p', 'ava', '--self'], { encoding: 'utf8', env: { ...process.env, TOOLKIT_PROJECTS_ROOT: home, TOOLKIT_READ_CACHE: 'off', TOOLKIT_SELF_DRAWN_CACHE: '0' } });
       const out = path.join(repo, 'figma-design-system', 'round-trip', 'self', 'from-code', 'ava.json'), a = fs.existsSync(out) ? JSON.parse(fs.readFileSync(out, 'utf8')).contract.anatomy : {};
       const shown = JSON.stringify([a, r.stderr.slice(-400)]), grid = ((a.cells || {}).layout || {}).grid || {}, root = a.root || {};
-      ok('a text centred, at its end and justified reads back so', (a.middle || {}).textAlign === 'center' && (a.last || {}).textAlign === 'end' && (a.both || {}).textAlign === 'justify', shown);
+      ok('a text centred, at its end and justified reads back so', (a['cells/middle'] || {}).textAlign === 'center' && (a['cells/last'] || {}).textAlign === 'end' && (a['cells/both'] || {}).textAlign === 'justify', shown);
       ok('…the grid that holds them with its two gaps', grid.columnGap === 8 && grid.rowGap === 12, shown);
       ok('…the box with its stroke in the layout and its maximum width', (root.border || {}).inLayout === true && root.border.width === 2 && root.maxWidth === 400, shown);
-      const glow = (((a.both || {}).shadow || {}).layers || [])[0] || {};
+      const glow = (((a['cells/both'] || {}).shadow || {}).layers || [])[0] || {};
       ok('…and a text\'s glyph shadow as its shadow', glow.type === 'DROP_SHADOW' && glow.x === 1 && glow.y === 2 && glow.blur === 3 && glow.spread === 0, shown);
     }
   } finally { fs.rmSync(home, { recursive: true, force: true }); }

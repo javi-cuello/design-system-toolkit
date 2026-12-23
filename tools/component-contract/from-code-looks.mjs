@@ -912,7 +912,7 @@ export function listSpacingSaid(s, items) {
 }
 /* A colour written color-mix(): mixed with transparent alone it is that colour (`of`, as written) at an `opacity`, as
    css.mjs writes a paint's (CSS Color 5, https://www.w3.org/TR/css-color-5/#color-mix); two colours mixed are `mixed`, a
-   value and no token's; null, no mix. A relative colour that keeps its origin's channels says the same (CSS Color 5 §4:
+   value and no token's; null, no mix. The space it is mixed in may be left out, and Chrome leaves oklab, the default, out. A relative colour that keeps its origin's channels says the same (CSS Color 5 §4:
    the alpha written, or the origin's own times a number); one that changes a channel, or whose alpha is no number, is
    `relative`, a value. A paint's opacity is read only where the part's own property is written so: a custom property's
    value written so is that token's own colour (emptyRuleOf says it). Tested by test-from-code.mjs. */
@@ -926,7 +926,7 @@ export function mixRead(css) {
     return more === undefined && channels.toLowerCase() === kept && opacity !== null ? { of, opacity } : { relative: true };
   }
   const m = /^\s*color-mix\((.*)\)\s*$/is.exec(css || ''); if (!m) return null;
-  const [, a, b, more] = splitTop(m[1]).map((x) => x.trim()), one = /^(.+?)\s+(\d*\.?\d+)%$/s.exec(a || '');
+  const said = splitTop(m[1]).map((x) => x.trim()), [a, b, more] = /^in\s/i.test(said[0]) ? said.slice(1) : said, one = /^(.+?)\s+(\d*\.?\d+)%$/s.exec(a || '');
   return one && more === undefined && /^transparent$/i.test(b || '') ? { of: one[1], opacity: +(one[2] / 100).toFixed(4) } : { mixed: true };
 }
 /* The paint a background written as a colour mixed with transparent is: that colour's token at its `opacity`, where the
@@ -1052,7 +1052,8 @@ export function unsaidOf(s, up, { shaped = false, text = false, before = null, a
   if (styles.some((v) => !['solid', 'dashed', 'hidden'].includes(v)) || new Set(styles).size > 1) say('border-style', one(styles));
   if (new Set(colours).size > 1) say('border-color', colours.join(', '));
   const shapes = ['TopLeft', 'TopRight', 'BottomRight', 'BottomLeft'].map((k) => s[`corner${k}Shape`]);
-  if (shapes.some((v) => v && v !== 'round')) say('corner-shape', one(shapes));
+  // (a computed corner is a superellipse(), round's superellipse(1): https://drafts.csswg.org/css-borders-4/#corner-shape-value)
+  if (shapes.some((v) => v && v !== 'round' && v !== 'superellipse(1)')) say('corner-shape', one(shapes));
   for (const [name, f] of [['::before', before], ['::after', after]]) {
     if (!f || !f.content || f.content === 'none' || f.content === 'normal' || f.display === 'none') continue;
     const paints = (f.backgroundColor && !/^rgba\(.*, 0\)$|^transparent$/.test(f.backgroundColor)) || (f.backgroundImage && f.backgroundImage !== 'none') || (f.boxShadow && f.boxShadow !== 'none') || wide(f).length > 0;
