@@ -4,6 +4,7 @@
 import { createRequire } from 'node:module';
 import fs from 'node:fs';
 import path from 'node:path';
+import { execFileSync } from 'node:child_process';
 import { isDeepStrictEqual } from 'node:util';
 import os from 'node:os';
 import { walkKeys } from '../parity/spec-keys.mjs';
@@ -203,6 +204,28 @@ const { derive, expand, ownStyling, ownInsides } = require('./derive.cjs');
         ...since.filter(([k, r]) => !KEPT.has(k) && wrote.has(k) === versionLess(at, r)).map(([k, r]) => `${k} is not the walk's from ${r}`)]; };
     const planted = code.replace("if ('blendMode' in n", "o.plantedFact = 1;\n  if ('blendMode' in n");
     ok('a key the walk gains is a fact derive says unread in an older snapshot, under the release that records it', !drift(code).length && isDeepStrictEqual(drift(planted), ['plantedFact is not in FACTS']), JSON.stringify([drift(code), drift(planted)])); }
+  // walk-releases.json's dates, made again: the walk's code at each release, from git. A release is the last commit whose code
+  // and changelog name the same one (a commit on its way to a release still carries the number before it); the tree's own
+  // code is the newest. A checkout without the history finds other releases, so the case is red there, never passed by
+  { const P = 'plugins/design-system-snapshot/', git = (args, input) => execFileSync('git', ['-C', path.join(import.meta.dirname, '../..'), ...args], { input, maxBuffer: 1 << 30 });
+    const commits = git(['log', '--topo-order', '--reverse', '--format=%H', '--', `${P}code.js`]).toString().trim().split('\n');
+    const all = git(['cat-file', '--batch'], commits.flatMap((c) => [`${c}:${P}code.js`, `${c}:${P}CHANGELOG.md`]).join('\n')); let at = 0;
+    const next = () => { const end = all.indexOf(10, at), size = +all.subarray(at, end).toString().split(' ')[2]; at = end + size + 2; return all.subarray(end + 1, end + 1 + size).toString(); };
+    const releases = new Map(), take = (code, log) => { const v = /^const VERSION = '([\d.]+)'/m.exec(code)[1]; if (v === /^## \[([\d.]+)\]/m.exec(log)?.[1]) releases.set(v, code); };
+    for (const _ of commits) take(next(), next());
+    take(...['code.js', 'CHANGELOG.md'].map((f) => fs.readFileSync(new URL(`../../${P}${f}`, import.meta.url), 'utf8')));
+    // (a value under a key the walk wrote before: the code that writes it, in each form it has had)
+    const VALUE = { 'bindings fontStyle': /\['fontStyle', \['fontStyle'\]\]|const TEXT_FIELDS = \[[^\]]*'fontStyle'/, 'blendMode NORMAL': /!== 'PASS_THROUGH'\) o\.blendMode = n\.blendMode/, 'bound blur': /of blur \? \[\['blur', 'radius'\]\]/ };
+    const walks = [...releases].sort(([a], [b]) => (versionLess(a, b) ? -1 : 1)).map(([v, code]) => { const { keys, nested } = walkKeys(code); return { v, writes: (k) => (VALUE[k] ? VALUE[k].test(code) : keys.has(k) || nested.has(k)) }; });
+    const wrong = (facts) => Object.entries(facts).flatMap(([r, keys]) => keys.map((k) => [k, r, walks.find((w) => w.writes(k))?.v])).filter(([, r, first]) => r !== first).map(([k, r, first]) => `${k}: ${r}, first written by ${first}`);
+    // (and none left out: a key the walk began to write later is dated, or is one derive.cjs says the contract never holds,
+    // the walk's own mark of where it stopped, or inside a fact the file dates: a grid and its cells, an effect layer, a path, a reaction, a hidden fill)
+    const UNDATED = new Set('outline exports place variables format constraint value suffix cut cap columns rows columnGap rowGap columnSizes rowSizes row column rowSpan columnSpan alignX alignY blur blurType bound spread windingRule data trigger actions component variant layer at paint'.split(' ')), first = walks[0];
+    const missing = (facts) => { const dated = new Set(Object.values(facts).flat()), { keys, nested } = walkKeys(releases.get(walks.at(-1).v)); return [...new Set([...keys, ...nested])].filter((k) => !first.writes(k) && !dated.has(k) && !UNDATED.has(k)).map((k) => `${k} is not dated`); };
+    const { facts } = require('./walk-releases.json'), moved = (from, to) => { const f = structuredClone(facts), k = f[from].shift(); (f[to] ||= []).push(k); return wrong(f); };
+    ok('each release walk-releases.json gives a key is the first whose walk writes it, by the walk of every release in the history', !wrong(facts).length && !missing(facts).length, [...wrong(facts), ...missing(facts)].join('; '));
+    const cut = structuredClone(facts); delete cut['0.86.0'];
+    ok('…so a key dated a release early, or late, or left out, is red', isDeepStrictEqual([moved('0.144.0', '0.143.0'), moved('0.144.0', '0.145.0'), missing(cut)], [['strokeJoin: 0.143.0, first written by 0.144.0'], ['strokeJoin: 0.145.0, first written by 0.144.0'], ['paths is not dated']]), JSON.stringify([moved('0.144.0', '0.143.0'), missing(cut)])); }
   // a variable's facts stay in the token file; what the contract owes is the name, and the collection where two hold it,
   // by which each is found there; a component's guidance stays in the snapshot
   { const tokens = [{ name: 'Brand', modes: ['Light', 'Dark'], values: { Light: { 'Color/on': '#111111' }, Dark: { 'Color/on': '#eeeeee' } }, alias: { Light: { 'Color/on': 'Ink/900' }, Dark: { 'Color/on': 'Ink/100' } }, scopes: { 'Color/on': ['FRAME_FILL'] }, codeSyntax: { 'Color/on': { WEB: 'color-on' } }, hidden: ['Color/on'] },

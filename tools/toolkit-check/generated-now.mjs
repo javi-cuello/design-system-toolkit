@@ -31,7 +31,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { GENERATORS } from '../../skills/figma-plugin-creator/scripts/conformance.mjs';
 import { countRoot, counting, sayCount } from '../shared/count.mjs';
-import { inCall } from '../component-contract/coverage.mjs';
+import { code } from './strip.mjs';
 
 const SCRIPT = String.raw`[\w./-]+\.(?:mjs|cjs|js|py|sh)\b`;
 const BANNER = new RegExp(String.raw`^\s*(?://|/\*|<!--|#)\s*(?:Auto-generated|Generated|Regenerated|Written|Made)\b[^\n]*?\bby (?:the toolkit's )?(${SCRIPT})`);
@@ -49,18 +49,29 @@ export function recordsIn(file, text) {
 
 const TEST = /(^|\/)test-[^/]*\.(mjs|cjs|js)$/, CODE = /\.(mjs|cjs|js)$/;
 /* Why the check a data file names does not hold it, '' where it does. `read`: a tracked file's text. Whether the case
-   compares the file with what is made again is the review's to judge; a case under an `if`, or a test that says it skips
-   the file, can pass with nothing compared. */
-// counts less (2026-12-23): a data file that names the test case which makes it again and compares it is held to its generator, where the older count called every file with an outside source unproven
+   compares the file with what is made again is the review's to judge; that it is always run is read here (always). */
+// counts less (2026-12-23, C3): a data file that names the test case which makes it again and compares it is held to its generator, where the older count called every file with an outside source unproven
+/* Where a case named so opens in the code: its ok(, test( or it(, never a comment's or a string's. */
+const casesOf = (said, name) => [...said.matchAll(/(?<![\w.$])(?:ok|test|it)\(\s*(['"`])/g)].filter((m) => { const from = m.index + m[0].length, i = said.indexOf(name, from); return i >= 0 && !/['"`\n]/.test(said.slice(from, i)); }).map((m) => m.index);
+/* Whether what stands at `at` is run whenever the file is: a statement of its own, in no block but a bare one, with no
+   process.exit( before it. `bare` is the code with its strings blank; each closed block is read as a finished statement.
+   A mechanical reading, no parser: whatever else stands before it (an if, an &&, a function, a try, a line with no
+   semicolon) is not known to run it, so does not hold. */
+const always = (bare, at) => {
+  let before = bare.slice(0, at), was;
+  if (/\bprocess\.exit\(/.test(before)) return false;
+  do { was = before; before = was.replace(/\{[^{}]*\}/g, ';'); } while (before !== was);
+  return before.split('{').every((s) => /(?:^|;)\s*$/.test(s));
+};
 const heldWhy = (file, said, all, read) => {
   const [, test, name] = /^(\S+) "(.+)"$/.exec(said) || [], base = path.basename(file);
   if (!test) return `heldBy "${said}" is no <test file> "<case name>"`;
   if (!TEST.test(test) || !all.has(test)) return `heldBy: ${test} is no tracked test`;
   const text = read(test);
   if (!text.includes(base)) return `heldBy: ${test} never names ${base}`;
-  if (!inCall(text, name)) return `heldBy: ${test} holds no case "${name}"`;
-  const can = text.split('\n').some((l) => (l.includes(name) && /^\s*(?:\} )?(?:else )?if \(/.test(l) && inCall(l, name)) || (/\bskip: /.test(l) && l.includes(base))) || /^[^'"`]*process\.exit\(77\)/m.test(text); // (a call, never one in a fixture's string)
-  return can ? `heldBy: the case in ${test} can be skipped, with nothing compared` : '';
+  const bare = code(text, { blank: true }), cases = casesOf(code(text), name).filter((i) => /\w/.test(bare[i]));
+  if (!cases.length) return `heldBy: ${test} holds no case "${name}"`;
+  return !cases.some((i) => always(bare, i)) ? `heldBy: the case in ${test} can be skipped, with nothing compared` : '';
 };
 export function itemsOf(root) {
   const files = execFileSync('git', ['ls-files', '-z'], { cwd: root, encoding: 'utf8' }).split('\0').filter((f) => f && fs.statSync(path.join(root, f), { throwIfNoEntry: false })?.isFile()), all = new Set(files);
