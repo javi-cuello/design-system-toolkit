@@ -1,5 +1,5 @@
 {
- "$comment": "Cells coverage.mjs counts that no test covers yet, each under the date and reason it was waived. A cell a test covers is taken out (coverage.mjs --check is red on one listed and covered). `mission` holds what the round trip must make true, once: each scenario names the `statements` it tests, `waiting` those a waived scenario would, and a waiver with no cell those a test is still owed for.",
+ "$comment": "Cells coverage.mjs counts that no test covers yet, each under the date and reason it was waived. A cell a test covers is taken out (coverage.mjs --check is red on one listed and covered). `mission` holds what the round trip must make true, once: a statement names the cell `families` that are its evidence too, `stages` the statements a stage's exit must show; each scenario names the `statements` it tests, or `setup`, why it tests none, `waiting` those a waived scenario would, and a waiver with no cell those a test is still owed for.",
  "mission": {
   "says": "A component can be changed wherever someone works, and everyone else gets that same change, ready to use.",
   "goals": {
@@ -44,6 +44,10 @@
     "principles": [
      "A",
      "B"
+    ],
+    "families": [
+     "capability",
+     "css"
     ]
    },
    "2.2": {
@@ -74,6 +78,10 @@
     "someoneElse": "the person who receives it",
     "principles": [
      "F"
+    ],
+    "families": [
+     "kb-kind",
+     "kb-fact"
     ]
    },
    "3.2": {
@@ -98,13 +106,36 @@
     "goal": "3",
     "says": "A change can be undone",
     "agent": "apply, undo, compare",
-    "someoneElse": "repeats it on a real product"
+    "someoneElse": "repeats it on a real product",
+    "principles": [
+     "I"
+    ]
    }
   },
   "rules": {
    "C": "one source for each fact is how the toolkit is kept: nobody who receives a component can see it",
    "E": "that the cause is fixed is said of our fixes, not of a change someone makes",
    "H": "its times are our own checks', never those of a person's change"
+  },
+  "stages": {
+   "S6": [
+    "2.1",
+    "3.1",
+    "3.2",
+    "3.4"
+   ],
+   "S8e": [
+    "2.3"
+   ],
+   "S9": [
+    "1.1",
+    "1.2",
+    "2.2",
+    "3.3"
+   ],
+   "S10": [
+    "1.3"
+   ]
   }
  },
  "waivers": [
@@ -1029,45 +1060,35 @@
    "test": "tools/component-contract/test-official.mjs \"the contract is the source by default\"",
    "measure": "node tools/component-contract/test-official.mjs --count",
    "enforcer": "check:suite tools/component-contract/test-official.mjs",
-   "statements": [
-    "1.1"
-   ]
+   "setup": "which source a library starts with, before any change"
   },
   "source:figma-ruling": {
    "rule": "toolkit-standard §D 27",
    "test": "tools/component-contract/test-official.mjs \"a project that rules Figma its source says so\"",
    "measure": "node tools/component-contract/test-official.mjs --count",
    "enforcer": "check:suite tools/component-contract/test-official.mjs",
-   "statements": [
-    "1.1"
-   ]
+   "setup": "a project says Figma is its source, before any change"
   },
   "source:no-contract-folder": {
    "rule": "toolkit-standard §D 27",
    "test": "tools/component-contract/test-official.mjs \"with no contracts folder, every reader gets what the Figma source gives\"",
    "measure": "node tools/component-contract/test-official.mjs --count",
    "enforcer": "check:suite tools/component-contract/test-official.mjs",
-   "statements": [
-    "1.1"
-   ]
+   "setup": "what is read before a project has contracts"
   },
   "source:no-library": {
    "rule": "toolkit-standard §D 27",
    "test": "tools/component-contract/test-official.mjs \"a project with no components library resolves to Figma\"",
    "measure": "node tools/component-contract/test-official.mjs --count",
    "enforcer": "check:suite tools/component-contract/test-official.mjs",
-   "statements": [
-    "1.1"
-   ]
+   "setup": "what is read where there is no library"
   },
   "source:switch-contract": {
    "rule": "toolkit-standard §D 27",
    "test": "tools/component-contract/test-official.mjs \"--switch contract on a default library with no folder writes the official files and records the source\"",
    "measure": "node tools/component-contract/test-official.mjs --count",
    "enforcer": "check:suite tools/component-contract/test-official.mjs",
-   "statements": [
-    "1.1"
-   ]
+   "setup": "a project moves to the contract, and no component changes"
   },
   "source:switch-figma": {
    "rule": "toolkit-standard §D 27",
@@ -1083,9 +1104,7 @@
    "test": "tools/contract-editor/test-serve.mjs \"a library on the contract by default with no official contracts yet\"",
    "measure": "node tools/contract-editor/test-serve.mjs --count",
    "enforcer": "check:suite tools/contract-editor/test-serve.mjs",
-   "statements": [
-    "1.1"
-   ]
+   "setup": "what the editor shows before a first contract"
   },
   "figma:create": {
    "rule": "toolkit-standard §D 5",
@@ -1217,27 +1236,21 @@
    "test": "tools/contract-editor/test-serve.mjs \"a project made from it is served from then on\"",
    "measure": "node tools/contract-editor/test-serve.mjs --count",
    "enforcer": "check:suite tools/contract-editor/test-serve.mjs",
-   "statements": [
-    "1.1"
-   ]
+   "setup": "a project is made, not a component"
   },
   "editor:settings": {
    "rule": "toolkit-standard §D 12",
    "test": "tools/contract-editor/test-serve.mjs \"its styles folder and class prefix are kept in the repo\"",
    "measure": "node tools/contract-editor/test-serve.mjs --count",
    "enforcer": "check:suite tools/contract-editor/test-serve.mjs",
-   "statements": [
-    "1.1"
-   ]
+   "setup": "a project's own settings, not a component's"
   },
   "editor:connect-repo": {
    "rule": "toolkit-standard §D 12",
    "test": "tools/contract-editor/test-serve.mjs \"connecting a repo shows what init would write, and writes nothing\"",
    "measure": "node tools/contract-editor/test-serve.mjs --count",
    "enforcer": "check:suite tools/contract-editor/test-serve.mjs",
-   "statements": [
-    "1.1"
-   ]
+   "setup": "a repo is joined, and nothing is written"
   },
   "editor:push-code": {
    "rule": "toolkit-standard §D 23",

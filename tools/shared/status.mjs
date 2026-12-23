@@ -41,7 +41,9 @@
  *                                            principle and covers its last commit, or answers "met" where one of the
  *                                            principle's numbers is not 0, or an item a principle counts is worse than at the
  *                                            stage's start, or was not measured then or now
- *                                            (principlesReview; §D 0); a stage whose exit is
+ *                                            (principlesReview; §D 0), or a statement of the round trip (coverage.json
+ *                                            `mission`) that the stage claims is not shown true, or one an earlier exit logged
+ *                                            true is now said false (statementsOf); a stage whose exit is
  *                                            already logged 0 is not asked again; after a logged 0 it names the checkout owed
  *   bin/status --checkout <stage>[,<stage>] [--plan <file>]   what the stages' work left behind (phase-checkout.mjs): eight
  *                                            lines, each clean, left by name, carried to a stage still to run, or "not read".
@@ -459,12 +461,29 @@ function unreviewed(at, git) {
   const its = session(git('log', '-1', `--format=${TRAILER}`, at)), of = [its, process.env.CLAUDE_CODE_BRIDGE_SESSION_ID].filter(Boolean);
   return git('log', '--no-merges', `--format=%h%x00%s%x00${TRAILER}`, `${at}..HEAD`).split('\n').filter(Boolean).map((l) => l.split('\0')).filter(([, , s]) => !its || of.includes(session(s))).map(([h, s]) => `${h} ${s}`);
 }
-/* → { said, refused }: each principle's numbers at the stage's start and now, and why the exit waits, '' when it does
+/* The round trip's statements (coverage.json `mission`, coverage.mjs missionAt) at a stage's exit, by the lines a reviewer who
+   did not make the work wrote in the principles review, `<id>: true|false|not shown — <who tried what, and what they saw>`:
+   true only where the line says so and every row and cell of the statement has a test. → { said, why, held: the ids true, claims } */
+async function statementsOf(body, stage, root) {
+  const { missionAt } = await import('../component-contract/coverage.mjs');
+  let m; try { m = missionAt(root); if (m.errors.length) throw new Error(m.errors[0]); } catch (e) { return { said: '', why: [`the round trip's statements do not read: ${e.message.trim().split('\n')[0]}`], held: [], claims: [] }; }
+  const claims = m.stages[stage] || [], was = new Set(loggedExits().filter((e) => e.code === 0).flatMap((e) => e.statements || []));
+  const judged = m.statements.map((s) => {
+    const [, answer, saw] = body.match(new RegExp(`^\\W*${s.id.replace('.', '\\.')}: (true|false|not shown) — (\\S.*)$`, 'm')) || [];
+    const lacks = [!answer && 'no line of the review says who tried what, and what they saw', s.state !== 'tested' && `${s.count} have a test${s.state === 'part' ? ', or a waiver owes it one' : ''}`].filter(Boolean);
+    return { ...s, answer: answer === 'true' && lacks.length ? 'not shown' : answer || 'not shown', why: [saw, ...lacks].filter(Boolean).join('; ') };
+  });
+  const own = judged.filter((s) => claims.includes(s.id) || s.answer !== 'not shown'), rest = judged.filter((s) => !own.includes(s)).map((s) => s.id);
+  return { claims, held: judged.filter((s) => s.answer === 'true').map((s) => s.id),
+    said: [`the round trip's statements, ${stage} claiming ${claims.join(', ') || 'none'}:`, ...own.map((s) => `  ${s.id} ${s.says}: ${s.answer} (${s.why})`), ...(rest.length ? [`  not shown, and not ${stage}'s to show: ${rest.join(', ')}`] : [])].join('\n'),
+    why: judged.filter((s) => (claims.includes(s.id) && s.answer !== 'true') || (was.has(s.id) && s.answer === 'false')).map((s) => `statement ${s.id} is ${s.answer}${was.has(s.id) ? ', and an earlier exit logged it true' : ''}: ${s.why}`) };
+}
+/* → { said, refused, held }: each principle's numbers at the stage's start and now, and why the exit waits, '' when it does
    not. Read in the tree at `root`. */
 async function principlesReview(text, plan, stage, root) {
   const git = (...a) => { const r = spawnSync('git', ['-C', root, ...a], { encoding: 'utf8' }); return r.status === 0 ? r.stdout.trim() : ''; };
   const list = principleList(root), why = [], head = git('rev-parse', '--short=9', 'HEAD');
-  if (!list.length) return { said: '', refused: ` ${NO_LIST}` };
+  if (!list.length) return { said: '', refused: ` ${NO_LIST}`, held: [] };
   // the numbers, by this tree's counters, counted once: a "met" is held to them, and they are compared with the start's below
   const numbered = listOf(root), now = await counts(root, { list: numbered, record: [] }); // (a reading not kept is made, as a land's is)
   const got = reviewOf(text, stage), at = got && git('rev-parse', '--verify', '--quiet', `${got.at}^{commit}`);
@@ -473,9 +492,10 @@ async function principlesReview(text, plan, stage, root) {
     const late = at && git('merge-base', at, 'HEAD') === at ? unreviewed(at, git) : null;
     if (!late) why.push(`its review is of ${got.at}, which is no commit of this tree's history (a land rebases: name the landed one)`);
     else if (late.length) why.push(`its review is stale: ${late.length} commit(s) of its work came after ${got.at}; review them, then head the block with the last\n${late.slice(0, 5).map((l) => `    ${l}`).join('\n')}${late.length > 5 ? `\n    and ${late.length - 5} more` : ''}`);
-    const gaps = principleGaps(principleAnswers(got.body, list), { trees: [root], stages: openStages(text, plan, stage), held: heldStage, diff: at ? [stageStart(text, plan, stage, git) || `${at}^`, at] : null, now }, list);
+    const gaps = principleGaps(principleAnswers(got.body.replace(/^\W*\d\.\d: .*$/gm, ''), list), { trees: [root], stages: openStages(text, plan, stage), held: heldStage, diff: at ? [stageStart(text, plan, stage, git) || `${at}^`, at] : null, now }, list);
     if (gaps.length) why.push(`its review answers ${list.length - gaps.length} of the ${list.length} principles\n${gaps.map((g) => `    ${g.id} · ${g.name}: ${g.why}`).join('\n')}`);
   }
+  const mission = await statementsOf(got?.body || '', stage, root); why.push(...mission.why);
   const write = why.length > 0;
   // the start's, by the same counters, compared item by item as a land's are (principles.mjs)
   const from = stageStart(text, plan, stage, git), told = [];
@@ -486,8 +506,8 @@ async function principlesReview(text, plan, stage, root) {
   const said = [...numbered.map((p) => `  ${p.id} · ${p.name}: ${p.parts.filter((x) => x.id).map((x) => `${x.id} ${at0(x.id)} → ${n(now[x.id])}`).join(', ') || 'no number: its parts are held by tests, or by nothing yet'}`), ...told.map((l) => `  ${l}`)];
   const how = new Map(numbered.flatMap((p) => p.parts).filter((x) => x.id).map((x) => [x.id, ` (node ${[x.script, ...x.args].join(' ')} --items)`]));
   for (const l of start ? start.bad : worse({}, now, { was: [] })) why.push(`${l}${how.get(l.split(':')[0]) || ''}`);
-  return { said: `${stage}'s principles, at its start (${from.slice(0, 9) || 'not known'}) → now (${head}):\n${said.join('\n')}`,
-    refused: why.length ? `${why.map((w) => `\n  - ${w}`).join('')}${write ? `\nWrite in the plan, under "# Log"${got ? ', in place of the old one' : ''}, a line a principle, each ${EXIT_ANSWER}:\n${reviewHead(stage, head, new Date().toLocaleDateString('sv'))}\n${list.map((p) => `${p.id}: …`).join('\n')}` : ''}` : '' };
+  return { held: mission.held, said: `${stage}'s principles, at its start (${from.slice(0, 9) || 'not known'}) → now (${head}):\n${said.join('\n')}\n${mission.said}`,
+    refused: why.length ? `${why.map((w) => `\n  - ${w}`).join('')}${write ? `\nWrite in the plan, under "# Log"${got ? ', in place of the old one' : ''}, a line a principle, each ${EXIT_ANSWER}:\n${reviewHead(stage, head, new Date().toLocaleDateString('sv'))}\n${[...list.map((p) => `${p.id}: …`), ...mission.claims.map((id) => `${id}: true|false|not shown — <who tried what, and what they saw>`)].join('\n')}` : ''}` : '' };
 }
 
 /* What the reports say, or exit 2 with why they were not read: a hold whose stage log or plan cannot be read is no verdict. */
@@ -641,9 +661,10 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     const uncounted = phases?.[stage] ? unread(phases[stage]) : phases && stageOrder(text, file).stages.some((s) => phases[s.id]) ? [`${stage}: no record of its criteria`] : [];
     if (uncounted.length) { console.error(`status: ${stage}'s exit is refused, nothing logged: its record (tools/component-contract/phases.json)\n${uncounted.map((l) => `  ${l}`).join('\n')}`); process.exit(2); }
     // (one already exited, by its logged 0, was asked then)
+    let statements;
     if (!stageOrder(text, file).stages.find((s) => s.id === stage)?.done) {
       const putBack = oneStore(); // (a report filed while it counts is not this stage's doing)
-      const { said, refused } = await principlesReview(text, file, stage, tree).finally(putBack);
+      const { said, refused, held } = await principlesReview(text, file, stage, tree).finally(putBack); statements = held;
       if (said) console.log(said);
       if (refused) { console.error(`status: ${stage}'s exit is refused, nothing logged:${refused}`); process.exit(2); }
     }
@@ -653,7 +674,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     let left = [];
     try { left = code === 0 ? waiversNaming(stage, tree) : []; } catch (e) { console.error(`status: ${e.message}`); code = 1; }
     if (left.length) { console.error(`status: ${stage}'s exit passed, but ${left.length} waiver(s) still name "stage ${stage}": build each or move it to a later stage\n${left.slice(0, 20).map((l) => `  ${l}`).join('\n')}`); code = 1; }
-    logExit({ stage, code, at: new Date().toISOString(), command: cmd, plan: path.resolve(file), title: planTitle(fs.readFileSync(file, 'utf8')), sweep });
+    logExit({ stage, code, at: new Date().toISOString(), command: cmd, plan: path.resolve(file), title: planTitle(fs.readFileSync(file, 'utf8')), sweep, statements });
     console.log(`status: ${stage} exit ${code} (${cmd}), logged`);
     if (code === 0 && stageOrder(text, file).stages.find((s) => s.id === stage)?.owes) console.log(`status: ${stage} still owes its phase checkout, which the stages that need it wait for: bin/status --checkout ${stage} --plan ${path.resolve(file)}`);
     process.exit(code);

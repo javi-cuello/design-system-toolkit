@@ -149,6 +149,16 @@ const LISTED = (...more) => ['### 0 · Before', '', '- **A · Derived.** From th
 inKit('standards/toolkit-standard.md', LISTED());
 inKit('tools/count.mjs', `import fs from 'node:fs'; const r = process.argv[process.argv.indexOf('--root') + 1] + '/data'; console.log(JSON.stringify(fs.readdirSync(r).map((x) => ({ file: 'data/' + x, bad: Number(fs.readFileSync(r + '/' + x, 'utf8')) }))));\n`);
 inKit('data/a', '0'); inKit('tools/test-count.mjs', '// a case\n');
+// the round trip's statements, over the smallest tree coverage.mjs reads: 1.1 has a tested row and cell, 1.2 only waived rows
+const { cells } = await import('../component-contract/coverage.mjs'), { COMPONENTS, A11Y_PAGES } = await import('./kb-facts.mjs'), ROW = 'editor:save-official';
+inKit('tools/component-contract/capabilities.json', '[]'); inKit('tools/component-contract/css-properties.json', '{"properties":["color"]}'); inKit(`${COMPONENTS}/switch.md`, '# Switch\n');
+for (const f of Object.values(A11Y_PAGES)) inKit(f, '# A\n');
+inKit('tools/contract-editor/serve.mjs', "if (action === 'save-official') {}\n"); inKit('tools/x/test-s.mjs', "ok('a draft is saved');\n  // covers probe: color\n");
+const missionIs = (stages) => { const waits = [...cells(kit).keys()].filter((k) => k !== ROW && k !== 'probe:color');
+  inKit('tools/component-contract/coverage.json', JSON.stringify({ mission: { goals: { 1: 'x' }, statements: { 1.1: { says: 'it arrives', principles: ['A', 'B'], families: ['css'] }, 1.2: { says: 'it is undone' } }, stages },
+    scenarios: { [ROW]: { rule: 'toolkit-standard §D 0', test: 'tools/x/test-s.mjs "a draft is saved"', measure: 'tools/count.mjs --count', enforcer: 'tools/count.mjs --count', statements: ['1.1'] } },
+    waiting: Object.fromEntries(waits.map((k) => [k, ['1.2']])), waivers: [{ date: '2026-12-01', reason: 'later', cells: waits }] })); };
+missionIs({ S1: ['1.1'], S2: ['1.2'] });
 git(['init', '-q']); commit('before the stage', '2026-12-01'); const landed = commit('the stage', '2026-12-10');
 const base0 = fs.readFileSync(plan, 'utf8'), REVIEW = (stage, at, lines, on = '2026-12-10') => `### Principles review of ${stage} at ${at} (${on})\n${lines.join('\n')}\n`;
 const A = 'A: met — A1 is no worse, tools/count.mjs:1', B = 'B · Same: met — `tools/test-count.mjs` "of"';
@@ -242,7 +252,23 @@ git(['checkout', '-q', '.']);
   }).filter(Boolean);
   env.TOOLKIT_STATUS_WAIVERS_ROOT = kit;
   ok('a stage\'s numbers: every pair of a start and a now is judged by item, and a side not measured is refused', !wrong.length, wrong.join('\n')); }
+// the statements the stage claims, by the review's own lines
+{ const text = fs.readFileSync(plan, 'utf8'), SAW = 'a fresh agent changed a colour in the design, and saw it in the code', earlier = (...ids) => fs.writeFileSync(exits, JSON.stringify({ stage: 'S7', code: 0, at: DAY('2026-12-01'), plan: '/elsewhere.md', statements: ids }) + '\n');
+  const exit = (...lines) => { fs.writeFileSync(plan, text + lines.map((l) => `${l}\n`).join('')); const r = run('--exit', 'S0', '--sweep', 'none found'); fs.writeFileSync(plan, text); return r; };
+  const refused = (name, re, r) => ok(name, r.status === 2 && re.test(r.stderr) && !fs.existsSync(exits), r.stdout + r.stderr);
+  missionIs({ S0: ['1.1'], S2: ['1.2'] });
+  { const r = exit(); refused('a statement the stage claims and no one tried refuses the exit, and the block to write asks for it', /statement 1\.1 is not shown: no line of the review[^]*\nB: …\n1\.1: true\|false\|not shown — <who/, r); }
+  refused('…so does a line that does not say who saw what', /statement 1\.1 is not shown: no line/, exit('1.1: true'));
+  refused('…one said not shown', /statement 1\.1 is not shown: no one could open it/, exit('1.1: not shown — no one could open it'));
+  refused('…and one said false, with what was seen', /statement 1\.1 is false: a fresh agent saw the colour lost/, exit('1.1: false — a fresh agent saw the colour lost'));
+  missionIs({ S0: ['1.1', '1.2'] }); refused('a claimed statement said true with no test is not shown, its count named', /statement 1\.2 is not shown: a fresh agent[^\n]*; 0 of \d+ rows have a test/, exit(`1.1: true — ${SAW}`, `1.2: true — ${SAW}`));
+  missionIs({ S0: ['1.1'] }); refused('statements that do not stand refuse it, never skipped', /statements do not read: .*statement 1\.2 .*no stage/, exit(`1.1: true — ${SAW}`));
+  missionIs({ S1: ['1.1'], S2: ['1.2'] }); earlier('1.2');
+  { const r = exit(`1.2: false — ${SAW}`); ok('a statement an earlier exit logged true and now said false refuses it, claimed or not', r.status === 2 && /statement 1\.2 is false, and an earlier exit logged it true/.test(r.stderr), r.stdout + r.stderr); }
+  fs.rmSync(exits); missionIs({ S0: ['1.1'], S2: ['1.2'] }); fs.writeFileSync(plan, `${text}1.1: true — ${SAW}\n`); }
 const pass = run('--exit', 'S0', '--sweep', '2 hacks, 1 loose end');
+ok('…one shown true passes, logged, and one it does not claim is printed not shown', new RegExp('^  1\\.1 it arrives: true \\(a fresh agent', 'm').test(pass.stdout) && /^  not shown, and not S0's to show: 1\.2$/m.test(pass.stdout) && JSON.parse(fs.readFileSync(exits, 'utf8').trim().split('\n').pop()).statements?.join() === '1.1', pass.stdout + pass.stderr);
+git(['checkout', '-q', '.']);
 fs.rmSync(path.join(state, 'reports.jsonl'));
 const logged = JSON.parse(fs.readFileSync(exits, 'utf8').trim().split('\n').pop());
 ok('an exit that passes: 0, logged with its command, plan and the plan\'s title', pass.status === 0 && logged.code === 0 && logged.command === 'true' && logged.plan === path.resolve(plan) && typeof logged.title === 'string' && logged.title === (fs.readFileSync(plan, 'utf8').match(/^# +(.+?)\s*$/m) || [])[1] && logged.sweep === '2 hacks, 1 loose end', pass.stderr);

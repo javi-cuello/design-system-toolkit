@@ -25,14 +25,15 @@
  * needs-chrome, and --check is red on it unless it is waived. A scenario cell's waiver says `stage S<n>[a-z]` in its reason.
  * A start's cell also names what its test follows the change to, `reaches`: of figma, contract and code, those it did not
  * start in and the test asserts on.
- * What the round trip must make true is coverage.json's `mission`: ten statements, each with its principles. A scenario names the
- * `statements` it tests, `waiting` those a waived one would test, and a waiver with no cell those a test is still owed for (missionOf).
+ * What the round trip must make true is coverage.json's `mission`: ten statements, each with its principles and the
+ * cell families that are its evidence too. A scenario names the `statements` it tests, or `setup`, why it tests none; `waiting` those a waived
+ * one would test, a waiver with no cell those a test is still owed for, `stages` those a stage's exit must show (missionOf).
  *
  *   node tools/component-contract/coverage.mjs           covered, waived and unclassified cells per family and leg, then each
- *                                                        statement of the mission: its rows, and tested, part or no test
+ *                                                        statement of the mission: its rows and cells, and tested, part or no test
  *   node tools/component-contract/coverage.mjs --check   also exit 1 on an unclassified cell, a tag or waiver naming no
  *                                                        cell, a waiver with no date or reason, a cell tagged and waived, a
- *                                                        statement no row and no waiver names, a row naming none, a principle left out
+ *                                                        statement no row and no waiver names or no stage claims, a row naming none, a principle left out
  *   node tools/component-contract/coverage.mjs --stage S4b   exit 1 while a cell is still waived for that stage: the stage's exit
  *   node tools/component-contract/coverage.mjs --count changes|sides [--root <dir>]   how evenly the three starts are tested
  *                                                        (startItems, tools/shared/count.mjs): changes with no test in one
@@ -420,32 +421,47 @@ export function classify(all, tags, waivers, sources = specSources(), scen = { r
 /* The scenario cells a stage still owes: those waived under a reason that names it. */
 export const waiversFor = (all, waivers, stage) => (waivers || []).filter((w) => (w.reason || '').match(STAGE)?.[1] === stage).flatMap((w) => (w.cells || []).filter((k) => all.get(k)?.family === 'scenario'));
 
-/* The mission's statements against the scenario rows: { lines, errors }. A statement is `tested` where every row naming it is
-   covered and no waiver names it, `part` where only some are or a waiver still owes it a test, else `no test`: that a test is
-   there, never that the statement is true. Red: a statement no covered row and no waiver names, a row naming none or one there is not, a
-   principle of toolkit-standard §D 0 under no statement and not among `rules`, those on how we work, each with why. */
+/* The mission's statements against the scenario rows, and the cells of the families a statement names: { lines, errors, statements, stages }.
+   A statement is `tested` where every one of them is covered and no waiver names it, `part` where only some are or a waiver still
+   owes it a test, else `no test`: that a test is there, never that the statement is true (status.mjs --exit asks that). Red: a
+   statement no covered row or cell and no waiver names, or no stage claims; a row naming none, but one that only sets the round
+   trip up and says why (`setup`); a name there is not; a principle of toolkit-standard §D 0 under no statement and not among
+   `rules`, those on how we work, each with why. */
 export function missionOf({ mission, scenarios = {}, waiting = {}, waivers = [] }, all, covered, root = ROOT) {
-  const errors = [], { statements = {}, rules = {} } = mission || {}, rows = new Map(Object.keys(statements).map((id) => [id, new Set()])), owed = new Set();
+  const errors = [], { statements = {}, rules = {}, stages = {} } = mission || {}, rows = new Map(Object.keys(statements).map((id) => [id, new Set()])), owed = new Set();
+  const said = (w) => typeof w === 'string' && !!w.trim();
   if (!rows.size) errors.push('coverage.json: no mission, so no statement for a row to test');
   const name = (at, ids, then) => { for (const id of ids) if (rows.has(id)) then(id); else errors.push(`${at} names statement ${id}, which the mission has not`); };
   const waived = new Set(waivers.flatMap((w) => w.cells || []));
   for (const k of Object.keys(waiting)) if (!waived.has(k) || scenarios[k]) errors.push(`coverage.json waiting: ${k} is no scenario that waits now: take it out`);
   for (const [k, c] of all) if (c.family === 'scenario' && (scenarios[k] || waived.has(k))) {
-    const ids = (scenarios[k] ? scenarios[k].statements : waiting[k]) || [];
-    if (!ids.length) errors.push(`coverage.json: ${k} names no statement of the mission: the one it tests, or would`);
+    const ids = (scenarios[k] ? scenarios[k].statements : waiting[k]) || [], setup = scenarios[k]?.setup;
+    if (setup !== undefined && (!said(setup) || ids.length)) errors.push(`coverage.json: ${k} is setup ${ids.length ? 'and names a statement: one or the other' : 'with no why'}`);
+    if (!ids.length && setup === undefined) errors.push(`coverage.json: ${k} names no statement of the mission: the one it tests, or would`);
     name(`coverage.json: ${k}`, ids, (id) => rows.get(id).add(k));
   }
   waivers.forEach((w, i) => name(`coverage.json waiver ${i + 1}`, w.statements || [], (id) => owed.add(id)));
-  const lines = [...rows].map(([id, ks]) => {
-    const n = [...ks].filter((k) => covered.has(k)).length;
-    if (!n && !owed.has(id) && ![...ks].some((k) => waived.has(k))) errors.push(`coverage.json: statement ${id} (${statements[id].says}): no scenario row tests it and no dated waiver names it`);
-    return `${id} ${pad(statements[id].says, 60)}${pad(`${n} of ${ks.size} rows`, 14)}${!n ? 'no test' : n < ks.size || owed.has(id) ? 'part' : 'tested'}`;
+  const claimed = new Set();
+  for (const [s, ids] of Object.entries(stages)) name(`coverage.json: the mission's stage ${s}`, ids, (id) => claimed.add(id));
+  const judged = [...rows].map(([id, ks]) => {
+    const s = statements[id], families = s.families || [], cells = [...all].filter(([, c]) => families.includes(c.family)).map(([k]) => k), every = [...ks, ...cells], has = (l) => l.filter((k) => covered.has(k)).length, n = has(every);
+    for (const f of families) if (f === 'scenario' || ![...all.values()].some((c) => c.family === f)) errors.push(`coverage.json: statement ${id} names family ${f}, ${f === 'scenario' ? 'whose rows name their own statements' : 'which has no cell'}`);
+    if (!n && !owed.has(id) && !every.some((k) => waived.has(k))) errors.push(`coverage.json: statement ${id} (${s.says}): no scenario row tests it and no dated waiver names it`);
+    if (!claimed.has(id)) errors.push(`coverage.json: statement ${id} (${s.says}): no stage of the mission's \`stages\` claims it, so no exit would ask for it`);
+    return { id, says: s.says, state: !n ? 'no test' : n < every.length || owed.has(id) ? 'part' : 'tested',
+      count: `${has([...ks])} of ${ks.size} rows${families.length ? `, ${has(cells)} of ${cells.length} cells` : ''}` };
   });
+  const lines = judged.map((s) => `${s.id} ${pad(s.says, 60)}${pad(s.count, 34)}${s.state}`);
   let standard = ''; try { standard = fs.readFileSync(path.join(root, ['standards', 'toolkit-standard.md'].join('/')), 'utf8'); } catch { /* no standard here */ }
   const letters = [...standard.matchAll(/^- \*\*([A-Z]) · /gm)].map(([, l]) => l), under = Object.entries(statements).flatMap(([id, s]) => (s.principles || []).map((l) => [l, `statement ${id}`]));
   for (const l of letters) if (!under.some(([u]) => u === l) && !(typeof rules[l] === 'string' && rules[l].trim())) errors.push(`coverage.json: principle ${l} is under no statement, nor among the mission's rules with why`);
   for (const [l, at] of [...under, ...Object.keys(rules).map((r) => [r, 'the mission\'s rules'])]) if (!letters.includes(l)) errors.push(`coverage.json: ${at} names principle ${l}, which toolkit-standard §D 0 has not`);
-  return { lines, errors };
+  return { lines, errors, statements: judged, stages };
+}
+/* missionOf over the tree at `root`: what a stage's exit reads. Thrown where its coverage.json or a cell's source does not read. */
+export function missionAt(root) {
+  const held = readJson(path.join(root, 'tools/component-contract/coverage.json')), all = cells(root);
+  return missionOf(held, all, classify(all, readTags(root), held.waivers, specSources(), { root, entries: held.scenarios || {} }).covered, root);
 }
 
 /* How evenly the three starts are tested, as items a count reads: `changes`, each change of each start, bad while no test
@@ -539,7 +555,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   const held = missionOf({ mission, scenarios, waiting, waivers }, all, result.covered, root);
   result.errors.push(...held.errors);
   console.log(table(result));
-  console.log(`\nthe mission's statements: the scenario rows with a test, of those naming each (that a test is there, not that it is true)\n${held.lines.join('\n')}\n`);
+  console.log(`\nthe mission's statements: the scenario rows with a test, of those naming each, and its families' cells (that a test is there, not that it is true)\n${held.lines.join('\n')}\n`);
   // (that it only falls is principles.mjs --check's, which holds this count's items to the base's)
   console.log(`${caps.filter((c) => !isData(c)).length} of ${caps.length} still in prose`);
   { const own = codeOnly(caps, lists); if (own.length) console.log(`contract fields only a contract from code or by hand holds, read by css.mjs and never written by derive.cjs: ${own.join(', ')}`); }
