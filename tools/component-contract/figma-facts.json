@@ -1189,6 +1189,48 @@
       "status": "checked",
       "source": "Plugin probe through the bridge, Figma 126.13.7, 2026-12-23, in styles made and removed; grid styles not asked. Snippet: const a = figma.createTextStyle(), b = figma.createTextStyle(); a.name = 'probe/same'; b.name = 'probe/same'; a.fontSize = 11; b.fontSize = 22; const t = figma.createText(); t.characters = 'x'; await t.setTextStyleIdAsync(b.id); return [a.name, b.name, a.id !== b.id, a.key !== b.key, t.fontSize]; answered ['probe/same', 'probe/same', true, true, 22]; createPaintStyle and createEffectStyle pairs named so answered the same name twice and two ids.",
       "on": "2026-12-23"
+    },
+    {
+      "id": "publish-keeps-keys",
+      "fact": "A publish changes no key and no property id: a component set's key, its variants' keys and its property ids (Label#1:0) read the same before its first publish and after it, and again before and after the next one. A set never published has its keys already.",
+      "status": "checked",
+      "source": "Plugin code through the official Figma MCP's use_figma, 2026-12-23, in a throwaway library file made for it (two sets of two variants, each with a text and a boolean property): read before the first publish, after it, after an edit and after the second publish, every key and property id compared; the publishes made by a person in the app. No probe file kept: a plugin cannot publish",
+      "on": "2026-12-23"
+    },
+    {
+      "id": "edit-in-place-keeps-keys",
+      "fact": "A published set edited in place (a variant's fill changed, a layer renamed in each variant, a variant added) keeps its key, the keys of the variants it had and its property ids, after the edit and after the next publish. The added variant has a key of its own, the same before and after that publish. The set's status goes from CURRENT to CHANGED, and back to CURRENT once published.",
+      "status": "checked",
+      "source": "Plugin code through the official Figma MCP's use_figma, 2026-12-23, in a throwaway library file made for it (two sets of two variants, each with a text and a boolean property): one set edited after the first publish, read after the edit and after the second publish. No other kind of edit read (a property or a variant renamed or removed). No probe file kept: a plugin cannot publish",
+      "on": "2026-12-23"
+    },
+    {
+      "id": "same-name-redraw-is-a-new-component",
+      "fact": "A published set deleted and drawn again under the same name, with the same variants and properties by the same code, is a new component: its set key, its variants' keys and its text and boolean property ids are all new, its status reads UNPUBLISHED, and the next publish gives none of the old ones back. A file that uses the old set is not offered the new one as an update: the library's update dialog there listed only the other set, edited in place.",
+      "status": "checked",
+      "source": "Plugin code through the official Figma MCP's use_figma, 2026-12-23, in a throwaway library file made for it (two sets of two variants, each with a text and a boolean property): one set removed and redrawn after the first publish, read after that and after the second publish; the dialog from a person's screenshot of the using file, an instance of each set on its first page, \"Show updates for all pages\" off. Not read: whether the old keys are still in the published library. No probe file kept: a plugin cannot publish",
+      "on": "2026-12-23"
+    },
+    {
+      "id": "instance-stays-on-deleted-main",
+      "fact": "An instance of a set deleted and redrawn under its name stays on the old main: the main's key, its set's key and the instance's text and boolean overrides read as before, and the main's `removed` reads false, in the library file itself and in another file that uses it, after the deletion and after the next publish. So `removed` does not say that a main was deleted.",
+      "status": "checked",
+      "source": "Plugin code through the official Figma MCP's use_figma, 2026-12-23, in a throwaway library file made for it (two sets of two variants, each with a text and a boolean property), and in a second file that uses the library: one instance in each, read by getMainComponentAsync before the deletion, after it and after the second publish, the second file's before any update was accepted. No probe file kept: a plugin cannot publish",
+      "on": "2026-12-23"
+    },
+    {
+      "id": "variant-status-reads-unpublished",
+      "fact": "getPublishStatusAsync on a variant of a published set reads UNPUBLISHED, while the set reads CURRENT and the variant imports into another file by its own key. The variants still read UNPUBLISHED when the set reads CHANGED, and after the next publish. Whether a variant is published is read off its set.",
+      "status": "checked",
+      "source": "Plugin code through the official Figma MCP's use_figma, 2026-12-23, in a throwaway library file made for it (two sets of two variants, each with a text and a boolean property): read after the first publish on two sets and their four variants, all four then imported by importComponentByKeyAsync into a second file ten seconds later; read again after an edit and after the second publish. No probe file kept: a plugin cannot publish",
+      "on": "2026-12-23"
+    },
+    {
+      "id": "update-offered-once-library-enabled",
+      "fact": "A file whose instances came by import on a key (importComponentSetByKeyAsync, importComponentByKeyAsync) had not enabled their library by that: it offered no update of them until a person enabled the library there.",
+      "status": "checked",
+      "source": "The person's own account, 2026-12-23, in a throwaway file whose two instances were placed by such imports from a published library, both files in one plan's drafts; seen once, in the app, with no reading by code",
+      "on": "2026-12-23"
     }
   ]
 }

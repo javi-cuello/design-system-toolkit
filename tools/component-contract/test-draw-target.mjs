@@ -31,6 +31,11 @@ ok('control: the project\'s own scratch file passes', () => assert.equal(why({})
 ok('a project with no scratch file is refused, saying where to name one', () => assert.match(why({ scratch: undefined }) || '', /^no draw\.scratch in its library settings/));
 ok('a file that is not the scratch file is refused, a registered one or not', () => { for (const into of ['LIB', 'UNKNOWN']) assert.match(why({ into }) || '', new RegExp(`^${into} is not its scratch file \\(draw\\.scratch, SCRATCH\\)`)); });
 ok('a scratch file that is the project\'s library is refused', () => assert.match(why({ into: 'LIB', scratch: 'LIB' }) || '', /LIB is the project's own library/));
+ok('…saying what drawing a published set again would do, as Figma was read to do it: each fact recorded, checked and cited by the gate', () => {
+  assert.match(why({ into: 'LIB', scratch: 'LIB' }) || '', /a published set drawn again under its name is a new component, and what uses the old one stays on it$/);
+  const store = JSON.parse(fs.readFileSync(new URL('./figma-facts.json', import.meta.url), 'utf8')).facts, gate = fs.readFileSync(new URL('./draw-target.mjs', import.meta.url), 'utf8');
+  for (const id of ['publish-keeps-keys', 'edit-in-place-keeps-keys', 'same-name-redraw-is-a-new-component', 'instance-stays-on-deleted-main']) { assert.equal((store.find((f) => f.id === id) || {}).status, 'checked', `${id}: checked in figma-facts.json`); assert.ok(gate.includes(`-fact:${id}`), `${id}: cited in draw-target.mjs`); }
+});
 ok('a scratch file any project registers is refused', () => { for (const k of ['SCREENS', 'OTHERLIB']) assert.match(why({ into: k, scratch: k }) || '', new RegExp(`${k} is a file a project registers`)); });
 ok('a key that is not a bare file key is refused, for a component and for a screen, saying to write the key alone', () => {
   for (const key of ['https://www.figma.com/design/LIB/Kit', 'LIB ', ' LIB', 'LIB/branch/B']) {

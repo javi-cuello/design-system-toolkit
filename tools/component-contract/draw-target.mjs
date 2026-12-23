@@ -25,13 +25,16 @@ export function registeredRefusal(key, { registered = new Set(), unread = [] }) 
 
 /* Why components are not drawn into the file `into`, one sentence, or null where they may be. The rest is drawFacts'.
    `toolkitLibraries`: the toolkit's own copies of public design systems, whose variables live only there: one of those
-   whose settings name itself as its scratch file is drawn in place. */
+   whose settings name itself as its scratch file is drawn in place. A library is not drawn into because a draw makes a new
+   set: one drawn again under a published set's name is another component (figma-fact:same-name-redraw-is-a-new-component),
+   and an instance of the old one stays on it (figma-fact:instance-stays-on-deleted-main). It is updated in place
+   (patchRefusal). */
 export function drawTargetRefusal({ into, scratch, libKey, registered, toolkitLibraries = new Set(), unread }) {
   if (!scratch) return 'no draw.scratch in its library settings: name the file it draws into there';
   const bad = keyRefusal(scratch);
   if (bad) return `its draw.scratch ${bad}`;
   if (into !== scratch) return `${into} is not its scratch file (draw.scratch, ${scratch}), the only file components are drawn into`;
-  if (scratch === libKey) return toolkitLibraries.has(scratch) ? null : `its draw.scratch ${scratch} is the project's own library: name a scratch file there, a library is never drawn into`;
+  if (scratch === libKey) return toolkitLibraries.has(scratch) ? null : `its draw.scratch ${scratch} is the project's own library: name a scratch file there, a library is never drawn into: a published set drawn again under its name is a new component, and what uses the old one stays on it`;
   const no = registeredRefusal(scratch, { registered, unread });
   return no && `its draw.scratch ${no}; name a scratch file there`;
 }
@@ -135,7 +138,9 @@ export function drawRefusal(label, into) {
 }
 
 /* Why a component of `into` is not updated in place (to-figma.mjs --patch), or null: the project's own library only as
-   the contract editor's confirmed update, with the contract it was made from (`base`), else the scratch file.
+   the contract editor's confirmed update, with the contract it was made from (`base`), else the scratch file. In place, a
+   published set keeps its key, its variants' keys and its property ids (figma-fact:edit-in-place-keeps-keys), and the
+   publish after it changes none (figma-fact:publish-keeps-keys).
    TOOLKIT_LIBRARY_UPDATE is set by serve.mjs alone, on the update the person confirmed: a mark that stops a run made by
    mistake, no lock, since a shell can set it too. The update read back
    (`readBack`, --verify) changes no component, so needs neither: only the editor's word that it clears what the reading
