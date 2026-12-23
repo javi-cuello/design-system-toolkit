@@ -479,19 +479,24 @@ export function fakeFigma({ known = {}, names = {}, families = [], types = {}, l
     // where it wraps (the typings); a stroke inside or outside the layout only on an auto layout (the live redraw's
     // throw, 2026-11-30, which the typings do not say)
     const flows = () => !!vals.layoutMode && vals.layoutMode !== 'NONE';
+    // (why Figma refuses a value there, by the property it is written on)
+    const refusals = {
+      strokesIncludedInLayout: () => !flows() && `Can only set strokesIncludedInLayout on nodes with layoutMode !== NONE (${type} ${vals.name})`,
+      // (ABSOLUTE is refused under a parent with no auto layout, and kept once the parent's is turned off: figma-fact:absolute-needs-auto-layout-parent)
+      layoutPositioning: (v) => v === 'ABSOLUTE' && vals.parent && vals.parent.layoutMode === 'NONE' && `Can only set layoutPositioning = ABSOLUTE if the parent node has layoutMode !== NONE (${type} ${vals.name})`,
+      layoutWrap: () => !/^(HORIZONTAL|VERTICAL)$/.test(vals.layoutMode || '') && `layoutWrap can only be set on layers with layoutMode HORIZONTAL or VERTICAL (${type} ${vals.name})`,
+      gridRowCount: () => vals.gridAutoTracks === 'ROWS' && `the rows are counted by the grid itself (${type} ${vals.name})`,
+      counterAxisAlignContent: (v) => v !== vals.counterAxisAlignContent && vals.layoutWrap !== 'WRAP' && `counterAxisAlignContent cannot change on an auto layout that does not wrap (${type} ${vals.name})`,
+      // (a mask on a layer inside an instance, figma-fact:mask-not-overridable-inside-instance; what a slot holds was not asked, so it is let through)
+      isMask: () => { for (let up = vals.parent; up && up.type !== 'SLOT'; up = up.parent) if (up.type === 'INSTANCE') return 'This property cannot be overridden in an instance: is-mask'; return false; },
+      // (a link to a property on a layer inside a slot, figma-fact:slot-sublayer-refuses-links)
+      componentPropertyReferences: () => { for (let up = vals.parent; up && up.type !== 'COMPONENT'; up = up.parent) if (up.type === 'SLOT') return 'Cannot set component property references on slot sublayer'; return false; },
+    };
     const refuse = (k, v) => {
       // (a refusal a case says Figma makes there, that the stand-in cannot tell for itself: `__refuses`, by property, or a method: remove)
       if ((vals.__refuses || []).includes(k)) throw new Error(`in set_${k}: refused (${type} ${vals.name})`);
-      if (k === 'strokesIncludedInLayout' && !flows()) throw new Error(`in set_${k}: Can only set ${k} on nodes with layoutMode !== NONE (${type} ${vals.name})`);
-      // (ABSOLUTE is refused under a parent with no auto layout, and kept once the parent's is turned off: figma-fact:absolute-needs-auto-layout-parent)
-      if (k === 'layoutPositioning' && v === 'ABSOLUTE' && vals.parent && vals.parent.layoutMode === 'NONE') throw new Error(`in set_${k}: Can only set layoutPositioning = ABSOLUTE if the parent node has layoutMode !== NONE (${type} ${vals.name})`);
-      if (k === 'layoutWrap' && !/^(HORIZONTAL|VERTICAL)$/.test(vals.layoutMode || '')) throw new Error(`in set_${k}: ${k} can only be set on layers with layoutMode HORIZONTAL or VERTICAL (${type} ${vals.name})`);
-      if (k === 'gridRowCount' && vals.gridAutoTracks === 'ROWS') throw new Error(`in set_${k}: the rows are counted by the grid itself (${type} ${vals.name})`);
-      if (k === 'counterAxisAlignContent' && v !== vals[k] && vals.layoutWrap !== 'WRAP') throw new Error(`in set_${k}: ${k} cannot change on an auto layout that does not wrap (${type} ${vals.name})`);
-      // (a mask on a layer inside an instance, figma-fact:mask-not-overridable-inside-instance; what a slot holds was not asked, so it is let through)
-      if (k === 'isMask') for (let up = vals.parent; up && up.type !== 'SLOT'; up = up.parent) if (up.type === 'INSTANCE') throw new Error(`in set_${k}: This property cannot be overridden in an instance: is-mask`);
-      // (a link to a property on a layer inside a slot, figma-fact:slot-sublayer-refuses-links)
-      if (k === 'componentPropertyReferences') for (let up = vals.parent; up && up.type !== 'COMPONENT'; up = up.parent) if (up.type === 'SLOT') throw new Error(`in set_${k}: Cannot set component property references on slot sublayer`);
+      const no = Object.hasOwn(refusals, k) && refusals[k](v);
+      if (no) throw new Error(`in set_${k}: ${no}`);
       // (a minimum or maximum only on an auto layout or its child, figma-fact:min-needs-auto-layout; an instance left out:
       // its main here is a stub with no layout of its own to tell)
       if (BOUNDS.has(k) && v != null && type !== 'INSTANCE' && !flows() && !(vals.parent && vals.parent.layoutMode && vals.parent.layoutMode !== 'NONE')) throw new Error(`in set_${k}: Can only set ${k} on auto layout nodes and their children (${type} ${vals.name})`);
@@ -522,18 +527,40 @@ export function fakeFigma({ known = {}, names = {}, families = [], types = {}, l
       }
     };
     const heldIds = (v, what) => { if (!v || typeof v !== 'object') return; for (const k of ['sourceNodeId', 'destinationId']) if (typeof v[k] === 'string' && !byId.has(v[k])) throw new Error(`in ${what}: no node ${v[k]} (${type} ${vals.name})`); Object.values(v).forEach((x) => heldIds(x, what)); };
-    const write = (k, v, drawn = false) => {
+    // (what a write does beyond its value, by property. `fixed`: it changes nothing; `placed`: nor does the drawing's own;
+    // `sets`: what goes with the value; `renames`: what takes the name; `then`: what is measured again after it)
+    const placed = () => !!vals.parent && /^(HORIZONTAL|VERTICAL)$/.test(vals.parent.layoutMode || '') && vals.layoutPositioning !== 'ABSOLUTE';
+    const onWrite = {
       // (0 under an auto layout whatever is written, probed 2026-12-23)
-      if (k === 'numberOfFixedChildren' && vals.layoutMode !== 'NONE') return;
-      if (!sets.props.has(k)) throw new TypeError(`Cannot add property ${k}, object is not extensible (${type} ${vals.name})`);
+      numberOfFixedChildren: { fixed: () => vals.layoutMode !== 'NONE' },
       // (a place written on a layer its parent's auto layout places is Figma's to keep: the write changes nothing)
-      if ((k === 'x' || k === 'y') && drawn && vals.parent && /^(HORIZONTAL|VERTICAL)$/.test(vals.parent.layoutMode || '') && vals.layoutPositioning !== 'ABSOLUTE') return;
+      x: { placed }, y: { placed },
+      // (fills set on a layer that carries a colour style detach it, as Figma's do)
+      fills: { sets: () => { if (vals.fillStyleId) { vals.fillStyleId = ''; written.add('fillStyleId'); } } },
+      // (a slot renamed renames its property, its id kept: figma-fact:slot-property-follows-layer-name)
+      // (a variant's name is its values, figma-fact:slot-merges-on-move's rewrite read back through them)
+      name: { renames: (v) => {
+        if (type === 'COMPONENT' && vals.parent && vals.parent.type === 'COMPONENT_SET') vals.variantProperties = Object.fromEntries(String(v).split(',').map((x) => x.split('=').map((y) => y.trim())).filter((x) => x.length === 2));
+        if (vals.__slotOf && (vals.componentPropertyReferences || {}).slotContentId) { const nk = vals.__slotOf.__renameSlot(vals.componentPropertyReferences.slotContentId, v); if (nk) vals.componentPropertyReferences = { slotContentId: nk }; }
+      } },
+      // (a layer hidden, shown, or in or out of its parent's flow: that hug measured again; its own mode changed:
+      // its own. A hug in Figma is always current, so a later FIXED or NONE keeps the true size)
+      visible: { then: () => { if (vals.layoutPositioning !== 'ABSOLUTE') rehug(vals.parent); } },
+      layoutPositioning: { then: () => rehug(vals.parent) },
+      layoutWrap: { then: () => rehug(proxy) },
+      // (taken off auto layout, a frame is on the new version once it is given one again: probed 2026-12-09)
+      layoutMode: { then: (v) => { rehug(proxy); if (v === 'NONE') vals.__legacy = false; } },
+    };
+    const write = (k, v, drawn = false) => {
+      const on = Object.hasOwn(onWrite, k) ? onWrite[k] : {};
+      if (on.fixed && on.fixed()) return;
+      if (!sets.props.has(k)) throw new TypeError(`Cannot add property ${k}, object is not extensible (${type} ${vals.name})`);
+      if (drawn && on.placed && on.placed()) return;
       if (drawn && sets.readonly.has(k)) throw new TypeError(`Cannot assign to read only property '${k}' of object (${type} ${vals.name})`);
       refuse(k, v);
       fixing(k, v);
       vals[k] = v;
-      // (fills set on a layer that carries a colour style detach it, as Figma's do)
-      if (k === 'fills' && vals.fillStyleId) { vals.fillStyleId = ''; written.add('fillStyleId'); }
+      if (on.sets) on.sets(v);
       // (an auto layout's sizing said either way, as Figma keeps it: layoutSizing* is the shorthand for the axis's mode,
       // HUG for AUTO, FIXED or FILL for FIXED (the typings); a mode set says its layoutSizing back, a FILL kept)
       if (flows() && /^(layoutSizing(Horizontal|Vertical)|(primary|counter)AxisSizingMode)$/.test(k)) {
@@ -543,19 +570,11 @@ export function fakeFigma({ known = {}, names = {}, families = [], types = {}, l
         else { const side = (k === 'primaryAxisSizingMode') === (vals.layoutMode === 'VERTICAL') ? 'layoutSizingVertical' : 'layoutSizingHorizontal'; if (v === 'AUTO') link(side, 'HUG'); else if (vals[side] === 'HUG') link(side, 'FIXED'); }
       }
       for (const x of ALSO[k] || []) if (sets.props.has(x) && typeof v === 'number') vals[x] = v;
-      // (a slot renamed renames its property, its id kept: figma-fact:slot-property-follows-layer-name)
-      // (a variant's name is its values, figma-fact:slot-merges-on-move's rewrite read back through them)
-      if (k === 'name' && type === 'COMPONENT' && vals.parent && vals.parent.type === 'COMPONENT_SET') vals.variantProperties = Object.fromEntries(String(v).split(',').map((x) => x.split('=').map((y) => y.trim())).filter((x) => x.length === 2));
-      if (k === 'name' && vals.__slotOf && (vals.componentPropertyReferences || {}).slotContentId) { const nk = vals.__slotOf.__renameSlot(vals.componentPropertyReferences.slotContentId, v); if (nk) vals.componentPropertyReferences = { slotContentId: nk }; }
+      if (on.renames) on.renames(v);
       if (!SKIP.has(k)) written.add(k);
       // (set to hug, it takes what its flow holds; a layer back in its parent's flow, its parent does)
       if (flows() && (v === 'HUG' || v === 'AUTO') && /^(layoutSizing(Horizontal|Vertical)|(primary|counter)AxisSizingMode)$/.test(k)) rehug(proxy);
-      // (a layer hidden, shown, or in or out of its parent's flow: that hug measured again; its own mode changed:
-      // its own. A hug in Figma is always current, so a later FIXED or NONE keeps the true size)
-      if ((k === 'visible' && vals.layoutPositioning !== 'ABSOLUTE') || k === 'layoutPositioning') rehug(vals.parent);
-      if (k === 'layoutMode' || k === 'layoutWrap') rehug(proxy);
-      // (taken off auto layout, a frame is on the new version once it is given one again: probed 2026-12-09)
-      if (k === 'layoutMode' && v === 'NONE') vals.__legacy = false;
+      if (on.then) on.then(v);
       // (padded past its size on an axis it is fixed on, a frame of the new version grows to its padding; a hug is measured)
       if (/^padding(Top|Bottom|Left|Right)$/.test(k)) for (const x of ['width', 'height']) { if (vals[sideOf(x)] !== 'FIXED') continue; const f = floored(x, vals[x]); if (f !== vals[x]) { vals[x] = f; written.add(x); if (vals.parent && vals.layoutPositioning !== 'ABSOLUTE') rehug(vals.parent); } }
       // (its stroke, padding, spacing or alignment changed: its size where it hugs, and its flow's places)

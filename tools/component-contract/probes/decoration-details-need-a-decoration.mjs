@@ -14,7 +14,7 @@ return out;`;
 
 export function holds(s) {
   if (s.error) return { holds: false, said: s.error };
-  const four = ['textDecorationStyle', 'textDecorationOffset', 'textDecorationThickness', 'textDecorationColor'];
+  const four = Object.keys(s.none).filter((f) => f !== 'textDecorationSkipInk');
   return { holds: four.every((f) => s.none[f][0] === 'null' && s.none[f][1] === 'refused' && s.whole[f][0] !== 'null' && s.whole[f][1] === 'taken'),
     said: Object.entries(s).map(([how, x]) => `${how}: ${Object.entries(x).map(([f, [a, w, b]]) => `${f.replace('textDecoration', '')} ${a} ${w} ${b}`).join(', ')}`).join('; ') };
 }

@@ -337,9 +337,9 @@ export function angularRingCss(e) {
     layers.unshift(`${c.value} border-box`);
   }
   const out = R > 0 ? R + sw : 0, tall = (H + 2 * sw) * k;
-  return { after: [['content', '""'], ['position', 'absolute'], ['left', `${n(-sw)}px`], ['top', `${n(H / 2 - tall / 2)}px`], ['box-sizing', 'border-box'], ['width', `${n(W + 2 * sw)}px`], ['height', `${n(tall)}px`],
-    ['padding', `${n(sw * k)}px ${n(sw)}px`], ['border-radius', `${n(out)}px / ${n(out * k)}px`], ['background', layers.join(', ')],
-    ['mask', 'linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0)'], ['mask-composite', 'exclude'], ['transform', `scaleY(${n(1 / k)})`], ['pointer-events', 'none']] };
+  return { after: Object.entries({ content: '""', position: 'absolute', left: `${n(-sw)}px`, top: `${n(H / 2 - tall / 2)}px`, 'box-sizing': 'border-box', width: `${n(W + 2 * sw)}px`, height: `${n(tall)}px`,
+    padding: `${n(sw * k)}px ${n(sw)}px`, 'border-radius': `${n(out)}px / ${n(out * k)}px`, background: layers.join(', '),
+    mask: 'linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0)', 'mask-composite': 'exclude', transform: `scaleY(${n(1 / k)})`, 'pointer-events': 'none' }) };
 }
 
 /* angularRingCss's ::after read back, as the page computes it ({ image: its background-image, left, top, width, height,
