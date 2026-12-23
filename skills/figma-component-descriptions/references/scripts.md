@@ -91,7 +91,7 @@ Send it with `CONFIG.ids` set to the full-tier subjects. Save the result as JSON
 
 A part is marked `inEvery`, or lists the `variants` it appears in. It names the booleans that show or hide it (`toggledBy`) and the swap props bound to it (`swappedBy`).
 
-Beside `parts`, `shows` lists the subject's own layers each boolean shows or hides, wherever no part's `toggledBy` says it in full. That covers a text or a frame, one of two instances of a component, and an instance whose main is gone. A result saved without `shows` is read again.
+Beside `parts`, `shows` lists the subject's own layers each boolean shows or hides, wherever no part's `toggledBy` says it in full. That covers a text or a frame, one of two instances of a component, and an instance whose main is gone. A frame that also holds a part named that way gives only what else it holds. A result saved without `shows` is read again.
 
 `parts` never holds an instance inside a nested instance. That belongs to the nested component's composition, and its broken mains are that component's to report. An instance in `unstated.gaps` is reported, never ending the call and never vanishing.
 

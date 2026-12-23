@@ -342,6 +342,12 @@ console.log("test-recipes — the page recipe against a fake Figma\n");
     const kept = JSON.parse(page.getPluginData("dg.expect")).unstated;
     check("shadows: a preview links each style by its key, this file's own and the library's, reading the local styles once, and marks neither",
       linkedIds.join() === "S:own,S:kLib" && localReads === 1 && !((kept || {}).assisted || {}).effectStyle, JSON.stringify([linkedIds, localReads, kept]));
+    // a preview with no Swatch layer, and one with no slot, draws no style: both are said, never skipped
+    const bare = async drop => { peComp.createInstance = () => { const i = madeItem(); drop(i); return i; };
+      const p = await global.generateShadows("Bare", shSet, teComp, peComp, keyed, vidx, "hex"); return JSON.parse(p.getPluginData("dg.expect")).unstated.gaps.filter(g => g.kind === "preview").map(g => g.at); };
+    const noSwatch = await bare(i => i.findAll(n => n.name === "Swatch").forEach(s => { s.name = "Dot"; })), noSlot = await bare(i => { i.children[0].name = "Items"; });
+    check("unstated: a preview item with no Swatch, and a preview with no Content slot, are gaps", noSwatch.join() === "Shadow/Keyed/Drop/0,Shadow/Keyed/Drop/1" && noSlot.length === 1, JSON.stringify([noSwatch, noSlot]));
+    peComp.createInstance = madeItem;
     return vidx;
   }).then(vidx =>
     global.generateShadows("Shadows", shSet, teComp, peComp, styles, vidx, "hex").then(page => {
@@ -438,7 +444,7 @@ console.log("test-recipes — the page recipe against a fake Figma\n");
         const own = again[1].children.find(c => c.name === "2 - Samples").findOne(n => n.name === "Content slot").children[0].findOne(n => n.name === "Text").textStyleId;
         check("text: a sample carries this file's own unpublished style, found by key", own === "S:own-k2", own);
         const kept = JSON.parse(again[0].getPluginData("dg.expect")).unstated;
-        check("unstated: a sample whose style will not link is a gap, stored with the page", !!kept && kept.gaps.some(g => g.kind === "sample" && g.why.indexOf("its key would not import") !== -1), JSON.stringify(kept));
+        check("unstated: a sample whose style will not link is a gap, stored with the page", !!kept && kept.gaps.some(g => g.kind === "sample" && g.why.indexOf("the library refused its key: not published") !== -1), JSON.stringify(kept));
       });
     }));
 })
@@ -1156,10 +1162,10 @@ console.log("test-recipes — the page recipe against a fake Figma\n");
   const local = [{ id: "S:other", key: "kO" }, { id: "S:own", key: "kA" }];
   F.importStyleByKeyAsync = async k => { asked.push(k); if (k === "kX") throw new Error("not published"); return { id: "S:lib-" + k }; };
   const got = await global.styleIdsByKey(["kA", "kB", "kX", undefined, "kB"], local);
-  check("effect style: linked by its key, the file's own before the library's, none where neither has it", JSON.stringify(got) === '{"kA":"S:own","kB":"S:lib-kB","kX":null}' && asked.join() === "kB,kX", JSON.stringify([got, asked]));
-  F.importStyleByKeyAsync = k => k === "kHang" ? new Promise(() => {}) : Promise.resolve({ id: "S:lib-" + k });
-  const late = await Promise.race([global.styleIdsByKey(["kHang", "kB"], [], 20), new Promise(r => setTimeout(() => r("hung"), 2000))]);
-  check("style import: one that never answers is given up, and the others still link", JSON.stringify(late) === '{"kHang":null,"kB":"S:lib-kB"}', JSON.stringify(late));
+  check("effect style: linked by its key, the file's own before the library's, none where neither has it", JSON.stringify(got.ids) === '{"kA":"S:own","kB":"S:lib-kB","kX":null}' && got.why.kX === 'the library refused its key: not published' && asked.join() === "kB,kX", JSON.stringify([got, asked]));
+  F.importStyleByKeyAsync = k => /^kHang/.test(k) ? new Promise(() => {}) : Promise.resolve({ id: "S:lib-" + k });
+  const late = await Promise.race([global.styleIdsByKey(["kHang1", "kHang2", "kHang3", "kHang4", "kB"], [], 400), new Promise(r => setTimeout(() => r("hung"), 1200))]);
+  check("style import: one that never answers is given up, and the others still link", late.ids && late.ids.kB === "S:lib-kB" && ["kHang1", "kHang2", "kHang3", "kHang4"].every(k => late.ids[k] === null && /no answer in 0.4 s/.test(late.why[k])), JSON.stringify(late));
 })
 
 /* 1.29.0 — a swatch is bound by its variable's key, never to one of several holding its name; rem is never worked out from a root size nobody stated */

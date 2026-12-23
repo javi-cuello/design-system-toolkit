@@ -314,11 +314,12 @@ export function factsFromSnapshot({ pages: names = [], specs = [], tokens = {}, 
   // the page surfaces the settings name (pageSurfaces), each in every mode; and the KB's component pages, for the kind
   const surfaces = [], surfacesShared = [];
   for (const nm of Array.isArray(T.pageSurfaces) ? T.pageSurfaces : []) {
-    // (only a colour is a surface, as the live scan reads it: a number of the same name is none)
-    const held = (vars.get(nm) || []).map((e) => ({ e, c: Object.fromEntries(Object.entries(e.values).map(([m, v]) => [m, parseColour(v)]).filter(([, x]) => x)) })), found = held.filter((h) => Object.keys(h.c).length);
-    if (found.length > 1) { surfacesShared.push({ name: nm, collections: found.map((h) => h.e.collection) }); gap(nm, 'page surface', sharedBy(nm, found.map((h) => h.e.collection))); continue; }
-    if (!found.length) { gap(nm, 'page surface', held.length ? `\`${nm}\` has no colour that can be read` : entryOf(nm).why); continue; }
-    const [{ e, c }] = found, unread = Object.keys(e.values).filter((m) => !c[m]);
+    // (only a colour is a surface, as the live scan reads it: a number, a boolean or a word of the same name is none,
+    // while a value that cannot be read may be one, so it counts among the collections that hold the name)
+    const held = vars.get(nm) || [], found = held.filter((e) => Object.values(e.values).some((v) => parseColour(v) || !['number', 'boolean'].includes(typeof v) && !(typeof v === 'string' && !/[#(]/.test(v))));
+    if (found.length > 1) { surfacesShared.push({ name: nm, collections: found.map((e) => e.collection) }); gap(nm, 'page surface', sharedBy(nm, found.map((e) => e.collection))); continue; }
+    const [e] = found, modes = e ? C[e.collection].modes : [], c = Object.fromEntries(modes.map((m) => [m, parseColour(e.values[m])]).filter(([, x]) => x)), unread = modes.filter((m) => !c[m]);
+    if (unread.length === modes.length) { gap(nm, 'page surface', held.length ? `\`${nm}\` has no colour that can be read` : entryOf(nm).why); continue; }
     if (unread.length) gap(nm, 'page surface', `\`${nm}\` has no colour that can be read in ${unread.join(' and ')}`);
     surfaces.push({ name: nm, colours: c });
   }

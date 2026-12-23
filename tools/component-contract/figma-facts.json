@@ -23,6 +23,13 @@
       "on": "2026-12-14"
     },
     {
+      "id": "import-effect-style-can-hang",
+      "fact": "figma.importStyleByKeyAsync can neither resolve nor reject for an effect style, even one the file already uses: a caller must hold it to a time. The file still reads that style by its id, S:<its key>,<its id in the library>, with getStyleByIdAsync.",
+      "status": "checked",
+      "source": "probe through the figma-console bridge in a scratch file, 2026-12-23: four library effect styles used in the file, all with effects bound to variables, gave no answer in 20 s when asked for together, while getStyleByIdAsync read each and three of four library text styles imported. Whether the bound variables or the library's access is the cause was not tested. No script kept",
+      "on": "2026-12-23"
+    },
+    {
       "id": "resize-moves-absolute-by-constraint",
       "fact": "resize() on a frame moves each child placed absolute by its constraint, as the editor does: a 320 frame resized to 200 took a 40-wide child at x 200 to 80 at MAX, 140 at CENTER, 125 (and 25 wide) at SCALE, and kept it at 200 at MIN and STRETCH (STRETCH 80 wide). A place put back after a parent changed size must move as its constraint does.",
       "status": "checked",

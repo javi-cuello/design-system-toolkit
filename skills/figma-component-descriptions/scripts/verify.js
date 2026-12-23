@@ -127,7 +127,7 @@ for (const page of figma.root.children) {
 // Neither exists as a node; both are real names. Count them only where two or more
 // siblings share the stem, since a lone slashed name is not a virtual set (SKILL.md 2c).
 // Without this, the composers' own correct descriptions reported 7 stale names.
-const siblings = new Map();   // a virtual set's member -> every member: they carry one text, so each may cite another's layer
+const siblings = new Map();   // a virtual set's member -> every member: those of one text may each cite another's layer
 if (CONFIG.separator) {
   const stems = new Map(), members = new Map();
   for (const page of figma.root.children) for (const n of publicsOf(page)) {
@@ -156,8 +156,12 @@ for (const page of figma.root.children) for (const c of page.children || []) {
 const layersOf = (n) => {
   const s = new Set();
   let all = [];
-  try { all = n.findAll(() => true); } catch (e) { return s; }
-  for (const x of all) { try { s.add(x.name); } catch (e) { /* broken: nothing to cite */ } }
+  try { all = n.findAll(() => true); } catch (e) {
+    // one broken layer ends findAll: what can be read is walked by hand, and the rest is said (`unread`)
+    const walk = (x) => { let kids = []; try { kids = x.children || []; } catch { s.unread = true; } for (const c of kids) { all.push(c); walk(c); } };
+    walk(n);
+  }
+  for (const x of all) { try { s.add(x.name); } catch (e) { s.unread = true; } }
   return s;
 };
 // Capitalised or internal-prefixed names only: icon names are lowercase and usually live
@@ -264,8 +268,9 @@ for (const page of figma.root.children) {
     const md = textOf(n);
     const compact = isCompactTier(n);
 
-    const stale = unknownNamesIn(md, new Set((siblings.get(n.id) || [n]).flatMap((m) => [...layersOf(m)])));
-    if (stale.length) unknownNames.push({ page: page.name, name: n.name, names: stale });
+    const read = (siblings.get(n.id) || [n]).filter((m) => m === n || (textOf(m) === md && !isCompactTier(m))).map(layersOf);
+    const stale = unknownNamesIn(md, new Set(read.flatMap((s) => [...s])));
+    if (stale.length) unknownNames.push({ page: page.name, name: n.name, names: stale, ...(read.some((s) => s.unread) ? { unread: 'some layers could not be read, so a name here may be one of theirs' } : {}) });
 
     // Step 4's duplicates and false fixity, on every described subject of either tier. A hit is
     // a candidate: whether the copy is an artefact, or the claim false, is the agent's reading.

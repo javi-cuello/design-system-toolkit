@@ -90,15 +90,16 @@ for (const id of CONFIG.ids) {
     : { name: x.name, inEvery: false, variants: [...x.variants].map((v) => v.name) },
     x.toggles.length ? { toggledBy: x.toggles } : {},
     x.swaps.size ? { swappedBy: [...x.swaps] } : {}));
-  // The subject's own layers a boolean shows or hides, where no part's `toggledBy` says it in full: a text, a frame
-  // holding more than such parts, one of two instances of a component, an instance whose main is gone.
+  // The subject's own layers a boolean shows or hides, where no part's `toggledBy` says it in full: a text, a
+  // frame, one of two instances of a component, an instance whose main is gone. A frame that also holds such a part
+  // gives what else it holds, so nothing is named twice.
   const shows = {};
   const leaves = (l) => l.type === 'INSTANCE' || !(l.children || []).length ? [l] : l.children.flatMap(leaves);
   for (const v of variants) for (const l of v.findAll((x) => !!(x.componentPropertyReferences || {}).visible)) {
     if (insideInstance(l, v)) continue;
     const b = bare(l.componentPropertyReferences.visible);
-    if (leaves(l).every((x) => partOf.has(x.id) && partOf.get(x.id).toggles.includes(b))) continue;
-    if (!(shows[b] = shows[b] || []).includes(l.name)) shows[b].push(l.name);
+    const all = leaves(l), rest = all.filter((x) => !(partOf.has(x.id) && partOf.get(x.id).toggles.includes(b)));
+    for (const x of rest.length === all.length ? [l] : rest) if (!(shows[b] = shows[b] || []).includes(x.name)) shows[b].push(x.name);
   }
   const defs = defsOf(n);
   if (!defs) gaps.push({ at: n.name, kind: 'interface', why: 'Figma refused the set\'s definitions' });

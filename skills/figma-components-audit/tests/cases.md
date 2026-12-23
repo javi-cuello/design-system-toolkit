@@ -1,6 +1,6 @@
 # Eval cases — figma-components-audit (v2.75.1)
 
-**Walked: 2026-12-23 for 2.75.1** — A164 gains six assertions, each failing on 2.75.0: a page surface two collections hold, live and stored, an opacity name that is 0 in every collection, and a surface whose colour cannot be read. `node tests/test-from-snapshot.mjs` 55 of 55, `node tests/test-audit.mjs` 234 of 234.
+**Walked: 2026-12-23 for 2.75.1** — A164 gains nine assertions, each failing on the code before it: a page surface two collections hold, live and stored, one of them unreadable, an opacity name that is 0 in every collection, and a surface with no colour in a mode, live and stored. `node tests/test-from-snapshot.mjs` 57 of 57, `node tests/test-audit.mjs` 235 of 235.
 
 **Walked: 2026-12-23 for 2.75.0** — A164 gains the name two collections hold: `node tests/test-from-snapshot.mjs` 51 of 51, seven of the new assertions red on 2.74.3; over eight stored libraries no candidate changed, and two name 298 paints between them that were taken from the first collection.
 
@@ -2239,5 +2239,5 @@ Expected: one finding a layer and part, whatever field takes it. The hidden pain
 Fixture: the source `from-snapshot.mjs` reads, with one fact it needs taken out.
 Assert: the output names that fact in `unstated.gaps`, with no value written in its place, and the reply to the person names it.
 Negative: a default, the nearest match or a neighbour's value stands where the fact was, or the reply calls the run whole.
-Runs: node tests/test-from-snapshot.mjs — "and names each check it dropped, on the component it was dropped from", "paints the store calls only mixed are a gap, and no paint is written", "a paint whose name two collections hold, with none recorded, is a gap, never the first collection's colour", "a page surface two collections hold is a gap, and no surface"; node tests/test-audit.mjs — "…one two collections hold is never the first's, and the note names both"
+Runs: node tests/test-from-snapshot.mjs — "and names each check it dropped, on the component it was dropped from", "paints the store calls only mixed are a gap, and no paint is written", "a paint whose name two collections hold, with none recorded, is a gap, never the first collection's colour", "a page surface two collections hold is a gap, and no surface"; node tests/test-audit.mjs — "…one two collections hold is never the first's, and the note names both", "…one with no colour in a mode says so, the others measured"
 Not walked: the reply, which no script reads.

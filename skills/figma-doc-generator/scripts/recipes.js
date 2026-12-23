@@ -244,16 +244,20 @@ async function generate(collName, pageName, fmt, shSet, tblSet, firstColLabel, l
  * styleIndexByName(). Pass the live array in-file and it behaves the same. */
 /* A snapshot states a style's key and no id: this file's own style of that key (`own`, its local styles), else the
  * library's. All are asked for at once, and none for longer than `ms`: an import can hang with no error, and one
- * after the other would add the waits up. null: unpublished, out of reach or no answer, for the caller to say. */
+ * after the other would add the waits up. `ids[key]` is null where it gave none, and `why[key]` says why. */
 async function styleIdsByKey(keys, own, ms) {
-  var ids = {};
+  var ids = {}, why = {};
+  ms = ms || 15000;
   own.forEach(function (s) { if (keys.indexOf(s.key) !== -1) ids[s.key] = s.id; });
   await Promise.all(keys.filter(function (k, i) { return k && !ids[k] && keys.indexOf(k) === i; }).map(async function (k) {
-    var timer, late = new Promise(function (r) { timer = setTimeout(function () { r(null); }, ms || 15000); });
+    var timer, late = new Promise(function (r) { timer = setTimeout(function () { r(null); }, ms); });
     ids[k] = null;
-    try { var st = await Promise.race([figma.importStyleByKeyAsync(k), late]); ids[k] = st && st.id; } catch { /* null, as set */ } finally { clearTimeout(timer); }
+    try {
+      var st = await Promise.race([figma.importStyleByKeyAsync(k), late]);
+      if (st) ids[k] = st.id; else why[k] = "its import gave no answer in " + ms / 1000 + " s: run the page once more, and if it is silent again the library's own file links it";
+    } catch (e) { why[k] = "the library refused its key: " + (e && e.message || e); } finally { clearTimeout(timer); }
   }));
-  return ids;
+  return { ids: ids, why: why };
 }
 async function generateShadows(pageName, shSet, teComp, peComp, styles, vidx, fmt) {
   await loadDocFonts();
@@ -275,7 +279,7 @@ async function generateShadows(pageName, shSet, teComp, peComp, styles, vidx, fm
   try {
 
   var frames = [], xOffset = 0, unstated = newUnstated();
-  var linkable = peComp ? await styleIdsByKey(styles.map(function (s) { return s.id ? null : s.key; }), await figma.getLocalEffectStylesAsync()) : {};
+  var linkable = peComp ? (await styleIdsByKey(styles.map(function (s) { return s.id ? null : s.key; }), await figma.getLocalEffectStylesAsync())).ids : {};
   var EFFECT_FIELDS = ["offsetX", "offsetY", "radius", "spread", "color"];   // fillEffectRow's columns 2-6
   var expect = { fmt: fmt, frames: [] };               // what verifyPage checks the page against
   for (var g = 0; g < groupOrder.length; g++) {
@@ -292,6 +296,7 @@ async function generateShadows(pageName, shSet, teComp, peComp, styles, vidx, fm
       var pv = peComp.createInstance();
       frame.appendChild(pv);
       var pslot = pv.findOne(function (n) { return n.name === "Content slot" && n.type === "SLOT"; });
+      if (!pslot) gapAt(unstated, grp, "preview", "the preview component has no slot named Content slot");
       if (pslot) {
         adjustRowCount(pslot, entries.length);
         for (var pi = 0; pi < entries.length && pi < pslot.children.length; pi++) {
@@ -299,7 +304,7 @@ async function generateShadows(pageName, shSet, teComp, peComp, styles, vidx, fm
           var ip = item.componentProperties;
           for (var k in ip) if (ip[k].type === "TEXT") { var o = {}; o[k] = entries[pi].table; item.setProperties(o); break; }
           var sw = item.findOne(function (n) { return n.name === "Swatch"; });
-          if (!sw) continue;
+          if (!sw) { gapAt(unstated, entries[pi].style.name, "preview", "the preview item has no layer named Swatch"); continue; }
           var es = entries[pi].style, linked = false;
           var liveId = es.id || linkable[es.key];
           if (liveId) { try { await sw.setEffectStyleIdAsync(liveId); linked = true; } catch { /* the style would not link: its values below, as for a style with no id */ } }
@@ -515,8 +520,9 @@ async function generateTextStyles(styles, plan, shSet, tvComp, tsComp, webByGrou
             // plugin restart, so a cached one comes back "Cannot find style"
             var noLink = "it has no key and no id";
             if (body && rows[si].s.key) {
-              try { if (!linkable[rows[si].s.key]) throw new Error("no style of this key"); await body.setTextStyleIdAsync(linkable[rows[si].s.key]); noLink = null; }
-              catch { noLink = "its key would not import"; if (lab) lab.characters = rows[si].row + " (style not linked)"; /* key unpublished or revoked: said on the label, which verify reads against the row */ }
+              noLink = linkable.why[rows[si].s.key] || null;
+              if (!noLink) try { await body.setTextStyleIdAsync(linkable.ids[rows[si].s.key]); } catch (e) { noLink = "its style would not link (" + (e && e.message || e) + ")"; }
+              if (noLink) { if (lab) lab.characters = rows[si].row + " (style not linked)"; /* key unpublished or revoked: said on the label, which verify reads against the row */ }
             } else if (body && rows[si].s.id) { try { await body.setTextStyleIdAsync(rows[si].s.id); noLink = null; } catch { noLink = "its id would not link"; if (lab) lab.characters = rows[si].row + " (style not linked)"; /* a stale id (lost on a plugin restart): said on the label, which verify reads against the row */ } }
             if (noLink) gapAt(unstated, rows[si].s.name, "sample", body ? "the sample carries no style: " + noLink : "the sample has no text layer to carry the style");
           }

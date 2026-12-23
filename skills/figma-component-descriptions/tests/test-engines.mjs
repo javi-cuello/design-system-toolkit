@@ -172,7 +172,7 @@ const ok = (name, cond) => { n++; assert.ok(cond, name); console.log('ok', name)
   const chip = node({ id: '4:10', type: 'COMPONENT', name: 'Chip' }, [iconOn('4:11', 'Leading icon', 'Has leading'), iconOn('4:12', 'Trailing icon', 'Has trailing'), dead, mixed]);
   const badge2 = node({ id: '4:30', type: 'COMPONENT', name: 'Tag' }, [refs(node({ id: '4:31', type: 'FRAME', name: 'Icon wrap' }, [instanceOf('4:32', 'Icon', iconV)]), 'Has icon')]);
   const [chipOut, tagOut] = await run(config(read('composition.js'), { ids: ['4:10', '4:30'] }), fakeFigma([node({ id: '0:5', type: 'PAGE', name: 'Chips' }, [chip, badge2])]));
-  ok('composition: a boolean no part can name in full gives the layers it is on, two icons and a broken instance included', JSON.stringify(chipOut.shows) === '{"Has leading":["Leading icon"],"Has trailing":["Trailing icon"],"Has lost":["Lost"],"Has help":["Help row"]}');
+  ok('composition: a boolean no part can name in full gives the layers it is on, two icons and a broken instance included', JSON.stringify(chipOut.shows) === '{"Has leading":["Leading icon"],"Has trailing":["Trailing icon"],"Has lost":["Lost"],"Has help":["Help"]}');
   ok('composition: (negative) a frame that holds nothing but a part the boolean already names is not named again', JSON.stringify(tagOut.shows) === '{}' && tagOut.parts[0].toggledBy.join() === 'Has icon');
   // D26: the existing description, as typed, where use_figma hands only an escaped plain field back
   set.descriptionMarkdown = ''; set.description = 'A &lt;button&gt; &amp; more.';

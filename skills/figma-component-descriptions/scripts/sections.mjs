@@ -323,7 +323,8 @@ export function sections(subject, { stateAxis = null, disabledAxis = null, restS
     const own = ((subject.shows || {})[p.name] || []).slice().sort((a, b) => a.localeCompare(b, 'en'));
     if (own.length) shown.push('the ' + list(own) + (own.length > 1 ? ' layers' : ' layer'));
     if (shown.length) behaviour.push('The ' + q(p.name) + ' boolean shows or hides ' + (shown.length < 2 ? shown[0] : shown.slice(0, -1).join(', ') + ' and ' + shown[shown.length - 1]));
-    else gap(p.name, 'behaviour', 'what the ' + q(p.name) + ' boolean shows or hides (' + (subject.shows ? 'no layer carries it' : 'this composition was saved before layers were read: run composition.js again') + ')');
+    if (!subject.shows) gap(p.name, 'behaviour', 'which layers the ' + q(p.name) + ' boolean shows or hides (this composition was saved before layers were read: run composition.js again)');
+    else if (!shown.length) gap(p.name, 'behaviour', 'what the ' + q(p.name) + ' boolean shows or hides (no layer carries it)');
   }
   const state = stateAxis && props.find((p) => p.type === 'VARIANT' && p.name === stateAxis);
   const disabled = disabledAxis && props.find((p) => (p.type === 'VARIANT' || p.type === 'BOOLEAN') && p.name === disabledAxis);

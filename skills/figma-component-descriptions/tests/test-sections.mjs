@@ -49,6 +49,8 @@ ok('sections: a boolean on the subject\'s own layers names them, and one on noth
   && !said(inverted).some((x) => x.startsWith('Inverted')) && said(sections(Object.assign({}, button, { shows: {} }), settings)).some((x) => x.startsWith('Inverted') && x.includes('no layer carries it')));
 ok('sections: a composition saved before layers were read says to read it again, never that no layer carries the boolean',
   said(sections(Object.assign({}, button, { shows: undefined }), settings)).some((x) => x.startsWith('Inverted') && x.includes('run composition.js again') && !x.includes('no layer')));
+const oldPart = sections(Object.assign({}, button, { parts: [{ name: 'Icon', inEvery: true, toggledBy: ['Inverted'] }], shows: undefined }), settings);
+ok('sections: a composition saved before layers were read names the part a boolean shows, and still asks for the layers', oldPart.behaviour.includes('The `Inverted` boolean shows or hides `Icon`') && said(oldPart).some((x) => x.startsWith('Inverted') && x.includes('run composition.js again')));
 const both = sections(Object.assign({}, button, { parts: [{ name: 'Icon', inEvery: true, toggledBy: ['Inverted'] }], shows: { Inverted: ['Hint'] } }), settings);
 ok('sections: a boolean on a part and on a layer names both', both.behaviour.includes('The `Inverted` boolean shows or hides `Icon` and the `Hint` layer'));
 const wide = Array.from({ length: 12 }, (_, i) => 'A=' + (i % 4) + ', B=' + (i % 3)), some = [0, 1, 2, 5, 7, 10].map((i) => wide[i]);

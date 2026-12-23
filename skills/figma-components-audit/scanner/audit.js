@@ -1615,7 +1615,9 @@ for(const nm of (typeof TOKENS!=="undefined"&&TOKENS&&Array.isArray(TOKENS.pageS
   const held=[...new Map(surfaceVars.filter(x=>x.name===nm).map(x=>[x.id,x])).values()], v=held[0]; if(!v) continue;
   if(held.length>1){ surfacesShared.push({name:nm,collections:await Promise.all(held.map(async x=>((await tn(x.id).catch(()=>null))||{}).collection||x.variableCollectionId))}); continue; }
   const t=await tn(v.id).catch(()=>null);
-  if(t&&t.colours&&Object.keys(t.colours).length) surfaces.push({name:nm,colours:t.colours}); }
+  if(t&&t.colours&&Object.keys(t.colours).length){ surfaces.push({name:nm,colours:t.colours});
+    const unread=Object.values(t.modeNames).filter(m=>!t.colours[m]);
+    if(unread.length) stalled.push("pageSurfaces: "+nm+" has no colour this file can read in "+unread.join(" and ")+", so nothing is measured over it there"); } }
 const file={
   colours, surfaces, surfacesShared, kb:typeof KBLOCKS!=="undefined"?KBLOCKS:null,
   collections:colls.map(c=>({modes:c.modes.map(m=>({name:m.name}))})),

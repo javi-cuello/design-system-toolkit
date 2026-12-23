@@ -17,7 +17,8 @@ const src = readFileSync(join(HERE, '../scripts/verify.js'), 'utf8');
 const node = (props, children = []) => {
   const n = { children, ...props };
   for (const c of children) if (!Object.getOwnPropertyDescriptor(c, 'parent')) c.parent = n;
-  const all = () => children.flatMap((c) => [c, ...(c.findAll ? c.findAll(() => true) : [])]);
+  const all = () => children.flatMap((c) => [c, ...(c.all ? c.all() : [])]);
+  n.all = all;
   n.findAll = (fn) => all().filter(fn);
   if (props.type === 'PAGE') n.loadAsync = async () => {};
   n.findOne = (fn) => all().find(fn) || null;
@@ -176,12 +177,15 @@ badge.name = 'Badge'; healthy.name = 'Badge';
 }
 // D34: a virtual set's members carry one text, so each may cite a layer only its sibling has
 {
-  const half = (id, name, layer) => node({ id, type: 'COMPONENT', name, componentPropertyDefinitions: {}, descriptionMarkdown: 'A bar with a `Hint row` in one subpart.\n\n## Usage\n\n- One bar\n\n## Don\'t\n\n- Nest bars' }, [node({ id: id + '1', type: 'TEXT', name: layer })]);
-  const a = half('6:1', 'Top bar / Default', 'Hint row'), b = half('6:2', 'Top bar / Main', 'Title'), other = half('6:3', 'Foot / Main', 'Title');
-  for (const x of [a, b, other]) { page2.children.push(x); x.parent = page2; }
-  const cited = (await new AsyncFunction('figma', src.replace('separator: null', "separator: ' / '"))(figma)).unknownNames.filter((x) => x.name !== 'Card').map((x) => x.name + ': ' + x.names.join());
-  for (let i = 0; i < 3; i++) page2.children.pop();
-  ok('D34: a layer one member of a virtual set has is known in its siblings, and in no other component', JSON.stringify(cited) === '["Foot / Main: Hint row"]');
+  const half = (id, name, layer, first = 'A bar') => node({ id, type: 'COMPONENT', name, componentPropertyDefinitions: {}, descriptionMarkdown: first + ' with a `Hint row` in one subpart.\n\n## Usage\n\n- One bar\n\n## Don\'t\n\n- Nest bars' }, [node({ id: id + '1', type: 'TEXT', name: layer })]);
+  const a = half('6:1', 'Top bar / Default', 'Hint row'), b = half('6:2', 'Top bar / Main', 'Title'), other = half('6:3', 'Foot / Main', 'Title'), own = half('6:4', 'Top bar / Slim', 'Title', 'A slim bar');
+  own.findAll = () => { throw new Error('The node with id "6:5" does not exist'); };
+  own.children.push({ id: '6:5', type: 'INSTANCE', get name() { throw new Error('The node with id "6:5" does not exist'); }, children: [] });
+  for (const x of [a, b, other, own]) { page2.children.push(x); x.parent = page2; }
+  const cited = (await new AsyncFunction('figma', src.replace('separator: null', "separator: ' / '"))(figma)).unknownNames.filter((x) => x.name !== 'Card').map((x) => x.name + ': ' + x.names.join() + (x.unread ? ' (unread)' : ''));
+  for (let i = 0; i < 4; i++) page2.children.pop();
+  ok('D34: a layer one member of a virtual set has is known in its siblings, and in no other component', !cited.some((x) => /Default|Bar \/ Main/.test(x)) && cited.includes('Foot / Main: Hint row'));
+  ok('D34: a sibling with a text of its own cites its own layers only, and a layer that cannot be read is said beside the name', cited.includes('Top bar / Slim: Hint row (unread)') && cited.length === 2);
 }
 // report 142e3795: the Composition line sections.mjs writes for a swap-bound part whose default is another library's
 // component (`Search`, no name this file defines) passes the stale-name check
