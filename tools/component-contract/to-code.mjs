@@ -918,8 +918,7 @@ export function restacked(c, t = HOUSE, mains = NO_MAINS) {
     const outOf = (e) => leavesFlow(e.position) || !!e.absolute;
     // (every combination the sheet draws, whole, as expand draws it (combinations, as selfCheck walks them): each once)
     const D = variantDefaults(c);
-    let drawnAll = null;
-    const everyDrawn = () => (drawnAll ||= combinations(c).map((m) => ({ when: m, whole: expand(c, { ...D, ...m }) })));
+    const everyDrawn = () => everyCombination(c);
     // (whether declarations lift a box: true, false, or null where an opacity by a token decides it, its value unknown here)
     const lifts = (decls) => {
       const d = new Map(decls), o = d.get('opacity');
@@ -2134,6 +2133,13 @@ const NO_MAINS = () => null;
 // them); then its children say their place by order wherever it is restacked, every combination alike, as their
 // z-index is said, so no rule layered over another leaves one child of it with an order and one without)
 const LONE = new WeakMap();
+/* Every combination the sheet draws (combinations) with its anatomy whole, as expand draws it, once per contract: each
+   distinct anatomy drawn once (drawnOnce) and only read. restacked and loneSomewhere each drew them all. */
+const EVERY = new WeakMap();
+function everyCombination(c) {
+  if (!EVERY.has(c)) { const D = variantDefaults(c), draw = drawnOnce(c); EVERY.set(c, combinations(c).map((m) => ({ when: m, whole: draw.expand(c, { ...D, ...m }) }))); }
+  return EVERY.get(c);
+}
 // (a box inside a placed component, at `host`: its flow holds that component's own children too, the component each
 // combination places there (mains) at the props it is placed at (placedAs), wherever this contract draws them or leaves
 // them unsaid, as a part a variant adds only where it restyles it; a layer the holder lists, renamed or not, is the part
@@ -2141,7 +2147,7 @@ const LONE = new WeakMap();
 // combination opens or leaves out places none: an order written on a box thought lone moves the placed component's
 // own parts and what paints on top, browser-fact:flex-order-sorts-layout-and-paint)
 function loneSomewhere(c, box, host = null, mains = NO_MAINS) {
-  if (!LONE.has(c)) { const D = variantDefaults(c); LONE.set(c, { drawn: combinations(c).map((m) => expand(c, { ...D, ...m })), byMains: new WeakMap() }); }
+  if (!LONE.has(c)) LONE.set(c, { drawn: [...new Set(everyCombination(c).map((x) => x.whole))], byMains: new WeakMap() });
   const memo = LONE.get(c);
   if (!memo.byMains.has(mains)) memo.byMains.set(mains, new Map());
   const boxes = memo.byMains.get(mains), key = host ? `${box}\0${host}` : box;
@@ -3618,17 +3624,14 @@ export const placesAny = (c) => JSON.stringify([c.anatomy, (c.variants || []).ma
    component placing it writes that property: pathsOf), and ['forward', folder, key, property, rest] for a
    middle component's forward, `rest` each placed component below it down to the part, [folder, key].
    Read from its rules under `t`, the settings its sheet is written with (its library's, `settingsOf`, the house's where
-   none), outside the token names (only parts and properties are read). Tested by test-to-code.mjs. */
-export function edgeDemandsOf(c, library, settingsOf = null, t = (settingsOf && settingsOf(c.folder)) ?? HOUSE) {
+   none), outside the token names (only parts and properties are read). `mains`, the one lookup (heldOf) of a build that
+   asks it of many: what is worked out of a placed component is kept by it, so each is worked out once, not once per
+   component placing it, and goes with the build. Tested by test-to-code.mjs. */
+export function edgeDemandsOf(c, library, settingsOf = null, t = (settingsOf && settingsOf(c.folder)) ?? HOUSE, mains = heldOf(library, settingsOf)) {
   if (!placesAny(c)) return [];
-  const mains = heldOf(library, settingsOf), opened = openForeign(c, library), n = namer(c.folder || folderOf(c.component));
+  const opened = openForeign(c, library), n = namer(c.folder || folderOf(c.component));
   const out = new Map(), put = (row) => out.set(JSON.stringify(row), row);
-  // (outside any sheet's token names: asked while another component's sheet is written, a name it cannot give would be
-  // said as that one's; review, 2026-12-11)
-  const was = writing; writing = null;
-  let rules;
-  try { rules = rulesOf(opened, mains, t).rules; } finally { writing = was; }
-  for (const r of rules) for (const [id, decls] of Object.entries(r.parts)) {
+  for (const r of plainRules(c, mains, t)) for (const [id, decls] of Object.entries(r.parts)) {
     const E = edgeOf(opened, n, id, '', mains, library);
     if (!E) continue;
     const qs = [...decls].flatMap(([p, d]) => hookValues(p, d, (k, v) => v).map(([q]) => q));
@@ -3638,22 +3641,41 @@ export function edgeDemandsOf(c, library, settingsOf = null, t = (settingsOf && 
       // its own base rule: the holder's part rule, a child chain, always outweighs the root's own, so the root's hook is
       // never what draws; not demanded (report f0002698: an avatar given an order twice, the root's always beaten). Kept
       // where the root draws on a control inside its host (through), another element)
-      if (P.length > 1 && I.key === 'root' && !controlOf(I.m, []) && baseWrites(P[P.length - 2].m, P[P.length - 2].key, q, library, settingsOf)) continue;
+      if (P.length > 1 && I.key === 'root' && !controlOf(I.m, []) && baseWrites(P[P.length - 2].m, P[P.length - 2].key, q, mains)) continue;
       put([kind, folderOfC(I.m), I.key, q]);
       for (let i = hookFrom(P, mains); i < P.length - 1; i++) put(['forward', folderOfC(P[i].m), P[i].key, q, P.slice(i + 1).map((x) => [folderOfC(x.m), x.key])]);
     }
   }
   return [...out.values()];
 }
+/* A component's rules as its own sheet has them, opened (openForeign) and outside any sheet's token names (asked while
+   another component's sheet is written, a name it cannot give would be said as that one's; review, 2026-12-11), once per
+   lookup (`mains`, which holds the library and its settings) and settings: its own demands and its holders' (baseWrites)
+   read the same ones. Only read. */
+const PLAIN_RULES = new WeakMap();
+function plainRules(c, mains, t) {
+  const byC = PLAIN_RULES.get(mains) || PLAIN_RULES.set(mains, new Map()).get(mains), byT = byC.get(c) || byC.set(c, new Map()).get(c);
+  if (!byT.has(t)) {
+    const was = writing; writing = null;
+    // (a list of its own, so the drawings rulesOf keeps by the list it made, DRAWN_FOR, are let go)
+    try { byT.set(t, [...rulesOf(openForeign(c, mains.library), mains, t).rules]); } finally { writing = was; }
+  }
+  return byT.get(t);
+}
+/* The lookup the last build of a library's hooks asked (edgeHooks), by its settings, which the sheets written after it ask
+   for the same rules (baseWrites): a new build makes its own, so nothing is carried from one to the next. */
+const PLAIN_LOOKUP = new WeakMap();
+const plainLookup = (library, settingsOf, fresh = false) => {
+  const by = PLAIN_LOOKUP.get(library) || PLAIN_LOOKUP.set(library, new Map()).get(library), key = settingsOf || null;
+  if (fresh || !by.has(key)) by.set(key, heldOf(library, settingsOf));
+  return by.get(key);
+};
 /* Whether component `m`'s own base rule (no condition) writes property `q` on its part `key`, as its sheet would. */
 const BASE_WRITES = new WeakMap();
-function baseWrites(m, key, q, library, settingsOf) {
-  const L = BASE_WRITES.get(library || BASE_WRITES) || BASE_WRITES.set(library || BASE_WRITES, new WeakMap()).get(library || BASE_WRITES);
+function baseWrites(m, key, q, mains) {
+  const L = BASE_WRITES.get(mains) || BASE_WRITES.set(mains, new Map()).get(mains);
   if (!L.has(m)) {
-    const t = (settingsOf && settingsOf(m.folder)) ?? HOUSE, was = writing; writing = null;
-    let rules;
-    try { rules = rulesOf(openForeign(m, library), heldOf(library, settingsOf), t).rules; } finally { writing = was; }
-    const base = rules.find((r) => !Object.keys(r.when).length && !r.except), by = new Map();
+    const base = plainRules(m, mains, (mains.settingsOf && mains.settingsOf(m.folder)) ?? HOUSE).find((r) => !Object.keys(r.when).length && !r.except), by = new Map();
     for (const [id, decls] of Object.entries((base && base.parts) || {})) by.set(id, new Set([...decls].flatMap(([p, d]) => hookValues(p, d, (k, v) => v).map(([x]) => x))));
     L.set(m, by);
   }
@@ -3661,13 +3683,13 @@ function baseWrites(m, key, q, library, settingsOf) {
 }
 /* Every hook a library's components set, by the folder of the component that reads it: its edgeDemandsOf rows.
    `demands`, each component's where the caller keeps them (site.mjs drawnAll, from its cache; to-code's command, under
-   each sheet's settings). */
+   each sheet's settings), given the one lookup all of them share. */
 const EDGE_HOOKS = new WeakMap();
 export function edgeHooks(library, settingsOf = null, demands = null) {
   const memo = !demands && (EDGE_HOOKS.get(library) || EDGE_HOOKS.set(library, new Map()).get(library));
   if (memo && memo.has(settingsOf)) return memo.get(settingsOf);
-  const out = new Map();
-  for (const c of Object.values(library)) for (const row of (demands ? demands(c) : edgeDemandsOf(c, library, settingsOf))) {
+  const out = new Map(), mains = plainLookup(library, settingsOf, true);
+  for (const c of Object.values(library)) for (const row of (demands ? demands(c, mains) : edgeDemandsOf(c, library, settingsOf, undefined, mains))) {
     if (!out.has(row[1])) out.set(row[1], new Map());
     out.get(row[1]).set(JSON.stringify(row), row);
   }
@@ -3853,7 +3875,7 @@ function sheetOf(c, folder, { naming, layer = 'components', settings = HOUSE, ma
         // (the placed component's hook for its part, or, two deep, its forward for the inner one's; each value giving way
         // to this component's own forward, which a component placing this one sets: forwardHook)
         // (never a placed root's hook its holder's own part rule always outweighs: edgeDemandsOf)
-        const set = (q, text) => E.paths.filter(([P]) => !(P.length > 1 && P[P.length - 1].key === 'root' && !controlOf(P[P.length - 1].m, []) && baseWrites(P[P.length - 2].m, P[P.length - 2].key, q, library, settingsOf))).map(([P]) => { const fw = forwardHook(prefix, me, ...(E.named ? E.named(P) : [E.host, P]), q), v = text === '' ? `var(${fw},)` : text === 'initial' ? `var(${fw})` : `var(${fw}, ${text})`;
+        const set = (q, text) => E.paths.filter(([P]) => !(P.length > 1 && P[P.length - 1].key === 'root' && !controlOf(P[P.length - 1].m, []) && baseWrites(P[P.length - 2].m, P[P.length - 2].key, q, plainLookup(library, settingsOf)))).map(([P]) => { const fw = forwardHook(prefix, me, ...(E.named ? E.named(P) : [E.host, P]), q), v = text === '' ? `var(${fw},)` : text === 'initial' ? `var(${fw})` : `var(${fw}, ${text})`;
           return [E.selOf(P), `${nextHook(prefix, P.slice(hookFrom(P, mains)), q)}: ${v};`]; });
         for (const [p, d] of decls) for (const [q, text] of hookValues(p, d, knob)) for (const [sel, x] of set(q, text)) put('own', [sel, `    ${x}${d.note ? ` /* ${said(d.note)} */` : ''}`]);
         // (forced colours: the outline an interaction state's fill takes, through the same hooks: edgeDemandsOf asks them)
@@ -4078,7 +4100,7 @@ if (isMain) (async () => {
   // (the hooks a placed component reads stay as they were where its placer's part is absent: its sheet is the same
   // whichever placer's markup draws it, and a hook nothing sets reads its own value)
   const sheetSettings = (x) => { const { absentParts, ...kept } = ringSettings(settingsOf(x.folder), { dir, folder: x.folder, contract: x, naming: styles.naming, library, framework: config.framework, ...handMap(x, settingsOf(x.folder)) }); return kept; };
-  const demands = new Map(), demandsOf = (x) => { if (!demands.has(x.folder)) demands.set(x.folder, edgeDemandsOf(x, library, settingsOf, sheetSettings(x))); return demands.get(x.folder); };
+  const demands = new Map(), demandsOf = (x, held) => { if (!demands.has(x.folder)) demands.set(x.folder, edgeDemandsOf(x, library, settingsOf, sheetSettings(x), held)); return demands.get(x.folder); };
   const hooks = edgeHooks(library, settingsOf, demandsOf);
   if (only.length && !draft) for (const f of [...folders]) { const x = Object.values(library).find((y) => y.folder === f); for (const row of x ? demandsOf(x) : []) if (!folders.includes(row[1]) && !gone.has(row[1]) && fs.existsSync(path.join(dir, row[1], 'contract.json'))) folders.push(row[1]); }
   // (a draft's own hooks are read once it is stored: said)

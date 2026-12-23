@@ -2299,6 +2299,28 @@ ok('a placed component stretched by its insets takes no size from its main', dec
   ok('a placed root\'s hook its holder\'s base part rule always outweighs is not demanded, nor set; the holder\'s part hook is',
     JSON.stringify(rows) === '[["place","mid","av","inline-size"],["place","mid","av","block-size"]]' && !/av-root__/.test(css) && /--ds-mid__av__inline-size: var\(--ds-out__mid-av__inline-size, 2rem\)/.test(css) && !/--ds-leaf__root__/.test(midCss), `${JSON.stringify(rows)}\n${css}`);
 }
+// Report: d701cae8 — a build works a placed component out once, however many components place it, and asks no component
+// that places none of those served
+{ const { edgeHooks } = await import('./to-code.mjs'), { selfSiteFiles } = await import('./site.mjs');
+  const box = (more) => ({ kind: 'container', parent: 'root', absolute: { x: 0, y: 0 }, width: 4, height: 4, ...more }), row = { direction: 'row' };
+  // (how often its variant is read, with `n` components placing it and each moving a box inside it)
+  const readsOf = (n) => { let reads = 0;
+    const v = { when: { on: true }, set: { 'dot.width': 8 } }; Object.defineProperty(v, 'remove', { enumerable: true, get() { reads++; return undefined; } });
+    const mid = { contract: 1, component: 'Mid', folder: 'mid', props: { on: { type: 'boolean', default: false } }, anatomy: { root: { kind: 'container', layout: row }, a: { kind: 'container', parent: 'root', width: 20, height: 20 }, dot: box() }, variants: [v] };
+    const holder = (i) => ({ contract: 1, component: `Out${i}`, folder: `out${i}`, props: {}, anatomy: { root: { kind: 'container', layout: row }, mid: { kind: 'instance', parent: 'root', component: 'Mid', with: {}, layout: row }, 'mid/dot': box({ parent: 'mid', width: 6 }) }, variants: [] });
+    edgeHooks({ Mid: mid, ...Object.fromEntries(Array.from({ length: n }, (_, i) => [`Out${i}`, holder(i)])) }, () => HOUSE); return reads; };
+  const counts = [1, 8].map(readsOf);
+  ok('a placed component is worked out once a build, not once per component placing it', counts[0] > 0 && counts[0] === counts[1], counts.join());
+  // (rules are asked of a component only by reading its anatomy many times over: finding what it places reads it a few)
+  const plain = (component) => ({ contract: 1, component, folder: component.toLowerCase(), props: {}, anatomy: { root: { kind: 'container', background: 'C/a' } }, variants: [] });
+  const placing = (component, of) => ({ ...plain(component), anatomy: { root: { kind: 'container' }, p: { kind: 'instance', parent: 'root', component: of, width: 20, height: 20 } } });
+  const readsFar = (of) => { let reads = 0; const far = placing('Far', of), A = far.anatomy; Object.defineProperty(far, 'anatomy', { enumerable: true, get() { reads++; return A; } });
+    const kept = process.env.TOOLKIT_SELF_DRAWN_CACHE; process.env.TOOLKIT_SELF_DRAWN_CACHE = '0';
+    try { const files = selfSiteFiles({ Leaf: plain('Leaf'), Other: plain('Other'), Card: placing('Card', 'Leaf'), Far: far }, 'card', { settingsOf: () => HOUSE }); return { reads, css: files['all.css'] }; }
+    finally { if (kept === undefined) delete process.env.TOOLKIT_SELF_DRAWN_CACHE; else process.env.TOOLKIT_SELF_DRAWN_CACHE = kept; } };
+  const none = readsFar('Other'), one = readsFar('Leaf');
+  ok('a page of one component asks the hooks of the components that place one it serves, and of no other', none.reads < 6 && one.reads > none.reads && none.css === one.css, `${none.reads} ${one.reads}`);
+}
 // a part a host places that the page placing that host swaps to another component the library holds: the page sets the
 // swapped component's own hook, which it reads, never the host's forward to the one it records, which no sheet of the
 // swapped one reads (a page layout's app switcher, its tooltip's padding read as the tooltip's own)
@@ -3588,7 +3610,7 @@ ok('a placed component stretched by its insets takes no size from its main', dec
       /background: var\(--shades-1-pill-fill\)/.test(good) && !/Pill binds/.test(good) && /frontend-build: Pill binds pill-fill, which the token build writes per collection/.test(bad), bad); }
   { const { selfDrawn } = await import('./site.mjs');
     const said = [], was = console.error; console.error = (x) => said.push(String(x));
-    let second = [], cached = null;
+    let second = [], cached = null, pages = null;
     try {
       const c = pill(false), once = new Set();
       selfDrawn(c, { library: { Pill: c }, settings, said: once }); selfDrawn(c, { library: { Pill: c }, settings, said: once });
@@ -3602,7 +3624,11 @@ ok('a placed component stretched by its insets takes no size from its main', dec
       const before = said.length, again = drawnAll({ Pill: c }, { settingsOf: () => settings, dir: cache });
       cached = { lines: said.slice(before), files: fs.readdirSync(cache).length, sheet: again.pill.sheet };
       fs.rmSync(cache, { recursive: true, force: true });
+      // (the self page's files, drawn once for its tokens and for itself: report d701cae8; and again by the next build)
+      const { selfSiteFiles } = await import('./site.mjs'), page = () => { const at = said.length; selfSiteFiles({ Pill: c }, 'pill', { settingsOf: () => settings }); return said.slice(at).filter((l) => /^site: /.test(l)); };
+      pages = [page(), page()];
     } finally { console.error = was; }
+    ok('a page\'s files are drawn once a build: each line a drawing says is said once, and again by the next build', pages.every((l) => l.length >= 1 && new Set(l).size === l.length), JSON.stringify(pages));
     ok('…a drawing taken from the cache says it as a fresh one does', cached.files === 1 && cached.lines.length >= 1 && cached.lines.every((l) => /^site: Pill binds/.test(l)) && /Not named/.test(cached.sheet), JSON.stringify(cached));
     ok('…the self leg says it on stderr too, as to-code does, once a build however often it draws the component, and again in the next build', said.length >= 2 && said.every((l) => /^site: Pill binds pill-(fill|edge), which the token build writes per collection/.test(l)) && second.length >= 1 && new Set(second).size === second.length, said.join('\n')); }
   ok('…and without prefixed names a sheet is what it always was', toCss(pill(false), 'pill') === toCss(pill(true), 'pill')); }

@@ -638,7 +638,7 @@ async function selfSource(project, name, { second = false, shared = null } = {})
   const { rootPattern } = await import('../parity/pair.mjs');
   const { contracts } = await import('./official.mjs');
   const { withProjectIcons } = await import('./to-markup.mjs');
-  const { selfSiteFiles, selfMapping, closureOf, drawnAll, ELEMENT } = await import('./site.mjs'), served_ = await import('./served.mjs'), { facesMissing } = served_, { facesOf } = await import('./faces.mjs');
+  const { selfSite, selfMapping, closureOf, ELEMENT } = await import('./site.mjs'), served_ = await import('./served.mjs'), { facesMissing } = served_, { facesOf } = await import('./faces.mjs');
   const cdp = await import('../shared/cdp.mjs'), { pool, navigate, call, waitFor, media } = cdp;
   // one page served and one Chrome per reading, launched at its first need, its forks' windows opened in them (fork,
   // below); live() keeps its text, which the read cache keys by
@@ -712,7 +712,9 @@ async function selfSource(project, name, { second = false, shared = null } = {})
   // a reading's time (a library's text field's 553 KB an answer, 31 ms to 3)
   // (each text at Auto line height drawn at the px Figma draws it at, by the served face's own file, line-box.mjs: as
   // eval's self compare holds the reading to it)
-  const faces = facesOf(where), lined = autoLinedLibrary(library, faces), files = selfSiteFiles(lined, name, { tokensCss, settingsOf, faces });
+  // (a fork reads the page the reading serves (serveSite, once): that page's own files, never drawn again beside it)
+  const page = shared ? shared.page : (() => { const faces = facesOf(where); return { faces, ...selfSite(autoLinedLibrary(library, faces), name, { tokensCss, settingsOf, faces }) }; })();
+  const { faces, files } = page;
   // (the components that page serves, by folder: partsOf and swapPartsOf answer for these alone)
   const served = closureOf(library, [name]), servedAt = (slug) => (served.has(slug) ? Object.values(library).find((y) => y.folder === slug) : undefined);
   // the locale and time zone every tab is pinned to, as the parity engine pins its own (session.mjs envOf)
@@ -760,7 +762,7 @@ async function selfSource(project, name, { second = false, shared = null } = {})
     components: project.paths.components, story: t.mapping.storyId, container, m: { story: t.mapping.storyId, axes: t.mapping.axes }, root: t.mapping.root, pseudoOf: G.pseudoOf,
     // whose sheet a rule of the page stands in: one sheet holds every component's (siteFiles' all.css), so by the text of
     // each, drawn as it was served
-    sheetOwner: () => (owns ||= sheetOwner(files['all.css'], sheetsOf(files['all.css'], drawnAll(lined, { settingsOf, only: served })))),
+    sheetOwner: () => (owns ||= sheetOwner(files['all.css'], sheetsOf(files['all.css'], page.drawn))),
     // what each served module says it draws (to-markup's export): the code's own word for the component
     figmaOf: (folder) => codeFigma(files[`components/${folder}/${folder}.js`]),
     instanceOf: (slug) => `${ELEMENT.prefix}${slug}`,
@@ -846,7 +848,7 @@ async function selfSource(project, name, { second = false, shared = null } = {})
     // the same reading on a window of its own in this reading's Chrome (its own page, pointer state and read cache
     // chain), for reads beside each other (readInOrder): what the run has learned of the state axis carried over
     fork: async () => {
-      const f = await selfSource(project, name, { second, shared: { forwardTried, tokenAt, serveSite, launch, stats: src.cache && src.cache.stats } });
+      const f = await selfSource(project, name, { second, shared: { forwardTried, tokenAt, serveSite, launch, page, stats: src.cache && src.cache.stats } });
       Object.assign(f, { pseudoOf: src.pseudoOf, stateArg: src.stateArg });
       forks.push(f);
       return f;

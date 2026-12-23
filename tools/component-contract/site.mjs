@@ -119,12 +119,15 @@ export function drawnAll(library, { settingsOf = () => undefined, naming = ELEME
   const keyOf = (c) => keyAt(c.folder);
   // the hooks each component sets on what it places (to-code's edgeDemandsOf), kept beside the drawings under the same
   // key, so a placed component's sheet reads the hooks the whole library sets, without drawing every placer again
-  const demands = (c) => {
+  // (`only`: a component that places none of them, at any depth, sets no hook they read, so it is not asked; every one
+  // that does is, wherever in the library it is: a placed component's sheet reads the hooks all its placers set)
+  const reaches = (f) => !only || [...closure([f])].some((g) => only.has(g));
+  const demands = (c, mains) => {
     // (one that places nothing sets none, and keeps no file)
-    if (!placesAny(c)) return [];
+    if (!placesAny(c) || !reaches(c.folder)) return [];
     const file = dir && GENERATOR && path.join(dir, `${keyOf(c)}.edge.json`);
     if (file) { try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { /* not kept yet */ } }
-    const got = edgeDemandsOf(c, library, settingsOf);
+    const got = edgeDemandsOf(c, library, settingsOf, undefined, mains);
     if (file) { try { fs.mkdirSync(dir, { recursive: true }); const tmp = `${file}.${process.pid}`; fs.writeFileSync(tmp, JSON.stringify(got)); fs.renameSync(tmp, file); } catch { /* found again next time */ } }
     return got;
   };
@@ -147,7 +150,7 @@ export function drawnAll(library, { settingsOf = () => undefined, naming = ELEME
 
 /* The site's files, by path: { 'index.html', 'all.css', 'components/dom.js', 'components/<folder>/<folder>.js' }.
    Each component written under its library's settings (`settingsOf`, by folder: its state names), the house's where none. */
-export function siteFiles(library, { tokensCss = '', stylesheets = [], naming = ELEMENT, settingsOf = () => undefined, only = null, faces = { css: '', files: {} } } = {}) {
+export function siteFiles(library, { tokensCss = '', stylesheets = [], naming = ELEMENT, settingsOf = () => undefined, only = null, faces = { css: '', files: {} }, drawn = drawnAll(library, { settingsOf, naming, only }) } = {}) {
   const files = { 'components/dom.js': DOM, ...faces.files };
   // the base the sheets assume first (to-code's BASE), then the tokens and each component's sheet; the tokens in a layer
   // of their own under the rest (code-standard rule 4), so a component's rule that re-declares a mode's tokens (a
@@ -158,7 +161,7 @@ export function siteFiles(library, { tokensCss = '', stylesheets = [], naming = 
   // each drawn with the components it places as the project's build gives them (to-code's main), so a rule reaching inside one is written
   // (`only`: the folders served, each drawn against the whole library: drawn against the served few alone, a name two
   // contracts share resolves where the library leaves it unresolved, derive's byComponentName)
-  const drawn = drawnAll(library, { settingsOf, naming, only });
+  // (`drawn`: drawnAll's of the same, where the caller has it)
   for (const c of Object.values(library).filter((x) => !only || only.has(x.folder))) {
     const { markup: js, sheet } = drawn[c.folder];
     files[`components/${c.folder}/${c.folder}.js`] = js;
@@ -198,8 +201,11 @@ export function reachedTokens(tokensCss, from) {
    whole sheet and carries the whole tokens rule it inherits, so the whole library's page made each about ten times
    slower than this one (2026-11-22); the reading is the same, as nothing outside the closure styles the component.
    Tested by test-from-code.mjs. */
-export function selfSiteFiles(library, folder, { tokensCss = '', settingsOf = () => undefined, faces } = {}) {
-  const only = closureOf(library, [folder]);
-  const bare = siteFiles(library, { settingsOf, only });
-  return siteFiles(library, { tokensCss: reachedTokens(tokensCss, Object.values(bare).join('\n')), settingsOf, only, faces });
+export function selfSiteFiles(library, folder, options) { return selfSite(library, folder, options).files; }
+/* The same, with the drawings it is written from beside it (drawnAll's), drawn once for the tokens, the page and whoever
+   asks whose sheet a rule stands in (from-code's sheetOwner). */
+export function selfSite(library, folder, { tokensCss = '', settingsOf = () => undefined, faces } = {}) {
+  const only = closureOf(library, [folder]), drawn = drawnAll(library, { settingsOf, only });
+  const bare = siteFiles(library, { settingsOf, only, drawn });
+  return { files: siteFiles(library, { tokensCss: reachedTokens(tokensCss, Object.values(bare).join('\n')), settingsOf, only, faces, drawn }), drawn };
 }
