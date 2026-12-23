@@ -208,7 +208,9 @@ const COUNT = `import fs from 'node:fs'; const r = process.argv[process.argv.ind
     F6: () => { contract('graphic-bubble', (d) => { d.anatomy.root.width = 'Size/wide'; }); sample('tokens.json', (d) => { d.collections.Dimension.values.Default['Size/wide'] = 400; }); },
     F7: () => contract('tag', (d) => { d.anatomy.label.textAlign = 'left'; }),
     F8: () => sample('settings.json', (d) => { d.elements.Tag = 'button'; }),
-    F9: () => another('Tag two'),
+    F9: () => { const f = at('tools/component-contract/to-markup.mjs'), was = readFileSync(f, 'utf8'), write = 'fs.writeFileSync(file, body);\n    wrote++;'; // the project's command writes one file a byte off
+      ok('the project command writes its files where the fault is planted', was.split(write).length === 2);
+      writeFileSync(f, was.replace(write, write.replace('body)', "file.endsWith('/tag.tsx') ? `${body}\\n` : body)"))); },
     F10: () => another('Tag two'),
     F11: () => contract('tag', (d) => { d.anatomy.root.radius = 4; }),
     F12: () => another('Tag two'),
