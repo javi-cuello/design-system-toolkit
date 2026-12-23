@@ -437,7 +437,7 @@ export async function main() {
         const grows = e.kind === 'text' && !loose && !lines && growsDown(await authoredWidth(L.tab, sel, 'min-block-size', { raw: true, cache: styles }) || await authoredWidth(L.tab, sel, 'min-height', { raw: true, cache: styles }));
         if (e.kind === 'text') e.autoResize = autoResizeOf(e.width, e.height, nowrap && !lines, grows);
         // (the overflow a cut needs is the cut's, as css.mjs writes it for one: no clip of the text's own beside it)
-        if (lines) { Object.assign(e, lines); if (e.kind === 'text' && e.overflow === 'hidden') delete e.overflow; }
+        if (lines) { Object.assign(e, lines); if (e.kind === 'text' && e.overflow === 'hidden') delete e.overflow; if (e.unsaid) e.unsaid = e.unsaid.filter((w) => !w.startsWith('`overflow-x: clip`')); }
       };
       // (the number as Chrome serves it, kept: never rounded further, nor the design's put in its place, at the precision
       // Chrome serialises it (browser-fact:number-serialised-six-significant-digits); the compare holds the two within

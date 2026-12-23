@@ -67,6 +67,11 @@ export function unsaidOf(s, up, { shaped = false, text = false, before = null, a
   // (auto is read, scrollsAs; `scroll` too, but for the bars it keeps where nothing overflows)
   const scrolls = [s.overflowX, s.overflowY].map((v) => (v === 'scroll' ? v : null));
   if (scrolls[0] && scrolls[0] === scrolls[1]) say('overflow', scrolls[0]); else scrolls.forEach((v, i) => v && say(`overflow-${'xy'[i]}`, v));
+  // (a box cut on both axes is read as a clip; clip beside visible cuts one axis, which Figma's clipsContent, one for both, does not
+  // say, and its margin moves the edge it cuts at: css-overflow-3 §3.1, §3.2)
+  const over = [s.overflowX, s.overflowY], clips = over.map((v) => v === 'clip');
+  clips.forEach((v, i) => v && over[1 - i] === 'visible' && say(`overflow-${'xy'[i]}`, 'clip'));
+  if (clips.includes(true) && s.overflowClipMargin && s.overflowClipMargin !== '0px') say('overflow-clip-margin', s.overflowClipMargin);
   if (!shaped) for (const p of ['mask-image', 'clip-path']) if (of(p) && of(p) !== 'none') say(p, of(p));
   // (a transform the walk reads is a turn in the plane, or a mirror along an axis, each with its move: from-code-places
   // unturn; a turn about another axis, a slant, a size, a mirror turned and any matrix3d() are none)

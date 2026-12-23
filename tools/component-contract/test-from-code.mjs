@@ -7369,4 +7369,24 @@ ok('standIn: a default\'s own characters in another order, never the same; empty
     } finally { await browser.close(); }
   }
 }
+// how a page of a project's own cuts what a box holds: the computed style is Chrome's, never one written here
+{ const fs = await import('node:fs'), { findChrome, launch, newPage, attach, navigate, call } = await import('../shared/cdp.mjs'), { walkPage } = await import('./from-code-page.mjs');
+  if (!fs.existsSync(findChrome())) ok('Chrome is here to walk a page of block boxes and clipped ones (none found: install Chrome, the toolkit\'s one browser)', false);
+  else {
+    const browser = await launch({});
+    try {
+      const tab = await attach(await newPage(browser.endpoint));
+      const walked = async (css, held) => { await navigate(tab, 'http://round-trip.test/', { html: `<!doctype html><style>body { margin: 0 } p { margin: 0 } .box { width: 200px; ${css} }</style><div id="stage"><div class="box">${held}</div></div>` });
+        const raw = await walkPage({ call, figmaContract: null, others: {}, partClass: null, partModifiers: null, iconClass: null, marks: [], shownSel: {}, zeroShown: {}, swapSel: {}, ownRoots: {}, named: [], designNames: null, L: { tab, container: '#stage', instancePattern: null, root: '.box' }, rootAt: '.box', drawnHere: () => ({}), entryIds: null, modeKeys: [], stateKeyed: null, glyphs: {} });
+        return (raw || []).find((e) => e.parent == null) || {}; };
+      const cuts = async (css) => { const r = await walked(`display: flex; ${css}`, '<i>A</i><i>B</i>'); return [r.overflow ?? null, (r.unsaid || []).filter((w) => /overflow/.test(w)).map((w) => /`([^`]+)`/.exec(w)[1])]; };
+      // css-overflow-3 §3.1: clip cuts at the overflow clip edge, the padding box while overflow-clip-margin (§3.2) is 0; beside
+      // visible it cuts one axis, which Figma's one clipsContent cannot say; beside hidden both are cut (the spec computes that
+      // clip to hidden, Chrome 159 leaves it clip)
+      const cut = []; for (const css of ['overflow: hidden', 'overflow: clip', 'overflow-x: clip', 'overflow-y: clip', 'overflow: clip hidden', 'overflow: visible', 'overflow: clip; overflow-clip-margin: 4px']) cut.push(await cuts(css));
+      ok('a box that clips on both axes is read as one hidden is; on one axis, or past its edge, what is not held is said', JSON.stringify(cut) === JSON.stringify([['hidden', []], ['hidden', []], [null, ['overflow-x: clip']], [null, ['overflow-y: clip']], ['hidden', []], [null, []], ['hidden', ['overflow-clip-margin: 4px']]]), JSON.stringify(cut));
+      tab.close();
+    } finally { await browser.close(); }
+  }
+}
 passed();

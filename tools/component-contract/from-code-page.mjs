@@ -402,7 +402,8 @@ export function walkPage({
             let strokeAt = -1;
             if (!bw.some(Boolean) && !ss && !centred && !outside) { strokeAt = layers.findIndex((p) => insetStroke(p) && insetStroke(p).width > 0); if (strokeAt >= 0) { const st = insetStroke(layers[strokeAt]); e.border = { color: st.colour, width: px(st.width) }; } }
             // (a frame that scrolls itself cuts what it holds on both axes, css-overflow-3 §3.1; beside its box, by its own word)
-            if (s.overflow === 'hidden' || (l === s && e.overflowDirection)) e.overflow = 'hidden';
+            // (clip cuts an axis as hidden does, §3.1, whichever of the two each says; on one alone, or past its edge, said: unsaidOf)
+            if ([s.overflowX, s.overflowY].every((v) => /^(hidden|clip)$/.test(v)) || (l === s && e.overflowDirection)) e.overflow = 'hidden';
             // (and clipping by any value, read whole for what it holds that spills: spilledBoxes)
             if (clipsOverflow(s.overflow)) e.clipped = true;
             // its shadow: drop shadows and inner ones
