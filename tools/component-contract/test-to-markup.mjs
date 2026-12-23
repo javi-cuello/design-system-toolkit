@@ -1042,6 +1042,22 @@ ok('a glyph a variant changes is the one its condition draws', /"data-icon": \(t
       [{ when: { big: true }, set: { 'item/label.content': 'C' } }, { when: { loud: true }, add: { 'item/trail': { kind: 'instance', parent: 'item', order: 1, component: 'Trail', with: { Tone: 'Loud' } } } }]);
     const d = await run(both, { big: true, loud: true }), l = find(d, (x) => x.attrs['data-part'] === 'label').textContent, t = find(d, (x) => x.tag === 'ds-trail').attrs.tone;
     ok('parts: where two variants hold together, the combination draws what each sets, never only the first one\'s', l === 'C' && t === 'loud', `${l} ${t}`); }
+  // covers report 60fdac04: past 1024 combinations the first variant that held gave the part all it held
+  { const values = [1, 2, 3, 4, 5], enums = (n) => Object.fromEntries('abcde'.slice(0, n).split('').map((p) => [p, { type: 'enum', values: values.map((v) => `${p}${v}`), default: `${p}2`, figma: p.toUpperCase() }]));
+    const marked = { ...item, anatomy: { ...item.anatomy, extra: { kind: 'text', parent: 'root', order: 2, content: 'E' } } };
+    const insides = { 'item/label': { kind: 'text', parent: 'item', order: 0, content: 'B' }, 'item/trail': { kind: 'instance', parent: 'item', order: 1, component: 'Trail', with: { Tone: 'Plain' } }, 'item/extra': { kind: 'text', parent: 'item', order: 2, content: 'F' } };
+    // (a default's own variant, two that each set the same words, the later over the earlier, and a combination's over both)
+    const variants = [{ when: { a: 'a1' }, set: { 'item/label.content': 'AAA' } }, { when: { b: 'b1' }, set: { 'item/extra.content': 'BBB' } }, { when: { a: 'a2' }, set: { 'item/label.content': 'default' } },
+      { when: { b: 'b3' }, set: { 'item/label.content': 'later' } }, { when: { a: 'a1', b: 'b3' }, combination: true, set: { 'item/label.content': 'both' } }, { when: { b: 'b4' }, remove: ['item/extra'] }];
+    // (the props no variant names left out of the small one: 25 combinations, written as a table, and 3125, merged)
+    const said = async (n) => { const r = row(insides, enums(n), [...variants, ...'cde'.slice(0, n - 2).split('').filter(Boolean).map((p) => ({ when: { [p]: `${p}1` }, set: { 'root.radius': 4 } }))]), L = { ...lib(r), Item: marked }, dir = path.join(tmp, `cap-${n}`);
+      fs.mkdirSync(dir); fs.writeFileSync(path.join(dir, 'dom.js'), DOM);
+      for (const c of Object.values(L)) { fs.mkdirSync(path.join(dir, c.folder)); fs.writeFileSync(path.join(dir, c.folder, `${c.folder}.js`), toElement(c, c.folder, { naming: ELEMENT, library: L })); }
+      const { renderRow } = await import(path.join(dir, 'row', 'row.js'));
+      return values.flatMap((x) => values.map((y) => { const d = renderRow({ a: `a${x}`, b: `b${y}` }), t = (p) => (find(d, (z) => z.attrs['data-part'] === p) || {}).textContent; return `a${x} b${y}: ${t('label')} ${t('extra')}`; })); };
+    const few = await said(2), many = await said(5);
+    ok('parts: past 1024 combinations each condition that holds adds its own, as under them: one variant\'s words with another\'s, the later over the earlier, a combination\'s over both, a part one takes away gone',
+      many.includes('a1 b1: AAA BBB') && many.includes('a1 b3: both F') && many.includes('a3 b3: later F') && many.includes('a2 b2: default F') && many.includes('a3 b4: B undefined') && few.join() === many.join(), many.filter((x, i) => x !== few[i]).join(' | ') || many.join(' | ')); }
   { const d = (await import(path.join(tmp, '0', 'item', 'item.js'))).renderItem();
     ok('parts: a call without them draws the component as it always did', find(d, (x) => x.attrs['data-part'] === 'label').textContent === 'A' && find(d, (x) => x.tag === 'ds-trail').attrs.tone === 'plain'); }
   delete globalThis.document; fs.rmSync(tmp, { recursive: true, force: true });

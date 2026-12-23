@@ -45,6 +45,50 @@ export function build(c, folder, { naming, library = {}, jsx, lang = JS, setting
   // (and a part variants add under names of their own, a "Rectangle " in one and none in another: each add's; adds and
   // renames taken in the order expand applies them, every variant in its stored order and a combination last, a
   // variant's rename over its own add, so the later one is the name there as in the design)
+  // the variants that reach what a placed part holds: those that name it, a part inside it or one it sits in
+  const reaching = (id) => {
+    const ups = new Set([id]), layers = [c.anatomy || {}, ...vs0.map((v) => v.add || {})];
+    const parentsOf = (k) => [...layers.map((A) => (A[k] || {}).parent), ...vs0.map((v) => (v.set || {})[`${k}.parent`])].filter(Boolean);
+    for (const k of ups) for (const p of parentsOf(k)) ups.add(p);
+    const names = (k) => ups.has(k) || k.startsWith(`${id}/`);
+    return vs0.filter((v) => [...(v.remove || []), ...Object.keys(v.add || {}), ...Object.keys(v.set || {}).map((k) => k.slice(0, k.indexOf('.')))].some(names));
+  };
+  // what a placed part holds, each condition that holds adding its own over the ones before it, by part name, merged where
+  // it is drawn: no combination is listed. A condition is a variant's, or two that hold together where they draw what one
+  // laid over the other does not (a look each sets half of), each read with every prop it does not name at none of its
+  // values, so a default's own variant is a condition as any other. The fewest props first, as expand lays them.
+  // `fixed`: the pointer state a copy is drawn at, which the markup never asks. Three that draw together what no two of
+  // them do would be missed: a part's fields each take one variant's value, so none is known
+  const mergedOf = (id, e, insideAt, fixed) => {
+    const none = Object.fromEntries(Object.keys(c.props || {}).map((k) => [k, undefined])), read = (w) => insideAt(id, e, { ...none, ...w }, true);
+    const keyOf = (x) => JSON.stringify(x, (k, v) => (k === 'render' && v && v.component ? v.component : v)) || '';
+    const under = (x, w) => Object.entries(x).every(([k, v]) => w[k] === v), meet = (x, w) => Object.entries(x).every(([k, v]) => !(k in w) || w[k] === v);
+    const sizes = [], met = new Set(), known = [], start = read({}) || {}, rules = [];
+    const add = (when, own) => { const k = JSON.stringify(Object.entries(when).sort(([x], [y]) => (x < y ? -1 : 1))); if (!met.has(k)) { met.add(k); (sizes[Object.keys(when).length] ||= []).push({ when, own }); } };
+    const held = (parts.get(id) || {}).pointerHeld;
+    for (const v of reaching(id)) {
+      if (!meet(fixed, v.when || {})) continue;
+      // (a part held for a pointer state is drawn as that state places it: what that state's variants name beside it)
+      const when = Object.fromEntries(Object.entries(v.when || {}).filter(([k, x]) => !(k in fixed) && !(held && pointerWords(c, { [k]: x }))));
+      if (!pointerWords(c, when)) add(when, true);
+    }
+    for (let i = 0; i < sizes.length; i++) for (const { when, own } of sizes[i] || []) {
+      const test = simplified(testOf(when), here);
+      if (test === FALSE) continue;
+      const got = read(when), was = Object.assign({}, start, ...rules.filter((r) => under(r.when, when)).map((r) => r.set));
+      // (null where the part is not drawn there: nothing to hold anything)
+      const set = got ? Object.fromEntries([...new Set([...Object.keys(was), ...Object.keys(got)])].filter((k) => keyOf(was[k]) !== keyOf(got[k])).map((k) => [k, got[k]])) : {};
+      if (Object.keys(set).length) rules.push({ when, test, set });
+      else if (!own) continue;
+      // (read as the props' defaults draw it too, for what that reading says in the gap list)
+      insideAt(id, e, when);
+      for (const x of known) if (meet(x, when) && !under(x, when)) add({ ...x, ...when }, false);
+      known.push(when);
+    }
+    const lit = (x) => { const [kept, gone] = [true, false].map((y) => Object.entries(x).filter(([, v]) => (v !== undefined) === y)); return `{ ${[...gone.map(([k]) => `${str(k)}: undefined`), ...(kept.length ? [partsLit(Object.fromEntries(kept)).slice(2, -2)] : [])].join(', ')} }`; };
+    if (!rules.length) return Object.keys(start).length ? partsLit(start) : null;
+    return `{ ${[...(Object.keys(start).length ? [partsLit(start).slice(2, -2)] : []), ...rules.map((r) => (r.test === TRUE ? `...${lit(r.set)}` : `...((${whenCode(r.test)}) && ${lit(r.set)})`))].join(', ')} }`;
+  };
   // (`copy`: a pointer state's copy of it, to-code's pointerWithOf: the name that state gives it said on that copy, the
   // variants at another value of it never holding there, as foreignAttrs says its props)
   const nameAttr = (id, copy = null) => {
@@ -236,7 +280,8 @@ export function build(c, folder, { naming, library = {}, jsx, lang = JS, setting
   const carried = new Set(), mainOf = (name, key) => placedOf(library, { component: name, key });
   const D = variantDefaults(c), vs0 = c.variants || [];
   const expanded = new Map(), expandAt = (w) => { const k = JSON.stringify(w); if (!expanded.has(k)) expanded.set(k, expand(c, w)); return expanded.get(k); };
-  const insideOfAt = (id, e, when) => {
+  // (`quiet`: read at props no caller can give, so nothing it meets is said, and null where the part is not drawn)
+  const insideOfAt = (id, e, when, quiet = false) => {
     let a = expandAt({ ...D, ...when });
     // (one the markup holds only for a pointer state (partsOf `pointerHeld`: a menu list drawn while open, the design
     // opening it only at focus), at the values it holds: its insides as the design sets them at the state that places
@@ -248,13 +293,13 @@ export function build(c, folder, { naming, library = {}, jsx, lang = JS, setting
       const at = held.flatMap((w) => Object.entries(w).filter(([k, x]) => ptr(k, x)).map(([k, x]) => ({ ...when, [k]: x }))).find((w) => expandAt({ ...D, ...w })[id]);
       if (at) { when = at; a = expandAt({ ...D, ...when }); }
     }
-    if (!a[id] || a[id].kind !== 'instance' || placedOf(library, a[id]) !== placedOf(library, e)) return {};
+    if (!a[id] || a[id].kind !== 'instance' || placedOf(library, a[id]) !== placedOf(library, e)) return quiet ? null : {};
     // (a numbered copy's look too: no sheet rule reaches inside one, to-code's copySelector)
     const copied = !!copyOf(c, id) || Object.keys(a).some((k) => k !== id && copyOf(c, k) === id);
     // (the layers inside it whose modes a variant drawn here takes away: set to none)
     const w = { ...D, ...when }, modesTaken = new Set((c.variants || []).filter((v) => Object.entries(v.when || {}).every(([k, x]) => w[k] === x))
       .flatMap((v) => Object.entries(v.set || {}).filter(([k, m]) => /\.modes$/.test(k) && (m == null || !Object.keys(m).length)).map(([k]) => k.slice(0, -'.modes'.length))));
-    return insideOf(a, id, mainOf, { whole: wholeIn(a, mainOf), seen: carried, library, lang, settings, sheet: !copied, opened: foreignOpened(c, library), modesTaken, gaps, unsaid });
+    return insideOf(a, id, mainOf, { whole: wholeIn(a, mainOf), seen: quiet ? new Set() : carried, library, lang, settings, sheet: !copied, opened: foreignOpened(c, library), modesTaken, gaps: quiet ? [] : gaps, unsaid: quiet ? [] : unsaid });
   };
   // (`host`: the attributes of the part it takes the place of, its hook, said first so the node's own name stays)
   const nodeLit = (x, host = null) => {
@@ -278,6 +323,7 @@ export function build(c, folder, { naming, library = {}, jsx, lang = JS, setting
   // pointer state's, which no markup holds)
   // every combination of the props a variant names, where they are few enough (a pointer state's values left out, which
   // no markup holds): each combination as it draws, since variants that hold together draw what neither does alone
+  // (past that many, the same values merged at run time instead, mergedOf: the count picks how it is written, never what)
   const axesOf = (() => {
     const keys = [...new Set(vs0.flatMap((v) => Object.keys(v.when || {})))].filter((k) => props.some((y) => y.key === k));
     const vals = (k) => { const p = c.props[k] || {}; return p.type === 'boolean' ? [false, true] : p.type === 'enum' ? (p.values || []).filter((v) => !(p.pointer || []).includes(v)) : null; };
@@ -288,7 +334,7 @@ export function build(c, folder, { naming, library = {}, jsx, lang = JS, setting
   })();
   // (`copy`: a pointer state's copy of it, to-code's pointerWithOf, whose insides are drawn at that state)
   const partsCode = (id, e, copy = null) => {
-    const ck = copy && copy !== 'rest' && copied.get(id).key, insideAt = (i, x, w) => insideOfAt(i, x, ck ? { ...w, [ck]: copy } : w);
+    const ck = copy && copy !== 'rest' && copied.get(id).key, insideAt = (i, x, w, quiet) => insideOfAt(i, x, ck ? { ...w, [ck]: copy } : w, quiet);
     const base = insideAt(id, e, {});
     // (a placed render compared by its component, an icon's mark by all it carries: its look and modes)
     const keyOf = (x) => JSON.stringify(x, (k, v) => (k === 'render' && v.component ? v.component : v)), same = (x, y) => keyOf(x) === keyOf(y);
@@ -306,10 +352,7 @@ export function build(c, folder, { naming, library = {}, jsx, lang = JS, setting
       const table = rest.map(([w, x]) => `${lang.str(axesOf.keys.map((k) => String(w[k])).join('|'))}: ${at(x)}`).join(', ');
       return `[${kinds.map(partsLit).join(', ')}][({ ${table} })[[${names.join(', ')}].join("|")] ?? 0]`;
     }
-    let alts = [...vs0].sort((x, y) => Object.keys(y.when || {}).length - Object.keys(x.when || {}).length).filter((v) => !pointerWords(c, v.when)).map((v) => [testOf(v.when || {}), v]).filter(([t]) => t !== TRUE && t !== FALSE).map(([t, v]) => [t, insideAt(id, e, v.when || {})]);
-    alts = alts.filter(([, x], k) => !same(x, base) || alts.slice(k + 1).some(([, y]) => !same(y, base)));
-    if (!alts.length && !Object.keys(base).length) return null;
-    return choice(alts.map(([t, x]) => [t, partsLit(x)]), partsLit(base), here).code;
+    return mergedOf(id, e, insideAt, ck ? { [ck]: copy } : {});
   };
   const busy = props.find((x) => x.busy && x.busy.length);
   const busyCode = busy && busy.busy.map((v) => `${ref(busy.name)} === ${lang.str(v)}`).join(' || ');
