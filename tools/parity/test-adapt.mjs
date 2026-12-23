@@ -166,6 +166,15 @@ ok('without a transform an axis-aligned angle is judged and a diagonal is said, 
     && /^unresolved: a 135° gradient recorded without its transform/.test(grad(null));
 })());
 
+// covers parity: fill-angular
+// figma-fact:angular-gradient-sweep: Figma sweeps from its second handle, clockwise, the last stop blending round into the first
+const ang = (transform, w = 40, h = 40, stops = [{ position: 0, color: '#ff0000' }, { position: 1, color: '#0000ff' }]) => adapt(F({ w, h, fills: [{ type: 'GRADIENT_ANGULAR', transform, stops }] }), { layers: { $root: '.r' } }, CTX)[0].assertions.find((a) => a.prop === 'background-image') || {};
+const swept = (image, w, h) => KINDS.gradient.compare(ang([[1, 0, 0], [0, 1, 0]], w, h).expected, { image, w: 40, h: 40 }, null, {});
+ok('an angular fill is the conic it draws, its default centre stated or dropped, a stop in degrees or percent; another turn or a stretched one is not it',
+  swept('conic-gradient(from 90deg, rgb(255, 0, 0) 0%, rgb(0, 0, 255) 100%)') && swept('conic-gradient(from 90deg at 50% 50%, rgb(255, 0, 0) 0deg, rgb(0, 0, 255) 360deg)')
+  && !swept('conic-gradient(rgb(255, 0, 0) 0%, rgb(0, 0, 255) 100%)') && !swept('conic-gradient(from 90deg, rgb(255, 0, 0) 0%, rgb(0, 128, 0) 100%)')
+  && ang([[2, 0, 0], [0, 1, 0]]).expected === null && ang([[1, 0, 0], [0, 1, 0]], 80, 40).expected === null, JSON.stringify(ang([[1, 0, 0], [0, 1, 0]])));
+
 // a radial gradient: its ellipse in percentages of the box (values.mjs radialOf) against Chrome's computed radial, the
 // middle left out; a turned one said (2026-11-28)
 // covers probe: background-image

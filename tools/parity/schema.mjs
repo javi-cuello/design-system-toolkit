@@ -23,7 +23,7 @@
  * of 0.4 against 1 and a font size of 13 against 14. A tolerance per kind is
  * what lets a project allow a pixel of box rounding without allowing that.
  */
-import { parseColour, parseShadow, parseGradient, parseRadial } from './values.mjs';
+import { parseColour, parseShadow, parseGradient, parseRadial, splitTop } from './values.mjs';
 
 /* What a kind's `read` returns when its question has nothing to be asked of:
    the differ reports no row (the reason is a row of its own elsewhere). */
@@ -130,8 +130,22 @@ export function stopPositions(stops) {
   }
   return stops.map((s, i) => ({ ...s, position: +at[i].toFixed(4) }));
 }
+/* A conic's start, centre and stops, the centre stated where the browser dropped the default and every stop in percent of
+   the turn (browser-fact:conic-stop-unit-kept). */
+function canonConic(value) {
+  const m = /^conic-gradient\(([\s\S]*)\)$/.exec(value.trim());
+  if (!m) return null;
+  const parts = splitTop(m[1]).map((p) => p.trim()), n = (x) => +(+x).toFixed(2), head = /^(from|at)\s/.test(parts[0]) ? parts.shift() : '';
+  const from = /from (-?[\d.]+)deg/.exec(head), at = /at (.+)$/.exec(head);
+  return [`from ${n(from ? from[1] : 0)}`, `at ${at ? at[1].replace(/[\d.]+/g, n) : '50% 50%'}`, ...parts.map((p) => {
+    const c = p.match(COLOUR_IN);
+    return `${c ? canonColour(c[0]) : ''} ${p.replace(COLOUR_IN, '').trim().replace(/(-?[\d.]+)(deg|%)/g, (_, x, u) => `${n(u === 'deg' ? x / 3.6 : x)}%`)}`;
+  })].join(' | ');
+}
 function canonGradient(value) {
   if (typeof value !== 'string') return String(value);
+  const conic = canonConic(value);
+  if (conic) return conic;
   const g = parseGradient(value);
   if (!g) return value.trim();
   // The angle is stated even where the browser dropped it: `linear-gradient(

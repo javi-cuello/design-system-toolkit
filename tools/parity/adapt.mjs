@@ -37,7 +37,7 @@ import { css, KINDS } from './schema.mjs';
 import { componentOfInstance } from '../component-contract/layers.mjs';
 import { SPEC_KEYS } from './adapt-keys.mjs';
 import { ASKED } from './page-only.mjs';
-import { blendToCss, blendDoubt } from '../component-contract/rules.mjs';
+import { blendToCss, blendDoubt, conicOf } from '../component-contract/rules.mjs';
 
 export { SPEC_KEYS };
 
@@ -618,6 +618,15 @@ export function assertionsFor(at, ctx) {
     const missing = stops.find((s) => s.r.unresolved !== undefined);
     if (missing) return put(kind, prop, missing.r, from);
     const resolved = stops.map((s) => ({ colour: s.r.value, position: s.position }));
+    // an angular one, the conic the writer of the code gives it (rules.mjs conicOf); its sweep is over the layer's unit
+    // square (figma-fact:angular-gradient-sweep) and a conic's rays are geometric, so only a square box draws both alike
+    if (g.type === 'GRADIENT_ANGULAR') {
+      const say = (why) => out.push({ kind: 'unresolved', prop, expected: null, from: `an angular gradient ${why}` });
+      if (!(node.w > 0) || node.w !== node.h) return say('on a box that is not square, where a conic\'s rays fall elsewhere');
+      const hex = (v) => { const c = parseColour(v); return c && c[3] === 1 ? `#${c.slice(0, 3).map((x) => Math.round(x).toString(16).padStart(2, '0')).join('')}` : v; };
+      const c = conicOf({ ...g, stops: g.stops.map((st, i) => ({ ...st, color: hex(stops[i].r.value) })) }, node.w, node.h, 0);
+      return c.value ? add(kind, prop, c.value, from) : say(c.why || c.lack);
+    }
     // a radial one, its ellipse in percentages of the box (values.mjs radialOf); turned off the axes, no CSS radial draws it
     if (g.type === 'GRADIENT_RADIAL') { const r = radialOf(g.transform); return r ? add(kind, prop, { radial: r, stops: resolved }, from) : out.push({ kind: 'unresolved', prop, expected: null, from: 'a radial gradient turned off the box\'s axes, or recorded without its transform: no CSS radial draws a turned ellipse' }); }
     if (Array.isArray(g.transform)) return add(kind, prop, { transform: g.transform, stops: resolved }, from);
@@ -653,12 +662,12 @@ export function assertionsFor(at, ctx) {
     const pictured = (p) => (typeof p === 'string' ? p.startsWith('IMAGE') : !!p && p.type === 'IMAGE');
     const paints = (node.fills || []).filter((p) => !pictured(p)).map(plain);
     if (node.fillStyle && !style) out.push({ kind: 'unresolved', prop: paintProp, expected: null, from: `colour style ${node.fillStyle}` });
-    else if (style && style.paints && style.paints.length === 1 && /^GRADIENT_(LINEAR|RADIAL)$/.test(style.paints[0].type)) gradient(style.paints[0], node.fillStyle);
+    else if (style && style.paints && style.paints.length === 1 && /^GRADIENT_(LINEAR|RADIAL|ANGULAR)$/.test(style.paints[0].type)) gradient(style.paints[0], node.fillStyle);
     else if (paints.length > 1 || (paints.length === 1 && pictured(node.fills[0]))) {
       out.push({ kind: 'unresolved', prop: paintProp, expected: null, from: `a stack of paints CSS has no one property for: ${JSON.stringify(node.fills)}` });
     } else if (paints.length === 1) {
       const p = paints[0];
-      if (p && typeof p === 'object' && /^GRADIENT_(LINEAR|RADIAL)$/.test(p.type)) gradient(p, 'gradient fill');
+      if (p && typeof p === 'object' && /^GRADIENT_(LINEAR|RADIAL|ANGULAR)$/.test(p.type)) gradient(p, 'gradient fill');
       else if (typeof p === 'string') put('colour', paintProp, V.colour(p), p, hint(paintProp, parseColour(p) ? null : p, p));
       else out.push({ kind: 'unresolved', prop: paintProp, expected: null, from: `a ${p && p.type} paint` });
     }
