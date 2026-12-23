@@ -55,6 +55,17 @@ const PADDING = { top: 'padding-block-start', end: 'padding-inline-end', bottom:
 // Figma's words for a text drawn in no case and no decoration (@figma/plugin-typings, TextCase ORIGINAL, TextDecoration
 // NONE): nothing to write, never a value CSS lacks
 const UNCHANGED = ['original', 'none'];
+/* CSS without its comments. */
+export const uncommented = (css) => css.replace(/\/\*[\s\S]*?\*\//g, '');
+/* How a text held by its fields writes each (derive.cjs typeFields): the property; `token`, its value can be words, so its
+   variable is named as { token }; `words`, its plain string is the value itself, not a token's name; `write`, what the
+   value is in CSS where that is no length. */
+const TYPE_FIELDS = {
+  fontSize: { css: 'font-size' },
+  lineHeight: { css: 'line-height', token: true, write: (v) => (v === 0 ? 'normal' : undefined) },
+  fontWeight: { css: 'font-weight', write: (v) => (typeof v === 'number' ? String(v) : undefined) },
+  fontFamily: { css: 'font-family', token: true, words: true, write: (v) => familyToCss(v) },
+};
 const UNSAID = [['font-style', 'normal'], ['letter-spacing', 'normal'], ['text-transform', 'none'], ['font-variant-caps', 'normal']];
 
 // (whole: a design length holds six decimals, so its rem ten; rounded shorter, the sheet said another number than the
@@ -851,18 +862,17 @@ export function declarations(e, { vector = false, root = false, holds = false, r
     // (a field whose value can be words names its variable as { token }, as every writer states it (derive.cjs textBindings,
     // from-code-looks.mjs typeBound), so a family held as a plain string is that family's own name)
     const held = (v) => (v && typeof v === 'object' && typeof v.token === 'string' ? v.token : undefined);
-    if (held(ts.lineHeight) !== undefined) put('line-height', names.token(held(ts.lineHeight)));
-    if (held(ts.fontFamily) !== undefined) put('font-family', names.token(held(ts.fontFamily)));
-    else if (typeof ts.fontFamily === 'string') put('font-family', familyToCss(ts.fontFamily), TEXT_NOTE);
-    for (const [k, p] of [['fontSize', 'font-size'], ['lineHeight', 'line-height'], ['fontWeight', 'font-weight']]) if (ts[k] != null && held(ts[k]) === undefined) put(p, k === 'lineHeight' && ts[k] === 0 ? 'normal' : k === 'fontWeight' && typeof ts[k] === 'number' ? String(ts[k]) : size(ts[k]), typeof ts[k] === 'number' && !(k === 'lineHeight' && ts[k] === 0) ? TEXT_NOTE : undefined);
+    const fields = Object.entries(TYPE_FIELDS), numbers = fields.filter(([, f]) => !f.words);
+    for (const [k, f] of fields) if (f.token && held(ts[k]) !== undefined) put(f.css, names.token(held(ts[k]))); else if (f.words && typeof ts[k] === 'string') put(f.css, f.write(ts[k]), TEXT_NOTE);
+    for (const [k, f] of numbers) if (ts[k] != null && held(ts[k]) === undefined) { const v = f.write && f.write(ts[k]); put(f.css, v ?? size(ts[k]), typeof ts[k] === 'number' && v !== 'normal' ? TEXT_NOTE : undefined); }
     // (a field held in a form none of these reads: said, never dropped)
-    for (const k of ['fontSize', 'lineHeight', 'fontWeight', 'fontFamily']) if (ts[k] != null && (held(ts[k]) !== undefined ? k === 'fontSize' || k === 'fontWeight' : typeof ts[k] !== 'string' && (k === 'fontFamily' || typeof ts[k] !== 'number'))) unread.push(`typography.${k} (${held(ts[k]) ?? JSON.stringify(ts[k])}: in no form a text's ${k} is read in)`);
+    for (const [k, f] of fields) if (ts[k] != null && (held(ts[k]) !== undefined ? !f.token : typeof ts[k] !== 'string' && (f.words || typeof ts[k] !== 'number'))) unread.push(`typography.${k} (${held(ts[k]) ?? JSON.stringify(ts[k])}: in no form a text's ${k} is read in)`);
     const axes = Object.entries(ts.variationSettings || {});
     for (const [a, v] of axes) if (typeof v !== 'number') lack(`typography.variationSettings.${a}`, 'no number recorded');
     if (axes.some(([, v]) => typeof v === 'number')) put('font-variation-settings', axes.filter(([, v]) => typeof v === 'number').map(([a, v]) => `"${a}" ${v}`).join(', '));
     if (ts.italic === true) put('font-style', 'italic');
     // (a style name's token holds a name no CSS property takes: its weight and slant are their own fields, and it is said)
-    for (const k of Object.keys(ts)) if (!['fontSize', 'lineHeight', 'fontWeight', 'fontFamily', 'variationSettings'].includes(k) && !(k === 'italic' && ts[k] === true)) unread.push(`typography.${k} (${held(ts[k]) ?? (typeof ts[k] === 'string' ? ts[k] : JSON.stringify(ts[k]))}: not written from a text held by its fields)`);
+    for (const k of Object.keys(ts)) if (!Object.hasOwn(TYPE_FIELDS, k) && k !== 'variationSettings' && !(k === 'italic' && ts[k] === true)) unread.push(`typography.${k} (${held(ts[k]) ?? (typeof ts[k] === 'string' ? ts[k] : JSON.stringify(ts[k]))}: not written from a text held by its fields)`);
   }
   else if (typeof ts === 'string') for (const [p, v] of names.textStyle(ts)) put(p, v);
   // spacing, case and decoration no style gives (derive.cjs says them only then)

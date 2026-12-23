@@ -1,0 +1,28 @@
+{
+"source": "plugins/design-system-snapshot/code.js at each release: the keys it began to write there; read by derive.cjs, held to the walk's code by test-contract.mjs",
+"facts": {
+"0.150.0": ["unread"],
+"0.148.0": ["variationSettings"],
+"0.146.0": ["bindings fontStyle", "hiddenFills", "scrollBehavior", "source"],
+"0.145.0": ["blendMode NORMAL", "counterAxisAlignContent", "fontWeight", "gridAutoTracks", "gridItemsPositioning", "hyperlink", "layoutGrids", "leadingTrim", "maskType", "noiseSize", "numberOfFixedChildren", "openTypeFeatures", "overflowDirection", "reactions", "scaleMode", "secondaryColor", "strokeMiterLimit", "strokeStyle", "styledTextSegments", "targetAspectRatio", "variableWidthStrokeProperties"],
+"0.144.0": ["strokeJoin"],
+"0.138.0": ["listType"],
+"0.136.0": ["glyphAtDefault"],
+"0.135.0": ["id", "modeIds", "scaleFactor", "showShadowBehindNode", "swaps"],
+"0.134.0": ["glyph", "glyphCollection"],
+"0.132.0": ["cell", "grid"],
+"0.131.0": ["fillRanges"],
+"0.124.0": ["foreign"],
+"0.114.0": ["hangingList", "hangingPunctuation", "paragraphIndent", "textDecorationColor", "textDecorationOffset", "textDecorationSkipInk", "textDecorationStyle", "textDecorationThickness", "textWrapStyle"],
+"0.107.0": ["vertexRadii"],
+"0.100.6": ["bound blur"],
+"0.96.0": ["collections"],
+"0.94.0": ["effectLayers"],
+"0.93.0": ["exposed"],
+"0.86.0": ["paths"],
+"0.83.0": ["index"],
+"0.82.0": ["fontFamily", "fontSize", "fontStyle"],
+"0.75.0": ["modes"],
+"0.70.0": ["flip"]
+}
+}

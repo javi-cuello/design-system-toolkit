@@ -16,6 +16,9 @@ export function variantDefaults(contract) {
   return Object.fromEntries(Object.entries((contract && contract.props) || {}).filter(([, p]) => 'default' in p && p.type !== 'string').map(([k, p]) => [k, p.default]));
 }
 
+/* The part of a name before its last segment, its slash kept (`a/b/` of `a/b/c`; none of a name of one). */
+export const groupOf = (name) => name.slice(0, name.lastIndexOf('/') + 1);
+
 /* Every layer of a contract by id: its base's, and those each variant adds (a later add over an earlier). */
 export const everyLayer = (c) => ({ ...(c.anatomy || {}), ...Object.assign({}, ...(c.variants || []).map((v) => v.add || {})) });
 

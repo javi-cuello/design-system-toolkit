@@ -37,14 +37,14 @@ const saidOf = (S) => {
 };
 const j = (x) => JSON.stringify(x);
 // a combination drawn from its layers: one module, the editor's page reads it too
-const { variantDefaults, cutsWords, apply, expand, partName, camel, kebab, propIds, valueIds, bareProp, keyMatches, placedGlyphIn, defaultGlyphIn, keyIndex } = require('./layers.mjs');
+const { variantDefaults, cutsWords, apply, expand, partName, camel, kebab, propIds, valueIds, bareProp, keyMatches, placedGlyphIn, defaultGlyphIn, keyIndex, groupOf } = require('./layers.mjs');
 
 /* A variant's name as prop values: "Size=Large, Left icon=True". */
 const { variantValues: valuesOf } = require('../shared/names.js');
 
 const KIND = { TEXT: 'text', INSTANCE: 'instance', SLOT: 'slot', FRAME: 'container', GROUP: 'container', COMPONENT: 'container', COMPONENT_SET: 'container', SECTION: 'container' };
 // alignment and sizing words, from the one table every direction reads
-const { alignFromFigma, sizeFromFigma, typeFromFigma, faceWeight, spacingFromFigma, belowZero, cornersDrawn, CLEARED, UNCLIPPED, sameAsRead } = require('./rules.mjs');
+const { alignFromFigma, sizeFromFigma, typeFromFigma, faceWeight, spacingFromFigma, belowZero, cornersDrawn, CLEARED, UNCLIPPED, sameAsRead, unnamed: isUnnamed } = require('./rules.mjs');
 // a long-running process (the snapshot router) reads this file fresh and keeps the rules.mjs it first loaded, which
 // clearing require.cache never reloads: one without these helpers derives as before them, never a throw (store.cjs
 // deletes a contract whose derive threw)
@@ -93,18 +93,23 @@ function textFace(n, e) {
    so no reader takes a family for a variable or a variable for a family; one whose value is a number names it plainly. A
    style name's token is its own field beside the weight and slant that name resolves to. A text of several faces holds no
    one object, so its bound face is said unread (flatten). */
-const FACE = ['fontFamily', 'fontSize', 'fontWeight', 'fontStyle', 'lineHeight'], SPACING = ['letterSpacing', 'paragraphSpacing', 'paragraphIndent'], WORDED = new Set(['fontFamily', 'fontStyle', 'lineHeight']);
+// every field of a text Figma binds: https://developers.figma.com/docs/plugins/api/VariableBindableTextField
+const BINDS = ['fontFamily', 'fontSize', 'fontStyle', 'fontWeight', 'letterSpacing', 'lineHeight', 'paragraphSpacing', 'paragraphIndent'];
+// (the face's are the ones faceOf reads, the others the part's own)
+const FACE = Object.keys(faceOf({})).filter((k) => BINDS.includes(k)), SPACING = BINDS.filter((k) => !FACE.includes(k)), NUMBERS = ['fontSize', 'fontWeight'];
 function textBindings(n, e, b) {
   for (const k of SPACING) if (b[k]) e[k] = b[k];
   if (n.textStyle !== 'literal' || !FACE.some((k) => b[k])) return;
   e.typography = typeFields(n, b);
 }
-function typeFields(n, b = {}) {
+function faceOf(n) {
   const { weight, slant } = typeof n.fontStyle === 'string' ? faceWeight(n.fontStyle) : {}, lh = n.lineHeight == null ? undefined : String(n.lineHeight);
   const axes = axesBeside(n);
   // (a face whose name gives no weight, `Condensed`, weighs what Figma says beside its axes)
-  const own = { fontFamily: n.fontFamily, fontSize: n.fontSize, fontWeight: weight === undefined && axes ? n.fontWeight : weight, italic: slant ? true : undefined, fontStyle: undefined, lineHeight: lh === 'auto' ? 0 : lh === undefined || lh.endsWith('%') ? lh : +lh, variationSettings: axes || undefined };
-  return Object.fromEntries(Object.entries(own).map(([k, v]) => [k, b[k] ? (WORDED.has(k) ? { token: b[k] } : b[k]) : v]).filter(([, v]) => v !== undefined));
+  return { fontFamily: n.fontFamily, fontSize: n.fontSize, fontWeight: weight === undefined && axes ? n.fontWeight : weight, italic: slant ? true : undefined, fontStyle: undefined, lineHeight: lh === 'auto' ? 0 : lh === undefined || lh.endsWith('%') ? lh : +lh, variationSettings: axes || undefined };
+}
+function typeFields(n, b = {}) {
+  return Object.fromEntries(Object.entries(faceOf(n)).map(([k, v]) => [k, b[k] ? (NUMBERS.includes(k) ? b[k] : { token: b[k] }) : v]).filter(([, v]) => v !== undefined));
 }
 /* A text's font axes (the walk's variationSettings) that its family, weight and slant do not say already, null where they
    say them all: the weight they give, and upright and a normal width, which CSS sets an axis to where nothing is written
@@ -167,6 +172,14 @@ function gridOf({ gridAutoTracks, gridItemsPositioning, ...rest }) {
    changes along the words is cut into it (never colorRanges beside it, which a text differing in its fills alone keeps).
    What a style gives is the style's, as on a whole text. A part whose size or face the walk does not give in full reads
    `literal`, a gap where its part is known (flatten). */
+const written = (v) => v || undefined, wordBut = (none) => (v) => (v && v !== none ? v.toLowerCase() : undefined);
+// (each field a part states itself where no style gives it, and how: a word only where it is not Figma's own default;
+// `block`, one only a block of text takes: in CSS an inline box has no indent or wrap)
+const RUN_OWN = {
+  letterSpacing: { read: (v, size) => (VALUES ? spacingFromFigma(v, size) : undefined) },
+  paragraphSpacing: { read: written, block: true }, paragraphIndent: { read: written, block: true }, listSpacing: { read: written, block: true },
+  textCase: { read: wordBut('ORIGINAL') }, textDecoration: { read: wordBut('NONE') }, textWrapStyle: { read: wordBut('AUTO'), block: true },
+};
 function textRuns(n) {
   const segs = Array.isArray(n.styledTextSegments) ? n.styledTextSegments : [], fills = Array.isArray(n.fillRanges) ? n.fillRanges : [];
   if (!segs.length) return null;
@@ -177,17 +190,12 @@ function textRuns(n) {
     if (!s) return;
     const run = { start, end: cuts[i + 1] }, whole = { ...n, ...s };
     const styled = whole.textStyle && whole.textStyle !== 'literal' && whole.textStyle !== 'mixed';
-    if (['textStyle', 'fontSize', 'fontFamily', 'fontStyle', 'fontWeight', 'lineHeight', 'variationSettings'].some((k) => s[k] !== undefined)) {
+    if (['textStyle', ...FACE, 'variationSettings'].some((k) => s[k] !== undefined)) {
       const value = styled ? whole.textStyle : VALUES && typeOf(whole);
       run.typography = value || 'literal';
     }
     if (!styled) {
-      const ls = VALUES ? spacingFromFigma(s.letterSpacing, whole.fontSize) : undefined;
-      if (ls !== undefined) run.letterSpacing = ls;
-      for (const k of ['paragraphSpacing', 'paragraphIndent', 'listSpacing']) if (s[k]) run[k] = s[k];
-      if (s.textCase && s.textCase !== 'ORIGINAL') run.textCase = s.textCase.toLowerCase();
-      if (s.textDecoration && s.textDecoration !== 'NONE') run.textDecoration = s.textDecoration.toLowerCase();
-      if (s.textWrapStyle && s.textWrapStyle !== 'AUTO') run.textWrapStyle = s.textWrapStyle.toLowerCase();
+      for (const [k, { read }] of Object.entries(RUN_OWN)) { const v = read(s[k], whole.fontSize); if (v !== undefined) run[k] = v; }
     }
     if (s.openTypeFeatures && Object.keys(s.openTypeFeatures).length) run.openTypeFeatures = s.openTypeFeatures;
     if (s.hyperlink) run.hyperlink = s.hyperlink;
@@ -1431,7 +1439,7 @@ const OWN = ['layout', 'padding', 'radius', 'background', 'fillStyle', 'border',
    binds (`bound`, by the field's own name: a shadow's colour, offsets, blur and spread, a blur's radius) is that
    variable's name, as any bound number is; the others their values. One whose variable Figma did not answer for is
    walked by its id, no name: the value it draws is kept, and the id is a gap (unnamedBound). */
-const unnamed = (v) => v.collection == null && /^VariableID:/.test(v.name);
+const unnamed = (v) => v.collection == null && isUnnamed(v.name);
 const unnamedBound = (layers) => (layers || []).flatMap((l) => Object.entries(l.bound || {}).filter(([, v]) => unnamed(v)).map(([f, v]) => `${f} (${v.name})`));
 function effectOf(l) {
   const { bound, ...rest } = l;
@@ -1583,9 +1591,6 @@ const blends = (v) => v != null && v !== CLEARED;
 // a radius that rounds a corner (0, or four zeros, rounds none)
 const cornered = (v) => v != null && v !== 0 && !(Array.isArray(v) && v.every((x) => x === 0));
 // a paint a part draws (a cleared one, none, draws nothing)
-// A locked proportion, the guides or the scrolling direction the component's part has and this layer has not: the walk
-// records each wherever a layer has it, so the instance cleared it, said none; unsaid, it would be the component's.
-const DATED = ['targetAspectRatio', 'layoutGrids', 'overflowDirection', 'reactions', 'hiddenFills'];
 const sayUnset = (e, x, walk, id) => { for (const f of DATED) if (x[f] !== undefined && x[f] !== CLEARED && says(walk, id, e, x, f)) e[f] = CLEARED; };
 /* Whether a field a placed layer does not state is a statement, the instance's own clearing: the one place an absence is
    judged. It is one only where the walk that took the layer records the field (FACTS dates each key by release) and Figma
@@ -1667,15 +1672,14 @@ const FIELD_OF = {
 };
 // the fields the part keeps as its component places it, across a swap too (M[sid], placedAs), so none is dropped: its box
 // and its place in the row
-const PLACES = 'width height x y relativeTransform rotation constraints constrainProportions layoutAlign layoutGrow layoutPositioning primaryAxisSizingMode counterAxisSizingMode';
-// and those no box's styling is: names and what an editor sees, what a text says and how (the swapped-in component's own
-// text), what a shape is, its behaviour, and `boundVariables`, which Figma lists beside each field it binds
-const UNSTYLED = `name parent pluginData locked lockMode visible expanded autoRename type description guides exportSettings boundVariables componentProperties componentPropertyDefinitions componentPropertyReferences
+// (its first line), and those no box's styling is: names and what an editor sees, what a text says and how (the
+// swapped-in component's own text), what a shape is, its behaviour, and `boundVariables`, which Figma lists beside each field it binds
+const NO_FIELD = new Set(`width height x y relativeTransform rotation constraints constrainProportions layoutAlign layoutGrow layoutPositioning primaryAxisSizingMode counterAxisSizingMode
+  name parent pluginData locked lockMode visible expanded autoRename type description guides exportSettings boundVariables componentProperties componentPropertyDefinitions componentPropertyReferences
   characters text openTypeFeatures styledTextSegments fontName fontSize lineHeight leadingTrim paragraphIndent paragraphSpacing textWrapStyle listSpacing hangingPunctuation hangingList letterSpacing textAlignHorizontal textAlignVertical textCase textDecoration textDecorationSkipInk textAutoResize textTruncation maxLines textStyleId hyperlink
   vectorNetwork arcData innerRadius pointCount booleanOperation handleMirroring isMask maskType shapeType
   overlayPositionType overlayBackgroundInteraction overlayBackground flowStartingPoints prototypeStartNode prototypeBackgrounds animationStyles animations manualKeyframeTracks
-  connectorStart connectorEnd connectorLineType connectorStartStrokeCap connectorEndStrokeCap codeLanguage code widgetSyncedState mediaData embedData linkUnfurlData authorVisible authorName textBackground`;
-const NO_FIELD = new Set(`${PLACES} ${UNSTYLED}`.split(/\s+/));
+  connectorStart connectorEnd connectorLineType connectorStartStrokeCap connectorEndStrokeCap codeLanguage code widgetSyncedState mediaData embedData linkUnfurlData authorVisible authorName textBackground`.split(/\s+/));
 /* The contract fields a list of overridden Figma fields sets. One neither table knows (Figma adds them) is said by its
    own name, never passed over (§D 15); the plugin typings' NodeChangeProperty is held to both (test-contract.mjs). */
 const fieldsOf = (figma) => (Object.hasOwn(FIELD_OF, figma) ? FIELD_OF[figma] : NO_FIELD.has(figma) ? [] : [figma]);
@@ -2052,14 +2056,14 @@ function ownInsides(anatomy, mains, { partial = false, whole = new Set(), colour
       // names no sibling alike that is missing here: of two layers of one name an instance hides one, the other is walked
       // under the first's address
       const said = new Map(inner.map((k) => k.slice(id.length + 1)).map((r) => [r, recorded(r)]).filter(([, mk]) => mk && M[mk]));
-      const taken = new Set(said.values()), up = (k) => k.slice(0, k.lastIndexOf('/') + 1), called = (k) => (M[k].name ? camel(M[k].name) : k.slice(k.lastIndexOf('/') + 1).replace(/_\d+$/, ''));
+      const taken = new Set(said.values()), called = (k) => (M[k].name ? camel(M[k].name) : k.slice(k.lastIndexOf('/') + 1).replace(/_\d+$/, ''));
       const drawn = new Set(Object.values(match));
       for (const k of inner) {
         const r = k.slice(id.length + 1), mk = match[r];
         if (said.has(r)) { match[r] = said.get(r); continue; }
         if (!mk) continue;
         if (byPlace.has(r)) { delete match[r]; gap(`${id}/${r}`, 'placed-layer-unmatched', 'a layer renamed in the instance, matched to its component\'s part by place alone: the walk records no id (0.135.0 on) that says which part it is'); continue; }
-        if (taken.has(mk) || Object.keys(M).some((o) => o !== mk && o !== 'root' && up(o) === up(mk) && !drawn.has(o) && called(o) === called(mk))) { delete match[r]; gap(`${id}/${r}`, 'placed-layer-unmatched', 'one of two layers its component names alike, the other not drawn here: the walk records no id (0.135.0 on) that says which of them it is'); }
+        if (taken.has(mk) || Object.keys(M).some((o) => o !== mk && o !== 'root' && groupOf(o) === groupOf(mk) && !drawn.has(o) && called(o) === called(mk))) { delete match[r]; gap(`${id}/${r}`, 'placed-layer-unmatched', 'one of two layers its component names alike, the other not drawn here: the walk records no id (0.135.0 on) that says which of them it is'); }
       }
     }
     // what the component says over a part this instance swaps (`over`) is carried to the target by whoever reads the
@@ -2697,32 +2701,12 @@ function deriveWith(...args) {
    never holds (outline, exports, place, variables) is not named. A key
    the walk gains is held here by test-contract.mjs, which reads the walk's code (spec-keys.mjs walkKeys); a value it gains
    under a key it had, the walk's keys do not show: blendMode's NORMAL, written with its value. */
-const FACTS = {
-  '0.150.0': ['unread'],
-  '0.148.0': ['variationSettings'],
-  '0.146.0': ['bindings fontStyle', 'hiddenFills', 'scrollBehavior', 'source'],
-  '0.145.0': ['blendMode NORMAL', 'counterAxisAlignContent', 'fontWeight', 'gridAutoTracks', 'gridItemsPositioning', 'hyperlink', 'layoutGrids', 'leadingTrim', 'maskType', 'noiseSize', 'numberOfFixedChildren', 'openTypeFeatures', 'overflowDirection', 'reactions', 'scaleMode', 'secondaryColor', 'strokeMiterLimit', 'strokeStyle', 'styledTextSegments', 'targetAspectRatio', 'variableWidthStrokeProperties'],
-  '0.144.0': ['strokeJoin'],
-  '0.138.0': ['listType'],
-  '0.136.0': ['glyphAtDefault'],
-  '0.135.0': ['id', 'modeIds', 'scaleFactor', 'showShadowBehindNode', 'swaps'],
-  '0.134.0': ['glyph', 'glyphCollection'],
-  '0.132.0': ['cell', 'grid'],
-  '0.131.0': ['fillRanges'],
-  '0.124.0': ['foreign'],
-  '0.114.0': ['hangingList', 'hangingPunctuation', 'paragraphIndent', 'textDecorationColor', 'textDecorationOffset', 'textDecorationSkipInk', 'textDecorationStyle', 'textDecorationThickness', 'textWrapStyle'],
-  '0.107.0': ['vertexRadii'],
-  '0.100.6': ['bound blur'],
-  '0.96.0': ['collections'],
-  '0.94.0': ['effectLayers'],
-  '0.93.0': ['exposed'],
-  '0.86.0': ['paths'],
-  '0.83.0': ['index'],
-  '0.82.0': ['fontFamily', 'fontSize', 'fontStyle'],
-  '0.75.0': ['modes'],
-  '0.70.0': ['flip'],
-};
+const FACTS = require('./walk-releases.json').facts;
 const SINCE = new Map(Object.entries(FACTS).flatMap(([r, keys]) => keys.map((k) => [k, r])));
+// A locked proportion, the guides or the scrolling direction the component's part has and this layer has not: the walk
+// records each wherever a layer has it, so the instance cleared it, said none; unsaid, it would be the component's.
+// (so: what Figma and the contract call by one name, and a release began recording; and a hidden fill, the contract's own)
+const DATED = [...Object.keys(FIELD_OF).filter((k) => FIELD_OF[k].includes(k) && SINCE.has(k)), 'hiddenFills'];
 // whether a walk of this release writes the key: any does one FACTS does not date; `null`, a snapshot that states no
 // release, is known to write none of the dated; undefined, a caller that gives none, is told nothing and asks nothing
 const records = (release, key) => release === undefined || !SINCE.has(key) || (release !== null && !versionLess(release, SINCE.get(key)));
@@ -3106,4 +3090,4 @@ function wholeIn(all, mains, { reading = false } = {}) {
   return out;
 }
 
-module.exports = { partsById, layersByPlace, GROUPED, groupWords, groupConstraints, fieldsOf, sameParts, writtenOf, dims, cornered, derive, expand, selfCheck, flipPoint, SHAPE, variantDefaults, bridge, fold, mainsFrom, keyIndex, atProps, propsAt, glyphColour, glyphCollections, ownGlyphOf, placedGlyphs, ownStyling, OWN, normalForm, cornerless, byComponentName, ownGlyph, ownInsides, asPlaced, placedMatch, placedAs, wholeHosts, wholeIn, textGrows, overlaps, drawnChildren, FACTS };
+module.exports = { RUN_OWN, partsById, layersByPlace, GROUPED, groupWords, groupConstraints, fieldsOf, sameParts, writtenOf, dims, cornered, derive, expand, selfCheck, flipPoint, SHAPE, variantDefaults, bridge, fold, mainsFrom, keyIndex, atProps, propsAt, glyphColour, glyphCollections, ownGlyphOf, placedGlyphs, ownStyling, OWN, normalForm, cornerless, byComponentName, ownGlyph, ownInsides, asPlaced, placedMatch, placedAs, wholeHosts, wholeIn, textGrows, overlaps, drawnChildren, FACTS };

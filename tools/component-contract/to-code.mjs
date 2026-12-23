@@ -41,7 +41,7 @@ import { officials, homeIn } from './official.mjs';
 import { expand, drawLayers, stacked, variantDefaults, kebab, camel, placedOf as heldBy, contractLibrary, openForeign, foreignOpened, swapsOf, placedGlyphIn, defaultGlyphIn } from './layers.mjs';
 import { declarations, holds, rem, NOTE, MADE, borderBox, fractional, outlineOf, strokeWidths, strokeChannel, isColumn, isRow, isReversed, leavesFlow } from './css.mjs';
 import { blendToCss, CENTRE_SHIFT, INLINE_SIGNS, vectorAsSvg, belowZero, splitsParagraphs, heldOpacity, heldGlyph, bareGlyph, glyphOnly, rawColour, siblingOrder, liftsAlone, clipsOverflow, spillingParts, CLEARED, UNCLIPPED, hookName, sameDecl, maskCuts } from './rules.mjs';
-const { atProps, propsAt, asPlaced, placedMatch, placedAs, ownGlyphOf, OWN } = createRequire(import.meta.url)('./derive.cjs');
+const { atProps, propsAt, asPlaced, placedMatch, placedAs, ownGlyphOf, OWN, RUN_OWN } = createRequire(import.meta.url)('./derive.cjs');
 const { folderOf } = createRequire(import.meta.url)('../snapshot/store.cjs');
 import { cssName, tokenProperty } from '../tokens/names.mjs';
 import { attrWords, propAttr, IDENT } from '../shared/prop-attr.mjs';
@@ -547,9 +547,9 @@ const RUNS = new WeakMap();
 // a text's recorded parts: those that differ in more than their fills (derive's styledTextSegments), else its colour runs
 const runsOf = (e) => [e.styledTextSegments, e.colorRanges].find((r) => Array.isArray(r) && r.length > 1) || [];
 // what a span takes, each inherited from the text where the part does not differ
-const RUN_TEXT = ['typography', 'letterSpacing', 'textCase', 'textDecoration', 'openTypeFeatures', 'color'];
+const RUN_TEXT = ['typography', ...Object.keys(RUN_OWN).filter((f) => !RUN_OWN[f].block), 'openTypeFeatures', 'color'];
 // what only a block of text takes (CSS Text: an inline box has no indent or wrap), so no span in one can hold it
-const RUN_BLOCK = ['paragraphSpacing', 'paragraphIndent', 'listSpacing', 'textWrapStyle'];
+const RUN_BLOCK = Object.keys(RUN_OWN).filter((f) => RUN_OWN[f].block);
 export function runCuts(c, id, t = HOUSE) {
   const memo = RUNS.get(c) || new Map(), k = JSON.stringify([id, pseudoClasses(t)]); RUNS.set(c, memo);
   if (memo.has(k)) return memo.get(k);
@@ -1771,6 +1771,8 @@ export const turnBoxed = (e, up) => quarter(e.rotation) && (placedPart(e) ? plac
 const GROWS = ['stretch', 'scale'];
 export const placedTurn = (e) => quarter(e.rotation) && placedPart(e) && !!e.absolute && !!e.constraints && typeof e.width === 'number' && typeof e.height === 'number'
   && [e.constraints.horizontal, e.constraints.vertical].some((k) => GROWS.includes(k));
+// a size's field on the other axis (`minWidth`, `minHeight`), any other field as it is
+const acrossOf = (k) => k.replace(/^(width|height)$|(?<=^(?:min|max))(Width|Height)$/, (w) => ({ width: 'height', height: 'width', Width: 'Height', Height: 'Width' })[w]);
 /* The box Figma measures for a part turned a quarter, as its wrapper is placed: the walk records its point as the turned
    box's corner (the snapshot's visual box) and derive its far edges by its own sizes (derive.cjs place: the parent's
    size less the point less its own width or height), so on the parent's axes its width is its own height and its far
@@ -1780,7 +1782,7 @@ export const turnedBox = (e) => {
   if (typeof at.end === 'number') at.end = +(at.end + d).toFixed(6);
   if (typeof at.bottom === 'number') at.bottom = +(at.bottom - d).toFixed(6);
   // (its own minimum and maximum too, on the swapped axis, as the flow's wrapper takes them)
-  const bounds = Object.fromEntries([['minWidth', e.minHeight], ['maxWidth', e.maxHeight], ['minHeight', e.minWidth], ['maxHeight', e.maxWidth]].filter(([, v]) => v !== undefined));
+  const bounds = Object.fromEntries(Object.keys(e).filter((k) => /^(min|max)/.test(k) && acrossOf(k) !== k && e[k] !== undefined).map((k) => [acrossOf(k), e[k]]));
   return { position: 'absolute', absolute: at, constraints: e.constraints, width: e.height, height: e.width, ...bounds };
 };
 /* The contract cut to what decides placedTurn for part `id`: it and the boxes above it, and of each variant what it adds,
@@ -2527,7 +2529,7 @@ export function drawn(c, when, mains = NO_MAINS, t = HOUSE, known = {}) {
         const ctx = { root: false, holds: false, row: !isColumn((parent.layout || {}).direction), reversed: isReversed((parent.layout || {}).direction), wrap: !!parent.layout.wrap, flow: !!parent.layout.direction, grid: parent.layout.direction === 'grid', anchors: false, box: null, pull, inset, words: null, up: parent, above: boxesOver(a, parent) };
         // (its own minimum and maximum too, on the swapped axis: its own width's are the wrapper's height's; said there, so
         // the zero minimum a fill takes is not written over them)
-        const swapped = Object.fromEntries([['width', e.height], ['height', e.width], ['minWidth', e.minHeight], ['maxWidth', e.maxHeight], ['minHeight', e.minWidth], ['maxHeight', e.maxWidth], ['cell', e.cell], ['flexShrink', e.flexShrink]].filter(([, v]) => v !== undefined));
+        const swapped = Object.fromEntries(Object.entries(e).filter(([k, v]) => v !== undefined && (acrossOf(k) !== k || k === 'cell' || k === 'flexShrink')).map(([k, v]) => [acrossOf(k), v]));
         const { decls: flow, unread: unsaid } = declarations(swapped, ctx, namesFor(t));
         // (what the wrapper cannot say of the swapped sizes is the part's own, on its other axis: its cap down is its width's)
         out[id].unread.push(...unsaid.filter((f) => f.startsWith('maxHeight (')).map((f) => f.replace('maxHeight', 'maxWidth')));

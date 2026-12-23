@@ -25,6 +25,7 @@ import { codeFigma, axisValueOf, axisDefault, mappingArgs, carries } from './fro
 import { combinations, toCss, namer, drawn, entryOf, sampleSelector, HOUSE, BASE as BASE_CSS } from './to-code.mjs';
 import { createRequire } from 'node:module';
 import { expand, variantDefaults, foreignOpened, openForeign } from './layers.mjs';
+import { uncommented } from './css.mjs';
 import { cssName } from '../tokens/names.mjs';
 import { findChrome, launch, newPage, attach, navigate, forceState } from '../shared/cdp.mjs';
 
@@ -1508,18 +1509,17 @@ ok('and to-code styles that input and its placeholder by the same selectors: the
 { const entry = (x = {}, more = {}) => PROJECTS.recordSettings({ ...structuredClone(evil), component: 'Notes', ...more }, { ...HOUSE, textEntry: { placeholder: 'Placeholder', value: 'Value' }, ...x });
   const area = entry({ elements: { Notes: 'textarea' } }), line = entry({ elements: { Notes: 'input' } }), unsaid = entry();
   const react = (c) => toReact(c, 'notes', { naming: CLASS, library: {} }), wc = (c) => toElement(c, 'notes', { naming: ELEMENT, library: {} }), php = (c) => toSnippet(c, 'notes', { naming: ELEMENT, library: {} });
-  const code = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '');
   ok('a text entry the settings say is a textarea is one, in the box the design draws, with the rest of the props; the root stays a box',
-    /ComponentPropsWithRef<"textarea">/.test(react(area)) && /<div className=\{cx\("ds-notes"/.test(react(area)) && /<textarea \{\.\.\.rest\} className="ds-notes__input" placeholder=\{placeholder\}[^>]*><\/textarea>/.test(react(area)) && !/<input/.test(code(react(area))), react(area));
+    /ComponentPropsWithRef<"textarea">/.test(react(area)) && /<div className=\{cx\("ds-notes"/.test(react(area)) && /<textarea \{\.\.\.rest\} className="ds-notes__input" placeholder=\{placeholder\}[^>]*><\/textarea>/.test(react(area)) && !/<input/.test(uncommented(react(area))), react(area));
   ok('…as a web component, its value its text there too', /h\("textarea", \{ \.\.\.rest,[^\n]* value: null[^\n]*\},\s*rest\.value\)/.test(wc(area)) && !/h\("input"/.test(wc(area)), wc(area));
-  ok('…and as a snippet, its value its text, as a textarea has no value attribute', /<textarea data-part="input"[^\n]*<\?= \$restAttrs \?>><\?= esc\(\$value\) \?><\/textarea>/.test(code(php(area))) && !/ value="/.test(php(area)), php(area));
-  ok('one the settings say is an input is that input in its box, the root never one', code(react(line)) === code(react(unsaid)) && code(wc(line)) === code(wc(unsaid)) && /<div className=\{cx\("ds-notes"/.test(react(line)), react(line));
+  ok('…and as a snippet, its value its text, as a textarea has no value attribute', /<textarea data-part="input"[^\n]*<\?= \$restAttrs \?>><\?= esc\(\$value\) \?><\/textarea>/.test(uncommented(php(area))) && !/ value="/.test(php(area)), php(area));
+  ok('one the settings say is an input is that input in its box, the root never one', uncommented(react(line)) === uncommented(react(unsaid)) && uncommented(wc(line)) === uncommented(wc(unsaid)) && /<div className=\{cx\("ds-notes"/.test(react(line)), react(line));
   const rules = (c) => toCss(c, 'notes', { naming: ELEMENT }).replace(/\/\*[\s\S]*?\*\//g, '');
   ok('and the sheet reaches either by the same hooks', rules(area) === rules(unsaid) && rules(line) === rules(unsaid) && /data-part="?input"?\]::placeholder/.test(rules(area)), rules(area));
   ok('what no source states of it is said: its element where the settings say none, its type and its label', /components\.elements does not say whether it is an input or a textarea; its type [^\n]* and its label are stated by no source/.test(react(unsaid)) && /components\.elements says a <textarea>; its label is stated by no source/.test(react(area)), react(unsaid));
   // (one layer holding either text, by a state: no layer is stated to be the entry)
   const shared = (x) => entry(x, { props: { ...evil.props, placeholder: { ...evil.props.placeholder, sets: ['field/placeholder', 'note'] }, value: { ...evil.props.value, sets: ['field/placeholder', 'note'] } } });
-  ok('a text entry the settings name that the design draws otherwise is drawn as its texts, and said', !/<input/.test(code(react(shared()))) && /variants\.textEntry names Placeholder and Value, and the design draws them otherwise than as two texts one boolean swaps/.test(react(shared())), react(shared()));
+  ok('a text entry the settings name that the design draws otherwise is drawn as its texts, and said', !/<input/.test(uncommented(react(shared()))) && /variants\.textEntry names Placeholder and Value, and the design draws them otherwise than as two texts one boolean swaps/.test(react(shared())), react(shared()));
   ok('…and where the settings say an input or a textarea of it, what becomes of its texts there is said as it is', /which layer the entry is: the settings name an <input>, which shows nothing inside it, so its texts are not drawn/.test(react(shared({ elements: { Notes: 'input' } }))) && /which layer the entry is: the settings name a <textarea>, and what the design draws is put inside it/.test(react(shared({ elements: { Notes: 'textarea' } }))));
   const { value: _, filled: __, ...others } = evil.props, alone = (x) => react(entry(x, { props: others, variants: [] }));
   ok('one drawn with its Placeholder and no Value is said by the element the settings say', /no Value text: its <textarea>, and its text the textarea's ::placeholder/.test(alone({ elements: { Notes: 'textarea' } })) && /no Value text: its <input>[^\n]*; drawn as its texts/.test(alone()));

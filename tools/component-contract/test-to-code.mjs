@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { BASE, sheetAndGaps, paintReach, entrySample, heldOf, toCss, tokenNames, rulesOf, rulesAt, combinations, selfCheck, namer, condition, controlOf, buttonByName, unsaidSettings, HOUSE, nestedSelector, copySelector, copyPlace, drawn, paintsAny, partsOf, childrenOf, markupOrder, pointerModesOf, pointerNamesOf, figmaNameProperty, figmaModesProperty, entryOf, entryProps, selectorOf } from './to-code.mjs';
-import { declarations, outlineOf, borderBox } from './css.mjs';
+import { declarations, outlineOf, borderBox, uncommented } from './css.mjs';
 import { expand, openForeign } from './layers.mjs';
 import { toElement } from './to-markup.mjs';
 import { ELEMENT } from './site.mjs';
@@ -4106,12 +4106,11 @@ for (const [id, mode, css] of [
 // a variant whose own value is a gap leaves the defaults' standing, as an override on a placed instance does, never unset;
 // what CSS cannot say of an override on a placed instance, or on a part inside one, is said
 { const { sheetAndGaps } = await import('./to-code.mjs');
-  const bare = (css) => css.replace(/\/\*[\s\S]*?\*\//g, '');
   const own = (over) => sheetAndGaps({ contract: 1, component: 'Pin', folder: 'pin', props: { on: { type: 'boolean', default: false, figma: 'On' }, big: { type: 'boolean', default: false, figma: 'Big' } }, anatomy: { root: { kind: 'container', width: 40, height: 40, background: 'C/soft', radius: 4 } },
     variants: [{ when: { big: true }, set: { 'root.background': 'C/line' } }, { when: { on: true }, set: over }] }, 'pin', {});
   const fill = own({ 'root.background': 'IMAGE' }), corner = own({ 'root.radius': [4, null, 4, 4] }), crop = own({ 'root.background': 'IMAGE:CROP' });
-  ok('a part\'s own value that is a gap in a variant is said, and the defaults\' stands: never unset', fill.unstated.gaps.map((g) => g.at).join() === 'root.background' && !/background[a-z-]*: (unset|initial)/.test(bare(fill.css)) && /var\(--c-soft\)/.test(fill.css)
-    && corner.unstated.gaps.map((g) => g.at).join() === 'root.radius' && !/border-radius: unset/.test(bare(corner.css)), fill.css + corner.css);
+  ok('a part\'s own value that is a gap in a variant is said, and the defaults\' stands: never unset', fill.unstated.gaps.map((g) => g.at).join() === 'root.background' && !/background[a-z-]*: (unset|initial)/.test(uncommented(fill.css)) && /var\(--c-soft\)/.test(fill.css)
+    && corner.unstated.gaps.map((g) => g.at).join() === 'root.radius' && !/border-radius: unset/.test(uncommented(corner.css)), fill.css + corner.css);
   ok('…one CSS cannot say is said as that', !crop.unstated.gaps.length && /CSS cannot say it: background \(an image fill at CROP[^)]*\) on root/.test(crop.css), crop.css);
   const tag = { contract: 1, component: 'Tag', folder: 'tag', props: {}, variants: [], anatomy: { root: { kind: 'container', width: 20, height: 20, background: 'C/soft' }, pic: { kind: 'container', parent: 'root', width: 8, height: 8, background: 'C/line' } } };
   const card = (over, inside) => { const c = { contract: 1, component: 'Card', folder: 'card', props: {}, variants: [], anatomy: { root: { kind: 'container', width: 40, height: 40 }, tag: { kind: 'instance', component: 'Tag', parent: 'root', ...over }, ...(inside && { 'tag/pic': { kind: 'container', parent: 'tag', width: 8, height: 8, ...inside } }) } }; return sheetAndGaps(c, 'card', { naming: { kind: 'class', prefix: 'ds-', part: '__' }, library: { Tag: tag, Card: c } }); };
@@ -4183,6 +4182,9 @@ for (const [id, mode, css] of [
   const pattern = box({ type: 'PATTERN', tileType: 'RECTANGULAR', scalingFactor: 1, spacing: { x: 0, y: 0 } });
   // covers to-code: fill-pattern
   ok('a pattern is said, never taken for a colour', !('background' in pattern.v) && pattern.unread.join() === 'background (a pattern paint)', JSON.stringify(pattern));
+  const off = read({ kind: 'container', width: 40, height: 40, hiddenFills: [{ at: 0, paint: '#00ff00' }] });
+  // covers to-code: fill-visible
+  ok('a fill switched off is said, and nothing painted for it', !Object.keys(off.v).some((p) => /^background/.test(p)) && off.unread.join() === 'hiddenFills', JSON.stringify(off));
   const strokes = read({ kind: 'container', width: 40, height: 40, border: { color: ['C/low', 'C/top'], width: 1, align: 'inside' } });
   // covers to-code: stroke-multiple
   ok('several strokes on one box are said, none drawn for the others', !Object.keys(strokes.v).some((p) => /^(border|outline|box-shadow)/.test(p)) && /^border \(a list of stroke paints/.test(strokes.unread.join()), JSON.stringify(strokes));

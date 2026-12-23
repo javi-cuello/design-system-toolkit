@@ -29,7 +29,7 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { roundTrip, inWordsOf, figmaSide, heldToLibrary } from './to-figma.mjs';
 import { leftToCode } from './eval.mjs';
-import { expand } from './layers.mjs';
+import { expand, groupOf } from './layers.mjs';
 import { contracts } from './official.mjs';
 import { knownOf, mainsIn, glyphsIn, releaseOf, seg, oldestRelease } from './geometry.mjs';
 
@@ -51,7 +51,6 @@ const hash = (s) => { let h = 2166136261; for (const ch of String(s)) h = Math.i
 const pick = (r, xs) => (xs.length ? xs[Math.floor(r() * xs.length)] : undefined);
 const copy = (x) => JSON.parse(JSON.stringify(x));
 const isColour = (v) => typeof v === 'string' && /^(#[0-9a-f]{3,8}$|rgba?\(|hsla?\(|oklch\()/i.test(v.trim());
-const groupOf = (name) => name.slice(0, name.lastIndexOf('/') + 1);
 
 /* What a mutation may swap to: every variable (its collection, and whether a colour or a number), paint and text style,
    and the library's components by name. tokens: the snapshot's tokens.json; library: its contracts. */
