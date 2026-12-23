@@ -25,7 +25,7 @@
  */
 import { readFileSync, readdirSync, statSync, existsSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
-import { join, resolve, relative, extname } from 'node:path';
+import { join, resolve, relative, extname, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import { walkRepo } from '../shared/walk.mjs';
@@ -98,16 +98,18 @@ for (const f of sources) {
 for (const [n, files] of missing) say('undefined', `var(${n}) is read with no fallback and nothing defines it: ${[...new Set(files)].slice(0, 3).join(', ')}${files.length > 3 ? ' …' : ''}`);
 
 // 5 · Dev Mode's code syntax is the name the build writes
-const { cssName } = await import('./names.mjs');
+const { tokenProperty, prefixedIn, slugsOf } = await import('./names.mjs');
 const P = store.paths(repo, config.paths);
 if (existsSync(P.tokens)) {
   const snap = JSON.parse(readFileSync(P.tokens, 'utf8'));
+  // (the name with its collection in front where the build writes it so, read from the DTCG files it stored)
+  const kept = prefixedIn(join(dirname(P.tokens), 'dtcg')), slugs = slugsOf(snap);
   let wrong = 0; const shown = [];
   // (another library's collection, sent `remote`, keeps that library's code syntax: not this build's to answer for)
   for (const [cname, c] of Object.entries(snap.collections || {}).filter(([, x]) => !x.remote)) {
     for (const [name, syn] of Object.entries(c.codeSyntax || {})) {
       if (!syn.WEB || (c.hidden || []).includes(name)) continue;
-      const want = `var(${cssName(cname, name)})`;
+      const own = tokenProperty(name, cname, kept, slugs), want = own.css ? `var(${own.css})` : `none (${own.missing})`;
       if (syn.WEB.replace(/\s+/g, '') === want) continue;
       wrong++;
       if (shown.length < 3) shown.push(`${name}: "${syn.WEB}", build writes ${want}`);

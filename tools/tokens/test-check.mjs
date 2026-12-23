@@ -87,6 +87,16 @@ test('web code syntax equal to the built name passes, and an unset one is not a 
   assert.equal(r.status, 0, r.stdout + r.stderr);
 });
 
+test('a name the build writes with its collection in front is that code syntax\'s name, and its bare name is not', () => {
+  const root = repo(), f = join(root, 'design/figma.json'), t = JSON.parse(readFileSync(f, 'utf8'));
+  for (const [c, v] of [['Shades 1', '#111111'], ['Shades 2', '#222222']]) t.collections[c] = { modes: ['Value'], values: { Value: { 'pill-edge': v } }, codeSyntax: { 'pill-edge': { WEB: 'var(--shades-1-pill-edge)' } } };
+  writeFileSync(f, JSON.stringify(t));
+  execFileSync(process.execPath, [join(HERE, 'build.mjs'), '--repo', root], { stdio: 'pipe' });
+  const r = check(root), out = r.stdout + r.stderr;
+  // covers to-code: var-code-syntax
+  assert.match(out, /1 variable\(s\) have web code syntax.*build writes var\(--shades-2-pill-edge\)/, out);
+});
+
 test('the parity engine\'s tolerances are a project fact the config may state', () => {
   const root = repo();
   const c = JSON.parse(readFileSync(join(root, 'snapshot.config.json'), 'utf8'));
