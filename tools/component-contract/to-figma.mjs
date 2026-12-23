@@ -153,7 +153,7 @@ function pinned(x, other, oneSided = null, wholeOf = null, restated = null) {
       }
       else if (to === 'scale' && wholeOf) {
         const mine = scaledWhole(x, id, near, far, size), whole = wholeOf(id, near, far, size);
-        if (mine && whole && mine !== whole && restated) { const k = `${e.parent}.${size}: ${r2(whole)} → ${r2(mine)}`; restated.set(k, (restated.get(k) || new Set()).add(id)); }
+        if (mine && whole && mine !== whole && restated) { const k = `${e.parent}.${size}: ${whole} → ${mine}`; restated.set(k, (restated.get(k) || new Set()).add(id)); }
         if (mine && whole) for (const [o, k, v] of [[at, near, at[near]], [at, far, at[far]], [own, size, e[size]]]) o[k] = +(v * whole / mine).toFixed(6);
       }
       else if (to === 'center' && (up[size] === 'hug' || up[size] === undefined)) { delete at[near]; delete at[far]; }
@@ -180,6 +180,9 @@ function pinned(x, other, oneSided = null, wholeOf = null, restated = null) {
   }
   return out;
 }
+/* The largest difference in px among what roundTrip restated (its `restated` lines, `<parent>.<side>: <size> → <size>, by
+   …`, each size as the walk or the browser gave it, unrounded, so none reads as no difference); 0 for none. */
+export const restatedBy = (lines = []) => +Math.max(0, ...lines.map((l) => { const [, a, b] = /: ([\d.]+) → ([\d.]+), by /.exec(l); return Math.abs(a - b); })).toFixed(6);
 /* The size of the parent a part scales with, where what that parent holds makes it (it hugs, or fills a parent that
    does): the part's point, size and far edge together (derive.cjs writes the far edge for it), else null. What the
    constraint keeps is each one's share of it (figma-fact:absolute-follows-constraints-in-instance: SCALE scales by the

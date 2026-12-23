@@ -1463,12 +1463,13 @@ function librarySettingsFor(componentsDir, projectsDir) {
   try { const range = tokenRangeOf(JSON.parse(fs.readFileSync(of.snapshotTokens, 'utf8'))); belowZero = Object.entries(range).filter(([, [least]]) => least < 0).map(([k]) => k).sort(); tokenRange = Object.fromEntries(Object.entries(range).sort(([x], [y]) => (x < y ? -1 : x > y ? 1 : 0))); } catch { /* no snapshot: none known */ }
   // (and the boolean variables a mode axis moves, `booleanModes` (tokens/modes.cjs): a part one shows or hides per mode
   // is shown or hidden by the sheet under each mode's attribute, the build writing no boolean; only where there are any)
-  let booleanModes = {};
-  try { booleanModes = require('../tokens/modes.cjs').booleanModes(JSON.parse(fs.readFileSync(of.snapshotTokens, 'utf8')), (of.ctx.tokenLibrary || {}).modes); } catch { /* no snapshot: none known */ }
+  // (and why each other boolean is left out of them, `booleansLeftOut`, the one reason a reading without it is excused by)
+  let booleanModes = {}, booleansLeftOut = {};
+  try { const M = require('../tokens/modes.cjs'), args = [JSON.parse(fs.readFileSync(of.snapshotTokens, 'utf8')), (of.ctx.tokenLibrary || {}).modes]; booleanModes = M.booleanModes(...args); booleansLeftOut = M.booleansLeftOut(...args); } catch { /* no snapshot: none known */ }
   // (and the library's own variable named currentColor, `currentColorToken`, which no name alone tells from the keyword)
   let currentColorToken = null;
   try { currentColorToken = currentColorTokenOf(JSON.parse(fs.readFileSync(of.snapshotTokens, 'utf8'))); } catch { /* no snapshot: none known */ }
-  const extra = { ...(currentColorToken && { currentColorToken }), ...(Object.keys(modeTokens).length && { modeTokens }), ...(Object.keys(booleanModes).length && { booleanModes }), ...(belowZero.length && { belowZero }), ...(Object.keys(tokenRange).length && { tokenRange }), ...(prefixedTokens.length && { prefixedTokens }), ...(Object.keys(collectionSlugs).length && { collectionSlugs }) };
+  const extra = { ...(currentColorToken && { currentColorToken }), ...(Object.keys(modeTokens).length && { modeTokens }), ...(Object.keys(booleanModes).length && { booleanModes }), ...(Object.keys(booleansLeftOut).length && { booleansLeftOut }), ...(belowZero.length && { belowZero }), ...(Object.keys(tokenRange).length && { tokenRange }), ...(prefixedTokens.length && { prefixedTokens }), ...(Object.keys(collectionSlugs).length && { collectionSlugs }) };
   const withModes = (x) => (!Object.keys(extra).length ? x : memo.get(x) || memo.set(x, { ...x, ...extra }).get(x));
   if (!of) houseSaid(`no project's context document stores ${path.resolve(componentsDir)}`);
   const ownOf = (folder) => ((of.ctx.libraries || {})[of.libraryOf(folder)] || {}).tokens || only;

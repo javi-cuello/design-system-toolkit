@@ -7,7 +7,7 @@ import { createHash } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { hashOf } from './official.mjs';
 import { ACCOUNT_SPENT } from './cloud-draw.mjs';
-import { restKey } from './to-figma.mjs';
+import { restKey, restatedBy } from './to-figma.mjs';
 import { parseColour } from '../parity/values.mjs';
 import { partsOf, unexposed, pointerWords, swapKeysOf } from './to-markup.mjs';
 import { placedOf, foreignOpened, variantDefaults, expand } from './layers.mjs';
@@ -80,12 +80,16 @@ export function readingKeysNow(home) {
   }
   return out;
 }
+/* Of a leg's readings, how many hold a part compared by its share of a parent of another size (roundTrip's `restated`),
+   and the largest difference between the two sizes: counted beside the share on the round line, in --meets and in a
+   report, never a row, since no source states how far the words that size the parent may move it. → { units, px } */
+export const restatedIn = (xs) => { const on = xs.filter((x) => x && (x.restated || []).length); return { units: on.length, px: Math.max(0, ...on.map((x) => restatedBy(x.restated))) }; };
 /* What a report shows and diffs with --held-out given: the panel alone (the held-out set is the round's lines only, never
-   the headline, a diff or the accessibility line; its units restated said by count, `said`). → { m, scope, only, said } */
+   the headline, a diff or the accessibility line; its units restated said by count and the largest difference, `said`). → { m, scope, only, said } */
 export const reportView = (m, scope, only, held) => (!held || !held.length ? { m, scope, only, said: [] }
   : { m: { ...m, legs: Object.fromEntries(Object.entries(m.legs).map(([leg, cs]) => [leg, Object.fromEntries(Object.entries(cs).filter(([c]) => !held.includes(c)))])) },
     scope: scope.filter((c) => !held.includes(c)), only: only && only.filter((c) => !held.includes(c)),
-    said: Object.entries(m.legs).flatMap(([leg, cs]) => { const k = held.filter((c) => (cs[c]?.restated || []).length).length; return k ? [`${leg} held-out: ${k} unit${k > 1 ? 's' : ''} restated at the library's size of a parent (a held-out unit is never named)`] : []; }) });
+    said: Object.entries(m.legs).flatMap(([leg, cs]) => { const { units: k, px } = restatedIn(held.map((c) => cs[c])); return k ? [`${leg} held-out: ${k} unit${k > 1 ? 's' : ''} restated at the library's size of a parent, by up to ${px}px (a held-out unit is never named)`] : []; }) });
 export const readTaken = (home) => { try { return JSON.parse(fs.readFileSync(takenFile(home), 'utf8')); } catch { return {}; } };
 export function noteTaken(home, leg, folder, contract, kept = false, seen = {}) {
   const t = readTaken(home);
@@ -295,7 +299,11 @@ export const GAPS = {
   'pointer-name': 'a layer\'s name only a pointer state gives (a part the design renames at hover): the markup names a part by its attributes, which no pointer state changes, so code holds the rest\'s name there',
   'pointer-modes': 'variable modes only a pointer state sets, or drops by drawing the part again (a card\'s at focus, a link\'s icon at press): the markup holds modes as attributes, which no pointer state changes',
   'path-radius': 'a vector\'s corners rounded vertex by vertex (vertexRadii), or its radius held only as mixed, where the code draws no outline of it to round: the walk stores no paths for a vector inside an instance (the snapshot plugin\'s paths, its drawing its component\'s), and a vector stroked inside or outside a closed path, or casting a shadow, is drawn as a box (rules.mjs vectorAsSvg), whose corners say no vertex\'s',
-  'unwritten-visibility': 'a layer a variable the snapshot holds as a boolean shows or hides per mode (contract `visible`), where the sheet cannot set it per mode: a page-wide switch moves its axis (a colour scheme, a breakpoint), whose base and media queries the token build alone writes, two collections hold its name at other values, or the layer is a placed component, whose display its own sheet gives',
+  // (a boolean variable that shows or hides a layer, which no sheet of ours sets, by the reason the token build gives for
+  // leaving it out: tokens/modes.cjs booleansLeftOut, each `visibility-<reason>`)
+  'visibility-page-switch': 'a layer a boolean variable shows or hides, whose axis a page-wide switch moves (a colour scheme, a breakpoint): the token build alone writes that axis\'s base and media queries, and it writes no boolean',
+  'visibility-two-collections': 'a layer a boolean variable shows or hides, whose name two collections hold at other values: no one mode attribute sets it',
+  'visibility-mode-without-value': 'a layer a boolean variable shows or hides, for which a mode of its collection holds no boolean: the snapshot does not say what that mode shows',
   'one-css-name': 'a token the design names that code spells as the same custom property as another (a name marked with an emoji beside the plain one), the two the same in every mode, so the token build writes them as one (from-snapshot `deduped`): no sheet can tell the two apart',
   'placed-own-look': 'a placed component\'s own look the design overrides on the instance',
   'inside-foreign': 'the insides of a component the library does not hold, where the markup leaves it closed (a prop swaps it, or it sits in a held component): one it draws open is compared',
@@ -411,9 +419,9 @@ export function gapOf(contract, mainOf = null, settings = undefined, { read = nu
   const heldAs = (f, el, n) => { const cs = holdingsOf(el, n); if (!f) return null; if (!cs.length) return f.kept.get(n); const at = cs.map((c) => f.at.get(`${c}\0${n}`)); return at.every(Boolean) ? new Set(at) : null; };
   const oneToken = (el, a, b) => { const f = facts(), ka = heldAs(f, el, a), kb = heldAs(f, el, b); return !!ka && !!kb && new Set([...ka, ...kb]).size === 1; };
   const isBoolean = (n) => { const f = facts(), t = f && f.types.get(n); return !!t && t.size === 1 && t.has('BOOLEAN'); };
-  // (a boolean the sheet declares per mode, settings `booleanModes` (to-code booleanDecls), shown or hidden on a part not
-  // placed (css.mjs): written, so a reading with none is a difference, never the gap)
-  const visibilityWritten = (el, n) => !!(settings && settings.booleanModes && Object.prototype.hasOwnProperty.call(settings.booleanModes, n)) && (all[el] || {}).kind !== 'instance';
+  // (why the token build leaves a boolean out of what the sheet declares per mode, settings `booleansLeftOut`, as its gap:
+  // any other is one the sheet can write, so a reading with none is a difference, on a placed part too)
+  const visibilityGap = (n) => { const out = (settings && settings.booleansLeftOut) || {}, gap = Object.hasOwn(out, n) ? `visibility-${out[n]}` : null; return gap && Object.hasOwn(GAPS, gap) && isBoolean(n) ? gap : null; };
   // (`library`: the one the markup was drawn with, { component: contract }; another library's instance it draws open,
   // its insides, props and layout this component's own, is held to the design as any part: layers.mjs openForeign)
   // (`opened`: those the leg's reading says the markup drew open, openedFor; else foreignOpened's)
@@ -616,7 +624,7 @@ export function gapOf(contract, mainOf = null, settings = undefined, { read = nu
   // drawn there is code's, a difference)
   const unwritten = (at, row) => (!row ? null : row.library === 'mixed' && /\.radius$/.test(at) && onPath(at.slice(0, -'.radius'.length)) && (row.drawn == null || row.drawn === 0) ? 'path-radius'
     : Array.isArray(row.library) && row.drawn == null && /\.vertexRadii$/.test(at) && onPath(at.slice(0, -'.vertexRadii'.length)) ? 'path-radius'
-    : typeof row.library === 'string' && row.drawn == null && /\.visible$/.test(at) && isBoolean(row.library) && !visibilityWritten(at.slice(0, -'.visible'.length), row.library) ? 'unwritten-visibility'
+    : typeof row.library === 'string' && row.drawn == null && /\.visible$/.test(at) && visibilityGap(row.library) ? visibilityGap(row.library)
     : typeof row.library === 'string' && typeof row.drawn === 'string' && row.library !== row.drawn && /\.(background|color|radius|border|shadow|type|typography|width|height|min\w*|max\w*|opacity|layout)(\.|$)/.test(at) && !/^(#|rgba?\(|literal$|mixed$|scale$)/.test(row.library) && tokenNames.token(row.library) === tokenNames.token(row.drawn) && oneToken(at.split('.')[0], row.library, row.drawn) ? 'one-css-name' : null);
   // a placed instance's props only a pointer state gives: one of its own (a definition drawn hovered, its State Hover), or
   // the props this component's pointer state alone sets on it (a slider's item Active at hover): no markup holds either,

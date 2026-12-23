@@ -486,8 +486,13 @@ if (/eval\\.mjs$/.test(a[1] || '') && a.includes('--stale-today')) {
     ok('--meets S2: the tier at exactly 95% passes with strict at 50%, and 94.9% on the held-out set fails',
       t95.ok && !t949.ok && /held-out low/.test(t949.rows[0][5]), JSON.stringify([t95, t949]));
     ok('--meets S2: each project\'s tier share shown with its strict share beside it, leg by leg, and its gaps by kind under the table',
-      t95.rows[0][1] === '95% / 95% (strict 50% / 50%)' && JSON.stringify(t95.notes) === JSON.stringify(['s, named gaps set aside: panel no-default 2, element 1; held-out no-default 2, element 1']), JSON.stringify(t95));
+      t95.rows[0][1] === '95% / 95% (strict 50% / 50%)' && t95.notes[0] === 's, named gaps set aside: panel no-default 2, element 1; held-out no-default 2, element 1', JSON.stringify(t95));
     ok('--meets S2: a line with no tier count is held to its strict one (10 of 20 fails)', !meets('S2', ['s'], s2(10), s2(19), null, { staleNow: clean }).ok);
+    // (report ee641144: units compared by their share of a parent of another size are counted beside the share)
+    const rs = (units, px) => ({ restated: { units, px } }), rst = meets('S2', ['s'], s2(20, 20, rs(0, 0), rs(1, 0.01)), s2(20, 20, rs(2, 0.25), rs(0, 0)), null, { staleNow: clean });
+    ok('--meets S2: how many units hold a restated size and the largest difference, per set and leg; a line from before it was recorded says so',
+      rst.notes.some((n) => n === "s, units compared by their share of a parent of another size (no source bounds the difference, so each is counted here and in no share): panel self none / second 1, up to 0.01px; held-out self 2, up to 0.25px / second none")
+      && t95.notes[1].endsWith('panel self not recorded / second not recorded; held-out self not recorded / second not recorded'), JSON.stringify([rst.notes, t95.notes]));
     ok('--meets S1: lists no gaps', !meets('S1', ['w'], fig, fig, null, { staleNow: clean }).notes.length); }
   // a line that still owes its base a component (flipped, or not drawn) never passes silently
   { const owing = (owed) => [{ label: 'o', home: 'ho', root: '/ro', last: { figma: { same: 20, of: 20, measured: 20, stale: 0, definition: 1, ...(owed && { owed }) } } }];

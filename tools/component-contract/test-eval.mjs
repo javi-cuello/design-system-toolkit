@@ -617,8 +617,13 @@ ok('a component measured since the accept is held until accepted; one that came 
 // measure gives gapOf the snapshot's tokens and the release that took each spec, by the index's file; and counts the
 // instances of components the library does not hold, drawn open or left closed
 {
-  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'eval-'));
-  fs.mkdirSync(path.join(home, 'components', 'tip'), { recursive: true }); fs.mkdirSync(path.join(home, 'round-trip', 'self', 'from-code'), { recursive: true });
+  // (a project a context document routes, so the settings say why the token build leaves a boolean out)
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'eval-')), home = path.join(root, 'p', 'figma-design-system', 'snapshot'), rootWas = process.env.TOOLKIT_PROJECTS_ROOT;
+  process.env.TOOLKIT_PROJECTS_ROOT = root;
+  fs.mkdirSync(path.join(home, 'components', 'tip'), { recursive: true });
+  fs.writeFileSync(path.join(root, 'p', 'figma-design-system', 'design-system-context.md'), '# x\n\n```json snapshot-routing\n' + JSON.stringify({ files: { library: { key: 'A', roles: ['components'] } } }) + '\n```\n\n```json audit-settings\n{ "libraries": { "A": { "variants": { "stateAxis": "Mode" } } } }\n```\n');
+  fs.writeFileSync(path.join(home, 'index.json'), JSON.stringify({ components: { tip: { file: 'A' } } }));
+  fs.mkdirSync(path.join(home, 'round-trip', 'self', 'from-code'), { recursive: true });
   const c = { contract: 1, component: 'Tip', props: {}, anatomy: { root: { kind: 'container' }, mark: { kind: 'container', parent: 'root', visible: 'Show/Mark', shadow: 'literal' }, glyph: { kind: 'instance', parent: 'root', component: 'Glyph' } }, variants: [] };
   fs.writeFileSync(path.join(home, 'components', 'tip', 'contract.json'), JSON.stringify(c));
   const { visible: _v, shadow: _s, ...bare } = c.anatomy.mark;
@@ -626,15 +631,15 @@ ok('a component measured since the accept is held until accepted; one that came 
   // (the stored spec as a walk took it: with the effect's visible kinds, a walk from 0.33.0 before 0.94.0; with none and
   // no other field from 0.33.0 on, a walk before it, which could not tell a real effect from hidden ones)
   const mark = (kinds) => ({ name: 'Tip', id: '1:1', props: {}, variants: [{ name: 'Tip', type: 'COMPONENT', sizing: 'FIXED/FIXED', w: 20, h: 20, children: [{ name: 'Mark', type: 'FRAME', sizing: 'FIXED/FIXED', w: 4, h: 4, x: 0, y: 0, effect: 'literal', ...(kinds && { effects: ['DROP_SHADOW'] }) }] }] });
-  const at = (value, kinds) => {
-    fs.writeFileSync(path.join(home, 'tokens.json'), JSON.stringify({ collections: { Flags: { modes: ['On', 'Off'], values: { On: { 'Show/Mark': value }, Off: { 'Show/Mark': value } } } } }));
+  const at = (value, kinds, modes = ['Light', 'Dark']) => {
+    fs.writeFileSync(path.join(home, 'tokens.json'), JSON.stringify({ collections: { Flags: { modes, defaultMode: modes[0], values: Object.fromEntries(modes.map((m) => [m, { 'Show/Mark': value }])) } } }));
     fs.writeFileSync(path.join(home, 'components', 'tip', 'figma.json'), JSON.stringify(mark(kinds)));
     const x = measure({ projectDir: home, paths: { components: path.join(home, 'components'), tokens: path.join(home, 'tokens.json'), index: path.join(home, 'index.json') } }).legs.self.tip;
     return { left: x.left.map((r) => `${r.at} ${r.gap}`).sort().join(', '), rows: x.rows.map((r) => r.at).sort().join(', '), foreign: x.foreign };
   };
-  const old = at(true, true), now = at('yes', false);
-  ok('measure: a boolean visibility is left to code; a string visibility, and an effect whose values the walk did not record, are rows',
-    old.left === 'mark.visible unwritten-visibility' && old.rows === 'mark.shadow' && now.left === '' && now.rows === 'mark.shadow, mark.visible', [old, now]);
+  const old = at(true, true), now = at('yes', false), flat = at(true, true, ['Value']);
+  ok('measure: a boolean visibility the token build gives a reason for is left to code; one it can write, a string visibility, and an effect whose values the walk did not record, are rows',
+    old.left === 'mark.visible visibility-page-switch' && flat.left === '' && flat.rows === 'mark.shadow, mark.visible' && old.rows === 'mark.shadow' && now.left === '' && now.rows === 'mark.shadow, mark.visible', JSON.stringify([old, now, flat]));
   ok('measure: another library\'s instance the markup leaves closed is counted closed', JSON.stringify(old.foreign) === '{"open":0,"closed":1}', old.foreign);
   // (a layer whose effects are all hidden, as a 0.94.0 or later walk stored it, derived and held to a reading that draws
   // no shadow: the same, no row and nothing left to code)
@@ -645,7 +650,8 @@ ok('a component measured since the accept is held until accepted; one that came 
   fs.writeFileSync(path.join(home, 'round-trip', 'self', 'from-code', 'glow.json'), JSON.stringify({ asFigma: { ...glow, anatomy: { ...glow.anatomy, root: unshaded } } }));
   const g = measure({ projectDir: home, paths: { components: path.join(home, 'components'), tokens: path.join(home, 'tokens.json'), index: path.join(home, 'index.json') } }, ['glow']).legs.self.glow;
   ok('measure: a layer whose effects are all hidden comes back the same, no row and none left to code', g.rows.length === 0 && g.left.length === 0, g);
-  fs.rmSync(home, { recursive: true, force: true });
+  if (rootWas === undefined) delete process.env.TOOLKIT_PROJECTS_ROOT; else process.env.TOOLKIT_PROJECTS_ROOT = rootWas;
+  fs.rmSync(root, { recursive: true, force: true });
 }
 
 // causes: a part missing on one side is one cause with everything inside it; other rows are their own
@@ -1081,8 +1087,8 @@ ok('a panel\'s accept replaces its own components and keeps every other\'s', JSO
     ok('reportView: with --held-out the report, its diff scope and its accessibility scope are the panel alone; without, unchanged',
       JSON.stringify(Object.keys(v.m.legs.self)) === '["a"]' && JSON.stringify(v.scope) === '["a"]' && JSON.stringify(v.only) === '["a"]' && v.m.home === home
       && JSON.stringify(Object.keys(v0.m.legs.self)) === '["a","h"]' && v0.only === null, JSON.stringify({ v, v0 }));
-    const rs = { ...r(), restated: ['box.width: 40 → 200, by dot'] }, vr = reportView({ home, legs: { self: { a: rs, h: rs, k: rs }, second: { a: r(), h: r() } } }, ['a', 'h', 'k'], null, ['h', 'k']);
-    ok('reportView: a held-out unit restated is said by count per leg, never named', JSON.stringify(vr.said) === '["self held-out: 2 units restated at the library\'s size of a parent (a held-out unit is never named)"]' && !(v.said || ['none']).length && !(v0.said || ['none']).length, JSON.stringify(vr.said));
+    const rs = { ...r(), restated: ['box.width: 40 → 200, by dot', 'box.height: 20 → 20.004, by dot'] }, vr = reportView({ home, legs: { self: { a: rs, h: rs, k: rs }, second: { a: r(), h: r() } } }, ['a', 'h', 'k'], null, ['h', 'k']);
+    ok('reportView: a held-out unit restated is said by count per leg, never named', JSON.stringify(vr.said) === '["self held-out: 2 units restated at the library\'s size of a parent, by up to 160px (a held-out unit is never named)"]' && !(v.said || ['none']).length && !(v0.said || ['none']).length, JSON.stringify(vr.said));
     fs.rmSync(home, { recursive: true, force: true }); }
   const go = async (projects, legs, rcs = () => 0) => { const ran = [], log = []; const rc = await runAll(projects, legs, { run: (a) => { ran.push(a.join(' ')); return rcs(ran.length); }, say: (l) => log.push(l), now: () => new Date(2026, 10, 20, 9, 5) }); return { ran, log, rc }; };
   const a = await go(['lib-a', 'lib-c'], ['self', 'second']);
@@ -2893,16 +2899,34 @@ registerHooks({ resolve: (s, c, next) => (/\\/eval\\.mjs$/.test(c.parentURL || '
   const tokens = (second) => ({ collections: {
     Space: { modes: ['Compact', 'Roomy'], values: { Compact: { Space025: 2, '⚠️ Space025': 2, Space050: 4 }, Roomy: { Space025: 4, '⚠️ Space025': second, Space050: 8 } } },
     Flags: { modes: ['On', 'Off'], values: { On: { 'Show/Tip': true, 'Show/Word': 'yes', 'Show/Count': 1 }, Off: { 'Show/Tip': false, 'Show/Word': 'no', 'Show/Count': 0 } } } } });
-  const same = tokens(4), apart = tokens(6), gt = (t) => gapOf(c, null, undefined, { tokens: t });
+  const same = tokens(4), apart = tokens(6), gt = (t, settings) => gapOf(c, null, settings, { tokens: t });
+  const leftOut = (why) => ({ booleansLeftOut: { 'Show/Tip': why, 'Show/Word': why, 'Show/Count': why } }), paged = leftOut('page-switch');
   ok('a visibility none read back is the gap only where the snapshot holds its variable as a boolean; a string, a number or a name it lacks stays a difference',
-    gt(same)('tip.visible', { library: 'Show/Tip', drawn: null }) === 'unwritten-visibility' && leftToCode(c, null, undefined, { tokens: same })('tip.visible', { library: 'Show/Tip', drawn: null })
-    && gt(same)('tip.visible', { library: 'Show/Tip', drawn: 'Show/Other' }) === null && gt(same)('tip.visible', { library: 'Show/Word', drawn: null }) === null
-    && gt(same)('tip.visible', { library: 'Show/Count', drawn: null }) === null && gt(same)('tip.visible', { library: 'Show/Gone', drawn: null }) === null);
+    gt(same, paged)('tip.visible', { library: 'Show/Tip', drawn: null }) === 'visibility-page-switch' && leftToCode(c, null, paged, { tokens: same })('tip.visible', { library: 'Show/Tip', drawn: null })
+    && gt(same, paged)('tip.visible', { library: 'Show/Tip', drawn: 'Show/Other' }) === null && gt(same, paged)('tip.visible', { library: 'Show/Word', drawn: null }) === null
+    && gt(same, paged)('tip.visible', { library: 'Show/Count', drawn: null }) === null && gt(same, paged)('tip.visible', { library: 'Show/Gone', drawn: null }) === null);
+  // (report 926f1da4: a boolean the token build gives no reason for leaving out is a difference, never excused)
+  ok('…and only by the reason the token build gives (settings `booleansLeftOut`), each its own gap; with no reason, or one nobody described, it is a difference',
+    ['page-switch', 'two-collections', 'mode-without-value'].every((w) => gt(same, leftOut(w))('tip.visible', { library: 'Show/Tip', drawn: null }) === `visibility-${w}`
+      && leftToCode(c, null, leftOut(w), { tokens: same })('tip.visible', { library: 'Show/Tip', drawn: null }))
+    && gt(same)('tip.visible', { library: 'Show/Tip', drawn: null }) === null && gt(same, leftOut('new-reason'))('tip.visible', { library: 'Show/Tip', drawn: null }) === null);
   // 2026-12-11 (S2 F26): a boolean a mode axis the sheet sets holds (settings `booleanModes`) is written (to-code
   // booleanDecls), so a reading with none is a difference there; the gap stays where the sheet cannot write it
   ok('…and only where the sheet cannot write it: a boolean the settings give modes for, on a part not placed, is a difference',
     gapOf(c, null, { booleanModes: { 'Show/Tip': { key: 'flags', base: 'on', modes: { on: true, off: false } } } }, { tokens: same })('tip.visible', { library: 'Show/Tip', drawn: null }) === null
-    && gapOf(c, null, { booleanModes: { 'Show/Other': {} } }, { tokens: same })('tip.visible', { library: 'Show/Tip', drawn: null }) === 'unwritten-visibility');
+    && gapOf(c, null, { booleanModes: { 'Show/Other': {} } }, { tokens: same })('tip.visible', { library: 'Show/Tip', drawn: null }) === null);
+  // (and through the settings a store is read under: a one-mode boolean is written, a theme's left out with its reason)
+  { const { librarySettingsFor } = createRequire(import.meta.url)('../snapshot/projects.cjs'), root = fs.mkdtempSync(path.join(os.tmpdir(), 'left-out-')), home = path.join(root, 'p'), dir = path.join(home, 'snapshot', 'components');
+    try {
+      fs.mkdirSync(dir, { recursive: true });
+      fs.writeFileSync(path.join(home, 'design-system-context.md'), '# x\n\n```json snapshot-routing\n' + JSON.stringify({ files: { library: { key: 'A', roles: ['components'] } } }) + '\n```\n\n```json audit-settings\n{ "libraries": { "A": { "variants": { "stateAxis": "Mode" } } } }\n```\n');
+      fs.writeFileSync(path.join(home, 'snapshot', 'index.json'), JSON.stringify({ components: { chip: { file: 'A' } } }));
+      const at = (collections) => { fs.writeFileSync(path.join(home, 'snapshot', 'tokens.json'), JSON.stringify({ collections })); return librarySettingsFor(dir, root)('chip'); };
+      const flat = { modes: ['Value'], defaultMode: 'Value', values: { Value: { 'Show/Tip': true } } }, theme = { modes: ['Light', 'Dark'], defaultMode: 'Light', values: { Light: { 'Show/Glow': false }, Dark: { 'Show/Glow': true } } };
+      const both = { Flat: flat, Theme: theme }, s = at(both), gap = (n) => gapOf(c, null, s, { tokens: { collections: both } })('tip.visible', { library: n, drawn: null });
+      ok('the settings a store is read under carry why each boolean is left out: a one-mode one is a difference, a theme\'s excused by its page switch; none left out, the settings say nothing',
+        gap('Show/Tip') === null && gap('Show/Glow') === 'visibility-page-switch' && JSON.stringify(s.booleansLeftOut) === '{"Show/Glow":"page-switch"}' && !('booleansLeftOut' in at({ Flat: flat })), JSON.stringify([gap('Show/Tip'), gap('Show/Glow'), s.booleansLeftOut]));
+    } finally { fs.rmSync(root, { recursive: true, force: true }); } }
   ok('two names of one custom property are the gap only where they are one token, the same in every mode (the token build\'s dedupe); at other values, a difference',
     gt(same)('tip.layout.padding.start', { library: '⚠️ Space025', drawn: 'Space025' }) === 'one-css-name' && leftToCode(c, null, undefined, { tokens: same })('tip.layout.padding.start', { library: '⚠️ Space025', drawn: 'Space025' })
     && gt(apart)('tip.layout.padding.start', { library: '⚠️ Space025', drawn: 'Space025' }) === null && gt(same)('tip.layout.padding.start', { library: 'Space050', drawn: 'Space025' }) === null);
@@ -2957,7 +2981,7 @@ registerHooks({ resolve: (s, c, next) => (/\\/eval\\.mjs$/.test(c.parentURL || '
       && gd('root.modes', { library: { theme: 'a', density: 'b' }, drawn: null, pointer: true, rest: null }) === null
       && gm('root.modes', { library: { theme: 'a' }, drawn: null, pointer: true, rest: null }) === 'pointer-modes'
       && gapOf(cm, null, { ...built, pseudoClasses: {} })('root.modes', { library: { theme: 'a' }, drawn: null, pointer: true, rest: null }) === 'pointer-modes'); }
-  ok('every gap id is described', ['pointer-only-part', 'path-radius', 'one-css-name', 'unexposed-override', 'exposed-unforwarded', 'pointer-with', 'pointer-modes', 'unwritten-visibility', 'placed-own-look', 'inside-foreign', 'foreign-own', 'unbound-prop'].every((id) => typeof GAPS[id] === 'string'));
+  ok('every gap id is described', ['pointer-only-part', 'path-radius', 'one-css-name', 'unexposed-override', 'exposed-unforwarded', 'pointer-with', 'pointer-modes', 'visibility-page-switch', 'visibility-two-collections', 'visibility-mode-without-value', 'placed-own-look', 'inside-foreign', 'foreign-own', 'unbound-prop'].every((id) => typeof GAPS[id] === 'string'));
   ok('leftToCode is gapOf said as yes or no', leftToCode(c)('picker/hint') === true && leftToCode(c)('root.width') === false); }
 
 // a count derived from an accepted leg (`self strict`) that accepted.json does not hold yet is said, never failed on: it

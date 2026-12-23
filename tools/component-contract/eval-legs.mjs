@@ -11,7 +11,7 @@ import { drawTargetRefusal } from './draw-target.mjs';
 import { ADOPT, chooseRoute } from './to-figma.mjs';
 import { installedChrome } from '../shared/cdp.mjs';
 import { byCodePoint } from '../shared/output.mjs';
-import { readTaken, outputLines, failureLine, noteTaken, markRepeated, mechanismEntries, mechanisms, withKinds, withReadings, ACCOUNT_RC } from './eval-causes.mjs';
+import { readTaken, outputLines, failureLine, noteTaken, markRepeated, mechanismEntries, mechanisms, withKinds, withReadings, restatedIn, ACCOUNT_RC } from './eval-causes.mjs';
 import { measure, LIBRARY, isSameApartFromGaps, NAMED_GAPS, isSame, isStrict, isSameApartFromLibrary, DEFINITION_VERSION, notStrictOf, isSameApartFromForeign, measuredIn } from './eval-compare.mjs';
 import { setLines, ledgerSets, librarySets } from './eval-report.mjs';
 import { selfKeys, secondKey, readerCode, cacheLine, todayBuilt } from './eval-today.mjs';
@@ -240,7 +240,9 @@ export function roundLines(label, { legs }, { commit, date, top = 5, unchecked =
       // (and those counted strictly, by folder as sameSet is, and those stale, on a held-out line too: measure.mjs holds each unit
       // to the last line that knew it, one stale or not read told from one fallen; and each short of it, by name and why: notStrictOf)
       ...(tagged && { strictSet: named(isStrict), staleSet: named((x) => x.stale), notStrict: notStrictOf(Object.entries(cs)) }),
-      ...((leg === 'self' || leg === 'second') && { read: Object.fromEntries(Object.entries(cs).filter(([, x]) => x.rows).map(([c, x]) => [c, x.reading || null]).sort(([a], [b]) => byCodePoint(a, b))) }) }];
+      // (and how many of those hold a part compared by its share of a parent of another size, and by how much: said beside the
+      // share, since nothing states a bound for it)
+      ...((leg === 'self' || leg === 'second') && { restated: restatedIn(fresh), read: Object.fromEntries(Object.entries(cs).filter(([, x]) => x.rows).map(([c, x]) => [c, x.reading || null]).sort(([a], [b]) => byCodePoint(a, b))) }) }];
   });
 }
 /* A report's round lines (--diff --round): one per leg (roundLines), or, given the ledger sets of a run with --held-out

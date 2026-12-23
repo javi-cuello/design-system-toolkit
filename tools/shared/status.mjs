@@ -86,7 +86,7 @@ export const MEASURES = {
   // the plan's Rulings, "S2's tier", as S1's; a ledger line from before the tier was recorded has none, so its tier share
   // is its strict one. And it holds each self reading to have read the same twice: eval.mjs --self --twice, the plan's
   // measure "eval --self --twice": a measure that does not repeat is no measure)
-  S2: { legs: ['self', 'second'], count: 'apartFromGaps', strict: 'strictly', gaps: 'gapsByKind', label: 'self+second tier', target: 95, repeats: true },
+  S2: { legs: ['self', 'second'], count: 'apartFromGaps', strict: 'strictly', gaps: 'gapsByKind', restated: true, label: 'self+second tier', target: 95, repeats: true },
   S2b: { legs: ['browser'], count: 'same', label: 'browser leg same' },
 };
 const WIDTH = 79; // every table line under 80 columns: the maintainer's rule for tables in a reply
@@ -258,7 +258,11 @@ export function meets(id, projects, panelLedgers, heldLedgers, root = null, { st
     const gapsOf = (xs) => { const by = {}; for (const x of xs) for (const [k, n] of Object.entries((x && x[m.gaps]) || {})) by[k] = (by[k] || 0) + n;
       const l = Object.entries(by).sort((p, q) => q[1] - p[1] || (p[0] < q[0] ? -1 : 1)); return l.length ? l.map(([k, n]) => `${k} ${n}`).join(', ') : 'none'; };
     const note = m.gaps && (a || b) ? `${label}, named gaps set aside: panel ${a ? gapsOf(pa) : 'not measured'}; held-out ${b ? gapsOf(pb) : 'not measured'}` : null;
-    const notes = [note, unchecked && `${label}, today's inputs not checked (${unchecked}): its Stale count is not today's, read it again`].filter(Boolean);
+    // (and the units whose parts were compared by their share of a parent of another size, eval-causes.mjs restatedIn: in the
+    // share, so said beside it, per set and leg)
+    const moved = (xs) => m.legs.map((leg, i) => { const r = xs[i] && xs[i].restated; return `${leg} ${!r ? 'not recorded' : r.units ? `${r.units}, up to ${r.px}px` : 'none'}`; }).join(' / ');
+    const restated = m.restated && (a || b) ? `${label}, units compared by their share of a parent of another size (no source bounds the difference, so each is counted here and in no share): panel ${moved(pa)}; held-out ${moved(pb)}` : null;
+    const notes = [note, restated, unchecked && `${label}, today's inputs not checked (${unchecked}): its Stale count is not today's, read it again`].filter(Boolean);
     return { row: [label, a ? `${a.shown}${strictOf(pa, a)}` : 'not measured', b ? `${b.shown}${strictOf(pb, b)}` : 'not measured', String(stale), String(owed.length), pass ? 'pass' : why], pass, notes, unchecked, bar: !!a && !!b && a.pass && b.pass,
       // (under: both shares read, fresh by today's inputs (nothing stale, unread, unchecked or read since its round line),
       // and under the target; a stale or unread one is the re-measure's to read, never a blocker of it)
