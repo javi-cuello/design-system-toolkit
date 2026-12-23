@@ -35,7 +35,7 @@ ok('an excuse is stale only when the walk no longer writes its key, at the top o
   const code = readFileSync(new URL('../../plugins/design-system-snapshot/code.js', import.meta.url), 'utf8');
   const excuses = { mask: { why: { because: 'carried', note: 'n' } }, stops: { why: { because: 'carried', note: 'n' } }, zzRetired: { why: { because: 'notDrawn', note: 'n' } }, zzRule: { rule: 'r' } };
   const today = staleExcuses(excuses, code).join();
-  const dropped = staleExcuses(excuses, code.replace(/if \('isMask' in n && n\.isMask\) o\.mask = true;/, '')).join();
+  const dropped = staleExcuses(excuses, code.replace(/\bo\.mask = true;/, '')).join();
   return today === 'zzRetired' && dropped === 'mask,zzRetired';
 })());
 console.log(`${n}/${n} passed`);
