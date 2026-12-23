@@ -705,4 +705,22 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
   stackLikeDesign(code, design, (t) => t);
   ok('stacking at the design\'s default state goes on the reading\'s rest, its own word for it',
     !code.variants.some((v) => v.when.state === 'enabled') && expand(code, { state: 'rest' }).root.layout.firstOnTop === true && !expand(code, { state: 'hover' }).root.layout.firstOnTop); }
+// Report: 3a2807d4 — with no design read, a value named none was taken to show nothing by its name
+{ const F = await import('./from-code.mjs');
+  const swap = (empty) => ({ contract: 1, component: 'chip', props: { iconName: { type: 'swap', default: 'none', code: 'iconName', shows: ['icon'], glyph: 'house', ...(empty && { empty }) } },
+    anatomy: { root: { kind: 'container' } }, variants: [{ when: { iconName: 'house' }, add: { icon: { kind: 'graphic', parent: 'root' } } }] });
+  const none = F.asFigma(swap()), read = F.asFigma(swap(['none']));
+  ok('a swap no drawing was read for is a gap: no default and no variant by the name of its value, one read is written whole',
+    !('default' in none.contract.props.iconName) && none.contract.variants.length === 0 && JSON.stringify((none.gaps || []).map((g) => [g.at, g.kind])) === '[["props.iconName","shows-nothing"]]'
+    && read.contract.props.iconName.default === false && read.contract.variants[0].when.iconName === true && read.gaps.length === 0, JSON.stringify(none));
+  const asked = [], drawing = (els) => async (v) => { asked.push(v); return Object.fromEntries(els[v].map((id) => [id, {}])); };
+  const icon = { type: 'enum', values: ['a', 'b', 'none'] };
+  const less = F.drawnByCode && await F.drawnByCode(icon, drawing({ none: ['root'], a: ['root', 'icon'], b: ['root', 'icon'] })), once = asked.join();
+  const full = F.drawnByCode && await F.drawnByCode(icon, drawing({ none: ['root', 'icon'], a: ['root', 'icon'], b: ['root'] }));
+  ok('with no design the code\'s own drawing says whether none shows nothing, each value drawn once and no more than it takes',
+    !!less && once === 'none,a' && F.showsNothing('none', ['a', 'b'], less) && !F.showsNothing('none', ['a', 'b'], full) && !F.showsNothing('a', ['b'], await F.drawnByCode({ type: 'enum', values: ['a', 'b'] }, null)), once);
+  const said = F.unstatedOf && F.unstatedOf(swap(), { notes: ['icon: a border no Figma paint reads', 'iconName: unset, the story does not draw', 'a face not read'], gaps: none.gaps, assisted: { 'design-size': ['anatomy.icon.width'] } });
+  ok('a reading gives what it could not read in the one shape: its gaps, a note each at the part or prop it names, and what it took from the design',
+    !!said && JSON.stringify(said.gaps.map((g) => [g.at, g.kind])) === '[["props.iconName","shows-nothing"],["anatomy.icon","not-read"],["props.iconName","not-read"],["chip","not-read"]]' && said.gaps.every((g) => g.why)
+    && JSON.stringify(said.assisted) === '{"design-size":["anatomy.icon.width"]}', JSON.stringify(said)); }
 passed();

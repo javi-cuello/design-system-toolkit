@@ -7,7 +7,7 @@ import { ringOf, ownPointerOf } from './to-code.mjs';
 import { spillingParts, clipsOverflow, inWordsOf } from './rules.mjs';
 import { pageCode } from './read-cache.mjs';
 import { createHash } from 'node:crypto';
-import { atProps, variantDefaults, expand, drawnChildren, changedPaths, NONE, noneGuess, isSlotMark, markStandIns, barePx } from './from-code-boxes.mjs';
+import { atProps, variantDefaults, expand, drawnChildren, changedPaths, isSlotMark, markStandIns, barePx } from './from-code-boxes.mjs';
 import { JOINED, compatible, standIn } from './from-code-props.mjs';
 import { statedIn, restOf } from './from-code-places.mjs';
 const req = createRequire(import.meta.url);
@@ -497,6 +497,15 @@ export function addedIn(c, mainOf) {
    the source and code's names are theirs (toolkit-standard §D 27, to-markup propsOf). Tested by test-from-code.mjs. */
 export const readFrom = (L, story) => ({ story, from: 'code', governed: !!L.governed });
 
+/* What a reading could not read, in the one shape a translator counts its gaps in (toolkit-standard §D 15): `gaps`, asFigma's
+   own and one per note, at the part or prop the note opens with, else at the component; `assisted`, what it took from the
+   design, by rule (assistsOf). Tested by test-from-code-props.mjs. */
+export function unstatedOf(contract, { notes = [], gaps = [], assisted = {} } = {}) {
+  const all = everyLayer(contract), props = contract.props || {};
+  const at = (note) => { const id = note.split(': ')[0]; return Object.hasOwn(all, id) ? `anatomy.${id}` : Object.hasOwn(props, id) ? `props.${id}` : contract.component; };
+  return { gaps: [...gaps, ...notes.map((why) => ({ at: at(why), kind: 'not-read', why }))], assisted };
+}
+
 /* The code's contract in the house's Figma conventions (figma-standard), so
    that it reads as the one derive.cjs would read from a Figma component:
    - an enum's name and values are the code's own words, never its tokens' (code is the source: code-standard rule 9);
@@ -504,11 +513,12 @@ export const readFrom = (L, story) => ({ story, from: 'code', governed: !!L.gove
    - a swap that can show nothing is a boolean that shows the element and,
      beside it, the swap (figma-standard rule 5), `<code name>` and `<code name> swap`;
    - props first, then the axes in the order the house settings give (axisOrder, figma-standard rule 1).
-   `renamed` lists every change, so a reader can see what the code said. `foreign`: the instances foreignAsInstance gave
+   `renamed` lists every change, so a reader can see what the code said. `gaps` each swap no drawing was read for what it
+   shows nothing at (`empty`): its boolean has no default, and no variant of it is written. `foreign`: the instances foreignAsInstance gave
    back (another library's, drawn open), whose glyph scaling both ways keeps its point, as derive keeps it there.
    `figmaNames`: each placed component's Figma name by the stored name the reading gives it, where the two differ. */
 export function asFigma(contract, { axisOrder = [], foreign = new Set(), added = new Set(), figmaNames = {} } = {}) {
-  const renamed = [];
+  const renamed = [], gaps = [];
   const props = {}, valueMap = {}, joined = [];
   for (const [k, p] of Object.entries(contract.props)) {
     if (p.type === 'swap' && p.shows) {
@@ -524,10 +534,10 @@ export function asFigma(contract, { axisOrder = [], foreign = new Set(), added =
       const swapName = named ? p.swapName : `${shown} swap`;
       const skey = named ? adopted : `${bkey}Swap`;
       // (shown at a value the reading found shows something: `empty`, the values it found show nothing (showsNothing);
-      // a swap read with no such evidence, by the value's name)
-      if (!p.empty && [p.default, ...(p.values || [])].some((v) => NONE.test(String(v)))) req('../snapshot/projects.cjs').saidOnce(noneGuess(contract.component, p.code || k));
-      const shows = (v) => (p.empty ? !p.empty.includes(String(v)) : !NONE.test(v));
-      props[bkey] = { type: 'boolean', default: shows(p.default), figma: shown, shows: p.shows, code: p.code };
+      // a swap read with no such evidence says neither, never by the value's name: a gap)
+      if (!p.empty) gaps.push({ at: `props.${bkey}`, kind: 'shows-nothing', why: `no drawing was read for the values ${p.code || k} shows nothing at, so its default and its variants are not written` });
+      const shows = (v) => !p.empty.includes(String(v));
+      props[bkey] = { type: 'boolean', ...(p.empty && { default: shows(p.default) }), figma: shown, shows: p.shows, code: p.code };
       // under the design's swap name, as the design states it: an instance property naming the layers it swaps
       props[skey] = named ? { type: 'instance', default: p.glyph || p.default, figma: swapName, swaps: p.shows, code: p.code } : { type: 'swap', default: p.glyph || p.default, figma: swapName, code: p.code };
       renamed.push(`${k} → ${shown} (boolean) + ${swapName}`);
@@ -555,7 +565,8 @@ export function asFigma(contract, { axisOrder = [], foreign = new Set(), added =
   const AXES = axisOrder.map(camel);
   const rank = ([k, p]) => (p.type !== 'enum' ? -1 : AXES.includes(k) ? AXES.indexOf(k) : AXES.length);
   const ordered = Object.fromEntries(Object.entries(props).map((e, i) => [e, i]).sort((a, b) => rank(a[0]) - rank(b[0]) || a[1] - b[1]).map(([e]) => e));
-  const variants = contract.variants.map((x) => {
+  const told = (x) => Object.keys(x.when).every((k) => !(valueMap[k] && valueMap[k].__swap) || contract.props[k].empty);
+  const variants = contract.variants.filter(told).map((x) => {
     const when = {};
     for (const [k, v] of Object.entries(x.when)) {
       const m = valueMap[k];
@@ -613,7 +624,7 @@ export function asFigma(contract, { axisOrder = [], foreign = new Set(), added =
   const named = (anatomy, v) => Object.fromEntries(Object.entries(anatomy).map(([id, e]) => [id, e && e.component && (e.kind === 'instance' || (v && asIn(v, id).kind === 'instance')) ? { ...e, component: figmaOf(e.component, e.key ?? (v && asIn(v, id).key)) } : e]));
   const namedSet = (set, v) => Object.fromEntries(Object.entries(set).map(([k, x]) => { const id = k.slice(0, -'.component'.length); return [k, k.endsWith('.component') ? figmaOf(x, set[`${id}.key`] ?? asIn(v, id).key) : x]; }));
   const kept = variants.map((v) => ({ ...v, ...(v.add && { add: named(strip(v.add), v) }), ...(v.set && { set: namedSet(Object.fromEntries(Object.entries(v.set).filter(([k]) => !gone(v, k))), v) }) }));
-  return { contract: { ...contract, anatomy: named(strip(contract.anatomy)), props: ordered, variants: kept }, renamed };
+  return { contract: { ...contract, anatomy: named(strip(contract.anatomy)), props: ordered, variants: kept }, renamed, gaps };
 }
 
 /* asFigma's `figmaNames` from the official contracts: stored name → Figma name, only where the store named a component

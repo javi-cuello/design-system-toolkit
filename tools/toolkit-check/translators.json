@@ -24,12 +24,12 @@
       ],
       "count": "the reading's `assisted` list, by rule, and its `notes`",
       "gapTests": {
-        "code": "tools/component-contract/test-from-code.mjs#the root font size is read from the page, never defaulted: none readable, no rem length is read and the reading says so"
+        "code": "tools/component-contract/test-from-code.mjs#the root font size is read from the page, never defaulted: none readable, no rem length is read and the reading says so",
+        "design": "tools/component-contract/test-from-code-props.mjs#a swap no drawing was read for is a gap: no default and no variant by the name of its value, one read is written whole"
       },
       "sameOutput": "tools/component-contract/test-same-output.mjs#from-code.mjs: the same reading gives the same contract for Figma",
-      "owed": {
-        "shape": "the count in the one shape (`unstated`)",
-        "design": "a test that a fact missing from the design is a gap (today a name decides and the guess is said)"
+      "paid": {
+        "shape": "tools/component-contract/test-from-code-props.mjs#a reading gives what it could not read in the one shape: its gaps, a note each at the part or prop it names, and what it took from the design"
       },
       "turns": "code → contract"
     },

@@ -61,16 +61,23 @@ export const isSlot = (a, types = null) => a.control === 'slot' || !!a.element |
 // a value that shows nothing: none, empty, or an option the story lists as undefined or null (button's icon)
 export const NONE = /^(none|undefined|null|)$/i;
 /* Whether a prop's value shows nothing: one named so (NONE) at which the design, where there is one, draws fewer layers
-   than at another of the prop's values (`at(value)`, its expanded anatomy at that combination); with no design, the name
-   alone, which the caller says is a guess. Tested by test-from-code.mjs. */
-/* The one line both readers say where a value named none is taken to show nothing with no design read (the reading,
-   asFigma): one text, so it is said once however many times it is guessed. */
-export const noneGuess = (component, prop) => `guess: ${component}'s ${prop} shows nothing at a value named none, by its name; no design was read for what it removes`;
+   than at another of the prop's values (`at(value)`, its expanded anatomy at that combination), or the code does where
+   there is no design (drawnByCode); with neither, never by its name alone. Tested by test-from-code.mjs. */
 export function showsNothing(value, others, at) {
-  if (!NONE.test(String(value))) return false;
-  if (!at) return true;
+  if (!at || !NONE.test(String(value))) return false;
   const here = new Set(Object.keys(at(value)));
   return others.some((o) => Object.keys(at(o)).some((id) => !here.has(id)));
+}
+/* What showsNothing asks where no design says it: the code's own drawing at each value of the enum `p` (`draw(value)`, its
+   anatomy), drawn only until one draws a layer the value named none does not. Tested by test-from-code-props.mjs. */
+export async function drawnByCode(p, draw) {
+  const named = p.type === 'enum' ? p.values.filter((v) => NONE.test(String(v))) : [], drawn = new Map();
+  const at = (v) => drawn.get(v) || {};
+  for (const n of named) for (const v of [n, ...p.values]) {
+    if (!drawn.has(v)) drawn.set(v, await draw(v));
+    if (showsNothing(n, [v], at)) break;
+  }
+  return at;
 }
 export const slotMark = (code) => `slot·${code}·here`;
 /* Whether a text is a slot's stand-in (slotMark): the reader's own words, never the project's text. */

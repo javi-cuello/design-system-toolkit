@@ -10,11 +10,11 @@ import { ringSettings } from './to-code.mjs';
 import { toParity, hiddenSwap } from './to-markup.mjs';
 import { LINES_CSS, writtenNowrap, linesFromCss, growsDown, autoResizeOf, lengthPx, gridFromSheet } from './rules.mjs';
 import { writeReport } from '../shared/output.mjs';
-import { readerCode, roomGiven, assistsOf, isSlot, slotMark, drawnAtZero, swappedLayers, rootBelowHost, hostIn, expand, variantDefaults, looseSelector, paintsAsBox, turnOf, laidOutOf, laidOutRect, wordsDrawn, withStated, changedPaths, atProps, NONE, noneGuess, showsNothing } from './from-code-boxes.mjs';
+import { readerCode, roomGiven, assistsOf, isSlot, slotMark, drawnAtZero, swappedLayers, rootBelowHost, hostIn, expand, variantDefaults, looseSelector, paintsAsBox, turnOf, laidOutOf, laidOutRect, wordsDrawn, withStated, changedPaths, atProps, showsNothing, drawnByCode } from './from-code-boxes.mjs';
 import { once, librarySettings, tokenTable, namedLayers, layerNames, colouredIn, designCombo, boxSelector, scrollSelector, sayUntold, lengthAt, snappedOffset, flowSelector, mappingArgs, namedBy, designedNames, heldRead, placeRings, inheritedDisabled, readCleared, colourKept, scratchOf, readInOrder, combinationsToRead, readCombinations } from './from-code-looks.mjs';
 import { figmaNameIn, booleanProp, slotProp, emptyShows, unsetSlots, onlyInCode, startArgs, emptiedArgs, stateHidden, subjectOf, forcedFocus, modeKeysOf, keepsName, placedAxes, axisDefault, shownRead, swapsRead, markGlyph, propSwaps, asDesignSwaps, dropPlaced, axisSlots } from './from-code-props.mjs';
 import { instanceInsides, codeKeys, holderOf, keepsRoom, huggedRoom, insetsStretch, stretchedLength, keyInstances, codeName, designDraws, foreignAsInstance, markWithRead, ownIconsRead, joinedValues, joinsOf } from './from-code-parts.mjs';
-import { zeroTokens, delta, figmaNamesOf, asFigma, readFrom, addedIn, cacheSaid } from './from-code-figma.mjs';
+import { zeroTokens, delta, figmaNamesOf, asFigma, readFrom, addedIn, unstatedOf, cacheSaid } from './from-code-figma.mjs';
 import { openSource, slotsDrawn, argsAtDefaults } from './from-code-sources.mjs';
 import { restOf, stateProp, EMPTY_FORMS, BOUND_CSS, emptyRuleSource, insetsIn, unturn, passedSwaps, swapLayerOf, placedLayoutOf, unplacedIn } from './from-code-places.mjs';
 import { CSS_WIDE } from '../shared/web-names.mjs';
@@ -719,9 +719,11 @@ export async function main() {
       const others = p.type === 'enum' ? p.values.filter((v) => v !== p.default) : p.type === 'boolean' ? [!p.default] : [];
       // a value that draws what the default draws picks content, not style (an icon by name):
       // two such in a row make the prop a swap, as Figma's instance swap is, and none of the rest is rendered
-      // a value that shows nothing: named so, and drawn with a layer fewer in the design at that combination (showsNothing)
-      const at = figmaContract ? (v) => expand(figmaContract, { ...variantDefaults(figmaContract), ...comboOf({ ...defaults, [p.code]: v }) }) : null;
-      if (!at && p.type === 'enum' && p.values.some((v) => NONE.test(String(v)))) req('../snapshot/projects.cjs').saidOnce(noneGuess(codeName(name, L.figmaOf).component, p.code));
+      // a value that shows nothing: named so, and drawn with a layer fewer in the design at that combination (showsNothing);
+      // with no design, in the code's own drawing at it (drawnByCode), each value drawn once
+      const drawn = new Map([[p.default, base]]);
+      const draw = async (v) => { if (!drawn.has(v)) drawn.set(v, await read({ ...defaults, [p.code]: v })); return drawn.get(v); };
+      const at = figmaContract ? (v) => expand(figmaContract, { ...variantDefaults(figmaContract), ...comboOf({ ...defaults, [p.code]: v }) }) : await drawnByCode(p, draw);
       const empty = (v) => p.type === 'enum' && showsNothing(v, p.values.filter((o) => o !== v), at), defaultEmpty = empty(p.default);
       const absent = others.filter(empty);
       let alike = 0;
@@ -738,7 +740,7 @@ export async function main() {
       // before it, and the first says what the prop shows
       let prev = null, shownBy = null;
       for (const v of [...absent, ...others.filter((x) => !absent.includes(x))]) {
-        const got = await read({ ...defaults, [p.code]: v });
+        const got = await draw(v);
         const d = delta(base, got);
         if (defaultEmpty && !absent.includes(v) && !shownBy && d.add && !d.remove) { shownBy = String(v); props[k].shows = Object.keys(d.add); }
         const dp = prev && delta(prev, got, base);
@@ -932,7 +934,8 @@ export async function main() {
       // (each combination read, what its accessibility tree and Tab said: parity/ax.mjs a11yRead)
       a11y: [...a11y.values()],
       // (every field taken from the design, by rule: eval.mjs counts a component holding one the same only as assisted)
-      assisted: A.out(), declared: [...declared].sort(), contract: fromCode, asFigma: shaped.contract, ...(ownIcons.length && { ownIcons }),
+      // (and the same with what could not be read, in the one shape a translator counts its gaps in: unstatedOf)
+      assisted: A.out(), unstated: unstatedOf(fromCode, { notes, gaps: shaped.gaps, assisted: A.out() }), declared: [...declared].sort(), contract: fromCode, asFigma: shaped.contract, ...(ownIcons.length && { ownIcons }),
       // (a compared library's joins as read, the person's exceptions among them; each design prop no join reached, listed and
       // never guessed; and every design value not rendered, by prop: eval.mjs leaves those combinations uncounted)
       ...(figmaContract && !L.governed && joinsOf(figmaContract, (side.map || {}).props, fromCode, L.m || {})), ...(L.built && { built: L.built }) };

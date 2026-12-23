@@ -831,7 +831,7 @@ ok('a focus outline is the design\'s focus ring layer, and the corner rounded on
 
 // a chip as read from code: an MUI `variant` in its own words, an icon picked by name
 const code = { contract: 1, component: 'chip',
-  props: { label: { type: 'string', code: 'label' }, variant: { type: 'enum', values: ['danger', 'positive', 'neutral'], default: 'danger', code: 'variant' }, iconName: { type: 'swap', default: 'circle-x', code: 'iconName', shows: ['icon'] }, showAvatar: { type: 'boolean', default: false, code: 'showAvatar' } },
+  props: { label: { type: 'string', code: 'label' }, variant: { type: 'enum', values: ['danger', 'positive', 'neutral'], default: 'danger', code: 'variant' }, iconName: { type: 'swap', default: 'circle-x', code: 'iconName', shows: ['icon'], empty: ['none'] }, showAvatar: { type: 'boolean', default: false, code: 'showAvatar' } },
   anatomy: { root: { kind: 'container', background: 'Color/Background/Feedback/Danger/primary' }, icon: { kind: 'graphic', parent: 'root', order: 0 }, label: { kind: 'text', parent: 'root', order: 1, color: 'Color/Text/Feedback/Danger/primary' } },
   variants: [{ when: { variant: 'positive' }, set: { 'root.background': 'Color/Background/Feedback/Success/primary', 'label.color': 'Color/Text/Feedback/Success/primary' } },
     { when: { variant: 'neutral' }, set: { 'root.background': 'Color/Background/Neutral/secondary', 'label.color': 'Color/Text/Neutral/primary' } },
@@ -876,14 +876,13 @@ ok("in the house's conventions, in code's words: an enum keeps its name and valu
   // covers from-code: boolean-visibility
   ok('a swap\'s boolean shows where the reading found the value shows something, whatever it is called: a none it draws in full shows, a blank it empties hides',
     r.props.iconName.default === true && r.variants.find((v) => v.remove).when.iconName === false && r.variants.find((v) => v.set && v.set['label.order'] === 0).when.iconName === true
-    && read(['none'], 'none').props.iconName.default === false && read(undefined, 'none').props.iconName.default === false);
-  // a design read that draws its None in full: the reading's empty list is there, empty, and None shows; with no design
-  // read the name decides, said as a guess
-  const drawn = read([], 'None'), guessed = read(undefined, 'None');
+    && read(['none'], 'none').props.iconName.default === false);
+  // a design read that draws its None in full: the reading's empty list is there, empty, and None shows; with no drawing
+  // read the name decides nothing (its gap: test-from-code-props.mjs)
+  const drawn = read([], 'None'), unread = read(undefined, 'None');
   console.warn = warn;
-  ok('a design that draws its None value shows it; with no design read, the name decides and the guess is said',
-    drawn.props.iconName.default === true && guessed.props.iconName.default === false
-    && heard.filter((l) => /^guess: chip's iconName shows nothing at a value named none, by its name/.test(l)).length === 1); }
+  ok('a design that draws its None value shows it; with no drawing read, its boolean has no default, and nothing is guessed',
+    drawn.props.iconName.default === true && !('default' in unread.props.iconName) && !heard.some((l) => /^guess: /.test(l))); }
 ok('a swap the design does not name stays a swap prop, not an instance one', shaped.contract.props.iconNameSwap.type === 'swap');
 const both = asFigma({ ...code, props: { ...code.props, iconName: { ...code.props.iconName, showName: 'Icon', swapName: 'Icon' } } }, ORDER);
 ok('a design swap name that equals the boolean\'s key is not taken: the two props stay apart', both.contract.props.icon.type === 'boolean' && both.contract.props.iconSwap && both.contract.props.iconSwap.type === 'swap');
@@ -1692,9 +1691,9 @@ ok('a path\'s winding rule is the fill-rule written; none written, nonzero (SVG 
     && isSlot({ element: true, control: 'object' }) && isSlot({ control: 'slot' }) && !isSlot({ summary: 'ReactNode' })
     && !isSlot({ control: 'object', summary: null }, house) && !isSlot({ control: 'text', summary: 'string' }, house)); }
 { const { showsNothing } = await import('./from-code.mjs'), drawn = { None: { root: {} }, Leading: { root: {}, icon: {} }, none: { root: {}, icon: {} } };
-  ok('a value shows nothing where it is named so and the design draws a layer fewer there; a none the design draws in full shows something; no design, the name alone',
+  ok('a value shows nothing where it is named so and the design draws a layer fewer there; a none the design draws in full shows something; no drawing, never by the name alone',
     showsNothing('None', ['Leading'], (v) => drawn[v]) && !showsNothing('none', ['Leading'], (v) => drawn[v]) && !showsNothing('Leading', ['None'], (v) => drawn[v])
-    && showsNothing('none', ['Leading'], null) && !showsNothing('Leading', ['none'], null)); }
+    && !showsNothing('none', ['Leading'], null) && !showsNothing('Leading', ['none'], null)); }
 // report 40323c22: a label wrapped in a stack where info is set, lost by its one-render path
 ok('a paired path without its positions keeps its anchor and its own tag, any depth apart', looseSelector('body .MuiFormControl-root > div > div:nth-of-type(1) > label') === 'body .MuiFormControl-root label');
 ok('…and a path of one step has none to drop', looseSelector('#storybook-root .MuiButton-root') === null);
