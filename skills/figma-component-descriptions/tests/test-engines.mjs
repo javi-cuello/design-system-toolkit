@@ -384,7 +384,7 @@ const ok = (name, cond) => { n++; assert.ok(cond, name); console.log('ok', name)
     '| Set | Kind | Name | States |', '|---|---|---|---|',
     '| `Toggle` | switch | Label | |',
     '| `Icon button` | button | | `Selected`=`True` → `aria-pressed` |',
-    '| `Carousel` | carousel | | |',
+    '| `Color picker` | color-picker | | |',
     '| `Checkbox` | switch | | |', '', '## Next', '| Set | Kind |', '|---|---|', '| `Ghost` | button |'].join('\n');
   const kinds = S.componentKinds(kindsDoc);
   ok('accessibility: the Component kinds table is read by its headings, backticks gone, and stops at its own section',
@@ -533,14 +533,14 @@ const ok = (name, cond) => { n++; assert.ok(cond, name); console.log('ok', name)
 
   // an unknown kind: a gap, never lines
   const stated = [{ name: 'State', type: 'VARIANT', options: ['Rest', 'Hover'] }];
-  const tree = S.sections(subject('3:1', 'Carousel', stated), { ...settings, kinds });
+  const tree = S.sections(subject('3:1', 'Color picker', stated), { ...settings, kinds });
   const loose = S.sections(subject('3:2', 'Rating', stated), settings);
   ok('accessibility: a kind the KB has no page for is a KB gap to research in primary sources and file, with no lines',
-    tree.accessibility.length === 0 && tree.kind === null && said(tree).some((g) => /KB gap, no page for kind `carousel`.*APG, HTML-AAM, WCAG 2\.2.*"no source".*draft kb-facts block/.test(g)));
+    tree.accessibility.length === 0 && tree.kind === null && said(tree).some((g) => /KB gap, no page for kind `color-picker`.*APG, HTML-AAM, WCAG 2\.2.*"no source".*draft kb-facts block/.test(g)));
   ok('accessibility: an interactive set with no kind at all asks for a Component kinds row; a static one says nothing',
     said(loose).some((g) => g.startsWith('accessibility: no KB kind for `Rating`')) && !said(S.sections(subject('3:3', 'Rating', []), settings)).some((g) => g.startsWith('accessibility')));
   const silent = await plantedSections("if (row && row.kind) gap(", "if (false) gap(");
-  ok('accessibility: (planted) without the KB-gap line the unknown kind passes silently', !said(silent.sections(subject('3:1', 'Carousel', stated), { ...settings, kinds })).some((g) => g.includes('KB gap, no page')));
+  ok('accessibility: (planted) without the KB-gap line the unknown kind passes silently', !said(silent.sections(subject('3:1', 'Color picker', stated), { ...settings, kinds })).some((g) => g.includes('KB gap, no page')));
 
   // --check holds the Accessibility lines verbatim, on the CLI with --context
   const dir = mkdtempSync(join(tmpdir(), 'sections-a11y-'));
