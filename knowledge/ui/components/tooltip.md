@@ -28,14 +28,14 @@ A tooltip is a few words that appear beside an interactive element on hover and 
 
 **Use when / don't use**
 - [strong] A tooltip names an icon-only control or adds a short, non-essential hint to an interactive element, on hover and on keyboard focus.
-- [strong] Never for information needed to complete the task. NN/g's [tooltip guidelines](https://www.nngroup.com/articles/tooltip-guidelines/): "Don't use tooltips for information that is vital to task completion." Carbon's [tooltip](https://carbondesignsystem.com/components/tooltip/usage/): "Since a tooltip disappears when a user hovers away, do not include pertinent information."
+- [strong] Never for information needed to complete the task. NN/g's [tooltip guidelines](https://www.nngroup.com/articles/tooltip-guidelines/): "Don't use tooltips for information that is vital to task completion." Carbon's [tooltip](https://carbondesignsystem.com/components/tooltip/usage/): "Since a tooltip disappears when a user hovers away, do not include pertinent information for the user to complete their task."
 - [moderate] Never with interactive content: links or buttons go in a toggletip or popover opened by click (Carbon).
-- [weak] Never on non-interactive elements. Primer's [tooltip](https://primer.style/product/components/tooltip/guidelines/): "Never include Tooltips on non-interactive components (div, span, p)."
+- [weak] Never on non-interactive elements. Primer's [tooltip](https://primer.style/product/components/tooltip/guidelines/): "Never include Tooltips on non-interactive components (div, span, p) because it will not be accessible for keyboard or screen reader users."
 
 **How**
 - [weak] **Ask first whether it can be on the page.** Primer's alternatives: persist the content, don't duplicate it, use a modal or a disclosure.
-- [moderate] **Content**: a few words; for icon buttons, Carbon asks for "a concise one- or two-word description of the button's function". No repeat of the visible label (NN/g).
-- [moderate] **Trigger**: hover and focus both (NN/g: "Support both mouse and keyboard hover"); after a short delay (W3C [tooltip pattern](https://www.w3.org/WAI/ARIA/apg/patterns/tooltip/)).
+- [moderate] **Content**: a few words; for icon buttons, Carbon's [tooltip](https://carbondesignsystem.com/components/tooltip/usage/) asks for "a concise one- or two-word description of the button's function". No repeat of the visible label (NN/g).
+- [moderate] **Trigger**: hover and focus both (NN/g's [tooltip guidelines](https://www.nngroup.com/articles/tooltip-guidelines/): "Support both mouse and keyboard hover"); after a short delay (W3C [tooltip pattern](https://www.w3.org/WAI/ARIA/apg/patterns/tooltip/)).
 - [required] **Stays while needed**, as WCAG 1.4.13 requires ([tooltips](#tooltips), *Accessibility*).
 - [moderate] **Position**: not over related content; an arrow when several triggers are close (NN/g); flipped to stay in the viewport (Carbon).
 - [weak] **Consistency**: all icon buttons in a set have tooltips, or none (NN/g).
@@ -45,7 +45,7 @@ A tooltip is a few words that appear beside an interactive element on hover and 
 
 **Cases**
 - Password rules in a tooltip on the password field → visible hint text on the field (NN/g's Amtrak example).
-- A tooltip with a "Learn more" link → a toggletip opened by click, so the link can be reached.
+- A tooltip with a `Learn more` link → a toggletip opened by click, so the link can be reached.
 - A truncated table cell with its full text in `title` → wrap the text or give an explicit expand control ([`disclosure.md`](../patterns/disclosure.md), *Show more and truncation*).
 - A tooltip explaining why a button is disabled → unreachable by keyboard on a `disabled` button; put the reason in text ([button: disabled buttons](button.md#disabled-buttons)).
 

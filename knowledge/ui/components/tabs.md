@@ -36,18 +36,18 @@ Tabs switch between views of one context without leaving it: a row of labels ove
 - [weak] Don't use them as a second global navigation bar.
 
 **How**
-- [required] **One row** (design-standard rule 3); Fluent moves overflow into a menu, Carbon scrolls with arrows. Keep the count low; Carbon says eight or fewer at large breakpoints.
+- [required] **One row** (design-standard rule 3); Fluent moves overflow into a menu, Carbon scrolls with arrows. Keep the count low; Carbon caps grid-aware tabs at eight at large breakpoints ("Use eight grid aware tabs or less", [Carbon tabs](https://raw.githubusercontent.com/carbon-design-system/carbon-website/main/src/pages/components/tabs/usage.mdx)).
 - [strong] **Links or panels.** If activating a tab changes the address, the tabs are links styled as tabs, with `aria-current` on the current one; if it only swaps a panel on the same page, it is an ARIA tab set. Never mix the two in one set ([Primer navigation](https://primer.style/product/ui-patterns/navigation/)).
 - [weak] **Placement.** What applies to every tab sits above the tab line; what belongs to the chosen tab sits under it ([Atlassian](https://atlassian.design/components/tabs/usage)).
 - [weak] **First tab** is the one most readers want ([GOV.UK](https://design-system.service.gov.uk/components/tabs/)).
 - [required] **Stability.** Switching never moves the tabs or the bar under them (design-standard rule 2). In a tool where the columns change per tab, the tabs live in the object's header bar above every column ([sidebars: object header over a tool layout](../patterns/sidebars.md#object-header-over-a-tool-layout)).
 - [strong] **Keyboard** for a panel tab set ([W3C APG tabs](https://www.w3.org/WAI/ARIA/apg/patterns/tabs/)): one tab stop, arrows move and wrap, automatic activation when panels are instant, manual (Enter or Space) when they load slowly. Link tabs are ordinary links in the tab order.
 - [contested] **Tabs inside a tab panel.** A switch inside a tab's content, or inside an inspector, is a segmented control or a select: Apple: "Use a tab view in the main window area — instead of a segmented control — for view switching… Consider using a segmented control to help people switch views in a toolbar or inspector pane" ([Apple segmented controls](https://developer.apple.com/design/human-interface-guidelines/segmented-controls)); Apple also caps a tab view: "Avoid providing more than six tabs" ([Apple tab views](https://developer.apple.com/design/human-interface-guidelines/tab-views)). Material allows secondary tabs "within a content area to further separate related content" ([Material tabs, Android docs](https://github.com/material-components/material-components-android/blob/master/docs/components/Tabs.md)).
-- [required] A count on a tab ("Open (12)") follows design-standard rule 11's counting.
+- [required] A count on a tab (`Open (12)`) follows design-standard rule 11's counting.
 
 **Cases**
 - Tabs pick which library file an audit screen shows, and the file is in the address → build them as links with `aria-current`, so Back and a shared link restore the file.
-- A designer puts "All / Errors / Warnings" as tabs over one table → those are filter values: a segmented facet in the filter bar (design-standard rule 4).
+- A designer puts `All / Errors / Warnings` as tabs over one table → those are filter values: a segmented facet in the filter bar (design-standard rule 4).
 - Nine tabs at 768px wrap to two rows → make the row scroll (design-standard rule 3); tabs on two rows no longer read as one set.
 - One tab set has three tabs that navigate and one that opens a panel → split them: the panel becomes a section of the page, or every tab navigates.
 - An object's Variants tab holds its own row of Light / Dark / Compact tabs → a segmented control in the tab's toolbar; one tab set per region.
@@ -69,7 +69,7 @@ Tabs switch between views of one context without leaving it: a row of labels ove
 - *Script:* tools/ui-check/check.mjs: design-standard rule 3 (tabs keep one row and scroll) and design-standard rule 2 (the tab list holds its position after each switch). Could check that a tab set does not mix `role="tab"` and `a[href]`, and that only one tab is current.
 - *Judgement:* is each tab independent content, or is it a filter or a step in disguise?
 
-**Sources:** Atlassian, Carbon, GOV.UK, Primer, W3C APG as linked; [eBay MIND fake tabs](https://ebay.gitbook.io/mindpatterns/navigation/fake-tabs) agrees that page-loading tabs are a list of links. GOV.UK's tabs update the URL fragment while staying a tab panel; Primer and eBay treat a tab in the address as navigation. GOV.UK warns its tabs component "has not yet been tried in research with users"; design-standard rule 3 says where tabs are allowed. Apple and Material disagree on secondary tabs. This section owns tabs; other pages link here.
+**Sources:** Atlassian, Carbon, GOV.UK, Primer, W3C APG as linked; [eBay MIND fake tabs](https://ebay.gitbook.io/mindpatterns/navigation/fake-tabs) agrees that page-loading tabs are a list of links. GOV.UK's tabs update the URL fragment while staying a tab panel; Primer and eBay treat a tab in the address as navigation. GOV.UK warns its [tabs](https://raw.githubusercontent.com/alphagov/govuk-design-system/main/src/components/tabs/index.md) component "has not yet been tried in research with users"; design-standard rule 3 says where tabs are allowed. Apple and Material disagree on secondary tabs. This section owns tabs; other pages link here.
 
 ## In Figma
 
