@@ -95,7 +95,8 @@ export function heldBy(values, asserted = new Set(), { unpainted = false } = {})
   return out;
 }
 
-/* https://www.w3.org/TR/css-easing-1/#cubic-bezier-easing-functions: each keyword's curve; linear is the straight one */
+/* CSS's keywords alone, mdn-data naming them (2.27.1, css/syntaxes.json) and giving no curve: https://www.w3.org/TR/css-easing-1/#cubic-bezier-easing-functions,
+   and `linear`, output equal to input, the curve 0, 0, 1, 1: #the-linear-easing-function. A preset of Figma's is its curve as stored, never one of these. */
 const CURVES = { ease: [0.25, 0.1, 0.25, 1], 'ease-in': [0.42, 0, 1, 1], 'ease-out': [0, 0, 0.58, 1], 'ease-in-out': [0.42, 0, 0.58, 1], linear: [0, 0, 1, 1] };
 const NUM = '[+-]?(?:\\d+(?:\\.\\d+)?|\\.\\d+)(?:e[+-]?\\d+)?';
 const secondsOf = (v) => { const m = new RegExp(`^(${NUM})(ms|s)$`, 'i').exec(v); return m ? [+m[1] / (m[2].toLowerCase() === 'ms' ? 1000 : 1)] : null; };
@@ -104,7 +105,7 @@ const curveOf = (v) => { const m = new RegExp(`^cubic-bezier\\(\\s*(${NUM})\\s*,
 const statedOf = ({ type, value }) => {
   if (type === 'TIMING') return typeof value === 'number' ? [value] : null;
   const b = value && value.easingFunctionCubicBezier;
-  return b ? [b.x1, b.y1, b.x2, b.y2] : value && value.type === 'LINEAR' ? CURVES.linear : null;
+  return b ? [b.x1, b.y1, b.x2, b.y2] : null;
 };
 
 /* `tokens`: adapt.mjs tokensOf. → rows less their layer: `ok` true or false where both sides say it, else `unseen`. */

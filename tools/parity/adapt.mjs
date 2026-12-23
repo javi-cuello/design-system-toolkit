@@ -7,6 +7,7 @@
  *   tree     a variant, or a screen frame, from the stored snapshot
  *   mapping  { root?: selector, layers: { [exact path | '$root']: selector | null } }
  *   ctx      { snapshot, tier, typeTier?, parity?, carried?, state?, children?, copy?, runtime?, library?, propLinks? }
+ *            (`names`: each layer's own name at a pointer state, part-names.mjs partNames)
  *   Doc      { layer, selector, status: 'measure'|'structural'|'absent', assertions }
  *
  * This is the only code that knows a Figma term. Every expected value comes
@@ -1215,7 +1216,7 @@ export function adapt(tree, mapping, ctx) {
     // (a fill the design holds switched off, the walk's hiddenFills, is told from none: page-only.mjs says which)
     const off = (found.node.hiddenFills || []).map(({ paint }) => (typeof paint === 'string' ? paint : paint.color || paint.type)).join(', ');
     const unpainted = !ring && !(found.node.fills || []).length && !found.node.fillStyle && (off ? { hidden: off } : true);
-    docs.push({ layer, selector, status: 'measure', assertions: ring ? ringAssertions(at, full) : assertionsFor(at, full), ...(unpainted && { unpainted }), ...(layer === '$root' && tokens.length && { tokens }) });
+    docs.push({ layer, selector, status: 'measure', assertions: ring ? ringAssertions(at, full) : assertionsFor(at, full), ...(unpainted && { unpainted }), ...(ctx.names && ctx.names.has(layer) && { named: ctx.names.get(layer) }), ...(layer === '$root' && tokens.length && { tokens }) });
   }
   // A focused component draws as many outlines as Figma draws rings, at most:
   // a placed part ringing itself beside its holder is a second ring, and its
@@ -1247,7 +1248,7 @@ export function plan(docs) {
       if (k.core) core = true;
       for (const p of k.reads || [a.prop]) props.add(p);
     }
-    layers[d.layer] = { selector: d.selector, props: [...props], ...(d.status === 'measure' && { pageOnly: d.tokens ? [...new Set([...ASKED, ...d.tokens.flatMap((t) => [t.web, t.exported]).filter(Boolean)])] : ASKED }) };
+    layers[d.layer] = { selector: d.selector, props: [...props], ...(d.status === 'measure' && { pageOnly: d.tokens || d.named ? [...new Set([...ASKED, ...(d.tokens || []).flatMap((t) => [t.web, t.exported]).filter(Boolean), ...(d.named ? [d.named.ask] : [])])] : ASKED }) };
   }
   return { layers, core };
 }

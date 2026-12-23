@@ -35,6 +35,7 @@ import { adapt, plan as planFor, carriers, libraryIndex } from './adapt.mjs';
 import { diff, BAD } from './diff.mjs';
 import { measure } from './probe.mjs';
 import { pageOnlyLines } from './page-only.mjs';
+import { partNames } from './part-names.mjs';
 import { asWaiver, staleAcross, looseBounds, appWaivers, recordExcused, translationsFor, translationRules, stale, exercises, a11yWaiver, a11yRuleOf } from './waivers.mjs';
 import { lessons, lessonsIndex, deviations, triage } from './lessons.mjs';
 import { forceState, releaseStates } from '../shared/cdp.mjs';
@@ -200,6 +201,7 @@ for (const t of targets) {
         snapshot: project.snapshot, tier, typeTier: typeTierFor(win), parity: P, carried, state: r.pseudo || null,
         children: m.children !== undefined ? m.children : t.kind === 'component' ? P.children : undefined,
         copy: m.copy, runtime: m.runtime, library: project.library, propLinks: project.propLinks, attrNaming: ATTR_NAMING, prefixed, slugs, tokens,
+        names: t.kind === 'component' ? partNames(t.spec, name, t.variants) : null,
       });
       jobs.push({ t, name, r, tier, tree, docs, win, frame: frameFor(t, tree), on: r.on || m.state, host, key: `${t.name}/${jobs.length}` });
     }

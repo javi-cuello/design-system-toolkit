@@ -6,6 +6,7 @@
 import assert from 'node:assert/strict';
 import { adapt, plan, SPEC_KEYS } from './adapt.mjs';
 import { CSS_ONLY, UNREAD, ASKED, pageOnlyLines } from './page-only.mjs';
+import { partNames } from './part-names.mjs';
 import { judge as judgeRoles, blocks } from './ax.mjs';
 import { diff } from './diff.mjs';
 import { KINDS } from './schema.mjs';
@@ -278,6 +279,41 @@ ok('a time variable is its seconds on the page and an easing its curve, in any s
   return time('100ms').kinds === 'match' && time('.1s').kinds === 'match' && time('200ms').kinds === 'differs' && time('100ms').asked.includes('--fast')
     && ease(curve(0, 0, 0.58, 1), 'ease-out').kinds === 'match' && ease(curve(0, 0, 0.58, 1), 'cubic-bezier(0, 0, .58, 1)').kinds === 'match' && ease(curve(0, 0, 0.58, 1), 'ease-in').kinds === 'differs'
     && /Out/.test(ease({ type: 'CUSTOM_SPRING', easingFunctionSpring: { bounce: 0.2 } }, 'ease').lines) && /writes --fast as calc/.test(time('calc(1s / 10)').lines) && /no custom property for it/.test(ease(curve(0, 0, 1, 1), '').lines);
+})());
+// https://developers.figma.com/docs/plugins/api/Variable/ (VariableValue): a preset reads back with its curve, LINEAR's 0, 0, 1, 1
+// (read in Figma, 2026-12-23); one stored without it states none. Each CSS keyword's curve, and no other's: css-easing-1
+ok('each CSS keyword is the curve its spec gives it and no other; a preset the design holds without its curve is said, never given one', (() => {
+  const SPEC = { ease: [0.25, 0.1, 0.25, 1], 'ease-in': [0.42, 0, 1, 1], 'ease-out': [0, 0, 0.58, 1], 'ease-in-out': [0.42, 0, 0.58, 1], linear: [0, 0, 1, 1] };
+  const at = (value, v) => token({ Out: value }, { '--out': v }, { types: { Out: 'EASING' } });
+  return Object.entries(SPEC).every(([k, c]) => Object.keys(SPEC).every((w) => at(curve(...c), w).kinds === (w === k ? 'match' : 'differs')))
+    && ['LINEAR', 'EASE_IN'].every((type) => { const r = at({ type }, 'linear'); return r.kinds === 'pageOnly' && /preset recorded without its curve/.test(r.lines); })
+    && at({ ...curve(0, 0, 1, 1), type: 'LINEAR' }, 'linear').kinds === 'match';
+})());
+// toolkit-standard §D 0, principle B: the order a store lists variables, or a probe lists what it read, says nothing
+ok('the same readings and design give the same rows and lines, byte for byte, twice and in either order', (() => {
+  const flip = (o) => Object.fromEntries(Object.entries(o).reverse());
+  const values = { Fast: 0.1, Out: curve(0, 0, 0.58, 1), Ink: '#112233', Gone: 0.4 }, types = { Fast: 'TIMING', Out: 'EASING', Gone: 'TIMING' }, codeSyntax = { Ink: { WEB: 'var(--ink-strong)' }, Fast: { WEB: '--fast' } };
+  const page = { '--fast': '200ms', '--out': 'ease-out', '--ink': '#112233', cursor: 'pointer', 'z-index': '3', position: 'fixed' };
+  const say = (f) => { const x = token(f(values), f(page), { types: f(types), codeSyntax: f(codeSyntax) }); return JSON.stringify([x.r, x.asked, x.lines]); };
+  const once = say((o) => o), rows = token(values, page, { types, codeSyntax }).r.filter((r) => r.kind === 'pageOnly').map((r) => ({ ...r, target: 'button' }));
+  return once === say((o) => o) && once === say(flip) && /differs/.test(once) && /pageOnly/.test(once) && rows.length > 2 && pageOnlyLines(rows).join() === pageOnlyLines([...rows].reverse()).join();
+})());
+// https://developers.figma.com/docs/plugins/api/properties/nodes-name/; https://www.w3.org/TR/css-variables-1/#defining-variables
+// (a swap states the two names one part: derive.cjs pairing). `to` the hover's name, `page` what the sheet states there
+const nameAt = (to, page, { state = 'hover' } = {}) => {
+  const v = (name, k) => ({ name, type: 'COMPONENT', w: 50, h: 20, sizing: 'FIXED/FIXED', layout: 'HORIZONTAL', children: [{ name: k, type: 'INSTANCE', instanceOf: 'Glyph', instanceOfKey: 'g', w: 10, h: 10, sizing: 'FIXED/FIXED' }] });
+  const spec = { name: 'Box', props: { State: ['Default', 'Hover'], Icon: 'INSTANCE_SWAP' }, links: { Icon: { kind: 'mainComponent', layers: [['Mark'], ...(to === 'Mark' ? [] : [[to]])] } }, variants: [v('State=Default', 'Mark'), v('State=Hover', to)] };
+  const rendered = new Map([['State=Default', { pseudo: null }], ['State=Hover', { pseudo: 'hover' }]]), layer = state ? to : 'Mark', key = '--figma-name-mark';
+  const docs = adapt(spec.variants[state ? 1 : 0], { layers: { [layer]: '.m' } }, { snapshot: SNAPSHOT, tier: 'Dark', names: partNames(spec, state ? 'State=Hover' : 'State=Default', rendered) });
+  const r = diff(docs.map((d) => ({ ...d, assertions: [] })), { [layer]: { '-page-only': page === null ? {} : { [key]: page } } }).filter((x) => x.kind !== 'vacuous');
+  return { kinds: r.map((x) => x.kind).join(), asks: plan(docs).layers[layer].pageOnly.includes(key), lines: pageOnlyLines(r.filter((x) => x.kind === 'pageOnly').map((x) => ({ ...x, target: 'box' }))).join('\n') };
+};
+// covers parity: pointer-name
+ok('a layer the hover variant renames is held to the name the page states there; none stated is said; one that keeps its name says nothing', (() => {
+  const said = nameAt('Mark (Beta)', null);
+  return nameAt('Mark (Beta)', '"Mark (Beta)"').kinds === 'match' && nameAt('Mark (Beta)', '"Mark"').kinds === 'differs' && nameAt('Mark (Beta)', '"\\4d ark (Beta)"').kinds === 'match'
+    && said.asks && said.kinds === 'pageOnly' && /renames the layer there and the page states no name for it\): Mark \(Beta\)/.test(said.lines)
+    && nameAt('Mark', null).kinds === '' && !nameAt('Mark (Beta)', '"x"', { state: null }).asks && nameAt('Mark (Beta)', '"x"', { state: null }).kinds === '';
 })());
 // covers parity: var-code-syntax
 ok('the name a variable gives code for the web is the custom property the page defines; another is a difference, none is said', (() => {
