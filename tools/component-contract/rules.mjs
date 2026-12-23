@@ -167,6 +167,8 @@ export const ALIGN_ROWS = [
   ['center', 'CENTER', 'center', []],
   ['end', 'MAX', 'flex-end', ['end', 'right']],
   ['space-between', 'SPACE_BETWEEN', 'space-between', []],
+  ['space-evenly', 'SPACE_EVENLY', 'space-evenly', []],
+  ['space-around', 'SPACE_AROUND', 'space-around', []],
   ['baseline', 'BASELINE', 'baseline', ['first baseline']],
   ['stretch', null, 'stretch', []],
 ];

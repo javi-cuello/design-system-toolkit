@@ -319,6 +319,9 @@ function element(n, parent, known, up = null, axes = [], turned = false, kinds =
   // are, never the component's (report d30f0a6e)
   if (n.cell && parent) e.cell = n.cell;
   if (n.fills && n.fills.length) e[n.type === 'TEXT' ? 'color' : 'background'] = n.fills.length === 1 ? n.fills[0] : n.fills;
+  // the paints switched off, each at its place in Figma's list of all of them (the walk's hiddenFills): none is drawn, and
+  // turning one on is a design's fact, so a drawing puts each back unseen and code writes none
+  if (Array.isArray(n.hiddenFills) && n.hiddenFills.length) e.hiddenFills = n.hiddenFills;
   // a text whose words carry more than one fill: each run's colour by where it starts and ends (the walk's fillRanges)
   // (its colour the first run's, the paint the text is drawn in before its runs)
   if (n.type === 'TEXT' && Array.isArray(n.fillRanges) && n.fillRanges.length && e.color === undefined && n.fillRanges[0].fills.length) e.color = n.fillRanges[0].fills.length === 1 ? n.fillRanges[0].fills[0] : n.fillRanges[0].fills;
@@ -899,10 +902,13 @@ function flatten(list, characters = new Map(), known = [], axes = [], turned = n
       else gap(`${id}.content`, 'slot-property', at.length ? 'the walk records this layer\'s slot property in other variants only' : 'no slot property references this slot layer (its slotContentId is unset)');
     }
     if (Array.isArray(node.styledTextSegments) && (textRuns(node) || []).some((r) => r.typography === 'literal')) gap(`${id}.styledTextSegments`, 'text-run', 'a part of this text whose size, line height or face the walk does not give in full');
+    if (node.type === 'TEXT' && node.leadingTrim && e.leadingTrim === undefined) gap(`${id}.leadingTrim`, 'text-style-trim', `its leading trim ${node.leadingTrim} is its text style's, which the walk records no trim for`);
     if (node.textStyle === 'mixed' && FACE.some((k) => (node.bindings || {})[k])) gap(`${id}.typography`, 'text-binding', 'a text of several faces binds a field of its face to a variable, which no one face holds');
-    for (const [field, v] of [[node.type === 'TEXT' ? 'color' : 'background', [node.fills, node.fillRanges]], ['border', node.strokes], ['shadow', node.effectLayers], ['reactions', node.reactions]]) for (const kind of unnamedIn(v)) gap(`${id}.${field}`, kind, WHY[kind]);
+    for (const [field, v] of [[node.type === 'TEXT' ? 'color' : 'background', [node.fills, node.fillRanges]], ['border', node.strokes], ['shadow', node.effectLayers], ['reactions', node.reactions], ['hiddenFills', node.hiddenFills]]) for (const kind of unnamedIn(v)) gap(`${id}.${field}`, kind, WHY[kind]);
+    if (node.strokeStyle != null && !(e.border && e.border.strokeStyle)) gap(`${id}.border`, 'stroke-style', `its stroke style ${node.strokeStyle} is on a stroke that draws nothing, which no border says`);
     // (the last N children stay, hidden ones counted (figma's numberOfFixedChildren), which the walk leaves out: only its mark on each says which)
-    if (node.numberOfFixedChildren > 0 && !(node.children || []).some((c) => c.scrollBehavior === 'FIXED')) gap(`${id}.position`, 'fixed-children', `${node.numberOfFixedChildren} of its last children stay while it scrolls, hidden ones counted, and the walk marks none it records`);
+    const marked = (node.children || []).filter((c) => c.scrollBehavior === 'FIXED').length;
+    if (node.numberOfFixedChildren > marked) gap(`${id}.position`, 'fixed-children', `${node.numberOfFixedChildren} of its last children stay while it scrolls, hidden ones counted, and the walk marks ${marked || 'none'} it records`);
     if ((node.layout === 'HORIZONTAL' || node.layout === 'VERTICAL') && typeof node.align !== 'string') gap(`${id}.layout.align`, 'layout-align', 'an auto layout the walk records no alignment for');
     // the layer's own name where its id cannot say it back (a repeat, a boolean's link folded in)
     if (parent != null && partName(id) !== node.name) e.name = node.name;
@@ -1373,7 +1379,7 @@ const look = (e) => sorted(Object.fromEntries(Object.entries(e).filter(([k]) => 
    stroke, effect, opacity, clipping, blend, smoothing, min and max sizes) that equals its component's root at the instance's
    props is the component's, and left out, so code and a drawing leave it to the component and no sheet writes it
    twice. Its size is the placement's (fill, hug, a fixed width), kept. */
-const OWN = ['layout', 'padding', 'radius', 'background', 'fillStyle', 'border', 'shadow', 'opacity', 'overflow', 'blend', 'smoothing', 'targetAspectRatio', 'layoutGrids', 'overflowDirection', 'reactions', 'annotations', 'minWidth', 'maxWidth', 'minHeight', 'maxHeight', 'modes', 'modeIn'];
+const OWN = ['layout', 'padding', 'radius', 'background', 'fillStyle', 'border', 'shadow', 'opacity', 'overflow', 'blend', 'smoothing', 'targetAspectRatio', 'layoutGrids', 'overflowDirection', 'reactions', 'hiddenFills', 'annotations', 'minWidth', 'maxWidth', 'minHeight', 'maxHeight', 'modes', 'modeIn'];
 /* The contract's one spelling of what two readings may say two ways, for every reader (derive, from-code): a stroke
    of one weight on all four sides is that weight (no sides). (An instance's prop at its component's default stays
    stated: to-figma picks the variant by it, and a nested instance's default is its holder's, not its component's; the
@@ -1428,11 +1434,30 @@ const giveBack = (e, f, R) => {
 // (a library's mains carry its build, `mains.written` (byComponentName's `written`), so every helper handed them, a
 // reading's placedAs and wholeIn as much as derive's, holds an instance to one rule; else the derive under way's)
 const writtenBy = (mains) => (mains && mains.written) || WRITTEN;
+/* Whether an instance's value is its component's but for where it leads (a reaction's destination, a pattern's source),
+   each held to its own root: the walk names a layer from the outermost component, so the instance itself is its component
+   there, and a layer inside it has no name (a gap says so): unread, never an override. */
+const pathOfPart = (anatomy, id) => {
+  const under = (p) => Object.keys(anatomy).filter((k) => k !== 'root' && anatomy[k].parent === p).map((k) => ({ k, name: anatomy[k].name ?? partName(k), children: under(k) }));
+  let at = null;
+  layerPaths({ children: under('root') }, (n, p) => { if (n.k === id) at = p; });
+  return at;
+};
+const LEADS = new Set(['destination', 'source']);
+function ledAlike(a, b, anatomy, id) {
+  if (!a || !b || typeof a !== 'object' || typeof b !== 'object' || Array.isArray(a) !== Array.isArray(b)) return a === b;
+  return [...new Set([...Object.keys(a), ...Object.keys(b)])].every((k) => {
+    if (!LEADS.has(k) || !b[k]) return ledAlike(a[k], b[k], anatomy, id);
+    if (a[k] === undefined || sorted(a[k]) === sorted(b[k])) return true;
+    return !!a[k] && a[k].layer !== undefined && b[k].component !== undefined && b[k].variant === undefined && b[k].component === anatomy[id].key && a[k].layer === pathOfPart(anatomy, id);
+  });
+}
+const ledAs = (e, x, anatomy, id) => { const same = ['background', 'border', 'reactions', 'hiddenFills'].filter((f) => e[f] && x[f] && typeof x[f] === 'object' && ledAlike(e[f], x[f], anatomy, id)); return same.length ? { ...e, ...Object.fromEntries(same.map((f) => [f, x[f]])) } : e; };
 function ownStyling(anatomy, mains, written = writtenBy(mains)) {
-  for (const e of Object.values(anatomy)) {
+  for (const [id, e] of Object.entries(anatomy)) {
     const m = e && e.kind === 'instance' && e.component && mains(e.component, e.key);
     if (!m) continue;
-    const root = atProps(m, e.with).root;
+    const root = atProps(m, e.with).root, led = root && ledAs(e, root, anatomy, id);
     // (a layout with no padding and one of four zeros are one layout: a reading from code says no padding it finds none of)
     const one = (f, v) => (f === 'layout' && v && typeof v === 'object' && !v.padding ? { ...v, padding: { top: 0, end: 0, bottom: 0, start: 0 } } : v);
     // (a stroke stays said beside a shadow cleared: to-code writes both in one box-shadow, so `none` alone would drop it)
@@ -1443,7 +1468,7 @@ function ownStyling(anatomy, mains, written = writtenBy(mains)) {
     // field: a layer that binds the name from several (a list) cannot say which field took which, so the name's rule too)
     const sameHolding = (f) => words(e[f]).every((t) => { const a = (e.collections || {})[t], b = (root.collections || {})[t]; return a === undefined || b === undefined || Array.isArray(a) || Array.isArray(b) || !(written && written(t)) || a === b; });
     const gone = [];
-    if (root) for (const f of OWN) if (e[f] !== undefined && !(f === 'border' && e.shadow === CLEARED) && sorted(one(f, e[f])) === sorted(one(f, root[f])) && sameHolding(f)) { gone.push(...words(e[f])); delete e[f]; }
+    if (root) for (const f of OWN) if (e[f] !== undefined && !(f === 'border' && e.shadow === CLEARED) && sorted(one(f, led[f])) === sorted(one(f, root[f])) && sameHolding(f)) { gone.push(...words(e[f])); delete e[f]; }
     // (and the collection a dropped field's name was bound from, where nothing the instance still says names it; the map is
     // made anew, never edited: placedAs's part shares it with the contract it was read from, and a drawing that took the
     // name off that contract moved every reading's key of the library (report c3b2290a))
@@ -1503,7 +1528,7 @@ const cornered = (v) => v != null && v !== 0 && !(Array.isArray(v) && v.every((x
 // a paint a part draws (a cleared one, none, draws nothing)
 // A locked proportion, the guides or the scrolling direction the component's part has and this layer has not: the walk
 // records each wherever a layer has it, so the instance cleared it, said none; unsaid, it would be the component's.
-const sayUnset = (e, x) => { for (const f of ['targetAspectRatio', 'layoutGrids', 'overflowDirection', 'reactions']) if (x[f] !== undefined && x[f] !== CLEARED && e[f] === undefined) e[f] = CLEARED; };
+const sayUnset = (e, x) => { for (const f of ['targetAspectRatio', 'layoutGrids', 'overflowDirection', 'reactions', 'hiddenFills']) if (x[f] !== undefined && x[f] !== CLEARED && e[f] === undefined) e[f] = CLEARED; };
 const paintOf = (v) => v != null && v !== CLEARED && !(Array.isArray(v) && !v.length);
 /* The one colour a placed component draws its glyph in at the instance's props: the background of its root's graphic
    children, where they hold one colour (an icon's vector, a slot placeholder's fill), else null. to-code writes it on
@@ -1797,6 +1822,7 @@ function unsayable(x, y, reading, overlap = true) {
   if (r.layoutGrids !== undefined && y.layoutGrids === undefined) delete r.layoutGrids;
   if (r.overflowDirection !== undefined && y.overflowDirection === undefined) delete r.overflowDirection;
   if (r.reactions !== undefined && y.reactions === undefined) delete r.reactions;
+  if (r.hiddenFills !== undefined && y.hiddenFills === undefined) delete r.hiddenFills;
   // (and which child paints on top, a layout's firstOnTop, where its children cannot overlap (`overlap` false: no gap
   // below 0, none placed absolutely): there the order they paint in shows nowhere, and a reading says none when it cuts,
   // from-code's stackLikeDesign taking the design's after by the same rule (a menu item's content). Where they can
@@ -2068,7 +2094,7 @@ function ownInsides(anatomy, mains, { partial = false, whole = new Set(), colour
       if (!reading && anatomy[k].kind !== 'instance' && modesCleared(anatomy[k], x3).length) return false;
       // (a layer of an instance nested in this one has its position-less constraints left out at that instance's own
       // turn, as this component's own contract already has them: compared so, where the component's part has none)
-      const y1 = asGlyphOf(anatomy[k], x3, reading), x = strokeForm(unsayable(x3, anatomy[k], reading, overlaps(M, mk, m)), reading), y0 = strokeForm(y1, reading);
+      const y1 = asGlyphOf(ledAs(anatomy[k], x3, anatomy, id), x3, reading), x = strokeForm(unsayable(x3, anatomy[k], reading, overlaps(M, mk, m)), reading), y0 = strokeForm(y1, reading);
       const y = readAs(host(k) !== id && y0.constraints && !y0.absolute && !x.constraints ? (({ constraints: _, ...r }) => r)(y0) : y0, x, reading);
       if (swapped.some((s) => mk.startsWith(s + '/'))) { const bare = (o) => Object.fromEntries(Object.entries(o).filter(([f]) => !SHAPE_OF.has(f))); return look(arcForm(bare(y))) === look(arcForm(bare(x))); }
       if (look(arcForm(y)) === look(arcForm(x))) return true;
@@ -2529,6 +2555,7 @@ function deriveWith(...args) {
    the walk gains is held here by test-contract.mjs, which reads the walk's code (spec-keys.mjs walkKeys); a value it gains
    under a key it had, the walk's keys do not show: blendMode's NORMAL, written with its value. */
 const FACTS = {
+  '0.146.0': ['bindings fontStyle', 'hiddenFills', 'scrollBehavior', 'source'],
   '0.145.0': ['blendMode NORMAL', 'counterAxisAlignContent', 'fontWeight', 'gridAutoTracks', 'gridItemsPositioning', 'hyperlink', 'layoutGrids', 'leadingTrim', 'maskType', 'noiseSize', 'numberOfFixedChildren', 'openTypeFeatures', 'overflowDirection', 'reactions', 'scaleMode', 'secondaryColor', 'strokeMiterLimit', 'strokeStyle', 'styledTextSegments', 'targetAspectRatio', 'variableWidthStrokeProperties'],
 };
 function deriveBody(stored, known, { stateAxis = HOUSE.stateAxis || null, pointerStates = HOUSE.pointerStates || [], mains = null, found = null, cut = null, ownCut = null, swapKeys = null, groups = null, legacy = null, records = null, modeAxes = [], release = null } = {}, turned = null) {

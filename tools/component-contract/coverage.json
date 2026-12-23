@@ -11,14 +11,6 @@
   },
   {
    "date": "2026-12-04",
-   "reason": "no test asserts on derive's result for it yet: stage S3's battery to cover, one case each",
-   "cells": [
-    "derive:main-align-space-evenly",
-    "derive:main-align-space-around"
-   ]
-  },
-  {
-   "date": "2026-12-04",
    "reason": "no test asserts on to-figma's result for it yet: stage S3's battery to cover, one case each",
    "cells": [
     "to-figma:main-align-space-evenly",
