@@ -452,6 +452,21 @@ export async function governedSource(project, name) {
   return src;
 }
 
+/* The room a read gives the component: the element that holds its root (`root` its selector, climbed to the story's own child
+   of `container` where `climb`) made a block `width` px wide, whatever the story's wrapper lays out. What it was is kept on it, for
+   argsInPlace to give back before the next value. Tested by test-from-code-run.mjs. */
+export async function giveRoom(tab, { root, container, climb, width }) {
+  const { call } = await import('../shared/cdp.mjs');
+  await call(tab, ([sel, container, climb, w]) => {
+    let root = document.querySelector(sel); if (!root) return;
+    const holder = document.querySelector(container);
+    if (climb) while (root.parentElement && root.parentElement !== holder && root.parentElement !== document.body) root = root.parentElement;
+    const up = root.parentElement; if (!up) return;
+    if (up.dataset.contractRoom === undefined) up.dataset.contractRoom = up.getAttribute('style') || '';
+    Object.assign(up.style, { display: 'block', width: `${w}px`, minWidth: '0', maxWidth: 'none', padding: '0' });
+  }, [root, container, climb, width]);
+}
+
 /* A story's args changed on the page it is open on, the story mounted anew at them (hosts.mjs giveArgs), instead of a reload (`args` the read's, an arg left unset
    undefined): Storybook's word that it drew, then the fonts and its pictures (hosts.mjs imagesAnswered, failing at its
    cap). False where the change cannot be made on the open page (an option no arg names, no word in 3 s, its error screen), so
@@ -482,6 +497,9 @@ export async function argsInPlace(tab, args, name) {
     }
     for (const k of new Set([...Object.keys(now), ...Object.keys(init)])) if (!(k in want) && !same(now[k], init[k])) want[k] = init[k];
     const moved = Object.fromEntries(Object.entries(want).filter(([k, v]) => !same(v, now[k])));
+    // the room the last read gave the story (giveRoom) goes first, as a reload would take it: the element that holds the
+    // story outlives a remount, so a value whose design states no width was mounted and read in the last one's
+    for (const n of document.querySelectorAll('[data-contract-room]')) { n.setAttribute('style', n.dataset.contractRoom); n.removeAttribute('data-contract-room'); }
     // Storybook's own word that the story drew, some 100 ms after the DOM first changes: a wait for the DOM to
     // change and hold still read the last args (avatar's teal as cyan) one run in four, whatever it watched
     const drawn = !Object.keys(moved).length || await new Function(`return ${giveSrc}`)()(p, moved, 3000);

@@ -108,6 +108,8 @@ const ok = (what, cond, more = '') => { n++; if (!cond) failed++; console.log(`$
       // (measured as it mounts, from another prop's value; and a starting value shown only while another prop is on)
       if (args.panel === true && args.size === 'lg') box.style.height = '200px';
       held = args.start;
+      // (measured as it mounts, from the room it is given)
+      if (args.late === true && root.clientWidth < 500) box.style.height = '90px';
       draw(); root.replaceChildren(box); };
       const draw = () => { box.style.width = args.size === 'lg' ? '90px' : '40px'; box.style.backgroundColor = args.tone === 'loud' ? 'rgb(9, 8, 7)' : '';
         // (taken away in place, never given)
@@ -115,15 +117,17 @@ const ok = (what, cond, more = '') => { n++; if (!cond) failed++; console.log(`$
         if ('start' in args) box.style.paddingTop = args.reveal === true ? { near: '10px', far: '30px' }[held] : ''; };
       mount(); document.body.className = 'sb-show-main';
       window.__STORYBOOK_STORY_STORE__ = { args: { get argsByStoryId() { return { s: args }; } } };
-      window.__STORYBOOK_PREVIEW__ = { currentRender: { id: 's', story: { initialArgs, argTypes } }, storyStoreValue: { args: { get: () => args } },
+      // (a render goes on 50 ms after its word that it drew, as a story's afterEach does; a remount asked meanwhile reloads the page)
+      let pending = false;
+      window.__STORYBOOK_PREVIEW__ = { currentRender: { id: 's', story: { initialArgs, argTypes }, isPending: () => pending }, storyStoreValue: { args: { get: () => args, update: (id, more) => { args = { ...args, ...more }; } } },
         channel: { on: (e, f) => { on[e] = (on[e] || []).concat(f); }, off: (e, f) => { on[e] = (on[e] || []).filter((x) => x !== f); },
-          emit: (e, d) => { if (e === 'updateStoryArgs') args = { ...args, ...d.updatedArgs }; else if (e !== 'forceRemount') return; setTimeout(() => { (e === 'forceRemount' ? mount : draw)(); (on.storyRendered || []).forEach((f) => f()); }, 5); } } };
+          emit: (e, d) => { if (e === 'updateStoryArgs') args = { ...args, ...d.updatedArgs }; else if (e !== 'forceRemount') return; if (pending && e === 'forceRemount') return location.reload(); pending = true; setTimeout(() => { (e === 'forceRemount' ? mount : draw)(); (on.storyRendered || []).forEach((f) => f()); setTimeout(() => { pending = false; }, 50); }, 5); } } };
     </script></body></html>`;
     const home = fs.mkdtempSync(path.join(os.tmpdir(), 'mounted-'));
     // (the CLI holds the measuring lock: one of this case's own, never the real one)
     const locks = path.join(home, 'locks'); fs.mkdirSync(locks);
     // one component read from its story: `names` its props; its contract, and how many pages the reading opened
-    const readStory = async (label, names) => {
+    const readStory = async (label, names, design = { props: {}, variants: [] }) => {
       const types = Object.fromEntries(names.map((k) => [k, ENUMS[k] ? { options: ENUMS[k], control: { type: 'select' }, table: k === 'edge' ? {} : { defaultValue: { summary: ENUMS[k][0] } }, type: { name: 'enum' } } : { control: { type: 'boolean' }, table: { defaultValue: { summary: 'false' } }, type: { name: 'boolean' } }]));
       let pages = 0;
       const site = createServer((q, r) => { if (q.url.startsWith('/iframe.html')) pages++; r.setHeader('content-type', 'text/html'); r.end(q.url.startsWith('/iframe.html') ? story(types) : ''); });
@@ -136,7 +140,7 @@ const ok = (what, cond, more = '') => { n++; if (!cond) failed++; console.log(`$
         put(path.join(repo, 'figma-design-system', 'snapshot', 'tokens.json'), {});
         put(path.join(repo, 'figma-design-system', 'design-system-context.md'), `# ${label}\n\n\`\`\`json audit-settings\n${JSON.stringify({ language: 'en-US', libraries: { K: { name: 'P' } } })}\n\`\`\`\n\n\`\`\`json snapshot-routing\n${JSON.stringify({ repo, files: { library: [{ key: 'K', roles: ['tokens', 'components'] }] } })}\n\`\`\`\n`);
         put(path.join(repo, 'parts', 'box', 'parity.mjs'), "export const parity = { storyId: 's', root: '.box', variants: { Box: {} } };\nexport default parity;\n");
-        put(path.join(comps, 'box', 'contract.json'), { contract: 1, component: 'Box', props: {}, anatomy: { root: { kind: 'container', width: 40, height: 20, background: '#010203' } }, variants: [] });
+        put(path.join(comps, 'box', 'contract.json'), { contract: 1, component: 'Box', props: design.props, anatomy: { root: { kind: 'container', width: design.width || 40, height: 20, background: '#010203' } }, variants: design.variants });
         put(path.join(comps, 'box', 'figma.json'), { name: 'Box', id: '1:1', page: 'P', description: '', props: {}, key: 'k1', default: { name: 'Box', type: 'COMPONENT', w: 40, h: 20, sizing: 'FIXED/FIXED', children: [] }, variants: [{ name: 'Box', type: 'COMPONENT', w: 40, h: 20, sizing: 'FIXED/FIXED', children: [] }] });
         const r = await new Promise((res) => { const p = spawn(process.execPath, [new URL('./from-code.mjs', import.meta.url).pathname, '--project', label, 'box'], { env: { ...process.env, TOOLKIT_PROJECTS_ROOT: home, TOOLKIT_LOCK_DIR: locks } }); let err = ''; p.stderr.on('data', (d) => { err += d; }); p.stdout.on('data', (d) => { err += d; }); p.on('close', (status) => res({ status, err })); });
         const find = (d) => fs.existsSync(d) ? fs.readdirSync(d, { recursive: true }).filter((f) => /from-code[\\/]box\.json$/.test(f)).map((f) => path.join(d, f))[0] : null, out = find(path.join(repo, 'figma-design-system'));
@@ -166,6 +170,9 @@ const ok = (what, cond, more = '') => { n++; if (!cond) failed++; console.log(`$
       ok('a size a component measures only as it mounts, with another prop on, is read at the two together', both(panel, 'panel', 'size').length === 1, JSON.stringify([(panel.contract || {}).variants, panel.why]));
       const start = await readStory('start', ['start', 'reveal']);
       ok('…and so is a starting value shown only while another prop is on', both(start, 'start', 'reveal').length === 1, JSON.stringify([(start.contract || {}).variants, start.why]));
+      // (short review of 2026-12-23: the room one value was read in stayed on the page for the next, whose design states none)
+      const room = await readStory('room', ['size', 'late'], { width: 'hug', props: { size: { type: 'enum', values: ['sm', 'lg'], default: 'sm' }, late: { type: 'boolean', default: false } }, variants: [{ when: { size: 'lg' }, set: { 'root.width': 404 } }] });
+      ok('the width one value is read in is gone from the page before the next one mounts', !!room.contract && of(room, 'size').length === 1 && !of(room, 'late').length, JSON.stringify([(room.contract || {}).variants, room.why]));
       // what it costs: no page more, each value mounted anew on the one it is open on
       const [plain, quiet] = [await readStory('plain', ['size']), await readStory('quiet', ['tag'])];
       ok('…on the page the story is open on, no reload for a value', quiet.pages === plain.pages, JSON.stringify([plain.pages, quiet.pages, got.pages]));

@@ -16,7 +16,7 @@ import { figmaNameIn, booleanProp, slotProp, emptyShows, unsetSlots, onlyInCode,
 import { markGlyph } from './from-code-marks.mjs';
 import { instanceInsides, codeKeys, holderOf, keepsRoom, huggedRoom, insetsStretch, stretchedLength, keyInstances, codeName, designDraws, foreignAsInstance, markWithRead, ownIconsRead, joinedValues, joinsOf } from './from-code-parts.mjs';
 import { zeroTokens, delta, figmaNamesOf, asFigma, readFrom, addedIn, unstatedOf, cacheSaid } from './from-code-figma.mjs';
-import { openSource, slotsDrawn, argsAtDefaults } from './from-code-sources.mjs';
+import { openSource, giveRoom, slotsDrawn, argsAtDefaults } from './from-code-sources.mjs';
 import { restOf, stateProp, EMPTY_FORMS, BOUND_CSS, emptyRuleSource, insetsIn, unturn, passedSwaps, swapLayerOf, placedLayoutOf, unplacedIn } from './from-code-places.mjs';
 import { CSS_WIDE } from '../shared/web-names.mjs';
 import { walkPage, readSizes, ownClips } from './from-code-page.mjs';
@@ -334,14 +334,7 @@ export async function main() {
       // the design at the combination read, expanded once where a part asks it
       let here = null;
       const drawnHere = () => here || (here = figmaContract ? expand(figmaContract, { ...variantDefaults(figmaContract), ...comboOf(asked) }) : {});
-      if (room) await call(L.tab, ([sel, container, climb, w]) => {
-        let root = document.querySelector(sel); if (!root) return;
-        const holder = document.querySelector(container);
-        if (climb) while (root.parentElement && root.parentElement !== holder && root.parentElement !== document.body) root = root.parentElement;
-        const up = root.parentElement; if (!up) return;
-        // (as a block of that width, whatever the story's wrapper lays out)
-        Object.assign(up.style, { display: 'block', width: `${w}px`, minWidth: '0', maxWidth: 'none', padding: '0' });
-      }, [rootAt, L.container, !L.root, room]);
+      if (room) await giveRoom(L.tab, { root: rootAt, container: L.container, climb: !L.root, width: room });
       // a text entry the design draws as two texts (to-code's entryOf): the <input> is its Placeholder until it holds a
       // value, then its Value; the ids, for the walk
       const entry = figmaContract ? (await import('./to-code.mjs')).entryOf(figmaContract) : null, entryIds = entry ? [entry.placeholder, entry.value] : null;

@@ -37,8 +37,8 @@ const STORY = `<!doctype html><html><body><div id="storybook-root"></div><script
   window.__STORYBOOK_STORY_STORE__ = { args: { argsByStoryId: { [p.get('id')]: args } } };
   // an arg the address drops though the story declares it (a union a docgen left untyped), which its channel takes
   const heard = {};
-  window.__STORYBOOK_PREVIEW__ = { currentRender: { id: p.get('id'), story: { argTypes: { dropped: { options: ['a', 'b'] } } } }, storyStoreValue: { args: { get: () => args } },
-    channel: { on: (e, f) => { heard[e] = f; }, off: () => {}, emit: (e, x) => { if (e === 'updateStoryArgs') Object.assign(args, x.updatedArgs); else if (e === 'forceRemount') mount(); setTimeout(() => heard.storyRendered && heard.storyRendered(), 10); } } };
+  window.__STORYBOOK_PREVIEW__ = { currentRender: { id: p.get('id'), story: { argTypes: { dropped: { options: ['a', 'b'] } } }, isPending: () => false }, storyStoreValue: { args: { get: () => args, update: (id, more) => Object.assign(args, more) } },
+    channel: { on: (e, f) => { heard[e] = f; }, off: () => {}, emit: (e, x) => { if (e === 'forceRemount') mount(); setTimeout(() => heard.storyRendered && heard.storyRendered(), 10); } } };
   // (dropped is taken as the story mounts, and never in place, as React's useState(dropped) is)
   const mount = () => { document.getElementById('storybook-root').innerHTML = '<button class="b" data-dropped="' + (args.dropped || '') + '">' + (args.label || 'x') + '</button>'; };
   setTimeout(() => { mount(); document.body.classList.add('sb-show-main'); }, 50);

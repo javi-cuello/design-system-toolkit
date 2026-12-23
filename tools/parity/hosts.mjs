@@ -84,17 +84,19 @@ export class ReadStopped extends Error {
   constructor(what, why) { super(`${what}: ${why}, so the read stopped`); this.name = 'ReadStopped'; this.what = what; }
 }
 
-/* In the page: a story on screen given `args` through Storybook's channel, then mounted anew at them (its forceRemount, as the
-   toolbar's Remount does), so it draws as a reload of it would: an arg given in place leaves whatever the component takes only
-   as it mounts (React's useState(open), defaultChecked) as the last mount had it. Each step waits for Storybook's word that
-   the story drew, `ms` at most; false where it never said so. */
+/* In the page: a story on screen given `args`, written where Storybook keeps them, then mounted anew at them (its forceRemount,
+   as the toolbar's Remount does), so it draws once, as a reload of it would: an arg given in place leaves whatever the component
+   takes only as it mounts (React's useState(open), defaultChecked) as the last mount had it. The render before is let end
+   first, its afterEach too, which runs on after Storybook says the story drew: a remount asked meanwhile makes Storybook
+   reload the page (runtime StoryRender.teardown), and that render's word would be taken for this one's. `ms` at most for
+   each of the two waits; false where one ran out. */
 export const giveArgs = async (p, args, ms) => {
-  for (const [event, more] of [['updateStoryArgs', { updatedArgs: args }], ['forceRemount', {}]]) {
-    const drew = new Promise((res) => { const f = () => { p.channel.off('storyRendered', f); res(true); }; p.channel.on('storyRendered', f); setTimeout(() => res(false), ms); });
-    p.channel.emit(event, { storyId: p.currentRender.id, ...more });
-    if (!await drew) return false;
-  }
-  return true;
+  const r = p.currentRender, until = Date.now() + ms;
+  while (r.isPending()) { if (Date.now() > until) return false; await new Promise((res) => setTimeout(res, 5)); }
+  p.storyStoreValue.args.update(r.id, args);
+  const drew = new Promise((res) => { const f = () => { p.channel.off('storyRendered', f); res(true); }; p.channel.on('storyRendered', f); setTimeout(() => { p.channel.off('storyRendered', f); res(false); }, ms); });
+  p.channel.emit('forceRemount', { storyId: r.id });
+  return drew;
 };
 
 /* The same, failing at the cap, naming what was waited for (`what`): a picture
