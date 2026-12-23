@@ -66,14 +66,18 @@ async function generatorOf(root) {
   return { dir, site, markup, code, layers, gates, official, names, projects: createRequire(path.join(dir, 'site.mjs'))('../snapshot/projects.cjs') };
 }
 
+/* A project's own library, read where its context document says it is. */
+function libraryIn(where, G) {
+  const settingsOf = G.projects.librarySettingsFor(where.paths.components);
+  const library = G.markup.withProjectIcons(G.layers.contractLibrary(G.official.contracts(where).map(({ folder, contract }) => [folder, contract])), where, { framework: 'web-components' });
+  return { library, tokens: fs.existsSync(where.paths.tokens) ? json(where.paths.tokens) : { collections: {}, textStyles: [] }, settings: {}, settingsOf, where, fileOf: (f) => `components/${f}/contract.json` };
+}
 /* The library `root` holds, as the generator takes it: { at, library, tokens, settings, settingsOf, where, fileOf }. */
 export async function libraryOf(root, G) {
   if (fs.existsSync(path.join(root, CONTEXT))) {
     const where = G.projects.layout(path.dirname(root), path.basename(root));
     if (where.error) throw new Error(`ships: ${where.error}`);
-    const settingsOf = G.projects.librarySettingsFor(where.paths.components);
-    const library = G.markup.withProjectIcons(G.layers.contractLibrary(G.official.contracts(where).map(({ folder, contract }) => [folder, contract])), where, { framework: 'web-components' });
-    return { library, tokens: fs.existsSync(where.paths.tokens) ? json(where.paths.tokens) : { collections: {}, textStyles: [] }, settings: {}, settingsOf, where, fileOf: (f) => `components/${f}/contract.json` };
+    return libraryIn(where, G);
   }
   const at = path.join(root, SAMPLE);
   if (!fs.existsSync(at)) throw new Error(`ships: ${root} holds no library: no ${CONTEXT} and no ${SAMPLE}`);
@@ -84,7 +88,7 @@ export async function libraryOf(root, G) {
   const folders = fs.readdirSync(dir).filter((f) => fs.existsSync(path.join(dir, f, 'contract.json'))).sort(byCodePoint);
   const library = G.markup.withProjectIcons(G.layers.contractLibrary(folders.map((f) => [f, G.projects.recordSettings({ ...json(path.join(dir, f, 'contract.json')), folder: f }, settings)])),
     { paths: { components: dir, icons: path.join(at, 'icons'), tokens: path.join(at, 'tokens.json') } }, { framework: 'web-components' });
-  return { library, tokens, settings, settingsOf: () => settings, where: null, fileOf: (f) => `${SAMPLE}/components/${f}/contract.json` };
+  return { library, tokens, settings, settingsOf: () => settings, where: null, at, fileOf: (f) => `${SAMPLE}/components/${f}/contract.json` };
 }
 const each = (L) => Object.values(L.library).sort((a, b) => byCodePoint(a.folder, b.folder));
 
@@ -316,8 +320,29 @@ function shippedOf(c, L, G, sheetsMade) {
   if (typeof made === 'string') out.push(made); else if (!(name in made)) out.push(`${name} is not generated`); else if (!fs.existsSync(path.join(sheets, name))) out.push(`${name} is not there`); else if (fs.readFileSync(path.join(sheets, name), 'utf8') !== made[name]) out.push(`${name} is not the one generated`);
   return out;
 }
+/* A library that is no project's, shipped as a project ships: a repo made for this reading, its contracts, icons and
+   tokens in it, its files written there by the commands a project runs (to-code and to-markup --repo), then each held to
+   what its contract generates. { folder: faults }. It sees a command that writes other than the generator makes; a file
+   edited after it was shipped is seen only in a project's own folder (--root), and the number is said with that. */
+function shippedAsMade(L, G) {
+  const repo = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'ships-shipped-')), home = path.join(repo, 'figma-design-system'), was = process.env.TOOLKIT_PROJECTS_ROOT, KEY = 'MadeLibraryKey0000001';
+  const block = (tag, v) => `\`\`\`json ${tag}\n${JSON.stringify(v)}\n\`\`\`\n`;
+  try {
+    process.env.TOOLKIT_PROJECTS_ROOT = repo;
+    for (const f of ['components', 'icons', 'tokens.json']) fs.cpSync(path.join(L.at, f), path.join(repo, f), { recursive: true });
+    fs.writeFileSync(path.join(repo, 'snapshot.config.json'), JSON.stringify({ toolkit: path.join(G.dir, '..', '..'), project: 'made', framework: 'react', paths: { tokens: 'tokens.json', components: 'components', componentStyles: 'styles', icons: 'icons' }, styles: { naming: { kind: 'class', prefix: 'ds-', part: '__' } } }));
+    fs.mkdirSync(home);
+    fs.writeFileSync(path.join(home, CONTEXT), `# made\n\n${block('snapshot-routing', { repo, files: { library: [{ key: KEY, id: KEY, roles: ['components', 'tokens'] }] } })}\n${block('audit-settings', { libraries: { [KEY]: {} } })}`);
+    // (one that fails leaves its files out, each then said as not there)
+    for (const tool of ['to-code', 'to-markup']) spawnSync(process.execPath, [path.join(G.dir, `${tool}.mjs`), '--repo', repo], { stdio: 'ignore' });
+    const where = G.projects.layout(path.dirname(home), path.basename(home));
+    if (where.error) throw new Error(`ships: ${where.error}`);
+    const M = libraryIn(where, G), sheets = sheetsOf(M, G);
+    return Object.fromEntries(each(M).map((c) => { try { return [c.folder, shippedOf(c, M, G, () => sheets)]; } catch (e) { return [c.folder, [`not generated: ${String(e.message).split('\n')[0]}`]]; } }));
+  } finally { if (was === undefined) delete process.env.TOOLKIT_PROJECTS_ROOT; else process.env.TOOLKIT_PROJECTS_ROOT = was; fs.rmSync(repo, { recursive: true, force: true }); }
+}
 function auditsOf(L) {
-  if (!L.where) return () => [`${NONE}this library is in no Figma file an audit could run on`];
+  if (!L.where) return () => [`${NONE}no audit of this library is stored: it takes the library drawn in a Figma file with its descriptions, walked by the snapshot plugin, and the three audits filed on that walk`];
   const records = L.where ? req('../snapshot/projects.cjs').auditRecords(L.where).filter((r) => fs.existsSync(r.path)).map((r) => json(r.path)) : [];
   const rows = records.flatMap((r) => Object.values(r.rows || {}));
   return (c) => AUDITS.flatMap((a) => (rows.some((r) => r.owner === a) ? rows.filter((r) => r.owner === a && isOpen(r) && componentOf(r.where) === ((c.figma || {}).name || c.component)).map((r) => `${a}: ${r.check}`) : [`${a} has filed nothing on this library`]));
@@ -340,14 +365,15 @@ export const PARTS = {
   // (one the design gives a hover, focus or press state is operated, whatever it was generated as)
   keyboard: { page: true, find: (c, r) => { const states = Object.values(c.props || {}).flatMap((p) => p.pointer || []);
     if (r.unread) return [r.unread];
-    if (r.roles.length) return [`${NONE}no keyboard and focus script for ${r.roles.join(', ')}`];
+    if (r.roles.length) return [`${NONE}no keyboard and focus script for ${r.roles.join(', ')}: it takes the keys of that kind, from one record per kind`];
     return states.length ? [`drawn at ${states.join(', ')}, and nothing in it takes focus`] : null; } },
-  shipped: { find: (c, r, { L, G, once }) => shippedOf(c, L, G, () => once('sheets', () => sheetsOf(L, G))) },
+  shipped: { find: (c, r, { L, G, once, say }) => { if (L.where) return shippedOf(c, L, G, () => once('sheets', () => sheetsOf(L, G)));
+    return once('shipped', () => { say("ships: shipped is read on a project made here from this library, its files written by the project commands; a shipped file edited by hand is seen only in a project's own folder (--root)"); return shippedAsMade(L, G); })[c.folder] || ['its made project holds no such component']; } },
   audits: { find: (c, r, { L, once }) => once('audits', () => auditsOf(L))(c) },
   bound: { find: (c, r, { L, G }) => unboundOf(c, L, G) },
   // (published.json, beside a project's contracts: { folder: the hash of the contract published }; S8 writes it. The
   // official contract as it is read, never `c`, which the library loader has added its folder and icons to)
-  published: { find: (c, r, { L, G, once }) => { if (!L.where) return [`${NONE}this library is published nowhere`];
+  published: { find: (c, r, { L, G, once }) => { if (!L.where) return [`${NONE}no published.json: a person publishes the library in Figma, then its versions are recorded`];
     const p = once('published', () => { const f = path.join(L.where.projectDir, 'published.json'); return fs.existsSync(f) ? json(f) : null; }), now = () => once('official', () => Object.fromEntries(G.official.contracts(L.where).map((x) => [x.folder, G.official.hashOf(x.contract)])));
     return !p ? ['no published library is recorded'] : p[c.folder] === now()[c.folder] ? [] : [p[c.folder] ? 'the contract changed since it was published' : 'not published']; } },
 };
@@ -356,7 +382,7 @@ export async function count(part, root, { states = STATES, say = () => {} } = {}
   if (!P) throw new Error(`ships: --count ${Object.keys(PARTS).join('|')}`);
   const G = await generatorOf(root), L = { ...(await libraryOf(root, G)), G }, kept = new Map();
   if (!each(L).length) throw new Error(`ships: the library in ${root} holds no component`);
-  const read = P.page ? await reading(L, G, states) : null, x = { L, G, root, read, once: (k, f) => { if (!kept.has(k)) kept.set(k, f()); return kept.get(k); } };
+  const read = P.page ? await reading(L, G, states) : null, x = { L, G, root, read, say, once: (k, f) => { if (!kept.has(k)) kept.set(k, f()); return kept.get(k); } };
   const items = each(L).flatMap((c) => { const why = P.find(c, read && read.components[c.folder], x); return why ? [{ file: L.fileOf(c.folder), what: part, bad: why.length, ...(why.length && { why: [...new Set(why)].slice(0, 20) }) }] : []; });
   if (read && read.said) say(read.said);
   const none = items.filter((i) => i.bad && i.why.every((w) => w.startsWith(NONE)));

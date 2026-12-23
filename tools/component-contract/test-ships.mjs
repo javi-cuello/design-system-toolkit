@@ -30,9 +30,26 @@ process.env.TOOLKIT_LOCK_DIR = locks;
 process.on('exit', () => fs.rmSync(locks, { recursive: true, force: true }));
 
 /* ── with no browser ── */
-for (const part of ['shipped', 'audits', 'published']) {
+for (const part of ['audits', 'published']) {
   const said = [], xs = await count(part, OWN, { say: (x) => said.push(x) });
   ok(`${part}: on a library that holds nothing to read it from, the number says not measurable here, and none is good`, xs.every((i) => i.bad && /^not measurable here: /.test(i.why[0])) && said.join().startsWith(`ships: ${part} is not measurable here for ${xs.length} of ${xs.length}`), [said, xs[0]]);
+}
+{ // the sample shipped by the project commands of the tree judged, then by one whose command writes one file a byte off
+  const root = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'ships-tree-')), said = [], bad = async (say) => (await count('shipped', root, { say })).filter((i) => i.bad).map((i) => i.why);
+  try {
+    fs.mkdirSync(path.join(root, 'tools'));
+    for (const f of fs.readdirSync(OWN)) if (!['tools', '.git'].includes(f)) fs.symlinkSync(path.join(OWN, f), path.join(root, f));
+    for (const f of fs.readdirSync(path.join(OWN, 'tools'))) if (f !== 'component-contract') fs.symlinkSync(path.join(OWN, 'tools', f), path.join(root, 'tools', f));
+    fs.cpSync(path.join(OWN, 'tools/component-contract'), path.join(root, 'tools/component-contract'), { recursive: true });
+    same('shipped: what the project commands write of the sample is what its contracts generate', await bad((x) => said.push(x)), []);
+    ok('…and what that reading cannot see is said with it', /edited by hand is seen only in a project's own folder/.test(said.join()), said);
+    const at = path.join(root, 'tools/component-contract/to-markup.mjs'), was = fs.readFileSync(at, 'utf8'), write = '    fs.writeFileSync(file, body);\n    wrote++;';
+    ok('the command writes its files where the fault is planted', was.split(write).length === 2);
+    fs.writeFileSync(at, was.replace(write, write.replace('body)', "file.endsWith('/tag.tsx') ? `${body}\\n` : body)")));
+    same('shipped: a command that writes one file a byte off is one more', await bad(), [['tag.tsx is not the one generated']]);
+    fs.writeFileSync(at, was);
+    same('shipped: put right, none', await bad(), []);
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
 }
 same('a corner, a side and a value take their logical names', ['margin-left:0', 'left:0', 'border-top-right-radius:0', 'border-left-width:0', 'text-align:right', 'float:left'].map((d) => { const [prop, value] = d.split(':'); return logicalOf({ prop, value }); }),
   ['margin-inline-start', 'inset-inline-start', 'border-start-end-radius', 'border-inline-start-width', 'text-align: end', 'float: inline-start']);
@@ -137,10 +154,10 @@ else {
     await alone('bound', 'a radius written raw where a token holds it', () => contract('tag', (d) => { d.anatomy.root.radius = 4; }));
     await alone('types', 'a prop whose default is not among its values', () => contract('tag', (d) => { d.props.tone.default = 'huge'; }));
     await alone('lint', 'a size of its own with no reason, in a part a prop adds', () => { const badge = JSON.parse(fs.readFileSync(path.join(root, SAMPLE, 'components/badge/contract.json'), 'utf8')); contract('tag', (d) => { d.props.showDot = badge.props.showDot; d.anatomy.dot = badge.anatomy.dot; d.variants = badge.variants.filter((v) => v.remove); }); });
-    same('a component with no shipped file, audit or publication is one more in each', await moved(() => {
+    same('a component with no audit or publication is one more in each', await moved(() => {
       fs.cpSync(path.join(root, SAMPLE, 'components/tag'), path.join(root, SAMPLE, 'components/tag-two'), { recursive: true });
       contract('tag-two', (d) => { d.component = 'Tag two'; d.figma = { name: 'Tag two', key: '0'.repeat(40), id: '1:999' }; });
-    }), Object.keys(PARTS).filter((p) => ['shipped', 'audits', 'published'].includes(p)).map((p) => `${p} 1`));
+    }), Object.keys(PARTS).filter((p) => ['audits', 'published'].includes(p)).map((p) => `${p} 1`));
     fresh(); contract('tag', (d) => { d.anatomy.label.color = 'Color/Text/nowhere'; });
     ok('a token nothing defines leaves its component unread, and bad', (await count('axe', root)).some((i) => i.bad && i.why[0].includes('do not define')));
     fresh(); json('settings.json', (d) => { delete d.ground; });
