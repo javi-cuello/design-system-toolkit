@@ -111,8 +111,11 @@ import { propsOf } from './to-markup-props.mjs';
       ![silent, unread].some((r) => JSON.stringify(r).includes('swappedBy')) && silent.variants.length === 0, JSON.stringify([silent, unread]));
     // (the code fixing another glyph at one size: the swap the design names there gives plus, so it does not drive the minus)
     const fixes = (set) => trip(true, drawn, [{ when: { size: 'sm' }, set }]), other = [fixes({ 'icon.component': 'Icon/minus', 'icon.key': 'k-minus' }), fixes({ 'icon.component': 'Icon/minus', 'icon.key': null })];
+    // (…and at another prop than the one the design's driver turns on, the design's own or one only the code has: 2026-12-23)
+    for (const own of [true, false]) { const tone = { type: 'enum', values: ['a', 'b'], figmaValues: ['a', 'b'], default: 'a', figma: 'Tone' }, r = reading([{ when: { tone: 'b' }, set: { 'icon.component': 'Icon/minus', 'icon.key': 'k-minus' } }]), design = own ? { ...drawn, props: { ...drawn.props, tone } } : drawn;
+      r.props.tone = tone; asDesignSwaps(r.props, design.props, r, {}, design); other.push(r); }
     ok('…where the code draws a glyph the design\'s driver does not give, the reading names no driver, so the difference shows',
-      other.every((r) => !JSON.stringify([r.anatomy, r.variants]).includes('swappedBy') && expand(r, { size: 'sm' }).icon.component === 'Icon/minus'), JSON.stringify(other)); }
+      other.every((r) => !JSON.stringify([r.anatomy, r.variants]).includes('swappedBy') && expand(r, { size: 'sm', tone: 'b' }).icon.component === 'Icon/minus'), JSON.stringify(other)); }
   // content the code draws a library component in by default (to-markup's swap of Button 1): the design's swap, where
   // the reading draws the layer it swaps as an instance; a slot where it does not, or the design has no swap of that key
   const group = { button1: { type: 'instance', figma: '<Button> 1', swaps: ['button'] }, button3: { type: 'instance', figma: '<Button> 3', swaps: ['button_3'] }, extra: { type: 'instance', figma: 'Extra', swaps: ['extra'] } };

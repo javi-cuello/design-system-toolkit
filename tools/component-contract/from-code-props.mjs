@@ -1037,11 +1037,12 @@ function asDesignDrivers(props, drawn, read) {
       if (at) at.set = { ...at.set, [by(id)]: d };
       else next.variants.push({ when: { ...v.when }, ...(v.combination && { combination: v.combination }), set: { [by(id)]: d } });
     }
-    // (held to the design over the layers that place, remove or hand over this one: no other changes its driver)
+    // (held to the design over the variants that place, remove, hand over or draw this one as another component, at the
+    // reading's own props too: no other changes its driver or its glyph)
     const above = (c) => { const up = new Set([id]); for (const x of up) for (const e of forms(c, x)) if (e.parent) up.add(e.parent); return up; };
-    const cut = (c) => { const ids = above(c); return { props: drawn.props, anatomy: c.anatomy, variants: (c.variants || []).filter((v) => by(id) in (v.set || {}) || [...Object.keys(v.add || {}), ...(v.remove || [])].some((x) => ids.has(x))) }; };
+    const cut = (c) => { const ids = above(c); return { props: drawn.props, anatomy: c.anatomy, variants: (c.variants || []).filter((v) => ['swappedBy', 'component', 'key'].some((f) => `${id}.${f}` in (v.set || {})) || [...Object.keys(v.add || {}), ...(v.remove || [])].some((x) => ids.has(x))) }; };
     const a = cut(drawn), b = cut(next);
-    const alike = combinations({ props: drawn.props, variants: [...a.variants, ...b.variants], invalid: drawn.invalid }).every((w) => {
+    const alike = combinations({ props: { ...props, ...drawn.props }, variants: [...a.variants, ...b.variants], invalid: drawn.invalid }).every((w) => {
       const x = expand(a, w)[id], y = expand(b, w)[id];
       return !x || !y || ((x.swappedBy || null) === (y.swappedBy || null) && (!x.swappedBy || (x.key && y.key ? x.key === y.key : !!y.component && x.component === y.component)));
     });
