@@ -267,13 +267,15 @@ export const heldOpacity = (holder, glyph) => (typeof (glyph || {}).opacity !== 
    gap, padding, alignment and wrap read as they were written (a token's var() kept, for the caller to name).
    CSS has no gap below 0 (a negative gap is invalid, dropped): its synonym is a negative start margin on every child
    after the first (`pullProp`; to-code has every child say it on its own rule, 0 for the first in the flow and a placed part), which `next`, the second child's declarations, gives back as the gap.
+   Code also says it on every child but the last, on the side the flow goes to, which `first`, the first child's
+   declarations, gives back; `pulled` is the property it was read from.
    Null where the box does not lay out its children. */
 /* Whether a gap is below 0, which no CSS gap says: a number below 0, or a token whose value the project's token build
    gives below 0 in some mode (`names`, the settings' `belowZero`: projects.cjs), or one whose name leads with a number
    below 0 (-4px (…)). A token's name alone is never its value: one called space/negative-100 is read by its value. */
 export const belowZero = (g, names = []) => (typeof g === 'number' ? g < 0 : typeof g === 'string' && ((names || []).includes(g) || parseFloat(g) < 0));
 export const pullProp = (column) => (column ? 'margin-block-start' : 'margin-inline-start');
-export function layoutFromCss(own, next = null) {
+export function layoutFromCss(own, next = null, first = null) {
   if (!/flex/.test(word(own.display))) return null;
   const column = /column/.test(word(own['flex-direction']));
   const l = { direction: column ? 'column' : 'row' };
@@ -283,9 +285,15 @@ export function layoutFromCss(own, next = null) {
   // gap is row-gap then column-gap: along a row the gap between children is the column gap
   const gap = own[column ? 'row-gap' : 'column-gap'] ?? (both.length ? both[column ? 0 : both.length - 1] : null);
   if (gap != null && word(gap) !== 'normal') l.gap = word(gap);
-  const pull = next && word(next[pullProp(column)] ?? next[column ? 'margin-top' : 'margin-left']);
+  // (the gap lies between the later child's margin on the side the flow comes from and the earlier one's on the side it goes
+  // to, a reversed flow's from the end: css-flexbox-1 §5.1)
   // (a length below 0, or a token or calc(), whose sign is its value's: the caller, which can resolve it, confirms it)
-  if (pull && (/^-/.test(pull) || /^(var|calc)\(/.test(pull)) && (l.gap == null || /^0(px|rem)?$/.test(l.gap))) { l.gap = pull; l.pulled = true; }
+  const back = /-reverse$/.test(word(own['flex-direction'])), start = pullProp(column), end = start.replace('start', 'end'), old = { [start]: column ? 'margin-top' : 'margin-left', [end]: column ? 'margin-bottom' : 'margin-right' };
+  const pulls = [[next, back ? end : start], [first, back ? start : end]].map(([d, p]) => [p, word(d && (d[p] ?? d[old[p]]))]).filter(([, v]) => /^-/.test(v) || /^(var|calc)\(/.test(v));
+  if (pulls.length && (l.gap == null || /^0(px|rem)?$/.test(l.gap))) {
+    if (pulls.length === 1) { l.gap = pulls[0][1]; l.pulled = pulls[0][0]; }
+    else l.lossy = [l.lossy, `${pulls.map(([p, v]) => `${p} \`${v}\``).join(' and ')} on the two sides of one gap: no one gap read`].filter(Boolean).join('; ');
+  }
   const pad = sides(own);
   if (pad) l.padding = pad;
   l.align = alignFromCss(own['justify-content'], true);

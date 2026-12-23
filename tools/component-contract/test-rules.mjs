@@ -414,6 +414,17 @@ ok('a literal colour is recognised in every CSS form; a token name is not, a low
   const tree = (cut, held) => node('holder', {}, [node('cut', { overflow: 'hidden', ...cut }, [node('in', held, [node('menu', { abs: true })]), node('pop', { fixed: true })])]);
   ok('spillingParts: a fixed part leaves a clipping box; an absolute one too where no box from that box down is positioned, never where one is',
     ids(tree({}, {})) === 'menu,pop' && ids(tree({ rel: true }, {})) === 'pop' && ids(tree({}, { rel: true })) === 'pop' && clipsOverflow('visible clip') && clipsOverflow('auto') && !clipsOverflow('visible')); }
+// a gap below 0 lies between two children: the later one's margin on the side the flow comes from, or the earlier one's on
+// the side it goes to; each read, a reversed flow's by its own sides, and two pulls on one gap said, never one taken for both
+{ const read = (dir, next, first) => { const l = layoutFromCss({ display: 'flex', 'flex-direction': dir }, next, first); return [l.gap, l.pulled]; };
+  const reversed = declarations({ kind: 'container' }, { row: true, reversed: true, pull: -8, flow: true }, names).decls.map(([p, v]) => [p, v]);
+  const both = layoutFromCss({ display: 'flex' }, { 'margin-inline-start': '-8px' }, { 'margin-inline-end': '-4px' });
+  // covers from-code: negative-gap
+  ok('a pull back is read from the end side too: an earlier child\'s end margin, a reversed flow\'s sides swapped as css.mjs writes them',
+    [read('row', {}, { 'margin-inline-end': '-8px' }), read('row', {}, { 'margin-right': '-8px' }), read('row-reverse', { 'margin-inline-end': '-8px' }), read('row-reverse', { 'margin-right': '-8px' })].every((x) => x.join() === '-8px,margin-inline-end') && read('row-reverse', Object.fromEntries(reversed)).join() === '-0.5rem,margin-inline-end'
+    && [read('column', {}, { 'margin-bottom': '-8px' }), read('column-reverse', { 'margin-block-end': '-8px' })].every((x) => x.join() === '-8px,margin-block-end') && read('row-reverse', {}, { 'margin-left': 'var(--space-n)' }).join() === 'var(--space-n),margin-inline-start');
+  ok('...the later child\'s start as before, its end margin no gap of this one, and both sides pulled said', read('row', { 'margin-left': '-8px' }).join() === '-8px,margin-inline-start' && read('row', { 'margin-inline-end': '-8px' }).join() === ',' && read('row', { 'margin-inline-start': '4px' }, { 'margin-inline-end': '4px' }).join() === ','
+    && both.gap === undefined && /margin-inline-end/.test(both.lossy)); }
 // covers parity: padding
 { const l = layoutFromCss({ display: 'flex', 'flex-direction': 'row', 'padding-block': '4px 6px', 'padding-inline': '8px 12px' });
   ok('layoutFromCss reads logical padding, block and inline, as top bottom and start end', l && l.padding && l.padding.top === '4px' && l.padding.bottom === '6px' && l.padding.start === '8px' && l.padding.end === '12px'); }
