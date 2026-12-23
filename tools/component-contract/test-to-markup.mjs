@@ -283,6 +283,17 @@ const added = { component: 'Added', props: { on: { type: 'boolean', default: fal
   anatomy: { root: { kind: 'container' }, a: { kind: 'instance', parent: 'root', component: 'Icon/plus', swappedBy: 'icon', order: 0 } },
   variants: [{ when: { on: true }, add: { b: { kind: 'instance', parent: 'root', component: 'Icon/minus', swappedBy: 'icon2', order: 1 } } }], folder: 'added' };
 ok('a base layer on one swap and a variant\'s added layer on another, drawn together, stay two props', icons(added) === '[["icon",null],["icon2",null]]', icons(added));
+// (report afe69a39: a component the library does not hold, inside a held placed one, by each way it gets there: a layer
+// added, one in place of another library's, one in place of a held one. Its mark says the props it is given, as the same
+// instance placed at the top level does, and none of the mark's it takes the place of; React, which sets nothing inside a placed one, says each is not drawn)
+{ const far = (parent, w) => ({ kind: 'instance', parent, component: 'Far badge', key: 'k-far', ...(w && { with: w }) }), root = { root: { kind: 'container' } };
+  const dot = { component: 'Dot', folder: 'dot', props: {}, anatomy: { ...root, t: { kind: 'text', parent: 'root', content: 'x' } }, variants: [] };
+  const card = { component: 'Card', folder: 'card', props: {}, anatomy: { ...root, body: { kind: 'container', parent: 'root', order: 0 }, pic: { kind: 'instance', parent: 'root', component: 'Glyph', with: { Tone: 'Loud' }, order: 1 }, dot: { kind: 'instance', parent: 'root', component: 'Dot', order: 2 } }, variants: [] };
+  const hold = (w) => ({ component: 'Hold', folder: 'hold', props: {}, anatomy: { ...root, card: { kind: 'instance', parent: 'root', component: 'Card' }, 'card/body': { kind: 'container', parent: 'card' }, 'card/body/badge': far('card/body', w), 'card/pic': far('card', w), 'card/dot': far('card', w), top: far('root', w) }, variants: [] });
+  const drawn = (w) => { const h = hold(w), o = { library: { Dot: dot, Card: card, Hold: h } }; return [toElement(h, 'hold', { naming: ELEMENT, ...o }), toReact(h, 'hold', { naming: CLASS, ...o })]; };
+  const said = JSON.stringify(JSON.stringify({ Count: '3' })), [el, re] = drawn({ Count: '3' }), [bare] = drawn(null), times = (s, x) => s.split(x).length - 1;
+  ok('a component the library does not hold says the props it is given at every depth: added, swapped for a mark, swapped for a held one',
+    times(el, '"data-icon": "Far badge"') === 4 && times(el, `"data-with": ${said}`) === 4 && !/Count|Loud/.test(bare) && /"data-icon": "Far badge", "data-with": null/.test(bare) && times(re, 'Count') === 1 && ['Badge', 'Pic', 'Dot'].every((x) => re.includes(`${x}: drawn here inside Card, which has no prop for it`)), el + re + bare); }
 // (NG-b's `ambiguous`, no-guess row 81: a layer two unmerged swaps both list, which says by neither which drives it, is
 // drawn as its own glyph, never given the first swap, said and counted)
 { const three = { component: 'Three', props: { icon: { type: 'instance', figma: 'Icon', swaps: ['a', 'b', 'c'] }, icon2: { type: 'instance', figma: 'Icon 2', swaps: ['a', 'b', 'c'] } },

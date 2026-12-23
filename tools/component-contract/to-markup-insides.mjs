@@ -91,9 +91,9 @@ export function insideOf(a, hid, mainOf, { whole = new Set(), seen = new Set(), 
       entry.render = { node: addedOf(a, at, mainOf, { library, lang, settings, refuse: unkeyed, lack }) };
       // (its layers read under it by the hooks it is drawn with, over the placed component's own parts there: `redrawn`)
       for (const k of Object.keys(a)) if (k.startsWith(`${at}/`)) { seen.add(k); if (added) added.add(k); if (redrawn) redrawn.add(k); }
-    } else if (L.kind === 'instance' && X.kind === 'instance' && !Xm && L.component && L.component !== X.component) entry.attrs = { 'data-icon': L.component, ...swappedLook(L, inner, rel, e, at, lack) };
+    } else if (L.kind === 'instance' && X.kind === 'instance' && !Xm && L.component && L.component !== X.component) entry.attrs = { 'data-icon': L.component, ...(withSaid(X)['data-with'] && { 'data-with': null }), ...withSaid(L), ...swappedLook(L, inner, rel, e, at, lack) };
     // (one the library does not hold, in place of one it does: marked where it goes, as this component marks its own)
-    else if (L.kind === 'instance' && Xm && L.component) entry.render = { icon: L.component, attrs: swappedLook(L, inner, rel, e, at, lack) };
+    else if (L.kind === 'instance' && Xm && L.component) entry.render = { icon: L.component, attrs: { ...withSaid(L), ...swappedLook(L, inner, rel, e, at, lack) } };
     else if (L.kind === 'text' && X.kind === 'text' && typeof L.content === 'string' && !/^\{.*\}$/.test(L.content) && L.content !== X.content) entry.content = L.content;
     // (a mark the library does not hold, the placed one's own, given another glyph by the prop it names its glyph by: a
     // picker's chevron drawn as a clear icon where a value is held, as that mark's markup takes the glyph, swapKeysOf)
@@ -241,6 +241,11 @@ function markSays(Lm, box, nested, layers) {
   return out;
 }
 
+/* The mark of a component the library does not hold, at every depth it is drawn: its name, and the props it is given there
+   (data-with, from-code markWithRead), alone in `withSaid`. */
+const withSaid = (e) => (e.with && typeof e.with === 'object' && Object.keys(e.with).length ? { 'data-with': JSON.stringify(e.with) } : {});
+export const markOf = (e) => ({ 'data-icon': e.component, ...withSaid(e) });
+
 /* What a component the library does not hold, swapped in where no prop swaps it, draws of its own that its mark does not
    (no sheet names it, no prop passes it): its look as an inline style, as its sheet would say it (its fill the mark's
    colour), and its modes, as this
@@ -271,7 +276,7 @@ function addedOf(a, id, mainOf, { library, lang, settings, refuse = null, lack =
   const open = e.kind === 'instance' && !mainOf(e.component, e.key) && Object.keys(a).some((k) => a[k].parent === id);
   // (another library's instance whose layers the design records: drawn open, as openForeign draws one of this
   // component's own, a frame of its layers, its component, key and props said for the reading, foreignAsInstance)
-  if (open) Object.assign(attrs, { 'data-component': e.component, ...(typeof e.key === 'string' && { 'data-key': e.key }), ...(e.with && Object.keys(e.with).length && { 'data-with': JSON.stringify(e.with) }) });
+  if (open) Object.assign(attrs, { 'data-component': e.component, ...(typeof e.key === 'string' && { 'data-key': e.key }), ...withSaid(e) });
   // (its box, for a share of it a scaled layer in it is placed by: css.mjs)
   const box = { width: up.width, height: up.height, border: borderBox(up) };
   // (a layer of its own out of the flow makes it the box that layer is placed in, as the sheet's css.mjs `anchors` does)
@@ -284,7 +289,7 @@ function addedOf(a, id, mainOf, { library, lang, settings, refuse = null, lack =
     // (its own look is its sheet's to say; its place is said here)
     if (m) lacks((g) => /^(absolute|constraints)\b/.test(g.at));
     // (a placed component keeps its own place, as the sheet writes a placed instance's (css.mjs declarations))
-    return m ? { render: m, props: givenOf(m, e.with, library, lang, settings, { keys: e.withKeys, refuse }), attrs: { ...attrs, ...(style && { style }) } } : { tag: 'span', attrs: { ...attrs, 'data-icon': e.component } };
+    return m ? { render: m, props: givenOf(m, e.with, library, lang, settings, { keys: e.withKeys, refuse }), attrs: { ...attrs, ...(style && { style }) } } : { tag: 'span', attrs: { ...attrs, ...markOf(e) } };
   }
   lacks(() => true);
   const kids = Object.keys(a).filter((k) => a[k].parent === id).sort((x, y) => (a[x].order ?? 0) - (a[y].order ?? 0)).map((k) => addedOf(a, k, mainOf, { library, lang, settings, refuse, lack })).filter(Boolean);

@@ -7,7 +7,7 @@ import { IDENT } from '../shared/prop-attr.mjs';
 import { takes, clashSaid, VOID } from '../shared/web-names.mjs';
 import { importNames } from '../shared/code-names.mjs';
 import { JS, opened, propsOf, callerNamesOf, phrasing, unsaidOf, pointerWords, MODES, wholeIn, isSelf, emptyShape, at, ownIconDrawn, swapKeysOf, FOREIGN_ATTRS, ICONS, atProps, asPlaced, placedFolder, unexposed, overrideHost, titlePartOf, iconOnlyOf } from './to-markup-props.mjs';
-import { inOrder, detachedHost, insideOf, testAt, conditionOf, kindIn, redrawnAsShape, keyOfSwap, unkeyedWhy, keysStated } from './to-markup-insides.mjs';
+import { inOrder, detachedHost, insideOf, markOf, testAt, conditionOf, kindIn, redrawnAsShape, keyOfSwap, unkeyedWhy, keysStated } from './to-markup-insides.mjs';
 import { atCopyOf, exportOf } from './to-markup-write.mjs';
 import { TRUE, FALSE, EVERYWHERE, raw, not, all, any, knowing, simplified, whenCode, choice } from './to-markup-when.mjs';
 const str = JSON.stringify;
@@ -541,8 +541,7 @@ export function build(c, folder, { naming, library = {}, jsx, lang = JS, setting
     function foreignMark(x) {
       // (said by unsaidOf, the base's and each a variant swaps in, once each)
       // (and the props it is given there, as any such mark says them: data-with, from-code markWithRead)
-      const w = x.with && typeof x.with === 'object' && Object.keys(x.with).length ? JSON.stringify(x.with) : null;
-      return { tag: 'span', attrs: [...hook(id), ['data-icon', { lit: x.component }], ...(w ? [['data-with', { lit: w }]] : [])], children: [] };
+      return { tag: 'span', attrs: [...hook(id), ...Object.entries(markOf(x)).map(([k, v]) => [k, { lit: v }])], children: [] };
     }
     // a placed instance of the library's: the component, the props it is given and what this one puts in its slots
     function placedItem(e, copy = null) {
