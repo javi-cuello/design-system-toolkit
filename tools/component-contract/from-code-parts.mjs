@@ -220,7 +220,7 @@ export const sameWhen = (a, b) => { const k = (w) => JSON.stringify(Object.entri
    the design gives the prop there, told by its key alone (the instance's `withKeys`; none recorded, nothing said), as a
    swapped-in icon is walked under its own name (an icon button's content/arrowRight for its content/icon, given Icon
    (16) arrow-right). Tested by test-from-code.mjs. */
-export function propSwapped(design, id, mainOf = () => null) {
+export function propSwapped(design, id, mainOf = null) {
   const swaps = (c, at) => Object.values(c.props || {}).some((p) => p && p.type === 'instance' && (p.swaps || []).includes(at));
   if (swaps(design, id)) return true;
   const el = (c, k) => (c.anatomy || {})[k] || (c.variants || []).map((v) => (v.add || {})[k]).find(Boolean);
@@ -235,7 +235,7 @@ export function propSwapped(design, id, mainOf = () => null) {
     return hs;
   };
   for (let i = segs.length - 1; i > 0; i--) {
-    const hs = placements(segs.slice(0, i).join('/')), h0 = hs[0], m = h0 && h0.kind === 'instance' && mainOf(h0.component, h0.key);
+    const hs = placements(segs.slice(0, i).join('/')), h0 = hs[0], m = h0 && h0.kind === 'instance' && mainOf && mainOf(h0.component, h0.key);
     if (!m) continue;
     const rel = segs.slice(i).join('/'), relUp = rel.includes('/') ? rel.slice(0, rel.lastIndexOf('/')) : null;
     if (swaps(m, rel)) return true;

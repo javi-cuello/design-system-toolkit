@@ -1067,7 +1067,7 @@ export const figmaNameIn = (contracts) => {
    found them (`inLayers`, glyphsDrawn's, as the page orders them; one holding none keeps its default: a select's menu slot is not given the
    caret drawn in its field), else the first the instance draws; by the name a swap's value spells it (`figmaName`,
    figmaNameIn's), none where that says none. Tested by test-from-code.mjs. */
-export function glyphSwaps(fc, w, glyphs = [], inLayers = [], figmaName = () => null) {
+export function glyphSwaps(fc, w, glyphs = [], inLayers = [], figmaName = null) {
   const M = atProps(fc, w), out = [];
   for (const [k, p] of Object.entries(fc.props)) if (p.type === 'instance' || p.type === 'swap') {
     const driven = (p.swaps || []).filter((l) => M[l] && (M[l].swappedBy ? M[l].swappedBy === k : !Object.entries(fc.props).some(([k2, q]) => k2 !== k && (q.swaps || []).includes(l))));
@@ -1076,7 +1076,7 @@ export function glyphSwaps(fc, w, glyphs = [], inLayers = [], figmaName = () => 
     // (spelt as the design spells a swap's value (figmaName): one of the library's components by its own Figma name,
     // "Horizontal/Middle-inset" for Dividers/Horizontal/Middle-inset; another by the key the snapshot records for it, a
     // self markup's data-icon "Icons/menu" as "menu"; none said, nothing read, never its last part guessed)
-    const v = (driven.length || !(p.swaps || []).length) && g != null ? figmaName(String(g)) : null;
+    const v = (driven.length || !(p.swaps || []).length) && g != null && figmaName ? figmaName(String(g)) : null;
     if (v != null) out.push([p.figma, v]);
   }
   return out;

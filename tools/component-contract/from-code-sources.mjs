@@ -8,7 +8,7 @@ import { swappedDrawing, placedPseudo, drawnAsOf } from './to-code.mjs';
 import { ownIconOf, propsOf } from './to-markup.mjs';
 import { CLEARED } from './rules.mjs';
 import { variantValues } from '../shared/names.js';
-import { cacheOff, pageKey, recorder } from './read-cache.mjs';
+import { cacheOff, pageKey, recorder, same } from './read-cache.mjs';
 import { propAttr } from '../shared/prop-attr.mjs';
 import { langOf } from '../shared/code-names.mjs';
 import { autoLinedLibrary } from './line-box.mjs';
@@ -410,7 +410,7 @@ export async function argsInPlace(tab, args, name) {
   const { call } = await import('../shared/cdp.mjs');
   // an arg left unset (where the component's own default draws) is a word on its way in, as JSON drops undefined
   const UNSET = '\u0000unset';
-  const ok = await call(tab, async (a) => {
+  const ok = await call(tab, async ([a, sameSrc]) => {
     const UNSET = '\u0000unset';
     try {
     const p = window.__STORYBOOK_PREVIEW__, r = p && p.currentRender;
@@ -418,7 +418,7 @@ export async function argsInPlace(tab, args, name) {
     const init = r.story.initialArgs || {};
     const rendered = () => new Promise((res) => { const f = () => { p.channel.off('storyRendered', f); res(true); }; p.channel.on('storyRendered', f); setTimeout(() => res(false), 3000); });
     // this read's args, and the story's own for every other arg now away from it: one render, not a reset and an update
-    const now = p.storyStoreValue.args.get(r.id) || {}, same = (x, y) => JSON.stringify(x) === JSON.stringify(y);
+    const now = p.storyStoreValue.args.get(r.id) || {}, same = new Function(`return ${sameSrc}`)();
     // as the address's args are typed: a contract's value is a word, which Storybook turns into the option it
     // names (24, false) on the way in from the address and not from the channel; one no option names reloads
     const want = {};
@@ -459,7 +459,7 @@ export async function argsInPlace(tab, args, name) {
     if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
     return true;
     } catch { return false; }
-  }, Object.fromEntries(Object.entries(args).map(([k, v]) => [k, v === undefined ? UNSET : v]))).catch(() => false);
+  }, [Object.fromEntries(Object.entries(args).map(([k, v]) => [k, v === undefined ? UNSET : v])), same.toString()]).catch(() => false);
   if (ok) { const H = await import('../parity/hosts.mjs'); await H.fontsAnswered(tab, `${name}, its args changed in place`); await H.imagesAnswered(tab, `${name}, its args changed in place`); }
   return ok;
 }

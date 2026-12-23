@@ -570,10 +570,10 @@ export async function shadowsWithPlaces(css, where) {
   return cssShadows(css).map((l, i) => ({ ...l, at: where && where.at[i] }));
 }
 // (`lengthsOf`: the tokens a layer's lengths are bound to, shadowLengths; none given, or none bound, its numbers)
-export async function shadowLayers(parsed, colourOf, lengthsOf = () => ({})) {
+export async function shadowLayers(parsed, colourOf, lengthsOf = null) {
   // (box-shadow lists its top layer first, Figma its bottom one: values.mjs shadowOrder; an inset layer's spread is an
   // inner shadow's, both contracting: figma-fact: inner-shadow-spread-contracts)
-  return { layers: await Promise.all(shadowOrder(parsed).map(async (l) => ({ type: l.inset ? 'INNER_SHADOW' : 'DROP_SHADOW', x: l.x, y: l.y, blur: l.blur, spread: l.spread, ...(await lengthsOf(l)), color: await colourOf(l.color, l) }))) };
+  return { layers: await Promise.all(shadowOrder(parsed).map(async (l) => ({ type: l.inset ? 'INNER_SHADOW' : 'DROP_SHADOW', x: l.x, y: l.y, blur: l.blur, spread: l.spread, ...(lengthsOf && await lengthsOf(l)), color: await colourOf(l.color, l) }))) };
 }
 /* A box's shadow layers, top first, each with its place `at` among the computed layers, against the ring of `width` px
    its stroke was read from: `strokes`, that ring's neighbours next under it, inset, unmoved, unblurred and as wide (a box's
@@ -681,6 +681,9 @@ export const scrollSelector = (id) => `[data-contract-scroll="${id}"]`;
    writes its flow (its size on the parent's axes, its pull back); else its own box (boxSelector). */
 export const flowSelector = (id, turned, display) => (turned.has(id) ? `[data-contract-turn="${id}"]` : boxSelector(id, display));
 
+/* A computed length as the px number a contract holds, to two decimals; one that is no number is 0. The one owner for node
+   code and for a page function handed it (textTypeSource); one sent to the page alone (cornerOf) carries its own. */
+export const px2 = (v) => +(+parseFloat(v) || 0).toFixed(2);
 export function cornerOf(css, w, h) {
   const px = (v) => +(+parseFloat(v) || 0).toFixed(2);
   const pct = /%$/.test(css) ? parseFloat(css) : null;
@@ -898,8 +901,8 @@ export function videoPaint(s) {
    as the contract's `border` fields: butt, the miter join and the limit 4 are both sides' defaults, left out as derive
    leaves them; `unsaid` a join Figma has no word for. Tested by test-from-code.mjs. */
 export function svgStroke(v) {
-  const num = (w) => +(+parseFloat(w) || 0).toFixed(2), dash = v.dash && v.dash !== 'none' ? v.dash.split(/[\s,]+/).filter(Boolean).map(num) : null;
-  return { stroke: { ...(dash && { dash }), ...(/^(round|square)$/.test(v.cap) && { cap: v.cap }), ...(/^(round|bevel)$/.test(v.join) && { join: v.join }), ...(v.miter && num(v.miter) !== 4 && { strokeMiterLimit: num(v.miter) }) },
+  const dash = v.dash && v.dash !== 'none' ? v.dash.split(/[\s,]+/).filter(Boolean).map(px2) : null;
+  return { stroke: { ...(dash && { dash }), ...(/^(round|square)$/.test(v.cap) && { cap: v.cap }), ...(/^(round|bevel)$/.test(v.join) && { join: v.join }), ...(v.miter && px2(v.miter) !== 4 && { strokeMiterLimit: px2(v.miter) }) },
     unsaid: v.join && !/^(miter|round|bevel)$/.test(v.join) ? [`\`stroke-linejoin: ${v.join}\`: no Figma stroke joins so`] : [] };
 }
 /* The space between a list's items their margins make (`s` the list's computed style, `items` each `<li>`'s, in order), as

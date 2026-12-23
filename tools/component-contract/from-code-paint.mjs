@@ -8,7 +8,7 @@ import { shareOf, autoResizeOf, UNCLIPPED, angularRingRead, fillsFromCss, pathsO
 import { textStyleFields } from '../tokens/build-tokens.mjs';
 import { cssName } from '../tokens/names.mjs';
 import { atProps, glyphKeywordByDesign, keywordFill, iconColour, setsColour, markInherits, insidePlaced, ringRadius, variantDefaults, expand } from './from-code-boxes.mjs';
-import { once, nameBorrowed, sayUntold, borderGradient, strokeProps, lineEdge, keepsRing, outlineIsOwn, writtenAs, shadeIn, shadowLayers, shadowsWithPlaces, ringStrokes, blurLayers, filterRead, isolatedBlend, textParts, withBlurs, booleansOf, visibilityOf, visibleAgrees, codeStyled, heldOn, shadowLengths, castBound, styleUnsaid, videoPaint, svgStroke, mixRead, mixedPaint, heldIn } from './from-code-looks.mjs';
+import { once, px2, nameBorrowed, sayUntold, borderGradient, strokeProps, lineEdge, keepsRing, outlineIsOwn, writtenAs, shadeIn, shadowLayers, shadowsWithPlaces, ringStrokes, blurLayers, filterRead, isolatedBlend, textParts, withBlurs, booleansOf, visibilityOf, visibleAgrees, codeStyled, heldOn, shadowLengths, castBound, styleUnsaid, videoPaint, svgStroke, mixRead, mixedPaint, heldIn } from './from-code-looks.mjs';
 import { axesUnsaid, typeBound, TYPE_VARS } from './from-code-type.mjs';
 import { INSTANCE_CSS, outlineIsRing, boxFillKept, boundText, placedEcho, declaredKeys, labelSlots, slotSaid, labelGlyphs, ownColourIds, ownGlyphColour, markColourInside, modesInside, propNames, joinedNames } from './from-code-props.mjs';
 import { ownPaddingRead, paddingRead, markOwn, selectorParts, iconHere, markOwnOnly, squareCorner, opacityRead, windingOf, placedOver, boxPadding, joinedPropKeys, booleansAsEnumValues, swapReading, designKeyOf, designSetsColour, dropAround, swapKeyOf, dropOwnGlyph, propSwapped, swappedMark, sameWhen, axisNames } from './from-code-parts.mjs';
@@ -277,15 +277,15 @@ export async function readPaint({
         // arcs (rules.mjs unroundPaths), its fill and stroke the path's, their tokens from the sheet's words; the stroke
         // centred, as an SVG strokes and as Figma strokes the vectors drawn so (rules.mjs vectorAsSvg)
         if (x.vectorSvg) {
-          const v = x.vectorSvg, num = (w) => +(+parseFloat(w) || 0).toFixed(2), rule = String(await authoredValue(L.tab, styledAt(id), 'fill-rule', styles) || '').trim().toUpperCase();
+          const v = x.vectorSvg, rule = String(await authoredValue(L.tab, styledAt(id), 'fill-rule', styles) || '').trim().toUpperCase();
           const ps = v.paths.filter(Boolean).map((d) => ({ windingRule: windingOf(rule, self), data: d }));
           const u = ps.length ? unroundPaths(ps) : null;
           if (u) Object.assign(x, { paths: u.paths, vertexRadii: u.vertexRadii }, x.radius === undefined || x.radius === 0 ? { radius: 'mixed' } : {}); else if (ps.length) x.paths = ps;
           if (v.fill && v.fill !== 'none') x.background = await tok('background', v.fill, `${id}.background`, ['fill']);
-          if (v.stroke && v.stroke !== 'none' && num(v.width) > 0) {
+          if (v.stroke && v.stroke !== 'none' && px2(v.width) > 0) {
             const { stroke, unsaid } = svgStroke(v);
             for (const w of unsaid) once(notes, `${id}: ${w}`);
-            x.border = { color: await tok('stroke', v.stroke, `${id}.border`, ['stroke']), width: await tok('width', num(v.width), `${id}.border-width`, ['stroke-width']), align: 'center', ...stroke };
+            x.border = { color: await tok('stroke', v.stroke, `${id}.border`, ['stroke']), width: await tok('width', px2(v.width), `${id}.border-width`, ['stroke-width']), align: 'center', ...stroke };
           }
           delete x.vectorSvg;
         }
@@ -669,7 +669,7 @@ export function takeDesignNames({
         const fe = figmaEl(id), said = saidGlyphs.has(e);
         // (an icon in a folder, Icon/house, or one named bare, as a library that keeps its icons unfoldered names them: Add)
         if (!said && (!e || e.kind !== 'graphic' || !e.asset || !fe || fe.kind !== 'instance' || !fe.component)) return;
-        let swapped = false, wrapped = false, whole = (g) => g;
+        let swapped = false, wrapped = false, whole = null;
         if (!said) {
           // a layer a swap shows draws the design's own glyph there (button's house), as the swap's content is a choice
           swapped = Object.values(fromCode.props).some((p) => p.type === 'swap' && (p.shows || []).includes(id));
@@ -707,7 +707,7 @@ export function takeDesignNames({
         if (!ownColour.has(id) && !designSetsColour(figmaContract, id, mainOf)) dropAround(id, e, fromCode.variants, mainOf);
         // a variant that changes the glyph (an alert's error icon) changes the component in the same set, with its key
         // (one the code said is an instance: only the glyphs its module names change it, labelGlyphs; another is left as read)
-        if (!said && !swapped && !wrapped) for (const v of fromCode.variants) if (v.set && typeof v.set[`${id}.asset`] === 'string') { v.set[`${id}.component`] = whole(v.set[`${id}.asset`]); delete v.set[`${id}.asset`]; const k = swapKeyOf(figmaContract, e.key, v.set[`${id}.component`]); if (k === undefined) delete v.set[`${id}.key`]; else v.set[`${id}.key`] = k; }
+        if (!said && !swapped && !wrapped) for (const v of fromCode.variants) if (v.set && typeof v.set[`${id}.asset`] === 'string') { v.set[`${id}.component`] = whole ? whole(v.set[`${id}.asset`]) : v.set[`${id}.asset`]; delete v.set[`${id}.asset`]; const k = swapKeyOf(figmaContract, e.key, v.set[`${id}.component`]); if (k === undefined) delete v.set[`${id}.key`]; else v.set[`${id}.key`] = k; }
         // a colour the component placed draws its glyph in itself is no override (after the swaps above, so each variant is
         // held to the component it places)
         // (a layer a design's instance prop swaps: its mark states no props, held to the design's placement there, in

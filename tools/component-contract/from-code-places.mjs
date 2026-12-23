@@ -280,9 +280,9 @@ export function statedCentre(pos, axis) {
    its children (an auto layout), the part taken out of it; in a frame of no auto layout every part is at its point and
    the design writes no position. A placed component's parent is laid out as its main's root says (`layoutOf`); one the
    library does not hold (`mainOf` none) is taken to lay out, as before. Tested by test-from-code.mjs. */
-export function outOfFlowIn(up, layoutOf = (u) => u.layout, mainOf = () => null) {
+export function outOfFlowIn(up, layoutOf = (u) => u.layout, mainOf = null) {
   if (!up) return true;
-  if (up.kind === 'instance' && !mainOf(up)) return true;
+  if (up.kind === 'instance' && !(mainOf && mainOf(up))) return true;
   const l = layoutOf(up);
   return !!(l && l.direction);
 }
@@ -515,11 +515,11 @@ export function passedSwaps(fc, id, raw, bySlug, byName, w0 = {}, swapped = () =
  * (`glyphs`, by selector: its own icon name, else the first inside it) is among the names one layer of them draws
  * (`names(id)`: its component, its props' words, what is placed inside it), that one takes it, drawn here or not, so a
  * wrong stand-in reads as the layer it is and differs. Tested by test-from-code.mjs. */
-export function namedAt(named, drawn, glyphs = {}, names = () => []) {
+export function namedAt(named, drawn, glyphs = {}, names = null) {
   // (the root first at depth 0, as namedLayers orders it: the shallowest layer an element plays names it)
   const depth = (x) => (x[1] === 'root' ? 0 : x[1].split('/').length), low = (v) => String(v).toLowerCase();
   const shared = (x) => named.filter((y) => y[0] === x[0]);
-  const fits = (x) => glyphs[x[0]] != null && names(x[1]).map(low).includes(low(glyphs[x[0]]));
+  const fits = (x) => glyphs[x[0]] != null && !!names && names(x[1]).map(low).includes(low(glyphs[x[0]]));
   // (of a shared element: the layers its glyph names, else the ones the design draws here)
   // (several fitting, as a glyph that is the component's own name fits every layer of it: those drawn here, if any)
   const here0 = (y) => drawn && y[1] in drawn;

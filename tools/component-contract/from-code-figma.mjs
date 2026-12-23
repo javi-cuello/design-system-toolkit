@@ -7,7 +7,7 @@ import { ringOf, ownPointerOf } from './to-code.mjs';
 import { spillingParts, clipsOverflow, inWordsOf } from './rules.mjs';
 import { pageCode } from './read-cache.mjs';
 import { createHash } from 'node:crypto';
-import { atProps, variantDefaults, expand, drawnChildren, changedPaths, NONE, noneGuess, isSlotMark, markStandIns } from './from-code-boxes.mjs';
+import { atProps, variantDefaults, expand, drawnChildren, changedPaths, NONE, noneGuess, isSlotMark, markStandIns, barePx } from './from-code-boxes.mjs';
 import { JOINED, compatible, standIn } from './from-code-props.mjs';
 import { statedIn, restOf } from './from-code-places.mjs';
 const req = createRequire(import.meta.url);
@@ -170,11 +170,11 @@ export const isToken = (t, value) => typeof t === 'string' && ((t.includes('/') 
    ownStyling leaves a field equal to the root's; where the component draws none, or a prop it is not given chooses
    whether it does (an avatar's Content=Photo), the picture is the placement's: to-figma picks the image variant by it.
    Tested by test-from-code.mjs. */
-export function ownImage(m, w, mainOf = () => null) {
+export function ownImage(m, w, mainOf = null) {
   if (!m) return false;
   const low = (x) => String(x).toLowerCase(), given = new Set(Object.keys(w || {}).map(low));
   const draws = (c, at, seen) => Object.values(atProps(c, at)).some((e) => !!e && (/"IMAGE:/.test(JSON.stringify(e.background ?? null))
-    || (e.kind === 'instance' && !seen.has(e.component) && (() => { const n = mainOf(e.component, e.key); return !!n && draws(n, e.with || {}, new Set([...seen, e.component])); })())));
+    || (e.kind === 'instance' && !seen.has(e.component) && (() => { const n = mainOf && mainOf(e.component, e.key); return !!n && draws(n, e.with || {}, new Set([...seen, e.component])); })())));
   const unsaid = Object.entries(m.props || {}).filter(([k, q]) => ['enum', 'boolean'].includes(q.type) && !given.has(low(q.figma || k)));
   const ats = [w || {}, ...unsaid.flatMap(([k, q]) => (q.type === 'boolean' ? [true, false] : q.figmaValues || q.values || []).map((v) => ({ ...(w || {}), [q.figma || k]: v })))];
   return ats.every((at) => draws(m, at, new Set([m.component])));
@@ -291,10 +291,11 @@ export function placedSpills(box, style, spilling = spillingParts, clips = clips
    box of its own that clips (clipsOverflow); a part hidden by visibility draws nothing itself, but a child of it shown
    again does. A clip with nothing past the box draws nothing, so a placed component computing no clip where its
    component clips is no clip stopped unless this holds (report 6e4e7509). `style` is getComputedStyle. Runs in the page
-   (passed as source); tested by test-from-code.mjs. */
-export function drawsPast(box, style, clips = clipsOverflow) {
+   (passed as source, drawsPastSource: `px`, the boxes' barePx, beside it); tested by test-from-code.mjs. */
+export const drawsPastSource = () => `((barePx) => ${drawsPast})(${barePx})`;
+export function drawsPast(box, style, clips = clipsOverflow, px = barePx) {
   const r = (n) => { const b = n.getBoundingClientRect(); return [b.left, b.top, b.right, b.bottom]; };
-  const px = (v) => parseFloat(v) || 0, bs = style(box), b = r(box);
+  const bs = style(box), b = r(box);
   const at = [b[0] + px(bs.borderLeftWidth), b[1] + px(bs.borderTopWidth), b[2] - px(bs.borderRightWidth), b[3] - px(bs.borderBottomWidth)];
   if (box.scrollWidth > box.clientWidth + 0.5 || box.scrollHeight > box.clientHeight + 0.5) return true;
   // (a part's ink beyond its box, [left, top, right, bottom]: each outer shadow's offset, blur and spread, and its outline)
@@ -699,14 +700,14 @@ export const pageReusable = () => !!window.ready && document.body.childElementCo
    (`forwarded(combo)`); `combo`, the design's combination it draws. The read cache keeps a render by it (planLabel),
    never by `all`: a contract change that alters what is drawn (a string's default, a forwarded state) misses. Tested by
    test-from-code.mjs. */
-export function selfPlan(all, { c, own, flag = null, entry = null, pseudoOf = {}, stateArg = null, forwarded = () => [] }) {
+export function selfPlan(all, { c, own, flag = null, entry = null, pseudoOf = {}, stateArg = null, forwarded = null }) {
   const { __state, ...args } = all, words = {};
   for (const x of own) if (x.type === 'string' && (args[x.name] === undefined || args[x.name] === standIn(x.default))) { args[x.name] = x.default; if (x.default) words[x.name] = standIn(x.default); }
   const combo = Object.fromEntries(own.filter((x) => x.key && args[x.name] !== undefined).map((x) => [x.key, args[x.name]]));
   if (flag && flag.name in args && entry) combo[entry.flag] = args[flag.name];
   const pk = Object.keys(c.props || {}).find((k) => c.props[k].role === 'interaction');
   if (pk && __state !== undefined && __state !== restOf(c)) combo[pk] = __state;
-  const at = pseudoOf[__state] || null, also = at ? forwarded(combo) : [];
+  const at = pseudoOf[__state] || null, also = at && forwarded ? forwarded(combo) : [];
   // a state no pointer reaches is the markup's own prop (state="loading")
   if (__state !== undefined && __state !== restOf(c) && !at && stateArg) args[stateArg] = __state;
   // the has-value flag is the input's: on, it holds its value (the sample where none is given); off, it is left as given,

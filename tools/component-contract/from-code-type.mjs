@@ -3,7 +3,7 @@
 import { WEIGHTS } from '../parity/values.mjs';
 import { CSS_WIDE, cssInitial } from '../shared/web-names.mjs';
 import { typeValue, spacingFromCss, textFromCss, CASE_ROWS, DECORATION_ROWS, LINES_CSS, firstFamily } from './rules.mjs';
-import { isRow, namedBy, styleFor } from './from-code-looks.mjs';
+import { isRow, namedBy, styleFor, px2 } from './from-code-looks.mjs';
 import cssProperties from './css-properties.json' with { type: 'json' };
 
 /* The CSS properties a function's own source names, in its order: quoted ('font-size') or as a style's field (s.fontSize), a call's
@@ -128,9 +128,8 @@ const TEXT_UNSAID = {
   ...UNSET,
   ...Object.fromEntries(['text-transform', 'font-variant-caps'].map((p) => [p, [cssInitial(p), ...CASE_ROWS.filter((r) => r[1] === p).map((r) => r[2])]])),
 };
-export const textTypeSource = () => `(n, s, W) => (${textTypeOf})(n, s, W, ${JSON.stringify(CSS_WIDE)}, ${JSON.stringify(TEXT_UNSAID)}, ${eachRule})`;
-export function textTypeOf(n, s, WEIGHT, wide = CSS_WIDE, noField = TEXT_UNSAID, each = eachRule) {
-  const px = (v) => +(+parseFloat(v) || 0).toFixed(2);
+export const textTypeSource = () => `(n, s, W) => (${textTypeOf})(n, s, W, ${JSON.stringify(CSS_WIDE)}, ${JSON.stringify(TEXT_UNSAID)}, ${eachRule}, ${px2})`;
+export function textTypeOf(n, s, WEIGHT, wide = CSS_WIDE, noField = TEXT_UNSAID, each = eachRule, px = px2) {
   const lines = new Set(), drawers = [];
   for (let at = n, c = s; ;) {
     if (c.textDecorationLine && c.textDecorationLine !== 'none') drawers.push(c);

@@ -55,7 +55,7 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const VERSION = 'read-cache 1';
 const hash = (...parts) => createHash('sha1').update(parts.map(String).join('\0')).digest('hex');
 const copy = (v) => (v === undefined ? undefined : JSON.parse(JSON.stringify(v)));
-const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+export const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 /* Where two answers first part, as a path and both values (each cut to 80 characters): what a disagreement names. */
 export function firstDiff(a, b, at = '') {
   if (same(a, b)) return null;
