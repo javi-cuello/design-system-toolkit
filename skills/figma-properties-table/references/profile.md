@@ -10,12 +10,19 @@ Check these fields in the config `profile()` returns before applying, because ev
 | `columns` | Should match the table's column count, typically 4. A large number means a data table was picked up instead. |
 | `titleTextProp`, `titleResolvedBy` | `value match` found the component's name in the title, which is reliable. `name heuristic` is a guess, so check it. |
 | `labelTextProp` | The text property not chosen as the title. Look at it when the heuristic was used. |
+| `labelBoolProp`, `labelBoolCandidates` | The title's boolean that marks a subcomponent. The only one is taken. Of several none is, and the candidates are named. |
 | `emptyProp`, `emptyValue` | Detected by finding the variant with no rows slot. |
 | `scannedPages`, `scanTruncated` | Detection works to a time budget. A truncated scan means a partial count, so `seenOnPages` understates reality. |
 
 The title and the subcomponent label are both TEXT properties, so type alone cannot separate them. That is why `titleResolvedBy` says how the title was chosen.
 
 `columns` and `labelTextProp` are the only two fields the script never reads back. They exist to be looked at here, which is why detection records them.
+
+## Several booleans on the title
+
+Nothing in a file says which boolean marks a subcomponent. With several, `profile()` lists a `label property` gap, and no label is written until one is set. Ask the person which it is, then run `PT.setConfig({ labelBoolProp: '<name>' })`. It is kept when the file is profiled again.
+
+`profile()` returns `unstated.assisted` for what it took by a rule. `title-by-name` is a title chosen by the heuristic, and `label-by-only-boolean` is the title's one boolean. Confirm both with the person.
 
 ## A table found on one page
 

@@ -60,7 +60,9 @@ await PT.audit()            // verify output, plus component-hygiene findings ({
 
 `profile()` runs once per file. Its result is stored in the document's plugin data, so later sessions skip straight to `apply()`. This is a *second* cache, apart from the source cache: one holds the script, the other what the script learned. Override anything detection gets wrong with `PT.setConfig({ ... })`.
 
-`apply()` builds its own queue and works to a time budget. It saves the remainder back into the document and returns `remaining`. Call it again until `done` is true. The queue survives a dropped Desktop Bridge connection. Writes are change-detected, so re-running over a correct file is effectively free and safe.
+`apply()` builds its own queue and works to a time budget. It saves the remainder back into the document and returns `remaining`. Call it again until `done` is true. The queue survives a dropped Desktop Bridge connection.
+
+A call after `done` starts a new run. Writes are change-detected, so re-running over a correct file is effectively free and safe.
 
 **A call that times out has not stopped.** The budget is checked between pages, not inside them. So one page holding several large sets can overrun it. The bridge stops waiting after about 30 seconds, but the code keeps running inside the plugin. Calling again starts a second run beside the first, and runs in flight slow each other until every call times out.
 
@@ -82,6 +84,6 @@ Its `problems` compare what is there with what would be written, so nothing is c
 - each subcomponent label against containment
 - each table's row names against the rows loaded from the contract
 
-`labelsUnchecked` names a page where the containment scan could not settle every component. Each one is in `unstated.gaps`, with why. Read those labels by eye: `apply()` leaves them as they are.
+`labelsUnchecked` names a page where the containment scan could not settle every component. Each one is in `unstated.gaps`, with why. Read those labels by eye. `apply()` keeps the label a component's own table had. Where no table was its alone, what stays is another's label, and `apply()` names it as a `label` gap.
 
 Agreement across the file means `apply()` is a refresh. Disagreement means reading a `plan()` before letting it write. Each disagreement is a finding: either a component has drifted from its documentation, or a rule in this skill is wrong.

@@ -1,6 +1,6 @@
 # Eval cases — figma-properties-table (v2.1.0)
 
-**Walked: 2026-12-23 for 2.1.0** — A17 to A22 added and executed: `node tests/test-properties-table.js` 87 passed; 4 of the six for A21 and A22 failed on 2.0.0, and 18 of the rest failed with 1.16.2's script and SKILL.md. The two fixtures that loaded rows under a name now carry keys. Not walked live.
+**Walked: 2026-12-23 for 2.1.0** — A17 to A24 added and executed: `node tests/test-properties-table.js` 106 passed; 23 of the 24 assertions for A21 to A24 failed on 2.0.0, and 18 of the rest failed with 1.16.2's script and SKILL.md. The two fixtures that loaded rows under a name now carry keys. Not walked live.
 
 **Walked: 2026-12-22 for 1.16.2** — no case changed; A16 covers it.
 
@@ -201,14 +201,26 @@ Runs: node tests/test-properties-table.js — "A20: the last step names both uns
 Not walked: the reply, which no script reads.
 
 ## A21 · A name two pages or two components share picks neither — *executed* 2026-12-23
-Fixture: a page with two components named Card, one table each and different rows; then a second page of the same name.
-Assert: the audit reports each table as a `component` gap and no false mismatch. `plan()` by the shared name is skipped with both ids as `page` gaps, `pages()` gives the ids, and a full run fills both pages.
+Fixture: a page with two components named Card, one table each and different rows; then two pages of one name, each with its own component and table.
+Assert: the audit reports each table as a `component` gap and no false mismatch. `plan()` by the shared name is skipped with both ids as `page` gaps, `pages()` gives the ids, and a full run fills both pages, also when resumed from a queue saved under names.
 Negative: the second table is checked against the first component, or the first page is filled twice and the second never.
-Runs: node tests/test-properties-table.js — "A21: a table whose title two components share is a gap, never checked against the first of them", "A21: a name two pages share picks neither, and each is named by id", "A21: pages() gives such a page by its id, which plan() takes", "A21: a full run reaches both pages"
-Not walked: loading the rows of the second page, since contract-rows.mjs --live takes page names.
+Runs: node tests/test-properties-table.js — "A21: a table whose title two components share is a gap, never checked against the first of them", "A21: a name two pages share picks neither, and each is named by id", "A21: pages() gives such a page by its id, which plan() takes", "A21: a full run reaches both pages", "A21: a run saved under names by an earlier version still reaches both pages", "A21: a finished run leaves nothing saved, so the next call starts a new one", "A21: the audit tells two pages of one name apart by id"
+Not walked: a live file with two pages of one name.
 
 ## A22 · An unproved label moves with its component — *executed* 2026-12-23
 Fixture: two tables whose order on the page is the reverse of the components', one labelled a subcomponent, and containment not settled for either.
-Assert: after `applyPage()` each component has the label its own table had.
+Assert: after `applyPage()` each component has the label its own table had, a cloned or removed table included. A label no table had for it is a `label` gap.
 Negative: the label stays at its place on the page and now marks the other component.
-Runs: node tests/test-properties-table.js — "A22: a label nobody proved moves with its component, not with the table's place"
+Runs: node tests/test-properties-table.js — "A22: a label nobody proved moves with its component, not with the table's place", "A22: a title still carrying the status marker is its component's", "A22: where no table showed the component, the label its table keeps is another's, and a gap", "A22: a cloned table carries its component's own label, and one nobody had is a gap", "A22: the label of a table about to be removed is read first"
+
+## A23 · The profile picks nothing by its place in a list — *executed* 2026-12-23
+Fixture: a title with one boolean, then two; an earlier config; an empty page listed before the real one with the same name.
+Assert: the only boolean is taken and listed as assisted. Of two none is taken, both are named, and one a person set is kept. The title is read against the table's own page.
+Negative: "Show icon", listed first, is written as the subcomponent label.
+Runs: node tests/test-properties-table.js — "A23: of several booleans none is taken, and all are named", "A23: the one a person set is kept when the file is profiled again", "A23: one an earlier version took by its place is not", "A23: the title is read against the page its table is on, not the first of that name", "A23: until one is set, each label not written is a gap"
+
+## A24 · The exact name leads, and every component has a table — *executed* 2026-12-23
+Fixture: a page named Card holding "Card / Item" before "Card"; then two tables both titled Card for Card and Chip.
+Assert: Card leads. Two components that only start with the page's name set `primaryGuessed`. The audit says no table is titled Chip.
+Negative: "Card / Item" leads with nothing said, or the audit is clean because the counts agree.
+Runs: node tests/test-properties-table.js — "A24: the component with the page's exact name leads one that starts with it", "A24: of two that only start with it, the first leads by order, and the page says so", "A24: a component with no table is reported, though the counts agree"

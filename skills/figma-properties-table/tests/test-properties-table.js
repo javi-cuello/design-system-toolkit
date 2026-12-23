@@ -100,7 +100,8 @@ eq(printed, hash(src), 'scripts/hash.js prints exactly what the library computes
   page.findAll = (fn) => all(page).filter(fn);
   page.findAllWithCriteria = () => all(page).filter(n => n.type === 'INSTANCE');
   table.findAll = (fn) => all(table).filter(fn);
-  const cfg = { schema: 4, tableName: 'Properties table', titleNodeName: 'Title', titleTextProp: 'Text', rowsSlotName: null, emptyProp: null, statusMarker: '🚧' };
+  const SCHEMA = Number(/const SCHEMA = (\d+)/.exec(src)[1]);
+  const cfg = { schema: SCHEMA, tableName: 'Properties table', titleNodeName: 'Title', titleTextProp: 'Text', rowsSlotName: null, emptyProp: null, statusMarker: '🚧' };
   // Plugin data by key: the config, and the rows PT.rows() loads from the contract.
   const data = {};
   const pluginData = (c) => ({ getPluginData: (k) => (k === 'pt.config.v2' ? JSON.stringify(c) : data[k] || ''), setPluginData: (k, v) => { data[k] = v; } });
@@ -296,7 +297,7 @@ eq(printed, hash(src), 'scripts/hash.js prints exactly what the library computes
     let found, threw14 = null;
     try { found = await factory().detect(); } catch (e) { threw14 = e.message; }
     ok(!threw14 && found && found.tableName === 'Properties table' && found.columns === 3, 'A14: detect reads the slot it measured, not an earlier one of the same name (' + threw14 + ')');
-    globalThis.figma = { root: Object.assign({ children: [dPage] }, pluginData(Object.assign({ schema: 4 }, found))) };
+    globalThis.figma = { root: Object.assign({ children: [dPage] }, pluginData(Object.assign({ schema: SCHEMA }, found))) };
     delete globalThis.PT;
     const counted = await factory().audit();
     eq(counted.rows, 2, 'A14: the audit counts the rows slot with cells, not an earlier one of the same name');
@@ -341,17 +342,20 @@ eq(printed, hash(src), 'scripts/hash.js prints exactly what the library computes
     ok(again.error && /the stored config is unchanged/.test(again.error), 'A15: a forced re-profile refused says the stored config is unchanged');
   }
   // A17 to A19 draw on one page: a set per entry, a table per set, its label as given.
-  const drawn = (sets, { cells = 4, slot = true, titleProp = 'Text#0:1', rowCount = 1, cfgPatch = {} } = {}) => {
+  const drawn = (sets, { cells = 4, slot = true, titleProp = 'Text#0:1', rowCount = 1, cfgPatch = {}, pageId = '0:9', pageName = sets[0].name } = {}) => {
     const comps = sets.map(({ id, key, name, holds = [] }) => node({ id, key, type: 'COMPONENT_SET', name, componentPropertyDefinitions: {} }, [node({ id: id + 'v', type: 'COMPONENT', name: 'Size=md' }, holds)]));
-    const titles = sets.map(({ id, name, sub }) => node({ id: id + 't', type: 'INSTANCE', name: 'Title', componentProperties: { [titleProp]: { type: 'TEXT', value: name }, 'Subcomponent#0:2': { type: 'BOOLEAN', value: !!sub } } }));
+    const titles = sets.map(({ id, name, title = name, sub }) => node({ id: id + 't', type: 'INSTANCE', name: 'Title', componentProperties: { [titleProp]: { type: 'TEXT', value: title }, 'Subcomponent#0:2': { type: 'BOOLEAN', value: !!sub } } }));
     const rowOf = (id) => node({ id, type: 'INSTANCE', name: 'Row', componentProperties: {} }, Array.from({ length: cells }, (_, i) => node({ id: id + 'c' + i, type: 'INSTANCE', name: 'Cell', componentProperties: { 'Value#9:0': { type: 'TEXT', value: 'old' } } })));
     const tables = sets.map(({ id }, i) => node({ id: id + 'table', type: 'INSTANCE', name: 'Properties table', componentProperties: {} }, [titles[i], ...(slot ? [node({ id: id + 'slot', type: 'SLOT', name: 'Rows' }, Array.from({ length: rowCount }, (_, j) => rowOf(id + 'r' + j)))] : [])]));
-    const dPage = node({ id: '0:9', type: 'PAGE', name: sets[0].name, loadAsync: async () => {} }, [...comps, ...tables]);
-    for (const n of [dPage, ...all(dPage)]) n.findAll = (fn) => all(n).filter(fn);
+    const dPage = node({ id: pageId, type: 'PAGE', name: pageName, loadAsync: async () => {} }, [...comps, ...tables]);
+    // as Figma does: a clone is a new layer with its own values, and a removed layer leaves its parent
+    const copy = (n) => { const { children, parent, setProperties, findAll, clone, remove, appendChild, ...own } = n; return node({ ...own, id: n.id + '+', ...(own.componentProperties ? { componentProperties: structuredClone(own.componentProperties) } : {}) }, children.map(copy)); };
+    const alive = (n) => { for (const x of [n, ...all(n)]) Object.assign(x, { findAll: (fn) => all(x).filter(fn), clone: () => alive(copy(x)), remove: () => { x.parent.children.splice(x.parent.children.indexOf(x), 1); }, appendChild: (c) => { x.children.push(c); c.parent = x; } }); return n; };
+    alive(dPage);
     dPage.findAllWithCriteria = ({ types }) => all(dPage).filter(n => types.includes(n.type));
     globalThis.figma = { root: Object.assign({ children: [dPage] }, pluginData(Object.assign({}, cfg, { rowsSlotName: 'Rows', cellTextProp: 'Value', labelBoolProp: 'Subcomponent' }, cfgPatch))) };
     delete globalThis.PT;
-    return { run: factory(), comps, labels: () => titles.map(t => t.componentProperties['Subcomponent#0:2'].value) };
+    return { run: factory(), page: dPage, comps, shows: () => dPage.findAll(n => n.name === 'Title').map(n => [n.componentProperties[titleProp].value, n.componentProperties['Subcomponent#0:2'].value]), labels: () => titles.map(t => t.componentProperties['Subcomponent#0:2'].value) };
   };
   const entry = (name, key) => ({ name, key, rows: [{ values: ['Size', 'Variant', 'md', '-'] }] });
   const gapsOf = (out, kind) => out.unstated ? out.unstated.gaps.filter(g => g.kind === kind) : [];
@@ -431,23 +435,98 @@ eq(printed, hash(src), 'scripts/hash.js prints exactly what the library computes
     await p.run.applyPage('Card');
     const seen = await p.run.audit({ labels: true });
     eq([seen.problems, gapsOf(seen, 'component').map(g => g.at)], [[], ['23:1table', '23:2table']], 'A21: a table whose title two components share is a gap, never checked against the first of them');
-    p = two(false);
-    const first = globalThis.figma.root.children[0];
-    const second = Object.assign(Object.create(Object.getPrototypeOf(first)), first, { id: '0:10' });
-    globalThis.figma.root.children.push(second);
+    // Two pages of one name, each with its own component and table.
+    const pair = () => {
+      const second = drawn([{ id: '23:4', key: 'k-d', name: 'Tile' }], { pageId: '0:10', pageName: 'Card' }).page;
+      const q = drawn([{ id: '23:3', key: 'k-c', name: 'Card' }]);
+      globalThis.figma.root.children.push(second);
+      q.run.rows({ 'k-c': { name: 'Card', key: 'k-c', rows: [{ values: ['Size', 'Variant', 'md', '-'] }] }, 'k-d': { name: 'Tile', key: 'k-d', rows: [{ values: ['Tone', 'Variant', 'red', '-'] }] } });
+      q.first = () => globalThis.figma.root.children.map(pg => pg.findAll(n => n.name === 'Cell')[0].componentProperties['Value#9:0'].value);
+      return q;
+    };
+    p = pair();
     const both = await p.run.plan('Card');
     eq([/2 pages/.test(both.skipped || ''), gapsOf(both, 'page').map(g => g.at)], [true, ['0:9', '0:10']], 'A21: a name two pages share picks neither, and each is named by id');
-    eq([await p.run.pages(), !!(await p.run.plan('0:10')).tables], [['0:9', '0:10'], true], 'A21: pages() gives such a page by its id, which plan() takes');
-    eq((await p.run.apply({ restart: true })).results.map(r => [r.page, (r.tables || []).length]), [['0:9', 2], ['0:10', 2]], 'A21: a full run reaches both pages');
+    eq([await p.run.pages(), ((await p.run.plan('0:10')).tables || []).map(t => t.component)], [['0:9', '0:10'], ['Tile']], 'A21: pages() gives such a page by its id, which plan() takes');
+    const full = await p.run.apply({ restart: true });
+    eq([full.results.map(r => [r.page, (r.tables || []).join()]), p.first()], [[['0:9', 'Card (1)'], ['0:10', 'Tile (1)']], ['Size', 'Tone']], 'A21: a full run reaches both pages');
+    p = pair();
+    data['pt.queue.v2'] = JSON.stringify(['Card', 'Card']); // as 2.0.0 saved it
+    await p.run.apply();
+    eq(p.first(), ['Size', 'Tone'], 'A21: a run saved under names by an earlier version still reaches both pages');
+    globalThis.figma.root.children[1].findAll(n => n.name === 'Cell')[0].componentProperties['Value#9:0'].value = 'edited';
+    await p.run.apply();
+    eq(p.first(), ['Size', 'Tone'], 'A21: a finished run leaves nothing saved, so the next call starts a new one');
+    data['pt.rows.v1:k-d'] = '';
+    eq(/for Tile: run contract-rows\.mjs --live for the page Card/.test((await p.run.plan('0:10')).skipped), true, 'A21: a page asked for by id is named where its rows are to be loaded by name');
+    p.page.findAll(n => n.name === 'Title')[0].componentProperties['Text#0:1'].value = 'Old';
+    ok((await p.run.audit()).problems.some(x => x.startsWith('Card (0:9): title "Old"')), 'A21: the audit tells two pages of one name apart by id');
   }
   // A22: the order of the tables on the page is not the components'; a label left alone is the component's own.
   {
-    const p = drawn([{ id: '24:2', key: 'k-c', name: 'Chip', sub: true, holds: [node({ id: '24:6', type: 'INSTANCE', name: 'Part', componentProperties: {}, getMainComponentAsync: async () => null })] }, { id: '24:1', key: 'k-g', name: 'Group', sub: false, holds: [node({ id: '24:5', type: 'INSTANCE', name: 'Part', componentProperties: {}, getMainComponentAsync: async () => null })] }]);
-    p.run.rows({ 'k-g': entry('Group', 'k-g'), 'k-c': entry('Chip', 'k-c') });
-    globalThis.figma.root.children[0].name = 'Group';
+    const lost = (id) => [node({ id, type: 'INSTANCE', name: 'Part', componentProperties: {}, getMainComponentAsync: async () => null })];
+    const open22 = (chip, group, opts) => {
+      const p = drawn([{ id: '24:2', key: 'k-c', name: 'Chip', sub: true, holds: lost('24:6'), ...chip }, { id: '24:1', key: 'k-g', name: 'Group', sub: false, holds: lost('24:5'), ...group }], { pageName: 'Group', ...opts });
+      p.run.rows({ 'k-g': entry('Group', 'k-g'), 'k-c': entry('Chip', 'k-c') });
+      return p;
+    };
+    const after = async (p) => { const out = await p.run.applyPage('Group'); return [p.shows(), gapsOf(out, 'label').map(g => g.at)]; };
+    const p = open22();
     const done = await p.run.applyPage('Group');
-    const titled = globalThis.figma.root.children[0].findAll(n => n.name === 'Title').map(n => [n.componentProperties['Text#0:1'].value, n.componentProperties['Subcomponent#0:2'].value]);
-    eq([done.tables.map(t => t.subcomponent), titled], [[null, null], [['Group', false], ['Chip', true]]], 'A22: a label nobody proved moves with its component, not with the table\'s place');
+    eq([done.tables.map(t => t.subcomponent), p.shows(), gapsOf(done, 'label')], [[null, null], [['Group', false], ['Chip', true]], []], 'A22: a label nobody proved moves with its component, not with the table\'s place');
+    eq(await after(open22({ title: '🚧 Chip' })), [[['Group', false], ['Chip', true]], []], 'A22: a title still carrying the status marker is its component\'s');
+    eq(await after(open22({ title: 'Old chip' })), [[['Group', false], ['Chip', false]], ['24:1t']], 'A22: where no table showed the component, the label its table keeps is another\'s, and a gap');
+    let q = open22();
+    q.page.findAll(n => n.id === '24:1table')[0].remove();
+    eq(await after(q), [[['Group', true], ['Chip', true]], ['24:2t']], 'A22: a cloned table carries its component\'s own label, and one nobody had is a gap');
+    q = open22();
+    const extra = q.page.findAll(n => n.id === '24:2table')[0].clone();
+    extra.findAll(n => n.name === 'Title')[0].componentProperties['Text#0:1'].value = 'Gone';
+    q.page.children.splice(q.page.children.findIndex(n => n.id === '24:2table'), 0, extra); extra.parent = q.page;
+    eq(await after(q), [[['Group', false], ['Chip', true]], []], 'A22: the label of a table about to be removed is read first');
+  }
+  // A23: the profile picks no property and no page by its place in a list.
+  {
+    const profiled = async (booleans, { before = {}, extraPage = false } = {}) => {
+      const { page } = drawn([{ id: '25:1', key: 'k-t', name: 'Tag' }], { rowCount: 2 });
+      const head = page.findAll(n => n.name === 'Title')[0];
+      head.componentProperties = { ...Object.fromEntries(booleans.map((b, i) => [b + '#1:' + i, { type: 'BOOLEAN', value: false }])), 'Text#0:1': { type: 'TEXT', value: 'Tag' } };
+      for (const n of page.findAll(x => x.type === 'INSTANCE')) n.getMainComponentAsync = async () => null;
+      const empty = node({ id: '0:11', type: 'PAGE', name: 'Tag', loadAsync: async () => {}, findAllWithCriteria: () => [] });
+      const stored = before.schema ? { 'pt.config.v2': JSON.stringify(before) } : {};
+      globalThis.figma = { root: { children: extraPage ? [empty, page] : [page], getPluginData: (k) => stored[k] || '', setPluginData: (k, v) => { stored[k] = v; } } };
+      delete globalThis.PT;
+      return factory().profile({ force: true });
+    };
+    const said = (out) => [out.config && out.config.labelBoolProp, gapsOf(out, 'label property').map(g => g.at)];
+    const only = await profiled(['Subcomponent']);
+    eq([said(only), only.unstated && only.unstated.assisted], [['Subcomponent', []], { 'label-by-only-boolean': ['Subcomponent'] }], 'A23: the title\'s only boolean is the label, taken by rule and said so');
+    const several = await profiled(['Show icon', 'Subcomponent']);
+    eq([said(several), /Show icon, Subcomponent/.test((gapsOf(several, 'label property')[0] || {}).why)], [[null, ['25:1t']], true], 'A23: of several booleans none is taken, and all are named');
+    eq(said(await profiled(['Show icon', 'Subcomponent'], { before: { schema: SCHEMA, labelBoolProp: 'Subcomponent' } })), ['Subcomponent', []], 'A23: the one a person set is kept when the file is profiled again');
+    eq(said(await profiled(['Show icon', 'Subcomponent'], { before: { schema: 4, labelBoolProp: 'Show icon' } })), [null, ['25:1t']], 'A23: one an earlier version took by its place is not');
+    const twin = await profiled(['Subcomponent'], { extraPage: true });
+    eq([twin.error, twin.config && twin.config.titleResolvedBy], [undefined, 'value match'], 'A23: the title is read against the page its table is on, not the first of that name');
+    const p = drawn([{ id: '25:1', key: 'k-t', name: 'Tag' }], { cfgPatch: { labelBoolProp: null, labelBoolCandidates: ['Show icon', 'Subcomponent'] } });
+    p.run.rows({ 'k-t': entry('Tag', 'k-t') });
+    eq(gapsOf(await p.run.applyPage('Tag'), 'label').map(g => g.at), ['25:1t'], 'A23: until one is set, each label not written is a gap');
+    const read = await p.run.audit({ labels: true });
+    eq([read.labelsUnchecked, gapsOf(read, 'label').map(g => g.at)], [['Tag'], ['25:1t']], 'A23: and the audit says it checked none');
+  }
+  // A24: which component leads, and which has no table.
+  {
+    const lead = async (names, pageName) => {
+      const p = drawn(names.map((name, i) => ({ id: '26:' + i, key: 'k' + i, name })), { pageName });
+      p.run.rows(Object.fromEntries(names.map((name, i) => ['k' + i, entry(name, 'k' + i)])));
+      const out = await p.run.plan(pageName);
+      return [out.tables.map(t => t.component), out.primaryGuessed];
+    };
+    eq(await lead(['Card / Item', 'Card'], 'Card'), [['Card', 'Card / Item'], false], 'A24: the component with the page\'s exact name leads one that starts with it');
+    eq(await lead(['Card / Item', 'Card / Head'], 'Card'), [['Card / Item', 'Card / Head'], true], 'A24: of two that only start with it, the first leads by order, and the page says so');
+    eq(await lead(['Card / Item', 'Chip'], 'Card'), [['Card / Item', 'Chip'], false], 'A24: the only one that starts with it leads by its name');
+    const p = drawn([{ id: '26:1', key: 'k-a', name: 'Card' }, { id: '26:2', key: 'k-b', name: 'Chip', title: 'Card' }]);
+    p.run.rows({ 'k-a': entry('Card', 'k-a'), 'k-b': entry('Chip', 'k-b') });
+    ok((await p.run.audit()).problems.includes('Card: no table is titled Chip'), 'A24: a component with no table is reported, though the counts agree');
   }
   {
     const step7 = require('fs').readFileSync(path.join(__dirname, '..', 'SKILL.md'), 'utf8').split('\n').find(l => l.startsWith('**7.'));
