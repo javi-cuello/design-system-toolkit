@@ -90,7 +90,7 @@ const startOf = (type) => ({
   layoutAlign: 'INHERIT', layoutGrow: 0, layoutPositioning: 'AUTO', layoutSizingHorizontal: 'FIXED', layoutSizingVertical: 'FIXED', minWidth: null, maxWidth: null, minHeight: null, maxHeight: null,
   constraints: { horizontal: 'MIN', vertical: 'MIN' }, characters: '', fontName: { family: 'Inter', style: 'Regular' }, fontSize: 12, textStyleId: '', textAutoResize: 'WIDTH_AND_HEIGHT',
   textAlignHorizontal: 'LEFT', textAlignVertical: 'TOP', letterSpacing: { unit: 'PERCENT', value: 0 }, lineHeight: { unit: 'AUTO' }, textCase: 'ORIGINAL', textDecoration: 'NONE', paragraphSpacing: 0, paragraphIndent: 0,
-  arcData: { startingAngle: 0, endingAngle: 2 * Math.PI, innerRadius: 0 }, vectorPaths: [], componentProperties: {}, variantProperties: null, description: '', key: '', removed: false,
+  arcData: { startingAngle: 0, endingAngle: 2 * Math.PI, innerRadius: 0 }, vectorPaths: [], componentProperties: {}, variantProperties: null, description: '', key: '', removed: false, reactions: [], numberOfFixedChildren: 0,
 });
 /* The properties a write to one sets too, as Figma's shorthands do. */
 const BOUNDS = new Set(['minWidth', 'maxWidth', 'minHeight', 'maxHeight']);
@@ -101,7 +101,7 @@ const ALSO = { strokeWeight: ['strokeTopWeight', 'strokeRightWeight', 'strokeBot
 /* A text's list formatting as the stand-in holds it (setRangeListOptions), apart from what the drawing's shape keeps. */
 const LISTS = new WeakMap();
 export const STUBBED = new Set(['setGridChildPosition', 'setRangeFills', 'setRangeFontName', 'setRangeFontSize', 'setRangeTextStyleIdAsync', 'setRangeFillStyleIdAsync', 'setRangeLetterSpacing', 'setRangeLineHeight', 'setRangeTextCase', 'setRangeTextDecoration', 'setRangeParagraphSpacing', 'setRangeParagraphIndent', 'setRangeListSpacing', 'setRangeHyperlink',
-  'setRangeBoundVariable', 'setRelaunchData', 'setReactionsAsync', 'setVectorNetworkAsync', 'resetOverrides', 'setGridStyleIdAsync', 'clearExplicitVariableModeForCollection']);
+  'setRangeBoundVariable', 'setRelaunchData', 'setVectorNetworkAsync', 'resetOverrides', 'setGridStyleIdAsync', 'clearExplicitVariableModeForCollection']);
 /* The properties the shape leaves out: identity, plugin bookkeeping, what the shape says its own way. */
 const SKIP = new Set(['id', 'parent', 'children', 'removed', 'mainComponent', 'componentPropertyDefinitions', 'variantProperties', 'componentProperties', 'defaultVariant', 'key', 'boundVariables']);
 
@@ -476,7 +476,10 @@ export function fakeFigma({ known = {}, names = {}, families = [], types = {}, l
         if (!m.why && Math.abs(vals[x] - m.value) > 0.001) { vals[x] = m.value; place(proxy); if (vals.parent && vals.layoutPositioning !== 'ABSOLUTE') rehug(vals.parent); if (type === 'COMPONENT') follow(proxy); }
       }
     };
+    const heldIds = (v, what) => { if (!v || typeof v !== 'object') return; for (const k of ['sourceNodeId', 'destinationId']) if (typeof v[k] === 'string' && !byId.has(v[k])) throw new Error(`in ${what}: no node ${v[k]} (${type} ${vals.name})`); Object.values(v).forEach((x) => heldIds(x, what)); };
     const write = (k, v, drawn = false) => {
+      // (0 under an auto layout whatever is written, probed 2026-12-23)
+      if (k === 'numberOfFixedChildren' && vals.layoutMode !== 'NONE') return;
       if (!sets.props.has(k)) throw new TypeError(`Cannot add property ${k}, object is not extensible (${type} ${vals.name})`);
       // (a place written on a layer its parent's auto layout places is Figma's to keep: the write changes nothing)
       if ((k === 'x' || k === 'y') && drawn && vals.parent && /^(HORIZONTAL|VERTICAL)$/.test(vals.parent.layoutMode || '') && vals.layoutPositioning !== 'ABSOLUTE') return;
@@ -553,6 +556,9 @@ export function fakeFigma({ known = {}, names = {}, families = [], types = {}, l
       setExplicitVariableModeForCollection(col, mode) { written.add('modes'); data.modes = { ...(data.modes || {}), [typeof col === 'string' ? col : col.name || col.id]: mode }; },
       async setTextStyleIdAsync(id) { write('textStyleId', id); }, async setFillStyleIdAsync(id) { write('fillStyleId', id); }, async setEffectStyleIdAsync(id) { write('effectStyleId', id); },
       async setStrokeStyleIdAsync(id) { write('strokeStyleId', id); },
+      // (the source of a pattern, a reaction's destination: Figma takes the id of a layer it holds alone)
+      async setFillsAsync(v) { heldIds(v, 'setFillsAsync'); write('fills', v); }, async setStrokesAsync(v) { heldIds(v, 'setStrokesAsync'); write('strokes', v); },
+      async setReactionsAsync(v) { heldIds(v, 'setReactionsAsync'); write('reactions', v); },
       setProperties(p) { written.add('props'); data.props = { ...(data.props || {}), ...plainProps(p) }; vals.componentProperties = { ...vals.componentProperties, ...Object.fromEntries(Object.entries(p).map(([k, v]) => [k, { type: (vals.componentProperties[k] || {}).type || 'TEXT', value: v }])) }; },
       swapComponent(c) { written.add('swap'); vals.mainComponent = c; data.swap = c.name; c.__set('__instances', [...(c.__instances || []), proxy]); follow(c, [proxy]); },
       async getMainComponentAsync() { return vals.mainComponent || null; },
@@ -687,7 +693,7 @@ export function fakeFigma({ known = {}, names = {}, families = [], types = {}, l
     combineAsVariants: (cs, parent) => { const s = remember(mk('COMPONENT_SET')); for (const c of cs) { c.__set('variantProperties', Object.fromEntries(String(c.name).split(',').map((x) => x.split('=').map((y) => y.trim())).filter((x) => x.length === 2))); s.appendChild(c); } if (parent) parent.appendChild(s); return s; },
     variables: {
       importVariableByKeyAsync: async (key) => variable(key), getVariableByIdAsync: async (id) => locals.find((x) => x.id === id) || (typeof id === 'string' && id.startsWith('V:') ? variable(id.slice(2)) : null),
-      getLocalVariablesAsync: async () => locals, getVariableCollectionByIdAsync: async (id) => collections.find((c) => c.id === id) || ({ id, name: id, modes: [], defaultModeId: 'M:0' }),
+      getLocalVariablesAsync: async () => locals, getLocalVariableCollectionsAsync: async () => collections.filter((c) => c.name && !c.remote), getVariableCollectionByIdAsync: async (id) => collections.find((c) => c.id === id) || ({ id, name: id, modes: [], defaultModeId: 'M:0' }),
       setBoundVariableForPaint: (p, f, v) => (typed('color', v), { ...p, boundVariables: { ...(p.boundVariables || {}), [f]: { type: 'VARIABLE_ALIAS', id: v.id } } }),
       setBoundVariableForEffect: (e, f, v) => (typed(f, v), { ...e, boundVariables: { ...(e.boundVariables || {}), [f]: { type: 'VARIABLE_ALIAS', id: v.id } } }),
       createVariableAlias: (v) => ({ type: 'VARIABLE_ALIAS', id: v.id }),

@@ -1889,6 +1889,9 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   // (and the set's own fills and the variables its corners, padding and gap bind, as a walk from 0.135.0 records them)
   for (const t of [...((P.setSize || {}).fills || []), ...Object.values((P.setSize || {}).bindings || {}).flat()]) if (typeof t === 'string' && isToken(t)) names.add(t);
   for (const e of els) for (const t of [...[e.background, e.color, e.border && e.border.color, ...(e.styledTextSegments || e.colorRanges || []).map((r) => r.color)].flat().flatMap((p) => (p && p.stops ? p.stops.map((st) => st.color) : [p && p.color ? p.color : p])), ...[].concat((e.border && e.border.width) || []), ...[].concat(e.radius ?? []), e.opacity, e.visible, e.layout && e.layout.gap, e.layout && e.layout.crossGap, e.layout && e.layout.grid && e.layout.grid.rowGap, e.layout && e.layout.grid && e.layout.grid.columnGap, ...Object.values((e.layout && e.layout.padding) || {}), ...Object.values(e.padding || {}), ...Object.values(e.bound || {}), ...((e.shadow && e.shadow.layers) || []).flatMap((l) => [l.color, l.secondaryColor, l.x, l.y, l.blur, l.spread]), e.width, e.height, e.minWidth, e.maxWidth, e.minHeight, e.maxHeight].flat()) if (typeof t === 'string' && isToken(t)) names.add(t);
+  // (and each variable a reaction sets or reads)
+  const inReaction = (v) => { if (!v || typeof v !== 'object') return; if (typeof v.variable === 'string' && isToken(v.variable)) names.add(v.variable); Object.values(v).forEach(inReaction); };
+  for (const e of els) inReaction(e.reactions);
   // in the library's own file, each variable its own component binds, by name: the one to draw with, over the snapshot's
   // key, which can name another variable of that name (two collections of one name, from two copies of a library)
   // and, where it is hidden from publishing, one no import reaches
@@ -2326,6 +2329,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   const effectsOf = async (layers) => {
     const out = [];
     for (const stated of layers || []) {
+      if (stated.type === 'SHADER') return { refused: 'shader effect (its shader is not stated: not drawn)' };
       if (SURFACE[stated.type]) {
         const blur = typeof stated.blur === 'string' ? (K.values || {})[stated.blur] : stated.blur, fx = surfaceOf({ ...stated, blur });
         if (fx.refused) return fx;
@@ -2402,12 +2406,23 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   // (a paint whose content the contract does not hold: Figma refuses one without it)
   const NOT_HELD = { VIDEO: 'its video is the library\'s own, VideoPaint.videoHash, which the contract does not hold', PATTERN: 'the layer it repeats, PatternPaint.sourceNodeId, is not stated', SHADER: 'its shader is not stated' };
   const paintedOn = (n) => (n && (n.name || (n.place && n.place.name))) || 'a layer';
-  const paints = async (x, layer = null) => (await Promise.all([].concat(x).filter((p) => p != null).map(async (p) => {
+  // (a pattern's source is a layer, which may not be drawn yet: `on`, [node, field], has the whole list painted again once
+  // every layer is (latePaints), `reach` then finding the layer; a paint with neither is said)
+  const latePaints = [];
+  const paints = async (x, layer = null, on = null, reach = null) => (await Promise.all([].concat(x).filter((p) => p != null).map(async (p) => {
     if (typeof p === 'string' && /^IMAGE/.test(p)) { const img = await imageOf(layer); if (!img) missing.add(`an image fill (${p})`); return img ? { ...img, scaleMode: p.split(':')[1] || img.scaleMode } : null; }
     // (a paint that carries more than its string says: its own blend and opacity, as Figma's paint holds them)
     const own = p && typeof p === 'object' ? { ...(p.blendMode && { blendMode: p.blendMode }), ...(typeof p.opacity === 'number' && { opacity: p.opacity }) } : {};
     if (p && p.type === 'SOLID') { const sp = await solid(p.color); return sp && { ...sp, ...own }; }
     if (p && p.type === 'IMAGE') { const [img] = await paints(`IMAGE${p.scaleMode ? `:${p.scaleMode}` : ''}`, layer); return img ? { ...img, ...own } : null; }
+    if (p && p.type === 'PATTERN' && p.source) {
+      const what = `${paintedOn(on ? on[0] : layer)}'s pattern fill`;
+      if (!reach) { if (on) { if (!latePaints.some((l) => l.on === on)) latePaints.push({ on, x, layer }); } else missing.add(`${what} (a pattern is not drawn on a part of a text or a set: not painted)`); return null; }
+      const from = await reach(p.source);
+      if (!from.node) { missing.add(`${what} (${from.why}: not painted)`); return null; }
+      const { source, ...rest } = p;
+      return { ...rest, sourceNodeId: from.node.id };
+    }
     if (p && NOT_HELD[p.type || p]) { missing.add(`${paintedOn(layer)}'s ${String(p.type || p).toLowerCase()} fill (${NOT_HELD[p.type || p]}: not painted)`); return null; }
     if (!p || typeof p !== 'object' || !/^GRADIENT_/.test(p.type || '')) return solid(p);
     const stops = await Promise.all((p.stops || []).map(async (st) => {
@@ -2814,7 +2829,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   // (a paint an instance clears, `none` (P.cleared): emptied; an image, the library's picture of the layer's name, as a
   // layer the drawing makes takes it (paints), else the layer's own left as it is, said, never a solid painted grey)
   const paintIf = async (n, field, token, force = false) => { if (token === P.cleared) { if (field in n && n[field].length) n[field] = []; return; } if (!(field in n)) return;
-    if (token && typeof token === 'object') { const drawn = await paints(token, n); if (drawn.length) n[field] = drawn; return; }
+    if (token && typeof token === 'object') { const drawn = await paints(token, n, [n, field]); if (drawn.length) n[field] = drawn; return; }
     if (typeof token !== 'string') return;
     if (/^IMAGE/.test(token)) { const img = await paints(token, n); if (img.length) n[field] = img; return; }
     const v = await V(token); if (v && await sameVar(n, boundTo(n[field]), v)) { if (!force) return; n[field] = [{ type: 'SOLID', color: { r: 1, g: 0, b: 1 } }]; } const sp = await solid(token); if (sp) n[field] = [sp]; };
@@ -3324,7 +3339,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
           if (e.hangingPunctuation) n.hangingPunctuation = true;
           if (e.hangingList) n.hangingList = true;
         }
-        if (e.color) n.fills = await paints(e.color);
+        if (e.color) n.fills = await paints(e.color, null, [n, 'fills']);
         if ((e.styledTextSegments || e.colorRanges || []).length) toRanges.push([n, e, e.styledTextSegments || e.colorRanges]);
         styleFill(n, e, e.color);
         // its typography variables, bound on the layer where no style gives them (K.textVars: the field each one's scopes
@@ -3515,7 +3530,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
         await padNone(n, e);
         // (a line has no fill to show: Figma offers it none)
         if (n.type !== 'LINE') {
-          n.fills = e.background && e.background !== P.cleared ? await paints(e.background, { place: { variant: cellOf(variant.name), ...contractPath(variant.anatomy, id) } }) : [];
+          n.fills = e.background && e.background !== P.cleared ? await paints(e.background, { place: { variant: cellOf(variant.name), ...contractPath(variant.anatomy, id) } }, [n, 'fills']) : [];
           styleFill(n, e, e.background);
         }
         // one radius, or one per corner in Figma's order: top left, top right, bottom right, bottom left
@@ -3526,7 +3541,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
         // corners rounded vertex by vertex (vertexRadii) are written on the network, not here
         else if (e.radius != null && e.radius !== 'mixed' && !Array.isArray(e.radius) && !e.vertexRadii && n.type === 'VECTOR') await num(n, 'cornerRadius', e.radius);
         if (e.border && typeof e.border === 'object') {
-          n.strokes = e.border.color ? await paints(e.border.color) : [];
+          n.strokes = e.border.color ? await paints(e.border.color, null, [n, 'strokes']) : [];
           // where the contract says (a divider's on its centre), else inside; taking room in the layout only where it says
           n.strokeAlign = (e.border.align || 'inside').toUpperCase();
           if ('layoutMode' in n && n.layoutMode !== 'NONE') n.strokesIncludedInLayout = !!e.border.inLayout;
@@ -4133,6 +4148,82 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
       } catch (err) { if (gone() || (err && err.busy)) throw err; missing.add(`${e.name || 'a text'}'s colour run ${r.start}-${r.end} (${String(err && err.message || err).split('\n')[0]})`); }
     }
   }
+  // what names another layer is written once every layer is drawn: a pattern's source, a reaction's destination, each by
+  // its component's key (its variant by name) or by its layers' names under its own variant's root, a repeated path
+  // counted (`#2`) and an instance's insides not entered, as the walk names them (tools/snapshot/spec.cjs layerPaths)
+  const sameNames = (a, b) => { const by = (x) => String(x).split(',').map((v) => v.trim()).sort().join(','); return by(a) === by(b); };
+  const reachIn = (root) => async (ref) => {
+    if (ref.layer) {
+      const seen = {}, found = [];
+      const walk = (n, at) => { for (const c of n.type === 'INSTANCE' ? [] : n.children || []) { if (c.visible === false) continue; const path = [...at, c.name].join(' > '), k = (seen[path] = (seen[path] || 0) + 1); if ((k > 1 ? `${path}#${k}` : path) === ref.layer) found.push(c); walk(c, [...at, c.name]); } };
+      walk(root, []);
+      return found.length === 1 ? { node: found[0] } : { why: `${found.length ? 'more than one layer' : 'no layer'} of its variant is at ${ref.layer}` };
+    }
+    const mine = !ref.component || ref.component === P.figmaKey;
+    if (mine && !ref.variant) return ref.component ? { node: set } : { why: 'the layer it names is not stated' };
+    const from = mine ? set : await tried(`the component ${ref.component}`, () => either(ref.component));
+    if (!from) return { why: `the component ${ref.component} is not reached` };
+    if (!ref.variant) return { node: from };
+    const node = (from.type === 'COMPONENT_SET' ? from.children : []).find((c) => sameNames(c.name, ref.variant));
+    return node ? { node } : { why: `${from.name} has no variant ${ref.variant}` };
+  };
+  const compOf = (n) => { let x = n; while (x && !comps.some((c) => c.node === x)) x = x.parent; return x || set; };
+  for (const { on: [n, field], x, layer } of latePaints) {
+    if (n.removed) { missing.add('a pattern fill (its layer was rebuilt since: not painted)'); continue; }
+    const list = await paints(x, layer, [n, field], reachIn(compOf(n)));
+    if (list.some((p) => p.type === 'PATTERN')) await tried(`${n.name}'s pattern fill`, async () => { await (field === 'strokes' ? n.setStrokesAsync(list) : n.setFillsAsync(list)); return true; }, 'local');
+  }
+  // a reaction as Figma's plugin API takes it: each layer, variable, collection and mode the contract names, by its id
+  const namedCollection = async (name) => {
+    const local = ((await read('the collections of this file', () => figma.variables.getLocalVariableCollectionsAsync())) || []).filter((c) => c.name === name);
+    if (local.length) return local.length === 1 ? local[0] : null;
+    const m = Object.values(K.modes || {}).flat().find((x) => x.collection === name && x.key), v = m && await tried(`a variable of ${name}`, () => own(m.key, () => importVar(m.key)));
+    return v ? collectionOf(name, v) : null;
+  };
+  const asFigma = async (v, reach) => {
+    if (Array.isArray(v)) { const out = []; for (const x of v) out.push(await asFigma(x, reach)); return out; }
+    if (!v || typeof v !== 'object') return v;
+    const { destination, variable, collection, mode, ...rest } = v, out = {};
+    const lacks = (what) => { throw new Error(`${what} is not stated`); };
+    if (/^(NODE|UPDATE_MEDIA_RUNTIME)$/.test(v.type) && destination === undefined) lacks('where it goes');
+    if ((v.type === 'SET_VARIABLE' || (v.type === 'VARIABLE_ALIAS' && !rest.value)) && variable === undefined) lacks('the variable it names');
+    if (v.type === 'SET_VARIABLE_MODE' && (collection === undefined || mode === undefined)) lacks('the mode it sets');
+    for (const [k, x] of Object.entries(rest)) out[k] = await asFigma(x, reach);
+    if (destination !== undefined) { const to = destination && await reach(destination); if (to && !to.node) throw new Error(to.why); out.destinationId = to && to.node.id; }
+    if (variable !== undefined) { const x = variable && await V(variable); if (variable && !x) throw new Error(`the variable ${variable} is not reached`); out[v.type === 'VARIABLE_ALIAS' ? 'id' : 'variableId'] = x && x.id; }
+    if (collection !== undefined) {
+      const col = collection && await namedCollection(collection), m = col && (col.modes || []).filter((x) => x.name === mode);
+      if (collection && !col) throw new Error(`the collection ${collection} is not reached`);
+      if (mode && !(m && m.length === 1)) throw new Error(`${collection} has no one mode ${mode}`);
+      out.variableCollectionId = col && col.id; out.variableModeId = mode && m[0].modeId;
+    }
+    return out;
+  };
+  for (const { node: root, anatomy, nodes } of comps) for (const [id, e] of Object.entries(anatomy)) {
+    const n = nodes[id], who = e.name || id;
+    if (e.reactions !== undefined) {
+      const list = [];
+      if (!n || n.removed) missing.add(`${who}'s reactions (its layer is not one this drawing makes: not written)`);
+      else if (!Array.isArray(e.reactions) && e.reactions !== P.cleared) missing.add(`${who}'s reactions (${e.reactions}: not written)`);
+      else {
+        if (e.reactions !== P.cleared) for (const r of e.reactions) {
+          try { list.push(await asFigma(r, reachIn(root))); } catch (x) { if (gone() || (x && x.busy)) throw x; missing.add(`${who}'s ${String((r.trigger || {}).type || 'untriggered').toLowerCase()} reaction (${String(x && x.message || x).split('\n')[0]}: left out)`); }
+        }
+        if (list.length || e.reactions === P.cleared) await tried(`${who}'s reactions`, async () => { await n.setReactionsAsync(list); return true; }, 'local');
+      }
+    }
+    // the children that stay while the rest scrolls are Figma's last ones, counted (numberOfFixedChildren); under an auto
+    // layout it reads 0 whatever is written, and fixed ones that are not the last are said, never put in another order
+    const held = Object.entries(anatomy).filter(([, c]) => c.parent === id);
+    for (const [cid, c] of held) if (c.position === 'sticky') missing.add(`${c.name || cid} (it sticks as its parent scrolls: the plugin API writes no such behaviour)`);
+    const fixed = held.filter(([, c]) => c.position === 'fixed');
+    if (!fixed.length) continue;
+    const names = fixed.map(([cid, c]) => c.name || cid).join(', '), kept = fixed.map(([cid]) => nodes[cid]);
+    if (!n || n.removed || !('numberOfFixedChildren' in n)) missing.add(`${names} (fixed as its parent scrolls: its parent is no frame this drawing makes)`);
+    else if (n.layoutMode !== 'NONE') missing.add(`${names} (fixed as its parent scrolls: Figma keeps no fixed child in an auto layout)`);
+    else if (n.children.slice(-kept.length).some((c) => !kept.includes(c))) missing.add(`${names} (fixed as its parent scrolls: not the last of its layers, the only ones Figma fixes)`);
+    else n.numberOfFixedChildren = kept.length;
+  }
   // (a screen's slot samples taken out before the absolute layers are placed: taking them out later shrinks the frames
   // that hug them, and Figma moves no layer pinned to a bottom when a frame hugs smaller (a page's footer left
   // 900 px above its screen's end, live 2026-12-11))
@@ -4679,6 +4770,9 @@ export function needs(p, isVar = varNamer(), mains = null, set = null) {
   for (const t of (set && set.strokes) || []) if (isVar(t)) vars.add(t);
   // (and the set's own fills and the variables its own fields bind, as a walk from 0.135.0 records them)
   for (const t of [...((set && set.fills) || []), ...Object.values((set && set.bindings) || {}).flat()]) if (isVar(t)) vars.add(t);
+  // (and each variable a reaction sets or reads)
+  const namedIn = (v) => { if (!v || typeof v !== 'object') return; if (typeof v.variable === 'string') vars.add(v.variable); Object.values(v).forEach(namedIn); };
+  for (const e of els) namedIn(e.reactions);
   // (and each name a part binds from the collection it says, `collection\0name`: a name two collections hold)
   const held = [...new Set(els.flatMap((e) => Object.entries(e.collections || {}).filter(([n, c]) => typeof c === 'string' && vars.has(n)).map(([n, c]) => `${c}\0${n}`)))];
   return { held, styles: [...new Set(els.flatMap((e) => [e.typography, ...(e.styledTextSegments || []).map((r) => r.typography)]).filter(Boolean))], icons: [...new Set(els.map((e) => e.asset).filter(Boolean))], vars: [...vars], components: [...new Set(els.filter((e) => e.kind === 'instance' && e.component).map((e) => e.component))], swaps: [...new Set(els.flatMap(swapsOf))], effects: [...new Set(els.map((e) => e.shadow).filter((x) => x && x !== CLEARED && !/\(/.test(x)))], fillStyles: [...new Set(els.flatMap((e) => [e.fillStyle, e.border && e.border.strokeStyle, ...(e.styledTextSegments || e.colorRanges || []).map((r) => r.fillStyle)]).filter((x) => x && x !== CLEARED))] };
