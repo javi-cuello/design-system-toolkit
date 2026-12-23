@@ -810,11 +810,11 @@ export function heldCountExcuses(repo, base) {
 /* Whether the base held a component to a rule, from what each side says its static gates ran (`{ rules: [rule], notRun:
    { component: [rule] } }`, static-gates.mjs; none where it ran none): true for a gate's rule this change ran and the base
    did not, there or at all, which says nothing of what main holds. An accessibility rule is in no `rules`: always held. Pure. */
-export const ranOn = (side, c, r) => ((side || {}).rules || []).includes(r) && !(((side || {}).notRun || {})[c] || []).includes(r);
-export const unheldRule = (base, now) => (c, r) => ((now || {}).rules || []).includes(r) && !ranOn(base, c, r);
+const ranOn = (side, c, r) => ((side || {}).rules || []).includes(r) && !(((side || {}).notRun || {})[c] || []).includes(r);
+const unheldRule = (base, now) => (c, r) => ((now || {}).rules || []).includes(r) && !ranOn(base, c, r);
 /* The components `cs` a gate ran on at the base and not by this change, and those the other way: [lost, fresh], each
    { rule: n }. A finding gone because its gate stopped running is no fix. Pure. */
-export const gateMoves = (base, now, cs) => [[base, now], [now, base]].map(([a, b]) => { const by = {}; for (const c of cs) for (const r of (a || {}).rules || []) if (ranOn(a, c, r) && !ranOn(b, c, r)) by[r] = (by[r] || 0) + 1; return by; });
+const gateMoves = (base, now, cs) => [[base, now], [now, base]].map(([a, b]) => { const by = {}; for (const c of cs) for (const r of (a || {}).rules || []) if (ranOn(a, c, r) && !ranOn(b, c, r)) by[r] = (by[r] || 0) + 1; return by; });
 const gateLines = (at, base, now, cs) => { const [lost, fresh] = gateMoves(base, now, cs), said = (by) => Object.entries(by).map(([r, n]) => `${r} on ${n}`).join(', ');
   return { lost: Object.keys(lost).length > 0, lines: [...(Object.keys(lost).length ? [`skip: ${at}: gate(s) that ran at the base and not on this change, so not judged: ${said(lost)}`] : []), ...(Object.keys(fresh).length ? [`${at}: gate(s) the base did not run: nothing to hold them to: ${said(fresh)}`] : [])] }; };
 /* What an accessibility line's `quality` ({ component: { rule: count } }, eval-report.mjs qualityLines) reads worse than
