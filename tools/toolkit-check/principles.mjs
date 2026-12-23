@@ -13,6 +13,7 @@
  *
  * The base's items are kept (`principles/` in the lock folder) for the counters named in KEPT, which read nothing but the
  * tree they are given and their own code, under the base's commit and a hash of that code (codeOf); the rest run each time.
+ * A tree that is the base's own commit with nothing uncommitted (a push to main) is counted once: both sides are it.
  * A few counters run at once, and one that passes its limit runs again alone: a loaded machine is not a worse number.
  * No number is typed here. A counter is a script's own `--count`, which says which items it read and which are bad
  * (tools/shared/count.mjs); fewer is better. A new counter is one line of the list. "not measured" is a counter that
@@ -216,6 +217,11 @@ async function letGo(root, base, then, after, { from = 'origin/main', tell = () 
   if (!changed.length) return [];
   // (the clone has no packages of its own: this tree's, or those of a folder above it, as Node finds them)
   for (let d = root; ; d = path.dirname(d)) { const at = path.join(d, 'node_modules'); if (fs.existsSync(at)) { if (!fs.existsSync(path.join(base.dir, 'node_modules'))) fs.symlinkSync(at, path.join(base.dir, 'node_modules')); break; } if (d === path.dirname(d)) break; }
+  // (and a tool with a package file of its own, those of its own folder)
+  for (const f of git(root, 'ls-files', '-z', 'package.json', '*/package.json').split('\0').filter(Boolean)) {
+    const [at, to] = [root, base.dir].map((d) => path.join(d, path.dirname(f), 'node_modules'));
+    if (fs.existsSync(at) && fs.existsSync(path.dirname(to)) && !fs.existsSync(to)) fs.symlinkSync(at, to);
+  }
   const old = await counts(root, { code: base.dir, list: [{ parts: changed }] }), day = git(base.dir, 'log', '-1', '--format=%as', base.sha), out = [];
   for (const { id, was, is } of changed) {
     const o = old[id], here = new Map(after[id].items.map((i) => [keyOf(i), i.bad])), gone = (o.items || []).filter((i) => i.bad > (here.get(keyOf(i)) || 0)).map(keyOf);
@@ -236,7 +242,7 @@ export async function against(root, { at = null, from, list, after, tell }) {
   if (!base) return null;
   const has = (file, text) => { const f = path.join(root, file); return fs.existsSync(f) && (!text || fs.readFileSync(f, 'utf8').includes(text)); };
   try {
-    const then = at && !fs.existsSync(path.join(base.dir, LIST)) ? [] : listOf(base.dir), before = await counts(base.dir, { code: root, list, sha: base.sha }), numbered = (l) => (at ? l.map((p) => ({ ...p, parts: p.parts.filter((x) => x.id) })) : l);
+    const then = at && !fs.existsSync(path.join(base.dir, LIST)) ? [] : listOf(base.dir), same = git(root, 'rev-parse', 'HEAD') === base.sha && !git(root, 'status', '--porcelain'), before = same ? after : await counts(base.dir, { code: root, list, sha: base.sha }), numbered = (l) => (at ? l.map((p) => ({ ...p, parts: p.parts.filter((x) => x.id) })) : l);
     const listed = countersOf(then).map((c) => c.id), was = at ? [...new Set([...listed, ...Object.keys(before).filter((id) => !before[id].why)])] : listed;
     return { sha: base.sha, was, before, bad: [...lost(numbered(then), numbered(list), base.now, tell, from), ...worse(before, after, { was, has, now: base.now, tell, from }), ...await letGo(root, base, then, after, { from, tell })] };
   } finally { fs.rmSync(base.dir, { recursive: true, force: true }); }

@@ -1,0 +1,7 @@
+{
+ "report": "c3362936",
+ "at": 1798031957,
+ "test": "tools/toolkit-check/test-principles.mjs",
+ "case": "a tree the same as the commit on main is counted once",
+ "red": "2026-12-23"
+}

@@ -46,6 +46,11 @@ jobs:
       - name: let Chrome use its sandbox
         # Ubuntu 24.04's AppArmor refuses the unprivileged user namespaces Chrome's sandbox needs
         run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - name: the sample's code, read twice through Chrome
+        # principle B4 counts a reading kept on the machine, and a runner starts with none (2026-12-23). Where this fails,
+        # bin/check still runs and B4 is red in it
+        continue-on-error: true
+        run: node tools/component-contract/reads-twice.mjs --record
       - name: bin/check
         env:
           # an empty folder: every step of the toolkit has to run with no project in it
@@ -54,4 +59,5 @@ jobs:
           mkdir -p "$TOOLKIT_PROJECTS_ROOT"
           git config --global user.name check
           git config --global user.email check@localhost
-          bin/check --no-fix
+          # a step on each of the runner's four cores: two at once took 26 of the job's 30 minutes (2026-12-23)
+          bin/check --no-fix --workers=4

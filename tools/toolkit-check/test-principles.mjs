@@ -52,6 +52,13 @@ const COUNT = `import fs from 'node:fs'; const r = process.argv[process.argv.ind
 
   // the land
   ok('a tree as main left it passes', run('--check').status === 0, run('--check').out);
+  { const ran = join(root, '.git/ran'), LOGGED = `import { appendFileSync } from 'node:fs'; appendFileSync(${JSON.stringify(ran)}, 'x');\n${COUNT}`, at = git('rev-parse', 'HEAD');
+    const times = () => { writeFileSync(ran, ''); const r = run('--check'); return `${r.status} ${readFileSync(ran, 'utf8').length}`; };
+    put('tools/count.mjs', LOGGED); git('commit', '-qam', 'a counter that says it ran'); git('update-ref', 'refs/remotes/origin/main', 'HEAD');
+    ok('a tree the same as the commit on main is counted once', times() === '0 1', times());
+    put('data/new', 'clean'); ok('…and twice with a file not committed', times() === '0 2', times());
+    git('add', '.'); git('commit', '-qm', 'one ahead'); ok('…and twice a commit ahead', times() === '0 2', times());
+    git('reset', '-q', '--hard', at); git('update-ref', 'refs/remotes/origin/main', at); }
   const red = (name, why) => { const r = run('--check'); ok(name, r.status === 1 && why.test(r.out), r.out); };
   const green = (name) => { const r = run('--check'); ok(name, r.status === 0, r.out); };
   const back = () => { git('checkout', '-q', '.'); git('clean', '-fdq'); };
@@ -125,6 +132,14 @@ const COUNT = `import fs from 'node:fs'; const r = process.argv[process.argv.ind
   back(); put('tools/count.mjs', `${COUNT}\n// the same count`);
   green('a counter changed that lets nothing go needs no reason');
   ok('…and nothing is said', !/changed counter/.test(run('--check').out), run('--check').out);
+  back();
+  // …its tool's own packages are there for main's counter too: they stand beside the tool's package file, which git does not hold
+  { const at = git('rev-parse', 'HEAD'), PACKED = `import 'marks';\n${COUNT}`;
+    put('.gitignore', 'node_modules\n'); put('tools/package.json', '{}'); put('tools/node_modules/marks/index.js', ''); put('tools/count.mjs', PACKED);
+    git('add', '.'); git('commit', '-qm', 'a counter with a package'); git('update-ref', 'refs/remotes/origin/main', 'HEAD');
+    put('tools/count.mjs', `${PACKED}\n// the same count`);
+    green('main\'s counter finds the packages of its own tool');
+    git('reset', '-q', '--hard', at); git('update-ref', 'refs/remotes/origin/main', at); rmSync(join(root, 'tools/node_modules'), { recursive: true }); }
   put('data/b', 'MARK'); put('tools/count.mjs', COUNT.replace("bad: fs", "bad: x === 'b' ? 0 : fs").replace("split('MARK').length - 1", "split('MARK').length - 1 + (x === 'c')"));
   red('one item let go is not hidden by another newly caught', /^A1: counted by a changed counter: 2 → 2, data\/b the first/m);
   back();
