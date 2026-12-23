@@ -1192,7 +1192,9 @@ export function adapt(tree, mapping, ctx) {
     // (`parity.variants.focusRing`, the same name gates.mjs maps it by)
     const ringName = ((ctx.parity || {}).variants || {}).focusRing;
     const ring = ringName && layer !== '$root' && new RegExp(`^${ringName}$`, 'i').test(layer.split(' > ').pop().replace(/#\d+$/, '')) && found.parent;
-    const unpainted = !ring && !(found.node.fills || []).length && !found.node.fillStyle;
+    // (a fill the design holds switched off, the walk's hiddenFills, is told from none: page-only.mjs says which)
+    const off = (found.node.hiddenFills || []).map(({ paint }) => (typeof paint === 'string' ? paint : paint.color || paint.type)).join(', ');
+    const unpainted = !ring && !(found.node.fills || []).length && !found.node.fillStyle && (off ? { hidden: off } : true);
     docs.push({ layer, selector, status: 'measure', assertions: ring ? ringAssertions(at, full) : assertionsFor(at, full), ...(unpainted && { unpainted }) });
   }
   // A focused component draws as many outlines as Figma draws rings, at most:

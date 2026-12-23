@@ -230,6 +230,39 @@ for (const [id, holds, not] of FACTS) {
     return at.length === 1 && row.kind === 'pageOnly' && row.id === id && row.detail && lines.includes(Object.values(holds)[0]) && lines.includes('button $root') && !facts(not).length && Object.keys(holds).every((p) => ASKED.includes(p));
   })());
 }
+// What a computed value has lost (CSSOM §resolved-values: an absolute length, var() substituted): the run says the form is
+// not seen, and what it came to is compared as any other. [id, words, the design, the property, what the page came to, what it did not]
+const PX = [{ layout: 'HORIZONTAL', pad: [8, 0, 0, 0] }, 'padding-top', '8px', '9px'], INK = [{ fills: ['#ff0000'] }, 'background-color', 'rgb(255, 0, 0)', 'rgb(0, 0, 255)'];
+for (const [id, words, node, prop, came, not] of [
+  // covers parity: css-container-query
+  ['css-container-query', /rule of the sheet, which is not read/, ...PX],
+  // covers parity: css-relative-units
+  ['css-relative-units', /pixels they came to.*unit is not seen/, ...PX],
+  // covers parity: css-fluid-type
+  ['css-fluid-type', /pixels it came to at the width measured.*clamp\(\) is not seen/, T({ textStyle: 'S' }), 'font-size', '10px', '12px'],
+  // covers parity: css-calc-tokens
+  ['css-calc-tokens', /var\(\) is substituted/, ...PX],
+  // covers parity: css-property-registered
+  ['css-property-registered', /declaration of the sheet, which is not read/, ...INK],
+  // covers parity: css-has
+  ['css-has', /selector of the sheet, which is not read/, ...INK],
+  // covers parity: css-pseudo-elements
+  ['css-pseudo-elements', /one no layer is mapped to is not seen/, ...INK],
+]) {
+  ok(`${id}: the run says its form is not seen, and what it came to is compared`, (() => {
+    const [doc] = adapt({ name: 'F', type: 'FRAME', w: 100, h: 50, sizing: 'FIXED/FIXED', ...node }, { layers: { $root: '.root::before' } }, { snapshot: { ...SNAPSHOT, textStyles: [{ name: 'S', family: 'A', size: 10, weight: 400 }] }, tier: 'Dark' });
+    const { css } = CSS_ONLY.find((c) => c.id === id), line = pageOnlyLines([]).find((l) => l.startsWith(`  ${css} (`)) || '';
+    return words.test(line) && kinds(doc, prop, { $root: { [prop]: came } }) === 'match' && kinds(doc, prop, { $root: { [prop]: not } }) === 'differs'
+      && plan([doc]).layers.$root.selector === '.root::before';
+  })());
+}
+ok('what another comparison holds is not listed as unseen', !pageOnlyLines([]).some((l) => /focus ring|accessibility leg/.test(l)));
+// https://developers.figma.com/docs/plugins/api/Paint/: visible, a paint switched off and kept; the walk's hiddenFills
+ok('a fill the design switched off is told from none, by its paint; one beside a fill that shows says nothing', (() => {
+  const red = { 'background-color': 'rgb(255, 0, 0)' }, at = (node) => facts(red, node).map((r) => r.detail).join();
+  return /switched off: #00ff00$/.test(at({ hiddenFills: [{ at: 0, paint: '#00ff00' }] })) && /switched off: IMAGE$/.test(at({ hiddenFills: [{ at: 0, paint: { type: 'IMAGE' } }] })) && /records none switched off/.test(at({}))
+    && at({ fills: ['#ff0000'], hiddenFills: [{ at: 1, paint: '#00ff00' }] }) === '' && ['hiddenFills', 'at', 'paint'].every((k) => SPEC_KEYS[k]);
+})());
 ok('every css-only cell is read or says why not, never both', CSS_ONLY.length > 0 && CSS_ONLY.every((c) => { const p = plan([{ layer: 'X', selector: '.x', status: 'measure', assertions: [] }]).layers.X; return p.pageOnly === ASKED && (Object.hasOwn(UNREAD, c.id) ? UNREAD[c.id].length > 0 : true); }) && Object.keys(UNREAD).every((id) => CSS_ONLY.some((c) => c.id === id)));
 ok('a layer the design holds while its frame scrolls is compared, and then not said besides', facts({ position: 'fixed' }, { scrollBehavior: 'FIXED' })[0].kind === 'match' && facts({ position: 'static' }, { scrollBehavior: 'FIXED' })[0].kind === 'differs' && facts({ position: 'fixed' }, { scrollBehavior: 'FIXED' }).length === 1);
 ok('a layer with a fill is compared, its page\'s never said beside it', !facts({ 'background-color': 'rgb(255, 0, 0)' }, { fills: ['#ff0000'] }).length);

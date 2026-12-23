@@ -626,7 +626,7 @@ say(`\n${matched} assertions matched, ${translated} translated, ${waived} waived
    "did not" above. */
 if (appMatched || appWaived) say(`and on the running app beside their stories: ${appMatched} matched, ${appWaived} waived`);
 sayResolution();
-if (pageOnly.length) say(`\n${pageOnlyLines(pageOnly).join('\n')}`);
+say(`\n${pageOnlyLines(pageOnly).join('\n')}`);
 // (said, never passed: a component no knowledge-base page is the kind of has nothing to be held to, §D 15)
 if (axNoKind.size) say(`\naccessibility, the kind unmeasured: no KB fact for ${axNoKind.size} kind(s) (knowledge/ui/components has no page of the name; the spec's rules ran): ${[...axNoKind].sort(([a], [b]) => compareNames(a, b)).map(([k, x]) => `${k} (${x.renders} renders, ${x.nodes} nodes)`).join(', ')}`);
 if (axLook.length) say(`\naccessibility, needs a look (axe could not decide; reported, never failing the run): ${axLook.length} row(s)\n${axLook.slice(0, 40).map((l) => `  ${l}`).join('\n')}${axLook.length > 40 ? `\n  … ${axLook.length - 40} more` : ''}`);

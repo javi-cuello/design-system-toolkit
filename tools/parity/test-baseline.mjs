@@ -32,6 +32,16 @@ ok('a suite with nothing accepted is red even when nothing moved in the others',
   fs.rmSync(d3, { recursive: true, force: true });
   return red && lines.some((l) => /nothing moved/.test(l)) && lines.some((l) => /screens: nothing accepted/.test(l));
 })());
+ok('what is only said of the page moves no baseline', (() => {
+  const d4 = fs.mkdtempSync(path.join(os.tmpdir(), 'parity-baseline-')), b = baseline({ dir: d4, suites: ['components'] });
+  b.dump('components', [['card', { $root: { w: 10, '-page-only': { cursor: 'auto' } } }]], null); b.accept(quiet);
+  b.dump('components', [['card', { $root: { w: 10, '-page-only': { cursor: 'pointer' } } }]], null);
+  const same = b.compare(quiet);
+  b.dump('components', [['card', { $root: { w: 12, '-page-only': { cursor: 'pointer' } } }]], null);
+  const moved = b.compare(quiet);
+  fs.rmSync(d4, { recursive: true, force: true });
+  return same === 0 && moved === 1;
+})());
 ok('a scoped run is never accepted', (net.dump('components', [], 'button'), net.acceptable(quiet) === false));
 // Round 2 of that review: a suite added to the net (each waiver's excused
 // difference per target) had nothing accepted, and compare returned on it

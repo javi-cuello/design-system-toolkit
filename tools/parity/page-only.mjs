@@ -9,7 +9,9 @@
  *   ASKED              the properties the probe reads for it, in CSS's names; one that starts `=` is the computed value
  *                      (CSS Typed OM), where getComputedStyle hands back the used length: `50%`, `auto`, `min-content`
  *   heldBy(values, asserted, { unpainted })   → [{ id, prop, value, why }]
- *   pageOnlyLines(rows)                       the run's own lines: each fact once, with the layers that hold it
+ *   tokenRows(tokens, values)                 the design's code names, times and easings against the page's custom properties
+ *   pageOnlyLines(rows)                       the run's own lines: each fact once, with the layers that hold it, then what
+ *                                             no reading sees (UNSEEN, and each row marked `unseen`)
  */
 import { readFileSync } from 'node:fs';
 import { compareNames } from '../shared/output.mjs';
@@ -48,13 +50,20 @@ const OWN = {
   'css-percent-size': where(SIZES, (v) => /%/.test(v) && v !== '100%'),
   'css-margin-auto': where(SIDES.map((s) => `=margin-${s}`), (v) => v === 'auto' || v.startsWith('-')),
 };
-/* The css-only cells no reading here answers, and why. */
+/* The css-only cells whose written form a computed value has lost: what they came to is compared as any other value, and
+   the run says the form is not seen. */
+export const UNSEEN = {
+  'css-container-query': 'a rule of the sheet, which is not read: each value is compared as it came to at the width measured',
+  'css-relative-units': 'read as the pixels they came to, which are compared: the unit is not seen', 'css-fluid-type': 'read as the pixels it came to at the width measured, which are compared: the clamp() is not seen',
+  'css-currentcolor': 'read as the colour it came to, which is compared', 'css-color-mix': 'read as the colour it came to, which is compared',
+  'css-calc-tokens': 'read as what it came to, which is compared: var() is substituted before the value is computed', 'css-fallback': 'read as what it came to, which is compared: var() is substituted before the value is computed',
+  'css-property-registered': 'a declaration of the sheet, which is not read: a value that uses the property is compared as it came to',
+  'css-has': 'a selector of the sheet, which is not read: what it gave the elements it matched is compared',
+  'css-placeholder': 'compared where a layer is mapped to its selector: one no layer is mapped to is not seen', 'css-pseudo-elements': 'compared where a layer is mapped to its selector: one no layer is mapped to is not seen',
+};
+/* Every css-only cell no reading here answers, and why: those, and the ones another comparison holds. */
 export const UNREAD = {
-  'css-container-query': 'a rule of the sheet: the page shows only what it came to at this width',
-  'css-relative-units': 'computed to pixels', 'css-fluid-type': 'computed to pixels',
-  'css-currentcolor': 'reported as the colour it came to', 'css-color-mix': 'reported as the colour it came to',
-  'css-calc-tokens': 'var() is substituted before the value is computed', 'css-fallback': 'var() is substituted before the value is computed', 'css-property-registered': 'a declaration of the sheet, no value of an element',
-  'css-has': 'a selector: the page shows only what it matched', 'css-placeholder': 'measured as a layer of its own, by its selector', 'css-pseudo-elements': 'measured as a layer of its own, by its selector',
+  ...UNSEEN,
   'css-outline-focus': 'compared, as the focus ring', 'css-elliptical-radius': 'compared, as border-radius', 'css-percent-radius': 'compared, as border-radius',
   'css-semantics': 'judged by the accessibility leg (ax.mjs)',
 };
@@ -72,7 +81,7 @@ const READINGS = CSS_ONLY.filter((c) => !Object.hasOwn(UNREAD, c.id)).map((c) =>
 /* Two the design has a field for and the stored layer did not state: a layer held while its frame scrolls, and a fill,
    where a hidden one is left out of the layer as none is (plugins/design-system-snapshot/code.js paintKept). */
 READINGS.push({ id: 'css-fixed', ...where(['position'], (v) => v === 'fixed'), why: 'the stored layer states no scrolling it is held through' });
-const FILL = { id: 'fill-visible', ...where(['background-color'], (v) => !/^transparent$|^rgba\(.*, 0\)$|\/ 0\)$/.test(v)), why: 'the stored layer has no fill: it draws none, or only a hidden one' };
+const FILL = { id: 'fill-visible', ...where(['background-color'], (v) => !/^transparent$|^rgba\(.*, 0\)$|\/ 0\)$/.test(v)), why: 'the stored layer has no fill, and records none switched off' };
 
 export const ASKED = [...new Set([...READINGS, FILL].flatMap((r) => r.reads))];
 
@@ -81,16 +90,54 @@ export function heldBy(values, asserted = new Set(), { unpainted = false } = {})
   const out = [];
   for (const r of unpainted ? [...READINGS, FILL] : READINGS) {
     const props = r.holds(values || {}).filter((p) => r.any || !asserted.has(p));
-    if (props.length) out.push({ id: r.id, prop: props[0].replace(/^=/, ''), value: props.map((p) => `${p.replace(/^=/, '')}: ${values[p]}`).join('; '), why: r.why });
+    if (props.length) out.push({ id: r.id, prop: props[0].replace(/^=/, ''), value: props.map((p) => `${p.replace(/^=/, '')}: ${values[p]}`).join('; '), why: r === FILL && unpainted.hidden ? `the design's fill is switched off: ${unpainted.hidden}` : r.why });
+  }
+  return out;
+}
+
+/* https://www.w3.org/TR/css-easing-1/#cubic-bezier-easing-functions: each keyword's curve; linear is the straight one */
+const CURVES = { ease: [0.25, 0.1, 0.25, 1], 'ease-in': [0.42, 0, 1, 1], 'ease-out': [0, 0, 0.58, 1], 'ease-in-out': [0.42, 0, 0.58, 1], linear: [0, 0, 1, 1] };
+const NUM = '[+-]?(?:\\d+(?:\\.\\d+)?|\\.\\d+)(?:e[+-]?\\d+)?';
+const secondsOf = (v) => { const m = new RegExp(`^(${NUM})(ms|s)$`, 'i').exec(v); return m ? [+m[1] / (m[2].toLowerCase() === 'ms' ? 1000 : 1)] : null; };
+const curveOf = (v) => { const m = new RegExp(`^cubic-bezier\\(\\s*(${NUM})\\s*,\\s*(${NUM})\\s*,\\s*(${NUM})\\s*,\\s*(${NUM})\\s*\\)$`, 'i').exec(v); return m ? m.slice(1).map(Number) : CURVES[v.toLowerCase()] || null; };
+/* What the design's value is as numbers: a TIMING in seconds, an EASING by its curve; a spring or a hold is neither. */
+const statedOf = ({ type, value }) => {
+  if (type === 'TIMING') return typeof value === 'number' ? [value] : null;
+  const b = value && value.easingFunctionCubicBezier;
+  return b ? [b.x1, b.y1, b.x2, b.y2] : value && value.type === 'LINEAR' ? CURVES.linear : null;
+};
+
+/* `tokens`: adapt.mjs tokensOf. → rows less their layer: `ok` true or false where both sides say it, else `unseen`. */
+export function tokenRows(tokens, values = {}) {
+  const out = [];
+  for (const t of tokens) {
+    const at = [t.web, t.exported].find((p) => p && values[p]), unseen = (actual, detail) => out.push({ token: t.name, unseen: true, actual, detail });
+    if (t.syntax) {
+      const said = 'a variable\'s code syntax (WEB)';
+      if (!t.web) unseen(said, 'it names no custom property, the one name a page can be asked for');
+      else if (!at) unseen(said, 'the page defines no custom property of that name, nor of the exported one; the var() a rule was written with is not read');
+      else out.push({ token: t.name, prop: t.web, ok: at === t.web, expected: `var(${t.web})`, actual: `var(${at})`, from: `${t.name}'s code syntax for web` });
+    }
+    if (!t.type) continue;
+    const kind = t.type === 'TIMING' ? 'a time variable' : 'an easing variable', want = statedOf(t);
+    if (!want) { unseen(kind, 'the design states no one value a page can be held to (a spring, a hold, a preset with no curve, or one name in two collections)'); continue; }
+    if (!at) { unseen(kind, 'the page defines no custom property for it'); continue; }
+    const got = (t.type === 'TIMING' ? secondsOf : curveOf)(values[at]), show = (n) => (t.type === 'TIMING' ? `${+n[0].toFixed(4)}s` : `cubic-bezier(${n.map((x) => +x.toFixed(4)).join(', ')})`);
+    if (!got) unseen(kind, `the page writes ${at} as ${values[at]}`);
+    else out.push({ token: t.name, prop: at, ok: got.every((n, i) => Math.abs(n - want[i]) < 0.0005), expected: show(want), actual: values[at], from: `${t.name}, ${kind}` });
   }
   return out;
 }
 
 /* `rows`: the run's pageOnly rows, each with its `target`. */
 export function pageOnlyLines(rows) {
-  const by = new Map();
-  for (const r of rows) { const k = `${r.actual} (${r.detail})`; if (!by.has(k)) by.set(k, new Set()); by.get(k).add(`${r.target} ${r.layer}`); }
-  if (!by.size) return [];
-  return [`on the page and not in the design (said, never failing the run): ${by.size} fact(s)`,
-    ...[...by].sort(([a], [b]) => compareNames(a, b)).map(([k, at]) => { const l = [...at].sort(compareNames); return `  ${k}: ${l.slice(0, 4).join(', ')}${l.length > 4 ? ` … ${l.length - 4} more` : ''}`; })];
+  const section = (head, list, bare = []) => {
+    const by = new Map(bare.map((k) => [k, new Set()]));
+    for (const r of list) { const k = `${r.actual} (${r.detail})`; if (!by.has(k)) by.set(k, new Set()); by.get(k).add(r.unseen ? r.token : `${r.target} ${r.layer}`); }
+    if (!by.size) return [];
+    return [`${head}: ${by.size} fact(s)`,
+      ...[...by].sort(([a], [b]) => compareNames(a, b)).map(([k, at]) => { const l = [...at].sort(compareNames); return `  ${k}${l.length ? `: ${l.slice(0, 4).join(', ')}${l.length > 4 ? ` … ${l.length - 4} more` : ''}` : ''}`; })];
+  };
+  return [...section('on the page and not in the design (said, never failing the run)', rows.filter((r) => !r.unseen)),
+    ...section('not seen, whether or not the page has it (said, never failing the run)', rows.filter((r) => r.unseen), CSS_ONLY.filter((c) => Object.hasOwn(UNSEEN, c.id)).map((c) => `${c.css} (${UNSEEN[c.id]})`))];
 }

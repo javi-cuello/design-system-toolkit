@@ -177,19 +177,12 @@
    "date": "2026-12-04",
    "reason": "no test asserts on the parity adapter's result for it yet: stage S3's battery to cover, one case each",
    "cells": [
-    "parity:css-container-query",
     "parity:css-intrinsic-keywords",
     "parity:css-percent-size",
-    "parity:css-relative-units",
     "parity:css-margin-auto",
     "parity:fill-angular",
-    "parity:css-fluid-type",
-    "parity:css-has",
-    "parity:css-pseudo-elements",
     "parity:var-easing-timing",
-    "parity:var-code-syntax",
-    "parity:css-calc-tokens",
-    "parity:css-property-registered"
+    "parity:var-code-syntax"
    ]
   },
   {
