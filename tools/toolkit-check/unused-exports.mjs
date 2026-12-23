@@ -15,7 +15,11 @@
  * module in it. Imports are looked for in every text file but JSON, so a shell script's `node -e` and a page's script count.
  * A page Astro routes to (src/pages of a package that depends on astro) and a *.config file are called by their host, so
  * their exports are no items; vendored code has none either.
- * Not followed: a path known only at run time (--unread lists those imports), and TypeScript's type-only exports.
+ * A loader the repo writes for itself, `load = (p) => import(join(ROOT, p))`, is followed from each path it is given, in the
+ * files that import it too; and so is a script read and run with a `module` of its own (new Function), as a plugin's test
+ * runs its code.js.
+ * Not followed: a path known only at run time (--unread lists those imports), and TypeScript's type-only exports. A name
+ * a script exports in a copied module inside it is read as its own.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -103,8 +107,24 @@ function pieces(expr, text, depth = 0) {
   return out.filter(Boolean);
 }
 
-/* What a file takes: calls take(target path pieces, name | ALL). */
-function takes(text, take, masked = text) {
+/* The loaders a file writes for itself, `const load = (p) => import(join(ROOT, p))`, and one written through another:
+   name → { param, path, at }, `at` where its own call opens. */
+const named = (n) => new RegExp(`(?<![\\w$.])${n.replace(/\$/g, '\\$')}(?![\\w$])`, 'g');
+function wrappersOf(text) {
+  const out = new Map();
+  for (let size = -1; size !== out.size;) {
+    size = out.size;
+    const by = ['import', 'require', ...out.keys()].map((l) => l.replace(/\$/g, '\\$')).join('|');
+    for (const m of text.matchAll(new RegExp(`(?:const|let|var)\\s+(${W})\\s*=\\s*(?:async\\s+)?\\(?\\s*(${W})\\s*\\)?\\s*=>\\s*(?:await\\s+)?(${by})\\s*\\(`, 'g'))) {
+      const at = m.index + m[0].length - 1, given = text.slice(at + 1, past(text, at) - 1), over = out.get(m[3]);
+      if (!out.has(m[1]) && named(m[2]).test(given)) out.set(m[1], { param: m[2], path: over ? over.path.replace(named(over.param), () => given) : given, at });
+    }
+  }
+  return out;
+}
+
+/* What a file takes: calls take(target path pieces, name | ALL). `lent` holds the loaders other files export. */
+function takes(text, take, masked = text, lent = new Map()) {
   const names = (inside) => inside.split(',').map((x) => x.trim()).filter(Boolean).map((x) => (x.startsWith('...') ? ALL : x.split(/\s+as\s+|\s*[:=]/)[0].trim()));
   const whole = (spec, n, own) => {
     let any = false;
@@ -132,9 +152,30 @@ function takes(text, take, masked = text) {
     if (def) whole(spec, def[1], own);
   }
   const loaders = [...new Set(['import', 'require', ...[...masked.matchAll(new RegExp(`(${W})\\s*=\\s*(?:\\(await import\\([^)]*\\)\\)\\.|${W}\\.)?createRequire\\(`, 'g'))].map((x) => x[1])])];
+  const wrapped = wrappersOf(text);
+  for (const [name, w] of lent) if (!wrapped.has(name) && new RegExp(`import\\s*\\{[^{}]*(?<![\\w$])${name.replace(/\$/g, '\\$')}(?![\\w$])[^{}]*\\}`).test(text)) wrapped.set(name, w);
+  const through = (name, arg) => { const w = wrapped.get(name); return w.path.replace(named(w.param), () => arg); };
+  const inner = new Set([...wrapped.values()].map((w) => w.at));
+  loaders.push(...wrapped.keys());
+  // a list of paths, each given to such a loader: [ 'a.mjs', 'b.mjs' ].map(load)
+  for (const [name] of wrapped) for (const m of text.matchAll(new RegExp(`\\[([^\\[\\]]*)\\]\\s*\\.map\\(\\s*${name.replace(/\$/g, '\\$')}\\s*\\)`, 'g'))) for (const lit of m[1].matchAll(/(['"`])(?:(?!\1)[^\\\n])*\1/g)) take(through(name, lit[0]), ALL);
+  // a script run as a module of its own: new Function('module', readFileSync(path))(mod), its names then taken off mod.exports
+  for (const i of text.matchAll(/(?<![\w$.])new\s+Function\(/g)) {
+    const open = i.index + i[0].length - 1, close = past(masked, open), given = parts(masked, open + 1, close - 1), body = given.at(-1), call = text.slice(close).match(/^\s*\(/);
+    const at = given.findIndex((p) => /^\s*(['"`])module\1\s*$/.test(text.slice(p.from, p.to))), read = body && masked.slice(body.from, body.to).match(/\breadFileSync\s*\(/);
+    if (at < 0 || !call || !read) continue;
+    const opens = body.from + read.index + read[0].length, file = parts(masked, opens, past(masked, opens - 1) - 1)[0], src = text.slice(file.from, file.to);
+    const from = close + call[0].length, arg = parts(masked, from, past(masked, from - 1) - 1)[at], mod = arg && text.slice(arg.from, arg.to).trim();
+    if (!mod || !new RegExp(`^${W}$`).test(mod)) continue;
+    for (const u of text.matchAll(new RegExp(`(?<![\\w$.])${mod.replace(/\$/g, '\\$')}\\.exports(?![\\w$])`, 'g'))) {
+      const after = text.slice(u.index + u[0].length), dot = after.match(new RegExp(`^\\s*\\)?\\s*(?:\\?\\.|\\.)\\s*(${W})`)), un = text.slice(0, u.index).match(/\{([^{}]*)\}\s*=\s*\(?\s*$/);
+      if (dot) take(src, dot[1]); else if (un) names(un[1]).forEach((x) => take(src, x)); else take(src, ALL);
+    }
+  }
   for (const i of text.matchAll(new RegExp(`(?<![\\w$.])(?:(?:${loaders.map((l) => l.replace(/\$/g, '\\$')).join('|')})\\s*|createRequire\\([^()]*(?:\\([^()]*\\))?[^()]*\\)\\s*)\\(`, 'g'))) {
-    const open = i.index + i[0].length - 1, close = past(text, open), spec = text.slice(open + 1, close - 1);
-    if (!spec.trim()) continue;
+    const open = i.index + i[0].length - 1, close = past(text, open), by = i[0].match(new RegExp(`^${W}`))[0], given = text.slice(open + 1, close - 1);
+    if (!given.trim() || inner.has(open)) continue;
+    const spec = wrapped.has(by) ? through(by, given) : given;
     let after = text.slice(close, close + 600), before = text.slice(Math.max(0, i.index - 1500), i.index);
     for (let m; (m = before.match(/(?:\bawait\s+|\(\s*)$/));) { if (m[0][0] === '(') { if (!/^\s*\)/.test(after)) break; after = after.replace(/^\s*\)/, ''); } before = before.slice(0, m.index); }
     const dot = after.match(new RegExp(`^\\s*(?:\\?\\.|\\.)\\s*(${W})`)), un = before.match(/\{([^{}]*)\}\s*=\s*$/), set = before.match(new RegExp(`(?<![\\w$.])(${W})\\s*=\\s*$`));
@@ -163,9 +204,10 @@ export function unused(root, { unread = null } = {}) {
   };
   const modules = new Map(ours.filter((f) => MODULE.test(f) && !hosted(f)).map((f) => [f, exportsOf(read(f))]));
   const taken = new Map(), note = (f, n) => { if (!taken.has(f)) taken.set(f, new Set()); taken.get(f).add(n); };
+  const lent = new Map([...modules].flatMap(([f, names]) => (/=>\s*(?:await\s+)?(?:import|require)\s*\(/.test(read(f)) ? [...wrappersOf(code(read(f)))].filter(([name]) => names.has(name)) : [])));
   for (const f of ours) {
     const raw = read(f);
-    if (!/\b(?:import|require|createRequire|from)\b/.test(raw)) continue;
+    if (!/\b(?:import|require|createRequire|from|new Function)\b/.test(raw)) continue;
     const text = MODULE.test(f) ? code(raw) : raw, masked = MODULE.test(f) ? code(raw, { blank: true }) : raw, dir = path.posix.dirname(f), found = new Map();
     const resolve = (spec) => {
       if (found.has(spec)) return found.get(spec);
@@ -184,7 +226,7 @@ export function unused(root, { unread = null } = {}) {
       found.set(spec, hit || []);
       return found.get(spec);
     };
-    takes(text, (spec, name) => { for (const to of resolve(spec)) if (to !== f) note(to, name); }, masked);
+    takes(text, (spec, name) => { for (const to of resolve(spec)) if (to !== f) note(to, name); }, masked, lent);
   }
   // a name passed on by `export * from` is the module's it came from: ALL was taken there already
   const items = [];

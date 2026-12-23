@@ -47,6 +47,15 @@ try {
     ['export *', "export * from './m.mjs';"], ['a module read by a name known at run time', 'const m = await import(`./${id}.mjs`);\nrun(m);'],
   ]) ok(`${how} takes every name`, left({ 'm.mjs': AB, 'user.mjs': by }) === '', left({ 'm.mjs': AB, 'user.mjs': by }));
   ok('a re-export takes that name, and is one of its own', left({ 'm.mjs': AB, 'user.mjs': "export { b as c } from './m.mjs';" }) === 'a,c');
+  const LOAD = 'const load = (p) => import(pathToFileURL(join(ROOT, p)).href);\n';
+  ok('a loader of its own takes what is taken off it', left({ 'sub/m.mjs': AB, 'user.mjs': `${LOAD}const { b } = await load('sub/m.mjs');` }) === 'a');
+  ok('…from the path it is given, no other', left({ 'sub/m.mjs': AB, 'x.mjs': 'export const x = 1;', 'user.mjs': `${LOAD}const { a, b } = await load('x.mjs');` }) === 'a,b,x');
+  ok('…over a list of paths', left({ 'sub/m.mjs': AB, 'x.mjs': 'export const x = 1;', 'user.mjs': `${LOAD}const [m, x] = await Promise.all(['sub/m.mjs', 'x.mjs'].map(load));` }) === '');
+  ok('…and where another file imports it', left({ 'sub/m.mjs': AB, 'l.mjs': `export ${LOAD}`, 'x/user.mjs': "import { load } from '../l.mjs';\nconst { b } = await load('sub/m.mjs');" }) === 'a');
+  ok('…and one written through another, not the whole folder', left({ 'sub/m.mjs': AB, 'sub/x.mjs': 'export const x = 1;', 'user.mjs': `${LOAD}const tool = (name) => load(join('sub', name));\nconst { b } = await tool('m.mjs');` }) === 'a,x');
+  const RUN = (arg) => `const mod = { exports: {} };\nnew Function('module', 'host', fs.readFileSync(path.join(HERE, '..', 'code.js'), 'utf8'))(${arg}, host);\n`, CJS = 'module.exports = { a, b };';
+  ok('a script run with a module of its own gives what is taken off that', left({ 'code.js': CJS, 't/test-c.mjs': `${RUN('mod')}const { b } = (mod.exports);` }) === 'a' && left({ 'code.js': CJS, 't/test-c.mjs': `${RUN('mod')}mod.exports.a();` }) === 'b');
+  ok('…and nothing where none is, or it is another object', left({ 'code.js': CJS, 't/test-c.mjs': RUN('{ exports: {} }') }) === 'a,b' && left({ 'code.js': CJS, 't/test-c.mjs': `${RUN('mod')}const { a } = other.exports;` }) === 'a,b');
   ok('a test is a caller', left({ 'm.mjs': AB, 'test-m.mjs': "import { a, b } from './m.mjs';" }) === '');
   ok('a shell script and a page are read', left({ 'm.mjs': AB, 'bin/run': 'node -e "import(\'$ROOT/m.mjs\').then((m) => m.a())"\n', 'p.astro': "---\nimport { b } from './m.mjs';\n---\n<p>it's</p>" }) === '');
   for (const [how, files] of [
