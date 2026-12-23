@@ -2975,6 +2975,11 @@ ok('combinations too many to list are said to be unlisted, never left to read as
   const c = derive({ name: 'Fan', id: '4:0', props: {}, variants: [{ name: 'Fan', type: 'COMPONENT', id: '4:1', w: 100, h: 100, children: [{ name: 'Rays', type: 'TRANSFORM_GROUP', id: '4:2', x: 20, y: 20, w: 55, h: 30, children: [{ name: 'Ray', type: 'RECTANGLE', id: '4:3', x: 20, y: 20, w: 10, h: 10, constraints: 'SCALE/SCALE' }] }] }] });
   ok('a transform group is a gap by its own name, its repeat not guessed', ((c.unstated || {}).gaps || []).filter((g) => g.kind === 'transform-group' && g.at === 'rays').length === 1, JSON.stringify(c.unstated));
 }
+// a field Figma refused to give (the walk's `unread`) is a gap on that layer with Figma's reason, never its default
+{
+  const c = derive({ name: 'Shy', id: '4:9', props: {}, variants: [{ name: 'Shy', type: 'COMPONENT', id: '4:10', w: 100, h: 100, children: [{ name: 'Mark', type: 'RECTANGLE', id: '4:11', x: 0, y: 0, w: 10, h: 10, unread: { reactions: 'in get_reactions: not available' } }] }] });
+  ok('a field Figma refused to give is a gap on its layer, with the reason', isDeepStrictEqual(((c.unstated || {}).gaps || []).filter((g) => g.kind === 'figma-refused').map((g) => [g.at, g.why]), [['mark.reactions', 'Figma refused this read: in get_reactions: not available']]), JSON.stringify(c.unstated));
+}
 // the no-guess rule (toolkit-standard §D 15): an auto layout the walk records no alignment for is left unwritten and
 // counted as a gap in the contract's `unstated`, never filled as MIN/MIN (which the plugin typings document as no default)
 {
@@ -3134,10 +3139,11 @@ ok('combinations too many to list are said to be unlisted, never left to read as
     ok('a part of a text whose line height or face the walk leaves out is a gap on that text, never a guessed face', isDeepStrictEqual(((c.unstated || {}).gaps || []).map((g) => [g.at.replace(/^.*\./, ''), g.kind]), [['styledTextSegments', 'text-run']]), JSON.stringify(c)); }
   // a walk older than the release that records them: the facts it could not read are said, once; a walk of that release,
   // or a newer one, says none
+  const LAST = Object.keys(require('./derive.cjs').FACTS)[0]; // the newest release FACTS names: a walk of it leaves nothing unread
   { const plain = { name: 'T', id: '9:72', props: {}, variants: [{ name: 'T', type: 'COMPONENT', w: 40, h: 20 }] }, saidAt = (release) => (derive(plain, [], { release }).unstated || { gaps: [] }).gaps.map((g) => [g.at, g.kind]);
-    ok('a snapshot older than the walk that records a fact says the fact unread, never Figma\'s default', isDeepStrictEqual([saidAt('0.144.1'), saidAt('0.145.0'), saidAt('0.148.0')], [[['root', 'walk-release']], [['root', 'walk-release']], []]) && /targetAspectRatio/.test((derive(plain, [], { release: '0.144.1' }).unstated || { gaps: [{}] }).gaps[0].why), JSON.stringify([saidAt('0.144.1'), saidAt('0.145.0')])); }
+    ok('a snapshot older than the walk that records a fact says the fact unread, never Figma\'s default', isDeepStrictEqual([saidAt('0.144.1'), saidAt('0.145.0'), saidAt(LAST)], [[['root', 'walk-release']], [['root', 'walk-release']], []]) && /targetAspectRatio/.test((derive(plain, [], { release: '0.144.1' }).unstated || { gaps: [{}] }).gaps[0].why), JSON.stringify([saidAt('0.144.1'), saidAt('0.145.0')])); }
   // …and what that release is comes from the stored reading itself: its file's own, else the oldest of the store's
-  { const { deriveOptions, deriveOptionsFor } = require('../snapshot/projects.cjs'), ctx = { libraries: { K: { tokens: {} }, N: { tokens: {} } } }, stored = { _meta: { plugin: '0.148.0', sources: { K: { plugin: '0.144.1' }, N: { plugin: '0.148.0' } } } };
+  { const { deriveOptions, deriveOptionsFor } = require('../snapshot/projects.cjs'), ctx = { libraries: { K: { tokens: {} }, N: { tokens: {} } } }, stored = { _meta: { plugin: LAST, sources: { K: { plugin: '0.144.1' }, N: { plugin: LAST } } } };
     const gapsOf = (file, tokens) => (derive({ name: 'T', id: '9:72', props: {}, variants: [{ name: 'T', type: 'COMPONENT', w: 40, h: 20 }] }, [], deriveOptions(ctx, file, tokens)).unstated || { gaps: [] }).gaps.map((g) => g.kind);
     const home = fs.mkdtempSync(path.join(os.tmpdir(), 'walk-release-')), was = console.warn; let alone;
     fs.mkdirSync(path.join(home, 'components')); fs.writeFileSync(path.join(home, 'tokens.json'), JSON.stringify(stored));

@@ -36,7 +36,7 @@ const IDS = new Set(['id', 'key', 'instanceOfId', 'instanceOfKey', 'index', 'nam
   'foreign',
   // the ids of the modes a layer sets, by its collection's id (code.js 0.135.0): ids are the file's own, a drawing in
   // another file never shares one, and the same modes are compared by name in `modes`
-  'modeIds']);
+  'modeIds', 'unread']);
 /* What the walk records that the drawing does not draw, or that the drawn side cannot state, each a row set aside by its
    name (eval.mjs's Figma leg puts a row's `undrawn` among its left rows and counts it by name, never as a difference and
    never dropped): test-walk-keys.mjs NOT_DRAWN lists the keys the drawing never reads. */

@@ -947,6 +947,7 @@ function flatten(list, characters = new Map(), known = [], axes = [], turned = n
     const marked = (node.children || []).filter((c) => c.scrollBehavior === 'FIXED').length;
     if (node.numberOfFixedChildren > marked) gap(`${id}.position`, 'fixed-children', `${node.numberOfFixedChildren} of its last children stay while it scrolls, hidden ones counted, and the walk marks ${marked || 'none'} it records`);
     if ((node.layout === 'HORIZONTAL' || node.layout === 'VERTICAL') && typeof node.align !== 'string') gap(`${id}.layout.align`, 'layout-align', 'an auto layout the walk records no alignment for');
+    for (const [field, why] of Object.entries(node.unread || {})) gap(`${id}.${field}`, 'figma-refused', `Figma refused this read: ${why}`);
     // (a transform group's box is its layers' and its modifiers', which no walk reads: figma-fact:transform-group-follows-its-children)
     if (node.type === 'TRANSFORM_GROUP') gap(id, 'transform-group', 'a transform group: the walk records neither its modifiers (a repeat, a skew) nor what they draw, so its box is all that is said');
     // the layer's own name where its id cannot say it back (a repeat, a boolean's link folded in)
@@ -2674,6 +2675,7 @@ function deriveWith(...args) {
    the walk gains is held here by test-contract.mjs, which reads the walk's code (spec-keys.mjs walkKeys); a value it gains
    under a key it had, the walk's keys do not show: blendMode's NORMAL, written with its value. */
 const FACTS = {
+  '0.150.0': ['unread'],
   '0.148.0': ['variationSettings'],
   '0.146.0': ['bindings fontStyle', 'hiddenFills', 'scrollBehavior', 'source'],
   '0.145.0': ['blendMode NORMAL', 'counterAxisAlignContent', 'fontWeight', 'gridAutoTracks', 'gridItemsPositioning', 'hyperlink', 'layoutGrids', 'leadingTrim', 'maskType', 'noiseSize', 'numberOfFixedChildren', 'openTypeFeatures', 'overflowDirection', 'reactions', 'scaleMode', 'secondaryColor', 'strokeMiterLimit', 'strokeStyle', 'styledTextSegments', 'targetAspectRatio', 'variableWidthStrokeProperties'],

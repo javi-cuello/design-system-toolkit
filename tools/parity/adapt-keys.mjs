@@ -128,6 +128,7 @@ export const SPEC_KEYS = {
   data: why('carried', 'a path\'s outline in SVG path syntax, inside paths'),
   firstOnTop: why('carried', 'asked of the children that overlap: -on-top'),
   // written by the walk and recorded by no project's snapshot yet, found by the walk-key test (test-walk-keys.mjs)
+  unread: why('carried', 'the fields Figma refused to give for this layer, each with why (snapshot 0.150.0 on): derive says each as a gap'),
   collections: why('carried', 'the collection a bound token name came from (snapshot 0.96.0 on), a map by variable name: the bindings rule names the custom property by it'),
   effectLayers: why('carried', 'an effect with no style, layer by layer (snapshot 0.94.0 on): the effect rule states its box-shadow from them'),
   blur: why('carried', 'an effect layer\'s blur radius, inside effectLayers: a shadow\'s, or half of it in blur()'),
