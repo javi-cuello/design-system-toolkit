@@ -11,6 +11,7 @@ import { judge as judgeRoles, blocks } from './ax.mjs';
 import { diff } from './diff.mjs';
 import { KINDS } from './schema.mjs';
 import { REASONS } from './spec-keys.mjs';
+import { SNAPSHOT as DESIGN, of, kindOf, F } from './adapt-fixtures.mjs';
 
 let n = 0;
 const ok = (name, cond) => { n++; assert.ok(cond, name); console.log('ok', name); };
@@ -428,5 +429,95 @@ ok('a blended shadow is said, never compared as a plain one', ['FRAME', 'TEXT', 
   const b = (collection, key) => ({ collection, name: 'Size', ...(key && { key }) }), is = (r, n) => r[0] === `${n}px` && r[1].includes(` ${n}px `), lost = (r) => r.every((x) => /^\? .*retake/.test(x));
   const got = [by(b('Base (remote)', 'kf')), by(b('Base', 'kf'), '0.148.1'), by(b('Base', 'kn'), '0.148.1'), by(b('Base'), '0.134.0')];
   ok('a style\'s bound value is its own variable\'s, where two collections hold its name; one an older snapshot does not tell apart is said', is(got[0], 20) && is(got[1], 20) && is(got[2], 16) && lost(got[3]));
+}
+// ---- grids, decorations, effects by what draws them, and the facts of snapshot 0.145.0 ------------------------------
+{
+  const T = (o) => ({ name: 'L', type: 'TEXT', w: 80, h: 40, sizing: 'FIXED/FIXED', ...o });
+  const kid = (o) => ({ name: 'L', type: 'FRAME', w: 40, h: 20, sizing: 'FIXED/FIXED', ...o });
+  const wide = (o) => F({ w: 200, h: 200, sizing: 'FIXED/FIXED', layout: 'HORIZONTAL', align: 'MIN/MIN', children: [kid({ name: 'A' }), kid({})], ...o });
+  const at = (tree, ctx = {}) => of(tree, ctx, 'L', { L: '.l' });
+  const PULL = { snapshot: { ...DESIGN, collections: { c: { modes: ['Dark'], values: { Dark: { 'Space/pull': -6 } } } } } };
+  const is = (kind, e, a, asn = {}) => KINDS[kind].compare(e, a, asn, {});
+  const effect = (...layers) => ({ effect: 'literal', effectLayers: layers });
+  const drop = (o) => ({ type: 'DROP_SHADOW', x: 0, y: 2, blur: 8, spread: 0, color: '#000000', ...o });
+
+  // the twelve keys snapshot 0.145.0 records, each a rule or a reason
+  ok('every key snapshot 0.145.0 added is read, or says why not', ['gridAutoTracks', 'gridItemsPositioning', 'counterAxisAlignContent', 'targetAspectRatio', 'strokeMiterLimit', 'strokeStyle',
+    'variableWidthStrokeProperties', 'maskType', 'layoutGrids', 'leadingTrim', 'openTypeFeatures', 'hyperlink'].every((k) => SPEC_KEYS[k]));
+  // https://drafts.csswg.org/css-inline-3/#text-box-shorthand; https://www.w3.org/TR/css-fonts-4/#font-feature-settings-prop
+  // covers parity: leading-trim opentype hyperlink
+  ok('cap-height trim, OpenType features and a link are compared; a link to a layer is said', (() => {
+    const g = of(T({ leadingTrim: 'CAP_HEIGHT', openTypeFeatures: { LIGA: false, SS01: true }, hyperlink: { type: 'URL', value: 'https://example.com/' } }));
+    return g['text-box-trim'] === 'trim-both' && g['text-box-edge'] === 'cap alphabetic' && is('features', g['font-feature-settings'], '"ss01", "liga" 0') && !is('features', g['font-feature-settings'], '"ss01"')
+      && g['-attr:href'].want === 'https://example.com/' && /^unresolved: a link to another layer/.test(of(T({ hyperlink: { type: 'NODE', value: '1:2' } }))['-attr:href']);
+  })());
+  // https://www.w3.org/TR/css-align-3/#column-row-gap: a gap below 0 is invalid
+  // covers parity: negative-gap
+  ok('a gap below 0 is no CSS gap: each child after the first pulls back by it, on the axis of the run',
+    of(wide({ gap: -4 }))['column-gap'] === undefined && at(wide({ gap: -4 }))['margin-left'] === '-4px' && at(wide({ gap: -4, layout: 'VERTICAL' }))['margin-top'] === '-4px'
+    && at(wide({ gap: -4, bindings: { gap: 'Space/pull' } }), PULL)['margin-left'] === '-6px'
+    && at(wide({ gap: 4 }))['margin-left'] === undefined && of(wide({ gap: -4 }), {}, 'A', { A: '.a' })['margin-left'] === undefined);
+  // https://www.w3.org/TR/css-inline-3/#valdef-line-height-normal
+  // covers parity: line-height-auto
+  ok('a layer whose line height is auto is normal, never its style\'s ratio', of(T({ textStyle: 'Heading/lg', lineHeight: 'auto' }))['line-height'] === 'normal');
+  // https://www.w3.org/TR/css-text-3/#valdef-text-transform-capitalize: the other letters are not affected
+  // covers parity: case-title
+  ok('title case over a capital inside a word is said, as capitalize leaves it', /^unresolved: TITLE/.test(of(T({ textCase: 'TITLE', text: 'my eBAY' }))['text-transform']) && of(T({ textCase: 'TITLE', text: 'My label' }))['text-transform'] === 'capitalize');
+  // https://www.w3.org/TR/css-text-decor-3/#text-shadow-property; https://www.w3.org/TR/filter-effects-1/#funcdef-filter-drop-shadow: a standard deviation, half a blur radius
+  // covers parity: shadow-on-text shadow-on-vector
+  ok('a shadow is asserted on what draws it: a text\'s glyphs, a path\'s outline; a spread or an inner one is said', (() => {
+    const t = of(T(effect(drop()))), v = of({ name: 'V', type: 'VECTOR', w: 8, h: 8, ...effect(drop()) });
+    return is('shadow', t['text-shadow'], 'rgb(0, 0, 0) 0px 2px 8px') && t['box-shadow'] === undefined && v['box-shadow'] === undefined
+      && is('filter', v.filter, 'drop-shadow(rgb(0, 0, 0) 0px 2px 4px)') && !is('filter', v.filter, 'drop-shadow(rgb(0, 0, 0) 0px 2px 8px)')
+      && /^unresolved: a shadow's spread/.test(of(T(effect(drop({ spread: 2 }))))['text-shadow']) && /^unresolved: an inner shadow/.test(of(T(effect(drop({ type: 'INNER_SHADOW' }))))['text-shadow']);
+  })());
+  // https://www.w3.org/TR/css-grid-1/#resolved-track-list: a computed track list is in px
+  // covers parity: layout-grid grid-track-sizes grid-gap grid-auto-flow
+  ok('a grid is its tracks as drawn and its two gaps; a list not recorded whole is said', (() => {
+    const grid = { columns: 3, rows: 1, columnGap: 8, rowGap: 4, columnSizes: [{ type: 'FIXED', value: 40 }, { type: 'FLEX', value: 1 }, { type: 'FLEX', value: 2 }], rowSizes: [{ type: 'HUG' }] };
+    const g = of(F({ layout: 'GRID', grid })), c = g['grid-template-columns'];
+    return is('tracks', c, '40px 50px 100px') && !is('tracks', c, '40px 75px 75px') && !is('tracks', c, '44px 50px 100px') && !is('tracks', c, '40px 50px') && !is('tracks', c, 'none')
+      && is('tracks', g['grid-template-rows'], '23px') && g['column-gap'] === '8px' && g['row-gap'] === undefined && of(F({ layout: 'GRID', grid: { ...grid, rows: 2, rowSizes: [{ type: 'HUG' }, { type: 'HUG' }] } }))['row-gap'] === '4px'
+      && of(F({ layout: 'GRID', grid: { ...grid, gridItemsPositioning: 'ROW_AUTO_FLOW' } }))['grid-auto-flow'] === 'row' && g['grid-auto-flow'] === undefined
+      && /^unresolved: a grid that adds rows/.test(of(F({ layout: 'GRID', grid: { ...grid, gridAutoTracks: 'ROWS' } }))['grid-auto-rows'])
+      && /^unresolved: a grid whose columnSizes/.test(of(F({ layout: 'GRID', grid: { ...grid, columnSizes: undefined } }))['grid-template-columns']);
+  })());
+  // https://www.w3.org/TR/css-grid-1/#line-placement: lines count from 1; Figma's anchors from 0
+  // covers parity: grid-child-span grid-child-anchor grid-child-align fill-in-grid
+  ok('a layer in a grid is its lines, its span and its place in the cell; one that fills is stretched', (() => {
+    const g = (o) => at(F({ layout: 'GRID', grid: { columns: 3, rows: 2 }, children: [kid({ cell: { row: 1, column: 0, rowSpan: 1, columnSpan: 2, alignX: 'CENTER', alignY: 'MAX' }, ...o })] }));
+    const a = g({}), line = (prop, start, end) => is('gridLine', a[prop], KINDS.gridLine.read({ record: { [prop]: start, [prop.replace('start', 'end')]: end }, assertion: { prop } }));
+    return line('grid-column-start', '1', 'span 2') && line('grid-column-start', '1', '3') && !line('grid-column-start', '1', 'auto') && !line('grid-column-start', '2', 'span 2') && line('grid-row-start', '2', 'auto')
+      && a['justify-self'] === 'center' && a['align-self'] === 'end' && g({ sizing: 'FILL/FIXED' })['justify-self'] === 'stretch' && is('selfAlign', 'stretch', 'normal') && !is('selfAlign', 'stretch', 'center') && is('selfAlign', 'end', 'flex-end');
+  })());
+  // https://www.w3.org/TR/css-align-3/#valdef-align-content-space-evenly
+  // covers parity: main-align-space-evenly main-align-space-around
+  ok('space spread evenly or around is asserted as written, not read as centred', ['EVENLY', 'AROUND'].every((k) => of(wide({ align: `SPACE_${k}/MIN` }))['justify-content'] === `space-${k.toLowerCase()}` && kindOf(wide({ align: `SPACE_${k}/MIN` }), 'justify-content') === 'text'));
+  // covers parity: align-content
+  ok('lines spread apart are align-content: space-between, their gap set aside, where a second line forms', (() => {
+    const w = (o) => of(wide({ w: 60, wrap: true, crossGap: 6, ...o }));
+    return w({ counterAxisAlignContent: 'SPACE_BETWEEN' })['align-content'] === 'space-between' && w({ counterAxisAlignContent: 'SPACE_BETWEEN' })['row-gap'] === undefined && w({})['align-content'] === undefined && w({})['row-gap'] === '6px'
+      && w({ w: 200, counterAxisAlignContent: 'SPACE_BETWEEN' })['align-content'] === undefined;
+  })());
+  // https://www.w3.org/TR/css-sizing-4/#aspect-ratio
+  // covers parity: aspect-ratio
+  ok('a held ratio is aspect-ratio, whatever its terms', (() => { const e = of(F({ targetAspectRatio: { x: 16, y: 9 } }))['aspect-ratio']; return is('aspect', e, '32 / 18') && is('aspect', e, 'auto 16 / 9') && !is('aspect', e, '4 / 3') && !is('aspect', e, 'auto'); })());
+  // https://www.w3.org/TR/css-text-decor-4/
+  // covers parity: decoration-style decoration-offset decoration-thickness decoration-color decoration-skip-ink
+  ok('a decoration\'s style, offset, thickness, colour and ink are each compared', (() => {
+    const g = of(T({ textDecoration: 'UNDERLINE', textDecorationStyle: 'WAVY', textDecorationOffset: '3px', textDecorationThickness: '10%', textDecorationColor: '#ff0000', textDecorationSkipInk: false })), none = of(T({ textDecoration: 'UNDERLINE' }));
+    return g['text-decoration-style'] === 'wavy' && g['text-underline-offset'] === '3px' && g['text-decoration-thickness'] === '10%' && is('colour', g['text-decoration-color'], 'rgb(255, 0, 0)') && g['text-decoration-skip-ink'] === 'none'
+      && Object.keys(none).filter((k) => /decoration|underline/.test(k)).join() === 'text-decoration-line';
+  })());
+  // https://www.w3.org/TR/css-text-3/#text-indent-property
+  // covers parity: paragraph-indent
+  ok('a paragraph\'s indent is text-indent', of(T({ paragraphIndent: 12 }))['text-indent'] === '12px' && of(T({}))['text-indent'] === undefined);
+  // https://www.w3.org/TR/filter-effects-1/#funcdef-filter-blur: a standard deviation, half Figma's radius (forum.figma.com/t/81631)
+  // covers parity: layer-blur background-blur
+  ok('a blur is filter or backdrop-filter at half its radius; a progressive one, or two, is said', (() => {
+    const g = of(F(effect({ type: 'LAYER_BLUR', blur: 8 }, { type: 'BACKGROUND_BLUR', blur: 20 })));
+    return g.filter === 'blur(4px)' && g['backdrop-filter'] === 'blur(10px)' && /^unresolved: a progressive/.test(of(F(effect({ type: 'LAYER_BLUR', blur: 8, blurType: 'PROGRESSIVE' }))).filter)
+      && /^unresolved: 2 LAYER_BLUR/.test(of(F(effect({ type: 'LAYER_BLUR', blur: 8 }, { type: 'LAYER_BLUR', blur: 2 }))).filter);
+  })());
 }
 console.log(`\n${n} passed`);
