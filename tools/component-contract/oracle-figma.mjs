@@ -1990,7 +1990,7 @@ function dropUnnamed(t, a, b) {
   if (swaps.length) t.skip('swap REST does not name', swaps.length);
   return gone.length ? [less(a), less(b), gone.length] : [a, b, 0];
 }
-const sortKeys = (o) => Object.fromEntries(Object.entries(o).sort(([a], [b]) => (a < b ? -1 : 1)));
+export const sortKeys = (o) => Object.fromEntries(Object.entries(o).sort(([a], [b]) => (a < b ? -1 : 1)));
 
 /* ------------------------------------------------------------- reading Figma */
 

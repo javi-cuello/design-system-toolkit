@@ -43,6 +43,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import { sortKeys } from './oracle-figma.mjs';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { componentBlocks, factIds, resolves, ariaRoles, wcagCriteria } from '../shared/kb-facts.mjs';
@@ -230,15 +231,15 @@ export function yamlOf(text) {
    by its `type` word, its own fields and those of the schemas it is joined to (`allOf`), with the words of a field that takes
    only words, else null. The DOM's (@webref/idl, dom.idl): the attributes and methods of the interface Node. */
 export function platformFieldsFrom(spec, idl, types) {
-  const schemas = spec.components.schemas, of = (x) => (x.$ref ? schemas[x.$ref.split('/').pop()] : x), sorted = (o) => Object.fromEntries(Object.entries(o).sort(([a], [b]) => (a < b ? -1 : 1)));
+  const schemas = spec.components.schemas, of = (x) => (x.$ref ? schemas[x.$ref.split('/').pop()] : x);
   const wordsOf = (x) => { const t = of(x), all = t.enum || (t.oneOf || t.anyOf || []).flatMap((y) => wordsOf(y) || [null]); return all.length && all.every((w) => typeof w === 'string') ? all : null; };
   // (a schema's own fields stand over those of the ones it names)
   const fieldsOf = (x) => { const t = of(x), all = t.allOf || []; return Object.assign({}, ...[...all.filter((y) => y.$ref), ...all.filter((y) => !y.$ref)].map(fieldsOf), Object.fromEntries(Object.entries(t.properties || {}).map(([k, v]) => [k, wordsOf(v)]))); };
   const rest = {};
-  for (const n of Object.keys(schemas).filter((k) => k.endsWith('Node'))) { const f = fieldsOf(schemas[n]), [type] = f.type || []; if (f.type?.length === 1 && types.includes(type)) rest[type] = sorted(f); }
+  for (const n of Object.keys(schemas).filter((k) => k.endsWith('Node'))) { const f = fieldsOf(schemas[n]), [type] = f.type || []; if (f.type?.length === 1 && types.includes(type)) rest[type] = sortKeys(f); }
   const node = /^interface Node\b[^{]*\{([\s\S]*?)^\};/m.exec(idl)?.[1] || '';
   const members = [...node.replace(/^\s*const .*$/gm, '').matchAll(/^\s*(?:\[[^\]]*\]\s*)?[^;(]*?(\w+)\s*(?:\([^;]*\))?;/gm)].map(([, m]) => m).sort();
-  return { rest: sorted(rest), members };
+  return { rest: sortKeys(rest), members };
 }
 const VENDOR = path.join(HERE, 'vendor');
 /* The file's text, from the published files kept in vendor/. */
