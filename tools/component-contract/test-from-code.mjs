@@ -3,6 +3,7 @@
 import { sourceOf } from './source-of.mjs';
 import assert from 'node:assert/strict';
 import { ok, passed } from './fixtures/drawn-offline.mjs';
+import { pxOf, boxed, saysNothing } from './fixtures/page-stand-ins.mjs';
 import { same as sameJson } from './read-cache.mjs';
 import { sameAsRead } from './rules.mjs';
 import { slotState, flagsTakenBy, flagsInside, wordsDrawn, swapsRead, markGlyph, markColourInside, modesInside, wordNodes, heldBy, heldRead, heldOn, MARK_FIELDS, flowOf, paddingOf, lengthAt, snappedOffset, wordsAsDrawn, runsAsDrawn, designSetsColour, unplacedIn, designTokenFor, boxSelector, tokenTable, writtenAs, styleFor, delta, asFigma, readFrom, offerFor, governedReading, argsAtDefaults, controlsApi, cornerOf, cornersOf, isSlot, slotMark, isSlotMark, looseSelector, wordsOf, zeroTokens, carries, axisValueOf, attrsByArg, placedAxes, asDesignSwaps, asShape, rootSaysWidth, varWidthOn, wholeShadowStyle, joinedNames, boundText, dropOwnGlyph, propSwapped, sameWhen, selectorParts, writtenByHolder, INSTANCE_CSS, designKeyOf, swapKeyOf, stackLikeDesign, textTypeSource, typedText, changedPaths, assistsOf, nameInside, roomTaken, nameBorrowed, colourKept, codeFigma, axisNames, paddingSaid, paddingWritten, paddingRead, childrenMeet, codeKeys, codeName, keyInstances, swapReading, readCleared, inheritedDisabled, lineEdge, lineCap, centreRing, shadowLayers, borderGradient, stateProp, passedSwaps, namedAt, layerNamesOf, alignedOf, swappedMark, markupNames, renamedJoins, foreignAsInstance, figmaNamesOf, standIn, stateModes, joinedValues, joinsOf, joinedPropKeys, propNames, propSwaps, labelGlyphs, declaredKeys, shareOf, unreadParts, unreadWhere, partsReader, sourceParts, opacityRead, squareCorner, ownGlyphColour, boxFillKept, ownColourIds, codeStyled, labelSlots, slotSaid, zeroKin, combosFor, ownImage, undrawnLayer, blurLayers, withBlurs, visibilityOf, visibleAgrees, glyphKnown, dropAround, placedWith, namedBy, windingOf, stretchedLength, unplacedLength, huggedRoom, designHugsOn, insetsStretch, swapLayerOf, ownPaddingRead, saidGlyph, glyphKeywordByDesign, boxPadding, placedLayoutOf, designedNames } from './from-code.mjs';
@@ -34,7 +35,7 @@ import { judge } from '../parity/external.mjs';
     try {
       const tab = await attach(await newPage(browser.endpoint));
       await navigate(tab, 'http://round-trip.test/', { html: '<!doctype html><style>body { margin: 0 } .hero { display: flex; flex-direction: column; width: 400px } video { width: 320px; height: 180px; object-fit: cover; background: #102030 } ul { margin: 0; padding: 0; list-style: none } li + li { margin-top: 8px }</style><div id="stage"><div class="hero"><video><source src="none.mp4"><p>No video here</p></video><ul><li>One</li><li>Two</li></ul><a href="https://example.com/">More</a><a>Here</a></div></div>' });
-      const raw = await walkPage({ call, figmaContract: null, others: {}, partClass: null, partModifiers: null, iconClass: null, marks: [], shownSel: {}, zeroShown: {}, swapSel: {}, ownRoots: {}, named: [], designNames: null, L: { tab, container: '#stage', instancePattern: null, root: '.hero' }, rootAt: '.hero', drawnHere: () => ({}), entryIds: null, modeKeys: [], stateKeyed: null, glyphs: {} });
+      const raw = await walkPage({ call, figmaContract: null, others: {}, partClass: null, partModifiers: null, iconClass: null, marks: [], shownSel: {}, zeroShown: {}, swapSel: {}, ownRoots: {}, named: [], designNames: null, L: { tab, container: '#stage', instancePattern: null, root: '.hero' }, rootAt: '.hero', drawnHere: saysNothing, entryIds: null, modeKeys: [], stateKeyed: null, glyphs: {} });
       const video = (raw || []).find((e) => e.video), list = (raw || []).find((e) => (e.unsaid || []).some((w) => /stand 8px apart/.test(w)));
       ok('a video is walked as a layer of its own, its fit and its box\'s colour with it and none of its fallback words a part; a list says the space its items\' margins make',
         !!video && video.kind === 'container' && JSON.stringify(video.video) === '{"objectFit":"cover","objectPosition":"50% 50%"}' && /16, 32, 48/.test(video.background) && !raw.some((e) => e.parent === video.id) && !!list, JSON.stringify(raw));
@@ -53,7 +54,7 @@ import { judge } from '../parity/external.mjs';
     try {
       const tab = await attach(await newPage(browser.endpoint));
       await navigate(tab, 'http://round-trip.test/', { html: '<!doctype html><style>body { margin: 0 } .bar { position: fixed; inset: auto 0 0 0; z-index: 9; display: flex; cursor: pointer } .bar > * { width: 40px; height: 20px } .up { position: relative; z-index: 3 } .pin { position: fixed; top: 8px } .alone { position: relative; z-index: 4 } .bar > .grow { width: auto; flex: 1 1 200px } .tiles { display: grid; grid-template-columns: 16px 16px; gap: 8px 4px }</style><div id="stage"><div class="bar"><div class="up">A</div><div class="plain"><b class="alone">B</b></div><div class="pin">C</div><div class="grow">D</div><div class="tiles"><i>E</i><i>F</i></div></div></div>' });
-      const walked = () => walkPage({ call, figmaContract: null, others: {}, partClass: null, partModifiers: null, iconClass: null, marks: [], shownSel: {}, zeroShown: {}, swapSel: {}, ownRoots: {}, named: [], designNames: null, L: { tab, container: '#stage', instancePattern: null, root: '.bar' }, rootAt: '.bar', drawnHere: () => ({}), entryIds: null, modeKeys: [], stateKeyed: null, glyphs: {} });
+      const walked = () => walkPage({ call, figmaContract: null, others: {}, partClass: null, partModifiers: null, iconClass: null, marks: [], shownSel: {}, zeroShown: {}, swapSel: {}, ownRoots: {}, named: [], designNames: null, L: { tab, container: '#stage', instancePattern: null, root: '.bar' }, rootAt: '.bar', drawnHere: saysNothing, entryIds: null, modeKeys: [], stateKeyed: null, glyphs: {} });
       const raw = await walked(), again = await walked();
       const root = (raw || []).find((e) => e.parent == null) || {}, by = (w) => (raw || []).find((e) => e.content === w) || {}, says = (e, re) => (e.unsaid || []).some((w) => re.test(w));
       // covers from-code: css-z-index css-cursor
@@ -63,7 +64,7 @@ import { judge } from '../parity/external.mjs';
       ok('one page walked twice gives the same bytes', !!raw && JSON.stringify(again) === JSON.stringify(raw), JSON.stringify([raw, again]));
       // (and its sizes from the sheet, the walk before them each time)
       const sized = async () => { const parts = await walked(), notes = [], shown = await call(tab, () => Object.fromEntries([...document.querySelectorAll('[data-contract-id]')].map((n) => [n.getAttribute('data-contract-id'), [getComputedStyle(n).display, getComputedStyle(n.parentElement).display]])));
-        await readSizes({ authoredWidth, call, L: { tab }, notes, A: { add() {} }, raw: parts, styles: new Map(), readCut: async () => {}, lengthOf: (v) => (/^-?[\d.]+px$/.test(v || '') ? parseFloat(v) : null), mark: new Set(), turnedIds: new Set(), unsized: [], pulledBy: {}, insetBy: {}, shown, insets: {} }); return { parts, notes }; };
+        await readSizes({ authoredWidth, call, L: { tab }, notes, A: { add() {} }, raw: parts, styles: new Map(), readCut: async () => {}, lengthOf: pxOf, mark: new Set(), turnedIds: new Set(), unsized: [], pulledBy: {}, insetBy: {}, shown, insets: {} }); return { parts, notes }; };
       const once = await sized(), twice = await sized(), grid = ((once.parts.find((e) => (e.layout || {}).direction === 'grid') || {}).layout || {}).grid || {}, grown = once.parts.find((e) => e.content === 'D') || {};
       ok('a page with a grid and a part that grows from a basis, walked and sized twice, gives the same bytes: the grid\'s gaps read, the part a fill and its basis said', JSON.stringify(once) === JSON.stringify(twice) && grid.rowGap === 8 && grid.columnGap === 4 && grown.width === 'fill' && once.notes.some((w) => w.startsWith(`${grown.id}: width`) && /`flex-basis: 200px`/.test(w)), JSON.stringify([once, twice]));
       ok('a cursor is the part\'s that sets it, never what it holds', root.cursor === 'pointer' && !raw.some((e) => e !== root && e.cursor), JSON.stringify(raw));
@@ -957,9 +958,9 @@ ok('an emphasis is not a category: values whose own word is the token\'s leaf ke
     keyed === true && Object.keys(r.props).join() === 'type,title,showTitle,state' && r.props.type.code === 'typeOption' && r.props.title.code === 'titleOption'
     && JSON.stringify(r.variants[0].when) === '{"type":"b","showTitle":false}' && r.anatomy.head.content === '{title}' && r.variants[0].set['head.content'] === '{title}', JSON.stringify(r));
   const design = { type: { type: 'enum', values: ['a', 'b'], default: 'a', figma: 'Type' }, showTitle: { type: 'boolean', default: true, figma: 'title' } };
-  const added = [];
-  joinedPropKeys(r, design, { type: 'typeOption', showTitle: { arg: 'showTitle' } }, { add: (k) => added.push(k) });
-  ok('declaredKeys: what the label said leaves joinedPropKeys nothing to take from the design', !added.length, JSON.stringify(added));
+  const added = new Set();
+  joinedPropKeys(r, design, { type: 'typeOption', showTitle: { arg: 'showTitle' } }, added);
+  ok('declaredKeys: what the label said leaves joinedPropKeys nothing to take from the design', !added.size, JSON.stringify([...added]));
   const unsaid = read();
   ok('declaredKeys: a label that says no rename keys nothing, though a name would camel-case to another key', declaredKeys(unsaid, undefined) === false && declaredKeys(unsaid, {}) === false && Object.keys(unsaid.props).join() === 'typeOption,titleOption,showTitle,state');
   const derived = read();
@@ -2166,7 +2167,7 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
       contains: (m) => { for (let q = m; q; q = q.parentElement) if (q === n) return true; return false; }, matches: () => false, closest: () => null, querySelector: () => null, querySelectorAll: () => [], scrollWidth: rect[2], clientWidth: rect[2], scrollHeight: rect[3], clientHeight: rect[3] };
     kids.forEach((c) => { c.parentElement = n; }); return n;
   };
-  const walkAll = (call, tab) => walkPage({ call, figmaContract: null, others: {}, partClass: '^held__(.+)$', partModifiers: null, iconClass: null, marks: [], shownSel: {}, zeroShown: {}, swapSel: {}, ownRoots: {}, named: [], designNames: null, L: { tab, container: '#stage', instancePattern: null, root: '.held' }, rootAt: '.held', drawnHere: () => ({}), entryIds: null, modeKeys: [], stateKeyed: null, glyphs: {} });
+  const walkAll = (call, tab) => walkPage({ call, figmaContract: null, others: {}, partClass: '^held__(.+)$', partModifiers: null, iconClass: null, marks: [], shownSel: {}, zeroShown: {}, swapSel: {}, ownRoots: {}, named: [], designNames: null, L: { tab, container: '#stage', instancePattern: null, root: '.held' }, rootAt: '.held', drawnHere: saysNothing, entryIds: null, modeKeys: [], stateKeyed: null, glyphs: {} });
   const read = async (root) => {
     const stage = el('stage', {}, [0, 0, 400, 400], {}, [root]), had = ['document', 'getComputedStyle', 'CSS', 'Node'].map((k) => [k, Object.getOwnPropertyDescriptor(globalThis, k)]);
     const put = (k, v) => Object.defineProperty(globalThis, k, { value: v, configurable: true, writable: true });
@@ -2544,7 +2545,7 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
         const r = tokenReader(T, () => contracts), compare = [], props = {}, c = Object.assign({ root: { kind: 'container', ...code } }, { drawn: { root: drawn } });
         await compareWithDesign({ judge: X.judge, whyUnread: X.whyUnread, elementIn: X.elementIn, invisibleBorder: X.invisibleBorder, m: { elements: { root: {} } }, layered: new Set(), props, defaults: {}, read: async () => c, base: c, fromCode: { anatomy: {} }, compare,
           structure: [], whens: [{}], side: { map: {} }, figma: { props, anatomy: { root: { kind: 'container', ...design } }, variants: [] },
-          L: { governed: true, mode: 'light', tokens: T, argsOf: () => ({}), tokenHome: r.homeOf, value: (t, from) => (typeof t === 'string' ? r.read(t, 'light', from) ?? t : t) } });
+          L: { governed: true, mode: 'light', tokens: T, argsOf: saysNothing, tokenHome: r.homeOf, value: (t, from) => (typeof t === 'string' ? r.read(t, 'light', from) ?? t : t) } });
         return compare.filter((x) => x.field === 'background').map(({ verdict, why }) => [verdict, why]); };
       const blue = { background: 'rgb(0, 0, 255)' }, lost = await compared({ background: 'edge' }, { background: 'other' }, blue);
       ok('a colour whose token is not read is not compared, with why, never called another colour', lost.length === 1 && lost[0][0] === 'not compared' && /edge, which A and B each hold/.test(lost[0][1]), JSON.stringify(lost));
@@ -6791,8 +6792,7 @@ ok('standIn: a default\'s own characters in another order, never the same; empty
     JSON.stringify(other.unmatched) === '["Tone"]' && other.unoffered.tone.map((x) => x.cause).join() === 'ambiguous' && other.unoffered.showLabel.map((x) => x.cause).join() === 'axis-held', JSON.stringify(other)); }
 // (report 6e4e7509: a clip with nothing past the box draws nothing, so a placed component computing no clip there is no
 // clip stopped; only one drawing something past its box is)
-{ const { drawsPast } = await import('./from-code.mjs');
-  const el = (r, st = {}, kids = []) => ({ st, children: kids, getBoundingClientRect: () => ({ left: r[0], top: r[1], right: r[2], bottom: r[3] }) });
+{ const { drawsPast } = await import('./from-code.mjs'), el = boxed;
   const style = (n) => ({ display: 'block', visibility: 'visible', opacity: '1', overflow: 'visible', ...n.st });
   ok('drawsPast: a box whose insides lie within it draws nothing past it; one with a part past it, at any depth, does',
     !drawsPast(el([0, 0, 24, 24], {}, [el([0, 0, 24, 24], {}, [el([4, 4, 20, 20])])]), style)

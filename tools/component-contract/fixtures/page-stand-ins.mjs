@@ -4,3 +4,5 @@
 export const pxOf = (v) => (/^-?[\d.]+px$/.test(v || '') ? parseFloat(v) : null);
 // an element at a box (`r`: left, top, right, bottom), of a computed style, holding others
 export const boxed = (r, st = {}, kids = []) => ({ r, st, children: kids, getBoundingClientRect: () => ({ left: r[0], top: r[1], right: r[2], bottom: r[3] }) });
+// what the design draws, or a story's args hold, where neither says anything
+export const saysNothing = () => ({});
