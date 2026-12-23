@@ -216,7 +216,7 @@ const { compact, resolve } = require('../snapshot/spec.cjs');
   const inst = { name: 'Icon', type: 'INSTANCE', size: { x: 16, y: 16 }, relativeTransform: T(0, 0), componentId: 'C:9', componentProperties: { 'Glyph#3:4': { type: 'INSTANCE_SWAP', value: 'C:8' }, Size: { type: 'VARIANT', value: '16' } }, componentPropertyReferences: { mainComponent: 'Icon swap#5:6' }, overrides: [{ id: 'x', overriddenFields: ['inheritFillStyleId', 'fills', 'preserveRatio'] }], children: [] };
   const w = restWalk(inst, ctx, 1, null, 0);
   // covers oracle: nested-instance
-  assert.equal(w.instanceOf, 'Icon / Size=16'); assert.equal(w.instanceOfKey, 'kset-icon', 'a variant\'s key is its set\'s');
+  assert.equal(w.instanceOf, 'Icon / Step=16'); assert.equal(w.instanceOfKey, 'kset-icon', 'a variant\'s key is its set\'s');
   // covers oracle: instance-swap variant
   assert.deepEqual(w.props, { Glyph: 'Star', Size: '16' }, 'a swap by its component\'s name');
   // covers oracle: instance-overrides

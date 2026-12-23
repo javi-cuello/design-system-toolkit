@@ -226,23 +226,5 @@
       "literal": "\\w*Error",
       "reason": "JavaScript's own error classes, no feedback value"
     }
-  ],
-  "tools/component-contract/oracle-figma-fixtures.mjs": [
-    {
-      "literal": "name: 'Size=16'",
-      "reason": "a stand-in component's variant name, what Figma would send, read by the oracle's suites alone"
-    }
-  ],
-  "tools/tokens/fixture-snapshot.mjs": [
-    {
-      "literal": "name: 'Size'",
-      "reason": "a stand-in variable's name, what Figma would send, read by the token suites alone"
-    }
-  ],
-  "tools/component-contract/to-figma.mjs": [
-    {
-      "literal": "/^font(?!Size$)/",
-      "reason": "Figma's own text field fontSize, told from the family and weight fields, not the house's size axis"
-    }
   ]
 }

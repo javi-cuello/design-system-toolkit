@@ -424,7 +424,7 @@ ok('a blended shadow is said, never compared as a plain one', ['FRAME', 'TEXT', 
 }
 // a style's bound size and a shadow's bound blur are their own variable's, told by its key or its stated collection, where another library's has its name
 {
-  const c = (v, k, more) => ({ modes: ['Dark'], values: { Dark: { Size: v } }, keys: { Size: k }, ...more }), cols = { Base: c(16, 'kn'), 'Base (remote)': c(20, 'kf', { remote: true }) };
+  const c = (v, k, more) => ({ modes: ['Dark'], values: { Dark: { Step: v } }, keys: { Step: k }, ...more }), cols = { Base: c(16, 'kn'), 'Base (remote)': c(20, 'kf', { remote: true }) };
   const by = (b, plugin = '0.148.2') => { const at = { layers: { $root: '.r' } }, snapshot = { ...SNAPSHOT, _meta: { components: [], plugin }, collections: cols, textStyles: [{ name: 'Body', family: 'Inter', weight: 'Regular', size: 9, lineHeight: 1.5, bound: { fontSize: b } }], effects: [{ name: 'Lift', layers: [{ type: 'DROP_SHADOW', x: 0, y: 1, blur: 9, spread: 0, color: '#000000', bound: { blur: b } }] }] };
     const of = (node, prop) => adapt({ name: 'F', w: 100, h: 50, sizing: 'FIXED/FIXED', ...node }, at, { snapshot, tier: 'Dark', typeTier: 'Dark' })[0].assertions.filter((a) => a.prop === prop).map((a) => (a.kind === 'unresolved' ? `? ${a.from}` : a.expected)).join();
     return [of({ type: 'TEXT', text: 'Hi', textStyle: 'Body' }, 'font-size'), of({ type: 'FRAME', effect: 'Lift' }, 'box-shadow')]; };

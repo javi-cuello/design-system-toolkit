@@ -274,7 +274,7 @@ const COUNT = `import fs from 'node:fs'; const r = process.argv[process.argv.ind
     A4: () => json('tools/component-contract/capabilities.json', (d) => { const id = before.A4.items.find((i) => !i.bad && i.what.endsWith(' css')).what.split(' ')[0], c = d.find((x) => x.id === id); delete c.cssSource; c.source = 'https://developers.figma.com/'; }),
     A5: () => writeFileSync(at('tools/planted-list.mjs'), "const PLANTED = [['border-radius', 1], ['min-width', 2], ['text-align', 3]];\nconsole.log(PLANTED);\n"),
     A6: () => replaceOnce('tools/component-contract/contract-rows.mjs', 'export function propsOf(contract, spec, gaps = []) {\n', "export function propsOf(contract, spec, gaps = []) {\n  if (contract.component === 'Tag' && contract.figma && !contract.figma.id) return [{ id: 'planted' }];\n"),
-    A7: () => json('tools/component-contract/capabilities.json', (d) => { const c = d.find((x) => Array.isArray(x.figma)); Object.assign(c, { figma: 'planted', css: 'planted', relation: 'same' }); }),
+    A7: () => json('tools/component-contract/capabilities.json', (d) => { const c = d.find((x) => !x.figma.some((f) => f.field === 'scaleMode')); Object.assign(c, { css: 'planted', relation: 'same' }); }),
     B1: () => appendFileSync(at(PASS), '\nconsole.log(Date.now());\n'),
     B2: () => appendFileSync(at(PASS), '\nconsole.log(new Date(0).getHours());\n'),
     B3: () => appendFileSync(at(PASS), "\nimport { readdirSync as listed } from 'node:fs'; console.log(listed(new URL('.', import.meta.url)).join());\n"),
@@ -293,7 +293,7 @@ const COUNT = `import fs from 'node:fs'; const r = process.argv[process.argv.ind
     F1: () => contract('button', (d) => { d.props.label.default = ''; }),
     F2: () => sample('settings.json', (d) => { d.elements['Graphic/bubble'] = 'summary'; }),
     F3: () => contract('tag', (d) => { d.props.tone.default = 'huge'; }),
-    F4: () => { const badge = JSON.parse(readFileSync(at(`${SAMPLE}/components/badge/contract.json`), 'utf8')); contract('tag', (d) => { d.props.showDot = badge.props.showDot; d.anatomy.dot = badge.anatomy.dot; d.variants = badge.variants.filter((v) => v.remove); }); },
+    F4: () => contract('badge', (d) => { d.props.state = { type: 'enum', values: ['enabled', 'pressed-down'], figmaValues: ['Enabled', 'Pressed down'], default: 'enabled', role: 'interaction', pointer: [], figma: 'State' }; d.variants.push({ when: { state: 'pressed-down' }, set: { 'root.radius': 'Radius/4' } }); }), // a pointer state no pseudo-class draws
     F5: () => contract('tag', (d) => { d.anatomy.label.color = 'Color/Border/default'; }),
     F6: () => { contract('graphic-bubble', (d) => { d.anatomy.root.width = 'Size/wide'; }); sample('tokens.json', (d) => { d.collections.Dimension.values.Default['Size/wide'] = 400; }); },
     F7: () => contract('tag', (d) => { d.anatomy.label.textAlign = 'left'; }),
@@ -335,6 +335,8 @@ const COUNT = `import fs from 'node:fs'; const r = process.argv[process.argv.ind
   execFileSync('git', ['-C', repo, 'add', '-A']);
   const only = (keep) => real.map((p) => ({ ...p, parts: p.parts.filter((x) => x.id && keep(x.id)) }));
   const first = await counts(repo, { code: CODE, list: only((id) => !ofSample(id)) });
+  // (A7's prose is taken out again first: the sample's readers take each side of a feature as a list)
+  execFileSync('git', ['-C', repo, 'checkout', '-q', 'HEAD', '--', 'tools/component-contract/capabilities.json']);
   for (const id of ids) if (ofSample(id)) PLANTS[id]();
   twice4(['tag-two']);
   execFileSync('git', ['-C', repo, 'add', '-A']);
@@ -346,12 +348,12 @@ const COUNT = `import fs from 'node:fs'; const r = process.argv[process.argv.ind
   const nowhere = ['F10', 'F12'];
   for (const id of nowhere) ok(`${id}: not measurable here, and says so on both sides`, [before, after].every((c) => /^not measurable here: /.test(c[id].why)), JSON.stringify([before[id], after[id]]));
   for (const id of ids.filter((x) => !nowhere.includes(x))) ok(`${id}: one fault planted, one more counted`, after[id].n === before[id].n + more(id),
-    `${before[id].n} → ${after[id].n || after[id].why}`);
+    `${before[id].n} → ${after[id].n ?? after[id].why}`);
 
   // the same list, cheated: what would lower a number by hiding it is said (review of 2026-12-22)
   execFileSync('git', ['-C', repo, 'reset', '-q', '--hard']);
   const OWNED = 'tools/toolkit-check/owned.json', { translators } = JSON.parse(readFileSync(at(TRANSLATORS), 'utf8'));
-  const name = before.C1.items.find((i) => i.text && i.file !== OWNED), debt = translators[0], leaves = translators.find((t) => t !== debt && t.path.endsWith('.mjs'));
+  const name = before.C1.items.find((i) => i.text && i.file !== OWNED), debt = translators[0], leaves = translators.find((t) => t !== debt && /^skills\/.*\.mjs$/.test(t.path)); // (a skill's script: no counter loads it, so what is red is the entry alone)
   writeFileSync(at('tools/planted.mjs'), `export function ${name.id}() {}\n`);
   json(OWNED, (d) => { for (const o of d.owned) o.names = o.names?.filter((x) => x !== name.id); });
   json(TRANSLATORS, (d) => { d.translators = d.translators.filter((t) => t.path !== leaves.path); for (const u of untruths) delete d.translators.find((t) => t.path === debt.path).owed[u]; });

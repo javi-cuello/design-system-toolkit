@@ -149,9 +149,9 @@ const restWords = (yaml) => {
     assert.deepEqual([rows(spec(d({ fontStyle: id }), {}, { type: 'TEXT', bindings: { fontStyle: 'Font/Style' } }), 'bindings'), rows(spec(d({ fontStyle: id }), {}, { type: 'TEXT' }), 'bindings').length, rows(spec(d({ fontStyle: id }), {}, { type: 'TEXT' }, '0.145.0'), 'bindings')], [[], 1, []]); }
   // what REST states of a layer beside its looks is compared, never a row for want of reading it: its id, the component each
   // swap holds and whether the instance is exposed; the collection of a bound name, which it cannot state, is said by name
-  { const at = { ...bare, components: { 'C:1': { key: 'k1', name: 'Size=16', componentSetId: 'S:1' }, 'C:2': { key: 'k2', name: 'Dot' } }, componentSets: { 'S:1': { key: 's1', name: 'Icon' } } };
+  { const at = { ...bare, components: { 'C:1': { key: 'k1', name: 'Step=16', componentSetId: 'S:1' }, 'C:2': { key: 'k2', name: 'Dot' } }, componentSets: { 'S:1': { key: 's1', name: 'Icon' } } };
     const d = (o) => doc([{ ...kid('Bar'), id: '4:2', type: 'INSTANCE', componentId: 'C:2', componentProperties: { 'Icon#1:0': { type: 'INSTANCE_SWAP', value: 'C:1' }, 'Dot#1:1': { type: 'INSTANCE_SWAP', value: 'C:2' }, 'Far#1:2': { type: 'INSTANCE_SWAP', value: '9:9' } }, ...o }]);
-    const S1 = { Icon: { id: 'C:1', key: 'k1', setKey: 's1', variant: 'Size=16' }, Dot: { id: 'C:2', key: 'k2' }, Far: { id: '9:9', key: 'kf' } }, K1 = { Icon: 's1', Dot: 'k2', Far: 'kf' };
+    const S1 = { Icon: { id: 'C:1', key: 'k1', setKey: 's1', variant: 'Step=16' }, Dot: { id: 'C:2', key: 'k2' }, Far: { id: '9:9', key: 'kf' } }, K1 = { Icon: 's1', Dot: 'k2', Far: 'kf' };
     const sp = (r, on, walk) => compareSpec('box', r, stored([{ name: 'Bar', type: 'INSTANCE', ...on }], {}), { ...at, walk }), co = (r, says, walk) => compareContract('box', r, { component: 'Box', props: {}, variants: [], anatomy: { root: { kind: 'container' }, bar: { kind: 'instance', component: 'Dot', key: 'k2', parent: 'root', ...says } } }, { ...at, walk });
     const count = (x, k) => rows(x, k).length;
     assert.deepEqual([count(sp(d(), { id: '4:2' }), 'id'), count(sp(d(), { id: '4:9' }), 'id'), count(sp(d(), {}, '0.146.0'), 'id') > 0, count(sp(d(), {}, '0.134.0'), 'id')], [0, 1, true, 0], 'a layer\'s id');

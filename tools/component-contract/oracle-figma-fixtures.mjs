@@ -67,5 +67,5 @@ export function compareContract(name, raw, contract, cx, ...rest) {
   const layerParts = (c) => (c === contract ? partsIn(c, tops, () => doc.componentPropertyDefinitions, (_, id) => id) : partsIn(c, instances, (r) => r.componentProperties, inside));
   return judged(name, doc, contract, { ...cx, layerParts }, ...rest);
 }
-export const ctx = { styles: { 'S:1': { name: 'Body/md' }, 'S:2': { name: 'Brand/fill' } }, components: { 'C:9': { key: 'k-icon', name: 'Size=16', componentSetId: 'CS:9' }, 'C:8': { key: 'k-swap', name: 'Star' } }, componentSets: { 'CS:9': { key: 'kset-icon', name: 'Icon' }, 'SET:1': { key: 'kset', name: 'Chip', description: 'A chip.' } } };
+export const ctx = { styles: { 'S:1': { name: 'Body/md' }, 'S:2': { name: 'Brand/fill' } }, components: { 'C:9': { key: 'k-icon', name: 'Step=16', componentSetId: 'CS:9' }, 'C:8': { key: 'k-swap', name: 'Star' } }, componentSets: { 'CS:9': { key: 'kset-icon', name: 'Icon' }, 'SET:1': { key: 'kset', name: 'Chip', description: 'A chip.' } } };
 export const T = (x, y) => [[1, 0, x], [0, 1, y]];

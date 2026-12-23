@@ -1,5 +1,6 @@
 {
-"source": "plugins/design-system-snapshot/code.js at each release: the keys it began to write there; read by derive.cjs, held to the walk's code by test-contract.mjs",
+"source": "plugins/design-system-snapshot/code.js at each release: the keys it began to write there; read by derive.cjs, each held to the walk's own code",
+"heldBy": "tools/component-contract/test-contract-facts.mjs \"a key the walk gains is a fact derive says unread in an older snapshot, under the release that records it\"",
 "facts": {
 "0.150.0": ["unread"],
 "0.148.0": ["variationSettings"],

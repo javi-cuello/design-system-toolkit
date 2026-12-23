@@ -3295,7 +3295,7 @@ else {
   try {
     const repo = path.join(root, 'sample'), home = path.join(repo, 'figma-design-system');
     fs.mkdirSync(path.join(home, 'snapshot', 'components'), { recursive: true });
-    fs.writeFileSync(path.join(repo, 'snapshot.config.json'), JSON.stringify({ toolkit: '~/Projects/toolkit', project: 'sample', framework: 'react', paths: { components: 'figma-design-system/snapshot/components', index: 'index.json' }, styles: { naming: { kind: 'class', prefix: 'ds-', part: '__' } } }));
+    fs.writeFileSync(path.join(repo, 'snapshot.config.json'), JSON.stringify({ toolkit: '~', project: 'sample', framework: 'react', paths: { components: 'figma-design-system/snapshot/components', index: 'index.json' }, styles: { naming: { kind: 'class', prefix: 'ds-', part: '__' } } }));
     fs.writeFileSync(path.join(repo, 'index.json'), JSON.stringify({ components: {} }));
     fs.writeFileSync(path.join(home, 'design-system-context.md'), `# Sample\n\n\`\`\`json audit-settings\n${JSON.stringify({ libraries: { LIB1: { name: 'Sample', variants: { pseudoClasses: { Hover: ':hoverr', Press: 'active' } } } } })}\n\`\`\`\n\n\`\`\`json snapshot-routing\n${JSON.stringify({ repo, files: { library: [{ key: 'LIB1', roles: ['tokens', 'components'] }] } })}\n\`\`\`\n`);
     const r = spawnSync(process.execPath, [fileURLToPath(new URL('./to-markup.mjs', import.meta.url)), '--project', 'sample'], { encoding: 'utf8', env: { ...process.env, TOOLKIT_PROJECTS_ROOT: root } });

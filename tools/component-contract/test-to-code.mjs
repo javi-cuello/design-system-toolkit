@@ -4013,7 +4013,7 @@ ok('a placed component stretched by its insets takes no size from its main', dec
     const repo = path.join(root, 'sample'), home = path.join(repo, 'figma-design-system'), store = path.join(home, 'snapshot');
     fs.mkdirSync(path.join(store, 'components', 'act'), { recursive: true });
     fs.mkdirSync(path.join(repo, 'styles'));
-    fs.writeFileSync(path.join(repo, 'snapshot.config.json'), JSON.stringify({ toolkit: '~/Projects/toolkit', project: 'sample', paths: { components: 'figma-design-system/snapshot/components', index: 'index.json', componentStyles: 'styles' }, styles: { naming: { kind: 'class', prefix: 'ds-', part: '__' } } }));
+    fs.writeFileSync(path.join(repo, 'snapshot.config.json'), JSON.stringify({ toolkit: '~', project: 'sample', paths: { components: 'figma-design-system/snapshot/components', index: 'index.json', componentStyles: 'styles' }, styles: { naming: { kind: 'class', prefix: 'ds-', part: '__' } } }));
     fs.writeFileSync(path.join(repo, 'index.json'), JSON.stringify({ components: { act: { name: 'Act', file: 'LIB1' } } }));
     fs.writeFileSync(path.join(store, 'components', 'act', 'contract.json'), JSON.stringify({ contract: 1, component: 'Act', props: { state: { type: 'enum', values: ['enabled', 'active'], figmaValues: ['Enabled', 'Active'], default: 'enabled', role: 'interaction', pointer: [], figma: 'State' } }, anatomy: { root: { kind: 'container', order: 0, opacity: 1, layout: { direction: 'row', gap: 4 } } }, variants: [{ when: { state: 'active' }, set: { 'root.opacity': 0.5 } }] }));
     const sheet = path.join(repo, 'styles', 'act.css');

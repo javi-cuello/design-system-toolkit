@@ -197,6 +197,7 @@ const { derive, expand, ownStyling, ownInsides } = require('./derive.cjs');
     // (keys inside a fact listed, or of no layer: a reaction's, a text part's, a hidden fill's, what a source or a destination names, a walk's own locals)
     const INSIDE = new Set(['trigger', 'actions', 'list', 'ids', 'at', 'paint', 'component', 'variant', 'layer']);
     const code = fs.readFileSync(new URL('../../plugins/design-system-snapshot/code.js', import.meta.url), 'utf8'), { FACTS } = require('./derive.cjs');
+    // (walk-releases.json: its keys against those the walk's code writes, each way, and none dated past the release that holds it)
     const drift = (src) => { const { keys, nested } = walkKeys(src), wrote = new Set([...keys, ...nested]), at = /^const VERSION = '([\d.]+)'/m.exec(src)[1], since = Object.entries(FACTS || {}).flatMap(([r, l]) => l.map((k) => [k.split(' ')[0], r]));
       return [...[...wrote].filter((k) => !KEPT.has(k) && !INSIDE.has(k) && !since.some(([x]) => x === k)).map((k) => `${k} is not in FACTS`),
         ...since.filter(([k, r]) => !KEPT.has(k) && wrote.has(k) === versionLess(at, r)).map(([k, r]) => `${k} is not the walk's from ${r}`)]; };

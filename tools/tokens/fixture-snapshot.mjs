@@ -3,7 +3,7 @@
 // it, an inner shadow and a gradient. No project data.
 // A variable as the snapshot's walk states one in a composed colour (code.js composedOf), and one a style's size is bound to.
 export const colourPart = (variable, collection) => ({ variable, ...(collection && { collection }) });
-export const boundSize = (collection, key) => ({ collection, name: 'Size', ...(key && { key }) });
+export const boundSize = (collection, key) => ({ collection, name: 'Step', ...(key && { key }) });
 export const snapshot = () => ({
   _meta: { file: 'UI library', fileId: 'x' },
   collections: {

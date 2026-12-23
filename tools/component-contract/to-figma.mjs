@@ -5585,8 +5585,8 @@ const DATA_NS = ${DQ}; const smoothingEffect = ${req('../snapshot/spec.cjs').smo
     // value written on a bound field unbinds it, figma-fact:bound-radius-reads-its-variable. The refusal is said where the binding is written)
     const idsAt = (x, f) => [].concat((x.boundVariables || {})[f] || []).map((v) => v.id).filter(Boolean), held = new Set();
     for (const f of Object.keys(from.boundVariables || {})) if (idsAt(to, f).length && !same(idsAt(from, f), idsAt(to, f)) && !['fills', 'strokes', 'effects', 'componentProperties'].includes(f)) for (const id of idsAt(from, f)) await given('variable', id).catch(() => held.add(f));
-    // (a font's name is given up with any field of its face held, its size apart)
-    const kept = (f) => held.has(f) || (f === 'fontName' && [...held].some((x) => /^font(?!Size$)/.test(x)));
+    // (a font's name is given up with any field of its face held, its size apart: https://developers.figma.com/docs/plugins/api/VariableBindableTextField/)
+    const kept = (f) => held.has(f) || (f === 'fontName' && ['fontFamily', 'fontStyle', 'fontWeight'].some((x) => held.has(x)));
     // (a text's fonts all loaded above, before anything changed: its style before its words)
     if (from.type === 'TEXT') {
       n += await restyle(from, to, 'textStyleId', (id) => to.setTextStyleIdAsync(id));

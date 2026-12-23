@@ -718,8 +718,8 @@ test('a plain name an older snapshot gives a local collection is not proven loca
 });
 
 test('a style\'s binding is its own variable\'s, by its key, else its stated collection; one not told apart is a named gap, never another of its name', () => {
-  const c = (v, k, more) => ({ modes: ['V'], values: { V: v }, types: { Size: 'FLOAT' }, ...(k && { keys: { Size: k } }), ...more });
-  const near = c({ Size: 16 }, 'kn'), far = c({ Size: 20 }, 'kf', { remote: true }), empty = c({ Other: 1 }, null, { remote: true });
+  const c = (v, k, more) => ({ modes: ['V'], values: { V: v }, types: { Step: 'FLOAT' }, ...(k && { keys: { Step: k } }), ...more });
+  const near = c({ Step: 16 }, 'kn'), far = c({ Step: 20 }, 'kf', { remote: true }), empty = c({ Other: 1 }, null, { remote: true });
   const made = (b, cols, plugin = '0.148.2') => { const r = toDtcgSnapshot({ _meta: { plugin }, collections: cols, textStyles: [{ name: 'Body', family: 'Inter', weight: 'Regular', size: 20, lineHeight: 1.5, bound: { fontSize: b } }], effects: [{ name: 'Lift', layers: [{ type: 'DROP_SHADOW', x: 0, y: 1, blur: 20, spread: 0, color: '#000000', bound: { blur: b } }] }] });
     const to = (x) => (x ? x.collection : null); return [to(r.textStyles[0].bound.fontSize), to(((r.effects || r.effectStyles)[0].effects[0].bound || {}).radius), r.unstated.gaps.filter((g) => g.kind === 'binding').map((g) => g.at)]; };
   const two = { Base: near, 'Base (remote)': far }, said = ['Body fontSize', 'Lift blur'];

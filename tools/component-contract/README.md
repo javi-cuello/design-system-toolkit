@@ -133,9 +133,10 @@ It reads a project's stored specs and, for the code commands, its rendered code,
 | `stored-state.mjs` | rows Figma will not draw again |
 | `mutate.mjs` | proves each leg's compare catches known changes (`eval.mjs --mutate`) |
 | `eval.mjs` | runs the whole round trip and scores it |
-| `draw-target.mjs` | refuses components drawn anywhere but the project's scratch file, and any branch or unreadable file |
+| `draw-target.mjs` | refuses a draw anywhere but the project's scratch file, and any branch or unreadable file |
 | `integrate-read.mjs` | refuses a branch that raises a component's count |
 | `oracle-figma.mjs` | holds the stored spec and the contract to Figma's REST API, field by field |
+| `oracle-figma-fixtures.mjs` | its suites' shared layers |
 | `oracle-dom.mjs` | holds the rendered code to the contract with a reader of its own |
 | `official.mjs` | decides which contract is the official one |
 | `contract-rows.mjs` | a component's properties table, from its contract |

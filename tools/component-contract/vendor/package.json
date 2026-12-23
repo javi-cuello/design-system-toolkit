@@ -1,0 +1,9 @@
+{
+  "name": "component-contract-vendor",
+  "private": true,
+  "description": "Never installed: names the version of each package vendored beside it, so Dependabot and coverage.mjs can read it. mdn-data/css and webref-idl/dom.idl are those packages' own files at these versions; css-properties.json, css-values.json and platform-fields.json are made from them (node tools/component-contract/coverage.mjs --css-from, --fields-from).",
+  "devDependencies": {
+    "@webref/idl": "3.88.3",
+    "mdn-data": "2.27.1"
+  }
+}
