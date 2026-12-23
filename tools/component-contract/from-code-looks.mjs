@@ -899,7 +899,8 @@ export function mixedPaint(css, read, table, names = {}) {
   return row ? { type: 'SOLID', color: row[0], opacity: m.opacity } : null;
 }
 /* A text's fields (typedText's, no style picked) with the tokens its type was written with (`vars`: each property's
-   custom properties, authoredVars): `typography` an object of its four fields where one is bound, else the string it was;
+   custom properties, authoredVars): `typography` an object of its four fields where one is bound, else the string it was (a bound
+   family or line height `{ token }`, as derive writes it: a bare string there is a family's own name or a stated line);
    letter spacing and indent beside it. `unsaid`: a binding the contract has no place for. Tested by test-from-code.mjs. */
 export const TYPE_VARS = ['font-family', 'font-weight', 'font-size', 'line-height', 'font-style', 'letter-spacing', 'text-indent'];
 export function typeBound(t, fields, vars, table, names = {}) {
@@ -908,7 +909,7 @@ export function typeBound(t, fields, vars, table, names = {}) {
   const bound = { fontFamily: by('family', 'font-family', t.family), fontWeight: by('number', 'font-weight', weight), fontSize: by('number', 'font-size', t.size), lineHeight: by('number', 'line-height', t.lineHeight) };
   const said = Object.values(bound).filter(Boolean);
   if (said.length && t.italic) unsaid.push(`type bound to ${said.join(', ')} on an italic text: the contract's type fields have no word for italic, so its values are read`);
-  else if (said.length) out.typography = { fontFamily: bound.fontFamily || firstFamily(t.family), fontWeight: bound.fontWeight || weight, fontSize: bound.fontSize || t.size, lineHeight: bound.lineHeight || t.lineHeight };
+  else if (said.length) out.typography = { fontFamily: bound.fontFamily ? { token: bound.fontFamily } : firstFamily(t.family), fontWeight: bound.fontWeight || weight, fontSize: bound.fontSize || t.size, lineHeight: bound.lineHeight ? { token: bound.lineHeight } : t.lineHeight };
   const style = (vars['font-style'] || []).find((v) => table.some((r) => isRow(v, r, names)));
   if (style) unsaid.push(`\`font-style: var(${style})\`: a font style's token names a face in Figma and a slant in CSS, so it is not read`);
   const ls = by('number', 'letter-spacing', parseFloat((t.own || {})['letter-spacing'])), indent = by('number', 'text-indent', out.paragraphIndent);

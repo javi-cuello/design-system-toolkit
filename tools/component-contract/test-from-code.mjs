@@ -241,12 +241,12 @@ const ok = (name, cond, detail) => { n++; if (!cond && detail !== undefined) con
     // covers from-code: var-string
     ok('a family written var() reads back as its string token, the rest of the type beside it as values; one of another family, or written raw, stays the string',
       JSON.stringify([read({}, { 'font-family': ['--family-body'] }).fields.typography, read({ fontFamily: 'Georgia' }, { 'font-family': ['--family-body'] }).fields.typography, read({}, {}).fields.typography])
-        === JSON.stringify([{ fontFamily: 'Family/Body', fontWeight: 400, fontSize: 16, lineHeight: 24 }, 'literal 16/24 regular Georgia', plain]));
+        === JSON.stringify([{ fontFamily: { token: 'Family/Body' }, fontWeight: 400, fontSize: 16, lineHeight: 24 }, 'literal 16/24 regular Georgia', plain]));
     const all = read({ letterSpacing: '0.5px', textIndent: '20px' }, { 'font-size': ['--size-300'], 'line-height': ['--leading-300'], 'font-weight': ['--weight-strong'], 'letter-spacing': ['--tracking-wide'], 'text-indent': ['--indent-one'] });
     const slant = read({ fontStyle: 'italic' }, { 'font-size': ['--size-300'] }), face = read({}, { 'font-style': ['--family-body'] });
     // covers from-code: bound-text-fields
     ok('each text field written var() keeps its token: size, line height, weight, letter spacing, indent; a style word\'s token, and tokens beside an italic the fields cannot hold, are said',
-      JSON.stringify([all.fields, all.unsaid]) === JSON.stringify([{ typography: { fontFamily: 'Inter', fontWeight: 'Weight/Strong', fontSize: 'Size/300', lineHeight: 'Leading/300' }, letterSpacing: 'Tracking/Wide', paragraphIndent: 'Indent/One' }, []])
+      JSON.stringify([all.fields, all.unsaid]) === JSON.stringify([{ typography: { fontFamily: 'Inter', fontWeight: 'Weight/Strong', fontSize: 'Size/300', lineHeight: { token: 'Leading/300' } }, letterSpacing: 'Tracking/Wide', paragraphIndent: 'Indent/One' }, []])
       && slant.fields.typography === 'literal 16/24 regular italic Inter' && slant.unsaid.length === 1 && /Size\/300/.test(slant.unsaid[0])
       && face.fields.typography === plain && face.unsaid.length === 1 && /font-style/.test(face.unsaid[0]), JSON.stringify([all, slant, face]));
     // (two collections holding one name, written per collection: each token read says which, as every other field's does)
@@ -4099,7 +4099,7 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
   const src = sourceOf('from-code.mjs');
   ok('a placed component computing square corners its component rounds reads as squared off, 0; nothing else does, and the mark is gone',
     a.c.radius === 0 && a.p.radius === undefined && a.d.radius === 4 && !Object.values(a).some((x) => 'squared' in x)
-    && src.includes("if (ie.radius === undefined && !pb.unread && getComputedStyle(bx).display !== 'contents') ie.squared = true;"));
+    && src.includes("if (ie.radius === undefined && !ie.radiusUnread && !pb.unread && getComputedStyle(bx).display !== 'contents') ie.squared = true;"));
   // (a project's own sheet may square a root the design rounds: no override by the placement, so only the self leg's page)
   ok('…on the toolkit\'s own page only: a project\'s reading takes no squared corner as an override', project.c.radius === undefined && !('squared' in project.c));
 }
