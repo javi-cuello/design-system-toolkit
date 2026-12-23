@@ -1,14 +1,14 @@
 /* What from-code.mjs makes of a reading: its paint as tokens, held to the design, and the design's names taken.
    Reached through from-code.mjs only. */
 import { createRequire } from 'node:module';
-import { shadowOrder } from '../parity/values.mjs';
+import { shadowOrder, splitTop } from '../parity/values.mjs';
 import { swapsOf } from './layers.mjs';
 import { swapKeysOf } from './to-markup.mjs';
 import { shareOf, autoResizeOf, UNCLIPPED, angularRingRead, fillsFromCss, pathsOfBox, maskOfBox, blendFromCss, unroundPaths, namedStyles, lengthPx, CLEARED, noPaintEither, oneParagraph, PARAGRAPH_SPACING, sameAsRead } from './rules.mjs';
 import { textStyleFields } from '../tokens/build-tokens.mjs';
 import { cssName } from '../tokens/names.mjs';
 import { atProps, glyphKeywordByDesign, keywordFill, iconColour, setsColour, markInherits, insidePlaced, ringRadius, variantDefaults, expand } from './from-code-boxes.mjs';
-import { nameBorrowed, sayUntold, borderGradient, strokeProps, lineEdge, keepsRing, outlineIsOwn, writtenAs, shadeIn, shadowLayers, shadowsWithPlaces, ringStrokes, blurLayers, filterRead, isolatedBlend, textParts, withBlurs, booleansOf, visibilityOf, visibleAgrees, codeStyled, heldOn } from './from-code-looks.mjs';
+import { nameBorrowed, sayUntold, borderGradient, strokeProps, lineEdge, keepsRing, outlineIsOwn, writtenAs, shadeIn, shadowLayers, shadowsWithPlaces, ringStrokes, blurLayers, filterRead, isolatedBlend, textParts, withBlurs, booleansOf, visibilityOf, visibleAgrees, codeStyled, heldOn, shadowLengths, typeBound, TYPE_VARS } from './from-code-looks.mjs';
 import { INSTANCE_CSS, outlineIsRing, boxFillKept, boundText, placedEcho, declaredKeys, labelSlots, slotSaid, labelGlyphs, ownColourIds, ownGlyphColour, markColourInside, modesInside, propNames, joinedNames } from './from-code-props.mjs';
 import { ownPaddingRead, paddingRead, markOwn, selectorParts, iconHere, markOwnOnly, squareCorner, opacityRead, windingOf, placedOver, boxPadding, joinedPropKeys, booleansAsEnumValues, swapReading, designKeyOf, designSetsColour, dropAround, swapKeyOf, dropOwnGlyph, propSwapped, swappedMark, sameWhen, axisNames } from './from-code-parts.mjs';
 import { instanceWrites, anyWrites, ownImage, drawnShape, asShape, placedHere, paddingCss, wholeShadowStyle, figmaNamesOf, wrapGlyph, withsOf, isToken, zeroTokens, zeroKin, undrawnLayer, stackLikeDesign, stackPaths, seeThroughIn } from './from-code-figma.mjs';
@@ -21,7 +21,7 @@ export async function readPaint({
   authoredCurrentColor, authoredPaintKeyword, cssShadows, shadowKey, call, official, settings, figmaContract,
   table, props, joinedProps, mainOf, C, L, notes, ties, A, declared, layered, ownIcon, boxKept, boxGone,
   inherited, args, focused, drawnHere, raw, styles, styledAt, ruledAt, flowAt, viaVar, boxMark, svgWrap, mark,
-  pulledBy, insetBy, shown, placedProps, anatomy, drawn, ring, heldAt, tok, partsRead }) {
+  pulledBy, insetBy, shown, placedProps, anatomy, drawn, ring, heldAt, tok, tokenNames, partsRead }) {
       for (const e of raw) {
         const { id, under: u, nameBorrowed: borrowed, nameMapped, unspoken, ellipse, wordsOf: wordsSaid, ...x } = e;
         // (the page says a name differs; a name unsaid and the one its id spells back are one: nameBorrowed)
@@ -338,7 +338,10 @@ export async function readPaint({
               for (const l of more.strokes) under.push(await tok('stroke', l.color, `${id}.border`, [`box-shadow:layer${l.at}of${where.of}`]));
               if (under.length) { x.border.color = [...under, x.border.color]; layers = more.rest; }
             }
-            if (!hit && !layers.length) delete x.shadow; else x.shadow = hit ? hit.name : await shadowLayers(layers, (c, l) => tok('background', c, `${id}.shadow`, l.at == null ? [] : [`box-shadow:layer${l.at}of${where.of}`]));
+            // (its lengths' tokens, from the layer's own text where the value written lists the layers computed)
+            const lines = hit || !where ? [] : splitTop(await authoredValue(L.tab, at, 'box-shadow', styles) || '');
+            const lengthsOf = (l) => (l.at != null && lines.length === where.of ? shadowLengths(lines[l.at], l, table, tokenNames) : {});
+            if (!hit && !layers.length) delete x.shadow; else x.shadow = hit ? hit.name : await shadowLayers(layers, (c, l) => tok('background', c, `${id}.shadow`, l.at == null ? [] : [`box-shadow:layer${l.at}of${where.of}`]), lengthsOf);
             // a ring all round inside the effect style the code names (an elevation that draws its own stroke) is the
             // style's, not a border, where the code writes no ring of its own beside it: no inset layer of its own, and no
             // other custom property that could hold one
@@ -393,7 +396,10 @@ export async function readPaint({
           const raw = self && lengthPx(await authoredWidth(L.tab, sel, 'font-size', { raw: true, cache: styles }), C.remPx) != null;
           const { pick, fields } = codeStyled(x.type, namedHere, L.tokens.textStyles || [], { raw, designed: (drawnHere()[id] || {}).typography || null });
           if (pick.tie) ties.push({ at: `${id}.typography`, token: pick.token, tie: pick.tie });
-          Object.assign(x, fields); delete x.type;
+          // (no style: each field the code wrote var() keeps its token)
+          const kept = pick.token ? { fields, unsaid: [] } : typeBound(x.type, fields, Object.fromEntries(await Promise.all(TYPE_VARS.map(async (p) => [p, await authoredVars(L.tab, sel, p, styles)]))), table, tokenNames);
+          for (const w of kept.unsaid) if (!notes.includes(`${id}: ${w}`)) notes.push(`${id}: ${w}`);
+          Object.assign(x, kept.fields); delete x.type;
         }
         // (two props holding the same words, a value's and a suffix's "Label": the one the design has set this layer first)
         // (inside a placed instance, words a code prop no design prop joins passes down are the words drawn: placedEcho)

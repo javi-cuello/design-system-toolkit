@@ -229,6 +229,34 @@ const ok = (name, cond, detail) => { n++; if (!cond && detail !== undefined) con
     // covers from-code: shadow-on-vector css-filter-misc auto-layout-frame layout-none main-align-space-evenly main-align-space-around wrap negative-gap text-autoresize-truncate max-lines radius-uniform decoration-strikethrough fill-opacity fill-visible color-space blend-pass-through blend-plus-lighter blend-plus-darker css-elliptical-radius css-relative-units css-intrinsic-keywords css-direction-reverse fill-image-tile decoration-style decoration-offset decoration-thickness decoration-color css-decoration-double-dashed paragraph-indent wrap-balance wrap-pretty opentype css-font-variation leading-trim css-fluid-type css-overflow-scroll mask instance-scale css-cursor css-transition css-pseudo-elements css-sticky css-anchor css-border-style css-per-side-color css-corner-shape-other fill-blend align-content grid-auto-tracks grid-auto-flow css-grid-areas aspect-ratio fill-angular css-repeating-gradient fill-image-crop fill-pattern
     ok(`${id}: ${caps.get(id).css} reads as the contract says ${caps.get(id).figma}`, got === JSON.stringify(want) && again === got, `${got}, not ${JSON.stringify(want)}`);
   }
+  // a value written var(--x) reads back as the token the token file declares under that CSS name, its own or the one its codeSyntax gives
+  { const L = await import('./from-code-looks.mjs');
+    const T = L.tokenTable({ collections: { Type: { modes: ['Base'], values: { Base: { 'Family/Body': 'Inter', 'Size/300': 16, 'Leading/300': 24, 'Weight/Strong': 400, 'Tracking/Wide': 0.5, 'Indent/One': 20 } } },
+      Depth: { modes: ['Base'], values: { Base: { 'Offset/Low': 2, 'Blur/Low': 8, 'Ink/Shade': '#000000', 'Space/Card': 8 } }, codeSyntax: { 'Space/Card': { WEB: 'var(--card-gap)' }, 'Offset/Low': { ANDROID: 'offsetLow' } } } } }, 'Base');
+    // covers from-code: var-code-syntax
+    ok('a token is named by the property its codeSyntax gives for the web, one with none by its own, and never by another platform\'s or at another value',
+      JSON.stringify([L.namedBy('space', 8, T, ['--card-gap']), L.namedBy('space', 8, T, ['--space-card']), L.namedBy('space', 9, T, ['--card-gap']), L.namedBy('space', 2, T, ['offsetLow'])]) === JSON.stringify(['Space/Card', 'Space/Card', null, null]), JSON.stringify(T.at(-1)));
+    const read = (o, vars) => { const t = textTypeOf(...typed(o)), f = typedText(t).fields; return L.typeBound ? L.typeBound(t, f, vars, T) : { fields: f, unsaid: [] }; };
+    const plain = 'literal 16/24 regular Inter';
+    // covers from-code: var-string
+    ok('a family written var() reads back as its string token, the rest of the type beside it as values; one of another family, or written raw, stays the string',
+      JSON.stringify([read({}, { 'font-family': ['--family-body'] }).fields.typography, read({ fontFamily: 'Georgia' }, { 'font-family': ['--family-body'] }).fields.typography, read({}, {}).fields.typography])
+        === JSON.stringify([{ fontFamily: 'Family/Body', fontWeight: 400, fontSize: 16, lineHeight: 24 }, 'literal 16/24 regular Georgia', plain]));
+    const all = read({ letterSpacing: '0.5px', textIndent: '20px' }, { 'font-size': ['--size-300'], 'line-height': ['--leading-300'], 'font-weight': ['--weight-strong'], 'letter-spacing': ['--tracking-wide'], 'text-indent': ['--indent-one'] });
+    const slant = read({ fontStyle: 'italic' }, { 'font-size': ['--size-300'] }), face = read({}, { 'font-style': ['--family-body'] });
+    // covers from-code: bound-text-fields
+    ok('each text field written var() keeps its token: size, line height, weight, letter spacing, indent; a style word\'s token, and tokens beside an italic the fields cannot hold, are said',
+      JSON.stringify([all.fields, all.unsaid]) === JSON.stringify([{ typography: { fontFamily: 'Inter', fontWeight: 'Weight/Strong', fontSize: 'Size/300', lineHeight: 'Leading/300' }, letterSpacing: 'Tracking/Wide', paragraphIndent: 'Indent/One' }, []])
+      && slant.fields.typography === 'literal 16/24 regular italic Inter' && slant.unsaid.length === 1 && /Size\/300/.test(slant.unsaid[0])
+      && face.fields.typography === plain && face.unsaid.length === 1 && /font-style/.test(face.unsaid[0]), JSON.stringify([all, slant, face]));
+    const at = { x: 0, y: 2, blur: 8, spread: 0 }, lengths = (css) => (L.shadowLengths ? L.shadowLengths(css, at, T) : {});
+    const drawn = (names) => L.shadowLayers([{ ...at, color: '#000000' }], () => 'Ink/Shade', () => names);
+    // covers from-code: bound-effect
+    ok('a shadow\'s length written var() keeps its token at its own place, wherever its colour is written; raw ones stay numbers, and a var no token file knows names none of that layer\'s',
+      JSON.stringify([lengths('0 var(--offset-low) var(--blur-low) var(--ink-shade)'), lengths('inset var(--ink-shade) 0 var(--offset-low) 8px'), lengths('0 2px 8px #000'), lengths('var(--whose) 0 var(--offset-low) 8px')])
+        === JSON.stringify([{ y: 'Offset/Low', blur: 'Blur/Low' }, { y: 'Offset/Low' }, {}, {}])
+      && JSON.stringify((await drawn({ y: 'Offset/Low' })).layers) === JSON.stringify([{ type: 'DROP_SHADOW', x: 0, y: 'Offset/Low', blur: 8, spread: 0, color: 'Ink/Shade' }])
+      && JSON.stringify((await drawn({})).layers) === JSON.stringify((await L.shadowLayers([{ ...at, color: '#000000' }], () => 'Ink/Shade')).layers)); }
   if (process.argv.includes('--capabilities')) { console.log(`${n}/${n} passed`); process.exit(0); }
 }
 

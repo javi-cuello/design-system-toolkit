@@ -517,28 +517,42 @@
    ]
   },
   {
+   "date": "2026-12-23",
+   "reason": "code states no paint style: to-code writes the colour's token and nothing that names the style (css.mjs fillStyle), so none is read, and none is inferred from an equal colour",
+   "cells": [
+    "from-code:fill-style",
+    "from-code:stroke-style"
+   ]
+  },
+  {
+   "date": "2026-12-23",
+   "reason": "a token's type is a fact of the token file, and no field of a part holds it: a transition is said as having no field",
+   "cells": [
+    "from-code:var-easing-timing",
+    "from-code:css-property-registered"
+   ]
+  },
+  {
+   "date": "2026-12-23",
+   "reason": "to-code writes a paint's opacity as color-mix() too, so a mix the code wrote and an opacity look the same in the sheet: which it was needs a reading in Chrome of both",
+   "cells": [
+    "from-code:css-color-mix"
+   ]
+  },
+  {
    "date": "2026-12-04",
    "reason": "no test asserts on from-code's result for it yet: stage S3's battery to cover, one case each",
    "cells": [
     "from-code:grid-gap",
     "from-code:strokes-in-layout",
     "from-code:max-width",
-    "from-code:fill-style",
-    "from-code:css-color-mix",
-    "from-code:stroke-style",
     "from-code:shadow-on-text",
     "from-code:align-left-center-right",
     "from-code:align-justified",
     "from-code:list-spacing",
     "from-code:hyperlink",
     "from-code:mixed-ranges",
-    "from-code:css-semantics",
-    "from-code:var-string",
-    "from-code:var-easing-timing",
-    "from-code:var-code-syntax",
-    "from-code:bound-text-fields",
-    "from-code:bound-effect",
-    "from-code:css-property-registered"
+    "from-code:css-semantics"
    ]
   },
   {

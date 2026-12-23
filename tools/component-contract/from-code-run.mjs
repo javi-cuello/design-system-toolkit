@@ -610,7 +610,7 @@ export async function main() {
         authoredCurrentColor, authoredPaintKeyword, cssShadows, shadowKey, call, official, settings, figmaContract,
         table, props, joinedProps, mainOf, C, L, notes, ties, A, declared, layered, ownIcon, boxKept, boxGone,
         inherited, args, focused, drawnHere, raw, styles, styledAt, ruledAt, flowAt, viaVar, boxMark, svgWrap, mark,
-        pulledBy, insetBy, shown, placedProps, anatomy, drawn, ring, heldAt, tok, partsRead });
+        pulledBy, insetBy, shown, placedProps, anatomy, drawn, ring, heldAt, tok, tokenNames, partsRead });
       // (as the design's own ring layer where it draws one: ringKeyOf)
       // (the rings and the combination both in the contract the markup was drawn from: drawnFrom is set only on --second,
       // which runs beside a design, from-code exiting without one; code-only reads have neither, and no combination)

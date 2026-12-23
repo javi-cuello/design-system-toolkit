@@ -2,11 +2,11 @@
    Reached through from-code.mjs only. */
 import { createRequire } from 'node:module';
 import { usedGroups, forField } from '../contract-editor/anatomy.mjs';
-import { shadowOrder } from '../parity/values.mjs';
+import { shadowOrder, parseColour, WEIGHTS } from '../parity/values.mjs';
 import { cssShadows } from '../parity/external.mjs';
 import { kebab } from './layers.mjs';
 import { ringOf, pseudoClasses, visibilityName } from './to-code.mjs';
-import { CLEARED, UNCLIPPED, fillsFromCss, sameAsRead, typeValue, spacingFromCss, textFromCss, CASE_ROWS, DECORATION_ROWS, firstFamily } from './rules.mjs';
+import { CLEARED, UNCLIPPED, fillsFromCss, sameAsRead, typeValue, spacingFromCss, textFromCss, CASE_ROWS, DECORATION_ROWS, firstFamily, NUMBER } from './rules.mjs';
 import { perCollection, tokenProperty, collectionSlug } from '../tokens/names.mjs';
 import { compareNames } from '../shared/output.mjs';
 import { isDeepStrictEqual } from 'node:util';
@@ -567,10 +567,11 @@ export async function borderGradient(im, colourOf) {
 export async function shadowsWithPlaces(css, where) {
   return cssShadows(css).map((l, i) => ({ ...l, at: where && where.at[i] }));
 }
-export async function shadowLayers(parsed, colourOf) {
+// (`lengthsOf`: the tokens a layer's lengths are bound to, shadowLengths; none given, or none bound, its numbers)
+export async function shadowLayers(parsed, colourOf, lengthsOf = () => ({})) {
   // (box-shadow lists its top layer first, Figma its bottom one: values.mjs shadowOrder; an inset layer's spread is an
   // inner shadow's, both contracting: figma-fact: inner-shadow-spread-contracts)
-  return { layers: await Promise.all(shadowOrder(parsed).map(async (l) => ({ type: l.inset ? 'INNER_SHADOW' : 'DROP_SHADOW', x: l.x, y: l.y, blur: l.blur, spread: l.spread, color: await colourOf(l.color, l) }))) };
+  return { layers: await Promise.all(shadowOrder(parsed).map(async (l) => ({ type: l.inset ? 'INNER_SHADOW' : 'DROP_SHADOW', x: l.x, y: l.y, blur: l.blur, spread: l.spread, ...(await lengthsOf(l)), color: await colourOf(l.color, l) }))) };
 }
 /* A box's shadow layers, top first, each with its place `at` among the computed layers, against the ring of `width` px
    its stroke was read from: `strokes`, that ring's neighbours next under it, inset, unmoved, unblurred and as wide (a box's
@@ -700,6 +701,8 @@ const FIELDS = { background: ['background'], text: ['color'], icon: ['fill'], st
 
 /* A library's tokens in one mode, each with the fields Figma scopes it to where
    the snapshot recorded them, and its collection: the rows designTokenFor reads. */
+// (and, last, the custom property its codeSyntax gives for the web, `var(--x)` as tokens/check.mjs holds it; none, no entry)
+const webName = (syntax) => { const m = /^\s*var\(\s*(--[\w-]+)\s*\)\s*$/.exec((syntax && syntax.WEB) || ''); return m ? [m[1]] : []; };
 export function tokenTable(snapshot, mode) {
   const rows = [];
   // (its collection by the name the snapshot keys it under, where the collection records none of its own)
@@ -712,7 +715,7 @@ export function tokenTable(snapshot, mode) {
     // library holds only in a mode of its own, carries no value at that mode, only its values in every mode)
     const names = [...new Set([...Object.keys((md && (c.values || {})[md]) || {}), ...Object.values(c.values || {}).flatMap((m) => Object.keys(m || {}))])];
     // (and its value in every mode, last: a token the code wrote holds what it draws in whichever mode the element is in)
-    for (const k of names) rows.push([k, md ? (c.values[md] || {})[k] : undefined, c.scopes && c.scopes[k], c.name || key, Object.values(c.values || {}).map((m) => (m || {})[k]).filter((x) => x !== undefined)]);
+    for (const k of names) rows.push([k, md ? (c.values[md] || {})[k] : undefined, c.scopes && c.scopes[k], c.name || key, Object.values(c.values || {}).map((m) => (m || {})[k]).filter((x) => x !== undefined), ...webName(c.codeSyntax && c.codeSyntax[k])]);
   }
   return rows;
 }
@@ -813,11 +816,13 @@ function propertyOf(token, collection, kept, slugs) {
    records where it records one) where it is one of them, else the first. Only that pair: rows the build writes as one
    (`slugs` links one to the other, a copy to its holder) or that hold equal values in every mode; two tokens equal in
    one mode alone are two, the first taken as before. Tested by test-from-code.mjs. */
+// (whether a var is a row's token: its own property, or the one its codeSyntax gives)
+const isRow = (v, r, { kept = null, slugs = null } = {}) => writtenAs(v, r[0], r[3], { kept, slugs }) || (r[5] !== undefined && r[5] === v);
 export function namedBy(kind, value, table, vars, { kept = null, slugs = null } = {}, designed = null) {
   const colour = ['background', 'text', 'icon', 'stroke'].includes(kind);
-  const holds = (t) => (t[4] || [t[1]]).some((x) => (colour ? sameColour(x, value) : sameAsRead(x, +value)));
+  const holds = (t) => (t[4] || [t[1]]).some((x) => (colour ? sameColour(x, value) : kind === 'family' ? typeof x === 'string' && firstFamily(x).toLowerCase() === firstFamily(value).toLowerCase() : sameAsRead(x, +value)));
   for (const v of vars || []) {
-    const ts = table.filter((r) => writtenAs(v, r[0], r[3], { kept, slugs }) && holds(r));
+    const ts = table.filter((r) => isRow(v, r, { kept, slugs }) && holds(r));
     if (!ts.length) continue;
     const named = designed && new Set(ts.map((r) => r[0])).size > 1 && oneToken(ts, slugs, colour) && ts.find((r) => designed.has(r[0]) && (designed.get(r[0]) == null || designed.get(r[0]) === r[3]));
     return (named || ts[0])[0];
@@ -831,6 +836,41 @@ function oneToken(ts, slugs, colour) {
   const vs = ts.flatMap((r) => r[4] && r[4].length ? r[4] : [r[1]]);
   const same = vs.length > 0 && vs.every((v) => v !== undefined && (colour ? sameColour(v, vs[0]) : sameAsRead(v, +vs[0])));
   return linked || same;
+}
+/* The tokens one box-shadow layer's lengths were written with, by place (x, y, blur, spread: CSS Backgrounds 3,
+   https://www.w3.org/TR/css-backgrounds-3/#box-shadow, two to four lengths together, the colour before or after them):
+   `text` is the layer as written, `l` its computed lengths, each token held to its own (namedBy). A var is a length or
+   the colour by what its token holds; one no row names leaves the places untold, so none is named. Only a var written
+   in the layer itself: one that leads to a token through another property is read as its value. Tested by test-from-code.mjs. */
+export function shadowLengths(text, l, table, names = {}) {
+  const lengths = [];
+  for (const p of String(text || '').trim().match(/(?:[^\s()]|\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\))+/g) || []) {
+    if (new RegExp(`^${NUMBER}(?:px|rem|em)?$`).test(p)) { lengths.push(null); continue; }
+    const v = (/^var\(\s*(--[\w-]+)/i.exec(p) || [])[1];
+    if (!v) continue;
+    const held = table.filter((r) => isRow(v, r, names)).flatMap((r) => r[4] || [r[1]]);
+    if (held.length && held.every((x) => typeof x === 'number')) lengths.push(v);
+    else if (!held.length || !held.every((x) => parseColour(x))) return {};
+  }
+  return Object.fromEntries(['x', 'y', 'blur', 'spread'].flatMap((k, i) => { const t = lengths[i] && namedBy('space', l[k], table, [lengths[i]], names); return t ? [[k, t]] : []; }));
+}
+/* A text's fields (typedText's, no style picked) with the tokens its type was written with (`vars`: each property's
+   custom properties, authoredVars): `typography` an object of its four fields where one is bound, else the string it was;
+   letter spacing and indent beside it. `unsaid`: a binding the contract has no place for. Tested by test-from-code.mjs. */
+export const TYPE_VARS = ['font-family', 'font-weight', 'font-size', 'line-height', 'font-style', 'letter-spacing', 'text-indent'];
+export function typeBound(t, fields, vars, table, names = {}) {
+  const out = { ...fields }, unsaid = [], by = (kind, p, v) => (v == null || v === '' ? null : namedBy(kind, v, table, vars[p], names));
+  const weight = Object.hasOwn(WEIGHTS, t.weight) ? WEIGHTS[t.weight] : +t.weight || null;
+  const bound = { fontFamily: by('family', 'font-family', t.family), fontWeight: by('number', 'font-weight', weight), fontSize: by('number', 'font-size', t.size), lineHeight: by('number', 'line-height', t.lineHeight) };
+  const said = Object.values(bound).filter(Boolean);
+  if (said.length && t.italic) unsaid.push(`type bound to ${said.join(', ')} on an italic text: the contract's type fields have no word for italic, so its values are read`);
+  else if (said.length) out.typography = { fontFamily: bound.fontFamily || firstFamily(t.family), fontWeight: bound.fontWeight || weight, fontSize: bound.fontSize || t.size, lineHeight: bound.lineHeight || t.lineHeight };
+  const style = (vars['font-style'] || []).find((v) => table.some((r) => isRow(v, r, names)));
+  if (style) unsaid.push(`\`font-style: var(${style})\`: a font style's token names a face in Figma and a slant in CSS, so it is not read`);
+  const ls = by('number', 'letter-spacing', parseFloat((t.own || {})['letter-spacing'])), indent = by('number', 'text-indent', out.paragraphIndent);
+  if (ls) out.letterSpacing = ls;
+  if (indent) out.paragraphIndent = indent;
+  return { fields: out, unsaid };
 }
 /* A style layer's colour `l` in every mode its bound variable takes (the token table's rows, tokenTable: one with no
    value at the read mode gives its values in the others, as any row does), its own where it binds none or the table
