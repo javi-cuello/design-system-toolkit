@@ -33,7 +33,7 @@ await why(set([box('9:2', 'Size=sm', { children: [{ id: '9:v', name: 'Icon', typ
 { const r = await read(set([box('9:2', 'Size=sm', { fills: [{ type: 'GRADIENT_LINEAR', gradientStops: [] }] })]));
   ok('what REST cannot give is a gap each in the one shape, at the set, beside the list its callers read; none where it gives all', r.unstated && r.unmeasured.length > 0
     && JSON.stringify(r.unstated.gaps.map((g) => g.why)) === JSON.stringify(r.unmeasured) && r.unstated.gaps.every((g) => g.at === 'Tag' && g.kind === 'rest-unmeasured')
-    && Object.keys(r.unstated.assisted).length === 0 && !('unstated' in got), r); }
+    && Object.keys(r.unstated.assisted).length === 0 && !('unstated' in await read(set([box('9:2', 'Size=sm')]), { documentColorProfile: 'SRGB' })), r); }
 const t = box('9:2', 'Size=sm'); t.children[0].style.letterSpacing = 0.5;
 await why(set([t]), /letter spacing/, 'a letter spacing, whose unit REST drops, is refused');
 const hidden = box('9:2', 'Size=sm', { children: [{ id: '9:i', name: 'Icon', type: 'INSTANCE', componentId: '9:2', size: { x: 4, y: 4 }, relativeTransform: [[1, 0, 0], [0, 1, 0]], fills: [], strokes: [], effects: [], componentProperties: {}, overrides: [{ id: '9:i', overriddenFields: ['sharedPluginData'] }], children: [{ id: '9:h', name: 'Hidden', type: 'FRAME', visible: false, size: { x: 1, y: 1 }, relativeTransform: [[1, 0, 0], [0, 1, 0]], children: [] }] }] });
@@ -103,6 +103,12 @@ await why(set([box('9:2', 'Size=sm')]), /does not give \(TEXT\.textWrapStyle/, '
   ok('…lines of two types read MIXED', ((await of(['NONE', 'UNORDERED'])) || [])[1] === 'MIXED');
   await why(spaced(null), /list formatting, which REST names in lineTypes/, 'a text with list spacing and no lineTypes is refused, never read as no list');
 }
+{ // the file's colour profile: taken from a caller that holds it, else said unread beside a reading that stands
+  const red = () => set([box('9:2', 'Size=sm', { fills: [{ type: 'SOLID', color: { r: 1, g: 0, b: 0, a: 1 } }] })]);
+  const plain = await read(red()), wide = await read(red(), { documentColorProfile: 'DISPLAY_P3' });
+  ok('with no colour profile handed over the reading stands and says so', !!plain.comp && !plain.unmeasured && plain.unread.length === 1 && plain.unstated.gaps[0].kind === 'rest-unread', plain.unstated);
+  ok('with one, nothing is unread and colours are written in its space', !!wide.comp && !wide.unread && !wide.unstated && /display-p3/.test(JSON.stringify(wide.comp)) && !/display-p3/.test(JSON.stringify(plain.comp)), wide.unstated);
+}
 { // each fact the walk reads since 0.145.0, from the REST field that states it (a value each), its absence as nothing recorded
   const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   const one = async (doc) => { const r = await read(doc); assert.ok(r.comp, JSON.stringify(r.unmeasured)); return r.comp; };
@@ -121,6 +127,8 @@ await why(set([box('9:2', 'Size=sm')]), /does not give \(TEXT\.textWrapStyle/, '
   await why(set([box('9:2', 'Size=sm', { overflowDirection: 'SIDEWAYS' })]), /COMPONENT\.overflowDirection/, '…a word not known is said unread');
   const pinned = box('9:2', 'Size=sm'); pinned.children[0].scrollBehavior = 'FIXED';
   ok('the layers that stay put are counted on their parent', (await one(set([pinned]))).variants[0].numberOfFixedChildren === 1);
+  const first = box('9:2', 'Size=sm', { children: [box('9:7', 'Bar', { scrollBehavior: 'FIXED' }), box('9:8', 'Body')] });
+  await why(set([first]), /not the last ones/, 'layers that stay put before one that scrolls are said, never counted as the last');
   ok('a prototype\'s reactions', eq((await layer({ interactions: [{ trigger: { type: 'ON_CLICK' }, actions: [{ type: 'BACK' }] }] })).reactions, [{ trigger: { type: 'ON_CLICK' }, actions: [{ type: 'BACK' }] }]));
   await why(set([box('9:2', 'Size=sm', { interactions: [{ trigger: { type: 'ON_CLICK' }, actions: [{ type: 'NODE', destinationId: '1:1', navigation: 'NAVIGATE', transition: { type: 'DISSOLVE', duration: 300, easing: { type: 'LINEAR' } } }] }] })]), /transition's duration/, '…a transition\'s duration, whose unit the plugin does not state, is said');
   await why(set([box('9:2', 'Size=sm', { transitionNodeID: '1:1' })]), /COMPONENT\.reactions/, '…a layer that leads somewhere with no interactions given is said unread');
