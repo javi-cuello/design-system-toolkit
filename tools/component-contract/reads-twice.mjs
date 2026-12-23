@@ -8,7 +8,9 @@
  *
  * The count opens no browser: a double reading takes a measuring slot, which a check that runs in seconds cannot wait
  * for. It asks the answer kept beside the read cache under the hash of all it was made from (the reader's code, the
- * sample, Chrome), so a change to any of them is not read until --record runs again: bad, never the last answer.
+ * sample, Chrome), so a change to any of them, or another machine, is not read until --record runs there: bad, never
+ * the last answer, and said as "not recorded here" (on stderr too, beside the number), never as code that reads back
+ * differently.
  * Not opened: a real project's components (eval.mjs --self --twice, which a stage's exit asks for: status.mjs), and a
  * library read in Figma.
  */
@@ -70,17 +72,19 @@ export function record(root, { read = twiceBy(root), at = new Date().toISOString
     return said;
   } finally { fs.rmSync(home, { recursive: true, force: true }); }
 }
+const UNKNOWN = 'not recorded here: no double reading of this reader, sample and Chrome is kept on this machine (--record)';
 export function itemsOf(root, chrome) {
   const file = keptAt(root, chrome), kept = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : null, all = componentsOf(root);
   if (!all.length) throw new Error(`${SAMPLE} holds no component: nothing was counted`);
-  return all.map((c) => { const why = kept ? kept.said[c] : 'not read twice since the reader, the sample or Chrome changed (--record)'; return { file: `${SAMPLE}/components/${c}/contract.json`, bad: why ? 1 : 0, ...(why && { why }) }; });
+  return all.map((c) => { const why = kept?.said[c] ?? UNKNOWN; return { file: `${SAMPLE}/components/${c}/contract.json`, bad: why ? 1 : 0, ...(why && { why }) }; });
 }
 
 if (process.argv[1] && (() => { try { return fs.realpathSync(process.argv[1]); } catch { return null; } })() === SELF) {
   const root = countRoot(path.join(path.dirname(SELF), '../..'));
   if (process.argv.includes('--record')) record(root);
   else if (!counting()) { console.error('usage: reads-twice.mjs --record | --count [--items] [--root <dir>]'); process.exit(2); }
-  const items = itemsOf(root);
+  const items = itemsOf(root), unknown = items.filter((i) => i.why === UNKNOWN).length;
+  if (unknown) console.error(`not recorded here: ${unknown} of ${items.length} components, so whether their code reads back the same is not known: node tools/component-contract/reads-twice.mjs --record`);
   if (!process.argv.includes('--items')) for (const i of items) if (i.bad) console.log(`${i.file}: ${i.why}`);
   sayCount(items);
 }
