@@ -199,7 +199,7 @@ ok('a web component\'s module exports the design component it draws, by its exac
 ok('the module says the design component\'s key too, where the contract holds one', /^export const figma = \{"component":"Pill","key":"k1","props":\{"icon":\[\{"instance":"Icon \(20\)","swaps":\["icon"\],"key":"icon20"\},\{"instance":"Icon \(16\)","swaps":\["icon"\],"key":"icon16"\}\]\}\};$/m.test(toElement({ ...pill, figma: { key: 'k1' } }, 'pill', { naming: ELEMENT, library: { Pill: pill } })));
 // and the design prop each argument answers to, by the design's own name (from-code's propNames): a text and a yes-or-no,
 // never an enum or a swap
-{ const loz = { component: 'Lozenge', props: { label: { type: 'string', default: 'Label', figma: '✏️ label', sets: ['label'] }, isBold: { type: 'boolean', default: false, figma: 'isBold' }, ...pill.props }, anatomy: { root: { kind: 'container' }, label: { kind: 'text', parent: 'root', content: 'Label' }, icon: pill.anatomy.icon }, variants: [], folder: 'lozenge' };
+{ const loz = { component: 'Lozenge', props: { label: { type: 'string', default: 'Label', figma: '✏️ label', sets: ['label'] }, isBold: { type: 'boolean', default: false, figma: 'isBold' }, ...pill.props }, anatomy: { root: { kind: 'container' }, label: { kind: 'text', parent: 'root', content: 'Label' }, icon: pill.anatomy.icon }, variants: pill.variants, folder: 'lozenge' };
   ok('the module says each text\'s and yes-or-no\'s design prop by its argument, never an enum\'s; a merged swap by the swaps it stands for',
     /^export const figma = \{"component":"Lozenge","props":\{"label":"✏️ label","isBold":"isBold","icon":\[\{"instance":"Icon \(20\)","swaps":\["icon"\],"key":"icon20"\},\{"instance":"Icon \(16\)","swaps":\["icon"\],"key":"icon16"\}\]\}\};$/m.test(toElement(loz, 'lozenge', { naming: ELEMENT, library: { Lozenge: loz } })));
   // a number and a slot too, and an argument renamed off an HTML attribute's name (title as titleOption) by the name it takes
@@ -271,6 +271,13 @@ ok('a swap per size, its layers both in the base and each removed at the other s
     anatomy: { root: { kind: 'container' }, icon: { kind: 'instance', parent: 'root', component: 'Icons/outline', key: 'k-outline', swappedBy: 'icon' } },
     variants: [{ when: { selected: true }, set: { 'icon.component': 'Icons/filled', 'icon.key': 'k-filled', 'icon.swappedBy': 'iconSelected' } }], folder: 'one' };
   ok('two swaps of one layer whose glyphs differ where each drives it stay two icons', icons(one) === '[["icon",null],["iconSelected",null]]', icons(one)); }
+// (report 7592d09a: two swaps of one layer, one of them driving no layer anywhere: no source states the glyph it gives,
+// so nothing proves the two one prop, and merging them dropped a Figma prop with no word)
+{ const idle = (by) => ({ component: 'Idle', props: { icon: { type: 'instance', figma: 'Icon', swaps: ['icon'] }, iconSelected: { type: 'instance', figma: 'Icon (selected)', swaps: ['icon'] } },
+    anatomy: { root: { kind: 'container' }, icon: { kind: 'instance', parent: 'root', component: 'Icons/outline', key: 'k-outline', ...(by && { swappedBy: by }) } }, variants: [], folder: 'idle' });
+  const says = (by) => unsaidIn(idle(by), { library: {} }).filter((u) => u.kind === 'ambiguous').map((u) => u.at).join();
+  ok('two swaps of one layer, one driving no layer, are not proved one: each stays its own prop, said ambiguous',
+    [null, 'icon'].every((by) => icons(idle(by)) === '[["icon",null],["iconSelected",null]]') && says(null) === 'icon' && says('icon') === 'props.iconSelected', JSON.stringify([icons(idle()), says(null), icons(idle('icon')), says('icon')])); }
 // a base layer on one swap and a layer a variant adds on another, drawn together there: two props
 const added = { component: 'Added', props: { on: { type: 'boolean', default: false, figma: 'On', axis: true }, icon: { type: 'instance', figma: 'Icon', swaps: ['a', 'b'] }, icon2: { type: 'instance', figma: 'Icon 2', swaps: ['a', 'b'] } },
   anatomy: { root: { kind: 'container' }, a: { kind: 'instance', parent: 'root', component: 'Icon/plus', swappedBy: 'icon', order: 0 } },
@@ -295,7 +302,8 @@ ok('two swaps each driving its own layer stay two props, each defaulting to its 
 ok('each layer draws the swap that drives it, handed over where a variant says', /"data-part": "b", "data-icon": selected \? iconSelected : icon/.test(toggledEl) && /"data-part": "a", "data-icon": selected \? icon : iconSelected/.test(toggledEl), toggledEl);
 // two swaps over two glyph layers (a navigation item's: Icon and Icon (selected), each linked to icon and icon_2), the
 // instance stating only the second layer's glyph: it is given the swap whose value that glyph is
-{ const item = { component: 'Item', props: { icon: { type: 'instance', figma: 'Icon', swaps: ['icon', 'icon_2'] }, iconSelected: { type: 'instance', figma: 'Icon (selected)', swaps: ['icon', 'icon_2'] } }, anatomy: { root: { kind: 'container' }, icon: { kind: 'instance', parent: 'root', component: 'Icons/stars_filled', order: 0 }, icon_2: { kind: 'instance', parent: 'root', component: 'Icons/stars', order: 1 } }, variants: [], folder: 'item' };
+// (one prop in code: the second layer is each swap's at its own size, the same glyph at both; the first says no driver)
+{ const item = { component: 'Item', props: { size: { type: 'enum', values: ['md', 'sm'], figmaValues: ['md', 'sm'], default: 'md', figma: 'Size' }, icon: { type: 'instance', figma: 'Icon', swaps: ['icon', 'icon_2'] }, iconSelected: { type: 'instance', figma: 'Icon (selected)', swaps: ['icon', 'icon_2'] } }, anatomy: { root: { kind: 'container' }, icon: { kind: 'instance', parent: 'root', component: 'Icons/stars_filled', order: 0 }, icon_2: { kind: 'instance', parent: 'root', component: 'Icons/stars', swappedBy: 'icon', order: 1 } }, variants: [{ when: { size: 'sm' }, set: { 'icon_2.swappedBy': 'iconSelected' } }], folder: 'item' };
   // (by the key the instance records for each swap, derive's withKeys, held to the key of the one drawn there; never its name)
   const rail = { component: 'Rail', props: {}, anatomy: { root: { kind: 'container' }, item: { kind: 'instance', parent: 'root', component: 'Item', with: { Icon: 'stars', 'Icon (selected)': 'stars_filled' }, withKeys: { Icon: 'k-stars', 'Icon (selected)': 'k-filled' } }, 'item/icon_2': { kind: 'instance', parent: 'item', component: 'Icons/stars_filled', key: 'k-filled', order: 1 } }, variants: [], folder: 'rail' };
   ok('of two swaps over the same glyph layers, the one whose key the instance draws on any of them', /placed\(parts\["[^"]*"\], renderItem, \{ icon\w*: "stars_filled"/.test(toElement(rail, 'rail', { naming: ELEMENT, library: { Item: item, Rail: rail } })));
@@ -1044,8 +1052,8 @@ const glyph = (name) => ({ kind: 'instance', component: `Icon/${name}`, with: { 
 const shapes = {
   'Icon button': { component: 'Icon button', props: {
     icon20: { type: 'instance', figma: 'Icon (20)', swaps: ['content/icon'] }, icon16: { type: 'instance', figma: 'Icon (16)', swaps: ['content/icon'] },
-    disabled: { type: 'boolean', default: false, figma: 'Disabled', axis: true },
-  }, anatomy: { root: { kind: 'container' }, content: { kind: 'container', parent: 'root' }, 'content/icon': { ...glyph('plus'), parent: 'content' } } },
+    size: { type: 'enum', values: ['md', 'sm'], figmaValues: ['md', 'sm'], default: 'md', figma: 'Size' }, disabled: { type: 'boolean', default: false, figma: 'Disabled', axis: true },
+  }, anatomy: { root: { kind: 'container' }, content: { kind: 'container', parent: 'root' }, 'content/icon': { ...glyph('plus'), parent: 'content', swappedBy: 'icon20' } }, variants: [{ when: { size: 'sm' }, set: { 'content/icon.swappedBy': 'icon16' } }] },
   Field: { component: 'Field', props: {
     placeholder: { type: 'string', default: 'Search', figma: 'Placeholder', sets: ['box/placeholder'] }, value: { type: 'string', figma: 'Value', sets: ['box/value'] },
     hasValue: { type: 'boolean', default: false, figma: 'Has value', axis: true },

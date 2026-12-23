@@ -330,6 +330,13 @@ export function unsaidOf(c, library = {}, lang = JS, settings = HOUSE) {
   for (const x of argsOf(c, library, lang, settings).left) out.push({ at: `props.${x.key}`, kind: x.by ? 'one-name' : 'unusable-name', why: x.by
     ? `${figmaOf(x)} and ${figmaOf(x.by)}: both are ${x.name} in code, and one argument answers to one prop: it is ${figmaOf(x.by)}'s${x.by.coded ? ', which code named it' : ''}, and none is written for ${figmaOf(x)}, drawn at its default; rename either in its source`
     : `${figmaOf(x)}: no caller can pass a ${lang.php ? 'snippet' : 'component'} a prop named ${x.name}, so no argument is written for it and the component draws at its default there; rename it in its source` });
+  // (a swap whose every layer says another swap drives it, wherever it is drawn: kept as its own prop, swapsApart, and what
+  // it draws said by nothing; a layer that says no driver at all is said where it is drawn, build's `ambiguous`)
+  const driven = Object.entries({ ...(c.anatomy || {}), ...Object.assign({}, ...(c.variants || []).map((v) => v.add || {})) }).map(([id, e]) => [id, new Set([(e || {}).swappedBy, ...(c.variants || []).flatMap((v) => [(v.set || {})[`${id}.swappedBy`], ((v.add || {})[id] || {}).swappedBy])].filter(Boolean))]);
+  for (const [key, p] of Object.entries(c.props || {})) {
+    const on = p.type === 'instance' ? driven.filter(([id]) => (p.swaps || []).includes(id)) : [];
+    if (on.length && on.every(([, by]) => by.size && !by.has(key))) out.push({ at: `props.${key}`, kind: 'ambiguous', why: `${p.figma || key}: linked to ${on.map(([id]) => partName(id)).join(' and ')}, which another swap drives at every combination: its argument draws nothing, and what it swaps is frontend-build's to say` });
+  }
   if (iconOnlyOf(c) && codeWords(c).has('label')) out.push({ at: 'root', kind: 'one-name', why: 'its accessible name: label is a prop of its own in code, so its caller is not asked for a second one: whether that prop is the name, frontend-build\'s to say' });
   // (an element the settings name that HTML does not have: its props are named as any element's)
   for (const el of elementsOf(c)) if (!isElement(el) && !el.includes('-')) out.push({ at: 'root', kind: 'no-element', why: `its element: audit-settings components.elements says <${el}>, which HTML does not have: correct it there` });
@@ -445,8 +452,9 @@ const swapPart = (x) => (x.type === 'icon' && (x.p.swaps || [])[0]) || null;
    there; the layers of a size each, drawn at their own sizes only, still merge), at every combination the variants make
    (to-code's combinations, layers.mjs expand: where a layer is drawn and its swappedBy there). And two whose layers draw
    different glyphs where each drives (an Icon and an Icon (selected) on one layer, the selected variant handing it a
-   filled glyph; one that drives no layer has no glyph to differ): one prop would draw the first's glyph where the
-   second's is the design's. Worked out only when asked, where two swaps share a part. */
+   filled glyph): one prop would draw the first's glyph where the second's is the design's. And one that drives no layer
+   anywhere: nothing states its glyph, so nothing proves the two one (report 7592d09a). Worked out only when asked,
+   where two swaps share a part. */
 function swapsApart(c) {
   let drivers = null, glyphs = null;
   const read = () => {
@@ -461,7 +469,7 @@ function swapsApart(c) {
   return (k1, k2) => {
     if (!drivers) read();
     const g1 = glyphsOf(k1), g2 = glyphsOf(k2);
-    return drivers.some((d) => d.has(k1) && d.has(k2)) || !!(g1 && g2 && g1 !== g2);
+    return drivers.some((d) => d.has(k1) && d.has(k2)) || !g1 || g1 !== g2;
   };
 }
 /* The same, with each prop no argument is written for because of its name (`left`): { key, p, name, by }, `by` the prop
