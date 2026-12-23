@@ -190,24 +190,30 @@ export function gradientFromCss(g, box) {
   const n = (x) => { const v = +x.toFixed(6); return Object.is(v, -0) ? 0 : v; };
   [a, b] = [a / k, b / k];
   const c = -Math.min(0, a) - Math.min(0, b), c2 = -Math.min(0, -b) - Math.min(0, a);
-  // a stop with no position where CSS puts it (CSS Images 3 §3.4.3, parity's stopPositions); Figma's positions run 0 to 1
-  const at = stopPositions(g.stops).map((st) => st.position);
-  if (at.some((x) => x < 0 || x > 100)) return null;
+  const at = placesOf(g.stops);
+  if (!at) return null;
   const colourOf = (raw) => (raw.match(COLOUR) || [raw])[0];
   // the handles' angle as the snapshot records it beside the transform (its `gradient`: start to end through the
   // inverse transform, clockwise from up, whole degrees); here the handles run along (a, b)
   const angle = Math.round((Math.atan2(b, a) * 180) / Math.PI + 90 + 360) % 360;
-  return { type: 'GRADIENT_LINEAR', angle, transform: [[n(a), n(b), n(c)], [n(-b), n(a), n(c2)]], stops: g.stops.map((st, i) => ({ position: +(at[i] / 100).toFixed(4), color: colourOf(st.raw) })) };
+  return { type: 'GRADIENT_LINEAR', angle, transform: [[n(a), n(b), n(c)], [n(-b), n(a), n(c2)]], stops: g.stops.map((st, i) => ({ position: at[i], color: colourOf(st.raw) })) };
+}
+/* Where a linear or a radial gradient's stops stand in Figma's 0 to 1: each where CSS puts it, one with no position
+   placed and one before an earlier one's moved up to it (CSS Images 3 §3.4.3, parity's stopPositions); null where one
+   lies past the ends, which Figma's do not. */
+function placesOf(stops) {
+  const at = stopPositions(stops).map((st) => st.position);
+  return at.some((x) => x < 0 || x > 100) ? null : at.map((x) => +(x / 100).toFixed(4));
 }
 /* A radial-gradient as gradientCss writes it, back to Figma's paint: `<rx>% <ry>% at <x>% <y>%`, each stop a colour at one
    percentage, the transform the one whose inverse puts the centre and the radii's ends where radialOf reads them. Null
-   for any other shape (a circle, a keyword size, a length), which the caller says unread. */
+   for any other shape (a circle, a keyword size, a length) or a stop past the ends, which the caller says unread. */
 export function radialFromCss(css) {
-  const g = parseRadial(css);
-  if (!g || !g.rx || !g.ry) return null;
+  const g = parseRadial(css), at = g && placesOf(g.stops);
+  if (!at || !g.rx || !g.ry) return null;
   const [rx, ry, x, y] = [g.rx, g.ry, g.x, g.y].map((v) => v / 100);
   const n = (v) => { const w = +v.toFixed(6); return Object.is(w, -0) ? 0 : w; };
-  return { type: 'GRADIENT_RADIAL', transform: [[n(1 / (2 * rx)), 0, n(-(x - rx) / (2 * rx))], [0, n(1 / (2 * ry)), n(-(y - ry) / (2 * ry))]], stops: g.stops.map((st) => ({ position: +(st.position / 100).toFixed(4), color: st.raw })) };
+  return { type: 'GRADIENT_RADIAL', transform: [[n(1 / (2 * rx)), 0, n(-(x - rx) / (2 * rx))], [0, n(1 / (2 * ry)), n(-(y - ry) / (2 * ry))]], stops: g.stops.map((st, i) => ({ position: at[i], color: st.raw })) };
 }
 /* A conic-gradient()'s parts: the angle it starts `from` (deg), its centre (`x`, `y`: %), and each stop's colour as written,
    place and unit (% or deg; Chrome keeps each stop's own: browser-fact:conic-stop-unit-kept). Null where a stop states no
@@ -254,7 +260,17 @@ export function fillsFromCss(color, image, box, clear = (c) => !c || /^(transpar
     // an image: Figma's image fill, by how it is sized (fillCss writes it so)
     // (a size neither contain nor cover, repeated nowhere, the initial auto among them (CSS Backgrounds 3 §2.9,
     // https://drafts.csswg.org/css-backgrounds-3/#background-size), is no scale mode Figma has: said, never FILL taken)
-    if (/^url\(/.test(l)) { const sz = per(size, i, layers.length), rp = per(repeat, i, layers.length); const tile = /^repeat\b/.test(rp) && !/no-repeat/.test(rp) && !/contain|cover/.test(sz); if (tile) { fills.push('IMAGE:TILE'); if (sz && !/^auto( auto)?$/.test(sz)) unsaid.push(`background (an image tiled at \`${sz}\`: the contract has no tile size)`); } else if (sz === 'contain') fills.push('IMAGE:FIT'); else if (sz === 'cover') fills.push('IMAGE:FILL'); else unread.push(`background (an image sized \`${sz || 'auto'}\`: neither cover nor contain, and the contract keeps no crop)`); continue; }
+    // (a tile where it repeats both ways, as Figma's does, and in no other repeat: §3.4; one contained leaves room its
+    // copies fill, one that covers leaves none)
+    if (/^url\(/.test(l)) {
+      const sz = per(size, i, layers.length), rp = per(repeat, i, layers.length), both = /^repeat( repeat)?$/.test(rp), once = !rp || /^no-repeat( no-repeat)?$/.test(rp);
+      if (sz === 'cover') fills.push('IMAGE:FILL');
+      else if (sz === 'contain') { fills.push('IMAGE:FIT'); if (!once) unsaid.push(`background (an image contained and repeated \`${rp}\`: its copies in the room it leaves are not read)`); }
+      else if (both) { fills.push('IMAGE:TILE'); if (sz && !/^auto( auto)?$/.test(sz)) unsaid.push(`background (an image tiled at \`${sz}\`: the contract has no tile size)`); }
+      else if (!once) unread.push(`background (an image repeated \`${rp}\`: Figma's tile repeats both ways, whole and with no space between)`);
+      else unread.push(`background (an image sized \`${sz || 'auto'}\`: neither cover nor contain, and the contract keeps no crop)`);
+      continue;
+    }
     // (a gradient or a colour at a size of its own is a pattern of tiles, or a part of the box, never one fill over it)
     const own = per(size, i, layers.length); if (own && !/^(auto|100%|cover|contain)( (auto|100%))?$/.test(own)) { unread.push(`background (${l.slice(0, 40)}… sized \`${own}\`: a tile or a part of the box, no fill over it)`); continue; }
     // (a repeating gradient is stripes, never one Figma gradient; a conic, the angular fill over a square box, where the two sweep alike)

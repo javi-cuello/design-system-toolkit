@@ -71,6 +71,34 @@ ok('a 100% height in a flex parent with no height of its own is auto, so hugs, a
   const calc = 'calc(100% - 8px)';
   same('a share in a calc() is said wherever it sizes the part, as a size or a basis, and is auto where the parent\'s height is its content\'s', [of({ width: calc }), of({ width: calc }, row), of({ width: calc }, grid), of({ flex: `0 0 ${calc}` }, row), of({ height: calc }, row, 'height'), of({ height: calc }, tall(row), 'height'), of({ flex: '1', width: calc }, row)],
     [`fill | ${calc}`, `hug | ${calc}`, `fill | ${calc}`, `${calc} | flex-basis: ${calc}`, 'hug | ', `fill | ${calc}`, 'fill | ']); }
+// what a reader does not recognise is said with what it was taken for, never a default alone
+{ const of = (own, up = { display: 'block' }, axis = 'width', at = {}) => { const r = sizeFromCss(axis, own, up, at); return [r.value, (/`([^`]+)`/.exec(r.lossy || '') || [])[1] ?? null].join(' | '); }, grid = { display: 'grid' }, h = (height) => ({ display: 'block', height });
+  const same = (name, got, want) => ok(name, JSON.stringify(got) === JSON.stringify(want), JSON.stringify(got));
+  // (css-variables-1 §3: the fallback is the value only where the property is unset, which the declarations here do not say)
+  const v = 'var(--w, 240px)', nested = 'var(--a, var(--b, 10px))';
+  same('a size in a var() with a fallback is that size, said, in a row, a block and a basis', [of({ width: v }, row), of({ width: v }), of({ width: nested }, row), of({ flex: `0 0 ${v}` }, row), of({ flex: `0 0 ${nested}` }, row), of({ flex: `1 1 ${v}` }, row), of({ flex: '1 1 auto', width: v }, row)],
+    [`${v} | ${v}`, `${v} | ${v}`, `${nested} | ${nested}`, `${v} | flex-basis: ${v}`, `${nested} | flex-basis: ${nested}`, `fill | flex-basis: ${v}`, `fill | width: ${v}`]);
+  same('…one var() alone stays the length it names', [of({ width: 'var(--w)' }, row), of({ flex: '0 0 var(--w)' }, row)], ['var(--w) | ', 'var(--w) | ']);
+  // (css-sizing-4 §stretch-fit-sizing: the size of its containing block, where that is definite)
+  same('stretch fills, along a row, across it, in a block and a grid; down, only a parent whose height is its own, else said', [of({ width: 'stretch' }, row), of({ width: 'stretch' }, column), of({ width: 'stretch' }), of({ width: 'stretch' }, grid), of({ height: 'stretch' }, h('80px'), 'height'), of({ height: 'stretch' }, h('80px'), 'height', { stretched: true }), of({ height: 'stretch' }, { display: 'block' }, 'height')],
+    [...Array(6).fill('fill | '), 'hug | stretch']);
+  same('any other size not read is said, in every flow', ['contain', 'inherit', '-webkit-fill-available', 'env(--x, 1px)', 'calc-size(auto, size)', 'round(50%, 1px)'].flatMap((width) => [of({ width }, row), of({ width }), of({ width }, column), of({ width }, grid)]),
+    ['contain', 'inherit', '-webkit-fill-available', 'env(--x, 1px)', 'calc-size(auto, size)', 'round(50%, 1px)'].flatMap((x) => [`hug | ${x}`, `fill | ${x}`, `fill | ${x}`, `fill | ${x}`]));
+  same('…and none stated, or taken back, is not', [{}, { width: 'auto' }, { width: 'initial' }, { width: 'unset' }].flatMap((o) => [of(o, row), of(o)]), Array(4).fill(['hug | ', 'fill | ']).flat());
+  same('a growth, a basis or a self-alignment not read is said', [of({ flex: 'var(--f)' }, row), of({ 'flex-grow': 'var(--g, 1)' }, row), of({ 'flex-basis': 'env(--b)' }, row), of({ flex: 'var(--f)', width: '20px' }, row), of({ 'align-self': 'var(--s)' }, column), of({ 'justify-self': 'var(--s)' }, grid)], ['hug | flex: var(--f)', 'hug | flex-grow: var(--g, 1)', 'hug | flex-basis: env(--b)', '20px | flex: var(--f)', 'hug | var(--s)', 'hug | var(--s)']);
+  same('…and those that are read are not', ['none', 'auto', 'initial', 'unset', '0 1 auto', '0 0 content', '0 0 max-content', '1'].map((flex) => of({ flex }, row)), ['hug | ', 'fill | ', ...Array(5).fill('hug | '), 'fill | ']);
+  // (css-values-4 §6.1.2: a viewport length is a length, so the height is definite: css2 §10.5)
+  same('a height in per cent of a parent of any length is that share; of one whose height is not read, said', ['50vh', '100dvh', '20ch', 'calc(50vh - 10px)'].map((x) => of({ height: '50%' }, h(x), 'height')).concat([of({ height: '50%' }, h('var(--h, 80px)'), 'height'), of({ height: '50%' }, h('inherit'), 'height'), of({ height: '50%' }, h('max-content'), 'height'), of({ height: '50%' }, h('auto'), 'height')]),
+    [...Array(4).fill('50% | '), 'hug | 50%', 'hug | 50%', 'hug | ', 'hug | ']); }
+{ const { fillsFromCss } = await import('./rules.mjs'), img = (size, repeat) => { const r = fillsFromCss('', 'url("a.png")', {}, undefined, { size, repeat }), q = (xs = []) => xs.map((x) => (/`([^`]+)`/.exec(x) || [])[1]); return [r.fills, q(r.unread), q(r.unsaid)]; };
+  const same = (name, got, want) => ok(name, JSON.stringify(got) === JSON.stringify(want), JSON.stringify(got));
+  // (css-backgrounds-3 §3.4: repeat-x is repeat no-repeat; round rescales the image and space sets it apart)
+  same('an image is a tile only where it repeats both ways; any other repeat is said', ['repeat', 'repeat repeat', 'repeat-x', 'repeat-y', 'repeat no-repeat', 'round', 'space', 'repeat space'].map((r) => img('auto', r)),
+    [...Array(2).fill([['IMAGE:TILE'], [], []]), ...['repeat-x', 'repeat-y', 'repeat no-repeat', 'round', 'space', 'repeat space'].map((r) => [[], [r], []])]);
+  same('…one contained and repeated fits, its copies said; one that covers leaves no room for any', [img('contain', 'no-repeat'), img('contain', 'repeat'), img('contain', 'repeat-x'), img('cover', 'repeat')], [[['IMAGE:FIT'], [], []], [['IMAGE:FIT'], [], ['repeat']], [['IMAGE:FIT'], [], ['repeat-x']], [['IMAGE:FILL'], [], []]]);
+  // (css-images-3 §3.4.3: a stop before an earlier one's place is moved up to it; Figma's run 0 to 1)
+  const at = (kind, stops) => { const r = fillsFromCss('', `${kind}, ${stops})`, {}); return r.fills.length ? r.fills[0].stops.map((s) => s.position) : r.unread.length; }, R = 'rgb(255, 0, 0)', B = 'rgb(0, 0, 255)';
+  same('a radial\'s stops are placed as a linear\'s: one turning back moved up, one past the ends said', ['radial-gradient(50% 50% at 50% 50%', 'linear-gradient(180deg'].flatMap((k) => [at(k, `${R} 60%, ${B} 20%`), at(k, `${R} 0%, ${B} 140%`), at(k, `${R} -10%, ${B} 100%`), at(k, `${R} 0%, ${B} 100%`)]), Array(2).fill([[0.6, 0.6], 1, 1, [0, 1]]).flat()); }
 // how far a part shrinks, wherever its size, as css.mjs writes it, does not already say it: a sheet that states no size and
 // leaves CSS's initial 1 hugs, and a hug is written `flex: none`, so the 1 is stated too (2026-12-23)
 { const R = await import('./rules.mjs'), of = (n, v) => (R.shrinkGiven ? R.shrinkFromCss(n, v) : 'none');
