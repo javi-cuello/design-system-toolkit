@@ -8,9 +8,10 @@
  *
  * The count opens no browser: a double reading takes a measuring slot, which a check that runs in seconds cannot wait
  * for. It asks the answer kept beside the read cache under the hash of all it was made from (the reader's code, the
- * sample, Chrome), so a change to any of them, or another machine, is not read until --record runs there: bad, never
- * the last answer, and said as "not recorded here" (on stderr too, beside the number), never as code that reads back
- * differently.
+ * sample, Chrome), so a change to any of them, or another machine, is not read until --record runs there: the count
+ * then fails, "not recorded here", which principles.mjs says as "not measured": never the last answer, never every one
+ * bad, which would hide a new fault behind a base as bad. No file's place is in that hash, so the base's clone, counted by
+ * this tree's counter, finds the answer the base's own --record kept.
  * Not opened: a real project's components (eval.mjs --self --twice, which a stage's exit asks for: status.mjs), and a
  * library read in Figma.
  */
@@ -27,14 +28,17 @@ import { lockDir } from '../shared/lock.mjs';
 import { byCodePoint } from '../shared/output.mjs';
 import { face } from './fixtures/face.mjs';
 
-const SELF = fileURLToPath(import.meta.url), SAMPLE = 'tools/contract-editor/sample', READER = 'tools/component-contract/eval.mjs';
+const SELF = fileURLToPath(import.meta.url), OWN = path.join(path.dirname(SELF), '../..'), SAMPLE = 'tools/contract-editor/sample', READER = 'tools/component-contract/eval.mjs';
 const filesUnder = (dir) => fs.readdirSync(dir, { recursive: true, withFileTypes: true }).filter((e) => e.isFile()).map((e) => path.join(e.parentPath, e.name)).sort(byCodePoint);
 const componentsOf = (root) => fs.readdirSync(path.join(root, SAMPLE, 'components'), { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => e.name).sort(byCodePoint);
 
-/* Where the answer for this tree, as it is now, is kept. */
-export function keptAt(root, chrome = chromeVersion()) {
+/* Where the answer for this tree, as it is now, is kept: each file by its path in the tree it stands in, the reader and
+   the sample in `root`, this script and what it imports in the toolkit that runs it. */
+export function keptAt(root, chrome = chromeVersion() || chromeVersion(undefined, 60_000)) { // (asked once more, as cdp.mjs installedChrome: a loaded machine is not another Chrome)
   const h = createHash('sha1').update(JSON.stringify([chrome, process.version]));
-  for (const f of [...[...importClosure([path.join(root, READER), SELF])].sort(byCodePoint), ...filesUnder(path.join(root, SAMPLE))]) h.update(`\0${path.relative(root, f)}\0`).update(fs.readFileSync(f));
+  const add = (tree, files) => { for (const f of files) h.update(`\0${path.relative(tree, f)}\0`).update(fs.readFileSync(f)); };
+  add(root, [...importClosure([path.join(root, READER)]), ...filesUnder(path.join(root, SAMPLE))]);
+  add(OWN, importClosure([SELF]));
   return path.join(lockDir(), 'reads-twice', `${h.digest('hex')}.json`);
 }
 
@@ -72,19 +76,19 @@ export function record(root, { read = twiceBy(root), at = new Date().toISOString
     return said;
   } finally { fs.rmSync(home, { recursive: true, force: true }); }
 }
-const UNKNOWN = 'not recorded here: no double reading of this reader, sample and Chrome is kept on this machine (--record)';
+const UNKNOWN = 'not recorded here: no double reading of this reader, sample and Chrome is kept on this machine: node tools/component-contract/reads-twice.mjs --record [--root <that tree>]';
 export function itemsOf(root, chrome) {
   const file = keptAt(root, chrome), kept = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : null, all = componentsOf(root);
   if (!all.length) throw new Error(`${SAMPLE} holds no component: nothing was counted`);
-  return all.map((c) => { const why = kept?.said[c] ?? UNKNOWN; return { file: `${SAMPLE}/components/${c}/contract.json`, bad: why ? 1 : 0, ...(why && { why }) }; });
+  if (!all.every((c) => c in (kept?.said || {}))) throw new Error(UNKNOWN);
+  return all.map((c) => { const why = kept.said[c]; return { file: `${SAMPLE}/components/${c}/contract.json`, bad: why ? 1 : 0, ...(why && { why }) }; });
 }
 
 if (process.argv[1] && (() => { try { return fs.realpathSync(process.argv[1]); } catch { return null; } })() === SELF) {
-  const root = countRoot(path.join(path.dirname(SELF), '../..'));
+  const root = countRoot(OWN);
   if (process.argv.includes('--record')) record(root);
   else if (!counting()) { console.error('usage: reads-twice.mjs --record | --count [--items] [--root <dir>]'); process.exit(2); }
-  const items = itemsOf(root), unknown = items.filter((i) => i.why === UNKNOWN).length;
-  if (unknown) console.error(`not recorded here: ${unknown} of ${items.length} components, so whether their code reads back the same is not known: node tools/component-contract/reads-twice.mjs --record`);
+  let items; try { items = itemsOf(root); } catch (e) { console.error(e.message); process.exit(1); }
   if (!process.argv.includes('--items')) for (const i of items) if (i.bad) console.log(`${i.file}: ${i.why}`);
   sayCount(items);
 }

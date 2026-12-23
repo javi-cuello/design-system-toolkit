@@ -183,9 +183,9 @@ git(['checkout', '-q', '.']);
   put(claim, hold('stage S9: later')); refusedExit('…or for one the plan does not have', /held for no stage/);
   put(claim, hold('stage S1: built there'));
   inKit('data/b', '');
-  refusedExit('a number worse than at the stage\'s start is refused, with nothing to write', /A1 is worse, 1 at the stage's start and 2 now[^]*tools\/count\.mjs --count --items/, 'S0', /Principles review of|B · Same/);
+  refusedExit('a number worse than at the stage\'s start is refused, with nothing to write', /A1: newly bad: data\/b \(node tools\/count\.mjs --count --items\)/, 'S0', /Principles review of|B · Same/);
   inKit('tools/count.mjs', 'console.log("none")');
-  refusedExit('a number that cannot be counted is refused, never read as no worse', /A1 is not measured/);
+  refusedExit('a number that cannot be counted is refused, never read as no worse', /A1: not measured: /);
   git(['checkout', '-q', '.']); fs.rmSync(path.join(kit, 'data/b'));
   // stale: a commit of the same session's after the reviewed one, not another's
   commit('another session\'s', '2026-12-11', 'two');
@@ -194,6 +194,43 @@ git(['checkout', '-q', '.']);
   reviewed(REVIEW('S0', 'abcdef123', [A, `B: not met — report ${id}`]));
   refusedExit('a review of a commit that is not here is refused', /abcdef123, which is no commit of this tree's history/);
   reviewed(REVIEW('S0', landed, [A, B]), REVIEW('S1', mine, [A, B], '2026-12-12'), REVIEW('S0', mine, [A, `B: not met — report ${id}, built there`], '2026-12-12')); }
+// both sides of each number, every pair of states: a side never measured is refused and said, never read as no worse.
+// A side is { a, b: each file's faults }, or null where the counter fails on that tree; `unlisted`: its list lacks the part
+{ const was = { a: 1, b: 0 }, L = (side, unlisted = false) => ({ side, unlisted }), NEW = /A1 new → /, FAILS = /^A1: not measured: /, DROPPED = /^A1: the start counts it and this list does not/, UNKNOWN = /^A1: not measured on the start's tree, so not compared: /;
+  const PAIRS = [ // [the pair, the start, now, what refuses it (null: nothing), what the numbers' line says]
+    ['measured → better', L(was), L({ a: 0, b: 0 }), null, /A1 1 → 0/],
+    ['measured → the same', L(was), L(was), null, /A1 1 → 1/],
+    ['measured → worse', L(was), L({ a: 1, b: 1 }), /^A1: newly bad: data\/b/, /A1 1 → 2/],
+    ['measured → an old item with more faults, the total the same', L(was), L({ a: 2, b: 0 }), /^A1: worse, 1 → 2: data\/a/, /A1 1 → 1/],
+    ['measured → the same total, one fixed and one new', L(was), L({ a: 0, b: 1 }), /^A1: newly bad: data\/b/, /A1 1 → 1/],
+    ['measured → not measured', L(was), L(null), FAILS, /A1 1 → not measured/],
+    ['measured → off the list', L(was), L(was, true), DROPPED, /A · Derived: no number/],
+    ['not measured → measured', L(null), L(was), UNKNOWN, /A1 not measured → 1/],
+    ['not measured → not measured', L(null), L(null), FAILS, /A1 not measured → not measured/],
+    ['not measured → off the list', L(null), L(was, true), DROPPED, /A · Derived: no number/],
+    ['not there → measured: new, and said so', L(null, true), L(was), null, /A1 new → 1/],
+    ['not there → not measured', L(null, true), L(null), FAILS, NEW],
+    ['not there → not there', L(null, true), L(null, true), null, /A · Derived: no number/],
+    ['not on its list, and counted there all the same → the same', L(was, true), L(was), null, /A1 1 → 1/],
+    ['not on its list, and counted there all the same → worse', L(was, true), L({ a: 1, b: 1 }), /^A1: newly bad: data\/b/, /A1 1 → 2/],
+  ];
+  const wrong = PAIRS.map(([name, start, now, red, line], i) => {
+    const tree = path.join(tmp, `pair-${i}`), g = (on, ...a) => { const r = spawnSync('git', ['-C', tree, '-c', 'user.name=t', '-c', 'user.email=t@example.com', ...a], { encoding: 'utf8', env: { ...process.env, GIT_COMMITTER_DATE: DAY(on), GIT_AUTHOR_DATE: DAY(on) } }); assert.equal(r.status, 0, r.stderr); };
+    const put = (f, body) => { fs.mkdirSync(path.dirname(path.join(tree, f)), { recursive: true }); fs.writeFileSync(path.join(tree, f), body); };
+    put('tools/count.mjs', `import fs from 'node:fs'; const r = process.argv[process.argv.indexOf('--root') + 1] + '/data'; console.log(JSON.stringify(fs.readdirSync(r).map((x) => ({ file: 'data/' + x, bad: Number(fs.readFileSync(r + '/' + x, 'utf8')) }))));\n`);
+    g('2026-12-01', 'init', '-q');
+    for (const [{ side, unlisted }, on] of [[start, '2026-12-01'], [now, '2026-12-10']]) {
+      put('standards/toolkit-standard.md', unlisted ? LISTED().replace(/^ {2}- `A1`.*$/m, '  - It is said. *Checked:* `tools/count.mjs` "of".') : LISTED());
+      fs.rmSync(path.join(tree, 'data'), { recursive: true, force: true });
+      for (const [f, bad] of Object.entries(side || {})) put(`data/${f}`, String(bad));
+      g(on, 'add', '-A'); g(on, 'commit', '-q', '--allow-empty', '-m', on);
+    }
+    env.TOOLKIT_STATUS_WAIVERS_ROOT = tree;
+    const r = run('--exit', 'S0', '--sweep', 'none found'), said = r.stderr.split('\n').filter((l) => /^ {2}- A1\b/.test(l)).map((l) => l.slice(4));
+    return (red ? said.length === 1 && red.test(said[0]) : !said.length) && line.test(r.stdout) ? '' : `${name}: ${said.join(' | ') || 'nothing refused'}\n${r.stdout}${r.stderr.slice(0, 300)}`;
+  }).filter(Boolean);
+  env.TOOLKIT_STATUS_WAIVERS_ROOT = kit;
+  ok('a stage\'s numbers: every pair of a start and a now is judged by item, and a side not measured is refused', !wrong.length, wrong.join('\n')); }
 const pass = run('--exit', 'S0', '--sweep', '2 hacks, 1 loose end');
 fs.rmSync(path.join(state, 'reports.jsonl'));
 const logged = JSON.parse(fs.readFileSync(exits, 'utf8').trim().split('\n').pop());

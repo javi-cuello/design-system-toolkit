@@ -7,6 +7,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { principles, wrongs, worse, lost, table, counts, listOf } from './principles.mjs';
 import { readItems, keyOf } from '../shared/count.mjs';
+import { record } from '../component-contract/reads-twice.mjs';
 import { readTags } from '../component-contract/coverage.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -234,6 +235,10 @@ const COUNT = `import fs from 'node:fs'; const r = process.argv[process.argv.ind
   json(TRANSLATORS, (d) => { d.translators[0].owed = { ...d.translators[0].owed, invents: 'seeded' }; });
   json('tools/component-contract/figma-facts.json', (d) => { d.facts[0].status = 'believed'; });
   execFileSync('git', ['-C', repo, '-c', 'user.name=t', '-c', 'user.email=t@example.com', 'commit', '-qam', 'seeded']);
+  // (B4's number is a double reading kept on this machine: kept here in the test's own folder, the browser stood in for)
+  process.env.TOOLKIT_LOCK_DIR = join(root, '.git/twice');
+  const twice4 = (wrong = []) => { const all = readdirSync(at(`${SAMPLE}/components`)).length; record(repo, { read: () => ({ status: 0, stderr: '', stdout: `${wrong.map((c) => `  ${c}: read differently the second time\n`).join('')}sample self, read twice: ${all - wrong.length} of ${all} the same both times\n` }) }); };
+  twice4();
   const before = await counts(repo, { code: CODE, list: real });
   // (the sample is read by A6 too, whole: its faults are planted after the rest are counted)
   const ofSample = (id) => id === 'B4' || id[0] === 'F';
@@ -242,6 +247,7 @@ const COUNT = `import fs from 'node:fs'; const r = process.argv[process.argv.ind
   const only = (keep) => real.map((p) => ({ ...p, parts: p.parts.filter((x) => x.id && keep(x.id)) }));
   const first = await counts(repo, { code: CODE, list: only((id) => !ofSample(id)) });
   for (const id of ids) if (ofSample(id)) PLANTS[id]();
+  twice4(['tag-two']);
   execFileSync('git', ['-C', repo, 'add', '-A']);
   const second = await counts(repo, { code: CODE, list: only(ofSample) }), after = Object.fromEntries(ids.map((id) => [id, (ofSample(id) ? second : first)[id]]));
   // (more than one: A6's fault asks for a component by its name; E4's and I3's are two suites no step is recorded for;

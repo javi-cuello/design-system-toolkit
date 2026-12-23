@@ -38,8 +38,9 @@
  *                                            "stage <id>" is logged 1, the lines named (waiversNaming); refused, nothing
  *                                            run, while the stage's own lines settle a gap with no source cited (§D 10),
  *                                            or while the plan holds no review of the stage's work that answers every
- *                                            principle and covers its last commit, or a principle's number is worse than
- *                                            at the stage's start (principlesReview; §D 0); a stage whose exit is
+ *                                            principle and covers its last commit, or an item a principle counts is
+ *                                            worse than at the stage's start, or was not measured then or now
+ *                                            (principlesReview; §D 0); a stage whose exit is
  *                                            already logged 0 is not asked again
  *
  * The plan is the session's (state-dir.mjs planPath, by CLAUDE_CODE_SESSION_ID) unless --plan names one. Projects are
@@ -56,7 +57,7 @@ import { fileURLToPath } from 'node:url';
 import { planPath } from '../claude-hooks/state-dir.mjs';
 import { CURRENT, currentStages, stageRows, exitCommand, logExit, planTitle, stageOrder, orderWarning, loggedExits, cellOf, stageText, noteCurrent, revalidationGaps } from '../claude-hooks/stages.mjs';
 import { EXIT_ANSWER, principleList, principleAnswers, principleGaps, openStages, heldStage, NO_LIST } from '../claude-hooks/moves.mjs';
-import { listOf } from '../toolkit-check/principles.mjs';
+import { listOf, counts, worse, against } from '../toolkit-check/principles.mjs';
 import { importClosure } from './import-closure.mjs';
 import { unresearched } from '../claude-hooks/loose-ends.mjs';
 
@@ -429,7 +430,7 @@ function unreviewed(at, git) {
 }
 /* → { said, refused }: each principle's numbers at the stage's start and now, and why the exit waits, '' when it does
    not. Read in the tree at `root`. */
-function principlesReview(text, plan, stage, root) {
+async function principlesReview(text, plan, stage, root) {
   const git = (...a) => { const r = spawnSync('git', ['-C', root, ...a], { encoding: 'utf8' }); return r.status === 0 ? r.stdout.trim() : ''; };
   const list = principleList(root), why = [], head = git('rev-parse', '--short=9', 'HEAD');
   if (!list.length) return { said: '', refused: ` ${NO_LIST}` };
@@ -443,19 +444,15 @@ function principlesReview(text, plan, stage, root) {
     if (gaps.length) why.push(`its review answers ${list.length - gaps.length} of the ${list.length} principles\n${gaps.map((g) => `    ${g.id} · ${g.name}: ${g.why}`).join('\n')}`);
   }
   const write = why.length > 0;
-  // the numbers, by this tree's counters on both trees, one after the other
-  const from = stageStart(text, plan, stage, git), count = (...a) => {
-    const r = spawnSync(process.execPath, [path.join(TOOLKIT, 'tools/toolkit-check/principles.mjs'), '--json', ...a, '--root', root], { encoding: 'utf8', maxBuffer: 1 << 26 });
-    try { return JSON.parse(r.stdout); } catch { why.push(`the principles' numbers were not counted: ${String(r.stderr || r.error?.message || 'nothing printed').trim().split('\n')[0]}`); return {}; }
-  };
+  // the numbers, by this tree's counters on both trees, compared item by item as a land's are (principles.mjs)
+  const from = stageStart(text, plan, stage, git), numbered = listOf(root), told = [], now = await counts(root, { list: numbered });
   if (!from) why.push(`where ${stage} began is not known, so its numbers are compared with nothing: no other stage of this plan has a logged exit, and ${stage} is not its "Current stage:"`);
-  const was = from ? count('--at', from) : {}, now = count(), n = (c) => c?.n ?? 'not measured';
-  const said = listOf(root).map((p) => `  ${p.id} · ${p.name}: ${p.parts.filter((x) => x.id).map((x) => `${x.id} ${n(was[x.id])} → ${n(now[x.id])}`).join(', ') || 'no number: its parts are held by tests, or by nothing yet'}`);
-  for (const x of listOf(root).flatMap((p) => p.parts).filter((y) => y.id)) {
-    const a = was[x.id], b = now[x.id], see = `node ${[x.script, ...x.args].join(' ')} --items`;
-    if (b?.why) why.push(`${x.id} is not measured: ${b.why} (${see})`);
-    else if (b && a?.n < b.n) why.push(`${x.id} is worse, ${a.n} at the stage's start and ${b.n} now: bring it back (${see})`);
-  }
+  let start = null;
+  try { start = from ? await against(root, { at: from, from: 'the start', list: numbered, after: now, tell: (l) => told.push(l) }) : null; if (from && !start) throw new Error(`no commit ${from}`); } catch (e) { why.push(`the principles' numbers were not counted at its start: ${e.message.trim().split('\n')[0]}`); }
+  const n = (c) => c?.n ?? 'not measured', at0 = (id) => (start && !start.was.includes(id) ? 'new' : n(start?.before[id]));
+  const said = [...numbered.map((p) => `  ${p.id} · ${p.name}: ${p.parts.filter((x) => x.id).map((x) => `${x.id} ${at0(x.id)} → ${n(now[x.id])}`).join(', ') || 'no number: its parts are held by tests, or by nothing yet'}`), ...told.map((l) => `  ${l}`)];
+  const how = new Map(numbered.flatMap((p) => p.parts).filter((x) => x.id).map((x) => [x.id, ` (node ${[x.script, ...x.args].join(' ')} --items)`]));
+  for (const l of start ? start.bad : worse({}, now, { was: [] })) why.push(`${l}${how.get(l.split(':')[0]) || ''}`);
   return { said: `${stage}'s principles, at its start (${from.slice(0, 9) || 'not known'}) → now (${head}):\n${said.join('\n')}`,
     refused: why.length ? `${why.map((w) => `\n  - ${w}`).join('')}${write ? `\nWrite in the plan, under "# Log"${got ? ', in place of the old one' : ''}, a line a principle, each ${EXIT_ANSWER}:\n${reviewHead(stage, head, new Date().toLocaleDateString('sv'))}\n${list.map((p) => `${p.id}: …`).join('\n')}` : ''}` : '' };
 }
@@ -548,7 +545,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     const tree = process.env.TOOLKIT_STATUS_WAIVERS_ROOT || TOOLKIT;
     // (one already exited, by its logged 0, was asked then)
     if (!stageOrder(text, file).stages.find((s) => s.id === stage)?.done) {
-      const { said, refused } = principlesReview(text, file, stage, tree);
+      const { said, refused } = await principlesReview(text, file, stage, tree);
       if (said) console.log(said);
       if (refused) { console.error(`status: ${stage}'s exit is refused, nothing logged:${refused}`); process.exit(2); }
     }

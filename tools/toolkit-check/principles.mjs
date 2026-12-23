@@ -22,6 +22,7 @@
  * counts by another script; an item newly bad, or with more faults, whatever else was fixed; an item no longer counted
  * though what it names is still here; a counter with no number on either side, unless its part is new. One trade is
  * accepted, §C clause D's: a new rule nothing checks (G1), with one of the base's now checked or retired, both printed.
+ * A stage's exit (tools/shared/status.mjs) asks the same comparison, from the commit the stage began at.
  */
 import fs from 'node:fs';
 import os from 'node:os';
@@ -129,7 +130,7 @@ export function wrongs(list, root) {
    keeps its sentence or its case, and a check; one with no check is still there, or another part of its principle took
    its place. `now` gives a renamed file's new path; `tell` is handed each part kept in other words or by another case,
    which no script can say asks as much. */
-export function lost(old, list, now = (f) => f, tell = () => {}) {
+export function lost(old, list, now = (f) => f, tell = () => {}, from = 'origin/main') {
   const out = [], free = new Set(list.flatMap((p) => p.parts));
   const take = (part) => { free.delete(part); return part; };
   const find = (fits) => [...free].find(fits) || list.flatMap((p) => p.parts).find(fits);
@@ -142,10 +143,10 @@ export function lost(old, list, now = (f) => f, tell = () => {}) {
       if (same && same.text !== x.text) tell(`${x.id || p.id}: reworded, does it ask as much? "${x.text}" → "${same.text}"`);
       if (same?.test && x.test && (same.test !== now(x.test) || same.case !== x.case)) tell(`${p.id}: "${same.text}" is held by another case, does it ask as much? "${x.case}" → "${same.case}"`);
       if (x.id) {
-        if (!same) out.push(`${x.id}: origin/main counts it and this list does not`);
-        else if (same.script !== now(x.script) || same.args.join(' ') !== x.args.join(' ')) out.push(`${x.id}: counted by \`${by(x)}\` on origin/main, by \`${by(same)}\` here: a new count is a new id beside it`);
+        if (!same) out.push(`${x.id}: ${from} counts it and this list does not`);
+        else if (same.script !== now(x.script) || same.args.join(' ') !== x.args.join(' ')) out.push(`${x.id}: counted by \`${by(x)}\` on ${from}, by \`${by(same)}\` here: a new count is a new id beside it`);
       } else if (x.test) {
-        if (!same) out.push(`${p.id}: "${x.text}" is held by a test on origin/main and is not on this list`);
+        if (!same) out.push(`${p.id}: "${x.text}" is held by a test on ${from} and is not on this list`);
         else if (same.none) out.push(`${p.id}: "${x.text}" lost its check`);
       } else if (!same) none.push([p.id, x]);
       else if (same.none && same.none !== x.none) tell(`${p.id}: "${x.text}" has no check until ${same.none}, was ${x.none}`);
@@ -161,15 +162,15 @@ export function lost(old, list, now = (f) => f, tell = () => {}) {
 const TRADED = 'G1'; // the rules nothing checks: the one counter whose new item may be paid for by an old one (§C clause D)
 const SAID = 5; // of one counter's findings, those printed; the rest are counted
 /* What got worse between two counts, item by item. `was`: the ids the base's list had. `has(file, text)`: this tree
-   holds the file, with the text in it. `now(file)`: its path here, where it was renamed. `tell`: handed each trade accepted. */
-export function worse(before, after, { was = Object.keys(before), has = () => true, now = (f) => f, tell = () => {} } = {}) {
+   holds the file, with the text in it. `now(file)`: its path here, where it was renamed. `from`: what the base is called. `tell`: handed each trade accepted. */
+export function worse(before, after, { was = Object.keys(before), has = () => true, now = (f) => f, tell = () => {}, from = 'origin/main' } = {}) {
   const out = [];
   for (const [id, a] of Object.entries(after)) {
     const b = before[id];
     if (a.why) { out.push(`${id}: not measured: ${a.why}`); continue; }
     for (const l of (a.beside || []).slice(0, SAID)) tell(`${id}: ${l}`);
     if (!was.includes(id)) continue;
-    if (!b || b.why) { out.push(`${id}: not measured on origin/main's tree, so not compared: ${b?.why || 'no count'}`); continue; }
+    if (!b || b.why) { out.push(`${id}: not measured on ${from}'s tree, so not compared: ${b?.why || 'no count'}`); continue; }
     const old = new Map(b.items.map((i) => [keyOf({ ...i, file: now(i.file) }), i])), here = new Map(a.items.map((i) => [keyOf(i), i])), bad = [];
     // (still listed with nothing wrong: a rule that vanished was neither checked nor retired)
     const come = id === TRADED ? [...here].filter(([key, i]) => i.bad && !old.has(key)).map(([key]) => key) : [], left = [...old].filter(([key, i]) => i.bad && here.get(key)?.bad === 0).map(([key]) => key);
@@ -197,6 +198,21 @@ function baseTree(root, at) {
   return { sha, dir, now: (file) => moved.get(file) || file };
 }
 
+/* The tree at `root` against the one it began from, or `at`'s (`list` and `after`: this tree's list and counts): { sha, bad, was, before }, or null where that commit is
+   not here. `bad`: every part of that list this one lost, and every item worse. A stage's exit gives `at` and its name,
+   `from`: only the parts with a number are its, and one its start's list lacks is compared all the same where this
+   tree's counter gives that tree a number; with none, it is new. */
+export async function against(root, { at = null, from, list, after, tell }) {
+  const base = baseTree(root, at);
+  if (!base) return null;
+  const has = (file, text) => { const f = path.join(root, file); return fs.existsSync(f) && (!text || fs.readFileSync(f, 'utf8').includes(text)); };
+  try {
+    const then = at && !fs.existsSync(path.join(base.dir, LIST)) ? [] : listOf(base.dir), before = await counts(base.dir, { code: root, list, sha: base.sha }), numbered = (l) => (at ? l.map((p) => ({ ...p, parts: p.parts.filter((x) => x.id) })) : l);
+    const listed = countersOf(then).map((c) => c.id), was = at ? [...new Set([...listed, ...Object.keys(before).filter((id) => !before[id].why)])] : listed;
+    return { sha: base.sha, was, before, bad: [...lost(numbered(then), numbered(list), base.now, tell, from), ...worse(before, after, { was, has, now: base.now, tell, from })] };
+  } finally { fs.rmSync(base.dir, { recursive: true, force: true }); }
+}
+
 const said = (x, c) => (x.none ? `no check (${x.none})` : x.test ? 'by a test' : c.why ? `not measured: ${c.why}` : `${c.n} of ${c.of}`);
 export const table = (list, got) => list.flatMap((p) => [`${p.id}  ${p.name}`, ...p.parts.map((x) => `   ${(x.id || '-').padEnd(3)} ${said(x, got[x.id]).padEnd(13)} ${x.text}`)]);
 
@@ -217,12 +233,8 @@ if (isMain) {
   if (process.argv.includes('--json')) console.log(JSON.stringify(now, NUMBERS));
   else if (!process.argv.includes('--check')) console.log([...table(list, now), `counted at ${git(root, 'rev-parse', '--short', 'HEAD')}${dirty}`].join('\n'));
   else {
-    const bad = wrongs(list, root), base = baseTree(root);
-    let old = {}, was = [];
-    if (!base) bad.push('not compared: no origin/main here to count from; git fetch origin main');
-    else try { const l = listOf(base.dir); was = countersOf(l).map((c) => c.id); bad.push(...lost(l, list, base.now, console.log)); old = await counts(base.dir, { code: root, list, sha: base.sha }); } finally { fs.rmSync(base.dir, { recursive: true, force: true }); }
-    const has = (file, text) => { const at = path.join(root, file); return fs.existsSync(at) && (!text || fs.readFileSync(at, 'utf8').includes(text)); };
-    bad.push(...worse(old, now, { was, has, now: base?.now, tell: console.log }));
+    const bad = wrongs(list, root), base = await against(root, { list, after: now, tell: console.log });
+    bad.push(...(base ? base.bad : ['not compared: no origin/main here to count from; git fetch origin main', ...worse({}, now, { was: [], tell: console.log })]));
     for (const b of bad) console.log(b);
     const parts = list.flatMap((p) => p.parts), of = (k) => parts.filter((x) => x[k]).length;
     console.log(`${Object.keys(now).length} number(s), ${bad.length} worse or wrong${base ? ` against ${base.sha.slice(0, 9)}` : ''}; of ${parts.length} parts ${of('test')} are held by a test and ${of('none')} by no check`);
