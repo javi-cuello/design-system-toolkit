@@ -204,6 +204,11 @@ const unmeasured = expected({ kind: 'text', typography: 'Body/md' }, ['typograph
   const told = [], none = expected({ kind: 'text', typography: { fontSize: 'Font/None', lineHeight: '150%', fontWeight: 400 } }, ['typography'], look, () => null, undefined, (...a) => told.push(a));
   ok('…and a token with no value is said by name, not expected as a word', JSON.stringify(want(none)) === '{"font-weight":400}' && JSON.stringify(told) === '[["font-size","Font/None"],["line-height","Font/None"]]', JSON.stringify([none, told])); }
 ok('an unmeasured line height expects nothing of code', !('line-height' in unmeasured) && unmeasured['font-size'].want === 16, JSON.stringify(unmeasured));
+// (2026-12-23: both were passed over with nothing said)
+{ const { whyUnread } = await import('./external.mjs'), told = (typography, style) => { const out = []; expected({ kind: 'text', typography }, ['typography'], value, () => style, () => null, (k, what) => out.push([k, whyUnread({ collections: {} }, 'V', k, what)])); return out; };
+  const styled = told('Body/md', { size: 16, lineHeight: null, lineHeightSource: 'unmeasured', weight: 'Regular' }), own = told({ fontSize: 16, lineHeight: 0 });
+  ok('an Auto line height, a style\'s or the text\'s own, is said not compared, with why', [styled, own].every((t) => t.length === 1 && t[0][0] === 'line-height' && /Auto/.test(t[0][1])), JSON.stringify([styled, own]));
+  ok('…one measured is compared, and one a text does not state is no Auto', told('Body/md', { size: 16, lineHeight: 1.5, weight: 'Regular' }).length === 0 && told({ fontSize: 16 }).length === 0); }
 const tu = compareTokens([{ group: 'type', name: 'Body/md', sorted: true, words: ['body', 'md'], value: { fontSize: 16, lineHeight: null } }],
   [{ group: 'type', name: 'bodyMd', sorted: true, words: ['body', 'md'], value: { fontSize: 16, lineHeight: 1.5 } }]);
 ok('…and a text style token with one is the same on what it says, its line height said unmeasured', tu.type.same === 1 && tu.type.differs === 0 && JSON.stringify(tu.type.unmeasured) === '["Body/md"]', JSON.stringify(tu.type));

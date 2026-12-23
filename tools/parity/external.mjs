@@ -112,17 +112,17 @@ export function expected(element, fields, value, textStyle, effectOf = () => nul
     }
     if (f === 'typography' && element.typography && typeof element.typography === 'object') {
       // a text held by its fields (derive.cjs textBindings): a token's name plainly where the field is a number, { token } where
-      // its value can be words; a percent line height of its size, 0 its Auto one, no expectation; the family is not
+      // its value can be words; a percent line height of its size, 0 its Auto one, told and no expectation; the family is not
       // compared here, as a style's is not
       const ts = element.typography, of = (k) => (ts[k] == null ? null : tok(typeof ts[k] === 'object' ? ts[k].token : ts[k]));
       const size = of('fontSize'), weight = of('fontWeight'), line = of('lineHeight'), percent = typeof ts.lineHeight === 'string' && /%$/.test(ts.lineHeight);
       if (percent) Object.assign(line, { v: size && typeof size.v === 'number' ? +((parseFloat(ts.lineHeight) * size.v) / 100).toFixed(2) : null, token: size && size.token });
-      for (const [k, t] of [['font-size', size], ['font-weight', weight], ['line-height', ts.lineHeight === 0 ? null : line]]) if (t) { if (typeof t.v === 'number') out[k] = { want: t.v, token: t.token }; else unsaid(k, t.token); }
+      for (const [k, t] of [['font-size', size], ['font-weight', weight], ['line-height', ts.lineHeight === 0 ? { token: AUTO_LINE } : line]]) if (t) { if (typeof t.v === 'number') out[k] = { want: t.v, token: t.token }; else unsaid(k, t.token); }
     } else if (f === 'typography' && element.typography) {
       const s = textStyle(element.typography);
       if (!s) unsaid('typography', element.typography);
-      // (an Auto line height the snapshot could not measure, null, is no expectation: code's is not held to a guess)
-      else for (const [k, v] of Object.entries({ 'font-size': s.size, 'font-weight': figmaWeight(String(s.weight)) ?? s.weight, 'line-height': s.lineHeight == null ? null : +(s.lineHeight * s.size).toFixed(2), 'letter-spacing': +((s.letterSpacing || 0) * s.size).toFixed(2) })) if (typeof v === 'number') out[k] = { want: v, token: element.typography }; else if (v != null) unsaid(k, v);
+      // (an Auto line height the snapshot could not measure, null, is no expectation, and told: code's is not held to a guess)
+      else for (const [k, v] of Object.entries({ 'font-size': s.size, 'font-weight': figmaWeight(String(s.weight)) ?? s.weight, 'line-height': s.lineHeight == null ? AUTO_LINE : +(s.lineHeight * s.size).toFixed(2), 'letter-spacing': +((s.letterSpacing || 0) * s.size).toFixed(2) })) if (typeof v === 'number') out[k] = { want: v, token: element.typography }; else if (v != null) unsaid(k, v);
     }
     // a shadow: the effect style's layers, as the key both sides are compared by (what they draw)
     if (f === 'shadow' && element.shadow) {
@@ -137,6 +137,8 @@ export function expected(element, fields, value, textStyle, effectOf = () => nul
   return out;
 }
 const NO_PAINT = 'rgb(0 0 0 / 0)';
+// (what `expected` tells of a line height at Auto: no token's name, so none is taken for it)
+const AUTO_LINE = Symbol('Auto');
 const strokeWeight = ({ width, sides }) => {
   const each = Array.isArray(width) ? width : width == null && sides ? ['top', 'end', 'bottom', 'start'].map((k) => sides[k]) : [width];
   return each.find((w) => w != null && w !== 0) ?? each[0];
@@ -146,6 +148,7 @@ const strokeWeight = ({ width, sides }) => {
    tokens.cjs readToken says it. */
 export function whyUnread(tokens, mode, field, what, from) {
   if (what == null) return 'the design states none';
+  if (field === 'line-height' && what === AUTO_LINE) return 'its line height is Auto, which Figma draws from the font file and states no number for';
   if (field === 'shadow') return typeof what === 'string' && !(tokens.effects || []).some((e) => e.name === what) ? `the snapshot holds no effect style named ${what}` : 'a shadow layer whose colour is not stated as one';
   if (typeof what === 'object' || /^IMAGE:/.test(what)) return 'the design paints a picture, a gradient or several paints, not one colour';
   if (field === 'typography') return `the snapshot holds no text style it names: ${what}`;

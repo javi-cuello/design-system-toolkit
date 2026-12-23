@@ -40,7 +40,7 @@ export async function main() {
   req('../shared/trial.cjs').refuseLabelWrite(label);
   // a run by hand, or a loop of them, holds the measuring lock; one eval.mjs started already holds it (tools/shared/lock.mjs)
   await (await import('../shared/lock.mjs')).hold(`from-code.mjs ${process.argv.slice(2).join(' ')}`);
-  const { judge, elementIn, authoredWidth, authoredVars, authoredLayerVars, authoredStrokeVars, layerVars, authoredValue, authoredSideVars, authoredSide, authoredRule, authoredSelector, authoredCurrentColor, authoredPaintKeyword, compareProps, invisibleBorder, cssShadows, shadowKey, fetchLevels, prefetchLevels } = await import('../parity/external.mjs');
+  const { judge, whyUnread, elementIn, authoredWidth, authoredVars, authoredLayerVars, authoredStrokeVars, layerVars, authoredValue, authoredSideVars, authoredSide, authoredRule, authoredSelector, authoredCurrentColor, authoredPaintKeyword, compareProps, invisibleBorder, cssShadows, shadowKey, fetchLevels, prefetchLevels } = await import('../parity/external.mjs');
   const { call } = await import('../shared/cdp.mjs');
   let L;
   // (a refusal is a finding about this component, exit 3: its story not found by name, an exception with no why;
@@ -825,7 +825,7 @@ export async function main() {
       for (const [k, args] of Object.entries(side.twice || {})) notes.push(`${k}: its variants move ${args.join(' and ')}; joined to ${args[0]}, the first, and the rest are not compared`);
       m = { ...side.map, elements: m.elements };
       await compareWithDesign({
-        judge, elementIn, invisibleBorder, call, L, m, layered, props, defaults, read, base, fromCode, compare,
+        judge, whyUnread, elementIn, invisibleBorder, call, L, m, layered, props, defaults, read, base, fromCode, compare,
         structure, whens, side, figma });
 
     }
@@ -898,6 +898,7 @@ export async function main() {
     // a check that read nothing the layers were not built from cannot fail: said, not passed
     const heldOut = readBeyond;
     for (const x of [...(L.tokensUnread || [])].sort()) notes.push(`a token's value not read: ${x}`);
+    for (const x of compare) if (x.why) once(notes, `${x.figma}: its ${x.field} is not compared: ${x.why}`);
     // (a glyph the project's faces lack, drawn in a face of this machine's: the project's fact, said; the sizes of the text
     // around it are this machine's face's)
     for (const x of RUN.lacking) { const said = `a glyph the project's faces lack, so drawn in this machine's face, and the text around it sized by that face: ${x}`; once(notes, said); }
@@ -922,7 +923,7 @@ export async function main() {
     const cold = !L.cache || L.cache.stats.launched;
     writeReport(out, cold || typeof was !== 'number' ? report : { ...report, seconds: was }, secondsStale(was, report.seconds, cold) ? [] : undefined);
     const n = (v) => compare.filter((x) => x.verdict === v).length;
-    console.log(`${name}: ${Object.keys(props).length} props, ${Object.keys(base).length} elements, ${variants.length} variant layers; self-check ${bad.length ? `${bad.length} not rebuilt` : heldOut ? `ok on ${heldOut} unread combination(s)` : 'nothing left unread to check'}; ${ties.length} tie(s); ${figmaContract ? `against Figma at ${whens.length} combinations: ${n('same token')} same token, ${n('same on screen')} same on screen, ${compare.length - n('same token') - n('same on screen')} differ; props ${propsCompare.filter((x) => x.findings.every((f) => f.kind === 'ok')).length} of ${propsCompare.length} without a finding` : 'only in code: nothing in Figma to compare'} — ${path.relative(TOOLKIT, out)}, ${report.seconds}s${forks.length ? ` on ${forks.length + 1} tabs` : ''}`);
+    console.log(`${name}: ${Object.keys(props).length} props, ${Object.keys(base).length} elements, ${variants.length} variant layers; self-check ${bad.length ? `${bad.length} not rebuilt` : heldOut ? `ok on ${heldOut} unread combination(s)` : 'nothing left unread to check'}; ${ties.length} tie(s); ${figmaContract ? `against Figma at ${whens.length} combinations: ${n('same token')} same token, ${n('same on screen')} same on screen, ${compare.length - n('same token') - n('same on screen') - n('not compared')} differ${n('not compared') ? `, ${n('not compared')} not compared` : ''}; props ${propsCompare.filter((x) => x.findings.every((f) => f.kind === 'ok')).length} of ${propsCompare.length} without a finding` : 'only in code: nothing in Figma to compare'} — ${path.relative(TOOLKIT, out)}, ${report.seconds}s${forks.length ? ` on ${forks.length + 1} tabs` : ''}`);
     // what the run could not read as asked reaches whoever ran it, not only the file
     for (const x of notes) console.log(`  note: ${x}`);
   } finally {

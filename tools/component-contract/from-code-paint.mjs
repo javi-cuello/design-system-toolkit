@@ -1,7 +1,7 @@
 /* What from-code.mjs makes of a reading: its paint as tokens, held to the design, and the design's names taken.
    Reached through from-code.mjs only. */
 import { createRequire } from 'node:module';
-import { shadowOrder, splitTop } from '../parity/values.mjs';
+import { shadowOrder, splitTop, parseColour } from '../parity/values.mjs';
 import { swapsOf } from './layers.mjs';
 import { swapKeysOf } from './to-markup.mjs';
 import { shareOf, autoResizeOf, UNCLIPPED, angularRingRead, fillsFromCss, pathsOfBox, maskOfBox, blendFromCss, unroundPaths, namedStyles, lengthPx, CLEARED, noPaintEither, oneParagraph, PARAGRAPH_SPACING, sameAsRead } from './rules.mjs';
@@ -433,7 +433,7 @@ export async function readPaint({
 /* The code read at each combination the design draws, field by field against it (main): fills `compare`, `structure` and
    `whens`, and joins a slot in `side.map` where it is filled. */
 export async function compareWithDesign({
-  judge, elementIn, invisibleBorder, call, L, m, layered, props, defaults, read, base, fromCode, compare,
+  judge, whyUnread, elementIn, invisibleBorder, call, L, m, layered, props, defaults, read, base, fromCode, compare,
   structure, whens, side, figma }) {
       // a governed mapping's elements already carry Figma's ids in the walk; a compared library's are found where its selectors land
       const pairs = L.governed ? Object.fromEntries(Object.keys(m.elements).map((k) => [k, k])) : await pairUp(L, m, read, call, defaults);
@@ -477,19 +477,23 @@ export async function compareWithDesign({
             const fv = k === 'border' && f[fid].border ? { color: f[fid].border.color, width: [].concat(f[fid].border.width)[0] } : f[fid][k] ?? null;
             // a border is compared by its colour and width, as Figma's is read: where it sits (inLayout) is drawing, not paint
             const cv = k === 'border' && c[cid].border ? { color: c[cid].border.color, width: c[cid].border.width } : c[cid][k] ?? null;
-            let verdict = JSON.stringify(fv) === JSON.stringify(cv) ? 'same token' : 'differs';
+            let verdict = JSON.stringify(fv) === JSON.stringify(cv) ? 'same token' : 'differs', why;
             // (a fill or ring Figma says cleared, `none`, and code draws none of: both draw nothing)
             if (verdict === 'differs' && f[fid][k] === CLEARED && noPaintEither(f[fid][k], cv) && (k === 'background' || k === 'border')) verdict = 'same token';
             // another token, or none, that draws the same colour
             // (only a fill read whole: a layer laid over the colour changes what shows, which the colour alone does not say)
-            if (verdict === 'differs' && (k === 'background' || k === 'color') && fv && typeof cv === 'string' && !(k === 'background' && layered.has(cid))) {
+            if (verdict === 'differs' && (k === 'background' || k === 'color') && fv && (cv === null || typeof cv === 'string') && !(k === 'background' && layered.has(cid))) {
+              // (a token left unread gives its name back, no colour to judge: not compared, with the code audit's reason; a
+              // paint cleared and a picture are read, and are no one colour)
+              const from = (f[fid].collections || {})[fv];
+              if (typeof fv === 'string' && fv !== CLEARED && !/^IMAGE:/.test(fv) && value(fv, f[fid]) === fv && !parseColour(fv)) { verdict = 'not compared'; why = whyUnread(L.tokens, L.mode, k, fv, L.tokenHome ? L.tokenHome(fv, from) : from); }
               // (a part the reading adds that the walk never drew, a focus ring it builds from an outline, has no colour on screen)
               const d = (c.drawn || {})[cid], got = d && (k === 'color' ? d.color : d.background);
-              if (got && judge({ color: value(fv, f[fid]) }, got, d.under) !== 'differs') verdict = 'same on screen';
+              if (verdict === 'differs' && cv && got && judge({ color: value(fv, f[fid]) }, got, d.under) !== 'differs') verdict = 'same on screen';
             }
             // a border the design does not draw that code draws in a colour its own fill hides, as the audit judges it
             if (verdict === 'differs' && k === 'border' && !fv && c.drawn[cid].border && !c.drawn[cid].layers && invisibleBorder({ 'border-color': c.drawn[cid].border, background: c.drawn[cid].background, under: c.drawn[cid].under })) verdict = 'same on screen';
-            compare.push({ when, figma: fid, code: cid, field: k, figmaValue: fv, codeValue: cv, verdict });
+            compare.push({ when, figma: fid, code: cid, field: k, figmaValue: fv, codeValue: cv, verdict, ...(why && { why }) });
           }
         }
       }

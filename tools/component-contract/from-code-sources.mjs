@@ -295,10 +295,12 @@ export function controlsApi(controls, props = null) {
 export function tokenReader(tokens, contractsOf) {
   const { readToken, homesOf } = req('../snapshot/tokens.cjs'), unread = new Set();
   let homes = null;
-  return { unread, read: (name, mode, from) => {
+  // (the collections a name is read in: the asking layer's, else those the contracts' layers bind it in)
+  const homeOf = (name, from) => from ?? (homes ||= homesOf(...contractsOf()))(name);
+  return { unread, homeOf, read: (name, mode, from) => {
     let r = readToken(tokens, name, mode, from);
     const token = !!r.among || from !== undefined;
-    if (r.among && from === undefined) r = readToken(tokens, name, mode, (homes ||= homesOf(...contractsOf()))(name));
+    if (r.among && from === undefined) r = readToken(tokens, name, mode, homeOf(name));
     if (token && r.unread) unread.add(r.unread);
     return r.value;
   } };
@@ -368,7 +370,7 @@ export async function governedSource(project, name) {
     governed: true, label: project.config.project, tab, lib, repo: project.repo, out: project.where.parity, mode: tier, tokens,
     // (the component's own parity mapping: what its markup holds, to-code ringSettings)
     mapping: t.mapping,
-    value: (x, from) => (typeof x === 'string' ? tokenAt.read(x, tier, from) ?? x : x), tokensUnread: tokenAt.unread,
+    value: (x, from) => (typeof x === 'string' ? tokenAt.read(x, tier, from) ?? x : x), tokensUnread: tokenAt.unread, tokenHome: tokenAt.homeOf,
     textStyle: (n) => (tokens.textStyles || []).find((x) => x.name === n),
     components: project.paths.components, story: t.mapping.storyId || t.name, container,
     m: { story: t.mapping.storyId || t.name, axes: t.mapping.axes }, root: t.mapping.root || null, pseudoOf: G.pseudoOf,
@@ -753,7 +755,7 @@ async function selfSource(project, name, { second = false, shared = null } = {})
     governed: true, self: true, label: project.config.project, tab, lib, repo: project.repo, out: path.join(where.projectDir, 'round-trip', second ? 'self2' : 'self'), mode: tier, tokens,
     // (on --second, the contract the markup was drawn from: the first reading's anatomy, for the names and rings it keeps)
     ...(second && { drawnFrom: c }),
-    value: (x, from) => (typeof x === 'string' ? tokenAt.read(x, tier, from) ?? x : x), tokensUnread: tokenAt.unread,
+    value: (x, from) => (typeof x === 'string' ? tokenAt.read(x, tier, from) ?? x : x), tokensUnread: tokenAt.unread, tokenHome: tokenAt.homeOf,
     textStyle: (n) => (tokens.textStyles || []).find((x) => x.name === n),
     components: project.paths.components, story: t.mapping.storyId, container, m: { story: t.mapping.storyId, axes: t.mapping.axes }, root: t.mapping.root, pseudoOf: G.pseudoOf,
     // whose sheet a rule of the page stands in: one sheet holds every component's (siteFiles' all.css), so by the text of

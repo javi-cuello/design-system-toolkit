@@ -2804,6 +2804,20 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
     ok("…a row's padding is judged in the collection its own part binds: equal there is no row, another collection's is",
       heightRow('root', boxed('gut', { collections: { gut: 'B' } }), boxed(8), at) === null && /padding|set height/.test(heightRow('root', boxed('gut', { collections: { gut: 'A' } }), boxed(8), at) || ''));
     ok('…and one left unread keeps a row that names it, never dropped nor called the same', /^root: its padding is not compared, the value of gut not read$/.test(heightRow('root', boxed('gut'), boxed(8), at) || '') && pr.unread.size === 1);
+    // (2026-12-23: a colour whose token is not read was judged by its bare name, which no colour matches: "differs", no reason)
+    { const { compareWithDesign } = await import('./from-code-paint.mjs'), X = await import('../parity/external.mjs');
+      const compared = async (design, code, drawn, contracts = []) => {
+        const r = tokenReader(T, () => contracts), compare = [], props = {}, c = Object.assign({ root: { kind: 'container', ...code } }, { drawn: { root: drawn } });
+        await compareWithDesign({ judge: X.judge, whyUnread: X.whyUnread, elementIn: X.elementIn, invisibleBorder: X.invisibleBorder, m: { elements: { root: {} } }, layered: new Set(), props, defaults: {}, read: async () => c, base: c, fromCode: { anatomy: {} }, compare,
+          structure: [], whens: [{}], side: { map: {} }, figma: { props, anatomy: { root: { kind: 'container', ...design } }, variants: [] },
+          L: { governed: true, mode: 'light', tokens: T, argsOf: () => ({}), tokenHome: r.homeOf, value: (t, from) => (typeof t === 'string' ? r.read(t, 'light', from) ?? t : t) } });
+        return compare.filter((x) => x.field === 'background').map(({ verdict, why }) => [verdict, why]); };
+      const blue = { background: 'rgb(0, 0, 255)' }, lost = await compared({ background: 'edge' }, { background: 'other' }, blue);
+      ok('a colour whose token is not read is not compared, with why, never called another colour', lost.length === 1 && lost[0][0] === 'not compared' && /edge, which A and B each hold/.test(lost[0][1]), JSON.stringify(lost));
+      const nothing = await compared({ background: 'edge' }, {}, { background: 'rgba(0, 0, 0, 0)' }), homed = await compared({ background: 'edge' }, { background: 'other' }, blue, [by('C')]);
+      ok('…nor where code paints none; and why names the collection it was looked for in', nothing[0][0] === 'not compared' && /edge, which C does not hold/.test(homed[0][1]), JSON.stringify([nothing, homed]));
+      const at = (from, d = blue) => compared({ background: 'edge', collections: { edge: from } }, { background: 'other' }, d);
+      ok('…one read is judged as it was, by what it draws; the same token, a paint cleared and a picture too', JSON.stringify([await at('B'), await at('A'), await compared({ background: 'edge' }, { background: 'edge' }, blue), await compared({ background: 'none' }, { background: 'other' }, blue), await compared({ background: 'IMAGE:FILL' }, { background: 'other' }, blue)].map((x) => x[0][0])) === '["same on screen","differs","same token","differs","differs"]'); }
     const sources = sourceOf('from-code.mjs');
     ok('…every source, its forks and the notes use it', sources.split('value: (x, from) => (typeof x === \'string\' ? tokenAt.read(x, tier, from) ?? x : x), tokensUnread: tokenAt.unread').length === 3 && sources.includes('shared ? shared.tokenAt : tokenReader(') && sources.includes("for (const x of [...(L.tokensUnread || [])].sort()) notes.push(`a token's value not read: ${x}`)")); }
   // (review of 6757ed675: a root fill that paints nothing, transparent or a token valued clear, is no fill; a root that
