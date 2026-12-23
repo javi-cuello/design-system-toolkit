@@ -446,7 +446,7 @@ ok('one inside edge is one inset shadow shifted from that edge, beside the effec
   const edge = decl({ border: { color: 'C/line', width: [0, 0, 1, 0], sides: { bottom: 1 } } });
   ok('…never beside a ring on some sides (an outline draws all four) or an effect style alone',
     !('outline' in edge) && !('outline' in decl({ shadow: 'Elevation/Raised' })) && decl({ border: { color: 'C/line', width: 2, align: 'outside' } }).outline === '2px solid var(--c-line)'); }
-const centred = decl({ position: 'absolute', absolute: { x: 0, y: 0 }, constraints: { horizontal: 'center', vertical: 'center' } });
+const centred = decl({ position: 'absolute', absolute: { x: 0, y: 0, end: 0, bottom: 0 }, constraints: { horizontal: 'center', vertical: 'center' } });
 // covers to-code: constraint-center
 ok('a part centred out of the flow is pinned at the middle and moved back by half its size', centred['inset-inline-start'] === '50%' && centred.translate === 'calc(-50% * var(--inline-sign, 1)) -50%');
 // right to left (report a2920d15): the inline inset is logical and translate physical, so the shift back on the inline axis
@@ -462,7 +462,7 @@ ok('a part centred out of the flow is pinned at the middle and moved back by hal
     sheet(k(dot('center'))).includes(INLINE_SIGNS) && !sheet(k(dot('min'))).includes(INLINE_SIGNS) && !BASE.includes('--inline-sign')
     && centresAcross(k({}, [{ when: {}, add: dot('center') }])) && centresAcross(k(dot('min'), [{ when: {}, set: { 'dot.constraints.horizontal': 'center' } }]))
     && centresAcross(k(dot('min'), [{ when: {}, set: { 'dot.constraints': { horizontal: 'center', vertical: 'min' } } }])) && !centresAcross(k(dot('min'), [{ when: {}, set: { 'dot.constraints.vertical': 'center' } }])));
-  const across = decl({ position: 'absolute', absolute: { x: 0, y: 4 }, constraints: { horizontal: 'center', vertical: 'min' } }), down = decl({ position: 'absolute', absolute: { x: 4, y: 0 }, constraints: { horizontal: 'min', vertical: 'center' } });
+  const across = decl({ position: 'absolute', absolute: { x: 0, y: 4, end: 0 }, constraints: { horizontal: 'center', vertical: 'min' } }), down = decl({ position: 'absolute', absolute: { x: 4, y: 0, bottom: 0 }, constraints: { horizontal: 'min', vertical: 'center' } });
   // covers to-code: constraint-center
   ok('…on the inline axis by the direction\'s sign the base sets (1 left to right, -1 right to left), on the block axis -50% as it is',
     across.translate === 'calc(-50% * var(--inline-sign, 1)) 0' && down.translate === '0 -50%' && !('translate' in decl({ position: 'absolute', absolute: { x: 4, y: 4 } }))
@@ -3970,4 +3970,59 @@ for (const [id, mode, css] of [
 { const t = decl({ kind: 'text', paragraphIndent: 'Space/2', letterSpacing: 'Track/1' }, {}), n = decl({ kind: 'text', paragraphIndent: 12 }, {});
   // covers to-code: bound-text-fields
   ok('a token on a paragraph indent or a letter spacing is written by its variable, a number in px', t['text-indent'] === 'var(--space-2)' && t['letter-spacing'] === 'var(--track-1)' && n['text-indent'] === '12px', JSON.stringify([t, n])); }
+// a fact the contract does not record is a gap: said, and nothing written for it, never 0, 50%, unset or a token's name made
+// of what it holds (toolkit-standard §D 15)
+{ const read = (e, at = {}) => { const d = declarations(e, at, names); return { v: Object.fromEntries(d.decls), unread: d.unread, gaps: (d.unstated?.gaps || []).map((g) => g.at), whys: (d.unstated?.gaps || []).map((g) => `${g.at}: ${g.why}`) }; };
+  const box = { width: 100, height: 50, border: { start: 0, end: 0, top: 0, bottom: 0 } };
+  // an override on a placed instance, and on a part inside one: the component's own fill stands, the gap is named
+  const { sheetAndGaps } = await import('./to-code.mjs');
+  const tag = { contract: 1, component: 'Tag', folder: 'tag', props: {}, variants: [], anatomy: { root: { kind: 'container', width: 20, height: 20, background: 'C/soft' }, pic: { kind: 'container', parent: 'root', width: 8, height: 8, background: 'C/line' } } };
+  const card = (over, inside, variants = []) => ({ contract: 1, component: 'Card', folder: 'card', props: { on: { type: 'boolean', default: false, figma: 'On' } }, variants, anatomy: { root: { kind: 'container', width: 40, height: 40 },
+    tag: { kind: 'instance', component: 'Tag', parent: 'root', ...over }, ...(inside && { 'tag/pic': { kind: 'container', parent: 'tag', width: 8, height: 8, ...inside } }) } });
+  const placed = (c) => { const r = sheetAndGaps(c, 'card', { naming: { kind: 'class', prefix: 'ds-', part: '__' }, library: { Tag: tag, Card: c } }); return { css: r.css.replace(/\/\*[\s\S]*?\*\//g, ''), at: r.unstated.gaps.map((g) => g.at) }; };
+  const own = placed(card({ background: 'IMAGE' })), deep = placed(card({}, { background: 'IMAGE' })), whole = placed(card({ background: 'IMAGE:FILL' }));
+  ok('an image fill of no scale mode set on a placed instance is a gap, its component\'s own fill never unset', own.at.join() === 'tag.background' && !/background[a-z_-]*:/.test(own.css) && !whole.at.length && /background[a-z_-]*:/.test(whole.css), JSON.stringify([own, whole]));
+  ok('…and on a part inside a placed component', deep.at.join() === 'tag/pic.background' && !/background[a-z_-]*:/.test(deep.css), JSON.stringify(deep));
+  const turned = placed(card({ background: 'C/one' }, { background: 'C/one' }, [{ when: { on: true }, set: { 'tag.background': 'IMAGE', 'tag/pic.background': 'IMAGE' } }]));
+  ok('…and in a variant over the defaults\' own override: back to the component\'s own fill, never unset', turned.at.sort().join() === 'tag.background,tag/pic.background' && !/background[a-z_-]*: (unset|initial|;)/.test(turned.css) && /var\(--c-soft\)/.test(turned.css) && /var\(--c-line\)/.test(turned.css), JSON.stringify(turned));
+  // centred by its near offset alone, its size or its parent's not known: where its centre sits is not known
+  const mid = (o, at) => read({ kind: 'container', position: 'absolute', absolute: { x: 10, y: 10 }, constraints: { horizontal: 'center', vertical: 'center' }, ...o }, at);
+  const lone = [mid({}, { box }), mid({ width: 8, height: 8 }, {}), mid({ width: 8, height: 8 }, { box: { ...box, width: null, height: null } })], known = mid({ width: 8, height: 8 }, { box });
+  ok('a part centred with its near offset alone, its size or its parent\'s not known, is written at no inset and said', lone.every((d) => d.gaps.join() === 'absolute.end,absolute.bottom' && !Object.keys(d.v).some((p) => /^inset|^translate/.test(p))) && !known.gaps.length && 'inset-inline-start' in known.v, JSON.stringify([lone, known]));
+  // a variable the snapshot could not name, wherever a name is written
+  const V = 'VariableID:1:2', stops = [{ position: 0, color: '#ff0000' }, { position: 1, color: V }], turn = [[1, 0, 0], [0, 1, 0]];
+  const unnamed = { 'a vector\'s fill': [{ kind: 'graphic', background: V }, { vector: true }, 'background'], 'a vector\'s stroke': [{ kind: 'graphic', border: { color: V, width: 1 } }, { vector: true }, 'border'], 'a text\'s colour': [{ kind: 'text', color: V }, {}, 'color'],
+    'a text\'s stacked colours': [{ kind: 'text', color: ['C/one', V] }, {}, 'color'], 'a stroke': [{ kind: 'container', border: { color: V, width: 1, align: 'inside', inLayout: true } }, {}, 'border'], 'a ring': [{ kind: 'container', border: { color: V, width: 1 } }, {}, 'border'],
+    'a fill\'s stop': [{ kind: 'container', background: { type: 'GRADIENT_LINEAR', transform: turn, stops } }, {}, 'background'], 'a stroke\'s stop': [{ kind: 'container', border: { color: { type: 'GRADIENT_LINEAR', transform: turn, stops }, width: 1, inLayout: true } }, {}, 'border'],
+    'a radius': [{ kind: 'container', radius: V }, {}, 'radius'], 'a corner': [{ kind: 'container', radius: [V, 0, 0, 0] }, {}, 'radius'], 'a gap': [{ kind: 'container', layout: { direction: 'row', gap: V } }, { holds: true }, 'layout'], 'an opacity': [{ kind: 'container', opacity: V }, {}, 'opacity'],
+    'a width': [{ kind: 'container', width: V }, {}, 'width'], 'a shadow\'s colour': [{ kind: 'container', shadow: { layers: [{ type: 'DROP_SHADOW', x: 0, y: 1, blur: 2, spread: 0, color: V }] } }, {}, 'shadow'] };
+  const bad = Object.entries(unnamed).map(([what, [e, at, field]]) => [what, field, read(e, at)]).filter(([, field, d]) => /variableid|undefined/i.test(JSON.stringify(d.v)) || d.whys.join() !== `${field}: a variable the snapshot could not name`);
+  ok('a variable the snapshot could not name is a gap on its field, once, never a token named after its id', !bad.length, JSON.stringify(bad));
+  const lit = read({ kind: 'container', border: { color: V, width: 1 }, shadow: { layers: [{ type: 'DROP_SHADOW', x: 0, y: 1, blur: 2, spread: 0, color: '#000000' }] } });
+  ok('…and a ring with no name leaves the shadow beside it drawn', lit.v['box-shadow'] === '0 1px 2px 0 #000000' && lit.gaps.join() === 'border', JSON.stringify(lit));
+  // a grid cell's line and span, a scaled part's offset and size
+  const cell = read({ kind: 'container', cell: { column: 1, columnSpan: 1, rowSpan: 1 } }, { grid: true }), span = read({ kind: 'container', cell: { row: 0, rowSpan: 1, column: 1 } }, { grid: true });
+  ok('a grid cell whose line or span is not recorded is a gap, the other axis written', cell.gaps.join() === 'cell.row' && cell.v['grid-column'] === '2' && !('grid-row' in cell.v) && span.gaps.join() === 'cell.column' && span.v['grid-row'] === '1', JSON.stringify([cell, span]));
+  const scaled = (o, at = { box }) => read({ kind: 'container', position: 'absolute', constraints: { horizontal: 'scale', vertical: 'min' }, absolute: { x: 10, y: 0 }, width: 20, height: 10, ...o }, at);
+  const noOffset = scaled({ absolute: { y: 0 } }), noSize = scaled({ width: undefined }), hug = scaled({ width: 'hug' }), noBox = scaled({}, {});
+  ok('a scaled part with no offset or no size recorded is a gap; one whose size or parent is no number, what CSS cannot say',
+    noOffset.gaps.join() === 'absolute.x' && noSize.gaps.join() === 'width' && [hug, noBox].every((d) => !d.gaps.length && d.unread.some((u) => /is no number/.test(u))), JSON.stringify([noOffset, noSize, hug, noBox]));
+  const inGrid = placed({ ...card({ cell: { column: 0, columnSpan: 1, rowSpan: 1 } }), anatomy: { ...card({ cell: { column: 0, columnSpan: 1, rowSpan: 1 } }).anatomy, root: { kind: 'container', width: 40, height: 40, layout: { direction: 'grid', grid: { columns: 1, rows: 1, columnSizes: [{ type: 'FLEX', value: 1 }], rowSizes: [{ type: 'FLEX', value: 1 }] } } } } });
+  ok('…and a placed component\'s own place in a grid says it too', inGrid.at.join() === 'tag.cell.row', JSON.stringify(inGrid.at));
+  // a gradient's stop with no colour, and a transform recorded apart from one CSS cannot draw
+  const paint = (type, o) => read({ kind: 'container', width: 10, height: 10, background: { type, transform: turn, stops: [{ position: 0, color: '#ff0000' }, { position: 1, color: '#0000ff' }], ...o } });
+  const bare = ['GRADIENT_LINEAR', 'GRADIENT_RADIAL'].map((t) => paint(t, { stops: [{ position: 0, color: '#ff0000' }, { position: 1 }] }));
+  ok('a gradient stop with no colour recorded is a gap', bare.every((d) => d.whys.join() === 'background: a gradient a stop of which names no colour' && !('background' in d.v)), JSON.stringify(bare));
+  const flat = paint('GRADIENT_RADIAL', { transform: undefined }), askew = paint('GRADIENT_RADIAL', { transform: [[0.7, 0.4, 0], [-0.4, 0.9, 0]] });
+  ok('a radial gradient recorded without its transform is a gap; one turned off the axes is what CSS cannot say', flat.whys.join() === 'background: a radial gradient recorded without its transform' && !askew.gaps.length && askew.unread.some((u) => /turned off the box's axes/.test(u)), JSON.stringify([flat, askew]));
+  // a shadow's every part, and a blur's radius
+  const drop = { type: 'DROP_SHADOW', x: 1, y: 1, blur: 2, spread: 0, color: '#000000' };
+  const parts = [['x', 'offset'], ['y', 'offset'], ['blur', 'blur'], ['spread', 'spread'], ['color', 'colour']].map(([k, what]) => [k, what, read({ kind: 'container', shadow: { layers: [drop, { ...drop, [k]: undefined }] } })]).filter(([, what, d]) => d.whys.join() !== `shadow: its ${what} not recorded` || d.v['box-shadow'] !== '1px 1px 2px 0 #000000');
+  ok('a shadow whose offset, blur, spread or colour is not recorded is a gap, never 0, the other shadows still drawn', !parts.length, JSON.stringify(parts));
+  const vec = read({ kind: 'graphic', paths: [{ data: 'M 0 0 L 10 0 L 10 10 Z' }], shadow: { layers: [{ ...drop, blur: undefined }] } }), words = read({ kind: 'text', shadow: { layers: [{ ...drop, spread: undefined }] } });
+  ok('…a vector\'s blur too; a text\'s spread, which text-shadow has none of, is none', vec.gaps.join() === 'shadow' && !('filter' in vec.v) && !words.gaps.length && words.v['text-shadow'] === '1px 1px 2px #000000', JSON.stringify([vec, words]));
+  const soft = ['LAYER_BLUR', 'BACKGROUND_BLUR'].map((type) => read({ kind: 'container', shadow: { layers: [{ type }] } }));
+  ok('a blur whose radius is not recorded is a gap', soft.every((d) => d.whys.join() === 'shadow: its blur not recorded' && !Object.keys(d.v).length), JSON.stringify(soft));
+  const corner = read({ kind: 'container', radius: [4, undefined, 4, 4] });
+  ok('a corner whose radius is not recorded is a gap, never 0', corner.gaps.join() === 'radius' && !('border-radius' in corner.v), JSON.stringify(corner)); }
 console.log(`${n} passed`);

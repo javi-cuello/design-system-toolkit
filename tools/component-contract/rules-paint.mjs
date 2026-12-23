@@ -31,8 +31,8 @@ export function gradientCss(g, box, colour) {
   // a stop at t of the way out at t of the ray, as Figma's runs from the centre to the ellipse
   if (g && g.type === 'GRADIENT_RADIAL') {
     const r = radialOf(g.transform);
-    if (!r) return { unread: ['background (a radial gradient turned off the box\'s axes, or recorded without its transform: no CSS radial draws a turned ellipse)'] };
-    if (g.stops.some((st) => colour(st.color) == null)) return { unread: [] };
+    if (!r) return { unread: [`background (${Array.isArray(g.transform) ? 'a radial gradient turned off the box\'s axes: no CSS radial draws a turned ellipse' : NO_RADIAL})`] };
+    if (stopLack(g, colour)) return { unread: [`background (${stopLack(g, colour)})`] };
     return { value: `radial-gradient(${r.rx}% ${r.ry}% at ${r.x}% ${r.y}%, ${g.stops.map((st) => `${colour(st.color)} ${+(st.position * 100).toFixed(2)}%`).join(', ')})`, unread: [] };
   }
   // an angular one: Figma sweeps clockwise from its second handle with its stops spread over the turn in the layer's
@@ -57,15 +57,21 @@ export function gradientCss(g, box, colour) {
   const corners = a === null ? [0, 1] : [c, a + c, b + c, a + b + c], t0 = Math.min(...corners), t1 = Math.max(...corners);
   const at = (p) => (a === null ? p : (p - t0) / (t1 - t0 || 1));
   const n = (x) => +x.toFixed(2);
-  // a stop whose colour cannot be said leaves the gradient unsaid
-  if (g.stops.some((st) => colour(st.color) == null)) return { unread: [] };
+  // a stop whose colour cannot be said leaves the gradient unwritten, and says which
+  if (stopLack(g, colour)) return { unread: [`background (${stopLack(g, colour)})`] };
   return { value: `linear-gradient(${typeof deg === 'string' ? deg : `${n(((deg % 360) + 360) % 360)}deg`}, ${g.stops.map((st) => `${colour(st.color)} ${n(at(st.position) * 100)}%`).join(', ')})`, unread: [] };
 }
 // a clear one-pixel image: an image layer's place held until the project gives the image
 export const CLEAR = 'url("data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEAAAAALAAAAAABAAEAAAIBAAA=")';
 /* The reasons a paint is not written that are a fact nothing records, not one CSS cannot say: css.mjs counts them apart. */
-const NO_MODE = 'an image fill whose scale mode the snapshot does not record', NO_NAME = 'a variable the snapshot could not name', NO_TURN = 'a diagonal gradient recorded without its transform';
-export const UNRECORDED_PAINT = [NO_MODE, NO_NAME, NO_TURN];
+const NO_MODE = 'an image fill whose scale mode the snapshot does not record', NO_TURN = 'a diagonal gradient recorded without its transform', NO_RADIAL = 'a radial gradient recorded without its transform';
+const NO_STOP = 'a gradient a stop of which names no colour', NO_RING = 'an angular gradient stroke recorded without its transform or stops';
+export const NO_NAME = 'a variable the snapshot could not name';
+export const UNRECORDED_PAINT = [NO_MODE, NO_NAME, NO_TURN, NO_RADIAL, NO_STOP, NO_RING];
+/* A variable the snapshot kept by its id, having no name for it: no token to write (NO_NAME). */
+export const unnamed = (f) => typeof f === 'string' && f.startsWith('VariableID:');
+/* Why a gradient's stops cannot all be said: one with no colour, or one of a variable with no name; null where they can. */
+const stopLack = (g, colour) => { const st = g.stops.find((x) => x.color == null || unnamed(x.color) || colour(x.color) == null); return !st ? null : unnamed(st.color) ? NO_NAME : NO_STOP; };
 export function fillCss(fills, box, colour) {
   const layers = [], unread = [];
   const list = [].concat(fills ?? []);
@@ -85,7 +91,7 @@ export function fillCss(fills, box, colour) {
     }
     // a paint the snapshot names by its type (a radial, angular or diamond gradient, a video, a pattern) or a variable
     // it could not resolve is no colour to say
-    if (typeof f === 'string' && /^(GRADIENT_|VIDEO|PATTERN|EMOJI|VariableID:)/.test(f)) { unread.push(`background (${f.startsWith('VariableID:') ? NO_NAME : `a ${f.toLowerCase().replace(/_/g, ' ')} paint`})`); return; }
+    if (typeof f === 'string' && /^(GRADIENT_|VIDEO|PATTERN|EMOJI|VariableID:)/.test(f)) { unread.push(`background (${unnamed(f) ? NO_NAME : `a ${f.toLowerCase().replace(/_/g, ' ')} paint`})`); return; }
     if (typeof f === 'string') { const v = colour(f); if (v == null) return; layers.unshift(i === 0 ? v : `linear-gradient(${v}, ${v})`); return; }
     const g = gradientCss(f, box, colour);
     unread.push(...g.unread);
@@ -229,7 +235,7 @@ export function angularRingCss(e) {
   const layers = [];
   for (const p of paints) {
     const T = p.transform, st = p.stops;
-    if (!Array.isArray(T) || !Array.isArray(st) || !st.length) return said('recorded without its transform or stops');
+    if (!Array.isArray(T) || !Array.isArray(st) || !st.length) return { unread: [`border (${NO_RING})`] };
     const [[a, bb, c], [d, f, g]] = T, det = a * f - bb * d;
     if (!(det > 0) || Math.abs(a - f) > 1e-6 || Math.abs(bb + d) > 1e-6) return said('whose transform stretches or mirrors it, which no conic draws');
     if (p.opacity != null && p.opacity !== 1) return said('at a paint opacity');

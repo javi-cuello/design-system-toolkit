@@ -74,7 +74,9 @@ export const disabledKey = (c, t = HOUSE) => {
 // what a component placing another says of it: its place and size, nothing of its look
 const PLACED = /^(flex|align-self|justify-self|grid-row|grid-column|order|(min-|max-)?(inline|block)-size|position|inset.*|translate|rotate|scale|opacity|z-index|margin.*)$/;
 // the fields css.mjs names a gap at that PLACED's insets are written from
-const PLACE_FIELD = new Set(['constraints', 'absolute', 'absolute.x', 'absolute.y', 'absolute.end', 'absolute.bottom']);
+const PLACE_FIELD = new Set(['constraints', 'absolute', 'absolute.x', 'absolute.y', 'absolute.end', 'absolute.bottom', 'width', 'height', 'cell.row', 'cell.column']);
+// (the field a gap is on: `layout.grid.rowSizes` is the layout's)
+const gapField = (g) => g.at.split('.')[0];
 
 /* How the stylesheet names things: the component, its parts and its props, from the project's naming. */
 // a custom element's prefix: lower case, ending in the hyphen its name needs (ds-, my-ds-)
@@ -1784,7 +1786,13 @@ function overrideOf(a, host, rel, m, mains, B = a, c = null, t = HOUSE) {
   // (a part the placed component draws in a placed turn's wrapper (placedTurn): its sizes are the wrapper's, which reads
   // its size hooks, on the parent's axes (turnedBox), so a resize reaches the box that lays it out, never the part alone)
   const SIZE = /^(min-|max-)?(inline|block)-size$/, turnedSizes = placedTurn(own);
-  const plain = (x, par) => (x.kind === 'instance' ? placedDecls(x, ctx(x, par), mains, e && e.kind === 'instance' ? e : x, placedSettings(m, mains, t)) : declarations(x, { ...ctx(x, par), vector }, namesFor(placedSettings(m, mains, t))).decls);
+  // (`lacking`: what the last part read holds that the contract does not record)
+  let lacking = [];
+  const plain = (x, par) => {
+    const d = declarations(x, { ...ctx(x, par), vector: vector && x.kind !== 'instance' }, namesFor(placedSettings(m, mains, t)));
+    lacking = d.unstated ? d.unstated.gaps : [];
+    return x.kind === 'instance' ? placedDecls(x, ctx(x, par), mains, e && e.kind === 'instance' ? e : x, placedSettings(m, mains, t)) : d.decls;
+  };
   const styled = (x, par) => (turnedSizes && x.kind !== 'instance'
     ? [...plain(x, par).filter(([p]) => !SIZE.test(p)), ...declarations(turnedBox(x), ctx(x, par), namesFor(placedSettings(m, mains, t))).decls.filter(([p]) => SIZE.test(p))]
     : plain(x, par));
@@ -1804,7 +1812,7 @@ function overrideOf(a, host, rel, m, mains, B = a, c = null, t = HOUSE) {
     if (!passed) for (const [p, v] of [...[...theirs].filter(([q]) => PLACED.test(q)), ...ownOverride(own, ctx(own, ownPar), mains, t).changed]) whole.set(p, v);
     theirs = whole;
   }
-  if (!e) return { mine: [...theirs], theirs, removed: [], changed: [] };
+  if (!e) return { mine: [...theirs], theirs, removed: [], changed: [], gaps: [] };
   // the instance lays its insides out as its component's root does, where it states no layout of its own
   // where a layer sits inside a placed component is never the instance's to change (figma-fact:no-nested-position-override; Figma's help, "Apply changes to
   // instances": no override of the position of any layer within the component, its constraints or its order): neither
@@ -1824,13 +1832,16 @@ function overrideOf(a, host, rel, m, mains, B = a, c = null, t = HOUSE) {
   const parent = e.parent === host ? { ...M.root, ...a[host], layout: (a[host] || {}).layout || M.root.layout } : a[e.parent];
   const wholes = e.parent === host ? Object.fromEntries([['width', 'x', 'end'], ['height', 'y', 'bottom']].map(([k, n, f]) => [k, typeof parent[k] === 'number' ? null : flush(k, n, f)]).filter(([, v]) => v !== null)) : {};
   const mine = styled(placed, { ...parent, ...wholes }).filter(([p]) => !fixed(p));
+  // (what the instance changes here that the contract does not record: a gap, the component's own value standing)
+  const gaps = lacking.filter((g) => JSON.stringify(placed[gapField(g)]) !== JSON.stringify(own[gapField(g)]));
+  mine.push(...stands(theirs, gaps, new Set(mine.map(([p]) => p)), own, (x) => styled(x, ownPar)));
   const said = new Set(mine.map(([p]) => p));
   // (nor what the component's paths draw, its mask or clip, where the record states no paths: a drawing's geometry is its
   // own, which a record of the layer, a swapped-in drawing's among them, states none of; its mask never emptied there,
   // a checkbox's check and minus drawn as solid boxes, S2 M2 review)
   const geometry = (p) => !e.paths && /^(mask|clip-path)$/.test(p);
   const removed = [...theirs.keys()].filter((p) => !said.has(p) && !fixed(p) && !geometry(p));
-  return { mine, theirs, removed, changed: [...mine.filter(([p, v]) => theirs.get(p) !== v), ...removed.map((p) => [p])] }; // (unlike ownOverride below, whose changed list carries 'unset': here a dropped one is only named, as its 'unset' is written from `removed` at the caller)
+  return { mine, theirs, removed, gaps, changed: [...mine.filter(([p, v]) => theirs.get(p) !== v), ...removed.map((p) => [p])] }; // (unlike ownOverride below, whose changed list carries 'unset': here a dropped one is only named, as its 'unset' is written from `removed` at the caller)
 }
 
 /* What a mark (an instance the library does not hold) that keeps room about its glyph (its layout's padding) declares
@@ -1875,15 +1886,26 @@ function placedDecls(x, ctx, mains, at = x, t = HOUSE) {
   return [...placed, ...declarations(whole, { ...ctx, holds: holds(R.kind), words: wordsOf(m, whole) }, namesFor(placedSettings(m, mains, t))).decls.filter(([p]) => !PLACED.test(p))];
 }
 
+/* What a component draws from each field an override of it has a gap on, `[property, its own value]`: written nowhere by the
+   override (`said`), it stands, never unset for a value nobody recorded. `own` the component's part, `read` its declarations. */
+const stands = (theirs, gaps, said, own, read) => [...new Set(gaps.map(gapField))].flatMap((f) => {
+  const rest = new Set(read({ ...own, [f]: undefined }).map(([p]) => p));
+  return read(own).map(([p]) => p).filter((p) => !rest.has(p) && !said.has(p) && theirs.has(p)).map((p) => [p, theirs.get(p)]);
+});
+
 /* An instance's own styling against its component's root at its props: what it writes that the root does not (or
    unsets), each beside the root's own value (`theirs`), so a combination where the instance no longer overrides a
-   property the base rule writes says the component's own value. */
+   property the base rule writes says the component's own value. `gaps`: what its own fields hold that the contract does not
+   record, not written. */
 function ownOverride(x, ctx, mains, t = HOUSE) {
   const m = x.component && mains(x.component, x.key), R = m && atProps(m, x.with).root;
-  if (!R) return { changed: [], theirs: new Map() };
-  const styled = (y) => new Map(declarations(y, { ...ctx, holds: holds(R.kind), words: wordsOf(m, y) }, namesFor(placedSettings(m, mains, t))).decls.filter(([p]) => !PLACED.test(p)));
-  const theirs = styled(R), mine = styled(ownOver(R, x));
-  return { theirs, changed: [...[...mine].filter(([p, v]) => theirs.get(p) !== v), ...[...theirs.keys()].filter((p) => !mine.has(p)).map((p) => [p, 'unset'])] };
+  if (!R) return { changed: [], theirs: new Map(), gaps: [] };
+  const read = (y) => declarations(y, { ...ctx, holds: holds(R.kind), words: wordsOf(m, y) }, namesFor(placedSettings(m, mains, t)));
+  const styled = (d) => d.decls.filter(([p]) => !PLACED.test(p));
+  const theirs = new Map(styled(read(R))), whole = read(ownOver(R, x)), mine = new Map(styled(whole));
+  const gaps = (whole.unstated ? whole.unstated.gaps : []).filter((g) => OWN.includes(gapField(g)) && x[gapField(g)] != null);
+  for (const [p, v] of stands(theirs, gaps, new Set(mine.keys()), R, (y) => styled(read(y)))) mine.set(p, v);
+  return { theirs, gaps, changed: [...[...mine].filter(([p, v]) => theirs.get(p) !== v), ...[...theirs.keys()].filter((p) => !mine.has(p)).map((p) => [p, 'unset'])] };
 }
 
 /* The properties an instance's own styling overrides at any combination that places it (the defaults', and each
@@ -2119,7 +2141,7 @@ export function drawn(c, when, mains = NO_MAINS, t = HOUSE, known = {}) {
       // own styling over its component's root at its props written on it (ownOverride), the slot's selector its way in
       if (e.kind === 'instance' && (a[e.parent] || {}).kind === 'slot' && hostOf(a, e.parent) && mains(e.component, e.key) && !copyOf(c, id)) {
         const par = a[e.parent], over = ownOverride(e, { root: false, holds: holds(e.kind), row: (par.layout || {}).direction !== 'column', wrap: !!(par.layout && par.layout.wrap), flow: !!(par.layout && par.layout.direction), grid: !!(par.layout && par.layout.direction === 'grid'), anchors: false, box: null, pull: null }, mains, t);
-        if (over.changed.length) out[id] = { decls: new Map(over.changed.map(([p, v]) => [p, { v }])), unread: [] };
+        if (over.changed.length || over.gaps.length) out[id] = { decls: new Map(over.changed.map(([p, v]) => [p, { v }])), unread: [], ...(over.gaps.length && { gaps: over.gaps }) };
         continue;
       }
       // (a layer of an icon its held component draws open is that component's own part, the icon a frame of it: hostThrough;
@@ -2192,7 +2214,7 @@ export function drawn(c, when, mains = NO_MAINS, t = HOUSE, known = {}) {
       // to no value, `back`, so the hook falls to each reader's own, never an empty one inherited by what the element
       // holds: a drawing of the recorded component inside the swapped-in one keeps its own colour, S2 M2 review)
       if (placing) out[id] ||= { decls: new Map(), unread: [], back: true };
-      if (rest.length) out[`${id}${placing}`] = { decls: new Map(rest.map(([p, v, note, given]) => [p, { v, note, ...(given && { given: true }) }])), unread: [] };
+      if (rest.length || over.gaps.length) out[`${id}${placing}`] = { decls: new Map(rest.map(([p, v, note, given]) => [p, { v, note, ...(given && { given: true }) }])), unread: [], ...(over.gaps.length && { gaps: over.gaps }) };
       continue;
     }
     // a slot's first child says where any child a caller puts there sits, as the slot's every child (`> *`), and not
@@ -2309,9 +2331,11 @@ export function drawn(c, when, mains = NO_MAINS, t = HOUSE, known = {}) {
     // save an override set on the instance itself (derive keeps only what differs from its component's root at its
     // props: a library's toggle fills its toggle item per state): written on the instance, and where the defaults' override
     // no longer holds, the component's own value, as an override inside one is
+    const overGaps = [];
     if (e.kind === 'instance' && !unheld && !slotted) {
       const ictx = { root: false, holds: holds(e.kind), row: !parent || (parent.layout || {}).direction !== 'column', wrap: !!(parent && parent.layout && parent.layout.wrap), flow: !!(parent && parent.layout && parent.layout.direction), grid: !!(parent && parent.layout && parent.layout.direction === 'grid'), anchors: false, box: null, pull: null };
       const over = ownOverride(e, ictx, mains, t), said = new Set(over.changed.map(([p]) => p));
+      overGaps.push(...over.gaps);
       // (the component's own value said only where a rule before this one sets it otherwise, `given`: elsewhere nothing,
       // so the component's own sheet, its pointer states included, holds there)
       kept.push(...over.changed, ...[...everOverrides(c, id, mains, ictx, t)].filter((p) => !said.has(p)).map((p) => [p, over.theirs.get(p) ?? 'unset', undefined, true]));
@@ -2345,8 +2369,8 @@ export function drawn(c, when, mains = NO_MAINS, t = HOUSE, known = {}) {
     if (restacked(c, t, mains).has(id)) kept.push(['isolation', 'isolate']);
     // (a box restacked says which child paints on top by its children's z-index: its firstOnTop written so)
     if (restacked(c, t, mains).has(id) && unread.includes('layout.firstOnTop')) unread.splice(unread.indexOf('layout.firstOnTop'), 1);
-    // (a placed component's own fields are its own sheet's to say; where it is placed is this one's: PLACED)
-    const lacks = slotted || !unstated ? [] : e.kind === 'instance' && !unheld ? unstated.gaps.filter((g) => PLACE_FIELD.has(g.at)) : unstated.gaps;
+    // (a placed component's own fields are its own sheet's to say; where it is placed is this one's (PLACED), and what is overridden on it)
+    const stated = unstated ? unstated.gaps : [], lacks = slotted ? [] : e.kind === 'instance' && !unheld ? [...stated.filter((g) => PLACE_FIELD.has(g.at)), ...overGaps] : stated;
     out[slotted ? `${e.parent}/*` : id] = { decls: new Map(kept.map(([p, v, note, given]) => [p, { v, note, ...(given && { given: true }) }])), unread: (e.kind === 'instance' && !unheld) || slotted ? [] : unheld ? unread.filter((f) => !/^(key|component|with|swappedBy)\b/.test(f)) : unread, ...(lacks.length && { gaps: lacks }) };
     // (a layer css.mjs draws over the box, its blended shadow: the box's ::before)
     if (before) out[`${id}::before`] = { decls: new Map(before.map(([p, v]) => [p, { v }])), unread: [] };
