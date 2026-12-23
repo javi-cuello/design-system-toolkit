@@ -238,7 +238,7 @@ export function unused(root, { unread = null } = {}) {
   return items;
 }
 
-if (process.argv[1] && fs.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (process.argv[1] && (() => { try { return fs.realpathSync(process.argv[1]); } catch { return null; } })() === fileURLToPath(import.meta.url)) {
   const root = countRoot(path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..'));
   if (process.argv.includes('--unread')) { const unread = []; unused(root, { unread }); console.log([...new Set(unread)].join('\n')); process.exit(0); }
   if (!counting()) { console.error('usage: unused-exports.mjs --count [--root <dir>] [--items] | --unread'); process.exit(2); }

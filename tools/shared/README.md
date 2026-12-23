@@ -1,6 +1,6 @@
 # Shared
 
-Small libraries more than one tool imports, each defined once. A file one tool uses lives in its folder.
+Libraries more than one tool imports. A file one tool uses lives in its folder.
 
 ## Status
 
@@ -53,6 +53,7 @@ node tools/shared/kb-facts.mjs --spec                              # check each 
 | `gate-base.mjs` | whether a branch began before a gate landed, so the gate warns on it |
 | `facts.mjs` | files resting on Figma or the browser |
 | `count.mjs` | a check's items, and which are bad |
+| `scratch-repo.mjs` | a test's git repo |
 | `lock.mjs` | the one measuring lock, and a lock per key (a draw's Figma file) |
 | `fs-events.mjs` | which file-watch events say nothing new (macOS's late and self events) |
 | `worktree.mjs` | a worktree per piece of work |

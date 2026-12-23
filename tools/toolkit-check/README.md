@@ -1,6 +1,6 @@
 # Toolkit check
 
-The checks that keep the toolkit itself honest. They make sure the standards stay consistent and every rule's check exists. No project writes again a job the toolkit owns, and every folder has a README. Nothing is left uncommitted or unanswered at a piece's end. `bin/check` and `bin/closing` run them.
+The checks on the toolkit itself. The standards agree and every rule's check exists. No project writes again a job the toolkit owns, and every folder has a README. Nothing is left uncommitted or unanswered at a piece's end. `bin/check` and `bin/closing` run them.
 
 ## Use
 
@@ -47,6 +47,30 @@ bin/closing                                            # what is open across the
 | `test-outside-lists.mjs` | No script types by hand a list of names the web platform keeps (§D 15). `--count` says how many it refuses. |
 | `test-separation.mjs` | Runs every gate path that reads a project's data on broken stand-in projects. With `--map` it prints what each path does today. With `--live` it checks that a land reads only the frozen copies. With `--privacy` it checks offline-figma's trailers, not its other lines, the reading gate's output and the freeze's line for private labels. |
 | `test-*.mjs` | Each script's tests, and a few checks of their own, such as `test-missing-input.mjs`, `test-sandbox-paste.mjs`, `test-content-is-data.mjs`, `test-dependabot.mjs` and `test-paste-hash.mjs`. |
+
+The principles' counters: `--count`, `--root <dir>`, `--items`:
+
+```
+outside-lists.mjs    lists of outside facts typed in code
+traced-values.mjs    values a converter writes from no source field
+same-body.mjs        functions with one body in two files
+generated-now.mjs    generated files unlike what their generator writes
+name-branches.mjs    converter branches that ask for a design's name
+red-first.mjs        fixes with no case red before them (red-cases/)
+                     --prove runs a case on both sides of its fix
+widened.mjs          bounds and waivers changed with no dated reason
+source-matches.mjs   tests of a tool's source, not its result
+                     --unread lists the reads it could not follow
+code-size.mjs        code files over 100 KB
+step-times.mjs       steps slower than step-times.json says
+                     --record writes it, --durations names other times
+unused-exports.mjs   exports nothing imports
+                     --unread lists the imports it could not follow
+run-leaves.mjs       suites that leave files outside their folder
+figma-doors.mjs      ways to write in Figma that nothing refuses
+scopes.mjs           each name where it is declared, for the above
+shares.mjs           what a script shares with the machine
+```
 
 [REFERENCE.md](REFERENCE.md) says what each file does in full, with its test seams and exceptions.
 

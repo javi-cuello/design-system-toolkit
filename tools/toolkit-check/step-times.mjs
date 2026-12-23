@@ -76,7 +76,7 @@ export function slower(steps, record) {
 }
 const readJson = (f, none) => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch (e) { if (e.code === 'ENOENT') return none; throw e; } };
 
-if (process.argv[1] && fs.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (process.argv[1] && (() => { try { return fs.realpathSync(process.argv[1]); } catch { return null; } })() === fileURLToPath(import.meta.url)) {
   const root = countRoot(OWN), at = process.argv.indexOf('--durations');
   const kept = at > 0 ? process.argv[at + 1] : path.join(execFileSync('git', ['-C', OWN, 'rev-parse', '--path-format=absolute', '--git-common-dir'], { encoding: 'utf8' }).trim(), 'check-durations.json');
   const list = execFileSync(path.join(root, 'bin/check'), ['--list'], { cwd: root, encoding: 'utf8', env: { ...process.env, TOOLKIT_LOCK_HELD: '1' }, maxBuffer: 1 << 26 });
@@ -88,5 +88,5 @@ if (process.argv[1] && fs.realpathSync(process.argv[1]) === fileURLToPath(import
     for (const [name, ms] of [...steps].sort(([a], [b]) => (a < b ? -1 : 1))) { const v = record.steps[name] ?? ms; if (v !== null) next[name] = v; const s = record.spread?.[name] ?? seen.get(name); if (s !== undefined && v !== null) spread[name] = s; }
     fs.writeFileSync(path.join(root, RECORD), JSON.stringify({ ...record, spread, steps: next }, null, 1) + '\n');
     console.log(`${Object.keys(next).length} of ${steps.size} steps recorded`);
-  } else { console.error('usage: step-times.mjs --count [--root <dir>] [--items] | --record'); process.exit(2); }
+  } else { console.error('usage: step-times.mjs --count [--root <dir>] [--items] [--durations <file>] | --record [--root <dir>] [--durations <file>]'); process.exit(2); }
 }

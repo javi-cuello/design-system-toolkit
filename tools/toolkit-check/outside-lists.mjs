@@ -103,6 +103,7 @@ export function read(src) {
 }
 // settled as test-outside-lists.mjs settles one: asked with the names it always knows standing in the list's place
 function settled(src, known, x) {
+  // our words (role, title, lang): three names it always knows, asked of in any list's place
   const asked = (comments) => outside(src, { found: [{ ...x, shape: 'array', words: ['role', 'title', 'lang'] }], comments })[0];
   if (asked(known.comments).sourced) return true;
   const said = known.comments.filter((c) => c.text.includes('our words (')).map((c) => ({ ...c, text: c.text.replace(/our words \(([^)]*)\)/g, (m, w) => ([...new Set(w.split(/[\s,]+/).filter(Boolean))].sort().join(' ') === [...x.words].sort().join(' ') ? 'our words (role, title, lang)' : m)) }));
@@ -121,7 +122,7 @@ export function itemsOf(root) {
   return [...items.values()];
 }
 
-if (process.argv[1] && fs.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (process.argv[1] && (() => { try { return fs.realpathSync(process.argv[1]); } catch { return null; } })() === fileURLToPath(import.meta.url)) {
   const items = itemsOf(countRoot(fileURLToPath(new URL('../../', import.meta.url))));
   if (!counting()) { console.error('usage: outside-lists.mjs --count [--root <dir>] [--items]'); process.exit(2); }
   if (!process.argv.includes('--items')) for (const i of items) if (i.bad) console.log(`${i.file}:${i.line}: mostly ${i.kind}: ${i.what.slice(0, 140)}`);

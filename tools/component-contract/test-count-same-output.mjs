@@ -38,7 +38,7 @@ for (const [name, code, red] of [
   ['…and a number written in the machine\'s locale', 'console.log((1234.5).toLocaleString());', 'place'],
   ['a folder listed and not sorted is the order\'s alone', "import { readdirSync as listed } from 'node:fs'; console.log(listed(new URL('.', import.meta.url)).join());", 'order'],
   ['a random number no byte holds is no fault', 'Math.random();', ''],
-  ['a network call is a fault under each, though the converter catches it', "try { fetch('http://localhost'); } catch { /* hidden by the converter, which is what is tested */ }", 'again,place,order'],
+  ['a network call is a fault under each, though the converter catches it', "try { fetch('http://localhost'); } catch { console.log('went on without it'); }", 'again,place,order'],
   ['a converter that fails is a fault, never left out', "throw new Error('planted');", 'again,place,order'],
 ]) { const r = await planted(TOOL, code); ok(name, bad(r) === red, r); }
 ok('…and what differs is said', /scales\.json, byte \d+: /.test((await planted(TOOL, 'console.log(Date.now());')).again.why));

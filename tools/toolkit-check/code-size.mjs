@@ -48,7 +48,7 @@ export function sizes(root, limit = LIMIT) {
   });
 }
 
-if (process.argv[1] && fs.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (process.argv[1] && (() => { try { return fs.realpathSync(process.argv[1]); } catch { return null; } })() === fileURLToPath(import.meta.url)) {
   if (!counting()) { console.error('usage: code-size.mjs --count [--root <dir>] [--items]'); process.exit(2); }
   sayCount(sizes(countRoot(ROOT)));
 }

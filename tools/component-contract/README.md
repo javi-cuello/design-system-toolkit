@@ -168,6 +168,13 @@ from-code.mjs   from-code-boxes.mjs    words, glyphs, boxes, layers
                 from-code-page.mjs     a page walked and sized
                 from-code-paint.mjs    paint as tokens, the design's names
 source-of.mjs   a split file's whole text, for cases that read it
+
+the principles' counters, on the sample (--count, --items)
+same-output.mjs   each converter again on another day, folder,
+                  locale and order (--by <which>)
+reads-twice.mjs   code read back twice (--record reads)
+ships.mjs         the code as a project would ship it, by part
+html-content.mjs  what each HTML element may hold
 ```
 
 ## How it fits

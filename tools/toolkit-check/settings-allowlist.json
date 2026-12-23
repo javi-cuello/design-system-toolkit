@@ -208,5 +208,17 @@
       "literal": "/^\\w*Error\\b/",
       "reason": "a crashed child's stderr line naming its JavaScript exception class (TypeError, Error), not the house value"
     }
+  ],
+  "tools/toolkit-check/red-first.mjs": [
+    {
+      "literal": "✔",
+      "reason": "the mark node --test puts before a passing case, read from its output, never written"
+    }
+  ],
+  "tools/toolkit-check/name-branches.mjs": [
+    {
+      "literal": "|(?:play|ready)State)",
+      "reason": "the DOM's own playState and readyState, no variant axis"
+    }
   ]
 }

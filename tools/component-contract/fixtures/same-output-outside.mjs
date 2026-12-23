@@ -24,7 +24,7 @@ const snapshot = async () => (await load('tools/tokens/fixture-snapshot.mjs')).s
 // (with the width its Desktop mode starts at, which the build asks for)
 const dtcg = async () => { const s = await snapshot(); s.collections.Layout = { modes: ['Default'], values: { Default: { 'Breakpoint/md': 768 } }, alias: {} }; put('snapshot.json', s); command('tools/tokens/from-snapshot.mjs', path.join(out, 'snapshot.json'), path.join(out, 'dtcg')); return path.join(out, 'dtcg'); };
 const stored = () => { const fx = read('skills/figma-components-audit/tests/fixtures/stored-slice.json'); return { fx, input: { pages: Object.values(fx.tokens._meta.sources)[0].pages, specs: fx.specs, tokens: fx.tokens, fileKey: fx.fileKey } }; };
-const AUDIT = 'skills/figma-components-audit/scripts/from-snapshot.mjs', FOUNDATIONS = 'skills/figma-foundations-audit/scripts/from-snapshot.mjs', DESCRIBE = 'skills/figma-component-descriptions';
+const AUDIT = 'skills/figma-components-audit/scripts/from-snapshot.mjs', FOUNDATIONS = 'skills/figma-foundations-audit/scripts/from-snapshot.mjs', DESCRIBE = 'skills/figma-component-descriptions/scripts';
 
 const REPAIR = 'skills/figma-screens-repair/scripts', TABLES = 'skills/figma-doc-generator/scripts';
 
@@ -79,7 +79,7 @@ export const RUNS = {
     }
     put('recipes.json', command('tools/snapshot/recipes.cjs', '--repo', out));
   },
-  [`${DESCRIBE}/scripts/sections.mjs`]: () => put('sections.json', command(`${DESCRIBE}/scripts/sections.mjs`, '--composition', at(`${DESCRIBE}/tests/fixtures/sections-composition.json`), '--settings', at(`${DESCRIBE}/tests/fixtures/sections-settings.json`))),
+  [`${DESCRIBE}/sections.mjs`]: () => put('sections.json', command(`${DESCRIBE}/sections.mjs`, '--composition', at(`${DESCRIBE}/../tests/fixtures/sections-composition.json`), '--settings', at(`${DESCRIBE}/../tests/fixtures/sections-settings.json`))),
   [AUDIT]: async () => {
     const { fx, input } = stored(), { auditStored, factsFromSnapshot } = await load(AUDIT);
     put('audit.json', await auditStored(input, fx.settings.tokens, fx.settings.optionOrder));
@@ -149,13 +149,13 @@ export const RUNS = {
     put('expected.json', (await load('tools/parity/adapt.mjs')).adapt({ name: 'Card', type: 'FRAME', w: 200, h: 40, sizing: 'FIXED/HUG', layout: 'HORIZONTAL', gap: 'Spacing/12', padding: [12, 12, 12, 12], children: [label] }, { layers: { $root: '.card', Label: '.card span' } }, {
       tier: 'Light', snapshot: { collections: { c: { modes: ['Light'], values: { Light: values } } }, textStyles: [{ name: 'Body/md', family: 'Inter', weight: 'Regular', size: 16, lineHeight: 1.5, letterSpacing: 0 }], effects: [], paintStyles: [], _meta: { components: ['Card'] } } }));
   },
-  [`${DESCRIBE}/scripts/composition.js`]: async () => {
+  [`${DESCRIBE}/composition.js`]: async () => {
     const icons = { type: 'COMPONENT_SET', name: 'Icon' }, main = (name, parent = null) => ({ type: 'COMPONENT', name, parent });
     const placed = (name, m) => ({ type: 'INSTANCE', name, getMainComponentAsync: async () => m });
     const variant = (name, ...parts) => { const v = { type: 'COMPONENT', name, width: 80, height: 32, layoutSizingHorizontal: 'HUG', layoutSizingVertical: 'FIXED', findAllWithCriteria: () => parts }; for (const p of parts) p.parent = v; return v; };
     const set = { type: 'COMPONENT_SET', name: 'Button', description: 'A &lt;button&gt;.', componentPropertyDefinitions: { Icon: { type: 'VARIANT', variantOptions: ['False', 'True'] }, 'Label#1:0': { type: 'TEXT' } },
       children: [variant('Icon=False', placed('Label', main('Label'))), variant('Icon=True', placed('Icon', main('Kind=Plus', icons)), placed('Label', main('Label')))] };
-    put('composition.json', await pasted(source(`${DESCRIBE}/scripts/composition.js`).replace(/ids: \[\]/, "ids: ['1:1', '9:9']"), { figma: { getNodeByIdAsync: async (id) => (id === '1:1' ? set : null) } }, AsyncFunction));
+    put('composition.json', await pasted(source(`${DESCRIBE}/composition.js`).replace(/ids: \[\]/, "ids: ['1:1', '9:9']"), { figma: { getNodeByIdAsync: async (id) => (id === '1:1' ? set : null) } }, AsyncFunction));
   },
   'skills/figma-properties-table/scripts/properties-table.js': async () => {
     const { L, tree } = await load('tools/shared/fake-clone.mjs'), kept = new Map();
@@ -215,7 +215,7 @@ export const RUNS = {
   },
 };
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+if ((() => { try { return fs.realpathSync(process.argv[1]); } catch { return null; } })() === fileURLToPath(import.meta.url)) {
   if (!RUNS[only]) throw new Error(`no run for ${only}`);
   await RUNS[only]();
 }

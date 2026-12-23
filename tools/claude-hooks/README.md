@@ -1,10 +1,10 @@
 # Claude Code hooks
 
-These hooks make Claude Code follow the toolkit's working loop ([toolkit-standard](../../standards/toolkit-standard.md) §D 13). At a session's start they say what is left open. Before an area's first change, they hand over its rules and wait for its standard to be opened. Most only speak to the session; the gates refuse.
+These hooks make Claude Code follow the toolkit's working loop ([toolkit-standard](../../standards/toolkit-standard.md) §D 13). At a session's start they say what is left open. Before an area's first change, they hand over its rules and wait for its standard to be opened. Most only speak; the gates refuse.
 
 ## Status
 
-In use since 2026-10-28 in the toolkit and every registered project. A gate that throws says so and blocks nothing. The known limits are under [Status and known limits](REFERENCE.md#status-and-known-limits).
+In use since 2026-10-28 in the toolkit and every registered project. A gate that throws says so and blocks nothing. See [Status and known limits](REFERENCE.md#status-and-known-limits).
 
 ## Install
 
@@ -68,7 +68,7 @@ bin/report open --where tools/parity/diff.mjs:40 --repro "<command>" --expected 
 | Fix it with a test | that session | a `Report: <id>` trailer, landed |
 | Rerun the repro | the project | `bin/report confirm <id>` |
 | Hand a report to another session | the session it is routed to | `bin/report route <id> <session>` |
-| Before a checkout or a stage exit | every session | `bin/status --due`; `--exit` refuses while any is due |
+| Before a checkout or a stage exit | every session | `bin/status --due`; `--exit` refuses while any is due, or with no principles review |
 
 A report on a file that already has one asks: `--same <id>` joins it, `--new` opens another. The rest is in [`reports.mjs`](reports.mjs)'s header.
 

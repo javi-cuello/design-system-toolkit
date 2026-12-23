@@ -61,7 +61,7 @@ export function doors(root) {
   const items = [], bases = all.map((f) => path.basename(f));
   for (const f of all.filter((x) => /\.(?:mjs|js|cjs)$/.test(x) && !isTest(x))) {
     const src = read(f), plugin = mains.has(f);
-    if (!plugin && !/\/exec|use_figma/.test(src) && !word(carriers).test(src)) continue;
+    if (!plugin && !/\/exec|\buse_figma\b/.test(src) && !word(carriers).test(src)) continue;
     const c = code(src);
     if (!plugin && !/['"`]\/exec['"`]|\buse_figma\b/.test(c) && !calls.test(code(src, { blank: true }))) continue;
     items.push({ file: f, what: plugin ? 'a plugin' : 'code sent', bad: Number(!(asks.test(code(src, { blank: true })) && tests.some((t) => expectsRefusal(t, f, bases.filter((x) => x === path.basename(f)).length > 1)))) });
@@ -77,7 +77,7 @@ export function doors(root) {
   return items;
 }
 
-if (process.argv[1] && fs.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (process.argv[1] && (() => { try { return fs.realpathSync(process.argv[1]); } catch { return null; } })() === fileURLToPath(import.meta.url)) {
   if (!counting()) { console.error('usage: figma-doors.mjs --count [--root <dir>] [--items]'); process.exit(2); }
   sayCount(doors(countRoot(path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..'))));
 }

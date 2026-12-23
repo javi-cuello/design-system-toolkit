@@ -109,7 +109,7 @@ export function itemsOf(root) {
   return [...found.values()];
 }
 
-if (process.argv[1] && fs.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (process.argv[1] && (() => { try { return fs.realpathSync(process.argv[1]); } catch { return null; } })() === fileURLToPath(import.meta.url)) {
   if (!counting()) { console.error('usage: generated-now.mjs --count [--root <dir>] [--items]'); process.exit(2); }
   const items = itemsOf(countRoot(fileURLToPath(new URL('../../', import.meta.url))));
   if (!process.argv.includes('--items')) for (const i of items) if (i.bad) console.log(`${i.file}: ${i.why}`);

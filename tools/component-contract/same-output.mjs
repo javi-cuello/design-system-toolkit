@@ -90,7 +90,7 @@ export async function readSame(root, change, { only = null } = {}) {
   return items;
 }
 
-if (process.argv[1] && fs.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (process.argv[1] && (() => { try { return fs.realpathSync(process.argv[1]); } catch { return null; } })() === fileURLToPath(import.meta.url)) {
   const change = process.argv[process.argv.indexOf('--by') + 1];
   if (!counting() || !process.argv.includes('--by') || !CHANGES.includes(change)) { console.error(`usage: same-output.mjs --count --by ${CHANGES.join('|')} [--root <dir>] [--items]`); process.exit(2); }
   const items = await readSame(countRoot(path.join(HERE, '../..')), change);

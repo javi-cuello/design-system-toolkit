@@ -1,6 +1,6 @@
 # Toolkit standard — the root every other standard defers to
 
-**Version 2.125.0** — history in [`changelog/toolkit-standard.md`](changelog/toolkit-standard.md).
+**Version 2.126.0** — history in [`changelog/toolkit-standard.md`](changelog/toolkit-standard.md).
 
 What holds for everything the toolkit contains, whatever kind of thing it is: how a rule is admitted, enforced, tested, changed and retired (§C), and how the parts hold together as one system (§D). Anything common to two standards belongs here and nowhere else.
 
@@ -126,7 +126,7 @@ line in the same commit.
 
 **Read before the first edit, and named at the commit.** The edit hook refuses a session's first change in each area once, handing over that area's rule list, unless a section of the standard the area answers to has been opened in the caller's own transcript (a subagent's in its own, never the session's); the retry passes, opened or not, so a page that cannot be read never blocks the work. Opened means shown, as `tools/claude-hooks/opened.mjs` reads it: a Read reaching it, `sed -n` by range or pattern, `cat`, `head`, `tail`, or `grep` with `-A`, `-B` or `-C` reaching it; a plain grep, a write or an agent's prompt naming it is not. A shell call is a change by the files it writes, so a probe, a scratch file outside the repo or a git restore is never held. A toolkit interface file (`toolkitUi`) waits the same way for a design fundamentals page (`knowledge/ui/design/`), and a project's `snapshot.config.json` and its push and commit shims answer to §D 13. A toolkit commit carries a `Rules:` trailer, read as git reads trailers, naming the rules the change applied, each a citation that resolves (`tools/toolkit-check/rules.mjs`) in the commit's own checkout and whose section the session opened, or `Rules: none — <why>` naming the rule judged not to apply; the commit is refused until it does. The review a push owes is handed the touched areas' rule lists and, in the toolkit, those lines, and names each rule that applies and no line lists. A branch begun before these gates landed (`tools/shared/gate-base.mjs`: its base on origin/main lacks the gate's file) is warned, not refused. Each read refusal is a line of the state folder's `toolkit-read-refusals.jsonl`, so how often it fires is counted.
 
-**The principles.** Every rule of this part, this one aside, is on the `Rules:` line of one or more (`check-standards.mjs` holds it). A principle is a heading; what is held is its parts, each one sentence that can be false: counted (its id, the script that counts it, fewer is better), held by a test that passes or fails, or "no check" with the stage that builds one (§D 28). `node tools/toolkit-check/principles.mjs` prints today's numbers; none is written here. `bin/check` compares each counter's items with origin/main's, both trees read by this tree's counters, and refuses an item newly bad or worse, one no longer counted while its file still holds it, and a part taken off, left with no check or counted by another script; an item gone with its file is no loss. One trade is accepted, §C clause D's: a new rule nothing checks (`G1`) comes in when as many of the base's are now checked or retired, and both are printed.
+**The principles.** Every rule of this part, this one aside, is on the `Rules:` line of one or more (`check-standards.mjs` holds it). A principle is a heading; what is held is its parts, each one sentence that can be false: counted (its id, the script that counts it, fewer is better), or held by a test that passes or fails; a part that says "no check" is red. `node tools/toolkit-check/principles.mjs` prints today's numbers; none is written here. `bin/check` compares each counter's items with origin/main's, both trees read by this tree's counters, and refuses an item newly bad or worse, one no longer counted while its file still holds it, and a part taken off, left with no check or counted by another script; an item gone with its file is no loss. One trade is accepted, §C clause D's: a new rule nothing checks (`G1`) comes in when as many of the base's are now checked or retired, and both are printed.
 
 - **A · Derived, never guessed.** Rules: toolkit-standard §D 7, §D 14, §D 15, §D 16, §D 19, §D 21 and §D 27.
   - `A1` no translator's entry owes an invented, guessed or assisted value, and one no longer owed names the test that shows it gone: `tools/toolkit-check/translators.mjs --count untruths`
@@ -134,66 +134,66 @@ line in the same commit.
   - `A3` every recorded fact about Figma or the browser is marked run, or names the facts it follows from, each settled: `tools/shared/facts.mjs --count`
   - `A4` every feature the round trip lists names, for its Figma side and its CSS side, a page on the site of whoever defines that side, and no note calls the side unverified: `tools/component-contract/coverage.mjs --count sources`
   - Every named limit in the code says its source. *Checked:* `tools/toolkit-check/test-constants.mjs` "a named number with no source said".
-  - no check (S3): 0 lists of outside facts typed in code rather than read from their versioned source
-  - no check (S5): every value a converter writes traces to a source field, and one that does not is returned as a gap naming the missing fact
+  - `A5` 0 lists of outside facts typed in code rather than read from their versioned source: `tools/toolkit-check/outside-lists.mjs --count`
+  - `A6` every value a converter writes traces to a source field, and one that does not is returned as a gap naming the missing fact: `tools/toolkit-check/traced-values.mjs --count`
 
 - **B · Same input, same output.** Rules: toolkit-standard §D 2, §D 13 and §D 23.
   - A contract derived twice from one snapshot has the same bytes. *Checked:* `tools/component-contract/test-contract.mjs` "a deterministic derivation: the same spec, the same bytes".
-  - no check (S3): every other converter run twice writes the same bytes
-  - no check (S3): every converter writes the same bytes under another locale and time zone
-  - no check (S3): every converter writes the same bytes when its folder is listed in another order
-  - no check (S3): every component's code reads back the same twice
+  - `B1` every converter run again, on another day and from another folder, writes the same bytes: `tools/component-contract/same-output.mjs --count --by again`
+  - `B2` every converter writes the same bytes under another locale and time zone: `tools/component-contract/same-output.mjs --count --by place`
+  - `B3` every converter writes the same bytes when its folder is listed in another order: `tools/component-contract/same-output.mjs --count --by order`
+  - `B4` every component of the toolkit's sample has code that reads back the same twice: `tools/component-contract/reads-twice.mjs --count`
 
 - **C · One source for each fact.** Rules: toolkit-standard §D 1, §D 3, §D 12, §D 17, §D 23 and §D 25.
   - `C1` no name `owned.json` lists is defined outside its owner: `tools/toolkit-check/owned-check.mjs --count`
-  - no check (S5): 0 functions with the same body in two files
-  - no check (S5): every generated file equals what its generator writes now
+  - `C2` 0 functions with the same body in two files: `tools/toolkit-check/same-body.mjs --count`
+  - `C3` every generated file equals what its generator writes now: `tools/toolkit-check/generated-now.mjs --count`
 
 - **D · Works for any project.** Rules: toolkit-standard §D 2, §D 4, §D 6, §D 7, §D 10, §D 20 and §D 26.
   - No file of the toolkit names a project. *Checked:* `bin/check` "no project is named in the toolkit".
   - `D1` every feature Figma or CSS can state has a test on each converter and reader it crosses, whether a project uses it or not: `tools/component-contract/coverage.mjs --count features`
-  - no check (S3): 0 converter branches test for a layer, state or component by its name
-  - no check (S3): the held-out components read at the bar the known ones do, at every land
+  - `D2` 0 converter branches test for a layer, state or component by its name: `tools/toolkit-check/name-branches.mjs --count`
+  - The held-out components are held at every land to the bar the known ones are: a change that takes their share under it, or lower where it was under already, is refused. *Checked:* `tools/component-contract/test-reading-gate.mjs` "heldBar: a change that takes a held-out share under the bar its known ones are held to is refused, counted".
 
 - **E · The cause is fixed.** Rules: toolkit-standard §C clause D, §D 10 and §D 18.
   - `E1` no loose end is in the tree, those allowed by name counted too: `tools/claude-hooks/loose-ends.mjs --all --count`
   - A third review of one change waits until its prompt names the cause the findings share. *Checked:* `tools/claude-hooks/test-gates.mjs` "until its prompt names the root cause the findings share".
-  - no check (S5): every fix has a case that was red before it
-  - no check (S5): 0 bounds or waivers widened with no dated reason
-  - no check (S5): 0 tests match a tool's source text rather than its result
+  - `E2` every fix has a case that was red before it, its red run on record: `tools/toolkit-check/red-first.mjs --count`
+  - `E3` 0 bounds or waivers changed with no dated reason: `tools/toolkit-check/widened.mjs --count`
+  - `E4` 0 tests match a tool's source text rather than its result: `tools/toolkit-check/source-matches.mjs --count`
 
 - **F · Ships in real products, both ways.** Rules: toolkit-standard §D 5 and §D 28; code-standard rules 1, 6, 16 and 18. The first nine are over every generated component, the last three over every drawn one.
-  - no check (S3): 0 axe violations at WCAG 2.2 A or AA, in every state drawn
-  - no check (S3): 0 HTML parse errors, and no element where the HTML standard's content model forbids it
-  - no check (S3): the generated code passes the project's type check with 0 errors
-  - no check (S3): the project's own lint reports 0
-  - no check (S3): every theme the library has renders, its text at 4.5:1, or 3:1 where large
-  - no check (S3): no sideways scroll at 320 CSS px (WCAG 1.4.10)
-  - no check (S3): right-to-left mirrors, with 0 physical left or right properties where a logical one exists
-  - no check (S4): every interactive component passes its pattern's keyboard and focus script
-  - no check (S6): the file the project ships equals the generated file, byte for byte
-  - no check (S6): figma-components-audit, figma-foundations-audit and component-validator report 0
-  - no check (S3): every colour, size and text style that has a token is bound to it
-  - no check (S8): once published, the library equals the code change it came from
+  - `F1` 0 axe violations at WCAG 2.2 A or AA, in every state drawn: `tools/component-contract/ships.mjs --count axe`
+  - `F2` 0 HTML parse errors, and no element where the HTML standard's content model forbids it: `tools/component-contract/ships.mjs --count content`
+  - `F3` the generated code passes the project's type check with 0 errors: `tools/component-contract/ships.mjs --count types`
+  - `F4` the project's own lint reports 0: `tools/component-contract/ships.mjs --count lint`
+  - `F5` every theme the library has renders, its text at 4.5:1, or 3:1 where large: `tools/component-contract/ships.mjs --count contrast`
+  - `F6` no sideways scroll at 320 CSS px (WCAG 1.4.10): `tools/component-contract/ships.mjs --count sideways`
+  - `F7` right-to-left mirrors, with 0 physical left or right properties where a logical one exists: `tools/component-contract/ships.mjs --count mirrored`
+  - `F8` every interactive component passes its pattern's keyboard and focus script: `tools/component-contract/ships.mjs --count keyboard`
+  - `F9` the file the project ships equals the generated file, byte for byte: `tools/component-contract/ships.mjs --count shipped`
+  - `F10` figma-components-audit, figma-foundations-audit and component-validator report 0: `tools/component-contract/ships.mjs --count audits`
+  - `F11` every colour, size and text style that has a token is bound to it: `tools/component-contract/ships.mjs --count bound`
+  - `F12` once published, the library equals the code change it came from: `tools/component-contract/ships.mjs --count published`
 
 - **G · Nothing gets worse or hides.** Rules: toolkit-standard §C clause D, §D 8, §D 10 and §D 11.
   - `G1` no rule is held by a reader alone: `tools/toolkit-check/check-standards.mjs --count`
   - No item a counter reads is worse than at origin/main, or dropped while still there. *Checked:* `tools/toolkit-check/test-principles.mjs` "an item newly bad is red"; `tools/toolkit-check/test-principles.mjs` "an item dropped while its file is still here is red".
   - No component reads worse than at origin/main. *Checked:* `tools/component-contract/test-eval.mjs` "regressedOf: more rows, a gained assisted rule:at".
   - A check that could not run is named at the end of a run, never green. *Checked:* `tools/toolkit-check/test-check-summary.mjs` "a green run with a skip does not end on a bare".
-  - no check (S5): every open report is fixed, or held under a named stage
+  - `G2` every open report is fixed, or held under a named stage: `tools/claude-hooks/reports.mjs --count`
 
 - **H · Simple and fast.** Rules: toolkit-standard §D 10, §D 22 and §D 28.
   - `H1` no README or skill page is over a reading limit: `tools/toolkit-check/readability.mjs --count`
-  - no check (S5): 0 code files over 100 KB
-  - no check (S5): no step of the check is slower than its recorded time by more than its stated margin
-  - no check (S5): 0 exports nothing imports
+  - `H2` 0 code files over 100 KB: `tools/toolkit-check/code-size.mjs --count`
+  - `H3` no step of the check is slower than its recorded time by more than its stated margin: `tools/toolkit-check/step-times.mjs --count`
+  - `H4` 0 exports nothing imports: `tools/toolkit-check/unused-exports.mjs --count`
 
 - **I · Safe.** Rules: toolkit-standard §D 6, §D 24 and §D 29.
   - `I1` no tracked file holds a personal detail: `tools/toolkit-check/personal-info.mjs --count`
   - Every prompt built from a file's text frames it as data. *Checked:* `tools/toolkit-check/test-content-is-data.mjs` "every prompt built from file text frames it as data".
-  - no check (S7): every way to write a production library is refused
-  - no check (S5): a run leaves no file outside its own folder
+  - `I2` every way to write a production library is refused: `tools/toolkit-check/figma-doors.mjs --count`
+  - `I3` a run leaves no file outside its own folder: `tools/toolkit-check/run-leaves.mjs --count`
 
 - **J · Work starts anywhere.** Rules: toolkit-standard §D 27. Figma, the contract editor and code are equal starts, and each is an output of the other two.
   - `J1` every change of a component has, from each of the three starts, a test: `tools/component-contract/coverage.mjs --count changes`
@@ -963,7 +963,7 @@ Claude Code keeps a memory folder for each project (`~/.claude/projects/<folder>
 |---|---|---|---|---|---|
 | Fix | under §D 13's full-size line (`FILES`, `LINES`, `WIDE` in `gates.mjs`) | the commit; a failing-first test for a defect | the check, the trailers at push | check green, landed | landed |
 | Piece | over the line, one Goal | a card of five sections: Aim; Goal, in plain words; Measure, whose `before:` is the command that shows success and what it showed, and in the toolkit whose `moves:` names each of §D 0's numbers the piece lowers and to what (`moves: <id> to <n>`, better than today's), or `moves: none — <why>`; Claims, what the result rests on and what nearby is left; Budget, whose `appetite:` says what the piece may spend (time, review rounds, usage %) | plan gate before, one review per batch at push | an `after:` line, a `course:` line, under a staged plan a `progress:` line, on evidence of a mistake that would repeat a `lesson:` line, the exit sweep (no hack, no loose end (§D 10), each README right), landed | `outcome:` land, split, park (its fix and what reopens it: `outcome: park — fix: <approach>; reopens: <what frees it>`; a bare park is refused) or kill |
-| Plan | a second piece under one Aim: the plan gains a "Current stage:" line and a stage table | the card, its Aim holding a `success:` line (success for the whole, and the command that shows it); a stage table with each stage's Goal, Measure and Exit; the head (Aim, Current stage, stage table, live rulings, next piece) of at most `HEAD_LINES` non-blank lines, history below a top-level `# Log` heading | every piece as above; a stage ahead holds its exit command, or it is backlog; a stage closes on its logged exit 0; at most two fronts (`bin/worktree`) | each stage's exit logged after an exit sweep by one independent agent (hacks: invented values, workarounds, untested fallbacks, TODOs, undated waivers, a gap settled without research (§D 10), a waiver naming the closing stage, which `bin/status --exit` refuses when a tracked JSON line in the toolkit names it as "stage <id>", so a waiver names its stage that way and stage ids are unique across the repo's staged plans; loose ends: a file no listing names, a flaky test, a stale README), each fixed or filed to a named later stage, the exit's log line carrying the count of each kind (`--sweep`, refused without it); every per-batch review is asked for the same kinds, so the sweep is the backstop, not the finder; a finding outside the current stage written in the plan and left unless it blocks the stage's measure; a whole-work review of fresh agents as the last stage | per stage: go, kill, hold or recycle, written beside its exit |
+| Plan | a second piece under one Aim: the plan gains a "Current stage:" line and a stage table | the card, its Aim holding a `success:` line (success for the whole, and the command that shows it); a stage table with each stage's Goal, Measure and Exit; the head (Aim, Current stage, stage table, live rulings, next piece) of at most `HEAD_LINES` non-blank lines, history below a top-level `# Log` heading | every piece as above; a stage ahead holds its exit command, or it is backlog; a stage closes on its logged exit 0; at most two fronts (`bin/worktree`) | each stage's exit logged after its principles review, which `bin/status --exit` refuses without (a `### Principles review of <stage> at <commit>` block in the plan's log, a line for each of A to J: met, with a test or file:line, or not met, with a held report), and an exit sweep by one independent agent (hacks: invented values, workarounds, untested fallbacks, TODOs, undated waivers, a gap settled without research (§D 10), a waiver naming the closing stage, which `bin/status --exit` refuses when a tracked JSON line in the toolkit names it as "stage <id>", so a waiver names its stage that way and stage ids are unique across the repo's staged plans; loose ends: a file no listing names, a flaky test, a stale README), each fixed or filed to a named later stage, the exit's log line carrying the count of each kind (`--sweep`, refused without it); every per-batch review is asked for the same kinds, so the sweep is the backstop, not the finder; a finding outside the current stage written in the plan and left unless it blocks the stage's measure; a whole-work review of fresh agents as the last stage | per stage: go, kill, hold or recycle, written beside its exit |
 
 **Top-down, from goals anyone can read.** A plan's Aim is one outcome in plain words, with the few results that say it is met; each stage carries its own goal and measure in the stage table; each piece names the stage it serves, and its Measure is that stage's measure (unstaged, the Aim's) moved, before → after, in plain words, a test count only as support. A piece that moves no goal is not started: it goes to the backlog. A status leads with where each goal stands, in plain words (moving, stuck, done), and gives technical detail only when asked.
 

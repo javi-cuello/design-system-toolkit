@@ -175,7 +175,7 @@ export function leaves(root) {
   return items;
 }
 
-if (process.argv[1] && fs.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (process.argv[1] && (() => { try { return fs.realpathSync(process.argv[1]); } catch { return null; } })() === fileURLToPath(import.meta.url)) {
   if (!counting()) { console.error('usage: run-leaves.mjs --count [--root <dir>] [--items]'); process.exit(2); }
   sayCount(leaves(countRoot(path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..'))));
 }

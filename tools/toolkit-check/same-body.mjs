@@ -92,7 +92,7 @@ export function itemsOf(root) {
   return [...all].map(([body, x]) => ({ file: [...x.files.keys()][0], id: createHash('sha256').update(body).digest('hex').slice(0, 16), text: x.text, bad: x.files.size - 1, at: [...x.files.values()] }));
 }
 
-if (process.argv[1] && fs.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (process.argv[1] && (() => { try { return fs.realpathSync(process.argv[1]); } catch { return null; } })() === fileURLToPath(import.meta.url)) {
   if (!counting()) { console.error('usage: same-body.mjs --count [--root <dir>] [--items]'); process.exit(2); }
   const items = itemsOf(countRoot(fileURLToPath(new URL('../../', import.meta.url))));
   if (!process.argv.includes('--items')) for (const i of items) if (i.bad) console.log(`${i.at.join(' = ')}: ${i.text.replace(/\s+/g, ' ').slice(0, 100)}`);

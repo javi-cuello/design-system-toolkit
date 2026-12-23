@@ -76,7 +76,7 @@ export function itemsOf(root, chrome) {
   return all.map((c) => { const why = kept ? kept.said[c] : 'not read twice since the reader, the sample or Chrome changed (--record)'; return { file: `${SAMPLE}/components/${c}/contract.json`, bad: why ? 1 : 0, ...(why && { why }) }; });
 }
 
-if (process.argv[1] && fs.realpathSync(process.argv[1]) === SELF) {
+if (process.argv[1] && (() => { try { return fs.realpathSync(process.argv[1]); } catch { return null; } })() === SELF) {
   const root = countRoot(path.join(path.dirname(SELF), '../..'));
   if (process.argv.includes('--record')) record(root);
   else if (!counting()) { console.error('usage: reads-twice.mjs --record | --count [--items] [--root <dir>]'); process.exit(2); }

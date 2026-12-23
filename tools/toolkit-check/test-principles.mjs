@@ -1,6 +1,6 @@
 // node tools/toolkit-check/test-principles.mjs — the principles' list is whole, its numbers come from scripts, none gets worse.
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, existsSync, renameSync, writeFileSync, readFileSync, appendFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, existsSync, renameSync, writeFileSync, readFileSync, readdirSync, appendFileSync, cpSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
@@ -34,15 +34,15 @@ const COUNT = `import fs from 'node:fs'; const r = process.argv[process.argv.ind
   ok('a whole list passes', !wrongs(list(), root).length, wrongs(list(), root).join('\n'));
   ok('a part after the list is no part of it', list()[0].parts.length === 2);
   ok('a principle with no part is refused', /A: has no part/.test(wrongs(list([]), root)));
-  ok('a part is counted, held by a test, or "no check" with its stage', !wrongs(list([COUNTER, TEST, NONE]), root, false).length, wrongs(list([COUNTER, TEST, NONE]), root, false).join('\n'));
-  { const bad = wrongs(list([COUNTER, TEST, NONE]), root, true); // the switch on (NO_CHECK_IS_RED)
-    ok('…and with the switch on, "no check" is red, its line named and what to write in its place', bad.length === 1 && /^A: "0 word lists" says "no check \(S3\)"[^]*Write what checks it/.test(bad[0]), bad.join('\n')); }
+  ok('a part is counted, held by a test, and nothing else', !wrongs(list([COUNTER, TEST]), root).length, wrongs(list([COUNTER, TEST]), root).join('\n'));
+  { const bad = wrongs(list([COUNTER, TEST, NONE]), root);
+    ok('a part that says "no check" is red, its line named and what to write in its place', bad.length === 1 && /^A: "0 word lists" says "no check \(S3\)"[^]*Write what checks it/.test(bad[0]), bad.join('\n')); }
   ok('a part with no counter, no test and no "no check" is refused', /is none of/.test(wrongs(list(['  - marks left, about 3']), root)));
   ok('a "no check" that names no stage is refused', ['  - no check: word lists', '  - no check (later): word lists'].every((p) => /is none of/.test(wrongs(list([p]), root))));
   ok('a counter whose script does not exist is refused', /A1: its counter is gone: tools\/gone\.mjs/.test(wrongs(list([COUNTER.replace('count.mjs', 'gone.mjs')]), root)));
   ok('an id listed twice is refused', /A1: listed twice/.test(wrongs(list([COUNTER, COUNTER]), root)));
 
-  ok('a stage past the ninth is one', !wrongs(list(['  - no check (S10): word lists']), root, false).length);
+  ok('a stage past the ninth is one', list(['  - no check (S10): word lists'])[0].parts[0].none === 'S10');
 
   // the reader
   ok('each number is its script\'s, with its total and its commit', new RegExp(`A1  1 of 3 +marks left\\n +- +by a test +A mark is said\\ncounted at ${git('rev-parse', '--short', 'HEAD')}$`, 'm').test(run().out), run().out);
@@ -135,19 +135,59 @@ const COUNT = `import fs from 'node:fs'; const r = process.argv[process.argv.ind
   execFileSync('git', ['-C', repo, 'remote', 'set-url', 'origin', 'https://example.com/acme/kit.git']);
   const json = (f, change) => { const d = JSON.parse(readFileSync(at(f), 'utf8')); change(d); writeFileSync(at(f), JSON.stringify(d, null, 2)); };
   const COVERAGE = 'tools/component-contract/coverage.json', TRANSLATORS = 'tools/toolkit-check/translators.json', untruths = ['invents', 'guesses', 'assists'];
+  const replaceOnce = (f, a, b) => { const s = readFileSync(at(f), 'utf8'); if (s.split(a).length !== 2) throw new Error(`${f}: ${a}`); writeFileSync(at(f), s.replace(a, b)); };
+  // (the report store is private and one per machine: this one is the test's)
+  const report = (id) => `${JSON.stringify({ at: 1, kind: 'open', v: 2, id, tool: 'tools/shared', where: 'tools/shared/count.mjs', repro: 'r', expected: 'e', actual: 'a', project: 'toolkit', head: '' })}\n`;
+  process.env.TOOLKIT_STATE_DIR = join(root, 'state'); mkdirSync(process.env.TOOLKIT_STATE_DIR);
+  const STORE = join(process.env.TOOLKIT_STATE_DIR, 'reports.jsonl'); writeFileSync(STORE, report('00000001'));
+  const SAMPLE = 'tools/contract-editor/sample', PASS = 'skills/figma-context-capture/scripts/pass-c-scales.mjs';
+  const sample = (f, change) => json(`${SAMPLE}/${f}`, change), contract = (f, change) => sample(`components/${f}/contract.json`, change);
+  const another = (name) => { const to = name.toLowerCase().replace(' ', '-'); if (existsSync(at(`${SAMPLE}/components/${to}`))) return;
+    cpSync(at(`${SAMPLE}/components/tag`), at(`${SAMPLE}/components/${to}`), { recursive: true }); contract(to, (d) => { d.component = name; d.figma = { name, key: '0'.repeat(40), id: '1:999' }; }); };
   const PLANTS = {
     A1: () => json(TRANSLATORS, (d) => { const t = d.translators.find((x) => !untruths.some((u) => x.owed?.[u])); t.owed = { ...t.owed, invents: 'planted' }; }),
     A2: () => json(TRANSLATORS, (d) => { const t = d.translators.find((x) => x.gapTests?.[x.sources[0]]); t.owed = { ...t.owed, [t.sources[0]]: 'planted' }; delete t.gapTests[t.sources[0]]; }),
     A3: () => json('tools/component-contract/figma-facts.json', (d) => { d.facts.find((f) => f.status === 'checked').status = 'believed'; }),
     A4: () => json('tools/component-contract/capabilities.json', (d) => { const id = before.A4.items.find((i) => !i.bad && i.what.endsWith(' css')).what.split(' ')[0], c = d.find((x) => x.id === id); delete c.cssSource; c.source = 'https://developers.figma.com/'; }),
-    C1: () => { const job = JSON.parse(readFileSync(at('tools/toolkit-check/owned.json'), 'utf8')).owned.find((o) => o.names?.length); writeFileSync(at('tools/planted.mjs'), `export function ${job.names[0]}() {}\n`); },
+    A5: () => writeFileSync(at('tools/planted-list.mjs'), "const PLANTED = [['border-radius', 1], ['min-width', 2], ['text-align', 3]];\nconsole.log(PLANTED);\n"),
+    A6: () => replaceOnce('tools/component-contract/contract-rows.mjs', 'export function propsOf(contract, spec, gaps = []) {\n', "export function propsOf(contract, spec, gaps = []) {\n  if (contract.component === 'Tag' && contract.figma && !contract.figma.id) return [{ id: 'planted' }];\n"),
+    B1: () => appendFileSync(at(PASS), '\nconsole.log(Date.now());\n'),
+    B2: () => appendFileSync(at(PASS), '\nconsole.log(new Date(0).getHours());\n'),
+    B3: () => appendFileSync(at(PASS), "\nimport { readdirSync as listed } from 'node:fs'; console.log(listed(new URL('.', import.meta.url)).join());\n"),
+    B4: () => another('Tag two'),
+    C1: () => { const job = JSON.parse(readFileSync(at('tools/toolkit-check/owned.json'), 'utf8')).owned.find((o) => o.names?.length); writeFileSync(at('tools/planted.mjs'), `function ${job.names[0]}() {}\n`); },
+    C2: () => { for (const f of ['one', 'two']) writeFileSync(at(`tools/planted-${f}.mjs`), 'function plantedSum(rows) {\n  let total = 41;\n  for (const row of rows) total += row.planted * 7;\n  return total;\n}\nconsole.log(plantedSum([]));\n'); },
+    C3: () => appendFileSync(at('tools/figma-audit/fixtures/queue-mirror.md'), 'planted\n'),
     D1: () => { const tags = readTags(repo), t = tags.find((x) => x.legs.length === 1 && x.ids.length === 1 && before.D1.items.some((i) => i.what === `${x.legs[0]}:${x.ids[0]}`) && tags.filter((y) => y.legs.includes(x.legs[0]) && y.ids.includes(x.ids[0])).length === 1);
       writeFileSync(at(t.file), readFileSync(at(t.file), 'utf8').split('\n').filter((_, i) => i !== t.line - 1).join('\n')); },
+    D2: () => appendFileSync(at('tools/tokens/dtcg.js'), "\nconst planted = (n) => n.name === 'Label';\nif (planted({})) console.log(1);\n"),
     E1: () => writeFileSync(at('tools/planted-end.mjs'), `// ${'TO' + 'DO'}: finish\n`),
+    E2: () => { const dir = at('tools/toolkit-check/red-cases'); rmSync(join(dir, readdirSync(dir)[0])); },
+    E3: () => json('tools/parity/aria-exceptions.json', (d) => { d.exceptions.push({ reason: 'planted' }); }),
+    E4: () => writeFileSync(at('tools/shared/test-planted.mjs'), `import fs from 'node:fs';\nif (!/planted/.test(fs.readFileSync(new URL('./count.mjs', import.meta.url), 'utf8'))) process.exit(1);\n`),
+    // (test-ships.mjs shows each of these moves its own part alone)
+    F1: () => contract('button', (d) => { d.props.label.default = ''; }),
+    F2: () => sample('settings.json', (d) => { d.elements['Graphic/bubble'] = 'summary'; }),
+    F3: () => contract('tag', (d) => { d.props.tone.default = 'huge'; }),
+    F4: () => { const badge = JSON.parse(readFileSync(at(`${SAMPLE}/components/badge/contract.json`), 'utf8')); contract('tag', (d) => { d.props.showDot = badge.props.showDot; d.anatomy.dot = badge.anatomy.dot; d.variants = badge.variants.filter((v) => v.remove); }); },
+    F5: () => contract('tag', (d) => { d.anatomy.label.color = 'Color/Border/default'; }),
+    F6: () => { contract('graphic-bubble', (d) => { d.anatomy.root.width = 'Size/wide'; }); sample('tokens.json', (d) => { d.collections.Dimension.values.Default['Size/wide'] = 400; }); },
+    F7: () => contract('tag', (d) => { d.anatomy.label.textAlign = 'left'; }),
+    F8: () => sample('settings.json', (d) => { d.elements.Tag = 'button'; }),
+    F9: () => another('Tag two'),
+    F10: () => another('Tag two'),
+    F11: () => contract('tag', (d) => { d.anatomy.root.radius = 4; }),
+    F12: () => another('Tag two'),
     G1: () => writeFileSync(at('standards/toolkit-standard.md'), readFileSync(at('standards/toolkit-standard.md'), 'utf8').replace('\n### 1 · ', '\n### 99 · Planted\n\nA rule. *Reviewed:* at a review.\n\n### 1 · ')),
+    G2: () => appendFileSync(STORE, report('00000002')),
     H1: () => appendFileSync(at(before.H1.items.find((i) => !i.bad && i.file.endsWith('README.md')).file), // one still within its limit
       `\n${'A plain word. '.repeat(900)}\n`),
+    H2: () => writeFileSync(at('tools/planted-long.mjs'), '// a plain line of a long file\n'.repeat(4000)),
+    H3: () => json('tools/toolkit-check/step-times.json', (d) => { d.steps.s_planted = 1; }), // a step recorded and gone
+    H4: () => writeFileSync(at('tools/planted-out.mjs'), 'export const plantedOut = 1;\n'),
     I1: () => writeFileSync(at('tools/planted.txt'), `/${'Users'}/planted-person/thing\n`),
+    I2: () => writeFileSync(at('tools/planted-door.mjs'), "fetch(process.argv[2] + '/exec', { method: 'POST', body: '{}' });\n"),
+    I3: () => writeFileSync(at('tools/shared/test-planted-left.mjs'), "import fs from 'node:fs';\nimport os from 'node:os';\nimport path from 'node:path';\nfs.mkdtempSync(path.join(os.tmpdir(), 'planted-'));\n"),
     J1: () => json(COVERAGE, (d) => { delete d.scenarios['figma:change']; d.waivers.push({ date: '2026-12-22', reason: 'stage S8: planted', cells: ['figma:change'] }); }),
     J2: () => json(COVERAGE, (d) => { d.scenarios['contract:change'].reaches = ['code']; }),
   };
@@ -159,10 +199,18 @@ const COUNT = `import fs from 'node:fs'; const r = process.argv[process.argv.ind
   json('tools/component-contract/figma-facts.json', (d) => { d.facts[0].status = 'believed'; });
   execFileSync('git', ['-C', repo, '-c', 'user.name=t', '-c', 'user.email=t@example.com', 'commit', '-qam', 'seeded']);
   const before = await counts(repo, { code: CODE, list: real });
-  for (const id of ids) PLANTS[id]();
+  // (the sample is read by A6 too, whole: its faults are planted after the rest are counted)
+  const ofSample = (id) => id === 'B4' || id[0] === 'F';
+  for (const id of ids) if (!ofSample(id)) PLANTS[id]();
   execFileSync('git', ['-C', repo, 'add', '-A']);
-  const after = await counts(repo, { code: CODE, list: real });
-  for (const id of ids) ok(`${id}: one fault planted, one more counted`, after[id].n === before[id].n + (id === 'J2' ? 2 : 1), // (a change J1's fault leaves with no test is followed nowhere either)
+  const first = await counts(repo, { code: CODE, list: real });
+  for (const id of ids) if (ofSample(id)) PLANTS[id]();
+  execFileSync('git', ['-C', repo, 'add', '-A']);
+  const second = await counts(repo, { code: CODE, list: real }), after = Object.fromEntries(ids.map((id) => [id, (ofSample(id) ? second : first)[id]]));
+  // (more than one: A6's fault asks for a component by its name; E4's and I3's are two suites no step is recorded for;
+  // a change J1's fault leaves with no test is followed nowhere either)
+  const more = (id) => ({ D2: 2, H3: 3, J2: 2 })[id] ?? 1;
+  for (const id of ids) ok(`${id}: one fault planted, one more counted`, after[id].n === before[id].n + more(id),
     `${before[id].n} → ${after[id].n || after[id].why}`);
 
   // the same list, cheated: what would lower a number by hiding it is said (review of 2026-12-22)

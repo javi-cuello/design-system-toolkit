@@ -652,6 +652,7 @@
     {
       "reason": "the toolkit's own machinery: hashes, locks, browsers, servers, bridge and fact probes, routing, records, project settings, paths, test stand-ins",
       "paths": [
+        "tools/component-contract/draw-target.mjs",
         "skills/figma-properties-table/scripts/hash.js",
         "tools/figma-audit/rows.mjs",
         "tools/figma-audit/scores.mjs",

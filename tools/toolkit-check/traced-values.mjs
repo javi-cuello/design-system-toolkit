@@ -103,7 +103,7 @@ export async function itemsOf(root) {
   return items;
 }
 
-if (process.argv[1] && fs.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (process.argv[1] && (() => { try { return fs.realpathSync(process.argv[1]); } catch { return null; } })() === fileURLToPath(import.meta.url)) {
   if (!counting()) { console.error('usage: traced-values.mjs --count [--root <dir>] [--items]'); process.exit(2); }
   // (a converter's own notes on a run are not this count's)
   const say = console.log; console.log = console.warn = console.error = () => {};

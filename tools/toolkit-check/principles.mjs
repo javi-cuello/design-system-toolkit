@@ -59,19 +59,16 @@ export async function counts(root, { code = root, list = listOf(code) } = {}) {
   return Object.fromEntries(await Promise.all(countersOf(list).map(async (c) => [c.id, await run(code, c, root)])));
 }
 
-/* Whether a part that says "no check" is red. Off only while the counters of the last such parts are being written:
-   true from the commit that lists them, and never false again. */
-const NO_CHECK_IS_RED = false;
 /* What is wrong with the list itself: a principle with no part, a part that is none of the three, or one with no check;
    a counter or a script twice or gone. */
-export function wrongs(list, root, noCheckIsRed = NO_CHECK_IS_RED) {
+export function wrongs(list, root) {
   const out = [], seen = new Set();
   if (!list.length) out.push(`${LIST} §D 0 lists no principle`);
   for (const p of list) {
     if (!p.parts.length) out.push(`${p.id}: has no part`);
     for (const x of p.parts) {
       if (x.bad) out.push(`${p.id}: "${x.text.slice(0, 80)}" is none of: \`<id>\` <sentence>: \`<script> <flags>\` · <sentence>. *Checked:* \`<test>\` "<case>" · no check (<the stage that builds it>): <sentence>`);
-      if (x.none && noCheckIsRed) out.push(`${p.id}: "${x.text.slice(0, 80)}" says "no check (${x.none})": every part is counted or held by a test. Write what checks it and its line in ${LIST} §D 0: \`<id>\` <sentence>: \`<script> <flags>\`, or <sentence>. *Checked:* \`<test>\` "<case>"`);
+      if (x.none) out.push(`${p.id}: "${x.text.slice(0, 80)}" says "no check (${x.none})": every part is counted or held by a test. Write what checks it and its line in ${LIST} §D 0: \`<id>\` <sentence>: \`<script> <flags>\`, or <sentence>. *Checked:* \`<test>\` "<case>"`);
       if (!x.id) continue;
       if (x.id[0] !== p.id) out.push(`${x.id}: listed under ${p.id}`);
       if (seen.has(x.id)) out.push(`${x.id}: listed twice`);

@@ -122,7 +122,7 @@ export function readBranches(root) {
   });
 }
 
-if (process.argv[1] && fs.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (process.argv[1] && (() => { try { return fs.realpathSync(process.argv[1]); } catch { return null; } })() === fileURLToPath(import.meta.url)) {
   const items = readBranches(countRoot(ROOT));
   if (counting()) sayCount(items.map(({ line, said, ...i }) => i));
   else for (const i of items) if (i.bad) console.log(`${i.file}:${i.line}  ${i.said || i.what.slice(0, 160)}`);
