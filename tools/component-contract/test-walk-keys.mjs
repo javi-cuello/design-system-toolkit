@@ -55,7 +55,6 @@ const CARRIED = {
 const NOT_DERIVED = {
   cut: 'a layer whose children the walk did not read: read by the screens leg compare from the stored tree, a mark of the read, never of the design',
   fillRotation: 'an image fill\'s own turn: the drawing copies the picture whole from the library\'s layer, so no contract states it',
-  notes: 'a designer\'s Dev Mode annotations: behaviour to build, listed by the store and the docs, never a part of a contract',
   outline: 'a digest of a vector\'s paths, kept to tell a changed shape from a same one; the contract holds the paths themselves',
   place: 'a variant\'s place in its set\'s arrangement, which is the library\'s: a drawing that invents a grid of its own is wrong (code.js, the set\'s own layout)',
   exports: 'a layer\'s export settings (0.135.0): what an export of it makes, no part of how a component looks or behaves',

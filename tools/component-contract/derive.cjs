@@ -89,15 +89,17 @@ function textFace(n, e) {
 }
 /* A text's own fields bound to variables (the walk's bindings, a uniform one of a text no style names), each by its token's
    name: the face's as an object in place of the one string, the rest of the face by value; the spacings on the part. A
+   face field whose own value can be words (a family, a style name, a line height of `150%`) names its token as { token },
+   so no reader takes a family for a variable or a variable for a family; one whose value is a number names it plainly. A
    style name's token is its own field beside the weight and slant that name resolves to. A text of several faces holds no
    one object, so its bound face is said unread (flatten). */
-const FACE = ['fontFamily', 'fontSize', 'fontWeight', 'fontStyle', 'lineHeight'], SPACING = ['letterSpacing', 'paragraphSpacing', 'paragraphIndent'];
+const FACE = ['fontFamily', 'fontSize', 'fontWeight', 'fontStyle', 'lineHeight'], SPACING = ['letterSpacing', 'paragraphSpacing', 'paragraphIndent'], WORDED = new Set(['fontFamily', 'fontStyle', 'lineHeight']);
 function textBindings(n, e, b) {
   for (const k of SPACING) if (b[k]) e[k] = b[k];
   if (n.textStyle !== 'literal' || !FACE.some((k) => b[k])) return;
   const { weight, slant } = typeof n.fontStyle === 'string' ? faceWeight(n.fontStyle) : {}, lh = n.lineHeight == null ? undefined : String(n.lineHeight);
   const own = { fontFamily: n.fontFamily, fontSize: n.fontSize, fontWeight: weight, italic: slant ? true : undefined, fontStyle: undefined, lineHeight: lh === 'auto' ? 0 : lh === undefined || lh.endsWith('%') ? lh : +lh };
-  e.typography = Object.fromEntries(Object.entries(own).map(([k, v]) => [k, b[k] || v]).filter(([, v]) => v !== undefined));
+  e.typography = Object.fromEntries(Object.entries(own).map(([k, v]) => [k, b[k] ? (WORDED.has(k) ? { token: b[k] } : b[k]) : v]).filter(([, v]) => v !== undefined));
 }
 /* What a layer states only in part, by the contract field it is in: what Figma names by an id that the walk could not
    name (a pattern's source, a reaction's destination, variable or mode, outside the component or its library), and a
@@ -1444,20 +1446,29 @@ const pathOfPart = (anatomy, id) => {
   return at;
 };
 const LEADS = new Set(['destination', 'source']);
-function ledAlike(a, b, anatomy, id) {
+/* Whether a set's variant, by its name, is the one an instance is placed at (`with`): the same value on every axis the
+   name says, each read as propsAt reads an instance's own; an axis the contract holds no prop for, by the instance's word. */
+function placedAt(m, withProps, variant) {
+  const low = (x) => String(x).trim().toLowerCase(), figma = Object.entries(m.props || {}).map(([k, q]) => q.figma || k), w = withProps || {};
+  const named = valuesIn(Object.fromEntries(figma.map((f) => [f, true])), variant), said = Object.entries(w);
+  return Object.entries(named).every(([axis, v]) => figma.some((f) => low(f) === low(axis)) || said.some(([k, x]) => low(bareProp(k)) === low(axis) && low(x) === low(v)))
+    && sorted(propsAt(m, { ...w, ...named })) === sorted(propsAt(m, w));
+}
+function ledAlike(a, b, anatomy, id, m) {
   if (!a || !b || typeof a !== 'object' || typeof b !== 'object' || Array.isArray(a) !== Array.isArray(b)) return a === b;
   return [...new Set([...Object.keys(a), ...Object.keys(b)])].every((k) => {
-    if (!LEADS.has(k) || !b[k]) return ledAlike(a[k], b[k], anatomy, id);
+    if (!LEADS.has(k) || !b[k]) return ledAlike(a[k], b[k], anatomy, id, m);
     if (a[k] === undefined || sorted(a[k]) === sorted(b[k])) return true;
-    return !!a[k] && a[k].layer !== undefined && b[k].component !== undefined && b[k].variant === undefined && b[k].component === anatomy[id].key && a[k].layer === pathOfPart(anatomy, id);
+    return !!a[k] && a[k].layer !== undefined && b[k].component !== undefined && b[k].component === anatomy[id].key && a[k].layer === pathOfPart(anatomy, id)
+      && (b[k].variant === undefined || placedAt(m, anatomy[id].with, b[k].variant));
   });
 }
-const ledAs = (e, x, anatomy, id) => { const same = ['background', 'border', 'reactions', 'hiddenFills'].filter((f) => e[f] && x[f] && typeof x[f] === 'object' && ledAlike(e[f], x[f], anatomy, id)); return same.length ? { ...e, ...Object.fromEntries(same.map((f) => [f, x[f]])) } : e; };
+const ledAs = (e, x, anatomy, id, m) => { const same = ['background', 'border', 'reactions', 'hiddenFills'].filter((f) => e[f] && x[f] && typeof x[f] === 'object' && ledAlike(e[f], x[f], anatomy, id, m)); return same.length ? { ...e, ...Object.fromEntries(same.map((f) => [f, x[f]])) } : e; };
 function ownStyling(anatomy, mains, written = writtenBy(mains)) {
   for (const [id, e] of Object.entries(anatomy)) {
     const m = e && e.kind === 'instance' && e.component && mains(e.component, e.key);
     if (!m) continue;
-    const root = atProps(m, e.with).root, led = root && ledAs(e, root, anatomy, id);
+    const root = atProps(m, e.with).root, led = root && ledAs(e, root, anatomy, id, m);
     // (a layout with no padding and one of four zeros are one layout: a reading from code says no padding it finds none of)
     const one = (f, v) => (f === 'layout' && v && typeof v === 'object' && !v.padding ? { ...v, padding: { top: 0, end: 0, bottom: 0, start: 0 } } : v);
     // (a stroke stays said beside a shadow cleared: to-code writes both in one box-shadow, so `none` alone would drop it)
@@ -2094,7 +2105,7 @@ function ownInsides(anatomy, mains, { partial = false, whole = new Set(), colour
       if (!reading && anatomy[k].kind !== 'instance' && modesCleared(anatomy[k], x3).length) return false;
       // (a layer of an instance nested in this one has its position-less constraints left out at that instance's own
       // turn, as this component's own contract already has them: compared so, where the component's part has none)
-      const y1 = asGlyphOf(ledAs(anatomy[k], x3, anatomy, id), x3, reading), x = strokeForm(unsayable(x3, anatomy[k], reading, overlaps(M, mk, m)), reading), y0 = strokeForm(y1, reading);
+      const y1 = asGlyphOf(ledAs(anatomy[k], x3, anatomy, id, m), x3, reading), x = strokeForm(unsayable(x3, anatomy[k], reading, overlaps(M, mk, m)), reading), y0 = strokeForm(y1, reading);
       const y = readAs(host(k) !== id && y0.constraints && !y0.absolute && !x.constraints ? (({ constraints: _, ...r }) => r)(y0) : y0, x, reading);
       if (swapped.some((s) => mk.startsWith(s + '/'))) { const bare = (o) => Object.fromEntries(Object.entries(o).filter(([f]) => !SHAPE_OF.has(f))); return look(arcForm(bare(y))) === look(arcForm(bare(x))); }
       if (look(arcForm(y)) === look(arcForm(x))) return true;
