@@ -1,6 +1,12 @@
 # Changelog — Design system snapshot
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.151.0] - 2026-12-23
+### Added
+- Each collection's `aliasTo`, by mode and name beside `alias`: the variable an alias leads to by its id, its collection by its entry's name and its id, and the mode its value was read at by its id. Figma takes that mode from the layer that uses the variable, so the stored value holds for that one mode, and nothing said so. The values and `alias` are as before. Retake needed for it to show.
+### Fixed
+- Every layer an instance overrides is recorded in its `overrides`; the list stopped at eight and the rest were lost with nothing said. A list of eight taken before this release may be cut. Retake needed for it to show.
+
 ## [0.150.3] - 2026-12-23
 ### Changed
 - A layer's path and what a colour with an opacity of its own is are written in from their owners by `sync.mjs`, checked with the other plugins' copies. What a snapshot holds is unchanged.

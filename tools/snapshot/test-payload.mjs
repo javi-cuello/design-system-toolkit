@@ -90,6 +90,11 @@ test('an alias into a collection with modes of its own was read at the mode of i
   assert.deepStrictEqual(payload.unstatedOf({ tokens: { collections: { ...t, Brand: t.Ramp }, _meta: {} } }).assisted['alias-mode-by-name'], ['Brand → Brand or Ramp', 'Ramp → Brand or Ramp', 'Theme → Brand or Ramp']);
   // a collection of one mode holds the name too: the alias may lead there
   assert.deepStrictEqual(payload.unstatedOf({ tokens: { collections: { ...t, Core: { modes: ['Value'], values: { Value: { 'Grey/1': '#777' } }, alias: {} } }, _meta: {} } }).assisted['alias-mode-by-name'], ['Theme → Core or Ramp']);
+  // plugin 0.151.0 says which collection it leads into: that one, where it has modes of its own, never the other that holds the name
+  const led = (collection) => ({ ...t, Core: { modes: ['Value'], values: { Value: { 'Grey/1': '#777' } }, alias: {} }, Theme: { ...t.Theme, aliasTo: Object.fromEntries(['Light', 'Dark'].map((m) => [m, { bg: { id: 'v', collection, collectionId: 'c', modeId: 'm' } }])) } });
+  assert.deepStrictEqual(payload.unstatedOf({ tokens: { collections: led('Ramp'), _meta: {} } }).assisted, { 'alias-mode-by-name': ['Theme → Ramp'] });
+  assert.equal(payload.unstatedOf({ tokens: { collections: led('Core'), _meta: {} } }), null, 'it leads into a collection of one mode');
+  assert.ok(payload.tokens({ _meta: { file: 'F', fileKey: 'K' }, collections: { X: { modes: ['A'], values: { A: {} }, aliasTo: { A: { bg: 'Core' } } } }, textStyles: [], paintStyles: [], effects: [] }).some((e) => /aliasTo/.test(e)), 'an alias\'s target of another shape is refused');
   assert.equal(payload.unstatedOf({ tokens: { _meta: {}, collections: { Gap: t.Gap, Space: t.Space } } }), null, 'one mode is no choice');
 });
 

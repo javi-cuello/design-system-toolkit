@@ -549,6 +549,20 @@ test('a walk release\'s arrival: a list-spaced text\'s list type (0.138.0)', () 
   assert.ok(!quiet(of('0.138.0', { listType: 'NONE' }), of('0.138.0', { listType: 'UNORDERED' })), 'between two 0.138.0 snapshots it is one');
 });
 
+// 2026-12-23: 0.151.0 records every override of an instance, where the walk kept the first eight, and an alias's target
+test('a walk release\'s arrival: an instance\'s overrides past the eighth, and where an alias leads (0.151.0)', () => {
+  const { compact } = require('./spec.cjs');
+  const of = (plugin, overrides) => ({ tokens: { ...TOKENS, _meta: { ...TOKENS._meta, plugin } }, specs: { chip: compact({ name: 'Chip', id: '1:1', props: {}, variants: [{ name: 'Type=A', type: 'COMPONENT', w: 40, h: 20, children: [{ name: 'Row', type: 'INSTANCE', w: 20, h: 12, instanceOf: 'Row', props: {}, overrides, children: [] }] }] }) } });
+  const quiet = (before, after) => { const g = store.grade(before, after), d = store.diff(before, after); return g.level === null && !d.components.changed.includes('chip'); };
+  const eight = Array(8).fill('fills'), nine = [...eight, 'strokes'];
+  assert.ok(quiet(of('0.150.1', eight), of('0.151.0', nine)), 'a ninth override first recorded by 0.151.0 is no change from 0.150.1');
+  assert.ok(!quiet(of('0.151.0', eight), of('0.151.0', nine)), 'between two 0.151.0 snapshots it is one');
+  assert.ok(!quiet(of('0.150.1', eight.slice(1)), of('0.151.0', eight)), 'an eighth where the earlier walk recorded seven was no cut: a change');
+  assert.ok(!quiet(of('0.150.1', eight), of('0.151.0', ['opacity', ...nine])), 'eight that are not the later list\'s first are a change');
+  const led = (aliasTo) => ({ tokens: { ...TOKENS, collections: { Theme: { modes: ['A'], values: { A: { bg: 1 } }, alias: { A: { bg: 'g' } }, ...(aliasTo && { aliasTo }) } } }, specs: {} });
+  assert.strictEqual(store.grade(led(), led({ A: { bg: { id: 'v', collection: 'Ramp', collectionId: 'c', modeId: 'm' } } })).level, null, 'where an alias leads, first recorded, is no change');
+});
+
 // 2026-12-07: 0.122.0 keeps a vector's paths up to 12 000 characters (1 000 before); a 0.118 snapshot re-taken by 0.122.0
 // says none of the paths it could not keep as added, and one past the old cap that changes is still said
 test('a walk release\'s arrival: a vector\'s paths past the old cap (0.122.0)', () => {

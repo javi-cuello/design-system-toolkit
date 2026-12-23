@@ -57,6 +57,8 @@ function tokens(t, where = 'tokens') {
       // Figma's default mode, the base a token build writes on :root (plugin 0.88.0 on; absent in older snapshots)
       need(c.defaultMode === undefined || c.modes.includes(c.defaultMode), `${at}.defaultMode`, 'must be one of its modes when present');
       need(c.alias === undefined || isObj(c.alias), `${at}.alias`, 'must be an object when present');
+      // where each alias leads, by Figma's ids, and the mode its value was read at (plugin 0.151.0 on; absent in older snapshots)
+      need(c.aliasTo === undefined || (isObj(c.aliasTo) && Object.values(c.aliasTo).every((m) => isObj(m) && Object.values(m).every((x) => isObj(x) && isStr(x.id) && isStr(x.collectionId)))), `${at}.aliasTo`, 'must map modes to { name: { id, collectionId } } when present');
       need(c.descriptions === undefined || (isObj(c.descriptions) && Object.values(c.descriptions).every(isStr)), `${at}.descriptions`, 'must map names to text when present');
       need(c.codeSyntax === undefined || (isObj(c.codeSyntax) && Object.values(c.codeSyntax).every((o) => isObj(o) && Object.values(o).every(isStr))), `${at}.codeSyntax`, 'must map names to { platform: text } when present');
     }
@@ -163,12 +165,13 @@ function screens(p) {
 
 /* The collections whose aliases lead into another with modes of its own, as `from → to`: Figma takes that collection's
    mode from the layer that uses the variable, so the value written under a mode is the one its namesake there gives (its
-   default where none has the name), taken by rule, never said by the file. An alias is stored by its variable's name, so
+   default where none has the name), taken by rule, never said by the file. The
+   collection is the one `aliasTo` names (plugin 0.151.0 on); before it an alias is stored by its variable's name alone, so
    where several collections hold that name, with modes or not, the line says which it may be (`from → to or to`). */
 function aliasModes(t) {
   const cols = Object.entries((t && t.collections) || {}).filter(([, c]) => isObj(c) && Array.isArray(c.modes) && isObj(c.values)), home = new Map(), out = new Set(), many = new Set(cols.filter(([, c]) => c.modes.length > 1).map(([k]) => k));
   for (const [k, c] of cols) for (const m of c.modes) for (const v of Object.keys(c.values[m] || {})) home.set(v, (home.get(v) || new Set()).add(k));
-  for (const [k, c] of cols) for (const m of Object.values(c.alias || {})) for (const v of Object.values(m || {})) { const to = [...(home.get(v) || [])]; if (to.some((x) => x !== k && many.has(x))) out.add(`${k} → ${to.sort().join(' or ')}`); }
+  for (const [k, c] of cols) for (const [m, names] of Object.entries(c.alias || {})) for (const [n, v] of Object.entries(names || {})) { const led = ((c.aliasTo || {})[m] || {})[n], to = led ? [led.collection] : [...(home.get(v) || [])]; if (to.some((x) => x !== k && many.has(x))) out.add(`${k} → ${to.sort().join(' or ')}`); }
   return [...out].sort();
 }
 

@@ -289,6 +289,13 @@ ok("a frame stacked first on top says so; one stacked last on top does not", (aw
   ok("an exposed nested instance is recorded as exposed; one not exposed, or an API without the field, records nothing", on.exposed === true && !("exposed" in off) && !("exposed" in none));
 }
 
+// 0.151.0: every layer an instance overrides is recorded: the list stopped at eight, the ninth lost with nothing said
+{
+  const many = { ...box("Row", "INSTANCE"), id: "I:1", getMainComponentAsync: async () => null, componentProperties: {}, overrides: [...Array(8)].map((_, i) => ({ id: `I:1;${i}`, overriddenFields: ["fills"] })).concat({ id: "I:1;8", overriddenFields: ["strokes"] }) };
+  // covers walk: instance-overrides
+  const o = (await walk(many, 1)).overrides;
+  ok("an instance's ninth override is recorded with the eight before it", o.length === 9 && o[8] === "strokes", JSON.stringify(o));
+}
 // 2026-11-30: an override of a layer's visibility, name or props inside an instance walked nothing, so a layer hidden
 // there was read as its main's, every layer shown (a list item's insides hidden in a drawing); the instance's own
 // props, name and visibility, recorded on it already, still walk nothing
@@ -1057,7 +1064,13 @@ ok("a mirror and a turn are carried apart", both.flip === "x" && both.rotation =
   // covers walk: var-modes
   ok("a collection records its default mode by name, not its first", t.collections.Theme.defaultMode === "Base" && t.collections.Primitives.defaultMode === "Two");
   // covers walk: var-alias
-  ok("…and an alias into a collection without the mode reads its default mode", t.collections.Theme.values.Alt.Fg === 2 && t.collections.Theme.values.Base.Fg === 2);
+  // (0.151.0: the value stays, the default mode's, and beside it where it was read. Figma gives 1 on a layer that sets
+  // Primitives to One, plugin-api.d.ts resolveForConsumer "the selected modes of each collection in the alias chain")
+  const to = t.collections.Theme.aliasTo, grey = { id: "v2", collection: "Primitives", collectionId: "Primitives", modeId: "p-2" };
+  ok("…and an alias into a collection without the mode reads its default mode, and says which variable, collection and mode it read", t.collections.Theme.values.Alt.Fg === 2 && t.collections.Theme.values.Base.Fg === 2 && JSON.stringify(to) === JSON.stringify({ Alt: { Fg: grey }, Base: { Fg: grey } }), JSON.stringify(to));
+  // what a reader does with it: the entry whose id it names, the layer's mode there, the alias's name in it
+  const onLayer = (modeId) => { const e = Object.values(t.collections).find((x) => x.id === to.Alt.Fg.collectionId); return e.values[e.modes.find((m) => e.modeIds[m] === modeId)][t.collections.Theme.alias.Alt.Fg]; };
+  ok("…so a layer's own mode of that collection gives the value Figma draws there", onLayer("p-1") === 1 && onLayer("p-2") === 2);
   ok("each variable's type is recorded, words that read as a colour told from one", JSON.stringify([t.collections.Theme.types, t.collections.Primitives.types]) === JSON.stringify([{ Fg: "FLOAT" }, { Grey: "FLOAT", Hex: "STRING" }]));
   const curve = { type: "EASE_OUT", easingFunctionCubicBezier: { x1: 0, y1: 0, x2: Math.fround(0.58), y2: 1 } }, motion = { Fast: ["TIMING", Math.fround(0.1)], Out: ["EASING", curve], Spring: ["EASING", { type: "CUSTOM_SPRING", easingFunctionSpring: { bounce: Math.fround(0.3) } }], Hold: ["EASING", { type: "HOLD" }] };
   Object.entries(motion).forEach(([name, [resolvedType, value]], i) => { vars["m" + i] = { id: "m" + i, name, key: "mk" + i, scopes: [], resolvedType, variableCollectionId: "Primitives", valuesByMode: { "p-1": value, "p-2": value } }; prim.variableIds.push("m" + i); });
@@ -1078,6 +1091,9 @@ ok("a mirror and a turn are carried apart", both.flip === "x" && both.rotation =
   vars.c1.valuesByMode = { "p-1": { color: link("r0"), opacity: link("v2") }, "p-2": { color: link("c0"), opacity: 40 } };
   const near = { ...ff, variables: { ...ff.variables, getVariableCollectionByIdAsync: async (id) => ({ Theme: theme, Primitives: prim, Twin: twin })[id] || null } };
   const apart = (await vm.runInContext(src + "\n;collectTokens()", vm.createContext({ figma: near, console, setTimeout, clearTimeout }))).collections.Primitives.values;
+  vars.c3.valuesByMode = { "p-1": link("r0"), "p-2": link("c0") };
+  const led = (await vm.runInContext(src + "\n;collectTokens()", vm.createContext({ figma: near, console, setTimeout, clearTimeout }))).collections.Primitives.aliasTo;
+  ok("…and so does an alias: two variables of one name, each told by its collection and mode", JSON.stringify([led.One.Typed, led.Two.Typed]) === JSON.stringify([{ id: "r0", collection: "Primitives (remote)", collectionId: "Twin", modeId: "p-1" }, { id: "c0", collection: "Primitives", collectionId: "Primitives", modeId: "p-2" }]), JSON.stringify(led));
   ok("…and a part of another library's collection under a local one's name says which, as that collection's entry is named", JSON.stringify([apart.One.Both.color, apart.One.Both.opacity, apart.Two.Both.color]) === JSON.stringify([{ variable: "Teal", collection: "Primitives (remote)" }, by("Grey"), by("Teal")]), JSON.stringify(apart));
 }
 
@@ -1130,6 +1146,10 @@ ok("a mirror and a turn are carried apart", both.flip === "x" && both.rotation =
   const t = await vm.runInContext(src + "\n;collectTokens()", c);
   const sp = t.collections.Space;
   ok("two other libraries' collections under one name are both kept, the first bound first even when bound again after the second: the second's variables join, by mode name whatever its case, a name both hold counted once", !!sp && sp.values.M["pad/a"] === 1 && sp.values.M["pad/b"] === 2 && sp.values.N["pad/b"] === 5 && sp.modes.join() === "M,N" && t._meta.collectionCounts.Space === 4);
+  vars.ve = v("ve", "pad/e", "s2", { "b-m": { type: "VARIABLE_ALIAS", id: "vd" }, "b-n": 6 }); two.variableIds.push("ve");
+  const joinedTo = (await vm.runInContext(src + "\n;collectTokens()", vm.createContext({ figma: ff, console, setTimeout, clearTimeout }))).collections.Space;
+  ok("…and a joined variable's alias keeps where it leads, in the mode it is one", JSON.stringify([joinedTo.alias, joinedTo.aliasTo]) === JSON.stringify([{ M: { "pad/e": "pad/d" }, N: {} }, { M: { "pad/e": { id: "vd", collection: "Space", collectionId: "s3", modeId: "c-m" } }, N: {} }]), JSON.stringify([joinedTo.alias, joinedTo.aliasTo]));
+  two.variableIds.pop();
   ok("…a name both hold keeps the first's value, and a third of that name keeps the second's where they meet", sp.values.M["pad/c"] === 3 && !("pad/c" in sp.values.N) && sp.values.M["pad/b"] === 2 && sp.values.M["pad/d"] === 7);
   // covers walk: bound-effect shadow-spread
   ok("…a style's bound spread its stored 0 lost is read in its collection's default mode of two, through an alias to another collection", t.effects[0].layers[0].spread === 2, JSON.stringify(t.effects[0].layers));
@@ -1154,7 +1174,7 @@ ok("a mirror and a turn are carried apart", both.flip === "x" && both.rotation =
     variables: { getLocalVariablesAsync: async () => [vars.vl], getLocalVariableCollectionsAsync: async () => [local], getVariableByIdAsync: async (id) => vars[id] || null, getVariableCollectionByIdAsync: async (id) => ({ L1: local, R1: far, R2: nav })[id] || null },
     getLocalTextStylesAsync: noneAsync, getLocalPaintStylesAsync: noneAsync, getLocalEffectStylesAsync: noneAsync, getStyleByIdAsync: async () => null };
   // (a name both hold, bound from the remote's: recorded under the entry's name, as the tokens hold it)
-  const dupL = v("vdl", "gap", local, { "l-1": 1 }), dupR = v("vdr", "gap", far, { "r-1": 9 });
+  const dupL = v("vdl", "gap", local, { "l-1": 1 }), dupR = v("vdr", "gap", far, { "r-1": { type: "VARIABLE_ALIAS", id: "vr" } });
   bound.boundVariables.itemSpacing = { type: "VARIABLE_ALIAS", id: "vdr" };
   // (a local name that only slugs like the remote's `⚠️ Space025`: two variables to a binding, so the remote's stays)
   vars.vsl = v("vsl", "Space025", local, { "l-1": 2 }); local.variableIds.push("vsl");
@@ -1164,6 +1184,7 @@ ok("a mirror and a turn are carried apart", both.flip === "x" && both.rotation =
   const sp0 = t.collections.Spacing;
   const rec = await vm.runInContext("bindingCollections", ctx)({ type: "FRAME", boundVariables: { itemSpacing: { type: "VARIABLE_ALIAS", id: "vdr" } } });
   ok("…a name both hold is one variable to a binding: stored once, in the local's, so no binding records a collection for it and the build renames nothing", rec === null && "gap" in sp0.values["Mode 1"] && !("gap" in t.collections["Spacing (remote)"].values["Mode 1"]), JSON.stringify(rec));
+  ok("…nor does what it aliased stay behind it", JSON.stringify([t.collections["Spacing (remote)"].alias, t.collections["Spacing (remote)"].aliasTo]) === JSON.stringify([{ "Mode 1": {} }, { "Mode 1": {} }]), JSON.stringify(t.collections["Spacing (remote)"]));
   ok("…and the names-only read (a scoped run's) shares no name for it either", !(await vm.runInContext("namesShared", ctx)()).has("gap"));
   const sp = t.collections.Spacing, ap = t.collections["Spacing (remote)"], tn = t.collections["Top navigation"];
   ok("a remote collection under a local one's name is its own entry, `<name> (remote)`, marked remote with its own modes (one no kept variable has a value in is dropped), holding only the variables a component binds whose name no other collection holds exactly (the build would prefix a name two hold, renaming tokens in use), hidden as Figma says; the local's stay as they were", ap && ap.remote === true && ap.modes.join() === "Mode 1" && !("Other" in ap.values) && ap.values["Mode 1"]["⚠️ Space025"] === 2 && !("⚠️ Space050" in ap.values["Mode 1"]) && !("gap" in ap.values["Mode 1"]) && !("gap" in ap.keys) && ap.keys["⚠️ Space025"] === "kvr" && ap.hidden.join() === "⚠️ Space025" && !("-025" in ap.values["Mode 1"]) && t._meta.collectionCounts["Spacing (remote)"] === 1, JSON.stringify(ap));

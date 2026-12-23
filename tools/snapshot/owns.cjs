@@ -22,7 +22,7 @@ const OWNED = ['textStyles', 'paintStyles', 'effects'];
 // what moved. The order of the collections and of the styles is the file's own
 // and is kept — the docs pages follow it.
 const sortMap = (o) => Object.fromEntries(Object.keys(o || {}).sort().map((k) => [k, o[k]]));
-const sortCollection = (c) => ({ ...c, values: Object.fromEntries(Object.entries(c.values || {}).map(([m, v]) => [m, sortMap(v)])), ...(c.alias ? { alias: sortMap(c.alias) } : {}) });
+const sortCollection = (c) => ({ ...c, values: Object.fromEntries(Object.entries(c.values || {}).map(([m, v]) => [m, sortMap(v)])), ...(c.alias ? { alias: sortMap(c.alias) } : {}), ...(c.aliasTo ? { aliasTo: Object.fromEntries(Object.entries(c.aliasTo).map(([m, v]) => [m, sortMap(v)])) } : {}) });
 const canonical = (t) => ({
   collections: Object.fromEntries(Object.entries(t.collections || {}).map(([n, c]) => [n, sortCollection(c)])),
   textStyles: t.textStyles || [], paintStyles: t.paintStyles || [], effects: t.effects || [],
