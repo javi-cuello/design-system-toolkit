@@ -699,18 +699,20 @@ export function movedEntries(base = [], now = []) {
 /* A row that holds a whole side (the props, a part one side lacks) and moved is judged by the fields it moved in, against
    the base's row at the same place, which holds the same on the other side: `null` where each now says what the other
    side says (nothing got worse), the kind 'no-figma-field' where each of the rest is a field Figma has none for, else the
-   entry as it stands. `base` the component's entries at the base that are not in the reading now. */
+   entry as it stands. `base` the component's entries at the base that are not in the reading now; `moved` its entries now
+   that are not at the base: of two at one place, neither can be told to be the one before it, and each stands. */
 const whole = (v) => { if (typeof v === 'string' && /^[{[]/.test(v)) try { v = JSON.parse(v); } catch { return null; } return v && typeof v === 'object' && !Array.isArray(v) ? v : null; };
-export function judgedByField(e, base, leg = null) {
+export function judgedByField(e, base, leg = null, moved = [e]) {
   if (e.kind || e.gap || e.assisted || e.unsaid || !(whole(e.drawn) || whole(e.library))) return e;
-  const same = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null), at = base.filter((b) => b.at === e.at && !b.gap && !b.assisted && !b.unsaid);
+  const same = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null), rowsAt = (list) => list.filter((b) => b.at === e.at && !b.gap && !b.assisted && !b.unsaid), at = rowsAt(base);
+  if (rowsAt(moved).length > 1) return e;
   for (const [mine, other] of [['drawn', 'library'], ['library', 'drawn']]) {
     const now = whole(e[mine]), was = at.length === 1 && same(at[0][other], e[other]) ? whole(at[0][mine]) : null;
     if (!now || !was) continue;
-    const theirs = whole(e[other]) || {}, moved = [...new Set([...Object.keys(was), ...Object.keys(now)])].filter((k) => !same(was[k], now[k]) && !(whole(e[other]) && same(now[k], theirs[k])));
-    if (!moved.length) return null;
+    const theirs = whole(e[other]) || {}, fields = [...new Set([...Object.keys(was), ...Object.keys(now)])].filter((k) => !same(was[k], now[k]) && !(whole(e[other]) && same(now[k], theirs[k])));
+    if (!fields.length) return null;
     // (the project's own code alone, as the kind says)
-    return leg === 'browser' && mine === 'drawn' && e.at !== 'props' && moved.every((k) => was[k] === undefined && noFigmaField(k)) ? { ...e, kind: 'no-figma-field' } : e;
+    return leg === 'browser' && mine === 'drawn' && e.at !== 'props' && fields.every((k) => was[k] === undefined && noFigmaField(k)) ? { ...e, kind: 'no-figma-field' } : e;
   }
   return e;
 }
@@ -727,7 +729,7 @@ export function judgeHeld(name, falls, baseHeld = {}, nowHeld = {}, causes = new
     const k = `${legOf(f.leg)}\0${f.component}`;
     if (moved.has(k)) continue;
     const b = ((baseHeld || {})[legOf(f.leg)] || {})[f.component], n = ((nowHeld || {})[legOf(f.leg)] || {})[f.component];
-    const gone = b && n ? movedEntries(n, b) : [], m = b && n ? movedEntries(b, n).map((e) => judgedByField(e, gone, legOf(f.leg))).filter(Boolean) : null;
+    const gone = b && n ? movedEntries(n, b) : [], came = b && n ? movedEntries(b, n) : null, m = came && came.map((e) => judgedByField(e, gone, legOf(f.leg), came)).filter(Boolean);
     moved.set(k, m);
     for (const e of m || []) byKind[e.kind || 'no kind'] = (byKind[e.kind || 'no kind'] || 0) + 1;
   }

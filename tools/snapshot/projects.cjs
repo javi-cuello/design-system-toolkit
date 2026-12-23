@@ -1162,6 +1162,15 @@ const prefixedOf = (dtcg) => (dtcg && fs.existsSync(dtcg) ? [...require('../toke
 /* The release of the walk that took a file, as the stored tokens record it for that file; for a file they record none of,
    the oldest of the store's: null where none is recorded, and derive then says that no absence can be told (its FACTS, `walk-release`). */
 const releaseIn = (tokens, file) => { const { releaseOf, oldestRelease } = require('./spec.cjs'), kept = (((tokens || {})._meta || {}).sources || {})[file]; return kept ? releaseOf(tokens, file) : oldestRelease(tokens); };
+/* The release the walk of each folder's own file is recorded at, null where the store records none for it: for one that
+   states what a walk never read, where releaseIn's oldest would be a guess. A store no project registers with one file
+   walked is that file's. */
+function walkedAt(componentsDir, projectsDir) {
+  const of = storeLibraries(componentsDir, projectsDir), tokens = of ? of.tokens : tokensOf({ tokens: path.join(componentsDir, '..', 'tokens.json') });
+  const meta = (tokens && tokens._meta) || {}, files = meta.sources ? Object.keys(meta.sources) : null;
+  return (folder) => { const file = of ? of.fileOf(folder) : files && files.length === 1 ? files[0] : undefined;
+    return (files ? ((meta.sources[file] || {}).plugin) : meta.plugin) || null; };
+}
 function deriveOptions(ctx, fileKey, tokens, dtcg = null) {
   const lib = (((ctx && ctx.libraries) || {})[fileKey]);
   if (ctx && !lib) houseSaid(`${fileKey ? `library ${fileKey}` : 'a component the store index names no library of'} has no components library in ${ctx.file}`);
@@ -1666,7 +1675,7 @@ function judgedHomes() {
   return [...seen.values()];
 }
 
-module.exports = { releaseIn, says, componentSettings, heldStates, stateValuesRefused, sourceIn, currentColorTokenOf, undrawnPointerStates, undrawnPointerSaid, archived, judgedHomes, homeIn, a11yLevelOf, DECISIONS, decisionsOf, decisionsText, rulingsDocOf, CONTEXT, root, defaultRoot, MAIN, mainOf, PUBLIC_MARK, rootsFile, registeredRoots, publicRoot, privateRoots, dtcgOf, prefixedOf, saidOnce, fileSettings, recordSettings, contractSettings, forComponent, tokenSettings, DASHBOARD_WHY, textKey, siblings, repoDirOf, storeLibraries, tokensOf, mainsIn, storeMains, appendRuling, removeRuling, SECTIONS, esc, cells, EDITOR_PORT, HOME, notFound, homeOf, interfaceLimits, librarySettingsFor, create, homes, labelOf, repos, flatSettings, codeProfile, auditRecords, libraryRoles, ROLES, EXIT, KINDS, MARKERS, PHASES, coded, archivedHome, auditContext, deriveOptions, deriveOptionsFor, validatorStates, fenced, setLibrary, setRepoConfig, keepUnclaimed, unclaimed, dropUnclaimed: drop, LARGEST, fileIdent, fileLabel, rulings, rulingKey, rulingsOf, walkRulings, status, entries, expand, figmaKey, identify, kindOf, assetOf, rolesOfFile, auditOf, layout, locate, names, namesOf, project, projects, route, routing, say, under, belowZeroOf, tokenRangeOf, ruledStates };
+module.exports = { walkedAt, releaseIn, says, componentSettings, heldStates, stateValuesRefused, sourceIn, currentColorTokenOf, undrawnPointerStates, undrawnPointerSaid, archived, judgedHomes, homeIn, a11yLevelOf, DECISIONS, decisionsOf, decisionsText, rulingsDocOf, CONTEXT, root, defaultRoot, MAIN, mainOf, PUBLIC_MARK, rootsFile, registeredRoots, publicRoot, privateRoots, dtcgOf, prefixedOf, saidOnce, fileSettings, recordSettings, contractSettings, forComponent, tokenSettings, DASHBOARD_WHY, textKey, siblings, repoDirOf, storeLibraries, tokensOf, mainsIn, storeMains, appendRuling, removeRuling, SECTIONS, esc, cells, EDITOR_PORT, HOME, notFound, homeOf, interfaceLimits, librarySettingsFor, create, homes, labelOf, repos, flatSettings, codeProfile, auditRecords, libraryRoles, ROLES, EXIT, KINDS, MARKERS, PHASES, coded, archivedHome, auditContext, deriveOptions, deriveOptionsFor, validatorStates, fenced, setLibrary, setRepoConfig, keepUnclaimed, unclaimed, dropUnclaimed: drop, LARGEST, fileIdent, fileLabel, rulings, rulingKey, rulingsOf, walkRulings, status, entries, expand, figmaKey, identify, kindOf, assetOf, rolesOfFile, auditOf, layout, locate, names, namesOf, project, projects, route, routing, say, under, belowZeroOf, tokenRangeOf, ruledStates };
 
 // Every project and its home, one per line, for the shell scripts:
 //   node tools/snapshot/projects.cjs homes [--judged]    → <label><TAB><home>

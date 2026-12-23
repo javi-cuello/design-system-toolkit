@@ -35,6 +35,8 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
   ok('…a props row the same: a prop the design has too is nearer, one it has not is no kind, whatever its name', said(props({ more: 'boolean', x: 'text' }), [props({ x: 'text' })], 'browser') === null && !(said(props({ cursor: 'text' }), [props({})], 'browser') || { kind: 1 }).kind);
   const fall = [{ leg: 'browser strict', component: 'c', was: 9, now: 8 }], judge = (now) => judgeHeld('p', fall, { browser: { c: [bare] } }, { browser: { c: now } }, new Map([['no-figma-field', 'a reason']]));
   ok('…and the held-out judge takes its word: excused where every row moved in is of a named kind, refused where one is not', judge([shrinks]).unexcused === 0 && judge([mixed]).unexcused === 1, JSON.stringify([judge([shrinks]), judge([mixed])]));
+  const two = judgeHeld('p', fall, { browser: { c: [was] } }, { browser: { c: [nearer, row({ kind: 'text', width: 'fill', color: 'C/a' })] } }, new Map([['no-figma-field', 'a reason']]));
+  ok('…two rows at a place that held one are both said, never each the one before it got nearer', two.unexcused === 1 && /no kind 2/.test(two.lines[0]), JSON.stringify(two));
 }
 const R = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'reading-gate-test-')));
 // (the alias key and the roots file, the test's own, never this machine's)

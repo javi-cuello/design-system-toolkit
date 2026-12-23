@@ -69,7 +69,7 @@ import { judge } from '../parity/external.mjs';
       if (PAGE.ownClips) await PAGE.ownClips(raw, { ...X, call, tab, styles: new Map(), styledAt });
       const ids = await call(tab, () => Object.fromEntries([...document.querySelectorAll('.bar > *')].map((n) => [n.className, n.getAttribute('data-contract-id')])));
       const of = (c) => raw.find((e) => e.id === ids[c]) || { missing: c };
-      ok('a textarea\'s scroll is the browser\'s where no rule of its author\'s says how it overflows', !of('bare').missing && !('overflowDirection' in of('bare')) && !('overflow' in of('bare')), JSON.stringify(of('bare')));
+      ok("a textarea's scroll is the browser's where no rule of its author's says how it overflows", !of('bare').missing && !('overflowDirection' in of('bare')) && !('overflow' in of('bare')), JSON.stringify(of('bare')));
       ok('…and the component\'s where one does, on both axes, on one or by a logical word, as a box\'s is', ['asked', 'axis', 'logical', 'box'].every((c) => !of(c).missing && of(c).overflowDirection), JSON.stringify(['asked', 'axis', 'logical', 'box'].map(of)));
       ok('…with no mark of the asking left on a part', !raw.some((e) => 'scrollAsked' in e), JSON.stringify(raw));
       // (the page as each design draws the entry: a box holding one text, two, none, and a text itself)

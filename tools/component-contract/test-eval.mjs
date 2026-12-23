@@ -188,6 +188,12 @@ ok('a component measured since the accept is held until accepted; one that came 
       [[shrink, 'self'], [shrink, 'second'], [shrink, undefined], [{ ...shrink, library: 0 }, 'browser'], [{ ...shrink, library: 1, drawn: null }, 'browser'], [{ ...shrink, at: 'box.width' }, 'browser'], [{ ...shrink, at: 'box.madeUp' }, 'browser']].every(([r, leg]) => kindOn(r, leg) === null), null);
     const link = { at: 'label.hyperlink', library: null, drawn: { type: 'URL', value: 'https://example.com/' } };
     ok('…a field a later walk began to read has no kind where the store records no release', kindOn(link, 'browser') === null, kindOn(link, 'browser'));
+    // (the store of two files, one walked before links were read and one that says no release, both older by the store's oldest)
+    { const root = fs.mkdtempSync(path.join(os.tmpdir(), 'eval-walked-')), at = path.join(root, 'components'); fs.cpSync(path.join(home, 'components'), at, { recursive: true });
+      const store = (meta) => { put(path.join(root, 'tokens.json'), { _meta: meta }); return rowKinds({ projectDir: root, paths: { components: at } }, 'field', [link], [], 'browser')[0]; };
+      const said = [{ sources: { A: { plugin: '0.100.0' } } }, { plugin: '0.100.0' }, { sources: { A: { plugin: '99.0.0' } } }, { plugin: '0.100.0', sources: { A: { plugin: '0.100.0' }, B: { plugin: '99.0.0' } } }].map(store);
+      ok('…it is field-unwalked where the file\'s own walk is recorded older than the field, never newer, nor by another file\'s walk', JSON.stringify(said) === JSON.stringify(['field-unwalked', 'field-unwalked', null, null]), said);
+      fs.rmSync(root, { recursive: true, force: true }); }
     ok('…each assist a reading marks has its own kind, on any leg; one no kind names has none',
       [['design-zero-token', 'zero-token-assisted'], ['empty-shows', 'empty-prop-assisted'], ['joined-prop', 'joined-prop-assisted'], ['design-prop-for-words', 'worded-prop-assisted'], ['design-entry-text', 'entry-text-assisted'], ['made-up', null]].every(([assisted, kind]) => kindOn({ at: 'props.more', assisted }, 'self') === kind), null);
   }
