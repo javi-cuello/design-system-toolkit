@@ -87,20 +87,37 @@ export function partHome(tokens, { variable, name = variable, collection, id, ke
   if (at || far) return { home: at ? collection : apart };
   return { why: homes.includes(collection) ? `another library's ${name}, not the one ${collection} holds` : `${name}, which ${collection} does not hold` };
 }
-/** The collection that holds the variable an alias of `c` (its variable `name`, in `mode`) leads to, { home }, by the ids
- *  the snapshot records (`aliasTo`, 0.151.0), or { why } this file does not hold it. null: `c` records no target at all,
- *  an older snapshot's, and only the alias's name is left to read. */
-export function aliasHome(tokens, c, mode, name) {
+/** The collection that holds the variable an alias of the collection `from` (its variable `name`, in `mode`) leads to,
+ *  { home }, by the ids the snapshot records (`aliasTo`, 0.151.0), or { why } this store does not hold it. null: `from`
+ *  records no target at all, an older snapshot's, and only the alias's name is left to read. A store joins several files:
+ *  another library's id carries its key and is one everywhere; a file's own (`VariableCollectionId:1:2`) repeats from file
+ *  to file, so it is read with the name recorded beside it and the file that wrote it. */
+export function aliasHome(tokens, from, mode, name) {
+  const cols = tokens.collections || {}, c = cols[from];
   if (!c.aliasTo) return null;
   const to = ((c.alias || {})[mode] || {})[name], led = (c.aliasTo[mode] || {})[name];
   if (!led) return { why: 'whose collection this snapshot does not record, though it records others' };
-  const said = led.collection || led.collectionId, id = led.collectionId;
-  const [home, h] = Object.entries(tokens.collections || {}).find(([, x]) => id && (x.id === id || (x.copies || []).includes(id))) || [];
-  if (!h || !(h.modes || []).some((m) => ((h.values || {})[m] || {})[to] !== undefined)) return { why: `whose collection (${said}) this snapshot holds no ${h ? 'such variable' : 'entry'} of` };
+  const id = led.collectionId, said = led.collection || id;
+  const far = (/^VariableCollectionId:([^/]+)\//.exec(id) || [])[1], key = (/^VariableID:([^/]+)\//.exec(led.id) || [])[1];
+  const byId = ([, x]) => x.id === id || (x.copies || []).includes(id), kept = ([, x]) => (x.keys || {})[to];
+  const entries = id ? Object.entries(cols).filter((e) => byId(e) || (far ? e[1].key === far : false)).filter(([n]) => far || !led.collection || n === led.collection) : [];
+  const holding = entries.filter(([, x]) => (x.modes || []).some((m) => ((x.values || {})[m] || {})[to] !== undefined));
+  if (!holding.length) return { why: `whose collection (${said}) this snapshot holds no ${entries.length ? 'such variable' : 'entry'} of` };
   // (two libraries' collections joined under one name keep one variable of each name: another library's id carries its
   // variable's key, which says whether the one kept is the one aliased)
-  const key = (/^VariableID:([^/]+)\//.exec(led.id) || [])[1], kept = (h.keys || {})[to];
-  return key && kept && key !== kept ? { why: `another library's than the one ${home} holds` } : { home };
+  const same = key ? holding.filter((e) => kept(e) === key) : [], open = key ? holding.filter((e) => !kept(e)) : holding;
+  if (same.length) return { home: (same.find(byId) || same.find(([, x]) => !x.remote) || same[0])[0] };
+  if (!open.length) return { why: `another library's than the one ${holding[0][0]} holds` };
+  if (open.length > 1) return { why: `whose collection this snapshot does not settle: which of ${open.map(([n]) => n).join(' and ')} it is` };
+  const [home] = open[0], wrote = writerOf(tokens, from), holds = writerOf(tokens, home);
+  return !far && wrote && holds && wrote !== holds ? { why: `another file's than the one ${home} holds` } : { home };
+}
+/* The file whose collection the store shows under a name: of the files that own one of that name, the one whose copy is
+   not kept apart (`shared`, tools/snapshot/store.cjs). undefined where the store names none, or several. */
+function writerOf(tokens, name) {
+  const apart = (((tokens.shared || {}).collections || {})[name]) || {};
+  const own = Object.entries((tokens._meta || {}).sources || {}).filter(([f, s]) => ((s.owns || {}).collections || []).includes(name) && !apart[f]);
+  return own.length === 1 ? own[0][0] : undefined;
 }
 /** A colour at an opacity, a percentage (developers.figma.com VariableValue), as Figma's {r,g,b,a}, or { gap }: how an
  *  opacity meets a colour's own alpha is not stated. */
@@ -210,7 +227,7 @@ export function toDtcgSnapshot(t) {
   const aliasAt = (cname, c, mode, name) => {
     const to = ((c.alias || {})[mode] || {})[name], led = ((c.aliasTo || {})[mode] || {})[name];
     if (!to) return { at: null };
-    const { home, why } = aliasHome(t, c, mode, name) || {};
+    const { home, why } = aliasHome(t, cname, mode, name) || {};
     if (why) return { alias: to, at: null, lost: `aliases ${to}, ${why}` };
     if (!home) { const alias = held(to); return { alias, at: homeOf(alias, cname, name) || null, byName: true }; }
     const h = byCollection.get(home);

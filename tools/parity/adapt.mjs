@@ -226,6 +226,24 @@ export function carriers(variants, paths) {
   return { effect, stroke };
 }
 
+/* `skip` names a prop everywhere, or one component's prop as
+   `Component.Prop`: a prose page's private text components (_p, _h2)
+   say through props what the code says through structure, and a bare
+   "Text" or "Position" would also silence any other component's */
+const skipsProp = (P, node, key) => {
+  // the names a skill may scope by: the set's whole name, cut at the first ` / ` that opens the variant part
+  // (`Prop=Value, …`; a value may hold a slash), so `Table - Cell / Fill` stays whole; and, as before 1.70.1,
+  // the first part's last folder segment. Never the whole name's last segment: `Fill` would reach every `… / Fill`
+  const io = String(node.instanceOf || '');
+  const full = componentOfInstance(io);
+  const names = new Set([full, io.split(' / ')[0].split('/').pop()]);
+  return (P.skip || []).some((s) => s === key || [...names].some((n) => s === `${n}.${key}`));
+};
+/* The props of an instance an attribute or a glyph would be asked of, whose type nothing settles: [{ prop, why }]. */
+const untypedProps = (P, node) => Object.keys(node.props || {}).flatMap((prop) => {
+  const { why, types = [] } = statedType(node, prop) || {}, plain = !skipsProp(P, node, prop);
+  return why && (types.length ? types.some((t) => (t === 'INSTANCE_SWAP' ? P.swap : t !== 'TEXT' && plain)) : plain) ? [{ prop, why }] : [];
+});
 /*
  * One node → its assertions. `at` is `{ node, parent, ancestors, layer }`
  * from layers.mjs; `ctx` as adapt's, with `values` (resolver) and `mapped`
@@ -965,17 +983,7 @@ export function assertionsFor(at, ctx) {
         if (P.swap) add('swap', `-swap:${slug(key)}`, glyph, key, { tag: P.swap, drawn });
         continue;
       }
-      /* `skip` names a prop everywhere, or one component's prop as
-         `Component.Prop`: a prose page's private text components (_p, _h2)
-         say through props what the code says through structure, and a bare
-         "Text" or "Position" would also silence any other component's */
-      // the names a skill may scope by: the set's whole name, cut at the first ` / ` that opens the variant part
-      // (`Prop=Value, …`; a value may hold a slash), so `Table - Cell / Fill` stays whole; and, as before 1.70.1,
-      // the first part's last folder segment. Never the whole name's last segment: `Fill` would reach every `… / Fill`
-      const io = String(node.instanceOf || '');
-      const full = componentOfInstance(io);
-      const names = new Set([full, io.split(' / ')[0].split('/').pop()]);
-      if (propType(node, key) === 'TEXT' || (P.skip || []).some((s) => s === key || [...names].some((n) => s === `${n}.${key}`))) continue;
+      if (propType(node, key) === 'TEXT' || skipsProp(P, node, key)) continue;
       // the attribute to-code styles the prop by, where it writes the project's sheets (prop-attr.mjs), else the prop's words
       const attr = (P.rename || {})[key] || propAttr(key, ctx.attrNaming || null);
       if (typeof value === 'boolean') { if (!value) add('attr', `-attr:${attr}`, { mode: 'off-only', want: 'unset' }, key); }
@@ -1116,7 +1124,7 @@ export function adapt(tree, mapping, ctx) {
     const off = (found.node.hiddenFills || []).map(({ paint }) => (typeof paint === 'string' ? paint : paint.color || paint.type)).join(', ');
     const unpainted = !ring && !(found.node.fills || []).length && !found.node.fillStyle && (off ? { hidden: off } : true);
     const asked = [...(layer === '$root' ? tokens : []), ...reactionsOf(found.node, layer)];
-    const untyped = ctx.parity && ctx.parity.props && found.node.type === 'INSTANCE' ? Object.keys(found.node.props || {}).map((prop) => ({ prop, why: (statedType(found.node, prop) || {}).why })).filter((x) => x.why) : [];
+    const untyped = ctx.parity && ctx.parity.props && !ring && found.node.type === 'INSTANCE' && !(ctx.runtime || []).includes(layer) ? untypedProps(ctx.parity.props, found.node) : [];
     const unsettled = seen.filter((x) => x.unread).map((x) => ({ kind: 'unresolved', prop: '-present', expected: null, from: `whether it is shown: ${x.unread}` }));
     docs.push({ layer, selector, status: 'measure', assertions: [...(ring ? ringAssertions(at, full) : assertionsFor(at, full)), ...unsettled], ...(unpainted && { unpainted }), ...(ctx.names && ctx.names.has(layer) && { named: ctx.names.get(layer) }), ...(asked.length && { tokens: asked }), ...(untyped.length && { untyped }) });
   }

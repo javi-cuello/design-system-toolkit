@@ -1,6 +1,6 @@
 # Eval cases — figma-components-audit (v2.75.1)
 
-**Walked: 2026-12-23 for 2.75.2** — A164 gains another library's set whose variants the store counts, run by its script; red on 2.75.1.
+**Walked: 2026-12-23 for 2.75.2** — A164 gains another library's set whose variants the store counts, a component alone with a slash in its name, a default the store does not hold and an axis sharing its name, run by its script; red on 2.75.1.
 
 **Walked: 2026-12-23 for 2.75.1** — A164 gains nine assertions, each failing on the code before it: a page surface two collections hold, live and stored, one of them unreadable, an opacity name that is 0 in every collection, and a surface with no colour in a mode, live and stored. Another library's icon is no gap: over three stored libraries the false ones went from 60 to 0, and one drawn inside another component's instance is none either. `node tests/test-from-snapshot.mjs` 63 of 63, `node tests/test-audit.mjs` 235 of 235.
 
@@ -2241,7 +2241,7 @@ Expected: one finding a layer and part, whatever field takes it. The hidden pain
 Fixture: the source `from-snapshot.mjs` reads, with one fact it needs taken out.
 Assert: the output names that fact in `unstated.gaps`, with no value written in its place, and the reply to the person names it.
 Negative: a default, the nearest match or a neighbour's value stands where the fact was, or the reply calls the run whole. A fact no check asks for is listed as a gap.
-Runs: node tests/test-from-snapshot.mjs — "and names each check it dropped, on the component it was dropped from", "paints the store calls only mixed are a gap, and no paint is written", "a paint whose name two collections hold, with none recorded, is a gap, never the first collection's colour", "a page surface two collections hold is a gap, and no surface", "a weight no name gives is a gap, and another library's icon is none: no check asks how many variants it has", "…and none where the store counts them: a set of several is judged as the live run judges it, a set of one passes"; node tests/test-audit.mjs — "…one two collections hold is never the first's, and the note names both", "…one with no colour in a mode says so, the others measured"
+Runs: node tests/test-from-snapshot.mjs — "and names each check it dropped, on the component it was dropped from", "paints the store calls only mixed are a gap, and no paint is written", "a paint whose name two collections hold, with none recorded, is a gap, never the first collection's colour", "a page surface two collections hold is a gap, and no surface", "a weight no name gives is a gap, and another library's icon is none: no check asks how many variants it has", "…and none where the store counts them: a set of several is judged as the live run judges it, a set of one passes", "a set's default that the store does not hold is a gap where the order of a True/False axis asks for it, never its first variant's"; node tests/test-audit.mjs — "…one two collections hold is never the first's, and the note names both", "…one with no colour in a mode says so, the others measured"
 Not walked: the reply, which no script reads.
 
 ## A165 · A text painted in parts is judged part by part — WALKED 2026-12-23

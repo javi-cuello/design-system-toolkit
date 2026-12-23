@@ -70,7 +70,7 @@ export function tokensPlan(tokenFile) {
         values[m] = { value, ...(mix && { parts: mix.parts }) };
         for (const to of Object.values((mix && mix.parts) || {})) far(to);
         if (alias === undefined) continue;
-        const led = aliasHome(tokenFile, c, m, n);
+        const led = aliasHome(tokenFile, col, m, n);
         if (led && led.why) { gapAt(gaps, `${at} in ${m}`, 'alias', `of ${alias}, ${led.why}: drawn as its value`); continue; }
         // (an older snapshot stores an alias by name alone: the one other variable of that name that holds the value Figma resolved)
         const to = led ? [led.home] : (homes.get(alias) || []).filter((h) => !(h === col && alias === n) && valuesAt(cols[h], alias).some((v) => JSON.stringify(v) === JSON.stringify(raw)));

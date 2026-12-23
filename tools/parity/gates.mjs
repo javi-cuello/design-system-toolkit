@@ -520,7 +520,8 @@ export function unnamedOverrides(tree, { layers, waived = {}, library, walked, u
           let turned = false; // a prop of it said below, or excused: what it draws then is its own component's to answer
           // (which of several namesakes is gone is not recorded, so those are not told apart: `drawn` says it)
           if (level && alike && !baseFor(child, library)) differs(child, twin, childAt, against);
-          if (child.instanceOf && (child.props || twin.props) && libraryIndex(library).refused(child)) turned = JSON.stringify(propsOf(child)) !== JSON.stringify(propsOf(twin));
+          // (one that states its types needs no spec of the library's to read them by)
+          if (child.instanceOf && (child.props || twin.props) && !child.propTypes && libraryIndex(library).refused(child)) turned = JSON.stringify(propsOf(child)) !== JSON.stringify(propsOf(twin));
           else if (child.instanceOf && (child.props || twin.props)) {
             const had = propsOf(twin), has = propsOf(child);
             for (const p of new Set([...Object.keys(has), ...Object.keys(had)])) {

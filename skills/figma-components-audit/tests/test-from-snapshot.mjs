@@ -52,6 +52,24 @@ expect("and names each check it dropped, on the component it was dropped from", 
   expect("…never on one nested in another instance, where no check looks", factsFromSnapshot(input(fx)).unstated.gaps.filter((g) => g.kind === "variant count").map((g) => g.at), []);
   const read = (w) => { for (const s of fx.tokens.textStyles) s.weight = w; const g = factsFromSnapshot(input(fx)); return [g.unstated.gaps.some((x) => x.kind === "font weight"), JSON.stringify(g.facts).match(/"fontWeight":(\d+)/)?.[1]]; };
   expect("a weight is read by the one table, a slanted face by its weight", ["Demi Bold", "Bold Italic", "Italic"].map(read), [[false, "600"], [false, "700"], [false, "400"]]); }
+// another library's component alone may hold a slash in its name: what the instance records tells it from a set's variant
+{ const asked = (more, release) => { const fx = fresh(), v = fx.specs[0].variants[0]; if (release) fx.tokens._meta.sources.K1.plugin = release;
+    v.children.push({ name: "Star", type: "INSTANCE", w: 1, h: 1, instanceOf: "Icons / Star", instanceOfId: "x:1", instanceOfKey: "k", overrides: ["characters"], ...more });
+    const { unstated: u } = factsFromSnapshot(input(fx)); return [u.gaps.some((g) => g.kind === "variant count"), !!u.assisted["set name"]]; }, cell = { instanceOf: "Icons / Star / Size=lg" };
+  expect("a slash in the name of another library's component alone is no set: its types name no variant, or the snapshot counts none",
+    [asked({ propTypes: { "Label#1:0": "TEXT" } }), asked({}, "0.153.0"), asked({ ...cell, instanceOfVariants: 4 }, "0.153.0")], [[false, false], [false, false], [false, false]]);
+  expect("…and a set's variant where a type says so, or an older or failed read leaves the name to tell", [asked({ ...cell, propTypes: { Size: "VARIANT" } }), asked({}, "0.152.0"), asked({ unread: { instanceOfVariants: "late" } }, "0.153.0")], [[true, false], [true, true], [true, true]]); }
+{ const fx = fresh(), v = fx.specs[0].variants[0]; v.children.push({ name: "Star", type: "INSTANCE", w: 1, h: 1, instanceOf: "Icons / Star / Size=lg", instanceOfId: "x:1", instanceOfKey: "k", instanceOfVariants: 2 });
+  const { parent, name } = setOf(factsFromSnapshot(input(fx)).facts, "Button").children[0].children.at(-1).mainComponent;
+  expect("a set whose own name holds a slash is named whole, its variant after it", [parent.name, name], ["Icons / Star", "Size=lg"]); }
+{ const fx = fresh(), s = fx.specs[0], said = (scales) => { const f = factsFromSnapshot(input(fx), {}, scales); return [setOf(f.facts, "Button").componentPropertyDefinitions.Selected?.defaultValue, f.unstated.gaps.filter((g) => g.kind === "default variant").map((g) => g.at)]; };
+  s.props.Selected = ["False", "True"]; for (const v of s.variants) v.name = v.name.replace(/^(State=\w+)/, "$1, Selected=False"); s.defaultVariant = s.variants[0].name;
+  const known = said(); delete s.defaultVariant;
+  expect("a set's default that the store does not hold is a gap where the order of a True/False axis asks for it, never its first variant's", [known, said(), said({ Selected: ["False", "True"] })], [["False", []], [undefined, ["Button"]], [undefined, []]]); }
+{ const fx = fresh(), placed = fx.specs[1].variants[0].children[0], label = fx.specs.find((x) => x.id === placed.instanceOfId);
+  label.variants.push({ ...label.variants[0], name: "Size=lg" });
+  Object.assign(placed, { props: { Size: "words" }, propValues: { Size: "lg", "Size#1:0": "words" } });
+  expect("an axis that shares its name with another property is read by its own key", setOf(factsFromSnapshot(input(fx)).facts, fx.specs[1].name).children[0].children[0].mainComponent.name, "Size=lg"); }
 { const fx = fresh(), v = fx.specs[1].variants[0], placed = v.children[0], path = (fx.specs[1].figmaName || fx.specs[1].name) + " | " + v.name + " | /";
   v.children.push({ ...placed, name: "Second" });
   placed.props = v.children.at(-1).props = {};

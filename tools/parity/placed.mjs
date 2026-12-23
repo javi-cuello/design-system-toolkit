@@ -128,10 +128,10 @@ export function placedVariant(n, found) {
     return by('drawing', vs.length === 1 ? vs : vs.filter((x) => x.name === spec.name || x.name === spec.figmaName));
   }
   if (named || io.includes(' / ')) return null;
-  const said = axes.filter((k) => n.props && k in n.props);
+  const values = propsOf(n), said = axes.filter((k) => k in values);
   // (a variant drawn once more with a boolean the other way, `<variant>, <boolean>=False`, is no second variant)
   const again = (x) => Object.keys(spec.props).some((p) => spec.props[p] === 'BOOLEAN' && ['True', 'False'].some((b) => x.name.endsWith(`, ${p}=${b}`) && vs.some((y) => x.name === `${y.name}, ${p}=${b}`)));
-  if (said.length) return by('stated', vs.filter((x) => { const at = variantValues(x.name); return !again(x) && said.every((k) => at[k] === String(n.props[k])); }));
+  if (said.length) return by('stated', vs.filter((x) => { const at = variantValues(x.name); return !again(x) && said.every((k) => at[k] === String(values[k])); }));
   return by('default', vs.filter((x) => x.name === spec.defaultVariant));
 }
 export const variantOf = (n, found) => (placedVariant(n, found) || {}).variant || null;
@@ -145,13 +145,13 @@ export const variantOf = (n, found) => (placedVariant(n, found) || {}).variant |
  * `Icon (20)`), and a hugging button lost its text slack to the guess.
  */
 /** The type an instance states for a property, by Figma's key less its id, as `props` is keyed: { type }, or { why }
- *  where it settles none; null where the snapshot states no types. */
+ *  where it settles none, with the `types` of those sharing the name; null where the snapshot states no types. */
 export function statedType(n, key) {
   if (!n.propTypes) return null;
   if (bareProp(key) !== key && key in n.propTypes) return { type: n.propTypes[key] }; // (asked by its full key, `propValues`)
   const held = Object.keys(n.propTypes).filter((k) => bareProp(k) === bareProp(key));
   if (held.length === 1) return { type: n.propTypes[held[0]] };
-  return { why: held.length ? 'two properties share the name, and only the last one\'s value is under it' : 'the instance states no type for it' };
+  return { why: held.length ? 'two properties share the name, and which of them the page answers is not stated' : 'the instance states no type for it', types: held.map((k) => n.propTypes[k]) };
 }
 /** An instance's properties with their values, two of one name each by its full key (`propValues`), where `props` holds
  *  the last one's alone. */

@@ -1,6 +1,6 @@
 # Changelog — figma-components-audit
 
-- 2.75.2 (2026-12-23): on a stored run, how many variants another library's set has is read from the snapshot (plugin 0.153.0 on), so text overridden on its instance is judged, no longer only a gap (A164).
+- 2.75.2 (2026-12-23): on a stored run, another library's variant count is read from the snapshot (plugin 0.153.0 on), so text overridden on its instance is judged. A slash in a component's name makes no set of it, and a default the store does not hold is a gap, never the first variant's (A164).
 - 2.75.1 (2026-12-23): a text painted or sized in parts is read part by part, where it was skipped in silence (A165). A page surface several collections hold is measured over none; one with no colour is said. A shared opacity name that is 0 in all counts as hidden. Another library's icon is no gap.
 - 2.75.0 (2026-12-23): on a stored run, a variable's name that several collections hold is a gap (a paint, an opacity, a page surface), never the first collection's value; the one a layer records is taken.
 - 2.74.3 (2026-12-23): the same note in three short sentences.

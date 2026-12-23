@@ -144,6 +144,11 @@ ok('a switch turned inside the placed instance is a finding on that inner layer,
     const twin = (first) => Tag({ props: { Tone: 'loud' }, propTypes: { 'Tone#1:0': 'BOOLEAN', 'Tone#2:0': 'VARIANT' }, propValues: { 'Tone#1:0': first, 'Tone#2:0': 'loud' } });
     return !run([twin(true)], lib([twin(true)])).length && eq(run([twin(false)], lib([twin(true)])), [{ layer: 'Card > Tag', field: 'props.Tone#1:0', was: true, now: false }]);
   })());
+  ok('a prop is compared by the type the instance states, where the library holds its component under another key', (() => {
+    const own = (Tone, o) => Tag({ instanceOfKey: 'K-new', props: { Tone }, ...o }), typed = { propTypes: { Tone: 'VARIANT' } }, old = { name: 'Tag', key: 'K-old', set: {}, props: { Tone: 'TEXT' }, variants: [{ name: 'Tone=a' }] };
+    const at = (o) => run([own('b', o)], lib([own('a', o)], [], old));
+    return eq(at(typed), [{ layer: 'Card > Tag', field: 'props.Tone', was: 'a', now: 'b' }]) && !at({}).length;
+  })());
   ok('a prop only the frame or only the component records is said, not compared',
     eq(run([Tag({ props: { Size: 'sm', Dot: true } })], lib([Tag()])), [{ layer: 'Card > Tag', field: 'props.Dot', unresolved: 'the frame' }])
     && eq(run([Tag()], lib([Tag({ props: { Size: 'sm', Dot: true } })])), [{ layer: 'Card > Tag', field: 'props.Dot', unresolved: 'the component' }])

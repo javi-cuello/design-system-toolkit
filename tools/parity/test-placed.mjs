@@ -52,6 +52,13 @@ ok('two properties of one name are neither asserted: a gap, said once however ma
   return docs[0].assertions.filter((a) => a.prop.startsWith('-attr')).map((a) => a.prop).join() === '-attr:size'
     && gaps.length === 1 && gaps[0].at === 'I' && gaps[0].kind === 'prop-type' && /^Tone: two properties/.test(gaps[0].why);
 })());
+ok('two properties of one name are a gap only where one is asserted: not a runtime layer\'s, a skipped name\'s, nor two texts\'', (() => {
+  const said = (types, { runtime, ...parity } = {}) => { const I = { name: 'I', type: 'INSTANCE', instanceOf: 'x', w: 10, h: 10, sizing: 'HUG/HUG', props: { Tone: 'loud' }, propTypes: { 'Tone#1:0': types[0], 'Tone#2:0': types[1] } };
+    return unstated(adapt(F({ children: [I] }), { layers: { I: '.i' } }, { ...CTX, ...(runtime && { runtime }), parity: { props: parity } }), null).gaps.length; };
+  const two = ['BOOLEAN', 'VARIANT'];
+  return said(two) === 1 && said(two, { runtime: ['I'] }) === 0 && said(two, { skip: ['Tone'] }) === 0 && said(two, { skip: ['x.Tone'] }) === 0 && said(['TEXT', 'TEXT']) === 0
+    && said(['TEXT', 'INSTANCE_SWAP']) === 0 && said(['TEXT', 'INSTANCE_SWAP'], { swap: 'svg' }) === 1;
+})());
 ok('an instance with two properties of the label name asserts no words; with one, its own', (() => {
   const label = (propTypes) => { const t = F({ children: [{ name: 'B', type: 'INSTANCE', instanceOf: 'button', w: 10, h: 10, props: { Label: 'Save' }, propTypes }] });
     const a = adapt(t, { layers: { $root: '.f' } }, { ...CTX, children: true, snapshot: { ...CTX.snapshot, _meta: { components: ['button'] } }, parity: { props: { label: { prop: 'Label', placeholder: 'Label' } } } }).flatMap((d) => d.assertions).find((x) => x.prop === '-children');
@@ -87,5 +94,10 @@ ok('a variant its props state is told in a set that also stores it with a boolea
   const lib = new Map([['Bar', { name: 'Bar', key: 'K-b', set: {}, props: { Size: ['sm', 'lg'], Logo: 'BOOLEAN' }, variants: ['Size=sm', 'Size=lg', 'Size=sm, Logo=False', 'Size=lg, Logo=False'].map((name) => ({ name })) }]]);
   const v = (props) => { const n = { instanceOf: 'Bar', instanceOfKey: 'K-b', props }; return (variantOf(n, libraryIndex(lib).of(n)) || {}).name || null; };
   return v({ Size: 'lg' }) === 'Size=lg' && v({ Size: 'sm', Logo: false }) === 'Size=sm' && v({ Size: 'xl' }) === null;
+})());
+ok('an axis that shares its name with another property is read by its own key', (() => {
+  const lib = new Map([['Bar', { name: 'Bar', key: 'K-b', set: {}, props: { Size: ['sm', 'lg'] }, variants: [{ name: 'Size=sm' }, { name: 'Size=lg' }] }]]);
+  const n = { instanceOf: 'Bar', instanceOfKey: 'K-b', props: { Size: 'words' }, propValues: { Size: 'lg', 'Size#1:0': 'words' } };
+  return (variantOf(n, libraryIndex(lib).of(n)) || {}).name === 'Size=lg';
 })());
 passed();

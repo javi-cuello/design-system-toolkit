@@ -8,7 +8,7 @@ import { join, dirname } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
-import { figmaRgba, partHome, toDtcgSnapshot, writeDtcg, tokensOf, RESOLVER } from './from-snapshot.mjs';
+import { aliasHome, figmaRgba, partHome, toDtcgSnapshot, writeDtcg, tokensOf, RESOLVER } from './from-snapshot.mjs';
 
 const DTCG = createRequire(import.meta.url)('./dtcg.js');
 
@@ -704,6 +704,23 @@ test('an alias whose record is lost, or leads to a variable its joined collectio
   const led = (key) => ({ text: { id: `VariableID:${key}/1:2`, collectionId: 'b2', modeId: 'b.0' } });
   assert.deepEqual(made(led('k-one')), [true, ['Lib in Old [mode]'], {}]);
   for (const x of [led('k-two'), {}]) assert.deepEqual(made(x), [false, ['Lib in Old [mode]', 'Use/text [alias]'], {}]);
+});
+
+test('in a store of several files an alias goes to its own file\'s variable: a far one by its key, a local id, which repeats from file to file, by its name and its file', () => {
+  const col = (id, ink, more) => ({ id, modes: ['V'], modeIds: { V: 'm' }, values: { V: { ink } }, alias: {}, ...more });
+  const home = (led, cols, more) => aliasHome({ collections: { Use: { id: 'VariableCollectionId:9:9', modes: ['V'], values: { V: { text: 1 } }, alias: { V: { text: 'ink' } }, aliasTo: { V: { text: led } } }, ...cols }, ...more }, 'Use', 'V', 'text');
+  const local = (collection) => ({ id: 'VariableID:1:3', collection, collectionId: 'VariableCollectionId:1:2' }), far = (key, collection = 'B') => ({ id: `VariableID:${key}/1:3`, collection, collectionId: 'VariableCollectionId:lib/1:2' });
+  const A = col('VariableCollectionId:1:2', 1), B = col('VariableCollectionId:1:2', 2);
+  assert.deepEqual([home(local('B'), { A, B }), home(local('A'), { A, B })], [{ home: 'B' }, { home: 'A' }], 'one local id in two files: the name recorded beside it');
+  assert.match(home(local('Gone'), { A }).why, /\(Gone\) this snapshot holds no entry of/, 'another file\'s entry of that id is not it');
+  assert.match(home(local(null), { A, B }).why, /which of A and B/, 'and no name to tell them by is said');
+  // the library's own entry, walked in its own file: its id is local there, its key the one the far id carries
+  assert.deepEqual(home(far('k1'), { A, B: col('VariableCollectionId:7:7', 1, { key: 'lib', keys: { ink: 'k1' } }) }), { home: 'B' });
+  assert.deepEqual(home(far('k2'), { A: col('x', 1, { key: 'lib', keys: { ink: 'k1' } }), B: col('y', 1, { key: 'lib', keys: { ink: 'k2' } }) }), { home: 'B' }, 'two entries of one key: the one holding the variable');
+  // two files own a collection of one name and one id (a file and its duplicate): the store shows one, the other is under `shared`
+  const owns = (...collections) => ({ owns: { collections } }), stored = (user) => ({ _meta: { sources: { f: owns('A', ...(user === 'f' ? ['Use'] : [])), g: owns('A', ...(user === 'g' ? ['Use'] : [])) } }, shared: { collections: { A: { g: B } } } });
+  assert.deepEqual(home(local('A'), { A }, stored('f')), { home: 'A' });
+  assert.match(home(local('A'), { A }, stored('g')).why, /another file's/);
 });
 
 test('a time is a duration in seconds and an easing its curve, a reference where one names the other; a spring, a hold and a curve CSS refuses are named', () => {

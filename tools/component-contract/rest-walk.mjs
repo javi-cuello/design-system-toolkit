@@ -48,8 +48,8 @@ const colourOf = (s) => {
    any other id why it leads nowhere. */
 export function variablesOf(tokens) {
   const byKey = new Map(), cols = new Map(), lost = new Map();
-  const aliasId = (c, mode, name) => {
-    const to = c.alias[mode][name], { home, why } = aliasHome(tokens, c, mode, name) || { why: 'whose collection a snapshot before 0.151.0 does not state: retake it' };
+  const aliasId = (cname, c, mode, name) => {
+    const to = c.alias[mode][name], { home, why } = aliasHome(tokens, cname, mode, name) || { why: 'whose collection a snapshot before 0.151.0 does not state: retake it' };
     const key = home && (tokens.collections[home].keys || {})[to];
     if (key) return `VariableID:${key}/alias`;
     const id = `alias:${(((c.aliasTo || {})[mode] || {})[name] || {}).id || to}`;
@@ -61,7 +61,7 @@ export function variablesOf(tokens) {
     cols.set(`col:${cname}`, { id: `col:${cname}`, name: cname, modes, defaultModeId: `${cname}:${c.defaultMode}` });
     for (const [name, key] of Object.entries(c.keys || {})) {
       const valuesByMode = {};
-      for (const m of modes) { const al = ((c.alias || {})[m.name] || {})[name]; valuesByMode[m.modeId] = al ? { type: 'VARIABLE_ALIAS', id: aliasId(c, m.name, name) } : colourOf(((c.values || {})[m.name] || {})[name]); }
+      for (const m of modes) { const al = ((c.alias || {})[m.name] || {})[name]; valuesByMode[m.modeId] = al ? { type: 'VARIABLE_ALIAS', id: aliasId(cname, c, m.name, name) } : colourOf(((c.values || {})[m.name] || {})[name]); }
       byKey.set(key, { id: null, name, variableCollectionId: `col:${cname}`, remote: true, valuesByMode });
     }
   }

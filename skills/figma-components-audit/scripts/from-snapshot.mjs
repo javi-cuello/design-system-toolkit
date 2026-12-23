@@ -43,6 +43,8 @@
 import { readFileSync, realpathSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import snapshotSpec from '../../../tools/snapshot/spec.cjs';
+import { componentOfInstance } from '../../../tools/component-contract/layers.mjs';
 import { parseColour as readColour, faceWeight } from '../../../tools/parity/values.mjs';
 import { componentBlocks } from '../../../tools/shared/kb-facts.mjs';
 
@@ -62,6 +64,7 @@ export const UNSEEN = [
   'structure|no-autolayout|set', // the set frame's own layout is not stored, so a live row on it is never closed from the store
 ];
 
+const { releaseOf, versionLess } = snapshotSpec;
 const SEP = '\u0000';
 /*
  * A note as the live scan compares it. The scanner reads Figma's plain `label` first (scanner/audit.js noteText); the
@@ -89,7 +92,7 @@ const CORNERS = ['topLeftRadius', 'topRightRadius', 'bottomRightRadius', 'bottom
  * `{ facts, resolveVar, file, unseen, held, unstated }`, the first three the arguments checkFacts takes after
  * the settings: `checkFacts(facts, T, SCALES, [], resolveVar, file)`.
  */
-export function factsFromSnapshot({ pages: names = [], specs = [], tokens = {}, fileKey = null } = {}, T = {}) {
+export function factsFromSnapshot({ pages: names = [], specs = [], tokens = {}, fileKey = null } = {}, T = {}, SCALES = {}) {
   const C = tokens.collections || {};
   const gaps = new Map(), assisted = {};
   const gap = (at, kind, why) => gaps.set(kind + ' ' + at, { at, kind, why });
@@ -149,15 +152,23 @@ export function factsFromSnapshot({ pages: names = [], specs = [], tokens = {}, 
 
   // A main component as the scanner reads one: its set and the variant placed, from the store where it is there.
   const mains = new Map();
+  /* Whether another library's main is a set's variant: a set's instance always states a VARIANT type and its set's count
+     (both from plugin 0.153.0 on), a component's alone neither. null where the snapshot is older or that read failed. */
+  const release = releaseOf(tokens, fileKey), counts = !!release && !versionLess(release, '0.153.0');
+  const placesVariant = (n) => {
+    if (n.instanceOfVariants) return true;
+    if (n.propTypes) return Object.values(n.propTypes).includes('VARIANT');
+    return counts && !['instanceOfVariants', 'propTypes', 'props'].some((k) => k in (n.unread || {})) ? false : null;
+  };
   const mainOf = (n, at) => {
     if (n.instanceOf == null) return null;   // the plugin records null where the main is gone
-    const k = n.instanceOfId + SEP + n.instanceOf + SEP + JSON.stringify(n.props || {});
+    const k = n.instanceOfId + SEP + n.instanceOf + SEP + JSON.stringify([n.props || {}, n.propValues || {}]);
     // a main is worked out once; what it could not say is said at every layer that places it
     if (mains.has(k)) { const kept = mains.get(k); kept.say(at); return kept.m; }
     const s = specById.get(n.instanceOfId);
     let m, say = () => {};
     if (s) {
-      const setName = s.figmaName || s.name, vs = real(s), want = n.props || {};
+      const setName = s.figmaName || s.name, vs = real(s), want = { ...n.props, ...n.propValues };
       // the variant its recorded values name; one a value is not recorded for can fit several, and the first is taken
       const fits = isSet(s) ? vs.filter((x) => Object.entries(variantValues(x.name)).every(([a, val]) => want[a] === undefined || String(want[a]) === val)) : vs;
       const v = fits[0];
@@ -168,10 +179,13 @@ export function factsFromSnapshot({ pages: names = [], specs = [], tokens = {}, 
         : { name: setName, type: 'COMPONENT', key: s.key, id: s.id, tree: v, parent: { type: 'PAGE' } };
     } else {
       // another library's (an icon): its name and key; its variant count is stored from plugin 0.153.0 on, and unknown before it is a gap at the layer a check asks it of
-      const [setName, ...rest] = String(n.instanceOf).split(' / ');
-      if (rest.length) assist('set name', n.instanceOf);
-      m = rest.length
-        ? { name: rest.join(' / '), type: 'COMPONENT', key: n.instanceOfKey, id: n.instanceOfId, parent: { type: 'COMPONENT_SET', name: setName, id: n.instanceOfId, children: Array.from({ length: n.instanceOfVariants || 0 }, () => ({ type: 'COMPONENT' })) } }
+      const whole = String(n.instanceOf), placed = whole.includes(' / ') ? placesVariant(n) : false;
+      // (the set's name ends where the variant's `Prop=Value` starts; a variant named without one leaves the first ` / `)
+      const cut = componentOfInstance(whole), setName = placed === false ? whole : cut !== whole ? cut : whole.split(' / ')[0];
+      if (placed === null || (placed && cut === whole)) assist('set name', whole);
+      const variantName = whole.slice(setName.length + 3);
+      m = placed !== false
+        ? { name: variantName, type: 'COMPONENT', key: n.instanceOfKey, id: n.instanceOfId, parent: { type: 'COMPONENT_SET', name: setName, id: n.instanceOfId, children: Array.from({ length: n.instanceOfVariants || 0 }, () => ({ type: 'COMPONENT' })) } }
         : { name: setName, type: 'COMPONENT', key: n.instanceOfKey, id: n.instanceOfId, parent: { type: 'PAGE' } };
     }
     mains.set(k, { m, say });
@@ -295,7 +309,11 @@ export function factsFromSnapshot({ pages: names = [], specs = [], tokens = {}, 
     const vs = real(s);
     if (!vs.length) continue;
     const set = isSet(s), name = s.figmaName || s.name;
-    const dv = variantValues(s.defaultVariant || vs[0].name);
+    // (its default as recorded; with none, a default is left out, and said where the scanner asks for it: of a
+    // True/False axis with no recorded order)
+    const dflt = vs.length === 1 ? vs[0] : vs.find((v) => v.name === s.defaultVariant), dv = variantValues(dflt && dflt.name);
+    if (!dflt && Object.entries(s.props || {}).some(([k, t]) => Array.isArray(t) && t.length === 2 && t.includes('True') && t.includes('False') && !(SCALES || {})[k]))
+      gap(name, 'default variant', s.defaultVariant ? `the default the store records, ${s.defaultVariant}, is not one of its variants` : 'the store does not record which variant is its default');
     const defs = {};
     for (const [k, t] of Object.entries(s.props || {})) defs[k] = Array.isArray(t) ? { type: 'VARIANT', variantOptions: t, defaultValue: dv[k] } : { type: t };
     const nodes = vs.map((v) => {
@@ -357,7 +375,7 @@ export async function loadCheckFacts() {
  * dropped is a gap of kind `check`, at `<component> | <row key>`.
  */
 export async function auditStored(input, T = {}, SCALES = {}) {
-  const { facts, resolveVar, file, unseen, held, unstated } = factsFromSnapshot(input, T);
+  const { facts, resolveVar, file, unseen, held, unstated } = factsFromSnapshot(input, T, SCALES);
   const checkFacts = await loadCheckFacts();
   // (the scanner's clock says when a live file was read; a stored run's time is its caller's to say)
   const { at: _clock, ...out } = await checkFacts(facts, T, SCALES, [], resolveVar, file);
