@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
-import { track, restUnread, recordedOf, readAt, BOUND, UNNAMED, plainText, partOurs, FIELDS, NOT_CHECKABLE, REASONS, paintsOf, paintOurs, clearVariables, restWalk, restPart, tracksOf, compareSpec, compareContract, propsOfDefs, linksOf, addressParts, client, fetchSets, versionAt, report } from './oracle-figma.mjs';
+import { track, restUnread, recordedOf, readAt, BOUND, UNNAMED, plainText, partOurs, FIELDS, NOT_CHECKABLE, REASONS, paintsOf, paintOurs, clearVariables, restWalk, restPart, tracksOf, compareSpec, compareContract, compareVariables, propsOfDefs, linksOf, addressParts, client, fetchSets, versionAt, report } from './oracle-figma.mjs';
 
 const require = createRequire(import.meta.url);
 const { compact, resolve } = require('../snapshot/spec.cjs');
@@ -234,7 +234,7 @@ const T = (x, y) => [[1, 0, x], [0, 1, y]];
   for (const k of walkKeys.filter((x) => x !== 'name')) assert.ok(words.has(k), `FIELDS lists the walk's ${k}`);
   for (const k of ['kind', 'width', 'height', 'background', 'color', 'border', 'radius', 'overflow', 'position', 'content', 'typography', 'autoResize', 'verticalAlign', 'component', 'key', 'with', 'swappedBy', 'shadow', 'blend', 'visible']) assert.ok(words.has(k) || said.includes(k), `FIELDS lists the contract's ${k}`);
   const nc = NOT_CHECKABLE.map((x) => x.field).join(' ');
-  for (const k of ['variable names', 'paths', 'notes', 'flipped-boolean', 'modes']) assert.ok(nc.includes(k), `${k} is listed as not checkable`);
+  for (const k of ['variable names', 'paths', 'of a note', 'reaction points at', 'flipped-boolean', 'modes']) assert.ok(nc.includes(k), `${k} is listed as not checkable`);
   assert.ok(NOT_CHECKABLE.every((x) => x.why && REASONS.includes(x.reason)), 'each says why, for a reason from the closed list');
   assert.ok(FIELDS.every((f) => ['value', 'bound', 'where-stated'].includes(f.how) && f.rest), 'each field says where REST has it and how it is held');
 }
@@ -1233,5 +1233,56 @@ const contract = () => ({ contract: 1, component: 'Chip', props: { size: { type:
       .rows.filter((r) => r.kind === 'spec:layer').map((r) => [r.path, r.figma, r.ours]);
     // covers oracle: pointer-name
     assert.deepEqual([names('Label hover'), names('Label')], [[], [['Label hover', 'present', 'missing'], ['Label', 'missing', 'present']]], 'a layer the hover variant renames is held by its name there'); }
+}
+/* ---- what REST states of a layer in a prototype and in Dev Mode, and of a variable */
+{ const T = (x, y) => [[1, 0, x], [0, 1, y]], bare = { styles: {}, components: {}, componentSets: {} };
+  const kid = (name, o) => ({ id: name, name, type: 'FRAME', size: { x: 10, y: 10 }, relativeTransform: T(0, 0), scrollBehavior: 'SCROLLS', ...o });
+  const doc = (kids, o) => ({ id: 'c', name: 'Box', type: 'COMPONENT', size: { x: 50, y: 50 }, overflowDirection: 'VERTICAL_SCROLLING', ...o, children: kids });
+  const stored = (kids, o) => ({ name: 'Box', variants: [{ name: 'Box', type: 'COMPONENT', w: 50, h: 50, overflowDirection: 'VERTICAL', ...o, children: kids }] });
+  const rows = (x, f) => x.rows.filter((r) => r.kind.split(':')[1].split('.')[0] === f).map((r) => [r.path, r.figma, r.ours]);
+  const part = (d, says, walk) => compareContract('box', d, { component: 'Box', props: {}, variants: [], anatomy: { root: { kind: 'container' }, bar: { kind: 'container', parent: 'root', ...says } } }, { ...bare, walk, mains: new Map(), icons: new Set() });
+  const spec = (d, says, on, walk) => compareSpec('box', d, stored([{ name: 'Bar', ...on }], says), { ...bare, walk });
+  // Figma's own answers (a probe of 2026-12-23): one fixed child is the last of three, and in an auto layout of reversed
+  // order the plugin API counts 0 where REST says FIXED: the store's silence there is a difference
+  const pinned = (o) => doc([kid('A'), kid('B'), kid('Bar', { scrollBehavior: 'FIXED' })], o), auto = { layoutMode: 'VERTICAL', itemReverseZIndex: true };
+  // covers oracle: css-fixed
+  assert.deepEqual([rows(spec(pinned(), { numberOfFixedChildren: 1 }), 'numberOfFixedChildren'), rows(spec(pinned(), {}), 'numberOfFixedChildren'), rows(spec(pinned(auto), {}), 'numberOfFixedChildren')], [[], [['$root', 1, undefined]], [['$root', 1, undefined]]], 'a fixed layer the store does not count is a difference');
+  assert.deepEqual([{ position: 'fixed' }, {}, { position: 'sticky' }].map((x) => rows(part(pinned(), x), 'position').map((r) => r.slice(1))), [[], [['fixed', undefined]], [['fixed', 'sticky']]]);
+  const stuck = doc([kid('Bar', { scrollBehavior: 'STICKY_SCROLLS' })]);
+  // covers oracle: css-sticky
+  assert.deepEqual([{ position: 'sticky' }, {}, { position: 'fixed' }].map((x) => rows(part(stuck, x), 'position').map((r) => r.slice(1))), [[], [['sticky', undefined]], [['sticky', 'fixed']]]);
+  assert.deepEqual(rows(spec(stuck, {}), 'position'), [['Bar', 'sticky', undefined]], 'the store has no word for it, and that is said');
+  assert.deepEqual([rows(spec(pinned(), {}, {}, '0.90.0'), 'numberOfFixedChildren'), rows(part(stuck, {}, '0.90.0'), 'position')], [[], []], 'an older walk recorded neither');
+  // REST's Annotation (file-property-types): a label and pinned properties; the category is the walk's alone
+  const noted = doc([kid('Bar', { annotations: [{ label: 'Opens a menu', properties: [{ type: 'width' }] }] })]), note = { text: '**Opens** a menu', category: 'Behaviour', properties: ['width'] };
+  // covers oracle: annotations
+  for (const [say, n] of [[[note], 0], [[{ ...note, text: 'Closes' }], 1], [[{ ...note, properties: ['height'] }], 1], [undefined, 1]]) {
+    const a = spec(noted, {}, say && { notes: say }), b = part(noted, say && { annotations: say });
+    assert.deepEqual([rows(a, 'notes').length, rows(b, 'annotations').length], [n, n], JSON.stringify(say));
+    if (say) assert.deepEqual([a.skipped['notes.category: REST silent'], b.skipped['annotations.category: REST silent']], [1, 1]);
+  }
+  assert.equal(spec(doc([kid('Bar')]), {}, { notes: [note] }).skipped['notes: REST silent'], 1, 'a layer REST gives no annotations key is unread, never judged');
+  // REST's Interaction: a trigger and actions; the ids are one file's own, and a duration's unit is stated by REST alone
+  const move = { trigger: { type: 'ON_CLICK' }, actions: [{ type: 'NODE', destinationId: '1:2', navigation: 'CHANGE_TO', transition: { type: 'DISSOLVE', duration: 300, easing: { type: 'EASE_OUT' } } }] };
+  const kept = { trigger: { type: 'ON_CLICK' }, actions: [{ type: 'NODE', navigation: 'CHANGE_TO', transition: { type: 'DISSOLVE', duration: 0.3, easing: { type: 'EASE_OUT' } } }] };
+  const linked = doc([kid('Bar', { interactions: [move] })]), hover = { ...kept, trigger: { type: 'ON_HOVER' } };
+  // covers oracle: reactions
+  assert.deepEqual([[kept], [hover], undefined].map((reactions) => [rows(spec(linked, {}, reactions && { reactions }), 'reactions').length, rows(part(linked, reactions && { reactions }), 'reactions').length]), [[0, 0], [1, 1], [1, 1]]);
+  assert.deepEqual([spec(linked, {}, { reactions: [kept] }).skipped['reactions: ids and durations, unread'], spec(doc([kid('Bar')]), {}, { reactions: [kept] }).skipped['reactions: REST silent']], [1, 1]);
+  // GET /v1/files/:key/variables/local in its documented shape (developers.figma.com/docs/rest-api/variables-endpoints;
+  // GetLocalVariablesResponse, figma/rest-api-spec dist/api_types.ts:6773), made here: no live answer has met it
+  const v = (id, name, o) => ({ id, name, key: `k${id}`, variableCollectionId: 'C:1', resolvedType: 'COLOR', remote: false, description: '', hiddenFromPublishing: false, scopes: ['ALL_SCOPES'], codeSyntax: {}, valuesByMode: { '1:0': { r: 1, g: 0, b: 0, a: 1 }, '1:1': { r: 0, g: 0, b: 0, a: 1 } }, ...o });
+  const answer = { status: 200, error: false, meta: { variableCollections: { 'C:1': { id: 'C:1', name: 'Color', key: 'kc', modes: [{ modeId: '1:0', name: 'Light' }, { modeId: '1:1', name: 'Dark' }], defaultModeId: '1:0', remote: false, hiddenFromPublishing: false, variableIds: ['V:1', 'V:2'] } },
+    variables: { 'V:1': v('V:1', 'Red', { hiddenFromPublishing: true }), 'V:2': v('V:2', 'Danger', { scopes: ['TEXT_FILL', 'FRAME_FILL'], codeSyntax: { WEB: '--danger' }, valuesByMode: { '1:0': { type: 'VARIABLE_ALIAS', id: 'V:1' }, '1:1': { r: 0, g: 0, b: 0, a: 1 } } }) } } };
+  const token = (o) => ({ collections: { Color: { modes: ['Light', 'Dark'], values: {}, alias: { Light: { Danger: 'Red' }, Dark: {} }, scopes: { Red: ['ALL_SCOPES'], Danger: ['FRAME_FILL', 'TEXT_FILL'] }, codeSyntax: { Danger: { WEB: '--danger' } }, hidden: ['Red'], ...o } } });
+  const off = (o) => compareVariables(token(o), answer).rows.map((r) => [r.kind, r.path, r.figma, r.ours]);
+  assert.deepEqual(off({}), []);
+  // covers oracle: var-alias var-scopes var-code-syntax var-hidden
+  assert.deepEqual(off({ alias: { Light: {}, Dark: { Danger: 'Red' } } }), [['variables:alias', 'Color/Danger @Light', 'Red', null], ['variables:alias', 'Color/Danger @Dark', null, 'Red']]);
+  assert.deepEqual(off({ scopes: { Red: ['ALL_SCOPES'], Danger: ['TEXT_FILL'] } }), [['variables:scopes', 'Color/Danger', ['FRAME_FILL', 'TEXT_FILL'], ['TEXT_FILL']]]);
+  assert.deepEqual(off({ codeSyntax: {} }), [['variables:codeSyntax', 'Color/Danger', { WEB: '--danger' }, {}]]);
+  assert.deepEqual(off({ hidden: ['Danger'] }), [['variables:hidden', 'Color/Red', true, false], ['variables:hidden', 'Color/Danger', false, true]]);
+  assert.deepEqual(compareVariables({ collections: {} }, answer).rows.map((r) => [r.kind, r.path, r.ours]), [['variables:collection', 'Color', 'missing']]);
+  assert.deepEqual([compareVariables(token({ scopes: undefined, codeSyntax: undefined }), answer).skipped, compareVariables(token({}), { meta: {} }).checked], [{ 'scopes: the store keeps none': 2, 'codeSyntax: the store keeps none': 2 }, 0], 'a store from before a fact was kept is unread, and an empty answer checks nothing');
 }
 console.log('oracle-figma: ok');

@@ -13,7 +13,7 @@
  * and a part two layers could be is `ambiguous`, never the first that fits.
  *
  * A field the REST API does not expose (a variable's name without the file_variables scope, a vector's paths, a
- * Dev Mode note, the plugin's flipped-boolean trees) is listed as not checkable (NOT_CHECKABLE), never counted as
+ * Dev Mode note's category, the plugin's flipped-boolean trees) is listed as not checkable (NOT_CHECKABLE), never counted as
  * passing; a bound value whose token name is not checkable is still held to being bound (`@bound`).
  *
  * Rows: { component, variant, path, figma, ours, kind } where kind is `<against>:<field>` (`spec:fills`,
@@ -117,6 +117,9 @@ export const FIELDS = [
   { spec: 'overflowDirection', contract: 'overflowDirection', rest: 'overflowDirection', how: 'value' },
   { spec: 'layoutGrids', contract: 'layoutGrids', rest: 'layoutGrids', how: 'value' },
   { spec: 'absolute', contract: 'position', rest: 'layoutPositioning', how: 'value' },
+  { spec: 'numberOfFixedChildren, position', contract: 'position', rest: 'scrollBehavior (FIXED, STICKY_SCROLLS)', how: 'value' },
+  { spec: 'notes', contract: 'annotations', rest: 'annotations[].label, .properties[].type', how: 'value' },
+  { spec: 'reactions', contract: 'reactions', rest: 'interactions[].trigger, .actions', how: 'value' },
   { spec: 'constraints', contract: 'constraints', rest: 'constraints', how: 'value' },
   { spec: 'minWidth, maxWidth, minHeight, maxHeight', contract: 'minWidth, maxWidth, minHeight, maxHeight', rest: 'minWidth…', how: 'value' },
   { spec: 'radius, smoothing', contract: 'radius, smoothing', rest: 'cornerRadius, rectangleCornerRadii, cornerSmoothing', how: 'value' },
@@ -149,7 +152,8 @@ export const NOT_CHECKABLE = [
   { reason: 'scope', field: 'variable names (bindings, bound fills, strokes, gradient stops, effects; contract token names)', why: 'GET /v1/files/:key/variables needs file_variables:read (Enterprise); a node gives the variable id only, so bound-or-not is held, the name is not' },
   { reason: 'scope', field: 'modes (collection and mode names)', why: 'explicitVariableModes gives ids; their names need the variables endpoint' },
   { reason: 'not in the response', field: 'paths, outline (vector)', why: 'REST gives fillGeometry, the filled outline, not the vector network paths the walk reads' },
-  { reason: 'scope', field: 'notes', why: 'REST\'s reference states an annotation\'s label and properties (developers.figma.com/docs/rest-api/file-property-types), never its category or its markdown, which the walk records; the published typings leave AnnotationsTrait an empty object. Not read, so not held' },
+  { reason: 'not in the response', field: 'the category and markdown of a note', why: 'REST\'s Annotation states a label and properties (developers.figma.com/docs/rest-api/file-property-types); the published typings leave AnnotationsTrait an empty object' },
+  { reason: 'named otherwise', field: 'what a reaction points at, how long it takes', why: 'the walk drops ids, one file\'s own; REST states a duration in milliseconds (figma/rest-api-spec, SimpleTransition) and the plugin typings state no unit' },
   { reason: "the walk's own", field: 'flipped-boolean trees (`<variant>, Prop=value`)', why: 'the walk detaches an instance with the boolean flipped; Figma stores no such node' },
   { reason: 'not in the response', field: 'instanceOf page prefix', why: 'a remote component\'s page is not in the nodes response; the set and variant names are held' },
   { reason: 'not in the response', field: 'textStyle of mixed text', why: 'REST gives per-range overrides as type styles, not style ids' },
@@ -431,6 +435,27 @@ const miterOf = (n, ctx) => { if (typeof n.strokeMiterAngle !== 'number' || !sin
 const strokeStyleOf = (n, ctx) => (since(ctx.walk, '0.145.0') ? styleName(ctx, n, 'stroke') : null);
 // which way a frame scrolls in a prototype, REST's word and the plugin API's (NONE, neither way, is left out)
 const SCROLLS = { HORIZONTAL_SCROLLING: 'HORIZONTAL', VERTICAL_SCROLLING: 'VERTICAL', HORIZONTAL_AND_VERTICAL_SCROLLING: 'BOTH' };
+/* How a layer sits while its frame scrolls, REST's scrollBehavior (IsLayerTrait, figma/rest-api-spec: SCROLLS, FIXED, STICKY_SCROLLS) in
+   the contract's words. The plugin API counts a frame's fixed layers and has no word for a sticky one, so the store's
+   silence is a difference: in an auto layout of reversed order it counts 0 where REST says FIXED. */
+const HELD = { FIXED: 'fixed', STICKY_SCROLLS: 'sticky' };
+const heldAt = (n, ctx) => (since(ctx.walk, '0.145.0') ? HELD[n.scrollBehavior] : undefined);
+/* A layer's Dev Mode notes and prototype reactions, on both sides in what both state: REST's Annotation has a label and
+   pinned properties and no category; a reaction's ids are one file's own, and REST alone states a duration's unit. */
+const notesOf = (list) => list.map((a) => ({ text: plainText(a.label ?? a.text), properties: (a.properties || []).map((p) => p.type || p) }));
+const reactionsOf = (list) => list.map(({ trigger, actions }) => ({ trigger: trigger && stated(trigger, ['type', 'device', 'keyCodes']), actions: (actions || []).map((x) => ({ ...stated(x, ['type', 'url', 'navigation', 'mediaAction']), ...(x.transition && { transition: { ...stated(x.transition, ['type', 'direction']), easing: x.transition.easing && x.transition.easing.type } }) })) }));
+/* `ours` a layer's notes or reactions as stored, held to REST's own list `theirs` (none given: unread, said). A placed
+   layer's notes are its own and its component's, which REST keeps on the component: only its own are held there. */
+function listed(t, variant, p, field, theirs, ours, placed) {
+  const notes = field !== 'reactions', read = notes ? notesOf : reactionsOf;
+  if (!Array.isArray(theirs)) { if (ours && ours.length) t.skip(`${field}: REST silent`); return; }
+  const a = read(theirs); let b = read(ours || []);
+  if (!a.length && !b.length) return;
+  if (notes && (ours || []).some((x) => x.category)) t.skip(`${field}.category: REST silent`);
+  if (!notes) t.skip('reactions: ids and durations, unread');
+  if (notes && placed) { const own = b.filter((x) => a.some((y) => same(x, y))); if (own.length < b.length) t.skip(`${field}: a placed layer's, its component's own`); if (own.length === a.length) b = own; }
+  t.check(variant, p, field, a, b);
+}
 /* A layer's facts recorded from 0.145.0, said alike by the walk and the contract. */
 function lateFacts(n, ctx) {
   const o = {};
@@ -511,6 +536,8 @@ export function restWalk(n, ctx, depth = 0, parent = null, at, inInstance = fals
   if (n.cornerSmoothing) o.smoothing = r2(n.cornerSmoothing);
   if (n.isMask) o.mask = true;
   Object.assign(o, lateFacts(n, ctx));
+  const fixed = (n.children || []).filter((c) => heldAt(c, ctx) === 'fixed').length; if (fixed) o.numberOfFixedChildren = fixed;
+  if (heldAt(n, ctx) === 'sticky') o.position = 'sticky';
   if (typeof n.opacity === 'number' && n.opacity !== 1) o.opacity = r2(n.opacity);
   const bound = bindingsOf(n, ctx.walk); if (bound) o.bindings = bound;
   if (n.explicitVariableModes && Object.keys(n.explicitVariableModes).length) o.modes = BOUND;
@@ -673,7 +700,6 @@ export const REST_IGNORED = {
   devStatus: 'Dev Mode\'s ready-for-dev mark, nothing drawn',
   locked: 'an editing lock, nothing drawn',
   exportSettings: 'export presets, nothing drawn',
-  interactions: 'prototype reactions, nothing drawn',
   transitionNodeID: 'a prototype link, nothing drawn',
   transitionDuration: 'a prototype link, nothing drawn',
   transitionEasing: 'a prototype link, nothing drawn',
@@ -753,7 +779,7 @@ export function compareSpec(component, rawNode, spec, ctx) {
     t.check(v.name, '$root', 'variant', true, true);
     const walked = restWalk(v, ctx);
     if (isSet) { const p = placeOf(v); walked.place = { x: p.x, y: p.y }; }
-    diffTree(walked, s, v, t);
+    diffTree(walked, s, v, t, ctx.walk);
   }
   // a stored variant Figma does not draw, other than a flipped boolean's (the walk's own: skipped)
   const booleans = Object.entries(defs).filter(([, d]) => d.type === 'BOOLEAN').map(([k]) => bare(k));
@@ -764,11 +790,40 @@ export function compareSpec(component, rawNode, spec, ctx) {
   }
   return result(t, rawNode, seen);
 }
+/*
+ * The stored token file's collections held to Figma's GET /v1/files/:key/variables/local, `answer` in its documented shape
+ * (developers.figma.com/docs/rest-api/variables-endpoints; GetLocalVariablesResponse, figma/rest-api-spec): each local
+ * variable's first alias per mode, scopes, code syntax and whether it is hidden from publishing. A fact the store keeps
+ * for no variable, an alias whose target the answer does not name and an extended collection's modes are skipped by name.
+ * The endpoint is Enterprise only (file_variables:read): no live answer has met this, and no command calls it.
+ */
+export function compareVariables(tokens, answer) {
+  const t = tally('variables', 'variables'), { variables = {}, variableCollections = {} } = (answer && answer.meta) || {};
+  for (const c of Object.values(variableCollections)) {
+    if (c.remote) { t.skip('a collection of another library'); continue; }
+    const s = (tokens.collections || {})[c.name];
+    if (!s) { t.differ(null, c.name, 'collection', 'present', 'missing'); continue; }
+    for (const v of c.variableIds.map((id) => variables[id]).filter((x) => x && !x.deletedButReferenced)) {
+      const p = `${c.name}/${v.name}`, sorted = (l) => [...(l || [])].sort();
+      if (s.scopes) t.check(null, p, 'scopes', sorted(v.scopes), sorted(s.scopes[v.name])); else t.skip('scopes: the store keeps none');
+      if (s.codeSyntax) t.check(null, p, 'codeSyntax', v.codeSyntax || {}, s.codeSyntax[v.name] || {}); else t.skip('codeSyntax: the store keeps none');
+      t.check(null, p, 'hidden', !!v.hiddenFromPublishing, (s.hidden || []).includes(v.name));
+      if (c.isExtension) { t.skip('alias: an extended collection\'s'); continue; }
+      for (const m of c.modes) {
+        const raw = (v.valuesByMode || {})[m.modeId], to = raw && raw.type === 'VARIABLE_ALIAS' ? variables[raw.id] : null;
+        if (raw && raw.type === 'VARIABLE_ALIAS' && !to) { t.skip('alias: its target is not in the answer'); continue; }
+        t.check(null, `${p} @${m.name}`, 'alias', to ? to.name : null, ((s.alias || {})[m.name] || {})[v.name] || null);
+      }
+    }
+  }
+  return { rows: t.rows, checked: t.checked, skipped: t.skipped };
+}
+
 // a description as words: REST gives it plain, the walk as markdown (a link's text, emphasis, a list's markers)
 // (REST also drops the line a bold heading ends, so the words are held with no space between them)
 export const plainText = (t) => String(t || '').replace(/^[ \t]*(?:[-*+]|\d+\.)[ \t]+/gm, '').replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/&#(\d+);/g, (_, c) => String.fromCodePoint(+c)).replace(/(\*\*|__|\*|_|`)(\S(?:.*?\S)?)\1/g, '$2').replace(/\\([\\`*_{}[\]()#+\-.!])/g, '$1').replace(/[\s﻿​]+/g, '');
 
-function diffTree(walked, stored, restRoot, t) {
+function diffTree(walked, stored, restRoot, t, walk) {
   const variant = walked.name;
   const fig = new Map([['$root', walked]]); layerPaths(walked, (n, p) => { fig.set(p, n); });
   const ours = new Map([['$root', stored]]); layerPaths(stored, (n, p) => { ours.set(p, n); });
@@ -779,6 +834,8 @@ function diffTree(walked, stored, restRoot, t) {
     t.check(variant, p, 'layer', true, true);
     const a = restOurs(f), b = specOurs(o, rest.get(p));
     if (p === '$root') { delete a.name; delete b.name; }
+    const n = rest.get(p); delete b.reactions;
+    if (n) { listed(t, variant, p, 'notes', n.annotations, o.notes, String(n.id).startsWith('I') || n.type === 'INSTANCE'); if (since(walk, '0.145.0')) listed(t, variant, p, 'reactions', n.interactions, o.reactions); }
     for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) {
       // REST silent on a field the walk states: skipped, by name (an instance's corner smoothing, which the plugin API
       // reads through to its component; an ellipse's radius; whether strokes take room; sizing on a vector)
@@ -906,6 +963,7 @@ export function restPart(n, parent, ctx, propIds, frame = parent, { turned = fal
   Object.assign(e, lateFacts(n, ctx));
   if (n.blendMode && !['PASS_THROUGH', 'NORMAL'].includes(n.blendMode)) e.blend = n.blendMode.toLowerCase();
   if (n.layoutPositioning === 'ABSOLUTE') e.position = 'absolute';
+  if (heldAt(n, ctx)) e.position = heldAt(n, ctx);
   const placed = n.layoutPositioning === 'ABSOLUTE' || (parent && !(parent.layoutMode && parent.layoutMode !== 'NONE'));
   if (parent && placed) {
     // the contract's place (REFERENCE, the shape): x and y, except a mirrored layer's on its mirrored axis, its near
@@ -1358,6 +1416,9 @@ export function compareContract(component, rawNode, contract, ctx) {
       if (sub) { const had = (a[k] && sub in a[k]) || (b[k] && sub in b[k]); if (a[k]) { a[k] = { ...a[k] }; delete a[k][sub]; } if (b[k]) { b[k] = { ...b[k] }; delete b[k][sub]; } if (had) t.skip(MOVED); }
       else if (k in a || k in b) { delete a[k]; delete b[k]; t.skip(MOVED); }
     }
+    if (b.annotations || b.reactions) { b = { ...b }; delete b.annotations; delete b.reactions; }
+    listed(t, vname, id, 'annotations', n.annotations, part.annotations, String(n.id).startsWith('I') || n.type === 'INSTANCE');
+    if (since(ctx.walk, '0.145.0')) listed(t, vname, id, 'reactions', n.interactions, part.reactions);
     for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) {
       if (k === 'absolute') {
         // x and y wherever either side places the layer, end and bottom where the contract states them
@@ -1534,7 +1595,7 @@ const sortKeys = (o) => Object.fromEntries(Object.entries(o).sort(([a], [b]) => 
 
 /* ------------------------------------------------------------- reading Figma */
 
-const strip = (n) => { delete n.fillGeometry; delete n.strokeGeometry; delete n.vectorNetwork; delete n.interactions; for (const c of n.children || []) strip(c); return n; };
+const strip = (n) => { delete n.fillGeometry; delete n.strokeGeometry; delete n.vectorNetwork; for (const c of n.children || []) strip(c); return n; };
 
 /* A fetch, polite: one at a time, `interval` ms apart, a 429 waiting its Retry-After, a failure retried, four in a row
    thrown. The token goes in a header to api.figma.com and nowhere else. A 429 is judged by the shared rule
