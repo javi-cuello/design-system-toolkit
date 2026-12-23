@@ -1098,13 +1098,17 @@ export function textTypeOf(n, s, WEIGHT, wide = CSS_WIDE, noField = TEXT_UNSAID)
   // after its rule, on the text itself; a project's sheet that layers, outweighs or inherits it otherwise is not weighed,
   // nor an @container or outer @supports around it)
   let hang = s.hangingPunctuation;
+  const unsaid = [];
   if (hang === undefined) {
     const visit = (list) => { for (const r of list || []) {
       const m = r.conditionText && /^\(\s*hanging-punctuation\s*:\s*([^)]+?)\s*\)$/.exec(r.conditionText);
-      if (m) { for (const x of r.cssRules || []) { let hit = false; try { hit = !!x.selectorText && n.matches(x.selectorText); } catch { /* a selector not matched here */ } if (hit) hang = m[1]; } continue; }
-      if (r.cssRules && !(r.media && r.media.mediaText && !matchMedia(r.media.mediaText).matches)) visit(r.cssRules);
+      if (m) { for (const x of r.cssRules || []) { let hit = false; try { hit = !!x.selectorText && n.matches(x.selectorText); } catch { unsaid.push(`\`${x.selectorText}\`: a selector the page cannot match, so its \`hanging-punctuation: ${m[1]}\` is not read`); } if (hit) hang = m[1]; } continue; }
+      if (r.media && r.media.mediaText && !matchMedia(r.media.mediaText).matches) continue;
+      if (r.styleSheet) open(r.styleSheet); else if (r.cssRules) visit(r.cssRules);
     } };
-    for (const sh of n.ownerDocument.styleSheets) { try { visit(sh.cssRules); } catch { /* another origin's */ } }
+    // (an @import's sheet too; one of another origin gives its rules to no script: said once by name, from-code-places emptyRuleOf)
+    const open = (sh) => { let rules = null; try { rules = sh.cssRules; } catch { /* said there */ } visit(rules); };
+    for (const sh of n.ownerDocument.styleSheets) open(sh);
   }
   if (hang && hang !== 'none' && !wide.includes(hang.toLowerCase())) (face || (face = {})).hangingPunctuation = true;
   // (the spacing between words drawn one block per paragraph, to-markup's data-paragraph: the row gap of the grid they
@@ -1114,7 +1118,7 @@ export function textTypeOf(n, s, WEIGHT, wide = CSS_WIDE, noField = TEXT_UNSAID)
   if (gap > 0) (face || (face = {})).paragraphSpacing = gap;
   // the line's own face, as the box that draws it says it (CSS Text Decoration 4 §2.2 to §2.4, §2.8), and the indent and
   // wrap: each in the snapshot's form, one at its initial value said by neither side; a value no field holds is `unsaid`
-  const unsaid = [], say = (p, v) => unsaid.push(`\`${p}: ${v}\`: the contract has no word for it`), put = (k, v) => { (face || (face = {}))[k] = v; };
+  const say = (p, v) => unsaid.push(`\`${p}: ${v}\`: the contract has no word for it`), put = (k, v) => { (face || (face = {}))[k] = v; };
   const span = (v) => { const m = /^(-?[\d.]+(?:e[-+]?\d+)?)(px|%)$/i.exec(v); return m && px(m[1]) + m[2]; };
   const faceOf = (c) => [c.textDecorationStyle, c.textUnderlineOffset, c.textDecorationThickness, c.textDecorationColor];
   const [style, offset, thick, colour] = drawers.length ? faceOf(drawers[0]) : [];

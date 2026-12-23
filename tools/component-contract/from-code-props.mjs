@@ -1156,18 +1156,20 @@ export const keepsName = (name, id) => partName(id) !== name;
    computes; none where it computes what it inherits. `keys` names under each key the modes the design gives it
    anywhere; `expected` the design's own answer for this element at this combination (null where the state takes the
    mode away), tried first, so of modes whose declarations compute alike (two tokens of one colour) the design's is
-   read, then the attribute's, the design's others, the page's and none. Runs in the page (passed as source); tested by
+   read, then the attribute's, the design's others, the page's and none; one that is none of them goes to `said`. Runs in the page (passed as source); tested by
    test-from-code.mjs. */
 export function stateModes(keys, doc = document, style = getComputedStyle) {
   const by = {}, re = /^\[data-([\w-]+)="([^"]*)"\]$/;
   const visit = (rules) => { for (const r of rules || []) {
     const m = r.selectorText && re.exec(r.selectorText.trim());
     if (m && m[1] in keys) for (let i = 0; i < r.style.length; i++) if (r.style[i].startsWith('--')) ((by[m[1]] ||= {})[m[2]] ||= new Set()).add(r.style[i]);
-    if (r.cssRules && r.cssRules.length) visit(r.cssRules);
+    if (r.styleSheet) open(r.styleSheet); else if (r.cssRules && r.cssRules.length) visit(r.cssRules);
   } };
-  for (const sh of doc.styleSheets) { try { visit(sh.cssRules); } catch { /* another origin's */ } }
+  // (an @import's sheet too; one of another origin gives its rules to no script: said once by name, from-code-places emptyRuleOf)
+  const open = (sh) => { let rules = null; try { rules = sh.cssRules; } catch { /* said there */ } visit(rules); };
+  for (const sh of doc.styleSheets) open(sh);
   const same = (a, b) => !!a && !!b && a.length === b.length && a.every((x, i) => x === b[i]);
-  return (n, modes, expected = {}) => {
+  return (n, modes, expected = {}, said = []) => {
     const out = { ...modes }, up = n.parentElement;
     if (!up) return out;
     for (const [k, vs] of Object.entries(by)) {
@@ -1178,7 +1180,7 @@ export function stateModes(keys, doc = document, style = getComputedStyle) {
       // (each answer once, in that order: undefined is none to try, null the mode taken away)
       const tries = [...new Set([...(k in expected ? [expected[k]] : []), modes[k] ?? null, ...(keys[k] || []).filter((v) => v in vs), ...Object.keys(vs), null])];
       const hit = tries.find((v) => (v == null || v in vs) && same(probe(v), cur));
-      if (hit === undefined) continue;
+      if (hit === undefined) { said.push(`\`data-${k}\`: what it computes at this state is what no mode the page declares gives, so ${modes[k] == null ? 'none is read' : `its attribute's, \`${modes[k]}\`, is kept`}`); continue; }
       if (hit == null) delete out[k]; else out[k] = hit;
     }
     return out;

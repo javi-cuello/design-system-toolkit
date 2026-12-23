@@ -401,6 +401,24 @@ const ok = (name, cond, detail) => { n++; if (!cond && detail !== undefined) con
       JSON.stringify(sided) === JSON.stringify([['start,-4', null, 'kid0'], ['end,-4', null, 'kid0'], ['start,-4', null, 'kid1'], ['bottom,-4', null, 'kid0'], ['top,-4', null, 'kid1'], ['end,-4', -8, 'kid0'], ['start,-4', null, 'kid0'], ['end,-4', null, 'kid1'], ['end,-4', null, 'kid0'], ['start,-4', null, 'kid1'], ['start,-4', null, 'kid0']]), JSON.stringify(sided));
     const both = await read('row', [end, { ...start }]), apart = await read('row', [end, { 'margin-inline-end': '-2px' }, {}]);
     ok('…both sides of one gap pulled are said, and children pulled apart give no gap', both.notes.some((w) => /pull back on both sides of one gap/.test(w)) && apart.gap === undefined, JSON.stringify([both, apart])); }
+  // css-sizing-3 §5.2.1: a share of the parent is that share, in the string the contract holds one as (rules.mjs cssSize), never the fill the whole of it is; growth comes before it (css-flexbox-1 §7.2)
+  { const { shareStated } = await import('./from-code.mjs'), { readSizes } = await import('./from-code-page.mjs'), notes = [];
+    const said = { half: { width: '50%' }, whole: { width: '100%' }, grown: { flex: '1', width: '30%' }, sum: { 'inline-size': 'calc(100% - 8px)' }, loose: { height: '50%' }, tall: { height: '50%' }, turned: { width: '40%' } }, raw = Object.keys(said).map((id, order) => ({ id, kind: 'container', parent: 'box', order, layout: undefined, box: [40, 20] }));
+    const row = { display: 'flex', 'flex-direction': 'row' }, ups = { loose: { display: 'block' }, tall: { display: 'block', height: '80px' }, half: { display: 'block' }, sum: { display: 'block' } };
+    const at = (sel, p) => { const id = /="(\w+)"/.exec(sel)[1]; return (/contract-up/.test(sel) ? ups[id] || row : said[id])[p] ?? null; };
+    await readSizes({ authoredWidth: async (_, sel, p) => at(sel, p), call: async () => null, L: {}, notes, A: { add() {} }, raw, styles: new Map(), lengthOf: () => null, mark: new Set(), turnedIds: new Set(['turned']), unsized: [], pulledBy: {}, insetBy: {}, shown: Object.fromEntries(raw.map((x) => [x.id, ['block', 'flex']])) });
+    const got = Object.fromEntries(raw.map((x) => [x.id, [x.width, x.height]]));
+    // covers from-code: css-percent-size
+    ok('a size stated as a share of the parent is read as that share, a height only where the parent\'s is definite; the whole is a fill, and a part that grows fills',
+      got.half[0] === '50%' && got.whole[0] === 'fill' && got.grown[0] === 'fill' && got.tall[1] === '50%' && got.loose[1] !== '50%' && !notes.some((w) => /^(half|whole|grown|tall|loose):/.test(w)), JSON.stringify([got, notes]));
+    ok('…and a share in a calc(), or on a part turned a quarter, is said, with the part and the declaration', got.sum[0] === 'fill' && got.turned[1] === 20 && notes.filter((w) => /^sum: width `calc\(100% - 8px\)`/.test(w)).length === 1 && notes.filter((w) => /^turned: width `40%`/.test(w)).length === 1, JSON.stringify([got, notes]));
+    ok('…a flex basis is asked before the share', !!shareStated && shareStated('width', { flex: '0 0 24px', width: '50%' }, row) === null && shareStated('width', { width: '50%' }, row) === '50%'); }
+  // cssom-1 §6.4.4: an @import's rules are its own sheet's; one that sets how a text hangs or a mode's properties is a rule of the page
+  { const rule = (selectorText) => ({ conditionText: '(hanging-punctuation: first)', cssRules: [{ selectorText }] }), hung = (sheet, matches = (q) => q === '.t') => { const [n, s, w] = typed({}); delete s.hangingPunctuation; return textTypeOf({ ...n, matches, ownerDocument: { styleSheets: [sheet] } }, s, w); };
+    const shut = { get cssRules() { throw new Error('SecurityError'); } };
+    ok('hanging punctuation set in an imported sheet is read, one the page may not read stopping none after it', JSON.stringify([hung({ cssRules: [{ styleSheet: { cssRules: [rule('.t')] } }] }), hung({ cssRules: [{ styleSheet: shut }, rule('.t')] })].map((t) => !!(t.face && t.face.hangingPunctuation))) === '[true,true]');
+    const odd = hung({ cssRules: [rule('svg|t')] }, () => { throw new Error('SyntaxError'); });
+    ok('…and a rule for it whose selector the page cannot match is said by its selector', (odd.unsaid || []).length === 1 && /`svg\|t`.*hanging-punctuation: first/.test(odd.unsaid[0]), JSON.stringify(odd.unsaid)); }
   if (process.argv.includes('--capabilities')) { console.log(`${n}/${n} passed`); process.exit(0); }
 }
 // a video and a coded list as the walk finds them on a page of a project's own, which to-code writes neither of (written
@@ -2438,7 +2456,7 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
   const styleOf = (n, pseudo) => { const st = { ...BASE, ...(pseudo ? {} : n.css) }; st.overflow = st.overflowX === st.overflowY ? st.overflowX : `${st.overflowX} ${st.overflowY}`; return new Proxy(st, { get: (o, p) => (p === 'getPropertyValue' ? (k) => Object.entries(o).find(([q]) => kebab(q) === k)?.[1] ?? '' : p === 'length' ? 0 : o[p] ?? '') }); };
   const el = (cls, css, rect, attrs = {}, kids = []) => {
     const at = { ...(cls && { class: cls }), ...attrs }, n = { nodeType: 1, tagName: 'DIV', localName: 'div', css, childNodes: kids, children: kids, childElementCount: kids.length, firstElementChild: kids[0] || null, firstChild: kids[0] || null, classList: cls ? [cls] : [], className: cls, textContent: '', hidden: false, style: {}, isConnected: true, parentElement: null, ownerDocument: { styleSheets: [], getAnimations: () => [] }, getAnimations: () => [], attributes: [],
-      hasAttribute: (a) => a in at, getAttribute: (a) => at[a] ?? null, setAttribute: (a, v) => { at[a] = String(v); }, removeAttribute: (a) => { delete at[a]; }, getBoundingClientRect: () => { const [x, y, w, h] = rect; return { left: x, top: y, right: x + w, bottom: y + h, x, y, width: w, height: h }; }, getClientRects: () => [rect],
+      hasAttribute: (a) => a in at, getAttribute: (a) => at[a] ?? null, setAttribute: (a, v) => { at[a] = String(v); }, removeAttribute: (a) => { delete at[a]; }, get attributes() { return Object.entries(at).map(([name, value]) => ({ name, value })); }, getBoundingClientRect: () => { const [x, y, w, h] = rect; return { left: x, top: y, right: x + w, bottom: y + h, x, y, width: w, height: h }; }, getClientRects: () => [rect],
       contains: (m) => { for (let q = m; q; q = q.parentElement) if (q === n) return true; return false; }, matches: () => false, closest: () => null, querySelector: () => null, querySelectorAll: () => [], scrollWidth: rect[2], clientWidth: rect[2], scrollHeight: rect[3], clientHeight: rect[3] };
     kids.forEach((c) => { c.parentElement = n; }); return n;
   };
@@ -2466,6 +2484,10 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
   ok('…and where nothing scrolls there, the same with no scrolling', same(still, [['root', null, null, null, null, null, 'hidden', ['column', 4, 8]], ...kids, fixed]), JSON.stringify(of(still)));
   ok('…code of a project\'s own that scrolls on the frame reads by what it computes, its part fixed to the viewport not fixed to it and said why',
     same(own, [['root', null, null, null, null, 'VERTICAL', 'hidden', ['column', 4, 8]], ...kids, ['head', 'root', 2, null, null, null, null, null]]) && /viewport/.test((own.find((e) => e.id === 'head') || {}).unfixed || ''), JSON.stringify(own));
+  // the props a mark says its component is given are a JSON object (to-markup's data-with); any other text there is said, never passed over
+  const given = await read(el('held', { ...lays }, [0, 0, 100, 100], {}, [['a', '{Size: small'], ['b', '["small"]'], ['c', '{"Size":"small"}'], ['d', null]].map(([k, w], i) => el(`held__${k}`, {}, [9, 9 + 20 * i, 80, 16], { 'data-component': 'Status', ...(w && { 'data-with': w }) }))));
+  ok('a data-with that is no JSON object is said on its part, with its text; one that is, and none, say nothing',
+    JSON.stringify((given || []).filter((e) => e.id !== 'root').map((e) => [e.id, e.foreignWith ?? null, (e.unsaid || []).filter((w) => w.startsWith('`data-with')).map((w) => w.split('`')[1])])) === JSON.stringify([['a', null, ['data-with: {Size: small']], ['b', null, ['data-with: ["small"]']], ['c', { Size: 'small' }, []], ['d', null, []]]), JSON.stringify(given));
   ok('…and the mark on a box in a frame that contains nothing is a layer that scrolls, by what it computes',
     same(other, [['root', null, null, null, null, null, null, ['row', 0, null]], ['list', 'root', 0, null, null, 'HORIZONTAL', 'hidden', ['column', 4, 8]], ['list/a', 'list', 0, null, null, null, null, null], ['list/b', 'list', 1, null, null, null, null, null]]), JSON.stringify(of(other)));
   // in Chrome: the same markup as to-code writes it, laid out by the browser
@@ -7624,6 +7646,11 @@ ok('a mark keeps its layout and its corners, stroke and clipping as read', ['lay
   ok('stateModes: of modes that compute alike, the design\'s answer here first, then the ones it names, else the first the page declares',
     JSON.stringify(stateModes({ ink: ['p'] }, doc, style)(n, { ink: 'a' })) === '{"ink":"p"}' && JSON.stringify(stateModes({ ink: [] }, doc, style)(n, { ink: 'a' })) === '{"ink":"q"}'
     && JSON.stringify(stateModes({ ink: ['p'] }, doc, style)(n, { ink: 'a' }, { ink: 'q' })) === '{"ink":"q"}');
+  // (a value no mode gives: the attribute's is kept and that is said; and a mode an imported sheet declares is one of the page's)
+  { const said = []; n.own['--ink'] = 'odd'; const kept = JSON.stringify(at(n, { ink: 'a' }, {}, said)), far = { styleSheets: [{ cssRules: [{ styleSheet: doc.styleSheets[0] }] }], createElement: doc.createElement };
+    ok('stateModes: a value that is no declared mode\'s is said, with the attribute and the mode kept', kept === '{"ink":"a"}' && said.length === 1 && /`data-ink`.*`a`/.test(said[0]), JSON.stringify([kept, said]));
+    n.own['--ink'] = 'P';
+    ok('stateModes: a mode declared in an imported sheet is read', JSON.stringify(stateModes({ ink: ['p'] }, far, style)(n, { ink: 'a' })) === '{"ink":"p"}'); }
   // (and where the design takes the mode away, none, though another mode computes alike)
   n.own['--ink'] = 'root'; blocks.r = { '--ink': 'root' }; doc.styleSheets[0].cssRules[0].cssRules.push({ selectorText: '[data-ink="r"]', style: ['--ink'] });
   ok('stateModes: none where the design takes the mode away and the element computes what it inherits', JSON.stringify(stateModes({ ink: ['r'] }, doc, style)(n, { ink: 'a' }, { ink: null })) === '{}' && JSON.stringify(stateModes({ ink: ['r'] }, doc, style)(n, { ink: 'a' })) === '{"ink":"r"}'); }

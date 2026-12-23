@@ -3,7 +3,7 @@ import { outlineDrawn } from '../shared/outline.mjs';
 import { weightName, insetStroke, sideStrokes } from '../parity/values.mjs';
 import { figmaNameProperty, figmaModesProperty, figmaWithProperty, quarter } from './to-code.mjs';
 import { siblingOrder, stackedFirst, childOrder, spillingParts, clipsOverflow, liftsAloneSource, placeFromCss, layoutFromCss, sizeFromCss, shrinkFromCss } from './rules.mjs';
-import { opensPlaced, nameInside, cssOrderOf, cellOf, keptPlace, scrollBoxOf, fixedIn, glyphsDrawn, ownLayer, wordsAsDrawn, standInAttrs, wordNodes, runsAsDrawn, borderSides, stackOf, turnOf, ownBoxOf, boxOpacity, laidOutOf, laidOutRect, placedBoxOf, layerShown, shownState, aroundGone, markFill, glyphless, alignedOf, wordsRect, MARK_FIELDS, paintedClear, glyphBox, fillsBox, listWrapper, repeatId, afterRing, childrenMeet, statedName, PLACE_CSS, farEdge, centredEdges, SIZING_CSS, roomTaken, rootSaysWidth, varWidthOn } from './from-code-boxes.mjs';
+import { opensPlaced, nameInside, cssOrderOf, cellOf, keptPlace, scrollBoxOf, fixedIn, glyphsDrawn, ownLayer, wordsAsDrawn, standInAttrs, wordNodes, runsAsDrawn, borderSides, stackOf, turnOf, ownBoxOf, boxOpacity, laidOutOf, laidOutRect, placedBoxOf, layerShown, shownState, aroundGone, markFill, glyphless, alignedOf, wordsRect, MARK_FIELDS, paintedClear, glyphBox, fillsBox, listWrapper, repeatId, afterRing, childrenMeet, statedName, PLACE_CSS, farEdge, centredEdges, SIZING_CSS, roomTaken, rootSaysWidth, shareStated, varWidthOn } from './from-code-boxes.mjs';
 import { once, cornerOf, elementOfLayer, cornersOf, textTypeSource, unsaidSource, ownWords, listSpacingSaid, entryInk, shadowOnlyRings, shadowDrops, lineCap, centreRing, outsideRing, flagsTakenBy, flagsInside, HTML_BOOLEAN, boxSelector, scrollSelector, flowSelector, scrollsAs } from './from-code-looks.mjs';
 import { stateModes } from './from-code-props.mjs';
 import { paddingOf, shareOf, designHugsOn, unplacedLength, stretchedLength, boxPadding, turnedBack, insetPadding, endPull, INSET_PROPS } from './from-code-parts.mjs';
@@ -146,17 +146,19 @@ export function walkPage({
           const attrModes = Object.fromEntries(modeKeys.map((k) => [k, n.getAttribute(`data-${k}`) || (host && host.getAttribute(`data-${k}`))]).filter(([, v]) => v));
           // (at a pointer state that sets modes, as its computed values say them, read on the element the sheet writes
           // them on, its attributes' modes, the host's included, the ones it starts from: stateModes)
-          const modes = atState && id in stateKeys.expect ? atState(n, attrModes, stateKeys.expect[id]) : { ...attrModes };
+          const modesUnsaid = [];
+          const modes = atState && id in stateKeys.expect ? atState(n, attrModes, stateKeys.expect[id], modesUnsaid) : { ...attrModes };
           // (and, there, those the sheet states instead, to-code pointerModesOf `stated`: a key it leaves out is taken away)
           const statedModes = atState && (stateKeys.stated || {})[id] ? statedNameOf(s.getPropertyValue(modesProperty(id))) : null;
           if (statedModes != null) { const o = Object.fromEntries(new URLSearchParams(statedModes)); for (const k of stateKeys.stated[id]) { if (o[k] != null) modes[k] = o[k]; else delete modes[k]; } }
           const e = { id, kind, ...(parent != null && { parent, order }), ...placedBy(n, parent), ...(figmaName && { name: figmaName }), ...(nameBorrowed && { nameBorrowed: { inside, at: n.getAttribute('data-figma-id'), markup: n.getAttribute('data-figma-name') } }), ...(nameMapped && { nameMapped }), ...(!inside && n.hasAttribute('data-words-of') && { wordsOf: n.getAttribute('data-words-of') }), ...(n.getAttribute('aria-hidden') === 'true' && { unspoken: true }), ...(+s.opacity < 1 && { opacity: +(+s.opacity).toFixed(3) }), ...((mirrors.get(n) || mirrored(s)) && { flip: mirrors.get(n) || mirrored(s) }), ...(turned.get(n) && { rotation: turned.get(n) }), ...(Object.keys(modes).length && { modes }), ...(filled && { content: `{${filled[1]}}` }), ...(fills && { content: `{${fills}}` }), ...((k) => k != null && { order: k, keepOrder: true })(keptAt(n, parent, order, inside)) };
           // another library's instance the markup drew open (to-markup's data-component, data-key, data-with): its component,
           // its key and the props it is given, read back as the instance it is (foreignAsInstance)
+          if (modesUnsaid.length) e.unsaid = modesUnsaid;
           // (a mark's modes that are a layer's inside its drawing, each key's layer said beside them: to-markup markSays'
           // data-modes-in, put back there by modesInside)
           if (n.getAttribute('data-modes-in')) e.modesIn = n.getAttribute('data-modes-in');
-          if (n.getAttribute('data-component')) { e.foreign = n.getAttribute('data-component'); if (n.getAttribute('data-key')) e.foreignKey = n.getAttribute('data-key'); try { const w = JSON.parse(standInAttrs(n)['data-with'] || 'null'); if (w && typeof w === 'object' && !Array.isArray(w)) e.foreignWith = w; } catch { /* none said */ } }
+          if (n.getAttribute('data-component')) { e.foreign = n.getAttribute('data-component'); if (n.getAttribute('data-key')) e.foreignKey = n.getAttribute('data-key'); const w = givenBy(n, e); if (w) e.foreignWith = w; }
           // the box it renders at, kept beside the reading (never in it: it moves with content), for sizes the design states
           // (a host that draws no box, display: contents, renders at the boxes laid out in its place, laidOutRect; none, no box)
           { const r = laidOutRect(n, getComputedStyle, laidOut); if (r) e.box = [px(r.width), px(r.height)]; }
@@ -246,7 +248,7 @@ export function walkPage({
           // a vector the markup draws as an SVG of its own paths (to-markup's svg data-vector, rules.mjs vectorAsSvg): its
           // paths, its fill and its stroke as the sheet gives them to the path, read in from-code-paint.mjs (`x.vectorSvg`); no icon's colour
           if (kind === 'graphic' && tag === 'svg' && n.hasAttribute('data-vector')) { if (/px$/.test(s.width)) e.width = px(s.width); if (/px$/.test(s.height)) e.height = px(s.height); e.vectorSvg = { paths: [...n.querySelectorAll(':scope > path')].map((x) => x.getAttribute('d') || ''), fill: s.fill, stroke: s.stroke, width: s.strokeWidth, cap: s.strokeLinecap, dash: s.strokeDasharray, join: s.strokeLinejoin, miter: s.strokeMiterlimit }; }
-          else if (kind === 'graphic') { if (/px$/.test(s.width)) e.width = px(s.width); if (/px$/.test(s.height)) e.height = px(s.height); e.icon = s.color; if (tag !== 'svg') { e.mark = true; if (n.querySelector('svg')) e.svgInside = true; } const set = iconRe && [...n.classList].map((c) => c.match(new RegExp(iconRe))).find(Boolean); if (n.getAttribute('data-icon')) e.asset = n.getAttribute('data-icon'); else if (set) e.asset = set[1]; else if (boxGlyph) e.asset = boxGlyph; if (n.getAttribute('data-icon-size')) e.iconSize = n.getAttribute('data-icon-size'); if (n.getAttribute('data-key')) e.markKey = n.getAttribute('data-key'); if (boxGlyph && n.children[0].hasAttribute('data-own-icon')) e.ownIcon = true; try { const w = JSON.parse(standInAttrs(n)['data-with'] || 'null'); if (w && typeof w === 'object' && !Array.isArray(w)) e.markWith = w; } catch { /* none said */ } }
+          else if (kind === 'graphic') { if (/px$/.test(s.width)) e.width = px(s.width); if (/px$/.test(s.height)) e.height = px(s.height); e.icon = s.color; if (tag !== 'svg') { e.mark = true; if (n.querySelector('svg')) e.svgInside = true; } const set = iconRe && [...n.classList].map((c) => c.match(new RegExp(iconRe))).find(Boolean); if (n.getAttribute('data-icon')) e.asset = n.getAttribute('data-icon'); else if (set) e.asset = set[1]; else if (boxGlyph) e.asset = boxGlyph; if (n.getAttribute('data-icon-size')) e.iconSize = n.getAttribute('data-icon-size'); if (n.getAttribute('data-key')) e.markKey = n.getAttribute('data-key'); if (boxGlyph && n.children[0].hasAttribute('data-own-icon')) e.ownIcon = true; const w = givenBy(n, e); if (w) e.markWith = w; }
           else if (kind === 'text') { if (entryEl && !n.value) { e.color = entryInk(n, getComputedStyle); e.placeheld = true; } else if (s.backgroundClip === 'text' && s.backgroundImage !== 'none') { const r = n.getBoundingClientRect(); e.color = s.backgroundColor; e.textPaint = { image: s.backgroundImage, size: s.backgroundSize, repeat: s.backgroundRepeat, w: r.width, h: r.height }; } else e.color = s.color; e.type = typeOf(n, s); e.textAlign = s.textAlign === 'left' ? 'start' : s.textAlign === 'right' ? 'end' : s.textAlign; { const va = alignedOf(n, s); if (va) e.verticalAlign = va; } e.content = text; { const href = n.localName === 'a' && n.getAttribute('href'); if (href) e.hyperlink = { type: 'URL', value: href }; } { const runs = !entryEl && typedRuns(n, s, e.type); if (runs) e.colorRanges = runs; } }
           // an icon mark, a placed component drawn as the empty element to-markup leaves for it (one the store does not hold),
           // is a box to-code styles as the instance's own: its stroke, corners and clipping read as a box's, its fill
@@ -349,7 +351,7 @@ export function walkPage({
             if (e.kind !== 'instance') Object.assign(e, words);
             // (and what no field of the contract holds, said: unsaidOf; a generated box one of the reads above took is
             // not said, nor a glyph's own drawing: its mask, its font's character)
-            { const un = unsaidOf(s, n.parentElement ? getComputedStyle(n.parentElement) : {}, { shaped: !!(e.arc || e.clipBox || e.icon), text: e.kind === 'text', before: e.blendShadow || e.icon ? null : getComputedStyle(n, '::before'), after: afterRead || e.conicRing || e.icon ? null : getComputedStyle(n, '::after') }), apart = /^(ul|ol)$/.test(tag) && listSpacing(s, [...n.children].filter((x) => x.localName === 'li').map((x) => getComputedStyle(x))); if (apart) un.push(apart); if (e.kind === 'instance') for (const [k, v] of Object.entries(words)) un.push(`\`${k === 'cursor' ? k : 'writing-mode'}: ${v}\`: on a placed component, which says its own; not read here`); if (parent == null && s.zIndex !== 'auto' && (s.position !== 'static' || (n.parentElement && /flex|grid/.test(getComputedStyle(n.parentElement).display)))) un.push(`\`z-index: ${s.zIndex}\`: where it stacks among what it is shown with, which the contract has no word for`); if (un.length) e.unsaid = un; }
+            { const un = unsaidOf(s, n.parentElement ? getComputedStyle(n.parentElement) : {}, { shaped: !!(e.arc || e.clipBox || e.icon), text: e.kind === 'text', before: e.blendShadow || e.icon ? null : getComputedStyle(n, '::before'), after: afterRead || e.conicRing || e.icon ? null : getComputedStyle(n, '::after') }), apart = /^(ul|ol)$/.test(tag) && listSpacing(s, [...n.children].filter((x) => x.localName === 'li').map((x) => getComputedStyle(x))); if (apart) un.push(apart); if (e.kind === 'instance') for (const [k, v] of Object.entries(words)) un.push(`\`${k === 'cursor' ? k : 'writing-mode'}: ${v}\`: on a placed component, which says its own; not read here`); if (parent == null && s.zIndex !== 'auto' && (s.position !== 'static' || (n.parentElement && /flex|grid/.test(getComputedStyle(n.parentElement).display)))) un.push(`\`z-index: ${s.zIndex}\`: where it stacks among what it is shown with, which the contract has no word for`); if (un.length) e.unsaid = [...(e.unsaid || []), ...un]; }
             // a css border takes room, as a Figma stroke in the layout does: each side's width, one where all are alike
             const EDGES = ['Top', 'Right', 'Bottom', 'Left'];
             const bw = EDGES.map((k) => (s[`border${k}Style`] !== 'none' ? px(s[`border${k}Width`]) || 0 : 0));
@@ -429,6 +431,15 @@ export function walkPage({
         // (measured as laid out, each turn kept: unturn)
         const { turned, mirrors, restore } = new Function(`return ${unturnSrc}`)()(root);
         const afterWalk = [];
+        // the props a mark says its component is given (data-with, a JSON object of them); one that is no such object is said
+        function givenBy(n, e) {
+          const q = standInAttrs(n)['data-with']; let w = null;
+          if (!q) return null;
+          try { w = JSON.parse(q); } catch { /* said below */ }
+          if (w && typeof w === 'object' && !Array.isArray(w)) return w;
+          (e.unsaid || (e.unsaid = [])).push(`\`data-with: ${q}\`: no JSON object of props, so the props its component is given are not read`);
+          return null;
+        }
         try { walk(root, null, 0); for (const f of afterWalk) f(); } finally { restore(); }
         // an order counts only the siblings drawn
         const byParent = {}; for (const e of out) if (e.parent != null) (byParent[e.parent] = byParent[e.parent] || []).push(e);
@@ -657,8 +668,12 @@ export async function readSizes({
           }
         }
         for (const [axis, i] of [['width', 0], ['height', 1]]) {
-          const { value: v, lossy } = sizeFromCss(axis, own, up, { root: e.parent == null });
+          const { value: read, lossy } = sizeFromCss(axis, own, up, { root: e.parent == null });
+          // (a share of its parent, the string the contract holds one as; in a calc(), or on a part turned a quarter, whose
+          // share is of its parent's other side, said)
+          const part = lossy ? null : shareStated(axis, own, up, { root: e.parent == null }), v = part && /^[\d.]+%$/.test(part) ? part : read;
           if (lossy) once(notes, `${e.id}: ${axis} ${lossy}`);
+          else if (part && (turnedHere || v !== part)) once(notes, `${e.id}: ${axis} \`${part}\`: a share of its parent ${turnedHere ? 'on a part turned a quarter' : 'in a calc()'}, which is not read; read as ${turnedHere && v === part ? 'the px drawn' : v}`);
           // (by its size along its parent's flow, the wrapper's where it is turned a quarter: before the two are swapped)
           if (shrink != null && (axis === 'height') === /column/.test(String(up['flex-direction'] || ''))) { const n = shrinkFromCss(shrink, v); if (n != null) e.flexShrink = n; }
           if (turnedHere) { const k = axis === 'width' ? 'height' : 'width', j = 1 - i; e[k] = v === 'hug' || v === 'fill' ? v : lengthOf(v) ?? (e.box ? e.box[j] : e[k]); continue; }

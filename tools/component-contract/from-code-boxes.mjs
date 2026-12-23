@@ -683,7 +683,8 @@ export function unreadParts(where, slug, e) {
 
 /* Each layer's selector under `container`, by the writer's own id (`mapping`, the self site's, drawn here), never back through the stored paths: two parts may
    share one (a select's two value texts). None for a contract that cannot be drawn: every reading asks this of the whole
-   library, and only those that place it need it. */
+   library, and only those that place it need it. Nothing is dropped unsaid: the component read is drawn before this is
+   asked of it, uncaught, and one it places that cannot be drawn is said by name and reason (sourceParts, the same drawing). */
 export function partsById(mapping, container) {
   try { return Object.fromEntries(Object.entries(mapping().byId).map(([id, sel]) => [id, `${container} ${sel}`])); } catch { return null; }
 }
@@ -828,6 +829,17 @@ export function rootSaysWidth(own, resolved = null) {
   if (/var\(/.test(v)) return /^var\(/.test(v) && typeof resolved === 'string' && new RegExp(`^(${NUMBER}(px|rem|em)|0)$`).test(resolved.trim());
   // (a guard, not a reading: sizeFromCss already turns a bare percentage away, so only a calc() holding one gets here)
   return !/%/.test(v);
+}
+/* The size a part states as a share of its parent (`50%`, or a calc() holding one) where that share is what sizes it, else
+   null: rules.mjs sizeFromCss reads such a size as fill or hug, which only the whole of the parent is, and the contract
+   holds a share as CSS states it (rules.mjs cssSize). It sizes the part where the same declarations under another size
+   read as that one: growth along a flex flow, or a basis, comes before it. A height no parent makes definite is auto,
+   which sizeFromCss says as hug (css2 §10.5). Tested by test-from-code.mjs. */
+export function shareStated(axis, own, up, at) {
+  const p = [axis === 'width' ? 'inline-size' : 'block-size', axis].find((k) => own[k] != null), v = p && String(own[p]).trim();
+  if (!v || !/^([\d.]+%|calc\(.*%.*\))$/.test(v) || parseFloat(v) === 100) return null;
+  const read = (size) => sizeFromCss(axis, { ...own, [p]: size }, up, at).value;
+  return read('max-content') === 'hug' && read('50%') !== 'hug' ? v : null;
 }
 /* A width written as var(--name[, fallback]) resolved on the element `q` (the custom property's computed value, its own
    var()s substituted; else the fallback); null where the page says none. The fallback only matters should sizeFromCss
