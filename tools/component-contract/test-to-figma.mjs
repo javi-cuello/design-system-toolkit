@@ -13,7 +13,8 @@ import { isDeepStrictEqual } from 'node:util';
 import { NS as DATA_NS, LAPSE } from './cloud-draw.mjs';
 
 // the patch's own function on its own, with what the plugin code gives it by name
-const patchSource = `((RUNS, trackSizes) => ${PATCH_AFTER.slice(PATCH_AFTER.indexOf('await (') + 'await ('.length, PATCH_AFTER.indexOf(')(__res, __target'))})(${/^const RUNS = (.*);$/m.exec(PATCH_AFTER)[1]}, ${trackSizes.toString()})`;
+const patchSource = `((trackSizes) => { ${PATCH_AFTER.match(/^const (RUNS|FIELDS|PLACE|TRACKS) = .*;$/gm).join('\n')}
+return ${PATCH_AFTER.slice(PATCH_AFTER.indexOf('await (') + 'await ('.length, PATCH_AFTER.indexOf(')(__res, __target'))}; })(${trackSizes.toString()})`;
 let n = 0;
 const ok = (name, cond, detail) => { n++; if (!cond && detail !== undefined) console.error(detail); assert.ok(cond, name); console.log('ok', name); };
 // DELIBERATE source reads, the only ones in this file: wiring the drawing cannot show offline (a lookup in the library's own
@@ -6181,14 +6182,14 @@ ok('inWordsOf: neither a drawn prop of another case nor one of another type is t
     const writable = new Set(Object.values(NODES.types).flatMap((t) => t.props.filter((p) => !(t.readonly || []).includes(p)))), methods = new Set(Object.values(NODES.types).flatMap((t) => t.methods || []));
     const writes = (s) => new Set([...[...s.matchAll(/\.([a-zA-Z]\w*)\s*=(?![=>])/g)].map((m) => m[1]).filter((x) => writable.has(x)), ...[...s.matchAll(/(['"])([a-zA-Z]\w*)\1/g)].map((m) => m[2]).filter((x) => writable.has(x) || (methods.has(x) && /^set/.test(x))), ...[...s.matchAll(/\.((?:set|clear|lock|unlock|rescale|swap)\w*)\(/g)].map((m) => m[1]).filter((x) => methods.has(x))]);
     // (what the patch writes: a name assigned or a method called, and one in a list it writes from; a name it only reads is not)
-    const patchWrites = (s) => writes(s.split('\n').map((l) => (/^\s*const (FIELDS|RUNS|COUNTS|settles) = |\b(to|c)\[f\] = /.test(l) ? l : l.replace(/(['"])\w+\1/g, "''"))).join('\n').replace(/\["\w+","(setRange\w+)"\]/g, "'$1'"));
+    const patchWrites = (s) => writes(s.split('\n').map((l) => (/^\s*const (FIELDS|RUNS|COUNTS|PLACE|TRACKS) = |\b(to|c)\[f\] = /.test(l) ? l : l.replace(/(['"])\w+\1/g, "''"))).join('\n').replace(/\["\w+","(setRange\w+)"\]/g, "'$1'"));
     const bySetter = (x) => [`set${x[0].toUpperCase()}${x.slice(1)}Async`]; // (a property Figma writes by its own call)
     const elsewhere = { selection: 'the page\'s', setPluginData: 'the drawing\'s own mark', setSharedPluginData: 'the drawing\'s own mark', gridStyleId: 'a screen\'s own frame', setGridStyleIdAsync: 'a screen\'s own frame', explicitVariableModes: 'written by setExplicitVariableModeForCollection', documentationLinks: 'only cleared, on a set drawn over in place', description: 'as documentationLinks; a slot\'s goes with its property' };
     const lost = [...writes(runtime)].filter((x) => ![x, ...bySetter(x)].some((w) => patchWrites(patch).has(w)) && !elsewhere[x]);
     ok('every property the draw writes the patch writes too', writes(runtime).size > 80 && !lost.length, JSON.stringify([writes(runtime).size, lost]));
     // (its two lists, FIELDS and RUNS, are what the check reads: each entry the draw writes is missed once it is taken out)
     const lists = ['FIELDS', 'RUNS'].map((n) => new RegExp(`const ${n} = \\[.*\\];`).exec(patch)[0]), drawn = writes(runtime);
-    const entries = lists.flatMap((l, i) => (i ? [...l.matchAll(/\["\w+","(\w+)"\]/g)] : [...l.matchAll(/'(\w+)'/g)]).map((m) => [l, m[1]])).filter(([, x]) => drawn.has(x));
+    const entries = lists.flatMap((l, i) => (i ? [...l.matchAll(/\["\w+","(\w+)"\]/g)] : [...l.matchAll(/"(\w+)"/g)]).map((m) => [l, m[1]])).filter(([, x]) => drawn.has(x));
     const unseen = entries.filter(([l, x]) => patchWrites(patch.replace(l, () => l.replace(new RegExp(`(['"])${x}\\1`), '$1$1'))).has(x)).map(([, x]) => x);
     // (the three sizing modes are written a second time, once the size is)
     ok('…and a field taken out of either list is missed', entries.length > 80 && isDeepStrictEqual(unseen.sort(), ['counterAxisSizingMode', 'primaryAxisSizingMode', 'textAutoResize']), JSON.stringify([entries.length, unseen])); }

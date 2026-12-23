@@ -1405,7 +1405,9 @@ export function sizingAxes(e, turned) {
 }
 
 /* Whether a plan writes none of the text fields a REST answer leaves out, so its silence is Figma's own default (rest-walk
-   `textDefaults`: a trim read as NONE, LeadingTrim's one word for no trim). */
+   `textDefaults`: a trim read as NONE, LeadingTrim's one word for no trim).
+   Which they are: https://developers.figma.com/docs/rest-api/file-property-types/ (TypeStyle names no wrap, hanging or trim,
+   and of a decoration its line alone, never its face, offset, thickness or colour). */
 export const writesNoTextFace = (p) => !/"(textWrapStyle|hangingPunctuation|hangingList|leadingTrim|textDecoration\w*)"/.test(JSON.stringify(p));
 
 /* What a part of the contract states that Figma has no field for, each said with its part, field and value: a field every
@@ -3672,7 +3674,8 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
       // a box no auto layout lays out that holds parts with no point (derive's absolute): their places are not stated, so
       // they are not placed, said; never laid out side by side and centred "as inline content does" (no-guess audit row 30)
       if (!e.layout && ['FRAME', 'COMPONENT', 'SLOT', 'RECTANGLE'].includes(n.type) && ids.some((x) => variant.anatomy[x].parent === id && !variant.anatomy[x].absolute)) missing.add(`${e.name || id}'s parts' places (a box with no auto layout whose parts carry no point: not placed)`);
-      if (['FRAME', 'COMPONENT', 'SLOT', 'VECTOR', 'ELLIPSE', 'RECTANGLE', 'LINE'].includes(n.type)) {
+      const filled = ['FRAME', 'COMPONENT', 'SLOT', 'VECTOR', 'ELLIPSE', 'RECTANGLE', 'LINE'].includes(n.type);
+      if (filled) {
         if (e.layout) {
           n.layoutMode = e.layout.direction === 'grid' ? 'GRID' : e.layout.direction === 'column' ? 'VERTICAL' : 'HORIZONTAL';
           n.primaryAxisSizingMode = 'AUTO'; n.counterAxisSizingMode = 'AUTO';
@@ -3742,7 +3745,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
         // Figma's frames clip by default; the contract says which do
         if (n.type !== 'LINE' && 'clipsContent' in n) n.clipsContent = e.overflow === 'hidden';
       }
-      if (['FRAME', 'COMPONENT', 'SLOT', 'VECTOR', 'ELLIPSE', 'RECTANGLE', 'LINE', 'TEXT'].includes(n.type)) {
+      if (filled || n.type === 'TEXT') {
         // its shadow: the library's effect style, bound at the end with the text styles; an unmatched one, said
         await shadowOver(n, e);
         if (n.type === 'TEXT' && e.overflow === 'hidden' && !e.truncate) holds(n, e, 'clipsContent', 'clipping');
@@ -5398,8 +5401,25 @@ export const PATCH_FAILED = "for (const id of __made) { const n = await figma.ge
 const RUN_SETTERS = (() => { const { props, readonly, methods } = req('./figma-nodes.json').types.TEXT, by = new Map(), at = (f) => (f === 'textStyleId' ? -1 : f === 'fillStyleId' ? 1 : 0);
   for (const m of methods) { const [, name, awaited] = /^setRange(\w+?)(Async)?$/.exec(m) || [], f = name && name[0].toLowerCase() + name.slice(1); if (f && props.includes(f) && !readonly.includes(f) && !/^textDecoration./.test(f) && (awaited || !by.has(f))) by.set(f, m); }
   return [...by].sort(([a], [b]) => at(a) - at(b)); })();
+/* What a layer is, copied by the patch: each field a feature gives Figma (capabilities.json, whose order is the one layout
+   needs: the direction before what lies in it, one stroke weight before the sides', the corners before their smoothing) that a
+   layer lets be written (figma-nodes.json), less those the patch writes by a step of its own (OWN_STEP: which). Beside them the
+   two sizing modes, which the features say as layoutSizing, and an arc and a layer's constraints, which no feature names.
+   test-to-figma.mjs holds the whole to what the draw writes. */
+const OWN_STEP = {
+  layoutPositioning: 'copy, with the sizes', layoutGrow: 'layoutSizing says it', layoutAlign: 'layoutSizing says it', x: 'copy, last', y: 'copy, last', rotation: 'copy', relativeTransform: 'copy, the mirror', scaleFactor: 'copy, rescale',
+  numberOfFixedChildren: 'settle', cornerRadius: "copy, a vector's", characters: 'copy', reactions: 'acted', explicitVariableModes: 'copy, by collection', componentPropertyReferences: 'the links', mainComponent: 'the swap', name: 'the pairing',
+  description: "the set's", descriptionMarkdown: "the set's", documentationLinks: "the set's",
+};
+const PATCH_LISTS = (() => {
+  const types = Object.entries(req('./figma-nodes.json').types).filter(([t]) => t !== 'PAGE'), lets = (f, of = types) => of.some(([, x]) => x.props.includes(f) && !x.readonly.includes(f));
+  const all = [...new Set(FEATURES.flatMap((x) => (x.figma || []).map((g) => g.field)))].filter((f) => lets(f)), grid = all.filter((f) => /^grid(?!\w+Gap$)/.test(f)), PLACE = grid.filter((f) => lets(f, types.filter(([t]) => t === 'TEXT')));
+  const plain = all.filter((f) => !grid.includes(f) && !Object.hasOwn(OWN_STEP, f) && !/^layoutSizing|StyleId$/.test(f)), [first, ...rest] = plain;
+  return { FIELDS: [first, 'primaryAxisSizingMode', 'counterAxisSizingMode', ...rest, ...['arcData', 'constraints']], PLACE, TRACKS: grid.filter((f) => !PLACE.includes(f)) };
+})();
 export const PATCH_AFTER = `{
 const RUNS = ${JSON.stringify(RUN_SETTERS)};
+${Object.entries(PATCH_LISTS).map(([k, v]) => `const ${k} = ${JSON.stringify(v)};`).join('\n')}
 const DATA_NS = ${DQ}; const smoothingEffect = ${req('../snapshot/spec.cjs').smoothingEffect}; const sameDrawnSmoothing = ${req('../snapshot/spec.cjs').sameDrawnSmoothing}; __res = await (${(async (res, target, token, patching) => {
   const fresh = await figma.getNodeByIdAsync(res.set);
   // a run a newer one took over from, or a set that would change kind, changes nothing in the library
@@ -5429,9 +5449,6 @@ const DATA_NS = ${DQ}; const smoothingEffect = ${req('../snapshot/spec.cjs').smo
     })());
     return fontLoads.get(k);
   };
-  // what a layer is, copied: each field Figma lets a node of its type take, in the order layout needs. Typed here: the order is
-  // this list's own, and test-to-figma.mjs holds it to what the draw writes
-  const FIELDS = ['visible', 'opacity', 'blendMode', 'isMask', 'maskType', 'layoutMode', 'layoutWrap', 'primaryAxisSizingMode', 'counterAxisSizingMode', 'primaryAxisAlignItems', 'counterAxisAlignItems', 'counterAxisAlignContent', 'itemSpacing', 'counterAxisSpacing', 'itemReverseZIndex', 'paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft', 'strokesIncludedInLayout', 'minWidth', 'maxWidth', 'minHeight', 'maxHeight', 'fills', 'strokes', 'strokeWeight', 'strokeTopWeight', 'strokeRightWeight', 'strokeBottomWeight', 'strokeLeftWeight', 'strokeAlign', 'dashPattern', 'strokeCap', 'strokeJoin', 'strokeMiterLimit', 'variableWidthStrokeProperties', 'topLeftRadius', 'topRightRadius', 'bottomRightRadius', 'bottomLeftRadius', 'cornerSmoothing', 'clipsContent', 'overflowDirection', 'layoutGrids', 'annotations', 'effects', 'arcData', 'vectorPaths', 'constraints', 'isExposedInstance', 'fontName', 'fontSize', 'textAlignHorizontal', 'textAlignVertical', 'textAutoResize', 'textTruncation', 'maxLines', 'textCase', 'textDecoration', 'textDecorationStyle', 'textDecorationOffset', 'textDecorationThickness', 'textDecorationColor', 'textDecorationSkipInk', 'letterSpacing', 'lineHeight', 'paragraphSpacing', 'paragraphIndent', 'listSpacing', 'textWrapStyle', 'hangingPunctuation', 'hangingList', 'leadingTrim', 'hyperlink', 'gridRowGap', 'gridColumnGap'];
   const DETAIL = /^textDecoration./, same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   const unlisted = (t) => { const segs = t.characters && typeof t.getStyledTextSegments === "function" ? t.getStyledTextSegments(['listOptions']) : []; return Array.isArray(segs) && segs.length > 0 && segs.every((x) => x.listOptions && x.listOptions.type === 'NONE'); };
   const fontsOfText = (t) => (t.characters ? t.getRangeAllFontNames(0, t.characters.length) : [t.fontName]).filter((f) => f && f !== figma.mixed);
@@ -5510,14 +5527,14 @@ const DATA_NS = ${DQ}; const smoothingEffect = ${req('../snapshot/spec.cjs').smo
   };
   // a grid's tracks: room for the drawing's before its layers change (Figma moves what is in a track it cuts, or refuses: figma-fact:grid-cut-track-moves-its-layers), and once they
   // are the drawing's, each in its cell and the tracks exactly its own (settle)
-  const settles = new Map(), PLACE = ['gridRowSpan', 'gridColumnSpan', 'gridChildHorizontalAlign', 'gridChildVerticalAlign'];
+  const settles = new Map();
   const COUNTS = ['gridRowCount', 'gridColumnCount'], counted = (to, f) => f === 'gridRowCount' && to.gridAutoTracks === 'ROWS';
   const tracks = async (from, to) => {
     let n = 0;
     const g = { fixed: from.layoutMode === 'NONE' ? from.numberOfFixedChildren : undefined };
     settles.set(to, g);
     if (from.layoutMode !== 'GRID') return n;
-    for (const f of [...COUNTS, 'gridRowSizes', 'gridColumnSizes', 'gridAutoTracks', 'gridItemsPositioning']) g[f] = from[f];
+    for (const f of TRACKS) g[f] = from[f];
     for (const f of ['gridRowSizes', 'gridColumnSizes']) g[f] = g[f] && trackSizes(g[f]);
     g.cells = new Map(from.children.map((c) => [c.id, { row: c.gridRowAnchorIndex, column: c.gridColumnAnchorIndex, ...Object.fromEntries(PLACE.map((f) => [f, c[f]])) }]));
     for (const [f, v] of [['gridAutoTracks', 'NONE'], ['gridItemsPositioning', 'MANUAL']]) n += await put(to, f, v, g[f] === v && to[f] !== v, () => { to[f] = v; });
@@ -5545,7 +5562,7 @@ const DATA_NS = ${DQ}; const smoothingEffect = ${req('../snapshot/spec.cjs').smo
       }
       for (const [w, c] of all) for (const f of PLACE) n += await put(to, `${c.name} ${f}`, w[f], w[f] !== undefined && w[f] !== c[f], () => { c[f] = w[f]; });
       for (const f of COUNTS) n += await put(to, f, g[f], !counted(to, f) && to[f] !== g[f], () => { to[f] = g[f]; });
-      for (const f of ['gridRowSizes', 'gridColumnSizes', 'gridAutoTracks', 'gridItemsPositioning']) n += await put(to, f, g[f], g[f] !== undefined && !same(g[f], /Sizes$/.test(f) ? trackSizes(to[f] || []) : to[f]), () => { to[f] = g[f]; });
+      for (const f of TRACKS.filter((x) => !COUNTS.includes(x))) n += await put(to, f, g[f], g[f] !== undefined && !same(g[f], /Sizes$/.test(f) ? trackSizes(to[f] || []) : to[f]), () => { to[f] = g[f]; });
     }
     // (the last children stay as the rest scrolls, counted once they are the drawing's: figma-fact:fixed-children-are-the-last;
     // under an auto layout it reads 0 whatever is written, figma-fact:fixed-children-count-reads-0-in-auto-layout)
@@ -5565,7 +5582,8 @@ const DATA_NS = ${DQ}; const smoothingEffect = ${req('../snapshot/spec.cjs').smo
     // value written on a bound field unbinds it, figma-fact:bound-radius-reads-its-variable. The refusal is said where the binding is written)
     const idsAt = (x, f) => [].concat((x.boundVariables || {})[f] || []).map((v) => v.id).filter(Boolean), held = new Set();
     for (const f of Object.keys(from.boundVariables || {})) if (idsAt(to, f).length && !same(idsAt(from, f), idsAt(to, f)) && !['fills', 'strokes', 'effects', 'componentProperties'].includes(f)) for (const id of idsAt(from, f)) await given('variable', id).catch(() => held.add(f));
-    const kept = (f) => held.has(f) || (f === 'fontName' && ['fontFamily', 'fontStyle', 'fontWeight'].some((x) => held.has(x)));
+    // (a font's name is given up with any field of its face held, its size apart)
+    const kept = (f) => held.has(f) || (f === 'fontName' && [...held].some((x) => /^font(?!Size$)/.test(x)));
     // (a text's fonts all loaded above, before anything changed: its style before its words)
     if (from.type === 'TEXT') {
       n += await restyle(from, to, 'textStyleId', (id) => to.setTextStyleIdAsync(id));
