@@ -67,6 +67,8 @@ expect("a store with nothing of this file files nothing, never an empty full run
   expect("the next run's reading replaces it, none included", [r3.libraries.K1.unstated["figma-components-audit"].gaps, o4.gaps], [[], 0]);
   applyRows(r3, { ...p, unstated: U }, NOW); applyRows(r3, { ...p, scope: ["Button"], unstated: undefined }, NOW);
   expect("a full run of some sets that says nothing of its reading leaves them", r3.libraries.K1.unstated["figma-components-audit"].gaps.length, 2);
+  for (const no of [{ scope: undefined }, { ran: undefined }, { full: false }, { scope: [] }]) applyRows(r3, { ...p, exhaustive: true, ...no, unstated: undefined }, NOW);
+  expect("one refused as full, or that read nothing, leaves them too", r3.libraries.K1.unstated["figma-components-audit"].gaps.length, 2);
   applyRows(r3, { ...p, exhaustive: true, unstated: undefined }, NOW);
   expect("a run over the whole file that says nothing of its reading clears an older run's gaps", r3.libraries.K1.unstated, {});
   let refused = null; try { applyRows(r3, { ...p, unstated: ["a"] }, NOW); } catch (e) { refused = e.message; }

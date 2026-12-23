@@ -11,6 +11,7 @@ import { spawnSync } from 'node:child_process';
 import { offersOf, variablesOf } from '../scripts/offers.mjs';
 import * as FAKE from '../../../tools/shared/fake-clone.mjs';
 import { relinkBatches, relinkRules, relinkScript, variableIdsOf } from '../scripts/session.mjs';
+import { sendRefusal } from '../../../tools/component-contract/draw-target.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '../../..');
@@ -421,7 +422,7 @@ for (const [what, takes] of [['the value picked', true], ['another value', false
   ok('…nor does an import the library never answers, which another try would not mend', /enable the library/.test(hung.offered[0].why) && RELINK.late() === false, JSON.stringify(hung));
   const go = async (first, second, o = {}) => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'late-')), state = path.join(dir, 's.json'), codes = [];
-    const exec = async (svc, key, c) => { if (c === 'return true;') { if (o.gone) throw new Error('not connected'); return true; } codes.push(c); if (/saveVersionHistoryAsync/.test(c)) return true; const r = codes.filter((x) => !/saveVersionHistoryAsync/.test(x)).length === 1 ? first : second; if (r instanceof Error) throw r; return r; };
+    const exec = async (svc, key, c, ms, say) => { const no = sendRefusal(key, { ...say, code: c }); if (no) throw new Error(no); if (c === 'return true;') { if (o.gone) throw new Error('not connected'); return true; } codes.push(c); if (/saveVersionHistoryAsync/.test(c)) return true; const r = codes.filter((x) => !/saveVersionHistoryAsync/.test(x)).length === 1 ? first : second; if (r instanceof Error) throw r; return r; };
     try { return { out: await SESSION.relinkBatches({ svc: {}, fileKey: 'f', screens: ['1:1'], state, given, rules, exec, ...o }), codes }; } finally { fs.rmSync(dir, { recursive: true }); }
   };
   const once = { write: false, rows: [{ rule: 'screen-text', id: '1:1', n: 1 }, { rule: 'screen-unbound', id: '1:1', n: 1, late: true }], short: [{ rule: 'screen-unbound', id: '1:1', why: 'x' }], unused: [{ rule: 'screen-text', id: 'a' }] };
@@ -430,8 +431,8 @@ for (const [what, takes] of [['the value picked', true], ['another value', false
   const twice = await go(once, { rows: [{ rule: 'screen-unbound', id: '1:1', n: 2, late: true }] }), lost = await go(once, new Error('gone'));
   ok('…never a third time, and still said late', twice.codes.length === 2 && twice.out[0].rows[1].late === true, JSON.stringify(twice.out));
   ok('…a second try that fails keeps what the first read', lost.out[0].rows.length === 2 && lost.out[0].rows[1].late === true, JSON.stringify(lost.out));
-  const cutOff = await go(once, new Error('not connected'), { gone: true }).catch((e) => e.message);
-  ok('…and where Figma is gone by then the run stops there, the screen read again on resume', /not connected/.test(cutOff), JSON.stringify(cutOff));
+  const cutOff = await go(once, new Error('gone'), { gone: true }).catch((e) => e.message);
+  ok('…and where Figma is gone by then the run stops there, the screen read again on resume', /failed: gone .*not connected/.test(cutOff), JSON.stringify(cutOff));
   // (three steps share this rule: what a try read is counted over all its rows)
   const parts = (n, late) => ['swapped', 'rebound', 'restyled'].map((k, i) => ({ rule: 'screen-foreign', id: '1:1', [k]: i === 1 ? Array(n).fill({}) : [], offered: [], ...(late && i === 1 && { late: true }) }));
   const poorer = await go({ rows: parts(3, true) }, { rows: parts(1, true) }), fuller = await go({ rows: parts(3, true) }, { rows: parts(4, true) });

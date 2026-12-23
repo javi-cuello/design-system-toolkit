@@ -242,11 +242,11 @@ export function approvedRelinks(dry) {
    have the call's whole time. A step's second row stands in place of its first, save one that is late, failed
    or left the step again and read less. Within the batch, so a run that is killed keeps it; where Figma is gone by the
    second try, the batch fails, and the resume reads the screen again. A write is never repeated. */
-const lateAgain = (run, ask, there) => async (...a) => {
+const lateAgain = (run, ask, ping) => async (...a) => {
   const b = await run(...a), rows = (b && b.rows) || [], late = [...new Set(rows.filter((r) => r.late).map((r) => r.rule))];
   if (!late.length || b.stopped) return b;
   const id = rows.find((r) => r.late).id; let again;
-  try { again = await ask(id, { [id]: late }); } catch (e) { if (!await there()) throw e; console.error(`${id}: ${late.join(', ')} not read in time, and the second try failed (${String(e.message).slice(0, 120)}): run it again`); return b; }
+  try { again = await ask(id, { [id]: late }); } catch (e) { const gone = await ping().then(() => null, (x) => x); if (gone) throw new Error(`${e.message} (and Figma did not answer after it: ${gone.message})`, { cause: e }); console.error(`${id}: ${late.join(', ')} not read in time, and the second try failed (${String(e.message).slice(0, 120)}): run it again`); return b; }
   // (what each try read of a rule, over all its rows: how many layers it plans, then how many it names at all)
   const read = (list, rule) => { const of = (list || []).filter((r) => r.rule === rule), sum = (keys) => of.reduce((n, r) => n + keys.reduce((m, k) => m + (r[k] || []).length, 0), 0), plans = RELINKS.filter((x) => x.rule === rule).map((x) => x.rows); return { of, plans: sum(plans), all: sum([...plans, 'offered']) }; };
   const taken = new Set(late.filter((rule) => { const one = read(rows, rule), two = read(again && again.rows, rule); return two.of.length && !(two.of.some((r) => r.late || r.error || r.left) && (two.plans < one.plans || (two.plans === one.plans && two.all < one.all))); }));
@@ -260,7 +260,7 @@ export async function relinkBatches({ svc, fileKey, screens, state, write = fals
   const run = exec || figmaExec;
   const fresh = write ? () => run(svc, fileKey, 'await figma.saveVersionHistoryAsync("Screens relink: before the write"); return true;', 30000, saysOf(write)) : null;
   const source = relinkSource();
-  const got = await figmaBatches(svc, fileKey, { items: screens, size: 1, state, per: 100000, fresh, ...saysOf(write), exec: stopping(write ? run : lateAgain(run, (id, late) => run(svc, fileKey, relinkScript({ only: [id], given, rules: late, source }), 100000, saysOf(false)), () => run(svc, fileKey, 'return true;', 10000).catch(() => false)), state, 'the relinks'), code: (batch) => relinkScript({ only: batch, given, rules, write, source }) });
+  const got = await figmaBatches(svc, fileKey, { items: screens, size: 1, state, per: 100000, fresh, ...saysOf(write), exec: stopping(write ? run : lateAgain(run, (id, late) => run(svc, fileKey, relinkScript({ only: [id], given, rules: late, source }), 100000, saysOf(false)), () => run(svc, fileKey, 'return true;', 10000, saysOf(false))), state, 'the relinks'), code: (batch) => relinkScript({ only: batch, given, rules, write, source }) });
   return ofFile(fileKey, got);
 }
 
