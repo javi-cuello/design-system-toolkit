@@ -928,8 +928,8 @@ export function roundTrip(library, drawn, { limit = Infinity, mains = null, layo
     // a corner's smoothing is the design's alone, CSS writes none (capabilities.json corner-smoothing, figma-only): where one
     // side is a browser's reading (`layoutUnit`), it is never compared, a row on neither side of the counts
     if (layoutUnit && /^[^.]+\.smoothing$/.test(at)) return;
-    // a colour style is Figma's alone: where one side is a browser's reading (`layoutUnit`), it is not held to one
-    if (layoutUnit && /^[^.]+\.fillStyle$/.test(at)) return;
+    // a colour style, a fill's or a stroke's, is Figma's alone: where one side is a browser's reading (`layoutUnit`), it is not held to one
+    if (layoutUnit && /^[^.]+\.(fillStyle|border\.strokeStyle)$/.test(at)) return;
     // a text's colour runs (the walk's fillRanges; code's data-run spans, from-code runsAsDrawn): run by run, each field
     // as any is (a raw colour in any spelling); a run's colour style is Figma's alone, never held to on a browser's reading
     if (/^[^.]+\.colorRanges$/.test(at) && Array.isArray(a) && Array.isArray(b) && a.length === b.length) {
@@ -2567,6 +2567,16 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
     literals[t] = { fontName: loads ? { family: face.family, style: face.style } : null, ...(axes.length && { axes: Object.fromEntries(axes) }), ...(typeof size === 'number' && { size }), ...(leading !== undefined && { lineHeight: leading }) };
     for (const w of why) missing.add(`${t} (${w})`);
   }
+  const leadingValue = (v) => (!v || v === 'auto' ? { unit: 'AUTO' } : /%$/.test(String(v)) ? { unit: 'PERCENT', value: parseFloat(v) } : { unit: 'PIXELS', value: +v });
+  // of a text's own values, those the layer does not hold already (a placed text: a value written again is an override);
+  // a line height in px over one in percent, compared as the walk's literal states it (rules.mjs typeFromFigma); numbers as Figma's 32-bit floats
+  const typeUnheld = (n, lit) => {
+    const f = n.fontName, l = n.lineHeight, want = leadingValue(lit.lineHeight), axes = f && f.variationSettings || {}, near = (a, b) => typeof a === 'number' && Math.fround(a) === Math.fround(b);
+    const { fontName, size, lineHeight, axes: own, ...rest } = lit;
+    const faced = !!fontName && !!f && f.family === fontName.family && f.style === fontName.style && Object.entries(own || {}).every(([a, x]) => near(axes[a], x));
+    const led = !!l && (l.unit === want.unit ? want.unit === 'AUTO' || near(l.value, want.value) : l.unit === 'PERCENT' && want.unit === 'PIXELS' && typeof (size ?? n.fontSize) === 'number' && near(+(((size ?? n.fontSize) * l.value) / 100).toFixed(2), want.value));
+    return { ...rest, ...(!faced && fontName && { fontName }), ...(!faced && own && { axes: own }), ...(size !== undefined && !near(n.fontSize, size) && { size }), ...('lineHeight' in lit && !led && { lineHeight }) };
+  };
   // a text's own values, on all its words or on a run of them (`at`, [start, end]); an axis its font has not, said
   const typeValues = (n, lit, who, at = null) => {
     const face = (f) => { if (at) n.setRangeFontName(...at, f); else n.fontName = f; };
@@ -2575,7 +2585,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
       else try { face({ ...lit.fontName, variationSettings: lit.axes }); } catch (x) { missing.add(`${who}'s axes ${Object.keys(lit.axes).join(', ')} (${String((x && x.message) || x).split('\n')[0]})`); face(lit.fontName); }
     } else if (lit.axes) missing.add(`${who}'s axes ${Object.keys(lit.axes).join(', ')} (no face of it loaded: not set)`);
     if (lit.size !== undefined) { if (at) n.setRangeFontSize(...at, lit.size); else n.fontSize = lit.size; }
-    if ('lineHeight' in lit) { const v = !lit.lineHeight || lit.lineHeight === 'auto' ? { unit: 'AUTO' } : /%$/.test(String(lit.lineHeight)) ? { unit: 'PERCENT', value: parseFloat(lit.lineHeight) } : { unit: 'PIXELS', value: +lit.lineHeight }; if (at) n.setRangeLineHeight(...at, v); else n.lineHeight = v; }
+    if ('lineHeight' in lit) { const v = leadingValue(lit.lineHeight); if (at) n.setRangeLineHeight(...at, v); else n.lineHeight = v; }
   };
   // each text field a token names (typeRead's `bound`), bound to its variable over the value just set, one the layer holds
   // already left; a token no variable is found for, or that Figma refuses, is said
@@ -3054,7 +3064,19 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
       const ty = typeRead(e);
       if (ty.key) {
         const st = ty.style && K.styles && styles[K.styles[ty.style]], cur = await styleNow(n);
-        if (!ty.style) { if (cur) missing.add(`${e.name || n.name} (${ty.key} over its main's style ${cur.name}: a placed text's own values are not drawn)`); else if (ty.bound.length) { if (await fontsOf(n) && (!literals[ty.key] || literals[ty.key].fontName || !ty.bound.some(([f]) => f === 'fontFamily'))) await typeBind(n, e, e.name || n.name); else missing.add(`${e.name || n.name}'s ${ty.bound.map(([f, t]) => `${f} ${t}`).join(', ')} (a font of it did not load: not bound)`); } }
+        if (!ty.style) {
+          const who = e.name || n.name, lit = literals[ty.key], own = lit ? typeUnheld(n, lit) : {}, sets = Object.keys(own).length > 0;
+          if (cur) missing.add(`${who} (${ty.key} over its main's style ${cur.name}: a placed text's own values are not drawn)`);
+          else {
+            if (!lit && !typeRead(e, P.weights).values) missing.add(`${who} (${ty.key}: not drawn)`);
+            if (sets || ty.bound.length) {
+              const loads = await fontsOf(n);
+              if (sets && loads) { try { typeValues(n, own, who); } catch (err) { missing.add(`${who}'s own type values (${String((err && err.message) || err).split('\n')[0]})`); } }
+              else if (sets) missing.add(`${who} (${ty.key}: a font of it did not load: not drawn)`);
+              if (ty.bound.length) { if (loads && (!lit || lit.fontName || !ty.bound.some(([f]) => f === 'fontFamily'))) await typeBind(n, e, who); else missing.add(`${who}'s ${ty.bound.map(([f, t]) => `${f} ${t}`).join(', ')} (a font of it did not load: not bound)`); }
+            }
+          }
+        }
         else if (cur && ((st && cur.id === st.id) || cur.name === ty.style)) { /* the main's already */ }
         else if (st && fonts[JSON.stringify(fontOf(st))]) toStyle.push([n, st, ty.style]);
         else missing.add(ty.style);

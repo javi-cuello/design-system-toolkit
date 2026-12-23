@@ -38,6 +38,9 @@ export function tokensPlan(tokenFile) {
       for (const m of c.modes) {
         const raw = ((c.values || {})[m] || {})[n], alias = ((c.alias || {})[m] || {})[n];
         if (raw === undefined) { gap(`${at} in ${m}`, 'value', "not stated: left at Figma's own"); continue; }
+        // (Figma's VariableComposedColor: the snapshot keeps its aliases as Figma's ids, and an id names no variable of another file)
+        const made = raw && typeof raw === 'object' && 'color' in raw && 'opacity' in raw ? [raw.color, raw.opacity].filter((x) => x && x.type === 'VARIABLE_ALIAS').map((x) => x.id) : [];
+        if (made.length) { gap(`${at} in ${m}`, 'value', `a colour and an opacity, made of ${made.join(' and ')}, of which the file holds an id and no name: left at Figma's own`); continue; }
         const value = type === 'COLOR' ? figmaRgba(raw) : raw;
         if (value === null) { gap(`${at} in ${m}`, 'value', `${JSON.stringify(raw)} is read as no colour: left at Figma's own`); continue; }
         values[m] = { value };

@@ -5698,7 +5698,7 @@ ok('inWordsOf: neither a drawn prop of another case nor one of another type is t
   const at = [[0.5, 0, 0.25], [0, 1, 0]], stops = [{ position: 0, color: 'rgb(255 0 0)' }, { position: 0.4, color: 'rgb(0 0 255 / 0.5)' }];
   const red = { a: 1, b: 0, g: 0, r: 1 }, drawnStops = [{ color: red, position: 0 }, { color: { a: 0.5, b: 1, g: 0, r: 0 }, position: 0.4 }];
   const gradient = (type, more = {}) => ({ type, transform: at, stops, ...more }), drawnGradient = (type) => [{ gradientStops: drawnStops, gradientTransform: at, type }];
-  const picture = { type: 'IMAGE', imageHash: 'h-1', scaleMode: 'CROP', imageTransform: [[0.5, 0, 0.25], [0, 0.5, 0.25]], filters: { contrast: 0.5, saturation: -0.25 } };
+  const picture = { type: 'IMAGE', imageHash: 'h-1', scaleMode: 'CROP', imageTransform: [[0.5, 0, 0.25], [0, 0.5, 0.25]], filters: { contrast: 0.5, saturation: -0.25, exposure: 0.1, temperature: -0.2, tint: 0.3, highlights: -0.4, shadows: 0.5 } };
   const solid = (r, g, b, opacity = 1) => ({ color: { b, g, r }, opacity, type: 'SOLID' });
   const drop = (more = {}) => ({ type: 'DROP_SHADOW', x: 1, y: 2, blur: 6, spread: 3, color: 'rgb(255 0 0)', blendMode: 'NORMAL', ...more });
   const drawnDrop = (more = {}) => ({ blendMode: 'NORMAL', color: red, offset: { x: 1, y: 2 }, radius: 6, spread: 3, type: 'DROP_SHADOW', visible: true, ...more });
@@ -5740,7 +5740,7 @@ ok('inWordsOf: neither a drawn prop of another case nor one of another type is t
     ['bound-gradient-stop', box({ background: gradient('GRADIENT_LINEAR', { stops: [{ position: 0, color: 'Color/start' }, stops[1]] }) }), 'fills.0.gradientStops.0.boundVariables.color', 'var Color/start'],
     ['fill-multiple', box({ background: ['rgb(255 0 0)', 'rgb(0 0 255)'] }), 'fills', [solid(1, 0, 0), solid(0, 0, 1)]], ['fill-opacity', box({ background: 'rgb(255 0 0 / 0.25)' }), 'fills', [solid(1, 0, 0, 0.25)]], ['fill-visible', box({}), 'fills', []],
     // an image: the picture the library's own layer holds, its crop and filters with it, at the scale the contract states
-    ...['FILL', 'FIT', 'CROP'].map((m) => [`fill-image-${m.toLowerCase()}`, box({ background: `IMAGE:${m}` }), 'fills', [{ ...picture, scaleMode: m }]]), ['image-filters', box({ background: 'IMAGE:CROP' }), 'fills.0.filters', picture.filters],
+    ...['FILL', 'FIT', 'CROP'].map((m) => [`fill-image-${m.toLowerCase()}`, box({ background: `IMAGE:${m}` }), 'fills', [{ ...picture, scaleMode: m }]]), ['image-filters', box({ background: 'IMAGE:CROP' }), 'fills.0.filters', picture.filters], ...['exposure', 'temperature', 'tint', 'highlights', 'shadows'].map((k) => ['image-filters-no-css', box({ background: 'IMAGE:CROP' }), `fills.0.filters.${k}`, picture.filters[k]]),
     ['stroke-outside', line({ align: 'outside' }), 'strokeAlign', 'OUTSIDE'], ['stroke-center', line({ align: 'center' }), 'strokeAlign', 'CENTER'],
     ...[['strokeTopWeight', 1], ['strokeRightWeight', 2], ['strokeBottomWeight', 3], ['strokeLeftWeight', 4]].map(([k, want]) => ['stroke-per-side', line({ width: [1, 2, 3, 4] }), k, want]),
     ['stroke-gradient', line({ color: gradient('GRADIENT_ANGULAR') }), 'strokes', drawnGradient('GRADIENT_ANGULAR')], ['stroke-multiple', line({ color: ['rgb(255 0 0)', 'rgb(0 0 255)'] }), 'strokes', [solid(1, 0, 0), solid(0, 0, 1)]],
@@ -5786,7 +5786,7 @@ ok('inWordsOf: neither a drawn prop of another case nor one of another type is t
   });
   // covers to-figma: layout-grid grid-track-sizes grid-gap grid-child-span grid-child-anchor grid-child-align item-spacing-auto main-align-start-center-end main-align-space-evenly main-align-space-around cross-align cross-align-baseline wrap counter-axis-spacing
   // covers to-figma: negative-gap fill-in-grid text-autoresize-width-height text-autoresize-height text-autoresize-none text-autoresize-truncate constraint-min constraint-max constraint-center rotation flip fill-linear
-  // covers to-figma: fill-radial fill-angular fill-diamond gradient-stops fill-image-fill fill-image-fit fill-image-crop image-filters fill-multiple fill-opacity fill-visible text-fill
+  // covers to-figma: fill-radial fill-angular fill-diamond gradient-stops fill-image-fill fill-image-fit fill-image-crop image-filters image-filters-no-css fill-multiple fill-opacity fill-visible text-fill
   // covers to-figma: stroke-center stroke-outside stroke-per-side stroke-gradient stroke-multiple drop-shadow inner-shadow shadow-multiple shadow-spread shadow-behind-node shadow-blend shadow-on-vector
   // covers to-figma: blend-plus-lighter blend-plus-darker radius-uniform radius-per-corner radius-full font-family font-style-name font-weight font-size line-height-px line-height-percent line-height-auto
   // covers to-figma: letter-spacing-px letter-spacing-percent align-left-center-right align-justified align-vertical truncation-ending max-lines case-upper case-lower case-title case-small-caps case-small-caps-forced
@@ -5807,6 +5807,7 @@ ok('inWordsOf: neither a drawn prop of another case nor one of another type is t
   { const lib = { vars: { 'Font/heading': 'k-ff', 'Leading/m': 'k-lh', 'Size/m': 'k-fs' }, values: { 'Font/heading': 'Brand Sans', 'Leading/m': 24, 'Size/m': 18 } }, one = (typography, more = {}) => bare({ t: { ...text({ typography, ...more }), parent: 'root', order: 0, name: 'Fields' } });
     const draw = (typography, more, keys = lib) => drawnOffline(one(typography, more), keys, { families: ['Brand Sans'] }), of = (x) => x.at('Fields');
     const plain = await draw({ fontFamily: 'Brand Sans', fontSize: 16, fontWeight: 600, italic: true, lineHeight: '150%', variationSettings: { opsz: 14 } });
+    // covers to-figma: css-font-variation
     ok('a typography held by its fields is drawn: its size, face, slant, line height and axes', !plain.missing.length && isDeepStrictEqual([of(plain).fontSize, of(plain).lineHeight, of(plain).fontName], [16, { unit: 'PERCENT', value: 150 }, { family: 'Brand Sans', style: 'semibold Italic', variationSettings: { opsz: 14 } }]), JSON.stringify([plain.missing, of(plain)]));
     const tokened = { fontFamily: { token: 'Font/heading' }, fontSize: 'Size/m', fontWeight: 700, lineHeight: { token: 'Leading/m' } };
     const bound = await draw(tokened), twice = await draw(tokened), t = of(bound), names = (x) => Object.keys(x.bound || {}).sort().join();
@@ -5820,6 +5821,15 @@ ok('inWordsOf: neither a drawn prop of another case nor one of another type is t
     ok('…nor on a run', goneRun.missing.some((m) => /^Font\/gone\b/.test(m)) && !goneRun.missing.some((m) => /object Object/.test(m)), JSON.stringify(goneRun.missing));
     const spaced = await draw({ ...tokened, fontSize: 16 }, { letterSpacing: 'Leading/m', paragraphSpacing: 'Leading/m' });
     ok('…and a spacing a token names is bound, never written as a number it is not', !spaced.missing.length && names(of(spaced)) === 'fontFamily,letterSpacing,lineHeight,paragraphSpacing' && of(spaced).letterSpacing === undefined, JSON.stringify([spaced.missing, of(spaced)]));
+    // (an override inside an instance: its own values over a main of no text style, each set only where the instance holds otherwise: the shape lists what was written)
+    const over = (typography, main = {}) => drawnOffline(bare({ i: { kind: 'instance', parent: 'root', order: 0, component: 'Dot', key: 'k-dot', name: 'Dot' }, 'i/w': { ...text({ typography }), parent: 'i', order: 0, name: 'Placed' } }), { ...lib, components: { Dot: 'k-dot' } },
+      { families: ['Brand Sans'], known: { 'k-dot': { name: 'Dot', layers: [{ type: 'TEXT', name: 'Placed', characters: 'Words here', fontName: { family: 'Brand Sans', style: 'regular' }, fontSize: 14, lineHeight: { unit: 'PIXELS', value: 20 }, ...main }] } } });
+    const put = (x) => x.at('Placed'), face = (x) => [put(x).fontName, put(x).fontSize, put(x).lineHeight], sans = (style) => ({ family: 'Brand Sans', style }), px = (value) => ({ unit: 'PIXELS', value }), pct = { unit: 'PERCENT', value: 150 };
+    const placed = [await over('literal 18/24 bold Brand Sans'), await over({ fontFamily: 'Brand Sans', fontSize: 14, fontWeight: 400, lineHeight: '150%' }), await over({ ...tokened, fontWeight: 600 }), await over('literal 14/21 regular Brand Sans', { lineHeight: pct })];
+    ok('a placed text\'s own size, weight and line height are drawn over a main with no text style, a token\'s bound over them, and what its main holds already is left',
+      isDeepStrictEqual(placed.map(face), [[sans('bold'), 18, px(24)], [undefined, undefined, pct], [sans('semibold'), 18, px(24)], [undefined, undefined, undefined]]) && names(put(placed[2])) === 'fontFamily,fontSize,lineHeight' && !placed.some((x) => x.missing.length), JSON.stringify(placed.map((x) => [x.missing, put(x)])));
+    const unread = [await over('literal'), await over('literal 14/20 bold Gone Sans')];
+    ok('…and values it cannot be drawn in are said, the text left as its main has it', unread[0].missing.some((m) => /^Placed \(literal: not drawn\)/.test(m)) && unread[1].missing.some((m) => /no face of Gone Sans/.test(m)) && unread.every((x) => face(x).every((v) => v === undefined)), JSON.stringify(unread.map((x) => [x.missing, face(x)])));
     const p = plan(one(tokened)), w = needs(p, varNamer(['Font/heading', 'Size/m', 'Leading/m']));
     ok('…its variables are asked of the library, and no style is', isDeepStrictEqual([[...w.vars].sort(), w.styles], [['Font/heading', 'Leading/m', 'Size/m'], []]), JSON.stringify(w)); }
   // what the contract states and Figma cannot be given is said, never dropped
@@ -5866,9 +5876,9 @@ ok('inWordsOf: neither a drawn prop of another case nor one of another type is t
   const stay = await linked({ a: scrolls(0, 'Last'), a0: part(0, 'A0', spot(0), 'a'), a1: part(1, 'A1', { ...spot(20), position: 'fixed' }, 'a'), a2: part(2, 'A2', { ...spot(40), position: 'fixed' }, 'a'),
     b: scrolls(1, 'First'), b0: part(0, 'B0', { ...spot(0), position: 'fixed' }, 'b'), b1: part(1, 'B1', spot(20), 'b'), c: scrolls(2, 'Flow', { layout: { direction: 'column', align: 'start', crossAlign: 'start' } }), c0: part(0, 'C0', {}, 'c'), c1: part(1, 'C1', { position: 'fixed' }, 'c'),
     d: scrolls(3, 'Stick'), d0: part(0, 'D0', { ...spot(0), position: 'sticky' }, 'd') });
-  // covers to-figma: css-fixed
+  // covers to-figma: css-fixed css-sticky
   ok('the last children of a frame that are fixed are counted; ones not the last, in an auto layout, or sticky are said, their order kept',
-    stay.at('Last').numberOfFixedChildren === 2 && ['First', 'Flow', 'Stick'].every((x) => stay.at(x).numberOfFixedChildren === 0) && isDeepStrictEqual(stay.at('First').children.map((x) => x.name), ['B0', 'B1']) && isDeepStrictEqual(stay.missing.map((m) => m.slice(0, 2)), ['B0', 'C1', 'D0']), JSON.stringify([stay.missing, ['Last', 'First', 'Flow', 'Stick'].map((x) => stay.at(x).numberOfFixedChildren)]));
+    stay.at('Last').numberOfFixedChildren === 2 && ['First', 'Flow', 'Stick'].every((x) => stay.at(x).numberOfFixedChildren === 0) && isDeepStrictEqual(stay.at('First').children.map((x) => x.name), ['B0', 'B1']) && isDeepStrictEqual(stay.missing.map((m) => m.slice(0, 2)), ['B0', 'C1', 'D0']) && /^D0 \(it sticks as its parent scrolls: the plugin API writes no such behaviour\)$/.test(stay.missing[2]), JSON.stringify([stay.missing, ['Last', 'First', 'Flow', 'Stick'].map((x) => stay.at(x).numberOfFixedChildren)]));
   // the states Figma draws as variants, the boolean and text properties, and a layer one state renames
   const states = ['Hover', 'Focus', 'Pressed', 'Disabled'], reds = { Rest: 0, Hover: 0.2, Focus: 0.4, Pressed: 0.6, Disabled: 0.8 };
   const set = { ...bare({ i: box({ parent: 'root', order: 0, name: 'Icon' }), l: text({ parent: 'root', order: 1, name: 'Label', content: '{label}' }) }),
@@ -5926,6 +5936,15 @@ ok('inWordsOf: neither a drawn prop of another case nor one of another type is t
   ok('a variable has its code syntax on each platform stated, and its description', isDeepStrictEqual(wrote.named['Text/main'].codeSyntax, { WEB: 'var(--text-main)', iOS: 'textMain' }) && wrote.named['Text/main'].description === 'Body words.' && isDeepStrictEqual(wrote.named.Red.codeSyntax, {}), shown);
   // covers to-figma: var-hidden
   ok('a variable hidden from publishing is, and no other', wrote.named.Red.hiddenFromPublishing === true && Object.values(wrote.named).filter((v) => v.hiddenFromPublishing).length === 1, shown);
+  // covers to-figma: var-composed-color
+  const mixing = { color: { type: 'VARIABLE_ALIAS', id: 'VariableID:1:2' }, opacity: 0.5 }, thin = { color: { r: 1, g: 0, b: 0 }, opacity: { type: 'VARIABLE_ALIAS', id: 'VariableID:1:3' } };
+  const composed = await writes({ collections: { A: { modes: ['M'], defaultMode: 'M', values: { M: { Faded: mixing, Thin: thin, Plain: '#ff0000' } }, types: { Faded: 'COLOR', Thin: 'COLOR', Plain: 'COLOR' } } } });
+  ok('a variable made of a colour and an opacity is said, the variables it is made of named by their ids, never drawn as a colour of its own', composed.gaps.length === 2 && /^A\/Faded in M \[value\] a colour and an opacity, made of VariableID:1:2, .*no name/.test(composed.gaps[0]) && /^A\/Thin in M .*VariableID:1:3/.test(composed.gaps[1])
+    && composed.value('Faded', 'M') === undefined && composed.value('Thin', 'M') === undefined && isDeepStrictEqual(composed.value('Plain', 'M'), { r: 1, g: 0, b: 0, a: 1 }), JSON.stringify([composed.gaps, composed.named]));
+  // a stroke's colour style, as a fill's: held to in Figma's own drawing, never on a browser's reading, whose stroke's colour is still held
+  const edge = (more) => bare({ a: { ...line({ ...more }), parent: 'root', order: 0 } }), edged = edge({ strokeStyle: 'Line/strong' }), at_ = (x, opts) => roundTrip(edged, x, opts).rows.map((y) => y.at);
+  ok('a stroke\'s colour style is no row against a browser\'s reading, one against a drawing, and its colour is held on both',
+    isDeepStrictEqual([at_(edge({}), { layoutUnit: true }), at_(edge({})), at_(edge({ color: 'rgb(0 0 255)' }), { layoutUnit: true })], [[], ['a.border.strokeStyle'], ['a.border.color']]), JSON.stringify([at_(edge({}), { layoutUnit: true }), at_(edge({})), at_(edge({ color: 'rgb(0 0 255)' }), { layoutUnit: true })]));
   const before = JSON.stringify(wrote.named), rerun = await writes(tokenFile, wrote.fake), few = await writes(tokenFile, fakeFigma({ modeLimit: 1 }));
   const odd = await writes({ collections: { A: { modes: ['M'], defaultMode: 'M', values: { M: { Tint: '#ff0000', Mixed: 'tomato-ish', Lost: 4 } }, alias: { M: { Lost: 'Gone' } }, types: { Mixed: 'COLOR', Lost: 'FLOAT' } }, B: { modes: ['M'], extends: 'x', values: { M: { Q: 1 } } } } });
   ok('what is not stated or refused is said: a mode over the plan\'s limit, an alias not found, a type not stated, a colour that reads as none, an extended collection; a second run changes nothing',
