@@ -141,7 +141,7 @@ async function writeTokens(T) {
    of a collection the file lacks; `differs`: each fact the file holds otherwise, { at, field, has, states }, which a run
    leaves as it is; `same`: the variables that agree. Compared at the precision each side keeps: a number as the 32-bit
    float Figma stores (figma-fact:timing-variables-are-32-bit-floats), a colour in the token file's 8 bits a channel. */
-async function compareTokens(T) {
+async function variableChanges(T) {
   const held = await figma.variables.getLocalVariableCollectionsAsync(), local = await figma.variables.getLocalVariablesAsync();
   const added = [], differs = [], same = [], isAlias = (x) => !!x && x.type === 'VARIABLE_ALIAS';
   const hex = (c) => `#${[c.r, c.g, c.b, c.a === undefined ? 1 : c.a].map((x) => Math.round(x * 255).toString(16).padStart(2, '0')).join('')}`;
@@ -184,7 +184,7 @@ async function compareTokens(T) {
   return { added, differs, same };
 }
 
-/* compareTokens' answer in words, a line each. */
+/* variableChanges' answer in words, a line each. */
 export const changeSaid = ({ added, differs, same }) => [
   `adds ${added.length}${added.length ? ':' : ''}`, ...added.map((x) => `  + ${x}`),
   'changes 0: a collection the file already has is left as it is',
@@ -195,7 +195,7 @@ export const changeSaid = ({ added, differs, same }) => [
 // (`wait`: how long an import is waited for, in ms, the drawing's own: to-figma.mjs, IMPORT_WAIT)
 const code = (f, tokenFile, wait) => `${DEADLINES}\n${f.toString()}\nreturn await ${f.name}(${JSON.stringify({ ...tokensPlan(tokenFile), wait })});`;
 export const tokensCode = (tokenFile, wait = IMPORT_WAIT) => code(writeTokens, tokenFile, wait);
-export const compareCode = (tokenFile, wait = IMPORT_WAIT) => code(compareTokens, tokenFile, wait);
+export const compareCode = (tokenFile, wait = IMPORT_WAIT) => code(variableChanges, tokenFile, wait);
 
 /* The change said, then made where `run`: `exec` runs plugin code in the file. Answers writeTokens' own, or null. */
 export async function drawTokens(exec, tokenFile, { run = false, say = console.log } = {}) {
@@ -203,7 +203,7 @@ export async function drawTokens(exec, tokenFile, { run = false, say = console.l
   return run ? exec(tokensCode(tokenFile)) : null;
 }
 
-if (process.argv[1] && fs.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return fs.realpathSync(process.argv[1]); } catch { return null; } })()) {
   const stop = (why, status = 2) => { console.error(why); process.exit(status); };
   const argv = process.argv.slice(2), flag = (k) => argv.includes(k) && !!argv.splice(argv.indexOf(k), 1);
   const opt = (k) => { const i = argv.indexOf(k); return i >= 0 ? argv.splice(i, 2)[1] : null; };
