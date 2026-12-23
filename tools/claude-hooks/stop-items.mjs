@@ -13,6 +13,7 @@
 
 import path from 'node:path';
 import { expandHome } from '../shared/real-path.mjs';
+import { hasTranscript } from './state-dir.mjs';
 
 /* One key per thing a session can answer: each uncommitted or user-facing
    file on its own, every other line whole. */
@@ -68,12 +69,6 @@ export function* transcriptBlocks(fs, file, from = 0) {
     }
   } finally { fs.closeSync(fd); }
 }
-/* Whether there is a transcript to read. Only a file that is not there is none: one that cannot be looked at throws, as
-   one that cannot be read does. */
-export function hasTranscript(fs, file) {
-  if (!file) return false;
-  try { fs.statSync(file); return true; } catch (e) { if (e.code === 'ENOENT' || e.code === 'ENOTDIR') return false; throw e; }
-}
 /* its lines, a last one with no line end included */
 export function* transcriptLines(fs, file) {
   let rest = null;
@@ -90,7 +85,7 @@ export function* transcriptLines(fs, file) {
    still counts, and a missing transcript keeps every file. */
 export async function ownFiles(transcript) {
   const { default: fs } = await import('node:fs');
-  if (!transcript || !fs.existsSync(transcript)) return null;
+  if (!hasTranscript(fs, transcript)) return null;
   const own = new Set();
   for (const line of transcriptLines(fs, transcript)) {
     if (!line.includes('"tool_use"')) continue;
@@ -158,7 +153,7 @@ export function* linesBackward(fs, file) {
    tool's result are not the person: a block does not start a turn afresh. No transcript: wrote, as before. */
 export async function lastTurn(transcript) {
   const { default: fs } = await import('node:fs');
-  if (!transcript || !fs.existsSync(transcript)) return { wrote: true, stepped: true, turn: '' };
+  if (!hasTranscript(fs, transcript)) return { wrote: true, stepped: true, turn: '' };
   let wrote = false, stepped = false;
   for (const line of linesBackward(fs, transcript)) {
     // (only a line that may be the person's or a write is parsed: the rest of a long turn, a tool's output above all,
@@ -269,7 +264,7 @@ export async function ownUncommitted(transcript, repos) {
   const { default: fs } = await import('node:fs');
   const { execFileSync } = await import('node:child_process');
   const out = {};
-  if (!transcript || !fs.existsSync(transcript)) return out;
+  if (!hasTranscript(fs, transcript)) return out;
   const last = new Map(); // file → when this session last wrote it
   for (const line of transcriptLines(fs, transcript)) {
     if (!line.includes('"tool_use"')) continue;
@@ -311,6 +306,7 @@ export async function ownUncommitted(transcript, repos) {
     if (loose.length) out[repo] = loose;
   }
   // a file another session wrote after this one's last write is that session's now (this one reverted or stashed it)
+  // (one whose log cannot be read takes nothing over: the file stays asked of this session)
   const all = Object.entries(out).flatMap(([r, fs_]) => fs_.map((f) => path.join(r, f)));
   if (all.length) {
     const self = path.basename(transcript).replace(/\.jsonl$/, '');

@@ -41,7 +41,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
-import { stateDir } from './state-dir.mjs';
+import { stateDir, hasTranscript } from './state-dir.mjs';
 
 const TOOLKIT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 // the toolkit as a message names it: where this checkout is, never a folder assumed (~ for the home folder)
@@ -127,9 +127,9 @@ function ecosystemDirs() {
 function transcriptOf(who) {
   const main = payload.transcript_path;
   if (who === 'main' || !main) return main;
-  if (payload.agent_transcript_path && fs.existsSync(payload.agent_transcript_path)) return payload.agent_transcript_path;
+  if (hasTranscript(fs, payload.agent_transcript_path)) return payload.agent_transcript_path;
   const sub = path.join(main.replace(/\.jsonl$/, ''), 'subagents', `agent-${who}.jsonl`);
-  return fs.existsSync(sub) ? sub : main;
+  return hasTranscript(fs, sub) ? sub : main;
 }
 /* Each read refusal, one JSON line in the state folder (toolkit-read-refusals.jsonl), so how often the gate fires is
    counted, never guessed: `wc -l` of it, or a tally by kind. */
@@ -138,17 +138,20 @@ function refusedRecord(needs, who) {
   try { fs.appendFileSync(path.join(stateDir(), 'toolkit-read-refusals.jsonl'), needs.map((n) => JSON.stringify({ at, session: payload.session_id || '', agent: who, kind: n.kind, need: n.key, tool: payload.tool_name })).join('\n') + '\n'); } catch { /* the refusal stands unrecorded */ }
 }
 
+/* What this agent was told already, one key a line: { file, keys }. */
+function agentSeen() {
+  // (an agent without an id is told apart by its transcript, so two never share one seen-set)
+  const who = payload.agent_id ? String(payload.agent_id).replace(/[^\w-]/g, '') : createHash('sha1').update(String(payload.agent_transcript_path || payload.transcript_path || 'none')).digest('hex').slice(0, 12);
+  const file = path.join(os.tmpdir(), `toolkit-research-${payload.session_id || 'none'}-${who}`);
+  return { file, keys: new Set(fs.existsSync(file) ? fs.readFileSync(file, 'utf8').split('\n').filter(Boolean) : []) };
+}
 /* The token rules (economy.mjs, toolkit-standard §D 28): a report over the cap, and a mechanical follow-up sent to
    a long-context agent, are refused where the gates act; neither call is an edit, so nothing below judges it. A report
    that settles a gap with no source cited is refused too (loose-ends.mjs reportCheck, §D 10), each line once per agent,
    kept in a file of the temp folder, as the Stop hook keeps its loose ends. */
 async function researchOnce(text) {
-  const { reportCheck } = await import('./loose-ends.mjs');
-  // (an agent without an id is told apart by its transcript, so two never share one seen-set)
-  const who = payload.agent_id ? String(payload.agent_id).replace(/[^\w-]/g, '') : createHash('sha1').update(String(payload.agent_transcript_path || payload.transcript_path || 'none')).digest('hex').slice(0, 12);
-  const file = path.join(os.tmpdir(), `toolkit-research-${payload.session_id || 'none'}-${who}`);
-  const seen = new Set(fs.existsSync(file) ? fs.readFileSync(file, 'utf8').split('\n').filter(Boolean) : []);
-  const found = reportCheck(text, seen);
+  const { reportCheck } = await import('./loose-ends.mjs'), { file, keys } = agentSeen();
+  const found = reportCheck(text, keys);
   if (!found) return '';
   fs.appendFileSync(file, found.keys.join('\n') + '\n');
   return found.reason;
@@ -157,6 +160,8 @@ async function researchOnce(text) {
    starts no new work, and past the grace stops the subagent; judged first, before any other rule reads the call.
    Main-session calls carry no agent_id and are never judged. TOOLKIT_GATES=off turns it off with the gates. */
 let untimed = '';
+// (said once an agent, kept where it is printed)
+const untimedSaid = () => { if (untimed) try { fs.appendFileSync(agentSeen().file, 'untimed\n'); } catch { /* said again next call */ } };
 if (mode === 'edit' && payload.agent_id && process.env.TOOLKIT_GATES !== 'off' && !process.env.TOOLKIT_EVAL_COPY && inEcosystem(payload.cwd || process.cwd())) {
   let verdict = null;
   try {
@@ -168,6 +173,7 @@ if (mode === 'edit' && payload.agent_id && process.env.TOOLKIT_GATES !== 'off' &
     // (past the wall clock only: the agent's own waits for the measuring lock push the deadline out, report f53e5239)
     if (verdict) verdict = d.deadlineVerdict({ ...call, waited: d.agentWaited(own, { session: payload.session_id || '', start: call.start, now: call.now }) });
   } catch (e) { verdict = null; untimed = `This agent's deadline could not be read, so its time is not judged: ${String(e?.message ?? e)}.`; }
+  if (untimed && agentSeen().keys.has('untimed')) untimed = '';
   if (verdict) {
     // (the denied agent records it once, by its id, so its later hand-back reads as unfinished: events.mjs, failureCheck)
     try {
@@ -189,6 +195,7 @@ if ((mode === 'edit' && ['SubagentHandback', 'SendMessage'].includes(payload.too
     else reason = e.resumeRefusal({ transcript: payload.transcript_path, sessionId: payload.session_id, to: i.to, message: i.message });
   } catch { reason = ''; /* a check that fails never blocks a hand-back */ }
   if (reason) console.log(JSON.stringify(mode === 'subagent-stop' ? { decision: 'block', reason } : { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: reason } }));
+  else if (untimed) { console.log(JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', additionalContext: untimed } })); untimedSaid(); }
   process.exit(0);
 }
 
@@ -209,6 +216,7 @@ if (mode === 'edit' && ['Read', 'Grep', 'Glob'].includes(payload.tool_name)) {
   const save = await saveAsk();
   if (save) { note = [note, save].filter(Boolean).join('\n\n'); saveSaid(); }
   if (note) console.log(JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', additionalContext: note } }));
+  untimedSaid();
   process.exit(0);
 }
 
@@ -297,6 +305,7 @@ if (mode === 'edit') {
     if (front) { for (const k of frontKeys) seen.add(k); try { fs.writeFileSync(seenFile, [...seen].join('\n')); } catch { /* said again next call */ } }
     const all = [broken, note, economy, save, front, text].filter(Boolean).join('\n\n');
     if (save) saveSaid();
+    untimedSaid();
     if (economyMark) try { fs.writeFileSync(economyMark, 'bash\n'); } catch { /* said again next call */ }
     if (all) console.log(JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', additionalContext: all } }));
     process.exit(0);
@@ -355,7 +364,6 @@ if (mode === 'edit') {
   //    §D 0, 2026-12-13): the list beside the change was read past;
   //  - for a toolkit interface file, a design fundamentals page (knowledge/ui/design/, §D 21).
   const who = payload.agent_id || 'main';
-  const own = transcriptOf(who);
   const home = unworktree(TOOLKIT);
   const toolkitUiTouched = changed
     .some((f) => unworktree(f).startsWith(home + path.sep) && areas(f, TOOLKIT, repos).some((a) => a.standard === 'design-standard.md'));
@@ -374,7 +382,7 @@ if (mode === 'edit') {
   ].filter((n) => !seen.has(`kb-refused:${who}:${n.key}`) && !seen.has(`kb-opened:${who}:${n.key}`));
   // the transcript read once for every need (opened.mjs, the one notion of opened the Rules: check shares)
   let seenCalls = null;
-  try { if (needs.length) seenCalls = calls(own, needs.map((n) => n.look)); }
+  try { if (needs.length) seenCalls = calls(transcriptOf(who), needs.map((n) => n.look)); }
   catch (e) { needs.length = 0; note = [note, `This session's transcript could not be read, so whether this change's standards and pages were opened is not judged: ${String(e?.message ?? e)}.`].filter(Boolean).join('\n'); }
   const opened = needs.filter((n) => shown(seenCalls, n.look, TOOLKIT));
   for (const n of opened) seen.add(`kb-opened:${who}:${n.key}`);
@@ -534,7 +542,7 @@ async function looseEnds() {
   let found = null, note = '';
   const seenFile = path.join(os.tmpdir(), `toolkit-loose-${payload.session_id || 'none'}`);
   try {
-    if (!payload.transcript_path || !fs.existsSync(payload.transcript_path)) return;
+    if (!hasTranscript(fs, payload.transcript_path)) return;
     const { lastTurn } = await import('./stop-items.mjs');
     const { stopCheck, sessionState, failureCheck } = await import('./loose-ends.mjs');
     const seen = new Set(fs.existsSync(seenFile) ? fs.readFileSync(seenFile, 'utf8').split('\n').filter(Boolean) : []);
@@ -646,7 +654,7 @@ async function handOver() {
   try { fs.appendFileSync(pendingFile(), fresh.lines.join('\n') + '\n'); } catch (e) { console.error(`open items not handed over: ${e.message}`); }
 }
 if (mode === 'stop') {
-  await handOver();
+  await handOver().catch((e) => console.error(`open items not handed over: ${e.message}`));
   await saveStop();
   await looseEnds();
   process.exit(0);

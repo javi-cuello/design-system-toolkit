@@ -23,7 +23,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import * as STAGES from './stages.mjs';
-import { plansDir } from './state-dir.mjs';
+import { plansDir, hasTranscript } from './state-dir.mjs';
 import { counting, countRoot, sayCount } from '../shared/count.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -462,7 +462,7 @@ foreground result, never from its report's words: a reviewer quotes failure phra
 (a front past its appetite, a long lock wait). No transcript: none. */
 export async function failureCheck(transcript, { turn = '', rounds = {}, session = '', events, repos = [], waits } = {}) {
   const out = { failures: [], lesson: false, slow: [] };
-  if (!transcript || !fs.existsSync(transcript)) return out;
+  if (!hasTranscript(fs, transcript)) return out;
   // (slowness without a failure: the same ask, from the session's fronts and lock waits, never the turn's text)
   out.slow = await slowness(session, { repos, waits });
   const { linesBackward, backgroundOutcomes, backgroundId, mayEnd, mayAgentLaunch } = await import('./stop-items.mjs');
@@ -709,7 +709,7 @@ const inside = (f, dirs) => dirs.some((d) => f === d || f.startsWith(d.endsWith(
    registered projects, their worktrees inside them). No transcript: nothing. */
 export async function sessionState(transcript, { repos = [], tmpdir = os.tmpdir(), session = path.basename(String(transcript || '')).replace(/\.jsonl$/, ''), added = true, cwd = process.cwd(), probe = liveProcesses } = {}) {
   const none = { made: [], running: [], outliving: [], unlanded: [], temps: [], added: [], bypass: [], named: [], note: '' };
-  if (!transcript || !fs.existsSync(transcript)) return none;
+  if (!hasTranscript(fs, transcript)) return none;
   const { transcriptLines, written, backgroundId, backgroundEnds, mayEnd, mayLaunch } = await import('./stop-items.mjs');
   const pending = new Map(); // tool_use id → what its result says
   const worktrees = new Map(), branches = [], stashes = [], commits = [], temps = new Set(), running = new Map(), edited = new Map(), bypass = new Set(), monitors = [], agents = new Map();

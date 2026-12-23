@@ -136,6 +136,13 @@ test('a shell write into another repo is seen when its path is quoted or it is a
   assert.deepEqual(shellWrites('cp --target-directory ../other a.md', TOOLKIT), [path.join(other, 'a.md')], '--target-directory with a space');
 });
 
+test('size: a folder of subagent logs that cannot be opened is an error, never a session with no subagents (4d206ad0)', () => {
+  const s = session([edit('tools/a.mjs')]), subs = path.join(s.file.replace(/\.jsonl$/, ''), 'subagents');
+  fs.mkdirSync(subs, { recursive: true, mode: 0o700 }); fs.chmodSync(subs, 0);
+  assert.throws(() => advance(s.id, s.file, REPOS), { code: 'EACCES' });
+  fs.rmdirSync(subs); s.clean();
+});
+
 test('size: a few small edits are small; more files, more lines, a standard or bookkeeping decide it', () => {
   const s = session([edit('tools/a.mjs'), edit('tools/b.mjs'), edit('skills/x/CHANGELOG.md', 500), edit('skills/x/tests/cases.md', 500), edit('standards/code-standard.md', 3)]);
   assert.equal(size(advance(s.id, s.file, REPOS).total).full, false);
@@ -1937,6 +1944,39 @@ test('piece clock: plans are matched by path, an earlier piece\'s outcome settle
   assert.doesNotMatch(String(planGate(s.id, s.file, REPOS, { ...agent, id: 'o-1' }, TOOLKIT)), /before this piece began/, 'with no outcome line, nothing is said of one');
   fs.writeFileSync(P, PLAN_TEXT.replace('## Goal\nx', '## Goal\nthe reader\noutcome: park — fix: a cached reader; reopens: the person rules'));
   assert.equal(planGate(s.id, s.file, REPOS, { ...agent, id: 'o-2' }, TOOLKIT), null, 'an outcome written in this piece settles it');
+  fs.rmSync(P, { force: true }); s.clean();
+});
+
+test('piece clock: an outcome written in the edit that changes the Goal counts for the new piece, one the old Goal held does not (§D 28)', () => {
+  const s = session([user('build it')]);
+  const P = planPath(s.id), key = path.resolve(P);
+  const plan = (goal) => fs.writeFileSync(P, PLAN_TEXT.replace('## Goal\nx', `## Goal\n${goal}`));
+  const last = () => fs.readFileSync(startFile(), 'utf8').trim().split('\n').map((l) => JSON.parse(l)).filter((r) => r.plan === key).pop();
+  let k = 0;
+  // an edit's own gate call sees the plan as it stood before it; then the open piece is set past its appetite
+  const see = () => planGate(s.id, s.file, REPOS, { id: `se${k++}`, name: 'Edit', input: { file_path: P, old_string: 'a', new_string: 'b' } }, TOOLKIT);
+  const late = () => { see(); fs.appendFileSync(startFile(), JSON.stringify({ ...last(), at: Date.now() - 2 * 3600 * 1000 }) + '\n'); };
+  const gate = () => planGate(s.id, s.file, REPOS, { id: `sa${k++}`, name: 'Agent', input: { description: 'Build it', prompt: 'build it', subagent_type: 'general-purpose' } }, TOOLKIT);
+  plan('Stage: S0'); see();
+  plan('Stage: S1\noutcome: land'); late();
+  assert.equal(gate(), null, 'the outcome written with the new Stage line is this piece\'s');
+  plan('Stage: S2\noutcome: land'); late();
+  assert.match(String(gate()), /^Appetite spent[^\n]*written before this piece began/, 'the same outcome left under the next Goal is the last piece\'s');
+  plan('Stage: S2'); see();
+  plan('Stage: S3'); see();
+  plan('Stage: S3\noutcome: land'); late();
+  assert.equal(gate(), null, 'an outcome taken out and written again in the same words is new');
+  plan('Stage: S3'); see();
+  plan('Stage: S3\noutcome: park — fix: a cached reader; reopens: the person rules'); see();
+  plan('Stage: S4\noutcome: park — fix: a cached reader; reopens: the person rules'); late();
+  assert.match(String(gate()), /written before this piece began/, 'one written after the piece started, seen before the Goal changed, is not the next one\'s');
+  plan('Stage: S5\noutcome: ship'); see();
+  pieceEnd(fs.readFileSync(P, 'utf8'), P);
+  plan('Stage: S6\noutcome: ship\noutcome: land'); late();
+  assert.equal(gate(), null, 'after a close, the outcome written in the next piece\'s first edit is its own');
+  pieceEnd(fs.readFileSync(P, 'utf8'), P);
+  plan('Stage: S7\noutcome: land'); late();
+  assert.match(String(gate()), /written before this piece began/, 'and one left from the closed piece is not');
   fs.rmSync(P, { force: true }); s.clean();
 });
 

@@ -22,13 +22,13 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { stateDir, planPath } from './state-dir.mjs';
+import { stateDir, planPath, hasTranscript, inFolder } from './state-dir.mjs';
 import { phaseGaps, currentStages, headText, progressGaps, lessonGaps, logProgress, appetiteMs, pieceStart, pieceEnd, openPiece, pieceOf, outcomeLines } from './stages.mjs';
 import { isToolkit, movesGaps, keepPromise, movesOwed, movesBrief, answered, unanswered, setQuestions, NOTHING, numbers, counter, SHAPE, TEST_FILE, ANSWER, principleList, principleAnswers, principleGaps, principlesBrief, judged, openStages, REPORT_HOW, NO_LIST } from './moves.mjs';
 import { unresearched } from './loose-ends.mjs';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { written, asksBackground, backgroundId, backgroundEnds, hasTranscript, transcriptBlocks } from './stop-items.mjs';
+import { written, asksBackground, backgroundId, backgroundEnds, transcriptBlocks } from './stop-items.mjs';
 import { realPath, expandHome } from '../shared/real-path.mjs';
 import { overFronts, overSaid } from '../shared/worktree.mjs';
 import { fileURLToPath } from 'node:url';
@@ -1026,9 +1026,7 @@ export function advance(session, transcript, repos, st = load(session, repos)) {
   const persist = () => save(session, st);
   readFrom(st, transcript, repos, false, persist);
   const subs = path.join(transcript.replace(/\.jsonl$/, ''), 'subagents');
-  let list = [];
-  try { list = fs.readdirSync(subs).filter((f) => f.endsWith('.jsonl')); } catch { /* none */ }
-  for (const f of list) readFrom(st, path.join(subs, f), repos, true, persist);
+  for (const f of inFolder(fs, subs).filter((n) => n.endsWith('.jsonl'))) readFrom(st, path.join(subs, f), repos, true, persist);
   restored(st, repos);
   // a review that never reported back (killed with its session) stops being waited on after a day
   st.reviewing = st.reviewing.filter((r) => Date.now() - r.at < 24 * 3600 * 1000);

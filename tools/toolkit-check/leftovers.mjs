@@ -148,7 +148,7 @@ export function sweep(repo, now = Date.now()) {
 /* What is over a day old and stays: one line each, with its owner session when known. */
 export async function leftovers(repo, now = Date.now()) {
   const { items } = inventory(repo, now);
-  const { worktreeOwner } = await import('../claude-hooks/owners.mjs');
+  const { worktreeOwner, unreadLine } = await import('../claude-hooks/owners.mjs');
   const out = [];
   for (const x of items.filter((i) => i.age > DAY && !removable(i))) {
     const why = x.kind === 'stash' ? `stash "${x.msg}"` : [x.dirty && 'uncommitted files', !x.merged && 'commits not on main', x.locked && 'locked'].filter(Boolean).join(', ');
@@ -156,7 +156,7 @@ export async function leftovers(repo, now = Date.now()) {
     const owner = x.kind === 'worktree' ? worktreeOwner(x.path) : '';
     out.push(`${days(x.age)}  ${x.kind} ${name}: ${why}${owner ? ` — ${owner}` : ''}`);
   }
-  return out;
+  return unreadLine() ? [...out, unreadLine()] : out;
 }
 
 export { toolkitChromes, reapChromes, chromeItems } from '../shared/chromes.mjs';

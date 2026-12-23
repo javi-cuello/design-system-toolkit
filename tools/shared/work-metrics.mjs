@@ -18,7 +18,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { PROJECTS } from '../claude-hooks/owners.mjs';
-import { hasTranscript, transcriptLines } from '../claude-hooks/stop-items.mjs';
+import { transcriptLines } from '../claude-hooks/stop-items.mjs';
+import { hasTranscript } from '../claude-hooks/state-dir.mjs';
 import { fileURLToPath } from 'node:url';
 
 const HERE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
@@ -78,9 +79,9 @@ export function branches(entries, since, until) {
 const inside = (cwd, repo) => { const c = String(cwd || '').toLowerCase(), r = repo.toLowerCase().replace(/\/+$/, ''); return c === r || c.startsWith(r + '/'); };
 export function tokens(repo, since, until, root = PROJECTS()) {
   const s = Date.parse(since), u = Date.parse(until), seen = new Set(), files = [];
-  const walk = (d) => { let es = []; try { es = fs.readdirSync(d, { withFileTypes: true }); } catch { return; }
-    for (const e of es) { const p = path.join(d, e.name); if (e.isDirectory()) walk(p); else if (e.name.endsWith('.jsonl')) { try { if (fs.statSync(p).mtimeMs >= s) files.push(p); } catch { /* gone */ } } } };
-  walk(root);
+  const walk = (d) => { for (const e of hasTranscript(fs, d) ? fs.readdirSync(d, { withFileTypes: true }) : []) { const p = path.join(d, e.name); if (e.isDirectory()) walk(p); else if (e.name.endsWith('.jsonl')) { try { if (fs.statSync(p).mtimeMs >= s) files.push(p); } catch (e) { if (e.code !== 'ENOENT') throw e; /* gone since it was listed */ } } } };
+  // (a folder that cannot be read leaves the sum short, as a file below does)
+  try { walk(root); } catch (e) { console.error(`tokens not recorded: ${e.path || root} could not be read (${e.message})`); return null; }
   let sum = 0, first = Infinity;
   const count = (f) => {
     for (const l of transcriptLines(fs, f)) {

@@ -24,7 +24,8 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { hasTranscript, transcriptLines } from './stop-items.mjs';
+import { transcriptLines } from './stop-items.mjs';
+import { hasTranscript } from './state-dir.mjs';
 
 const PAGE = /knowledge\/[\w./-]+?\.md/g;
 

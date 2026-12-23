@@ -1296,3 +1296,15 @@ test('what runs under a live background command of the session itself outlives n
     assert.deepEqual(await read(), [41], 'a start read in whole seconds, just before the launch, may be the agent\'s');
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
+
+test('a session log that cannot be looked at is an error to every reader at the end of a turn, never a session with nothing in it (4d206ad0)', async () => {
+  const { ownFiles, ownUncommitted } = await import('./stop-items.mjs'), { failureCheck } = await import('./loose-ends.mjs'), dir = fs.mkdtempSync(path.join(os.tmpdir(), 'loose-shut-'));
+  const shut = path.join(dir, 'shut'), log = path.join(shut, 's.jsonl');
+  try {
+    fs.mkdirSync(shut); fs.writeFileSync(log, ''); fs.chmodSync(shut, 0);
+    for (const [name, read] of Object.entries({ ownFiles, lastTurn, ownUncommitted: (f) => ownUncommitted(f, [dir]), failureCheck, sessionState })) {
+      await assert.rejects(async () => read(log), { code: 'EACCES' }, name);
+      await read(path.join(dir, 'none.jsonl')); // not there: none, as before
+    }
+  } finally { fs.chmodSync(shut, 0o700); fs.rmSync(dir, { recursive: true, force: true }); }
+});

@@ -458,7 +458,7 @@ export function sizeGaps(text, rec, today = new Date()) {
    piece's start record in toolkit-piece-start.jsonl, never the per-session first edit, so a piece taken up by a second
    session keeps its clock. A plan with an appetite writes a start record on its first gate call with none open, carrying a
    hash of its Goal (the close's own lines, outcome, course, progress and lesson, left out) and the outcome lines the Goal already
-   held; a changed Goal is a new piece with a new clock. Every piece close (gates.mjs close) writes its end. A plan is
+   held (`outcomes`), with those seen last (`saw`); a changed Goal is a new piece with a new clock. Every piece close (gates.mjs close) writes its end. A plan is
    matched by its path only: plans share titles ("# Plan"). */
 export const startFile = () => path.join(stateDir(), 'toolkit-piece-start.jsonl');
 // a minute, an hour and a day in ms: the units an appetite line is written in
@@ -478,15 +478,18 @@ const CLOSE_LINE = /^\W*(?:outcome|course|progress|lesson)\W*:/i;
 // the Goal's outcome lines, joined: an outcome counts for a piece only if these differ from what its start record saw
 export const outcomeLines = (goal) => String(goal || '').split('\n').filter((l) => /^\W*outcome\W*:/i.test(l)).map((l) => l.trim()).join('\n');
 export const goalHash = (goal) => createHash('sha1').update(String(goal || '').split('\n').filter((l) => !CLOSE_LINE.test(l)).map((l) => l.trim()).filter(Boolean).join('\n')).digest('hex');
-/* The open piece of `plan`: its start record ({ at, outcomes }), written now when none is open or its Goal changed;
+/* The open piece of `plan`: its start record ({ at, outcomes, saw }), written now when none is open or its Goal changed;
    null for a plan with no appetite, which keeps no clock. */
 export function pieceStart(text, plan, goal, budget, now = Date.now(), file = startFile()) {
   if (appetiteMs(budget) === null) return null;
-  const last = startsOf(plan, file).pop(), hash = goalHash(goal);
-  if (last && !last.end && Number.isFinite(last.at) && last.goal === hash) return last;
-  // a Goal changed mid-piece keeps the piece's promise and what it began from (moves.mjs)
-  const kept = last && !last.end ? { before: last.before, root: last.root, promised: last.promised, none: last.none, seen: last.seen } : {};
-  const rec = { plan: path.resolve(String(plan)), title: planTitle(text), goal: hash, outcomes: outcomeLines(goal), at: now, ...kept };
+  const last = startsOf(plan, file).pop(), hash = goalHash(goal), lines = outcomeLines(goal);
+  const open = last && !last.end, saw = last?.saw ?? (open ? last.outcomes ?? '' : lines);
+  const same = open && Number.isFinite(last.at) && last.goal === hash;
+  if (same && saw === lines) return last;
+  // a Goal changed mid-piece keeps the piece's promise and what it began from (moves.mjs); of its outcome lines, only
+  // those seen under the old Goal were written before the new piece: one written in the edit that changed it is its own
+  const kept = open ? { before: last.before, root: last.root, promised: last.promised, none: last.none, seen: last.seen } : {};
+  const rec = same ? { ...last, saw: lines } : { plan: path.resolve(String(plan)), title: planTitle(text), goal: hash, outcomes: lines.split('\n').filter((l) => saw.split('\n').includes(l)).join('\n'), saw: lines, at: now, ...kept };
   try { fs.appendFileSync(file, JSON.stringify(rec) + '\n'); } catch { /* read-only: the clock starts again next call */ }
   return rec;
 }
@@ -505,9 +508,9 @@ export function keepOnPiece(plan, more, file = startFile()) {
   const last = pieceOf(plan, file);
   if (last) try { fs.appendFileSync(file, JSON.stringify({ ...last, ...more }) + '\n'); } catch { /* read-only: counted again next call */ }
 }
-/* The piece closed: the next one starts its own clock. */
+/* The piece closed: the next one starts its own clock, and every outcome the plan holds now is this one's. */
 export function pieceEnd(text, plan, now = Date.now(), file = startFile()) {
   const last = startsOf(plan, file).pop();
   if (!last || last.end) return; // no clock open: nothing to end
-  try { fs.appendFileSync(file, JSON.stringify({ plan: path.resolve(String(plan)), title: planTitle(text), at: now, end: true }) + '\n'); } catch { /* read-only */ }
+  try { fs.appendFileSync(file, JSON.stringify({ plan: path.resolve(String(plan)), title: planTitle(text), at: now, end: true, saw: outcomeLines(text) }) + '\n'); } catch { /* read-only */ }
 }

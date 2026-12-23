@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { transcripts, ownersOf, lastWrites, commitOwner, worktreeOwner } from './owners.mjs';
+import { transcripts, ownersOf, unreadLine, lastWrites, commitOwner, worktreeOwner } from './owners.mjs';
 import { commitPaths } from './stop-items.mjs';
 
 // what a commit took, as the house writes it (git commit -- <paths>), from a cd, with -C, or none named
@@ -45,6 +45,12 @@ try {
   assert.match(owners[file][0], /bbbbbbbb/, 'named by its session');
   assert.match((owners[kept] || [])[0] || '', /aaaaaaaa/, 'kept.md is A\'s, written and not committed');
   assert.deepEqual(await ownersOf([kept], { root, except: A }), {}, 'the asking session is never its own blocker');
+  // (report 4d206ad0) grep's exit over one log it cannot read lost every other log's answer
+  const shut = path.join(proj, 'dddddddd-4444-4444-8444-444444444444.jsonl'); fs.writeFileSync(shut, '{}', { mode: 0 });
+  assert.match((await ownersOf([kept], { root }))[kept]?.[0] || '', /aaaaaaaa/, 'a log beside that cannot be read hides no owner');
+  fs.writeFileSync(path.join(root, '.DS_Store'), ''); transcripts(root);
+  assert.match(unreadLine(), /not judged: 1 .*dddddddd/, 'and it is named, so a missing owner is not read as none');
+  fs.rmSync(shut);
 
   const last = await lastWrites([file], { root });
   assert.equal(last[file], Date.parse('2026-12-10T11:00:00Z'), 'the last write of any session is B\'s');

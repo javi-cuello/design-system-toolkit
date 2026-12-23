@@ -16,22 +16,24 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { ownFiles } from './stop-items.mjs';
+import { hasTranscript, inFolder } from './state-dir.mjs';
 import { sessionName } from '../shared/lock.mjs';
 
 export const PROJECTS = () => process.env.TOOLKIT_TRANSCRIPTS || path.join(os.homedir(), '.claude', 'projects'); // projects-path: Claude Code's transcripts, not a toolkit project
 const DAYS = 3;
+/* What could not be looked at: a log or folder that is there and does not open. Every other still answers, and who asks
+   says the answer is short (unreadLine), never that no session has it. */
+const unread = new Set();
+const names = (dir) => { try { return inFolder(fs, dir); } catch (e) { if (e.code !== 'ENOTDIR') unread.add(dir); return []; } }; // (a stray file, .DS_Store, holds none)
+export const unreadLine = () => (unread.size ? `not judged: ${unread.size} of Claude Code's logs could not be read, so an owner may be missing above: ${[...unread].slice(0, 3).join(', ')}` : '');
 
 /* The session transcripts written in the last few days: [{ id, file }]. */
 export function transcripts(root = PROJECTS(), now = Date.now()) {
   const out = [];
-  let dirs = [];
-  try { dirs = fs.readdirSync(root); } catch { return out; }
-  for (const d of dirs) {
-    let files = [];
-    try { files = fs.readdirSync(path.join(root, d)).filter((f) => f.endsWith('.jsonl')); } catch { continue; }
-    for (const f of files) {
+  for (const d of names(root)) {
+    for (const f of names(path.join(root, d)).filter((f) => f.endsWith('.jsonl'))) {
       const file = path.join(root, d, f);
-      try { if (now - fs.statSync(file).mtimeMs < DAYS * 864e5) out.push({ id: f.replace(/\.jsonl$/, ''), file }); } catch { /* gone */ }
+      try { if (hasTranscript(fs, file) && now - fs.statSync(file).mtimeMs < DAYS * 864e5) out.push({ id: f.replace(/\.jsonl$/, ''), file }); } catch { unread.add(file); }
     }
   }
   return out;
@@ -40,12 +42,16 @@ export function transcripts(root = PROJECTS(), now = Date.now()) {
 // the transcripts naming any of these strings, by grep (fast over hundreds of MB), so only those are parsed
 function naming(list, needles) {
   if (!list.length || !needles.length) return [];
+  let hit = '';
   try {
     // case folded on macOS, whose folders are: ~/projects/toolkit is ~/Projects/toolkit
-    const hit = execFileSync('grep', ['-l', '-F', ...(process.platform === 'darwin' ? ['-i'] : []), ...needles.flatMap((n) => ['-e', n]), ...list.map((t) => t.file)], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 16 << 20 });
-    const set = new Set(hit.split('\n').filter(Boolean));
-    return list.filter((t) => set.has(t.file));
-  } catch { return []; } // grep exits 1 when nothing matches
+    hit = execFileSync('grep', ['-l', '-F', ...(process.platform === 'darwin' ? ['-i'] : []), ...needles.flatMap((n) => ['-e', n]), ...list.map((t) => t.file)], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 16 << 20 });
+  } catch (e) { // grep exits 1 when nothing matches, 2 when one file could not be read, named in its error: the others still count
+    hit = String(e.stdout || '');
+    if (e.status !== 1) { const told = String(e.stderr || ''), shut = list.filter((t) => told.includes(t.file)); (shut.length ? shut : list).forEach((t) => unread.add(t.file)); }
+  }
+  const set = new Set(hit.split('\n').filter(Boolean));
+  return list.filter((t) => set.has(t.file));
 }
 
 /* { path: [session label…] } for the absolute paths given, leaving out the session `except` (the asker). */
@@ -90,16 +96,9 @@ export function commitOwner(short, { except = '', root = PROJECTS() } = {}) {
 export function worktreeOwner(dir, root = PROJECTS()) {
   const id = (path.basename(dir).match(/^agent-([0-9a-z]+)/) || [])[1];
   if (!id) return '';
-  let dirs = [];
-  try { dirs = fs.readdirSync(root); } catch { return ''; }
-  for (const d of dirs) {
-    let sessions = [];
-    try { sessions = fs.readdirSync(path.join(root, d)); } catch { continue; } // a stray file (.DS_Store)
-    for (const s of sessions) {
-      const subs = path.join(root, d, s, 'subagents');
-      let f = [];
-      try { f = fs.readdirSync(subs); } catch { continue; }
-      if (f.some((x) => x.startsWith(`agent-${id}`) || x.startsWith(`agent-a${id}`))) return sessionName(s);
+  for (const d of names(root)) {
+    for (const s of names(path.join(root, d))) {
+      if (names(path.join(root, d, s, 'subagents')).some((x) => x.startsWith(`agent-${id}`) || x.startsWith(`agent-a${id}`))) return sessionName(s);
     }
   }
   return '';
@@ -126,7 +125,7 @@ export async function blockedBy(repo, except = process.env.CLAUDE_CODE_SESSION_I
     if (owner) out.push(`unpushed, ${owner}: ${l}`);
     else if (!naming(transcripts().filter((t) => t.id === except), [` ${l.split(' ')[0]}] `]).length) out.push(`unpushed, no session's transcript shows it (made in a terminal, with git commit -q, amended, or over three days ago): ${l}`);
   }
-  return out;
+  return unreadLine() ? [...out, unreadLine()] : out;
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return fs.realpathSync(process.argv[1]); } catch { return null; } })()) {

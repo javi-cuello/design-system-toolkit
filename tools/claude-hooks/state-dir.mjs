@@ -23,3 +23,11 @@ export const planPath = (session) => path.join(stateDir(), `toolkit-plan-${sessi
    (bin/get follows the require). TOOLKIT_SHARED_REPO and TOOLKIT_PLANS_DIR move them (the tests'). */
 export const sharedRepo = () => process.env.TOOLKIT_SHARED_REPO || path.join(createRequire(import.meta.url)('../snapshot/projects.cjs').root(), 'toolkit-state');
 export const plansDir = () => process.env.TOOLKIT_PLANS_DIR || path.join(sharedRepo(), 'plans');
+/* Whether there is a transcript to read. Only a file that is not there is none: one that cannot be looked at throws, as
+   one that cannot be read does. */
+export function hasTranscript(fs, file) {
+  if (!file) return false;
+  try { fs.statSync(file); return true; } catch (e) { if (e.code === 'ENOENT' || e.code === 'ENOTDIR') return false; throw e; }
+}
+/* The names in a folder of transcripts: none only where it is not there, as above. */
+export const inFolder = (fs, dir) => (hasTranscript(fs, dir) ? fs.readdirSync(dir) : []);

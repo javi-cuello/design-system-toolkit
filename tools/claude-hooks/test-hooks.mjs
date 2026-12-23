@@ -772,9 +772,9 @@ test('a slow front\'s crossing is kept when the reply already holds a lesson, an
 });
 
 /* The agent deadline (deadline.mjs, toolkit-standard §D 28): a subagent past its plan's `agent:` minutes starts no new work. */
-const deadlineCase = (minutesAgo, { plan, agent = true, tool = 'Bash', input = { command: 'npm test' }, gates = '', rows, id = 'a1', waits, unreadable } = {}) => {
+const deadlineCase = (minutesAgo, { plan, agent = true, tool = 'Bash', input = { command: 'npm test' }, gates = '', rows, id = 'a1', waits, unreadable, session } = {}) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'test-hooks-deadline-'));
-  const session_id = `test-${process.pid}-${Date.now()}-deadline-${Math.random().toString(36).slice(2)}`;
+  const session_id = session || `test-${process.pid}-${Date.now()}-deadline-${Math.random().toString(36).slice(2)}`;
   const agent_transcript_path = path.join(dir, 'agent-a1.jsonl');
   const ago = (m) => new Date(Date.now() - m * 60_000).toISOString();
   fs.writeFileSync(agent_transcript_path, (rows ? rows(ago) : [{ type: 'user', timestamp: ago(minutesAgo) }]).map((r) => JSON.stringify(r) + '\n').join(''));
@@ -803,6 +803,12 @@ test('deadline: a subagent whose own transcript cannot be read is told its time 
     assert.equal(deny, '');
     assert.match(out.hookSpecificOutput.additionalContext, /deadline could not be read, so its time is not judged: EISDIR/);
   }
+});
+
+test('deadline: time that is not judged is said once an agent, on its messages and its hand-back too (4d206ad0)', () => {
+  const session = `test-${process.pid}-${Date.now()}-untimed`, said = (o) => /time is not judged/.test(o.out.hookSpecificOutput?.additionalContext || '');
+  const call = (id, tool) => said(deadlineCase(16, { session, id, tool, input: { message: 'x' }, unreadable: true }));
+  assert.deepEqual([call('u1', 'SendMessage'), call('u1', 'Read'), call('u1', 'SubagentHandback'), call('u2', 'SubagentHandback')], [true, false, false, true]);
 });
 
 test('deadline: Read, git commit, status, diff, log and the hand-back still go through past it', () => {

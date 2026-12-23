@@ -73,6 +73,11 @@ test('fresh tokens: each message once, only in the window, only sessions working
   const said = t.mock.method(console, 'error', String);
   assert.equal(tokens('/R/toolkit', '2026-12-01T00:00:00Z', '2026-12-02T00:00:00Z', root), null);
   assert.match(said.mock.calls[0].arguments[0], /locked\.jsonl could not be read \(EACCES/);
+  // (report 4d206ad0) so does a folder that cannot be opened
+  fs.rmSync(path.join(root, 'p', 'locked.jsonl')); fs.mkdirSync(path.join(root, 'shut'), { mode: 0 });
+  assert.equal(tokens('/R/toolkit', '2026-12-01T00:00:00Z', '2026-12-02T00:00:00Z', root), null);
+  assert.match(said.mock.calls[1].arguments[0], /shut could not be read \(EACCES/);
+  fs.rmdirSync(path.join(root, 'shut'));
   fs.rmSync(root, { recursive: true, force: true });
 });
 

@@ -19,7 +19,8 @@
  */
 import fs from 'node:fs';
 import { callPrint, lockWaits } from '../shared/lock.mjs';
-import { hasTranscript, transcriptLines } from './stop-items.mjs';
+import { transcriptLines } from './stop-items.mjs';
+import { hasTranscript } from './state-dir.mjs';
 
 // the person's ruling of 2026-12-19: "15min per agent so push them"; a plan's `agent:` line overrides it
 export const DEFAULT_MIN = 15;
