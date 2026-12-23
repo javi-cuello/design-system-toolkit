@@ -1,0 +1,300 @@
+{
+ "S3": {
+  "opened": "2026-12-23",
+  "definition": 73,
+  "namedGaps": [
+   "text-width-rounded"
+  ],
+  "criteria": [
+   {
+    "id": "share-known",
+    "says": "each library reads the same on both passes",
+    "over": "the known set of the five libraries",
+    "read": "node tools/shared/status.mjs --meets S2",
+    "start": null,
+    "target": {
+     "atLeast": 95
+    },
+    "step": "S3 step 6"
+   },
+   {
+    "id": "share-held-out",
+    "says": "the same for components kept out of tuning, by count",
+    "over": "the held-out set of the five libraries",
+    "read": "node tools/shared/status.mjs --meets S2",
+    "start": null,
+    "target": {
+     "atLeast": 95
+    },
+    "step": "S3 step 6"
+   },
+   {
+    "id": "unanswered-states",
+    "says": "no state value is left silently open",
+    "over": "every stored contract of the five libraries",
+    "read": "node tools/shared/phases.mjs --unanswered",
+    "start": {
+     "atlassian": 270,
+     "carbon": 533,
+     "material3": 358,
+     "p-e8ec34ce": 79,
+     "p-e812d57e": 52
+    },
+    "target": {
+     "bad": 0
+    },
+    "limits": {
+     "atlassian": 270,
+     "carbon": 533,
+     "material3": 358,
+     "p-e8ec34ce": 79,
+     "p-e812d57e": 52
+    }
+   },
+   {
+    "id": "axe",
+    "says": "accessibility rules pass in every drawn state",
+    "over": "every component of the five libraries in every drawn state, every one read (--states above the library's own count); the bar itself (0 faults) is S4's",
+    "read": "node tools/component-contract/ships.mjs --root <library> --count axe",
+    "start": null,
+    "target": {
+     "worse": 0
+    },
+    "step": "S3 step 2 reads its start"
+   },
+   {
+    "id": "content",
+    "says": "the HTML is valid",
+    "over": "every component of the five libraries, every one read; the bar itself (0 faults) is S4's",
+    "read": "node tools/component-contract/ships.mjs --root <library> --count content",
+    "start": null,
+    "target": {
+     "worse": 0
+    },
+    "step": "S3 step 2 reads its start"
+   },
+   {
+    "id": "types",
+    "says": "the types pass in strict TypeScript",
+    "over": "every component of the five libraries, every one read; the bar itself (0 faults) is S4's",
+    "read": "node tools/component-contract/ships.mjs --root <library> --count types",
+    "start": null,
+    "target": {
+     "worse": 0
+    },
+    "step": "S3 step 2 reads its start"
+   },
+   {
+    "id": "lint",
+    "says": "the style rules, safe icons and reduced motion hold",
+    "over": "every component of the five libraries, every one read; the bar itself (0 faults) is S4's",
+    "read": "node tools/component-contract/ships.mjs --root <library> --count lint",
+    "start": null,
+    "target": {
+     "worse": 0
+    },
+    "step": "S3 step 2 reads its start"
+   },
+   {
+    "id": "contrast",
+    "says": "contrast holds in every theme",
+    "over": "every component of the five libraries, every one read; the bar itself (0 faults) is S4's",
+    "read": "node tools/component-contract/ships.mjs --root <library> --count contrast",
+    "start": null,
+    "target": {
+     "worse": 0
+    },
+    "step": "S3 step 2 reads its start"
+   },
+   {
+    "id": "sideways",
+    "says": "nothing scrolls sideways at 320 px",
+    "over": "every component of the five libraries, every one read; the bar itself (0 faults) is S4's",
+    "read": "node tools/component-contract/ships.mjs --root <library> --count sideways",
+    "start": null,
+    "target": {
+     "worse": 0
+    },
+    "step": "S3 step 2 reads its start"
+   },
+   {
+    "id": "mirrored",
+    "says": "right to left mirrors",
+    "over": "every component of the five libraries, every one read; the bar itself (0 faults) is S4's",
+    "read": "node tools/component-contract/ships.mjs --root <library> --count mirrored",
+    "start": null,
+    "target": {
+     "worse": 0
+    },
+    "step": "S3 step 2 reads its start"
+   },
+   {
+    "id": "bytes",
+    "says": "each component stays within its size budget",
+    "over": "every component of the five libraries",
+    "read": null,
+    "start": null,
+    "target": {
+     "worse": 0
+    },
+    "step": "S3 step 2: the person rules the budget, then its count is built"
+   },
+   {
+    "id": "ratchet",
+    "says": "a land refuses a component made worse on any of these",
+    "over": "every gate above",
+    "read": null,
+    "start": null,
+    "target": {
+     "worse": 0
+    },
+    "step": "S3 step 2: the land check holds each count against its logged start, seen refusing first"
+   },
+   {
+    "id": "baseline-shown",
+    "says": "each count's start is logged per land and shown in bin/status",
+    "over": "the counts above",
+    "read": null,
+    "start": null,
+    "target": {
+     "bad": 0
+    },
+    "step": "S3 step 2 logs it in land-history.jsonl"
+   }
+  ]
+ },
+ "S4": {
+  "criteria": [
+   {
+    "id": "stated",
+    "says": "each contract states its element, role, states, keys and focus, or is queued with a report",
+    "over": "every component of the five libraries",
+    "read": null,
+    "start": null,
+    "target": {
+     "atLeast": 100
+    },
+    "step": "S4 opens by building --meets S4"
+   },
+   {
+    "id": "second-trip",
+    "says": "a second trip changes nothing",
+    "over": "every component of the five libraries",
+    "read": null,
+    "start": null,
+    "target": {
+     "bad": 0
+    },
+    "step": "S4 opens by building --meets S4"
+   },
+   {
+    "id": "hand-filled",
+    "says": "no generated file is filled by hand",
+    "over": "every component of the five libraries",
+    "read": null,
+    "start": null,
+    "target": {
+     "bad": 0
+    },
+    "step": "S4 opens by building --meets S4"
+   },
+   {
+    "id": "unruled-overrides",
+    "says": "no best practice replaces the source without a ruling",
+    "over": "every component of the five libraries",
+    "read": null,
+    "start": null,
+    "target": {
+     "bad": 0
+    },
+    "step": "S4 opens by building --meets S4"
+   },
+   {
+    "id": "states-announced",
+    "says": "a state the caller sets is said in the HTML",
+    "over": "every component of the five libraries",
+    "read": null,
+    "start": 390,
+    "target": {
+     "bad": 0
+    },
+    "step": "S4 opens by building --meets S4"
+   },
+   {
+    "id": "clashes",
+    "says": "every clash of its stage in clashes.json is settled",
+    "over": "every component of the five libraries",
+    "read": null,
+    "start": null,
+    "target": {
+     "bad": 0
+    },
+    "step": "S4 opens by building --meets S4"
+   },
+   {
+    "id": "kind-pages",
+    "says": "each kind has a knowledge page, compared with its sources",
+    "over": "every component of the five libraries",
+    "read": null,
+    "start": null,
+    "target": {
+     "atLeast": 100
+    },
+    "step": "S4 opens by building --meets S4"
+   },
+   {
+    "id": "keyboard",
+    "says": "each pattern's keyboard and focus run passes (WCAG 2.4.7, 2.4.11)",
+    "over": "every component of the five libraries",
+    "read": null,
+    "start": null,
+    "target": {
+     "bad": 0
+    },
+    "step": "S4 opens by building --meets S4"
+   },
+   {
+    "id": "golden-trees",
+    "says": "each pattern's accessibility tree is the accepted one",
+    "over": "every component of the five libraries",
+    "read": null,
+    "start": null,
+    "target": {
+     "bad": 0
+    },
+    "step": "S4 opens by building --meets S4"
+   },
+   {
+    "id": "s3-bars",
+    "says": "every S3 count is at 0 faults of our own, and a land refuses one below",
+    "over": "every component of the five libraries",
+    "read": null,
+    "start": null,
+    "target": {
+     "bad": 0
+    },
+    "step": "S4 opens by building --meets S4"
+   }
+  ]
+ },
+ "S7": {
+  "opened": "2026-12-23",
+  "definition": 73,
+  "namedGaps": [
+   "text-width-rounded"
+  ],
+  "criteria": [
+   {
+    "id": "refusals",
+    "says": "a draw goes only to the scratch file, nothing unchanged is redrawn, keys are kept at publish",
+    "over": "a test per refusal and per key",
+    "read": "node tools/component-contract/test-draw-target.mjs && node tools/component-contract/test-figma-facts.mjs",
+    "start": null,
+    "target": {
+     "bad": 0
+    },
+    "step": "read on main after the land"
+   }
+  ]
+ }
+}

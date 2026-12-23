@@ -650,6 +650,15 @@ s_stale_accepted() {
     if [ -z "$OUT" ]; then ok; else echo "warn $(took)"; printf '%s\n' "$OUT" | sed 's/^/  /'; fi
 }
 
+# A phase's target is fixed before its work starts: its record against main's, and no library with more unanswered
+# states than its limit (tools/shared/phases.mjs; the person, 2026-12-23).
+s_phase_record() {
+    NO_RECORD=1  # (it compares with origin/main and reads the libraries, not its tree alone)
+    step "each open phase keeps its target"
+    OUT=$(node tools/shared/phases.mjs --check 2>&1); RC=$?
+    if [ "$RC" -eq 0 ]; then ok; elif [ "$RC" -eq 77 ]; then skip "$OUT"; else bad "$OUT"; fi
+}
+
 # Every test a skill or tool ships, by discovery: a new suite is covered by
 # existing here, not by being added to a list somebody forgets.
 #
@@ -976,6 +985,7 @@ tools/shared/test-train.mjs                                      -
 tools/shared/test-trial.mjs                                      -
 tools/shared/test-web-names.mjs                                   -
 tools/shared/test-worktree.mjs                                   -
+tools/shared/test-phases.mjs                                     -
 tools/shared/test-status.mjs                                     -
 tools/shared/test-work-metrics.mjs                               -
 tools/skill-evals/test-eval.mjs                                  -
@@ -1173,6 +1183,8 @@ EOF
     l chrome,home:toolkit,lockdir s_reading_gate "$proot"
     # reads the projects, no browser; its refusals come from eval.mjs --refusals, written to the temp folder (lockdir: it imports the gate, which names the lock)
     l home:toolkit,lockdir s_stale_accepted "$proot"
+    # reads the registered roots' contracts and origin/main's record; writes nothing
+    l home:toolkit s_phase_record "$proot"
     fi
     while IFS="$TAB" read -r label home; do
         # no project: the list is empty, and the here-document still gives one empty line

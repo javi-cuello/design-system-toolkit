@@ -755,12 +755,14 @@ export function judgeHeld(name, falls, baseHeld = {}, nowHeld = {}, causes = new
    excuses. One already under it at the base is said with its number and is not this change's. A change of what a reading
    counts (`definition`) leaves the held-out set no base to hold it against, which is said; the known components are held
    all the same, and with no base at all: they are what the earlier stages covered, whatever counts them now (the person,
-   2026-12-23). A leg no stage has a bar for, a line cut short, with stale readings or not measured says nothing here (its
-   falls and gaps are judged elsewhere). `now` and each of `bases` are round lines (eval.mjs roundLines); of two bases the
+   2026-12-23). A known line cut short or with stale readings has no share, and a share not known is refused (2026-12-23: one
+   library could have landed unread). A leg no stage has a bar for, and a held-out line so, say nothing here (their falls and
+   gaps are judged elsewhere). `now` and each of `bases` are round lines (eval.mjs roundLines); of two bases the
    lower is main's. The known share is said met or not; counted, never named. { failed, lines }. Pure. */
 export function shareBar(name, set, leg, now, bases) {
   const id = Object.keys(MEASURES).find((k) => MEASURES[k].target && MEASURES[k].legs.includes(leg)), known = set === 'known';
   const shareOf = (l) => (id && l && !l.cut && !(l.stale > 0) ? legShare(id, l) : null), s = shareOf(now);
+  if (!s && known && id && (now?.cut || now?.stale > 0)) return { failed: true, lines: [`${name}: known ${leg}: ${now.cut ? 'cut short' : `${now.stale} reading(s) stale`}, so its share is not known: refused, read it whole`] };
   if (!s || (s.pass && !known)) return { failed: false, lines: [] };
   const was = bases.filter((b) => b && (known || b.definition === now.definition)).map(shareOf).filter(Boolean).sort((a, b) => a.n * b.of - b.n * a.of)[0];
   const share = `${name}: ${set} ${leg}: ${s.n} of ${s.of} (${s.pct}%)`, at = was ? `${was.n} of ${was.of} at the base` : 'no share at the base to hold it against';

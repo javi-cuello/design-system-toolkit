@@ -37,7 +37,7 @@ node tools/component-contract/to-figma.mjs <contract> --verify --project <label>
 node tools/component-contract/to-figma.mjs <contract>… --lookup <keys file> --project <label> --into <scratch fileKey>
 # (a library not drawn into is looked up over REST, read-only, no plugin run in it: rest-lookup.mjs)
 node tools/component-contract/to-figma.mjs <contract> --patch <set id> --base <contract> --project <label> --into <scratch fileKey>   # the library itself only from the contract editor, once the person confirms the update
-node tools/component-contract/to-figma-tokens.mjs <tokens.json> --compare|--run --project <label> --into <scratch fileKey>   # a token file as variables: --compare says what a run would add and what the file holds otherwise, --run says it, then writes
+node tools/component-contract/to-figma-tokens.mjs <tokens.json> --compare|--run --project <label> --into <scratch fileKey>   # a token file as variables; --compare only says
 node tools/component-contract/looks.mjs --project <label> [components…] --out <dir>
 # --verify reads the drawn set over REST where it can (rest-read.mjs, the snapshot walk in rest-walk.mjs), proved by:
 node tools/component-contract/compare-rest-walk.mjs --projects <label,…> [--only <folder,…>]
@@ -113,7 +113,7 @@ It reads a project's stored specs and, for the code commands, its rendered code,
 | `layers.mjs` | draws one combination from the contract's layers |
 | `write.cjs` | writes every contract in a folder |
 | `rules.mjs` | the translation table between Figma, the contract and CSS |
-| `rules-paint.mjs` | its paints, both ways |
+| `rules-paint.mjs` | paints |
 | `css.mjs` | turns a contract part into CSS declarations |
 | `to-code.mjs` | writes each component's stylesheet |
 | `to-markup.mjs` | writes each component's markup, mapping and stories |
@@ -137,15 +137,17 @@ It reads a project's stored specs and, for the code commands, its rendered code,
 | `integrate-read.mjs` | refuses a branch that raises a component's count |
 | `oracle-figma.mjs` | holds the stored spec and the contract to Figma's REST API, field by field |
 | `oracle-figma-fixtures.mjs` | its suites' shared layers |
-| `part-chains.mjs` | where each contract part sits in the toolkit's markup |
+| `part-chains.mjs` | where each part sits in the markup |
 | `oracle-dom.mjs` | holds the rendered code to the contract with a reader of its own |
 | `official.mjs` | decides which contract is the official one |
 | `contract-rows.mjs` | a component's properties table, from its contract |
-| `analyze.mjs` | finds where a library contradicts itself |
+| `analyze.mjs` | a library's own contradictions |
+| `clashes.json` | Figma-code clashes |
+| `phases.json` | targets |
 | `capabilities.json` | Figma and CSS sides, for `feature-fields.mjs` |
 | `figma-facts.json`, `browser-facts.json`, `probes/` | the Figma and browser facts the translation rests on |
 | `coverage.mjs` | counts what the tests cover |
-| `contract-fields.mjs` | remakes `contract-fields.json`, opening Chrome |
+| `contract-fields.mjs` | remakes `contract-fields.json` in Chrome |
 | `probe-dash.mjs` | measures Chrome's dashes |
 
 See [modules](REFERENCE.md#modules) and [data files](REFERENCE.md#data-files).
@@ -188,7 +190,7 @@ html-rendering.mjs  what the browser gives each HTML element, taken back by the 
 
 ## How it fits
 
-- **The drawing is faithful to the code.** `to-figma.mjs` draws every prop the code exposes and every part it renders. That includes a pointless-looking prop and a wrapper's part. Differences from the library belong to the comparison and audit. Exclude nothing without asking.
+- **The drawing is faithful to the code.** `to-figma.mjs` draws every prop the code exposes and every part it renders. Even a pointless-looking prop. Differences from the library belong to the comparison and audit. Ask before excluding anything.
 - [REFERENCE.md](REFERENCE.md) holds the detail: every module, [the contract's shape](REFERENCE.md#the-shape-contract-1) and how it is checked.
 - [snapshot](../snapshot/README.md) stores the specs this folder reads.
 - [parity](../parity/README.md) holds code to the spec, which stays the source of truth.
@@ -201,7 +203,7 @@ The round trip judges the machinery; components are only references. Every findi
 
 - One measure command, from a pinned worktree: `measure.mjs --root <dir> --projects <label,…>`. Re-read only what moved (`eval --projects`).
 - Each multi-library run appends one line per leg to `round-trip/rounds.jsonl` (`--round`). Accepting refuses stale readings unless `--accept-stale`.
-- Every land redraws the Figma leg offline and re-reads the self legs; a `Reading:` trailer excuses its component, `Reading-cause:` a held-out one; no trailer excuses a library's share taken under 95%. After a land touching drawing, redraw every library live (`--draw`): a flipped component blocks the next land.
+- Every land redraws the Figma leg offline and re-reads the self legs; a `Reading:` trailer excuses its component, `Reading-cause:` a held-out one. None excuses a share under 95%. After a land touching drawing, redraw every library live (`--draw`): a flipped component blocks the next land.
 - A push judges a reading by the project's own inputs only, never by the toolkit moving since (`--pinned`).
 - [Fixing from a reading](REFERENCE.md#fixing-from-a-reading): how many at once, and what a fixer is told.
 - Look at the drawn pages before reporting a number: a visible difference with no row is a gap in the measure, fixed first.

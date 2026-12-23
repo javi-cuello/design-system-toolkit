@@ -52,13 +52,14 @@ node tools/shared/kb-facts.mjs --spec                              # check each 
 | `check-cache.mjs` | `bin/check`'s lock and green-run cache |
 | `gate-base.mjs` | whether a branch began before a gate landed, so the gate warns on it |
 | `facts.mjs` | files resting on Figma or the browser |
-| `count.mjs` | a check's items, and which are bad |
+| `count.mjs` | a check's items |
 | `scratch-repo.mjs` | a test's git repo |
 | `lock.mjs` | the one measuring lock, and a lock per key (a draw's Figma file) |
 | `fs-events.mjs` | which file-watch events say nothing new (macOS's late and self events) |
 | `worktree.mjs` | worktrees, and their commits main lacks |
 | `land.mjs` | `bin/land`, the one way work reaches main |
 | `train.mjs` | `bin/train`, reviewed branches handed to bin/land |
+| `phases.mjs` | phase targets |
 | `status.mjs` | `bin/status`: a staged plan's status tables and stage exits. Table 0 ranks stages, blockers and unblocks; table 3, count moves. `--due` lists reports a session owes. `--machines` lists stray `wip/*` branches |
 | `work-metrics.mjs` | whether the work method (toolkit-standard §D 28) helps, per land and branch |
 | `land-gap.mjs` | `GAP`: how far apart two commits on main may sit and still be one land. It has no imports, for folders a skill takes whole |
