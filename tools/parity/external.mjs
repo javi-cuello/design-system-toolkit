@@ -1337,6 +1337,11 @@ export async function authoredValue(tab, selector, property, cache = null) {
   const levels = await matchedLevels(tab, selector, cache);
   return levels ? throughInherit(levels, property, undefined, { rtl: rtlOf(levels) }).value : null;
 }
+/* What the element's own rules write for `property`, never what it inherits (a custom property does). */
+export async function authoredOwn(tab, selector, property, cache = null) {
+  const levels = await matchedLevels(tab, selector, cache);
+  return levels ? winning(levels[0] || [], property, { raw: true }) ?? null : null;
+}
 export const wholeVars = (raw) => (raw ? splitTop(raw).map((p) => /^\s*var\(\s*(--[\w-]+)\s*\)\s*$/.exec(p)).filter(Boolean).map((m) => m[1]) : []);
 
 /* varChain, with nothing opened: `levels` are the styles of the element and

@@ -607,11 +607,11 @@ export function filterRead(css) {
   return { shadows, blur: blurs.length === 1 && Number.isFinite(blurs[0]) ? twice(blurs[0]) : null, rest: rest.length ? rest.join(' ') : null, unread };
 }
 /* The blend a stated isolation says: isolate makes the element a group its children blend within (Compositing 1,
-   https://www.w3.org/TR/compositing-1/#isolation), which is Figma's NORMAL. The toolkit's own sheet (`self`) writes it to
-   keep a stacking order too, and beside `mix-blend-mode: normal` where it is the blend (css.mjs), so there it is read only
-   with that (`authored`). Null where nothing says it. Tested by test-from-code.mjs. */
-export function isolatedBlend(isolation, authored, self) {
-  return isolation === 'isolate' && (!self || authored === 'normal') ? 'normal' : null;
+   https://www.w3.org/TR/compositing-1/#isolation), which is Figma's NORMAL. A sheet to-code wrote isolates to
+   keep a stacking order too and marks it so (`stacks`, rules.mjs FIGMA_STACKS), and writes `mix-blend-mode: normal` beside
+   one that is the blend (css.mjs), so a marked one is read only with that (`authored`). Null where nothing says it. Tested by test-from-code.mjs. */
+export function isolatedBlend(isolation, authored, stacks) {
+  return isolation === 'isolate' && (!stacks || authored === 'normal') ? 'normal' : null;
 }
 /* A text's parts, each { start, end, color, fields } (its type's own fields), as the contract holds them: `colorRanges`
    where they differ in colour alone, else `styledTextSegments`, with a colour only where the colours differ; equal

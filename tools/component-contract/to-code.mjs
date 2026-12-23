@@ -40,7 +40,7 @@ import { createRequire } from 'node:module';
 import { officials, homeIn } from './official.mjs';
 import { expand, drawLayers, stacked, variantDefaults, kebab, camel, placedOf as heldBy, contractLibrary, openForeign, foreignOpened, swapsOf, placedGlyphIn, defaultGlyphIn } from './layers.mjs';
 import { declarations, holds, rem, NOTE, MADE, borderBox, fractional, outlineOf, strokeWidths, strokeChannel, isColumn, isRow, isReversed, leavesFlow } from './css.mjs';
-import { blendToCss, CENTRE_SHIFT, INLINE_SIGNS, vectorAsSvg, belowZero, splitsParagraphs, heldOpacity, heldGlyph, bareGlyph, glyphOnly, rawColour, siblingOrder, liftsAlone, clipsOverflow, spillingParts, CLEARED, UNCLIPPED, hookName, sameDecl, maskCuts } from './rules.mjs';
+import { FIGMA_STACKS, blendToCss, CENTRE_SHIFT, INLINE_SIGNS, vectorAsSvg, belowZero, splitsParagraphs, heldOpacity, heldGlyph, bareGlyph, glyphOnly, rawColour, siblingOrder, liftsAlone, clipsOverflow, spillingParts, CLEARED, UNCLIPPED, hookName, sameDecl, maskCuts } from './rules.mjs';
 const { atProps, propsAt, asPlaced, placedMatch, placedAs, ownGlyphOf, OWN, RUN_OWN } = createRequire(import.meta.url)('./derive.cjs');
 const { folderOf } = createRequire(import.meta.url)('../snapshot/store.cjs');
 import { cssName, tokenProperty } from '../tokens/names.mjs';
@@ -74,7 +74,7 @@ export const disabledKey = (c, t = HOUSE) => {
   return (want && Object.keys((c && c.props) || {}).find((k) => k.toLowerCase() === want && c.props[k].type === 'boolean')) || null;
 };
 // what a component placing another says of it: its place and size, nothing of its look
-const PLACED = /^(flex|align-self|justify-self|grid-row|grid-column|order|(min-|max-)?(inline|block)-size|position(-anchor)?|inset.*|aspect-ratio|translate|rotate|scale|opacity|z-index|margin.*)$/;
+const PLACED = /^(flex|align-self|justify-self|grid-row|grid-column|order|(min-|max-)?(inline|block)-size|position(-anchor)?|inset.*|aspect-ratio|translate|rotate|scale|opacity|z-index|margin.*|--figma-scale)$/;
 // the fields css.mjs names a gap at that PLACED's insets are written from
 const PLACE_FIELD = new Set(['constraints', 'absolute', 'absolute.x', 'absolute.y', 'absolute.end', 'absolute.bottom', 'width', 'height', 'cell.row', 'cell.column']);
 // (the field a gap is on: `layout.grid.rowSizes` is the layout's)
@@ -2476,7 +2476,7 @@ export function drawn(c, when, mains = NO_MAINS, t = HOUSE, known = {}) {
     // (its place, as the design ranks it: by order, a tie kept in the order the layers are listed, as the compare ranks
     // them (to-figma ranked), so two a variant numbers alike paint as listed, never by the markup's order)
     if (restack) kept.push(['z-index', String(paintRankIn(a, id))]);
-    if (restacked(c, t, mains).has(id)) kept.push(['isolation', 'isolate']);
+    if (restacked(c, t, mains).has(id)) kept.push(['isolation', 'isolate'], [FIGMA_STACKS, 'true']);
     // (a box restacked says which child paints on top by its children's z-index: its firstOnTop written so)
     if (restacked(c, t, mains).has(id) && unread.includes('layout.firstOnTop')) unread.splice(unread.indexOf('layout.firstOnTop'), 1);
     // (a placed component's own fields are its own sheet's to say; where it is placed is this one's (PLACED), and what is overridden on it)

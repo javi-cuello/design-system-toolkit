@@ -40,7 +40,7 @@ export async function main() {
   req('../shared/trial.cjs').refuseLabelWrite(label);
   // a run by hand, or a loop of them, holds the measuring lock; one eval.mjs started already holds it (tools/shared/lock.mjs)
   await (await import('../shared/lock.mjs')).hold(`from-code.mjs ${process.argv.slice(2).join(' ')}`);
-  const { judge, whyUnread, elementIn, authoredWidth, authoredVars, authoredLayerVars, authoredStrokeVars, layerVars, authoredValue, authoredSideVars, authoredSide, authoredRule, authoredSelector, authoredCurrentColor, authoredPaintKeyword, compareProps, invisibleBorder, cssShadows, shadowKey, fetchLevels, prefetchLevels } = await import('../parity/external.mjs');
+  const { judge, whyUnread, elementIn, authoredWidth, authoredVars, authoredLayerVars, authoredStrokeVars, layerVars, authoredValue, authoredOwn, authoredSideVars, authoredSide, authoredRule, authoredSelector, authoredCurrentColor, authoredPaintKeyword, compareProps, invisibleBorder, cssShadows, shadowKey, fetchLevels, prefetchLevels } = await import('../parity/external.mjs');
   const { call } = await import('../shared/cdp.mjs');
   let L;
   // (a refusal is a finding about this component, exit 3: its story not found by name, an exception with no why;
@@ -608,7 +608,7 @@ export async function main() {
       // (each part read, by id: where a text sits, for placedEcho)
       const partsRead = Object.fromEntries(raw.map((e) => [e.id, e]));
       await readPaint({
-        self, name, authoredWidth, authoredVars, layerVars, authoredValue, authoredSide, authoredSelector,
+        self, name, authoredWidth, authoredVars, layerVars, authoredValue, authoredOwn, authoredSide, authoredSelector,
         authoredCurrentColor, authoredPaintKeyword, cssShadows, shadowKey, call, official, settings, figmaContract,
         table, props, joinedProps, mainOf, C, L, notes, ties, A, declared, layered, ownIcon, boxKept, boxGone,
         inherited, args, focused, drawnHere, raw, styles, styledAt, layoutAt, ruledAt, flowAt, viaVar, boxMark, svgWrap, mark,

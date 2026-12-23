@@ -30,6 +30,11 @@ import { CSS_WIDE, cssWide } from '../shared/web-names.mjs';
 const TAKEN_BACK = cssWide(['auto'], ['inherit']);
 const NO_SIZE = cssWide(['auto', 'fit-content', 'max-content', 'min-content'], ['inherit']);
 
+/* What a sheet to-code writes says that CSS draws nothing of, for from-code to read back: an instance's scale as the design
+   holds it (its size is drawn scaled already), and that a box's isolation is the sheet's own stacking (to-code restacked),
+   no blend of the design's. Custom properties, as figmaNameProperty's is; one inherits (css-variables-1 §2), so each is
+   read off the element's own rules alone (external.mjs authoredOwn). */
+export const FIGMA_SCALE = '--figma-scale', FIGMA_STACKS = '--figma-stacks';
 /* Cleared: an instance that clears its component's colour style, stroke, fill or shadow (fillStyle, border, background, shadow) says
    `none` (derive's cleared), as does a layer inside an opened instance that draws no fill where its component's layer
    has one; one row for every side. Figma: the instance's style detached, its strokes or fills none (to-figma). CSS: a

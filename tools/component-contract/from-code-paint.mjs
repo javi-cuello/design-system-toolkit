@@ -4,7 +4,7 @@ import { createRequire } from 'node:module';
 import { shadowOrder, splitTop, parseColour } from '../parity/values.mjs';
 import { swapsOf } from './layers.mjs';
 import { swapKeysOf } from './to-markup.mjs';
-import { shareOf, autoResizeOf, UNCLIPPED, angularRingRead, fillsFromCss, pathsOfBox, maskOfBox, blendFromCss, unroundPaths, namedStyles, lengthPx, CLEARED, noPaintEither, oneParagraph, PARAGRAPH_SPACING, sameAsRead } from './rules.mjs';
+import { shareOf, autoResizeOf, UNCLIPPED, angularRingRead, fillsFromCss, pathsOfBox, maskOfBox, blendFromCss, unroundPaths, namedStyles, lengthPx, CLEARED, noPaintEither, oneParagraph, PARAGRAPH_SPACING, sameAsRead, FIGMA_SCALE, FIGMA_STACKS } from './rules.mjs';
 import { textStyleFields } from '../tokens/build-tokens.mjs';
 import { cssName } from '../tokens/names.mjs';
 import { atProps, glyphKeywordByDesign, keywordFill, iconColour, setsColour, markInherits, insidePlaced, ringRadius, variantDefaults, expand } from './from-code-boxes.mjs';
@@ -18,7 +18,7 @@ const req = createRequire(import.meta.url);
 /* Each walked part's values as the anatomy's fields, a token where the code names one (main's read): fills `anatomy`,
    `drawn`, `ring` and `heldAt`. */
 export async function readPaint({
-  self, name, authoredWidth, authoredVars, layerVars, authoredValue, authoredSide, authoredSelector,
+  self, name, authoredWidth, authoredVars, layerVars, authoredValue, authoredOwn, authoredSide, authoredSelector,
   authoredCurrentColor, authoredPaintKeyword, cssShadows, shadowKey, call, official, settings, figmaContract,
   table, props, joinedProps, mainOf, C, L, notes, ties, A, declared, layered, ownIcon, boxKept, boxGone,
   inherited, args, focused, drawnHere, raw, styles, styledAt, layoutAt, ruledAt, flowAt, viaVar, boxMark, svgWrap, mark,
@@ -257,8 +257,10 @@ export async function readPaint({
           const o = maskOfBox(p, x.clipBox.maskImage, x.clipBox.width, x.clipBox.height, insidePlaced(raw, id, mark));
           if (o) { const { arcs, ...said } = o; Object.assign(x, said, arcs && (x.radius === undefined || x.radius === 0) ? { radius: 'mixed' } : {}); }
           delete x.clipBox; }
+        // the scale an instance's own rule carries (css.mjs), as the design holds it
+        { const v = parseFloat(await authoredOwn(L.tab, styledAt(id), FIGMA_SCALE, styles)); if (Number.isFinite(v)) x.scaleFactor = v; }
         if (x.mixBlend) { if (x.blend === undefined) x.blend = blendFromCss(x.mixBlend); delete x.mixBlend; }
-        if (x.isolation) { const b = isolatedBlend(x.isolation, self ? await authoredValue(L.tab, styledAt(id), 'mix-blend-mode', styles) : null, self); delete x.isolation; if (b && x.blend === undefined) x.blend = b; }
+        if (x.isolation) { const b = isolatedBlend(x.isolation, await authoredValue(L.tab, styledAt(id), 'mix-blend-mode', styles), await authoredOwn(L.tab, styledAt(id), FIGMA_STACKS, styles) === 'true'); delete x.isolation; if (b && x.blend === undefined) x.blend = b; }
         if (x.border) {
           const clearRing = x.border.clearRing;
           const raw0 = x.border.width;
