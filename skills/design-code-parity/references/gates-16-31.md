@@ -65,7 +65,7 @@ A difference must have its layer mapped, or a reason.
 
 - **Resolve the library spec; never read the compact form on disk**. A variant stored as a delta, read as a flat node, makes every unstated field look overridden.
 - **An instance the repo has no spec for is skipped, not guessed.** An example is an icon that ships as an SVG. A recolour there is caught at the parent whose fill it belongs to, not on the glyph.
-- **An instance that states no variant is compared with the set's default, and the finding says so.** The default is the one the walk records (`defaultVariant`). An instance whose variant neither its name, its props nor a recorded default gives is a finding by name (`<layer>.variant`): nothing in it was compared. Walk the library again, or give the reason under `overrides`.
+- **An instance that states no variant is compared with the set's default.** The finding says so. The default is the one the walk records (`defaultVariant`). Where its name, its props and a recorded default all give none, the finding is `<layer>.variant`: nothing in it was compared. Walk the library again, or give the reason under `overrides`.
 
 On the reference project a designer first found four form sections, each tinted in the file, all drawn purple. The gate found a second case the same hour, then stayed silent across twenty-seven screens.
 
