@@ -4,7 +4,7 @@ import { kebab, setValue, bareProp } from './layers.mjs';
 import { EMPTY_ONLY, isDrawing } from './to-code.mjs';
 import { topWords, centredInset, centredShift } from './rules.mjs';
 import { atProps } from './from-code-boxes.mjs';
-import { selectorsOf } from './from-code-type.mjs';
+import { selectorsOf, sheetOff } from './from-code-type.mjs';
 import { CSS_WIDE, cssWide } from '../shared/web-names.mjs';
 
 // (a function the page runs by its source carries the words in it: emptyRuleSource)
@@ -84,16 +84,14 @@ export const EMPTY_FORMS = [EMPTY_ONLY, ':not(:has(> *))', ':empty'];
    that comes to no length). `matched`: the selectors that held. `hiddenAll`: every element `n` holds is drawn as none
    (display: none), so the rule does not apply though the box draws nothing. With `n` null, `rules`: every empty-only
    selector the sheets hold (`sel`), and whether the component (the element `within` selects) or an element in it is the box it names (`present`). `seen`: the selectors whose box is `n`, taken or not (an :empty on a box holding text beside its elements is not: said). Runs in the page (passed as source); tested by test-from-code.mjs. */
-export const emptyRuleSource = () => `(n, forms, min, within) => (${emptyRuleOf})(n, forms, min, within ?? null, ${JSON.stringify(UNSIZED)}, ${selectorsOf})`;
-export function emptyRuleOf(n, forms, min, within = null, unsized = UNSIZED, selectors = selectorsOf) {
+export const emptyRuleSource = () => `(n, forms, min, within) => (${emptyRuleOf})(n, forms, min, within ?? null, ${JSON.stringify(UNSIZED)}, ${selectorsOf}, ${sheetOff})`;
+export function emptyRuleOf(n, forms, min, within = null, unsized = UNSIZED, selectors = selectorsOf, off = sheetOff) {
   const { split, heavier, weightOf } = selectors();
   const said = [], hits = [], rules = [], seen = [], registered = [], written = [], scope = within && document.querySelector(within);
   const ending = (s) => forms.find((f) => s.endsWith(f));
   const holdsEmpty = (r) => (r.selectorText && split(r.selectorText).some(ending)) || [...(r.cssRules || [])].some(holdsEmpty);
   // (whether a rule in it styles the component or an element inside it, a pseudo-element's by the element it is on)
   const styles = (r) => (r.selectorText && !!scope && split(r.selectorText.replace(/::[\w-]+(\([^)]*\))?/g, '')).some((q) => { try { return scope.matches(q || '*') || !!scope.querySelector(q || '*'); } catch { return false; } })) || [...(r.cssRules || [])].some(styles);
-  // (what the browser does not apply: a sheet turned off, one under media that does not match)
-  const off = (sh) => !!(sh.disabled || (sh.media && sh.media.mediaText && !matchMedia(sh.media.mediaText).matches));
   const visit = (list, parent, layer) => { for (const r of list) {
     const kind = r.constructor && r.constructor.name;
     if (kind === 'CSSImportRule') {

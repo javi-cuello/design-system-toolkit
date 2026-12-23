@@ -2,7 +2,7 @@
    Reached through to-markup.mjs only. */
 import { HOUSE, namer, partsOf, pointerWordsOf, pointerWithOf, heldOf, entryOf, boundRoleOf, controlOf, childrenOf, partSeg, copyOf, selectorOf, pseudoClasses, pointerModesOf, turnedParts, scrollBoxes, vectorSvgOf, paragraphed, runCuts, runsUncarried, isDrawing, ownPointerOf, placedPseudo, pointerAt, checkedKey, entryProps, disabledKey } from './to-code.mjs';
 import { roundPaths } from './rules.mjs';
-import { stacked, placedOf, partName, variantDefaults, expand, foreignOpened, swapIn, bareProp } from './layers.mjs';
+import { stacked, holdsAt, meets, placedOf, partName, variantDefaults, expand, foreignOpened, swapIn, bareProp } from './layers.mjs';
 import { IDENT } from '../shared/prop-attr.mjs';
 import { takes, clashSaid, VOID } from '../shared/web-names.mjs';
 import { importNames } from '../shared/code-names.mjs';
@@ -62,12 +62,11 @@ export function build(c, folder, { naming, library = {}, jsx, lang = JS, setting
   const mergedOf = (id, e, insideAt, fixed) => {
     const none = Object.fromEntries(Object.keys(c.props || {}).map((k) => [k, undefined])), read = (w) => insideAt(id, e, { ...none, ...w }, true);
     const keyOf = (x) => JSON.stringify(x, (k, v) => (k === 'render' && v && v.component ? v.component : v)) || '';
-    const under = (x, w) => Object.entries(x).every(([k, v]) => w[k] === v), meet = (x, w) => Object.entries(x).every(([k, v]) => !(k in w) || w[k] === v);
     const sizes = [], met = new Set(), known = [], start = read({}) || {}, rules = [];
     const add = (when, own) => { const k = JSON.stringify(Object.entries(when).sort(([x], [y]) => (x < y ? -1 : 1))); if (!met.has(k)) { met.add(k); (sizes[Object.keys(when).length] ||= []).push({ when, own }); } };
     const held = (parts.get(id) || {}).pointerHeld;
     for (const v of variantsNaming(id)) {
-      if (!meet(fixed, v.when || {})) continue;
+      if (!meets(fixed, v.when || {})) continue;
       // (a part held for a pointer state is drawn as that state places it: what that state's variants name beside it)
       const when = Object.fromEntries(Object.entries(v.when || {}).filter(([k, x]) => !(k in fixed) && !(held && pointerWords(c, { [k]: x }))));
       if (!pointerWords(c, when)) add(when, true);
@@ -75,14 +74,14 @@ export function build(c, folder, { naming, library = {}, jsx, lang = JS, setting
     for (let i = 0; i < sizes.length; i++) for (const { when, own } of sizes[i] || []) {
       const test = simplified(testOf(when), here);
       if (test === FALSE) continue;
-      const got = read(when), was = Object.assign({}, start, ...rules.filter((r) => under(r.when, when)).map((r) => r.set));
+      const got = read(when), was = Object.assign({}, start, ...rules.filter((r) => holdsAt(r.when, when)).map((r) => r.set));
       // (null where the part is not drawn there: nothing to hold anything)
       const set = got ? Object.fromEntries([...new Set([...Object.keys(was), ...Object.keys(got)])].filter((k) => keyOf(was[k]) !== keyOf(got[k])).map((k) => [k, got[k]])) : {};
       if (Object.keys(set).length) rules.push({ when, test, set });
       else if (!own) continue;
       // (read as the props' defaults draw it too, for what that reading says in the gap list)
       insideAt(id, e, when);
-      for (const x of known) if (meet(x, when) && !under(x, when)) add({ ...x, ...when }, false);
+      for (const x of known) if (meets(x, when) && !holdsAt(x, when)) add({ ...x, ...when }, false);
       known.push(when);
     }
     const lit = (x) => { const [kept, gone] = [true, false].map((y) => Object.entries(x).filter(([, v]) => (v !== undefined) === y)); return `{ ${[...gone.map(([k]) => `${str(k)}: undefined`), ...(kept.length ? [partsLit(Object.fromEntries(kept)).slice(2, -2)] : [])].join(', ')} }`; };

@@ -10,6 +10,7 @@ import { expand, openForeign } from './layers.mjs';
 import { toElement, propsOf } from './to-markup.mjs';
 import { ELEMENT } from './site.mjs';
 import { fillCss, fillsFromCss, throughHooks, hookFrom, centreInset, centredInset } from './rules.mjs';
+import { always } from '../shared/fixtures/answers.mjs';
 import { STAND_IN, ok, passed, sheetRules, declaredAt, ruleAt, has, names, decl, clean } from './fixtures/to-code-cases.mjs';
 
 // (a fixture under its library's settings: the house's, with what that library says beside, recorded as officials records
@@ -2331,7 +2332,7 @@ ok('a placed component stretched by its insets takes no size from its main', dec
   const placing = (component, of) => ({ ...plain(component), anatomy: { root: { kind: 'container' }, p: { kind: 'instance', parent: 'root', component: of, width: 20, height: 20 } } });
   const readsFar = (of) => { let reads = 0; const far = placing('Far', of), A = far.anatomy; Object.defineProperty(far, 'anatomy', { enumerable: true, get() { reads++; return A; } });
     const kept = process.env.TOOLKIT_SELF_DRAWN_CACHE; process.env.TOOLKIT_SELF_DRAWN_CACHE = '0';
-    try { const files = selfSiteFiles({ Leaf: plain('Leaf'), Other: plain('Other'), Card: placing('Card', 'Leaf'), Far: far }, 'card', { settingsOf: () => HOUSE }); return { reads, css: files['all.css'] }; }
+    try { const files = selfSiteFiles({ Leaf: plain('Leaf'), Other: plain('Other'), Card: placing('Card', 'Leaf'), Far: far }, 'card', { settingsOf: always(HOUSE) }); return { reads, css: files['all.css'] }; }
     finally { if (kept === undefined) delete process.env.TOOLKIT_SELF_DRAWN_CACHE; else process.env.TOOLKIT_SELF_DRAWN_CACHE = kept; } };
   const none = readsFar('Other'), one = readsFar('Leaf');
   ok('a page of one component asks the hooks of the components that place one it serves, and of no other', none.reads < 6 && one.reads > none.reads && none.css === one.css, `${none.reads} ${one.reads}`);

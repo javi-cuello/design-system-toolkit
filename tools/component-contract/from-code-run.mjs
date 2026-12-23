@@ -12,7 +12,8 @@ import { LINES_CSS, writtenNowrap, linesFromCss, growsDown, autoResizeOf, length
 import { writeReport } from '../shared/output.mjs';
 import { readerCode, roomGiven, assistsOf, isSlot, slotMark, drawnAtZero, swappedLayers, rootBelowHost, hostIn, expand, variantDefaults, looseSelector, paintsAsBox, turnOf, laidOutOf, laidOutRect, wordsDrawn, withStated, changedPaths, atProps, showsNothing, drawnByCode } from './from-code-boxes.mjs';
 import { once, librarySettings, tokenTable, namedLayers, layerNames, colouredIn, designCombo, boxSelector, scrollSelector, sayUntold, lengthAt, snappedOffset, flowSelector, mappingArgs, namedBy, designedNames, heldRead, placeRings, inheritedDisabled, readCleared, colourKept, scratchOf, readInOrder, valuesOffDefault, combinationsToRead, readCombinations } from './from-code-looks.mjs';
-import { figmaNameIn, booleanProp, slotProp, emptyShows, unsetSlots, onlyInCode, startArgs, emptiedArgs, stateHidden, subjectOf, forcedFocus, modeKeysOf, keepsName, placedAxes, axisDefault, shownRead, swapsRead, markGlyph, propSwaps, asDesignSwaps, dropPlaced, axisSlots } from './from-code-props.mjs';
+import { figmaNameIn, booleanProp, slotProp, emptyShows, unsetSlots, onlyInCode, startArgs, emptiedArgs, stateHidden, subjectOf, forcedFocus, modeKeysOf, keepsName, placedAxes, axisDefault, shownRead, swapsRead, propSwaps, asDesignSwaps, dropPlaced, axisSlots } from './from-code-props.mjs';
+import { markGlyph } from './from-code-marks.mjs';
 import { instanceInsides, codeKeys, holderOf, keepsRoom, huggedRoom, insetsStretch, stretchedLength, keyInstances, codeName, designDraws, foreignAsInstance, markWithRead, ownIconsRead, joinedValues, joinsOf } from './from-code-parts.mjs';
 import { zeroTokens, delta, figmaNamesOf, asFigma, readFrom, addedIn, unstatedOf, cacheSaid } from './from-code-figma.mjs';
 import { openSource, slotsDrawn, argsAtDefaults } from './from-code-sources.mjs';

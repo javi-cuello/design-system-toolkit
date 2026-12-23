@@ -5,11 +5,12 @@
 import assert from "node:assert/strict";
 import vm from "node:vm";
 import { readFileSync } from "node:fs";
+import { gives, always } from "../../../tools/shared/fixtures/answers.mjs";
 
 const src = readFileSync(new URL("../code.js", import.meta.url), "utf8");
 // (a Figma that holds nothing, asked at once and as a promise)
-export const noLayers = () => [], noneAsync = async () => [];
-export const figma = { variables: { getVariableByIdAsync: async () => null, getLocalVariablesAsync: noneAsync, getLocalVariableCollectionsAsync: noneAsync, getVariableCollectionByIdAsync: async () => null }, getStyleByIdAsync: async () => null };
+export const noLayers = always([]), noneAsync = gives([]);
+export const figma = { variables: { getVariableByIdAsync: gives(null), getLocalVariablesAsync: noneAsync, getLocalVariableCollectionsAsync: noneAsync, getVariableCollectionByIdAsync: gives(null) }, getStyleByIdAsync: gives(null) };
 // (a node by its id, anywhere under the root, as Figma finds it)
 export const findById = async (id) => { const find = (x) => { if (!x) return null; if (x.id === id) return x; for (const c of x.children || []) { const f = find(c); if (f) return f; } return null; }; for (const pg of (figma.root || {}).children || []) { const f = find(pg); if (f) return f; } return null; };
 figma.getNodeByIdAsync = findById;

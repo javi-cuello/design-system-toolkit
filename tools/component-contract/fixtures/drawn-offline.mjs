@@ -1,6 +1,6 @@
 // What the suites of to-figma.mjs share: their one count of what passed, a contract to draw, and its drawing against the
 // stand-in for Figma (offline-figma.mjs).
-import { pluginCode } from '../to-figma.mjs';
+import { pluginCode, PATCH_AFTER, GAP_KINDS, gapList, trackSizes } from '../to-figma.mjs';
 import { fakeFigma, runOffline } from '../offline-figma.mjs';
 
 export { ok, passed } from './cases.mjs';
@@ -16,3 +16,9 @@ export const drawnOffline = async (contract, keys = {}, fakeOpts = {}) => {
 // so too, each name's one variable of that key)
 export const byTable = (vars, more = {}) => ({ vars, idsRecorded: true, varTable: Object.fromEntries(Object.entries(vars).map(([n, k]) => [n, [{ id: `V:${k}`, key: k, collectionId: 'C:0', collection: null }]])), ...more });
 export const bare = (anatomy, extra = {}) => ({ contract: 1, component: 'X', props: {}, variants: [], anatomy: { root: { kind: 'container', width: 100, height: 40, layout: { direction: 'row', align: 'start', crossAlign: 'start' } }, ...anatomy }, ...extra });
+// the patch's own function on its own, with what the plugin code gives it by name
+export const patchSource = `((trackSizes, GAP_KINDS, gapList) => { ${PATCH_AFTER.match(/^const (RUNS|FIELDS|PLACE|TRACKS) = .*;$/gm).join('\n')}
+return ${PATCH_AFTER.slice(PATCH_AFTER.indexOf('await (') + 'await ('.length, PATCH_AFTER.indexOf(')(__res, __target'))}; })(${trackSizes.toString()}, ...(() => { const GAP_KINDS = ${JSON.stringify(GAP_KINDS)}; return [GAP_KINDS, ${gapList.toString()}]; })())`;
+// the plugin code run on its own, against whatever stands in for `figma`
+export const Guarded = Object.getPrototypeOf(async () => {}).constructor;
+export const run = (code) => new Guarded(code)();

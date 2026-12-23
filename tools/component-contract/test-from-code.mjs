@@ -4,10 +4,11 @@ import { isDeepStrictEqual } from 'node:util';
 import { sourceOf } from './source-of.mjs';
 import assert from 'node:assert/strict';
 import { ok, passed } from './fixtures/drawn-offline.mjs';
-import { pxOf, boxed, saysNothing } from './fixtures/page-stand-ins.mjs';
+import { pxOf, boxed, saysNothing, styleOf, laidOut } from './fixtures/page-stand-ins.mjs';
+import { always } from '../shared/fixtures/answers.mjs';
 import { same as sameJson } from './read-cache.mjs';
 import { sameAsRead } from './rules.mjs';
-import { slotState, flagsTakenBy, flagsInside, wordsDrawn, swapsRead, markGlyph, markColourInside, modesInside, wordNodes, heldBy, heldRead, heldOn, MARK_FIELDS, flowOf, paddingOf, lengthAt, snappedOffset, wordsAsDrawn, runsAsDrawn, designSetsColour, unplacedIn, designTokenFor, boxSelector, tokenTable, writtenAs, styleFor, delta, asFigma, readFrom, offerFor, governedReading, argsAtDefaults, controlsApi, cornerOf, cornersOf, isSlot, slotMark, isSlotMark, looseSelector, wordsOf, zeroTokens, carries, axisValueOf, attrsByArg, placedAxes, asDesignSwaps, asShape, rootSaysWidth, varWidthOn, wholeShadowStyle, joinedNames, boundText, dropOwnGlyph, propSwapped, sameWhen, selectorParts, writtenByHolder, INSTANCE_CSS, designKeyOf, swapKeyOf, stackLikeDesign, textTypeSource, typedText, changedPaths, assistsOf, nameInside, roomTaken, nameBorrowed, colourKept, codeFigma, axisNames, paddingSaid, paddingWritten, paddingRead, childrenMeet, codeKeys, codeName, keyInstances, swapReading, readCleared, inheritedDisabled, lineEdge, lineCap, centreRing, shadowLayers, borderGradient, stateProp, passedSwaps, namedAt, layerNamesOf, alignedOf, swappedMark, markupNames, renamedJoins, foreignAsInstance, figmaNamesOf, standIn, stateModes, joinedValues, joinsOf, joinedPropKeys, propNames, propSwaps, labelGlyphs, declaredKeys, shareOf, unreadParts, unreadWhere, partsReader, sourceParts, opacityRead, squareCorner, ownGlyphColour, boxFillKept, ownColourIds, codeStyled, labelSlots, slotSaid, zeroKin, combosFor, ownImage, undrawnLayer, blurLayers, withBlurs, visibilityOf, visibleAgrees, glyphKnown, dropAround, placedWith, namedBy, windingOf, stretchedLength, unplacedLength, huggedRoom, designHugsOn, insetsStretch, swapLayerOf, ownPaddingRead, saidGlyph, glyphKeywordByDesign, boxPadding, placedLayoutOf, designedNames } from './from-code.mjs';
+import { slotState, flagsTakenBy, flagsInside, wordsDrawn, swapsRead, markGlyph, markColourInside, modesInside, wordNodes, heldBy, heldRead, heldOn, MARK_FIELDS, flowOf, paddingOf, lengthAt, snappedOffset, wordsAsDrawn, runsAsDrawn, designSetsColour, unplacedIn, designTokenFor, boxSelector, tokenTable, writtenAs, styleFor, delta, asFigma, readFrom, offerFor, governedReading, argsAtDefaults, controlsApi, cornerOf, cornersOf, isSlot, slotMark, isSlotMark, looseSelector, wordsOf, zeroTokens, carries, axisValueOf, attrsByArg, placedAxes, asDesignSwaps, asShape, rootSaysWidth, varWidthOn, wholeShadowStyle, joinedNames, boundText, dropOwnGlyph, propSwapped, sameWhen, selectorParts, writtenByHolder, INSTANCE_CSS, designKeyOf, swapKeyOf, stackLikeDesign, textTypeSource, typedText, changedPaths, assistsOf, nameInside, roomTaken, nameBorrowed, colourKept, codeFigma, axisNames, paddingSaid, paddingWritten, paddingRead, childrenMeet, codeKeys, codeName, keyInstances, swapReading, readCleared, inheritedDisabled, lineEdge, lineCap, centreRing, shadowLayers, borderGradient, stateProp, passedSwaps, namedAt, layerNamesOf, alignedOf, swappedMark, markupNames, renamedJoins, foreignAsInstance, figmaNamesOf, standIn, stateModes, joinedValues, joinsOf, joinedPropKeys, propNames, propSwaps, labelGlyphs, declaredKeys, shareOf, unreadParts, unreadWhere, partsReader, sourceParts, opacityRead, squareCorner, ownGlyphColour, boxFillKept, ownColourIds, codeStyled, labelSlots, slotSaid, zeroKin, combosFor, ownImage, undrawnLayer, blurLayers, glyphKnown, dropAround, placedWith, namedBy, windingOf, stretchedLength, unplacedLength, huggedRoom, designHugsOn, insetsStretch, swapLayerOf, ownPaddingRead, saidGlyph, glyphKeywordByDesign, boxPadding, placedLayoutOf, designedNames } from './from-code.mjs';
 import { CSS_WIDE } from '../shared/web-names.mjs';
 import { cssName, tokenProperty, slugsOf } from '../tokens/names.mjs';
 import { argId, propIds } from './layers.mjs';
@@ -2011,16 +2012,16 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
   const order = new Function(`return ${cssOrderOf.toString()}`)(), laid = new Function(`return ${laidOutOf.toString()}`)();
   const inPage = (n, parent, style) => order(n, parent, style, laid);
   const row = { display: 'flex', getAttribute: () => 'layer' };
-  const button = { style: { display: 'inline-flex', order: '2' }, hasAttribute: () => false, getClientRects: () => [1] };
+  const button = { style: { display: 'inline-flex', order: '2' }, ...laidOut };
   const host = { style: { display: 'contents', order: '0' }, firstElementChild: button, children: [button], childElementCount: 1, parentElement: { ...row, style: row } };
-  const style = (n) => n.style || n;
+  const style = styleOf;
   // covers from-code: css-order
   ok('a host that draws no box takes its control\'s CSS order; a box its own, and none outside a flex or grid parent',
     inPage(host, 'layer', style) === 2 && inPage({ style: { display: 'block', order: '3' }, parentElement: host.parentElement }, 'layer', style) === 3
     && inPage({ style: { display: 'block', order: '3' }, parentElement: { display: 'block', getAttribute: () => 'layer' } }, 'layer', style) === null
-    && ((c) => inPage({ ...host, firstElementChild: c, children: [c] }, 'layer', style) === null)({ style: { order: '0' }, hasAttribute: () => false, getClientRects: () => [1] }));
+    && ((c) => inPage({ ...host, firstElementChild: c, children: [c] }, 'layer', style) === null)({ style: { order: '0' }, ...laidOut }));
   // (review of 2026-11-30: a host with two children laid out at different orders sits at the least; one with none laid out has none, never its own)
-  const kid = (o, position = 'static') => ({ style: { display: 'block', order: o, position }, getClientRects: () => [1] });
+  const kid = (o, position = 'static') => ({ style: { display: 'block', order: o, position }, getClientRects: laidOut.getClientRects });
   // (third review: a child out of the flow takes no place in the order, so the least is of those in it; all, where every one is out)
   ok('a contents host with an absolute child at order -5 and a static one at 3 takes 3; with both absolute, -5',
     inPage({ ...host, children: [kid('-5', 'absolute'), kid('3')] }, 'layer', style) === 3 && inPage({ ...host, children: [kid('-5', 'absolute'), kid('3', 'fixed')] }, 'layer', style) === -5);
@@ -2080,7 +2081,7 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
 {
   const { laidOutOf, laidOutRect } = await import('./from-code.mjs');
   const laid = new Function(`return ${laidOutOf.toString()}`)(), rect = new Function(`return ${laidOutRect.toString()}`)();
-  const box = (l, t, r, b, extra = {}) => ({ style: { display: 'block' }, children: [], getClientRects: () => [1], getBoundingClientRect: () => ({ left: l, top: t, right: r, bottom: b }), ...extra });
+  const box = (l, t, r, b, extra = {}) => ({ style: { display: 'block' }, children: [], getClientRects: laidOut.getClientRects, getBoundingClientRect: () => ({ left: l, top: t, right: r, bottom: b }), ...extra });
   const host = (kids) => ({ style: { display: 'contents' }, children: kids, getBoundingClientRect: () => ({ left: 0, top: 0, right: 0, bottom: 0 }) });
   const style = (n) => n.style, at = (n) => JSON.stringify(rect(n, style, laid));
   ok('a contents host with two children is where both are laid out, their union; with a part for its one child, that child\'s; with none, no rect',
@@ -2098,7 +2099,7 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
 {
   const { stackOf, laidOutOf } = await import('./from-code.mjs'), { siblingOrder, liftsAloneSource } = await import('./rules.mjs');
   const stackIn = new Function(`return ${stackOf.toString()}`)(), laid = new Function(`return ${laidOutOf.toString()}`)(), stack = (n, style, lifts) => stackIn(n, style, lifts, laid), order = new Function(`return ${siblingOrder.toString()}`)(), lifts = new Function(`return ${liftsAloneSource()}`)();
-  const style = (n) => n.style || n;
+  const style = styleOf;
   const kid = (st) => ({ style: { display: 'block', position: 'static', zIndex: 'auto', ...st }, parentElement: { style: { display: 'flex' } } });
   const said = (n) => JSON.stringify(stack(n, style, lifts));
   // (an unpositioned child that makes a stacking context of its own paints with the positioned, in markup order: CSS 2
@@ -2117,9 +2118,9 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
   ok('a part turned in a wrapper stacks as its wrapper does, in the flow; one whose wrapper draws no box as itself',
     said(turnedKid({})) === '{"lifted":true,"z":2}' && said(turnedKid({ display: 'contents', position: 'static', zIndex: 'auto' })) === '{"out":true}');
   ok('a host that draws no box stacks as its control does',
-    ((c) => said({ style: { display: 'contents', position: 'static', zIndex: 'auto' }, firstElementChild: c, children: [c], childElementCount: 1, parentElement: { style: { display: 'flex' } } }))({ style: { display: 'block', position: 'absolute', zIndex: '3' }, hasAttribute: () => false, getClientRects: () => [1] }) === '{"out":true,"z":3}');
+    ((c) => said({ style: { display: 'contents', position: 'static', zIndex: 'auto' }, firstElementChild: c, children: [c], childElementCount: 1, parentElement: { style: { display: 'flex' } } }))({ style: { display: 'block', position: 'absolute', zIndex: '3' }, ...laidOut }) === '{"out":true,"z":3}');
   // (review of 2026-11-30: two children that differ: out only where both are, lifted where either is, the greater z; none laid out, nothing)
-  const two = (a, b) => said({ style: { display: 'contents', position: 'static', zIndex: 'auto' }, children: [a, b].map((st) => ({ style: { display: 'block', position: 'static', zIndex: 'auto', ...st }, getClientRects: () => [1] })), parentElement: { style: { display: 'flex' } } });
+  const two = (a, b) => said({ style: { display: 'contents', position: 'static', zIndex: 'auto' }, children: [a, b].map((st) => ({ style: { display: 'block', position: 'static', zIndex: 'auto', ...st }, getClientRects: laidOut.getClientRects })), parentElement: { style: { display: 'flex' } } });
   ok('a host with two children stacks out only where both are out, lifted where one is lifted or out, at the greater z; with none laid out, it says nothing',
     two({ position: 'absolute', zIndex: '1' }, { zIndex: '4' }) === '{"lifted":true,"z":4}' && two({ position: 'absolute' }, { position: 'fixed' }) === '{"out":true}' && two({ position: 'relative' }, {}) === '{"lifted":true}'
     && said({ style: { display: 'contents', position: 'absolute', zIndex: '9' }, children: [], parentElement: { style: { display: 'flex' } } }) === '{}');
@@ -2147,7 +2148,7 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
 {
   const { cssOrderOf, turnOf, laidOutOf } = await import('./from-code.mjs');
   const orderIn = new Function(`return ${cssOrderOf.toString()}`)(), laid = new Function(`return ${laidOutOf.toString()}`)(), order = (n, parent, style) => orderIn(n, parent, style, laid), turn = new Function(`return ${turnOf.toString()}`)();
-  const style = (n) => n.style || n;
+  const style = styleOf;
   const row = { display: 'flex', getAttribute: () => 'layer', hasAttribute: () => false };
   const box = (display, o) => ({ style: { display, order: o }, parentElement: row, hasAttribute: (a) => a === 'data-turn', getAttribute: () => null });
   const part = (w, o = '0') => { const n = { style: { display: 'block', order: o }, parentElement: w, hasAttribute: () => false }; w.firstElementChild = n; return n; };
@@ -2164,7 +2165,7 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
   const M = await import('./from-code-boxes.mjs');
   const [boxOf, held, turn, orderOf, cell, stack, laid, kept] = ['scrollBoxOf', 'fixedIn', 'turnOf', 'cssOrderOf', 'cellOf', 'stackOf', 'laidOutOf', 'keptPlace'].map((k) => M[k] && new Function(`return ${M[k].toString()}`)());
   const style = (n) => n.style, at = { 'data-contract-id': 'root' };
-  const el = (st, attrs = {}, kids = []) => { const n = { nodeType: 1, style: { display: 'block', position: 'static', visibility: 'visible', order: '0', contain: 'none', overflowX: 'visible', overflowY: 'visible', ...st }, children: kids, childNodes: kids, childElementCount: kids.length, hasAttribute: (a) => a in attrs, getAttribute: (a) => attrs[a] ?? null, getClientRects: () => [1] }; kids.forEach((c) => { c.parentElement = n; }); n.firstElementChild = kids[0] || null; return n; };
+  const el = (st, attrs = {}, kids = []) => { const n = { nodeType: 1, style: { display: 'block', position: 'static', visibility: 'visible', order: '0', contain: 'none', overflowX: 'visible', overflowY: 'visible', ...st }, children: kids, childNodes: kids, childElementCount: kids.length, hasAttribute: (a) => a in attrs, getAttribute: (a) => attrs[a] ?? null, getClientRects: laidOut.getClientRects }; kids.forEach((c) => { c.parentElement = n; }); n.firstElementChild = kids[0] || null; return n; };
   const drawn = (display, frame = { contain: 'layout' }) => { const a = el({ order: '2' }), b = el({}), head = el({ position: 'fixed' }), box = el({ display, position: 'relative', overflowY: 'auto', overflowX: 'hidden' }, { 'data-scroll': '', 'data-contract-scroll': 'root' }, [a, b]); return { a, b, head, box, root: el({ display: 'flex', ...frame }, at, [box, head]) }; };
   const on = drawn('flex'), off = drawn('contents'), foreign = drawn('flex', { contain: 'none' });
   ok('the box to-code draws for what scrolls is found by its mark in a frame that contains; the same name on foreign code, its frame containing nothing, is a part like any other',
@@ -2246,7 +2247,7 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
   const { cssOrderOf, keptPlace, laidOutOf } = await import('./from-code.mjs');
   const [orderOf, kept, laid] = [cssOrderOf, keptPlace, laidOutOf].map((f) => new Function(`return ${f.toString()}`)());
   const style = (n) => n.style;
-  const el = (st, attrs = {}, kids = []) => { const n = { style: { display: 'block', position: 'static', visibility: 'visible', ...st }, children: kids, hasAttribute: (a) => a in attrs, getAttribute: (a) => attrs[a] ?? null, getClientRects: () => [1] }; kids.forEach((c) => { c.parentElement = n; }); n.firstElementChild = kids[0] || null; return n; };
+  const el = (st, attrs = {}, kids = []) => { const n = { style: { display: 'block', position: 'static', visibility: 'visible', ...st }, children: kids, hasAttribute: (a) => a in attrs, getAttribute: (a) => attrs[a] ?? null, getClientRects: laidOut.getClientRects }; kids.forEach((c) => { c.parentElement = n; }); n.firstElementChild = kids[0] || null; return n; };
   const content = el({ order: '2' }), caret = el({ order: '1' }), wrap = el({ display: 'contents' }, { 'data-turn': '' }, [caret]), shade = el({ position: 'absolute' });
   el({ display: 'flex' }, { 'data-contract-id': 'pop' }, [content, wrap, shade]);
   const at = (n, o) => kept(n, 'pop', o, style, laid, orderOf);
@@ -3857,7 +3858,7 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
   const lnk = { contract: 1, component: 'Lnk', folder: 'lnk', props: { state: { type: 'enum', values: ['rest', 'press'], default: 'rest', role: 'interaction', pointer: ['press'] }, tone: { type: 'enum', values: ['a', 'b'], default: 'a' } },
     anatomy: { root: { kind: 'container', layout: { direction: 'row' } }, box: { kind: 'container', parent: 'root', name: 'Box', layout: { direction: 'row' } }, 'box/icon': { kind: 'container', parent: 'box', name: 'Icon', width: 4, height: 4, background: '#ff0000' } },
     variants: [{ when: { state: 'press' }, set: { 'box/icon.name': 'Icon "Beta"' } }, { when: { state: 'press', tone: 'b' }, set: { 'box/icon.name': 'Icon – Core \\ \u{1F600}\u0007' } }] };
-  const files = selfSiteFiles({ Lnk: lnk }, 'lnk', { settingsOf: () => HOUSE });
+  const files = selfSiteFiles({ Lnk: lnk }, 'lnk', { settingsOf: always(HOUSE) });
   if (!fs.existsSync(findChrome())) ok('Chrome is here to force a pointer state in (none found: install Chrome, the toolkit\'s one browser)', false);
   else {
     const browser = await launch({}), site = await serveSite(files);
@@ -3929,7 +3930,7 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
   const card = { contract: 1, component: 'Card', folder: 'card', props: { state: { type: 'enum', values: ['rest', 'hover'], default: 'rest', role: 'interaction', pointer: ['hover'], figma: 'State' } },
     anatomy: { root: { kind: 'container', layout: { direction: 'row' } }, link: { kind: 'instance', parent: 'root', component: 'Link', with: { On: 'False' } } },
     variants: [{ when: { state: 'hover' }, set: { 'link.with': { On: 'True', State: 'Hover' } } }] };
-  const library = { Card: card, Link: link }, files = selfSiteFiles(library, 'card', { settingsOf: () => HOUSE });
+  const library = { Card: card, Link: link }, files = selfSiteFiles(library, 'card', { settingsOf: always(HOUSE) });
   const sel = selfMapping(card, { library, settings: HOUSE }).byId.link;
   if (!fs.existsSync(findChrome())) ok('Chrome is here to force a pointer state in (none found: install Chrome, the toolkit\'s one browser)', false);
   else {
@@ -3986,7 +3987,7 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
   const day = { contract: 1, component: 'Day', folder: 'day', props: {}, anatomy: { root: { kind: 'container', width: 10, height: 4 } }, variants: [] };
   const week = { contract: 1, component: 'Week', folder: 'week', props: {}, anatomy: { root: { kind: 'container', layout: { direction: 'row' } }, day: { kind: 'instance', parent: 'root', order: 0, component: 'Day', rotation: 90 }, day_2: { kind: 'instance', parent: 'root', order: 1, component: 'Day', rotation: 90 } }, variants: [] };
   const cal = { contract: 1, component: 'Cal', folder: 'cal', props: {}, anatomy: { root: { kind: 'container', layout: { direction: 'row' } }, week: { kind: 'instance', parent: 'root', component: 'Week' }, 'week/day': { kind: 'instance', parent: 'week', order: 0, component: 'Day', rotation: 90 }, 'week/day_2': { kind: 'instance', parent: 'week', order: 1, component: 'Day', rotation: 90 } }, variants: [] };
-  const library = { Cal: cal, Week: week, Day: day }, files = selfSiteFiles(library, 'cal', { settingsOf: () => HOUSE });
+  const library = { Cal: cal, Week: week, Day: day }, files = selfSiteFiles(library, 'cal', { settingsOf: always(HOUSE) });
   const sel = selfMapping(cal, { library, settings: HOUSE }).byId['week/day'];
   if (!fs.existsSync(findChrome())) ok('Chrome is here to count turned copies in (none found: install Chrome, the toolkit\'s one browser)', false);
   else {
@@ -4014,7 +4015,7 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
   const card = { contract: 1, component: 'Card', folder: 'card', props: { state: { type: 'enum', values: ['rest', 'focus'], default: 'rest', role: 'interaction', pointer: ['focus'], figma: 'State' } },
     anatomy: { root: { kind: 'container', layout: { direction: 'row' } }, row: { kind: 'instance', parent: 'root', component: 'Row', with: { On: 'False' } } },
     variants: [{ when: { state: 'focus' }, set: { 'row.with': { On: 'True' } } }] };
-  const library = { Card: card, Row: row, Wrap: wrap, Button: btn }, files = selfSiteFiles(library, 'card', { settingsOf: () => HOUSE });
+  const library = { Card: card, Row: row, Wrap: wrap, Button: btn }, files = selfSiteFiles(library, 'card', { settingsOf: always(HOUSE) });
   if (!fs.existsSync(findChrome())) ok('Chrome is here to focus a button deep in a placed row in (none found: install Chrome, the toolkit\'s one browser)', false);
   else {
     const browser = await launch({}), site = await serveSite(files);
@@ -4042,7 +4043,7 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
   const card = { contract: 1, component: 'Card', folder: 'card', props: { state: { type: 'enum', values: ['rest', 'focus'], default: 'rest', role: 'interaction', pointer: ['focus'], figma: 'State' } },
     anatomy: { root: { kind: 'container', layout: { direction: 'row' } }, row: { kind: 'instance', parent: 'root', component: 'Row', with: { On: 'False' } } },
     variants: [{ when: { state: 'focus' }, set: { 'row.with': { On: 'True' } } }] };
-  const library = { Card: card, Row: row, Wrap: wrap, Button: btn, Dot: dot }, files = selfSiteFiles(library, 'card', { settingsOf: () => HOUSE });
+  const library = { Card: card, Row: row, Wrap: wrap, Button: btn, Dot: dot }, files = selfSiteFiles(library, 'card', { settingsOf: always(HOUSE) });
   if (!fs.existsSync(findChrome())) ok('Chrome is here to focus a swapped-in button deep in a placed row in (none found: install Chrome, the toolkit\'s one browser)', false);
   else {
     const browser = await launch({}), site = await serveSite(files);
@@ -4066,7 +4067,7 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
   const card = { contract: 1, component: 'Card', folder: 'card', props: { state: { type: 'enum', values: ['rest', 'hover'], default: 'rest', role: 'interaction', pointer: ['hover'], figma: 'State' } },
     anatomy: { root: { kind: 'container', layout: { direction: 'row' } }, tag: { kind: 'instance', parent: 'root', component: 'Tag', rotation: 90, width: 40, height: 10, with: { On: 'False' } } },
     variants: [{ when: { state: 'hover' }, set: { 'tag.with': { On: 'True' } } }] };
-  const library = { Tag: tag, Card: card }, files = selfSiteFiles(library, 'card', { settingsOf: () => HOUSE });
+  const library = { Tag: tag, Card: card }, files = selfSiteFiles(library, 'card', { settingsOf: always(HOUSE) });
   if (!fs.existsSync(findChrome())) ok('Chrome is here to turn a copied placed component in (none found: install Chrome, the toolkit\'s one browser)', false);
   else {
     const browser = await launch({}), site = await serveSite(files);
@@ -4925,7 +4926,7 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
   const card = { contract: 1, component: 'Card', folder: 'card', props: { shown: { type: 'boolean', default: false, axis: true, figma: 'Shown' } },
     anatomy: { root: { kind: 'container', layout: { direction: 'row' } }, link: { kind: 'instance', parent: 'root', component: 'Link', with: { State: 'Rest' } } },
     variants: [{ when: { shown: true }, set: { 'link.with': { State: 'Hover' } } }] };
-  const library = { Card: card, Link: link }, files = selfSiteFiles(library, 'card', { settingsOf: () => HOUSE });
+  const library = { Card: card, Link: link }, files = selfSiteFiles(library, 'card', { settingsOf: always(HOUSE) });
   const sel = selfMapping(card, { library, settings: HOUSE }).byId.link;
   if (!fs.existsSync(findChrome())) ok('Chrome is here to draw a placed component\'s pointer look in (none found: install Chrome, the toolkit\'s one browser)', false);
   else {
@@ -5003,7 +5004,7 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
   const card = { contract: 1, component: 'Card', folder: 'card', props: { shown: { type: 'boolean', default: false, axis: true, figma: 'Shown' }, state: { type: 'enum', values: ['rest', 'press'], default: 'rest', role: 'interaction', pointer: ['press'], figma: 'State' } },
     anatomy: { root: { kind: 'container', layout: { direction: 'row' } }, link: { kind: 'instance', parent: 'root', component: 'Link', with: { State: 'Rest' } } },
     variants: [{ when: { shown: true }, set: { 'link.with': { State: 'Hover' } } }, { when: { shown: true, state: 'press' }, set: { 'link.with': { State: 'Press' } } }] };
-  const library = { Card: card, Link: link }, files = selfSiteFiles(library, 'card', { settingsOf: () => HOUSE });
+  const library = { Card: card, Link: link }, files = selfSiteFiles(library, 'card', { settingsOf: always(HOUSE) });
   const sel = selfMapping(card, { library, settings: HOUSE }).byId.link;
   if (!fs.existsSync(findChrome())) ok('Chrome is here to press a holder in (none found: install Chrome, the toolkit\'s one browser)', false);
   else {
@@ -5070,7 +5071,7 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
   const card = { contract: 1, component: 'Card', folder: 'card', props: { shown: { type: 'boolean', default: false, axis: true, figma: 'Shown' } },
     anatomy: { root: { kind: 'container', layout: { direction: 'row' } }, link: { kind: 'instance', parent: 'root', component: 'Link', with: { State: 'Rest' } } },
     variants: [{ when: { shown: true }, set: { 'link.with': { State: 'Hover' } } }] };
-  const library = { Link: link, Card: card }, files = selfSiteFiles(library, 'card', { settingsOf: () => HOUSE });
+  const library = { Link: link, Card: card }, files = selfSiteFiles(library, 'card', { settingsOf: always(HOUSE) });
   const sel = selfMapping(card, { library, settings: HOUSE }).byId.link;
   if (!fs.existsSync(findChrome())) ok('Chrome is here to press a placed component in (none found: install Chrome, the toolkit\'s one browser)', false);
   else {
@@ -5100,7 +5101,7 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
   const card = { contract: 1, component: 'Card', folder: 'card', props: { shown: { type: 'boolean', default: false, axis: true, figma: 'Shown' }, state: { type: 'enum', values: ['rest', 'hover'], default: 'rest', role: 'interaction', pointer: ['hover'], figma: 'State' } },
     anatomy: { root: { kind: 'container', layout: { direction: 'row' } }, link: { kind: 'instance', parent: 'root', component: 'Link', with: { State: 'Rest' } } },
     variants: [{ when: { shown: true }, set: { 'link.with': { State: 'Hover' } } }, { when: { state: 'hover' }, set: { 'link.opacity': 0.5 } }] };
-  const library = { Link: link, Card: card }, files = selfSiteFiles(library, 'card', { settingsOf: () => HOUSE });
+  const library = { Link: link, Card: card }, files = selfSiteFiles(library, 'card', { settingsOf: always(HOUSE) });
   const sel = selfMapping(card, { library, settings: HOUSE }).byId.link;
   if (!fs.existsSync(findChrome())) ok('Chrome is here to ask a drawn pointer value of (none found: install Chrome, the toolkit\'s one browser)', false);
   else {
@@ -5143,7 +5144,7 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
   const tip = { contract: 1, component: 'Tip', folder: 'tip', props: { shown: { type: 'boolean', default: false, axis: true, figma: 'Shown' } },
     anatomy: { root: { kind: 'container', layout: { direction: 'row' } }, term: { kind: 'instance', parent: 'root', component: 'Term', with: { State: 'Rest' } } },
     variants: [{ when: { shown: true }, set: { 'term.with': { State: 'Hover' } } }] };
-  const library = { Term: term, Tip: tip }, files = selfSiteFiles(library, 'tip', { settingsOf: () => HOUSE });
+  const library = { Term: term, Tip: tip }, files = selfSiteFiles(library, 'tip', { settingsOf: always(HOUSE) });
   const sel = selfMapping(tip, { library, settings: HOUSE }).byId.term;
   if (!fs.existsSync(findChrome())) ok('Chrome is here to ask a drawn pointer value of (none found: install Chrome, the toolkit\'s one browser)', false);
   else {
@@ -5245,7 +5246,7 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
   const { centredGroupSpec } = await import('./fixtures/centred-group-spec.mjs');
   const { derive } = createRequire(import.meta.url)('./derive.cjs');
   const panel = { ...derive(centredGroupSpec()), folder: 'panel' };
-  const files = selfSiteFiles({ Panel: panel }, 'panel', { tokensCss: ':root {}\n', settingsOf: () => HOUSE });
+  const files = selfSiteFiles({ Panel: panel }, 'panel', { tokensCss: ':root {}\n', settingsOf: always(HOUSE) });
   if (!fs.existsSync(findChrome())) ok('Chrome is here to draw an emptied group in (none found: install Chrome, the toolkit\'s one browser)', false);
   else {
     const browser = await launch({}), site = await serveSite(files);
@@ -5659,10 +5660,10 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
       ok('…at the value the rule itself gives, not its test\'s, a test nested in a rule read as one around it, and nothing where the browser does not apply it', JSON.stringify(own) === JSON.stringify({ 'a rule that sets none': 'false', 'a rule that sets something else': 'false', 'a rule that sets it under a test of none': 'true', 'one of something else after it': 'true',
         'media that does not match': 'false', 'media inside the test': 'false', 'the test inside a rule': 'true', 'the test inside a rule, of none': 'false', 'the test inside a rule, by &': 'true', 'the test inside another\'s rule': 'false', 'a nested rule in the test': 'true', 'a value given back': 'false ancestor', 'a value of a var()': 'false not told', 'a sheet for print': 'false' }), JSON.stringify(own));
       // (every rule of the page that applies, eachRule's and the empty-rule reader's)
-      const { emptyRuleSource, EMPTY_FORMS } = await import('./from-code.mjs'), { eachRule } = await import('./from-code-type.mjs');
+      const { emptyRuleSource, EMPTY_FORMS } = await import('./from-code.mjs'), { eachRuleSource } = await import('./from-code-type.mjs');
       await navigate(tab, 'http://round-trip.test/', { html: '<!doctype html><style>.on:empty { width: 1px } @media print { .group:empty { width: 1px } } @supports (no-such: thing) { .test:empty { width: 1px } }</style><style media="print">.print:empty { width: 1px }</style><style id="shut">.shut:empty { width: 1px }</style>' });
       const applied = await call(tab, ([each, src, forms]) => { document.getElementById('shut').sheet.disabled = true; const got = []; new Function(`return ${each}`)()(document.styleSheets, (r) => { if (r.selectorText) got.push(r.selectorText); });
-        return [got, new Function(`return ${src}`)()(null, forms, {}).rules.map((r) => r.sel)]; }, [eachRule.toString(), emptyRuleSource(), EMPTY_FORMS]);
+        return [got, new Function(`return ${src}`)()(null, forms, {}).rules.map((r) => r.sel)]; }, [eachRuleSource(), emptyRuleSource(), EMPTY_FORMS]);
       ok('a rule in a sheet turned off, or under media or a feature test that does not hold, is handed to no reader', JSON.stringify(applied) === '[[".on:empty"],[".on:empty"]]', JSON.stringify(applied));
       const linked = {}, { createServer } = await import('node:http');
       const sheetText = `${bang('first', '.t')} ${on('none', '.up .t')}`, server = createServer((q, r) => { const page = q.url === '/'; r.writeHead(200, { 'content-type': page ? 'text/html' : 'text/css' }); r.end(page ? '<!doctype html><link rel="stylesheet" href="/a.css"><div class="up"><span class="t" data-t>Hi</span></div>' : q.url === '/a.css' ? '@import "/b.css";' : sheetText); });
@@ -6588,7 +6589,7 @@ ok('stateProp: the read-back interaction prop takes the design\'s axis name; non
 { const fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path'), { recordSettings } = createRequire(import.meta.url)('../snapshot/projects.cjs'), { HOUSE } = await import('./to-code.mjs');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'markup-names-')), axis = (figma) => ({ type: 'enum', values: ['a', 'b'], default: 'a', figma });
   const c = recordSettings({ component: 'Go', folder: 'go', props: { page: axis('Page'), type: axis('Type') }, anatomy: { root: { kind: 'container' } }, variants: [] }, HOUSE);
-  const names = (framework) => markupNames({ framework, components: dir, library: () => ({ Go: c }), settingsOf: () => HOUSE })('go', c);
+  const names = (framework) => markupNames({ framework, components: dir, library: () => ({ Go: c }), settingsOf: always(HOUSE) })('go', c);
   const args = { pageOption: { options: ['a', 'b'] }, typeOption: { options: ['a', 'b'] } };
   const joined = (n) => Object.fromEntries(Object.entries(renamedJoins({ page: { missing: true }, type: { missing: true } }, args, c.props, n.props, n.recorded)).map(([k, x]) => [k, x.code || null]));
   try {
@@ -7031,63 +7032,6 @@ ok('standIn: a default\'s own characters in another order, never the same; empty
     } finally { fs.rmSync(home, { recursive: true, force: true }); }
   }
 }
-// 2026-12-11 (S2 F26): a blur read back from its filter, as css.mjs writes it: blur() alone, at twice its length (Figma's
-// radius, which css.mjs halves); a layer blur from filter, a background blur from backdrop-filter
-{
-  // covers from-code: layer-blur
-  ok('a filter of one blur() is a layer blur at twice its length', JSON.stringify(blurLayers('blur(5px)', 'none')) === JSON.stringify([{ type: 'LAYER_BLUR', blur: 10 }]));
-  // 2026-12-11: Chrome serialises a small length in scientific notation (rules.mjs NUMBER); read as that length, never
-  // its exponent's digits (a global -?[\d.]+px took 6.25e-05px as -05px)
-  ok('a blur and a ring\'s lengths written in scientific notation are those lengths', JSON.stringify(blurLayers('blur(2.5e-05px)', 'none')) === JSON.stringify([{ type: 'LAYER_BLUR', blur: 0.0001 }])
-    && (await import('./from-code.mjs')).shadowOnlyRings('rgb(0, 0, 0) 0px 0px 0px 6.25e-05px inset') && !(await import('./from-code.mjs')).shadowOnlyRings('rgb(0, 0, 0) 0px 0px 6.25e-05px 1px inset'));
-  // covers from-code: background-blur
-  ok('a backdrop-filter of one blur() is a background blur at twice its length', JSON.stringify(blurLayers('none', 'blur(42.5px)')) === JSON.stringify([{ type: 'BACKGROUND_BLUR', blur: 85 }]));
-  ok('…a blur beside another function is that blur still (filterRead says the rest), two blurs none', JSON.stringify(blurLayers('blur(5px) brightness(2)', null)) === '[{"type":"LAYER_BLUR","blur":10}]' && blurLayers('blur(5px) blur(2px)', null).length === 0 && blurLayers(undefined, '').length === 0);
-  // merged into the shadow as the contract says an effect with no style: after its shadows, its blur last
-  ok('…a blur joins the shadow read, or is the shadow alone', JSON.stringify(withBlurs({ layers: [{ type: 'DROP_SHADOW', x: 0 }] }, [{ type: 'LAYER_BLUR', blur: 4 }])) === JSON.stringify({ layers: [{ type: 'DROP_SHADOW', x: 0 }, { type: 'LAYER_BLUR', blur: 4 }] })
-    && JSON.stringify(withBlurs(undefined, [{ type: 'BACKGROUND_BLUR', blur: 8 }])) === JSON.stringify({ layers: [{ type: 'BACKGROUND_BLUR', blur: 8 }] }) && withBlurs('Elevation/raised', []) === 'Elevation/raised'); }
-// 2026-12-11 (S2 F26): a part's visibility read back from its display: the custom property its var() names is a boolean
-// variable's (to-code visibilityProperty, its name with -display) and, under each mode's attribute, the part computes none
-// exactly where the variable is false: then the part carries it as `visible`, as the design binds it
-{ const tokens = { collections: { '🌮 Responsive': { modes: ['XL - 1768+', 'S - 768'], defaultMode: 'XL - 1768+', values: { 'XL - 1768+': { '🌮 Breakpoint/XL+L+M': true, '🌮 Grid/Gutter': 16 }, 'S - 768': { '🌮 Breakpoint/XL+L+M': false, '🌮 Grid/Gutter': 8 } } } } };
-  const v = visibilityOf('var(--breakpoint-xl-l-m--display, flex)', tokens);
-  // covers from-code: var-boolean
-  ok('a display through a boolean variable\'s property names that variable and its modes', !!v && v.name === '🌮 Breakpoint/XL+L+M' && v.key === 'responsive' && JSON.stringify(v.modes) === JSON.stringify({ 'xl-1768': true, 's-768': false }), JSON.stringify(v));
-  ok('…a display that names no boolean variable, or none, names nothing', visibilityOf('var(--grid-gutter--display, flex)', tokens) === null && visibilityOf('flex', tokens) === null && visibilityOf(null, tokens) === null);
-  // covers from-code: var-boolean
-  ok('…held only where each mode computes none exactly where the variable is false', visibleAgrees(v, { 'xl-1768': 'flex', 's-768': 'none' }) && !visibleAgrees(v, { 'xl-1768': 'flex', 's-768': 'flex' }) && !visibleAgrees(v, { 'xl-1768': 'none', 's-768': 'none' }) && !visibleAgrees(v, { 'xl-1768': 'flex' })); }
-// 2026-12-11 (S2 F36, report cb43f2be): a grid read back as the sheet writes it: its tracks from the list as written (the
-// computed one is px alone, css-grid-1 §7.2.6), each layer's cell from its lines as computed (as written, §8.3)
-{ const { tracksFromCss } = await import('./rules.mjs');
-  const { cellOf, laidOutOf } = await import('./from-code.mjs');
-  const said = (xs) => JSON.stringify(xs);
-  // covers from-code: layout-grid grid-track-sizes
-  ok('a track list as written reads as Figma\'s sizes: a length FIXED in px, a flex factor FLEX, a content size HUG, repeat() expanded',
-    said(tracksFromCss('7.5rem minmax(0, 2fr) fit-content(100%)', 16)) === said([{ type: 'FIXED', value: 120 }, { type: 'FLEX', value: 2 }, { type: 'HUG' }])
-    && said(tracksFromCss('repeat(2, minmax(0, 1fr)) 24px')) === said([{ type: 'FLEX', value: 1 }, { type: 'FLEX', value: 1 }, { type: 'FIXED', value: 24 }])
-    && tracksFromCss('var(--track) minmax(0, 1fr)') === null && tracksFromCss('none') === null && tracksFromCss('repeat(auto-fill, 10rem)') === null, said(tracksFromCss('repeat(2, minmax(0, 1fr)) 24px')));
-  // (no guesses: a rem is read at the page's root size, never an assumed 16; with none given, or a length below 0, not read)
-  // (a number in exponent form, as CSS may serialise one, read as any: lengthPx and NUMBER, F39)
-  ok('…a length or factor in exponent form is read', said(tracksFromCss('1e1px minmax(0, 2e0fr)')) === said([{ type: 'FIXED', value: 10 }, { type: 'FLEX', value: 2 }]), said(tracksFromCss('1e1px minmax(0, 2e0fr)')));
-  ok('…a rem at the root size given, none read without one; a length below 0 is no track', said(tracksFromCss('2rem', 20)) === said([{ type: 'FIXED', value: 40 }]) && tracksFromCss('2rem') === null && tracksFromCss('-4px 1fr') === null);
-  // (no guesses: a track Figma's page names no CSS for is never matched to the nearest of its three)
-  ok('…a bare fr (a content minimum, which a FLEX track keeps none of: probed), auto, max-content, min-content and another minmax() are none of Figma\'s sizes: the list not read', ['1fr', 'auto', 'max-content', 'min-content', 'minmax(auto, 1fr)', 'fit-content(20rem)'].every((t) => tracksFromCss(`minmax(0, 1fr) ${t}`) === null));
-  const cell = new Function(`return ${cellOf.toString()}`)(), laid = new Function(`return ${laidOutOf.toString()}`)();
-  const style = (x) => x.style || x;
-  const grid = { display: 'grid', getAttribute: () => 'board' };
-  const kid = (st, up = grid) => ({ style: { display: 'block', position: 'static', justifySelf: 'auto', alignSelf: 'auto', ...st }, parentElement: up, hasAttribute: () => false, getClientRects: () => [1] });
-  // covers from-code: grid-child-span grid-child-anchor grid-child-align
-  ok('a layer\'s cell read from its lines: 0-based as Figma anchors it, a span or an end line its span, its alignment in the cell where it says one',
-    said(cell(kid({ gridRowStart: '1', gridRowEnd: 'auto', gridColumnStart: '2', gridColumnEnd: 'span 2' }), 'board', style, laid)) === said({ row: 0, column: 1, rowSpan: 1, columnSpan: 2 })
-    && said(cell(kid({ gridRowStart: '2', gridRowEnd: '4', gridColumnStart: '1', gridColumnEnd: 'auto', justifySelf: 'center', alignSelf: 'end' }), 'board', style, laid)) === said({ row: 1, column: 0, rowSpan: 2, columnSpan: 1, alignX: 'CENTER', alignY: 'MAX' }));
-  ok('…an alignment none of Figma\'s is said, never matched; an end line before its start is not read',
-    JSON.stringify(cell(kid({ gridRowStart: '1', gridRowEnd: 'auto', gridColumnStart: '1', gridColumnEnd: 'auto', justifySelf: 'stretch', alignSelf: 'self-start' }), 'board', style, laid).alignUnread) === JSON.stringify(['justify-self: stretch', 'align-self: self-start'])
-    && cell(kid({ gridRowStart: '3', gridRowEnd: '2', gridColumnStart: '1', gridColumnEnd: 'auto' }), 'board', style, laid) === null);
-  ok('…none where the browser places it (auto), nor in a parent that is no grid or not its contract parent',
-    cell(kid({ gridRowStart: 'auto', gridRowEnd: 'auto', gridColumnStart: '1', gridColumnEnd: 'auto' }), 'board', style, laid) === null
-    && cell(kid({ gridRowStart: '1', gridRowEnd: 'auto', gridColumnStart: '1', gridColumnEnd: 'auto' }, { display: 'flex', getAttribute: () => 'board' }), 'board', style, laid) === null
-    && cell(kid({ gridRowStart: '1', gridRowEnd: 'auto', gridColumnStart: '1', gridColumnEnd: 'auto' }), 'other', style, laid) === null);
-}
 // (coordinator, F36: a project's own box centring what it holds with display: grid and place-items declares no tracks:
 // no Figma grid, read as before, its padding alone; one whose sheet writes tracks is the grid css.mjs writes)
 { const { gridFromSheet } = await import('./rules.mjs');
@@ -7187,7 +7131,7 @@ ok('standIn: a default\'s own characters in another order, never the same; empty
   const ava = { contract: 1, component: 'Ava', folder: 'ava', props: {}, anatomy: { root: { kind: 'container', width: 48, height: 48, background: '#eeeeee', border: { color: '#ff00ff', width: 4 }, overflow: 'hidden' }, image }, variants: [] };
   const card = { contract: 1, component: 'Card', folder: 'card', props: {}, anatomy: { root: { kind: 'container', layout: { direction: 'row' } }, ava: { kind: 'instance', parent: 'root', component: 'Ava', border: { color: '#00ff00', width: 4 } }, 'ava/image': { ...image, parent: 'ava' } }, variants: [] };
   for (const c of [ava, card]) (await import('node:module')).createRequire(import.meta.url)('../snapshot/projects.cjs').recordSettings(c, HOUSE);
-  const library = { Ava: ava, Card: card }, files = selfSiteFiles(library, 'card', { settingsOf: () => HOUSE });
+  const library = { Ava: ava, Card: card }, files = selfSiteFiles(library, 'card', { settingsOf: always(HOUSE) });
   if (!fs.existsSync(findChrome())) ok('Chrome is here to paint a covered ring in (none found: install Chrome, the toolkit\'s one browser)', false);
   else {
     const browser = await launch({}), site = await serveSite(files);
@@ -7463,7 +7407,7 @@ ok('standIn: a default\'s own characters in another order, never the same; empty
     try {
       const tab = await attach(await newPage(browser.endpoint));
       const walked = async (css, held) => { await navigate(tab, 'http://round-trip.test/', { html: `<!doctype html><style>body { margin: 0 } p { margin: 0 } .box { width: 200px; ${css} }</style><div id="stage"><div class="box">${held}</div></div>` });
-        const raw = await walkPage({ call, figmaContract: null, others: {}, partClass: null, partModifiers: null, iconClass: null, marks: [], shownSel: {}, zeroShown: {}, swapSel: {}, ownRoots: {}, named: [], designNames: null, L: { tab, container: '#stage', instancePattern: null, root: '.box' }, rootAt: '.box', drawnHere: () => ({}), entryIds: null, modeKeys: [], stateKeyed: null, glyphs: {} });
+        const raw = await walkPage({ call, figmaContract: null, others: {}, partClass: null, partModifiers: null, iconClass: null, marks: [], shownSel: {}, zeroShown: {}, swapSel: {}, ownRoots: {}, named: [], designNames: null, L: { tab, container: '#stage', instancePattern: null, root: '.box' }, rootAt: '.box', drawnHere: saysNothing, entryIds: null, modeKeys: [], stateKeyed: null, glyphs: {} });
         return (raw || []).find((e) => e.parent == null) || {}; };
       const cuts = async (css) => { const r = await walked(`display: flex; ${css}`, '<i>A</i><i>B</i>'); return [r.overflow ?? null, (r.unsaid || []).filter((w) => /overflow/.test(w)).map((w) => /`([^`]+)`/.exec(w)[1])]; };
       // css-overflow-3 §3.1: clip cuts at the overflow clip edge, the padding box while overflow-clip-margin (§3.2) is 0; beside

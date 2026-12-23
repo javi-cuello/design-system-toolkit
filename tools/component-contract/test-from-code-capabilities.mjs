@@ -1,7 +1,9 @@
 #!/usr/bin/env node
 // tools/component-contract/from-code.mjs: each capability its pure readers answer, by its row in capabilities.json. No browser.
 import { ok, passed } from './fixtures/drawn-offline.mjs';
-import { pxOf, saysNothing } from './fixtures/page-stand-ins.mjs';
+import { pxOf, saysNothing, styleOf, laidOut } from './fixtures/page-stand-ins.mjs';
+import { gives, always } from '../shared/fixtures/answers.mjs';
+import { blurLayers, withBlurs, visibilityOf, visibleAgrees } from './from-code.mjs';
 
 // The capabilities no other case here asserts on and a pure reader answers: a row states one in CSS and gives the
 // contract's words for it. The property and value come from capabilities.json, the expected reading from the row's source,
@@ -204,7 +206,7 @@ import { pxOf, saysNothing } from './fixtures/page-stand-ins.mjs';
     const page = (n, p) => ({ color: p === '::placeholder' ? 'rgb(9, 9, 9)' : 'rgb(0, 0, 0)' });
     const { emptyRuleSource, EMPTY_FORMS } = await import('./from-code-places.mjs');
     class CSSStyleRule { constructor(selectorText) { Object.assign(this, { selectorText, style: [], cssRules: [] }); } }
-    const root = { matches: (q) => q === '.field', querySelector: () => null };
+    const root = { matches: (q) => q === '.field', querySelector: always(null) };
     const document = { styleSheets: [{ cssRules: ['.field::selection', '.other::selection', '.field::placeholder'].map((x) => new CSSStyleRule(x)) }], querySelector: () => root };
     const said = new Function('document', `return ${emptyRuleSource()}`)(document)(null, EMPTY_FORMS, {}, '.field').said;
     // covers from-code: css-placeholder
@@ -212,10 +214,10 @@ import { pxOf, saysNothing } from './fixtures/page-stand-ins.mjs';
   // compositing-1 §3.2: isolate makes a group, Figma's NORMAL; the toolkit's own sheet writes it for stacking too, and beside mix-blend-mode where it is a blend
   ok('isolation reads as a normal blend only where the sheet states it, never the stacking the toolkit writes', JSON.stringify([isolatedBlend('auto', null, false), isolatedBlend('isolate', null, false), isolatedBlend('isolate', null, true), isolatedBlend('isolate', 'normal', true)]) === JSON.stringify([null, 'normal', null, 'normal']));
   // (what the toolkit's own sheet says of itself, on the element's own rules and never one above it: css-variables-1 §2, a custom property inherits)
-  { const { readPaint } = await import('./from-code-paint.mjs'), none = async () => null;
+  { const { readPaint } = await import('./from-code-paint.mjs'), none = gives(null);
     const read = async (self, own, written = {}, more = {}, drew = null, notes = []) => { const anatomy = {}, at = (o) => async (tab, sel, p) => o[p] ?? null;
-      await readPaint({ raw: [{ id: 'box', kind: 'container', parent: 'root', order: 0, width: 40, height: 24, ...more }], authoredOwn: at(own), authoredValue: at({ ...own, ...written }), authoredWidth: none, authoredVars: async () => [], layerVars: async () => [], authoredSide: none, authoredSelector: none, authoredCurrentColor: none, authoredPaintKeyword: none, call: async () => drew, cssShadows: new Map(), shadowKey: String, official: new Map(),
-        self, name: 'x', settings: {}, figmaContract: null, table: [], props: {}, joinedProps: {}, mainOf: () => null, C: { remPx: 16 }, L: { tab: null, tokens: {} }, notes, ties: [], A: { add() {}, take() {} }, declared: new Set(), layered: new Set(), ownIcon: new Set(), boxKept: new Set(), boxGone: new Set(), inherited: {}, args: {}, focused: false, drawnHere: saysNothing, styles: new Map(), styledAt: (id) => `[data-contract-id="${id}"]`, layoutAt: () => null, ruledAt: async () => [], flowAt: () => null, viaVar: new Set(), boxMark: new Set(), svgWrap: new Set(), mark: new Set(), pulledBy: {}, insetBy: {},
+      await readPaint({ raw: [{ id: 'box', kind: 'container', parent: 'root', order: 0, width: 40, height: 24, ...more }], authoredOwn: at(own), authoredValue: at({ ...own, ...written }), authoredWidth: none, authoredVars: gives([]), layerVars: gives([]), authoredSide: none, authoredSelector: none, authoredCurrentColor: none, authoredPaintKeyword: none, call: async () => drew, cssShadows: new Map(), shadowKey: String, official: new Map(),
+        self, name: 'x', settings: {}, figmaContract: null, table: [], props: {}, joinedProps: {}, mainOf: always(null), C: { remPx: 16 }, L: { tab: null, tokens: {} }, notes, ties: [], A: { add() {}, take() {} }, declared: new Set(), layered: new Set(), ownIcon: new Set(), boxKept: new Set(), boxGone: new Set(), inherited: {}, args: {}, focused: false, drawnHere: saysNothing, styles: new Map(), styledAt: (id) => `[data-contract-id="${id}"]`, layoutAt: always(null), ruledAt: gives([]), flowAt: always(null), viaVar: new Set(), boxMark: new Set(), svgWrap: new Set(), mark: new Set(), pulledBy: {}, insetBy: {},
         shown: { box: ['block', 'block'] }, anatomy, drawn: {}, ring: {}, heldAt: [], tok: async (kind, v) => v, tokenNames: {}, partsRead: new Map() });
       return anatomy.box || {}; };
     const { authoredOwn: own } = await import('../parity/external.mjs'), rule = (value) => [{ selector: '.a', cssProperties: [{ name: '--figma-scale', value }] }], asked = (...levels) => (own ? own(null, 'q', '--figma-scale', new Map([['q', levels]])) : undefined);
@@ -271,11 +273,11 @@ import { pxOf, saysNothing } from './fixtures/page-stand-ins.mjs';
     { const { isDeepStrictEqual } = await import('node:util'), wide = { fontVariationSettings: '"wdth" 80' }, t = textTypeOf(...typed(wide)), styled = typedText(t, { styles: [{ name: 'Body', size: 16, lineHeight: 1.5, weight: 'Regular', family: 'Inter' }] });
       ok('a text\'s font axes stay beside a field its code binds; beside a style, whose name says none, they are said', isDeepStrictEqual(read(wide, { 'font-size': ['--size-300'] }).fields.typography, { fontFamily: 'Inter', fontWeight: 400, fontSize: 'Size/300', lineHeight: 24, variationSettings: { wdth: 80 } }) && styled.pick.token === 'Body' && /`font-variation-settings: "wdth" 80`/.test(String(styled.unsaid)), JSON.stringify([read(wide, { 'font-size': ['--size-300'] }), styled])); }
     // (and where readPaint tells the style: by the properties the code names, by the values drawn, or on one part of a text)
-    { const { readPaint } = await import('./from-code-paint.mjs'), { textStyleFields } = await import('../tokens/build-tokens.mjs'), type = () => textTypeOf(...typed({ fontVariationSettings: '"GRAD" 80' })), none = async () => null, notes = [], elements = {};
+    { const { readPaint } = await import('./from-code-paint.mjs'), { textStyleFields } = await import('../tokens/build-tokens.mjs'), type = () => textTypeOf(...typed({ fontVariationSettings: '"GRAD" 80' })), none = gives(null), notes = [], elements = {};
       const box = (id, more) => ({ id, kind: 'text', parent: 'root', order: 0, content: 'Words', width: 40, height: 24, ...more }), named = Object.fromEntries(textStyleFields('body'));
       await readPaint({ raw: [box('named', { type: type() }), box('drawn', { type: type() }), box('parts', { colorRanges: [{ start: 0, end: 2, run: 0, color: '#000000', type: type() }, { start: 2, end: 5, run: 1, color: '#ff0000', type: type() }] })],
-        authoredWidth: async (tab, sel, p) => (/"named"/.test(sel) ? named[p] : /"drawn"/.test(sel) && p === 'font-size' ? 'var(--other)' : null), authoredVars: async () => [], layerVars: async () => [], authoredValue: none, authoredOwn: none, authoredSide: none, authoredSelector: none, authoredCurrentColor: none, authoredPaintKeyword: none, call: none, cssShadows: new Map(), shadowKey: String, official: new Map(),
-        self: false, name: 'x', settings: {}, figmaContract: null, table: T, props: {}, joinedProps: {}, mainOf: () => null, C: { remPx: 16 }, L: { tab: null, tokens: { textStyles: [{ name: 'Body', size: 16, lineHeight: 1.5, weight: 'Regular', family: 'Inter' }] } }, notes, ties: [], A: { add() {}, take() {} }, declared: new Set(), layered: new Set(), ownIcon: new Set(), boxKept: new Set(), boxGone: new Set(), inherited: {}, args: {}, focused: false, drawnHere: saysNothing, styles: new Map(), styledAt: (id) => `[data-contract-id="${id}"]`, layoutAt: () => null, ruledAt: async () => [], flowAt: () => null, viaVar: new Set(), boxMark: new Set(), svgWrap: new Set(), mark: new Set(), pulledBy: {}, insetBy: {},
+        authoredWidth: async (tab, sel, p) => (/"named"/.test(sel) ? named[p] : /"drawn"/.test(sel) && p === 'font-size' ? 'var(--other)' : null), authoredVars: gives([]), layerVars: gives([]), authoredValue: none, authoredOwn: none, authoredSide: none, authoredSelector: none, authoredCurrentColor: none, authoredPaintKeyword: none, call: none, cssShadows: new Map(), shadowKey: String, official: new Map(),
+        self: false, name: 'x', settings: {}, figmaContract: null, table: T, props: {}, joinedProps: {}, mainOf: always(null), C: { remPx: 16 }, L: { tab: null, tokens: { textStyles: [{ name: 'Body', size: 16, lineHeight: 1.5, weight: 'Regular', family: 'Inter' }] } }, notes, ties: [], A: { add() {}, take() {} }, declared: new Set(), layered: new Set(), ownIcon: new Set(), boxKept: new Set(), boxGone: new Set(), inherited: {}, args: {}, focused: false, drawnHere: saysNothing, styles: new Map(), styledAt: (id) => `[data-contract-id="${id}"]`, layoutAt: always(null), ruledAt: gives([]), flowAt: always(null), viaVar: new Set(), boxMark: new Set(), svgWrap: new Set(), mark: new Set(), pulledBy: {}, insetBy: {},
         shown: { named: ['block', 'block'], drawn: ['block', 'block'], parts: ['block', 'block'] }, anatomy: elements, drawn: {}, ring: {}, heldAt: [], tok: async (kind, v) => v, tokenNames: {}, partsRead: new Map() });
       const said = ['named', 'drawn', 'parts'].map((id) => notes.filter((w) => w.startsWith(`${id}: \`font-variation-settings: "GRAD" 80\``)).length);
       ok('a font axis beside a text style is said once, by name and value, whether the code names the style, draws it, or draws it on one part of the text', said.join() === '1,1,1' && ['named', 'drawn'].every((id) => (elements[id] || {}).typography === 'Body'), JSON.stringify([said, notes, elements])); }
@@ -347,7 +349,7 @@ import { pxOf, saysNothing } from './fixtures/page-stand-ins.mjs';
   { const { emptyRuleSource, EMPTY_FORMS } = await import('./from-code-places.mjs');
     class CSSStyleRule { constructor(selectorText, cssText) { Object.assign(this, { selectorText, style: Object.assign([], { cssText }), cssRules: [] }); } }
     class CSSPropertyRule { constructor(name) { Object.assign(this, { name, cssText: `@property ${name} { syntax: "<color>"; inherits: false; initial-value: red; }` }); } }
-    const root = { matches: (q) => q === '.card', querySelector: () => null };
+    const root = { matches: (q) => q === '.card', querySelector: always(null) };
     const document = { styleSheets: [{ cssRules: [new CSSPropertyRule('--tint'), new CSSPropertyRule('--theirs'), new CSSStyleRule(':root', '--slow: 0.3s; --curve: cubic-bezier(0.2, 0, 0, 1); --step: var(--slow); --unused: 9s; --gap: 8px;'),
       new CSSStyleRule('.card', 'background: var(--tint); gap: var(--gap); transition: opacity var(--step) var(--curve);'), new CSSStyleRule('.other', 'color: var(--theirs); transition-duration: var(--unused);')] }], querySelector: () => root };
     const said = new Function('document', `return ${emptyRuleSource()}`)(document)(null, EMPTY_FORMS, {}, '.card').said;
@@ -359,7 +361,7 @@ import { pxOf, saysNothing } from './fixtures/page-stand-ins.mjs';
   // one rule both ways: a colour at an opacity written on the part is its paint's (css.mjs writes it there); written as a custom property's value it is that token's own, Figma's VariableComposedColor
   { const { emptyRuleSource, EMPTY_FORMS } = await import('./from-code-places.mjs');
     class CSSStyleRule { constructor(selectorText, cssText) { Object.assign(this, { selectorText, style: Object.assign([], { cssText }), cssRules: [] }); } }
-    const root = { matches: (q) => q === '.card', querySelector: () => null }, veil = 'color-mix(in srgb, var(--ink) 40%, transparent)', wash = 'rgb(from var(--ink) r g b / 0.2)';
+    const root = { matches: (q) => q === '.card', querySelector: always(null) }, veil = 'color-mix(in srgb, var(--ink) 40%, transparent)', wash = 'rgb(from var(--ink) r g b / 0.2)';
     const document = { styleSheets: [{ cssRules: [new CSSStyleRule(':root', `--ink: #000000; --veil: ${veil}; --wash: ${wash}; --theirs: ${veil};`), new CSSStyleRule('.card', `background: var(--veil); border-color: var(--wash); color: ${veil};`)] }], querySelector: () => root };
     const said = new Function('document', `return ${emptyRuleSource()}`)(document)(null, EMPTY_FORMS, {}, '.card').said, word = 'a colour made from another, which the contract has no word for: read as the token, at the colour it makes';
     // covers from-code: var-composed-color
@@ -424,7 +426,7 @@ import { pxOf, saysNothing } from './fixtures/page-stand-ins.mjs';
     const said = { half: { width: '50%' }, whole: { width: '100%' }, grown: { flex: '1', width: '30%' }, sum: { 'inline-size': 'calc(100% - 8px)' }, loose: { height: '50%' }, tall: { height: '50%' }, turned: { width: '40%' } }, raw = Object.keys(said).map((id, order) => ({ id, kind: 'container', parent: 'box', order, layout: undefined, box: [40, 20] }));
     const row = { display: 'flex', 'flex-direction': 'row' }, ups = { loose: { display: 'block' }, tall: { display: 'block', height: '80px' }, half: { display: 'block' }, sum: { display: 'block' } };
     const at = (sel, p) => { const id = /="(\w+)"/.exec(sel)[1]; return (/contract-up/.test(sel) ? ups[id] || row : said[id])[p] ?? null; };
-    await readSizes({ authoredWidth: async (_, sel, p) => at(sel, p), call: async () => null, L: {}, notes, A: { add() {} }, raw, styles: new Map(), lengthOf: () => null, mark: new Set(), turnedIds: new Set(['turned']), unsized: [], pulledBy: {}, insetBy: {}, shown: Object.fromEntries(raw.map((x) => [x.id, ['block', 'flex']])) });
+    await readSizes({ authoredWidth: async (_, sel, p) => at(sel, p), call: gives(null), L: {}, notes, A: { add() {} }, raw, styles: new Map(), lengthOf: always(null), mark: new Set(), turnedIds: new Set(['turned']), unsized: [], pulledBy: {}, insetBy: {}, shown: Object.fromEntries(raw.map((x) => [x.id, ['block', 'flex']])) });
     const got = Object.fromEntries(raw.map((x) => [x.id, [x.width, x.height]]));
     // covers from-code: css-percent-size
     ok('a size stated as a share of the parent is read as that share, a height only where the parent\'s is definite; the whole is a fill, and a part that grows fills',
@@ -432,13 +434,13 @@ import { pxOf, saysNothing } from './fixtures/page-stand-ins.mjs';
     ok('…and a share in a calc(), or on a part turned a quarter, is said, with the part and the declaration', got.sum[0] === 'fill' && got.turned[1] === 20 && notes.filter((w) => /^sum: width `calc\(100% - 8px\)`/.test(w)).length === 1 && notes.filter((w) => /^turned: width `40%`/.test(w)).length === 1, JSON.stringify([got, notes]));
     // (a root that is a share of its room keeps what it came to there, as one that fills it does: its canvas)
     const roots = []; for (const width of ['100%', '50%', '40px']) { const e = { id: 'root', kind: 'container', order: 0, layout: undefined, box: [180, 20] };
-      await readSizes({ authoredWidth: async (_, sel, p) => (!/contract-up/.test(sel) && p === 'width' ? width : null), call: async () => null, L: {}, notes, A: { add() {} }, raw: [e], styles: new Map(), lengthOf: (v) => (v === '40px' ? 40 : null), mark: new Set(), turnedIds: new Set(), unsized: [], pulledBy: {}, insetBy: {}, shown: { root: ['block', 'block'] } }); roots.push([e.width, e.canvas ?? null]); }
+      await readSizes({ authoredWidth: async (_, sel, p) => (!/contract-up/.test(sel) && p === 'width' ? width : null), call: gives(null), L: {}, notes, A: { add() {} }, raw: [e], styles: new Map(), lengthOf: (v) => (v === '40px' ? 40 : null), mark: new Set(), turnedIds: new Set(), unsized: [], pulledBy: {}, insetBy: {}, shown: { root: ['block', 'block'] } }); roots.push([e.width, e.canvas ?? null]); }
     ok('a root that is a share of its room says the share and the size it came to there, as one that fills it does', JSON.stringify(roots) === JSON.stringify([['fill', { width: 180 }], ['50%', { width: 180 }], [40, null]]), JSON.stringify(roots)); }
   // cssom-1 §6.4.4: an @import's rules are its own sheet's; one that sets how a text hangs or a mode's properties is a rule of the page
   // (the page's rules name their sheet, and the value is read from its text parsed again: stood in for by the same rules, each giving it)
   { const rule = (selectorText) => { const r = { conditionText: '(hanging-punctuation: first)' }, x = { selectorText, parentRule: r }; r.cssRules = [x]; return r; };
     const text = (...cssRules) => { const sh = { cssRules, ownerNode: { localName: 'style', textContent: '' } }; for (const r of cssRules) r.parentStyleSheet = sh; return sh; };
-    const was = globalThis.CSSStyleSheet; globalThis.CSSStyleSheet = class { replaceSync() { this.cssRules = [{ cssRules: [{ selectorText: SEL, style: { getPropertyValue: () => 'first', getPropertyPriority: () => '' } }] }]; } }; let SEL = '.t';
+    const was = globalThis.CSSStyleSheet; globalThis.CSSStyleSheet = class { replaceSync() { this.cssRules = [{ cssRules: [{ selectorText: SEL, style: { getPropertyValue: () => 'first', getPropertyPriority: always('') } }] }]; } }; let SEL = '.t';
     const hung = (sheet, matches = (q) => q === '.t') => { const [n, s, w] = typed({}); delete s.hangingPunctuation; return textTypeOf({ ...n, matches, ownerDocument: { styleSheets: [sheet] } }, s, w); };
     const shut = { get cssRules() { throw new Error('SecurityError'); } };
     ok('hanging punctuation set in an imported sheet is read, one the page may not read stopping none after it', JSON.stringify([hung({ cssRules: [{ styleSheet: text(rule('.t')) }] }), hung(text({ styleSheet: shut }, rule('.t')))].map((t) => !!(t.face && t.face.hangingPunctuation))) === '[true,true]');
@@ -451,5 +453,86 @@ import { pxOf, saysNothing } from './fixtures/page-stand-ins.mjs';
       ok('the page\'s own copies of both readers walk an imported sheet, by one helper handed in with each', !!(t.face && t.face.hangingPunctuation) && typeof at === 'function' && asked === 1); }
     ok('…and a rule for it whose selector the page cannot match is said by its selector', (odd.unsaid || []).length === 1 && /`svg\|t`.*hanging-punctuation: first/.test(odd.unsaid[0]), JSON.stringify(odd.unsaid));
     if (was) globalThis.CSSStyleSheet = was; else delete globalThis.CSSStyleSheet; }
+}
+// which outline is a box's own stroke and which a focus ring
+{
+  const { outlineIsOwn } = await import('./from-code.mjs');
+  const o = { outline: { color: 'rgb(0, 0, 0)', width: 1, offset: 0 } };
+  ok('at rest an outline is its own stroke; focused, a ring', outlineIsOwn(o, false, false, false) && !outlineIsOwn(o, true, false, false));
+  ok('focused, inside a placed component\'s insides: its own stroke, unless the design keeps a ring there', outlineIsOwn(o, true, true, false) && !outlineIsOwn(o, true, true, true));
+  ok('a box with a border of its own never takes its outline as its stroke, inside a placed component too', !outlineIsOwn({ ...o, border: { width: 1 } }, false, false, false) && !outlineIsOwn({ ...o, border: { width: 1 } }, true, true, false));
+  ok('an ::after outline, or a clear one, is no stroke', !outlineIsOwn({ outline: { ...o.outline, after: true } }, false, false, false) && !outlineIsOwn({ outline: { ...o.outline, color: 'transparent' } }, true, true, false));
+}
+// a zero the code writes or leaves unset, beside what the design binds there
+{ const { zeroTokens } = await import('./from-code.mjs');
+  const value = (t) => (t === 'Spacing/0' ? 0 : 8);
+  const e = zeroTokens({ layout: { direction: 'row', gap: 0 } }, { layout: { gap: 0, padding: { top: 0, end: 0, bottom: 0, start: 0 } } }, value);
+  ok('a 0 the design leaves unbound stays 0; the zero padding the code leaves unset is said', e.layout.gap === 0 && e.layout.padding && e.layout.padding.start === 0);
+  const w = zeroTokens({ layout: { direction: 'row', gap: 'Spacing/0' } }, { layout: { gap: 0 } }, value);
+  // covers from-code: item-spacing var-float
+  ok('a zero token the code wrote stays that token, against a design that leaves it unbound', w.layout.gap === 'Spacing/0');
+  const see = (t) => ({ 'C/ghost': 'rgba(0, 0, 0, 0)', 'C/solid': 'rgb(0, 0, 0)', 'C/clear': 'rgb(0 0 0 / 0)', 'C/hex': '#00000000' })[t];
+  ok('a fill the browser reads as none, where the component binds a see-through token there, is that token inside a placed component (never on its own parts); never a solid one',
+    zeroTokens({}, { background: 'C/ghost' }, see, { fill: true }).background === 'C/ghost' && zeroTokens({}, { background: 'C/ghost' }, see).background === undefined && zeroTokens({}, { background: 'C/solid' }, see, { fill: true }).background === undefined && zeroTokens({ background: 'C/x' }, { background: 'C/ghost' }, see).background === 'C/x'
+    && zeroTokens({}, { background: 'C/clear' }, see, { fill: true }).background === 'C/clear' && zeroTokens({}, { background: 'C/hex' }, see, { fill: true }).background === 'C/hex');
+  const f = zeroTokens({ layout: { direction: 'row', gap: 'Spacing/8' } }, { layout: { gap: 0 } }, value);
+  ok('a gap the code sets above 0 stays what it is', f.layout.gap === 'Spacing/8');
+}
+// 2026-12-11 (S2 F26): a blur read back from its filter, as css.mjs writes it: blur() alone, at twice its length (Figma's
+// radius, which css.mjs halves); a layer blur from filter, a background blur from backdrop-filter
+{
+  // covers from-code: layer-blur
+  ok('a filter of one blur() is a layer blur at twice its length', JSON.stringify(blurLayers('blur(5px)', 'none')) === JSON.stringify([{ type: 'LAYER_BLUR', blur: 10 }]));
+  // 2026-12-11: Chrome serialises a small length in scientific notation (rules.mjs NUMBER); read as that length, never
+  // its exponent's digits (a global -?[\d.]+px took 6.25e-05px as -05px)
+  ok('a blur and a ring\'s lengths written in scientific notation are those lengths', JSON.stringify(blurLayers('blur(2.5e-05px)', 'none')) === JSON.stringify([{ type: 'LAYER_BLUR', blur: 0.0001 }])
+    && (await import('./from-code.mjs')).shadowOnlyRings('rgb(0, 0, 0) 0px 0px 0px 6.25e-05px inset') && !(await import('./from-code.mjs')).shadowOnlyRings('rgb(0, 0, 0) 0px 0px 6.25e-05px 1px inset'));
+  // covers from-code: background-blur
+  ok('a backdrop-filter of one blur() is a background blur at twice its length', JSON.stringify(blurLayers('none', 'blur(42.5px)')) === JSON.stringify([{ type: 'BACKGROUND_BLUR', blur: 85 }]));
+  ok('…a blur beside another function is that blur still (filterRead says the rest), two blurs none', JSON.stringify(blurLayers('blur(5px) brightness(2)', null)) === '[{"type":"LAYER_BLUR","blur":10}]' && blurLayers('blur(5px) blur(2px)', null).length === 0 && blurLayers(undefined, '').length === 0);
+  // merged into the shadow as the contract says an effect with no style: after its shadows, its blur last
+  ok('…a blur joins the shadow read, or is the shadow alone', JSON.stringify(withBlurs({ layers: [{ type: 'DROP_SHADOW', x: 0 }] }, [{ type: 'LAYER_BLUR', blur: 4 }])) === JSON.stringify({ layers: [{ type: 'DROP_SHADOW', x: 0 }, { type: 'LAYER_BLUR', blur: 4 }] })
+    && JSON.stringify(withBlurs(undefined, [{ type: 'BACKGROUND_BLUR', blur: 8 }])) === JSON.stringify({ layers: [{ type: 'BACKGROUND_BLUR', blur: 8 }] }) && withBlurs('Elevation/raised', []) === 'Elevation/raised'); }
+// 2026-12-11 (S2 F26): a part's visibility read back from its display: the custom property its var() names is a boolean
+// variable's (to-code visibilityProperty, its name with -display) and, under each mode's attribute, the part computes none
+// exactly where the variable is false: then the part carries it as `visible`, as the design binds it
+{ const tokens = { collections: { '🌮 Responsive': { modes: ['XL - 1768+', 'S - 768'], defaultMode: 'XL - 1768+', values: { 'XL - 1768+': { '🌮 Breakpoint/XL+L+M': true, '🌮 Grid/Gutter': 16 }, 'S - 768': { '🌮 Breakpoint/XL+L+M': false, '🌮 Grid/Gutter': 8 } } } } };
+  const v = visibilityOf('var(--breakpoint-xl-l-m--display, flex)', tokens);
+  // covers from-code: var-boolean
+  ok('a display through a boolean variable\'s property names that variable and its modes', !!v && v.name === '🌮 Breakpoint/XL+L+M' && v.key === 'responsive' && JSON.stringify(v.modes) === JSON.stringify({ 'xl-1768': true, 's-768': false }), JSON.stringify(v));
+  ok('…a display that names no boolean variable, or none, names nothing', visibilityOf('var(--grid-gutter--display, flex)', tokens) === null && visibilityOf('flex', tokens) === null && visibilityOf(null, tokens) === null);
+  // covers from-code: var-boolean
+  ok('…held only where each mode computes none exactly where the variable is false', visibleAgrees(v, { 'xl-1768': 'flex', 's-768': 'none' }) && !visibleAgrees(v, { 'xl-1768': 'flex', 's-768': 'flex' }) && !visibleAgrees(v, { 'xl-1768': 'none', 's-768': 'none' }) && !visibleAgrees(v, { 'xl-1768': 'flex' })); }
+// 2026-12-11 (S2 F36, report cb43f2be): a grid read back as the sheet writes it: its tracks from the list as written (the
+// computed one is px alone, css-grid-1 §7.2.6), each layer's cell from its lines as computed (as written, §8.3)
+{ const { tracksFromCss } = await import('./rules.mjs');
+  const { cellOf, laidOutOf } = await import('./from-code.mjs');
+  const said = JSON.stringify;
+  // covers from-code: layout-grid grid-track-sizes
+  ok('a track list as written reads as Figma\'s sizes: a length FIXED in px, a flex factor FLEX, a content size HUG, repeat() expanded',
+    said(tracksFromCss('7.5rem minmax(0, 2fr) fit-content(100%)', 16)) === said([{ type: 'FIXED', value: 120 }, { type: 'FLEX', value: 2 }, { type: 'HUG' }])
+    && said(tracksFromCss('repeat(2, minmax(0, 1fr)) 24px')) === said([{ type: 'FLEX', value: 1 }, { type: 'FLEX', value: 1 }, { type: 'FIXED', value: 24 }])
+    && tracksFromCss('var(--track) minmax(0, 1fr)') === null && tracksFromCss('none') === null && tracksFromCss('repeat(auto-fill, 10rem)') === null, said(tracksFromCss('repeat(2, minmax(0, 1fr)) 24px')));
+  // (no guesses: a rem is read at the page's root size, never an assumed 16; with none given, or a length below 0, not read)
+  // (a number in exponent form, as CSS may serialise one, read as any: lengthPx and NUMBER, F39)
+  ok('…a length or factor in exponent form is read', said(tracksFromCss('1e1px minmax(0, 2e0fr)')) === said([{ type: 'FIXED', value: 10 }, { type: 'FLEX', value: 2 }]), said(tracksFromCss('1e1px minmax(0, 2e0fr)')));
+  ok('…a rem at the root size given, none read without one; a length below 0 is no track', said(tracksFromCss('2rem', 20)) === said([{ type: 'FIXED', value: 40 }]) && tracksFromCss('2rem') === null && tracksFromCss('-4px 1fr') === null);
+  // (no guesses: a track Figma's page names no CSS for is never matched to the nearest of its three)
+  ok('…a bare fr (a content minimum, which a FLEX track keeps none of: probed), auto, max-content, min-content and another minmax() are none of Figma\'s sizes: the list not read', ['1fr', 'auto', 'max-content', 'min-content', 'minmax(auto, 1fr)', 'fit-content(20rem)'].every((t) => tracksFromCss(`minmax(0, 1fr) ${t}`) === null));
+  const cell = new Function(`return ${cellOf.toString()}`)(), laid = new Function(`return ${laidOutOf.toString()}`)();
+  const style = styleOf;
+  const grid = { display: 'grid', getAttribute: () => 'board' };
+  const kid = (st, up = grid) => ({ style: { display: 'block', position: 'static', justifySelf: 'auto', alignSelf: 'auto', ...st }, parentElement: up, ...laidOut });
+  // covers from-code: grid-child-span grid-child-anchor grid-child-align
+  ok('a layer\'s cell read from its lines: 0-based as Figma anchors it, a span or an end line its span, its alignment in the cell where it says one',
+    said(cell(kid({ gridRowStart: '1', gridRowEnd: 'auto', gridColumnStart: '2', gridColumnEnd: 'span 2' }), 'board', style, laid)) === said({ row: 0, column: 1, rowSpan: 1, columnSpan: 2 })
+    && said(cell(kid({ gridRowStart: '2', gridRowEnd: '4', gridColumnStart: '1', gridColumnEnd: 'auto', justifySelf: 'center', alignSelf: 'end' }), 'board', style, laid)) === said({ row: 1, column: 0, rowSpan: 2, columnSpan: 1, alignX: 'CENTER', alignY: 'MAX' }));
+  ok('…an alignment none of Figma\'s is said, never matched; an end line before its start is not read',
+    JSON.stringify(cell(kid({ gridRowStart: '1', gridRowEnd: 'auto', gridColumnStart: '1', gridColumnEnd: 'auto', justifySelf: 'stretch', alignSelf: 'self-start' }), 'board', style, laid).alignUnread) === JSON.stringify(['justify-self: stretch', 'align-self: self-start'])
+    && cell(kid({ gridRowStart: '3', gridRowEnd: '2', gridColumnStart: '1', gridColumnEnd: 'auto' }), 'board', style, laid) === null);
+  ok('…none where the browser places it (auto), nor in a parent that is no grid or not its contract parent',
+    cell(kid({ gridRowStart: 'auto', gridRowEnd: 'auto', gridColumnStart: '1', gridColumnEnd: 'auto' }), 'board', style, laid) === null
+    && cell(kid({ gridRowStart: '1', gridRowEnd: 'auto', gridColumnStart: '1', gridColumnEnd: 'auto' }, { display: 'flex', getAttribute: () => 'board' }), 'board', style, laid) === null
+    && cell(kid({ gridRowStart: '1', gridRowEnd: 'auto', gridColumnStart: '1', gridColumnEnd: 'auto' }), 'other', style, laid) === null);
 }
 passed();

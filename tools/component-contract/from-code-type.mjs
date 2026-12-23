@@ -99,14 +99,18 @@ export function unsaidOf(s, up, { shaped = false, text = false, before = null, a
   return out;
 }
 
+/* Whether the browser passes over a sheet, an @import or a group: turned off, or under media that does not match. Runs in the
+   page, handed in as source (eachRuleSource, emptyRuleSource). Tested by test-from-code.mjs. */
+export const sheetOff = (x) => !!(x.disabled || (x.media && x.media.mediaText && !matchMedia(x.media.mediaText).matches));
+
 /* Every rule of `sheets` in sheet order, handed to `take` one by one, then the rules inside it (an @import's sheet, a
    group's) unless `take` answers true. What the browser does not apply is passed over: a sheet turned off, one or a group
    under media that does not match, and what a feature test it fails holds (the test itself is handed over first, so
    `take` may read it). A sheet of another origin gives its rules to no script (cssom-1, cssRules): passed over
    here, said once by name in from-code-places emptyRuleOf, whose own walk keeps each rule's parent and layer. Runs in the
    page, handed in as source (textTypeSource, stateModesSource). Tested by test-from-code.mjs. */
-export function eachRule(sheets, take) {
-  const off = (x) => !!(x.disabled || (x.media && x.media.mediaText && !matchMedia(x.media.mediaText).matches));
+export const eachRuleSource = () => `(sheets, take) => (${eachRule})(sheets, take, ${sheetOff})`;
+export function eachRule(sheets, take, off = sheetOff) {
   const fails = (r) => !!r.constructor && r.constructor.name === 'CSSSupportsRule' && !CSS.supports(r.conditionText);
   const visit = (rules) => { for (const r of rules || []) { if (off(r) || take(r) === true || fails(r)) continue; if (r.styleSheet) open(r.styleSheet); else visit(r.cssRules); } };
   const open = (sh) => { if (off(sh)) return; let rules = null; try { rules = sh.cssRules; } catch { /* another origin's: said there */ } visit(rules); };
@@ -169,7 +173,7 @@ const TEXT_UNSAID = {
   ...Object.fromEntries(['text-transform', 'font-variant-caps'].map((p) => [p, [cssInitial(p), ...CASE_ROWS.filter((r) => r[1] === p).map((r) => r[2])]])),
 };
 // (`texts`: each sheet's text parsed once a reader, whatever the texts it reads)
-export const textTypeSource = () => `((texts) => (n, s, W) => (${textTypeOf})(n, s, W, ${JSON.stringify(CSS_WIDE)}, ${JSON.stringify(TEXT_UNSAID)}, ${eachRule}, ${px2}, ${selectorsOf}, texts))(new Map())`;
+export const textTypeSource = () => `((texts) => (n, s, W) => (${textTypeOf})(n, s, W, ${JSON.stringify(CSS_WIDE)}, ${JSON.stringify(TEXT_UNSAID)}, ${eachRuleSource()}, ${px2}, ${selectorsOf}, texts))(new Map())`;
 export function textTypeOf(n, s, WEIGHT, wide = CSS_WIDE, noField = TEXT_UNSAID, each = eachRule, px = px2, selectors = selectorsOf, texts = new Map()) {
   const lines = new Set(), drawers = [];
   // (whether a flex or grid container lays it out: its parent's display, one of `contents` making no box, css-display-3 §2.5)

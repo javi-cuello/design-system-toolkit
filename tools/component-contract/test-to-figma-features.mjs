@@ -7,6 +7,7 @@ import fs from 'node:fs';
 import { isDeepStrictEqual } from 'node:util';
 import { PATCH_AFTER, PATCH_BEFORE, PATCH_FAILED, removedSaid, plan, pluginCode, varNamer, writesNoTextFace, needs } from './to-figma.mjs';
 import { NS as DATA_NS } from './cloud-draw.mjs';
+import { withUnder } from './offline-figma.mjs';
 import { ok, passed, bare, byTable, drawnOffline } from './fixtures/drawn-offline.mjs';
 
 // stage S3's battery, to-figma's leg: one row per capability, its part as the contract states it and what the node Figma
@@ -304,7 +305,7 @@ import { ok, passed, bare, byTable, drawnOffline } from './fixtures/drawn-offlin
       const onto = async (c) => { const was = globalThis.figma; globalThis.figma = fake.figma; fake.figma.saveVersionHistoryAsync = async () => ({ id: '1' }); fake.figma.root.setSharedPluginData(DATA_NS, 'to-figma-running', ''); asks = 0;
         globalThis.setTimeout = (g, ms) => quiet(g, ms === 60000 && what === 'silence' ? 0 : ms);
         try { return await new (async () => {}).constructor(pluginCode(c, {}, { before: PATCH_BEFORE(set.id), after: PATCH_AFTER, failed: PATCH_FAILED }))(); } finally { globalThis.setTimeout = quiet; if (was === undefined) delete globalThis.figma; else globalThis.figma = was; } };
-      const texts = () => Object.entries(set.componentPropertyDefinitions).filter(([, d]) => d.type === 'TEXT').map(([k]) => k), all = (n) => [n, ...(n.children || []).flatMap(all)], had = texts();
+      const texts = () => Object.entries(set.componentPropertyDefinitions).filter(([, d]) => d.type === 'TEXT').map(([k]) => k), all = withUnder, had = texts();
       const read = () => JSON.stringify([all(set).map((n) => [n.id, n.name, n.x, n.y, n.width, n.height, n.characters, n.componentPropertyReferences]), set.componentPropertyDefinitions]);
       const says = (r) => (r.missing || []).filter((m) => /no longer drawn, and kept/.test(m)), row = (p) => new RegExp(`^property ${p} \\(no longer drawn, and kept: its set is published, or not known to be unpublished, publish status `);
       // every variant drawn still, the two properties alone gone
@@ -503,12 +504,5 @@ import { ok, passed, bare, byTable, drawnOffline } from './fixtures/drawn-offlin
   ok('a paint switched off is drawn unseen at its place in the list, bound to its token; none stated or `none` draws none',
     isDeepStrictEqual(unlit.at('Under').fills, [unseen(solid(1, 0, 0)), solid(0, 0, 1), unseen(solid(0, 1, 0, 0.5))]) && quiet.length === 1 && quiet[0].visible === false && quiet[0].boundVariables.color.id === 'V:k-quiet'
     && ['Cleared', 'Plain'].every((x) => isDeepStrictEqual(unlit.at(x).fills, [solid(0, 0, 1)])) && !unlit.missing.length, JSON.stringify([unlit.missing, ['Under', 'Alone', 'Cleared', 'Plain'].map((x) => unlit.at(x).fills)]));
-  // the words and the link a component is documented by are its stored spec's
-  const { describedBy } = await import('./to-figma.mjs'), { tokensCode } = await import('./to-figma-tokens.mjs');
-  const documented = async (spec) => { const said = describedBy(spec), f = fakeFigma({}), r = await runOffline(pluginCode(bare({}), said ? { described: said } : {}), f); const c = f.nodes.find((x) => x.type === 'COMPONENT'); return [c.description, c.documentationLinks, r.missing]; };
-  const [says, silent] = [await documented({ description: 'Shows a state.', documentationLinks: [{ uri: 'https://example.com/tag' }] }), await documented({ description: '' })];
-  // covers to-figma: description
-  ok('a component is drawn with its stored description and link, and one that stores neither says neither',
-    isDeepStrictEqual(says, ['Shows a state.', [{ uri: 'https://example.com/tag' }], []]) && !silent[0] && !(silent[1] || []).length && describedBy(null) === null && describedBy({ description: '' }) === null, JSON.stringify([says, silent]));
 }
 passed();

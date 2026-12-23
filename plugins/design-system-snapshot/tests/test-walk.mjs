@@ -8,7 +8,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { createRequire } from "node:module";
 import { figma, findById, ctx, cutShortNow, boundOn, walk, unrecorded, flippedWalk, finishedLine, propLinks, unboundPaints, componentName, collectComponents, place, loadPages, drawnIn, familyMetric, autoLineAt, unescaped, VERSION, freshLookups, nameKey, sharedOf, sizedLike, timingNow, laterModeVersions, readAs, copiesAre, ok, passed, eq, box, words, searchable, noLayers, noneAsync } from "./walk-bench.mjs";
-import { gives } from "../../../tools/shared/fixtures/answers.mjs";
+import { gives, always } from "../../../tools/shared/fixtures/answers.mjs";
 
 const src = readFileSync(fileURLToPath(new URL("../code.js", import.meta.url)), "utf8");
 const row = (counterAxisSpacing, layoutWrap = "WRAP") => ({
@@ -2209,7 +2209,7 @@ ok("a mirror and a turn are carried apart", both.flip === "x" && both.rotation =
   const ring = whole.find((c) => c.name === "Focus ring"), d = whole.find((c) => c.name === "Dot");
   ok("a snapshot's run walks another library's component it places after its own pages, on the page Another library, marked remote, with its key, variants, props and description", whole.map((c) => c.name).join() === "Card,Focus ring,Dot" && ring.remote === true && ring.page === "Another library" && ring.key === "kr" && ring.variants.length === 1 && JSON.stringify(ring.props) === '{"State":["On"]}' && ring.description === "A ring." && !("remote" in whole[0]), JSON.stringify(whole.map((c) => [c.name, c.page, c.key, c.remote])));
   ok("…one met inside it too, and a key lent twice read once, the first met", d.remote === true && d.key === "kd" && whole.filter((c) => c.key === "kr").length === 1 && JSON.stringify(run.walked()) === '["kr","kd"]', JSON.stringify(run.walked()));
-  const part = await run.collectComponents({ withIcons: false, previews: [], darkModes: noneAsync, scope: new Set(["1:1"]), pages: { test: () => true } });
+  const part = await run.collectComponents({ withIcons: false, previews: [], darkModes: noneAsync, scope: new Set(["1:1"]), pages: { test: always(true) } });
   ok("a call given no `remote` (a part, a reader) walks none of them and leaves what it met", part.map((c) => c.name).join() === "Card" && JSON.stringify(run.met()) === '[["kr",{"id":"9:10","remote":true}]]' && !run.walked().length, JSON.stringify(run.met()));
   const last = await run.collectComponents({ withIcons: false, previews: [], darkModes: noneAsync, scope: new Set(), pages: { test: () => false }, remote: [["kr", { id: "9:10", remote: true }], ["kd", { id: "9:20", remote: true }]], remoteDone: ["kr"] });
   ok("…and the last call, given what the parts met and what was walked already, walks the rest", last.map((c) => c.name).join() === "Dot" && JSON.stringify(run.walked()) === '["kd"]', JSON.stringify(last.map((c) => c.name)));

@@ -7,6 +7,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
+import { hiddenFromPublishing } from './layers.mjs';
 
 const req = createRequire(import.meta.url);
 const DAY = 24 * 3600 * 1000;
@@ -144,3 +145,84 @@ export async function namesOf(keys, { at, cloud, now = Date.now() }) {
   }
   return names;
 }
+
+/* The keys among `wanted` of text styles whose stored bindings (textStyles[].bound) name a variable hidden from
+   publishing: Figma's desktop app never answers their import (report 74af6cbe). Tested by test-to-figma.mjs. */
+export function hiddenStyleKeys(tokenFile, wanted) {
+  const want = new Set((wanted || []).filter(Boolean)), hidden = new Set(hiddenVarKeys(tokenFile, Object.values((tokenFile && tokenFile.collections) || {}).flatMap((c) => Object.values(c.keys || {}))));
+  return ((tokenFile && tokenFile.textStyles) || []).filter((t) => t && want.has(t.key) && Object.values(t.bound || {}).some((b) => b && hidden.has(b.key))).map((t) => t.key);
+}
+/* The keys among `wanted` of variables the tokens mark hidden from publishing (a collection's `hidden`, its names): no
+   file can import one. Tested by test-to-figma.mjs. */
+export function hiddenVarKeys(tokenFile, wanted) {
+  const want = new Set(wanted.filter(Boolean)), out = new Set();
+  for (const col of Object.values((tokenFile && tokenFile.collections) || {})) for (const n of col.hidden || []) { const k = (col.keys || {})[n]; if (k && want.has(k)) out.add(k); }
+  return [...out];
+}
+/* When each key `want` lends was last published (ms), for lend's `since`, and what to say of it: { since: key → ms, said }.
+   The snapshot's _meta.version is its first library's alone; where it reads several, each key is checked against the
+   publish of the source it comes from (_meta.sources[file].version, which repin writes per file): a variable by its
+   collection, a style by its list, a component by the file its index entry names, an icon by the file that owns it. A key
+   of no source the snapshot names is checked against the newest of them. A version the snapshot does not record checks
+   nothing, said, never taken as no publish since. Tested by test-to-figma.mjs. */
+export function lentSince(want, keys = {}, tokenFile = {}, index = {}) {
+  const meta = (tokenFile && tokenFile._meta) || {}, sources = meta.sources && typeof meta.sources === 'object' ? meta.sources : {};
+  const stamp = (v) => Date.parse((v && v.at) || '') || 0, ids = Object.keys(sources), said = [], wanted = want.map((x) => x.key);
+  if (ids.length < 2) {
+    const t = stamp(meta.version) || (ids.length ? stamp(sources[ids[0]].version) : 0);
+    if (!t && wanted.length) said.push('library version unknown: lent ids not checked against a publish');
+    return { since: () => t, said };
+  }
+  const owner = (kind, name) => ids.find((s) => ((sources[s] && sources[s].owns && sources[s].owns[kind]) || []).includes(name)) || null;
+  const of = new Map(), put = (k, s) => { if (typeof k === 'string' && k && s && !of.has(k)) of.set(k, s); };
+  for (const [c, col] of Object.entries(tokenFile.collections || {})) { const s = owner('collections', c); for (const k of Object.values((col && col.keys) || {})) put(k, s); }
+  for (const kind of ['textStyles', 'paintStyles', 'effects']) for (const st of tokenFile[kind] || []) if (st) put(st.key, owner(kind, st.name));
+  for (const [list, kind] of [['styles', 'textStyles'], ['fillStyles', 'paintStyles'], ['effects', 'effects']]) for (const [n, k] of Object.entries(keys[list] || {})) put(k, owner(kind, n));
+  const fileOf = {}; for (const e of Object.values(index.components || {})) if (e && e.name && e.file && sources[e.file]) fileOf[e.name] = e.file;
+  const component = (n, k) => put(k, fileOf[n] || owner('icons', n));
+  for (const [n, k] of Object.entries(keys.icons || {})) component(n, k);
+  for (const [n, k] of Object.entries(keys.sets || {})) component(n, k);
+  for (const [n, vs] of Object.entries(keys.variants || {})) for (const k of Object.values(vs || {})) component(n, k);
+  for (const props of Object.values(keys.swapKeys || {})) for (const vals of Object.values(props || {})) for (const [n, k] of Object.entries(vals && typeof vals === 'object' ? vals : {})) component(n, k);
+  for (const m of Object.values(keys.modes || {}).flat()) if (m) put(m.key, owner('collections', m.collection));
+  const newest = Math.max(0, ...ids.map((s) => stamp(sources[s] && sources[s].version)));
+  const since = (k) => (of.has(k) ? stamp(sources[of.get(k)].version) : newest);
+  const unknown = wanted.filter((k) => !since(k)), unowned = wanted.filter((k) => !of.has(k) && since(k));
+  if (unknown.length) said.push(`library version unknown${(() => { const f = [...new Set(unknown.map((k) => of.get(k)).filter(Boolean).map((s) => sources[s].file || s))]; return f.length ? ` (${f.join(', ')})` : ''; })()}: ${unknown.length} lent id(s) not checked against a publish`);
+  if (unowned.length) said.push(`${unowned.length} lent id(s) of no source the snapshot names checked against its newest publish, ${new Date(newest).toISOString()}`);
+  return { since, said };
+}
+/* The component, component-set, style and variable keys a drawing may import, each once, for a file not its library's:
+   Figma's desktop app can stop answering every import a plugin asks (even of a key that does not exist; variables too,
+   once its component imports had stalled for a while, 2026-12-07) while the cloud answers them in under a second, so on
+   the Desktop Bridge they are imported through the cloud first (lend.mjs) and the drawing takes each by its id
+   (RUNTIME's lent). A component, style or mode collection hidden from publishing by its name (_ or .) is left out
+   wherever the name is known: no other file can import it, and the drawing never asks (importMain); a variable hidden
+   from publishing (`hidden`, the tokens' names) alike. */
+export function lendable(c, keys, hidden = new Set()) {
+  const comps = new Set(), styles = new Set(), vars = new Set();
+  const add = (set, k) => { if (typeof k === 'string' && k) set.add(k); };
+  for (const m of [keys.styles, keys.effects, keys.fillStyles]) for (const [n, k] of Object.entries(m || {})) if (!hiddenFromPublishing(n)) add(styles, k);
+  add(comps, keys.iconContainer); add(comps, keys.image);
+  for (const [n, k] of Object.entries(keys.icons || {})) if (!hiddenFromPublishing(n)) add(comps, k);
+  for (const [n, k] of Object.entries(keys.sets || {})) if (!hiddenFromPublishing(n)) add(comps, k);
+  for (const [n, vs] of Object.entries(keys.variants || {})) if (!hiddenFromPublishing(n)) for (const k of Object.values(vs || {})) add(comps, k);
+  for (const props of Object.values(keys.swapKeys || {})) for (const vals of Object.values(props || {})) for (const [n, k] of Object.entries(vals && typeof vals === 'object' ? vals : {})) if (!hiddenFromPublishing(n)) add(comps, k);
+  // (and each swap a walked contract's records hold, by the key the walk recorded (keys.records, a part's `rec.swaps`):
+  // the drawing imports that one (importMain), not the set's key above. The record keeps no name, so one hidden from
+  // publishing is asked, and the cloud refuses it at once as the drawing's import would. Left out, a project's sun,
+  // moon-star and menu went to the desktop app, which never answered, and Top navigation was not drawn, report 59780263)
+  for (const parts of Object.values(keys.records || {})) for (const rec of Object.values(parts || {})) for (const sw of Object.values((rec && rec.swaps) || {})) add(comps, sw && sw.key);
+  // (a slot's preferred instance whose type the walk recorded is never imported: RUNTIME writes it as given; the contract
+  // keeps no name for one, so one hidden from publishing is asked, and the cloud's import of it fails as the drawing's would)
+  for (const p of Object.values(c.props || {})) if (p && p.type === 'slot') for (const k of p.preferred || []) if (!/^COMPONENT(_SET)?$/.test((p.preferredTypes || {})[k] || '')) add(comps, k);
+  for (const [n, k] of Object.entries(keys.vars || {})) if (!hidden.has(n)) add(vars, k);
+  for (const [h, k] of Object.entries(keys.held || {})) if (!hidden.has(String(h).split('\0')[1])) add(vars, k);
+  for (const [n, t] of Object.entries(keys.textVars || {})) if (!hidden.has(n)) add(vars, t && t.key);
+  for (const m of Object.values(keys.modes || {}).flat()) if (m && !hiddenFromPublishing(m.collection)) add(vars, m.key);
+  return [...[...comps].map((key) => ({ key })), ...[...styles].filter((k) => !comps.has(k)).map((key) => ({ key, style: true })),
+    ...[...vars].filter((k) => !comps.has(k) && !styles.has(k)).map((key) => ({ key, variable: true }))];
+}
+/* The keys a contract's properties prefer (an instance swap's or a slot's preferred values), each once: the walk of a
+   drawn set names each, by an import where the file does not hold it. */
+export const preferredKeys = (c) => [...new Set(Object.values((c && c.props) || {}).flatMap((p) => (p && Array.isArray(p.preferred) ? p.preferred : [])).filter((k) => typeof k === 'string' && /^[0-9a-f]{40}$/.test(k)))];

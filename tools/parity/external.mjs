@@ -37,7 +37,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
-import { collect, pairElements, selectorFor, rootPattern } from './pair.mjs';
+import { collect, pairElements, elementOfKey, selectorFor, rootPattern } from './pair.mjs';
 import { displayName } from '../shared/names.js';
 import { writeReport } from '../shared/output.mjs';
 import { shadowOrder, styleNamed, parseColour, figmaWeight, insetStroke, insetStrokeVars, splitTop, sideWinner, shorthandOf } from './values.mjs';
@@ -956,7 +956,7 @@ export async function showStory(page, tab, story, args, map, tier) {
 export function shownFailed(e, anatomy, elements, { refused, stopped, seen }) {
   if (e instanceof ReadStopped) { stopped.push(e.message); return 'stopped'; }
   if (e.refused) { const why = e.message.split('\n')[0]; refused[why] = (refused[why] || 0) + 1; return 'refused'; }
-  for (const id of Object.keys(elements)) { if (!elementIn(anatomy, id.split('@')[0])) continue; const st = (seen[id] = seen[id] || { total: 0, missing: 0, invisible: 0 }); st.total++; st.missing++; }
+  for (const id of Object.keys(elements)) { if (!elementIn(anatomy, elementOfKey(id))) continue; const st = (seen[id] = seen[id] || { total: 0, missing: 0, invisible: 0 }); st.total++; st.missing++; }
   return 'missing';
 }
 
@@ -1013,7 +1013,7 @@ export async function pairedElements(tab, show, contract, map, value, textStyle,
     for (const when of tries) {
       const at2 = expand(contract, when);
       // still unpaired: not found, not the same element under the name a swap gives it (circleAlert, circleX…)
-      const known = (id) => id in found || `${id}@space` in found || Object.keys(found).some((k) => elementIn({ [id]: true }, k.split('@')[0]) === id);
+      const known = (id) => id in found || `${id}@space` in found || Object.keys(found).some((k) => elementIn({ [id]: true }, elementOfKey(k)) === id);
       // a part inside an instance is that component's, as everywhere else in the run
       const open = Object.keys(at2).filter((id) => !known(id) && !insideAudited(id, at2, audited) && !(id in at && JSON.stringify(at[id]) === JSON.stringify(at2[id])));
       const fixedMoved = Object.entries(map.props || {}).filter(([k, f]) => f && typeof f === 'object' && 'fixed' in f && when[k] !== f.fixed).map(([k]) => k);
@@ -1026,7 +1026,7 @@ export async function pairedElements(tab, show, contract, map, value, textStyle,
       const { pairs: more, unpaired: still } = pairElements(sub, nodes2, (id, f) => expected(at2[id], f, value, textStyle, effectOf), judge, shadowAsKey, { value, hookOf: hooksOf(at2) });
       // (what the last render that draws it says of one still unpaired)
       for (const [id, x] of Object.entries(still)) if (open.includes(id) && !(id in at)) unpaired[id] = x;
-      for (const [id, x] of Object.entries(more)) if (open.includes(id.split('@')[0]) && !(id in found)) {
+      for (const [id, x] of Object.entries(more)) if (open.includes(elementOfKey(id)) && !(id in found)) {
         if (fixedMoved.length) { const i = instanceOf(x.node, nodes2); if (!i || i === home) continue; }
         found[id] = x; x.nodes = nodes2;
         for (const k of fixedMoved) (drawn[k] = drawn[k] || new Set()).add(when[k]);
@@ -1044,8 +1044,8 @@ export async function pairedElements(tab, show, contract, map, value, textStyle,
   for (const [k, r] of Object.entries(rulings)) {
     const ruled = new Set(r.skip ? [] : r.fields || []);
     // what the element itself defines, whether or not the rule found it
-    const dropped = fieldsFor(at[k.split('@')[0]], value).filter((f) => !ruled.has(f) && !(f === 'color' && ruled.has('background')));
-    if (dropped.length || r.skip) notCompared.push({ element: k.split('@')[0], fields: dropped, why: r.skip || r.why || 'a ruling in the parity map' });
+    const dropped = fieldsFor(at[elementOfKey(k)], value).filter((f) => !ruled.has(f) && !(f === 'color' && ruled.has('background')));
+    if (dropped.length || r.skip) notCompared.push({ element: elementOfKey(k), fields: dropped, why: r.skip || r.why || 'a ruling in the parity map' });
   }
   // and what nothing compares because nothing in the story is known to be it
   for (const id of Object.keys(at)) {
@@ -1735,12 +1735,10 @@ async function main() {
         }
         const anatomy = expand(c, when);
         // only where the design draws the element: Chip's icon is absent with the icon off, on both sides
-        // a key may name half of an element (root@space: its spacing, placed apart from its paint by pairElements())
-        const base = (k) => k.split('@')[0];
-        for (const id of Object.keys(m.elements)) { if (!elementIn(anatomy, base(id))) continue; const s = (seen[id] = seen[id] || { total: 0, missing: 0, invisible: 0 }); s.total++; if (!got[id]) s.missing++; else if (!got[id].__size) s.invisible++; }
+        for (const id of Object.keys(m.elements)) { if (!elementIn(anatomy, elementOfKey(id))) continue; const s = (seen[id] = seen[id] || { total: 0, missing: 0, invisible: 0 }); s.total++; if (!got[id]) s.missing++; else if (!got[id].__size) s.invisible++; }
         for (const [id, e] of Object.entries(m.elements)) {
-          const el = anatomy[elementIn(anatomy, base(id))];
-          const unsaid = (field, what) => { const said = why(field, what, (el.collections || {})[what]); if (!notCompared.some((x) => x.element === base(id) && x.why === said && x.fields.includes(field))) notCompared.push({ element: base(id), fields: [field], why: said }); };
+          const el = anatomy[elementIn(anatomy, elementOfKey(id))];
+          const unsaid = (field, what) => { const said = why(field, what, (el.collections || {})[what]); if (!notCompared.some((x) => x.element === elementOfKey(id) && x.why === said && x.fields.includes(field))) notCompared.push({ element: elementOfKey(id), fields: [field], why: said }); };
           for (const [field, x] of Object.entries(expected(el, e.fields, value, textStyle, effectOf, unsaid))) {
             // a border code does not draw has no colour to compare: its width already says so
             if (field === 'border-color' && got[id] && got[id]['border-width'] === 0) continue;
@@ -1750,7 +1748,7 @@ async function main() {
             let verdict = got[id] == null ? 'differs' : judge(x.want, g, under);
             // a border the design does not draw, which code draws in a colour that over its own fill shows as that fill
             if (field === 'border-width' && verdict === 'differs' && x.want === 0 && invisibleBorder(got[id])) verdict = 'looks-same';
-            rows.push({ when, element: base(id), field, want: x.want, got: g, token: x.token, verdict });
+            rows.push({ when, element: elementOfKey(id), field, want: x.want, got: g, token: x.token, verdict });
           }
         }
       }
@@ -1764,7 +1762,7 @@ async function main() {
       {
         const { fieldsFor } = await import('./pair.mjs');
         const defined = Object.assign({}, c.anatomy, ...(c.variants || []).map((v) => v.add || {}));
-        const measured = Object.keys(m.elements).map((k) => k.split('@')[0]);
+        const measured = Object.keys(m.elements).map((k) => elementOfKey(k));
         const listed = new Set(notCompared.map((x) => x.element));
         // a part inside an instance is that component's, compared in its own audit (a FAB menu's buttons)
         const nested = (id) => insideAudited(id, defined, audited);

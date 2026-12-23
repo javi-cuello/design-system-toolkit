@@ -8,7 +8,7 @@ import { typeOfValue, PARAGRAPH_BREAK } from './rules.mjs';
 import { openForeign, camel, placedOf, partName, swapIn, bareProp, argId, expand, swapsOf, variantDefaults, everyLayer, booleanRoles, ownLayerId, slotLayerName } from './layers.mjs';
 import { IDENT } from '../shared/prop-attr.mjs';
 import { optionName, takes, isElement, VOID } from '../shared/web-names.mjs';
-import { htmlContent } from './html-content.mjs';
+import { htmlContent, kindNames } from './html-content.mjs';
 import { JS, PHP, phpStr, HANDLERS, passable, takenFrom, mergedSwaps } from '../shared/code-names.mjs';
 import { slotPartOf, swapOf, slotParts, sampled, keyOfSwap, heldByKey, twiceWhy, unkeyedWhy } from './to-markup-insides.mjs';
 import { snippetBase } from './to-markup-write.mjs';
@@ -424,9 +424,8 @@ export function unsaidOf(c, library = {}, lang = JS, settings = HOUSE) {
    name it. */
 let CONTENT = null;
 const contentOf = () => CONTENT || (CONTENT = htmlContent().elements);
-const plain = (xs) => xs.map((x) => x.replace(/\*$/, '').replace(/ (content|elements)$/, ''));
-const mayHold = (up, el) => { const kids = plain(contentOf()[up].children); return kids.includes(el) || plain(contentOf()[el].categories).some((k) => kids.includes(k)); };
-const namedBy = (el) => Object.keys(contentOf()).filter((up) => plain(contentOf()[up].children).includes(el)).sort();
+const mayHold = (up, el) => { const kids = kindNames(contentOf()[up].children); return kids.includes(el) || kindNames(contentOf()[el].categories).some((k) => kids.includes(k)); };
+const namedBy = (el) => Object.keys(contentOf()).filter((up) => kindNames(contentOf()[up].children).includes(el)).sort();
 /* Where the element the settings state for a component stands or holds what HTML does not allow (report ab361a84; HTML
    Standard, 4.10.7 select, 4.10.10 option, 4.9.8 tr, 4.9.9 td, their content models and contexts): said, as the file still
    writes it. One in a role of its own (boundRoleOf) is drawn as a div, so it stands anywhere. Its children only where the
@@ -437,7 +436,7 @@ function misplacedIn(c, all, library) {
   if (!el || boundRoleOf(el) || !contentOf()[el] || VOID.has(el)) return out;
   const names = (xs) => xs.map((x) => `<${x}>`).join(', ');
   if (!mayHold('body', el)) add('root', `its element: HTML allows <${el}> only in ${names(namedBy(el))}, and this file does not write one round it, so the parser drops it wherever its holder is no such element; frontend-build's to place`);
-  const kids = plain(contentOf()[el].children), closed = !['flow', 'phrasing', 'transparent'].some((k) => kids.includes(k));
+  const kids = kindNames(contentOf()[el].children), closed = !['flow', 'phrasing', 'transparent'].some((k) => kids.includes(k));
   if (closed) for (const [id, e] of Object.entries(all)) {
     if (!e || id === 'root' || insidePlaced(all, id, library)) continue;
     const m = e.kind === 'instance' ? placedOf(library, e) : null, said = m && controlOf(m);

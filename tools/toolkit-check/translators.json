@@ -546,6 +546,7 @@
         "tools/component-contract/from-code-boxes.mjs",
         "tools/component-contract/from-code-figma.mjs",
         "tools/component-contract/from-code-looks.mjs",
+        "tools/component-contract/from-code-marks.mjs",
         "tools/component-contract/from-code-page.mjs",
         "tools/component-contract/from-code-paint.mjs",
         "tools/component-contract/from-code-parts.mjs",

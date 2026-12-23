@@ -49,7 +49,7 @@ import { axeAt, readAx } from '../parity/ax.mjs';
 import { AXE_VERSION } from '../ui-check/axe.mjs';
 import { componentOf, isOpen } from '../figma-audit/audit-row.mjs';
 import { parse, blankComments } from '../css-lint/lint.mjs';
-import { htmlContent, contentFaults } from './html-content.mjs';
+import { htmlContent, contentFaultsSource } from './html-content.mjs';
 import { serveSite } from './served.mjs';
 import { cacheDir } from './read-cache.mjs';
 
@@ -183,7 +183,7 @@ async function readInBrowser(L, G, limit) {
     await navigate(tab, `${site.url}index.html`);
     await waitFor(tab, '!!window.ready');
     await viewport(tab, 320, 800);
-    await tab.evaluate(`{ const s = document.createElement('style'); s.textContent = 'body { margin: 0;${ground ? ` background: var(${ground});` : ''} }'; document.head.append(s); const t = document.createElement('style'); t.id = 'theme'; document.head.append(t); window.unmirrored = ${unmirrored}; window.contentFaults = ${contentFaults}; window.ELEMENTS = ${JSON.stringify(elements)}; }`);
+    await tab.evaluate(`{ const s = document.createElement('style'); s.textContent = 'body { margin: 0;${ground ? ` background: var(${ground});` : ''} }'; document.head.append(s); const t = document.createElement('style'); t.id = 'theme'; document.head.append(t); window.unmirrored = ${unmirrored}; window.contentFaults = ${contentFaultsSource()}; window.ELEMENTS = ${JSON.stringify(elements)}; }`);
     const themeCss = themes.map((t) => `@layer tokens { ${tokensCssOf(L.tokens, t.modes, G.names.cssName, bare)} }`);
     const theme = (i) => tab.evaluate(`document.getElementById('theme').textContent = ${JSON.stringify(themeCss[i])}; true`);
     const sets = themes.map((t) => setBy(L.tokens, t, G.names.cssName));

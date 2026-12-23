@@ -7,6 +7,7 @@ import { existsSync } from 'node:fs';
 import { tabOrder, judge, splitRows, kindOf, blocks, statesSaid, a11yRead, a11ySource, A11Y_SOURCE, RULES, STATES, AXE_FACTS } from './ax.mjs';
 import { TAGS } from '../ui-check/axe.mjs';
 import { factIds } from '../shared/kb-facts.mjs';
+import { always } from '../shared/fixtures/answers.mjs';
 import { launch, newPage, attach, navigate, findChrome } from '../shared/cdp.mjs';
 
 let n = 0;
@@ -91,7 +92,7 @@ ok('the read cache\'s question carries the rules axe is asked by value: another 
   const paged = (every, moving = 0) => {
     let drawnSince = 0, asks = 0; const put = [];
     const raf = (f) => { if (every !== null) setTimeout(() => { drawnSince++; f(); }, every); };
-    const document = { documentElement: { getBoundingClientRect: () => ({}) } };
+    const document = { documentElement: { getBoundingClientRect: always({}) } };
     return { put, send: async () => { drawnSince = 0; }, evaluate: async (x) => { const src = String(x);
       if (/__axRadio = new WeakMap/.test(src)) return { max: 2, ahead: [], own: null };
       if (src.includes('requestAnimationFrame')) return new Function('requestAnimationFrame', 'document', 'setTimeout', `return ${src}`)(raf, document, (f, ms) => setTimeout(f, ms / 10));

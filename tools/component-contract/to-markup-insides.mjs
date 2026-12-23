@@ -2,7 +2,7 @@
    Reached through to-markup.mjs only. */
 import { declarations, borderBox } from './css.mjs';
 import { HOUSE, isDrawing, partSeg, vectorSvgOf, namesFor, wordsOf as sheetWords, tokenNames, markupOrder, combinations, condition, entryOf, stepOf } from './to-code.mjs';
-import { bareProp, foreignOpened, partName, camel, placedOf, expand, variantDefaults, everyLayer, stacked } from './layers.mjs';
+import { meets, bareProp, foreignOpened, partName, camel, placedOf, expand, variantDefaults, everyLayer, stacked } from './layers.mjs';
 import { TRUE, FALSE, EVERYWHERE, is, not, all, any, simplified } from './to-markup-when.mjs';
 import { JS, keyIndex, placedAs, placedMatch, atProps, propsOf, givenOf, MODES, swapKeysOf, isSelf, at, ownIconOf, pointerWords, unreadMark, ICONS } from './to-markup-props.mjs';
 
@@ -515,7 +515,6 @@ export function conditionOf(c, part, props, known = EVERYWHERE, lang = JS) {
   // before a put-back takes nothing from it)
   // and one after it as broad as it, or broader, takes it away whole)
   const before = (r, w) => !(stepOf.get(r) > stepOf.get(w)), after = (r, w) => !(stepOf.get(r) < stepOf.get(w)), later = (r, w) => stepOf.get(r) > stepOf.get(w);
-  const meets = (r, w) => Object.entries(r).every(([k, v]) => !(k in w) || w[k] === v);
   const narrower = (w) => part.removes.filter((r) => (later(r, w) && meets(r, w)) || (after(r, w) && Object.keys(r).length > Object.keys(w).length && Object.entries(w).every(([k, v]) => r[k] === v)));
   const takenAfter = (w) => part.removes.some((r) => later(r, w) && Object.keys(r).length < Object.keys(w).length && Object.entries(r).every(([k, v]) => w[k] === v));
   const putsBack = (w) => !takenAfter(w) && (part.base || part.removes.some((r) => (stepOf.has(r) && stepOf.has(w) ? before(r, w) && meets(r, w) : Object.keys(r).length < Object.keys(w).length && Object.entries(r).every(([k, v]) => w[k] === v))));

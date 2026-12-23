@@ -1,4 +1,5 @@
 // What the suites of from-code.mjs give its page readers in place of a page's own.
+import { always } from '../../shared/fixtures/answers.mjs';
 
 // a length the page gives in px, as a number; anything else is none
 export const pxOf = (v) => (/^-?[\d.]+px$/.test(v || '') ? parseFloat(v) : null);
@@ -6,3 +7,7 @@ export const pxOf = (v) => (/^-?[\d.]+px$/.test(v || '') ? parseFloat(v) : null)
 export const boxed = (r, st = {}, kids = []) => ({ r, st, children: kids, getBoundingClientRect: () => ({ left: r[0], top: r[1], right: r[2], bottom: r[3] }) });
 // what the design draws, or a story's args hold, where neither says anything
 export const saysNothing = () => ({});
+// the style of an element that holds its own (`style`), or that is one
+export const styleOf = (x) => x.style || x;
+// what an element the page lays out answers, marked by no attribute
+export const laidOut = { hasAttribute: always(false), getClientRects: always([1]) };

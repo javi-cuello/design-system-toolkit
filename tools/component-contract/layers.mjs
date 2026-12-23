@@ -19,6 +19,12 @@ export function variantDefaults(contract) {
 /* The part of a name before its last segment, its slash kept (`a/b/` of `a/b/c`; none of a name of one). */
 export const groupOf = (name) => name.slice(0, name.lastIndexOf('/') + 1);
 
+/* Whether a combination (a contract's `invalid` entry, a `clipFolded` or `hugHeld` one: props by their values, a key left out any
+   value) holds at a point of the grid: every key it names alike. */
+export const holdsAt = (c, at) => Object.entries(c).every(([k, v]) => at[k] === v);
+/* Whether two combinations can hold at one point: no prop both name at two values. */
+export const meets = (a, b) => Object.entries(a).every(([k, v]) => !(k in b) || b[k] === v);
+
 /* Every layer of a contract by id: its base's, and those each variant adds (a later add over an earlier). */
 export const everyLayer = (c) => ({ ...(c.anatomy || {}), ...Object.assign({}, ...(c.variants || []).map((v) => v.add || {})) });
 

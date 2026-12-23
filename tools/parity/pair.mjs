@@ -65,6 +65,9 @@ export function rootPattern(instance) {
   return `^${lit(instance.slice(0, m.index))}(${'[A-Za-z0-9-]+'})${lit(instance.slice(m.index + m[0].length))}$`;
 }
 
+/* The element a key names: a key may name half of one (`root@space`: its spacing, placed apart from its paint). */
+export const elementOfKey = (key) => key.split('@')[0];
+
 export function pairElements(anatomy, nodes, want, judge, keyOf = null, { value = (v) => v, hookOf = () => null } = {}) {
   const fieldsOf = (e) => fieldsFor(e, value);
   const out = {}, unpaired = {};
@@ -104,7 +107,6 @@ export function pairElements(anatomy, nodes, want, judge, keyOf = null, { value 
   const inInstance = (id) => id.split('/').slice(0, -1).some((_, i, a) => (anatomy[a.slice(0, i + 1).join('/')] || {}).kind === 'instance');
   // a shape code draws as a box is measured by its fill, as the audit reads a box
   const as = (e, fields, n) => (e.kind === 'graphic' && !n.svg ? fields.map((f) => (f === 'color' ? 'background' : f)) : fields);
-  const base = (key) => key.split('@')[0];
   const nested = (a, b) => a === b || a === 'root' || b === 'root' || a.startsWith(`${b}/`) || b.startsWith(`${a}/`);
   // what the markup names first, whatever it draws there: a part drawn otherwise is the difference to report
   const at = new Map(nodes.map((n) => [n.index, n]));
@@ -133,8 +135,8 @@ export function pairElements(anatomy, nodes, want, judge, keyOf = null, { value 
     if (left.length === 1) out[key] = { node: left[0], fields: as(e, fields, left[0]), score: 1 };
     else unpaired[id] = { kind: left.length ? 'tied' : 'no-match', candidates: left };
   }
-  const shared = Object.entries(out).filter(([k, x]) => x.by !== 'markup' && Object.entries(out).some(([o, y]) => y.node === x.node && !nested(base(o), base(k))));
-  for (const [k, x] of shared) { delete out[k]; unpaired[base(k)] = { kind: 'shared', candidates: [x.node] }; }
+  const shared = Object.entries(out).filter(([k, x]) => x.by !== 'markup' && Object.entries(out).some(([o, y]) => y.node === x.node && !nested(elementOfKey(o), elementOfKey(k))));
+  for (const [k, x] of shared) { delete out[k]; unpaired[elementOfKey(k)] = { kind: 'shared', candidates: [x.node] }; }
   // the two halves on one element are one entry again
   for (const k of Object.keys(out)) {
     if (!k.endsWith('@space')) continue;

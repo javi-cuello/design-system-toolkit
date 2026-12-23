@@ -32,17 +32,20 @@ export function contentFrom(page) {
 }
 export const htmlContent = () => JSON.parse(fs.readFileSync(FILE, 'utf8'));
 
+/* The index's names as plain ones: the asterisk and the word `content` or `elements` after a kind taken off. */
+export const kindNames = (xs) => xs.map((x) => x.replace(/\*$/, '').replace(/ (content|elements)$/, ''));
+
 /* In the page: every element under `scope` that sits where the index does not allow it, or that the index does not name
-   (`<parent> > <child>`), and whether the markup, written out and parsed again, is the same tree. Runs there, so it
-   closes over nothing. */
-export function contentFaults(scope, elements) {
+   (`<parent> > <child>`), and whether the markup, written out and parsed again, is the same tree. Runs there,
+   handed in as source, so it closes over nothing. */
+export const contentFaultsSource = () => `(scope, elements) => (${contentFaults})(scope, elements, ${kindNames})`;
+function contentFaults(scope, elements, plain) {
   const root = document.querySelector(scope), faults = [], HTML = 'http://www.w3.org/1999/xhtml';
   const nameOf = (e) => (e.namespaceURI !== HTML ? (e.localName === 'svg' ? 'SVG svg' : e.localName === 'math' ? 'MathML math' : null) : e.localName.includes('-') ? 'autonomous custom elements' : e.localName);
-  const bare = (xs) => xs.map((x) => x.replace(/\*$/, '').replace(/ (content|elements)$/, ''));
   // (a transparent element holds what its own parent may; the scope stands for a body)
   const holds = (e) => {
     if (e === root) return ['flow'];
-    const mine = bare((elements[nameOf(e)] || { children: [] }).children);
+    const mine = plain((elements[nameOf(e)] || { children: [] }).children);
     return mine.includes('transparent') ? [...mine, ...holds(e.parentElement)] : mine;
   };
   for (const e of root.querySelectorAll('*')) {
@@ -51,7 +54,7 @@ export function contentFaults(scope, elements) {
     if (up !== root && up.namespaceURI !== HTML) continue;
     const own = elements[name], may = holds(up);
     if (!own) { faults.push(`${e.localName}: no element of HTML`); continue; }
-    if (may.includes(name) || bare(own.categories).some((c) => may.includes(c))) continue;
+    if (may.includes(name) || plain(own.categories).some((c) => may.includes(c))) continue;
     faults.push(`${up === root ? 'body' : up.localName} > ${e.localName}`);
   }
   for (const t of (function* () { const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT); while (w.nextNode()) yield w.currentNode; })()) {

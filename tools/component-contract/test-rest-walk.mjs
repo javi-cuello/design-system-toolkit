@@ -267,7 +267,7 @@ ok('the comparison\'s row prints what REST left unread and what one route alone 
     const page = { name: 'Tag', sharedPluginData: { [NS]: { drawings: JSON.stringify({ by: { Tag: '9:1' } }) } } };
     fs.writeFileSync(stand, `import { registerHooks } from 'node:module';
 globalThis.fetch = async (u) => new Response(JSON.stringify(/nodes[?]/.test(String(u)) ? { nodes: { '9:1': ${JSON.stringify(node)} } } : { meta: { components: [], styles: [] }, name: 'Scratch', lastModified: '2026-11-01T00:00:00Z', document: { children: [${JSON.stringify(page)}] } }));
-registerHooks({ resolve: (s, c, next) => (s === './lend.mjs' ? { url: 'data:text/javascript,' + encodeURIComponent("export const cloudRunner = async () => async () => ({ variants: [] });"), shortCircuit: true } : next(s, c)) });
+registerHooks({ resolve: (s, c, next) => (s === './lend.mjs' ? { url: 'data:text/javascript,' + encodeURIComponent("export * from '${new URL('./lend.mjs', import.meta.url)}'; export const cloudRunner = async () => async () => ({ variants: [] });"), shortCircuit: true } : next(s, c)) });
 `);
     const run = (file, ...args) => { const r = spawnSync(process.execPath, ['--import', stand, path.join(HERE, file), ...args], { encoding: 'utf8', timeout: 60000, env: { ...process.env, TOOLKIT_PROJECTS_ROOT: path.join(R, 'projects'), TOOLKIT_ROUND_TRIP_ROOTS: path.join(R, 'none'), TOOLKIT_LOCK_DIR: path.join(R, 'lock'), TOOLKIT_DRAW_ROUTE: 'cloud', FIGMA_TOKEN: 't' } }); return { lines: r.stdout.split('\n'), all: r.stdout + r.stderr }; };
     const compared = run('compare-rest-walk.mjs', '--projects', 'good');

@@ -40,6 +40,8 @@ import { isComposed } from '../tokens/from-snapshot.mjs';
 import { familyNamed, typeOfValue } from './rules.mjs';
 
 const req = createRequire(import.meta.url);
+/* A node and every node under it, in document order. */
+export const withUnder = (n) => [n, ...(n.children || []).flatMap(withUnder)];
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 
 /* Each node type's properties and methods as Figma's plugin typings declare them (plugin-api.d.ts, its interface and
@@ -369,7 +371,6 @@ export function fakeFigma({ known = {}, names = {}, families = [], types = {}, l
   const varNames = new Map();
   const pd = {};
   const nodes = [];
-  const all = (n) => [n, ...(n.children || []).flatMap(all)];
   // (a horizontal or vertical auto layout that hugs takes the size of what its flow holds, as Figma's does, when a layer
   // joins its flow or one in it is resized, and when it is set to hug: its layers' sizes along its direction with its
   // gaps, the largest across, its padding round both; one whose flow holds nothing, or a layer filling along it, keeps the
@@ -457,7 +458,7 @@ export function fakeFigma({ known = {}, names = {}, families = [], types = {}, l
       if (type !== 'COMPONENT_SET' || c.type !== 'COMPONENT') return;
       if (was && was !== proxy && was.type === 'COMPONENT_SET') {
         const theirs = was.componentPropertyDefinitions;
-        for (const n of all(c)) {
+        for (const n of withUnder(c)) {
           const k = n.type === 'SLOT' && (n.componentPropertyReferences || {}).slotContentId;
           if (!k || !theirs[k]) continue;
           const name = k.split('#')[0], had = Object.keys(defs).find((x) => x.split('#')[0] === name && defs[x].type === 'SLOT');
@@ -474,7 +475,7 @@ export function fakeFigma({ known = {}, names = {}, families = [], types = {}, l
         const to = had || `${name}#${++ids}:0`;
         if (!had) defs[to] = d;
         c.__dropDef(k);
-        for (const n of all(c)) if (n.type === 'SLOT' && (n.componentPropertyReferences || {}).slotContentId === k) { n.__set('componentPropertyReferences', { slotContentId: to }); n.__set('__slotOf', proxy); }
+        for (const n of withUnder(c)) if (n.type === 'SLOT' && (n.componentPropertyReferences || {}).slotContentId === k) { n.__set('componentPropertyReferences', { slotContentId: to }); n.__set('__slotOf', proxy); }
       }
     };
     const detach = (c) => { const up = c.parent; if (up && up.children) up.children.splice(up.children.indexOf(c), 1); };
@@ -614,7 +615,7 @@ export function fakeFigma({ known = {}, names = {}, families = [], types = {}, l
       appendChild(c) { if (vals.removed) throw new Error(`in appendChild: the node ${vals.id} was removed`); const was = c.parent; detach(c); c.__set('parent', proxy); vals.children.push(c); if (vals.gridItemsPositioning === 'ROW_AUTO_FLOW') { const i = vals.children.length - 1; c.__set('gridRowAnchorIndex', Math.floor(i / vals.gridColumnCount)); c.__set('gridColumnAnchorIndex', i % vals.gridColumnCount); } takeSlots(c, was); if (was && was !== proxy) rehug(was); rehug(proxy); },
       insertChild(i, c) { if (vals.removed) throw new Error(`in insertChild: the node ${vals.id} was removed`); const was = c.parent; detach(c); c.__set('parent', proxy); vals.children.splice(i, 0, c); takeSlots(c, was); if (was && was !== proxy) rehug(was); rehug(proxy); },
       appendChildAt(c, i) { impl.insertChild(i, c); },
-      remove() { if ((vals.__refuses || []).includes('remove')) throw new Error(`in remove: refused (${type} ${vals.name})`); vals.removed = true; for (const d of all(proxy).slice(1)) d.__set('removed', true); const up = vals.parent; detach(proxy); vals.parent = null; if (up) rehug(up); },
+      remove() { if ((vals.__refuses || []).includes('remove')) throw new Error(`in remove: refused (${type} ${vals.name})`); vals.removed = true; for (const d of withUnder(proxy).slice(1)) d.__set('removed', true); const up = vals.parent; detach(proxy); vals.parent = null; if (up) rehug(up); },
       // (Figma's Scale tool: the layer, its layers, their fonts and radii at one ratio)
       rescale(r) { const by = (x) => { for (const k of ['width', 'height']) { x.__set(k, +(x[k] * r).toFixed(4)); x.__written.add(k); } if (x.type === 'TEXT' && typeof x.fontSize === 'number') { x.__set('fontSize', +(x.fontSize * r).toFixed(4)); x.__written.add('fontSize'); } for (const c of x.children || []) by(c); }; by(proxy); written.add('calls'); data.calls.push(`rescale(${r})`); },
       // (the ratio its size has, the typings' lockAspectRatio)
@@ -654,9 +655,9 @@ export function fakeFigma({ known = {}, names = {}, families = [], types = {}, l
       async getPublishStatusAsync() { const s = vals.__publishStatus; if (s instanceof Error) throw s; return (vals.parent && vals.parent.type === 'COMPONENT_SET') || !s ? 'UNPUBLISHED' : s; },
       // (the instances made of it, as Figma lists a component's instances in the file)
       async getInstancesAsync() { return (vals.__instances || []).filter((i) => !i.removed); },
-      findAll(f = () => true) { return all(proxy).slice(1).filter(f); }, findOne(f) { return all(proxy).slice(1).find(f) || null; },
+      findAll(f = () => true) { return withUnder(proxy).slice(1).filter(f); }, findOne(f) { return withUnder(proxy).slice(1).find(f) || null; },
       findChild(f) { return vals.children.find(f) || null; }, findChildren(f = () => true) { return vals.children.filter(f); },
-      findAllWithCriteria({ types = [] } = {}) { return all(proxy).slice(1).filter((n) => !types.length || types.includes(n.type)); },
+      findAllWithCriteria({ types = [] } = {}) { return withUnder(proxy).slice(1).filter((n) => !types.length || types.includes(n.type)); },
       // (a copy, put on the page Figma shows as Figma's is (seen live 2026-12-09: never beside its original), its plugin data with it)
       clone() { const c = remember(cloneOf(proxy)); for (const [k, v] of Object.entries(data)) if (/^(pd|sd):/.test(k)) c.__data[k] = v; figma.currentPage.appendChild(c); return c; },
       getPluginDataKeys: () => Object.keys(data).filter((k) => k.startsWith('pd:') && data[k]).map((k) => k.slice(3)),
