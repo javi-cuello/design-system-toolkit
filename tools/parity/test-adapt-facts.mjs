@@ -351,4 +351,35 @@ ok('the same design read twice gives the same assertions, and is left as it was'
   const before = JSON.stringify(node);
   return JSON.stringify(run(node)) === JSON.stringify(run(node)) && JSON.stringify(node) === before;
 })());
+// https://www.w3.org/TR/css-backgrounds-3/#background-image: a background layer is an image; a video is an element of its own
+// covers parity: fill-video
+ok('a video fill is said by its type, however it fits', ['FILL', 'FIT', 'CROP', 'TILE'].every((scaleMode) => said({ fills: [{ type: 'VIDEO', scaleMode }] }, 'background-color', /a VIDEO paint/)));
+// https://www.w3.org/TR/SVG2/painting.html#StrokeProperties: how a path's line ends and turns; a CSS border has neither
+const path = (o) => ({ type: 'VECTOR', ...edge('#ff0000'), ...o }), css = (p, v) => ({ [p]: v });
+// covers parity: stroke-cap
+ok('a path\'s cap is its stroke-linecap; an arrow, and a border\'s end, are said', meets(path({ strokeCap: 'ROUND' }), 'stroke-linecap', css('stroke-linecap', 'round')) === true && meets(path({ strokeCap: 'ROUND' }), 'stroke-linecap', css('stroke-linecap', 'butt')) === false
+  && meets(path({ strokeCap: 'SQUARE' }), 'stroke-linecap', css('stroke-linecap', 'square')) === true && said(path({ strokeCap: 'ARROW_LINES' }), 'stroke-linecap', /ARROW_LINES/)
+  && said({ ...path({ strokeCap: 'ROUND' }), h: 0 }, 'stroke-linecap', /border/) && said({ ...edge('#ff0000'), dashed: [4, 4], strokeCap: 'ROUND' }, 'stroke-linecap', /border/)
+  && get(path({}), 'stroke-linecap').length === 0 && get({ ...edge('#ff0000'), strokeCap: 'ROUND' }, 'stroke-linecap').length === 0);
+// covers parity: stroke-join
+ok('a path\'s join is its stroke-linejoin; corners that differ, and a box cut outside its edge, are said', ['ROUND', 'BEVEL'].every((j) => meets(path({ strokeJoin: j }), 'stroke-linejoin', css('stroke-linejoin', j.toLowerCase())) === true && meets(path({ strokeJoin: j }), 'stroke-linejoin', css('stroke-linejoin', 'miter')) === false)
+  && said(path({ strokeJoin: 'MIXED' }), 'stroke-linejoin', /MIXED/) && said({ ...edge('#ff0000'), strokeAlign: 'OUTSIDE', strokeJoin: 'BEVEL' }, 'stroke-linejoin', /box/)
+  && get({ ...edge('#ff0000'), strokeAlign: 'INSIDE', strokeJoin: 'BEVEL' }, 'stroke-linejoin').length === 0 && get({ ...edge('#ff0000'), strokeAlign: 'OUTSIDE', radius: 8, strokeJoin: 'BEVEL' }, 'stroke-linejoin').length === 0);
+// https://developers.figma.com/docs/plugins/api/properties/VectorNode-strokemiterlimit/: "the same as the SVG miter limit", a ratio and never REST's angle
+// covers parity: stroke-miter
+ok('a path\'s miter limit is its stroke-miterlimit, a ratio', meets(path({ strokeMiterLimit: 10 }), 'stroke-miterlimit', css('stroke-miterlimit', '10')) === true && meets(path({ strokeMiterLimit: 10 }), 'stroke-miterlimit', css('stroke-miterlimit', '4')) === false
+  && get(path({ strokeMiterLimit: 10, strokeJoin: 'ROUND' }), 'stroke-miterlimit').length === 0 && get(path({}), 'stroke-miterlimit').length === 0);
+// https://www.w3.org/TR/css-backgrounds-3/#box-shadow: a shadow layer is lengths and a colour, no blend mode
+// covers parity: shadow-blend
+ok('a blended shadow is said, never compared as a plain one', ['FRAME', 'TEXT', 'VECTOR'].every((type) => {
+  const at = (blendMode) => run({ type, ...shadow({ blendMode, spread: 0 }) }).filter((a) => /shadow|filter/.test(a.prop));
+  return at('MULTIPLY').length === 1 && at('MULTIPLY')[0].kind === 'unresolved' && /MULTIPLY/.test(at('MULTIPLY')[0].from) && at('NORMAL').length === 1 && at('NORMAL')[0].kind !== 'unresolved' && JSON.stringify(at('NORMAL')) === JSON.stringify(at(undefined));
+}));
+// https://developers.figma.com/docs/plugins/api/VariableValue/: a colour of another variable's colour and an opacity, kept by the variables' ids
+// covers parity: var-composed-color
+ok('a composed colour is said as one, never drawn by half', (() => {
+  const by = (v) => adapt({ name: 'F', type: 'FRAME', w: 100, h: 50, sizing: 'FIXED/FIXED', fills: ['Soft'] }, { layers: { $root: '.r' } }, { snapshot: { ...SNAPSHOT, collections: { c: { modes: ['Dark'], values: { Dark: { Soft: v } } } } }, tier: 'Dark' })[0].assertions.filter((a) => a.prop === 'background-color');
+  const id = { type: 'VARIABLE_ALIAS', id: 'VariableID:1:2' };
+  return [{ color: id, opacity: 0.5 }, { color: { r: 1, g: 0, b: 0 }, opacity: id }].every((v) => { const a = by(v); return a.length === 1 && a[0].kind === 'unresolved' && /Soft, a colour composed/.test(a[0].from); });
+})());
 console.log(`\n${n} passed`);

@@ -325,6 +325,8 @@ function resolver(snapshot, tier, typeTier, modes = null, collections = null) {
     if (literal) return { value: css(literal) };
     const { value: v, unread } = token(name, tier, from);
     const c = typeof v === 'string' ? parseColour(v) : null;
+    // (a colour of another colour and an opacity: the store keeps the variables' ids as Figma gives them, no names)
+    if (!unread && v && typeof v === 'object' && 'color' in v && 'opacity' in v) return { unresolved: `${name}, a colour composed of a colour and an opacity, stored by a variable's id and not its name` };
     return c ? { value: css(c) } : { unresolved: unread || String(name) };
   };
   const length = (name) => {
@@ -726,7 +728,17 @@ export function assertionsFor(at, ctx) {
     if (node.type === 'VECTOR' && !isLine) {
       put('colour', 'stroke', colour, strokes[0]);
       put('strokeWidth', 'stroke-width', widthAt(0), bound(node, 'strokeWeight', 0) || weights[0]);
+      // what the walk leaves out is Figma's default or an older walk's silence, so only what it says is asked
+      const { strokeCap: cap, strokeJoin: join, strokeMiterLimit: limit } = node;
+      if (cap) put('text', 'stroke-linecap', /^(ROUND|SQUARE)$/.test(cap) ? { value: cap.toLowerCase() } : { unresolved: `a stroke ending ${cap}, which stroke-linecap has no word for` }, 'strokeCap');
+      if (join) put('text', 'stroke-linejoin', /^(ROUND|BEVEL)$/.test(join) ? { value: join.toLowerCase() } : { unresolved: `a stroke joined ${join}, which no one stroke-linejoin says` }, 'strokeJoin');
+      if (limit !== undefined && !join) put('text', 'stroke-miterlimit', { value: String(limit) }, 'strokeMiterLimit');
     } else {
+      // a border has no caps, and its corners are the box's own: seen on a line's or a dash's ends, and on a square corner
+      // the stroke turns outside the box (a right angle's miter is cut under a limit of √2, SVG 2 §13.5.5)
+      const corners = [node.radius || 0].flat(), cut = node.strokeJoin || (node.strokeMiterLimit < Math.SQRT2 ? `MITER up to ${node.strokeMiterLimit}` : null);
+      if (node.strokeCap && (isLine || (node.dashed && node.dashed.length))) out.push({ kind: 'unresolved', prop: 'stroke-linecap', expected: null, from: `a stroke ending ${node.strokeCap}, which no border does` });
+      if (cut && !isLine && align !== 'INSIDE' && corners.some((r) => !r)) out.push({ kind: 'unresolved', prop: 'stroke-linejoin', expected: null, from: `a box's stroke joined ${cut}, which no border, outline or shadow does` });
       // (a token's width in the mode asked, which may draw a side the walk's own mode did not; one not recorded is a stroke
       // all the same, its width said unresolved)
       let on = weights.map((w, i) => { const r = widthAt(i); return r.value === undefined ? w === null || w > 0 : parseFloat(r.value) > 0; });
@@ -825,7 +837,7 @@ export function assertionsFor(at, ctx) {
       for (const l of shadowOrder(style.layers.filter((x) => /SHADOW/.test(x.type)))) {
         const c = l.bound && l.bound.color ? V.colour(l.bound.color.name, l.bound.color.collection) : V.colour(l.color);
         const [x, y, blur, spread] = [['x', 'offsetX'], ['y', 'offsetY'], ['blur', 'radius'], ['spread', 'spread']].map(([k, f]) => num(l, k, f));
-        const lost = [x, y, blur, spread].find((r) => r.unresolved !== undefined);
+        const lost = l.blendMode && l.blendMode !== 'NORMAL' ? { unresolved: `a shadow blended ${l.blendMode}, which no ${shade} does` } : [x, y, blur, spread].find((r) => r.unresolved !== undefined);
         if (shade === 'box-shadow') {
           if (lost) { shadowUnresolved = shadowUnresolved || lost; continue; }
           if (c.unresolved !== undefined) { shadowUnresolved = shadowUnresolved || c; continue; }

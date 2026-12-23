@@ -651,7 +651,7 @@ export const PROPS = new Set([
   ...SIDES.flatMap((s) => [`padding-${s}`, `border-${s}-width`, `border-${s}-color`]),
   'row-gap', 'column-gap', 'justify-content', 'align-items', 'flex-wrap', 'overflow',
   'width', 'height', 'min-width', 'min-height', 'max-width', 'max-height', 'border-radius',
-  'background-color', 'background-image', 'border-image-source', 'color', 'fill', 'stroke', 'stroke-width', 'opacity', 'box-shadow',
+  'background-color', 'background-image', 'border-image-source', 'color', 'fill', 'stroke', 'stroke-width', 'stroke-linecap', 'stroke-linejoin', 'stroke-miterlimit', 'opacity', 'box-shadow',
   'font-family', 'font-size', 'font-weight', 'line-height', 'letter-spacing', 'text-align',
   'text-transform', 'font-variant-caps', 'text-decoration-line', 'mix-blend-mode', ...SIDES.map((x) => `border-${x}-style`), 'rotate', 'filter', 'backdrop-filter',
   'margin-top', 'margin-left', 'align-content', 'aspect-ratio', 'text-shadow', 'grid-template-columns', 'grid-template-rows', 'grid-auto-flow', 'grid-auto-rows',
