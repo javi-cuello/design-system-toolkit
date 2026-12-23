@@ -439,7 +439,7 @@ function principlesReview(text, plan, stage, root) {
     const late = at && git('merge-base', at, 'HEAD') === at ? unreviewed(at, git) : null;
     if (!late) why.push(`its review is of ${got.at}, which is no commit of this tree's history (a land rebases: name the landed one)`);
     else if (late.length) why.push(`its review is stale: ${late.length} commit(s) of its work came after ${got.at}; review them, then head the block with the last\n${late.slice(0, 5).map((l) => `    ${l}`).join('\n')}${late.length > 5 ? `\n    and ${late.length - 5} more` : ''}`);
-    const gaps = principleGaps(principleAnswers(got.body, list), { trees: [root], stages: openStages(text, plan, stage), held: heldStage }, list);
+    const gaps = principleGaps(principleAnswers(got.body, list), { trees: [root], stages: openStages(text, plan, stage), held: heldStage, diff: at ? [stageStart(text, plan, stage, git) || `${at}^`, at] : null }, list);
     if (gaps.length) why.push(`its review answers ${list.length - gaps.length} of the ${list.length} principles\n${gaps.map((g) => `    ${g.id} · ${g.name}: ${g.why}`).join('\n')}`);
   }
   const write = why.length > 0;

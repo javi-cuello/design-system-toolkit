@@ -151,7 +151,7 @@ inKit('tools/count.mjs', `import fs from 'node:fs'; const r = process.argv[proce
 inKit('data/a', ''); inKit('tools/test-count.mjs', '// a case\n');
 git(['init', '-q']); commit('before the stage', '2026-12-01'); const landed = commit('the stage', '2026-12-10');
 const base0 = fs.readFileSync(plan, 'utf8'), REVIEW = (stage, at, lines, on = '2026-12-10') => `### Principles review of ${stage} at ${at} (${on})\n${lines.join('\n')}\n`;
-const A = 'A: met — tools/count.mjs:1', B = 'B · Same: met — `tools/test-count.mjs` "of"';
+const A = 'A: met — A1 is no worse, tools/count.mjs:1', B = 'B · Same: met — `tools/test-count.mjs` "of"';
 fs.writeFileSync(path.join(state, 'toolkit-stage-current.jsonl'), JSON.stringify({ plan, stage: 'S0', since: '2026-12-05', first: true }) + '\n');
 const reviewed = (...blocks) => fs.writeFileSync(plan, `${base0}# Log\n${blocks.join('')}`);
 const refusedExit = (name, re, stage = 'S0', not = null) => { const r = run('--exit', stage, '--sweep', 'none found'); ok(name, r.status === 2 && re.test(r.stderr) && !(not && not.test(r.stderr)) && !fs.existsSync(exits), r.stdout + r.stderr); return r; };
@@ -164,6 +164,8 @@ reviewed(REVIEW('S0', landed, [A]));
 refusedExit('a letter not answered is named, and one that is stands', /answers 1 of the 2 principles\n +B · Same: no answer/, 'S0', /A · Derived/);
 reviewed(REVIEW('S0', landed, ['A: met — tools/gone.mjs:4', B]));
 refusedExit('an answer citing a file that is not there', /A · Derived: cites tools\/gone\.mjs:4, which does not exist/);
+reviewed(REVIEW('S0', landed, ['A: met — tools/count.mjs:1', B]));
+refusedExit('a met citing a line the stage never touched proves nothing', /A · Derived: cites tools\/count\.mjs:1, which the reviewed diff did not touch/);
 inKit('standards/toolkit-standard.md', LISTED('- **C · New.** One more.', '  - It is asked. *Checked:* `tools/count.mjs` "of".'));
 reviewed(REVIEW('S0', landed, [A, B]));
 refusedExit('a principle added to the list is asked with no code changed', /C · New: no answer/);

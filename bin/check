@@ -1079,7 +1079,8 @@ steps_list() {
     l tree     s_history
     l -        s_dep_links
     l -        s_owned
-    l tree     s_principles
+    # (lockdir: the base's slow counts are kept in the lock's folder)
+    l tree,lockdir s_principles
     l -        s_project_paths
     l -        s_machine_home
     l -        s_readability
