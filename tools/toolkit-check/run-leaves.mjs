@@ -1,0 +1,142 @@
+#!/usr/bin/env node
+/*
+ * What a run leaves outside its own folder (toolkit-standard §D 0 I3).
+ *
+ *   node tools/toolkit-check/run-leaves.mjs --count [--root <dir>] [--items]
+ *
+ * Two items a suite: that it writes the repo's tree, and that it writes the home folder, read as bin/check's step list
+ * reads them (shares.mjs). And one item for every temp folder a tracked script makes, a suite or a tool one starts: bad
+ * where nothing in that script removes it. A folder is followed through its syntax tree: the names given it, what holds
+ * it (a list, an object's key), the functions it is returned from and handed to. It is removed where it, or the temp
+ * folder it was made in, is what rm is given; a file removed inside it leaves the folder.
+ * A folder a script hands to its caller through an export is counted bad there: the script that makes it says no end. One
+ * removed only by a path that another file's function made of it is counted bad too: that function is not followed.
+ * Not opened: a write to a fixed name in the temp folder, a tree write by a script that a suite starts, Python's temp
+ * folders, and whether a removal is reached when the run fails.
+ */
+import fs from 'node:fs';
+import path from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { needs } from './shares.mjs';
+import { scopesOf } from './scopes.mjs';
+import { stripComments } from './strip.mjs';
+import { counting, countRoot, sayCount } from '../shared/count.mjs';
+
+const SUITE = /(?:^|\/)test-[^/]*\.(?:mjs|cjs|js|py|sh)$/, SCRIPT = /\.(?:mjs|cjs|js)$/, SHELL = /\.sh$|^bin\/[^./]+$/;
+const MAKES = /^mkdtemp(?:Sync)?$/, REMOVES = /^(?:rm|rmSync|rmdir|rmdirSync)$/;
+const DEEP = 4; // chosen (2026-12-23): how many lists, keys and folders down one is followed, so that one put in its own list ends
+
+/* The temp folders a script makes: [{ name, left }], `name` the start of the folder's name as written. */
+export function tempFolders(text) {
+  if (!/\bmkdtemp/.test(text)) return [];
+  const { all, up, kids, find } = scopesOf(text);
+  // a value: which folder, and the way from it: 'key.' what holds it, '/' a path one down inside it, '' the folder itself
+  const held = new Map(), given = new Map();
+  // (realpathSync.native is realpathSync)
+  const nameOf = (c) => (c.type === 'Identifier' ? c.name : c.type !== 'MemberExpression' || c.computed ? '' : c.property.name === 'native' ? nameOf(c.object) : c.property.name);
+  const isCall = (n) => n && /^(?:Optional)?CallExpression$/.test(n.type);
+  const makers = all.filter((n) => isCall(n) && MAKES.test(nameOf(n.callee)));
+  const keep = (map, at, values) => { if (!map.has(at)) map.set(at, new Set()); const s = map.get(at), was = s.size; for (const v of values) if (v.split(/[./]/).length <= DEEP) s.add(v); return s.size > was; };
+  const wrap = (values, way) => [...values].map((v) => { const at = v.indexOf('|') + 1; return v.slice(0, at) + way + v.slice(at); });
+  const off = (values, way) => [...values].flatMap((v) => { const at = v.indexOf('|') + 1, rest = v.slice(at), w = [way, '*.', '?.'].find((x) => rest.startsWith(x)); return w ? [v.slice(0, at) + rest.slice(w.length)] : []; });
+  const env = (n) => (n.type === 'MemberExpression' && !n.computed && n.object.type === 'MemberExpression' && nameOf(n.object) === 'env' ? `env ${n.property.name}` : null);
+  const keyName = (p) => (p.computed ? '?' : p.key.name || String(p.key.value));
+  const isFn = (n) => n && /Function/.test(n.type);
+  const fnOf = (n) => { if (isFn(n)) return n; if (n.type !== 'Identifier') return null; const f = find(n); return isFn(f?.value) ? f.value : null; };
+  function value(n) {
+    if (!n) return [];
+    switch (n.type) {
+      case 'Identifier': return [...(held.get(find(n)) || [])];
+      case 'AwaitExpression': case 'SpreadElement': return value(n.argument).flatMap((v) => (n.type === 'AwaitExpression' ? [v] : off([v], '*.')));
+      case 'ConditionalExpression': return [...value(n.consequent), ...value(n.alternate)];
+      case 'LogicalExpression': return [...value(n.left), ...value(n.right)];
+      case 'SequenceExpression': return value(n.expressions.at(-1));
+      case 'AssignmentExpression': return value(n.right);
+      case 'ArrayExpression': return n.elements.flatMap((e) => (e ? wrap(value(e), '*.') : []));
+      case 'ObjectExpression': return n.properties.flatMap((p) => (p.type === 'ObjectProperty' ? wrap(value(p.value), `${keyName(p)}.`) : p.type === 'SpreadElement' ? value(p.argument) : []));
+      case 'MemberExpression': case 'OptionalMemberExpression': return env(n) ? [...(held.get(env(n)) || [])] : off(value(n.object), n.computed ? '?.' : `${n.property.name}.`);
+      case 'TemplateLiteral': { const first = n.expressions[0]; return first && !n.quasis[0].value.raw ? wrap(value(first), '/') : []; }
+      case 'BinaryExpression': return n.operator === '+' ? wrap(value(n.left), '/') : [];
+      default:
+    }
+    if (!isCall(n)) return [];
+    if (makers.includes(n)) return [`${makers.indexOf(n)}|`];
+    const called = nameOf(n.callee), args = n.arguments;
+    if (called === 'realpathSync' || called === 'resolve' && args.length === 1) return value(args[0]);
+    if (called === 'join' || called === 'resolve') return args.slice(1).reduce((v) => wrap(v, '/'), value(args[0]));
+    if (called === 'dirname') return off(value(args[0]), '/');
+    const fn = fnOf(n.callee);
+    if (fn) return [...(given.get(fn) || [])];
+    // (a list made by what each entry's function gives: names.map(() => mkdtempSync(…)))
+    if (/^(?:map|from|flatMap)$/.test(called)) { const f = args.map(fnOf).find(Boolean); return f ? wrap(given.get(f) || [], '*.') : []; }
+    if (/^(?:filter|reverse|sort|slice|concat)$/.test(called) && n.callee.type === 'MemberExpression') return value(n.callee.object);
+    return [];
+  }
+  const give = (p, values) => {
+    if (!p || !values.length) return false;
+    if (p.type === 'Identifier') { const f = find(p); return f ? keep(held, f, values) : false; }
+    if (p.type === 'AssignmentPattern') return give(p.left, values);
+    if (p.type === 'ObjectPattern') return p.properties.map((q) => (q.type === 'RestElement' ? give(q.argument, values) : give(q.value, off(values, `${keyName(q)}.`)))).some(Boolean);
+    if (p.type === 'ArrayPattern') return p.elements.map((e) => give(e, off(values, '*.'))).some(Boolean);
+    if (p.type === 'MemberExpression') return env(p) ? keep(held, env(p), values) : p.object.type === 'Identifier' ? give(p.object, wrap(values, `${nameOf(p) || '?'}.`)) : false;
+    return false;
+  };
+  const inside = (n) => { let f = up.get(n); while (f && !isFn(f)) f = up.get(f); return f; };
+  const moves = all.filter((n) => isCall(n) || /^(?:VariableDeclarator|AssignmentExpression|ForOfStatement|ReturnStatement|ArrowFunctionExpression)$/.test(n.type));
+  for (let more = true; more;) {
+    more = false;
+    const did = (x) => { more = x || more; };
+    for (const n of moves) {
+      if (n.type === 'VariableDeclarator' && n.init) did(give(n.id, value(n.init)));
+      if (n.type === 'AssignmentExpression') did(give(n.left, value(n.right)));
+      if (n.type === 'ForOfStatement') did(give(n.left.type === 'VariableDeclaration' ? n.left.declarations[0].id : n.left, off(value(n.right), '*.')));
+      if (n.type === 'ReturnStatement' && n.argument && inside(n)) { const v = value(n.argument); if (v.length) did(keep(given, inside(n), v)); }
+      if (n.type === 'ArrowFunctionExpression' && n.body.type !== 'BlockStatement') { const v = value(n.body); if (v.length) did(keep(given, n, v)); }
+      if (!isCall(n)) continue;
+      const on = /MemberExpression$/.test(n.callee.type) ? n.callee.object : null, called = nameOf(n.callee), fn = fnOf(n.callee);
+      if (on && /^(?:push|add|unshift)$/.test(called)) did(give(on, n.arguments.flatMap((a) => wrap(value(a), '*.'))));
+      if (on && n.arguments.length && isFn(n.arguments[0])) did(give(n.arguments[0].params[0], off(value(on), '*.')));
+      if (fn) fn.params.forEach((p, i) => { if (n.arguments[i]) did(give(p, value(n.arguments[i]))); });
+    }
+  }
+  const gone = new Set(), whole = (n) => value(n).filter((v) => v.endsWith('|')).forEach((v) => gone.add(Number(v.slice(0, -1))));
+  for (const n of all) {
+    if (!isCall(n)) continue;
+    if (REMOVES.test(nameOf(n.callee))) whole(n.arguments[0]);
+    // a removal by the shell's rm, and one a list's own method is given: made.forEach(rmSync)
+    if (n.arguments[0]?.value === 'rm' && n.arguments[1]?.type === 'ArrayExpression') n.arguments[1].elements.forEach(whole);
+  }
+  const within = makers.map((m) => [...new Set(value(m.arguments[0]).map((v) => Number(v.split('|')[0])))]);
+  for (let more = true; more;) { more = false; within.forEach((ins, i) => { if (!gone.has(i) && ins.some((x) => gone.has(x))) { gone.add(i); more = true; } }); }
+  const says = (n) => (n.type === 'StringLiteral' ? [n.value] : n.type === 'TemplateElement' ? [n.value.raw] : kids(n).flatMap(says));
+  return makers.map((m, i) => ({ name: m.arguments[0] ? says(m.arguments[0]).filter(Boolean).at(-1) || '' : '', left: !gone.has(i) }));
+}
+/* A shell script's: a name set from mktemp, and an rm of that name anywhere in it. */
+export function shellFolders(text) {
+  const c = stripComments('x.sh', text);
+  return [...c.matchAll(/(?:(\w+)=)?["']?\$\(\s*mktemp\b([^)]*)\)/g)].map((m) => ({ name: m[1] || 'mktemp', left: !(m[1] && new RegExp(`(?:^|[;&|{('"\\s])rm\\s[^\\n;]*\\$\\{?${m[1]}\\}?(?![\\w/])`, 'm').test(c)) }));
+}
+
+export function leaves(root) {
+  const tracked = execFileSync('git', ['ls-files', '-z'], { cwd: root, encoding: 'utf8', maxBuffer: 1 << 26 }).split('\0').filter((f) => f && fs.existsSync(path.join(root, f)) && fs.lstatSync(path.join(root, f)).isFile());
+  const items = [], suites = tracked.filter((f) => SUITE.test(f));
+  if (!suites.length) throw new Error(`no suite read in ${root}`);
+  for (const file of suites) {
+    const need = [...needs([path.join(root, file)], { root }).keys()];
+    items.push({ file, what: 'writes the tree', bad: Number(need.includes('tree')) }, { file, what: 'writes the home folder', bad: Number(need.some((t) => t.startsWith('home:'))) });
+  }
+  for (const file of tracked.filter((f) => SCRIPT.test(f) || SHELL.test(f))) {
+    const text = fs.readFileSync(path.join(root, file), 'utf8'), seen = new Map();
+    for (const { name, left } of SCRIPT.test(file) ? tempFolders(text) : shellFolders(text)) {
+      seen.set(name, (seen.get(name) || 0) + 1);
+      items.push({ file, what: `the temp folder ${name}${seen.get(name) > 1 ? ` ${seen.get(name)}` : ''}`, bad: Number(left) });
+    }
+  }
+  return items;
+}
+
+if (process.argv[1] && fs.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  if (!counting()) { console.error('usage: run-leaves.mjs --count [--root <dir>] [--items]'); process.exit(2); }
+  sayCount(leaves(countRoot(path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..'))));
+}
