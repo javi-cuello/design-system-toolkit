@@ -45,8 +45,8 @@ export function build(c, folder, { naming, library = {}, jsx, lang = JS, setting
   // (and a part variants add under names of their own, a "Rectangle " in one and none in another: each add's; adds and
   // renames taken in the order expand applies them, every variant in its stored order and a combination last, a
   // variant's rename over its own add, so the later one is the name there as in the design)
-  // the variants that reach what a placed part holds: those that name it, a part inside it or one it sits in
-  const reaching = (id) => {
+  // the variants that change what a placed part holds: those that name it, a part inside it or one it sits in
+  const variantsNaming = (id) => {
     const ups = new Set([id]), layers = [c.anatomy || {}, ...vs0.map((v) => v.add || {})];
     const parentsOf = (k) => [...layers.map((A) => (A[k] || {}).parent), ...vs0.map((v) => (v.set || {})[`${k}.parent`])].filter(Boolean);
     for (const k of ups) for (const p of parentsOf(k)) ups.add(p);
@@ -66,7 +66,7 @@ export function build(c, folder, { naming, library = {}, jsx, lang = JS, setting
     const sizes = [], met = new Set(), known = [], start = read({}) || {}, rules = [];
     const add = (when, own) => { const k = JSON.stringify(Object.entries(when).sort(([x], [y]) => (x < y ? -1 : 1))); if (!met.has(k)) { met.add(k); (sizes[Object.keys(when).length] ||= []).push({ when, own }); } };
     const held = (parts.get(id) || {}).pointerHeld;
-    for (const v of reaching(id)) {
+    for (const v of variantsNaming(id)) {
       if (!meet(fixed, v.when || {})) continue;
       // (a part held for a pointer state is drawn as that state places it: what that state's variants name beside it)
       const when = Object.fromEntries(Object.entries(v.when || {}).filter(([k, x]) => !(k in fixed) && !(held && pointerWords(c, { [k]: x }))));
