@@ -188,6 +188,19 @@ if (process.argv[2] === '--rest-words') { fs.writeFileSync(REST_WORDS, `${JSON.s
     const flat = { root: {}, first: { parent: 'root' }, ink: { parent: 'root' } }, inkIs = new Map([['7:3', 'first'], ['I7:5;950:1', 'ink']]), mark = node.children[0];
     assert.equal(addressParts(flat, mark, inkIs, { inst: true, trees: [tree('7:1')] }).found.get('ink').id, 'I1:2;900:4;950:1');
     assert.ok(!addressParts(flat, mark, inkIs, { inst: true, trees: [tree('7:1', '8:2')] }).found.has('ink'), 'a nested instance swapped: its layers are not the main\'s'); }
+  // a nested instance swapped for another component: its layers are that one's, named by its own ids, and take the main's
+  // overrides by name (figma-fact:swap-names-new-mains-layers), so one no part of the main's there is named as is judged
+  // by its own component alone; one of that name stays not said. A slot's own content likewise
+  { const T1 = [[1, 0, 0], [0, 1, 0]], box = (id, name, w, more = {}) => ({ id, name, type: 'RECTANGLE', size: { x: w, y: 10 }, relativeTransform: T1, ...more });
+    const inst = (id, name, componentId, children) => box(id, name, 50, { type: 'INSTANCE', componentId, componentProperties: {}, overrides: [{ id: 'I1:2;7:5;9:2', overriddenFields: ['opacity'] }], children });
+    const run = (into, holds) => judged('x', { id: '1:1', name: 'Host', type: 'COMPONENT', size: { x: 100, y: 10 }, relativeTransform: T1, children: [inst('1:2', 'Mark', '7:1', [into])] },
+      { props: {}, anatomy: { root: { kind: 'container' }, mark: { kind: 'instance', parent: 'root', component: 'Mark', key: 'km' } }, variants: [] },
+      { styles: {}, components: { '7:1': { key: 'km', name: 'Mark' }, '8:1': { key: 'kd', name: 'Dot' }, '9:1': { key: 'ks', name: 'Star' } }, componentSets: {}, mains: (k) => main[k] || null, layerParts: (c) => (c === main.km ? new Map([['7:1', 'root'], ['7:5', 'dot'], ['I7:5;8:2', 'dot/ink']]) : c === main.ks ? new Map([['9:1', 'root'], ['9:2', 'face']]) : new Map([['1:1', 'root'], ['1:2', 'mark']])) }, holds);
+    const main = { km: { component: 'Mark', figma: { key: 'km', name: 'Mark' }, props: {}, anatomy: { root: { kind: 'container' }, dot: { kind: 'instance', parent: 'root', component: 'Dot', key: 'kd' }, 'dot/ink': { kind: 'graphic', parent: 'dot', width: 6 } }, variants: [] },
+      ks: { component: 'Star', figma: { key: 'ks', name: 'Star' }, props: {}, anatomy: { root: { kind: 'container' }, face: { kind: 'graphic', parent: 'root', width: 30, height: 10 } }, variants: [] } };
+    const face = (name) => { const r = run(inst('I1:2;7:5', 'Dot', '9:1', [box('I1:2;7:5;9:2', name, 31)])); return r.rows.filter((x) => x.kind === 'contract:width' && x.figma === 31).map((x) => x.ours); };
+    assert.deepEqual(face('Face'), [30], 'a swapped-in component\'s layer is its own component\'s to say');
+    assert.deepEqual(face('Ink'), [], 'one of the name of a part the main overrides there may carry it: not said'); }
   // a text's weight is its face's name, as the contract says it: Lucida Grande's Regular is 400 though its file says 500
   { // 2026-12-12 (S2 F46): a list-spaced text's list type read off REST's lineTypes as the walk records it (0.138.0)
     const t = (lineTypes, listSpacing = 8) => restWalk({ id: 't', name: 'T', type: 'TEXT', size: { x: 10, y: 10 }, relativeTransform: [[1, 0, 0], [0, 1, 0]], characters: 'A', style: { fontSize: 14, listSpacing }, ...(lineTypes && { lineTypes }) }, { styles: {}, components: {}, componentSets: {} }, 1, null, 0).listType;

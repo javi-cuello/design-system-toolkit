@@ -1406,6 +1406,18 @@ export function compareContract(component, rawNode, contract, ctx) {
     index(v);
     const inInstance = (n) => { for (let q = parentOf.get(n); q && q !== v; q = parentOf.get(q)) if (q.type === 'INSTANCE') return true; return false; };
     const ownProps = (n) => (inInstance(n) ? hostOnly : idOfProp);
+    // whether a layer under `up` is no layer of the main placed at `q`, which so says nothing of it: `up` a nested instance
+    // swapped for another component, whose layers are that one's own and take the main's overrides by name alone
+    // (figma-fact:swap-names-new-mains-layers), none of the parts the main states there of its name; or a slot whose layer
+    // here carries an id of its own, not one in the instance: content put in it, which carries nothing over
+    const broughtIn = (q, x, up, n) => {
+      const id = x.met.get(up), p = x.flat[id];
+      if (up.type === 'SLOT') { let c = n; while (parentOf.get(c) !== up) c = parentOf.get(c); return !c.id.startsWith(`I${q.id.replace(/^I/, '')};`); }
+      const m = up.type === 'INSTANCE' && mainOf(ctx, up);
+      if (!m || !m.key || !p || !p.key || m.key === p.key) return false;
+      const word = camel(n.name);
+      return !Object.entries(x.flat).some(([k, y]) => k.startsWith(`${id}/`) && (y.name ? camel(y.name) : k.slice(k.lastIndexOf('/') + 1).replace(/_\d+$/, '')) === word);
+    };
     // what the mains' own contracts say of a layer: each instance around it (itself first) expanded at its props, the
     // innermost said first and each outer main over it (null where none says it); `whole` where every one of those
     // instances has a contract, so a field none says is a difference, else it is `not stated`
@@ -1420,7 +1432,7 @@ export function compareContract(component, rawNode, contract, ctx) {
         if (x === UNSPELT || x === UNPAIRED) return { unspelt: x === UNSPELT ? SPELL : NO_ID };
         if (!x) { whole = false; const w = elsewhere(q); if (w) { why = why || w; if (q === n) self = true; else inside = true; } else plain = true; continue; }
         // (a layer no recorded id names, beside a part of the main's no layer is: which it is is not said)
-        if (!x.met.has(n)) { let up = parentOf.get(n); while (up && !x.met.has(up)) up = parentOf.get(up); if (up && x.short.has(x.met.get(up))) return { unspelt: NO_ID }; }
+        if (!x.met.has(n)) { let up = parentOf.get(n); while (up && !x.met.has(up)) up = parentOf.get(up); if (up && x.short.has(x.met.get(up)) && !broughtIn(q, x, up, n)) return { unspelt: NO_ID }; }
         // an instance's own size is its placement's (fill, hug, a fixed width, or its place where stretched), never its main's root's
         if (x.byNode.has(n)) { const o = x.part(x.byNode.get(n)); if (q === n) { delete o.width; delete o.height; selfSaid = true; } if (!said.length) { inner = x.turned.has(x.byNode.get(n)); if (q !== n) geo = { q, x }; } said.push(o); }
       }
