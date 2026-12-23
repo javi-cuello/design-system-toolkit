@@ -7,6 +7,7 @@ Parts A and B moved to skill-standard in 2.0.0; a citation of the old form resol
 | toolkit-standard §A | skill-standard §A |
 | toolkit-standard §B | skill-standard §B |
 
+- 2.131.2 (2026-12-23): §D 0: the known components are held at every land to the bar the held-out ones already were, and no trailer excuses a share under it.
 - 2.131.1 (2026-12-23): §D 15 names the one shape a translator's output holds its gaps in, `unstated`; its check also finds scripts named `generate-*` or `*-to-*`, and TypeScript ones.
 - 2.131.0 (2026-12-23): §D 0: a dated reason for what a changed counter lets go names the counter it excuses, and excuses that one alone.
 - 2.130.0 (2026-12-23): §D 0: `A7`, the features whose Figma and CSS sides are still prose, counted and only falling.

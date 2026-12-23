@@ -38,8 +38,10 @@
  * shapeExcuses, one grammar with Figma-shape; one worse on accessibility only where the why names each rule: `<rule>[, …]: <why>`, rulesMeant), naming the project by its alias (privacy.cjs aliasOf), never its
  * label. A held-out component (panel.mjs readHeldOut) is never named, here or in a trailer: its fall passes by mechanism,
  * where every row it moved by is of a kind (eval.mjs rowKinds) a `Reading-cause: <kind>[, …]: <why>` trailer names, said as
- * counts per kind (judgeHeld; round-trip's ruling, 2026-12-15). Red (2) where it takes a held-out set's share under the
- * bar its known components are held to at a stage's exit (heldBar), excused by none.
+ * counts per kind (judgeHeld; round-trip's ruling, 2026-12-15). Red (2) where it takes a library's share, its known
+ * components' or its held-out set's, under the bar a stage's exit holds it to (shareBar), excused by none: trailers for
+ * each fall once left four libraries at 37 to 55% of a bar of 95 and the gate green (2026-12-23). Each known share is
+ * printed beside the base's, met or not.
  * The project hears it at its next session's start (claude-hooks/reports.mjs readingsMoved). 77 where anything
  * could not be judged, a project or an accepted component, each skip said by name: a partial green is no green.
  *
@@ -279,12 +281,14 @@ for (const leg of legs.split(',')) for (const h of heldArg.split(',').filter(Boo
   const kinds = E.rowKinds ? E.rowKinds(where, h, e, x.unsaid || [], leg) : [];
   (held[leg] ||= {})[h] = e.map((r, i) => (kinds[i] ? { ...r, kind: kinds[i] } : r));
 }
-// (and those components' round line on each leg, as the ledger's is counted: the share a stage's bar is held to, heldBar;
-// each leg over its own list alone, one with no entry counted as not read, so the legs read beside it change no share)
+// (and the round line of those components, and of the known ones, on each leg, as the ledger's is counted: the shares a stage's bar is held to, shareBar)
 const bars = {};
 if (E.roundLines && E.withKinds) {
-  const heldNames = new Set(heldArg.split(',').filter(Boolean)), own = JSON.parse(ownArg), only = Object.fromEntries(legs.split(',').map((leg) => [leg, Object.fromEntries((own[leg] || []).filter((h) => heldNames.has(h)).map((h) => [h, (m.legs[leg] || {})[h] || { skipped: '${NO_READING}' }]))]));
-  for (const { leg, apartFromGaps, strictly, same, setAside, measured, stale, of, definition } of E.roundLines(label, E.withKinds(where, { ...m, legs: only }), {})) bars[leg] = { apartFromGaps, strictly, same, setAside, measured, stale, of, definition };
+  const heldNames = new Set(heldArg.split(',').filter(Boolean)), kinded = E.withKinds(where, m);
+  for (const set of ['known', 'held-out']) {
+    const only = Object.fromEntries(Object.entries(kinded.legs).map(([leg, cs]) => [leg, Object.fromEntries(Object.entries(cs).filter(([h]) => heldNames.has(h) === (set === 'held-out')))]));
+    for (const { leg, apartFromGaps, strictly, same, setAside, measured, stale, of, definition } of E.roundLines(label, { ...kinded, legs: only }, {})) (bars[leg] ||= {})[set] = { apartFromGaps, strictly, same, setAside, measured, stale, of, definition };
+  }
 }
 // (every count of the legs read: the rows and the derived ones, left, predicted, strict)
 // (each component a leg did not read, and why (eval's stale or skipped): a gap it explains is never unmoved, PS3b's review)
@@ -663,7 +667,8 @@ async function judgeProject({ root, label, name, acc, excused, browserMoved, hel
     const took = `${((Date.now() - t) / 1000).toFixed(1)}s, the base's ${reused(baseRead)}${headRead.length ? (headRead.length < acc.legs.length ? `, this change's ${reused(headRead)}` : '') : ', this change\'s counts reused'}`;
     const q = judgeQuality(name, (baseSide || {}).quality, now.quality, { counted: new Set(Object.keys(now.counts.self || {}).filter((c) => now.counts.self[c] != null)), held, excusedFor: (c) => excused.get(`${label}/${c}`), heldExcuse: heldExcused.get(name), gates: { base: (baseSide || {}).gates, now: now.gates } });
     lines.push(...q.lines);
-    const bars = acc.legs.map((leg) => heldBar(name, leg, (now.bars || {})[leg], [((baseSide || {}).bars || {})[leg]])), under = bars.some((x) => x.failed);
+    const barOf = (side, leg, set) => (((side || {}).bars || {})[leg] || {})[set];
+    const bars = acc.legs.flatMap((leg) => ['known', 'held-out'].map((set) => shareBar(name, set, leg, barOf(now, leg, set), [barOf(baseSide, leg, set)]))), under = bars.some((x) => x.failed);
     lines.push(...bars.flatMap((x) => x.lines));
     if (!falls.length) return { judged: true, failed: q.failed || under, skipped: skipped || q.unjudged > 0, browserSkip, lines: [...lines, `${name}: every accepted ${said(acc.legs)} reading as at the base (${acc.components.length - unreadComponents} of ${acc.components.length}, ${took})`], unjudgedComponents: unjudgedComponents + q.unjudged };
     // (a held-out component's fall is judged by the kinds of the rows it moved by, never named: judgeHeld)
@@ -744,22 +749,26 @@ export function judgeHeld(name, falls, baseHeld = {}, nowHeld = {}, causes = new
   for (const [k, why] of causes) if (byKind[k]) lines.push(`  ${k}: ${why}`);
   return { unexcused, lines };
 }
-/* A held-out set's share on one leg, held at every land to the bar its library's known components are held to (status.mjs
-   MEASURES, the stage whose exit reads that leg; legShare, its one formula), so a mechanism that passes on the known ones
-   alone is refused when it lands, not at the stage's exit. Red only where this change took it there: under the bar and
-   lower than at the base, which no trailer excuses. One already under it at the base is said with its number and is
-   not this change's; so is one no base line of the same definition can be held against. A leg no stage has a bar for, a line cut short,
-   with stale readings or not measured says nothing here (its falls and gaps are judged elsewhere). `now` and each of
-   `bases` are round lines (eval.mjs roundLines); of two bases the lower is main's. Counted, never named. { failed, lines }. Pure. */
-export function heldBar(name, leg, now, bases) {
-  const id = Object.keys(MEASURES).find((k) => MEASURES[k].target && MEASURES[k].legs.includes(leg)), none = { failed: false, lines: [] };
+/* One library's share on one leg, its known components' or its held-out set's (`set`), held at every land to the bar its
+   stage's exit holds it to (status.mjs MEASURES, legShare): a share this change takes under it is refused when it lands,
+   not at the exit. Red only where this change took it there: under the bar and lower than at the base, which no trailer
+   excuses. One already under it at the base is said with its number and is not this change's. A change of what a reading
+   counts (`definition`) leaves the held-out set no base to hold it against, which is said; the known components are held
+   all the same, and with no base at all: they are what the earlier stages covered, whatever counts them now (the person,
+   2026-12-23). A leg no stage has a bar for, a line cut short, with stale readings or not measured says nothing here (its
+   falls and gaps are judged elsewhere). `now` and each of `bases` are round lines (eval.mjs roundLines); of two bases the
+   lower is main's. The known share is said met or not; counted, never named. { failed, lines }. Pure. */
+export function shareBar(name, set, leg, now, bases) {
+  const id = Object.keys(MEASURES).find((k) => MEASURES[k].target && MEASURES[k].legs.includes(leg)), known = set === 'known';
   const shareOf = (l) => (id && l && !l.cut && !(l.stale > 0) ? legShare(id, l) : null), s = shareOf(now);
-  if (!s || s.pass) return none;
-  const was = bases.filter((b) => b && b.definition === now.definition).map(shareOf).filter(Boolean).sort((a, b) => a.n * b.of - b.n * a.of)[0];
-  const said = `${name}: held-out ${leg}: ${s.n} of ${s.of} (${s.pct}%), under the ${MEASURES[id].target}% its known components are held to`;
-  if (!was) return { failed: false, lines: [`${said}; no share at the base to hold it against: not refused`] };
-  if (s.n * was.of >= was.n * s.of) return { failed: false, lines: [`${said}; ${was.n} of ${was.of} at the base: not this change's`] };
-  return { failed: true, lines: [`${said}; ${was.n} of ${was.of} at the base: refused, and no trailer excuses it`] };
+  if (!s || (s.pass && !known)) return { failed: false, lines: [] };
+  const was = bases.filter((b) => b && (known || b.definition === now.definition)).map(shareOf).filter(Boolean).sort((a, b) => a.n * b.of - b.n * a.of)[0];
+  const share = `${name}: ${set} ${leg}: ${s.n} of ${s.of} (${s.pct}%)`, at = was ? `${was.n} of ${was.of} at the base` : 'no share at the base to hold it against';
+  if (s.pass) return { failed: false, lines: [`${share}, ${at}`] };
+  const said = `${share}, under the ${MEASURES[id].target}% ${known ? 'every land keeps' : 'its known components are held to'}; ${at}`;
+  if (!was && !known) return { failed: false, lines: [`${said}: not refused`] };
+  if (was && s.n * was.of >= was.n * s.of) return { failed: false, lines: [`${said}: not this change's`] };
+  return { failed: true, lines: [`${said}: refused, and no trailer excuses it`] };
 }
 /* What a change says moves its held-out readings, by mechanism: each `Reading-cause: <kind>[, …]: <why>` trailer of a
    commit since the base, read as git reads trailers. { named: Map(kind → why), refused: [line] }: a kind eval.mjs does not
@@ -985,9 +994,9 @@ export function outsideFalls(name, last, now, excused = new Map(), heldExcused =
         if (worse.length) { unsaid(worse, `${worse.length} held-out worse on accessibility`, q.told); lines.push(`outside: ${name}: ${worse.length} held-out component(s) worse on accessibility than ${q.at}${says}`, `  the trailer, where it is meant: Reading-held-out: ${name}: ${lost.length}: ${rules.join(', ')}: <why>`); }
       }
     }
-    const under = set === 'held-out' ? heldBar(`outside: ${name}`, OUTSIDE_LEG, now[set], [last[set], onBase && onBase[set]]) : { failed: false, lines: [] };
+    const kept = set === 'held-out' ? set : 'known', under = shareBar(`outside: ${name}`, kept, OUTSIDE_LEG, now[set], [last[set], onBase && onBase[set]]);
     lines.push(...under.lines);
-    if (under.failed) { failed = whole = true; open.push('its held-out share, under the bar'); }
+    if (under.failed) { failed = whole = true; open.push(`its ${kept} share, under the bar`); }
     if (!fell.length) lines.push(`outside: ${name}: ${set}: ${ref.length - unread.length} the same, as at ${at}`);
   }
   return { lines, failed, skipped, falls, open, broken, whole };
