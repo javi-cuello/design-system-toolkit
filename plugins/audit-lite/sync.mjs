@@ -130,7 +130,8 @@ return { liveChecks, liveApplies };
 // never opens a window inside this one). The tokens and icons stages share one read, so their gathers must agree.
 const live = registry.stages.filter((s) => s.id === 'tokens' || s.id === 'icons');
 if (live.length !== 2 || JSON.stringify(live[0].gather) !== JSON.stringify(live[1].gather)) throw new Error('sync: the tokens and icons stages no longer share one gather in ' + REGISTRY_FILE);
-const snapshotSrc = read(live[0].gather.script);
+// (its own generated block's marks left out: a block inside this one would end it early for the readers of these marks)
+const snapshotSrc = read(live[0].gather.script).replace(/\/\* design-system-snapshot generated (?:start|end)[^\n]*\*\/\n/g, '');
 const ICON_PAGE = /^const ICON_PAGE_NAME = .*;$/m;
 if (!ICON_PAGE.exec(snapshotSrc)) throw new Error('sync: ' + live[0].gather.script + ' has no one-line ICON_PAGE_NAME');
 // (by its name: the file open here has no router to send its settings, so the snapshot plugin's own reading of a name)

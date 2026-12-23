@@ -1,6 +1,10 @@
 # Changelog — Design system snapshot
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.150.3] - 2026-12-23
+### Changed
+- A layer's path and what a colour with an opacity of its own is are written in from their owners by `sync.mjs`, checked with the other plugins' copies. What a snapshot holds is unchanged.
+
 ## [0.150.2] - 2026-12-23
 ### Changed
 - The text fields a variable binds and the ones Figma answers `mixed` are each read from one list, with the page of Figma's that settles it. What a snapshot holds is unchanged.

@@ -1,6 +1,6 @@
 # Eval cases — figma-plugin-creator (v1.20.3)
 
-**Walked: 2026-12-10 for 1.20.4 — P2 executed** (`node tests/test-conformance.mjs`, 29 passed): a `node.componentPropertyReferences.mainComponent` read in the planted code.js is not reported, while `node.mainComponent` on the line before it still is (code.js:3, 4, 5); the snapshot plugin, whose walk reads that key, checks clean.
+**Walked: 2026-12-23 for 1.20.5 — P2 executed** (`node tests/test-conformance.mjs`, 29 passed): a `node.componentPropertyReferences.mainComponent` read in the planted code.js is not reported, while `node.mainComponent` on the line before it still is (code.js:3, 4, 5); the snapshot plugin, whose walk reads that key, checks clean.
 
 **Walked: 2026-12-02 for 1.20.3** — skill-standard §A clause L: every case read against the reworded lines (the mode, not the host); a case naming one host records where it ran, and still holds.
 

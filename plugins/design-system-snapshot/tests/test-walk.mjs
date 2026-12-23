@@ -2718,7 +2718,6 @@ ok("a mirror and a turn are carried apart", both.flip === "x" && both.rotation =
 
   // what a pattern repeats and a reaction leads to, by a component's key or a layer's path, never an id (0.146.0)
   {
-    const { layerPaths } = await import("../../../tools/snapshot/spec.cjs");
     const lay = (id, name, children = [], extra) => { const n = { ...box(name, "FRAME", children), id, ...extra }; for (const c of children) c.parent = n; return n; };
     const inner = lay("907:6", "Dot"), nest = lay("907:5", "Icon", [inner], { type: "INSTANCE" }), second = lay("907:4", "Dot"), group = lay("907:2", "Group", [lay("907:3", "Dot"), lay("907:9", "Dot", [], { visible: false }), second]), user = lay("907:7", "User");
     const comp = lay("907:1", "Card", [group, nest, user], { type: "COMPONENT", key: "card" }), other = lay("906:1", "Else", [lay("906:2", "Far")], { type: "COMPONENT", key: "else" });
@@ -2731,7 +2730,6 @@ ok("a mirror and a turn are carried apart", both.flip === "x" && both.rotation =
     const want = [["907:4", { layer: "Group > Dot#2" }], ["906:1", { component: "else" }], ["905:2", { component: "tiles", variant: "Size=S" }], ["905:1", { component: "tiles" }], ["906:2", undefined], ["907:6", undefined], ["0:0", undefined]];
     // covers walk: fill-pattern
     for (const [id, source] of want) ok(`a pattern's source ${id} is ${source ? JSON.stringify(source) : "neither, and said unread"}`, eq(await from(id), [source, source ? [] : ["User.fills.sourceNodeId"]]), JSON.stringify(await from(id)));
-    ok("…its path by spec.cjs's own layerPaths, letter for letter, never a second rule", src.includes("\n" + layerPaths.toString() + "\n"));
     // covers walk: reactions
     for (const [id, destination] of want) { const [o, u] = await read({ reactions: [{ trigger: null, actions: [{ type: "NODE", destinationId: id, navigation: "NAVIGATE" }] }] }), act = o.reactions[0].actions[0]; ok(`a reaction to ${id} names it the same way, or says it unread`, eq([act.destination, u], [destination, destination ? [] : ["User.reactions.destinationId"]]) && !("destinationId" in act), JSON.stringify([act, u])); }
     const [sets, unsaid] = await read({ reactions: [{ trigger: null, actions: [{ type: "SET_VARIABLE", variableId: "V:Open", variableValue: { type: "VARIABLE_ALIAS", value: { type: "VARIABLE_ALIAS", id: "V:Shut" } } }, { type: "SET_VARIABLE_MODE", variableCollectionId: "C:look", variableModeId: "m:2" }, { type: "NODE", destinationId: null, navigation: "NAVIGATE" }] }] });

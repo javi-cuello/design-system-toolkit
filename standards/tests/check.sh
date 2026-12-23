@@ -253,6 +253,8 @@ if [ -d plugins ]; then
     # and asset) is written by plugins/_shared/sync.mjs, never pasted
     # (toolkit-standard §D 23); a copy that differs is stale until it runs.
     out=$(node plugins/_shared/sync.mjs --check 2>&1) || err "[4] ui-base: $out"
+    # (before audit-lite, which carries the snapshot plugin)
+    out=$(node plugins/design-system-snapshot/sync.mjs --check 2>&1) || err "design-system-snapshot: $out"
     # audit-lite carries the components scanner and its prompts as a generated block
     out=$(node plugins/audit-lite/sync.mjs --check 2>&1) || err "audit-lite: $out"
     out=$(node plugins/adoption-score/sync.mjs --check 2>&1) || err "adoption-score: $out"

@@ -2,6 +2,10 @@
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
 
+## [0.25.147] - 2026-12-23
+### Changed
+- Synced with design-system-snapshot 0.150.3.
+
 ## [0.25.146] - 2026-12-23
 ### Changed
 - Synced with design-system-snapshot 0.150.2.

@@ -31,6 +31,7 @@ export const GENERATORS = {
   "figui3-js": "plugins/_shared/sync.mjs",
   "audit-lite": "plugins/audit-lite/sync.mjs",
   "adoption-score": "plugins/adoption-score/sync.mjs",
+  "design-system-snapshot": "plugins/design-system-snapshot/sync.mjs",
 };
 export const GENERATED = /\/\* ([\w-]+) generated start[\s\S]*?\/\* ([\w-]+) generated end \*\//g;
 /** The text with every known generated block blanked (its lines kept, so line numbers hold): a block whose start and end

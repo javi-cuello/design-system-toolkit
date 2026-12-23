@@ -1,4 +1,4 @@
-// Design system snapshot — v0.150.2 · plugin-standard v1.1.0
+// Design system snapshot — v0.150.3 · plugin-standard v1.1.0
 // @ts-check
 // Reads everything a codebase takes from a design file and posts it to a
 // local server (the toolkit's snapshot ROUTER, which hands it to whichever
@@ -307,8 +307,10 @@ const refusedRead = (/** @type {string} */ name, /** @type {unknown} */ e, /** @
 };
 /** A layer and one of its fields, as a refused read says where it was met. @param {any} n @param {string} field */
 const fieldAt = (n, field) => `${n.name} (${n.id}) ${field}`;
+/** A field left unread, on its layer's record. @param {any} o @param {string} field @param {unknown} e */
+const sayUnread = (o, field, e) => { o.unread = { ...o.unread, [field]: (o.unread && o.unread[field]) || message(e) }; };
 /** A layer's own field left unread, on its record and in the run's list. @param {any} n @param {any} o @param {string} field @param {unknown} e */
-const unreadOn = (n, o, field, e) => { (o.unread ||= {})[field] ||= message(e); refusedRead(fieldAt(n, field), e); };
+const unreadOn = (n, o, field, e) => { sayUnread(o, field, e); refusedRead(fieldAt(n, field), e); };
 const gaveUp = (/** @type {string} */ id, /** @type {string} */ kind, notAsked = false) => { unanswered++; unread.push({ id, kind, ...(lookingAt && { at: lookingAt }), ...(notAsked && { notAsked }) }); };
 // The file's own variables and collections, each list read in one call a run, so only another library's is asked by
 // id and waited for: under load a lookup by id of the file's own outlasted the wait three times in one run in parts
@@ -763,9 +765,8 @@ const rootOf = (n) => {
   for (let x = n; x; x = x.parent) { if (x.type === 'COMPONENT') return x; if (x.type === 'INSTANCE') top = x; }
   return top;
 };
-/** Every layer's path. Owned by tools/snapshot/spec.cjs and written here from it, never edited here: the sandbox imports
- * nothing, and tests/test-walk.mjs fails on a letter that differs.
- * @param {any} tree @param {(node: any, path: string, ancestors: any[]) => any} visit */
+/* design-system-snapshot generated start — written by plugins/design-system-snapshot/sync.mjs from tools/snapshot/spec.cjs and tools/tokens/from-snapshot.mjs; never edit by hand */
+/** Every layer's path. @param {any} tree @param {(node: any, path: string, ancestors: any[]) => any} visit */
 function layerPaths(tree, visit) {
   const seen = new Set();
   /** @type {(node: any, prefix: string, ancestors: any[]) => void} */
@@ -782,6 +783,9 @@ function layerPaths(tree, visit) {
   };
   for (const child of tree.children || []) down(child, '', [tree]);
 }
+/** @type {(v: any) => boolean} */
+const isComposed = (v) => !!v && typeof v === 'object' && 'color' in v && 'opacity' in v;
+/* design-system-snapshot generated end */
 /* A layer's path from its component, by `layerPaths` over what a walk records: its shown layers. null inside a nested
    instance, whose layers are its own component's, and for one not shown.
    @param {any} root @param {string} id @returns {string | null} */
@@ -922,7 +926,6 @@ async function effectLayer(x, node) {
    spec says the opacity's unit or how it meets the colour's own alpha. Kept raw it named a variable by one file's own id
    (0.147.1). A variable's collection is named as its entry is (entryName, 0.148.1): by its own name alone, another
    library's read as the local one of that name. One Figma does not answer keeps its id, as a paint's does. */
-const isComposed = (/** @type {any} */ x) => !!x && typeof x === 'object' && 'color' in x && 'opacity' in x;
 /** @param {any} x @returns {Promise<Record<string, unknown>>} */
 async function composedOf(x) {
   const mine = await localNamesOf();
@@ -1544,7 +1547,7 @@ let treeName = '';
    as nothing, because the field was recorded nowhere in the older snapshot
    (review of 2 October 2026, round 4). Kept equal to package.json by
    tests/test-walk.mjs. */
-const VERSION = '0.150.2';
+const VERSION = '0.150.3';
 
 /**
  * An instance sized as its component `v` is drawn: resized only where it is
@@ -1872,10 +1875,10 @@ async function reactionsOf(n) {
    and that refusal is said by the run and on the text (`unread.fontName`, 0.150.1). */
 /** @param {any} f @param {any} n the text @param {any} o its record @returns {{ variationSettings?: Record<string, number | null> }} */
 function axesOf(f, n, o) {
-  const own = f && f.variationSettings, ask = /** @type {any} */ (figma).getFontFamilyVariationAxes;
+  const own = f && f.variationSettings, api = /** @type {any} */ (figma);
   if (!own || !Object.keys(own).length) return {};
   /** @type {string[]} */ let has = [];
-  if (typeof ask === 'function') try { has = ask.call(figma, f.family) || []; } catch (e) { (o.unread ||= {}).fontName ||= message(e); refusedRead(`font axes of ${f.family}`, e, fieldAt(n, 'fontName')); }
+  if (typeof api.getFontFamilyVariationAxes === 'function') try { has = api.getFontFamilyVariationAxes(f.family) || []; } catch (e) { sayUnread(o, 'fontName', e); refusedRead(`font axes of ${f.family}`, e, fieldAt(n, 'fontName')); }
   return { variationSettings: Object.fromEntries([...new Set([...Object.keys(own), ...has])].sort().map((k) => [k, typeof own[k] === 'number' ? round(own[k]) : null])) };
 }
 /* The fields a text's parts can differ in, but for their fills (`fillRanges`), each as a text layer records it (0.145.0). */
