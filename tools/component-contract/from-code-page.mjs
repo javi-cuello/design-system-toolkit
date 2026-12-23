@@ -6,7 +6,7 @@ import { siblingOrder, stackedFirst, childOrder, spillingParts, clipsOverflow, l
 import { opensPlaced, nameInside, cssOrderOf, cellOf, keptPlace, glyphsDrawn, ownLayer, wordsAsDrawn, standInAttrs, wordNodes, runsAsDrawn, borderSides, stackOf, turnOf, ownBoxOf, boxOpacity, laidOutOf, laidOutRect, placedBoxOf, layerShown, shownState, aroundGone, markFill, glyphless, alignedOf, wordsRect, MARK_FIELDS, paintedClear, glyphBox, fillsBox, listWrapper, repeatId, afterRing, childrenMeet, statedName, PLACE_CSS, farEdge, centredEdges, SIZING_CSS, roomTaken, rootSaysWidth, varWidthOn } from './from-code-boxes.mjs';
 import { cornerOf, elementOfLayer, cornersOf, textTypeSource, unsaidSource, listSpacingSaid, entryInk, shadowOnlyRings, shadowDrops, lineCap, centreRing, outsideRing, flagsTakenBy, flagsInside, HTML_BOOLEAN, boxSelector, flowSelector } from './from-code-looks.mjs';
 import { stateModes } from './from-code-props.mjs';
-import { paddingOf, shareOf, designHugsOn, unplacedLength, stretchedLength, boxPadding, turnedBack, insetPadding, INSET_PROPS } from './from-code-parts.mjs';
+import { paddingOf, shareOf, designHugsOn, unplacedLength, stretchedLength, boxPadding, turnedBack, insetPadding, endPull, INSET_PROPS } from './from-code-parts.mjs';
 import { spilledBoxes, placedSpills, drawsPast, flowOf, seeThrough } from './from-code-figma.mjs';
 import { namedAt, layerNamesOf, unturn, unplacedIn, outOfFlowIn, statedCentre, autoSized } from './from-code-places.mjs';
 
@@ -571,7 +571,10 @@ export async function readSizes({
         const second = e.layout && raw.filter((x) => x.parent === e.id && x.id in shown && x.position !== 'absolute' && !x.absolute).sort((x, y) => x.order - y.order)[1];
         // (on the box in the flow: a placed component's host that draws none hands it to its control, as to-code writes it)
         const nextSel = second && flowSelector(second.id, turnedIds, shown[second.id][0]);
-        const next = second ? Object.fromEntries(await Promise.all(['margin-inline-start', 'margin-block-start', 'margin-left', 'margin-top'].map(async (p) => [p, await authoredWidth(L.tab, nextSel, p, { raw: true, cache: styles })]))) : null;
+        // (every margin it says, a physical side by the reading direction: right to left, the left is the end)
+        const marginsOf = async (sel) => Object.fromEntries(await Promise.all([...new Set(Object.values(INSET_PROPS).flat())].map(async (p) => [(e.rtl && { 'margin-left': 'margin-right', 'margin-right': 'margin-left' }[p]) || p, await authoredWidth(L.tab, sel, p, { raw: true, cache: styles })])));
+        const sideOf = (prop) => Object.keys(INSET_PROPS).find((k) => INSET_PROPS[k][0] === prop);
+        const next = second ? await marginsOf(nextSel) : null;
         const lay = e.layout && layoutFromCss(own, next);
         if (lay) {
           if (lay.lossy && !notes.includes(`${e.id}: ${lay.lossy}`)) notes.push(`${e.id}: ${lay.lossy}`);
@@ -579,10 +582,10 @@ export async function readSizes({
           // a gap below 0, said as the second child's pull back: its length, or, written as a token, the length it
           // renders at (the token named from the margin below)
           // taken only where it renders below 0: a token's or a calc()'s sign is its value's (a positive nudge is no gap)
-          const at = lay.pulled && await call(L.tab, ([sel, col]) => { const n = document.querySelector(sel); return n ? parseFloat(getComputedStyle(n)[col ? 'marginBlockStart' : 'marginInlineStart']) : null; }, [nextSel, lay.direction === 'column']);
+          const at = lay.pulled && await call(L.tab, ([sel, p]) => { const n = document.querySelector(sel); return n ? parseFloat(getComputedStyle(n).getPropertyValue(p)) : null; }, [nextSel, lay.pulled]);
           if (lay.pulled && at < 0) {
             e.layout.gap = lengthOf(lay.gap) ?? at;
-            pulledBy[e.id] = { from: nextSel, props: ['margin-inline-start', 'margin-block-start', 'margin-left', 'margin-top'] };
+            pulledBy[e.id] = { from: nextSel, props: INSET_PROPS[sideOf(lay.pulled)] };
           }
           // a padding below 0, said as its children's margins (css.mjs `inset`: CSS has no padding below 0): a side the box
           // renders at 0 takes the margin below 0 its first child in the flow renders at the start along it, its last at
@@ -605,7 +608,14 @@ export async function readSizes({
               if (!(await inNumbers(sels[i], [1, 3], ['padding-inline', 'padding-inline-start', 'padding-inline-end', 'padding-left', 'padding-right']))) m.pad.width = null;
               if (!(await inNumbers(sels[i], [0, 2], ['padding-block', 'padding-block-start', 'padding-block-end', 'padding-top', 'padding-bottom']))) m.pad.height = null;
             }
-            const got = insetPadding(e.layout.padding, lay.direction, ms);
+            // (a gap below 0 the earlier children say, by their margins on the side the flow goes to: layoutFromCss's `first`,
+            // its length as written, or as rendered for a token's or where a child's own excess is in it; the start side's
+            // pull was read above, and both on one gap is said)
+            const written = ms.length > 1 && ms[0] && ['top', 'end', 'bottom', 'start'].some((k) => ms[0][k] < 0) ? await marginsOf(sels[0]) : null;
+            const far = written && layoutFromCss(own, null, written), side = far && far.pulled && sideOf(far.pulled), ends = side && endPull(ms, side);
+            if (ends && pulledBy[e.id]) { const w = `its children pull back on both sides of one gap, ${ends.gap}px of it by ${far.pulled}: only the other side read`; if (!notes.includes(`${e.id}: ${w}`)) notes.push(`${e.id}: ${w}`); }
+            else if (ends) { e.layout.gap = (ends.own ? lengthOf(far.gap) : null) ?? ends.gap; pulledBy[e.id] = { from: sels[0], props: INSET_PROPS[side] }; }
+            const got = insetPadding(e.layout.padding, lay.direction, ends ? ends.margins : ms);
             if (got) { e.layout.padding = got.padding; insetBy[e.id] = Object.fromEntries(Object.entries(got.from).map(([k, i]) => [k, { from: sels[i], props: INSET_PROPS[k] }])); }
           }
         }

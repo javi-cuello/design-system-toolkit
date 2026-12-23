@@ -891,6 +891,23 @@ export function foreignAsInstance(fromCode) {
    (expand keeps a field no variant sets, so the swapped glyph would carry the base icon's key), else none (undefined). */
 export const swapKeyOf = (design, baseKey, name) => designKeyOf(design, null, name) || (baseKey ? null : undefined);
 
+/* A child's margins with the excess a size below its own padding gives back taken off its far ones (insetPadding), where
+   css.mjs writes it: the inline end, the block end. `size` and `pad` go with it, so taking it off twice takes nothing. */
+const givenBack = (m) => {
+  if (!m) return m;
+  const { size, pad, ...rest } = m, over = (ax) => (size && pad && typeof size[ax] === 'number' && typeof pad[ax] === 'number' && pad[ax] - size[ax] > 1e-6 ? pad[ax] - size[ax] : 0);
+  const back = (v, o) => (o ? +(v + o).toFixed(6) : v);
+  return { ...rest, end: back(m.end, over('width')), bottom: back(m.bottom, over('height')) };
+};
+/* A gap below 0 written from the other side (`margins` the children's in the flow, in order, as insetPadding takes them;
+   `side` the one the flow goes to): every child but the last with one margin below 0 there. `gap` that length, `own` whether
+   it is the first child's margin as it stands (nothing given back), and `margins` with it taken off, the last's own left:
+   that is the box's padding. Null where the children do not all say one. Tested by test-from-code.mjs. */
+export function endPull(margins, side) {
+  const all = margins.map(givenBack), pulls = all.slice(0, -1);
+  if (!pulls.length || !pulls.every((m) => m && m[side] < 0 && m[side] === pulls[0][side])) return null;
+  return { gap: pulls[0][side], own: pulls[0][side] === margins[0][side], margins: all.map((m, i) => (i < all.length - 1 ? { ...m, [side]: 0 } : m)) };
+}
 /* A flex box's padding below 0, as css.mjs says it (`inset`: CSS has none), from `padding` as read (null where all 0), its
    `direction` and its children in the flow's margins as rendered (`margins`, in order, each { top, end, bottom, start } in
    px, the start by the child's direction): a side read at 0 takes the margin below 0 that the first child renders at
@@ -905,10 +922,7 @@ export const swapKeyOf = (design, baseKey, name) => designKeyOf(design, null, na
 export const INSET_PROPS = { top: ['margin-block-start', 'margin-top'], bottom: ['margin-block-end', 'margin-bottom'], start: ['margin-inline-start', 'margin-left', 'margin-right'], end: ['margin-inline-end', 'margin-right', 'margin-left'] };
 export function insetPadding(padding, direction, margins) {
   if (!margins.length) return null;
-  // (the far end on each axis, where css.mjs writes a size below its padding back: the inline end, the block end)
-  const over = (m, ax) => (m.size && m.pad && typeof m.size[ax] === 'number' && typeof m.pad[ax] === 'number' && m.pad[ax] - m.size[ax] > 1e-6 ? m.pad[ax] - m.size[ax] : 0);
-  const back = (v, o) => (o ? +(v + o).toFixed(6) : v);
-  margins = margins.map((m) => m && { ...m, end: back(m.end, over(m, 'width')), bottom: back(m.bottom, over(m, 'height')) });
+  margins = margins.map(givenBack);
   const last = margins.length - 1, along = direction === 'column' ? { top: 0, bottom: last } : { start: 0, end: last };
   let out = null; const from = {};
   for (const k of ['top', 'end', 'bottom', 'start']) {

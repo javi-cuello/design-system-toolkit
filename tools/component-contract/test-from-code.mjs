@@ -343,6 +343,13 @@ const ok = (name, cond, detail) => { n++; if (!cond && detail !== undefined) con
     ok('a list whose items stand apart by their margins says the space between them, margins that meet collapsed; one with none, one item shown, or a flex list, whose gap is its layout\'s, says nothing',
       JSON.stringify([said(ul, [li('0px', '8px'), li('4px', '8px'), li('0px', '0px', 'none')]), said(ul, [li('0px', '8px'), li('-2px', '3px'), li('9px', '0px')])]) === JSON.stringify(['its items stand 8px apart by their margins: the contract has a list\'s spacing inside one text only, and each item is read as a part', 'its items stand 6px, 9px apart by their margins: the contract has a list\'s spacing inside one text only, and each item is read as a part'])
       && [said(ul, [li('0px', '0px'), li('0px', '0px')]), said(ul, [li('0px', '8px')]), said({ display: 'flex' }, [li('0px', '8px'), li('0px', '8px')])].every((x) => x === null), JSON.stringify(said(ul, [li('0px', '8px'), li('4px', '8px')]))); }
+  // css-flexbox-1 §5.1: a gap below 0 is also every child but the last pulling the next one back by its far margin
+  { const { endPull, insetPadding } = await import('./from-code-parts.mjs'), pull = endPull || (() => null), m = (end, bottom = 0, more = {}) => ({ top: 0, start: 0, end, bottom, ...more });
+    const row = pull([m(-8), m(-8), m(-3)], 'end'), wide = { size: { width: 10, height: null }, pad: { width: 14, height: 0 } };
+    ok('every child but the last with one far margin below 0 is the gap, the last\'s own left for the box\'s padding; the excess a size below its padding gives back is no pull; children apart, or one alone, are none',
+      !!row && row.gap === -8 && JSON.stringify(insetPadding(null, 'row', row.margins).padding) === '{"top":0,"end":-3,"bottom":0,"start":0}'
+      && pull([m(0, -4), m(0, 0)], 'bottom').gap === -4 && pull([m(-12, 0, wide), m(0)], 'end').gap === -8 && pull([m(-4, 0, wide), m(0)], 'end') === null
+      && [[m(-8), m(-2), m(0)], [m(-8)], [m(0), m(-8)], [m(-8), null, m(0)]].every((ms) => pull(ms, 'end') === null), JSON.stringify(row)); }
   if (process.argv.includes('--capabilities')) { console.log(`${n}/${n} passed`); process.exit(0); }
 }
 // the fields only a page shows, read whole from one component the toolkit writes: grid-gap strokes-in-layout max-width
