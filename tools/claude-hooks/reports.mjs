@@ -464,8 +464,9 @@ export function due(session, { name = '', now = Date.now(), toolkit = TOOLKIT, f
    reason names a stage ("stage S3", the first so named), as long as that stage is later than `stage`, the one read, and
    never once it is not. { open, unread }: unread says what was not read, and the caller never takes that as none. */
 const stageAt = (id) => { const m = /^S(\d+)([a-z]?)$/.exec(id || ''); return m ? [Number(m[1]), m[2]] : null; };
-// the stage a hold waits on, by the one form a hold names it in ("stage S3", the first so named), or null
-const heldFor = (r) => stageAt(/\b[Ss]tage (S\d+[a-z]?)\b/.exec(r.claim?.held?.why || '')?.[1]);
+// the stage a hold waits on, by the one form a hold names it in ("stage S3", the first so named), or ''
+export const heldName = (r) => /\b[Ss]tage (S\d+[a-z]?)\b/.exec(r?.claim?.held?.why || '')?.[1] || '';
+const heldFor = (r) => stageAt(heldName(r));
 const later = (a, b) => a[0] - b[0] || (a[1] > b[1] ? 1 : a[1] < b[1] ? -1 : 0);
 export function openOn(tools, { stage = '', now = Date.now(), toolkit = TOOLKIT, fetch = false } = {}) {
   let text;
@@ -596,7 +597,7 @@ const sharedStore = () => { try { return fs.lstatSync(storePath()).isSymbolicLin
 const syncState = () => { const r = spawnSync(process.execPath, [path.join(TOOLKIT, 'tools', 'claude-hooks', 'state' + '.mjs'), 'sync'], { encoding: 'utf8', timeout: 60000 }); return { said: (r.stdout || '').trim().split('\n').pop() || `exit ${r.status}` }; };
 
 if (process.argv[1] && (() => { try { return fs.realpathSync(process.argv[1]); } catch { return null; } })() === fileURLToPath(import.meta.url)) {
-  if (counting()) { try { sayCount(countItems(countRoot(TOOLKIT))); process.exit(0); } catch (e) { console.error(`bin/report: ${e.message}`); process.exit(1); } }
+  if (counting()) { try { await sayCount(countItems(countRoot(TOOLKIT))); process.exit(0); } catch (e) { console.error(`bin/report: ${e.message}`); process.exit(1); } }
   const [cmd, ...rest] = process.argv.slice(2);
   const session = process.env.CLAUDE_CODE_SESSION_ID || '';
   try {

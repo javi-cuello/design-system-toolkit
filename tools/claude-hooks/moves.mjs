@@ -14,7 +14,7 @@ import { fileURLToPath } from 'node:url';
 import { addedLines } from './loose-ends.mjs';
 import { appetiteMs, dated, pieceOf, keepOnPiece, stageOrder, reportState } from './stages.mjs';
 import { listOf } from '../toolkit-check/principles.mjs';
-import { events, fold } from './reports.mjs';
+import { events, fold, heldName } from './reports.mjs';
 
 const HERE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const main = (dir) => { try { return fs.realpathSync(dir).replace(/(\/\.claude\/worktrees\/[^/]+)+$/, ''); } catch { return ''; } };
@@ -207,8 +207,8 @@ function citations(said, trees) {
 }
 /* The plan's stages that may still own a principle not met: not done, and not `but`. */
 export const openStages = (text, plan, but) => (text ? stageOrder(text, plan).stages.filter((s) => !s.done && s.id !== but).map((s) => s.id) : []);
-/* The stage a report's hold names ("stage S4", the form reports.mjs heldFor reads), '' where it is held for none. */
-export const heldStage = (id) => /\bstage (S\d+[a-z]?)\b/i.exec(fold(events()).get(id)?.claim?.held?.why || '')?.[1] || '';
+/* The stage a report's hold names, '' where it is held for none. */
+export const heldStage = (id) => heldName(fold(events()).get(id));
 /* Why one answer does not stand, '' when it does. `held`, a stage's exit's alone: gives the stage a report is held for,
    and "not met" then stands only on an open report held for one of `stages`. */
 export function judged(said, { trees, stages = [], report = reportState, held = null }) {
