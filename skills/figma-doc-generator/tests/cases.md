@@ -359,3 +359,10 @@ Assert: each key binds its own variable, pinned to the collection's default mode
 Negative: the last variable of the name bound, the first listed mode pinned, a root size of 16 taken, `0rem` for a value that is not 0.
 Runs: node tests/test-docgen.js — "stylesFromSnapshot: a colour binding keeps its variable key, which finds it in the target"; node tests/test-recipes.js — "swatch: the style's variable key picks between two of one name", "swatch: pinned to its collection's own default mode, not the first listed", "a collection name two local collections hold throws", "unstated: a swatch shown in one of its collection's several modes is counted as assisted", "unstated: with no key, a name an unimported library variable shares is a gap naming both", "unstated: a shadow colour named with no key, where two collections hold the name, binds nothing and names both", "unstated: rem with no root size stated is a gap, never worked out from 16", "unstated: rem with no font size is a gap, never 0rem", "unstated: a metric table's rem row with no font size reads - and names its style"
 Not walked: the closing report, which shows the person both lists.
+
+## D52 · An effect style is linked by key, and a mode matched by name is counted — *executed in part* 2026-12-23
+Fixture: a file holding one of two effect styles asked for by key, the library holding the other, a third neither can give; a page of an extended collection whose aliases reach a collection with the same mode names.
+Assert: the file's own style is linked without asking the library, the second is imported, the third is drawn from its values and marked; `unstated.assisted.modeName` names the pair of collections once, however many cells rest on it.
+Negative: a preview drawn from values where the style could be linked, or a page that calls itself whole while its Dark column rests on two modes sharing a name.
+Runs: node tests/test-recipes.js — "effect style: linked by its key, the file's own before the library's, none where neither has it", "alias chain: a mode matched to another collection's by its name is counted, once a pair of collections"
+Not walked: the link in live Figma.

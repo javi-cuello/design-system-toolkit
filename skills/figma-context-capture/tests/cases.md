@@ -296,3 +296,9 @@ Assert: the output names that fact in `unstated.gaps`, with no value written in 
 Negative: a default, the nearest match or a neighbour's value stands where the fact was, or the reply calls the run whole.
 Runs: node tests/test-passes.mjs — "pass C scales: a value that is no number (a string, null) is listed, never dropped", "registry: with no pass C, the dependency is TBD, never empty"
 Not walked: the reply, which no script reads.
+
+## C27 · A font's name is read, not listed as a missing number — *executed* 2026-12-23
+Fixture: a text collection with two words and two numbers in one family, the words scoped `FONT_STYLE` and `FONT_FAMILY`, then one scoped `ALL_SCOPES` and one with no scope.
+Assert: the first run lists no gap; the second lists both words, since nothing says what they are for.
+Negative: 80 gaps for one library's font names, or a `"1rem"` spacing passed as a word.
+Runs: node tests/test-passes.mjs — "pass C scales: a word Figma scopes to a font's family or style is read, and one with a wider scope or none is listed"

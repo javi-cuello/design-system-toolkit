@@ -22,7 +22,8 @@
 //   unstated  what it could not read, or took from elsewhere (toolkit-standard §D 15); absent when nothing:
 //             `gaps` with --tokens, each { at, kind, why } and nothing written for it: `collection` (at its
 //             key; the snapshot does not hold it for its library), `shared` (at its key; more than one source
-//             owns its name), `value` (at key/name/mode: no value there, or one that is no number, `"1rem"`)
+//             owns its name), `value` (at key/name/mode: no value there, or one that is no number, `"1rem"`;
+//             a word scoped to a font's family or style is neither)
 //             `assisted.kind`, the families (key/family) whose kind was guessed from the words of their name
 //   grammar   per collection: separator, how many names have each slot count, each slot's values counted
 //   spelling  colour and color counted over every collection and variable name, with the tag they earn
@@ -94,6 +95,10 @@ const scopedKind = (entry, names) => {
 // a colour the snapshot holds was read; it is only no step of a scale
 const isColour = (v) => typeof v === "string" && /^#|^[a-z]+\(/i.test(v);
 
+// A family or a style name, stated by scopes Figma gives to words alone: read, and no step of a scale either.
+const WORD_SCOPES = ["FONT_FAMILY", "FONT_STYLE"];
+const isWord = (entry, name, v) => { const s = (entry.scopes || {})[name] || []; return typeof v === "string" && s.length > 0 && s.every((x) => WORD_SCOPES.includes(x)); };
+
 // The snapshot collection pass C's collection is, or why there is none. The join is by file name: pass C's
 // library read gives only `libraryName`, the library file's name, never its key, so the source whose `file`
 // equals it is the library's (a renamed library file breaks the join until it is snapshotted again). The store
@@ -147,7 +152,7 @@ export function scales(passC, tokens = null) {
         const vals = (entry.values || {})[mode] || {};
         for (const n of f.names) {
           if (typeof vals[n] === "number") (byMode[mode] || (byMode[mode] = [])).push(vals[n]);
-          else if (!isColour(vals[n])) unread.push({ at: c.key + "/" + n + "/" + mode, kind: "value", why: vals[n] == null ? "the snapshot holds no value" : JSON.stringify(vals[n]) + " is no number" });
+          else if (!isColour(vals[n]) && !isWord(entry, n, vals[n])) unread.push({ at: c.key + "/" + n + "/" + mode, kind: "value", why: vals[n] == null ? "the snapshot holds no value" : JSON.stringify(vals[n]) + " is no number" });
         }
       }
       const px = Object.values(byMode).flat();

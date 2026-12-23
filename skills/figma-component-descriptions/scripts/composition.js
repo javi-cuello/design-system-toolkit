@@ -4,7 +4,8 @@
 // A part in every variant is unconditional composition; one in a subset is
 // revealed by an axis or boolean, and Composition must say so. It also returns
 // the subject's `properties`, each variant's `sizes`, and on each part the booleans that show or hide
-// it (`toggledBy`) and the swap props bound to it (`swappedBy`): the input
+// it (`toggledBy`) and the swap props bound to it (`swappedBy`), and the subject's own layers each boolean
+// shows or hides (`shows`): the input
 // scripts/sections.mjs turns into the Behaviour and Composition lists, and the existing `description`
 // as typed, for step 4's audit.
 const CONFIG = {
@@ -88,6 +89,13 @@ for (const id of CONFIG.ids) {
     : { name: x.name, inEvery: false, variants: [...x.variants].map((v) => v.name) },
     x.toggles.length ? { toggledBy: x.toggles } : {},
     x.swaps.size ? { swappedBy: [...x.swaps] } : {}));
+  // The subject's own layers a boolean shows or hides: a text or a frame is no part, and is still what it does.
+  const shows = {};
+  for (const v of variants) for (const l of v.findAll((x) => x.type !== 'INSTANCE' && !!(x.componentPropertyReferences || {}).visible)) {
+    if (insideInstance(l, v)) continue;
+    const b = bare(l.componentPropertyReferences.visible);
+    if (!(shows[b] = shows[b] || []).includes(l.name)) shows[b].push(l.name);
+  }
   const defs = defsOf(n);
   if (!defs) gaps.push({ at: n.name, kind: 'interface', why: 'Figma refused the set\'s definitions' });
   const properties = defs && Object.entries(defs).map(([k, d]) => d.type === 'VARIANT'
@@ -95,6 +103,6 @@ for (const id of CONFIG.ids) {
     : { name: bare(k), type: d.type });
   const sizes = {};
   for (const v of variants) { const z = sizeOf(v); if (z) sizes[v.name] = z; }
-  out.push({ id, name: n.name, description: textOf(n), variantCount: variants.length, variantNames: variants.map((v) => v.name), parts, unstated: { gaps, assisted: {} }, properties, sizes });
+  out.push({ id, name: n.name, description: textOf(n), variantCount: variants.length, variantNames: variants.map((v) => v.name), parts, shows, unstated: { gaps, assisted: {} }, properties, sizes });
 }
 return out;

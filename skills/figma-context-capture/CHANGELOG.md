@@ -1,5 +1,6 @@
 # Changelog — figma-context-capture
 
+- 3.6.1 (2026-12-23): a word Figma scopes to a font's family or style is read as one, so a text collection no longer lists its names as numbers it could not read. Case C27.
 - 3.6.0 (2026-12-23): the registry's dependency line orders its libraries by code point, the same on every machine. Case C16.
 - 3.5.1 (2026-12-22): what the scripts list in `unstated` takes its tag: a gap `[TBD]`, an assisted value `[inferred]` (skill-standard §A clause M). Case C26.
 - 3.5.0 (2026-12-22): pass-c-scales.mjs takes a family's kind from its variables' scopes and marks one guessed from its name; it and registry.mjs list what they could not read in `unstated` (toolkit-standard §D 15).

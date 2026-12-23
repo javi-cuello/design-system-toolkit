@@ -37,8 +37,16 @@ ok('sections: neither the state nor the disabled axis gets an "offers" line',
   !g.behaviour.some((l) => /`(State|Disabled)` axis offers/.test(l)));
 ok('sections: a part one axis value selects exactly is said as that condition',
   g.composition.includes('Contains `Spinner` where `Size` is `Large`'));
-ok('sections: a part no condition selects keeps its count and names the gap',
-  g.composition.includes('Contains `Badge` in 3 of 8 variants') && said(g).some((x) => x.includes('which variants show `Badge`')));
+const badge = button.parts.find((p) => p.name === 'Badge'), rest = button.variantNames.filter((v) => !badge.variants.includes(v));
+const most = sections(Object.assign({}, button, { parts: [Object.assign({}, badge, { variants: rest })] }), settings);
+ok('sections: a part no condition selects names its variants, or the ones without it where those are fewer, and is no gap',
+  g.composition.some((l) => l.startsWith('Contains `Badge` in `') && badge.variants.every((v) => l.includes('`' + v + '`')))
+  && most.composition.some((l) => l.startsWith('Contains `Badge` in every variant except `') && badge.variants.every((v) => l.includes('`' + v + '`')))
+  && ![...said(g), ...said(most)].some((x) => x.includes('which variants')));
+const inverted = sections(Object.assign({}, button, { shows: { Inverted: ['Surface', 'Label'] } }), settings);
+ok('sections: a boolean on the subject\'s own layers names them, and one on nothing stays a gap',
+  inverted.behaviour.includes('The `Inverted` boolean shows or hides the `Label` and `Surface` layers')
+  && !said(inverted).some((x) => x.startsWith('Inverted')) && said(g).some((x) => x.startsWith('Inverted')));
 ok('sections: a single-option axis is a reported defect, never an "offers" line',
   !g.behaviour.some((l) => l.includes('`Theme`')) && g.prompts.some((x) => x.includes('`Theme` axis has one option')));
 ok('sections: a broken nested instance is a gap, never a Composition line',

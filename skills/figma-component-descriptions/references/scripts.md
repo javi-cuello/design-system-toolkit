@@ -91,6 +91,8 @@ Send it with `CONFIG.ids` set to the full-tier subjects. Save the result as JSON
 
 A part is marked `inEvery`, or lists the `variants` it appears in. It names the booleans that show or hide it (`toggledBy`) and the swap props bound to it (`swappedBy`).
 
+Beside `parts`, `shows` lists the subject's own layers each boolean shows or hides.
+
 `parts` never holds an instance inside a nested instance. That belongs to the nested component's composition, and its broken mains are that component's to report. An instance in `unstated.gaps` is reported, never ending the call and never vanishing.
 
 The counts are the point. A part present in every variant is unconditional. One present in a subset is revealed by an axis or boolean, and Composition says so ("revealed by the `<Boolean>` prop"). A part is counted by the id of its main (or the main's set), never by a name. Two components that share a name are two entries, told apart by their variants, `toggledBy` and `swappedBy`.
@@ -147,7 +149,7 @@ An axis that switches a side between fixed and growing gets a generated line giv
 
 For a virtual set, paste the one entry into every member, and write the purpose paragraph for the group.
 
-`unstated.gaps` names what the source could not settle, each at the layer or prop it is about. Examples are what a boolean with no nested component shows, and which variants show a part no axis condition selects. Write one line for each. An Accessibility gap asks for a `Component kinds` row, or names a KB gap (SKILL.md step 5). A broken instance goes in the report, and stays out of the description.
+`unstated.gaps` names what the source could not settle, each at the layer or prop it is about. Examples are a boolean no layer carries, and a swap prop no nested component is bound to. Write one line for each. An Accessibility gap asks for a `Component kinds` row, or names a KB gap (SKILL.md step 5). A broken instance goes in the report, and stays out of the description.
 
 `unstated.assisted` names each value a rule chose. A `part` is the KB part taken where the kind has several and the context document records none. A `WCAG level` is a target that names no level, so the lines cite AA. Check each one, and name it in the report.
 

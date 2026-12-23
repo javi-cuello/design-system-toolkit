@@ -320,7 +320,11 @@ export function sections(subject, { stateAxis = null, disabledAxis = null, restS
     // (two parts one swap prop is bound to, with different defaults, are one instance to the reader)
     const shown = [...new Set(parts.filter((x) => (x.toggledBy || []).includes(p.name)).sort(byName).map(partRef))];
     if (shown.length) behaviour.push('The ' + q(p.name) + ' boolean shows or hides ' + (shown.length < 2 ? shown[0] : shown.slice(0, -1).join(', ') + ' and ' + shown[shown.length - 1]));
-    else gap(p.name, 'behaviour', 'what the ' + q(p.name) + ' boolean shows or hides (no nested component carries it)');
+    else {
+      const own = ((subject.shows || {})[p.name] || []).slice().sort((a, b) => a.localeCompare(b, 'en'));
+      if (own.length) behaviour.push('The ' + q(p.name) + ' boolean shows or hides the ' + list(own) + (own.length > 1 ? ' layers' : ' layer'));
+      else gap(p.name, 'behaviour', 'what the ' + q(p.name) + ' boolean shows or hides (no layer carries it)');
+    }
   }
   const state = stateAxis && props.find((p) => p.type === 'VARIANT' && p.name === stateAxis);
   const disabled = disabledAxis && props.find((p) => (p.type === 'VARIANT' || p.type === 'BOOLEAN') && p.name === disabledAxis);
@@ -346,8 +350,9 @@ export function sections(subject, { stateAxis = null, disabledAxis = null, restS
       const cond = names ? conditionOf(x, names) : null;
       if (cond) line += ' ' + cond;
       else {
-        line += ' in ' + x.variants.length + ' of ' + subject.variantCount + ' variants';
-        gap(x.name, 'composition', 'which variants show ' + q(x.name) + ' (no axis condition selects exactly its ' + x.variants.length + ')');
+        // no axis condition selects exactly these: they are named, by whichever side is shorter
+        const not = (names || []).filter((v) => !x.variants.includes(v));
+        line += not.length && not.length < x.variants.length ? ' in every variant except ' + list(not) : ' in ' + list(x.variants);
       }
     }
     if ((x.toggledBy || []).length) line += ', revealed by the ' + list(x.toggledBy) + ' prop';

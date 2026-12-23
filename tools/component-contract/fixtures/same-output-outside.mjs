@@ -152,7 +152,7 @@ export const RUNS = {
   [`${DESCRIBE}/composition.js`]: async () => {
     const icons = { type: 'COMPONENT_SET', name: 'Icon' }, main = (name, parent = null) => ({ type: 'COMPONENT', name, parent });
     const placed = (name, m) => ({ type: 'INSTANCE', name, getMainComponentAsync: async () => m });
-    const variant = (name, ...parts) => { const v = { type: 'COMPONENT', name, width: 80, height: 32, layoutSizingHorizontal: 'HUG', layoutSizingVertical: 'FIXED', findAllWithCriteria: () => parts }; for (const p of parts) p.parent = v; return v; };
+    const variant = (name, ...parts) => { const v = { type: 'COMPONENT', name, width: 80, height: 32, layoutSizingHorizontal: 'HUG', layoutSizingVertical: 'FIXED', findAllWithCriteria: () => parts, findAll: (f) => [{ type: 'TEXT', name: 'Hint', componentPropertyReferences: { visible: 'Has hint#1:1' } }].filter(f) }; for (const p of parts) p.parent = v; return v; };
     const set = { type: 'COMPONENT_SET', name: 'Button', description: 'A &lt;button&gt;.', componentPropertyDefinitions: { Icon: { type: 'VARIANT', variantOptions: ['False', 'True'] }, 'Label#1:0': { type: 'TEXT' } },
       children: [variant('Icon=False', placed('Label', main('Label'))), variant('Icon=True', placed('Icon', main('Kind=Plus', icons)), placed('Label', main('Label')))] };
     put('composition.json', await pasted(source(`${DESCRIBE}/composition.js`).replace(/ids: \[\]/, "ids: ['1:1', '9:9']"), { figma: { getNodeByIdAsync: async (id) => (id === '1:1' ? set : null) } }, AsyncFunction));

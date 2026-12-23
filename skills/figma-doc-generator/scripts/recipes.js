@@ -58,7 +58,7 @@ async function fillValueCell(cell, row, mode, modeNames, fmt, idx, collObj, unst
         var first = pmId === null && pc.modes.length > 1;
         if (pmId === null) pmId = pc.modes[0].modeId;
         await bindSwatch(cell, pv, pc, pmId);
-        if (await pinAliasChain(cell, idx, pv, mode.name, collObj)) first = true;
+        if (await pinAliasChain(cell, idx, pv, mode.name, collObj, unstated)) first = true;
         if (first) assistAt(unstated, "swatchMode", at);
       }
     }
@@ -242,6 +242,13 @@ async function generate(collName, pageName, fmt, shSet, tblSet, firstColLabel, l
  * level — an elevation ramp alphabetised is destroyed.
  * `styles` is DOCGEN.stylesFromSnapshot(tokens).effectStyles; `vidx` is
  * styleIndexByName(). Pass the live array in-file and it behaves the same. */
+/* A snapshot states a style's key and no id: this file's own style of that key, else the library's. */
+async function effectStyleByKey(key) {
+  if (!key) return null;
+  var own = (await figma.getLocalEffectStylesAsync()).filter(function (s) { return s.key === key; })[0];
+  if (own) return own.id;
+  try { return (await figma.importStyleByKeyAsync(key)).id; } catch { return null; }   // unpublished or out of reach: the caller draws its values and says so
+}
 async function generateShadows(pageName, shSet, teComp, peComp, styles, vidx, fmt) {
   await loadDocFonts();
   fmt = fmt || "hex";
@@ -287,7 +294,8 @@ async function generateShadows(pageName, shSet, teComp, peComp, styles, vidx, fm
           var sw = item.findOne(function (n) { return n.name === "Swatch"; });
           if (!sw) continue;
           var es = entries[pi].style, linked = false;
-          if (es.id) { try { await sw.setEffectStyleIdAsync(es.id); linked = true; } catch { /* the style would not link: its values below, as for a style with no id */ } }
+          var liveId = es.id || (await effectStyleByKey(es.key));
+          if (liveId) { try { await sw.setEffectStyleIdAsync(liveId); linked = true; } catch { /* the style would not link: its values below, as for a style with no id */ } }
           if (!linked) { sw.effects = liveEffects(es.effects, unstated, es.name); assistAt(unstated, "effectStyle", es.name); }
         }
       }
@@ -666,7 +674,7 @@ function generateMetricTables(frame, tblVariant, styles, opts) {
   globalThis.generate = generate;
   globalThis.restorePagePosition = restorePagePosition;
   globalThis.fillValueCell = fillValueCell;
-  globalThis.generateShadows = generateShadows;
+  globalThis.generateShadows = generateShadows; globalThis.effectStyleByKey = effectStyleByKey;
   globalThis.fillEffectRow = fillEffectRow;
   globalThis.liveEffects = liveEffects;
   globalThis.generateTextStyles = generateTextStyles;

@@ -155,6 +155,15 @@ const ok = (name, cond) => { n++; assert.ok(cond, name); console.log('ok', name)
   ok('composition: a part one axis reveals is read from the variant that has it, named by its set', JSON.stringify(btn.parts.find((p) => p.name === 'Icon')) === JSON.stringify({ name: 'Icon', inEvery: false, variants: ['Icon=True'] }));
   ok('composition: an unknown id is reported, not fatal', missing.error === 'not found');
   ok('composition: each variant\'s size is returned only where Figma reports it', JSON.stringify(btn.sizes) === '{}');
+  // The subject's own layers a boolean shows: a text, a frame; never an instance, nor a nested component's own layer.
+  const refs = (o, b) => Object.assign(o, { componentPropertyReferences: { visible: b + '#1:0' } });
+  const deep = instanceOf('4:5', 'Icon', iconV);
+  const nestedText = refs(node({ id: '4:6', type: 'TEXT', name: 'Inner' }), 'Has inner');
+  const holder = node({ id: '4:7', type: 'INSTANCE', name: 'Label' }, [nestedText]); holder.getMainComponentAsync = async () => label;
+  const own1 = node({ id: '4:2', type: 'COMPONENT', name: 'Size=1' }, [refs(node({ id: '4:3', type: 'TEXT', name: 'Hint' }), 'Has hint'), refs(deep, 'Has icon'), holder]);
+  const own2 = node({ id: '4:8', type: 'COMPONENT', name: 'Size=2' }, [refs(node({ id: '4:9', type: 'TEXT', name: 'Hint' }), 'Has hint'), refs(node({ id: '4:4', type: 'FRAME', name: 'Hint row' }), 'Has hint')]);
+  const [fieldOut] = await run(config(read('composition.js'), { ids: ['4:1'] }), fakeFigma([node({ id: '0:4', type: 'PAGE', name: 'Field' }, [node({ id: '4:1', type: 'COMPONENT_SET', name: 'Field' }, [own1, own2])])]));
+  ok('composition: the subject\'s own layers a boolean shows are read, never a nested component\'s', JSON.stringify(fieldOut.shows) === '{"Has hint":["Hint","Hint row"]}');
   // D26: the existing description, as typed, where use_figma hands only an escaped plain field back
   set.descriptionMarkdown = ''; set.description = 'A &lt;button&gt; &amp; more.';
   ok('composition: the existing description is returned as typed, the plain field unescaped (D26)', (await run(src, figma))[0].description === 'A <button> & more.');

@@ -156,7 +156,7 @@ Per collection it lists every family with two or more numbered names, matched wi
 
 Beside the families it gives:
 
-- `unstated`, absent when empty: `gaps`, what it could not read, and `assisted.kind`, each family whose kind is a guess. Beside the collection gaps, a `value` gap names a mode with no value, or one that is no number;
+- `unstated`, absent when empty: `gaps`, what it could not read, and `assisted.kind`, each family whose kind is a guess. Beside the collection gaps, a `value` gap names a mode with no value, or one that is no number. A word Figma scopes to a font's family or style is read, and is no gap;
 - the grammar's **structure**: the separator, how many names carry each slot count, and each slot's values with counts;
 - the `colour`/`color` counts in `spelling`, with their tag;
 - `audit`: `{ spacing, radius }`, from px only. A kind with no values is left out, never written as `[]`.

@@ -383,3 +383,10 @@ Assert: `parts` lists `Plus` and `Minus`; each unreadable `Icon` is its own gap;
 Negative: only `Plus` is listed and nothing says an `Icon` was lost, or the two `Label` components read as one part.
 Recorded: 2026-12-23, from a review: instances were deduped by variant and layer name before their mains were read, and parts merged by their main's name.
 Runs: node tests/test-engines.mjs — "composition: two instances of one name with different mains are two parts", "composition: every unreadable instance is a gap, also beside a readable one of its name", "composition: two components of one name are two parts, each with its own variants and toggles", "composition: (planted) parts merged by name lose the second"
+
+## D34 · What a boolean shows, and where a part appears, are read — *executed* 2026-12-23
+Fixture: a set whose `Has hint` boolean shows a text in one variant and a text and a frame in the other, beside an instance with its own boolean and a nested component with an inner one; a part in 3 of 8 variants no axis condition selects, then the same part in the other 5.
+Assert: `shows` holds the two layer names and nothing of the instances; the Behaviour line names them; Composition names the 3 variants, then "every variant except" the same 3; neither is a gap.
+Negative: a nested component's own layer named as the subject's, or a boolean no layer carries written as a line.
+Runs: node tests/test-engines.mjs — "composition: the subject's own layers a boolean shows are read, never a nested component's"; node tests/test-sections.mjs — "sections: a part no condition selects names its variants, or the ones without it where those are fewer, and is no gap", "sections: a boolean on the subject's own layers names them, and one on nothing stays a gap"
+Left: a boolean that shows both a nested component and the subject's own text still names the component alone.

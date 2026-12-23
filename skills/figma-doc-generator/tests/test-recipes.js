@@ -1002,7 +1002,9 @@ console.log("test-recipes — the page recipe against a fake Figma\n");
   await global.generate("Brand C", "Brand C", "hex", shSet, tblSet, "Name").then(page => {
     const said = (JSON.parse(page.getPluginData("dg.expect")).unstated || { assisted: {} }).assisted.swatchMode;
     if (light !== "Light") { check("alias chain: a deeper collection with no mode of the column's name is counted as assisted, once a cell", !!said && said.length === 4 && new Set(said).size === 4, JSON.stringify(said)); return; }
-    check("alias chain: nothing is said where every collection has the column's mode", !said, JSON.stringify(said));
+    check("alias chain: no first mode is said where every collection has the column's mode", !said, JSON.stringify(said));
+    const byName = (JSON.parse(page.getPluginData("dg.expect")).unstated || { assisted: {} }).assisted.modeName || [];
+    check("alias chain: a mode matched to another collection's by its name is counted, once a pair of collections", byName.length === 1 && /^Brand C -> /.test(byName[0]), JSON.stringify(byName));
     const cells = page.findAll(n => n.type === "INSTANCE" && /^Cell/.test(n.name) && n.explicitVariableModes);
     const compCell = cells.find(c => { const sw = c.findOne(n => n.name === "Swatch"); return sw && sw.fills[0] && sw.fills[0].boundVariables && sw.fills[0].boundVariables.color.id === "s1"; });
     check("alias chain: a component token's swatch is bound to its semantic", !!compCell, cells.length);
@@ -1131,6 +1133,17 @@ console.log("test-recipes — the page recipe against a fake Figma\n");
   const r = await global.verifyPage(page), dark = coll.modes.find(m => m.modeId === DARK).name;
   check("unstated: a value missing from a mode and an alias to nothing come back from verifyPage, each by variable and mode",
     !!r.unstated && r.unstated.gaps.map(g => g.kind + " " + g.at).join() === "value Blue/1/" + dark + ",alias Blue/2/" + dark, JSON.stringify(r.unstated));
+})
+
+/* 1.30.0 — an effect style is found by the key the snapshot states: this file's own first, else the library's */
+.then(async function () {
+  buildWorld({ collections: [], vars: [], extern: {}, externColl: {}, libCollections: [], libVars: [] });
+  loadScripts();
+  const F = global.figma, asked = [];
+  F.getLocalEffectStylesAsync = async () => [{ id: "S:other", key: "kO" }, { id: "S:own", key: "kA" }];
+  F.importStyleByKeyAsync = async k => { asked.push(k); if (k === "kX") throw new Error("not published"); return { id: "S:lib-" + k }; };
+  const got = [await global.effectStyleByKey("kA"), await global.effectStyleByKey("kB"), await global.effectStyleByKey("kX"), await global.effectStyleByKey(undefined)];
+  check("effect style: linked by its key, the file's own before the library's, none where neither has it", JSON.stringify(got) === '["S:own","S:lib-kB",null,null]' && asked.join() === "kB,kX", JSON.stringify([got, asked]));
 })
 
 /* 1.29.0 — a swatch is bound by its variable's key, never to one of several holding its name; rem is never worked out from a root size nobody stated */

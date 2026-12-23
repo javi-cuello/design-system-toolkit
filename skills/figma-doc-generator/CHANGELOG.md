@@ -1,5 +1,6 @@
 # Changelog — figma-doc-generator
 
+- 1.30.0 (2026-12-23): an effect preview links its style by the key the snapshot states; a mode matched to another collection's by its name is counted (`modeName`). Source hashes change. Case D52.
 - 1.29.0 (2026-12-23): a shadow swatch is bound by its variable's key; a name several collections hold is a gap. `rem` letter spacing needs a stated root size, else "-" and a gap. A swatch pinned to a first mode is counted (`swatchMode`) at any alias depth. Source hashes change.
 - 1.28.0 (2026-12-22): `verifyPage` returns `unstated` in place of `fallbacks` (toolkit-standard §D 15). A text metric the style does not state reads "-", not `0em` or `Auto`. A shadow layer with a missing value is left out of the preview.
 - 1.27.4 (2026-12-14): every empty catch says why; a shadow swatch whose effect style will not link takes its values, and a text sample whose style will not link says so on its label, which verify reads.
