@@ -935,7 +935,7 @@ const contract = () => ({ contract: 1, component: 'Chip', props: { size: { type:
     assert.deepEqual(run([]), [], 'cleared in Figma, said cleared: no row');
     assert.ok(run([{ type: 'SOLID', color: { r: 0, g: 0, b: 0, a: 1 } }]).some((x) => x.kind === 'contract:border'), 'a stroke Figma draws, said cleared: a row');
   }
-  // the walk keeps an instance's first eight overrides, then a style's alone is left out: REST's list is cut the same way
+  // a walk before 0.151.0 kept an instance's first eight overrides, then a style's alone is left out: REST's list is cut the same way for it
   {
     const fields = [['inheritFillStyleId'], ['fills', 'inheritFillStyleId'], ['inheritFillStyleId'], ['fills'], ['inheritFillStyleId'], ['fills'], ['inheritFillStyleId'], ['inheritFillStyleId'], ['fills'], ['fills']];
     const set = structuredClone(setNode);
@@ -943,15 +943,20 @@ const contract = () => ({ contract: 1, component: 'Chip', props: { size: { type:
     const s = storedFull();
     for (const v of s.variants) v.children.push({ name: 'Icon', type: 'INSTANCE', overrides: fields.slice(0, 8).map((f) => f.map((x) => x.replace('inheritFillStyleId', 'fillStyleId')).join(',')), children: [] });
     // covers oracle: instance-overrides
-    assert.deepEqual(compareSpec('chip', set, s, ctx).rows.filter((x) => x.kind === 'spec:overrides'), [], 'three of the first eight, not four of ten');
+    const cut = { ...ctx, walk: '0.150.1' }, rows = (stored, c) => compareSpec('chip', set, stored, c).rows.filter((x) => x.kind === 'spec:overrides');
+    assert.deepEqual(rows(s, cut), [], 'three of the first eight, not four of ten');
+    // from 0.151.0 the walk keeps them all, so a list cut at eight is a row and the whole one is none
+    const whole = structuredClone(s);
+    for (const v of whole.variants) v.children.at(-1).overrides = fields.map((f) => f.map((x) => x.replace('inheritFillStyleId', 'fillStyleId')).join(','));
+    for (const c of [ctx, { ...ctx, walk: '0.151.0' }]) { assert.equal(rows(s, c).length, set.children.length, 'eight of ten, by a walk that keeps them all'); assert.deepEqual(rows(whole, c), [], 'all ten'); }
     // an effect style's override is REST's `effects` where the plugin API says effectStyleId
     for (const v of set.children) v.children.at(-1).overrides[0].overriddenFields = ['effects', 'inheritFillStyleId'];
     for (const v of s.variants) v.children.at(-1).overrides[0] = 'effectStyleId,fillStyleId';
-    assert.deepEqual(compareSpec('chip', set, s, ctx).rows.filter((x) => x.kind === 'spec:overrides'), [], 'one override, named two ways');
+    assert.deepEqual(rows(s, cut), [], 'one override, named two ways');
     // and a stroke style's, REST's `strokes`
     for (const v of set.children) v.children.at(-1).overrides[2].overriddenFields = ['strokes'];
     for (const v of s.variants) v.children.at(-1).overrides[2] = 'strokeStyleId';
-    assert.deepEqual(compareSpec('chip', set, s, ctx).rows.filter((x) => x.kind === 'spec:overrides'), [], 'a stroke style\'s, named two ways');
+    assert.deepEqual(rows(s, cut), [], 'a stroke style\'s, named two ways');
   }
   // the counts: a component nothing was checked on is not checked, never a match
   const R = (checked, rows = [], skipped = {}) => ({ rows, checked, skipped });

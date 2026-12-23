@@ -898,11 +898,11 @@ export function specOurs(s, figmaNode) {
 // strokeStyleId or effectStyleId (a count only: the fields' names are not checked)
 const PAINT_ONLY = new Set(['strokes', 'effects']);
 const overrideFields = (list) => list.map((x) => x.split(',').filter((f) => !/StyleId$/.test(f))).filter((fs) => fs.some((f) => !PAINT_ONLY.has(f))).map((fs) => fs.sort().join(',')).sort();
-function restOurs(o) {
+function restOurs(o, walk = null) {
   const out = { ...o };
   delete out.children;
-  // the walk keeps an instance's first eight (code.js), then a style's alone is left out: cut the same way
-  if (Array.isArray(out.overrides)) out.overrides = overrideFields(out.overrides.slice(0, 8));
+  // a walk before 0.151.0 kept an instance's first eight, then a style's alone is left out: cut the same way for it alone
+  if (Array.isArray(out.overrides)) out.overrides = overrideFields(since(walk, '0.151.0') ? out.overrides : out.overrides.slice(0, 8));
   return out;
 }
 const same = (a, b, tol = 0.011) => {
@@ -1119,8 +1119,8 @@ function diffTree(walked, stored, restRoot, t, ctx, latest = null) {
     const o = ours.get(p);
     if (!o) { if (ours.has(parentPath(p))) t.differ(variant, p, 'layer', 'present', 'missing'); continue; }
     t.check(variant, p, 'layer', true, true);
-    const a = restOurs(f), b = specOurs(o, rest.get(p));
-    if (late.get(p)) older(t, restOurs(f), restOurs({ place: f.place, ...late.get(p) }));
+    const a = restOurs(f, walk), b = specOurs(o, rest.get(p));
+    if (late.get(p)) older(t, restOurs(f, walk), restOurs({ place: f.place, ...late.get(p) }));
     unheld(t, 'spec', o);
     if (p === '$root') { delete a.name; delete b.name; }
     const n = rest.get(p); delete b.reactions;
@@ -1154,7 +1154,7 @@ function diffTree(walked, stored, restRoot, t, ctx, latest = null) {
       if (k === 'smoothing' && !(k in a) && !('radius' in a) && (!('radius' in b) || b.radius === 'mixed')) { t.skip(b.radius === 'mixed' ? 'smoothing: radius mixed per vertex, REST silent' : 'smoothing: no radius, REST silent'); continue; }
       // (one style the store names for every run is the style REST names on the layer, whatever the runs override)
       if (k === 'textStyle' && a[k] === 'mixed' && k in b) { const own = b[k] !== 'mixed' && styleName(ctx, n, 'text'); if (own) t.check(variant, p, k, own, b[k]); else t.skip('textStyle of mixed text'); continue; }
-      // how many layers an instance overrides (of the first eight, restOurs); the fields' names are REST's own, not checkable
+      // how many layers an instance overrides (restOurs: of the first eight before 0.151.0); the fields' names are REST's own, not checkable
       if (k === 'overrides' && Array.isArray(a[k]) && Array.isArray(b[k])) { t.check(variant, p, k, a[k].length, b[k].length); continue; }
       if (k === 'instanceOf' && typeof a[k] === 'string' && typeof b[k] === 'string') { t.check(variant, p, k, a[k], b[k], (x, y) => y === x || y.endsWith('/' + x)); continue; }
       // (the one other value Figma's own reading gives it, to the hundredth: any third one is a row)
