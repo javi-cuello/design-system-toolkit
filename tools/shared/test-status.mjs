@@ -147,18 +147,19 @@ const git = (a, on) => { const r = spawnSync('git', ['-C', kit, '-c', 'user.name
 const commit = (what, on, by = 'one') => { git(['add', '.']); git(['commit', '-q', '--allow-empty', '-m', `${what}\n\nClaude-Session: https://claude.ai/code/session_${by}`], on); return git(['rev-parse', '--short', 'HEAD']); };
 const LISTED = (...more) => ['### 0 · Before', '', '- **A · Derived.** From the source.', '  - `A1` marks left: `tools/count.mjs --count`', '- **B · Same.** Twice.', '  - It reads twice. *Checked:* `tools/test-count.mjs` "of".', ...more, '', '### 1 · One', ''].join('\n');
 inKit('standards/toolkit-standard.md', LISTED());
-inKit('tools/count.mjs', `import fs from 'node:fs'; const r = process.argv[process.argv.indexOf('--root') + 1] + '/data'; console.log(JSON.stringify(fs.readdirSync(r).map((x) => ({ file: 'data/' + x, bad: Number(fs.readFileSync(r + '/' + x, 'utf8')) }))));\n`);
+inKit('tools/count.mjs', `import fs from 'node:fs'; const r = process.argv[process.argv.indexOf('--root') + 1] + '/data'; console.log(JSON.stringify(fs.readdirSync(r).map((x) => ({ file: 'data/' + x, bad: Number(fs.readFileSync(r + '/' + x, 'utf8')) })))); // --count\n`);
 inKit('data/a', '0'); inKit('tools/test-count.mjs', '// a case\n');
 // the round trip's statements, over the smallest tree coverage.mjs reads: 1.1 has a tested row and cell, 1.2 only waived rows
 const { cells } = await import('../component-contract/coverage.mjs'), { COMPONENTS, A11Y_PAGES } = await import('./kb-facts.mjs'), ROW = 'editor:save-official';
 inKit('tools/component-contract/capabilities.json', '[]'); inKit('tools/component-contract/css-properties.json', '{"properties":["color"]}'); inKit(`${COMPONENTS}/switch.md`, '# Switch\n');
 for (const f of Object.values(A11Y_PAGES)) inKit(f, '# A\n');
 inKit('tools/contract-editor/serve.mjs', "if (action === 'save-official') {}\n"); inKit('tools/x/test-s.mjs', "ok('a draft is saved');\n  // covers probe: color\n");
+inKit('bin/check', 'tools/x/test-s.mjs    -\n');
 const missionIs = (stages) => { const waits = [...cells(kit).keys()].filter((k) => k !== ROW && k !== 'probe:color');
   inKit('tools/component-contract/coverage.json', JSON.stringify({ mission: { goals: { 1: 'x' }, statements: { 1.1: { says: 'it arrives', principles: ['A', 'B'], families: ['css'] }, 1.2: { says: 'it is undone' } }, stages },
-    scenarios: { [ROW]: { rule: 'toolkit-standard §D 0', test: 'tools/x/test-s.mjs "a draft is saved"', measure: 'tools/count.mjs --count', enforcer: 'tools/count.mjs --count', statements: ['1.1'] } },
+    scenarios: { [ROW]: { rule: 'toolkit-standard §D 0', test: 'tools/x/test-s.mjs "a draft is saved"', measure: 'node tools/count.mjs --count', enforcer: 'check:suite tools/x/test-s.mjs', statements: ['1.1'] } },
     waiting: Object.fromEntries(waits.map((k) => [k, ['1.2']])), waivers: [{ date: '2026-12-01', reason: 'later', cells: waits }] })); };
-missionIs({ S1: ['1.1'], S2: ['1.2'] });
+missionIs({ S9: ['1.1', '1.2'] });
 git(['init', '-q']); commit('before the stage', '2026-12-01'); const landed = commit('the stage', '2026-12-10');
 const base0 = fs.readFileSync(plan, 'utf8'), REVIEW = (stage, at, lines, on = '2026-12-10') => `### Principles review of ${stage} at ${at} (${on})\n${lines.join('\n')}\n`;
 const A = 'A: met — A1 is no worse, tools/count.mjs:1', B = 'B · Same: met — `tools/test-count.mjs` "of"';
