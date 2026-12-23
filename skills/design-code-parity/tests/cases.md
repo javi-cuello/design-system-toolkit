@@ -1,6 +1,6 @@
 # Eval cases — design-code-parity (v1.76.0)
 
-**Walked: 2026-12-23 for 1.76.0** — T91 rewritten to the pairing as it is and T108 added, both by their suites. Before it, for 1.75.1 (2026-12-22): T107 added, as it says of itself; one line on where a missing fact is named is new in SKILL.md, and no other case reads it.
+**Walked: 2026-12-23 for 1.76.0** — T91 rewritten to the pairing as it is and T108 added, both by their suites; T96 rewritten the same way, its two quoted messages gone from `test-pair.mjs` (21 of 21) with the placement by structure. Before it, for 1.75.1 (2026-12-22): T107 added, as it says of itself; one line on where a missing fact is named is new in SKILL.md, and no other case reads it.
 
 **Walked: 2026-12-05 for 1.73.1** — gates 5 and 7's coverage walk ignores shape geometry by type and a frame only by Figma's default name (an instance is always mapped); the tier's colour scheme is read from tokens.modes. Cases naming a layer ignored by name (`Icon`, `Vector`) read against it still hold. `node tools/parity/test-gates.mjs` 30 of 30, `test-hosts.mjs`, `test-project.mjs`, `test-pages.mjs` green.
 
@@ -1141,9 +1141,9 @@ Assert: a Figma combination draws the variant the mapping expands for it; a prop
 Runs: node tools/component-contract/test-from-code.mjs — "a Figma combination draws the variant…", "a Figma prop's code prop…", "a prop whose variants move two args…", "each pointer state…", "each mapped layer…", "a ruling, or a layer…", "a host that declares no props…"; from-code on a governed Storybook's Chip and a governed site's Filter chip.
 
 ## T96 · No framework is known to the code: its facts are a profile the library names — *executed*
-Fixture: the house's profile of one framework (root class, part class, types, wrappers, union wrapper, its own words for a prop's job, its own props no design draws), merged over the house's code props (T97); its fixtures' type definitions; two avatars drawn alike.
-Assert: the type reader, the prop joiner, the prop comparison and the pairing read every framework fact from the profile; with no profile, two components drawn alike are not taken for one and nothing is joined by a framework's words; a zero padding is no padding whatever its token is called; a report names the framework by its profile's name, and the Parity pages take that name from the report.
-Runs: node tools/parity/test-external.mjs (the house profile read from audit-settings); node tools/parity/test-pair.mjs — "an element matching none of its values…", "…and with no framework root class known…", "what an element defines…"; node tools/toolkit-check/test-check-standards.mjs — "a framework's profile is a section the merge reads…".
+Fixture: the house's profile of one framework (root class, part class, types, wrappers, union wrapper, its own words for a prop's job, its own props no design draws), merged over the house's code props (T97); its fixtures' type definitions; an avatar whose values nothing in its story shows, one box alone being there.
+Assert: the type reader, the prop joiner and the prop comparison read every framework fact from the profile, and with no profile nothing is joined by a framework's words; the pairing reads none: an element whose values nothing shows is unpaired, though one box alone is there; a zero padding is no padding whatever its token is called; a report names the framework by its profile's name, and the Parity pages take that name from the report.
+Runs: node tools/parity/test-external.mjs (the house profile read from audit-settings); node tools/parity/test-pair.mjs — "an element whose values nothing in the story shows is unpaired…", "what an element defines…"; node tools/toolkit-check/test-check-standards.mjs — "a framework's profile is a section the merge reads…".
 
 ## T97 · What every library's code is given, and what only its framework adds — *executed*
 Fixture: audit-defaults `codeProps` (the platform's props, the shared words for a prop's job, props no design draws) and one framework's profile over it; a library on no framework; a compared option that sets no arg; a governed variant that leaves an arg unset.
