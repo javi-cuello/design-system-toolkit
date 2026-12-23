@@ -811,6 +811,7 @@ tools/component-contract/test-battery.mjs                        chrome,lockdir
 tools/component-contract/test-contract-rows.mjs                  -
 tools/component-contract/test-cloud-draw.mjs                     -
 tools/component-contract/test-contract.mjs                       -
+tools/component-contract/test-contract-facts.mjs                 -
 tools/component-contract/test-count-same-output.mjs              -
 tools/component-contract/test-coverage.mjs                       chrome
 tools/component-contract/test-draw-target.mjs                    -
@@ -843,6 +844,7 @@ tools/component-contract/test-screens.mjs                        -
 tools/component-contract/test-ships.mjs                          chrome
 tools/component-contract/test-static-gates.mjs                   -
 tools/component-contract/test-to-code.mjs                        chrome
+tools/component-contract/test-to-code-facts.mjs                  -
 tools/component-contract/test-to-figma.mjs                       -
 tools/component-contract/test-to-figma-tokens.mjs                -
 tools/component-contract/test-to-figma-features.mjs              -

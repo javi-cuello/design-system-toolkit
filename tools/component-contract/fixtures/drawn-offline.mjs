@@ -1,12 +1,9 @@
 // What the suites of to-figma.mjs share: their one count of what passed, a contract to draw, and its drawing against the
 // stand-in for Figma (offline-figma.mjs).
-import assert from 'node:assert/strict';
 import { pluginCode } from '../to-figma.mjs';
 import { fakeFigma, runOffline } from '../offline-figma.mjs';
 
-let n = 0;
-export const ok = (name, cond, detail) => { n++; if (!cond && detail !== undefined) console.error(detail); assert.ok(cond, name); console.log('ok', name); };
-export const passed = () => console.log(`${n}/${n} passed`);
+export { ok, passed } from './cases.mjs';
 // the drawing run against the stand-in for Figma (offline-figma.mjs): what each node it makes is, and what the drawing set on it
 // (`at(name)`: the node a part of that name made); a drawing the stand-in refuses throws, said
 export const drawnOffline = async (contract, keys = {}, fakeOpts = {}) => {
