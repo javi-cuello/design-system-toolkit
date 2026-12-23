@@ -1038,6 +1038,13 @@
       }
     },
     {
+      "id": "rest-group-child-placed-in-the-group",
+      "fact": "Figma's two readers place a layer of a group, or of a boolean operation, from two boxes. The Plugin API measures relativeTransform from the frame, component or instance that holds the group (\"it is not relative to its direct parent if the parent is a group or a boolean operation\"); the REST API measures it from the group itself (\"relative to its parent\"). So a point the walk read is the group's own point further off than REST's, at every group on the way.",
+      "status": "checked",
+      "source": "https://developers.figma.com/docs/plugins/api/properties/nodes-relativetransform/ and relativeTransform in figma/rest-api-spec's openapi.yaml, both read 2026-12-23. Measured the same day in the cached REST answers of three public libraries: of 19,226 unturned layers directly in a group or boolean operation, relativeTransform set against the difference of absoluteBoundingBox is the point in the group for 17,152 and never the frame's; 2,074 cannot tell, their group standing at the frame's own corner",
+      "on": "2026-12-23"
+    },
+    {
       "id": "transform-group-follows-its-children",
       "fact": "A transform group (TRANSFORM_GROUP) states no constraints either, and each of its layers moves by its own as in a group (group-follows-its-children). With no modifiers its box is then its layers' union. A linear repeat adds its offset in px to that box and the offset is not scaled: two layers all SCALE, repeated once 15 px on, are 55 wide in a 100 frame and 79 at 160, not 88. So its near edge goes by its layers' one word, and with a repeat its width does not.",
       "status": "checked",

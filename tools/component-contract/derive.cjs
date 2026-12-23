@@ -821,7 +821,8 @@ function partConditions(rows, props) {
    component's, which its contract states, unless that contract has no such layer (one hidden in the component, shown by
    the instance; one the instance fills a slot with), when ownInsides gives it back, as nothing else says where it sits. */
 const PLACE_ASIDE = new WeakMap();
-/* That place given back to a layer: a group's child's point is taken in the group's box, as one outside an instance is. */
+/* That place given back to a layer: the walk reads a group's child from the frame holding the group, and
+   it is taken in the group's box, as one outside an instance is (figma-fact:rest-group-child-placed-in-the-group). */
 const placeBack = (p) => (p.group && p.absolute ? { ...p, absolute: { ...p.absolute, x: +(p.absolute.x - p.group.x).toFixed(6), y: +(p.absolute.y - p.group.y).toFixed(6) } } : p);
 /* Each part's node id as the walk records it (0.135.0 on), by part id, per flat anatomy (flatten), and per contract each
    main layer's node id to its part (deriveWith, every tree read): how ownInsides matches a layer renamed in an instance
