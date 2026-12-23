@@ -1038,6 +1038,17 @@ const contract = () => ({ contract: 1, component: 'Chip', props: { size: { type:
   const got = constrained(n, q, { q, x }, {});
   assert.ok(got && got.at.absolute.x === -16 && got.at.absolute.end === -16, `a centred layer in a resized instance follows the rounded middle: ${JSON.stringify(got)}`);
   console.log('ok a centred layer in a resized instance follows the rounded middle'); }
+// a group states no constraint of its own (REST gives it TOP and LEFT): its children's one word is its own, so it scales with
+// them in a resized instance (12 of its main's 16: 4.97 is drawn at 3.73)
+{ const { constrained } = await import('./oracle-figma.mjs');
+  const kid = (horizontal, vertical = horizontal) => ({ type: 'VECTOR', constraints: { horizontal, vertical } });
+  const at = (children) => { const q = { size: { x: 12, y: 12 } }, n = { type: 'GROUP', constraints: { horizontal: 'LEFT', vertical: 'TOP' }, children };
+    const x = { byNode: new Map([[n, 'icon']]), flat: { root: { width: 16, height: 16 }, icon: { parent: 'root', width: 8, height: 8, absolute: { x: 2, y: 4.969727 } } } }, got = constrained(n, q, { q, x }, {});
+    return got && got.at.absolute ? [got.at.absolute.x, got.at.absolute.y, got.at.width] : null; };
+  assert.deepEqual(at([kid('SCALE'), kid('SCALE')]), [1.5, 3.73, 6], 'a group of scaled layers scales');
+  assert.deepEqual(at([{ type: 'GROUP', constraints: { horizontal: 'LEFT', vertical: 'TOP' }, children: [kid('SCALE')] }]), [1.5, 3.73, 6], 'a group in a group, by its own children');
+  assert.equal(at([kid('SCALE'), kid('LEFT', 'TOP')]), null, 'children of two words give their group none');
+  console.log('ok a group in a resized instance is placed by its children\'s constraints'); }
 /* ---- the capabilities, a row each: a layer as REST states it, and the words of the walk that are held against it -------- */
 {
   const bare = { styles: { 'S:9': { name: 'Raised' } }, components: {}, componentSets: {} };

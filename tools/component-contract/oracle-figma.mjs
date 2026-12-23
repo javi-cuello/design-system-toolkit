@@ -1106,8 +1106,9 @@ export function restPart(n, parent, ctx, propIds, frame = parent, { turned = fal
     if (parent.type !== 'GROUP' && frame && frame !== parent && frame.absoluteBoundingBox && pb) { box.x = r2(box.x + pb.x - frame.absoluteBoundingBox.x); box.y = r2(box.y + pb.y - frame.absoluteBoundingBox.y); }
     const ps = sizeOf(parent);
     e.absolute = { x: box.x, y: box.y, end: r2(ps.w - box.x - box.w), bottom: r2(ps.h - box.y - box.h) };
-    if (n.constraints && n.type !== 'GROUP') {
-      const c = { horizontal: (H[n.constraints.horizontal] || '').toLowerCase(), vertical: (V[n.constraints.vertical] || '').toLowerCase() };
+    const pins = pinsOf(n);
+    if (pins) {
+      const c = { horizontal: (H[pins.horizontal] || '').toLowerCase(), vertical: (V[pins.vertical] || '').toLowerCase() };
       if (!(c.horizontal === 'min' && c.vertical === 'min')) e.constraints = c;
     }
   }
@@ -1624,10 +1625,20 @@ export function compareContract(component, rawNode, contract, ctx) {
    (to-code turnedBox, from-code turnedBack); one turned any other way is skipped, counted, as its box is not probed.
    Where the main's parent size is not known (a root or a part that fills, a hug the instance does not keep), those
    fields are skipped, counted. `geo`: the innermost instance whose main says the layer, and its expansion. */
+/* A layer's constraints as they place it, in REST's words: a group's are its children's, the one word they all state on each
+   axis (a child group by its own), as Figma gives a group none and REST says TOP and LEFT of every one; with no one word on
+   both axes, or stretched, a group keeps REST's. */
+function pinsOf(n) {
+  if (n.type !== 'GROUP') return n.constraints;
+  const kids = (n.children || []).map(pinsOf), one = kids[0];
+  if (!one || !kids.every((k) => k && k.horizontal === one.horizontal && k.vertical === one.vertical)) return n.constraints;
+  return H[one.horizontal] === 'STRETCH' || V[one.vertical] === 'STRETCH' ? n.constraints : one;
+}
 const MOVED = "absolute: the main's, moved by its constraints in a resized instance";
 export function constrained(n, parent, geo, part) {
   const flows = parent && parent.layoutMode && parent.layoutMode !== 'NONE' && n.layoutPositioning !== 'ABSOLUTE';
-  if (!geo || !n.constraints || flows || !parent) return null;
+  const pins = pinsOf(n);
+  if (!geo || !pins || flows || !parent) return null;
   const { q, x } = geo, id = x.byNode.get(n), pid = parent === q ? 'root' : x.byNode.get(parent);
   const e = id && x.flat[id];
   if (!e) return null;
@@ -1641,7 +1652,7 @@ export function constrained(n, parent, geo, part) {
   const seen = { ...(e.absolute || {}) };
   if (dw != null) { if (typeof seen.end === 'number') seen.end = r2(seen.end + dw); if (typeof seen.bottom === 'number') seen.bottom = r2(seen.bottom - dw); }
   for (const [axis, from, far, size, C, own] of [['horizontal', 'x', 'end', 'width', H, 'w'], ['vertical', 'y', 'bottom', 'height', V, 'h']]) {
-    const c = C[n.constraints[axis]] || 'MIN';
+    const c = C[pins[axis]] || 'MIN';
     const ownSize = sizeOn[size];
     // (pinned at the near edge, its far edge, where the main states one, moves by the whole growth)
     const moves = { MIN: [far], STRETCH: [ownSize], MAX: [from], CENTER: [from, far], SCALE: [from, far, ownSize] }[c] || [];
