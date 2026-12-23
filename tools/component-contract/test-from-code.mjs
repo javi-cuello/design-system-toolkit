@@ -3392,6 +3392,13 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
   ok('a placed component computing no blend its component draws reads as the blend set back; nothing else does, and the mark is gone',
     a.c.blend === 'none' && g.g.blend === undefined && g.i.blend === 'normal' && a.p.blend === undefined && a.d.blend === undefined && !Object.values(a).some((x) => 'blendless' in x)
     && src.includes("if (cs.mixBlendMode === 'normal') ie.blendless = true;"));
+  // (a group blend read on a placed component, its `isolation: isolate`: its component's own fact where that component's root
+  // says it, cut as any look equal to its root's; the holder's where its root says none, and kept where the component is unknown)
+  const held = (m) => colourKept({ add() {} }, readCleared({ root: { kind: 'container', blend: 'normal' }, g: { kind: 'instance', parent: 'root', component: 'Group', blend: 'normal', blendless: true } }, m), m, { partial: true, reading: true });
+  const own = held((n) => (n === 'Group' ? G : null)), holder = held((n) => (n === 'Group' ? { ...P, component: 'Group' } : null)), unknown = held(() => null);
+  ok('a placed component isolated by its own component states nothing, by its holder states normal, and so does one of no known component',
+    own.g.blend === undefined && holder.g.blend === 'normal' && unknown.g.blend === 'normal', JSON.stringify([own.g, holder.g, unknown.g]));
+  ok('a contract read from code alone keeps the group blend its sheet states', own.root.blend === 'normal' && unknown.root.blend === 'normal');
 }
 {
   // a placed component computing opacity 1 where its component's root is dimmed reads back as set back, 1, as to-code

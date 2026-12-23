@@ -899,6 +899,19 @@
       "on": "2026-12-22"
     },
     {
+      "id": "normal-isolates-blends-alone",
+      "fact": "A frame at blend mode NORMAL paints otherwise than the same frame at PASS_THROUGH only where something in it blends with what is under it (a layer's blend mode, a paint's, a shadow's, the frame's own paint's) or where the frame's own opacity is below 1: over a gradient, each of those exports another PNG. With none of them the PNGs are the same, a background blur (a child's or the frame's own), a drop shadow shown behind, an inner shadow, a layer blur, a child's opacity and a mask included. Not probed: GLASS, NOISE and TEXTURE effects.",
+      "status": "checked",
+      "source": "the kept probe (probe, probed), 2026-12-23; the plugin API's BlendMode page says nothing of the two (https://developers.figma.com/docs/plugins/api/BlendMode/)",
+      "on": "2026-12-23",
+      "probe": "tools/component-contract/probes/normal-isolates-blends-alone.mjs",
+      "probed": {
+        "result": "holds: NORMAL and PASS_THROUGH export the same PNG with plain, childShadow, childInnerShadow, childLayerBlur, childBackgroundBlur, ownBackgroundBlur, ownShadow, ownLayerBlur, childOpacity, mask; another with childBlend, childPaintBlend, ownPaintBlend, childShadowBlend, ownOpacity; the first mode again exports the first PNG: true",
+        "figma": "126.13.7",
+        "on": "2026-12-23"
+      }
+    },
+    {
       "id": "style-off-keeps-its-bindings",
       "fact": "Taking a text style off a text (setTextStyleIdAsync(\"\")) leaves the variables the style binds bound on the text itself, field by field (fontSize, fontStyle, fontFamily, lineHeight); setting the style again keeps the same bindings. On the text each field reads as a list of aliases, on the style as one alias, with the same ids.",
       "status": "checked",

@@ -471,6 +471,39 @@ ok('and its drawing, a component of its own name, is held to it', verify(one, { 
     ok('a cursor the element has by itself is no row where the contract states none, in either reading', !rows({}, own).length && !rows(own, {}).length && !rows(own, own).length, JSON.stringify([rows({}, own), rows(own, {})]));
     ok('…a stated cursor is held to it: the same is no row, another is', !rows({ cursor: 'pointer' }, own).length && isDeepStrictEqual(rows({ cursor: 'grab' }, own), [['root.cursor', 'grab', 'pointer']]), JSON.stringify([rows({ cursor: 'pointer' }, own), rows({ cursor: 'grab' }, own)]));
     ok('…and one the drawing\'s own rule sets, unstated, is a row', isDeepStrictEqual(rows({}, { cursor: 'grab' }), [['root.cursor', null, 'grab']]), JSON.stringify(rows({}, { cursor: 'grab' }))); }
+  { // (a group blend, `normal`, beside a pass-through one, a browser's reading on one side: a row only where something in the
+    // group blends, or may: figma-fact:normal-isolates-blends-alone)
+    const card = (root, more = {}) => ({ contract: 1, component: 'P', props: {}, anatomy: { root: { kind: 'container', ...root }, art: { kind: 'graphic', parent: 'root', ...more.art }, ...more.parts }, variants: more.variants || [] });
+    const N = { blend: 'normal' }, web = { layoutUnit: true };
+    const rows = (x, y, o = web) => roundTrip(x, y, o).rows.map((r) => [r.at, r.library, r.drawn]), stays = (l) => isDeepStrictEqual(l, [['root.blend', null, 'normal']]);
+    const both = (more, o) => [rows(card({}, more), card(N, more), o), rows(card(N, more), card({}, more), o)], none = (l) => l.every((x) => !x.length), kept = (l) => stays(l[0]) && isDeepStrictEqual(l[1], [['root.blend', 'normal', null]]);
+    ok('a group blend with nothing blending inside is no row beside a pass-through one, either way', none(both({})), JSON.stringify(both({})));
+    const multiply = both({ art: { blend: 'multiply' } });
+    ok('…with a multiply child it is, either way', kept(multiply), JSON.stringify(multiply));
+    const oneSide = rows(card({}, { art: { blend: 'multiply' } }), card(N));
+    ok('…and where the child blends on one side alone', oneSide.some((r) => r[0] === 'root.blend') && oneSide.some((r) => r[0] === 'art.blend'), JSON.stringify(oneSide));
+    const blur = both({ art: { shadow: { layers: [{ type: 'BACKGROUND_BLUR', blur: 8 }] } } }), glass = both({ art: { shadow: { layers: [{ type: 'GLASS', blur: 8 }] } } });
+    ok('…a background blur inside sees through both alike: no row; an effect never probed keeps it', none(blur) && kept(glass), JSON.stringify([blur, glass]));
+    const paint = both({ art: { background: { value: '#fff', blendMode: 'MULTIPLY' } } }), cast = both({ art: { shadow: { layers: [{ type: 'DROP_SHADOW', x: 0, y: 1, blur: 2, spread: 0, color: '#000', blendMode: 'MULTIPLY' }] } } });
+    ok('…a paint or a shadow that blends inside keeps it', kept(paint) && kept(cast), JSON.stringify([paint, cast]));
+    const dim = [rows(card({ opacity: 0.5 }), card({ ...N, opacity: 0.5 }))];
+    ok('…so does the group\'s own opacity', stays(dim[0]), JSON.stringify(dim));
+    const styled = { art: { shadow: 'Raised' } }, style = (blendMode) => ({ ...web, tokens: { effects: [{ name: 'Raised', layers: [{ type: 'DROP_SHADOW', ...(blendMode && { blendMode }) }] }] } });
+    ok('…an effect style inside is asked of its own layers, and one whose blend is not recorded keeps it', none(both(styled, style('NORMAL'))) && kept(both(styled, style('MULTIPLY'))) && kept(both(styled, style(null))) && kept(both(styled)), JSON.stringify(both(styled, style('NORMAL'))));
+    const slot = both({ parts: { s: { kind: 'slot', parent: 'root' } } });
+    ok('…and a slot, whose callers may put a blend in it', kept(slot), JSON.stringify(slot));
+    const hover = (x) => ({ ...card(x), props: { on: { type: 'boolean', default: false } }, variants: [{ when: { on: true }, set: { 'art.blend': 'multiply' } }] }), byVariant = roundTrip(hover({}), hover(N), web).rows;
+    ok('…each variant by its own insides', byVariant.length === 1 && byVariant[0].at === 'root.blend' && byVariant[0].in === 1, JSON.stringify(byVariant));
+    // (a placed component: what it holds is its own component's, one unknown may blend)
+    const main = (art, root) => (n) => (n === 'Btn' ? { ...card(root || {}, { art }), component: 'Btn' } : null), host = (e) => card({}, { parts: { b: { kind: 'instance', parent: 'root', component: 'Btn', ...e } } });
+    const at = (m, x = {}, y = N) => rows(host(x), host(y), { ...web, ...(m && { mains: m }) }), row = [['b.blend', null, 'normal']];
+    ok('a placed component isolated, nothing in its component blending, is no row', !at(main({})).length, JSON.stringify(at(main({}))));
+    ok('…one whose component holds a blend is, and one of no known component', isDeepStrictEqual(at(main({ blend: 'multiply' })), row) && isDeepStrictEqual(at(null), row), JSON.stringify([at(main({ blend: 'multiply' })), at(null)]));
+    ok('…and one whose component blends itself, unstated on the placement: normal is not that blend', isDeepStrictEqual(at(main({}, { blend: 'multiply' })), row), JSON.stringify(at(main({}, { blend: 'multiply' }))));
+    const around = (m) => rows(host({}), { ...host({}), anatomy: { ...host({}).anatomy, root: { kind: 'container', ...N } } }, { ...web, mains: m });
+    ok('…a group holding a placed component asks what that one holds', !around(main({})).length && stays(around(main({ blend: 'multiply' }))), JSON.stringify([around(main({})), around(main({ blend: 'multiply' }))]));
+    ok('Figma\'s own drawing is held to the blend it stores, painting the same or not', stays(rows(card({}), card(N), {})), JSON.stringify(rows(card({}), card(N), {})));
+    ok('a blend that is no group\'s is a row as ever', isDeepStrictEqual(rows(card({}), card({ blend: 'multiply' })), [['root.blend', null, 'multiply']])); }
   { const pin = (y) => ({ contract: 1, component: 'P', props: {}, anatomy: { root: { kind: 'container' }, dot: { kind: 'graphic', parent: 'root', absolute: { x: 0, y } } }, variants: [] });
     const fin = (end) => ({ contract: 1, component: 'P', props: {}, anatomy: { root: { kind: 'container' }, dot: { kind: 'graphic', parent: 'root', absolute: { x: 0, y: 0, end } } }, variants: [] });
     const n = (a, b, o = { layoutUnit: true }) => roundTrip(pin(a), pin(b), o).rows.filter((r) => r.at.startsWith('dot.absolute')).length;

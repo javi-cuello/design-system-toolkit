@@ -1195,6 +1195,7 @@ export function roundTrip(library, drawn, { limit = Infinity, mains = null, layo
       // (each side's layers inside a placed instance at their component's own modes, said as the walk says them: none)
       const a = same(ownModes(A2, mains)), b = unaligned(same(ownModes(ownInPlaced(A2, B, mains, whole, { byPlace: (drawn.code || {}).from === 'code', opened, opaque }), mains)), a, layoutUnit);
       if (layoutUnit) lone(a, b, belowNames);
+      if (layoutUnit) ungrouped(a, b, mains, tokens);
       unstacked(a, b, mains);
       ringUnplaced(a, b, A, library, when, ringSettings);
       emptyOnly(a, b);
@@ -1261,6 +1262,50 @@ function unstacked(a, b, mains) {
     const m = mains && ea.kind === 'instance' && eb.kind === 'instance' && ea.component && mains(ea.component, ea.key), R = m && atProps(m, ea.with || {}).root;
     const bare = (l) => l && JSON.stringify(Object.entries({ padding: { top: 0, end: 0, bottom: 0, start: 0 }, ...l }).filter(([k]) => k !== 'firstOnTop').map(([k, v]) => [k, v && typeof v === 'object' ? Object.entries(v).sort(([p], [q]) => (p < q ? -1 : 1)) : v]).sort(([p], [q]) => (p < q ? -1 : 1)));
     if (R && R.layout && !!a[id].layout !== !!b[id].layout) for (const x of [a, b]) if (x[id].layout && bare(x[id].layout) === bare(R.layout)) { const { layout: _, ...rest } = x[id]; x[id] = rest; }
+  }
+}
+/* Whether a part paints otherwise as a group (Figma's NORMAL, CSS's `isolation: isolate`) than passed through, or may: only
+   where something in it blends with what is under it, or it is itself below full opacity (figma-fact:normal-isolates-blends-alone;
+   Compositing 1, https://www.w3.org/TR/compositing-1/#isolation). A background blur sees through both alike: that fact, and
+   isolation forms no Backdrop Root (Filter Effects 2, https://drafts.csswg.org/filter-effects-2/#BackdropRoot). True too for
+   what is not known: a slot's content, a placed component with no known main, an effect style whose layers or their blend
+   are not recorded, an effect the fact did not probe. Known limit: a shadow written on the layer itself with no blend mode
+   recorded (a walk before 0.135.0) counts as NORMAL, as the comparison reads it. `A` one side's anatomy at the combination
+   compared. */
+function groupMatters(A, id, mains, tokens) {
+  const { atProps } = req('./derive.cjs');
+  const passes = (m) => m == null || /^(none|normal|pass_through)$/i.test(m);
+  const painted = (v) => !!v && typeof v === 'object' && (!passes(v.blendMode) || Object.values(v).some(painted));
+  const probed = (l) => !!l && /_(SHADOW|BLUR)$/.test(l.type || '');
+  const effects = (s) => {
+    if (s == null || s === CLEARED) return false;
+    if (typeof s !== 'string') return !(s.layers || []).every(probed);
+    const style = ((tokens && tokens.effects) || []).find((x) => x.name === s);
+    return !style || !(style.layers || []).length || !style.layers.every((l) => probed(l) && (/_BLUR$/.test(l.type) || (typeof l.blendMode === 'string' && passes(l.blendMode))));
+  };
+  // (a part's own paints and shadows, and what a placed component draws, its root's own blend apart)
+  const holds = (e, seen) => {
+    if (e.kind === 'slot' || painted(e) || effects(e.shadow)) return true;
+    if (e.kind !== 'instance') return false;
+    const m = mains && e.component && mains(e.component, e.key);
+    if (!m || seen.includes(m)) return !m;
+    return Object.entries(atProps(m, e.with || {})).some(([k, x]) => (k !== 'root' && !passes(x.blend)) || holds(x, [...seen, m]));
+  };
+  const rootOf = (e) => { const m = e.kind === 'instance' && mains && e.component && mains(e.component, e.key); return (m && atProps(m, e.with || {}).root) || {}; };
+  const under = (k) => { for (let up = (A[k] || {}).parent, n = 0; up != null && n < 64; up = (A[up] || {}).parent, n++) if (up === id) return true; return false; };
+  const e = A[id], opacity = e.opacity ?? rootOf(e).opacity;
+  return (opacity != null && opacity !== 1) || !passes(e.blend ?? rootOf(e).blend) || holds(e, [])
+    || Object.entries(A).some(([k, x]) => x && under(k) && (!passes(x.blend ?? rootOf(x).blend) || holds(x, [])));
+}
+/* A group blend one side says and the other does not (`normal`, from code its `isolation: isolate`, mostly written to keep a
+   pseudo-element in order), where on neither side it paints anything otherwise (groupMatters): no value of either side.
+   Both sides at once, only against a reading from code (`layoutUnit`): Figma's own drawing is held to the mode it stores.
+   Tested by test-to-figma.mjs. */
+function ungrouped(a, b, mains, tokens) {
+  for (const id of Object.keys(a)) {
+    if (!a[id] || !b[id] || (a[id].blend === UNBLENDED) === (b[id].blend === UNBLENDED)) continue;
+    if (groupMatters(a, id, mains, tokens) || groupMatters(b, id, mains, tokens)) continue;
+    for (const x of [a, b]) if ('blend' in x[id]) { const { blend: _, ...rest } = x[id]; x[id] = rest; }
   }
 }
 /* A focus ring's place among its box's children where code draws it as the box's outline (to-code ringOf, at this
