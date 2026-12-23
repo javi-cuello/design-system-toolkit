@@ -124,7 +124,7 @@ export const FIELDS = [
   { spec: 'bindings', rest: 'boundVariables (padding, gap, radius, stroke weight, opacity, sizes, visible)', how: 'bound' },
   { contract: 'visible', rest: 'boundVariables.visible', how: 'bound' },
   { spec: 'modes', rest: 'explicitVariableModes', how: 'bound' },
-  { spec: 'fills, fillStyle', contract: 'background, color, fillStyle', rest: 'fills (solid, gradient, image, video, pattern; blendMode, scalingFactor, filters, tileType, spacing, horizontalAlignment), styles.fill', how: 'value' },
+  { spec: 'fills, fillStyle', contract: 'background, color, fillStyle', rest: 'fills (solid, gradient, image, video, pattern; blendMode, opacity, scalingFactor, filters, tileType, spacing, horizontalAlignment), styles.fill', how: 'value' },
   { spec: 'strokes, strokeSides, strokeAlign, dashed, strokeCap, strokeJoin', contract: 'border.*', rest: 'strokes, strokeWeight, individualStrokeWeights, strokeAlign, strokeDashes, strokeCap, strokeJoin', how: 'value' },
   { spec: 'strokesInLayout', contract: 'border.inLayout', rest: 'strokesIncludedInLayout', how: 'where-stated' },
   { spec: 'effect, effects, effectLayers', contract: 'shadow', rest: 'styles.effect, effects (shadow, blur, progressive blur, noise, texture)', how: 'value' },
@@ -161,6 +161,7 @@ export const NOT_CHECKABLE = [
   { reason: 'not in the response', field: 'leadingTrim', why: 'no TypeStyle or node field says it in the published typings (@figma/rest-api-spec); the plugin API\'s walk is the only reader' },
   { reason: 'not in the response', field: 'the width of a radial, angular or diamond gradient (its third handle)', why: 'its centre and its end are held; which point of the paint the third handle marks is stated for no kind but the linear one; each such paint is counted as skipped, by name' },
   { reason: 'scope', field: 'the source layer of a pattern, its vertical alignment', why: 'REST states sourceNodeId and verticalAlignment (PatternPaint, @figma/rest-api-spec); the walk records neither, so there is nothing to hold them to' },
+  { reason: 'scope', field: 'how an image is cropped', why: 'REST states imageTransform for a cropped image; that it is the same matrix as the plugin API\'s is not probed, so each is counted as skipped, by name' },
   { reason: 'not in the response', field: 'how a video is scaled', why: 'REST lists VIDEO as a paint\'s type and states scaleMode for image paints alone (developers.figma.com/docs/rest-api/file-property-types)' },
   { reason: 'not in the response', field: 'a noise or texture whose size differs on its two axes', why: 'REST\'s noiseSize is one number (NoiseEffect, TextureEffect, @figma/rest-api-spec)' },
   { reason: 'not in the response', field: 'variantProperties', why: 'not in the nodes response; each variant\'s props are read from its name' },
@@ -194,8 +195,10 @@ const gradient = (p) => {
 const stated = (x, keys) => Object.fromEntries(keys.filter((k) => x[k] !== undefined && x[k] !== null).map((k) => [k, x[k]]));
 /* An image's filters off 0, which changes nothing (ImageFilters, @figma/rest-api-spec). */
 const filtersOf = (p) => { const on = Object.entries(p.filters || {}).filter(([, v]) => v); return on.length ? { filters: Object.fromEntries(on) } : {}; };
-/* A paint with nothing said but its type is that one word, as the walk writes it. */
-const plainPaint = (p) => (Object.keys(p).length === 1 ? p.type : p);
+/* A paint's opacity where no colour of it says it: a solid's and an unbound gradient's are in their colours' alpha. */
+const dimOf = (p) => { const held = p.type === 'SOLID' || (/^GRADIENT_/.test(p.type) && !(p.gradientStops || []).some((x) => x.boundVariables && x.boundVariables.color)); return !held && typeof p.opacity === 'number' && p.opacity < 1 ? { opacity: p.opacity } : {}; };
+/* A paint with nothing said but its type, or an image but its scale mode too, is that one word, as the walk writes it. */
+const plainPaint = (p) => (Object.keys(p).length === 1 ? p.type : p.type === 'IMAGE' && Object.keys(p).length === 2 && p.scaleMode ? `IMAGE:${p.scaleMode}` : p);
 /* Figma's paints as the walk names them, a bound one as BOUND (a paint at no opacity is none, unless `all`: a style's
    or a stroke's; a bound paint whose resolved colour is clear is taken as clear, and so is one bound to a variable in
    `clearIds`, the ones the stored tokens hold clear in every mode (clearVariables): REST's colour for a bound paint
@@ -210,7 +213,7 @@ export function paintsOf(list, all = false, clearIds = null, walk = null) {
     if (!all && clear(op)) continue;
     const bound = p.boundVariables && p.boundVariables.color;
     if (bound && !all && ((p.color && clear((p.color.a ?? 1) * op)) || (clearIds && clearIds.has(bound.id)))) continue;
-    const mixed = since(walk, '0.145.0') ? blendOf(p) : {}, more = Object.keys(mixed).length > 0;
+    const mixed = since(walk, '0.145.0') ? { ...blendOf(p), ...dimOf(p) } : {}, more = Object.keys(mixed).length > 0;
     if (p.type === 'SOLID' && more) out.push({ type: 'SOLID', color: bound ? BOUND : colour(p.color, op), ...mixed });
     else if (bound) out.push(BOUND);
     else if (p.type === 'SOLID') out.push(colour(p.color, op));
@@ -265,9 +268,9 @@ export function clearVariables(tokens, docs) {
 // a value as ours writes it, a token's name as BOUND: a colour literal, an image, a paint type or a gradient stay
 const LITERAL = /^(#|rgb\(|IMAGE:|GRADIENT_|SOLID$|VIDEO$|PATTERN$|EMOJI$)/;
 export function paintOurs(v) {
-  const isPaint = v && typeof v === 'object' && !Array.isArray(v), mixed = isPaint ? blendOf(v) : {}, hold = (c) => (LITERAL.test(String(c)) ? c : BOUND);
+  const isPaint = v && typeof v === 'object' && !Array.isArray(v), mixed = isPaint ? { ...blendOf(v), ...(typeof v.opacity === 'number' && { opacity: v.opacity }) } : {}, hold = (c) => (LITERAL.test(String(c)) ? c : BOUND);
   if (isPaint && v.type === 'SOLID') return { type: 'SOLID', color: hold(v.color), ...mixed };
-  if (isPaint && v.type === 'IMAGE') return { type: 'IMAGE', scaleMode: v.scaleMode, ...(typeof v.scalingFactor === 'number' && { scalingFactor: r3(v.scalingFactor) }), ...filtersOf(v), ...mixed };
+  if (isPaint && v.type === 'IMAGE') return plainPaint({ type: 'IMAGE', scaleMode: v.scaleMode, ...(v.imageTransform && { imageTransform: v.imageTransform }), ...(typeof v.scalingFactor === 'number' && { scalingFactor: r3(v.scalingFactor) }), ...filtersOf(v), ...mixed });
   if (isPaint && !/^GRADIENT_/.test(v.type)) return plainPaint(v);
   if (isPaint && v.type !== 'GRADIENT_LINEAR') return { type: v.type, handles: v.transform ? handlesOf(v.transform) : undefined, stops: (v.stops || []).map((s) => ({ position: s.position, color: hold(s.color) })), ...mixed };
   if (isPaint) return { ...mixed, type: v.type, angle: v.angle == null ? null : ((v.angle % 360) + 360) % 360, stops: (v.stops || []).map((s) => ({ position: s.position, color: LITERAL.test(String(s.color)) ? s.color : BOUND })) };
@@ -414,10 +417,11 @@ const effectOurs = ({ bound = {}, ...l }) => ({ ...l, ...('color' in l && { colo
 function unsaid(t, k, a, b) {
   if (Array.isArray(a) && Array.isArray(b)) { const both = a.map((x, i) => (i < b.length ? unsaid(t, k, x, b[i]) : [x])); return [both.map((x) => x[0]), b.map((y, i) => (i < a.length ? both[i][1] : y))]; }
   if (a && b && a.layers && b.layers) { const [x, y] = unsaid(t, k, a.layers, b.layers); return [{ ...a, layers: x }, { ...b, layers: y }]; }
-  const type = (x) => (x && typeof x === 'object' ? x.type : x);
+  const type = (x) => (x && typeof x === 'object' ? x.type : String(x).split(':')[0]);
   if (!b || typeof b !== 'object' || type(a) !== type(b)) return [a, b];
   if (/^GRADIENT_/.test(b.type) && b.type !== 'GRADIENT_LINEAR') t.skip(`${k}: a gradient's third handle, unread`);
   if (b.type === 'VIDEO' && 'scaleMode' in b) { const { scaleMode, ...rest } = b; t.skip(`${k}.scaleMode: REST silent`); return [a, plainPaint(rest)]; }
+  if (b.type === 'IMAGE' && b.imageTransform) { const { imageTransform, ...rest } = b; t.skip(`${k}.imageTransform: a crop's, unread`); return [a, plainPaint(rest)]; }
   if (b.noiseSize && typeof b.noiseSize === 'object') { const { noiseSize, ...rest } = b, { noiseSize: one, ...said } = a; t.skip(`${k}.noiseSize: two axes, REST silent`); return [said, rest]; }
   return [a, b];
 }

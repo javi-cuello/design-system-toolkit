@@ -1189,6 +1189,10 @@ const contract = () => ({ contract: 1, component: 'Chip', props: { size: { type:
     const video = { type: 'VIDEO', scaleMode: 'FILL' }, uneven = { ...grain, noiseSize: { x: 1, y: 3 }, color: '#000000' };
     assert.deepEqual(quiet({ fills: [{ type: 'VIDEO' }] }, { fills: [video] }, { background: video }), [[0, [['fills.scaleMode: REST silent', 1]]], [0, [['background.scaleMode: REST silent', 1]]]]);
     assert.deepEqual(quiet({ effects: [{ ...grain, color: black }] }, layers(uneven), cast(uneven)), [[0, [['effectLayers.noiseSize: two axes, REST silent', 1]]], [0, [['shadow.noiseSize: two axes, REST silent', 1]]]]);
+    // a paint's own opacity where no colour holds it is held (the walk of 0.145.0 records it); how an image is cropped is unread
+    const dim = (o) => ({ type: 'IMAGE', scaleMode: 'FILL', opacity: 0.5, ...o }), cropped = { type: 'IMAGE', scaleMode: 'CROP', imageTransform: [[0.5, 0, 0], [0, 0.5, 0]] };
+    assert.deepEqual([dim(), dim({ opacity: 0.8 }), 'IMAGE:FILL'].map((v) => quiet({ fills: [dim()] }, { fills: [v] }, { background: v })), [[[0, []], [0, []]], [[1, []], [1, []]], [[1, []], [1, []]]]);
+    assert.deepEqual(quiet({ fills: [{ ...cropped, scaleMode: 'STRETCH' }] }, { fills: [cropped] }, { background: cropped }), [[0, [['fills.imageTransform: a crop\'s, unread', 1]]], [0, [['background.imageTransform: a crop\'s, unread', 1]]]]);
     for (const type of ['GRADIENT_RADIAL', 'GRADIENT_ANGULAR', 'GRADIENT_DIAMOND']) assert.deepEqual(quiet({ fills: [far(type)] }, { fills: [kept(type)] }, { background: kept(type) }), [[0, [['fills: a gradient\'s third handle, unread', 1]]], [0, [['background: a gradient\'s third handle, unread', 1]]]], type);
     // the same answer in another time zone and locale: every layer above, compared again by a process in each
     const child = `import fs from 'node:fs'; const { restWalk, restPart, compareSpec } = await import(process.argv[1]); const { layers, ctx } = JSON.parse(fs.readFileSync(0, 'utf8'));
