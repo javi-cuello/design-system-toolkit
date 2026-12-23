@@ -466,23 +466,27 @@ function unreviewed(at, git) {
 /* The round trip's statements (coverage.json `mission`, coverage.mjs missionAt) at a stage's exit, by the lines a reviewer who
    did not make the work wrote in the principles review, `<id>: true|false|not shown — <who tried what, and what they saw>`:
    true only where the line says so and every row of the statement has a test (that they pass is the land's to show, and the
-   review names a landed commit). They are the stages of the plan the mission names, by its title: another plan's are asked
-   nothing. → { said, why, held: the ids true, claims } */
+   review names a landed commit). A line on a statement that reads as none of those refuses the exit, never passed over. They
+   are the stages of the plan the mission names by how its title starts, or of one an exit logged under that title: another
+   plan's are asked nothing, said where the mission has a stage of that name. → { said, why, held: the ids true, claims } */
 async function statementsOf(body, stage, root, text, plan) {
   const { missionAt } = await import('../component-contract/coverage.mjs');
   let m; try { m = missionAt(root); } catch (e) { return { said: '', why: [`the round trip's statements do not read: ${e.message.trim().split('\n')[0]}`], held: [], claims: [] }; }
-  if (!m.plan || !String(planTitle(text)).startsWith(m.plan)) return { said: '', why: [], held: [], claims: [] };
-  const claims = m.stages[stage] || [], was = new Set(loggedExits().filter((e) => e.code === 0 && ofPlan(e, plan, text)).flatMap((e) => e.statements || []));
+  const exits = loggedExits().filter((e) => ofPlan(e, plan, text)), its = (title) => !!m.plan && String(title).startsWith(m.plan);
+  if (!its(planTitle(text)) && !exits.some((e) => its(e.title))) return { said: m.stages[stage] ? `the round trip's statements: not asked, ${stage} here being no stage of "${m.plan || 'no plan named'}" (coverage.json, the mission's \`plan\`)` : '', why: [], held: [], claims: [] };
+  const claims = m.stages[stage] || [], was = new Set(exits.filter((e) => e.code === 0).flatMap((e) => e.statements || []));
+  const gone = [...new Set([...claims, ...was])].filter((id) => !m.statements.some((s) => s.id === id));
   const judged = m.statements.map((s) => {
-    // the placeholder left as it was says nothing, and of two lines the one that is not true counts
-    const its = [...body.matchAll(new RegExp(`^\\W*${s.id.replace('.', '\\.')}: (true|false|not shown) — ([^\\s<].*)$`, 'gm'))], [, answer, saw] = its.find((l) => l[1] !== 'true') || its[0] || [];
-    const lacks = [!answer && 'no line of the review says who tried what, and what they saw', s.state !== 'tested' && `${s.count} have a test${s.state === 'part' ? ', or a waiver owes it one' : ''}`].filter(Boolean);
-    return { ...s, answer: answer === 'true' && lacks.length ? 'not shown' : answer || 'not shown', why: [saw, ...lacks].filter(Boolean).join('; ') };
+    // the placeholder left as it was does not read, and of two lines the one that is not true counts
+    const lines = [...body.matchAll(new RegExp(`^\\W*${s.id.replace('.', '\\.')}(?![\\d.]).*$`, 'gm'))].map(([l]) => l.trim()), read = lines.map((l) => l.match(/^\W*[\d.]+: (true|false|not shown) — ([^\s<].*)$/));
+    const unread = lines.find((l, i) => !read[i]), [, answer, saw] = read.find((l) => l && l[1] !== 'true') || (unread ? [] : read[0] || []);
+    const lacks = [unread && `"${unread}" does not read as "${s.id}: true|false|not shown — <who tried what, and what they saw>"`, !answer && !unread && 'no line of the review says who tried what, and what they saw', s.state !== 'tested' && `${s.count} have a test${s.state === 'part' ? ', or a waiver owes it one' : ''}`].filter(Boolean);
+    return { ...s, unread: !!unread, answer: answer === 'true' && lacks.length ? 'not shown' : answer || 'not shown', why: [saw, ...lacks].filter(Boolean).join('; ') };
   });
   const own = judged.filter((s) => claims.includes(s.id) || s.answer !== 'not shown'), rest = judged.filter((s) => !own.includes(s)).map((s) => s.id);
   return { claims, held: judged.filter((s) => s.answer === 'true').map((s) => s.id),
     said: [`the round trip's statements, ${stage} claiming ${claims.join(', ') || 'none'}:`, ...own.map((s) => `  ${s.id} ${s.says}: ${s.answer} (${s.why})`), ...(rest.length ? [`  not shown, and not ${stage}'s to show: ${rest.join(', ')}`] : [])].join('\n'),
-    why: judged.filter((s) => (claims.includes(s.id) && s.answer !== 'true') || (was.has(s.id) && (s.answer === 'false' || s.state !== 'tested'))).map((s) => `statement ${s.id} is ${s.answer}${was.has(s.id) ? ', and an earlier exit logged it true' : ''}: ${s.why}`) };
+    why: [...gone.map((id) => `statement ${id} is not in the mission (coverage.json), and ${claims.includes(id) ? `${stage} claims it` : 'an earlier exit logged it true'}`), ...judged.filter((s) => s.unread || (claims.includes(s.id) && s.answer !== 'true') || (was.has(s.id) && (s.answer === 'false' || s.state !== 'tested'))).map((s) => `statement ${s.id} is ${s.answer}${was.has(s.id) ? ', and an earlier exit logged it true' : ''}: ${s.why}`)] };
 }
 /* → { said, refused, held }: each principle's numbers at the stage's start and now, and why the exit waits, '' when it does
    not. Read in the tree at `root`. */
@@ -496,6 +500,8 @@ async function principlesReview(text, plan, stage, root) {
   if (!got) why.push(`the plan holds no review of ${stage}'s work against the principles`);
   else {
     const late = at && git('merge-base', at, 'HEAD') === at ? unreviewed(at, git) : null;
+    const main = git('rev-parse', '--verify', '--quiet', 'origin/main'); // no remote here: this tree's history is all there is
+    if (late && main && git('merge-base', at, main) !== at) why.push(`its review is of ${got.at}, which has not landed: origin/main has it not`);
     if (!late) why.push(`its review is of ${got.at}, which is no commit of this tree's history (a land rebases: name the landed one)`);
     else if (late.length) why.push(`its review is stale: ${late.length} commit(s) of its work came after ${got.at}; review them, then head the block with the last\n${late.slice(0, 5).map((l) => `    ${l}`).join('\n')}${late.length > 5 ? `\n    and ${late.length - 5} more` : ''}`);
     const gaps = principleGaps(principleAnswers(got.body.replace(/^\W*\d\.\d: .*$/gm, ''), list), { trees: [root], stages: openStages(text, plan, stage), held: heldStage, diff: at ? [stageStart(text, plan, stage, git) || `${at}^`, at] : null, now }, list);

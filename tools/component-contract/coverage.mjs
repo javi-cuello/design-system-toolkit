@@ -30,7 +30,7 @@
  * one would test, a waiver with no cell those a test is still owed for, `stages` those a stage's exit must show (missionOf).
  *
  *   node tools/component-contract/coverage.mjs           covered, waived and unclassified cells per family and leg, then each
- *                                                        statement of the mission: its rows and cells, and tested, part or no test
+ *                                                        statement of the mission: its rows, and tested, part or no test
  *   node tools/component-contract/coverage.mjs --check   also exit 1 on an unclassified cell, a tag or waiver naming no
  *                                                        cell, a waiver with no date or reason, a cell tagged and waived, a
  *                                                        statement no row and no waiver names or no stage claims, a row naming none, a principle left out
@@ -58,6 +58,7 @@ import { isElement, isAttribute } from '../shared/web-names.mjs';
 import { axeStandards } from '../ui-check/axe-standards.mjs';
 import { sha256 } from '../shared/hash.mjs';
 import { counting, countRoot, sayCount } from '../shared/count.mjs';
+import { says } from '../snapshot/projects.cjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 // (TOOLKIT_COVERAGE_ROOT: a test's fixture toolkit in place of this one)
@@ -427,17 +428,16 @@ export const waiversFor = (all, waivers, stage) => (waivers || []).filter((w) =>
    statement no covered row and no waiver names, or no stage claims; no `plan`, whose stages these are; a row naming none, but one that only sets the round
    trip up and says why (`setup`); a name there is not; a principle of toolkit-standard §D 0 under no statement and not among
    `rules`, those on how we work, each with why. */
-export function missionOf({ mission, scenarios = {}, waiting = {}, waivers = [] }, all, covered, root = ROOT) {
+function missionOf({ mission, scenarios = {}, waiting = {}, waivers = [] }, all, covered, root = ROOT) {
   const errors = [], { statements = {}, rules = {}, stages = {} } = mission || {}, rows = new Map(Object.keys(statements).map((id) => [id, new Set()])), owed = new Set();
-  const said = (w) => typeof w === 'string' && !!w.trim();
   if (!rows.size) errors.push('coverage.json: no mission, so no statement for a row to test');
-  else if (!said(mission.plan)) errors.push('coverage.json: the mission names no `plan`, so its stages would be read as any plan\'s');
+  else if (!says(mission.plan)) errors.push('coverage.json: the mission names no `plan`, so its stages would be read as any plan\'s');
   const name = (at, ids, then) => { for (const id of ids) if (rows.has(id)) then(id); else errors.push(`${at} names statement ${id}, which the mission has not`); };
   const waived = new Set(waivers.flatMap((w) => w.cells || []));
   for (const k of Object.keys(waiting)) if (!waived.has(k) || scenarios[k]) errors.push(`coverage.json waiting: ${k} is no scenario that waits now: take it out`);
   for (const [k, c] of all) if (c.family === 'scenario' && (scenarios[k] || waived.has(k))) {
     const ids = (scenarios[k] ? scenarios[k].statements : waiting[k]) || [], setup = scenarios[k]?.setup;
-    if (setup !== undefined && (!said(setup) || ids.length)) errors.push(`coverage.json: ${k} is setup ${ids.length ? 'and names a statement: one or the other' : 'with no why'}`);
+    if (setup !== undefined && (!says(setup) || ids.length)) errors.push(`coverage.json: ${k} is setup ${ids.length ? 'and names a statement: one or the other' : 'with no why'}`);
     if (!ids.length && setup === undefined) errors.push(`coverage.json: ${k} names no statement of the mission: the one it tests, or would`);
     name(`coverage.json: ${k}`, ids, (id) => rows.get(id).add(k));
   }
@@ -454,7 +454,7 @@ export function missionOf({ mission, scenarios = {}, waiting = {}, waivers = [] 
   const lines = judged.map((s) => `${s.id} ${pad(s.says, 60)}${pad(s.count, 34)}${s.state}`);
   let standard = ''; try { standard = fs.readFileSync(path.join(root, ['standards', 'toolkit-standard.md'].join('/')), 'utf8'); } catch { /* no standard here */ }
   const letters = [...standard.matchAll(/^- \*\*([A-Z]) · /gm)].map(([, l]) => l), under = Object.entries(statements).flatMap(([id, s]) => (s.principles || []).map((l) => [l, `statement ${id}`]));
-  for (const l of letters) if (!under.some(([u]) => u === l) && !(typeof rules[l] === 'string' && rules[l].trim())) errors.push(`coverage.json: principle ${l} is under no statement, nor among the mission's rules with why`);
+  for (const l of letters) if (!under.some(([u]) => u === l) && !says(rules[l])) errors.push(`coverage.json: principle ${l} is under no statement, nor among the mission's rules with why`);
   for (const [l, at] of [...under, ...Object.keys(rules).map((r) => [r, 'the mission\'s rules'])]) if (!letters.includes(l)) errors.push(`coverage.json: ${at} names principle ${l}, which toolkit-standard §D 0 has not`);
   return { lines, errors, statements: judged, stages, plan: mission?.plan };
 }

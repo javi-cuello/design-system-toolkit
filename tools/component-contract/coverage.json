@@ -1,5 +1,5 @@
 {
- "$comment": "Cells coverage.mjs counts that no test covers yet, each under the date and reason it was waived. A cell a test covers is taken out (coverage.mjs --check is red on one listed and covered). `mission` holds what the round trip must make true, once: `plan` the title of the plan whose stages show it, `stages` the statements a stage's exit must show; each scenario names the `statements` it tests, or `setup`, why it tests none, `waiting` those a waived scenario would, and a waiver with no cell those a test is still owed for.",
+ "$comment": "Cells coverage.mjs counts that no test covers yet, each under the date and reason it was waived. A cell a test covers is taken out (coverage.mjs --check is red on one listed and covered). `mission` holds what the round trip must make true, once: `plan` how the title of the plan starts, whose stages show it, `stages` the statements a stage's exit must show; each scenario names the `statements` it tests, or `setup`, why it tests none, `waiting` those a waived scenario would, and a waiver with no cell those a test is still owed for.",
  "mission": {
   "plan": "Master plan: the round trip",
   "says": "A component can be changed wherever someone works, and everyone else gets that same change, ready to use.",
