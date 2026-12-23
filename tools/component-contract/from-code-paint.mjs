@@ -8,7 +8,7 @@ import { shareOf, autoResizeOf, UNCLIPPED, angularRingRead, fillsFromCss, pathsO
 import { textStyleFields } from '../tokens/build-tokens.mjs';
 import { cssName } from '../tokens/names.mjs';
 import { atProps, glyphKeywordByDesign, keywordFill, iconColour, setsColour, markInherits, insidePlaced, ringRadius, variantDefaults, expand } from './from-code-boxes.mjs';
-import { once, px2, nameBorrowed, sayUntold, borderGradient, strokeProps, lineEdge, keepsRing, outlineIsOwn, writtenAs, shadeIn, shadowLayers, shadowsWithPlaces, ringStrokes, blurLayers, filterRead, isolatedBlend, textParts, withBlurs, booleansOf, visibilityOf, visibleAgrees, codeStyled, heldOn, shadowLengths, castBound, styleUnsaid, videoPaint, svgStroke, mixRead, mixedPaint, heldIn } from './from-code-looks.mjs';
+import { once, px2, nameBorrowed, sayUntold, borderGradient, strokeProps, lineEdge, keepsRing, browserRing, BROWSER_RING, outlineIsOwn, writtenAs, shadeIn, shadowLayers, shadowsWithPlaces, ringStrokes, blurLayers, filterRead, isolatedBlend, textParts, withBlurs, booleansOf, visibilityOf, visibleAgrees, codeStyled, heldOn, shadowLengths, castBound, styleUnsaid, videoPaint, svgStroke, mixRead, mixedPaint, heldIn } from './from-code-looks.mjs';
 import { axesUnsaid, typeBound, TYPE_VARS } from './from-code-type.mjs';
 import { INSTANCE_CSS, outlineIsRing, boundText, placedEcho, declaredKeys, labelSlots, slotSaid, labelGlyphs, propNames, joinedNames } from './from-code-props.mjs';
 import { boxFillKept, ownColourIds, ownGlyphColour, markColourInside, modesInside } from './from-code-marks.mjs';
@@ -19,7 +19,7 @@ const req = createRequire(import.meta.url);
 /* Each walked part's values as the anatomy's fields, a token where the code names one (main's read): fills `anatomy`,
    `drawn`, `ring` and `heldAt`. */
 export async function readPaint({
-  self, name, authoredWidth, authoredVars, layerVars, authoredValue, authoredOwn, authoredSide, authoredSelector,
+  self, name, authoredWidth, authoredVars, layerVars, authoredValue, authoredOwn, authoredSide, authoredRule, authoredSelector,
   authoredCurrentColor, authoredPaintKeyword, cssShadows, shadowKey, call, official, settings, figmaContract,
   table, props, joinedProps, mainOf, C, L, notes, ties, A, declared, layered, ownIcon, boxKept, boxGone,
   inherited, args, focused, drawnHere, raw, styles, styledAt, layoutAt, ruledAt, flowAt, viaVar, boxMark, svgWrap, mark,
@@ -319,6 +319,8 @@ export async function readPaint({
           // (a stroke an outline draws, never an effect style's ring: kept below where the shadow is a style)
           delete x.ownOutline; x.ownStroke = true;
         }
+        // (the browser's own ring where the design draws none: said, no layer. browserRing)
+        if (x.outline && x.outline.auto && browserRing(x.outline, L.drawnFrom || figmaContract, id, settings, await Promise.all(['outline-style', 'outline-color'].map((p) => authoredRule(L.tab, styledAt(id), p, styles))))) { once(notes, `${id}: ${BROWSER_RING}`); delete x.outline; }
         if (x.outline) {
           const o = x.outline, clear = +(o.offset + o.width).toFixed(2);
           ring.push([id, { kind: 'graphic', shape: 'rectangle', parent: id, position: 'absolute', absolute: { x: -clear, y: -clear, end: -clear, bottom: -clear }, constraints: { horizontal: 'stretch', vertical: 'stretch' },

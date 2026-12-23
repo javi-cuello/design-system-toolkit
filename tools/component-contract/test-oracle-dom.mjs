@@ -481,4 +481,9 @@ else {
   const own = { pseudoClasses: { Hover: ':hover', Focus: ':focus-visible' } }, pr = argsFor(c, {}, { state: 'pressed' }, own), hv = argsFor(c, {}, { state: 'hover' }, own);
   ok('a pointer state the settings draw by no pseudo-class is the state argument, not a forced pseudo-class; one they draw is forced',
     !pr.pseudo.length && pr.args.state === 'pressed' && hv.pseudo.join() === 'hover' && !('state' in hv.args), JSON.stringify([pr, hv])); }
+// a pointer state over a value the product holds (its ruling gives a pseudo-class and that value's attribute) passes both
+{ const on = '[data-state="chosen"]', c = { props: { state: { type: 'enum', role: 'interaction', values: ['rest', 'focus', 'chosen', 'focus-chosen'], default: 'rest', pointer: ['focus', 'focus-chosen'] } }, anatomy: {} };
+  const own = { pseudoClasses: { Focus: ':focus-visible', 'Focus chosen': ':focus-visible' }, stateAttributes: { Chosen: on, 'Focus chosen': on } }, at = (state) => argsFor(c, {}, { state }, own);
+  ok('a pointer state over a value the product holds is forced with that value passed; the plain one passes none',
+    at('focus-chosen').pseudo.join() === 'focus-visible' && at('focus-chosen').args.state === 'chosen' && at('focus').pseudo.join() === 'focus-visible' && !('state' in at('focus').args), JSON.stringify([at('focus-chosen'), at('focus')])); }
 console.log(`${n} passed`);

@@ -54,6 +54,9 @@ function carriedOf(asks, own, inside, more, taken, takes) {
   return fit.sort((a, b) => Object.keys(b[1]).length - Object.keys(a[1]).length)[0];
 }
 
+/* The args a mapping's axis value sends beside its own keys (tools/parity/REFERENCE.md, The mapping format). */
+export const argsBeside = ({ pseudo, on, layers, args, ...rest }) => args || rest;
+
 /* An axis's value from the attributes an element carries (carriedOf): the value whose args it all carries, else the one that asks
    for none. The host's own attributes first; an inner control's disabled only where they say none or beside all they say (a loading button
    whose <button> is disabled because it is busy stays loading), then the other flags its inner controls state (`inner`,
@@ -64,7 +67,12 @@ function carriedOf(asks, own, inside, more, taken, takes) {
    contract's own default (2026-12-11, no guesses). Tested by test-from-code.mjs. */
 export function axisValueOf(vals, attrs, innerDisabled = false, pseudo = null, defaults = null, { dflt = null, taken = null, takes = null, inner = {} } = {}) {
   const said = { ...inner, ...attrs }, others = Object.entries(vals).filter(([, a]) => a && Object.keys(a).length && !('pseudo' in a));
-  const forced = pseudo ? Object.entries(vals).find(([, a]) => a && a.pseudo === pseudo) : undefined;
+  // (a value that asks for args beside its pseudo-class is it only where the element carries them, and then before the
+  // value those args alone would be: a chosen field focused is neither the chosen one nor the focused)
+  const forcedTo = pseudo ? Object.entries(vals).filter(([, a]) => a && a.pseudo === pseudo).map(([v, a]) => [v, argsBeside(a)]) : [];
+  const both = carriedOf(forcedTo.filter(([, a]) => Object.keys(a).length), attrs, innerDisabled, inner, taken, takes);
+  if (both) return both[0];
+  const forced = forcedTo.find(([, a]) => !Object.keys(a).length);
   // (a forced pointer state beats a match on the axis's default value alone (`dflt`, its word): a placed select at its
   // default state forced to hover is hovered; any other value the host states (disabled, loading) still beats it)
   let hit = carriedOf(others, attrs, innerDisabled, inner, taken, takes);

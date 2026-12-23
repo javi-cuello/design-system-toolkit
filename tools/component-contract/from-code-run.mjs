@@ -625,7 +625,7 @@ export async function main() {
       // (each part read, by id: where a text sits, for placedEcho)
       const partsRead = Object.fromEntries(raw.map((e) => [e.id, e]));
       await readPaint({
-        self, name, authoredWidth, authoredVars, layerVars, authoredValue, authoredOwn, authoredSide, authoredSelector,
+        self, name, authoredWidth, authoredVars, layerVars, authoredValue, authoredOwn, authoredSide, authoredRule, authoredSelector,
         authoredCurrentColor, authoredPaintKeyword, cssShadows, shadowKey, call, official, settings, figmaContract,
         table, props, joinedProps, mainOf, C, L, notes, ties, A, declared, layered, ownIcon, boxKept, boxGone,
         inherited, args, focused, drawnHere, raw, styles, styledAt, layoutAt, ruledAt, flowAt, viaVar, boxMark, svgWrap, mark,

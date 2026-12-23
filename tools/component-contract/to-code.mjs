@@ -67,8 +67,17 @@ export const HOUSE = require('../snapshot/projects.cjs').flatSettings(require('.
 /* What draws each pointer state in CSS, keyed by the contract's value (the state option, kebab-cased): the settings'
    `pseudoClasses`, one owner for the stylesheet and the parity mapping (to-markup). A state with none is a prop's. */
 export const pseudoClasses = (t = HOUSE) => Object.fromEntries(Object.entries(t.pseudoClasses || {}).map(([state, ps]) => [kebab(state), ps]));
+// whether a pseudo-class is the focus state's: a project draws it by either, `:focus` or `:focus-visible`, as its own code does
+const drawsFocus = (ps) => ps === ':focus' || ps === ':focus-visible';
 /* A pointer state by the pseudo-class name CDP forces and a mapping's `pseudo` holds (the class without its colon), from the same settings; a state they give none is its own word. */
 export const pseudoName = (state, t = HOUSE) => (pseudoClasses(t)[state] || ':' + state).replace(/^:/, '');
+/* The value the product holds under a pointer state whose ruling states both (a tile's "Hover (expanded)", a field focused
+   with its value chosen): the one no pointer reaches, ruled by the same attribute (`stateAttributes`). Undefined where
+   the state holds nothing, or no value of the prop is ruled by what it holds. */
+export const heldValue = (p, v, t = HOUSE) => {
+  const held = Object.fromEntries(Object.entries(t.stateAttributes || {}).map(([k, x]) => [kebab(k), x])), ps = pseudoClasses(t);
+  return held[v] && ps[v] ? (p.values || []).find((w) => !ps[w] && held[w] === held[v]) : undefined;
+};
 /* The contract key of the disabled axis, read by its setting (`disabledAxis`), not by the word, in any letter case
    (a library's `dIsabled` is still its disabled axis): null where the settings name none or the contract has no such boolean. */
 export const disabledKey = (c, t = HOUSE) => {
@@ -687,6 +696,14 @@ const holdsTarget = (c, id, mains) => {
   };
   return (entry && (id === entry.input || id === entry.box)) || controlsOf(c).includes(id) || isControl(m) || (!m && e.kind === 'instance' && !!controlOf(e.component));
 };
+/* The layers `inner` records inside a placed instance (by their path in it) that its component has no part for, under a
+   part of its own (`match` pairs them, `M` that component as placed): no sheet names one, so the markup draws it there
+   with its look (to-markup-insides.mjs), and a state that draws one is a copy's (pointerWithOf). */
+export const lackedInside = (inner, match, M) => Object.keys(inner).filter((rel) => {
+  if (match[rel]) return false;
+  const up = rel.includes('/') ? rel.slice(0, rel.lastIndexOf('/')) : null, mk = up ? match[up] : 'root';
+  return !!mk && !['instance', 'slot'].includes((M[mk] || {}).kind);
+});
 const POINTER_WITH = new WeakMap();
 export function pointerWithOf(c, t = HOUSE, mains = NO_MAINS) {
   const memo = POINTER_WITH.get(c) || new Map(); POINTER_WITH.set(c, memo);
@@ -704,13 +721,24 @@ export function pointerWithOf(c, t = HOUSE, mains = NO_MAINS) {
     if (!ks.length) continue;
     // (one inside a placed component, its props an override there, is that component's copy's: the outermost)
     const named = [...Object.keys(v.set || {}).map((k) => (/^(.+)\.with$/.exec(k) || [])[1]).filter(Boolean), ...Object.keys(v.add || {}).filter((id) => v.add[id] && v.add[id].with)];
-    const ids = [...new Set(named.map((id) => (parts.get(id) || {}).inside || id))];
+    // (and one the state draws a layer inside of, or draws it otherwise, that its component has no part for)
+    const A = expand(c, { ...dflt, ...when }), R = expand(c, { ...dflt, ...when, ...Object.fromEntries(ks.map((k) => [k, dflt[k]])) });
+    const lacks = (a, id) => {
+      const m = a[id] && a[id].kind === 'instance' && mains(a[id].component, a[id].key ?? null);
+      if (!m) return {};
+      const { M } = placedAs(a, id, m, mains), inner = Object.fromEntries(Object.keys(a).filter((k) => k.startsWith(`${id}/`)).map((k) => [k.slice(id.length + 1), a[k]]));
+      const at = lackedInside(inner, placedOf(a, id, M), M);
+      return Object.fromEntries(Object.keys(inner).filter((k) => at.some((x) => k === x || k.startsWith(`${x}/`))).sort().map((k) => [k, inner[k]]));
+    };
+    const hosts = [...new Set([...Object.keys(v.set || {}), ...Object.keys(v.add || {})].map((k) => (parts.get(k.split('.')[0]) || {}).inside).filter(Boolean))];
+    const drawnIn = new Set(hosts.filter((id) => A[id] && R[id] && key(lacks(A, id)) !== key(lacks(R, id))));
+    const ids = [...new Set([...named.map((id) => (parts.get(id) || {}).inside || id), ...drawnIn])];
     for (const id of ids) {
       if (ks.length !== 1 || !ps[when[ks[0]]] || ((at.get(id) || {}).key && at.get(id).key !== ks[0])) { bad.add(id); continue; }
-      const A = expand(c, { ...dflt, ...when }), R = expand(c, { ...dflt, ...when, [ks[0]]: dflt[ks[0]] }), here = A[id];
+      const here = A[id];
       // (its props and those of each instance inside it, less its own pointer state)
       const props = (a) => [id, ...Object.keys(a).filter((k) => k.startsWith(`${id}/`)).sort()].map((k) => [k, a[k] && (a[k].kind === 'instance' || a[k].foreign) ? (k === id ? without(a[k].with, ownPointer(here)) : a[k].with) : null]);
-      if (!here || (R[id] && key(Object.fromEntries(props(A))) === key(Object.fromEntries(props(R))))) continue;
+      if (!here || (!drawnIn.has(id) && R[id] && key(Object.fromEntries(props(A))) === key(Object.fromEntries(props(R))))) continue;
       const x = at.get(id) || at.set(id, { key: ks[0], at: new Set() }).get(id);
       x.at.add(when[ks[0]]);
     }
@@ -1175,9 +1203,9 @@ export function condition(c, n, key, value, t = HOUSE, mains = null, library = {
   const disabled = `:is(${[...(dis ? [`[${n.attr(dis)}]:not([${n.attr(dis)}="false"])`] : []), ':disabled', ...reach(':disabled'), ...ariaDis].join(', ')})`;
   if (p.role === 'interaction') {
     // a box that names no control is focused when what it holds is (a card's own button or link stands for it)
-    const focused = control || placed.length ? reach(':focus-visible') : [':has(:focus-visible)'];
+    const focused = (ps) => (control || placed.length ? reach(ps) : [`:has(${ps})`]);
     // each pointer state by the pseudo-class the settings give it: focus reaches what the box holds, a press its control
-    const PS = Object.fromEntries(Object.entries(pseudoClasses(t)).map(([v, ps]) => [v, ps === ':focus-visible' ? `:is(:focus-visible, ${focused.join(', ')})`
+    const PS = Object.fromEntries(Object.entries(pseudoClasses(t)).map(([v, ps]) => [v, drawsFocus(ps) ? `:is(${[ps, ...focused(ps)].join(', ')})`
       : ps === ':active' && control ? `:is(:active, :has(> ${control}:active))` : ps]));
     // a state the contract draws no disabled variant of does not reach a disabled control: there, a disabled box
     // hovered or focused is still drawn at rest
@@ -1244,18 +1272,32 @@ export function ringOf(c, when, id, e, a, t = HOUSE) {
   // can reach its band: elsewhere the ring is a layer of its own at its place, read back from the code: ringCovered)
   return r && !ringCovered(c, t).has(id) ? r : null;
 }
-// the focus state is the one the settings draw with :focus-visible
-const focusedAt = (c, when, t) => { const ps = pseudoClasses(t); return Object.entries(c.props).some(([k, p]) => p.role === 'interaction' && ps[when[k]] === ':focus-visible'); };
+// the focus state is the one the settings draw by a focus pseudo-class
+const focusedAt = (c, when, t) => { const ps = pseudoClasses(t); return Object.entries(c.props).some(([k, p]) => p.role === 'interaction' && drawsFocus(ps[when[k]])); };
 /* Whether part `id` is a placed component the design keys as its box's focus ring (`<box>/focusRing`, the key from-code's
    ringKeyOf gives a box's own ring) at a focus combination: the ring the design draws there, never an outline (ringShape
    takes no placed component), so the box's own outline is off: only one placed out of the flow over the whole box, as
    ringShape takes a ring layer (its four edges one distance from the box's: the design keys it the box's ring and draws no outline there, whatever
-   its inset), and shown at `when` (a visibility a prop or mode sets is no answer there); a small marker of that name, or a ring hidden there, leaves the outline on. Tested by test-to-code.mjs. */
-export function placedRing(c, when, id, e, t = HOUSE) {
-  if (!(e && e.kind === 'instance' && e.parent && id === `${e.parent === 'root' ? '' : `${e.parent}/`}focusRing` && focusedAt(c, when, t))) return false;
+   its inset), and shown at `when`; or, under any key and at any inset, one drawn at a focus alone whose own contract is a
+   stroke stretched over the box (ringAlone, focusOnly; S3, 2026-12-23: a library's `Focus indicator`) (a visibility a prop or mode sets is no answer there); a small marker of that name, or a ring hidden there, leaves the outline on. Tested by test-to-code.mjs. */
+export function placedRing(c, when, id, e, t = HOUSE, mains = NO_MAINS) {
+  if (!(e && e.kind === 'instance' && e.parent && focusedAt(c, when, t)) || !(e.visible === undefined || e.visible === true)) return false;
   const x = e.absolute, edges = x ? [x.x, x.y, x.end, x.bottom] : [];
-  const covers = e.position === 'absolute' && edges.every((v) => typeof v === 'number' && v === edges[0]);
-  return covers && (e.visible === undefined || e.visible === true);
+  if (e.position !== 'absolute' || !edges.every((v) => typeof v === 'number') || !edges.length) return false;
+  if (id === `${e.parent === 'root' ? '' : `${e.parent}/`}focusRing`) return edges.every((v) => v === edges[0]);
+  return ringAlone(mains(e.component, e.key ?? null), e) && focusOnly(c, when, id, t);
+}
+/* Whether placed component `m` at the props `e` gives it is a ring by what it draws: a stroke and nothing else, stretched
+   with the box it stands over. Read from its own contract, never its name; one the library does not hold is no ring. */
+function ringAlone(m, e) {
+  const k = e.constraints || {}, a = m ? atProps(m, e.with || {}) : {}, root = a.root;
+  return k.horizontal === 'stretch' && k.vertical === 'stretch' && !!root && Object.keys(a).length === 1 && !!root.border && !root.background && !root.backgroundImage;
+}
+/* Whether part `id`, drawn at `when`, is drawn at none of the states that are no focus, the other props kept. */
+function focusOnly(c, when, id, t) {
+  const ps = pseudoClasses(t);
+  return Object.entries(c.props).filter(([k, p]) => p.role === 'interaction' && drawsFocus(ps[when[k]]))
+    .every(([k, p]) => p.values.filter((v) => !drawsFocus(ps[v])).every((v) => !expand(c, { ...when, [k]: v })[id]));
 }
 function ringShape(c, when, id, e, a, t) {
   const focus = focusedAt(c, when, t);
@@ -1344,11 +1386,11 @@ export function ringCovered(c, t = HOUSE) {
   // (only a contract that draws a focus state and some layer a variant adds ringed at it: the rest have nothing to judge)
   const any = ringCandidates(c, t).size > 0;
   if (any) {
-    const ps = pseudoClasses(t), focus = (w) => Object.entries(c.props).some(([k, p]) => p.role === 'interaction' && ps[w[k]] === ':focus-visible');
+    const ps = pseudoClasses(t), focus = (w) => Object.entries(c.props).some(([k, p]) => p.role === 'interaction' && drawsFocus(ps[w[k]]));
     const restacks = mayRestack(c, t);
     // (every combination the sheet draws, each at a focus state of a prop no variant names, where it holds none: such a
     // prop's states are the browser's, drawn over every combination)
-    const foci = Object.entries(c.props || {}).flatMap(([k, p]) => (p.role === 'interaction' ? (p.values || []).filter((v) => ps[v] === ':focus-visible').map((v) => [k, v]) : []));
+    const foci = Object.entries(c.props || {}).flatMap(([k, p]) => (p.role === 'interaction' ? (p.values || []).filter((v) => drawsFocus(ps[v])).map((v) => [k, v]) : []));
     const invalid = (w) => (c.invalid || []).some((x) => Object.entries(x).every(([k, v]) => String(w[k]) === String(v)));
     for (const m of combinations(c).flatMap((m) => (focus({ ...D, ...m }) ? [m] : foci.filter(([k]) => !(k in m)).map(([k, v]) => ({ ...m, [k]: v }))))) {
       const when = { ...D, ...m };
@@ -1407,7 +1449,7 @@ const lifted = (x) => (x.opacity != null && !(isNum(x.opacity) && x.opacity >= 1
 // (a variant of another prop whose layer is drawn wherever focus also holds)
 function ringCandidates(c, t) {
   const ps = pseudoClasses(t), D = variantDefaults(c);
-  const foci = Object.entries(c.props || {}).flatMap(([k, p]) => (p.role === 'interaction' ? (p.values || []).filter((v) => ps[v] === ':focus-visible').map((v) => [k, v]) : []));
+  const foci = Object.entries(c.props || {}).flatMap(([k, p]) => (p.role === 'interaction' ? (p.values || []).filter((v) => drawsFocus(ps[v])).map((v) => [k, v]) : []));
   const out = new Set();
   for (const v of c.variants || []) for (const [k, e] of Object.entries(v.add || {})) {
     if (!e || out.has(k)) continue;
@@ -2396,7 +2438,7 @@ export function drawn(c, when, mains = NO_MAINS, t = HOUSE, known = {}) {
     if (!ring && e.position === 'absolute' && e.parent && ringCovered(c, t).has(id) && ringShape(c, when, id, e, a, t) && !ownOutline(a[e.parent] || {})) extra.push([e.parent, [['outline', '0']]]);
     // (and a placed component the design keys as its box's ring, `<box>/focusRing` drawn at a focus, is that box's ring:
     // the box's own outline off there too, or the browser's focus outline draws a second ring the design does not)
-    if (placedRing(c, when, id, e, t) && !ownOutline(a[e.parent] || {})) extra.push([e.parent, [['outline', '0']]]);
+    if (placedRing(c, when, id, e, t, mains) && !ownOutline(a[e.parent] || {})) extra.push([e.parent, [['outline', '0']]]);
     // (a layer the markup draws as an element of its own, a box at another combination, draws nothing where its outline
     // rings: a rule of that combination would otherwise reach here and draw the layer twice, the box and the outline)
     if (ring && boxedSomewhere(c, id, t)) out[id] = { decls: new Map([['display', { v: 'none' }]]), unread: [] };

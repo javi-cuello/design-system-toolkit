@@ -1,7 +1,7 @@
 /* What a placed component draws inside its host: marks, swaps, slots, and the conditions a part is drawn under.
    Reached through to-markup.mjs only. */
 import { declarations, borderBox } from './css.mjs';
-import { HOUSE, isDrawing, partSeg, vectorSvgOf, namesFor, wordsOf as sheetWords, tokenNames, markupOrder, combinations, condition, entryOf, stepOf } from './to-code.mjs';
+import { HOUSE, isDrawing, partSeg, vectorSvgOf, namesFor, wordsOf as sheetWords, tokenNames, markupOrder, combinations, condition, entryOf, stepOf, lackedInside } from './to-code.mjs';
 import { meets, bareProp, foreignOpened, partName, camel, placedOf, expand, variantDefaults, everyLayer, stacked } from './layers.mjs';
 import { TRUE, FALSE, EVERYWHERE, is, not, all, any, simplified } from './to-markup-when.mjs';
 import { JS, keyIndex, placedAs, placedMatch, atProps, propsOf, givenOf, MODES, swapKeysOf, isSelf, at, ownIconOf, pointerWords, unreadMark, ICONS } from './to-markup-props.mjs';
@@ -183,11 +183,10 @@ export function insideOf(a, hid, mainOf, { whole = new Set(), seen = new Set(), 
   }
   // a layer the placed component has no part for, under one of its own parts (a state layer over a handle, a headline
   // an app bar shows): drawn into that part at its place, with the look the design gives it (no sheet names it)
-  for (const rel of Object.keys(inner)) {
-    if (match[rel]) continue;
+  for (const rel of lackedInside(inner, match, M)) {
     // (one directly under the instance goes into its root, the entry named '')
     const up = rel.includes('/') ? rel.slice(0, rel.lastIndexOf('/')) : 'root', mk = up === 'root' ? 'root' : match[up];
-    if (!mk || (mk !== 'root' && !own(mk)) || ['instance', 'slot'].includes((M[mk] || {}).kind)) continue;
+    if (mk !== 'root' && !own(mk)) continue;
     const node = addedOf(a, `${hid}/${rel}`, mainOf, { library, lang, settings, refuse: unkeyed, lack, unread });
     if (!node) continue;
     for (const k of Object.keys(a)) if (k === `${hid}/${rel}` || k.startsWith(`${hid}/${rel}/`)) { seen.add(k); if (added) added.add(k); }

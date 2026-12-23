@@ -14,7 +14,7 @@ import { placedOf, foreignOpened, variantDefaults, expand } from './layers.mjs';
 import { tokenNames, ownPointerOf, placedPseudo, pointerWithOf, pointerModesOf, pointerNamesOf, settingFor } from './to-code.mjs';
 import { byCodePoint } from '../shared/output.mjs';
 import { lockDir } from '../shared/lock.mjs';
-import { UNKEYED_RING } from './from-code.mjs';
+import { UNKEYED_RING, BROWSER_RING } from './from-code.mjs';
 import { toDtcgSnapshot } from '../tokens/from-snapshot.mjs';
 import { STORED_GAPS } from './stored-state.mjs';
 import { UNDRAWN } from './geometry.mjs';
@@ -327,7 +327,7 @@ export function unboundProps(spec) {
    (from-code UNKEYED_RING, among its notes) and each thing it could not tell from the page (its own field, `untold`,
    from-code's sayUntold), never a row, never silent. */
 // (and, with them, what roundTrip restated at the library's size of a parent, both sizes said: said, never short of strict)
-export const notComparedOf = (r, reading) => { const xs = [...(r.notCompared || []), ...((reading && reading.notes) || []).filter((x) => typeof x === 'string' && x.includes(UNKEYED_RING)), ...((reading && reading.untold) || [])]; return { ...(xs.length && { notCompared: xs }), ...(r.restated && { restated: r.restated }) }; };
+export const notComparedOf = (r, reading) => { const xs = [...(r.notCompared || []), ...((reading && reading.notes) || []).filter((x) => typeof x === 'string' && (x.includes(UNKEYED_RING) || x.includes(BROWSER_RING))), ...((reading && reading.untold) || [])]; return { ...(xs.length && { notCompared: xs }), ...(r.restated && { restated: r.restated }) }; };
 /* A browser reading's rows inside a placed instance of a component the library holds, split off where that component's
    own reading already has the same row (the same field inside it, the same values either side: a placed Button's
    content width, which the Button's own reading counts): counted there, once, never again in each component that places

@@ -21,6 +21,10 @@ import { propsOf } from './to-markup-props.mjs';
     ok('a renamed prop\'s arg is read by the attribute its host carries it as', axisValueOf(axes.Type, { type: 'square' }) === 'Square' && axisValueOf(axes.Type, {}) === undefined); }
   ok('an inner control\'s disabled counts only where the host says none: a busy loading button stays loading', axisValueOf(state, { loading: '' }, true) === 'loading' && axisValueOf(state, {}, true) === 'disabled');
   // (2026-12-11, no guesses: a prop the code does not pass stays absent, held by the compare to the contract's default)
+  { const held = { Rest: { state: 'rest' }, Focus: { pseudo: 'focus-visible' }, Chosen: { state: 'chosen' }, 'Focus chosen': { pseudo: 'focus-visible', state: 'chosen' } }, at = (a, ps) => axisValueOf(held, a, false, ps);
+    ok('an element focused over a value it holds is the state that says both, neither the value nor the plain focus',
+      at({ state: 'chosen' }, 'focus-visible') === 'Focus chosen' && at({ state: 'chosen' }) === 'Chosen' && at({}, 'focus-visible') === 'Focus', JSON.stringify([at({ state: 'chosen' }, 'focus-visible'), at({ state: 'chosen' }), at({}, 'focus-visible')]));
+    ok('…and a mapping with only the state that says both reads no plain focus as it', axisValueOf({ Rest: {}, 'Focus chosen': held['Focus chosen'] }, {}, false, 'focus-visible') !== 'Focus chosen'); }
   ok('no args carried is no value: never the one that asks for none', axisValueOf(state, {}) === undefined
     && axisValueOf({ Off: {}, On: { loading: true } }, { 'data-loading': 'false' }) === 'Off' && axisValueOf(state, { 'data-loading': 'false' }) === 'default' && axisValueOf({ Off: {}, On: { disabled: true } }, {}) === 'Off');
   // an enum's arg the host states at a value no other takes is that axis stated at the one that asks for none: the

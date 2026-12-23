@@ -2824,9 +2824,29 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
         const d = document.getElementById('d'); d.style.outlineStyle = 'auto'; const x = document.getElementById('x'); return [...out, at(getComputedStyle(d), d), at(getComputedStyle(d)), at(getComputedStyle(x), x)]; }, outlineDrawn.toString());
       ok('a focused input with `outline-width: 0` reads the browser\'s ring; with `outline: 0`, none; an auto ring on an element that takes no focus (a wrapper, a disabled button), none',
         JSON.stringify(got[0]) === '{"width":2,"offset":-2,"auto":2}' && got[1] === null && got[2] === null && JSON.stringify(got[3]) === '{"width":2,"offset":-1,"auto":1}' && got[4] === null, JSON.stringify(got));
+      // (S3, 2026-12-23) whose sheet the ring's style and colour come from, as Chrome says it: a page's `outline` is seen in both
+      const { authoredRule } = await import('../parity/external.mjs'), { browserRing } = await import('./from-code.mjs');
+      await navigate(tab, 'http://outline.test/', { html: '<!doctype html><style>:root { --r: 2px auto red } #s:focus-visible { outline: 2px auto red } #v:focus-visible { outline: var(--r) } #c:focus-visible { outline-color: red }</style><button id="b"></button><button id="s"></button><button id="v"></button><button id="c"></button><button id="i" style="outline: auto"></button>' });
+      const theirs = {};
+      for (const id of ['b', 's', 'v', 'c', 'i']) {
+        const o = await call(tab, (src, at) => { const n = document.getElementById(at); n.focus({ focusVisible: true }); return new Function(`return ${src}`)()(getComputedStyle(n), n); }, outlineDrawn.toString(), id);
+        theirs[id] = [!!(o && o.auto), browserRing(o, { anatomy: { root: { kind: 'container' } }, variants: [] }, 'root', undefined, await Promise.all(['outline-style', 'outline-color'].map((p) => authoredRule(tab, `#${id}`, p))))];
+      }
+      ok('in Chrome, a focused button\'s ring is the browser\'s where the page writes none, the page\'s where it writes an outline (plain, through a var or inline) or its colour',
+        JSON.stringify(theirs) === '{"b":[true,true],"s":[true,false],"v":[true,false],"c":[true,false],"i":[true,false]}', JSON.stringify(theirs));
     } finally { await browser.close(); }
   }
 }
+// (S3, 2026-12-23: the browser's own focus outline, read as a ring layer the design never drew, wherever the design draws
+// no ring at a focus: said and kept, no layer; only where the browser's own sheet alone writes it)
+{ const { browserRing } = await import('./from-code.mjs'), ua = { selector: ':focus-visible', at: null, ua: true }, page = { selector: '.btn:focus-visible', at: [1, 0] };
+  const auto = { width: 2, offset: -1, auto: 1 }, none = { anatomy: { root: { kind: 'container' } }, variants: [] }, keeps = { ...none, variants: [{ when: { state: 'focus' }, add: { focusRing: { kind: 'graphic', parent: 'root' } } }] };
+  const at = (o, design, rules) => browserRing(o, design, 'root', undefined, rules);
+  ok('an auto outline the browser\'s own sheet alone writes, on a box whose design keeps no ring, is the browser\'s', at(auto, none, [ua, ua]));
+  ok('…never one a rule of the page writes, wholly, by its style or by its colour, or one whose rule has no name (an inline style)',
+    !at(auto, none, [page, page]) && !at(auto, none, [page, ua]) && !at(auto, none, [ua, page]) && !at(auto, none, [null, null]) && !at(auto, none, [ua, null]));
+  ok('…nor a solid outline, one on an ::after, one on a box whose design keeps a ring, or code with no design at all',
+    !at({ width: 2, offset: 0 }, none, [ua, ua]) && !at({ ...auto, after: true }, none, [ua, ua]) && !at(auto, keeps, [ua, ua]) && !at(auto, null, [ua, ua])); }
 { // an icon coloured with nothing (to-code's transparent, for a glyph Figma paints with nothing) reads with no colour;
   // one drawn in a colour reads that colour's token
   const { iconColour } = await import('./from-code.mjs');
@@ -3589,6 +3609,13 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
   const all = { __state: 'rest' };
   ok('a contract whose string default changed renders other words at the same combination, and its label moves (the combination\'s did not)',
     plan(all).args.label === 'Save' && plan(all).words.label === 'evaS' && planLabel(plan(all)) !== planLabel(plan(all, { own: own('Send') })) && before(all) === before({ ...all }));
+  // (a pointer state over a value the product holds, from the mapping's axis to the story's args: both reach the page)
+  { const { governedReading } = await import('./from-code.mjs'), held = { pseudo: 'focus-visible', state: 'chosen' };
+    const G = governedReading({ variants: new Map([['State=Focus', { args: {}, pseudo: 'focus-visible' }], ['State=Focus chosen', { args: { state: 'chosen' }, pseudo: 'focus-visible' }]]), mapping: { root: '.x', axes: { State: { Focus: { pseudo: 'focus-visible' }, 'Focus chosen': held } } } },
+      { props: { state: { figma: 'State', values: { focus: 'Focus', 'focus-chosen': 'Focus chosen' } } }, ids: {} }, { stateAxis: 'State', container: '#root' });
+    const both = plan({ __state: 'focus-chosen' }, { pseudoOf: G.pseudoOf }), one = plan({ __state: 'focus' }, { pseudoOf: G.pseudoOf });
+    ok('a pointer state over a value the product holds is drawn as both: the pseudo-class forced and the value passed; the plain one passes none',
+      both.at && both.at.pseudo === 'focus-visible' && both.args.state === 'chosen' && one.at.pseudo === 'focus-visible' && !('state' in one.args) && planLabel(both) !== planLabel(one), JSON.stringify([both, one])); }
   const hover = { __state: 'hover' }, a = plan(hover, { forwarded: () => [{ selector: '.icon', pseudo: 'hover' }] }), b = plan(hover, { forwarded: () => [] });
   ok('a placed component forced with the state (forwarded) is in the label: a design that stops forwarding it misses', a.at === pseudoOf.hover && a.also.length === 1 && planLabel(a) !== planLabel(b));
   ok('a state no pointer reaches is the markup\'s own prop, and the label says it; at rest it is not given', plan({ __state: 'loading' }).args.state === 'loading' && plan({ __state: 'loading' }).at === null && !('state' in plan(all).args));

@@ -1199,6 +1199,9 @@ ringed.variants.push({ when: { state: 'focus' }, add: { ring: { kind: 'graphic',
 const rcss = toCss(ringed, 'chip', { naming: { kind: 'class', prefix: 'ds-', part: '__' } });
 // covers to-code: state-focus css-outline-focus
 ok('a ring layer is an outline on what it rings, offset 4 less 2, read through the ring knob, and no element of its own', has(rcss, /\.ds-chip:where\(:is\(:focus-visible, :has\(:focus-visible\)\)\)$/, { 'outline': 'var(--ds-ring, 2px solid var(--focus-colour))', 'outline-offset': '2px' }) && !sheetRules(rcss).some((r) => /__ring/.test(r.sel)));
+// covers to-code: state-focus css-outline-focus
+{ const at = (sel) => toCss(ringed, 'chip', { naming: { kind: 'class', prefix: 'ds-', part: '__' }, settings: { ...HOUSE, pseudoClasses: { Hover: ':hover', Focus: sel } } }), byFocus = at(':focus');
+  ok('a project that draws its focus by :focus gets the sheet one that draws it by :focus-visible gets, ring and reach, by its own pseudo-class', has(byFocus, /\.ds-chip:where\(:is\(:focus, :has\(:focus\)\)\)$/, { 'outline': 'var(--ds-ring, 2px solid var(--focus-colour))', 'outline-offset': '2px' }) && byFocus === at(':focus-visible').replaceAll(':focus-visible', ':focus'), byFocus.slice(0, 600)); }
 // the ring's corners: a box that paints nothing takes them less the clearance while focused; one that paints keeps its own
 const cornered = (root, painted = false) => { const r = JSON.parse(JSON.stringify(ringed)); for (const v of r.variants) if (v.set) for (const k of Object.keys(v.set)) if (/^root\.(background|border|shadow|overflow|shape|mask)$/.test(k)) delete v.set[k]; if (painted) r.variants.unshift({ when: { size: 'sm' }, set: { 'root.background': 'C/x' } }); r.anatomy.root = { ...r.anatomy.root, ...root }; delete r.anatomy.root.background; Object.assign(r.anatomy.root, root); r.variants.at(-1).add.ring.radius = 'Corner/16'; return toCss(r, 'chip', { naming: { kind: 'class', prefix: 'ds-', part: '__' }, settings: RANGED }); };
 // (the corner token's least known over the clearance, the settings' tokenRange: else its corner less the clearance may be
@@ -3011,6 +3014,17 @@ ok('a placed component stretched by its insets takes no size from its main', dec
     ok('…a ring a prop shows (no answer at a combination) keeps the box\'s focus outline', !at(bound, { state: 'focus' }));
     ok('…a small marker under that key, or the ring hidden at disabled and focus, keeps the box\'s focus outline',
       !at(marker, { state: 'focus' }) && !at(hid, { state: 'focus', off: true }) && (at(hid, { state: 'focus', off: false }) || {}).v === '0'); }
+  // (S3, 2026-12-23: a library's focus indicator, placed under a key of its own at insets of its own, is that ring by what
+  // its own contract draws, a stroke alone stretched over the box, and by where: at a focus and no other state)
+  { const place = (over = {}) => ({ component: 'Btn', props: { state }, anatomy: { root: { kind: 'container', layout: { direction: 'row', gap: 0, padding: { top: 2, end: 2, bottom: 2, start: 2 } }, width: 'hug', height: 'hug' } },
+      variants: [{ when: { state: 'focus' }, add: { mark: { kind: 'instance', component: 'Mark', parent: 'root', order: 0, position: 'absolute', absolute: { x: -2, y: 2, end: -2, bottom: 2 }, constraints: { horizontal: 'stretch', vertical: 'stretch' }, width: 16, height: 16, ...over } } }] });
+    const mark = (root = {}, more = {}) => ({ component: 'Mark', props: {}, anatomy: { root: { kind: 'container', width: 16, height: 16, border: { color: 'C/f', width: 3, align: 'outside' }, ...root }, ...more }, variants: [] });
+    const off = (x, m, w = { state: 'focus' }) => ((drawn(x, w, (n) => (n === 'Mark' ? m : null)).root || { decls: new Map() }).decls.get('outline') || {}).v === '0';
+    const always = place(); always.anatomy.mark = always.variants[0].add.mark; always.variants = [];
+    ok('a placed stroke-only component stretched over its box at a focus alone is that box\'s ring under any key and inset: the box\'s own outline is off there', off(place(), mark()) && !off(place(), mark(), { state: 'rest' }));
+    ok('…never one with a fill or a part of its own, one not stretched, one drawn at rest too, or one the library does not hold',
+      !off(place(), mark({ background: 'C/b' })) && !off(place(), mark({}, { dot: { kind: 'graphic', parent: 'root', width: 4, height: 4, order: 0 } }))
+      && !off(place({ constraints: { horizontal: 'start', vertical: 'start' } }), mark()) && !off(always, mark()) && !off(place(), null)); }
   // (a ring a variant of another prop adds, drawn wherever focus also holds: judged too, never passed unchecked)
   const bySize = (() => { const x = c({ ...flush, wordsAt: 2 }); x.props.size = { type: 'enum', values: ['md', 'lg'], default: 'md' }; x.variants[0].when = { size: 'lg' }; return x; })();
   ok('…a ring a variant of another prop adds, drawn where focus holds too, is judged at those combinations',
@@ -3686,6 +3700,12 @@ ok('a placed component stretched by its insets takes no size from its main', dec
   ok('its own pointer state alone is no copy\'s (the browser\'s); a state with no pseudo-class leaves it uncopied', of(card([{ when: { state: 'hover' }, set: { 'link.with': { On: 'False', State: 'Hover' } } }])) === '[]'
     && of(card([{ when: { state: 'held' }, set: { 'link.with': { On: 'True' } } }])) === '[]');
   ok('an override a pointer state gives inside a placed component is the copy of the outermost one', of(card([{ when: { state: 'focus' }, set: { 'menu/item.with': { On: 'True' } } }])) === '[["menu","state",["focus"]]]');
+  // (2026-12-23: a slider's handle, its state layer added by the slider at hover and press and at value 0: the handle has
+  // no such layer, so no sheet names it and the markup drew it at value 0 alone, in the rest's colour)
+  const layer = (background) => ({ kind: 'container', parent: 'link', position: 'absolute', background }), adds = (state, x, k = 'link/veil') => ({ when: { state }, add: { [k]: layer(x) } });
+  ok('a layer a pointer state adds inside a placed component that has none such: a copy for each state that draws it', of(card([adds('hover', 'veil/8'), adds('focus', 'veil/10')])) === '[["link","state",["hover","focus"]]]', of(card([adds('hover', 'veil/8'), adds('focus', 'veil/10')])));
+  ok('…one drawn at rest too is copied only where the state draws it otherwise', of(card([adds('hover', 'veil/8'), { when: { state: 'focus' }, set: { 'link/veil.background': 'veil/10' } }], { 'link/veil': layer('veil/8') })) === '[["link","state",["focus"]]]');
+  ok('…never for a part the component has, which its sheet reaches, nor at a state with no pseudo-class', of(card([{ when: { state: 'hover' }, set: { 'menu/item.background': 'veil/8' } }])) === '[]' && of(card([adds('held', 'veil/8')])) === '[]');
   ok('one a variant swaps for another component is not copied', of(card([{ when: { state: 'hover' }, set: { 'link.with': { On: 'True' } } }, { when: { state: 'focus' }, set: { 'link.component': 'List' } }])) === '[]');
   ok('asked again of the same contract, with or without the library, it answers from its memo', pointerWithOf(a) === pointerWithOf(a) && pointerWithOf(a, HOUSE, lib(a)) !== pointerWithOf(a) && ((m) => pointerWithOf(a, HOUSE, m) === pointerWithOf(a, HOUSE, m))(lib(a))); }
 // 2026-11-28: a placed component the design gives a pointer value of its own where nothing forwards one (a definition

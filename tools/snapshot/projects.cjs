@@ -970,11 +970,11 @@ function flatSettings(house, lib, naming = {}, a11yTarget = null, kinds = null) 
       if (row.largeTextContrast != null) t.largeTextContrast = row.largeTextContrast;
     }
   }
-  // pseudoClasses is the one owner of the pointer states: unset, pointerStates are its keys and focusState the key drawn by :focus-visible
+  // pseudoClasses is the one owner of the pointer states: unset, pointerStates are its keys and focusState the key drawn by :focus-visible, or by :focus where none is
   const ps = t.pseudoClasses && Object.entries(t.pseudoClasses);
   if (ps && !t.pointerStates) t.pointerStates = ps.map(([k]) => k);
-  // (a project whose pseudo-classes draw none by :focus-visible keeps the house's focus state: figma-standard rule 39 reads it, so it is never lost)
-  const focusKey = (m) => (Object.entries(m || {}).find(([, v]) => v === ':focus-visible') || [])[0];
+  // (a project whose pseudo-classes draw none by either keeps the house's focus state: figma-standard rule 39 reads it, so it is never lost)
+  const focusKey = (m) => [':focus-visible', ':focus'].map((ps) => (Object.entries(m || {}).find(([, v]) => v === ps) || [])[0]).find(Boolean);
   if (!t.focusState) { const f = focusKey(t.pseudoClasses) || focusKey((house.variants || {}).pseudoClasses); if (f) t.focusState = f; }
   const header = (c) => (t.categoryMarker ? t.categoryMarker + ' ' : '') + c;
   if (t.categoryMarker) t.sectionHeader = '^' + esc(t.categoryMarker) + ' [A-Z][A-Z &]*$';

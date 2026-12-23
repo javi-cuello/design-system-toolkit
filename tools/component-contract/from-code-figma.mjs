@@ -707,7 +707,7 @@ export const pageReusable = () => !!window.ready && document.body.childElementCo
    as its stand-in, at its default's own words, so what is measured is what the design holds; `words`, by arg, the
    stand-in each of those reads back as (standIn), which the page never lays out; a state no pointer reaches as the
    markup's own prop (`stateArg`), the has-value `flag` folded into its input's value (on, the sample where none is
-   given); `at`, the pointer state forced (`pseudoOf[__state]`), and `also`, the placed components forced with it
+   given); `at`, the pointer state forced (`pseudoOf[__state]`), whose `held` args are the story's too, and `also`, the placed components forced with it
    (`forwarded(combo)`); `combo`, the design's combination it draws. The read cache keeps a render by it (planLabel),
    never by `all`: a contract change that alters what is drawn (a string's default, a forwarded state) misses. Tested by
    test-from-code.mjs. */
@@ -721,6 +721,7 @@ export function selfPlan(all, { c, own, flag = null, entry = null, pseudoOf = {}
   const at = pseudoOf[__state] || null, also = at && forwarded ? forwarded(combo) : [];
   // a state no pointer reaches is the markup's own prop (state="loading")
   if (__state !== undefined && __state !== restOf(c) && !at && stateArg) args[stateArg] = __state;
+  if (at && at.held) Object.assign(args, at.held);
   // the has-value flag is the input's: on, it holds its value (the sample where none is given); off, it is left as given,
   // empty unless the mapping's own has-value state gives it one (the story's value starts empty)
   if (flag && flag.name in args) { if (args[flag.name] === flag.on && !args[flag.value]) args[flag.value] = flag.sample; delete args[flag.name]; }

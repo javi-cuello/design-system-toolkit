@@ -460,6 +460,16 @@ export function placeRings(anatomy, ring, design, combo, settings = undefined, s
    and eval counts it among a reading's fields not compared (its notes, by this words). */
 export const UNKEYED_RING = 'an outline the code draws where the design keys its ring as a part the reading holds (a placed ring): no part of the design names it, not compared';
 
+/* The words of the browser's own focus outline (style auto, no rule of the page's) on a box whose design draws no ring: it
+   stays, since a keyboard user needs it, and is said, never a layer of the design's. */
+export const BROWSER_RING = 'the design draws no focus ring here: the browser\'s own outline stays at focus';
+
+/* Whether outline `o` (outlineDrawn's) of box `id` is that one: a design is given (`design`) and keeps no ring on the box
+   (keepsRing), and the browser's own sheet gives the outline its style, and its colour (`rules`: authoredRule's of
+   outline-style and outline-color, which a page's `outline` sets too). A rule nobody can name (an inline style) is the
+   page's. With no design the code is all there is, and its ring is read as drawn. Tested by test-from-code.mjs. */
+export const browserRing = (o, design, id, settings, rules) => !!(o && o.auto && !o.after && design) && rules.every((r) => r && r.ua) && !keepsRing(design, id, settings);
+
 /* Whether an outline a box draws is its own stroke (else, in a focused render, a focus ring layer): not one drawn by an
    ::after, nor on a box with a border of its own, nor clear (a placeholder drawing nothing); and at rest, or inside a
    placed component's insides (insidePlaced) unless the design keeps a ring there (`ringed`: its `<id>/focusRing`, or ringKeyOf's).

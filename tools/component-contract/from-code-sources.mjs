@@ -14,7 +14,7 @@ import { langOf } from '../shared/code-names.mjs';
 import { autoLinedLibrary } from './line-box.mjs';
 import { sourceParts, storedView, contractView, variantDefaults, clearValue, atProps, partsById, isSlotMark, markStandIns } from './from-code-boxes.mjs';
 import { mappingArgs, librarySettings, placedLooks, inDesignStates } from './from-code-looks.mjs';
-import { axisDefault, defaultsByArg, renamedJoins, compatible, standIn, selfControl, attrsByArg } from './from-code-props.mjs';
+import { axisDefault, argsBeside, defaultsByArg, renamedJoins, compatible, standIn, selfControl, attrsByArg } from './from-code-props.mjs';
 import { sheetOwner, sheetsOf, codeFigma } from './from-code-parts.mjs';
 import { forceAt, combosFor, selfPlan, forwardedAt, drawnAsSeen, pageReusable, selfPageCode, cachedRender } from './from-code-figma.mjs';
 import { noFirstReading } from './from-code-paint.mjs';
@@ -179,7 +179,9 @@ export function governedReading(t, b, { stateAxis = null, container = '' } = {})
   };
   const stateId = stateAxis && propOf[stateAxis];
   const pseudoOf = {};
-  for (const [n, v] of t.variants) if (v.pseudo && stateId) { const w = whenOf(n); if (w[stateId] && !pseudoOf[w[stateId]]) pseudoOf[w[stateId]] = { pseudo: v.pseudo, on: at(v.on || t.mapping.state || t.mapping.root) }; }
+  // (what the axis's value sends beside its pseudo-class, a value the product holds under the pointer state)
+  const heldBy = (w) => { const o = (((t.mapping.axes || {})[stateAxis]) || {})[w]; return o && typeof o === 'object' ? argsBeside(o) : {}; };
+  for (const [n, v] of t.variants) if (v.pseudo && stateId) { const w = whenOf(n); if (w[stateId] && !pseudoOf[w[stateId]]) { const held = heldBy(variantValues(n)[stateAxis]); pseudoOf[w[stateId]] = { pseudo: v.pseudo, on: at(v.on || t.mapping.state || t.mapping.root), ...(Object.keys(held).length && { held }) }; } }
   return {
     pseudoOf,
     // (the mapping's variant at a combination, by name; and the design's own, which a mapping's name that adds a boolean
@@ -390,7 +392,7 @@ export async function governedSource(project, name) {
   const renderOn = (tab) => {
     let opened = false, forced = false, at0 = null;
     const render = async (all, { reload = false } = {}) => {
-      const { __state, __window = null, ...args } = all;
+      const { __state, __window = null, ...given } = all, args = { ...given, ...(src.pseudoOf[__state] || {}).held };
       const moved = String(__window) !== String(at0);
       at0 = __window;
       // the story already on screen takes new args through Storybook's own channel, with no reload of the preview

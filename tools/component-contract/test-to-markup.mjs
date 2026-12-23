@@ -529,6 +529,15 @@ const alert = { component: 'Alert', props: { tone: { type: 'enum', values: ['inf
     ok('…an interaction prop\'s default asks for the state attribute its element carries; one only a pointer moves stays the absence of it',
       JSON.stringify(ax.Rest) === JSON.stringify({ state: 'rest' }) && axisValueOf(ax, { state: 'rest' }) === 'Rest' && axisValueOf(ax, { state: 'loading' }) === 'Loading' && JSON.stringify(ln.Rest) === '{}', JSON.stringify({ ax, ln }));
   }
+  { // (a pointer state over a value the product holds, both halves in its ruling: a date field focused with its date chosen)
+    const on = '[data-state="chosen"]', t = { ...HOUSE, pseudoClasses: { Focus: ':focus-visible', 'Focus chosen': ':focus-visible' }, pointerStates: ['Focus', 'Focus chosen'], stateAttributes: { Chosen: on, 'Focus chosen': on } };
+    const f = { contract: 1, component: 'Fld', props: { state: { type: 'enum', values: ['rest', 'focus', 'chosen', 'focus-chosen'], figmaValues: ['Rest', 'Focus', 'Chosen', 'Focus chosen'], default: 'rest', role: 'interaction', pointer: ['focus', 'focus-chosen'], figma: 'State' } }, anatomy: { root: { kind: 'container' } } };
+    const at = (s) => toParity(f, 'fld', { naming: ELEMENT, library: { Fld: f }, framework: 'web-components', settings: s }).axes.State, ax = at(t);
+    ok('…a pointer state ruled over a value the product holds sends that value beside its pseudo-class, and the plain one sends none',
+      JSON.stringify(ax['Focus chosen']) === JSON.stringify({ pseudo: 'focus-visible', state: 'chosen' }) && JSON.stringify(ax.Focus) === JSON.stringify({ pseudo: 'focus-visible' }), JSON.stringify(ax));
+    ok('…and one held by an attribute no value of the design is ruled by sends its pseudo-class alone',
+      JSON.stringify(at({ ...t, stateAttributes: { 'Focus chosen': on } })['Focus chosen']) === JSON.stringify({ pseudo: 'focus-visible' }));
+  }
   { // (a placed select its holder forces to hover, on this mapping: the axis's default word from its contract (axisDefault)
     // lets the forced state beat the default alone, and every arg the mapping names (mappingArgs) keeps data-appearance
     // from being read as the state; from-code reads placed components so)

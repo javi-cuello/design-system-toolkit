@@ -3124,10 +3124,11 @@ test('the project\'s a11yTarget picks the target size and text contrast from the
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
-test('a project whose pseudo-classes draw none by :focus-visible keeps the house focus state', () => {
+test('a project whose pseudo-classes draw no focus keeps the house focus state; one drawn by :focus is its own', () => {
   const house = { variants: { pseudoClasses: { Focus: ':focus-visible', Hover: ':hover' } } };
   const t = contract.flatSettings(house, { variants: { pseudoClasses: { Hovered: ':hover' } } });
   assert.strictEqual(t.focusState, 'Focus');
   assert.deepStrictEqual(t.pointerStates, ['Hovered']);
   assert.strictEqual(contract.flatSettings(house, { variants: { pseudoClasses: { Ring: ':focus-visible' } } }).focusState, 'Ring');
+  assert.strictEqual(contract.flatSettings(house, { variants: { pseudoClasses: { Ring: ':focus' } } }).focusState, 'Ring');
 });
