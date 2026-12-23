@@ -53,7 +53,7 @@ Breadcrumbs show where a page sits in the site: a trail of links from the top le
 - [required] Implementation: code-standard rule 64 (the current item), code-standard rule 1 (labelled landmark), code-standard rule 18 (decorative separators).
 
 **Build**
-- [strong] `nav aria-label="Breadcrumb"` holding an `ol`, before `main`; the last item is text with `aria-current="page"` ([APG breadcrumb](https://www.w3.org/WAI/ARIA/apg/patterns/breadcrumb/); the snippet is [HTML semantics: *Navigation markup*](../../code/html-semantics.md#navigation-markup)).
+- [strong] `nav aria-label="Breadcrumb"` holding an `ol`, before `main`; the last item carries `aria-current="page"`: a link in the APG ("The link to the current page has aria-current set to page"), or text, where the APG makes `aria-current` optional ("If the element representing the current page is not a link, aria-current is optional"); this page renders it as text, for the reload and dead tab stop above, and keeps the attribute, as code-standard rule 64 asks ([APG breadcrumb](https://www.w3.org/WAI/ARIA/apg/patterns/breadcrumb/); the snippet is [HTML semantics: *Navigation markup*](../../code/html-semantics.md#navigation-markup)).
 - [strong] Separators are CSS (`li + li::before`), never list items or text in the markup, so a screen reader neither reads nor counts them.
 - [contested] On small screens the same list scrolls on one line (`overflow-x: auto`, no wrapping); no `li` is hidden at any width ([breadcrumbs on small screens](#breadcrumbs-on-small-screens) has the build).
 - [required] The trail is generated from the page tree, never hand-written per page, so its labels equal the pages' titles (code-standard rule 29).

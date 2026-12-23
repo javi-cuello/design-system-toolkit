@@ -7,7 +7,7 @@ A number input takes a quantity a person may also step up or down: a count, a pa
   "kind": "number-input",
   "parts": [
     { "part": "number-input", "element": "input", "role": "spinbutton", "name": ["label", "aria-labelledby", "aria-label"], "aria": ["aria-describedby", "aria-invalid", "aria-valuenow", "aria-valuemin", "aria-valuemax", "aria-valuetext"], "pseudo": [":hover", ":focus-visible", ":disabled", ":read-only", ":user-invalid", ":out-of-range"], "keys": ["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End", "Printable"], "focus": ["self"] },
-    { "part": "step-button", "element": "button[type=button]", "role": "button", "name": ["aria-label"], "aria": ["aria-controls"], "pseudo": [":hover", ":active", ":disabled"], "keys": [], "focus": [] }
+    { "part": "step-button", "element": "button[type=button]", "role": "button", "name": ["aria-label", "aria-labelledby"], "aria": ["aria-controls"], "pseudo": [":hover", ":active", ":disabled"], "keys": [], "focus": [] }
   ],
   "sources": ["https://www.w3.org/WAI/ARIA/apg/patterns/spinbutton/", "https://www.w3.org/TR/wai-aria-1.2/#spinbutton", "https://www.w3.org/TR/html-aam-1.0/#el-input-number", "https://html.spec.whatwg.org/multipage/input.html#number-state-(type=number)", "https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/input/number"]
 }

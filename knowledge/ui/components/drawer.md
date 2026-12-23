@@ -49,7 +49,7 @@ A drawer slides in from an edge of the viewport and spans its height, holding a 
 - A filter drawer on mobile → modal, full height, with "Show 42 results" and a close button (filtering: [`filtering.md`](../patterns/filtering.md)).
 
 **Accessibility**
-- [strong] Modal drawers follow the dialog focus contract above. Non-modal drawers move focus in on open, do not trap, and return focus to the trigger on close; Tab can leave them.
+- [strong] Modal drawers follow the dialog focus contract ([accessibility: *Focus management*](../../code/accessibility.md#focus-management); [APG dialog](https://www.w3.org/WAI/ARIA/apg/patterns/dialog-modal/)). Non-modal drawers move focus in on open, do not trap, and return focus to the trigger on close; Tab can leave them.
 - [required] 2.4.11: a non-modal drawer never entirely hides the focused element on the page behind.
 - [required] 1.3.2: the drawer's DOM position follows its trigger or is a labelled region, so reading order makes sense (code-standard rule 2).
 
