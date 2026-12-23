@@ -12,7 +12,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { toReact, toElement, toSnippet, toGallery, toParity, toStories, partsOf, propsOf, filesFor, namingFault, partSelector, storyIdOf, storybookOf, BANNER, DOM, unexposed, swapKeysOf, insideOf, glyphKeys, ringKeys, unsaidOf, unsaidIn, requiredIn, givenOf, swappedIn, keysStated, ORIGINS, originsOf } from './to-markup.mjs';
+import { toReact, toElement, toSnippet, toGallery, toParity, toStories, partsOf, propsOf, filesFor, namingFault, partSelector, storyIdOf, storybookOf, BANNER, DOM, unexposed, swapKeysOf, insideOf, glyphKeys, ringKeys, unsaidOf, unsaidIn, requiredIn, givenOf, swappedIn, heldByKey, keysStated, ORIGINS, originsOf } from './to-markup.mjs';
 import { elementsOf, argsOf, callerNamesOf, PHP, JS } from './to-markup-props.mjs';
 import * as WHEN from './to-markup-when.mjs';
 import { clashSaid, FRAMEWORK_NAMES, VOID } from '../shared/web-names.mjs';
@@ -2730,7 +2730,17 @@ else {
   const old = { ...date, component: 'Old', anatomy: { ...date.anatomy, pick: { ...date.anatomy.pick, withKeys: undefined } } }, L2 = { ...L, Old: { ...old, folder: 'old' } };
   const oout = toElement(old, 'old', { naming: ELEMENT, library: L2 }), osaid = unsaidIn(old, { library: L2 });
   ok('a swap taking content, given a value with no key, draws no component of that name there: said unkeyed (retake at 0.135.0)',
-    !/slotOptions: \[placed\(parts\["grid"\], renderGrid/.test(oout) && osaid.some((u) => u.kind === 'unkeyed' && u.at === 'pick' && /retake/.test(u.why)), oout + JSON.stringify(osaid)); }
+    !/slotOptions: \[placed\(parts\["grid"\], renderGrid/.test(oout) && osaid.some((u) => u.kind === 'unkeyed' && u.at === 'pick' && /retake/.test(u.why)), oout + JSON.stringify(osaid));
+  // (report 828e6fd0: a key two components of the library hold names neither, in whatever order they are listed)
+  const twin = { ...grid, component: 'Twin', folder: 'twin' }, tab = { ...grid, component: 'Tab', folder: 'tab', figma: { key: 'k-tab' } }, G = { ...grid, folder: 'grid' };
+  const tabbed = JSON.parse(JSON.stringify({ ...date, component: 'Tabbed', folder: 'tabbed' }).replaceAll('k-grid', 'k-tab').replaceAll('"Grid"', '"Tab"'));
+  const both = [[['Grid', G], ['Twin', twin]], [['Twin', twin], ['Grid', G]]].map((pair) => { const { Grid: _, ...rest } = L; return Object.fromEntries([...pair, ...Object.entries({ ...rest, Tab: tab, Tabbed: tabbed })]); });
+  ok('heldByKey: a key two components hold is neither\'s, in either order; one a single component holds is its', both.every((l) => heldByKey(l, 'k-grid') === null && heldByKey(l, 'k-tab') === tab));
+  const outs = both.map((l) => [toElement(date, 'date', { naming: ELEMENT, library: l }), unsaidIn(date, { library: l })]);
+  ok('a swap given a key two components hold puts neither in, said with both names, the same in either order',
+    JSON.stringify(outs[0][1]) === JSON.stringify(outs[1][1]) && outs.every(([o]) => !/slotOptions: \[/.test(o)) && outs[0][1].some((u) => u.at === 'pick' && /held by grid and twin/.test(u.why)), JSON.stringify(outs));
+  const swapped = both.map((l) => [swappedIn(l, pick, pick.props.slotOptions), swappedIn(l, pick, pick.props.slotOptions).unkeyed]);
+  ok('swappedIn: …and lists it, naming both, with only the component a key alone holds swapped in', swapped.every(([s, u]) => s.join() === 'Tab' && u.some((x) => /^Date: Grid \(.*held by grid and twin/.test(x))), JSON.stringify(swapped)); }
 
 { // a swap that takes content (one holder fills an icon wrapper's glyph with a component of the library's), filled by
   // another holder with a drawing alone the library holds (a search glyph): passed by its name, as givenOf passes a

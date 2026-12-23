@@ -9,7 +9,7 @@ import { openForeign, camel, placedOf, partName, swapIn, bareProp, argId, expand
 import { IDENT } from '../shared/prop-attr.mjs';
 import { optionName, takes, isElement } from '../shared/web-names.mjs';
 import { JS, PHP, phpStr, HANDLERS, passable, takenFrom, mergedSwaps } from '../shared/code-names.mjs';
-import { slotPartOf, swapOf, slotParts, sampled, keyOfSwap, heldByKey, unkeyedWhy } from './to-markup-insides.mjs';
+import { slotPartOf, swapOf, slotParts, sampled, keyOfSwap, heldByKey, twiceWhy, unkeyedWhy } from './to-markup-insides.mjs';
 import { snippetBase } from './to-markup-write.mjs';
 // (another library's instance whose insides the contract records is drawn open, its layers this component's own:
 // layers.mjs openForeign, asked only of a library the markup is given, as no library holds nothing)
@@ -20,7 +20,7 @@ const str = JSON.stringify;
 export const FOREIGN_ATTRS = new Set(['data-component', 'data-key', 'data-with']);
 export const opened = (c, library) => (library && Object.keys(library).length ? openForeign(c, library) : c);
 export const MODES = require('../tokens/modes.cjs');
-export const { atProps, asPlaced, placedAs, placedMatch, wholeIn } = require('./derive.cjs');
+export const { keyIndex, atProps, asPlaced, placedAs, placedMatch, wholeIn } = require('./derive.cjs');
 export const FRAMEWORKS = ['react', 'web-components', 'kirby'];
 // the naming each framework's markup is written to: a React root is the native element, a class its hook; a web
 // component is a custom element, its parts by data-part
@@ -680,7 +680,8 @@ export function givenOf(placed, w, library = {}, lang = JS, settings = HOUSE, { 
     // own instance (placedItem): that name, which the placed one draws as its mark, swapOf's `swapped`)
     // (by its key: one of the library's, not a drawing alone, is placedItem's; no key recorded, neither, said)
     if (x && x.type === 'node' && x.swapped && typeof v === 'string') {
-      const key = keyOfSwap(keys, fig), m = heldByKey(library, key);
+      const key = keyOfSwap(keys, fig), m = heldByKey(library, key), two = twiceWhy(library, key);
+      if (two) { const why = `${placed.component}'s ${x.p.figma}: ${v}, ${two}: not passed`; if (refuse) refuse(why); else throw new Error(why); continue; }
       // (a key none holds where some contract of the library states no key of its own, one the project takes as its own
       // source: that one may be it, so neither is taken)
       const keyless = key && !m && Object.values(library).filter((y) => y && !(y.figma && y.figma.key)).map((y) => y.component);

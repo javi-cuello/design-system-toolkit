@@ -1648,6 +1648,17 @@ ok('combinations too many to list are said to be unlisted, never left to read as
     ok('a part swapped to another component keeps its constraints, though equal to the part it replaced', !!x['h/i'] && !!x['h/i'].constraints); }
   const by = byComponentName([{ component: 'Button' }, { component: 'button' }, { component: 'Chip' }]);
   ok('a component is found by its name in any case; a name two components share finds none', by('CHIP').component === 'Chip' && by('Button') === null);
+  // (report 828e6fd0) one key two components hold is no one component's, in whatever order they are listed: the one its
+  // name and key both say, else none, and derive says which two on the instance
+  { const c = (n) => ({ component: n, figma: { key: 'k1' } }), sp = (n, w) => ({ name: n, id: `1:${w}`, key: 'k1', props: {}, variants: [{ name: n, type: 'COMPONENT', layout: 'HORIZONTAL', align: 'MIN/MIN', sizing: 'FIXED/FIXED', w, h: 8, children: [] }] });
+    const orders = [['A', 'B'], ['B', 'A']], specs = { A: sp('A', 8), B: sp('B', 9) }, asked = (f) => ['X', 'A', 'B'].map((n) => (f(n, 'k1') || {}).component || null).join();
+    const host = (of) => ({ name: 'Host', id: '2:1', props: {}, variants: [{ name: 'Host', type: 'COMPONENT', layout: 'HORIZONTAL', align: 'MIN/MIN', sizing: 'HUG/HUG', children: [{ name: 'Part', type: 'INSTANCE', instanceOf: of, instanceOfKey: 'k1', w: 8, h: 8, sizing: 'FIXED/FIXED' }] }] });
+    const byContract = orders.map((o) => asked(byComponentName(o.map(c)))), mainsOf = (o) => mainsFrom(Object.fromEntries(o.map((n) => [n, specs[n]]))), bySpec = orders.map((o) => asked(mainsOf(o)));
+    ok('a key two components hold finds the one its name says too, else none, whatever the order, by contracts and by specs alike', [...byContract, ...bySpec].every((x) => x === ',A,B'), JSON.stringify([byContract, bySpec]));
+    const gaps = (of) => orders.map((o) => ((derive(host(of), ['A', 'B'], { mains: mainsOf(o) }).unstated || {}).gaps || []).filter((g) => g.kind === 'key-twice'));
+    const [x, y] = gaps('X');
+    ok('…and an instance of neither name is a gap naming both, the same in either order; one its name settles is none', x.length === 1 && x[0].at === 'part (X#k1)' && /A and B/.test(x[0].why) && JSON.stringify(x) === JSON.stringify(y) && gaps('A').every((g) => !g.length), JSON.stringify([x, y, gaps('A')]));
+    ok('…a file that holds one of the two alone resolves its own, in either order', orders.every((o) => mainsOf(o).prefer((n) => n === 'B')('X', 'k1').component === 'B')); }
   // a swap names its target by its own name or by its main's folder: the instance placed there says which
   const ib = { component: 'Icon button', props: { icon: { type: 'instance', figma: 'Icon', swaps: ['content/icon'] } }, anatomy: { root: { kind: 'container' }, content: { kind: 'container', parent: 'root' }, 'content/icon': { kind: 'instance', parent: 'content', component: 'Icon/plus' } }, variants: [] };
   const placedIb = (inner) => { const x = { root: { kind: 'container' }, b: { kind: 'instance', parent: 'root', component: 'Icon button', with: { Icon: 'x' } }, 'b/content': { kind: 'container', parent: 'b' }, 'b/content/icon': { kind: 'instance', parent: 'b/content', component: inner } }; ownInsides(x, (n) => (n === 'Icon button' ? ib : null)); return Object.keys(x).length; };

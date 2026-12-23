@@ -7,7 +7,7 @@ import { IDENT } from '../shared/prop-attr.mjs';
 import { takes, clashSaid, VOID } from '../shared/web-names.mjs';
 import { importNames } from '../shared/code-names.mjs';
 import { JS, opened, propsOf, callerNamesOf, phrasing, unsaidOf, pointerWords, MODES, wholeIn, isSelf, emptyShape, at, ownIconDrawn, swapKeysOf, FOREIGN_ATTRS, ICONS, atProps, asPlaced, placedFolder, unexposed, overrideHost, titlePartOf, iconOnlyOf } from './to-markup-props.mjs';
-import { inOrder, detachedHost, insideOf, markOf, testAt, conditionOf, kindIn, redrawnAsShape, keyOfSwap, unkeyedWhy, keysStated } from './to-markup-insides.mjs';
+import { inOrder, detachedHost, insideOf, markOf, testAt, conditionOf, kindIn, redrawnAsShape, keyOfSwap, heldByKey, twiceWhy, unkeyedWhy, keysStated } from './to-markup-insides.mjs';
 import { atCopyOf, exportOf } from './to-markup-write.mjs';
 import { TRUE, FALSE, EVERYWHERE, raw, not, all, any, knowing, simplified, whenCode, choice } from './to-markup-when.mjs';
 const str = JSON.stringify;
@@ -668,13 +668,15 @@ export function build(c, folder, { naming, library = {}, jsx, lang = JS, setting
         const pairs = [[(e.with || {})[x.p.figma], keyOfSwap(e.withKeys, x.p.figma), e.withKeys], ...vs.map((v) => [(stated(v).w || {})[x.p.figma], keyOfSwap(keysAt(v), x.p.figma), keysAt(v)])].filter(([g]) => typeof g === 'string');
         const unkeyedHere = [...new Set(pairs.filter(([, k]) => !k).map(([g, , ks]) => `${g} (${unkeyedWhy(ks, x.p.figma)})`))];
         if (unkeyedHere.length) refuse(id, 'unkeyed', `${partName(id)}: ${x.name} given ${unkeyedHere.join(', ')}: not drawn there`);
-        const keys = new Set(pairs.map(([, k]) => k).filter(Boolean));
+        const twiceHere = [...new Set(pairs.flatMap(([g, k]) => { const why = twiceWhy(library, k); return why ? [`${g} (${why})`] : []; }))];
+        if (twiceHere.length) refuse(id, 'ambiguous', `${partName(id)}: ${x.name} given ${twiceHere.join(', ')}: not drawn there`);
+        const keys = new Set(pairs.map(([, k]) => k).filter((k) => k && !twiceWhy(library, k)));
         const dirs = (x.p.swaps || []).map((sp) => (sp.includes('/') ? `${id}/${sp.slice(0, sp.lastIndexOf('/'))}` : id));
         // (never a drawing alone, which givenOf passes by its name, so the placed one draws its mark where its own part
         // is read; drawn here under this one's hook, no reading found it)
         // (a drawing at one combination and a component at another: one value cannot be both a name and markup, so said,
         // the name kept; splicing it out lost the drawing where it is given)
-        const drawn = [...keys].map((k) => Object.values(library).find((m) => m.figma && m.figma.key === k)).filter(Boolean);
+        const drawn = [...keys].map((k) => heldByKey(library, k)).filter(Boolean);
         if (drawn.some(isDrawing) && !drawn.every(isDrawing)) { refuse(id, 'ambiguous', `${partName(id)}: ${x.name} given a drawing at one combination and a component at another (${drawn.map((m) => m.component).join(', ')}): the component not drawn there`); continue; }
         const under = [...parts.values()].filter((k) => dirs.includes(k.e.parent) && k.e.kind === 'instance' && placedOf(library, k.e) && !isDrawing(placedOf(library, k.e)) && !!k.e.key && keys.has(k.e.key));
         const items = under.flatMap((k) => node(k, 'swap')).filter(Boolean);

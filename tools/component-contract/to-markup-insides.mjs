@@ -4,7 +4,7 @@ import { declarations, borderBox } from './css.mjs';
 import { HOUSE, isDrawing, partSeg, vectorSvgOf, namesFor, wordsOf as sheetWords, tokenNames, markupOrder, combinations, condition, entryOf, stepOf } from './to-code.mjs';
 import { bareProp, foreignOpened, partName, camel, placedOf, expand, variantDefaults, everyLayer, stacked } from './layers.mjs';
 import { TRUE, FALSE, EVERYWHERE, is, not, all, any, simplified } from './to-markup-when.mjs';
-import { JS, placedAs, placedMatch, atProps, propsOf, givenOf, MODES, swapKeysOf, isSelf, at, ownIconOf, pointerWords } from './to-markup-props.mjs';
+import { JS, keyIndex, placedAs, placedMatch, atProps, propsOf, givenOf, MODES, swapKeysOf, isSelf, at, ownIconOf, pointerWords } from './to-markup-props.mjs';
 
 /* What this component sets inside a placed instance that no prop of it carries, as the instance's render function takes
    it (its third argument, `parts`): by the placed component's own part names (data-part), each part's words (content),
@@ -301,7 +301,7 @@ function addedOf(a, id, mainOf, { library, lang, settings, refuse = null, lack =
 /* A swap's component is told by its key alone (derive's withKeys, the walk's `swaps`, snapshot 0.135.0): a prop's value is
    the component's name without the page it sits under ("search" for Icons/search), which two components may share, so
    it is never matched by name. `keyOfSwap`, the key a layer of an instance records for its prop `fig` (a variant's own
-   over the base's), else undefined; `heldByKey`, the library's component of that key; UNKEYED, why one with no key is
+   over the base's), else undefined; `heldByKey`, the library's one component of that key (derive's keyIndex); UNKEYED, why one with no key is
    refused. */
 export const keyOfSwap = (keys, fig) => (keys && typeof keys === 'object' && typeof keys[bareProp(fig)] === 'string' ? keys[bareProp(fig)] : undefined);
 // (why one has none: the walk recorded the swap with no published key, a local component (derive's withKeys null), or
@@ -310,7 +310,10 @@ export const unkeyedWhy = (keys, fig) => (keys && typeof keys === 'object' && ke
 // (the keys a part has at a variant: its own where the variant states them, a whole object or null, else the base's;
 // never one prop's taken from the base where the variant states its own)
 export const keysStated = (set, add, id, base) => (set && `${id}.withKeys` in set ? set[`${id}.withKeys`] : add && 'withKeys' in add ? add.withKeys : add ? undefined : base);
-export const heldByKey = (library, key) => (key ? Object.values(library || {}).find((m) => m && m.figma && m.figma.key === key) || null : null);
+const keysOf = (library) => keyIndex(Object.values(library || {}).filter(Boolean).map((m) => [m.folder || m.component, m.figma && m.figma.key, m]));
+export const heldByKey = (library, key) => (key ? keysOf(library).get(key) : null);
+// (why a key is no one component's, where two of the library's hold it: their names; else null)
+export const twiceWhy = (library, key) => { const two = key ? keysOf(library).twice(key) : null; return two && `its key held by ${two.join(' and ')}, and nothing says which`; };
 export const LOCAL = "recorded as a local component, with no published key to tell it by: frontend-build's to say";
 export const UNKEYED = "recorded by its name alone, which names no one component (a walk records a swap's key from snapshot 0.135.0): retake the library at 0.135.0";
 /* The components of the library's (none a drawing alone) that some holder in `library` swaps into `c`'s instance swap
@@ -334,10 +337,10 @@ export function swappedIn(library, c, p) {
       // states, else the base's, or the props of a variant that adds the part with the keys it adds; keysStated)
       const pair = (v, keys) => (typeof v === 'string' ? [[v, keyOfSwap(keys, p.figma), keys]] : []);
       const given = [...pair((he.with || {})[p.figma], he.withKeys), ...(h.variants || []).flatMap((v) => { const s = v.set || {}, a = (v.add || {})[hid]; const ks = keysStated(s, null, hid, he.withKeys); return [...pair((s[`${hid}.with`] || {})[p.figma], ks), ...pair(s[`${hid}.with.${p.figma}`], `${hid}.withKeys.${p.figma}` in s ? { [p.figma]: s[`${hid}.withKeys.${p.figma}`] } : ks), ...(a ? pair((a.with || {})[p.figma], keysStated(null, a, hid)) : [])]; })];
-      for (const [v, key, keys] of given) if (!key) unkeyed.add(`${h.component}: ${v} (${unkeyedWhy(keys, p.figma)})`);
+      for (const [v, key, keys] of given) { const why = key ? twiceWhy(library, key) : unkeyedWhy(keys, p.figma); if (why) unkeyed.add(`${h.component}: ${v} (${why})`); }
       for (const [, ke] of Object.entries(all)) {
         if (!ke || ke.kind !== 'instance' || !ke.key || !dirs.some((d) => (ke.parent || '') === (d ? `${hid}/${d}` : hid))) continue;
-        const m = placedOf(library, ke);
+        const m = twiceWhy(library, ke.key) ? null : placedOf(library, ke);
         if (m && !isDrawing(m) && given.some(([, key]) => key && key === ke.key)) out.add(m.component);
       }
     }

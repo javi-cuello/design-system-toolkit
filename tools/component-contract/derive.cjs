@@ -2417,13 +2417,23 @@ function atProps(m, withProps = {}) {
 /* A lookup of components' contracts by name, for derive's `mains`: each derived once, from its own spec, without
    `mains` itself (a component is held to its own component's reading as that reading stands). `specs` maps a name
    to its stored spec. */
+/* A library's components by key, as every reader looks one up (byComponentName, mainsFrom, to-markup's heldByKey), from
+   [name, key, component] rows: `get`, the one component that holds the key, and none where two do, in whatever order they
+   are listed (Figma's key identifies one component, so nothing says which: report 828e6fd0); `twice`, the names of those
+   two, sorted, else null. `prefer`, the names of the asker's own file: one it holds alone is its own. */
+function keyIndex(rows, prefer = null) {
+  const at = new Map();
+  for (const [name, key, x] of rows) if (key) at.set(key, [...(at.get(key) || []).filter((r) => r.x !== x), { name, x }]);
+  const of = (key) => { const all = at.get(key) || [], own = prefer ? all.filter((r) => prefer(r.name)) : []; return own.length ? own : all; };
+  return { get: (key) => { const l = of(key); return l.length === 1 ? l[0].x : null; }, twice: (key) => { const l = of(key); return l.length > 1 ? l.map((r) => r.name).sort() : null; } };
+}
 /* A library's components by name, as every reader looks one up: its whole name in any case, and none where two share
    a name (a web and a mobile Button). `contracts` is a list of contracts. */
 function byComponentName(contracts, { written } = {}) {
   const low = (x) => String(x).toLowerCase(), count = {};
   for (const c of contracts) count[low(c.component)] = (count[low(c.component)] || 0) + 1;
   const by = new Map(contracts.filter((c) => count[low(c.component)] === 1).map((c) => [low(c.component), c]));
-  const byKey = new Map(contracts.filter((c) => c.figma && c.figma.key).map((c) => [c.figma.key, c]));
+  const byKey = keyIndex(contracts.map((c) => [c.folder || c.component, c.figma && c.figma.key, c]));
   // by its key where one is given and held; else by name, never the one a key says it is not
   const found = (name, key = null) => (key && byKey.get(key)) || [by.get(low(name)) || null].filter((c) => c && keyMatches(c.figma && c.figma.key, key))[0] || null;
   // whether the snapshot recorded what props drive (its links, plugin 0.50.0 on): some text or swap of the library says so
@@ -2449,20 +2459,14 @@ function mainsFrom(specs, known = [], optionsOf = () => ({}), shared = []) {
   const entries = Object.entries(specs), nameOf = (n, sp) => low((sp && sp.name) || n);
   const sharedLow = shared.map(low);
   // (`prefer`, the entries of the placer's own file: a name or key two files' components share is its own file's where
-  // that file holds one alone, as Figma resolves a name inside its file first; else unresolved by name, and by key the
-  // first in folder order)
+  // that file holds one alone, as Figma resolves a name inside its file first; else unresolved, by name and by key)
   const view = (prefer) => {
     const count = {}, own = {};
     for (const [n, sp] of entries) { count[nameOf(n, sp)] = (count[nameOf(n, sp)] || 0) + 1; if (prefer && prefer(n)) own[nameOf(n, sp)] = (own[nameOf(n, sp)] || 0) + 1; }
     const unique = (n, sp) => (own[nameOf(n, sp)] ? own[nameOf(n, sp)] === 1 && prefer(n) : count[nameOf(n, sp)] === 1);
     const twice = new Set([...Object.keys(count).filter((n) => count[n] > 1 && own[n] !== 1), ...sharedLow]);
     const byName = new Map(entries.filter(([n, sp]) => unique(n, sp)).map(([n, sp]) => [nameOf(n, sp), [n, sp]]));
-    const byKey = new Map();
-    for (const [n, sp] of [...entries].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) {
-      if (!sp || !sp.key) continue;
-      const was = byKey.get(sp.key);
-      if (!was || (prefer && prefer(n) && !prefer(was[0]))) byKey.set(sp.key, [n, sp]);
-    }
+    const byKey = keyIndex(entries.map(([n, sp]) => [n, sp && sp.key, [n, sp]]), prefer);
     // (whether a name is unresolved because two specs share it: a reader that says why it has no main asks)
     // by its key where one is given and held; else by its whole name only (Icons/Close is not this library's Close), and
     // never a component the key says it is not (an icon named Checkbox is not the Checkbox set)
@@ -2478,7 +2482,9 @@ function mainsFrom(specs, known = [], optionsOf = () => ({}), shared = []) {
     };
     // (`failed`: what its derive threw, for a component held and not read, so it is never said as one not held; else null)
     const failed = (name, key = null) => { const hit = main(name, key) ? null : hitOf(name, key); return (hit && threw.get(hit[0])) || null; };
-    return Object.assign(main, { failed, shared: (name) => twice.has(low(name)), prefer: (p) => view(p) });
+    // (`twice`: the folders that share the key it was asked by, where that leaves it unresolved; else null)
+    const heldTwice = (name, key = null) => (key && !hitOf(name, key) ? byKey.twice(key) : null);
+    return Object.assign(main, { failed, twice: heldTwice, shared: (name) => twice.has(low(name)), prefer: (p) => view(p) });
   };
   return view(null);
 }
@@ -2879,6 +2885,8 @@ function deriveBody(stored, known, { stateAxis = HOUSE.stateAxis || null, pointe
       if (!m || !atProps(m, e.with).root) open[id] = [...new Set([...(open[id] || []), walkedAs(e)])].sort();
       const why = !m && typeof mains.failed === 'function' && mains.failed(e.component, e.key);
       if (why) gap(`${id} (${walkedAs(e)})`, 'main-unread', `the library holds ${e.component}, and its spec could not be read (${why}): its layers here are stated as walked, as one the library does not hold`);
+      const two = !m && typeof mains.twice === 'function' && mains.twice(e.component, e.key);
+      if (two) gap(`${id} (${walkedAs(e)})`, 'key-twice', `its key is held by ${two.join(' and ')}, and nothing says which it is: its layers here are stated as walked, as one the library does not hold`);
     }
     if (Object.keys(open).length) contract.open = Object.fromEntries(Object.entries(open).sort(([a], [b]) => (a < b ? -1 : 1)));
     // and those of them whose clip ownGlyph folded into the icon, by the combinations it was folded at (the variant
@@ -3056,4 +3064,4 @@ function wholeIn(all, mains, { reading = false } = {}) {
   return out;
 }
 
-module.exports = { partsById, layersByPlace, GROUPED, groupWords, groupConstraints, fieldsOf, sameParts, writtenOf, dims, cornered, derive, expand, selfCheck, flipPoint, SHAPE, variantDefaults, bridge, fold, mainsFrom, atProps, propsAt, glyphColour, glyphCollections, ownGlyphOf, placedGlyphs, ownStyling, OWN, normalForm, cornerless, byComponentName, ownGlyph, ownInsides, asPlaced, placedMatch, placedAs, wholeHosts, wholeIn, textGrows, overlaps, drawnChildren, FACTS };
+module.exports = { partsById, layersByPlace, GROUPED, groupWords, groupConstraints, fieldsOf, sameParts, writtenOf, dims, cornered, derive, expand, selfCheck, flipPoint, SHAPE, variantDefaults, bridge, fold, mainsFrom, keyIndex, atProps, propsAt, glyphColour, glyphCollections, ownGlyphOf, placedGlyphs, ownStyling, OWN, normalForm, cornerless, byComponentName, ownGlyph, ownInsides, asPlaced, placedMatch, placedAs, wholeHosts, wholeIn, textGrows, overlaps, drawnChildren, FACTS };
