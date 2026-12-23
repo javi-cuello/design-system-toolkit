@@ -50,7 +50,7 @@ const setUp = (children, comps, { hangs = false, screenIs = {} } = {}) => {
   const LOOK = new Function('figma', 'W', script('relink-look.js'))(fig, W);
   const L = new Function('FCA', 'figma', 'W', 'RELINK', 'LOOK', script('relink-detached.js'))(FCA, fig, W, RELINK, LOOK);
   // (only the file's own page is left, and on it only the screen: no instance forgotten on the open page)
-  return { screen, fig, P, run: (o = {}) => L.relinkDetached(screen, comps.map(listed), { comments: { ids: [] }, ...o }), clean: () => fig.root.children.length === 1 && P.children.length === 1 && P.children[0] === screen };
+  return { screen, fig, P, RELINK, run: (o = {}) => L.relinkDetached(screen, comps.map(listed), { comments: { ids: [] }, ...o }), clean: () => fig.root.children.length === 1 && P.children.length === 1 && P.children[0] === screen };
 };
 const first = (r) => r.offered[0] || {};
 {
@@ -406,7 +406,7 @@ const btn = () => component('btn');
   const t = setUp([detached('1:2'), hangs('1:3'), hangs('1:4')], [btn()]); let asked = 0;
   for (const f of t.screen.children) if (f.waits) f.getDevResourcesAsync = () => { asked++; return new Promise(() => {}); };
   const r = await t.run({ write: true, importMs: 60 });
-  ok('dev resources never answered: offered after one wait, the write before it told', r.written === true && r.replaced.length === 1 && r.offered.length === 2 && r.offered.every((o) => /did not say whether a dev resource/.test(o.why)) && asked === 1, JSON.stringify([asked, r]));
+  ok('dev resources never answered: offered after one wait, said late, the write before it told', t.RELINK.late() && r.written === true && r.replaced.length === 1 && r.offered.length === 2 && r.offered.every((o) => /did not say whether a dev resource/.test(o.why)) && asked === 1, JSON.stringify([asked, r]));
   const nested = F('INSTANCE', 'Icon', '1:8', { comp: { id: 'x' } });
   const two = setUp([detached('1:2'), F('FRAME', 'Row', '1:7', { children: [detached('1:3'), nested] })], [btn()]); nested.getMainComponentAsync = () => (two.screen.children[0].type === 'INSTANCE' ? new Promise(() => {}) : Promise.resolve(nested.comp)); // (answers until the first is written)
   const b = await two.run({ write: true, importMs: 60 });

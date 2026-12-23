@@ -342,6 +342,12 @@ console.log("test-recipes — the page recipe against a fake Figma\n");
     const kept = JSON.parse(page.getPluginData("dg.expect")).unstated;
     check("shadows: a preview links each style by its key, this file's own and the library's, reading the local styles once, and marks neither",
       linkedIds.join() === "S:own,S:kLib" && localReads === 1 && !((kept || {}).assisted || {}).effectStyle, JSON.stringify([linkedIds, localReads, kept]));
+    // a style its library refuses, and one the swatch will not take: drawn from their values, each saying why
+    const refusing = global.figma.importStyleByKeyAsync; global.figma.importStyleByKeyAsync = async () => { throw new Error("not published"); };
+    peComp.createInstance = () => { const i = madeItem(); i.findAll(n => n.name === "Swatch").forEach(s => { s.setEffectStyleIdAsync = async () => { throw new Error("read-only"); }; }); return i; };
+    const unlinked = JSON.parse((await global.generateShadows("Refused", shSet, teComp, peComp, keyed, vidx, "hex")).getPluginData("dg.expect")).unstated.gaps.filter(g => g.kind === "preview").map(g => g.why);
+    global.figma.importStyleByKeyAsync = refusing;
+    check("unstated: a preview whose style did not link says why, refused or not taken", unlinked.length === 2 && /read-only/.test(unlinked[0]) && /refused its key: not published/.test(unlinked[1]), JSON.stringify(unlinked));
     // a preview with no Swatch layer, and one with no slot, draws no style: both are said, never skipped
     const bare = async drop => { peComp.createInstance = () => { const i = madeItem(); drop(i); return i; };
       const p = await global.generateShadows("Bare", shSet, teComp, peComp, keyed, vidx, "hex"); return JSON.parse(p.getPluginData("dg.expect")).unstated.gaps.filter(g => g.kind === "preview").map(g => g.at); };

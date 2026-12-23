@@ -112,8 +112,8 @@ async function relinkTexts(screen, styles, opts) {
       const row = { key, layer: f.path, id: f.id }; let look = null;
       const offer = (why, candidates = [], gap = false) => book.offer(f, { ...row, to: null, why, ...(look && { look }), candidates }, gap);
       if (RELINK.over()) { offer(RELINK.LATE, [], true); continue; }
-      const node = await RELINK.held(() => figma.getNodeByIdAsync(f.id), ms).catch(() => null) || screen.findOne((x) => x.id === f.id);
-      if (!node) { offer("its layer can no longer be found", [], true); continue; }
+      const { value: node, why: gone } = await RELINK.layerOf(screen, f.id, ms);
+      if (!node) { offer(gone, [], true); continue; }
       const parts = PROPS.filter((p) => isMixed(node[p]));
       if (parts.length) { offer("styled in parts (" + parts.join(", ") + ")"); continue; }
       const some = partBound(node);
@@ -185,8 +185,8 @@ async function relinkForeignStyles(screen, styles, opts) {
     for (const f of found) {
       const row = { key, layer: f.path, id: f.id, what: "text style", field: "text style", from: f.name, to: null }, offer = book.offering(f, row);
       if (RELINK.over()) { offer(RELINK.LATE, true); continue; }
-      const node = await RELINK.held(() => figma.getNodeByIdAsync(f.id), ms).catch(() => null) || screen.findOne((x) => x.id === f.id);
-      if (!node) { offer("its layer can no longer be found", true); continue; }
+      const { value: node, why: gone } = await RELINK.layerOf(screen, f.id, ms);
+      if (!node) { offer(gone, true); continue; }
       if (RELINK.kept(picks, "screen-foreign", row)) { offer(RELINK.KEPT); continue; }
       const parts = isMixed(node.textStyleId) ? ["textStyleId"] : PROPS.filter((p) => isMixed(node[p]));
       if (parts.length || partBound(node).length) { offer("styled in parts: swapped by hand"); continue; }

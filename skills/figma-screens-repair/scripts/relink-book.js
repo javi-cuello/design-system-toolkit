@@ -24,6 +24,7 @@
 //   unused(picks, id, rows) → the picks given on this screen's layers that no row of the run speaks for, each with why
 //   within(load, ms), held to the call's time too, over(), said(error), LATE, MOVED
 //   asked(ask, ms) → { value } | { why }: a read whose miss is said, late or refused in its own words
+//   layerOf(screen, id, ms) → { value } | { why }: a finding's layer, by its id or, where Figma does not give it, on the screen
 //   late() → whether anything since it was last asked was not read in time, an import the library never answers left out
 //     (it is no fault of the call's): the step's row says `late`, and a dry run tries that step once more (session.mjs)
 //   held(ask, ms, tidy) → one answer of Figma's, waited for so: one that never comes throws, `late`, in words. `tidy`, a write being
@@ -50,7 +51,12 @@ async function within(load, ms, spare = 0) {
 }
 
 const held = (ask, ms, tidy) => within(ask, ms, tidy ? SPARE_MS : 0).catch((e) => { if (e && e.late) missed = true; throw e && e.late ? Object.assign(new Error(over() ? LATE : "Figma did not answer in time"), { late: true }) : e; });
-const asked = (ask, ms) => held(ask, ms).then((value) => (value ? { value } : { why: "Figma gives nothing for its id" }), (e) => ({ why: said(e) }));
+const asked = (ask, ms) => held(ask, ms).then((value) => (value ? { value } : { why: "Figma gives nothing for its id", none: true }), (e) => ({ why: said(e) }));
+async function layerOf(screen, id, ms) {
+  const was = missed, got = await asked(() => figma.getNodeByIdAsync(id), ms), here = got.value ? null : screen.findOne((x) => x.id === id);
+  if (here) { missed = was; return { value: here }; }   // (found after all: nothing was missed)
+  return got.value ? got : { why: got.none ? "its layer can no longer be found" : "not judged: its layer cannot be read: " + got.why };
+}
 
 const finds = async (find) => { try { return (await within(find, Infinity)).findings; } catch (e) { if (e && e.late) missed = true; throw e && e.late ? new Error(LATE + "; if it is late again, a component on this screen does not answer") : e; } };
 
@@ -135,4 +141,4 @@ function unused(picks, id, rows) {
   return out;
 }
 
-return { account, importer, finds, shown, pickOf, kept, holds, listed, unlisted, unused, KEPT, within, held, asked, late, over, said, LATE, MOVED };
+return { account, importer, finds, shown, pickOf, kept, holds, listed, unlisted, unused, KEPT, within, held, asked, layerOf, late, over, said, LATE, MOVED };

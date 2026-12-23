@@ -1,6 +1,6 @@
 # Eval cases — figma-screens-repair (v1.27.0)
 
-**Walked: 2026-12-23 for 1.27.0** — P43 is new: eleven assertions, eight failing on 1.26.9 and three holding what must not change. The relink suites pass (91, 57, 73, 104); not run in live Figma.
+**Walked: 2026-12-23 for 1.27.0** — P43 is new: thirteen assertions in `test-relink.mjs` and one in `test-relink-detached.mjs`; three hold what must not change, the rest fail on 1.26.9 or on this version before its review. The relink suites pass (93, 57, 73, 104); not run in live Figma.
 
 **Walked: 2026-12-23 for 1.26.9** — P41 gains thirteen assertions from a review of 1.26.8, the first of each file failing on 1.26.8: two of a name with one or neither read, a variable, a collection and a mode nobody can read, comments unread in a dry run, and a pick made on an older look. The relink suites pass (80, 57, 73, 104); not run in live Figma.
 
@@ -407,5 +407,5 @@ Runs: node ../../tools/component-contract/test-draw-target.mjs — "the screens 
 ## P43 · [M] What can be read is read before it is called a gap — *executed* 2026-12-23
 Fixture: a printed relink write whose approval names its file; a dry run where one step of a screen runs out of time; a collection Figma refuses, and one it never answers for.
 Assert: the printed script holds the file's variable ids and comments. The late step is asked once more, alone, and its answer stands in place of the first. Each unread collection says which of the two happened.
-Negative: a third try, a write repeated, the first try's rows lost to a failed second, or a refused read given as an empty answer.
-Runs: node tests/test-relink.mjs — "a printed write carries them, its file named by the go", "…each that is refused named, no stop and no empty answer in its place", "a dry run asks a late step once more, alone, its answer in place of the first", "…never a third time, and still said late", "…and a write is never repeated", "a collection that cannot be read says whether Figma refused or did not answer".
+Negative: a third try, a write repeated, the first try's rows lost to a failed or poorer second, a layer Figma refused said to be gone, or a refused read given as an empty answer.
+Runs: node tests/test-relink.mjs — "a printed write carries them, its file named by the go", "…each that is refused named, no stop and no empty answer in its place", "a dry run asks a late step once more, alone, its answer in place of the first", "…never a third time, and still said late", "…and a write is never repeated", "a layer Figma refused, one it never gave, one gone and one found on the screen are told apart", "a collection that cannot be read says whether Figma refused or did not answer".

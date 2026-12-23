@@ -125,8 +125,8 @@ async function relinkScreen(screen, candidates, opts) {
     for (const f of found) {
       const row = { key, layer: f.path, id: f.id, field: f.prop, value: null }, offer = (why, candidates = [], gap = false) => book.offer(f, { ...row, why, candidates }, gap);
       if (RELINK.over()) { offer(RELINK.LATE, [], true); continue; }
-      const node = await read(() => figma.getNodeByIdAsync(f.id)) || screen.findOne((x) => x.id === f.id);
-      if (!node) { offer("its layer can no longer be found", [], true); continue; }
+      const { value: node, why: gone } = await RELINK.layerOf(screen, f.id, wait);
+      if (!node) { offer(gone, [], true); continue; }
       const { v, scope, matches } = matchesOf(node, f.prop, candidates), names = matches.map((c) => c.name);
       if (v) Object.assign(row, { type: v.type, value: v.value, scope });
       const modes = await otherModes(node, book); if (modes.length) row.modes = modes;
@@ -214,8 +214,8 @@ async function relinkForeignVariables(screen, candidates, opts) {
     for (const f of found) {
       const row = { key, layer: f.path, id: f.id, what: "variable", from: f.name, to: null }, offer = book.offering(f, row);
       if (RELINK.over()) { offer(RELINK.LATE, true); continue; }
-      const node = await read(() => figma.getNodeByIdAsync(f.id)) || screen.findOne((x) => x.id === f.id);
-      if (!node) { offer("its layer can no longer be found", true); continue; }
+      const { value: node, why: gone } = await RELINK.layerOf(screen, f.id, wait);
+      if (!node) { offer(gone, true); continue; }
       // (two variables of one name on a layer are two findings: each takes its own, in the order the layer has them)
       const groups = new Map(); let unread = null;
       for (const p of placesOf(node)) { const { value: v, why } = await byId(p.id); if (!v) unread = why; if (v && v.name === f.name && v.remote !== false && !ours.has(v.key)) groups.set(p.id, [...(groups.get(p.id) || []), p]); }

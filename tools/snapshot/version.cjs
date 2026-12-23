@@ -112,12 +112,14 @@ async function publishedOf(files, token, { read = publishedLists } = {}) {
  * project's; one file per machine is where it belongs.
  */
 const TOKEN_FILE = () => process.env.FIGMA_TOKEN_FILE || require('node:path').join(require('node:os').homedir(), '.config/figma/token');
+// (one that no header can carry, a line break kept in it, is none: fetch would repeat it whole in its error)
+const sendable = (t) => { if (!t || /^[\x21-\x7e]+$/.test(t)) return t || null; console.error('the Figma token holds a line break, a space or a character no header takes: set it again with bin/set-key'); return null; };
 function tokenFor(repo, config) {
-  if (process.env.FIGMA_TOKEN) return process.env.FIGMA_TOKEN;
+  if (process.env.FIGMA_TOKEN) return sendable(process.env.FIGMA_TOKEN.trim());
   if (repo && config && config.figmaToken) {
-    try { const t = execSync(config.figmaToken, { cwd: repo, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim(); if (t) return t; } catch { /* the file below */ }
+    try { const t = execSync(config.figmaToken, { cwd: repo, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim(); if (t) return sendable(t); } catch { /* the file below */ }
   }
-  try { return require('node:fs').readFileSync(TOKEN_FILE(), 'utf8').trim() || null; } catch { return null; }
+  try { return sendable(require('node:fs').readFileSync(TOKEN_FILE(), 'utf8').trim()); } catch { return null; }
 }
 
 /**

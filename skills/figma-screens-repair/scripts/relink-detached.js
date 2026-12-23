@@ -237,7 +237,7 @@ function refusedBy(node, found, targets, pinned) {
 async function resourceOn(node, ms, state) {
   const HUNG = { why: "not judged: Figma did not say whether a dev resource is attached in it", gap: true };
   if (state.hung) return HUNG;
-  let all; try { all = await RELINK.within(() => node.getDevResourcesAsync({ includeChildren: true }), ms); } catch (e) { if (!e || !e.late) throw e; if (RELINK.over()) return { why: RELINK.LATE, gap: true }; state.hung = true; return HUNG; }
+  let all; try { all = await RELINK.held(() => node.getDevResourcesAsync({ includeChildren: true }), ms); } catch (e) { if (!e || !e.late) throw e; if (RELINK.over()) return { why: RELINK.LATE, gap: true }; state.hung = true; return HUNG; }
   const own = all.find((r) => !r.inheritedNodeId);
   return own ? { why: "a dev resource is attached in it (" + (own.name || own.url) + "), which would be lost" } : null;
 }
@@ -295,8 +295,8 @@ async function relinkDetached(screen, official, opts) {
       if (halted) { offer(halted, true); continue; }
       let node = null, j = null;
       try {
-        node = await held(() => figma.getNodeByIdAsync(f.id)).catch(() => null) || screen.findOne((x) => x.id === f.id);
-        if (!node) { offer("not judged: the layer can no longer be found", true); continue; }
+        const at = await RELINK.layerOf(screen, f.id, ms); node = at.value;
+        if (!node) { offer(at.why, true); continue; }
         row.from = node.name;
         const named = namedBy(node.detachedInfo, official), { candidates } = named;
         if (candidates) row.to = candidates.length === 1 ? nameOf(candidates[0], candidates[0].set) : candidates[0].set.name;

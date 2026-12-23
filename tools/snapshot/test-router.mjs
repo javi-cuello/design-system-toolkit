@@ -12,7 +12,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
-import test from 'node:test';
+import test, { mock } from 'node:test';
 import { spawn, execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import contract from './projects.cjs';
@@ -1055,6 +1055,10 @@ test('a token comes from the environment, else the project\'s command, else the 
     assert.equal(tokenFor(dir, { figmaToken: 'false' }), 'from-file');
     process.env.FIGMA_TOKEN = 'from-env';
     assert.equal(tokenFor(dir, { figmaToken: 'echo from-command' }), 'from-env');
+    // (a token no header can carry comes back whole in fetch's own error: it is none, and what is said does not hold it)
+    const said = mock.method(console, 'error', () => {});
+    try { process.env.FIGMA_TOKEN = 'one\ntwo'; assert.equal(tokenFor(dir, {}), null); } finally { said.mock.restore(); }
+    const [{ arguments: [line] }, ...more] = said.mock.calls; assert.ok(!more.length && !/one|two/.test(line), line);
   } finally {
     if (saved !== undefined) process.env.FIGMA_TOKEN = saved; else delete process.env.FIGMA_TOKEN;
     if (savedFile !== undefined) process.env.FIGMA_TOKEN_FILE = savedFile; else delete process.env.FIGMA_TOKEN_FILE;

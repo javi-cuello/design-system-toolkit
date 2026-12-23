@@ -1,4 +1,6 @@
-# Eval cases — figma-doc-generator (v1.29.0)
+# Eval cases — figma-doc-generator (v1.30.0)
+
+**Walked: 2026-12-23 for 1.30.0** — D52 added: `node tests/test-recipes.js` 178 passed, on made-up pages; `styleIdsByKey` alone was run live.
 
 **Walked: 2026-12-23 for 1.29.0** — D51 added: `node tests/test-docgen.js` 174/174, `node tests/test-recipes.js` 163/163, on made-up pages; its checks fail on the 1.28.0 scripts. No live page was built.
 
@@ -362,8 +364,8 @@ Not walked: the closing report, which shows the person both lists.
 
 ## D52 · An effect style is linked by key, and a mode matched by name is counted — *executed in part* 2026-12-23
 Fixture: a file holding one of two effect styles asked for by key, the library holding the other, a third neither can give, a fourth whose import never answers; a page of an extended collection whose aliases reach a collection with the same mode names.
-Assert: the file's own style is linked without asking the library, the second is imported, the third is drawn from its values and marked, the fourth is given up and holds no other back, each reason being its own; a preview with no slot or no Swatch is a gap; the local styles are read once; `unstated.assisted.modeName` names the pair of collections once, however many cells rest on it.
+Assert: the file's own style is linked without asking the library, the second is imported, the third is drawn from its values and marked, the fourth is given up and holds no other back, each reason being its own; a preview with no slot or no Swatch is a gap, and so is one whose style was refused or would not link, with why; the local styles are read once; `unstated.assisted.modeName` names the pair of collections once, however many cells rest on it.
 Negative: a preview drawn from values where the style could be linked, or a page that calls itself whole while its Dark column rests on two modes sharing a name.
-Runs: node tests/test-recipes.js — "effect style: linked by its key, the file's own before the library's, none where neither has it", "style import: one that never answers is given up, and the others still link", "shadows: a preview links each style by its key, this file's own and the library's, reading the local styles once, and marks neither", "unstated: a preview item with no Swatch, and a preview with no Content slot, are gaps", "alias chain: a mode matched to another collection's by its name is counted, once a pair of collections"
+Runs: node tests/test-recipes.js — "effect style: linked by its key, the file's own before the library's, none where neither has it", "style import: one that never answers is given up, and the others still link", "shadows: a preview links each style by its key, this file's own and the library's, reading the local styles once, and marks neither", "unstated: a preview item with no Swatch, and a preview with no Content slot, are gaps", "unstated: a preview whose style did not link says why, refused or not taken", "alias chain: a mode matched to another collection's by its name is counted, once a pair of collections"
 Walked live 2026-12-23, `styleIdsByKey` alone in a scratch file: a style made there links by its key, 3 of 4 library text styles are found, and 4 library effect styles that bind variables never answer, given up at 15 s.
 Not walked: a whole page in live Figma.

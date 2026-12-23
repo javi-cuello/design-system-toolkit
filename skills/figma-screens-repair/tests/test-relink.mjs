@@ -430,8 +430,18 @@ for (const [what, takes] of [['the value picked', true], ['another value', false
   const twice = await go(once, { rows: [{ rule: 'screen-unbound', id: '1:1', n: 2, late: true }] }), lost = await go(once, new Error('gone'));
   ok('…never a third time, and still said late', twice.codes.length === 2 && twice.out[0].rows[1].late === true, JSON.stringify(twice.out));
   ok('…a second try that fails keeps what the first read', lost.out[0].rows.length === 2 && lost.out[0].rows[1].late === true, JSON.stringify(lost.out));
+  // (three steps share this rule: what a try read is counted over all its rows)
+  const parts = (n, late) => ['swapped', 'rebound', 'restyled'].map((k, i) => ({ rule: 'screen-foreign', id: '1:1', [k]: i === 1 ? Array(n).fill({}) : [], offered: [], ...(late && i === 1 && { late: true }) }));
+  const poorer = await go({ rows: parts(3, true) }, { rows: parts(1, true) }), fuller = await go({ rows: parts(3, true) }, { rows: parts(4, true) });
+  ok('…a second try late again that read less leaves the first\'s rows, one that read more takes their place', [poorer, fuller].map((x) => x.out[0].rows.length + ':' + x.out[0].rows[1].rebound.length).join() === '3:3,3:4', JSON.stringify([poorer.out, fuller.out]));
   const wrote = await go({ ...once, write: true }, null, { write: true, given: { ...given, approved: {} } });
   ok('…and a write is never repeated', wrote.codes.length === 2 && /saveVersionHistoryAsync/.test(wrote.codes[0]) && wrote.out[0].rows[1].late === true, JSON.stringify(wrote.out));
+}
+{
+  // (a layer refused or never answered is no layer gone, and one found on the screen all the same was not missed)
+  const at = async (get, gone) => { const h = home(pad('1:2')), find = h.screen.findOne; h.fig.getNodeByIdAsync = get; if (gone) h.screen.findOne = () => null; RELINK.late(); const r = await h.L.relinkScreen(h.screen, candidates, { importMs: 5 }); h.screen.findOne = find; return [(r.offered[0] || {}).why, RELINK.late()]; };
+  const no = await at(async () => { throw new Error('no access'); }, true), never = await at(() => new Promise(() => {}), true), none = await at(async () => null, true), here = await at(() => new Promise(() => {}), false);
+  ok('a layer Figma refused, one it never gave, one gone and one found on the screen are told apart', /cannot be read: no access/.test(no[0]) && !no[1] && /did not answer in time/.test(never[0]) && never[1] && /no longer be found/.test(none[0]) && !none[1] && !here[0] && !here[1], JSON.stringify([no, never, none, here]));
 }
 {
   // (a collection refused says why in Figma's words, one that never came says so)
@@ -451,7 +461,7 @@ for (const [what, takes] of [['the value picked', true], ['another value', false
   const cli = (...a) => spawnSync(process.execPath, ['--import', pathToFileURL(net).href, path.join(HERE, '..', 'scripts', 'session.mjs'), '--relink', stored, '--screen', '1:1', ...a], { encoding: 'utf8', env: { ...process.env, FIGMA_TOKEN: 'none' } });
   const w = cli('--write', '--approved', go), d = cli();
   ok('a printed write carries them, its file named by the go', w.status === 0 && w.stdout.includes(id), w.stderr);
-  ok('…and a printed dry run, no file named, says they were not read', d.status === 0 && !d.stdout.includes(id) && /no file named/.test(d.stderr), d.stderr);
+  ok('…and a printed dry run, no file named, says they were not read, in its result too', d.status === 0 && !d.stdout.includes(id) && /no file named/.test(d.stderr) && /no file named/.test(d.stdout), d.stderr);
   fs.rmSync(dir, { recursive: true });
 }
 console.log(`pass — ${n} of ${n} assertions`);

@@ -279,7 +279,7 @@ async function generateShadows(pageName, shSet, teComp, peComp, styles, vidx, fm
   try {
 
   var frames = [], xOffset = 0, unstated = newUnstated();
-  var linkable = peComp ? (await styleIdsByKey(styles.map(function (s) { return s.id ? null : s.key; }), await figma.getLocalEffectStylesAsync())).ids : {};
+  var linkable = peComp ? await styleIdsByKey(styles.map(function (s) { return s.id ? null : s.key; }), await figma.getLocalEffectStylesAsync()) : {};
   var EFFECT_FIELDS = ["offsetX", "offsetY", "radius", "spread", "color"];   // fillEffectRow's columns 2-6
   var expect = { fmt: fmt, frames: [] };               // what verifyPage checks the page against
   for (var g = 0; g < groupOrder.length; g++) {
@@ -305,10 +305,10 @@ async function generateShadows(pageName, shSet, teComp, peComp, styles, vidx, fm
           for (var k in ip) if (ip[k].type === "TEXT") { var o = {}; o[k] = entries[pi].table; item.setProperties(o); break; }
           var sw = item.findOne(function (n) { return n.name === "Swatch"; });
           if (!sw) { gapAt(unstated, entries[pi].style.name, "preview", "the preview item has no layer named Swatch"); continue; }
-          var es = entries[pi].style, linked = false;
-          var liveId = es.id || linkable[es.key];
-          if (liveId) { try { await sw.setEffectStyleIdAsync(liveId); linked = true; } catch { /* the style would not link: its values below, as for a style with no id */ } }
-          if (!linked) { sw.effects = liveEffects(es.effects, unstated, es.name); assistAt(unstated, "effectStyle", es.name); }
+          var es = entries[pi].style, linked = false, noStyle = es.key && linkable.why[es.key];
+          var liveId = es.id || linkable.ids[es.key];
+          if (liveId) { try { await sw.setEffectStyleIdAsync(liveId); linked = true; } catch (e) { noStyle = "its style would not link (" + (e && e.message || e) + ")"; } }
+          if (!linked) { sw.effects = liveEffects(es.effects, unstated, es.name); assistAt(unstated, "effectStyle", es.name); if (noStyle) gapAt(unstated, es.name, "preview", "drawn from its values, no style linked: " + noStyle); }
         }
       }
     }

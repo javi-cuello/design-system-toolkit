@@ -126,9 +126,10 @@ export async function commentedNodes(fileKey, { token = null, fetch: send = glob
 /* What a relink is given of the file itself over REST, the same whether its script is printed or run: the ids of the
    library variables it binds, and, where a detached frame may be replaced, its comments. What could not be read is in
    `unread`, never a reason to stop: a variable is then imported by key, and a write offers every detached frame.
-   → { given: { ids?, comments? }, unread: [{ kind, why }] } */
+   With no file named, neither is read, and both say so. → { given: { ids?, comments? }, unread: [{ kind, why }] } */
 export async function fileReads(fileKey, { comments = false, token = null, fetch: send = globalThis.fetch } = {}) {
   const given = {}, unread = [];
+  if (!fileKey) return { given, unread: ['variable ids', ...(comments ? ['comments'] : [])].map((kind) => ({ kind, why: 'not read, no file named: --file reads them' })) };
   try {
     const r = await send(`https://api.figma.com/v1/files/${fileKey}`, { headers: { 'X-Figma-Token': token || await machineToken() } });
     if (!r.ok) throw new Error(`Figma answered ${r.status}`);
@@ -237,30 +238,29 @@ export function approvedRelinks(dry) {
   for (const r of rows) for (const x of RELINKS.filter((s) => s.rule === r.rule).flatMap((s) => r[s.rows] || [])) { const [at, to] = listed(r.rule, x); (out[r.id] || (out[r.id] = {}))[at] = to; }
   return rows.length ? out : null;
 }
-/* A dry run's late steps, each once more on its own (`ask(id, rules)` → one screen's result), so it has the call's whole
-   time: its rows stand in place of the first's, late again or not. A write is never repeated. → the batches */
-async function lateAgain(batches, ask) {
-  const out = [];
-  for (const b of batches) {
-    const late = [...new Set(((b && b.rows) || []).filter((r) => r.late).map((r) => r.rule))], id = late.length && b.rows.find((r) => r.late).id;
-    let again = null;
-    if (late.length) try { again = await ask(id, { [id]: late }); } catch (e) { console.error(`${id}: ${late.join(', ')} not read in time, and the second try failed (${String(e.message).slice(0, 120)}): run it again`); }
-    if (!again) { out.push(b); continue; }
-    const join = (k) => { const all = [...(b[k] || []).filter((x) => !late.includes(x.rule)), ...(again[k] || []).filter((x) => late.includes(x.rule))]; return all.length ? { [k]: all } : {}; };
-    const { short, unused, ...rest } = b;
-    out.push({ ...rest, ...join('rows'), ...join('short'), ...join('unused') });
-    const still = (again.rows || []).filter((r) => r.late).map((r) => r.rule);
-    if (still.length) console.error(`${id}: ${[...new Set(still)].join(', ')} not read in time, twice`);
-  }
+/* A dry run's call, whose late steps are asked once more on their own (`ask(id, rules)` → one screen's result), so they
+   have the call's whole time. A step's second row stands in place of its first, save one that is late or failed again
+   and read less. Within the batch, so a run that is killed keeps it. A write is never repeated. */
+const lateAgain = (run, ask) => async (...a) => {
+  const b = await run(...a), rows = (b && b.rows) || [], late = [...new Set(rows.filter((r) => r.late).map((r) => r.rule))];
+  if (!late.length || b.stopped) return b;
+  const id = rows.find((r) => r.late).id; let again;
+  try { again = await ask(id, { [id]: late }); } catch (e) { console.error(`${id}: ${late.join(', ')} not read in time, and the second try failed (${String(e.message).slice(0, 120)}): run it again`); return b; }
+  // (what each try read of a rule, over all its rows: how many layers it plans, then how many it names at all)
+  const read = (list, rule) => { const of = (list || []).filter((r) => r.rule === rule), sum = (keys) => of.reduce((n, r) => n + keys.reduce((m, k) => m + (r[k] || []).length, 0), 0), plans = RELINKS.filter((x) => x.rule === rule).map((x) => x.rows); return { of, plans: sum(plans), all: sum([...plans, 'offered']) }; };
+  const taken = new Set(late.filter((rule) => { const one = read(rows, rule), two = read(again && again.rows, rule); return two.of.length && !(two.of.some((r) => r.late || r.error) && (two.plans < one.plans || (two.plans === one.plans && two.all < one.all))); }));
+  const join = (k) => { const all = [...(b[k] || []).filter((x) => !taken.has(x.rule)), ...((again && again[k]) || []).filter((x) => taken.has(x.rule))]; return all.length ? { [k]: all } : {}; };
+  const { short, unused, ...rest } = b, out = { ...rest, ...join('rows'), ...join('short'), ...join('unused') }, still = out.rows.filter((r) => r.late).map((r) => r.rule);
+  if (still.length) console.error(`${id}: ${[...new Set(still)].join(', ')} not read in time, twice`);
   return out;
-}
+};
 export async function relinkBatches({ svc, fileKey, screens, state, write = false, given, rules = null, exec }) {
   const { figmaBatches, figmaExec } = await import('../../../tools/figma-audit/services.mjs');
   const run = exec || figmaExec;
   const fresh = write ? () => run(svc, fileKey, 'await figma.saveVersionHistoryAsync("Screens relink: before the write"); return true;', 30000, saysOf(write)) : null;
   const source = relinkSource();
-  const got = await figmaBatches(svc, fileKey, { items: screens, size: 1, state, per: 100000, fresh, ...saysOf(write), exec: stopping(run, state, 'the relinks'), code: (batch) => relinkScript({ only: batch, given, rules, write, source }) });
-  return ofFile(fileKey, write ? got : await lateAgain(got, (id, late) => run(svc, fileKey, relinkScript({ only: [id], given, rules: late, source }), 100000, saysOf(false))));
+  const got = await figmaBatches(svc, fileKey, { items: screens, size: 1, state, per: 100000, fresh, ...saysOf(write), exec: stopping(write ? run : lateAgain(run, (id, late) => run(svc, fileKey, relinkScript({ only: [id], given, rules: late, source }), 100000, saysOf(false))), state, 'the relinks'), code: (batch) => relinkScript({ only: batch, given, rules, write, source }) });
+  return ofFile(fileKey, got);
 }
 
 /* The audit before the run against the audit after it: what the run settled, and what it introduced, a change the
@@ -367,9 +367,8 @@ if (process.argv[1] && fs.realpathSync(fileURLToPath(import.meta.url)) === fs.re
       Object.assign(given, foreignGiven(got, own));
     } else { const n = rules ? ids.filter((id) => RELINKS.some((r) => r.given === 'official' && (rules[id] || []).includes(r.rule))).length : 0; if (n) console.error(`${n} screen(s) hold detached frames or parts from another library, not relinked: give --library <the official library's file key>`); }
     // (the dry run reads them too, so it plans what the write does)
-    const from = fileKey || goFile, file = from ? await fileReads(from, { comments: !!given.official }) : null;
-    if (file) { Object.assign(given, file.given); unread = [...unread, ...file.unread]; for (const u of file.unread) console.error(`${u.kind}: ${u.why}`); }
-    else console.error('no file named, so its comments and the variables it binds were not read: --file reads them');
+    const file = await fileReads(fileKey || goFile, { comments: !!given.official });
+    Object.assign(given, file.given); unread = [...unread, ...file.unread]; for (const u of file.unread) console.error(`${u.kind}: ${u.why}`);
     const gaps = gapsOf(screen ? null : findings, unread);
     if (!fileKey) { await printed(relinkScript({ only: ids, given, rules: screen ? null : rules, write, file: goFile, gaps })); process.exit(0); }
     const { serviceForScreens } = await import('../../../tools/shared/screens-session.mjs');

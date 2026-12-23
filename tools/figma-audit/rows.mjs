@@ -716,6 +716,8 @@ export function applyRows(record, payload, now = new Date().toISOString()) {
       totalFindings: all.length, openFindings: all.filter(isOpen).length
     });
     if (unstated) lib.unstated = Object.assign({}, lib.unstated, { [target ? owner + "|" + target : owner]: { origin: norm(payload.origin), gaps: unstated.gaps, assisted: unstated.assisted || {} } });
+    // (a whole run that says nothing of its reading: what an older run could not read is not this one's)
+    else if (payload.full && lib.unstated) delete lib.unstated[target ? owner + "|" + target : owner];
   }
 
   return Object.assign({ ok: true, added, updated, reopened, closed, ids }, rekeyed ? { rekeyed } : {}, waiting ? { waiting } : {}, unstated ? { gaps: unstated.gaps.length } : {}, refused ? { refused } : {});
