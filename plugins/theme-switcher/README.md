@@ -46,8 +46,8 @@ It runs `code.js` against a stub `figma`. It checks the stable half of a collect
 
 | Where | What |
 |---|---|
-| Relaunch data | One `switch` entry on `figma.root`. It puts *Switch theme or brand* under **Tools**. |
+| Relaunch data | One `switch` entry on `figma.root`, written by the first Apply or Clear. It puts *Switch theme or brand* under **Tools**. |
 | `clientStorage` | The window size only. |
-| `pluginData` | Collection ids found in this file, and the base brand names worked out here. |
+| `pluginData` | Collection ids found in this file, and the base brand names worked out here. Apply and Clear write them; opening the plugin writes nothing. |
 
 Keys and reasons are in [Data this plugin stores](REFERENCE.md#data-this-plugin-stores).

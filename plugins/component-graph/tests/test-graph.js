@@ -65,6 +65,27 @@ eq(libraryGroupOf(' / Input'), null, 'a blank first segment is no library');
 eq(get('detailsList')([{ id: 'a', name: 'B', count: 1, remote: false, extra: 1 }, { id: 'b', name: 'A', count: 1 }, { id: 'c', name: 'C', count: 5 }])
   .map(function (e) { return e.id; }), ['c', 'b', 'a'], 'details list most used first, then by name');
 
+// Opening the window is no press: the file is only read until Add to canvas (toolkit-standard §D 0, principle I2)
+function unpressed() {
+  var writes = [], tools = {};
+  var paper = function () { return { resize: noop, appendChild: noop }; };
+  var f = {
+    showUI: noop, on: noop, notify: noop, ui: { postMessage: noop },
+    clientStorage: { getAsync: function () { return Promise.resolve(null); }, setAsync: function () { return Promise.resolve(); } },
+    loadAllPagesAsync: function () { return Promise.resolve(); }, loadFontAsync: function () { return Promise.resolve(); },
+    createFrame: function () { writes.push('frame'); return paper(); },
+    viewport: { center: { x: 0, y: 0 }, scrollAndZoomIntoView: noop }, currentPage: { selection: [], children: [] },
+    root: { name: 'stub', children: [], findAllWithCriteria: function () { return []; }, getRelaunchData: function () { return tools; }, setRelaunchData: function (v) { writes.push('relaunch'); tools = v; } },
+  };
+  var c = vm.createContext({ figma: f, __html__: '', console: console, setTimeout: setTimeout, clearTimeout: clearTimeout });
+  vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'code.js'), 'utf8'), c);
+  var settle = function () { return new Promise(function (done) { setTimeout(done, 30); }); };
+  var press = function () { return f.ui.onmessage({ type: 'insert-graph', spec: { width: 10, height: 10, items: [] } }).then(settle); };
+  return settle().then(function () { eq(writes, [], 'opening the window writes nothing in the file'); return press(); })
+    .then(function () { eq(writes, ['frame', 'relaunch'], 'Add to canvas draws the graph and puts the plugin under Tools'); return press(); })
+    .then(function () { eq(writes, ['frame', 'relaunch', 'frame'], 'and writes the Tools entry once'); });
+}
+
 // batches run in bounded chunks and keep the input's order
 var running = 0, most = 0;
 get('mapInBatches')([1, 2, 3, 4, 5], 2, function (n) {
@@ -73,6 +94,8 @@ get('mapInBatches')([1, 2, 3, 4, 5], 2, function (n) {
 }).then(function (out) {
   eq(out, [10, 20, 30, 40, 50], 'mapInBatches keeps the order whatever finishes first');
   eq(most, 2, 'and never runs more than a batch at once');
+  return unpressed();
+}).then(function () {
   console.log(failures ? 'FAIL — ' + failures + ' of ' + checks : 'pass — ' + checks + ' checks');
   process.exit(failures ? 1 : 0);
 });

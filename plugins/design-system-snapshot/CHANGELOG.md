@@ -1,6 +1,10 @@
 # Changelog — Design system snapshot
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.144.2] - 2026-12-23
+### Fixed
+- **Opening the window no longer edits the file.** The Tools entry and the file's id (`snapshotFileId`) were written at the first open; Snapshot now writes them, once.
+
 ## [0.144.1] - 2026-12-22
 ### Fixed
 - An instance's main is asked of Figma once a run: the read of what the components bind asked for each, and the walk asked again.

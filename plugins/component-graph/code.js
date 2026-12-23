@@ -1,4 +1,4 @@
-// Component Graph — v3.8.2 · plugin-standard v1.4.0
+// Component Graph — v3.8.3 · plugin-standard v1.4.0
 // @ts-check
 //
 // One file-wide scan produces everything the plugin knows:
@@ -925,6 +925,7 @@ async function insertGraphOnCanvas(spec) {
   frame.y = Math.round(figma.viewport.center.y - spec.height / 2);
   figma.currentPage.selection = [frame];
   figma.viewport.scrollAndZoomIntoView([frame]);
+  ensureRelaunchButton();
   figma.notify("Graph added to canvas");
 }
 
@@ -991,9 +992,8 @@ async function handleUiMessage(msg) {
 figma.on("selectionchange", scheduleSelectionBuild);
 
 // Registers the plugin in the file's right-panel "Tools" section (root-level
-// relaunch data). Idempotent: only writes when not already set, so opening the
-// plugin doesn't dirty a file that already has the entry. This is the one
-// document write the plugin performs besides explicit "Add to canvas".
+// relaunch data). Called by "Add to canvas" alone, the one press that edits the
+// file: opening the plugin writes nothing. Only writes when not already set.
 function ensureRelaunchButton() {
   try {
     const data = figma.root.getRelaunchData();
@@ -1014,7 +1014,6 @@ function ensureRelaunchButton() {
     type: "empty",
     message: "Select a component on the canvas, or pick one from the sidebar."
   });
-  ensureRelaunchButton();
   await hydrateFromCache();
   await ensureFileIndex(false);
   onSelectionSettled();

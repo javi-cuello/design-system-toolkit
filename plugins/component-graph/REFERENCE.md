@@ -21,7 +21,7 @@ The listing copy is written on the Community page itself (see *After approval*);
 
 **Test matrix before submitting:** an empty file (friendly empty state, no wedge), a large multi-page file (progress bar, batched scan), a plain non-library file (publish filter auto-disables), a consumer file using several libraries (External tab, provenance tiers, library check finds everything), a file with a known deleted library component (it lands in "Not found in any library"), a file with a deleted local main whose instances survive ("Deleted from this file"), offline (every probe fails → "Couldn't reach the libraries", nothing flagged), and mid-scan file edits (stale strip appears). Run the whole matrix in **both light and dark theme** — the UI is token-driven and the standard requires the visual retest.
 
-**Document writes are minimal and deliberate:** "Add to canvas" (explicit), plus a one-time root-level `setRelaunchData` that registers the plugin in the file's right-panel Tools section — written only if not already present, so reopening never re-dirties a file. Reviewers look for unexpected file mutation, so it's worth stating in the support/description text.
+**Document writes are minimal and deliberate:** "Add to canvas" (explicit), which the first time also makes the root-level `setRelaunchData` that registers the plugin in the file's right-panel Tools section. Opening the plugin writes nothing. Reviewers look for unexpected file mutation, so it's worth stating in the support/description text.
 
 **After approval**: updates don't need re-review — publish them immediately. Listing text and images can be edited any time without publishing a code update (Community page → Manage resource → Edit this page).
 
@@ -42,7 +42,7 @@ The UI ↔ main-thread protocol: the messages the window sends are the cases of 
 ## Data this plugin stores
 
 - **`clientStorage`** (local to your machine, shared across files, no network): the component-key → library-name provenance map (capped at 20 000 entries), per-file sidebar caches of the serialized catalog (LRU, 5 files) plus the small registry that manages them. Names, ids, keys and counts only — never node contents.
-- **Document data**: one root-level `setRelaunchData` entry so the plugin appears in the file's right-panel Tools section, written only if not already present. Plus whatever "Add to canvas" inserts, which is explicit.
+- **Document data**: one root-level `setRelaunchData` entry so the plugin appears in the file's right-panel Tools section, written by the first "Add to canvas". Plus whatever "Add to canvas" inserts, which is explicit.
 - **Not stored at all**: library-check verdicts. They live for the session and are discarded on Refresh, because a cached "missing" would keep accusing a component that has since been republished.
 
 ## Known limitations
@@ -75,7 +75,7 @@ The library check probes each remote key with `figma.importComponentByKeyAsync`,
 
 ### What changed in v3.5 (relaunch, focus, provenance hint)
 
-The plugin now registers itself in the right panel's Tools section via root-level relaunch data (declared in the manifest, written idempotently on first run), so it can be relaunched from the file without going through the plugins menu. Focus styling is unified: the browser's default focus ring follows the OS accent color (which produced stray orange rings next to the plugin's blue), so all interactive elements now share a single accent-colored `:focus-visible` treatment. And the External tab shows a short footer hint whenever the unnamed "From libraries" group is present, teaching the seeding mechanism exactly where the gap is visible. For third-party kits whose library files you'll never open, exact names remain a REST-API roadmap item — inferring them from bound variables was considered and rejected, since tokens typically live in a separate library and the inference would mislabel confidently.
+The plugin now registers itself in the right panel's Tools section via root-level relaunch data (declared in the manifest, written on first run until 3.8.3, by the first "Add to canvas" since), so it can be relaunched from the file without going through the plugins menu. Focus styling is unified: the browser's default focus ring follows the OS accent color (which produced stray orange rings next to the plugin's blue), so all interactive elements now share a single accent-colored `:focus-visible` treatment. And the External tab shows a short footer hint whenever the unnamed "From libraries" group is present, teaching the seeding mechanism exactly where the gap is visible. For third-party kits whose library files you'll never open, exact names remain a REST-API roadmap item — inferring them from bound variables was considered and rejected, since tokens typically live in a separate library and the inference would mislabel confidently.
 
 ### What changed in v3.4 (community hardening)
 

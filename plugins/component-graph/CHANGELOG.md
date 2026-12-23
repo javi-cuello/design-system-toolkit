@@ -1,5 +1,9 @@
 # Changelog — component-graph
 
+## [3.8.3] - 2026-12-23
+### Fixed
+- **Opening the plugin no longer edits the file.** Its Tools entry is written by the first **Add to canvas**, not by the first open.
+
 ## [3.8.2] - 2026-11-22
 ### Fixed
 - **A checkbox's or switch's own name reads in text colour.** FigUI3 greys every label, so a control's name read as disabled; the shared frame (ui-base v5) corrects it for every plugin. Nothing in this plugin shows it today: none of its checkboxes or switches carries its own label.

@@ -904,7 +904,7 @@ export const FORGET = `for (const k of figma.root.getSharedPluginDataKeys(${JSON
 // (a beat as a statement, no return: the end of each part's call, in its finally)
 export const STAMP = (token) => `if (figma.root.getSharedPluginData(${DQ}, 'to-figma-running') === '${token}') figma.root.setSharedPluginData(${DQ}, 'to-figma-beat', String(Date.now()));`;
 export const BEAT = (token) => `if (figma.root.getSharedPluginData(${DQ}, 'to-figma-running') === '${token}') figma.root.setSharedPluginData(${DQ}, 'to-figma-beat', String(Date.now())); return 1;`;
-export const RELEASE = (token) => `if (figma.root.getSharedPluginData(${DQ}, 'to-figma-running') === '${token}') figma.root.setSharedPluginData(${DQ}, 'to-figma-running', ''); return 1;`;
+export const RELEASE = (token) => `if (figma.root.getSharedPluginData(${DQ}, 'to-figma-running') === '${token}') { figma.root.setSharedPluginData(${DQ}, 'to-figma-running', ''); figma.root.setSharedPluginData(${DQ}, 'to-figma-beat', ''); } return 1;`;
 // each part, first: still this run's file (a drawing that took it after the claim lapsed stops the snapshot), and a
 // beat; between calls the runner beats (claimFile), and no call outlasts the lapse (LAPSE, cloud-draw.mjs). No beat from
 // inside a part: a timer there broke the cloud call it ran in (2026-12-07)

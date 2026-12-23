@@ -1,4 +1,4 @@
-// Design system snapshot — v0.144.1 · plugin-standard v1.1.0
+// Design system snapshot — v0.144.2 · plugin-standard v1.1.0
 // @ts-check
 // Reads everything a codebase takes from a design file and posts it to a
 // local server (the toolkit's snapshot ROUTER, which hands it to whichever
@@ -75,16 +75,6 @@ const HEADLESS = typeof __html__ === 'undefined';
 
 if (!HEADLESS) figma.showUI(__html__, { themeColors: true, width: 320, height: 160 });
 
-// Registers the plugin in the file's right-panel Tools section (root-level
-// relaunch data); the manifest's relaunchButtons must carry the same command,
-// which means a re-import after the manifest gained it. Written only when
-// missing: the write is an edit, and a receiver that compares edits with
-// releases would otherwise see every run as unreleased work. Quiet on a
-// view-only file.
-if (!HEADLESS) try {
-  if (!('snapshot' in figma.root.getRelaunchData())) figma.root.setRelaunchData({ snapshot: 'Post tokens, components and frames to the repo' });
-} catch (e) { /* view-only */ }
-
 /*
  * Which FILE this is, in a way the receiver can rely on.
  *
@@ -103,27 +93,16 @@ if (!HEADLESS) try {
  * (0.67.0), every run sends it, and the router addresses a payload by it
  * first: a copy, with a key of its own, is a new file whatever id it carries.
  *
- * Written only when missing, for the same reason the relaunch data above is:
- * the write is an EDIT, and a file that gains an edit on every snapshot reads
- * as unreleased work to anything comparing edits with releases.
+ * Read here, and written by Snapshot alone (stamp, in the window's code): the
+ * write is an EDIT, so opening the window makes none, nor does a headless run,
+ * whose pluginData is another plugin's.
  *
  * A view-only file cannot be stamped. It returns null rather than inventing an
  * id per run, because an id that changes every time is worse than none: it
  * would look like a new file each snapshot.
  */
 function fileId() {
-  try {
-    let id = figma.root.getPluginData('snapshotFileId');
-    // headless runs under another plugin (the bridge), whose own pluginData no run of this one reads: an id written
-    // there is an edit to the file for nothing, so it is read, never made (the key names the file)
-    if (!id && !HEADLESS) {
-      id = 'f' + Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
-      figma.root.setPluginData('snapshotFileId', id);
-    }
-    return id || null;
-  } catch (e) {
-    return null;   // view-only
-  }
+  try { return figma.root.getPluginData('snapshotFileId') || null; } catch (e) { return null; }
 }
 
 /** @param {string} text @param {string=} kind */
@@ -1382,7 +1361,7 @@ let treeName = '';
    as nothing, because the field was recorded nowhere in the older snapshot
    (review of 2 October 2026, round 4). Kept equal to package.json by
    tests/test-walk.mjs. */
-const VERSION = '0.144.1';
+const VERSION = '0.144.2';
 
 /**
  * An instance sized as its component `v` is drawn: resized only where it is
@@ -3211,6 +3190,15 @@ async function reachable() {
 
 
 if (!HEADLESS) {
+  // What Snapshot keeps in the file, once: its id (fileId), and the plugin's entry in the right panel's Tools section
+  // (the manifest's relaunchButtons carry the same command). Written only when missing: a receiver that compares edits
+  // with releases would otherwise see every run as unreleased work. Quiet on a view-only file.
+  const stamp = () => {
+    try {
+      if (!fileId()) figma.root.setPluginData('snapshotFileId', 'f' + Date.now().toString(36) + Math.random().toString(36).slice(2, 10));
+      if (!('snapshot' in figma.root.getRelaunchData())) figma.root.setRelaunchData({ snapshot: 'Post tokens, components and frames to the repo' });
+    } catch (e) { /* view-only */ }
+  };
   const ready = () => Promise.all([kind(), reachable()]).then(([mode, up]) =>
     figma.ui.postMessage({ type: 'ready', mode, up, unpaired: up ? unpaired : '', audit: up && auditService, roles: fileRoles, assets: withAssets(), server: SERVER, file: figma.root.name, version: VERSION }));
   figma.clientStorage.getAsync('pairingCode').then((c) => { pairingCode = typeof c === 'string' ? c : ''; }, () => {}).then(ready);
@@ -3228,6 +3216,7 @@ if (!HEADLESS) {
       if (msg.type === 'cancel') cancelled = true;
       if (msg.type === 'snapshot') {
         cancelled = false;
+        stamp();
         figma.skipInvisibleInstanceChildren = true;
         const mode = await kind();
         if (refusedKind) throw new Error(`the router refused to answer for this file, so nothing was read. Its cause: ${refusedKind}`);

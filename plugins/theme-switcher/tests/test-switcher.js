@@ -68,6 +68,44 @@ var shapes = Promise.all([
   eq(got[1], { themes: ['Light', 'Dark'], brands: ['Semantic - Brand', 'Acme'], choices: [] }, 'extensions stay the brand row and add no choice row');
 });
 
+// Opening the window, its first request and a selection change are no press: the file is only read
+// (toolkit-standard §D 0, principle I2). Apply is one, and what was found is kept with it.
+function unpressed() {
+  var writes = [], data = {}, on = {}, layer = { id: 'l', children: [], explicitVariableModes: {}, setExplicitVariableModeForCollection: function () { writes.push('mode'); } };
+  var cols = [col('c1', 'Colour', ['Light', 'Dark']), col('c2', 'Semantic - Brand', ['Light', 'Dark']), col('c5', 'Acme', ['Light', 'Dark'], 'c2')];
+  cols[1].variableIds = ['v1'];
+  var alias = { valuesByMode: { 'c2#0': { type: 'VARIABLE_ALIAS', id: 'v2' } } };
+  var f = {
+    showUI: noop, notify: noop, on: function (k, h) { on[k] = h; },
+    ui: { postMessage: noop, resize: noop },
+    clientStorage: { getAsync: function () { return Promise.resolve(null); }, setAsync: function () { return Promise.resolve(); } },
+    root: { children: [], getRelaunchData: function () { return data.relaunch || {}; }, setRelaunchData: function (v) { writes.push('relaunch'); data.relaunch = v; },
+      getPluginData: function (k) { return data[k] || ''; }, setPluginData: function (k, v) { writes.push(k); data[k] = v; } },
+    currentPage: { id: 'p', children: [layer], selection: [layer] },
+    teamLibrary: { getAvailableLibraryVariableCollectionsAsync: function () { return Promise.resolve([]); }, getVariablesInLibraryCollectionAsync: function () { return Promise.resolve([]); } },
+    variables: { getLocalVariableCollectionsAsync: function () { return Promise.resolve(cols); },
+      getVariableCollectionByIdAsync: function (id) { return Promise.resolve(cols.filter(function (c) { return c.id === id; })[0] || null); },
+      getVariableByIdAsync: function (id) { return Promise.resolve(id === 'v1' ? alias : { name: 'Colour/Brand/North/5' }); } },
+  };
+  layer.explicitVariableModes = { c5: 'c5#0' };
+  var c = vm.createContext({ figma: f, __html__: '', console: console, setTimeout: setTimeout, Promise: Promise });
+  vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'code.js'), 'utf8'), c);
+  var settle = function () { return new Promise(function (done) { setTimeout(done, 30); }); };
+  return settle().then(function () { return f.ui.onmessage({ type: 'MODEL' }); })
+    .then(function () { on.selectionchange(); return settle(); })
+    .then(function () {
+      eq(writes, [], 'opening, the first read and a selection change write nothing in the file');
+      return f.ui.onmessage({ type: 'APPLY', theme: 'Dark', brandId: 'c5', picks: {} });
+    }).then(function () {
+      eq(writes.filter(function (w) { return w !== 'mode'; }), ['relaunch', 'themeSwitcherKnownCollections', 'themeSwitcherBrandNames'], 'Apply keeps the Tools entry, the collections and the brand name found');
+      eq([data.themeSwitcherKnownCollections, data.themeSwitcherBrandNames], ['["c5"]', '{"c2":"North"}'], 'as they were found');
+      var n = writes.length;
+      return f.ui.onmessage({ type: 'APPLY', theme: 'Dark', brandId: 'c5', picks: {} }).then(function () {
+        eq(writes.slice(n).filter(function (w) { return w !== 'mode'; }), [], 'a second Apply rewrites none of them');
+      });
+    });
+}
+
 notices.length = 0; // startup may have said something to the stub
 shapes.then(function () { return Promise.all([
   within(Promise.resolve('fast'), 50),
@@ -77,6 +115,8 @@ shapes.then(function () { return Promise.all([
 ]); }).then(function (got) {
   eq(got, ['fast', null, null, null], 'an answer in time is the answer; one that never comes or fails is left out');
   eq(notices, ['no teamlibrary permission'], 'a failure is said once, not swallowed and not repeated');
+  return unpressed();
+}).then(function () {
   console.log(failures ? 'FAIL — ' + failures + ' of ' + checks : 'pass — ' + checks + ' checks');
   process.exit(failures ? 1 : 0);
 });

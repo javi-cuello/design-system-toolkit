@@ -1,4 +1,4 @@
-// Theme Switcher — v3.12.3 · plugin-standard v1.8.0
+// Theme Switcher — v3.12.4 · plugin-standard v1.8.0
 // @ts-check
 
 /*
@@ -37,16 +37,6 @@
 // never carry one that matters.
 figma.skipInvisibleInstanceChildren = true;
 
-// The Tools entry in the right-hand panel, so this is reachable without the
-// plugin menu. Written once — the write is a document edit, and rewriting it
-// on every run would show up as an edit in a file nobody touched. Quiet on a
-// view-only file.
-try {
-  if (!("switch" in figma.root.getRelaunchData())) {
-    figma.root.setRelaunchData({ switch: "Set the theme and brand on a layer" });
-  }
-} catch (e) { /* view-only */ }
-
 figma.showUI(__html__, { themeColors: true, width: 300, height: 232, title: "Theme Switcher" });
 
 var SIZE_KEY = "themeSwitcherSize";
@@ -56,11 +46,12 @@ var SIZE_KEY = "themeSwitcherSize";
 // without this, a brand offered on one page vanishes on the next. Ids that
 // stop resolving are dropped on the next read.
 var KNOWN_KEY = "themeSwitcherKnownCollections";
+var known = null;        // the same list while the window is open; the file gets it on a press (remember)
 // Brand names this plugin has derived in THIS file. Deriving one means
 // following a sample of the parent's tokens to the primitives they alias,
-// which is not something the instant pass can afford — so the first open
-// shows the collection's name for as long as that takes, and every open
-// after it is right immediately.
+// which is not something the instant pass can afford — so an open shows
+// the collection's name for as long as that takes, until a press has kept the
+// brand's own in the file (remember).
 var BRAND_KEY = "themeSwitcherBrandNames";
 // Both slow sources are memoised as PROMISES, not as their results. Holding
 // the result meant setting the variable before the work finished, so a second
@@ -246,8 +237,10 @@ async function collections(quick) {
   }
   var pinned = {};
   Object.keys(pageCache.pins).forEach(function (k) { pinned[k] = true; });
-  var remembered = [];
-  try { remembered = JSON.parse(figma.root.getPluginData(KNOWN_KEY) || "[]"); } catch (e) { remembered = []; }
+  var remembered = known;
+  if (!remembered) {
+    try { remembered = JSON.parse(figma.root.getPluginData(KNOWN_KEY) || "[]"); } catch (e) { remembered = []; }
+  }
   for (var r = 0; r < remembered.length; r++) { pinned[remembered[r]] = true; }
 
   // Only when nothing to hand is an extension is the rest of the document
@@ -279,7 +272,7 @@ async function collections(quick) {
     alive.push(col.id);
     add(col);
   }
-  try { figma.root.setPluginData(KNOWN_KEY, JSON.stringify(alive)); } catch (e) { /* read-only file */ }
+  known = alive;
   return found;
 }
 
@@ -296,6 +289,26 @@ async function collections(quick) {
  * collection to name at all.
  */
 var brandNames = null;
+
+/**
+ * Kept in the file, on a press alone (Apply, Clear): the Tools entry in the
+ * right-hand panel, the collections resolved and the brand names derived.
+ * Each is a document edit, so opening the window or selecting a layer makes
+ * none, and each is written only where it differs from what the file holds.
+ */
+function remember() {
+  var keep = function (key, value) {
+    if (value && value !== (figma.root.getPluginData(key) || "")) { figma.root.setPluginData(key, value); }
+  };
+  try {
+    if (!("switch" in figma.root.getRelaunchData())) {
+      figma.root.setRelaunchData({ switch: "Set the theme and brand on a layer" });
+    }
+    keep(KNOWN_KEY, known && JSON.stringify(known));
+    keep(BRAND_KEY, brandNames && Object.keys(brandNames).length ? JSON.stringify(brandNames) : "");
+  } catch (e) { /* view-only */ }
+}
+
 function rememberedNames() {
   if (brandNames) { return brandNames; }
   try { brandNames = JSON.parse(figma.root.getPluginData(BRAND_KEY) || "{}"); } catch (e) { brandNames = {}; }
@@ -337,7 +350,6 @@ async function baseBrandName(parent, quick) {
   Object.keys(tally).forEach(function (n) { if (!best || tally[n] > tally[best]) { best = n; } });
   if (!best) { return fallback; }
   brandNames[keyOf(parent.id)] = best;
-  try { figma.root.setPluginData(BRAND_KEY, JSON.stringify(brandNames)); } catch (e) { /* read-only file */ }
   return best;
 }
 
@@ -569,6 +581,7 @@ figma.ui.onmessage = async function (msg) {
     if (msg.type === "MODEL") { await post(); return; }
     if (msg.type === "CLEAR") {
       var c = await clearEverything();
+      remember();
       figma.notify(c.pins
         ? "Cleared " + c.pins + (c.pins === 1 ? " pin on " : " pins on ") + c.layers + (c.layers === 1 ? " layer" : " layers") + (c.stuck ? " · " + c.stuck + " could not be removed" : "")
         : (c.stuck ? c.stuck + " pin(s) could not be removed" : "Nothing was pinned here"));
@@ -577,6 +590,7 @@ figma.ui.onmessage = async function (msg) {
     }
     if (msg.type === "APPLY") {
       var n = await apply(msg);
+      remember();
       figma.notify("Applied to " + n + (n === 1 ? " layer" : " layers"));
       figma.ui.postMessage(await model());
       return;

@@ -18,12 +18,12 @@ Everything works from the keyboard. Tab reaches the sidebar's rows, group heads 
 
 ## What it reads and writes
 
-It reads every page of the open file once and builds an index of components and their instances. It changes the file only when you ask, except one Tools-panel entry it writes on its first run. **Add to canvas** inserts the graph as an editable frame.
+It reads every page of the open file once and builds an index of components and their instances. It changes the file only when you ask: **Add to canvas** inserts the graph as an editable frame, and the first time also puts the plugin in the Tools panel.
 
 ## Data this plugin stores
 
 - On your machine: the library names it has learned, and a cached sidebar list for the five most recent files. It keeps names, ids, keys and counts only.
-- In the file: one entry that puts the plugin in the Tools panel, written once. It also keeps whatever **Add to canvas** inserts.
+- In the file: one entry that puts the plugin in the Tools panel, written by the first **Add to canvas**. It also keeps whatever **Add to canvas** inserts.
 - Nothing is sent anywhere.
 
 The full detail is under [Data this plugin stores](REFERENCE.md#data-this-plugin-stores) in the reference.

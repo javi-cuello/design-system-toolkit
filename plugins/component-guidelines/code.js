@@ -1,4 +1,4 @@
-// Component guidelines — v2.1.2 · plugin-standard v1.5.0
+// Component guidelines — v2.1.3 · plugin-standard v1.5.0
 // @ts-check
 // Hand-written vanilla JS (rewrite; the previous compiled-TS version had no
 // source in the repo and parsed a Markdown description format that doesn't
@@ -94,7 +94,8 @@ try {
   const showOptions = { themeColors: true, width: 280, height: 200 };
   if (initialPos) showOptions.position = initialPos;
   figma.showUI(__html__, showOptions);
-  figma.root.setRelaunchData({ [TOOL_ID]: DISPLAY_NAME });
+  // an edit to the file, so made only where the entry is missing
+  if (!(TOOL_ID in figma.root.getRelaunchData())) figma.root.setRelaunchData({ [TOOL_ID]: DISPLAY_NAME });
 
   figma.ui.onmessage = (msg) => {
     if (msg && msg.type === 'resize') {

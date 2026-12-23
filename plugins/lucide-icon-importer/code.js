@@ -1,4 +1,4 @@
-// Lucide Icon Importer — v1.15.4 · plugin-standard v1.4.0
+// Lucide Icon Importer — v1.15.5 · plugin-standard v1.4.0
 // @ts-check
 
 var SETTINGS_KEY = 'lucideIconImporterSettings';
@@ -651,6 +651,14 @@ async function getAllColorVariables() {
   return list;
 }
 
+// Makes a relaunch button available from the design sidebar generally
+// (page/canvas level), not just on individual icons — lets you reopen the
+// plugin's search UI without going through the Plugins menu. An edit to the
+// file, so made once, with the first icon added, never by opening the plugin.
+function keepInTools() {
+  if (!('import-lucide-icon' in figma.root.getRelaunchData())) figma.root.setRelaunchData({ 'import-lucide-icon': '' });
+}
+
 figma.ui.onmessage = async function(msg) {
   if (msg.type === 'GET_EXISTING') {
     var settingsForExisting = await loadSettings();
@@ -704,6 +712,7 @@ figma.ui.onmessage = async function(msg) {
 
     var succeeded = results.filter(function(r) { return r.success; }).length;
     var failed = results.length - succeeded;
+    if (succeeded > 0) keepInTools();
     if (succeeded > 0 && failed === 0) {
       figma.notify(succeeded + ' icon' + (succeeded === 1 ? '' : 's') + ' added!');
     } else if (succeeded > 0) {
@@ -719,11 +728,6 @@ figma.ui.onmessage = async function(msg) {
 };
 
 // ── Entry point ──────────────────────────────────────────────────────────
-// Makes a relaunch button available from the design sidebar generally
-// (page/canvas level), not just on individual icons — lets you reopen the
-// plugin's search UI without going through the Plugins menu.
-figma.root.setRelaunchData({ 'import-lucide-icon': '' });
-
 if (figma.command === 'update-icon') {
   // Triggered via the relaunch button on an existing icon — runs headlessly
   // (no UI) and re-applies current Settings to the selected icon(s).

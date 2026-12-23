@@ -2,6 +2,10 @@
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
 
+## [0.25.134] - 2026-12-23
+### Changed
+- Synced with design-system-snapshot 0.144.2, which writes its file id and Tools entry on Snapshot alone.
+
 ## [0.25.133] - 2026-12-22
 ### Fixed
 - No token is called unused where Figma did not give everything the components bind: the unused check does not run, and the report says why.

@@ -23,7 +23,7 @@ var noop = function () {};
 var figma = {
   showUI: noop, on: noop, notify: noop,
   ui: { postMessage: noop, resize: noop, reposition: noop },
-  root: { setRelaunchData: noop },
+  root: { getRelaunchData: function () { return {}; }, setRelaunchData: noop },
   currentPage: { selection: [] },
 };
 var ctx = vm.createContext({ figma: figma, __html__: '', console: console });
@@ -44,6 +44,12 @@ eq(parseGuidelines('Usage of icons\nNot a list'), { usage: [], dont: [] }, 'a he
 
 eq(nodeCanvasPos({ absoluteBoundingBox: { x: 10.4, y: 20, width: 100, height: 30.6 } }), { x: 10, y: 71 }, 'the panel sits 20px below the node');
 eq(nodeCanvasPos({ absoluteBoundingBox: null }), null, 'a node with no box places no panel');
+
+// The Tools entry is an edit to the file: made where it is missing, never again on each open
+var wrote = 0, tools = {};
+var reopened = Object.assign({}, figma, { root: { getRelaunchData: function () { return tools; }, setRelaunchData: function (v) { wrote++; tools = v; } } });
+for (var open = 0; open < 2; open++) vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'code.js'), 'utf8'), vm.createContext({ figma: reopened, __html__: '', console: console }));
+eq([wrote, Object.keys(tools)], [1, ['component-guidelines']], 'a second open writes nothing in the file');
 
 console.log(failures ? 'FAIL — ' + failures + ' of ' + checks : 'pass — ' + checks + ' checks');
 process.exit(failures ? 1 : 0);

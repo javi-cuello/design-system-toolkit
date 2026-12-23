@@ -1,6 +1,10 @@
 # Changelog — component-guidelines
 Format: Keep a Changelog. Versioning: SemVer.
 
+## [2.1.3] - 2026-12-23
+### Fixed
+- **Opening the plugin again no longer edits the file.** The Tools entry was rewritten on every open; it is written where it is missing.
+
 ## [2.1.2] - 2026-11-22
 ### Fixed
 - **A checkbox's or switch's own name reads in text colour.** FigUI3 greys every label, so a control's name read as disabled; the shared frame (ui-base v5) corrects it for every plugin. Nothing in this plugin shows it today: none of its checkboxes or switches carries its own label.

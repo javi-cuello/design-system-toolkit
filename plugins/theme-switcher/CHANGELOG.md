@@ -1,4 +1,8 @@
 # Changelog — theme-switcher
+## [3.12.4] - 2026-12-23
+### Fixed
+- **Opening the window or selecting a layer no longer edits the file.** The Tools entry, the collections found and the brand names were written unasked; Apply and Clear now keep them, each only where it changed. Until the first press in a file, each open works them out again.
+
 ## [3.12.3] - 2026-12-14
 ### Fixed
 - **A failed refresh on selection change is said.** It was dropped, leaving the panel stale with nothing on screen; it now shows once through `figma.notify`, as the library calls do.

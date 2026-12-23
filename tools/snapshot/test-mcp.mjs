@@ -428,6 +428,22 @@ ok("the stored walk round-trips: new Function('return ' + its text) gives the sa
     at.forEach((c, i) => { c.children = kids[i]; });
     globalThis.figma.getNodeByIdAsync = was;
   }
+  { // what makes every send a read (toolkit-standard §D 0, principle I2: each says `does: 'reads'`): the document after a
+    // whole run, claimed, cleaned and released, is the document before it, to the last key; a write planted in a call is seen
+    const rootData = {};
+    Object.assign(globalThis.figma.root, { sharedPluginData: rootData, getSharedPluginData: (ns, k) => (rootData[ns] || {})[k] || '', setSharedPluginData: (ns, k, v) => { const d = rootData[ns] = rootData[ns] || {}; if (v === '') delete d[k]; else d[k] = v; if (!Object.keys(d).length) delete rootData[ns]; }, getSharedPluginDataKeys: (ns) => Object.keys(rootData[ns] || {}) });
+    const state = (skip) => { const up = []; return JSON.stringify(globalThis.figma.root, function (k, v) { if (k === 'parent') return undefined; if (skip && v && v.type === 'PAGE' && v.name === 'Snapshot (temporary)') return undefined; if (v && typeof v === 'object') { while (up.length && up.at(-1) !== this) up.pop(); if (up.includes(v)) return '(above)'; up.push(v); } return v; }); };
+    const tidy = async () => { for (const p of pages.filter((x) => x.name === 'Snapshot (temporary)')) p.remove = () => { pages.splice(pages.indexOf(p), 1); }; await run(CLEANUP); };
+    await tidy();
+    const sends = [planCode(), ...made.slice(0, 2).map((c) => c.code), ...componentsCalls(), ...storeCode(steps[0]), ...steps.slice(1).map(partCode)];
+    const wholeRun = async (codes) => { const before = state(); const claim = await run(CLAIM('777')); await run(BEAT('777')); for (const c of codes) await run(HOLDS('777') + c); await run(STAMP('777')); await tidy(); await run(RELEASE('777')); return { claim, before, after: state() }; };
+    const clean = await wholeRun(sends);
+    ok(`a whole run (${sends.length} calls, claimed and released) leaves the document as it found it, to the last key: every send is a read`, clean.claim.ok === true && clean.before === clean.after, clean.after.slice(-300));
+    const button = pages[1].children[0], name = button.name;
+    const foul = await wholeRun([...sends, "figma.root.children[1].children[0].name = 'Renamed';"]);
+    button.name = name;
+    ok('…and one that renames a component is told', foul.before !== foul.after);
+  }
   globalThis.setTimeout = realTimeout;
   delete globalThis.figma;
 }

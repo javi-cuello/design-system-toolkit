@@ -23,6 +23,6 @@ Clear's scope has to be that wide — a pin on a nested frame overrides the one 
 
 ## Data this plugin stores
 
-- **Relaunch data** on `figma.root`: one `switch` entry, so *Switch theme or brand* appears under **Tools** in the right-hand panel. Written once, never rewritten — the write is a document edit.
+- **Relaunch data** on `figma.root`: one `switch` entry, so *Switch theme or brand* appears under **Tools** in the right-hand panel. Written by the first Apply or Clear, never rewritten — the write is a document edit, so opening the window makes none.
 - `clientStorage`: the window size only (`themeSwitcherSize`).
-- `pluginData` on `figma.root`: `themeSwitcherKnownCollections`, the ids of collections resolved in this file, so an extension stays offered on pages that do not pin it (ids that stop resolving are dropped on the next read); and `themeSwitcherBrandNames`, the base brand names derived here, so the first open pays for the derivation and no later one does.
+- `pluginData` on `figma.root`: `themeSwitcherKnownCollections`, the ids of collections resolved in this file, so an extension stays offered on pages that do not pin it (ids that stop resolving are dropped on the next read); and `themeSwitcherBrandNames`, the base brand names derived here, so once Apply or Clear has kept them, no later open pays for the derivation. Both are held in memory while the window is open and written on those two presses alone.

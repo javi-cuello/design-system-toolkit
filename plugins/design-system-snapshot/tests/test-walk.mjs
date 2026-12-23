@@ -774,9 +774,16 @@ ok("the manifest asks for the file key, and both payloads send it", manifest.ena
   const writes = [], data = {}, root = { getPluginData: (k) => data[k] || "", setPluginData: (k, v) => { writes.push(k); data[k] = v; }, getRelaunchData: () => ({}), setRelaunchData() {} };
   const id = vm.runInContext(src + "\n;fileId()", vm.createContext({ figma: { ...figma, root }, console }));
   ok("a headless run makes no id in another plugin's data", id === null && writes.length === 0);
-  // the run's own start reads the file's kind, and so its id, before this does: one stamp, read back after
-  const made = vm.runInContext(src + "\n;fileId()", vm.createContext({ figma: { ...figma, root, showUI() {}, ui: { postMessage() {}, onmessage: null }, clientStorage: { getAsync: async () => "", setAsync: async () => {} }, getNodeByIdAsync: async () => null }, console, __html__: "", fetch: () => new Promise(() => {}) }));
-  ok("…while the plugin's own run stamps one, once", /^f[0-9a-z]+$/.test(made) && writes.join() === "snapshotFileId" && data.snapshotFileId === made);
+  // opening the window is no press (toolkit-standard §D 0, principle I2): the file is only read until Snapshot, which
+  // stamps the id before it asks the router for the file, and puts the plugin under Tools
+  const asked = [], tools = {}, ui = { postMessage() {}, onmessage: null, resize() {} };
+  Object.assign(root, { name: "Library", children: [], findAllWithCriteria: () => [], getRelaunchData: () => tools, setRelaunchData: (v) => { writes.push("relaunch"); Object.assign(tools, v); } });
+  vm.runInContext(src, vm.createContext({ figma: { ...figma, root, showUI() {}, ui, clientStorage: { getAsync: async () => "", setAsync: async () => {} }, getNodeByIdAsync: async () => null }, console, __html__: "", URL, setTimeout, clearTimeout, fetch: async (u) => { asked.push(String(u)); return { status: 500, json: async () => ({ ok: false, error: "refused" }) }; } }));
+  for (let i = 0; i < 50 && asked.length < 2; i++) await new Promise((r) => setTimeout(r, 5));
+  ok("opening the window writes nothing in the file", asked.length >= 1 && writes.length === 0, writes.join());
+  asked.length = 0;
+  for (let i = 0; i < 2; i++) await ui.onmessage({ type: "snapshot" });
+  ok("…and Snapshot stamps the id and the Tools entry, once, the router asked by that id", /^f[0-9a-z]+$/.test(data.snapshotFileId || "") && writes.slice().sort().join() === "relaunch,snapshotFileId" && asked[0].includes(data.snapshotFileId), writes.join() + " " + asked[0]);
 }
 {
   const ask = (res) => vm.runInContext(src + "\n;reachable()", vm.createContext({ figma, console, fetch: async () => res }));

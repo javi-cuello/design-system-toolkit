@@ -182,5 +182,23 @@ check('right to left: off unless the file turns it on, and kept on replace', () 
   ok(/buildIconNode\([^)]*, rtl\);/.test(code.split('function replaceSelected')[1] || code.slice(code.indexOf('keptRtl(oldNode)'))) && /tagPluginNode\(newNode, iconName, svgSource, tags, rtl\)/.test(code), 'replace passes the kept decision on to the rebuild and the stored data');
 });
 
+// Opening the window is no press: the file is only read until icons are added (toolkit-standard §D 0, principle I2)
+for (const command of ['', 'update-icon']) {
+  const { figma } = makeFigma([]), writes = [];
+  let tools = {};
+  Object.assign(figma, { command });
+  Object.assign(figma.currentPage, { selection: [], findOne: () => null });
+  figma.variables = { getLocalVariablesAsync: async () => [], getLocalVariableCollectionsAsync: async () => [] };
+  figma.teamLibrary = { getAvailableLibraryVariableCollectionsAsync: async () => [] };
+  figma.root = { getPluginData: () => '', setPluginData: (k) => writes.push(k), getRelaunchData: () => tools, setRelaunchData: (v) => { writes.push('relaunch'); tools = v; } };
+  const send = load(figma, 'addIcon = async function (n) { if (n === "bad") throw new Error("no"); return { success: true }; }; return figma.ui.onmessage;');
+  for (const type of ['GET_EXISTING', 'GET_SETTINGS', 'GET_COLOR_VARIABLES']) await send({ type });
+  is(writes, [], `opening${command && ` for ${command}`}, and what the window asks as it opens, write nothing in the file`);
+  await send({ type: 'ADD_ICONS', icons: [{ iconName: 'bad' }] });
+  is(writes, [], 'nor does an import that added nothing');
+  for (let i = 0; i < 2; i++) await send({ type: 'ADD_ICONS', icons: [{ iconName: 'heart' }] });
+  is([writes, Object.keys(tools)], [['relaunch'], ['import-lucide-icon']], 'an icon added puts the plugin under Tools, once');
+}
+
 console.log(fail.length ? `FAIL — ${fail.length} of ${pass + fail.length}\n  ${fail.join('\n  ')}` : `pass — ${pass} of ${pass} assertions`);
 process.exit(fail.length ? 1 : 0);
