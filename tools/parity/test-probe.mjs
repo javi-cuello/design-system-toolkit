@@ -5,10 +5,11 @@
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { createServer } from 'node:http';
-import { launch, newPage, attach, navigate, viewport, forceState, findChrome } from '../shared/cdp.mjs';
+import { launch, newPage, attach, navigate, viewport, call, forceState, findChrome } from '../shared/cdp.mjs';
 import { probeSource, measure } from './probe.mjs';
 import { diff, BAD } from './diff.mjs';
 import { adapt } from './adapt.mjs';
+import { collect, pairElements } from './pair.mjs';
 import { ASKED, heldBy } from './page-only.mjs';
 
 const CHROME = findChrome();
@@ -64,6 +65,7 @@ const PAGE = `<!doctype html><html data-theme="dark"><head><style>
   <input id="ab" style="outline-width: 0; border: 0; border-radius: 6px"><div id="aa" style="position: relative; width: 20px; height: 20px"></div>
   <style>#aa::after { content: ""; position: absolute; inset: 0; border-radius: 4px; outline-style: auto; outline-width: 5px; }</style>
   <div id="parabox" style="display: grid; row-gap: 8px; width: 200px"><span id="paras"><span data-paragraph>First one</span><span data-paragraph>second</span></span></div>
+  <div id="hooked"><i data-part="a" style="display: block; width: 8px; height: 8px; background: rgb(255, 0, 0)"></i><i data-figma-id="b" style="display: block; width: 8px; height: 8px; background: rgb(0, 0, 255)"></i></div>
   <div id="half"><i></i><b>two words</b><u></u></div>
   <div id="wobble"></div><script>let w = 1; setInterval(() => { document.getElementById('wobble').style.width = (w++) + 'px'; }, 30);</script>
 </body></html>`;
@@ -82,6 +84,9 @@ try {
   // space apart, never run together, and its lines read
   { const p = (await read({ L: { selector: '#paras', props: ['-text', '-max-lines'] } }, {}, '#parabox')).k.L;
     ok('a text drawn one block per paragraph reads its words a space apart and its lines', p['-text'] === 'First one second' && p['-max-lines'] != null, JSON.stringify(p)); }
+  { const nodes = await call(tab, collect, '#hooked'), blue = { kind: 'container', background: 'rgb(0 0 255)' };
+    const { pairs } = pairElements({ a: blue, b: blue }, nodes, () => ({ background: { want: 0 } }), () => 'differs', undefined, { hookOf: (id) => [id] });
+    ok('an element is paired by the name its own markup gives it, read from the page, whatever it draws', pairs.a?.by === 'markup' && pairs.a.node.part === 'a' && pairs.b?.by === 'markup' && pairs.b.node.figmaId === 'b', JSON.stringify(pairs)); }
   ok('an edge is a border or an inset shadow; a transparent one draws nothing',
     (await one('#edge', ['-stroke']))['-stroke'] === 'a border' && (await one('#inset', ['-stroke']))['-stroke'] === 'an inset ring' && (await one('#ghost', ['-stroke']))['-stroke'] === 'none');
   ok('a line clamp is its lines, a nowrap one line, and either is a cut with an ellipsis',
