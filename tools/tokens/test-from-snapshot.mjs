@@ -813,6 +813,23 @@ test('a style bound to a weight the build maps to none is written as its value, 
   assert.deepEqual([t.dim.opacity.$type, t.dim.opacity.$value], ['number', 0.5]);
 });
 
+test('an alias to a variable written as another kind, or as no weight, is its value, said', () => {
+  const { files, report } = writeDtcg({ collections: { T: { modes: ['V'], values: { V: { 'Weight/a': 'Bold Italic', 'Weight/b': 'Bold Italic', 'Gap/s': 8, 'opacity/8': 8 } },
+    alias: { V: { 'Weight/a': 'Weight/b', 'Gap/s': 'opacity/8' } }, scopes: { 'Gap/s': ['GAP'] } } } }, mkdtempSync(join(TEMP, 'dtcg-')));
+  assert.deepEqual(files.find((x) => x.name.startsWith('t/')).tokens.t.gap.s.$value, { value: 8, unit: 'px' });
+  assert.deepEqual(report.unstated.gaps.filter((g) => g.kind === 'alias').map((g) => g.at).sort(), ['T/Gap/s', 'T/Weight/a']);
+});
+
+test('a value read at the collection\'s own default, where a joined mode lacks it, is the one judged and written', () => {
+  // (M is the other side\'s mode: it holds none of L\'s variables)
+  const joined = { collections: { T: { remote: true, modes: ['L', 'M'], defaultMode: 'L', values: { L: { 'Weight/a': 'Bold', 'Dim/opacity': 50, 'Raw/50': 50 }, M: { Other: 3 } }, alias: { L: { 'Dim/opacity': 'Raw/50' } } } },
+    textStyles: [{ name: 'Body', family: 'Inter', size: 16, weight: 'Bold', lineHeight: 1.5, letterSpacing: 0, bound: { fontWeight: { collection: 'T', name: 'Weight/a' } } }] };
+  const r = toDtcgSnapshot(joined), v = (n) => r.collections[0].variables.find((x) => x.name === n).values;
+  assert.deepEqual(v('Dim/opacity'), { L: 50, M: 50 });
+  assert.equal(r.textStyles[0].bound.fontWeight?.name, 'Weight/a');
+  assert.equal(r.unstated.gaps.filter((g) => g.kind === 'binding').length, 0);
+});
+
 test('a weight is one by its scope or by a text style that binds it, through its aliases, and only one neither reaches is marked as named', () => {
   const read = (type) => {
     const [a, b, c] = type === 'STRING' ? ['Bold', 'Medium', 'Light'] : [700, 500, 300];

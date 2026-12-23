@@ -33,6 +33,11 @@ ok('a comment line and a fully transparent colour are not findings', !validate('
     && !h.some((x) => /colour-surface-raised|color-text-x/.test(x.found)) && h.length === 2);
 }
 {
+  // a token only a later mode holds is the library's too
+  const late = { collections: { Theme: { modes: ['a', 'b'], values: { a: { 'Ink/x': '#111111' }, b: { 'Ink/x': '#111111', 'Ink/late': '#222222' } } } } };
+  ok('a token a later mode alone holds is known', !validate('const a = "Ink/late"; const b = "var(--ink-late)";', late).length && validate('const a = "Ink/none";', late).length === 1);
+}
+{
   // a copy and a lookalike import: the next library release reaches neither
   const lib = ['Button', 'Text input', 'Dialog'];
   const code = `import { Button, TextInput as Field } from './local/ui';\nimport Dialog from '@/design-system/dialog/dialog';\nimport { Icon } from './icons';\nfunction Button() {}\nconst TextInput = () => null;\nconst Card = () => null;`;

@@ -857,9 +857,10 @@ export function compareTokens(ours, theirs, gaps = []) {
   for (const t of ours) {
     const held = code.get(`${t.group}|${key(t)}`) || [], c = held[0];
     const G = g(t.group);
-    const why = t.unread || (c && c.unread) || (held.some((x) => JSON.stringify(x.value) !== JSON.stringify(c.value)) && `${held.map((x) => x.name).join(' and ')} have its words in the code, with other values`);
+    const unread = t.unread || held.find((x) => x.unread)?.unread;
+    const why = unread || (held.some((x) => JSON.stringify(x.value) !== JSON.stringify(c.value)) && `${held.map((x) => x.name).join(' and ')} have its words in the code, with other values`);
     for (const x of held) used.add(x);
-    if (why) { gaps.push({ at: t.name, kind: t.unread || (c && c.unread) ? 'token-unread' : 'token-tied', why }); continue; }
+    if (why) { gaps.push({ at: t.name, kind: unread ? 'token-unread' : 'token-tied', why }); continue; }
     G.checked++;
     if (!c) { G.missing++; G.rows.push({ verdict: 'missing', name: t.name, design: t.show ?? t.value }); continue; }
     // (a field the design leaves unmeasured, null, is not compared, and the token is said under `unmeasured`)
@@ -922,9 +923,11 @@ export async function tokenSides(snapshot, repo, spec, contracts = []) {
     // name two hold with other values is unread)
     const names = new Set(Object.values(snapshot.collections).flatMap(namesOf).filter((n) => n.startsWith(prefix + '/')));
     if (!names.size) unstated.gaps.push({ at: prefix, kind: 'no-group', why: `no collection holds a token under ${prefix}/, which the map pairs with ${ex}` });
-    for (const n of names) { const { value, unread } = readToken(snapshot, n, ''); ours.push({ group: 'size', name: n, words: [as, ...tokenWords(n.slice(prefix.length + 1))], value, unread }); }
-    // (the code's module holds one value; a size with another in a further mode is compared at its default one, said)
-    for (const n of names) if (Object.values(snapshot.collections).some((c) => new Set(Object.values(c.values || {}).filter((m) => Object.hasOwn(m, n)).map((m) => JSON.stringify(m[n]))).size > 1)) unstated.assisted['size-at-default-mode'].push(n);
+    for (const n of names) {
+      const { value, unread } = readToken(snapshot, n, ''); ours.push({ group: 'size', name: n, words: [as, ...tokenWords(n.slice(prefix.length + 1))], value, unread });
+      // (the code's module holds one value; a size with another in a further mode is compared at its default one, said)
+      if (!unread && Object.values(snapshot.collections).some((c) => new Set(Object.values(c.values || {}).filter((m) => Object.hasOwn(m, n)).map((m) => JSON.stringify(m[n]))).size > 1)) unstated.assisted['size-at-default-mode'].push(n);
+    }
     for (const [p, v] of leaves((await mod(file))[ex])) theirs.push({ group: 'size', name: `${ex}.${p.join('.')}`, words: [as, ...tokenWords(p)], value: v });
   }
   // text styles: the words in any order, the library's own prefix and filler words left out
@@ -936,10 +939,11 @@ export async function tokenSides(snapshot, repo, spec, contracts = []) {
         value: { fontSize: s.size, fontWeight: figmaWeight(String(s.weight)) ?? (typeof s.weight === 'number' ? s.weight : null), lineHeight: s.lineHeight == null ? null : +(+s.lineHeight).toFixed(3), letterSpacing: s.letterSpacing == null ? null : +(+s.letterSpacing).toFixed(3) } });
     }
     // the code's tracking as a share of the size, as the design's is; none written, or `normal`, is 0; null where it is in another unit
-    const tracking = (v) => { const [, n, unit] = /^(-?[\d.]+)(em|px|)$/.exec(String(v.letterSpacing ?? 0).replace('normal', '0')) || []; return unit === 'em' || +n === 0 ? +n : unit === 'px' && parseFloat(v.fontSize) ? n / parseFloat(v.fontSize) : null; };
+    const sizeOf = (v) => (typeof v.fontSize === 'number' ? v.fontSize : pxOf(v.fontSize));
+    const tracking = (v) => { const [, n, unit] = /^(-?[\d.]+)(em|px|)$/.exec(String(v.letterSpacing ?? 0).replace('normal', '0')) || []; return unit === 'em' || +n === 0 ? +n : unit === 'px' && sizeOf(v) ? n / sizeOf(v) : null; };
     for (const [k, v] of Object.entries((await mod(t.file))[t.export] || {})) {
-      const spaced = tracking(v), why = Number.isNaN(+v.lineHeight) ? `${k}'s line height in the code is no ratio: ${v.lineHeight}` : spaced === null && `${k}'s letter spacing in the code is neither em nor px: ${v.letterSpacing}`;
-      theirs.push({ group: 'type', name: k, sorted: true, words: tokenWords(k), ...(why && { unread: why }), value: { fontSize: v.fontSize, fontWeight: v.fontWeight, lineHeight: +(+v.lineHeight).toFixed(3), letterSpacing: +(+spaced).toFixed(3) } });
+      const spaced = tracking(v), why = Number.isNaN(+v.lineHeight) ? `${k}'s line height in the code is no ratio: ${v.lineHeight}` : sizeOf(v) === null ? `${k}'s size in the code is not in px: ${v.fontSize}` : spaced === null && `${k}'s letter spacing in the code is neither em nor px: ${v.letterSpacing}`;
+      theirs.push({ group: 'type', name: k, sorted: true, words: tokenWords(k), ...(why && { unread: why }), value: { fontSize: sizeOf(v), fontWeight: v.fontWeight, lineHeight: +(+v.lineHeight).toFixed(3), letterSpacing: +(+spaced).toFixed(3) } });
     }
   }
   // effects: matched by what they draw, since the two sides name them differently

@@ -252,6 +252,8 @@ export function toDtcgSnapshot(t) {
   // one already taken is numbered), its Figma name kept for the export's extensions
   const S = DTCG.slugsOf(collections);
   const built = (n) => (S[n] && S[n] !== DTCG.slug(n) ? S[n] : n);
+  // each variable as Figma resolved it, by the mode it is written in (a joined mode's own default included)
+  const asRead = new Map();
   const out = collections.map(([cname, c]) => {
     const names = [...new Set(c.modes.flatMap((m) => Object.keys((c.values || {})[m] || {})))].filter((n) => !shadowed(cname, c, n));
     return {
@@ -261,7 +263,7 @@ export function toDtcgSnapshot(t) {
       // Figma's default mode, the resolver's default and the token build's base (the plugin records it since 0.88.0)
       ...(c.defaultMode && { defaultMode: c.defaultMode }),
       variables: names.map((name) => {
-        const values = {};
+        const values = {}, reads = {};
         let type = null;
         for (const mode of c.modes) {
           // (another library's collection the snapshot joined under one name: a mode only one side has holds only that
@@ -271,6 +273,7 @@ export function toDtcgSnapshot(t) {
           const own = ((c.values || {})[mode] || {})[name] !== undefined ? mode : c.defaultMode && otherSide(c, name, mode) && ((c.values || {})[c.defaultMode] || {})[name] !== undefined ? c.defaultMode : mode;
           const raw = ((c.values || {})[own] || {})[name];
           if (raw === undefined) continue;
+          reads[mode] = raw;
           // (whose mode it is, is read from what the modes hold, not recorded)
           if (own !== mode) mark('joined-mode', `${cname}/${name}`);
           type = type || (c.types || {})[name] || typeOf(raw);
@@ -293,7 +296,9 @@ export function toDtcgSnapshot(t) {
         // the name first, as it always was); a string weight is found below, with the numbers
         const scopes = (c.scopes || {})[name] || [];
         const font = type === 'STRING' && scopes.includes('FONT_FAMILY') ? 'fontFamily' : undefined;
-        return { name, type, hidden: (c.hidden || []).includes(name), description: (c.descriptions || {})[name] || '', values, ...(font && { font }), ...(scopes.length && { scopes }) };
+        const v = { name, type, hidden: (c.hidden || []).includes(name), description: (c.descriptions || {})[name] || '', values, ...(font && { font }), ...(scopes.length && { scopes }) };
+        asRead.set(v, reads);
+        return v;
       }),
     };
   });
@@ -365,7 +370,7 @@ export function toDtcgSnapshot(t) {
   // none), no scope is another kind's and no style binds it as a length. It is passed along
   // aliases, up from a weight by scope or name alone (a 400 a style binds may be a width's too), down only where all that
   // alias the target are weights, and dropped wherever an alias and its target would differ in type.
-  const figmaValue = (v, mode) => { const c = out.find((x) => x.variables.includes(v)); return ((byCollection.get(c.figmaName || c.name).values || {})[mode] || {})[v.name]; };
+  const figmaValue = (v, mode) => asRead.get(v)[mode];
   const variableAt = (x) => x && byName.get(x.collection)?.get(x.name);
   const asLength = new Set([...(t.textStyles || []).flatMap((s) => Object.keys(s.bound).filter((k) => k !== 'fontWeight').map((k) => s.bound[k])),
     ...(t.effects || []).flatMap((e) => (e.layers || []).flatMap((l) => Object.values(l.bound || {})))].map((b) => variableAt(own(b))));
@@ -384,11 +389,12 @@ export function toDtcgSnapshot(t) {
   }
   for (let size = -1; size !== opacities.size;) { size = opacities.size; for (const [from, to] of links) if (opacities.has(from) && free(to)) opacities.add(to); }
   for (const v of opacities) v.percent = true;
+  const asValue = (from, to, mode, what) => {
+    from.values[mode] = figmaValue(from, mode);
+    unstated.gaps.push({ at: nameOf.get(from), kind: 'alias', why: `aliases ${nameOf.get(to)}, which is written as ${what}: written as its value in ${mode}` });
+  };
   for (const [from, to, mode] of links) if ((opacities.has(from) || (DTCG.classify(from) === 'number' && DTCG.classify(to) === 'dimension')) && !opacities.has(to)) {
-    const raw = figmaValue(from, mode);
-    if (typeof raw !== 'number') continue;
-    from.values[mode] = raw;
-    unstated.gaps.push({ at: nameOf.get(from), kind: 'alias', why: `an opacity that aliases ${nameOf.get(to)}, which is written as a length: written as its value in ${mode}` });
+    asValue(from, to, mode, 'no opacity');
   }
   links = linksOf(); aliasedBy = aliasersOf(links);
   const couldWeigh = new Set(), weighs = new Set(), said = new Set(), recorded = new Set();
@@ -421,10 +427,17 @@ export function toDtcgSnapshot(t) {
   }
   for (const v of weighs) v.font = 'fontWeight';
   for (const v of weighs) if (!recorded.has(v)) mark('type-by-name', nameOf.get(v));
+  // (a reference is only to one written, as the same kind: a length to an opacity's number, or a weight to one the build
+  // maps to none, would be drawn as another value or dangle, so the value Figma resolved is written, said)
+  const allWeights = (v) => Object.values(asRead.get(v)).every((x) => DTCG.fontWeight(x) !== null);
+  for (const [from, to, mode] of links) {
+    const kind = DTCG.classify(from), led = DTCG.classify(to);
+    if (kind !== 'unsupported' && (kind !== led || (led === 'fontWeight' && !allWeights(to)))) asValue(from, to, mode, kind !== led ? `another kind (${led})` : 'no weight');
+  }
   // (a variable left a length, or no weight the build maps, is no reference for a weight: the style's own stands, said)
   const asWeight = (s, b) => {
     const v = variableAt(b);
-    if (!v || (DTCG.classify(v) === 'fontWeight' && Object.keys(v.values).every((m) => DTCG.fontWeight(figmaValue(v, m)) !== null))) return b;
+    if (!v || (DTCG.classify(v) === 'fontWeight' && allWeights(v))) return b;
     unstated.gaps.push({ at: `${s.name} fontWeight`, kind: 'binding', why: `bound to ${nameOf.get(v)}, which is not written as a weight: written as its value` });
     return null;
   };
@@ -443,11 +456,10 @@ export function toDtcgSnapshot(t) {
   for (const s of t.textStyles || []) {
     const L = variableAt(own(s.bound.lineHeight)), c = L && colOf.get(L);
     if (!c || c.modes.length < 2 || ratios.get(L) === null) continue;
-    const raw = byCollection.get(c.figmaName || c.name), at = (m, n) => ((raw.values || {})[m] || {})[n];
     // (a size with one value, unbound or in a one-mode collection, is that value in every mode)
-    const S = variableAt(own(s.bound.fontSize)), sc = S && colOf.get(S), one = sc && byCollection.get(sc.figmaName || sc.name);
-    const size = (m) => (!S ? s.size : sc === c ? at(m, S.name) : sc.modes.length === 1 ? ((one.values || {})[sc.modes[0]] || {})[S.name] : undefined);
-    const per = Object.fromEntries(c.modes.map((m) => [m, DTCG.lineRatio({ unit: 'PIXELS', value: at(m, L.name) }, size(m))]));
+    const S = variableAt(own(s.bound.fontSize)), sc = S && colOf.get(S);
+    const size = (m) => (!S ? s.size : sc === c ? figmaValue(S, m) : sc.modes.length === 1 ? figmaValue(S, sc.modes[0]) : undefined);
+    const per = Object.fromEntries(c.modes.map((m) => [m, DTCG.lineRatio({ unit: 'PIXELS', value: figmaValue(L, m) }, size(m))]));
     const why = aliased.has(L) ? 'another variable aliases it' : lengthElse.has(L) ? 'an effect or another text field binds it as a length'
       : !Object.values(per).every((x) => Number.isFinite(x) && x > 0) ? `no line height and size hold in every mode of ${c.figmaName || c.name}`
         : ratios.get(L) && JSON.stringify(ratios.get(L).per) !== JSON.stringify(per) ? `${ratios.get(L).by} binds it over another size` : null;

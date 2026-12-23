@@ -32,6 +32,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseColour as colour } from '../parity/values.mjs';
 import { cssName, cssFamily } from '../tokens/names.mjs';
+import { namesOf } from '../snapshot/owns.cjs';
 import { composed, slug } from '../shared/slug.mjs';
 import { nameKey } from '../shared/code-inventory.mjs';
 
@@ -141,11 +142,12 @@ export function validate(code, tokens, contract = null, components = [], { from 
     const mode = (c.modes || [])[0];
     for (const [n, v] of Object.entries((c.values || {})[mode] || {})) values.push([n, v]);
   }
-  const names = new Set(values.map(([n]) => n));
+  // (every mode's: a token may be held in a later one alone)
+  const names = new Set(Object.values(tokens.collections || {}).flatMap(namesOf));
   // a token's name as a CSS variable, as the token build writes it (Color/Text/Neutral/primary → color-text-neutral-primary)
-  const vars = new Set(values.map(([n]) => cssName('', n).slice(2)));
+  const vars = new Set([...names].map((n) => cssName('', n).slice(2)));
   // the library's own families, read off its tokens: only a name in one of them is held to them
-  const families = [...new Set(values.filter(([n]) => n.includes('/')).map(([n]) => n.split('/')[0]))];
+  const families = [...new Set([...names].filter((n) => n.includes('/')).map((n) => n.split('/')[0]))];
   const esc = (x) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const named = families.length ? new RegExp(`['"\`]((?:${families.map(esc).join('|')})\\/[^'"\`]+)['"\`]`, 'g') : null;
   const prefixes = families.map((f) => cssFamily(f).slice(2));

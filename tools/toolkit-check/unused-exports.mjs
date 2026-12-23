@@ -53,9 +53,9 @@ function parts(masked, from, to) {
   return out;
 }
 
-/* The blocks that declare a `module` of their own, as a module copied into a script has: [[from, to]]. */
-function ownModules(masked) {
-  return [...masked.matchAll(/(?<![\w$.])(?:const|let|var)\s+module\s*=/g)].flatMap(({ index }) => {
+/* The blocks that declare a `module` (or an `exports`) of their own, as a module copied into a script has: [[from, to]]. */
+function blocksOwning(name, masked) {
+  return [...masked.matchAll(new RegExp(`(?<![\\w$.])(?:const|let|var)\\s+${name}\\s*=`, 'g'))].flatMap(({ index }) => {
     let depth = 0, j = index - 1;
     for (; j >= 0; j--) { if (')]}'.includes(masked[j])) depth++; else if ('([{'.includes(masked[j]) && depth-- === 0) break; }
     return j < 0 ? [] : [[j, past(masked, j)]];
@@ -64,7 +64,7 @@ function ownModules(masked) {
 
 /* The names a module exports, each with the text that exports it. */
 export function exportsOf(src) {
-  const text = code(src), m = code(src, { blank: true }), copied = ownModules(m), out = new Map();
+  const text = code(src), m = code(src, { blank: true }), copied = { module: blocksOwning('module', m), exports: blocksOwning('exports', m) }, out = new Map();
   // (what each is written as, up to the mark that ends its name: a file that has `CLEARED` does not still hold `CLEAR`)
   const add = (name, from, to) => { if (!out.has(name)) out.set(name, text.slice(from, to).trimStart()); };
   const clause = (open, close, nameOf) => { for (const p of parts(m, open + 1, close - 1)) { const n = nameOf(p.text); if (n) add(n, p.from - 1, p.to + 1); } };
@@ -91,7 +91,7 @@ export function exportsOf(src) {
     }
   }
   for (const e of m.matchAll(new RegExp(`(?<![\\w$.])(?:module\\.)?exports(?:\\.(${W}))?\\s*=(?![=>])\\s*(\\{)?`, 'g'))) {
-    if (copied.some(([from, to]) => e.index > from && e.index < to)) continue;
+    if (copied[e[0].startsWith('module') ? 'module' : 'exports'].some(([from, to]) => e.index > from && e.index < to)) continue;
     const end = e.index + e[0].length;
     if (e[1]) add(e[1], e.index, end);
     else if (e[2]) clause(end - 1, past(m, end - 1), (t) => (t.match(new RegExp(`^(?:async\\s+|get\\s+|\\*\\s*)?(${W})`)) || [])[1]);
