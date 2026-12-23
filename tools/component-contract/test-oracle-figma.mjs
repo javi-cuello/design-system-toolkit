@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
-import { track, restUnread, recordedOf, readAt, BOUND, UNNAMED, plainText, partOurs, FIELDS, NOT_CHECKABLE, REASONS, paintsOf, paintOurs, clearVariables, restWalk, restPart, compareSpec, compareContract, propsOfDefs, linksOf, addressParts, client, fetchSets, versionAt, report } from './oracle-figma.mjs';
+import { track, restUnread, recordedOf, readAt, BOUND, UNNAMED, plainText, partOurs, FIELDS, NOT_CHECKABLE, REASONS, paintsOf, paintOurs, clearVariables, restWalk, restPart, tracksOf, compareSpec, compareContract, propsOfDefs, linksOf, addressParts, client, fetchSets, versionAt, report } from './oracle-figma.mjs';
 
 const require = createRequire(import.meta.url);
 const { compact, resolve } = require('../snapshot/spec.cjs');
@@ -1099,6 +1099,80 @@ const contract = () => ({ contract: 1, component: 'Chip', props: { size: { type:
     assert.deepEqual(read(), want, id); assert.deepEqual(read(), read(), `${id}: the same twice`);
     assert.deepEqual(held(rest, stored, fields), [], `${id}: a walk that stored it has no row`);
     assert.deepEqual(held(rest, {}, fields).sort(), fields.map((k) => `spec:${k}`).sort(), `${id}: a walk that stored none of it has one a field`);
+  }
+  // the facts recorded by the walks of 0.94.0 to 0.145.0, each held on both sides: the walk's words, the contract's, and a
+  // store or contract saying another value a row (REST's keys: api_types.ts of the same commit)
+  {
+    const far = (type) => ({ type, gradientHandlePositions: [{ x: 0.5, y: 0.5 }, { x: 0.5, y: 1 }, { x: 0, y: 0.5 }], gradientStops: [{ position: 0, color: red }, { position: 1, color: black }] });
+    // (the transform that takes the centre to (0.5, 0.5) and the end, (0.5, 1), to (1, 0.5): figma-fact:angular-gradient-sweep)
+    const kept = (type) => ({ type, transform: [[0, 1, 0], [-1, 0, 1]], stops: [{ position: 0, color: '#ff0000' }, { position: 1, color: '#000000' }] });
+    const fx = (o) => ({ ...shadow, blendMode: 'NORMAL', ...o }), one = { x: 0, y: 1, blur: 2, spread: 0, color: '#000000', blendMode: 'NORMAL' };
+    const grid = { layoutMode: 'GRID', gridColumnCount: 3, gridRowCount: 1, gridColumnGap: 8, gridRowGap: 4, gridColumnsSizing: '100px repeat(2, minmax(0, 1fr))', gridRowsSizing: 'fit-content(100%)' };
+    const held3 = { columns: 3, rows: 1, columnGap: 8, rowGap: 4, columnSizes: [{ type: 'FIXED', value: 100 }, { type: 'FLEX', value: 1 }, { type: 'FLEX', value: 1 }], rowSizes: [{ type: 'HUG' }] };
+    const linked = { type: 'URL', value: 'https://example.com' }, lay = (o) => ({ layout: { direction: 'grid', grid: { ...held3, ...o } } });
+    // [id, the layer, what the walk stored, what another value is, the contract part's words, another value there]
+    const both = [
+      ['layout-grid', grid, { grid: held3 }, { grid: { ...held3, columns: 2 } }, lay(), lay({ columns: 2 })],
+      ['grid-track-sizes', grid, { grid: held3 }, { grid: { ...held3, columnSizes: [...held3.columnSizes].reverse() } }, lay(), lay({ rowSizes: [{ type: 'FIXED', value: 9 }] })],
+      ['grid-gap', grid, { grid: held3 }, { grid: { ...held3, columnGap: 4 } }, lay(), lay({ rowGap: 8 })],
+      ['grid-gap', { ...grid, boundVariables: { gridRowGap: { id: 'v' } } }, { bindings: { gridRowGap: 'Space/1' } }, { bindings: {} }, lay({ rowGap: 'Space/1' }), lay({ rowGap: 4 })],
+      ['drop-shadow', { effects: [fx({ spread: 3 })] }, { effectLayers: [{ type: 'DROP_SHADOW', ...one, spread: 3 }] }, { effectLayers: [{ type: 'DROP_SHADOW', ...one }] }, { shadow: { layers: [{ type: 'DROP_SHADOW', ...one, spread: 3 }] } }, { shadow: { layers: [{ type: 'DROP_SHADOW', ...one, y: 2, spread: 3 }] } }],
+      ['inner-shadow', { effects: [fx({ type: 'INNER_SHADOW' })] }, { effectLayers: [{ type: 'INNER_SHADOW', ...one }] }, { effectLayers: [{ type: 'DROP_SHADOW', ...one }] }, { shadow: { layers: [{ type: 'INNER_SHADOW', ...one }] } }, { shadow: { layers: [{ type: 'INNER_SHADOW', ...one, blur: 9 }] } }],
+      ['shadow-behind-node', { effects: [fx({ showShadowBehindNode: true })] }, { effectLayers: [{ type: 'DROP_SHADOW', ...one, showShadowBehindNode: true }] }, { effectLayers: [{ type: 'DROP_SHADOW', ...one, showShadowBehindNode: false }] }, { shadow: { layers: [{ type: 'DROP_SHADOW', ...one, showShadowBehindNode: true }] } }, { shadow: { layers: [{ type: 'DROP_SHADOW', ...one }] } }],
+      ['shadow-blend', { effects: [fx({ blendMode: 'MULTIPLY' })] }, { effectLayers: [{ type: 'DROP_SHADOW', ...one, blendMode: 'MULTIPLY' }] }, { effectLayers: [{ type: 'DROP_SHADOW', ...one }] }, { shadow: { layers: [{ type: 'DROP_SHADOW', ...one, blendMode: 'MULTIPLY' }] } }, { shadow: { layers: [{ type: 'DROP_SHADOW', ...one }] } }],
+      ['shadow-on-text', text({}, { effects: [fx({ boundVariables: { color: { id: 'v' } } })] }), { effectLayers: [{ type: 'DROP_SHADOW', ...one, bound: { color: { name: 'Ink' } } }] }, { effectLayers: [{ type: 'DROP_SHADOW', ...one }] }, { shadow: { layers: [{ type: 'DROP_SHADOW', ...one, color: 'Ink' }] } }, { shadow: { layers: [{ type: 'DROP_SHADOW', ...one }] } }],
+      ['layer-blur', { effects: [{ type: 'LAYER_BLUR', visible: true, radius: 6 }] }, { effectLayers: [{ type: 'LAYER_BLUR', blur: 6 }] }, { effectLayers: [{ type: 'LAYER_BLUR', blur: 5 }] }, { shadow: { layers: [{ type: 'LAYER_BLUR', blur: 6 }] } }, { shadow: { layers: [{ type: 'LAYER_BLUR', blur: 5 }] } }],
+      ['background-blur', { effects: [{ type: 'BACKGROUND_BLUR', visible: true, radius: 6 }] }, { effectLayers: [{ type: 'BACKGROUND_BLUR', blur: 6 }] }, { effectLayers: [{ type: 'LAYER_BLUR', blur: 6 }] }, { shadow: { layers: [{ type: 'BACKGROUND_BLUR', blur: 6 }] } }, { shadow: { layers: [{ type: 'LAYER_BLUR', blur: 6 }] } }],
+      ['align-content', auto({ layoutWrap: 'WRAP', counterAxisAlignContent: 'SPACE_BETWEEN' }), { counterAxisAlignContent: 'SPACE_BETWEEN' }, {}, { layout: { counterAxisAlignContent: 'SPACE_BETWEEN' } }, { layout: {} }],
+      ['aspect-ratio', { targetAspectRatio: { x: 16, y: 9 } }, { targetAspectRatio: { x: 16, y: 9 } }, { targetAspectRatio: { x: 4, y: 3 } }, { targetAspectRatio: { x: 16, y: 9 } }, { targetAspectRatio: { x: 4, y: 3 } }],
+      // (2 is the limit of 60 degrees: 1 / sin(30))
+      ['stroke-miter', lined({ strokeMiterAngle: 60 }), { strokeMiterLimit: 2 }, { strokeMiterLimit: 8 }, { border: { strokeMiterLimit: 2 } }, { border: {} }],
+      ['stroke-style', lined({ styles: { stroke: 'S:9' } }), { strokeStyle: 'Raised' }, { strokeStyle: 'Flat' }, { border: { strokeStyle: 'Raised' } }, { border: {} }],
+      ['opentype', text({ opentypeFlags: { TNUM: 1, LIGA: 0 } }), { openTypeFeatures: { TNUM: true, LIGA: false } }, { openTypeFeatures: { TNUM: true } }, { openTypeFeatures: { TNUM: true, LIGA: false } }, { openTypeFeatures: { TNUM: false, LIGA: false } }],
+      ['hyperlink', text({ hyperlink: { type: 'URL', url: linked.value } }), { hyperlink: linked }, { hyperlink: { ...linked, value: 'https://example.org' } }, { hyperlink: linked }, { hyperlink: { type: 'NODE', value: '1:2' } }],
+      ['fill-radial', { fills: [far('GRADIENT_RADIAL')] }, { fills: [kept('GRADIENT_RADIAL')] }, { fills: [{ ...kept('GRADIENT_RADIAL'), transform: [[1, 0, 0], [0, 1, 0]] }] }, { background: kept('GRADIENT_RADIAL') }, { background: 'GRADIENT_RADIAL' }],
+      ['fill-angular', { fills: [far('GRADIENT_ANGULAR')] }, { fills: [kept('GRADIENT_ANGULAR')] }, { fills: [{ ...kept('GRADIENT_ANGULAR'), stops: [] }] }, { background: kept('GRADIENT_ANGULAR') }, { background: kept('GRADIENT_RADIAL') }],
+      ['fill-image-tile', { fills: [{ type: 'IMAGE', scaleMode: 'TILE', scalingFactor: 0.5 }] }, { fills: [{ type: 'IMAGE', scaleMode: 'TILE', scalingFactor: 0.5 }] }, { fills: ['IMAGE:TILE'] }, { background: { type: 'IMAGE', scaleMode: 'TILE', scalingFactor: 0.5 } }, { background: { type: 'IMAGE', scaleMode: 'TILE', scalingFactor: 2 } }],
+      ['fill-blend', { fills: [{ ...solid(1), blendMode: 'MULTIPLY' }] }, { fills: [{ type: 'SOLID', color: '#ff0000', blendMode: 'MULTIPLY' }] }, { fills: ['#ff0000'] }, { background: { type: 'SOLID', color: '#ff0000', blendMode: 'MULTIPLY' } }, { background: '#ff0000' }],
+      ['layout-grids', { layoutGrids: [{ pattern: 'COLUMNS', visible: true, color: red, alignment: 'STRETCH', sectionSize: 0, gutterSize: 16, offset: 24, count: 12 }] }, { layoutGrids: [{ pattern: 'COLUMNS', visible: true, color: red, alignment: 'STRETCH', gutterSize: 16, offset: 24, count: 12 }] }, { layoutGrids: [{ pattern: 'COLUMNS', visible: true, color: red, alignment: 'STRETCH', gutterSize: 8, offset: 24, count: 12 }] },
+        { layoutGrids: [{ pattern: 'COLUMNS', visible: true, color: red, alignment: 'STRETCH', gutterSize: 16, offset: 24, count: 12 }] }, { layoutGrids: [] }],
+      ['mask', { isMask: true, maskType: 'LUMINANCE' }, { mask: true, maskType: 'LUMINANCE' }, { mask: true, maskType: 'ALPHA' }, { mask: true, maskType: 'LUMINANCE' }, { mask: true, maskType: 'VECTOR' }],
+    ];
+    const cellRest = { gridRowAnchorIndex: 0, gridColumnAnchorIndex: 1, gridRowSpan: 1, gridColumnSpan: 2, gridChildHorizontalAlign: 'CENTER', gridChildVerticalAlign: 'AUTO', layoutSizingHorizontal: 'FILL', layoutSizingVertical: 'FIXED' };
+    const cell = { row: 0, column: 1, rowSpan: 1, columnSpan: 2, alignX: 'CENTER' };
+    for (const [id, off] of [['grid-child-span', { columnSpan: 1 }], ['grid-child-anchor', { column: 0 }], ['grid-child-align', { alignX: 'MAX' }]]) both.push([id, cellRest, { cell }, { cell: { ...cell, ...off } }, { cell }, { cell: { ...cell, ...off } }, grid]);
+    both.push(['fill-in-grid', cellRest, { sizing: 'FILL/FIXED' }, { sizing: 'FIXED/FIXED' }, { width: 'fill' }, { width: 10 }, grid]);
+    const parted = (raw, o, up) => { const a = restPart(layer(raw), up, bare, new Map()), b = partOurs({ ...base(a), ...o, ...(o.layout && { layout: { ...unbound(a.layout), ...o.layout } }), ...(o.border && { border: { ...plainBorder(a.border), ...o.border } }) });
+      return Object.keys(o).filter((k) => !alike(a[k], b[k])); };
+    // (the rest of a layout or a border as Figma has it, so only the fact in hand can differ)
+    const base = () => ({}), unbound = ({ grid: g, counterAxisAlignContent, ...l }) => l, plainBorder = ({ strokeMiterLimit, strokeStyle, ...x }) => x;
+    const drop = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).filter(([, x]) => x !== undefined).map(([k, x]) => [k, drop(x)])) : v);
+    const alike = (a, b) => { try { assert.deepEqual(drop(a), drop(b)); return true; } catch { return false; } };
+    const raised = (raw, stored, fields, up, walk) => compareSpec('box', { ...root([layer(raw)]), ...up }, { name: 'Box', variants: [{ name: 'Box', type: 'COMPONENT', w: 50, h: 50, children: [{ name: 'Layer', ...stored }] }] }, { ...bare, walk })
+      .rows.filter((r) => r.path === 'Layer' && fields.includes(r.kind.replace('spec:', '').split('.')[0])).map((r) => r.kind);
+    // covers oracle: layout-grid grid-track-sizes grid-gap grid-child-span grid-child-anchor grid-child-align fill-in-grid drop-shadow inner-shadow shadow-behind-node shadow-blend shadow-on-text
+    // covers oracle: layer-blur background-blur align-content aspect-ratio stroke-miter stroke-style opentype hyperlink fill-radial fill-angular fill-image-tile fill-blend layout-grids mask
+    for (const [id, raw, stored, other, part, otherPart, up] of both) {
+      const fields = Object.keys(stored);
+      assert.match(sources.get(id) || '', /^https:/, `${id} is a capability with a source`);
+      assert.deepEqual(raised(raw, stored, fields, up), [], `${id}: a walk that stored it has no row`);
+      assert.equal(raised(raw, other, fields, up).length, 1, `${id}: a walk that stored another value has one`);
+      assert.deepEqual(parted(raw, part, up), [], `${id}: a contract that says it is alike`);
+      assert.equal(parted(raw, otherPart, up).length, 1, `${id}: a contract that says otherwise is not`);
+      // a walk from before any of them recorded none of it: nothing of it is a row
+      if (id !== 'fill-in-grid') assert.deepEqual(raised(raw, id === 'mask' ? { mask: true } : id === 'fill-blend' ? { fills: ['#ff0000'] } : id === 'fill-image-tile' ? { fills: ['IMAGE:TILE'] } : /^fill-/.test(id) ? { fills: [raw.fills[0].type] } : {}, fields, up, '0.90.0'), [], `${id}: an older walk's silence is no row`);
+    }
+    // the whole comparison, a contract's grid, cell, border and shadow each held field by field; a bound spread stored as 0 is unsaid
+    const boundSpread = { type: 'DROP_SHADOW', x: 0, y: 1, blur: 2, spread: 5, color: '#000000', blendMode: 'NORMAL' };
+    const whole = (says) => compareContract('box', { ...root([{ ...layer(lined({ strokeMiterAngle: 60, effects: [fx({ spread: 0, boundVariables: { spread: { id: 'v' } } })] })), ...cellRest }]), ...grid },
+      { component: 'Box', props: {}, variants: [], anatomy: { root: { kind: 'container', layout: { direction: 'grid', grid: { ...held3, ...says.grid } } }, layer: { kind: 'container', parent: 'root', cell: { ...cell, ...says.cell }, border: { color: '#ff0000', width: 2, align: 'center', strokeMiterLimit: says.miter || 2 }, shadow: { layers: [{ ...boundSpread, y: says.y || 1 }] } } } }, { ...bare, mains: new Map(), icons: new Set() });
+    const about = (x) => x.rows.map((q) => q.kind.replace('contract:', '')).filter((k) => /^(layout\.grid|cell|border|shadow)/.test(k)).sort();
+    assert.deepEqual([about(whole({})), whole({}).skipped['shadow.spread: a bound one stored as 0, REST silent']], [[], 1], 'a contract that says what Figma says');
+    assert.deepEqual(about(whole({ grid: { rowGap: 9 }, cell: { alignX: 'MAX' }, miter: 8, y: 3 })), ['border.strokeMiterLimit', 'cell.alignX', 'layout.grid.rowGap', 'shadow'], 'each fact said otherwise is its own row');
+    // a track list in a form not known is unread and said, never guessed; what REST leaves out is skipped by name
+    assert.deepEqual([tracksOf('auto 10px'), tracksOf('')], [undefined, undefined]);
+    const odd = compareSpec('box', root([layer({ ...grid, gridColumnsSizing: 'auto 10px' })]), { name: 'Box', variants: [{ name: 'Box', type: 'COMPONENT', w: 50, h: 50, children: [{ name: 'Layer', grid: held3, leadingTrim: 'CAP_HEIGHT' }] }] }, bare);
+    assert.deepEqual([odd.skipped['grid.columnSizes: REST silent'], odd.skipped['leadingTrim: REST silent']], [1, 1]);
   }
   // (plugin API: a frame with no auto layout places its children by their own x and y; a layer not visible draws nothing)
   { const free = restWalk(root([layer({ layoutMode: 'NONE' }), layer({ id: 'h', name: 'Hidden', visible: false })]), bare);

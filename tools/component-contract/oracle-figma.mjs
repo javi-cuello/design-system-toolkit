@@ -110,6 +110,11 @@ export const FIELDS = [
   { spec: 'rotation, flip, visual', contract: 'rotation, flip', rest: 'relativeTransform; absoluteBoundingBox', how: 'value' },
   { spec: 'layout, pad, gap, wrap, crossGap, align, firstOnTop', contract: 'layout.*', rest: 'layoutMode, padding*, itemSpacing, layoutWrap, counterAxisSpacing, primary/counterAxisAlignItems, itemReverseZIndex', how: 'value' },
   { spec: 'sizing', rest: 'layoutSizingHorizontal/Vertical', how: 'value' },
+  { spec: 'grid', contract: 'layout.grid', rest: 'gridColumnCount, gridRowCount, gridColumnGap, gridRowGap, gridColumnsSizing, gridRowsSizing', how: 'where-stated' },
+  { spec: 'cell', contract: 'cell', rest: 'gridRowAnchorIndex, gridColumnAnchorIndex, gridRowSpan, gridColumnSpan, gridChildHorizontalAlign, gridChildVerticalAlign', how: 'where-stated' },
+  { spec: 'counterAxisAlignContent', contract: 'layout.counterAxisAlignContent', rest: 'counterAxisAlignContent', how: 'value' },
+  { spec: 'targetAspectRatio', contract: 'targetAspectRatio', rest: 'targetAspectRatio', how: 'value' },
+  { spec: 'layoutGrids', contract: 'layoutGrids', rest: 'layoutGrids', how: 'value' },
   { spec: 'absolute', contract: 'position', rest: 'layoutPositioning', how: 'value' },
   { spec: 'constraints', contract: 'constraints', rest: 'constraints', how: 'value' },
   { spec: 'minWidth, maxWidth, minHeight, maxHeight', contract: 'minWidth, maxWidth, minHeight, maxHeight', rest: 'minWidth…', how: 'value' },
@@ -118,10 +123,13 @@ export const FIELDS = [
   { spec: 'bindings', rest: 'boundVariables (padding, gap, radius, stroke weight, opacity, sizes, visible)', how: 'bound' },
   { contract: 'visible', rest: 'boundVariables.visible', how: 'bound' },
   { spec: 'modes', rest: 'explicitVariableModes', how: 'bound' },
-  { spec: 'fills, fillStyle', contract: 'background, color, fillStyle', rest: 'fills (solid, linear gradient, image), styles.fill', how: 'value' },
+  { spec: 'fills, fillStyle', contract: 'background, color, fillStyle', rest: 'fills (solid, gradient, image; blendMode, scalingFactor), styles.fill', how: 'value' },
   { spec: 'strokes, strokeSides, strokeAlign, dashed, strokeCap, strokeJoin', contract: 'border.*', rest: 'strokes, strokeWeight, individualStrokeWeights, strokeAlign, strokeDashes, strokeCap, strokeJoin', how: 'value' },
   { spec: 'strokesInLayout', contract: 'border.inLayout', rest: 'strokesIncludedInLayout', how: 'where-stated' },
-  { spec: 'effect, effects', contract: 'shadow', rest: 'styles.effect, effects', how: 'value' },
+  { spec: 'effect, effects, effectLayers', contract: 'shadow', rest: 'styles.effect, effects', how: 'value' },
+  { spec: 'maskType', contract: 'maskType', rest: 'maskType', how: 'value' },
+  { spec: 'strokeStyle, strokeMiterLimit', contract: 'border.strokeStyle, border.strokeMiterLimit', rest: 'styles.stroke, strokeMiterAngle', how: 'value' },
+  { spec: 'openTypeFeatures, hyperlink', contract: 'openTypeFeatures, hyperlink', rest: 'style.opentypeFlags, style.hyperlink', how: 'value' },
   { spec: 'arc', contract: 'arc', rest: 'arcData', how: 'value' },
   { spec: 'text', contract: 'content', rest: 'characters; componentPropertyReferences.characters', how: 'value' },
   { spec: 'textStyle, fontSize, fontFamily, fontStyle, lineHeight, letterSpacing', contract: 'typography, letterSpacing', rest: 'styles.text, style.*', how: 'value' },
@@ -149,6 +157,8 @@ export const NOT_CHECKABLE = [
   { reason: 'not in the response', field: 'smoothing of an instance, radius of an ellipse', why: 'REST leaves them out where the plugin API reads an instance\'s through to its component and gives an ellipse one; held where REST states them' },
   { reason: 'not in the response', field: 'smoothing of a layer with no radius', why: 'REST states cornerSmoothing only beside a corner radius; with none on either side it rounds nothing; held wherever a radius is' },
   { reason: 'not in the response', field: 'textDecorationStyle, textDecorationOffset, textDecorationThickness, textDecorationColor, textDecorationSkipInk, textWrapStyle, hangingPunctuation, hangingList of a text', why: 'REST\'s TypeStyle holds textDecoration and paragraphIndent but none of these (developers.figma.com/docs/rest-api/file-property-types, read 2026-12-05); the plugin API\'s walk is the only reader' },
+  { reason: 'not in the response', field: 'leadingTrim', why: 'no TypeStyle or node field says it in the published typings (@figma/rest-api-spec); the plugin API\'s walk is the only reader' },
+  { reason: 'not in the response', field: 'the width of a radial, angular or diamond gradient (its third handle)', why: 'its centre and its end are held; which point of the paint the third handle marks is stated for no kind but the linear one' },
   { reason: 'not in the response', field: 'variantProperties', why: 'not in the nodes response; each variant\'s props are read from its name' },
 ];
 
@@ -158,16 +168,31 @@ const colour = (c, opacity = 1) => {
   if (a >= 0.9995) return '#' + rgb.map((v) => ('0' + v.toString(16)).slice(-2)).join('');
   return `rgb(${rgb.join(' ')} / ${+a.toFixed(3)})`;
 };
+/* A blend mode a paint is laid with, NORMAL (Figma's default) left out. */
+const blendOf = (p) => (p.blendMode && p.blendMode !== 'NORMAL' && p.blendMode !== 'PASS_THROUGH' ? { blendMode: p.blendMode } : {});
+const since = (walk, v) => !walk || !versionLess(walk, v);
+const stopsOf = (p) => (p.gradientStops || []).map((st) => ({ position: +st.position.toFixed(4), color: st.boundVariables && st.boundVariables.color ? BOUND : colour(st.color, p.opacity ?? 1) }));
+const r3 = (v) => Math.round(v * 1000) / 1000 + 0;
+/* A radial, angular or diamond gradient by where it starts, its centre, and where its last stop lands: REST's first two
+   handles, and on the stored side the points its transform takes to (0.5, 0.5) and (1, 0.5)
+   (figma-fact:angular-gradient-sweep). */
+const placedGradient = (p) => ({ type: p.type, handles: (p.gradientHandlePositions || []).slice(0, 2).map((h) => [r3(h.x), r3(h.y)]), stops: stopsOf(p) });
+const handlesOf = (t) => {
+  const [[a, b, c], [d, e, f]] = t, det = a * e - b * d;
+  return [[0.5, 0.5], [1, 0.5]].map(([x, y]) => [r3((e * (x - c) - b * (y - f)) / det), r3((a * (y - f) - d * (x - c)) / det)]);
+};
 const gradient = (p) => {
   const [s, e] = p.gradientHandlePositions || [];
   const angle = s && e ? Math.round(Math.atan2(e.y - s.y, e.x - s.x) * 180 / Math.PI + 90 + 360) % 360 : null;
-  return { type: 'GRADIENT_LINEAR', angle, stops: (p.gradientStops || []).map((st) => ({ position: +st.position.toFixed(4), color: st.boundVariables && st.boundVariables.color ? BOUND : colour(st.color, p.opacity ?? 1) })) };
+  return { type: 'GRADIENT_LINEAR', angle, stops: stopsOf(p) };
 };
 /* Figma's paints as the walk names them, a bound one as BOUND (a paint at no opacity is none, unless `all`: a style's
    or a stroke's; a bound paint whose resolved colour is clear is taken as clear, and so is one bound to a variable in
    `clearIds`, the ones the stored tokens hold clear in every mode (clearVariables): REST's colour for a bound paint
    is the one it cached, which can be a stale opaque one where the variable now resolves clear) */
-export function paintsOf(list, all = false, clearIds = null) {
+// (`walk`: the stored walk's release, none the newest: before 0.94.0 a gradient not linear was its type's name alone,
+// before 0.145.0 a paint's blend mode and a tile's scale were not recorded)
+export function paintsOf(list, all = false, clearIds = null, walk = null) {
   const out = [];
   for (const p of list || []) {
     if (p.visible === false) continue;
@@ -175,9 +200,14 @@ export function paintsOf(list, all = false, clearIds = null) {
     if (!all && clear(op)) continue;
     const bound = p.boundVariables && p.boundVariables.color;
     if (bound && !all && ((p.color && clear((p.color.a ?? 1) * op)) || (clearIds && clearIds.has(bound.id)))) continue;
-    if (bound) out.push(BOUND);
+    const mixed = since(walk, '0.145.0') ? blendOf(p) : {}, more = Object.keys(mixed).length > 0;
+    if (p.type === 'SOLID' && more) out.push({ type: 'SOLID', color: bound ? BOUND : colour(p.color, op), ...mixed });
+    else if (bound) out.push(BOUND);
     else if (p.type === 'SOLID') out.push(colour(p.color, op));
-    else if (p.type === 'GRADIENT_LINEAR') out.push(gradient(p));
+    else if (p.type === 'GRADIENT_LINEAR') out.push({ ...gradient(p), ...mixed });
+    else if (/^GRADIENT_/.test(p.type) && since(walk, '0.94.0')) out.push({ ...placedGradient(p), ...mixed });
+    // (a tile's scale, REST's scalingFactor, which it states for TILE alone; 1 is the image at its own size)
+    else if (p.type === 'IMAGE' && since(walk, '0.145.0') && (more || (p.scaleMode === 'TILE' && typeof p.scalingFactor === 'number'))) out.push({ type: 'IMAGE', scaleMode: p.scaleMode === 'STRETCH' ? 'CROP' : p.scaleMode, ...(p.scaleMode === 'TILE' && typeof p.scalingFactor === 'number' && { scalingFactor: r3(p.scalingFactor) }), ...mixed });
     // (REST's STRETCH is the plugin API's CROP, the name the contract keeps: REST file-property-types, plugin typings)
     else if (p.type === 'IMAGE') out.push('IMAGE:' + (p.scaleMode === 'STRETCH' ? 'CROP' : p.scaleMode));
     else out.push(p.type);
@@ -223,7 +253,11 @@ export function clearVariables(tokens, docs) {
 // a value as ours writes it, a token's name as BOUND: a colour literal, an image, a paint type or a gradient stay
 const LITERAL = /^(#|rgb\(|IMAGE:|GRADIENT_|SOLID$|VIDEO$|PATTERN$|EMOJI$)/;
 export function paintOurs(v) {
-  if (v && typeof v === 'object' && !Array.isArray(v)) return { type: v.type, angle: v.angle == null ? null : ((v.angle % 360) + 360) % 360, stops: (v.stops || []).map((s) => ({ position: s.position, color: LITERAL.test(String(s.color)) ? s.color : BOUND })) };
+  const isPaint = v && typeof v === 'object' && !Array.isArray(v), mixed = isPaint ? blendOf(v) : {}, hold = (c) => (LITERAL.test(String(c)) ? c : BOUND);
+  if (isPaint && v.type === 'SOLID') return { type: 'SOLID', color: hold(v.color), ...mixed };
+  if (isPaint && v.type === 'IMAGE') return { type: 'IMAGE', scaleMode: v.scaleMode, ...(typeof v.scalingFactor === 'number' && { scalingFactor: r3(v.scalingFactor) }), ...mixed };
+  if (isPaint && v.type !== 'GRADIENT_LINEAR') return { type: v.type, handles: v.transform ? handlesOf(v.transform) : undefined, stops: (v.stops || []).map((s) => ({ position: s.position, color: hold(s.color) })), ...mixed };
+  if (isPaint) return { ...mixed, type: v.type, angle: v.angle == null ? null : ((v.angle % 360) + 360) % 360, stops: (v.stops || []).map((s) => ({ position: s.position, color: LITERAL.test(String(s.color)) ? s.color : BOUND })) };
   return typeof v === 'string' && !LITERAL.test(v) ? BOUND : v;
 }
 const num = (v) => (typeof v === 'number' ? v : v == null ? v : BOUND);
@@ -262,11 +296,13 @@ export function boundOf(n) {
   if (out.size && typeof out.size === 'object') { if (out.size.x) out.width = out.size.x; if (out.size.y) out.height = out.size.y; delete out.size; }
   return out;
 }
-function bindingsOf(n) {
+function bindingsOf(n, walk = null) {
   const bv = boundOf(n), out = {};
   const pad = four(bv, ['paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft']); if (pad) out.pad = pad;
   if (bv.itemSpacing) out.gap = BOUND;
   if (bv.counterAxisSpacing) out.crossGap = BOUND;
+  if (bv.gridRowGap && since(walk, '0.132.0')) out.gridRowGap = BOUND;
+  if (bv.gridColumnGap && since(walk, '0.132.0')) out.gridColumnGap = BOUND;
   const radius = four(bv, ['topLeftRadius', 'topRightRadius', 'bottomRightRadius', 'bottomLeftRadius']);
   if (radius) out.radius = radius; else if (bv.cornerRadius) out.radius = [BOUND, BOUND, BOUND, BOUND];
   const stroke = four(bv, ['strokeTopWeight', 'strokeRightWeight', 'strokeBottomWeight', 'strokeLeftWeight']);
@@ -304,6 +340,87 @@ const instanceProps = (ctx, n, full = false) => Object.fromEntries(Object.entrie
 // a stroke's join, which REST leaves out at MITER, Figma's default: null there, and against a walk before 0.144.0, which
 // recorded none
 const joinOf = (n, ctx) => (n.strokeJoin && n.strokeJoin !== 'MITER' && (!ctx.walk || !versionLess(ctx.walk, '0.144.0')) ? n.strokeJoin : null);
+/* A grid's tracks from REST's gridColumnsSizing or gridRowsSizing, "the string for the CSS grid-template-columns
+   property": a px track FIXED, an fr one (minmax(0, 1fr) too) FLEX, one that fits its content HUG (the plugin API's
+   GridTrackSize). A track written any other way is not guessed: the whole list is unread. */
+export function tracksOf(css) {
+  if (typeof css !== 'string' || !css.trim()) return undefined;
+  const cut = (s) => { const out = []; let at = 0, cur = ''; for (const ch of s.trim()) { if (ch === '(') at++; if (ch === ')') at--; if (!at && /\s/.test(ch)) { if (cur) out.push(cur); cur = ''; } else cur += ch; } if (cur) out.push(cur); return out; };
+  const out = [];
+  for (const t of cut(css)) {
+    const rep = /^repeat\(\s*(\d+)\s*,(.*)\)$/s.exec(t);
+    if (rep) { const inner = tracksOf(rep[2]); if (!inner) return undefined; for (let i = 0; i < +rep[1]; i++) out.push(...inner); continue; }
+    const px = /^([\d.]+)px$/.exec(t), fr = /^(?:minmax\(\s*0(?:px)?\s*,\s*)?([\d.]+)fr\)?$/.exec(t);
+    if (px) out.push({ type: 'FIXED', value: +px[1] }); else if (fr) out.push({ type: 'FLEX', value: +fr[1] }); else if (/^(fit-content\(.*\)|max-content)$/.test(t)) out.push({ type: 'HUG' }); else return undefined;
+  }
+  return out;
+}
+/* A frame's grid and a child's cell in it, as REST states them; a fact it leaves out is left out (held where stated).
+   Recorded by the walk from 0.132.0. `bv`: the bound fields, for the contract's side, which names a bound gap there. */
+function gridOf(n, ctx, bv = {}) {
+  if (n.layoutMode !== 'GRID' || !since(ctx.walk, '0.132.0')) return null;
+  const all = { columns: n.gridColumnCount, rows: n.gridRowCount, columnGap: bv.gridColumnGap ? BOUND : n.gridColumnGap, rowGap: bv.gridRowGap ? BOUND : n.gridRowGap, columnSizes: tracksOf(n.gridColumnsSizing), rowSizes: tracksOf(n.gridRowsSizing) };
+  return Object.fromEntries(Object.entries(all).filter(([, v]) => v !== undefined));
+}
+function cellOf(n, parent, ctx) {
+  if (!parent || parent.layoutMode !== 'GRID' || n.layoutPositioning === 'ABSOLUTE' || !since(ctx.walk, '0.132.0')) return null;
+  const all = { row: n.gridRowAnchorIndex, column: n.gridColumnAnchorIndex, rowSpan: n.gridRowSpan, columnSpan: n.gridColumnSpan, alignX: n.gridChildHorizontalAlign, alignY: n.gridChildVerticalAlign };
+  const out = Object.fromEntries(Object.entries(all).filter(([, v]) => v !== undefined));
+  return Object.keys(out).length ? out : null;
+}
+// ours in the same terms: an alignment left out is AUTO, a hugging track has no size of its own
+const gridOurs = (g) => { const size = (l) => l && l.map((t) => (t.type === 'HUG' ? { type: 'HUG' } : t)), num2 = (v) => (typeof v === 'string' ? BOUND : v); return { ...g, columnGap: num2(g.columnGap), rowGap: num2(g.rowGap), columnSizes: size(g.columnSizes), rowSizes: size(g.rowSizes) }; };
+const cellOurs = (c) => ({ alignX: 'AUTO', alignY: 'AUTO', ...c });
+/* Two of these held field by field: one REST leaves out, or states in a form not read, is skipped by name. */
+function perField(t, vname, p, k, a, b) {
+  for (const f of new Set([...Object.keys(a), ...Object.keys(b)])) {
+    if (!(f in a)) { if (b[f] !== undefined && b[f] !== 'AUTO') t.skip(`${k}.${f}: REST silent`); continue; }
+    t.check(vname, p, `${k}.${f}`, a[f], b[f]);
+  }
+}
+/* Each effect that draws, its values, as the walk records them where no style names them (0.94.0; a shadow's blend and
+   whether it shows behind a see-through layer, 0.135.0). `named`: every bound field said bound, as the walk's `bound`
+   does; else the colour alone, as the contract does. */
+function effectLayersOf(n, ctx, named) {
+  return (n.effects || []).filter((x) => x.visible !== false).map((x) => {
+    const bv = x.boundVariables || {}, val = (key, v) => (named && bv[key] ? BOUND : v);
+    if (x.type === 'LAYER_BLUR' || x.type === 'BACKGROUND_BLUR') return { type: x.type, blur: val('radius', x.radius), ...(x.blurType === 'PROGRESSIVE' && { blurType: 'PROGRESSIVE' }) };
+    if (x.type !== 'DROP_SHADOW' && x.type !== 'INNER_SHADOW') return { type: x.type };
+    const late = since(ctx.walk, '0.135.0');
+    // (a bound spread may store 0 after a colour re-bind, where the walk reads the variable: not REST's to say)
+    return { type: x.type, x: val('offsetX', x.offset.x), y: val('offsetY', x.offset.y), blur: val('radius', x.radius), ...(named || !bv.spread || x.spread ? { spread: val('spread', x.spread || 0) } : {}), color: bv.color ? BOUND : colour(x.color),
+      ...(late && x.blendMode && { blendMode: x.blendMode }), ...(late && x.type === 'DROP_SHADOW' && typeof x.showShadowBehindNode === 'boolean' && { showShadowBehindNode: x.showShadowBehindNode }) };
+  });
+}
+const effectOurs = ({ bound = {}, ...l }) => ({ ...l, ...('color' in l && { color: LITERAL.test(String(l.color)) ? l.color : BOUND }), ...Object.fromEntries(Object.keys(bound).map((f) => [f, BOUND])) });
+/* A bevel's threshold as a ratio: REST's strokeMiterAngle in degrees, the plugin API's limit 1 / sin(angle / 2), which is
+   4 at the 28.96 degrees Figma makes a stroke with, left out as the walk leaves it (0.145.0). */
+const miterOf = (n, ctx) => { if (typeof n.strokeMiterAngle !== 'number' || !since(ctx.walk, '0.145.0')) return null; const v = r2(1 / Math.sin(n.strokeMiterAngle * Math.PI / 360)); return v === 4 ? null : v; };
+const strokeStyleOf = (n, ctx) => (since(ctx.walk, '0.145.0') ? styleName(ctx, n, 'stroke') : null);
+/* A layer's facts recorded from 0.145.0, said alike by the walk and the contract. */
+function lateFacts(n, ctx) {
+  const o = {};
+  if (!since(ctx.walk, '0.145.0')) return o;
+  if (n.isMask && n.maskType) o.maskType = n.maskType;
+  if (n.targetAspectRatio) o.targetAspectRatio = { x: n.targetAspectRatio.x, y: n.targetAspectRatio.y };
+  if (Array.isArray(n.layoutGrids) && n.layoutGrids.length) o.layoutGrids = n.layoutGrids.map(layoutGridOf);
+  const st = n.type === 'TEXT' ? n.style || {} : {};
+  if (st.opentypeFlags && Object.keys(st.opentypeFlags).length) o.openTypeFeatures = Object.fromEntries(Object.entries(st.opentypeFlags).map(([k, v]) => [k, v === 1]));
+  if (st.hyperlink) o.hyperlink = { type: st.hyperlink.type, value: st.hyperlink.type === 'NODE' ? st.hyperlink.nodeID : st.hyperlink.url };
+  return o;
+}
+const wrapsApart = (n, ctx) => n.layoutWrap === 'WRAP' && n.counterAxisAlignContent && n.counterAxisAlignContent !== 'AUTO' && since(ctx.walk, '0.145.0');
+/* A layout grid in one set of words, whichever side states it: its pattern, alignment and numbers, a bound one BOUND. */
+const GRID_NUMBERS = ['sectionSize', 'gutterSize', 'offset', 'count'];
+function layoutGridOf(g) {
+  const bv = g.boundVariables || {}, o = { pattern: g.pattern, visible: g.visible !== false };
+  if (g.pattern !== 'GRID') o.alignment = g.alignment;
+  // (a stretched grid's section and a centred one's offset are moot: each API fills or leaves out its own)
+  for (const k of g.pattern === 'GRID' ? ['sectionSize'] : GRID_NUMBERS) if (bv[k]) o[k] = BOUND; else if (typeof g[k] === 'number' && g[k] >= 0 && !(k === 'sectionSize' && g.alignment === 'STRETCH') && !(k === 'offset' && g.alignment === 'CENTER')) o[k] = r2(g[k]);
+  if (g.color) o.color = colour(g.color);
+  return o;
+}
+
 // REST's names for an overridden field where the plugin API's differ
 const OVERRIDE_NAME = { preserveRatio: 'constrainProportions', transitionNodeID: 'reactions', transitionDuration: 'reactions', transitionEasing: 'reactions' };
 // (the overrides that open an instance, as the walk that stored it reads them: since 0.101.0 its own props, name and
@@ -341,7 +458,10 @@ export function restWalk(n, ctx, depth = 0, parent = null, at, inInstance = fals
     if (o.wrap) o.crossGap = typeof n.counterAxisSpacing === 'number' ? n.counterAxisSpacing : o.gap;
     if (n.itemReverseZIndex) o.firstOnTop = true;
     o.align = (n.primaryAxisAlignItems || 'MIN') + '/' + (n.counterAxisAlignItems || 'MIN');
+    const g = gridOf(n, ctx); if (g) o.grid = g;
+    if (wrapsApart(n, ctx)) o.counterAxisAlignContent = n.counterAxisAlignContent;
   }
+  const cell = cellOf(n, parent, ctx); if (cell) o.cell = cell;
   if (n.layoutSizingHorizontal) o.sizing = n.layoutSizingHorizontal + '/' + n.layoutSizingVertical;
   if (n.layoutPositioning === 'ABSOLUTE') o.absolute = true;
   const placed = o.absolute || !(parent && parent.layoutMode && parent.layoutMode !== 'NONE');
@@ -355,8 +475,9 @@ export function restWalk(n, ctx, depth = 0, parent = null, at, inInstance = fals
   else if (n.cornerRadius) o.radius = n.cornerRadius;
   if (n.cornerSmoothing) o.smoothing = r2(n.cornerSmoothing);
   if (n.isMask) o.mask = true;
+  Object.assign(o, lateFacts(n, ctx));
   if (typeof n.opacity === 'number' && n.opacity !== 1) o.opacity = r2(n.opacity);
-  const bound = bindingsOf(n); if (bound) o.bindings = bound;
+  const bound = bindingsOf(n, ctx.walk); if (bound) o.bindings = bound;
   if (n.explicitVariableModes && Object.keys(n.explicitVariableModes).length) o.modes = BOUND;
   if (n.clipsContent) o.clips = true;
   if (n.blendMode && n.blendMode !== 'PASS_THROUGH' && n.blendMode !== 'NORMAL') o.blendMode = n.blendMode;
@@ -370,10 +491,12 @@ export function restWalk(n, ctx, depth = 0, parent = null, at, inInstance = fals
   }
   if (p.flip) o.flip = p.flip;
   if (p.rotation != null) o.rotation = p.rotation;
-  if (Array.isArray(n.fills) && n.fills.length) { const f = paintsOf(n.fills, false, ctx.clearIds); if (f.length) o.fills = f; }
+  if (Array.isArray(n.fills) && n.fills.length) { const f = paintsOf(n.fills, false, ctx.clearIds, ctx.walk); if (f.length) o.fills = f; }
   const fs = styleName(ctx, n, 'fill'); if (fs) o.fillStyle = fs;
   if (strokes.length) {
-    o.strokes = paintsOf(strokes, true);
+    o.strokes = paintsOf(strokes, true, null, ctx.walk);
+    if (strokeStyleOf(n, ctx)) o.strokeStyle = strokeStyleOf(n, ctx);
+    if (miterOf(n, ctx)) o.strokeMiterLimit = miterOf(n, ctx);
     const s = n.individualStrokeWeights;
     o.strokeSides = s ? [s.top, s.right, s.bottom, s.left] : [n.strokeWeight, n.strokeWeight, n.strokeWeight, n.strokeWeight];
     o.strokeAlign = n.strokeAlign;
@@ -384,6 +507,7 @@ export function restWalk(n, ctx, depth = 0, parent = null, at, inInstance = fals
   // for hidden ones too, so a store it took is read so; no walk stamped is the newest)
   const shownFx = (n.effects || []).some((e) => e.visible !== false), oldFx = !!ctx.walk && versionLess(ctx.walk, '0.99.1');
   if (es) o.effect = es; else if (shownFx || (oldFx && (n.effects || []).length)) o.effect = 'literal';
+  if (!es && shownFx && since(ctx.walk, '0.94.0')) o.effectLayers = effectLayersOf(n, ctx, true);
   if ((n.effects || []).length) {
     const kinds = n.effects.filter((e) => e.visible !== false).map((e) => e.type + (e.blurType === 'PROGRESSIVE' ? '_PROGRESSIVE' : '') + ((e.type === 'INNER_SHADOW' || e.type === 'DROP_SHADOW') && (e.spread || e.boundVariables?.spread) ? ':spread' : ''));
     if (kinds.length) o.effects = kinds; // (a bound spread may store 0 after a colour re-bind, as the walk tags it)
@@ -449,6 +573,10 @@ export function specOurs(s, figmaNode) {
   if (o.rotation === 0) { delete o.rotation; delete o.visual; }
   if (o.fills && Array.isArray(o.fills)) o.fills = o.fills.map(paintOurs);
   if (o.strokes && Array.isArray(o.strokes)) o.strokes = o.strokes.map(paintOurs);
+  if (o.grid) o.grid = gridOurs(o.grid);
+  if (o.cell) o.cell = cellOurs(o.cell);
+  if (Array.isArray(o.effectLayers)) o.effectLayers = o.effectLayers.map(effectOurs);
+  if (Array.isArray(o.layoutGrids)) o.layoutGrids = o.layoutGrids.map(layoutGridOf);
   const size = figmaNode && figmaNode.style && figmaNode.style.fontSize;
   const px = (v) => (typeof v === 'string' && v.endsWith('%') && size ? r2((parseFloat(v) * size) / 100) : typeof v === 'string' && v !== 'auto' ? r2(parseFloat(v)) : v);
   if ('letterSpacing' in o) o.letterSpacing = px(o.letterSpacing);
@@ -619,6 +747,8 @@ function diffTree(walked, stored, restRoot, t) {
     for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) {
       // REST silent on a field the walk states: skipped, by name (an instance's corner smoothing, which the plugin API
       // reads through to its component; an ellipse's radius; whether strokes take room; sizing on a vector)
+      if (!(k in a) && k === 'leadingTrim') { t.skip('leadingTrim: REST silent'); continue; }
+      if ((k === 'grid' || k === 'cell') && a[k] && b[k]) { perField(t, variant, p, k, a[k], b[k]); continue; }
       if (!(k in a) && k === 'foreign') { t.skip('foreign: the walk\'s own mark, REST silent'); continue; }
       if (!(k in a) && (k === 'strokesInLayout' || k === 'sizing' || (k === 'smoothing' && f.type === 'INSTANCE') || (k === 'radius' && f.type === 'ELLIPSE'))) { t.skip(`${k}: REST silent`); continue; }
       // (a vector's corners rounded vertex by vertex, mixed: no one radius REST states)
@@ -704,11 +834,15 @@ export function restPart(n, parent, ctx, propIds, frame = parent, { turned = fal
       padding: { top: val('paddingTop'), end: val('paddingRight'), bottom: val('paddingBottom'), start: val('paddingLeft') } };
     if (n.layoutWrap === 'WRAP') { e.layout.wrap = true; e.layout.crossGap = bv.counterAxisSpacing ? BOUND : typeof n.counterAxisSpacing === 'number' ? n.counterAxisSpacing : e.layout.gap; }
     if (n.itemReverseZIndex) e.layout.firstOnTop = true;
+    if (wrapsApart(n, ctx)) e.layout.counterAxisAlignContent = n.counterAxisAlignContent;
+    // (a grid's children sit in its cells: no gap or alignment of the flow, the grid's own)
+    const grid = gridOf(n, ctx, bv); if (grid) e.layout = { direction: 'grid', grid, padding: e.layout.padding };
   }
-  const fills = Array.isArray(n.fills) ? paintsOf(n.fills, false, ctx.clearIds) : [];
+  const cell = cellOf(n, parent, ctx); if (cell) e.cell = cell;
+  const fills = Array.isArray(n.fills) ? paintsOf(n.fills, false, ctx.clearIds, ctx.walk) : [];
   if (fills.length) e[n.type === 'TEXT' ? 'color' : 'background'] = one(fills);
   const fs = styleName(ctx, n, 'fill'); if (fs) e.fillStyle = fs;
-  const strokes = Array.isArray(n.strokes) ? paintsOf(n.strokes, true) : [];
+  const strokes = Array.isArray(n.strokes) ? paintsOf(n.strokes, true, null, ctx.walk) : [];
   // a weight, bound or not, with no paint draws no stroke: no border (derive's normalForm, as code and the drawing read it)
   if (strokes.length) {
     const s = n.individualStrokeWeights;
@@ -719,6 +853,8 @@ export function restPart(n, parent, ctx, propIds, frame = parent, { turned = fal
     if (n.strokeAlign === 'CENTER') e.border.align = 'center'; else if (n.strokeAlign === 'OUTSIDE') e.border.align = 'outside';
     if (Array.isArray(n.strokeDashes) && n.strokeDashes.length) e.border.dash = n.strokeDashes.map(r2);
     if (n.strokeCap && n.strokeCap !== 'NONE') e.border.cap = n.strokeCap.toLowerCase();
+    if (strokeStyleOf(n, ctx)) e.border.strokeStyle = strokeStyleOf(n, ctx);
+    if (miterOf(n, ctx)) e.border.strokeMiterLimit = miterOf(n, ctx);
     if (joinOf(n, ctx)) e.border.join = joinOf(n, ctx).toLowerCase();
     if ('strokesIncludedInLayout' in n) e.border.inLayout = n.strokesIncludedInLayout || undefined;
   }
@@ -731,6 +867,7 @@ export function restPart(n, parent, ctx, propIds, frame = parent, { turned = fal
   if (bv.visible) e.visible = BOUND;
   if (n.clipsContent) e.overflow = 'hidden';
   if (n.isMask) e.mask = true;
+  Object.assign(e, lateFacts(n, ctx));
   if (n.blendMode && !['PASS_THROUGH', 'NORMAL'].includes(n.blendMode)) e.blend = n.blendMode.toLowerCase();
   if (n.layoutPositioning === 'ABSOLUTE') e.position = 'absolute';
   const placed = n.layoutPositioning === 'ABSOLUTE' || (parent && !(parent.layoutMode && parent.layoutMode !== 'NONE'));
@@ -763,7 +900,7 @@ export function restPart(n, parent, ctx, propIds, frame = parent, { turned = fal
     if (a.innerRadius || Math.abs(a.endingAngle - a.startingAngle - 2 * Math.PI) > 1e-6) e.arc = { start: deg(a.startingAngle), end: deg(a.endingAngle), inner: Math.round(a.innerRadius * 1000) / 1000 };
   }
   const es = styleName(ctx, n, 'effect');
-  if (es) e.shadow = es; else if ((n.effects || []).some((x) => x.visible !== false)) e.shadow = 'literal';
+  if (es) e.shadow = es; else if ((n.effects || []).some((x) => x.visible !== false)) e.shadow = since(ctx.walk, '0.94.0') ? { layers: effectLayersOf(n, ctx, false) } : 'literal';
   // a slot holds what its property gives it
   const slot = n.componentPropertyReferences && n.componentPropertyReferences.slotContentId;
   if (refId(propIds, slot)) e.content = `{${refId(propIds, slot)}}`;
@@ -814,6 +951,7 @@ export function partOurs(e) {
     else if (k === 'layout') {
       o.layout = { ...v, gap: num(v.gap), padding: v.padding && Object.fromEntries(Object.entries(v.padding).map(([s, x]) => [s, num(x)])) };
       if ('crossGap' in v) o.layout.crossGap = num(v.crossGap);
+      if (v.grid) { o.layout.grid = gridOurs(v.grid); if (!('gap' in v)) delete o.layout.gap; }
     } else if (k === 'border') {
       const wd = Array.isArray(v.width) ? v.width.map(num) : v.width == null ? undefined : [num(v.width), num(v.width), num(v.width), num(v.width)];
       o.border = { ...v, color: Array.isArray(v.color) ? v.color.map(paintOurs) : paintOurs(v.color), width: wd };
@@ -824,6 +962,9 @@ export function partOurs(e) {
     else if (k === 'opacity' || /^(min|max)(Width|Height)$/.test(k)) o[k] = num(v);
     else if (k === 'visible') o.visible = BOUND;
     else if (k === 'typography') o.typography = typeOurs(v);
+    else if (k === 'shadow' && v && Array.isArray(v.layers)) o.shadow = { layers: v.layers.map(effectOurs) };
+    else if (k === 'cell') o.cell = cellOurs(v);
+    else if (k === 'layoutGrids' && Array.isArray(v)) o.layoutGrids = v.map(layoutGridOf);
     else o[k] = v;
   }
   return o;
@@ -1193,6 +1334,13 @@ export function compareContract(component, rawNode, contract, ctx) {
         }
         continue;
       }
+      // (a bound spread REST stores as 0: the variable's value, which the contract holds, REST does not say)
+      if (k === 'shadow' && a.shadow && b.shadow && a.shadow.layers && b.shadow.layers) {
+        const unsaid = a.shadow.layers.map((l) => 'x' in l && !('spread' in l));
+        if (unsaid.some(Boolean)) { b = { ...b, shadow: { layers: b.shadow.layers.map((l, i) => { if (!unsaid[i]) return l; const { spread, ...rest } = l; return rest; }) } }; t.skip('shadow.spread: a bound one stored as 0, REST silent', unsaid.filter(Boolean).length); }
+      }
+      if (k === 'cell' && a.cell && b.cell) { perField(t, vname, id, 'cell', a.cell, b.cell); continue; }
+      if (k === 'leadingTrim' && !('leadingTrim' in a)) { t.skip('leadingTrim: REST silent'); continue; }
       if (k === 'border' && a.border && b.border) {
         for (const f of new Set([...Object.keys(a.border), ...Object.keys(b.border)])) {
           if (f === 'inLayout' && !('inLayout' in a.border)) { t.skip('border.inLayout: REST silent'); continue; }
@@ -1201,7 +1349,7 @@ export function compareContract(component, rawNode, contract, ctx) {
         continue;
       }
       if (k === 'layout' && a.layout && b.layout) {
-        for (const f of new Set([...Object.keys(a.layout), ...Object.keys(b.layout)])) t.check(vname, id, `layout.${f}`, a.layout[f], b.layout[f]);
+        for (const f of new Set([...Object.keys(a.layout), ...Object.keys(b.layout)])) if (f === 'grid' && a.layout.grid && b.layout.grid) perField(t, vname, id, 'layout.grid', a.layout.grid, b.layout.grid); else t.check(vname, id, `layout.${f}`, a.layout[f], b.layout[f]);
         continue;
       }
       if (k === 'component' && typeof a[k] === 'string' && typeof b[k] === 'string') { t.check(vname, id, k, a[k], b[k], (x, y) => y === x || y.endsWith('/' + x) || y.endsWith(' / ' + x)); continue; }
@@ -1317,6 +1465,7 @@ const FILL_OVERRIDES = ['fills', 'inheritFillStyleId', 'boundVariables'];
 const RADIUS_OVERRIDES = ['cornerRadius', 'topLeftRadius', 'topRightRadius', 'bottomLeftRadius', 'bottomRightRadius', 'rectangleCornerRadii', 'cornerSmoothing', 'boundVariables'];
 const OVERRIDDEN_AS = {
   background: FILL_OVERRIDES, fillStyle: FILL_OVERRIDES, color: FILL_OVERRIDES, border: STROKE_OVERRIDES, opacity: ['opacity', 'boundVariables'], blend: ['blendMode'],
+  cell: LAYOUT_OVERRIDES, targetAspectRatio: LAYOUT_OVERRIDES, layoutGrids: LAYOUT_OVERRIDES, openTypeFeatures: TEXT_OVERRIDES,
   shadow: ['effects', 'inheritEffectStyleId', 'boundVariables'], radius: RADIUS_OVERRIDES, smoothing: RADIUS_OVERRIDES,
   width: ['width', ...LAYOUT_OVERRIDES], height: ['height', ...LAYOUT_OVERRIDES], minWidth: LAYOUT_OVERRIDES, maxWidth: LAYOUT_OVERRIDES, minHeight: LAYOUT_OVERRIDES, maxHeight: LAYOUT_OVERRIDES,
   layout: LAYOUT_OVERRIDES, position: LAYOUT_OVERRIDES, overflow: ['clipsContent'], constraints: ['constraints'], absolute: ['width', 'height', 'constraints', ...LAYOUT_OVERRIDES],
