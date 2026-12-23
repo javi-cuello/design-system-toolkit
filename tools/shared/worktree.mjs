@@ -66,6 +66,9 @@ export function locked(lock, fn, wait = INSTALL_MS + 60000) {
 /* A package folder's lockfile, and how a worktree whose lockfile is not the main checkout's installs from it. */
 const LOCKS = [['pnpm-lock.yaml', 'pnpm', ['install', '--frozen-lockfile']], ['package-lock.json', 'npm', ['ci']]];
 const STAMP = '.worktree-lock'; // in an install link() made: the lockfile it was made from, so a later call knows it as its own
+/* The lockfile text a node_modules folder was installed from, as the install itself keeps it (pnpm's own copy, else our
+   stamp); null when it says none (npm, by hand). */
+const installedFrom = (nm) => read(path.join(nm, '.pnpm', 'lock.yaml')) ?? read(path.join(nm, STAMP));
 const read = (f) => { try { return fs.readFileSync(f, 'utf8'); } catch { return null; } };
 const lstat = (p) => { try { return fs.lstatSync(p); } catch { return null; } };
 function runInstall(cwd, cmd, args) {
@@ -74,7 +77,8 @@ function runInstall(cwd, cmd, args) {
   if (r.status !== 0) throw new Error(`${cmd} ${args.join(' ')} failed: ${String(r.stderr || r.stdout || r.error?.message || '').trim().split('\n').slice(-3).join(' ')}`);
 }
 /* Give the worktree `dir` the main checkout's ignored installs. A node_modules folder is linked to the main checkout's
-   while the folder's lockfile is the same in both; where the worktree's lockfile differs, the link (never its target)
+   while the folder's lockfile is the same in both and is the one the main checkout's was installed from (one that does
+   not say what it was installed from is taken at its lockfile); otherwise the link (never its target)
    is removed and the folder installed from the worktree's own lockfile, so a branch that changes its dependencies is
    checked against them and never installs into the main checkout's folder. Idempotent: a matching link, or an install
    stamped with the current lockfile, is left; an install made by hand (no stamp) is never touched. Never acts on the
@@ -84,6 +88,7 @@ function runInstall(cwd, cmd, args) {
    failed or skipped. */
 export function link(main, dir, install = runInstall, own = false) {
   if (fs.realpathSync(main) === fs.realpathSync(dir)) return [];
+  restore(main);
   // (`own`: the folders the main checkout installs, each installed from the tree's own lockfile, never linked)
   const list = installs(main);
   exclude(main, list);
@@ -97,16 +102,21 @@ function pass(main, dir, list, install, own) {
     const to = path.join(dir, p), from = path.join(main, p), st = lstat(to);
     if (!fs.existsSync(path.dirname(to))) continue; // the branch has no such folder: nothing to serve
     if (path.basename(p) !== 'node_modules') { if (!st) fs.symlinkSync(from, to); continue; }
-    const pkg = path.dirname(p), lock = LOCKS.find(([f]) => read(path.join(own ? dir : main, pkg, f)) !== null);
+    const pkg = path.dirname(p), lockOf = (root) => LOCKS.find(([f]) => read(path.join(root, pkg, f)) !== null);
+    // a package the branch deleted: the folder is there for our link alone
+    if (read(path.join(dir, pkg, 'package.json')) === null && read(path.join(main, pkg, 'package.json')) !== null) { if (st?.isSymbolicLink()) fs.unlinkSync(to); continue; }
+    const lock = lockOf(dir) || (own ? undefined : lockOf(main));
     const file = lock ? lock[0] : 'package.json', ours = read(path.join(dir, pkg, file));
     const real = st && !st.isSymbolicLink(), stamp = real ? read(path.join(to, STAMP)) : null;
-    if (!own && ours !== null && ours === read(path.join(main, pkg, file))) {
+    const held = lock ? installedFrom(from) : null, stale = held !== null && held !== ours;
+    const than = stale && ours === read(path.join(main, pkg, file)) ? "the one the main checkout's packages were installed from" : "the main checkout's";
+    if (!own && ours !== null && ours === read(path.join(main, pkg, file)) && !stale) {
       if (real && stamp !== null) fs.rmSync(to, { recursive: true, force: true }); // our install from another lockfile
       if (!lstat(to)) fs.symlinkSync(from, to);
       continue;
     }
     if (real && (stamp === null || stamp === ours)) continue; // installed by hand, or already from this lockfile
-    if (!install) { if (!st) fs.symlinkSync(from, to); if (!real) said.push(`${pkg}: its ${file} differs from the main checkout's: linked to the main checkout's all the same (no install here)`); continue; }
+    if (!install) { if (!st) fs.symlinkSync(from, to); if (!real) said.push(`${pkg}: its ${file} differs from ${than}: linked to the main checkout's all the same (no install here)`); continue; }
     if (st?.isSymbolicLink()) fs.unlinkSync(to); // the link only: the main checkout's folder is never written
     if (own && ours === null) continue; // (a folder the tree does not install, no lockfile there: nothing to give it)
     if (!lock || ours === null) { said.push(`${pkg}: its ${file} differs from the main checkout's and it has no lockfile to install from: left without node_modules`); continue; }
@@ -114,7 +124,7 @@ function pass(main, dir, list, install, own) {
       install(path.join(dir, pkg), lock[1], lock[2]);
       fs.mkdirSync(to, { recursive: true });
       fs.writeFileSync(path.join(to, STAMP), ours);
-      said.push(`${pkg}: its ${file} differs from the main checkout's: installed (${lock[1]} ${lock[2].join(' ')})`);
+      said.push(`${pkg}: its ${file} differs from ${than}: installed (${lock[1]} ${lock[2].join(' ')})`);
     } catch (e) {
       // what was there before was a link (removed above), nothing, or our own stamped install: the half-made folder goes,
       // or the next pass would read it, unstamped, as an install made by hand and leave it for good
@@ -129,27 +139,45 @@ function pass(main, dir, list, install, own) {
    anything on (pin.mjs refuses the copy, land.mjs leaves the branch queued). */
 export const unserved = (said) => said.filter((l) => /left without node_modules$/.test(l));
 
-/* The main checkout's own packages, after it moved on from the commit `from`: each folder it has installed whose lockfile
-   differs since is installed again from the new one (every worktree with that lockfile links to it). A folder never
-   installed here stays so. The old packages stand aside in the git folder and come back if the install fails. Returns one
-   line per install made or failed, the command to run in a failed one; it never throws, main having moved already. What
-   reads these packages in the seconds an install takes (another worktree's suite) finds none and fails: run it again. */
-export function installMoved(main, from, install = runInstall) {
-  const said = [], diff = spawnSync('git', ['-C', main, 'diff', '--name-only', from, 'HEAD'], { encoding: 'utf8' });
-  if (diff.status !== 0) return [`which lockfiles moved in the main checkout could not be read (${String(diff.stderr).trim().split('\n')[0]}): install each package folder there by its lockfile`];
-  const moved = new Set(diff.stdout.split('\n'));
+/* The main checkout's own packages, brought to its lockfiles: each folder it has installed from another lockfile, or that
+   does not say which, is installed again (every worktree with that lockfile links to it). A folder never installed here
+   stays so. The old packages stand aside in the git folder meanwhile and come back if the install fails, or at the next
+   link() or install if this process is killed. Returns one line per install made or failed, the command to run in a failed one; it never
+   throws, main having moved already. What reads these packages in the seconds an install takes (another worktree's
+   suite) finds none and fails: run it again. */
+export function installMoved(main, install = runInstall) {
+  const said = [];
+  try { restore(main); } catch (e) { said.push(`packages a killed install left aside could not be put back in the main checkout: ${e.message}`); }
   for (const p of installs(main).filter((x) => path.basename(x) === 'node_modules')) {
-    const pkg = path.dirname(p), lock = LOCKS.find(([f]) => read(path.join(main, pkg, f)) !== null);
-    if (!lock || !moved.has(path.join(pkg, lock[0]))) continue;
-    const cmd = `${lock[1]} ${lock[2].join(' ')}`, at = path.join(main, p), old = path.join(git(main, 'rev-parse', '--path-format=absolute', '--git-common-dir'), `packages-before-${process.pid}`);
+    const pkg = path.dirname(p), lock = LOCKS.find(([f]) => read(path.join(main, pkg, f)) !== null), at = path.join(main, p);
+    const text = lock && read(path.join(main, pkg, lock[0])), old = path.join(aside(main), `${process.pid}-${encodeURIComponent(p)}`);
+    if (!lock || lstat(at).isSymbolicLink() || installedFrom(at) === text) continue;
+    const cmd = `${lock[1]} ${lock[2].join(' ')}`, stamp = (t) => { if (read(path.join(at, '.pnpm', 'lock.yaml')) === null) fs.writeFileSync(path.join(at, STAMP), t); };
     try {
+      fs.mkdirSync(aside(main), { recursive: true });
       fs.renameSync(at, old);
-      try { install(path.join(main, pkg), lock[1], lock[2]); } catch (e) { fs.rmSync(at, { recursive: true, force: true }); fs.renameSync(old, at); throw e; }
+      // (packages that did not say what they came from are now known not to be the lockfile's: an empty stamp says so)
+      try { install(path.join(main, pkg), lock[1], lock[2]); fs.mkdirSync(at, { recursive: true }); stamp(text); } catch (e) { fs.rmSync(at, { recursive: true, force: true }); fs.renameSync(old, at); if (installedFrom(at) === null) stamp(''); throw e; }
       fs.rmSync(old, { recursive: true, force: true });
-      said.push(`${pkg}: its ${lock[0]} moved: installed in the main checkout (${cmd})`);
-    } catch (e) { said.push(`${pkg}: its ${lock[0]} moved and the main checkout's packages are still the old ones (${e.message}): run ${cmd} in ${path.join(main, pkg)}`); }
+      said.push(`${pkg}: its packages were not its ${lock[0]}'s: installed in the main checkout (${cmd})`);
+    } catch (e) { said.push(`${pkg}: the main checkout's packages are not its ${lock[0]}'s (${e.message}): run ${cmd} in ${path.join(main, pkg)}`); }
   }
   return said;
+}
+const aside = (main) => path.join(git(main, 'rev-parse', '--path-format=absolute', '--git-common-dir'), 'packages-before');
+/* What an installMoved killed half way left aside: put back, unless the new install had finished. */
+function restore(main) {
+  const dir = aside(main);
+  const left = () => { try { return fs.readdirSync(dir).filter((n) => !pidAlive(+n.split('-')[0])); } catch { return []; } };
+  if (!left().length) return;
+  locked(`${dir}.lock`, () => {
+    for (const n of left()) {
+      const at = path.join(main, decodeURIComponent(n.slice(n.indexOf('-') + 1))), old = path.join(dir, n), from = installedFrom(at);
+      if (from !== null && LOCKS.some(([f]) => read(path.join(path.dirname(at), f)) === from)) { fs.rmSync(old, { recursive: true, force: true }); continue; }
+      fs.rmSync(at, { recursive: true, force: true });
+      if (fs.existsSync(path.dirname(at))) fs.renameSync(old, at); else fs.rmSync(old, { recursive: true, force: true });
+    }
+  });
 }
 
 /* The worktree for this work: found if it exists, else made from origin/main (fetched first). */

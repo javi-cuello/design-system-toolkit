@@ -383,7 +383,9 @@ async function step(main, me, state) {
   // before the replay alone, its suites ran on main's and failed on every package it adds, 2026-12-23)
   const linked = link(main, dir), bare = unserved(linked);
   for (const l of linked) say(l);
-  if (bare.length) { say(`${applied.map((a) => a.branch).join(', ')}: not checked, for want of packages, and still queued: run bin/land again once they install`); setGroups(main, g); return 'busy'; }
+  // (a batch: one each, so only the branch whose packages do not install is refused and the rest still land)
+  if (bare.length && applied.length > 1) { setGroups(main, [...applied.map((a) => group([a])), ...rest]); say('packages missing: landing one at a time'); return null; }
+  if (bare.length) { say(`${applied[0].branch}: not checked, for want of packages (above): run bin/land again once they install`); unqueue(main, applied[0], 'refused'); setGroups(main, rest); return null; }
   const tree = git(dir, 'rev-parse', 'HEAD^{tree}'), checked = git(dir, 'rev-parse', 'HEAD');
   // a single branch is always checked: an inferred red that rests on a flake must never be blamed on one branch, and
   // then refused at that commit
@@ -502,10 +504,10 @@ async function step(main, me, state) {
   setGroups(main, rest);
   tryGit(main, 'fetch', '-q', 'origin');
   if (tryGit(main, 'symbolic-ref', '-q', 'HEAD').out === 'refs/heads/main') {
-    const was = tryGit(main, 'rev-parse', 'HEAD').out, ff = tryGit(main, 'merge', '-q', '--ff-only', 'origin/main');
+    const ff = tryGit(main, 'merge', '-q', '--ff-only', 'origin/main');
     if (!ff.ok) say(`the main checkout stays where it was (${ff.out.split('\n')[0]}); main itself is landed. Until it is pulled, project writes from it are refused (shared/trial.cjs), the router's included: git pull --ff-only there`);
-    // a lockfile that moved since the commit main stood at, by this landing or one before it: every worktree on the new main links to these packages, so they follow it
-    else for (const l of installMoved(main, was)) say(l);
+    // every worktree on the new main links to main's packages, so they follow its lockfiles
+    else for (const l of installMoved(main)) say(l);
   }
   // the files the dashboards run from have just moved: restarted now, under the lock, so the next queued land's check
   // never meets services this landing left stale (2026-11-28: a land queued before another landed was failed by the

@@ -159,21 +159,33 @@ prepare(process.argv[2], (cwd) => { fs.appendFileSync(${JSON.stringify(log)}, 's
 { const run = (w) => spawnSync(process.execPath, [path.join(HERE, 'worktree.mjs'), w], { encoding: 'utf8', cwd: main, env: { ...env, CLAUDE_CODE_SESSION_ID: '' } });
   for (const w of ['list', 'Remove']) { const r = run(w); ok(`bin/worktree ${w} is refused, the git command named`, r.status === 2 && r.stderr.includes(`git worktree ${w.toLowerCase()}`) && r.stdout === ''); } }
 
-// main's packages follow a lockfile that landed: only a folder it has installed, only one whose lockfile moved, and an
-// install that fails says the command to run (2026-12-23)
-{ const { installMoved } = await import('./worktree.mjs');
+// main's packages are its lockfiles': a folder installed from another one, or that does not say, is installed again, a
+// failed or killed install leaves the old packages, known for what they are, and no worktree links to those (2026-12-23)
+{ const { installMoved, unserved, link } = await import('./worktree.mjs');
   const repo = path.join(tmp, 'moved-packages'), g = (...a) => execFileSync('git', ['-C', repo, '-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { encoding: 'utf8', env }).trim();
-  const put = (f, t) => { fs.mkdirSync(path.dirname(path.join(repo, f)), { recursive: true }); fs.writeFileSync(path.join(repo, f), t); };
-  fs.mkdirSync(repo); g('init', '-q'); put('.gitignore', 'node_modules/\n');
-  for (const p of ['moved', 'same', 'bare']) { put(`${p}/package.json`, '{}'); put(`${p}/package-lock.json`, 'one'); if (p !== 'bare') put(`${p}/node_modules/x.txt`, 'x'); }
-  g('add', '.'); g('commit', '-qm', 'one'); const from = g('rev-parse', 'HEAD');
-  for (const p of ['moved', 'bare']) put(`${p}/package-lock.json`, 'two');
+  const at = (...f) => path.join(repo, ...f), put = (f, t) => { fs.mkdirSync(path.dirname(at(f)), { recursive: true }); fs.writeFileSync(at(f), t); }, has = (...f) => fs.readFileSync(path.join(...f), 'utf8');
+  fs.mkdirSync(repo); g('init', '-q', '-b', 'main'); put('.gitignore', 'node_modules/\n');
+  for (const p of ['moved', 'same', 'bare', 'gone']) { put(`${p}/package.json`, '{}'); put(`${p}/pnpm-lock.yaml`, 'one'); if (p !== 'bare') { put(`${p}/node_modules/x.txt`, 'one'); put(`${p}/node_modules/.pnpm/lock.yaml`, 'one'); } }
+  put('npm/package.json', '{}'); put('npm/package-lock.json', 'one'); put('npm/node_modules/x.txt', 'one');
+  g('add', '.'); g('commit', '-qm', 'one');
+  for (const p of ['moved', 'bare']) put(`${p}/pnpm-lock.yaml`, 'two');
   g('add', '.'); g('commit', '-qm', 'two');
-  const did = [], said = installMoved(repo, from, (dir) => { did.push(path.relative(fs.realpathSync(repo), fs.realpathSync(dir))); fs.mkdirSync(path.join(dir, 'node_modules')); fs.writeFileSync(path.join(dir, 'node_modules', 'x.txt'), 'x'); });
-  ok('main installs again only the package folder it has whose lockfile moved', did.join() === 'moved' && said.length === 1 && /^moved: .*installed in the main checkout \(npm ci/.test(said[0]), JSON.stringify({ did, said }));
-  const failed = installMoved(repo, from, () => { throw new Error('no network'); });
-  ok('an install that fails is said, with the command to run', failed.length === 1 && /still the old ones/.test(failed[0]) && /no network/.test(failed[0]) && /npm ci/.test(failed[0]) && fs.readFileSync(path.join(repo, 'moved', 'node_modules', 'x.txt'), 'utf8') === 'x', failed.join());
-  ok('a commit git does not know is said, never thrown: main has moved already', /could not be read/.test(installMoved(repo, 'f'.repeat(40), () => {}).join())); }
+  const did = [], from = (dir) => { const l = ['pnpm-lock.yaml', 'package-lock.json'].find((f) => fs.existsSync(path.join(dir, f))); did.push(path.basename(dir)); fs.mkdirSync(path.join(dir, 'node_modules', '.pnpm'), { recursive: true }); fs.copyFileSync(path.join(dir, l), path.join(dir, 'node_modules', 'x.txt')); if (l === 'pnpm-lock.yaml') fs.copyFileSync(path.join(dir, l), path.join(dir, 'node_modules', '.pnpm', 'lock.yaml')); };
+  const down = () => { throw new Error('no network'); };
+  const failed = installMoved(repo, down);
+  ok('an install that fails is said, with the command to run, the old packages in place', failed.length === 2 && failed.every((l) => /no network/.test(l) && /run (pnpm install|npm ci)/.test(l)) && has(repo, 'moved/node_modules/x.txt') === 'one', failed.join());
+  const wt = path.join(tmp, 'moved-wt'); g('worktree', 'add', '-q', '-b', 'w', wt);
+  let l = link(repo, wt, from);
+  ok('a worktree never links to packages main did not install from its lockfile', has(wt, 'moved/node_modules/x.txt') === 'two' && !fs.lstatSync(path.join(wt, 'moved/node_modules')).isSymbolicLink() && !fs.lstatSync(path.join(wt, 'npm/node_modules')).isSymbolicLink() && fs.lstatSync(path.join(wt, 'same/node_modules')).isSymbolicLink(), l.join());
+  fs.rmSync(path.join(wt, 'gone', 'package.json')); fs.rmSync(path.join(wt, 'gone', 'pnpm-lock.yaml')); l = link(repo, wt, from);
+  ok('a package the branch deleted wants no packages: its link goes', !unserved(l).length && !fs.existsSync(path.join(wt, 'gone', 'node_modules')), l.join());
+  did.length = 0; const said = installMoved(repo, from);
+  ok('main installs again only what is not its lockfile\'s', did.sort().join() === 'moved,npm' && said.length === 2 && has(repo, 'moved/node_modules/x.txt') === 'two', JSON.stringify({ did, said }));
+  did.length = 0; ok('and nothing the next time', !installMoved(repo, from).length && !did.length);
+  // killed between its renames: the pid is gone, the old packages aside
+  const dead = spawnSync('true').pid, aside = at('.git', 'packages-before', `${dead}-${encodeURIComponent('same/node_modules')}`);
+  fs.mkdirSync(path.dirname(aside), { recursive: true }); fs.renameSync(at('same', 'node_modules'), aside); link(repo, wt, from);
+  ok('what a killed install left aside comes back', has(repo, 'same/node_modules/x.txt') === 'one' && !fs.existsSync(aside)); }
 
 console.log(`test-worktree: ${n} assertions passed`);
 fs.rmSync(tmp, { recursive: true, force: true });

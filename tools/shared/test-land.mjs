@@ -1110,16 +1110,16 @@ for (const d of fs.readdirSync(dir)) if (process.argv[3] !== '--only' || only.in
     let r = await quiet(() => land(P0)); assert.equal(r.code, 0, r.out);
     assert.ok(fs.existsSync(check)); fs.mkdirSync(path.join(main, 'pk', 'node_modules')); fs.writeFileSync(path.join(main, 'pk', 'node_modules', 'from.txt'), 'one');
     const P1 = wt('pk-1'); edit(P1, 'pk/package-lock.json', 'two', 'a package more');
-    // (an install that fails where the land tests it: not judged on main's packages, never red, left queued)
+    // (an install that fails where the land tests it: not judged on main's packages, never red)
     fs.writeFileSync(path.join(ibin, 'down'), ''); fs.rmSync(seen, { force: true });
     r = await quiet(() => land(P1)); assert.equal(r.code, 1, r.out);
-    assert.match(r.out, /worktree-pk-1: not checked, for want of packages, and still queued/); assert.ok(!fs.existsSync(seen), 'no check ran without them');
+    assert.match(r.out, /worktree-pk-1: not checked, for want of packages/); assert.ok(!fs.existsSync(seen), 'no check ran without them');
     fs.rmSync(path.join(ibin, 'down'));
     r = await quiet(() => land(P1)); assert.equal(r.code, 0, r.out);
     assert.equal(fs.readFileSync(`${seen}-quick`, 'utf8'), 'two', `the quick check ran on them too: ${r.out}`);
     assert.equal(fs.readFileSync(seen, 'utf8'), 'two', `the check ran on the branch's own packages: ${r.out}`);
     assert.equal(fs.readFileSync(path.join(main, 'pk', 'node_modules', 'from.txt'), 'utf8'), 'two', `main's packages follow its lockfile: ${r.out}`);
-    assert.match(r.out, /pk: its package-lock\.json moved: installed in the main checkout \(npm ci\)/);
+    assert.match(r.out, /pk: its packages were not its package-lock\.json's: installed in the main checkout \(npm ci\)/);
   } finally { process.env.PATH = was; } }
 
 fs.rmSync(tmp, { recursive: true, force: true });
