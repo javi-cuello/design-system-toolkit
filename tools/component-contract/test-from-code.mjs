@@ -5928,6 +5928,8 @@ ok('rootSaysWidth: a length the root declares is its own; none, a percentage, a 
   rootSaysWidth({ 'inline-size': '360px' }) && rootSaysWidth({ width: '3rem' }) && !rootSaysWidth({}) && !rootSaysWidth({ width: '100%' }) && !rootSaysWidth({ width: 'calc(100% - 8px)' }) && !rootSaysWidth({ 'inline-size': 'fit-content' }) && !rootSaysWidth({ width: 'auto' }));
 ok('rootSaysWidth: …a custom property is its own only where it resolves to a length that is no percentage; one resolving to 100%, or unresolved, is the room\'s',
   rootSaysWidth({ width: 'var(--size-card)' }, '360px') && !rootSaysWidth({ width: 'var(--size-card)' }, '100%') && !rootSaysWidth({ width: 'var(--size-card)' }, null) && !rootSaysWidth({ width: 'var(--size-card)' }));
+ok('rootSaysWidth: …a custom property with a fallback is asked of the page like a bare one, and is lossy no more once it is answered',
+  rootSaysWidth({ width: 'var(--avatar-size, var(--avatar-sm))' }, '32px') && !rootSaysWidth({ width: 'var(--size, 100%)' }, '100%') && !rootSaysWidth({ width: 'var(--size, 20px)' }, null) && !rootSaysWidth({ width: '50vw' }));
 ok('rootSaysWidth: …a var() inside a calc() is resolved by no one, so the width is the room\'s, whatever is handed in',
   !rootSaysWidth({ width: 'calc(var(--pct))' }) && !rootSaysWidth({ width: 'calc(var(--pct))' }, '360px') && !rootSaysWidth({ width: 'calc(var(--a) + 8px)' }) && rootSaysWidth({ width: 'calc(2rem + 8px)' }));
 ok('nameBorrowed: a name only the design gives, or a markup name the design drops, is borrowed; the markup\'s own kept is not',
@@ -5987,10 +5989,13 @@ ok('codeFigma: the design component a generated module names, read from its text
     const browser = await launch({});
     try {
       const tab = await attach(await newPage(browser.endpoint));
-      await navigate(tab, 'http://round-trip.test/', { html: '<!doctype html><style>:root { --full: 100%; --card: var(--base); --base: 3rem; }</style><div id="a" style="inline-size: var(--full)"></div><div id="b" style="inline-size: var(--card)"></div><div id="c" style="inline-size: var(--none, 20px)"></div><i id="d" style="display: block; width: 8px; height: 8px; border-radius: 50%"></i><i id="e" style="display: block; width: 8px; height: 8px; border-radius: 999px"></i>' });
+      await navigate(tab, 'http://round-trip.test/', { html: '<!doctype html><style>:root { --full: 100%; --card: var(--base); --base: 3rem; }</style><div id="a" style="inline-size: var(--full)"></div><div id="b" style="inline-size: var(--card)"></div><div id="c" style="inline-size: var(--none, 20px)"></div><div id="g" style="inline-size: var(--none, var(--card))"></div><i id="d" style="display: block; width: 8px; height: 8px; border-radius: 50%"></i><i id="e" style="display: block; width: 8px; height: 8px; border-radius: 999px"></i>' });
       const got = await Promise.all([['#a', 'var(--full)'], ['#b', 'var(--card)'], ['#c', 'var(--none, 20px)']].map((x) => call(tab, varWidthOn, x)));
       ok('varWidthOn: a token resolves on the element, its own var()s substituted, else its fallback; one of 100% is no width of the root\'s own',
         JSON.stringify(got) === '["100%","3rem","20px"]' && !rootSaysWidth({ 'inline-size': 'var(--full)' }, got[0]) && rootSaysWidth({ 'inline-size': 'var(--card)' }, got[1]), JSON.stringify(got));
+      const nested = await Promise.all(['var(--none, var(--card))', 'var(--none, var(--nor-this, 4rem))', 'var(--none, var(--nor-this))'].map((v) => call(tab, varWidthOn, ['#g', v])));
+      ok('varWidthOn: …a fallback that is itself a custom property is resolved in turn, and one that names nothing set is null',
+        JSON.stringify(nested) === '["3rem","4rem",null]' && rootSaysWidth({ 'inline-size': 'var(--none, var(--card))' }, nested[0]), JSON.stringify(nested));
       const corners = await call(tab, ([cs, c]) => { const corners = new Function(`return ${cs}`)(), corner = new Function(`return ${c}`)(); return ['d', 'e'].map((q) => { const s = getComputedStyle(document.getElementById(q)); return corners([s.borderTopLeftRadius, s.borderTopRightRadius, s.borderBottomRightRadius, s.borderBottomLeftRadius], 8, 8, corner).ellipse || false; }); }, [cornersOf.toString(), cornerOf.toString()]);
       ok('cornersOf, on computed corners: border-radius 50% reads as an ellipse, 999px as a rounded box', JSON.stringify(corners) === '[true,false]', JSON.stringify(corners));
     } finally { await browser.close(); }

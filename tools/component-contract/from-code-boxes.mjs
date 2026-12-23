@@ -851,20 +851,25 @@ export function roomTaken(e, room, own = false) {
    Tested by test-from-code.mjs. */
 export function rootSaysWidth(own, resolved = null) {
   const { value: v, lossy } = sizeFromCss('width', own, {}, { root: true });
-  // (a share of the viewport is the page's width, not the code's)
-  if (v === 'fill' || v === 'hug' || lossy) return false;
+  if (v === 'fill' || v === 'hug') return false;
+  // (asked before what is lossy: which side of var(--x, fallback) holds is what the page was asked)
   if (/var\(/.test(v)) return /^var\(/.test(v) && typeof resolved === 'string' && new RegExp(`^(${NUMBER}(px|rem|em)|0)$`).test(resolved.trim());
-  // (a percentage, as written, is the room's)
-  return !/%/.test(v);
+  // (a percentage, as written, is the room's; a share of the viewport is the page's width, not the code's)
+  return !lossy && !/%/.test(v);
 }
 /* A width written as var(--name[, fallback]) resolved on the element `q` (the custom property's computed value, its own
-   var()s substituted; else the fallback); null where the page says none. rootSaysWidth asks it of a bare
-   var(--x) alone: sizeFromCss hands back var(--x, fallback) too, but as lossy, which rootSaysWidth answers no to
-   whatever the fallback came to. Runs in the page (call's source). */
+   var()s substituted; else the fallback, itself resolved so where it is a var() again); null where the page says none.
+   Runs in the page (call's source). */
 export function varWidthOn([q, v]) {
-  const n = document.querySelector(q), m = /^var\(\s*(--[\w-]+)\s*(?:,(.*))?\)$/.exec(String(v).trim());
+  const n = document.querySelector(q), VAR = /^var\(\s*(--[\w-]+)\s*(?:,(.*))?\)$/;
+  let said = String(v).trim(), m = VAR.exec(said);
   if (!n || !m) return null;
-  return getComputedStyle(n).getPropertyValue(m[1]).trim() || (m[2] || '').trim() || null;
+  for (; m; m = VAR.exec(said)) {
+    const set = getComputedStyle(n).getPropertyValue(m[1]).trim();
+    if (set) return set;
+    said = (m[2] || '').trim();
+  }
+  return said || null;
 }
 
 /* An icon's colour as read: the token `tokOf` finds for the colour it is drawn in; none (undefined) for one coloured
