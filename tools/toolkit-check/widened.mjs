@@ -8,10 +8,11 @@
  *
  * A bound: a named number of a tool's code (test-constants.mjs DECL, or a line of numbers under one name), read as it
  * stands and followed back through git to the commit that last changed its value, into the file it came from where one
- * commit moved it. Changed, it needs a comment on its line or directly above whose date is no older than the change, or
- * younger than the value before it. Which way is wider no line says, so a tightening is held to it too.
+ * commit moved it. Changed, it needs a comment on its line or directly above whose date is that of the change or
+ * later. Which way is wider no line says, so a tightening is held to it too.
  * A waiver: an entry with a `reason`, or in a list named waivers, exceptions, allowed or exempt, in a JSON file that is
- * no fixture or sample. It needs a date and a reason, and what it covers may not grow after its date.
+ * no fixture or sample; one in a list named `not` says what a thing is and waives nothing. It needs a date and a reason,
+ * and what it covers may not grow after its date.
  * Not opened: a number with no name, an object of numbers over several lines, a number in a data file, shell and Python.
  */
 import crypto from 'node:crypto';
@@ -59,22 +60,20 @@ function changes(root) {
     return at;
   });
 }
-/* When a number last changed value → { day, was, since } (since: the day the value before it was set), or null: never. */
+/* When a number last changed value → { day, was }, or null: never. */
 function lastChange(log, file, name) {
-  let hit = null;
   for (const c of log) {
     const now = c.come.get(file)?.get(name);
     if (now === undefined) continue;
     let was = c.gone.get(file)?.get(name);
     // written here for the first time: moved, where this commit took it out of one other file
     if (was === undefined) { const from = [...c.gone].filter(([f, m]) => m.has(name) && !c.come.get(f)?.has(name)); if (from.length === 1) { file = from[0][0]; was = from[0][1].get(name); } }
-    if (hit && was !== now) return { ...hit, since: c.day };
-    if (was === undefined) return hit;
-    if (was !== now) hit = { day: c.day, was, since: '' };
+    if (was === undefined) return null;
+    if (was !== now) return { day: c.day, was };
   }
-  return hit;
+  return null;
 }
-const dated = (said, change) => (said.match(DATE) || []).some((d) => d >= change.day || d > change.since);
+const dated = (said, change) => (said.match(DATE) || []).some((d) => d >= change.day);
 
 const leaves = (v) => (v && typeof v === 'object' ? Object.entries(v).flatMap(([k, x]) => (['date', 'reason', 'why', '_'].includes(k) ? [] : leaves(x))) : [String(v)]);
 /* A JSON file's waivers: [{ list, date, reason, covers }], those of one list, date and reason together. */
@@ -87,7 +86,7 @@ export function waiversOf(text) {
         const key = JSON.stringify([list, x?.date ? date : '', reason || leaves(x)]), w = out.get(key) || { key, list, date, reason, covers: [] };
         w.covers.push(...leaves(x)); out.set(key, w);
       } else walk(x, list, false);
-    } else if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) walk(x, k === 'lines' || k === 'paths' ? list : k, LISTS.has(k) || (listed && !Array.isArray(v)));
+    } else if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) if (k !== 'not') walk(x, k === 'lines' || k === 'paths' ? list : k, LISTS.has(k) || (listed && !Array.isArray(v)));
   })(JSON.parse(text), '', false);
   return [...out.values()];
 }
@@ -114,9 +113,9 @@ export function read(root) {
       if (seen.has(b.name)) continue;
       seen.add(b.name);
       // (a value not committed yet changed on the tree's own day)
-      const head = log.find((c) => c.come.get(file)?.has(b.name))?.come.get(file).get(b.name), past = lastChange(log, file, b.name);
-      const change = head !== undefined && head !== b.value ? { day: today, was: head, since: past?.day || log.find((c) => c.come.get(file)?.has(b.name)).day } : past;
-      push({ file, what: b.name, text: b.name }, change && !dated(b.said, change) && `${change.was} → ${b.value} on ${change.day}, and the comment beside it has no date since`);
+      const head = log.find((c) => c.come.get(file)?.has(b.name))?.come.get(file).get(b.name);
+      const change = head !== undefined && head !== b.value ? { day: today, was: head } : lastChange(log, file, b.name);
+      push({ file, what: b.name, text: b.name }, change && !dated(b.said, change) && `${change.was} → ${b.value} on ${change.day}, and the comment beside it has no date on or after it`);
     }
   }
   const bounds = items.length;

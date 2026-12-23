@@ -38,8 +38,12 @@ test('a number never changed is sound, and one changed with no date, or an old o
   assert.deepEqual(bad(repo(at('2026-01-02', 'const A = 1; // chosen 2026-01-02'), at('2026-02-02', 'const A = 2; // chosen 2026-01-02'))), ['A']);
   assert.deepEqual(bad(repo(at('2026-01-02', 'const L = { n: 1 };'), at('2026-02-02', 'const L = { n: 2 };'))), ['L']);
 });
-test('…and one with a date since the value before it is, on the line or above, whatever else changed after', () => {
-  for (const t of ['const A = 2; // measured 2026-02-02', '// measured 2026-02-01, the night before\nconst A = 2;']) assert.deepEqual(bad(repo(at('2026-01-02', 'const A = 1;'), at('2026-02-02', t), at('2026-03-02', `${t}\nconst B = 1;`))), [], t);
+test('a date before the change is of the value before it, or of none, however near', () => {
+  for (const said of ['2026-01-02', '2026-01-20', '2026-02-01']) assert.deepEqual(bad(repo(at('2026-01-02', 'const A = 1;'), at('2026-02-02', `const A = 2; // measured ${said}`))), ['A'], said);
+  assert.deepEqual(bad(repo(at('2026-01-02', 'const A = 1;'), at('2026-02-02', 'const A = 2; // ruled 2026-02-02'), at('2026-03-02', 'const A = 3; // ruled 2026-02-02'))), ['A'], 'the last change is the one judged');
+});
+test('…and one with a date on or after the change is, on the line or above, whatever else changed after', () => {
+  for (const t of ['const A = 2; // measured 2026-02-02', '// said later, 2026-02-05\nconst A = 2;']) assert.deepEqual(bad(repo(at('2026-01-02', 'const A = 1;'), at('2026-02-02', t), at('2026-03-02', `${t}\nconst B = 1;`))), [], t);
 });
 test('a number moved to another file keeps its past, and a change made in the move is one', () => {
   const start = at('2026-01-02', 'const A = 1;'), wide = at('2026-02-02', 'const A = 2;');
@@ -62,6 +66,7 @@ test('a waiver needs a date and a reason, in a field or in its words', () => {
   assert.deepEqual(waived(['2026-01-02', W({ reason: undefined })]), [1]);
   assert.deepEqual(waived(['2026-01-02', { exempt: { _: 'x', paths: ['a', 'b'] } }]), [1, 1], 'a bare name in such a list has neither');
   assert.deepEqual(waiversOf(JSON.stringify({ checks: [{ why: 'x' }], gate: { reason: 'x' } })), [], 'a why elsewhere is no waiver');
+  assert.deepEqual(waiversOf(JSON.stringify({ not: [{ reason: 'reads a file, no converter', paths: ['a'] }], own: [{ reason: 'r', paths: ['b'] }] })).map((w) => w.list), ['own'], 'what a thing is, said with a reason, waives nothing');
 });
 test('what a waiver covers may shrink, and may not grow after its date', () => {
   assert.deepEqual(waived(['2026-01-02', W({ cells: ['a', 'b'] })], ['2026-02-02', W()]), [0]);
