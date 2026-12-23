@@ -2911,6 +2911,8 @@ ok('combinations too many to list are said to be unlisted, never left to read as
   const inGrid = { layout: 'GRID', grid }, cell = { row: 0, column: 1, rowSpan: 1, columnSpan: 1, alignX: 'CENTER', alignY: 'MAX' }, spanning = { ...cell, column: 0, columnSpan: 2 };
   const literal = { textStyle: 'literal', fontSize: 12, fontFamily: 'Inter', fontStyle: 'Regular' }, guides = [{ pattern: 'GRID', sectionSize: 8, visible: true, color: { r: 1, g: 0, b: 0, a: 0.1 } }];
   const widths = { widthProfile: 'CUSTOM', variableWidthPoints: [{ position: 0, width: 1 }, { position: 1, width: 0.5 }] };
+  const placed = (more) => ({ type: 'INSTANCE', instanceOf: 'Icon', ...more }), notes = [{ text: 'Reads its label', category: 'Accessibility', properties: ['fills'] }];
+  const coloured = [{ start: 0, end: 3, fills: ['Color/a'] }, { start: 3, end: 10, fills: ['Color/b'], fillStyle: 'Ink' }];
   const row = (more) => ({ layout: 'HORIZONTAL', pad: [0, 0, 0, 0], gap: 0, align: 'MIN/MIN', ...more });
   const rows = [
     ['layout-grid', inGrid, 'layout.direction', 'grid'], ['layout-grid', inGrid, 'layout.grid.columns', 2], ['layout-grid', inGrid, 'layout.grid.rows', 1],
@@ -2956,6 +2958,22 @@ ok('combinations too many to list are said to be unlisted, never left to read as
     ['leading-trim', text({ ...literal, leadingTrim: 'CAP_HEIGHT' }), 'leadingTrim', 'CAP_HEIGHT'], ['leading-trim', text({ ...literal, leadingTrim: 'NONE' }), 'leadingTrim', undefined],
     ...[literal, { textStyle: 'Body/md' }].flatMap((t) => [['opentype', text({ ...t, openTypeFeatures: { CALT: false, TNUM: true } }), 'openTypeFeatures', { CALT: false, TNUM: true }], ['opentype', text({ ...t, openTypeFeatures: {} }), 'openTypeFeatures', undefined],
       ...[{ type: 'URL', value: 'https://example.com' }, { type: 'NODE', value: '1:2' }].map((v) => ['hyperlink', text({ ...t, hyperlink: v }), 'hyperlink', v]), ['hyperlink', text({ ...t, hyperlink: null }), 'hyperlink', undefined]]),
+    // (a paint and an effect that say more than one word, whole, in Figma's own words; a paint one word says stays that word)
+    ...[['fill-blend', { type: 'SOLID', color: 'Color/on', blendMode: 'MULTIPLY' }], ['fill-image-crop', { type: 'IMAGE', scaleMode: 'CROP', imageTransform: [[0.5, 0, 0.25], [0, 1, 0]] }], ['fill-image-tile', { type: 'IMAGE', scaleMode: 'TILE', scalingFactor: 0.5 }],
+      ['image-filters', { type: 'IMAGE', scaleMode: 'FILL', filters: { contrast: 0.2, saturation: -1 } }], ['fill-video', { type: 'VIDEO', scaleMode: 'FIT' }], ['fill-image-crop', 'IMAGE:CROP'], ['fill-image-tile', 'IMAGE:TILE'],
+      ['fill-pattern', { type: 'PATTERN', tileType: 'RECTANGULAR', scalingFactor: 1, spacing: { x: 4, y: 0 }, horizontalAlignment: 'START' }], ['color-space', 'color(display-p3 1 0.2 0.1 / 0.5)']]
+      .flatMap(([id, v]) => [[id, { fills: [v] }, 'background', v], [id, text({ fills: [v] }), 'color', v], [id, line({ strokes: [v] }), 'border.color', v]]),
+    ...[['progressive-blur', { type: 'BACKGROUND_BLUR', blur: 12, blurType: 'PROGRESSIVE', startRadius: 2, startOffset: { x: 0.5, y: 0 }, endOffset: { x: 0.5, y: 1 } }],
+      ['noise', { type: 'NOISE', noiseType: 'DUOTONE', noiseSize: 1, density: 0.5, color: '#000000', secondaryColor: '#ffffff', blendMode: 'NORMAL' }], ['noise', { type: 'NOISE', noiseType: 'MULTITONE', noiseSize: { x: 1, y: 2 }, density: 0.5, opacity: 0.4 }],
+      ['texture', { type: 'TEXTURE', blur: 3, noiseSize: 2, clipToShape: false }], ['glass', { type: 'GLASS', blur: 8, lightIntensity: 0.5, lightAngle: 45, refraction: 0.3, depth: 10, dispersion: 0.1 }]].map(([id, v]) => [id, { effect: 'literal', effects: [v.type], effectLayers: [v] }, 'shadow.layers', [v]]),
+    ...['HORIZONTAL', 'VERTICAL', 'BOTH'].map((v) => ['css-overflow-scroll', { clips: true, overflowDirection: v }, 'overflowDirection', v]), ['css-overflow-scroll', { overflowDirection: 'NONE' }, 'overflowDirection', undefined], ['css-overflow-scroll', { clips: true, overflowDirection: 'BOTH' }, 'overflow', 'hidden'],
+    ['instance-scale', placed({ scaleFactor: 1.5 }), 'scaleFactor', 1.5], ['instance-scale', placed({ scaleFactor: 1 }), 'scaleFactor', undefined], ['instance-scale', placed({}), 'scaleFactor', undefined],
+    ['annotations', { notes }, 'annotations', notes], ['annotations', { notes: [] }, 'annotations', undefined],
+    // (a text's parts, each with what it alone has, in the text part's own fields: one list, its colours in it)
+    ['mixed-ranges', text({ textStyle: 'mixed', lineHeight: '16', fontSize: 12, styledTextSegments: [{ start: 0, end: 5, textStyle: 'Body/strong' }, { start: 5, end: 10, textStyle: 'literal', fontSize: 14, fontFamily: 'Inter', fontStyle: 'Bold', fontWeight: 700 }] }), 'styledTextSegments', [{ start: 0, end: 5, typography: 'Body/strong' }, { start: 5, end: 10, typography: 'literal 14/16 bold Inter' }]],
+    ['mixed-ranges', text({ ...literal, styledTextSegments: [{ start: 0, end: 5, textDecoration: 'UNDERLINE', textCase: 'ORIGINAL' }, { start: 5, end: 10, textDecoration: 'NONE', textCase: 'UPPER', letterSpacing: '10%', hyperlink: { type: 'URL', value: 'https://example.com' } }] }), 'styledTextSegments', [{ start: 0, end: 5, textDecoration: 'underline' }, { start: 5, end: 10, textCase: 'upper', letterSpacing: 1.2, hyperlink: { type: 'URL', value: 'https://example.com' } }]],
+    ...[['styledTextSegments', [{ start: 0, end: 3, textDecoration: 'underline', color: 'Color/a' }, { start: 3, end: 5, textDecoration: 'underline', color: 'Color/b', fillStyle: 'Ink' }, { start: 5, end: 10, color: 'Color/b', fillStyle: 'Ink' }]], ['colorRanges', undefined]].map(([f, want]) => ['mixed-ranges', text({ ...literal, fillRanges: coloured, styledTextSegments: [{ start: 0, end: 5, textDecoration: 'UNDERLINE' }, { start: 5, end: 10, textDecoration: 'NONE' }] }), f, want]),
+    ['mixed-ranges', text({ ...literal, fillRanges: coloured }), 'styledTextSegments', undefined],
     ['decoration-strikethrough', text({ textDecoration: 'STRIKETHROUGH' }), 'textDecoration', 'strikethrough'], ['characters', text({}), 'content', 'Words here'],
   ];
   const partOf = (layer, parent = {}) => derive({ name: 'T', id: '9:60', props: {}, variants: [{ name: 'T', type: 'COMPONENT', w: 400, h: 200, ...parent, children: [{ name: 'W', type: 'FRAME', w: 40, h: 20, ...layer }] }] }).anatomy.w;
@@ -2968,6 +2986,7 @@ ok('combinations too many to list are said to be unlisted, never left to read as
   // covers derive: text-autoresize-width-height text-autoresize-none text-autoresize-truncate align-left-center-right align-justified truncation-ending max-lines case-lower case-title case-small-caps case-small-caps-forced decoration-strikethrough characters
   // covers derive: fill-linear fill-radial fill-angular fill-diamond gradient-stops bound-gradient-stop fill-image-fill fill-image-fit fill-multiple fill-opacity fill-visible stroke-outside stroke-gradient stroke-dash stroke-multiple
   // covers derive: grid-auto-tracks grid-auto-flow align-content aspect-ratio stroke-miter stroke-style stroke-variable-width mask layout-grids leading-trim opentype hyperlink
+  // covers derive: fill-blend fill-image-crop fill-image-tile image-filters fill-video color-space progressive-blur noise texture glass css-overflow-scroll instance-scale annotations mixed-ranges
   // covers derive: drop-shadow shadow-multiple shadow-behind-node shadow-blend shadow-on-text shadow-on-vector background-blur blend-plus-lighter blend-plus-darker radius-full
   ok('each capability the walk records on a layer is on its part in the contract, as Figma states it, the same twice', !off.length, JSON.stringify(off, null, 1));
   // the same facts where one variant states them and the other holds Figma's default: the change says both ways
@@ -2982,6 +3001,36 @@ ok('combinations too many to list are said to be unlisted, never left to read as
     const read = (reading) => { const A = { root: { kind: 'container' }, i: { kind: 'instance', parent: 'root', component: 'Main' }, 'i/box': { kind: 'container', parent: 'i', border } }; ownInsides(A, (n) => (n === 'Main' ? m : null), { reading }); return Object.keys(A); };
     const placed = ownStyling({ i: { kind: 'instance', component: 'Main', targetAspectRatio: { x: 2, y: 3 }, layoutGrids: guides } }, (n) => (n === 'Main' ? m : null)).i;
     ok('…an instance leaves its component\'s ratio and guides to it, and a reading from code is held to none of the facts CSS cannot state', isDeepStrictEqual(placed, { kind: 'instance', component: 'Main' }) && !read(true).includes('i/box') && read(false).includes('i/box'), JSON.stringify([placed, read(true), read(false)])); }
+  // what an instance, or a layer in it, has cleared of its component's ratio, guides or scrolling is said none, as a
+  // cleared stroke is, never left to read as the component's; one that still has them says nothing
+  { const facts = { targetAspectRatio: { x: 2, y: 3 }, layoutGrids: guides, overflowDirection: 'BOTH' }, none = { targetAspectRatio: 'none', layoutGrids: 'none', overflowDirection: 'none' };
+    const inner = (more) => ({ name: 'Box', type: 'FRAME', w: 20, h: 20, fills: ['Color/box'], ...more });
+    const main = derive({ name: 'Main', id: '9:70', key: 'k-main', props: {}, variants: [{ name: 'Main', type: 'COMPONENT', w: 40, h: 40, ...facts, children: [inner(facts)] }] });
+    const holding = (own, its) => derive({ name: 'Holder', id: '9:71', props: {}, variants: [{ name: 'Holder', type: 'COMPONENT', w: 80, h: 80, children: [{ name: 'M', type: 'INSTANCE', instanceOf: 'Main', instanceOfKey: 'k-main', w: 40, h: 40, ...own, children: [inner(its)] }] }] }, ['Main'], { mains: (nm) => (nm === 'Main' ? main : null) }).anatomy;
+    const said = (e) => Object.fromEntries(Object.keys(facts).filter((k) => e && e[k] !== undefined).map((k) => [k, e[k]]));
+    const gone = holding({}, {}), kept = holding(facts, facts);
+    ok('an instance, or a layer in it, that cleared its component\'s ratio, guides or scrolling says none; one that has them restates nothing', isDeepStrictEqual([said(gone.m), said(gone['m/box'])], [none, none]) && isDeepStrictEqual([said(kept.m), kept['m/box']], [{}, undefined]), JSON.stringify([gone, kept]));
+    // (a note is kept on the layer it was written on, so a placed layer without its component's is no change of it)
+    const noted = derive({ name: 'Main', id: '9:70', key: 'k-main', props: {}, variants: [{ name: 'Main', type: 'COMPONENT', w: 40, h: 40, children: [inner({ notes })] }] });
+    const plainIn = derive({ name: 'Holder', id: '9:71', props: {}, variants: [{ name: 'Holder', type: 'COMPONENT', w: 80, h: 80, children: [{ name: 'M', type: 'INSTANCE', instanceOf: 'Main', instanceOfKey: 'k-main', w: 40, h: 40, children: [inner({})] }] }] }, ['Main'], { mains: (nm) => (nm === 'Main' ? noted : null) }).anatomy;
+    ok('…and one without its component\'s annotation is that component\'s, no override', !('m/box' in plainIn), JSON.stringify(plainIn)); }
+  { const c = derive({ name: 'T', id: '9:74', props: {}, variants: [{ name: 'T', type: 'COMPONENT', w: 40, h: 20, children: [text({ textStyle: 'mixed', styledTextSegments: [{ start: 0, end: 4, textStyle: 'Body/strong' }, { start: 4, end: 9, textStyle: 'literal', fontSize: 14 }] })] }] });
+    ok('a part of a text whose line height or face the walk leaves out is a gap on that text, never a guessed face', isDeepStrictEqual(((c.unstated || {}).gaps || []).map((g) => [g.at.replace(/^.*\./, ''), g.kind]), [['styledTextSegments', 'text-run']]), JSON.stringify(c)); }
+  // a walk older than the release that records them: the facts it could not read are said, once; a walk of that release,
+  // or a newer one, says none
+  { const plain = { name: 'T', id: '9:72', props: {}, variants: [{ name: 'T', type: 'COMPONENT', w: 40, h: 20 }] }, saidAt = (release) => (derive(plain, [], { release }).unstated || { gaps: [] }).gaps.map((g) => [g.at, g.kind]);
+    ok('a snapshot older than the walk that records a fact says the fact unread, never Figma\'s default', isDeepStrictEqual([saidAt('0.144.1'), saidAt('0.145.0'), saidAt('0.146.0')], [[['root', 'walk-release']], [], []]) && /targetAspectRatio/.test((derive(plain, [], { release: '0.144.1' }).unstated || { gaps: [{}] }).gaps[0].why), JSON.stringify([saidAt('0.144.1'), saidAt('0.145.0')])); }
+  // a variable's facts stay in the token file; what the contract owes is the name, and the collection where two hold it,
+  // by which each is found there; a component's guidance stays in the snapshot
+  { const tokens = [{ name: 'Brand', modes: ['Light', 'Dark'], values: { Light: { 'Color/on': '#111111' }, Dark: { 'Color/on': '#eeeeee' } }, alias: { Light: { 'Color/on': 'Ink/900' }, Dark: { 'Color/on': 'Ink/100' } }, scopes: { 'Color/on': ['FRAME_FILL'] }, codeSyntax: { 'Color/on': { WEB: 'color-on' } }, hidden: ['Color/on'] },
+      { name: 'Other', modes: ['Base'], values: { Base: { 'Color/on': '#ff0000' } }, alias: { Base: {} }, scopes: { 'Color/on': ['STROKE_COLOR'] }, codeSyntax: {}, hidden: [] }];
+    const e = partOf({ fills: ['Color/on'], collections: { 'Color/on': 'Brand' } }), v = e.background, c = tokens.find((x) => x.name === (e.collections || {})[v]) || {};
+    // covers derive: var-alias var-modes var-scopes var-code-syntax var-hidden
+    ok('a bound variable is named with its collection, so its modes, alias, scopes, code syntax and hiding are found in the token file, none of them held in the contract',
+      isDeepStrictEqual([c.modes && c.modes.map((m) => [c.values[m][v], c.alias[m][v]]), c.scopes && c.scopes[v], c.codeSyntax && c.codeSyntax[v], c.hidden], [[['#111111', 'Ink/900'], ['#eeeeee', 'Ink/100']], ['FRAME_FILL'], { WEB: 'color-on' }, ['Color/on']]) && isDeepStrictEqual(Object.keys(e).sort(), ['background', 'collections', 'height', 'kind', 'order', 'parent', 'width'].filter((k) => k in e)), JSON.stringify(e));
+    const bare = { name: 'T', id: '9:73', props: {}, variants: [{ name: 'T', type: 'COMPONENT', w: 40, h: 20 }] };
+    // covers derive: description
+    ok('a component\'s description and documentation links stay in the snapshot: the contract is the same with and without them', isDeepStrictEqual(derive({ ...bare, description: 'Use it once', documentationLinks: [{ uri: 'https://example.com' }] }), derive(bare))); }
   // a state drawn as a variant: what it changes, under the prop and value that select it
   const states = (axis, on) => derive({ name: 'T', id: '9:61', props: { [axis]: on === 'True' ? ['False', 'True'] : ['Rest', on] }, variants: [on === 'True' ? 'False' : 'Rest', on].map((v, i) => ({ name: `${axis}=${v}`, type: 'COMPONENT', w: 40, h: 20, fills: [i ? 'Color/on' : 'Color/off'] })) });
   const pressed = [states('State', 'Pressed'), states('State', 'Pressed')], checked = [states('Checked', 'True'), states('Checked', 'True')];

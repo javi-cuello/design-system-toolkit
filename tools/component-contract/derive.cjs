@@ -22,7 +22,7 @@
 
 const { nameOf } = require('../snapshot/graph.cjs');
 const MODES = require('../tokens/modes.cjs');
-const { resolve, layerPaths, boxOnly, smoothingEffect, strokeEffect, drawsStroke, DEFAULTS_RELEASE } = require('../snapshot/spec.cjs');
+const { resolve, layerPaths, boxOnly, smoothingEffect, strokeEffect, drawsStroke, DEFAULTS_RELEASE, versionLess } = require('../snapshot/spec.cjs');
 
 const SHAPE = 1; // the contract format's version, written as `contract`: raised when a contract's shape changes
 /* What derive could not read from its input (toolkit-standard §D 15, the no-guess rule), said beside the contract in
@@ -106,6 +106,41 @@ function groupConstraints(n) {
 function gridOf({ gridAutoTracks, gridItemsPositioning, ...rest }) {
   return { ...rest, ...(gridAutoTracks && gridAutoTracks !== 'NONE' && { gridAutoTracks }), ...(gridItemsPositioning && gridItemsPositioning !== 'MANUAL' && { gridItemsPositioning }) };
 }
+/* A text's parts where they differ in more than their fills (the walk's styledTextSegments, Figma's own list), each from
+   where it starts to where it ends with what it alone has, in the text part's own fields: one list, so a colour that
+   changes along the words is cut into it (never colorRanges beside it, which a text differing in its fills alone keeps).
+   What a style gives is the style's, as on a whole text. A part whose size or face the walk does not give in full reads
+   `literal`, a gap where its part is known (flatten). */
+function textRuns(n) {
+  const segs = Array.isArray(n.styledTextSegments) ? n.styledTextSegments : [], fills = Array.isArray(n.fillRanges) ? n.fillRanges : [];
+  if (!segs.length) return null;
+  const cuts = [...new Set([...segs, ...fills].flatMap((s) => [s.start, s.end]))].sort((a, b) => a - b), over = (list, i) => list.find((s) => s.start <= i && i < s.end);
+  const out = [];
+  cuts.slice(0, -1).forEach((start, i) => {
+    const s = over(segs, start), f = over(fills, start);
+    if (!s) return;
+    const run = { start, end: cuts[i + 1] }, whole = { ...n, ...s };
+    const styled = whole.textStyle && whole.textStyle !== 'literal' && whole.textStyle !== 'mixed';
+    if (['textStyle', 'fontSize', 'fontFamily', 'fontStyle', 'fontWeight', 'lineHeight'].some((k) => s[k] !== undefined)) {
+      const value = styled ? whole.textStyle : VALUES && typeFromFigma(whole);
+      run.typography = value || 'literal';
+    }
+    if (!styled) {
+      const ls = VALUES ? spacingFromFigma(s.letterSpacing, whole.fontSize) : undefined;
+      if (ls !== undefined) run.letterSpacing = ls;
+      for (const k of ['paragraphSpacing', 'paragraphIndent', 'listSpacing']) if (s[k]) run[k] = s[k];
+      if (s.textCase && s.textCase !== 'ORIGINAL') run.textCase = s.textCase.toLowerCase();
+      if (s.textDecoration && s.textDecoration !== 'NONE') run.textDecoration = s.textDecoration.toLowerCase();
+      if (s.textWrapStyle && s.textWrapStyle !== 'AUTO') run.textWrapStyle = s.textWrapStyle.toLowerCase();
+    }
+    if (s.openTypeFeatures && Object.keys(s.openTypeFeatures).length) run.openTypeFeatures = s.openTypeFeatures;
+    if (s.hyperlink) run.hyperlink = s.hyperlink;
+    if (f && fills.length > 1) { if (f.fills.length) run.color = f.fills.length === 1 ? f.fills[0] : f.fills; if (f.fillStyle) run.fillStyle = f.fillStyle; }
+    const last = out[out.length - 1], has = ({ start: _, end: __, ...rest }) => j(rest);
+    if (last && has(last) === has(run)) last.end = run.end; else out.push(run);
+  });
+  return out.length > 1 ? out : null;
+}
 function element(n, parent, known, up = null, axes = [], turned = false, kinds = false) {
   const b = n.bindings || {};
   const e = { kind: KIND[n.type] || 'graphic' };
@@ -124,6 +159,8 @@ function element(n, parent, known, up = null, axes = [], turned = false, kinds =
     if (wk.length) e.withKeys = Object.fromEntries(wk);
     // exposed by the component it sits in (Figma's exposed instances): its props are that component's to pass on
     if (n.exposed) e.exposed = true;
+    // scaled as a whole (Figma's Scale tool, InstanceNode.scaleFactor), said only where it is not its component's own size
+    if (typeof n.scaleFactor === 'number' && n.scaleFactor !== 1) e.scaleFactor = n.scaleFactor;
   }
   if (n.layout === 'HORIZONTAL' || n.layout === 'VERTICAL') {
     // (its alignment as the walk records it, on every auto layout: one it does not record is left unwritten, a gap
@@ -256,7 +293,9 @@ function element(n, parent, known, up = null, axes = [], turned = false, kinds =
   // a text whose words carry more than one fill: each run's colour by where it starts and ends (the walk's fillRanges)
   // (its colour the first run's, the paint the text is drawn in before its runs)
   if (n.type === 'TEXT' && Array.isArray(n.fillRanges) && n.fillRanges.length && e.color === undefined && n.fillRanges[0].fills.length) e.color = n.fillRanges[0].fills.length === 1 ? n.fillRanges[0].fills[0] : n.fillRanges[0].fills;
-  if (n.type === 'TEXT' && Array.isArray(n.fillRanges) && n.fillRanges.length > 1) e.colorRanges = n.fillRanges.map((r) => ({ start: r.start, end: r.end, color: r.fills.length === 1 ? r.fills[0] : r.fills, ...(r.fillStyle && { fillStyle: r.fillStyle }) }));
+  const runs = n.type === 'TEXT' ? textRuns(n) : null;
+  if (runs) e.styledTextSegments = runs;
+  else if (n.type === 'TEXT' && Array.isArray(n.fillRanges) && n.fillRanges.length > 1) e.colorRanges = n.fillRanges.map((r) => ({ start: r.start, end: r.end, color: r.fills.length === 1 ? r.fills[0] : r.fills, ...(r.fillStyle && { fillStyle: r.fillStyle }) }));
   // the colour style those fills come from, beside them (a style whose colour paints nothing, alone): the drawing paints
   // with it, as the library does; code has no styles, so a reading from code is never held to one (roundTrip)
   if (n.fillStyle) e.fillStyle = n.fillStyle;
@@ -313,6 +352,9 @@ function element(n, parent, known, up = null, axes = [], turned = false, kinds =
   // (as Figma draws it: none on a pill, figma-fact:smoothing-capped-by-side)
   { const s = smoothingEffect(n.smoothing, n.radius, n.w, n.h, n.sizing, n.constraints); if (s) e.smoothing = s; }
   if (n.clips) e.overflow = 'hidden';
+  // which way it scrolls in a prototype (Figma's overflowDirection; NONE says nothing), and the notes written on it
+  if (n.overflowDirection && n.overflowDirection !== 'NONE') e.overflowDirection = n.overflowDirection;
+  if (Array.isArray(n.notes) && n.notes.length) e.annotations = n.notes;
   // a shape the library drew as one rather than a box: an ellipse (a badge's dot), a rectangle (a focus ring), a line
   // (a divider: Figma's line, no height, turned to stand up; the walk records no path for it)
   if (n.type === 'ELLIPSE') e.shape = 'ellipse';
@@ -824,6 +866,7 @@ function flatten(list, characters = new Map(), known = [], axes = [], turned = n
       else if (!slotOf.recorded) gap(`${id}.content`, 'slot-property', `the walk records no slot property for this layer (componentPropertyReferences.slotContentId, recorded from snapshot ${DEFAULTS_RELEASE})`);
       else gap(`${id}.content`, 'slot-property', at.length ? 'the walk records this layer\'s slot property in other variants only' : 'no slot property references this slot layer (its slotContentId is unset)');
     }
+    if (Array.isArray(node.styledTextSegments) && (textRuns(node) || []).some((r) => r.typography === 'literal')) gap(`${id}.styledTextSegments`, 'text-run', 'a part of this text whose size, line height or face the walk does not give in full');
     if ((node.layout === 'HORIZONTAL' || node.layout === 'VERTICAL') && typeof node.align !== 'string') gap(`${id}.layout.align`, 'layout-align', 'an auto layout the walk records no alignment for');
     // the layer's own name where its id cannot say it back (a repeat, a boolean's link folded in)
     if (parent != null && partName(id) !== node.name) e.name = node.name;
@@ -1294,7 +1337,7 @@ const look = (e) => sorted(Object.fromEntries(Object.entries(e).filter(([k]) => 
    stroke, effect, opacity, clipping, blend, smoothing, min and max sizes) that equals its component's root at the instance's
    props is the component's, and left out, so code and a drawing leave it to the component and no sheet writes it
    twice. Its size is the placement's (fill, hug, a fixed width), kept. */
-const OWN = ['layout', 'padding', 'radius', 'background', 'fillStyle', 'border', 'shadow', 'opacity', 'overflow', 'blend', 'smoothing', 'targetAspectRatio', 'layoutGrids', 'minWidth', 'maxWidth', 'minHeight', 'maxHeight', 'modes', 'modeIn'];
+const OWN = ['layout', 'padding', 'radius', 'background', 'fillStyle', 'border', 'shadow', 'opacity', 'overflow', 'blend', 'smoothing', 'targetAspectRatio', 'layoutGrids', 'overflowDirection', 'annotations', 'minWidth', 'maxWidth', 'minHeight', 'maxHeight', 'modes', 'modeIn'];
 /* The contract's one spelling of what two readings may say two ways, for every reader (derive, from-code): a stroke
    of one weight on all four sides is that weight (no sides). (An instance's prop at its component's default stays
    stated: to-figma picks the variant by it, and a nested instance's default is its holder's, not its component's; the
@@ -1406,6 +1449,7 @@ function cleared(anatomy, mains) {
     // (and an opacity: the walk records one wherever it is not 1, so none where its root is below 1 set it back to 1,
     // said: unsaid, it would be its component's)
     if (dims(root.opacity) && e.opacity === undefined) e.opacity = 1;
+    sayUnset(e, root);
     // (and a variable mode: the walk records an instance's modes wherever it has them, its component's root's too, so a
     // collection its root sets that it sets none of was cleared, said none per collection: unsaid, a drawing keeps the
     // root's explicit mode there, a tag's close button inheriting its tag's)
@@ -1421,6 +1465,9 @@ const blends = (v) => v != null && v !== UNBLENDED;
 // a radius that rounds a corner (0, or four zeros, rounds none)
 const cornered = (v) => v != null && v !== 0 && !(Array.isArray(v) && v.every((x) => x === 0));
 // a paint a part draws (a cleared one, none, draws nothing)
+// A locked proportion, the guides or the scrolling direction the component's part has and this layer has not: the walk
+// records each wherever a layer has it, so the instance cleared it, said none; unsaid, it would be the component's.
+const sayUnset = (e, x) => { for (const f of ['targetAspectRatio', 'layoutGrids', 'overflowDirection']) if (x[f] !== undefined && x[f] !== CLEARED && e[f] === undefined) e[f] = CLEARED; };
 const paintOf = (v) => v != null && v !== CLEARED && !(Array.isArray(v) && !v.length);
 /* The one colour a placed component draws its glyph in at the instance's props: the background of its root's graphic
    children, where they hold one colour (an icon's vector, a slot placeholder's fill), else null. to-code writes it on
@@ -1701,7 +1748,10 @@ function preferredTypesOf(slot) {
   return Object.keys(out).length ? { preferredTypes: out } : {};
 }
 function unsayable(x, y, reading, overlap = true) {
-  if (!reading || !x || !y) return x;
+  if (!x || !y) return x;
+  // (a note is on the layer it was written on: one placed without it is no change of its component's)
+  if (x.annotations !== undefined && y.annotations === undefined) { const { annotations: _, ...rest } = x; x = rest; }
+  if (!reading) return x;
   const r = { ...x };
   if (r.fillStyle !== undefined && y.fillStyle === undefined) delete r.fillStyle;
   // (and whether a nested instance is exposed, the Figma component's API, which no reading from code holds: to-figma's
@@ -1709,6 +1759,7 @@ function unsayable(x, y, reading, overlap = true) {
   if (r.exposed !== undefined && y.exposed === undefined) delete r.exposed;
   // (and the guides drawn over a frame, Figma's canvas alone)
   if (r.layoutGrids !== undefined && y.layoutGrids === undefined) delete r.layoutGrids;
+  if (r.overflowDirection !== undefined && y.overflowDirection === undefined) delete r.overflowDirection;
   // (and which child paints on top, a layout's firstOnTop, where its children cannot overlap (`overlap` false: no gap
   // below 0, none placed absolutely): there the order they paint in shows nowhere, and a reading says none when it cuts,
   // from-code's stackLikeDesign taking the design's after by the same rule (a menu item's content). Where they can
@@ -1889,6 +1940,7 @@ function ownInsides(anatomy, mains, { partial = false, whole = new Set(), colour
       if (!reading) for (const k of kept) {
         const e = anatomy[k], mk = match[k.slice(id.length + 1)], x = mk && M[mk];
         if (e && x && e.kind !== 'instance' && e.background === undefined && paintOf(x.background)) e.background = CLEARED;
+        if (e && x && e.kind !== 'instance') sayUnset(e, x);
         // (and a layer that draws no colour style where its component's part has one: the instance detached it, its
         // fills set by hand, a time picker's option text; unsaid, a drawing keeps the part's style there)
         if (e && x && e.kind !== 'instance' && e.fillStyle === undefined && typeof x.fillStyle === 'string' && x.fillStyle !== CLEARED) e.fillStyle = CLEARED;
@@ -2435,7 +2487,12 @@ function deriveWith(...args) {
   SAID = { gaps: new Map() };
   try { const contract = deriveBody(...args), said = saidOf(SAID); if (said) contract.unstated = said; return contract; } finally { SAID = was; }
 }
-function deriveBody(stored, known, { stateAxis = HOUSE.stateAxis || null, pointerStates = HOUSE.pointerStates || [], mains = null, found = null, cut = null, ownCut = null, swapKeys = null, groups = null, legacy = null, records = null, modeAxes = [] } = {}, turned = null) {
+/* What the walk reads of a layer from this release on, by Figma's names: absent in an older snapshot, each is unread, never
+   its default (`release`, the snapshot's own, as its _meta says it; a caller that gives none is told nothing). */
+const FACTS_RELEASE = '0.145.0';
+const FACTS = ['targetAspectRatio', 'layoutGrids', 'strokeMiterLimit', 'variableWidthStrokeProperties', 'counterAxisAlignContent', 'overflowDirection', 'styledTextSegments', 'openTypeFeatures'];
+function deriveBody(stored, known, { stateAxis = HOUSE.stateAxis || null, pointerStates = HOUSE.pointerStates || [], mains = null, found = null, cut = null, ownCut = null, swapKeys = null, groups = null, legacy = null, records = null, modeAxes = [], release = null } = {}, turned = null) {
+  if (release && versionLess(release, FACTS_RELEASE)) gap('root', 'walk-release', `walked at ${release}, before the walk read ${FACTS.join(', ')} (${FACTS_RELEASE}): one absent here is unread, not Figma's default`);
   const pointer = new Set(pointerStates.map(kebab));
   const { spec, trees, hides, characters } = read(stored);
   if (swapKeys) swapKeysOf(trees, known, mains, swapKeys);
