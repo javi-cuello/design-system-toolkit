@@ -206,11 +206,17 @@ export function toElement(c, folder, { naming, library = {}, settings = HOUSE, s
   // the design prop each argument answers to, by the design's own name, as Code Connect states it: a yes-or-no, a text,
   // a number or a slot (an enum is named by its values, a swap by the layers it swaps)
   // (a swap, as Code Connect's figma.instance says it: the design's instance prop and the layers it swaps, where one
-  // argument answers to one swap; an icon merged from a swap per size answers to each, a list of them by contract key)
+  // argument answers to one swap; an icon merged from a swap per size answers to each, a list of them by contract key,
+  // each with the layers it drives and at which values, as the contract's swappedBy says: the page draws one glyph at
+  // every size, so nothing but the label could say it, from-code propSwaps)
   // (a slot, by its name with the settings and preferred instances (and their kinds) the design gives it, Figma's own that
   // code has no word for: what the module says it answers to, read back as that slot, from-code labelSlots)
   const swapSaid = (x) => ({ instance: x.p.figma, swaps: x.p.swaps || [] });
-  const answerOf = (x) => (x.merged ? (x.merged.every((y) => y.p && y.p.type === 'instance' && y.p.figma && (y.p.swaps || []).length) ? x.merged.map((y) => ({ ...swapSaid(y), key: y.key })) : null)
+  const drivesOf = (key) => [...Object.entries(c.anatomy || {}).filter(([, e]) => e && e.swappedBy === key).map(([layer]) => ({ layer })),
+    ...(c.variants || []).flatMap((v) => [...Object.entries(v.add || {}).filter(([, e]) => e && e.swappedBy === key).map(([layer]) => layer),
+      ...Object.entries(v.set || {}).filter(([f, d]) => f.endsWith('.swappedBy') && d === key).map(([f]) => f.slice(0, -'.swappedBy'.length))]
+      .map((layer) => ({ layer, when: v.when, ...(v.combination && { combination: v.combination }) })))];
+  const answerOf = (x) => (x.merged ? (x.merged.every((y) => y.p && y.p.type === 'instance' && y.p.figma && (y.p.swaps || []).length) ? x.merged.map((y) => ({ ...swapSaid(y), key: y.key, ...((drives) => drives.length && { drives })(drivesOf(y.key)) })) : null)
     : x.p.type === 'instance' ? swapSaid(x)
     : x.p.type === 'slot' && SLOT_SAID.some((f) => x.p[f]) ? { slot: x.p.figma, ...Object.fromEntries(SLOT_SAID.filter((f) => x.p[f]).map((f) => [f, x.p[f]])) }
     : x.p.figma);

@@ -228,8 +228,10 @@ export function declaredKeys(reading, renamed = {}) {
    of them, each argument's glyph its own): a text's value (`args`, the
    story's, naming the glyph drawn there), or a slot's component read at its default (`placed`, the story's control
    `argTypes` saying which). An icon the code merged from a swap per size says a list of them, each with its contract
-   key (`[{ instance, key, swaps }]`): the argument is read as each of those swaps, under its key, as the design keeps
-   them (which size is which is the label's word alone: one layer draws both). Two arguments may name the same layers whole (an icon and its selected icon, each swapping both of a toggle's
+   key (`[{ instance, key, swaps, drives }]`): the argument is read as each of those swaps, under its key, as the design
+   keeps them, and which drives a layer they share where is the label's word (`drives`: the layer, and the values it
+   drives it at, `when`, where not in the base), taken where the page draws the argument's glyph there (takeDrivers):
+   one glyph is drawn at every size, so no pixel says it. Two arguments may name the same layers whole (an icon and its selected icon, each swapping both of a toggle's
    layers), as each says its own name; an argument whose name another's label also says, or whose layers another's
    list only in part, is left, as is one whose name another prop already holds. What asDesignSwaps takes from the
    design, read from the code instead: declared, never assisted; what this leaves is the assist's. Changes props in
@@ -247,6 +249,7 @@ export function propSwaps(props, said = {}, read = {}, args = {}, argTypes = {})
   const instances = (id) => { const f = forms(id); return f.length > 0 && f.every((e) => e.kind === 'instance'); };
   const holds = (id, component) => typeof component === 'string' && !!component && forms(id).some((e) => e.component === component);
   let named = false;
+  const merged = [];
   const givenOf = (q) => (q.type === 'string' ? (args || {})[q.code] : q.type === 'slot' && q.placed ? ((argTypes || {})[q.code] || {}).placed : null), glyphOf = {};
   for (const [k, p] of Object.entries(props)) {
     const l = p.code && Object.hasOwn(said || {}, p.code) ? listOf(said[p.code]) : null;
@@ -261,7 +264,7 @@ export function propSwaps(props, said = {}, read = {}, args = {}, argTypes = {})
     const bears = (s) => { const others = sharers(s); return !others.length ? s.swaps.every((id) => holds(id, given)) : s.swaps.some((id) => holds(id, given)) && others.every((q) => givenOf(q) !== given); };
     if (!l.every((s) => s.swaps.every(instances) && bears(s))) continue;
     if (l.length === 1) { props[k] = { type: 'instance', figma: l[0].instance, swaps: [...l[0].swaps], code: p.code }; glyphOf[k] = given; }
-    else { delete props[k]; for (const s of l) { props[s.key] = { type: 'instance', figma: s.instance, swaps: [...s.swaps], code: p.code }; glyphOf[s.key] = given; } }
+    else { merged.push([l, given]); delete props[k]; for (const s of l) { props[s.key] = { type: 'instance', figma: s.instance, swaps: [...s.swaps], code: p.code }; glyphOf[s.key] = given; } }
     named = true;
   }
   // (a layer two of them swap, an icon and its selected icon: the one whose glyph it holds alone, in the base and at each
@@ -280,6 +283,15 @@ export function propSwaps(props, said = {}, read = {}, args = {}, argTypes = {})
       const d = driverOf(id, glyph);
       if (d) s[`${id}.swappedBy`] = d; else if (base) s[`${id}.swappedBy`] = null;
     }
+  }
+  for (const [l, component] of merged) {
+    const said = l.flatMap((x) => (Array.isArray(x.drives) ? x.drives : []).filter((d) => d && x.swaps.includes(d.layer) && (d.when === undefined || (d.when && typeof d.when === 'object'))).map((d) => ({ ...d, key: x.key })));
+    if (!said.length) continue;
+    takeDrivers(props, {
+      props: Object.fromEntries(l.map((x) => [x.key, props[x.key]])),
+      anatomy: Object.fromEntries([...new Set(said.map((d) => d.layer))].map((id) => [id, { kind: 'instance', component, swappedBy: (said.find((d) => d.layer === id && !d.when) || {}).key }])),
+      variants: said.filter((d) => d.when).map((d) => ({ when: d.when, ...(d.combination && { combination: d.combination }), set: { [`${d.layer}.swappedBy`]: d.key } })),
+    }, read);
   }
   return named;
 }
@@ -663,7 +675,7 @@ export const slotProp = (k, a, must = {}) => ({ type: 'slot', code: k, ...must, 
    draws one of the library's components by default (a slot `placed`),
    where the reading (`read`: its anatomy and variants) draws each layer the design's swap swaps as an instance.
    Where the design's whole contract is given (`drawn`), which of two swaps drives a layer they share is its too
-   (asDesignDrivers). Returns the props, changed in place. Tested by test-from-code.mjs and test-from-code-props.mjs. */
+   (takeDrivers). Returns the props, changed in place. Tested by test-from-code.mjs and test-from-code-props.mjs. */
 export function asDesignSwaps(props, design, read = {}, joins = {}, drawn = null) {
   const joinedTo = (j) => (typeof j === 'string' ? j : j && typeof j === 'object' ? j.code || j.arg : null);
   for (const [k, p] of Object.entries(props)) {
@@ -681,16 +693,16 @@ export function asDesignSwaps(props, design, read = {}, joins = {}, drawn = null
     delete props[k];
     for (const [dk, q] of swaps) props[dk] = { type: 'instance', figma: q.figma, ...(q.swaps && { swaps: q.swaps }), code: p.code };
   }
-  if (drawn) asDesignDrivers(props, drawn, read);
+  if (drawn) takeDrivers(props, drawn, read);
   return props;
 }
-/* Which swap drives a layer two of the reading's swap (`swappedBy`), where nothing read says it (an icon per size, the
-   one glyph at both, so propSwaps cannot tell them): the design's own, by the props' keys, in its base and at each variant
-   that hands the layer over; without it to-markup takes the two for two props (swapsApart). A layer is given its drivers
+/* Which swap drives a layer two of the reading's swap (`swappedBy`), where the reading does not hold it (an icon per
+   size, the one glyph at both): `drawn`'s, by the props' keys, in its base and at each variant that hands the layer over:
+   what the code's own label says (propSwaps, declared), else the design's contract (asDesignSwaps, assisted); without it to-markup takes the two for two props (swapsApart). A layer is given its drivers
    only where the reading then says the design's at every combination that draws it in both, and the code draws there the
    glyph that driver gives in the design (by its key, else its component's name where either says none); else, and where
    the design says none or says one at a prop or value the reading lacks, none. Changes the reading. */
-function asDesignDrivers(props, drawn, read) {
+function takeDrivers(props, drawn, read) {
   const swaps = Object.entries(props).filter(([k, p]) => p.type === 'instance' && ((drawn.props || {})[k] || {}).type === 'instance');
   const by = (id) => `${id}.swappedBy`, forms = (c, id) => [(c.anatomy || {})[id], ...(c.variants || []).map((v) => (v.add || {})[id])].filter(Boolean);
   const says = (c, id) => forms(c, id).some((e) => e.swappedBy) || (c.variants || []).some((v) => by(id) in (v.set || {}));

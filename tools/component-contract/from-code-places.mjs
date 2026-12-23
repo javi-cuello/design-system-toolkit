@@ -216,6 +216,9 @@ export function insetsIn(doc, unturnSrc, turnSrc, laidSrc) {
    content keyword, or a CSS-wide keyword that takes the size back to auto (a variant's `unset` over the base's length,
    a label that hugs once it floats). Tested by test-from-code.mjs. */
 export const autoSized = (v) => !String(v ?? '').trim() || AUTO_SIZE(v);
+/* Whether a size as written is `fit-content`: the box as long as what it holds asks for, up to the room it has, which Figma
+   says as hug and to-code writes for it. Tested by test-from-code.mjs. */
+export const saysFit = (v) => /^fit-content$/i.test(String(v ?? '').trim());
 const AUTO_SIZE = cssWide(['auto', 'fit-content', 'max-content', 'min-content'], ['inherit']);
 
 /* Whether the declarations (`pos`, as declared) centre an absolutely placed box on `axis` (horizontal or vertical), as

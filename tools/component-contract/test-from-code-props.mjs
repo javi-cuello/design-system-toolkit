@@ -106,6 +106,19 @@ import { propsOf } from './to-markup-props.mjs';
       r.props.tone = tone; asDesignSwaps(r.props, design.props, r, {}, design); other.push(r); }
     ok('…where the code draws a glyph the design\'s driver does not give, the reading names no driver, so the difference shows',
       other.every((r) => !JSON.stringify([r.anatomy, r.variants]).includes('swappedBy') && expand(r, { size: 'sm', tone: 'b' }).icon.component === 'Icon/minus'), JSON.stringify(other)); }
+  // (one layer two swaps drive in turn, an icon per size: the module's label says which drives it where, read with no
+  // design at hand: three products' icons per size stood on the design's word for it, 2026-12-23)
+  { const size = { type: 'enum', values: ['md', 'sm'], figmaValues: ['md', 'sm'], default: 'md', figma: 'Size' }, by = (c, w) => (expand(c, w).icon || {}).swappedBy;
+    const label = (sm) => ({ icon: [{ instance: 'Icon (20)', key: 'icon20', swaps: ['icon'], drives: [{ layer: 'icon' }] }, { instance: 'Icon (16)', key: 'icon16', swaps: ['icon'], drives: sm }] });
+    const read = (said, variants = []) => { const r = { component: 'Tile', props: { size, icon: { type: 'string', code: 'icon' } }, anatomy: { root: { kind: 'container' }, icon: { kind: 'instance', parent: 'root', component: 'Icon/plus', key: 'k-plus' } }, variants }; propSwaps(r.props, said, r, { icon: 'Icon/plus' }, {}); return r; };
+    const at = label([{ layer: 'icon', when: { size: 'sm' } }]), r = read(at), sized = read(at, [{ when: { size: 'sm' }, set: { 'root.width': 16 } }]);
+    const added = { component: 'Tile', props: { size, icon: { type: 'string', code: 'icon' } }, anatomy: { root: { kind: 'container' } }, variants: [{ when: { size: 'sm' }, add: { icon: { kind: 'instance', parent: 'root', component: 'Icon/plus' } } }] };
+    propSwaps(added.props, { icon: [{ instance: 'Icon (20)', key: 'icon20', swaps: ['icon'] }, { instance: 'Icon (16)', key: 'icon16', swaps: ['icon'], drives: [{ layer: 'icon', when: { size: 'sm' } }] }] }, added, { icon: 'Icon/plus' }, {});
+    ok('the module\'s label says which of two swaps drives their layer at each size, and the reading takes it from the code, a layer one size adds too',
+      [r, sized].every((x) => by(x, { size: 'md' }) === 'icon20' && by(x, { size: 'sm' }) === 'icon16') && sized.variants.length === 1 && by(added, { size: 'sm' }) === 'icon16', JSON.stringify([r, sized, added]));
+    const none = [read(label([{ layer: 'icon', when: { tone: 'x' } }])), read(at, [{ when: { size: 'sm' }, set: { 'icon.component': 'Icon/minus', 'icon.key': null } }]), read({ icon: at.icon.map(({ drives, ...x }) => x) }), read({ icon: at.icon.map((x) => ({ ...x, drives: 'icon' })) })];
+    ok('…and takes no driver where the label names a prop the code lacks, the page draws another glyph there, or the label says none',
+      none.every((x) => !JSON.stringify([x.anatomy, x.variants]).includes('swappedBy') && x.props.icon20 && x.props.icon16), JSON.stringify(none)); }
   // content the code draws a library component in by default (to-markup's swap of Button 1): the design's swap, where
   // the reading draws the layer it swaps as an instance; a slot where it does not, or the design has no swap of that key
   const group = { button1: { type: 'instance', figma: '<Button> 1', swaps: ['button'] }, button3: { type: 'instance', figma: '<Button> 3', swaps: ['button_3'] }, extra: { type: 'instance', figma: 'Extra', swaps: ['extra'] } };

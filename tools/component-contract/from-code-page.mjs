@@ -10,7 +10,7 @@ import { htmlNames, attributesOf } from '../shared/web-names.mjs';
 import { stateModesSource } from './from-code-props.mjs';
 import { paddingOf, shareOf, designHugsOn, unplacedLength, stretchedLength, boxPadding, turnedBack, insetPadding, endPull, INSET_PROPS } from './from-code-parts.mjs';
 import { spilledBoxes, placedSpills, drawsPastSource, flowOf, seeThrough } from './from-code-figma.mjs';
-import { namedAt, layerNamesOf, unturn, unplacedIn, outOfFlowIn, statedCentre, autoSized } from './from-code-places.mjs';
+import { namedAt, layerNamesOf, unturn, unplacedIn, outOfFlowIn, statedCentre, autoSized, saysFit } from './from-code-places.mjs';
 
 // the elements a person types words into: HTML gives a placeholder to those and no other
 const ENTRY_TAGS = htmlNames().names.filter((el) => attributesOf(el).includes('placeholder'));
@@ -661,11 +661,14 @@ export async function readSizes({
               // percentage of its parent, or neither, is the length it renders at
               // (as text shrinks to fit its words, and a placed component its own main, which sizes it, where the design's
               // part hugs on that axis: else the size it renders at, so one drawn at the wrong size still shows)
-              const designHugs = (e.kind === 'instance' || mark.has(e.id)) && designHugsOn(figmaContract, e.id, axis);
+              // (fit-content written on one is CSS's own word for it, css-sizing-3 §2.1, as to-code writes a hug: the code
+              // says it hugs, and the design is asked only where the code writes no size, or `auto`)
+              const placed = e.kind === 'instance' || mark.has(e.id), saysHug = placed && saysFit(v);
+              const designHugs = placed && !saysHug && designHugsOn(figmaContract, e.id, axis);
               // (a share of the parent the sheet writes, a scale constraint's 35.625%, is that share of the parent's length, never
               // the box the engine rounds it to: shareOf)
               const share = /%\s*$/.test(v) && up ? shareOf(v, await writtenRoom(up, axis), { positioned: await positionedUp(up), border: !!(up.border && up.border.inLayout), box: e.box ? e.box[i] : null }) : null;
-              e[axis] = autoSized(v) && (e.layout || boxPadding(e) || e.kind === 'text' || designHugs) ? 'hug' : lengthOf(v) ?? share ?? (e.box ? e.box[i] : e[axis]);
+              e[axis] = autoSized(v) && (e.layout || boxPadding(e) || e.kind === 'text' || saysHug || designHugs) ? 'hug' : lengthOf(v) ?? share ?? (e.box ? e.box[i] : e[axis]);
               if (designHugs && !e.layout && !boxPadding(e) && e.kind !== 'text' && e[axis] === 'hug') A.add('design-hug', `anatomy.${e.id}.${axis}`);
             }
             // (and its far edges as derive writes them, by its own sizes: turnedBack, to-code's turnedBox inverse)
