@@ -16,8 +16,8 @@ The fundamentals of interface text, for building a page or a design and for audi
 **How:** take the voice from the project's context document if it states one; otherwise default to plain, direct, specific, calm. Write tone per situation, never per adjective: error, waiting, success, empty, destructive confirmation. Error, failure and finding text carries no apology, interjection or exclamation mark.
 
 **Cases:**
-- A failed save reads "Oops! Something went wrong 😕" → "Changes not saved. Check your connection and try again." Tone drops warmth in failure, and the reader needs the fix.
-- A success toast says "Woohoo, you did it!" on a routine save → "Saved". Routine success is quiet; celebration is for rare milestones, if anywhere.
+- A failed save reads `Oops! Something went wrong 😕` → `Changes not saved. Check your connection and try again.` Tone drops warmth in failure, and the reader needs the fix.
+- A success toast says `Woohoo, you did it!` on a routine save → `Saved`. Routine success is quiet; celebration is for rare milestones, if anywhere.
 - A docs site mixes "we" and impersonal voice page to page → pick one in the voice notes and apply it everywhere; voice is the constant.
 
 **Accessibility:** no criterion governs voice. Calm, literal text helps people with cognitive disabilities, which [W3C COGA](https://www.w3.org/TR/coga-usable/) supports.
@@ -38,11 +38,11 @@ The fundamentals of interface text, for building a page or a design and for audi
 - [weak] Sentences under 25 words, 15–20 as the aim; paragraphs of at most five sentences.
 - [weak] Technical terms that are the users' own (variant, token, snapshot) are explained where uncommon, not counted against the score.
 
-**How:** run a grade formula only on prose of a paragraph or more. A formula means nothing on a button, label or table cell, where one technical noun swings the score; hold microcopy to sentence length and word choice instead. Prefer short words ("buy" over "purchase", "help" over "assist", "use" over "utilise"). Explain an uncommon technical term at first use, inline or by a glossary link. Never paraphrase away a term the audience uses; jargon is the tool's own vocabulary, which *Terminology* covers.
+**How:** run a grade formula only on prose of a paragraph or more. A formula means nothing on a button, label or table cell, where one technical noun swings the score; hold microcopy to sentence length and word choice instead. Prefer short words (`buy` over `purchase`, `help` over `assist`, `use` over `utilise`). Explain an uncommon technical term at first use, inline or by a glossary link. Never paraphrase away a term the audience uses; jargon is the tool's own vocabulary, which *Terminology* covers.
 
 **Cases:**
 - A component page's overview scores grade 14 → split the long sentences and swap the long words until it reaches 8–9; past 12 even experts pay too much effort ([NN/g](https://www.nngroup.com/articles/plain-language-experts/)).
-- A table cell "DTCG alias" scores grade 16 → ignore the score; the string is two words the audience knows.
+- A table cell `DTCG alias` scores grade 16 → ignore the score; the string is two words the audience knows.
 - A reference page on token resolution needs grade 11 to stay precise → acceptable under the ceiling; add a one-line summary at the top at grade 8.
 
 **Accessibility:** [WCAG 3.1.5 Reading Level](https://www.w3.org/WAI/WCAG22/Understanding/reading-level.html) (AAA) names lower secondary education as its level. Not a conformance target, but the only standard that names a level, and it agrees with the systems.
@@ -52,7 +52,7 @@ The fundamentals of interface text, for building a page or a design and for audi
 
 **Check:** *Script* could flag sentences over 25 words (warn over 20), paragraphs over five sentences, a long-word substitution list, and a grade over 12 on prose blocks (9–12 advisory). *Judgement:* is a flagged term the users' word or the tool's, and is the short version actually clearer?
 
-**Sources:** Primer and [Shopify](https://shopify.dev/docs/apps/design/content) say grade 7; [Atlassian](https://atlassian.design/foundations/accessibility) says ages 12–14; NN/g allows experts 10–12 and calls past 12 too much. [GOV.UK](https://guidance.publishing.service.gov.uk/writing-to-gov-uk-standards/writing-guidelines/clear-language/) gives the 25-word sentence and five-sentence paragraph. The often-quoted GOV.UK "reading age of 9" comes from a retired page; the toolkit does not use it.
+**Sources:** Primer and [Shopify](https://shopify.dev/docs/apps/design/content) say grade 7; [Atlassian](https://atlassian.design/foundations/accessibility) says ages 12–14; NN/g allows experts 10–12 and calls past 12 too much. [GOV.UK](https://guidance.publishing.service.gov.uk/writing-to-gov-uk-standards/writing-guidelines/clear-language/) gives the 25-word sentence and five-sentence paragraph. The often-quoted GOV.UK reading age of 9 comes from a retired page; the toolkit does not use it.
 
 ---
 
@@ -68,7 +68,7 @@ The fundamentals of interface text, for building a page or a design and for audi
 **Cases:**
 - Every row of a findings table starts with its snapshot date → once in the caption, change first ([data: provenance and freshness](../patterns/data.md#provenance-and-freshness); *Messages a tool writes about findings*).
 - A section opens with two paragraphs of background before saying what to do → move the instruction up, background below.
-- A list mixes "Configure the token build" with "Token naming" and "How breakpoints work" → make them parallel, or split the list.
+- A list mixes `Configure the token build` with `Token naming` and `How breakpoints work` → make them parallel, or split the list.
 
 **Accessibility:** [1.3.1 Info and Relationships](https://www.w3.org/WAI/WCAG22/Understanding/info-and-relationships.html) and [2.4.6 Headings and Labels](https://www.w3.org/WAI/WCAG22/Understanding/headings-and-labels.html) (AA) apply to the hierarchy and its headings ([WCAG 2.2](https://www.w3.org/TR/WCAG22/)). Heading markup is code-standard rule 1.
 
@@ -114,11 +114,11 @@ The fundamentals of interface text, for building a page or a design and for audi
 - [weak] The page title names the page's subject and matches the navigation item that leads to it.
 - [required] A page built from data takes its caption and lede from design-standard rule 1.
 
-**How:** front-load the distinguishing word ("Button: accessibility", not "Accessibility for the button component"). Keep the document `<title>` specific first, site name last. One `h1` per page, matching the visible title (code-standard rule 1). Don't put counts or status in a heading where they will go stale; put them in the caption or the body. Short headings, but long enough to make sense out of context, since screen-reader users list headings alone.
+**How:** front-load the distinguishing word (`Button: accessibility`, not `Accessibility for the button component`). Keep the document `<title>` specific first, site name last. One `h1` per page, matching the visible title (code-standard rule 1). Don't put counts or status in a heading where they will go stale; put them in the caption or the body. Short headings, but long enough to make sense out of context, since screen-reader users list headings alone.
 
 **Cases:**
-- Three tabs' pages all have the `<title>` "Dashboard" → "Audits · Dashboard", "Changes · Dashboard"; a tab bar of identical titles is unusable.
-- A section heading reads "Overview:" → drop the colon.
+- Three tabs' pages all have the `<title>` `Dashboard` → `Audits · Dashboard`, `Changes · Dashboard`; a tab bar of identical titles is unusable.
+- A section heading reads `Overview:` → drop the colon.
 - A page lede begins with its source → move it to the caption ([data: provenance and freshness](../patterns/data.md#provenance-and-freshness)).
 
 **Accessibility:** [2.4.2 Page Titled](https://www.w3.org/WAI/WCAG22/Understanding/page-titled.html) (A) and [2.4.6 Headings and Labels](https://www.w3.org/WAI/WCAG22/Understanding/headings-and-labels.html) (AA) apply to the title and headings ([WCAG 2.2](https://www.w3.org/TR/WCAG22/)). Heading structure in markup is code-standard rule 1.
@@ -139,21 +139,21 @@ The fundamentals of interface text, for building a page or a design and for audi
 - [strong] A page, panel or section starts with no explanatory text; a lede, description or hint is added only where people would otherwise get stuck or choose wrong. GOV.UK: "only add help text if user research shows that you need it" ([Service Manual](https://www.gov.uk/service-manual/design/writing-for-user-interfaces)); W3C: "Too much information or instruction can be just as harmful as too little" ([Understanding 3.3.2](https://www.w3.org/WAI/WCAG22/Understanding/labels-or-instructions.html)); Apple: "Check each word to be sure it needs to be there" ([HIG: Writing](https://developer.apple.com/design/human-interface-guidelines/writing)); Microsoft: "just enough information to make decisions confidently" ([Top 10 tips](https://learn.microsoft.com/en-us/style-guide/top-10-tips-style-voice)).
 - [strong] Headings and labels carry the meaning, and a short one is enough: "A word, or even a single character, may suffice" ([Understanding 2.4.6](https://www.w3.org/WAI/WCAG22/Understanding/headings-and-labels.html)); on a one-question page "the heading is enough to indicate the purpose" (Understanding 3.3.2), and GOV.UK makes the question the page heading ([question pages](https://design-system.service.gov.uk/patterns/question-pages/)); NN/g: "if users see only the first 2 words, they should still get the gist" ([F-shaped pattern](https://www.nngroup.com/articles/f-shaped-pattern-reading-web-content/)). How to word them is *Headings and page titles*.
 - [strong] Most of a description goes unread: people read "at most 28% of the words" on a visit, about 20% more likely ([NN/g](https://www.nngroup.com/articles/how-little-do-users-read/)), and "most people scan text instead of reading everything" ([Atlassian](https://atlassian.design/foundations/content/designing-messages/success-messages)). Whatever must be known goes in the heading, the label or the control, never only in the lede.
-- [weak] Text that explains how the interface works is a sign the interface needs fixing, not more words: "Fix the interface so it does not need explaining" (GOV.UK Service Manual); DWP, which builds on GOV.UK and counts once, says more text "is probably because the question is confusing" ([DWP hint text](https://design-system.dwp.gov.uk/guidance/hint-text/)).
+- [weak] Text that explains how the interface works is a sign the interface needs fixing, not more words: "Fix the interface so it does not need explaining" ([GOV.UK Service Manual](https://www.gov.uk/service-manual/design/writing-for-user-interfaces)); DWP, which builds on GOV.UK and counts once, says that if you need more text, "it's probably because the question is confusing" ([DWP hint text](https://design-system.dwp.gov.uk/guidance/hint-text/)).
 - [moderate] A description never repeats its heading or what the screen already shows: "Avoid duplicating content, such as adding a page title under the page Title bar" ([Shopify app design](https://shopify.dev/docs/apps/design/content)); GOV.UK sets one question as the heading so screen-reader users hear it once (question pages).
 - [weak] Where a lede is earned, it is one line on what the person can do on the page, not a tour of what sits below it ([Learning Equality](https://design-system.learningequality.org/pageheader): "a one-line summary of what the user can accomplish"). On a page built from data, the lede is design-standard rule 1's.
 - [moderate] Information most people need stays visible; what only some need goes behind a disclosure or a link: GOV.UK details is for "information that only some users will need" and never hides what "the majority of your users will need" ([details](https://design-system.service.gov.uk/components/details/)); PatternFly sends "non-imperative information" to a popover ([helper text](https://www.patternfly.org/components/helper-text/design-guidelines)).
-- [moderate] Helper text carries what the person must know to complete the field (a format, a limit, where to find the answer), never a definition of the field: PatternFly, "Do not use helper text to explain what a form field is"; GOV.UK, hint text "helps the majority of users answer the question" (question pages). Hint length and placement are *Labels, hints and placeholder text in forms*.
-- [strong] Filler is cut: no "please note", "simply", "just", "easy", "now", "below you will find". GOV.UK: "no need to say 'please' or 'please note'" and "You do not usually need the word 'now'" (Service Manual); Primer: "Do not say that something is 'easy', 'quick', or that the user 'just' needs to do something" ([content](https://primer.style/product/getting-started/foundations/content)); Microsoft: "Prune every excess word".
+- [moderate] Helper text carries what the person must know to complete the field (a format, a limit, where to find the answer), never a definition of the field: PatternFly, "Do not use helper text to explain what a form field is" ([PatternFly](https://www.patternfly.org/components/helper-text/design-guidelines)); GOV.UK, hint text "helps the majority of users answer the question" (question pages). Hint length and placement are *Labels, hints and placeholder text in forms*.
+- [strong] Filler is cut: no `please note`, `simply`, `just`, `easy`, `now`, `below you will find`. GOV.UK: "no need to say 'please' or 'please note'" and "You do not usually need the word 'now'" (Service Manual); Primer: "Do not say that something is 'easy', 'quick', or that the user 'just' needs to do something" ([content](https://primer.style/product/getting-started/foundations/content)); [Microsoft](https://learn.microsoft.com/en-us/style-guide/top-10-tips-style-voice): "Prune every excess word".
 
 **How:** draft the screen with headings, labels and controls only, then read it cold and add text only where you stalled. Ask of each lede or description: does it say something the heading cannot, and would anyone act differently without it? If not, delete it. When an explanation keeps growing, change the structure instead: rename the heading, split the section, reword the question. Order a description that stays the way *Scannability and hierarchy* orders any text: its point first.
 
 **Cases:**
-- A settings card titled "Notifications" carries "Manage your notification settings" → delete the description; it repeats the heading.
-- A dashboard panel opens "This panel shows the findings from the latest audit, grouped by area" → delete it; the heading "Findings by area" and the caption (design-standard rule 1) already say it.
-- A form opens "Please fill in all the fields below and click Submit" → delete it; the labels and the button carry the task.
+- A settings card titled `Notifications` carries `Manage your notification settings` → delete the description; it repeats the heading.
+- A dashboard panel opens `This panel shows the findings from the latest audit, grouped by area` → delete it; the heading `Findings by area` and the caption (design-standard rule 1) already say it.
+- A form opens `Please fill in all the fields below and click Submit` → delete it; the labels and the button carry the task.
 - A permissions panel needs a paragraph explaining that inherited roles override local ones → the structure is the problem; show the inherited role beside each person and drop the paragraph.
-- A one-field page has the heading "Your details" and the label "Email address" → make the label the heading ("What is your email address?") and drop the duplicate.
+- A one-field page has the heading `Your details` and the label `Email address` → make the label the heading (`What is your email address?`) and drop the duplicate.
 
 **Accessibility:** [2.4.6 Headings and Labels](https://www.w3.org/WAI/WCAG22/Understanding/headings-and-labels.html) (AA) and [3.3.2 Labels or Instructions](https://www.w3.org/WAI/WCAG22/Understanding/labels-or-instructions.html) (A) apply ([WCAG 2.2](https://www.w3.org/TR/WCAG22/)), and 3.3.2's intent is "not to clutter the page with unnecessary information" ([Understanding 3.3.2](https://www.w3.org/WAI/WCAG22/Understanding/labels-or-instructions.html)). A description tied to a control or a dialog is read out in full each time focus arrives, which is why GOV.UK keeps hints to one short sentence ([text input](https://design-system.service.gov.uk/components/text-input/)).
 
@@ -161,9 +161,9 @@ The fundamentals of interface text, for building a page or a design and for audi
 - [required] Headings follow code-standard rule 1, so the outline carries the meaning without the descriptions; a description beside a control follows code-standard rule 15.
 - [strong] A dialog's `aria-describedby` points at one short sentence or is left off; the WAI-ARIA Authoring Practices make it optional and advise omitting it when the content holds "lists, tables, or multiple paragraphs" ([APG dialog](https://www.w3.org/WAI/ARIA/apg/patterns/dialog-modal/)). Markup: [HTML semantics: disclosure, dialogs and popovers](../../code/html-semantics.md#disclosure-dialogs-and-popovers).
 
-**Check:** *Script* could flag a description whose words are mostly its heading's, ledes opening "This page", "This section", "Below", "Here you can", filler words ("please note", "simply", "just", "easy"), and descriptions over two sentences under a section heading. *Judgement:* hide every lede and description: can the screen still be used? If so, each one has to earn its way back.
+**Check:** *Script* could flag a description whose words are mostly its heading's, ledes opening `This page`, `This section`, `Below`, `Here you can`, filler words (`please note`, `simply`, `just`, `easy`), and descriptions over two sentences under a section heading. *Judgement:* hide every lede and description: can the screen still be used? If so, each one has to earn its way back.
 
-**Sources:** GOV.UK, W3C, Apple, Microsoft, Primer, Atlassian and NN/g agree on restraint; none of them sets a word count for a section description, so the toolkit gives none beyond "one line" (Learning Equality, one system). PatternFly puts optional context in a popover where GOV.UK uses inline details; both keep what most people need visible, which is the item the toolkit takes. Oracle's guidance that heavy need for help means the interface is too complex was found only through search and not opened, so it is not counted.
+**Sources:** GOV.UK, W3C, Apple, Microsoft, Primer, Atlassian and NN/g agree on restraint; none of them sets a word count for a section description, so the toolkit gives none beyond a "one-line summary" (Learning Equality, one system). PatternFly puts optional context in a popover where GOV.UK uses inline details; both keep what most people need visible, which is the item the toolkit takes. Oracle's guidance that heavy need for help means the interface is too complex was found only through search and not opened, so it is not counted.
 - https://www.gov.uk/service-manual/design/writing-for-user-interfaces
 - https://www.w3.org/WAI/WCAG22/Understanding/labels-or-instructions.html
 - https://www.w3.org/WAI/WCAG22/Understanding/headings-and-labels.html
@@ -187,16 +187,16 @@ The fundamentals of interface text, for building a page or a design and for audi
 ## Button and link labels
 
 **What good looks like**
-- [strong] A button is a verb that says what happens, often with its object: "Save preferences", "Export tokens" (Apple, Primer).
-- [strong] A link says where it goes; never "click here" or "here" alone (Primer).
+- [strong] A button is a verb that says what happens, often with its object: `Save preferences`, `Export tokens` (Apple, Primer).
+- [strong] A link says where it goes; never "click here" or "here" alone ([Primer](https://primer.style/product/getting-started/foundations/content)).
 - [strong] Sentence case, no terminal punctuation, no padding ("Apply", not "Apply now"; [GOV.UK](https://www.gov.uk/service-manual/design/writing-for-user-interfaces)).
 
-**How:** name the outcome, not the mechanism ("Delete file", not "Confirm"). An adjective and noun is acceptable for a create action ("New issue"). Two buttons side by side differ in their first word. A link's text makes sense out of context: link the noun phrase that names the destination. "Read more" alone fails; "Read more about tokens" passes, or link "tokens". "Continue" moves through a flow, not "Next" ([GOV.UK question pages](https://design-system.service.gov.uk/patterns/question-pages/)). On a small screen keep the verb and drop the object before truncating.
+**How:** name the outcome, not the mechanism (`Delete file`, not `Confirm`). An adjective and noun is acceptable for a create action (`New issue`). Two buttons side by side differ in their first word. A link's text makes sense out of context: link the noun phrase that names the destination. `Read more` alone fails; `Read more about tokens` passes, or link `tokens`. `Continue` moves through a flow, not `Next` ([GOV.UK question pages](https://design-system.service.gov.uk/patterns/question-pages/)). On a small screen keep the verb and drop the object before truncating.
 
 **Cases:**
-- A card list repeats "Learn more" twenty times → link each card's title; twenty identical link names are noise in a links list.
-- A form ends with "Submit" → name the outcome: "Send request", "Create account".
-- An icon-only download button → give it a name ("Download CSV"); implementation is code-standard rule 18.
+- A card list repeats `Learn more` twenty times → link each card's title; twenty identical link names are noise in a links list.
+- A form ends with `Submit` → name the outcome: `Send request`, `Create account`.
+- An icon-only download button → give it a name (`Download CSV`); implementation is code-standard rule 18.
 
 **Accessibility:** [2.4.4 Link Purpose (In Context)](https://www.w3.org/WAI/WCAG22/Understanding/link-purpose-in-context.html) (A), [2.5.3 Label in Name](https://www.w3.org/WAI/WCAG22/Understanding/label-in-name.html) (A) and [4.1.2 Name, Role, Value](https://www.w3.org/WAI/WCAG22/Understanding/name-role-value.html) (A) apply to every label ([WCAG 2.2](https://www.w3.org/TR/WCAG22/)). Icon-only names are code-standard rule 18; a count beside a label is a description, code-standard rule 15.
 
@@ -204,7 +204,7 @@ The fundamentals of interface text, for building a page or a design and for audi
 - [required] An action is a `button`, a destination an `a href`; the visible text is the accessible name ([HTML semantics: links and buttons](../../code/html-semantics.md#links-and-buttons)).
 - [required] An icon-only control is named per code-standard rule 18; a count beside a label is a description per code-standard rule 15.
 
-**Check:** *Script* could flag link text in a banned list ("click here", "here", "read more", "learn more", "more"), identical link text pointing to different URLs, buttons ending in punctuation, and button labels not starting with a verb or matching adjective-noun. *Judgement:* does the label name what actually happens?
+**Check:** *Script* could flag link text in a banned list (`click here`, `here`, `read more`, `learn more`, `more`), identical link text pointing to different URLs, buttons ending in punctuation, and button labels not starting with a verb or matching adjective-noun. *Judgement:* does the label name what actually happens?
 
 **Sources:** Apple, Primer, GOV.UK and [Fluent](https://fluent2.microsoft.design/content-design) agree.
 
@@ -217,11 +217,11 @@ The fundamentals of interface text, for building a page or a design and for audi
 - [moderate] Sits next to the problem, names the field, blames nobody, apologises for nothing.
 - [weak] The person's input is kept, so fixing one field never means retyping the form.
 
-**How:** lead with the fix when it is known: "Enter a date after 1 January 2026", not "Invalid date". Avoid GOV.UK's banned words: "forbidden", "illegal", "you forgot", "please", "sorry", "valid", "invalid", "oops". Write subjectless where you can ("Wrong password", not "You have entered the wrong password"). If the cause is unknown, don't invent one; say what failed and what to try. No stack traces or codes in the sentence; put a reference code after it if support needs one. This section owns error wording; the summary on a form with several errors is [forms: error messages and the error summary](../patterns/forms.md#error-messages-and-the-error-summary), and when to show an error is [interaction: validation timing](interaction.md#error-prevention-and-validation-timing).
+**How:** lead with the fix when it is known: `Enter a date after 1 January 2026`, not `Invalid date`. Avoid GOV.UK's banned words: "forbidden", "illegal", "you forgot", "please", "sorry", "valid", "invalid", "oops" ([GOV.UK error message](https://design-system.service.gov.uk/components/error-message/)). Write subjectless where you can (`Wrong password`, not `You have entered the wrong password`). If the cause is unknown, don't invent one; say what failed and what to try. No stack traces or codes in the sentence; put a reference code after it if support needs one. This section owns error wording; the summary on a form with several errors is [forms: error messages and the error summary](../patterns/forms.md#error-messages-and-the-error-summary), and when to show an error is [interaction: validation timing](interaction.md#error-prevention-and-validation-timing).
 
 **Cases:**
-- A required email field shows "Field required" → "Enter an email address" ([Primer](https://primer.style/product/getting-started/foundations/content)).
-- A server error returns "Error 500: Internal Server Error" → "Couldn't save your changes. Try again in a few minutes." with the code after, for support.
+- A required email field shows `Field required` → `Enter an email address` ([Primer](https://primer.style/product/getting-started/foundations/content)).
+- A server error returns `Error 500: Internal Server Error` → `Couldn't save your changes. Try again in a few minutes.` with the code after, for support.
 - A form clears every field after one fails → keep all input; only the failing field is marked.
 
 **Accessibility:** [3.3.1 Error Identification](https://www.w3.org/WAI/WCAG22/Understanding/error-identification.html) (A), [3.3.3 Error Suggestion](https://www.w3.org/WAI/WCAG22/Understanding/error-suggestion.html) (AA) and [1.4.1 Use of Color](https://www.w3.org/WAI/WCAG22/Understanding/use-of-color.html) (A) apply to every error message. The error text is tied to its field as a description (code-standard rule 15); a message that appears in a live swap keeps focus (code-standard rule 14).
@@ -245,7 +245,7 @@ The fundamentals of interface text, for building a page or a design and for audi
 **How:** write them with the rest of this file's mechanics (positive titles, past tense with the object, no exclamation marks, nothing crucial in a message that disappears, [Apple](https://developer.apple.com/design/human-interface-guidelines/writing)); take the kind and structure from feedback.
 
 **Cases:**
-- A filtered table shows "No data" → "No findings match these filters" with "Clear filters"; the reader needs to know the filters caused it.
+- A filtered table shows `No data` → `No findings match these filters` with `Clear filters`; the reader needs to know the filters caused it.
 
 **Accessibility:** 4.1.3 Status Messages; see the feedback sections.
 
@@ -264,7 +264,7 @@ The fundamentals of interface text, for building a page or a design and for audi
 - [moderate] Undo first; confirm only the rare, serious or irreversible ([interaction: undo or confirmation](interaction.md#undo-or-confirmation)).
 - [weak] Destructive words name the object, the consequence and the count; buttons name the outcome, never Yes/No/OK.
 
-**How:** the confirmation dialog's title, body, buttons and focus are [confirmation dialogs](../components/modal-dialog.md#confirmation-dialogs); a destructive button's label and style are [actions: destructive actions](../patterns/actions.md#destructive-actions). This file's part is the words: "This can't be undone" only when true, and the same verb in the trigger, the dialog and the result.
+**How:** the confirmation dialog's title, body, buttons and focus are [confirmation dialogs](../components/modal-dialog.md#confirmation-dialogs); a destructive button's label and style are [actions: destructive actions](../patterns/actions.md#destructive-actions). This file's part is the words: `This can't be undone` only when true, and the same verb in the trigger, the dialog and the result.
 
 **Cases:**
 - A page says "Delete" on the trigger and "Remove" in the dialog for one action → one verb throughout (*Terminology*).
@@ -287,10 +287,10 @@ The fundamentals of interface text, for building a page or a design and for audi
 - [weak] Hint text, between label and field, explains the format or where to find the answer.
 - [contested] Required and optional are marked as the layout needs.
 
-**How:** labels are short noun phrases or questions in sentence case, no colon. Hints carry format and examples ("For example, 27 3 2026"); long explanations go in body text above the field, not the hint ([GOV.UK question pages](https://design-system.service.gov.uk/patterns/question-pages/)). Avoid placeholders: they vanish on typing, are often low contrast, and read as pre-filled values. Which fields to mark required or optional is [forms: required and optional fields](../patterns/forms.md#required-and-optional-fields); the words are "(optional)" after the label.
+**How:** labels are short noun phrases or questions in sentence case, no colon. Hints carry format and examples (`For example, 27 3 2026`); long explanations go in body text above the field, not the hint ([GOV.UK question pages](https://design-system.service.gov.uk/patterns/question-pages/)). Avoid placeholders: they vanish on typing, are often low contrast, and read as pre-filled values. Which fields to mark required or optional is [forms: required and optional fields](../patterns/forms.md#required-and-optional-fields); the words are `(optional)` after the label.
 
 **Cases:**
-- A login form with placeholder-only "Email" and "Password" → visible labels above; placeholders removed.
+- A login form with placeholder-only `Email` and `Password` → visible labels above; placeholders removed.
 - A date field with no format hint, rejecting "27/3/26" → add a hint with an example, and accept common formats.
 
 **Accessibility:** [3.3.2 Labels or Instructions](https://www.w3.org/WAI/WCAG22/Understanding/labels-or-instructions.html) (A), [1.3.1](https://www.w3.org/WAI/WCAG22/Understanding/info-and-relationships.html) and [2.5.3 Label in Name](https://www.w3.org/WAI/WCAG22/Understanding/label-in-name.html) apply to every field's label ([WCAG 2.2](https://www.w3.org/TR/WCAG22/)). A hint follows code-standard rule 15. Hint and placeholder text meet the contrast floor (figma-standard rule 32 in the library) and the 12px minimum (figma-standard rule 26).
@@ -311,11 +311,11 @@ The fundamentals of interface text, for building a page or a design and for audi
 - [required] Counts and the "all" option follow design-standard rules 11 and 12.
 - [weak] Filter labels are concrete, in the users' words ([NN/g](https://www.nngroup.com/articles/filter-categories-values/)).
 
-**How:** how counts are computed and which control a facet gets are [filtering: counts](../patterns/filtering.md#counts) and [filtering: facet controls](../patterns/filtering.md#facet-controls); this section owns the words. Plural noun in the default: "All components", "All values". A row of segmented buttons is design-standard rule 12's exception. Avoid vague dimension names ("Item type", "Category"); name the thing.
+**How:** how counts are computed and which control a facet gets are [filtering: counts](../patterns/filtering.md#counts) and [filtering: facet controls](../patterns/filtering.md#facet-controls); this section owns the words. Plural noun in the default: `All components`, `All values`. A row of segmented buttons is design-standard rule 12's exception. Avoid vague dimension names (`Item type`, `Category`); name the thing.
 
 **Cases:**
-- Two menus side by side both open on "All (513)" → "All areas (513)" and "All components (513)" (design-standard rule 12).
-- A filter labelled "Type" with values "Type A, Type B" → name the dimension and values in the users' terms.
+- Two menus side by side both open on `All (513)` → `All areas (513)` and `All components (513)` (design-standard rule 12).
+- A filter labelled `Type` with values `Type A, Type B` → name the dimension and values in the users' terms.
 
 **Accessibility:** [1.3.1](https://www.w3.org/WAI/WCAG22/Understanding/info-and-relationships.html) and [4.1.2](https://www.w3.org/WAI/WCAG22/Understanding/name-role-value.html) apply to the option's name and count, met by code-standard rule 15. A result-count change after filtering is a status message ([4.1.3](https://www.w3.org/WAI/WCAG22/Understanding/status-messages.html)).
 
@@ -335,11 +335,11 @@ The fundamentals of interface text, for building a page or a design and for audi
 A finding's sentence, and where the rule's identifier goes, are design-standard rule 10's.
 - [weak] Provenance is one line for the page, never a prefix on every row ([data: provenance and freshness](../patterns/data.md#provenance-and-freshness)).
 
-**How:** template is change, consequence, then audience and timing. Write the consequence for each change type once, by hand, in a table the generator reads; keep the rule id in data, exposed as a filter or link. A verdict ("breaking", "error") is no substitute for a consequence. Assemble the sentence whole per type; never concatenate fragments, which cannot be translated or respelt by dialect.
+**How:** template is change, consequence, then audience and timing. Write the consequence for each change type once, by hand, in a table the generator reads; keep the rule id in data, exposed as a filter or link. A verdict (`breaking`, `error`) is no substitute for a consequence. Assemble the sentence whole per type; never concatenate fragments, which cannot be translated or respelt by dialect.
 
 **Cases:**
-- "Snapshot of 2026-10-09 (component-removed): breaking for Figma files and code." → "Removed from the library: placed instances keep rendering and never update again." then who and when (the worked example behind design-standard rule 10).
-- A lint row reads "R-14 fail" → "Focus lands on the page body after a filter changes, so keyboard users lose their place (code-standard 14)".
+- `Snapshot of 2026-10-09 (component-removed): breaking for Figma files and code.` → `Removed from the library: placed instances keep rendering and never update again.` then who and when (the worked example behind design-standard rule 10).
+- A lint row reads `R-14 fail` → `Focus lands on the page body after a filter changes, so keyboard users lose their place (code-standard 14)`.
 - A new change type ships with no consequence string → the generator refuses it; a bare category is the failure design-standard rule 10 names.
 
 **Accessibility:** no criterion; the sentence must make sense read alone in a table row, which serves screen-reader users navigating by cell.
@@ -363,7 +363,7 @@ A finding's sentence, and where the rule's identifier goes, are design-standard 
 **How:** capitalise the first word and proper nouns only; the glossary supplies the proper nouns. Bullets: a lead-in line, no semicolons at the ends, no full stop after the last when items are fragments (GOV.UK). The serial comma follows the dialect: on in en-US, only where it removes ambiguity in en-GB. Visual uppercase is a style (`text-transform`), never typed capitals, so screen readers don't spell it out.
 
 **Cases:**
-- A nav reads "Design Tokens", "Component Library" → "Design tokens", "Component library".
+- A nav reads `Design Tokens`, `Component Library` → `Design tokens`, `Component library`.
 - An en-GB project's generated copy uses serial commas throughout → follow the dialect; don't lint en-GB for it.
 - An overline is typed "STATUS" → type "Status", uppercase in CSS.
 
@@ -386,7 +386,7 @@ A finding's sentence, and where the rule's identifier goes, are design-standard 
 **How:** in running copy, follow the data patterns; what is this file's alone is that a unit is spelt out at first mention where readers may not know it, and a cached or exported page prefers the absolute date.
 
 **Cases:**
-- An en-US project's caption reads "Updated 9 October 2026" → the formatter keyed by `language` gives "Updated Oct 9, 2026".
+- An en-US project's caption reads `Updated 9 October 2026` → the formatter keyed by `language` gives `Updated Oct 9, 2026`.
 
 **Accessibility:** units spelt out at first mention help 3.1.3 Unusual Words (AAA); the rest is in the data patterns.
 
@@ -406,14 +406,14 @@ A finding's sentence, and where the rule's identifier goes, are design-standard 
 - [strong] No idioms, no directional words, no strings built from fragments.
 - [strong] Dates, numbers and currencies formatted in code.
 
-**How:** write "Access is denied", not "Access denied", where a verb clarifies. Avoid "above", "below", "left", "right" in instructions: they break on reflow, mirror in right-to-left and mean nothing to a screen reader ([Fluent](https://fluent2.microsoft.design/content-design)); name the thing instead. Never concatenate a sentence ("You have " + n + " items"); use whole messages with placeholders and plural rules. Leave room for labels to grow; test with labels lengthened by W3C's short-string factors ([i18n: text expansion](../../code/i18n.md#text-expansion-and-no-fixed-widths-on-text)). Currency as a three-letter code where amounts cross borders ([Mailchimp](https://styleguide.mailchimp.com/writing-for-translation/)).
+**How:** write `Access is denied`, not `Access denied`, where a verb clarifies. Avoid `above`, `below`, `left`, `right` in instructions: they break on reflow, mirror in right-to-left and mean nothing to a screen reader ([Fluent](https://fluent2.microsoft.design/content-design)); name the thing instead. Never concatenate a sentence (`"You have " + n + " items"`); use whole messages with placeholders and plural rules. Leave room for labels to grow; test with labels lengthened by W3C's short-string factors ([i18n: text expansion](../../code/i18n.md#text-expansion-and-no-fixed-widths-on-text)). Currency as a three-letter code where amounts cross borders ([Mailchimp](https://styleguide.mailchimp.com/writing-for-translation/)).
 
 **Cases:**
-- Help text says "use the button on the right" → "use Export"; on a phone the button is below.
-- A count reads "1 findings" → plural rules per message, not string concatenation.
-- A label "Kick off the build" → "Start the build"; idioms don't translate.
+- Help text says `use the button on the right` → `use Export`; on a phone the button is below.
+- A count reads `1 findings` → plural rules per message, not string concatenation.
+- A label `Kick off the build` → `Start the build`; idioms don't translate.
 
-**Accessibility:** [1.3.3 Sensory Characteristics](https://www.w3.org/WAI/WCAG22/Understanding/sensory-characteristics.html) (A) applies to every instruction ([WCAG 2.2](https://www.w3.org/TR/WCAG22/)); "click the button on the right" fails it. Under [3.1.1 Language of Page](https://www.w3.org/WAI/WCAG22/Understanding/language-of-page.html) (A) and [3.1.2 Language of Parts](https://www.w3.org/WAI/WCAG22/Understanding/language-of-parts.html) (AA), the declared language matches the project's dialect (`lang="en-GB"` or `lang="en-US"`).
+**Accessibility:** [1.3.3 Sensory Characteristics](https://www.w3.org/WAI/WCAG22/Understanding/sensory-characteristics.html) (A) applies to every instruction ([WCAG 2.2](https://www.w3.org/TR/WCAG22/)); `click the button on the right` fails it. Under [3.1.1 Language of Page](https://www.w3.org/WAI/WCAG22/Understanding/language-of-page.html) (A) and [3.1.2 Language of Parts](https://www.w3.org/WAI/WCAG22/Understanding/language-of-parts.html) (AA), the declared language matches the project's dialect (`lang="en-GB"` or `lang="en-US"`).
 
 **Build:**
 - [required] `lang` on `html` matches the project's `language` ([3.1.1](https://www.w3.org/WAI/WCAG22/Understanding/language-of-page.html)), and a passage in another language carries its own ([3.1.2](https://www.w3.org/WAI/WCAG22/Understanding/language-of-parts.html); [i18n: language and direction](../../code/i18n.md#language-and-direction)).
@@ -429,14 +429,14 @@ A finding's sentence, and where the rule's identifier goes, are design-standard 
 
 **What good looks like**
 - [strong] Gender-neutral terms; singular "they" where you can't write around a pronoun.
-- [strong] People-first disability language, no pity words ("suffering from").
-- [strong] Neutral terms over racial or militaristic ones: "primary/replica" over "master/slave", "allowlist/blocklist" ([Microsoft](https://learn.microsoft.com/en-us/style-guide/bias-free-communication)).
+- [strong] People-first disability language, no pity words (`suffering from`).
+- [strong] Neutral terms over racial or militaristic ones ([Microsoft](https://learn.microsoft.com/en-us/style-guide/bias-free-communication)): "primary/replica" over "master/slave" ([Microsoft](https://learn.microsoft.com/en-us/style-guide/a-z-word-list-term-collections/m/master-slave)), "allow list" and "block list" ([Microsoft](https://learn.microsoft.com/en-us/style-guide/a-z-word-list-term-collections/w/whitelist), [Microsoft](https://learn.microsoft.com/en-us/style-guide/a-z-word-list-term-collections/b/blacklist)).
 
 **How:** run a substitution list over authored and generated text, with an allow-list for quoted identifiers (a branch called `master` in quoted output, a "primary" colour that replaces nothing). Review examples, names and imagery in documentation by hand. Plain language is itself inclusive ([Atlassian](https://atlassian.design/foundations/content/inclusive-writing)).
 
 **Cases:**
 - Docs examples all use male names → vary them.
-- Copy says "the user, he can…" → "people can…" or "they".
+- Copy says `the user, he can…` → `people can…` or `they`.
 - A CLI's output in a code sample says `master` → leave the quoted output; describe it neutrally in prose.
 
 **Accessibility:** no criterion; serves design-standard's principle *for everyone, in any context*.
@@ -457,11 +457,11 @@ A finding's sentence, and where the rule's identifier goes, are design-standard 
 - [weak] No full stops inside acronyms; no "e.g." or "i.e." (screen readers can read "eg" as "egg"; [GOV.UK](https://guidance.publishing.service.gov.uk/writing-to-gov-uk-standards/style-guides/a-to-z-style-guide/)).
 - [weak] The tool's own abbreviations always expanded.
 
-**How:** keep an acronym allow-list in the glossary. Expand "Design Tokens Community Group (DTCG)" only for audiences that don't know it; always expand an internal one. Don't rely on people remembering across pages ([GOV.UK Service Manual](https://www.gov.uk/service-manual/design/writing-for-user-interfaces)). `abbr` with a title is advisory; the expansion belongs in the text. "For example" and "that is" replace "e.g." and "i.e.".
+**How:** keep an acronym allow-list in the glossary. Expand `Design Tokens Community Group (DTCG)` only for audiences that don't know it; always expand an internal one. Don't rely on people remembering across pages ([GOV.UK Service Manual](https://www.gov.uk/service-manual/design/writing-for-user-interfaces)). `abbr` with a title is advisory; the expansion belongs in the text. `For example` and `that is` replace `e.g.` and `i.e.`.
 
 **Cases:**
-- A dashboard column header "CV" means "component validator" → spell it out, or show the full term on hover and in a legend.
-- A docs page uses "e.g." throughout → "for example".
+- A dashboard column header `CV` means `component validator` → spell it out, or show the full term on hover and in a legend.
+- A docs page uses `e.g.` throughout → `for example`.
 - Every mention of "CSS" is expanded → stop; it's the users' word.
 
 **Accessibility:** for [3.1.4 Abbreviations](https://www.w3.org/WAI/WCAG22/Understanding/abbreviations.html) (AAA), first-use expansion is a sufficient technique.
@@ -480,13 +480,13 @@ A finding's sentence, and where the rule's identifier goes, are design-standard 
 **What good looks like**
 - [required] Chosen by the image's job ([W3C decision tree](https://www.w3.org/WAI/tutorials/images/decision-tree/)): empty for decoration or when nearby text says the same; the action or destination for an image that is a link or button's only content; a brief meaning for an informative image.
 - [moderate] A chart's information is on the page, in a table or text, not in alt.
-- [moderate] Concise and consistent ([Atlassian](https://atlassian.design/foundations/content/inclusive-writing)); never "image of", never a file name.
+- [moderate] Concise and consistent ([Atlassian](https://atlassian.design/foundations/content/inclusive-writing)); never `image of`, never a file name.
 
 **How:** decide informative or decorative where the image is placed; only the author knows why it is there. A component preview under a heading naming the component and variant is decorative relative to that text: `alt=""`. A preview that is the only place a state is shown needs alt naming the state. A logo in a link describes the destination ("Home"). In a design, annotate each image as informative or decorative with its text.
 
 **Cases:**
-- A gallery of button previews, each captioned "Button, primary, hover" → `alt=""`; the caption already says it.
-- A screenshot showing the only example of an error state → "Error state: red border and the message 'Enter an email address' above the field".
+- A gallery of button previews, each captioned `Button, primary, hover` → `alt=""`; the caption already says it.
+- A screenshot showing the only example of an error state → `Error state: red border and the message 'Enter an email address' above the field`.
 - A bar chart of findings per area → a data table beside it, and short alt naming what it shows.
 
 **Accessibility:** [1.1.1 Non-text Content](https://www.w3.org/WAI/WCAG22/Understanding/non-text-content.html) (A) applies to every image. Implementation (empty alt for decoration, names for icon-only controls) is code-standard rule 18.
@@ -495,7 +495,7 @@ A finding's sentence, and where the rule's identifier goes, are design-standard 
 - [required] Decorative images and icon-only controls follow code-standard rule 18; an informative image's alt names its meaning.
 - [weak] Markup: [HTML semantics: images and alt](../../code/html-semantics.md#images-and-alt); a chart's data table is [charts in markup](../../code/html-semantics.md#charts-in-markup).
 
-**Check:** *Script* could check every `img` has an `alt` attribute, alt doesn't start with "image of" or "picture of", isn't a file name, and doesn't repeat adjacent caption text. *Judgement:* is it decorative, and does the description carry the meaning?
+**Check:** *Script* could check every `img` has an `alt` attribute, alt doesn't start with `image of` or `picture of`, isn't a file name, and doesn't repeat adjacent caption text. *Judgement:* is it decorative, and does the description carry the meaning?
 
 **Sources:** W3C and Atlassian agree; the preview rule is commentary.
 
@@ -505,13 +505,13 @@ A finding's sentence, and where the rule's identifier goes, are design-standard 
 
 **What good looks like**
 - [weak] Model-drafted text is marked where it appears, with a consistent label that leads to an explanation on request ([Carbon for AI](https://carbondesignsystem.com/guidelines/carbon-for-ai/)).
-- [weak] The label carries review state: "Drafted by AI, not yet reviewed" or "Drafted by AI, reviewed by <name>".
+- [weak] The label carries review state: `Drafted by AI, not yet reviewed` or `Drafted by AI, reviewed by <name>`.
 - [weak] Template-generated text carries no label; over-labelling devalues it.
 
-**How:** record each string's source (template, model, person) and review state in data; render the label from that, never by hand. A review clears the "not yet reviewed" state through a recorded action. A model's judgement shown as a figure (a score, a severity) says so beside the figure.
+**How:** record each string's source (template, model, person) and review state in data; render the label from that, never by hand. A review clears the `not yet reviewed` state through a recorded action. A model's judgement shown as a figure (a score, a severity) says so beside the figure.
 
 **Cases:**
-- Component descriptions written by a model and published unreviewed → label each "Drafted by AI, not yet reviewed" until reviewed.
+- Component descriptions written by a model and published unreviewed → label each `Drafted by AI, not yet reviewed` until reviewed.
 - A findings table built by a deterministic script → no label; it is not AI-generated.
 - A label that never changes state after review → it has become wallpaper; wire it to the review record.
 

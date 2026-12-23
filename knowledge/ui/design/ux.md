@@ -7,7 +7,7 @@ This file holds the UX area's fundamentals for building and auditing a design or
 ## User needs and tasks first
 
 **What good looks like**
-- [moderate] Every screen type has one need written in the user's words: "I need to… so that…".
+- [moderate] Every screen type has one need written in the user's words: `I need to… so that…`.
 - [moderate] Every card, tab, column and action can point at that need; what cannot is removed.
 - [moderate] The screen's title names its subject, and the first thing on it answers the need.
 - [weak] Different audiences with different needs get different first screens.
@@ -17,7 +17,7 @@ This file holds the UX area's fundamentals for building and auditing a design or
 **Cases**
 - An overview page tries to serve a designer (what to fix next), an engineer (does the code match) and a lead (is it improving) equally → pick the need the page exists for, lead with it, and link out to the others; a page that answers three needs equally answers none well.
 - A dashboard card shows a figure nobody acts on → ask what decision it informs; if none, remove it (*serve a real need*).
-- A request arrives for "a settings page" → first list what people would change and why; most view options belong on the view they affect (*Defaults*), and the page may not be needed.
+- A request arrives for `a settings page` → first list what people would change and why; most view options belong on the view they affect (*Defaults*), and the page may not be needed.
 - An audit that builds a page from a design with no stated purpose → report it as a finding: the page's purpose cannot be checked, so nothing on it can be judged.
 
 **Accessibility.** WCAG 2.2 [2.4.2 Page Titled](https://www.w3.org/WAI/WCAG22/Understanding/page-titled.html) (A): the need line supplies the title. [2.4.6 Headings and Labels](https://www.w3.org/WAI/WCAG22/Understanding/headings-and-labels.html) (AA) applies to every heading. One `h1` and an ordered outline are code-standard rule 1.
@@ -103,7 +103,7 @@ This file holds the UX area's fundamentals for building and auditing a design or
 **Cases**
 - Switching file tabs moves the page because one file type shows an action column → neither screen was wrong alone, the inconsistency lived in the journey ([interaction: layout stability](interaction.md#layout-stability)).
 - Two pages each build their own filter row for the same kind of list → one filter bar, laid out the same everywhere (design-standard rule 3).
-- The same action is "Run audit" on one page and "Check" on another → one label from the kept list of terms (the content file).
+- The same action is `Run audit` on one page and `Check` on another → one label from the kept list of terms (the content file).
 - A screen genuinely needs a different layout (a canvas, not a list) → allowed; write the reason beside it so the next review does not "fix" it.
 
 **Accessibility.** [3.2.3 Consistent Navigation](https://www.w3.org/WAI/WCAG22/Understanding/consistent-navigation.html) (AA) applies to repeated navigation. [3.2.4 Consistent Identification](https://www.w3.org/WAI/WCAG22/Understanding/consistent-identification.html) (AA) applies to components. [3.2.6 Consistent Help](https://www.w3.org/WAI/WCAG22/Understanding/consistent-help.html) (A) applies to help (*Help and documentation*). How a component is named in code is code-standard rule 18.
@@ -156,12 +156,12 @@ This file holds the UX area's fundamentals for building and auditing a design or
 - [weak] Clear and reset return exactly to the default.
 - [weak] Options that change one view live on that view.
 
-**How.** Choose each default from what most users need ([NN/g The Power of Defaults](https://www.nngroup.com/articles/the-power-of-defaults/): "pre-populate fields with the most common value"; people rarely change them, so the default is the design). For a filter bar, "All <things>" first, the most useful tab first, the commonest sort. Clearing filters returns to that state ([Carbon filtering](https://carbondesignsystem.com/building-blocks/core/patterns/filtering/)). Put view options where they act: [Apple Settings](https://developer.apple.com/design/human-interface-guidelines/settings) puts showing, reordering and filtering "in the screens they affect" and asks to "Minimize the number of settings". Some choices must be made consciously and get no default: Apple's line is "Never prepopulate a password field"; the same holds for a destructive choice or a consent.
+**How.** Choose each default from what most users need ([NN/g The Power of Defaults](https://www.nngroup.com/articles/the-power-of-defaults/): "pre-populate fields with the most common value"; people rarely change them, so the default is the design). For a filter bar, "All <things>" first, the most useful tab first, the commonest sort. Clearing filters returns to that state ([Carbon filtering](https://carbondesignsystem.com/building-blocks/core/patterns/filtering/)). Put view options where they act: [Apple Settings](https://developer.apple.com/design/human-interface-guidelines/settings) puts showing, reordering and filtering "in the screens they affect" and asks to "Minimize the number of settings". Some choices must be made consciously and get no default: Apple's line is "Never prepopulate a password field" ([Apple Entering data](https://developer.apple.com/design/human-interface-guidelines/entering-data)); the same holds for a destructive choice or a consent.
 
 **Cases**
 - A severity filter defaults to "Low" because it sorts first → default to all severities, or to the one most readers open with.
 - A list's sort defaults to name when readers come to find what changed → default to most recent.
-- "Clear filters" leaves the tab on the last file chosen → decide whether the tab is part of the default; clear restores the declared default state, nothing else.
+- `Clear filters` leaves the tab on the last file chosen → decide whether the tab is part of the default; clear restores the declared default state, nothing else.
 - A consent checkbox arrives ticked → untick it; a default must never steer people against their interest (*honest*).
 - A display density toggle sits in a global settings page → move it onto the table it changes.
 
@@ -212,15 +212,15 @@ This file holds the UX area's fundamentals for building and auditing a design or
 - [weak] The first run gives a welcome and one clear next action.
 - [moderate] Anything skipped or dismissed does not return, and stays findable.
 - [strong] **A single tip by default; a sequence only for a task of several steps.** Atlassian: "Ideally, spotlights should only have a single step", with multiple steps for "tasks that require multiple steps to complete" ([Atlassian onboarding](https://atlassian.design/components/onboarding/usage)); Fluent: sequenced teaching bubbles "to walk people through complex, multistep interactions only" ([Fluent TeachingBubble best practices](https://cdn.jsdelivr.net/npm/@fluentui/react-examples@8.34.4/src/react/TeachingBubble/docs/TeachingBubbleBestPractices.md)); Primer shows one teaching bubble at a time ([Primer feature onboarding](https://primer.style/product/ui-patterns/feature-onboarding/)); Apple prefers context-specific tips ([Apple Onboarding](https://developer.apple.com/design/human-interface-guidelines/onboarding)).
-- [moderate] **A sequence stays at about three steps, with its progress shown.** Fluent: "A maximum of no more than 3 sequenced teaching bubbles", each with "x of y" progress; Atlassian: "Aim for 3-4 steps maximum".
+- [moderate] **A sequence stays at about three steps, with its progress shown.** Fluent: "A maximum of no more than 3 sequenced teaching bubbles", each with "x of y" progress ([Fluent TeachingBubble best practices](https://cdn.jsdelivr.net/npm/@fluentui/react-examples@8.34.4/src/react/TeachingBubble/docs/TeachingBubbleBestPractices.md)); Atlassian: "Aim for 3-4 steps maximum" ([Atlassian onboarding](https://atlassian.design/components/onboarding/usage)).
 - [weak] An announcement only when it is needed: Atlassian asks whether the message is needed at all ([Atlassian onboarding](https://atlassian.design/components/onboarding/usage)).
 
 **How.** Prefer the empty states of a first run to a tour: each empty page says what will appear and the one action that fills it (*Empty states*). Where teaching is needed, use context-specific tips over a single flow and teach through interaction ([Apple Onboarding](https://developer.apple.com/design/human-interface-guidelines/onboarding)); postpone nonessential setup. Give users "a clear next step at every point" ([Carbon Onboard](https://carbondesignsystem.com/building-experiences/onboard/)). For a feature introduced to existing users, show one teaching bubble at a time, no more than two alerts at once, and respect a dismissal ([Primer feature onboarding](https://primer.style/product/ui-patterns/feature-onboarding/)); offer dismiss at every step and ask whether the message is needed at all ([Atlassian onboarding](https://atlassian.design/components/onboarding/usage)). On a small screen a tip must not cover the control it explains.
 
 **Cases**
-- A new project's docs site has no snapshot and no audit yet → no tour; each overview's empty state says "No audit yet", what it will show, and the one command or button that runs it.
+- A new project's docs site has no snapshot and no audit yet → no tour; each overview's empty state says `No audit yet`, what it will show, and the one command or button that runs it.
 - A product tour of seven steps on first sign-in → cut to one dismissible tip at the moment of first use, or none.
-- A "What's new" banner reappears after being closed → store the dismissal; Primer: "Respect when a user dismisses a message."
+- A `What's new` banner reappears after being closed → store the dismissal; Primer: "Respect when a user dismisses a message." ([Primer feature onboarding](https://primer.style/product/ui-patterns/feature-onboarding/))
 - Three feature teams each want a bubble on the same screen → one at a time, in order of what the reader needs first.
 - A skipped tutorial can never be found again → link it from help.
 
@@ -299,7 +299,7 @@ How a product tells people a feature is new or not finished: a "New" or "Beta" l
 **How.** Plan the empty states of a journey with its full states, not after: a first run is a sequence of empty pages (*Onboarding*), a filter can lead to nothing, a source can fail. The kinds, their copy and their action are [feedback: empty states](../patterns/feedback.md#empty-states); preventing dead ends at the filter is [filtering: unavailable options](../patterns/filtering.md#unavailable-options).
 
 **Cases**
-- A "nothing yet" message on a "nothing matches" screen → it tells the reader to create what they already have; the kinds are distinct ([feedback: empty states](../patterns/feedback.md#empty-states)).
+- A `nothing yet` message on a `nothing matches` screen → it tells the reader to create what they already have; the kinds are distinct ([feedback: empty states](../patterns/feedback.md#empty-states)).
 
 **Accessibility.** As in [feedback: empty states](../patterns/feedback.md#empty-states) (1.3.1, 4.1.3); a region swap keeps the reader's place by code-standard rule 14.
 
@@ -321,12 +321,12 @@ How a product tells people a feature is new or not finished: a "New" or "Beta" l
 - [weak] An unknown figure is hidden, never shown as zero.
 - [weak] Global navigation always renders.
 
-**How.** Sort each page's sections into primary (essential for the page to be useful) and secondary ([Primer degraded experiences](https://primer.style/product/ui-patterns/degraded-experiences/)). If a secondary section fails, replace it with a short message and a warning icon and keep the rest; if a primary section fails, show an error page. Do not conceal or downplay that something is wrong, and avoid making people think they have lost data. Cap a page at five outage messages; past that, it is an error page. A count that cannot be fetched is hidden, because zero is a claim ([data: numbers](../patterns/data.md#numbers)). Never suppress the global header. A control that is non-functional because a service is down is treated by cause ([interaction: disabled, hidden or read-only](interaction.md#disabled-hidden-or-read-only)): it stays reachable and says what happened when used, never a silent disabled state. Never render "undefined", "NaN" or an empty template slot. Say why it failed when the layer below knows (code-standard rule 61), and keep the no-script path working (code-standard rule 20). No design system checked publishes offline guidance for web tools; treat a lost connection as an outage of every remote section, keep what is already on screen, and say that the page is not current.
+**How.** Sort each page's sections into primary (essential for the page to be useful) and secondary ([Primer degraded experiences](https://primer.style/product/ui-patterns/degraded-experiences/)). If a secondary section fails, replace it with a short message and a warning icon and keep the rest; if a primary section fails, show an error page. Do not conceal or downplay that something is wrong, and avoid making people think they have lost data. Cap a page at five outage messages; past that, it is an error page. A count that cannot be fetched is hidden, because zero is a claim ([data: numbers](../patterns/data.md#numbers)). Never suppress the global header. A control that is non-functional because a service is down is treated by cause ([interaction: disabled, hidden or read-only](interaction.md#disabled-hidden-or-read-only)): it stays reachable and says what happened when used, never a silent disabled state. Never render `undefined`, `NaN` or an empty template slot. Say why it failed when the layer below knows (code-standard rule 61), and keep the no-script path working (code-standard rule 20). No design system checked publishes offline guidance for web tools; treat a lost connection as an outage of every remote section, keep what is already on screen, and say that the page is not current.
 
 **Cases**
-- A page assembles a snapshot, an audit record and a parity report, and the parity report is missing → render the other two and put "Parity report unavailable" in its section; never a blank card.
-- A findings count fails to load → hide the number; "0 findings" would tell the reader there is nothing to fix.
-- A "Run audit" button whose service is down → keep it reachable; on press, say the service is unreachable and when to retry. This differs from design-standard rule 5, which disables a choice that leads to nothing that exists; here something exists and cannot be reached.
+- A page assembles a snapshot, an audit record and a parity report, and the parity report is missing → render the other two and put `Parity report unavailable` in its section; never a blank card.
+- A findings count fails to load → hide the number; `0 findings` would tell the reader there is nothing to fix.
+- A `Run audit` button whose service is down → keep it reachable; on press, say the service is unreachable and when to retry. This differs from design-standard rule 5, which disables a choice that leads to nothing that exists; here something exists and cannot be reached.
 - Six sections fail at once → one error page, not six warnings.
 - The connection drops while a reader works through a list → keep the list, mark it as last updated at the time of loss (*Trust and provenance*), and retry quietly.
 
@@ -337,7 +337,7 @@ How a product tells people a feature is new or not finished: a "New" or "Beta" l
 - [required] The message's reason follows code-standard rule 61; the warning glyph beside its text follows code-standard rule 18.
 - [required] Error handling in script: [JavaScript: errors and an envelope's success flag](../../code/javascript.md#errors-and-an-envelopes-success-flag); the no-script path stays whole (code-standard rule 20).
 
-**Check.** *Script:* could render every page with each data source removed in turn and assert navigation and the remaining sections render, a missing count is absent rather than zero, no "undefined" or "NaN" appears, and no more than five outage messages show. *Judgement:* which sections are primary?
+**Check.** *Script:* could render every page with each data source removed in turn and assert navigation and the remaining sections render, a missing count is absent rather than zero, no `undefined` or `NaN` appears, and no more than five outage messages show. *Judgement:* which sections are primary?
 
 **Sources.** Primer as linked; it is the only design-system guidance found on degraded states.
 
@@ -385,7 +385,7 @@ How a product tells people a feature is new or not finished: a "New" or "Beta" l
 
 **Cases**
 - Source in the lede, a typed date, two sources of different ages → [data: provenance and freshness](../patterns/data.md#provenance-and-freshness).
-- The design file has been edited since the snapshot behind a page → add "(the file has been edited since)" to the caption.
+- The design file has been edited since the snapshot behind a page → add `(the file has been edited since)` to the caption.
 - Audit findings come from a script and from a model, mixed in one list → label the model-judged ones and link to the reasoning.
 
 **Accessibility.** [1.3.1 Info and Relationships](https://www.w3.org/WAI/WCAG22/Understanding/info-and-relationships.html) (A): the caption is tied to the page heading and the date is a `time datetime`. [1.4.1 Use of Color](https://www.w3.org/WAI/WCAG22/Understanding/use-of-color.html) (A): a stale warning is words, not only colour.
@@ -411,7 +411,7 @@ Which thing on a screen gets the attention, decided from the user's need. How th
 **How.** Name the one thing per screen (the next piece of work, what got worse, what blocks a release) and give it the only primary emphasis. Order headings by importance and keep the outline in order. Without a stated rule emphasis inflates, because every stakeholder lobbies for theirs; write the screen's one thing next to its need line.
 
 **Cases**
-- An audit dashboard colours every row by severity, badges every card and puts a primary button in each → keep severity as a mark, make one summary ("4 new blockers since the last audit") the emphasis, and one primary action.
+- An audit dashboard colours every row by severity, badges every card and puts a primary button in each → keep severity as a mark, make one summary (`4 new blockers since the last audit`) the emphasis, and one primary action.
 - A brand accent colours section headings, links and the main action alike → reserve it for the action.
 - Squinting at the page, the eye lands on a decorative illustration → demote it; the most important thing is the most visible (*clear words, clear hierarchy*).
 
@@ -437,9 +437,9 @@ Which thing on a screen gets the attention, decided from the user's need. How th
 **How.** Write a scale of urgency for the product (Apple's four interruption levels run from Passive to Critical) and give each notification type one level ([Apple Managing notifications](https://developer.apple.com/design/human-interface-guidelines/managing-notifications): "Build trust by accurately representing the urgency of each notification"). Default to Passive: show it on the page. Interrupt only for what blocks the reader's work. Get permission before sending any notification, and ask "when people first access the specific function" that needs it ([Apple Onboarding](https://developer.apple.com/design/human-interface-guidelines/onboarding)). Offer settings in the product. Keep to two in-page alerts at a time ([Primer feature onboarding](https://primer.style/product/ui-patterns/feature-onboarding/)). How long a toast stays and how it is dismissed is [toasts](../components/toast.md#toasts); the notifications centre is [feedback: notifications centre](../patterns/feedback.md#notifications-centre).
 
 **Cases**
-- "The audit finished" pops a modal → Passive: update the page and show a status message; no modal.
+- `The audit finished` pops a modal → Passive: update the page and show a status message; no modal.
 - A release-blocking change is detected → the one case that justifies a prominent interruption, and it does not auto-dismiss.
-- A browser notification prompt appears on first visit → remove it; ask when the reader turns on "notify me when the audit finishes".
+- A browser notification prompt appears on first visit → remove it; ask when the reader turns on `notify me when the audit finishes`.
 - Four banners stack at the top of a page → keep the most urgent two, move the rest to where they belong.
 - A reader cannot turn off a digest email from the product → add the setting.
 

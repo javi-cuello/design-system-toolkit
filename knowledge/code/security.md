@@ -32,7 +32,7 @@ What a front end does so that the page cannot be turned against the person readi
 - A template uses the framework's "raw" output to keep line breaks in a description → escape, then convert newlines to `<br>`, or render with `white-space: pre-line`.
 
 **Accessibility**
-- [weak] No WCAG criterion bears directly. A fix that escapes `aria-label` and `alt` values must leave them readable: double-escaped text ("&amp;amp;") reaches screen readers as written.
+- [weak] No WCAG criterion bears directly. A fix that escapes `aria-label` and `alt` values must leave them readable: double-escaped text (`&amp;amp;`) reaches screen readers as written.
 
 **Check**
 - *Script:* could flag `innerHTML`, `outerHTML`, `insertAdjacentHTML` and `document.write` with a non-literal argument, unquoted attribute values in templates, an escape function that omits `"` or `'`, and raw-output helpers in templates. A test can feed every escape helper `"><img src=x onerror=alert(1)>` and assert the output parses to text.
@@ -55,7 +55,7 @@ What a front end does so that the page cannot be turned against the person readi
     object-src 'none'; base-uri 'none';
   ```
 
-- [strong] The nonce is fresh per response and set on each `<script nonce>`; a static site uses hashes of its inline scripts instead. web.dev's reason for avoiding host allowlists: they "can be bypassed in most configurations".
+- [strong] The nonce is fresh per response and set on each `<script nonce>`; a static site uses hashes of its inline scripts instead. web.dev's reason for avoiding host allowlists: they "can be bypassed in most configurations" ([web.dev](https://web.dev/articles/strict-csp)).
 - [required] Inline `onclick=` and `style=` attributes are blocked by a strict policy; that is one more reason for code-standard rule 6's data-attribute hooks and a listener in the script.
 - [moderate] Add `frame-ancestors` (below) and `form-action 'self'` to the same header; MDN lists every directive ([MDN, *CSP*](https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/CSP)).
 - [moderate] Use `Content-Security-Policy-Report-Only` with a `report-to` endpoint to see what would break; then enforce.
@@ -187,7 +187,7 @@ What a front end does so that the page cannot be turned against the person readi
 **How**
 - [required] A page on any site can POST to `http://localhost:port/` from the developer's browser: a `text/plain` body is a CORS simple request, so there is no preflight, and the attacker does not need to read the reply when the request itself does the harm ([MDN, *CORS*](https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/CORS)). Binding to `127.0.0.1` does not help; the request comes from the developer's own browser.
 - [moderate] Compare `Origin` against the server's own origin on every non-GET request and on the socket upgrade; require a JSON content type, which forces a preflight; a random token in the page the server itself serves is a second layer.
-- [strong] The lesson came from a real run and waits in [candidates](candidates.md) ("A localhost service is reachable by every page the user visits"), with the related path-walking write through `__proto__` beside it.
+- [strong] The lesson came from a real run and waits in [candidates](candidates.md) (`A localhost service is reachable by every page the user visits`), with the related path-walking write through `__proto__` beside it.
 
 **Cases**
 - A local tool exposes `POST /exec` that runs code → refuse any request whose `Origin` is not the tool's own page; without it, any site the developer opens can run code on the machine.
@@ -218,7 +218,7 @@ What a front end does so that the page cannot be turned against the person readi
 - [weak] Keep `.env` files out of version control and published packages ([OWASP, *NPM Security Cheat Sheet*](https://cheatsheetseries.owasp.org/cheatsheets/NPM_Security_Cheat_Sheet.html), "Avoid publishing secrets to the npm registry").
 
 **Cases**
-- An API key for a paid service sits in a client bundle "because the page needs it" → proxy the call through a server route that holds the key and rate-limits.
+- An API key for a paid service sits in a client bundle `because the page needs it` → proxy the call through a server route that holds the key and rate-limits.
 - A read-only view disables editing with `pointer-events: none` → the server refuses the write for that role; the keyboard and devtools both bypass CSS.
 - A feature flag hides an unreleased admin screen in the client → the route also checks the role on the server; the hidden code is readable in the bundle.
 

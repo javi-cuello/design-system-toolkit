@@ -24,8 +24,8 @@ How a page's markup carries its meaning: metadata, share previews (Open Graph), 
 
 **Cases**
 - A template's title is the site name on every page → put the page's own name first; a screen reader announces the title on load, and ten tabs called the same thing are one tab.
-- A filter changes the view without a page load → update `document.title` with the new state ("Shipped – Orders – Example Shop"), as a page load would.
-- A mobile layout "looks broken when pinched" and someone adds `maximum-scale=1` → remove it and fix the layout; the zoom is the reader's.
+- A filter changes the view without a page load → update `document.title` with the new state (`Shipped – Orders – Example Shop`), as a page load would.
+- A mobile layout `looks broken when pinched` and someone adds `maximum-scale=1` → remove it and fix the layout; the zoom is the reader's.
 
 **Accessibility**
 - [required] WCAG 2.2 2.4.2 Page Titled ([Understanding 2.4.2](https://www.w3.org/WAI/WCAG22/Understanding/page-titled.html)), 3.1.1 Language of Page ([Understanding 3.1.1](https://www.w3.org/WAI/WCAG22/Understanding/language-of-page.html)), 1.4.4 Resize Text ([Understanding 1.4.4](https://www.w3.org/WAI/WCAG22/Understanding/resize-text.html)).
@@ -79,10 +79,10 @@ The `h1` is code-standard rule 1's.
 
 **Cases**
 - An article puts an `h3` straight under another `h3`, the first with nothing of its own → either the first is the section's title for what follows (make the second its sub-heading, a level down) or it introduces nothing (drop it); a strapline under a title is an `hgroup` `p`.
-- A card list under an `h2` gives every card an `h4` because it "looked right" → `h3`, styled smaller; a heading-list reader sees a gap and assumes a missing section.
+- A card list under an `h2` gives every card an `h4` because it `looked right` → `h3`, styled smaller; a heading-list reader sees a gap and assumes a missing section.
 - A hero has a large brand line in an `h1` and the page title in an `h2` → the page title is the `h1`; the brand line is a `p`.
 - A dashboard has tiles with titles but no headings → make each title a heading at the right level, so a screen-reader user can move tile to tile with one key.
-- A heading-audit checklist says "style by class, not by tag" → in a system styled by attributes and element context (code-standard rule 6) the same aim is met by a reset that flattens `h1`–`h6` and sizes from the component's stylesheet or the prose scale (code-standard rule 7). What the checklist guards against is a level picked for its default size; check that, not whether a class exists.
+- A heading-audit checklist says `style by class, not by tag` → in a system styled by attributes and element context (code-standard rule 6) the same aim is met by a reset that flattens `h1`–`h6` and sizes from the component's stylesheet or the prose scale (code-standard rule 7). What the checklist guards against is a level picked for its default size; check that, not whether a class exists.
 - A modal's title is an `h2` on a page whose outline goes to `h4` → keep the `h2`; it names the dialog through `aria-labelledby`, and the page's outline behind a modal is inert while it is open.
 
 **Accessibility**
@@ -90,7 +90,7 @@ The `h1` is code-standard rule 1's.
 - [required] code-standard rule 1 (one `h1` inside `main`, no gaps) and code-standard rule 7 (a prose scale, not a level, for size).
 
 **Check**
-- *Script:* `tools/parity/pages.mjs` structure reports "<n> <h1> elements", "the <h1> sits outside <main>" and "heading jump h2 → h4" (outside an `article`) on every page it renders.
+- *Script:* `tools/parity/pages.mjs` structure reports `<n> <h1> elements`, `the <h1> sits outside <main>` and `heading jump h2 → h4` (outside an `article`) on every page it renders.
 - *Judgement:* Read only the headings, in order: is that a table of contents for the page?
 
 **Sources:** WHATWG as linked; WCAG's Understanding pages and the WAI tutorial for empty sections, read 2026-12-10, which leave them unaddressed beyond the definition of a section. Older advice to restart at `h1` in every `section` came from the withdrawn outline algorithm; this page follows the standard's explicit levels and code-standard rule 1's single `h1`.
@@ -128,8 +128,8 @@ The `h1` is code-standard rule 1's.
 
 **Cases**
 - A hero `<header>` sits between the site header and `main` → two banner landmarks, and the hero is outside the main content; move it to be the first band inside `main`, where a `header` is no longer a banner.
-- A header and a footer navigation are both `nav` with no names → "navigation, navigation" in a landmark list; name them "Primary" and "Footer".
-- Every `section` is named because the structure check reports "unnamed <section>" → that is the intent: a `section` with no name is a generic box, so either give it its heading as a name or make it a `div`.
+- A header and a footer navigation are both `nav` with no names → `navigation, navigation` in a landmark list; name them `Primary` and `Footer`.
+- Every `section` is named because the structure check reports `unnamed <section>` → that is the intent: a `section` with no name is a generic box, so either give it its heading as a name or make it a `div`.
 - A cookie banner is the first thing in `body` and outside any landmark → put it in a named region (or a `dialog` if it blocks), so it is neither lost nor in the way.
 - An article page has a byline `footer` inside the `article` → correct as it is; only the page footer is contentinfo.
 
@@ -138,7 +138,7 @@ The `h1` is code-standard rule 1's.
 - [required] code-standard rule 1 (landmarks present and labelled), code-standard rule 3 (every band holds one container); the skip link that pairs with landmarks is [navigation: skip links](../ui/patterns/navigation.md#skip-links), built as [accessibility: focus management](accessibility.md#focus-management).
 
 **Check**
-- *Script:* `tools/parity/pages.mjs` structure reports "<n> <main> elements" and "unnamed <nav>", "unnamed <aside>", "unnamed <section>". Could add: more than one `header` or `footer` whose nearest sectioning ancestor is `body`, and text nodes outside any landmark.
+- *Script:* `tools/parity/pages.mjs` structure reports `<n> <main> elements` and `unnamed <nav>`, `unnamed <aside>`, `unnamed <section>`. Could add: more than one `header` or `footer` whose nearest sectioning ancestor is `body`, and text nodes outside any landmark.
 - *Judgement:* Open a screen reader's landmark list: does every entry say what it is, and is anything you would want to jump to missing?
 
 **Sources:** WHATWG, HTML-AAM, APG and MDN as linked. Every `nav`, `aside` and `section` is named even where only one exists, because code-standard rule 1 asks for landmarks labelled; APG asks for names only where a role repeats.
@@ -152,7 +152,7 @@ The `h1` is code-standard rule 1's.
 
 **How**
 - [required] **The test is the result, not the look.** "If the `a` element has an `href` attribute, then it represents a hyperlink"; without one it is "a placeholder for where a link might otherwise have been placed" ([HTML `a`](https://html.spec.whatwg.org/multipage/text-level-semantics.html#the-a-element)). A design's "button" that changes the address is a link styled as a button; choosing between them is [actions: buttons or links](../ui/patterns/actions.md#buttons-or-links).
-- [required] **`type` always.** A `button` with no `type` is in the Auto state and is a submit button unless it has `command`/`commandfor` or sits in a `select` ([HTML `button`](https://html.spec.whatwg.org/multipage/form-elements.html#the-button-element)). A toggle or a "show password" button inside a form submits the form without `type="button"`.
+- [required] **`type` always.** A `button` with no `type` is in the Auto state and is a submit button unless it has `command`/`commandfor` or sits in a `select` ([HTML `button`](https://html.spec.whatwg.org/multipage/form-elements.html#the-button-element)). A toggle or a `show password` button inside a form submits the form without `type="button"`.
   ```html
   <button type="button" aria-expanded="false" aria-controls="filters">Filters</button>
   <button type="submit">Save changes</button>
@@ -163,9 +163,9 @@ A disabled link is code-standard rule 62's ([HTML-AAM](https://www.w3.org/TR/htm
 
 **Cases**
 - A table row navigates on click through a script → a link in the first cell, stretched across the row; it opens in a new tab, shows its address on hover and needs no modifier handling (code-standard rule 21's evidence).
-- "Show password" inside a sign-in form submits the form → `type="button"`.
+- `Show password` inside a sign-in form submits the form → `type="button"`.
 - `<a href="#" onclick="openMenu()">` → `<button type="button">`; the link adds `#` to the address, scrolls to the top and is announced as a link.
-- A "Download report" control fetches a file → a link with `download` if the file has a URL; a button only if it is generated on click.
+- A `Download report` control fetches a file → a link with `download` if the file has a URL; a button only if it is generated on click.
 
 **Accessibility**
 - [required] WCAG 2.2 4.1.2 Name, Role, Value ([Understanding 4.1.2](https://www.w3.org/WAI/WCAG22/Understanding/name-role-value.html)), 2.1.1 Keyboard (a native link and button bring Enter, and Space for the button).
@@ -192,10 +192,10 @@ A disabled link is code-standard rule 62's ([HTML-AAM](https://www.w3.org/TR/htm
     <li><a href="/">Home</a></li><li><a href="/components/">Components</a></li>
     <li><span aria-current="page">Button</span></li></ol></nav>
   ```
-- [moderate] **Pagination**: a `nav aria-label="Pagination"` holding a list of real links to `?page=n`, the current one `aria-current="page"`; Previous and Next are links that are absent, not disabled, at either end ([GOV.UK pagination](https://design-system.service.gov.uk/components/pagination/)). Ellipses are text, not links. "Load more" is the same next-page link, intercepted by script ([javascript: progressive enhancement](javascript.md#progressive-enhancement)).
+- [moderate] **Pagination**: a `nav aria-label="Pagination"` holding a list of real links to `?page=n`, the current one `aria-current="page"`; Previous and Next are links that are absent, not disabled, at either end ([GOV.UK pagination](https://design-system.service.gov.uk/components/pagination/)). Ellipses are text, not links. `Load more` is the same next-page link, intercepted by script ([javascript: progressive enhancement](javascript.md#progressive-enhancement)).
 - [required] **Side navigation**: nested `ul` inside one `nav`; a parent with children is a link to its overview plus a separate `button aria-expanded` that shows and hides the child list with `hidden` (code-standard rule 17). The current page's ancestors are marked with a class-free attribute such as `data-ancestor` (code-standard rule 6), never a second `aria-current="page"`.
 - [strong] **Link tabs** are this shape styled as tabs, `aria-current="page"` on the current one; the ARIA tab set is only for panels on one page ([accessibility: composite widgets](accessibility.md#composite-widgets-and-roving-tabindex)).
-- [strong] **In-page navigation**: a `nav` labelled by its visible "On this page" heading, links to heading `id`s; [`scroll-margin-top`](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Properties/scroll-margin-top) on headings, set from the sticky header's height token, keeps the target out from under it. The section in view, if marked, is `aria-current="true"`.
+- [strong] **In-page navigation**: a `nav` labelled by its visible `On this page` heading, links to heading `id`s; [`scroll-margin-top`](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Properties/scroll-margin-top) on headings, set from the sticky header's height token, keeps the target out from under it. The section in view, if marked, is `aria-current="true"`.
 - [required] **Style from the state** (code-standard rule 64): `[aria-expanded="true"]` selects the open look the same way ([css-architecture: selectors](css-architecture.md#selectors-that-stay-cheap-and-local)).
 
 **Cases**
@@ -224,7 +224,7 @@ Key–value pairs are code-standard rule 1's.
 - [required] Self-contained content with a caption (a chart, a code sample, an image with credit) is a `figure` with a `figcaption` (WCAG 1.3.1).
 
 **How**
-- [required] **Lists.** A `ul`'s content model is "zero or more `li` and script-supporting elements" ([HTML `ul`](https://html.spec.whatwg.org/multipage/grouping-content.html#the-ul-element)): nothing else is a direct child. A screen reader announces "list, 12 items", which is information the reader cannot get from a stack of `div`s.
+- [required] **Lists.** A `ul`'s content model is "zero or more `li` and script-supporting elements" ([HTML `ul`](https://html.spec.whatwg.org/multipage/grouping-content.html#the-ul-element)): nothing else is a direct child. A screen reader announces `list, 12 items`, which is information the reader cannot get from a stack of `div`s.
 - [strong] **Navigation is a list of links** inside `nav`.
 - [required] **Description lists** ([HTML `dl`](https://html.spec.whatwg.org/multipage/grouping-content.html#the-dl-element)): a `div` may wrap each `dt`/`dd` group for layout. The component is the [description list](../ui/components/description-list.md).
   ```html
@@ -235,7 +235,7 @@ Key–value pairs are code-standard rule 1's.
 - [weak] **List styling.** VoiceOver with Safari drops list semantics when CSS removes the markers ([O'Hara](https://www.scottohara.me/blog/2019/01/12/lists-and-safari.html), commentary); where the count matters, add `role="list"` to that `ul`, and elsewhere accept it: a navigation's `nav` already says what it is.
 
 **Cases**
-- A metadata block shows "Status: Open · Owner: Design · Updated: 3 Oct" as spans → a `dl`; each value is announced with its name.
+- A metadata block shows `Status: Open · Owner: Design · Updated: 3 Oct` as spans → a `dl`; each value is announced with its name.
 - A results list is `div`s with `role="listitem"` → a `ul` with `li`; the native list needs no ARIA.
 - A chart with a caption and a source line → `figure` holding the chart and a `figcaption` with the caption and source (design-standard rule 1 for the source).
 - A single link in a "list" → no list; a list of one is noise.
@@ -271,7 +271,7 @@ Key–value pairs are code-standard rule 1's.
 **Cases**
 - A table overflows its wrapper with no way to scroll it from the keyboard and no name → the named, focusable container in [responsive](responsive.md#tables-on-small-screens); axe reports the missing keyboard access as `scrollable-region-focusable` ([Deque](https://dequeuniversity.com/rules/axe/4.10/scrollable-region-focusable)).
 - A comparison grid of features built from `div`s with CSS grid → a `table`; it is data with two axes and a screen reader can then read a cell with its row and column.
-- A form laid out in a two-column `table` → a single column of fields ([forms: form structure](../ui/patterns/forms.md#form-structure)); the table announces "row 3, column 2" for nothing.
+- A form laid out in a two-column `table` → a single column of fields ([forms: form structure](../ui/patterns/forms.md#form-structure)); the table announces `row 3, column 2` for nothing.
 
 **Accessibility**
 - [required] WCAG 2.2 1.3.1 Info and Relationships, 2.1.1 Keyboard for a scrolling container, 1.4.10 Reflow ("data tables (not individual cells)" may scroll in two dimensions, [Understanding 1.4.10](https://www.w3.org/WAI/WCAG22/Understanding/reflow.html)).
@@ -331,7 +331,7 @@ A behaviour-heavy web component is code-standard rule 8's.
 
 **How**
 - [required] **`details`** (code-standard rule 19): grouped `details` sharing a `name` open one at a time ([MDN `details`](https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/details)).
-- [strong] **Accordion.** Where the sections need headings in the outline, an "Expand all" control or `role="region"` panels, `details` stops being enough: each header is a `button type="button"` with `aria-expanded` and `aria-controls`, the only element inside a heading at the outline's level ([APG accordion](https://www.w3.org/WAI/ARIA/apg/patterns/accordion/)), and the panel is shown and hidden with `hidden="until-found"`, so find-in-page and a fragment link still open it ([accessibility: hidden content](accessibility.md#hidden-content)). Rendered open, with no buttons, until the script runs (code-standard rule 20). Choosing it is [accordions](../ui/components/accordion.md#accordions).
+- [strong] **Accordion.** Where the sections need headings in the outline, an `Expand all` control or `role="region"` panels, `details` stops being enough: each header is a `button type="button"` with `aria-expanded` and `aria-controls`, the only element inside a heading at the outline's level ([APG accordion](https://www.w3.org/WAI/ARIA/apg/patterns/accordion/)), and the panel is shown and hidden with `hidden="until-found"`, so find-in-page and a fragment link still open it ([accessibility: hidden content](accessibility.md#hidden-content)). Rendered open, with no buttons, until the script runs (code-standard rule 20). Choosing it is [accordions](../ui/components/accordion.md#accordions).
   ```html
   <h3><button type="button" aria-expanded="false" aria-controls="p-delivery">Delivery</button></h3>
   <div id="p-delivery" hidden="until-found">…</div>
@@ -357,7 +357,7 @@ A behaviour-heavy web component is code-standard rule 8's.
 - [required] code-standard rule 8, code-standard rule 19, code-standard rule 20. Focus on open and close is [accessibility: focus management](accessibility.md#focus-management).
 
 **Check**
-- *Script:* `tools/parity/pages.mjs` structure checks every `details` whose content floats closes on Escape and on a click outside ("stays open on Escape (code-standard 19)"). Could flag a `dialog` with `tabindex`, a `[role="dialog"]` on anything but `dialog`, and a modal trigger with no `popovertarget` or `href` (no no-script path).
+- *Script:* `tools/parity/pages.mjs` structure checks every `details` whose content floats closes on Escape and on a click outside (`stays open on Escape (code-standard 19)`). Could flag a `dialog` with `tabindex`, a `[role="dialog"]` on anything but `dialog`, and a modal trigger with no `popovertarget` or `href` (no no-script path).
 - *Judgement:* With scripts off, does every overlay still open and every collapsed block still read?
 
 **Sources:** WHATWG and MDN as linked. The APG's modal dialog pattern predates `dialog` and builds the same behaviour on a `div`; this page uses the element (code-standard rule 8) and keeps APG for the keyboard contract.
@@ -371,7 +371,7 @@ A form works without script: code-standard rule 20.
 - [strong] The input `type`, `inputmode` and `autocomplete` say what the answer is.
 
 **How**
-- [required] **Labels.** `<label for="email">` matched to the control's `id`, or the control inside the label. Only a labelable element can be labelled, and only the first matching `id` counts ([MDN `label`](https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/label)). Don't put links or buttons inside a label: MDN warns it "makes it difficult for people" to activate the control.
+- [required] **Labels.** `<label for="email">` matched to the control's `id`, or the control inside the label. Only a labelable element can be labelled, and only the first matching `id` counts ([MDN `label`](https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/label)). Don't put links or buttons inside a label: MDN warns it "makes it difficult for people" to activate the control ([MDN `label`](https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/label)).
 - [required] **Groups.** `fieldset` and `legend` name a group ([MDN `fieldset`](https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/fieldset)); a screen reader reads the legend before each option.
   ```html
   <fieldset><legend>Contact method</legend>
@@ -390,14 +390,14 @@ A form works without script: code-standard rule 20.
 - A read-only mode applied with `pointer-events: none` → the keyboard still edits every field; `readonly` or `disabled` on the controls, or values rendered as text ([accessibility: hidden content](accessibility.md#hidden-content) has the choices).
 - A filter form works only through a script → a GET form whose submit is in a `noscript` where the script removes it (code-standard rule 20); the address then carries the filters.
 - A count beside each checkbox is inside the label → move it out of the name with `aria-hidden` or `aria-describedby` (code-standard rule 15).
-- A date of birth asked as three selects with no group → one `fieldset` with the legend "Date of birth" and labelled day, month, year inputs.
+- A date of birth asked as three selects with no group → one `fieldset` with the legend `Date of birth` and labelled day, month, year inputs.
 
 **Accessibility**
 - [required] WCAG 2.2 1.3.1 Info and Relationships, 1.3.5 Identify Input Purpose ([Understanding 1.3.5](https://www.w3.org/WAI/WCAG22/Understanding/identify-input-purpose.html)), 2.5.3 Label in Name ([Understanding 2.5.3](https://www.w3.org/WAI/WCAG22/Understanding/label-in-name.html)), 3.3.1 Error Identification ([Understanding 3.3.1](https://www.w3.org/WAI/WCAG22/Understanding/error-identification.html)), 4.1.2.
 - [required] code-standard rule 15 (a description is not part of a name), code-standard rule 20 (a real form).
 
 **Check**
-- *Script:* `tools/parity/pages.mjs` structure reads each checkbox's and radio's computed name for a count ("(code-standard 15)") and reports an `aria-describedby` that "points at nothing". Could flag a control with no label, radios sharing a `name` outside a `fieldset`, and personal-data field names without `autocomplete`.
+- *Script:* `tools/parity/pages.mjs` structure reads each checkbox's and radio's computed name for a count (`(code-standard 15)`) and reports an `aria-describedby` that `points at nothing`. Could flag a control with no label, radios sharing a `name` outside a `fieldset`, and personal-data field names without `autocomplete`.
 - *Judgement:* Fill the form with a screen reader and no mouse: does every field say what it wants, and does every error say where it is?
 
 **Sources:** MDN, APG and WCAG as linked; GOV.UK's form guidance, as cited in `forms.md`, agrees.
@@ -439,7 +439,7 @@ A form works without script: code-standard rule 20.
 - [required] code-standard rule 14, code-standard rule 15, code-standard rule 17 (an empty summary is `hidden` and stays hidden), code-standard rule 20 (the server validates and re-renders).
 
 **Check**
-- *Script:* `tools/parity/pages.mjs` structure reports an `aria-describedby` that "points at nothing". Could submit each form empty and assert the summary exists, has focus, and links only to focusable ids; flag `:invalid` (rather than `:user-invalid`) in an error rule; and send two submits in quick succession and count the requests.
+- *Script:* `tools/parity/pages.mjs` structure reports an `aria-describedby` that `points at nothing`. Could submit each form empty and assert the summary exists, has focus, and links only to focusable ids; flag `:invalid` (rather than `:user-invalid`) in an error rule; and send two submits in quick succession and count the requests.
 - *Judgement:* With scripts off, does a failed submit come back with every value, every message and a summary?
 
 **Sources:** MDN as linked; the summary and message markup follow GOV.UK's [error summary](https://design-system.service.gov.uk/components/error-summary/) and [error message](https://design-system.service.gov.uk/components/error-message/) components, as cited in `forms.md`.
@@ -470,7 +470,7 @@ A form works without script: code-standard rule 20.
 - A search input outside any form, run by a keyup handler → wrap it in a GET form with an `action`; Enter then works with no script.
 - The script writes `?query=` but the field is `name="q"` → derive the address from the form ([javascript](javascript.md#state-in-the-address-and-history) has the case).
 - A filter bar of `div` buttons with click handlers → radios and checkboxes in a form; they submit, carry state natively and need no `aria-pressed`.
-- A `mark` with `::before` "highlight start" text on every match in every excerpt → remove it; it doubles the reading for nothing the excerpt does not already say.
+- A `mark` with `::before` `highlight start` text on every match in every excerpt → remove it; it doubles the reading for nothing the excerpt does not already say.
 
 **Accessibility**
 - [required] WCAG 2.2 1.3.1 (`fieldset` groups, the `search` landmark), 3.3.2 Labels or Instructions, 4.1.3 Status Messages (the count), 3.2.2 On Input (instant filtering changes no context).
@@ -497,7 +497,7 @@ Every `img`'s `alt` is [1.1.1 Non-text Content](https://www.w3.org/WAI/WCAG22/Un
 - [weak] Writing the words is [content: alt text](../ui/design/content.md#alt-text); which images need an alternative is [accessibility: alternatives for images, media and charts](../ui/design/accessibility.md#alternatives-for-images-media-and-charts).
 
 **Cases**
-- A logo linking home with `alt="logo"` → `alt` naming the destination ("Acme home"); the alt of a linked image is the link's name.
+- A logo linking home with `alt="logo"` → `alt` naming the destination (`Acme home`); the alt of a linked image is the link's name.
 - An avatar beside the person's name → `alt=""`; the name is already read.
 - An icon-only "close" button with an SVG and no text → `aria-label="Close"` on the button and `aria-hidden="true"` on the SVG (code-standard rule 18).
 - A hero photo as a CSS background carries the page's message in the image → an `img` with `alt`, or the message in text; a background has no alternative.
@@ -565,7 +565,7 @@ Every `img`'s `alt` is [1.1.1 Non-text Content](https://www.w3.org/WAI/WCAG22/Un
 
 **Cases**
 - An SVG chart with no role and a `text` element per tick → a screen reader reads forty numbers out of order; `role="img"`, a named summary and the table.
-- `aria-label="Chart"` on the svg → name it with the message ("Open findings fell from 120 to 48…"); "Chart" says nothing.
+- `aria-label=`Chart`` on the svg → name it with the message (`Open findings fell from 120 to 48…`); `Chart` says nothing.
 - A canvas chart with no alternative → the same `figure`, with the summary and the table; canvas content is invisible to assistive technology.
 - Series colours assigned by index, so filtering out the first series recolours the rest → `data-series` per series.
 
@@ -590,7 +590,7 @@ Every `img`'s `alt` is [1.1.1 Non-text Content](https://www.w3.org/WAI/WCAG22/Un
 **How**
 - [strong] **Markup:** `<pre><code class="language-html">…</code></pre>`, with `<`, `>` and `&` escaped in the source ([security: escaping by context](security.md#escaping-by-context-xss)); the highlighter's spans are presentational and add nothing to the text.
 - [strong] **Long lines scroll inside the block**: `overflow-x: auto` on the `pre`, which then needs `tabindex="0"` and a name to scroll by keyboard, as axe's `scrollable-region-focusable` asks ([Deque](https://dequeuniversity.com/rules/axe/4.10/scrollable-region-focusable)); never wrap code by breaking words.
-- [required] **Copy:** `navigator.clipboard.writeText()` returns a promise "resolved once the system clipboard has been updated" and works only in a secure context, failing with `NotAllowedError` when not allowed ([MDN `writeText()`](https://developer.mozilla.org/en-US/docs/Web/API/Clipboard/writeText)); write "Copied" or "Couldn't copy" into a `role="status"` element on the outcome, not on the click.
+- [required] **Copy:** `navigator.clipboard.writeText()` returns a promise "resolved once the system clipboard has been updated" and works only in a secure context, failing with `NotAllowedError` when not allowed ([MDN `writeText()`](https://developer.mozilla.org/en-US/docs/Web/API/Clipboard/writeText)); write `Copied` or `Couldn't copy` into a `role="status"` element on the outcome, not on the click.
   ```js
   button.addEventListener('click', async () => {
     try { await navigator.clipboard.writeText(code.textContent); status.textContent = 'Copied'; }
@@ -598,7 +598,7 @@ Every `img`'s `alt` is [1.1.1 Non-text Content](https://www.w3.org/WAI/WCAG22/Un
   });
   ```
 - [required] **No script:** the copy button is rendered by the script, since it cannot work without one; the code stays selectable (code-standard rule 20).
-- [strong] **Live examples:** `<iframe title="Text input, with error" src="…">` ([MDN `iframe`](https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/iframe): without a title readers "have to navigate into the `<iframe>` to determine what its embedded content is"), followed by an ordinary link "Open this example in a new tab: text input, with error".
+- [strong] **Live examples:** `<iframe title="Text input, with error" src="…">` ([MDN `iframe`](https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/iframe): without a title readers "have to navigate into the `<iframe>` to determine what its embedded content is"), followed by an ordinary link `Open this example in a new tab: text input, with error`.
 - [weak] Do and don't pairs are a `figure` each with a `figcaption` that starts with the word "Do" or "Don't" ([lists, description lists and figures](#lists-description-lists-and-figures)).
 
 **Cases**
@@ -626,7 +626,7 @@ A `div` or `span` is code-standard rule 1's, and interactive elements inside one
 
 **How**
 - [required] **Content models** say what an element may contain ([HTML content models](https://html.spec.whatwg.org/multipage/dom.html#content-models)). The ones that bite:
-  - `a`: "there must be no interactive content descendant, `a` element descendant, or descendant with the `tabindex` attribute specified".
+  - `a`: "there must be no interactive content descendant, `a` element descendant, or descendant with the `tabindex` attribute specified" ([HTML `a`](https://html.spec.whatwg.org/multipage/text-level-semantics.html#the-a-element)).
   - `button`: phrasing content, "no interactive content descendant and no descendant with the `tabindex` attribute specified" ([HTML `button`](https://html.spec.whatwg.org/multipage/form-elements.html#the-button-element)).
   - `p`: phrasing content only; a `div` inside a `p` closes the paragraph in the parser, so the DOM differs from the source.
   - `ul`/`ol`: only `li` (and script-supporting elements) as children.
@@ -669,7 +669,7 @@ The native control and its host, attribute names, the element's name, content, r
 - `<ds-button disabled>` → the `disabled` is on a box that is not a control; it goes on the inner `button` (code-standard rule 9).
 - A container takes `align="center"` → every descendant's text centres from the presentational hint; rename it (code-standard rule 10's evidence).
 - A design-system `Role` axis written as `role="primary"` → a screen reader is told of an ARIA role called "primary"; rename to `appearance` (code-standard rule 9).
-- A tabs component is a registered web component with shadow DOM because "components should be web components" → tabs need script, so a registered element can be right, but check first that links with `aria-current` (navigation tabs) do not already do the job.
+- A tabs component is a registered web component with shadow DOM because `components should be web components` → tabs need script, so a registered element can be right, but check first that links with `aria-current` (navigation tabs) do not already do the job.
 
 **Accessibility**
 - [required] WCAG 2.2 4.1.2 Name, Role, Value: the role and state come from the native element inside.

@@ -6,16 +6,16 @@ The small rounded labels an interface scatters across lists and fields, and whic
 
 **Use when / don't use**
 - [moderate] **Badge:** static, never interactive; shows a status, a count or a change ("New", "3", "Draft"). Friedman treats badges as always static and never navigational ([Friedman, Badges vs. Pills vs. Chips vs. Tags](https://smart-interface-design-patterns.com/articles/badges-chips-tags-pills/), commentary). Status badges are [feedback.md's](../components/badge.md#status-badges-and-pills); a count on a tab or nav item is a badge too.
-- [moderate] **Tag (static):** descriptive metadata that classifies an object: a topic, a category, a platform. Atlassian keeps tags for "lower-priority metadata" and its lozenge for status ([Atlassian tag](https://atlassian.design/components/tag/usage); [Atlassian lozenge](https://atlassian.design/components/lozenge/usage)).
+- [moderate] **Tag (static):** descriptive metadata that classifies an object: a topic, a category, a platform. Atlassian keeps tags for "lower priority metadata" and its lozenge for status ([Atlassian tag](https://atlassian.design/components/tag/usage); [Atlassian lozenge](https://atlassian.design/components/lozenge/usage)).
 - [moderate] **Chip (interactive tag):** a tag that does something: filters, selects, or stands for a value the reader entered and can remove. Friedman calls chips and pills style names for interactive tags, and suggests a design system needs only two groups, static indicators and interactive elements.
 - [weak] **Pill** is a shape, not a job; don't name a component for it.
 - [weak] **Assist and suggestion chips** (Material's names for chip-shaped actions and suggested replies) are buttons, not selection or tags: build and style them as buttons ([actions](actions.md)).
-- [moderate] Don't let a static label and an interactive one look alike: GOV.UK refuses to make its tag a link or button because "interactive and non-interactive tags look the same" ([GOV.UK tag](https://design-system.service.gov.uk/components/tag/)); Carbon warns against one tag with several functions ([Carbon tag](https://carbondesignsystem.com/components/tag/usage/)).
+- [moderate] Don't let a static label and an interactive one look alike: GOV.UK refuses to make its tag a link or button because users "would see no visual difference between interactive and non-interactive tags" ([GOV.UK tag](https://design-system.service.gov.uk/components/tag/)); Carbon warns against one tag with several functions ([Carbon tag](https://carbondesignsystem.com/components/tag/usage/)).
 
 **How**
 - [weak] Give each job one look across the product: badges filled and compact with no border or hover; static tags subdued with no hover or pointer; chips with a border, a hover and a focus ring, so they read as controls.
-- [weak] Name the components by job ("Status badge", "Filter chip", "Input chip"), as Friedman recommends, not by shape.
-- [weak] Word static labels as adjectives or nouns ("Completed", "Colour"), never verbs, so nobody expects them to act (GOV.UK).
+- [weak] Name the components by job (`Status badge`, `Filter chip`, `Input chip`), as Friedman recommends, not by shape.
+- [weak] Word static labels as adjectives or nouns (`Completed`, `Colour`), never verbs, so nobody expects them to act (GOV.UK).
 - [moderate] Keep labels short and in sentence case; Atlassian truncates lozenges and tags past 200px and Carbon asks for under 20 characters where it can control the text.
 - [weak] Carbon's tag types map onto the jobs above: read-only tag = static tag; dismissible tag = input chip or applied-filter chip; selectable tag = filter chip; operational tag = the "+3 more" control ([chip: removing chips, overflow and wrapping](../components/chip.md#removing-chips-overflow-and-wrapping)).
 
@@ -56,11 +56,11 @@ The small rounded labels an interface scatters across lists and fields, and whic
 
 **Cases**
 - Topic tags on a docs page look like the filter chips on the index and navigate away → style them as links, or make them filter chips on the index only.
-- "Accessibility", "A11y" and "Accessible" tags on one site → one tag; the vocabulary is the design.
+- `Accessibility`, `A11y` and `Accessible` tags on one site → one tag; the vocabulary is the design.
 - Category tags in six colours with no meaning behind the colours → one neutral colour, or document what each colour means.
 
 **Accessibility**
-- [required] 2.4.4 Link Purpose (a link's text says where it goes: "Topic: Accessibility" where the context does not), 1.4.1, 1.3.1 (the tag list is a list with a label).
+- [required] 2.4.4 Link Purpose (a link's text says where it goes: `Topic: Accessibility` where the context does not), 1.4.1, 1.3.1 (the tag list is a list with a label).
 
 **Build**
 - [strong] *Elements:* a `ul` of tags with a heading or `aria-label`; static tags as text in `li`, linking tags as `a` inside them.

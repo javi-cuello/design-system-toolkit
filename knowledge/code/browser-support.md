@@ -95,7 +95,7 @@ Which platform features a front end can use, and what it does where one is missi
 - [weak] Never polyfill behaviour that carries accessibility semantics (dialog focus trapping, popover light dismiss) with a partial copy; a fallback that is plain and complete beats an imitation that half works.
 
 **Cases**
-- A site loads a polyfill bundle for every visitor "to be safe" → remove it, check each feature against the target, and load what remains conditionally.
+- A site loads a polyfill bundle for every visitor `to be safe` → remove it, check each feature against the target, and load what remains conditionally.
 - `structuredClone` is polyfilled years after it is widely available → delete it; dead polyfills are code that runs and that nobody reads.
 - An older-browser audience needs `<dialog>` → use the platform's maintained polyfill, test focus and Escape in the oldest supported browser, or fall back to a page.
 
@@ -178,7 +178,7 @@ Which platform features a front end can use, and what it does where one is missi
   ```
 
 - [required] Print sets body text and background from the light tier of the colour tokens rather than restating colours in literals, so print follows the token tier (code-standard rule 53) and a dark theme never prints as a black page.
-- [weak] Collapsed content (a `details`, a "read more") that matters on paper opens for print; `beforeprint` can open `details` elements.
+- [weak] Collapsed content (a `details`, a `read more`) that matters on paper opens for print; `beforeprint` can open `details` elements.
 - [weak] Test by printing to PDF in each engine; print rendering differs more than screen rendering.
 
 **Cases**

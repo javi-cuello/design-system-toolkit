@@ -25,6 +25,6 @@ Which upkeep of the system itself (dependency bumps, fixes, deprecations, docs) 
 
 **Check**
 - *Script:* the repository's CI on the agent's pull request, and its skills folder exists for each repeated procedure.
-- *Judgement:* Did a person confirm the API's intended behaviour before a change to it? Is "agent-maintained" being offered as evidence that the system is agent-ready (it is not)?
+- *Judgement:* Did a person confirm the API's intended behaviour before a change to it? Is `agent-maintained` being offered as evidence that the system is agent-ready (it is not)?
 
 **Sources:** Primer's skills and pull-request list, Ant Design's post and Storybook's experiment are the teams' own records. No published comparison of defect rates, review time or docs accuracy between agent and human changes was found (searched 9 Nov 2026), so the advice is judgment from these accounts. The research behind it is the maintainer's unpublished series *The agent-ready design system*, part 1, section 7, kept outside the toolkit.

@@ -47,7 +47,7 @@ Columns, gaps and insets are code-standard rule 57's.
 - [weak] The design half (which counts split how, and when tiles should be a table) is [data: KPI tiles](../ui/patterns/data.md#kpi-tiles).
 
 **How**
-- [strong] **Count the children in CSS.** `:has()` matches an element when a relative selector matches one of its descendants ([MDN `:has()`](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Selectors/:has), Baseline since December 2023), so `:has(> :nth-child(3n):last-child)` means "a multiple of three children". A custom property carries the result to one grid declaration:
+- [strong] **Count the children in CSS.** `:has()` matches an element when a relative selector matches one of its descendants ([MDN `:has()`](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Selectors/:has), Baseline since December 2023), so `:has(> :nth-child(3n):last-child)` means a multiple of three children. A custom property carries the result to one grid declaration:
   ```css
   [data-tiles] { --cols: 1; display: grid; gap: var(--space-3);
     grid-template-columns: repeat(var(--cols), minmax(0, 1fr)); }
@@ -88,7 +88,7 @@ The page grid, its variants and its width are code-standard rules 3, 11 and 46.
   ```css
   ds-container { display: block; inline-size: min(100% - 2 * var(--gutter), var(--page-width)); margin-inline: auto; }
   ```
-- [weak] Full-bleed is the band's job (the `section` is full width, its background reaches the edges), so a "breakout" child needs no negative margins: it sits outside the container, in the band.
+- [weak] Full-bleed is the band's job (the `section` is full width, its background reaches the edges), so a `breakout` child needs no negative margins: it sits outside the container, in the band.
 
 **Cases**
 - Five stylesheets each centre their content with `margin-inline: max(var(--gutter), (100% - var(--page-width)) / 2)` → delete all five; put each band's content in the container. The arithmetic is the grid restated, and the copies drift by a pixel or two as each is edited.
@@ -101,7 +101,7 @@ The page grid, its variants and its width are code-standard rules 3, 11 and 46.
 - [required] 1.4.10: the container's `min(100% - …)` keeps the page from scrolling sideways at 320px.
 
 **Check**
-- *Script:* `tools/css-lint/check.mjs` gate "a layout container is a component" (code-standard rule 11) fails a rule outside the components layer that sets the container's max width; gate "literal is a token" (code-standard rules 22 and 46) catches the page width typed where the design binds a token; `tools/parity/pages.mjs structure` asserts one `main` and named landmarks.
+- *Script:* `tools/css-lint/check.mjs` gate `a layout container is a component` (code-standard rule 11) fails a rule outside the components layer that sets the container's max width; gate `literal is a token` (code-standard rules 22 and 46) catches the page width typed where the design binds a token; `tools/parity/pages.mjs structure` asserts one `main` and named landmarks.
 - *Judgement:* does every band hold one container, and does any rule outside it compute a left edge from the viewport?
 
 **Sources:** code-standard rule 3's evidence is the incident; [MDN `min()`](https://developer.mozilla.org/en-US/docs/Web/CSS/min) for the arithmetic inside the one place it is allowed.
@@ -126,7 +126,7 @@ The page grid, its variants and its width are code-standard rules 3, 11 and 46.
 - [required] A style query below the support floor: code-standard rule 68; the same mode as an attribute on the component is the path that stays ([browser-support.md](browser-support.md)).
 
 **Cases**
-- The same card in the main column and in a sidebar → a size container on each region; one card stylesheet, no "sidebar card" variant.
+- The same card in the main column and in a sidebar → a size container on each region; one card stylesheet, no `sidebar card` variant.
 - A list item that should go compact inside a dense panel → the panel sets `--density: compact`, the item answers with a style query; where style queries are below the support floor, the item takes a `density` attribute from its caller (code-standard rule 9) rather than reading its parent, which code-standard rule 50 warns against.
 - A layout collapses to zero height after adding `container-type: inline-size` to a flex child → it had no width but its content's; give it `flex: 1` or an explicit inline size.
 - A page-level change (the navigation becomes a menu button) → a media query; the navigation's width is the viewport's, and a container adds nothing.
@@ -333,7 +333,7 @@ Reflow is [1.4.10](https://www.w3.org/WAI/WCAG22/Understanding/reflow.html)'s, t
 **What good looks like**
 - [weak] Text wraps first; truncation is the exception, chosen in the design ([disclosure: show more and truncation](../ui/patterns/disclosure.md#show-more-and-truncation)).
 - [weak] The whole text stays in the DOM; the cut is CSS, by lines, so it follows font size, zoom and language.
-- [required] Every cut has a keyboard-reachable way to read the rest (WCAG 2.1.1); the "Show more" control is code-standard rule 12's.
+- [required] Every cut has a keyboard-reachable way to read the rest (WCAG 2.1.1); the `Show more` control is code-standard rule 12's.
 
 **How**
 - [strong] **One line**: `overflow: hidden; text-overflow: ellipsis; white-space: nowrap` on a box with a width; a table cell's case is [html-semantics: table behaviour](html-semantics.md#table-behaviour).
@@ -349,7 +349,7 @@ Reflow is [1.4.10](https://www.w3.org/WAI/WCAG22/Understanding/reflow.html)'s, t
 
 **Cases**
 - A description cut to 120 characters in the template → keep the text whole and clamp to three lines; a character cut ignores zoom and language (code-standard rule 29, code-standard rule 57).
-- "Show more" appears under a one-line description → measure overflow before rendering the control.
+- `Show more` appears under a one-line description → measure overflow before rendering the control.
 - A clamped excerpt contains a link that disappears below the cut → move the link out, or do not clamp that block.
 
 **Accessibility**
@@ -369,7 +369,7 @@ Reflow is [1.4.10](https://www.w3.org/WAI/WCAG22/Understanding/reflow.html)'s, t
 - [weak] Fixed and sticky bars add the inset to their own padding; nothing else needs to know.
 
 **How**
-- [strong] Edge-to-edge drawing is opted into with `viewport-fit=cover` in the viewport meta; MDN "highly recommend[s]" the safe-area inset variables with it ([MDN, viewport meta](https://developer.mozilla.org/en-US/docs/Web/HTML/Guides/Viewport_meta_element)).
+- [strong] Edge-to-edge drawing is opted into with `viewport-fit=cover` in the viewport meta; MDN calls the safe-area inset variables "highly recommended" with it ([MDN, viewport meta](https://developer.mozilla.org/en-US/docs/Web/HTML/Guides/Viewport_meta_element)).
 - [strong] `env(safe-area-inset-top|right|bottom|left)` are 0 on a rectangular viewport with nothing occupying it, and a px value otherwise ([MDN `env()`](https://developer.mozilla.org/en-US/docs/Web/CSS/env)). Add them to the token, never replace it:
   ```css
   ds-bottom-bar { padding-block-end: calc(var(--space-3) + env(safe-area-inset-bottom)); }

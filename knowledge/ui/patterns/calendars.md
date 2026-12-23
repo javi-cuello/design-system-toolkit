@@ -7,8 +7,8 @@ How time is shown on a calendar: choosing between the month grid, the week and d
 **Use when / don't use**
 - [strong] **Month** for an overview of a span of weeks: which days are taken, which are free, what is coming. Atlassian uses its calendar "to visually present dates across the span of a month" ([Atlassian calendar](https://atlassian.design/components/calendar/usage)); Google Calendar, Zoom and Basecamp all offer a month view ([Google Calendar, change your view](https://support.google.com/calendar/answer/6110849?hl=en&co=GENIE.Platform%3DDesktop); [Zoom, viewing scheduled meetings](https://support.zoom.com/hc/en/article?id=zm_kb&sysparm_article=KB0060655); [Basecamp calendar](https://5.basecamp-help.com/article/1120-calendar)).
 - [strong] **Week, work week or day** when entries have times and their length matters. Google offers Day, Week and 4 days; Zoom offers Day, Work Week and Week; Outlook lets the reader choose which days a work week holds ([Microsoft Support, change how you view your calendar](https://support.microsoft.com/en-us/office/change-how-you-view-your-calendar-a4e0dfd2-89a1-4770-9197-a3e786f4cd8f)).
-- [strong] **List (agenda, schedule)** when the reader asks "what is next?" or reads one entry after another. Google, Zoom, Basecamp and FullCalendar each ship one ([FullCalendar list view](https://fullcalendar.io/docs/list-view)). Calendly's meetings page is only a list: "all your meetings in one timeline", "grouped by date" ([Calendly, manage your meetings](https://calendly.com/help/how-to-manage-your-meetings)).
-- [moderate] **The list view for screen-reader users.** Google: "We recommend the use of schedule view, also called agenda view, with a screen reader" ([Google Calendar with a screen reader](https://support.google.com/calendar/answer/6101541?hl=en)). Its month view warns that "Multiple events may not show on screen" (same page).
+- [strong] **List (agenda, schedule)** when the reader asks `what is next?` or reads one entry after another. Google, Zoom, Basecamp and FullCalendar each ship one ([FullCalendar list view](https://fullcalendar.io/docs/list-view)). Calendly's meetings page is only a list: "all your meetings in one timeline", "grouped by date" ([Calendly, manage your meetings](https://calendly.com/help/how-to-manage-your-meetings)).
+- [moderate] **The list view for screen-reader users.** Google: "We recommend the use of schedule view, also called agenda view, with a screen reader" ([Google Calendar with a screen reader](https://support.google.com/calendar/answer/6101541?hl=en)). Its month view warns that "Multiple events may not show on screen" ([Google Calendar with a screen reader](https://support.google.com/calendar/answer/6101541?hl=en)).
 - [weak] **Year** for a whole year at a glance; Google lists Year among its views ([Google](https://support.google.com/calendar/answer/6110849?hl=en&co=GENIE.Platform%3DDesktop)).
 - [weak] **A grid and a list together** when the reader both scans for gaps and reads the detail. Basecamp 3 put "a grid showing the current month + the next month" above "a straightforward agenda view"; a click on a day moves the agenda to it ([Signal v. Noise, Basecamp 3 schedule design](https://signalvnoise.com/svn3/new-in-basecamp-3-an-all-new-schedule-design/)). Basecamp's current calendar toggles between a monthly view and a chronological list ([Basecamp calendar](https://5.basecamp-help.com/article/1120-calendar)).
 - [moderate] Don't use a calendar where the dates are far from today. NN/g: calendar pickers suit dates "within less than a year"; further away they "require too much navigation" ([NN/g, date input](https://www.nngroup.com/articles/date-input/)). Carbon uses a calendar "when the user needs to know a date's relation to other days" ([Carbon date picker](https://carbondesignsystem.com/components/date-picker/usage/)).
@@ -37,7 +37,7 @@ How time is shown on a calendar: choosing between the month grid, the week and d
 
 **Check**
 - *Script:* could load each offered view with scripts off and assert it renders its period; assert the list view lists every entry the month view holds.
-- *Judgement:* Which question does the reader bring: "when am I free", "what is next" or "how long is this"? Does each view answer one of them?
+- *Judgement:* Which question does the reader bring: `when am I free`, `what is next` or `how long is this`? Does each view answer one of them?
 
 **Sources:** Atlassian, Carbon, NN/g, Google, Zoom, Microsoft, Basecamp, Calendly, MUI, FullCalendar, React Aria and MDN as linked. Products agree on month, week, day and list; they differ on whether a year view is offered.
 
@@ -53,7 +53,7 @@ How time is shown on a calendar: choosing between the month grid, the week and d
 - [contested] **Days outside the month: shown or blank.** FullCalendar draws them by default (`showNonCurrentDates`, default `true`) ([FullCalendar showNonCurrentDates](https://fullcalendar.io/docs/showNonCurrentDates)); Carbon's anatomy labels a "Day in next/previous month" (Carbon). APG's example leaves those cells blank (APG date picker). React Aria disables a cell outside the month ([React Aria useCalendarCell](https://github.com/adobe/react-spectrum/blob/main/packages/react-aria/src/calendar/useCalendarCell.ts)). The project decides.
 - [contested] **Six rows always, or as many as the month needs.** FullCalendar's `fixedWeekCount` defaults to `true`, always six weeks ([FullCalendar fixedWeekCount](https://fullcalendar.io/docs/fixedWeekCount)). Fluent's `showSixWeeksByDefault` defaults to `false` (Fluent calendar types). React Aria exposes `weeksInMonth` to override the locale's count (React Aria calendar). Six rows keep the grid's height from moving between months (design-standard rule 2 asks that controls do not move); the project decides.
 - [strong] **Weekends can be dropped from the view.** FullCalendar's `weekends` option decides "Whether to include Saturday/Sunday columns" ([FullCalendar weekends](https://fullcalendar.io/docs/weekends)); Zoom offers a Work Week view (Zoom); Outlook lets the reader pick the work week's days (Microsoft Support); Fluent takes `workWeekDays`, Monday to Friday by default (Fluent calendar types).
-- [moderate] **A compact grid marks a busy day with a dot.** Basecamp 3: "Every event or to-do that's due on a given day is represented by a dot" (Signal v. Noise); Fluent marks a day with a dot and adds "marked" to its name (Fluent CalendarGridDayCell; [Fluent strings](https://github.com/microsoft/fluentui/blob/master/packages/react-components/react-calendar-compat/library/src/utils/dateFormatting/dateFormatting.defaults.ts)).
+- [moderate] **A compact grid marks a busy day with a dot.** Basecamp 3: "Every event or to-do that's due on a given day is represented by a dot" ([Signal v. Noise, Basecamp 3 schedule design](https://signalvnoise.com/svn3/new-in-basecamp-3-an-all-new-schedule-design/)); Fluent marks a day with a dot and adds "marked" to its name (Fluent CalendarGridDayCell; [Fluent strings](https://github.com/microsoft/fluentui/blob/master/packages/react-components/react-calendar-compat/library/src/utils/dateFormatting/dateFormatting.defaults.ts)).
 
 **Cases**
 - Today is a filled circle in the brand colour and nothing else → keep the circle and add `aria-current="date"` and "Today" in the cell's name; colour alone fails 1.4.1.
@@ -84,7 +84,7 @@ How time is shown on a calendar: choosing between the month grid, the week and d
 
 **How**
 - [strong] **An entry carries a status, and the status set is small.** iCalendar gives an event three: TENTATIVE, CONFIRMED and CANCELLED, and a to-do four: NEEDS-ACTION, COMPLETED, IN-PROCESS and CANCELLED ([RFC 5545, 3.8.1.11](https://www.rfc-editor.org/rfc/rfc5545#section-3.8.1.11)). Google's events use confirmed, tentative and cancelled ([Google Calendar API](https://developers.google.com/workspace/calendar/api/v3/reference/events)); Microsoft Graph shows an event as free, tentative, busy, out of office or working elsewhere ([Microsoft Graph event](https://learn.microsoft.com/en-us/graph/api/resources/event?view=graph-rest-1.0)).
-- [moderate] **A status shows by pattern or shape, not colour alone.** New Outlook draws tentative as "blue slanted stripes" and out of office as "pink crosshatch". Free is a pale border and busy a solid fill ([Microsoft Support, availability status](https://support.microsoft.com/article/fbbf6d5c-bdb8-4018-a2e0-2e2f60642117)); the status set itself follows design-standard rule 15.
+- [moderate] **A status shows by pattern or shape, not colour alone.** New Outlook draws tentative and out of office as patterns, not only colours. Free is a pale border and busy a solid fill ([Microsoft Support, availability status](https://support.microsoft.com/article/fbbf6d5c-bdb8-4018-a2e0-2e2f60642117)); the status set itself follows design-standard rule 15.
 - [moderate] **Colour says which calendar or project an entry belongs to.** Google stores a colour per event (`colorId`) (Google Calendar API); Outlook colours its patterns in the calendar's colour (Microsoft Support, availability status). A legend or the entry's text names what each colour means (WCAG 1.4.1).
 - [moderate] **A day with more entries than fit shows "+N more".** FullCalendar's `dayMaxEvents` caps the entries in a cell and "The rest will show up in a popover" through a +more link ([FullCalendar dayMaxEvents](https://fullcalendar.io/docs/dayMaxEvents)); Google's month view has a More button that shows all events ([Google with a screen reader](https://support.google.com/calendar/answer/6101541?hl=en)).
 - [weak] **Declined or cancelled entries can be hidden.** Google has a "Show declined events" setting ([University of Michigan, Google Calendar declined events](https://teamdynamix.umich.edu/TDClient/30/Portal/KB/ArticleDet?ID=10542), a guide to Google's setting).
@@ -93,7 +93,7 @@ How time is shown on a calendar: choosing between the month grid, the week and d
 - A day booked as "maybe" and a confirmed day look the same pale blue → stripes or an outline for tentative, a solid fill for confirmed, with the word in the entry's name.
 - Six projects in six hues, with no legend → a legend, or the project name in each entry; the hue alone cannot be read by everyone.
 - Nine entries on one day overflow the cell → three, then "+6 more" opening the whole day.
-- "Booked" on the calendar, "Reserved" in the list → one name everywhere (design-standard rule 15).
+- `Booked` on the calendar, `Reserved` in the list → one name everywhere (design-standard rule 15).
 
 **Accessibility**
 - [required] 1.4.1 Use of Color (status and project are text or pattern too), 1.4.3 Contrast (the entry's text on its fill), 2.5.8 Target Size (a "+N more" link is at least 24px).
@@ -146,7 +146,7 @@ How time is shown on a calendar: choosing between the month grid, the week and d
 
 **Use when / don't use**
 - [strong] Every calendar view has Previous, Next and a way back to today. Google: arrows "to move to recent dates in the past or future" and "click Today" ([Google](https://support.google.com/calendar/answer/6110849?hl=en&co=GENIE.Platform%3DDesktop)); Zoom: "Next to Today, click the back arrow" ([Zoom](https://support.zoom.com/hc/en/article?id=zm_kb&sysparm_article=KB0060655)); Fluent ships a "Go to today" link ([Fluent strings](https://github.com/microsoft/fluentui/blob/master/packages/react-components/react-calendar-compat/library/src/utils/dateFormatting/dateFormatting.defaults.ts)); FullCalendar's toolbar has prev, next and today.
-- [moderate] A "go to date" control when readers jump far. Google's `g` goes "to a specific date" ([Google keyboard shortcuts](https://support.google.com/calendar/answer/37034?hl=en&co=GENIE.Platform%3DDesktop)); Zoom opens a date list from the current date (Zoom).
+- [moderate] A `go to date` control when readers jump far. Google's `g` goes "to a specific date" ([Google keyboard shortcuts](https://support.google.com/calendar/answer/37034?hl=en&co=GENIE.Platform%3DDesktop)); Zoom opens a date list from the current date (Zoom).
 
 **How**
 - [strong] **The period heading names what is on screen and is a heading.** FullCalendar's title is `role="heading"` with `aria-level` from `headingLevel` ([FullCalendar ToolbarSection](https://github.com/fullcalendar/fullcalendar/blob/main/packages/preact/src/component/ToolbarSection.tsx)); APG's month is an `h2` with `aria-live="polite"` ([APG date picker dialog](https://www.w3.org/WAI/ARIA/apg/patterns/dialog-modal/examples/datepicker-dialog/)); React Aria announces the visible range when it changes ([React Aria useCalendarBase](https://github.com/adobe/react-spectrum/blob/main/packages/react-aria/src/calendar/useCalendarBase.ts)).
@@ -159,8 +159,8 @@ How time is shown on a calendar: choosing between the month grid, the week and d
 - [required] **The view and period are in the address.** A calendar's view and date are the state of a list, which code-standard rule 67 puts in the URL; a reload, Back and a shared link reopen the same period ([ux: state persistence and restore](../design/ux.md#state-persistence-and-restore)).
 
 **Cases**
-- The heading reads "November" while the week view shows 30 Nov to 6 Dec → "30 Nov – 6 Dec 2026"; the heading names the range on screen.
-- Next is an arrow with no name → "Next month" or "Next week", following the view.
+- The heading reads `November` while the week view shows 30 Nov to 6 Dec → `30 Nov – 6 Dec 2026`; the heading names the range on screen.
+- Next is an arrow with no name → `Next month` or `Next week`, following the view.
 - A booking calendar opens 60 days ahead and Next keeps working past day 60 into empty months → Next disabled at the last bookable month.
 - A reload returns to this month after the reader paged to March → put the view and date in the address.
 - Today is pressed while today is already in view and nothing happens → disable it in that state, as FullCalendar does, or let it move focus to today.
@@ -220,10 +220,10 @@ How the period heading, Previous and Next, and Today are laid out in one row. Wh
 - [moderate] On a phone, offer the list and narrow time views; drop the wide ones. Zoom's mobile calendar offers Agenda, Day and 3 Day, where its desktop adds Week and Month ([Zoom](https://support.zoom.com/hc/en/article?id=zm_kb&sysparm_article=KB0060655)); Google's Android app names Schedule and Month ([Google Calendar on Android](https://support.google.com/calendar/answer/6110849?hl=en&co=GENIE.Platform%3DAndroid)).
 
 **How**
-- [moderate] **Swipe moves between periods, beside the buttons.** Zoom: "Swipe right to view previous scheduled meetings" (Zoom); Google: "swipe left or right" to change months (Google on Android).
-- [moderate] **A compact month opens from the heading.** Google: "tap the month name in the top left" to open the month (Google on Android); Zoom: "tap the down arrow to show the calendar, then tap the date" (Zoom).
+- [moderate] **Swipe moves between periods, beside the buttons.** Zoom: "Swipe right to view previous scheduled meetings" (Zoom); Google: "swipe left or right" to change months ([Google Calendar on Android](https://support.google.com/calendar/answer/6110849?hl=en&co=GENIE.Platform%3DAndroid)).
+- [moderate] **A compact month opens from the heading.** Google: "In the top left, tap the month name" to open the month ([Google Calendar on Android](https://support.google.com/calendar/answer/6110849?hl=en&co=GENIE.Platform%3DAndroid)); Zoom: "tap the down arrow to show the calendar, then tap the date" (Zoom).
 - [weak] **A phone's month view chooses how much each day shows.** Apple's iPhone month view offers Compact ("a single bar indicator for the events on each day"), Stacked, Details ("Show event titles") and List ([Apple, change how you view events](https://support.apple.com/guide/iphone/change-how-you-view-events-iphfd1054569/ios)).
-- [moderate] **"Jump to today" stays in reach.** Google's Android app puts it at the top right (Google on Android); Zoom keeps Today next to the arrows (Zoom).
+- [moderate] **`Jump to today` stays in reach.** Google's Android app puts it at the top right (Google on Android); Zoom keeps Today next to the arrows (Zoom).
 
 **Cases**
 - A seven-column month on a 360px screen with entry titles cut to two letters → dots in the month and the list for detail, or the list view alone.
@@ -248,7 +248,7 @@ How the period heading, Previous and Next, and Today are laid out in one row. Wh
 ## Empty periods
 
 **Use when / don't use**
-- [moderate] Show an empty period as empty days, not as an error. Basecamp 3's grid made free time visible: "Now you can see gaps in time" (Signal v. Noise). A list view with nothing in its range says so: FullCalendar shows "No events to display" ([FullCalendar list view](https://fullcalendar.io/docs/list-view)).
+- [moderate] Show an empty period as empty days, not as an error. Basecamp 3's grid made free time visible: "Now you can see gaps in time" ([Signal v. Noise, Basecamp 3 schedule design](https://signalvnoise.com/svn3/new-in-basecamp-3-an-all-new-schedule-design/)). A list view with nothing in its range says so: FullCalendar shows "No events to display" ([FullCalendar list view](https://fullcalendar.io/docs/list-view)).
 
 **How**
 - [weak] **An empty list offers the next thing.** Basecamp: with no events in the next 7 days, "you'll see a message with the option to view all future events" ([Basecamp](https://5.basecamp-help.com/article/1120-calendar)).
@@ -256,7 +256,7 @@ How the period heading, Previous and Next, and Today are laid out in one row. Wh
 
 **Cases**
 - An empty week shows a full-screen illustration over the grid → the grid with empty days; free days are the answer the reader came for.
-- A list for next week reads "No events" and stops → "Nothing next week" with a link to the next period that has entries.
+- A list for next week reads `No events` and stops → `Nothing next week` with a link to the next period that has entries.
 
 **Accessibility**
 - [required] 4.1.3 Status Messages (an empty result after a period change is announced), 1.3.1 (the empty message is text, not an image).
@@ -313,19 +313,19 @@ How the period heading, Previous and Next, and Today are laid out in one row. Wh
 
 **Use when / don't use**
 - [strong] **A calendar for choosing a date is a grid widget.** APG's date picker marks the `table` as a `grid`, so rows and cells take `row` and `gridcell` (APG date picker); React Aria gives its grid `role="grid"` and its cells `gridcell` (React Aria useCalendarCell); Fluent's cells are `gridcell` (Fluent CalendarGridDayCell).
-- [moderate] **A calendar that is read, not chosen from, is a table.** APG suggests a static table "when content isn't interactive" ([APG grid pattern](https://www.w3.org/WAI/ARIA/apg/patterns/grid/)); FullCalendar's month is `role="table"` with `role="cell"` cells and the entries as lists (FullCalendar DayGridLayout; DayGridCell).
+- [moderate] **A calendar that is read, not chosen from, is a table.** APG's table is "a static tabular structure", "not an interactive widget" ([APG table pattern](https://www.w3.org/WAI/ARIA/apg/patterns/table/)), and its grid is for tabular information that is "editable or interactive" ([APG grid pattern](https://www.w3.org/WAI/ARIA/apg/patterns/grid/)); FullCalendar's month is `role="table"` with `role="cell"` cells and the entries as lists (FullCalendar DayGridLayout; DayGridCell).
 
 **How**
 - [strong] **In a grid, one Tab stop and arrows between days.** APG's grid: "Only one of the focusable elements contained by the grid is included in the page tab sequence" (APG grid pattern). APG's date picker keys: arrows by day and week, Home and End to the week's ends, Page Up and Page Down by month, with Shift by year (APG date picker); React Aria handles the same keys (React Aria useCalendarGrid).
-- [contested] **Which way Page Up goes.** APG: "Changes the grid of dates to the previous month" (APG date picker). MUI's calendar sends it to the next month: `case 'PageUp': focusDay(adapter.addMonths(day, 1))` ([MUI DayCalendar source](https://github.com/mui/mui-x/blob/master/packages/x-date-pickers/src/DateCalendar/DayCalendar.tsx)). The project decides.
+- [contested] **Which way Page Up goes.** APG: "Changes the grid of dates to the previous month" ([APG date picker](https://www.w3.org/WAI/ARIA/apg/patterns/dialog-modal/examples/datepicker-dialog/)). MUI's calendar sends it to the next month: `case 'PageUp': focusDay(adapter.addMonths(day, 1))` ([MUI DayCalendar source](https://github.com/mui/mui-x/blob/master/packages/x-date-pickers/src/DateCalendar/DayCalendar.tsx)). The project decides.
 - [contested] **Disabled dates in focus order, or skipped.** Atlassian: "Disabled dates appear in the focus order, but can't be selected" ([Atlassian](https://atlassian.design/components/calendar/usage)). Fluent makes an out-of-range day focusable only when `allFocusable` is set (Fluent CalendarGridDayCell). The project decides.
-- [strong] **Each day's name is the full date with its state.** React Aria: weekday, day, month and year, then "Today" and "selected" ([React Aria strings](https://github.com/adobe/react-spectrum/blob/main/packages/react-aria/intl/calendar/en-US.json)); Atlassian announces "the full date, including day, month, and year" (Atlassian); Fluent appends "marked" to a marked day (Fluent strings).
+- [strong] **Each day's name is the full date with its state.** React Aria: weekday, day, month and year, then "Today" and "selected" ([React Aria strings](https://github.com/adobe/react-spectrum/blob/main/packages/react-aria/intl/calendar/en-US.json)); Atlassian: on focus, "the full date (day, month and year) will be announced" (Atlassian); Fluent appends "marked" to a marked day (Fluent strings).
 - [contested] **Day-name headers: read with their full name, or hidden.** APG's `th` has an `abbr` with "the full spelling of the name of the day" (APG date picker). React Aria hides the headers from screen readers, since each cell's name holds the weekday ([React Aria useCalendarGrid](https://github.com/adobe/react-spectrum/blob/main/packages/react-aria/src/calendar/useCalendarGrid.ts)). The project decides.
 - [weak] **The date in an entry or cell is machine-readable.** HTML's `time` element carries a `datetime` value beside the text ([WHATWG, the time element](https://html.spec.whatwg.org/multipage/text-level-semantics.html#the-time-element)).
 
 **Cases**
 - A month of events built as a `grid` with every cell a Tab stop → a table, entries as links; or a grid with one Tab stop, not both.
-- A screen reader hears "22" on a day → "Sunday, 22 November 2026, today".
+- A screen reader hears `22` on a day → `Sunday, 22 November 2026, today`.
 - Page Down changes the month but focus stays on a cell now hidden → move focus to the same day in the new month, or the last day if it does not exist (APG).
 
 **Accessibility**

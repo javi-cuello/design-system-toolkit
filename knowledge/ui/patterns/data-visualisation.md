@@ -7,7 +7,7 @@ How an interface turns figures into a chart that says one thing clearly, to ever
 **Use when / don't use**
 - [strong] Chart when the shape of the data is the message: a trend, a ranking, a distribution, a part of a whole. Use a table when people need exact values or act on rows ([dashboards: tables or charts](../profiles/dashboards.md#tables-or-charts)).
 - [weak] Write the message first. The Analysis Function: "If you cannot write down the message your chart is giving in a few sentences, you should think again about the chart you have chosen" ([Government Analysis Function, charts](https://analysisfunction.civilservice.gov.uk/policy-store/data-visualisation-charts/)).
-- [moderate] Don't chart a single number. One value, or one value and its change, is a number with its comparison ([data: KPI tiles](data.md#kpi-tiles)); one share of one total is a sentence: Datawrapper says that when "you only need to communicate one share of one total", text may do better than a chart ([Datawrapper, stacked column charts](https://www.datawrapper.de/academy/what-to-consider-when-creating-stacked-column-charts)).
+- [moderate] Don't chart a single number. One value, or one value and its change, is a number with its comparison ([data: KPI tiles](data.md#kpi-tiles)); one share of one total is a sentence: Datawrapper says that if "you only want to communicate one share of one total", text may do better than a chart ([Datawrapper, stacked column charts](https://www.datawrapper.de/academy/what-to-consider-when-creating-stacked-column-charts)).
 
 **How**
 - [weak] Choose by the job the reader must do. The FT's Visual Vocabulary sorts forms by job: magnitude ("Show size comparisons"), change over time, part-to-whole, distribution ("Show values in a dataset and how often they occur"), ranking, deviation, correlation, flow and spatial ([FT Visual Vocabulary](https://github.com/Financial-Times/chart-doctor/tree/main/visual-vocabulary)).
@@ -21,17 +21,17 @@ How an interface turns figures into a chart that says one thing clearly, to ever
 | Relationship | scatter | dual-axis lines |
 | A single value | the number and its comparison | a one-bar chart, a gauge |
 
-- [strong] NN/g: bar charts "work well" for most comparisons, and "If you want to show a data trend over time, a line chart will work better than a bar chart" ([NN/g, choosing chart types](https://www.nngroup.com/articles/choosing-chart-types/)). Length and position encode quantity best; area and angle poorly ([NN/g, dashboards](https://www.nngroup.com/articles/dashboards-preattentive/)).
-- [contested] Pies: the Analysis Function allows them only when "there are five categories or fewer" and one dominates; Primer advises "no more than five slices" ([Primer data visualisation](https://primer.style/product/ui-patterns/data-visualization/)); NN/g lists them among types to avoid. The toolkit follows the narrow allowance and prefers a bar.
-- [weak] Gauges: NN/g says gauges "consume a lot of precious space" and are harder to read than linear graphs. A ratio against a limit is a single bar against 100%, or the number.
+- [strong] NN/g: bar charts "works well" for most comparisons, and "If you want to show a data trend over time, a line chart will work better than a bar chart" ([NN/g, choosing chart types](https://www.nngroup.com/articles/choosing-chart-types/)). Length and position encode quantity best; area and angle poorly ([NN/g, dashboards](https://www.nngroup.com/articles/dashboards-preattentive/)).
+- [contested] Pies: the Analysis Function allows them only when "there are five categories or fewer" and one dominates (Government Analysis Function, charts); Primer advises "no more than five slices" ([Primer data visualisation](https://primer.style/product/ui-patterns/data-visualization/)); NN/g lists them among types to avoid. The toolkit follows the narrow allowance and prefers a bar.
+- [weak] Gauges: NN/g says gauges "consume a lot of precious space" (NN/g, dashboards) and are harder to read than linear graphs. A ratio against a limit is a single bar against 100%, or the number.
 - [weak] Declare whether the screen is operational or analytical ([dashboards: operational or analytical](../profiles/dashboards.md#operational-or-analytical)): it decides how much each chart shows and how interactive it is.
 
 **Cases**
 - A pie of twelve component categories → a sorted horizontal bar chart.
 - Monthly findings over two years as bars → a line.
 - Two measures with different units on one chart with two y-axes → two charts sharing the x-axis ([simplicity](#simplicity)).
-- A gauge for "68% coverage" → a single bar against 100%, or a number with its comparison: a gauge encodes by angle.
-- A chart with one bar for "Open findings: 48" → the number, with its change since the last audit.
+- A gauge for `68% coverage` → a single bar against 100%, or a number with its comparison: a gauge encodes by angle.
+- A chart with one bar for `Open findings: 48` → the number, with its change since the last audit.
 
 **Accessibility**
 - [required] 1.1.1 Non-text Content: every chart has a text alternative stating its message, and its data in a table ([long descriptions and data tables](#long-descriptions-and-data-tables)).
@@ -57,13 +57,13 @@ How an interface turns figures into a chart that says one thing clearly, to ever
 - [strong] Direct labels in place of a legend; one value axis; no 3D, shadows, shaded backgrounds or decoration.
 
 **How**
-- [moderate] Keep it simple. The Analysis Function: "We advise to keep charts as simple as possible", avoiding shaded backgrounds, unnecessary borders, patterns, shadows, thick or dark gridlines and "3D shapes". Carbon asks that anything that could distract from reading the data come out ([Carbon dashboards](https://carbondesignsystem.com/data-visualization/dashboards/)).
+- [moderate] Keep it simple. The Analysis Function: "We advise to keep charts as simple as possible", avoiding shaded backgrounds, unnecessary borders, patterns, shadows, thick or dark gridlines and "3D shapes" ([Government Analysis Function, charts](https://analysisfunction.civilservice.gov.uk/policy-store/data-visualisation-charts/)). Carbon asks that anything that could distract from reading the data come out ([Carbon dashboards](https://carbondesignsystem.com/data-visualization/dashboards/)).
 - [moderate] One colour by default. Atlassian: "Use a single color as the default for data visualizations. Only add more colors when needing to differentiate between data categories" ([Atlassian data visualisation colour](https://atlassian.design/foundations/color/data-visualization-color)). Storytelling with Data: "A good way to start is with shades of grey and then use color only where you want your audience to focus" ([SWD, apply colour thoughtfully](https://www.storytellingwithdata.com/blog/apply-color-thoughtfully-in-your-graphs)).
 - [weak] One message per chart. Two questions are two charts, or one chart and a sentence. A chart that needs a paragraph to read is doing two jobs.
-- [strong] Direct labels over legends. Carbon: "When possible, avoid using a legend and label data representations directly"; "Only use a legend if you can't safely assume there will be enough space to apply labels directly" ([Carbon legends](https://carbondesignsystem.com/data-visualization/legends/)). The Analysis Function says legends should be avoided "unless necessary", since they rely on colour to match label to data. Datawrapper: "Place the words that explain your chart elements as close to those elements as possible" ([Datawrapper, text in data visualisations](https://www.datawrapper.de/blog/text-in-data-visualizations)).
-- [moderate] No dual axes. The Analysis Function: "we do not recommend using dual axis charts"; Datawrapper: their scales "are arbitrary and can therefore (deliberately) mislead readers", and it offers side-by-side charts, an indexed chart, or showing one series and annotating the other ([Datawrapper, dual-axis charts](https://www.datawrapper.de/blog/dualaxis)).
-- [weak] No 3D: it makes a chart "much more difficult to interpret quickly and accurately" (NN/g, dashboards).
-- [weak] Lead with the point: Datawrapper's "Give the main statement first and the precise data explanation later" applies to a chart's title and summary.
+- [strong] Direct labels over legends. Carbon: "When possible, avoid using a legend and label data representations directly"; "Only use a legend if you can't safely assume there will be enough space to apply labels directly" ([Carbon legends](https://carbondesignsystem.com/data-visualization/legends/)). The Analysis Function says legends should be avoided "unless necessary", since they rely on colour to match label to data ([Government Analysis Function, charts](https://analysisfunction.civilservice.gov.uk/policy-store/data-visualisation-charts/)). Datawrapper: "Place the words that explain your chart elements as close to those elements as possible" ([Datawrapper, text in data visualisations](https://www.datawrapper.de/blog/text-in-data-visualizations)).
+- [moderate] No dual axes. The Analysis Function: "we do not recommend using dual axis charts" (Government Analysis Function, charts); Datawrapper: their scales "are arbitrary and can therefore (deliberately) mislead readers", and it offers side-by-side charts, an indexed chart, or showing one series and annotating the other ([Datawrapper, dual-axis charts](https://www.datawrapper.de/blog/dualaxis)).
+- [weak] No 3D: it makes a chart "much more difficult to interpret quickly and accurately" ([NN/g, dashboards](https://www.nngroup.com/articles/dashboards-preattentive/)).
+- [weak] Lead with the point: Datawrapper's "Give the main statement first and the precise data explanation later" (Datawrapper, text in data visualisations) applies to a chart's title and summary.
 - [weak] Label selectively: the endpoint, the extreme, the one series the message is about; a value on every point goes unread.
 - [weak] Tufte's data-ink argument is the usual authority here, but it lives in his books; no page of his opened for this section states it, so it is not cited.
 
@@ -71,7 +71,7 @@ How an interface turns figures into a chart that says one thing clearly, to ever
 - A bar chart in six colours, one per bar, for one measure → one colour for every bar; the axis already names the categories.
 - Two lines on two y-axes that seem to cross at a meaningful moment → two charts on a shared x-axis, or both indexed to 100 at the start.
 - A chart with a legend box naming its only series → drop the box; the title says what is plotted.
-- A findings card with an open-count line and, beside it, a separate filed-and-closed bar chart, read as too complex → choose the question. If it is "is the backlog shrinking?", keep the open-count line, lead with the number and its change, and put filed and closed per period in the hover detail and the table ([line charts and small data](#line-charts-and-small-data)). If filed against closed is the question, it gets the chart and the open count becomes the number above it.
+- A findings card with an open-count line and, beside it, a separate filed-and-closed bar chart, read as too complex → choose the question. If it is `is the backlog shrinking?`, keep the open-count line, lead with the number and its change, and put filed and closed per period in the hover detail and the table ([line charts and small data](#line-charts-and-small-data)). If filed against closed is the question, it gets the chart and the open count becomes the number above it.
 
 **Accessibility**
 - [weak] Fewer marks and direct labels help everyone, and help most the readers with low vision, cognitive disabilities or colour-vision deficiency; direct labels also meet 1.4.1 and relieve 1.4.11 (see [long descriptions and data tables](#long-descriptions-and-data-tables)).
@@ -96,26 +96,26 @@ How an interface turns figures into a chart that says one thing clearly, to ever
 - [moderate] A palette validated for contrast and colour-vision deficiency, in each theme, with dark mode as its own palette.
 
 **How**
-- [moderate] **Categorical** for unrelated categories, applied "in sequence strictly"; the order maximises contrast between neighbours ([Carbon colour palettes](https://carbondesignsystem.com/data-visualization/color-palettes/)). Atlassian says to follow its numbered sequence so each colour "is visually distinct from its neighbors across all color deficiencies". Pin each series to its colour so a filter does not reshuffle colours, and keep the same series in the same colour on every chart of a dashboard (Carbon dashboards: "Always use consistent colors for each data set within a dashboard"; [dashboards: colour and legends across charts](../profiles/dashboards.md#colour-and-legends-across-charts)).
-- [contested] **How many**: the Analysis Function recommends "a limit of four categories" ([Analysis Function, colours in charts](https://analysisfunction.civilservice.gov.uk/policy-store/data-visualisation-colours-in-charts/)); ONS "five colours or fewer" and "Never use more than nine" ([ONS, using colours in charts](https://service-manual.ons.gov.uk/data-visualisation/colours/using-colours-in-charts)); Atlassian 5–6; Datawrapper "If you need more than seven colors in a chart, consider using another chart type" ([Datawrapper, choosing colours](https://www.datawrapper.de/academy/what-to-consider-when-choosing-colors-for-data-visualization)). The toolkit aims at four and stops at six: past it, group the tail into "Other", facet into small multiples, or use a table. Never generate more hues.
-- [moderate] **Ordinal** for categories with an order (severity, size tiers, stages): ONS asks for "colours on a scale" for categories with an order. A one-hue ramp shows the order; Datawrapper warns the reverse too: "Don't use a gradient color palette for categories and the other way round", since shades of one hue imply a ranking.
-- [weak] **Sequential** for magnitude, one hue, darkest for the largest in a light theme; Carbon: "In dark themes, the lightest color denotes the largest values". **Diverging** only when the data has a meaningful midpoint, two hues read as opposite with a neutral middle.
-- [moderate] **Emphasis**: one series in the accent, the rest grey. Atlassian uses its neutral chart colour "for the less important data when you want other data to stand out"; Datawrapper: grey for less important elements, highlight colours "reserved for your most important data points".
-- [moderate] **Status** colours (error, warning, success) colour a series only when the series is that status. Atlassian warns status colours "may be hard for users with color deficiencies to tell apart" and asks for other visual indicators; Carbon reserves red for danger and green for success.
+- [moderate] **Categorical** for unrelated categories, applied "in sequence strictly"; the order maximises contrast between neighbours ([Carbon colour palettes](https://carbondesignsystem.com/data-visualization/color-palettes/)). Atlassian says to follow its numbered sequence so each colour "is visually distinct from its neighbors across all color deficiencies" ([Atlassian data visualisation colour](https://atlassian.design/foundations/color/data-visualization-color)). Pin each series to its colour so a filter does not reshuffle colours, and keep the same series in the same colour on every chart of a dashboard ([Carbon dashboards](https://carbondesignsystem.com/data-visualization/dashboards/): "Always use consistent colors for each data set within a dashboard"; [dashboards: colour and legends across charts](../profiles/dashboards.md#colour-and-legends-across-charts)).
+- [contested] **How many**: the Analysis Function recommends "a limit of four categories" ([Analysis Function, colours in charts](https://analysisfunction.civilservice.gov.uk/policy-store/data-visualisation-colours-in-charts/)); ONS "five colours or fewer" ([ONS, using colours in charts](https://service-manual.ons.gov.uk/data-visualisation/colours/using-colours-in-charts)); Atlassian 5–6; Datawrapper "If you need more than seven colors in a chart, consider using another chart type" ([Datawrapper, choosing colours](https://www.datawrapper.de/academy/what-to-consider-when-choosing-colors-for-data-visualization)). The toolkit aims at four and stops at six: past it, group the tail into "Other", facet into small multiples, or use a table. Never generate more hues.
+- [moderate] **Ordinal** for categories with an order (severity, size tiers, stages): ONS asks for "colours on a scale" for categories with an order ([ONS, using colours in charts](https://service-manual.ons.gov.uk/data-visualisation/colours/using-colours-in-charts)). A one-hue ramp shows the order; Datawrapper warns the reverse too: "Don't use a gradient color palette for categories and the other way round" (Datawrapper, choosing colours), since shades of one hue imply a ranking.
+- [weak] **Sequential** for magnitude, one hue, darkest for the largest in a light theme; Carbon: "In dark themes, the lightest color denotes the largest values" (Carbon colour palettes). **Diverging** only when the data has a meaningful midpoint, two hues read as opposite with a neutral middle.
+- [moderate] **Emphasis**: one series in the accent, the rest grey. Atlassian uses its neutral chart colour "for the less important data when you want other data to stand out" (Atlassian data visualisation colour); Datawrapper: grey for less important elements, highlight colours "reserved for your most important data points" (Datawrapper, choosing colours).
+- [moderate] **Status** colours (error, warning, success) colour a series only when the series is that status. Atlassian warns status colours "may be hard for users with color deficiencies to tell apart" (Atlassian data visualisation colour) and asks for other visual indicators; Carbon reserves red for danger and green for success.
 - [required] **Contrast and colour-vision deficiency**: marks reach 3:1 against the surface; the Analysis Function's categorical palette has every colour, and every adjacent pair in order, at 3:1 against white, and its sequential palette has only its three darkest blues at 3:1. Validate any palette by computation in each theme, never by eye (WCAG 1.4.11).
-- [moderate] **Dark mode is its own palette**, redefined per theme from the colour roles and validated separately; Carbon ships light and dark variants. The Analysis Function's palettes are "designed to be used with a white background", so they do not carry over to a dark theme.
+- [moderate] **Dark mode is its own palette**, redefined per theme from the colour roles and validated separately; Carbon ships light and dark variants. The Analysis Function's palettes are "designed to be used with a white background" (Analysis Function, colours in charts), so they do not carry over to a dark theme.
 
 **Cases**
-- An activity card stacks five snapshot days of Breaking, Minor and Patch in three orange shades, and reads as one muddy colour → the ramp is right for ordinal data but fails at that size: run through the dataviz validator, an illustrative orange ramp (`#c2410c`, `#ea580c`, `#fb923c`) passes its ordinal checks yet its closest neighbours sit at ΔE 9.5 under normal vision, under the categorical floor of 15, and its light end is 2.2:1 on white. When the message is "were there breaking changes?", Breaking takes the one accent and Minor and Patch one grey, with the counts as text; otherwise the counts per day are a short table ([stacked bars](#stacked-bars-and-when-not-to-stack)).
+- An activity card stacks five snapshot days of Breaking, Minor and Patch in three orange shades, and reads as one muddy colour → the ramp is right for ordinal data but fails at that size: run through the dataviz validator, an illustrative orange ramp (`#c2410c`, `#ea580c`, `#fb923c`) passes its ordinal checks yet its closest neighbours sit at ΔE 9.5 under normal vision, under the categorical floor of 15, and its light end is 2.2:1 on white. When the message is `were there breaking changes?`, Breaking takes the one accent and Minor and Patch one grey, with the counts as text; otherwise the counts per day are a short table ([stacked bars](#stacked-bars-and-when-not-to-stack)).
 - A filter removes the second series and every remaining line changes colour → pin colours to series, not positions.
-- Red and green bars for "this year" and "last year" → categorical colours; red and green carry status meaning and fail for colour-blind readers.
+- Red and green bars for `this year` and `last year` → categorical colours; red and green carry status meaning and fail for colour-blind readers.
 - A heatmap uses the categorical palette for magnitudes → a sequential palette.
 - The light theme's palette reused on the dark surface, where its darkest step vanishes → a dark palette, validated on the dark surface.
 
 **Accessibility**
-- [required] 1.4.11 Non-text Contrast ([W3C Understanding 1.4.11](https://www.w3.org/WAI/WCAG22/Understanding/non-text-contrast.html)): marks reach 3:1 against the surface, or the labels or the table carry the same information ([contrast of marks and text](#contrast-of-marks-and-text)); Primer: "All chart marks ... must meet a 3:1 contrast ratio against the background".
-- [required] 1.4.1 Use of Color: series are told apart by label, position, line style or marker as well as colour. Chartability: "Color must not be the only channel for conveying meaningful or essential information".
-- [required] Text never wears a light data colour; labels use text tokens at 4.5:1 (Primer: "Axis labels must have a 4.5:1 contrast against the background") (WCAG 1.4.3).
+- [required] 1.4.11 Non-text Contrast ([W3C Understanding 1.4.11](https://www.w3.org/WAI/WCAG22/Understanding/non-text-contrast.html)): marks reach 3:1 against the surface, or the labels or the table carry the same information ([contrast of marks and text](#contrast-of-marks-and-text)); Primer: "All chart marks ... must meet a 3:1 contrast ratio against the background" ([Primer data visualisation](https://primer.style/product/ui-patterns/data-visualization/)).
+- [required] 1.4.1 Use of Color: series are told apart by label, position, line style or marker as well as colour. Chartability: "Color must not be the only channel for conveying meaningful or essential information" ([Chartability heuristics](https://chartability.github.io/POUR-CAF/)).
+- [required] Text never wears a light data colour; labels use text tokens at 4.5:1 (WCAG 1.4.3); Primer: "Axis labels must have a 4.5:1 contrast against the background" (Primer data visualisation).
 
 **Build**
 - [required] Colour pinned to a series by attribute: `data-series="errors"` mapped once to the categorical palette's custom properties, so a filter cannot reshuffle colours (code-standard rule 6, code-standard rule 22; [html-semantics: *Charts in markup*](../../code/html-semantics.md#charts-in-markup)).
@@ -133,17 +133,17 @@ How an interface turns figures into a chart that says one thing clearly, to ever
 
 **Use when / don't use**
 - [moderate] Stack when the total matters and the reader compares one part across bars: the part on the baseline.
-- [weak] Don't stack to compare every part across bars: NN/g says "stacked bar charts are in fact very hard to understand", since only segments on the same baseline compare easily, and offers a series of separate bar charts instead (NN/g, choosing chart types).
+- [weak] Don't stack to compare every part across bars: NN/g says "stacked bar charts are in fact very hard to understand", since only segments on the same baseline compare easily, and offers a series of separate bar charts instead ([NN/g, choosing chart types](https://www.nngroup.com/articles/choosing-chart-types/)).
 
 **How**
-- [moderate] Few series. The Analysis Function: "Aim for a maximum of four categories within each stack"; the FT's stacked column is "difficult to read with more than a few components" (FT Visual Vocabulary). Two or three is better.
+- [moderate] Few series. The Analysis Function: "Aim for a maximum of four categories within each stack" ([Government Analysis Function, charts](https://analysisfunction.civilservice.gov.uk/policy-store/data-visualisation-charts/)); the FT's stacked column is "difficult to read with more than a few components" ([FT Visual Vocabulary](https://github.com/Financial-Times/chart-doctor/tree/main/visual-vocabulary)). Two or three is better.
 - [moderate] The series that matters on the baseline. Datawrapper: "Bring the most important value to the bottom of the chart" ([Datawrapper, stacked column charts](https://www.datawrapper.de/academy/what-to-consider-when-creating-stacked-column-charts)); SWD: "it's hard to compare the subcomponents across categories that aren't aligned to the same baseline" ([SWD, what is a bar chart](https://www.storytellingwithdata.com/blog/2020/2/19/what-is-a-bar-chart)), and its readers recommend "putting the piece of most interest at the baseline" ([SWD, use cases for stacked bars](https://www.storytellingwithdata.com/blog/2017/11/22/use-cases-for-stacked-bars)).
-- [weak] Or highlight one series against grey: SWD's example keeps one part "in blue and the rest of the bar coloured grey".
+- [weak] Or highlight one series against grey: SWD's example keeps one part "in blue and the rest of the bar coloured grey" ([SWD, use cases for stacked bars](https://www.storytellingwithdata.com/blog/2017/11/22/use-cases-for-stacked-bars)).
 - [weak] Alternatives (Datawrapper): to compare the same parts across totals, split bars or small multiples; if the total does not matter over time, a line chart; if only one total's parts matter, a bar chart; for one share of one total, text.
 - [weak] Segments separated by a thin gap in the surface colour, not an outline; labels inside a segment only when they fit with padding.
 
 **Cases**
-- The activity card of five snapshot days in three orange shades → five days do not need a stacked chart: the counts per day as a short table or a line of text ("2 breaking, 5 minor, 11 patch on 9 Oct"), or Breaking alone in the accent on the baseline with Minor and Patch grey above it.
+- The activity card of five snapshot days in three orange shades → five days do not need a stacked chart: the counts per day as a short table or a line of text (`2 breaking, 5 minor, 11 patch on 9 Oct`), or Breaking alone in the accent on the baseline with Minor and Patch grey above it.
 - Six release types stacked per month → the two the reader acts on, the rest as "Other", or small multiples.
 - A stack where the series that matters sits third → move it to the baseline.
 
@@ -169,17 +169,17 @@ How an interface turns figures into a chart that says one thing clearly, to ever
 - [weak] Bars for a few periods of a count, and numbers for fewer still: ONS says "Column charts may be more suitable than line charts when you want to highlight individual data points or when you have only a few data points" ([ONS, column chart](https://service-manual.ons.gov.uk/data-visualisation/chart-types/column-chart)).
 
 **How**
-- [weak] Stock or flow. A level at a moment (open findings) is a line; a count within each period (findings filed this week) is flow: ONS, "Consider using a column chart instead of a line chart when displaying flow data".
+- [weak] Stock or flow. A level at a moment (open findings) is a line; a count within each period (findings filed this week) is flow: ONS, "Consider using a column chart instead of a line chart when displaying flow data" ([ONS, column chart](https://service-manual.ons.gov.uk/data-visualisation/chart-types/column-chart)).
 - [moderate] Few points: prefer columns, or a line with a marker on every point. Datawrapper: "If you only have a few values of one category at the same time intervals, consider a column chart instead" ([Datawrapper, line charts](https://www.datawrapper.de/academy/what-to-consider-when-creating-line-charts)); ONS says to avoid markers "unless" there is "a small number of data points" ([ONS, line chart](https://service-manual.ons.gov.uk/data-visualisation/chart-types/line-chart)); NN/g asks for markers to show when data was collected.
-- [weak] The count: ONS, "If you have five or fewer data points, consider using a column chart", with markers on each point if a line is kept; for two periods it suggests a clustered bar, range plot or rate-of-change bar instead (ONS, line chart). Datawrapper and the Analysis Function set no number.
+- [weak] The count: ONS, "If you have five or fewer data points, consider using a column chart", with markers on each point if a line is kept; for two periods it suggests a clustered bar, range plot or rate-of-change bar instead ([ONS, line chart](https://service-manual.ons.gov.uk/data-visualisation/chart-types/line-chart)). Datawrapper and the Analysis Function set no number.
 - [weak] Irregular intervals: a line, spaced by real time, not evenly spaced bars (ONS).
-- [moderate] Number of lines: the Analysis Function finds more than four "often results in the chart becoming too cluttered"; ONS suggests a small multiple line chart for an overcrowded chart.
-- [weak] The Analysis Function adds that bars "can be useful for showing time series when there is one series of data"; more than one series is a line.
+- [moderate] Number of lines: the Analysis Function finds more than four "often results in the chart becoming too cluttered" ([Government Analysis Function, charts](https://analysisfunction.civilservice.gov.uk/policy-store/data-visualisation-charts/)); ONS suggests a small multiple line chart for an overcrowded chart.
+- [weak] The Analysis Function adds that bars "can be used with time series data", but with more than one time series, "do not use a bar chart, use a line chart instead" (Government Analysis Function, charts).
 - [weak] A gap in the data is a break in the line, never a drop to zero ([empty and sparse data](#empty-and-sparse-data)).
 
 **Cases**
 - Five weekly snapshots drawn as a smooth line implying values between them → bars per snapshot, or a line with markers and the dates on the axis.
-- Three audits shown as a line → "48 open, down from 60 and 72"; a chart of three points is a sentence.
+- Three audits shown as a line → `48 open, down from 60 and 72`; a chart of three points is a sentence.
 - The findings card with an open-count line beside a filed-and-closed bar chart → the open count (stock) as one line with markers, filed and closed (flow) in the hover detail and the table, unless filed against closed is the message ([simplicity](#simplicity)).
 
 **Accessibility**
@@ -200,7 +200,7 @@ How an interface turns figures into a chart that says one thing clearly, to ever
 ## Calendar heatmaps
 
 **Use when / don't use**
-- [weak] Use when the question is when work happens and where the gaps are, over many days: the FT calls it "A great way of showing temporal patterns (daily, weekly, monthly) – at the expense of showing precision in quantity" (FT Visual Vocabulary).
+- [weak] Use when the question is when work happens and where the gaps are, over many days: the FT calls it "A great way of showing temporal patterns (daily, weekly, monthly) – at the expense of showing precision in quantity" ([FT Visual Vocabulary](https://github.com/Financial-Times/chart-doctor/tree/main/visual-vocabulary)).
 - [weak] Don't use for a trend (a line), for exact counts (a table), or for sparse data: a year grid with a handful of active days is mostly empty cells.
 
 **How**
@@ -213,10 +213,10 @@ How an interface turns figures into a chart that says one thing clearly, to ever
 **Cases**
 - A year heatmap with five active days → a list of the five days, each with its counts and a link.
 - A heatmap's darkest step is "5+" and half the year is dark → derive the steps from the year's spread.
-- A day with no snapshot looks like a quiet day → "not recorded", outlined differently.
+- A day with no snapshot looks like a quiet day → `not recorded`, outlined differently.
 
 **Accessibility**
-- [weak] Colour carries magnitude, which NN/g warns against ("color should not be used to communicate information about quantitative values or magnitude"); the count is in each cell's text and in the table, so no figure depends on a shade.
+- [weak] Colour carries magnitude, which NN/g warns against ("color should not be used to communicate information about quantitative values or magnitude", [NN/g, dashboards](https://www.nngroup.com/articles/dashboards-preattentive/)); the count is in each cell's text and in the table, so no figure depends on a shade.
 - [weak] Cells are not 365 tab stops ([dashboards: timelines and activity](../profiles/dashboards.md#timelines-and-activity)).
 
 **Build**
@@ -237,9 +237,9 @@ How an interface turns figures into a chart that says one thing clearly, to ever
 
 **How**
 - [moderate] Zero. Carbon: "Always start numerical axes at zero for part-to-whole and comparisons charts, such as bar and area chart"; "Line charts and scatter plots are less sensitive to this distortion" ([Carbon axes and labels](https://carbondesignsystem.com/data-visualization/axes-and-labels/)). The Analysis Function: breaking the numerical axis on a bar chart distorts its proportions; a line may start above zero when the change is the message, clearly marked.
-- [weak] Ticks. Carbon: "Never change axis ticks increments to accommodate data availability". Round to clean numbers in the locale's format (0, 1,000, 2,000).
-- [weak] Gridlines. The Analysis Function: "generally, we advise a maximum of ten", light grey, not dark or thick. Solid hairlines; dashed lines read as thresholds.
-- [moderate] Labels. Carbon: "Use clear, easy-to-understand descriptors and metrics to label charts and axes"; in time series the x-axis labels "reflect the time increment in the data". Primer: "By default you should label all axes of a chart". Units in the axis title; values on bars where they fit; no rotated category labels (switch to horizontal bars).
+- [weak] Ticks. Carbon: "Never change axis ticks increments to accommodate data availability" (Carbon axes and labels). Round to clean numbers in the locale's format (0, 1,000, 2,000).
+- [weak] Gridlines. The Analysis Function: "generally, we advise a maximum of ten" ([Government Analysis Function, charts](https://analysisfunction.civilservice.gov.uk/policy-store/data-visualisation-charts/)), light grey, not dark or thick. Solid hairlines; dashed lines read as thresholds.
+- [moderate] Labels. Carbon: "Use clear, easy-to-understand descriptors and metrics to label charts and axes"; in time series the x-axis labels "reflect the time increment in the data" (Carbon axes and labels). Primer: "By default you should label all axes of a chart" ([Primer data visualisation](https://primer.style/product/ui-patterns/data-visualization/)). Units in the axis title; values on bars where they fit; no rotated category labels (switch to horizontal bars).
 - [weak] Number formats are [data: numbers](data.md#numbers): the same formatter, precision and unit as the table beside the chart; compact notation ("1.2k") on ticks only where space forces it.
 - [weak] Dates on the axis follow [data: dates and times](data.md#dates-and-times).
 
@@ -250,7 +250,7 @@ How an interface turns figures into a chart that says one thing clearly, to ever
 - An axis with no unit and a table beside it in "k" → one unit and format in both.
 
 **Accessibility**
-- [required] 1.4.3: axis and label text at 4.5:1; Chartability's "Small text size": "Text (any) must not be smaller than 9pt/12px in size".
+- [required] 1.4.3: axis and label text at 4.5:1; Chartability's "Small text size": "Text (any) must not be smaller than 9pt/12px in size" ([Chartability heuristics](https://chartability.github.io/POUR-CAF/)).
 - [required] Gridlines are context and need no 3:1; a reference line that carries meaning does (WCAG 1.4.11).
 
 **Build**
@@ -272,12 +272,12 @@ How an interface turns figures into a chart that says one thing clearly, to ever
 
 **How**
 - [moderate] Content. Carbon: "A tooltip should repeat the corresponding values of the data point on both axes and any other relevant details" ([Carbon chart anatomy](https://carbondesignsystem.com/data-visualization/chart-anatomy/)). A shared tooltip "displays information for all series at a specific x-axis value" ([Highcharts tooltip](https://www.highcharts.com/docs/chart-concepts/tooltip)); Primer allows one category or all.
-- [weak] A guide line, never a band. Highcharts' crosshair draws "a line connecting the points with their corresponding axis". A hairline at the hovered x marks the point; a filled column over the plot hides the data the reader is looking at.
+- [weak] A guide line, never a band. Highcharts' crosshair draws "a line connecting the points with their corresponding axis" (Highcharts tooltip). A hairline at the hovered x marks the point; a filled column over the plot hides the data the reader is looking at.
 - [weak] Beside the point. NN/g: "Test your tooltip positioning to ensure that the content does not block other information pertinent to the user's goal" ([NN/g, tooltip guidelines](https://www.nngroup.com/articles/tooltip-guidelines/)). Place it next to the point, flipped to the other side near an edge, kept inside the plot so it never covers the title, the legend or the summary.
-- [weak] Keyboard. Chartability: "If chart is interactive with a mouse ... it must also be made interactive for use with a keyboard", and "Focusing should mirror hovering, selecting (enter or spacebar) should mirror clicks". One tab stop into the chart, arrow keys between points.
-- [weak] Touch. NN/g: hover tooltips "can be used only on devices with a mouse or keyboard". Tap a point to show its detail, tap elsewhere to dismiss; the hit area is larger than the mark ([responsive: *Touch targets*](../../code/responsive.md#touch-targets)).
+- [weak] Keyboard. Chartability: "If chart is interactive with a mouse ... it must also be made interactive for use with a keyboard", and "Focusing should mirror hovering, selecting (enter or spacebar) should mirror clicks" ([Chartability heuristics](https://chartability.github.io/POUR-CAF/)). One tab stop into the chart, arrow keys between points.
+- [weak] Touch. NN/g: hover tooltips "can be used only on devices with a mouse or keyboard" (NN/g, tooltip guidelines). Tap a point to show its detail, tap elsewhere to dismiss; the hit area is larger than the mark ([responsive: *Touch targets*](../../code/responsive.md#touch-targets)).
 - [weak] Tooltips enhance, never gate: the values are in direct labels or the table.
-- [weak] Legend hover may dim other series (Carbon lowers them "to 30 percent"); it is an aid, never the only way to isolate a series.
+- [weak] Legend hover may dim other series ([Carbon legends](https://carbondesignsystem.com/data-visualization/legends/) lowers them "to 30 percent"); it is an aid, never the only way to isolate a series.
 
 **Cases**
 - A hover drew a grey band over the line, hiding the stretch of line being read, and the tooltip covered the chart's title → a hairline guide line at the point, a marker on the line, the tooltip beside the point and kept inside the plot.
@@ -300,7 +300,7 @@ How an interface turns figures into a chart that says one thing clearly, to ever
 - *Script* could: hover and focus each point and assert the tooltip's box lies inside the plot and does not intersect the title, legend or summary; assert focus produces the same content as hover; assert Escape dismisses; flag a guide element wider than a hairline.
 - *Judgement*: while hovering, can the reader still see the line they are reading?
 
-**Sources.** Carbon, Highcharts and Primer on content; NN/g and W3C on placement and dismissal; Chartability on keyboard parity. None of them names the band-over-the-chart failure; the guide line rests on Highcharts' crosshair line and NN/g's "does not block".
+**Sources.** Carbon, Highcharts and Primer on content; NN/g and W3C on placement and dismissal; Chartability on keyboard parity. None of them names the band-over-the-chart failure; the guide line rests on Highcharts' crosshair line and NN/g's "does not block" (NN/g, tooltip guidelines).
 
 ## Responsive charts
 
@@ -345,12 +345,12 @@ How an interface turns figures into a chart that says one thing clearly, to ever
 **How**
 - [weak] Chartability is "a set of heuristics (testable questions) for ensuring that data visualizations, systems, and interfaces are accessible", organised as "Perceivable, Operable, Understandable, and Robust (POUR)" plus "Compromising, Assistive, Flexible (CAF)" ([Chartability](https://chartability.fizz.studio/)). It has 50 heuristics and a quick-start set of 14.
 - [weak] The critical heuristics most charts fail, as written in the heuristics list ([Chartability heuristics](https://chartability.github.io/POUR-CAF/)):
-  - "Low contrast": "Geometries and large text must have >3:1 contrast against background, Regular text must have >4.5:1" ([contrast of marks and text](#contrast-of-marks-and-text)).
-  - "Small text size": "Text (any) must not be smaller than 9pt/12px in size".
-  - "Interaction modality only has one input type": "If chart is interactive with a mouse ... it must also be made interactive for use with a keyboard" ([keyboard and screen-reader access to points](#keyboard-and-screen-reader-access-to-points)).
-  - "No table": "A table must be provided that contains a human-readable version of the data the chart is based on" ([long descriptions and data tables](#long-descriptions-and-data-tables)).
-  - "No title, summary, or caption" and "No explanation for purpose or for how to read" ([cognitive load](#cognitive-load)).
-- [weak] Others that bite in product charts: "Color is used alone to communicate meaning" ([colour-vision deficiency](#colour-vision-deficiency)); "Inappropriate tab stops"; "Zoom and reflow are not supported" ([zoom and reflow of charts](#zoom-and-reflow-of-charts)); "Changes are not easy to follow" ([reduced motion in charts](#reduced-motion-in-charts)).
+  - "Low contrast": "Geometries and large text must have >3:1 contrast against background, Regular text must have >4.5:1" (Chartability heuristics; [contrast of marks and text](#contrast-of-marks-and-text)).
+  - "Small text size": "Text (any) must not be smaller than 9pt/12px in size" (Chartability heuristics).
+  - "Interaction modality only has one input type": "If chart is interactive with a mouse ... it must also be made interactive for use with a keyboard" (Chartability heuristics; [keyboard and screen-reader access to points](#keyboard-and-screen-reader-access-to-points)).
+  - "No table": "A table must be provided that contains a human-readable version of the data the chart is based on" (Chartability heuristics; [long descriptions and data tables](#long-descriptions-and-data-tables)).
+  - "No title, summary, or caption" and "No explanation for purpose or for how to read" (Chartability heuristics; [cognitive load](#cognitive-load)).
+- [weak] Others that bite in product charts: "Color is used alone to communicate meaning" (Chartability heuristics; [colour-vision deficiency](#colour-vision-deficiency)); "Inappropriate tab stops" (Chartability heuristics); "Zoom and reflow are not supported" (Chartability heuristics; [zoom and reflow of charts](#zoom-and-reflow-of-charts)); "Changes are not easy to follow" (Chartability heuristics; [reduced motion in charts](#reduced-motion-in-charts)).
 - [weak] Chartability goes past WCAG (its CAF principles ask, for example, whether a reader can explain the chart); WCAG failures are conformance failures, and the rest are a community framework's heuristics, read as review questions.
 
 **Cases**
@@ -378,15 +378,15 @@ How an interface turns figures into a chart that says one thing clearly, to ever
 
 **How**
 - [moderate] Two-part alternative. W3C: for complex images "a two-part text alternative is required": a short description "to identify the image", and a long description, "a textual representation of the essential information conveyed by the image", which for a chart can be "presented as headings, text, and a table" ([W3C complex images](https://www.w3.org/WAI/tutorials/images/complex/)).
-- [moderate] The short alternative states the message ("Open findings fell from 120 to 48 between June and October"), not "Chart of findings".
-- [weak] The long description is in the page, not in an attribute: through `aria-describedby` the W3C notes "this approach only works for long descriptions that are text-only", so a table never lives there.
-- [moderate] The table. The Analysis Function: "If you expect a non-disabled user to read the data from the chart, give a table"; the text alternative can be "a table of the data presented in the chart" ([Government Analysis Function, charts](https://analysisfunction.civilservice.gov.uk/policy-store/data-visualisation-charts/)). Place it beside the chart in a disclosure ("Show data"), or as a tab of the same region; never only as a download.
+- [moderate] The short alternative states the message (`Open findings fell from 120 to 48 between June and October`), not `Chart of findings`.
+- [weak] The long description is in the page, not in an attribute: through `aria-describedby` the W3C notes "this approach only works for long descriptions that are text-only" (W3C complex images), so a table never lives there.
+- [moderate] The table. The Analysis Function: "If you expect a non-disabled user to read the data from the chart, give a table"; the text alternative can be "a table of the data presented in the chart" ([Government Analysis Function, charts](https://analysisfunction.civilservice.gov.uk/policy-store/data-visualisation-charts/)). Place it beside the chart in a disclosure (`Show data`), or as a tab of the same region; never only as a download.
 - [weak] The table follows the table patterns: caption, header cells, right-aligned numbers, the same precision and units as the chart.
 - [moderate] Source text sits in body text under the chart, not inside the image: the ONS asks for the source "directly after the chart" ([ONS chart text](https://service-manual.ons.gov.uk/data-visualisation/guidance/chart-text)) and the Analysis Function for source text in the page, not the image.
 - [strong] `figure` and `figcaption` group the chart, its description and its source, as the W3C tutorial shows (HTML).
 
 **Cases**
-- A canvas chart with no alternative → a "Show data" disclosure with the table and a one-sentence summary as the accessible name.
+- A canvas chart with no alternative → a `Show data` disclosure with the table and a one-sentence summary as the accessible name.
 - A chart whose source is printed inside the image → move it to text under the chart.
 - An alternative offered only as a CSV download → an inline table as well.
 - `aria-label="Chart"` → the message as the name.
@@ -421,7 +421,7 @@ How an interface turns figures into a chart that says one thing clearly, to ever
 - [moderate] Direct labels first: a label beside the line or bar makes colour redundant (Carbon legends; the Analysis Function).
 - [weak] Then line style and marker shape per series; texture or pattern where marks touch (stacks, maps) and the reader asked for it, prints, or uses forced colours. Carbon: texture "can be used instead of, or in addition to, color" for readers with visual impairment ([Carbon legends](https://carbondesignsystem.com/data-visualization/legends/)).
 - [strong] Validated palettes. Carbon's categorical order and Atlassian's numbered sequence are chosen so neighbours stay distinct "across all color deficiencies" ([Atlassian data visualisation colour](https://atlassian.design/foundations/color/data-visualization-color)); the Analysis Function's palettes "have passed our checks for colour blindness" and it suggests simulators for one's own ([Analysis Function, colours in charts](https://analysisfunction.civilservice.gov.uk/policy-store/data-visualisation-colours-in-charts/)). Validate any change by computation; varying lightness as well as hue helps, as Datawrapper notes ([Datawrapper, choosing colours](https://www.datawrapper.de/academy/what-to-consider-when-choosing-colors-for-data-visualization)).
-- [weak] Red against green for good against bad is the classic failure; status colours always come with an icon and a word (Atlassian: status colours "may be hard for users with color deficiencies to tell apart").
+- [weak] Red against green for good against bad is the classic failure; status colours always come with an icon and a word; Atlassian: status colours "may be hard for users with color deficiencies to tell apart" (Atlassian data visualisation colour).
 - [weak] Adjacent pairs are what a stack, bar or line chart must separate; scatter, maps and small multiples need every pair separated, which caps them at fewer series.
 
 **Cases**
@@ -450,11 +450,11 @@ How an interface turns figures into a chart that says one thing clearly, to ever
 - [required] Chart text, axis and data labels included, meets WCAG 1.4.3.
 
 **How**
-- [required] Marks ([W3C Understanding 1.4.11](https://www.w3.org/WAI/WCAG22/Understanding/non-text-contrast.html)): for a graph, "The lines should have 3:1 contrast against their background", lines that rarely overlap need not contrast with each other, and pie slices need 3:1 between them unless "visible labels and values ... convey equivalent information". Labels or "a table that follows the graph" are the exception's way out.
+- [required] Marks ([W3C Understanding 1.4.11](https://www.w3.org/WAI/WCAG22/Understanding/non-text-contrast.html)): for a graph, "The lines should have 3:1 contrast against their background", lines that rarely overlap need not contrast with each other, and pie slices need 3:1 between them unless "visible labels and values ... convey equivalent information". Labels or "a table that follows the graph" (W3C Understanding 1.4.11) are the exception's way out.
 - [weak] Primer: "All chart marks (lines, bars, charts, areas, slices) must meet a 3:1 contrast ratio against the background", and muted data colours only with an outline ([Primer data visualisation](https://primer.style/product/ui-patterns/data-visualization/)).
 - [weak] The Analysis Function's categorical palette is at 3:1 against white and between adjacent colours in order; of its sequential blues only the three darkest reach 3:1, and its pale "focus" grey does not.
 - [weak] Grey for context is still a mark: if the reader needs it, it reaches 3:1; if it is only context, labels carry it.
-- [required] Text: WCAG 1.4.3 ([W3C Understanding 1.4.3](https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html)). Primer: "Axis labels must have a 4.5:1 contrast against the background". Text never takes a light series colour; a label inside a filled segment picks dark or light text by the fill.
+- [required] Text: WCAG 1.4.3 ([W3C Understanding 1.4.3](https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html)). Primer: "Axis labels must have a 4.5:1 contrast against the background" (Primer data visualisation). Text never takes a light series colour; a label inside a filled segment picks dark or light text by the fill.
 - [required] Gridlines are context and need no 3:1; a threshold line that carries meaning does (WCAG 1.4.11).
 - [weak] Each theme is measured separately.
 
@@ -485,9 +485,9 @@ How an interface turns figures into a chart that says one thing clearly, to ever
 
 **How**
 - [required] Static chart: `role="img"` with one name from the visible summary. `role="img"` hides the chart's children from assistive technology, so the table carries the values ([html-semantics: *Charts in markup*](../../code/html-semantics.md#charts-in-markup)).
-- [moderate] Navigable chart: not `role="img"`. WAI-ARIA Graphics gives `graphics-document`, "A type of [document] in which the visual appearance or layout of content conveys meaning", and `graphics-symbol` for an atomic mark ([Graphics-ARIA 1.0](https://www.w3.org/TR/graphics-aria-1.0/), a W3C Recommendation); a simpler, well-supported form is a `group` named by the summary with each point a focusable element whose name holds its values.
+- [moderate] Navigable chart: not `role="img"`. WAI-ARIA Graphics gives `graphics-document`, "A type of document in which the visual appearance or layout of content conveys meaning", and `graphics-symbol` for an atomic mark ([Graphics-ARIA 1.0](https://www.w3.org/TR/graphics-aria-1.0/), a W3C Recommendation); a simpler, well-supported form is a `group` named by the summary with each point a focusable element whose name holds its values.
 - [required] Focus order: one tab stop into the chart, then arrow keys. The APG: "The tab sequence should include only one focusable element of a composite UI component", with a roving tabindex (one element `tabindex="0"`, the rest "-1") ([APG keyboard interface](https://www.w3.org/WAI/ARIA/apg/practices/keyboard-interface/)). Left and right move along x; up and down between series; Home and End to the first and last point.
-- [weak] Announcing values: the focused point's accessible name reads category or date, series and value, formatted as the table formats them ("9 Oct 2026, open findings, 48"); no live region chatter on pointer moves.
+- [weak] Announcing values: the focused point's accessible name reads category or date, series and value, formatted as the table formats them (`9 Oct 2026, open findings, 48`); no live region chatter on pointer moves.
 - [weak] Focus mirrors hover: the same detail appears ([hover and focus detail](#hover-and-focus-detail)); Enter or Space mirrors a click (Chartability).
 - [weak] Reference implementation: Highcharts' accessibility module offers "text description of the chart, keyboard navigation" and "viewing the chart as a data table" ([Highcharts accessibility module](https://www.highcharts.com/docs/accessibility/accessibility-module)); its behaviour is a useful model even where no library is used.
 
@@ -548,8 +548,8 @@ How an interface turns figures into a chart that says one thing clearly, to ever
 **How**
 - [moderate] WCAG 2.3.3 (AAA) asks that interaction-triggered chart motion can be turned off, and the W3C points to the `prefers-reduced-motion` setting ([W3C Understanding 2.3.3](https://www.w3.org/WAI/WCAG22/Understanding/animation-from-interactions.html)).
 - [weak] Entry animations (bars growing, lines drawing) are decoration: off under reduced motion, short otherwise.
-- [weak] Transitions between states (a filter applied) help follow the change; under reduced motion, a cross-fade or an instant change with the changed series marked. Chartability: "Chart changes must be easy to follow".
-- [weak] Longer, explanatory animation has controls: Chartability, "Longer, video-style or explanatory animations must have pause, stop, and start controls".
+- [weak] Transitions between states (a filter applied) help follow the change; under reduced motion, a cross-fade or an instant change with the changed series marked. Chartability: "Chart changes must be easy to follow" ([Chartability heuristics](https://chartability.github.io/POUR-CAF/)).
+- [weak] Longer, explanatory animation has controls: Chartability, "Longer, video-style or explanatory animations must have pause, stop, and start controls" (Chartability heuristics).
 - [weak] Live data does not animate every tick.
 
 **Cases**
@@ -577,7 +577,7 @@ How an interface turns figures into a chart that says one thing clearly, to ever
 
 **How**
 - [required] The chart may keep its shape under WCAG 1.4.10's two-dimensional exception, which the W3C applies to graphs ([W3C Understanding 1.4.10](https://www.w3.org/WAI/WCAG22/Understanding/reflow.html)); the page around it may not scroll in two directions.
-- [weak] Chartability: "Chart space must be able to be zoomed using assistive technology or equivalent".
+- [weak] Chartability: "Chart space must be able to be zoomed using assistive technology or equivalent" ([Chartability heuristics](https://chartability.github.io/POUR-CAF/)).
 - [required] Text in rem so it follows the reader's text size (1.4.4); an SVG whose `viewBox` scales its text down is the common failure ([responsive charts](#responsive-charts)).
 - [weak] At high zoom the table is often the better form; offer it beside the chart.
 
@@ -608,12 +608,12 @@ How an interface turns figures into a chart that says one thing clearly, to ever
 - [weak] Summary first: the message in a sentence above the chart, which is also its accessible name. Datawrapper: "Give the main statement first and the precise data explanation later" ([Datawrapper, text in data visualisations](https://www.datawrapper.de/blog/text-in-data-visualizations)).
 - [weak] One message per chart, and the message written before the chart is chosen (the Analysis Function; [choosing a chart by its job](#choosing-a-chart-by-its-job)).
 - [weak] Explain how to read anything unusual: Chartability's "Chart should explain its purpose and how to read, use, and interpret it" ([Chartability heuristics](https://chartability.github.io/POUR-CAF/)).
-- [weak] Annotate the point that matters rather than asking the reader to find it: Datawrapper calls annotations "an extremely powerful tool".
+- [weak] Annotate the point that matters rather than asking the reader to find it: Datawrapper calls annotations "an extremely powerful tool" (Datawrapper, text in data visualisations).
 - [moderate] Fewer series, direct labels and grey context reduce matching work ([simplicity](#simplicity)); NN/g asks that dashboards be consumed "with a minimum of interaction or cognitive processing" ([NN/g, dashboards](https://www.nngroup.com/articles/dashboards-preattentive/)).
 - [weak] Consistency across a screen (same colours, same legend place) means a reader learns the code once (Carbon dashboards).
 
 **Cases**
-- A chart titled "Findings" with no summary → "Open findings fell by 12 since the last audit" above it.
+- A chart titled `Findings` with no summary → `Open findings fell by 12 since the last audit` above it.
 - A findings card with a line and a separate bar chart, read as too complex → one chart, one message, the rest in the table ([simplicity](#simplicity)).
 - A scatter with no hint what the axes mean → axis titles in plain words and a sentence on how to read it.
 
@@ -634,25 +634,25 @@ How an interface turns figures into a chart that says one thing clearly, to ever
 
 **What good looks like**
 - [weak] No data says so, with the reason and what to do; never an empty pair of axes.
-- [weak] Missing is never zero: a gap in a line, "not recorded" in a cell, "Not measured" on a number.
+- [weak] Missing is never zero: a gap in a line, `not recorded` in a cell, `Not measured` on a number.
 - [weak] Too little data for a chart becomes numbers or a list.
 
 **How**
 - [weak] Empty: the chart's region shows an empty state ([feedback: empty states](feedback.md#empty-states)) saying why there is no data (none yet, filtered out, source failed) and what changes it; a stale or failed source is [dashboards: empty, degraded and stale data](../profiles/dashboards.md#empty-degraded-and-stale-data).
 - [weak] Missing is not zero: [data: numbers](data.md#numbers) owns the rule. A line breaks at a missing value; a bar for a missing period is absent and labelled, not a zero-height bar.
-- [weak] Axis scales do not bend to the data: Carbon's "Never change axis ticks increments to accommodate data availability".
+- [weak] Axis scales do not bend to the data: Carbon's "Never change axis ticks increments to accommodate data availability" ([Carbon axes and labels](https://carbondesignsystem.com/data-visualization/axes-and-labels/)).
 - [weak] Sparse: one value is a number; two or three are a sentence or a short list; a handful of events in a long period is a list of the events ([calendar heatmaps](#calendar-heatmaps), [line charts and small data](#line-charts-and-small-data)).
-- [weak] A tiny slice or segment that cannot be drawn still exists in the table: Carbon notes a pie slice under one degree is not keyboard accessible "or available in a tooltip either".
+- [weak] A tiny slice or segment that cannot be drawn still exists in the table: Carbon notes a pie slice under one degree is not keyboard accessible "or available in a tooltip either" ([Carbon chart anatomy](https://carbondesignsystem.com/data-visualization/chart-anatomy/)).
 
 **Cases**
-- A chart with axes and no line because the first audit has not run → "No audit has run yet" with how to run one.
-- A missing week drawn as a drop to zero → a break in the line, "not recorded" in the table.
+- A chart with axes and no line because the first audit has not run → `No audit has run yet` with how to run one.
+- A missing week drawn as a drop to zero → a break in the line, `not recorded` in the table.
 - A filter that leaves one category → the number, not a one-bar chart.
 - Five snapshot days in a year drawn as a full-year grid → a list of the five days.
 
 **Accessibility**
 - [weak] The empty state is text in the chart's region, announced in reading order; the summary sentence says "no data" rather than describing an empty chart.
-- [required] 1.3.1: "not recorded" is text, not only a hatch pattern.
+- [required] 1.3.1: `not recorded` is text, not only a hatch pattern.
 
 **Build**
 - [required] The template branches on the model's empty and missing states, never on `0` or an empty array alone (code-standard rule 12, code-standard rule 29).
@@ -670,21 +670,21 @@ How an interface turns figures into a chart that says one thing clearly, to ever
 **Use when / don't use**
 - [weak] A sparkline beside a number when its recent shape adds to the number: Tufte, "Sparklines are datawords: data-intense, design-simple, word-sized graphics" ([Tufte, sparkline theory and practice](https://www.edwardtufte.com/notebook/sparkline-theory-and-practice-edward-tufte/)).
 - [moderate] Small multiples when several series overlap or the trend in each matters: Datawrapper, "Use small multiple line charts to untangle overlapping lines" ([Datawrapper, small multiple line charts](https://www.datawrapper.de/blog/what-to-consider-when-creating-small-multiple-line-charts)); ONS suggests one when a line chart is overcrowded.
-- [weak] Don't use small multiples when the reader compares series at one moment: Datawrapper calls them "not great for comparing data points at certain points of time".
+- [weak] Don't use small multiples when the reader compares series at one moment: Datawrapper calls them "not great for comparing data points at certain points of time" (Datawrapper, small multiple line charts).
 
 **How**
 - [weak] Sparkline: no axes or gridlines, the line in a neutral colour, the latest point marked in the accent; the number beside it carries the value and its comparison. A few dozen points, a fixed period stated once for the set. Primer does not currently support new sparklines, so a project following Primer builds none.
 - [weak] A row of sparklines shares one period and, where they measure the same thing, one scale.
-- [moderate] Small multiples: the Analysis Function says that "it is essential for all the y-axes to have the same scale to avoid misunderstandings". Datawrapper allows independent scales for very different ranges but recommends avoiding them, and stating it when used. The toolkit shares the scale and states any exception in the summary.
+- [moderate] Small multiples: the Analysis Function says that "it is essential for all the y-axes to have the same scale to avoid misunderstandings" ([Government Analysis Function, charts](https://analysisfunction.civilservice.gov.uk/policy-store/data-visualisation-charts/)). Datawrapper allows independent scales for very different ranges but recommends avoiding them, and stating it when used. The toolkit shares the scale and states any exception in the summary.
 - [weak] Panels in a meaningful order (largest first, or a natural order), axis labels only on the outer panels, one colour; a reference line (an average) may repeat in every panel.
 
 **Cases**
 - Six overlapping lines with a legend → six small panels on one scale, each titled directly.
 - A sparkline with axes, gridlines and a legend → a word-sized line beside the number, latest point marked.
-- Small multiples each with their own y-scale, read as equal → one shared scale, or "scales differ" in the summary.
+- Small multiples each with their own y-scale, read as equal → one shared scale, or `scales differ` in the summary.
 
 **Accessibility**
-- [required] A sparkline's alternative is the number and its comparison beside it; the SVG is decorative (`aria-hidden="true"`) when the text says everything it shows, otherwise named by a sentence ("Down from 72 to 48 over eight weeks") (WCAG 1.1.1).
+- [required] A sparkline's alternative is the number and its comparison beside it; the SVG is decorative (`aria-hidden="true"`) when the text says everything it shows, otherwise named by a sentence (`Down from 72 to 48 over eight weeks`) (WCAG 1.1.1).
 - [weak] Small multiples: each panel has a title; one table covers all panels.
 
 **Build**
@@ -703,22 +703,22 @@ How an interface turns figures into a chart that says one thing clearly, to ever
 - [contested] Only for a part of a whole with five or fewer categories and one dominant; otherwise a sorted bar ([choosing a chart by its job](#choosing-a-chart-by-its-job)). A donut is "a pie chart with a hollow centre" and follows the same rules ([ONS, pie and doughnut charts](https://service-manual.ons.gov.uk/data-visualisation/chart-types/pie-and-doughnut-charts)).
 
 **How**
-- [strong] Order: clockwise from 12 o'clock, largest to smallest, "Other" last. ONS: "Arrange the segments clockwise starting from the 12 position on a clock", largest to smallest, "with the 'other' category, if used, placed last" (ONS, pie and doughnut charts). Datawrapper sorts "Largest first (the default)", with "Keep order" to follow the dataset ([Datawrapper, how to create a pie chart](https://www.datawrapper.de/docs/how-to-create-a-pie-chart)).
+- [strong] Order: clockwise from 12 o'clock, largest to smallest, "Other" last. ONS: "Arrange the segments clockwise starting from the 12 position on a clock", largest to smallest, "with the 'other' category, if used, placed last" ([ONS, pie and doughnut charts](https://service-manual.ons.gov.uk/data-visualisation/chart-types/pie-and-doughnut-charts)). Datawrapper sorts "Largest first (the default)", with "Keep order" to follow the dataset ([Datawrapper, how to create a pie chart](https://www.datawrapper.de/docs/how-to-create-a-pie-chart)).
 - [weak] Categories with an order of their own (severity, an age band) keep that order instead of sorting by size, as an ordinal axis would ([colour by job](#colour-by-job)).
 - [required] Colour follows the category, never the rank: sorting moves a slice, not its colour, so a filter or new data that re-sorts the slices keeps each category's colour ([colour by job](#colour-by-job)).
-- [moderate] Label each slice's category and value on or beside it, and a legend only where space is short. ONS: "Label both the categories and their values directly on the pie chart wherever possible" and use a legend "when space is limited" (ONS, pie and doughnut charts; [simplicity](#simplicity)). A value table under the chart, in the slices' order, serves as both.
+- [moderate] Label each slice's category and value on or beside it, and a legend only where space is short. ONS: "Label both the categories and their values directly on the pie chart wherever possible" and use a legend "when space is limited" ([ONS, pie and doughnut charts](https://service-manual.ons.gov.uk/data-visualisation/chart-types/pie-and-doughnut-charts); [simplicity](#simplicity)). A value table under the chart, in the slices' order, serves as both.
 - [moderate] Past five categories, group the smallest into "Other" ([colour by job](#colour-by-job), *How many*).
 - [weak] A donut's centre holds the total of the slices drawn, or nothing: Carbon's centre number defaults to the sum of the displayed values ([alignment with code](#alignment-with-code)). A centre figure that is not that sum reads as one.
 
 **Cases**
-- Seven slices in the dataset's order, a centre reading "97 Total" over values summing to 677 → five slices sorted largest first, the tail as "Other" last, and the centre the sum of the slices.
+- Seven slices in the dataset's order, a centre reading `97 Total` over values summing to 677 → five slices sorted largest first, the tail as "Other" last, and the centre the sum of the slices.
 - A filter re-sorts the slices and every colour shifts → colours pinned to categories.
 - A donut with a legend beside it and room for labels → labels and values on the slices, or a value table under the chart.
 
 **Accessibility**
-- [required] 1.4.11 Non-text Contrast: adjacent slices reach 3:1 against each other, unless "visible labels and values" carry the same information ([contrast of marks and text](#contrast-of-marks-and-text)).
+- [required] 1.4.11 Non-text Contrast: adjacent slices reach 3:1 against each other, unless "visible labels and values" carry the same information ([W3C Understanding 1.4.11](https://www.w3.org/WAI/WCAG22/Understanding/non-text-contrast.html); [contrast of marks and text](#contrast-of-marks-and-text)).
 - [required] 1.4.1 Use of Color: each slice is named by a label or a table row, never by its colour alone ([colour-vision deficiency](#colour-vision-deficiency)).
-- [required] 1.1.1 Non-text Content: the chart's name states the message ("Deleted items were over a third of last month's 97"), and the table lists the slices in the chart's order, so the reading order matches the drawing order ([long descriptions and data tables](#long-descriptions-and-data-tables)).
+- [required] 1.1.1 Non-text Content: the chart's name states the message (`Deleted items were over a third of last month's 97`), and the table lists the slices in the chart's order, so the reading order matches the drawing order ([long descriptions and data tables](#long-descriptions-and-data-tables)).
 - [moderate] Keyboard focus moves slice by slice in drawing order; a slice too thin to focus is reachable in the table ([keyboard and screen-reader access to points](#keyboard-and-screen-reader-access-to-points), [empty and sparse data](#empty-and-sparse-data)).
 - [weak] A centre label drawn as SVG text inside a `role="img"` chart is hidden from assistive technology; its figure belongs in the chart's name or summary too.
 
@@ -774,7 +774,7 @@ How the Figma parts above map to chart libraries' props. MUI X Charts is the ref
 - [strong] A donut is a pie with an inner radius, in every library read: MUI's `innerRadius` "greater than 0" ([MUI pie](https://github.com/mui/mui-x/blob/master/docs/data/charts/pie/pie.md)), Recharts' `Pie` `innerRadius` ([Recharts Pie.tsx](https://github.com/recharts/recharts/blob/main/src/polar/Pie.tsx)), and Carbon's donut built on its pie options (Carbon Charts configuration.ts). One Figma set covers both, the inner radius drawn per sample.
 - [strong] The legend is part of the chart component in all three: MUI's `slotProps.legend`, Recharts' `<Legend>` child, Carbon's `legend` options (sources above). In Figma it sits inside the chart's frame, not beside it.
 - [contested] **The centre label.** Carbon ships it: `donut.center`, whose number defaults to the sum of the displayed values (Carbon Charts donut.ts). Recharts places a `<Label position="center">` inside the `Pie` at the pie's centre ([Recharts Label.tsx](https://github.com/recharts/recharts/blob/main/src/component/Label.tsx)). MUI has no prop: its demo draws a `PieCenterLabel` from `useDrawingArea` (MUI PieChartWithCenterLabel.tsx). The Figma `Centre label` maps to a prop, a child or a project component, by library.
-- [contested] **The title.** MUI's `title` and `desc` are the chart's accessible label and description only, never drawn ([MUI PieChart.tsx](https://github.com/mui/mui-x/blob/master/packages/x-charts/src/PieChart/PieChart.tsx)); Carbon renders its `title` as visible text ([Carbon Charts title.ts](https://github.com/carbon-design-system/carbon-charts/blob/master/packages/core/src/components/essentials/title.ts)). On MUI the visible title, summary and any "More info" link belong to the card around the chart, which is also where [cognitive load](#cognitive-load) puts the summary.
+- [contested] **The title.** MUI's `title` and `desc` are the chart's accessible label and description only, never drawn ([MUI PieChart.tsx](https://github.com/mui/mui-x/blob/master/packages/x-charts/src/PieChart/PieChart.tsx)); Carbon renders its `title` as visible text ([Carbon Charts title.ts](https://github.com/carbon-design-system/carbon-charts/blob/master/packages/core/src/components/essentials/title.ts)). On MUI the visible title, summary and any `More info` link belong to the card around the chart, which is also where [cognitive load](#cognitive-load) puts the summary.
 
 **Mapping**
 - [moderate] Each Figma part maps to one prop, recorded once (code-standard rule 9; [figma-handoff: *Variants to attributes*](../../code/figma-handoff.md#variants-to-attributes)); MUI's names, from its pie and legend docs and the sources above:
@@ -801,7 +801,7 @@ How the Figma parts above map to chart libraries' props. MUI X Charts is the ref
 
 **Differences**
 - [strong] The Figma pie's angles are drawn and the code's are computed, so no parity check compares them; parity compares the legend, the centre label and the card (design-code-parity).
-- [contested] **Where the legend sits by default.** MUI places a horizontal legend "above the chart" (MUI legend), but its `PieChart` sets `direction` to `vertical`, which its wrapper puts at the end, beside the pie (MUI PieChart.tsx, [MUI ChartsWrapper.tsx](https://github.com/mui/mui-x/blob/master/packages/x-charts/src/ChartsWrapper/ChartsWrapper.tsx)); Carbon at the bottom, in code and in its guidance ([Carbon legends](https://carbondesignsystem.com/data-visualization/legends/), Carbon Charts configuration.ts); Recharts' older `verticalAlign` defaults to `bottom` (Recharts Legend.tsx). The project's sample draws its code's placement.
+- [contested] **Where the legend sits by default.** MUI places a horizontal legend "above the chart" ([MUI legend](https://github.com/mui/mui-x/blob/master/docs/data/charts/legend/legend.md)), but its `PieChart` sets `direction` to `vertical`, which its wrapper puts at the end, beside the pie (MUI PieChart.tsx, [MUI ChartsWrapper.tsx](https://github.com/mui/mui-x/blob/master/packages/x-charts/src/ChartsWrapper/ChartsWrapper.tsx)); Carbon at the bottom, in code and in its guidance ([Carbon legends](https://carbondesignsystem.com/data-visualization/legends/), Carbon Charts configuration.ts); Recharts' older `verticalAlign` defaults to `bottom` (Recharts Legend.tsx). The project's sample draws its code's placement.
 - [moderate] **Legend order.** Recharts sorts legend items by label unless `itemSorter` is `null` (Recharts Legend.tsx), and Carbon takes an explicit `order` (Carbon Charts components.ts); a legend sorted apart from the slices breaks the pinned order in [colour by job](#colour-by-job).
 
 **Build**

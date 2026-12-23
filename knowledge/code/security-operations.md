@@ -45,7 +45,7 @@ How one person or a very small studio keeps the things around the code from bein
 
 **Cases**
 - A service offers only an authenticator app → use it, with a unique password; CISA names app prompts and codes as the [interim step](https://www.cisa.gov/sites/default/files/publications/fact-sheet-implementing-phishing-resistant-mfa-508c.pdf) for small businesses.
-- The host and the Git host are entered with "Continue with" an email provider → that email account is their real key; protect it first and to the highest level.
+- The host and the Git host are entered with `Continue with` an email provider → that email account is their real key; protect it first and to the highest level.
 
 **Accessibility**
 - [weak] None directly; what a sign-in owes the person is [authentication](../ui/patterns/authentication.md)'s.
@@ -111,7 +111,7 @@ How one person or a very small studio keeps the things around the code from bein
 ## Social engineering aimed at developers
 
 **What good looks like**
-- [strong] A job test, client repository or "help me debug this" project is untrusted code, since developers and freelancers are targeted through exactly these ([Microsoft, *Contagious Interview*](https://www.microsoft.com/en-us/security/blog/2026/03/11/contagious-interview-malware-delivered-through-fake-developer-job-interviews/); [ESET, *DeceptiveDevelopment*](https://www.welivesecurity.com/en/eset-research/deceptivedevelopment-targets-freelance-developers/); [Verizon, *2026 DBIR*](https://www.verizon.com/business/resources/T16a/reports/2026-dbir-data-breach-investigations-report.pdf)).
+- [strong] A job test, client repository or `help me debug this` project is untrusted code, since developers and freelancers are targeted through exactly these ([Microsoft, *Contagious Interview*](https://www.microsoft.com/en-us/security/blog/2026/03/11/contagious-interview-malware-delivered-through-fake-developer-job-interviews/); [ESET, *DeceptiveDevelopment*](https://www.welivesecurity.com/en/eset-research/deceptivedevelopment-targets-freelance-developers/); [Verizon, *2026 DBIR*](https://www.verizon.com/business/resources/T16a/reports/2026-dbir-data-breach-investigations-report.pdf)).
 - [strong] No command from a CAPTCHA, error, meeting page, message or troubleshooting post is pasted into a terminal, however plausible it reads: this is ClickFix ([Verizon, *2026 DBIR*](https://www.verizon.com/business/resources/T16a/reports/2026-dbir-data-breach-investigations-report.pdf); [Microsoft, *ClickFix on macOS*](https://www.microsoft.com/en-us/security/blog/2026/05/06/clickfix-campaign-uses-fake-macos-utilities-lures-deliver-infostealers/); [ENISA, *Threat Landscape 2025*](https://www.enisa.europa.eu/sites/default/files/2026-09/ENISA%20Threat%20Landscape%202025_v1.3_September2026_0.pdf)).
 - [strong] A change of bank details or an unusual payment is confirmed by calling a number already known ([NCA, *Invoice fraud*](https://www.nationalcrimeagency.gov.uk/who-we-are/publications/787-invoice-fraud-infosheet/file); [NCSC Ireland, *Business email compromise*](https://ncsc.gov.ie/pdfs/NCSC_BEC_Guidance.pdf); [NCSC, *Spotting cyber attacks*](https://www.ncsc.gov.uk/collection/small-organisations-guide-to-cyber-security/spotting-cyber-attacks)).
 
@@ -120,10 +120,10 @@ How one person or a very small studio keeps the things around the code from bein
 - [moderate] A familiar voice is no proof, as AI is used in voice impersonation: hang up and verify by another route ([NCSC Ireland](https://ncsc.gov.ie/pdfs/NCSC_BEC_Guidance.pdf); [ENISA, *Threat Landscape 2025*](https://www.enisa.europa.eu/sites/default/files/2026-09/ENISA%20Threat%20Landscape%202025_v1.3_September2026_0.pdf)).
 - [weak] Calls and texts get more suspicion than email: in simulations their median click rate was about 2% in 35 non-email campaigns, against 1.4% for email ([Verizon, *2026 DBIR*](https://www.verizon.com/business/resources/T16a/reports/2026-dbir-data-breach-investigations-report.pdf)).
 - [weak] A device code is never entered because someone sent it: doing so hands them a valid token through the real sign-in page ([Microsoft, *Device code phishing*](https://www.microsoft.com/en-us/security/blog/2025/02/13/storm-2372-conducts-device-code-phishing-campaign/)).
-- [weak] An unexpected "allow this app" screen is refused: illicit consent gives lasting access without a password ([Microsoft, *App consent grant*](https://learn.microsoft.com/en-us/security/zero-trust/security-operations-playbook-app-consent)).
+- [weak] An unexpected screen asking to grant an app access is refused: illicit consent gives lasting access without a password ([Microsoft, *App consent grant*](https://learn.microsoft.com/en-us/security/zero-trust/security-operations-playbook-app-consent)).
 
 **Cases**
-- A friendly approach runs for days and then needs a "missing update" for the call → leave and verify; the [axios maintainer](https://github.com/axios/axios/issues/10636) was targeted by such a campaign from about two weeks before the malicious release in 2026.
+- A friendly approach runs for days and then asks you to install an update for the call → leave and verify; the [axios maintainer](https://github.com/axios/axios/issues/10636) was targeted by such a campaign from about two weeks before the malicious release in 2026.
 - A command was already pasted → treat the computer as compromised and go to *Incident response*.
 - A client's real mailbox sends new bank details → still call; the mailbox itself may be the compromised part.
 
@@ -199,7 +199,7 @@ How one person or a very small studio keeps the things around the code from bein
 - [moderate] A package an agent names is checked for its page, maintainer history, downloads and creation date before install, since attackers register invented names: in 576,000 samples from 2024 models at least 5.2% of packages from commercial models did not exist ([Spracklen et al., *USENIX Security 2025*](https://www.usenix.org/conference/usenixsecurity25/presentation/spracklen); [OWASP, *Secure coding with AI*](https://cheatsheetseries.owasp.org/cheatsheets/Secure_Coding_with_AI_Cheat_Sheet.html)).
 
 **Cases**
-- A colleague sends a ready-made prompt to "just run" → read it as a script; it runs with your authority.
+- A colleague sends a ready-made prompt to `just run` → read it as a script; it runs with your authority.
 - An agent must look at a public issue and the production database → two sessions, the second read-only and without the issue's text.
 - An MCP server's tools change after approval → review again; [OWASP calls this a rug pull](https://cheatsheetseries.owasp.org/cheatsheets/MCP_Security_Cheat_Sheet.html).
 
@@ -237,7 +237,7 @@ How one person or a very small studio keeps the things around the code from bein
 - [weak] None directly.
 
 **Check**
-- *Script:* could resolve every record and flag targets that do not exist or serve a provider's "not found", and read the lock statuses, CAA and DS records.
+- *Script:* could resolve every record and flag targets that do not exist or serve a provider's `not found`, and read the lock statuses, CAA and DS records.
 - *Judgement:* Can you say what every record is for and who may change it?
 
 **Sources:** NCSC, CISA, ICANN, MDN, OWASP, Microsoft, RFC 8659, Let's Encrypt, Cloudflare as linked.

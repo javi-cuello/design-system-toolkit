@@ -16,15 +16,15 @@ How a person proves who they are and keeps the session they opened: the sign-in 
 - [moderate] **Show password.** Offer a toggle beside the field; masking makes people err more and pick simpler passwords, for little security in most settings ([NN/g, Nielsen 2009](https://www.nngroup.com/articles/stop-password-masking/)).
 - [weak] **A failed attempt** says the address or password is wrong without saying which, and does not keep the password typed ([GOV.UK passwords](https://design-system.service.gov.uk/patterns/passwords/)); the address stays.
 - [weak] **Lockout** after five to ten attempts, not three (GOV.UK, same page), with the way back named in the message.
-- [weak] **"Keep me signed in"** as an opt-in on low-risk products, so people are not signed out more often than the risk needs ([Smashing, Friedman 2022](https://www.smashingmagazine.com/2022/08/authentication-ux-design-guidelines/)).
-- [weak] The "Forgot your password?" link sits by the password field, before the submit button in reading order.
+- [weak] **`Keep me signed in`** as an opt-in on low-risk products, so people are not signed out more often than the risk needs ([Smashing, Friedman 2022](https://www.smashingmagazine.com/2022/08/authentication-ux-design-guidelines/)).
+- [weak] The `Forgot your password?` link sits by the password field, before the submit button in reading order.
 
 **Cases**
 - An enterprise tool asks for the email on one page and the password on the next, so password managers fill nothing → one page; reveal the single sign-on option when the domain calls for it.
-- A form blocks paste "for security" → remove the block; it fails people who paste from a password manager and buys no security.
-- The error reads "No account with that email" → "Email address or password is incorrect"; naming which half is wrong tells an attacker the account exists.
+- A form blocks paste `for security` → remove the block; it fails people who paste from a password manager and buys no security.
+- The error reads `No account with that email` → `Email address or password is incorrect`; naming which half is wrong tells an attacker the account exists.
 - After a failed attempt both fields are cleared → keep the address, clear only the password.
-- The password field's eye icon has no name → name it ("Show password") and expose its state.
+- The password field's eye icon has no name → name it (`Show password`) and expose its state.
 
 **Accessibility**
 - [required] 3.3.8 Accessible Authentication (Minimum): paste and autofill are the way round a password's memory test ([W3C Understanding 3.3.8](https://www.w3.org/WAI/WCAG22/Understanding/accessible-authentication-minimum.html)). 1.3.5 Identify Input Purpose, 3.3.1 Error Identification, 3.3.2 Labels or Instructions, 4.1.2 for the show-password toggle.
@@ -56,12 +56,12 @@ How a person proves who they are and keeps the session they opened: the sign-in 
 - [weak] **One set of rules everywhere** a password is created or entered (GOV.UK).
 - [moderate] **Let the browser generate one:** `autocomplete="new-password"` invites the browser or password manager to suggest a strong password (Friedman 2022; MDN).
 - [weak] **Strength meter** as encouragement beside the rules, not instead of them ([NN/g, Sherwin 2015](https://www.nngroup.com/articles/password-creation/)).
-- [weak] **Show password** here too; with it, a second "confirm password" field is not needed.
+- [weak] **Show password** here too; with it, a second `confirm password` field is not needed.
 - [weak] **Confirm the email address** by a link or code that expires, with a resend and a way to correct the address ([GOV.UK confirm an email address](https://design-system.service.gov.uk/patterns/confirm-an-email-address/)).
 
 **Cases**
 - The rules appear only after a failed submit → show them under the label from the start.
-- A form demands an upper-case letter, a digit and a symbol, with a 16-character maximum → minimum eight, no maximum, refuse common passwords; the composition rules produce "Password1!".
+- A form demands an upper-case letter, a digit and a symbol, with a 16-character maximum → minimum eight, no maximum, refuse common passwords; the composition rules produce `Password1!`.
 - A sign-up asks for the password twice → one field with a show toggle.
 - A confirmation link has no expiry and cannot be resent → expire it after one use or a set time, and offer resend to the same or a corrected address.
 
@@ -92,8 +92,8 @@ How a person proves who they are and keeps the session they opened: the sign-in 
 **How**
 - [weak] **Offer a choice of second factors** (app, security key, SMS, backup codes); a choice lets each person pick one they can use (W3C, same page).
 - [required] **One code field, not one box per digit.** A split field that refuses a pasted code fails 3.3.8 (W3C, same page). Mark it `autocomplete="one-time-code"` so the platform can fill a code from SMS or email ([MDN autocomplete](https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Attributes/autocomplete)); `inputmode="numeric"` for a numeric code.
-- [weak] **Say where the code went** ("sent to the phone ending 42"), how long it lasts, and offer resend after a short wait.
-- [required] **Passkeys in the username field:** with `autocomplete="username webauthn"` and a conditional request, the browser offers a passkey beside saved passwords as the person focuses the field, with no extra "sign in with passkey" step ([MDN Web Authentication API](https://developer.mozilla.org/en-US/docs/Web/API/Web_Authentication_API)).
+- [weak] **Say where the code went** (`sent to the phone ending 42`), how long it lasts, and offer resend after a short wait.
+- [required] **Passkeys in the username field:** with `autocomplete="username webauthn"` and a conditional request, the browser offers a passkey beside saved passwords as the person focuses the field, with no extra `sign in with passkey` step ([MDN Web Authentication API](https://developer.mozilla.org/en-US/docs/Web/API/Web_Authentication_API)).
 - [weak] **Backup codes** at set-up, with a way to download or copy them, so losing the device is not losing the account.
 
 **Cases**
@@ -126,14 +126,14 @@ How a person proves who they are and keeps the session they opened: the sign-in 
 - [weak] Don't email a password, temporary or otherwise, and don't use reset questions or reminders ([GOV.UK passwords](https://design-system.service.gov.uk/patterns/passwords/)).
 
 **How**
-- [weak] **Ask for the address, then say the same thing whatever happens:** "If an account exists for that address, we have sent a link". A different message for an unknown address tells anyone which addresses have accounts.
+- [weak] **Ask for the address, then say the same thing whatever happens:** `If an account exists for that address, we have sent a link`. A different message for an unknown address tells anyone which addresses have accounts.
 - [weak] **Send a time-limited link or code** to the registered address or phone ([GOV.UK passwords](https://design-system.service.gov.uk/patterns/passwords/)); it works once and is replaced by a newer one ([GOV.UK confirm an email address](https://design-system.service.gov.uk/patterns/confirm-an-email-address/)).
 - [weak] **An expired link explains itself** and offers a new one in place.
 - [weak] **Tell the account holder** by email whenever a password is reset, in case it was not them (GOV.UK passwords).
 - [weak] **After a reset,** sign the person in or send them to sign in with the address filled; don't make them type it again.
 
 **Cases**
-- "No account found for jo@example.com" → the neutral message, whether or not it exists.
+- `No account found for jo@example.com` → the neutral message, whether or not it exists.
 - The reset email holds a new password in plain text → send a link that expires.
 - An expired link lands on a bare error page → say it has expired, why, and offer to send another.
 - The only recovery route is the email the person no longer has → add backup codes or an alternate address at set-up.
@@ -162,23 +162,23 @@ How a person proves who they are and keeps the session they opened: the sign-in 
 - [weak] Signing out is an account action, never a navigation destination.
 
 **How**
-- [required] **Warn before expiry** in a modal dialog that says how long is left and offers "Stay signed in" as the default action; extending is one action (W3C 2.2.1).
+- [required] **Warn before expiry** in a modal dialog that says how long is left and offers `Stay signed in` as the default action; extending is one action (W3C 2.2.1).
 - [weak] **Keep what was typed.** A form whose session lapsed keeps its data, signs the person back in and resubmits or restores it ([design: accessibility: time limits](../design/accessibility.md#time-limits)).
 - [weak] **After expiry,** say the session ended and why, with sign-in on the same page and a return to where the person was.
-- [weak] **Sign out** sits in the account menu or the header's end, labelled "Sign out"; GOV.UK's service navigation puts account links in its end slot ([GOV.UK service navigation](https://design-system.service.gov.uk/components/service-navigation/)). After signing out, a page confirms it.
+- [weak] **Sign out** sits in the account menu or the header's end, labelled `Sign out`; GOV.UK's service navigation puts account links in its end slot ([GOV.UK service navigation](https://design-system.service.gov.uk/components/service-navigation/)). After signing out, a page confirms it.
 
 **Cases**
 - A 15-minute timeout discards a half-written report → warn at two minutes, extend on one click, keep the draft if it lapses.
 - The warning is a banner at the top the person cannot see while typing lower down → a modal dialog that takes focus.
 - After a timeout the person lands on the home page → sign them in and return them to the page and state they left.
-- "Log off" in the nav between "Reports" and "Settings" → move it to the account menu.
+- `Log off` in the nav between `Reports` and `Settings` → move it to the account menu.
 
 **Accessibility**
 - [required] 2.2.1 Timing Adjustable ([W3C](https://www.w3.org/WAI/WCAG22/Understanding/timing-adjustable.html)), 2.2.5 Re-authenticating (AAA, worth meeting: data survives re-authentication), 2.2.6 Timeouts (AAA: say how long inactivity lasts before data is lost), 2.4.3 (focus into the warning and back).
 
 **Build**
 - [moderate] *Elements:* the warning a `dialog` opened with `showModal()`; the remaining time as text, updated each minute rather than each second.
-- [required] *ARIA and keyboard:* [APG alert dialog](https://www.w3.org/WAI/ARIA/apg/patterns/alertdialog/): `role="alertdialog"`, named by its heading and described by the message; focus moves to "Stay signed in", Tab stays inside, and on close focus returns to where it was ([APG dialog (modal)](https://www.w3.org/WAI/ARIA/apg/patterns/dialog-modal/)). Escape counts as "stay", never as "sign out".
+- [required] *ARIA and keyboard:* [APG alert dialog](https://www.w3.org/WAI/ARIA/apg/patterns/alertdialog/): `role="alertdialog"`, named by its heading and described by the message; focus moves to `Stay signed in`, Tab stays inside, and on close focus returns to where it was ([APG dialog (modal)](https://www.w3.org/WAI/ARIA/apg/patterns/dialog-modal/)). Escape counts as `stay`, never as `sign out`.
 - [required] *States:* the dialog's `open`; the form's draft held in storage the page writes on input, not on render (code-standard rule 20).
 - [required] *Rules:* code-standard rule 14 (focus restored after the dialog), code-standard rule 20 (a render never writes; saving the draft is an action), code-standard rule 61 (the expiry page says why the session ended).
 - [weak] *Detail:* [code: disclosure, dialogs and popovers](../../code/html-semantics.md#disclosure-dialogs-and-popovers), [code: focus management](../../code/accessibility.md#focus-management).
@@ -196,23 +196,23 @@ How a person proves who they are and keeps the session they opened: the sign-in 
 - [weak] Don't use it where workspaces would do: one person in several teams needs one account and a [workspace switcher](sidebars.md#workspace-switcher). Linear recommends separate accounts only for separate emails ([Linear workspaces](https://linear.app/docs/workspaces)).
 
 **How**
-- [weak] **From the account menu:** "Switch account" lists the signed-in accounts and "Add account" ([menus: account menu](menus.md#account-menu)); Google ([Google](https://support.google.com/accounts/answer/1721977)) and GitHub do this.
+- [weak] **From the account menu:** `Switch account` lists the signed-in accounts and `Add account` ([menus: account menu](menus.md#account-menu)); Google ([Google](https://support.google.com/accounts/answer/1721977)) and GitHub do this.
 - [weak] **Tell accounts apart by avatar, name and email,** with the active one marked; the email is what differs when two accounts share a name.
-- [contested] **Know where an account applies.** Google falls back to a default account, "usually the one you signed in with first", which leaves people acting as the wrong one; AWS opens each identity "in a new tab" with the account in the address ([AWS multi-session](https://docs.aws.amazon.com/en_us/awsconsolehelpdocs/latest/gsg/multisession.html)). An account in the address is the safer of the two.
-- [moderate] **Sign-out says its scope:** "Sign out" of this account and "Sign out of all accounts" as two labelled actions, as Google and GitHub offer. Products differ on which is the default (Figma's log out "signs out only the currently selected account", [Figma](https://help.figma.com/hc/en-us/articles/360041064554-Log-in-or-add-accounts)); the label settles it.
-- [weak] **An expired account stays in the list,** marked as signed out, with sign-in one click away; GitHub hides "Switch account" when sessions expire, which strands people.
+- [contested] **Know where an account applies.** Google falls back to a default account, in many cases "the one you signed in with first" ([Google](https://support.google.com/accounts/answer/1721977)), which leaves people acting as the wrong one; AWS opens each identity "in a new tab" with the account in the address ([AWS multi-session](https://docs.aws.amazon.com/en_us/awsconsolehelpdocs/latest/gsg/multisession.html)). An account in the address is the safer of the two.
+- [moderate] **Sign-out says its scope:** `Sign out` of this account and `Sign out of all accounts` as two labelled actions, as Google and GitHub offer. Products differ on which is the default (Figma's log out "signs out only the currently selected account", [Figma](https://help.figma.com/hc/en-us/articles/360041064554-Log-in-or-add-accounts)); the label settles it.
+- [weak] **An expired account stays in the list,** marked as signed out, with sign-in one click away; GitHub hides `Switch account` when sessions expire, which strands people.
 
 **Cases**
 - Two accounts show the same initial avatar → name and email on each row.
 - A purchase goes through on the default account, not the one the person was looking at → the account in the address, or a confirmation naming the account.
-- "Sign out" quietly signs out of every account → two labelled actions.
-- "Add account" opens a new tab without saying so → say so in the label.
+- `Sign out` quietly signs out of every account → two labelled actions.
+- `Add account` opens a new tab without saying so → say so in the label.
 
 **Accessibility**
 - [required] 1.1.1 (avatars are named), 3.2.2 (a new tab is announced in the label, [W3C Understanding 3.2.2](https://www.w3.org/WAI/WCAG22/Understanding/on-input.html)), 4.1.2, 2.4.7.
 
 **Build**
-- [weak] *Elements:* each account a row with avatar, name and email; "Add account", "Sign out" and "Sign out of all accounts" after a separator.
+- [weak] *Elements:* each account a row with avatar, name and email; `Add account`, `Sign out` and `Sign out of all accounts` after a separator.
 - [required] *ARIA and keyboard:* inside the account menu ([APG menu button](https://www.w3.org/WAI/ARIA/apg/patterns/menu-button/)), accounts are `menuitemradio` with the active one `aria-checked="true"`.
 - [required] *States:* `aria-checked` on the active account; a signed-out account marked in text, not only greyed (WCAG 1.4.1).
 - [required] *Rules:* code-standard rule 18, code-standard rule 20 (the active account is read from the address or session, never written during render).

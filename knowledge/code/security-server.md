@@ -51,7 +51,7 @@ Patching deadlines, advisories and supported versions are [platform security: pa
 - [moderate] A change to a balance or limited quantity is one transaction with a lock or atomic update, so parallel requests cannot spend it twice ([ASVS 5.0 V2.3.3, V2.3.4](https://raw.githubusercontent.com/OWASP/ASVS/v5.0.0/5.0/en/0x11-V2-Validation-and-Business-Logic.md), [MITRE CWE-362](https://cwe.mitre.org/data/definitions/362.html)).
 
 **Cases**
-- An invoice page loads by `id` after "is signed in", or takes `userId` from a hidden field → add the session's user to the query; [CISA](https://www.cisa.gov/news-events/cybersecurity-advisories/aa23-208a) counts a 2019 breach of more than 800 million financial files to this flaw.
+- An invoice page loads by `id` after `is signed in`, or takes `userId` from a hidden field → add the session's user to the query; [CISA](https://www.cisa.gov/news-events/cybersecurity-advisories/aa23-208a) counts a 2019 breach of more than 800 million financial files to this flaw.
 
 **Accessibility**
 - [weak] None directly.
@@ -239,7 +239,7 @@ Redirect URIs, open redirectors and, with several providers, the mix-up defence 
 Spending limits are [platform security: denial of service and spend limits](security-platform.md#denial-of-service-and-spend-limits)'s.
 
 **Cases**
-- A "send me a code" button calls a paid SMS provider → a limit per number and account, and a cap at the provider.
+- A `send me a code` button calls a paid SMS provider → a limit per number and account, and a cap at the provider.
 
 **Accessibility**
 

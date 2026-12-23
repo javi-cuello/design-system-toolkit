@@ -47,8 +47,8 @@ The fundamentals of the design standard's Interaction area: what happens between
 - [weak] A response outside the viewport is no response.
 
 **Cases**
-- "Copy link" clicked → the button reads "Copied" for a moment; no toast.
-- 40 rows deleted → inline banner above the table, "40 findings deleted. Undo", kept until dismissed.
+- `Copy link` clicked → the button reads `Copied` for a moment; no toast.
+- 40 rows deleted → inline banner above the table, `40 findings deleted. Undo`, kept until dismissed.
 - A background sync fails → a banner at the top of the content; a toast would vanish unread.
 - A filter returns nothing → the list says so and offers to clear it ([filtering: empty result](../patterns/filtering.md#empty-result)).
 
@@ -56,7 +56,7 @@ The fundamentals of the design standard's Interaction area: what happens between
 
 **Build:**
 - [required] A response that does not move focus is written into a status element present from the first paint (`role="status"`, or `role="alert"` only when it must interrupt); [accessibility: live regions and status messages](../../code/accessibility.md#live-regions-and-status-messages) owns the markup.
-- [required] Write the status in the same handler that changes the view, and announce the outcome ("40 findings deleted"), not the region that changed (code-standard rule 14).
+- [required] Write the status in the same handler that changes the view, and announce the outcome (`40 findings deleted`), not the region that changed (code-standard rule 14).
 - [required] A swapped region follows code-standard rule 14 ([JavaScript: re-rendering without losing focus or scroll](../../code/javascript.md#re-rendering-without-losing-focus-or-scroll)).
 - [weak] The component that carries it (badge, inline message, banner, toast) is built as its [feedback](../patterns/feedback.md#choosing-the-feedback) section says.
 
@@ -81,7 +81,7 @@ The fundamentals of the design standard's Interaction area: what happens between
 | 3–10 s | Determinate progress where work can be measured ([Fluent](https://fluent2.microsoft.design/wait-ux)) |
 | Over 10 s | Determinate progress as a background task, with Cancel |
 
-- [weak] Delay the indicator; once shown, keep it long enough not to flicker. No system read publishes a spinner minimum; Adobe Commerce holds a progress bar at least 3 s ("To avoid flickering, the minimum time displayed of progress bar should be 3 seconds"). Pick one short minimum for the product and use it everywhere.
+- [weak] Delay the indicator; once shown, keep it long enough not to flicker. No system read publishes a spinner minimum; [Adobe Commerce](https://developer.adobe.com/commerce/admin-developer/pattern-library/feedback-to-user/progress-indicator) holds a progress bar at least 3 s ("To avoid flickering, the minimum time displayed of progress bar should be 3 seconds"). Pick one short minimum for the product and use it everywhere.
 - [strong] The press itself answers in the next frame, before any network work: web.dev's INP guidance keeps an event callback to "just the logic required to apply visual updates for the next frame" ([optimize INP](https://web.dev/articles/optimize-inp)).
 - [weak] Which indicator (skeleton, spinner, progress) and how it is drawn is [feedback: loading](../patterns/feedback.md#loading); a button's own loading state is [loading buttons](../components/button.md#loading-buttons).
 
@@ -99,7 +99,7 @@ The fundamentals of the design standard's Interaction area: what happens between
   const show = setTimeout(() => region.setAttribute('aria-busy', 'true'), DELAY);
   const data = await fetch(url, { signal }); clearTimeout(show);
   ```
-- [moderate] `aria-busy="true"` on the region being replaced while it loads (a [code candidate](../../code/candidates.md)), and a short "Loading results" in the status element if the wait passes a few seconds.
+- [moderate] `aria-busy="true"` on the region being replaced while it loads (a [code candidate](../../code/candidates.md)), and a short `Loading results` in the status element if the wait passes a few seconds.
 - [required] Determinate progress is `<progress value max>`; indeterminate is `<progress>` with no `value`, so both carry a role and a value without ARIA ([HTML `progress`](https://html.spec.whatwg.org/multipage/form-elements.html#the-progress-element)).
 - [strong] Long work is cancellable: an `AbortController` per request, wired to the Cancel button ([JavaScript: polling and live data](../../code/javascript.md#polling-and-live-data)).
 - [weak] One `DELAY` and one `MIN` constant for the product, from the threshold table, never a figure per component (beyond code-standard rule 22, which holds CSS literals).
@@ -145,7 +145,7 @@ The fundamentals of the design standard's Interaction area: what happens between
 
 **Cases**
 - An action column and badge vanish for some files and the tabs rise 62px → keep both spaces; the evidence behind design-standard rule 2.
-- An "applied filters" row appears above results → reserve it, or put it below the bar.
+- An `applied filters` row appears above results → reserve it, or put it below the bar.
 - A field's error message pushes the submit button down → acceptable: the person's own act, below the control.
 - A late banner drops the page 48px mid-read → load into reserved space.
 
@@ -176,15 +176,15 @@ The fundamentals of the design standard's Interaction area: what happens between
 - [weak] Undo shows its result, even off screen, and says what it undoes ([Apple](https://developer.apple.com/design/human-interface-guidelines/undo-and-redo)).
 
 **Cases**
-- Archiving a finding → archive, then "Archived. Undo"; routine and reversible.
-- Deleting a workspace with its history → a dialog naming both, focus on "Keep workspace".
-- A dialog on every row deletion → people stop reading it; undo instead, a dialog only for "delete all".
+- Archiving a finding → archive, then `Archived. Undo`; routine and reversible.
+- Deleting a workspace with its history → a dialog naming both, focus on `Keep workspace`.
+- A dialog on every row deletion → people stop reading it; undo instead, a dialog only for `delete all`.
 - Removing a filter chip → neither; one click restores it.
 
 **Accessibility:** [3.3.4 Error Prevention (Legal, Financial, Data)](https://www.w3.org/WAI/WCAG22/Understanding/error-prevention-legal-financial-data.html) (AA); [2.5.2 Pointer Cancellation](https://www.w3.org/WAI/WCAG22/Understanding/pointer-cancellation.html) (A).
 
 **Build:**
-- [moderate] Undo is a `button` inside the persistent status element that reports the change ("Archived. Undo"), so it is announced and reachable; it calls the inverse of the action, and the server keeps a soft delete it can restore.
+- [moderate] Undo is a `button` inside the persistent status element that reports the change (`Archived. Undo`), so it is announced and reachable; it calls the inverse of the action, and the server keeps a soft delete it can restore.
 - [required] After Undo, focus returns to the restored item, or to where the removed one was (code-standard rule 14; [accessibility: focus management](../../code/accessibility.md#focus-management)).
 - [required] A pointer action completes on `click`, never on `pointerdown` ([2.5.2](https://www.w3.org/WAI/WCAG22/Understanding/pointer-cancellation.html)).
 - [required] The confirmation is a `dialog` opened with `showModal()`, with `autofocus` on the safe button ([HTML semantics: disclosure, dialogs and popovers](../../code/html-semantics.md#disclosure-dialogs-and-popovers)).
@@ -192,7 +192,7 @@ The fundamentals of the design standard's Interaction area: what happens between
 
 **Check:** *Script*: could assert a destructive control's dialog focuses the safe button, closes on Escape with no effect and has no lone "OK" or "Yes"; and that undo restores state. *Judgement*: serious and irreversible enough to ask?
 
-**Sources:** NN/g ("if you cry wolf too many times, people will stop paying attention") and Apple agree.
+**Sources:** [NN/g](https://www.nngroup.com/articles/confirmation-dialog/) ("if you cry wolf too many times, people will stop paying attention") and Apple agree.
 
 ## Error prevention and validation timing
 
@@ -209,7 +209,7 @@ The fundamentals of the design standard's Interaction area: what happens between
 - [weak] One timing per form; the message's wording is [content: error messages](content.md#error-messages).
 
 **Cases**
-- "Invalid email" after the first letter → check on leaving.
+- `Invalid email` after the first letter → check on leaving.
 - Tabbing past an untouched required field turns it red → wait for submit.
 - A postcode in error → re-check per keystroke, clear when valid.
 - A password field → its rules as a live checklist from the start, not errors.
@@ -258,15 +258,15 @@ The fundamentals of the design standard's Interaction area: what happens between
 
 **How:**
 - [weak] Start a form explicit ([Primer saving](https://primer.style/ui-patterns/saving)). Toggle switches, segmented controls and single-select menus outside a form save automatically; checkboxes, radios and fields in a form wait.
-- [weak] Beside auto-saved controls: "Saving…", "Saved", "Couldn't save. Retry"; input kept on failure.
+- [weak] Beside auto-saved controls: `Saving…`, `Saved`, `Couldn't save. Retry`; input kept on failure.
 - [weak] An unseen save is confirmed inline, or by banner after a reload; explicit forms warn before leaving unsaved.
 - [weak] Auto-save removes the moment to reconsider; pair it with undo where it matters.
 
 **Cases**
 - Toggles above a "Save" button → mixed; make them checkboxes, or drop the button.
-- "Show resolved" switch above a list → applies and saves at once.
-- A five-field profile → "Save profile", values kept on failure.
-- An auto-saving notes field → "Saved 10:42" beside it; on failure, Retry, never silent loss.
+- `Show resolved` switch above a list → applies and saves at once.
+- A five-field profile → `Save profile`, values kept on failure.
+- An auto-saving notes field → `Saved 10:42` beside it; on failure, Retry, never silent loss.
 
 **Accessibility:** [4.1.3](https://www.w3.org/WAI/WCAG22/Understanding/status-messages.html) (AA) for save status. [3.2.2 On Input](https://www.w3.org/WAI/WCAG22/Understanding/on-input.html) (A) for changing a setting: auto-save updates content, never navigates or moves focus.
 
@@ -278,7 +278,7 @@ The fundamentals of the design standard's Interaction area: what happens between
 
 **Check:** *Script*: could flag a form holding a switch and a submit button, and assert auto-save sends a request and a status without submit. *Judgement*: is the setting imperative or declarative?
 
-**Sources:** Primer ("never mix save patterns in a single form"), the only system with a full rule set.
+**Sources:** [Primer](https://primer.style/ui-patterns/saving) ("never mix save patterns in a single form"), the only system with a full rule set.
 
 ## Disabled, hidden or read-only
 
@@ -303,7 +303,7 @@ The fundamentals of the design standard's Interaction area: what happens between
 
 **Cases**
 - Filter options at zero, an empty menu, a filter that can never apply → [filtering: unavailable options](../patterns/filtering.md#unavailable-options).
-- "Publish" awaits approval → keep it disabled with "Needs one approval" beside it.
+- `Publish` awaits approval → keep it disabled with `Needs one approval` beside it.
 - A viewer on settings → read-only fields, not disabled inputs.
 - A panel that reports values for reading and copying → a label-value list, not the editor greyed ([property editors: read-only inspect list](../patterns/property-editors.md#read-only-inspect-list)).
 
@@ -318,7 +318,7 @@ The fundamentals of the design standard's Interaction area: what happens between
 
 **Check:** *Script*: tools/ui-check/check.mjs: design-standard rule 5 (a menu with nothing to choose not disabled; an option hidden in place); it could also fail a disabled control with no description, and one disabled in every state. *Judgement*: what is the cause, and can this ever apply here?
 
-**Sources:** [Carbon disabled states](https://carbondesignsystem.com/patterns/disabled-states/), [NN/g drop-downs](https://www.nngroup.com/articles/drop-down-menus/) ("Gray out any unavailable options"), [Smashing](https://www.smashingmagazine.com/2021/07/frustrating-design-patterns-broken-frozen-filters/) (commentary: disable and explain). Primer's "never disable" for outages is a different cause, applied to its own.
+**Sources:** [Carbon disabled states](https://carbondesignsystem.com/patterns/disabled-states/), [NN/g drop-downs](https://www.nngroup.com/articles/drop-down-menus/) ("Gray out any unavailable options"), [Smashing](https://www.smashingmagazine.com/2021/07/frustrating-design-patterns-broken-frozen-filters/) (commentary: disable and explain). [Primer's](https://primer.style/ui-patterns/degraded-experiences) "never disable" for outages is a different cause, applied to its own.
 
 ## Choosing a control for a choice
 
@@ -454,18 +454,18 @@ The fundamentals of the design standard's Interaction area: what happens between
 - [required] Pointer actions meet [WCAG 2.5.2](https://www.w3.org/WAI/WCAG22/Understanding/pointer-cancellation.html).
 
 **How:**
-- [required] Sortable list: "Move up", "Move down" or "Move to…" per item, and keyboard reordering (WCAG 2.5.7, 2.1.1).
+- [required] Sortable list: `Move up`, `Move down` or `Move to…` per item, and keyboard reordering (WCAG 2.5.7, 2.1.1).
 - [required] Map or canvas: pan and zoom buttons. Slider: track clicks, arrow keys, a typed value where precision matters (WCAG 2.5.7).
 - [required] Swipe actions repeated in a visible menu; pinch has a single-pointer equivalent (WCAG 2.5.1).
 - [strong] Drag shows a lifted state and drop indicator; dropping outside cancels.
-- [moderate] **The carried item** is a copy of the item under the pointer, held where it was grabbed, raised by a shadow, translucent or plain, never rotated (Atlassian: "Do not rotate the drag preview"; Apple: a "translucent representation… lets people see destinations").
+- [moderate] **The carried item** is a copy of the item under the pointer, held where it was grabbed, raised by a shadow, translucent or plain, never rotated ([Atlassian](https://atlassian.design/components/pragmatic-drag-and-drop/design-guidelines): "Do not rotate the drag preview"; [Apple](https://developer.apple.com/design/human-interface-guidelines/drag-and-drop): a "translucent representation… lets people see destinations").
 - [contested] **Where it lands** is one of two marks. A line in the gap between items, the others still, is the design systems' default for lists and trees (Atlassian, React Aria, Fiori's lists). An in-place slot, the item itself dashed where it will land with the others easing aside, is Fiori's grid model and what sortable libraries draw; it shows the result rather than describing it, at the cost of rows moving under the pointer. Pick one per product.
 - [weak] **In a tree** the mark shows depth: a line indented to the level the drop takes, or the slot inside the container's list; a drop *onto* a container is marked differently from a drop between items (Atlassian: a border around the target for "combine"). A collapsed container expands when hovered for about 500ms.
 - [moderate] **Items easing aside** take about 200ms on a quick-out, long-tail curve (react-beautiful-dnd: `0.2s cubic-bezier(0.2, 0, 0, 1)`; dnd-kit 250ms); under reduced motion they move without easing, and the mark carries the meaning.
-- [weak] **Escape**, or a release off any target, puts the item back where it started (Fiori: "snap back to its initial position").
+- [weak] **Escape**, or a release off any target, puts the item back where it started ([Fiori](https://www.sap.com/design-system/fiori-design-web/v1-136/foundations/interaction/drag-and-drop/reorder): "snap back to its initial position").
 
 **Cases**
-- Kanban cards move only by drag → a "Move to column" menu per card.
+- Kanban cards move only by drag → a `Move to column` menu per card.
 - Column reorder by drag → a "Columns" menu with up and down.
 - A slot that moves with the drop flickers back and forth under a still pointer → the slot is hit-testable (not `inert`), a pointer over a gap or over a row still easing keeps the drop, and positions are read as laid out, not as transformed mid-ease.
 - A resizable panel → a button stepping its width.
@@ -474,7 +474,7 @@ The fundamentals of the design standard's Interaction area: what happens between
 **Accessibility:** [2.5.7 Dragging Movements](https://www.w3.org/WAI/WCAG22/Understanding/dragging-movements.html) (AA); [2.5.1 Pointer Gestures](https://www.w3.org/WAI/WCAG22/Understanding/pointer-gestures.html) (A); [2.5.2](https://www.w3.org/WAI/WCAG22/Understanding/pointer-cancellation.html) (A); [2.1.1](https://www.w3.org/WAI/WCAG22/Understanding/keyboard.html) (A).
 
 **Build:**
-- [required] The single-pointer alternative is built first as plain buttons ("Move up", "Move to…") on the same move function; the drag is the enhancement (code-standard rules 20 and 36).
+- [required] The single-pointer alternative is built first as plain buttons (`Move up`, `Move to…`) on the same move function; the drag is the enhancement (code-standard rules 20 and 36).
 - [strong] Pointer events with `setPointerCapture()`, committing on `pointerup` and restoring on `pointercancel` or Escape; `touch-action: none` on the handle only, so the page still zooms.
 - [required] The new position is announced in a persistent status element, and focus stays on the moved item (code-standard rule 14).
 - [weak] The detail is [JavaScript: dragging and its single-pointer alternative](../../code/javascript.md#dragging-and-its-single-pointer-alternative); a slider's keys are the native `input type="range"`'s.

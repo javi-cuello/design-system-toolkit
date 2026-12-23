@@ -6,41 +6,41 @@ Patterns that hide part of the content until the person asks for it: show more a
 
 **Use when / don't use**
 - [weak] **Show more** when there is a lot of overflow content and the first part is enough for most people: a long description, a long list in a card, comment threads. Carbon's [overflow content](https://carbondesignsystem.com/patterns/overflow-content/): a "Show more" button "is used when there is a significant amount of overflow content."
-- [weak] **Truncation with an ellipsis** for item names, URLs and paragraphs in tight containers; a breadcrumb trail scrolls instead of truncating ([breadcrumbs on small screens](../components/breadcrumbs.md#breadcrumbs-on-small-screens)). Carbon: "Truncation should not be used on page headers, titles, labels, error messages, validation messages, or notifications." Button labels are not truncated either ([`actions.md`](actions.md)).
+- [weak] **Truncation with an ellipsis** for item names, URLs and paragraphs in tight containers; a breadcrumb trail scrolls instead of truncating ([breadcrumbs on small screens](../components/breadcrumbs.md#breadcrumbs-on-small-screens)). Carbon: "Truncation should not be used on page headers, titles, labels, error messages, validation messages, or notifications." ([Carbon overflow content](https://carbondesignsystem.com/patterns/overflow-content/)) Button labels are not truncated either ([`actions.md`](actions.md)).
 - [weak] Prefer neither. Primer's [truncate accessibility](https://primer.style/product/components/truncate/accessibility/): "Can I wrap the text instead of truncating?" and "Can I give the element in question more real estate to expose all text?"
 
 **How**
-- [required] **Every truncation has a way to read the whole.** WCAG's [Understanding 1.4.12](https://www.w3.org/WAI/WCAG22/Understanding/text-spacing.html): ellipsis truncation is acceptable when "a mechanism is provided to reveal the truncated text" or the text is a link whose page reveals it; "if there is no mechanism to show the truncated text, it fails."
-- [required] **That mechanism works for keyboard users.** A `title` tooltip does not: Primer warns there is "no browser-native mechanism to show title tooltips when navigating with a keyboard." Use an explicit control (Show more), a link to the full item, or a focusable element that reveals the text on focus (WCAG 2.1.1).
-- [weak] **Never truncate interactive content.** Primer: "do not truncate text if it contains focusable elements such as links, buttons, and mentions/tags", nor hide focusable elements behind truncation.
+- [required] **Every truncation has a way to read the whole.** WCAG's [Understanding 1.4.12](https://www.w3.org/WAI/WCAG22/Understanding/text-spacing.html): ellipsis truncation is acceptable when "a mechanism is provided to reveal the truncated text" or the text is a link whose page reveals it; "if there is no mechanism to show the truncated text, it fails this success criterion."
+- [required] **That mechanism works for keyboard users.** A `title` tooltip does not: Primer warns there is "no browser-native mechanism to show title tooltips when navigating with a keyboard." ([Primer truncate accessibility](https://primer.style/product/components/truncate/accessibility/)) Use an explicit control (Show more), a link to the full item, or a focusable element that reveals the text on focus (WCAG 2.1.1).
+- [weak] **Never truncate interactive content.** Primer: "do not truncate text if it contains focusable elements such as links, buttons, and mentions/tags" ([Primer truncate accessibility](https://primer.style/product/components/truncate/accessibility/)), nor hide focusable elements behind truncation.
 - [weak] **Truncate meaningfully.** An ellipsis stands for three or more characters (Carbon). End-line for prose; mid-line when strings share beginnings and endings, such as file paths (Carbon); never mid-word in a name people compare.
-- [weak] **Show more**: a button, labelled for what it reveals ("Show 12 more comments", "Show full description"), placed where the cut is; after expanding, "Show less" may collapse (Carbon). Carbon prefers it to fades or inner scrolling "as they are more prominent and actionable".
+- [weak] **Show more**: a button, labelled for what it reveals (`Show 12 more comments`, `Show full description`), placed where the cut is; after expanding, `Show less` may collapse (Carbon). Carbon prefers it to fades or inner scrolling "as they are more prominent and actionable" ([Carbon overflow content](https://carbondesignsystem.com/patterns/overflow-content/)).
 - [required] **Only when there is more:** code-standard rules 12, 29 and 57 apply to the Show more control and its cut.
 - [weak] **Cut by lines, not characters**, so the cut follows the reader's font size and language.
 - [weak] **Load more** when performance is the reason (Carbon); pagination and loading are in [`pagination.md`](pagination.md).
 
 **Cases**
-- A card description cut at 120 characters with "…" and no way to read the rest → cut at three lines with "Show full description", or link the card to its page where the text is whole (1.4.12's link exception).
+- A card description cut at 120 characters with "…" and no way to read the rest → cut at three lines with `Show full description`, or link the card to its page where the text is whole (1.4.12's link exception).
 - File paths in a table column all start with the same long prefix → mid-line truncation keeps the distinguishing end visible, with the full path available on focus or in the detail view.
-- A "Read more" link under every excerpt on a listing → name it for its article or make the title the link; repeated "Read more" says nothing out of context ([Primer content](https://primer.style/product/getting-started/foundations/content): link text should be "clear, unique, and informative").
-- A "Show more" shown on a description that is already short → render it only when the text overflows (code-standard rule 12).
+- A `Read more` link under every excerpt on a listing → name it for its article or make the title the link; repeated `Read more` says nothing out of context ([Primer content](https://primer.style/product/getting-started/foundations/content): link text should be "clear, unique, and informative").
+- A `Show more` shown on a description that is already short → render it only when the text overflows (code-standard rule 12).
 - An error message truncated to fit a toast → never; Carbon excludes error and validation messages from truncation.
 
 **Accessibility**
 - [required] 1.4.12 Text Spacing and 1.4.4 Resize Text: truncation that appears only when text is spaced or enlarged still needs a reveal.
 - [required] 1.4.10 Reflow: at 320px, wrap before truncating.
 - [required] 2.1.1 Keyboard: the reveal works by keyboard. 4.1.2: a Show more button exposes `aria-expanded` when it expands in place.
-- [required] Focus after "Show 12 more" lands on the first new item, or stays on the button with its new count announced (code-standard rule 14).
+- [required] Focus after `Show 12 more` lands on the first new item, or stays on the button with its new count announced (code-standard rule 14).
 
 **Build**
 - [weak] Keep the whole text in the DOM and cut by lines in CSS; the prefixed line clamp is the dependable form today ([responsive: *Truncation and line clamps*](../../code/responsive.md#truncation-and-line-clamps) owns the snippet and its support note).
-- [required] "Show more" is a `button type="button"` with `aria-expanded` and `aria-controls`, rendered only when the box overflows (code-standard rule 12); "Show 12 more" that appends items is a load-more link instead ([pagination: load more](pagination.md#load-more)).
+- [required] `Show more` is a `button type="button"` with `aria-expanded` and `aria-controls`, rendered only when the box overflows (code-standard rule 12); `Show 12 more` that appends items is a load-more link instead ([pagination: load more](pagination.md#load-more)).
 - [required] No `title` as the reveal; a link to the full item, or the button (code-standard rule 18 when icon-only).
 - [required] Mid-line truncation of paths is done on the server into two spans (start and end), with the full string as the accessible text, never by deleting characters (code-standard rule 29, code-standard rule 57).
-- [weak] A repeated "Read more" gets a fuller name from the item's title through `aria-labelledby` or a visually hidden span ([accessibility: *Accessible names and descriptions*](../../code/accessibility.md#accessible-names-and-descriptions)).
+- [weak] A repeated `Read more` gets a fuller name from the item's title through `aria-labelledby` or a visually hidden span ([accessibility: *Accessible names and descriptions*](../../code/accessibility.md#accessible-names-and-descriptions)).
 
 **Check**
-- *Script* could: find elements with `text-overflow: ellipsis` or `-webkit-line-clamp` whose content overflows, and assert each has a keyboard-reachable reveal or sits in a link; flag truncation inside headings, labels, buttons and alerts; flag a Show more control on content that does not overflow; flag link text "Read more" or "More" without a fuller accessible name.
+- *Script* could: find elements with `text-overflow: ellipsis` or `-webkit-line-clamp` whose content overflows, and assert each has a keyboard-reachable reveal or sits in a link; flag truncation inside headings, labels, buttons and alerts; flag a Show more control on content that does not overflow; flag link text `Read more` or `More` without a fuller accessible name.
 - *Judgement*: would wrapping or more room avoid the truncation altogether?
 
 **Sources.** Carbon pairs end-line truncation with a browser `title` tooltip in its code; Primer and WCAG's Understanding say that alone fails keyboard users. This section follows Primer and WCAG: an explicit, keyboard-reachable reveal.
@@ -56,12 +56,12 @@ Patterns that hide part of the content until the person asks for it: show more a
 - [moderate] **Two levels at most.** NN/g's [progressive disclosure](https://www.nngroup.com/articles/progressive-disclosure/): "designs that go beyond 2 disclosure levels typically have low usability"; with three or more, "consider simplifying your design" or chunk the advanced features into groups people can ignore.
 - [weak] **Count across surfaces.** A card that opens a dialog that opens a drawer is three levels, whatever each component is called. A dialog that contains an accordion is two.
 - [weak] **Get the split right.** NN/g: the split between initial and secondary features comes from task analysis and frequency of use. A wrong split charges frequent users a click on every visit.
-- [moderate] **Make the step obvious.** NN/g: it "must be obvious how users progress from the primary to the secondary disclosure levels"; Primer: icons paired with descriptive text, and disclosure "used sparingly, only when it's necessary to truncate information".
-- [strong] **Don't nest the same pattern.** GOV.UK: avoid accordions, tabs and details "within one another"; Carbon: "Do not nest one disclosure within another"; Apple: one disclosure button per view.
-- [weak] **Keep context.** Primer: avoid interactions that "drastically disorient the user's initial point of focus"; expand in place, don't jump.
+- [moderate] **Make the step obvious.** NN/g: it "must be obvious how users progress from the primary to the secondary disclosure levels" ([progressive disclosure](https://www.nngroup.com/articles/progressive-disclosure/)); Primer: icons paired with descriptive text, and disclosure "used sparingly, only when it's necessary to truncate information" ([Primer progressive disclosure](https://primer.style/product/ui-patterns/progressive-disclosure/)).
+- [strong] **Don't nest the same pattern.** GOV.UK: avoid accordions, tabs and details "within one another" ([GOV.UK accordion](https://design-system.service.gov.uk/components/accordion/)); Carbon: "Do not nest one disclosure within another" ([disclosures pattern](https://carbondesignsystem.com/patterns/disclosures-pattern/)); Apple: one disclosure button per view.
+- [weak] **Keep context.** Primer: avoid interactions that "drastically disorient the user's initial point of focus" ([Primer progressive disclosure](https://primer.style/product/ui-patterns/progressive-disclosure/)); expand in place, don't jump.
 
 **Cases**
-- A settings page: basics visible, "Advanced" disclosure, and inside it a second "Expert" disclosure → two levels is the limit; merge Expert into Advanced with sub-headings, or move it to its own page.
+- A settings page: basics visible, `Advanced` disclosure, and inside it a second `Expert` disclosure → two levels is the limit; merge Expert into Advanced with sub-headings, or move it to its own page.
 - An overview card → modal → drawer for a finding's detail → the card links to a detail page; the page uses one disclosure for raw measurements.
 - A component page showing the verdict first and the measurement table behind one disclosure → one level, the right split.
 - Tabs whose panels contain accordions whose panels contain `details` → flatten to tabs with headings inside, or accordions with headings inside.
@@ -86,14 +86,14 @@ Patterns that hide part of the content until the person asks for it: show more a
 
 **Use when / don't use**
 - [weak] Supplementary detail for a row that most people will not need for most rows, or that is slow to fetch. Carbon's [data table](https://carbondesignsystem.com/components/data-table/usage/): "Use the expanded section for supplementary information or data that needs additional query time."
-- [weak] Not when the expanded area is cramped or holds a task. Carbon: then "consider taking the user to a dedicated page, side panel, or data table".
+- [weak] Not when the expanded area is cramped or holds a task. Carbon: then "consider taking the user to a dedicated page, side panel, or data table" ([data table](https://carbondesignsystem.com/components/data-table/usage/)).
 - [required] Not to hide a column people compare; comparison wants columns (design-standard rule 8, a fixed set of attributes is columns).
 
 **How**
 - [weak] **The control** is a disclosure button in the first column; with selection, the expand control comes first, left of the checkbox (Carbon).
-- [weak] **Name it with the row**: "Show details for invoice 1042", so a list of buttons is usable.
+- [weak] **Name it with the row**: `Show details for invoice 1042`, so a list of buttons is usable.
 - [weak] **Expanded content** spans the table's width under its row, in the row's reading order, at least as wide as the columns it explains.
-- [weak] **Expand all** is off by default (Carbon: expanding every row "will typically negate" the saved loading); offer it in the header only when people need to scan everything.
+- [weak] **Expand all** is off by default (Carbon: expanding every row "will typically negate" the saved loading ([data table](https://carbondesignsystem.com/components/data-table/usage/))); offer it in the header only when people need to scan everything.
 - [weak] **Loading**: a skeleton in the expanded area while detail loads (Carbon); the row height above does not change (design-standard rule 2).
 - [weak] **Several open** may be allowed; opening one never closes or moves another the person is reading.
 - [weak] **Small screens**: a table that becomes cards can show the expanded content as a `details` inside each card; tables at small sizes are in [`tables.md`](tables.md).
@@ -102,7 +102,7 @@ Patterns that hide part of the content until the person asks for it: show more a
 - An invoices table with line items behind each invoice → expandable rows, line items fetched on expand, skeleton meanwhile.
 - An expanded row holding an edit form with eight fields → a side panel or a page.
 - Rows where the most important figure is only visible when expanded → make it a column.
-- An "Expand all" that fires two hundred requests → remove it, or load summaries in one request.
+- An `Expand all` that fires two hundred requests → remove it, or load summaries in one request.
 
 **Accessibility**
 - [required] 4.1.2: the row's button exposes `aria-expanded` and an accessible name with the row's identity (code-standard rule 18 when it is icon-only).
@@ -111,7 +111,7 @@ Patterns that hide part of the content until the person asks for it: show more a
 - [weak] Focus stays on the button after expanding.
 
 **Build**
-- [required] The trigger is a `button type="button"` with `aria-expanded` and `aria-controls` in the row's first cell, before any selection checkbox, named with the row ("Show details for invoice 1042"; code-standard rule 18).
+- [required] The trigger is a `button type="button"` with `aria-expanded` and `aria-controls` in the row's first cell, before any selection checkbox, named with the row (`Show details for invoice 1042`; code-standard rule 18).
 - [weak] The detail is the next `tr` holding one `td colspan` across the table, `hidden` until opened; table semantics stay intact ([HTML semantics: *Tables for data*](../../code/html-semantics.md#tables-for-data), [*Table behaviour*](../../code/html-semantics.md#table-behaviour)).
   ```html
   <tr><td><button type="button" aria-expanded="false" aria-controls="d-1042">Show details for invoice 1042</button></td>…</tr>
@@ -136,13 +136,13 @@ Patterns that hide part of the content until the person asks for it: show more a
 **How**
 - [weak] **Content tabs become stacked sections.** GOV.UK's [tabs](https://design-system.service.gov.uk/components/tabs/): without JavaScript, tabbed content shows "on a single page, in order from first to last, with a table of contents that links to each of the sections", and "This is also how the component currently behaves on small screens, though more research is needed on this."
 - [weak] **Or an accordion**, when sections are long, independent and most people need one. NN/g's [tabs, used right](https://www.nngroup.com/articles/tabs-used-right/): accordions "are particularly useful on mobile devices, where they work better than tabs due to the limited screen space", and on desktop tabs may be preferable because closed accordions "can make the page seem too empty".
-- [required] **Decide the switch by the content**: tabs that overflow by a label or two keep one row that scrolls, never wrapped or truncated (design-standard rule 3; [tabs](../components/tabs.md#tabs)); when most labels would sit out of view, switch to sections or an accordion. NN/g: hidden tabs in a scrolling tab bar "become less discoverable".
-- [weak] **Each section keeps a heading** that repeats its tab label (GOV.UK: "Include a heading at the beginning of each tab"), so the stacked or accordion form has the same outline.
+- [required] **Decide the switch by the content**: tabs that overflow by a label or two keep one row that scrolls, never wrapped or truncated (design-standard rule 3; [tabs](../components/tabs.md#tabs)); when most labels would sit out of view, switch to sections or an accordion. NN/g: hidden tabs in a scrolling tab bar "become less discoverable" ([tabs, used right](https://www.nngroup.com/articles/tabs-used-right/)).
+- [weak] **Each section keeps a heading** that repeats its tab label (GOV.UK: "Include a heading at the beginning of each tab" ([tabs](https://design-system.service.gov.uk/components/tabs/))), so the stacked or accordion form has the same outline.
 - [weak] **One source, two presentations**: the same markup renders as tabs at wide widths and sections or accordion at narrow ones; no duplicated content (GOV.UK's tabs show the same content stacked without JavaScript and on small screens).
 - [weak] **The selected tab** maps to the open accordion section or the scrolled-to section, so a shared address opens the same content ([ux: state persistence and restore](../design/ux.md#state-persistence-and-restore)).
 
 **Cases**
-- A product page with five content tabs on a phone → stacked sections with an "On this page" list at the top, or an accordion if Reviews is very long.
+- A product page with five content tabs on a phone → stacked sections with an `On this page` list at the top, or an accordion if Reviews is very long.
 - A dashboard's tabs choosing which file the screen shows (design-standard rule 3) → stay tabs and scroll horizontally on a phone.
 - Three short content tabs that fit at 320px → keep tabs.
 - An accordion on desktop that leaves the page nearly empty → tabs or headings at wide widths, accordion only on narrow ones (NN/g).

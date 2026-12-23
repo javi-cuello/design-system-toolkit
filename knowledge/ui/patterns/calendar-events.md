@@ -13,8 +13,8 @@ How a person adds, opens, edits, moves and deletes entries on a calendar, repeat
 
 | Entry | Surface | Who ships it |
 |---|---|---|
-| Click on an empty slot | Small popover: title, then Save | Google's "pop-up box"; Kendo's slot popover |
-| Double-click a slot, or "More options" | Full editor | Kendo's "full editor"; Apple's event window |
+| Click on an empty slot | Small popover: title, then Save | Google's pop-up box; Kendo's slot popover |
+| Double-click a slot, or `More options` | Full editor | Kendo's full edit dialog; Apple's event window |
 | Create button | Full editor or dialog | Google's Create, then details |
 | Drag across a time range | Popover with start and end filled | Toggl, Apple |
 
@@ -25,7 +25,7 @@ How a person adds, opens, edits, moves and deletes entries on a calendar, repeat
 - [moderate] **Drag to create a range.** Toggl: "click and drag on the screen to create a larger time entry, and we will pre-populate the start and end times" ([calendar view](https://support.toggl.com/tracking-time-in-the-calendar-view)); Apple: "Drag from the event's start time to its end time" ([add events](https://support.apple.com/guide/calendar/icalwr13-events)).
 
 **Cases**
-- A person clicks Tuesday 10:00 → a popover anchored to the slot asks for a title; Save adds it; "More options" opens the full form.
+- A person clicks Tuesday 10:00 → a popover anchored to the slot asks for a title; Save adds it; `More options` opens the full form.
 - A day-only calendar with a project, a note and a status per day → a click on the day opens a dialog; three fields fit one step.
 - A create form with recurrence, guests and attachments → the Create button opens a page; the slot popover still takes a quick title.
 - A phone-width calendar → the slot opens a full-screen dialog, not a popover that covers the grid.
@@ -37,7 +37,7 @@ How a person adds, opens, edits, moves and deletes entries on a calendar, repeat
 
 **Build**
 - [required] The Create control is a `button`, or a link to the new-entry page with the date in the address (`<a href="/entries/new?date=2026-11-23">`), so it works without script (code-standard rule 20) and a modified click opens it in a new tab (code-standard rule 21).
-- [required] A slot that creates is a `button` named for its date and time ("Add entry, Tuesday 23 November"), not a click handler on a `div` ([HTML semantics: *Links and buttons*](../../code/html-semantics.md#links-and-buttons)).
+- [required] A slot that creates is a `button` named for its date and time (`Add entry, Tuesday 23 November`), not a click handler on a `div` ([HTML semantics: *Links and buttons*](../../code/html-semantics.md#links-and-buttons)).
 - [required] The quick form is a `popover` opened by `popovertarget`; the full form a `dialog` with `showModal()` or a page ([HTML semantics: *Disclosure, dialogs and popovers*](../../code/html-semantics.md#disclosure-dialogs-and-popovers)).
 
 **Check**
@@ -61,7 +61,7 @@ How a person adds, opens, edits, moves and deletes entries on a calendar, repeat
 
 **Cases**
 - A click on Wednesday opens the form with Wednesday filled → the person types a title and saves; nothing else to set.
-- A form opened from a project's own calendar asks "Which project?" → drop the field; the context answers it.
+- A form opened from a project's own calendar asks `Which project?` → drop the field; the context answers it.
 - An all-day booking stored as 00:00–23:59 → it shows as a timed block and spills across midnight in other time zones; use the all-day flag.
 
 **Accessibility**
@@ -82,7 +82,7 @@ How a person adds, opens, edits, moves and deletes entries on a calendar, repeat
 ## Opening and editing an entry
 
 **Use when / don't use**
-- [strong] A click on an entry opens it. Google: "select the event, and choose Edit" ([edit an event](https://support.google.com/calendar/answer/37115)); Apple: "Double-click or force click the event to open it" ([add events](https://support.apple.com/guide/calendar/icalwr13-events)); Clockify: "click on the block to open the full view of the time entry" ([calendar view](https://clockify.me/help/time-tracking/calendar-view)).
+- [strong] A click on an entry opens it. Google: "Click an event", then Edit ([edit an event](https://support.google.com/calendar/answer/37115)); Apple: "Double-click or force click the event to open it" ([add events](https://support.apple.com/guide/calendar/icalwr13-events)); Clockify: "click on the block to open the full view of the time entry" ([calendar view](https://clockify.me/help/time-tracking/calendar-view)).
 - [moderate] Keep the calendar in view while a short edit happens. Apple's calendar event popover "disappears after the change, letting people continue reviewing the events on their calendar" ([Apple popovers](https://developer.apple.com/design/human-interface-guidelines/popovers)).
 
 **How**
@@ -95,7 +95,7 @@ How a person adds, opens, edits, moves and deletes entries on a calendar, repeat
 **Cases**
 - A person clicks a booked day to read the note → a details view first avoids an accidental edit; an Edit button opens the form.
 - A tracker where entries are changed many times a day → the popup is the editor; a details step costs a click each time.
-- Changing next Monday's instance of a weekly entry → ask "This entry / This and following / All".
+- Changing next Monday's instance of a weekly entry → ask `This entry / This and following / All`.
 
 **Accessibility**
 - [required] 4.1.2 Name, Role, Value: an entry chip is a `button` or link whose name carries title, date and time, not only the visible truncated title.
@@ -104,7 +104,7 @@ How a person adds, opens, edits, moves and deletes entries on a calendar, repeat
 
 **Build**
 - [required] An entry is a `button` that opens a `popover` or `dialog`, or an `<a href>` to the entry's page; never a `div` with a click handler ([HTML semantics: *Links and buttons*](../../code/html-semantics.md#links-and-buttons)).
-- [required] Its accessible name is the full entry ("Design review, Tuesday 23 November, all day"); a truncated label keeps the full text for the name ([accessibility: *Accessible names and descriptions*](../../code/accessibility.md#accessible-names-and-descriptions)).
+- [required] Its accessible name is the full entry (`Design review, Tuesday 23 November, all day`); a truncated label keeps the full text for the name ([accessibility: *Accessible names and descriptions*](../../code/accessibility.md#accessible-names-and-descriptions)).
 - [required] The edit form is a `form method="post"`, so an edit saves without script (code-standard rule 20).
 - [strong] The edit `dialog` listens on `cancel` and asks before discarding typed changes ([modal dialog: *Escape, backdrop click and one at a time*](../components/modal-dialog.md#escape-backdrop-click-and-one-at-a-time)).
 
@@ -127,18 +127,18 @@ How a person adds, opens, edits, moves and deletes entries on a calendar, repeat
 - [required] Confirm what cannot be undone; the dialog is [confirmation dialogs](../components/modal-dialog.md#confirmation-dialogs) and its styling [actions: *Destructive actions*](actions.md#destructive-actions).
 
 **Cases**
-- Deleting one logged day → it goes at once; "Entry deleted. Undo" appears.
+- Deleting one logged day → it goes at once; `Entry deleted. Undo` appears.
 - Deleting every future instance of a weekly booking with no trash → a confirmation naming the count and that it cannot be undone.
 - An undo toast that vanishes in four seconds → the person reading the calendar misses it; keep it until dismissed or for a stated time (Clockify states 20 seconds).
 
 **Accessibility**
-- [required] 3.3.4 Error Prevention: a delete's undo meets "reversible" ([actions: *Destructive actions*](actions.md#destructive-actions)).
-- [required] 4.1.3 Status Messages: "Entry deleted" with its Undo is announced without moving focus.
+- [required] 3.3.4 Error Prevention: a delete's undo makes it reversible ([actions: *Destructive actions*](actions.md#destructive-actions)).
+- [required] 4.1.3 Status Messages: `Entry deleted` with its Undo is announced without moving focus.
 - [required] 2.4.3: focus after the entry disappears goes to the day it was on, not the page top (code-standard rule 14).
 
 **Build**
 - [required] Delete is a `form method="post"` with a `button`, so it works without script; the server soft-deletes so Undo can restore (code-standard rule 20; [interaction: *Undo or confirmation*](../design/interaction.md#undo-or-confirmation)).
-- [required] "Entry deleted" and the Undo `button` are written into a `role="status"` region present from load ([accessibility: *Live regions and status messages*](../../code/accessibility.md#live-regions-and-status-messages)).
+- [required] `Entry deleted` and the Undo `button` are written into a `role="status"` region present from load ([accessibility: *Live regions and status messages*](../../code/accessibility.md#live-regions-and-status-messages)).
 - [required] After the delete, focus moves to the entry's day cell; after Undo, back to the restored entry (code-standard rule 14; [accessibility: *Focus management*](../../code/accessibility.md#focus-management)).
 
 **Check**
@@ -168,8 +168,8 @@ How a person adds, opens, edits, moves and deletes entries on a calendar, repeat
 - A day off with a booking already on it → Google declines the meeting; a range booking is cut, split or removed, which is contested (above).
 
 **Accessibility**
-- [required] 1.4.1 Use of Color: a day off is told by text or an icon with a name ("Out of office"), never by a grey fill alone.
-- [required] 1.3.1 Info and Relationships: the day cell's name includes its state ("Friday 27 November, out of office").
+- [required] 1.4.1 Use of Color: a day off is told by text or an icon with a name (`Out of office`), never by a grey fill alone.
+- [required] 1.3.1 Info and Relationships: the day cell's name includes its state (`Friday 27 November, out of office`).
 
 **Build**
 - [strong] An absence is an entry with a kind (`kind="out-of-office"`), stored like any other and shown with a text label, not a missing row (Google, Outlook and Basecamp, above); its form posts without script (code-standard rule 20).
@@ -193,7 +193,7 @@ Two ways to put the same work on many days: an entry with a repeat rule, as cale
 
 **How**
 - [contested] **Where repeat sits: a menu of presets with Custom…, or a switch that opens the rule.** A menu: Google, "Next to "Does not repeat," click the Down arrow" ([Google repeating events](https://support.google.com/calendar/answer/37115?hl=en)); Outlook for Mac, "select Does not repeat , then from the drop-down menu, select how often" ([Outlook for Mac](https://support.microsoft.com/en-US/Outlook/create-a-meeting-or-appointment-in-outlook-for-mac)); Apple, "Click the Repeat pop-up menu … choose Custom" ([Apple Calendar repeating events](https://support.apple.com/guide/calendar/set-up-or-delete-a-repeating-event-icl1018/mac)); Todoist, "select Custom… to create your preferred recurrence" ([Todoist recurring dates](https://todoist.com/help/articles/introduction-to-recurring-dates-YUYVJJAV)). A switch or command: Kendo, "select Make recurring in the Edit Dialog" ([Kendo recurring events](https://www.telerik.com/kendo-angular-ui/components/scheduler/recurring-events)); Linear's "Make recurring…" ([Linear creating issues](https://linear.app/docs/creating-issues)); new Outlook, "Select Recurring" ([Outlook schedule](https://support.microsoft.com/en-us/outlook/calendar/schedule-a-meeting-or-event-in-outlook)). The project decides.
-- [moderate] **The rule's fields run interval, then weekdays where the unit is a week, then the end.** Google and Toggl Plan give the interval and the end; Syncfusion and Kendo put the weekdays between. Google's task form: "Under “Repeats every,” select day , week , month , or year", ending "Never", "On" a date, or "After" a number of occurrences ([Google repeating tasks](https://support.google.com/calendar/answer/12132599?hl=en)); Toggl Plan: "repeat this task every X days, weeks, months, years", to "go on forever, end on a specific date or after a set number of occurrences" ([Toggl Plan recurring tasks](https://support.plan.toggl.com/article/171-recurring-tasks)); Syncfusion's editor builds the repeat type, then "Repeat every", then "Repeat On", then "End" ([Syncfusion recurrence editor source](https://raw.githubusercontent.com/syncfusion/ej2-javascript-ui-controls/master/controls/schedule/src/recurrence-editor/recurrence-editor.ts)); Kendo's labels: "Repeat every: ", " week(s) on:", "Repeat on:" ([Kendo recurrence editor messages](https://www.telerik.com/kendo-jquery-ui/documentation/api/javascript/ui/scheduler/configuration/messages.recurrenceeditor.end)). The ends are the API's three range types (above).
+- [moderate] **The rule's fields run interval, then weekdays where the unit is a week, then the end.** Google and Toggl Plan give the interval and the end; Syncfusion and Kendo put the weekdays between. Google's task form: "Under “Repeats every,” select day , week , month , or year", ending "Never", "On" a date, or "After" a number of occurrences ([Google repeating tasks](https://support.google.com/calendar/answer/12132599?hl=en)); Toggl Plan: "repeat this task every X days, weeks, months, years", to "go on forever, end on a specific date or after a set number of occurrences" ([Toggl Plan recurring tasks](https://support.plan.toggl.com/article/171-recurring-tasks)); Syncfusion's editor builds the repeat type, then "Repeat every", then "Repeat On", then "End" ([Syncfusion recurrence editor source](https://raw.githubusercontent.com/syncfusion/ej2-javascript-ui-controls/master/src/schedule/src/recurrence-editor/recurrence-editor.ts)); Kendo's labels: "Repeats every", " week(s) on:", "Repeat On" ([Kendo recurrence editor messages](https://www.telerik.com/kendo-jquery-ui/documentation/api/javascript/ui/scheduler/configuration/messages.recurrenceeditor.end)). The ends are the API's three range types (above).
 - [moderate] **Weekdays are a row of short toggles, not a list.** Kendo: "the days selection is also displayed as a ButtonGroup instead of checkboxes" ([Kendo knowledge base](https://docs.telerik.com/kendo-ui/knowledge-base/scheduler-dropdown-and-checkbboxes-recurrnceeditor)); Syncfusion renders seven round toggle buttons, each labelled with the short day name and titled with the full one (Syncfusion recurrence editor source).
 - [strong] **The rule is said back in words.** Kendo: "The editor shows a localized summary below Edit recurrence" (Kendo recurring events); Syncfusion's `getRuleSummary`, with "Repeats" and "until" (Syncfusion recurrence editor source); Todoist turns "every weekday" into "Every Monday, Tuesday, Wednesday, Thursday, and Friday" (Todoist recurring dates).
 - [moderate] **The start date sits outside the rule.** Outlook on the web: "choose the dates when you want the series to begin and end" ([Outlook on the web](https://support.microsoft.com/en-us/outlook/create-modify-or-delete-a-meeting-request-or-appointment-in-outlook-on-the-web)); Notion asks for the interval "as well as your start date" ([Notion database templates](https://www.notion.com/help/database-templates)); RFC 5545 takes the first instance from DTSTART, not from the RRULE (RFC 5545).
@@ -203,7 +203,7 @@ Two ways to put the same work on many days: an entry with a repeat rule, as cale
 - [contested] **One edited occurrence: detached, or kept as a linked exception.** Resourcing tools detach it. Forecast: "Editing Just this one will remove the assignment from the existing series" (Forecast editing); Toggl Plan: "The task you've edited becomes a regular task" (Toggl Plan recurring tasks). Calendars keep it linked: Google's instance carries `recurringEventId` and an `originalStartTime` that identifies it "even if the instance was moved" ([Google recurring events guide](https://developers.google.com/workspace/calendar/api/guides/recurringevents)); RFC 5545's RECURRENCE-ID holds "the original value of the "DTSTART" property of the recurrence instance" (RFC 5545). The project decides.
 - [strong] **A range splits in two.** Forecast: "Splitting allows you to cut one-time assignments into two" (Forecast editing); Productive: "Split : divides the booking into two" (Productive booking details); Resource Guru: "choose Split booking" (Resource Guru bookings); Clockify: "Click on the timeline to split" (Clockify assignments).
 - [contested] **A changed range and the days already past.** Resource Guru asks: "Apply to future dates only keeps allocated hours up to and including today unchanged", or "Apply to the entire date range recalculates the whole booking, including past dates" ([Resource Guru total hours](https://help.resourceguruapp.com/en/articles/10258882)); Google's "All events" updates "past and future occurrences" (Google repeating events); Harvest's recurring time entries keep "entries in an approved or invoiced period" ([Harvest day view](https://support.getharvest.com/hc/en-us/articles/360048181892)). The project decides.
-- [strong] **Non-working days are skipped and not counted.** Resource Guru: a booking "will automatically skip the time off just like it does with other non-working days, such as the weekend" (Resource Guru bookings); Productive: over a holiday "the hours won’t be counted" ([Productive holiday calendars](https://help.productive.io/en/articles/2179650-managing-holiday-calendars)); Float: "Public holiday days are automatically blocked out" ([Float holidays](https://support.float.com/en/articles/3281892-public-and-team-holidays)); Clockify's `includeNonWorkingDays` is "Default: false" (Clockify API).
+- [strong] **Non-working days are skipped and not counted.** Resource Guru: a booking "will automatically skip the time off just like it does with other non-working days, such as the weekend" (Resource Guru bookings); Productive: over a holiday "the hours won’t be counted" ([Productive holiday calendars](https://help.productive.io/en/articles/2179650-managing-holiday-calendars)); Float: "Public holiday days are automatically blocked out" ([Float holidays](https://support.float.com/en/articles/3281892-public-and-team-holidays)); Clockify's `includeNonWorkingDays` defaults to `false` (Clockify API).
 - [weak] **Booking a non-working day is confirmed and counted as overtime.** Float: "you need to confirm the action with a Yes", and "All scheduled time is counted as overtime" ([Float weekends and holidays](https://support.float.com/en/articles/28906-work-on-weekends-and-public-holidays)). Forecast instead makes a weekend a work day for the person: "Click the Saturday and Sunday squares" ([Forecast weekends](https://support.getharvest.com/hc/en-us/articles/40048440122125)).
 
 
@@ -222,10 +222,10 @@ Two ways to put the same work on many days: an entry with a repeat rule, as cale
 **Build**
 - [moderate] Weekdays are native checkboxes in a `fieldset` with a `legend` ([HTML semantics: *Forms markup*](../../code/html-semantics.md#forms-markup)); the end is a radio group, never, on a date, after N (the three ends, above).
 - [required] A day shown by a short label ("M", "Mon") keeps that label in its accessible name (WCAG 2.5.3 Label in Name; [Understanding 2.5.3](https://www.w3.org/WAI/WCAG22/Understanding/label-in-name.html)); a row of toggles is still a labelled group, of checkboxes in a form that saves (above).
-- [weak] The full day name goes with the short label: Syncfusion titles each day button with the full name ([Syncfusion recurrence editor source](https://raw.githubusercontent.com/syncfusion/ej2-javascript-ui-controls/master/controls/schedule/src/recurrence-editor/recurrence-editor.ts)).
+- [weak] The full day name goes with the short label: Syncfusion titles each day button with the full name ([Syncfusion recurrence editor source](https://raw.githubusercontent.com/syncfusion/ej2-javascript-ui-controls/master/src/schedule/src/recurrence-editor/recurrence-editor.ts)).
 - [required] Where entries sync as iCalendar, the rule maps to RRULE, with UNTIL or COUNT but not both ([RFC 5545](https://www.rfc-editor.org/rfc/rfc5545.txt)).
 - [moderate] **A calendar's rule is stored once and expanded on read.** RFC 5545 builds the set from RRULE and RDATE, "excluding any start DATE-TIME values specified by "EXDATE" properties" (RFC 5545); Google returns instances only when `singleEvents` is true, "The default is False" ([Google events.list](https://developers.google.com/workspace/calendar/api/v3/reference/events/list)); Graph's recurrence rule "allows recurring events to "expand" into individual occurrences" ([Graph recurring events](https://learn.microsoft.com/en-us/graph/outlook-schedule-recurring-events)).
-- [moderate] **Where an edited occurrence stays linked (the calendar side of the contested item above), it is stored as an exception to the rule.** Google: "To modify a single instance (creating an exception)", and warns against editing instances one by one, which "creates lots of exceptions that clutter the calendar" (Google recurring events guide); Graph's event `type` is "singleInstance , occurrence , exception , seriesMaster" ([Graph event](https://learn.microsoft.com/en-us/graph/api/resources/event?view=graph-rest-1.0)). Where it is detached, it becomes an entry of its own, as Toggl Plan's "becomes a regular task" (above).
+- [moderate] **Where an edited occurrence stays linked (the calendar side of the contested item above), it is stored as an exception to the rule.** Google: "To modify a single instance (creating an exception)", and warns against editing instances one by one, which "creates lots of exceptions that clutter the calendar" (Google recurring events guide); Graph's event `type` is "singleInstance , occurrence , exception , seriesMaster" ([Graph event](https://learn.microsoft.com/en-us/graph/api/resources/event?view=graph-rest-1.0)). Where it is detached, it becomes an entry of its own, as Toggl Plan's "becomes a regular task" (Toggl Plan recurring tasks).
 - [weak] **A recurrence is capped.** The two cap different things, events and tasks, so they are not counted as one claim. Google: "a limit of 730 occurrences" (Google repeating events); Teamwork's repeating tasks with no end run for a "maximum of 1 year" ([Teamwork repeating tasks](https://support.teamwork.com/projects/project-sections/working-with-repeating-tasks)).
 
 **Check**
@@ -253,7 +253,7 @@ Two ways to put the same work on many days: an entry with a repeat rule, as cale
 **Accessibility**
 - [required] 2.5.7 Dragging Movements (AA) and 2.1.1 Keyboard (A): moving and resizing work by click and by key.
 - [required] 2.5.2 Pointer Cancellation: the move commits on release; Escape or a drop outside a day puts it back.
-- [required] 4.1.3: the new date is announced ("Moved to Wednesday 25 November").
+- [required] 4.1.3: the new date is announced (`Moved to Wednesday 25 November`).
 
 **Build**
 - [required] The form fields are built first; the drag is an enhancement that calls the same save (code-standard rules 20 and 36).
@@ -284,12 +284,12 @@ Two ways to put the same work on many days: an entry with a repeat rule, as cale
 - Two projects on one day → both shown, side by side or stacked, each with its own label; whether the tool allows the overlap is [timesheets](timesheets.md#what-a-timesheet-refuses-or-warns-about).
 
 **Accessibility**
-- [required] 1.4.1: tentative is told in words or a named icon ("Tentative"), not by a lighter fill or dashed border alone.
+- [required] 1.4.1: tentative is told in words or a named icon (`Tentative`), not by a lighter fill or dashed border alone.
 - [required] 1.3.1: the status is part of the entry's accessible name or description.
 
 **Build**
 - [required] The status is a field of the entry (`<select name="status">` or radios in a `fieldset`), shown as an attribute on the chip (`data-status="tentative"`) styled from tokens ([HTML semantics: *Forms markup*](../../code/html-semantics.md#forms-markup)).
-- [required] The chip's name carries the status text ("Design review, tentative") ([accessibility: *Accessible names and descriptions*](../../code/accessibility.md#accessible-names-and-descriptions)).
+- [required] The chip's name carries the status text (`Design review, tentative`) ([accessibility: *Accessible names and descriptions*](../../code/accessibility.md#accessible-names-and-descriptions)).
 
 **Check**
 - *Script* could: assert every tentative chip has the word in its accessible name; render two entries on one day and assert both are visible.
@@ -305,14 +305,14 @@ Two ways to put the same work on many days: an entry with a repeat rule, as cale
 
 **How**
 - [contested] **Whether the new entry is feedback enough.** One side skips a message when the entry appears where the person clicked; the other keeps people informed of every outcome ([feedback: *Success confirmation*](feedback.md#success-confirmation)). The project decides.
-- [weak] **A message when the result is off screen.** An entry saved to another week or month gets a status message; feedback confirms success where "its effect is off-screen" ([feedback: *Success confirmation*](feedback.md#success-confirmation)).
+- [weak] **A message when the result is off screen.** An entry saved to another week or month gets a status message; feedback confirms success where its effect is off-screen ([feedback: *Success confirmation*](feedback.md#success-confirmation)).
 - [required] A server round trip lands back on the same period: the form's return address carries the view and date ([javascript: *State in the address and history*](../../code/javascript.md#state-in-the-address-and-history)).
 - [required] Errors keep the form open with the person's input ([forms: *Error messages and the error summary*](forms.md#error-messages-and-the-error-summary); [*Keeping input*](forms.md#keeping-input)).
 
 **Cases**
 - Saving from the week of 23 November → the week of 23 November reloads, scrolled where it was, the new entry in place.
 - Saving a no-script form → the server redirects to `?view=month&date=2026-11` and the month shows the entry.
-- Saving an entry dated next month from this month's view → "Entry added for 3 December", with a link to that month.
+- Saving an entry dated next month from this month's view → `Entry added for 3 December`, with a link to that month.
 
 **Accessibility**
 - [required] 2.4.3: focus returns to the invoking slot or entry after save or cancel ([modal dialog: focus](../components/modal-dialog.md#focus-in-trapped-returned)).

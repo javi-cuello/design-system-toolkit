@@ -10,7 +10,7 @@ How an interface tells people what happened, what state something is in, and wha
 - [moderate] Don't use a dialog for news; don't use a toast for anything the person must act on or must not miss.
 
 **How**
-- [strong] Order the options from least to most intrusive and take the first that is enough: status badge, inline message, banner, toast, dialog. Lightning's [interface feedback patterns](http://spring-20.lightningdesignsystem.com/guidelines/notifications/interface-feedback/patterns/) also order its components from least to most intrusive, and its [principles](http://spring-20.lightningdesignsystem.com/guidelines/notifications/interface-feedback/overview/) say to skip feedback "where it is not needed".
+- [strong] Order the options from least to most intrusive and take the first that is enough: status badge, inline message, banner, toast, dialog. Lightning's [interface feedback patterns](http://spring-20.lightningdesignsystem.com/guidelines/notifications/interface-feedback/patterns/) also order its components from least to most intrusive, and its principles say "not every interaction requires feedback" ([Lightning interface feedback](http://spring-20.lightningdesignsystem.com/guidelines/notifications/interface-feedback/overview/)).
 - [weak] Map scope to component:
 
 | Scope | Must act now | Should know | May ignore |
@@ -29,7 +29,7 @@ How an interface tells people what happened, what state something is in, and wha
 - A save on a settings form fails because the server is down → a banner at the top of the form region saying what was not saved and that the form keeps the input, not a toast: the person must act, and a toast can vanish before they read it.
 - A background export finishes while the person is on another page → a toast with no action, plus an entry in the notifications centre: global, passive, and findable again.
 - A field's value is too long → an inline error on the field, never a banner or toast: the scope is one field (GOV.UK keeps validation out of its [notification banner](https://design-system.service.gov.uk/components/notification-banner/)).
-- Deleting a project → a confirmation dialog with buttons named for the outcome ("Delete project", "Keep project"); deleting a draft comment → do it and offer undo. Undo or confirmation is [interaction: undo or confirmation](../design/interaction.md#undo-or-confirmation).
+- Deleting a project → a confirmation dialog with buttons named for the outcome (`Delete project`, `Keep project`); deleting a draft comment → do it and offer undo. Undo or confirmation is [interaction: undo or confirmation](../design/interaction.md#undo-or-confirmation).
 - Three messages compete on one page → keep the most severe in its component, fold the rest into it or into the notifications centre; GOV.UK combines banners into one and Carbon shows one banner at a time.
 
 **Accessibility**
@@ -60,7 +60,7 @@ A message that replaces content: code-standard rule 14; [javascript: *Re-renderi
 - [weak] Don't use for news unrelated to what is on screen.
 
 **How**
-- [weak] Next to the cause: on a field, at the top of a region, in the row. Carbon: "Place inline notifications near their related items"; keep the message under two lines.
+- [weak] Next to the cause: on a field, at the top of a region, in the row. Carbon: "Place inline notifications near their related items" ([Carbon notification pattern](https://carbondesignsystem.com/patterns/notification-pattern/)); keep the message under two lines.
 - [weak] Persist until resolved or dismissed (Carbon). A validation message clears when the input is fixed; timing is [interaction: validation timing](../design/interaction.md#error-prevention-and-validation-timing).
 - [weak] Wording: what is wrong and how to fix it, as [content: error messages](../design/content.md#error-messages) sets out.
 - [required] A message never pushes the control the person is using (design-standard rule 2): a field's message ([forms: *Error messages and the error summary*](forms.md#error-messages-and-the-error-summary)) appears on submit, or its line is reserved.
@@ -100,21 +100,21 @@ A message that replaces content: code-standard rule 14; [javascript: *Re-renderi
 - [weak] How long a wait must be before anything shows, and when progress turns determinate, is [interaction: response times](../design/interaction.md#response-times-and-perceived-performance): nothing under about a second, then a skeleton for a region or a spinner for a module, determinate progress past a few seconds.
 - [strong] Skeletons mirror the real layout, built from the same layout component and sized to the expected rows, so nothing moves when content arrives ([NN/g skeleton screens](https://www.nngroup.com/articles/skeleton-screens/): for waits under about ten seconds; a frame-only skeleton reads as broken). Cross-fade to the data with no blank frame between (Lightning's [loading](http://spring-20.lightningdesignsystem.com/guidelines/loading/)).
 - [weak] Place the indicator where the content will be; replace a row of adjacent spinners with one (Primer). Load parts as they arrive.
-- [weak] Never show "No results" while loading. Loading, empty and error are three states with three designs.
+- [weak] Never show `No results` while loading. Loading, empty and error are three states with three designs.
 - [weak] A button that starts the work shows its own state, or none: [loading buttons](../components/button.md#loading-buttons). The indicator for a region belongs to the region, not to the button that asked for it.
 - [weak] Keep what is on screen during an update: a filter that refetches dims or marks the old rows busy rather than swapping them for a skeleton; a skeleton is for content not yet seen.
 
 **Cases**
 - A table fetch takes 400ms → no indicator; show the pressed state on the filter and swap the rows in place.
 - A dashboard of six cards loads unevenly → each card shows its own skeleton and fills when ready; one failed card shows its error state while the rest render.
-- A dropdown loads its options → "Loading…" inside the open list, never skeleton options.
+- A dropdown loads its options → `Loading…` inside the open list, never skeleton options.
 - One chart refreshes → a spinner in that chart's box; the page stays live.
-- A report generation takes 40s → a determinate bar with an estimate and "We'll notify you when it's ready", with the result also in the notifications centre.
+- A report generation takes 40s → a determinate bar with an estimate and `We'll notify you when it's ready`, with the result also in the notifications centre.
 - A skeleton three rows tall for a table that renders twenty → size it to the expected rows or to the container's reserved height; a mismatch causes the shift it was meant to prevent.
 
 **Accessibility**
 - [required] 4.1.3: a persistent `role="status"` element carries the loading and loaded announcements; one announcement for a group of skeletons (Primer). `aria-busy="true"` on the updating region holds back partial content and is cleared when done (Primer). The announcement is the status text; `aria-busy` alone says nothing.
-- [required] 2.2.2 Pause, Stop, Hide: an animated indicator that runs over five seconds alongside other content needs a way to stop it, or is the only content. Under reduced motion a skeleton's shimmer stops; a spinner keeps a subtle motion, since Primer: loading animations "should not be disabled when for users that prefer reduced motion", but "should be kept as subtle as possible".
+- [required] 2.2.2 Pause, Stop, Hide: an animated indicator that runs over five seconds alongside other content needs a way to stop it, or is the only content. Under reduced motion a skeleton's shimmer stops; a spinner keeps a subtle motion, since Primer: loading animations "should not be disabled when for users that prefer reduced motion", but "should be kept as subtle as possible" ([Primer's loading pattern](https://primer.style/product/ui-patterns/loading/)).
 
 **Build**
 - [weak] A skeleton is the real layout component rendered with placeholder rows, sized to the expected content ([performance: *Layout stability in code*](../../code/performance.md#layout-stability-in-code)). Its placeholders are `aria-hidden="true"`; the region speaks once:
@@ -124,12 +124,12 @@ A message that replaces content: code-standard rule 14; [javascript: *Re-renderi
     <li class="skeleton-row" aria-hidden="true"></li> <!-- × the expected row count -->
   </ul>
   ```
-- [required] The updating region carries `aria-busy="true"` until done; one `role="status"` line says "Loading results" and then "24 results" ([accessibility: *Live regions and status messages*](../../code/accessibility.md#live-regions-and-status-messages)).
-- [weak] A spinner on its own is `aria-hidden` with the status line beside it carrying a specific label (Primer: "loading status checks"), not a bare "Loading".
+- [required] The updating region carries `aria-busy="true"` until done; one `role="status"` line says `Loading results` and then `24 results` ([accessibility: *Live regions and status messages*](../../code/accessibility.md#live-regions-and-status-messages)).
+- [weak] A spinner on its own is `aria-hidden` with the status line beside it carrying a specific label (Primer: "loading status checks", [Primer's loading pattern](https://primer.style/product/ui-patterns/loading/)), not a bare `Loading`.
 - [required] Measured work is `<progress value max>` with a label; unmeasured is `<progress>` with no `value` ([MDN `progress`](https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/progress)).
 - [weak] The indicator appears after the project's threshold, not at once, and once shown holds a short minimum: one timer, as in [interaction: response times](../design/interaction.md#response-times-and-perceived-performance) and the button version in [loading buttons](../components/button.md#loading-buttons).
 - [contested] Shimmer stops under `prefers-reduced-motion`; a spinner slows or turns still ([accessibility: *Reduced motion and colour scheme in code*](../../code/accessibility.md#reduced-motion-and-colour-scheme-in-code)).
-- [weak] A framework's loading boundary (React's `Suspense`) is this section's loading branch: its fallback is the skeleton, and boundaries follow the design's loading sequence, not every component. React: "Suspense boundaries should not be more granular than the loading sequence that you want the user to experience." An update that would swap visible content for a fallback runs as a transition, so the old content stays (React: "Replacing visible UI with a fallback creates a jarring user experience").
+- [weak] A framework's loading boundary (React's `Suspense`) is this section's loading branch: its fallback is the skeleton, and boundaries follow the design's loading sequence, not every component. React: "Suspense boundaries should not be more granular than the loading sequence that you want the user to experience" ([React `Suspense`](https://react.dev/reference/react/Suspense)). An update that would swap visible content for a fallback runs as a transition, so the old content stays (React: "Replacing visible UI with a fallback creates a jarring user experience", React `Suspense`).
 - [weak] Loading, empty and error are three render branches; empty never renders while a request is pending.
 
 **Check**
@@ -155,20 +155,20 @@ A message that replaces content: code-standard rule 14; [javascript: *Re-renderi
 | Error | what failed, in plain words, no codes | retry, or where to go instead |
 
 - [weak] Replace the element that would show: an empty table is replaced, headers and all ([Carbon empty states](https://carbondesignsystem.com/patterns/empty-states-pattern/)).
-- [strong] A heading, one to two sentences of reason, one primary action ([Atlassian empty state](https://atlassian.design/foundations/content/designing-messages/empty-state), [Primer empty states](https://primer.style/product/ui-patterns/empty-states/)). Titles as a positive statement: "Start by adding a data source", not "You have no data sources" (Carbon).
+- [strong] A heading, one to two sentences of reason, one primary action ([Atlassian empty state](https://atlassian.design/foundations/content/designing-messages/empty-state), [Primer empty states](https://primer.style/product/ui-patterns/empty-states/)). Titles as a positive statement: "Start by adding data assets", not "You don't have any data assets" (Carbon).
 - [moderate] No dead end: always a path forward (Carbon). Error states are not playful (Primer).
 - [required] Keep the region's size so the page does not collapse and jump when content arrives (design-standard rule 2).
 - [required] A filter that prevents empty results at the source is better than a good empty state: disabled options at zero are design-standard rule 5 and counts are design-standard rule 11.
 
 **Cases**
-- A search returns nothing → "No components match 'buton'", the query shown, and "Clear search"; never "Create your first component", which tells the reader to make what they already have.
-- An inbox of findings worked to zero → "All findings resolved" with the date of the last audit; no illustration of confetti on a tool page.
+- A search returns nothing → `No components match 'buton'`, the query shown, and `Clear search`; never `Create your first component`, which tells the reader to make what they already have.
+- An inbox of findings worked to zero → `All findings resolved` with the date of the last audit; no illustration of confetti on a tool page.
 - A chart with no data for the period → the empty state in place of the plot area, naming the period, and the axis frame removed: an empty axis reads as a zero.
-- The source failed to load → the error kind, with "Try again"; showing "No items" here is a false claim (zero is a figure, missing is not).
-- An editor's empty canvas, where items are added by dragging → the first-use state is also the drop target: an area the size of the first item, outlined as a place to drop rather than a message ("Drag a block here"), with the heading, the one sentence and a visible button that adds without dragging (WCAG 2.5.7). While something is dragged over it, it becomes that item's slot; once one item lands, it is gone. Builders draw their empty drop zones this way: Acquia Site Studio shows a placeholder in an empty drop zone and removes it once a component is in it ([Site Studio](https://docs.acquia.com/drupal-starter-kits/add-ons/site-studio/adding-components-your-page-using-visual-page-builder)), and Lightning's builder fills an empty area's drop target to the full width and a default row's height, with a drag handle button and keyboard equivalents ([Lightning drag and drop](https://spring-20.lightningdesignsystem.com/guidelines/builder/drag)).
+- The source failed to load → the error kind, with `Try again`; showing `No items` here is a false claim (zero is a figure, missing is not).
+- An editor's empty canvas, where items are added by dragging → the first-use state is also the drop target: an area the size of the first item, outlined as a place to drop rather than a message (`Drag a block here`), with the heading, the one sentence and a visible button that adds without dragging (WCAG 2.5.7). While something is dragged over it, it becomes that item's slot; once one item lands, it is gone. Builders draw their empty drop zones this way: Acquia Site Studio shows a placeholder in an empty drop zone and removes it once a component is in it ([Site Studio](https://docs.acquia.com/drupal-starter-kits/add-ons/site-studio/adding-components-your-page-using-visual-page-builder)), and Lightning's builder fills an empty area's drop target to the full width and a default row's height, with a drag handle button and keyboard equivalents ([Lightning drag and drop](https://spring-20.lightningdesignsystem.com/guidelines/builder/drag)).
 
 **Accessibility**
-- [required] 1.3.1: the empty state's heading sits at the level of the region's heading. 4.1.3: an empty state that replaces results after a search is a status message ("No results returned" is W3C's own example), announced without moving focus.
+- [required] 1.3.1: the empty state's heading sits at the level of the region's heading. 4.1.3: an empty state that replaces results after a search is a status message ("No results returned" is W3C's own example, [W3C Understanding 4.1.3](https://www.w3.org/WAI/WCAG22/Understanding/status-messages.html)), announced without moving focus.
 - [required] A fallback that appears only when there is nothing is code-standard rule 12.
 
 **Build**
@@ -191,20 +191,20 @@ A message that replaces content: code-standard rule 14; [javascript: *Re-renderi
 - [weak] Don't use for a failed secondary section: drop or mark that section and keep the page ([ux: degraded states](../design/ux.md#degraded-offline-and-error-states)).
 
 **How**
-- [weak] Keep the global header and navigation on every error page; Primer: "Never suppress rendering of the global navigation header."
+- [weak] Keep the global header and navigation on every error page; Primer: "Never suppress rendering of the global navigation header" ([Primer degraded experiences](https://primer.style/ui-patterns/degraded-experiences)).
 - [weak] **Not found**: heading "Page not found"; say the page cannot be found, suggest checking the address, and link to a place that helps (search, the home page, contact if it exists). No "404", no "oops", no humour, no blame ([GOV.UK page not found](https://design-system.service.gov.uk/patterns/page-not-found-pages/)).
-- [weak] **Server problem**: heading "Sorry, there is a problem with the service"; "Try again later"; what happened to any answers in progress; contact or an alternative ([GOV.UK problem with the service](https://design-system.service.gov.uk/patterns/problem-with-the-service-pages/)). No "500", no "technical difficulties".
+- [weak] **Server problem**: heading "Sorry, there is a problem with the service"; "Try again later"; what happened to any answers in progress; contact or an alternative ([GOV.UK problem with the service](https://design-system.service.gov.uk/patterns/problem-with-the-service-pages/)). No `500`, no `technical difficulties`.
 - [weak] **Outage or maintenance**: when it will be back (day, date and time), what happened to work in progress, an alternative and contact. No vague "maintenance" or "improvements" ([GOV.UK service unavailable](https://design-system.service.gov.uk/patterns/service-unavailable-pages/)).
 - [weak] No red text and no breadcrumbs on any of them (GOV.UK). The HTTP status code is sent by the server; it is not shown as the headline.
 
 **Cases**
 - A docs site's renamed page → redirect the old address; the 404 page is for addresses with no successor. GOV.UK asks for addresses in letters and forms to point to pages that exist.
-- A 404 that says "Oops! Looks like you're lost" → "Page not found", then two sentences and links.
+- A 404 that says `Oops! Looks like you're lost` → `Page not found`, then two sentences and links.
 - A dashboard whose only data source is down → the server-problem page inside the product's shell, saying which source and since when, and linking to the last good report if one exists.
 - A planned three-hour migration → the unavailable page with the return time, updated as soon as it changes.
 
 **Accessibility**
-- [required] 2.4.2 Page Titled: the title names the problem and the site ("Page not found – site name").
+- [required] 2.4.2 Page Titled: the title names the problem and the site (`Page not found – site name`).
 - [required] 1.3.1: one `h1`, which is the problem; code-standard rule 1 for the page's structure.
 
 **Build**
@@ -230,12 +230,12 @@ A message that replaces content: code-standard rule 14; [javascript: *Re-renderi
 - [weak] Prefer showing the changed state in place (the new value, a "Saved" state beside the button, the item at the top of the list) over a separate message. Lightning's timely principle: skip feedback where it is not needed.
 - [weak] When a message is needed, choose its component by scope as in *Choosing the feedback*: inline next to the action, a success banner when the person continues a journey (GOV.UK), a confirmation page at the end of a linear journey (GOV.UK; see [Confirmation pages](#confirmation-pages)).
 - [moderate] Wording: name what happened to which object; one to two sentences; no "Success!", no "successfully", no exclamation marks ([Atlassian success messages](https://atlassian.design/foundations/content/designing-messages/success-messages)). Always dismissible (Atlassian).
-- [weak] Frequent confirmations get shorter and quieter (Atlassian: "Timing and repetition are critical").
+- [weak] Frequent confirmations get shorter and quieter ("Timing and repetition are critical", Atlassian success messages).
 
 **Cases**
-- "Item successfully deleted!" toast after a delete in a visible list → remove the toast, keep the list change, offer undo.
-- An invite sent by email → "Invitation sent to the address entered", inline under the form: the effect happens elsewhere and is invisible.
-- Saving a long form that stays open → a "Saved at 14:32" note beside the Save button, updated each time.
+- `Item successfully deleted!` toast after a delete in a visible list → remove the toast, keep the list change, offer undo.
+- An invite sent by email → `Invitation sent to the address entered`, inline under the form: the effect happens elsewhere and is invisible.
+- Saving a long form that stays open → a `Saved at 14:32` note beside the Save button, updated each time.
 - Autosave → a quiet persistent state indicator; never mix explicit and automatic saving in one form ([interaction: saving](../design/interaction.md#saving-explicit-or-automatic)).
 
 **Accessibility**
@@ -244,12 +244,12 @@ A message that replaces content: code-standard rule 14; [javascript: *Re-renderi
 
 **Build**
 - [required] The changed state is the confirmation: the new value re-rendered in place, keeping focus (code-standard rule 14).
-- [required] "Saved at 14:32" is a `role="status"` element beside the Save button, present from load, with the time in a `time` element ([accessibility: *Live regions and status messages*](../../code/accessibility.md#live-regions-and-status-messages)).
+- [required] `Saved at 14:32` is a `role="status"` element beside the Save button, present from load, with the time in a `time` element ([accessibility: *Live regions and status messages*](../../code/accessibility.md#live-regions-and-status-messages)).
 - [weak] A success banner on the next page is rendered by the server from a one-time flash value, so a refresh does not repeat it ([javascript: *State in the address and history*](../../code/javascript.md#state-in-the-address-and-history)).
 - [weak] Success is reported only when the response says so, from its success flag ([javascript: *Errors and an envelope's success flag*](../../code/javascript.md#errors-and-an-envelopes-success-flag)).
 
 **Check**
-- *Script* could: flag the words "successfully" or "Success!" in messages; after a scripted save, assert a status message or a visible changed state exists.
+- *Script* could: flag the words `successfully` or `Success!` in messages; after a scripted save, assert a status message or a visible changed state exists.
 - *Judgement*: would the person know it worked without the message?
 
 **Sources.** Atlassian and GOV.UK agree on wording; Lightning's timely principle and NN/g's [visibility of system status](https://www.nngroup.com/articles/visibility-system-status/) pull apart on confirming what is already evident.
@@ -313,26 +313,26 @@ The page also links to a feedback page and gives a way to reach a person: both a
 **How**
 - [weak] Opened and closed by the person; messages in reverse chronological order; a way to manage preferences ([Carbon notification panel](https://carbondesignsystem.com/patterns/notification-pattern/)).
 - [weak] Each entry: what happened, to what, when (absolute time available, see the data patterns), and a link to the object.
-- [weak] Unread count as a badge on the trigger, capped (for example "99+"); read state per entry and "Mark all as read".
+- [weak] Unread count as a badge on the trigger, capped (for example `99+`); read state per entry and `Mark all as read`.
 - [moderate] Give each notification type an urgency level from a written scale and let people change what they receive in the product (Apple's [managing notifications](https://developer.apple.com/design/human-interface-guidelines/managing-notifications)). Every team thinks its message is urgent; the scale stops inflation.
-- [weak] Empty state: "No notifications", with a link to preferences.
+- [weak] Empty state: `No notifications`, with a link to preferences.
 
 **Cases**
-- A toast for "Export ready" auto-dismisses → the same entry lands in the centre, which is what makes the timer acceptable (2.2.1).
-- Fifty identical "Sync completed" entries a day → group them, or stop sending them: a passive event that recurs is noise.
+- A toast for `Export ready` auto-dismisses → the same entry lands in the centre, which is what makes the timer acceptable (2.2.1).
+- Fifty identical `Sync completed` entries a day → group them, or stop sending them: a passive event that recurs is noise.
 - A release-blocking failure → a banner on the affected page and an entry in the centre; the centre alone would be missed.
 
 **Accessibility**
-- [required] The trigger's name includes the unread count ("Notifications, 3 unread"); an icon-only trigger is code-standard rule 18.
+- [required] The trigger's name includes the unread count (`Notifications, 3 unread`); an icon-only trigger is code-standard rule 18.
 - [required] The panel is a dialog or a disclosure; Escape and light dismiss are code-standard rule 19 when built on `details`.
 - [weak] New entries arriving while the panel is closed update the count without announcing each one.
 
 **Build**
-- [required] A trigger `button` whose name includes the count ("Notifications, 3 unread"), the badge glyph `aria-hidden` (code-standard rule 18).
+- [required] A trigger `button` whose name includes the count (`Notifications, 3 unread`), the badge glyph `aria-hidden` (code-standard rule 18).
 - [required] The panel is a non-modal `popover` or a `dialog`, opened by the trigger; built on `details`, it adds Escape and light dismiss (code-standard rule 19; [HTML semantics: *Disclosure, dialogs and popovers*](../../code/html-semantics.md#disclosure-dialogs-and-popovers)).
 - [required] Entries are a list (`ol`, newest first), each a link to its object with a `time datetime`; an unread entry says so in text (a visually hidden "Unread"), not only by weight or a dot ([HTML semantics: *Lists, description lists and figures*](../../code/html-semantics.md#lists-description-lists-and-figures)).
 - [weak] New entries arrive by polling or a stream; only the count updates while closed, without a live announcement per entry ([javascript: *Polling and live data*](../../code/javascript.md#polling-and-live-data)).
-- [required] "Mark all as read" is a form post, so it works without script (code-standard rule 20).
+- [required] `Mark all as read` is a form post, so it works without script (code-standard rule 20).
 
 **Check**
 - *Script* could: assert the trigger's accessible name changes with the count; assert entries are in descending time order and each carries a `time` element.
