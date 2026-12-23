@@ -43,7 +43,7 @@ write('tools/x/test-x.mjs', [
 ].join('\n'));
 write('tools/x/helper.mjs', '// covers walk: gap\n');
 // the scenario cells' evidence: a standard with two handles, a test file, a tool with a flag, a check with a step and a suite, an editor
-write('standards/toolkit-standard.md', '## Part D\n\n### 27 · The source\n\n### C — Handles\n');
+write('standards/toolkit-standard.md', '## Part D\n\n- **A · Derived.** x\n- **H · Simple.** x\n\n### 27 · The source\n\n### C — Handles\n');
 write('standards/code-standard.md', '1. **Markup stands.** x\n');
 write('tools/x/test-s.mjs', "ok('a draft is saved as the official contract');\n// ok('only said in a comment');\nconst only = 'a string that is no test name';\n");
 write('tools/x/test-chrome.mjs', "if (!chrome) process.exit(77);\nok('a draft opens in the browser');\n");
@@ -75,6 +75,8 @@ ok('a tagged cell is covered, a listed one waived, any other unclassified',
   && r.unclassified.includes('walk:gap') && !r.unclassified.includes('probe:speak') && r.errors.length === 0, r);
 ok('the table says each family and leg, and the family\'s sum', /capability walk +1 +0 +1 +2/.test(table(r)) && /capability all +3 +0 +12 +15/.test(table(r)), table(r));
 
+// (a mission of one statement, for the runs that say something else: every waiting row names it)
+const mission = { says: 'x', goals: { 1: 'x' }, statements: { 1.1: { goal: '1', says: 'a change starts anywhere', principles: ['A'] } }, rules: { H: 'how we work' } }, named = ['1.1'], waitOf = (ks) => Object.fromEntries(ks.filter((k) => all.get(k).family === 'scenario').map((k) => [k, named]));
 // the scenario family: the matrix's rows, the editor's own, and each cell's four
 const sc = (g, id) => all.get(`${g}:${id}`);
 ok('the scenario cells are start x action, the rows the matrix names, and one per editor action, read from the editor\'s server and its tested modules',
@@ -95,7 +97,7 @@ ok('the scenario cells are start x action, the rows the matrix names, and one pe
   const kinds = new Set(starts.flatMap((s) => changes(s).map((id) => (id.match(/^(.+)-(figma|code)$/) || [])[1]).filter(Boolean)));
   const lacks = starts.flatMap((s) => sides.filter((o) => o !== s).flatMap((o) => [...kinds].filter((k) => !changes(s).includes(`${k}-${o}`)).map((k) => `${s}:${k}-${o}`)));
   const left = 'code:delete-figma', tagged = classify(all, readTags(root), []).covered;
-  write('tools/component-contract/coverage.json', JSON.stringify({ waivers: [{ date: '2026-12-22', reason: 'stage S4 builds it', cells: [...all.keys()].filter((k) => k !== left && !tagged.has(k)) }] }));
+  write('tools/component-contract/coverage.json', JSON.stringify({ mission, waiting: waitOf([...all.keys()].filter((k) => k !== left)), waivers: [{ date: '2026-12-22', reason: 'stage S4 builds it', cells: [...all.keys()].filter((k) => k !== left && !tagged.has(k)) }] }));
   const r1 = spawnSync(process.execPath, [path.join(HERE, 'coverage.mjs'), '--check'], { encoding: 'utf8', env: { ...process.env, TOOLKIT_COVERAGE_ROOT: root } });
   ok('--check is red when one start lacks a change another start has, naming it', r1.status === 1 && r1.stdout.includes(`unclassified 1: ${left}`) && !/^error/m.test(r1.stdout), r1.stdout);
   ok('a change one start carries to the other side, every start carries to each side that is not it', kinds.size === 2 && lacks.length === 0, lacks); }
@@ -208,11 +210,34 @@ const grown = run({ TOOLKIT_COVERAGE_ROOT: root }, '--check');
 const count = (o) => +(o.match(/unclassified (\d+):/) || [])[1];
 ok('a new editor action without a row is red: one more cell nothing names', grown.status === 1 && count(grown.stdout) === count(red.stdout) + 1 && /scenario +editor +0 +0 +6 +6/.test(grown.stdout), grown.stdout);
 write('tools/contract-editor/serve.mjs', "if (action === 'save-official') {}\nif (action === 'archive') {}\n");
-write('tools/component-contract/coverage.json', JSON.stringify({ waivers: [...waivers, { date: '2026-12-04', reason: 'no case yet stage S4', cells: r.unclassified }] }));
+write('tools/component-contract/coverage.json', JSON.stringify({ mission, waiting: waitOf(r.unclassified), waivers: [...waivers, { date: '2026-12-04', reason: 'no case yet stage S4', cells: r.unclassified }] }));
 const green = run({ TOOLKIT_COVERAGE_ROOT: root }, '--check');
 ok('…and 0 once every cell is covered or waived', green.status === 0 && !/error|unclassified \d/.test(green.stdout), green.stdout);
-write('tools/component-contract/coverage.json', JSON.stringify({ waivers: [{ date: '2026-12-04', cells: r.unclassified }] }));
+write('tools/component-contract/coverage.json', JSON.stringify({ mission, waiting: waitOf(r.unclassified), waivers: [{ date: '2026-12-04', cells: r.unclassified }] }));
 ok('…and 1 on an error, though nothing is unclassified', run({ TOOLKIT_COVERAGE_ROOT: root }, '--check').status === 1);
+// the mission: each statement is named by a row with a test or by a dated waiver, each row names one, each principle has its place
+{
+  const kept = 'editor:save-official', gapped = r.unclassified.filter((k) => k !== kept);
+  const says = ({ over = {}, entry = {}, wait = waitOf(gapped), owed = [] } = {}) => { write('tools/component-contract/coverage.json', JSON.stringify({ mission: { ...mission, ...over }, scenarios: { [kept]: { ...good, statements: named, ...entry } },
+    waiting: wait, waivers: [...waivers, { date: '2026-12-04', reason: 'no case yet stage S4', cells: gapped }, ...owed] })); const x = run({ TOOLKIT_COVERAGE_ROOT: root }, '--check'); return { status: x.status, out: x.stdout, errors: x.stdout.split('\n').filter((l) => /^error/.test(l)) }; };
+  const only = (x, re) => x.status === 1 && x.errors.length === 1 && re.test(x.errors[0]);
+  const two = { statements: { ...mission.statements, 3.4: { goal: '1', says: 'a change can be undone' } } }, owe = (w) => [{ date: '2026-12-23', reason: 'owed: undo', statements: ['3.4'], cells: [], ...w }];
+  const whole = says(), bare = says({ over: two }), dated = says({ over: two, owed: owe() }), undated = says({ over: two, owed: owe({ date: undefined }) });
+  ok('a statement no row tests and no waiver names is red, naming it', whole.status === 0 && only(bare, /statement 3\.4 \(a change can be undone\): no scenario row tests it and no dated waiver names it/), bare.out);
+  ok('…green once a dated waiver names the test owed, and red again with no date', dated.status === 0 && only(undated, /no date/) && /^3\.4 .* 0 of 0 rows +no test$/m.test(dated.out), dated.out + undated.out);
+  const mute = says({ entry: { statements: undefined } }), silent = says({ wait: {} });
+  ok('a scenario row naming no statement is red, one with a test and one waived alike', only(mute, /editor:save-official names no statement/) && silent.status === 1 && silent.errors.length === SC - 1 && silent.errors.some((e) => /figma:create names no statement/.test(e)), mute.out + silent.out);
+  ok('a row or a waiver naming a statement there is not is red', only(says({ entry: { statements: ['1.1', '9.9'] } }), /editor:save-official names statement 9\.9, which the mission has not/) && only(says({ owed: owe() }), /waiver 3 names statement 3\.4, which the mission has not/));
+  ok('a row said to wait that no waiver names, or that has its test, is red', only(says({ wait: { ...waitOf(gapped), [kept]: named } }), /waiting: editor:save-official is no scenario that waits now/));
+  ok('a principle under no statement and not among the rules on how we work, or there with no why, is red; so is a letter the standard has not',
+    only(says({ over: { rules: {} } }), /principle H is under no statement/) && only(says({ over: { rules: { H: ' ' } } }), /principle H is under no statement/) && only(says({ over: { rules: { ...mission.rules, Z: 'x' } } }), /names principle Z, which/));
+  const line = (x, id) => (x.out.match(new RegExp(`^${id.replace('.', '\\.')} .*$`, 'm')) || [''])[0], done = says({ over: two, entry: { statements: ['3.4'] } });
+  ok('each statement is printed with its rows: tested where every one has a test, part where some have or a test is still owed, no test where none has', / 1 of 1 rows +tested$/.test(line(done, '3.4')) && / 0 of \d+ rows +no test$/.test(line(done, '1.1'))
+    && new RegExp(` 1 of ${SC} rows +part$`).test(line(whole, '1.1')) && / 1 of 1 rows +part$/.test(line(says({ over: two, entry: { statements: ['3.4'] }, owed: owe() }), '3.4')), done.out);
+  write('tools/component-contract/coverage.json', JSON.stringify({ waivers: [...waivers, { date: '2026-12-04', reason: 'no case yet stage S4', cells: r.unclassified }] }));
+  ok('a coverage.json with no mission is red, saying so', /^error: coverage\.json: no mission/m.test(run({ TOOLKIT_COVERAGE_ROOT: root }, '--check').stdout));
+  write('tools/component-contract/coverage.json', JSON.stringify({ mission, waiting: waitOf(r.unclassified), waivers: [{ date: '2026-12-04', cells: r.unclassified }] }));
+}
 // a feature in data form is held to the published lists; one still in prose is counted, and the count only falls
 {
   const lists = factLists(), whole = { id: 'case', family: 'text', figma: [{ on: 'TEXT', field: 'textCase' }], css: [{ property: 'font-variant-caps' }], contract: [{ at: 'part', field: 'textCase' }], rows: [['SMALL_CAPS', 'small_caps', 'small-caps']], source: 'https://a.example/x', cssSource: 'https://b.example/y', note: '' };
@@ -325,6 +350,8 @@ ok('…and refuses a count it does not have', counted('others').status === 2 && 
 // the toolkit's own cells: every one classified
 const real = run({}, '--check');
 ok('the toolkit\'s own cells are all classified: --check exits 0', real.status === 0, real.stdout.split('\n').filter((l) => /^error|^unclassified/.test(l)).join('\n'));
+{ const { mission: live } = JSON.parse(fs.readFileSync(path.join(HERE, 'coverage.json'), 'utf8')), ids = Object.keys(live?.statements || {});
+  ok('the mission holds its ten statements, each with its goal and who shows it, and each printed once', ids.join() === '1.1,1.2,1.3,2.1,2.2,2.3,3.1,3.2,3.3,3.4' && ids.every((id) => { const s = live.statements[id]; return live.goals[s.goal] && id.startsWith(`${s.goal}.`) && s.says && s.agent && s.someoneElse && real.stdout.split('\n').filter((l) => l.startsWith(`${id} ${s.says} `)).length === 1; }), real.stdout); }
 ok('an option nobody reads is refused', run({}, '--chek').status === 2);
 
 console.log(`${n} passed`);

@@ -1,5 +1,112 @@
 {
- "$comment": "Cells coverage.mjs counts that no test covers yet, each under the date and reason it was waived. A cell a test covers is taken out (coverage.mjs --check is red on one listed and covered).",
+ "$comment": "Cells coverage.mjs counts that no test covers yet, each under the date and reason it was waived. A cell a test covers is taken out (coverage.mjs --check is red on one listed and covered). `mission` holds what the round trip must make true, once: each scenario names the `statements` it tests, `waiting` those a waived scenario would, and a waiver with no cell those a test is still owed for.",
+ "mission": {
+  "says": "A component can be changed wherever someone works, and everyone else gets that same change, ready to use.",
+  "goals": {
+   "1": "Start anywhere",
+   "2": "What arrives is what was meant",
+   "3": "What arrives is safe to use"
+  },
+  "statements": {
+   "1.1": {
+    "goal": "1",
+    "says": "A change can start in the design, the contract or the code",
+    "agent": "each kind of change, from each start",
+    "someoneElse": "picks a change of their own",
+    "principles": [
+     "J"
+    ]
+   },
+   "1.2": {
+    "goal": "1",
+    "says": "It reaches the other two without anyone rebuilding it",
+    "agent": "the other two show it, with no hand edit",
+    "someoneElse": "follows one change to the end",
+    "principles": [
+     "F",
+     "J"
+    ]
+   },
+   "1.3": {
+    "goal": "1",
+    "says": "It works with the components a team already has",
+    "agent": "components kept out of our tuning",
+    "someoneElse": "picks a library never seen",
+    "principles": [
+     "D"
+    ]
+   },
+   "2.1": {
+    "goal": "2",
+    "says": "It looks and behaves the same as where it was made",
+    "agent": "compare the two, in every state",
+    "someoneElse": "the designer or developer, on a sample",
+    "principles": [
+     "A",
+     "B"
+    ]
+   },
+   "2.2": {
+    "goal": "2",
+    "says": "Nothing else changed",
+    "agent": "compare everything before and after",
+    "someoneElse": "makes one edit, looks for a second",
+    "principles": [
+     "B",
+     "G",
+     "I"
+    ]
+   },
+   "2.3": {
+    "goal": "2",
+    "says": "What could not follow is said before anyone accepts it",
+    "agent": "every difference has a notice",
+    "someoneElse": "hides a loss, sees if it is said",
+    "principles": [
+     "A",
+     "G"
+    ]
+   },
+   "3.1": {
+    "goal": "3",
+    "says": "It can be used as it is, with no repair by hand",
+    "agent": "code, access and design-file checks",
+    "someoneElse": "the person who receives it",
+    "principles": [
+     "F"
+    ]
+   },
+   "3.2": {
+    "goal": "3",
+    "says": "Work that already uses it does not break without a warning",
+    "agent": "update a component that a screen uses",
+    "someoneElse": "repeats it on a real product",
+    "principles": [
+     "G"
+    ]
+   },
+   "3.3": {
+    "goal": "3",
+    "says": "When two people change it, both edits survive",
+    "agent": "two edits at once",
+    "someoneElse": "picks the two edits",
+    "principles": [
+     "I"
+    ]
+   },
+   "3.4": {
+    "goal": "3",
+    "says": "A change can be undone",
+    "agent": "apply, undo, compare",
+    "someoneElse": "repeats it on a real product"
+   }
+  },
+  "rules": {
+   "C": "one source for each fact is how the toolkit is kept: nobody who receives a component can see it",
+   "E": "that the cause is fixed is said of our fixes, not of a change someone makes",
+   "H": "its times are our own checks', never those of a person's change"
+  }
+ },
  "waivers": [
   {
    "date": "2026-12-04",
@@ -848,6 +955,46 @@
     "markup:table",
     "markup:treegrid"
    ]
+   },
+   {
+   "date": "2026-12-23",
+   "reason": "owed: a change made in Figma followed to the code as well; the rows that create, change, add or remove in Figma stop at the contract",
+   "statements": [
+    "1.2"
+   ],
+   "cells": []
+  },
+  {
+   "date": "2026-12-23",
+   "reason": "owed: a library never seen, picked by someone else, taken through with the toolkit as it stands; the held-out components come from libraries already met, and the rows on a project with no library or no contracts folder draw no component of its own",
+   "statements": [
+    "1.3"
+   ],
+   "cells": []
+  },
+  {
+   "date": "2026-12-23",
+   "reason": "owed: a component compared with where it was made, in look and behaviour, in every state; the capability and css cells test one feature at a time",
+   "statements": [
+    "2.1"
+   ],
+   "cells": []
+  },
+  {
+   "date": "2026-12-23",
+   "reason": "owed: a loss planted in a change, with a row that is red unless its author is told of it before accepting, and that counts false warnings; the one row there is names what switching the source back would lose",
+   "statements": [
+    "2.3"
+   ],
+   "cells": []
+  },
+  {
+   "date": "2026-12-23",
+   "reason": "owed: a change applied, undone and compared with the record, in the design, the contract and the code; the contract rows put the old values back as a second edit, which is no undo",
+   "statements": [
+    "3.4"
+   ],
+   "cells": []
   }
  ],
  "scenarios": {
@@ -858,6 +1005,10 @@
    "enforcer": "check:suite tools/component-contract/test-gone-code.mjs",
    "reaches": [
     "code"
+   ],
+   "statements": [
+    "1.1",
+    "1.2"
    ]
   },
   "figma:delete-code": {
@@ -867,49 +1018,74 @@
    "enforcer": "check:suite tools/component-contract/test-gone-code.mjs",
    "reaches": [
     "code"
+   ],
+   "statements": [
+    "1.1",
+    "1.2"
    ]
   },
   "source:default-contract": {
    "rule": "toolkit-standard §D 27",
    "test": "tools/component-contract/test-official.mjs \"the contract is the source by default\"",
    "measure": "node tools/component-contract/test-official.mjs --count",
-   "enforcer": "check:suite tools/component-contract/test-official.mjs"
+   "enforcer": "check:suite tools/component-contract/test-official.mjs",
+   "statements": [
+    "1.1"
+   ]
   },
   "source:figma-ruling": {
    "rule": "toolkit-standard §D 27",
    "test": "tools/component-contract/test-official.mjs \"a project that rules Figma its source says so\"",
    "measure": "node tools/component-contract/test-official.mjs --count",
-   "enforcer": "check:suite tools/component-contract/test-official.mjs"
+   "enforcer": "check:suite tools/component-contract/test-official.mjs",
+   "statements": [
+    "1.1"
+   ]
   },
   "source:no-contract-folder": {
    "rule": "toolkit-standard §D 27",
    "test": "tools/component-contract/test-official.mjs \"with no contracts folder, every reader gets what the Figma source gives\"",
    "measure": "node tools/component-contract/test-official.mjs --count",
-   "enforcer": "check:suite tools/component-contract/test-official.mjs"
+   "enforcer": "check:suite tools/component-contract/test-official.mjs",
+   "statements": [
+    "1.1"
+   ]
   },
   "source:no-library": {
    "rule": "toolkit-standard §D 27",
    "test": "tools/component-contract/test-official.mjs \"a project with no components library resolves to Figma\"",
    "measure": "node tools/component-contract/test-official.mjs --count",
-   "enforcer": "check:suite tools/component-contract/test-official.mjs"
+   "enforcer": "check:suite tools/component-contract/test-official.mjs",
+   "statements": [
+    "1.1"
+   ]
   },
   "source:switch-contract": {
    "rule": "toolkit-standard §D 27",
    "test": "tools/component-contract/test-official.mjs \"--switch contract on a default library with no folder writes the official files and records the source\"",
    "measure": "node tools/component-contract/test-official.mjs --count",
-   "enforcer": "check:suite tools/component-contract/test-official.mjs"
+   "enforcer": "check:suite tools/component-contract/test-official.mjs",
+   "statements": [
+    "1.1"
+   ]
   },
   "source:switch-figma": {
    "rule": "toolkit-standard §D 27",
    "test": "tools/component-contract/test-official.mjs \"switching back is refused while Figma is behind, naming what would be lost\"",
    "measure": "node tools/component-contract/test-official.mjs --count",
-   "enforcer": "check:suite tools/component-contract/test-official.mjs"
+   "enforcer": "check:suite tools/component-contract/test-official.mjs",
+   "statements": [
+    "2.3"
+   ]
   },
   "source:editor-default": {
    "rule": "toolkit-standard §D 27",
    "test": "tools/contract-editor/test-serve.mjs \"a library on the contract by default with no official contracts yet\"",
    "measure": "node tools/contract-editor/test-serve.mjs --count",
-   "enforcer": "check:suite tools/contract-editor/test-serve.mjs"
+   "enforcer": "check:suite tools/contract-editor/test-serve.mjs",
+   "statements": [
+    "1.1"
+   ]
   },
   "figma:create": {
    "rule": "toolkit-standard §D 5",
@@ -918,6 +1094,10 @@
    "enforcer": "check:suite tools/contract-editor/test-serve.mjs",
    "reaches": [
     "contract"
+   ],
+   "statements": [
+    "1.1",
+    "1.2"
    ]
   },
   "figma:change": {
@@ -927,6 +1107,10 @@
    "enforcer": "check:suite tools/contract-editor/test-serve.mjs",
    "reaches": [
     "contract"
+   ],
+   "statements": [
+    "1.1",
+    "1.2"
    ]
   },
   "figma:add-variant": {
@@ -936,6 +1120,11 @@
    "enforcer": "check:suite tools/component-contract/test-resnapshot.mjs",
    "reaches": [
     "contract"
+   ],
+   "statements": [
+    "1.1",
+    "1.2",
+    "2.2"
    ]
   },
   "figma:remove-variant": {
@@ -945,6 +1134,11 @@
    "enforcer": "check:suite tools/component-contract/test-resnapshot.mjs",
    "reaches": [
     "contract"
+   ],
+   "statements": [
+    "1.1",
+    "1.2",
+    "2.2"
    ]
   },
   "figma:add-prop": {
@@ -954,6 +1148,11 @@
    "enforcer": "check:suite tools/component-contract/test-resnapshot.mjs",
    "reaches": [
     "contract"
+   ],
+   "statements": [
+    "1.1",
+    "1.2",
+    "2.2"
    ]
   },
   "figma:remove-prop": {
@@ -963,6 +1162,11 @@
    "enforcer": "check:suite tools/component-contract/test-resnapshot.mjs",
    "reaches": [
     "contract"
+   ],
+   "statements": [
+    "1.1",
+    "1.2",
+    "2.2"
    ]
   },
   "figma:rename": {
@@ -972,6 +1176,9 @@
    "enforcer": "check:suite tools/component-contract/test-official.mjs",
    "reaches": [
     "contract"
+   ],
+   "statements": [
+    "1.1"
    ]
   },
   "figma:delete": {
@@ -981,109 +1188,164 @@
    "enforcer": "check:suite tools/contract-editor/test-serve.mjs",
    "reaches": [
     "contract"
+   ],
+   "statements": [
+    "1.1",
+    "1.2"
    ]
   },
   "concurrent:draft-official": {
    "rule": "toolkit-standard §D 11",
    "test": "tools/contract-editor/test-serve.mjs \"a draft made from an official contract that changed since is refused\"",
    "measure": "node tools/contract-editor/test-serve.mjs --count",
-   "enforcer": "check:suite tools/contract-editor/test-serve.mjs"
+   "enforcer": "check:suite tools/contract-editor/test-serve.mjs",
+   "statements": [
+    "3.3"
+   ]
   },
   "concurrent:draft-library": {
    "rule": "toolkit-standard §D 11",
    "test": "tools/contract-editor/test-serve.mjs \"an update made from a draft the library has moved past is refused, and nothing is drawn nor saved\"",
    "measure": "node tools/contract-editor/test-serve.mjs --count",
-   "enforcer": "check:suite tools/contract-editor/test-serve.mjs"
+   "enforcer": "check:suite tools/contract-editor/test-serve.mjs",
+   "statements": [
+    "3.3"
+   ]
   },
   "editor:create": {
    "rule": "toolkit-standard §D 12",
    "test": "tools/contract-editor/test-serve.mjs \"a project made from it is served from then on\"",
    "measure": "node tools/contract-editor/test-serve.mjs --count",
-   "enforcer": "check:suite tools/contract-editor/test-serve.mjs"
+   "enforcer": "check:suite tools/contract-editor/test-serve.mjs",
+   "statements": [
+    "1.1"
+   ]
   },
   "editor:settings": {
    "rule": "toolkit-standard §D 12",
    "test": "tools/contract-editor/test-serve.mjs \"its styles folder and class prefix are kept in the repo\"",
    "measure": "node tools/contract-editor/test-serve.mjs --count",
-   "enforcer": "check:suite tools/contract-editor/test-serve.mjs"
+   "enforcer": "check:suite tools/contract-editor/test-serve.mjs",
+   "statements": [
+    "1.1"
+   ]
   },
   "editor:connect-repo": {
    "rule": "toolkit-standard §D 12",
    "test": "tools/contract-editor/test-serve.mjs \"connecting a repo shows what init would write, and writes nothing\"",
    "measure": "node tools/contract-editor/test-serve.mjs --count",
-   "enforcer": "check:suite tools/contract-editor/test-serve.mjs"
+   "enforcer": "check:suite tools/contract-editor/test-serve.mjs",
+   "statements": [
+    "1.1"
+   ]
   },
   "editor:push-code": {
    "rule": "toolkit-standard §D 23",
    "test": "tools/contract-editor/test-serve.mjs \"with one, Push to code writes the component, its parity mapping and its story beside its spec\"",
    "measure": "node tools/contract-editor/test-serve.mjs --count",
-   "enforcer": "check:suite tools/contract-editor/test-serve.mjs"
+   "enforcer": "check:suite tools/contract-editor/test-serve.mjs",
+   "statements": [
+    "1.2"
+   ]
   },
   "editor:save-official": {
    "rule": "toolkit-standard §D 27",
    "test": "tools/contract-editor/test-serve.mjs \"a linked draft is saved as the official contract, its Figma identity kept\"",
    "measure": "node tools/contract-editor/test-serve.mjs --count",
-   "enforcer": "check:suite tools/contract-editor/test-serve.mjs"
+   "enforcer": "check:suite tools/contract-editor/test-serve.mjs",
+   "statements": [
+    "1.1"
+   ]
   },
   "editor:take-figma": {
    "rule": "toolkit-standard §D 27",
    "test": "tools/contract-editor/test-serve.mjs \"a change made in Figma reaches the official contract once taken\"",
    "measure": "node tools/contract-editor/test-serve.mjs --count",
-   "enforcer": "check:suite tools/contract-editor/test-serve.mjs"
+   "enforcer": "check:suite tools/contract-editor/test-serve.mjs",
+   "statements": [
+    "1.2"
+   ]
   },
   "editor:drop-official": {
    "rule": "toolkit-standard §D 27",
    "test": "tools/contract-editor/test-serve.mjs \"the official contract of a component Figma no longer has is dropped by its key\"",
    "measure": "node tools/contract-editor/test-serve.mjs --count",
-   "enforcer": "check:suite tools/contract-editor/test-serve.mjs"
+   "enforcer": "check:suite tools/contract-editor/test-serve.mjs",
+   "statements": [
+    "1.2"
+   ]
   },
   "editor:pull-figma": {
    "rule": "toolkit-standard §D 5",
    "test": "tools/contract-editor/test-serve.mjs \"pulling from Figma reads the snapshot again\"",
    "measure": "node tools/contract-editor/test-serve.mjs --count",
-   "enforcer": "check:suite tools/contract-editor/test-serve.mjs"
+   "enforcer": "check:suite tools/contract-editor/test-serve.mjs",
+   "statements": [
+    "1.2"
+   ]
   },
   "editor:push-figma": {
    "rule": "toolkit-standard §D 23",
    "test": "tools/contract-editor/test-serve.mjs \"Push as new draws the draft in the project\"",
    "measure": "node tools/contract-editor/test-serve.mjs --count",
-   "enforcer": "check:suite tools/contract-editor/test-serve.mjs"
+   "enforcer": "check:suite tools/contract-editor/test-serve.mjs",
+   "statements": [
+    "1.2"
+   ]
   },
   "editor:patch-figma": {
    "rule": "toolkit-standard §D 23",
    "test": "tools/contract-editor/test-serve.mjs \"Update the library component patches the node the snapshot names\"",
    "measure": "node tools/contract-editor/test-serve.mjs --count",
-   "enforcer": "check:suite tools/contract-editor/test-serve.mjs"
+   "enforcer": "check:suite tools/contract-editor/test-serve.mjs",
+   "statements": [
+    "1.2"
+   ]
   },
   "editor:pull-code": {
    "rule": "toolkit-standard §D 1",
    "test": "tools/contract-editor/test-serve.mjs \"Pull from code asks the code tool\"",
    "measure": "node tools/contract-editor/test-serve.mjs --count",
-   "enforcer": "check:suite tools/contract-editor/test-serve.mjs"
+   "enforcer": "check:suite tools/contract-editor/test-serve.mjs",
+   "statements": [
+    "1.1"
+   ]
   },
   "editor:edit-props": {
    "rule": "toolkit-standard §D 27",
    "test": "tools/contract-editor/test-serve.mjs \"a prop added is kept in the official contract\"",
    "measure": "node tools/contract-editor/test-serve.mjs --count",
-   "enforcer": "check:suite tools/contract-editor/test-serve.mjs"
+   "enforcer": "check:suite tools/contract-editor/test-serve.mjs",
+   "statements": [
+    "1.1"
+   ]
   },
   "editor:edit-variants": {
    "rule": "toolkit-standard §D 27",
    "test": "tools/contract-editor/test-serve.mjs \"a variant layer that deletes a part where a prop has a value is kept\"",
    "measure": "node tools/contract-editor/test-serve.mjs --count",
-   "enforcer": "check:suite tools/contract-editor/test-serve.mjs"
+   "enforcer": "check:suite tools/contract-editor/test-serve.mjs",
+   "statements": [
+    "1.1"
+   ]
   },
   "editor:edit-anatomy": {
    "rule": "toolkit-standard §D 27",
    "test": "tools/contract-editor/test-serve.mjs \"a part removed from the anatomy is gone from the official contract\"",
    "measure": "node tools/contract-editor/test-serve.mjs --count",
-   "enforcer": "check:suite tools/contract-editor/test-serve.mjs"
+   "enforcer": "check:suite tools/contract-editor/test-serve.mjs",
+   "statements": [
+    "1.1"
+   ]
   },
   "library:update": {
    "rule": "toolkit-standard §D 23",
    "test": "tools/component-contract/test-resnapshot.mjs \"to-code --check reports the sheet stale before it is regenerated\"",
    "measure": "node tools/component-contract/test-resnapshot.mjs --count",
-   "enforcer": "check:suite tools/component-contract/test-resnapshot.mjs"
+   "enforcer": "check:suite tools/component-contract/test-resnapshot.mjs",
+   "statements": [
+    "1.2"
+   ]
   },
   "contract:change": {
    "rule": "toolkit-standard §D 27",
@@ -1093,6 +1355,11 @@
    "reaches": [
     "figma",
     "code"
+   ],
+   "statements": [
+    "1.1",
+    "1.2",
+    "2.2"
    ]
   },
   "contract:add-variant": {
@@ -1103,6 +1370,11 @@
    "reaches": [
     "figma",
     "code"
+   ],
+   "statements": [
+    "1.1",
+    "1.2",
+    "2.2"
    ]
   },
   "contract:remove-variant": {
@@ -1113,6 +1385,11 @@
    "reaches": [
     "figma",
     "code"
+   ],
+   "statements": [
+    "1.1",
+    "1.2",
+    "2.2"
    ]
   },
   "contract:remove-prop": {
@@ -1123,6 +1400,11 @@
    "reaches": [
     "figma",
     "code"
+   ],
+   "statements": [
+    "1.1",
+    "1.2",
+    "2.2"
    ]
   },
   "contract:add-prop": {
@@ -1133,7 +1415,136 @@
    "reaches": [
     "figma",
     "code"
+   ],
+   "statements": [
+    "1.1",
+    "1.2",
+    "2.2"
    ]
   }
+ },
+ "waiting": {
+  "contract:create": [
+   "1.1",
+   "1.2"
+  ],
+  "contract:delete": [
+   "1.1",
+   "1.2"
+  ],
+  "contract:delete-figma": [
+   "1.1",
+   "1.2"
+  ],
+  "contract:delete-code": [
+   "1.1",
+   "1.2"
+  ],
+  "contract:rename": [
+   "1.1",
+   "1.2"
+  ],
+  "contract:rename-figma": [
+   "1.1",
+   "1.2"
+  ],
+  "contract:rename-code": [
+   "1.1",
+   "1.2"
+  ],
+  "contract:graded-logged": [
+   "3.2"
+  ],
+  "editor:rename": [
+   "1.1"
+  ],
+  "editor:delete": [
+   "1.1"
+  ],
+  "contract:one-command": [
+   "1.2"
+  ],
+  "code:create": [
+   "1.1",
+   "1.2",
+   "2.2"
+  ],
+  "code:change": [
+   "1.1",
+   "1.2",
+   "2.2"
+  ],
+  "code:add-variant": [
+   "1.1",
+   "1.2",
+   "2.2"
+  ],
+  "code:remove-variant": [
+   "1.1",
+   "1.2",
+   "2.2"
+  ],
+  "code:add-prop": [
+   "1.1",
+   "1.2",
+   "2.2"
+  ],
+  "code:remove-prop": [
+   "1.1",
+   "1.2",
+   "2.2"
+  ],
+  "code:rename": [
+   "1.1",
+   "1.2",
+   "2.2"
+  ],
+  "code:delete": [
+   "1.1",
+   "1.2",
+   "2.2"
+  ],
+  "code:rename-figma": [
+   "1.1",
+   "1.2",
+   "2.2"
+  ],
+  "code:delete-figma": [
+   "1.1",
+   "1.2",
+   "2.2"
+  ],
+  "quality:keyboard-focus": [
+   "3.1"
+  ],
+  "quality:accessibility-tree": [
+   "3.1"
+  ],
+  "quality:unit-tests": [
+   "3.1"
+  ],
+  "quality:figma-audits": [
+   "3.1"
+  ],
+  "quality:screen-reader": [
+   "3.1"
+  ],
+  "code:tokens": [
+   "1.1",
+   "1.2"
+  ],
+  "concurrent:figma-code": [
+   "3.3"
+  ],
+  "concurrent:contract-code": [
+   "3.3"
+  ],
+  "screens:measured": [
+   "2.1"
+  ],
+  "screens:reached": [
+   "1.2",
+   "3.2"
+  ]
  }
 }
