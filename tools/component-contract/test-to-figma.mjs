@@ -507,6 +507,8 @@ ok('and its drawing, a component of its own name, is held to it', verify(one, { 
     ok('…and what a component placed inside that one blends as by its own root', stays(around(deep('multiply'))) && isDeepStrictEqual(at(deep('multiply')), row) && !around(deep(null)).length, JSON.stringify([around(deep('multiply')), at(deep('multiply')), around(deep(null))]));
     const kinds = both({ art: { shadow: ['DROP_SHADOW'] } }), bareShadow = both({ art: { shadow: { value: '0 1px 2px #000' } } }), blurKind = both({ art: { shadow: ['LAYER_BLUR'] } });
     ok('…an effect recorded by its kind alone, or with no layers, may blend: it keeps the row; a blur, which has no blend, does not', kept(kinds) && kept(bareShadow) && none(blurKind), JSON.stringify([kinds, bareShadow, blurKind]));
+    const emptyShadow = both({ art: { shadow: { layers: [] } } });
+    ok('…an effect whose list of layers is empty says nothing of a blend: it keeps the row', kept(emptyShadow), JSON.stringify(emptyShadow));
     ok('Figma\'s own drawing is held to the blend it stores, painting the same or not', stays(rows(card({}), card(N), {})), JSON.stringify(rows(card({}), card(N), {})));
     ok('a blend that is no group\'s is a row as ever', isDeepStrictEqual(rows(card({}), card({ blend: 'multiply' })), [['root.blend', null, 'multiply']])); }
   { const pin = (y) => ({ contract: 1, component: 'P', props: {}, anatomy: { root: { kind: 'container' }, dot: { kind: 'graphic', parent: 'root', absolute: { x: 0, y } } }, variants: [] });

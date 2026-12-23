@@ -874,7 +874,7 @@ export async function main() {
       // (self: the swaps the module says its arguments answer to, read from the code first: propSwaps, declared)
       if (L.self && L.figmaOf && propSwaps(shaped.contract.props, (L.figmaOf(name) || {}).props, shaped.contract, story.args, story.argTypes)) declared.add('prop-swaps');
       A.take('design-swaps', shaped.contract, () => {
-      asDesignSwaps(shaped.contract.props, figmaContract.props, shaped.contract, (side.map || {}).props);
+      asDesignSwaps(shaped.contract.props, figmaContract.props, shaped.contract, (side.map || {}).props, figmaContract);
       });
     }
     // (a slot read at its placed default that no design swap took is a slot: the mark is the reading's, never the contract's)

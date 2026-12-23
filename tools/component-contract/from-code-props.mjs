@@ -1,7 +1,7 @@
 /* What from-code.mjs reads of a component's properties: axes, arguments, slots, swaps, labels and modes.
    Reached through from-code.mjs only. */
-import { sentence, stacked, setValue, partName, drawLayers } from './layers.mjs';
-import { isDrawing } from './to-code.mjs';
+import { sentence, stacked, setValue, partName, drawLayers, expand } from './layers.mjs';
+import { isDrawing, combinations } from './to-code.mjs';
 import { SLOT_SAID } from './to-markup.mjs';
 import { inheritsColour, slotMark, atProps } from './from-code-boxes.mjs';
 import { carries, attrOf, once } from './from-code-looks.mjs';
@@ -990,8 +990,9 @@ export const slotProp = (k, a, must = {}) => ({ type: 'slot', code: k, ...must, 
    it (`joins`: Icon swap to icon); never a key the design holds as another kind. So is content the code takes where it
    draws one of the library's components by default (a slot `placed`),
    where the reading (`read`: its anatomy and variants) draws each layer the design's swap swaps as an instance.
-   Returns the props, changed in place. Tested by test-from-code.mjs. */
-export function asDesignSwaps(props, design, read = {}, joins = {}) {
+   Where the design's whole contract is given (`drawn`), which of two swaps drives a layer they share is its too
+   (asDesignDrivers). Returns the props, changed in place. Tested by test-from-code.mjs and test-from-code-props.mjs. */
+export function asDesignSwaps(props, design, read = {}, joins = {}, drawn = null) {
   const joinedTo = (j) => (typeof j === 'string' ? j : j && typeof j === 'object' ? j.code || j.arg : null);
   for (const [k, p] of Object.entries(props)) {
     // content the code takes, read at the component it draws by default (`placed`), where the design swaps that layer's
@@ -1008,7 +1009,43 @@ export function asDesignSwaps(props, design, read = {}, joins = {}) {
     delete props[k];
     for (const [dk, q] of swaps) props[dk] = { type: 'instance', figma: q.figma, ...(q.swaps && { swaps: q.swaps }), code: p.code };
   }
+  if (drawn) asDesignDrivers(props, drawn, read);
   return props;
+}
+/* Which swap drives a layer two of the reading's swap (`swappedBy`), where nothing read says it (an icon per size, the
+   one glyph at both, so propSwaps cannot tell them): the design's own, by the props' keys, in its base and at each variant
+   that hands the layer over; without it to-markup takes the two for two props (swapsApart). A layer is given its drivers
+   only where the reading then says the design's at every combination that draws it in both; else, and where the design
+   says none or says one at a prop or value the reading lacks, none. Changes the reading. */
+function asDesignDrivers(props, drawn, read) {
+  const swaps = Object.entries(props).filter(([k, p]) => p.type === 'instance' && ((drawn.props || {})[k] || {}).type === 'instance');
+  const by = (id) => `${id}.swappedBy`, forms = (c, id) => [(c.anatomy || {})[id], ...(c.variants || []).map((v) => (v.add || {})[id])].filter(Boolean);
+  const says = (c, id) => forms(c, id).some((e) => e.swappedBy) || (c.variants || []).some((v) => by(id) in (v.set || {}));
+  const takes = (k, x) => !!props[k] && (props[k].type === 'boolean' ? typeof x === 'boolean' : (props[k].values || []).includes(x));
+  for (const id of new Set(swaps.flatMap(([, p]) => p.swaps || []))) {
+    if (swaps.filter(([, p]) => (p.swaps || []).includes(id)).length < 2 || !forms(read, id).length || says(read, id) || !says(drawn, id)) continue;
+    const hands = (drawn.variants || []).filter((v) => by(id) in (v.set || {}) || (v.add || {})[id]);
+    if (hands.some((v) => Object.entries(v.when || {}).some(([k, x]) => !takes(k, x)))) continue;
+    const next = structuredClone({ anatomy: read.anatomy || {}, variants: read.variants || [] }), base = ((drawn.anatomy || {})[id] || {}).swappedBy;
+    if (next.anatomy[id] && base) next.anatomy[id].swappedBy = base;
+    for (const v of next.variants) if ((v.add || {})[id]) { const d = (expand(drawn, v.when)[id] || {}).swappedBy; if (d) v.add[id].swappedBy = d; }
+    for (const v of hands) {
+      const d = by(id) in (v.set || {}) ? v.set[by(id)] : v.add[id].swappedBy ?? null;
+      const at = next.variants.find((x) => !x.combination === !v.combination && sameWhen(x.when, v.when));
+      if (at && (at.add || {})[id]) continue;
+      if (at) at.set = { ...at.set, [by(id)]: d };
+      else next.variants.push({ when: { ...v.when }, ...(v.combination && { combination: v.combination }), set: { [by(id)]: d } });
+    }
+    // (held to the design over the layers that place, remove or hand over this one: no other changes its driver)
+    const above = (c) => { const up = new Set([id]); for (const x of up) for (const e of forms(c, x)) if (e.parent) up.add(e.parent); return up; };
+    const cut = (c) => { const ids = above(c); return { props: drawn.props, anatomy: c.anatomy, variants: (c.variants || []).filter((v) => by(id) in (v.set || {}) || [...Object.keys(v.add || {}), ...(v.remove || [])].some((x) => ids.has(x))) }; };
+    const a = cut(drawn), b = cut(next);
+    const alike = combinations({ props: drawn.props, variants: [...a.variants, ...b.variants], invalid: drawn.invalid }).every((w) => {
+      const x = expand(a, w)[id], y = expand(b, w)[id];
+      return !x || !y || (x.swappedBy || null) === (y.swappedBy || null);
+    });
+    if (alike) Object.assign(read, next);
+  }
 }
 
 /* A placed component's booleans read from whether their layers are drawn in it: only where its main draws that layer

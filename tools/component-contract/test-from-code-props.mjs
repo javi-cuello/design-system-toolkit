@@ -9,6 +9,8 @@ import { shadowKey } from '../parity/external.mjs';
 import { ok, passed } from './fixtures/drawn-offline.mjs';
 import { boxed } from './fixtures/page-stand-ins.mjs';
 import { barePx } from './from-code-boxes.mjs';
+import { propSwaps } from './from-code-props.mjs';
+import { propsOf } from './to-markup-props.mjs';
 
 // which outline is a box's own stroke and which a focus ring
 {
@@ -91,6 +93,22 @@ import { barePx } from './from-code-boxes.mjs';
   // (a swap of another name the mapping joins to the code's string: Icon swap, joined to icon by joinProp)
   { const sw = asDesignSwaps({ icon: { type: 'string', code: 'icon' } }, { iconSwap: { type: 'instance', figma: 'Icon swap', swaps: ['icon'] } }, {}, { iconSwap: { code: 'icon', fixed: undefined } });
     ok('a string icon the mapping joins to a swap of another name reads back as that swap', sw.iconSwap?.type === 'instance' && sw.iconSwap.code === 'icon' && !sw.icon); }
+  // (one layer two swaps drive in turn, an icon per size: the reading holds the glyph alike at both, so only the design
+  // says which drives it where; without it the markup drawn from the reading took the one `icon` for two props, 2026-12-23)
+  { const drawn = { component: 'Tile', props: { size: { type: 'enum', values: ['md', 'sm'], figmaValues: ['md', 'sm'], default: 'md', figma: 'Size' }, icon20: { type: 'instance', figma: 'Icon (20)', swaps: ['icon'] }, icon16: { type: 'instance', figma: 'Icon (16)', swaps: ['icon'] } },
+      anatomy: { root: { kind: 'container' }, icon: { kind: 'instance', parent: 'root', component: 'Icon/plus', key: 'k-plus', swappedBy: 'icon20' } }, variants: [{ when: { size: 'sm' }, set: { 'icon.swappedBy': 'icon16' } }] };
+    const reading = (variants = []) => ({ component: 'Tile', props: { size: drawn.props.size, icon: { type: 'string', code: 'icon' } }, anatomy: { root: { kind: 'container' }, icon: { kind: 'instance', parent: 'root', component: 'Icon/plus', key: 'k-plus' } }, variants });
+    const iconsOf = (c) => propsOf(c).filter((x) => x.type === 'icon').map((x) => x.name).join();
+    const by = (c, size) => (expand(c, { size }).icon || {}).swappedBy;
+    const label = { icon: [{ instance: 'Icon (20)', key: 'icon20', swaps: ['icon'] }, { instance: 'Icon (16)', key: 'icon16', swaps: ['icon'] }] };
+    const trip = (labelled, design = drawn, variants) => { const r = reading(variants); if (labelled) propSwaps(r.props, label, r, { icon: 'Icon/plus' }, {}); asDesignSwaps(r.props, design.props, r, {}, design); return r; };
+    const [plain, said] = [trip(false), trip(true)], sized = trip(true, drawn, [{ when: { size: 'sm' }, set: { 'root.width': 16 } }]);
+    ok('two swaps of one layer, a size each, stay the design\'s one icon on the second trip: the reading says which drives it at each size, the module\'s label read or not',
+      iconsOf(drawn) === 'icon' && [plain, said, sized].every((r) => iconsOf(r) === 'icon' && by(r, 'md') === 'icon20' && by(r, 'sm') === 'icon16') && sized.variants.length === 1, JSON.stringify([iconsOf(drawn), iconsOf(plain), iconsOf(said), plain, said, sized]));
+    const silent = trip(true, { ...drawn, anatomy: { ...drawn.anatomy, icon: { ...drawn.anatomy.icon, swappedBy: undefined } }, variants: [] });
+    const unread = trip(true, { ...drawn, variants: [{ when: { tone: 'x' }, set: { 'icon.swappedBy': 'icon16' } }] });
+    ok('…where the design says no driver, or says one at a prop the reading lacks, the reading says none',
+      ![silent, unread].some((r) => JSON.stringify(r).includes('swappedBy')) && silent.variants.length === 0, JSON.stringify([silent, unread])); }
   // content the code draws a library component in by default (to-markup's swap of Button 1): the design's swap, where
   // the reading draws the layer it swaps as an instance; a slot where it does not, or the design has no swap of that key
   const group = { button1: { type: 'instance', figma: '<Button> 1', swaps: ['button'] }, button3: { type: 'instance', figma: '<Button> 3', swaps: ['button_3'] }, extra: { type: 'instance', figma: 'Extra', swaps: ['extra'] } };

@@ -1281,7 +1281,7 @@ function groupMatters(A, id, mains, tokens) {
     if (s == null || s === CLEARED) return false;
     // (its kinds alone, a list of them, say no blend: only a blur, which has none, is known; one with no layers says nothing)
     if (Array.isArray(s)) return !s.every((x) => /_BLUR$/.test((x && x.type) || x));
-    if (typeof s !== 'string') return !Array.isArray(s.layers) || !s.layers.every(probed);
+    if (typeof s !== 'string') return !Array.isArray(s.layers) || !s.layers.length || !s.layers.every(probed);
     const style = ((tokens && tokens.effects) || []).find((x) => x.name === s);
     return !style || !(style.layers || []).length || !style.layers.every((l) => probed(l) && (/_BLUR$/.test(l.type) || (typeof l.blendMode === 'string' && passes(l.blendMode))));
   };
