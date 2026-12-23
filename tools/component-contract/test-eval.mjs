@@ -3358,6 +3358,27 @@ ok('--check: only a strict count absent from accepted.json is spared; a `left` o
       const { unreadOf } = await import('./measure.mjs'), three = await stub(' [refused: no-first-reading]', 3), two = await stub('', 2);
       ok('--second alone: units refused for want of a first reading (exit 3) are refusals, never failures that stop the leg, and measure counts them so; exit 2 stops it',
         three.stopped === false && three.un.refused.length === 4 && !three.un.broken.length && three.said.at(-1) === '4 of 4 refused as findings (exit 3): no-first-reading 4' && two.stopped === true && two.un.broken.length === 3, JSON.stringify({ three, two })); }
+    // Report: a6e56424 — a read that never ended held its leg with nothing said: each child is timed whole, spawn to exit, and
+    // stopped past its own last whole time (from-code stubbed as above; `badge` hears no signal, `panel` says where it was)
+    { const bin = path.join(root, 'bin2'), PATH = process.env.PATH; fs.mkdirSync(bin);
+      const { noteTimes } = await import('./eval-causes.mjs'), whole = () => readTimes(at.projectDir).browser || {}, hash = (f) => hashOf({ ...c, component: f });
+      const stub = async (body, only) => { fs.writeFileSync(path.join(bin, 'node'), `#!/bin/sh\n${body}\n`, { mode: 0o755 });
+        said.length = 0; process.exitCode = 0; console.log = (l) => said.push(l); process.env.PATH = `${bin}${path.delimiter}${PATH}`; const t = Date.now();
+        try { const r = await readSelf(at, 'acme', only, false, { browser: true, jobs: 2 }); return { ...r, said: [...said], rc: process.exitCode, ms: Date.now() - t }; } finally { console.log = log; process.env.PATH = PATH; } };
+      const quick = await stub('echo "$4: read"', ['note']);
+      ok('a read\'s whole time, spawn to exit, is kept for its leg by the contract it was read from', quick.rc === 0 && whole().note.whole > 0 && whole().note.hash === hash('note'), JSON.stringify(whole()));
+      for (const f of ['badge', 'panel', 'card']) noteTimes(at.projectDir, 'browser', f, { hash: f === 'card' ? 'another contract' : hash(f), whole: 0.1 });
+      noteTimes(at.projectDir, 'browser', 'note', { hash: hash('note'), whole: 50 });
+      const held = await stub('case "$4" in badge) trap "" TERM; sleep 12;; panel) trap \'echo "panel: stopped while reading size=sm" >&2; exit 143\' TERM; sleep 12 & wait;; card) sleep 1;; esac\necho "$4: read"', ['badge', 'panel', 'card', 'note']);
+      const line = (r, f) => r.said.find((l) => l.startsWith(`${f}: `)) || '';
+      ok('a read past its ceiling is stopped, one that hears no signal too, and said not read by its name, the ceiling and where it was; the next is still read',
+        /not read — stopped after .* its last whole read/.test(line(held, 'badge')) && /not read — stopped after .*stopped while reading size=sm/.test(line(held, 'panel')) && line(held, 'note') === 'note: note: read' && held.rc === 1 && held.ms < 11000
+          && /its read failed \(stopped after/.test(measure(at).legs.browser.badge.skipped || ''), JSON.stringify(held));
+      ok('a time kept of another contract, or none, is no ceiling, and that is said', line(held, 'card') === 'card: card: read' && held.said.some((l) => /^read with no ceiling, no whole read of its contract timed: card$/.test(l)), JSON.stringify(held.said));
+      ok('a stopped read took at least that long: its kept time rises to it, never a pass at the old one', whole().badge.whole >= 0.3, JSON.stringify(whole().badge));
+      noteTimes(at.projectDir, 'browser', 'note', { hash: hash('note'), whole: 50 });
+      await stub('echo "$4: read"\necho "read cache: 5 answers kept, 1 combination(s) asked of the page, 1 answer(s) newly kept; Chrome launched"', ['note']);
+      ok('a read the cache answered in part times no whole read: the longer time kept stands', whole().note.whole === 50, JSON.stringify(whole().note)); }
   } finally {
     console.log = log; process.exitCode = 0; for (const [k, v] of [['TOOLKIT_PROJECTS_ROOT', was.root], ['TOOLKIT_LOCK_DIR', was.lock], ['CHROME', was.chrome]]) if (v === undefined) delete process.env[k]; else process.env[k] = v;
     // (what this block made in the temp folder, removed: each run left three folders behind)

@@ -53,6 +53,15 @@ export function tokenReader({ tab, call, styles, styledAt, table, prefixed, toke
   };
 }
 
+/* A read stopped from outside (SIGTERM: eval's ceiling, a `timeout`) says where it was and exits 143, which closes the
+   browser it opened (cdp.mjs tidies on 'exit', which a signal alone never fires). Returns the setter of where it is.
+   Tested by test-from-code-run.mjs. */
+export function sayWhereStopped(name, { proc = process, say = console.error } = {}) {
+  let at = 'opening its source';
+  proc.on('SIGTERM', () => { say(`${name}: stopped while ${at}`); proc.exit(143); });
+  return (where) => { at = where; };
+}
+
 // (the reader's hash, taken once as the run starts: the code it reads with is the code it started with)
 let READER = null;
 export async function main() {
@@ -70,6 +79,8 @@ export async function main() {
   req('../shared/trial.cjs').refuseLabelWrite(label);
   // a run by hand, or a loop of them, holds the measuring lock; one eval.mjs started already holds it (tools/shared/lock.mjs)
   await (await import('../shared/lock.mjs')).hold(`from-code.mjs ${process.argv.slice(2).join(' ')}`);
+  // (after the lock: a wait for it has its own end on a signal, lock.mjs)
+  const nowAt = sayWhereStopped(name);
   const { judge, whyUnread, elementIn, authoredWidth, authoredVars, authoredLayerVars, authoredStrokeVars, layerVars, authoredValue, authoredOwn, authoredSideVars, authoredSide, authoredRule, authoredSelector, authoredCurrentColor, authoredPaintKeyword, compareProps, invisibleBorder, cssShadows, shadowKey, fetchLevels, prefetchLevels } = await import('../parity/external.mjs');
   const { call } = await import('../shared/cdp.mjs');
   let L;
@@ -293,6 +304,7 @@ export async function main() {
       return roomGiven(r) ?? room;
     };
     const read = async (asked, C = RUN) => {
+      nowAt(`reading ${JSON.stringify(asked)}`);
       const { L, notes, ties, A, declared, layered, ownIcon, boxKept, boxGone, inherited, a11y } = C;
       // (the code's args; `asked` keeps a boolean said by an empty text a boolean, as the design's combination names it)
       const words = { words: L.container !== '#storybook-root' };

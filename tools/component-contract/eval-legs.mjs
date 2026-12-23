@@ -5,16 +5,17 @@ import path from 'node:path';
 import { execFile, execFileSync, spawn as spawnChild, spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
-import { contracts } from './official.mjs';
+import { contracts, hashOf } from './official.mjs';
 import { ACCOUNT_SPENT } from './cloud-draw.mjs';
 import { drawTargetRefusal } from './draw-target.mjs';
 import { ADOPT, chooseRoute } from './to-figma.mjs';
 import { installedChrome } from '../shared/cdp.mjs';
 import { byCodePoint } from '../shared/output.mjs';
-import { readTaken, outputLines, failureLine, noteTaken, markRepeated, mechanismEntries, mechanisms, withKinds, withReadings, restatedIn, ACCOUNT_RC } from './eval-causes.mjs';
+import { readTaken, readTimes, noteTimes, outputLines, failureLine, noteTaken, markRepeated, mechanismEntries, mechanisms, withKinds, withReadings, restatedIn, ACCOUNT_RC } from './eval-causes.mjs';
 import { measure, LIBRARY, isSameApartFromGaps, NAMED_GAPS, isSame, isStrict, isSameApartFromLibrary, DEFINITION_VERSION, notStrictOf, isSameApartFromForeign, measuredIn } from './eval-compare.mjs';
 import { setLines, ledgerSets, librarySets } from './eval-report.mjs';
 import { selfKeys, secondKey, readerCode, cacheLine, todayBuilt } from './eval-today.mjs';
+import { cacheStatsOf } from './from-code.mjs';
 const req = createRequire(import.meta.url);
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 
@@ -37,6 +38,23 @@ export function queueLongestFirst(todo) {
    order had been written and tested and no leg used it (2026-12-22, report 08cc3b82). `took`: { folder: seconds } where the
    last reading's file is gone (readTwice clears each before it reads). Tested by test-eval.mjs. */
 export const legQueue = (todo, took = {}) => queueLongestFirst(todo.map((x) => ({ ...x, seconds: lastSeconds(x.file) ?? took[x.folder] ?? null })));
+
+/* How many times its own last whole read a component's read may take before it is stopped: the machine's shares. The lock
+   lets `slots` measures run at once (shared/lock.mjs, four cores each), and beside them runs what is no measure, one share
+   more; a read last timed with the machine to itself is that many times slower at worst, so past it is not load. */
+const sharesOf = (slots) => slots + 1;
+/* A stopped read's time to close its browser and say where it was, before it is ended unheard: what a browser is given to
+   close (shared/cdp.mjs close). */
+const LAST_WORDS_MS = 5000;
+/* What a component's read on a leg last took, whole, from the child's start to its exit: kept in the machine's times file
+   (eval-causes.mjs noteTimes) as { hash, whole } in seconds, `hash` the contract's it was read for. A read the cache
+   answered in part, or one stopped, took at least its time (`floor`): it raises what is kept and never lowers it, nor
+   stands where none is. A report's `seconds` is not it: the reader's own count, kept as it was where the cache answered. */
+const wholeOf = (home, leg, folder, contract) => { const t = (readTimes(home)[leg] || {})[folder]; return t && t.hash === hashOf(contract) ? t.whole : null; };
+function noteWhole(home, leg, folder, contract, seconds, floor) {
+  const was = wholeOf(home, leg, folder, contract);
+  if (!floor || (was !== null && seconds > was)) noteTimes(home, leg, folder, { hash: hashOf(contract), whole: seconds });
+}
 
 /* contract → to-markup and to-code → Chrome → from-code's walk → contract, per component (from-code --self), `jobs` at a
    time (each its own browser), stopping after three failures in a row. Each reading is noted with the hash of what it
@@ -66,20 +84,29 @@ export async function readSelf(where, label, only, second = false, { changed = f
   // (each component's refusal by its kind, from-code's `[refused: kind]`, or null where it was read or broke the run)
   let fails = 0, stopped = false;
   const kinds = [], cached = [], refusals = {};
+  const untimed = [];
   const one = ({ folder, contract }) => new Promise((done) => {
-    execFile('node', [path.join(HERE, 'from-code.mjs'), '--project', label, folder, ...(browser ? [] : [second ? '--second' : '--self'])], { encoding: 'utf8', maxBuffer: 64 << 20 }, (e, stdout, stderr) => {
-      const ok = !e, out = ok ? stdout : `${stdout || ''}${stderr || ''}`;
+    // (its ceiling, of its own last whole time; none kept is no ceiling, said after the run)
+    const last = wholeOf(where.projectDir, leg, folder, contract), shares = sharesOf(lock.slots()), start = Date.now(), timers = [];
+    let past = null;
+    if (last === null) untimed.push(folder);
+    const child = execFile('node', [path.join(HERE, 'from-code.mjs'), '--project', label, folder, ...(browser ? [] : [second ? '--second' : '--self'])], { encoding: 'utf8', maxBuffer: 64 << 20 }, (e, stdout, stderr) => {
+      for (const t of timers) clearTimeout(t);
+      const took = (Date.now() - start) / 1000, kept = cacheStatsOf(stdout);
+      // (stopped is not read, whatever the child ended with)
+      const ok = !e && !past, out = ok ? stdout : `${stdout || ''}${stderr || ''}`;
+      if (ok || past) noteWhole(where.projectDir, leg, folder, contract, took, !!past || !!(kept && kept.hits));
       cached.push(stdout || '');
       // its own summary line, else the last line that is not a stack frame (what went wrong)
       const lines = outputLines(out);
       // (a refusal's kind from whichever line says it, the last first, and that line is the one shown: it need not be the
       // output's last)
-      const said = !ok && e.code === 3 ? lines.find((l) => /\[refused: [^\]]+\]\s*$/.test(l)) : null;
-      const kind = !ok && e.code === 3 ? (said ? said.match(/\[refused: ([^\]]+)\]\s*$/)[1] : 'no kind said') : null;
-      const last = said || failureLine(lines, folder);
-      console.log(`${folder}: ${ok ? last.split(' — ')[0] : `not read — ${last}`}`);
+      const said = !ok && !past && e.code === 3 ? lines.find((l) => /\[refused: [^\]]+\]\s*$/.test(l)) : null;
+      const kind = !ok && !past && e.code === 3 ? (said ? said.match(/\[refused: ([^\]]+)\]\s*$/)[1] : 'no kind said') : null;
+      const shown = past ? `${past}: ${lines.find((l) => l.startsWith(`${folder}: stopped while `)) || 'it did not say where it was'}` : said || failureLine(lines, folder);
+      console.log(`${folder}: ${ok ? shown.split(' — ')[0] : `not read — ${shown}`}`);
       kinds.push(kind);
-      if (kind) refusals[folder] = { kind, message: last };
+      if (kind) refusals[folder] = { kind, message: shown };
       if (ok) {
         fails = 0;
         if (browser) noteTaken(where.projectDir, 'browser', folder, contract, false, { chrome, toolkit });
@@ -90,7 +117,7 @@ export async function readSelf(where, label, only, second = false, { changed = f
         process.exitCode = 1;
         // (said in taken, so measure reports it rather than an older reading's file as current; a refusal's kind as its own
         // field, `refused`, since a long message is cut before the kind it ends in: from-code's noFirstReading reads it)
-        noteTaken(where.projectDir, leg, folder, second ? ((() => { try { return JSON.parse(firstOf(folder)).asFigma; } catch { return null; } })() || contract) : contract, false, { failed: last.slice(0, 300) || 'no output', refused: kind });
+        noteTaken(where.projectDir, leg, folder, second ? ((() => { try { return JSON.parse(firstOf(folder)).asFigma; } catch { return null; } })() || contract) : contract, false, { failed: shown.slice(0, 300) || 'no output', refused: kind });
         // (on the browser leg a component its code cannot be read for as mapped, from-code's refusal, exit 3, is a finding
         // said beside it, never a broken run: no story named for it, a story that draws none of it)
         // (on any leg: the self leg's text in faces the project does not serve is one too)
@@ -103,6 +130,12 @@ export async function readSelf(where, label, only, second = false, { changed = f
       }
       done();
     });
+    if (last !== null) timers.push(setTimeout(() => {
+      past = `stopped after ${(shares * last).toFixed(1)} s, ${shares} times its last whole read (${last.toFixed(1)} s)`;
+      child.kill('SIGTERM');
+      // (one that hears nothing, node inside a loop: ended, its pipes closed, which what it started may still hold)
+      timers.push(setTimeout(() => { child.kill('SIGKILL'); child.stdout.destroy(); child.stderr.destroy(); }, LAST_WORDS_MS));
+    }, shares * last * 1000));
   });
   // between components, with none running, the measuring lock goes to whoever waits for it and comes back (lock.mjs
   // yieldIfWanted): a run never keeps a slot for hours while a land or another measure queues
@@ -121,6 +154,7 @@ export async function readSelf(where, label, only, second = false, { changed = f
       running++; try { await one(queue.shift()); } finally { running--; lock.worked(); }
     }
   }));
+  if (untimed.length) console.log(`read with no ceiling, no whole read of its contract timed: ${untimed.sort(byCodePoint).join(', ')}`);
   // what the read cache answered over the run, one line (each reading says its own on a stdout no one sees)
   { const l = cacheLine(cached, `${label} ${leg}`); if (l) console.log(l); }
   // the run's refusals, its own line: findings about components, never counted as the run broken
