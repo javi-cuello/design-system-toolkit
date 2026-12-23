@@ -5,7 +5,7 @@ description: Builds, extends, or repairs the "Tokens mapping" example tables on 
 
 # Figma Tokens Examples
 
-**Version 1.7.0** — history in CHANGELOG.md.
+**Version 1.8.0** — history in CHANGELOG.md.
 
 This skill builds, extends or repairs the "Tokens mapping" example tables on a Figma page. Each table shows how the design system's Role, Type, Emphasis and State taxonomy maps onto real colour variables. The tables are examples, not a mirror of every variable: a representative set of rows is usually enough. A script lays out the rows, binds the swatches and audits the result; the agent chooses the sample and clones the frames. Use it to build or fix a mapping table, add a category section, or fill missing rows.
 
@@ -60,7 +60,7 @@ It reads step 4's shape off each name and returns:
 | `issues` | Names it could not place (below) |
 | `unstated.gaps` | What the file or the anatomy table does not say (below) |
 
-An issue names a name fitting none of step 4's shapes, or a sample spanning two categories. A gap names a category with no `Content` variant in the anatomy table, or a name that resolves to no variable. That name is marked `[check-token]`, never built (case T3).
+An issue names a name fitting none of step 4's shapes, or a sample spanning two categories. A gap names a category with no `Content` variant in the anatomy table, a name that resolves to no variable, or a name several variables hold. A name with no variable is marked `[check-token]`, never built (case T3). For a name several hold, ask which collection is meant and give `token` mode that variable's `VariableID:`.
 
 **6. Read the table's components once per file.** Get their shape from an existing instance, and never hardcode a property key from another project. Missing columns are blank `Empy` cells, never absent ones: [anatomy.md](references/anatomy.md).
 
@@ -74,6 +74,7 @@ An issue names a name fitting none of step 4's shapes, or a sample spanning two 
 
 - Add the page to the context document's authored-vs-generated split for that file. Update the document in the same turn where it is writable.
 - Say so in the closing report.
+- In the same report, show the person every entry of `unstated.gaps` and `unstated.assisted` that `rows`, `token` and `audit` returned. A run with a gap left is not called whole.
 
 The page is hand-built content on a documentation surface `figma-doc-generator` also writes to. That skill refills generated pages. As of its 1.6.0, it skips only the pages the context document lists as **authored**.
 

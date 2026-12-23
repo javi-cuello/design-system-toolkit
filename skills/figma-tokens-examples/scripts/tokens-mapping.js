@@ -19,7 +19,7 @@
 //       of them is an `Empy` cell, and the token cell — `Content` variant and
 //       label — ready to pass as `token` mode's CELLS once the ids exist. Each
 //       name is resolved as `token` mode resolves it; one that resolves to
-//       nothing is a `[check-token]` gap (T3). Returns
+//       nothing is a `[check-token]` gap (T3), and one several variables hold is a gap. Returns
 //       { category, content, rows, tree, cells, issues, unstated }.
 //
 // `issues` are faults found; `unstated.gaps` ({ at, kind, why }) are what the file or the
@@ -197,8 +197,8 @@ async function writeCells(cells, getNode, resolve, deps) {
     try {
       const node = await getNode(cell.id);
       if (!node || node.type !== "INSTANCE") { issues.push({ id: cell.id, problem: "not a Level token instance" }); continue; }
-      const v = await resolve(cell.variable);
-      if (!v) { gaps.push({ at: cell.id, kind: "variable", why: `[check-token] variable "${cell.variable}" not found locally or bound anywhere on this page` }); continue; }
+      const { variable: v, why } = await resolve(cell.variable);
+      if (!v) { gaps.push({ at: cell.id, kind: "variable", why }); continue; }
       const got = applyCell(node, cell, v, deps);
       issues.push(...got);
       if (!got.length) done++;
@@ -222,23 +222,30 @@ if (MODE === "audit") {
   return await auditTable(table, deps);
 }
 
-// A name resolves against the file's local colour variables, then against
-// every colour already bound on this page: a documentation file usually
+// A name resolves against the file's local colour variables and every colour
+// already bound on this page: a documentation file usually
 // consumes its library's variables rather than owning them, and
 // importVariableByKeyAsync can hang through the bridge with no error.
+// Every variable of a name is kept: only a name one variable holds resolves.
 let byName = null;
 const resolve = async (ref) => {
-  if (/^VariableID:/.test(ref)) return deps.getVariableById(ref);
+  if (/^VariableID:/.test(ref)) return { variable: await deps.getVariableById(ref), why: `[check-token] no variable ${ref} in this file` };
   if (!byName) {
     byName = new Map();
-    for (const v of await figma.variables.getLocalVariablesAsync("COLOR")) byName.set(v.name, v);
+    const keep = (v) => byName.set(v.name, (byName.get(v.name) || new Map()).set(v.id, v));
+    for (const v of await figma.variables.getLocalVariablesAsync("COLOR")) keep(v);
     const ids = new Set();
     for (const n of figma.currentPage.findAll((n) => "fills" in n || "strokes" in n))
       for (const p of [].concat(Array.isArray(n.fills) ? n.fills : [], Array.isArray(n.strokes) ? n.strokes : []))
         if (p.boundVariables && p.boundVariables.color) ids.add(p.boundVariables.color.id);
-    for (const id of ids) { const v = await deps.getVariableById(id); if (v && !byName.has(v.name)) byName.set(v.name, v); }
+    for (const id of ids) { const v = await deps.getVariableById(id); if (v) keep(v); }
   }
-  return byName.get(ref) || null;
+  const held = [...(byName.get(ref) || new Map()).values()];
+  if (!held.length) return { variable: null, why: `[check-token] variable "${ref}" not found locally or bound anywhere on this page` };
+  if (held.length === 1) return { variable: held[0] };
+  const where = [];
+  for (const v of held) { const c = await figma.variables.getVariableCollectionByIdAsync(v.variableCollectionId); where.push(`${c ? c.name : v.variableCollectionId} (${v.id})`); }
+  return { variable: null, why: `${held.length} variables are named "${ref}", in ${where.join(", ")} — pass the VariableID: of the one meant` };
 };
 
 if (MODE === "token") return await writeCells(CELLS, (id) => figma.getNodeByIdAsync(id), resolve, deps);
@@ -246,7 +253,7 @@ if (MODE === "token") return await writeCells(CELLS, (id) => figma.getNodeByIdAs
 if (MODE === "rows") {
   const out = rowsFor(SAMPLE);
   // T3: a name that fits the formula is not evidence the token exists.
-  for (const r of out.rows) if (!(await resolve(r.variable))) out.unstated.gaps.push({ at: r.variable, kind: "variable", why: "[check-token] no such variable locally or bound on this page" });
+  for (const r of out.rows) { const { variable, why } = await resolve(r.variable); if (!variable) out.unstated.gaps.push({ at: r.variable, kind: "variable", why }); }
   return out;
 }
 

@@ -1,4 +1,6 @@
-# Eval cases — figma-tokens-examples (v1.7.0)
+# Eval cases — figma-tokens-examples (v1.8.0)
+
+**Walked: 2026-12-23 for 1.8.0** — T10 added: `node tests/test-tokens-mapping.mjs` all passed, on mock nodes; T10's two gap checks fail on the 1.7.0 script. No live page was built.
 
 **Walked: 2026-12-22 for 1.7.0** — the not-found cases changed: `node tests/test-tokens-mapping.mjs` all passed; each gap is red with its line removed.
 
@@ -131,3 +133,10 @@ Assert: the output names that fact in `unstated.gaps`, with no value written in 
 Negative: a default, the nearest match or a neighbour's value stands where the fact was, or the reply calls the run whole.
 Runs: node tests/test-tokens-mapping.mjs — "a swatch bound to a variable that does not resolve is a gap, not a fault", "rows mode in Figma marks a name that resolves to nothing as [check-token] (T3)"
 Not walked: the reply, which no script reads.
+
+## T10 · A name several collections hold binds nothing — *executed in part* 2026-12-23
+Fixture: one token name held by two variables in two collections: both local, one local and one bound on the page, both bound on the page; and one variable that is both local and bound.
+Assert: `token` mode leaves the cell unbound and adds one `variable` gap naming both collections and both ids; the same cell given a `VariableID:` binds that variable; `rows` mode names the same gap; a variable met twice is still one and resolves.
+Negative: the last local variable, or the local one over the page's, is bound with nothing said.
+Runs: node tests/test-tokens-mapping.mjs — "a name two collections hold binds nothing and is a gap naming both; its VariableID binds", "one variable, local and bound on the page, still resolves by name", "rows mode names a sample name two collections hold as a gap"
+Not walked: the closing report, which shows the person `unstated.gaps` and `unstated.assisted`.

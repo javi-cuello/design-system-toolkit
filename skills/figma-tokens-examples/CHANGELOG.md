@@ -1,5 +1,6 @@
 # Changelog — figma-tokens-examples
 
+- 1.8.0 (2026-12-23): a token name that several collections hold is no longer bound to one of them unsaid: the cell is left as it was and listed as a gap naming each collection, and passing the `VariableID:` binds it. The closing report shows every gap and assisted value, `token` mode's included.
 - 1.7.0 (2026-12-22): a variable or content variant that is not found is a gap in `unstated` (toolkit-standard §D 15), apart from `issues`, the faults found.
 - 1.6.1 (2026-12-02): names the mode it runs in, a coding agent or a chat app, and the project's agent instructions as AGENTS.md or CLAUDE.md, never one host alone (skill-standard §A clause L).
 - 1.6.0 (2026-11-21): meets skill-standard §A clause I: lead and ten steps; anatomy and binding to references/anatomy.md, building, audit and mistakes to references/building.md.

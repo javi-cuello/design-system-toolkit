@@ -156,14 +156,14 @@ await check("a cell that throws is an issue, and the batch goes on", async () =>
     { id: "5:2", content: "Frame", variable: "v:bg" },
     { id: "5:3", content: "Frame", variable: "v:tx" },
     { id: "5:4", content: "Frame", variable: "v:bg" },
-  ], async (id) => nodes[id] || null, async (ref) => VARS[ref] || null, refuse);
+  ], async (id) => nodes[id] || null, async (ref) => ({ variable: VARS[ref] }), refuse);
   assert.equal(r.done, 1);
   assert.deepEqual(r.issues.map((i) => i.id + " " + i.problem.split(":")[0]),
     ["5:2 write failed", "5:3 write failed", "5:4 not a Level token instance"]);
 });
 await check("a cell whose variable is not found is a gap: nothing written, not counted done", async () => {
   const n = levelToken("5:5", "Frame"), before = JSON.stringify(n.componentProperties);
-  const r = await writeCells([{ id: "5:5", content: "Frame", variable: "Colour/No/such" }], async () => n, async () => null, deps);
+  const r = await writeCells([{ id: "5:5", content: "Frame", variable: "Colour/No/such" }], async () => n, async () => ({ why: "not found" }), deps);
   assert.deepEqual([r.done, r.issues, r.unstated.gaps.map((g) => g.kind + " " + g.at)], [0, [], ["variable 5:5"]]);
   assert.equal(JSON.stringify(n.componentProperties), before);
 });
@@ -212,6 +212,41 @@ await check("rows mode in Figma marks a name that resolves to nothing as [check-
   const r = await new AsyncFunction("figma", `const MODE = "rows"; const SAMPLE = ${JSON.stringify(SAMPLE.slice(0, 3))};\n` + src)(figma);
   assert.deepEqual(r.unstated.gaps.map((g) => g.at + " " + g.why.split(" ")[0]), [SAMPLE[2] + " [check-token]"]);
   assert.equal(r.rows.length, 3, "a name bound on the page resolves as well as a local one");
+});
+
+// Two collections holding one name: the old lookup bound the last local one, or the local one over the page's, unsaid.
+const TWICE = "Colour/Background/Accent/Primary/soft-rest";
+async function runToken(refs, locals, bound) {
+  const all = Object.fromEntries([...locals, ...bound].map((v) => [v.id, v])), cells = refs.map((_, i) => levelToken("9:" + i, "Frame"));
+  const figma = {
+    getNodeByIdAsync: async (id) => cells.find((c) => c.id === id) || null,
+    variables: { getLocalVariablesAsync: async () => locals, getVariableByIdAsync: async (id) => all[id] || null,
+      getVariableCollectionByIdAsync: async (id) => ({ id, name: { c1: "Brand A", c2: "Brand B" }[id] }), setBoundVariableForPaint: (p, _, v) => deps.bindPaint(p, v) },
+    currentPage: { findAll: () => bound.map((v) => ({ fills: [solid(v.id), solid(v.id)] })) },
+  };
+  const CELLS = refs.map((variable, i) => ({ id: "9:" + i, content: "Frame", variable }));
+  const r = await new AsyncFunction("figma", `const MODE = "token"; const CELLS = ${JSON.stringify(CELLS)};\n` + src)(figma);
+  return { r, bound: cells.map((c) => (sampleOf(c).fills[0].boundVariables.color || {}).id || null) };
+}
+const one = { id: "VariableID:1", name: TWICE, variableCollectionId: "c1" }, two = { id: "VariableID:2", name: TWICE, variableCollectionId: "c2" };
+await check("a name two collections hold binds nothing and is a gap naming both; its VariableID binds", async () => {
+  for (const [locals, page] of [[[one, two], []], [[one], [two]], [[], [one, two]]]) {
+    const { r, bound } = await runToken([TWICE, two.id], locals, page);
+    assert.deepEqual(bound, [null, two.id]);
+    assert.equal(r.done, 1);
+    assert.deepEqual(r.unstated.gaps.map((g) => [g.at, g.kind]), [["9:0", "variable"]]);
+    for (const word of ["Brand A", "Brand B", one.id, two.id]) assert.ok(r.unstated.gaps[0].why.includes(word), word);
+  }
+});
+await check("one variable, local and bound on the page, still resolves by name", async () => {
+  const { r, bound } = await runToken([TWICE], [one], [one]);
+  assert.deepEqual([bound, r.unstated.gaps], [[one.id], []]);
+});
+await check("rows mode names a sample name two collections hold as a gap", async () => {
+  const figma = { variables: { getLocalVariablesAsync: async () => [one, two], getVariableByIdAsync: async () => null, getVariableCollectionByIdAsync: async (id) => ({ id, name: id }) }, currentPage: { findAll: () => [] } };
+  const r = await new AsyncFunction("figma", `const MODE = "rows"; const SAMPLE = ${JSON.stringify([TWICE])};\n` + src)(figma);
+  assert.deepEqual(r.unstated.gaps.map((g) => [g.at, g.kind]), [[TWICE, "variable"]]);
+  assert.match(r.unstated.gaps[0].why, /c1.*c2/);
 });
 
 console.log(failures ? `\n${failures} failed` : "\nall passed");
