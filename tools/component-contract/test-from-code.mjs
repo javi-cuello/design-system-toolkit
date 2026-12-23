@@ -5600,11 +5600,14 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
       const got = await read(`<style>${written.map((c, i) => `#t${i} { ${cssOf(c)} }`).join(' ')}</style><div style="${host}">${cases.map((_, i) => `<span id="t${i}" data-t>Hi</span>`).join('')}</div>`);
       const deco = await read('<div style="text-decoration: underline">'
         + ['', 'display: block', 'display: inline-block', 'position: absolute', 'float: left', 'display: block; text-decoration: line-through'].map((css) => `<span style="${css}" data-t>Hi</span>`).join('') + '</div>'
-        + '<div style="display: flex; text-decoration: underline"><span style="display: inline-block" data-t>Hi</span></div>');
+        + '<div style="display: flex; text-decoration: underline"><span style="display: inline-block" data-t>Hi</span></div>'
+        + ['flex', 'inline-grid'].map((d) => `<div style="display: ${d}; text-decoration: underline"><span style="float: left" data-t>Hi</span><div style="display: contents"><span style="float: left" data-t>Hi</span></div><span style="position: absolute; float: left" data-t>Hi</span></div>`).join(''));
       const lines = deco.map((f) => f.textDecoration || '-').join();
       // covers from-code: decoration-underline
       ok('an ancestor\'s underline is read where CSS draws it on the text (CSS Text Decoration 3 §2): in the flow, a flex item too, never out of it or inside an inline block',
-        lines === 'underline,underline,-,-,-,underline,underline', lines);
+        lines.startsWith('underline,underline,-,-,-,underline,underline'), lines);
+      ok('…and on a flex or grid item that says float, which does not float it (css-flexbox-1 §3, css-grid-1 §5.1), its parent the box around a display: contents; one out of the flow still takes none',
+        lines.split(',').slice(7).join() === 'underline,underline,-,underline,underline,-', lines);
       // covers from-code: font-family font-size font-weight font-style-name line-height-px letter-spacing-px letter-spacing-percent case-upper case-small-caps decoration-underline decoration-skip-ink line-height-auto
       ok('a text with no style reads back from Chrome, by the reader itself, as css.mjs wrote it, whatever its host is: its values, spacing, case, decoration and ink skipping', JSON.stringify(got) === JSON.stringify(cases), JSON.stringify(got));
     } finally { await browser.close(); }

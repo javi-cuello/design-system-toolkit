@@ -136,12 +136,15 @@ const TEXT_UNSAID = {
 export const textTypeSource = () => `(n, s, W) => (${textTypeOf})(n, s, W, ${JSON.stringify(CSS_WIDE)}, ${JSON.stringify(TEXT_UNSAID)}, ${eachRule}, ${px2})`;
 export function textTypeOf(n, s, WEIGHT, wide = CSS_WIDE, noField = TEXT_UNSAID, each = eachRule, px = px2) {
   const lines = new Set(), drawers = [];
+  // (whether a flex or grid container lays it out: its parent's display, one of `contents` making no box, css-display-3 §2.5)
+  const itemOf = (el) => { let d; do { el = el && el.parentElement; d = el ? getComputedStyle(el).display : ''; } while (d === 'contents'); return /^(inline-)?(flex|grid)$/.test(d); };
   for (let at = n, c = s; ;) {
     if (c.textDecorationLine && c.textDecorationLine !== 'none') drawers.push(c);
     for (const l of String(c.textDecorationLine || '').split(' ')) if (l && l !== 'none') lines.add(l);
-    // (a flex or grid item's display computes as a block's, so an inline one here is an atomic inline; its float does
-    // nothing and is still computed as written, so a floated flex item wrongly stops the walk: known, not handled)
-    if (/^(absolute|fixed)$/.test(c.position) || (c.float && c.float !== 'none') || /^inline-/.test(c.display) || !at || !at.parentElement) break;
+    // (a flex or grid item's display computes as a block's, so an inline one here is an atomic inline; its float is
+    // computed as written and does nothing, css-flexbox-1 §3 "float and clear do not create floating or clearance of flex
+    // item, and do not take it out-of-flow", css-grid-1 §5.1 "float and clear have no effect on a grid item")
+    if (/^(absolute|fixed)$/.test(c.position) || (c.float && c.float !== 'none' && !itemOf(at)) || /^inline-/.test(c.display) || !at || !at.parentElement) break;
     at = at.parentElement; c = getComputedStyle(at);
   }
   // (and the decoration's face no style holds, said beside a style as beside values, as derive says it: ink skipping turned
