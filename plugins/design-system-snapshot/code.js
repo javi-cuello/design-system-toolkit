@@ -882,8 +882,9 @@ async function effectLayer(x, node) {
     if (!at) continue;
     // (a style is read once, in the tokens, its binding whole; a layer's is in its set's or screen's table of variables,
     // named, 0.135.0)
-    const v = await variable(at.id), b = await styleBinding(at.id);
-    bound[field] = node && v ? { collection: b.collection, name: noted(v) } : b;
+    const v = await variable(at.id);
+    const binding = await styleBinding(at.id);
+    bound[field] = node && v ? { collection: binding.collection, name: noted(v) } : binding;
     // a bound spread draws its variable's value, and re-binding the colour zeroes the stored one (tested 2026-12; the
     // other fields untested): a stored 0 is read from the variable, for the layer's own mode where a layer owns it
     if (field === 'spread' && v && !x.spread) {
