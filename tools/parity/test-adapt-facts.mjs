@@ -286,6 +286,7 @@ for (const [id, words, node, prop, came, not] of [
 }
 ok('what another comparison holds is not listed as unseen', !pageOnlyLines([]).some((l) => /focus ring|accessibility leg/.test(l)));
 // https://developers.figma.com/docs/plugins/api/Paint/: visible, a paint switched off and kept; the walk's hiddenFills
+// covers parity: fill-visible
 ok('a fill the design switched off is told from none, by its paint; one beside a fill that shows says nothing', (() => {
   const red = { 'background-color': 'rgb(255, 0, 0)' }, at = (node) => facts(red, node).map((r) => r.detail).join();
   return /switched off: #00ff00$/.test(at({ hiddenFills: [{ at: 0, paint: '#00ff00' }] })) && /switched off: IMAGE$/.test(at({ hiddenFills: [{ at: 0, paint: { type: 'IMAGE' } }] })) && /records none switched off/.test(at({}))
