@@ -134,7 +134,7 @@ const cssCorner = (v) => typeof v === 'string' && /[%/]/.test(v) && new RegExp(`
 const repeating = (f) => typeof f === 'string' && /^repeating-(linear|radial|conic)-gradient\(.+\)$/.test(f);
 export const shareable = (whole, offset, own) => typeof whole === 'number' && whole > 0 && typeof offset === 'number' && typeof own === 'number';
 
-export function declarations(e, { vector = false, root = false, holds = false, row = true, wrap = false, flow = false, grid = false, anchors = false, box = null, pull = null, inset = null, words = null, paragraphs = false, pseudo = false } = {}, names) {
+export function declarations(e, { vector = false, root = false, holds = false, row = true, reversed, wrap = false, flow = false, grid = false, anchors = false, box = null, pull = null, inset = null, words = null, paragraphs = false, pseudo = false } = {}, names) {
   // (a token named by the collection this layer records, where the names know layers: to-code tokenNames.at)
   // (and the gap tokens below 0 the names carry, to-code namesFor, kept whichever layer names them)
   const below = names && names.belowZero, visibility = names && names.visibility;
@@ -164,7 +164,9 @@ export function declarations(e, { vector = false, root = false, holds = false, r
   // (a margin the contract states as CSS does, `auto` or a length: before any this sheet says for a gap or a padding)
   done.add('margin'); if (e.margin !== undefined) put('margin', typeof e.margin === 'number' ? len(e.margin) : e.margin);
   if (inset) for (const [prop, v] of Object.entries(inset)) put(prop, len(v), literal(v));
-  if (pull != null && !(inset && pullProp(!row) in inset)) put(pullProp(!row), len(pull), literal(pull));
+  // (a reversed flow runs from its far end, so the child before stands on this one's end side: css-flexbox-1 §5.1)
+  const pullSide = reversed ? pullProp(!row).replace('start', 'end') : pullProp(!row);
+  if (pull != null && !(inset && pullSide in inset)) put(pullSide, len(pull), literal(pull));
   const l = take('layout');
   // a layout's padding, top, end, bottom, start (the sheet writer says four that differ logically, to-code's sheetOf
   // paddingLines)
@@ -221,7 +223,6 @@ export function declarations(e, { vector = false, root = false, holds = false, r
     // spaced between, Figma sets the gap aside (its auto spacing); CSS would add it to the space
     // a gap below 0 CSS cannot say: each child after the first pulls back by it (`pull`, rules.mjs)
     if (l.gap !== undefined && l.align !== 'space-between' && !belowZero(l.gap, below)) put('gap', len(l.gap), literal(l.gap));
-    if (isReversed(l.direction) && belowZero(l.gap, below)) unread.push('layout.gap (below 0 on a reversed flow: no CSS gap says it)');
     // wrapped lines spread apart (mdn-data align-content, space-between): the free space alone stands between them, as Figma respects the gap
     // between lines only at AUTO (@figma/plugin-typings, counterAxisAlignContent)
     const lines = l.counterAxisAlignContent, spread = !!l.wrap && lines === 'SPACE_BETWEEN';
@@ -229,8 +230,12 @@ export function declarations(e, { vector = false, root = false, holds = false, r
     else if (lines !== undefined && lines !== 'AUTO') unread.push(`layout.counterAxisAlignContent (${lines}${l.wrap ? ': no CSS named for it' : ' on a layout that does not wrap'})`);
     if (l.crossGap !== undefined && !spread) put(isColumn(l.direction) ? 'column-gap' : 'row-gap', len(l.crossGap), literal(l.crossGap));
     padding(l);
-    if (alignToCss(l.align)) put('justify-content', alignToCss(l.align));
-    if (alignToCss(l.crossAlign)) put('align-items', alignToCss(l.crossAlign));
+    // (css-align-3: justify-content takes no baseline, align-items no distribution of the free space; a word its axis
+    // does not take, or no CSS names, is said)
+    for (const [k, p, not] of [['align', 'justify-content', /^baseline$/], ['crossAlign', 'align-items', /^space-/]]) {
+      const v = alignToCss(l[k]);
+      if (v && !not.test(v)) put(p, v); else if (l[k] != null) unread.push(`layout.${k} (${l[k]}: no ${p} says it)`);
+    }
     if (l.firstOnTop) unread.push('layout.firstOnTop');
   }
   // a root with no auto layout is a box all the same: a custom element is inline by default, 0 wide, so a part
@@ -741,12 +746,18 @@ export function declarations(e, { vector = false, root = false, holds = false, r
   else if (looksLikeValue(ts)) unread.push(`typography (${ts}: values no form writes)`);
   // a text by its fields, where one is a token or a CSS function: each as its own property, a length by `size`
   else if (ts && typeof ts === 'object') {
-    for (const [k, p] of [['fontSize', 'font-size'], ['lineHeight', 'line-height'], ['fontWeight', 'font-weight']]) if (ts[k] != null) put(p, k === 'fontWeight' && typeof ts[k] === 'number' ? String(ts[k]) : size(ts[k]), typeof ts[k] === 'number' ? TEXT_NOTE : undefined);
+    for (const [k, p] of [['fontSize', 'font-size'], ['lineHeight', 'line-height'], ['fontWeight', 'font-weight']]) if (ts[k] != null) put(p, k === 'lineHeight' && ts[k] === 0 ? 'normal' : k === 'fontWeight' && typeof ts[k] === 'number' ? String(ts[k]) : size(ts[k]), typeof ts[k] === 'number' && !(k === 'lineHeight' && ts[k] === 0) ? TEXT_NOTE : undefined);
     const axes = Object.entries(ts.variationSettings || {});
     for (const [a, v] of axes) if (typeof v !== 'number') lack(`typography.variationSettings.${a}`, 'no number recorded');
     if (axes.some(([, v]) => typeof v === 'number')) put('font-variation-settings', axes.filter(([, v]) => typeof v === 'number').map(([a, v]) => `"${a}" ${v}`).join(', '));
-    // (a family is a string or a token's name, which nothing here tells apart, and a bound style is read from its token's value)
-    for (const k of Object.keys(ts)) if (!['fontSize', 'lineHeight', 'fontWeight', 'variationSettings'].includes(k)) unread.push(`typography.${k} (${typeof ts[k] === 'string' ? ts[k] : JSON.stringify(ts[k])}: not written from a text held by its fields)`);
+    if (ts.italic === true) put('font-style', 'italic');
+    // (a family and a token's name are both strings: a text is held by its fields only where one is bound (derive.cjs
+    // textBindings), so the family is the token where every other field is a value; beside another bound one or an
+    // axis nothing tells the two apart, and it is said. A style name's token holds a name no CSS property takes: its
+    // weight and slant are their own fields)
+    const bound = typeof ts.fontFamily === 'string' && ts.fontSize != null && !axes.length && !['fontSize', 'fontWeight', 'fontStyle'].some((k) => typeof ts[k] === 'string') && !(typeof ts.lineHeight === 'string' && !cssSize(ts.lineHeight));
+    if (bound) put('font-family', names.token(ts.fontFamily));
+    for (const k of Object.keys(ts)) if (!['fontSize', 'lineHeight', 'fontWeight', 'variationSettings'].includes(k) && !(k === 'fontFamily' && bound) && !(k === 'italic' && ts[k] === true)) unread.push(`typography.${k} (${typeof ts[k] === 'string' ? ts[k] : JSON.stringify(ts[k])}: not written from a text held by its fields)`);
   }
   else if (typeof ts === 'string') for (const [p, v] of names.textStyle(ts)) put(p, v);
   // spacing, case and decoration no style gives (derive.cjs says them only then)

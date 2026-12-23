@@ -5,7 +5,7 @@ import { isDeepStrictEqual } from 'node:util';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
-import { BASE, entrySample, heldOf, toCss, tokenNames, rulesOf, rulesAt, combinations, selfCheck, namer, condition, controlOf, buttonByName, unsaidSettings, HOUSE, nestedSelector, copySelector, copyPlace, drawn, paintsAny, partsOf, childrenOf, markupOrder, pointerModesOf, pointerNamesOf, figmaNameProperty, figmaModesProperty, entryOf, entryProps, selectorOf } from './to-code.mjs';
+import { BASE, paintReach, entrySample, heldOf, toCss, tokenNames, rulesOf, rulesAt, combinations, selfCheck, namer, condition, controlOf, buttonByName, unsaidSettings, HOUSE, nestedSelector, copySelector, copyPlace, drawn, paintsAny, partsOf, childrenOf, markupOrder, pointerModesOf, pointerNamesOf, figmaNameProperty, figmaModesProperty, entryOf, entryProps, selectorOf } from './to-code.mjs';
 import { declarations, outlineOf, borderBox } from './css.mjs';
 import { expand, openForeign } from './layers.mjs';
 import { toElement } from './to-markup.mjs';
@@ -4207,7 +4207,7 @@ for (const [id, mode, css] of [
   const flow = (direction, o) => read({ layout: { direction, gap: 8, ...o } }, { holds: true }), kid = (direction) => sheetAndGaps({ contract: 1, component: 'Rev', folder: 'rev', props: {}, variants: [], anatomy: { root: { kind: 'container', layout: { direction, gap: 0 } }, a: { kind: 'container', parent: 'root', width: 'fill', height: 20 } } }, 'rev', { naming: ELEMENT }).css;
   // covers to-code: css-direction-reverse
   ok('a reversed flow is flex-direction as stated, a child filling it sized along the same axis as one that is not', ['row-reverse', 'column-reverse'].every((d) => flow(d).v['flex-direction'] === d && clean(flow(d)) && kid(d).replaceAll(d, d.split('-')[0]) === kid(d.split('-')[0]))
-    && /layout\.gap \(below 0/.test(flow('row-reverse', { gap: -4 }).unread.join()), kid('column-reverse'));
+    && flow('row-reverse', { gap: -4 }).v.gap === undefined && !flow('row-reverse', { gap: -4 }).unread.length, kid('column-reverse'));
   const auto = read({ margin: '0 auto' });
   // covers to-code: css-margin-auto
   ok('a margin is written as stated', auto.v.margin === '0 auto' && clean(auto), JSON.stringify(auto));
@@ -4222,4 +4222,46 @@ for (const [id, mode, css] of [
   const move = read({ transition: 'opacity 200ms ease-in', animation: 'spin 1s linear infinite' });
   // covers to-code: css-transition
   ok('a transition and an animation are written as stated, the animation\'s keyframes said', is(move, { transition: 'opacity 200ms ease-in', animation: 'spin 1s linear infinite' }) && move.gaps.join() === 'animation' && clean(read({ transition: 'none' })), JSON.stringify(move)); }
+// a pull back on a reversed flow, a word of alignment its axis does not take, a text held by its fields, a blend set
+// back, and a value no token names in a rule selfCheck writes
+{
+  const read = (e, at = {}) => { const d = declarations(e, at, tokenNames); return { v: Object.fromEntries(d.decls), unread: d.unread.join(' | '), notes: Object.fromEntries(d.decls.map(([p, , note]) => [p, note])) }; };
+  const kid = (order) => ({ kind: 'container', parent: 'root', order, width: 8, height: 8 }), lay = (direction, gap) => ({ direction, gap, align: 'start', crossAlign: 'start' });
+  const stack = (direction, gap, variants = []) => ({ contract: 1, component: 'Stack', props: { turned: { type: 'boolean', default: false } }, anatomy: { root: { kind: 'container', layout: lay(direction, gap) }, a: kid(0), b: kid(1) }, variants });
+  for (const [d, side] of [['row-reverse', 'margin-inline-end'], ['column-reverse', 'margin-block-end']]) {
+    const css = toCss(stack(d, -8), 'stack');
+    // covers to-code: negative-gap
+    ok(`a gap below 0 on a ${d} pulls each child after the first back on its ${side}`, has(css, /\.stack > \.stack__b$/, { [side]: '-0.5rem' }) && has(css, /\.stack > \.stack__a$/, { [side]: '0' }) && !/-start: -/.test(css), css);
+  }
+  const turned = stack('row', -8, [{ when: { turned: true }, set: { 'root.layout': lay('row-reverse', -8) } }]), tcss = toCss(turned, 'stack');
+  ok('a variant that reverses the flow moves the pull back to the other side', has(tcss, /data-turned[^{]*> \.stack__b$/, { 'margin-inline-start': 'unset', 'margin-inline-end': '-0.5rem' }) && selfCheck(turned).length === 0, tcss);
+  const aligned = (o) => read({ kind: 'container', layout: { direction: 'row', ...o } }, { holds: true });
+  ok('an alignment word no CSS names is said, never dropped', /layout\.align \(sideways:/.test(aligned({ align: 'sideways' }).unread) && /layout\.crossAlign \(sideways:/.test(aligned({ crossAlign: 'sideways' }).unread));
+  ok('a word the axis does not take is said, never written as a declaration CSS refuses', aligned({ align: 'baseline', crossAlign: 'space-between' }).v['justify-content'] === undefined && aligned({ crossAlign: 'space-between' }).v['align-items'] === undefined && /layout\.align \(baseline:.*layout\.crossAlign \(space-between:/.test(aligned({ align: 'baseline', crossAlign: 'space-between' }).unread) && aligned({ crossAlign: 'baseline' }).v['align-items'] === 'baseline');
+  const face = (typography, o) => read({ kind: 'text', typography, ...o }), own = { fontFamily: 'font/body', fontSize: 16, fontWeight: 500, lineHeight: 24 };
+  // covers to-code: var-string
+  ok('a family bound to a string variable is font-family by its custom property', face(own).v['font-family'] === 'var(--font-body)' && !face(own).unread, JSON.stringify(face(own)));
+  ok('a family beside another bound field is said, as nothing tells a name from a token', ['fontSize', 'fontWeight', 'lineHeight', 'fontStyle'].every((k) => { const r = face({ ...own, [k]: 'font/x' }); return !r.v['font-family'] && /typography\.fontFamily/.test(r.unread); }));
+  ok('a line height of 0 in a text held by its fields is Auto: normal', face({ ...own, lineHeight: 0 }).v['line-height'] === 'normal' && face({ ...own, lineHeight: '150%' }).v['line-height'] === '150%');
+  ok('an italic text held by its fields is font-style', face({ ...own, italic: true }).v['font-style'] === 'italic' && face(own).v['font-style'] === undefined);
+  ok('a bound size, weight and line height are each their custom property', [['fontSize', 'font-size'], ['fontWeight', 'font-weight'], ['lineHeight', 'line-height']].every(([k, p]) => face({ ...own, [k]: 'font/x' }).v[p] === 'var(--font-x)'));
+  ok('a style name\'s token is said: no property takes a style name', /typography\.fontStyle \(font\/x/.test(face({ ...own, fontStyle: 'font/x' }).unread));
+  ok('a bound letter spacing and indent are their custom property, a bound paragraph spacing said', face(own, { letterSpacing: 'l/s' }).v['letter-spacing'] === 'var(--l-s)' && face(own, { paragraphIndent: 'p/i' }).v['text-indent'] === 'var(--p-i)' && /paragraphSpacing/.test(face(own, { paragraphSpacing: 'p/s' }).unread));
+  // mix-blend-mode and isolation do not inherit, so unset is their initial normal and auto (Compositing 1; css-cascade-4 §7.3)
+  const blended = toCss({ contract: 1, component: 'Mix', props: { plain: { type: 'boolean', default: false } }, anatomy: { root: { kind: 'container', layout: lay('row', 4) }, a: { ...kid(0), blend: 'multiply' }, b: { ...kid(1), blend: 'normal' } }, variants: [{ when: { plain: true }, set: { 'a.blend': 'none', 'b.blend': 'none' } }] }, 'mix');
+  // covers to-code: blend-standard
+  ok('a blend set back to none is unset, its isolation with it', has(blended, /data-plain[^{]*\.mix__a$/, { 'mix-blend-mode': 'unset' }) && has(blended, /data-plain[^{]*\.mix__b$/, { 'mix-blend-mode': 'unset', isolation: 'unset' }), blended);
+  // one value sets a size back to hug before another gives it a number: the pair's own rule is selfCheck's
+  const part = (w) => ({ 'a.width': w, 'a.height': w }), pair = { contract: 1, component: 'Dot', props: { big: { type: 'boolean', default: false }, dot: { type: 'boolean', default: false } }, anatomy: { root: { kind: 'container', layout: { ...lay('row'), gap: 'g' } }, a: { ...kid(0), width: 6, height: 6 } }, variants: [{ when: { big: true }, set: part('hug') }, { when: { dot: true }, set: part(6) }] };
+  const pcss = toCss(pair, 'dot'), both = pcss.split('\n').filter((l) => /(inline|block)-size: 0\.375rem/.test(l));
+  ok('a size no token names says so in the rule selfCheck writes for a pair of values too', both.length >= 4 && both.every((l) => /no token in the design/.test(l)), both.join('\n'));
+  // a gap or a padding the contract does not record is not 0: a sum of lengths missing one is not known
+  const room = (inner) => ({ root: { kind: 'container', width: 200, height: 48, layout: { direction: 'row', gap: 8, padding: { top: 4, end: 4, bottom: 4, start: 4 } } }, a: { kind: 'container', parent: 'root', order: 0, width: 'hug', height: 20, layout: inner }, k: { ...kid(0), parent: 'a' }, l: { ...kid(1), parent: 'a' }, b: { ...kid(1), background: 'C/b' } });
+  const told = { direction: 'row', gap: 2, padding: { top: 1, end: 1, bottom: 1, start: 1 } }, far = (inner) => paintReach(room(inner), 'root', 'b');
+  ok('a hugging box\'s most length is its parts, gaps and padding where all are recorded, and has no bound where one is not', far(told) === 4 && far({ ...told, gap: undefined }) === -Infinity && far({ ...told, padding: { top: 1, bottom: 1, start: 1 } }) === -Infinity, [far(told), far({ ...told, gap: undefined }), far({ ...told, padding: { top: 1, bottom: 1, start: 1 } })].join());
+  ok('a flow whose own gap is not recorded has no bound on its far side', paintReach({ ...room(told), root: { ...room(told).root, layout: { ...room(told).root.layout, gap: undefined } } }, 'root', 'b') === -Infinity);
+  // (seen where a part centred in the hugging box is placed by the sum: css.mjs `box`)
+  const hugged = (layout) => toCss({ contract: 1, component: 'Hug', props: {}, anatomy: { root: { kind: 'container', width: 'hug', height: 20, layout }, a: kid(0), b: kid(1), mark: { kind: 'container', parent: 'root', order: 2, position: 'absolute', absolute: { x: 3, y: 0 }, constraints: { horizontal: 'center', vertical: 'min' }, width: 4, height: 4 } }, variants: [] }, 'hug').split('\n').filter((l) => /inset-inline/.test(l)).join();
+  ok('a hugging box\'s size is summed from its layout only where every gap and padding is recorded', hugged(told) !== hugged({ ...told, gap: undefined }) && hugged({ ...told, gap: undefined }) === hugged({ ...told, padding: { top: 1, bottom: 1, start: 1 } }), [hugged(told), hugged({ ...told, gap: undefined }), hugged({ ...told, padding: { top: 1, bottom: 1, start: 1 } })].join(' / '));
+}
 console.log(`${n} passed`);

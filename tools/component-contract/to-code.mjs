@@ -1791,7 +1791,7 @@ function overrideOf(a, host, rel, m, mains, B = a, c = null, t = HOUSE) {
   // (the parent's border, and its size where it states a number: a part scaled in it is that share of it, so a glyph the
   // instance draws at its own size, the component's scaled, is the same share as the component's, never an override)
   const num = (v) => (typeof v === 'number' ? v : null);
-  const ctx = (x, par) => ({ root: false, holds: holds(x.kind), row: !par || !isColumn((par.layout || {}).direction), wrap: !!(par && par.layout && par.layout.wrap), flow: !!(par && par.layout && par.layout.direction), grid: !!(par && par.layout && par.layout.direction === 'grid'), anchors: false, box: par ? { width: num(par.width), height: num(par.height), border: borderBox(par) } : null, pull: null, words: wordsAt(x) });
+  const ctx = (x, par) => ({ root: false, holds: holds(x.kind), row: !par || !isColumn((par.layout || {}).direction), reversed: !!par && isReversed((par.layout || {}).direction), wrap: !!(par && par.layout && par.layout.wrap), flow: !!(par && par.layout && par.layout.direction), grid: !!(par && par.layout && par.layout.direction === 'grid'), anchors: false, box: par ? { width: num(par.width), height: num(par.height), border: borderBox(par) } : null, pull: null, words: wordsAt(x) });
   // a nested instance is placed, never restyled here: where it sits and how big (PLACED), as any placed instance
   // (and its own styling over its component's root, drawn whole on both sides: an override set on the nested instance itself)
   // (a vector the placed component's markup draws as an SVG of its paths, vectorSvgOf: its fill and stroke the path's here too)
@@ -2122,7 +2122,7 @@ export function drawn(c, when, mains = NO_MAINS, t = HOUSE, known = {}) {
   }
   // a gap below 0 is said by pull-backs (rules.mjs): each child's start margin on its own rule (an instance's
   // insides are its own sheet's)
-  const pulls = (p) => !!(p && !isReversed((p.layout || {}).direction) && p.kind !== 'instance' && p.layout && p.layout.gap != null && belowZero(p.layout.gap, t.belowZero) && p.layout.align !== 'space-between');
+  const pulls = (p) => !!(p && p.kind !== 'instance' && p.layout && p.layout.gap != null && belowZero(p.layout.gap, t.belowZero) && p.layout.align !== 'space-between');
   // a box that pulls in any combination says its pull-back in every one (0 where it does not), so a variant back to a
   // gap of 0 or more unsets it rather than keeping the base's
   const pulling = everPulls(c, t.belowZero);
@@ -2157,7 +2157,7 @@ export function drawn(c, when, mains = NO_MAINS, t = HOUSE, known = {}) {
       // a placed instance this component puts in a placed component's slot (its fill) is placed as any of its own: its
       // own styling over its component's root at its props written on it (ownOverride), the slot's selector its way in
       if (e.kind === 'instance' && (a[e.parent] || {}).kind === 'slot' && hostOf(a, e.parent) && mains(e.component, e.key) && !copyOf(c, id)) {
-        const par = a[e.parent], over = ownOverride(e, { root: false, holds: holds(e.kind), row: !isColumn((par.layout || {}).direction), wrap: !!(par.layout && par.layout.wrap), flow: !!(par.layout && par.layout.direction), grid: !!(par.layout && par.layout.direction === 'grid'), anchors: false, box: null, pull: null }, mains, t);
+        const par = a[e.parent], over = ownOverride(e, { root: false, holds: holds(e.kind), row: !isColumn((par.layout || {}).direction), reversed: isReversed((par.layout || {}).direction), wrap: !!(par.layout && par.layout.wrap), flow: !!(par.layout && par.layout.direction), grid: !!(par.layout && par.layout.direction === 'grid'), anchors: false, box: null, pull: null }, mains, t);
         if (over.changed.length || over.gaps.length || over.limits.length) out[id] = { decls: new Map(over.changed.map(([p, v]) => [p, { v }])), unread: over.limits, ...(over.gaps.length && { gaps: over.gaps }) };
         continue;
       }
@@ -2344,7 +2344,7 @@ export function drawn(c, when, mains = NO_MAINS, t = HOUSE, known = {}) {
     if (e.fallback) e = { ...e, kind: 'instance' };
     const unheld = e.kind === 'instance' && mains !== NO_MAINS && !(e.component && mains(e.component, e.key));
     let asked;
-    const { decls, unread, unstated, rooms, before, after } = declarations(e, asked = { pseudo: !slotted && !(e.kind === 'instance' && !unheld), vector: vectorSvgOf(c, id, t), root: id === 'root', paragraphs: paragraphed(c, id, t), holds: holds(e.kind) || unheld, row: !parent || !isColumn((parent.layout || {}).direction), wrap: !!(parent && parent.layout && parent.layout.wrap), flow: !!(parent && parent.layout && parent.layout.direction), grid: !!(parent && parent.layout && parent.layout.direction === 'grid'), anchors, box, pull, inset, words: wordsOf(c, e) }, namesFor(t));
+    const { decls, unread, unstated, rooms, before, after } = declarations(e, asked = { pseudo: !slotted && !(e.kind === 'instance' && !unheld), vector: vectorSvgOf(c, id, t), root: id === 'root', paragraphs: paragraphed(c, id, t), holds: holds(e.kind) || unheld, row: !parent || !isColumn((parent.layout || {}).direction), reversed: !!parent && isReversed((parent.layout || {}).direction), wrap: !!(parent && parent.layout && parent.layout.wrap), flow: !!(parent && parent.layout && parent.layout.direction), grid: !!(parent && parent.layout && parent.layout.direction === 'grid'), anchors, box, pull, inset, words: wordsOf(c, e) }, namesFor(t));
     const kept = (e.kind === 'instance' && !unheld) || slotted ? decls.filter(([p]) => PLACED.test(p)) : decls;
     // a mask of its frame: the parts after it cut to its shape, the mask itself not painted (rules.mjs maskCuts)
     const cut = parent && maskCuts(a, e.parent)[id];
@@ -2364,7 +2364,7 @@ export function drawn(c, when, mains = NO_MAINS, t = HOUSE, known = {}) {
     // no longer holds, the component's own value, as an override inside one is
     const overGaps = [], overLimits = [];
     if (e.kind === 'instance' && !unheld && !slotted) {
-      const ictx = { root: false, holds: holds(e.kind), row: !parent || !isColumn((parent.layout || {}).direction), wrap: !!(parent && parent.layout && parent.layout.wrap), flow: !!(parent && parent.layout && parent.layout.direction), grid: !!(parent && parent.layout && parent.layout.direction === 'grid'), anchors: false, box: null, pull: null };
+      const ictx = { root: false, holds: holds(e.kind), row: !parent || !isColumn((parent.layout || {}).direction), reversed: !!parent && isReversed((parent.layout || {}).direction), wrap: !!(parent && parent.layout && parent.layout.wrap), flow: !!(parent && parent.layout && parent.layout.direction), grid: !!(parent && parent.layout && parent.layout.direction === 'grid'), anchors: false, box: null, pull: null };
       const over = ownOverride(e, ictx, mains, t), said = new Set(over.changed.map(([p]) => p));
       overGaps.push(...over.gaps); overLimits.push(...over.limits);
       // (the component's own value said only where a rule before this one sets it otherwise, `given`: elsewhere nothing,
@@ -2447,7 +2447,7 @@ export function drawn(c, when, mains = NO_MAINS, t = HOUSE, known = {}) {
         for (const p of [...own.keys()]) if (/^(position|inset.*|translate|z-index|(min-|max-)?(inline|block)-size|margin.*)$/.test(p)) own.delete(p);
         for (const [p, v] of [['position', 'absolute'], ['inset-inline-start', '50%'], ['inset-block-start', '50%'], ['translate', `${CENTRE_SHIFT} -50%`], ['inline-size', '100cqh'], ['block-size', '100cqw']]) own.set(p, { v, ...(SIZE.test(p) && { hook: '' }) });
       } else if (turnBoxed(e, parent)) {
-        const ctx = { root: false, holds: false, row: !isColumn((parent.layout || {}).direction), wrap: !!parent.layout.wrap, flow: !!parent.layout.direction, grid: parent.layout.direction === 'grid', anchors: false, box: null, pull, inset, words: null };
+        const ctx = { root: false, holds: false, row: !isColumn((parent.layout || {}).direction), reversed: isReversed((parent.layout || {}).direction), wrap: !!parent.layout.wrap, flow: !!parent.layout.direction, grid: parent.layout.direction === 'grid', anchors: false, box: null, pull, inset, words: null };
         // (its own minimum and maximum too, on the swapped axis: its own width's are the wrapper's height's; said there, so
         // the zero minimum a fill takes is not written over them)
         const swapped = Object.fromEntries([['width', e.height], ['height', e.width], ['minWidth', e.minHeight], ['maxWidth', e.maxHeight], ['minHeight', e.minWidth], ['maxHeight', e.maxWidth], ['cell', e.cell]].filter(([, v]) => v !== undefined));
@@ -3002,7 +3002,7 @@ export function rulesOf(c, mains, t = HOUSE) {
   for (const [key, miss] of groupBy(selfCheck(c, rules, mains, t, draw), (o) => JSON.stringify([o.when, o.except || []]))) {
     const [when, except] = JSON.parse(key), parts = {};
     // (unsets first, as the rules above write them: a shorthand drawn after an unset longhand sets it)
-    for (const o of [...miss].sort((a, b) => (a.want == null ? 0 : 1) - (b.want == null ? 0 : 1))) (parts[o.part] ||= new Map()).set(o.property, { v: o.want ?? 'unset', ...(o.given && { given: true }), ...(o.knob && { knob: o.knob }), ...(o.hook !== undefined && { hook: o.hook }) });
+    for (const o of [...miss].sort((a, b) => (a.want == null ? 0 : 1) - (b.want == null ? 0 : 1))) (parts[o.part] ||= new Map()).set(o.property, { v: o.want ?? 'unset', ...(o.note && { note: o.note }), ...(o.given && { given: true }), ...(o.knob && { knob: o.knob }), ...(o.hook !== undefined && { hook: o.hook }) });
     rules.push({ when, weight: Object.keys(when).length, parts, ...(except.length && { except }) });
   }
   const lean = mergeAxes(c, rules);
@@ -3106,11 +3106,11 @@ export function selfCheck(c, rules, mains, t = HOUSE, draw = null, { each = fals
     const nowA = draw.expand(c, full), hidden = sparingDrawn(c, [...pointerGone(c, full, dflt, mains, t, draw), ...pointerShown(c, full, t, draw.expand).map((id) => edgeKey(c, id, nowA, mains)).filter((id) => !own(id))], nowA, mains);
     const gone = new Set(withTurns(c, hidden));
     const here = new Set([...swapped, ...swappedParts(Object.keys(now))]);
-    for (const part of here) for (const o of swapMisses(c, part, now, held, mains)) if (!(o.property === 'display' && [...gone].some((id) => partOfKey(id) === part))) out.push({ when: m, part: o.part, property: o.property, want: o.d.v, got: o.got, ...(o.d.given && { given: true }), ...(o.d.knob && { knob: o.d.knob }) });
+    for (const part of here) for (const o of swapMisses(c, part, now, held, mains)) if (!(o.property === 'display' && [...gone].some((id) => partOfKey(id) === part))) out.push({ when: m, part: o.part, property: o.property, want: o.d.v, got: o.got, ...(o.d.note && { note: o.d.note }), ...(o.d.given && { given: true }), ...(o.d.knob && { knob: o.d.knob }) });
     for (const [id, { decls }] of Object.entries(now)) {
       if (here.has(partOfKey(id))) continue;
       const got = cascadeOf(held, id);
-      for (const [p, d] of decls) if (d.given ? got.has(p) && !sameDecl(got.get(p), d) : !got.has(p) || !sameDecl(got.get(p), d)) out.push({ when: m, part: id, property: p, want: d.v, got: got.get(p)?.v, ...(d.knob && { knob: d.knob }), ...(d.hook !== undefined && { hook: d.hook }) });
+      for (const [p, d] of decls) if (d.given ? got.has(p) && !sameDecl(got.get(p), d) : !got.has(p) || !sameDecl(got.get(p), d)) out.push({ when: m, part: id, property: p, want: d.v, got: got.get(p)?.v, ...(d.note && { note: d.note }), ...(d.knob && { knob: d.knob }), ...(d.hook !== undefined && { hook: d.hook }) });
       // (a pointer state's hide is the check below's, never a declaration this one lacks)
       for (const [p, g] of got) if (!decls.has(p) && g.v !== 'unset' && !(p === 'display' && gone.has(id))) out.push({ when: m, part: id, property: p, want: undefined, got: g.v });
     }
