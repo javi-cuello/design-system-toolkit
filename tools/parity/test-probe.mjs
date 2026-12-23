@@ -211,6 +211,7 @@ try {
   { const only = async (selector) => (await tab.evaluate(`${probeSource()}(${JSON.stringify({ k: { scope: null, layers: { L: { selector, props: ['width'], pageOnly: ASKED } } } })}, {})`)).k.L;
     const [auto, half, min, px] = [await only('#one #centred > i'), await only('#half > i'), await only('#half > b'), await only('#half > u')];
     const ids = (r) => heldBy(r['-page-only']).map((x) => x.id).filter((id) => /^css-(margin-auto|percent-size|intrinsic-keywords)$/.test(id)).join();
+    // covers parity: css-margin-auto css-percent-size css-intrinsic-keywords
     ok('an auto margin, a share of the parent and a size by content are read as the page computes them, and lengths are none of them',
       ids(auto) === 'css-margin-auto' && ids(half) === 'css-percent-size' && half.width === '150px' && ids(min) === 'css-intrinsic-keywords' && ids(px) === '', JSON.stringify([auto, half, min, px].map((r) => r['-page-only']))); }
   const still = await measure(tab, { k: { scope: '#one', layers: { L: { selector: '#box', props: ['width'] } } } });

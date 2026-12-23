@@ -32,15 +32,6 @@
   },
   {
    "date": "2026-12-04",
-   "reason": "no test asserts on the parity adapter's result for it yet: stage S3's battery to cover, one case each",
-   "cells": [
-    "parity:css-intrinsic-keywords",
-    "parity:css-percent-size",
-    "parity:css-margin-auto"
-   ]
-  },
-  {
-   "date": "2026-12-04",
    "reason": "parity does not read it (not in tools/parity/schema.mjs PROPS), so nothing measures it: which of these a component can draw is stage S4's to decide",
    "cells": [
     "probe:accent-color",
