@@ -383,12 +383,16 @@ export function unsaidOf(c, library = {}, lang = JS, settings = HOUSE) {
   // its default, said where it is given (lackOf; review of 34e44c67, report 35b223f5). Each variant's held to the
   // component drawn there, which it may swap in with its own props; one given inside a placed one, givenOf's to say)
   if (held) {
-    const D = variantDefaults(c), gives = (v) => Object.values(v.add || {}).some((e) => e && e.kind === 'instance') || Object.keys(v.set || {}).some((k) => /\.(with|component|key)(\.|$)/.test(k));
+    // (each placed component's props read once, however many variants give it a value)
+    const asked = new Map(), D = variantDefaults(c), gives = (v) => Object.values(v.add || {}).some((e) => e && e.kind === 'instance') || Object.keys(v.set || {}).some((k) => /\.(with|component|key)(\.|$)/.test(k));
     for (const A of [c.anatomy || {}, ...(c.variants || []).filter(gives).map((v) => expand(c, { ...D, ...v.when }))]) for (const [id, e] of Object.entries(A)) {
       if (!e || e.kind !== 'instance' || !e.with || typeof e.with !== 'object' || insidePlaced(A, id, library)) continue;
       const m = placedOf(library, e);
+      if (m && !asked.has(m)) asked.set(m, { left: argsOf(m, library, lang, settings).left, said: new Map() });
       if (m) for (const [fig, v] of Object.entries(e.with)) {
-        const l = lackOf(m, fig, v, library, lang, settings), at = l && `${id}.with.${l.at}`;
+        const { left, said } = asked.get(m), k = JSON.stringify([fig, v]);
+        if (!said.has(k)) said.set(k, lackOf(m, fig, v, library, lang, settings, left));
+        const l = said.get(k), at = l && `${id}.with.${l.at}`;
         if (l && !out.some((u) => u.kind === l.kind && u.at === at && (l.kind !== 'no-such-value' || u.why === `${partName(id)}: ${l.why}`))) out.push({ at, kind: l.kind, why: `${partName(id)}: ${l.why}` });
       }
     }
@@ -720,14 +724,15 @@ export const codeValueOf = (x, v) => { const i = (x.p.figmaValues || []).findInd
 /* Why a value a holder gives a placed component (`fig`, its Figma name there, and `v`) has no argument to go to, or null:
    { at, kind, why }. The contract has no prop of that name, or no such value of it, each held as the design spells it,
    the property id Figma appends aside (never in another case, no-guess row 81); or the prop has no name code can use.
+   `unpassed`: the placed one's props no argument is written for (argsOf's `left`), where its caller has read them.
    One owner for every way a value reaches one: unsaidOf says it of this component's own, givenOf of one inside. */
-export function lackOf(placed, fig, v, library = {}, lang = JS, settings = HOUSE) {
+export function lackOf(placed, fig, v, library = {}, lang = JS, settings = HOUSE, unpassed = null) {
   if (v === undefined || v === null) return null;
   const name = bareProp(fig), hit = Object.entries(placed.props || {}).find(([, p]) => p.figma === name), given = `${placed.component}'s ${name}, given ${str(v)} here`, at = `${placed.component} draws at its default there; frontend-build's to draw`;
   if (!hit) return { at: name, kind: 'no-such-prop', why: `${given}: ${placed.component} has no prop of that name, so it is not passed and ${at}` };
   const [key, p] = hit;
   if (!IDENT.test(key)) return { at: key, kind: 'unusable-name', why: `${given}: its code name, ${str(key)}, is no name code can use, so it is not passed and ${at}` };
-  const left = argsOf(placed, library, lang, settings).left.find((x) => x.key === key);
+  const left = (unpassed || argsOf(placed, library, lang, settings).left).find((x) => x.key === key);
   if (left) return { at: key, kind: left.by ? 'one-name' : 'unusable-name', why: `${given}: ${left.by ? `its code name, ${left.name}, is ${left.by.p.figma || left.by.key}'s` : `no caller can pass a prop named ${left.name}`}, so it is not passed and ${at}` };
   const has = p.type === 'enum' ? [...(p.figmaValues || []), ...(p.values || [])].some((x) => String(x) === String(v)) : p.type !== 'boolean' || /^(true|false)$/i.test(String(v));
   return has ? null : { at: name, kind: 'no-such-value', why: `${given}: ${placed.component} has no such value, so it is not passed and ${at}` };
@@ -738,9 +743,9 @@ export function lackOf(placed, fig, v, library = {}, lang = JS, settings = HOUSE
    instance records for its swaps (derive's withKeys); `refuse`, told why, and its kind and prop, where a swap's value has
    none it needs or the placed one cannot take a value (lackOf) (else that is thrown: never matched by its name). */
 export function givenOf(placed, w, library = {}, lang = JS, settings = HOUSE, { keys = null, refuse = null } = {}) {
-  const theirs = propsOf(placed, library, lang, settings), out = {};
+  const theirs = propsOf(placed, library, lang, settings), out = {}, { left } = argsOf(placed, library, lang, settings);
   for (const [fig, v] of Object.entries(w || {})) {
-    const lack = lackOf(placed, fig, v, library, lang, settings);
+    const lack = lackOf(placed, fig, v, library, lang, settings, left);
     if (lack) { if (refuse) refuse(lack.why, lack); else throw new Error(lack.why); continue; }
     // (by its Figma name as the design spells it, the property id Figma appends aside; never in another case, no-guess row 81)
     const x = theirs.find((y) => (y.figmas || [y.p.figma]).some((f) => f && f === bareProp(fig)));

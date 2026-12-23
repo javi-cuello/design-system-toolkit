@@ -6,7 +6,7 @@ import { stacked, placedOf, partName, variantDefaults, expand, foreignOpened, sw
 import { IDENT } from '../shared/prop-attr.mjs';
 import { takes, clashSaid, VOID } from '../shared/web-names.mjs';
 import { importNames } from '../shared/code-names.mjs';
-import { JS, opened, propsOf, callerNamesOf, phrasing, unsaidOf, pointerWords, MODES, wholeIn, isSelf, emptyShape, at, ownIconDrawn, swapKeysOf, FOREIGN_ATTRS, ICONS, atProps, asPlaced, placedFolder, unexposed, lackOf, codeValueOf, overrideHost, titlePartOf, iconOnlyOf } from './to-markup-props.mjs';
+import { JS, opened, propsOf, argsOf, callerNamesOf, phrasing, unsaidOf, pointerWords, MODES, wholeIn, isSelf, emptyShape, at, ownIconDrawn, swapKeysOf, FOREIGN_ATTRS, ICONS, atProps, asPlaced, placedFolder, unexposed, lackOf, codeValueOf, overrideHost, titlePartOf, iconOnlyOf } from './to-markup-props.mjs';
 import { inOrder, detachedHost, insideOf, markOf, testAt, conditionOf, kindIn, redrawnAsShape, keyOfSwap, heldByKey, twiceWhy, unkeyedWhy, keysStated } from './to-markup-insides.mjs';
 import { atCopyOf, exportOf } from './to-markup-write.mjs';
 import { TRUE, FALSE, EVERYWHERE, raw, not, all, any, knowing, simplified, whenCode, choice } from './to-markup-when.mjs';
@@ -545,11 +545,11 @@ export function build(c, folder, { naming, library = {}, jsx, lang = JS, setting
     }
     // a placed instance of the library's: the component, the props it is given and what this one puts in its slots
     function placedItem(e, copy = null) {
-      const placed = placedOf(library, e), theirs = propsOf(placed, library, lang, settings);
+      const placed = placedOf(library, e), theirs = propsOf(placed, library, lang, settings), { left } = argsOf(placed, library, lang, settings);
       const valueOf = (fig, v, w = e.with || {}) => {
         const x = theirs.find((y) => (y.figmas || [y.p.figma]).includes(bareProp(fig)));
         // (one it cannot take, unsaidOf's to say: lackOf)
-        if (!x || lackOf(placed, fig, v, library, lang, settings)) return null;
+        if (!x || lackOf(placed, fig, v, library, lang, settings, left)) return null;
         if (v === undefined) return [x.name, { lit: undefined }];
         // Figma's word for it ("False", "Secondary") as the placed component's own value in code; a pointer state the browser's
         if (x.type === 'boolean') return [x.name, { lit: v === true || /^true$/i.test(String(v)) }];
