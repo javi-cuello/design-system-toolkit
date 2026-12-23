@@ -5885,12 +5885,12 @@ export const UNMEASURED = 'unmeasured: ';
 import { drawRoute, chooseRoute } from '../shared/figma-route.mjs';
 // (imported for main's own call, the route of a run, and re-exported for the tests and the tools that read it here)
 export { drawRoute, chooseRoute };
+// a command's end, said: its `stop`
+export const endRun = (why, status = 2) => { console.error(why); process.exit(status); };
 /* How a command of this folder sends plugin code to Figma: this one's --run and to-figma-tokens.mjs's. By the bridge, or,
    with TOOLKIT_DRAW_ROUTE=cloud, by Figma's cloud with no Figma app open, each scratch file's parts kept once (drawRoute).
    Answers { cloud, exec(code, fileKey, timeout, say), cloudFor }, `say` what the call does there, asked again where it passes (draw-target.mjs sendRefusal); whatever refuses is said to `stop`, which ends the run.
    `libKey` is asked as a call is sent; `long` is why a call may outlast the bridge's budget (services.mjs LONG_MS). */
-// a command's end, said: its `stop`
-export const endRun = (why, status = 2) => { console.error(why); process.exit(status); };
 export async function figmaSender({ where, label, into, libKey, long, stop }) {
   let route; try { route = drawRoute(); } catch (e) { stop(e.message); }
   const cloud = route === 'cloud';

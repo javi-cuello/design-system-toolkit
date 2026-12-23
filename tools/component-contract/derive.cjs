@@ -901,7 +901,7 @@ function flatten(list, characters = new Map(), known = [], axes = [], turned = n
           const c = e.constraints[axis];
           const stretchedUp = !!upEl && !!upEl.absolute && (upEl.constraints || {})[axis] === 'stretch' && typeof upEl[size] !== 'number';
           const unfixed = c === 'scale' && !QUARTER(frame.rotation) && (stretchedUp || /^(HUG|FILL)$/.test(String(frame.sizing || '').split('/')[axis === 'horizontal' ? 0 : 1] || ''));
-          if (c !== 'stretch' && c !== 'max' && c !== 'center' && !unfixed) continue;
+          if (!FAR_KEPT.has(c) && !unfixed) continue;
           e.absolute[far] = at(frame[own] - e.absolute[from] - node[own]);
           // (turned a quarter, it keeps both sides: the side it stretches along is its own other one, which no far
           // edge here gives back, and the one dropped was its thickness: a vertical slider's row of stops, 354 by 4
@@ -2510,6 +2510,8 @@ function mainsFrom(specs, known = [], optionsOf = () => ({}), shared = []) {
   return view(null);
 }
 
+// the constraints under which a layer's far edge is stated whatever its parent's sizing (derive, `far`; oracle-figma.mjs reads the same)
+const FAR_KEPT = new Set(['stretch', 'max', 'center']);
 /* `known` is every stored component name, so an instance of `Table - Cell / Fill`
    resolves to that set and not to `Table - Cell` (graph.cjs nameOf). */
 // the contracts derived here without `mains` (mainsFrom's): their instances' styling is as walked, never pruned to
@@ -3095,4 +3097,4 @@ function wholeIn(all, mains, { reading = false } = {}) {
 /* Two names as one key, neither running into the other. Also sent into Figma by its source (to-figma-tokens.mjs). */
 const keyOf2 = (at, name) => JSON.stringify([at, name]);
 
-module.exports = { keyOf2, RUN_OWN, partsById, layersByPlace, GROUPED, groupWords, groupConstraints, fieldsOf, sameParts, writtenOf, dims, cornered, derive, expand, selfCheck, flipPoint, SHAPE, variantDefaults, bridge, fold, mainsFrom, keyIndex, atProps, propsAt, glyphColour, glyphCollections, ownGlyphOf, placedGlyphs, ownStyling, OWN, normalForm, cornerless, byComponentName, ownGlyph, ownInsides, asPlaced, placedMatch, placedAs, wholeHosts, wholeIn, textGrows, overlaps, drawnChildren, FACTS };
+module.exports = { FAR_KEPT, keyOf2, RUN_OWN, partsById, layersByPlace, GROUPED, groupWords, groupConstraints, fieldsOf, sameParts, writtenOf, dims, cornered, derive, expand, selfCheck, flipPoint, SHAPE, variantDefaults, bridge, fold, mainsFrom, keyIndex, atProps, propsAt, glyphColour, glyphCollections, ownGlyphOf, placedGlyphs, ownStyling, OWN, normalForm, cornerless, byComponentName, ownGlyph, ownInsides, asPlaced, placedMatch, placedAs, wholeHosts, wholeIn, textGrows, overlaps, drawnChildren, FACTS };

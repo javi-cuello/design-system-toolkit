@@ -58,7 +58,7 @@ const require = createRequire(import.meta.url);
 const { pause } = require('../shared/figma-rest.cjs');
 const { resolve: resolveSpec, layerPaths, versionLess, smoothingEffect } = require('../snapshot/spec.cjs');
 const { variantValues: valuesOf } = require('../shared/names.js');
-const { OWN: STYLED, keyIndex, partsById, layersByPlace, atProps, GROUPED, groupWords, groupConstraints, FACTS } = require('./derive.cjs');
+const { OWN: STYLED, keyIndex, partsById, layersByPlace, atProps, GROUPED, groupWords, groupConstraints, FACTS, FAR_KEPT } = require('./derive.cjs');
 
 /* ---------------------------------------------------------------- the mapping */
 
@@ -1223,8 +1223,6 @@ const styleSpacing = (ctx, name) => {
   if (all.length !== 1 || !ls || typeof ls.value !== 'number' || (s.bound || {}).letterSpacing) return undefined;
   return ls.unit === 'PIXELS' ? r2(ls.value) : ls.unit === 'PERCENT' && typeof s.size === 'number' ? r2(ls.value / 100 * s.size) : undefined;
 };
-// the constraints under which derive states a layer's far edge whatever its parent's sizing (derive.cjs, `far`)
-const FAR_KEPT = new Set(['stretch', 'max', 'center']);
 /* One REST node as a contract part says it, the parts ours states where-stated only (absolute.end/bottom). */
 export function restPart(n, parent, ctx, propIds, frame = parent, { turned = false } = {}) {
   const e = { kind: KIND[n.type] || 'graphic' };
