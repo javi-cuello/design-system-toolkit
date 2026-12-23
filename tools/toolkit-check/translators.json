@@ -39,14 +39,16 @@
         "contract",
         "library"
       ],
-      "count": "the drawing's `missing` rows",
+      "count": "the drawing's `unstated`: { gaps, assisted }, a row of `missing` each",
       "gapTests": {
         "contract": "tools/component-contract/test-to-figma.mjs#makeProps: a text, boolean or swap whose default the contract does not state is not made, said; a swap whose default no drawn instance places, said",
         "library": "tools/component-contract/test-to-figma.mjs#…and the set drawn at the library's places, with no auto layout, or with none stored: its fills, dash and corners left as Figma makes them and said, its stroke the stored one; none stored, not laid out, said; no error where Figma refuses a stroke's room"
       },
       "sameOutput": "tools/component-contract/test-same-output.mjs#to-figma.mjs: the same contract gives the same plugin code",
+      "paid": {
+        "shape": "tools/component-contract/test-to-figma.mjs#a drawing gives its gaps in the one shape, a row of `missing` each, its kind of the table and its part named, and the drawn frame holds the same"
+      },
       "owed": {
-        "shape": "the count in the one shape (`unstated`) on the drawn frame",
         "guesses": "the screens leg's guessed places (the plan's audit)"
       },
       "turns": "contract → Figma"
@@ -183,7 +185,7 @@
       "sources": [
         "design"
       ],
-      "count": "`report.unstated` from `writeDtcg`: gaps `alias`, `line-height-by-mode` and dtcg.js's own; assisted `type-by-name`; printed by its CLI and build.mjs",
+      "count": "`report.unstated` from `writeDtcg`: gaps `alias`, `line-height-by-mode` and dtcg.js's own; assisted `type-by-name`, `alias-by-name`; printed by its CLI and build.mjs",
       "gapTests": {
         "design": "tools/tokens/test-from-snapshot.mjs#a snapshot without text-style bindings is refused, never guessed at"
       },
