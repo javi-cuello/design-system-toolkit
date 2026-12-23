@@ -4265,6 +4265,16 @@ for (const [id, mode, css] of [
   ok('a hugging box\'s size is summed from its layout only where every gap and padding is recorded', hugged(told) !== hugged({ ...told, gap: undefined }) && hugged({ ...told, gap: undefined }) === hugged({ ...told, padding: { top: 1, bottom: 1, start: 1 } }), [hugged(told), hugged({ ...told, gap: undefined }), hugged({ ...told, padding: { top: 1, bottom: 1, start: 1 } })].join(' / '));
   const held = (o) => sheetAndGaps({ contract: 1, component: 'Held', props: {}, anatomy: { root: { kind: 'container', width: 90, height: 90, layout: lay('column', 4), ...o }, bar: { ...kid(0), position: 'fixed', absolute: { x: 0, y: 0 }, constraints: { horizontal: 'min', vertical: 'min' } } }, variants: [] }, 'held');
   const said = (o) => /fixed in a frame that scrolls/.test(held(o).css);
+  const thing = { contract: 1, component: 'Item', folder: 'item', props: {}, variants: [], anatomy: { root: { kind: 'container', width: 20, height: 20 } } };
+  const placed = (o) => { const c = { contract: 1, component: 'Hold', folder: 'hold', props: {}, variants: [], anatomy: { root: { kind: 'container', width: 90, height: 90 }, it: { kind: 'instance', parent: 'root', order: 0, component: 'Item', width: 40, height: 40, ...o } } }; return sheetAndGaps(c, 'hold', { mains: (n) => (n === 'Item' ? thing : null), library: { Item: thing, Hold: c } }).css; };
   ok('a part fixed in a frame that scrolls says CSS fixes it to the viewport; in one that does not, nothing', said({ overflowDirection: 'VERTICAL' }) && !said({}), JSON.stringify(held({ overflowDirection: 'VERTICAL' })));
+  // covers to-code: css-anchor
+  ok('a part\'s anchor is written as the contract holds it, a plain part and a placed component alike; none, nothing', read({ position: 'absolute', positionAnchor: '--menu-button' }).v['position-anchor'] === '--menu-button' && !/positionAnchor/.test(read({ position: 'absolute', positionAnchor: '--menu-button' }).unread) && !('position-anchor' in read({}).v)
+    && /\.hold__it[^}]*position-anchor: --menu-button;/.test(placed({ positionAnchor: '--menu-button' })), placed({ positionAnchor: '--menu-button' }));
+  // covers to-code: instance-scale
+  ok('an instance scaled as a whole keeps its scaled size and says what it holds is drawn unscaled, no scale or zoom written; one not scaled, nothing', /scaleFactor \(2: /.test(placed({ scaleFactor: 2 })) && /inline-size: 2\.5rem/.test(placed({ scaleFactor: 2 })) && !/^\s*(scale|zoom):/m.test(placed({ scaleFactor: 2 })) && !/scaleFactor/.test(placed({})), placed({ scaleFactor: 2 }));
+  const quarter = toCss({ contract: 1, component: 'Turn', props: {}, variants: [], anatomy: { root: { kind: 'container', width: 40, height: 40, layout: { direction: 'row', gap: 0 } }, bar: { kind: 'container', parent: 'root', order: 0, width: 40, height: 4, rotation: 90 } } }, 'turn');
+  // covers to-code: css-container-query css-property-registered
+  ok('no field holds a container query or a registered property, so a sheet writes no @container and no @property', !/@container|@property/.test(quarter) && /container-type/.test(quarter), quarter);
 }
 console.log(`${n} passed`);

@@ -645,12 +645,20 @@ export function declarations(e, { vector = false, root = false, holds = false, r
   // clockwise: the same turn is its negative. (Figma turns about the layer's top-left, CSS about its centre: a limit)
   if (rotation) put('rotate', `${-rotation}deg`);
   // a mirror: its own property, as rotate is, so neither undoes the other
+  // a layer scaled as a whole (Figma's scaleFactor): its size here is the scaled one already, so scale would leave the
+  // room the unscaled box takes and zoom would grow that size again: neither is written, and it is said
+  const scaled = take('scaleFactor');
+  if (scaled !== undefined) unread.push(`scaleFactor (${scaled}: its size here is the scaled one, what it holds is drawn unscaled)`);
   const flip = take('flip');
   if (flip === 'x' || flip === 'y') put('scale', flip === 'x' ? '-1 1' : '1 -1');
   if (take('mask')) unread.push('mask');
   // corner smoothing is a design-only finish (rules.mjs): the radius alone draws the corner, so none is written, and none is
   // unread either: capabilities.json says it figma-only, a field the design keeps
   take('smoothing');
+
+  // the anchor a positioned part is placed by, the CSS value as the contract holds it (css-anchor-position-1)
+  const anchor = take('positionAnchor');
+  if (anchor !== undefined) put('position-anchor', anchor);
 
   // a part out of its parent's flow, pinned as its constraints say (an edge, both edges, or the centre)
   const position = take('position'), cons = take('constraints'), unplaced = take('placeUnrecorded'), at = take('absolute'), out = position === 'fixed' ? 'fixed' : 'absolute';

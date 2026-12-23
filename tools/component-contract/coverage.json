@@ -28,16 +28,9 @@
    "date": "2026-12-04",
    "reason": "no test asserts on to-code's result for it yet: stage S3's battery to cover, one case each",
    "cells": [
-    "to-code:css-container-query",
-    "to-code:instance-scale",
-    "to-code:css-anchor",
-    "to-code:characters",
-    "to-code:boolean-visibility",
-    "to-code:text-prop",
     "to-code:css-semantics",
     "to-code:var-easing-timing",
-    "to-code:var-code-syntax",
-    "to-code:css-property-registered"
+    "to-code:var-code-syntax"
    ]
   },
   {

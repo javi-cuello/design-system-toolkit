@@ -72,7 +72,7 @@ export const disabledKey = (c, t = HOUSE) => {
   return (want && Object.keys((c && c.props) || {}).find((k) => k.toLowerCase() === want && c.props[k].type === 'boolean')) || null;
 };
 // what a component placing another says of it: its place and size, nothing of its look
-const PLACED = /^(flex|align-self|justify-self|grid-row|grid-column|order|(min-|max-)?(inline|block)-size|position|inset.*|aspect-ratio|translate|rotate|scale|opacity|z-index|margin.*)$/;
+const PLACED = /^(flex|align-self|justify-self|grid-row|grid-column|order|(min-|max-)?(inline|block)-size|position(-anchor)?|inset.*|aspect-ratio|translate|rotate|scale|opacity|z-index|margin.*)$/;
 // the fields css.mjs names a gap at that PLACED's insets are written from
 const PLACE_FIELD = new Set(['constraints', 'absolute', 'absolute.x', 'absolute.y', 'absolute.end', 'absolute.bottom', 'width', 'height', 'cell.row', 'cell.column']);
 // (the field a gap is on: `layout.grid.rowSizes` is the layout's)
@@ -2366,7 +2366,8 @@ export function drawn(c, when, mains = NO_MAINS, t = HOUSE, known = {}) {
     if (e.kind === 'instance' && !unheld && !slotted) {
       const ictx = { root: false, holds: holds(e.kind), row: !parent || !isColumn((parent.layout || {}).direction), reversed: !!parent && isReversed((parent.layout || {}).direction), wrap: !!(parent && parent.layout && parent.layout.wrap), flow: !!(parent && parent.layout && parent.layout.direction), grid: !!(parent && parent.layout && parent.layout.direction === 'grid'), anchors: false, box: null, pull: null };
       const over = ownOverride(e, ictx, mains, t), said = new Set(over.changed.map(([p]) => p));
-      overGaps.push(...over.gaps); overLimits.push(...over.limits);
+      // (what places it that CSS does not draw is this sheet's to say, as its placing is)
+      overGaps.push(...over.gaps); overLimits.push(...unread.filter((f) => /^(scaleFactor|position)\b/.test(f)), ...over.limits);
       // (the component's own value said only where a rule before this one sets it otherwise, `given`: elsewhere nothing,
       // so the component's own sheet, its pointer states included, holds there)
       kept.push(...over.changed, ...[...everOverrides(c, id, mains, ictx, t)].filter((p) => !said.has(p)).map((p) => [p, over.theirs.get(p) ?? 'unset', undefined, true]));
@@ -2474,7 +2475,7 @@ export function drawn(c, when, mains = NO_MAINS, t = HOUSE, known = {}) {
     // a placed instance sized on an axis by its own number or fill: Figma draws it at that size, empty or not, so the
     // size its component's root keeps only while empty (its sheet's `::empty` minimum) is unset on it there, or a ring
     // 20 wide placed from a component left 69 wide empty draws 69 in code; one its declarations pin to both edges on the
-    // axis (css.mjs writes both insets for a stretch, whether or not the placement states the far one) is sized there as
+    // axis (css.mjs writes both insets for a stretch whose placement records both; one not recorded is said, and pins nothing) is sized there as
     // surely (its parent's size less the insets), so it is freed there too
     if (e.kind === 'instance' && !unheld && !slotted && !out[`${id}::empty`]) {
       const m = e.component && mains(e.component, e.key), R = m && atProps(m, e.with).root;

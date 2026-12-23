@@ -3161,4 +3161,22 @@ else {
   ok('…never where the mark says it all', !scaledGot.mark.render && !keyword.mark.render);
 }
 
+/* ── a text's words and a boolean's parts, on the element drawn ── */
+{ globalThis.document = { createElement: tinyElement, createElementNS: (_, tag) => tinyElement(tag) };
+  const find = (root, f) => { if (f(root)) return root; for (const k of root.kids || []) if (typeof k !== 'string') { const x = find(k, f); if (x) return x; } return null; };
+  const note = { contract: 1, component: 'Note', folder: 'note', variants: [{ when: { hint: false }, remove: ['hint'] }], props: { label: { type: 'string', default: 'Saved', figma: 'Label', sets: ['label'] }, hint: { type: 'boolean', default: true, figma: 'Hint', shows: ['hint'] } },
+    anatomy: { root: { kind: 'container' }, label: { kind: 'text', parent: 'root', order: 0, content: '{label}' }, unit: { kind: 'text', parent: 'root', order: 1, content: 'of 5 < 6 & "more"' }, hint: { kind: 'text', parent: 'root', order: 2, content: 'Hint' } } };
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'words-'));
+  try {
+    fs.mkdirSync(path.join(tmp, 'note')); fs.writeFileSync(path.join(tmp, 'dom.js'), DOM); fs.writeFileSync(path.join(tmp, 'note', 'note.js'), toElement(note, 'note', { naming: ELEMENT, library: {} }));
+    const { renderNote } = await import(path.join(tmp, 'note', 'note.js')), words = (props, id) => { const x = find(renderNote(props), (y) => y.attrs && y.attrs['data-part'] === id); return x && x.textContent; };
+    // covers to-code: characters
+    ok('a text the design writes is drawn word for word, whatever the props', words({}, 'unit') === 'of 5 < 6 & "more"' && words({ label: 'Sent' }, 'unit') === 'of 5 < 6 & "more"', String(words({}, 'unit')));
+    // covers to-code: text-prop
+    ok('a text a prop gives its words draws the prop\'s, its default where none is passed', words({ label: 'Sent' }, 'label') === 'Sent' && words({}, 'label') === 'Saved', JSON.stringify([words({ label: 'Sent' }, 'label'), words({}, 'label')]));
+    // covers to-code: boolean-visibility
+    ok('a part a boolean shows is drawn at true, its default, and is gone at false', words({}, 'hint') === 'Hint' && words({ hint: true }, 'hint') === 'Hint' && words({ hint: false }, 'hint') === null && words({ hint: false }, 'label') === 'Saved', JSON.stringify([words({}, 'hint'), words({ hint: false }, 'hint')]));
+  } finally { delete globalThis.document; fs.rmSync(tmp, { recursive: true, force: true }); }
+}
+
 console.log(`${n} passed`);
