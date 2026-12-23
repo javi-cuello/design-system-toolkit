@@ -950,6 +950,12 @@ ok('a glyph a variant changes is the one its condition draws', /"data-icon": \(t
   { const d = await run(row({ 'item/trail': { kind: 'instance', parent: 'item', order: 1, component: 'Icons/star', background: 'Fill/accent', radius: 4, modes: { tone: 'bold' } } })), x = find(d, (y) => y.attrs['data-part'] === 'trail');
     ok('parts: a component the library does not hold, in place of one it does, is marked where it goes as an icon is, with the look and modes it draws of its own',
       x && x.tag === 'span' && x.attrs['data-icon'] === 'Icons/star' && !find(d, (y) => y.tag === 'ds-trail') && /(^|; )color: var\(--fill-accent\)/.test(x.attrs.style || '') && !/background/.test(x.attrs.style || '') && /border-radius: 4px/.test(x.attrs.style || '') && Object.values(x.attrs).includes('bold'), JSON.stringify(x && x.attrs)); }
+  { // (toolkit-standard §D 15: a line the design draws there with no weight recorded is in no sheet, so the markup says it)
+    const lined = (x, sheet) => { const r = row(x), L = Object.values(lib(r)), gaps = [], unsaid = []; for (let i = 0; i < 2; i++) insideOf(r.anatomy, 'item', (n) => L.find((c) => c.component === n), { library: lib(r), gaps, unsaid, sheet }); return { gaps, at: unsaid.map((u) => `${u.at} ${u.kind}`) }; };
+    const icon = lined({ 'item/trail': { kind: 'instance', parent: 'item', order: 1, component: 'Icons/star', border: { color: 'Fill/accent' } } });
+    const part = lined({ 'item/label': { kind: 'text', parent: 'item', order: 0, content: 'B', border: { color: 'Fill/accent' } } }, false);
+    const whole = lined({ 'item/trail': { kind: 'instance', parent: 'item', order: 1, component: 'Icons/star', border: { color: 'Fill/accent', width: 1 } } });
+    ok('parts: a swapped-in mark, or a placed part, whose line the contract does not record whole is said once in the file\'s gaps, one recorded whole never', icon.at.join() === 'item/trail.border not-recorded' && icon.gaps.length === 1 && part.at.length === 1 && part.at[0] === 'item/label.border not-recorded' && !whole.at.length, JSON.stringify([icon, part, whole])); }
   { const tone = (bg) => ({ 'item/trail': { kind: 'instance', parent: 'item', order: 1, component: 'Icons/star', background: bg } });
     const r = row(tone('Fill/accent'), { big: { type: 'boolean', default: false, figma: 'Big' } }, [{ when: { big: true }, set: { 'item/trail.background': 'Fill/danger' } }]);
     const at = async (args) => ((find(await run(r, args), (y) => y.attrs['data-part'] === 'trail') || {}).attrs || {}).style || '';

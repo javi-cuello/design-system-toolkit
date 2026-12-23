@@ -91,9 +91,9 @@ export function insideOf(a, hid, mainOf, { whole = new Set(), seen = new Set(), 
       entry.render = { node: addedOf(a, at, mainOf, { library, lang, settings, refuse: unkeyed, lack }) };
       // (its layers read under it by the hooks it is drawn with, over the placed component's own parts there: `redrawn`)
       for (const k of Object.keys(a)) if (k.startsWith(`${at}/`)) { seen.add(k); if (added) added.add(k); if (redrawn) redrawn.add(k); }
-    } else if (L.kind === 'instance' && X.kind === 'instance' && !Xm && L.component && L.component !== X.component) entry.attrs = { 'data-icon': L.component, ...swappedLook(L, inner, rel, e) };
+    } else if (L.kind === 'instance' && X.kind === 'instance' && !Xm && L.component && L.component !== X.component) entry.attrs = { 'data-icon': L.component, ...swappedLook(L, inner, rel, e, at, lack) };
     // (one the library does not hold, in place of one it does: marked where it goes, as this component marks its own)
-    else if (L.kind === 'instance' && Xm && L.component) entry.render = { icon: L.component, attrs: swappedLook(L, inner, rel, e) };
+    else if (L.kind === 'instance' && Xm && L.component) entry.render = { icon: L.component, attrs: swappedLook(L, inner, rel, e, at, lack) };
     else if (L.kind === 'text' && X.kind === 'text' && typeof L.content === 'string' && !/^\{.*\}$/.test(L.content) && L.content !== X.content) entry.content = L.content;
     // (a mark the library does not hold, the placed one's own, given another glyph by the prop it names its glyph by: a
     // picker's chevron drawn as a clear icon where a value is held, as that mark's markup takes the glyph, swapKeysOf)
@@ -111,13 +111,17 @@ export function insideOf(a, hid, mainOf, { whole = new Set(), seen = new Set(), 
       const up = (k) => inner[k.includes('/') ? k.slice(0, k.lastIndexOf('/')) : ''] || { ...e, layout: e.layout || (M.root || {}).layout };
       // (a vector the placed component's markup draws as an SVG of its paths: its fill and stroke the path's, vectorSvgOf)
       const vector = vectorSvgOf(m, back[mk] || mk, settings);
-      const css = (y, par, words = y.kind === 'text' ? y.content : null) => new Map(declarations(y, { vector, holds: y.kind === 'container', row: !par.layout || par.layout.direction !== 'column', grid: !!(par.layout && par.layout.direction === 'grid'), words }, namesFor(settings)).decls.map(([k, v]) => [k, v]));
+      const css = (y, par, words = y.kind === 'text' ? y.content : null) => declarations(y, { vector, holds: y.kind === 'container', row: !par.layout || par.layout.direction !== 'column', grid: !!(par.layout && par.layout.direction === 'grid'), words }, namesFor(settings));
       // (the placed part as its own sheet writes it: words bound to its property are that property's default there, never
       // the words this instance passes, so white space the passed words keep and the default does not is this one's to say:
       // to-code wordsOf, css.mjs kept)
       const raw = X.kind === 'text' && [m.anatomy || {}, ...(m.variants || []).map((v) => v.add || {})].map((A) => A[back[mk] || mk]).find(Boolean);
       const bound = raw && raw.kind === 'text' && typeof raw.content === 'string' && /^\{.+\}$/.test(raw.content);
-      const mine = css(L, up(rel)), theirs = bound ? css({ ...X, content: raw.content }, M[X.parent] || M.root || {}, sheetWords(m, raw)) : css(X, M[X.parent] || M.root || {});
+      const own = css(L, up(rel)), placed = bound ? css({ ...X, content: raw.content }, M[X.parent] || M.root || {}, sheetWords(m, raw)) : css(X, M[X.parent] || M.root || {}), mine = new Map(own.decls), theirs = new Map(placed.decls);
+      // (what the contract does not record of its look is in no sheet: said in the file's gap list, save what the placed
+      // part's own sheet lacks too, said there)
+      const said = new Set(((placed.unstated || {}).gaps || []).map((g) => `${g.at} ${g.why}`));
+      if (lack && own.unstated) for (const g of own.unstated.gaps) if (!said.has(`${g.at} ${g.why}`) && !/^(absolute|constraints|cell)\b/.test(g.at)) lack(at, g);
       const placing = /^(position|inset|top|right|bottom|left|order|z-index|translate)/;
       // (and a paint the placed part draws that the design takes away, unset)
       const gone = [...theirs.keys()].filter((k) => !mine.has(k) && /^(background|border|box-shadow|outline)/.test(k) && !/radius/.test(k)).map((k) => `${k}: unset`);
@@ -241,9 +245,12 @@ function markSays(Lm, box, nested, layers) {
    (no sheet names it, no prop passes it): its look as an inline style, as its sheet would say it (its fill the mark's
    colour), and its modes, as this
    component's markup says a mode (modeAttrs). */
-function swappedLook(L, inner, rel, host) {
+function swappedLook(L, inner, rel, host, at, lack) {
   const par = inner[rel.includes('/') ? rel.slice(0, rel.lastIndexOf('/')) : ''] || host;
-  const style = declarations({ ...L, kind: 'container' }, { holds: true, row: !par.layout || par.layout.direction !== 'column', grid: !!(par.layout && par.layout.direction === 'grid'), words: null }, tokenNames).decls
+  const { decls, unstated } = declarations({ ...L, kind: 'container' }, { holds: true, row: !par.layout || par.layout.direction !== 'column', grid: !!(par.layout && par.layout.direction === 'grid'), words: null }, tokenNames);
+  // (what the contract does not record of that look is in no sheet: said in the file's gap list, as of a layer added here)
+  if (lack && unstated) for (const g of unstated.gaps) if (/^(background|border|radius|shadow)\b/.test(g.at)) lack(at, g);
+  const style = decls
     // (its fill as a mark's: the glyph's colour, which a mark is read by, never a box behind it; and the limits the
     // design gives its size, as the sheet writes them where a variant adds it: an icon tile held to 24 both ways)
     .filter(([k]) => /^(background|border|box-shadow|outline|opacity|min-|max-)/.test(k)).map(([k, v]) => `${/^background(-color)?$/.test(k) ? 'color' : k}: ${v}`).join('; ');
