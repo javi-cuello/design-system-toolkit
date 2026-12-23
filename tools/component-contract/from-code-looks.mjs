@@ -13,6 +13,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { clearValue, atProps, nameInside, changedPaths, variantDefaults, expand, NONE, assistsOf, sameColour } from './from-code-boxes.mjs';
 import { keepsName, unsetBy } from './from-code-props.mjs';
 import { CSS_WIDE, cssInitial } from '../shared/web-names.mjs';
+import cssProperties from './css-properties.json' with { type: 'json' };
 const req = createRequire(import.meta.url);
 
 /* Whether a computed box-shadow draws no shadow: none, or only the rings a stroke is drawn in (each layer unblurred, as
@@ -1026,13 +1027,19 @@ export function ownWords(s, up) {
   return { ...own('cursor', 'auto'), ...own('writingMode', 'horizontal-tb') };
 }
 
+/* The longhands of CSS's own list whose names start with `family`, but those `read`; a name others extend (font-variant,
+   font-synthesis) is their shorthand, whose parts say it. */
+const cssLonghands = (family, read) => { const all = Object.keys(cssProperties.initial); return all.filter((p) => p.startsWith(family) && !read.includes(p) && !all.some((q) => q.startsWith(`${p}-`))); };
+
 /* What a box's computed style says that the contract has no field for, each as a note quoting it. BOX_UNSAID: the property,
    its initial value (mdn-data's) and the other values the walk does read. `s` the box's style, `up` its parent's, before and after its generated boxes' styles, those no reader took; `shaped`, its mask or clip was read as
    an arc or a path; `text`, its align-content places its words, which alignedOf reads. Runs in the page, handed in as unsaidSource, so it names nothing outside itself. */
-const BOX_UNSAID = [['position', 'relative', 'absolute', 'fixed'], ['transition-duration'], ['animation-name'], ['background-blend-mode'], ['aspect-ratio']].map(([p, ...read]) => [p, cssInitial(p), read]);
+const BOX_UNSAID = [['position', 'relative', 'absolute', 'fixed'], ['transition-duration'], ['animation-name'], ['background-blend-mode'], ['aspect-ratio'], ['perspective']].map(([p, ...read]) => [p, cssInitial(p), read]);
 const GRID_UNSAID = ['grid-auto-rows', 'grid-auto-columns', 'grid-auto-flow', 'grid-template-areas'].map((p) => [p, cssInitial(p), []]);
-export const unsaidSource = () => `(s, up, more) => (${unsaidOf})(s, up, more, ${JSON.stringify(BOX_UNSAID)}, ${JSON.stringify(GRID_UNSAID)})`;
-export function unsaidOf(s, up, { shaped = false, text = false, before = null, after = null } = {}, box = BOX_UNSAID, grid = GRID_UNSAID) {
+// (every longhand of a background but those fillsFromCss and the place below read, and its blend, said above)
+const BACKGROUND_UNSAID = cssLonghands('background-', ['color', 'image', 'size', 'repeat', 'position', 'position-x', 'position-y', 'blend-mode'].map((p) => `background-${p}`)).map((p) => [p, cssInitial(p)]);
+export const unsaidSource = () => `(s, up, more) => (${unsaidOf})(s, up, more, ${[BOX_UNSAID, GRID_UNSAID, BACKGROUND_UNSAID].map((x) => JSON.stringify(x)).join(', ')})`;
+export function unsaidOf(s, up, { shaped = false, text = false, before = null, after = null } = {}, box = BOX_UNSAID, grid = GRID_UNSAID, ground = BACKGROUND_UNSAID) {
   const out = [], say = (p, v) => out.push(`\`${p}${v === undefined ? '' : `: ${v}`}\`: the contract has no word for it`);
   const of = (p) => s[p.replace(/-(\w)/g, (_, c) => c.toUpperCase())], isGrid = /grid/.test(s.display || '');
   for (const [p, initial, read] of [...box, ...(isGrid ? grid : [])]) { const v = of(p); if (v && !v.split(', ').every((x) => x === initial || read.includes(x))) say(p, v); }
@@ -1044,13 +1051,21 @@ export function unsaidOf(s, up, { shaped = false, text = false, before = null, a
     for (const ch of s.backgroundImage) { if (ch === '"') quoted = !quoted; else if (!quoted) depth += ch === '(' ? 1 : ch === ')' ? -1 : 0; if (ch === ',' && !depth && !quoted) images.push(''); else images[images.length - 1] += ch; }
     if (s.backgroundPosition.split(', ').some((v, i) => { const z = sizes[i % sizes.length]; const fitted = /^(cover|contain)$/.test(z); return (v !== '0% 0%' || (fitted && !/gradient\(/.test((images[i] || '').split('"')[0]))) && z !== '100% 100%' && !(v === '50% 50%' && fitted); })) say('background-position', s.backgroundPosition);
   }
+  // (how a background is held, placed and cut, where one is drawn: a colour alone is only cut; words filled by it are read,
+  // and a glyph's own drawing is its mark's, to-code markRoom)
+  const pictured = !!s.backgroundImage && s.backgroundImage !== 'none', filled = pictured || (!!s.backgroundColor && !/^rgba\(.*, 0\)$|^transparent$/.test(s.backgroundColor));
+  if (!shaped) for (const [p, initial] of ground) { const v = of(p), cut = p === 'background-clip'; if (v && (cut ? filled : pictured) && !v.split(', ').every((x) => x === initial || (cut && text && x === 'text'))) say(p, v); }
   // (auto is read, scrollsAs; `scroll` too, but for the bars it keeps where nothing overflows)
   const scrolls = [s.overflowX, s.overflowY].map((v) => (v === 'scroll' ? v : null));
   if (scrolls[0] && scrolls[0] === scrolls[1]) say('overflow', scrolls[0]); else scrolls.forEach((v, i) => v && say(`overflow-${'xy'[i]}`, v));
   if (!shaped) for (const p of ['mask-image', 'clip-path']) if (of(p) && of(p) !== 'none') say(p, of(p));
-  const off = (n) => Math.abs(Math.abs(n) - 1) > 1e-4, m = /^matrix\(([^)]+)\)$/.exec(s.transform || ''), [a, b, c, d] = m ? m[1].split(',').map(Number) : [1, 0, 0, 1];
+  // (a transform the walk reads is a turn in the plane, or a mirror along an axis, each with its move: from-code-places
+  // unturn; a turn about another axis, a slant, a size, a mirror turned and any matrix3d() are none)
+  const off = (n) => Math.abs(Math.abs(n) - 1) > 1e-4, m = /^matrix\(([^)]+)\)$/.exec(s.transform || ''), [a, b, c, d] = m ? m[1].split(',').map(Number) : [];
+  const near = (x) => Math.abs(x) < 1e-6, taken = !!m && !off(Math.hypot(a, b)) && !off(Math.hypot(c, d)) && ((near(b) && near(c)) || (near(a - d) && near(b + c)));
+  if (s.rotate && s.rotate !== 'none' && !/^(z\s+|0\s+0\s+1\s+)?\S+$/.test(s.rotate)) say('rotate', s.rotate);
   if (s.scale && s.scale !== 'none' && s.scale.split(' ').some((v) => off(+v))) say('scale', s.scale);
-  if (off(Math.hypot(a, b)) || off(Math.hypot(c, d))) say('transform', s.transform);
+  if (s.transform && s.transform !== 'none' && !taken) say('transform', s.transform);
   if (s.zoom && off(+s.zoom)) say('zoom', s.zoom);
   if (/^--/.test(s.positionAnchor || '')) say('position-anchor', s.positionAnchor);
   if (!text && s.alignContent && s.alignContent !== 'normal' && !(/flex/.test(s.display) && s.flexWrap === 'nowrap')) say('align-content', s.alignContent);
@@ -1085,8 +1100,11 @@ export function eachRule(sheets, take) {
    not inherited): propagated to what is in the flow, a flex item too, never to what is out of it or inside an atomic
    inline (CSS Text Decoration 3 §2), so each ancestor's is taken up to the first such box. Runs in the page, so it
    names nothing outside itself: it is handed in as textTypeSource, CSS's own words written into it. */
-// (the properties that change how a text is drawn and that the contract has no field for, each with its initial value)
-const TEXT_UNSAID = Object.fromEntries(['font-feature-settings', 'font-variation-settings', 'font-optical-sizing', 'text-box-trim'].map((p) => [p, cssInitial(p)]));
+// (the properties that change how a text is drawn and that the contract has no field for, each with its initial value and
+// the others that are read or draw the same: every longhand of the font but those a type is made of (TYPE_VARS); `normal` computes to
+// 0px between words, css-text-4 §10.1, and to 100% for a face's width, css-fonts-4 §2.3, whose name mdn-data has not)
+const TEXT_UNSAID = Object.fromEntries([...cssLonghands('font-', TYPE_VARS), 'text-box-trim', 'text-emphasis-style', 'text-combine-upright', 'text-underline-position'].map((p) => [p, [cssInitial(p)]])
+  .concat([['font-stretch', ['normal', '100%']], ['word-spacing', [cssInitial('word-spacing'), '0px']]], ['text-transform', 'font-variant-caps'].map((p) => [p, [cssInitial(p), ...CASE_ROWS.filter((r) => r[1] === p).map((r) => r[2])]])));
 export const textTypeSource = () => `(n, s, W) => (${textTypeOf})(n, s, W, ${JSON.stringify(CSS_WIDE)}, ${JSON.stringify(TEXT_UNSAID)}, ${eachRule})`;
 export function textTypeOf(n, s, WEIGHT, wide = CSS_WIDE, noField = TEXT_UNSAID, each = eachRule) {
   const px = (v) => +(+parseFloat(v) || 0).toFixed(2);
@@ -1149,7 +1167,7 @@ export function textTypeOf(n, s, WEIGHT, wide = CSS_WIDE, noField = TEXT_UNSAID,
   // to that value, §7.12, as derive.cjs axesBeside leaves it out; a list that reads as none is said below, whole)
   const listed = s.fontVariationSettings, found = [...String(listed || '').matchAll(/"([^"]{4})" (-?[\d.]+(?:e[-+]?\d+)?)/g)], whole = !!listed && found.map((m) => m[0]).join(', ') === listed;
   const given = { wght: +s.fontWeight, ...((s.fontStretch || '100%') === '100%' && { wdth: 100 }), ...(s.fontStyle === 'normal' && { slnt: 0, ital: 0 }) }, axes = whole ? found.map((m) => [m[1], +m[2]]).filter(([k, v]) => v !== given[k]) : [];
-  for (const [p, initial] of Object.entries(noField)) { if (whole && p === 'font-variation-settings') continue; const v = s[p.replace(/-(\w)/g, (_, c) => c.toUpperCase())]; if (v && v !== initial) say(p, v); }
+  for (const [p, silent] of Object.entries(noField)) { if (whole && p === 'font-variation-settings') continue; const v = s[p.replace(/-(\w)/g, (_, c) => c.toUpperCase())]; if (v && !silent.includes(v)) say(p, v); }
   return { size: px(s.fontSize), lineHeight: px(s.lineHeight), weight: WEIGHT[s.fontWeight] ?? String(s.fontWeight), italic: s.fontStyle !== 'normal', family: s.fontFamily, own: { 'letter-spacing': s.letterSpacing, 'text-transform': s.textTransform, 'font-variant-caps': s.fontVariantCaps, 'text-decoration-line': [...lines].join(' ') || 'none' }, ...(axes.length && { axes: Object.fromEntries(axes) }), ...(face && { face }), ...(unsaid.length && { unsaid }) };
 }
 

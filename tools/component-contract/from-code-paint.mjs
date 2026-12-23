@@ -483,10 +483,11 @@ export async function compareWithDesign({
             // another token, or none, that draws the same colour
             // (only a fill read whole: a layer laid over the colour changes what shows, which the colour alone does not say)
             if (verdict === 'differs' && (k === 'background' || k === 'color') && fv && (cv === null || typeof cv === 'string') && !(k === 'background' && layered.has(cid))) {
-              // (a token left unread gives its name back, no colour to judge: not compared, with the code audit's reason; a
+              // (a token left unread gives its name back, no colour to judge: not compared, with the code audit's reason, but
+              // against no paint in code, which differs whatever it is; a
               // paint cleared and a picture are read, and are no one colour)
               const from = (f[fid].collections || {})[fv];
-              if (typeof fv === 'string' && fv !== CLEARED && !/^IMAGE:/.test(fv) && value(fv, f[fid]) === fv && !parseColour(fv)) { verdict = 'not compared'; why = whyUnread(L.tokens, L.mode, k, fv, L.tokenHome ? L.tokenHome(fv, from) : from); }
+              if (cv !== null && cv !== CLEARED && typeof fv === 'string' && fv !== CLEARED && !/^IMAGE:/.test(fv) && value(fv, f[fid]) === fv && !parseColour(fv)) { verdict = 'not compared'; why = whyUnread(L.tokens, L.mode, k, fv, L.tokenHome ? L.tokenHome(fv, from) : from); }
               // (a part the reading adds that the walk never drew, a focus ring it builds from an outline, has no colour on screen)
               const d = (c.drawn || {})[cid], got = d && (k === 'color' ? d.color : d.background);
               if (verdict === 'differs' && cv && got && judge({ color: value(fv, f[fid]) }, got, d.under) !== 'differs') verdict = 'same on screen';
