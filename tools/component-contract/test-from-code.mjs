@@ -6855,9 +6855,9 @@ ok('standIn: a default\'s own characters in another order, never the same; empty
   const { argsInPlace, slotsDrawn } = await import('./from-code.mjs');
   const PREVIEW = `<!doctype html><body class="sb-show-main"><div id="root"></div><script>
     const on = {}; window.__args = {}; window.__mounts = 0; window.__mode = 'ok';
-    window.__STORYBOOK_PREVIEW__ = { currentRender: { id: 's', story: { initialArgs: {}, argTypes: {} }, isPending: () => window.__pending }, storyStoreValue: { args: { get: () => window.__args, update: (id, more) => { window.__args = { ...window.__args, ...more }; } } },
+    window.__STORYBOOK_PREVIEW__ = { currentRender: { id: 's', story: { initialArgs: {}, argTypes: {} }, get phase() { return window.__phase; }, isPending: () => window.__pending }, storyStoreValue: { args: { get: () => window.__args, update: (id, more) => { window.__args = { ...window.__args, ...more }; } } },
       channel: { on: (e, f) => { on[e] = (on[e] || []).concat(f); }, off: (e, f) => { on[e] = (on[e] || []).filter((x) => x !== f); },
-        emit: (e, d) => { if (e === 'updateStoryArgs') window.__args = { ...window.__args, ...d.updatedArgs }; else if (e === 'forceRemount') { if (window.__pending) window.__broken = true; window.__mounts++; } else return; const mode = window.__mode; if (mode === 'silent') return;
+        emit: (e, d) => { if (e === 'updateStoryArgs') window.__args = { ...window.__args, ...d.updatedArgs }; else if (e === 'forceRemount') { if (window.__pending || window.__phase === 'completing') window.__broken = true; window.__mounts++; } else return; const mode = window.__mode; if (mode === 'silent') return;
           setTimeout(() => { document.getElementById('root').textContent = Object.entries(window.__args).filter(([k]) => !['drop', 'busy', 'fetching', 'beacon'].includes(mode) || k !== 'slot').map(([, v]) => v).join(' ');
             if (mode === 'picture') document.body.append(Object.assign(new Image(10, 10), { src: '/never.png' }));
             if (mode === 'busy') setInterval(() => document.body.dataset.tick = String(Date.now()), 50);
@@ -6889,6 +6889,11 @@ ok('standIn: a default\'s own characters in another order, never the same; empty
       await call(tab, () => { window.__pending = true; setTimeout(() => { window.__pending = false; }, 200); });
       const waited = await argsInPlace(tab, { size: 'lg' }, 'Chip');
       ok('…a render still ending is let end before the story is mounted anew', waited === true && await call(tab, () => !window.__broken));
+      // (short review of 2026-12-23: Storybook's phase `completing` waits for the story's animations and then says it drew)
+      await fresh('ok');
+      await call(tab, () => { window.__phase = 'completing'; setTimeout(() => { window.__phase = 'finished'; }, 200); });
+      const over = await argsInPlace(tab, { size: 'lg' }, 'Chip');
+      ok('…and one still waiting for its animations is let end too', over === true && await call(tab, () => !window.__broken));
       await fresh('picture');
       ok('…a picture still loading 5 s after fails the read, naming the component', /^Chip, its args changed on the open page: a picture was still loading after 5 s/.test(await failed(argsInPlace(tab, { size: 'sm' }, 'Chip')) || ''));
       await fresh('ok');
