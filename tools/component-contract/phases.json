@@ -130,19 +130,19 @@
    },
    {
     "id": "bytes",
-    "says": "each component stays within its size budget",
-    "over": "every component of the five libraries",
+    "says": "each component's size, and the largest changes with their cause, are shown at every reading; size alone never stops a land (the person, 2026-12-23)",
+    "over": "every component of the five libraries; bad is one whose size is not shown",
     "read": null,
     "start": null,
     "target": {
-     "worse": 0
+     "bad": 0
     },
-    "step": "S3 step 2: the person rules the budget, then its count is built"
+    "step": "S3 step 2 builds the count"
    },
    {
     "id": "ratchet",
     "says": "a land refuses a component made worse on any of these",
-    "over": "every gate above",
+    "over": "every gate above but size, which is shown and stops nothing",
     "read": null,
     "start": null,
     "target": {

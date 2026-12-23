@@ -91,7 +91,7 @@ export function unanswered(roots) {
 }
 const roots = () => { try { return fs.readFileSync(process.env.TOOLKIT_ROUND_TRIP_ROOTS || path.join(process.env.HOME, '.toolkit/round-trip-roots'), 'utf8').split('\n').map((x) => x.replace(/#.*/, '').trim()).filter((x) => x && fs.existsSync(x)); } catch { return []; } };
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return fs.realpathSync(process.argv[1]); } catch { return null; } })()) {
   const a = process.argv.slice(2), now = JSON.parse(fs.readFileSync(path.join(ROOT, FILE), 'utf8'));
   if (a[0] === '--count-root') console.log(JSON.stringify(await countHere()));
   else if (a[0] === '--unanswered') { const c = unanswered(roots()); for (const [l, n] of Object.entries(c)) console.log(`${l}: ${n}`); process.exitCode = Object.keys(c).length && Object.values(c).every((n) => !n) ? 0 : 1; }
