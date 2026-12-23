@@ -153,16 +153,35 @@ export function textTypeOf(n, s, WEIGHT, wide = CSS_WIDE, noField = TEXT_UNSAID,
   // (hanging punctuation, which a browser lacking it computes nothing of: read from the sheet's feature test of it,
   // css.mjs's @supports (code-standard rule 68), the last whose rule selects the text, by sheet order; one that computes
   // it, as computed). By sheet order alone, as to-code writes it: one layer, conditions inside :where, each test right
-  // after its rule, on the text itself; a project's sheet that layers, outweighs or inherits it otherwise is not weighed,
-  // nor an @container or outer @supports around it)
+  // after its rule, on the text itself; a layer another rule disagrees with, an @container or another @supports around
+  // it, or an ancestor's (it inherits, css-text-3 §8.2.1) is said, not weighed; one a selector outweighs is not told)
   let hang = s.hangingPunctuation;
   const unsaid = [];
   if (hang === undefined) {
+    const set = [], off = (r) => !!(r.media && r.media.mediaText && !matchMedia(r.media.mediaText).matches);
+    // (what stands around a rule that sheet order does not weigh, up through the @import that brought its sheet)
+    const around = (x, test) => {
+      for (let p = x; p; p = p.parentRule || (p.parentStyleSheet && p.parentStyleSheet.ownerRule)) {
+        if (p === test) continue;
+        const m = /^@(layer|container|supports)\b/.exec(p.cssText || ''); if (m) return m[1];
+        if (typeof p.layerName === 'string') return 'layer';
+      }
+      return null;
+    };
     each(n.ownerDocument.styleSheets, (r) => {
       const m = r.conditionText && /^\(\s*hanging-punctuation\s*:\s*([^)]+?)\s*\)$/.exec(r.conditionText);
-      if (m) { for (const x of r.cssRules || []) { let hit = false; try { hit = !!x.selectorText && n.matches(x.selectorText); } catch { unsaid.push(`\`${x.selectorText}\`: a selector the page cannot match, so its \`hanging-punctuation: ${m[1]}\` is not read`); } if (hit) hang = m[1]; } return true; }
-      return !!(r.media && r.media.mediaText && !matchMedia(r.media.mediaText).matches);
+      if (m) { each([r], (x) => { if (x.selectorText) set.push({ q: x.selectorText, v: m[1], at: around(x, r) }); return !!x.selectorText || off(x); }); return true; }
+      return off(r);
     });
+    for (let el = n; el && set.length; el = el.parentElement) {
+      const hits = set.filter(({ q, v }) => { try { return el.matches(q); } catch { if (el === n) unsaid.push(`\`${q}\`: a selector the page cannot match, so its \`hanging-punctuation: ${v}\` is not read`); return false; } });
+      if (!hits.length) continue;
+      const last = hits.at(-1), some = [last, ...hits].find((h) => h.v !== 'none' && !wide.includes(h.v.toLowerCase())), odd = hits.find((h) => h.at && (h.at !== 'layer' || hits.some((o) => o.v !== h.v)));
+      if (some && odd) unsaid.push(`\`hanging-punctuation: ${some.v}\`: a rule for it stands in an @${odd.at}, which is not weighed, so it is not read`);
+      // (a run of a text is said by its text)
+      else if (some && el !== n) { if (last === some && !n.hasAttribute('data-run')) unsaid.push(`\`hanging-punctuation: ${some.v}\`: set on an ancestor and inherited, which is not read`); } else hang = last.v;
+      break;
+    }
   }
   if (hang && hang !== 'none' && !wide.includes(hang.toLowerCase())) (face || (face = {})).hangingPunctuation = true;
   // (the spacing between words drawn one block per paragraph, to-markup's data-paragraph: the row gap of the grid they

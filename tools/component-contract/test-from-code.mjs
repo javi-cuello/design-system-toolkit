@@ -5632,6 +5632,18 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
       const hung = types.map((t) => typedText(t).fields.hangingPunctuation === true);
       // covers from-code: hanging-punctuation
       ok('hanging punctuation reads back from Chrome by the sheet\'s feature test of it: on the text it selects, not on one it does not, nor where a later one sets it back', JSON.stringify(hung) === '[true,false,false]', JSON.stringify(types));
+      // (a rule the sheet's order alone does not weigh: under a layer, a container or another feature test, or on an ancestor)
+      const on = (v, q = '.t') => `@supports (hanging-punctuation: ${v}) { ${q} { hanging-punctuation: ${v}; } }`;
+      const said = async (sheet) => {
+        await navigate(tab, 'http://round-trip.test/', { html: `<!doctype html><style>${sheet}</style><div class="up"><span class="t" data-t>Hi</span></div>` });
+        const [t] = await call(tab, ([src, W]) => { const typeOf = new Function(`return ${src}`)(); return [...document.querySelectorAll('[data-t]')].map((n) => typeOf(n, getComputedStyle(n), W)); }, [textTypeSource(), WEIGHT]);
+        return [!!(t.face && t.face.hangingPunctuation), (t.unsaid || []).filter((x) => /hanging-punctuation/.test(x)).map((x) => (/@\w+|ancestor/.exec(x) || [x])[0]).join()].join(' ').trim();
+      };
+      const sheets = { 'a layer over it': `${on('none')} @layer a { ${on('first')} }`, 'a layer inside the test': `${on('none')} @supports (hanging-punctuation: first) { @layer a { .t { color: red; } } }`, 'a layer alone': `@layer a { ${on('first')} }`,
+        'a container': `@container (width > 1px) { ${on('first')} }`, 'another test': `@supports (display: grid) { ${on('first')} }`, 'an ancestor': on('first', '.up'), 'an ancestor, set back': `${on('first', '.up')} ${on('none')}`, 'an ancestor of none': on('none', '.up') };
+      const got = {}; for (const [k, v] of Object.entries(sheets)) got[k] = await said(v);
+      ok('…and where the sheet\'s order does not settle it (a layer against another rule, a container, another feature test, an ancestor\'s inherited) it is said, never read or passed over',
+        JSON.stringify(got) === JSON.stringify({ 'a layer over it': 'false @layer', 'a layer inside the test': 'false @layer', 'a layer alone': 'true', 'a container': 'false @container', 'another test': 'false @supports', 'an ancestor': 'false ancestor', 'an ancestor, set back': 'false', 'an ancestor of none': 'false' }), JSON.stringify(got));
     } finally { await browser.close(); }
   }
 }
