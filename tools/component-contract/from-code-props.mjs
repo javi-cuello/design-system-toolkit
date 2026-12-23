@@ -4,7 +4,7 @@ import { sentence, stacked, setValue, partName, drawLayers } from './layers.mjs'
 import { isDrawing } from './to-code.mjs';
 import { SLOT_SAID } from './to-markup.mjs';
 import { inheritsColour, slotMark, atProps } from './from-code-boxes.mjs';
-import { carries, attrOf, once } from './from-code-looks.mjs';
+import { carries, attrOf, once, eachRule } from './from-code-looks.mjs';
 import { sameWhen } from './from-code-parts.mjs';
 
 /* An axis's default as the word its mapping keys it by (`vals`, the axis's options): the contract `fc`'s prop of that
@@ -1156,18 +1156,15 @@ export const keepsName = (name, id) => partName(id) !== name;
    computes; none where it computes what it inherits. `keys` names under each key the modes the design gives it
    anywhere; `expected` the design's own answer for this element at this combination (null where the state takes the
    mode away), tried first, so of modes whose declarations compute alike (two tokens of one colour) the design's is
-   read, then the attribute's, the design's others, the page's and none; one that is none of them goes to `said`. Runs in the page (passed as source); tested by
+   read, then the attribute's, the design's others, the page's and none; one that is none of them goes to `said`. Runs in the page (stateModesSource); tested by
    test-from-code.mjs. */
-export function stateModes(keys, doc = document, style = getComputedStyle) {
+export const stateModesSource = () => `(keys) => (${stateModes})(keys, document, getComputedStyle, ${eachRule})`;
+export function stateModes(keys, doc = document, style = getComputedStyle, each = eachRule) {
   const by = {}, re = /^\[data-([\w-]+)="([^"]*)"\]$/;
-  const visit = (rules) => { for (const r of rules || []) {
+  each(doc.styleSheets, (r) => {
     const m = r.selectorText && re.exec(r.selectorText.trim());
     if (m && m[1] in keys) for (let i = 0; i < r.style.length; i++) if (r.style[i].startsWith('--')) ((by[m[1]] ||= {})[m[2]] ||= new Set()).add(r.style[i]);
-    if (r.styleSheet) open(r.styleSheet); else if (r.cssRules && r.cssRules.length) visit(r.cssRules);
-  } };
-  // (an @import's sheet too; one of another origin gives its rules to no script: said once by name, from-code-places emptyRuleOf)
-  const open = (sh) => { let rules = null; try { rules = sh.cssRules; } catch { /* said there */ } visit(rules); };
-  for (const sh of doc.styleSheets) open(sh);
+  });
   const same = (a, b) => !!a && !!b && a.length === b.length && a.every((x, i) => x === b[i]);
   return (n, modes, expected = {}, said = []) => {
     const out = { ...modes }, up = n.parentElement;

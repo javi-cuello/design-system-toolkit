@@ -5,7 +5,7 @@
  * A row reads what CSS means, never what a render measured (CSSOM gives a width as used pixels, so hug and fill are
  * gone from a computed style): the authored declarations of the element and of its parent, as the cascade chose them.
  *
- *   sizeFromCss(axis, own, parent, at) → { value: 'hug' | 'fill' | <authored length> }, with `lossy` where
+ *   sizeFromCss(axis, own, parent, at) → { value: 'hug' | 'fill' | <authored length or percentage> }, with `lossy` where
  *   the value alone says less than the CSS did: why, the CSS value quoted, for the caller to note
  *   axis    'width' | 'height'
  *   own     the element's declarations, { property: value } (inline-size or width, flex, align-self…)
@@ -832,7 +832,7 @@ export function lengthPx(v, remPx) {
   if (!m || (m[2] === 'rem' && !(typeof remPx === 'number' && remPx > 0))) return null;
   return +m[1] * (m[2] === 'rem' ? remPx : 1);
 }
-const BARE = new RegExp(`^${NUMBER}$`), DIMENSION = new RegExp(`^${NUMBER}[a-z%]+$`);
+const BARE = new RegExp(`^${NUMBER}$`), PERCENT = new RegExp(`^${NUMBER}%$`), DIMENSION = new RegExp(`^${NUMBER}[a-z%]+$`);
 // (min(), max() and clamp() beside calc(): CSS Values 4, https://www.w3.org/TR/css-values-4/#comp-func)
 const LENGTH = new RegExp(`^(${NUMBER}(px|rem|em)|0|var\\(--[\\w-]+\\)|(?:calc|min|max|clamp)\\(.+\\))$`);
 // a size that is a length: LENGTH's, or a number in any other unit but a percentage (50vw, 20ch), never taken as no size
@@ -891,7 +891,7 @@ export function sizeFromCss(axis, own, parent, { root = false } = {}) {
       return { value: 'fill', ...((isLength(from) || /%$/.test(from)) && !NOTHING.test(from) && { lossy: `\`${named}: ${from}\`: the size it grows from, which the contract has no word for beside growth; read as fill` }) };
     }
     // (a share of the parent, the string a contract holds one as: cssSize)
-    if (based) return /%$/.test(basis) ? { value: basis } : sized(basis, basis);
+    if (based) return /%$/.test(basis) ? { value: basis } : /%/.test(basis) ? { value: basis, lossy: `\`flex-basis: ${basis}\`: a share of its parent in a sum or within bounds, which is not read; read as the px drawn` } : sized(basis, basis);
     // (and as css.mjs writes that share: a size in per cent that flex says neither grows nor shrinks; the whole of it is a fill)
     if (cssSize(size) && /^[\d.]+%$/.test(size) && size !== '100%' && word(own.flex) === 'none') return { value: size };
   }
@@ -904,30 +904,28 @@ export function sizeFromCss(axis, own, parent, { root = false } = {}) {
   // Figma's component sets its own
   // (with no size of its own, only across: a block box's auto width fills, its auto height is its content's)
   if (root && LENGTH.test(upSize) && !/%/.test(upSize) && (size === '100%' || (!size && inline && !/^inline/.test(word(own.display))))) return { value: upSize };
-  // a percentage height of a parent whose height is its content's is auto (css2 §10.5)
+  // a share of the parent, alone or in a calc(). A height of a parent whose height is its content's is auto (css2 §10.5)
   // (a definite height comes from the parent's own length or a grid area; a flex row of auto height gives none, and a
   // percentage that resolves to auto stops the item stretching: css-flexbox-1 §9.8 makes only the stretched item's
-  // own size definite, for its children)
-  const percent = /%$/.test(size);
-  const pct = percent && (inline || LENGTH.test(upSize) || /grid/.test(word(parent.display)));
+  // own size definite, for its children); any other is that share, the string a contract holds one as (cssSize), the
+  // whole of it a fill
+  const alone = PERCENT.test(size), inCalc = /^calc\(/.test(size) && /%/.test(size);
+  if ((alone || inCalc) && !inline && !LENGTH.test(upSize) && !/grid/.test(word(parent.display))) return { value: 'hug' };
+  if (alone) return { value: parseFloat(size) === 100 ? 'fill' : size };
+  // (one in a calc() reads as a part that states no size does, below, and that is said)
+  const read = (value) => ({ value, ...(inCalc && { lossy: `\`${size}\`: a share of its parent in a calc(), which is not read; read as ${value}` }) });
   // a grid item with no size of its own is stretched in both axes where its self-alignment is normal or stretch
   // (css-align-3 §6.1, css-grid-1 §11.3)
   if (!root && /grid/.test(word(parent.display))) {
     const self = word(own[inline ? 'justify-self' : 'align-self']) || word(parent[inline ? 'justify-items' : 'align-items']);
-    return { value: pct || !self || self === 'normal' || self === 'stretch' || self === 'auto' ? 'fill' : 'hug' };
+    return read(!self || self === 'normal' || self === 'stretch' || self === 'auto' ? 'fill' : 'hug');
   }
-  if (root || !flexParent) {
-    // the outer box, or a box in a flow that is not flex: inline-level hugs; block-level fills across, hugs down
-    if (pct) return { value: 'fill' };
-    if (/^inline/.test(word(own.display))) return { value: 'hug' };
-    return { value: inline ? 'fill' : 'hug' };
-  }
-  if (along) return { value: pct ? 'fill' : 'hug' };
-  // across: a percentage that resolves fills; one that does not is auto, and no longer stretches
-  if (percent) return { value: pct ? 'fill' : 'hug' };
+  // the outer box, or a box in a flow that is not flex: inline-level hugs; block-level fills across, hugs down
+  if (root || !flexParent) return read(inline && !/^inline/.test(word(own.display)) ? 'fill' : 'hug');
+  if (along) return read('hug');
   const self = word(own['align-self']);
   const align = !self || self === 'auto' ? word(parent['align-items']) : self;
-  return { value: !align || align === 'normal' || align === 'stretch' ? 'fill' : 'hug' };
+  return read(!align || align === 'normal' || align === 'stretch' ? 'fill' : 'hug');
 }
 
 /* A box's children in the order they paint, the contract's `order`: `xs` in markup order, each with its CSS order

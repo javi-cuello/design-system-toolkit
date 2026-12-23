@@ -1070,6 +1070,16 @@ export function unsaidOf(s, up, { shaped = false, text = false, before = null, a
   return out;
 }
 
+/* Every rule of `sheets` in sheet order, handed to `take` one by one, then the rules inside it (an @import's sheet, a
+   group's) unless `take` answers true. A sheet of another origin gives its rules to no script (cssom-1, cssRules): passed over
+   here, said once by name in from-code-places emptyRuleOf, whose own walk keeps each rule's parent and layer. Runs in the
+   page, handed in as source (textTypeSource, stateModesSource). Tested by test-from-code.mjs. */
+export function eachRule(sheets, take) {
+  const visit = (rules) => { for (const r of rules || []) { if (take(r) === true) continue; if (r.styleSheet) open(r.styleSheet); else visit(r.cssRules); } };
+  const open = (sh) => { let rules = null; try { rules = sh.cssRules; } catch { /* another origin's: said there */ } visit(rules); };
+  for (const sh of sheets) open(sh);
+}
+
 /* What the page reads of a text's type: its computed values, and what a text with no style says beside them (spacing,
    case, decoration). A line an ancestor draws is drawn on the text and not in its own computed value (decoration is
    not inherited): propagated to what is in the flow, a flex item too, never to what is out of it or inside an atomic
@@ -1077,8 +1087,8 @@ export function unsaidOf(s, up, { shaped = false, text = false, before = null, a
    names nothing outside itself: it is handed in as textTypeSource, CSS's own words written into it. */
 // (the properties that change how a text is drawn and that the contract has no field for, each with its initial value)
 const TEXT_UNSAID = Object.fromEntries(['font-feature-settings', 'font-variation-settings', 'font-optical-sizing', 'text-box-trim'].map((p) => [p, cssInitial(p)]));
-export const textTypeSource = () => `(n, s, W) => (${textTypeOf})(n, s, W, ${JSON.stringify(CSS_WIDE)}, ${JSON.stringify(TEXT_UNSAID)})`;
-export function textTypeOf(n, s, WEIGHT, wide = CSS_WIDE, noField = TEXT_UNSAID) {
+export const textTypeSource = () => `(n, s, W) => (${textTypeOf})(n, s, W, ${JSON.stringify(CSS_WIDE)}, ${JSON.stringify(TEXT_UNSAID)}, ${eachRule})`;
+export function textTypeOf(n, s, WEIGHT, wide = CSS_WIDE, noField = TEXT_UNSAID, each = eachRule) {
   const px = (v) => +(+parseFloat(v) || 0).toFixed(2);
   const lines = new Set(), drawers = [];
   for (let at = n, c = s; ;) {
@@ -1100,15 +1110,11 @@ export function textTypeOf(n, s, WEIGHT, wide = CSS_WIDE, noField = TEXT_UNSAID)
   let hang = s.hangingPunctuation;
   const unsaid = [];
   if (hang === undefined) {
-    const visit = (list) => { for (const r of list || []) {
+    each(n.ownerDocument.styleSheets, (r) => {
       const m = r.conditionText && /^\(\s*hanging-punctuation\s*:\s*([^)]+?)\s*\)$/.exec(r.conditionText);
-      if (m) { for (const x of r.cssRules || []) { let hit = false; try { hit = !!x.selectorText && n.matches(x.selectorText); } catch { unsaid.push(`\`${x.selectorText}\`: a selector the page cannot match, so its \`hanging-punctuation: ${m[1]}\` is not read`); } if (hit) hang = m[1]; } continue; }
-      if (r.media && r.media.mediaText && !matchMedia(r.media.mediaText).matches) continue;
-      if (r.styleSheet) open(r.styleSheet); else if (r.cssRules) visit(r.cssRules);
-    } };
-    // (an @import's sheet too; one of another origin gives its rules to no script: said once by name, from-code-places emptyRuleOf)
-    const open = (sh) => { let rules = null; try { rules = sh.cssRules; } catch { /* said there */ } visit(rules); };
-    for (const sh of n.ownerDocument.styleSheets) open(sh);
+      if (m) { for (const x of r.cssRules || []) { let hit = false; try { hit = !!x.selectorText && n.matches(x.selectorText); } catch { unsaid.push(`\`${x.selectorText}\`: a selector the page cannot match, so its \`hanging-punctuation: ${m[1]}\` is not read`); } if (hit) hang = m[1]; } return true; }
+      return !!(r.media && r.media.mediaText && !matchMedia(r.media.mediaText).matches);
+    });
   }
   if (hang && hang !== 'none' && !wide.includes(hang.toLowerCase())) (face || (face = {})).hangingPunctuation = true;
   // (the spacing between words drawn one block per paragraph, to-markup's data-paragraph: the row gap of the grid they

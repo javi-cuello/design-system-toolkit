@@ -402,7 +402,7 @@ const ok = (name, cond, detail) => { n++; if (!cond && detail !== undefined) con
     const both = await read('row', [end, { ...start }]), apart = await read('row', [end, { 'margin-inline-end': '-2px' }, {}]);
     ok('…both sides of one gap pulled are said, and children pulled apart give no gap', both.notes.some((w) => /pull back on both sides of one gap/.test(w)) && apart.gap === undefined, JSON.stringify([both, apart])); }
   // css-sizing-3 §5.2.1: a share of the parent is that share, in the string the contract holds one as (rules.mjs cssSize), never the fill the whole of it is; growth comes before it (css-flexbox-1 §7.2)
-  { const { shareStated } = await import('./from-code.mjs'), { readSizes } = await import('./from-code-page.mjs'), notes = [];
+  { const { readSizes } = await import('./from-code-page.mjs'), notes = [];
     const said = { half: { width: '50%' }, whole: { width: '100%' }, grown: { flex: '1', width: '30%' }, sum: { 'inline-size': 'calc(100% - 8px)' }, loose: { height: '50%' }, tall: { height: '50%' }, turned: { width: '40%' } }, raw = Object.keys(said).map((id, order) => ({ id, kind: 'container', parent: 'box', order, layout: undefined, box: [40, 20] }));
     const row = { display: 'flex', 'flex-direction': 'row' }, ups = { loose: { display: 'block' }, tall: { display: 'block', height: '80px' }, half: { display: 'block' }, sum: { display: 'block' } };
     const at = (sel, p) => { const id = /="(\w+)"/.exec(sel)[1]; return (/contract-up/.test(sel) ? ups[id] || row : said[id])[p] ?? null; };
@@ -412,12 +412,21 @@ const ok = (name, cond, detail) => { n++; if (!cond && detail !== undefined) con
     ok('a size stated as a share of the parent is read as that share, a height only where the parent\'s is definite; the whole is a fill, and a part that grows fills',
       got.half[0] === '50%' && got.whole[0] === 'fill' && got.grown[0] === 'fill' && got.tall[1] === '50%' && got.loose[1] !== '50%' && !notes.some((w) => /^(half|whole|grown|tall|loose):/.test(w)), JSON.stringify([got, notes]));
     ok('…and a share in a calc(), or on a part turned a quarter, is said, with the part and the declaration', got.sum[0] === 'fill' && got.turned[1] === 20 && notes.filter((w) => /^sum: width `calc\(100% - 8px\)`/.test(w)).length === 1 && notes.filter((w) => /^turned: width `40%`/.test(w)).length === 1, JSON.stringify([got, notes]));
-    ok('…a flex basis is asked before the share', !!shareStated && shareStated('width', { flex: '0 0 24px', width: '50%' }, row) === null && shareStated('width', { width: '50%' }, row) === '50%'); }
+    // (a root that is a share of its room keeps what it came to there, as one that fills it does: its canvas)
+    const roots = []; for (const width of ['100%', '50%', '40px']) { const e = { id: 'root', kind: 'container', order: 0, layout: undefined, box: [180, 20] };
+      await readSizes({ authoredWidth: async (_, sel, p) => (!/contract-up/.test(sel) && p === 'width' ? width : null), call: async () => null, L: {}, notes, A: { add() {} }, raw: [e], styles: new Map(), lengthOf: (v) => (v === '40px' ? 40 : null), mark: new Set(), turnedIds: new Set(), unsized: [], pulledBy: {}, insetBy: {}, shown: { root: ['block', 'block'] } }); roots.push([e.width, e.canvas ?? null]); }
+    ok('a root that is a share of its room says the share and the size it came to there, as one that fills it does', JSON.stringify(roots) === JSON.stringify([['fill', { width: 180 }], ['50%', { width: 180 }], [40, null]]), JSON.stringify(roots)); }
   // cssom-1 §6.4.4: an @import's rules are its own sheet's; one that sets how a text hangs or a mode's properties is a rule of the page
   { const rule = (selectorText) => ({ conditionText: '(hanging-punctuation: first)', cssRules: [{ selectorText }] }), hung = (sheet, matches = (q) => q === '.t') => { const [n, s, w] = typed({}); delete s.hangingPunctuation; return textTypeOf({ ...n, matches, ownerDocument: { styleSheets: [sheet] } }, s, w); };
     const shut = { get cssRules() { throw new Error('SecurityError'); } };
     ok('hanging punctuation set in an imported sheet is read, one the page may not read stopping none after it', JSON.stringify([hung({ cssRules: [{ styleSheet: { cssRules: [rule('.t')] } }] }), hung({ cssRules: [{ styleSheet: shut }, rule('.t')] })].map((t) => !!(t.face && t.face.hangingPunctuation))) === '[true,true]');
     const odd = hung({ cssRules: [rule('svg|t')] }, () => { throw new Error('SyntaxError'); });
+    // (what the page is handed names nothing outside itself: evaluated with no import in reach, both read an imported sheet)
+    { const { stateModesSource } = await import('./from-code.mjs'), { textTypeSource } = await import('./from-code-looks.mjs'), [n, s, w] = typed({}); delete s.hangingPunctuation;
+      const t = new Function(`return ${textTypeSource()}`)()({ ...n, matches: (q) => q === '.t', ownerDocument: { styleSheets: [{ cssRules: [{ styleSheet: { cssRules: [rule('.t')] } }] }] } }, s, w);
+      let asked = 0; const doc = { styleSheets: [{ cssRules: [{ styleSheet: { get cssRules() { asked++; return []; } } }] }] };
+      const at = stateModesSource && new Function('document', 'getComputedStyle', `return ${stateModesSource()}`)(doc, () => ({}))({ ink: [] });
+      ok('the page\'s own copies of both readers walk an imported sheet, by one helper handed in with each', !!(t.face && t.face.hangingPunctuation) && typeof at === 'function' && asked === 1); }
     ok('…and a rule for it whose selector the page cannot match is said by its selector', (odd.unsaid || []).length === 1 && /`svg\|t`.*hanging-punctuation: first/.test(odd.unsaid[0]), JSON.stringify(odd.unsaid)); }
   if (process.argv.includes('--capabilities')) { console.log(`${n}/${n} passed`); process.exit(0); }
 }
@@ -4642,7 +4651,7 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
   const { findChrome, launch, newPage, attach, navigate, waitFor, call, forceState } = await import('../shared/cdp.mjs');
   const { selfSiteFiles } = await import('./site.mjs'), { serveSite } = await import('./served.mjs');
   const { HOUSE } = await import('./to-code.mjs');
-  const { wordsAsDrawn, wordNodes, stateModes } = await import('./from-code.mjs');
+  const { wordsAsDrawn, wordNodes, stateModesSource } = await import('./from-code.mjs');
   const { createRequire } = await import('node:module');
   const sheet = createRequire(import.meta.url)('../tokens/sheet.cjs');
   const tokensCss = ':root {\n  --ink: rgb(255, 0, 0);\n}\n[data-ink="a"] {\n  --ink: rgb(0, 0, 255);\n}\n[data-ink="p"] {\n  --ink: rgb(0, 128, 0);\n}\n#stage { color: var(--ink) }\n';
@@ -4663,7 +4672,7 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
         const n = document.querySelector('#stage section > *'), label = n.querySelector('[data-part="label"]') || n.querySelector('[data-words]').parentElement;
         const words = new Function(`return ${wSrc}`)(), nodes = new Function(`return ${nSrc}`)(), at = new Function(`return ${mSrc}`)()({ ink: ['a', 'p'] });
         return { ink: getComputedStyle(n).getPropertyValue('--ink').trim(), words: words(label, getComputedStyle(label), nodes), hidden: [...n.querySelectorAll('[data-words][hidden]')].map((x) => x.getAttribute('data-words')), modes: at(n, { ink: n.getAttribute('data-ink') }, { ink: 'p' }) };
-      }, [wordsAsDrawn.toString(), wordNodes.toString(), stateModes.toString()]);
+      }, [wordsAsDrawn.toString(), wordNodes.toString(), stateModesSource()]);
       const rest = await read();
       await forceState(tab, [{ selector: '#stage section > *', pseudo: 'active' }]);
       const pressed = await read();

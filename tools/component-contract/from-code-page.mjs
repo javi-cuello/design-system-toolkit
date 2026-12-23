@@ -3,9 +3,9 @@ import { outlineDrawn } from '../shared/outline.mjs';
 import { weightName, insetStroke, sideStrokes } from '../parity/values.mjs';
 import { figmaNameProperty, figmaModesProperty, figmaWithProperty, quarter } from './to-code.mjs';
 import { siblingOrder, stackedFirst, childOrder, spillingParts, clipsOverflow, liftsAloneSource, placeFromCss, layoutFromCss, sizeFromCss, shrinkFromCss } from './rules.mjs';
-import { opensPlaced, nameInside, cssOrderOf, cellOf, keptPlace, scrollBoxOf, fixedIn, glyphsDrawn, ownLayer, wordsAsDrawn, standInAttrs, wordNodes, runsAsDrawn, borderSides, stackOf, turnOf, ownBoxOf, boxOpacity, laidOutOf, laidOutRect, placedBoxOf, layerShown, shownState, aroundGone, markFill, glyphless, alignedOf, wordsRect, MARK_FIELDS, paintedClear, glyphBox, fillsBox, listWrapper, repeatId, afterRing, childrenMeet, statedName, PLACE_CSS, farEdge, centredEdges, SIZING_CSS, roomTaken, rootSaysWidth, shareStated, varWidthOn } from './from-code-boxes.mjs';
+import { opensPlaced, nameInside, cssOrderOf, cellOf, keptPlace, scrollBoxOf, fixedIn, glyphsDrawn, ownLayer, wordsAsDrawn, standInAttrs, wordNodes, runsAsDrawn, borderSides, stackOf, turnOf, ownBoxOf, boxOpacity, laidOutOf, laidOutRect, placedBoxOf, layerShown, shownState, aroundGone, markFill, glyphless, alignedOf, wordsRect, MARK_FIELDS, paintedClear, glyphBox, fillsBox, listWrapper, repeatId, afterRing, childrenMeet, statedName, PLACE_CSS, farEdge, centredEdges, SIZING_CSS, roomTaken, rootSaysWidth, varWidthOn } from './from-code-boxes.mjs';
 import { once, cornerOf, elementOfLayer, cornersOf, textTypeSource, unsaidSource, ownWords, listSpacingSaid, entryInk, shadowOnlyRings, shadowDrops, lineCap, centreRing, outsideRing, flagsTakenBy, flagsInside, HTML_BOOLEAN, boxSelector, scrollSelector, flowSelector, scrollsAs } from './from-code-looks.mjs';
-import { stateModes } from './from-code-props.mjs';
+import { stateModesSource } from './from-code-props.mjs';
 import { paddingOf, shareOf, designHugsOn, unplacedLength, stretchedLength, boxPadding, turnedBack, insetPadding, endPull, INSET_PROPS } from './from-code-parts.mjs';
 import { spilledBoxes, placedSpills, drawsPast, flowOf, seeThrough } from './from-code-figma.mjs';
 import { namedAt, layerNamesOf, unturn, unplacedIn, outOfFlowIn, statedCentre, autoSized } from './from-code-places.mjs';
@@ -473,7 +473,7 @@ export function walkPage({
           ranked.forEach((e, i) => { if (!e.keepOrder) e.order = i; delete e.keepOrder; delete e.cssOrder; delete e.stack; delete e.rect; delete e.rects; });
         }
         return out;
-      }, [rootAt, others, L.instancePattern, L.container, namedAt(named, drawnHere(), glyphs, (id) => (figmaContract ? layerNamesOf(figmaContract, id) : [])), partClass, partModifiers, iconClass, cornerOf.toString(), Object.fromEntries([100, 200, 300, 400, 500, 600, 700, 800, 900, 950].map((w) => [w, weightName(w)])), insetStroke.toString(), marks, !L.root, shownSel, swapSel, sideStrokes.toString(), elementOfLayer.toString(), entryIds, modeKeys, unturn.toString(), opensPlaced.toString(), nameInside.toString(), designNames, `[${cssOrderOf.toString()}, ${cellOf.toString()}, ${keptPlace.toString()}, ${scrollBoxOf.toString()}, ${fixedIn.toString()}, ${scrollsAs.toString()}]`, `[${cornersOf.toString()}, ${unsaidSource()}, ${entryInk.toString()}, ${ownWords.toString()}]`, glyphsDrawn.toString(), ownLayer.toString(), textTypeSource(), `[${wordsAsDrawn.toString()}, ${wordNodes.toString()}, ${runsAsDrawn.toString()}, ${standInAttrs.toString()}]`, `[${paddingOf.toString()}, ${borderSides.toString()}]`, stackOf.toString(), `[${siblingOrder.toString()}, ${stackedFirst.toString()}, ${childOrder.toString()}, ${spilledBoxes.toString()}, ${spillingParts.toString()}, ${clipsOverflow.toString()}, ${placedSpills.toString()}, ${drawsPast.toString()}]`, liftsAloneSource(), turnOf.toString(), `[${shadowOnlyRings}, ${shadowDrops}]`, `[${ownBoxOf.toString()}, ${boxOpacity.toString()}, ${laidOutOf.toString()}, ${laidOutRect.toString()}, ${placedBoxOf.toString()}]`, flowOf.toString(), `[${layerShown.toString()}, ${shownState.toString()}, ${aroundGone.toString()}]`, markFill.toString(), zeroShown, seeThrough.toString(), glyphless.toString(), alignedOf.toString(), wordsRect.toString(), MARK_FIELDS, [paintedClear.toString(), outlineDrawn.toString(), glyphBox.toString(), fillsBox.toString(), listWrapper.toString(), repeatId.toString(), afterRing.toString(), listSpacingSaid.toString()], childrenMeet.toString(), `[${lineCap.toString()}, ${centreRing.toString()}, ${outsideRing.toString()}]`, Object.fromEntries(named.map(([q, id]) => [id, q])), stateModes.toString(), stateKeyed, ownRoots, [figmaNameProperty.toString(), statedName.toString(), figmaModesProperty.toString(), figmaWithProperty.toString()], [`[${flagsTakenBy}, ${flagsInside}]`, [...HTML_BOOLEAN]]]);
+      }, [rootAt, others, L.instancePattern, L.container, namedAt(named, drawnHere(), glyphs, (id) => (figmaContract ? layerNamesOf(figmaContract, id) : [])), partClass, partModifiers, iconClass, cornerOf.toString(), Object.fromEntries([100, 200, 300, 400, 500, 600, 700, 800, 900, 950].map((w) => [w, weightName(w)])), insetStroke.toString(), marks, !L.root, shownSel, swapSel, sideStrokes.toString(), elementOfLayer.toString(), entryIds, modeKeys, unturn.toString(), opensPlaced.toString(), nameInside.toString(), designNames, `[${cssOrderOf.toString()}, ${cellOf.toString()}, ${keptPlace.toString()}, ${scrollBoxOf.toString()}, ${fixedIn.toString()}, ${scrollsAs.toString()}]`, `[${cornersOf.toString()}, ${unsaidSource()}, ${entryInk.toString()}, ${ownWords.toString()}]`, glyphsDrawn.toString(), ownLayer.toString(), textTypeSource(), `[${wordsAsDrawn.toString()}, ${wordNodes.toString()}, ${runsAsDrawn.toString()}, ${standInAttrs.toString()}]`, `[${paddingOf.toString()}, ${borderSides.toString()}]`, stackOf.toString(), `[${siblingOrder.toString()}, ${stackedFirst.toString()}, ${childOrder.toString()}, ${spilledBoxes.toString()}, ${spillingParts.toString()}, ${clipsOverflow.toString()}, ${placedSpills.toString()}, ${drawsPast.toString()}]`, liftsAloneSource(), turnOf.toString(), `[${shadowOnlyRings}, ${shadowDrops}]`, `[${ownBoxOf.toString()}, ${boxOpacity.toString()}, ${laidOutOf.toString()}, ${laidOutRect.toString()}, ${placedBoxOf.toString()}]`, flowOf.toString(), `[${layerShown.toString()}, ${shownState.toString()}, ${aroundGone.toString()}]`, markFill.toString(), zeroShown, seeThrough.toString(), glyphless.toString(), alignedOf.toString(), wordsRect.toString(), MARK_FIELDS, [paintedClear.toString(), outlineDrawn.toString(), glyphBox.toString(), fillsBox.toString(), listWrapper.toString(), repeatId.toString(), afterRing.toString(), listSpacingSaid.toString()], childrenMeet.toString(), `[${lineCap.toString()}, ${centreRing.toString()}, ${outsideRing.toString()}]`, Object.fromEntries(named.map(([q, id]) => [id, q])), stateModesSource(), stateKeyed, ownRoots, [figmaNameProperty.toString(), statedName.toString(), figmaModesProperty.toString(), figmaWithProperty.toString()], [`[${flagsTakenBy}, ${flagsInside}]`, [...HTML_BOOLEAN]]]);
 }
 
 // (what a frame says of how it lays out what it holds: on its box for what scrolls, where it has one)
@@ -668,16 +668,15 @@ export async function readSizes({
           }
         }
         for (const [axis, i] of [['width', 0], ['height', 1]]) {
-          const { value: read, lossy } = sizeFromCss(axis, own, up, { root: e.parent == null });
-          // (a share of its parent, the string the contract holds one as; in a calc(), or on a part turned a quarter, whose
-          // share is of its parent's other side, said)
-          const part = lossy ? null : shareStated(axis, own, up, { root: e.parent == null }), v = part && /^[\d.]+%$/.test(part) ? part : read;
+          const { value: v, lossy } = sizeFromCss(axis, own, up, { root: e.parent == null });
+          const share = /%$/.test(v);
           if (lossy) once(notes, `${e.id}: ${axis} ${lossy}`);
-          else if (part && (turnedHere || v !== part)) once(notes, `${e.id}: ${axis} \`${part}\`: a share of its parent ${turnedHere ? 'on a part turned a quarter' : 'in a calc()'}, which is not read; read as ${turnedHere && v === part ? 'the px drawn' : v}`);
+          // (on a part turned a quarter it is a share of its parent's other side)
+          else if (share && turnedHere) once(notes, `${e.id}: ${axis} \`${v}\`: a share of its parent on a part turned a quarter, which is not read; read as the px drawn`);
           // (by its size along its parent's flow, the wrapper's where it is turned a quarter: before the two are swapped)
           if (shrink != null && (axis === 'height') === /column/.test(String(up['flex-direction'] || ''))) { const n = shrinkFromCss(shrink, v); if (n != null) e.flexShrink = n; }
           if (turnedHere) { const k = axis === 'width' ? 'height' : 'width', j = 1 - i; e[k] = v === 'hug' || v === 'fill' ? v : lengthOf(v) ?? (e.box ? e.box[j] : e[k]); continue; }
-          e[axis] = v === 'hug' || v === 'fill' || /^[\d.]+%$/.test(v) ? v : lengthOf(v) ?? (e.box ? e.box[i] : e[axis]);
+          e[axis] = v === 'hug' || v === 'fill' || share ? v : lengthOf(v) ?? (e.box ? e.box[i] : e[axis]);
           // a root sized by the room it is read in (the room's own width, which from-code set): what it renders at, never
           // the room's number, so a max-width, a margin or a min-width of its own still shows
           if (e.parent == null && room && axis === 'width' && v === `${room}px` && e.box) e.width = e.box[0];
@@ -685,8 +684,9 @@ export async function readSizes({
           // Figma can hold, so the size it renders at is its size (Figma draws an empty box at 100)
           // (a slot holding words is a text that hugs them, not an empty box)
           if (v === 'hug' && ['container', 'slot'].includes(e.kind) && !e.asText && !e.layout && !boxPadding(e) && e.box && !raw.some((x) => x.parent === e.id)) e[axis] = e.box[i];
-          // the outer box filling the room it is given: that room, a canvas fact, as derive records Figma's root fill
-          if (e.parent == null && v === 'fill' && e.box) e.canvas = { ...(e.canvas || {}), [axis]: e.box[i] };
+          // the outer box filling the room it is given, or a share of it: what it came to there, a canvas fact, as derive
+          // records Figma's root fill
+          if (e.parent == null && (v === 'fill' || share) && e.box) e.canvas = { ...(e.canvas || {}), [axis]: e.box[i] };
         }
         // (the room is the design's width: a root read at it holds the design's number)
         if (e.parent == null && room && !turnedHere) {

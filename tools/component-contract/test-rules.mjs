@@ -56,6 +56,18 @@ ok('a 100% height in a flex parent with no height of its own is auto, so hugs, a
     && [{ flex: '1', width: '200px' }, { flex: '1 1 0', width: '200px' }, { flex: '1 1 auto', width: '100%' }, { flex: '1 1 auto', width: 'auto' }, { flex: 'auto', width: '0' }].every((o) => is(of(o), ['fill', false])), JSON.stringify([of({ flex: '1 1 auto', width: '200px' }), of({ flex: '1', width: '200px' })]));
   ok('a basis beside growth is said, the part a fill; one of nothing is not', is(of({ flex: '1 1 200px' }), ['fill', 'flex-basis: 200px']) && is(of({ flex: '200px' }), ['fill', 'flex-basis: 200px']) && is(of({ 'flex-grow': '1', 'flex-basis': '30%' }), ['fill', 'flex-basis: 30%'])
     && ['1', '1 1 0', '1 1 0%', '1 1 0px', 'auto', '1 1 auto'].every((flex) => is(of({ flex }), ['fill', false])), JSON.stringify([of({ flex: '1 1 200px' }), of({ flex: '200px' })])); }
+// css-sizing-3 §5.2.1: a share of the parent is that share, the string a contract holds one as (cssSize), wherever it is what
+// sizes the part; the whole of it is a fill, one of a height its content gives is auto (css2 §10.5), and one in a calc() is said
+{ const of = (own, up = { display: 'block' }, axis = 'width', root = false) => { const r = sizeFromCss(axis, own, up, { root }); return [r.value, (/`([^`]+)`/.exec(r.lossy || '') || [])[1] ?? null].join(' | '); }, grid = { display: 'grid' }, tall = (up) => ({ ...up, height: '80px' });
+  const same = (name, got, want) => ok(name, JSON.stringify(got) === JSON.stringify(want), JSON.stringify(got));
+  // covers from-code: css-percent-size
+  same('a share of the parent is that share: in a flow, along a row and across it, in a grid, on a root; the whole of it a fill in each', ['50%', '100%'].flatMap((width) => [of({ width }), of({ width }, row), of({ width }, column), of({ width }, grid), of({ width }, {}, 'width', true)]),
+    [...Array(5).fill('50% | '), ...Array(5).fill('fill | ')]);
+  same('…a height only of a parent whose height is its own, else the content\'s', [{ display: 'block' }, row, column].flatMap((up) => [of({ height: '50%' }, tall(up), 'height'), of({ height: '50%' }, up, 'height')]), ['50% | ', 'hug | ', '50% | ', 'hug | ', '50% | ', 'hug | ']);
+  same('…growth and a basis come before it', [of({ flex: '1', width: '30%' }, row), of({ flex: '0 0 24px', width: '50%' }, row)], ['fill | ', '24px | ']);
+  const calc = 'calc(100% - 8px)';
+  same('a share in a calc() is said wherever it sizes the part, as a size or a basis, and is auto where the parent\'s height is its content\'s', [of({ width: calc }), of({ width: calc }, row), of({ width: calc }, grid), of({ flex: `0 0 ${calc}` }, row), of({ height: calc }, row, 'height'), of({ height: calc }, tall(row), 'height'), of({ flex: '1', width: calc }, row)],
+    [`fill | ${calc}`, `hug | ${calc}`, `fill | ${calc}`, `${calc} | flex-basis: ${calc}`, 'hug | ', `fill | ${calc}`, 'fill | ']); }
 // how far a part shrinks, wherever its size, as css.mjs writes it, does not already say it: a sheet that states no size and
 // leaves CSS's initial 1 hugs, and a hug is written `flex: none`, so the 1 is stated too (2026-12-23)
 { const R = await import('./rules.mjs'), of = (n, v) => (R.shrinkGiven ? R.shrinkFromCss(n, v) : 'none');
