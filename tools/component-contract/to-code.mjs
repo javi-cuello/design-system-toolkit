@@ -2477,7 +2477,7 @@ export function drawn(c, when, mains = NO_MAINS, t = HOUSE, known = {}) {
     // (a focus ring's box drawn there first keeps it, whichever comes first; a `content: none` there, no box, gives way)
     const held = out[`${id}::after`], none = held && held.decls.size === 1 && (held.decls.get('content') || {}).v === 'none';
     if (after && held && !none) (ringNotes[id] ||= []).push('border (an angular gradient stroke on a part whose ::after is the focus ring\'s)');
-    else if (after) out[`${id}::after`] = { decls: new Map(after.map(([p, v]) => [p, { v }])), unread: [], conic: true };
+    else if (after) out[`${id}::after`] = { decls: new Map(after.map(([p, v, note]) => [p, { v, note }])), unread: [], conic: true };
     // the one glyph of another library's icon drawn open (layers.mjs openForeign), saying only its colour beside the box it
     // scales in (glyphOnly): its colour is the icon's own, color on the icon's element, and the glyph paints currentColor,
     // so a project that renders that icon as its own drawing in currentColor (an svg) draws it in the design's colour, and

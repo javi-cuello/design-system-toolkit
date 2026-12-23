@@ -3417,6 +3417,13 @@ ok('a placed component stretched by its insets takes no size from its main', dec
   ok('an angular gradient stroke outside is a conic ring on the ::after, square and scaled back', a.background === 'conic-gradient(from 180deg at 50% 50%, #d1ad14 0deg, #82b536 12%, #ffa900 93%, #d1ad14 360deg) border-box, conic-gradient(from 180deg at 50% 50%, #d1ad14 0deg, #82b536 12%, #ffa900 93%, #d1ad14 360deg) border-box'
     && a.transform === 'scaleY(0.5)' && a.padding === '4px 2px' && a['border-radius'] === '10px / 20px' && a.height === '208px' && a.top === '-54px' && a['mask-composite'] === 'exclude' && !d.unread.length && !Object.fromEntries(d.decls).outline
     && !bad.after && bad.unread.some((u) => /stretches/.test(u)), JSON.stringify([d, bad])); }
+// 2026-12-23: every length and colour that ring writes says what made it, as any other the sheet works out
+{ const paint = { type: 'GRADIENT_ANGULAR', transform: [[0, 1, 0], [-1, 0, 1]], stops: [{ position: 0.12, color: '#82b536' }, { position: 0.93, color: '#ffa900' }] };
+  const css = (p) => toCss({ component: 'Lit', props: {}, anatomy: { root: { kind: 'container', width: 300, height: 200 }, glow: { kind: 'graphic', parent: 'root', order: 0, width: 200, height: 100, radius: 8, absolute: { x: 40, y: 50 }, border: { color: p, align: 'outside', width: 2 } } }, variants: [] }, 'lit');
+  const ring = (p) => (/::after \{([^}]*)\}/.exec(css(p)) || [])[1] || '', bare = ring(paint).split('\n').filter((l) => /\dpx|#[0-9a-f]{3}/.test(l) && !/\/\*/.test(l));
+  const whole = { ...paint, stops: [{ position: 0, color: '#82b536' }, { position: 1, color: '#ffa900' }] };
+  ok('an angular stroke\'s ring says why each of its lengths and colours is one, the seam\'s blend only where it adds one', /left: -2px; \/\* out by the stroke's width/.test(ring(paint)) && !bare.length
+    && /background: [^;]*; \/\*[^*]*blend/.test(ring(paint)) && /background: [^;]*; \/\* no token in the design \*\//.test(ring(whole)), css(paint)); }
 // review of e0245c162 (2026-12-20): a box that clips cuts its own ::after away, so its ring outside stays said; the
 // reader drops each seam stop the writer added on its own, written in degrees (a first stop at 0 and a last short of 1:
 // one at 360deg alone)

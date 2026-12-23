@@ -41,6 +41,10 @@ const HELD_IN = { zIndex: 'which child paints over which is order and layout.fir
 export const NOTE = 'no token in the design';
 // what a length this sheet works out from the design's own says instead: where it comes from
 export const MADE = { forced: 'the ring where forced colours drop the shadow', inward: 'inward by the stroke\'s width', halfway: 'inward by half the stroke\'s width', overBorder: 'its offset less its parent\'s border', overStroke: 'out over the border', ringEdge: 'out to the ring\'s own edge', ringCorner: 'the ring\'s corner less its clearance', centred: 'where its centre stands from its parent\'s middle', clipped: 'its padding past its size, given back', round: 'all but square, so the join draws round' };
+// what each value of an angular stroke's ring is worked out from (rules-paint.mjs angularRingCss): its colours are the design's,
+// but for the stops added where the paint's ends leave a seam, written in degrees
+const RING_MADE = { left: 'out by the stroke\'s width', top: 'its taller box, centred on the part', width: 'the part\'s width and the stroke each side', height: 'the part\'s height and the stroke, as tall as its unit square needs', padding: 'the stroke\'s width, as it is before the scale', 'border-radius': 'the part\'s corner and the stroke, as it is before the scale', mask: 'opaque, to cut the ring out' };
+const ringMade = (p, v) => (p === 'background' ? NOTE + (/ (0|360)deg[,)]/.test(v) ? ', and the blend of its end stops at the seam' : '') : /\dpx|#/.test(v) ? RING_MADE[p] : undefined);
 // a text's own values say why they are values and no more: a variable may be bound to one, which the snapshot does not record
 const TEXT_NOTE = 'no text style in the design';
 // what a text with no style says by leaving it out, each inherited in CSS, so written or it takes its host's
@@ -475,7 +479,7 @@ export function declarations(e, { vector = false, root = false, holds = false, r
   // else said; a list of paints any other stroke channel would take for one colour, said too
   const angular = vector || !b || b === CLEARED ? null : angularRingCss(e);
   const listed = !vector && b && b !== CLEARED && Array.isArray(b.color);
-  if (angular && angular.after && pseudo) after.push(...angular.after);
+  if (angular && angular.after && pseudo) after.push(...angular.after.map(([p, v]) => [p, v, ringMade(p, v)]));
   else if (angular) unpainted(angular.unread || ['border (an angular gradient stroke on a part whose ::after is not its own)'], 'border');
   else if (listed) unread.push('border (a list of stroke paints, which no one CSS stroke channel draws)');
   const ch = vector || angular || listed ? null : strokeChannel(e);
