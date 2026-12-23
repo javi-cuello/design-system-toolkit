@@ -2085,6 +2085,17 @@ ok("a mirror and a turn are carried apart", both.flip === "x" && both.rotation =
   const far = (field) => ({ [field]: { type: "VARIABLE_ALIAS", id: "vr" } }), blur = { type: "LAYER_BLUR", visible: true, radius: 2, boundVariables: far("radius") };
   const says = [(await vm.runInContext("textStyleBindings", near)({ ...style, boundVariables: far("fontSize") })).fontSize, (await vm.runInContext("effectLayer", near)(blur)).bound.blur, (await vm.runInContext("effectLayer", near)(blur, { id: "n" })).bound.blur, (await vm.runInContext("textStyleBindings", near)(style)).fontSize].map((b) => b.collection);
   ok("a text style's, an effect style's and a layer's effect binding each name another library's collection of a local one's name apart", says.join() === "Theme (remote),Theme (remote),Theme (remote),Theme", says.join());
+  // 0.149.0: a paint style says its own binding too, and a text style keeps the id of one Figma does not answer
+  const to = (id) => ({ type: "VARIABLE_ALIAS", id }), ink = (id) => ({ type: "SOLID", color: { r: 0, g: 0, b: 0 }, opacity: 1, ...(id && { boundVariables: { color: to(id) } }) });
+  const stop = (position, id) => ({ position, color: { r: 0, g: 0, b: 0, a: 1 }, ...(id && { boundVariables: { color: to(id) } }) });
+  const painted = [{ name: "Far", paints: [{ ...ink("v1"), visible: false }, ink("vr")] }, { name: "Fade", paints: [{ type: "GRADIENT_LINEAR", opacity: 1, gradientTransform: [[1, 0, 0], [0, 1, 0]], gradientStops: [stop(0), stop(1, "v1")] }] }, { name: "Lost", paints: [ink("v-gone")] }, { name: "Plain", paints: [ink()] }];
+  const pc = vm.createContext({ figma: { ...ff, getLocalPaintStylesAsync: async () => painted, variables: { ...ff.variables, getVariableCollectionByIdAsync: async (id) => ({ T1: theme, T9: twin })[id] || null } }, console, setTimeout, clearTimeout });
+  const ps = (await vm.runInContext(src + "\n;collectTokens()", pc)).paintStyles;
+  ok("a paint style says each bound solid's and stop's variable, its collection as its entry is named, by where it is among the stored paints; one unanswered by its id, one of none nothing", JSON.stringify(ps.map((x) => x.bound)) === JSON.stringify([
+    { "paints.0.color": { collection: "Theme (remote)", name: "Ink", id: "vr", key: "kvr", collectionId: "T9" } }, { "paints.0.stops.1.color": { collection: "Theme", name: "Ink", id: "v1", key: "kv1", collectionId: "T1" } }, { "paints.0.color": { collection: null, name: "v-gone" } }, {}]), JSON.stringify(ps));
+  ok("…and its paints read as they did", JSON.stringify(ps.map((x) => x.paints[0].color || x.paints[0].stops.map((y) => y.color).join())) === JSON.stringify(["Ink", "#000000,Ink", "v-gone", "#000000"]), JSON.stringify(ps));
+  const lost = await vm.runInContext("textStyleBindings", near)({ ...style, boundVariables: { fontSize: to("v-gone") } });
+  ok("a text style's variable Figma does not answer is named by its id, as an effect's is, never read as bound to nothing", JSON.stringify(lost) === JSON.stringify({ fontSize: { collection: null, name: "v-gone" } }), JSON.stringify(lost));
 }
 // 0.139.0: another library's components the library places are walked after its own pages, marked remote, with their key,
 // those met inside them too, each key once; a call given no `remote` walks none and leaves what it met; a reading of a

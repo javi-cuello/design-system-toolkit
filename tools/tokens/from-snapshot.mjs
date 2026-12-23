@@ -292,8 +292,14 @@ export function toDtcgSnapshot(t) {
     const hc = copyOf(home, byCollection.get(home), x.name);
     return { collection: built(hc ?? home), name: hc !== null ? holder.get(css(x.name)).split('\u0000')[1] : sibling.get(`${home}\u0000${x.name}`) ?? x.name };
   };
-  // (a paint style's colour is stored by its variable's name alone)
-  const paintNamed = (name) => { const n = held(name), h = n && homes.get(n); return h ? { collection: built(h[0]), name: n } : null; };
+  // (a paint style's colour is the variable the style's own `bound` says there; before 0.149.0 it was stored by its name
+  // alone, which is one variable's only where one collection holds it)
+  const paintAt = (s, at, name) => {
+    if (s.bound) return own(s.bound[at]);
+    const n = held(name), h = homes.get(n) || [];
+    if (h.length > 1) unstated.gaps.push({ at: `${s.name} ${at}`, kind: 'binding', why: `bound to ${name}, which ${h.join(' and ')} both hold, and an older snapshot does not tell apart: retake it` });
+    return h.length === 1 ? { collection: built(h[0]), name: n } : null;
+  };
   // a string a text style binds as its font family is one too, whatever its scope (a `Mono/Body/Font family`
   // scoped to everything): Figma took it as the family there
   for (const st of t.textStyles || []) {
@@ -331,9 +337,10 @@ export function toDtcgSnapshot(t) {
   // did not follow it, and exported them as literals without a word.
   const old = (t.textStyles || []).filter((s) => !s.bound).map((s) => s.name);
   if (old.length) throw new Error(`the snapshot predates plugin 0.24.0 (${old.length} text styles without their bindings, e.g. ${old[0]}): take a new snapshot`);
-  // (said where a collection here holds the name, so the value is not taken for one no variable stands behind)
+  // (said where a collection here holds the name, or Figma did not answer the variable and its id alone is kept, so the value is not taken for one no variable stands behind)
   const bindings = [...(t.textStyles || []).flatMap((s) => Object.entries(s.bound).map(([f, b]) => [`${s.name} ${f}`, b])), ...(t.effects || []).flatMap((e) => (e.layers || []).flatMap((l) => Object.entries(l.bound || {}).map(([f, b]) => [`${e.name} ${f}`, b])))];
-  for (const [at, b] of bindings) if (b && !own(b) && homes.has(held(b.name))) unstated.gaps.push({ at, kind: 'binding', why: `bound to ${partHome(t, b).why}: written as its value` });
+  for (const [at, b] of bindings) if (b && !own(b) && (!b.collection || homes.has(held(b.name)))) unstated.gaps.push({ at, kind: 'binding', why: `bound to ${partHome(t, b).why}: written as its value` });
+  for (const s of t.paintStyles || []) for (const [at, b] of Object.entries(s.bound || {})) if (!own(b)) unstated.gaps.push({ at: `${s.name} ${at}`, kind: 'binding', why: `bound to ${partHome(t, b).why}: not written` });
   // A number is a weight, never a length (400, not 25rem), where Figma scopes it to one, its name says "font weight"
   // (a weight scoped to text or to everything; "weight" alone is also a stroke's) or a text style binds it as one, and
   // only where every value is a weight, no scope is a length's and no style binds it as a length. It is passed along
@@ -431,14 +438,14 @@ export function toDtcgSnapshot(t) {
   }));
 
   // A stop or solid names a variable when it holds a path, a colour otherwise.
-  const paintColour = (c) => (isColour(c) ? { color: figmaRgba(c) } : { color: null, bound: { color: paintNamed(c) } });
+  const paintColour = (s, at, c) => (isColour(c) ? { color: figmaRgba(c) } : { color: null, bound: { color: paintAt(s, at, c) } });
   const paintStyles = (t.paintStyles || []).map((s) => ({
     name: s.name,
     description: s.description || '',
-    paints: (s.paints || []).map((p) => (p.type === 'SOLID'
-      ? { type: 'SOLID', visible: true, ...paintColour(p.color) }
+    paints: (s.paints || []).map((p, i) => (p.type === 'SOLID'
+      ? { type: 'SOLID', visible: true, ...paintColour(s, `paints.${i}.color`, p.color) }
       : p.type === 'GRADIENT_LINEAR'
-        ? { type: 'GRADIENT_LINEAR', visible: true, angle: p.angle, stops: p.stops.map((st) => ({ position: st.position, ...paintColour(st.color) })) }
+        ? { type: 'GRADIENT_LINEAR', visible: true, angle: p.angle, stops: p.stops.map((st, n) => ({ position: st.position, ...paintColour(s, `paints.${i}.stops.${n}.color`, st.color) })) }
         : { type: p.type, visible: true })),
   }));
 

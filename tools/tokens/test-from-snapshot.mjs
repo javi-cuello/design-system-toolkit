@@ -729,6 +729,26 @@ test('a style\'s binding is its own variable\'s, by its key, else its stated col
   assert.deepEqual(made(b('Gone', 'kg'), { A: c({ Other: 1 }) }), [null, null, []], 'a variable no collection here holds stays its value');
 });
 
+test('a paint style\'s colour is its own variable\'s, as a text style\'s binding is; one of several homes with none stated is a named gap, never the first', () => {
+  const c = (hex, k, more) => ({ modes: ['V'], values: { V: { Ink: hex } }, types: { Ink: 'COLOR' }, keys: { Ink: k }, ...more }), two = { Base: c('#ff0000', 'kn'), 'Base (remote)': c('#00ff00', 'kf', { remote: true }) };
+  const solid = { type: 'SOLID', color: 'Ink' }, fade = { type: 'GRADIENT_LINEAR', angle: 90, stops: [{ position: 0, color: '#ffffff' }, { position: 1, color: 'Ink' }] };
+  const made = (paint, bound, cols = two) => { const r = toDtcgSnapshot({ _meta: { plugin: '0.149.0' }, collections: cols, paintStyles: [{ name: 'Brand', paints: [paint], ...(bound && { bound }) }] }), p = r.paintStyles[0].paints[0], b = (p.stops ? p.stops[1] : p).bound.color; return [b && b.collection, r.unstated.gaps.filter((g) => g.kind === 'binding').map((g) => `${g.at}: ${g.why}`).join()]; };
+  const to = (collection, key) => ({ collection, name: 'Ink', key });
+  assert.deepEqual(made(solid, { 'paints.0.color': to('Base (remote)', 'kf') }), ['Base (remote)', '']);
+  assert.deepEqual(made(fade, { 'paints.0.stops.1.color': to('Base (remote)', 'kf') }), ['Base (remote)', '']);
+  assert.deepEqual(made(solid, { 'paints.0.color': to('Base', 'kn') }), ['Base', '']);
+  const [none, why] = made(solid);
+  assert.equal(none, null); assert.match(why, /^Brand paints\.0\.color: .*Base and Base \(remote\) both hold.*retake/);
+  assert.deepEqual(made(solid, null, { Base: two.Base }), ['Base', ''], 'an older snapshot with one home is read as it was');
+});
+
+test('a binding Figma did not answer, kept by its id, is a named gap for a text style, an effect and a paint', () => {
+  const lost = { collection: null, name: 'VariableID:9:9' };
+  const r = toDtcgSnapshot({ _meta: { plugin: '0.149.0' }, collections: { A: { modes: ['V'], values: { V: { Other: 1 } } } }, textStyles: [{ name: 'Body', family: 'Inter', weight: 'Regular', size: 20, lineHeight: 1.5, bound: { fontSize: lost } }],
+    effects: [{ name: 'Lift', layers: [{ type: 'DROP_SHADOW', x: 0, y: 1, blur: 20, spread: 0, color: '#000000', bound: { blur: lost } }] }], paintStyles: [{ name: 'Ink', paints: [{ type: 'SOLID', color: lost.name }], bound: { 'paints.0.color': lost } }] });
+  assert.deepEqual(r.unstated.gaps.filter((g) => g.kind === 'binding').map((g) => [g.at, /VariableID:9:9, whose collection is not stated/.test(g.why)]), [['Body fontSize', true], ['Lift blur', true], ['Ink paints.0.color', true]]);
+});
+
 test('words Figma types as a string are no colour, whatever they read as', () => {
   const t = { collections: { A: { modes: ['V'], values: { V: { Word: '#ffffff', Ink: '#ffffff' } }, types: { Word: 'STRING', Ink: 'COLOR' } } } };
   assert.deepEqual(toDtcgSnapshot(t).collections[0].variables.map((v) => [v.type, typeof v.values.V]), [['STRING', 'string'], ['COLOR', 'object']]);

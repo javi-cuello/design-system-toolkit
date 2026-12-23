@@ -1,4 +1,4 @@
-// Design system snapshot — v0.148.2 · plugin-standard v1.1.0
+// Design system snapshot — v0.149.0 · plugin-standard v1.1.0
 // @ts-check
 // Reads everything a codebase takes from a design file and posts it to a
 // local server (the toolkit's snapshot ROUTER, which hands it to whichever
@@ -490,14 +490,36 @@ async function textStyleBindings(s) {
   const bv = /** @type {Record<string, any>} */ (s.boundVariables || {});
   /** @type {Record<string, {collection: string | null, name: string}>} */ const out = {};
   // a bound key ships as an alias object OR a one-element array of them
-  const one = (/** @type {any} */ x) => (Array.isArray(x) ? x[0] : x), mine = await localNamesOf();
+  const one = (/** @type {any} */ x) => (Array.isArray(x) ? x[0] : x);
   for (const [field, keys] of STYLE_FIELDS) {
     const alias = keys.map((k) => one(bv[k])).find((a) => a && a.id);
-    const v = alias ? await variable(alias.id) : null;
-    if (!v) continue;
-    const c = await figma.variables.getVariableCollectionByIdAsync(v.variableCollectionId);
-    // (its id, key and collection's id beside its name, 0.135.0: a name alone is looked up by name)
-    out[field] = { collection: c ? entryName(c, mine) : null, name: v.name, ...varIds(v) };
+    if (alias) out[field] = await styleBinding(alias.id);
+  }
+  return out;
+}
+
+/**
+ * The variable a style binds a field to: its collection as that collection's entry is named, and its id, key and
+ * collection's id beside its name (0.135.0: a name alone is looked up by name). One Figma does not answer is named by its
+ * id, as a paint's is: dropped, the field read as bound to nothing (0.147.1 for an effect, 0.149.0 for a text style).
+ * @param {string} id @returns {Promise<{collection: string | null, name: string}>}
+ */
+async function styleBinding(id) {
+  const v = await variable(id);
+  if (!v) return { collection: null, name: id };
+  const c = await collectionOf(v.variableCollectionId);
+  return { collection: c ? entryName(c, await localNamesOf()) : null, name: v.name, ...varIds(v) };
+}
+/**
+ * The variables a paint style's stored paints are bound to, by where each is among them: `paints.0.color`,
+ * `paints.0.stops.1.color`. Beside the paints, which keep the name alone: a drawing compares those with a layer's own.
+ * @param {any[]} paints the style's, in stored order
+ */
+async function paintStyleBindings(paints) {
+  /** @type {Record<string, {collection: string | null, name: string}>} */ const out = {};
+  for (const [i, p] of paints.entries()) for (const [at, x] of [[`paints.${i}.color`, p], ...(GRADIENTS.has(p.type) ? p.gradientStops.map((/** @type {any} */ st, /** @type {number} */ n) => [`paints.${i}.stops.${n}.color`, st]) : [])]) {
+    const alias = x.boundVariables && x.boundVariables.color;
+    if (alias) out[at] = await styleBinding(alias.id);
   }
   return out;
 }
@@ -723,10 +745,12 @@ const rootOf = (n) => {
   for (let x = n; x; x = x.parent) { if (x.type === 'COMPONENT') return x; if (x.type === 'INSTANCE') top = x; }
   return top;
 };
-/* Every layer's path. Owned by tools/snapshot/spec.cjs and written here from it, never edited here: the sandbox imports
-   nothing, and tests/test-walk.mjs fails on a letter that differs. */
+/** Every layer's path. Owned by tools/snapshot/spec.cjs and written here from it, never edited here: the sandbox imports
+ * nothing, and tests/test-walk.mjs fails on a letter that differs.
+ * @param {any} tree @param {(node: any, path: string, ancestors: any[]) => any} visit */
 function layerPaths(tree, visit) {
   const seen = new Set();
+  /** @type {(node: any, prefix: string, ancestors: any[]) => void} */
   const down = (node, prefix, ancestors) => {
     let path = prefix ? `${prefix} > ${node.name}` : node.name;
     if (seen.has(path)) {
@@ -856,19 +880,14 @@ async function effectLayer(x, node) {
   for (const [field, key] of blur ? [['blur', 'radius']] : [['color', 'color'], ['x', 'offsetX'], ['y', 'offsetY'], ['blur', 'radius'], ['spread', 'spread']]) {
     const at = bv[key];
     if (!at) continue;
-    const v = await variable(at.id);
-    // (one Figma does not answer is named by its id, as a paint's is: dropped, the field read as bound to nothing, 0.147.1)
-    if (!v) { bound[field] = { collection: null, name: at.id }; continue; }
-    const c = await collectionOf(v.variableCollectionId);
-    // (a style's binding says its variable's id, key and collection's id beside its name, as a text style's does: a
-    // style is read once, in the tokens; a layer's is in its set's or screen's table of variables, named, 0.135.0)
-    // (and the collection as its entry is named, 0.148.2: by its own name another library's read as the local one of it)
-    const collection = c ? entryName(c, await localNamesOf()) : null;
-    bound[field] = node ? { collection, name: noted(v) } : { collection, name: v.name, ...varIds(v) };
+    // (a style is read once, in the tokens, its binding whole; a layer's is in its set's or screen's table of variables,
+    // named, 0.135.0)
+    const v = await variable(at.id), b = await styleBinding(at.id);
+    bound[field] = node && v ? { collection: b.collection, name: noted(v) } : b;
     // a bound spread draws its variable's value, and re-binding the colour zeroes the stored one (tested 2026-12; the
     // other fields untested): a stored 0 is read from the variable, for the layer's own mode where a layer owns it
-    if (field === 'spread' && !x.spread) {
-      const n = node ? (() => { try { return v.resolveForConsumer(node).value; } catch { return undefined; } })() : await defaultValue(v, c);
+    if (field === 'spread' && v && !x.spread) {
+      const n = node ? (() => { try { return v.resolveForConsumer(node).value; } catch { return undefined; } })() : await defaultValue(v, await collectionOf(v.variableCollectionId));
       if (typeof n === 'number') spread = n;
     }
   }
@@ -1422,15 +1441,14 @@ async function collectTokens() {
   // it needs when that is not enough.
   const paintStyles = [];
   for (const ps of await figma.getLocalPaintStylesAsync()) {
-    const paints = [];
-    for (const p of ps.paints) {
-      if (p.visible === false) continue;
+    const paints = [], shown = ps.paints.filter((p) => p.visible !== false);
+    for (const p of shown) {
       const [said] = await paintNames([p], true);
       // (a style is in no component, so a pattern of a layer has no path: said unread)
       if (p.type === 'PATTERN' && p.sourceNodeId && !said.source) unrecordedSeen.push(`${ps.name}.paints.sourceNodeId`);
       paints.push(typeof said === 'object' ? said : p.type === 'SOLID' ? { type: 'SOLID', color: said } : { type: p.type });
     }
-    paintStyles.push({ name: ps.name, paints });
+    paintStyles.push({ name: ps.name, paints, bound: await paintStyleBindings(shown) });
   }
 
   const effects = [];
@@ -1502,7 +1520,7 @@ let treeName = '';
    as nothing, because the field was recorded nowhere in the older snapshot
    (review of 2 October 2026, round 4). Kept equal to package.json by
    tests/test-walk.mjs. */
-const VERSION = '0.148.2';
+const VERSION = '0.149.0';
 
 /**
  * An instance sized as its component `v` is drawn: resized only where it is

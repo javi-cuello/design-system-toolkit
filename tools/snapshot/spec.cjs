@@ -138,6 +138,7 @@ const slug = (s) => require('../shared/slug.mjs').slug(s);
  */
 function layerPaths(tree, visit) {
   const seen = new Set();
+  /** @type {(node: any, prefix: string, ancestors: any[]) => void} */
   const down = (node, prefix, ancestors) => {
     let path = prefix ? `${prefix} > ${node.name}` : node.name;
     if (seen.has(path)) {

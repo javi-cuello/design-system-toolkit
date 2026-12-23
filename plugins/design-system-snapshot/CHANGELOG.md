@@ -1,6 +1,12 @@
 # Changelog — Design system snapshot
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.149.0] - 2026-12-23
+### Added
+- A colour style's `bound`: each bound solid's and gradient stop's variable, its collection, id and key, by where it is among the stored paints (`paints.0.color`, `paints.0.stops.1.color`), as text and effect styles have; the paints keep the name alone. Two collections holding one name could not be told apart. Retake needed for it to show.
+### Fixed
+- A text style's variable Figma does not answer is named by its id with no collection, as an effect's is; it was dropped, and the field read as bound to nothing.
+
 ## [0.148.2] - 2026-12-23
 ### Fixed
 - A text style's, an effect style's and a layer's effect binding names its variable's collection as that collection's entry is named, `<name> (remote)` for another library's under a local one's name, as a composed colour's part does since 0.148.1. Retake needed for it to show.

@@ -36,7 +36,6 @@
         "readScreen",
         "readScreens",
         "screenIds",
-        "layerPaths",
         "repeatOf",
         "checkSpecs",
         "readSpec",
@@ -45,6 +44,18 @@
       "evidence": "three conventions for naming a repeated layer, one of them disagreeing with itself; two spec round-trips, each checking half",
       "owners": [
         "tools/snapshot/"
+      ]
+    },
+    {
+      "job": "a layer's path in a walked tree",
+      "module": "tools/snapshot/spec.cjs",
+      "names": [
+        "layerPaths"
+      ],
+      "evidence": "three conventions for naming a repeated layer, one of them disagreeing with itself; the snapshot plugin names a pattern's source by the same path as it walks, in Figma's sandbox, which imports nothing, so it keeps a copy that its tests/test-walk.mjs holds character for character",
+      "owners": [
+        "tools/snapshot/",
+        "plugins/design-system-snapshot/code.js"
       ]
     },
     {
