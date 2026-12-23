@@ -35,6 +35,7 @@ const said = count(); ok('in two files it is one bad body, both places named', s
 put('c.js', 'export const sum = (x, y) => x.b + y * 2;\n');
 const items = JSON.parse(count('--items').stdout); ok('a third file makes it worse, not another', tally(items).n === 1 && Math.max(...items.map((i) => i.bad)) === 2, items);
 ok('an item\'s text is its file\'s', items.every((i) => fs.readFileSync(path.join(dir, i.file), 'utf8').includes(i.text)), items);
+const first = count('--items').stdout, second = count('--items').stdout; ok('counted twice, it finds the same', first.length > 2 && first === second, [first, second]);
 fs.rmSync(dir, { recursive: true });
 console.log(failed ? `${failed} of ${n} failed` : `${n}/${n} passed`);
 process.exitCode = failed ? 1 : 0;

@@ -47,6 +47,7 @@ ok('none of outside facts: 0 of 1', count().stdout.trim() === '0 of 1', count())
 fs.appendFileSync(path.join(dir, 'a.mjs'), `${forms.pairs}\n${forms.pairs.replace(' a', ' b')}\n`);
 const items = JSON.parse(count('--items').stdout), src = fs.readFileSync(path.join(dir, 'a.mjs'), 'utf8');
 ok('one typed twice is one item with two faults, and its text is the file\'s', tally(items).n === 1 && items.some((i) => i.bad === 2) && items.every((i) => src.includes(i.text)), items);
+const first = count('--items').stdout, second = count('--items').stdout; ok('counted twice, it finds the same', first.length > 2 && first === second, [first, second]);
 fs.rmSync(dir, { recursive: true });
 console.log(failed ? `${failed} of ${n} failed` : `${n}/${n} passed`);
 process.exitCode = failed ? 1 : 0;
