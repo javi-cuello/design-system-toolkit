@@ -52,15 +52,15 @@ const TEST = /(^|\/)test-[^/]*\.(mjs|cjs|js)$/, CODE = /\.(mjs|cjs|js)$/;
 /* Why the check a data file names does not hold it, '' where it does. `read`: a tracked file's text. Whether the case
    compares the file with what is made again is the review's to judge; that it is always run is read here (always). */
 // counts less (2026-12-23, C3): a data file that names the test case which makes it again and compares it is held to its generator, where the older count called every file with an outside source unproven
-/* Where the calls holding a case named so begin (`said`: the code with no comment). */
-const casesOf = (said, name) => { let at = 0; return said.split('\n').flatMap((l) => { const from = at; at += l.length + 1; return inCall(l, name) ? [from + [...l.slice(0, l.indexOf(name)).matchAll(/(?<![\w.$])(?:ok|test|it)\(/g)].at(-1).index] : []; }); };
+/* Where the calls of the cases whose name begins so begin (`said`: the code with no comment). */
+const casesOf = (said, name) => { let at = 0; return said.split('\n').flatMap((l) => { const from = at; at += l.length + 1; return inCall(l, name) && /['"`]$/.test(l.slice(0, l.indexOf(name))) ? [from + [...l.slice(0, l.indexOf(name)).matchAll(/(?<![\w.$])(?:ok|test|it)\(/g)].at(-1).index] : []; }); };
 /* Whether what stands at `at` is run whenever the file is: a statement of its own, in no block but a bare one, with no
-   process.exit( before it. `bare` is the code with its strings blank; each closed block is read as a finished statement.
+   exit before it, however it is reached. `bare` is the code with its strings blank; each closed block is read as a finished statement.
    A mechanical reading, no parser: whatever else stands before it (an if, an &&, a function, a try, a line with no
    semicolon) is not known to run it, so does not hold. */
 const always = (bare, at) => {
   let before = bare.slice(0, at), was;
-  if (/\bprocess\.exit\(/.test(before)) return false;
+  if (/\bexit\b/.test(before)) return false;
   do { was = before; before = was.replace(/\{[^{}]*\}/g, ';'); } while (before !== was);
   return before.split('{').every((s) => /(?:^|;)\s*$/.test(s));
 };
@@ -72,7 +72,8 @@ const heldWhy = (file, said, all, read) => {
   if (!text.includes(base)) return `heldBy: ${test} never names ${base}`;
   const bare = code(text, { blank: true }), cases = casesOf(code(text), name).filter((i) => /\w/.test(bare[i]));
   if (!cases.length) return `heldBy: ${test} holds no case "${name}"`;
-  return !cases.some((i) => always(bare, i)) ? `heldBy: the case in ${test} can be skipped, with nothing compared` : '';
+  if (cases.length > 1) return `heldBy: "${name}" begins ${cases.length} cases of ${test}, so names none`;
+  return !always(bare, cases[0]) ? `heldBy: the case in ${test} can be skipped, with nothing compared` : '';
 };
 export function itemsOf(root) {
   const files = execFileSync('git', ['ls-files', '-z'], { cwd: root, encoding: 'utf8' }).split('\0').filter((f) => f && fs.statSync(path.join(root, f), { throwIfNoEntry: false })?.isFile()), all = new Set(files);
