@@ -161,12 +161,12 @@ export const NOT_CHECKABLE = [
   { reason: 'named otherwise', field: 'overridden style ids (fillStyleId, strokeStyleId…)', why: 'REST names them inherit…StyleId and leaves some out where the plugin API lists them; the other overridden fields are held' },
   { reason: 'not in the response', field: 'smoothing of an instance, radius of an ellipse', why: 'REST leaves them out where the plugin API reads an instance\'s through to its component and gives an ellipse one; held where REST states them' },
   { reason: 'not in the response', field: 'smoothing of a layer with no radius', why: 'REST states cornerSmoothing only beside a corner radius; with none on either side it rounds nothing; held wherever a radius is' },
-  { reason: 'not in the response', field: 'textDecorationStyle, textDecorationOffset, textDecorationThickness, textDecorationColor, textDecorationSkipInk, textWrapStyle, hangingPunctuation, hangingList of a text', why: 'REST\'s TypeStyle holds textDecoration and paragraphIndent but none of these (developers.figma.com/docs/rest-api/file-property-types, read 2026-12-05); the plugin API\'s walk is the only reader' },
-  { reason: 'not in the response', field: 'leadingTrim', why: 'no TypeStyle or node field says it in the published typings (@figma/rest-api-spec); the plugin API\'s walk is the only reader' },
+  { reason: 'not in the response', silent: ['textDecorationStyle', 'textDecorationOffset', 'textDecorationThickness', 'textDecorationColor', 'textDecorationSkipInk', 'textWrapStyle', 'hangingPunctuation', 'hangingList'], field: 'textDecorationStyle, textDecorationOffset, textDecorationThickness, textDecorationColor, textDecorationSkipInk, textWrapStyle, hangingPunctuation, hangingList of a text', why: 'REST\'s TypeStyle holds textDecoration and paragraphIndent but none of these (developers.figma.com/docs/rest-api/file-property-types, read 2026-12-05); the plugin API\'s walk is the only reader' },
+  { reason: 'not in the response', silent: ['leadingTrim'], field: 'leadingTrim', why: 'no TypeStyle or node field says it in the published typings (@figma/rest-api-spec); the plugin API\'s walk is the only reader' },
   { reason: 'not in the response', field: 'the width of a radial, angular or diamond gradient (its third handle)', why: 'its centre and its end are held; which point of the paint the third handle marks is stated for no kind but the linear one; each such paint is counted as skipped, by name' },
   { reason: 'scope', field: 'the source of a pattern that is a layer', why: 'REST states sourceNodeId (PatternPaint, @figma/rest-api-spec), one file\'s own id: a component\'s is held by its key where the response names it, a layer\'s is counted as skipped, by name' },
   { reason: 'not in the response', field: 'layout.align space-evenly and space-around', why: 'REST\'s primaryAxisAlignItems is MIN, CENTER, MAX or SPACE_BETWEEN (HasFramePropertiesTrait, @figma/rest-api-spec); the plugin API states both words' },
-  { reason: 'not in the response', field: 'scaleFactor of an instance, variableWidthStrokeProperties', why: 'no node type of REST\'s states either (@figma/rest-api-spec leaves the variable width trait empty); the plugin API\'s walk is the only reader' },
+  { reason: 'not in the response', silent: ['scaleFactor', 'variableWidthStrokeProperties'], field: 'scaleFactor of an instance, variableWidthStrokeProperties', why: 'no node type of REST\'s states either (@figma/rest-api-spec leaves the variable width trait empty); the plugin API\'s walk is the only reader' },
   { reason: 'not in the response', field: 'which shader a paint or an effect runs, and its settings', why: 'an id one file\'s own; the type is held' },
   { reason: 'not in the response', field: 'the space of a colour', why: 'REST gives a colour\'s numbers and names no space (Color, @figma/rest-api-spec), so a Display P3 colour is held as a colour and its value is unread' },
   { reason: 'not in the response', field: 'whether a layer of an auto layout stays put while it scrolls, where the store is silent', why: 'REST says it (scrollBehavior) and the plugin API counts 0 in every auto layout (figma-fact:fixed-children-count-reads-0-in-auto-layout)' },
@@ -177,8 +177,11 @@ export const NOT_CHECKABLE = [
   { reason: 'not in the response', field: 'variantProperties', why: 'not in the nodes response; each variant\'s props are read from its name' },
 ];
 
-// the plugin API's fields no REST node states (developers.figma.com/docs/rest-api/file-node-types), each said and never judged
-const UNHEARD = ['leadingTrim', 'scaleFactor', 'variableWidthStrokeProperties', 'hangingList', 'hangingPunctuation', 'textDecorationStyle', 'textDecorationOffset', 'textDecorationThickness', 'textDecorationColor', 'textDecorationSkipInk', 'textWrapStyle'];
+// the plugin API's fields no REST node states, each said and never judged: NOT_CHECKABLE's `silent`, held to every property of REST's
+// specification by test-oracle-figma (fixtures/oracle-figma/rest-words.json)
+export const UNHEARD = NOT_CHECKABLE.flatMap((x) => x.silent || []);
+// (an answer that states one after all, on the layer or in its type style: said so, never called silent)
+const unheard = (t, k, n, label = k) => t.skip(`${label}: REST ${n && (k in n || (n.style && k in n.style)) ? 'states it, and it is not read' : 'silent'}`);
 const colour = (c, opacity = 1) => {
   const a = ('a' in c ? c.a : 1) * opacity;
   const rgb = [c.r, c.g, c.b].map((v) => Math.round(v * 255));
@@ -900,7 +903,7 @@ function diffTree(walked, stored, restRoot, t, ctx) {
     for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) {
       // REST silent on a field the walk states: skipped, by name (an instance's corner smoothing, which the plugin API
       // reads through to its component; an ellipse's radius; whether strokes take room; sizing on a vector)
-      if (!(k in a) && UNHEARD.includes(k)) { t.skip(`${k}: REST silent`); continue; }
+      if (!(k in a) && UNHEARD.includes(k)) { unheard(t, k, n); continue; }
       if ((k === 'grid' || k === 'cell') && a[k] && b[k]) { perField(t, variant, p, k, a[k], b[k]); continue; }
       if (!(k in a) && k === 'foreign') { t.skip('foreign: the walk\'s own mark, REST silent'); continue; }
       if (!(k in a) && (k === 'strokesInLayout' || k === 'sizing' || (k === 'smoothing' && f.type === 'INSTANCE') || (k === 'radius' && f.type === 'ELLIPSE'))) { t.skip(`${k}: REST silent`); continue; }
@@ -1510,10 +1513,10 @@ export function compareContract(component, rawNode, contract, ctx) {
         if (unsaid.some(Boolean)) { b = { ...b, shadow: { layers: b.shadow.layers.map((l, i) => { if (!unsaid[i]) return l; const { spread, ...rest } = l; return rest; }) } }; t.skip('shadow.spread: a bound one stored as 0, REST silent', unsaid.filter(Boolean).length); }
       }
       if (k === 'cell' && a.cell && b.cell) { perField(t, vname, id, 'cell', a.cell, b.cell); continue; }
-      if (!(k in a) && UNHEARD.includes(k)) { t.skip(`${k}: REST silent`); continue; }
+      if (!(k in a) && UNHEARD.includes(k)) { unheard(t, k, n); continue; }
       if (k === 'border' && a.border && b.border) {
         for (const f of new Set([...Object.keys(a.border), ...Object.keys(b.border)])) {
-          if (UNHEARD.includes(f)) { t.skip(`border.${f}: REST silent`); continue; }
+          if (UNHEARD.includes(f)) { unheard(t, f, n, `border.${f}`); continue; }
           if (f === 'inLayout' && !('inLayout' in a.border)) { t.skip('border.inLayout: REST silent'); continue; }
           t.check(vname, id, `border.${f}`, ...unsaid(t, `border.${f}`, a.border[f], b.border[f]));
         }

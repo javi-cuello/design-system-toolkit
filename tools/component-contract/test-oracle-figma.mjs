@@ -6,12 +6,27 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
-import { readVariables, track, restUnread, recordedOf, readAt, BOUND, UNNAMED, plainText, partOurs, FIELDS, NOT_CHECKABLE, REASONS, paintsOf, paintOurs, clearVariables, restWalk, restPart, tracksOf, compareSpec, compareContract, compareVariables, propsOfDefs, linksOf, addressParts, client, fetchSets, versionAt, report } from './oracle-figma.mjs';
+import { UNHEARD, readVariables, track, restUnread, recordedOf, readAt, BOUND, UNNAMED, plainText, partOurs, FIELDS, NOT_CHECKABLE, REASONS, paintsOf, paintOurs, clearVariables, restWalk, restPart, tracksOf, compareSpec, compareContract, compareVariables, propsOfDefs, linksOf, addressParts, client, fetchSets, versionAt, report } from './oracle-figma.mjs';
 
 const require = createRequire(import.meta.url);
 const { compact, resolve } = require('../snapshot/spec.cjs');
 const ctx = { styles: { 'S:1': { name: 'Body/md' }, 'S:2': { name: 'Brand/fill' } }, components: { 'C:9': { key: 'k-icon', name: 'Size=16', componentSetId: 'CS:9' }, 'C:8': { key: 'k-swap', name: 'Star' } }, componentSets: { 'CS:9': { key: 'kset-icon', name: 'Icon' }, 'SET:1': { key: 'kset', name: 'Chip', description: 'A chip.' } } };
 const T = (x, y) => [[1, 0, x], [0, 1, y]];
+
+/* Every property Figma's REST specification names, from its openapi.yaml (github.com/figma/rest-api-spec): a key right under a `properties:`. */
+const REST_WORDS = new URL('./fixtures/oracle-figma/rest-words.json', import.meta.url);
+const restWords = (yaml, commit) => {
+  const words = new Set(), at = [];
+  for (const line of yaml.split('\n')) {
+    const [, pad, key] = /^( *)(?:- )?["']?([A-Za-z_$][\w$-]*)["']?:/.exec(line) || []; if (!key) continue;
+    while (at.length && at[at.length - 1].indent >= pad.length) at.pop();
+    const up = at[at.length - 1];
+    if (up && up.key === 'properties' && !(at.length > 1 && at[at.length - 2].key === 'properties')) words.add(key);
+    at.push({ indent: pad.length, key });
+  }
+  return { source: `https://github.com/figma/rest-api-spec/blob/${commit}/openapi/openapi.yaml`, version: (/^ {2}version: *["']?([\w.]+)/m.exec(yaml) || [])[1], words: [...words].sort() };
+};
+if (process.argv[2] === '--rest-words') { fs.writeFileSync(REST_WORDS, `${JSON.stringify(restWords(fs.readFileSync(process.argv[3], 'utf8'), process.argv[4])).replace('"words":[', '"words":[\n').replace(/\]\}$/, '\n]}')}\n`); process.exit(0); }
 
 /* ---- the mapping, field by field, against values written out by hand */
 {
@@ -1306,6 +1321,18 @@ const contract = () => ({ contract: 1, component: 'Chip', props: { size: { type:
   // a stroke of varying width: REST's typings leave its trait empty, so it is said unread
   // covers oracle: stroke-variable-width
   { const x = part(doc([kid('Bar', { strokes: [{ type: 'SOLID', color: { r: 0, g: 0, b: 0, a: 1 } }], strokeWeight: 2 })]), { border: { color: '#000000', width: 2, variableWidthStrokeProperties: { widthProfile: 'WEDGE' } } }); assert.deepEqual([rows(x, 'border'), x.skipped['border.variableWidthStrokeProperties: REST silent']], [[], 1]); }
+  // the words said to be silent are held to every word of Figma's REST specification: one it gains turns this red. The list is
+  // the specification's own, written from its openapi.yaml: node test-oracle-figma.mjs --rest-words <openapi.yaml> <commit>
+  { const { version, words } = JSON.parse(fs.readFileSync(REST_WORDS, 'utf8')), has = new Set(words), gained = (list) => list.filter((k) => has.has(k));
+    assert.deepEqual([gained(UNHEARD), gained([...UNHEARD, 'cornerSmoothing', 'opentypeFlags'])], [[], ['cornerSmoothing', 'opentypeFlags']], `REST ${version} states a word the oracle calls silent: read it, and take it out of NOT_CHECKABLE's silent`);
+    assert.ok(UNHEARD.length && UNHEARD.every((k) => NOT_CHECKABLE.some((x) => (x.silent || []).includes(k) && x.reason === 'not in the response')), 'each silent word is one NOT_CHECKABLE gives a reason for');
+    assert.deepEqual(restWords("openapi: 3.1.0\ninfo:\n  version: 9.9.9\ncomponents:\n  schemas:\n    Node:\n      properties:\n        leadingTrim:\n          type: string\n", 'c').words.includes('leadingTrim'), true); }
+  // …and an answer that states one is said so, on the layer and in its type style, never called silent
+  { const d = doc([kid('Bar', { scaleFactor: 2 })]), w = doc([{ ...kid('Bar'), type: 'TEXT', characters: 'One', style: { fontSize: 14, fontFamily: 'A', fontStyle: 'Regular', hangingList: true } }]), said = (x, k) => [x.skipped[`${k}: REST silent`], x.skipped[`${k}: REST states it, and it is not read`]];
+    assert.deepEqual([said(part(d, { scaleFactor: 1.5 }), 'scaleFactor'), said(spec(d, {}, { scaleFactor: 1.5 }), 'scaleFactor'), said(part(w, { kind: 'text', hangingList: true }), 'hangingList'), said(spec(w, {}, { type: 'TEXT', hangingList: true }), 'hangingList')], Array(4).fill([undefined, 1])); }
+  // the same answer read twice: the same rows and the same skips, byte for byte
+  { const d = () => doc([kid('Bar', { cornerRadius: 4, fills: [{ type: 'SOLID', color: { r: 1, g: 0, b: 0, a: 1 } }], zzNew: 1 })]), once = () => JSON.stringify([part(d(), { radius: 6, background: '#0000ff', scaleFactor: 2 }), spec(d(), {}, { radius: 6, fills: ['#0000ff'], scaleFactor: 2 })]);
+    assert.equal(once(), once()); assert.ok(JSON.parse(once()).every((x) => x.rows.length > 1 && Object.keys(x.skipped).length > 1), once()); }
   // a list whose marks hang is the plugin API's alone
   // covers oracle: hanging-list
   { const d = doc([{ ...kid('Bar'), type: 'TEXT', characters: 'One', style: { fontSize: 14, fontFamily: 'A', fontStyle: 'Regular' } }]), x = part(d, { kind: 'text', hangingList: true }), y = spec(d, {}, { type: 'TEXT', hangingList: true }); assert.deepEqual([rows(x, 'hangingList'), rows(y, 'hangingList'), x.skipped['hangingList: REST silent'], y.skipped['hangingList: REST silent']], [[], [], 1, 1]); }

@@ -28,18 +28,7 @@
    "date": "2026-12-04",
    "reason": "no test asserts on the oracles's result for it yet: stage S3's battery to cover, one case each",
    "cells": [
-    "oracle:css-order",
-    "oracle:css-logical-direction",
-    "oracle:css-container-query",
-    "oracle:css-relative-units",
-    "oracle:css-placeholder",
-    "oracle:css-decoration-double-dashed",
-    "oracle:css-has",
-    "oracle:css-pseudo-elements",
-    "oracle:css-semantics",
-    "oracle:css-calc-tokens",
-    "oracle:css-fallback",
-    "oracle:css-property-registered"
+    "oracle:css-semantics"
    ]
   },
   {

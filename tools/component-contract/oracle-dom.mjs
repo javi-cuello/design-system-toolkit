@@ -37,6 +37,7 @@ import { partSeg, entryOf, entrySample, pseudoName, pseudoClasses, HOUSE } from 
 import { propsOf } from './to-markup.mjs';
 import { TOLERANCE } from './geometry.mjs';
 import { near } from '../parity/schema.mjs';
+import { ASKED, heldBy, pageOnlyLines } from '../parity/page-only.mjs';
 import { CLEARED } from './rules.mjs';
 import { WEIGHTS, parseColour, splitTop } from '../parity/values.mjs';
 import { srgbToOklab, oklabToLinearSrgb, linearToSrgb } from '../shared/colour.js';
@@ -114,7 +115,12 @@ const LENGTHS = { flexBasis: 'flex-basis', textDecorationOffset: 'text-underline
 const COLOURS = { background: 'background-color', color: 'color', textDecorationColor: 'text-decoration-color' };
 export const PROPS = [...new Set([...EDGES.flatMap((k) => [`border-${k}-style`, `border-${k}-color`, `margin-${k}`]), ...CORNERS.flatMap((k) => [`border-${k}-radius`, `corner-${k}-shape`]),
   ...Object.entries(LISTS).flatMap(([k, l]) => l.map((x) => `${k}-${x}`)), ...Object.values(WORDS), ...Object.values(LENGTHS), ...Object.values(COLOURS),
-  'filter', 'background-image', 'grid-template-areas', 'font-variation-settings', 'font-weight', 'text-box-trim', 'text-box-edge', 'box-sizing', 'position'])];
+  'filter', 'background-image', 'grid-template-areas', 'font-variation-settings', 'font-weight', 'text-box-trim', 'text-box-edge', 'box-sizing', 'position', ...ASKED])];
+/* The properties the contract itself states of a part, by PROPS' names: compared where it states them, so never the page's own (heldBy). */
+const STATED = { borderStyle: EDGES.map((k) => `border-${k}-style`), borderColor: EDGES.map((k) => `border-${k}-color`), cornerShape: ['corner-shape'], margin: EDGES.map((k) => `=margin-${k}`), width: ['=width'], height: ['=height'],
+  gridTemplateAreas: ['grid-template-areas'], variationSettings: ['font-variation-settings'], background: ['background-image', 'background-color'] };
+const statedOf = (x) => [...Object.keys(x.facts || {}).flatMap((f) => STATED[f] || (LISTS[f] ? LISTS[f].map((l) => `${f}-${l}`) : [WORDS[f] || LENGTHS[f] || COLOURS[f]])),
+  ...(x.direction ? ['flex-direction'] : []), ...(x.strokeColour !== undefined || x.strokeColours ? STATED.borderColor : [])];
 
 const text = (v) => String(v).trim().replace(/\s+/g, ' ').replace(/\s*,\s*/g, ', ').replace(/\(\s+/g, '(').replace(/\s+\)/g, ')');
 /* Split on spaces outside parentheses. */
@@ -498,7 +504,7 @@ export function variantOf(c, variants, combo) {
 
 /* Runs in the page. Every element under the host that carries `data-part`, by its chain of `data-part`s, with its box
    from the root box's and its computed styles; colours normalised through a canvas, as are `colours`. `props`, the names of the
-   computed values given back as they are (PROPS). */
+   computed values given back as they are (PROPS), one led by `=` as it was computed before layout (a percentage, `auto`). */
 export function readPage(tag, colours, props = []) {
   const host = document.querySelector(`#stage ${tag}`);
   if (!host) return { error: `no ${tag} on the page` };
@@ -534,7 +540,7 @@ export function readPage(tag, colours, props = []) {
     });
   };
   const read = (el) => {
-    const s = getComputedStyle(el), b = el.getBoundingClientRect();
+    const s = getComputedStyle(el), b = el.getBoundingClientRect(), typed = el.computedStyleMap ? el.computedStyleMap() : null;
     const sides = ['top', 'right', 'bottom', 'left'];
     const border = sides.map((k) => (s[`border-${k}-style`] !== 'none' && s[`border-${k}-style`] !== 'hidden' ? px(s[`border-${k}-width`]) : 0));
     const borderColour = sides.map((k) => rgba(s[`border-${k}-color`]));
@@ -550,7 +556,7 @@ export function readPage(tag, colours, props = []) {
       box: { x: b.left - R.left, y: b.top - R.top, w: b.width, h: b.height },
       inParent: { x: b.left - P.left, y: b.top - P.top, end: P.right - b.right, bottom: P.bottom - b.bottom, cx: ((b.left - P.left) - (P.right - b.right)) / 2, cy: ((b.top - P.top) - (P.bottom - b.bottom)) / 2 },
       shown: s.display !== 'none' && s.visibility !== 'hidden' && !el.closest('[hidden]') && (b.width > 0 || b.height > 0 || el.getClientRects().length > 0),
-      css: Object.fromEntries(props.map((p) => [p, s.getPropertyValue(p)])),
+      css: Object.fromEntries(props.map((p) => [p, p[0] === '=' ? String((typed && typed.get(p.slice(1))) || '') : s.getPropertyValue(p)])),
       display: s.display, direction: s.flexDirection,
       gap: { row: s.rowGap === 'normal' ? 0 : px(s.rowGap), column: s.columnGap === 'normal' ? 0 : px(s.columnGap) },
       padding: { top: px(s.paddingTop), end: px(s.paddingInlineEnd), bottom: px(s.paddingBottom), start: px(s.paddingInlineStart) },
@@ -624,7 +630,7 @@ function sizeAt(m, up) {
    A row's kind names the mechanism where this reader can tell it: a value the token has in another of its modes (the
    page's base mode is not Figma's default), a part to-markup drew as an icon's placeholder (`data-icon`, a gap it names
    for frontend-build), the root's own size (the caller's in code), and the rest by field. */
-export function compareOne(exp, page, chains, colours, { at = '', value = null, focus = false, unread = {}, skipped = [], stored = null } = {}) {
+export function compareOne(exp, page, chains, colours, { at = '', value = null, focus = false, unread = {}, skipped = [], stored = null, pageOnly = [] } = {}) {
   const rows = [];
   // what is not compared is said: a field by name (`unread`), a part with no element to find by its id (`skipped`)
   const leave = (f) => { unread[f] = (unread[f] || 0) + 1; };
@@ -718,11 +724,17 @@ export function compareOne(exp, page, chains, colours, { at = '', value = null, 
         if (r.drawn !== undefined) row(id, f, want, r.drawn, kindOf(f));
       }
     }
+    // what the page holds that no contract field states: the page's own, said once a run in the parity engine's words, neither a row nor a field unread
+    const stated = new Set(statedOf(x));
+    for (const h of heldBy(Object.fromEntries(Object.entries(m.css || {}).filter(([p]) => !stated.has(p))))) if (!pageOnly.some((q) => q.layer === id && q.id === h.id && q.actual === h.value)) pageOnly.push({ layer: id, id: h.id, actual: h.value, detail: h.why });
   }
   // a part of this component's own the page draws where the contract draws none
   for (const p of page.parts) if (p.own && p.shown && !wanted.has(p.chain)) rows.push({ at: `${at}/[${p.chain}]`, contract: null, drawn: 'drawn', kind: 'part not in contract' });
   return rows;
 }
+
+/* The page's own over a run (`report`: each component's result by folder), with the forms no computed value shows, as lines. */
+export const pageOnlySaid = (report) => pageOnlyLines(Object.entries(report).flatMap(([target, r]) => (r.pageOnly || []).map((x) => ({ ...x, target }))));
 
 /* ---------- one component ---------- */
 
@@ -772,7 +784,7 @@ export async function measureComponent({ library, folder, tokensCss, settingsOf,
   const site = await serveSite(selfSiteFiles(library, folder, { tokensCss, settingsOf, faces }));
   // (the locale and time zone pinned as the parity engine pins them, session.mjs envOf: the house's where none is said)
   const tab = await pool(browserEndpoint, env || (await import('../parity/session.mjs')).envOf({ config: {} })).acquire();
-  const rows = [], unread = {}, skipped = [], looks = [];
+  const rows = [], unread = {}, skipped = [], pageOnly = [], looks = [];
   try {
     await media(tab, { 'prefers-color-scheme': 'light' });
     await navigate(tab, `${site.url}index.html`);
@@ -805,14 +817,14 @@ export async function measureComponent({ library, folder, tokensCss, settingsOf,
       const colours = [...new Set(Object.values(parts).flatMap((x) => [x.background, x.strokeColour, ...(x.strokeColours || []), x.color, ...['background', 'strokeColour', 'color'].flatMap((f) => (x.tokens[f] ? Object.values(value.modes(x.tokens[f])) : []))]).filter((v) => typeof v === 'string'))];
       const page = await call(tab, readPage, tag, colours, PROPS);
       if (page.error) { rows.push({ at: `${at}/root`, contract: 'drawn', drawn: page.error, kind: 'render failed' }); continue; }
-      rows.push(...compareOne(parts, page, chains, page.colours, { at, value, focus: pseudo.some((x) => x.startsWith('focus')), unread, skipped, stored }));
+      rows.push(...compareOne(parts, page, chains, page.colours, { at, value, focus: pseudo.some((x) => x.startsWith('focus')), unread, skipped, stored, pageOnly }));
     }
     // (a pixel step that fails is said for this component, its rows kept)
     if (pixels) { try { looks.push(...(await pixelsOf({ c, tab, tag: `${ELEMENT.prefix}${folder}`, library, pixels, settings: own }))); } catch (e) { looks.push({ variant: null, error: `pixels failed: ${e.message}` }); } }
   } finally {
     await tab.close(); await site.close();
   }
-  return { rows, combinations: combos.length, of: total, unread, skipped, ms: Date.now() - t0, ...(pixels && { looks }) };
+  return { rows, combinations: combos.length, of: total, unread, skipped, pageOnly, ms: Date.now() - t0, ...(pixels && { looks }) };
 }
 
 /* "Matches the contract" only where nothing was left: no row, no field unread, no part skipped, and every combination
@@ -937,6 +949,7 @@ async function main(argv) {
   const done = Object.values(report).filter((r) => !r.error);
   const rowless = done.filter((r) => !r.rows.length).length;
   console.log(`${label}: ${done.filter(matches).length} of ${names.length} match the contract (no row, nothing unread or skipped, every combination); ${rowless} with no row; ${Object.values(report).filter((r) => r.error).length} errors`);
+  for (const l of pageOnlySaid(report)) console.log(l);
   if (out) fs.writeFileSync(out, JSON.stringify({ project: label, made: new Date().toISOString(), components: report }, null, 1));
   return 0;
 }

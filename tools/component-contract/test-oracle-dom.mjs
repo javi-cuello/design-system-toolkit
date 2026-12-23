@@ -8,8 +8,9 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { argsFor, combosOf, resolver, textStyleOf, expected, compareOne, comboOfVariant, measureComponent, matches, boxesOf, variantOf, stageOf, figmaPixels, readPage, PROPS, judge, lengthOf, mixOf } from './oracle-dom.mjs';
-import { namer, partSeg } from './to-code.mjs';
+import { argsFor, combosOf, resolver, textStyleOf, expected, compareOne, comboOfVariant, measureComponent, matches, boxesOf, variantOf, stageOf, figmaPixels, readPage, PROPS, judge, lengthOf, mixOf, pageOnlySaid } from './oracle-dom.mjs';
+import { ASKED, CSS_ONLY, UNSEEN } from '../parity/page-only.mjs';
+import { namer, partSeg, toCss, HOUSE } from './to-code.mjs';
 import { expand, variantDefaults } from './layers.mjs';
 import { ELEMENT } from './site.mjs';
 import { projectFaces } from './faces.mjs';
@@ -166,6 +167,67 @@ facts('a pretty wrap', { kind: 'text', textWrapStyle: 'pretty' }, { 'text-wrap-s
 // covers oracle: leading-trim
 facts('a trim to the capitals\' height is both edges, cap and alphabetic (CSS Inline 3 §5)', { kind: 'text', leadingTrim: 'CAP_HEIGHT' }, { 'text-box-trim': 'trim-both', 'text-box-edge': 'cap alphabetic' }, { 'text-box-trim': 'none', 'text-box-edge': 'auto' });
 ok('a length\'s functions are worked out, and a unit not given is no number', lengthOf('calc(100% - 2 * 8px)', { pct: 100 }) === 84 && lengthOf('clamp(10px, 5vw, 20px)', { vw: 1000 }) === 20 && lengthOf('1em') === undefined && lengthOf('calc(1px + 2)') === undefined && lengthOf('0') === 0);
+
+/* ── what the page holds and the contract does not state: said as the page's own, in parity's words, never a row and never unread ── */
+{
+  const read = (e, css, over = {}) => {
+    const { parts, unread } = expected(CSS_PART(e), {}, { value: resolver(TOKENS), tokens: TOKENS }), pageOnly = [];
+    const rows = compareOne(parts, cssPage(css, over), { p: ['p'] }, { '#111111': [17 / 255, 17 / 255, 17 / 255, 1], '#ffffff': [1, 1, 1, 1], '#ff0000': [1, 0, 0, 1] }, { at: 'x', value: resolver(TOKENS), unread, pageOnly });
+    return { rows: rows.filter((r) => /\/p\b/.test(r.at)).map((r) => r.at.replace('x/p.', '')), unread: Object.keys(unread), own: pageOnly.filter((r) => r.layer === 'p'), lines: pageOnlySaid({ box: { pageOnly } }).join('\n') };
+  };
+  const own = (id, e, holds, not) => {
+    const a = read(e, holds), b = read(e, not), [k, v] = Object.entries(holds)[0];
+    ok(`${id}: the page's own is said by name, never a row and never unread; one that holds none says nothing`, a.own.length === 1 && a.own[0].id === id && a.lines.includes(`${k.replace('=', '')}: ${v} (`) && a.lines.includes('box p') && !a.rows.length && !a.unread.length && !b.own.length && !b.rows.length, JSON.stringify({ a, b }));
+  };
+  // covers oracle: css-order
+  own('css-order', {}, { order: '2' }, { order: '0' });
+  // covers oracle: css-logical-direction
+  own('css-logical-direction', {}, { direction: 'rtl' }, { direction: 'ltr', 'writing-mode': 'horizontal-tb' });
+  // covers oracle: css-decoration-double-dashed
+  own('css-decoration-double-dashed', { kind: 'text' }, { 'text-decoration-style': 'double' }, { 'text-decoration-style': 'solid' });
+  facts('…a dashed one the contract states is held to the page, not said', { kind: 'text', textDecorationStyle: 'dashed' }, { 'text-decoration-style': 'dashed' }, { 'text-decoration-style': 'double' });
+  own('css-percent-size', {}, { '=width': '50%' }, { '=width': '100%' });
+  ok('the page is asked for every property parity\'s readings read', ASKED.every((p) => PROPS.includes(p)));
+  // a fact the contract states is held, never also said as the page's own
+  for (const [e, css, over] of [[{ zIndex: 2 }, { 'z-index': '2' }], [{ kind: 'text', textDecorationStyle: 'dashed' }, { 'text-decoration-style': 'dashed' }], [{ transition: 'opacity 1s linear' }, TR('opacity', '1s', 'linear', '0s')], [{ width: '50%' }, { '=width': '50%' }], [{ layout: { direction: 'row-reverse' } }, { 'flex-direction': 'row-reverse' }, { direction: 'row-reverse' }],
+    [{ border: { color: '#ff0000', width: 2, dash: [4, 4] } }, { 'border-top-style': 'dashed', 'border-right-style': 'dashed', 'border-bottom-style': 'dashed', 'border-left-style': 'dashed' }, { border: [2, 2, 2, 2], borderColour: Array(4).fill([1, 0, 0, 1]) }],
+    [{ background: 'repeating-linear-gradient(45deg, #ff0000 0px, #111111 10px)' }, { 'background-image': 'repeating-linear-gradient(45deg, rgb(255, 0, 0) 0px, rgb(17, 17, 17) 10px)' }, { background: { image: 'repeating-linear-gradient(' } }]])
+    ok(`${Object.keys(e).pop()} stated and drawn: held, not said`, (() => { const a = read(e, css, over); return !a.own.length && !a.rows.length; })(), JSON.stringify(read(e, css, over)));
+  // a form the computed value has lost: what it came to is held, the run says the form is not seen
+  const DARK = [17 / 255, 17 / 255, 17 / 255, 1];
+  for (const [id, e, came, not] of [
+    // covers oracle: css-container-query
+    ['css-container-query', { layout: { direction: 'row', padding: { start: 8 } } }, { padding: { top: 0, end: 0, bottom: 0, start: 8 } }, { padding: { top: 0, end: 0, bottom: 0, start: 16 } }],
+    // covers oracle: css-relative-units
+    ['css-relative-units', { width: 96 }, { box: { x: 0, y: 0, w: 96, h: 40 } }, { box: { x: 0, y: 0, w: 84, h: 40 } }],
+    // covers oracle: css-calc-tokens
+    ['css-calc-tokens', { layout: { direction: 'row', gap: 'space/2' } }, { gap: { row: 0, column: 8 } }, { gap: { row: 0, column: 16 } }],
+    // covers oracle: css-fallback
+    ['css-fallback', { background: 'bg/base' }, { background: [1, 1, 1, 1] }, { background: [1, 0, 0, 1] }],
+    // covers oracle: css-property-registered
+    ['css-property-registered', { kind: 'text', color: 'text/base' }, { color: DARK }, { color: [1, 0, 0, 1] }],
+    // covers oracle: css-has
+    ['css-has', { opacity: 0.5 }, { opacity: 0.5 }, { opacity: 1 }],
+    // covers oracle: css-placeholder
+    ['css-placeholder', { kind: 'text', color: 'text/base' }, { color: DARK }, { color: [0, 0, 0, 1] }],
+    // covers oracle: css-pseudo-elements
+    ['css-pseudo-elements', { border: { color: '#ff0000', width: 2 } }, { border: [2, 2, 2, 2], borderColour: Array(4).fill([1, 0, 0, 1]) }, {}],
+  ]) {
+    const a = read(e, {}, came), b = read(e, {}, not), { css } = CSS_ONLY.find((c) => c.id === id);
+    ok(`${id}: the run says its form is not seen, and what it came to is held`, UNSEEN[id] && a.lines.includes(`  ${css} (${UNSEEN[id]})`) && !a.rows.length && b.rows.length === 1, JSON.stringify({ a: a.rows, b: b.rows }));
+  }
+  // the forms no contract states and to-code writes in no sheet: a sample sheet that gains one turns this red
+  const DIR = fileURLToPath(new URL('../contract-editor/sample/components/', import.meta.url));
+  const sheets = fs.readdirSync(DIR).sort().filter((f) => fs.existsSync(path.join(DIR, f, 'contract.json'))).map((f) => toCss({ ...JSON.parse(fs.readFileSync(path.join(DIR, f, 'contract.json'), 'utf8')), folder: f }, f, { settings: HOUSE }).replace(/\/\*[\s\S]*?\*\//g, ''));
+  const FORMS = { order: /[;{\s]order\s*:/, direction: /[;{\s](?:direction|writing-mode)\s*:/, container: /@container|container-(?:type|name)\s*:/, registered: /@property\b/, decoration: /text-decoration[\w-]*\s*:[^;]*\b(?:double|dashed)\b/, selection: /::selection\b/ };
+  const PLANTED = { order: 'a { order: 1 }', direction: 'a { direction: rtl }', container: '@container (width > 1px) {}', registered: '@property --a {}', decoration: 'a { text-decoration: underline dashed }', selection: 'a::selection {}' };
+  ok(`the sample's generated sheets (${sheets.length}) write none of: ${Object.keys(FORMS).join(', ')}`, sheets.length > 5 && Object.entries(FORMS).every(([k, r]) => r.test(PLANTED[k]) && !sheets.some((x) => r.test(x))), Object.entries(FORMS).filter(([, r]) => sheets.some((x) => r.test(x))).map(([k]) => k).join());
+  // …and the ones it does write, so their computed values are what a sheet of its own comes to
+  ok('the sample\'s sheets write a rem, a calc() of a token, a fallback and a :has()', [/[\d.]rem\b/, /calc\([^;]*var\(--/, /var\(--[\w-]+, /, /:has\(/].every((r) => sheets.some((x) => r.test(x))));
+  // the same page and contract read twice: the same rows, unread and said lines, byte for byte
+  const twice = () => { const e = { kind: 'text', color: 'text/base', width: '50%', zIndex: 2, textDecorationStyle: 'dashed' }, css = { 'z-index': 'auto', order: '2', direction: 'rtl', 'text-decoration-style': 'solid', cursor: 'pointer' }; return JSON.stringify([read(e, css), held(e, css)]); };
+  ok('read twice, the same rows byte for byte', twice() === twice() && JSON.parse(twice())[0].rows.length > 1 && JSON.parse(twice())[0].own.length > 1, twice());
+}
 
 /* ── the comparison, on a page reading given by hand ── */
 {
