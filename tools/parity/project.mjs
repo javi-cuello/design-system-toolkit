@@ -324,7 +324,7 @@ const schemesOfLabel = (label) => schemesOf((require('../snapshot/projects.cjs')
    only where a mapping writes one; a word they do not name stays as written, which the run says (adapt.mjs). */
 function heldAs(variants, folder, component, settingsOf) {
   for (const r of variants.values()) {
-    if (r.pseudo && !isPseudo(r.pseudo)) r.pseudo = pseudoOf(r.pseudo, settingsOf()(folder), component);
+    if (r.pseudo && !isPseudo(r.pseudo)) r.pseudo = pseudoOf(r.pseudo, settingsOf()(folder));
   }
   return variants;
 }

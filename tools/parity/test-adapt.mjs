@@ -13,6 +13,7 @@ import { KINDS } from './schema.mjs';
 import { namer } from '../component-contract/to-code.mjs';
 import { cssRows } from '../component-contract/rules.mjs';
 import { SNAPSHOT, CTX, docs, doc, of, kindOf, F, two } from './adapt-fixtures.mjs';
+import projects from '../snapshot/projects.cjs';
 
 let n = 0;
 const ok = (name, cond) => { n++; assert.ok(cond, name); console.log('ok', name); };
@@ -700,8 +701,14 @@ ok('a held state is CSS\'s own pseudo-class or a gap at the root, whatever langu
 })());
 ok('a state\'s word is read by the settings, one component\'s ruling over the library\'s map, and by nothing else', (() => {
   const t = { stateAxis: 'Zustand', pseudoClasses: { Fokus: ':focus-visible', Gedrückt: ':active' }, stateValues: { Kachel: { 'Zustand=Gedrückt': { pseudo: ':hover', source: 'the design' } } } };
-  return pseudoOf('Fokus', t, 'Knopf') === 'focus-visible' && pseudoOf('Gedrückt', t, 'Knopf') === 'active' && pseudoOf('Gedrückt', t, 'Kachel') === 'hover'
-    && pseudoOf('Focus', t, 'Knopf') === 'Focus' && pseudoOf(':hover', t, 'Knopf') === 'hover' && pseudoOf('hover', null, 'Knopf') === 'hover' && isFocus('focus-within') && !isFocus('Fokus');
+  const knopf = projects.componentSettings(t, 'Knopf'), kachel = projects.componentSettings(t, 'Kachel');
+  return pseudoOf('Fokus', knopf) === 'focus-visible' && pseudoOf('Gedrückt', knopf) === 'active' && pseudoOf('Gedrückt', kachel) === 'hover'
+    && pseudoOf('Focus', knopf) === 'Focus' && pseudoOf(':hover', knopf) === 'hover' && pseudoOf('hover', null) === 'hover' && isFocus('focus-within') && !isFocus('Fokus');
+})());
+ok('a ruling reaches a state only as the component\'s contract spells it, here as in to-code', (() => {
+  const t = { stateAxis: 'State', pseudoClasses: {}, stateValues: { '*': { 'State=Pressed': { pseudo: ':active', source: 'the design' } } } };
+  const of = (word) => projects.componentSettings(t, 'Button', { component: 'Button', props: { state: { role: 'interaction', values: ['pressed'], figmaValues: [word] } } });
+  return pseudoOf('pressed', of('pressed')) === 'pressed' && pseudoOf('Pressed', of('Pressed')) === 'active';
 })());
 
 // ---- presence (A18) ----------------------------------------------------------------------------
