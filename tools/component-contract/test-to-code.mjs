@@ -383,11 +383,14 @@ ok('…a length goes rem whole, every decimal the design gives it (127.405167 is
   decl({ width: 127.405167 })['inline-size'] === '7.9628229375rem' && decl({ width: 14.666667 })['inline-size'] === '0.9166666875rem' && decl({ width: 11.375 })['inline-size'] === '0.7109375rem' && decl({ radius: 6.123456 })['border-radius'] === '6.123456px'
   // (never in exponent form, which the readers' length patterns do not take)
   && decl({ width: 0.00001 })['inline-size'] === '0.000000625rem' && decl({ width: 1e-12 })['inline-size'] === '0rem' && decl({ width: -8 })['inline-size'] === '-0.5rem');
-// covers to-code: stroke-inside stroke-outside stroke-per-side strokes-in-layout var-color stroke-style
+// covers to-code: stroke-inside stroke-outside stroke-per-side strokes-in-layout var-color
 ok('an inside stroke out of layout is an inset ring; in layout, a border per side; outside, an outline taking no room (rule 63)',
   decl({ border: { color: 'C/line', width: 'Stroke/1' } })['box-shadow'] === 'inset 0 0 0 var(--stroke-1) var(--c-line)'
   && decl({ border: { color: 'C/line', width: [0, 0, 'Stroke/1', 0], sides: { top: 0, end: 0, bottom: 1, start: 0 }, inLayout: true } })['border-bottom'] === 'var(--stroke-1) solid var(--c-line)'
   && decl({ border: { color: 'C/line', width: 2, align: 'outside' } }).outline === '2px solid var(--c-line)');
+// covers to-code: stroke-style
+{ const line = { color: 'C/line', width: 2 }, say = (border) => JSON.stringify(((d) => [d.decls, d.unread])(declarations({ kind: 'container', border }, {}, names)));
+  ok('a stroke\'s colour style is Figma\'s name for the colour beside it: that colour is written, the same with the style or without, and nothing is said lost', /--c-line/.test(say(line)) && say({ ...line, strokeStyle: 'Line/Strong' }) === say(line)); }
 // covers to-code: stroke-per-side stroke-weight
 ok('a side\'s weight with no one width stated is the weight its side records, never 1', decl({ border: { color: 'C/line', sides: { top: 0, end: 0, bottom: 3, start: 0 } } })['box-shadow'] === 'inset 0 -3px 0 0 var(--c-line)');
 // covers to-code: stroke-inside stroke-per-side effect-style
