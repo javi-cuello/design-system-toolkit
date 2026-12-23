@@ -1024,7 +1024,12 @@
   "id": "css-logical-direction",
   "family": "layout",
   "figma": [],
-  "contract": [],
+  "contract": [
+   {
+    "at": "text part",
+    "field": "writingMode"
+   }
+  ],
   "css": [
    {
     "property": "direction"
@@ -1036,7 +1041,7 @@
   "rows": [],
   "source": "https://developers.figma.com/docs/plugins/api/FrameNode/",
   "cssSource": "https://developer.mozilla.org/docs/Web/CSS/direction https://developer.mozilla.org/docs/Web/CSS/writing-mode",
-  "note": "writingMode holds writing-mode as written; no contract field holds direction (S2's build-brief.md, Settled 02:45, 2026-12-23)."
+  "note": "writingMode holds writing-mode as written. to-code writes a vertical one on a text only where no size or side of the text is written by the flow, else says it; no contract field holds direction."
  },
  {
   "id": "negative-gap",
@@ -1718,7 +1723,20 @@
   "id": "css-flex-basis-shrink",
   "family": "sizing",
   "figma": [],
-  "contract": [],
+  "contract": [
+   {
+    "at": "part",
+    "field": "width"
+   },
+   {
+    "at": "part",
+    "field": "height"
+   },
+   {
+    "at": "part",
+    "field": "flexShrink"
+   }
+  ],
   "css": [
    {
     "property": "flex-basis"
@@ -1730,7 +1748,7 @@
   "rows": [],
   "source": "https://developers.figma.com/docs/plugins/api/FrameNode/",
   "cssSource": "https://developer.mozilla.org/docs/Web/CSS/flex-basis https://developer.mozilla.org/docs/Web/CSS/flex-shrink",
-  "note": "flexBasis is held as written, flexShrink as a number; Figma never shrinks a child to make room."
+  "note": "A basis is a size along the flow, held as width or height, never a field of its own; no field holds one beside growth, which is fill. flexShrink is a number from 0, written in flex. Figma never shrinks a child to make room."
  },
  {
   "id": "css-relative-units",
@@ -2408,7 +2426,16 @@
   "id": "css-z-index",
   "family": "placement",
   "figma": [],
-  "contract": [],
+  "contract": [
+   {
+    "at": "part",
+    "field": "order"
+   },
+   {
+    "at": "layout",
+    "field": "firstOnTop"
+   }
+  ],
   "css": [
    {
     "property": "z-index"
@@ -2417,7 +2444,7 @@
   "rows": [],
   "source": "https://developers.figma.com/docs/plugins/api/FrameNode/",
   "cssSource": "https://developer.mozilla.org/docs/Web/CSS/z-index",
-  "note": "Figma stacks by layer order, which an auto layout can reverse (itemReverseZIndex); it has no number."
+  "note": "Which child paints over which is order and layout.firstOnTop, never a number of its own; no field holds a component's own z-index in the page around it. Figma stacks by layer order, which an auto layout can reverse (itemReverseZIndex); it has no number."
  },
  {
   "id": "css-overflow-scroll",
@@ -5573,7 +5600,12 @@
   "id": "css-cursor",
   "family": "effect",
   "figma": [],
-  "contract": [],
+  "contract": [
+   {
+    "at": "part",
+    "field": "cursor"
+   }
+  ],
   "css": [
    {
     "property": "cursor"
@@ -5582,13 +5614,13 @@
   "rows": [
    [
     null,
-    null,
+    "pointer",
     "pointer"
    ]
   ],
   "source": "https://developers.figma.com/docs/plugins/api/FrameNode/",
   "cssSource": "https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Properties/cursor",
-  "note": "The CSS value verbatim. The field is decided in cov/fields.json; from-code still lists cursor as unread."
+  "note": "The CSS value as written, an image with the word after it too."
  },
  {
   "id": "radius-uniform",

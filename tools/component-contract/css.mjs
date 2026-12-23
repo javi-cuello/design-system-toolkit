@@ -11,7 +11,8 @@
  *          parent lays them out in a row (fill along it is flex, across it stretch), whether it sits in that
  *          parent's auto layout flow (a hug or a size along it never shrinks), and whether a part inside
  *          it is placed out of the flow (it is then their containing block)
- *   names  how a value is said: { token(name) → css, textStyle(name) → [[property, value]], number?(n) → css }
+ *   names  how a value is said: { token(name) → css, textStyle(name) → [[property, value]], number?(n) → css,
+ *          takes?(property, value) → whether CSS has that value for it (to-code cssTakes; without one, the browser drawing it says) }
  *          (a number not given is rem, or px where it must not scale); a token it cannot name is undefined, and a
  *          declaration with any part unnamed is not written
  *
@@ -25,6 +26,7 @@
 
 const SIDES = ['top', 'end', 'bottom', 'start'];
 import { shadowOrder, blurOf } from '../parity/values.mjs';
+import { cssInitial } from '../shared/web-names.mjs';
 import { angularRingCss, alignToCss, centreOffset, centreInset, CENTRE_SHIFT, share, belowZero, pullProp, fillCss, UNRECORDED_PAINT, NO_NAME, unnamed, gradientCss, rawColour as raw, pathsToCss, pathsToMask, roundPaths, blendToCss, blendDoubt, typeOfValue, familyToCss, looksLikeValue, spacingToCss, cssSize, CASE_ROWS, DECORATION_ROWS, textToCss, CLEARED, UNCLIPPED, oneParagraph, PARAGRAPH_SPACING } from './rules.mjs';
 // what a part's markup says, not its styles: the template's, never a declaration
 const STRUCTURE = new Set(['kind', 'parent', 'order', 'name', 'content', 'component', 'with', 'swappedBy', 'inner', 'text', 'autoResize', 'canvas', 'figma', 'foreign', 'fallback',
@@ -34,6 +36,8 @@ const STRUCTURE = new Set(['kind', 'parent', 'order', 'name', 'content', 'compon
   'withKeys',
   // (a slot the instance fills, derive's `filled`: what stands in it, the markup's)
   'filled']);
+// a fact CSS has a property for that the contract holds in another field: said with that field's name, never a second one
+const HELD_IN = { zIndex: 'which child paints over which is order and layout.firstOnTop', flexBasis: 'a size along the flow is width or height' };
 const NOTE = 'no token in the design';
 // a text's own values say why they are values and no more: a variable may be bound to one, which the snapshot does not record
 const TEXT_NOTE = 'no text style in the design';
@@ -137,7 +141,7 @@ export const shareable = (whole, offset, own) => typeof whole === 'number' && wh
 export function declarations(e, { vector = false, root = false, holds = false, row = true, reversed, wrap = false, flow = false, grid = false, anchors = false, box = null, pull = null, inset = null, words = null, paragraphs = false, pseudo = false } = {}, names) {
   // (a token named by the collection this layer records, where the names know layers: to-code tokenNames.at)
   // (and the gap tokens below 0 the names carry, to-code namesFor, kept whichever layer names them)
-  const below = names && names.belowZero, visibility = names && names.visibility;
+  const below = names && names.belowZero, visibility = names && names.visibility, takes = (names && names.takes) || (() => true);
   if (names && names.at && e && e.collections) names = names.at(e.collections);
   const decls = [], unread = [], gaps = [];
   // (a value the contract does not record: a gap in the one shape, `unstated`, beside its line in `unread`)
@@ -311,6 +315,16 @@ export function declarations(e, { vector = false, root = false, holds = false, r
     // keeps its size, as Figma's fixed size does, never shrunk to make room; layers.mjs openForeign marks it `foreign`)
     if (keeps) put('flex', 'none');
     else if (along && e.foreign) put('flex-shrink', '0');
+  }
+  // how far it gives way where its row or column is short of room (css-flexbox-1 §7.2), a number from 0, said in the one
+  // `flex` its size gives it (none is 0 0 auto, nothing said the initial 0 1 auto: §7.1.1), never a longhand beside it,
+  // which a variant writing `flex` alone would set back
+  const shrink = take('flexShrink');
+  if (shrink !== undefined && !(typeof shrink === 'number' && shrink >= 0 && takes('flex-shrink', shrink))) unread.push(`flexShrink (${shrink}: no number from 0, which CSS's flex-shrink takes)`);
+  else if (shrink !== undefined) {
+    const i = decls.findIndex(([p]) => p === 'flex' || p === 'flex-shrink'), had = i >= 0 && decls[i][0] === 'flex' ? decls[i][1] : '';
+    if (i >= 0) decls.splice(i, 1);
+    put('flex', had.startsWith('1 ') ? `1 ${shrink} 0` : shrink === 0 ? (had || '0 0 auto') : `0 ${shrink} auto`);
   }
   // its cell in the grid it sits in: the lines it starts at (Figma's 0-based anchors, CSS's lines counted from 1) and,
   // spanning more than one track, the span (css-grid-1 §8.3), on the layer's own rule, its markup order left as the
@@ -671,6 +685,10 @@ export function declarations(e, { vector = false, root = false, holds = false, r
   // unread either: capabilities.json says it figma-only, a field the design keeps
   take('smoothing');
 
+  // the pointer over it, the CSS value as the contract holds it (css-ui-4 §5.1.1)
+  const cursor = take('cursor');
+  if (cursor !== undefined) { if (takes('cursor', cursor)) put('cursor', cursor); else unread.push(`cursor (${cursor}: no value of CSS's cursor)`); }
+
   // the anchor a positioned part is placed by, the CSS value as the contract holds it (css-anchor-position-1)
   const anchor = take('positionAnchor');
   if (anchor !== undefined) put('position-anchor', anchor);
@@ -896,8 +914,18 @@ export function declarations(e, { vector = false, root = false, holds = false, r
     put('display', `var(${visProp}, ${own})`);
   }
 
+  // the way a text's lines run (css-writing-modes-4 §3.2). A vertical one turns every flow-relative property of the part and
+  // of what it holds (css-logical-1), which this sheet writes for lines that run across: so on a text alone, and only
+  // where none is written on it
+  const mode = take('writingMode');
+  if (mode !== undefined) {
+    if (!takes('writing-mode', mode)) unread.push(`writingMode (${mode}: no value of CSS's writing-mode)`);
+    else if (mode !== cssInitial('writing-mode') && (e.kind !== 'text' || decls.some(([p]) => /(^|-)(inline|block)(-|$)|^-webkit-box-orient$/.test(p)))) unread.push(`writingMode (${mode}: it would turn the sizes and sides written on the part, or what it holds)`);
+    else put('writing-mode', mode);
+  }
+
   // (another library's instance drawn open, layers.mjs openForeign: its key is who it is, the markup's to say, no style)
-  for (const k of Object.keys(e)) if (!done.has(k) && !STRUCTURE.has(k) && !(k === 'key' && e.foreign)) unread.push(k);
+  for (const k of Object.keys(e)) if (!done.has(k) && !STRUCTURE.has(k) && !(k === 'key' && e.foreign)) unread.push(HELD_IN[k] ? `${k} (${HELD_IN[k]})` : k);
   return { decls, unread, ...(gaps.length && { unstated: { gaps, assisted: {} } }), ...(before.length && { before }), ...(after.length && { after }) };
 }
 

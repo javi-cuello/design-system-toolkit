@@ -45,6 +45,8 @@ const { atProps, propsAt, asPlaced, placedMatch, placedAs, ownGlyphOf, OWN } = c
 const { folderOf } = createRequire(import.meta.url)('../snapshot/store.cjs');
 import { cssName, tokenProperty } from '../tokens/names.mjs';
 import { attrWords, propAttr, IDENT } from '../shared/prop-attr.mjs';
+import { cssWide } from '../shared/web-names.mjs';
+import CSS_VALUES from './css-values.json' with { type: 'json' };
 import { textStyleFields } from '../tokens/build-tokens.mjs';
 
 const require = createRequire(import.meta.url);
@@ -137,7 +139,19 @@ let writing = null, colourToken = null;
 // (a colour the design names currentColor is CSS's own keyword, the colour the box inherits, never a custom property;
 // save where the library holds a variable of that very name (the settings' currentColorToken), which is what it binds)
 const tokenAt = (name, cols) => (/^currentcolor$/i.test(String(name)) && name !== colourToken ? 'currentColor' : `var(${writing ? writing(name, cols) : cssName('', name)})`);
+/* Whether CSS has the value `v` for property `p`, by mdn-data's own words for it (css-values.json): one of its words or
+   CSS's words for every property, a number where it takes one, or images, each a url() with or without its hot spot, before
+   a word (cursor's grammar, css-ui-4 §5.1.1). Any other type a property takes is no word here, so not taken. */
+export const cssTakes = (p, v) => {
+  const of = CSS_VALUES.properties[p] || [], word = (x) => /^[a-z-]+$/i.test(x) && of.includes(x.toLowerCase());
+  if (typeof v === 'number') return Number.isFinite(v) && of.includes('<number>');
+  if (typeof v !== 'string') return false;
+  if (cssWide()(v) || word(v.trim())) return true;
+  const last = of.includes('<url>') && /^((?:\s*url\((?:"[^"]*"|'[^']*'|[^"'()\s]+)\)(?:\s+-?[\d.]+\s+-?[\d.]+)?\s*,)+)\s*([a-z-]+)\s*$/i.exec(v);
+  return !!last && word(last[2]);
+};
 export const tokenNames = {
+  takes: cssTakes,
   token: (name) => tokenAt(name, null),
   textStyle: (name) => textStyleFields(cssName('', name).slice(2)),
   // the names for one layer, by the collections it records
@@ -2496,7 +2510,7 @@ export function drawn(c, when, mains = NO_MAINS, t = HOUSE, known = {}) {
         const ctx = { root: false, holds: false, row: !isColumn((parent.layout || {}).direction), reversed: isReversed((parent.layout || {}).direction), wrap: !!parent.layout.wrap, flow: !!parent.layout.direction, grid: parent.layout.direction === 'grid', anchors: false, box: null, pull, inset, words: null };
         // (its own minimum and maximum too, on the swapped axis: its own width's are the wrapper's height's; said there, so
         // the zero minimum a fill takes is not written over them)
-        const swapped = Object.fromEntries([['width', e.height], ['height', e.width], ['minWidth', e.minHeight], ['maxWidth', e.maxHeight], ['minHeight', e.minWidth], ['maxHeight', e.maxWidth], ['cell', e.cell]].filter(([, v]) => v !== undefined));
+        const swapped = Object.fromEntries([['width', e.height], ['height', e.width], ['minWidth', e.minHeight], ['maxWidth', e.maxHeight], ['minHeight', e.minWidth], ['maxHeight', e.maxWidth], ['cell', e.cell], ['flexShrink', e.flexShrink]].filter(([, v]) => v !== undefined));
         const flow = declarations(swapped, ctx, namesFor(t)).decls;
         const length = (v) => declarations({ width: v }, { row: false }, namesFor(t)).decls.find(([p]) => p === 'inline-size');
         out[`${id}::turn`] = { decls: new Map([['display', { v: 'block' }], ['position', { v: 'relative' }], ['container-type', { v: 'size' }], ...flow.map(([p, v, note]) => [p, { v, note }]), ...['order', 'z-index'].filter((p) => own.has(p)).map((p) => [p, own.get(p)])]), unread: [] };

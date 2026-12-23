@@ -77,7 +77,7 @@
 "layout.grid": ["gridTemplateAreas"],
 "layout.grid.rowSizes": ["value"],
 "padding": ["bottom","top"],
-"part": ["animation","cornerShape","filter","foreign","margin","positionAnchor","transition"],
+"part": ["animation","cornerShape","cursor","filter","flexShrink","foreign","margin","positionAnchor","transition","writingMode"],
 "typography.variationSettings": ["opsz"]
 }
 }
