@@ -4218,6 +4218,48 @@ for (const [id, mode, css] of [
   ok('a text of several styles is cut at each part and each part takes every field it holds; what a span cannot hold is said',
     JSON.stringify(all.cuts) === '[0,5,14]' && all.d['font-weight'] === '600' && /Brand Sans/.test(all.d['font-family']) && 'font-size' in all.d && 'line-height' in all.d && 'letter-spacing' in all.d && all.d['text-transform'] === 'uppercase' && /underline/.test(Object.entries(all.d).filter(([k]) => /decoration/.test(k)).join()) && all.d['font-feature-settings'] === '"ss01" on' && /--text-link/.test(all.d.color)
     && !('text-indent' in block.d) && !('text-wrap-style' in block.d) && ['paragraphIndent (', 'textWrapStyle (', 'hyperlink ('].every((f) => block.css.includes(f)) && !('font-size' in face.d) && /typography/.test(face.css) && two.d['background-clip'] === 'text' && two.d.color === 'transparent', JSON.stringify([all.d, block, face, two], null, 1)); }
+// a part that hands back a case or a decoration its text does not have, or takes its text's case off, is no gap; what CSS
+// draws under every part of a text, its decoration, is one where a part has another; features taken off are written off
+{ const { sheetAndGaps } = await import('./to-code.mjs');
+  const at = (text, o) => { const css = sheetAndGaps({ contract: 1, component: 'Note', folder: 'note', props: {}, variants: [], anatomy: { root: { kind: 'container' }, label: { kind: 'text', parent: 'root', content: 'Read the terms', typography: 'literal 14/20 regular Brand Sans', ...text, styledTextSegments: [{ start: 0, end: 5 }, { start: 5, end: 14, ...o }] } } }, 'note', { naming: ELEMENT }).css; return { css, d: Object.assign({}, ...sheetRules(css).filter((r) => r.sel.endsWith('> [data-run="1"]')).map((r) => r.d)), said: /Not written/.test(css) }; };
+  const upper = [at({ textCase: 'upper' }, { textCase: 'none' }), at({ textCase: 'upper' }, { textCase: 'original' })], caps = at({ textCase: 'small_caps' }, { textCase: 'none' }), plain = [at({}, { textCase: 'none' }), at({}, { textDecoration: 'none' })], space = at({ letterSpacing: 2 }, { letterSpacing: 0 });
+  ok('a part of a text whose case is none is written so and said nowhere, nor is a decoration of none on a text of none, nor a spacing of 0', upper.every((x) => x.d['text-transform'] === 'none' && !x.said) && caps.d['font-variant-caps'] === 'normal' && !caps.said && plain.every((x) => !Object.keys(x.d).length && !x.said) && space.d['letter-spacing'] === '0' && !space.said, JSON.stringify([upper, caps, plain, space], null, 1));
+  const lined = [at({ textDecoration: 'underline' }, { textDecoration: 'none' }), at({ textDecoration: 'underline' }, { textDecoration: 'strikethrough' })], same = at({ textDecoration: 'underline' }, { textDecoration: 'underline' });
+  ok('a part whose decoration is not its text\'s is said: CSS draws the text\'s under every part of it', lined.every((x) => /textDecoration \(the underline of the whole text/.test(x.css)) && !same.said && lined[1].d['text-decoration-line'] === 'line-through', JSON.stringify([lined, same], null, 1));
+  const off = at({ openTypeFeatures: { SS01: true } }, { openTypeFeatures: {} });
+  ok('a part with none of its text\'s font features has them off', off.d['font-feature-settings'] === 'normal' && !off.said, JSON.stringify(off)); }
+// a part that fills its row's height up to a cap, through the sheet (browser-fact:percent-height-resolves): stretched in a row
+// its content sizes, 100% of one with a height, by what the row says of itself and, where the row fills or takes a share, by
+// what holds it; in the one variant or state that hugs, there alone; where nothing says, 100% and said
+{ const { sheetAndGaps } = await import('./to-code.mjs');
+  const row = (o, crossAlign = 'center') => ({ kind: 'container', layout: { direction: 'row', gap: 0, crossAlign }, ...o }), bar = (o) => ({ kind: 'container', order: 0, width: 20, height: 'fill', maxHeight: 40, background: 'C/line', ...o });
+  const sheet = (anatomy, more = {}) => sheetAndGaps({ contract: 1, component: 'Row', folder: 'row', props: {}, variants: [], anatomy, ...more }, 'row', { naming: ELEMENT }).css;
+  const of = (css, end = '[data-part="bar"]') => Object.assign({}, ...sheetRules(css).filter((r) => r.sel.endsWith(end)).map((r) => r.d)), said = (css) => /maxHeight \(/.test(css);
+  const stretched = (css, end) => { const x = of(css, end); return x['align-self'] === 'stretch' && !/100%/.test(x['block-size'] || ''); }, whole = (css, end) => { const x = of(css, end); return x['block-size'] === '100%' && !('align-self' in x); };
+  const one = (o, at) => sheet({ root: row(o, at), bar: bar({ parent: 'root' }) });
+  const hugs = [one({ height: 'hug' }), one({ height: 'hug' }, 'start')], fixed = [one({ height: 60 }), one({ height: 'C/h' })], start = one({ height: 60 }, 'start');
+  ok('a capped fill down is stretched in a row that hugs or starts its items, and 100% of a row of a stated height; the cap a hugging row cannot centre is said', hugs.every((c) => stretched(c)) && said(hugs[0]) && !said(hugs[1]) && stretched(start) && fixed.every((c) => whole(c) && !said(c)), [...hugs, ...fixed, start].join('\n'));
+  const held = (outer, height, o) => sheet({ root: outer, box: row({ parent: 'root', order: 0, height, ...o }), bar: bar({ parent: 'box' }) });
+  const column = (o) => ({ kind: 'container', layout: { direction: 'column', gap: 0 }, ...o });
+  const given = [held(row({ height: 'hug' }), 'fill'), held(column({ height: 'hug' }), 'fill'), held(row({ height: 60 }), '50%'), held(row({ height: 60 }), 'fill', { maxHeight: 50 })], none = [held(row({ height: 'hug' }), '50%'), held(column({ height: 'hug' }), '50%')];
+  ok('a row that fills has the height its parent gives it, and one that takes a share has one only where its parent does', given.every((c) => whole(c) && !said(c)) && none.every((c) => stretched(c) && said(c)), [...given, ...none].join('\n'));
+  const unsaid = [one({ height: 'fill' }), one({}), held({ kind: 'container', height: 60 }, 'fill'), held(row({}), '50%')];
+  ok('…and where the contract does not say what gives the row its height, 100% is written and said', unsaid.every((c) => whole(c) && said(c)), unsaid.join('\n'));
+  const props = { size: { type: 'enum', values: ['tall', 'snug'], default: 'tall' }, state: { type: 'enum', values: ['rest', 'hover'], default: 'rest', role: 'interaction', pointer: ['hover'] } };
+  const tree = { root: row({ height: 60 }), bar: bar({ parent: 'root' }) };
+  for (const [k, v, cond] of [['size', 'snug', /size="?snug/], ['state', 'hover', /:hover/]]) { const css = sheet(tree, { props: { [k]: props[k] }, variants: [{ when: { [k]: v }, set: { 'root.height': 'hug' } }] });
+    const rest = Object.assign({}, ...sheetRules(css).filter((r) => r.sel.endsWith('[data-part="bar"]') && !cond.test(r.sel)).map((r) => r.d)), there = Object.assign({}, ...sheetRules(css).filter((r) => r.sel.endsWith('[data-part="bar"]') && cond.test(r.sel)).map((r) => r.d));
+    ok(`a row that hugs only at ${k} ${v} stretches it there alone, and hands back its 100%`, rest['block-size'] === '100%' && !('align-self' in rest) && there['align-self'] === 'stretch' && 'block-size' in there && there['block-size'] !== '100%', css); }
+  const turned = (height) => sheet({ root: row({ height }), bar: { ...bar({ parent: 'root' }), width: 'fill', height: 20, maxHeight: undefined, maxWidth: 40, rotation: 90 } }), wrap = (css) => sheetRules(css).filter((r) => /bar/.test(r.sel) && r.d['container-type'] === 'size').map((r) => r.d)[0] || {};
+  const T = [turned('hug'), turned(60)];
+  ok('a part turned a quarter in a row that hugs has its wrapper stretched so, and the cap said as its width\'s', wrap(T[0])['align-self'] === 'stretch' && !('block-size' in wrap(T[0])) && /maxWidth \(/.test(T[0]) && wrap(T[1])['block-size'] === '100%' && !/max(Width|Height) \(/.test(T[1]), T.join('\n'));
+  const across = sheet({ root: row({ height: 'hug' }), bar: { ...bar({ parent: 'root' }), rotation: 90, width: 20 } });
+  ok('…and its own height, which lies along the row once turned, is said nowhere', !/max(Width|Height) \(/.test(across), across);
+  // a placed component whose row the placer lets hug: the part inside is stretched there, over its own sheet's 100%
+  const slab = { contract: 1, component: 'Slab', folder: 'slab', props: {}, variants: [], anatomy: { root: row({ height: 60 }), box: row({ parent: 'root', order: 0, height: 60 }), 'box/bar': bar({ parent: 'box' }) } };
+  const host = { contract: 1, component: 'Row', folder: 'row', props: {}, variants: [], anatomy: { root: row({ height: 60 }), slab: { kind: 'instance', component: 'Slab', parent: 'root', order: 0 }, 'slab/box': row({ parent: 'slab', order: 0, height: 'hug' }), 'slab/box/bar': bar({ parent: 'slab/box' }) } };
+  const placed = sheetAndGaps(host, 'row', { naming: ELEMENT, library: { slab, row: host } }).css;
+  ok('a part of a placed component whose row the placer lets hug is stretched there', /align-self: stretch/.test(placed), placed); }
 // a layer at Figma's NORMAL composites as one group; any other blend, or none recorded, writes no isolation
 { const at = (blend) => decl({ kind: 'container', ...(blend && { blend }) }, {});
   ok('a part at normal is isolated, one at another blend or none recorded is not', at('normal').isolation === 'isolate' && !('isolation' in at('multiply')) && !('isolation' in at()), JSON.stringify([at('normal'), at('multiply'), at()])); }

@@ -1829,6 +1829,9 @@ export function turnedParts(c) {
   return out;
 }
 
+/* The boxes of tree `a` holding `box`, the nearest first (css.mjs `above`). */
+const boxesOver = (a, box) => { const out = []; for (let p = box && a[box.parent]; p; p = a[p.parent]) out.push(p); return out; };
+
 /* What a text bound to a text property of `contract` shows: that property's default (css.mjs `words`, which says its
    white space from it); null for any other layer. Shared with to-markup, which says what an instance's override changes
    against the sheet this writes. */
@@ -1862,7 +1865,7 @@ function overrideOf(a, host, rel, m, mains, B = a, c = null, t = HOUSE) {
   // (the parent's border, and its size where it states a number: a part scaled in it is that share of it, so a glyph the
   // instance draws at its own size, the component's scaled, is the same share as the component's, never an override)
   const num = (v) => (typeof v === 'number' ? v : null);
-  const ctx = (x, par) => ({ root: false, holds: holds(x.kind), row: !par || !isColumn((par.layout || {}).direction), reversed: !!par && isReversed((par.layout || {}).direction), wrap: !!(par && par.layout && par.layout.wrap), flow: !!(par && par.layout && par.layout.direction), grid: !!(par && par.layout && par.layout.direction === 'grid'), anchors: false, box: par ? { width: num(par.width), height: num(par.height), border: borderBox(par) } : null, pull: null, words: wordsAt(x) });
+  const ctx = (x, par) => ({ root: false, holds: holds(x.kind), row: !par || !isColumn((par.layout || {}).direction), reversed: !!par && isReversed((par.layout || {}).direction), wrap: !!(par && par.layout && par.layout.wrap), flow: !!(par && par.layout && par.layout.direction), grid: !!(par && par.layout && par.layout.direction === 'grid'), anchors: false, box: par ? { width: num(par.width), height: num(par.height), border: borderBox(par) } : null, pull: null, words: wordsAt(x), up: par, above: boxesOver(par === ownPar ? ownUp : a, par) });
   // a nested instance is placed, never restyled here: where it sits and how big (PLACED), as any placed instance
   // (and its own styling over its component's root, drawn whole on both sides: an override set on the nested instance itself)
   // (a vector the placed component's markup draws as an SVG of its paths, vectorSvgOf: its fill and stroke the path's here too)
@@ -2417,7 +2420,7 @@ export function drawn(c, when, mains = NO_MAINS, t = HOUSE, known = {}) {
     if (e.fallback) e = { ...e, kind: 'instance' };
     const unheld = e.kind === 'instance' && mains !== NO_MAINS && !(e.component && mains(e.component, e.key));
     let asked;
-    const { decls, unread, unstated, rooms, before, after } = declarations(e, asked = { pseudo: !slotted && !(e.kind === 'instance' && !unheld), vector: vectorSvgOf(c, id, t), root: id === 'root', paragraphs: paragraphed(c, id, t), holds: holds(e.kind) || unheld, row: !parent || !isColumn((parent.layout || {}).direction), reversed: !!parent && isReversed((parent.layout || {}).direction), wrap: !!(parent && parent.layout && parent.layout.wrap), flow: !!(parent && parent.layout && parent.layout.direction), grid: !!(parent && parent.layout && parent.layout.direction === 'grid'), anchors, box, pull, inset, words: wordsOf(c, e) }, namesFor(t));
+    const { decls, unread, unstated, rooms, before, after } = declarations(e, asked = { pseudo: !slotted && !(e.kind === 'instance' && !unheld), vector: vectorSvgOf(c, id, t), root: id === 'root', paragraphs: paragraphed(c, id, t), holds: holds(e.kind) || unheld, row: !parent || !isColumn((parent.layout || {}).direction), reversed: !!parent && isReversed((parent.layout || {}).direction), wrap: !!(parent && parent.layout && parent.layout.wrap), flow: !!(parent && parent.layout && parent.layout.direction), grid: !!(parent && parent.layout && parent.layout.direction === 'grid'), anchors, box, pull, inset, words: wordsOf(c, e), up: turnBoxed(e, parent) ? null : parent, above: boxesOver(a, parent) }, namesFor(t));
     const kept = (e.kind === 'instance' && !unheld) || slotted ? decls.filter(([p]) => PLACED.test(p)) : decls;
     // a mask of its frame: the parts after it cut to its shape, the mask itself not painted (rules.mjs maskCuts)
     const cut = parent && maskCuts(a, e.parent)[id];
@@ -2440,7 +2443,7 @@ export function drawn(c, when, mains = NO_MAINS, t = HOUSE, known = {}) {
       const ictx = { root: false, holds: holds(e.kind), row: !parent || !isColumn((parent.layout || {}).direction), reversed: !!parent && isReversed((parent.layout || {}).direction), wrap: !!(parent && parent.layout && parent.layout.wrap), flow: !!(parent && parent.layout && parent.layout.direction), grid: !!(parent && parent.layout && parent.layout.direction === 'grid'), anchors: false, box: null, pull: null };
       const over = ownOverride(e, ictx, mains, t), said = new Set(over.changed.map(([p]) => p));
       // (what places it that CSS does not draw is this sheet's to say, as its placing is)
-      overGaps.push(...over.gaps); overLimits.push(...unread.filter((f) => /^(scaleFactor|position)\b/.test(f)), ...over.limits);
+      overGaps.push(...over.gaps); overLimits.push(...unread.filter((f) => /^(scaleFactor|position|maxHeight)\b/.test(f)), ...over.limits);
       // (the component's own value said only where a rule before this one sets it otherwise, `given`: elsewhere nothing,
       // so the component's own sheet, its pointer states included, holds there)
       kept.push(...over.changed, ...[...everOverrides(c, id, mains, ictx, t)].filter((p) => !said.has(p)).map((p) => [p, over.theirs.get(p) ?? 'unset', over.whys.get(p), true]));
@@ -2521,11 +2524,13 @@ export function drawn(c, when, mains = NO_MAINS, t = HOUSE, known = {}) {
         for (const p of [...own.keys()]) if (/^(position|inset.*|translate|z-index|(min-|max-)?(inline|block)-size|margin.*)$/.test(p)) own.delete(p);
         for (const [p, v] of [['position', 'absolute'], ['inset-inline-start', '50%'], ['inset-block-start', '50%'], ['translate', `${CENTRE_SHIFT} -50%`], ['inline-size', '100cqh'], ['block-size', '100cqw']]) own.set(p, { v, ...(SIZE.test(p) && { hook: '' }) });
       } else if (turnBoxed(e, parent)) {
-        const ctx = { root: false, holds: false, row: !isColumn((parent.layout || {}).direction), reversed: isReversed((parent.layout || {}).direction), wrap: !!parent.layout.wrap, flow: !!parent.layout.direction, grid: parent.layout.direction === 'grid', anchors: false, box: null, pull, inset, words: null };
+        const ctx = { root: false, holds: false, row: !isColumn((parent.layout || {}).direction), reversed: isReversed((parent.layout || {}).direction), wrap: !!parent.layout.wrap, flow: !!parent.layout.direction, grid: parent.layout.direction === 'grid', anchors: false, box: null, pull, inset, words: null, up: parent, above: boxesOver(a, parent) };
         // (its own minimum and maximum too, on the swapped axis: its own width's are the wrapper's height's; said there, so
         // the zero minimum a fill takes is not written over them)
         const swapped = Object.fromEntries([['width', e.height], ['height', e.width], ['minWidth', e.minHeight], ['maxWidth', e.maxHeight], ['minHeight', e.minWidth], ['maxHeight', e.maxWidth], ['cell', e.cell], ['flexShrink', e.flexShrink]].filter(([, v]) => v !== undefined));
-        const flow = declarations(swapped, ctx, namesFor(t)).decls;
+        const { decls: flow, unread: unsaid } = declarations(swapped, ctx, namesFor(t));
+        // (what the wrapper cannot say of the swapped sizes is the part's own, on its other axis: its cap down is its width's)
+        out[id].unread.push(...unsaid.filter((f) => f.startsWith('maxHeight (')).map((f) => f.replace('maxHeight', 'maxWidth')));
         const length = (v) => declarations({ width: v }, { row: false }, namesFor(t)).decls.find(([p]) => p === 'inline-size');
         out[`${id}::turn`] = { decls: new Map([['display', { v: 'block' }], ['position', { v: 'relative' }], ['container-type', { v: 'size' }], ...flow.map(([p, v, note]) => [p, { v, note }]), ...['order', 'z-index'].filter((p) => own.has(p)).map((p) => [p, own.get(p)])]), unread: [] };
         // (its place among its siblings, order and z-index, is the wrapper's: the wrapper is what the box lays out and, a size
@@ -2691,8 +2696,12 @@ export function drawn(c, when, mains = NO_MAINS, t = HOUSE, known = {}) {
         const { start, end, ...own } = r, block = RUN_BLOCK.filter((f) => own[f] !== undefined), at = (x) => declarations(x, {}, namesFor(t));
         for (const f of block) delete own[f];
         const text = { kind: 'text', ...Object.fromEntries(RUN_TEXT.filter((f) => e[f] !== undefined).map((f) => [f, e[f]])) }, base = at(text), d = at({ ...text, ...own });
+        // (its text's features taken off: none is what the font draws by itself, mdn-data font-feature-settings: normal)
+        if (own.openTypeFeatures && !Object.keys(own.openTypeFeatures).length && base.decls.some(([p]) => p === 'font-feature-settings')) d.decls.push(['font-feature-settings', 'normal']);
+        // (the text's own line is drawn under every part in it, whatever a part's own says: css-text-decor-3 §2)
+        const line = e.textDecoration && e.textDecoration !== 'none' && own.textDecoration && own.textDecoration !== e.textDecoration ? [`textDecoration (the ${e.textDecoration} of the whole text: CSS draws it under this part too)`] : [];
         const had = new Map(base.decls.map(([p, v]) => [p, v])), known = ((base.unstated || {}).gaps || []).map((g) => g.at), gaps = ((d.unstated || {}).gaps || []).filter((g) => !known.includes(g.at));
-        out[`${id}::run=${i}`] = { decls: new Map(d.decls.filter(([p, v]) => had.get(p) !== v).map(([p, v, note]) => [p, { v, note }])), unread: [...d.unread.filter((u) => !base.unread.includes(u)), ...block.map((f) => `${f} (of a part of the text: only a block of text takes it)`)], ...(gaps.length && { gaps }) };
+        out[`${id}::run=${i}`] = { decls: new Map(d.decls.filter(([p, v]) => had.get(p) !== v).map(([p, v, note]) => [p, { v, note }])), unread: [...d.unread.filter((u) => !base.unread.includes(u)), ...block.map((f) => `${f} (of a part of the text: only a block of text takes it)`), ...line], ...(gaps.length && { gaps }) };
         continue;
       }
       // (a run of several fills is no one colour: said, the text's own colour drawn there)

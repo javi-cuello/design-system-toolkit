@@ -11,7 +11,8 @@
  *          parent lays them out in a row (fill along it is flex, across it stretch), whether it sits in that
  *          parent's auto layout flow (a hug or a size along it never shrinks), and whether a part inside
  *          it is placed out of the flow (it is then their containing block)
- *          `up`, the parent's own fields: its height and how it aligns across, by which a capped fill down is written
+ *          `up`, the parent's own fields: its height and how it aligns across, by which a capped fill down is written;
+ *          `above`, the boxes holding that parent, the nearest first: whether a parent that fills has a height at all
  *   names  how a value is said: { token(name) → css, textStyle(name) → [[property, value]], number?(n) → css,
  *          takes?(property, value) → whether CSS has that value for it (to-code cssTakes; without one, the browser drawing it says) }
  *          (a number not given is rem, or px where it must not scale); a token it cannot name is undefined, and a
@@ -51,6 +52,9 @@ const TEXT_NOTE = 'no text style in the design';
 // what a text with no style says by leaving it out, each inherited in CSS, so written or it takes its host's
 // the longhand each side of a padding is, where one is written alone
 const PADDING = { top: 'padding-block-start', end: 'padding-inline-end', bottom: 'padding-block-end', start: 'padding-inline-start' };
+// Figma's words for a text drawn in no case and no decoration (@figma/plugin-typings, TextCase ORIGINAL, TextDecoration
+// NONE): nothing to write, never a value CSS lacks
+const UNCHANGED = ['original', 'none'];
 const UNSAID = [['font-style', 'normal'], ['letter-spacing', 'normal'], ['text-transform', 'none'], ['font-variant-caps', 'normal']];
 
 // (whole: a design length holds six decimals, so its rem ten; rounded shorter, the sheet said another number than the
@@ -145,7 +149,27 @@ const cssCorner = (v) => typeof v === 'string' && /[%/]/.test(v) && new RegExp(`
 const repeating = (f) => typeof f === 'string' && /^repeating-(linear|radial|conic)-gradient\(.+\)$/.test(f);
 export const shareable = (whole, offset, own) => typeof whole === 'number' && whole > 0 && typeof offset === 'number' && typeof own === 'number';
 
-export function declarations(e, { vector = false, root = false, holds = false, row = true, reversed, wrap = false, flow = false, grid = false, anchors = false, box = null, pull = null, inset = null, words = null, paragraphs = false, pseudo = false, up = null } = {}, names) {
+/* Whether box `b`, held by `above` (nearest first), has a height a share of it resolves against
+   (browser-fact:percent-height-resolves): true; false, it is as high as what it holds; null, the contract does not say. */
+function givenHeight(b, [up, ...above] = []) {
+  const h = b.height;
+  if (typeof h === 'number') return true;
+  if (h === 'hug') return false;
+  if (h === 'fill') {
+    const l = (up && up.layout) || {};
+    // (grown along a column or stretched across a row it has one; capped in a row it does not start in, it is written 100%
+    // of that row, stretchesCapped, so it has one where the row does, and is stretched where the row hugs)
+    if (!l.direction || leavesFlow(b.position) || b.absolute) return null;
+    return b.maxHeight === undefined || !isRow(l.direction) || startsAcross(up) || givenHeight(up, above) === false ? true : givenHeight(up, above);
+  }
+  if (typeof h !== 'string' || unnamed(h)) return null;
+  // (a share is one of what holds it; a size by its content is none; any other CSS states, or a token, is a length)
+  if (!cssSize(h)) return true;
+  return /^(min|max|fit)-content/.test(h.trim()) ? false : !/%/.test(h) ? true : up ? givenHeight(up, above) : null;
+}
+const startsAcross = (up) => [undefined, 'start', 'stretch'].includes((up.layout || {}).crossAlign);
+
+export function declarations(e, { vector = false, root = false, holds = false, row = true, reversed, wrap = false, flow = false, grid = false, anchors = false, box = null, pull = null, inset = null, words = null, paragraphs = false, pseudo = false, up = null, above = [] } = {}, names) {
   // (a token named by the collection this layer records, where the names know layers: to-code tokenNames.at)
   // (and the gap tokens below 0 the names carry, to-code namesFor, kept whichever layer names them)
   const below = names && names.belowZero, visibility = names && names.visibility, takes = (names && names.takes) || (() => true);
@@ -275,9 +299,11 @@ export function declarations(e, { vector = false, root = false, holds = false, r
   else if (ratio != null) lack('targetAspectRatio', 'one side of the ratio not recorded');
   const stretchesCapped = () => {
     if (!up) return false;
-    const at = (up.layout || {}).crossAlign, start = at === undefined || at === 'start' || at === 'stretch';
-    if (!start && up.height === 'hug') unread.push(`maxHeight (a fill capped in a row that hugs and aligns it ${at}: CSS stretches it from the start, so where the cap holds it short it stands there)`);
-    return start || up.height === 'hug';
+    if (startsAcross(up)) return true;
+    const at = up.layout.crossAlign, given = givenHeight(up, above);
+    if (given === false) unread.push(`maxHeight (a fill capped in a row that hugs and aligns it ${at}: CSS stretches it from the start, so where the cap holds it short it stands there)`);
+    else if (given === null) unread.push(`maxHeight (a fill capped in a row that aligns it ${at} and whose height the contract does not give: written 100% of the row, which is the part's own content where nothing gives the row one)`);
+    return given === false;
   };
   // fill, hug or a size: hug is the box's own, fill grows along the parent's flow or stretches across it
   for (const [k, prop, along] of [['width', 'inline-size', row], ['height', 'block-size', !row]]) {
@@ -313,7 +339,7 @@ export function declarations(e, { vector = false, root = false, holds = false, r
     // filled across and capped (a dialog's panel to 556): stretched, the cap would pin it to the start, so it takes
     // the full size instead and sits where its parent aligns it, as Figma has it
     // (down, 100% is nothing in a row its content sizes, browser-fact:percent-height-resolves: there it is stretched (figma-fact:fill-across-hug-stretches), and
-    // wherever the row aligns at the start, where the cap would pin it anyway; `up`, the parent's own fields, says which)
+    // wherever the row aligns at the start, where the cap would pin it anyway; `up` and `above` say which, givenHeight)
     // (along, its share and no more: Figma's fill does not grow to what it holds, a state layer 40 tall holding 44, so
     // CSS's automatic minimum, min-width: auto (css-flexbox-1 §4.5), is set to 0, unless the part has a minimum of its own,
     // or its parent wraps: there the content size is where a line breaks, and at 0 no item would ever wrap)
@@ -846,7 +872,7 @@ export function declarations(e, { vector = false, root = false, holds = false, r
   if (ls !== undefined) { const share = spacingToCss(ls); put('letter-spacing', share ?? len(ls, true), share || literal(ls) ? TEXT_NOTE : undefined); }
   for (const [k, rows] of [['textCase', CASE_ROWS], ['textDecoration', DECORATION_ROWS]]) {
     const w = take(k), d = w && textToCss(rows, w);
-    if (d) put(d[0], d[1]); else if (w) unread.push(`${k} (${w}: no CSS writes it)`);
+    if (d) put(d[0], d[1]); else if (w && !UNCHANGED.includes(w)) unread.push(`${k} (${w}: no CSS writes it)`);
   }
   // the decoration's face, the indent, the wrap and the hanging punctuation (snapshot 0.114.0), each as the property that
   // holds it; a hanging list is the list's own marker position, which no property of one text element sets: said unwritten
