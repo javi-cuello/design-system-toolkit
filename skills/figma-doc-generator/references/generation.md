@@ -42,12 +42,13 @@ node scripts/docgen.js --styles <snapshot tokens.json>   # → { textStyles, eff
 
 ```js
 // in the TARGET, with that JSON as STYLES; bindings are variable NAMES,
-// because ids are file-local, and styleIndexByName resolves them here
+// because ids are file-local; a shadow's colour also carries its variable's key,
+// and styleIndexByName finds it here
 const fx = STYLES.effectStyles, tx = STYLES.textStyles
 const vidx = await styleIndexByName()
 await generateShadows('Shadows', shSet, teComp, peComp, fx, vidx, fmt)
 await generateTextStyles(tx, plan, shSet, tvComp, tsComp, webByGroup, vidx,
-                        { letterSpacingUnit: "rem", rootSize: 16 })   // opts: omit for em
+                        { letterSpacingUnit: "rem", rootSize: ROOT })   // opts: omit for em; ROOT is the root size the project states
 ```
 
 **The snapshot is the only input for these two pages**. A live reader of styles, beside the snapshot plugin and the token export, was a third reader of one fact. The three disagreed on line-height rounding and on which bindings they carried. The accepted cost: a file with no snapshot cannot have these two pages generated.
@@ -56,7 +57,7 @@ await generateTextStyles(tx, plan, shSet, tvComp, tsComp, webByGroup, vidx,
 
 **`generateTextStyles`** returns one page per parent tier, applies the per-group unit decision, and never converts an alias cell. It imports each text style **in the same call that applies it**, because a style id does not survive a plugin restart.
 
-**Its last argument is the web letter-spacing unit**, a project ruling rather than a fact about the styles. Omit it for `em`. Pass `{ letterSpacingUnit: "rem", rootSize: 16 }` where the project documents rem. This is not a suffix swap: Figma's percent is relative to the *font* size and rem to the *root*. So the value is computed from each style's own `fontSize` ([colour-and-units.md](colour-and-units.md) § *rem letter-spacing depends on size*).
+**Its last argument is the web letter-spacing unit**, a project ruling rather than a fact about the styles. Omit it for `em`. Pass `{ letterSpacingUnit: "rem", rootSize }` where the project documents rem, with the root size it states. With none stated, each cell that needs it reads "-" and is a gap. This is not a suffix swap: Figma's percent is relative to the *font* size and rem to the *root*. So the value is computed from each style's own `fontSize` ([colour-and-units.md](colour-and-units.md) § *rem letter-spacing depends on size*).
 
 What stays yours after that: the width ladder (a separate call, by the reflow rule), and the items under *What stays yours* in SKILL.md.
 

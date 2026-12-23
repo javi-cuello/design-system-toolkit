@@ -342,6 +342,9 @@ eq(D.num(undefined), '-', 'num: absent renders as a dash, not "undefined"');
   eq(e.effects[0].radius, 4, 'stylesFromSnapshot: blur becomes radius');
   eq(e.effects[0].bound.radius, 'Effects/Shadow/Blur/4', 'stylesFromSnapshot: a layer binding is its variable NAME');
   eq(Math.round(e.effects[0].color.a * 100), 10, 'stylesFromSnapshot: the colour string parses back to channels');
+  eq(e.effects[0].colorKey, undefined, 'stylesFromSnapshot: a colour binding recorded with no key carries none');
+  snap.effects[0].layers[0].bound.color.key = 'VK';
+  eq(D.stylesFromSnapshot(snap).effectStyles[0].effects[0].colorKey, 'VK', 'stylesFromSnapshot: a colour binding keeps its variable key, which finds it in the target');
   eq(e.effects[1].type, 'BACKGROUND_BLUR', 'stylesFromSnapshot: a blur layer is documented, not dropped');
   var threw = null;
   try { D.stylesFromSnapshot({ textStyles: [{ name: 'Old', size: 16 }], effects: [] }); } catch (x) { threw = x.message; }

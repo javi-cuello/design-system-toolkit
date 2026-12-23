@@ -1,5 +1,6 @@
 # Changelog — figma-doc-generator
 
+- 1.29.0 (2026-12-23): a shadow's colour swatch is bound by its variable's key, in its collection's default mode; where the snapshot has no key and several collections hold the name, the swatch is off and a gap names them. Letter spacing in `rem` with no root size or font size stated reads "-" and is a gap, never worked out from 16 or shown as `0rem`. A swatch whose alias passes through a collection with no mode of the column's name is counted as assisted (`swatchMode`), at any depth. The closing report shows the metric tables' gaps too. Source hashes change.
 - 1.28.0 (2026-12-22): `verifyPage` returns `unstated` in place of `fallbacks` (toolkit-standard §D 15). A text metric the style does not state reads "-", not `0em` or `Auto`. A shadow layer with a missing value is left out of the preview.
 - 1.27.4 (2026-12-14): every empty catch says why; a shadow swatch whose effect style will not link takes its values, and a text sample whose style will not link says so on its label, which verify reads.
 - 1.27.3 (2026-12-04): where rulings are read and written says `decisions.md`, or the context document's §6 where there is none, so an unsplit project gets no bare decisions.md (review of report 76a11917).

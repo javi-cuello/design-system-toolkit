@@ -467,17 +467,19 @@ console.log("test-recipes — the page recipe against a fake Figma\n");
   });
 })
 
-/* 10 — styleIndexByName spans local and library, local wins */
+/* 10 — styleIndexByName spans local and library, every variable of a name kept */
 .then(function () {
-  const local = { id: "L", name: "Colour/Shadow/medium", variableCollectionId: "cL" };
+  const local = { id: "L", key: "lk", name: "Colour/Shadow/medium", variableCollectionId: "cL" };
   const remote = { id: "R", key: "rk", name: "Colour/Other", variableCollectionId: "cR" };
+  const twin = { id: "T", key: "tk", name: "Colour/Shadow/medium", variableCollectionId: "cR" };
   buildWorld({ collections: [{ id: "cL", name: "Local", modes: [{ modeId: "m", name: "Light" }] }],
     vars: [local], extern: {}, externColl: { cR: { id: "cR", name: "Remote", modes: [{ modeId: "r", name: "Light" }] } },
-    libCollections: [{ key: "LC", name: "Remote", libraryName: "Lib" }], libVars: [remote] });
+    libCollections: [{ key: "LC", name: "Remote", libraryName: "Lib" }], libVars: [remote, twin] });
   loadScripts();
   return global.styleIndexByName().then(ix => {
-    check("styleIndexByName includes local variables", ix.byName["Colour/Shadow/medium"].id === "L");
-    check("styleIndexByName imports library variables too", ix.byName["Colour/Other"].id === "R");
+    check("styleIndexByName includes local variables", (ix.byKey || {}).lk === local);
+    check("styleIndexByName imports library variables too", !!(ix.byKey || {}).rk && ix.byKey.rk.id === "R");
+    check("styleIndexByName keeps every variable a name has", [].concat(ix.byName["Colour/Shadow/medium"]).map(v => v.id).join() === "L,T", JSON.stringify(ix.byName));
     check("styleIndexByName caches the remote collection", !!ix.collById["cR"]);
   });
 })
@@ -663,7 +665,7 @@ console.log("test-recipes — the page recipe against a fake Figma\n");
   buildWorld({ collections: [], vars: [], extern: {}, externColl: {}, libCollections: [], libVars: [] });
   loadScripts();
   const pv = { id: "V9", name: "Colour/Shadow/Drop/medium", resolvedType: "COLOR", variableCollectionId: "cS" };
-  const vidx = { byName: { "Colour/Shadow/Drop/medium": pv },
+  const vidx = { byKey: {}, byName: { "Colour/Shadow/Drop/medium": [pv] },   // the style names no key: the one variable of that name
                  collById: { cS: { id: "cS", name: "Sem", modes: [{ modeId: "mL", name: "Light" }] } } };
   const cells = [makeCell(), makeCell(), makeCell(), makeCell(), makeCell(), makeCell()];
   const sw = cells[5].findOne(n => n.name === "Swatch");
@@ -966,9 +968,10 @@ console.log("test-recipes — the page recipe against a fake Figma\n");
 })
 
 /* 1.20.0 — every tier an alias passes through is pinned to the column's mode (D46) */
-.then(function () {
+.then(async function () {
+ for (const [light, dark] of [["Light", "Dark"], ["Day", "Night"]]) {
   const PL = "p/l", PD = "p/d", EL = "e/l", ED = "e/d";
-  const prim = { id: "cP", name: "Primitives", modes: [{ modeId: PL, name: "Light" }, { modeId: PD, name: "Dark" }] };
+  const prim = { id: "cP", name: "Primitives", modes: [{ modeId: PL, name: light }, { modeId: PD, name: dark }] };
   const parent = { id: "c1", name: "Semantic - Brand", modes: coll.modes };
   const ext = { id: "cE", name: "Brand C", isExtension: true, parentVariableCollectionId: "c1", variableIds: ["s1", "k1"],
     modes: [{ modeId: EL, name: "Light", parentModeId: LIGHT }, { modeId: ED, name: "Dark", parentModeId: DARK }] };
@@ -987,7 +990,10 @@ console.log("test-recipes — the page recipe against a fake Figma\n");
     n.componentProperties = { "Heading text#0:7": { type: "TEXT", value: "H" } }; return n;
   });
   const tblSet = makeSet("Table - Colour", ["Alias=False", "Alias=True"], makeTableVariant);
-  return global.generate("Brand C", "Brand C", "hex", shSet, tblSet, "Name").then(page => {
+  await global.generate("Brand C", "Brand C", "hex", shSet, tblSet, "Name").then(page => {
+    const said = (JSON.parse(page.getPluginData("dg.expect")).unstated || { assisted: {} }).assisted.swatchMode;
+    if (light !== "Light") { check("alias chain: a deeper collection with no mode of the column's name is counted as assisted, once a cell", !!said && said.length === 4 && new Set(said).size === 4, JSON.stringify(said)); return; }
+    check("alias chain: nothing is said where every collection has the column's mode", !said, JSON.stringify(said));
     const cells = page.findAll(n => n.type === "INSTANCE" && /^Cell/.test(n.name) && n.explicitVariableModes);
     const compCell = cells.find(c => { const sw = c.findOne(n => n.name === "Swatch"); return sw && sw.fills[0] && sw.fills[0].boundVariables && sw.fills[0].boundVariables.color.id === "s1"; });
     check("alias chain: a component token's swatch is bound to its semantic", !!compCell, cells.length);
@@ -995,6 +1001,7 @@ console.log("test-recipes — the page recipe against a fake Figma\n");
     check("alias chain: the brand EXTENSION is pinned, not only the primitives", m.cE === EL || m.cE === ED, JSON.stringify(m));
     check("alias chain: the primitives are pinned to the same mode, through the brand's override", m.cP === (m.cE === EL ? PL : PD), JSON.stringify(m));
   });
+ }
 })
 
 /* 1.19.0 — a build that throws must not cost the page it was replacing (D44) */
@@ -1115,6 +1122,51 @@ console.log("test-recipes — the page recipe against a fake Figma\n");
   const r = await global.verifyPage(page), dark = coll.modes.find(m => m.modeId === DARK).name;
   check("unstated: a value missing from a mode and an alias to nothing come back from verifyPage, each by variable and mode",
     !!r.unstated && r.unstated.gaps.map(g => g.kind + " " + g.at).join() === "value Blue/1/" + dark + ",alias Blue/2/" + dark, JSON.stringify(r.unstated));
+})
+
+/* 1.29.0 — a swatch is bound by its variable's key, never to one of several holding its name; rem is never worked out from a root size nobody stated */
+.then(async function () {
+  const A = { id: "vA", key: "kA", name: "Shadow/soft", resolvedType: "COLOR", variableCollectionId: "cA" }, B = { id: "vB", key: "kB", name: "Shadow/soft", resolvedType: "COLOR", variableCollectionId: "cB" };
+  const modes = [{ modeId: "dark", name: "Dark" }, { modeId: "light", name: "Light" }];
+  buildWorld({ collections: [{ id: "cA", name: "Brand A", modes, defaultModeId: "light" }, { id: "cB", name: "Brand B", modes, defaultModeId: "light" }], vars: [A, B], extern: {}, externColl: {}, libCollections: [], libVars: [] });
+  loadScripts();
+  const vidx = await global.styleIndexByName();
+  const run = async (colorKey) => {
+    const u = { gaps: [], assisted: {} }, cells = [makeCell(), makeCell(), makeCell(), makeCell(), makeCell(), makeCell()], sw = cells[5].findOne(n => n.name === "Swatch");
+    let pinned = null;
+    cells[5].setExplicitVariableModeForCollection = (c, m) => { pinned = c.id + "/" + m; };
+    sw.fills = [{ type: "SOLID", color: { r: 1, g: 1, b: 1 }, boundVariables: { color: { id: "DONOR" } } }];
+    await global.fillEffectRow(cells, { type: "DROP_SHADOW", x: 0, y: 2, radius: 4, spread: 0, color: rgb(0, 0, 0), bound: { color: "Shadow/soft" }, colorKey }, vidx, "hex", u, "Soft[0]");
+    const k = Object.keys(cells[5].componentProperties).find(x => x.indexOf("Swatch") === 0);
+    return { u, pinned, id: ((sw.fills[0].boundVariables || {}).color || {}).id, on: cells[5].componentProperties[k].value };
+  };
+  const a = await run("kA"), b = await run("kB");
+  check("swatch: the style's variable key picks between two of one name", a.id === "vA" && b.id === "vB" && !a.u.gaps.length && !b.u.gaps.length, JSON.stringify([a, b]));
+  check("swatch: pinned to its collection's own default mode, not the first listed", a.pinned === "cA/light", a.pinned);
+  const n = await run(undefined), g = n.u.gaps[0] || {};
+  check("unstated: a shadow colour named with no key, where two collections hold the name, binds nothing and names both",
+    n.u.gaps.length === 1 && g.at === "Soft[0].color" && g.kind === "swatch" && /Brand A.*Brand B/.test(g.why) && n.on === false && n.pinned === null, JSON.stringify(n));
+  const gone = await run("kZ");
+  check("swatch: a key the target does not hold is out of reach, never the same name's variable", !gone.id && !gone.u.gaps.length && !!gone.u.assisted.swatch, JSON.stringify(gone));
+})
+.then(async function () {
+  const lbl = c => { const k = Object.keys(c.componentProperties).find(x => x.indexOf("Label text") === 0); return c.componentProperties[k].value; };
+  const run = async (value, fontSize, opts) => {
+    const u = { gaps: [], assisted: {} }, cells = [makeCell(), makeCell(), makeCell(), makeCell(), makeCell(), makeCell()];
+    await global.fillTextValueRow(cells, { row: "md", web: true, s: { name: "Body/md", family: "Inter", fontSize, style: "Regular", letterSpacing: { unit: "PERCENT", value }, lineHeight: { unit: "PERCENT", value: 150 }, bound: { fontSize: "Font/Size/16" } } }, {}, Object.assign({ letterSpacingUnit: "rem" }, opts), u);
+    return lbl(cells[4]) + " " + u.gaps.map(g => g.kind + " " + g.at + " " + g.why).join();
+  };
+  const noRoot = await run(-1, 16, {}), noSize = await run(-1, undefined, { rootSize: 16 }), zero = await run(0, undefined, {});
+  check("unstated: rem with no root size stated is a gap, never worked out from 16", /^- value Body\/md\.letterSpacing .*root size/.test(noRoot), noRoot);
+  check("unstated: rem with no font size is a gap, never 0rem", /^- value Body\/md\.letterSpacing .*font size/.test(noSize), noSize);
+  check("a letter spacing stated as 0 is 0rem with neither size", zero === "0rem ", zero);
+
+  const variant = makeTableVariant("Alias=False", 2), host = node("FRAME", "Type");
+  variant.createInstance = () => { const i = deepClone(variant); i.name = "Table - Global"; return i; };
+  let res = null, threw = null;
+  try { res = global.generateMetricTables(host, variant, [{ name: "Body/md", letterSpacing: { unit: "PERCENT", value: -1 }, bound: {} }], { letterSpacingUnit: "rem", rootSize: 16, fields: ["letterSpacing"] }); } catch (e) { threw = e.message; }
+  const cells = res && getCells(host.children[0].findOne(n => n.name === "Rows slot").children[0]);
+  check("unstated: a metric table's rem row with no font size reads - and names its style", !!cells && lbl(cells[1]) === "-" && res[0].unstated.gaps.map(g => g.at).join() === "Body/md.letterSpacing", threw || JSON.stringify(res));
 })
 
 .then(function () {

@@ -888,6 +888,7 @@ globalThis.__DOCGEN_FACTORY = function () {
         return { name: e.name, key: e.key, effects: (e.layers || []).map(function (l) {
           return { type: l.type, x: l.x, y: l.y, radius: l.blur, spread: l.spread,
             color: l.color ? figmaRgba(l.color) : null,
+            colorKey: ((l.bound || {}).color || {}).key,   // which variable: two collections can hold one name
             bound: names([['offsetX', 'x'], ['offsetY', 'y'], ['radius', 'blur'], ['spread', 'spread'], ['color', 'color']], l.bound) };
         }) };
       })

@@ -55,9 +55,11 @@ async function fillValueCell(cell, row, mode, modeNames, fmt, idx, collObj, unst
         var pmId = null;
         for (var i = 0; i < pc.modes.length; i++) if (pc.modes[i].name === mode.name) pmId = pc.modes[i].modeId;
         // no mode of that name: its first one, and said where there was a choice
-        if (pmId === null) { pmId = pc.modes[0].modeId; if (pc.modes.length > 1) assistAt(unstated, "swatchMode", at); }
+        var first = pmId === null && pc.modes.length > 1;
+        if (pmId === null) pmId = pc.modes[0].modeId;
         await bindSwatch(cell, pv, pc, pmId);
-        await pinAliasChain(cell, idx, pv, mode.name, collObj);
+        if (await pinAliasChain(cell, idx, pv, mode.name, collObj)) first = true;
+        if (first) assistAt(unstated, "swatchMode", at);
       }
     }
     return;
@@ -243,7 +245,7 @@ async function generate(collName, pageName, fmt, shSet, tblSet, firstColLabel, l
 async function generateShadows(pageName, shSet, teComp, peComp, styles, vidx, fmt) {
   await loadDocFonts();
   fmt = fmt || "hex";
-  vidx = vidx || { byName: {}, collById: {} };
+  vidx = vidx || { byName: {}, byKey: {}, collById: {} };
 
   var groupOrder = [], byGroup = {};
   for (var i = 0; i < styles.length; i++) {
@@ -370,10 +372,16 @@ async function fillEffectRow(cells, eff, vidx, fmt, unstated, at) {
     var isColor = FIELDS[c] === "color";
     if (name) {
       setAliasCell(cells[c], isColor ? name : DOCGEN.lastSegment(name), isColor);
-      var pv = vidx.byName[name];
-      if (isColor && pv) {
-        var pc = vidx.collById[pv.variableCollectionId];
-        if (pc) await bindSwatch(cells[c], pv, pc, pc.modes[0].modeId);
+      // by the variable's key; a style that records none names one only where a single variable has that name
+      var held = !isColor ? [] : eff.colorKey ? [vidx.byKey[eff.colorKey]].filter(Boolean) : vidx.byName[name] || [];
+      if (held.length > 1) {
+        setSwatchBool(cells[c], false);                    // off, or it shows the donor row's colour
+        gapAt(unstated, at + ".color", "swatch", held.length + " variables are named " + name + ", in " +
+          held.map(function (v) { return (vidx.collById[v.variableCollectionId] || {}).name || v.variableCollectionId; }).join(", ") +
+          ", and the snapshot records no key to tell them apart: take a new snapshot");
+      } else if (held.length) {
+        var pc = vidx.collById[held[0].variableCollectionId];
+        if (pc) await bindSwatch(cells[c], held[0], pc, pc.defaultModeId);
       } else if (isColor) {
         // The token is real but UNREACHABLE from here — a hidden primitive tier
         // publishes nothing, so vidx cannot hold it. Leaving the swatch alone is
@@ -408,7 +416,7 @@ async function fillEffectRow(cells, eff, vidx, fmt, unstated, at) {
  * pages it built — one per parent tier, or a single page when there is none. */
 async function generateTextStyles(styles, plan, shSet, tvComp, tsComp, webByGroup, vidx, opts) {
   await loadDocFonts();
-  webByGroup = webByGroup || {}; vidx = vidx || { byName: {}, collById: {} };
+  webByGroup = webByGroup || {}; vidx = vidx || { byName: {}, byKey: {}, collById: {} };
   // The web letter-spacing unit is a PROJECT decision, not a fact about the styles.
   // unitTextFor's web branch emits em, which is right for a CSS-em project and
   // wrong for one that documents rem — and rem is not em-with-a-different-suffix:
@@ -513,11 +521,11 @@ async function generateTextStyles(styles, plan, shSet, tvComp, tsComp, webByGrou
 // One place decides the letter-spacing string, so the table and any badged
 // metric table cannot disagree. rem is size-dependent, so it is computed from
 // the style's OWN fontSize against the project root — never from the root alone.
+// Null when either size is not stated: the caller writes "-" and names the gap.
 function letterSpacingText(st, web, opts) {
   if (web && opts && opts.letterSpacingUnit === "rem") {
-    var o = st.letterSpacing;
-    if (!o || !o.value) return "0rem";
-    return DOCGEN.cssLetterSpacingRem(o, st.fontSize, opts.rootSize || 16) || "0rem";
+    if (st.letterSpacing.value === 0) return "0rem";
+    return DOCGEN.cssLetterSpacingRem(st.letterSpacing, st.fontSize, opts.rootSize);
   }
   return DOCGEN.unitTextFor("letterSpacing", st.letterSpacing, st.fontSize, web);
 }
@@ -536,7 +544,11 @@ async function fillTextValueRow(cells, entry, vidx, opts, unstated) {
       gapAt(unstated, st.name + "." + FIELD[c], "value", "the style states no value and no variable");
       setCellText(cells[c], "-"); continue;
     }
-    if (FIELD[c] === "letterSpacing") setCellText(cells[c], letterSpacingText(st, entry.web, opts));
+    if (FIELD[c] === "letterSpacing") {
+      var ls = letterSpacingText(st, entry.web, opts);
+      if (ls === null) gapAt(unstated, st.name + ".letterSpacing", "value", "rem needs " + (opts.rootSize ? "the style's font size" : "the project's root size (opts.rootSize)") + ", which is not stated");
+      setCellText(cells[c], ls === null ? "-" : ls);
+    }
     else if (FIELD[c] === "lineHeight") setCellText(cells[c], DOCGEN.unitTextFor("lineHeight", st.lineHeight, st.fontSize, entry.web));
     else if (FIELD[c] === "fontFamily") setCellText(cells[c], st.family);
     else if (FIELD[c] === "fontSize") setCellText(cells[c], DOCGEN.num(st.fontSize));
@@ -597,16 +609,18 @@ function generateMetricTables(frame, tblVariant, styles, opts) {
     // line-height is ALWAYS value-keyed; only rem letter-spacing is size-dependent
     var rows = DOCGEN.metricRows(styles, field, isLs && unit === "rem");
     var labels = rows.map(function (row) {
+      if (isLs && unit === "rem" && row.value !== 0 && !row.size) return "-";   // its styles are named as gaps below
       return isLs ? DOCGEN.letterSpacingLabel(row, unit, opts.rootSize) : DOCGEN.lineHeightLabel(row, unit);
     });
     for (var q = 0; q < rows.length; q++) if (labels[q] === null) throw new Error(
       "generateMetricTables: " + field + " " + DOCGEN.metricRowName(rows[q]) + " is in pixels, and " + unit +
       " needs the font size to convert it — answer 'authored' for this field, or bind the value to a variable.");
-    // a style with neither a variable nor a value has no row to put it in: named in what this returns
+    // a style with neither a variable nor a value has no row to put it in, and one with no font size no rem: named in what this returns
     var unstated = newUnstated();
     styles.forEach(function (s) {
       if ((s.boundVariables && s.boundVariables[field]) || (s.bound && s.bound[field])) return;
       if (!s[field]) gapAt(unstated, s.name + "." + field, "value", "the style states no value and no variable");
+      else if (isLs && unit === "rem" && s[field].value !== 0 && !s.fontSize) gapAt(unstated, s.name + "." + field, "value", "rem needs the style's font size, which is not stated");
     });
     plan.push({ unstated: unstated, isLs: isLs, rows: rows, labels: labels, name: isLs ? "Letter spacing" : "Line height" });
   }

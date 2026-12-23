@@ -5,7 +5,7 @@ description: Auto-generate or regenerate documentation pages that mirror a Figma
 
 # Figma Documentation Generator
 
-**Version 1.28.0** — history in CHANGELOG.md.
+**Version 1.29.0** — history in CHANGELOG.md.
 
 This skill writes documentation pages that mirror a Figma library: a page per variable collection, a Shadows page and text-style pages. Every name, count and value comes from the source file at run time. Only the frame chrome (padding, corner radius, spacing) is the skill's own fixed design, and verification asserts it on purpose.
 
@@ -155,7 +155,7 @@ Run the OKLCH coverage count here. **Plugin data is per file**. The full list an
 
 For web groups, document line-height unitless (`150%` becomes `1.5`) and letter-spacing in `em` (`2%` becomes `0.02em`). Both conversions are exact.
 
-**Decide per group**, from the first segment of each style name. Ask when that segment is ambiguous, and never infer web from the file or collection name. Never convert an alias cell, a variables page or the samples table. Record the per-group map and report it. Detection, the question and scope: [colour-and-units.md](references/colour-and-units.md) § *Step 2.1*.
+**Decide per group**, from the first segment of each style name. Ask when that segment is ambiguous, and never infer web from the file or collection name. Never convert an alias cell, a variables page or the samples table. Record the per-group map and report it. Where the project documents letter-spacing in `rem`, pass `generateTextStyles` both `letterSpacingUnit: "rem"` and `rootSize`, the root size the context document or the person states. Never fill in 16: with no root size, each cell that needs one reads "-" and is a gap. Detection, the question and scope: [colour-and-units.md](references/colour-and-units.md) § *Step 2.1*.
 
 ### Step 2.2 — Type metrics that are not variables (opt-in)
 
@@ -181,7 +181,7 @@ Load [recipes.md](references/recipes.md) for the page type and [helpers.md](refe
 
 - `partial` means a check had nothing to compare against. Say so, and never call it clean.
 - After a hand refill in place, pass the expectation as the second argument.
-- `unstated` is there when the page could not state something. Its `gaps` list each fact with no value: the cell reads "-" or "?". Its `assisted` lists each value taken from a second source, such as `colour`, the hex labels of an OKLCH run. Name each in the report.
+- `unstated` is there when the page could not state something. Its `gaps` list each fact with no value: the cell reads "-" or "?". Its `assisted` lists each value taken from a second source, such as `colour`, the hex labels of an OKLCH run. `generateMetricTables` returns its own `unstated` on a table, which `verifyPage` does not repeat. In the closing report, show the person every entry of both lists, from both.
 - Whether an issue is a defect is still yours (governing lesson 3).
 
 **What `verifyPage` checks is not checked again by hand** (toolkit-standard §D 23). The checks below are about intent, or span pages, so no query makes them:

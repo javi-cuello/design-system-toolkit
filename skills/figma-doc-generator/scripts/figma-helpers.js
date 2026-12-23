@@ -194,21 +194,25 @@ async function bindSwatch(cell, variable, collectionObj, modeId) {
    variable is itself an alias (a component token -> a semantic -> a primitive)
    the next tier fell back to the page default, so a Dark column showed a Light
    value and a brand page showed the base brand. On an extension's page the
-   extension is pinned in its parent's place, and its overrides are followed. */
+   extension is pinned in its parent's place, and its overrides are followed.
+   True where a collection has several modes and none of the column's name: its
+   first one is pinned, and the caller says so. */
 async function pinAliasChain(cell, idx, v, modeName, docColl) {
-  var seen = {};
+  var seen = {}, first = false;
   for (var d = 0; v && d < 10; d++) {
     var c = idx.collById[v.variableCollectionId];
     if (!c || seen[c.id]) break;
     seen[c.id] = true;
     var pin = DOCGEN.pinTarget(c.id, docColl) === c.id ? c : docColl;
     var mId = DOCGEN.modeIdByName(pin.modes, modeName);
+    if (pin.modes.length > 1 && !pin.modes.some(function (m) { return m.name === modeName; })) first = true;
     cell.setExplicitVariableModeForCollection(pin, mId);
     var vals = pin !== c && v.valuesByModeForCollectionAsync ? await v.valuesByModeForCollectionAsync(pin) : v.valuesByMode;
     var val = vals[mId] !== undefined ? vals[mId] : v.valuesByMode[DOCGEN.modeIdByName(c.modes, modeName)];
     if (!val || val.type !== "VARIABLE_ALIAS") break;
     v = await resolveAlias(idx, val.id);
   }
+  return first;
 }
 
 /* ===== Source index — the ONE place a run gets its variables from =====
@@ -344,16 +348,18 @@ async function resolveAlias(idx, id) {
    DOCGEN.stylesFromSnapshot(tokens) (docgen.js), fed from the project's stored
    snapshot, the one reader of the file. The two live readers that stood here,
    snapshotEffectStyles and snapshotTextStyles, were removed in 1.16.0. Their
-   output carried bound-variable NAMES, as the snapshot's does, and
-   styleIndexByName() below resolves those names in the target. */
+   output carried bound-variable NAMES, as the snapshot's does; a shadow's
+   colour carries its variable's key too, and styleIndexByName() below finds
+   either in the target. */
 
-// name -> live variable, for resolving a snapshot's bound-variable names in the
-// target. Spans every collection the file can see, so an alias into another
-// tier still resolves.
+// key -> live variable, and name -> every live variable of that name, for finding
+// a snapshot's bound variables in the target. Spans every collection the file can
+// see, so an alias into another tier still resolves.
 async function styleIndexByName() {
-  var byName = {}, collById = {};
+  var byName = {}, byKey = {}, collById = {};
+  var keep = function (v) { byKey[v.key] = v; (byName[v.name] = byName[v.name] || []).push(v); };
   var locals = await figma.variables.getLocalVariablesAsync();
-  for (var i = 0; i < locals.length; i++) byName[locals[i].name] = locals[i];
+  for (var i = 0; i < locals.length; i++) keep(locals[i]);
   var colls = await figma.variables.getLocalVariableCollectionsAsync();
   for (var c = 0; c < colls.length; c++) collById[colls[c].id] = colls[c];
   var libs = await figma.teamLibrary.getAvailableLibraryVariableCollectionsAsync();
@@ -361,14 +367,14 @@ async function styleIndexByName() {
     var entries = [];
     try { entries = await figma.teamLibrary.getVariablesInLibraryCollectionAsync(libs[l].key); } catch (e) { continue; }
     for (var n = 0; n < entries.length; n++) {
-      if (byName[entries[n].name]) continue;
+      if (byKey[entries[n].key]) continue;
       var v = await figma.variables.importVariableByKeyAsync(entries[n].key);
-      byName[v.name] = v;
+      keep(v);
       if (!collById[v.variableCollectionId])
         collById[v.variableCollectionId] = await figma.variables.getVariableCollectionByIdAsync(v.variableCollectionId);
     }
   }
-  return { byName: byName, collById: collById };
+  return { byName: byName, byKey: byKey, collById: collById };
 }
 
 /* ===== Fonts =====

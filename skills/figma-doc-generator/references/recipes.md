@@ -94,7 +94,7 @@ These are extra tables on the globals page whose rows come from the source's **t
 | `opts.rootSize`, `opts.badgeText` | the root size for rem, and the badge phrase |
 
 - It refuses a missing unit, and refuses `rem` without `rootSize`, rather than defaulting either.
-- A style that states neither a value nor a variable for a field has no row. The returned table names it in `unstated.gaps`.
+- A style that states neither a value nor a variable for a field has no row. The returned table names it in `unstated.gaps`. Under `rem`, a style with no font size gets a row reading `-`, and is named there too.
 - Line-height rows are keyed by value. Letter-spacing rows are keyed by (value, size) under `rem`. Both go through `DOCGEN.metricRows`, which skips bound fields.
 - Each table goes through `setupTableBadged`, gets a `Name | Value` header, and is inserted at its alphabetical place. A rerun replaces its own tables.
 - It returns `{table, rows, badged}` per table. A `badged: false` means the doc library's `_Title` lacks the badge properties: say so in the report.
@@ -135,6 +135,7 @@ Cells live in a **FRAME named `Content`**, fixed at six: Type, X, Y, Blur, Sprea
 **`fillEffectRow()` is this recipe**. Per row it writes Type as text, never a variable. For each of offsetX, offsetY, radius, spread and color it applies the alias rule:
 
 - A bound field becomes an alias cell. Numbers shorten to their last segment; **Colour keeps its full path**.
+- The Colour swatch binds the variable with the key the snapshot recorded, in its collection's default mode. With no key recorded, a name only one variable holds is bound; a name several hold leaves the swatch off, and a gap names their collections. A variable out of the target's reach has its swatch painted from the style, marked in `unstated.assisted`.
 - An unbound field falls to the literal.
 - A colour with no backing variable has no authored OKLCH, so it correctly stays hex whatever the format says.
 

@@ -1,4 +1,6 @@
-# Eval cases — figma-doc-generator (v1.27.4)
+# Eval cases — figma-doc-generator (v1.29.0)
+
+**Walked: 2026-12-23 for 1.29.0** — D51 added: `node tests/test-docgen.js` 174/174, `node tests/test-recipes.js` 163/163, on made-up pages; its checks fail on the 1.28.0 scripts. No live page was built.
 
 **Walked: 2026-12-22 for 1.28.0** — `verifyPage` returns `unstated` in place of `fallbacks`: `node tests/test-docgen.js` 172/172, `node tests/test-recipes.js` 152/152, on made-up pages; no live page was built.
 
@@ -325,7 +327,7 @@ Runs: node tests/test-docgen.js — "boxOverflow: a pill running 30px past its c
 Fixture: an extension `Brand C` of a semantic collection, a semantic it re-points from green to yellow, a component token aliasing that semantic, and a primitives collection; `generate("Brand C", …)`.
 Assert: the component token's cell binds its swatch to the semantic and pins the extension (not its parent) and the primitives, both to the column's mode. Assert (negative): without `pinAliasChain` the cell pins only the parent collection, and the swatch shows the base brand in every column. Recorded 2026-10-16: three brand pages showed the base brand's colours, and every Dark swatch of a component token showed its Light value.
 
-Runs: node tests/test-docgen.js — "modeIdByName: matches by name (D46)", "pinTarget: an extension stands in for its parent (D46)"; node tests/test-recipes.js — "alias chain: the brand EXTENSION is pinned, not only the primitives", "alias chain: the primitives are pinned to the same mode, through the brand's override"
+Runs: node tests/test-docgen.js — "modeIdByName: matches by name (D46)", "pinTarget: an extension stands in for its parent (D46)"; node tests/test-recipes.js — "alias chain: the brand EXTENSION is pinned, not only the primitives", "alias chain: the primitives are pinned to the same mode, through the brand's override", "alias chain: a deeper collection with no mode of the column's name is counted as assisted, once a cell"
 
 ## D47 · Step 5's queries are one call, against what the recipe meant — *executed*
 Fixture: a page read back as plain data — two frames listed bottom-up, float32 corner smoothing, a hidden `_Title` restating its group, a group literally named `Title`, a badged `Line height` table — and the expectation a recipe stores; then the same page with one thing wrong at a time. Separately, a page `generate()` built in the fake Figma, then corrupted in place.
@@ -350,3 +352,10 @@ Assert: the output names that fact in `unstated.gaps`, with no value written in 
 Negative: a default, the nearest match or a neighbour's value stands where the fact was, or the reply calls the run whole.
 Runs: node tests/test-docgen.js — "stylesFromSnapshot: a snapshot without authored units is refused, not guessed"; node tests/test-recipes.js — "unstated: a text style with no line height or letter spacing is a gap for each, never Auto or 0em", "unstated: a value missing from a mode and an alias to nothing come back from verifyPage, each by variable and mode"
 Not walked: the reply, which no script reads.
+
+## D51 · A shadow swatch is linked by key, and rem needs both sizes — *executed in part* 2026-12-23
+Fixture: a shadow whose colour names a variable that two collections hold, with its key recorded, with none, and with a key the target lacks, each collection listing Dark first and defaulting to Light; a web text style at `-1%` with no root size given, then with no font size, and one at 0; a metric table under `rem` over a style with no font size.
+Assert: each key binds its own variable, pinned to the collection's default mode; with no key the swatch is off and the `swatch` gap names both collections; a key out of reach is painted from the style and marked in `unstated.assisted`; each letter spacing that cannot be worked out reads `-` and is a `value` gap saying which size is missing; 0 reads `0rem`; the metric table names the style in its own `unstated.gaps`.
+Negative: the last variable of the name bound, the first listed mode pinned, a root size of 16 taken, `0rem` for a value that is not 0.
+Runs: node tests/test-docgen.js — "stylesFromSnapshot: a colour binding keeps its variable key, which finds it in the target"; node tests/test-recipes.js — "swatch: the style's variable key picks between two of one name", "swatch: pinned to its collection's own default mode, not the first listed", "unstated: a shadow colour named with no key, where two collections hold the name, binds nothing and names both", "unstated: rem with no root size stated is a gap, never worked out from 16", "unstated: rem with no font size is a gap, never 0rem", "unstated: a metric table's rem row with no font size reads - and names its style"
+Not walked: the closing report, which shows the person both lists.
