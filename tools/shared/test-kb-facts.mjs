@@ -128,6 +128,19 @@ for (const d of made) fs.rmSync(d, { recursive: true, force: true });
   ok('kbConstant is one const line the scanner reads, holding every component page', !!m && Object.keys(JSON.parse(m[1])).length === Object.keys(componentBlocks(TK)).length && Object.keys(JSON.parse(m[1])).length > 0);
   ok('(negative) pages that cannot be read give no constant, never a broken one', kbConstant(path.join(os.tmpdir(), 'no-such-toolkit')) === '');
 }
+ok('keys: a function key, a letter, * and two modifiers in one order are key names; three, one twice, another order or F13 are none', (() => {
+  const on = (k) => errs({ block: { ...good, parts: [{ ...good.parts[0], keys: [k] }] } });
+  return ['F8', 'F12', 'A', 'Control+A', '*', 'Control+Shift+Home', 'Control+Shift+End', 'Alt+PageDown', 'Shift+Tab'].every((k) => on(k).length === 0)
+    && ['F0', 'F13', 'a', 'Ctrl+A', 'Shift+Control+Home', 'Shift+Shift+Home', 'Control+Alt+Shift+Home', 'Control+', '**'].every((k) => on(k).some((e) => /keys are key names/.test(e)));
+})());
+ok('keys: the tree view names Control+A and * from its own prose', (() => { const k = componentBlocks(TK)['tree-view'].parts.find((p) => p.part === 'tree').keys; return k.includes('Control+A') && k.includes('*'); })());
+ok('keys and focus: the toast region, the listbox, the tree view and the feed article hold what their prose states', (() => {
+  const b = componentBlocks(TK), at = (kind, part) => b[kind].parts.find((p) => p.part === part), all = (p, ks) => ks.every((k) => p.keys.includes(k)), range = ['Shift+Space', 'Control+Shift+Home', 'Control+Shift+End', 'Control+A'];
+  return at('toast', 'region').keys.join() === 'F8' && at('toast', 'region').focus.join() === 'script' && all(at('listbox', 'listbox'), range)
+    && all(at('tree-view', 'tree'), [...range, 'Shift+ArrowUp', 'Shift+ArrowDown']) && at('feed', 'article').focus.join() === 'self,script' && !at('alert', 'live alert').focus.length;
+})());
+ok('focus: script, a part focused by script alone, passes, and the modal dialog title takes it, no tab stop', errs({ block: { ...good, parts: [{ ...good.parts[0], focus: ['script'] }] } }).length === 0
+  && componentBlocks(TK)['modal-dialog'].parts.find((p) => p.part === 'title').focus.join() === 'script');
 ok('focus: missing, off the list, or listed twice fails; [] and a preferred-first pair pass', (() => {
   const p = good.parts[0], { focus, ...nof } = p;
   const lb = (f, role = 'listbox') => ({ block: { ...good, parts: [{ ...p, element: null, role, focus: f }] } });

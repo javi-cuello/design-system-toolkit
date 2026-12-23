@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'test-status-')));
@@ -300,7 +300,20 @@ ok('an unknown stage is refused', run('--exit', 'S9', '--sweep', 'none found').s
   ok('cited, or only describing the rule, the exit runs', cited.status === 0, cited.stderr); }
 
 // --meets S1: the stage's exit from the ledgers alone (95% on the panel and the held-out set, nothing stale)
-{ const mroot = path.join(tmp, 'meets'), menv = { ...env, TOOLKIT_PROJECTS_ROOT: mroot };
+{ const mroot = path.join(tmp, 'meets'), real = { ...env, TOOLKIT_PROJECTS_ROOT: mroot };
+  // (these ledgers have no contract under them, so the real eval.mjs --stale-today holds none of their sets: its answer is
+  // given here, each set its lines name with nothing stale; `real` asks eval.mjs itself)
+  const said = path.join(tmp, 'stale-today.mjs');
+  fs.writeFileSync(said, `import fs from 'node:fs'; import path from 'node:path';
+const a = process.argv;
+if (/eval\\.mjs$/.test(a[1] || '') && a.includes('--stale-today')) {
+  const at = path.join(process.env.TOOLKIT_PROJECTS_ROOT, a[a.indexOf('--project') + 1], 'figma-design-system', 'round-trip', 'rounds.jsonl');
+  const sets = new Map(fs.readFileSync(at, 'utf8').trim().split('\\n').map((l) => JSON.parse(l)).map((l) => [l.set || null, Object.keys(l.quality || {})]));
+  console.log(JSON.stringify({ unchecked: null, sets: [...sets].map(([set, names]) => ({ set, names, stale: {}, unread: {}, unrepeated: [] })) }));
+  process.exit(0);
+}
+`);
+  const menv = { ...real, NODE_OPTIONS: `--import ${pathToFileURL(said).href}` };
   const mk = (label, lines) => {
     const home = path.join(mroot, label, 'figma-design-system'); fs.mkdirSync(path.join(home, 'round-trip'), { recursive: true });
     fs.writeFileSync(path.join(home, 'design-system-context.md'), '# context\n');
@@ -383,6 +396,12 @@ ok('an unknown stage is refused', run('--exit', 'S9', '--sweep', 'none found').s
       const asked = [], on = (today) => lacksQuality(['axfull'], led(full), [], null, { staleNow: (p, legs) => { asked.push(legs.join()); return today; } }).join('|');
       const set = (o) => ({ unchecked: null, sets: [{ set: null, names: ['a', 'b', 'c'], stale: {}, unread: {}, ...o }] });
       ok('--meets S3: today\'s inputs are asked as S2 asks them, on the self leg: fresh is met, stale, unread, a component the line lacks and inputs not checked are not', on(set({})) === '' && asked[0] === 'self' && /1 stale by today's inputs$/.test(on(set({ stale: { 'self a': 'moved' } }))) && /1 not read today$/.test(on(set({ unread: { 'self a': 'none' } }))) && /1 of the set today not on it$/.test(on(set({ names: ['a', 'b', 'c', 'd'] }))) && /today's inputs not checked \(no store\)/.test(on({ error: 'no store' })) && /not checked \(half\)/.test(on({ ...set({}), unchecked: 'half' })), on(set({ stale: { 'self a': 'moved' } }))); }
+    // (a set the answer does not hold was judged by nobody: the real eval.mjs answers sets: [] here, the ledgers having no contract)
+    { const { lacksQuality } = await import('./status.mjs'), one = [{ label: 'axpanel', home: path.join(mroot, 'axpanel', 'figma-design-system'), root: mroot, last: { a11y: ax() } }], both = [{ ...one[0], label: 'axboth', home: path.join(mroot, 'axboth', 'figma-design-system') }];
+      const none = lacksQuality(['axpanel'], one, [], null, { staleNow: () => ({ unchecked: null, sets: [] }) }).join('|'), half2 = lacksQuality(['axboth'], both, both, null, { staleNow: () => ({ unchecked: null, sets: [{ set: null, names: ['a'], stale: {}, unread: {} }] }) }).join('|');
+      ok('--meets S3: a set the answer of today does not hold is not checked, never met', none === "axpanel: today's inputs not checked (the answer holds no panel)" && half2 === "axboth: today's inputs not checked (the answer holds no held-out set)", JSON.stringify([none, half2]));
+      const cli = spawnSync(process.execPath, [path.join(HERE, 'status.mjs'), '--meets', 'S3', '--projects', 'axpanel'], { encoding: 'utf8', env: real });
+      ok('--meets S3: a project whose real answer holds no set exits 1, said so', cli.status === 1 && /^axpanel: today's inputs not checked \(the answer holds no panel\)$/m.test(cli.stdout), cli.stdout + cli.stderr); }
     ok('--meets S3: --root says which root is read; no project named is a usage error', s3('axpanel', '--root', mroot).status === 0 && s3('axpanel', '--root', tmp).status === 1 && s3('').status === 2); }
   // a label under two roots, by the pure function (the sandbox root reads only its own)
   ok('--meets: control, the label under one root passes', meet('exact').status === 0);
@@ -412,6 +431,8 @@ ok('an unknown stage is refused', run('--exit', 'S9', '--sweep', 'none found').s
     ok('--meets: today\'s inputs not checked fails, never read as none stale', !unk.ok && /^not checked/.test(unk.rows[0][5]) && /today's inputs not checked \(eval\.mjs --figma-stale exit 2/.test(unk.notes.join()), JSON.stringify(unk));
     const un2 = meets('S1', ['w'], fresh, fresh, null, { staleNow: () => ({ unchecked: 'no store', sets: [{ set: null, stale: { 'self a': 'its inputs could not be checked today' } }] }) });
     ok('--meets: inputs eval could not compute fail', !un2.ok && /^not checked, stale/.test(un2.rows[0][5]) && un2.unchecked[0] === 'no store' && /not checked \(no store\): its Stale count is not today's/.test(un2.notes.join()), JSON.stringify(un2));
+    const no = meets('S1', ['w'], fresh, fresh, null, { staleNow: () => ({ unchecked: null, sets: [{ set: null, stale: {} }] }) });
+    ok('--meets: a set with a line that the answer of today does not hold is not checked, never none stale', !no.ok && /^not checked/.test(no.rows[0][5]) && no.unchecked[0] === 'the answer holds no held-out set', JSON.stringify(no));
     // what the CLI asks: eval.mjs --stale-today on the stage's legs under the project's own root, its last stdout line
     let asked = null;
     const said = staleNow({ label: 'w', root: '/rw' }, ['self', 'second'], (bin, args, o) => { asked = { args, root: o.env.TOOLKIT_PROJECTS_ROOT }; return { status: 0, stdout: 'settings: x\n{"unchecked":null,"sets":[{"set":null,"stale":{"self a":"why"}}]}\n' }; });

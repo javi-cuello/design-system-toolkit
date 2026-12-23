@@ -192,6 +192,14 @@ export function measure(id, all, held = []) {
   return { pct: Math.round((100 * num) / den), label: `${m.label}, ${got}/${all.length * m.legs.length} read`, at: String(oldest).slice(0, 10) };
 }
 
+/* Why today's inputs were not checked for the sets a ledger has a line for (null the panel, or 'held-out'), or null:
+   staleNow's error, what it could not compute, or a set its answer does not hold (a library whose contracts are gone
+   answers `sets: []`), which nobody judged and is never read as none stale. */
+const uncheckedOf = (today, keys) => {
+  if (!today || today.error || today.unchecked) return today && (today.error || today.unchecked);
+  const gone = keys.filter((key) => !(today.sets || []).some((s) => (s.set || null) === key));
+  return gone.length ? `the answer holds no ${gone.map((key) => (key ? `${key} set` : 'panel')).join(' and no ')}` : null;
+};
 /* A stage's exit from the ledgers: each named project's panel and held-out readings of the stage's legs, all at or over
    the stage's `target` percent (exact, never rounded up: 94.9% fails), nothing stale and nothing owed. A project, a set
    or a leg with no reading is "not measured", never a pass. Stale is judged by today's inputs, not the count a line froze
@@ -223,7 +231,7 @@ export function meets(id, projects, panelLedgers, heldLedgers, root = null, { st
     // (stale by today's inputs where they are asked, never fewer than the line froze)
     const today = at[0] && staleNow ? staleNow(at[0], m.legs) : null;
     const nowOf = (set) => Object.keys(((today?.sets || []).find((s) => (s.set || null) === set) || {}).stale || {}).length;
-    const unchecked = today && (today.error || today.unchecked);
+    const unchecked = uncheckedOf(today, [[pa, null], [pb, 'held-out']].filter(([xs]) => xs.some(Boolean)).map(([, set]) => set));
     const stale = Math.max(staleOf(pa), nowOf(null)) + Math.max(staleOf(pb), nowOf('held-out'));
     const owed = [...new Set([...pa, ...pb].flatMap((x) => (Array.isArray(x?.owed) ? x.owed : [])))].sort();
     const listOf = (field) => [...new Set((today?.sets || []).flatMap((s) => (Array.isArray(s[field]) ? s[field] : Object.keys(s[field] || {}))))].sort();
@@ -278,7 +286,7 @@ export function lacksQuality(projects, panel, held, root = null, { staleNow = nu
     const { home, last } = at[0], keeps = fs.existsSync(path.join(home, 'round-trip', 'held-out.json'));
     const sets = [['panel', last.a11y, null], ...(keeps ? [['held-out set', held.find((p) => p.home === home)?.last.a11y, 'held-out']] : [])];
     const none = sets.filter(([, x]) => !x).map(([set]) => set), bare = sets.filter(([, x]) => x && !x.bytes).map(([set]) => set);
-    const today = staleNow ? staleNow(at[0], ['self']) : null, unchecked = today && (today.error || today.unchecked);
+    const today = staleNow ? staleNow(at[0], ['self']) : null, unchecked = uncheckedOf(today, sets.filter(([, x]) => x).map(([, , key]) => key));
     const part = sets.filter(([, x]) => x).flatMap(([set, x, key]) => {
       const on = Object.keys(x.quality || {}), now = (today?.sets || []).find((s) => (s.set || null) === key), n = (o) => Object.keys(o || {}).length;
       const without = x.bytes ? on.filter((c) => !x.bytes[c]).length : 0, unrun = new Set([...Object.keys(x.notRun || {}), ...Object.keys(x.missing || {})]).size;

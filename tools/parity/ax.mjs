@@ -373,7 +373,9 @@ export function judge(read, block, combo = {}, aside = null) {
   // the kind's
   const parts = block.parts || [];
   const roles = new Set(parts.map((p) => p.role).filter(Boolean));
-  const keyedRoles = new Set(parts.filter((p) => p.role && p.keys.length).map((p) => p.role));
+  // (a part whose only focus is `script` is a place its key moves focus to, a toast's region on F8, not a control: taken
+  // for one it hid a wrong role inside it; a dialog's or a feed's keys work from inside it, and it answers for what it holds)
+  const keyedRoles = new Set(parts.filter((p) => p.role && p.keys.length && p.focus.join() !== 'script').map((p) => p.role));
   const interactive = nodes.filter((n) => (n.focusable && widgets.has(n.role)) || keyedRoles.has(n.role) || n.states.disabled === true);
   if (interactive.length && !roles.has(interactive[0].role)) row('role', interactive[0].path, `a ${interactive[0].role}, where the knowledge base's ${block.kind} is ${[...roles].join(' or ')}`);
   // (the page's parts are the forms a kind takes, not all required at once: tabs as buttons or as links, a clear button

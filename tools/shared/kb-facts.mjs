@@ -32,6 +32,9 @@
  * `aria-expanded`): a reader treats them as what to cover, not as required on
  * every instance. Which of `aria` are states and which properties is WAI-ARIA 1.2's
  * own marking, in the vocabulary's `states` (ariaSplit), never a second list on a page.
+ * A key is a named key, F1 to F12, a letter (`A`), `*` or `Printable` (any character typed), after up to two
+ * modifiers in the order Control, Alt, Meta, Shift (`Control+Shift+Home`). A fact the page's prose states and these
+ * lists cannot hold is added to the list, never left off the block unsaid.
  * `focus` says how keyboard focus reaches the part, preferred first, where a
  * pattern allows two (APG, "Keyboard Navigation Inside Components"): "self", the
  * part is a tab stop of its own; "roving", it is one of a set whose single tab
@@ -41,7 +44,8 @@
  * points at its active item with aria-activedescendant: the composite carries it
  * (a listbox, a combobox), never the item, and only on a role WAI-ARIA lets take
  * aria-activedescendant (aria-roles.json; it also lets row and group take it, so
- * the check refuses a role, never an item on a permitted one); [] no focus.
+ * the check refuses a role, never an item on a permitted one); "script", the part is no tab stop and takes focus
+ * only when code moves it there (tabindex="-1": a dialog's title, focused on open); [] no focus.
  * Required on every part; written 2026-12-23 for the contract's semantics (S4).
  * An id is frozen once written: a new item takes the section's next number,
  * and a removed item's number is never reused. Written 2026-12-04 for the
@@ -96,9 +100,10 @@ export const VOCAB = JSON.parse(fs.readFileSync(new URL('./kb-facts-vocab.json',
 const ROLES = new Set(VOCAB.roles), ARIA = new Set(VOCAB.aria), PSEUDO = new Set(VOCAB.pseudo);
 // what gives an element its accessible name (https://www.w3.org/TR/html-aam-1.0/#accessible-name-and-description-computation)
 const NAMES = new Set(['content', 'label', 'aria-labelledby', 'aria-label', 'title', 'alt', 'legend', 'caption', 'figcaption']);
-const KEY = /^((Shift|Control|Alt|Meta)\+)?(Enter|Space|Tab|Escape|ArrowUp|ArrowDown|ArrowLeft|ArrowRight|Home|End|PageUp|PageDown|Delete|Backspace|Printable)$/;
+// a key as the header gives it: up to two modifiers in one order, so a chord has one spelling, then one key
+const KEY = /^(?!(?:[A-Z][a-z]+\+){3})(Control\+)?(Alt\+)?(Meta\+)?(Shift\+)?(Enter|Space|Tab|Escape|ArrowUp|ArrowDown|ArrowLeft|ArrowRight|Home|End|PageUp|PageDown|Delete|Backspace|Printable|F[1-9]|F1[0-2]|[A-Z]|\*)$/;
 const PART_KEYS = ['part', 'element', 'role', 'name', 'aria', 'pseudo', 'keys', 'focus'];
-export const FOCUS = ['self', 'roving', 'active-descendant'];
+export const FOCUS = ['self', 'roving', 'active-descendant', 'script'];
 const STATES = new Set(VOCAB.states);
 /* A part's aria split by WAI-ARIA 1.2's own marking: { states, properties }, each as the page wrote it. */
 export const ariaSplit = (part) => {
@@ -239,7 +244,7 @@ function checkBlock(kind, b, roles = ariaRoles()) {
     if (!list(p.name, (x) => NAMES.has(x))) at(`${name}: name takes only ${[...NAMES].join(', ')}`);
     if (!list(p.aria, (x) => /^aria-[a-z]+(=[a-z0-9-]+)?$/.test(x) && ARIA.has(x.split('=')[0]))) at(`${name}: aria lists WAI-ARIA 1.2 attributes, each optionally =value`);
     if (!list(p.pseudo, (x) => /^:[a-z-]+(\([^)]*\))?$/.test(x) && PSEUDO.has(x.replace(/\(.*$/, '')))) at(`${name}: pseudo lists pseudo-classes MDN indexes`);
-    if (!list(p.keys, (x) => KEY.test(x))) at(`${name}: keys are key names (Enter, Space, ArrowDown, Shift+Tab, Printable …)`);
+    if (!list(p.keys, (x) => KEY.test(x))) at(`${name}: keys are key names (Enter, Space, ArrowDown, F8, A, *, Printable …) after up to two of Control, Alt, Meta, Shift, in that order; one the list lacks is added to KEY, never left off the page`);
     if (!list(p.focus, (x) => FOCUS.includes(x)) || new Set(p.focus).size !== (p.focus || []).length) at(`${name}: focus lists ${FOCUS.join(', ')}, each once, preferred first ([] for none)`);
     else if (p.focus.includes('active-descendant')) {
       const role = p.role || implicitRole(p.element, roles), r = role && roles.roles[role];

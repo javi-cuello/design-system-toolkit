@@ -7,7 +7,7 @@ A feed is a scrolling list of articles that loads more as the reader nears eithe
   "kind": "feed",
   "parts": [
     { "part": "feed", "element": null, "role": "feed", "name": ["aria-labelledby", "aria-label"], "aria": ["aria-busy"], "pseudo": [], "keys": ["PageDown", "PageUp", "Control+End", "Control+Home"], "focus": [] },
-    { "part": "article", "element": "article", "role": "article", "name": ["aria-labelledby"], "aria": ["aria-describedby", "aria-posinset", "aria-setsize"], "pseudo": [":focus-visible"], "keys": ["Alt+PageDown"], "focus": ["self"] },
+    { "part": "article", "element": "article", "role": "article", "name": ["aria-labelledby"], "aria": ["aria-describedby", "aria-posinset", "aria-setsize"], "pseudo": [":focus-visible"], "keys": ["Alt+PageDown"], "focus": ["self", "script"] },
     { "part": "load-more", "element": "button", "role": "button", "name": ["content"], "aria": [], "pseudo": [":hover", ":focus-visible", ":active"], "keys": ["Enter", "Space"], "focus": ["self"] }
   ],
   "sources": ["https://www.w3.org/WAI/ARIA/apg/patterns/feed/", "https://www.w3.org/TR/wai-aria-1.2/#feed", "https://www.w3.org/TR/wai-aria-1.2/#article", "https://developer.mozilla.org/en-US/docs/Web/Accessibility/ARIA/Reference/Roles/feed_role"]

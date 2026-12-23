@@ -6,12 +6,12 @@ A toast is a brief message that appears over the page, in one corner, about some
 {
   "kind": "toast",
   "parts": [
-    { "part": "region", "element": null, "role": "status", "name": [], "aria": [], "pseudo": [], "keys": [], "focus": [] },
+    { "part": "region", "element": null, "role": "status", "name": [], "aria": [], "pseudo": [], "keys": ["F8"], "focus": ["script"] },
     { "part": "toast", "element": "li", "role": null, "name": [], "aria": [], "pseudo": [":focus-visible"], "keys": ["Escape"], "focus": ["self"] },
     { "part": "action", "element": "button", "role": "button", "name": ["content"], "aria": [], "pseudo": [":focus-visible"], "keys": ["Enter", "Space"], "focus": ["self"] },
     { "part": "close", "element": "button", "role": "button", "name": ["aria-label", "aria-labelledby"], "aria": [], "pseudo": [":focus-visible"], "keys": ["Enter", "Space"], "focus": ["self"] }
   ],
-  "sources": ["https://www.w3.org/TR/wai-aria-1.2/#status", "https://raw.githubusercontent.com/radix-ui/primitives/main/packages/react/toast/src/toast.tsx", "https://www.w3.org/WAI/ARIA/apg/patterns/button/", "https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Selectors/:focus-visible"]
+  "sources": ["https://www.w3.org/TR/wai-aria-1.2/#status", "https://raw.githubusercontent.com/radix-ui/primitives/main/packages/react/toast/src/toast.tsx", "https://www.radix-ui.com/primitives/docs/components/toast", "https://www.w3.org/WAI/ARIA/apg/patterns/button/", "https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Selectors/:focus-visible"]
 }
 ```
 
@@ -23,7 +23,7 @@ A toast is a brief message that appears over the page, in one corner, about some
 
 **Anatomy**
 - [strong] A container holding an optional tone icon, a title or message, at most one action, and a close button. Carbon's toast has `title`, `subtitle`, `caption` and a close button unless `hideCloseButton`; MUI's snackbar `message` and `action`; Radix's parts are `ToastTitle`, `ToastDescription`, `ToastAction` and `ToastClose` ([toast.tsx](https://raw.githubusercontent.com/radix-ui/primitives/main/packages/react/toast/src/toast.tsx)).
-- [moderate] The toasts live in one region on the page: Radix's `ToastViewport` is a `role="region"` labelled `Notifications ({hotkey})`, reached with F8 by default; MUI places each snackbar by `anchorOrigin`.
+- [moderate] The toasts live in one region on the page: Radix's `ToastViewport` is a `role="region"` labelled `Notifications ({hotkey})`, reached with F8 by default ([Radix toast](https://www.radix-ui.com/primitives/docs/components/toast)); MUI places each snackbar by `anchorOrigin`.
 - [required] The close button is named (code-standard rule 18) and meets figma-standard rule 26's target.
 
 ## Toasts
@@ -122,7 +122,7 @@ A toast is a brief message that appears over the page, in one corner, about some
   | none | the duration: one product token |
 
 **States**
-- [moderate] The toast takes keyboard focus, so code reaches a focus ring a frame must show: Radix renders each toast as an `li` with `tabIndex={0}` in a viewport that F8 focuses ([Radix toast.tsx](https://raw.githubusercontent.com/radix-ui/primitives/main/packages/react/toast/src/toast.tsx)), and React Aria makes each toast an `alertdialog` with `tabIndex: 0`, styled by `[data-focus-visible]` ([React Aria useToast.ts](https://raw.githubusercontent.com/adobe/react-spectrum/main/packages/react-aria/src/toast/useToast.ts), [Toast.tsx](https://raw.githubusercontent.com/adobe/react-spectrum/main/packages/react-aria-components/src/Toast.tsx)). The browser sets it as `:focus-visible`; [In Figma](#in-figma) draws it as `State=Focus`.
+- [moderate] The toast takes keyboard focus, so code reaches a focus ring a frame must show: Radix renders each toast as an `li` with `tabIndex={0}` in a viewport with `tabIndex={-1}` that F8 focuses ([Radix toast.tsx](https://raw.githubusercontent.com/radix-ui/primitives/main/packages/react/toast/src/toast.tsx)), and React Aria makes each toast an `alertdialog` with `tabIndex: 0`, styled by `[data-focus-visible]` ([React Aria useToast.ts](https://raw.githubusercontent.com/adobe/react-spectrum/main/packages/react-aria/src/toast/useToast.ts), [Toast.tsx](https://raw.githubusercontent.com/adobe/react-spectrum/main/packages/react-aria-components/src/Toast.tsx)). The browser sets it as `:focus-visible`; [In Figma](#in-figma) draws it as `State=Focus`.
 - [moderate] Paused is a state code reaches with nothing to draw: Radix stops every toast's timer while the pointer moves over the viewport or focus is inside it, and while the window is blurred ([Radix toast.tsx](https://raw.githubusercontent.com/radix-ui/primitives/main/packages/react/toast/src/toast.tsx)); React Aria marks the region `[data-hovered]` and `[data-focused]` ([React Aria Toast.tsx](https://raw.githubusercontent.com/adobe/react-spectrum/main/packages/react-aria-components/src/Toast.tsx)). The toast looks the same paused or running.
 - [required] Swipe and motion states are drawn in no frame: Radix sets `data-swipe` to `start`, `move`, `cancel` or `end` and `data-swipe-direction` on the toast ([Radix toast.tsx](https://raw.githubusercontent.com/radix-ui/primitives/main/packages/react/toast/src/toast.tsx)) (figma-standard rule 52).
 

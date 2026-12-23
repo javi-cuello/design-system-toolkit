@@ -8,7 +8,7 @@ A modal dialog puts a short task or decision over the page and keeps the person 
   "parts": [
     { "part": "modal-dialog", "element": "dialog", "role": "dialog", "name": ["aria-labelledby", "aria-label"], "aria": [], "pseudo": [":open", ":modal"], "keys": ["Tab", "Shift+Tab", "Escape"], "focus": [] },
     { "part": "alert dialog", "element": "dialog", "role": "alertdialog", "name": ["aria-labelledby", "aria-label"], "aria": ["aria-describedby"], "pseudo": [":open", ":modal"], "keys": ["Tab", "Shift+Tab", "Escape"], "focus": [] },
-    { "part": "title", "element": null, "role": "heading", "name": ["content"], "aria": [], "pseudo": [], "keys": [], "focus": ["self"] },
+    { "part": "title", "element": null, "role": "heading", "name": ["content"], "aria": [], "pseudo": [], "keys": [], "focus": ["script"] },
     { "part": "close button", "element": "button", "role": "button", "name": ["aria-label", "content"], "aria": [], "pseudo": [":hover", ":active", ":focus-visible"], "keys": ["Enter", "Space"], "focus": ["self"] }
   ],
   "sources": ["https://www.w3.org/WAI/ARIA/apg/patterns/dialog-modal/", "https://www.w3.org/WAI/ARIA/apg/patterns/alertdialog/", "https://www.w3.org/WAI/ARIA/apg/patterns/button/", "https://www.w3.org/TR/wai-aria-1.2/", "https://www.w3.org/TR/html-aam-1.0/", "https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Selectors/:open", "https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Selectors/:modal"]

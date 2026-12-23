@@ -6,7 +6,7 @@ A tree view shows a hierarchy of items whose parents open and close in place: fi
 {
   "kind": "tree-view",
   "parts": [
-    { "part": "tree", "element": "ul", "role": "tree", "name": ["aria-labelledby", "aria-label"], "aria": ["aria-multiselectable", "aria-activedescendant", "aria-describedby"], "pseudo": [":focus-within"], "keys": ["ArrowUp", "ArrowDown", "Home", "End", "Printable"], "focus": ["roving", "active-descendant"] },
+    { "part": "tree", "element": "ul", "role": "tree", "name": ["aria-labelledby", "aria-label"], "aria": ["aria-multiselectable", "aria-activedescendant", "aria-describedby"], "pseudo": [":focus-within"], "keys": ["ArrowUp", "ArrowDown", "Home", "End", "Printable", "*", "Shift+ArrowUp", "Shift+ArrowDown", "Shift+Space", "Control+Shift+Home", "Control+Shift+End", "Control+A"], "focus": ["roving", "active-descendant"] },
     { "part": "item", "element": "li", "role": "treeitem", "name": ["content", "aria-labelledby", "aria-label"], "aria": ["aria-expanded", "aria-selected", "aria-checked", "aria-current", "aria-disabled", "aria-level", "aria-setsize", "aria-posinset", "aria-describedby"], "pseudo": [":hover", ":focus-visible"], "keys": ["ArrowRight", "ArrowLeft", "Enter", "Space"], "focus": ["roving"] },
     { "part": "group", "element": "ul", "role": "group", "name": ["aria-labelledby"], "aria": [], "pseudo": [], "keys": [], "focus": [] }
   ],
@@ -82,7 +82,7 @@ A tree view shows a hierarchy of items whose parents open and close in place: fi
 
 **Build**
 - [required] Selected is styled from `[aria-selected="true"]` or `[aria-checked="true"]`, current from `[aria-current]`, so look and state are one fact (code-standard rules 6 and 9).
-- [strong] Multiple selection follows the APG's recommended keys: Space toggles, Shift with an arrow extends, Ctrl+A selects all ([APG treeview](https://www.w3.org/WAI/ARIA/apg/patterns/treeview/)). Carbon implements Ctrl+A and Shift with Home or End (source above).
+- [strong] Multiple selection follows the APG's recommended keys: Space toggles, Shift with Up or Down extends, Ctrl+A selects all ([APG treeview](https://www.w3.org/WAI/ARIA/apg/patterns/treeview/)). Its other optional keys select a range: Shift+Space from the last pick, Ctrl+Shift+Home up to the first node, Ctrl+Shift+End down to the last. Carbon implements Ctrl+A and Shift with Home or End (source above).
 
 **Check**
 - *Script:* could flag a `treeitem` with both `aria-selected` and `aria-checked`, and a tree with two `aria-selected="true"` items and no `aria-multiselectable`.
