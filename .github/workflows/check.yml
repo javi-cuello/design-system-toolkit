@@ -19,7 +19,7 @@ concurrency:
 jobs:
   check:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45 # a ceiling for a hang, not a target: a green run took 27 (2026-12-23)
     env:
       CHROME: /usr/bin/google-chrome
     steps:

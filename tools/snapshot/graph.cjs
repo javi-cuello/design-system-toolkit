@@ -22,8 +22,9 @@
  * may require it, as it already requires the store's other readers.
  *
  * IDENTITY, NOT NAMES. An instance is resolved by the key the plugin recorded
- * for its main component, falling back to the node id within one file, and to
- * the display name only where the store predates both. The name path is kept
+ * for its main component (a component's, or an icon's: its set's), falling back
+ * to the node id within one file, and to the display name only where the store
+ * holds no key to compare: a name whose holder records another key is refused. The name path is kept
  * because a snapshot taken before plugin 0.36.0 has nothing else — and it is
  * reported, per run, as the number of edges that had to guess, because a
  * resolver that silently degrades is one nobody notices has.
@@ -57,7 +58,7 @@ function nameOf(instanceOf, known = []) {
 }
 
 /**
- * `{ specs, icons }` in, the graph out. `specs` are RESOLVED specs — the
+ * `{ specs, icons }` in, the graph out; an icon is `{ name, page, key }`, `key` its set's where the store records it. `specs` are RESOLVED specs — the
  * caller resolves, because a delta variant can swap an instance and reading a
  * delta flat is a trap the parity skill already documents.
  *
@@ -65,9 +66,8 @@ function nameOf(instanceOf, known = []) {
  *   uses    Map<component, [{ name, kind, via }]>   what it is built from
  *   usedBy  Map<component, [component]>              what places it
  *   unresolved  [{ from, instanceOf }]               edges to nothing stored
- *   unstored    [{ from, file, instanceOf, key, id }] placed by a key no stored component or icon has, though a name
- *               may have guessed an edge: the main the instance records was never walked (tools/snapshot/unstored.mjs
- *               asks Figma why)
+ *   unstored    [{ from, file, instanceOf, key, id }] placed by a key no stored component or icon has: the main the
+ *               instance records was never walked (tools/snapshot/unstored.mjs asks Figma why)
  *   guessed     number                               edges resolved by NAME
  */
 function graphOf({ specs = [], icons = [] } = {}) {
@@ -83,7 +83,7 @@ function graphOf({ specs = [], icons = [] } = {}) {
    */
   const idOf = (s) => s.folder || s.key || s.id || s.name;
   const byKey = new Map(), byId = new Map(), byName = new Map(), ambiguous = new Set();
-  const kindOf = new Map();
+  const kindOf = new Map(), keyOf = new Map(); // id -> its recorded key
   // A name, resolved WITHIN one file. A project may snapshot several Figma
   // files into one store and define `Button`, `Avatar`, `State layer` and a
   // dozen more in two of them; a name cannot say which was placed, but a
@@ -94,24 +94,31 @@ function graphOf({ specs = [], icons = [] } = {}) {
   const byFileName = new Map();
   const labelOf = new Map();   // id -> the name a reader sees
   for (const s of specs) {
-    if (s.key) byKey.set(s.key, idOf(s));
+    if (s.key) { byKey.set(s.key, idOf(s)); keyOf.set(idOf(s), s.key); }
     if (s.id) byId.set(s.id, idOf(s));
     // A name two specs both claim identifies neither. Figma-standard rule 9 already exempts
     // a part with more than one parent, so refusing to guess costs a finding
     // nobody trusted; guessing costs a wrong one against a real component.
     if (byName.has(s.name)) ambiguous.add(s.name); else byName.set(s.name, idOf(s));
-    if (s.file) byFileName.set(s.file + '\u0000' + s.name, idOf(s));
+    // (null where one file holds the name twice)
+    if (s.file) { const at = s.file + '\u0000' + s.name; byFileName.set(at, byFileName.has(at) ? null : idOf(s)); }
     kindOf.set(idOf(s), 'component');
     labelOf.set(idOf(s), s.name);
   }
   for (const i of icons) {
-    if (!byName.has(i.name)) byName.set(i.name, i.name);
-    kindOf.set(i.name, 'icon');
-    labelOf.set(i.name, i.name);
+    if (i.key && byKey.has(i.key)) continue; // held already: a component stored with this key, or this icon by another source
+    // its key, else its name, unless a component's folder is that word
+    const id = i.key || (kindOf.get(i.name) === 'component' ? 'icon/' + i.name : i.name);
+    // (a name two hold identifies neither, two icons with no key to tell them apart included)
+    const twin = kindOf.has(id), claim = (name) => { if (twin || (byName.has(name) && byName.get(name) !== id)) ambiguous.add(name); else byName.set(name, id); };
+    if (i.key) { byKey.set(i.key, id); keyOf.set(id, i.key); }
+    kindOf.set(id, 'icon');
+    labelOf.set(id, i.name);
+    claim(i.name);
     // An icon page's components are stored under a bare name; a consumer may
     // record it namespaced by its page.
     const ns = String(i.page || '').replace(/^\W+\s*/, '').trim();
-    if (ns && !String(i.name).startsWith(ns)) byName.set(ns + '/' + i.name, i.name);
+    if (ns && !String(i.name).startsWith(ns)) claim(ns + '/' + i.name);
   }
 
   const uses = new Map(), usedBy = new Map(), unresolved = [], unstored = [];
@@ -130,15 +137,17 @@ function graphOf({ specs = [], icons = [] } = {}) {
           if (k.type === 'INSTANCE') {
             if (!insideInstance) {
               let to = null, via = null;
+              // what an id or a name leads to, unless it records another key than the instance does
+              const held = (id) => (id && !(k.instanceOfKey && keyOf.has(id)) ? id : null);
               if (k.instanceOfKey && byKey.has(k.instanceOfKey)) { to = byKey.get(k.instanceOfKey); via = 'key'; }
-              else if (k.instanceOfId && byId.has(k.instanceOfId)) { to = byId.get(k.instanceOfId); via = 'id'; }
+              else if (k.instanceOfId && held(byId.get(k.instanceOfId))) { to = byId.get(k.instanceOfId); via = 'id'; }
               else {
-                const guess = nameOf(k.instanceOf, known);
-                if (guess && s.file && byFileName.has(s.file + '\u0000' + guess)) { to = byFileName.get(s.file + '\u0000' + guess); via = 'same-file'; guessed++; }
-                else if (guess && !ambiguous.has(guess) && byName.has(guess)) { to = byName.get(guess); via = 'name'; guessed++; }
+                const guess = nameOf(k.instanceOf, known), near = guess && s.file && held(byFileName.get(s.file + '\u0000' + guess));
+                if (near) { to = near; via = 'same-file'; guessed++; }
+                else if (guess && !ambiguous.has(guess) && held(byName.get(guess))) { to = byName.get(guess); via = 'name'; guessed++; }
                 else if (k.instanceOf) unresolved.push({ from: idOf(s), name: s.name, instanceOf: k.instanceOf });
               }
-              // (one held by its id, a spec stored without its key, is held; an icon, stored by its name alone, the store draws by it)
+              // (one held by its id, a spec stored without its key, is held; an icon stored without its key, the store draws by its name)
               if (k.instanceOfKey && !byKey.has(k.instanceOfKey) && via !== 'id' && kindOf.get(to) !== 'icon') unstored.push({ from: idOf(s), file: s.file || null, instanceOf: k.instanceOf, key: k.instanceOfKey, id: k.instanceOfId || null });
               if (to && to !== idOf(s) && !seen.has(to)) {
                 seen.add(to);

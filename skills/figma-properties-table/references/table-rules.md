@@ -74,11 +74,11 @@ A prop that drives several parts is drawn wherever any of them is. So its note h
 - An axis whose union is every option is dropped. Text bound under `size=xs` and again under `size=sm or md`, both with `content=initials`, is noted `content=initials`.
 - The merged note must still be exact. Say one part is drawn under `size=s, kind=letters` and another under `size=l, kind=picture`. The union would name `s` with a picture, which draws neither, so there is no note. Nor is there one when the combinations are too many to check, counting those not drawn. A single part, or parts that all share one `when`, keep it as it stands.
 
-Conditions are capped at two.
+Every condition is written, however many there are.
 
 `contract-rows.mjs` returns evidence with each note: the parts, the gating boolean, the `when` the note was built from (merged across the parts). So a derived condition can be checked rather than trusted. Report derived notes when summarising. A condition the contract's `when` does not write (one that is not exact) is not noted.
 
-The notes engine's tie-breaks are a pure function, so they are reproducible: prefer non-default, cap at two, fall back to `-`. The thresholds were chosen, not read off the file.
+The notes engine's tie-breaks are a pure function, so they are reproducible: prefer non-default, write every condition, fall back to `-`. The thresholds were chosen, not read off the file.
 
 ## Title and label
 

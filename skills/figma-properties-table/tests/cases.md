@@ -1,4 +1,6 @@
-# Eval cases — figma-properties-table (v2.1.0)
+# Eval cases — figma-properties-table (v2.1.1)
+
+**Walked: 2026-12-23 for 2.1.1** — no case of this file changed: `node tests/test-properties-table.js` 150 passed. That a note says every condition is held by `tools/component-contract/test-contract-rows.mjs`, and the unread layer beside the rows by `tools/figma-audit/test-socket.mjs`. Not walked live.
 
 **Walked: 2026-12-23 for 2.1.0** — A17 to A24 added and executed: `node tests/test-properties-table.js` 150 passed; 23 of the first 24 assertions for A21 to A24 failed on 2.0.0, 33 of those three later reviews added failed before their fixes, and 18 of the rest failed with 1.16.2's script and SKILL.md. The two fixtures that loaded rows under a name now carry keys. Not walked live.
 

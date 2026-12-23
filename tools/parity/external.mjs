@@ -845,18 +845,23 @@ export function cssShadows(css) {
    with value a colour or a number (or a text style's numbers); `theirs`: the
    same shape from the code's files. Matched by their words (a typography
    name's in any order); returns rows for what differs, what the code lacks,
-   and what only the code has, with counts per group. */
-export function compareTokens(ours, theirs) {
+   and what only the code has, with counts per group. One not compared is in no
+   count: its side's value is not read (`unread`, why), or several of the code's
+   have its words, with other values. Each goes to `gaps`. */
+export function compareTokens(ours, theirs, gaps = []) {
   const key = (t) => (t.sorted ? [...t.words].sort() : t.words).join(' ');
-  const code = new Map(theirs.map((t) => [`${t.group}|${key(t)}`, t]));
+  const code = Map.groupBy(theirs, (t) => `${t.group}|${key(t)}`);
   const used = new Set();
   const groups = {};
   const g = (n) => (groups[n] = groups[n] || { checked: 0, same: 0, differs: 0, missing: 0, onlyInCode: 0, rows: [] });
   for (const t of ours) {
-    const c = code.get(`${t.group}|${key(t)}`);
-    const G = g(t.group); G.checked++;
+    const held = code.get(`${t.group}|${key(t)}`) || [], c = held[0];
+    const G = g(t.group);
+    const why = t.unread || (c && c.unread) || (held.some((x) => JSON.stringify(x.value) !== JSON.stringify(c.value)) && `${held.map((x) => x.name).join(' and ')} have its words in the code, with other values`);
+    for (const x of held) used.add(x);
+    if (why) { gaps.push({ at: t.name, kind: t.unread ? 'token-unread' : 'token-tied', why }); continue; }
+    G.checked++;
     if (!c) { G.missing++; G.rows.push({ verdict: 'missing', name: t.name, design: t.show ?? t.value }); continue; }
-    used.add(c);
     // (a field the design leaves unmeasured, null, is not compared, and the token is said under `unmeasured`)
     const unsaid = typeof t.value === 'object' && t.value ? Object.keys(t.value).filter((k) => t.value[k] === null) : [];
     if (unsaid.length) (G.unmeasured = G.unmeasured || []).push(t.name);
@@ -867,12 +872,27 @@ export function compareTokens(ours, theirs) {
   return groups;
 }
 
+/* The tokens of a collection the contracts record as bound to a layer's opacity, in the collection the layer records
+   beside the name, or the one collection that holds it. */
+function opacityTokens(contracts, snapshot, collection) {
+  const bound = new Set(), holders = (n) => Object.entries(snapshot.collections).filter(([, c]) => Object.values(c.values).some((v) => Object.hasOwn(v, n))).map(([c]) => c);
+  const note = (n, cols) => { if (typeof n !== 'string') return; const at = [].concat((cols || {})[n] ?? holders(n)); if (at.length === 1 && at[0] === collection) bound.add(n); };
+  for (const { anatomy = {}, variants = [] } of contracts) {
+    for (const scope of [anatomy, ...variants.map((v) => v.add || {})]) for (const e of Object.values(scope)) note(e.opacity, e.collections);
+    for (const { set = {} } of variants) for (const [k, v] of Object.entries(set)) if (k.endsWith('.opacity')) { const id = k.slice(0, -'.opacity'.length); note(v, { ...(anatomy[id] || {}).collections, ...set[`${id}.collections`] }); }
+  }
+  return bound;
+}
+
 /* The two sides of the token comparison, read: our snapshot's variables,
    text styles and effects; the library's generated token modules, imported
    (Node strips their types). Which files, and which of our names stand for
    which of their groups, is the map's (`tokens`), as everything joining the
-   two sides is. */
-export async function tokenSides(snapshot, repo, spec, valueOf) {
+   two sides is. `contracts`: the library's, which record what a layer's opacity
+   is bound to. → { ours, theirs, unstated }: what neither side's files settle. */
+export async function tokenSides(snapshot, repo, spec, contracts = []) {
+  const { readToken, namesOf } = req('../snapshot/tokens.cjs');
+  const unstated = { gaps: [], assisted: { 'opacity-by-name': [] } };
   const mod = async (f) => import(path.join(repo, f));
   const ours = [], theirs = [];
   // colours, per mode: the Semantic collection against the light and dark trees
@@ -880,19 +900,29 @@ export async function tokenSides(snapshot, repo, spec, valueOf) {
     const col = snapshot.collections[spec.colours.collection];
     const m = await mod(spec.colours.file);
     const tree = m[spec.colours.export];
+    // Figma reads a number bound to an opacity as a percent whatever its size (50 draws 0.5, 1 draws 0.01: run live,
+    // 2026-12-23); code writes a fraction. One neither scoped to OPACITY nor bound to one is known by its name, and marked
+    const bound = opacityTokens(contracts, snapshot, spec.colours.collection);
+    const asCode = (name, v) => {
+      if (typeof v !== 'number') return v;
+      if (!((col.scopes || {})[name] || []).includes('OPACITY') && !bound.has(name)) {
+        if (!/opacity/i.test(name)) return v;
+        if (!unstated.assisted['opacity-by-name'].includes(name)) unstated.assisted['opacity-by-name'].push(name);
+      }
+      return +(v / 100).toFixed(4);
+    };
     for (const mode of col.modes) {
-      // Figma keeps an opacity variable in percent (4); code writes it as a fraction (0.04)
-      const asCode = (name, v) => (/opacity/i.test(name) && typeof v === 'number' ? +(v / 100).toFixed(4) : v);
-      for (const name of Object.keys(col.values[mode] || {})) ours.push({ group: 'colour', name: `${name} (${mode})`, words: [mode.toLowerCase(), ...tokenWords(name)], value: asCode(name, valueOf(snapshot, name, mode, spec.colours.collection)) });
+      for (const name of Object.keys(col.values[mode] || {})) { const { value, unread } = readToken(snapshot, name, mode, spec.colours.collection); ours.push({ group: 'colour', name: `${name} (${mode})`, words: [mode.toLowerCase(), ...tokenWords(name)], value: asCode(name, value), unread }); }
       for (const [p, v] of leaves(tree[mode.toLowerCase()] || {})) theirs.push({ group: 'colour', name: `${mode.toLowerCase()}.${p.join('.')}`, words: [mode.toLowerCase(), ...tokenWords(p)], value: v });
     }
   }
   // sizes: each of our primitive groups against the module the map pairs it with
   for (const [prefix, { file, export: ex, as }] of Object.entries(spec.sizes || {})) {
-    // (each collection read at its default mode in Figma, its first where a snapshot predates it)
-    const base = (c) => (c.modes.includes(c.defaultMode) ? c.defaultMode : c.modes[0]);
-    const [at, col] = Object.entries(snapshot.collections).find(([, c]) => Object.keys(c.values[base(c)] || {}).some((n) => n.startsWith(prefix + '/'))) || [];
-    for (const n of Object.keys(col ? col.values[base(col)] : {})) if (n.startsWith(prefix + '/')) ours.push({ group: 'size', name: n, words: [as, ...tokenWords(n.slice(prefix.length + 1))], value: valueOf(snapshot, n, base(col), at) });
+    // (the map names the prefix and no collection: every one that holds it is read, each at its default mode in Figma; a
+    // name two hold with other values is unread)
+    const names = new Set(Object.values(snapshot.collections).flatMap(namesOf).filter((n) => n.startsWith(prefix + '/')));
+    if (!names.size) unstated.gaps.push({ at: prefix, kind: 'no-group', why: `no collection holds a token under ${prefix}/, which the map pairs with ${ex}` });
+    for (const n of names) { const { value, unread } = readToken(snapshot, n, ''); ours.push({ group: 'size', name: n, words: [as, ...tokenWords(n.slice(prefix.length + 1))], value, unread }); }
     for (const [p, v] of leaves((await mod(file))[ex])) theirs.push({ group: 'size', name: `${ex}.${p.join('.')}`, words: [as, ...tokenWords(p)], value: v });
   }
   // text styles: the words in any order, the library's own prefix and filler words left out
@@ -901,17 +931,28 @@ export async function tokenSides(snapshot, repo, spec, valueOf) {
     for (const s of snapshot.textStyles || []) {
       if (t.prefix && !s.name.startsWith(t.prefix)) continue;
       ours.push({ group: 'type', name: s.name, sorted: true, words: tokenWords(s.name.slice((t.prefix || '').length)).filter((w) => !drop.has(w)),
-        value: { fontSize: s.size, fontWeight: figmaWeight(String(s.weight)) ?? s.weight, lineHeight: s.lineHeight == null ? null : +(+s.lineHeight).toFixed(3), letterSpacing: +(+(s.letterSpacing || 0)).toFixed(3) } });
+        value: { fontSize: s.size, fontWeight: figmaWeight(String(s.weight)) ?? (typeof s.weight === 'number' ? s.weight : null), lineHeight: s.lineHeight == null ? null : +(+s.lineHeight).toFixed(3), letterSpacing: +(+(s.letterSpacing || 0)).toFixed(3) } });
     }
-    for (const [k, v] of Object.entries((await mod(t.file))[t.export] || {})) theirs.push({ group: 'type', name: k, sorted: true, words: tokenWords(k),
+    for (const [k, v] of Object.entries((await mod(t.file))[t.export] || {})) theirs.push({ group: 'type', name: k, sorted: true, words: tokenWords(k), ...(Number.isNaN(+v.lineHeight) && { unread: `${k}'s line height in the code is no ratio: ${v.lineHeight}` }),
       value: { fontSize: v.fontSize, fontWeight: v.fontWeight, lineHeight: +(+v.lineHeight).toFixed(3), letterSpacing: +(parseFloat(v.letterSpacing) || 0).toFixed(3) } });
   }
   // effects: matched by what they draw, since the two sides name them differently
   if (spec.effects) {
-    for (const e of snapshot.effects || []) { const k = shadowKey(shadowOrder(e.layers.filter((l) => /SHADOW/.test(l.type))).map((l) => ({ ...l, inset: l.type === 'INNER_SHADOW' }))); ours.push({ group: 'effect', name: e.name, words: [k], value: k }); }
-    for (const [p, v] of leaves((await mod(spec.effects.file))[spec.effects.export])) if (typeof v === 'string' && /px/.test(v) && /rgba?\(|#[0-9a-f]{3}/i.test(v)) { const k = shadowKey(cssShadows(v)); theirs.push({ group: 'effect', name: p.join('.'), words: [k], value: k, show: v }); }
+    // (a layer whose colour is no value, or a blur, has no key: said, never matched by what is left of it)
+    const unread = (at, why) => unstated.gaps.push({ at, kind: 'effect-unread', why });
+    for (const e of snapshot.effects || []) {
+      const layers = e.layers.filter((l) => /SHADOW/.test(l.type)), other = e.layers.filter((l) => !/SHADOW/.test(l.type));
+      if (other.length || !layers.length) { unread(e.name, `it draws ${other.map((l) => l.type).join(' and ') || 'no layer'}, and only shadows are compared`); continue; }
+      if (layers.some((l) => !parseColour(l.color))) { unread(e.name, 'a shadow layer whose colour is not stated as one'); continue; }
+      const k = shadowKey(shadowOrder(layers).map((l) => ({ ...l, inset: l.type === 'INNER_SHADOW' }))); ours.push({ group: 'effect', name: e.name, words: [k], value: k });
+    }
+    for (const [p, v] of leaves((await mod(spec.effects.file))[spec.effects.export])) {
+      const layers = typeof v === 'string' ? cssShadows(v) : [];
+      if (!layers.length || layers.some((l) => !parseColour(l.color))) { unread(p.join('.'), `the code's ${JSON.stringify(v)} is no shadow whose colour is written in it`); continue; }
+      const k = shadowKey(layers); theirs.push({ group: 'effect', name: p.join('.'), words: [k], value: k, show: v });
+    }
   }
-  return { ours, theirs };
+  return { ours, theirs, unstated };
 }
 
 /* ---- the run ---- */
@@ -1833,9 +1874,12 @@ async function main() {
   }
   // the tokens, where the map says which files hold them
   if (map.tokens) {
-    const { ours, theirs } = await tokenSides(tokens, repo, map.tokens, valueOf);
-    report.tokens = compareTokens(ours, theirs);
+    const { ours, theirs, unstated } = await tokenSides(tokens, repo, map.tokens, allContracts);
+    report.tokens = compareTokens(ours, theirs, unstated.gaps);
+    report.unstated = unstated;
     console.log(`tokens: ${Object.entries(report.tokens).map(([g, x]) => `${g} ${x.checked} checked, ${x.differs} differ, ${x.missing} missing in code, ${x.onlyInCode} only in code${x.unmeasured ? `, ${x.unmeasured.length} with a field unmeasured in the design` : ''}`).join('; ')}`);
+    for (const x of unstated.gaps) console.log(`  not compared: ${x.at}: ${x.why}`);
+    if (unstated.assisted['opacity-by-name'].length) console.log(`  read as a percent by name alone: ${unstated.assisted['opacity-by-name'].join(', ')}`);
   }
   report.seconds = Math.round((Date.now() - t0) / 1000);
   // the same code reads back to the same file: a run that found nothing new leaves it as it was

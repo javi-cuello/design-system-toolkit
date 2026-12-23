@@ -169,12 +169,13 @@ function screens(p) {
    mode from the layer that uses the variable, so the value written under a mode is the one its namesake there gives (its
    default where none has the name), taken by rule, never said by the file. The
    collection is the one `aliasTo` names, with how many modes it has, whether or not the payload holds it (plugin 0.152.0 on); before it an alias is stored by its variable's name alone, so
-   where several collections hold that name, with modes or not, the line says which it may be (`from → to or to`). */
+   where several collections hold that name, with modes or not, the line says which it may be (`from → to or to`). `lost`:
+   the aliases that lead where nothing here says how many modes there are, a gap each. */
 function aliasModes(t) {
-  const cols = Object.entries((t && t.collections) || {}).filter(([, c]) => isObj(c) && Array.isArray(c.modes) && isObj(c.values)), home = new Map(), out = new Set(), many = new Set(cols.filter(([, c]) => c.modes.length > 1).map(([k]) => k));
+  const cols = Object.entries((t && t.collections) || {}).filter(([, c]) => isObj(c) && Array.isArray(c.modes) && isObj(c.values)), home = new Map(), out = new Set(), lost = new Set(), many = new Set(cols.filter(([, c]) => c.modes.length > 1).map(([k]) => k));
   for (const [k, c] of cols) for (const m of c.modes) for (const v of Object.keys(c.values[m] || {})) home.set(v, (home.get(v) || new Set()).add(k));
-  for (const [k, c] of cols) for (const [m, names] of Object.entries(c.alias || {})) for (const [n, v] of Object.entries(names || {})) { const led = ((c.aliasTo || {})[m] || {})[n], to = led ? [led.collection || led.collectionId] : [...(home.get(v) || [])], modal = (x) => (led && led.modes ? led.modes > 1 : many.has(x)); if (to.some((x) => x !== k && modal(x))) out.add(`${k} → ${to.sort().join(' or ')}`); }
-  return [...out].sort();
+  for (const [k, c] of cols) for (const [m, names] of Object.entries(c.alias || {})) for (const [n, v] of Object.entries(names || {})) { const led = ((c.aliasTo || {})[m] || {})[n], to = led ? [led.collection || led.collectionId] : [...(home.get(v) || [])], modal = (x) => (led && led.modes ? led.modes > 1 : many.has(x)); if (!(led && led.modes) && !to.some((x) => cols.some(([c]) => c === x))) lost.add(`${k} / ${n}`); if (to.some((x) => x !== k && modal(x))) out.add(`${k} → ${to.sort().join(' or ')}`); }
+  return { byMode: [...out].sort(), lost: [...lost].sort() };
 }
 
 /* What the walk left unrecorded or read off a name, a library's or a screens file's, in the one shape a translator's
@@ -183,12 +184,15 @@ function aliasModes(t) {
    unanswered is no gap here: the store refuses that payload whole. A plugin before 0.152.0 sends 40 `unrecorded` at most. */
 function unstatedOf(p) {
   const meta = (p.tokens && p.tokens._meta) || p._meta || {};
+  const { byMode, lost } = aliasModes(p.tokens);
   const gaps = [
     ...(meta.unrecorded || []).map((at) => ({ at, kind: 'unrecorded', why: 'Figma draws this property and the walk has no key for it' })),
     ...((p.tokens && p.tokens.textStyles) || []).filter((s) => s.lineHeight === null).map((s) => ({ at: s.name, kind: 'line-height', why: 'an Auto line height nothing in the file measures' })),
     ...(p.unreadable || []).map((x) => ({ at: x.page ? `${x.page} / ${x.name}` : x.name, kind: 'unreadable', why: x.reason })),
+    ...(meta.pageComponents || []).flatMap((n, i) => (n === null ? [{ at: meta.pages[i], kind: 'page-count', why: 'Figma would not read this page, so how many components it holds is not known' }] : [])),
+    ...lost.map((at) => ({ at, kind: 'alias-mode', why: 'it leads to a collection this snapshot does not hold, and how many modes that has is not recorded' })),
   ];
-  const named = meta.guessed || [], byMode = aliasModes(p.tokens), assisted = { ...(named.length && { 'by-name': [...named] }), ...(byMode.length && { 'alias-mode-by-name': byMode }) };
+  const named = meta.guessed || [], assisted = { ...(named.length && { 'by-name': [...named] }), ...(byMode.length && { 'alias-mode-by-name': byMode }) };
   return gaps.length || Object.keys(assisted).length ? { gaps, assisted } : null;
 }
 

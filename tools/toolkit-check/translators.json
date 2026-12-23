@@ -185,7 +185,7 @@
       "sources": [
         "design"
       ],
-      "count": "`report.unstated` from `writeDtcg`: gaps `alias`, `line-height-by-mode` and dtcg.js's own; assisted `type-by-name`, `alias-by-name`; printed by its CLI and build.mjs",
+      "count": "`report.unstated` from `writeDtcg`: gaps `alias`, `binding`, `line-height-by-mode` and dtcg.js's own; assisted `type-by-name`, `alias-by-name`, `alias-home`, `mode-by-name`, `joined-mode`, `line-height-by-metric`; printed by its CLI and build.mjs",
       "gapTests": {
         "design": "tools/tokens/test-from-snapshot.mjs#a snapshot without text-style bindings is refused, never guessed at"
       },
@@ -200,7 +200,7 @@
       "sources": [
         "design"
       ],
-      "count": "`report.unstated`: gaps `no-value`, `font-family`, `font-size`, `font-weight`, `font-style`, `line-height`, `letter-spacing`, `colour`, `shadow`; assisted `first-mode-as-default`",
+      "count": "`report.unstated`: gaps `no-value`, `font-family`, `font-size`, `font-weight`, `font-style`, `line-height`, `letter-spacing`, `colour`, `shadow`, `default-mode`; assisted `first-mode-as-default`, `opacity-scale`, `mode-by-slug`",
       "gapTests": {
         "design": "tools/tokens/test-dtcg.js#an AUTO the collector could not measure is omitted and says so"
       },
@@ -228,7 +228,7 @@
       "sources": [
         "design"
       ],
-      "count": "the `unstated:` line it prints when there are gaps: `no-value`, `typography-member`",
+      "count": "the `unstated:` line it prints when there are gaps: `no-value`, `typography-member`, `unit`, `colour-space`",
       "gapTests": {
         "design": "tools/tokens/test-ts.mjs#a token with no value and a text style with no line height are gaps that name them, and the module holds neither"
       },

@@ -177,6 +177,15 @@ const gaps = [];
 // the five members DTCG's typography requires (Format 2025.10 §9.8)
 const TYPOGRAPHY = ['fontFamily', 'fontSize', 'fontWeight', 'letterSpacing', 'lineHeight'];
 
+// what a value states and the module cannot carry: a number here is pixels and a colour sRGB (verify-ts.mjs holds both)
+const lost = (v, into = []) => {
+  if (!v || typeof v !== 'object') return into;
+  if (typeof v.value === 'number' && typeof v.unit === 'string') { if (!['px', 's', 'ms'].includes(v.unit)) into.push(['unit', `${v.value}${v.unit} is written as the bare number ${v.value}`]); }
+  else if (v.colorSpace !== undefined) { if (v.colorSpace !== 'srgb') into.push(['colour-space', `a ${v.colorSpace} colour is written as the sRGB ${colorLiteral(v)}`]); }
+  else for (const sub of Object.values(v)) lost(sub, into);
+  return into;
+};
+
 /* ---- walk one DTCG document ---- */
 function tree(doc, slug, mode) {
   const root = rootOf(doc, slug);
@@ -194,6 +203,7 @@ function tree(doc, slug, mode) {
       }
       if (v.$type === 'typography' && v.$value && typeof v.$value === 'object')
         for (const m of TYPOGRAPHY) if (v.$value[m] === undefined) gaps.push({ at: here.join('.'), kind: 'typography-member', why: `no ${m} in ${mode}` });
+      for (const [kind, why] of lost(v.$value)) gaps.push({ at: here.join('.'), kind, why: `${why} in ${mode}` });
       out[keyIn(Object.keys(node), k)] = v.$value === undefined ? walk(v, here) : leaf(v);
     }
     return out;

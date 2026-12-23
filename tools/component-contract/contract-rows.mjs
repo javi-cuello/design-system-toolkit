@@ -97,7 +97,7 @@ const partsFor = (key, p, parts) => {
 // none), gate (the innermost other boolean that shows that part) and when (the values it is drawn under).
 // Variant axes first in declared order, the rest in layer order, those that drive no part last. Options
 // verbatim; only a False/True axis marks its default; a boolean is False then True, a convention since Figma
-// gives it no order, neither marked where the contract records no default. Notes from the gate and `when`, capped at two.
+// gives it no order, neither marked where the contract records no default. Notes from the gate and `when`, every one.
 const propRows = (props) => {
   const LABEL = { VARIANT: 'Variant', BOOLEAN: 'Boolean', TEXT: 'Editable string', INSTANCE_SWAP: 'Component swap', SLOT: 'Slot' };
   const earlier = (a, b) => { for (let i = 0; i < Math.min(a.length, b.length); i++) if (a[i] !== b[i]) return a[i] - b[i]; return a.length - b.length; };
@@ -121,7 +121,7 @@ const propRows = (props) => {
       const conds = [];
       if (p.gate) conds.push(lower(p.gate) + '=true');
       for (const [axis, vals] of Object.entries(p.when || {})) if (axis !== p.gate) conds.push(lower(axis) + '=' + [].concat(vals).map(lower).join(' or '));
-      if (conds.length) notes = 'Only for ' + conds.slice(0, 2).join(' and ');
+      if (conds.length) notes = 'Only for ' + conds.join(' and ');
     }
     return { values: [p.name, LABEL[p.type] || p.type, options, notes], evidence: p.evidence || null };
   });
@@ -198,9 +198,6 @@ export function rowsOf(contract, spec, gaps = []) {
         } else if (!exact) leftOut('condition', 'its parts are drawn under different values, and no one note says them all exactly');
       }
     }
-    // (propRows writes two conditions at most)
-    const said = (out.gate ? 1 : 0) + Object.keys(out.when || {}).filter((q) => q !== out.gate).length;
-    if (said > 2) leftOut('condition', `the note says two of its ${said} conditions`);
     out.evidence = ev;
     return out;
   }));
@@ -215,9 +212,10 @@ const entryOf = (spec, c) => {
   const key = spec.key || c.figma?.key || null, gaps = contractGaps(c), assisted = (c.unstated && c.unstated.assisted) || {}, rows = rowsOf(c, spec, gaps);
   return [key || spec.name, { name: spec.name, key, rows, ...((gaps.length || Object.keys(assisted).length) && { unstated: { gaps, assisted } }) }];
 };
-// the facts the rows leave out, one line, on stderr: the rows themselves are the output
-const sayLeftOut = (entries) => {
-  const all = entries.flatMap((e) => (e.unstated?.gaps || []).map((g) => `${e.name}/${g.at}: ${g.why}`));
+// the facts the rows leave out, and the read's own gaps, one line each, on stderr: the rows themselves are the output
+export const leftOut = (entries, gaps = []) => gaps.map((g) => `${g.at}: ${g.why}`).concat(entries.flatMap((e) => (e.unstated?.gaps || []).map((g) => `${e.name}/${g.at}: ${g.why}`)));
+const sayLeftOut = (entries, gaps) => {
+  const all = leftOut(entries, gaps);
   if (all.length) console.error(`left out of the rows, ${all.length} fact(s) not recorded or not sayable:\n  ${all.join('\n  ')}`);
 };
 
@@ -265,8 +263,8 @@ if (isMain && process.argv[2] === '--live') {
   // a failed read answers ok:false, with or without its reason
   if (!r || r.ok === false || !Array.isArray(r.noContract)) { console.error(`${label}: the service could not read the file${r && r.error ? `: ${r.error}` : ' and gave no reason'}`); process.exit(1); }
   if (r.noContract.length) console.error(`no contract could be derived for ${r.noContract.join('; ')}`);
+  sayLeftOut(Object.values(r.rows), r.gaps);
   if (!Object.keys(r.rows).length) { console.error(`no components on ${pages.join(', ')} in the open file (a page named Scratch is never read: snapshot-standard rule 27)`); process.exit(1); }
-  sayLeftOut(Object.values(r.rows));
   console.log(`PT.rows(${JSON.stringify(r.rows)});`);
 } else if (isMain) {
   const [dir, ...names] = process.argv.slice(2);

@@ -69,6 +69,23 @@ eq('a 0-100 group is detected as percent', DTCG.opacityScale([0, 4, 50]), 100);
 eq('a 0-1 group is left alone', DTCG.opacityScale([0, 0.04, 0.5]), 1);
 eq('an explicit scale wins over detection', DTCG.opacityScale([0, 4, 50], 'unit'), 1);
 
+// Figma reads a number bound to an opacity as a percent whatever its size: the scope settles the unit, not the group's
+// largest value, and only one with no scope to say is judged by its group, marked
+var faint = DTCG.buildFiles({ collections: [{ name: 'Fade', modes: ['Value'], variables: [
+  { name: 'Hint', type: 'FLOAT', scopes: ['OPACITY'], values: { Value: 0.5 } }, { name: 'Trace', type: 'FLOAT', scopes: ['OPACITY'], values: { Value: 1 } },
+  { name: 'Opacity/Half', type: 'FLOAT', values: { Value: 0.6 } }, { name: 'Opacity/None', type: 'FLOAT', values: { Value: 0 } }] }] }, {});
+eq('a number scoped to opacity is a percent, however small', [faint.files[0].tokens.fade.hint.$value, faint.files[0].tokens.fade.trace.$value], [0.005, 0.01]);
+eq('one with no scope keeps its group\'s scale, marked; nought is nought in either', [faint.files[0].tokens.fade.opacity.half.$value, faint.report.unstated.assisted['opacity-scale']], [0.6, ['Fade/Opacity/Half']]);
+var mixed = DTCG.buildCollection({ name: 'Fade', variables: [{ name: 'Half', type: 'FLOAT', scopes: ['OPACITY'], values: { V: 50 } }, { name: 'Opacity/Old', type: 'FLOAT', values: { V: 0.4 } }] }, 'V');
+eq('a percent on record does not set the scale of one that is not', [mixed.tokens.fade.half.$value, mixed.tokens.fade.opacity.old.$value], [0.5, 0.4]);
+
+/* ---- modes two collections share ---- */
+var pair = function (modes, def) { return DTCG.buildFiles({ collections: [{ name: 'Base', modes: ['Light', 'Dark Mode'], defaultMode: 'Light', variables: [{ name: 'Gap', type: 'FLOAT', values: { Light: 1, 'Dark Mode': 2 } }] },
+  { name: 'Theme', modes: modes, defaultMode: def, variables: [{ name: 'Rim', type: 'FLOAT', values: { Light: 3, 'Dark Mode': 4, 'dark-mode': 5 } }] }] }, {}).report.unstated; };
+eq('modes of one name on two collections say nothing', pair(['Light', 'Dark Mode'], 'Light'), { gaps: [], assisted: {} });
+eq('modes joined by spelling alone are marked', pair(['Light', 'dark-mode'], 'Light').assisted, { 'mode-by-slug': ['Theme/dark-mode'] });
+eq('a recorded default the shared axis does not start at is a gap', pair(['Light', 'Dark Mode'], 'Dark Mode').gaps.map(function (g) { return [g.at, g.kind]; }), [['Theme', 'default-mode']]);
+
 /* ---- fixture: two collections, aliases across them ---- */
 var snapshot = {
   collections: [

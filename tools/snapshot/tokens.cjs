@@ -18,6 +18,9 @@
 const holds = (entry, name) => Object.values(entry.values || {}).some((vals) => vals && Object.hasOwn(vals, name));
 const same = (values) => values.every((v) => JSON.stringify(v) === JSON.stringify(values[0]));
 
+/** Every name a collection holds, in any of its modes. */
+const namesOf = (entry) => [...new Set(Object.values(entry.values || {}).flatMap((vals) => Object.keys(vals || {})))];
+
 /** `{ value }`, or `{ unread: why }`: a name no collection holds, or one the snapshot does not settle (`among`,
  *  the collections that hold it: a token, then, whose value is not known, and no word that is none). */
 function readToken(snapshot, name, mode, from) {
@@ -65,4 +68,4 @@ function homesOf(...contracts) {
   return (name) => (homes.get(name) ? [...homes.get(name)] : undefined);
 }
 
-module.exports = { valueOf, readToken, homesOf };
+module.exports = { valueOf, readToken, homesOf, namesOf };

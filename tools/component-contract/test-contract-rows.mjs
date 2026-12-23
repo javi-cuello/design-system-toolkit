@@ -1,6 +1,6 @@
 // Tests for the rows read from a contract — run: node tools/component-contract/test-contract-rows.mjs
 // A fixture contract in contract 1's shape (tools/component-contract/REFERENCE.md, The shape (contract 1)).
-import { rowsOf, propsOf, rowsFromWalk, contractGaps } from './contract-rows.mjs';
+import { rowsOf, propsOf, rowsFromWalk, contractGaps, leftOut } from './contract-rows.mjs';
 
 let pass = 0, fail = 0; const failures = [];
 const eq = (a, e, label) => { if (JSON.stringify(a) === JSON.stringify(e)) pass++; else { fail++; failures.push(`${label}\n    expected ${JSON.stringify(e)}\n    actual   ${JSON.stringify(a)}`); } };
@@ -130,10 +130,11 @@ eq(props.map((p) => p.name), rows.map((r) => r[0]), 'propsOf lists the props in 
     showP: { type: 'boolean', default: true, figma: 'Show P', shows: ['p'] }, showQ: { type: 'boolean', default: true, figma: 'Show Q', shows: ['q'] },
     three: { type: 'string', default: 'x', figma: 'Three', sets: ['x'] }, either: { type: 'string', default: 'x', figma: 'Either', sets: ['p/t', 'q/t'] }, cross: { type: 'string', default: 'x', figma: 'Cross', sets: ['m', 'n'] } },
     anatomy: Object.fromEntries([['root'], ['x', 'root'], ['p', 'root'], ['q', 'root'], ['p/t', 'p'], ['q/t', 'q'], ['m', 'root'], ['n', 'root']].map(([id, parent], order) => [id, { kind: 'text', ...(parent && { parent }), order }])),
-    variants: [], when: { x: { a: ['1'], b: ['1'], c: ['1'] }, m: { a: ['1'], b: ['1'] }, n: { a: ['2'], b: ['2'] } } };
+    variants: [], when: { x: { a: ['1'], b: ['2'], c: ['1'] }, m: { a: ['1'], b: ['1'] }, n: { a: ['2'], b: ['2'] } } };
   // (m and n: each axis's union is every value, so no note, yet neither is drawn at A=1, B=2)
-  const g3 = []; rowsOf(when, { name: 'Notes', props: {} }, g3);
-  eq(kinds(g3), ['Cross condition', 'Either condition', 'Three condition'], 'a condition a note has no room for, or cannot say exactly, is a gap');
+  const g3 = [], notes = Object.fromEntries(rowsOf(when, { name: 'Notes', props: {} }, g3).map((x) => [x.values[0], x.values[3]]));
+  eq(kinds(g3), ['Cross condition', 'Either condition'], 'a condition a note cannot say exactly is a gap');
+  eq(notes.Three, 'Only for a=1 and b=2 and c=1', 'a part drawn under three conditions is noted with all three');
 }
 
 // A live walk's rows are the snapshot's: the same component, walked as the plugin walks it, gives the
@@ -166,6 +167,10 @@ eq(props.map((p) => p.name), rows.map((r) => r[0]), 'propsOf lists the props in 
   eq(rowsFromWalk([{ name: 'Broken', props: {}, variants: 'no' }]).noContract.length, 1, 'a component no contract can be derived for is named, not dropped silently');
   fsm.rmSync(dir, { recursive: true, force: true });
 }
+
+// what the live read itself could not say is printed with what the rows leave out, a page with no rows included
+eq(leftOut([{ name: 'Tag', unstated: { gaps: [{ at: 'Lone', why: 'no default' }] } }], [{ at: 'Drafts', kind: 'unreadable', why: 'Figma would not read it' }]), ['Drafts: Figma would not read it', 'Tag/Lone: no default'], 'the service\'s gaps are said beside the rows\'');
+eq(leftOut([], [{ at: 'Drafts', why: 'unread' }]), ['Drafts: unread'], '…and where no row came back');
 
 // run through a symlink, as an installed toolkit is: it runs, and asks for its folder
 {

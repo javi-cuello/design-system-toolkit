@@ -99,6 +99,20 @@ test('an alias into a collection with modes of its own was read at the mode of i
   assert.deepStrictEqual(payload.unstatedOf({ tokens: { collections: led('Far', 3), _meta: {} } }).assisted, { 'alias-mode-by-name': ['Theme → Far'] }, 'a collection of several modes this snapshot holds no entry of is said too');
   assert.ok(payload.tokens({ _meta: { file: 'F', fileKey: 'K' }, collections: { X: { modes: ['A'], values: { A: {} }, aliasTo: { A: { bg: 'Core' } } } }, textStyles: [], paintStyles: [], effects: [] }).some((e) => /aliasTo/.test(e)), 'an alias\'s target of another shape is refused');
   assert.equal(payload.unstatedOf({ tokens: { _meta: {}, collections: { Gap: t.Gap, Space: t.Space } } }), null, 'one mode is no choice');
+  // where nothing says how many modes the collection it leads into has, a gap: no entry of it here, and no count beside the alias
+  const lost = (aliasTo) => payload.unstatedOf({ tokens: { _meta: {}, collections: { Theme: { ...t.Theme, alias: { Light: { bg: 'Far/1' }, Dark: { bg: 'Far/1' } }, ...(aliasTo && { aliasTo }) } } } });
+  assert.deepStrictEqual(lost().gaps.map((g) => [g.at, g.kind]), [['Theme / bg', 'alias-mode']], 'a name no collection here holds');
+  const far = (modes) => Object.fromEntries(['Light', 'Dark'].map((m) => [m, { bg: { id: 'v', collection: 'Far', collectionId: 'c', ...(modes && { modes }) } }]));
+  assert.deepStrictEqual(lost(far()).gaps.map((g) => [g.at, g.kind]), [['Theme / bg', 'alias-mode']], 'a collection named, its modes not counted (0.151.0)');
+  assert.equal(lost(far(1)), null, 'its count recorded, there is nothing to say');
+});
+
+test('a page Figma would not read is a gap: its count of components is not known', () => {
+  const p = library();
+  p.tokens._meta.pages = ['Button', 'Drafts']; p.tokens._meta.pageComponents = [3, null];
+  assert.deepStrictEqual(payload.unstatedOf(p).gaps.map((g) => [g.at, g.kind]), [['Drafts', 'page-count']]);
+  p.tokens._meta.pageComponents = [3, 0];
+  assert.equal(payload.unstatedOf(p), null, 'a page of none is a count');
 });
 
 test('what a walk left unrecorded, unmeasured, unread or read off a name is counted in one shape; a whole reading counts none (toolkit-standard §D 15)', () => {

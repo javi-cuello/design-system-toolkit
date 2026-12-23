@@ -95,6 +95,26 @@ const v = (name, children) => ({ name, type: 'COMPONENT', children });
     g.unstored, [{ from: 'picker', file: null, instanceOf: 'Select menu / Size=Large', key: 'k-other', id: '2:5' }]);
 }
 
+// ---- an icon is matched by its key where the store records it, by its name only where it does not ----
+{
+  const at = (name, children) => [{ name: 'Card', folder: 'card', key: 'k-card', file: 'Lib', variants: [v('Rest', children)] }].concat(name || []);
+  const edges = (g) => (g.uses.get('card') || []).map((u) => [u.id, u.name, u.kind, u.via]);
+  const two = graphOf({ specs: at(null, [inst('a', { instanceOf: 'Icons/flag', instanceOfKey: 'k-flag-b' }), inst('b', { instanceOf: 'Icons/flag', instanceOfKey: 'k-flag-a' })]),
+    icons: [{ name: 'flag', page: 'Icons', key: 'k-flag-a' }, { name: 'flag', page: 'Icons', key: 'k-flag-b' }] });
+  expect('two icons of one name are two edges, each by its key', edges(two).sort(), [['k-flag-a', 'flag', 'icon', 'key'], ['k-flag-b', 'flag', 'icon', 'key']]);
+  expect('…nothing guessed, and an icon held by its key is not unstored', [two.guessed, two.unstored], [0, []]);
+  const other = graphOf({ specs: at(null, [inst('a', { instanceOf: 'Icons/flag', instanceOfKey: 'k-elsewhere', instanceOfId: '7:7' })]), icons: [{ name: 'flag', page: 'Icons', key: 'k-flag-a' }] });
+  expect('an instance of another key is not the icon of its name: no edge, and it is unstored', [edges(other), other.unstored.map((u) => u.key), other.unresolved.length], [[], ['k-elsewhere'], 1]);
+  const bare = graphOf({ specs: at(null, [inst('a', { instanceOf: 'Icons/flag' })]), icons: [{ name: 'flag', page: 'Icons' }, { name: 'flag', page: 'Icons' }] });
+  expect('two icons of one name with no key: neither is picked', [edges(bare), bare.unresolved.length], [[], 1]);
+  const folder = graphOf({ specs: at({ name: 'Icons/pin', folder: 'pin', key: 'k-pin-spec', variants: [] }, [inst('a', { instanceOf: 'Icons/pin', instanceOfKey: 'k-pin-spec' })]), icons: [{ name: 'pin', page: 'Glyphs' }] });
+  expect('a component whose folder is an icon\'s name stays that component', edges(folder), [['pin', 'Icons/pin', 'component', 'key']]);
+  const same = graphOf({ specs: at([{ name: 'Row', folder: 'row-1', file: 'Lib', variants: [] }, { name: 'Row', folder: 'row-2', file: 'Lib', variants: [] }], [inst('a', { instanceOf: 'Row' })]) });
+  expect('a name one file holds twice is not guessed within it', [edges(same), same.guessed], [[], 0]);
+  const id = graphOf({ specs: at({ name: 'Tag', folder: 'tag', key: 'k-tag', id: '3:3', variants: [] }, [inst('a', { instanceOf: 'Other', instanceOfKey: 'k-far', instanceOfId: '3:3' })]) });
+  expect('an id another file\'s main also has is no match where the keys differ', [edges(id), id.unstored.length], [[], 1]);
+}
+
 // ---- nameOf on its own --------------------------------------------------
 expect('nameOf takes the longest known name', nameOf('A - B / C / Size=md', ['A - B', 'A - B / C']), 'A - B / C');
 expect('and falls back to the first segment when nothing is known', nameOf('Thing / Size=md', []), 'Thing');

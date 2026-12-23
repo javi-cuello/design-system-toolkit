@@ -185,7 +185,7 @@
   // Whether a variable's type was read from its name (its scopes naming no kind) and its name said one: a guess.
   function typedByName(variable) {
     var k = scopedKind(variable);
-    if ((k && !(k === 'fontWeight' && variable.type === 'STRING')) || (variable.type !== 'FLOAT' && variable.type !== 'STRING')) return false;
+    if (k || variable.percent || (variable.type !== 'FLOAT' && variable.type !== 'STRING')) return false;
     return variable.type === 'FLOAT' ? isOpacity(variable.name) : String(variable.name).split('/').some(function (seg) { return /^(famil|weight)/i.test(seg); });
   }
   function classify(variable, opts) {
@@ -202,12 +202,13 @@
     // the build says (typedByName)
     var scoped = scopedKind(variable);
     // (a number is a weight only where from-snapshot.mjs found it one: an alias and its target are one type)
-    if (variable.type === 'FLOAT') return (scoped ? scoped === 'number' : isOpacity(variable.name)) ? 'number' : variable.font === 'fontWeight' ? 'fontWeight' : 'dimension';
+    if (variable.type === 'FLOAT') return (variable.percent || (scoped ? scoped === 'number' : isOpacity(variable.name))) ? 'number' : variable.font === 'fontWeight' ? 'fontWeight' : 'dimension';
     if (variable.type === 'STRING') {
       var kind = function (re) { return segments.some(function (seg) { return re.test(seg); }); };
-      // (a string scoped to a weight is still one only by its name: a string weight may be none the build maps, and a
-      // reference to one it skips would refuse the build; from-snapshot.mjs's rule)
       if (scoped === 'fontFamily') return 'fontFamily';
+      // (a string is a weight by record only where from-snapshot.mjs found every value one the build maps: a reference to
+      // one it skips would refuse the build)
+      if (variable.font === 'fontWeight') return 'fontWeight';
       if (scoped && scoped !== 'fontWeight') return variable.font === 'fontFamily' ? 'fontFamily' : 'unsupported';
       if (kind(/^famil/i)) return 'fontFamily';
       if (kind(/^weight/i)) return 'fontWeight';
@@ -219,9 +220,11 @@
     return 'unsupported';
   }
 
-  // Opacity in Figma is authored either 0–1 or 0–100 and nothing declares which.
-  // Deciding per group from the observed maximum keeps one collection internally
-  // consistent; a per-variable guess would not.
+  // Figma reads a number bound to a layer's opacity as a percent whatever its size (1 draws 0.01, proven in Figma
+  // 2026-12-23): one scoped to opacity, or found bound to one by from-snapshot.mjs (`percent`), is that.
+  function isPercent(variable) { return !!variable.percent || (variable.scopes || []).indexOf('OPACITY') >= 0; }
+  // One with neither on record may be authored 0–1 or 0–100: decided per group from the observed maximum, which keeps
+  // one collection internally consistent, and marked (`opacity-scale`).
   function opacityScale(values, mode) {
     if (mode === 'unit') return 1;
     if (mode === 'percent') return 100;
@@ -294,7 +297,8 @@
   }
 
   /* Build one file's token tree for one collection in one mode.
-   * Returns { tokens, skipped:[{name, reason}], renamed, gaps:[{at, kind, why}] }: skipped is what was read and DTCG
+   * Returns { tokens, skipped:[{name, reason}], renamed, gaps:[{at, kind, why}], scaled:[at] }: scaled is an
+   * opacity whose unit was taken from its group's size, skipped is what was read and DTCG
    * cannot hold, a gap what the snapshot does not state, nothing written for it (toolkit-standard §D 15). */
   function buildCollection(collection, mode, opts) {
     var o = opts || {};
@@ -305,12 +309,12 @@
     var tokens = {};
     var skipped = [];
     var renamed = [];
-    var gaps = [], named = (collection.figmaName || collection.name) + '/';
+    var gaps = [], scaled = [], named = (collection.figmaName || collection.name) + '/';
 
     var opacityValues = [];
     for (var a = 0; a < collection.variables.length; a++) {
       var ov = collection.variables[a];
-      if (ov.type === 'FLOAT' && !ov.lineHeight && classify(ov, o) === 'number') {
+      if (ov.type === 'FLOAT' && !ov.lineHeight && !isPercent(ov) && classify(ov, o) === 'number') {
         var raw = ov.values[mode];
         if (typeof raw === 'number') opacityValues.push(raw);
       }
@@ -342,7 +346,10 @@
       } else if (type === 'cubicBezier') {
         value = raw.map(function (n) { return round(n, 6); });
       } else if (type === 'number') {
-        value = v.lineHeight ? raw : round(raw / opacityDivisor, 6);
+        var known = o.opacity === 'unit' || o.opacity === 'percent';
+        value = v.lineHeight ? raw : round(raw / (isPercent(v) && !known ? 100 : opacityDivisor), 6);
+        // (nought is nought in either unit)
+        if (!v.lineHeight && !isPercent(v) && !known && raw !== 0) scaled.push(named + v.name);
       } else if (type === 'fontWeight') {
         var w = fontWeight(raw);
         if (w === null) { gaps.push({ at: named + v.name, kind: 'font-weight', why: 'font weight "' + raw + '" in mode ' + mode + ' is not a DTCG weight' }); continue; }
@@ -365,7 +372,7 @@
         if (lossy.length) renamed.push({ name: v.name, path: at.join('.'), segments: lossy });
       }
     }
-    return { tokens: tokens, skipped: skipped, renamed: renamed, gaps: gaps };
+    return { tokens: tokens, skipped: skipped, renamed: renamed, gaps: gaps, scaled: scaled };
   }
 
   /* ---------- text styles → typography ---------- */
@@ -605,6 +612,7 @@
     var files = [];
     var report = { skipped: [], warnings: [], notExported: [], renamed: [], aliased: [], unstated: { gaps: [], assisted: {} } };
     var axes = [];
+    var assist = function (kind, at) { var list = report.unstated.assisted[kind] = report.unstated.assisted[kind] || []; if (list.indexOf(at) < 0) list.push(at); };
 
     for (var i = 0; i < snapshot.collections.length; i++) {
       var c = snapshot.collections[i];
@@ -620,6 +628,7 @@
         variants.push({ mode: c.modes[m], file: name });
         if (Object.keys(built.tokens).length) held = true;
         report.unstated.gaps = report.unstated.gaps.concat(built.gaps);
+        built.scaled.forEach(function (at) { assist('opacity-scale', at); });
         for (var s = 0; s < built.skipped.length; s++) {
           built.skipped[s].collection = c.name;
           built.skipped[s].mode = c.modes[m];
@@ -636,7 +645,7 @@
       // Figma's default mode (the snapshot records it, `defaultMode`) is the modifier's default; a snapshot from
       // before it was recorded takes the first mode in Figma's order, marked (`assisted`): a guess at the base is never silent
       if (held && !single && !(c.defaultMode && c.modes.indexOf(c.defaultMode) !== -1))
-        (report.unstated.assisted['first-mode-as-default'] = report.unstated.assisted['first-mode-as-default'] || []).push(c.figmaName || c.name);
+        assist('first-mode-as-default', c.figmaName || c.name);
       if (held) axes.push({ collection: c.name, single: single, defaultMode: c.defaultMode, variants: variants });
       else files.splice(files.length - variants.length, variants.length);
     }
@@ -697,11 +706,22 @@
       folders[folder] = axes[w].collection;
     }
 
+    // collections that share an axis have one step a mode and one default between them: two modes joined by spelling alone
+    // (`Dark Mode`, `dark-mode`) are marked, and a recorded default the axis does not start at is a gap
+    var groups = groupAxes(axes);
+    groups.axes.forEach(function (g) {
+      var on = axes.filter(function (x) { return g.collections.indexOf(x.collection) >= 0; });
+      on.forEach(function (x) {
+        x.variants.forEach(function (v) { if (!on[0].variants.some(function (f) { return f.mode === v.mode; })) assist('mode-by-slug', x.collection + '/' + v.mode); });
+        if (x.defaultMode && slug(x.defaultMode) !== slug(g.defaultMode)) report.unstated.gaps.push({ at: x.collection, kind: 'default-mode', why: 'its default mode is ' + x.defaultMode + ' in Figma, and ' + on[0].collection + ', on the same modes, starts at ' + g.defaultMode + ': the resolver starts both there' });
+      });
+    });
+
     // the resolutions listed only when asked for: they are every combination of the modes, and a library with a dozen
     // mode collections has millions (one community library ran out of memory listing them). The check that every
     // reference resolves needs only the axes (verifyReferences)
     rootRefs(files);
-    var out = { files: files, resolver: buildResolver(axes), axes: groupAxes(axes), report: report };
+    var out = { files: files, resolver: buildResolver(axes), axes: groups, report: report };
     Object.defineProperty(out, 'resolutions', { enumerable: false, get: function () { return resolutions(axes); } });
     return out;
   }

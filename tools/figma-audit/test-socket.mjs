@@ -302,9 +302,10 @@ try {
   await waitFor(async () => (await status()).files.some((f) => f.fileKey === "KITLIB"));
   const rows = fetch(`${base}/table-rows`, { method: "POST", headers: { origin: base, "content-type": "application/json" }, body: JSON.stringify({ fileKey: "KITLIB", pages: ["Tag"] }) }).then((r) => r.json());
   await waitFor(async () => table.got.some((m) => m.method === "EXECUTE_CODE"));
-  table.send({ id: table.got.find((m) => m.method === "EXECUTE_CODE").id, result: { success: true, result: { fileKey: "KITLIB", components: [{ name: "Tag", key: "k-tag", id: "1:2", props: {}, variants: [{ name: "Tag", type: "COMPONENT", w: 40, h: 20 }] }] } } });
+  table.send({ id: table.got.find((m) => m.method === "EXECUTE_CODE").id, result: { success: true, result: { fileKey: "KITLIB", unreadable: [{ page: "Tag", name: "Tag / Close", reason: "Figma would not read it" }], components: [{ name: "Tag", key: "k-tag", id: "1:2", props: {}, variants: [{ name: "Tag", type: "COMPONENT", w: 40, h: 20 }] }] } } });
   const read = await rows, tag = read.rows && Object.values(read.rows)[0];
   ok("a table's rows read just now say no fact unread for the older plugin that took the store", read.ok === true && !!tag && tag.name === "Tag" && !JSON.stringify(tag).includes("walked at 0.100.0"), JSON.stringify(read));
+  ok("…and the layer that read could not reach is named beside the rows", JSON.stringify(read.gaps) === JSON.stringify([{ at: "Tag / Tag / Close", kind: "unreadable", why: "Figma would not read it" }]), JSON.stringify(read.gaps));
   // a service that is restarting is waited for with no file named too: nothing was sent
   const shut = await freePort();
   const gone = { port: shut, data: path.join(home, "audit") }, heard = [];

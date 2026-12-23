@@ -117,7 +117,7 @@ export function restFigma({ doc, components = {}, componentSets = {}, styles = {
     const tf = /^GRADIENT/.test(p.type) && !p.gradientTransform && Array.isArray(h) && h.length >= 3 ? (() => {
       const gx = [h[1].x - h[0].x, h[1].y - h[0].y], gy = [(h[2].x - h[0].x) * 2, (h[2].y - h[0].y) * 2];
       const t = [h[0].x - 0.5 * gy[0], h[0].y - 0.5 * gy[1]], det = gx[0] * gy[1] - gy[0] * gx[1];
-      if (!det) return null;
+      if (!det) { say(`a gradient paint whose handles span no area (${at}): no transform is made from them`); return null; }
       const ia = gy[1] / det, ib = -gy[0] / det, id = -gx[1] / det, ie = gx[0] / det;
       return [[ia, ib, -(ia * t[0] + ib * t[1])], [id, ie, -(id * t[0] + ie * t[1])]];
     })() : null;
@@ -223,9 +223,12 @@ export function restFigma({ doc, components = {}, componentSets = {}, styles = {
     if (has('reactions') && (r.interactions || !r.transitionNodeID)) {
       n.reactions = JSON.parse(JSON.stringify((r.interactions || []).map(({ trigger, actions }) => ({ trigger, actions }))), (k, v) => (k === 'transition' && v && typeof v.duration === 'number' ? { ...v, duration: Math.fround(v.duration / 1000) } : v));
     }
+    // (openapi.yaml 0.47.0 states no default for these three; only a horizontal layout wraps: one left out is recorded as nothing, and said)
+    for (const k of ['blendMode', 'constraints', 'layoutWrap']) if (has(k) && !r[k] && (k !== 'layoutWrap' || r.layoutMode === 'HORIZONTAL')) leave(`a layer's ${k}, which REST leaves out and states no default for (${r.name})`);
     if (has('blendMode')) n.blendMode = r.blendMode || 'PASS_THROUGH';
     if (has('constraints')) n.constraints = r.constraints ? { horizontal: PIN[r.constraints.horizontal] || r.constraints.horizontal, vertical: PIN[r.constraints.vertical] || r.constraints.vertical } : { horizontal: 'MIN', vertical: 'MIN' };
     if (has('layoutMode')) {
+      // (NONE: its default there)
       n.layoutMode = r.layoutMode || 'NONE'; n.layoutWrap = r.layoutWrap || 'NO_WRAP'; n.itemReverseZIndex = !!r.itemReverseZIndex;
       for (const k of ['paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft', 'itemSpacing']) n[k] = r[k] || 0;
       n.counterAxisSpacing = r.counterAxisSpacing ?? null;
@@ -238,11 +241,13 @@ export function restFigma({ doc, components = {}, componentSets = {}, styles = {
     }
     if (has('clipsContent')) n.clipsContent = !!r.clipsContent;
     if (has('minWidth')) { n.minWidth = r.minWidth ?? null; n.maxWidth = r.maxWidth ?? null; n.minHeight = r.minHeight ?? null; n.maxHeight = r.maxHeight ?? null; }
+    // (openapi.yaml 0.47.0: 1 where REST leaves it out)
+    const stroke = r.strokeWeight ?? 1;
     if (has('strokeTopWeight')) {
       const sw = r.individualStrokeWeights;
-      n.strokeTopWeight = sw ? sw.top : r.strokeWeight || 0; n.strokeRightWeight = sw ? sw.right : r.strokeWeight || 0; n.strokeBottomWeight = sw ? sw.bottom : r.strokeWeight || 0; n.strokeLeftWeight = sw ? sw.left : r.strokeWeight || 0;
-      n.strokeWeight = sw ? MIXED : r.strokeWeight || 0;
-    } else if (has('strokeWeight')) n.strokeWeight = r.strokeWeight || 0;
+      n.strokeTopWeight = sw ? sw.top : stroke; n.strokeRightWeight = sw ? sw.right : stroke; n.strokeBottomWeight = sw ? sw.bottom : stroke; n.strokeLeftWeight = sw ? sw.left : stroke;
+      n.strokeWeight = sw ? MIXED : stroke;
+    } else if (has('strokeWeight')) n.strokeWeight = stroke;
     if (has('strokeAlign')) n.strokeAlign = r.strokeAlign || 'INSIDE';
     if (has('strokeCap')) n.strokeCap = r.strokeCap || 'NONE';
     if (has('strokeJoin')) n.strokeJoin = r.strokeJoin || 'MITER';   // (REST leaves out a property at its default: MITER, github.com/figma/rest-api-spec openapi.yaml 0.47.0)

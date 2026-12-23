@@ -790,3 +790,49 @@ test('words Figma types as a string are no colour, whatever they read as', () =>
   const t = { collections: { A: { modes: ['V'], values: { V: { Word: '#ffffff', Ink: '#ffffff' } }, types: { Word: 'STRING', Ink: 'COLOR' } } } };
   assert.deepEqual(toDtcgSnapshot(t).collections[0].variables.map((v) => [v.type, typeof v.values.V]), [['STRING', 'string'], ['COLOR', 'object']]);
 });
+
+test('an opacity is a percent by its scope, by a composed colour that binds it, and through its aliases; a length it aliases is written as its value, said', () => {
+  const cols = (more = {}) => ({ N: { modes: ['V'], values: { V: { 'Raw/1': 1, 'Raw/40': 40, Loose: 0.5, Shared: 8 } }, alias: {}, scopes: { 'Raw/1': ['ALL_SCOPES'] } },
+    U: { modes: ['V'], values: { V: { Faint: 1, Mid: 40, Rim: 8, Edge: 8, Veil: { color: '#112233', opacity: { variable: 'Loose', collection: 'N' } }, ...more } }, alias: { V: { Faint: 'Raw/1', Mid: 'Raw/40', Rim: 'Shared', Edge: 'Shared' } },
+      types: { Veil: 'COLOR' }, scopes: { Faint: ['OPACITY'], Mid: ['OPACITY'], Rim: ['OPACITY'], Edge: ['WIDTH_HEIGHT'] } } });
+  const { files, report } = writeDtcg({ collections: cols() }, mkdtempSync(join(TEMP, 'dtcg-')));
+  const of = (f) => files.find((x) => x.name === f).tokens, n = of('n/value.json').n, u = of('u/value.json').u, pick = (x) => [x.$type, x.$value];
+  assert.deepEqual([n.raw['1'], n.raw['40'], n.loose].map(pick), [['number', 0.01], ['number', 0.4], ['number', 0.005]]);
+  assert.deepEqual([u.faint, u.rim, u.edge].map(pick), [['number', '{n.raw.1}'], ['number', 0.08], ['dimension', '{n.shared}']]);
+  assert.deepEqual(n.shared.$value, { value: 8, unit: 'px' });
+  assert.deepEqual(report.unstated.gaps.map((g) => [g.at, g.kind]), [['U/Rim', 'alias']]);
+  assert.equal(report.unstated.assisted['opacity-scale'], undefined);
+});
+
+test('a weight is one by its scope or by a text style that binds it, through its aliases, and only one neither reaches is marked as named', () => {
+  const read = (type) => {
+    const [a, b, c] = type === 'STRING' ? ['Bold', 'Medium', 'Light'] : [700, 500, 300];
+    const r = toDtcgSnapshot({ collections: { T: { modes: ['V'], values: { V: { Strong: a, 'Body/Font weight': b, 'Weight/Mid': b, Plain: b, 'Weight/Font weight': c } }, alias: { V: { 'Body/Font weight': 'Weight/Mid', 'Weight/Mid': 'Plain' } }, scopes: { Strong: ['FONT_STYLE'] } } },
+      textStyles: [{ name: 'Body', family: 'Inter', weight: 'Medium', size: 14, lineHeight: 1.5, bound: { fontWeight: { collection: 'T', name: 'Body/Font weight' } } }] });
+    return [r.collections[0].variables.map((v) => DTCG.classify(v)), r.unstated.assisted['type-by-name'], r.textStyles[0].bound.fontWeight?.name];
+  };
+  for (const type of ['STRING', 'FLOAT']) assert.deepEqual(read(type), [Array(5).fill('fontWeight'), ['T/Weight/Font weight'], 'Body/Font weight'], type);
+});
+
+test('a weight bound to a variable the build writes as none is the style\'s own, and the binding is a named gap', () => {
+  const r = toDtcgSnapshot({ collections: { T: { modes: ['V'], values: { V: { Size: 500 } }, alias: {}, scopes: { Size: ['WIDTH_HEIGHT'] } } },
+    textStyles: [{ name: 'Body', family: 'Inter', weight: 'Medium', size: 14, lineHeight: 1.5, bound: { fontWeight: { collection: 'T', name: 'Size' } } }] });
+  assert.equal(r.textStyles[0].bound.fontWeight, null);
+  assert.deepEqual(r.unstated.gaps.map((g) => [g.at, g.kind]), [['Body fontWeight', 'binding']]);
+});
+
+test('a line height worked out from other text is written and marked, and one Figma states is not', () => {
+  const style = (name, lineHeight, lineHeightSource) => ({ name, family: 'Inter', weight: 'Medium', size: 14, lineHeight, lineHeightSource, bound: {} });
+  const r = toDtcgSnapshot({ collections: {}, textStyles: [style('Auto', 1.21, 'metric'), style('Set', 1.5, 'style'), style('Drawn', 1.2, 'measured')] });
+  assert.deepEqual(r.textStyles.map((s) => s.lineHeight.value), [121, 150, 120]);
+  assert.deepEqual(r.unstated.assisted, { 'line-height-by-metric': ['Auto'] });
+});
+
+test('a mode taken by its name in another collection, and one read as another library\'s, are marked', () => {
+  const veil = { color: '#112233', opacity: { variable: 'Half', collection: 'Fade' } };
+  const made = (fade) => toDtcgSnapshot({ collections: { Fade: fade, Use: { modes: ['Light', 'Dark'], values: { Light: { Veil: veil }, Dark: { Veil: veil } }, types: { Veil: 'COLOR' } } } }).unstated.assisted;
+  assert.deepEqual(made({ modes: ['Light', 'Dark'], values: { Light: { Half: 50 }, Dark: { Half: 30 } } })['mode-by-name'], ['Use/Veil']);
+  assert.equal(made({ modes: ['Only'], values: { Only: { Half: 50 } } })['mode-by-name'], undefined);
+  const joined = toDtcgSnapshot({ collections: { R: { remote: true, modes: ['A', 'B'], defaultMode: 'A', values: { A: { Ink: '#112233' }, B: { Rim: '#445566' } } } } });
+  assert.deepEqual(joined.unstated.assisted['joined-mode'], ['R/Ink']);
+});

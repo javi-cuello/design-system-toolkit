@@ -140,4 +140,16 @@ const lackTs = lg.status === 0 ? fs.readFileSync(path.join(lacking, 'dist', 'ts'
 ok('a token with no value and a text style with no line height are gaps that name them, and the module holds neither',
   said.join() === 'set.ink no-value,set.body typography-member' && JSON.stringify(lackSaid.assisted) === '{}' && /paper/.test(lackTs) && !/ink|lineHeight/.test(lackTs), lg.stdout + lg.stderr + lackTs);
 fs.rmSync(lacking, { recursive: true, force: true });
+// a number in a module is pixels and a colour sRGB: a rem or a wider gamut, a composite's member too, is said
+const wide = fs.mkdtempSync(path.join(os.tmpdir(), 'tokens-ts-wide-'));
+fs.mkdirSync(path.join(wide, 'set'));
+fs.writeFileSync(path.join(wide, 'set', 'value.json'), JSON.stringify({ set: {
+  gap: { $type: 'dimension', $value: { value: 1.5, unit: 'rem' } }, rim: { $type: 'dimension', $value: { value: 3, unit: 'px' } },
+  vivid: { $type: 'color', $value: { colorSpace: 'display-p3', components: [1, 0, 0.2] } }, ink: { $type: 'color', $value: { colorSpace: 'srgb', components: [0, 0, 0.4] } },
+  lift: { $type: 'shadow', $value: [{ color: { colorSpace: 'srgb', components: [0, 0, 0] }, offsetX: { value: 0, unit: 'px' }, offsetY: { value: 0.25, unit: 'rem' }, blur: { value: 2, unit: 'px' }, spread: { value: 0, unit: 'px' } }] },
+} }));
+const wg = run('generate-ts.mjs', wide);
+const wideSaid = JSON.parse((wg.stdout.match(/^unstated: (.*)$/m) || [])[1] || '{"gaps":[]}').gaps.map((g) => `${g.at} ${g.kind}`);
+ok('a rem written as a bare number and a display-p3 colour written as sRGB are gaps; pixels and sRGB are not', wideSaid.join() === 'set.gap unit,set.vivid colour-space,set.lift unit', wg.stdout + wg.stderr);
+fs.rmSync(wide, { recursive: true, force: true });
 console.log(`${n}/${n} passed`);

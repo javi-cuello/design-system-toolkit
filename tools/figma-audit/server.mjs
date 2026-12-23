@@ -73,6 +73,7 @@ import specTool from "../snapshot/spec.cjs";
 import { lucideVersion } from "./lucide.mjs";
 import { withSettings } from "../snapshot/mcp.mjs";
 import store from "../snapshot/store.cjs";
+import payload from "../snapshot/payload.cjs";
 const { walkRulings, rulingsOf, textKey, appendRuling, removeRuling, DASHBOARD_WHY } = contract;
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -1472,7 +1473,9 @@ const server = createServer(held(async (req, res) => {
         deriveWith: { ...(LAYOUT && LAYOUT.doc ? contract.deriveOptions(contract.auditContext(LAYOUT.doc), entry.key, contract.tokensOf(LAYOUT.paths), contract.dtcgOf(LAYOUT.paths)) : {}), release: (/^const VERSION = '([\d.]+)'/m.exec(text) || [])[1] },
         platform: entry.platform || null,
       });
-      return json(res, 200, { ok: true, ...out, fileName: walk.fileName || null });
+      // (a layer the walk could not read may be a row this table lacks)
+      const gaps = ((payload.unstatedOf(walk) || {}).gaps || []).filter((g) => g.kind === "unreadable");
+      return json(res, 200, { ok: true, ...out, gaps, fileName: walk.fileName || null });
     }
 
     // The model, proxied so the key never reaches the page. The route keeps its old name: the page calls it.

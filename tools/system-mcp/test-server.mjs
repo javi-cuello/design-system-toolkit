@@ -23,7 +23,7 @@ const { StdioClientTransport } = await import("@modelcontextprotocol/sdk/client/
 
 // (what this shell sets for a server of its own never reaches the ones under test)
 const { DOCS_URL: _url, DOCS_DIR: _dir, DOCS_PROJECT: _project, ...ENV } = process.env;
-let n = 0;
+let n = 0, sem0 = null; // an alias as answered where no collection is recorded
 const ok = (name, cond, why = "") => { n++; assert.ok(cond, `${name}${why ? `\n${why}` : ""}`); console.log("ok", name); };
 const site = await serveFolder(fileURLToPath(new URL("./fixtures/site", import.meta.url)));
 const c = new Client({ name: "system-mcp-test", version: "0" });
@@ -210,6 +210,7 @@ try {
     && sem.collection === "Semantic" && Object.keys(sem.variables).length === 1
     && sem.variables["Color/Background/Brand/primary"].Light.alias === "Red/600" && sem.variables["Color/Background/Brand/primary"].Dark === "#ff4d5e"
     && /primary action/.test(sem.variables["Color/Background/Brand/primary"].description));
+  sem0 = sem.variables["Color/Background/Brand/primary"].Light;
   ok("an unknown collection says so and lists the real ones", (await call("get_tokens", { collection: "Spacing" })).collections.join() === "Semantic");
 
   const log = await call("get_changes", { limit: 5 });
@@ -267,6 +268,26 @@ try {
   ok("a page the site does not have is an error naming it", missing.isError && /\/nowhere answered 404/.test(missing.data.error));
 } finally {
   await c.close();
+}
+
+// a variable only a later mode holds, and an alias's collection where the snapshot records it
+{
+  const dir = mkdtempSync(join(tmpdir(), "mcp-site-"));
+  let site2 = null, c2 = null;
+  try {
+    cpSync(fileURLToPath(new URL("./fixtures/site", import.meta.url)), dir, { recursive: true });
+    const edit = (file, fn) => { const at = join(dir, "api", file), x = JSON.parse(readFileSync(at, "utf8")); fn(x); writeFileSync(at, JSON.stringify(x)); };
+    edit("tokens.json", (x) => { const c = x.collections.Semantic; c.values.Dark["Color/Only/dark"] = "#010203"; c.alias.Dark = { "Color/Text/Neutral/primary": "Grey/50" };
+      c.aliasTo = { Light: { "Color/Background/Brand/primary": { id: "1:1", collection: "Ramp", collectionId: "c1" } }, Dark: { "Color/Text/Neutral/primary": { id: "1:2", collection: null, collectionId: "c2" } } }; });
+    site2 = await serveFolder(dir);
+    c2 = new Client({ name: "system-mcp-test", version: "0" });
+    await c2.connect(new StdioClientTransport({ command: process.execPath, args: [fileURLToPath(new URL("./server.mjs", import.meta.url))], env: { ...process.env, DOCS_URL: site2.url }, stderr: "ignore" }));
+    const ask = async (name, args) => { const r = await c2.callTool({ name, arguments: args }); return { isError: !!r.isError, data: JSON.parse(r.content[0].text) }; };
+    const v = (await ask("get_tokens", { collection: "Semantic" })).data.variables;
+    ok("a variable only a later mode holds is listed, and found by search", v["Color/Only/dark"]?.Dark === "#010203" && (await ask("search", { query: "only/dark" })).data.tokens.length === 1, JSON.stringify(v));
+    ok("an alias answers the collection it leads into, by its name, else its id; none where none is recorded",
+      v["Color/Background/Brand/primary"].Light.collection === "Ramp" && v["Color/Text/Neutral/primary"].Dark.collection === "c2" && !("collection" in sem0));
+  } finally { if (c2) await c2.close(); if (site2) site2.close(); rmSync(dir, { recursive: true, force: true }); }
 }
 
 // on this machine the project is known by its label: a service on DOCS_URL's port answering for another project (a

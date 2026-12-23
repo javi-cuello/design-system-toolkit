@@ -73,14 +73,38 @@ ok('a name two collections hold is read in the one its element records', (() => 
 }
 
 {
-  const { valueOf } = __cr(import.meta.url)('../snapshot/tokens.cjs');
   const dir = mkdtempSync(path.join(tmpdir(), 'sides-'));
   writeFileSync(path.join(dir, 't.mjs'), "export const tree = { light: { x: '#222222' } }; export const sizes = { s: 4 };");
   const snap = { collections: { Old: { modes: ['Light'], values: { Light: { 'C/x': '#111111' } } }, Semantic: { modes: ['Light'], values: { Light: { 'C/x': '#222222' } } },
     Prim: { modes: ['V'], values: { V: { 'Size/s': 4 } } }, Late: { modes: ['V'], values: { V: { 'Size/s': 9 } } } } };
-  const { ours } = await tokenSides(snap, dir, { colours: { collection: 'Semantic', file: 't.mjs', export: 'tree' }, sizes: { Size: { file: 't.mjs', export: 'sizes', as: 'size' } } }, valueOf);
+  const spec = { colours: { collection: 'Semantic', file: 't.mjs', export: 'tree' }, sizes: { Size: { file: 't.mjs', export: 'sizes', as: 'size' } } };
+  const { ours } = await tokenSides(snap, dir, spec);
+  ok('the token comparison reads a colour two collections hold in the collection it is comparing', ours[0].value === '#222222');
+  // (the map records no collection for a size: the first to hold the prefix was taken, the other's dropped in silence)
+  const gaps = [], t = compareTokens(ours.slice(1), [{ group: 'size', name: 'sizes.s', words: ['size', 's'], value: 4 }], gaps);
+  ok('…a size two collections hold with other values is a gap that names both, in no count', t.size.checked === 0 && t.size.rows.length === 0 && gaps.length === 1 && gaps[0].at === 'Size/s' && /Prim and Late each hold/.test(gaps[0].why), JSON.stringify([t, gaps]));
+  const apart = { collections: { ...snap.collections, Late: { modes: ['V'], values: { V: { 'Size/l': 9 } } } } }, both = await tokenSides(apart, dir, { sizes: { Size: spec.sizes.Size, Gone: spec.sizes.Size } });
+  ok('…a prefix two collections share is read in both; one no collection holds is a gap', JSON.stringify(both.ours.map((o) => [o.name, o.value])) === '[["Size/s",4],["Size/l",9]]' && both.unstated.gaps.map((g) => g.at).join() === 'Gone', JSON.stringify(both));
+
+  // an opacity's unit: its scope on record, or a layer bound to it, says percent; a name alone is marked
+  const dim = { 'Fade/off': 40, 'Fade/wait': 1, 'Fade/added': 30, 'Fade/two': 20, 'Dim/opacity': 60, 'Gap/s': 8 };
+  const held = { collections: { Semantic: { modes: ['Light'], values: { Light: dim }, scopes: { 'Fade/off': ['OPACITY'], 'Fade/wait': ['ALL_SCOPES'], 'Gap/s': ['GAP'] } }, Other: { modes: ['V'], values: { V: { 'Fade/two': 5 } } } } };
+  const contracts = [{ anatomy: { root: { opacity: 1 }, a: { opacity: 'Fade/two', collections: { 'Fade/two': 'Other' } } }, variants: [{ set: { 'root.opacity': 'Fade/wait' }, add: { b: { opacity: 'Fade/added' } } }] }];
+  const unit = await tokenSides(held, dir, { colours: spec.colours }, contracts);
+  ok('an opacity is a percent by its scope or a layer bound to it, whatever its name or size; by its name alone it is marked; a name another collection\'s layer binds is not', JSON.stringify(unit.ours.map((o) => o.value)) === '[0.4,0.01,0.3,20,0.6,8]' && JSON.stringify(unit.unstated.assisted) === '{"opacity-by-name":["Dim/opacity"]}', JSON.stringify(unit));
+
+  // effects: a blur, and a shadow whose colour is written elsewhere, were matched by what was left of them, or dropped
+  writeFileSync(path.join(dir, 'e.mjs'), "export const shadows = { a: '0px 1px 2px 0px #000000', b: '0px 3px 4px 0px var(--ink)', c: 'none' }; export const type = { bodyMd: { fontSize: 14, fontWeight: 400, lineHeight: '21px' }, bodyLg: { fontSize: 18, fontWeight: 500, lineHeight: 1.4 } };");
+  const layer = (o) => ({ type: 'DROP_SHADOW', x: 0, y: 1, blur: 2, spread: 0, color: '#000000', ...o });
+  const drawn = await tokenSides({ collections: {}, effects: [{ name: 'Low', layers: [layer()] }, { name: 'Named', layers: [layer({ y: 3, color: 'Ink/soft' })] }, { name: 'Glass', layers: [{ type: 'BACKGROUND_BLUR', blur: 6 }] }],
+    textStyles: [{ name: 'Body/md', size: 14, weight: 'Regular', lineHeight: 1.5 }, { name: 'Body/lg', size: 18, weight: 'Odd', lineHeight: 1.4 }] }, dir, { effects: { file: 'e.mjs', export: 'shadows' }, textStyles: { file: 'e.mjs', export: 'type' } });
+  const seen = compareTokens(drawn.ours, drawn.theirs, drawn.unstated.gaps);
+  ok('a blur, a shadow whose colour is no value and a code shadow with none written in it are gaps, never missing or only in code', seen.effect.same === 1 && seen.effect.missing === 0 && seen.effect.onlyInCode === 0 && drawn.unstated.gaps.filter((g) => g.kind === 'effect-unread').map((g) => g.at).join() === 'Named,Glass,b,c', JSON.stringify([seen, drawn.unstated]));
+  ok('a line height the code writes as no ratio is a gap, and a weight whose word is not known is unmeasured, neither a difference', seen.type.differs === 0 && seen.type.same === 1 && seen.type.unmeasured.join() === 'Body/lg' && drawn.unstated.gaps.some((g) => g.at === 'Body/md' && /21px/.test(g.why)), JSON.stringify([seen, drawn.unstated]));
+  const tie = [], two = (a, b) => compareTokens([{ group: 'colour', name: 'x', words: ['x'], value: '#111111' }], [{ group: 'colour', name: 'x', words: ['x'], value: a }, { group: 'colour', name: 'X', words: ['x'], value: b }], tie).colour;
+  const [apartTwo, alike] = [two('#333333', '#111111'), two('#111111', '#111111')];
+  ok('two code tokens of the same words and other values are a gap, never the last taken; alike, they are the one', apartTwo.checked === 0 && apartTwo.rows.length === 0 && alike.same === 1 && alike.onlyInCode === 0 && tie.length === 1 && /x and X/.test(tie[0].why), JSON.stringify([apartTwo, alike, tie]));
   rmSync(dir, { recursive: true });
-  ok('the token comparison reads a name two collections hold in the collection it is comparing', JSON.stringify(ours.map((o) => o.value)) === JSON.stringify(['#222222', 4]));
 }
 
 const e = expected({ kind: 'container', background: 'C/red', layout: { padding: { top: 'S/12', end: 'S/12', bottom: 'S/12', start: 'S/12' } }, border: { color: 'C/soft', width: ['Stroke/1'] } }, ['background', 'padding', 'border'], value, style);

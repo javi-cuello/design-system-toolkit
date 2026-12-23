@@ -22,10 +22,12 @@ const ok = (name, cond, detail) => { n++; if (!cond && detail !== undefined) con
 
 const tokens = { collections: { Spacing: { modes: ['Default'], defaultMode: 'Default', keys: { 'Spacing/8': 'k8' }, values: { Default: { 'Spacing/8': '8' } }, alias: {} },
   Colour: { modes: ['Light'], defaultMode: 'Light', keys: { 'Colour/Clear': 'kc', 'Colour/Ink': 'ki' }, values: { Light: { 'Colour/Clear': 'rgb(0 0 0 / 0)', 'Colour/Ink': '#111111' } }, alias: {} } } };
-const box = (id, name, extra = {}) => ({ id, name, type: 'COMPONENT', layoutMode: 'HORIZONTAL', paddingLeft: 8, paddingRight: 8, itemSpacing: 4, size: { x: 40, y: 20 }, relativeTransform: [[1, 0, 0], [0, 1, 0]], fills: [], strokes: [], effects: [],
+// what REST gives on every layer, with no default stated for it
+const laid = { blendMode: 'PASS_THROUGH', constraints: { horizontal: 'LEFT', vertical: 'TOP' } };
+const box = (id, name, extra = {}) => ({ id, name, type: 'COMPONENT', layoutMode: 'HORIZONTAL', layoutWrap: 'NO_WRAP', paddingLeft: 8, paddingRight: 8, itemSpacing: 4, size: { x: 40, y: 20 }, ...laid, relativeTransform: [[1, 0, 0], [0, 1, 0]], fills: [], strokes: [], effects: [],
   boundVariables: { paddingLeft: { type: 'VARIABLE_ALIAS', id: 'VariableID:k8/1:1' } }, children: [
-    { id: `${id}:t`, name: 'Label', type: 'TEXT', characters: 'Hi', size: { x: 10, y: 12 }, relativeTransform: [[1, 0, 8], [0, 1, 4]], fills: [{ type: 'SOLID', color: { r: 0, g: 0, b: 0, a: 1 }, boundVariables: { color: { type: 'VARIABLE_ALIAS', id: 'VariableID:ki/2:2' } } }], style: { fontFamily: 'Inter', fontStyle: 'Medium', fontWeight: 500, fontSize: 12, textAlignHorizontal: 'LEFT', lineHeightUnit: 'INTRINSIC_%', letterSpacing: 0 }, styles: { text: 'S:1' } }], ...extra });
-const set = (children, defs = { Size: { type: 'VARIANT', defaultValue: 'sm', variantOptions: ['sm'] } }) => ({ id: '9:1', name: 'Tag', type: 'COMPONENT_SET', componentPropertyDefinitions: defs, size: { x: 40, y: 20 }, relativeTransform: [[1, 0, 0], [0, 1, 0]], fills: [], strokes: [], effects: [], children });
+    { id: `${id}:t`, name: 'Label', type: 'TEXT', characters: 'Hi', size: { x: 10, y: 12 }, ...laid, relativeTransform: [[1, 0, 8], [0, 1, 4]], fills: [{ type: 'SOLID', color: { r: 0, g: 0, b: 0, a: 1 }, boundVariables: { color: { type: 'VARIABLE_ALIAS', id: 'VariableID:ki/2:2' } } }], style: { fontFamily: 'Inter', fontStyle: 'Medium', fontWeight: 500, fontSize: 12, textAlignHorizontal: 'LEFT', lineHeightUnit: 'INTRINSIC_%', letterSpacing: 0 }, styles: { text: 'S:1' } }], ...extra });
+const set = (children, defs = { Size: { type: 'VARIANT', defaultValue: 'sm', variantOptions: ['sm'] } }) => ({ id: '9:1', name: 'Tag', type: 'COMPONENT_SET', componentPropertyDefinitions: defs, size: { x: 40, y: 20 }, ...laid, relativeTransform: [[1, 0, 0], [0, 1, 0]], fills: [], strokes: [], effects: [], children });
 const read = (doc, extra = {}) => walkRest({ doc, components: { '9:2': { key: 'ck', name: 'Size=sm' } }, componentSets: { '9:1': { key: 'sk', name: 'Tag' } }, styles: { 'S:1': { name: 'Label/xs', styleType: 'TEXT' } }, pageName: 'Tag', tokens, textDefaults: true, ...extra });
 
 const got = await read(set([box('9:2', 'Size=sm')]));
@@ -38,21 +40,30 @@ await why(set([box('9:2', 'Size=sm')], { Show: { type: 'BOOLEAN', defaultValue: 
 await why(set([box('9:2', 'Size=sm', { boundVariables: { paddingLeft: { type: 'VARIABLE_ALIAS', id: 'VariableID:nope/1:1' } } })]), /do not hold/, 'a variable the stored tokens do not hold is refused, never named by its id');
 await why(set([box('9:2', 'Size=sm', { fills: [{ type: 'GRADIENT_LINEAR', gradientStops: [] }] })]), /gradient/, 'a gradient is refused');
 await why(set([box('9:2', 'Size=sm', { explicitVariableModes: { c: 'm' } })]), /another mode/, 'a layer set to another mode is refused');
-await why(set([box('9:2', 'Size=sm', { children: [{ id: '9:v', name: 'Icon', type: 'VECTOR', size: { x: 4, y: 4 }, relativeTransform: [[1, 0, 0], [0, 1, 0]], fills: [], strokes: [], fillGeometry: [{ path: 'M0 0L10.065 4Z', windingRule: 'NONZERO' }] }] })]), /rounding tie/, 'a path coordinate on a rounding tie is refused');
+await why(set([box('9:2', 'Size=sm', { children: [{ id: '9:v', name: 'Icon', type: 'VECTOR', size: { x: 4, y: 4 }, ...laid, relativeTransform: [[1, 0, 0], [0, 1, 0]], fills: [], strokes: [], fillGeometry: [{ path: 'M0 0L10.065 4Z', windingRule: 'NONZERO' }] }] })]), /rounding tie/, 'a path coordinate on a rounding tie is refused');
 { const r = await read(set([box('9:2', 'Size=sm', { fills: [{ type: 'GRADIENT_LINEAR', gradientStops: [] }] })]));
   ok('what REST cannot give is a gap each in the one shape, at the set, beside the list its callers read; none where it gives all', r.unstated && r.unmeasured.length > 0
     && JSON.stringify(r.unstated.gaps.map((g) => g.why)) === JSON.stringify(r.unmeasured) && r.unstated.gaps.every((g) => g.at === 'Tag' && g.kind === 'rest-unmeasured')
     && Object.keys(r.unstated.assisted).length === 0 && !('unstated' in await read(set([box('9:2', 'Size=sm')]), { documentColorProfile: 'SRGB' })), r); }
 const t = box('9:2', 'Size=sm'); t.children[0].style.letterSpacing = 0.5;
 await why(set([t]), /letter spacing/, 'a letter spacing, whose unit REST drops, is refused');
-const hidden = box('9:2', 'Size=sm', { children: [{ id: '9:i', name: 'Icon', type: 'INSTANCE', componentId: '9:2', size: { x: 4, y: 4 }, relativeTransform: [[1, 0, 0], [0, 1, 0]], fills: [], strokes: [], effects: [], componentProperties: {}, overrides: [{ id: '9:i', overriddenFields: ['sharedPluginData'] }], children: [{ id: '9:h', name: 'Hidden', type: 'FRAME', visible: false, size: { x: 1, y: 1 }, relativeTransform: [[1, 0, 0], [0, 1, 0]], children: [] }] }] });
+const hidden = box('9:2', 'Size=sm', { children: [{ id: '9:i', name: 'Icon', type: 'INSTANCE', componentId: '9:2', size: { x: 4, y: 4 }, ...laid, relativeTransform: [[1, 0, 0], [0, 1, 0]], fills: [], strokes: [], effects: [], componentProperties: {}, overrides: [{ id: '9:i', overriddenFields: ['sharedPluginData'] }], children: [{ id: '9:h', name: 'Hidden', type: 'FRAME', visible: false, size: { x: 1, y: 1 }, ...laid, relativeTransform: [[1, 0, 0], [0, 1, 0]], children: [] }] }] });
 const inst = await read(set([hidden]));
 ok('a plugin-data override is no override, and an instance walks as its main: no hidden layer inside it', inst.comp && inst.comp.variants[0].children[0].type === 'INSTANCE' && !inst.comp.variants[0].children[0].children, inst);
 
-{ const joined = (extra) => { const { figma } = restFigma({ doc: set([box('9:2', 'Size=sm', { children: [{ id: '9:r', name: 'Edge', type: 'RECTANGLE', size: { x: 4, y: 4 }, relativeTransform: [[1, 0, 0], [0, 1, 0]], fills: [], strokes: [], effects: [], ...extra }] })]), components: { '9:2': { key: 'ck', name: 'Size=sm' } }, pageName: 'Tag', tokens });
+{ const joined = (extra) => { const { figma } = restFigma({ doc: set([box('9:2', 'Size=sm', { children: [{ id: '9:r', name: 'Edge', type: 'RECTANGLE', size: { x: 4, y: 4 }, ...laid, relativeTransform: [[1, 0, 0], [0, 1, 0]], fills: [], strokes: [], effects: [], ...extra }] })]), components: { '9:2': { key: 'ck', name: 'Size=sm' } }, pageName: 'Tag', tokens });
     return figma.getNodeByIdAsync('9:r').then((x) => x && x.strokeJoin); };
   const [round, none] = [await joined({ strokeJoin: 'ROUND' }), await joined({})];
   ok('a stroke\'s join passes through as REST gives it, and one REST leaves out is its default, MITER', round === 'ROUND' && none === 'MITER', [round, none]); }
+
+// (2026-12-23) what REST leaves out with no default stated was taken as one, and a gradient with no transform in silence
+{ const lacks = async (k, more = {}) => { const b = box('9:2', 'Size=sm', more); delete b[k]; const r = await read(set([b]), { documentColorProfile: 'SRGB' }); return [r.unread || [], r.comp]; };
+  for (const k of ['blendMode', 'constraints', 'layoutWrap']) { const [said, comp] = await lacks(k); ok(`a layer REST gives no ${k} for is said unread, the rest read`, !!comp && said.length === 1 && said[0].includes(`${k}, which REST leaves out`), said); }
+  const [none, comp] = await lacks('layoutMode', { layoutWrap: undefined });
+  ok('…one with no layoutMode is laid by hand, the default its docs state, and nothing is said', !none.length && comp.variants[0].layout === undefined, [none, comp]);
+  const fill = (...h) => read(set([box('9:2', 'Size=sm', { fills: [{ type: 'GRADIENT_LINEAR', blendMode: 'NORMAL', gradientStops: [{ position: 0, color: { r: 1, g: 0, b: 0, a: 1 } }, { position: 1, color: { r: 0, g: 0, b: 1, a: 1 } }], gradientHandlePositions: h.map(([x, y]) => ({ x, y })) }] })]), { partial: true });
+  const [flat, wide] = [await fill([0, 0.5], [1, 0.5], [0.4, 0.5]), await fill([0, 0.5], [1, 0.5], [0, 1])], area = (r) => r.unmeasured.some((x) => /handles span no area \(Size=sm\)/.test(x));
+  ok('a gradient whose handles lie on one line is said to have no transform; one whose handles span an area reads', area(flat) && !area(wide) && !!wide.comp, [flat, wide]); }
 
 // an alias is asked for by its variable's key, in the collection the snapshot recorded by id: two hold one name here
 { const col = (id, key, ink, more) => ({ id, modes: ['V'], defaultMode: 'V', modeIds: { V: `${id}.0` }, keys: { Ink: key }, values: { V: { Ink: ink } }, alias: {}, ...more });
@@ -65,14 +76,14 @@ ok('a plugin-data override is no override, and an instance walks as its main: no
 
 // a slot layer's link to its property: REST gives componentPropertyReferences.slotContentId on a SLOT layer
 // (figma-fact:rest-gives-slot-content-id), and the readback keeps it, so the slot reads by its record, no REST-only gap
-{ const slotted = box('9:2', 'Size=sm', { children: [{ id: '9:s', name: 'Items', type: 'SLOT', layoutMode: 'VERTICAL', size: { x: 40, y: 10 }, relativeTransform: [[1, 0, 0], [0, 1, 0]], fills: [], strokes: [], effects: [], componentPropertyReferences: { slotContentId: 'Content#4:2' }, children: [] }] });
+{ const slotted = box('9:2', 'Size=sm', { children: [{ id: '9:s', name: 'Items', type: 'SLOT', layoutMode: 'VERTICAL', size: { x: 40, y: 10 }, ...laid, relativeTransform: [[1, 0, 0], [0, 1, 0]], fills: [], strokes: [], effects: [], componentPropertyReferences: { slotContentId: 'Content#4:2' }, children: [] }] });
   const r = await read(set([slotted], { Size: { type: 'VARIANT', defaultValue: 'sm', variantOptions: ['sm'] }, 'Content#4:2': { type: 'SLOT', description: '', preferredValues: [] } }));
   ok('a slot layer\'s slotContentId passes through the REST readback: the slot names the layer it is', r.comp && r.comp.slots && JSON.stringify(r.comp.slots.Content.layers) === JSON.stringify([['Items']]) && !(r.unmeasured || []).length, JSON.stringify([r.comp && r.comp.slots, r.unmeasured])); }
 
 // each fact the walk records that REST cannot give faithfully is refused; each refusal has a twin without the fact that reads
 const rot = (r) => [[Math.cos(r), -Math.sin(r), 0], [Math.sin(r), Math.cos(r), 0]];
 const withText = (f) => { const b = box('9:2', 'Size=sm'); f(b.children[0], b); return set([b]); };
-const withKid = (kid) => set([box('9:2', 'Size=sm', { children: [{ size: { x: 4, y: 4 }, relativeTransform: [[1, 0, 0], [0, 1, 0]], fills: [], strokes: [], effects: [], ...kid }] })]);
+const withKid = (kid) => set([box('9:2', 'Size=sm', { children: [{ size: { x: 4, y: 4 }, ...laid, relativeTransform: [[1, 0, 0], [0, 1, 0]], fills: [], strokes: [], effects: [], ...kid }] })]);
 const refusals = [
   ['an underlined text', (x) => { x.style.textDecoration = 'UNDERLINE'; }, /underlined or struck/],
   ['a text that resizes with its words, outside a sizing REST states', (x) => { x.style.textAutoResize = 'WIDTH_AND_HEIGHT'; }, /sizing REST leaves out/],
@@ -190,6 +201,8 @@ await why(set([box('9:2', 'Size=sm')]), /does not give \(TEXT\.textWrapStyle/, '
   await why(withKid({ id: '9:r', name: 'Edge', type: 'RECTANGLE', isMask: true }), /RECTANGLE\.maskType/, '…a mask whose kind is not given is said unread');
   const line = { strokes: [{ type: 'SOLID', blendMode: 'NORMAL', color: { r: 0, g: 0, b: 0, a: 1 }, boundVariables: { color: { type: 'VARIABLE_ALIAS', id: 'VariableID:ki/2:2' } } }], strokeWeight: 1 };
   ok('a miter angle as the plugin\'s limit, its default as nothing', (await kid({ ...line, strokeMiterAngle: 11.478341102600098 })).strokeMiterLimit === 10 && !('strokeMiterLimit' in await kid(line)));
+  const sides = async (x) => (await kid({ strokes: line.strokes, ...x })).strokeSides;
+  ok('a stroke width REST leaves out is its default, 1; one it gives as 0 is 0', eq([await sides({}), await sides({ strokeWeight: 0 })], [[1, 1, 1, 1], [0, 0, 0, 0]]));
   await why(withKid({ id: '9:r', name: 'Brush', type: 'VECTOR', ...line, fillGeometry: [], variableWidthPoints: [{ segment: 0, position: 0, width: 1 }] }), /VECTOR\.variableWidthStrokeProperties/, 'a stroke whose width varies is said unread');
   const cropped = (await kid({ fills: [{ type: 'IMAGE', blendMode: 'NORMAL', scaleMode: 'STRETCH', imageRef: 'h', imageTransform: [[0.5, 0, 0], [0, 1, 0]] }] })).fills[0];
   ok('an image REST calls stretched is the plugin\'s cropped, its transform kept', cropped.scaleMode === 'CROP' && eq(cropped.imageTransform, [[0.5, 0, 0], [0, 1, 0]]), cropped);
