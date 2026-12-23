@@ -832,6 +832,8 @@ const PART_OF_ID = new WeakMap();
 // each of a contract's walked trees (`tree`) and its overrides, by part, with the props the tree was drawn at
 // (overriddenAt): kept beside the contract as PART_OF_ID is, never written
 const OVERRIDDEN = new WeakMap();
+// the release of the walk a contract was derived from, as its caller gave it (says), kept beside it likewise
+const RELEASE_OF = new WeakMap();
 
 /* Whether a walk from 0.33.0 on took a spec: some layer of it carries a field that release or a later one records (the
    visible effects' kinds, `effects`; corner smoothing, a mask, a text's auto resize, its place among its siblings, an
@@ -942,6 +944,7 @@ function flatten(list, characters = new Map(), known = [], axes = [], turned = n
     ]) if (node.type === 'TEXT' && [node, ...(node.styledTextSegments || []).map((s) => ({ textStyle: node.textStyle, ...s }))].some(has)) gap(`${id}.typography`, kind, why);
     if (node.textStyle === 'mixed' && FACE.some((k) => (node.bindings || {})[k])) gap(`${id}.typography`, 'text-binding', 'a text of several faces binds a field of its face to a variable, which no one face holds');
     for (const [field, v] of [[node.type === 'TEXT' ? 'color' : 'background', [node.fills, node.fillRanges]], ['border', node.strokes], ['shadow', node.effectLayers], ['reactions', node.reactions], ['hiddenFills', node.hiddenFills]]) for (const kind of unnamedIn(v)) gap(`${id}.${field}`, kind, WHY[kind]);
+    { const lost = node.effect === 'literal' ? unnamedBound(node.effectLayers) : []; if (lost.length) gap(`${id}.shadow`, 'variable-unnamed', `bound to a variable Figma did not answer for: ${lost.join(', ')}; the value drawn is kept`); }
     if (node.strokeStyle != null && !(e.border && e.border.strokeStyle)) gap(`${id}.border`, 'stroke-style', `its stroke style ${node.strokeStyle} is on a stroke that draws nothing, which no border says`);
     // (the last N children stay, hidden ones counted (figma's numberOfFixedChildren), which the walk leaves out: only its mark on each says which)
     const marked = (node.children || []).filter((c) => c.scrollBehavior === 'FIXED').length;
@@ -1426,10 +1429,13 @@ const OWN = ['layout', 'padding', 'radius', 'background', 'fillStyle', 'border',
    comparison takes it as unstated, roundTrip's atDefault.) */
 /* One effect layer as the snapshot records it (the plugin's effectLayer), in the contract's words: each field a variable
    binds (`bound`, by the field's own name: a shadow's colour, offsets, blur and spread, a blur's radius) is that
-   variable's name, as any bound number is; the others their values. */
+   variable's name, as any bound number is; the others their values. One whose variable Figma did not answer for is
+   walked by its id, no name: the value it draws is kept, and the id is a gap (unnamedBound). */
+const unnamed = (v) => v.collection == null && /^VariableID:/.test(v.name);
+const unnamedBound = (layers) => (layers || []).flatMap((l) => Object.entries(l.bound || {}).filter(([, v]) => unnamed(v)).map(([f, v]) => `${f} (${v.name})`));
 function effectOf(l) {
   const { bound, ...rest } = l;
-  for (const [f, v] of Object.entries(bound || {})) rest[f] = v.name;
+  for (const [f, v] of Object.entries(bound || {})) if (!unnamed(v)) rest[f] = v.name;
   return rest;
 }
 /* Whether a part's corners draw nothing: a box of no size (0 by 0) with no stroke and no shadow, whose radius, any
@@ -1538,8 +1544,8 @@ function ownStyling(anatomy, mains, written = writtenBy(mains)) {
    stroke's paint hidden draws none). Unsaid, it would be its component's, so it is said `none` (CLEARED, rules.mjs);
    corners squared off where its component's root rounds them are said 0.
    Only a reading from Figma says it: the walk records an instance's own style and stroke wherever it has them. */
-function cleared(anatomy, mains) {
-  for (const e of Object.values(anatomy)) {
+function cleared(anatomy, mains, walk = walkOf(anatomy)) {
+  for (const [id, e] of Object.entries(anatomy)) {
     const m = e && e.kind === 'instance' && e.component && mains(e.component, e.key);
     const root = m && atProps(m, e.with).root;
     if (!root) continue;
@@ -1547,25 +1553,25 @@ function cleared(anatomy, mains) {
     if (root.border && typeof root.border === 'object' && root.border.color != null && e.border === undefined) e.border = CLEARED;
     if (paintOf(root.background) && e.background === undefined) e.background = CLEARED;
     // (and corners: the walk records a radius wherever it is not 0, so none where its root has one is 0, squared off)
-    if (cornered(root.radius) && e.radius === undefined) e.radius = 0;
+    if (cornered(root.radius) && says(walk, id, e, root, 'radius')) e.radius = 0;
     // (not smoothing: an instance resized so its corners have less room than its component's draws less, which code,
     // drawing the component's sheet, does not follow; a stated limit, figma-fact:smoothing-capped-by-side)
     // (and a shadow: the walk records an instance's effect wherever it has one, so none where its root has one cleared it)
     if (((typeof root.shadow === 'string' && root.shadow !== CLEARED) || (root.shadow && Array.isArray(root.shadow.layers))) && e.shadow === undefined) e.shadow = CLEARED;
     // (and clipping: the walk records a clip wherever a frame has one, so none where its root clips stopped it, said
     // `visible` (UNCLIPPED, rules.mjs): unsaid, it would be its component's clip)
-    if (root.overflow === 'hidden' && e.overflow === undefined) e.overflow = UNCLIPPED;
+    if (root.overflow === 'hidden' && says(walk, id, e, root, 'overflow')) e.overflow = UNCLIPPED;
     // (and a blend: the walk records one wherever a layer's mode is not pass-through, so none where its root
     // has one set it back, said `none`: unsaid, it would be its component's blend, and `normal` is Figma's NORMAL alone)
-    if (e.blend === undefined && blends(root.blend)) e.blend = CLEARED;
+    if (blends(root.blend) && says(walk, id, e, root, 'blend')) e.blend = CLEARED;
     // (and an opacity: the walk records one wherever it is not 1, so none where its root is below 1 set it back to 1,
     // said: unsaid, it would be its component's)
-    if (dims(root.opacity) && e.opacity === undefined) e.opacity = 1;
-    sayUnset(e, root);
-    // (and a variable mode: the walk records an instance's modes wherever it has them, its component's root's too, so a
+    if (dims(root.opacity) && says(walk, id, e, root, 'opacity')) e.opacity = 1;
+    sayUnset(e, root, walk, id);
+    // (and a variable mode (figma-fact:cleared-mode-leaves-nothing): the walk records an instance's modes wherever it has them, its component's root's too, so a
     // collection its root sets that it sets none of was cleared, said none per collection: unsaid, a drawing keeps the
     // root's explicit mode there, a tag's close button inheriting its tag's)
-    const gone = modesCleared(e, root);
+    const gone = modesCleared(e, root, walk, id);
     if (gone.length) e.modes = { ...(e.modes && typeof e.modes === 'object' ? e.modes : {}), ...Object.fromEntries(gone.map((c) => [c, CLEARED])) };
   }
   return anatomy;
@@ -1579,7 +1585,22 @@ const cornered = (v) => v != null && v !== 0 && !(Array.isArray(v) && v.every((x
 // a paint a part draws (a cleared one, none, draws nothing)
 // A locked proportion, the guides or the scrolling direction the component's part has and this layer has not: the walk
 // records each wherever a layer has it, so the instance cleared it, said none; unsaid, it would be the component's.
-const sayUnset = (e, x) => { for (const f of ['targetAspectRatio', 'layoutGrids', 'overflowDirection', 'reactions', 'hiddenFills']) if (x[f] !== undefined && x[f] !== CLEARED && e[f] === undefined) e[f] = CLEARED; };
+const DATED = ['targetAspectRatio', 'layoutGrids', 'overflowDirection', 'reactions', 'hiddenFills'];
+const sayUnset = (e, x, walk, id) => { for (const f of DATED) if (x[f] !== undefined && x[f] !== CLEARED && says(walk, id, e, x, f)) e[f] = CLEARED; };
+/* Whether a field a placed layer does not state is a statement, the instance's own clearing: the one place an absence is
+   judged. It is one only where the walk that took the layer records the field (FACTS dates each key by release) and Figma
+   gave it (the layer's `unread` names what it refused); else it is unread, a gap already said, never `none`. `walk`:
+   { release, refused(id) }, the layer's own walk. An absent blend over a component's NORMAL waits for the release that
+   writes NORMAL; over any other blend it says that blend is gone, whichever walk took it. */
+const WALK_KEY = { radius: ['cornerRadius'], overflow: ['clipsContent'] };
+const says = (walk, id, e, x, f) => {
+  if (e[f] !== undefined) return false;
+  const keys = f === 'blend' ? ['blendMode', ...(x.blend === 'normal' ? ['blendMode NORMAL'] : [])] : WALK_KEY[f] || [f], refused = walk.refused(id) || {};
+  return keys.every((k) => !(k in refused) && records(walk.release, k));
+};
+const walkOf = (anatomy, ids = WALKED_AT.get(anatomy)) => ({ release: SAID ? SAID.release : undefined, refused: (id) => ((ids && ids.get(id)) || {}).unread });
+// a contract's own walk, for its parts read into another's (what Figma refused, by the gaps it says)
+const walkOfContract = (m) => ({ release: RELEASE_OF.get(m), refused: (id) => Object.fromEntries(((m.unstated || {}).gaps || []).filter((g) => g.kind === 'figma-refused' && g.at.startsWith(`${id}.`)).map((g) => [g.at.slice(id.length + 1), g.why])) });
 const paintOf = (v) => v != null && v !== CLEARED && !(Array.isArray(v) && !v.length);
 /* The one colour a placed component draws its glyph in at the instance's props: the background of its root's graphic
    children, where they hold one colour (an icon's vector, a slot placeholder's fill), else null. to-code writes it on
@@ -1820,7 +1841,8 @@ let M = { ...drawn };
   // A contract read with mains lists the instances its mains did not resolve (asWalked: another library's, or one whose
   // main threw), each with the components it was walked as there, which keep their style as walked too, so they are
   // cleared here as well; a swap target's parts by its own contract's list)
-  if (walked.size) cleared(Object.fromEntries(Object.entries(M).filter(([k]) => walked.has(placed.back[k] || k))), mains);
+  const own = walkOfContract(m);
+  if (walked.size) cleared(Object.fromEntries(Object.entries(M).filter(([k]) => walked.has(placed.back[k] || k))), mains, { ...own, refused: (k) => own.refused(placed.back[k] || k) });
   // (but not the clip of one whose clip its derive folded in, ownGlyph's clipFolded at the instance's props: walked
   // clipping, it clips as its own root does, never stopped. 2026-12-17: a library's toggletip icon read stopped there,
   // so every holder's reading of it clipping said a clip the design never states; an icon the instance swaps is another
@@ -1948,6 +1970,7 @@ const asInInstance = (e) => { delete e.absolute; if (!scaledBoth(e.constraints))
 // question of it); a reading from code names no layer, so it matches by place alone)
 function ownInsides(anatomy, mains, { partial = false, whole = new Set(), coloured = null, reading = false, named = !reading, found = null, folded = null, emptied = null, cuts = null, cutParts = null, stretchedHits = null, stretchedKept = null, stretched = false, written = writtenBy(mains), ids = WALKED_AT.get(anatomy) } = {}) {
   ownStyling(anatomy, mains, written);
+  const walk = reading ? { refused: () => null } : walkOf(anatomy, ids); // (a reading from code records every field it is held to)
   // (a nested instance an outer instance's turn kept as drawing another style, stroke, fill or effect than that
   // instance's component draws there: an inner instance's component drawing it alike does not make it that one's, as
   // the outer component's word is said over the inner's (a host restoring a style its placed component cleared on a
@@ -2111,13 +2134,13 @@ function ownInsides(anatomy, mains, { partial = false, whole = new Set(), colour
       if (!reading) for (const k of kept) {
         const e = anatomy[k], mk = match[k.slice(id.length + 1)], x = mk && M[mk];
         if (e && x && e.kind !== 'instance' && e.background === undefined && paintOf(x.background)) e.background = CLEARED;
-        if (e && x && e.kind !== 'instance') sayUnset(e, x);
+        if (e && x && e.kind !== 'instance') sayUnset(e, x, walk, k);
         // (and a layer that draws no colour style where its component's part has one: the instance detached it, its
         // fills set by hand, a time picker's option text; unsaid, a drawing keeps the part's style there)
         if (e && x && e.kind !== 'instance' && e.fillStyle === undefined && typeof x.fillStyle === 'string' && x.fillStyle !== CLEARED) e.fillStyle = CLEARED;
         // (and a variable mode its component's part sets that the layer sets none of: the instance cleared it, so it
         // inherits the mode above it; said cleared per collection, or a drawing keeps the part's explicit mode there)
-        if (e && x && e.kind !== 'instance') { const gone = modesCleared(e, x); if (gone.length) e.modes = { ...(e.modes || {}), ...Object.fromEntries(gone.map((c) => [c, CLEARED])) }; }
+        if (e && x && e.kind !== 'instance') { const gone = modesCleared(e, x, walk, k); if (gone.length) e.modes = { ...(e.modes || {}), ...Object.fromEntries(gone.map((c) => [c, CLEARED])) }; }
         // and a nested instance that draws no colour style where its component's part has one (its fills replaced, the
         // style with them): its own component's root's style is what it draws where it says none, so only where that
         // root has none either (the walk records an instance's own style wherever it has one)
@@ -2145,7 +2168,7 @@ function ownInsides(anatomy, mains, { partial = false, whole = new Set(), colour
       // not one of another component than the part's, or a swap draws, whose part's clip was the swapped-out component's
       for (const k of kept) {
         const e = anatomy[k], mk = match[k.slice(id.length + 1)], x = mk && M[mk];
-        if (!e || !x || e.kind === 'text' || e.overflow !== undefined || x.overflow !== 'hidden') continue;
+        if (!e || !x || e.kind === 'text' || x.overflow !== 'hidden' || !says(walk, k, e, x, 'overflow')) continue;
         if (e.kind === 'instance' && (swapped.includes(mk) || x.component !== e.component || !keyMatches(e.key, x.key))) continue;
         const m2 = e.kind === 'instance' && e.component && mains(e.component, e.key), R = m2 && atProps(m2, e.with).root;
         if (!R || R.overflow !== 'hidden') e.overflow = UNCLIPPED;
@@ -2162,16 +2185,16 @@ function ownInsides(anatomy, mains, { partial = false, whole = new Set(), colour
       // only: one from code reads no blend mode but a placed component's root computing normal (readCleared)
       if (!reading) for (const k of kept) {
         const e = anatomy[k], mk = match[k.slice(id.length + 1)], x = mk && M[mk];
-        if (e && x && e.kind !== 'instance' && e.blend === undefined && blends(x.blend)) e.blend = CLEARED;
+        if (e && x && e.kind !== 'instance' && blends(x.blend) && says(walk, k, e, x, 'blend')) e.blend = CLEARED;
         const R = x && e && e.kind === 'instance' && e.component && x.blend !== undefined && e.blend === undefined && (mains(e.component, e.key) ? atProps(mains(e.component, e.key), e.with).root : null);
-        if (R && blends(R.blend) && R.blend !== x.blend) e.blend = R.blend;
+        if (R && blends(R.blend) && R.blend !== x.blend && says(walk, k, e, R, 'blend')) e.blend = R.blend;
       }
       // and an opacity: one kept that is at 1 where its component's part is below it has set it back, said 1. Both
       // readings: each records an opacity wherever it is below 1 (the walk's, code's computed one), so none read is 1
       // drawn; a nested instance's own, its component's root's, is said by cleared() (from code, readCleared's `opaque`)
       for (const k of kept) {
         const e = anatomy[k], mk = match[k.slice(id.length + 1)], x = mk && M[mk];
-        if (e && x && e.kind !== 'instance' && e.opacity === undefined && dims(x.opacity)) e.opacity = 1;
+        if (e && x && e.kind !== 'instance' && dims(x.opacity) && says(walk, k, e, x, 'opacity')) e.opacity = 1;
       }
     };
     // (`found` says where the instance hides a layer, whichever way it came to be kept whole)
@@ -2184,6 +2207,8 @@ function ownInsides(anatomy, mains, { partial = false, whole = new Set(), colour
     // (`cuts`: where given, collects each instance cut here to its overrides; not one its component has no root at its
     // props for, which the contract's `open` keeps as walked)
     if (cuts && atProps(m, e.with).root) cuts.add(id);
+    // (a field its part has that this layer's walk could not say is no difference of the layer's: says)
+    const told = (x, k) => Object.fromEntries(Object.entries(x).filter(([f]) => !['blend', 'modes', ...DATED].includes(f) || anatomy[k][f] !== undefined || says(walk, k, anatomy[k], x, f)));
     const own = (k) => {
       // (one the walk opened with nothing showing in it, `emptied`, is never its component's own: it hides what that
       // draws, said by its own turn, and cut here every layer under it would read as drawn, asOwn)
@@ -2191,7 +2216,7 @@ function ownInsides(anatomy, mains, { partial = false, whole = new Set(), colour
       // (a vector's paths are its component's: the walk records none inside an instance, snapshot 0.86.0, so a placed
       // layer is held to its part without them where it states none)
       // (and a slot's placeholder is its component's own property, which a layer inside the instance never names: flatten)
-      const mk = match[k.slice(id.length + 1)], x1 = mk && M[mk], x2 = x1 && emptyless(x1), x0 = x2 && x2.kind === 'slot' && anatomy[k].content === undefined ? (({ content: _, ...r }) => r)(x2) : x2, x3 = x0 && x0.paths && !anatomy[k].paths ? (({ paths: _, ...r }) => r)(x0) : x0;
+      const mk = match[k.slice(id.length + 1)], x1 = mk && M[mk], x2 = x1 && emptyless(x1), x0 = x2 && x2.kind === 'slot' && anatomy[k].content === undefined ? (({ content: _, ...r }) => r)(x2) : x2, x4 = x0 && x0.paths && !anatomy[k].paths ? (({ paths: _, ...r }) => r)(x0) : x0, x3 = x4 && !reading ? told(x4, k) : x4;
       // (a key is no look, but two that differ are two components: a swap to another library's Icon of one name)
       if (!x3 || !keyMatches(anatomy[k].key, x3.key)) return false;
       // (a layer the instance names otherwise than its component's part, matched to it by its place: a name no swap gives,
@@ -2199,7 +2224,7 @@ function ownInsides(anatomy, mains, { partial = false, whole = new Set(), colour
       // the drawing to set. 2026-12-02: a pager's second icon, renamed arrow-right in the library, drawn as Icon)
       if (named && (anatomy[k].name ?? partName(k.slice(k.lastIndexOf('/') + 1))) !== (x3.name ?? partName(mk.slice(mk.lastIndexOf('/') + 1)))) return false;
       // (a mode its part sets that the layer cleared is an override: kept, to say it, sayCleared)
-      if (!reading && anatomy[k].kind !== 'instance' && modesCleared(anatomy[k], x3).length) return false;
+      if (!reading && anatomy[k].kind !== 'instance' && modesCleared(anatomy[k], x3, walk, k).length) return false;
       // (a layer of an instance nested in this one has its position-less constraints left out at that instance's own
       // turn, as this component's own contract already has them: compared so, where the component's part has none)
       const y1 = asGlyphOf(ledAs(anatomy[k], x3, anatomy, id, m), x3, reading), pathed = !!(x3.paths || (y1 && y1.paths)), x = strokeForm(unsayable(x3, anatomy[k], reading, overlaps(M, mk, m)), reading, pathed), y0 = strokeForm(y1, reading, pathed);
@@ -2318,7 +2343,7 @@ function ownInsides(anatomy, mains, { partial = false, whole = new Set(), colour
    parts would meet under one key, when both keep their own. `back` maps each key to the component's own. */
 /* The collections a component's part (`x`) sets a variable mode for that a layer placed from it (`e`) sets none of:
    the instance cleared each (Figma's reading: the walk records a layer's modes wherever it has them). */
-const modesCleared = (e, x) => (x && x.modes && typeof x.modes === 'object' ? Object.keys(x.modes).filter((c) => x.modes[c] !== CLEARED && !(e.modes && typeof e.modes === 'object' && c in e.modes)) : []);
+const modesCleared = (e, x, walk, id) => (x && x.modes && typeof x.modes === 'object' && says(walk, id, {}, x, 'modes') ? Object.keys(x.modes).filter((c) => x.modes[c] !== CLEARED && !(e.modes && typeof e.modes === 'object' && c in e.modes)) : []);
 
 function asPlaced(M) {
   // built from the top down: a part keeps its own name where its renamed one would meet another's, and what is under it
@@ -2494,7 +2519,7 @@ function derive(stored, known = [], options = {}) {
   const recorded = (c) => (options.settings ? require('../snapshot/projects.cjs').recordSettings(c, options.settings) : c);
   return underBuild(options.prefixedTokens, () => {
     // (a contract's layer ids, PART_OF_ID, kept on the one recordSettings hands back)
-    const kept = (c) => { const r = recorded(c); if (r !== c) for (const W of [PART_OF_ID, OVERRIDDEN]) if (W.has(c)) W.set(r, W.get(c)); return r; };
+    const kept = (c) => { const r = recorded(c); if (r !== c) for (const W of [PART_OF_ID, OVERRIDDEN, RELEASE_OF]) if (W.has(c)) W.set(r, W.get(c)); return r; };
     const first = kept(deriveWith(stored, known, options, null));
     const turned = turnedOf(first);
     const out = turned.size ? kept(deriveWith(stored, known, options, turned)) : first;
@@ -2667,7 +2692,9 @@ function deriveWith(...args) {
   try { const contract = deriveBody(...args), said = saidOf(SAID); if (said) contract.unstated = said; return contract; } finally { SAID = was; }
 }
 /* What the walk reads of a layer from each release on, by the walk's own keys: absent in an older snapshot, each is unread,
-   never its default (`release`, the snapshot's own, as its _meta says it; a caller that gives none is told nothing). A key
+   never its default (`release`, the snapshot's own, as its _meta says it, null where it states none; a caller that gives
+   none is told nothing). Each release is the changelog's, checked against the walk's code at each version; a key the contract
+   never holds (outline, exports, place, variables) is not named. A key
    the walk gains is held here by test-contract.mjs, which reads the walk's code (spec-keys.mjs walkKeys); a value it gains
    under a key it had, the walk's keys do not show: blendMode's NORMAL, written with its value. */
 const FACTS = {
@@ -2675,9 +2702,33 @@ const FACTS = {
   '0.148.0': ['variationSettings'],
   '0.146.0': ['bindings fontStyle', 'hiddenFills', 'scrollBehavior', 'source'],
   '0.145.0': ['blendMode NORMAL', 'counterAxisAlignContent', 'fontWeight', 'gridAutoTracks', 'gridItemsPositioning', 'hyperlink', 'layoutGrids', 'leadingTrim', 'maskType', 'noiseSize', 'numberOfFixedChildren', 'openTypeFeatures', 'overflowDirection', 'reactions', 'scaleMode', 'secondaryColor', 'strokeMiterLimit', 'strokeStyle', 'styledTextSegments', 'targetAspectRatio', 'variableWidthStrokeProperties'],
+  '0.144.0': ['strokeJoin'],
+  '0.138.0': ['listType'],
+  '0.136.0': ['glyphAtDefault'],
+  '0.135.0': ['id', 'modeIds', 'scaleFactor', 'showShadowBehindNode', 'swaps'],
+  '0.134.0': ['glyph', 'glyphCollection'],
+  '0.132.0': ['cell', 'grid'],
+  '0.131.0': ['fillRanges'],
+  '0.124.0': ['foreign'],
+  '0.114.0': ['hangingList', 'hangingPunctuation', 'paragraphIndent', 'textDecorationColor', 'textDecorationOffset', 'textDecorationSkipInk', 'textDecorationStyle', 'textDecorationThickness', 'textWrapStyle'],
+  '0.107.0': ['vertexRadii'],
   '0.100.6': ['bound blur'],
+  '0.96.0': ['collections'],
+  '0.94.0': ['effectLayers'],
+  '0.93.0': ['exposed'],
+  '0.86.0': ['paths'],
+  '0.83.0': ['index'],
+  '0.82.0': ['fontFamily', 'fontSize', 'fontStyle'],
+  '0.75.0': ['modes'],
+  '0.70.0': ['flip'],
 };
-function deriveBody(stored, known, { stateAxis = HOUSE.stateAxis || null, pointerStates = HOUSE.pointerStates || [], mains = null, found = null, cut = null, ownCut = null, swapKeys = null, groups = null, legacy = null, records = null, modeAxes = [], release = null } = {}, turned = null) {
+const SINCE = new Map(Object.entries(FACTS).flatMap(([r, keys]) => keys.map((k) => [k, r])));
+// whether a walk of this release writes the key: any does one FACTS does not date; `null`, a snapshot that states no
+// release, is known to write none of the dated; undefined, a caller that gives none, is told nothing and asks nothing
+const records = (release, key) => release === undefined || !SINCE.has(key) || (release !== null && !versionLess(release, SINCE.get(key)));
+function deriveBody(stored, known, { stateAxis = HOUSE.stateAxis || null, pointerStates = HOUSE.pointerStates || [], mains = null, found = null, cut = null, ownCut = null, swapKeys = null, groups = null, legacy = null, records = null, modeAxes = [], release = undefined } = {}, turned = null) {
+  if (SAID) SAID.release = release;
+  if (release === null) gap('root', 'walk-release', 'the snapshot states no release of the walk that took it, so no absence of a field a later release began recording can be told from Figma\'s default');
   const later = release ? Object.entries(FACTS).filter(([r]) => versionLess(release, r)) : [];
   if (later.length) gap('root', 'walk-release', `walked at ${release}, before the walk read ${later.map(([r, facts]) => `${facts.join(', ')} (${r})`).join('; ')}: one absent here is unread, not Figma's default`);
   const pointer = new Set(pointerStates.map(kebab));
@@ -2754,6 +2805,7 @@ function deriveBody(stored, known, { stateAxis = HOUSE.stateAxis || null, pointe
   const contract = { contract: SHAPE, component: spec.name, figma: { name: spec.figmaName || spec.name, ...(spec.key ? { key: spec.key } : {}), id: spec.id }, props, anatomy: base.anatomy, variants: [] };
   // (each layer's node id, in every tree read, to the part it is: PART_OF_ID, for an instance of this component)
   PART_OF_ID.set(contract, partsOf(trees));
+  RELEASE_OF.set(contract, release);
   // (and each tree's overrides, by part, at the props it was drawn at: OVERRIDDEN, for overriddenAt)
   OVERRIDDEN.set(contract, rows.map((r, i) => ({ when: r.when, tree: (trees[i].list.find(({ segs }) => !segs.length) || trees[i].list[0] || {}).node, by: new Map(trees[i].list.filter(({ node }) => node && Array.isArray(node.overrides) && node.overrides.length).map(({ node, segs }) => [idOf(segs), node.overrides])) })));
   const off = (r) => Object.keys(defaults).filter((k) => r.when[k] !== defaults[k]);
