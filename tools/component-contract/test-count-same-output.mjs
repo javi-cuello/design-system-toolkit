@@ -41,7 +41,7 @@ for (const [name, code, red] of [
   ['a network call is a fault under each, though the converter catches it', "try { fetch('http://localhost'); } catch { console.log('went on without it'); }", 'again,place,order'],
   ['a converter that fails is a fault, never left out', "throw new Error('planted');", 'again,place,order'],
 ]) { const r = await planted(TOOL, code); ok(name, bad(r) === red, r); }
-ok('…and what differs is said', /pass-c|scales\.json: /.test((await planted(TOOL, 'console.log(Date.now());')).again.why));
+ok('…and what differs is said', /scales\.json, byte \d+: /.test((await planted(TOOL, 'console.log(Date.now());')).again.why));
 
 const list = JSON.parse(fs.readFileSync(LIST, 'utf8')), write = (d) => fs.writeFileSync(LIST, JSON.stringify(d));
 write({ ...list, translators: [...list.translators, { path: 'tools/planted.mjs' }, { path: 'tools/component-contract/planted.mjs' }] });

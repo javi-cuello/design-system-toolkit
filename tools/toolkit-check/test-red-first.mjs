@@ -4,15 +4,15 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { execFileSync, spawnSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { read } from './red-first.mjs';
+import { scratchRepo } from '../shared/scratch-repo.mjs';
 
 const SCRIPT = fileURLToPath(new URL('./red-first.mjs', import.meta.url));
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'test-red-first-'));
 test.after(() => fs.rmSync(root, { recursive: true, force: true }));
-const git = (...a) => execFileSync('git', ['-C', root, '-c', 'user.name=t', '-c', 'user.email=t@example.com', ...a], { encoding: 'utf8' }).trim();
-const put = (f, t) => { fs.mkdirSync(path.dirname(path.join(root, f)), { recursive: true }); fs.writeFileSync(path.join(root, f), t); };
+const { git, put } = scratchRepo(root);
 const commit = (message, files) => { for (const [f, t] of Object.entries(files)) put(f, t); git('add', '-A'); git('commit', '-qm', message); return git('rev-parse', 'HEAD'); };
 const run = (...a) => { const r = spawnSync(process.execPath, [SCRIPT, '--root', root, ...a], { encoding: 'utf8' }); return { status: r.status, out: r.stdout + r.stderr }; };
 const CASE = (name, want) => `import { double } from './kit.mjs';\nif (double(2) !== ${want}) { console.error('not ok ${name}'); process.exit(1); }\nconsole.log('ok ${name}');\n`;

@@ -25,36 +25,31 @@ import { counting, countRoot, sayCount } from '../shared/count.mjs';
 const HERE = path.dirname(fileURLToPath(import.meta.url)), OUTSIDE = path.join(HERE, 'fixtures', 'same-output-outside.mjs');
 const LIST = 'tools/toolkit-check/translators.json', OWN = 'tools/component-contract/', RUNNER = `${OWN}fixtures/same-output-run.mjs`;
 export const CHANGES = ['again', 'place', 'order'];
-const HOME = { TZ: 'UTC', LC_ALL: 'en_US.UTF-8' }, AWAY = { TZ: 'Pacific/Kiritimati', LC_ALL: 'tr_TR.UTF-8' };
+export const HOME = { TZ: 'UTC', LC_ALL: 'en_US.UTF-8' }, AWAY = { TZ: 'Pacific/Kiritimati', LC_ALL: 'tr_TR.UTF-8' };
 
 /* What runs a converter: this folder's by the tree's own runner, another by the one beside it. */
 const argsFor = (root, converter, out) => (converter.startsWith(OWN) ? [path.join(root, RUNNER), out, converter.slice(OWN.length)] : [OUTSIDE, out, root, converter]);
 const filesUnder = (dir) => fs.readdirSync(dir, { recursive: true, withFileTypes: true }).filter((f) => f.isFile()).map((f) => path.relative(dir, path.join(f.parentPath, f.name))).sort();
 
-async function run(root, converter, change, base, changed) {
+/* One converter's run, `args` handed to node with `preload` ahead of it, in folders of its own under `base` → { files:
+   Map(path → bytes), failed: '' or what it said, asked: what it wanted of the world outside }. test-same-output.mjs's too. */
+export async function runIn(base, args, preload, env) {
   const out = path.join(base, 'out'), cwd = path.join(base, 'cwd'), asked = path.join(base, 'asked'), none = path.join(base, 'none');
   for (const d of [out, cwd, none]) fs.mkdirSync(d, { recursive: true });
   fs.writeFileSync(asked, '');
-  const env = { ...process.env, ...(changed && change === 'place' ? AWAY : HOME), TOOLKIT_PROJECTS_ROOT: none, SAME_OUTPUT_WORLD: changed ? 'b' : 'a', SAME_OUTPUT_CHANGE: change, SAME_OUTPUT_ASKED: asked,
-    NODE_OPTIONS: `--import ${pathToFileURL(path.join(HERE, 'fixtures/same-output-one.mjs')).href}` };
   let said = '';
   const failed = await new Promise((done) => {
-    const p = spawn(process.execPath, argsFor(root, converter, out), { cwd, env, stdio: ['ignore', 'pipe', 'pipe'] });
+    const p = spawn(process.execPath, args(out), { cwd, stdio: ['ignore', 'pipe', 'pipe'],
+      env: { ...process.env, ...env, TOOLKIT_PROJECTS_ROOT: none, SAME_OUTPUT_ASKED: asked, NODE_OPTIONS: `--import ${pathToFileURL(preload).href}` } }); // projects-path: a root with no project, so none is read
     for (const s of [p.stdout, p.stderr]) s.on('data', (d) => { said += d; });
     p.on('error', (e) => done(e.message));
-    p.on('close', (code) => done(code === 0 ? '' : said.trim().slice(-600) || `exit ${code}`));
+    p.on('close', (code) => done(code === 0 ? '' : said.trim().slice(-1500) || `exit ${code}`));
   });
   return { failed, asked: [...new Set(fs.readFileSync(asked, 'utf8').split('\n').filter(Boolean))], files: new Map(filesUnder(out).map((f) => [f, fs.readFileSync(path.join(out, f))])) };
 }
 
-/* Why a converter is not known to be the same under a change; '' where it is. */
-export async function notSame(root, converter, change, tmp) {
-  const at = (w) => path.join(tmp, converter.replace(/\W+/g, '-'), w), again = change === 'again', first = at('one');
-  // (another day and another folder are the second run's own; under the other two the clock stands still and the folder is
-  // the same, or a time in the output would be said to be the locale's doing)
-  const a = await run(root, converter, change, first, false);
-  if (!again) fs.rmSync(first, { recursive: true, force: true });
-  const b = await run(root, converter, change, again ? at('two') : first, true);
+/* Why two runs are not known to be the same; '' where they are. */
+export function differing(a, b) {
   const asked = [...new Set([...a.asked, ...b.asked])];
   if (asked.length) return `asked for ${asked.join(', ')}`;
   if (a.failed || b.failed) return `did not run: ${a.failed || b.failed}`;
@@ -63,9 +58,20 @@ export async function notSame(root, converter, change, tmp) {
   return names.filter((f) => !a.files.get(f) || !b.files.get(f) || !a.files.get(f).equals(b.files.get(f))).map((f) => {
     const x = a.files.get(f), y = b.files.get(f);
     if (!x || !y) return `${f}: written once of two`;
-    const i = x.findIndex((v, k) => v !== y[k]), cut = (z) => JSON.stringify(z.subarray(Math.max(0, i - 40), Math.max(0, i) + 40).toString());
-    return `${f}: ${i < 0 ? 'one is longer' : `${cut(x)} against ${cut(y)}`}`;
-  }).join('; ');
+    const i = x.findIndex((v, k) => v !== y[k]), at = i < 0 ? x.length : i, cut = (z) => JSON.stringify(z.subarray(Math.max(0, at - 60), at + 60).toString());
+    return `${f}, byte ${at}: ${cut(x)} against ${cut(y)}`;
+  }).join('\n');
+}
+
+/* Why a converter is not known to be the same under a change; '' where it is. */
+export async function notSame(root, converter, change, tmp) {
+  const at = (w) => path.join(tmp, converter.replace(/\W+/g, '-'), w), again = change === 'again', first = at('one');
+  const run = (base, changed) => runIn(base, (out) => argsFor(root, converter, out), path.join(HERE, 'fixtures/same-output-one.mjs'), { ...(changed && change === 'place' ? AWAY : HOME), SAME_OUTPUT_WORLD: changed ? 'b' : 'a', SAME_OUTPUT_CHANGE: change });
+  // (another day and another folder are the second run's own; under the other two the clock stands still and the folder is
+  // the same, or a time in the output would be said to be the locale's doing)
+  const a = await run(first, false);
+  if (!again) fs.rmSync(first, { recursive: true, force: true });
+  return differing(a, await run(again ? at('two') : first, true));
 }
 
 export async function readSame(root, change, { only = null } = {}) {

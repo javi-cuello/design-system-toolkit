@@ -14,48 +14,20 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { spawn } from 'node:child_process';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
+import { AWAY, HOME, differing, runIn } from './same-output.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url)), TOOLS = path.dirname(HERE);
 const TMP = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'same-output-')));
 process.on('exit', () => fs.rmSync(TMP, { recursive: true, force: true }));
-fs.mkdirSync(path.join(TMP, 'none')); // projects-path: a root with no project, so none is read
 
 let n = 0, turn = 0;
 const ok = (name, cond, why = '') => { n++; assert.ok(cond, `${name}\n${why}`); console.log(`ok  ${name}`); };
 
-const WORLDS = { a: { TZ: 'UTC', LC_ALL: 'en_US.UTF-8' }, b: { TZ: 'Pacific/Kiritimati', LC_ALL: 'tr_TR.UTF-8' } };
-const filesUnder = (dir) => fs.readdirSync(dir, { recursive: true, withFileTypes: true }).filter((f) => f.isFile()).map((f) => path.relative(dir, path.join(f.parentPath, f.name))).sort();
-
-/* One converter in one world: { files: { path: bytes }, failed, asked }. `tool` is the component-contract folder run. */
-async function run(world, converter, tool) {
-  const base = path.join(TMP, `${++turn}`, world === 'b' ? 'elsewhere' : ''), out = path.join(base, 'out'), cwd = path.join(base, 'cwd'), asked = path.join(base, 'asked');
-  fs.mkdirSync(out, { recursive: true }); fs.mkdirSync(cwd); fs.writeFileSync(asked, '');
-  const env = { ...process.env, ...WORLDS[world], TOOLKIT_PROJECTS_ROOT: path.join(TMP, 'none'), SAME_OUTPUT_WORLD: world, SAME_OUTPUT_ASKED: asked,
-    NODE_OPTIONS: `--import ${pathToFileURL(path.join(HERE, 'fixtures/same-output-world.mjs')).href}` };
-  let said = '';
-  const failed = await new Promise((done) => {
-    const p = spawn(process.execPath, [path.join(tool, 'fixtures/same-output-run.mjs'), out, converter], { cwd, env, stdio: ['ignore', 'pipe', 'pipe'] });
-    for (const s of [p.stdout, p.stderr]) s.on('data', (d) => { said += d; });
-    p.on('close', (code) => done(code ? said.slice(-1500) : ''));
-  });
-  return { failed, asked: fs.readFileSync(asked, 'utf8').trim(), files: Object.fromEntries(filesUnder(out).map((f) => [f, fs.readFileSync(path.join(out, f))])) };
-}
-
-/* What differs between the two worlds, or what the converter asked outside: '' where nothing. */
+/* What differs between the two worlds, or what the converter asked outside: '' where nothing. `tool` is the component-contract folder run. */
 async function differs(converter, tool = HERE) {
-  const [a, b] = await Promise.all(['a', 'b'].map((w) => run(w, converter, tool)));
-  const asked = [...new Set(`${a.asked}\n${b.asked}`.split('\n').filter(Boolean))];
-  if (asked.length) return `asked for ${asked.join(', ')}`;
-  if (a.failed || b.failed) return `did not run: ${a.failed || b.failed}`;
-  const names = [...new Set([...Object.keys(a.files), ...Object.keys(b.files)])];
-  if (!names.length) return 'wrote nothing';
-  return names.filter((f) => !a.files[f] || !b.files[f] || !a.files[f].equals(b.files[f])).map((f) => {
-    if (!a.files[f] || !b.files[f]) return `${f}: written in one world alone`;
-    const [x, y] = [a.files[f], b.files[f]], at = x.findIndex((v, i) => v !== y[i]);
-    return `${f}, byte ${at < 0 ? x.length : at}: ${JSON.stringify(x.subarray(Math.max(0, at - 60), at + 60).toString())} against ${JSON.stringify(y.subarray(Math.max(0, at - 60), at + 60).toString())}`;
-  }).join('\n');
+  const run = (world, env) => runIn(path.join(TMP, `${++turn}`, world === 'b' ? 'elsewhere' : ''), (out) => [path.join(tool, 'fixtures/same-output-run.mjs'), out, converter], path.join(HERE, 'fixtures/same-output-world.mjs'), { ...env, SAME_OUTPUT_WORLD: world });
+  return differing(...await Promise.all([run('a', HOME), run('b', AWAY)]));
 }
 
 /* ---- the converters: translators.json names each one's case here (`sameOutput`), and translators.mjs refuses one with none ---- */

@@ -16,13 +16,12 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { createRequire } from 'node:module';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { counting, countRoot, sayCount } from '../shared/count.mjs';
+import { scopesOf } from './scopes.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
-const { parse } = createRequire(path.join(ROOT, 'tools/docs-site/package.json'))('@babel/parser');
 const FILES = JSON.parse(fs.readFileSync(path.join(ROOT, 'tools/claude-hooks/loose-ends.json'), 'utf8')).files;
 const CODE = new RegExp(FILES.code), TEST = new RegExp(FILES.test), JS = /\.[mc]?js$/;
 
@@ -32,23 +31,9 @@ const NEST = 12; // how deep a name is followed through others: chosen 2026-12-2
 
 /* One test's questions of a source → { asks: [{ line, of }], unread }. `isSource(file)`: a tracked code file that is no test. */
 export function asksOf(text, file, isSource) {
-  const ast = parse(text, { sourceType: 'unambiguous', allowReturnOutsideFunction: true, allowAwaitOutsideFunction: true, errorRecovery: true, plugins: ['importAttributes'] }).program;
-  const asks = [], unread = new Map(), names = new WeakMap(), up = new WeakMap();
-  const kids = (n) => Object.entries(n).flatMap(([k, v]) => (['loc', 'leadingComments', 'trailingComments', 'innerComments', 'extra'].includes(k) ? [] : Array.isArray(v) ? v : [v])).filter((v) => v && typeof v.type === 'string');
-  const isScope = (n) => /Function|^Program$|^BlockStatement$|^For/.test(n.type);
-  // every name where it is declared: its value's node, or null for one written twice, taken apart or handed in
-  const scopeOf = (n) => { while (n && !names.has(n)) n = up.get(n); return n; };
-  const declare = (n, name, value) => { const m = names.get(n); m.set(name, m.has(name) ? null : value); };
-  const bound = (p) => (!p ? [] : p.type === 'Identifier' ? [p.name] : kids(p).flatMap(bound));
-  const all = [];
-  (function walk(n, parent) { if (parent) up.set(n, parent); if (isScope(n)) names.set(n, new Map()); all.push(n); for (const k of kids(n)) walk(k, n); })(ast, null);
-  for (const n of all) {
-    if (n.type === 'VariableDeclarator') { if (n.id.type === 'Identifier') declare(scopeOf(n), n.id.name, n.init); else for (const b of bound(n.id)) declare(scopeOf(n), b, null); }
-    if (n.type === 'FunctionDeclaration' && n.id) declare(scopeOf(up.get(n)), n.id.name, n);
-    if (/Function/.test(n.type)) for (const p of n.params) for (const b of bound(p)) declare(n, b, null);
-    if (/^Import.*Specifier$/.test(n.type)) declare(ast, n.local.name, null);
-  }
-  for (const n of all) if (n.type === 'AssignmentExpression' && n.left.type === 'Identifier') { let s = scopeOf(n); while (s && !names.get(s).has(n.left.name)) s = scopeOf(up.get(s)); if (s) names.get(s).set(n.left.name, null); }
+  const { all, up, kids, find } = scopesOf(text), asks = [], unread = new Map();
+  // what a name was given, or null where it is not known: one never declared here, or written again
+  const givenTo = (n) => { const f = find(n); return f && !f.written ? f.value : null; };
 
   const HERE = path.posix.dirname(file);
   const nameOf = (c) => (c.type === 'Identifier' ? c.name : c.type === 'MemberExpression' && !c.computed ? c.property.name : '');
@@ -71,8 +56,8 @@ export function asksOf(text, file, isSource) {
       case 'Identifier': {
         if (n.name === '__dirname') return { at: HERE };
         if (n.name === '__filename') return { at: file };
-        for (let s = scopeOf(n); s; s = scopeOf(up.get(s))) if (names.get(s).has(n.name)) { if (env?.has(s) && env.get(s).has(n.name)) return env.get(s).get(n.name); const d = names.get(s).get(n.name); return d && !/Function/.test(d.type) ? v(d) : null; }
-        return null;
+        const handed = env?.get(find(n)?.scope); if (handed?.has(n.name)) return handed.get(n.name);
+        const d = givenTo(n); return d && !/Function/.test(d.type) ? v(d) : null;
       }
       case 'MemberExpression': {
         if (n.object.type === 'MetaProperty') return { url: true, at: n.property.name === 'dirname' ? HERE : file };
@@ -95,7 +80,7 @@ export function asksOf(text, file, isSource) {
         }
         // a helper of this file whose one statement is its answer
         if (n.callee.type !== 'Identifier') return null;
-        let fn; for (let s = scopeOf(n); s; s = scopeOf(up.get(s))) if (names.get(s).has(f)) { fn = names.get(s).get(f); break; }
+        const fn = givenTo(n.callee);
         if (!fn || !/Function/.test(fn.type)) return null;
         const body = fn.body.type !== 'BlockStatement' ? fn.body : fn.body.body.length === 1 && fn.body.body[0].type === 'ReturnStatement' ? fn.body.body[0].argument : null;
         if (!body) return null;

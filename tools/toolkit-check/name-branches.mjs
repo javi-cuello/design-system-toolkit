@@ -18,12 +18,11 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { counting, countRoot, sayCount } from '../shared/count.mjs';
+import { scopesOf } from './scopes.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..'), LIST = 'tools/toolkit-check/translators.json';
-const { parse } = createRequire(path.join(ROOT, 'tools/docs-site/package.json'))('@babel/parser');
 
 // the fields our own snapshot, contract and scripts keep a design's names in, whole or as the end of a longer word
 const NAME = /^(?:.*[a-z])?(?:[Nn]ame|[Cc]omponent|[Ss]tate|[Ll]ayer|[Oo]ption|instanceOf)$/;
@@ -37,22 +36,9 @@ const ours = (w) => !/\p{L}/u.test(w) || /^\$/.test(w) || /^(?:true|false)$/i.te
 const wordsIn = (pattern) => (/\p{L}\??\)?\\\(/u.test(pattern) ? [] : pattern.replace(/\\[pP]\{[^}]*\}|\\.|\[(?:\\.|[^\]\\])*\]|\(\?<?[=!:]?/g, ' ').match(/\$?\p{L}+/gu) || []);
 
 export function branchesOf(text) {
-  const ast = parse(text, { sourceType: 'unambiguous', allowReturnOutsideFunction: true, allowAwaitOutsideFunction: true, errorRecovery: true, plugins: ['importAttributes'] }).program;
-  const up = new WeakMap(), scopes = new WeakMap(), given = new WeakMap(), calls = new Map(), all = [], kinds = new Set();
-  const kids = (n) => Object.entries(n).flatMap(([k, v]) => (/^(?:loc|extra|.*Comments)$/.test(k) ? [] : Array.isArray(v) ? v : [v])).filter((v) => v && typeof v.type === 'string');
-  (function walk(n, parent) { up.set(n, parent); if (/Function|^Program$|^BlockStatement$|^For|Method$/.test(n.type)) scopes.set(n, new Map()); all.push(n); for (const k of kids(n)) walk(k, n); })(ast, null);
-  const scopeOf = (n) => { while (n && !scopes.has(n)) n = up.get(n); return n; };
-  const names = (p) => (!p ? [] : p.type === 'Identifier' ? [p.name] : p.type === 'ObjectProperty' ? names(p.value) : p.type === 'AssignmentPattern' ? names(p.left) : p.type === 'RestElement' ? names(p.argument) : kids(p).flatMap(names));
-  const declare = (at, name, value) => { const m = scopes.get(scopeOf(at)); m.set(name, m.has(name) ? null : value); };
-  for (const n of all) {
-    if (n.type === 'VariableDeclarator') { if (n.id.type === 'Identifier') declare(n, n.id.name, n.init); else for (const b of names(n.id)) declare(n, b, null); }
-    if (n.type === 'FunctionDeclaration' && n.id) declare(up.get(n), n.id.name, n);
-    if (/Function|Method$/.test(n.type)) (n.params || []).forEach((p, i) => { const own = p.type === 'AssignmentPattern' ? p.left : p; for (const b of names(p)) declare(n, b, own.type === 'Identifier' ? { type: 'Handed', to: n, i } : null); });
-    if (n.type === 'ForOfStatement' && n.left.type === 'VariableDeclaration' && n.left.declarations[0].id.type === 'Identifier') given.set(n.left.declarations[0], n.right);
-    if (n.type === 'ImportDeclaration' && /kb-facts\.mjs$/.test(n.source.value)) for (const s of n.specifiers) if (s.imported?.name === 'kindOf') kinds.add(s.local.name);
-  }
-  for (const [d, of] of all.filter((n) => given.has(n)).map((n) => [n, given.get(n)])) scopes.get(scopeOf(d)).set(d.id.name, { type: 'Walked', of });
-  const valueOf = (n) => { for (let s = scopeOf(n); s; s = scopeOf(up.get(s))) if (scopes.get(s).has(n.name)) return scopes.get(s).get(n.name); return null; };
+  const { all, up, find } = scopesOf(text), calls = new Map(), kinds = new Set();
+  const valueOf = (n) => find(n)?.value || null;
+  for (const n of all) if (n.type === 'ImportDeclaration' && /kb-facts\.mjs$/.test(n.source.value)) for (const s of n.specifiers) if (s.imported?.name === 'kindOf') kinds.add(s.local.name);
   for (const n of all) if (n.type === 'CallExpression' && n.callee.type === 'Identifier') { const v = valueOf(n.callee); if (v && /Function/.test(v.type)) calls.set(v, [...(calls.get(v) || []), n.arguments]); }
   const named = (w) => NAME.test(w) && !NOT_DESIGN.test(w);
   // (a class's or a type's name, `x.constructor.name`, `x.type.name`, and a file's, walked out of readdirSync)

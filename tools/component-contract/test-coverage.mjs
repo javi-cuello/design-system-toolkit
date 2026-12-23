@@ -5,9 +5,10 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { execFileSync, spawnSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { tally } from '../shared/count.mjs';
+import { scratchRepo } from '../shared/scratch-repo.mjs';
 import { cells, readTags, tagsIn, classify, table, editorRows, waiversFor, changesOf, startItems, featureItems, sourceItems } from './coverage.mjs';
 import { COMPONENTS, A11Y_PAGES } from '../shared/kb-facts.mjs';
 
@@ -17,7 +18,7 @@ const ok = (name, cond, detail) => { n++; assert.ok(cond, `${name}${detail === u
 
 // a fixture toolkit: three capabilities (one each way), two CSS properties, one kind, one fact, one test file
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'coverage-'));
-const write = (rel, text) => { fs.mkdirSync(path.dirname(path.join(root, rel)), { recursive: true }); fs.writeFileSync(path.join(root, rel), text); };
+const { git, put: write } = scratchRepo(root);
 write('tools/component-contract/capabilities.json', JSON.stringify([
   { id: 'gap', relation: 'same' }, { id: 'smoothing', relation: 'figma-only' }, { id: 'outline', relation: 'css-only' }]));
 write('tools/component-contract/css-properties.json', JSON.stringify({ source: 'fixture', properties: ['color', 'speak'] }));
@@ -44,8 +45,8 @@ write('tools/contract-editor/serve.mjs', "if (action === 'save-official') {}\nif
 write('tools/contract-editor/props.mjs', '');
 write('tools/contract-editor/test-props.mjs', '');
 write('tools/contract-editor/icons.mjs', '');
-execFileSync('git', ['init', '-q'], { cwd: root });
-execFileSync('git', ['add', '-A'], { cwd: root });
+git('init', '-q');
+git('add', '-A');
 // a scratch test file nobody committed: its tags are never read, so it cannot turn the check green
 write('tools/x/test-scratch.mjs', '// covers to-figma: gap\n');
 
