@@ -182,7 +182,7 @@
     },
     {
       "job": "the stylesheet gates a parity run cannot see",
-      "module": "tools/css-lint/lint.mjs, check.mjs",
+      "module": "tools/css-lint/lint.mjs, media.mjs, check.mjs",
       "names": [
         "unlayered",
         "reaching",

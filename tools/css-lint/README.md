@@ -4,8 +4,10 @@ The stylesheet rules of [code-standard](../../standards/code-standard.md) that a
 script can read in the source, without rendering a page. Each gate below finds
 the violations of one rule.
 
-`lint.mjs` holds the gates, as functions of what they read. `check.mjs` runs
-them over a project. The project states only facts, in `styles` in its
+`lint.mjs` holds the gates, as functions of what they read. `media.mjs` reads
+whether a media query holds for whoever asks for less motion; the static gates of
+[component-contract](../component-contract/README.md) ask it too. `check.mjs` runs
+the gates over a project. The project states only facts, in `styles` in its
 `snapshot.config.json`.
 The header of `check.mjs` lists the keys.
 
