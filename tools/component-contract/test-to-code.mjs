@@ -91,6 +91,20 @@ ok('a name reads as a button in any spelling, and a radio, a group or a bar of b
     ok('variants.checkedAxis by component name: each one stated is read (null, none, said), one left out is unsaid',
       /:checked/.test(condition(per.r, n, 'selected', true, byName)) && !/:checked/.test(condition(per.t, n, 'selected', true, byName)) && !/:checked/.test(condition(per.o, n, 'selected', true, byName))
       && !unsaidSettings(per.r).length && !unsaidSettings(per.t).length && unsaidSettings(per.o).map((u) => u.kind).join() === 'checked-axis', JSON.stringify(Object.values(per).map(unsaidSettings)));
+    // report b6ec24af: a state is what a setting says of it, in any language, the English word no better known
+    const german = (component, on = {}) => ({ component, props: { zustand: { type: 'enum', role: 'interaction', figma: 'Zustand', default: 'ruhe', values: ['ruhe', 'gedrueckt', 'disabled', 'laedt'], figmaValues: ['Ruhe', 'Gedrueckt', 'Disabled', 'Laedt'] },
+      deaktiviert: { type: 'boolean', default: false, figma: 'Deaktiviert' }, zeigtIcon: { type: 'boolean', default: true, figma: 'Zeigt Icon', shows: ['icon'] } }, anatomy: { root: { kind: 'container' }, icon: { kind: 'container', parent: 'root' } },
+      variants: [{ when: { deaktiviert: true }, set: { 'root.opacity': 0.4 } }, { when: { zeigtIcon: false }, set: { 'root.gap': 0 } }], ...on });
+    const de = { ...HOUSE, stateAxis: 'Zustand', elements: { Knopf: 'button', Kasten: null } }, asked = (c) => unsaidSettings(c).map((u) => `${u.kind} ${u.at}${u.value ? `=${u.value}` : ''}`).join();
+    const at = (t, component = 'Knopf') => { const c = german(component); P.recordSettings(c, t); return c; }, src = 'https://example.com/states';
+    ok('a state value no setting rules is said with its prop and value, a German word and an English one alike',
+      asked(at(de, 'Kasten')) === 'state-value props.zustand=gedrueckt,state-value props.zustand=disabled,state-value props.zustand=laedt' && /^Zustand=Gedrueckt: .*variants\.stateValues/.test(unsaidSettings(at(de))[0].why), asked(at(de, 'Kasten')));
+    ok('…and none is where a pseudo-class, a ruling of its own or a busy state says it',
+      asked(at({ ...de, pseudoClasses: { Gedrueckt: ':active' }, busyStates: ['Laedt'], stateValues: { Kasten: { 'Zustand=Disabled': { pseudo: null, source: src } } } }, 'Kasten')) === '', asked(at({ ...de, busyStates: ['Laedt'] }, 'Kasten')));
+    const ruled = { ...de, pseudoClasses: { Gedrueckt: ':active', Disabled: ':disabled' }, busyStates: 'Laedt' };
+    ok("a boolean that draws a control's variant is asked for its checked and disabled state by what it does, not by its name, and one that shows a layer is not",
+      asked(at(ruled)) === 'checked-axis props.deaktiviert,disabled-axis props.deaktiviert' && asked(at({ ...ruled, checkedAxis: { Knopf: null } })) === 'disabled-axis props.deaktiviert' && asked(at({ ...ruled, checkedAxis: { Knopf: null }, disabledAxis: null })) === ''
+      && asked(at({ ...ruled, disabledAxis: 'Deaktiviert', checkedAxis: { Knopf: null } })) === '' && /:disabled/.test(condition(at({ ...ruled, disabledAxis: 'Deaktiviert' }), n, 'deaktiviert', true, { ...ruled, disabledAxis: 'Deaktiviert' })), JSON.stringify([asked(at(ruled)), asked(at({ ...ruled, checkedAxis: { Knopf: null } })), asked(at({ ...ruled, checkedAxis: { Knopf: null }, disabledAxis: null })), asked(at({ ...ruled, disabledAxis: 'Deaktiviert', checkedAxis: { Knopf: null } }))]));
     // the text entry by component name (2026-12-15: one library's search field is an <input>, its select field a <select>
     // whose empty first option is the placeholder): each stated is read (null, none, said), one left out is unsaid
     const entryNamed = (component) => ({ ...house.entry, component });

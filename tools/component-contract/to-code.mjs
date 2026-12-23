@@ -1071,7 +1071,22 @@ export function unsaidSettings(c) {
   const el = elementSaid(c);
   if (el && !ELEMENTS.has(el)) out.push({ at: 'root', kind: 'element', why: `its element: audit-settings components.elements says "${el}", which is no element of HTML, so what the browser draws for it is not known and not taken back` });
   const fig = (k) => c.props[k].figma || k;
-  if (checkedAxisOf(c) === undefined) { const k = namedLike(c, /^(selected|checked)$/i, (p) => p.type === 'boolean'); if (k) out.push({ at: `props.${k}`, kind: 'checked-axis', why: `${fig(k)}: whether it is the checked state (:checked, the control's own) audit-settings variants.checkedAxis says (for the library, or by component name, null for none); drawn as an attribute until it does` }); }
+  // a value of the state axis is what a setting says of it, never what its word says, in any language: a pseudo-class, a
+  // state the product holds, a busy one, or the default
+  const ps = pseudoClasses(t), ruled = new Set([...PROJECTS.heldStates(c), ...[t.busyStates ?? []].flat().map(kebab)]);
+  for (const [k, p] of Object.entries(c.props || {})) if (p.role === 'interaction') (p.values || []).forEach((v, i) => {
+    if (v === p.default || Object.prototype.hasOwnProperty.call(ps, v) || ruled.has(v)) return;
+    const said = `${t.stateAxis || fig(k)}=${(p.figmaValues || [])[i] ?? v}`;
+    out.push({ at: `props.${k}`, kind: 'state-value', value: v, why: `${said}: what this state means audit-settings variants.stateValues says, for ${c.component} ("${said}", its pseudo-class, or null for one the product holds), or variants.pseudoClasses for the whole library; drawn as an attribute until one does` });
+  });
+  // a boolean that draws a variant of a control, and does more than show a layer, may be the control's own state
+  // (:checked, :disabled): asked by what it does, whatever its name; a text entry's filled one is its value's
+  const entry = entryOf(c), settled = new Set([disabledKey(c, t), checkedKey(c), entry && entry.flag]), own = !!(controlOf(c) || entry);
+  const states = !own ? [] : Object.keys(c.props || {}).filter((k) => c.props[k].type === 'boolean' && !settled.has(k) && !(c.props[k].shows || []).length && (c.variants || []).some((v) => k in (v.when || {})));
+  if (checkedAxisOf(c) === undefined) { const k = namedLike(c, /^(selected|checked)$/i, (p) => p.type === 'boolean'), ks = [...new Set([...(k ? [k] : []), ...states])]; if (ks.length) out.push({ at: `props.${ks[0]}`, kind: 'checked-axis', why: `${ks.map(fig).join(', ')}: whether ${ks.length > 1 ? 'one of them' : 'it'} is the checked state (:checked, the control's own) audit-settings variants.checkedAxis says (for the library, or by component name, null for none); drawn as an attribute until it does` }); }
+  // (the house's word for the disabled axis is a name like any other: only a library that states its own has said that a
+  // component without it has none)
+  if (states.length && !disabledKey(c, t) && t.disabledAxis === HOUSE.disabledAxis) out.push({ at: `props.${states[0]}`, kind: 'disabled-axis', why: `${states.map(fig).join(', ')}: whether ${states.length > 1 ? 'one of them' : 'it'} is the disabled state (:disabled, the control's own) audit-settings variants.disabledAxis says, by the library's own name for it (null for none); drawn as an attribute until it does` });
   const filled = (p) => (p.sets || []).length > 0;
   const te = textEntryOf(c);
   if (te === undefined || (te && !te.placeholder && !te.value)) { const ph = namedLike(c, /^placeholder$/i, filled), val = namedLike(c, /^value$/i, filled); if (ph && val) out.push({ at: `props.${ph}`, kind: 'text-entry', why: `${fig(ph)} and ${fig(val)}: whether they are a text entry's placeholder and value (an <input>) audit-settings variants.textEntry says (for the library, or by component name, null for none); drawn as texts until it does` }); }
