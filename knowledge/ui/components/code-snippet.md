@@ -19,7 +19,7 @@ A code snippet shows read-only code: inline in a sentence, as a single-line comm
 
 **Use when / don't use**
 - [strong] Inline code and a code block are two components. Atlassian ships `Code` and `CodeBlock`, Elastic `EuiCode` and `EuiCodeBlock`, Carbon a `type` of `inline` or `multi` ([Atlassian types](https://unpkg.com/@atlaskit/code@20.1.0/dist/types/internal/types.d.ts); [EuiCode](https://raw.githubusercontent.com/elastic/eui/main/packages/eui/src/components/code/code.tsx); [Carbon CodeSnippet.tsx](https://raw.githubusercontent.com/carbon-design-system/carbon/main/packages/react/src/components/CodeSnippet/CodeSnippet.tsx)).
-- [moderate] Read-only code only. PatternFly's block holds "read-only code" (the PatternFly kit, read 2026-12-22); Cloudscape keeps a separate code editor ([Cloudscape code view](https://cloudscape.design/components/code-view/)).
+- [moderate] Read-only code only. PatternFly's block holds read-only code (the PatternFly kit, read 2026-12-22); Cloudscape's code view is for displaying read-only code snippets and code editing goes to its separate code editor ([Cloudscape code view](https://cloudscape.design/components/code-view/)).
 - [weak] A value to copy in a settings panel is a copy control on the value, not a snippet ([property editors](../patterns/property-editors.md#read-only-inspect-list)).
 
 **Anatomy**
@@ -57,7 +57,7 @@ A code snippet shows read-only code: inline in a sentence, as a single-line comm
 ## Code blocks
 
 **Use when / don't use**
-- [moderate] Several lines of code, or one line too long for a sentence: Carbon's `multi`, PatternFly's "2 or more lines" (the PatternFly kit, read 2026-12-22; [Carbon code snippet](https://carbondesignsystem.com/components/code-snippet/usage/)).
+- [moderate] Several lines of code, or one line too long for a sentence: Carbon's `multi`, PatternFly's variant for two or more lines (the PatternFly kit, read 2026-12-22; [Carbon code snippet](https://carbondesignsystem.com/components/code-snippet/usage/)).
 
 **How**
 - [strong] Long lines scroll by default; that rule is html-semantics'. Carbon (`wrapText`), Atlassian (`shouldWrapLongLines`), Cloudscape (`wrapLines`) and Elastic (`whiteSpace`) ship wrapping as an option. Elastic alone wraps by default ([code_block.tsx](https://raw.githubusercontent.com/elastic/eui/main/packages/eui/src/components/code/code_block.tsx); [Cloudscape interfaces](https://raw.githubusercontent.com/cloudscape-design/code-view/main/src/code-view/interfaces.ts)).

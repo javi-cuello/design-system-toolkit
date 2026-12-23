@@ -34,7 +34,7 @@ A switch turns one setting on or off, and the change takes effect the moment it 
 - [weak] Don't use for an agreement or a choice that needs confirming.
 
 **How**
-- [moderate] **Label** names the setting that is on when the switch is on: "Email notifications", "Show line numbers". Not a command ("Turn on notifications"), which reads wrong once on, and not the state alone. NN/g's test: say the label with "on" and "off" after it; if either sounds wrong, rewrite it ([NN/g](https://www.nngroup.com/articles/toggle-switch-guidelines/)).
+- [moderate] **Label** names the setting that is on when the switch is on: email notifications, show line numbers. Not a command (turn on notifications), which reads wrong once on, and not the state alone. NN/g's test: say the label aloud and append "on/off"; if it does not make sense, rewrite it ([NN/g](https://www.nngroup.com/articles/toggle-switch-guidelines/)).
 - [moderate] **State text** "On" / "Off" beside the switch where the track alone is ambiguous ([Carbon](https://carbondesignsystem.com/components/toggle/usage/): three words or fewer; [Primer](https://primer.style/product/components/toggle-switch/guidelines/)).
 - [weak] **Feedback.** The new state shows at once. If saving takes time or fails, say so beside the switch ("Saving…", "Couldn't save. Retry") and return it to its old state on failure (`../design/interaction.md` *Saving*).
 - [weak] **Grouped settings** are a list of switches, each its own row with its own label; never a switch that governs others without saying so.
