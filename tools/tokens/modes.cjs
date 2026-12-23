@@ -98,26 +98,34 @@ const switched = (axis, modes) => { const own = switchEntries(axis, modes); retu
 /** The boolean variables of a snapshot's tokens that a mode axis holds, as a sheet sets them per mode: { name: { key,
  *  base, modes: { mode: boolean } } }, modes as slugs, `base` the collection's default mode (Figma's, which the build
  *  writes on :root). The token build writes no boolean (DTCG has none), so a sheet that shows or hides a part by one
- *  declares it itself, under the attribute the build writes that mode under (`attribute`). Left out: a collection of
- *  one mode (no axis), one name two collections hold at other values (no one axis), and an axis a page-wide switch
- *  moves (build-tokens.mjs switchesOf: the project's `modes` naming one of its collections with a colour scheme or
- *  breakpoints, else a theme or responsive set of mode names), whose base and media queries the build alone writes. */
-function booleanModes(tokens, projectModes = {}) {
-  const axes = axesOfTokens(tokens), out = {}, seen = new Map();
+ *  declares it itself, under the attribute the build writes that mode under (`attribute`). A collection of one mode is
+ *  no axis: its one value is the base, its key the one a layer's own mode of it is written under (`keyed`). */
+const booleanModes = (tokens, projectModes) => readBooleans(tokens, projectModes).written;
+/** Why each boolean variable `booleanModes` leaves out is left out, { name: why }: `mode-without-value`, a mode of its
+ *  collection holds no boolean for it; `two-collections`, two hold its name at other values, so no one axis moves it;
+ *  `page-switch`, a page-wide switch moves its axis (build-tokens.mjs switchesOf: the project's `modes` naming one of
+ *  its collections with a colour scheme or breakpoints, else a theme or responsive set of mode names), whose base and
+ *  media queries the build alone writes. */
+const booleansLeftOut = (tokens, projectModes) => readBooleans(tokens, projectModes).leftOut;
+function readBooleans(tokens, projectModes = {}) {
+  const axes = axesOfTokens(tokens), written = {}, leftOut = {}, seen = new Map();
   for (const [name, c] of Object.entries((tokens && tokens.collections) || {})) {
-    const modes = c.modes || [];
+    const modes = c.modes || [], at = (m, v) => ((c.values || {})[m] || {})[v];
     for (const v of new Set(modes.flatMap((m) => Object.keys((c.values || {})[m] || {})))) {
-      if (!modes.every((m) => typeof ((c.values || {})[m] || {})[v] === 'boolean')) continue;
-      const said = JSON.stringify(modes.map((m) => [m, c.values[m][v]]));
+      if (!modes.some((m) => typeof at(m, v) === 'boolean')) continue;
+      if (!modes.every((m) => typeof at(m, v) === 'boolean')) { leftOut[v] ||= 'mode-without-value'; continue; }
+      const said = JSON.stringify(modes.map((m) => [m, at(m, v)]));
       if (seen.has(v) && seen.get(v) !== said) { seen.set(v, null); continue; }
       seen.set(v, said);
-      const a = modes.length > 1 && axes.find((x) => (x.names || []).includes(name));
-      if (!a || switched(a, projectModes)) continue;
-      out[v] = { key: a.key, base: slug(c.defaultMode || modes[0]), modes: Object.fromEntries(modes.map((m) => [slug(m), c.values[m][v]])) };
+      const a = axes.find((x) => (x.names || []).includes(name));
+      if (a && switched(a, projectModes)) { leftOut[v] = 'page-switch'; continue; }
+      written[v] = { key: a ? a.key : slug(name), base: slug(c.defaultMode || modes[0]), modes: Object.fromEntries(modes.map((m) => [slug(m), at(m, v)])) };
     }
   }
-  for (const [v, said] of seen) if (said === null) delete out[v];
-  return out;
+  for (const [v, said] of seen) if (said === null) leftOut[v] = 'two-collections';
+  // (one another collection holds whole is written by that one, unless the two disagree)
+  for (const v of Object.keys(leftOut)) if (leftOut[v] === 'mode-without-value' && written[v]) delete leftOut[v]; else delete written[v];
+  return { written, leftOut };
 }
 
-module.exports = { slug, THEME, RESPONSIVE, kindOf, axesOf, axesOfTokens, modeOf, keyed, collectionsOf, attribute, attributesOf, sameModes, switchEntries, switched, booleanModes };
+module.exports = { slug, THEME, RESPONSIVE, kindOf, axesOf, axesOfTokens, modeOf, keyed, collectionsOf, attribute, attributesOf, sameModes, switchEntries, switched, booleanModes, booleansLeftOut };

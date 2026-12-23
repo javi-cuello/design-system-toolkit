@@ -646,15 +646,25 @@ test('a boolean variable that moves by mode is said per mode, by the axis attrib
   } };
   const b = MODES.booleanModes(t);
   assert.deepEqual(b['Breakpoint/XL+L+M'], { key: 'responsive', base: 'xl-1768', modes: { 'xl-1768': true, 's-768': false } });
-  // (a theme axis switches page-wide by the colour scheme; a collection of one mode is no axis; one the same in every
-  // mode of an axis the sheet sets is kept, the part's binding said all the same)
-  assert.ok(!('Grid/Gutter' in b) && !('Show/Always' in b) && !('Show/Glow' in b));
+  // (a theme axis switches page-wide by the colour scheme; one the same in every mode of an axis the sheet sets is kept,
+  // the part's binding said all the same)
+  assert.ok(!('Grid/Gutter' in b) && !('Show/Glow' in b));
+  // (report 926f1da4: a collection of one mode gives one value, which a sheet can write: under the key a layer's own
+  // mode of it is written by)
+  assert.deepEqual(b['Show/Always'], { key: 'flat', base: 'value', modes: { value: true } });
+  assert.deepEqual(MODES.keyed(MODES.axesOfTokens(t), { Flat: 'Value' }), { flat: 'value' });
   assert.deepEqual(b.Same, { key: 'responsive', base: 'xl-1768', modes: { 'xl-1768': true, 's-768': true } });
   // the project's own switch for that axis (a breakpoint per mode) leaves it out too
   assert.ok(!('Breakpoint/XL+L+M' in MODES.booleanModes(t, { '🌮 Responsive': { breakpoints: { 'S - 768': null, 'XL - 1768+': 'md' } } })));
   // one name two collections hold at other values names no one axis: left out
   t.collections.Other = { modes: ['A', 'B'], defaultMode: 'A', values: { A: { 'Breakpoint/XL+L+M': false }, B: { 'Breakpoint/XL+L+M': true } } };
   assert.ok(!('Breakpoint/XL+L+M' in MODES.booleanModes(t)));
+  // every boolean left out says why, and no other variable is named
+  t.collections.Part = { modes: ['A', 'B'], values: { A: { 'Show/Half': true }, B: {} } };
+  assert.deepEqual(MODES.booleansLeftOut(t), { 'Breakpoint/XL+L+M': 'two-collections', 'Show/Glow': 'page-switch', 'Show/Half': 'mode-without-value' });
+  t.collections.Whole = { modes: ['Value'], values: { Value: { 'Show/Half': true } } };
+  assert.ok('Show/Half' in MODES.booleanModes(t) && !('Show/Half' in MODES.booleansLeftOut(t)));
+  assert.deepEqual(MODES.booleansLeftOut({ collections: { Flat: t.collections.Flat } }), {});
 });
 
 test('an alias whose name two other collections hold at the same value is marked, the first taken; one collection holds it: not', () => {
