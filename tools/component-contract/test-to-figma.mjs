@@ -5152,7 +5152,7 @@ ok('inWordsOf: neither a drawn prop of another case nor one of another type is t
       const by = extra.code ? 'code' : 'a walk', off = (n) => Object.keys(held).filter((k) => !isDeepStrictEqual(n[k], held[k]));
       const [inst, box] = [await go(look, {}), await go({}, { box: { kind: 'container', ...look } })];
       ok(`every look a placed instance states, read from ${by}, is drawn over its component's`, !off(inst.at('Btn')).length, JSON.stringify([off(inst.at('Btn')), inst.missing]));
-      ok(`…and a layer inside one's`, !off(box.at('box')).length, JSON.stringify([off(box.at('box')), box.missing]));
+      ok(`…and a layer inside one's, but its mask, which Figma keeps the component's (figma-fact:mask-not-overridable-inside-instance), said`, off(box.at('box')).join() === 'isMask' && box.missing.some((m) => m.startsWith("box's mask (") && m.includes('cannot be overridden in an instance')), JSON.stringify([off(box.at('box')), box.missing]));
       const none = await go({}, { words: { kind: 'text', radius: 4, border: { color: '#000000', width: 2 } }, mark: { kind: 'graphic', radius: 3, overflow: 'hidden' }, slab: { kind: 'graphic', overflow: 'hidden' } }), edged = await go({}, { words: { kind: 'text', border: { color: '#000000', width: [0, 0, 2, 0] } } });
       ok(`…and a text's stroke on some sides alone, which it has one weight for, is said`, edged.missing.includes("words's stroke weight (0, 0, 2, 0: a text has one for every side, not written)"), JSON.stringify([edged.missing, edged.at('words')]));
       ok(`…a text's stroke at its weight and a vector's one radius drawn, and a look its kind of layer holds none of said, by layer and look`, none.at('words').strokeWeight === 2 && none.at('mark').cornerRadius === 3

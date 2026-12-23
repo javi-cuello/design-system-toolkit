@@ -488,6 +488,8 @@ export function fakeFigma({ known = {}, names = {}, families = [], types = {}, l
       if (k === 'layoutWrap' && !/^(HORIZONTAL|VERTICAL)$/.test(vals.layoutMode || '')) throw new Error(`in set_${k}: ${k} can only be set on layers with layoutMode HORIZONTAL or VERTICAL (${type} ${vals.name})`);
       if (k === 'gridRowCount' && vals.gridAutoTracks === 'ROWS') throw new Error(`in set_${k}: the rows are counted by the grid itself (${type} ${vals.name})`);
       if (k === 'counterAxisAlignContent' && v !== vals[k] && vals.layoutWrap !== 'WRAP') throw new Error(`in set_${k}: ${k} cannot change on an auto layout that does not wrap (${type} ${vals.name})`);
+      // (a mask on a layer inside an instance, figma-fact:mask-not-overridable-inside-instance; what a slot holds was not asked, so it is let through)
+      if (k === 'isMask') for (let up = vals.parent; up && up.type !== 'SLOT'; up = up.parent) if (up.type === 'INSTANCE') throw new Error(`in set_${k}: This property cannot be overridden in an instance: is-mask`);
       // (a link to a property on a layer inside a slot, figma-fact:slot-sublayer-refuses-links)
       if (k === 'componentPropertyReferences') for (let up = vals.parent; up && up.type !== 'COMPONENT'; up = up.parent) if (up.type === 'SLOT') throw new Error(`in set_${k}: Cannot set component property references on slot sublayer`);
       // (a minimum or maximum only on an auto layout or its child, figma-fact:min-needs-auto-layout; an instance left out:
