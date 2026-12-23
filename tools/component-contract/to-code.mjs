@@ -47,6 +47,8 @@ import { cssName, tokenProperty } from '../tokens/names.mjs';
 import { attrWords, propAttr, IDENT } from '../shared/prop-attr.mjs';
 import { cssWide } from '../shared/web-names.mjs';
 import CSS_VALUES from './css-values.json' with { type: 'json' };
+import RENDERING from './html-rendering.json' with { type: 'json' };
+import { htmlContent } from './html-content.mjs';
 import { textStyleFields } from '../tokens/build-tokens.mjs';
 
 const require = createRequire(import.meta.url);
@@ -109,6 +111,24 @@ export const BASE = `@layer tokens, base, components;
   input:not([type=checkbox], [type=radio]), textarea { appearance: none; margin: 0; padding: 0; border: 0; background: none; font: inherit; color: inherit; }
 }
 `;
+
+// the elements the base above takes the browser's own face from
+const IN_BASE = new Set([...BASE.matchAll(/^ {2}([a-z].*) \{/gm)].flatMap(([, sel]) => [...sel.matchAll(/(?:^|, )([a-z]+)/g)].map((m) => m[1])));
+const ELEMENTS = new Set(Object.keys(htmlContent().elements).filter((el) => /^[a-z][a-z0-9]*$/.test(el)));
+/* What the browser gives the element a component is drawn in and its contract does not say (HTML Standard, Rendering,
+   https://html.spec.whatwg.org/multipage/rendering.html, read into html-rendering.json): a link's colour and underline, a
+   list's margin and padding, a fieldset's border. Each is taken back in the component's own sheet, in the base layer, on
+   its element alone, so a link or a heading in the project's prose keeps its look; `unset` is the property's initial value,
+   or its parent's where it inherits, which is what BASE's rule on a value there asks. Left as the browser has them: the
+   display (the sheet writes it), box-sizing (BASE does), the direction and the list counter (what the text means, not how
+   it looks), a link's pointer, as BASE gives a button; and where the browser places the element itself, a dialog, its place
+   and size. */
+const OF_THE_ELEMENT = /^(display|display-outside|box-sizing|unicode-bidi|counter-reset|cursor)$/;
+export function browserLook(el) {
+  if (!el || IN_BASE.has(el) || boundRoleOf(el)) return [];
+  const own = (Object.prototype.hasOwnProperty.call(RENDERING.elements, el) && RENDERING.elements[el]) || [], places = own.includes('position');
+  return own.filter((p) => !OF_THE_ELEMENT.test(p) && !(places && (PLACED.test(p) || p === 'width' || p === 'height')));
+}
 
 export const PREFIX = /^[a-z][a-z0-9]*(-[a-z0-9]+)*-$/;
 // words from the design said in a comment: one line, and never the comment's end, so nothing after it is code
@@ -1048,6 +1068,8 @@ export function buttonByName(c) {
 export function unsaidSettings(c) {
   const t = settingsOfContract(c), out = [];
   if (!(t.elements && Object.prototype.hasOwnProperty.call(t.elements, c.component)) && buttonByName(c)) out.push({ at: 'root', kind: 'element', why: 'its element: its name reads as a button, which says no element; drawn as a box until audit-settings components.elements says which' });
+  const el = elementSaid(c);
+  if (el && !ELEMENTS.has(el)) out.push({ at: 'root', kind: 'element', why: `its element: audit-settings components.elements says "${el}", which is no element of HTML, so what the browser draws for it is not known and not taken back` });
   const fig = (k) => c.props[k].figma || k;
   if (checkedAxisOf(c) === undefined) { const k = namedLike(c, /^(selected|checked)$/i, (p) => p.type === 'boolean'); if (k) out.push({ at: `props.${k}`, kind: 'checked-axis', why: `${fig(k)}: whether it is the checked state (:checked, the control's own) audit-settings variants.checkedAxis says (for the library, or by component name, null for none); drawn as an attribute until it does` }); }
   const filled = (p) => (p.sets || []).length > 0;
@@ -3695,6 +3717,8 @@ function sheetOf(c, folder, { naming, layer = 'components', settings = HOUSE, ma
   if (settings && (settings.ownIcons || []).length) lines.push(`/* Drawn whole as the project's own icon, so no rule for the layers under it: ${said(settings.ownIcons.map((id) => `${id} ${n.part(partSeg(c, id))}`).join(', '))}. */`);
   if (unread.size) lines.push(`/* Not written, as CSS cannot say it: ${said([...unread].map(([f, ids]) => `${f} on ${[...new Set([...ids].map((id) => id.replace(EDGE, '')))].join(', ')}`).join('; '))}. */`);
   if (gaps.length) lines.push(`/* Not recorded by the contract, so not written (${gaps.length}): ${said(gaps.map((g) => `${g.at} (${g.why})`).join('; '))}. */`);
+  const face = browserLook(controlOf(c));
+  if (face.length) lines.push('', '@layer base {', `  ${n.root}${through(n, c)} { ${face.map((p) => `${p}: unset;`).join(' ')} }`, '}');
   lines.push('', `@layer ${layer} {`);
   const signAt = lines.length;
   // each boolean variable a part shows or hides by, declared per mode (booleanDecls)

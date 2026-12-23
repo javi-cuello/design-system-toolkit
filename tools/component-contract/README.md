@@ -181,6 +181,7 @@ same-output.mjs   each converter again on another day, folder,
 reads-twice.mjs   code read back twice (--record reads)
 ships.mjs         the code as a project would ship it, by part
 html-content.mjs  what each HTML element may hold
+html-rendering.mjs  what the browser gives each HTML element, taken back by the sheet
 ```
 
 ## How it fits

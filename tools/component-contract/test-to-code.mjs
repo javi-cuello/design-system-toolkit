@@ -2055,6 +2055,24 @@ const require = createRequire(import.meta.url);
     && centresAcross(k(dot('min'), [{ when: {}, set: { 'dot.constraints': { horizontal: 'center', vertical: 'min' } } }])) && !centresAcross(k(dot('min'), [{ when: {}, set: { 'dot.constraints.vertical': 'center' } }])));
   const rule = ruleAt(BASE, 'textarea'), inputs = ruleAt(BASE, 'input:not([type=checkbox], [type=radio])');
   ok('the base sheet takes a text field\'s own border, padding and background away, leaves a checkbox or radio its mark, and keeps the focus outline', [rule, inputs].every((r) => r.border === '0' && r.padding === '0' && r.background === 'none' && !('outline' in r))); }
+// report 8c44c0b9: what the browser gives an element the settings state is taken back on that element alone, the list
+// read from the HTML Standard's rendering section
+{ const P = createRequire(import.meta.url)('../snapshot/projects.cjs'), { default: RENDERING } = await import('./html-rendering.json', { with: { type: 'json' } }), { renderingFrom } = await import('./html-rendering.mjs');
+  const face = (el, kind = 'class') => {
+    const c = { contract: 1, component: 'Face', props: {}, anatomy: { root: { kind: 'container', width: 40, height: 40 } }, variants: [] }, settings = { ...HOUSE, elements: { Face: el } };
+    P.recordSettings(c, settings);
+    const css = toCss(c, 'face', { naming: { kind, prefix: 'ds-', part: '__' }, settings });
+    return { css, c, look: Object.fromEntries([...css.matchAll(/@layer base \{\n {2}(\S+(?: > \S+)?) \{ (.*) \}\n\}/g)].map(([, sel, d]) => [sel, d])) };
+  };
+  ok('an element the settings state gives up the look the browser has for it, on that element alone', JSON.stringify(face('a').look) === '{".ds-face":"color: unset; text-decoration: unset;"}'
+    && JSON.stringify(face('a', 'element').look) === '{"ds-face > a":"color: unset; text-decoration: unset;"}' && /margin-block: unset; padding-inline-start: unset/.test(face('ul').look['.ds-face'])
+    && /font-weight: unset; margin-block: unset; font-size: unset/.test(face('h2').look['.ds-face']) && /border: unset/.test(face('fieldset').look['.ds-face']) && /margin-block: unset/.test(face('p').look['.ds-face']), JSON.stringify([face('a').look, face('ul').look]));
+  ok('…before the components\' layer, a dialog kept where the browser places it, and a box, a button and an option in its role as they were', /@layer base \{[\s\S]*@layer components \{/.test(face('a').css)
+    && /border: unset; padding: unset/.test(face('dialog').look['.ds-face']) && !/position|margin|inset|width/.test(face('dialog').look['.ds-face']) && [null, 'div', 'button', 'option'].every((el) => !Object.keys(face(el).look).length), JSON.stringify(face('dialog').look));
+  ok('an element HTML does not have is said, and one it has is not', unsaidSettings(face('buton').c).some((u) => u.kind === 'element' && /no element of HTML/.test(u.why)) && !unsaidSettings(face('fieldset').c).length);
+  const page = (css) => `<span class=pubdate>Last Updated <span>1 May 2026</span></span><pre><code class="css">@namespace "x"; ${css}</code></pre><pre>p { color: red }</pre>`;
+  const read = renderingFrom(page('a, h1 { top: 0 } :any-link:active { left: 0 } :link { color: LinkText } :heading(2, 9) { margin: 0; right: 0 !important } @media (x) { p { top: 0 } } fieldset[a] { top: 0 } fieldset, form > p { border: 0 }')).elements;
+  ok('the rendering list reads what a rule gives an element by its name alone, in no condition, state or attribute', JSON.stringify(read) === '{"a":["top","color"],"area":["color"],"fieldset":["border"],"h1":["top"],"h2":["margin"]}' && RENDERING.elements.a.includes('text-decoration'), JSON.stringify(read)); }
 { const { placeFromCss } = await import('./rules.mjs');
   const p = placeFromCss({ position: 'absolute', 'inset-block-start': 'unset', 'inset-block-end': '0px', 'inset-inline-start': '0px' });
   ok('an inset a variant sets to unset is no pin: the part is pinned by the other edge', p && p.constraints && p.constraints.vertical === 'max'); }
