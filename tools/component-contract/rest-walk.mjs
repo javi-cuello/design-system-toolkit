@@ -57,11 +57,32 @@ export function variablesOf(tokens) {
   return { byKey, cols };
 }
 
+/* The nodes a REST tree names by id: `swaps`, an instance's component or a swap's value, which the reading cannot stand
+   without, and `pointed`, what only a reaction leads to or a pattern repeats. */
+function namedIn(doc) {
+  const swaps = new Set(), needed = new Set(), pointed = new Set();
+  (function scan(r) {
+    if (r.componentId) needed.add(r.componentId);
+    for (const v of Object.values(r.componentProperties || {})) if (v.type === 'INSTANCE_SWAP' && typeof v.value === 'string') { swaps.add(v.value); needed.add(v.value); }
+    for (const x of r.interactions || []) for (const id of destinations(x.actions)) pointed.add(id);
+    for (const p of [...(r.fills || []), ...(r.strokes || [])]) if (p.type === 'PATTERN' && p.sourceNodeId) pointed.add(p.sourceNodeId);
+    (r.children || []).forEach(scan);
+  })(doc);
+  for (const id of needed) pointed.delete(id);
+  return { swaps, pointed };
+}
+/* Each `destinationId` in a reaction's actions, those a condition holds too. */
+const destinations = (x) => (x && typeof x === 'object' ? Object.entries(x).flatMap(([k, v]) => (k === 'destinationId' && typeof v === 'string' ? [v] : destinations(v))) : []);
+
 /* The plugin API over `doc` (a REST node: the set, with its maps) on a page named `pageName`.
-   → { figma, unmeasured } */
+   → { figma, unmeasured, unread } */
 export function restFigma({ doc, components = {}, componentSets = {}, styles = {}, pageName, tokens, textDefaults = false, documentColorProfile = null }) {
   const unmeasured = [];
   const say = (why) => { if (!unmeasured.includes(why)) unmeasured.push(why); };
+  // (one fact REST leaves open where the plugin has no answer either: said beside a reading that stands, never a refusal)
+  const unread = [];
+  const leave = (why) => { if (!unread.includes(why)) unread.push(why); };
+  const { pointed } = namedIn(doc);
   const { byKey, cols } = variablesOf(tokens);
   const byId = new Map();
   const variableOf = (id) => { const v = byKey.get(String(id).replace(/^VariableID:/, '').split('/')[0]); if (!v) say(`a variable the stored tokens do not hold (${id})`); else if (Object.values(v.valuesByMode).some((x) => x && x.unreadable)) say(`a variable whose stored colour is in a notation not read (${v.name})`); return v ? { ...v, id } : null; };
@@ -176,11 +197,14 @@ export function restFigma({ doc, components = {}, componentSets = {}, styles = {
     if (has('targetAspectRatio') && (r.targetAspectRatio || !r.preserveRatio)) n.targetAspectRatio = r.targetAspectRatio || null;
     if (has('layoutGrids')) n.layoutGrids = (r.layoutGrids || []).map((g) => gridOf(g, r.name));
     if (has('overflowDirection')) { const d = r.overflowDirection || 'NONE'; if (d === 'NONE' || SCROLL[d]) n.overflowDirection = SCROLL[d] || d; }
-    // (REST says it of each layer, `scrollBehavior`; the plugin counts them on the parent)
+    // (REST says it of each layer, `scrollBehavior`, which the walk takes as it stands; the plugin counts them on the
+    // parent, from the end: where they are not the last ones no count says which, so it is left at none and said)
+    if (r.scrollBehavior === 'FIXED' || r.scrollBehavior === 'SCROLLS') n.scrollBehavior = r.scrollBehavior;
+    else if (r.scrollBehavior) leave(`how a layer scrolls, which REST gives as ${r.scrollBehavior} (${r.name})`);
     if (has('numberOfFixedChildren')) {
-      const fixed = (r.children || []).map((c) => c.scrollBehavior === 'FIXED'), count = fixed.filter(Boolean).length;
-      n.numberOfFixedChildren = count; n.fixedChildrenStated = true;
-      if (count && !fixed.slice(-count).every(Boolean)) say(`the layers that stay put are not the last ones (${r.name}), which the plugin's count cannot say`);
+      const fixed = (r.children || []).map((c) => c.scrollBehavior === 'FIXED'), count = fixed.filter(Boolean).length, last = !count || fixed.slice(-count).every(Boolean);
+      n.numberOfFixedChildren = last ? count : 0; n.fixedChildrenStated = true;
+      if (!last) leave(`the count of layers that stay put (${r.name}): they are not the last ones, each is marked itself`);
     }
     // (left out where a layer has none, but an answer stripped of them still names where the layer leads, `transitionNodeID`:
     // then unset. A transition's duration is in milliseconds here and in no stated unit in the plugin's typings: said)
@@ -319,7 +343,7 @@ export function restFigma({ doc, components = {}, componentSets = {}, styles = {
   const figma = {
     root, fileKey: null, skipInvisibleInstanceChildren: false,
     loadAllPagesAsync: async () => {},
-    getNodeByIdAsync: async (id) => { const x = byId.get(id) || compView(id); if (!x) say(`a node REST does not list (${id})`); return x || null; },
+    getNodeByIdAsync: async (id) => { const x = byId.get(id) || compView(id); if (!x) { if (pointed.has(id)) leave(`the layer a reaction leads to or a pattern repeats, outside what REST gave (${id})`); else say(`a node REST does not list (${id})`); } return x || null; },
     getStyleByIdAsync: async (id) => styleOf(id),
     variables: {
       getLocalVariablesAsync: async () => [], getLocalVariableCollectionsAsync: async () => [],
@@ -331,7 +355,7 @@ export function restFigma({ doc, components = {}, componentSets = {}, styles = {
     importComponentSetByKeyAsync: async (key) => { say(`a component placed from another file by key (${key})`); throw new Error('not in this file'); },
     createInstance() { throw new Error('REST cannot lay an instance out again'); },
   };
-  return { figma, unmeasured };
+  return { figma, unmeasured, unread };
 }
 
 /* The plugin's walk of the set `doc` (REST's node, with its maps), the shape `__headless` returns for it: the component
@@ -344,10 +368,11 @@ async function walked({ doc, components, componentSets, styles, pageName, tokens
   if (Object.values(defs).some((d) => d.type === 'BOOLEAN')) return { unmeasured: [`a boolean property (${Object.keys(defs).filter((k) => defs[k].type === 'BOOLEAN').join(', ')}): its flipped trees are an instance Figma lays out again, which REST cannot do`] };
   // the components an instance swap names that REST left out (another file's, an icon not placed): asked once, by id, of
   // the file that holds them (`lookup(ids)` → { components, componentSets })
-  const swaps = new Set();
-  (function scan(r) { for (const v of Object.values(r.componentProperties || {})) if (v.type === 'INSTANCE_SWAP' && typeof v.value === 'string' && !components[v.value]) swaps.add(v.value); (r.children || []).forEach(scan); })(doc);
-  if (swaps.size && lookup) { const got = await lookup([...swaps]).catch(() => null); if (got) { components = { ...components, ...got.components }; componentSets = { ...componentSets, ...got.componentSets }; } }
-  const { figma, unmeasured } = restFigma({ doc, components, componentSets, styles, pageName, tokens, textDefaults, documentColorProfile });
+  // (with them what a reaction or a pattern names outside the set, a component there named by its key)
+  const held = new Set(); (function scan(r) { held.add(r.id); (r.children || []).forEach(scan); })(doc);
+  const named = namedIn(doc), ask = [...named.swaps, ...[...named.pointed].filter((id) => !held.has(id))].filter((id) => !components[id]);
+  if (ask.length && lookup) { const got = await lookup(ask).catch(() => null); if (got) { components = { ...components, ...got.components }; componentSets = { ...componentSets, ...got.componentSets }; } }
+  const { figma, unmeasured, unread } = restFigma({ doc, components, componentSets, styles, pageName, tokens, textDefaults, documentColorProfile });
   const code = fs.readFileSync(PLUGIN, 'utf8');
   const run = new (Object.getPrototypeOf(async () => {}).constructor)('figma', 'SCOPE', 'SHARED', 'WHOLE_AT', `${code}\nreturn __headless();`);
   let out;
@@ -358,8 +383,8 @@ async function walked({ doc, components, componentSets, styles, pageName, tokens
   if (out.unanswered) return { unmeasured: [`${out.unanswered} lookup(s) unanswered`] };
   // (the file's colour profile, which REST does not state: said beside the reading and never a refusal, since a value is
   // read whole and only the space it is written in is open; none where the caller holds it)
-  const unread = documentColorProfile ? null : ['the file\'s colour profile: REST does not state it, so a colour is written as sRGB'];
-  return { comp, ...(partial && unmeasured.length && { unmeasured }), ...(unread && { unread }) };
+  if (!documentColorProfile) unread.unshift('the file\'s colour profile: REST does not state it, so a colour is written as sRGB');
+  return { comp, ...(partial && unmeasured.length && { unmeasured }), ...(unread.length && { unread }) };
 }
 
 /* The same, with what REST could not give also in the one shape (toolkit-standard §D 15): `unstated: { gaps: [{ at, kind,

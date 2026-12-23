@@ -60,10 +60,10 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
       row.ms = Date.now() - t0;
       if (out.unmeasured) { rows.push({ ...row, verdict: 'unmeasured', why: out.unmeasured }); continue; }
       const diff = differences(out.comp, stored);
-      rows.push({ ...row, verdict: diff.length ? 'differs' : 'equal', ...(diff.length && { diff }) });
+      rows.push({ ...row, verdict: diff.length ? 'differs' : 'equal', ...(diff.length && { diff }), ...(out.unread && { unread: out.unread }) });
     }
   }
-  for (const r of rows) console.log(`${r.label}/${r.folder}\t${r.verdict}\t${r.ms} ms${r.why ? `\t${r.why.join('; ')}` : ''}${r.diff ? `\t${r.diff.length} field(s): ${r.diff.slice(0, 4).join(' | ')}` : ''}`);
+  for (const r of rows) console.log(`${r.label}/${r.folder}\t${r.verdict}\t${r.ms} ms${r.why ? `\t${r.why.join('; ')}` : ''}${r.diff ? `\t${r.diff.length} field(s): ${r.diff.slice(0, 4).join(' | ')}` : ''}${r.unread ? `\tunread: ${r.unread.join('; ')}` : ''}`);
   const n = (v) => rows.filter((r) => r.verdict === v).length;
   console.log(`${rows.length} component(s): ${n('equal')} equal, ${n('differs')} differ, ${n('unmeasured')} unmeasured, ${rows.length - n('equal') - n('differs') - n('unmeasured')} not found`);
   void HERE;

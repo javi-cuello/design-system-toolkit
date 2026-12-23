@@ -128,7 +128,16 @@ await why(set([box('9:2', 'Size=sm')]), /does not give \(TEXT\.textWrapStyle/, '
   const pinned = box('9:2', 'Size=sm'); pinned.children[0].scrollBehavior = 'FIXED';
   ok('the layers that stay put are counted on their parent', (await one(set([pinned]))).variants[0].numberOfFixedChildren === 1);
   const first = box('9:2', 'Size=sm', { children: [box('9:7', 'Bar', { scrollBehavior: 'FIXED' }), box('9:8', 'Body')] });
-  await why(set([first]), /not the last ones/, 'layers that stay put before one that scrolls are said, never counted as the last');
+{ const r = await read(set([first])), v = r.comp && r.comp.variants[0];
+    ok('layers that stay put before one that scrolls are each marked as REST marks them, their count said and never given as the last, the rest read', !!v && !r.unmeasured && eq(v.children.map((c) => [c.name, c.scrollBehavior]), [['Bar', 'FIXED'], ['Body', undefined]]) && !('numberOfFixedChildren' in v) && r.unread.some((x) => /not the last ones/.test(x)), r); }
+  { const r = await read(set([box('9:2', 'Size=sm', { children: [box('9:7', 'Bar', { scrollBehavior: 'ELSEHOW' })] })]));
+    ok('a way of scrolling not known is said by its word, the rest read', !!r.comp && r.unread.some((x) => /ELSEHOW \(Bar\)/.test(x)), r); }
+  { const to = (destinationId) => [{ trigger: { type: 'ON_CLICK' }, actions: [{ type: 'NODE', destinationId, navigation: 'NAVIGATE' }] }];
+    const leads = (id) => set([box('9:2', 'Size=sm', { interactions: to(id) })]), asked = [];
+    const far = await read(leads('77:1'), { lookup: async (ids) => { asked.push(...ids); return { components: {}, componentSets: {} }; } });
+    ok('a reaction that leads outside the set is asked for once, then said unread, the rest read', !!far.comp && !far.unmeasured && eq(asked, ['77:1']) && far.unread.some((x) => /77:1/.test(x)) && !('destination' in far.comp.variants[0].reactions[0].actions[0]) && !JSON.stringify(far.comp).includes('77:1'), far);
+    const named = await read(leads('77:2'), { lookup: async () => ({ components: { '77:2': { key: 'other', name: 'Other' } }, componentSets: {} }) });
+    ok('…and one that leads to a component there is named by its key', !!named.comp && eq(named.comp.variants[0].reactions[0].actions[0].destination, { component: 'other' }) && named.unread.length === 1, named); }
   ok('a prototype\'s reactions', eq((await layer({ interactions: [{ trigger: { type: 'ON_CLICK' }, actions: [{ type: 'BACK' }] }] })).reactions, [{ trigger: { type: 'ON_CLICK' }, actions: [{ type: 'BACK' }] }]));
   await why(set([box('9:2', 'Size=sm', { interactions: [{ trigger: { type: 'ON_CLICK' }, actions: [{ type: 'NODE', destinationId: '1:1', navigation: 'NAVIGATE', transition: { type: 'DISSOLVE', duration: 300, easing: { type: 'LINEAR' } } }] }] })]), /transition's duration/, '…a transition\'s duration, whose unit the plugin does not state, is said');
   await why(set([box('9:2', 'Size=sm', { transitionNodeID: '1:1' })]), /COMPONENT\.reactions/, '…a layer that leads somewhere with no interactions given is said unread');

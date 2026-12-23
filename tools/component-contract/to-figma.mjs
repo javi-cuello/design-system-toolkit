@@ -6138,6 +6138,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
       const token = cloud && drew && !target ? req('../snapshot/version.cjs').tokenFor(where.repo, {}) : null;
       const got = await readDrawn({ cloud, drew, target, figma: viaFigma, rest: () => readOverRest({ fileKey: into, token, pageName, name: p.name, drew, tokens: tokenFile, shared, libraryKey: (tokenFile._meta || {}).fileKey, wholeAt, textDefaults: !/"(textWrapStyle|hangingPunctuation|hangingList|textDecoration\w*)"/.test(JSON.stringify(p)) }) });
       if (got.via) console.log(got.via === 'rest' ? `${p.name} read over REST` : `${p.name} read through use_figma (${got.why})`);
+      for (const why of got.unread || []) console.log(`${p.name} unread: ${why}`);
       const { id: setId, live } = got.read || {};
       const comp = live && (live.components || []).find((x) => x.id === setId);
       readMs += Date.now() - tr; tr = Date.now();
