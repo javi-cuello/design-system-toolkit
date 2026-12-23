@@ -4232,7 +4232,7 @@ for (const [id, mode, css] of [
   // covers to-code: css-font-variation
   ok('a text\'s axes are font-variation-settings, its other fields each their own property', is(vary, { 'font-variation-settings': '"opsz" 14, "GRAD" -25', 'font-size': '1rem', 'line-height': '1.5rem', 'font-weight': 'var(--weight-m)' }) && clean(vary), JSON.stringify(vary));
   // covers to-code: css-fluid-type
-  ok('a CSS function as a size of type is font-size as stated, a token by its variable; a field not written is said', fluid.v['font-size'] === 'clamp(1rem, 2vw, 2rem)' && clean(fluid) && type({ fontSize: 'Size/m' }).v['font-size'] === 'var(--size-m)' && /^typography\.fontFamily/.test(type({ fontFamily: 'Inter' }).unread.join()), JSON.stringify(fluid));
+  ok('a CSS function as a size of type is font-size as stated, a token by its variable; a family alone is itself', fluid.v['font-size'] === 'clamp(1rem, 2vw, 2rem)' && clean(fluid) && type({ fontSize: 'Size/m' }).v['font-size'] === 'var(--size-m)' && type({ fontFamily: 'Inter' }).v['font-family'] === '"Inter"' && clean(type({ fontFamily: 'Inter' })), JSON.stringify(fluid));
   const move = read({ transition: 'opacity 200ms ease-in', animation: 'spin 1s linear infinite' });
   // covers to-code: css-transition
   ok('a transition and an animation are written as stated, the animation\'s keyframes said', is(move, { transition: 'opacity 200ms ease-in', animation: 'spin 1s linear infinite' }) && move.gaps.join() === 'animation' && clean(read({ transition: 'none' })), JSON.stringify(move)); }
@@ -4252,10 +4252,10 @@ for (const [id, mode, css] of [
   const aligned = (o) => read({ kind: 'container', layout: { direction: 'row', ...o } }, { holds: true });
   ok('an alignment word no CSS names is said, never dropped', /layout\.align \(sideways:/.test(aligned({ align: 'sideways' }).unread) && /layout\.crossAlign \(sideways:/.test(aligned({ crossAlign: 'sideways' }).unread));
   ok('a word the axis does not take is said, never written as a declaration CSS refuses', aligned({ align: 'baseline', crossAlign: 'space-between' }).v['justify-content'] === undefined && aligned({ crossAlign: 'space-between' }).v['align-items'] === undefined && /layout\.align \(baseline:.*layout\.crossAlign \(space-between:/.test(aligned({ align: 'baseline', crossAlign: 'space-between' }).unread) && aligned({ crossAlign: 'baseline' }).v['align-items'] === 'baseline');
-  const face = (typography, o) => read({ kind: 'text', typography, ...o }), own = { fontFamily: 'font/body', fontSize: 16, fontWeight: 500, lineHeight: 24 };
+  const face = (typography, o) => read({ kind: 'text', typography, ...o }), own = { fontFamily: { token: 'font/body' }, fontSize: 16, fontWeight: 500, lineHeight: 24 };
   // covers to-code: var-string
   ok('a family bound to a string variable is font-family by its custom property', face(own).v['font-family'] === 'var(--font-body)' && !face(own).unread, JSON.stringify(face(own)));
-  ok('a family beside another bound field is said, as nothing tells a name from a token', ['fontSize', 'fontWeight', 'lineHeight', 'fontStyle'].every((k) => { const r = face({ ...own, [k]: 'font/x' }); return !r.v['font-family'] && /typography\.fontFamily/.test(r.unread); }));
+  ok('a family held as a plain string is that family\'s own name, whatever is bound beside it, never a variable', [{}, { fontSize: 'font/x' }, { fontWeight: 'font/x' }, { lineHeight: { token: 'font/x' } }, { variationSettings: { opsz: 14 } }].every((o) => { const r = face({ ...own, fontFamily: 'Brand Sans', ...o }); return r.v['font-family'] === '"Brand Sans"' && !r.unread; }), JSON.stringify(face({ ...own, fontFamily: 'Brand Sans' })));
   ok('a line height of 0 in a text held by its fields is Auto: normal', face({ ...own, lineHeight: 0 }).v['line-height'] === 'normal' && face({ ...own, lineHeight: '150%' }).v['line-height'] === '150%');
   ok('an italic text held by its fields is font-style', face({ ...own, italic: true }).v['font-style'] === 'italic' && face(own).v['font-style'] === undefined);
   ok('a bound size, weight and line height are each their custom property', [['fontSize', 'font-size'], ['fontWeight', 'font-weight'], ['lineHeight', 'line-height']].every(([k, p]) => face({ ...own, [k]: 'font/x' }).v[p] === 'var(--font-x)'));

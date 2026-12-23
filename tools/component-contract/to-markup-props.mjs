@@ -382,9 +382,10 @@ export function unsaidOf(c, library = {}, lang = JS, settings = HOUSE) {
     if (p.type === 'number' && !Number.isFinite(Number(p.default ?? NaN))) out.push({ at: `props.${k}`, kind: 'no-default', why: `${p.figma || k}: no default the design states: none written` });
   }
   for (const [k, p] of Object.entries(c.props || {})) if (p.type === 'slot' && !slotPartOf(c, k)) out.push({ at: `props.${k}`, kind: 'unbound-slot', why: `${p.figma || k}: no layer is bound to it, nor named for it: the slot it fills is frontend-build's to place` });
-  const auto = new Set();
-  for (const [id, e] of Object.entries(all)) if (e && (typeOfValue(e.typography) || {}).lineHeight === 0) auto.add(id);
-  for (const v of c.variants || []) for (const [k, x] of Object.entries(v.set || {})) if (k.endsWith('.typography') && (typeOfValue(x) || {}).lineHeight === 0) auto.add(k.slice(0, -'.typography'.length));
+  // (a text's type is one string, or its fields where one is bound, derive.cjs textBindings: Auto is a line height of 0 in both)
+  const auto = new Set(), isAuto = (t) => (t && typeof t === 'object' ? t : typeOfValue(t) || {}).lineHeight === 0;
+  for (const [id, e] of Object.entries(all)) if (e && isAuto(e.typography)) auto.add(id);
+  for (const v of c.variants || []) for (const [k, x] of Object.entries(v.set || {})) if (k.endsWith('.typography') && isAuto(x)) auto.add(k.slice(0, -'.typography'.length));
   for (const id of [...auto].sort()) out.push({ at: id, kind: 'line-height', why: `${partName(id)}: Figma's Auto line height, written normal, which the browser takes from the font's metrics (CSS 2.1 §10.8.1): the two need not draw one height` });
   return out;
 }

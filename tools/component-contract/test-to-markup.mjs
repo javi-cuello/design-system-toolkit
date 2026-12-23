@@ -1070,6 +1070,10 @@ for (const c of Object.values(shapes)) PROJECTS.recordSettings(c, { ...HOUSE, el
   ok('unsaidOf: a placed component no library holds (and one a variant swaps in), a string with no default nor words, a number with no default and a text at Auto line height, each said in the file; nothing else',
     said === 'line-height label, line-height title, no-default props.gap, no-default props.label, unread-library held, unread-library mark' && unsaidOf(c, lib).every((u) => out.includes(u.why))
     && /"data-icon": "Star"/.test(out) && !/aria-hidden/.test(out) && /\blabel,/.test(react) && !/label = ""/.test(react) && /\bgap,/.test(react) && !/gap = 0/.test(react), JSON.stringify([said, out.split('\n').slice(0, 12)]));
+  { const t = (lineHeight) => ({ kind: 'text', parent: 'root', content: 'A', typography: { fontFamily: { token: 'Font/sans' }, fontSize: 14, fontWeight: 400, lineHeight } });
+    const held = { component: 'Held', folder: 'held', props: { size: { type: 'enum', values: ['s', 'm'], default: 'm', figma: 'Size' } }, anatomy: { root: { kind: 'container' }, auto: t(0), set: t(20), bound: t({ token: 'Font/line' }), turned: t(20) }, variants: [{ when: { size: 's' }, set: { 'turned.typography': t(0).typography }, add: { more: t(0) } }] };
+    const autos = unsaidOf(held, {}).filter((u) => u.kind === 'line-height').map((u) => u.at).sort().join();
+    ok('…an Auto line height in a text held by its fields is said too, at the defaults, in a variant and on a part one adds; a stated or a bound one is not', autos === 'auto,more,turned', autos); }
   ok('…and with no library given, no placed component is taken for another library\'s', !unsaidOf(c).some((u) => u.kind === 'unread-library')); }
 // (2026-12-19: a text at Auto line height whose face the project serves a file of is written at the px Figma draws it
 // at, the font's hhea box at that size rounded, a half up (figma-fact:auto-line-height-is-hhea, line-box.mjs), and not

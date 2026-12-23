@@ -761,24 +761,19 @@ export function declarations(e, { vector = false, root = false, holds = false, r
   else if (looksLikeValue(ts)) unread.push(`typography (${ts}: values no form writes)`);
   // a text by its fields, where one is a token or a CSS function: each as its own property, a length by `size`
   else if (ts && typeof ts === 'object') {
-    // (a field whose value can be words names its variable as { token } (derive.cjs textBindings), and then no string beside it
-    // is one: the family is a typed one)
-    const held = (v) => (v && typeof v === 'object' && typeof v.token === 'string' ? v.token : undefined), told = Object.values(ts).some((v) => held(v) !== undefined);
+    // (a field whose value can be words names its variable as { token }, as every writer states it (derive.cjs textBindings,
+    // from-code-looks.mjs typeBound), so a family held as a plain string is that family's own name)
+    const held = (v) => (v && typeof v === 'object' && typeof v.token === 'string' ? v.token : undefined);
     if (held(ts.lineHeight) !== undefined) put('line-height', names.token(held(ts.lineHeight)));
     if (held(ts.fontFamily) !== undefined) put('font-family', names.token(held(ts.fontFamily)));
-    else if (told && typeof ts.fontFamily === 'string') put('font-family', familyToCss(ts.fontFamily), TEXT_NOTE);
+    else if (typeof ts.fontFamily === 'string') put('font-family', familyToCss(ts.fontFamily), TEXT_NOTE);
     for (const [k, p] of [['fontSize', 'font-size'], ['lineHeight', 'line-height'], ['fontWeight', 'font-weight']]) if (ts[k] != null && held(ts[k]) === undefined) put(p, k === 'lineHeight' && ts[k] === 0 ? 'normal' : k === 'fontWeight' && typeof ts[k] === 'number' ? String(ts[k]) : size(ts[k]), typeof ts[k] === 'number' && !(k === 'lineHeight' && ts[k] === 0) ? TEXT_NOTE : undefined);
     const axes = Object.entries(ts.variationSettings || {});
     for (const [a, v] of axes) if (typeof v !== 'number') lack(`typography.variationSettings.${a}`, 'no number recorded');
     if (axes.some(([, v]) => typeof v === 'number')) put('font-variation-settings', axes.filter(([, v]) => typeof v === 'number').map(([a, v]) => `"${a}" ${v}`).join(', '));
     if (ts.italic === true) put('font-style', 'italic');
-    // (a family and a token's name are both strings: a text is held by its fields only where one is bound (derive.cjs
-    // textBindings), so the family is the token where every other field is a value; beside another bound one or an
-    // axis nothing tells the two apart, and it is said. A style name's token holds a name no CSS property takes: its
-    // weight and slant are their own fields)
-    const bound = !told && typeof ts.fontFamily === 'string' && ts.fontSize != null && !axes.length && !['fontSize', 'fontWeight', 'fontStyle'].some((k) => typeof ts[k] === 'string') && !(typeof ts.lineHeight === 'string' && !cssSize(ts.lineHeight));
-    if (bound) put('font-family', names.token(ts.fontFamily));
-    for (const k of Object.keys(ts)) if (!['fontSize', 'lineHeight', 'fontWeight', 'variationSettings'].includes(k) && !(k === 'fontFamily' && (bound || told)) && !(k === 'italic' && ts[k] === true)) unread.push(`typography.${k} (${held(ts[k]) ?? (typeof ts[k] === 'string' ? ts[k] : JSON.stringify(ts[k]))}: not written from a text held by its fields)`);
+    // (a style name's token holds a name no CSS property takes: its weight and slant are their own fields, and it is said)
+    for (const k of Object.keys(ts)) if (!['fontSize', 'lineHeight', 'fontWeight', 'fontFamily', 'variationSettings'].includes(k) && !(k === 'italic' && ts[k] === true)) unread.push(`typography.${k} (${held(ts[k]) ?? (typeof ts[k] === 'string' ? ts[k] : JSON.stringify(ts[k]))}: not written from a text held by its fields)`);
   }
   else if (typeof ts === 'string') for (const [p, v] of names.textStyle(ts)) put(p, v);
   // spacing, case and decoration no style gives (derive.cjs says them only then)
