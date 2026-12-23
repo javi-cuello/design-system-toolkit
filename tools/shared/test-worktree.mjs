@@ -169,10 +169,11 @@ prepare(process.argv[2], (cwd) => { fs.appendFileSync(${JSON.stringify(log)}, 's
   g('add', '.'); g('commit', '-qm', 'one'); const from = g('rev-parse', 'HEAD');
   for (const p of ['moved', 'bare']) put(`${p}/package-lock.json`, 'two');
   g('add', '.'); g('commit', '-qm', 'two');
-  const did = [], said = installMoved(repo, from, (dir) => did.push(path.relative(fs.realpathSync(repo), fs.realpathSync(dir))));
+  const did = [], said = installMoved(repo, from, (dir) => { did.push(path.relative(fs.realpathSync(repo), fs.realpathSync(dir))); fs.mkdirSync(path.join(dir, 'node_modules')); fs.writeFileSync(path.join(dir, 'node_modules', 'x.txt'), 'x'); });
   ok('main installs again only the package folder it has whose lockfile moved', did.join() === 'moved' && said.length === 1 && /^moved: .*installed in the main checkout \(npm ci/.test(said[0]), JSON.stringify({ did, said }));
   const failed = installMoved(repo, from, () => { throw new Error('no network'); });
-  ok('an install that fails is said, with the command to run', failed.length === 1 && /still the old ones/.test(failed[0]) && /no network/.test(failed[0]) && /npm ci/.test(failed[0]), failed.join()); }
+  ok('an install that fails is said, with the command to run', failed.length === 1 && /still the old ones/.test(failed[0]) && /no network/.test(failed[0]) && /npm ci/.test(failed[0]) && fs.readFileSync(path.join(repo, 'moved', 'node_modules', 'x.txt'), 'utf8') === 'x', failed.join());
+  ok('a commit git does not know is said, never thrown: main has moved already', /could not be read/.test(installMoved(repo, 'f'.repeat(40), () => {}).join())); }
 
 console.log(`test-worktree: ${n} assertions passed`);
 fs.rmSync(tmp, { recursive: true, force: true });

@@ -71,7 +71,7 @@ const LOCK_WAIT = 60 * 60 * 1000;
 export async function pinnedCopy(sha, toolkit = TOOLKIT) {
   const dir = path.join(PINS(), sha);
   if (tryGit(dir, 'rev-parse', 'HEAD') === sha) return dir;
-  const { link, locked } = await import('../shared/worktree.mjs');
+  const { link, locked, unserved } = await import('../shared/worktree.mjs');
   const main = path.dirname(git(toolkit, 'rev-parse', '--path-format=absolute', '--git-common-dir'));
   fs.mkdirSync(PINS(), { recursive: true });
   return locked(path.join(PINS(), `.${sha}.lock`), () => {
@@ -86,7 +86,7 @@ export async function pinnedCopy(sha, toolkit = TOOLKIT) {
       console.error(`pin ${sha.slice(0, 10)}: a copy of the toolkit at this commit, made once in ${dir}`);
       const said = link(main, tmp, undefined, true);
       for (const l of said) console.error(`pin ${sha.slice(0, 10)}: ${l}`);
-      const failed = said.filter((l) => /left without node_modules$/.test(l));
+      const failed = unserved(said);
       if (failed.length) throw new Error(`the toolkit at ${sha.slice(0, 10)} could not be installed: ${failed.join('; ')}`);
       fs.rmSync(dir, { recursive: true, force: true }); // (not at the pin, checked under the lock: a copy left half way)
       fs.renameSync(tmp, dir);

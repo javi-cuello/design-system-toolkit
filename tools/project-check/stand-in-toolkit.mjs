@@ -17,6 +17,8 @@ export function standInToolkit(tmp, real, files = []) {
   execFileSync('git', ['clone', '-q', origin, tk], { stdio: 'ignore' });
   const put = (rel, text) => { fs.mkdirSync(path.dirname(path.join(tk, rel)), { recursive: true }); fs.writeFileSync(path.join(tk, rel), text); };
   // with every file they import, read from the code: a list typed by the test misses the next import (2026-12-23)
+  const gone = files.filter((f) => !fs.existsSync(path.join(real, f)));
+  if (gone.length) throw new Error(`the stand-in toolkit names no file at ${gone.join(', ')}`);
   for (const f of importClosure(files.map((f) => path.join(real, f)))) put(path.relative(real, f), fs.readFileSync(f, 'utf8'));
   const commit = (msg) => { git(tk, 'add', '-A'); git(tk, 'commit', '-qm', msg); git(tk, 'push', '-q', 'origin', 'HEAD:main'); return git(tk, 'rev-parse', 'HEAD'); };
   let gn = 0;

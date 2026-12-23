@@ -125,16 +125,29 @@ function pass(main, dir, list, install, own) {
   return said;
 }
 
+/* The lines of link() that say a package folder was left with nothing installed: a tree with one is not a tree to judge
+   anything on (pin.mjs refuses the copy, land.mjs leaves the branch queued). */
+export const unserved = (said) => said.filter((l) => /left without node_modules$/.test(l));
+
 /* The main checkout's own packages, after it moved on from the commit `from`: each folder it has installed whose lockfile
    differs since is installed again from the new one (every worktree with that lockfile links to it). A folder never
-   installed here stays so. Returns one line per install made or failed; a failed one names the command to run. */
+   installed here stays so. The old packages stand aside in the git folder and come back if the install fails. Returns one
+   line per install made or failed, the command to run in a failed one; it never throws, main having moved already. What
+   reads these packages in the seconds an install takes (another worktree's suite) finds none and fails: run it again. */
 export function installMoved(main, from, install = runInstall) {
-  const moved = new Set(git(main, 'diff', '--name-only', from, 'HEAD').split('\n')), said = [];
+  const said = [], diff = spawnSync('git', ['-C', main, 'diff', '--name-only', from, 'HEAD'], { encoding: 'utf8' });
+  if (diff.status !== 0) return [`which lockfiles moved in the main checkout could not be read (${String(diff.stderr).trim().split('\n')[0]}): install each package folder there by its lockfile`];
+  const moved = new Set(diff.stdout.split('\n'));
   for (const p of installs(main).filter((x) => path.basename(x) === 'node_modules')) {
     const pkg = path.dirname(p), lock = LOCKS.find(([f]) => read(path.join(main, pkg, f)) !== null);
     if (!lock || !moved.has(path.join(pkg, lock[0]))) continue;
-    const cmd = `${lock[1]} ${lock[2].join(' ')}`;
-    try { install(path.join(main, pkg), lock[1], lock[2]); said.push(`${pkg}: its ${lock[0]} moved: installed in the main checkout (${cmd})`); } catch (e) { said.push(`${pkg}: its ${lock[0]} moved and the main checkout's packages are still the old ones (${e.message}): run ${cmd} in ${path.join(main, pkg)}`); }
+    const cmd = `${lock[1]} ${lock[2].join(' ')}`, at = path.join(main, p), old = path.join(git(main, 'rev-parse', '--path-format=absolute', '--git-common-dir'), `packages-before-${process.pid}`);
+    try {
+      fs.renameSync(at, old);
+      try { install(path.join(main, pkg), lock[1], lock[2]); } catch (e) { fs.rmSync(at, { recursive: true, force: true }); fs.renameSync(old, at); throw e; }
+      fs.rmSync(old, { recursive: true, force: true });
+      said.push(`${pkg}: its ${lock[0]} moved: installed in the main checkout (${cmd})`);
+    } catch (e) { said.push(`${pkg}: its ${lock[0]} moved and the main checkout's packages are still the old ones (${e.message}): run ${cmd} in ${path.join(main, pkg)}`); }
   }
   return said;
 }

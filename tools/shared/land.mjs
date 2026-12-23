@@ -35,7 +35,7 @@ import { execFile, execFileSync, spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { hold, release, lockLost, slots } from './lock.mjs';
 import { run as check } from './check-cache.mjs';
-import { mainOf, link, installMoved, temp, fresh } from './worktree.mjs';
+import { mainOf, link, unserved, installMoved, temp, fresh } from './worktree.mjs';
 import { dependents } from './dependents.mjs';
 import { createRequire } from 'node:module';
 import { greenTag } from '../project-check/pin.mjs';
@@ -381,7 +381,9 @@ async function step(main, me, state) {
   if (!applied.length) return settled(main, me) || 'landed';
   // again, now the batch is in the tree: a branch that changes a lockfile is checked against its own packages (linked
   // before the replay alone, its suites ran on main's and failed on every package it adds, 2026-12-23)
-  for (const l of link(main, dir)) say(l);
+  const linked = link(main, dir), bare = unserved(linked);
+  for (const l of linked) say(l);
+  if (bare.length) { say(`${applied.map((a) => a.branch).join(', ')}: not checked, for want of packages, and still queued: run bin/land again once they install`); setGroups(main, g); return 'busy'; }
   const tree = git(dir, 'rev-parse', 'HEAD^{tree}'), checked = git(dir, 'rev-parse', 'HEAD');
   // a single branch is always checked: an inferred red that rests on a flake must never be blamed on one branch, and
   // then refused at that commit
@@ -500,10 +502,10 @@ async function step(main, me, state) {
   setGroups(main, rest);
   tryGit(main, 'fetch', '-q', 'origin');
   if (tryGit(main, 'symbolic-ref', '-q', 'HEAD').out === 'refs/heads/main') {
-    const ff = tryGit(main, 'merge', '-q', '--ff-only', 'origin/main');
+    const was = tryGit(main, 'rev-parse', 'HEAD').out, ff = tryGit(main, 'merge', '-q', '--ff-only', 'origin/main');
     if (!ff.ok) say(`the main checkout stays where it was (${ff.out.split('\n')[0]}); main itself is landed. Until it is pulled, project writes from it are refused (shared/trial.cjs), the router's included: git pull --ff-only there`);
-    // a lockfile this landing moved: every worktree on the new main links to these packages, so they follow it
-    else for (const l of installMoved(main, base)) say(l);
+    // a lockfile that moved since the commit main stood at, by this landing or one before it: every worktree on the new main links to these packages, so they follow it
+    else for (const l of installMoved(main, was)) say(l);
   }
   // the files the dashboards run from have just moved: restarted now, under the lock, so the next queued land's check
   // never meets services this landing left stale (2026-11-28: a land queued before another landed was failed by the
@@ -653,6 +655,9 @@ async function quickCheck(main, sha) {
       // a merge refused for another reason (unrelated histories) says that reason, never "conflict"
       return files.length ? { code: 1, conflict: files } : { code: 1, out: m.out, failed: [`merging with origin/main: ${m.out.split('\n')[0]}`] };
     }
+    // (its own packages, now its lockfiles are in the tree: temp() linked main's)
+    const bare = unserved(link(main, t.dir));
+    if (bare.length) return { code: 1, out: bare.join('\n'), failed: bare };
     // (beside it, where the batch moves a file the reading gate reads (--reads), the outside libraries read on this merged
     // tree before the lock (reading-gate.mjs --warm, which never refuses): under the lock the gate reuses a reading only
     // where every input is the same, report 48ec009a: atlassian 1475 s, carbon 941 s, material3 760 s held the lock)
