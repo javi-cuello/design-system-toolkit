@@ -1,4 +1,4 @@
-// Audit lite — v0.25.147 · skill-standard v1.7.0
+// Audit lite — v0.25.146 · skill-standard v1.7.0
 // @ts-check
 // Runs the audit's stages that apply to the open library (figma-project-audit stages.json: the file, its components, its
 // variables and styles, its icons), with the house settings or a context document's, and saves one Markdown report that
@@ -1391,7 +1391,7 @@ const OWNED = ['textStyles', 'paintStyles', 'effects'];
 // what moved. The order of the collections and of the styles is the file's own
 // and is kept — the docs pages follow it.
 const sortMap = (o) => Object.fromEntries(Object.keys(o || {}).sort().map((k) => [k, o[k]]));
-const sortCollection = (c) => ({ ...c, values: Object.fromEntries(Object.entries(c.values || {}).map(([m, v]) => [m, sortMap(v)])), ...(c.alias ? { alias: sortMap(c.alias) } : {}) });
+const sortCollection = (c) => ({ ...c, values: Object.fromEntries(Object.entries(c.values || {}).map(([m, v]) => [m, sortMap(v)])), ...(c.alias ? { alias: sortMap(c.alias) } : {}), ...(c.aliasTo ? { aliasTo: Object.fromEntries(Object.entries(c.aliasTo).map(([m, v]) => [m, sortMap(v)])) } : {}) });
 const canonical = (t) => ({
   collections: Object.fromEntries(Object.entries(t.collections || {}).map(([n, c]) => [n, sortCollection(c)])),
   textStyles: t.textStyles || [], paintStyles: t.paintStyles || [], effects: t.effects || [],
@@ -1725,7 +1725,7 @@ const isIconPage = (page) => ICON_PAGE_NAME.test(page.name);
 function snapshotFacts() {
 const __html__ = undefined;
 const FACTS = true;
-// Design system snapshot — v0.150.3 · plugin-standard v1.1.0
+// Design system snapshot — v0.152.0 · plugin-standard v1.1.0
 // @ts-check
 // Reads everything a codebase takes from a design file and posts it to a
 // local server (the toolkit's snapshot ROUTER, which hands it to whichever
@@ -2894,6 +2894,7 @@ async function collectTokens() {
     const mode = collection.modes.find((m) => !modeName || m.name === modeName) || collection.modes[0];
     /** @type {Record<string, unknown>} */ const out = {};
     /** @type {Record<string, string>} */ const alias = {};
+    /** @type {Record<string, { id: string, collection: string | null, collectionId: string, modeId?: string, modes?: number }>} */ const aliasTo = {};
     /** @type {Record<string, string>} */ const keys = {};
     // the fields Figma's picker offers each variable in; mode-independent, as a key is
     /** @type {Record<string, string[]>} */ const scopes = {};
@@ -2940,14 +2941,13 @@ async function collectTokens() {
         const sm = sc && (sc.modes.find((m) => m.modeId === mode.modeId) || sc.modes.find((m) => m.name.toLowerCase() === mode.name.toLowerCase()));
         if (sm) raw = src.valuesByMode[sm.modeId];
       }
-      let ref = null;
+      let ref = null, led = null;
       // follow aliases to the value, remembering the first hop's name (each hop by the same rule: an alias into another
       // import's copy reads the copy imported last, so it says what that variable's own entry says)
       while (raw && typeof raw === 'object' && 'type' in raw && raw.type === 'VARIABLE_ALIAS') {
         const hop = await variable(raw.id);
         const target = hop && await newest(hop);
         if (!target) break;
-        if (!ref) ref = target.name;
         const tc = await figma.variables.getVariableCollectionByIdAsync(target.variableCollectionId);
         // Without case: one collection's `Dark` is another's `dark`, and an
         // exact match falls through to the target's FIRST mode — a Light
@@ -2956,14 +2956,20 @@ async function collectTokens() {
         // written; this side had not.
         // (a target with no mode of that name, a single-mode primitives collection, is read at its default mode)
         const tm = tc ? (tc.modes.find((m) => m.name.toLowerCase() === mode.name.toLowerCase()) || tc.modes.find((m) => m.modeId === tc.defaultModeId) || tc.modes[0]) : null;
+        // (and where the first hop leads, 0.151.0: Figma takes that collection's mode from the layer that uses the
+        // variable (plugin-api.d.ts, resolveForConsumer), so the value here holds for the mode it was read at alone. The
+        // variable, its collection and that mode by Figma's own ids, the collection's entry by its name, and how many
+        // modes it has, since this payload may hold no entry of it: a reader takes
+        // the layer's mode of it instead, and follows that entry's own alias on from there)
+        if (!ref) { ref = target.name; led = { id: target.id, collection: tc ? entryName(tc, await localNamesOf()) : null, collectionId: target.variableCollectionId, ...(tc && tm && { modeId: tm.modeId, modes: tc.modes.length }) }; }
         raw = tm ? target.valuesByMode[tm.modeId] : undefined;
       }
       const motion = v.resolvedType === 'EASING' || v.resolvedType === 'TIMING';
       types[v.name] = v.resolvedType;
       out[v.name] = raw && typeof raw === 'object' && 'r' in raw ? colour(raw) : isComposed(raw) ? await composedOf(raw) : motion ? exactly(raw) : raw;
-      if (ref) alias[v.name] = ref;
+      if (ref && led) { alias[v.name] = ref; aliasTo[v.name] = led; }
     }
-    return { values: out, alias, described, hidden, keys, scopes, codeSyntax, types };
+    return { values: out, alias, aliasTo, described, hidden, keys, scopes, codeSyntax, types };
   }
 
   say('reading variables');
@@ -2971,7 +2977,7 @@ async function collectTokens() {
   const unlistedIn = new Map();
   // Every collection, every mode, under Figma's own names. Read once here and
   // reused for the legacy keys below, so nothing is fetched twice.
-  /** @type {Record<string, { modes: string[], defaultMode?: string, values: Record<string, unknown>, alias: Record<string, unknown>, descriptions: Record<string, string>, hidden?: string[], keys?: Record<string, string>, scopes?: Record<string, string[]>, codeSyntax?: Record<string, Record<string, string>>, extends?: string }>} */
+  /** @type {Record<string, { modes: string[], defaultMode?: string, values: Record<string, unknown>, alias: Record<string, unknown>, aliasTo: Record<string, any>, descriptions: Record<string, string>, hidden?: string[], keys?: Record<string, string>, scopes?: Record<string, string[]>, codeSyntax?: Record<string, Record<string, string>>, extends?: string }>} */
   const byName = {};
   // and the collections of another library whose variables the components bind (a component file whose colours, spaces
   // and radii live in a foundations file has none local), marked remote: a name a local one holds is that one
@@ -3046,7 +3052,7 @@ async function collectTokens() {
     const def = c.modes.find((m) => m.modeId === c.defaultModeId);
     // (and the collection by its id and key, each mode by its id, 0.135.0: a layer's mode and a binding's collection were
     // joined to it by name alone; `copies`, the ids of another import's or library's collection of that name joined in)
-    const entry = { modes: c.modes.map((m) => m.name), ...(def && { defaultMode: def.name }), values: {}, alias: {}, descriptions: {}, ...(c.remote && { remote: true }),
+    const entry = { modes: c.modes.map((m) => m.name), ...(def && { defaultMode: def.name }), values: {}, alias: {}, aliasTo: {}, descriptions: {}, ...(c.remote && { remote: true }),
       id: c.id, ...(c.key && { key: c.key }), modeIds: Object.fromEntries(c.modes.map((m) => [m.name, m.modeId])), ...(rest.length && { copies: rest.map((o) => o.id) }) };
     // Which collection an extension extends, so a reader can say what it is.
     if (c.isExtension) {
@@ -3056,7 +3062,7 @@ async function collectTokens() {
     for (const m of c.modes) {
       const r = await read(c, m.name, key !== c.name ? ids : null);
       entry.values[m.name] = r.values;
-      entry.alias[m.name] = r.alias;
+      entry.alias[m.name] = r.alias; entry.aliasTo[m.name] = r.aliasTo;
       // a description belongs to the variable, not the mode: every mode reads the same one
       entry.descriptions = r.described;
       if (r.hidden.length) entry.hidden = r.hidden;
@@ -3074,8 +3080,8 @@ async function collectTokens() {
       for (const m of o.modes) {
       const r = await read(o, m.name, key !== c.name ? ids : null);
       const mn = entry.modes.find((x) => x.toLowerCase() === m.name.toLowerCase()) || m.name;
-      if (!entry.modes.includes(mn)) { entry.modes.push(mn); entry.values[mn] = {}; entry.alias[mn] = {}; entry.modeIds[mn] = m.modeId; }
-      for (const [k, v] of Object.entries(r.values)) if (!held.has(k)) { entry.values[mn][k] = v; if (k in r.alias) entry.alias[mn][k] = r.alias[k]; }
+      if (!entry.modes.includes(mn)) { entry.modes.push(mn); entry.values[mn] = {}; entry.alias[mn] = {}; entry.aliasTo[mn] = {}; entry.modeIds[mn] = m.modeId; }
+      for (const [k, v] of Object.entries(r.values)) if (!held.has(k)) { entry.values[mn][k] = v; if (k in r.alias) { entry.alias[mn][k] = r.alias[k]; entry.aliasTo[mn][k] = r.aliasTo[k]; } }
       entry.keys = entry.keys || {}; entry.scopes = entry.scopes || {};
       for (const [k, v] of Object.entries(r.keys)) if (!held.has(k) && !(k in entry.keys)) {
         entry.keys[k] = v; entry.scopes[k] = r.scopes[k];
@@ -3101,14 +3107,14 @@ async function collectTokens() {
     const others = new Set(Object.entries(byName).filter(([k]) => k !== key).flatMap(([, x]) => Object.keys(x.keys || {})));
     for (const n of Object.keys(e.keys || {})) if (others.has(n)) {
       delete e.keys[n]; if (e.scopes) delete e.scopes[n]; if (e.descriptions) delete e.descriptions[n]; if (e.codeSyntax) delete e.codeSyntax[n]; if (e.types) delete e.types[n];
-      for (const m of Object.keys(e.values)) { delete e.values[m][n]; if (e.alias[m]) delete e.alias[m][n]; }
+      for (const m of Object.keys(e.values)) { delete e.values[m][n]; if (e.alias[m]) { delete e.alias[m][n]; delete e.aliasTo[m][n]; } }
       if (e.hidden) e.hidden = e.hidden.filter((h) => h !== n);
     }
     joined[key] = Object.keys(e.keys || {}).length;
     if (e.hidden && !e.hidden.length) delete e.hidden;
     if (e.types && !Object.keys(e.types).length) delete e.types;
     // (a mode left with no variable, one of the other libraries' copies of the collection, is not kept: a build would write an empty file for it)
-    for (const m of e.modes.filter((x) => !Object.values(e.values[x] || {}).some((y) => y !== undefined))) { e.modes = e.modes.filter((x) => x !== m); delete e.values[m]; delete e.alias[m]; delete e.modeIds[m]; }
+    for (const m of e.modes.filter((x) => !Object.values(e.values[x] || {}).some((y) => y !== undefined))) { e.modes = e.modes.filter((x) => x !== m); delete e.values[m]; delete e.alias[m]; delete e.aliasTo[m]; delete e.modeIds[m]; }
     if (e.modes.length && !e.modes.includes(e.defaultMode)) e.defaultMode = e.modes[0];
     if (!Object.keys(e.keys || {}).length) { delete byName[key]; delete joined[key]; }
   }
@@ -3272,7 +3278,7 @@ let treeName = '';
    as nothing, because the field was recorded nowhere in the older snapshot
    (review of 2 October 2026, round 4). Kept equal to package.json by
    tests/test-walk.mjs. */
-const VERSION = '0.150.3';
+const VERSION = '0.152.0';
 
 /**
  * An instance sized as its component `v` is drawn: resized only where it is
@@ -3292,6 +3298,8 @@ function sizedLike(inst, v) {
 
 /** @type {string[]} */
 const unrecordedSeen = [];
+// (every one, once: 200 met and 40 sent were all until 0.152.0, the rest lost with nothing said)
+const leftUnrecorded = () => [...new Set(unrecordedSeen)];
 
 /*
  * A boolean-flipped variant, walked as the frame detachInstance() would leave, without detaching: a detach left Figma's
@@ -4174,7 +4182,7 @@ async function walk(n, depth, at, inInstance = false, asFrame = false) {
     if ((forForeign || swapForeign) && foreignLeft <= 0) { const name = componentName(owner); if (!unreadable.some((x) => x.name === name)) unreadable.push({ name, reason: `another library's component left bare: the run's ${FOREIGN_BUDGET} layers inside such instances were spent` }); }
     else if ((overrides.length || walkWhole || exposing || flips > 1 || foreign || asLibrary || swapped) && depth < depthCap) {
       // (`overrides` said wherever the library's instance says it, even of none the drawing has: it is what a reader tells an instance read through its overrides by)
-      if (overrides.length || walkWhole || asLibrary) o.overrides = overrides.map((ov) => ov.overriddenFields.join(',')).slice(0, 8);
+      if (overrides.length || walkWhole || asLibrary) o.overrides = overrides.map((ov) => ov.overriddenFields.join(','));
       const kids = [];
       for (const c of kidsOf(n)) { trail.push(kids.length); try { kids.push(await walk(c, depth + 1, undefined, true)); } finally { trail.pop(); } }
       o.children = kids;
@@ -4203,7 +4211,7 @@ async function walk(n, depth, at, inInstance = false, asFrame = false) {
     }
     return o;
   }
-  if (unrecordedSeen.length < 200) unrecordedSeen.push(...unrecorded(n, o));
+  unrecordedSeen.push(...unrecorded(n, o));
   // (a layer with children past the cap is marked `cut`: its children were not read, never that it has none, so a reader
   // compares nothing below it and never takes what it lacks as hidden)
   if ('children' in n && depth >= depthCap && n.children.some(isShown)) o.cut = true;
@@ -4486,7 +4494,7 @@ async function collectLibrary(withIcons, given = null) {
   // walking variants and dropped it, so the store recorded `unrecorded: null`
   // for every library and the gate had nothing to read. Filled here rather
   // than in collectTokens, which runs before the walk that populates it.
-  tokens._meta.unrecorded = [...new Set(unrecordedSeen)].slice(0, 40);
+  tokens._meta.unrecorded = leftUnrecorded();
   if (guessed.size) tokens._meta.guessed = [...guessed];
   if (unanswered) tokens._meta.variablesUnanswered = unanswered;
   if (unread.length) tokens._meta.unansweredLookups = unread.slice(0, 40);
@@ -5255,7 +5263,7 @@ async function collectScreens() {
   // (a read of chosen frames says so, and which it did not find at a page's top, so it is never stored as the file's
   // screens (payload.cjs) and its reader can fail on a frame missing)
   const scoped = wanted && { scoped: [...wanted], notFound: [...wanted].filter((id) => !screens.some((x) => x.id === id)) };
-  return { _meta: { file: figma.root.name, fileKey: figma.fileKey, fileId: fileId(), snapshot: new Date().toISOString().slice(0, 10), plugin: VERSION, unrecorded: [...new Set(unrecordedSeen)].slice(0, 40), ...(guessed.size && { guessed: [...guessed] }), ...scoped, ...(names && { names: true }) }, ...(boundUnread().length + unreadable.length && { unreadable: [...boundUnread(), ...unreadable] }), screens };
+  return { _meta: { file: figma.root.name, fileKey: figma.fileKey, fileId: fileId(), snapshot: new Date().toISOString().slice(0, 10), plugin: VERSION, unrecorded: leftUnrecorded(), ...(guessed.size && { guessed: [...guessed] }), ...scoped, ...(names && { names: true }) }, ...(boundUnread().length + unreadable.length && { unreadable: [...boundUnread(), ...unreadable] }), screens };
 }
 
 /*
