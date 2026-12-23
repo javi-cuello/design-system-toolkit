@@ -981,6 +981,41 @@
       "status": "checked",
       "source": "https://raw.githubusercontent.com/figma/rest-api-spec/main/openapi/openapi.yaml, GET /v1/files/{file_key}, branch_data: \"Returns branch metadata for the requested file. If the file is a branch, the main file's key will be included in the returned response.\"; default false. Not run against a branch",
       "on": "2026-12-22"
+    },
+    {
+      "id": "fixed-children-are-the-last",
+      "fact": "`numberOfFixedChildren` counts from the end of `children`: in a frame of A, B, C set to 1, REST gives C `scrollBehavior: FIXED` and A and B SCROLLS.",
+      "status": "checked",
+      "source": "probe in a scratch file through the Plugin API, REST shape by exportAsync JSON_REST_V1, every node removed after, 2026-12-23",
+      "on": "2026-12-23"
+    },
+    {
+      "id": "fixed-children-count-reads-0-in-auto-layout",
+      "fact": "In an auto layout frame `numberOfFixedChildren` takes the value set but reads 0, vertical or horizontal, reversed or not; REST's `scrollBehavior` still marks the last ones FIXED, and only it states them there.",
+      "status": "checked",
+      "source": "probe in a scratch file through the Plugin API, REST shape by exportAsync JSON_REST_V1, every node removed after, 2026-12-23",
+      "on": "2026-12-23"
+    },
+    {
+      "id": "pattern-takes-a-local-component",
+      "fact": "A PATTERN fill's `sourceNodeId` may be a component of the same file; it reads back the same id, with `verticalAlignment: START` filled in.",
+      "status": "checked",
+      "source": "probe in a scratch file through the Plugin API, REST shape by exportAsync JSON_REST_V1, every node removed after, 2026-12-23",
+      "on": "2026-12-23"
+    },
+    {
+      "id": "easing-presets-read-back-with-their-curve",
+      "fact": "An EASING variable's `valuesByMode` gives a preset its `easingFunctionCubicBezier` (EASE_IN 0.42, 0, 1, 1; LINEAR 0, 0, 1, 1), a spring only `easingFunctionSpring.bounce`, and HOLD nothing beside its type.",
+      "status": "checked",
+      "source": "probe in a scratch file through the Plugin API, REST shape by exportAsync JSON_REST_V1, every node removed after, 2026-12-23",
+      "on": "2026-12-23"
+    },
+    {
+      "id": "timing-variables-are-32-bit-floats",
+      "fact": "A TIMING variable set to 0.2 reads 0.20000000298023224, scoped ALL_SCOPES: seconds, in a 32-bit float.",
+      "status": "checked",
+      "source": "probe in a scratch file through the Plugin API, REST shape by exportAsync JSON_REST_V1, every node removed after, 2026-12-23",
+      "on": "2026-12-23"
     }
   ]
 }
