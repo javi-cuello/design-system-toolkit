@@ -3020,17 +3020,24 @@ ok('combinations too many to list are said to be unlisted, never left to read as
     ok('…an instance leaves its component\'s ratio and guides to it, and a reading from code is held to none of the facts CSS cannot state', isDeepStrictEqual(placed, { kind: 'instance', component: 'Main' }) && !read(true).includes('i/box') && read(false).includes('i/box'), JSON.stringify([placed, read(true), read(false)])); }
   // what an instance, or a layer in it, has cleared of its component's ratio, guides or scrolling is said none, as a
   // cleared stroke is, never left to read as the component's; one that still has them says nothing
-  { const facts = { targetAspectRatio: { x: 2, y: 3 }, layoutGrids: guides, overflowDirection: 'BOTH' }, none = { targetAspectRatio: 'none', layoutGrids: 'none', overflowDirection: 'none' };
+  { const facts = { targetAspectRatio: { x: 2, y: 3 }, layoutGrids: guides, overflowDirection: 'BOTH', reactions: [{ trigger: { type: 'ON_CLICK' }, actions: [{ type: 'BACK' }] }] }, none = { targetAspectRatio: 'none', layoutGrids: 'none', overflowDirection: 'none', reactions: 'none' };
     const inner = (more) => ({ name: 'Box', type: 'FRAME', w: 20, h: 20, fills: ['Color/box'], ...more });
     const main = derive({ name: 'Main', id: '9:70', key: 'k-main', props: {}, variants: [{ name: 'Main', type: 'COMPONENT', w: 40, h: 40, ...facts, children: [inner(facts)] }] });
     const holding = (own, its) => derive({ name: 'Holder', id: '9:71', props: {}, variants: [{ name: 'Holder', type: 'COMPONENT', w: 80, h: 80, children: [{ name: 'M', type: 'INSTANCE', instanceOf: 'Main', instanceOfKey: 'k-main', w: 40, h: 40, ...own, children: [inner(its)] }] }] }, ['Main'], { mains: (nm) => (nm === 'Main' ? main : null) }).anatomy;
     const said = (e) => Object.fromEntries(Object.keys(facts).filter((k) => e && e[k] !== undefined).map((k) => [k, e[k]]));
     const gone = holding({}, {}), kept = holding(facts, facts);
-    ok('an instance, or a layer in it, that cleared its component\'s ratio, guides or scrolling says none; one that has them restates nothing', isDeepStrictEqual([said(gone.m), said(gone['m/box'])], [none, none]) && isDeepStrictEqual([said(kept.m), kept['m/box']], [{}, undefined]), JSON.stringify([gone, kept]));
+    ok('an instance, or a layer in it, that cleared its component\'s ratio, guides, scrolling or reactions says none; one that has them restates nothing', isDeepStrictEqual([said(gone.m), said(gone['m/box'])], [none, none]) && isDeepStrictEqual([said(kept.m), kept['m/box']], [{}, undefined]), JSON.stringify([gone, kept]));
     // (a note is kept on the layer it was written on, so a placed layer without its component's is no change of it)
     const noted = derive({ name: 'Main', id: '9:70', key: 'k-main', props: {}, variants: [{ name: 'Main', type: 'COMPONENT', w: 40, h: 40, children: [inner({ notes })] }] });
     const plainIn = derive({ name: 'Holder', id: '9:71', props: {}, variants: [{ name: 'Holder', type: 'COMPONENT', w: 80, h: 80, children: [{ name: 'M', type: 'INSTANCE', instanceOf: 'Main', instanceOfKey: 'k-main', w: 40, h: 40, children: [inner({})] }] }] }, ['Main'], { mains: (nm) => (nm === 'Main' ? noted : null) }).anatomy;
     ok('…and one without its component\'s annotation is that component\'s, no override', !('m/box' in plainIn), JSON.stringify(plainIn)); }
+  // a layer placed in a component is drawn there in one blend, and set back by the outer instance to its own component's:
+  // said, whatever blend the component between gave it (a blend mode of its own, not only one set back to pass-through)
+  { const c = (name, key, more) => ({ name, id: `9:${key}`, key, props: {}, variants: [{ name, type: 'COMPONENT', w: 40, h: 40, ...more }] }), put = (name, key, more) => ({ name, type: 'INSTANCE', instanceOf: name, instanceOfKey: key, w: 40, h: 40, ...more });
+    const made = {}, mains = (nm) => made[nm] || null, make = (spec) => (made[spec.name] = derive(spec, Object.keys(made), { mains }));
+    make(c('Leaf', 'k-leaf', { blendMode: 'SCREEN' })); make(c('Mid', 'k-mid', { children: [put('Leaf', 'k-leaf', { blendMode: 'MULTIPLY' })] }));
+    const placed = (blendMode) => (make(c('Holder', 'k-holder', { children: [put('Mid', 'k-mid', { children: [put('Leaf', 'k-leaf', { blendMode })] })] })).anatomy['mid/leaf'] || {}).blend;
+    ok('a layer an outer instance sets back to its own component\'s blend, from another its component gave it, says that blend; one left as its component drew it says none', isDeepStrictEqual([placed('SCREEN'), placed('MULTIPLY')], ['screen', undefined]), JSON.stringify([placed('SCREEN'), placed('MULTIPLY'), made])); }
   { const c = derive({ name: 'T', id: '9:74', props: {}, variants: [{ name: 'T', type: 'COMPONENT', w: 40, h: 20, children: [text({ textStyle: 'mixed', styledTextSegments: [{ start: 0, end: 4, textStyle: 'Body/strong' }, { start: 4, end: 9, textStyle: 'literal', fontSize: 14 }] })] }] });
     ok('a part of a text whose line height or face the walk leaves out is a gap on that text, never a guessed face', isDeepStrictEqual(((c.unstated || {}).gaps || []).map((g) => [g.at.replace(/^.*\./, ''), g.kind]), [['styledTextSegments', 'text-run']]), JSON.stringify(c)); }
   // a walk older than the release that records them: the facts it could not read are said, once; a walk of that release,
@@ -3067,6 +3074,46 @@ ok('combinations too many to list are said to be unlisted, never left to read as
     const bare = { name: 'T', id: '9:73', props: {}, variants: [{ name: 'T', type: 'COMPONENT', w: 40, h: 20 }] };
     // covers derive: description
     ok('a component\'s description and documentation links stay in the snapshot: the contract is the same with and without them', isDeepStrictEqual(derive({ ...bare, description: 'Use it once', documentationLinks: [{ uri: 'https://example.com' }] }), derive(bare))); }
+  // what a layer names is said by a component's key or a layer's path, as the walk writes it; one outside the component,
+  // which no name reaches, is a gap, the rest of the fact kept. A null destination is Figma's own none, no gap
+  { const one = (layer) => derive({ name: 'T', id: '9:75', props: {}, variants: [{ name: 'T', type: 'COMPONENT', w: 40, h: 20, children: [{ name: 'W', type: 'FRAME', w: 40, h: 20, ...layer }] }] });
+    const gapsOf = (c) => ((c.unstated || {}).gaps || []).map((g) => [g.at, g.kind]), tile = { type: 'PATTERN', tileType: 'RECTANGULAR', scalingFactor: 1, spacing: { x: 4, y: 0 }, horizontalAlignment: 'START' };
+    const sources = [{ component: 'k-dot' }, { component: 'k-set', variant: 'Size=sm' }, { layer: 'Tiles > Dot' }].map((source) => one({ fills: [{ ...tile, source }] }));
+    const loose = one({ fills: [tile], strokes: [tile], strokeWeight: 1 });
+    // covers derive: fill-pattern
+    ok('a pattern paint names the component or layer it repeats, and one the walk could not name is a gap', isDeepStrictEqual(sources.map((c) => [c.anatomy.w.background.source, gapsOf(c)]), [[{ component: 'k-dot' }, []], [{ component: 'k-set', variant: 'Size=sm' }, []], [{ layer: 'Tiles > Dot' }, []]])
+      && isDeepStrictEqual(loose.anatomy.w.background, tile) && isDeepStrictEqual(gapsOf(loose), [['w.background', 'pattern-source'], ['w.border', 'pattern-source']]), JSON.stringify([sources, loose]));
+    const on = (...actions) => [{ trigger: { type: 'ON_CLICK' }, actions }], go = (more) => ({ type: 'NODE', navigation: 'CHANGE_TO', transition: null, ...more });
+    const kept = [on(go({ destination: { variant: 'State=On' } })), on(go({ navigation: 'OVERLAY', destination: { component: 'k-menu' } }), { type: 'BACK' }), on(go({ navigation: 'SCROLL_TO', destination: { layer: 'List > End' } })), on(go({ destination: null })),
+      on({ type: 'SET_VARIABLE', variable: 'Flag/open', variableValue: { type: 'BOOLEAN', value: true } }), on({ type: 'SET_VARIABLE_MODE', collection: 'Theme', mode: 'Dark' }), on({ type: 'URL', url: 'https://example.com' })];
+    const lost = [on(go({ navigation: 'NAVIGATE' })), on({ type: 'SET_VARIABLE' }), on({ type: 'SET_VARIABLE_MODE', collection: 'Theme' }), on({ type: 'CONDITIONAL', conditionalBlocks: [{ condition: { type: 'VARIABLE_ALIAS', value: { type: 'VARIABLE_ALIAS' } }, actions: [go({})] }] })];
+    // covers derive: reactions
+    ok('a layer\'s prototype reactions are on its part as the walk writes them, and a destination, variable or mode it could not name is a gap', kept.every((r) => { const c = one({ reactions: r }); return isDeepStrictEqual(c.anatomy.w.reactions, r) && !gapsOf(c).length; })
+      && isDeepStrictEqual(lost.map((r) => { const c = one({ reactions: r }); return [isDeepStrictEqual(c.anatomy.w.reactions, r), gapsOf(c)]; }), [[true, [['w.reactions', 'reaction-destination']]], [true, [['w.reactions', 'reaction-variable']]], [true, [['w.reactions', 'reaction-mode']]], [true, [['w.reactions', 'reaction-destination'], ['w.reactions', 'reaction-variable']]]])
+      && !('reactions' in one({}).anatomy.w), JSON.stringify([kept, lost].map((l) => l.map((r) => one({ reactions: r })))));
+    // a shader's id and properties are read by no walk: the paint or effect is said, what it runs is a gap
+    const shader = { type: 'SHADER' }, painted = one({ fills: [shader] }), cast = one(drops(shader));
+    // covers derive: fill-shader shader-effect
+    ok('a shader paint and a shader effect are said as what they are, and the shader each runs is a gap', isDeepStrictEqual([painted.anatomy.w.background, gapsOf(painted)], [shader, [['w.background', 'shader']]]) && JSON.stringify(cast.anatomy.w).includes('"type":"SHADER"') && isDeepStrictEqual(gapsOf(cast), [['w.shadow', 'shader']]), JSON.stringify([painted, cast]));
+    // the children a scrolling frame keeps in place, each marked by the walk (hidden ones counted there, never read here)
+    const held = (kids, more = {}) => one({ overflowDirection: 'VERTICAL', numberOfFixedChildren: 1, ...more, children: kids.map((k, i) => ({ name: `K${i}`, type: 'FRAME', w: 10, h: 10, x: 0, y: i * 10, index: i, ...k })) });
+    const marked = held([{}, { scrollBehavior: 'FIXED' }]), stuck = held([{ scrollBehavior: 'STICKY_SCROLLS' }, { scrollBehavior: 'SCROLLS' }], { numberOfFixedChildren: 0, layout: 'VERTICAL', align: 'MIN/MIN' }), unmarked = held([{}, {}]);
+    const places = (c) => ['w/k0', 'w/k1'].map((k) => (c.anatomy[k] || {}).position);
+    // covers derive: css-fixed
+    ok('a child fixed or sticky while its frame scrolls says so, and a count with no child marked is a gap, as a hidden child counts in it unseen', isDeepStrictEqual([places(marked), gapsOf(marked), places(stuck), gapsOf(stuck), places(unmarked), gapsOf(unmarked)], [[undefined, 'fixed'], [], ['sticky', undefined], [], [undefined, undefined], [['w.position', 'fixed-children']]]), JSON.stringify([marked, stuck, unmarked]));
+    // a text's own bindings, each by its token's name under the field Figma binds, the rest by value; none bound, its string
+    const words = (bindings, more = {}) => one({ type: 'TEXT', text: 'Hi', textStyle: 'literal', fontSize: 14, fontFamily: 'Inter', fontStyle: 'Semi Bold Italic', lineHeight: '20', letterSpacing: '2%', ...(bindings && { bindings }), ...more }).anatomy.w, face = { fontFamily: 'Inter', fontSize: 14, fontWeight: 600, italic: true, lineHeight: 20 };
+    const all = words({ fontFamily: 'Font/sans', fontSize: 'Font/size', fontWeight: 'Font/weight', fontStyle: 'Font/style', lineHeight: 'Font/line', letterSpacing: 'Font/tracking', paragraphSpacing: 'Font/after', paragraphIndent: 'Font/indent' });
+    // covers derive: bound-text-fields var-string
+    ok('a text\'s bound fields each name their token, a style name apart from a weight; one that binds none keeps its one string', isDeepStrictEqual([all.typography, all.letterSpacing, all.paragraphSpacing, all.paragraphIndent], [{ fontFamily: 'Font/sans', fontSize: 'Font/size', fontWeight: 'Font/weight', italic: true, fontStyle: 'Font/style', lineHeight: 'Font/line' }, 'Font/tracking', 'Font/after', 'Font/indent'])
+      && isDeepStrictEqual(words({ fontStyle: 'Font/style' }).typography, { ...face, fontStyle: 'Font/style' }) && isDeepStrictEqual(words({ fontSize: 'Font/size' }, { lineHeight: '150%' }).typography, { ...face, fontSize: 'Font/size', lineHeight: '150%' })
+      && isDeepStrictEqual([words({ letterSpacing: 'Font/tracking' }).typography, words(null).typography], ['literal 14/20 semibold italic Inter', 'literal 14/20 semibold italic Inter']), JSON.stringify([all, words({ fontStyle: 'Font/style' })]));
+    // motion variables stay in the token file, typed there: a time in seconds, an easing as Figma's own object, a spring
+    // and a hold as stated; the contract names the one a reaction or layer binds, and holds none of it
+    const spring = { type: 'GENTLE', easingFunctionSpring: { bounce: 0.25 } }, motion = { name: 'Motion', modes: ['Base'], values: { Base: { 'Time/fast': 0.07, 'Ease/in': spring, 'Ease/hold': { type: 'HOLD' } } }, types: { 'Time/fast': 'TIMING', 'Ease/in': 'EASING', 'Ease/hold': 'EASING' } };
+    const set = Object.keys(motion.types).map((variable) => ({ type: 'SET_VARIABLE', variable, collection: 'Motion' })), timed = one({ reactions: on(...set) }), before = JSON.stringify(motion);
+    // covers derive: var-easing-timing
+    ok('an easing or timing variable is named with its collection, so its type and value are found in the token file, a spring or hold never made a curve', isDeepStrictEqual(timed.anatomy.w.reactions[0].actions.map((a) => [motion.types[a.variable], motion.values.Base[a.variable]]), [['TIMING', 0.07], ['EASING', spring], ['EASING', { type: 'HOLD' }]]) && !/bounce|HOLD|0\.07/.test(JSON.stringify(timed)) && !gapsOf(timed).length && JSON.stringify(motion) === before, JSON.stringify(timed)); }
   // a state drawn as a variant: what it changes, under the prop and value that select it
   const states = (axis, on) => derive({ name: 'T', id: '9:61', props: { [axis]: on === 'True' ? ['False', 'True'] : ['Rest', on] }, variants: [on === 'True' ? 'False' : 'Rest', on].map((v, i) => ({ name: `${axis}=${v}`, type: 'COMPONENT', w: 40, h: 20, fills: [i ? 'Color/on' : 'Color/off'] })) });
   const pressed = [states('State', 'Pressed'), states('State', 'Pressed')], checked = [states('Checked', 'True'), states('Checked', 'True')];

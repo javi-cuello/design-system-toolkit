@@ -44,7 +44,7 @@ const { variantValues: valuesOf } = require('../shared/names.js');
 
 const KIND = { TEXT: 'text', INSTANCE: 'instance', SLOT: 'slot', FRAME: 'container', GROUP: 'container', COMPONENT: 'container', COMPONENT_SET: 'container', SECTION: 'container' };
 // alignment and sizing words, from the one table every direction reads
-const { alignFromFigma, sizeFromFigma, typeFromFigma, spacingFromFigma, belowZero, cornersDrawn, CLEARED, UNCLIPPED, sameAsRead } = require('./rules.mjs');
+const { alignFromFigma, sizeFromFigma, typeFromFigma, faceWeight, spacingFromFigma, belowZero, cornersDrawn, CLEARED, UNCLIPPED, sameAsRead } = require('./rules.mjs');
 // a long-running process (the snapshot router) reads this file fresh and keeps the rules.mjs it first loaded, which
 // clearing require.cache never reloads: one without these helpers derives as before them, never a throw (store.cjs
 // deletes a contract whose derive threw)
@@ -87,6 +87,34 @@ function textFace(n, e) {
   if (typeof n.paragraphIndent === 'number') e.paragraphIndent = n.paragraphIndent;
   for (const k of ['hangingPunctuation', 'hangingList']) if (n[k] === true) e[k] = true;
 }
+/* A text's own fields bound to variables (the walk's bindings, a uniform one of a text no style names), each by its token's
+   name: the face's as an object in place of the one string, the rest of the face by value; the spacings on the part. A
+   style name's token is its own field beside the weight and slant that name resolves to. A text of several faces holds no
+   one object, so its bound face is said unread (flatten). */
+const FACE = ['fontFamily', 'fontSize', 'fontWeight', 'fontStyle', 'lineHeight'], SPACING = ['letterSpacing', 'paragraphSpacing', 'paragraphIndent'];
+function textBindings(n, e, b) {
+  for (const k of SPACING) if (b[k]) e[k] = b[k];
+  if (n.textStyle !== 'literal' || !FACE.some((k) => b[k])) return;
+  const { weight, slant } = typeof n.fontStyle === 'string' ? faceWeight(n.fontStyle) : {}, lh = n.lineHeight == null ? undefined : String(n.lineHeight);
+  const own = { fontFamily: n.fontFamily, fontSize: n.fontSize, fontWeight: weight, italic: slant ? true : undefined, fontStyle: undefined, lineHeight: lh === 'auto' ? 0 : lh === undefined || lh.endsWith('%') ? lh : +lh };
+  e.typography = Object.fromEntries(Object.entries(own).map(([k, v]) => [k, b[k] || v]).filter(([, v]) => v !== undefined));
+}
+/* What a layer states only in part, by the contract field it is in: what Figma names by an id that the walk could not
+   name (a pattern's source, a reaction's destination, variable or mode, outside the component or its library), and a
+   shader, whose id and properties no walk reads. Null is Figma's own none. */
+const NAMED = { NODE: [['destination', 'reaction-destination']], UPDATE_MEDIA_RUNTIME: [['destination', 'reaction-destination']], SET_VARIABLE: [['variable', 'reaction-variable']], SET_VARIABLE_MODE: [['collection', 'reaction-mode'], ['mode', 'reaction-mode']], PATTERN: [['source', 'pattern-source']], SHADER: [['id', 'shader']] };
+const WHY = { 'pattern-source': 'the walk names no component or layer of this one that the pattern repeats', 'reaction-destination': 'the walk names no component or layer of this one that a reaction goes to', 'reaction-variable': 'the walk names no variable a reaction sets or reads', 'reaction-mode': 'the walk names no collection or mode a reaction sets', shader: 'the walk reads neither the shader this runs nor its properties' };
+function unnamedIn(v, out = new Set()) {
+  if (!v || typeof v !== 'object') return out;
+  if (!Array.isArray(v)) {
+    for (const [k, kind] of Object.hasOwn(NAMED, v.type) ? NAMED[v.type] : []) if (v[k] === undefined) out.add(kind);
+    if (v.type === 'VARIABLE_ALIAS' && v.variable === undefined && !(v.value && typeof v.value === 'object')) out.add('reaction-variable');
+  }
+  for (const x of Object.values(v)) unnamedIn(x, out);
+  return out;
+}
+// how a layer stays while its frame scrolls, by the word Figma's REST gives it (HasFramePropertiesTrait's scrollBehavior), as CSS's position
+const SCROLL_HELD = { FIXED: 'fixed', STICKY_SCROLLS: 'sticky' };
 /* A group's constraints by its children's (element): per axis, the one word every child states (a child group by its own
    children's); none where either axis has no one word (a constraint is stated on both axes or neither), or that word is
    stretch. Tested by test-contract.mjs. */
@@ -273,6 +301,7 @@ function element(n, parent, known, up = null, axes = [], turned = false, kinds =
   // properties/nodes-layoutpositioning/: in a frame with none, one kept from a layout since removed places nothing, and
   // code reads no position there either, from-code's unplacedIn)
   if (n.absolute) { if (!up || up.layout) e.position = 'absolute'; if (n.x != null) e.absolute = boxAt(n, up); }
+  if (Object.hasOwn(SCROLL_HELD, n.scrollBehavior || '')) e.position = SCROLL_HELD[n.scrollBehavior];
   // how it follows its parent's size where no auto layout places it (snapshot 0.61.0 on): a ring stretched round its box
   if (n.constraints) { const [h, v] = n.constraints.toLowerCase().split('/'); e.constraints = { horizontal: h, vertical: v }; }
   // a group's, which Figma never states (GroupNode has none: "to change the constraints of a group via the API, you must
@@ -355,6 +384,8 @@ function element(n, parent, known, up = null, axes = [], turned = false, kinds =
   // which way it scrolls in a prototype (Figma's overflowDirection; NONE says nothing), and the notes written on it
   if (n.overflowDirection && n.overflowDirection !== 'NONE') e.overflowDirection = n.overflowDirection;
   if (Array.isArray(n.notes) && n.notes.length) e.annotations = n.notes;
+  // (its prototype's reactions, as the walk writes them: Figma's alone, no CSS states one)
+  if (Array.isArray(n.reactions) && n.reactions.length) e.reactions = n.reactions;
   // a shape the library drew as one rather than a box: an ellipse (a badge's dot), a rectangle (a focus ring), a line
   // (a divider: Figma's line, no height, turned to stand up; the walk records no path for it)
   if (n.type === 'ELLIPSE') e.shape = 'ellipse';
@@ -416,6 +447,7 @@ function element(n, parent, known, up = null, axes = [], turned = false, kinds =
       if (n.textDecoration) e.textDecoration = n.textDecoration.toLowerCase();
       textFace(n, e);
     }
+    if (!n.textStyle || n.textStyle === 'literal' || n.textStyle === 'mixed') textBindings(n, e, b);
     if (n.text !== undefined) e.content = n.text;
   }
   return e;
@@ -867,6 +899,10 @@ function flatten(list, characters = new Map(), known = [], axes = [], turned = n
       else gap(`${id}.content`, 'slot-property', at.length ? 'the walk records this layer\'s slot property in other variants only' : 'no slot property references this slot layer (its slotContentId is unset)');
     }
     if (Array.isArray(node.styledTextSegments) && (textRuns(node) || []).some((r) => r.typography === 'literal')) gap(`${id}.styledTextSegments`, 'text-run', 'a part of this text whose size, line height or face the walk does not give in full');
+    if (node.textStyle === 'mixed' && FACE.some((k) => (node.bindings || {})[k])) gap(`${id}.typography`, 'text-binding', 'a text of several faces binds a field of its face to a variable, which no one face holds');
+    for (const [field, v] of [[node.type === 'TEXT' ? 'color' : 'background', [node.fills, node.fillRanges]], ['border', node.strokes], ['shadow', node.effectLayers], ['reactions', node.reactions]]) for (const kind of unnamedIn(v)) gap(`${id}.${field}`, kind, WHY[kind]);
+    // (the last N children stay, hidden ones counted (figma's numberOfFixedChildren), which the walk leaves out: only its mark on each says which)
+    if (node.numberOfFixedChildren > 0 && !(node.children || []).some((c) => c.scrollBehavior === 'FIXED')) gap(`${id}.position`, 'fixed-children', `${node.numberOfFixedChildren} of its last children stay while it scrolls, hidden ones counted, and the walk marks none it records`);
     if ((node.layout === 'HORIZONTAL' || node.layout === 'VERTICAL') && typeof node.align !== 'string') gap(`${id}.layout.align`, 'layout-align', 'an auto layout the walk records no alignment for');
     // the layer's own name where its id cannot say it back (a repeat, a boolean's link folded in)
     if (parent != null && partName(id) !== node.name) e.name = node.name;
@@ -1337,7 +1373,7 @@ const look = (e) => sorted(Object.fromEntries(Object.entries(e).filter(([k]) => 
    stroke, effect, opacity, clipping, blend, smoothing, min and max sizes) that equals its component's root at the instance's
    props is the component's, and left out, so code and a drawing leave it to the component and no sheet writes it
    twice. Its size is the placement's (fill, hug, a fixed width), kept. */
-const OWN = ['layout', 'padding', 'radius', 'background', 'fillStyle', 'border', 'shadow', 'opacity', 'overflow', 'blend', 'smoothing', 'targetAspectRatio', 'layoutGrids', 'overflowDirection', 'annotations', 'minWidth', 'maxWidth', 'minHeight', 'maxHeight', 'modes', 'modeIn'];
+const OWN = ['layout', 'padding', 'radius', 'background', 'fillStyle', 'border', 'shadow', 'opacity', 'overflow', 'blend', 'smoothing', 'targetAspectRatio', 'layoutGrids', 'overflowDirection', 'reactions', 'annotations', 'minWidth', 'maxWidth', 'minHeight', 'maxHeight', 'modes', 'modeIn'];
 /* The contract's one spelling of what two readings may say two ways, for every reader (derive, from-code): a stroke
    of one weight on all four sides is that weight (no sides). (An instance's prop at its component's default stays
    stated: to-figma picks the variant by it, and a nested instance's default is its holder's, not its component's; the
@@ -1467,7 +1503,7 @@ const cornered = (v) => v != null && v !== 0 && !(Array.isArray(v) && v.every((x
 // a paint a part draws (a cleared one, none, draws nothing)
 // A locked proportion, the guides or the scrolling direction the component's part has and this layer has not: the walk
 // records each wherever a layer has it, so the instance cleared it, said none; unsaid, it would be the component's.
-const sayUnset = (e, x) => { for (const f of ['targetAspectRatio', 'layoutGrids', 'overflowDirection']) if (x[f] !== undefined && x[f] !== CLEARED && e[f] === undefined) e[f] = CLEARED; };
+const sayUnset = (e, x) => { for (const f of ['targetAspectRatio', 'layoutGrids', 'overflowDirection', 'reactions']) if (x[f] !== undefined && x[f] !== CLEARED && e[f] === undefined) e[f] = CLEARED; };
 const paintOf = (v) => v != null && v !== CLEARED && !(Array.isArray(v) && !v.length);
 /* The one colour a placed component draws its glyph in at the instance's props: the background of its root's graphic
    children, where they hold one colour (an icon's vector, a slot placeholder's fill), else null. to-code writes it on
@@ -1760,6 +1796,7 @@ function unsayable(x, y, reading, overlap = true) {
   // (and the guides drawn over a frame, Figma's canvas alone)
   if (r.layoutGrids !== undefined && y.layoutGrids === undefined) delete r.layoutGrids;
   if (r.overflowDirection !== undefined && y.overflowDirection === undefined) delete r.overflowDirection;
+  if (r.reactions !== undefined && y.reactions === undefined) delete r.reactions;
   // (and which child paints on top, a layout's firstOnTop, where its children cannot overlap (`overlap` false: no gap
   // below 0, none placed absolutely): there the order they paint in shows nowhere, and a reading says none when it cuts,
   // from-code's stackLikeDesign taking the design's after by the same rule (a menu item's content). Where they can
