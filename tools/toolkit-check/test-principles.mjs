@@ -97,6 +97,40 @@ const COUNT = `import fs from 'node:fs'; const r = process.argv[process.argv.ind
   ok('one that has an id may move to another file', !worse(one([text]), one([{ ...text, file: 'g' }])).length);
   ok('a counter with much to say is cut, the rest counted', worse(one([]), one('abcdefg'.split('').map((file) => ({ file, bad: 1 })))).join().endsWith('A1: and 2 more'));
 
+  // a loaded machine: a few at once, and one past its limit again alone
+  const many = [...'ABCDEFGHIJ'].map((_, i) => `  - \`A${i + 1}\` n: \`tools/busy.mjs --count ${i}\``);
+  put('tools/busy.mjs', `import fs from 'node:fs'; import path from 'node:path'; const at = path.join(process.argv[process.argv.indexOf('--root') + 1], 'on'); fs.mkdirSync(at, { recursive: true }); const me = path.join(at, String(process.pid)); fs.writeFileSync(me, ''); await new Promise((r) => setTimeout(r, 300)); const bad = fs.readdirSync(at).length; fs.rmSync(me); console.log(JSON.stringify([{ file: 'a', bad }]));`);
+  const most = Object.values(await counts(root, { list: list(many) })).map((c) => c.items[0].bad);
+  ok('no more than a few counters run at once', most.length === 10 && Math.max(...most) <= 4, most.join());
+  put('tools/late.mjs', `import fs from 'node:fs'; const f = process.argv[process.argv.indexOf('--root') + 1] + '/ran'; if (!fs.existsSync(f)) { fs.writeFileSync(f, ''); setTimeout(() => {}, 60000); } else console.log('[{"file":"a","bad":0}]');`);
+  const LATE = list(['  - `A1` n: `tools/late.mjs --count`']), late = (await counts(root, { list: LATE, limit: 4000 })).A1;
+  ok('a counter that ran past its limit is run again alone, once', late.of === 1, JSON.stringify(late));
+  put('tools/late.mjs', 'setTimeout(() => {}, 60000);');
+  ok('…and one past it again is not measured, and says so', /ran past 1 s/.test((await counts(root, { list: LATE, limit: 200 })).A1.why));
+  back();
+
+  // the base's items, kept: counted again when the counter, a file it names or the commit changes, and by nothing else
+  process.env.TOOLKIT_LOCK_DIR = join(root, '.git/lock');
+  const KEPT = 'tools/toolkit-check/same-body.mjs', of = list([COUNTER.replace('tools/count.mjs', KEPT)]), asks = join(root, '.git/asks');
+  const counted = async (sha) => { writeFileSync(asks, ''); const a = (await counts(root, { list: of, sha })).A1; return `${a.n}/${a.of}${readFileSync(asks, 'utf8')}`; };
+  const code = (more = '') => put(KEPT, `import fs from 'node:fs'; import './part.mjs'; fs.appendFileSync(${JSON.stringify(asks)}, ' ran'); fs.readFileSync(new URL('./words.json', import.meta.url)); console.log('[{"file":"a","bad":1}]');${more}`);
+  code(); put('tools/toolkit-check/part.mjs', ''); put('tools/toolkit-check/words.json', '1');
+  ok('the base\'s items are counted once for a commit', await counted('c1') === '1/1 ran' && await counted('c1') === '1/1');
+  put('data/other', 'x'); ok('…a file the counter does not name changes nothing', await counted('c1') === '1/1');
+  put('tools/toolkit-check/words.json', '2'); ok('…a data file it reads does', await counted('c1') === '1/1 ran');
+  put('tools/toolkit-check/part.mjs', '//'); ok('…a script it runs does', await counted('c1') === '1/1 ran');
+  code('//'); ok('…its own code does', await counted('c1') === '1/1 ran' && await counted('c1') === '1/1');
+  ok('…another commit does', await counted('c2') === '1/1 ran');
+  ok('…and a tree with no commit named is never answered from a kept one', await counted(null) === '1/1 ran');
+  put(KEPT, "console.log('none')"); ok('…nor is a count that failed kept, and only a few answers stay', !!(await counts(root, { list: of, sha: 'c1' })).A1.why && !!(await counts(root, { list: of, sha: 'c1' })).A1.why && readdirSync(join(root, '.git/lock/principles')).length === 3);
+  delete process.env.TOOLKIT_LOCK_DIR; back();
+
+  // a base that cannot be taken out leaves nothing behind
+  { const bin = join(root, '.git/fake'), tmp = join(root, '.git/tmp'), real = execFileSync('sh', ['-c', 'command -v git'], { encoding: 'utf8' }).trim(); mkdirSync(bin); mkdirSync(tmp);
+    writeFileSync(join(bin, 'git'), `#!/bin/sh\ncase " $* " in *" checkout "*) echo no room >&2; exit 1;; esac\nexec ${real} "$@"\n`, { mode: 0o755 });
+    const r = spawnSync(process.execPath, [join(HERE, 'principles.mjs'), '--root', root, '--check'], { encoding: 'utf8', env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, TMPDIR: tmp } });
+    ok('a base that cannot be taken out is red and leaves no folder', r.status !== 0 && /no room/.test(r.stderr) && !readdirSync(tmp).some((f) => f.startsWith('principles-')), `${r.stderr}\n${readdirSync(tmp)}`); }
+
   // the one trade the rules allow (§C clause D): a new rule nothing checks, with an old one checked or retired in the same change
   const rule = (id, bad) => ({ file: 's.md', id, bad }), g1 = (id, was, now, has = () => true) => { const told = []; const c = (items) => ({ [id]: { n: 0, of: items.length, items } }); return { red: worse(c(was), c(now), { has, tell: (t) => told.push(t) }).join('\n'), told: told.join('\n') }; };
   const swap = g1('G1', [rule('s 1', 1), rule('s 2', 1)], [rule('s 1', 0), rule('s 2', 1), rule('s 3', 1)]);
@@ -203,10 +237,11 @@ const COUNT = `import fs from 'node:fs'; const r = process.argv[process.argv.ind
   const ofSample = (id) => id === 'B4' || id[0] === 'F';
   for (const id of ids) if (!ofSample(id)) PLANTS[id]();
   execFileSync('git', ['-C', repo, 'add', '-A']);
-  const first = await counts(repo, { code: CODE, list: real });
+  const only = (keep) => real.map((p) => ({ ...p, parts: p.parts.filter((x) => x.id && keep(x.id)) }));
+  const first = await counts(repo, { code: CODE, list: only((id) => !ofSample(id)) });
   for (const id of ids) if (ofSample(id)) PLANTS[id]();
   execFileSync('git', ['-C', repo, 'add', '-A']);
-  const second = await counts(repo, { code: CODE, list: real }), after = Object.fromEntries(ids.map((id) => [id, (ofSample(id) ? second : first)[id]]));
+  const second = await counts(repo, { code: CODE, list: only(ofSample) }), after = Object.fromEntries(ids.map((id) => [id, (ofSample(id) ? second : first)[id]]));
   // (more than one: A6's fault asks for a component by its name; E4's and I3's are two suites no step is recorded for;
   // a change J1's fault leaves with no test is followed nowhere either)
   const more = (id) => ({ D2: 2, H3: 3, J2: 2 })[id] ?? 1;

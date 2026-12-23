@@ -10,6 +10,9 @@
  *   … --json --at <commit>                             the same, of that commit's tree, by this tree's counters
  *   … --root <dir>                                     another tree (the tests')
  *
+ * The base's items are kept (`principles/` in the lock folder) for the counters named in KEPT, which read nothing but the
+ * tree they are given and their own code, under the base's commit and a hash of that code (codeOf); the rest run each time.
+ * A few counters run at once, and one that passes its limit runs again alone: a loaded machine is not a worse number.
  * No number is typed here. A counter is a script's own `--count`, which says which items it read and which are bad
  * (tools/shared/count.mjs); fewer is better. A new counter is one line of the list. "not measured" is a counter that
  * gave no number here, never a 0.
@@ -23,9 +26,11 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { createHash } from 'node:crypto';
 import { execFile, execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { countRoot, readItems, tally, keyOf } from '../shared/count.mjs';
+import { lockDir } from '../shared/lock.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 export const LIST = 'standards/toolkit-standard.md';
@@ -49,14 +54,55 @@ export function principles(md) {
 export const listOf = (root) => principles(fs.readFileSync(path.join(root, LIST), 'utf8'));
 const countersOf = (list) => list.flatMap((p) => p.parts.filter((x) => x.id));
 
-/* One counter, by `code`'s script, on the tree at `root` → { n, of, items, beside? } or { why }. `beside`: what it says on stderr */
-const run = (code, c, root) => new Promise((done) => execFile(process.execPath, [path.join(code, c.script), ...c.args, '--items', '--root', root], { encoding: 'utf8', timeout: 60000, maxBuffer: 1 << 26 }, (e, out, err) => {
+const AT_ONCE = Math.max(1, Math.min(4, Math.floor(os.availableParallelism() / 3))); // chosen (2026-12-23): 41 started together on 12 cores each had a fraction of one
+const LIMIT = 60000; // chosen: twice the longest counter's time alone on a loaded machine (26 s, load 31 on 12 cores, 2026-12-23)
+const ALONE = 5; // chosen (2026-12-23): how many times its limit a counter that passed it gets when run again by itself
+
+/* One counter, by `code`'s script, on the tree at `root` → { n, of, items, beside? } or { why, late? }. `beside`: what it says on stderr */
+const run = (code, c, root, limit) => new Promise((done) => execFile(process.execPath, [path.join(code, c.script), ...c.args, '--items', '--root', root], { encoding: 'utf8', timeout: limit, maxBuffer: 1 << 26 }, (e, out, err) => {
   const items = e ? null : readItems(out);
-  done(items ? { ...tally(items), items, ...(err.trim() && { beside: err.trim().split('\n') }) } : { why: String(err || (e && e.message) || 'it printed no items (tools/shared/count.mjs)').trim().split('\n').find((l) => /\S/.test(l)).slice(0, 200) });
+  done(items ? { ...tally(items), items, ...(err.trim() && { beside: err.trim().split('\n') }) } : e?.killed && e.signal === 'SIGTERM' ? { late: true, why: `it ran past ${limit / 1000} s` }
+    : { why: String(err || (e && e.message) || 'it printed no items (tools/shared/count.mjs)').trim().split('\n').find((l) => /\S/.test(l)).slice(0, 200) });
 }));
-/* → { <id>: { n, of, items } | { why } } */
-export async function counts(root, { code = root, list = listOf(code) } = {}) {
-  return Object.fromEntries(await Promise.all(countersOf(list).map(async (c) => [c.id, await run(code, c, root)])));
+
+/* The counters whose answer for a commit is kept: those that take seconds and read only the tree they are given, its history
+   and their own code. One that reads the reports, the kept times, git's settings, Chrome or main's branch, or runs other
+   scripts that could fail for a reason of the moment, is never here. */
+const KEPT = ['outside-lists', 'traced-values', 'same-body', 'name-branches', 'widened', 'source-matches', 'unused-exports', 'run-leaves'].map((n) => `tools/toolkit-check/${n}.mjs`);
+const KEEP = 3; // chosen (2026-12-23): how many answers of one counter stay, for a few branches' bases
+/* A hash of what a script runs from: itself and every file of `code` its text names, by the file's own name, followed
+   through each script. More than it reads, never less, save a file whose name is put together at run time. */
+export function codeOf(code, script) {
+  const named = new Map(), seen = new Set(), h = createHash('sha1');
+  for (const f of git(code, 'ls-files', '-co', '--exclude-standard', '-z').split('\0').filter(Boolean)) named.set(path.basename(f), [...(named.get(path.basename(f)) || []), f]);
+  const visit = (f) => {
+    if (seen.has(f) || !fs.statSync(path.join(code, f), { throwIfNoEntry: false })?.isFile()) return;
+    seen.add(f);
+    if (/\.[cm]?js$/.test(f)) for (const [name] of fs.readFileSync(path.join(code, f), 'utf8').matchAll(/[\w.@-]+\.\w+/g)) for (const to of named.get(name) || []) visit(to);
+  };
+  for (const f of [script, 'package.json', 'package-lock.json']) visit(f);
+  for (const f of [...seen].sort()) h.update(`${f}\0`).update(fs.readFileSync(path.join(code, f))).update('\0');
+  return h.digest('hex');
+}
+/* `make`'s answer for one counter on the tree of the commit `sha`, or the one kept. Only an answer with items is kept. */
+async function keptOr(code, c, sha, make) {
+  if (!sha || !KEPT.includes(c.script)) return make();
+  const dir = path.join(lockDir(), 'principles'), file = path.join(dir, `${c.id}-${createHash('sha1').update(JSON.stringify([sha, c.script, c.args, process.version, codeOf(code, c.script)])).digest('hex')}.json`);
+  if (fs.existsSync(file)) { const items = readItems(fs.readFileSync(file, 'utf8')); if (items) return { ...tally(items), items }; }
+  const got = await make();
+  if (got.why) return got;
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(`${file}.${process.pid}`, JSON.stringify(got.items)); fs.renameSync(`${file}.${process.pid}`, file);
+  const age = (f) => fs.statSync(path.join(dir, f), { throwIfNoEntry: false })?.mtimeMs ?? 0;
+  for (const f of fs.readdirSync(dir).filter((x) => x.startsWith(`${c.id}-`)).sort((a, b) => age(b) - age(a)).slice(KEEP)) fs.rmSync(path.join(dir, f), { force: true });
+  return got;
+}
+/* → { <id>: { n, of, items } | { why } }. `sha`: the commit `root` holds, whole and unchanged, where its answers may be kept. */
+export async function counts(root, { code = root, list = listOf(code), sha = null, limit = LIMIT } = {}) {
+  const all = countersOf(list), got = {}, queue = [...all], ask = async (c, ms) => { got[c.id] = await keptOr(code, c, sha, () => run(code, c, root, ms)); };
+  await Promise.all(Array.from({ length: AT_ONCE }, async () => { for (let c; (c = queue.shift());) await ask(c, limit); }));
+  for (const c of all) if (got[c.id].late) await ask(c, limit * ALONE);
+  return Object.fromEntries(all.map((c) => [c.id, got[c.id]]));
 }
 
 /* What is wrong with the list itself: a principle with no part, a part that is none of the three, or one with no check;
@@ -140,8 +186,10 @@ export function worse(before, after, { was = Object.keys(before), has = () => tr
 function baseTree(root, at) {
   let sha; try { sha = at ? git(root, 'rev-parse', '--verify', '--quiet', '--end-of-options', `${at}^{commit}`) : git(root, 'merge-base', 'refs/remotes/origin/main', 'HEAD'); } catch { return null; }
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'principles-'));
-  git(root, 'clone', '-q', '--shared', '--no-checkout', root, dir);
-  git(dir, 'checkout', '-q', '--detach', sha);
+  try {
+    git(root, 'clone', '-q', '--shared', '--no-checkout', root, dir);
+    git(dir, 'checkout', '-q', '--detach', sha);
+  } catch (e) { fs.rmSync(dir, { recursive: true, force: true }); throw e; }
   // (a counter that reads the repo's own address reads the same one on both sides)
   try { git(dir, 'remote', 'set-url', 'origin', git(root, 'remote', 'get-url', 'origin')); } catch { /* the repo has no origin to copy */ }
   const moved = new Map(), f = git(root, 'diff', '-M', '--diff-filter=R', '--name-status', '-z', sha).split('\0');
@@ -161,7 +209,7 @@ if (isMain) {
     const base = baseTree(root, at), clear = () => { if (base) fs.rmSync(base.dir, { recursive: true, force: true }); };
     process.once('SIGTERM', () => { clear(); process.exit(1); }); // its caller's limit
     if (!base) { console.error(at ? `${root} has no commit ${at}` : 'no origin/main here to count from'); process.exit(1); }
-    try { console.log(JSON.stringify(await counts(base.dir, { code: root, list }), NUMBERS)); } finally { clear(); }
+    try { console.log(JSON.stringify(await counts(base.dir, { code: root, list, sha: base.sha }), NUMBERS)); } finally { clear(); }
     process.exit(0);
   }
   const now = await counts(root, { list });
@@ -172,7 +220,7 @@ if (isMain) {
     const bad = wrongs(list, root), base = baseTree(root);
     let old = {}, was = [];
     if (!base) bad.push('not compared: no origin/main here to count from; git fetch origin main');
-    else try { const l = listOf(base.dir); was = countersOf(l).map((c) => c.id); bad.push(...lost(l, list, base.now, console.log)); old = await counts(base.dir, { code: root, list }); } finally { fs.rmSync(base.dir, { recursive: true, force: true }); }
+    else try { const l = listOf(base.dir); was = countersOf(l).map((c) => c.id); bad.push(...lost(l, list, base.now, console.log)); old = await counts(base.dir, { code: root, list, sha: base.sha }); } finally { fs.rmSync(base.dir, { recursive: true, force: true }); }
     const has = (file, text) => { const at = path.join(root, file); return fs.existsSync(at) && (!text || fs.readFileSync(at, 'utf8').includes(text)); };
     bad.push(...worse(old, now, { was, has, now: base?.now, tell: console.log }));
     for (const b of bad) console.log(b);
