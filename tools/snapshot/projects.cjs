@@ -1162,13 +1162,13 @@ const prefixedOf = (dtcg) => (dtcg && fs.existsSync(dtcg) ? [...require('../toke
 /* The release of the walk that took a file, as the stored tokens record it for that file; for a file they record none of,
    the oldest of the store's: null where none is recorded, and derive then says that no absence can be told (its FACTS, `walk-release`). */
 const releaseIn = (tokens, file) => { const { releaseOf, oldestRelease } = require('./spec.cjs'), kept = (((tokens || {})._meta || {}).sources || {})[file]; return kept ? releaseOf(tokens, file) : oldestRelease(tokens); };
-/* The release the walk of each folder's own file is recorded at, null where the store records none for it: for one that
-   states what a walk never read, where releaseIn's oldest would be a guess. A store no project registers with one file
+/* The release of the walk that read each folder (its file's; for another library's component, the file that placed it),
+   null where the store records none for it: for one that states what a walk never read, where releaseIn's oldest would be a guess. A store no project registers with one file
    walked is that file's. */
 function walkedAt(componentsDir, projectsDir) {
   const of = storeLibraries(componentsDir, projectsDir), tokens = of ? of.tokens : tokensOf({ tokens: path.join(componentsDir, '..', 'tokens.json') });
   const meta = (tokens && tokens._meta) || {}, files = meta.sources ? Object.keys(meta.sources) : null;
-  return (folder) => { const file = of ? of.fileOf(folder) : files && files.length === 1 ? files[0] : undefined;
+  return (folder) => { const file = of ? of.readBy(folder) : files && files.length === 1 ? files[0] : undefined;
     return (files ? ((meta.sources[file] || {}).plugin) : meta.plugin) || null; };
 }
 function deriveOptions(ctx, fileKey, tokens, dtcg = null) {
@@ -1284,12 +1284,13 @@ function storeLibraries(componentsDir, projectsDir) {
     const ctx = auditContext(w.doc);
     let index = {};
     try { index = JSON.parse(fs.readFileSync(w.paths.index, 'utf8')).components || {}; } catch { /* no index: every folder under the defaults */ }
-    // (`libraryOf`, the library whose settings a folder is read under: its file; another library's component the store
+    // (`readBy`, the file whose walk read a folder; `libraryOf`, the library whose settings a folder is read under: its file; another library's component the store
     // keeps (`remote`), the file that placed and read it (`via`); one naming neither (unindexed, or an entry with no file
     // or via), the project's one components library where it has one alone, as librarySettingsFor takes a draft)
     const libs = Object.keys(ctx.libraries || {});
-    const libraryOf = (folder) => { const e = index[folder] || {}; return e.file || e.via || (libs.length === 1 ? libs[0] : undefined); };
-    return { ctx, nameOf: (folder) => (index[folder] || {}).name, tokens: tokensOf(w.paths), fileOf: (folder) => (index[folder] || {}).file, libraryOf, styles: w.paths.styles, dtcg: dtcgOf(w.paths), snapshotTokens: w.paths.tokens || null, paths: w.paths, index: w.paths.index || null, doc: w.doc };
+    const readBy = (folder) => { const e = index[folder] || {}; return e.file || e.via; };
+    const libraryOf = (folder) => readBy(folder) || (libs.length === 1 ? libs[0] : undefined);
+    return { ctx, nameOf: (folder) => (index[folder] || {}).name, tokens: tokensOf(w.paths), fileOf: (folder) => (index[folder] || {}).file, readBy, libraryOf, styles: w.paths.styles, dtcg: dtcgOf(w.paths), snapshotTokens: w.paths.tokens || null, paths: w.paths, index: w.paths.index || null, doc: w.doc };
   }
   return null;
 }

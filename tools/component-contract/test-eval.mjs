@@ -188,7 +188,7 @@ ok('a component measured since the accept is held until accepted; one that came 
       [[shrink, 'self'], [shrink, 'second'], [shrink, undefined], [{ ...shrink, library: 0 }, 'browser'], [{ ...shrink, library: 1, drawn: null }, 'browser'], [{ ...shrink, at: 'box.width' }, 'browser'], [{ ...shrink, at: 'box.madeUp' }, 'browser']].every(([r, leg]) => kindOn(r, leg) === null), null);
     const link = { at: 'label.hyperlink', library: null, drawn: { type: 'URL', value: 'https://example.com/' } };
     ok('…a field a later walk began to read has no kind where the store records no release', kindOn(link, 'browser') === null, kindOn(link, 'browser'));
-    // (the store of two files, one walked before links were read and one that says no release, both older by the store's oldest)
+    // (stores no project registers: of one file its walk's release counts, of two neither's does; a registered one's is test-router.mjs's)
     { const root = fs.mkdtempSync(path.join(os.tmpdir(), 'eval-walked-')), at = path.join(root, 'components'); fs.cpSync(path.join(home, 'components'), at, { recursive: true });
       const store = (meta) => { put(path.join(root, 'tokens.json'), { _meta: meta }); return rowKinds({ projectDir: root, paths: { components: at } }, 'field', [link], [], 'browser')[0]; };
       const said = [{ sources: { A: { plugin: '0.100.0' } } }, { plugin: '0.100.0' }, { sources: { A: { plugin: '99.0.0' } } }, { plugin: '0.100.0', sources: { A: { plugin: '0.100.0' }, B: { plugin: '99.0.0' } } }].map(store);

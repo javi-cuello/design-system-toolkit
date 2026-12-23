@@ -37,6 +37,7 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
   ok('…and the held-out judge takes its word: excused where every row moved in is of a named kind, refused where one is not', judge([shrinks]).unexcused === 0 && judge([mixed]).unexcused === 1, JSON.stringify([judge([shrinks]), judge([mixed])]));
   const two = judgeHeld('p', fall, { browser: { c: [was] } }, { browser: { c: [nearer, row({ kind: 'text', width: 'fill', color: 'C/a' })] } }, new Map([['no-figma-field', 'a reason']]));
   ok('…two rows at a place that held one are both said, never each the one before it got nearer', two.unexcused === 1 && /no kind 2/.test(two.lines[0]), JSON.stringify(two));
+  ok('…nor each of the one kind that would excuse it alone', judge([shrinks, code({ kind: 'text', flexShrink: 2 })]).unexcused === 1 && judge([shrinks]).unexcused === 0);
 }
 const R = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'reading-gate-test-')));
 // (the alias key and the roots file, the test's own, never this machine's)

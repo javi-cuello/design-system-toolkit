@@ -2469,6 +2469,17 @@ test("a component the store keeps from another library is derived under the libr
   } finally { console.warn = was; fs.rmSync(root, { recursive: true, force: true }); }
 });
 
+// 2026-12-23: another library's component has no `file` in the index, so its walk's recorded release was lost
+test("the release a walk is recorded at is the one of the file that read the component: its own, or the file that placed another library's", () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'walked-at-')), home = path.join(root, 'p'), dir = path.join(home, 'snapshot', 'components');
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(home, 'design-system-context.md'), '# x\n\n```json snapshot-routing\n' + JSON.stringify({ files: { library: { key: 'A', roles: ['components'] } } }) + '\n```\n\n```json audit-settings\n{ "libraries": { "A": {} } }\n```\n');
+  fs.writeFileSync(path.join(home, 'snapshot', 'index.json'), JSON.stringify({ components: { chip: { file: 'A' }, 'base-remote-44a342': { remote: true, key: 'k', via: 'A' }, late: { file: 'B' }, unread: { file: 'C' }, bare: {} } }));
+  fs.writeFileSync(path.join(home, 'snapshot', 'tokens.json'), JSON.stringify({ _meta: { plugin: '0.100.0', sources: { A: { plugin: '0.100.0' }, B: { plugin: '0.140.0' }, C: {} } } }));
+  try { assert.deepEqual(['chip', 'base-remote-44a342', 'late', 'unread', 'bare', 'unindexed'].map(contract.walkedAt(dir, root)), ['0.100.0', '0.100.0', '0.140.0', null, null, null]); }
+  finally { fs.rmSync(root, { recursive: true, force: true }); }
+});
+
 // report 205c4d61: the settings a library is read under say where its snapshot holds a variable named as the CSS keyword
 test("the settings name a library's own variable called currentColor, in its own spelling, and say nothing where it holds none", () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'keyword-settings-')), home = path.join(root, 'p'), dir = path.join(home, 'snapshot', 'components');
