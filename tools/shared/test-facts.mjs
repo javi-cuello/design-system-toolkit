@@ -7,7 +7,7 @@ import { facing, trailerIds, settled, KINDS } from './facts.mjs';
 let n = 0;
 const ok = (name, cond, why = '') => { n++; assert.ok(cond, `${name}${why ? `\n${why}` : ''}`); console.log('ok', name); };
 ok('the translation, the snapshot\'s spec, a plugin\'s code, a probe and the store face Figma by their path',
-  ['tools/component-contract/to-figma.mjs', 'tools/component-contract/rules.mjs', 'tools/component-contract/oracle-figma.mjs', 'tools/component-contract/eval.mjs',
+  ['tools/component-contract/to-figma.mjs', 'tools/component-contract/rules.mjs', 'tools/component-contract/rules-paint.mjs', 'tools/component-contract/oracle-figma.mjs', 'tools/component-contract/eval.mjs',
     'tools/snapshot/spec.cjs', 'plugins/design-system-snapshot/code.js', 'tools/component-contract/probes/ring-stroke-corner-grows.mjs',
     'tools/component-contract/figma-facts.json'].every((f) => facing(f).includes('figma')));
 ok('the code side, its driver and its store face the browser by their path',

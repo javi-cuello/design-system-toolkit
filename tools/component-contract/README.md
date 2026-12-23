@@ -112,6 +112,7 @@ It reads a project's stored specs and, for the code commands, its rendered code,
 | `layers.mjs` | draws one combination from the contract's layers |
 | `write.cjs` | writes every contract in a folder |
 | `rules.mjs` | the translation table between Figma, the contract and CSS |
+| `rules-paint.mjs` | its paints: fills, gradients and an angular stroke's ring, both ways |
 | `css.mjs` | turns a contract part into CSS declarations |
 | `to-code.mjs` | writes each component's stylesheet |
 | `to-markup.mjs` | writes each component's markup, mapping and stories |
