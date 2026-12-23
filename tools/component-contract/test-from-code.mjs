@@ -159,8 +159,28 @@ const ok = (name, cond, detail) => { n++; if (!cond && detail !== undefined) con
       [[null, null, 0, []], ['brightness(1.2) hue-rotate(90deg)', null, 0, []], ['saturate(1.5)', 4, 0, ['blur(2px) saturate(1.5)']], ['grayscale(1)', null, 1, ['grayscale(1) drop-shadow(rgb(0, 0, 0) 0px 1px 1px)']]]],
   ];
   // css-backgrounds-3 §2.6: a layer the size of its box or placed by its size's own rule has no place to say; another place moves it
-  ok('a background placed off its start is said, never dropped', JSON.stringify([['0% 0%', 'auto'], ['50% 50%', 'cover'], ['10px 5px', '100% 100%'], ['10px 5px', '20px 20px']].map(([backgroundPosition, backgroundSize]) => gaps({ backgroundImage: 'url("a.png")', backgroundPosition, backgroundSize }))) === JSON.stringify([[], [], [], ['background-position: 10px 5px']])
+  ok('a background placed off its start is said, never dropped', JSON.stringify([['0% 0%', 'auto'], ['50% 50%', 'cover'], ['10px 5px', '100% 100%'], ['0% 0%', 'cover'], ['0% 0%', 'contain'], ['10px 5px', '20px 20px']].map(([backgroundPosition, backgroundSize]) => gaps({ backgroundImage: 'url("a.png")', backgroundPosition, backgroundSize }))) === JSON.stringify([[], [], [], ['background-position: 0% 0%'], ['background-position: 0% 0%'], ['background-position: 10px 5px']])
+    && gaps({ backgroundImage: 'linear-gradient(rgb(0, 0, 0), rgb(255, 255, 255)), url("a,(b.png")', backgroundPosition: '0% 0%, 50% 50%', backgroundSize: 'cover' }).length === 0
     && gaps({ backgroundImage: 'none', backgroundPosition: '10px 5px' }).length === 0);
+  // a conic over a square box is the angular fill css.mjs writes it from: each text is that writer's (rules.mjs conicOf, over 40 x 40), each paint what it was given
+  { const paint = (css, box = { w: 40, h: 40 }) => { const r = R.fillsFromCss('transparent', css, box); return r.unread.length ? null : r.fills[0]; }, stops = (...a) => a.map(([position, color]) => ({ position, color }));
+    const near = (p, transform, want) => p && p.type === 'GRADIENT_ANGULAR' && p.transform.flat().every((v, i) => Math.abs(v - transform.flat()[i]) < 2e-6) && JSON.stringify(p.stops) === JSON.stringify(want);
+    const wrote = [['conic-gradient(from 90deg at 50% 50%, #ff0000 0%, #0000ff 100%)', [[1, 0, 0], [0, 1, 0]], stops([0, '#ff0000'], [1, '#0000ff'])],
+      ['conic-gradient(from 180deg at 50% 50%, #800080 0deg, #ff0000 25%, #0000ff 75%, #800080 360deg)', [[0, 1, 0], [-1, 0, 1]], stops([0.25, '#ff0000'], [0.75, '#0000ff'])],
+      ['conic-gradient(from 120deg at 41.9615% 47.3205%, #ff0000 0%, #00ff00 33.33%, #0000ff 90%, #ff0000 360deg)', [[0.866025, 0.5, -0.1], [-0.5, 0.866025, 0.3]], stops([0, '#ff0000'], [0.3333, '#00ff00'], [0.9, '#0000ff'])]];
+    // covers from-code: fill-angular
+    ok('a conic reads back as the angular fill it was written from', wrote.every(([css, transform, want]) => near(paint(css), transform, want)), JSON.stringify(wrote.map(([css]) => paint(css))));
+    ok('…as the page computes it too, its colours rgb()', near(paint('conic-gradient(from 180deg at 50% 50%, rgb(128, 0, 128) 0deg, rgb(255, 0, 0) 25%, rgb(0, 0, 255) 75%, rgb(128, 0, 128) 360deg)'), [[0, 1, 0], [-1, 0, 1]], stops([0.25, 'rgb(255, 0, 0)'], [0.75, 'rgb(0, 0, 255)'])));
+    // css-images-4 §3.5.3: past its end stops a gradient holds their colour, where Figma's blends round the seam (figma-fact:angular-gradient-sweep)
+    ok('…a conic with no seam of that blend holds its end colours, its own stops kept', near(paint('conic-gradient(rgb(255, 0, 0) 25%, rgb(0, 0, 255) 75%)'), [[0, -1, 1], [1, 0, 0]], stops([0, 'rgb(255, 0, 0)'], [0.25, 'rgb(255, 0, 0)'], [0.75, 'rgb(0, 0, 255)'], [1, 'rgb(0, 0, 255)']))
+      && near(paint('conic-gradient(rgb(0, 255, 0) 0deg, rgb(255, 0, 0) 90deg, rgb(0, 255, 0) 360deg)'), [[0, -1, 1], [1, 0, 0]], stops([0, 'rgb(0, 255, 0)'], [0.25, 'rgb(255, 0, 0)'], [1, 'rgb(0, 255, 0)'])), JSON.stringify(paint('conic-gradient(rgb(255, 0, 0) 25%, rgb(0, 0, 255) 75%)')));
+    ok('…and one over a box not square, or placed by a length, is said', paint(wrote[0][0], { w: 80, h: 40 }) === null && paint('conic-gradient(at 10px 50%, rgb(255, 0, 0) 0%, rgb(0, 0, 255) 100%)') === null); }
+  // css-values-4 §10.2: min(), max() and clamp() of lengths are a length; with a percentage, a share of the parent within bounds, no fill
+  { const size = (v) => R.sizeFromCss('width', { width: v }, { display: 'block' });
+    // covers from-code: css-fluid-type
+    ok('a size in min(), max() or clamp() is never read as fill', ['clamp(100px, 20rem, 400px)', 'min(100px, 20rem)', 'max(1rem, 24px)'].every((v) => JSON.stringify(size(v)) === JSON.stringify({ value: v }))
+      && ['clamp(100px, 50%, 400px)', 'min(100%, 400px)'].every((v) => size(v).value === v && quoted(size(v).lossy) === v), JSON.stringify(['clamp(100px, 20rem, 400px)', 'min(100%, 400px)'].map(size)));
+    ok('…a percentage alone, and a calc() with one, read as before', size('100%').value === 'fill' && !size('100%').lossy, JSON.stringify([size('100%'), size('calc(100% - 8px)')])); }
   // compositing-1 §3.2: isolate makes a group, Figma's NORMAL; the toolkit's own sheet writes it for stacking too, and beside mix-blend-mode where it is a blend
   ok('isolation reads as a normal blend only where the sheet states it, never the stacking the toolkit writes', JSON.stringify([isolatedBlend('auto', null, false), isolatedBlend('isolate', null, false), isolatedBlend('isolate', null, true), isolatedBlend('isolate', 'normal', true)]) === JSON.stringify([null, 'normal', null, 'normal']));
   // a text's parts: colours alone stay colorRanges; parts that differ in more are styledTextSegments, equal neighbours one, never both

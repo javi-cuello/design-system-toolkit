@@ -921,6 +921,41 @@ export function radialFromCss(css) {
   const n = (v) => { const w = +v.toFixed(6); return Object.is(w, -0) ? 0 : w; };
   return { type: 'GRADIENT_RADIAL', transform: [[n(1 / (2 * rx)), 0, n(-(x - rx) / (2 * rx))], [0, n(1 / (2 * ry)), n(-(y - ry) / (2 * ry))]], stops: g.stops.map((st) => ({ position: +(st.position / 100).toFixed(4), color: st.raw })) };
 }
+/* A conic-gradient()'s parts: the angle it starts `from` (deg), its centre (`x`, `y`: %), and each stop's colour as written,
+   place and unit (% or deg; Chrome keeps each stop's own: browser-fact:conic-stop-unit-kept). Null where a stop states no
+   one place or the head says anything else (a centre by a length). Read by conicFromCss and angularRingRead. */
+function conicParts(css) {
+  const parts = css.slice('conic-gradient('.length, -1).split(/,(?![^()]*\))/).map((s) => s.trim());
+  const head = /^(from|at)\b/.test(parts[0]) ? new RegExp(`^(?:from (${NUMBER})deg)?\\s*(?:at (${NUMBER})% (${NUMBER})%)?$`).exec(parts.shift()) : [];
+  const place = new RegExp(`^(.+?)\\s+(${NUMBER})(%|deg)$`), stops = parts.map((s) => { const m = place.exec(s); return m && !place.test(m[1]) ? { color: m[1], at: +m[2], unit: m[3] } : null; });
+  return head && stops.length && stops.every(Boolean) ? { from: +(head[1] ?? 0), x: +(head[2] ?? 50), y: +(head[3] ?? 50), stops } : null;
+}
+/* Figma's angular paint whose sweep starts `from` degrees round (`cu`, `cv`), in its unit square: the inverse of conicOf's. */
+function sweepOf(from, cu, cv) {
+  const t = ((from - 90) * Math.PI) / 180, cs = Math.cos(t), sn = Math.sin(t), r = (x) => +x.toFixed(6) + 0;
+  return [[r(cs), r(sn), r(0.5 - cs * cu - sn * cv)], [r(-sn), r(cs), r(0.5 + sn * cu - cs * cv)]];
+}
+/* A conic background layer as Figma's angular fill, over a square box alone: a conic sweeps the box's own angles, the
+   fill its unit square. Figma blends the last stop round the seam into the first (figma-fact:angular-gradient-sweep) where
+   CSS holds each end's colour, so the seam stops css.mjs adds (0deg, 360deg) are dropped only where they are that blend,
+   and a conic without them has its end colours held by stops of their own. Null where its stops turn back or leave the
+   turn. Tested by test-from-code.mjs. */
+function conicFromCss(css, box) {
+  const c = box && box.w > 0 && Math.abs(box.w - box.h) <= 0.01 ? conicParts(css) : null;
+  if (!c) return null;
+  const all = c.stops.map((s) => ({ position: +(s.at / (s.unit === 'deg' ? 360 : 100)).toFixed(6), color: s.color, deg: s.unit === 'deg' ? s.at : null }));
+  if (all.some((s, i) => s.position < 0 || s.position > 1 || (i && s.position < all[i - 1].position))) return null;
+  const rgb = (v) => { const h = /^#([0-9a-f]{6})$/i.exec(v), m = /^rgb\((\d+), (\d+), (\d+)\)$/.exec(v); return h ? [0, 2, 4].map((i) => parseInt(h[1].slice(i, i + 2), 16)) : m && m.slice(1).map(Number); };
+  const own = all.filter((s, i) => !(s.deg === 0 && i === 0) && !(s.deg === 360 && i === all.length - 1)), first = own[0], last = own[own.length - 1];
+  const seamed = () => {
+    const gap = 1 - last.position + first.position, a = rgb(last.color), b = rgb(first.color);
+    if (!(gap > 0) || !a || !b || (first.position > 0) !== (all[0] !== first) || (last.position < 1) !== (all[all.length - 1] !== last)) return false;
+    return all.filter((s) => !own.includes(s)).every((s) => { const v = rgb(s.color); return !!v && v.every((n, i) => Math.abs(n - (a[i] + (b[i] - a[i]) * ((1 - last.position) / gap))) <= 1); });
+  };
+  const kept = own.length && own.length < all.length && seamed() ? own : all, end = kept === all ? all[all.length - 1] : null;
+  const stops = [...(end && all[0].position > 0 ? [{ ...all[0], position: 0 }] : []), ...kept, ...(end && end.position < 1 ? [{ ...end, position: 1 }] : [])];
+  return { type: 'GRADIENT_ANGULAR', transform: sweepOf(c.from, c.x / 100, c.y / 100), stops: stops.map(({ position, color }) => ({ position, color })) };
+}
 export function fillsFromCss(color, image, box, clear = (c) => !c || /^(transparent|rgba\(0, 0, 0, 0\))$/.test(c), { size = '', repeat = '' } = {}) {
   const fills = [], unread = [], unsaid = [];
   if (!clear(color)) fills.push(color);
@@ -934,8 +969,8 @@ export function fillsFromCss(color, image, box, clear = (c) => !c || /^(transpar
     if (/^url\(/.test(l)) { const sz = per(size, i, layers.length), rp = per(repeat, i, layers.length); const tile = /^repeat\b/.test(rp) && !/no-repeat/.test(rp) && !/contain|cover/.test(sz); if (tile) { fills.push('IMAGE:TILE'); if (sz && !/^auto( auto)?$/.test(sz)) unsaid.push(`background (an image tiled at \`${sz}\`: the contract has no tile size)`); } else if (sz === 'contain') fills.push('IMAGE:FIT'); else if (sz === 'cover') fills.push('IMAGE:FILL'); else unread.push(`background (an image sized \`${sz || 'auto'}\`: neither cover nor contain, and the contract keeps no crop)`); continue; }
     // (a gradient or a colour at a size of its own is a pattern of tiles, or a part of the box, never one fill over it)
     const own = per(size, i, layers.length); if (own && !/^(auto|100%|cover|contain)( (auto|100%))?$/.test(own)) { unread.push(`background (${l.slice(0, 40)}… sized \`${own}\`: a tile or a part of the box, no fill over it)`); continue; }
-    // (a repeating gradient is stripes, never one Figma gradient; a conic, as gradientCss says of an angular fill)
-    if (/^conic-gradient\(/.test(l)) { unread.push(`background (${l.slice(0, 40)}…: a conic sweeps the box's own angles, Figma's angular gradient the layer's unit square, so no fill is read)`); continue; }
+    // (a repeating gradient is stripes, never one Figma gradient; a conic, the angular fill over a square box, where the two sweep alike)
+    if (/^conic-gradient\(/.test(l)) { const p = conicFromCss(l, box); if (p) fills.push(p); else unread.push(`background (${l.slice(0, 40)}…: a conic sweeps the box's own angles, Figma's angular gradient the layer's unit square, so no fill is read)`); continue; }
     // a radial one at a centre and two radii in percentages, as gradientCss writes it (and Chrome computes it)
     if (/^radial-gradient\(/.test(l)) { const p = radialFromCss(l); if (p) fills.push(p); else unread.push(`background (${l.slice(0, 40)}…: a layer no Figma paint reads)`); continue; }
     const g = /^linear-gradient\(/.test(l) ? parseGradient(l) : null;
@@ -964,7 +999,8 @@ export function lengthPx(v, remPx) {
   return +m[1] * (m[2] === 'rem' ? remPx : 1);
 }
 const BARE = new RegExp(`^${NUMBER}$`), DIMENSION = new RegExp(`^${NUMBER}[a-z%]+$`), STOP = new RegExp(`^(${NUMBER}%)?$`);
-const LENGTH = new RegExp(`^(${NUMBER}(px|rem|em)|0|var\\(--[\\w-]+\\)|calc\\(.+\\))$`);
+// (min(), max() and clamp() beside calc(): CSS Values 4, https://www.w3.org/TR/css-values-4/#comp-func)
+const LENGTH = new RegExp(`^(${NUMBER}(px|rem|em)|0|var\\(--[\\w-]+\\)|(?:calc|min|max|clamp)\\(.+\\))$`);
 // a size that is a length: LENGTH's, or a number in any other unit but a percentage (50vw, 20ch), never taken as no size
 const isLength = (v) => LENGTH.test(v) || (DIMENSION.test(v) && !/%$/.test(v));
 /* What of a size the contract has no word for, the value quoted: a share of the viewport (css-values-4 §6.1.2) or of a
@@ -1001,6 +1037,8 @@ export function sizeFromCss(axis, own, parent, { root = false } = {}) {
     // (a zero basis is no size: the item is its content's)
     if (isLength(basis) && !/%/.test(basis) && !/^0(px|rem|em)?$/.test(basis)) return sized(basis, basis);
   }
+  // (a share of the parent within bounds: css-values-4 §10.2)
+  if (/^(min|max|clamp)\(/.test(size) && /%/.test(size)) return { value: size, lossy: `\`${size}\`: a share of the parent within bounds, which Figma has no size for; read as the px drawn` };
   if (isLength(size) && !/%/.test(size)) return sized(size, size);
   if (/^(fit-content(\(.+\))?|max-content|min-content)$/.test(size)) return sized('hug', size);
   const upSize = word(parent[inline ? 'inline-size' : 'block-size'] ?? parent[axis]);
@@ -1206,20 +1244,12 @@ export function angularRingRead(o, W, H) {
   const hex = (c) => { if (c[0] === '#') return c.toLowerCase(); const v = c.match(/\d+(?:\.\d+)?/g).slice(0, 3).map(Number); return '#' + v.map((x) => Math.round(x).toString(16).padStart(2, '0')).join(''); };
   const paints = [];
   for (const L of o.image.match(/conic-gradient\((?:[^()]|\([^()]*\))*\)/g) || []) {
-    const body = L.slice('conic-gradient('.length, -1), parts = body.split(/,(?![^()]*\))/).map((s) => s.trim());
-    let from = 0, X = 50, Y = 50;
-    if (!/^(rgb|#)/.test(parts[0])) {
-      const head = parts.shift(), f = head.match(/from (-?[\d.]+)deg/), at = head.match(/at (-?[\d.]+)% (-?[\d.]+)%/);
-      if (f) from = +f[1]; if (at) { X = +at[1]; Y = +at[2]; }
-    }
+    const c = conicParts(L);
     // (a stop in degrees is a seam stop the writer added, 0deg first or 360deg last, dropped; any other is not its ring)
-    const read = parts.map((s) => { const c = s.match(/^(rgba?\([^)]*\)|#[0-9a-f]+)\s+(-?[\d.]+)(%|deg)$/i); return c && { position: +(+c[2] / 100).toFixed(4), color: hex(c[1]), deg: c[3] === 'deg' ? +c[2] : null }; });
-    if (read.some((s) => !s)) return null;
-    const stops = read.filter((s, i) => !(s.deg === 0 && i === 0) && !(s.deg === 360 && i === read.length - 1)).map(({ position, color, deg }) => (deg == null ? { position, color } : null));
+    if (!c || !c.stops.every((s) => /^(rgba?\([^)]*\)|#[0-9a-f]+)$/i.test(s.color))) return null;
+    const stops = c.stops.filter((s, i) => !(s.unit === 'deg' && ((s.at === 0 && i === 0) || (s.at === 360 && i === c.stops.length - 1)))).map((s) => (s.unit === '%' ? { position: +(s.at / 100).toFixed(4), color: hex(s.color) } : null));
     if (!stops.length || stops.some((s) => !s)) return null;
-    const cu = ((X / 100) * (W + 2 * sw) - sw) / W, cv = ((Y / 100) * (H + 2 * sw) - sw) / H, t = ((from - 90) * Math.PI) / 180;
-    const cs = Math.cos(t), sn = Math.sin(t), r = (x) => +x.toFixed(6) + 0;
-    paints.unshift({ type: 'GRADIENT_ANGULAR', transform: [[r(cs), r(sn), r(0.5 - cs * cu - sn * cv)], [r(-sn), r(cs), r(0.5 + sn * cu - cs * cv)]], stops });
+    paints.unshift({ type: 'GRADIENT_ANGULAR', transform: sweepOf(c.from, ((c.x / 100) * (W + 2 * sw) - sw) / W, ((c.y / 100) * (H + 2 * sw) - sw) / H), stops });
   }
   return paints.length ? { color: paints.length === 1 ? paints[0] : paints, width: +sw.toFixed(4), align: 'outside' } : null;
 }

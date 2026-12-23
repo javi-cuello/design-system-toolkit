@@ -3,6 +3,7 @@
 import { createRequire } from 'node:module';
 import { usedGroups, forField } from '../contract-editor/anatomy.mjs';
 import { shadowOrder } from '../parity/values.mjs';
+import { cssShadows } from '../parity/external.mjs';
 import { kebab } from './layers.mjs';
 import { ringOf, pseudoClasses, visibilityName } from './to-code.mjs';
 import { CLEARED, UNCLIPPED, UNBLENDED, fillsFromCss, sameAsRead, typeValue, spacingFromCss, textFromCss, CASE_ROWS, DECORATION_ROWS, firstFamily } from './rules.mjs';
@@ -564,7 +565,6 @@ export async function borderGradient(im, colourOf) {
    shadowAt: top first, as box-shadow lists them; none known, undefined). Attached here, before shadowLayers reverses them
    into Figma's order, so each Figma layer asks for its own token. Tested by test-from-code.mjs. */
 export async function shadowsWithPlaces(css, where) {
-  const { cssShadows } = await import('../parity/external.mjs');
   return cssShadows(css).map((l, i) => ({ ...l, at: where && where.at[i] }));
 }
 export async function shadowLayers(parsed, colourOf) {
@@ -580,13 +580,12 @@ export async function shadowLayers(parsed, colourOf) {
    (shadows, then the blur, then the rest) is said: the contract holds no order between them. Tested by test-from-code.mjs. */
 export function filterRead(css) {
   const all = String(css || '').trim(), fns = all && all !== 'none' ? all.match(/[a-z-]+\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\)/gi) || [] : [];
-  const lengths = (t) => (t.replace(/[a-z-]+\([^)]*\)/gi, '').match(/-?(?:\d+(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d+)?px/g) || []).map(parseFloat);
   const twice = (v) => +(2 * v).toFixed(4), named = fns.map((f) => [/^[a-z-]+/i.exec(f)[0].toLowerCase(), f]);
   const blurs = named.filter(([k]) => k === 'blur').map(([, f]) => parseFloat(f.slice(5))), shadows = [], rest = [], unread = [];
   for (const [k, f] of named) {
     if (k === 'drop-shadow') {
-      const inner = f.slice(12, -1), [x = 0, y = 0, sd = 0] = lengths(inner);
-      shadows.push({ inset: false, x, y, blur: twice(sd), spread: 0, color: (/[a-z-]+\([^)]*\)|#[0-9a-f]{3,8}/i.exec(inner) || [''])[0] });
+      const [one] = cssShadows(f.slice(12, -1));
+      shadows.push({ ...one, blur: twice(one.blur) });
     } else if (k !== 'blur') rest.push(f);
   }
   const rank = named.map(([k]) => (k === 'drop-shadow' ? 0 : k === 'blur' ? 1 : 2));
@@ -885,10 +884,13 @@ export function unsaidOf(s, up, { shaped = false, text = false, before = null, a
   const out = [], say = (p, v) => out.push(`\`${p}${v === undefined ? '' : `: ${v}`}\`: the contract has no word for it`);
   const of = (p) => s[p.replace(/-(\w)/g, (_, c) => c.toUpperCase())], isGrid = /grid/.test(s.display || '');
   for (const [p, initial, read] of [...box, ...(isGrid ? grid : [])]) { const v = of(p); if (v && !v.split(', ').every((x) => x === initial || read.includes(x))) say(p, v); }
-  // (an image placed off its start; a layer its box's own size, or placed at the centre as cover and contain are, has none to say)
+  // (a layer placed off its start; one its box's own size, or placed at the centre as cover and contain are, has none to say;
+  // an image cover or contain places at its start is one off that centre, a gradient, of no size of its own, the box's)
   if (s.backgroundImage && s.backgroundImage !== 'none' && s.backgroundPosition) {
-    const sizes = String(s.backgroundSize || 'auto').split(', ');
-    if (s.backgroundPosition.split(', ').some((v, i) => { const z = sizes[i % sizes.length]; return v !== '0% 0%' && z !== '100% 100%' && !(v === '50% 50%' && /^(cover|contain)$/.test(z)); })) say('background-position', s.backgroundPosition);
+    const sizes = String(s.backgroundSize || 'auto').split(', '), images = [''];
+    let depth = 0, quoted = false;
+    for (const ch of s.backgroundImage) { if (ch === '"') quoted = !quoted; else if (!quoted) depth += ch === '(' ? 1 : ch === ')' ? -1 : 0; if (ch === ',' && !depth && !quoted) images.push(''); else images[images.length - 1] += ch; }
+    if (s.backgroundPosition.split(', ').some((v, i) => { const z = sizes[i % sizes.length]; const fitted = /^(cover|contain)$/.test(z); return (v !== '0% 0%' || (fitted && !/gradient\(/.test((images[i] || '').split('"')[0]))) && z !== '100% 100%' && !(v === '50% 50%' && fitted); })) say('background-position', s.backgroundPosition);
   }
   const scrolls = [s.overflowX, s.overflowY].map((v) => (v === 'auto' || v === 'scroll' ? v : null));
   if (scrolls[0] && scrolls[0] === scrolls[1]) say('overflow', scrolls[0]); else scrolls.forEach((v, i) => v && say(`overflow-${'xy'[i]}`, v));
