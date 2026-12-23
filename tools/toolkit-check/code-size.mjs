@@ -22,6 +22,9 @@ import { counting, countRoot, sayCount } from '../shared/count.mjs';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const VOCAB = JSON.parse(fs.readFileSync(path.join(ROOT, 'tools/claude-hooks/loose-ends.json'), 'utf8'));
 const LISTED = new RegExp(VOCAB.files.code);
+// chosen (2026-12-15, the size the three largest files were to be split to so an agent reads each whole), no check or tool
+// sets it: Claude Code's Read gives 25,000 tokens a call (code.claude.com/docs/en/env-vars, read 2026-12-23), at 3.5
+// characters a token (platform.claude.com, the glossary's Tokens) 87,500, and a newer model's tokens are shorter still.
 export const LIMIT = 100 * 1000;
 
 export function sizes(root, limit = LIMIT) {
