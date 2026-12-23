@@ -1,6 +1,6 @@
 # Changelog — figma-component-descriptions
 
-- 1.30.0 (2026-12-23): a boolean on the component's own text or frame names that layer, and a part no axis condition selects names its variants; both were gaps. Generated lines change where a component has either. Case D34.
+- 1.30.0 (2026-12-23): a boolean on the component's own text or frame names that layer, a part no axis condition selects names up to 5 variants, else their count and a gap, and verify.js knows a virtual set's siblings' layers. Generated lines change where a component has either. Case D34.
 - 1.29.1 (2026-12-23): Composition lists every nested component: two instances of one name with different mains are both listed, two components that share a name stay apart, and every unreadable instance is a gap; the report names the gaps too. Case D33.
 - 1.29.0 (2026-12-22): `composition.js` and `sections.mjs` name what the source does not say in one shape, `unstated` (toolkit-standard §D 15): gaps by layer or prop in place of `broken` and `gaps`, and the KB part or WCAG level a rule chose as `assisted`; what the writer adds is `prompts`.
 - 1.28.4 (2026-12-22): sync-header says `not reached` for every wait the deadline cut, also where its timer fires a moment before the clock gets there (report de4e319e, case D30).

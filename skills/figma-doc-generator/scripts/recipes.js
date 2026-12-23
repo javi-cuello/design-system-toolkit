@@ -242,12 +242,18 @@ async function generate(collName, pageName, fmt, shSet, tblSet, firstColLabel, l
  * level — an elevation ramp alphabetised is destroyed.
  * `styles` is DOCGEN.stylesFromSnapshot(tokens).effectStyles; `vidx` is
  * styleIndexByName(). Pass the live array in-file and it behaves the same. */
-/* A snapshot states a style's key and no id: this file's own style of that key, else the library's. */
-async function effectStyleByKey(key) {
-  if (!key) return null;
-  var own = (await figma.getLocalEffectStylesAsync()).filter(function (s) { return s.key === key; })[0];
-  if (own) return own.id;
-  try { return (await figma.importStyleByKeyAsync(key)).id; } catch { return null; }   // unpublished or out of reach: the caller draws its values and says so
+/* A snapshot states a style's key and no id: this file's own style of that key (`own`, its local styles), else the
+ * library's. All are asked for at once, and none for longer than `ms`: an import can hang with no error, and one
+ * after the other would add the waits up. null: unpublished, out of reach or no answer, for the caller to say. */
+async function styleIdsByKey(keys, own, ms) {
+  var ids = {};
+  own.forEach(function (s) { if (keys.indexOf(s.key) !== -1) ids[s.key] = s.id; });
+  await Promise.all(keys.filter(function (k, i) { return k && !ids[k] && keys.indexOf(k) === i; }).map(async function (k) {
+    var timer, late = new Promise(function (r) { timer = setTimeout(function () { r(null); }, ms || 15000); });
+    ids[k] = null;
+    try { var st = await Promise.race([figma.importStyleByKeyAsync(k), late]); ids[k] = st && st.id; } catch { /* null, as set */ } finally { clearTimeout(timer); }
+  }));
+  return ids;
 }
 async function generateShadows(pageName, shSet, teComp, peComp, styles, vidx, fmt) {
   await loadDocFonts();
@@ -269,6 +275,7 @@ async function generateShadows(pageName, shSet, teComp, peComp, styles, vidx, fm
   try {
 
   var frames = [], xOffset = 0, unstated = newUnstated();
+  var linkable = peComp ? await styleIdsByKey(styles.map(function (s) { return s.id ? null : s.key; }), await figma.getLocalEffectStylesAsync()) : {};
   var EFFECT_FIELDS = ["offsetX", "offsetY", "radius", "spread", "color"];   // fillEffectRow's columns 2-6
   var expect = { fmt: fmt, frames: [] };               // what verifyPage checks the page against
   for (var g = 0; g < groupOrder.length; g++) {
@@ -294,7 +301,7 @@ async function generateShadows(pageName, shSet, teComp, peComp, styles, vidx, fm
           var sw = item.findOne(function (n) { return n.name === "Swatch"; });
           if (!sw) continue;
           var es = entries[pi].style, linked = false;
-          var liveId = es.id || (await effectStyleByKey(es.key));
+          var liveId = es.id || linkable[es.key];
           if (liveId) { try { await sw.setEffectStyleIdAsync(liveId); linked = true; } catch { /* the style would not link: its values below, as for a style with no id */ } }
           if (!linked) { sw.effects = liveEffects(es.effects, unstated, es.name); assistAt(unstated, "effectStyle", es.name); }
         }
@@ -435,6 +442,7 @@ async function generateTextStyles(styles, plan, shSet, tvComp, tsComp, webByGrou
   // makes the page regenerable for a project whose ruling says rem. Without this
   // the generator silently reverted such a ruling on every refill.
   opts = opts || {};
+  var linkable = tsComp ? await styleIdsByKey(styles.map(function (s) { return s.key; }), await figma.getLocalTextStylesAsync()) : {};
 
   var buckets = [], order = [];
   for (var i = 0; i < styles.length; i++) {
@@ -503,11 +511,11 @@ async function generateTextStyles(styles, plan, shSet, tvComp, tsComp, webByGrou
             if (lab) lab.characters = rows[si].row;
             var body = sample.findOne(function (n) { return n.type === "TEXT" && n.name === "Text"; });
             if (!body) body = sample.findAll(function (n) { return n.type === "TEXT"; })[0];
-            // import and apply in the SAME call — a style id does not survive a
+            // looked up and applied in the SAME call — a style id does not survive a
             // plugin restart, so a cached one comes back "Cannot find style"
             var noLink = "it has no key and no id";
             if (body && rows[si].s.key) {
-              try { var st = await figma.importStyleByKeyAsync(rows[si].s.key); await body.setTextStyleIdAsync(st.id); noLink = null; }
+              try { if (!linkable[rows[si].s.key]) throw new Error("no style of this key"); await body.setTextStyleIdAsync(linkable[rows[si].s.key]); noLink = null; }
               catch { noLink = "its key would not import"; if (lab) lab.characters = rows[si].row + " (style not linked)"; /* key unpublished or revoked: said on the label, which verify reads against the row */ }
             } else if (body && rows[si].s.id) { try { await body.setTextStyleIdAsync(rows[si].s.id); noLink = null; } catch { noLink = "its id would not link"; if (lab) lab.characters = rows[si].row + " (style not linked)"; /* a stale id (lost on a plugin restart): said on the label, which verify reads against the row */ } }
             if (noLink) gapAt(unstated, rows[si].s.name, "sample", body ? "the sample carries no style: " + noLink : "the sample has no text layer to carry the style");
@@ -674,7 +682,7 @@ function generateMetricTables(frame, tblVariant, styles, opts) {
   globalThis.generate = generate;
   globalThis.restorePagePosition = restorePagePosition;
   globalThis.fillValueCell = fillValueCell;
-  globalThis.generateShadows = generateShadows; globalThis.effectStyleByKey = effectStyleByKey;
+  globalThis.generateShadows = generateShadows; globalThis.styleIdsByKey = styleIdsByKey;
   globalThis.fillEffectRow = fillEffectRow;
   globalThis.liveEffects = liveEffects;
   globalThis.generateTextStyles = generateTextStyles;

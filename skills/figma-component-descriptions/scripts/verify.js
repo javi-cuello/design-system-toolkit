@@ -127,18 +127,21 @@ for (const page of figma.root.children) {
 // Neither exists as a node; both are real names. Count them only where two or more
 // siblings share the stem, since a lone slashed name is not a virtual set (SKILL.md 2c).
 // Without this, the composers' own correct descriptions reported 7 stale names.
+const siblings = new Map();   // a virtual set's member -> every member: they carry one text, so each may cite another's layer
 if (CONFIG.separator) {
-  const stems = new Map();
+  const stems = new Map(), members = new Map();
   for (const page of figma.root.children) for (const n of publicsOf(page)) {
     const i = n.name.indexOf(CONFIG.separator);
     if (i < 1) continue;
     const stem = n.name.slice(0, i).trim();
-    if (!stems.has(stem)) stems.set(stem, []);
+    if (!stems.has(stem)) { stems.set(stem, []); members.set(stem, []); }
+    members.get(stem).push(n);
     stems.get(stem).push(n.name.slice(i + CONFIG.separator.length));
   }
   for (const [stem, rests] of stems) {
     if (rests.length < 2) continue;
     known.add(stem);
+    for (const m of members.get(stem)) siblings.set(m.id, members.get(stem));
     for (const r of rests) r.split(CONFIG.separator).map(x => x.trim()).filter(Boolean).forEach(x => known.add(x));
   }
 }
@@ -261,7 +264,7 @@ for (const page of figma.root.children) {
     const md = textOf(n);
     const compact = isCompactTier(n);
 
-    const stale = unknownNamesIn(md, layersOf(n));
+    const stale = unknownNamesIn(md, new Set((siblings.get(n.id) || [n]).flatMap((m) => [...layersOf(m)])));
     if (stale.length) unknownNames.push({ page: page.name, name: n.name, names: stale });
 
     // Step 4's duplicates and false fixity, on every described subject of either tier. A hit is

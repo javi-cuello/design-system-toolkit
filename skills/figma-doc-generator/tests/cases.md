@@ -361,8 +361,8 @@ Runs: node tests/test-docgen.js — "stylesFromSnapshot: a colour binding keeps 
 Not walked: the closing report, which shows the person both lists.
 
 ## D52 · An effect style is linked by key, and a mode matched by name is counted — *executed in part* 2026-12-23
-Fixture: a file holding one of two effect styles asked for by key, the library holding the other, a third neither can give; a page of an extended collection whose aliases reach a collection with the same mode names.
-Assert: the file's own style is linked without asking the library, the second is imported, the third is drawn from its values and marked; `unstated.assisted.modeName` names the pair of collections once, however many cells rest on it.
+Fixture: a file holding one of two effect styles asked for by key, the library holding the other, a third neither can give, a fourth whose import never answers; a page of an extended collection whose aliases reach a collection with the same mode names.
+Assert: the file's own style is linked without asking the library, the second is imported, the third is drawn from its values and marked, the fourth is given up and holds no other back; the local styles are read once; `unstated.assisted.modeName` names the pair of collections once, however many cells rest on it.
 Negative: a preview drawn from values where the style could be linked, or a page that calls itself whole while its Dark column rests on two modes sharing a name.
-Runs: node tests/test-recipes.js — "effect style: linked by its key, the file's own before the library's, none where neither has it", "alias chain: a mode matched to another collection's by its name is counted, once a pair of collections"
+Runs: node tests/test-recipes.js — "effect style: linked by its key, the file's own before the library's, none where neither has it", "style import: one that never answers is given up, and the others still link", "shadows: a preview links each style by its key, this file's own and the library's, reading the local styles once, and marks neither", "alias chain: a mode matched to another collection's by its name is counted, once a pair of collections"
 Not walked: the link in live Figma.

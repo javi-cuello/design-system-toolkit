@@ -56,6 +56,7 @@ const HEADINGS = { 'en-GB': 'Behaviour', 'en-US': 'Behavior' };
 
 const q = (s) => '`' + s + '`';
 // "`A`", "`A` or `B`", "`A`, `B` or `C`" — the joiner is the caller's
+const NAMED = 5;   // the variant names one line carries: a paragraph's limit of code spans (tools/toolkit-check/readability.mjs)
 const list = (xs, last = 'and') => xs.length < 2 ? xs.map(q).join('') : xs.slice(0, -1).map(q).join(', ') + ' ' + last + ' ' + q(xs[xs.length - 1]);
 // A part is ordered by what is said of it: a swap-bound one by its props, never by its default's hidden name.
 const shownName = (x) => (x.swappedBy || []).length ? x.swappedBy.join(' ') : x.name;
@@ -319,12 +320,10 @@ export function sections(subject, { stateAxis = null, disabledAxis = null, restS
   for (const p of props.filter((p) => p.type === 'BOOLEAN' && p.name !== disabledAxis)) {
     // (two parts one swap prop is bound to, with different defaults, are one instance to the reader)
     const shown = [...new Set(parts.filter((x) => (x.toggledBy || []).includes(p.name)).sort(byName).map(partRef))];
+    const own = ((subject.shows || {})[p.name] || []).slice().sort((a, b) => a.localeCompare(b, 'en'));
+    if (own.length) shown.push('the ' + list(own) + (own.length > 1 ? ' layers' : ' layer'));
     if (shown.length) behaviour.push('The ' + q(p.name) + ' boolean shows or hides ' + (shown.length < 2 ? shown[0] : shown.slice(0, -1).join(', ') + ' and ' + shown[shown.length - 1]));
-    else {
-      const own = ((subject.shows || {})[p.name] || []).slice().sort((a, b) => a.localeCompare(b, 'en'));
-      if (own.length) behaviour.push('The ' + q(p.name) + ' boolean shows or hides the ' + list(own) + (own.length > 1 ? ' layers' : ' layer'));
-      else gap(p.name, 'behaviour', 'what the ' + q(p.name) + ' boolean shows or hides (no layer carries it)');
-    }
+    else gap(p.name, 'behaviour', 'what the ' + q(p.name) + ' boolean shows or hides (' + (subject.shows ? 'no layer carries it' : 'this composition was saved before layers were read: run composition.js again') + ')');
   }
   const state = stateAxis && props.find((p) => p.type === 'VARIANT' && p.name === stateAxis);
   const disabled = disabledAxis && props.find((p) => (p.type === 'VARIANT' || p.type === 'BOOLEAN') && p.name === disabledAxis);
@@ -350,9 +349,13 @@ export function sections(subject, { stateAxis = null, disabledAxis = null, restS
       const cond = names ? conditionOf(x, names) : null;
       if (cond) line += ' ' + cond;
       else {
-        // no axis condition selects exactly these: they are named, by whichever side is shorter
-        const not = (names || []).filter((v) => !x.variants.includes(v));
-        line += not.length && not.length < x.variants.length ? ' in every variant except ' + list(not) : ' in ' + list(x.variants);
+        // no axis condition selects exactly these: they are named, by whichever side is shorter, while a line can hold them
+        const not = (names || []).filter((v) => !x.variants.includes(v)), few = not.length && not.length < x.variants.length ? not : x.variants;
+        if (few.length <= NAMED) line += (few === not ? ' in every variant except ' : ' in ') + list(few);
+        else {
+          line += ' in ' + x.variants.length + (names ? ' of ' + names.length : '') + ' variants';
+          gap(x.name, 'composition', 'what selects the variants holding ' + q(x.name) + ' (no axis condition does, and they are too many to name in a line): ' + (few === not ? 'every variant except ' : '') + list(few));
+        }
       }
     }
     if ((x.toggledBy || []).length) line += ', revealed by the ' + list(x.toggledBy) + ' prop';

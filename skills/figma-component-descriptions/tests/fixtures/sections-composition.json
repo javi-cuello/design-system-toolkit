@@ -13,6 +13,7 @@
       "Size=Large, Disabled=False, State=Focus",
       "Size=Large, Disabled=True, State=Rest"
     ],
+    "shows": {},
     "parts": [
       {
         "name": "Spinner",
@@ -124,6 +125,7 @@
     "variantNames": [
       "Card"
     ],
+    "shows": {},
     "parts": [
       {
         "name": "Label",

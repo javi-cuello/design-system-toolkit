@@ -71,7 +71,7 @@ for (const id of CONFIG.ids) {
   })));
   // id of the main, or of its set -> its name, the variants holding it, the booleans that
   // toggle EVERY occurrence of it, and the swap props bound to any occurrence
-  const nested = new Map();
+  const nested = new Map(), partOf = new Map();   // partOf: an instance's id -> its part
   mains.forEach((m, i) => {
     if (m === false) return;   // already listed by the catch
     // A main that resolves to null is as unreadable as one that throws: list it, never drop it.
@@ -79,7 +79,8 @@ for (const id of CONFIG.ids) {
     const { variant, refs } = placed[i];
     const own = (m.parent && m.parent.type === 'COMPONENT_SET') ? m.parent : m;
     const part = nested.get(own.id);
-    if (!part) { nested.set(own.id, { name: own.name, variants: new Set([variant]), toggles: refs.visible, swaps: new Set(refs.swap) }); return; }
+    if (!part) { nested.set(own.id, { name: own.name, variants: new Set([variant]), toggles: refs.visible, swaps: new Set(refs.swap) }); partOf.set(placed[i].inst.id, nested.get(own.id)); return; }
+    partOf.set(placed[i].inst.id, part);
     part.variants.add(variant);
     part.toggles = part.toggles.filter((b) => refs.visible.includes(b));
     refs.swap.forEach((s) => part.swaps.add(s));
@@ -89,11 +90,14 @@ for (const id of CONFIG.ids) {
     : { name: x.name, inEvery: false, variants: [...x.variants].map((v) => v.name) },
     x.toggles.length ? { toggledBy: x.toggles } : {},
     x.swaps.size ? { swappedBy: [...x.swaps] } : {}));
-  // The subject's own layers a boolean shows or hides: a text or a frame is no part, and is still what it does.
+  // The subject's own layers a boolean shows or hides, where no part's `toggledBy` says it in full: a text, a frame
+  // holding more than such parts, one of two instances of a component, an instance whose main is gone.
   const shows = {};
-  for (const v of variants) for (const l of v.findAll((x) => x.type !== 'INSTANCE' && !!(x.componentPropertyReferences || {}).visible)) {
+  const leaves = (l) => l.type === 'INSTANCE' || !(l.children || []).length ? [l] : l.children.flatMap(leaves);
+  for (const v of variants) for (const l of v.findAll((x) => !!(x.componentPropertyReferences || {}).visible)) {
     if (insideInstance(l, v)) continue;
     const b = bare(l.componentPropertyReferences.visible);
+    if (leaves(l).every((x) => partOf.has(x.id) && partOf.get(x.id).toggles.includes(b))) continue;
     if (!(shows[b] = shows[b] || []).includes(l.name)) shows[b].push(l.name);
   }
   const defs = defsOf(n);

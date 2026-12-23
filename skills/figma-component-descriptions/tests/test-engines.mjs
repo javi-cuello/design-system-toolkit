@@ -164,6 +164,16 @@ const ok = (name, cond) => { n++; assert.ok(cond, name); console.log('ok', name)
   const own2 = node({ id: '4:8', type: 'COMPONENT', name: 'Size=2' }, [refs(node({ id: '4:9', type: 'TEXT', name: 'Hint' }), 'Has hint'), refs(node({ id: '4:4', type: 'FRAME', name: 'Hint row' }), 'Has hint')]);
   const [fieldOut] = await run(config(read('composition.js'), { ids: ['4:1'] }), fakeFigma([node({ id: '0:4', type: 'PAGE', name: 'Field' }, [node({ id: '4:1', type: 'COMPONENT_SET', name: 'Field' }, [own1, own2])])]));
   ok('composition: the subject\'s own layers a boolean shows are read, never a nested component\'s', JSON.stringify(fieldOut.shows) === '{"Has hint":["Hint","Hint row"]}');
+  // Two instances of one component on different booleans, a broken one, a frame holding a part beside a text, and a frame holding a part alone.
+  const iconOn = (id, name, b) => refs(instanceOf(id, name, iconV), b);
+  const dead = refs(instanceOf('4:20', 'Lost', null), 'Has lost');
+  dead.getMainComponentAsync = async () => { throw new Error('The node with id "4:20" does not exist'); };
+  const mixed = refs(node({ id: '4:21', type: 'FRAME', name: 'Help row' }, [instanceOf('4:22', 'Label', label), node({ id: '4:23', type: 'TEXT', name: 'Help' })]), 'Has help');
+  const chip = node({ id: '4:10', type: 'COMPONENT', name: 'Chip' }, [iconOn('4:11', 'Leading icon', 'Has leading'), iconOn('4:12', 'Trailing icon', 'Has trailing'), dead, mixed]);
+  const badge2 = node({ id: '4:30', type: 'COMPONENT', name: 'Tag' }, [refs(node({ id: '4:31', type: 'FRAME', name: 'Icon wrap' }, [instanceOf('4:32', 'Icon', iconV)]), 'Has icon')]);
+  const [chipOut, tagOut] = await run(config(read('composition.js'), { ids: ['4:10', '4:30'] }), fakeFigma([node({ id: '0:5', type: 'PAGE', name: 'Chips' }, [chip, badge2])]));
+  ok('composition: a boolean no part can name in full gives the layers it is on, two icons and a broken instance included', JSON.stringify(chipOut.shows) === '{"Has leading":["Leading icon"],"Has trailing":["Trailing icon"],"Has lost":["Lost"],"Has help":["Help row"]}');
+  ok('composition: (negative) a frame that holds nothing but a part the boolean already names is not named again', JSON.stringify(tagOut.shows) === '{}' && tagOut.parts[0].toggledBy.join() === 'Has icon');
   // D26: the existing description, as typed, where use_figma hands only an escaped plain field back
   set.descriptionMarkdown = ''; set.description = 'A &lt;button&gt; &amp; more.';
   ok('composition: the existing description is returned as typed, the plain field unescaped (D26)', (await run(src, figma))[0].description === 'A <button> & more.');

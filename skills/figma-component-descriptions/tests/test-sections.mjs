@@ -46,7 +46,15 @@ ok('sections: a part no condition selects names its variants, or the ones withou
 const inverted = sections(Object.assign({}, button, { shows: { Inverted: ['Surface', 'Label'] } }), settings);
 ok('sections: a boolean on the subject\'s own layers names them, and one on nothing stays a gap',
   inverted.behaviour.includes('The `Inverted` boolean shows or hides the `Label` and `Surface` layers')
-  && !said(inverted).some((x) => x.startsWith('Inverted')) && said(g).some((x) => x.startsWith('Inverted')));
+  && !said(inverted).some((x) => x.startsWith('Inverted')) && said(sections(Object.assign({}, button, { shows: {} }), settings)).some((x) => x.startsWith('Inverted') && x.includes('no layer carries it')));
+ok('sections: a composition saved before layers were read says to read it again, never that no layer carries the boolean',
+  said(sections(Object.assign({}, button, { shows: undefined }), settings)).some((x) => x.startsWith('Inverted') && x.includes('run composition.js again') && !x.includes('no layer')));
+const both = sections(Object.assign({}, button, { parts: [{ name: 'Icon', inEvery: true, toggledBy: ['Inverted'] }], shows: { Inverted: ['Hint'] } }), settings);
+ok('sections: a boolean on a part and on a layer names both', both.behaviour.includes('The `Inverted` boolean shows or hides `Icon` and the `Hint` layer'));
+const wide = Array.from({ length: 12 }, (_, i) => 'A=' + (i % 4) + ', B=' + (i % 3)), some = [0, 1, 2, 5, 7, 10].map((i) => wide[i]);
+const many = sections({ id: '9:9', name: 'Wide', variantCount: 12, variantNames: wide, properties: [], shows: {}, parts: [{ name: 'Dot', inEvery: false, variants: some }] }, settings);
+ok('sections: a part whose variants are too many to name in a line gives their count, and the names are a gap',
+  many.composition.includes('Contains `Dot` in 6 of 12 variants') && said(many).some((x) => x.startsWith('Dot | ') && some.every((v) => x.includes(v))));
 ok('sections: a single-option axis is a reported defect, never an "offers" line',
   !g.behaviour.some((l) => l.includes('`Theme`')) && g.prompts.some((x) => x.includes('`Theme` axis has one option')));
 ok('sections: a broken nested instance is a gap, never a Composition line',

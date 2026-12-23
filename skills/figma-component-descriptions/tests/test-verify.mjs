@@ -174,6 +174,15 @@ badge.name = 'Badge'; healthy.name = 'Badge';
   ok('D29: a layer or a screen renamed since is reported, both names', renamed.length === 1 && renamed[0].names.sort().join() === 'App header,Settings - Full');
   card.children.pop(); page2.children.pop();
 }
+// D34: a virtual set's members carry one text, so each may cite a layer only its sibling has
+{
+  const half = (id, name, layer) => node({ id, type: 'COMPONENT', name, componentPropertyDefinitions: {}, descriptionMarkdown: 'A bar with a `Hint row` in one subpart.\n\n## Usage\n\n- One bar\n\n## Don\'t\n\n- Nest bars' }, [node({ id: id + '1', type: 'TEXT', name: layer })]);
+  const a = half('6:1', 'Top bar / Default', 'Hint row'), b = half('6:2', 'Top bar / Main', 'Title'), other = half('6:3', 'Foot / Main', 'Title');
+  for (const x of [a, b, other]) { page2.children.push(x); x.parent = page2; }
+  const cited = (await new AsyncFunction('figma', src.replace('separator: null', "separator: ' / '"))(figma)).unknownNames.filter((x) => x.name !== 'Card').map((x) => x.name + ': ' + x.names.join());
+  for (let i = 0; i < 3; i++) page2.children.pop();
+  ok('D34: a layer one member of a virtual set has is known in its siblings, and in no other component', JSON.stringify(cited) === '["Foot / Main: Hint row"]');
+}
 // report 142e3795: the Composition line sections.mjs writes for a swap-bound part whose default is another library's
 // component (`Search`, no name this file defines) passes the stale-name check
 {

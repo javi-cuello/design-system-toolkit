@@ -386,7 +386,11 @@ Runs: node tests/test-engines.mjs — "composition: two instances of one name wi
 
 ## D34 · What a boolean shows, and where a part appears, are read — *executed* 2026-12-23
 Fixture: a set whose `Has hint` boolean shows a text in one variant and a text and a frame in the other, beside an instance with its own boolean and a nested component with an inner one; a part in 3 of 8 variants no axis condition selects, then the same part in the other 5.
+Fixture, more: two icons of one component on two booleans, a broken instance on a third, a frame of a part and a text on a fourth, a frame holding a part alone; a part in 6 of 12 variants; a composition saved without `shows`; two members of a virtual set, one holding the cited layer.
+Assert, more: each of those booleans names its layer, and the frame that holds only a named part is not named again; a boolean on a part and a layer names both; the 6 variants are a count and a gap that lists them; the old composition asks to be read again; the sibling's citation is known, another component's is not.
 Assert: `shows` holds the two layer names and nothing of the instances; the Behaviour line names them; Composition names the 3 variants, then "every variant except" the same 3; neither is a gap.
 Negative: a nested component's own layer named as the subject's, or a boolean no layer carries written as a line.
 Runs: node tests/test-engines.mjs — "composition: the subject's own layers a boolean shows are read, never a nested component's"; node tests/test-sections.mjs — "sections: a part no condition selects names its variants, or the ones without it where those are fewer, and is no gap", "sections: a boolean on the subject's own layers names them, and one on nothing stays a gap"
-Left: a boolean that shows both a nested component and the subject's own text still names the component alone.
+Runs: node tests/test-engines.mjs — "composition: a boolean no part can name in full gives the layers it is on, two icons and a broken instance included", "composition: (negative) a frame that holds nothing but a part the boolean already names is not named again"
+Runs: node tests/test-sections.mjs — "sections: a composition saved before layers were read says to read it again, never that no layer carries the boolean", "sections: a boolean on a part and on a layer names both", "sections: a part whose variants are too many to name in a line gives their count, and the names are a gap"
+Runs: node tests/test-verify.mjs — "D34: a layer one member of a virtual set has is known in its siblings, and in no other component"

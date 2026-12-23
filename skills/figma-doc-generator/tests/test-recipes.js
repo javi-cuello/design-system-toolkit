@@ -145,7 +145,7 @@ function buildWorld(opts) {
       setBoundVariableForPaint: (paint, field, v) => Object.assign({}, paint, { boundVariables: { [field]: { id: v.id } } }),
       importVariableByKeyAsync: async k => opts.libVars.find(v => v.key === k)
     },
-    importStyleByKeyAsync: async k => ({ id: "S:" + k }),
+    importStyleByKeyAsync: async k => ({ id: "S:" + k }), getLocalTextStylesAsync: async () => opts.textStyles || [],
     teamLibrary: {
       getAvailableLibraryVariableCollectionsAsync: async () => opts.libCollections || [],
       getVariablesInLibraryCollectionAsync: async () => (opts.libVars || []).map(v => ({ key: v.key, name: v.name }))
@@ -324,6 +324,11 @@ console.log("test-recipes — the page recipe against a fake Figma\n");
   peComp.createInstance = () => deepClone(peComp);
 
   // deliberately NOT alphabetical — an elevation ramp
+  let localReads = 0; const linkedIds = [];
+  global.figma.getLocalEffectStylesAsync = async () => { localReads++; return [{ id: "S:own", key: "kOwn" }]; };
+  const madeItem = peComp.createInstance;
+  peComp.createInstance = () => { const i = madeItem(); i.findAll(n => n.name === "Swatch").forEach(s => { s.setEffectStyleIdAsync = async id => { linkedIds.push(id); }; }); return i; };
+  const keyed = ["kOwn", "kLib"].map((key, i) => ({ key, name: "Shadow/Keyed/Drop/" + i, effects: [{ type: "DROP_SHADOW", x: 0, y: 1, radius: 2, spread: 0, color: rgb(0,0,0), bound: {} }] }));
   const styles = [
     { name: "Shadow/Base/Drop/raised", effects: [
       { type: "DROP_SHADOW", x: 0, y: 2, radius: 4, spread: 0, color: rgb(0,0,0),
@@ -332,7 +337,13 @@ console.log("test-recipes — the page recipe against a fake Figma\n");
       { type: "DROP_SHADOW", x: 0, y: 8, radius: 12, spread: 0, color: rgb(0,0,0), bound: {} },
       { type: "BACKGROUND_BLUR", radius: 32, bound: {} }] }
   ];
-  return styleIndexByName().then(vidx =>
+  return styleIndexByName().then(async vidx => {
+    const page = await global.generateShadows("Keyed", shSet, teComp, peComp, keyed, vidx, "hex");
+    const kept = JSON.parse(page.getPluginData("dg.expect")).unstated;
+    check("shadows: a preview links each style by its key, this file's own and the library's, reading the local styles once, and marks neither",
+      linkedIds.join() === "S:own,S:kLib" && localReads === 1 && !((kept || {}).assisted || {}).effectStyle, JSON.stringify([linkedIds, localReads, kept]));
+    return vidx;
+  }).then(vidx =>
     global.generateShadows("Shadows", shSet, teComp, peComp, styles, vidx, "hex").then(page => {
       const frame = page.children[0];
       const tables = frame.children.filter(c => c.name === "Table - Effects");
@@ -369,7 +380,7 @@ console.log("test-recipes — the page recipe against a fake Figma\n");
 .then(function () {
   const fam = { id: "f1", name: "Font/Family/Text", resolvedType: "STRING", variableCollectionId: "cG", valuesByMode: { gv: "Inter" } };
   const cG = { id: "cG", name: "Globals", modes: [{ modeId: "gv", name: "Value" }] };
-  buildWorld({ collections: [cG], vars: [fam], extern: {}, externColl: {}, libVars: [] });
+  buildWorld({ collections: [cG], vars: [fam], extern: {}, externColl: {}, libVars: [], textStyles: [{ id: "S:own-k2", key: "k2" }] });
   loadScripts();
   const shSet = makeSet("Section header", ["Subtitle=True"], () => {
     const n = node("INSTANCE", "Section header");
@@ -424,6 +435,8 @@ console.log("test-recipes — the page recipe against a fake Figma\n");
       return global.generateTextStyles(styles, { mode: "per-parent" }, shSet, tvComp, tsComp, { "Web app": true, "Mobile app": false }, vidx).then(again => {
         const it = again[0].children.find(c => c.name === "2 - Samples").children.find(c => c.name === "Table - Text sample").findOne(n => n.name === "Content slot").children[0];
         check("text: a sample whose style will not link says so on its label", it.findOne(n => n.name === "Label").characters === "lg (style not linked)", it.findOne(n => n.name === "Label").characters);
+        const own = again[1].children.find(c => c.name === "2 - Samples").findOne(n => n.name === "Content slot").children[0].findOne(n => n.name === "Text").textStyleId;
+        check("text: a sample carries this file's own unpublished style, found by key", own === "S:own-k2", own);
         const kept = JSON.parse(again[0].getPluginData("dg.expect")).unstated;
         check("unstated: a sample whose style will not link is a gap, stored with the page", !!kept && kept.gaps.some(g => g.kind === "sample" && g.why.indexOf("its key would not import") !== -1), JSON.stringify(kept));
       });
@@ -1140,10 +1153,13 @@ console.log("test-recipes — the page recipe against a fake Figma\n");
   buildWorld({ collections: [], vars: [], extern: {}, externColl: {}, libCollections: [], libVars: [] });
   loadScripts();
   const F = global.figma, asked = [];
-  F.getLocalEffectStylesAsync = async () => [{ id: "S:other", key: "kO" }, { id: "S:own", key: "kA" }];
+  const local = [{ id: "S:other", key: "kO" }, { id: "S:own", key: "kA" }];
   F.importStyleByKeyAsync = async k => { asked.push(k); if (k === "kX") throw new Error("not published"); return { id: "S:lib-" + k }; };
-  const got = [await global.effectStyleByKey("kA"), await global.effectStyleByKey("kB"), await global.effectStyleByKey("kX"), await global.effectStyleByKey(undefined)];
-  check("effect style: linked by its key, the file's own before the library's, none where neither has it", JSON.stringify(got) === '["S:own","S:lib-kB",null,null]' && asked.join() === "kB,kX", JSON.stringify([got, asked]));
+  const got = await global.styleIdsByKey(["kA", "kB", "kX", undefined, "kB"], local);
+  check("effect style: linked by its key, the file's own before the library's, none where neither has it", JSON.stringify(got) === '{"kA":"S:own","kB":"S:lib-kB","kX":null}' && asked.join() === "kB,kX", JSON.stringify([got, asked]));
+  F.importStyleByKeyAsync = k => k === "kHang" ? new Promise(() => {}) : Promise.resolve({ id: "S:lib-" + k });
+  const late = await Promise.race([global.styleIdsByKey(["kHang", "kB"], [], 20), new Promise(r => setTimeout(() => r("hung"), 2000))]);
+  check("style import: one that never answers is given up, and the others still link", JSON.stringify(late) === '{"kHang":null,"kB":"S:lib-kB"}', JSON.stringify(late));
 })
 
 /* 1.29.0 — a swatch is bound by its variable's key, never to one of several holding its name; rem is never worked out from a root size nobody stated */
