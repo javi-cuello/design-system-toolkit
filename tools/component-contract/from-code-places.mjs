@@ -128,6 +128,8 @@ export function emptyRuleOf(n, forms, min, within = null, unsized = UNSIZED) {
     if (!r.selectorText) { if (r.cssRules) visit(r.cssRules, parent, layer); continue; }
     // (a nested rule: `&` the rule it sits in, else a descendant of it)
     const own = split(r.selectorText).map((x) => (parent == null ? x : x.includes('&') ? x.replace(/&/g, `:is(${parent})`) : `:is(${parent}) ${x}`));
+    // (words selected are drawn in no reading, and the contract holds no such state)
+    if (!n) for (const x of own) if (/::(-moz-)?selection$/.test(x) && styles({ selectorText: x })) said.push(`${x}: how selected words look, which the contract has no word for`);
     const held = [];
     for (const x of own) {
       const f = ending(x); if (!f) continue;

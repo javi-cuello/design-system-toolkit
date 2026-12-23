@@ -572,6 +572,16 @@ export async function shadowLayers(parsed, colourOf) {
   // inner shadow's, both contracting: figma-fact: inner-shadow-spread-contracts)
   return { layers: await Promise.all(shadowOrder(parsed).map(async (l) => ({ type: l.inset ? 'INNER_SHADOW' : 'DROP_SHADOW', x: l.x, y: l.y, blur: l.blur, spread: l.spread, color: await colourOf(l.color, l) }))) };
 }
+/* A box's shadow layers, top first, each with its place `at` among the computed layers, against the ring of `width` px
+   its stroke was read from: `strokes`, that ring's neighbours next under it, inset, unmoved, unblurred and as wide (a box's
+   strokes share one width), bottom first as the contract lists paints, and `rest`, the effect's. Tested by test-from-code.mjs. */
+export function ringStrokes(layers, width) {
+  let n = 0;
+  if (layers.length && layers[0].at === 1) while (n < layers.length) { const l = layers[n]; if (l.at !== n + 1 || !l.inset || l.x || l.y || l.blur || l.spread !== width) break; n++; }
+  return { strokes: layers.slice(0, n).reverse(), rest: layers.slice(n) };
+}
+/* The colour of an empty entry's words: its ::placeholder's own. Runs in the page (passed as source). */
+export function entryInk(n, styleOf) { return styleOf(n, '::placeholder').color; }
 /* A computed filter, function by function: its drop-shadow()s as cssShadows gives a shadow (`shadows`, the first on top),
    its one blur() at twice its length (`blur`, Figma's radius, which css.mjs halves), every other function word for word
    in its order (`rest`), and `unread`, what that split does not keep. A drop-shadow()'s third length is a standard
@@ -977,6 +987,8 @@ export function textTypeOf(n, s, WEIGHT, wide = CSS_WIDE, noField = TEXT_UNSAID)
     const rgb = m && m.slice(1, 4).map((v) => Math.round(+v));
     put('textDecorationColor', !m ? colour : a >= 0.9995 ? `#${rgb.map((v) => v.toString(16).padStart(2, '0')).join('')}` : `rgb(${rgb.join(' ')} / ${+a.toFixed(3)})`);
   }
+  // (a list item's marker outside its box, css-lists-3 §3.3: its words hang beside it)
+  if (s.display === 'list-item' && s.listStylePosition === 'outside' && (s.listStyleType !== 'none' || (s.listStyleImage && s.listStyleImage !== 'none'))) put('hangingList', true);
   const indent = s.textIndent && span(s.textIndent);
   if (indent && /px$/.test(indent) && parseFloat(indent) > 0) put('paragraphIndent', parseFloat(indent)); else if (s.textIndent && !(indent && parseFloat(indent) === 0)) say('text-indent', s.textIndent);
   if (s.textWrapStyle === 'balance' || s.textWrapStyle === 'pretty') put('textWrapStyle', s.textWrapStyle); else if (s.textWrapStyle && s.textWrapStyle !== 'auto') say('text-wrap-style', s.textWrapStyle);

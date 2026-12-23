@@ -181,6 +181,32 @@ const ok = (name, cond, detail) => { n++; if (!cond && detail !== undefined) con
     ok('a size in min(), max() or clamp() is never read as fill', ['clamp(100px, 20rem, 400px)', 'min(100px, 20rem)', 'max(1rem, 24px)'].every((v) => JSON.stringify(size(v)) === JSON.stringify({ value: v }))
       && ['clamp(100px, 50%, 400px)', 'min(100%, 400px)'].every((v) => size(v).value === v && quoted(size(v).lossy) === v), JSON.stringify(['clamp(100px, 20rem, 400px)', 'min(100%, 400px)'].map(size)));
     ok('…a percentage alone, and a calc() with one, read as before', size('100%').value === 'fill' && !size('100%').lossy, JSON.stringify([size('100%'), size('calc(100% - 8px)')])); }
+  // rings inside the box of the stroke's own width, next under it, are strokes too: box-shadow lists the top first, the contract the bottom
+  { const { ringStrokes, entryInk, blurLayers } = await import('./from-code-looks.mjs'), { cssShadows } = await import('../parity/external.mjs');
+    const under = (css, at) => { const r = ringStrokes && ringStrokes(cssShadows(css).map((l, i) => ({ ...l, at: at[i] })), 2); return r && [r.strokes.map((l) => l.color), r.rest.map((l) => l.color)]; };
+    const A = 'rgba(1, 1, 1, 0.5) 0px 0px 0px 2px inset', B = 'rgb(2, 2, 2) 0px 0px 0px 2px inset', other = 'rgb(3, 3, 3) 0px 0px 0px 4px inset', drop = 'rgb(4, 4, 4) 0px 0px 0px 2px';
+    // covers from-code: stroke-multiple
+    ok('several rings of one width inside a box are its strokes, bottom first', JSON.stringify(under(`${A}, ${B}, ${drop}`, [1, 2, 3])) === JSON.stringify([['rgb(2, 2, 2)', 'rgba(1, 1, 1, 0.5)'], ['rgb(4, 4, 4)']]), JSON.stringify(under(`${A}, ${B}, ${drop}`, [1, 2, 3])));
+    ok('…one of another width, outside it, or under an effect stays an effect', JSON.stringify([under(other, [1]), under(drop, [1]), under(`${drop}, ${A}`, [1, 2]), under(A, [2])]) === JSON.stringify([[[], ['rgb(3, 3, 3)']], [[], ['rgb(4, 4, 4)']], [[], ['rgb(4, 4, 4)', 'rgba(1, 1, 1, 0.5)']], [[], ['rgba(1, 1, 1, 0.5)']]]), JSON.stringify(under(other, [1])));
+    // css-masking-1 §7.1: a mask over a blurred box fades it, and states no blur that grows: read as the even blur it is, the mask said
+    // covers from-code: progressive-blur
+    ok('a blur under a mask is read as the even blur it is, never as one that grows, and the mask is said', JSON.stringify([blurLayers('none', 'blur(8px)'), gaps({ maskImage: 'linear-gradient(rgb(0, 0, 0), rgba(0, 0, 0, 0))' })]) === JSON.stringify([[{ type: 'BACKGROUND_BLUR', blur: 16 }], ['mask-image: linear-gradient(rgb(0, 0, 0), rgba(0, 0, 0, 0))']]));
+    // filter-effects-1 §6: contrast() and saturate() are factors, and no source gives Figma's -1 to 1 for one: kept as written
+    // covers from-code: image-filters
+    ok('an image\'s contrast and saturation are kept word for word, never turned into a paint\'s own filters', filterRead('contrast(1.2) saturate(0.5)').rest === 'contrast(1.2) saturate(0.5)' && JSON.stringify(layer('url("a.png")', { size: 'cover' })) === '{"fills":["IMAGE:FILL"],"unread":[]}');
+    // css-lists-3 §3.1, §3.3: outside, the initial, puts a list item's marker outside its box, so its words hang; inside, or with no marker, they do not
+    const item = (o) => text({ display: 'list-item', listStyleType: 'disc', listStyleImage: 'none', listStylePosition: 'outside', ...o }).hangingList;
+    // covers from-code: hanging-list
+    ok('a list item whose marker is outside its box is a hanging list', JSON.stringify([item({}), item({ listStylePosition: 'inside' }), item({ listStyleType: 'none' }), item({ listStyleType: 'none', listStyleImage: 'url("dot.png")' }), item({ display: 'block' })]) === '[true,null,null,true,null]', JSON.stringify(item({})));
+    // css-pseudo-4 §4.2, §3.2: ::placeholder is the entry's words while it is empty, their colour its own; ::selection is drawn only on words selected
+    const page = (n, p) => ({ color: p === '::placeholder' ? 'rgb(9, 9, 9)' : 'rgb(0, 0, 0)' });
+    const { emptyRuleSource, EMPTY_FORMS } = await import('./from-code-places.mjs');
+    class CSSStyleRule { constructor(selectorText) { Object.assign(this, { selectorText, style: [], cssRules: [] }); } }
+    const root = { matches: (q) => q === '.field', querySelector: () => null };
+    const document = { styleSheets: [{ cssRules: ['.field::selection', '.other::selection', '.field::placeholder'].map((x) => new CSSStyleRule(x)) }], querySelector: () => root };
+    const said = new Function('document', `return ${emptyRuleSource()}`)(document)(null, EMPTY_FORMS, {}, '.field').said;
+    // covers from-code: css-placeholder
+    ok('an empty entry\'s ink is its placeholder\'s, and a ::selection rule on the component is said', !!entryInk && entryInk({}, page) === 'rgb(9, 9, 9)' && said.length === 1 && /^\.field::selection: /.test(said[0]), JSON.stringify(said)); }
   // compositing-1 §3.2: isolate makes a group, Figma's NORMAL; the toolkit's own sheet writes it for stacking too, and beside mix-blend-mode where it is a blend
   ok('isolation reads as a normal blend only where the sheet states it, never the stacking the toolkit writes', JSON.stringify([isolatedBlend('auto', null, false), isolatedBlend('isolate', null, false), isolatedBlend('isolate', null, true), isolatedBlend('isolate', 'normal', true)]) === JSON.stringify([null, 'normal', null, 'normal']));
   // a text's parts: colours alone stay colorRanges; parts that differ in more are styledTextSegments, equal neighbours one, never both
