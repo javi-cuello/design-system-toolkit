@@ -2318,6 +2318,20 @@ test('counter: the counts of one hook share one limit, and each tree is counted 
   } finally { counter.ms = ms; }
 });
 
+test('counter: a gate counts the numbers a plan promises, and only those', () => {
+  const s = session([user('build it')]), asked = [];
+  fs.writeFileSync(planPath(s.id), MOVES('moves: A1 to 2'));
+  counter.run = (root, base, ids) => { asked.push(ids); return { A1: { n: 4, of: 33 }, C1: { unasked: true }, H1: { unasked: true } }; };
+  try {
+    assert.equal(bigEdit(s), null);
+    assert.deepEqual(asked, [['A1']], 'all of them take longer than a hook has');
+    assert.deepEqual(lastStart(s).before, { A1: { n: 4, of: 33 } }, 'one not asked for is no start number');
+    s.clean();
+  } finally { counter.run = () => COUNTS; }
+  const got = realCount(TOOLKIT, false, ['H1']);
+  assert.ok(got['*']?.late || (!got.H1.unasked && got.A1.unasked), JSON.stringify(got));
+});
+
 test('answers: "nothing" with its reason is one, and a cited line is one the change touched', () => {
   const dir = repo(), g = (...a) => assert.equal(spawnSync('git', ['-C', dir, '-c', 'user.name=t', '-c', 'user.email=t@t', ...a]).status, 0, a.join(' '));
   fs.writeFileSync(path.join(dir, 'a.mjs'), 'one\ntwo\nthree\nfour\n'); fs.writeFileSync(path.join(dir, 'gone.mjs'), 'x\ny\n'); fs.writeFileSync(path.join(dir, 'README.md'), '# r\n');

@@ -7,6 +7,7 @@
  *   node tools/toolkit-check/principles.mjs --check    the list is whole and no number is worse than origin/main's
  *   node tools/toolkit-check/principles.mjs --json     the numbers alone, for the plan gate (claude-hooks/moves.mjs)
  *   … --json --base                                    the same, of the tree this change began from
+ *   … --json --only <ids>                              the same, counting only those (A1,C1): each other is { unasked }
  *   … --json --at <commit>                             the same, of that commit's tree, by this tree's counters
  *   … --root <dir>                                     another tree (the tests')
  *
@@ -102,11 +103,11 @@ async function keptOr(code, c, sha, make) {
   return got;
 }
 /* → { <id>: { n, of, items } | { why } }. `sha`: the commit `root` holds, whole and unchanged, where its answers may be kept. */
-export async function counts(root, { code = root, list = listOf(code), sha = null, limit = LIMIT } = {}) {
-  const all = countersOf(list), got = {}, queue = [...all], ask = async (c, ms) => { got[c.id] = await keptOr(code, c, sha, () => run(code, c, root, ms)); };
+export async function counts(root, { code = root, list = listOf(code), sha = null, limit = LIMIT, only = null } = {}) {
+  const all = countersOf(list), got = {}, queue = all.filter((c) => !only || only.includes(c.id)), ask = async (c, ms) => { got[c.id] = await keptOr(code, c, sha, () => run(code, c, root, ms)); };
   await Promise.all(Array.from({ length: AT_ONCE }, async () => { for (let c; (c = queue.shift());) await ask(c, limit); }));
-  for (const c of all) if (got[c.id].late) await ask(c, limit * ALONE);
-  return Object.fromEntries(all.map((c) => [c.id, got[c.id]]));
+  for (const c of all) if (got[c.id]?.late) await ask(c, limit * ALONE);
+  return Object.fromEntries(all.map((c) => [c.id, got[c.id] || { unasked: true }]));
 }
 
 /* What is wrong with the list itself: a principle with no part, a part that is none of the three, or one with no check;
@@ -249,14 +250,15 @@ const isMain = (() => { try { return fs.realpathSync(process.argv[1]) === fs.rea
 if (isMain) {
   const root = countRoot(ROOT), list = listOf(root);
   const at = process.argv.includes('--at') ? process.argv[process.argv.indexOf('--at') + 1] || 'nothing' : null;
+  const only = process.argv.includes('--only') && process.argv.includes('--json') ? String(process.argv[process.argv.indexOf('--only') + 1]).split(',') : null;
   if (at || process.argv.includes('--base')) {
     const base = baseTree(root, at), clear = () => { if (base) fs.rmSync(base.dir, { recursive: true, force: true }); };
     process.once('SIGTERM', () => { clear(); process.exit(1); }); // its caller's limit
     if (!base) { console.error(at ? `${root} has no commit ${at}` : 'no origin/main here to count from'); process.exit(1); }
-    try { console.log(JSON.stringify(await counts(base.dir, { code: root, list, sha: base.sha }), NUMBERS)); } finally { clear(); }
+    try { console.log(JSON.stringify(await counts(base.dir, { code: root, list, sha: base.sha, only }), NUMBERS)); } finally { clear(); }
     process.exit(0);
   }
-  const now = await counts(root, { list });
+  const now = await counts(root, { list, only });
   const dirty = git(root, 'status', '--porcelain') ? ' and what is not committed' : '';
   if (process.argv.includes('--json')) console.log(JSON.stringify(now, NUMBERS));
   else if (!process.argv.includes('--check')) console.log([...table(list, now), `counted at ${git(root, 'rev-parse', '--short', 'HEAD')}${dirty}`].join('\n'));

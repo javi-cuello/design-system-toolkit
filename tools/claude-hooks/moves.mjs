@@ -25,21 +25,22 @@ const LIST = 'tools/toolkit-check/principles.mjs';
 const counted = new Map(); // what this process counted, and the time it took: a hook's counts share the one limit
 let spent = 0;
 /* Every number of the tree at `root` (`base`: of the one its change began from) → { <id>: { n, of } | { why } }, { '*': { why } }
-   where no number came (`late`: it ran out of time), or null where the tree has no reader.
+   where no number came (`late`: it ran out of time), or null where the tree has no reader. `ids`: the only ones counted, as
+   all of them together pass the limit; each other counter is there as { unasked }, so a wrong id is still told the right ones.
    An object, so a test counts nothing it does not mean to. */
-export const counter = { ms: COUNT_MS, run(root, base = false) {
-  const file = path.join(root, LIST), key = `${base} ${root}`, late = { '*': { late: true, why: `the count took over ${counter.ms / 1000} s` } };
+export const counter = { ms: COUNT_MS, run(root, base = false, ids = null) {
+  const file = path.join(root, LIST), only = ids && [...ids].sort().join(','), key = `${base} ${only} ${root}`, late = { '*': { late: true, why: `the count took over ${counter.ms / 1000} s` } };
   if (!fs.existsSync(file)) return null;
   if (counted.has(key)) return counted.get(key);
   if (spent >= counter.ms) return late;
-  const from = Date.now(), r = spawnSync(process.execPath, [file, '--json', ...(base ? ['--base'] : []), '--root', root], { encoding: 'utf8', timeout: counter.ms - spent });
+  const from = Date.now(), r = spawnSync(process.execPath, [file, '--json', ...(base ? ['--base'] : []), ...(ids ? ['--only', only] : []), '--root', root], { encoding: 'utf8', timeout: counter.ms - spent });
   spent += Date.now() - from;
   if (r.error?.code === 'ETIMEDOUT') return late;
   let got; try { got = JSON.parse(r.stdout); } catch { got = { '*': { why: String(r.stderr || 'principles.mjs printed no numbers').trim().split('\n')[0] } }; }
   counted.set(key, got);
   return got;
 } };
-const say = (c) => (!c ? 'not counted' : c.late ? `not counted (${c.why})` : c.why ? `not measured (${c.why})` : `${c.n} of ${c.of}`);
+const say = (c) => (!c || c.unasked ? 'not counted' : c.late ? `not counted (${c.why})` : c.why ? `not measured (${c.why})` : `${c.n} of ${c.of}`);
 export const numbers = (got) => Object.entries(got || {}).map(([id, c]) => (id === '*' ? say(c) : `${id} ${say(c)}`)).join(', ');
 
 // a reason, or an answer, is in words: three of them, a file's name or a file:line none
@@ -91,23 +92,25 @@ export function movesGaps(text, { plan, measure, budget, root, keep = {} }) {
   if (!piece?.promised && (!said || said.bad)) return [`a ${SHAPE} line under Measure, the principles' numbers this piece moves (§D 0)${said ? `, which "${said.bad.slice(0, 60)}" is not` : ''}`];
   if (h.bad) return changeGap(h);
   // counted as the piece starts only: once it moved a number, this tree no longer says what it began from (movesOwed asks the base's)
-  const got = piece?.before || (!piece?.promised && Object.keys(h.to).length ? counter.run(root) : undefined), now = got?.['*']?.late ? undefined : got;
+  const got = piece?.before || (!piece?.promised && Object.keys(h.to).length ? counter.run(root, false, Object.keys(h.to)) : undefined), now = got?.['*']?.late ? undefined : got;
   // (an id already promised was counted then, or ran late: the push asks it, never each edit)
   const from = piece?.before ? withNew(now, Object.fromEntries(Object.entries(h.to).filter(([id]) => !(id in (piece.promised || {})))), root) : now, grown = from !== now;
   const wrong = from ? unheld(wrongs(Object.fromEntries(Object.entries(h.to).filter(([id]) => !from[id]?.late)), from, piece?.before ? 'at the start' : 'now')) : [];
   if (wrong.length) return wrong;
-  if (!piece?.promised || grown || Object.keys(h.first).some((id) => !(id in piece.promised))) Object.assign(keep, { before: from && Object.fromEntries(Object.entries(from).filter(([, c]) => !c.late)), root: grown ? root : piece?.root || root, promised: h.first, none: piece?.none || said?.none, seen: h.seen });
+  if (!piece?.promised || grown || Object.keys(h.first).some((id) => !(id in piece.promised))) Object.assign(keep, { before: from && asked(from), root: grown ? root : piece?.root || root, promised: h.first, none: piece?.none || said?.none, seen: h.seen });
   return [];
 }
 /* A piece's start numbers, with those of a counter its work added since: counted by the tree that has the counter (`root`),
    on the tree its change began from. The same object where none is missing, or that tree has no such counter. */
 function withNew(before, to, root) {
   const missing = Object.keys(to).filter((id) => !(id in before) && !before['*']);
-  const got = missing.length && root ? counter.run(root, true) || {} : {}, add = missing.filter((id) => got[id] || got['*']?.late).map((id) => [id, got[id] || got['*']]);
+  const got = missing.length && root ? counter.run(root, true, missing) || {} : {}, add = missing.filter((id) => (got[id] && !got[id].unasked) || got['*']?.late).map((id) => [id, got[id] || got['*']]);
   return add.length ? { ...before, ...Object.fromEntries(add) } : before;
 }
 export const keepPromise = (plan, keep) => { if (keep.promised) keepOnPiece(plan, keep); };
-const recount = (piece, base) => counter.run([piece.root, HERE].find((r) => r && fs.existsSync(r)), base) || {};
+const recount = (piece, base, ids) => counter.run([piece.root, HERE].find((r) => r && fs.existsSync(r)), base, ids) || {};
+// what is kept of a count: the numbers asked for that came in time
+const asked = (got) => Object.fromEntries(Object.entries(got).filter(([, c]) => !c.late && !c.unasked));
 
 /* What a piece still owes of its promise, at its push and at its close: the line itself where a toolkit piece (`root`)
    recorded none, a start not counted when the piece began, each promised number missed once its outcome says it `landed`, and each change of the promise the
@@ -120,15 +123,15 @@ export function movesOwed(plan, { text = '', measure, budget, landed, said = nul
     keepPromise(plan, keep); piece = { ...piece, ...keep };
   }
   const h = held(piece, measure), ids = Object.entries(h.to), judged = ids.length && (landed || said === null);
-  let before = piece.before || (judged ? recount(piece, true) : {});
+  let before = piece.before || (judged ? recount(piece, true, Object.keys(h.to)) : {});
   if (judged && piece.before) {
     const from = withNew(before, h.to, root);
     // (one that ran out of time is asked again, never kept; the tree that has the counter is the one counted from here on)
     if (from !== before) { before = from; if (!Object.values(from).some((c) => c.late)) { keepOnPiece(plan, { before, root }); piece = { ...piece, before, root }; } }
   }
   const late = before['*']?.late;
-  if (judged && !piece.before && !before['*']) keepOnPiece(plan, { before });
-  const now = landed && ids.length ? recount(piece) : {};
+  if (judged && !piece.before && !before['*']) keepOnPiece(plan, { before: asked(before) });
+  const now = landed && ids.length ? recount(piece, false, Object.keys(h.to)) : {};
   return [...changeGap(h),
     ...(judged && late ? [`the numbers it began from: ${ids.map(([id]) => id).join(', ')} ${say(before['*'])}, which is no pass; try again`] : judged ? unheld(wrongs(h.to, before, 'at the start')) : []),
     ...(landed ? ids.filter(([id, n]) => !(now[id]?.n <= n)).map(([id, n]) => `the number it promised: ${id} from ${say(before[id])} to ${n}, now ${say(now[id] || now['*'])}; ${now['*']?.late ? 'which is no pass; try again' : 'move it, or say split, park or kill in place of land'}`) : []),
@@ -163,7 +166,7 @@ export function setQuestions(keys = SET.map(([k]) => k)) {
 export const NOTHING = 'in at least three words, or "Replaced: nothing — <why>", the why in three';
 /* What a toolkit push hands its reviewers beside the rules: before, promised and now of each number, and the questions. */
 export function movesBrief(plan, measure) {
-  const piece = pieceOf(plan), { to, changes } = held(piece, measure), now = piece && Object.keys(to).length ? recount(piece) : {};
+  const piece = pieceOf(plan), { to, changes } = held(piece, measure), now = piece && Object.keys(to).length ? recount(piece, false, Object.keys(to)) : {};
   return (piece ? `\nThe principles' numbers this piece moves (before, promised, now): ${Object.entries(to).map(([id, n]) => `${id} ${say(piece.before?.[id])}, ${n}, ${say(now[id] || now['*'])}`).join('; ') || `none — ${piece.none || movesOf(measure)?.none || 'its plan says nothing'}`}.${changes.map((c) => ` ${c.line}.`).join('')}` : '')
     + `\nThe reviewers answer these two between them, each on a line opening with its word and naming a file:line the change touched (${NOTHING}); the push waits for both:\n${setQuestions()}`;
 }
