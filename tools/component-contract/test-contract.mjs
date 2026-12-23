@@ -351,13 +351,13 @@ ok('combinations too many to list are said to be unlisted, never left to read as
     const stated = derive({ name: 'Shown', props: {}, variants: [{ name: 'Shown', type: 'COMPONENT', layout: 'VERTICAL', children: [
       { name: 'Knob', type: 'INSTANCE', instanceOf: 'Knob', w: 4, h: 44, sizing: 'FIXED/FIXED', fills: ['C/x'], children: [{ name: 'Layer', type: 'RECTANGLE', x: 0, y: 0, w: 4, h: 44, sizing: 'FIXED/FIXED', constraints: 'STRETCH/STRETCH', fills: ['C/y'] }] }] }] }, ['Knob'], { mains: mainsFrom({ Knob: knobL }) }).anatomy['knob/layer'];
     ok('…and one its component\'s contract states gets no place back', !stated || (stated.absolute === undefined && stated.constraints === undefined));
-    // (one in a group inside the held instance keeps its point as Figma states it, in the frame holding the group: only
-    // an instance drawn open takes it in the group, layers.mjs openForeign)
+    // (one in a group inside the held instance takes its point in the group, as REST states it and as every other group's
+    // layer does; until 2026-12-23 it kept the frame's, which no drawing read)
     const grouped = derive({ name: 'Shown', props: {}, variants: [{ name: 'Shown', type: 'COMPONENT', layout: 'VERTICAL', children: [
       { name: 'Knob', type: 'INSTANCE', instanceOf: 'Knob', w: 4, h: 44, sizing: 'FIXED/FIXED', fills: ['C/x'], children: [{ name: 'G', type: 'GROUP', x: 1, y: 2, w: 2, h: 40, children: [
         { name: 'Layer', type: 'RECTANGLE', x: 1, y: 2, w: 2, h: 40, sizing: 'FIXED/FIXED', constraints: 'MIN/MIN', fills: ['C/y'] }] }] }] }] }, ['Knob'], { mains: mainsFrom({ Knob: knob }) }).anatomy['knob/g/layer'];
     // covers derive: group position-xy
-    ok('…one in a group inside a held instance keeps Figma\'s point, in the frame holding the group', !!grouped && !!grouped.absolute && grouped.absolute.x === 1 && grouped.absolute.y === 2, JSON.stringify(grouped));
+    ok('…one in a group inside a held instance has its point in the group', !!grouped && !!grouped.absolute && grouped.absolute.x === 0 && grouped.absolute.y === 0, JSON.stringify(grouped));
     // a boolean's flip, walked from a detached instance at its own sizes, keeps the variant's place for such a layer:
     // no per-boolean difference in where it sits
     const knobAt = (w, x) => ({ name: 'Knob', type: 'INSTANCE', instanceOf: 'Knob', x: 100, y: 0, w, h: 44, sizing: 'FIXED/FIXED', fills: ['C/x'], children: [{ name: 'Layer', type: 'RECTANGLE', x, y: 0, w: w - x, h: 44, sizing: 'FIXED/FIXED', constraints: 'STRETCH/STRETCH', fills: ['C/y'] }] });
@@ -2926,6 +2926,23 @@ ok('combinations too many to list are said to be unlisted, never left to read as
   ok('…at exactly the props it is placed with; at props none records, none, never another size\'s; records that disagree, none', libTwo.glyphOf('Icon/chevron-down', 'kc', { Size: '24' }).token === 'Icon/soft' && libTwo.glyphOf('Icon/chevron-down', 'kc', { Size: '32' }) === null && lib.glyphOf('Icon/chevron-down', 'kc', { Size: '32' }) === null && lib.glyphOf('Icon/chevron-down', 'kc', null) === null
     && byComponentName([c, { ...c, component: 'Other', glyphs: [{ component: 'Icon/chevron-down', key: 'kc', with: { Size: '20' }, glyph: 'Icon/soft' }] }]).glyphOf('Icon/chevron-down', 'kc', { Size: '20' }) === null
     && byComponentName([c, { ...c, component: 'Other', glyphs: [{ component: 'Icon/chevron-down', key: 'kc', with: { Size: '20' }, glyph: 'Icon/strong', collection: 'Core' }] }]).glyphOf('Icon/chevron-down', 'kc', { Size: '20' }) === null);
+}
+// 2026-12-23: a layer in a group its component's contract does not state, in a placed instance: its point is the group's,
+// as a group's child's is anywhere else, never the frame's that holds the group (three glyphs of a wordmark, 43 too far right)
+// covers derive: group
+{
+  const box = (name, id, x, w, more = {}) => ({ name, type: 'VECTOR', id, x, y: 5, w, h: 8, constraints: 'SCALE/SCALE', sizing: 'FIXED/FIXED', fills: ['#111111'], ...more });
+  const group = (pre, kids) => ({ name: 'Text', type: 'GROUP', id: `${pre}2:2`, x: 40, y: 5, w: 50, h: 8, sizing: 'FIXED/FIXED', children: kids });
+  const markSpec = { name: 'Mark', id: '2:0', key: 'k-mark', props: {}, variants: [{ name: 'Mark', type: 'COMPONENT', id: '2:1', w: 100, h: 20, children: [group('', [box('One', '2:3', 40, 10)])] }] };
+  const host = { name: 'Host', id: '3:0', props: {}, variants: [{ name: 'Host', type: 'COMPONENT', id: '3:1', layout: 'HORIZONTAL', align: 'MIN/MIN', sizing: 'HUG/HUG', w: 100, h: 20, children: [{ name: 'Mark', type: 'INSTANCE', id: '3:2', x: 0, y: 0, w: 100, h: 20, sizing: 'FIXED/FIXED', instanceOf: 'Mark', instanceOfKey: 'k-mark', props: {}, overrides: ['visible'], children: [group('I3:2;', [box('One', 'I3:2;2:3', 40, 10), box('Two', 'I3:2;2:4', 70, 10)])] }] }] };
+  const main = derive(markSpec), c = derive(host, ['Mark'], { mains: (name) => (name === 'Mark' ? main : null) });
+  const at = (c.anatomy['mark/text/two'] || {}).absolute || {};
+  ok('a layer in a group its component does not state, in a placed instance, is placed in the group', at.x === 30 && at.y === 0, JSON.stringify(c.anatomy));
+}
+// …and a transform group is said as one, never taken for a drawing with nothing to say (figma-fact:transform-group-follows-its-children)
+{
+  const c = derive({ name: 'Fan', id: '4:0', props: {}, variants: [{ name: 'Fan', type: 'COMPONENT', id: '4:1', w: 100, h: 100, children: [{ name: 'Rays', type: 'TRANSFORM_GROUP', id: '4:2', x: 20, y: 20, w: 55, h: 30, children: [{ name: 'Ray', type: 'RECTANGLE', id: '4:3', x: 20, y: 20, w: 10, h: 10, constraints: 'SCALE/SCALE' }] }] }] });
+  ok('a transform group is a gap by its own name, its repeat not guessed', ((c.unstated || {}).gaps || []).filter((g) => g.kind === 'transform-group' && g.at === 'rays').length === 1, JSON.stringify(c.unstated));
 }
 // the no-guess rule (toolkit-standard §D 15): an auto layout the walk records no alignment for is left unwritten and
 // counted as a gap in the contract's `unstated`, never filled as MIN/MIN (which the plugin typings document as no default)

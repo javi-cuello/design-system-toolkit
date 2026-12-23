@@ -821,6 +821,8 @@ function partConditions(rows, props) {
    component's, which its contract states, unless that contract has no such layer (one hidden in the component, shown by
    the instance; one the instance fills a slot with), when ownInsides gives it back, as nothing else says where it sits. */
 const PLACE_ASIDE = new WeakMap();
+/* That place given back to a layer: a group's child's point is taken in the group's box, as one outside an instance is. */
+const placeBack = (p) => (p.group && p.absolute ? { ...p, absolute: { ...p.absolute, x: +(p.absolute.x - p.group.x).toFixed(6), y: +(p.absolute.y - p.group.y).toFixed(6) } } : p);
 /* Each part's node id as the walk records it (0.135.0 on), by part id, per flat anatomy (flatten), and per contract each
    main layer's node id to its part (deriveWith, every tree read): how ownInsides matches a layer renamed in an instance
    to its component's part by the record, `I<instance>;<layer>`, rather than by its place. */
@@ -944,6 +946,8 @@ function flatten(list, characters = new Map(), known = [], axes = [], turned = n
     const marked = (node.children || []).filter((c) => c.scrollBehavior === 'FIXED').length;
     if (node.numberOfFixedChildren > marked) gap(`${id}.position`, 'fixed-children', `${node.numberOfFixedChildren} of its last children stay while it scrolls, hidden ones counted, and the walk marks ${marked || 'none'} it records`);
     if ((node.layout === 'HORIZONTAL' || node.layout === 'VERTICAL') && typeof node.align !== 'string') gap(`${id}.layout.align`, 'layout-align', 'an auto layout the walk records no alignment for');
+    // (a transform group's box is its layers' and its modifiers', which no walk reads: figma-fact:transform-group-follows-its-children)
+    if (node.type === 'TRANSFORM_GROUP') gap(id, 'transform-group', 'a transform group: the walk records neither its modifiers (a repeat, a skew) nor what they draw, so its box is all that is said');
     // the layer's own name where its id cannot say it back (a repeat, a boolean's link folded in)
     if (parent != null && partName(id) !== node.name) e.name = node.name;
     out[id] = e;
@@ -1928,12 +1932,10 @@ function ownInsides(anatomy, mains, { partial = false, whole = new Set(), colour
       if (ownGlyph(anatomy, id) && folded) folded.add(id);
       const asideOf = PLACE_ASIDE.get(anatomy), near = (k) => { for (let up = (anatomy[k] || {}).parent; up; up = (anatomy[up] || {}).parent) if ((anatomy[up] || {}).kind === 'instance') return up; return null; };
       if (asideOf) for (const k of Object.keys(anatomy)) {
-        const p = asideOf.get(k), e = anatomy[k];
-        if (!p || !e || !e.constraints || e.absolute || near(k) !== id) continue;
+        const kept = asideOf.get(k), e = anatomy[k];
+        if (!kept || !e || !e.constraints || e.absolute || near(k) !== id) continue;
+        const p = placeBack(kept);
         for (const f of ['absolute', 'constraints']) if (p[f] !== undefined) e[f] = p[f];
-        // (in a group, its point taken in the group, which the instance drawn open draws as a frame of its own; a held
-        // instance's layers keep Figma's, as the rest of the drawing reads them)
-        if (p.group && e.absolute) e.absolute = { ...e.absolute, x: +(e.absolute.x - p.group.x).toFixed(6), y: +(e.absolute.y - p.group.y).toFixed(6) };
       }
       continue;
     }
@@ -2032,8 +2034,8 @@ function ownInsides(anatomy, mains, { partial = false, whole = new Set(), colour
     if (asideOf) for (const k of inner) {
       const p = asideOf.get(k);
       if (!p || !anatomy[k] || host(k) !== id || match[k.slice(id.length + 1)]) continue;
-      const r = { ...anatomy[k] };
-      for (const f of ['absolute', 'constraints']) if (p[f] !== undefined) r[f] = p[f];
+      const r = { ...anatomy[k] }, back = placeBack(p);
+      for (const f of ['absolute', 'constraints']) if (back[f] !== undefined) r[f] = back[f];
       for (const f of ['width', 'height']) if (!(f in p)) delete r[f];
       anatomy[k] = r;
     }
