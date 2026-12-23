@@ -808,13 +808,23 @@ export function assistsOf() {
   return { add, take, out };
 }
 
+const inPercent = (v) => typeof v === 'string' && new RegExp(`^${NUMBER}%$`).test(v);
+/* The room a contract's root is drawn in, across: its own width, else what its canvas says of the room: a fill came to
+   the whole of it, a root in per cent to that share of it (at the two decimals a reading keeps); null where none is said. */
+export function roomGiven({ width, canvas } = {}) {
+  if (typeof width === 'number') return width;
+  const came = canvas && typeof canvas.width === 'number' ? canvas.width : null;
+  if (came == null || width === 'fill') return came;
+  return inPercent(width) && parseFloat(width) > 0 ? Math.round((came / parseFloat(width)) * 1e4) / 100 : null;
+}
 /* The fields a root read in the design's room (its width, or a fill's canvas) holds at that room's number: the design's,
    so assisted: the canvas's width an input echo (eval.mjs INPUTS, not scored), the root's width a guess. `e` a read element, `room` the width it was given (none: nothing), `own` whether the root's own sheet
    states its width (rootSaysWidth): then that width is the code's, whatever the room. A fill's canvas is the room
-   itself, which no sheet states (css.mjs writes no width on a root that fills), so it stays the design's. */
+   itself, which no sheet states (css.mjs writes no width on a root that fills), so it stays the design's, and so does
+   that of a root in per cent, its share of the room. */
 export function roomTaken(e, room, own = false) {
   if (!room || e.parent != null) return [];
-  return [!own && e.width === room && `anatomy.${e.id}.width`, e.canvas && e.canvas.width === room && `anatomy.${e.id}.canvas.width`].filter(Boolean);
+  return [!own && e.width === room && `anatomy.${e.id}.width`, e.canvas && (e.canvas.width === room || (e.canvas.width != null && inPercent(e.width))) && `anatomy.${e.id}.canvas.width`].filter(Boolean);
 }
 /* Whether a root's own declarations (`own`, SIZING_CSS as written) state its width as a length: a fixed root's
    inline-size, as css.mjs writes one; none, a percentage, a calc() with one or a keyword leaves it to the box it is

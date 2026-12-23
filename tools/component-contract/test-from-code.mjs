@@ -477,6 +477,31 @@ const ok = (name, cond, detail) => { n++; if (!cond && detail !== undefined) con
     } finally { await browser.close(); }
   }
 }
+// browser-fact:percent-height-resolves: the heights Chrome draws are what sizeFromCss says of the same declarations: hug at the
+// content's 10, a share at that share of the parent, a fill at the whole of it
+{ const fs = await import('node:fs'), { findChrome, launch, newPage, attach, navigate, call } = await import('../shared/cdp.mjs'), { sizeFromCss } = await import('./rules.mjs');
+  if (!fs.existsSync(findChrome())) ok('Chrome is here to draw a height in per cent in (none found: install Chrome, the toolkit\'s one browser)', false);
+  else {
+    const browser = await launch({});
+    try {
+      const tab = await attach(await newPage(browser.endpoint));
+      const row = { display: 'flex' }, grid = { display: 'grid', 'grid-template-columns': 'auto auto' }, css = (o) => Object.entries(o).map(([k, v]) => `${k}: ${v}`).join('; ');
+      const ups = [row, { ...row, 'align-items': 'center' }, { display: 'block' }, grid, { ...grid, 'align-items': 'start' }], heights = ['50%', 'calc(50% - 4px)', '100%'];
+      const under = [['', '50%'], ['height: 160px', '50%'], ['', 'calc(50% + 10px)'], ['height: 160px', 'calc(50% + 10px)']].flatMap(([outer, height]) => [row, { display: 'block' }].map((up) => [outer, { ...up, height }]));
+      const cells = [...ups.map((up) => ['', up]), ...under].flatMap(([outer, up]) => heights.map((height) => ({ outer, up, height })));
+      await navigate(tab, 'http://round-trip.test/', { html: `<!doctype html><style>* { box-sizing: border-box } i { display: block; width: 10px }</style>${cells.map((c) => `<div style="${c.outer}"><div style="${css(c.up)}"><b style="display: block; width: 20px; height: ${c.height}"><i style="height: 10px"></i></b><i style="height: 60px"></i></div></div>`).join('')}` });
+      const drawn = await call(tab, () => [...document.querySelectorAll('b')].map((b) => [b.getBoundingClientRect().height, b.parentElement.getBoundingClientRect().height]));
+      const read = cells.map((c, i) => ({ ...c, own: drawn[i][0], of: drawn[i][1], ...sizeFromCss('height', { display: 'block', height: c.height }, c.up) }));
+      const share = (c) => (c.height === '100%' ? c.of : c.of / 2 - (/calc/.test(c.height) ? 4 : 0));
+      const plain = read.slice(0, ups.length * heights.length), pct = read.slice(plain.length);
+      ok('in Chrome, a height in per cent of a parent its content sizes leaves the box at its own content, in a row that stretches as in any other, and in a grid cell it is a share of the row; sizeFromCss says each',
+        plain.every((c) => (c.up.display === 'grid' ? c.own === share(c) && (c.lossy ? /calc/.test(c.height) : c.value === (c.height === '100%' ? 'fill' : c.height)) : c.own === 10 && c.value === 'hug' && !c.lossy)), JSON.stringify(plain));
+      ok('…and of a parent itself sized in per cent it is a share, or its own content, by what holds that parent, which sizeFromCss says it cannot tell',
+        pct.every((c) => c.own === (c.outer ? share(c) : 10) && c.value === 'hug' && c.lossy.includes(`\`${c.height}\``)), JSON.stringify(pct));
+      tab.close();
+    } finally { await browser.close(); }
+  }
+}
 // the fields only a page shows, read whole from one component the toolkit writes: grid-gap strokes-in-layout max-width
 // align-left-center-right align-justified css-color-mix shadow-on-text mixed-ranges; and a text's link, which its sheet
 // says is the markup's to hold (css.mjs), so none is read here and a project's own page above reads one
@@ -6869,6 +6894,10 @@ ok('roomTaken: a root at the room\'s width, or a fill whose canvas is the room, 
 ok('roomTaken: …a width the root\'s own sheet states is the code\'s, at the room\'s number or not; a fill\'s canvas is still the room\'s',
   !roomTaken({ id: 'root', width: 360 }, 360, true).length
   && JSON.stringify(roomTaken({ id: 'root', width: 'fill', canvas: { width: 360 } }, 360, true)) === JSON.stringify(['anatomy.root.canvas.width']));
+{ const { roomGiven } = await import('./from-code.mjs'), at = (width, canvas) => roomGiven({ width, ...(canvas && { canvas }) });
+  ok('roomGiven: a root is read in the room it was drawn in: its own width, a fill\'s canvas, and for a share the room it is that share of; one that says none has none',
+    JSON.stringify([at(360), at('fill', { width: 360 }), at('50%', { width: 180 }), at('33.33%', { width: 119.99 }), at('50%'), at('0%', { width: 0 }), at('hug'), at('fill', { height: 20 }), at('calc(50% - 4px)', { width: 176 })]) === JSON.stringify([360, 360, 360, 360.01, null, null, null, null, null]));
+  ok('roomTaken: …the size a root in per cent came to in the room is the room\'s too', JSON.stringify(roomTaken({ id: 'root', width: '50%', canvas: { width: 180 } }, 360)) === JSON.stringify(['anatomy.root.canvas.width'])); }
 // covers from-code: size-fixed size-hug
 ok('rootSaysWidth: a length the root declares is its own; none, a percentage, a calc() of one or a keyword leaves the width to the room',
   rootSaysWidth({ 'inline-size': '360px' }) && rootSaysWidth({ width: '3rem' }) && !rootSaysWidth({}) && !rootSaysWidth({ width: '100%' }) && !rootSaysWidth({ width: 'calc(100% - 8px)' }) && !rootSaysWidth({ 'inline-size': 'fit-content' }) && !rootSaysWidth({ width: 'auto' }));

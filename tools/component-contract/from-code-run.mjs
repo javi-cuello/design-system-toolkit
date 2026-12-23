@@ -10,7 +10,7 @@ import { ringSettings } from './to-code.mjs';
 import { toParity, hiddenSwap } from './to-markup.mjs';
 import { LINES_CSS, writtenNowrap, linesFromCss, growsDown, autoResizeOf, lengthPx, gridFromSheet } from './rules.mjs';
 import { writeReport } from '../shared/output.mjs';
-import { readerCode, assistsOf, isSlot, slotMark, drawnAtZero, swappedLayers, rootBelowHost, hostIn, expand, variantDefaults, looseSelector, paintsAsBox, turnOf, laidOutOf, laidOutRect, wordsDrawn, withStated, changedPaths, atProps, NONE, noneGuess, showsNothing } from './from-code-boxes.mjs';
+import { readerCode, roomGiven, assistsOf, isSlot, slotMark, drawnAtZero, swappedLayers, rootBelowHost, hostIn, expand, variantDefaults, looseSelector, paintsAsBox, turnOf, laidOutOf, laidOutRect, wordsDrawn, withStated, changedPaths, atProps, NONE, noneGuess, showsNothing } from './from-code-boxes.mjs';
 import { once, librarySettings, tokenTable, namedLayers, layerNames, colouredIn, designCombo, boxSelector, scrollSelector, sayUntold, lengthAt, snappedOffset, flowSelector, mappingArgs, namedBy, designedNames, heldRead, placeRings, inheritedDisabled, readCleared, colourKept, scratchOf, readInOrder, combinationsToRead, readCombinations } from './from-code-looks.mjs';
 import { figmaNameIn, booleanProp, slotProp, emptyShows, unsetSlots, onlyInCode, startArgs, emptiedArgs, stateHidden, subjectOf, forcedFocus, modeKeysOf, keepsName, placedAxes, axisDefault, shownRead, swapsRead, markGlyph, propSwaps, asDesignSwaps, dropPlaced, axisSlots } from './from-code-props.mjs';
 import { instanceInsides, codeKeys, holderOf, keepsRoom, huggedRoom, insetsStretch, stretchedLength, keyInstances, codeName, designDraws, foreignAsInstance, markWithRead, ownIconsRead, joinedValues, joinsOf } from './from-code-parts.mjs';
@@ -239,10 +239,10 @@ export async function main() {
     const designNames = L.governed ? layerNames(named.map(([, id]) => id), figmaContract, L.drawnFrom) : null;
     // the room the component is given: Figma's own, so a root that fills its room fills the width Figma draws it at
     // (a canvas fact, as derive records a root fill's), and a fixed or hugging root is read in the same room. Its
-    // fixed width, else the room a root that fills is given; a width a token says is not resolved here, and the story's
+    // fixed width, else the room a root that fills, or is a share of it, is given (roomGiven); a width a token says is not resolved here, and the story's
     // room stays
     const fr = figmaContract && figmaContract.anatomy && figmaContract.anatomy.root || {};
-    const room = typeof fr.width === 'number' ? fr.width : fr.width === 'fill' && fr.canvas && typeof fr.canvas.width === 'number' ? fr.canvas.width : null;
+    const room = roomGiven(fr);
     if (room) notes.push(`read in a room ${room} wide, the width Figma draws the component at`);
     const { ownStyling, ownInsides, normalForm, byComponentName, placedAs, placedMatch, wholeHosts } = req('./derive.cjs');
     // (held to the library's token build its contracts were read under: byComponentName's `written`)
@@ -260,7 +260,7 @@ export async function main() {
       if (!figmaContract) return room;
       const combo = comboOf(args);
       const r = expand(figmaContract, { ...variantDefaults(figmaContract), ...combo }).root || {};
-      return typeof r.width === 'number' ? r.width : r.width === 'fill' && r.canvas && typeof r.canvas.width === 'number' ? r.canvas.width : room;
+      return roomGiven(r) ?? room;
     };
     const read = async (asked, C = RUN) => {
       const { L, notes, ties, A, declared, layered, ownIcon, boxKept, boxGone, inherited, a11y } = C;

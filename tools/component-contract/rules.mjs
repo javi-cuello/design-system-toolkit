@@ -905,12 +905,13 @@ export function sizeFromCss(axis, own, parent, { root = false } = {}) {
   // (with no size of its own, only across: a block box's auto width fills, its auto height is its content's)
   if (root && LENGTH.test(upSize) && !/%/.test(upSize) && (size === '100%' || (!size && inline && !/^inline/.test(word(own.display))))) return { value: upSize };
   // a share of the parent, alone or in a calc(). A height of a parent whose height is its content's is auto (css2 §10.5)
-  // (a definite height comes from the parent's own length or a grid area; a flex row of auto height gives none, and a
-  // percentage that resolves to auto stops the item stretching: css-flexbox-1 §9.8 makes only the stretched item's
-  // own size definite, for its children); any other is that share, the string a contract holds one as (cssSize), the
-  // whole of it a fill
+  // (a definite height comes from the parent's own length or a grid area; a flex row of auto height gives none, and the
+  // item does not stretch either: css-flexbox-1 §9.4 stretches one whose height computes to auto, and a percentage stays
+  // one, browser-fact:percent-height-resolves); any other is that share, the string a contract holds one as (cssSize), the
+  // whole of it a fill. A parent itself sized in per cent has a height only where what holds it has one, which is not
+  // among the declarations read here: said
   const alone = PERCENT.test(size), inCalc = /^calc\(/.test(size) && /%/.test(size);
-  if ((alone || inCalc) && !inline && !LENGTH.test(upSize) && !/grid/.test(word(parent.display))) return { value: 'hug' };
+  if ((alone || inCalc) && !inline && (!LENGTH.test(upSize) || /%/.test(upSize)) && !/grid/.test(word(parent.display))) return { value: 'hug', ...(/%/.test(upSize) && { lossy: `\`${size}\`: a share of a parent whose own height is a share, \`${upSize}\`, and whether that one has a height is not read; read as hug` }) };
   if (alone) return { value: parseFloat(size) === 100 ? 'fill' : size };
   // (one in a calc() reads as a part that states no size does, below, and that is said)
   const read = (value) => ({ value, ...(inCalc && { lossy: `\`${size}\`: a share of its parent in a calc(), which is not read; read as ${value}` }) });

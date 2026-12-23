@@ -1,5 +1,5 @@
 {
-  "about": "What the browser (Chrome, as the reader drives it through tools/shared/cdp.mjs) does that the translation rests on: the code side of figma-facts.json, in the same shape. Each fact is checked (a test that measures it in Chrome, named in source as <test file> \"<test name>\", with its date), derived, believed or unchecked; a fact not checked names the check that settles it. Code that relies on one cites it as browser-fact:<id>; test-figma-facts.mjs holds every citation to an entry here. A commit touching a file that rests on the browser names the facts it relied on or added in a Browser-facts: trailer (toolkit-standard \u00a7D 14).",
+  "about": "What the browser (Chrome, as the reader drives it through tools/shared/cdp.mjs) does that the translation rests on: the code side of figma-facts.json, in the same shape. Each fact is checked (a test that measures it in Chrome, named in source as <test file> \"<test name>\", with its date), derived, believed or unchecked; a fact not checked names the check that settles it. Code that relies on one cites it as browser-fact:<id>; test-figma-facts.mjs holds every citation to an entry here. A commit touching a file that rests on the browser names the facts it relied on or added in a Browser-facts: trailer (toolkit-standard §D 14).",
   "facts": [
     {
       "id": "outline-offset-snaps-as-border-width",
@@ -26,7 +26,7 @@
       "id": "line-height-floored-to-64th",
       "fact": "Chrome lays a line box out in 1/64 px units and floors the computed line height to them: 14px at line-height 1.2857 lays out 17.984375px, at 1.285715 18px. A line height authored in pixels and written as a ratio is rounded up, never to nearest, so the floor lands on the authored pixels.",
       "status": "believed",
-      "source": "measured by hand in headless Chrome through tools/shared/cdp.mjs on 2026-12-18 (1.2857 \u2192 17.984375, 1.285715 \u2192 18)",
+      "source": "measured by hand in headless Chrome through tools/shared/cdp.mjs on 2026-12-18 (1.2857 → 17.984375, 1.285715 → 18)",
       "on": "2026-12-18",
       "settles": "a test in tools/tokens/test-build-tokens.mjs reading the laid-out line height in Chrome"
     },
@@ -49,14 +49,14 @@
       "id": "conic-stop-unit-kept",
       "fact": "Chrome hands a conic-gradient back from getComputedStyle with each colour stop in the unit it was written in: a stop at 0deg or 360deg stays in degrees, one at 0% or 100% in percent, though both place it at the same angle (CSS Images 4 conic colour stops take an <angle-percentage>). A default centre, at 50% 50%, is dropped from the serialisation.",
       "status": "checked",
-      "source": "tools/component-contract/test-from-code.mjs \"\u2026and the stops a paint has at 0 and 1 in one colour read back whole in Chrome, never taken for the seam the writer adds\" (in Chrome); https://drafts.csswg.org/css-images-4/#conic-gradients",
+      "source": "tools/component-contract/test-from-code.mjs \"…and the stops a paint has at 0 and 1 in one colour read back whole in Chrome, never taken for the seam the writer adds\" (in Chrome); https://drafts.csswg.org/css-images-4/#conic-gradients",
       "on": "2026-12-20"
     },
     {
       "id": "flex-order-sorts-layout-and-paint",
-      "fact": "A flex container lays its items out sorted by ascending order, ties in source order, an item with none at 0; within one paint layer it also paints them in that order-modified document order, absolutely positioned children taking order 0 (CSS Flexbox 1 \u00a75.4). So an order written on some of a box's children moves them before or after the rest, and which of two overlapping children of one paint layer paints on top follows it.",
+      "fact": "A flex container lays its items out sorted by ascending order, ties in source order, an item with none at 0; within one paint layer it also paints them in that order-modified document order, absolutely positioned children taking order 0 (CSS Flexbox 1 §5.4). So an order written on some of a box's children moves them before or after the rest, and which of two overlapping children of one paint layer paints on top follows it.",
       "status": "believed",
-      "source": "MDN, order (https://developer.mozilla.org/en-US/docs/Web/CSS/order): items sorted by ascending order value, then source order, the default 0; CSS Flexbox 1 \u00a75.4 (order) and \u00a74.3 (Flex Item Z-Ordering) (https://www.w3.org/TR/css-flexbox-1/#painting): flex items paint in order-modified document order",
+      "source": "MDN, order (https://developer.mozilla.org/en-US/docs/Web/CSS/order): items sorted by ascending order value, then source order, the default 0; CSS Flexbox 1 §5.4 (order) and §4.3 (Flex Item Z-Ordering) (https://www.w3.org/TR/css-flexbox-1/#painting): flex items paint in order-modified document order",
       "on": "2026-12-19",
       "settles": "a test in tools/component-contract/test-from-code.mjs reading in Chrome a flex box whose children carry an order on some of them"
     },
@@ -79,6 +79,13 @@
       "fact": "innerText returns only rendered text: an element with the hidden attribute or display:none gives none, so a tab or accordion the page hides is missing from it; textContent returns every text node, hidden ones included.",
       "status": "checked",
       "source": "tools/shared/test-kb-quotes.mjs \"a rendered page keeps the text of a tab it hides (the calendars page: the Zoom mobile tab)\" (in Chrome); the HTML standard, innerText getter (https://html.spec.whatwg.org/multipage/dom.html#the-innertext-idl-attribute)",
+      "on": "2026-12-23"
+    },
+    {
+      "id": "percent-height-resolves",
+      "fact": "A height in per cent, alone or in a calc(), resolves only against a parent whose height is definite. Under a parent its content sizes, a block or a flex row alike, the box is its own content's height, and in a row of align-items: stretch it does not stretch, where a stated auto does: 50%, calc(50% - 4px) and 100% each draw 10px of content at 10 in a row 60 high. A grid cell gives it the row's height, under align-items: start too (30, 26 and 60 of 60). A parent itself sized in per cent passes a height on only where the box holding it has one; a parent with no height of its own that a flex row stretches has one, whether the row's height is stated or its content's.",
+      "status": "checked",
+      "source": "tools/component-contract/test-from-code.mjs \"in Chrome, a height in per cent of a parent its content sizes leaves the box at its own content, in a row that stretches as in any other, and in a grid cell it is a share of the row; sizeFromCss says each\" and \"…and of a parent itself sized in per cent it is a share, or its own content, by what holds that parent, which sizeFromCss says it cannot tell\" (in Chrome); the stretched parent was probed by hand the same day; CSS Flexbox 1 §9.4 (https://www.w3.org/TR/css-flexbox-1/#algo-stretch), CSS 2 §10.5 (https://www.w3.org/TR/CSS22/visudet.html#the-height-property), CSS Sizing 3 §5.2.1",
       "on": "2026-12-23"
     }
   ]
