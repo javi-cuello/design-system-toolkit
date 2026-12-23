@@ -1129,9 +1129,10 @@ ok('the runner chooses the run\'s token, so it can take back its own and leave a
     await held(run(BEFORE('Chip') + `__rec.by.Chip = '1:1'; __rec.all.push('1:1', '2:2', 'unsure:3:3'); __page.setSharedPluginData('toolkit.roundtrip', 'drawings', JSON.stringify(__rec)); return 1;`));
     root.setSharedPluginData('toolkit.roundtrip', 'to-figma-running', '');
     figma.getNodeByIdAsync = () => Promise.reject(new Error('not loaded'));
-    const rejected = await next();
+    // (the last drawing's own read refused stops the drawing here, before it is drawn: whether it may be replaced is unknown)
+    const stopped = await next(), rejected = JSON.parse(pageOf().getSharedPluginData('toolkit.roundtrip', 'drawings'));
     ok('…a read Figma refuses keeps the drawing recorded: the last drawing, a failed one and an unsure one, none removed',
-      rejected !== 'held' && !rejected.refused && JSON.stringify(rejected.all) === '["1:1","2:2","unsure:3:3"]' && rejected.by.Chip === '1:1' && !gone.length, { rejected, gone });
+      stopped !== 'held' && stopped.refused === 'Figma busy: refused at the last drawing' && JSON.stringify(rejected.all) === '["1:1","2:2","unsure:3:3"]' && rejected.by.Chip === '1:1' && !gone.length, { rejected, gone });
     // AFTER's read of the last drawing bounded: unanswered or refused, the drawing is refused, Figma busy, the new set
     // removed and the last drawing still the one recorded (left beside it unrenamed, a lookup by name took either); the
     // set, on the page, removed by FAILED's page sweep, so a set Figma leaves silent too is removed all the same
@@ -1270,11 +1271,15 @@ ok('the runner chooses the run\'s token, so it can take back its own and leave a
       if (use === true) ok(`the refusal to replace a set whose publish status is ${what} says each way on`, ways(r), r);
       reset(); answers = 'used'; fresh(); publish = pub('UNPUBLISHED'); await superseded();
       root.setSharedPluginData('toolkit.roundtrip', 'to-figma-running', '');
-      answers = use; fresh(); publish = pub(what); const later = await next();
+      answers = use; fresh(); publish = (id) => (id === '1:1' ? pub(what)() : pub('UNPUBLISHED')()); const later = await next();
       const now = JSON.parse(pageOf().getSharedPluginData('toolkit.roundtrip', 'drawings'));
-      if (use === true) ok(`a redraw refuses to remove a superseded set whose publish status is ${what}: it stays, still recorded, the token given back`,
-        later !== 'held' && /new component with a new key.*--patch/.test(later.refused || '') && !!later.unanswered === (what === 'silence') && !gone.includes('1:1') && now.all.includes('kept:1:1') && root.getSharedPluginData('toolkit.roundtrip', 'to-figma-running') === '', { later, now, gone });
-      if (use === true) ok(`the refusal to remove a superseded set whose publish status is ${what} says each way on`, ways(later), later);
+      if (use === true) ok(`a superseded set whose publish status is ${what} stays, still recorded, and the drawing goes on: nothing of it goes over that set`,
+        later !== 'held' && !later.refused && !gone.includes('1:1') && now.all.includes('kept:1:1'), { later, now, gone });
+      // the last drawing's status is asked before anything is drawn
+      reset(); fresh(); publish = pub('UNPUBLISHED'); await held(run(BEFORE('Chip') + `__rec.by.Chip = '1:1'; __rec.all.push('1:1'); __page.setSharedPluginData('toolkit.roundtrip', 'drawings', JSON.stringify(__rec)); return 1;`));
+      root.setSharedPluginData('toolkit.roundtrip', 'to-figma-running', ''); publish = pub(what); const early = await next();
+      if (use === true) ok(`a redraw over a set whose publish status is ${what} is refused before it is drawn, each way on said, the token given back`,
+        early !== 'held' && ways(early) && !!early.unanswered === (what === 'silence') && !gone.length && root.getSharedPluginData('toolkit.roundtrip', 'to-figma-running') === '', { early, gone });
     }
     publish = pub('UNPUBLISHED');
     // the drawing its page records is found by that record, though another set there has its name

@@ -949,6 +949,11 @@ try {
     ok('a set is unpublished unless a test says otherwise, and its variant reads UNPUBLISHED either way', first === 'UNPUBLISHED' && await set.getPublishStatusAsync() === 'CURRENT' && await v.getPublishStatusAsync() === 'UNPUBLISHED');
     set.__set('__publishStatus', new Error('not signed in')); ok('…and an error a test sets is what the call rejects with', await set.getPublishStatusAsync().then(() => false, (e) => e.message === 'not signed in')); }
 }
+{ // figma-fact:two-properties-can-share-a-name: a second property added under a held name is numbered; one renamed to it keeps both
+  const f = fakeFigma(), c = f.figma.createComponent(), names = () => Object.keys(c.componentPropertyDefinitions).map((k) => k.replace(/#.*$/, '')).join();
+  const [a, b, d] = [c.addComponentProperty('Icon', 'TEXT', 'x'), c.addComponentProperty('Icon', 'BOOLEAN', true), c.addComponentProperty('Icon', 'TEXT', 'y')];
+  ok('a property added under a name the component has is numbered, whatever its type, and no other is lost', names() === 'Icon,Icon2,Icon3' && c.componentPropertyDefinitions[a].defaultValue === 'x' && /^Icon2#/.test(b) && /^Icon3#/.test(d), names());
+}
 { // an imported main clips as the walk recorded it (a layer recorded `clips` only where Figma clips), so an instance of
   // it does too: an icon a placer holds as an instance of another file's component drew clipped where Figma's is not
   const spec = { name: 'Icon', key: 'k-icon', default: { name: 'size=s', type: 'COMPONENT' }, variants: [{ name: 'size=m', delta: { clips: true } }] };

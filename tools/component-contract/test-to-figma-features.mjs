@@ -5,7 +5,7 @@ import { createRequire } from 'node:module';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { isDeepStrictEqual } from 'node:util';
-import { PATCH_AFTER, PATCH_BEFORE, PATCH_FAILED, plan, pluginCode, varNamer, writesNoTextFace, needs } from './to-figma.mjs';
+import { PATCH_AFTER, PATCH_BEFORE, PATCH_FAILED, removedLayersSaid, plan, pluginCode, varNamer, writesNoTextFace, needs } from './to-figma.mjs';
 import { NS as DATA_NS } from './cloud-draw.mjs';
 import { ok, passed, bare, byTable, drawnOffline } from './fixtures/drawn-offline.mjs';
 
@@ -312,9 +312,25 @@ import { ok, passed, bare, byTable, drawnOffline } from './fixtures/drawn-offlin
       ok(`an update in place keeps each property no longer drawn where the set's publish status is ${what}, and says so`, had.length === 2 && isDeepStrictEqual(left, had) && said.length === 2 && ['Label', 'Hint'].every((p) => said.some((m) => row(p).test(m))), detail);
       ok(`…and each row says what an instance that set it shows now (publish status ${what})`, said.length === 2 && said.every((m) => /no layer drawn links to it, so an instance that set it keeps the value but shows what the set draws instead\)$/.test(m)), detail);
       if (what !== 'CURRENT') continue;
+      { const f = fakeFigma({ families: ['Brand Sans'] }), c = worded(['Label'], 'rest', 'on'); c.anatomy.label.content = '{label}';
+        const one = await runOffline(pluginCode(c, {}), f), kept = f.byId.get(one.set); kept.__set('__publishStatus', 'CURRENT');
+        const was = globalThis.figma; globalThis.figma = f.figma; f.figma.saveVersionHistoryAsync = async () => ({ id: '1' }); f.figma.root.setSharedPluginData(DATA_NS, 'to-figma-running', '');
+        let r; try { r = await new (async () => {}).constructor(pluginCode(worded([], 'rest', 'off'), {}, { before: PATCH_BEFORE(kept.id), after: PATCH_AFTER, failed: PATCH_FAILED }))(); } finally { if (was === undefined) delete globalThis.figma; else globalThis.figma = was; }
+        ok('…and a property a kept variant still links to is said so, never as one no layer links to', says(r).some((m) => row('Label').test(m) && /only layers of State=On, kept too, link to it/.test(m) && !/no layer drawn links to it/.test(m)), JSON.stringify(r)); }
       const both = await onto(worded([], 'rest', 'off')), once = asks, was = read(), again = await onto(worded([], 'rest', 'off'));
       ok('…the set asked once for its properties and its variants together', once === 1 && says(both).length === 3, JSON.stringify([once, both]));
       ok('…and a second update in place, over the variant and the properties it kept, writes nothing and says the same', isDeepStrictEqual(texts(), had) && set.children.length === 3 && isDeepStrictEqual([again.changed.layers, again.changed.added, again.changed.removed], [0, 0, 0]) && says(again).length === 3 && isDeepStrictEqual(again.missing, both.missing) && read() === was, JSON.stringify([both, again]));
+      // a new property whose name a kept one of another type holds: Figma would number it, a further one each update
+      const shown = worded([], 'rest', 'off'); shown.props.label = { type: 'boolean', default: true, figma: 'Label', shows: ['hint'] };
+      const clash = await onto(shown), keys = () => Object.entries(set.componentPropertyDefinitions).map(([k, d]) => [k.replace(/#.*$/, ''), d.type]), after = keys(), stand = read(), repeat = await onto(shown);
+      ok('a new property is not added where a kept one of another type holds its name, and the way on is said', isDeepStrictEqual(after, [['State', 'VARIANT'], ['Label', 'TEXT'], ['Hint', 'TEXT']]) && clash.missing.filter((m) => /^property Label \(BOOLEAN, not added: the set keeps its TEXT property of that name.*To go on: rename/.test(m)).length === 1, JSON.stringify([after, clash]));
+      ok('…and a second update adds none either, and writes nothing', isDeepStrictEqual(keys(), after) && read() === stand && repeat.changed.layers === 0 && isDeepStrictEqual(repeat.missing, clash.missing), JSON.stringify([keys(), repeat]));
+      // a layer the contract does not draw goes, named with what it held and where; the file does not say who made it
+      const rest = set.children.find((v) => /rest/i.test(v.name)), mine = fake.figma.createFrame(), dot = fake.figma.createEllipse(); mine.name = 'By hand'; dot.name = 'Dot'; rest.appendChild(mine); mine.appendChild(dot);
+      const swapped = rest.children.find((n) => n.name === 'Hint'), box = fake.figma.createFrame(); box.name = 'Hint'; rest.insertChild(rest.children.indexOf(swapped), box); swapped.remove();
+      const cut = await onto(shown), lines = removedLayersSaid(cut);
+      ok('an update in place names each layer it removes, with what it held, and one drawn again as another type', isDeepStrictEqual([...(cut.removedLayers || [])].sort(), [`${rest.name} › By hand`, `${rest.name} › By hand › Dot`, `${rest.name} › Hint (FRAME, drawn again as TEXT)`]), JSON.stringify(cut));
+      ok('…says a layer a person added may be among them, a line for each; and nothing where none went', lines.length === 4 && /^3 layer\(s\) removed.*a layer a person added may be among them/.test(lines[0]) && lines.slice(1).every((l) => /^  removed: /.test(l)) && !removedLayersSaid(await onto(shown)).length, JSON.stringify(lines));
       const stood = read(), took = { get: (t, k) => (k === 'getPublishStatusAsync' ? async () => { fake.figma.root.setSharedPluginData(DATA_NS, 'to-figma-running', 'newer'); return 'UNPUBLISHED'; } : t[k]) };
       fake.figma.getNodeByIdAsync = async (id) => (id === set.id ? new Proxy(set, took) : real(id));
       const lost = await onto(worded([], 'rest', 'off'));
