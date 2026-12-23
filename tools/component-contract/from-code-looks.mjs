@@ -673,6 +673,8 @@ export function lineEdge(x, width, raw0) {
   return x;
 }
 export const boxSelector = (id, display) => (display === 'contents' ? `[data-contract-id="${id}"] > :first-child` : `[data-contract-id="${id}"]`);
+// (a frame's own box for what scrolls, scrollBoxOf, as the walk marks it)
+export const scrollSelector = (id) => `[data-contract-scroll="${id}"]`;
 /* The box a part's parent lays out: a part turned a quarter, its wrapper (turnOf, marked data-contract-turn), where to-code
    writes its flow (its size on the parent's axes, its pull back); else its own box (boxSelector). */
 export const flowSelector = (id, turned, display) => (turned.has(id) ? `[data-contract-turn="${id}"]` : boxSelector(id, display));
@@ -1006,6 +1008,14 @@ export function styleFor(t, styles, designed = null) {
   return tie(left);
 }
 
+/* The axes a box scrolls on, as the contract's overflowDirection says them (Figma's), from its computed overflow; null
+   where neither does. CSS computes an axis left open beside one that scrolls to auto (css-overflow-3 §3.1), so that
+   box scrolls on both. Runs in the page (passed as source); tested by test-from-code.mjs. */
+export function scrollsAs(s) {
+  const [x, y] = [s.overflowX, s.overflowY].map((v) => v === 'auto' || v === 'scroll');
+  return x && y ? 'BOTH' : x ? 'HORIZONTAL' : y ? 'VERTICAL' : null;
+}
+
 /* What a box's computed style says that the contract has no field for, each as a note quoting it. BOX_UNSAID: the property,
    its initial value (mdn-data's) and the other values the walk does read. `s` the box's style, `up` its parent's (cursor is
    inherited), before and after its generated boxes' styles, those no reader took; `shaped`, its mask or clip was read as
@@ -1025,7 +1035,8 @@ export function unsaidOf(s, up, { shaped = false, text = false, before = null, a
     for (const ch of s.backgroundImage) { if (ch === '"') quoted = !quoted; else if (!quoted) depth += ch === '(' ? 1 : ch === ')' ? -1 : 0; if (ch === ',' && !depth && !quoted) images.push(''); else images[images.length - 1] += ch; }
     if (s.backgroundPosition.split(', ').some((v, i) => { const z = sizes[i % sizes.length]; const fitted = /^(cover|contain)$/.test(z); return (v !== '0% 0%' || (fitted && !/gradient\(/.test((images[i] || '').split('"')[0]))) && z !== '100% 100%' && !(v === '50% 50%' && fitted); })) say('background-position', s.backgroundPosition);
   }
-  const scrolls = [s.overflowX, s.overflowY].map((v) => (v === 'auto' || v === 'scroll' ? v : null));
+  // (auto is read, scrollsAs; `scroll` too, but for the bars it keeps where nothing overflows)
+  const scrolls = [s.overflowX, s.overflowY].map((v) => (v === 'scroll' ? v : null));
   if (scrolls[0] && scrolls[0] === scrolls[1]) say('overflow', scrolls[0]); else scrolls.forEach((v, i) => v && say(`overflow-${'xy'[i]}`, v));
   if (!shaped) for (const p of ['mask-image', 'clip-path']) if (of(p) && of(p) !== 'none') say(p, of(p));
   const off = (n) => Math.abs(Math.abs(n) - 1) > 1e-4, m = /^matrix\(([^)]+)\)$/.exec(s.transform || ''), [a, b, c, d] = m ? m[1].split(',').map(Number) : [1, 0, 0, 1];

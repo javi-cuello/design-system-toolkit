@@ -11,7 +11,7 @@ import { toParity, hiddenSwap } from './to-markup.mjs';
 import { LINES_CSS, writtenNowrap, linesFromCss, growsDown, autoResizeOf, lengthPx, gridFromSheet } from './rules.mjs';
 import { writeReport } from '../shared/output.mjs';
 import { readerCode, assistsOf, isSlot, slotMark, drawnAtZero, swappedLayers, rootBelowHost, hostIn, expand, variantDefaults, looseSelector, paintsAsBox, turnOf, laidOutOf, laidOutRect, wordsDrawn, withStated, changedPaths, atProps, NONE, noneGuess, showsNothing } from './from-code-boxes.mjs';
-import { librarySettings, tokenTable, namedLayers, layerNames, colouredIn, designCombo, boxSelector, sayUntold, lengthAt, snappedOffset, flowSelector, mappingArgs, namedBy, designedNames, heldRead, placeRings, inheritedDisabled, readCleared, colourKept, scratchOf, readInOrder, combinationsToRead, readCombinations } from './from-code-looks.mjs';
+import { librarySettings, tokenTable, namedLayers, layerNames, colouredIn, designCombo, boxSelector, scrollSelector, sayUntold, lengthAt, snappedOffset, flowSelector, mappingArgs, namedBy, designedNames, heldRead, placeRings, inheritedDisabled, readCleared, colourKept, scratchOf, readInOrder, combinationsToRead, readCombinations } from './from-code-looks.mjs';
 import { figmaNameIn, booleanProp, slotProp, emptyShows, unsetSlots, onlyInCode, startArgs, emptiedArgs, stateHidden, subjectOf, forcedFocus, modeKeysOf, keepsName, placedAxes, axisDefault, shownRead, swapsRead, markGlyph, propSwaps, asDesignSwaps, dropPlaced, axisSlots } from './from-code-props.mjs';
 import { instanceInsides, codeKeys, holderOf, keepsRoom, huggedRoom, insetsStretch, stretchedLength, keyInstances, codeName, designDraws, foreignAsInstance, markWithRead, ownIconsRead, joinedValues, joinsOf } from './from-code-parts.mjs';
 import { zeroTokens, delta, figmaNamesOf, asFigma, readFrom, addedIn, cacheSaid } from './from-code-figma.mjs';
@@ -345,6 +345,8 @@ export async function main() {
       const boxAt = new Map(raw.filter((e) => e.boxAt).map((e) => [e.id, e.boxAt])), flowBoxAt = new Map(raw.filter((e) => e.flowAt).map((e) => [e.id, e.flowAt]));
       for (const e of raw) { if (e.rootUnread) notes.push(`${e.id}: its component's root (${e.rootUnread}) is no selector the browser parses, so its styling is read off its host`); delete e.boxAt; delete e.flowAt; delete e.rootUnread; }
       const styledAt = (id) => (boxAt.has(id) ? `[data-contract-id="${id}"] ${boxAt.get(id)}` : boxSelector(id, null));
+      // (where a frame's layout, padding and gaps are written: its box for what scrolls, where it has one)
+      const scrolled = new Set(raw.filter((e) => e.scrollBox).map((e) => e.id)), layoutAt = (id) => (scrolled.has(id) ? scrollSelector(id) : styledAt(id));
       // whether this component's own rule (or a host's it places) writes `prop` on the placed one, holderOf: untold, no
       // rule is called this one's, and the reading says so and carries it (sayUntold)
       const slugs = new Map(raw.map((e) => [e.id, e.slug])), parentOf = new Map(raw.map((e) => [e.id, e.parent]));
@@ -410,7 +412,7 @@ export async function main() {
       // list is px alone, css-grid-1 §7.2.6); one whose code states no grid, no tracks nor a child's lines (a box centring
       // what it holds), is no Figma grid, read as before (rules.mjs gridFromSheet)
       for (const e of raw) if (e.layout && e.layout.direction === 'grid') {
-        const written = Object.fromEntries(await Promise.all([['columns', 'grid-template-columns'], ['rows', 'grid-template-rows'], ['areas', 'grid-template-areas']].map(async ([k, p]) => [k, await authoredWidth(L.tab, styledAt(e.id), p, { raw: true, cache: styles })])));
+        const written = Object.fromEntries(await Promise.all([['columns', 'grid-template-columns'], ['rows', 'grid-template-rows'], ['areas', 'grid-template-areas']].map(async ([k, p]) => [k, await authoredWidth(L.tab, layoutAt(e.id), p, { raw: true, cache: styles })])));
         const r = gridFromSheet(e.layout, written, { lined: raw.some((x) => x.parent === e.id && x.cell), remPx: C.remPx });
         if (r.layout) e.layout = r.layout; else delete e.layout;
         for (const m of r.notes) notes.push(`${e.id}: ${m}`);
@@ -609,7 +611,7 @@ export async function main() {
         self, name, authoredWidth, authoredVars, layerVars, authoredValue, authoredSide, authoredSelector,
         authoredCurrentColor, authoredPaintKeyword, cssShadows, shadowKey, call, official, settings, figmaContract,
         table, props, joinedProps, mainOf, C, L, notes, ties, A, declared, layered, ownIcon, boxKept, boxGone,
-        inherited, args, focused, drawnHere, raw, styles, styledAt, ruledAt, flowAt, viaVar, boxMark, svgWrap, mark,
+        inherited, args, focused, drawnHere, raw, styles, styledAt, layoutAt, ruledAt, flowAt, viaVar, boxMark, svgWrap, mark,
         pulledBy, insetBy, shown, placedProps, anatomy, drawn, ring, heldAt, tok, tokenNames, partsRead });
       // (as the design's own ring layer where it draws one: ringKeyOf)
       // (the rings and the combination both in the contract the markup was drawn from: drawnFrom is set only on --second,

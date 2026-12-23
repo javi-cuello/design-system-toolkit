@@ -226,7 +226,7 @@ export function insetsIn(doc, unturnSrc, turnSrc, laidSrc) {
   try {
     return Object.fromEntries([...doc.querySelectorAll('[data-contract-id]')].flatMap((n) => {
       // (a part turned in a wrapper that is a box: the wrapper's, the box its parent lays out or places, to-code turnedParts)
-      const tn = turnOf(n, getComputedStyle), r = rectOf(tn.flow), p = rectOf(tn.up), q = (v) => +v.toFixed(2);
+      const tn = turnOf(n, getComputedStyle), r = rectOf(tn.flow), p = rectOf(tn.frame), q = (v) => +v.toFixed(2);
       return r && p ? [[n.getAttribute('data-contract-id'), { x: q(r.left - p.left), y: q(r.top - p.top), end: q(p.right - r.right), bottom: q(p.bottom - r.bottom) }]] : [];
     }));
   } finally { restore(); }

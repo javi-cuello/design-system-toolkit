@@ -40,7 +40,7 @@ const ok = (name, cond, detail) => { n++; if (!cond && detail !== undefined) con
   const text = (o) => typedText(textTypeOf(...typed(o))).fields;
   // (what an underlined text says beside its type: the contract's fields, and the declarations it has no word for)
   const faced = (o) => { const t = textTypeOf(...typed({ color: 'rgb(0, 0, 0)', textDecorationLine: 'underline', ...o })); return [t.face || {}, (t.unsaid || []).map(quoted)]; };
-  const { filterRead, isolatedBlend, textParts } = await import('./from-code-looks.mjs');
+  const { filterRead, isolatedBlend, textParts, scrollsAs } = await import('./from-code-looks.mjs');
   const layer = (image, sized) => R.fillsFromCss('transparent', image, { w: 40, h: 40 }, undefined, sized);
   // (what a box says that the contract has no field for; `up` its parent's style, before and after its generated boxes')
   const unsaidOf = new Function(`return ${unsaidSource()}`)();
@@ -120,7 +120,10 @@ const ok = (name, cond, detail) => { n++; if (!cond && detail !== undefined) con
     ['fill-pattern', () => ['20px 20px', 'auto', '100% 100%'].map((size) => { const r = layer('linear-gradient(rgb(255, 0, 0), rgb(0, 0, 255))', { size, repeat: 'repeat' }); return [r.fills.map((f) => f.type), r.unread.map(quoted)]; }), [[[], ['20px 20px']], [['GRADIENT_LINEAR'], []], [['GRADIENT_LINEAR'], []]]],
     // The rest are values the contract has no field for: each is said, quoted, and its initial value (the property's definition
     // in the spec named) is not. css-overflow-3 §3.1: scroll and auto give a scrolling box, hidden a clipped one, which is read
-    ['css-overflow-scroll', () => ['visible', 'hidden', 'auto', 'scroll'].map((v) => gaps({ overflowX: v, overflowY: v })), [[], [], ['overflow: auto'], ['overflow: scroll']]],
+    // Figma scrolls one axis with the other cut, or both, so auto beside hidden, or on both axes, is its overflowDirection; `scroll`
+    // keeps its bars where nothing overflows, which Figma has no word for: read by the axis and said
+    ['css-overflow-scroll', () => [['visible', 'visible'], ['hidden', 'hidden'], ['auto', 'hidden'], ['hidden', 'auto'], ['auto', 'auto'], ['scroll', 'scroll']].map(([x, y]) => [scrollsAs({ overflowX: x, overflowY: y }), gaps({ overflowX: x, overflowY: y })]),
+      [[null, []], [null, []], ['HORIZONTAL', []], ['VERTICAL', []], ['BOTH', []], ['BOTH', ['overflow: scroll']]]],
     // css-masking-1 §7.1, §5.1: an image or a shape cuts the box; one the walk took as an arc or a path is not said twice
     ['mask', () => [gaps({ maskImage: 'none', clipPath: 'none' }), gaps({ maskImage: 'linear-gradient(rgb(0, 0, 0), rgba(0, 0, 0, 0))' }), gaps({ clipPath: 'circle(50%)' }), gaps({ clipPath: 'path("M0 0")' }, { shaped: true })], [[], ['mask-image: linear-gradient(rgb(0, 0, 0), rgba(0, 0, 0, 0))'], ['clip-path: circle(50%)'], []]],
     // css-transforms-2 §5, css-transforms-1 §9.1: a factor other than 1 draws the box at another size; -1 is a mirror, which is read, and a turn or a move scales nothing; zoom, https://drafts.csswg.org/css-viewport/#zoom-property
@@ -2332,6 +2335,84 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
   ok('a turned part is laid out by its wrapper, and an unturned one as if the wrapper were not there: its parent and its order read so',
     turn(on, style).up === row && turn(on, style).flow === shown && turn(on, style).turned === true && turn(off, style).up === row && turn(off, style).flow === off && turn(off, style).turned === false
     && turn({ style: {}, parentElement: row, hasAttribute: () => false }, style).up === row && order(on, 'layer', style) === 4 && order(off, 'layer', style) === 5);
+}
+
+// a frame whose content scrolls beside a part fixed to it: to-code draws the content in a box of its own, [data-scroll],
+// beside the fixed part in a frame that says contain: layout (to-code scrollBoxes). The box is no part: what it holds has
+// the frame for its parent. A fixed part is the frame's only where the frame is what holds it (css-position-3 §2.1)
+{
+  const M = await import('./from-code-boxes.mjs');
+  const [boxOf, held, turn, orderOf, cell, stack, laid, kept] = ['scrollBoxOf', 'fixedIn', 'turnOf', 'cssOrderOf', 'cellOf', 'stackOf', 'laidOutOf', 'keptPlace'].map((k) => M[k] && new Function(`return ${M[k].toString()}`)());
+  const style = (n) => n.style, at = { 'data-contract-id': 'root' };
+  const el = (st, attrs = {}, kids = []) => { const n = { nodeType: 1, style: { display: 'block', position: 'static', visibility: 'visible', order: '0', contain: 'none', overflowX: 'visible', overflowY: 'visible', ...st }, children: kids, childNodes: kids, childElementCount: kids.length, hasAttribute: (a) => a in attrs, getAttribute: (a) => attrs[a] ?? null, getClientRects: () => [1] }; kids.forEach((c) => { c.parentElement = n; }); n.firstElementChild = kids[0] || null; return n; };
+  const drawn = (display, frame = { contain: 'layout' }) => { const a = el({ order: '2' }), b = el({}), head = el({ position: 'fixed' }), box = el({ display, position: 'relative', overflowY: 'auto', overflowX: 'hidden' }, { 'data-scroll': '', 'data-contract-scroll': 'root' }, [a, b]); return { a, b, head, box, root: el({ display: 'flex', ...frame }, at, [box, head]) }; };
+  const on = drawn('flex'), off = drawn('contents'), foreign = drawn('flex', { contain: 'none' });
+  ok('the box to-code draws for what scrolls is found by its mark in a frame that contains; the same name on foreign code, its frame containing nothing, is a part like any other',
+    !!boxOf && boxOf(on.root, style) === on.box && boxOf(off.root, style) === off.box && boxOf(foreign.root, style) === null && boxOf(on.box, style) === null);
+  const t = (x) => turn(x, style);
+  ok('…what it holds is laid out by it where it is a box, by the frame where it is none, and is the frame\'s part either way',
+    t(on.a).up === on.box && t(on.a).frame === on.root && t(off.a).up === off.root && t(off.a).frame === off.root && t(on.head).up === on.root && t(on.head).frame === on.root);
+  ok('…its order read in either, and its place among the frame\'s children',
+    orderOf(on.a, 'root', style, laid) === 2 && orderOf(off.a, 'root', style, laid) === 2 && kept(on.a, 'root', 0, style, laid, orderOf) === 1 && kept(on.b, 'root', 1, style, laid, orderOf) === 0 && kept(on.head, 'root', 2, style, laid, orderOf) === 2, JSON.stringify([orderOf(on.a, 'root', style, laid), kept && kept(on.a, 'root', 0, style, laid, orderOf)]));
+  const g = (display) => { const c = el({ gridColumnStart: '2', gridColumnEnd: 'auto', gridRowStart: '1', gridRowEnd: 'auto', zIndex: '3' }), box = el({ display }, { 'data-scroll': '', 'data-contract-scroll': 'root' }, [c]); el({ display: 'grid', contain: 'layout' }, at, [box]); return c; };
+  ok('…and its cell and its z-index', [g('grid'), g('contents')].every((c) => cell(c, 'root', style, laid) && cell(c, 'root', style, laid).column === 1 && stack(c, style, () => false, laid).z === 3), JSON.stringify(cell(g('grid'), 'root', style, laid)));
+  const why = (frame, up = {}) => { const h = el({ position: 'fixed' }), f = el(frame, at, [h]); el(up, {}, [f]); return held(h, f, style); };
+  ok('a part fixed to the frame it is in is the frame\'s (contain, or a transform), and one fixed to the viewport, to a box further out, or in a frame that scrolls it is said, never read as the frame\'s',
+    !!held && why({ contain: 'layout' }) === null && why({ transform: 'matrix(1, 0, 0, 1, 0, 0)' }) === null && why({ willChange: 'transform' }) === null && /viewport/.test(why({})) && /viewport/.test(why({ contain: 'size' })) && /further out/.test(why({}, { contain: 'paint' })) && /scrolls with/.test(why({ contain: 'layout', overflowY: 'auto' })) && /viewport/.test(why({ contain: 'layout', display: 'contents' })));
+}
+
+// …and the walk itself over that markup, the page a stand-in that computes what each element is given here (no browser)
+{
+  const { walkPage } = await import('./from-code-page.mjs'), kebab = (p) => p.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`);
+  const BASE = { display: 'block', position: 'static', visibility: 'visible', opacity: '1', order: '0', zIndex: 'auto', contain: 'none', overflowX: 'visible', overflowY: 'visible', transform: 'none', translate: 'none', rotate: 'none', scale: 'none', perspective: 'none', filter: 'none', backdropFilter: 'none', willChange: 'auto', backgroundColor: 'rgba(0, 0, 0, 0)', backgroundImage: 'none', boxShadow: 'none', outlineStyle: 'none', outlineWidth: '0px', content: 'normal', mixBlendMode: 'normal', maskImage: 'none', clipPath: 'none', direction: 'ltr', flexDirection: 'row', flexWrap: 'nowrap', justifyContent: 'normal', alignItems: 'normal', alignContent: 'normal', columnGap: 'normal', rowGap: 'normal', cursor: 'auto', width: 'auto', height: 'auto', transitionDuration: '0s', animationName: 'none', backgroundBlendMode: 'normal', aspectRatio: 'auto', isolation: 'auto', color: 'rgb(0, 0, 0)', float: 'none',
+    ...Object.fromEntries(['Top', 'Right', 'Bottom', 'Left'].flatMap((k) => [[`border${k}Width`, '0px'], [`border${k}Style`, 'none'], [`border${k}Color`, 'rgb(0, 0, 0)'], [`padding${k}`, '0px'], [`margin${k}`, '0px']])), ...Object.fromEntries(['TopLeft', 'TopRight', 'BottomRight', 'BottomLeft'].map((k) => [`border${k}Radius`, '0px'])) };
+  const styleOf = (n, pseudo) => { const st = { ...BASE, ...(pseudo ? {} : n.css) }; st.overflow = st.overflowX === st.overflowY ? st.overflowX : `${st.overflowX} ${st.overflowY}`; return new Proxy(st, { get: (o, p) => (p === 'getPropertyValue' ? (k) => Object.entries(o).find(([q]) => kebab(q) === k)?.[1] ?? '' : p === 'length' ? 0 : o[p] ?? '') }); };
+  const el = (cls, css, rect, attrs = {}, kids = []) => {
+    const at = { ...(cls && { class: cls }), ...attrs }, n = { nodeType: 1, tagName: 'DIV', localName: 'div', css, childNodes: kids, children: kids, childElementCount: kids.length, firstElementChild: kids[0] || null, firstChild: kids[0] || null, classList: cls ? [cls] : [], className: cls, textContent: '', hidden: false, style: {}, isConnected: true, parentElement: null, ownerDocument: { styleSheets: [], getAnimations: () => [] }, getAnimations: () => [], attributes: [],
+      hasAttribute: (a) => a in at, getAttribute: (a) => at[a] ?? null, setAttribute: (a, v) => { at[a] = String(v); }, removeAttribute: (a) => { delete at[a]; }, getBoundingClientRect: () => { const [x, y, w, h] = rect; return { left: x, top: y, right: x + w, bottom: y + h, x, y, width: w, height: h }; }, getClientRects: () => [rect],
+      contains: (m) => { for (let q = m; q; q = q.parentElement) if (q === n) return true; return false; }, matches: () => false, closest: () => null, querySelector: () => null, querySelectorAll: () => [], scrollWidth: rect[2], clientWidth: rect[2], scrollHeight: rect[3], clientHeight: rect[3] };
+    kids.forEach((c) => { c.parentElement = n; }); return n;
+  };
+  const walkAll = (call, tab) => walkPage({ call, figmaContract: null, others: {}, partClass: '^held__(.+)$', partModifiers: null, iconClass: null, marks: [], shownSel: {}, zeroShown: {}, swapSel: {}, ownRoots: {}, named: [], designNames: null, L: { tab, container: '#stage', instancePattern: null, root: '.held' }, rootAt: '.held', drawnHere: () => ({}), entryIds: null, modeKeys: [], stateKeyed: null, glyphs: {} });
+  const read = async (root) => {
+    const stage = el('stage', {}, [0, 0, 400, 400], {}, [root]), had = ['document', 'getComputedStyle', 'CSS', 'Node'].map((k) => [k, Object.getOwnPropertyDescriptor(globalThis, k)]);
+    const put = (k, v) => Object.defineProperty(globalThis, k, { value: v, configurable: true, writable: true });
+    put('document', { querySelector: (q) => (q === '.held' ? root : q === '#stage' ? stage : null), querySelectorAll: () => [], body: stage, documentElement: stage, activeElement: null, styleSheets: [], createRange: () => ({ selectNodeContents() {}, getBoundingClientRect: () => ({ width: 0, height: 0 }) }) });
+    put('getComputedStyle', styleOf); put('CSS', { escape: String, supports: () => true }); put('Node', { ELEMENT_NODE: 1 });
+    try { return await walkAll((tab, fn, args) => fn(args), null); }
+    finally { for (const [k, d] of had) if (d) Object.defineProperty(globalThis, k, d); else delete globalThis[k]; }
+  };
+  const lays = { display: 'flex', flexDirection: 'column', rowGap: '4px', columnGap: '4px', paddingTop: '8px', paddingRight: '8px', paddingBottom: '8px', paddingLeft: '8px', justifyContent: 'flex-start', alignItems: 'flex-start' };
+  const parts = () => [el('held__a', {}, [9, 9, 80, 40]), el('held__b', {}, [9, 53, 80, 40])], head = () => el('held__head', { position: 'fixed' }, [1, 1, 98, 20]);
+  const cut = { overflowX: 'hidden', overflowY: 'hidden', contain: 'layout', position: 'relative', borderTopWidth: '1px', borderRightWidth: '1px', borderBottomWidth: '1px', borderLeftWidth: '1px', borderTopStyle: 'solid', borderRightStyle: 'solid', borderBottomStyle: 'solid', borderLeftStyle: 'solid' };
+  const scrolls = await read(el('held', { ...cut, display: 'flex', flexDirection: 'row' }, [0, 0, 100, 100], {}, [el('', { ...lays, position: 'relative', overflowX: 'hidden', overflowY: 'auto' }, [1, 1, 98, 98], { 'data-scroll': '' }, parts()), head()]));
+  const still = await read(el('held', { ...cut, ...lays }, [0, 0, 100, 100], {}, [el('', { display: 'contents' }, [0, 0, 0, 0], { 'data-scroll': '' }, parts()), head()]));
+  const own = await read(el('held', { ...lays, overflowX: 'hidden', overflowY: 'auto' }, [0, 0, 100, 100], {}, [...parts(), head()]));
+  const other = await read(el('held', { display: 'flex' }, [0, 0, 100, 100], {}, [el('held__list', { ...lays, overflowX: 'auto', overflowY: 'hidden' }, [0, 0, 100, 100], { 'data-scroll': '' }, parts())]));
+  const of = (raw) => (raw || []).map((e) => [e.id, e.parent ?? null, e.order ?? null, e.position ?? null, e.absolute ?? null, e.overflowDirection ?? null, e.overflow ?? null, e.layout ? [e.layout.direction, e.layout.gap, e.layout.padding && e.layout.padding.top] : null]);
+  const same = (raw, want) => JSON.stringify(of(raw)) === JSON.stringify(want), kids = [['a', 'root', 0, null, null, null, null, null], ['b', 'root', 1, null, null, null, null, null]];
+  const fixed = ['head', 'root', 2, 'fixed', { x: 1, y: 1 }, null, null, null];
+  ok('walked, a frame drawn with its box for what scrolls gives back its scrolling, its layout and padding, its children in order and its fixed part at its place from the frame\'s edge, and no layer for the box',
+    same(scrolls, [['root', null, null, null, null, 'VERTICAL', 'hidden', ['column', 4, 8]], ...kids, fixed]), JSON.stringify(of(scrolls)));
+  ok('…and where nothing scrolls there, the same with no scrolling', same(still, [['root', null, null, null, null, null, 'hidden', ['column', 4, 8]], ...kids, fixed]), JSON.stringify(of(still)));
+  ok('…code of a project\'s own that scrolls on the frame reads by what it computes, its part fixed to the viewport not fixed to it and said why',
+    same(own, [['root', null, null, null, null, 'VERTICAL', 'hidden', ['column', 4, 8]], ...kids, ['head', 'root', 2, null, null, null, null, null]]) && /viewport/.test((own.find((e) => e.id === 'head') || {}).unfixed || ''), JSON.stringify(own));
+  ok('…and the mark on a box in a frame that contains nothing is a layer that scrolls, by what it computes',
+    same(other, [['root', null, null, null, null, null, null, ['row', 0, null]], ['list', 'root', 0, null, null, 'HORIZONTAL', 'hidden', ['column', 4, 8]], ['list/a', 'list', 0, null, null, null, null, null], ['list/b', 'list', 1, null, null, null, null, null]]), JSON.stringify(of(other)));
+  // in Chrome: the same markup as to-code writes it, laid out by the browser
+  const { findChrome, launch, newPage, attach, navigate, call } = await import('../shared/cdp.mjs');
+  if (!(await import('node:fs')).existsSync(findChrome())) ok('Chrome is here to scroll a frame beside its fixed part in (none found: install Chrome, the toolkit\'s one browser)', false);
+  else {
+    const lay = 'display:flex;flex-direction:column;gap:4px;padding:8px;justify-content:flex-start;align-items:flex-start;', frame = 'box-sizing:border-box;width:100px;height:100px;border:1px solid;overflow:hidden;contain:layout;position:relative;';
+    const page = (own, box) => `<!doctype html><body style="margin:0"><div id="stage"><div class="held" style="${frame}${own}"><div data-scroll style="${box}"><div class="held__a" style="flex:none;width:80px;height:60px"></div><div class="held__b" style="flex:none;width:80px;height:60px"></div></div><div class="held__head" style="position:fixed;top:0;left:0;width:98px;height:20px"></div></div></div>`;
+    const browser = await launch({});
+    try {
+      const tab = await attach(await newPage(browser.endpoint)), got = [];
+      for (const [own, box] of [['display:flex;', `${lay}box-sizing:border-box;flex:1 1 0;min-width:0;overflow:hidden auto;`], [lay, 'display:contents']]) { await navigate(tab, 'http://held.test/', { html: page(own, box) }); got.push(await walkAll(call, tab)); }
+      ok('in Chrome, a frame with its box for what scrolls reads the same: its scrolling where it scrolls, none where the box is not drawn, its fixed part at its place in it',
+        same(got[0], [['root', null, null, null, null, 'VERTICAL', 'hidden', ['column', 4, 8]], ...kids, fixed]) && same(got[1], [['root', null, null, null, null, null, 'hidden', ['column', 4, 8]], ...kids, fixed]), JSON.stringify(got.map(of)));
+    } finally { await browser.close(); }
+  }
 }
 
 // a part inside a placed component keeps its place among the component's own children as laid out: by their CSS order,

@@ -3,8 +3,8 @@ import { outlineDrawn } from '../shared/outline.mjs';
 import { weightName, insetStroke, sideStrokes } from '../parity/values.mjs';
 import { figmaNameProperty, figmaModesProperty, figmaWithProperty, quarter } from './to-code.mjs';
 import { siblingOrder, stackedFirst, childOrder, spillingParts, clipsOverflow, liftsAloneSource, placeFromCss, layoutFromCss, sizeFromCss } from './rules.mjs';
-import { opensPlaced, nameInside, cssOrderOf, cellOf, keptPlace, glyphsDrawn, ownLayer, wordsAsDrawn, standInAttrs, wordNodes, runsAsDrawn, borderSides, stackOf, turnOf, ownBoxOf, boxOpacity, laidOutOf, laidOutRect, placedBoxOf, layerShown, shownState, aroundGone, markFill, glyphless, alignedOf, wordsRect, MARK_FIELDS, paintedClear, glyphBox, fillsBox, listWrapper, repeatId, afterRing, childrenMeet, statedName, PLACE_CSS, farEdge, centredEdges, SIZING_CSS, roomTaken, rootSaysWidth, varWidthOn } from './from-code-boxes.mjs';
-import { cornerOf, elementOfLayer, cornersOf, textTypeSource, unsaidSource, listSpacingSaid, entryInk, shadowOnlyRings, shadowDrops, lineCap, centreRing, outsideRing, flagsTakenBy, flagsInside, HTML_BOOLEAN, boxSelector, flowSelector } from './from-code-looks.mjs';
+import { opensPlaced, nameInside, cssOrderOf, cellOf, keptPlace, scrollBoxOf, fixedIn, glyphsDrawn, ownLayer, wordsAsDrawn, standInAttrs, wordNodes, runsAsDrawn, borderSides, stackOf, turnOf, ownBoxOf, boxOpacity, laidOutOf, laidOutRect, placedBoxOf, layerShown, shownState, aroundGone, markFill, glyphless, alignedOf, wordsRect, MARK_FIELDS, paintedClear, glyphBox, fillsBox, listWrapper, repeatId, afterRing, childrenMeet, statedName, PLACE_CSS, farEdge, centredEdges, SIZING_CSS, roomTaken, rootSaysWidth, varWidthOn } from './from-code-boxes.mjs';
+import { cornerOf, elementOfLayer, cornersOf, textTypeSource, unsaidSource, listSpacingSaid, entryInk, shadowOnlyRings, shadowDrops, lineCap, centreRing, outsideRing, flagsTakenBy, flagsInside, HTML_BOOLEAN, boxSelector, scrollSelector, flowSelector, scrollsAs } from './from-code-looks.mjs';
 import { stateModes } from './from-code-props.mjs';
 import { paddingOf, shareOf, designHugsOn, unplacedLength, stretchedLength, boxPadding, turnedBack, insetPadding, endPull, INSET_PROPS } from './from-code-parts.mjs';
 import { spilledBoxes, placedSpills, drawsPast, flowOf, seeThrough } from './from-code-figma.mjs';
@@ -60,7 +60,7 @@ export function walkPage({
         // translate back, a spinner over a button), that it is centred there, as Figma's constraint says it
         const placed = (n) => {
           // (each where it is laid out, laidOutRect: a host that draws no box at its children's; none laid out, no point)
-          const pr = laidOutRect(turnOf(n, getComputedStyle).up, getComputedStyle, laidOut), r = laidOutRect(n, getComputedStyle, laidOut);
+          const pr = laidOutRect(turnOf(n, getComputedStyle).frame, getComputedStyle, laidOut), r = laidOutRect(n, getComputedStyle, laidOut);
           if (!pr || !r) return {};
           // (a box as wide as its parent fills it on that axis, which says nothing of centring)
           const mid = (a, b, c, d) => Math.abs((a + b / 2) - (c + d / 2)) < 0.75 && Math.abs(b - d) >= 0.75;
@@ -78,7 +78,11 @@ export function walkPage({
         };
         const turnOf = new Function(`return ${turnSrc}`)();
         const [, , , spilledBoxes, spillingParts, clipsOverflow, placedSpills, drawsPast] = new Function(`return ${siblingOrderSrc}`)();
-        const [cssOrderOf, cellOf, keptPlace] = new Function(`return ${cssOrderSrc}`)(), keptAt = (n, parent, order, inside) => (inside && parent === inside ? keptPlace(n, inside, order, getComputedStyle, laidOut, cssOrderOf) : null), stackOf = new Function(`return ${stackSrc}`)(), liftsAlone = new Function(`return ${liftsSrc}`)(), placedBy = (n, parent) => { const o = cssOrderOf(n, parent, getComputedStyle, laidOut), st = parent != null ? stackOf(n, getComputedStyle, liftsAlone, laidOut) : {}, r = parent != null && laidOutRect(n, getComputedStyle, laidOut); const cell = cellOf(n, parent, getComputedStyle, laidOut); return { ...(o != null && { cssOrder: o }), ...(cell && { cell }), ...(Object.keys(st).length && { stack: st }), ...(r && { rect: [r.left, r.top, r.right, r.bottom] }) }; };
+        const [cssOrderOf, cellOf, keptPlace, scrollBoxOf, fixedIn, scrollsAs] = new Function(`return ${cssOrderSrc}`)(), keptAt = (n, parent, order, inside) => (inside && parent === inside ? keptPlace(n, inside, order, getComputedStyle, laidOut, cssOrderOf) : null), stackOf = new Function(`return ${stackSrc}`)(), liftsAlone = new Function(`return ${liftsSrc}`)(), placedBy = (n, parent) => { const o = cssOrderOf(n, parent, getComputedStyle, laidOut), st = parent != null ? stackOf(n, getComputedStyle, liftsAlone, laidOut) : {}, r = parent != null && laidOutRect(n, getComputedStyle, laidOut); const cell = cellOf(n, parent, getComputedStyle, laidOut); return { ...(o != null && { cssOrder: o }), ...(cell && { cell }), ...(parent != null && fixedSaid(n)), ...(Object.keys(st).length && { stack: st }), ...(r && { rect: [r.left, r.top, r.right, r.bottom] }) }; };
+        // (a part fixed to the frame it is in, else why it is none of the frame's: fixedIn, of the box it renders at)
+        const fixedSaid = (n) => { const tn = turnOf(n, getComputedStyle), b = tn.turned ? tn.flow : laidOut(n, getComputedStyle)[0]; if (!b || getComputedStyle(b).position !== 'fixed') return {}; const why = fixedIn(b, tn.frame, getComputedStyle); return why ? { unfixed: why } : { position: 'fixed' }; };
+        // (what a box holds, its own box for what scrolls seen through: scrollBoxOf)
+        const heldBy = (n, all) => { const b = scrollBoxOf(n, getComputedStyle); return [...n[all]].flatMap((c) => (c === b ? [...c[all]] : [c])); };
         const walk = (n, parent, order, inside = false) => {
           // a turn's wrapper is no part: what it holds is the part, in its place among its siblings
           // (one hidden, a pointer state's copy's the sheet hides at its wrapper, holds nothing drawn)
@@ -174,7 +178,7 @@ export function walkPage({
             n.setAttribute('data-contract-id', id); up(id);
             out.push({ id, kind: 'instance', parent, order, ...placedBy(n, parent), ...((mirrors.get(n) || mirrored(s)) && { flip: mirrors.get(n) || mirrored(s) }), ...(turned.get(n) && { rotation: turned.get(n) }), ...(Object.keys(modes).length && { modes }), ...((k) => k != null && { order: k, keepOrder: true })(keptAt(n, parent, order, inside)), ...(figmaName && { name: figmaName }), ...(nameMapped && { nameMapped }), component: others[other], ...(/px$/.test(s.width) && { width: px(s.width) }), ...(/px$/.test(s.height) && { height: px(s.height) }), ...((r) => r && { box: [px(r.width), px(r.height)] })(laidOutRect(n, getComputedStyle, laidOut)), ...(n.querySelector('img') && { image: true }),
               // placed by code at a point over its parent (a loading button's spinner over the content), as a box is
-              ...(s.position === 'absolute' && !tn.turned && placed(n)),
+              ...((s.position === 'absolute' || (s.position === 'fixed' && fixedSaid(n).position)) && !tn.turned && placed(n)),
               // what its own markup says of its props (data-size="xs", disabled), and its icons' names, for the props it is drawn at
               // (and a control inside it that is its own, not another instance's, saying it is disabled: an icon button
               // whose host wraps the <button> that carries it)
@@ -232,7 +236,7 @@ export function walkPage({
             // the layers the mapping names inside it, where the mapping names it too, at any depth of placing (opensPlaced; an
             // unmapped one's code id, avatar2, is not yet the design's, avatar_2, so its overrides could not be told apart)
             // (each at its place among the component's own drawn children, which this reading does not all read)
-            if (opensPlaced(inside, id, n.hasAttribute('data-figma-id'))) { let i = 0; for (const c of n.children) { const cs = getComputedStyle(c); if (cs.display === 'none' || cs.visibility === 'hidden') continue; walk(c, id, i++, id); } }
+            if (opensPlaced(inside, id, n.hasAttribute('data-figma-id'))) { let i = 0; for (const c of heldBy(n, 'children')) { const cs = getComputedStyle(c); if (cs.display === 'none' || cs.visibility === 'hidden') continue; walk(c, id, i++, id); } }
             return; }
           // an icon set's name for it, where its markup says it (data-icon) or its class carries one (lucide-circle-x), as Figma's swap names it
           // a vector the markup draws as an SVG of its own paths (to-markup's svg data-vector, rules.mjs vectorAsSvg): its
@@ -269,7 +273,7 @@ export function walkPage({
             // a box no flex lays out, or one with nothing to hug, has a size of its own (a switch's thumb, an avatar's image)
             if (kind === 'container' && (!n.children.length || !/flex/.test(s.display))) { if (/px$/.test(s.width)) e.width = px(s.width); if (/px$/.test(s.height)) e.height = px(s.height); }
             // placed by code at a point inside its parent (a thumb over its track): where, so a drawing can place it so
-            if (parent != null && s.position === 'absolute' && !tn.turned) Object.assign(e, placed(n));
+            if (parent != null && (s.position === 'absolute' || e.position === 'fixed') && !tn.turned) Object.assign(e, placed(n));
           }
           // a box's own styling as the contract says it: its layout, fill, corners, stroke, clipping and shadow, read off
           // its computed style (a container's, a text's, a slot's; and a placed instance's own, what it sets over its
@@ -277,20 +281,25 @@ export function walkPage({
           // (`at`: the element whose box it is, the walked one's own unless said: a placed instance's control, below)
           function boxStyling(e, at = null) {
             const n = at || node, s = at ? getComputedStyle(at) : style;
-            if (/flex/.test(s.display)) {
+            // (what lays out what it holds, and scrolls it: its box for what scrolls where that is one, else itself; marked
+            // for what is read after the walk, turnOf and layoutAt)
+            const sb = scrollBoxOf(n, getComputedStyle), sbs = sb && getComputedStyle(sb), l = sb && sbs.display !== 'contents' ? sbs : s;
+            if (sb) { sb.setAttribute('data-contract-scroll', id); if (l === sbs) e.scrollBox = true; }
+            { const d = scrollsAs(l); if (d) e.overflowDirection = d; }
+            if (/flex/.test(l.display)) {
               const A = { 'flex-start': 'start', 'flow-start': 'start', start: 'start', normal: 'start', center: 'center', 'flex-end': 'end', 'flow-end': 'end', end: 'end', 'space-between': 'space-between', stretch: 'stretch' };
-              e.layout = { ...flowOf(s, px), align: A[s.justifyContent] || s.justifyContent, crossAlign: A[s.alignItems] || s.alignItems };
+              e.layout = { ...flowOf(l, px), align: A[l.justifyContent] || l.justifyContent, crossAlign: A[l.alignItems] || l.alignItems };
             }
             // a grid (css.mjs: Figma's grid layout), never a text's blocks of paragraphs (css.mjs's grid of them, whose row gap
             // is the text's paragraph spacing): its gaps as computed (normal is 0px in a grid, css-gaps-1 §2.1), its tracks
             // read in from-code-run.mjs from the sheet as written (rules.mjs gridFromSheet), never the browser's resolved list, which holds
             // implicit tracks too (css-grid-1 §7.2.6)
-            else if (/grid/.test(s.display) && e.kind !== 'text' && !n.querySelector(':scope > [data-paragraph]')) {
+            else if (/grid/.test(l.display) && e.kind !== 'text' && !n.querySelector(':scope > [data-paragraph]')) {
               const g = (v) => (v === 'normal' ? 0 : px(v));
-              e.layout = { direction: 'grid', grid: { columnGap: g(s.columnGap), rowGap: g(s.rowGap) } };
+              e.layout = { direction: 'grid', grid: { columnGap: g(l.columnGap), rowGap: g(l.rowGap) } };
             }
             // (start and end by its direction: right to left, the start is the right, paddingOf)
-            const pad = paddingOf(s, px);
+            const pad = paddingOf(l, px);
             // (one on a box no flex or grid lays out is its own, as css.mjs writes a frame's with no auto layout: ownPaddingRead)
             if (Object.values(pad).some(Boolean)) { if (e.layout) e.layout.padding = pad; else e.padding = pad; }
             // (its direction, which side is its start: its padding's and its border's, read in from-code-paint.mjs, at the tokens)
@@ -365,7 +374,8 @@ export function walkPage({
             // (the first such ring alone: one after it, an inner shadow of no offset or blur beside the stroke, is that effect)
             let strokeAt = -1;
             if (!bw.some(Boolean) && !ss && !centred && !outside) { strokeAt = layers.findIndex((p) => insetStroke(p) && insetStroke(p).width > 0); if (strokeAt >= 0) { const st = insetStroke(layers[strokeAt]); e.border = { color: st.colour, width: px(st.width) }; } }
-            if (s.overflow === 'hidden') e.overflow = 'hidden';
+            // (a frame that scrolls itself cuts what it holds on both axes, css-overflow-3 §3.1; beside its box, by its own word)
+            if (s.overflow === 'hidden' || (l === s && e.overflowDirection)) e.overflow = 'hidden';
             // (and clipping by any value, read whole for what it holds that spills: spilledBoxes)
             if (clipsOverflow(s.overflow)) e.clipped = true;
             // its shadow: drop shadows and inner ones
@@ -391,7 +401,7 @@ export function walkPage({
           // (and a slot's own sample, drawn while it is given nothing: its parts)
           if (kind === 'container' || fills || (filled && filled[2])) {
             let i = 0, said = false;
-            for (const c of n.childNodes) {
+            for (const c of heldBy(n, 'childNodes')) {
               if (c.nodeType === 1) walk(c, id, i++, inside);
               // (inside a placed instance, only words the mapping names: the rest are that component's)
               else if (c.nodeType === 3 && text && !said && (!inside || n.hasAttribute('data-figma-text')) && plain(c.textContent).replace(/ /g, '')) {
@@ -440,9 +450,11 @@ export function walkPage({
           ranked.forEach((e, i) => { if (!e.keepOrder) e.order = i; delete e.keepOrder; delete e.cssOrder; delete e.stack; delete e.rect; delete e.rects; });
         }
         return out;
-      }, [rootAt, others, L.instancePattern, L.container, namedAt(named, drawnHere(), glyphs, (id) => (figmaContract ? layerNamesOf(figmaContract, id) : [])), partClass, partModifiers, iconClass, cornerOf.toString(), Object.fromEntries([100, 200, 300, 400, 500, 600, 700, 800, 900, 950].map((w) => [w, weightName(w)])), insetStroke.toString(), marks, !L.root, shownSel, swapSel, sideStrokes.toString(), elementOfLayer.toString(), entryIds, modeKeys, unturn.toString(), opensPlaced.toString(), nameInside.toString(), designNames, `[${cssOrderOf.toString()}, ${cellOf.toString()}, ${keptPlace.toString()}]`, `[${cornersOf.toString()}, ${unsaidSource()}, ${entryInk.toString()}]`, glyphsDrawn.toString(), ownLayer.toString(), textTypeSource(), `[${wordsAsDrawn.toString()}, ${wordNodes.toString()}, ${runsAsDrawn.toString()}, ${standInAttrs.toString()}]`, `[${paddingOf.toString()}, ${borderSides.toString()}]`, stackOf.toString(), `[${siblingOrder.toString()}, ${stackedFirst.toString()}, ${childOrder.toString()}, ${spilledBoxes.toString()}, ${spillingParts.toString()}, ${clipsOverflow.toString()}, ${placedSpills.toString()}, ${drawsPast.toString()}]`, liftsAloneSource(), turnOf.toString(), `[${shadowOnlyRings}, ${shadowDrops}]`, `[${ownBoxOf.toString()}, ${boxOpacity.toString()}, ${laidOutOf.toString()}, ${laidOutRect.toString()}, ${placedBoxOf.toString()}]`, flowOf.toString(), `[${layerShown.toString()}, ${shownState.toString()}, ${aroundGone.toString()}]`, markFill.toString(), zeroShown, seeThrough.toString(), glyphless.toString(), alignedOf.toString(), wordsRect.toString(), MARK_FIELDS, [paintedClear.toString(), outlineDrawn.toString(), glyphBox.toString(), fillsBox.toString(), listWrapper.toString(), repeatId.toString(), afterRing.toString(), listSpacingSaid.toString()], childrenMeet.toString(), `[${lineCap.toString()}, ${centreRing.toString()}, ${outsideRing.toString()}]`, Object.fromEntries(named.map(([q, id]) => [id, q])), stateModes.toString(), stateKeyed, ownRoots, [figmaNameProperty.toString(), statedName.toString(), figmaModesProperty.toString(), figmaWithProperty.toString()], [`[${flagsTakenBy}, ${flagsInside}]`, [...HTML_BOOLEAN]]]);
+      }, [rootAt, others, L.instancePattern, L.container, namedAt(named, drawnHere(), glyphs, (id) => (figmaContract ? layerNamesOf(figmaContract, id) : [])), partClass, partModifiers, iconClass, cornerOf.toString(), Object.fromEntries([100, 200, 300, 400, 500, 600, 700, 800, 900, 950].map((w) => [w, weightName(w)])), insetStroke.toString(), marks, !L.root, shownSel, swapSel, sideStrokes.toString(), elementOfLayer.toString(), entryIds, modeKeys, unturn.toString(), opensPlaced.toString(), nameInside.toString(), designNames, `[${cssOrderOf.toString()}, ${cellOf.toString()}, ${keptPlace.toString()}, ${scrollBoxOf.toString()}, ${fixedIn.toString()}, ${scrollsAs.toString()}]`, `[${cornersOf.toString()}, ${unsaidSource()}, ${entryInk.toString()}]`, glyphsDrawn.toString(), ownLayer.toString(), textTypeSource(), `[${wordsAsDrawn.toString()}, ${wordNodes.toString()}, ${runsAsDrawn.toString()}, ${standInAttrs.toString()}]`, `[${paddingOf.toString()}, ${borderSides.toString()}]`, stackOf.toString(), `[${siblingOrder.toString()}, ${stackedFirst.toString()}, ${childOrder.toString()}, ${spilledBoxes.toString()}, ${spillingParts.toString()}, ${clipsOverflow.toString()}, ${placedSpills.toString()}, ${drawsPast.toString()}]`, liftsAloneSource(), turnOf.toString(), `[${shadowOnlyRings}, ${shadowDrops}]`, `[${ownBoxOf.toString()}, ${boxOpacity.toString()}, ${laidOutOf.toString()}, ${laidOutRect.toString()}, ${placedBoxOf.toString()}]`, flowOf.toString(), `[${layerShown.toString()}, ${shownState.toString()}, ${aroundGone.toString()}]`, markFill.toString(), zeroShown, seeThrough.toString(), glyphless.toString(), alignedOf.toString(), wordsRect.toString(), MARK_FIELDS, [paintedClear.toString(), outlineDrawn.toString(), glyphBox.toString(), fillsBox.toString(), listWrapper.toString(), repeatId.toString(), afterRing.toString(), listSpacingSaid.toString()], childrenMeet.toString(), `[${lineCap.toString()}, ${centreRing.toString()}, ${outsideRing.toString()}]`, Object.fromEntries(named.map(([q, id]) => [id, q])), stateModes.toString(), stateKeyed, ownRoots, [figmaNameProperty.toString(), statedName.toString(), figmaModesProperty.toString(), figmaWithProperty.toString()], [`[${flagsTakenBy}, ${flagsInside}]`, [...HTML_BOOLEAN]]]);
 }
 
+// (what a frame says of how it lays out what it holds: on its box for what scrolls, where it has one)
+const LAID_CSS = new Set(['display', 'flex-direction', 'flex-wrap', 'justify-content', 'align-items', 'justify-items']);
 /* Each walked part's sizes, place and gaps as its sheet writes them, not as the engine rounds them (main's read): set
    on the parts of `raw` in place. */
 export async function readSizes({
@@ -452,6 +464,7 @@ export async function readSizes({
         // (where the walk measured the box at its parent's middle: a centre only statedCentre's declarations make one, never a
         // constraint of its own; gone from every part, read or not)
         const centredAt = e.centredAt; delete e.centredAt;
+        if (e.unfixed) { notes.push(`${e.id}: ${e.unfixed}`); delete e.unfixed; }
         if (!['container', 'text', 'slot', 'instance', 'graphic'].includes(e.kind)) continue;
         // placed out of the flow: its constraints and far offsets as written, through the table; its point as Figma
         // records x and y, where it sits
@@ -459,20 +472,20 @@ export async function readSizes({
         // (a part turned in a wrapper that is a box, placed out of the flow: the wrapper is placed, at the box Figma
         // measures, and read so; its own sizes and far edges turned back below, turnedBack)
         const wrapped = turnedIds.has(e.id);
-        if (e.id in shown && e.parent != null && (!wrapped || /absolute/.test(String(await authoredWidth(L.tab, `[data-contract-turn="${e.id}"]`, 'position', { raw: true, cache: styles }) || '')))) {
+        if (e.id in shown && e.parent != null && (!wrapped || /absolute|fixed/.test(String(await authoredWidth(L.tab, `[data-contract-turn="${e.id}"]`, 'position', { raw: true, cache: styles }) || '')))) {
           const pos = {};
           // (a host that draws no box, display: contents, is placed on its control, as to-code writes it: boxSelector)
           for (const p of PLACE_CSS) pos[p] = await authoredWidth(L.tab, wrapped ? `[data-contract-turn="${e.id}"]` : boxSelector(e.id, shown[e.id][0]), p, { raw: true, cache: styles });
           const place = placeFromCss(pos);
-          // (fixed is placed against the viewport, not the parent Figma measures from: left to the walk)
-          if (place && !/fixed/.test(String(pos.position || ''))) {
+          // (fixed is placed against the viewport, not the parent Figma measures from, but where the frame holds it, fixedIn)
+          if (place && (!/fixed/.test(String(pos.position || '')) || e.position === 'fixed')) {
             // (in a box of this component's with no auto layout every part is placed so, and the design writes no
             // position there; a placed component's insides keep it, as its entry here carries no layout of its own)
             const up = raw.find((r) => r.id === e.parent);
             // (inside a placed component, a part in a box with no auto layout sits where its component puts it: the
             // design writes no place for it (derive.cjs, inInstance) and an instance cannot move it, so none is read)
             const unplaced = unplacedIn(rawWith, e, layoutOf, mainOf);
-            if (!unplaced && outOfFlowIn(up, layoutOf, (u) => mainOf(u.component, u.key))) e.position = 'absolute';
+            if (!unplaced && e.position !== 'fixed' && outOfFlowIn(up, layoutOf, (u) => mainOf(u.component, u.key))) e.position = 'absolute';
             // where the declarations centre the box in a way the table does not read (a transform that is one translate, auto
             // margins between two insets: statedCentre) and the walk measured it at the middle, centred; never a box that
             // merely sits at the middle (a translate of another length, any other transform), which stays as declared
@@ -558,7 +571,7 @@ export async function readSizes({
         const turnedHere = turnedIds.has(e.id);
         const ownSel = turnedHere ? `[data-contract-turn="${e.id}"]` : boxSelector(e.id, contents ? 'contents' : null);
         for (const p of SIZING_CSS) {
-          own[p] = loose ? null : await authoredWidth(L.tab, ownSel, p, { raw: true, cache: styles });
+          own[p] = loose ? null : await authoredWidth(L.tab, e.scrollBox && LAID_CSS.has(p) ? scrollSelector(e.id) : ownSel, p, { raw: true, cache: styles });
           // (a control that takes it from its box-less host, `inherit`, has the host's own: to-code writes a placed root's
           // hug there and its holder's size over it, browser-fact:display-contents-passes-inheritance)
           if (contents && /^\s*inherit\s*$/.test(own[p] || '')) own[p] = await authoredWidth(L.tab, boxSelector(e.id), p, { raw: true, cache: styles });

@@ -126,6 +126,31 @@ export function opensPlaced(inside, id, mapped) {
   return !!mapped && (!inside || String(id).startsWith(`${inside}/`));
 }
 
+/* The box to-code draws round what scrolls in a frame that holds a part fixed to it (to-code.mjs scrollBoxes): the
+   frame's child marked `data-scroll`, where the frame contains its fixed parts as to-code writes it (`contain: layout`);
+   else null: the mark alone, on code that is not the generator's, is a part like any other. It is no part: what it
+   holds is the frame's, and where it is a box the frame's layout, padding and scrolling are written on it. `style` is
+   getComputedStyle. Runs in the page (passed as source); tested by test-from-code.mjs. */
+export function scrollBoxOf(n, style) {
+  const boxes = [...n.children].filter((c) => c.hasAttribute && c.hasAttribute('data-scroll'));
+  return boxes.length === 1 && String(style(n).contain || '').split(' ').includes('layout') ? boxes[0] : null;
+}
+/* Why a `position: fixed` box is not fixed to its frame (`frame`, the element of the part's parent), else null: CSS holds
+   it to the viewport unless an ancestor is its containing block (css-position-3 §2.1): one contained by layout or paint
+   (css-contain-1 §3.1, §3.3), or transformed or filtered (css-transforms-1 §3, css-transforms-2 §3, filter-effects-1 §5),
+   or that will be (css-will-change-1 §3), never one that draws no box. The nearest is the frame, or the part is not the
+   frame's; and a frame that is itself the scroll container moves it with the rest (css-overflow-3 §2.2). `style` is
+   getComputedStyle. Runs in the page (passed as source); tested by test-from-code.mjs. */
+export function fixedIn(n, frame, style) {
+  const set = (v) => !!v && v !== 'none';
+  const holds = (s) => s.display !== 'contents' && ([s.transform, s.translate, s.rotate, s.scale, s.perspective, s.filter, s.backdropFilter].some(set)
+    || /\b(layout|paint|strict|content)\b/.test(s.contain || '') || s.contentVisibility === 'auto' || /\b(transform|translate|rotate|scale|perspective|filter|backdrop-filter|contain)\b/.test(s.willChange || ''));
+  let by = n.parentElement; while (by && !(style(by) && holds(style(by)))) by = by.parentElement;
+  if (!by) return '`position: fixed`: held to the viewport, not to the frame it is in; the contract has no word for it';
+  if (by !== frame) return '`position: fixed`: held to a box further out or between, not to the frame it is in; the contract has no word for it';
+  if ([style(by).overflowX, style(by).overflowY].some((v) => v === 'auto' || v === 'scroll')) return '`position: fixed`: its frame is the box that scrolls, so it scrolls with the rest; not read as fixed';
+  return null;
+}
 /* A part's CSS order where the browser lays it out by it, else null: the order of the box it renders at, in its own
    parent box (`parent`: that box's contract id), a flex or grid one. A host that draws no box (display: contents, a
    custom element wrapping its control) renders at its control, where to-code writes a placed component's place
@@ -137,12 +162,12 @@ export function opensPlaced(inside, id, mapped) {
 export function cssOrderOf(n, parent, style, laid) {
   // (a part in a turn's wrapper, turnOf: laid out by the wrapper where it is a box, else as if it were not there)
   const w = n.parentElement && n.parentElement.hasAttribute && n.parentElement.hasAttribute('data-turn') ? n.parentElement : null;
-  const up = w ? w.parentElement : n.parentElement, flow = w && style(w).display !== 'contents' ? w : n;
+  const P = w ? w.parentElement : n.parentElement, box = P && P.hasAttribute && P.hasAttribute('data-contract-scroll'), up = box && style(P).display === 'contents' ? P.parentElement : P, flow = w && style(w).display !== 'contents' ? w : n;
   const bs = laid(flow, style);
   if (!bs.length) return null;
   const inFlow = bs.filter((b) => !/^(absolute|fixed)$/.test(style(b).position));
   const o = Math.min(...(inFlow.length ? inFlow : bs).map((b) => +style(b).order || 0));
-  return o && parent != null && up && up.getAttribute('data-contract-id') === parent && /flex|grid/.test(style(up).display) ? o : null;
+  return o && parent != null && up && (box ? P.parentElement : up).getAttribute('data-contract-id') === parent && /flex|grid/.test(style(up).display) ? o : null;
 }
 /* A part inside a placed component keeps its place among that component's own children (most of them not read here),
    as the browser lays them out: the walk's place, moved among the children in the flow by their CSS order as cssOrderOf
@@ -152,9 +177,10 @@ export function cssOrderOf(n, parent, style, laid) {
    parent is not the placed component's host. Runs in the page (passed as source); tested by test-from-code.mjs. */
 export function keptPlace(n, inside, order, style, laid, orderOf) {
   const seen = (c) => c && c.hasAttribute && c.hasAttribute('data-turn') && style(c).display === 'contents';
-  const at = seen(n.parentElement) ? n.parentElement : n, host = at.parentElement;
+  const scroll = (c) => !!(c && c.hasAttribute && c.hasAttribute('data-contract-scroll'));
+  const at = seen(n.parentElement) ? n.parentElement : n, host = scroll(at.parentElement) ? at.parentElement.parentElement : at.parentElement;
   if (!inside || !host || host.getAttribute('data-contract-id') !== inside) return null;
-  const box = (c) => (seen(c) && c.firstElementChild) || c, kids = [...host.children].filter((c) => style(c).display !== 'none' && style(c).visibility !== 'hidden');
+  const box = (c) => (seen(c) && c.firstElementChild) || c, kids = [...host.children].flatMap((c) => (scroll(c) ? [...c.children] : [c])).filter((c) => style(c).display !== 'none' && style(c).visibility !== 'hidden');
   const flowing = kids.filter((c) => !/^(absolute|fixed)$/.test(style(box(c)).position));
   if (!flowing.includes(at)) return order;
   const sorted = flowing.map((c, j) => [c, +orderOf(box(c), inside, style, laid) || 0, j]).sort((a, b) => a[1] - b[1] || a[2] - b[2]).map(([c]) => c);
@@ -172,8 +198,8 @@ export function keptPlace(n, inside, order, style, laid, orderOf) {
    test-from-code.mjs. */
 export function cellOf(n, parent, style, laid) {
   const w = n.parentElement && n.parentElement.hasAttribute && n.parentElement.hasAttribute('data-turn') ? n.parentElement : null;
-  const up = w ? w.parentElement : n.parentElement, flow = w && style(w).display !== 'contents' ? w : n;
-  if (parent == null || !up || up.getAttribute('data-contract-id') !== parent || !/grid/.test(style(up).display)) return null;
+  const P = w ? w.parentElement : n.parentElement, box = P && P.hasAttribute && P.hasAttribute('data-contract-scroll'), up = box && style(P).display === 'contents' ? P.parentElement : P, flow = w && style(w).display !== 'contents' ? w : n;
+  if (parent == null || !up || (box ? P.parentElement : up).getAttribute('data-contract-id') !== parent || !/grid/.test(style(up).display)) return null;
   const b = laid(flow, style).find((x) => !/^(absolute|fixed)$/.test(style(x).position));
   if (!b) return null;
   const s = style(b);
@@ -263,11 +289,14 @@ export function laidOutRect(n, style, laid) {
 /* A part turned a quarter is drawn in a wrapper (to-code.mjs turnedParts, `[data-turn]`): its parent is the wrapper's
    (`up`); where the wrapper is a box, the part is turned and the wrapper is what that parent lays out (`flow`, sized on
    the parent's axes), the part placed inside it at its own size; where the wrapper is none (display: contents) the part
-   is laid out itself. `style` is getComputedStyle. Runs in the page (passed as source); tested by test-from-code.mjs. */
+   is laid out itself. A part in its frame's box for what scrolls (scrollBoxOf, marked data-contract-scroll by the walk):
+   that box is its `up` where it is one, else the frame, which is its `frame` either way, the one Figma measures its
+   place from. `style` is getComputedStyle. Runs in the page (passed as source); tested by test-from-code.mjs. */
 export function turnOf(n, style) {
   const w = n.parentElement && n.parentElement.hasAttribute && n.parentElement.hasAttribute('data-turn') ? n.parentElement : null;
   const turned = !!w && style(w).display !== 'contents';
-  return { wrap: w, up: w ? w.parentElement : n.parentElement, flow: turned ? w : n, turned };
+  const P = w ? w.parentElement : n.parentElement, box = P && P.hasAttribute && P.hasAttribute('data-contract-scroll');
+  return { wrap: w, up: box && style(P).display === 'contents' ? P.parentElement : P, frame: box ? P.parentElement : P, flow: turned ? w : n, turned };
 }
 
 /* The nodes an element's own words are in: its children, but for a span of words its state shows (to-markup's
@@ -330,7 +359,8 @@ export function wordsRect(n, range, nodes = wordNodes) {
 export function stackOf(n, style, liftsAlone, boxes) {
   // (a part turned in a wrapper that is a box, as turnOf reads it: the wrapper is what its parent lays out and stacks)
   const w = n.parentElement && n.parentElement.hasAttribute && n.parentElement.hasAttribute('data-turn') ? n.parentElement : null;
-  const turned = !!w && style(w).display !== 'contents', up = w ? w.parentElement : n.parentElement;
+  const P = w ? w.parentElement : n.parentElement;
+  const turned = !!w && style(w).display !== 'contents', up = P && P.hasAttribute && P.hasAttribute('data-contract-scroll') && style(P).display === 'contents' ? P.parentElement : P;
   const bs = (turned ? [w] : boxes(n, style)).map((x) => style(x));
   if (!bs.length) return {};
   const laid = !!up && /flex|grid/.test(style(up).display);

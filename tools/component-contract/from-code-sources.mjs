@@ -452,7 +452,7 @@ export async function argsInPlace(tab, args, name) {
     for (const x of document.getAnimations()) if (x instanceof CSSTransition) x.finish();
     // and React keeps the elements, with the ids the walk stamped on them for the last read (chip's
     // label read as its own child), so they go, as a reload would take them
-    for (const n of document.querySelectorAll('[data-figma-id], [data-figma-text], [data-contract-id], [data-contract-up], [data-contract-turn]')) for (const k of ['data-figma-id', 'data-figma-text', 'data-contract-id', 'data-contract-up', 'data-contract-turn']) n.removeAttribute(k);
+    for (const n of document.querySelectorAll('[data-figma-id], [data-figma-text], [data-contract-id], [data-contract-up], [data-contract-turn], [data-contract-scroll]')) for (const k of ['data-figma-id', 'data-figma-text', 'data-contract-id', 'data-contract-up', 'data-contract-turn', 'data-contract-scroll']) n.removeAttribute(k);
     // and focus goes, as the reload's settle takes it
     if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
     return true;

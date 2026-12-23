@@ -20,10 +20,10 @@ export async function readPaint({
   self, name, authoredWidth, authoredVars, layerVars, authoredValue, authoredSide, authoredSelector,
   authoredCurrentColor, authoredPaintKeyword, cssShadows, shadowKey, call, official, settings, figmaContract,
   table, props, joinedProps, mainOf, C, L, notes, ties, A, declared, layered, ownIcon, boxKept, boxGone,
-  inherited, args, focused, drawnHere, raw, styles, styledAt, ruledAt, flowAt, viaVar, boxMark, svgWrap, mark,
+  inherited, args, focused, drawnHere, raw, styles, styledAt, layoutAt, ruledAt, flowAt, viaVar, boxMark, svgWrap, mark,
   pulledBy, insetBy, shown, placedProps, anatomy, drawn, ring, heldAt, tok, tokenNames, partsRead }) {
       for (const e of raw) {
-        const { id, under: u, nameBorrowed: borrowed, nameMapped, unspoken, ellipse, wordsOf: wordsSaid, ...x } = e;
+        const { id, under: u, nameBorrowed: borrowed, nameMapped, unspoken, ellipse, wordsOf: wordsSaid, scrollBox, ...x } = e, laidBy = scrollBox ? layoutAt(id) : null;
         // (the page says a name differs; a name unsaid and the one its id spells back are one: nameBorrowed)
         if (borrowed && nameBorrowed(borrowed.inside, borrowed.at, borrowed.markup, { [borrowed.at]: x.name ?? null })) A.add('design-name-inside-placed', `anatomy.${id}.name`);
         if (nameMapped) declared.add('mapped-layer-names');
@@ -79,19 +79,19 @@ export async function readPaint({
         drawn[id] = { background: x.background || x.icon || null, color: x.color || null, under: u, border: x.border ? x.border.color : null, box: x.box, layers: !!x.paint };
         delete x.box;
         // (a box with no layout: its padding the sides it has or the code writes, each by its token, ownPaddingRead)
-        if (x.padding && !x.layout) { const own = await ownPaddingRead(x.padding, x.rtl, (p) => authoredSide(L.tab, styledAt(id), p, !!x.rtl, styles), (v, p) => tok('space', v, `${id}.padding`, [p])); if (own) x.padding = own; else delete x.padding; }
+        if (x.padding && !x.layout) { const own = await ownPaddingRead(x.padding, x.rtl, (p) => authoredSide(L.tab, layoutAt(id), p, !!x.rtl, styles), (v, p) => tok('space', v, `${id}.padding`, [p], laidBy)); if (own) x.padding = own; else delete x.padding; }
         if (x.layout) {
           // a 0 padding the code writes is said, as it writes it (paddingSaid)
           // (its padding as written, each side's token: paddingRead)
           // (a side below 0 its children say: its token on the child's margin, insetBy)
           const insetSide = (p) => { const k = Object.entries(paddingCss(x.rtl)).find(([, q]) => q === p)?.[0]; return insetBy[id] && insetBy[id][k]; };
-          await paddingRead(x.layout, x.rtl, (p) => authoredSide(L.tab, styledAt(id), p, !!x.rtl, styles), (v, p) => (insetSide(p) ? tok('space', v, `${id}.padding`, insetSide(p).props, insetSide(p).from) : tok('space', v, `${id}.padding`, [p])));
+          await paddingRead(x.layout, x.rtl, (p) => authoredSide(L.tab, layoutAt(id), p, !!x.rtl, styles), (v, p) => (insetSide(p) ? tok('space', v, `${id}.padding`, insetSide(p).props, insetSide(p).from) : tok('space', v, `${id}.padding`, [p], laidBy)));
           // a gap below 0 was written as the second child's pull back: its token is there
           const pulled = pulledBy[id];
-          if ('gap' in x.layout) x.layout.gap = pulled ? await tok('space', x.layout.gap, `${id}.gap`, pulled.props, pulled.from) : await tok('space', x.layout.gap, `${id}.gap`, [x.layout.direction === 'column' ? 'row-gap' : 'column-gap', 'gap']);
-          if ('crossGap' in x.layout) x.layout.crossGap = await tok('space', x.layout.crossGap, `${id}.crossGap`, [x.layout.direction === 'column' ? 'column-gap' : 'row-gap', 'gap']);
+          if ('gap' in x.layout) x.layout.gap = pulled ? await tok('space', x.layout.gap, `${id}.gap`, pulled.props, pulled.from) : await tok('space', x.layout.gap, `${id}.gap`, [x.layout.direction === 'column' ? 'row-gap' : 'column-gap', 'gap'], laidBy);
+          if ('crossGap' in x.layout) x.layout.crossGap = await tok('space', x.layout.crossGap, `${id}.crossGap`, [x.layout.direction === 'column' ? 'column-gap' : 'row-gap', 'gap'], laidBy);
           // (a grid's gaps, each by its longhand as css.mjs writes it)
-          if (x.layout.grid) for (const [k, p] of [['rowGap', 'row-gap'], ['columnGap', 'column-gap']]) if (k in x.layout.grid) x.layout.grid[k] = await tok('space', x.layout.grid[k], `${id}.${k}`, [p, 'gap']);
+          if (x.layout.grid) for (const [k, p] of [['rowGap', 'row-gap'], ['columnGap', 'column-gap']]) if (k in x.layout.grid) x.layout.grid[k] = await tok('space', x.layout.grid[k], `${id}.${k}`, [p, 'gap'], laidBy);
         }
         // (its direction, for the border's sides below: right to left, Figma's end is the left)
         const boxRtl = !!x.rtl;
