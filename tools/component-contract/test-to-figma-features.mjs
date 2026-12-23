@@ -276,6 +276,23 @@ import { ok, passed, bare, byTable, drawnOffline } from './fixtures/drawn-offlin
     ok('the same contract drawn onto its own set writes nothing, every layer and value the one it was', !first.error && by('Fx')[0].effects.length === 2 && by('Hid')[0].fills.length === 2 && pinned.numberOfFixedChildren === 1 && !!by('Bound')[0].boundVariables.fontSize && res.changed && res.changed.layers === 0 && res.changed.kept === 2 && !res.missing.length && read() === was, JSON.stringify([first, res, sources()]).slice(0, 1500));
     by('Tile')[0].remove(); const back = await update();
     ok('…a pattern\'s layer new to the set repeats the library\'s layer beside it, not the removed drawing\'s', back.changed && isDeepStrictEqual(sources(), by('Fx').map((n) => n.id)), JSON.stringify([back, sources(), by('Fx').map((n) => n.id)])); }
+  // a variant no longer drawn is removed from an unpublished set alone: in one published, or not known to be unpublished,
+  // it stays, said, and the new variant goes clear of it (the variant's own status reads UNPUBLISHED in a published set:
+  // figma-fact:variant-status-reads-unpublished)
+  { const { fakeFigma, runOffline } = await import('./offline-figma.mjs');
+    const states = (...values) => ({ contract: 1, component: 'Pill', props: { state: { type: 'enum', values, default: 'rest', figma: 'State' } }, anatomy: { root: { kind: 'container', width: 40, height: 20, background: '#ff0000' } }, variants: values.slice(1).map((v) => ({ when: { state: v }, set: { 'root.background': '#00ff00' } })) });
+    const quiet = globalThis.setTimeout;
+    for (const [what, status] of [['UNPUBLISHED'], ['CURRENT', 'CURRENT'], ['CHANGED', 'CHANGED'], ['an error', new Error('not signed in')], ['silence', 'never']]) {
+      const fake = fakeFigma({}), first = await runOffline(pluginCode(states('rest', 'on'), {}), fake), set = fake.byId.get(first.set), on = set.children.find((v) => /on/i.test(v.name));
+      on.createInstance(); set.layoutMode = 'NONE'; set.children.forEach((v, i) => { v.x = 24; v.y = 24 + i * 40; });
+      if (status === 'never') { const real = fake.figma.getNodeByIdAsync, still = new Proxy(set, { get: (t, k) => (k === 'getPublishStatusAsync' ? () => new Promise(() => {}) : t[k]) }); fake.figma.getNodeByIdAsync = async (id) => (id === set.id ? still : real(id)); } else set.__set('__publishStatus', status);
+      const was = globalThis.figma; globalThis.figma = fake.figma; fake.figma.saveVersionHistoryAsync = async () => ({ id: '1' }); fake.figma.root.setSharedPluginData(DATA_NS, 'to-figma-running', '');
+      if (status === 'never') globalThis.setTimeout = (g, ms) => quiet(g, ms === 60000 ? 0 : ms);
+      let res; try { res = await new (async () => {}).constructor(pluginCode(states('rest', 'off'), {}, { before: PATCH_BEFORE(set.id), after: PATCH_AFTER, failed: PATCH_FAILED }))(); } finally { globalThis.setTimeout = quiet; if (was === undefined) delete globalThis.figma; else globalThis.figma = was; }
+      const off = set.children.find((v) => /off/i.test(v.name)), said = (res.missing || []).filter((m) => m.startsWith(`variant ${on.name} (no longer drawn, and kept`)), detail = JSON.stringify([res, set.children.map((v) => [v.name, v.x, v.y, v.height])]);
+      if (what === 'UNPUBLISHED') ok('control: an update in place removes a variant no longer drawn from an unpublished set, its instances here counted', on.removed && !!off && res.changed.removed === 1 && res.orphaned === 1 && !said.length, detail);
+      else ok(`an update in place keeps a variant no longer drawn where the set's publish status is ${what}, says so, and puts the new one clear of it`, !on.removed && !!off && res.changed.removed === 0 && res.changed.added === 1 && res.orphaned === 0 && said.length === 1 && off.y >= on.y + on.height, detail);
+    } }
   // a changed contract drawn into the set that exists: field by field, what the patch leaves is what a fresh draw of the
   // second contract makes, and patching again writes nothing. The stand-in only notes a write to a part of a text, a cell,
   // a mode let go and a vector's points, so `kept` holds those as Figma does, over the stand-in's own figma

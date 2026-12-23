@@ -5368,8 +5368,17 @@ export const UNRECORDED = `const __u = []; for (const pg of figma.root.children)
    name, never the id), and anything on it this tool did not draw refuses the
    run. The last drawing of the component is replaced only once the new one
    is drawn; one an instance in this file still uses is kept, renamed as
-   superseded (instances in other files are not visible from here; a scratch
-   drawing is not published, so has none). */
+   superseded. Instances in other files are not visible from here, so one that is published, or not known to be
+   unpublished (PUBLISHED), is neither removed nor superseded: the drawing is refused. */
+/* What Figma says of a set's publishing, asked before anything of it is removed or superseded: null where it answers
+   UNPUBLISHED, else its status, the error or the silence in words, each taken as published. A variant is asked by its set:
+   its own status reads UNPUBLISHED in a published one (figma-fact:variant-status-reads-unpublished). A minute at most, as
+   the reads before a drawing. `__redrawn` is the refusal: a set drawn again is another component
+   (figma-fact:same-name-redraw-is-a-new-component), what uses the old one stays on it
+   (figma-fact:instance-stays-on-deleted-main), and an update in place keeps its keys and what instances override
+   (figma-fact:edit-in-place-keeps-keys, figma-fact:publish-keeps-keys, figma-fact:accepted-update-keeps-overrides). */
+const PUBLISHED = `const __published = async (set) => { const s = await __bounded(Promise.resolve().then(() => set.getPublishStatusAsync()).catch((e) => 'not read, ' + (e && e.message || e)), 60000, 'no answer'); return s === 'UNPUBLISHED' ? null : String(s); };
+  const __redrawn = (set, status) => ({ refused: set.name + ' (' + set.id + ') is published, or not known to be unpublished (publish status: ' + status + '), and is left as it is: a set drawn again is a new component with a new key, so files that use this one are never offered it as an update and stay on the old one. Update the set in place instead, with --patch', ...(status === 'no answer' && { unanswered: ['the publish status of ' + set.name + ' (no answer: Figma busy)'] }) });`;
 export const BEFORE = (name, token = null) => `try { await figma.loadAllPagesAsync(); } catch (e) { for (const p of figma.root.children) await p.loadAsync(); }
   // one drawing at a time in the file, asked before any page is made or shown: a run the runner gave up on goes on in
   // Figma, and two at once tangled the record. A run is alive while it beats (each Figma call it makes); one silent
@@ -5389,6 +5398,7 @@ export const BEFORE = (name, token = null) => `try { await figma.loadAllPagesAsy
   const __within = (p) => __bounded(Promise.resolve(p).catch(() => __FAIL), 60000, __SILENT);
   // each node of a list, asked at once and bounded as one (one refused is __FAIL, never its siblings' failure)
   const __nodes = (ids) => __within(Promise.all(ids.map((id) => figma.getNodeByIdAsync(id).catch(() => __FAIL))));
+  ${PUBLISHED}
   // one node, bounded: the node, null where it is gone, undefined where Figma left it unanswered or refused it
   const __node = async (id) => { const n = await __within(figma.getNodeByIdAsync(id)); return n === __SILENT || n === __FAIL ? undefined : n; };
   // one left unanswered refuses the drawing, Figma busy, as a read of the drawing's does (RUNTIME's breaker): nothing
@@ -5444,8 +5454,12 @@ export const BEFORE = (name, token = null) => `try { await figma.loadAllPagesAsy
     if (__lost()) return { refused: 'a newer drawing began while this one asked about its superseded drawings; nothing was changed' };
     if (used === null) break;
     if (used === undefined) continue;
-    if (used === false) { if (n) n.remove(); __rec.all = __rec.all.filter((y) => y !== x); }
-    else __rec.all = __rec.all.map((y) => (y === x ? 'kept:' + id : y));
+    if (used === false) {
+      const status = n && await __published(n);
+      if (__lost()) return { refused: 'a newer drawing began while this one asked about its superseded drawings; nothing was changed' };
+      if (status) { __release(); return __redrawn(n, status); }
+      if (n) n.remove(); __rec.all = __rec.all.filter((y) => y !== x);
+    } else __rec.all = __rec.all.map((y) => (y === x ? 'kept:' + id : y));
   }
   // an instance of one of this tool's drawings, placed to look at it, is a person's and stays; anything else refuses
   const __mine = (id) => __rec.all.includes(id) || __rec.all.includes('kept:' + id) || __rec.all.includes('unsure:' + id);
@@ -5512,6 +5526,10 @@ export const AFTER = (name) => `{
   if (__lost()) { ${FAILED} return __taken; }
   if (__oldId && old === undefined) { __rec.all = __rec.all.filter((x) => x !== __res.set && !__res.parts.includes(x)); ${FAILED} return __busy('the last drawing'); }
   if (old) {
+    // (a published one is left as it is, and this drawing discarded as one refused for silence is)
+    const __status = await __published(old);
+    if (__lost()) { ${FAILED} return __taken; }
+    if (__status) { __rec.all = __rec.all.filter((x) => x !== __res.set && !__res.parts.includes(x)); ${FAILED} return __redrawn(old, __status); }
     // (asked twenty components at a time, __inUse: one Figma leaves unanswered keeps the drawing, superseded, as one in
     // use is, recorded unsure: so the next drawing asks again, never removes what may be in use)
     const __used = await __inUse(old), used = __used !== false;
@@ -5530,8 +5548,9 @@ export const AFTER = (name) => `{
    the drawing removed. The set and every variant that stays keep their node and key, so each instance in every file
    stays linked and takes the change when the library publishes; a layer that stays keeps its node, so an
    instance's override on it stays too. A variant matches by its values, a layer by its name (and its number among
-   those of that name). A variant the contract no longer draws is removed, its instances in this file counted; a
-   renamed option is a removed variant and a new one; a renamed, added or removed axis is refused. */
+   those of that name). A variant the contract no longer draws is removed, its instances in this file counted, only where
+   the set is unpublished: in a published one it stays, said, since other files may use it; a renamed option is such a
+   variant and a new one; a renamed, added or removed axis is refused. */
 export const PATCH_BEFORE = (target) => `try { await figma.loadAllPagesAsync(); } catch (e) { for (const p of figma.root.children) await p.loadAsync(); }
   const __beat = Math.max(+figma.root.getSharedPluginData(${DQ}, 'to-figma-beat') || 0, +${PRIVATE('figma.root', 'to-figma-beat')} || 0);
   const __running = Math.max(+figma.root.getSharedPluginData(${DQ}, 'to-figma-running') || 0, +${PRIVATE('figma.root', 'to-figma-running')} || 0);
@@ -5539,6 +5558,7 @@ export const PATCH_BEFORE = (target) => `try { await figma.loadAllPagesAsync(); 
   const __token = Date.now(); figma.root.setSharedPluginData(${DQ}, 'to-figma-running', String(__token));
   figma.root.setSharedPluginData(${DQ}, 'to-figma-step', new Date().toISOString().slice(11, 19) + ' the set to update, before the drawing'); figma.root.setSharedPluginData(${DQ}, 'to-figma-beat', String(Date.now()));
   const __release = () => { if (figma.root.getSharedPluginData(${DQ}, 'to-figma-running') === String(__token)) figma.root.setSharedPluginData(${DQ}, 'to-figma-running', ''); };
+  ${PUBLISHED}
   const __target = await figma.getNodeByIdAsync(${JSON.stringify(target)});
   if (!__target || (__target.type !== 'COMPONENT_SET' && __target.type !== 'COMPONENT')) { __release(); return { refused: 'no component or component set ' + ${JSON.stringify(target)} + ' in this file' }; }
   // a point in the file's version history to go back to, named, before anything changes: a patch that fails partway
@@ -5580,7 +5600,7 @@ const PATCH_LISTS = (() => {
 export const PATCH_AFTER = `{
 const RUNS = ${JSON.stringify(RUN_SETTERS)};
 ${Object.entries(PATCH_LISTS).map(([k, v]) => `const ${k} = ${JSON.stringify(v)};`).join('\n')}
-const DATA_NS = ${DQ}; const smoothingEffect = ${req('../snapshot/spec.cjs').smoothingEffect}; const sameDrawnSmoothing = ${req('../snapshot/spec.cjs').sameDrawnSmoothing}; __res = await (${(async (res, target, token, patching) => {
+const DATA_NS = ${DQ}; const smoothingEffect = ${req('../snapshot/spec.cjs').smoothingEffect}; const sameDrawnSmoothing = ${req('../snapshot/spec.cjs').sameDrawnSmoothing}; __res = await (${(async (res, target, token, patching, published) => {
   const fresh = await figma.getNodeByIdAsync(res.set);
   // a run a newer one took over from, or a set that would change kind, changes nothing in the library
   if (figma.root.getSharedPluginData(DATA_NS, 'to-figma-running') !== String(token)) { fresh.remove(); return { refused: 'a newer drawing began while this one was stalled; nothing was changed' }; }
@@ -5899,13 +5919,18 @@ const DATA_NS = ${DQ}; const smoothingEffect = ${req('../snapshot/spec.cjs').smo
     if (t) { matched.add(t); await patch(f, t, false); changed.kept++; }
     else { added.push(f); changed.added++; }
   }
+  // the variants no longer drawn: removed below where the set is unpublished, else they stay, and a new one goes round them
+  const undrawn = targetV.filter((t) => !matched.has(t));
+  if (undrawn.length) { figma.root.setSharedPluginData(DATA_NS, 'to-figma-step', new Date().toISOString().slice(11, 19) + ' whether the library set is published'); figma.root.setSharedPluginData(DATA_NS, 'to-figma-beat', String(Date.now())); }
+  const status = undrawn.length ? await published(target) : null, standing = status ? targetV : [...matched];
+  if (status) for (const t of undrawn) missing.say('kept', `variant ${t.name} (no longer drawn, and kept: its set is published, or not known to be unpublished, publish status ${status}, so other files may use it)`, whereIs(t));
   // the new variants in before the old ones go: a set left with none is removed by Figma, and its key with it
   if (target.type === 'COMPONENT_SET') {
-    const bottom = Math.max(0, ...[...matched].map((c) => c.y + c.height));
+    const bottom = Math.max(0, ...standing.map((c) => c.y + c.height));
     let x = 24;
     for (const f of added) {
       const [row, col] = cells.get(f);
-      const free = () => ![...matched].some((c) => c.gridRowAnchorIndex === row && c.gridColumnAnchorIndex === col);
+      const free = () => !standing.some((c) => c.gridRowAnchorIndex === row && c.gridColumnAnchorIndex === col);
       bring(f, () => { try { if (target.layoutMode === 'GRID' && free()) { target.appendChildAt(f, row, col); return; } } catch { /* outside the library's grid: after the rest */ } target.appendChild(f); });
       if (target.layoutMode === 'NONE') { f.x = x; f.y = bottom + 24; x += f.width + 24; }
     }
@@ -5919,7 +5944,7 @@ const DATA_NS = ${DQ}; const smoothingEffect = ${req('../snapshot/spec.cjs').smo
     if (Object.keys(edit).length) try { target.editComponentProperty(key, edit); } catch (e) { missing.say('refused', `slot ${name}'s settings (${e.message})`); }
   }
   let orphaned = 0;
-  for (const t of targetV) if (!matched.has(t)) { orphaned += (await t.getInstancesAsync()).length; t.remove(); changed.removed++; }
+  if (!status) for (const t of undrawn) { orphaned += (await t.getInstancesAsync()).length; t.remove(); changed.removed++; }
   if (target.type === 'COMPONENT_SET' && target.layoutMode === 'NONE' && (added.length || changed.removed)) target.resizeWithoutConstraints(Math.max(...target.children.map((c) => c.x + c.width)) + 24, Math.max(...target.children.map((c) => c.y + c.height)) + 24);
   for (const [to, f, paints] of tiled) {
     const now = paints.map((q) => (twins.has(q.sourceNodeId) ? { ...q, sourceNodeId: twins.get(q.sourceNodeId) } : q));
@@ -5938,7 +5963,7 @@ const DATA_NS = ${DQ}; const smoothingEffect = ${req('../snapshot/spec.cjs').smo
   // a drawing whose every variant was moved over is gone already, Figma removing an empty set
   if (!fresh.removed) fresh.remove();
   return { set: target.id, variants: target.type === 'COMPONENT_SET' ? target.children.length : 1, changed, orphaned, props: Object.keys(defsOf(target)), missing: [...missing], unstated: missing.unstated(), layout: res.layout };
-}).toString()})(__res, __target, __token, () => { __patching = true; });
+}).toString()})(__res, __target, __token, () => { __patching = true; }, __published);
   __release(); }
 `;
 

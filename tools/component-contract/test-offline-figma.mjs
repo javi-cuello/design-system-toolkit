@@ -945,6 +945,9 @@ try {
   ok('…and an instance of a main with none holds none', (await f.figma.importComponentByKeyAsync('k-dot')).createInstance().children.length === 0);
   { const dot = f.figma.createComponent(), one = dot.createInstance(), two = dot.createInstance(); two.remove();
     ok('a main lists its instances in the file, one removed no more', (await dot.getInstancesAsync()).length === 1 && (await dot.getInstancesAsync())[0] === one); }
+  { const v = f.figma.createComponent(); v.name = 'State=On'; const set = f.figma.combineAsVariants([v], f.figma.currentPage), first = await set.getPublishStatusAsync(); set.__set('__publishStatus', 'CURRENT');
+    ok('a set is unpublished unless a test says otherwise, and its variant reads UNPUBLISHED either way', first === 'UNPUBLISHED' && await set.getPublishStatusAsync() === 'CURRENT' && await v.getPublishStatusAsync() === 'UNPUBLISHED');
+    set.__set('__publishStatus', new Error('not signed in')); ok('…and an error a test sets is what the call rejects with', await set.getPublishStatusAsync().then(() => false, (e) => e.message === 'not signed in')); }
 }
 { // an imported main clips as the walk recorded it (a layer recorded `clips` only where Figma clips), so an instance of
   // it does too: an icon a placer holds as an instance of another file's component drew clipped where Figma's is not

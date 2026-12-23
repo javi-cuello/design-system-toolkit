@@ -1021,7 +1021,7 @@ ok('the runner chooses the run\'s token, so it can take back its own and leave a
   const gone = [], setAsks = []; figma.getNodeByIdAsync = async (id) => ({ id, removed: false, remove() { gone.push(id); } });
   // (the page holds an earlier drawing of it, 1:1, the new set, 9:9, and a part this run made and never placed, 9:11)
   const after = (missing) => { root = file(['Alpha']); gone.length = 0; setAsks.length = 0; figma.__set = { id: '9:9', remove() { gone.push('9:9'); } };
-    figma.getNodeByIdAsync = async (id) => { if (id === '9:9') setAsks.push(id); return { id, type: 'COMPONENT', getInstancesAsync: async () => [], removed: false, remove() { gone.push(id); } }; };
+    figma.getNodeByIdAsync = async (id) => { if (id === '9:9') setAsks.push(id); return { id, type: 'COMPONENT', getInstancesAsync: async () => [], getPublishStatusAsync: async () => 'UNPUBLISHED', removed: false, remove() { gone.push(id); } }; };
     return run(BEFORE('Chip') + `__rec.by.Chip = '1:1'; __rec.all.push('1:1', '9:9'); __page.children.push(figma.__set, { id: '9:11', remove() { figma.__stray = true; } }); const __res = { set: '9:9', parts: ['9:10'], missing: ${JSON.stringify(missing)} }; ${AFTER('Chip')} return { kept: JSON.parse(__page.getSharedPluginData('toolkit.roundtrip', 'drawings')).by.Chip || null };`); };
   figma.__stray = false;
   const silent = await after(['Space/150 (no answer)', 'a fill (not bound)']);
@@ -1042,7 +1042,8 @@ ok('the runner chooses the run\'s token, so it can take back its own and leave a
   const ask = (id, i) => { inFlight++; most = Math.max(most, inFlight); asked.add(id); onAsk();
     const how = typeof answers === 'function' ? answers(id) : answers, a = how === 'partly' ? i % 2 === 0 : how;
     return a === 'refused' ? Promise.reject(new Error('not loaded')) : a ? Promise.resolve(a === 'used' ? [{}] : []).finally(() => inFlight--) : new Promise(() => {}); };
-  const node = (id) => ({ id, type: 'COMPONENT_SET', name: 'Chip', y: 0, height: 10, removed: false, findAll: (f) => Array.from({ length: 45 }, (_, i) => ({ type: 'COMPONENT', id: `${id}/c${i}`, getInstancesAsync: () => ask(id, i) })).filter(f), remove() { gone.push(id); } });
+  let publish = async () => 'UNPUBLISHED';
+  const node = (id) => ({ id, type: 'COMPONENT_SET', name: 'Chip', y: 0, height: 10, getPublishStatusAsync: () => publish(id), removed: false, findAll: (f) => Array.from({ length: 45 }, (_, i) => ({ type: 'COMPONENT', id: `${id}/c${i}`, getInstancesAsync: () => ask(id, i) })).filter(f), remove() { gone.push(id); } });
   // (the timer holds the process until the race settles, so a run that hangs is 'held', an assertion, never a hang)
   const held = (p) => { let t; return Promise.race([p, new Promise((r) => { t = quietT(() => r('held'), 3000); })]).finally(() => clearTimeout(t)); };
   const fresh = () => { inFlight = 0; most = 0; asked.clear(); };
@@ -1248,6 +1249,24 @@ ok('the runner chooses the run\'s token, so it can take back its own and leave a
       answers = how; fresh(); const settled = await next();
       ok(`…a superseded drawing kept as in use is asked again by the next one: ${how === true ? 'no longer used, removed' : how === 'used' ? 'still used, kept' : `${how || 'silent'}, kept`}`, settled !== 'held' && asked.has('1:1/c0') === false && asked.has('1:1') && JSON.stringify(settled.all) === all && gone.includes('1:1') === (how === true), { settled, gone, asked: [...asked] });
     }
+    // a set not known to be unpublished is never removed nor superseded by a redraw, used here or not: drawn again it is
+    // a new component, which no file that uses the old one is offered (figma-fact:same-name-redraw-is-a-new-component)
+    const pub = (what) => (what === 'an error' ? async () => { throw new Error('not signed in'); } : what === 'silence' ? () => new Promise(() => {}) : async () => what);
+    for (const what of ['CURRENT', 'CHANGED', 'an error', 'silence']) for (const use of what === 'CURRENT' ? [true, 'used'] : [true]) {
+      reset(); answers = use; fresh(); publish = pub(what);
+      const last = node('1:1'); figma.getNodeByIdAsync = async (id) => (id === '1:1' ? last : node(id));
+      const r = await held(run(BEFORE('Chip') + `__rec.by.Chip = '1:1'; __rec.all.push('1:1', '9:9'); __page.children.push({ id: '9:9', y: 0, remove: () => figma.getNodeByIdAsync('9:9').then((n) => n.remove()) }); const __res = { set: '9:9', parts: [], missing: [] }; ${AFTER('Chip')} return { drawn: true };`));
+      const rec = JSON.parse(pageOf().getSharedPluginData('toolkit.roundtrip', 'drawings') || '{"by":{},"all":[]}');
+      ok(`a redraw refuses to replace a set whose publish status is ${what}${use === 'used' ? ', in use here too' : ''}: the new drawing discarded, the set as it was, the token given back`,
+        r !== 'held' && /new component with a new key.*never offered.*--patch/.test(r.refused || '') && !!r.unanswered === (what === 'silence') && last.name === 'Chip' && !gone.includes('1:1') && gone.includes('9:9') && JSON.stringify(rec) === '{"by":{"Chip":"1:1"},"all":["1:1"]}' && root.getSharedPluginData('toolkit.roundtrip', 'to-figma-running') === '', { r, rec, gone, name: last.name });
+      reset(); answers = 'used'; fresh(); publish = pub('UNPUBLISHED'); await superseded();
+      root.setSharedPluginData('toolkit.roundtrip', 'to-figma-running', '');
+      answers = use; fresh(); publish = pub(what); const later = await next();
+      const now = JSON.parse(pageOf().getSharedPluginData('toolkit.roundtrip', 'drawings'));
+      if (use === true) ok(`a redraw refuses to remove a superseded set whose publish status is ${what}: it stays, still recorded, the token given back`,
+        later !== 'held' && /new component with a new key.*--patch/.test(later.refused || '') && !!later.unanswered === (what === 'silence') && !gone.includes('1:1') && now.all.includes('kept:1:1') && root.getSharedPluginData('toolkit.roundtrip', 'to-figma-running') === '', { later, now, gone });
+    }
+    publish = pub('UNPUBLISHED');
     // the drawing its page records is found by that record, though another set there has its name
     reset(); answers = 'used'; fresh(); await superseded();
     { const page = root.children.find((p) => p.name === 'Chip'); page.children.unshift({ id: '7:7', type: 'COMPONENT_SET', name: 'Chip' });

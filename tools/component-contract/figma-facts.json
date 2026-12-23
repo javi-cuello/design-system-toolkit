@@ -1231,6 +1231,13 @@
       "status": "checked",
       "source": "The person's own account, 2026-12-23, in a throwaway file whose two instances were placed by such imports from a published library, both files in one plan's drafts; seen once, in the app, with no reading by code",
       "on": "2026-12-23"
+    },
+    {
+      "id": "accepted-update-keeps-overrides",
+      "fact": "Once a person accepts a library's update in a file that uses it, an instance of a set edited in place keeps its main's key, its set's key, its text override and its hidden icon's, and has the main's renamed layer and the set's added variant. An instance of a set deleted and redrawn under its name does not move: it stays on its old main, the old set key with it, and that main's `removed` reads false.",
+      "status": "checked",
+      "source": "Plugin code through the official Figma MCP's use_figma, 2026-12-23, in a second file that uses a throwaway library made for it (two sets of two variants, each with a text and a boolean property): one instance of each set, read before the update and at 09:46:33 UTC, after a person chose \"Update all\" in the app. No other kind of override read (a fill, a nested instance). Not read: whether the old keys are still in the published library. No probe file kept: a plugin cannot publish",
+      "on": "2026-12-23"
     }
   ]
 }

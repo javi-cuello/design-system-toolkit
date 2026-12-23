@@ -647,6 +647,9 @@ export function fakeFigma({ known = {}, names = {}, families = [], types = {}, l
       createInstance(__id) { const i = parented(mk('INSTANCE', { ...(typeof __id === 'string' && { id: __id }), name: vals.name, mainComponent: proxy, clipsContent: vals.clipsContent, width: vals.width, height: vals.height, strokesIncludedInLayout: vals.strokesIncludedInLayout, ...(vals.__own || {}) })); for (const c of vals.children) i.appendChild(cloneOf(c, i.id)); vals.__instances = [...(vals.__instances || []), i]; i.__set('componentProperties', { ...axesOf(proxy), ...Object.fromEntries(Object.entries(vals.__defs || {}).map(([k, d]) => [k, { type: d.type, value: d.defaultValue }])) }); return i; },
       // (a page's content loaded, as Figma's PageNode.loadAsync resolves: the stand-in holds every page's already)
       async loadAsync() {},
+      // (UNPUBLISHED unless a test says otherwise by `__publishStatus`, an Error refused; a variant's own reads UNPUBLISHED
+      // whatever its set's: figma-fact:variant-status-reads-unpublished)
+      async getPublishStatusAsync() { const s = vals.__publishStatus; if (s instanceof Error) throw s; return (vals.parent && vals.parent.type === 'COMPONENT_SET') || !s ? 'UNPUBLISHED' : s; },
       // (the instances made of it, as Figma lists a component's instances in the file)
       async getInstancesAsync() { return (vals.__instances || []).filter((i) => !i.removed); },
       findAll(f = () => true) { return all(proxy).slice(1).filter(f); }, findOne(f) { return all(proxy).slice(1).find(f) || null; },
