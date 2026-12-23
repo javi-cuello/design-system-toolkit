@@ -1134,6 +1134,34 @@
         "figma": "126.13.7",
         "on": "2026-12-23"
       }
+    },
+    {
+      "id": "mask-not-overridable-inside-instance",
+      "fact": "isMask cannot be overridden on a layer inside an instance: setting it, true or false, throws \"in set_isMask: This property cannot be overridden in an instance: is-mask\", the layer keeps its main's value and follows the main when that changes. On the instance itself it is taken, listed in its overrides, and kept when the main component's own changes.",
+      "status": "checked",
+      "source": "Plugin probe through the bridge, Figma 126.13.7, 2026-12-23, in a frame made and removed. Asked both ways on a frame, a rectangle, a text and a nested instance, and on the instance itself. Snippet: const c = figma.createComponent(), m = figma.createRectangle(); box.appendChild(c); c.appendChild(m); const i = c.createInstance(); box.appendChild(i); const n = i.children[0]; const seen = []; try { n.isMask = true; } catch (e) { seen.push(e.message); } m.isMask = true; seen.push(n.isMask); i.isMask = true; c.isMask = true; c.isMask = false; seen.push(i.isMask); return seen; Returned: [the message above, true, true]. No probe file kept",
+      "on": "2026-12-23"
+    },
+    {
+      "id": "smoothing-overridable-in-instance",
+      "fact": "cornerSmoothing can be overridden on a layer inside an instance (a frame, a rectangle, a nested instance) and on the instance itself: it is taken, listed in overrides as cornerSmoothing, and kept when the main's changes, while an instance not overridden follows the main. It reads back as the nearest 32-bit float (0.6 as 0.6000000238418579). A text has no cornerSmoothing: it reads undefined, and setting it throws \"object is not extensible\", in a component as in an instance.",
+      "status": "checked",
+      "source": "Plugin probe through the bridge, Figma 126.13.7, 2026-12-23, in a frame made and removed. Snippet: const c = figma.createComponent(), m = figma.createRectangle(); box.appendChild(c); c.appendChild(m); const i = c.createInstance(); box.appendChild(i); const n = i.children[0]; n.cornerSmoothing = i.cornerSmoothing = 0.6; m.cornerSmoothing = c.cornerSmoothing = 0.3; return [n.cornerSmoothing, i.cornerSmoothing, i.overrides.map((o) => o.overriddenFields)]; Returned: [0.6000000238418579, 0.6000000238418579, [[\"cornerSmoothing\"], [\"cornerSmoothing\"]]]. No probe file kept",
+      "on": "2026-12-23"
+    },
+    {
+      "id": "stroke-details-overridable-in-instance",
+      "fact": "strokeWeight, dashPattern, strokeJoin and strokeAlign can each be overridden on a painted layer inside an instance (a frame, a rectangle, a text, a closed vector, a nested instance) and on the instance itself: each is taken, listed in overrides, and kept when the main's changes, while an instance not overridden follows the main. A strokeWeight set on a frame, a rectangle or an instance lists the four side weights beside it, the top one spelt stokeTopWeight by Figma; on a text or a vector it lists strokeWeight alone.",
+      "status": "checked",
+      "source": "Plugin probe through the bridge, Figma 126.13.7, 2026-12-23, in a frame made and removed. Each field asked alone on each kind, then together on a rectangle. Snippet: const c = figma.createComponent(), m = figma.createRectangle(); box.appendChild(c); c.appendChild(m); m.strokes = [{ type: 'SOLID', color: { r: 1, g: 0, b: 0 } }]; const i = c.createInstance(); box.appendChild(i); const n = i.children[0]; Object.assign(n, { strokeWeight: 4, dashPattern: [4, 2], strokeJoin: 'ROUND', strokeAlign: 'OUTSIDE' }); Object.assign(m, { strokeWeight: 7, dashPattern: [9, 9], strokeJoin: 'BEVEL', strokeAlign: 'CENTER' }); return [n.strokeWeight, n.dashPattern, n.strokeJoin, n.strokeAlign, i.overrides[0].overriddenFields]; Returned: [4, [4, 2], \"ROUND\", \"OUTSIDE\", [\"dashPattern\", \"strokeAlign\", \"strokeBottomWeight\", \"strokeJoin\", \"strokeLeftWeight\", \"strokeRightWeight\", \"stokeTopWeight\", \"strokeWeight\"]]. No probe file kept",
+      "on": "2026-12-23"
+    },
+    {
+      "id": "unbind-keeps-the-variables-value",
+      "fact": "setBoundVariable(field, null) takes a number field's binding off and leaves the value the variable last gave, never the one the field had before it was bound; a later change of the variable no longer reaches it. On an instance it unbinds that instance alone, listed in its overrides, and its main stays bound; on a main, an instance not overridden unbinds with it. The field's own setter is another thing: null is refused on itemSpacing, paddingLeft, topLeftRadius and strokeTopWeight (\"in set_itemSpacing: Property \"itemSpacing\" failed validation: Expected number, received null\", each naming its field) and the binding stays, while on minWidth null is taken and clears both value and binding; a number written unbinds and stands.",
+      "status": "checked",
+      "source": "Plugin probe through the bridge, Figma 126.13.7, 2026-12-23, in a frame made and removed. Asked on a horizontal auto layout component and its instance: itemSpacing, paddingLeft, topLeftRadius, minWidth, width and strokeTopWeight (width's own setter not asked). Snippet: const col = figma.variables.createVariableCollection('probe'); try { const v = figma.variables.createVariable('gap', col, 'FLOAT'), mode = col.modes[0].modeId, f = figma.createFrame(), seen = []; box.appendChild(f); f.layoutMode = 'HORIZONTAL'; f.itemSpacing = 5; v.setValueForMode(mode, 24); f.setBoundVariable('itemSpacing', v); const read = () => seen.push([f.itemSpacing, !!f.boundVariables.itemSpacing]); read(); try { f.itemSpacing = null; } catch (e) { seen.push(e.message); } read(); f.setBoundVariable('itemSpacing', null); read(); v.setValueForMode(mode, 40); read(); f.setBoundVariable('itemSpacing', v); f.itemSpacing = 7; read(); return seen; } finally { col.remove(); } Returned: [[24, true], the message above, [24, true], [24, false], [24, false], [7, false]]. No probe file kept",
+      "on": "2026-12-23"
     }
   ]
 }
