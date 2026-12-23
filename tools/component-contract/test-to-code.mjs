@@ -4255,6 +4255,9 @@ for (const [id, mode, css] of [
   ok('a part turned a quarter in a row that hugs has its wrapper stretched so, and the cap said as its width\'s', wrap(T[0])['align-self'] === 'stretch' && !('block-size' in wrap(T[0])) && /maxWidth \(/.test(T[0]) && wrap(T[1])['block-size'] === '100%' && !/max(Width|Height) \(/.test(T[1]), T.join('\n'));
   const across = sheet({ root: row({ height: 'hug' }), bar: { ...bar({ parent: 'root' }), rotation: 90, width: 20 } });
   ok('…and its own height, which lies along the row once turned, is said nowhere', !/max(Width|Height) \(/.test(across), across);
+  // (a part may bear any name, `undefined` too, a value a library's own icon is given: the root is in none, so never in it)
+  const named = sheet({ root: row({ height: 60 }), undefined: bar({ parent: 'root' }) });
+  ok('a part named undefined holds nothing: the root has no box above it', whole(named, '[data-part="undefined"]'), named);
   // a placed component whose row the placer lets hug: the part inside is stretched there, over its own sheet's 100%
   const slab = { contract: 1, component: 'Slab', folder: 'slab', props: {}, variants: [], anatomy: { root: row({ height: 60 }), box: row({ parent: 'root', order: 0, height: 60 }), 'box/bar': bar({ parent: 'box' }) } };
   const host = { contract: 1, component: 'Row', folder: 'row', props: {}, variants: [], anatomy: { root: row({ height: 60 }), slab: { kind: 'instance', component: 'Slab', parent: 'root', order: 0 }, 'slab/box': row({ parent: 'slab', order: 0, height: 'hug' }), 'slab/box/bar': bar({ parent: 'slab/box' }) } };

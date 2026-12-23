@@ -1829,8 +1829,8 @@ export function turnedParts(c) {
   return out;
 }
 
-/* The boxes of tree `a` holding `box`, the nearest first (css.mjs `above`). */
-const boxesOver = (a, box) => { const out = []; for (let p = box && a[box.parent]; p; p = a[p.parent]) out.push(p); return out; };
+/* The boxes of tree `a` holding `box`, the nearest first (css.mjs `above`); a root names no parent, never a part named so. */
+const boxesOver = (a, box) => { const out = []; for (let p = box; p && p.parent && a[p.parent];) out.push(p = a[p.parent]); return out; };
 
 /* What a text bound to a text property of `contract` shows: that property's default (css.mjs `words`, which says its
    white space from it); null for any other layer. Shared with to-markup, which says what an instance's override changes
