@@ -5,7 +5,8 @@
  *   node tools/toolkit-check/figma-doors.mjs --count [--root <dir>] [--items]
  *
  * A door is a file whose code can change a Figma file: it names the bridge's /exec route or Figma's use_figma tool, it
- * calls one of the functions that carry code there (CARRIERS), or it is a plugin's main file, which its manifest lets
+ * calls one of the functions that carry code there (CARRIERS), it names Figma's REST API and a request that is not a
+ * plain read (posts: a comment, say), or it is a plugin's main file, which its manifest lets
  * write in whatever file is open. A door that only reads is one too: what it sends is code, which nothing tells from a
  * write but the word its caller sends with it (does: 'reads' or 'writes', draw-target.mjs sendRefusal).
  * It is shut where both hold: its own code calls a refusal of the round trip's owner of that question
@@ -15,7 +16,8 @@
  * refusal where the code passes closes every caller that declares. A file that also names use_figma in words it prints
  * hands a session code to paste there, past every refusal: it needs a tracked test that finds the document the same after
  * it (leavesDocument). A plugin is shut too where every write it can make waits for a press (unasked). Every other door is bad.
- * What it does not open: a session calling a Figma tool itself, past every script here, and the skills' text and Python
+ * What it does not open: a script that hands its request to another file's REST call, and which address a request goes to
+ * in a file that names the API; a session calling a Figma tool itself, past every script here, and the skills' text and Python
  * that give it code to paste; whether the refusal comes before the first write; and which of the doors a test's helper
  * started, where one helper names two. Nor whether a script that says it reads writes, nor which of a file's calls says
  * it: a call that says neither is refused when it is made.
@@ -285,6 +287,10 @@ export function unasked(main, ui, { methods, props }) {
   return [...found.values()].sort((a, b) => a.line - b.line);
 }
 
+/* Whether a script writes over Figma's REST API: it names the API's address, and a request whose method is not said to be
+   a read. `c` is its code with no comments. */
+const posts = (c) => /\/\/api\.figma\.com\b/.test(c) && /\bmethod\s*:(?!\s*(['"`])(?:GET|HEAD)\1)/.test(c);
+
 /* Every door of the tree: { file, what, bad } */
 export function doors(root) {
   const read = (f) => fs.readFileSync(path.join(root, f), 'utf8');
@@ -302,16 +308,16 @@ export function doors(root) {
   const items = [], bases = all.map((f) => path.basename(f));
   for (const f of all.filter((x) => /\.(?:mjs|js|cjs)$/.test(x) && !isTest(x))) {
     const src = read(f), plugin = mains.has(f);
-    if (!plugin && !/\/exec|\buse_figma\b/.test(src) && !word(carriers).test(src)) continue;
-    const c = code(src);
-    if (!plugin && !/['"`]\/exec['"`]|\buse_figma\b/.test(c) && !calls.test(code(src, { blank: true }))) continue;
+    if (!plugin && !/\/exec|\buse_figma\b|\/\/api\.figma\.com\b/.test(src) && !word(carriers).test(src)) continue;
+    const c = code(src), sends = /['"`]\/exec['"`]|\buse_figma\b/.test(c) || calls.test(code(src, { blank: true }));
+    if (!plugin && !sends && !posts(c)) continue;
     const waits = () => { const ui = JSON.parse(read(path.join(path.dirname(f), 'manifest.json'))).ui, at = ui && path.join(path.dirname(f), ui); return !unasked(src, at && fs.existsSync(path.join(root, at)) ? read(at) : '', api(root)).length; };
-    items.push({ file: f, what: plugin ? 'a plugin' : 'code sent', bad: Number(!((plugin && waits()) || asks.test(code(src, { blank: true })) && tests.some((t) => expectsRefusal(t, f, bases.filter((x) => x === path.basename(f)).length > 1)))) });
+    items.push({ file: f, what: plugin ? 'a plugin' : sends ? 'code sent' : 'a REST write', bad: Number(!((plugin && waits()) || asks.test(code(src, { blank: true })) && tests.some((t) => expectsRefusal(t, f, bases.filter((x) => x === path.basename(f)).length > 1)))) });
   }
   if (!items.length) throw new Error('figma-doors: no way into Figma read');
   const open = new Set(items.filter((i) => i.bad).map((i) => i.file));
   // (what a door sends through: null is Figma itself, which nothing here can shut)
-  const through = (f) => { const c = code(read(f)), called = code(read(f), { blank: true }); return [...(/(['"`])(?:mcp__\w+__)?[u]se_figma\1/.test(c) ? [null] : []), ...(/['"`]\/exec['"`]/.test(c) ? [f === SERVES ? null : SERVES] : []), ...carriers.filter((n) => from[n] !== f && new RegExp(`${word([n]).source}\\s*\\(`).test(called)).map((n) => from[n])]; };
+  const through = (f) => { const c = code(read(f)), called = code(read(f), { blank: true }); return [...(/(['"`])(?:mcp__\w+__)?[u]se_figma\1/.test(c) || posts(c) ? [null] : []), ...(/['"`]\/exec['"`]/.test(c) ? [f === SERVES ? null : SERVES] : []), ...carriers.filter((n) => from[n] !== f && new RegExp(`${word([n]).source}\\s*\\(`).test(called)).map((n) => from[n])]; };
   const says = (f) => /(?<![\w$])does(?![\w$])/.test(code(read(f), { blank: true }));
   const pastes = (f) => /\buse_figma\b/.test(code(read(f))) && !tests.some((t) => leavesDocument(t, f));
   for (let more = true; more;) {

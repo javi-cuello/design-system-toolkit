@@ -37,11 +37,21 @@ assert.equal(read({ [D]: "// figmaExec(key)\nconst s = 'see figmaExec(key)';\n" 
 assert.equal(read({ 'plugins/p/manifest.json': '{"main":"code.js"}', 'plugins/p/code.js': 'figma.root.name = "x";\n' })['plugins/p/code.js'], 1, "a plugin's main file is a door");
 assert.equal(read({ 'plugins/p/manifest.json': '{"main":"code.js"}', 'plugins/p/code.js': 'figma.notify("x");\n', 'plugins/p/other.js': 'x();\n' })['plugins/p/other.js'], undefined, '…and its other files are none');
 
+// Figma's REST API writes too: a comment posted there is a door, one that only reads there is none
+const REST = (init) => `const send = (p, init) => fetch(\`https://api.figma.com/v1/${'${p}'}\`, init);\nawait send('files/K/comments'${init});\n`;
+assert.equal(read({ [D]: REST(", { method: 'POST', body }") })[D], 1, 'a script posting to the REST API is an open door');
+assert.equal(read({ [D]: REST(', { method: verb }') })[D], 1, '…and one whose method is worked out as it runs');
+assert.equal(read({ [D]: REST('') })[D], undefined, 'one that only reads there is none');
+assert.equal(read({ [D]: REST(", { method: 'GET' }") })[D], undefined, '…nor one that says so');
+assert.equal(read({ [D]: "// https://api.figma.com/v1/\nawait fetch(own, { method: 'POST' });\n" })[D], undefined, 'a post elsewhere, the API named in a comment, is none');
+assert.equal(read({ [D]: ASKS + REST(", { method: 'DELETE' }"), 'tools/x/test-draw.mjs': refuses('draw.mjs') })[D], 0, 'one that asks, its refusal tested, is shut');
+
 // one refusal where the code passes closes its callers, and no other door
 const shut = { 'tools/figma-audit/server.mjs': ASKS + BASE['tools/figma-audit/server.mjs'], 'tools/figma-audit/test-server.mjs': refuses('server.mjs') };
 assert.deepEqual(read({ ...shut, [D]: SENDS }), { 'tools/component-contract/cloud-draw.mjs': 1, 'tools/figma-audit/server.mjs': 0, 'tools/figma-audit/services.mjs': 0, [D]: 0 }, 'the bridge refusing closes the scripts that send through it');
 assert.equal(read({ ...shut, [D]: SILENT })[D], 1, 'one that never says whether it reads or writes stays open: the bridge is given nothing to refuse it by');
 assert.equal(read({ ...shut, [D]: `${SENDS}await cloudExec(key);\n` })[D], 1, 'one that also sends through an open way stays open');
+assert.equal(read({ ...shut, [D]: SENDS + REST(", { method: 'POST' }") })[D], 1, 'one that also posts to the REST API stays open: the bridge never sees that');
 assert.equal(read({ ...shut, 'plugins/p/manifest.json': '{"main":"code.js"}', 'plugins/p/code.js': "figma.createPage();\n" })['plugins/p/code.js'], 1, 'a plugin writes by itself: nothing closes it but its own refusal');
 
 // a plugin: a write waits for a press, or its door is open
