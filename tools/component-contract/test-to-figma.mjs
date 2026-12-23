@@ -275,6 +275,33 @@ ok('the plugin code carries each variant\'s cell', /"cell":\[1,2\]/.test(pluginC
     const placed = async (iv) => { const f = fakeFigma({ known }), r = await runOffline(pluginCode(li, { sets: { 'List item': 'k-li' } }, { imageVariant: iv }), f); if (r.error) throw new Error(r.error); return f.nodes.filter((n) => n.type === 'INSTANCE').map((n) => n.mainComponent && n.mainComponent.name).join(); };
     const [named, unsaid] = [await placed({ 'List item': 'Leading=Image' }), await placed(null)];
     ok('…and a placed component showing an image takes the variant its entry names; unsaid, its default', named === 'Leading=Image' && unsaid === 'Leading=None', JSON.stringify([named, unsaid])); }
+  // (2026-12-23, 33c99169: a part whose stated values fit several variants imported the first in the store's order, and a
+  // prop its set lacks was dropped unsaid. Each is placed with the set's order both ways, the set found by its name's key
+  // and by its variants' keys)
+  { const { fakeFigma, runOffline } = await import('./offline-figma.mjs');
+    const of = async (names, dflt, part, sizeAxis = null) => {
+      const out = [];
+      for (const order of [names, [...names].reverse()]) for (const bySet of [true, false]) {
+        const variants = Object.fromEntries(order.map((n) => [n, `k-${n}`])), known = { 'k-av': { name: 'Avatar', variants, ...(dflt && { defaultVariant: dflt }) } };
+        const f = fakeFigma({ known }), keys = bySet ? { sets: { Avatar: 'k-av' } } : { variants: { Avatar: Object.fromEntries(order.map((n) => [n, 'k-av'])) } };
+        const r = await runOffline(pluginCode(bare({ p: { kind: 'instance', parent: 'root', component: 'Avatar', name: 'Face', ...part } }), keys, { sizeAxis }), f);
+        if (r.error) throw new Error(r.error);
+        out.push({ main: f.nodes.filter((n) => n.type === 'INSTANCE' && n.parent && n.parent.type !== 'PAGE').map((n) => n.mainComponent.name).join('|'), said: r.missing.filter((m) => /^Avatar/.test(m)).join('|') });
+      }
+      return out;
+    };
+    const every = (rs, main, said = /^$/) => rs.length === 4 && rs.every((r) => r.main === main && said.test(r.said) && r.said === rs[0].said);
+    const tones = ['Tone=A', 'Tone=B'], two = ['Tone=A, Size=24', 'Tone=A, Size=40', 'Tone=B, Size=24', 'Tone=B, Size=40'];
+    const stated = await of(tones, 'Tone=A', { with: { Tone: 'B' } }), rest = await of(two, 'Tone=A, Size=40', { with: { Tone: 'B' } }), none = await of(two, 'Tone=B, Size=24', {});
+    ok('a placed part takes the variant its own values state, and the set\'s default for what it leaves unstated, whichever order the store holds them in',
+      every(stated, 'Tone=B') && every(rest, 'Tone=B, Size=40') && every(none, 'Tone=B, Size=24'), JSON.stringify([stated, rest, none]));
+    const equal = await of(two, 'Tone=A, Size=40', { with: { Tone: 'B' }, width: 24 }, 'Size'), between = await of(two, 'Tone=A, Size=40', { with: { Tone: 'B' }, width: 32 }, 'Size');
+    ok('…its width chooses a size only where one is that width; between two, the default\'s size, and the width said',
+      equal.length === 4 && equal.every((r) => r.main === 'Tone=B, Size=24') && every(between, 'Tone=B, Size=40', /^Avatar at 32px/), JSON.stringify([equal, between]));
+    const noValue = await of(tones, 'Tone=A', { with: { Tone: 'C' } }), sparse = await of(['Tone=A, Size=24', 'Tone=B, Size=40'], 'Tone=A, Size=24', { with: { Tone: 'B', Size: '24' } }), noDefault = await of(tones, null, {}), lacks = await of(tones, 'Tone=A', { with: { Tone: 'B', Ring: 'on' } });
+    ok('…values no variant holds, and several that fit with no default known, place none and are said by layer and prop; a prop the set lacks is said, its variant placed',
+      every(noValue, '', /^Avatar on Face \(no variant has Tone=C\)$/) && every(sparse, '', /^Avatar on Face \(no variant has Tone=B, Size=24 together\)$/)
+      && every(noDefault, '', /^Avatar on Face \(2 variants fit, Tone not stated and its set's default variant not known\)$/) && every(lacks, 'Tone=B', /^Avatar Ring=on on Face \(it has no property of that name: not set\)$/), JSON.stringify([noValue, sparse, noDefault, lacks])); }
   const node = () => ({ x: 0, y: 0 });
   const set = { layoutMode: 'GRID', width: 0, height: 0, resizeWithoutConstraints(w, h) { this.width = w; this.height = h; } };
   const comps = [{ node: node(), place: { x: 20, y: 20 } }, { node: node(), place: { x: 300, y: 100 } }];

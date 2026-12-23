@@ -397,6 +397,7 @@ export function fakeFigma({ known = {}, names = {}, families = [], types = {}, l
   };
   // (an instance takes its main's size on each axis the drawing never set, nor fills or hugs, as Figma's does when its
   // main is resized or it is swapped; its own flow and its parent's then measured again)
+  const axesOf = (main) => Object.fromEntries(Object.entries(main.variantProperties || {}).map(([k, value]) => [k, { type: 'VARIANT', value }]));
   const follow = (main, which = main.__instances || []) => {
     for (const i of which) {
       if (i.removed || i.mainComponent !== main) continue;
@@ -625,15 +626,24 @@ export function fakeFigma({ known = {}, names = {}, families = [], types = {}, l
       // (the source of a pattern, a reaction's destination: Figma takes the id of a layer it holds alone)
       async setFillsAsync(v) { heldIds(v, 'setFillsAsync'); write('fills', v); }, async setStrokesAsync(v) { heldIds(v, 'setStrokesAsync'); write('strokes', v); },
       async setReactionsAsync(v) { heldIds(v, 'setReactionsAsync'); write('reactions', v); },
-      setProperties(p) { written.add('props'); data.props = { ...(data.props || {}), ...plainProps(p) }; vals.componentProperties = { ...vals.componentProperties, ...Object.fromEntries(Object.entries(p).map(([k, v]) => [k, { type: (vals.componentProperties[k] || {}).type || 'TEXT', value: v }])) }; },
-      swapComponent(c) { written.add('swap'); vals.mainComponent = c; data.swap = c.name; c.__set('__instances', [...(c.__instances || []), proxy]); follow(c, [proxy]); },
+      setProperties(p) {
+        // (its variant's axes among them: the instance becomes its set's variant of those values, each axis not set kept as it is,
+        // the plugin API's InstanceNode.setProperties; none holds them, refused)
+        const was = vals.mainComponent && vals.mainComponent.variantProperties, axes = was ? Object.entries(p).filter(([k]) => k in was) : [];
+        if (axes.length) {
+          const want = { ...was, ...Object.fromEntries(axes) }, to = vals.mainComponent.parent.children.find((c) => Object.entries(want).every(([k, v]) => (c.variantProperties || {})[k] === v));
+          if (!to) throw new Error(`in setProperties: no variant of ${Object.entries(want).map(([k, v]) => `${k}=${v}`).join(', ')}`);
+          if (to !== vals.mainComponent) { vals.mainComponent = to; to.__set('__instances', [...(to.__instances || []), proxy]); follow(to, [proxy]); }
+        }
+        written.add('props'); data.props = { ...(data.props || {}), ...plainProps(p) }; vals.componentProperties = { ...vals.componentProperties, ...Object.fromEntries(Object.entries(p).map(([k, v]) => [k, { type: (vals.componentProperties[k] || {}).type || 'TEXT', value: v }])) }; },
+      swapComponent(c) { written.add('swap'); vals.mainComponent = c; vals.componentProperties = { ...Object.fromEntries(Object.entries(vals.componentProperties).filter(([, x]) => x.type !== 'VARIANT')), ...axesOf(c) }; data.swap = c.name; c.__set('__instances', [...(c.__instances || []), proxy]); follow(c, [proxy]); },
       async getMainComponentAsync() { return vals.mainComponent || null; },
       // (an instance detached: a frame where it stood, holding its layers, on its main's auto layout version)
       detachInstance() { const f = remember(retyped(proxy, 'FRAME')); if (vals.mainComponent && vals.mainComponent.__legacy) f.__set('__legacy', true); const up = vals.parent, at = up ? up.children.indexOf(proxy) : -1; impl.remove(); if (up) up.insertChild(at, f); return f; },
       addComponentProperty(name, t, value) { const k = t === 'VARIANT' ? name : `${name}#${ids}:0`; defs[k] = { type: t, defaultValue: value }; return k; },
       editComponentProperty(k, x) { const d = defs[k]; if (!d) return k; const nk = x.name ? `${x.name}#${k.split('#')[1] || ''}` : k; delete defs[k]; defs[nk] = { ...d, ...x }; delete defs[nk].name; return nk; },
       deleteComponentProperty(k) { delete defs[k]; },
-      createInstance(__id) { const i = parented(mk('INSTANCE', { ...(typeof __id === 'string' && { id: __id }), name: vals.name, mainComponent: proxy, clipsContent: vals.clipsContent, width: vals.width, height: vals.height, strokesIncludedInLayout: vals.strokesIncludedInLayout, ...(vals.__own || {}) })); for (const c of vals.children) i.appendChild(cloneOf(c, i.id)); vals.__instances = [...(vals.__instances || []), i]; i.__set('componentProperties', Object.fromEntries(Object.entries(vals.__defs || {}).map(([k, d]) => [k, { type: d.type, value: d.defaultValue }]))); return i; },
+      createInstance(__id) { const i = parented(mk('INSTANCE', { ...(typeof __id === 'string' && { id: __id }), name: vals.name, mainComponent: proxy, clipsContent: vals.clipsContent, width: vals.width, height: vals.height, strokesIncludedInLayout: vals.strokesIncludedInLayout, ...(vals.__own || {}) })); for (const c of vals.children) i.appendChild(cloneOf(c, i.id)); vals.__instances = [...(vals.__instances || []), i]; i.__set('componentProperties', { ...axesOf(proxy), ...Object.fromEntries(Object.entries(vals.__defs || {}).map(([k, d]) => [k, { type: d.type, value: d.defaultValue }])) }); return i; },
       // (a page's content loaded, as Figma's PageNode.loadAsync resolves: the stand-in holds every page's already)
       async loadAsync() {},
       // (the instances made of it, as Figma lists a component's instances in the file)
@@ -672,7 +682,7 @@ export function fakeFigma({ known = {}, names = {}, families = [], types = {}, l
         if (k === '__slotDefs') return Object.fromEntries(Object.entries(defs).filter(([, d]) => d.type === 'SLOT'));
         if (k.startsWith('__')) return o[k];
         if (k === 'componentPropertyDefinitions' && sets.props.has(k)) return type === 'COMPONENT_SET' ? { ...variantDefs(), ...(o.__defs || {}), ...defs } : { ...(o.__defs || {}), ...defs };
-        if (k === 'defaultVariant' && type === 'COMPONENT_SET') return o.defaultVariant || (o.children || [])[0] || null;
+        if (k === 'defaultVariant' && type === 'COMPONENT_SET') return o.defaultVariant !== undefined ? o.defaultVariant : (o.children || [])[0] || null; // (an imported set's is the one told, null where none is)
         if (Object.hasOwn(impl, k) && sets.methods.has(k)) return impl[k];
         // (a vector's network, unwritten, is Figma's made from its paths: a vertex at each point, a segment between)
         if (k === 'vectorNetwork' && o.vectorNetwork === undefined && Array.isArray(o.vectorPaths) && sets.props.has(k)) return networkOf(o.vectorPaths);
@@ -715,7 +725,7 @@ export function fakeFigma({ known = {}, names = {}, families = [], types = {}, l
       const props = Object.fromEntries(Object.entries(k.props || {}).filter(([, d]) => d.type !== 'VARIANT'));
       const set = remember(mk('COMPONENT_SET', { name: k.name, key, __defs: props }));
       for (const [vn, vk] of Object.entries(k.variants)) { const v = comp(vn, vk, props, k.own, k.clips); v.__set('variantProperties', Object.fromEntries(vn.split(',').map((x) => x.split('=').map((y) => y.trim())).filter((x) => x.length === 2))); set.appendChild(v); imported.set(vk, v); }
-      set.__set('defaultVariant', set.children.find((c) => c.name === k.defaultVariant) || set.children[0] || null);
+      set.__set('defaultVariant', set.children.find((c) => c.name === k.defaultVariant) || (set.children.length === 1 ? set.children[0] : null)); // (a lone variant is the default; of several, only the one told)
       out = set;
     } else out = comp(k ? k.name : `key ${key}`, key, (k && k.props) || {}, k && k.own, k && k.clips);
     if (k && k.layers && out.type === 'COMPONENT') for (const l of k.layers) out.appendChild(made(l));

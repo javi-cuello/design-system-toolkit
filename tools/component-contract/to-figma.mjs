@@ -1673,6 +1673,38 @@ export function propKeyFor(defs, name, v) {
   return fit.length === 1 ? fit[0] : undefined;
 }
 
+/* A value as a variant axis of these options spells it: a boolean word by its letters (a reading says True where the axis
+   says true), any other as it is. Inlined into the plugin. */
+export function axisWord(options, v) {
+  return options.includes(String(v)) ? String(v) : options.find((o) => /^(true|false)$/i.test(o) && o.toLowerCase() === String(v).toLowerCase()) || String(v);
+}
+
+/* The variant (of `names`) a placed component `e` states: the one whose axis values hold every value its props state, the
+   size axis its width where an option is that number, the image axis its image. What it leaves unstated is the set's
+   default variant's (`dflt`, its name), as Figma places a set (ComponentSetNode.defaultVariant: "the variant that would be
+   inserted when dragging in a component set") and keeps a property not set (InstanceNode.setProperties: "Existing
+   properties that are non-specified in the function will maintain their current value"). { name }, else { said }: why
+   none is taken; never the first of several, whose order is the store's (33c99169). Inlined into the plugin. Tested by
+   test-to-figma.mjs. */
+export function variantFor(names, e, { dflt = null, sizeAxis = null, imageOf = () => null } = {}) {
+  const all = names.map((name) => [name, variantValues(name)]), stated = {}, not = {};
+  for (const k of new Set(all.flatMap(([, vv]) => Object.keys(vv)))) {
+    const options = [...new Set(all.map(([, vv]) => vv[k]).filter((x) => x !== undefined))];
+    const image = imageOf(k, options);
+    if (e.with && k in e.with) stated[k] = axisWord(options, e.with[k]);
+    else if (sizeAxis && k.toLowerCase() === sizeAxis.toLowerCase() && options.every((o) => /^\d+$/.test(o)) && options.includes(String(e.width))) stated[k] = String(e.width);
+    else if (image) (e.image ? stated : not)[k] = image;
+    if (k in stated && !options.includes(stated[k])) return { said: `no variant has ${k}=${stated[k]}` };
+  }
+  const words = (o) => Object.entries(o).map(([k, v]) => `${k}=${v}`).join(', ');
+  const fit = all.filter(([, vv]) => Object.entries(stated).every(([k, v]) => vv[k] === v) && Object.entries(not).every(([k, v]) => vv[k] !== v));
+  if (fit.length === 1) return { name: fit[0][0] };
+  if (!fit.length) return { said: `no variant has ${[words(stated), ...Object.entries(not).map(([k, v]) => `${k} other than ${v}`)].filter(Boolean).join(', ')} together` };
+  const open = [...new Set(fit.flatMap(([, vv]) => Object.keys(vv)))].filter((k) => !(k in stated)), d = dflt ? variantValues(dflt) : null;
+  const filled = d ? fit.filter(([, vv]) => open.every((k) => vv[k] === d[k])) : [];
+  return filled.length === 1 ? { name: filled[0][0] } : { said: `${fit.length} variants fit, ${open.join(', ')} not stated and ${d ? `none at the default's ${words(Object.fromEntries(open.map((k) => [k, d[k]])))}` : 'its set\'s default variant not known'}` };
+}
+
 /* A set's text, boolean and swap properties, made in the plan's order and kept by the contract key (`refs`), never by
    name: two props of one name are two properties. Each made with the default the contract states, as Figma requires one
    (addComponentProperty's defaultValue); a prop with none is not made, and said (no-guess audit rows 20 and 91: a text's
@@ -2824,7 +2856,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
     const given = Object.entries(e.with || {}), variantOf = ([k, v]) => { const key = propKeyFor(defs, k, v); return !!key && defs[key].type === 'VARIANT'; };
     for (const [k, v] of [...given.filter(variantOf), ...given.filter((x) => !variantOf(x))]) {
       const key = propKeyFor(defs, k, v);
-      if (!key) { if (Object.keys(defs).filter((x) => bareProp(x) === k).length > 1) missing.add(`${e.component} ${k}=${v} (several properties of that name, not one alone of its value's type)`); continue; }
+      if (!key) { missing.add(Object.keys(defs).some((x) => bareProp(x) === k) ? `${e.component} ${k}=${v} (several properties of that name, not one alone of its value's type)` : `${e.component} ${k}=${v} on ${e.name || n.name} (it has no property of that name: not set)`); continue; }
       // a swap names the component by its last name ("x" for Icon/x), and by the key the library's walk found it by where
       // it found one (e.withKeys): set to the component of that key, else of that name, a set's at the variant now in
       // place (a 16 for a 16), even where the variant drawn hides it
@@ -2868,7 +2900,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
         continue;
       }
       // (a boolean word as the axis spells it: a reading says True where the design's axis says true; the same value)
-      const opts = defs[key].variantOptions || [], word = opts.includes(String(v)) ? String(v) : opts.find((o) => /^(true|false)$/i.test(o) && o.toLowerCase() === String(v).toLowerCase()) || String(v);
+      const word = axisWord(defs[key].variantOptions || [], v);
       props[key] = [k, v, defs[key].type === 'BOOLEAN' ? v === true || v === 'True' || v === 'true' : word];
     }
     flush();
@@ -2938,6 +2970,25 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   };
   // the variants (by name) whose every axis value the part's props state, as its walk recorded them on the instance
   const exactVariants = (names, e) => names.filter((nm) => { const vv = Object.entries(variantValues(nm)); return vv.every(([k, v]) => e.with && k in e.with && String(e.with[k]) === v); });
+  // a part's variant among a set's, by variantFor; the image axis is the settings', one unsaid is said once
+  const imageAxis = (e) => (k, options) => {
+    const img = imageOptionOf(k, options, P.imageVariants && Object.prototype.hasOwnProperty.call(P.imageVariants, e.component) ? P.imageVariants[e.component] : undefined);
+    if (img.said && e.image) missing.add(`${e.component}: ${img.said}`);
+    return img.option;
+  };
+  const chosenOf = (names, e, dflt) => variantFor(names, e, { dflt, sizeAxis: P.sizeAxis, imageOf: imageAxis(e) });
+  const chosenIn = (set, e) => { const c = chosenOf(set.children.map((x) => x.name), e, set.defaultVariant && set.defaultVariant.name); return c.name ? { main: set.children.find((x) => x.name === c.name) } : c; };
+  // (of a component the store knows by its variants' keys: its set, imported by any of them, says every variant and the
+  // default; a variant imported alone says the default by the set it is in. { main }, else { said }, or neither: no import)
+  const chosenMain = async (vs, e) => {
+    const names = Object.keys(vs).sort(), one = chosenOf(names, e, null), at = one.name || names[0];
+    const got = await importMain(`${e.component} ${at}`, vs[at], e.component);
+    if (!got || got.type === 'COMPONENT_SET') return got ? chosenIn(got, e) : {};
+    if (one.name) return { main: got };
+    const c = chosenOf(names, e, got.parent && got.parent.type === 'COMPONENT_SET' && got.parent.defaultVariant ? got.parent.defaultVariant.name : null);
+    return c.name ? { main: await importMain(`${e.component} ${c.name}`, vs[c.name], e.component) } : c;
+  };
+  const unchosen = (e, said) => `${e.component} on ${e.name || 'a part'} (${said})`;
   const swapTo = async (n, e) => {
     const main = await answer(`the main component of ${n.name}`, () => n.getMainComponentAsync(), 'local');
     const owner = main && (main.parent && main.parent.type === 'COMPONENT_SET' ? main.parent : main);
@@ -2945,15 +2996,14 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
     if (owner && (e.key && owner.key ? owner.key === e.key : owner.name === e.component)) return;
     const vs = K.variants && K.variants[e.component] && variantsOf(e);
     if (!vs) { missing.add(`${e.component} (not found in the library)`); return; }
-    const fit = (name) => Object.entries(variantValues(name)).filter(([k, v]) => String((e.with || {})[k]) === v).length;
     // (a walked contract's: the one variant whose every value its props state, never the most matching or the first of a
     // tie, no-guess audit row 57)
     const exact = byIds ? exactVariants(Object.keys(vs), e) : null;
     if (exact && exact.length !== 1) { missing.add(`${e.component} (${exact.length ? `${exact.length} variants` : 'no variant'} of the values its props state: not swapped)`); return; }
-    const name = exact ? exact[0] : Object.keys(vs).reduce((a, b) => (fit(b) > fit(a) ? b : a));
     // the key is the component set's when the main is a variant, the component's when it stands alone
-    const got = await importMain(`${e.component} ${name}`, vs[name], e.component);
-    const comp = got && got.type === 'COMPONENT_SET' ? got.children.find((c) => c.name === name) || got.defaultVariant : got;
+    const got = exact ? await importMain(`${e.component} ${exact[0]}`, vs[exact[0]], e.component) : null, pick = exact ? null : await chosenMain(vs, e);
+    if (pick && pick.said) { missing.add(`${unchosen(e, pick.said)}: not swapped`); return; }
+    const comp = pick ? pick.main : got && got.type === 'COMPONENT_SET' ? got.children.find((c) => c.name === exact[0]) || got.defaultVariant : got, name = comp ? comp.name : '';
     if (comp) { step(`swapComponent on ${n.name}`); try { n.swapComponent(comp); } catch (err) { missing.add(`${e.component} ${name} (the swap was refused: ${String(err && err.message || err).split('\n')[0]})`); } } else missing.add(`${e.component} (its key would not import)`);
   };
   // a value the contract gives a layer inside an instance, set only where the instance draws another: a value it
@@ -3621,28 +3671,16 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
         const set = setOf(e) || (local && local.type === 'COMPONENT_SET' ? local : null);
         if (local && local.type === 'COMPONENT') { n = unplaced(await born(local, e, nodes.root)); await withProps(n, e); }
         else if (set) {
-          const opts = set.componentPropertyDefinitions;
-          const pick = (v) => Object.entries(opts).filter(([, d]) => d.type === 'VARIANT').every(([k, d]) => {
-            const val = v.variantProperties[k];
-            // a value the contract sets for it (the props its markup shows) chooses; else by size, then the default
-            if (e.with && k in e.with) return val === String(e.with[k]);
-            if (P.sizeAxis && k.toLowerCase() === P.sizeAxis.toLowerCase() && d.variantOptions.every((o) => /^\d+$/.test(o)) && typeof e.width === 'number') return val === d.variantOptions.reduce((a, b) => (Math.abs(+b - e.width) < Math.abs(+a - e.width) ? b : a));
-            const img = imageOptionOf(k, d.variantOptions, P.imageVariants && Object.prototype.hasOwnProperty.call(P.imageVariants, e.component) ? P.imageVariants[e.component] : undefined);
-            if (img.said && e.image) missing.add(`${set.name}: ${img.said}`);
-            if (img.option) return (val === img.option) === !!e.image;
-            return val === d.defaultValue || val === set.defaultVariant.variantProperties[k];
-          });
           // (a walked contract's: the one variant its props state every value of, else none, said; never the default)
           const picked = byIds ? exactVariants(set.children.map((c) => c.name), e) : null;
-          const chosen = picked ? (picked.length === 1 ? set.children.find((c) => c.name === picked[0]) : null) : set.children.find(pick) || set.defaultVariant;
+          const pick = picked ? null : chosenIn(set, e);
+          const chosen = picked ? (picked.length === 1 ? set.children.find((c) => c.name === picked[0]) : null) : pick.main;
           if (chosen) { n = unplaced(chosen.createInstance()); await withProps(n, e); }
-          else { n = unplaced(figma.createFrame()); n.fills = []; standIn(n, e); missing.add(`${e.component} (${picked.length ? `${picked.length} variants` : 'no variant'} of the values its props state)`); }
-          if (typeof e.width === 'number' && Math.round(n.width) !== Math.round(e.width)) missing.add(`${e.component} at ${e.width}px (the library's nearest is ${Math.round(n.width)})`);
+          else { n = unplaced(figma.createFrame()); n.fills = []; standIn(n, e); missing.add(pick ? unchosen(e, pick.said) : `${e.component} (${picked.length ? `${picked.length} variants` : 'no variant'} of the values its props state)`); }
+          if (chosen && typeof e.width === 'number' && Math.round(n.width) !== Math.round(e.width)) missing.add(`${e.component} at ${e.width}px (the library's is ${Math.round(n.width)})`);
         } else if (Object.keys(variantsOf(e)).length) {
-          // a variant the snapshot met: the one whose pixel size (on the settings' size axis) is nearest the part's, else the first
+          // a component the snapshot met by its variants: the one its props state (chosenMain)
           const vs = variantsOf(e);
-          const sizeOf = (name) => { const m = P.sizeAxis && new RegExp(`(?:^|, )${P.sizeAxis.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}=(\\d+)(?:,|$)`).exec(name); return m ? +m[1] : null; };
-          const sized = Object.keys(vs).filter((x) => sizeOf(x) !== null);
           // (a walked contract's: the one its props state every value of, never the nearest size or the first, no-guess audit row 57)
           // (its set imported by the key its walk recorded, e.key, the set's where the main is a variant: every variant of it
           // is there to choose from by name, not only those the store's instances met)
@@ -3651,14 +3689,16 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
           const whole = byIds && e.key ? await importMain(`${e.component}`, e.key, e.component) : null;
           const unreached = byIds && !!e.key && !whole;
           const exact = byIds && !unreached ? exactVariants(whole.type === 'COMPONENT_SET' ? whole.children.map((c) => c.name) : [whole.name], e) : null;
-          const name = unreached ? null : exact ? (exact.length === 1 ? exact[0] : null) : px(e.width) && sized.length ? sized.reduce((a, b) => (Math.abs(sizeOf(b) - e.width) < Math.abs(sizeOf(a) - e.width) ? b : a)) : Object.keys(vs)[0];
+          const pick = byIds ? null : await chosenMain(vs, e);
+          const name = exact && exact.length === 1 ? exact[0] : null;
           // the key is the component set's when the main is a variant, the component's when it stands alone
           const got = name === null ? null : whole || await importMain(`${e.component} ${name}`, vs[name], e.component);
-          const main = got && got.type === 'COMPONENT_SET' ? got.children.find((c) => c.name === name) || (byIds ? null : got.defaultVariant) : got;
+          const main = pick ? pick.main || null : got && got.type === 'COMPONENT_SET' ? got.children.find((c) => c.name === name) : got;
           if (main) n = unplaced(await born(main, e, nodes.root));
           // its own props as the contract sets them (a feedback message's Danger, a label's words), by Figma's names
-          if (main) await withProps(n, e);
-          else if (name === null && !unreached) { n = unplaced(figma.createFrame()); n.fills = []; standIn(n, e); missing.add(`${e.component} (${exact.length ? `${exact.length} variants` : 'no variant'} of the values its props state)`); }
+          if (main) { await withProps(n, e); if (pick && typeof e.width === 'number' && Math.round(n.width) !== Math.round(e.width)) missing.add(`${e.component} at ${e.width}px (the library's is ${Math.round(n.width)})`); }
+          else if (pick && pick.said) { n = unplaced(figma.createFrame()); n.fills = []; standIn(n, e); missing.add(unchosen(e, pick.said)); }
+          else if (byIds && name === null && !unreached) { n = unplaced(figma.createFrame()); n.fills = []; standIn(n, e); missing.add(`${e.component} (${exact.length ? `${exact.length} variants` : 'no variant'} of the values its props state)`); }
           // (a walked contract's: the drawing stamped with its key, at the variant its props state every value of; never one
           // of its name, nor that drawing's default)
           else if (byIds && e.key && unreached && await stampedOf(e)) {
@@ -3667,7 +3707,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
             if (m) { for (const x of [...missing]) if (!before.has(x)) missing.delete(x); n = unplaced(await born(m, e, nodes.root)); drawnIds.set(n.id, idsOf(m)); await withProps(n, e); }
             else { n = unplaced(figma.createFrame()); n.fills = []; standIn(n, e); missing.add(`${e.component} (${ex.length ? `${ex.length} variants` : 'no variant'} of the values its props state, in the drawing stamped with its key)`); }
           }
-          else if (!byIds && await localOf(e.component)) { for (const m of [...missing]) if (!before.has(m)) missing.delete(m); const l = await localOf(e.component); n = unplaced(await born(l.type === 'COMPONENT_SET' ? l.defaultVariant : l, e, nodes.root)); await withProps(n, e); }
+          else if (!byIds && await localOf(e.component)) { for (const m of [...missing]) if (!before.has(m)) missing.delete(m); const l = await localOf(e.component), c = l.type === 'COMPONENT_SET' ? chosenIn(l, e) : { main: l }; if (c.main) { n = unplaced(await born(c.main, e, nodes.root)); await withProps(n, e); } else { n = unplaced(figma.createFrame()); n.fills = []; standIn(n, e); missing.add(unchosen(e, c.said)); } }
           else { n = unplaced(figma.createFrame()); n.fills = []; standIn(n, e); missing.add(`${e.component} (its key would not import)`); }
         } else { n = unplaced(figma.createFrame()); n.fills = []; standIn(n, e); missing.add(`${e.component} (not found in the library)`); }
       // a slot: Figma's own, its property made with it and named after it; the variants' slots of one name are one property
@@ -4831,6 +4871,8 @@ const imageOptionOf = ${imageOptionOf.toString()};
 const bareProp = ${bareProp.toString()};
 const dashedFor = ${dashedFor.toString()};
 ${propKeyFor.toString()}
+${axisWord.toString()}
+${variantFor.toString()}
 ${makeProps.toString()}
 ${pairProps.toString()}
 const styleIdsOf = ${styleIdsOf.toString()};
