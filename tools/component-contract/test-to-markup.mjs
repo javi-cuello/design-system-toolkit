@@ -6,6 +6,7 @@
 // and styled as it draws it. The Kirby snippets are linted and rendered by PHP and held to the web components' trees at
 // those combinations, so the sweep's proof is theirs too.
 import assert from 'node:assert/strict';
+import { isDeepStrictEqual } from 'node:util';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -1114,6 +1115,15 @@ for (const c of Object.values(shapes)) PROJECTS.recordSettings(c, { ...HOUSE, el
     files: { 'fonts/old.eot': Buffer.from('not a font file read here'), 'fonts/n.ttf': face('Narrow Line', { ascender: 900 }), 'fonts/w.ttf': face('Narrow Line', { ascender: 1300 }) } };
   ok('…a data: source is served, an .eot beside it passed over, and a face held to the text\'s stretch, normal (a condensed one skipped, a range taking in 100% kept)',
     autoLines(more)(at12) === 16 && autoLines(more)({ ...at12, family: 'Narrow Line' }) === 18, JSON.stringify([autoLines(more)(at12), autoLines(more)({ ...at12, family: 'Narrow Line' })]));
+  // (a text held by its fields, one of them a token: the line its own values give, wherever the contract says one; a size,
+  // weight or family no value is held for gives none)
+  const fields = { fontFamily: 'Synthetic Line', fontSize: 12, fontWeight: 400, fontStyle: { token: 'Type/style' }, lineHeight: 0 };
+  const byField = (typography, more = {}) => autoLined({ component: 'F', props: {}, anatomy: { root: { kind: 'container' }, label: { kind: 'text', parent: 'root', content: 'AI', typography, ...more } }, variants: [{ when: {}, set: { 'label.typography': { ...fields, fontSize: 5 } } }] }, autoLines(faces));
+  const held = byField(fields, { styledTextSegments: [{ start: 0, end: 1, typography: fields }, { start: 1, end: 2, typography: { ...fields, lineHeight: 18 } }] });
+  // covers to-code: line-height-auto
+  ok('…a text held by its fields at Auto is given the same px, in a variant and a part of its words too; one whose size, weight or family is a token or unsaid, an italic no file serves, or a height of its own stays as it is',
+    isDeepStrictEqual(held.anatomy.label.typography, { ...fields, lineHeight: 16 }) && held.variants[0].set['label.typography'].lineHeight === 7 && held.anatomy.label.styledTextSegments.map((r) => r.typography.lineHeight).join() === '16,18'
+    && [{ fontSize: 'Type/size' }, { fontSize: 'clamp(1rem, 2vw, 2rem)' }, { fontWeight: 'Type/weight' }, { fontWeight: undefined }, { fontFamily: { token: 'Type/family' } }, { fontFamily: 'Lost Line' }, { italic: true }, { lineHeight: 'Type/line' }, { lineHeight: '150%' }].every((o) => isDeepStrictEqual(byField({ ...fields, ...o }).anatomy.label.typography, { ...fields, ...o })), JSON.stringify(held));
   ok('…a face whose files disagree on their box is not known', autoLines({ ...faces, files: { ...faces.files, 'fonts/b.woff': wrap(font({ ascender: 900 }), 'woff') } })({ size: 12, cssWeight: 400, italic: false, family: 'Synthetic Line' }) === null); }
 // (2026-12-15: an unread-library gap says the cause Figma's REST API gave for its key, where the store records one:
 // a library file the project does not route, a library this account cannot open (403), or no published component (404);

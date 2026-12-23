@@ -52,7 +52,7 @@ export function autoLines(faces) {
   };
 }
 
-/* A contract with each text at Auto (a literal typography whose line height is 0, wherever the contract says one: a
+/* A contract with each text at Auto (a literal typography, or one held by its fields, whose line height is 0, wherever the contract says one: a
    part's, a variant's set or add) at the px `lineOf` gives (autoLines), the rest as it is; the contract itself where
    none moves. */
 export function autoLined(c, lineOf) {
@@ -66,6 +66,14 @@ export function autoLined(c, lineOf) {
       if (px == null) return x;
       moved = true;
       return typeValue({ ...t, lineHeight: px });
+    }
+    // (held by its fields, where one is a token (derive.cjs textBindings): only where its size, weight and family are values)
+    if (x && typeof x === 'object' && x.lineHeight === 0 && (key === 'typography' || String(key).endsWith('.typography'))) {
+      const { fontSize: size, fontWeight: cssWeight, fontFamily: family } = x;
+      const px = typeof size === 'number' && typeof cssWeight === 'number' && typeof family === 'string' ? lineOf({ size, cssWeight, italic: x.italic === true, family }) : null;
+      if (px == null) return x;
+      moved = true;
+      return { ...x, lineHeight: px };
     }
     if (Array.isArray(x)) return x.map((v) => walk(v, key));
     // (with its symbol keys: a contract's library settings ride on one, projects.cjs recordSettings, and a contract
