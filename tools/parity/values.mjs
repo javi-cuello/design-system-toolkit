@@ -203,6 +203,12 @@ export function parseRadial(value) {
    order: the contract keeps Figma's, and every reader or writer of box-shadow turns it here. */
 // Figma's blur radius as the standard deviation CSS states: half of it (filter-effects-1 §blur, drop-shadow)
 export const blurOf = (radius) => +(radius / 2).toFixed(4);
+/* The style a layer's record names. The snapshot records a style on a layer by its name alone, and Figma lets two styles
+   hold one name: where two do, which is the layer's is not stated, so none is given and `held` says how many. */
+export function styleNamed(list, name) {
+  const held = (list || []).filter((s) => s.name === name);
+  return { style: held.length === 1 ? held[0] : null, held: held.length };
+}
 export const shadowOrder = (layers) => [...(layers || [])].reverse();
 /* Whether a paint hides what is behind it by what it states: a colour of its own with no alpha, no opacity or blend beside
    it. A token's value is not held here, nor an image's alpha, so neither is taken for one. */

@@ -40,7 +40,7 @@ import { fileURLToPath } from 'node:url';
 import { collect, pairElements, selectorFor, rootPattern } from './pair.mjs';
 import { displayName } from '../shared/names.js';
 import { writeReport } from '../shared/output.mjs';
-import { shadowOrder, parseColour, figmaWeight, insetStroke, insetStrokeVars, splitTop, sideWinner, shorthandOf } from './values.mjs';
+import { shadowOrder, styleNamed, parseColour, figmaWeight, insetStroke, insetStrokeVars, splitTop, sideWinner, shorthandOf } from './values.mjs';
 import { probeSource } from './probe.mjs';
 import { cssWide } from '../shared/web-names.mjs';
 import { lockfiles } from './session.mjs';
@@ -149,8 +149,11 @@ const strokeWeight = ({ width, sides }) => {
 export function whyUnread(tokens, mode, field, what, from) {
   if (what == null) return 'the design states none';
   if (field === 'line-height' && what === AUTO_LINE) return 'its line height is Auto, which Figma draws from the font file and states no number for';
-  if (field === 'shadow') return typeof what === 'string' && !(tokens.effects || []).some((e) => e.name === what) ? `the snapshot holds no effect style named ${what}` : 'a shadow layer whose colour is not stated as one';
+  const held = (list) => styleNamed(list, what).held;
+  if (field === 'shadow' && typeof what === 'string' && held(tokens.effects) !== 1) return held(tokens.effects) ? `${held(tokens.effects)} effect styles are named ${what}, and the layer states its name alone` : `the snapshot holds no effect style named ${what}`;
+  if (field === 'shadow') return 'a shadow layer whose colour is not stated as one';
   if (typeof what === 'object' || /^IMAGE:/.test(what)) return 'the design paints a picture, a gradient or several paints, not one colour';
+  if (field === 'typography' && held(tokens.textStyles) > 1) return `${held(tokens.textStyles)} text styles are named ${what}, and the layer states its name alone`;
   if (field === 'typography') return `the snapshot holds no text style it names: ${what}`;
   const { value, unread } = req('../snapshot/tokens.cjs').readToken(tokens, what, mode, from);
   return unread ? `its value is not read: ${unread}` : `${what} holds ${JSON.stringify(value)}, which is no ${/color|background/.test(field) ? 'colour' : 'number'}`;
@@ -1538,8 +1541,8 @@ export async function openLibrary(label, { rebuild = false } = {}) {
   const tokens = project.snapshot;
   // (a token left unread gives its name back, which no reader takes for a value: expected here, isToken and heightRow in from-code)
   const value = (t, from) => (typeof t === 'string' ? valueOf(tokens, t, map.mode, from) ?? t : t);
-  const textStyle = (name) => (tokens.textStyles || []).find((s) => s.name === name);
-  const effectOf = (name) => (tokens.effects || []).find((e) => e.name === name);
+  const textStyle = (name) => styleNamed(tokens.textStyles, name).style;
+  const effectOf = (name) => styleNamed(tokens.effects, name).style;
   const out = project.storybookOut;
   if (rebuild && P.host.dir) console.log(`--rebuild is ignored: ${label} reads a build pinned on disk (host.dir), which the run never builds`);
   if (rebuild && !P.host.dir) fs.rmSync(path.join(out, '.parity-hash'), { force: true });

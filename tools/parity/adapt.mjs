@@ -30,7 +30,7 @@
  */
 import { createRequire } from 'node:module';
 import { layerIndex } from './layers.mjs';
-import { parseColour, figmaWeight, faceWeight, radialOf, shadowOrder, blurOf, opaquePaint } from './values.mjs';
+import { parseColour, styleNamed, figmaWeight, faceWeight, radialOf, shadowOrder, blurOf, opaquePaint } from './values.mjs';
 import { cssName, tokenProperty } from '../tokens/names.mjs';
 import { atOpacity, isComposed, partHome } from '../tokens/from-snapshot.mjs';
 import { propAttr } from '../shared/prop-attr.mjs';
@@ -295,6 +295,9 @@ export function sizeSlack(n, axis, chain) {
   const siblings = along ? inFlow(p).filter((c) => c !== n && sizingOn(c, axis) !== 'FIXED').reduce((t, c) => t + textBoxes(c, axis), 0) : 0;
   return Math.min(SLACK_CAP, sizeSlack(p, axis, chain.slice(0, -1)) + siblings);
 }
+
+/* What is said of a style no one entry answers: the name alone where none holds it, else how many do. */
+const twice = (held, kind) => (held > 1 ? `, a name ${held} ${kind} styles hold` : '');
 
 /* A Figma line height as a multiplier of the size, or `{ px }`. The style
    carries a ratio; a layer states its own as `150%` or `24px`. */
@@ -669,10 +672,10 @@ export function assertionsFor(at, ctx) {
     // an instance that clears its component's fill, or its stroke, draws none
     if (Array.isArray(node.fills) && !node.fills.length && node.type === 'INSTANCE') add('colour', 'background-color', 'rgba(0, 0, 0, 0)', 'the instance clears its component\'s fill');
     if (Array.isArray(node.strokes) && !node.strokes.length && node.type === 'INSTANCE') add('text', '-stroke', 'none', 'the instance clears its component\'s stroke');
-    const style = node.fillStyle && (ctx.snapshot.paintStyles || []).find((p) => p.name === node.fillStyle);
+    const { style, held } = node.fillStyle ? styleNamed(ctx.snapshot.paintStyles, node.fillStyle) : {};
     const pictured = (p) => (typeof p === 'string' ? p.startsWith('IMAGE') : !!p && p.type === 'IMAGE');
     const paints = (node.fills || []).filter((p) => !pictured(p)).map(plain);
-    if (node.fillStyle && !style) out.push({ kind: 'unresolved', prop: paintProp, expected: null, from: `colour style ${node.fillStyle}` });
+    if (node.fillStyle && !style) out.push({ kind: 'unresolved', prop: paintProp, expected: null, from: `colour style ${node.fillStyle}${twice(held, 'colour')}` });
     else if (style && style.paints && style.paints.length === 1 && /^GRADIENT_(LINEAR|RADIAL|ANGULAR)$/.test(style.paints[0].type)) gradient(style.paints[0], node.fillStyle);
     else if (paints.length > 1 || (paints.length === 1 && pictured(node.fills[0]))) {
       out.push({ kind: 'unresolved', prop: paintProp, expected: null, from: `a stack of paints CSS has no one property for: ${JSON.stringify(node.fills)}` });
@@ -830,8 +833,8 @@ export function assertionsFor(at, ctx) {
    */
   const effect = node.effect && !runtime ? node.effect : null;
   if (effect) {
-    const style = effect === 'literal' ? (Array.isArray(node.effectLayers) && node.effectLayers.length ? { layers: node.effectLayers } : null) : (ctx.snapshot.effects || []).find((e) => e.name === effect);
-    if (!style) shadowUnresolved = shadowUnresolved || { unresolved: effect === 'literal' ? 'an unbound effect, whose values this older snapshot does not record' : `effect style ${effect}` };
+    const { style, held } = effect === 'literal' ? { style: Array.isArray(node.effectLayers) && node.effectLayers.length ? { layers: node.effectLayers } : null } : styleNamed(ctx.snapshot.effects, effect);
+    if (!style) shadowUnresolved = shadowUnresolved || { unresolved: effect === 'literal' ? 'an unbound effect, whose values this older snapshot does not record' : `effect style ${effect}${twice(held, 'effect')}` };
     else {
       const said = (prop, from) => out.push({ kind: 'unresolved', prop, expected: null, from: `${from} in effect style ${effect}` });
       // a shadow's number: its variable's where it is bound (`bound`, by the layer's own field names, code.js effectLayer), else its own
@@ -909,8 +912,8 @@ export function assertionsFor(at, ctx) {
   // the snapshot records: said, not skipped.
   if (node.textStyle === 'mixed' || node.textStyle === 'literal') out.push({ kind: 'unresolved', prop: 'font-family', expected: null, from: `a ${node.textStyle} text style, ${Array.isArray(node.styledTextSegments) ? `of ${node.styledTextSegments.length} runs, each drawn by an element of its own that no mapping names` : 'which the snapshot records no values for'}` });
   else if (node.textStyle) {
-    const style = (ctx.snapshot.textStyles || []).find((s) => s.name === node.textStyle);
-    if (!style) out.push({ kind: 'unresolved', prop: 'font-family', expected: null, from: `text style ${node.textStyle}` });
+    const { style, held } = styleNamed(ctx.snapshot.textStyles, node.textStyle);
+    if (!style) out.push({ kind: 'unresolved', prop: 'font-family', expected: null, from: `text style ${node.textStyle}${twice(held, 'text')}` });
     else {
       const via = (key, fallback) => {
         const b = style.bound && style.bound[key];
@@ -990,7 +993,7 @@ export function assertionsFor(at, ctx) {
     put('length', 'text-indent', name ? V.length(name) : { value: `${node.paragraphIndent}px` }, name || node.paragraphIndent);
   }
   // the space between paragraphs, where the words are more than one and no list (Figma spaces a list's items by listSpacing)
-  const spaced = (key) => { const st = (ctx.snapshot.textStyles || []).find((s) => s.name === node.textStyle) || {}, b = bound(node, key) || (node[key] === undefined && st.bound && st.bound[key]), v = node[key] === undefined ? st[key] : node[key]; return b ? (typeof b === 'string' ? V.length(b) : V.bound(b, V.length)) : v > 0 ? { value: `${v}px` } : null; };
+  const spaced = (key) => { const st = styleNamed(ctx.snapshot.textStyles, node.textStyle).style || {}, b = bound(node, key) || (node[key] === undefined && st.bound && st.bound[key]), v = node[key] === undefined ? st[key] : node[key]; return b ? (typeof b === 'string' ? V.length(b) : V.bound(b, V.length)) : v > 0 ? { value: `${v}px` } : null; };
   const listed = node.listType && node.listType !== 'NONE';
   if (node.type === 'TEXT' && !listed && /\n/.test(String(node.text || ''))) { const r = spaced('paragraphSpacing'); if (r) put('parts', '-paragraph-gap', r, 'the space between paragraphs'); }
   if (listed) { const r = spaced('listSpacing'); if (r) put('parts', '-item-gap', r, 'the space between list items'); }

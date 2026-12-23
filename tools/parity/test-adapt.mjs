@@ -24,6 +24,16 @@ ok('a text style becomes family, size, weight and line height; 0 letter spacing 
   const g = of({ name: 'L', type: 'TEXT', w: 42, h: 16, sizing: 'HUG/HUG', textStyle: 'Label/md-medium' });
   return g['font-family'] === 'Inter' && g['font-size'] === '16px' && g['font-weight'] === '500' && g['line-height'] === '16px' && g['letter-spacing'] === undefined;
 })());
+// a layer records its style's name alone, and Figma lets two styles hold one: neither is the layer's
+ok('a style name two styles hold is said and asserts nothing, in either order', [false, true].every((turned) => {
+  const list = (xs) => (turned ? [...xs].reverse() : xs), shadow = (y) => ({ name: 'Raise', key: `e${y}`, layers: [{ type: 'DROP_SHADOW', x: 0, y, blur: 0, spread: 0, color: 'rgb(0 0 0)' }] });
+  const text = (size) => ({ name: 'Body', key: `t${size}`, family: 'Inter', weight: 'Regular', size, lineHeight: 1, letterSpacing: 0, paragraphSpacing: size });
+  const paint = (angle) => ({ name: 'Wash', paints: [{ type: 'GRADIENT_LINEAR', angle, stops: [{ position: 0, color: '#000000' }, { position: 1, color: '#ffffff' }] }] });
+  const ctx = { snapshot: { ...SNAPSHOT, textStyles: list([text(16), text(20)]), effects: list([shadow(2), shadow(8)]), paintStyles: list([paint(0), paint(90)]) } };
+  const l = of({ name: 'L', type: 'TEXT', w: 1, h: 1, sizing: 'HUG/HUG', text: 'a\nb', textStyle: 'Body' }, ctx), f = of(F({ effect: 'Raise', effects: ['DROP_SHADOW'], fillStyle: 'Wash' }), ctx);
+  return l['font-family'] === 'unresolved: text style Body, a name 2 text styles hold' && l['font-size'] === undefined && l['-paragraph-gap'] === undefined
+    && f['box-shadow'] === 'unresolved: effect style Raise, a name 2 effect styles hold' && f['background-color'] === 'unresolved: colour style Wash, a name 2 colour styles hold' && f['background-image'] === undefined;
+}));
 // Review 2026-10-02 item 9: the plugin stores a style's letter spacing in em
 // (a ratio of its size), and the adapter emitted it as px: -2% on a 48px
 // heading expected -0.02px where Chrome computes -0.96px.
