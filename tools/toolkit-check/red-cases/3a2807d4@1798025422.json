@@ -1,0 +1,7 @@
+{
+ "report": "3a2807d4",
+ "at": 1798025422,
+ "test": "tools/component-contract/test-from-code-props.mjs",
+ "case": "a swap no drawing was read for is a gap: no default and no variant by the name of its value, one read is written whole",
+ "red": "2026-12-23"
+}
