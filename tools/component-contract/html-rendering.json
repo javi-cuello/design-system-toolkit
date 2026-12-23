@@ -1,5 +1,6 @@
 {
   "source": "HTML Standard, Rendering, https://html.spec.whatwg.org/multipage/rendering.html, last updated 21 December 2026; the properties its sheet gives each element by its name alone",
+  "heldBy": "tools/component-contract/test-to-code.mjs \"the rendering list reads what a rule gives an element by its name alone\"",
   "licence": "Copyright WHATWG (Apple, Google, Mozilla, Microsoft), Creative Commons Attribution 4.0 International",
   "elements": {
     "a": ["color","text-decoration","cursor"],

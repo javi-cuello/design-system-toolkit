@@ -88,7 +88,7 @@ export function closuresOf(library) {
    that closure alone writes the same as from the whole library). Every self reading drew the whole library, about three
    quarters of each (150 of 206 s, a library's reading, 2026-11-21). `dir` null, or TOOLKIT_SELF_DRAWN_CACHE=0, draws
    every one; a file that cannot be read or written is drawn. */
-export const DRAWN_CACHE = path.join(os.tmpdir(), 'toolkit-self-drawn');
+const DRAWN_CACHE = path.join(os.tmpdir(), 'toolkit-self-drawn');
 // (taken as the module loads, beside the code it hashes: taken later, a run waiting on the measuring lock while the files
 // were edited kept its old drawings under the new code's hash, and every later run drew them from the cache)
 // (null where a file of it cannot be read: then nothing is kept or taken from the cache, every component drawn)

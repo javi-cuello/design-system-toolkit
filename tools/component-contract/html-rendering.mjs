@@ -39,6 +39,7 @@ export function renderingFrom(page, known = Object.keys(htmlContent().elements))
   }
   if (!updated || !elements.a || !elements.h1 || !elements.fieldset) throw new Error('html-rendering: the page is not the section this reads');
   return { source: `HTML Standard, Rendering, https://html.spec.whatwg.org/multipage/rendering.html, last updated ${updated}; the properties its sheet gives each element by its name alone`,
+    heldBy: 'tools/component-contract/test-to-code.mjs "the rendering list reads what a rule gives an element by its name alone"',
     licence: 'Copyright WHATWG (Apple, Google, Mozilla, Microsoft), Creative Commons Attribution 4.0 International',
     elements: Object.fromEntries(Object.entries(elements).sort(([a], [b]) => (a < b ? -1 : 1))) };
 }

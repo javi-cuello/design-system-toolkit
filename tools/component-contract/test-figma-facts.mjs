@@ -47,6 +47,8 @@ for (const d of ['tools', 'skills', 'standards', 'plugins', 'knowledge', 'bin'])
 // (`<id>`: the form, as a README writes it)
 assert.deepEqual(cited.figma.filter(([, id]) => id !== '<id>' && !ids.has(id)), [], 'every figma-fact:<id> cited is an entry in figma-facts.json');
 assert.deepEqual(cited.browser.filter(([, id]) => id !== '<id>' && !browser.ids.has(id)), [], 'every browser-fact:<id> cited is an entry in browser-facts.json');
+// (what the gate on a published set rests on is cited where it refuses, so a fact read otherwise leads back to it)
+for (const id of ['publish-keeps-keys', 'edit-in-place-keeps-keys', 'same-name-redraw-is-a-new-component', 'instance-stays-on-deleted-main']) assert.ok(cited.figma.some(([f, x]) => f === path.join('tools', 'component-contract', 'draw-target.mjs') && x === id), `${id}: cited in draw-target.mjs`);
 assert.ok(cited.figma.length > 0 && cited.browser.length > 0, 'each store is cited: a store nothing cites is a list, not a check');
 
 // The set-asides' facts: each with its kept probe and that probe's last run, holding, under a named Figma

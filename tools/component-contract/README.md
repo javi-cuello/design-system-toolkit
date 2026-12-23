@@ -113,7 +113,7 @@ It reads a project's stored specs and, for the code commands, its rendered code,
 | `layers.mjs` | draws one combination from the contract's layers |
 | `write.cjs` | writes every contract in a folder |
 | `rules.mjs` | the translation table between Figma, the contract and CSS |
-| `rules-paint.mjs` | its paints: fills, gradients and an angular stroke's ring, both ways |
+| `rules-paint.mjs` | its paints, both ways |
 | `css.mjs` | turns a contract part into CSS declarations |
 | `to-code.mjs` | writes each component's stylesheet |
 | `to-markup.mjs` | writes each component's markup, mapping and stories |
@@ -122,9 +122,9 @@ It reads a project's stored specs and, for the code commands, its rendered code,
 | `static-gates.mjs` | judges a generated component with no browser: CSS rules, icon files, motion, bytes |
 | `served.mjs`, `faces.mjs` | serve that page, checking its text draws in the faces its stylesheets name |
 | `from-code.mjs` | reads a contract back from code |
-| `read-cache.mjs` | keeps the self reading's page answers (`TOOLKIT_READ_CACHE=off` bypasses it) |
+| `read-cache.mjs` | keeps the self reading's page answers (`TOOLKIT_READ_CACHE=off`: none) |
 | `to-figma.mjs` | draws a contract in Figma as a component set |
-| `to-figma-tokens.mjs` | draws a token file in Figma as variables, in the scratch file alone |
+| `to-figma-tokens.mjs` | draws a token file as variables, in the scratch file alone |
 | `cloud-draw.mjs`, `lend.mjs` | the cloud route, its `--broker`, and the bridge's imports |
 | `looks.mjs` | compares the drawn set with the library by pixels |
 | `geometry.mjs` | holds the drawn set's reading to the library's, layer by layer |
@@ -137,7 +137,7 @@ It reads a project's stored specs and, for the code commands, its rendered code,
 | `integrate-read.mjs` | refuses a branch that raises a component's count |
 | `oracle-figma.mjs` | holds the stored spec and the contract to Figma's REST API, field by field |
 | `oracle-figma-fixtures.mjs` | its suites' shared layers |
-| `part-chains.mjs` | where each part of a contract sits in the toolkit's own markup, for the DOM oracle and the parity pairing |
+| `part-chains.mjs` | where each contract part sits in the toolkit's markup |
 | `oracle-dom.mjs` | holds the rendered code to the contract with a reader of its own |
 | `official.mjs` | decides which contract is the official one |
 | `contract-rows.mjs` | a component's properties table, from its contract |
@@ -174,6 +174,7 @@ from-code.mjs   from-code-boxes.mjs    words, glyphs, boxes, layers
                 from-code-run.mjs      the run
                 from-code-page.mjs     a page walked and sized
                 from-code-paint.mjs    paint as tokens, the design's names
+                from-code-marks.mjs    a mark's graphic, lengths, colour
 source-of.mjs   a split file's whole text, for cases that read it
 
 the principles' counters, on the sample (--count, --items)

@@ -1875,7 +1875,7 @@ function screenChanges(oldTree, newTree) {
     for (const k of new Set([...Object.keys(was), ...Object.keys(node)])) {
       // (nor a layer's place among all its parent's children, `index`: every layer added before it moves it, a hidden one
       // too; nor how many variants another library's set has)
-      if (k === 'children' || k === 'id' || k === 'index' || k === 'instanceOfVariants' || arrived(k, was) || same(k, was, node)) continue;
+      if (k === 'children' || k === 'id' || k === 'instanceOfVariants' || k === 'index' || arrived(k, was) || same(k, was, node)) continue;
       if (content.has(k)) { moved++; continue; }
       lines.push(`~ ${p} ${k}: ${short(was[k])} → ${short(node[k])}`);
     }

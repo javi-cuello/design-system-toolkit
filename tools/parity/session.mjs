@@ -210,7 +210,7 @@ export function holdBuild(lock, say = () => {}, { wait = BUILD_MS + 5 * 60000, s
    page state names or the frame's own (a full-page comp is the page at its
    end), at most 16000. A mapping that needs the window (`viewport`) for a
    component takes the variant's box the same way. */
-export function screenWindow(t, tree) {
+function screenWindow(t, tree) {
   const box = t.kind === 'screen' ? t.frame.tree : tree;
   return [Math.round(box.w), Math.min(Math.round((t.mapping.page && t.mapping.page.height) || box.h), 16000)];
 }

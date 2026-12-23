@@ -5,11 +5,11 @@ script can read in the source, without rendering a page. Each gate below finds
 the violations of one rule.
 
 `lint.mjs` holds the gates, as functions of what they read. `media.mjs` reads
-whether a media query holds for whoever asks for less motion; the static gates of
-[component-contract](../component-contract/README.md) ask it too. `check.mjs` runs
-the gates over a project. The project states only facts, in `styles` in its
-`snapshot.config.json`.
-The header of `check.mjs` lists the keys.
+whether a media query holds under reduced motion. The static gates of
+[component-contract](../component-contract/README.md) ask it too.
+
+`check.mjs` runs the gates over a project. The project states only facts, in
+`styles` in its `snapshot.config.json`. The header of `check.mjs` lists the keys.
 
 Each
 project's check calls it through the `styles` gate of [tools/project-check](../project-check/README.md):

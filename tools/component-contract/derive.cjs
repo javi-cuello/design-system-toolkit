@@ -950,6 +950,7 @@ function flatten(list, characters = new Map(), known = [], axes = [], turned = n
     if (e.paths && e.kind === 'graphic' && !e.asset && boxOnly(node.paths, node.w, node.h) && (Math.abs(node.h) <= 0.01 ? e.height === 0 : e.width === 0)) delete e.paths;
     if (parent != null) e.order = order;
     const prop = characters.get(keyOf(segs)) || characters.get(plain(segs));
+    // (what each type of layer says besides its look: https://developers.figma.com/docs/plugins/api/nodes/)
     if (prop && node.type === 'TEXT') e.content = `{${prop}}`;
     // a slot is its prop's: Figma names the property after the slot layer (one inside a placed instance is that
     // instance's component's property, never this one's: what fills it is the instance's, as REST says it)
