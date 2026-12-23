@@ -52,6 +52,21 @@
       "turns": "contract → Figma"
     },
     {
+      "path": "tools/component-contract/to-figma-tokens.mjs",
+      "sources": [
+        "library"
+      ],
+      "count": "the run's `unstated`: { gaps }",
+      "gapTests": {
+        "library": "tools/component-contract/test-to-figma.mjs#what is not stated or refused is said: a mode over the plan's limit, an alias not found, a type not stated, a colour that reads as none, an extended collection; a second run changes nothing"
+      },
+      "sameOutput": "tools/component-contract/test-same-output.mjs#to-figma-tokens.mjs: the same token file gives the same plugin code",
+      "paid": {
+        "shape": "tools/component-contract/test-to-figma.mjs#what is not stated or refused is said: a mode over the plan's limit, an alias not found, a type not stated, a colour that reads as none, an extended collection; a second run changes nothing"
+      },
+      "turns": "tokens → Figma"
+    },
+    {
       "path": "tools/component-contract/to-markup.mjs",
       "sources": [
         "contract",

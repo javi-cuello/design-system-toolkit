@@ -153,6 +153,8 @@ export function walkKeys(src = readFileSync(fileURLToPath(new URL('../../plugins
       seen.add(tag);
       valueKeys(v, body, into, depthLeft - 1);
       for (const p of body.matchAll(new RegExp(`(?<![\\w.$])${m[1]}\\.push\\(`, 'g'))) valueKeys(body.slice(p.index + p[0].length, closeIn(body, p.index + p[0].length - 1)), body, into, depthLeft - 1);
+      // (and a key set on it by name after it is made)
+      for (const p of body.matchAll(new RegExp(`(?<![\\w.$])${m[1]}\\.(\\w+)\\s*=(?!=)`, 'g'))) { into.add(p[1]); if (!OPAQUE.has(p[1])) valueKeys(statementAfter(body, p.index + p[0].length), body, nested, depthLeft - 1); }
     }
     for (let i = 0; i < expr.length; i++) {
       if (expr[i] !== '{') continue;

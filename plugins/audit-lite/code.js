@@ -1725,7 +1725,7 @@ const isIconPage = (page) => ICON_PAGE_NAME.test(page.name);
 function snapshotFacts() {
 const __html__ = undefined;
 const FACTS = true;
-// Design system snapshot — v0.146.0 · plugin-standard v1.1.0
+// Design system snapshot — v0.147.0 · plugin-standard v1.1.0
 // @ts-check
 // Reads everything a codebase takes from a design file and posts it to a
 // local server (the toolkit's snapshot ROUTER, which hands it to whichever
@@ -2454,7 +2454,7 @@ const rootOf = (n) => {
    nothing, and tests/test-walk.mjs fails on a letter that differs. */
 function layerPaths(tree, visit) {
   const seen = new Set();
-  const walk = (node, prefix, ancestors) => {
+  const down = (node, prefix, ancestors) => {
     let path = prefix ? `${prefix} > ${node.name}` : node.name;
     if (seen.has(path)) {
       let i = 2;
@@ -2463,9 +2463,9 @@ function layerPaths(tree, visit) {
     }
     seen.add(path);
     if (visit(node, path, ancestors) === false) return;
-    for (const child of node.children || []) walk(child, path, [...ancestors, node]);
+    for (const child of node.children || []) down(child, path, [...ancestors, node]);
   };
-  for (const child of tree.children || []) walk(child, '', [tree]);
+  for (const child of tree.children || []) down(child, '', [tree]);
 }
 /* A layer's path from its component, by `layerPaths` over what a walk records: its shown layers. null inside a nested
    instance, whose layers are its own component's, and for one not shown.
@@ -2834,7 +2834,7 @@ async function collectTokens() {
     /** @type {Record<string, string[]>} */ const scopes = {};
     // the string Dev Mode prints for the variable, per platform (WEB, ANDROID, iOS); hand-typed, so it can drift from the exported name
     /** @type {Record<string, Record<string, string>>} */ const codeSyntax = {};
-    // the type of a variable whose value does not say it: a time is a number, an easing an object (0.146.0)
+    // each variable's type, as Figma names it: a value does not say it (a time is a number, and words may read as a colour)
     /** @type {Record<string, string>} */ const types = {};
     /** @type {Record<string, string>} */ const described = {};
     /** @type {string[]} */ const hidden = [];
@@ -2894,7 +2894,7 @@ async function collectTokens() {
         raw = tm ? target.valuesByMode[tm.modeId] : undefined;
       }
       const motion = v.resolvedType === 'EASING' || v.resolvedType === 'TIMING';
-      if (motion) types[v.name] = v.resolvedType;
+      types[v.name] = v.resolvedType;
       out[v.name] = raw && typeof raw === 'object' && 'r' in raw ? colour(raw) : motion ? exactly(raw) : raw;
       if (ref) alias[v.name] = ref;
     }
@@ -3208,7 +3208,7 @@ let treeName = '';
    as nothing, because the field was recorded nowhere in the older snapshot
    (review of 2 October 2026, round 4). Kept equal to package.json by
    tests/test-walk.mjs. */
-const VERSION = '0.146.0';
+const VERSION = '0.147.0';
 
 /**
  * An instance sized as its component `v` is drawn: resized only where it is

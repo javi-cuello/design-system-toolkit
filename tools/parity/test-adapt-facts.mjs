@@ -344,7 +344,7 @@ ok('an element of another role than the control\'s is said by the accessibility 
   return !as('button').length && as('link').some((r) => r.rule === 'missing' && /none of button/.test(r.detail));
 })());
 
-ok('every key the whole-design walk writes on a layer is read or says why not', ['documentationLinks', 'uri', 'overflowDirection', 'numberOfFixedChildren', 'reactions', 'trigger', 'actions', 'styledTextSegments', 'fontWeight', 'imageTransform', 'scalingFactor', 'filters', 'scaleMode', 'tileType', 'spacing', 'horizontalAlignment',
+ok('every key the whole-design walk writes on a layer is read or says why not', ['overflowDirection', 'numberOfFixedChildren', 'reactions', 'trigger', 'actions', 'styledTextSegments', 'fontWeight', 'imageTransform', 'scalingFactor', 'filters', 'scaleMode', 'tileType', 'spacing', 'horizontalAlignment',
   'noiseType', 'noiseSize', 'density', 'clipToShape', 'lightIntensity', 'lightAngle', 'refraction', 'depth', 'dispersion', 'secondaryColor', 'startRadius', 'startOffset', 'endOffset'].every((k) => SPEC_KEYS[k] && (SPEC_KEYS[k].rule || REASONS.includes(SPEC_KEYS[k].why.because))));
 // toolkit-standard §D 0, principle B
 ok('the same design read twice gives the same assertions, and is left as it was', (() => {

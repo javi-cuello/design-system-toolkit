@@ -1159,8 +1159,7 @@ function tokensOf(ctx) {
     for (const name of [...new Set([...Object.keys(types), ...Object.keys(syntax)])].sort()) {
       const WEB = (syntax[name] || {}).WEB, type = /^(TIMING|EASING)$/.test(types[name]) ? types[name] : null;
       if (!WEB && !type) continue;
-      const at = all.map(([k, e]) => valueOf({ collections: { [k]: e } }, name, ctx.tier)).filter((v) => v !== undefined).map((v) => JSON.stringify(v));
-      const value = ctx.prefixed || new Set(at).size === 1 ? valueOf({ collections: { [c]: entry } }, name, ctx.tier) : undefined;
+      const { value } = readToken(ctx.snapshot, name, ctx.tier, ctx.prefixed ? c : undefined);
       const web = /^(?:var\(\s*(--[^\s,()]+)\s*\)|(--[^\s,()]+))$/.exec(String(WEB || '').trim());
       out.push({ name, type, value, syntax: !!WEB, web: web ? web[1] || web[2] : null, exported: tokenProperty(name, c, ctx.prefixed || null, ctx.slugs || null).css || null });
     }
@@ -1202,7 +1201,7 @@ export function adapt(tree, mapping, ctx) {
     const line = [...found.ancestors, found.node];
     if (line.some((n, i) => {
       const b = n.bindings && n.bindings.visible;
-      return b && (full.values.at(Object.assign({}, ...line.slice(0, i + 1).map((x) => x.modes || {}))) || full.values).raw(b.name || b) === false;
+      return b && (full.values.at(Object.assign({}, ...line.slice(0, i + 1).map((x) => x.modes || {}))) || full.values).token(b.name || b, undefined, b.collection).value === false;
     })) { docs.push({ layer, selector: selector || null, status: 'absent', assertions: [] }); continue; }
     // Mapped to null on purpose: it exists, and no element answers for it.
     if (selector === null) { docs.push({ layer, selector: null, status: 'structural', assertions: [] }); continue; }

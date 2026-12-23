@@ -37,6 +37,7 @@ for (const [converter, name] of [
   ['css.mjs', 'css.mjs: the same part gives the same declarations'],
   ['to-markup.mjs', 'to-markup.mjs: the same contracts give the same React and Kirby markup'],
   ['to-figma.mjs', 'to-figma.mjs: the same contract gives the same plugin code'],
+  ['to-figma-tokens.mjs', 'to-figma-tokens.mjs: the same token file gives the same plugin code'],
   ['from-code.mjs', 'from-code.mjs: the same reading gives the same contract for Figma'],
   ['contract-rows.mjs', 'contract-rows.mjs: the same walk gives the same rows'],
   ['rest-walk.mjs', 'rest-walk.mjs: the same REST answer gives the same walk'],

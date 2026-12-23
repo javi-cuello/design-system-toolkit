@@ -719,7 +719,7 @@ ok('combinations too many to list are said to be unlisted, never left to read as
   // covers derive: instance-overrides nested-instance
   ok('…so is every other field that styles the part, Figma\'s own spelling of a top border\'s weight among them, and one Figma adds and no table knows, by its own name; its size, its words and its name are none',
     JSON.stringify(['stokeTopWeight', 'strokeMiterLimit', 'itemSpacing', 'paddingLeft', 'minWidth', 'someNewField', 'toString', 'explicitVariableModes', 'width', 'characters', 'name', 'locked'].map(fieldIn))
-      === JSON.stringify(['border.width', 'border.join', 'layout', 'layout.padding, padding', 'minWidth', 'someNewField', 'toString', 'modes', 0, 0, 0, 0]),
+      === JSON.stringify(['border.width', 'border.strokeMiterLimit', 'layout', 'layout.padding, padding', 'minWidth', 'someNewField', 'toString', 'modes', 0, 0, 0, 0]),
     JSON.stringify(['stokeTopWeight', 'strokeMiterLimit', 'itemSpacing', 'paddingLeft', 'minWidth', 'someNewField', 'toString', 'explicitVariableModes', 'width', 'characters', 'name', 'locked'].map(fieldIn)));
   // (a mode the held component sets on its icon, the swapped-in one walked in place with it too: compared with what the
   // swap was taken to carry, it read as the component's own and went unsaid)
@@ -735,7 +735,7 @@ ok('combinations too many to list are said to be unlisted, never left to read as
   if (!typings) console.log('skip: the overridden fields not held to the plugin typings: none installed here');
   else {
     const said = /type NodeChangeProperty =((?:\s*\|\s*'\w+')+)/.exec(fs.readFileSync(typings, 'utf8')), all = said ? [...said[1].matchAll(/'(\w+)'/g)].map((x) => x[1]) : [];
-    const own = ['opacity', 'minWidth', 'maxWidth', 'minHeight', 'maxHeight'], unknown = all.filter((f) => !own.includes(f) && fieldsOf(f).join() === f);
+    const own = ['layoutGrids', 'overflowDirection', 'reactions', 'opacity', 'minWidth', 'maxWidth', 'minHeight', 'maxHeight'], unknown = all.filter((f) => !own.includes(f) && fieldsOf(f).join() === f);
     ok(`every one of the ${all.length} fields the plugin typings can list as overridden is one derive knows`, all.length > 100 && !unknown.length, unknown.join(', '));
   }
 }

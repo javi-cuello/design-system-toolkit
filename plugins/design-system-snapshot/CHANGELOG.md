@@ -1,6 +1,12 @@
 # Changelog — Design system snapshot
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.147.0] - 2026-12-23
+### Changed
+- A collection's `types` names every variable's type, not a time's or an easing's alone: words that read as a colour are no colour, and a reader no longer has to judge by the value. Retake needed for it to show.
+### Fixed
+- The tokens read no longer carries the whole layer walk with it, which put it over the size the cloud takes.
+
 ## [0.146.0] - 2026-12-23
 ### Added
 - A variable of type EASING or TIMING says so in its collection's `types`, and its value is Figma's own with float noise rounded to six decimals.

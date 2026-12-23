@@ -80,6 +80,10 @@ export const RUNS = {
       fs.writeFileSync(path.join(dir, `${f}.run.js`), runCode(read(contract), {}, { token: 1 }));
     }
   },
+  'to-figma-tokens.mjs': async (dir) => {
+    const { tokensCode } = await import('../to-figma-tokens.mjs');
+    fs.writeFileSync(path.join(dir, 'tokens.run.js'), tokensCode(read(path.join(SAMPLE, 'tokens.json'))));
+  },
   'from-code.mjs': async (dir) => {
     const { asFigma, delta } = await import('../from-code-figma.mjs'), { readerCode } = await import('../from-code-boxes.mjs');
     const contracts = folders.map((f) => read(path.join(SAMPLE, 'components', f, 'contract.json')));

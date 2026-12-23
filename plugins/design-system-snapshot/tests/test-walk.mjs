@@ -996,10 +996,11 @@ ok("a mirror and a turn are carried apart", both.flip === "x" && both.rotation =
 {
   const coll = (id, modes, defaultModeId, variableIds) => ({ id, name: id, modes, defaultModeId, variableIds, isExtension: false });
   const theme = coll("Theme", [{ name: "Alt", modeId: "t-a" }, { name: "Base", modeId: "t-b" }], "t-b", ["v1"]);
-  const prim = coll("Primitives", [{ name: "One", modeId: "p-1" }, { name: "Two", modeId: "p-2" }], "p-2", ["v2"]);
+  const prim = coll("Primitives", [{ name: "One", modeId: "p-1" }, { name: "Two", modeId: "p-2" }], "p-2", ["v2", "v3"]);
   const vars = {
-    v1: { id: "v1", name: "Fg", key: "k1", scopes: [], variableCollectionId: "Theme", valuesByMode: { "t-a": { type: "VARIABLE_ALIAS", id: "v2" }, "t-b": { type: "VARIABLE_ALIAS", id: "v2" } } },
-    v2: { id: "v2", name: "Grey", key: "k2", scopes: [], variableCollectionId: "Primitives", valuesByMode: { "p-1": 1, "p-2": 2 } },
+    v1: { id: "v1", name: "Fg", key: "k1", scopes: [], resolvedType: "FLOAT", variableCollectionId: "Theme", valuesByMode: { "t-a": { type: "VARIABLE_ALIAS", id: "v2" }, "t-b": { type: "VARIABLE_ALIAS", id: "v2" } } },
+    v2: { id: "v2", name: "Grey", key: "k2", scopes: [], resolvedType: "FLOAT", variableCollectionId: "Primitives", valuesByMode: { "p-1": 1, "p-2": 2 } },
+    v3: { id: "v3", name: "Hex", key: "k3", scopes: [], resolvedType: "STRING", variableCollectionId: "Primitives", valuesByMode: { "p-1": "#ffffff", "p-2": "#ffffff" } },
   };
   const page = { type: "PAGE", name: "Page", children: [], findAll: () => [], findAllWithCriteria: () => [] };
   const ff = { root: { name: "Lib", children: [page], getPluginData: () => "", findAllWithCriteria: () => [] }, fileKey: "K",
@@ -1011,12 +1012,12 @@ ok("a mirror and a turn are carried apart", both.flip === "x" && both.rotation =
   ok("a collection records its default mode by name, not its first", t.collections.Theme.defaultMode === "Base" && t.collections.Primitives.defaultMode === "Two");
   // covers walk: var-alias
   ok("…and an alias into a collection without the mode reads its default mode", t.collections.Theme.values.Alt.Fg === 2 && t.collections.Theme.values.Base.Fg === 2);
-  ok("a collection of no time and no easing says no types", !("types" in t.collections.Theme) && !("types" in t.collections.Primitives));
+  ok("each variable's type is recorded, words that read as a colour told from one", JSON.stringify([t.collections.Theme.types, t.collections.Primitives.types]) === JSON.stringify([{ Fg: "FLOAT" }, { Grey: "FLOAT", Hex: "STRING" }]));
   const curve = { type: "EASE_OUT", easingFunctionCubicBezier: { x1: 0, y1: 0, x2: Math.fround(0.58), y2: 1 } }, motion = { Fast: ["TIMING", Math.fround(0.1)], Out: ["EASING", curve], Spring: ["EASING", { type: "CUSTOM_SPRING", easingFunctionSpring: { bounce: Math.fround(0.3) } }], Hold: ["EASING", { type: "HOLD" }] };
   Object.entries(motion).forEach(([name, [resolvedType, value]], i) => { vars["m" + i] = { id: "m" + i, name, key: "mk" + i, scopes: [], resolvedType, variableCollectionId: "Primitives", valuesByMode: { "p-1": value, "p-2": value } }; prim.variableIds.push("m" + i); });
   const m = (await vm.runInContext(src + "\n;collectTokens()", vm.createContext({ figma: ff, console, setTimeout, clearTimeout }))).collections.Primitives;
   // covers walk: var-easing-timing
-  ok("a time and an easing keep their type, and their value as Figma gives it, float noise aside", JSON.stringify([m.types, m.values.One.Fast, m.values.One.Out, m.values.One.Spring, m.values.One.Hold]) === JSON.stringify([{ Fast: "TIMING", Out: "EASING", Spring: "EASING", Hold: "EASING" }, 0.1, { type: "EASE_OUT", easingFunctionCubicBezier: { x1: 0, y1: 0, x2: 0.58, y2: 1 } }, { type: "CUSTOM_SPRING", easingFunctionSpring: { bounce: 0.3 } }, { type: "HOLD" }]), JSON.stringify([m.types, m.values.One]));
+  ok("a time and an easing keep their type, and their value as Figma gives it, float noise aside", JSON.stringify([m.types, m.values.One.Fast, m.values.One.Out, m.values.One.Spring, m.values.One.Hold]) === JSON.stringify([{ Grey: "FLOAT", Hex: "STRING", Fast: "TIMING", Out: "EASING", Spring: "EASING", Hold: "EASING" }, 0.1, { type: "EASE_OUT", easingFunctionCubicBezier: { x1: 0, y1: 0, x2: 0.58, y2: 1 } }, { type: "CUSTOM_SPRING", easingFunctionSpring: { bounce: 0.3 } }, { type: "HOLD" }]), JSON.stringify([m.types, m.values.One]));
 }
 
 // 0.103.0: the file's own lists are read once a run, by the tokens, the names collections share, a layer's collections

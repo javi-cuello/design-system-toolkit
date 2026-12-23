@@ -90,7 +90,7 @@ function deriveSource() {
 function walkGaps({ keys, nested }, declared, drawing, notDrawn = NOT_DRAWN, derived = null, notDerived = NOT_DERIVED, aside = heldAside, carried = CARRIED) {
   const out = [];
   for (const k of [...keys].sort()) {
-    if (!(k in declared)) out.push(`${k}: the walk writes it and SPEC_KEYS (tools/parity/adapt.mjs) does not declare it: add the rule that reads it, or the reason none can`);
+    if (!(k in declared)) out.push(`${k}: the walk writes it and SPEC_KEYS (tools/parity/adapt-keys.mjs) does not declare it: add the rule that reads it, or the reason none can`);
     if (!names(drawing, k) && !(k in notDrawn)) out.push(`${k}: the walk writes it and the Figma leg never reads it: draw it (derive.cjs, to-figma.mjs), or list it in NOT_DRAWN (test-walk-keys.mjs) with why`);
   }
   if (derived != null) {
@@ -101,7 +101,7 @@ function walkGaps({ keys, nested }, declared, drawing, notDrawn = NOT_DRAWN, der
       else if (names(derived, k)) out.push(`${k}: listed as not derived, and derive reads it now: take it off NOT_DERIVED`);
     }
   }
-  for (const k of [...nested].sort()) if (!(k in declared)) out.push(`${k}: the walk writes it inside a value and SPEC_KEYS (tools/parity/adapt.mjs) does not declare it`);
+  for (const k of [...nested].sort()) if (!(k in declared)) out.push(`${k}: the walk writes it inside a value and SPEC_KEYS (tools/parity/adapt-keys.mjs) does not declare it`);
   for (const k of Object.keys(notDrawn).sort()) {
     if (!keys.has(k)) out.push(`${k}: listed as not drawn, and the walk no longer writes it: take it off NOT_DRAWN`);
     // (geometry.mjs naming a key to set it aside is no read by the drawing)
@@ -151,6 +151,7 @@ ok('a key inside a value a helper returns is a nested key, and a gap until decla
   const got = walkKeys(atEnd('effectLayer', '  return { type: x.type, zzInner: 1 };'));
   return got.nested.has('zzInner') && walkGaps(got, SPEC_KEYS, drawing).some((l) => /^zzInner: .*inside a value/.test(l));
 })());
+ok('a key set on a value after it is made is one the walk writes', walkKeys(code.replace('more.source = source;', 'more.zzSource = source;')).nested.has('zzSource'));
 ok('a write the reading cannot follow throws: a computed key, a literal merged in', throws(() => walkKeys(inWalk("o[k] = 1;")), /cannot read/) && throws(() => walkKeys(inWalk('Object.assign(o, { zz: 1 });')), /cannot read/));
 ok('a slash after return is a regular expression, so a quote inside it hides no write after it', walkKeys(inWalk("const t = (y) => { return /'/.test(y); }; o.zzAfter = 1;")).keys.has('zzAfter'));
 // failing first: a key the drawing names and parity declares, which derive never reads, is a gap

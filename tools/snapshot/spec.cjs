@@ -138,7 +138,7 @@ const slug = (s) => require('../shared/slug.mjs').slug(s);
  */
 function layerPaths(tree, visit) {
   const seen = new Set();
-  const walk = (node, prefix, ancestors) => {
+  const down = (node, prefix, ancestors) => {
     let path = prefix ? `${prefix} > ${node.name}` : node.name;
     if (seen.has(path)) {
       let i = 2;
@@ -147,9 +147,9 @@ function layerPaths(tree, visit) {
     }
     seen.add(path);
     if (visit(node, path, ancestors) === false) return;
-    for (const child of node.children || []) walk(child, path, [...ancestors, node]);
+    for (const child of node.children || []) down(child, path, [...ancestors, node]);
   };
-  for (const child of tree.children || []) walk(child, '', [tree]);
+  for (const child of tree.children || []) down(child, '', [tree]);
 }
 
 /** One path segment: `Aside#2` is the second `Aside`, `Aside` the first. */

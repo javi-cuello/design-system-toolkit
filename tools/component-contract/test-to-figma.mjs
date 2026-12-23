@@ -5881,21 +5881,21 @@ ok('inWordsOf: neither a drawn prop of another case nor one of another type is t
   const curve = { type: 'CUSTOM_CUBIC_BEZIER', easingFunctionCubicBezier: { x1: 0.2, y1: 0, x2: 0, y2: 1 } };
   const tokenFile = { collections: {
     Roles: { modes: ['Dark', 'Light'], defaultMode: 'Light', values: { Light: { 'Text/main': '#ff0000', 'Text/own': '#0000ff80' }, Dark: { 'Text/main': '#00ff00', 'Text/own': '#ffffff' } }, alias: { Light: { 'Text/main': 'Red' }, Dark: { 'Text/main': 'Green' } },
-      scopes: { 'Text/main': ['TEXT_FILL'], 'Text/own': ['ALL_FILLS'] }, codeSyntax: { 'Text/main': { WEB: 'var(--text-main)', iOS: 'textMain' } }, descriptions: { 'Text/main': 'Body words.' } },
-    Base: { modes: ['Value'], defaultMode: 'Value', values: { Value: { Red: '#ff0000', Green: '#00ff00', Family: 'Brand Sans', Word: '#ffffff', Gap: 8, Shown: true, Ease: curve, Fast: 0.15 } }, alias: {}, scopes: { Red: ['ALL_FILLS'], Green: ['ALL_FILLS'], Family: ['FONT_FAMILY'], Word: ['TEXT_CONTENT'] }, types: { Ease: 'EASING', Fast: 'TIMING' }, hidden: ['Red'] } } };
+      scopes: { 'Text/main': ['TEXT_FILL'], 'Text/own': ['ALL_FILLS'] }, types: { 'Text/main': 'COLOR', 'Text/own': 'COLOR' }, codeSyntax: { 'Text/main': { WEB: 'var(--text-main)', iOS: 'textMain' } }, descriptions: { 'Text/main': 'Body words.' } },
+    Base: { modes: ['Value'], defaultMode: 'Value', values: { Value: { Red: '#ff0000', Green: '#00ff00', Family: 'Brand Sans', Word: '#ffffff', Gap: 8, Shown: true, Ease: curve, Fast: 0.15 } }, alias: {}, scopes: { Red: ['ALL_FILLS'], Green: ['ALL_FILLS'], Family: ['FONT_FAMILY'], Word: ['TEXT_CONTENT'] }, types: { Red: 'COLOR', Green: 'COLOR', Family: 'STRING', Word: 'STRING', Gap: 'FLOAT', Shown: 'BOOLEAN', Ease: 'EASING', Fast: 'TIMING' }, hidden: ['Red'] } } };
   const writes = async (file, fake = fakeFigma({})) => { const r = await new Function('figma', `return (async () => { ${tokensCode(file)} })()`)(fake.figma); const vars = await fake.figma.variables.getLocalVariablesAsync(), cols = await fake.figma.variables.getLocalVariableCollectionsAsync();
     const named = Object.fromEntries(vars.map((v) => [v.name, v])), modesOf = (v) => cols.find((c) => c.id === v.variableCollectionId).modes;
-    return { ...r, fake, cols, named, value: (name, mode) => { const v = named[name], x = v && v.valuesByMode[(modesOf(v).find((m) => m.name === mode) || {}).modeId]; return x && x.type === 'VARIABLE_ALIAS' ? `-> ${vars.find((y) => y.id === x.id).name}` : x; } }; };
-  const wrote = await writes(tokenFile), typesOf = (...names) => names.map((x) => (wrote.named[x] || {}).resolvedType), shown = JSON.stringify([wrote.missing, wrote.cols, wrote.named]);
+    return { ...r, gaps: r.unstated.gaps.map((g) => `${g.at} [${g.kind}] ${g.why}`), fake, cols, named, value: (name, mode) => { const v = named[name], x = v && v.valuesByMode[(modesOf(v).find((m) => m.name === mode) || {}).modeId]; return x && x.type === 'VARIABLE_ALIAS' ? `-> ${vars.find((y) => y.id === x.id).name}` : x; } }; };
+  const wrote = await writes(tokenFile), typesOf = (...names) => names.map((x) => (wrote.named[x] || {}).resolvedType), shown = JSON.stringify([wrote.gaps, wrote.cols, wrote.named]);
   // covers to-figma: var-string
-  ok('a string variable is a STRING with its words, one that looks like a colour too where its scopes say text', isDeepStrictEqual(typesOf('Family', 'Word'), ['STRING', 'STRING']) && wrote.value('Family', 'Value') === 'Brand Sans' && wrote.value('Word', 'Value') === '#ffffff', shown);
+  ok('a string variable is a STRING with its words, one that looks like a colour too', isDeepStrictEqual(typesOf('Family', 'Word'), ['STRING', 'STRING']) && wrote.value('Family', 'Value') === 'Brand Sans' && wrote.value('Word', 'Value') === '#ffffff', shown);
   // covers to-figma: var-easing-timing
   ok('an easing keeps its curve and a duration its seconds, each its own type', isDeepStrictEqual(typesOf('Ease', 'Fast', 'Gap', 'Shown'), ['EASING', 'TIMING', 'FLOAT', 'BOOLEAN']) && isDeepStrictEqual(wrote.value('Ease', 'Value'), curve) && wrote.value('Fast', 'Value') === 0.15, shown);
   // covers to-figma: var-alias
   ok('an alias is drawn as an alias of the variable it names, one of a later collection too', wrote.value('Text/main', 'Light') === '-> Red' && wrote.value('Text/main', 'Dark') === '-> Green', shown);
   // covers to-figma: var-modes
   ok('each mode has its own value, the default mode the one Figma makes the collection with, and the reordering is said',
-    isDeepStrictEqual(wrote.cols[0].modes.map((m) => m.name), ['Light', 'Dark']) && isDeepStrictEqual(wrote.value('Text/own', 'Light'), { r: 0, g: 0, b: 1, a: 128 / 255 }) && isDeepStrictEqual(wrote.value('Text/own', 'Dark'), { r: 1, g: 1, b: 1, a: 1 }) && wrote.missing.length === 1 && /order of modes/.test(wrote.missing[0]), shown);
+    isDeepStrictEqual(wrote.cols[0].modes.map((m) => m.name), ['Light', 'Dark']) && isDeepStrictEqual(wrote.value('Text/own', 'Light'), { r: 0, g: 0, b: 1, a: 128 / 255 }) && isDeepStrictEqual(wrote.value('Text/own', 'Dark'), { r: 1, g: 1, b: 1, a: 1 }) && wrote.gaps.length === 1 && /mode-order/.test(wrote.gaps[0]), shown);
   // covers to-figma: var-scopes
   ok('a variable has the scopes stated, and Figma\'s own where none are', isDeepStrictEqual(wrote.named['Text/main'].scopes, ['TEXT_FILL']) && isDeepStrictEqual(wrote.named.Gap.scopes, ['ALL_SCOPES']), shown);
   // covers to-figma: var-code-syntax
@@ -5903,15 +5903,15 @@ ok('inWordsOf: neither a drawn prop of another case nor one of another type is t
   // covers to-figma: var-hidden
   ok('a variable hidden from publishing is, and no other', wrote.named.Red.hiddenFromPublishing === true && Object.values(wrote.named).filter((v) => v.hiddenFromPublishing).length === 1, shown);
   const before = JSON.stringify(wrote.named), rerun = await writes(tokenFile, wrote.fake), few = await writes(tokenFile, fakeFigma({ modeLimit: 1 }));
-  const odd = await writes({ collections: { A: { modes: ['M'], defaultMode: 'M', values: { M: { Tint: '#ff0000', Mixed: '#00ff00', Lost: 4 } }, alias: { M: { Lost: 'Gone' } }, scopes: { Mixed: ['ALL_SCOPES'] } }, B: { modes: ['M'], extends: 'x', values: { M: { Q: 1 } } } } });
-  ok('what is not stated or refused is said: a mode over the plan\'s limit, an alias not found, a type no scope tells, an extended collection; a second run changes nothing',
-    JSON.stringify(rerun.named) === before && !rerun.made.length && rerun.missing.filter((m) => /left as it is/.test(m)).length === 2 && few.missing.some((m) => /^Roles's mode Dark .*Limited to 1 modes/.test(m)) && few.value('Text/main', 'Light') === '-> Red'
-    && odd.value('Lost', 'M') === 4 && [/^A\/Lost in M \(an alias of Gone/, /^collection A's type of Tint, Mixed /, /^collection B /].every((x) => odd.missing.some((m) => x.test(m))) && odd.missing.length === 3, JSON.stringify([rerun.missing, few.missing, odd.missing]));
+  const odd = await writes({ collections: { A: { modes: ['M'], defaultMode: 'M', values: { M: { Tint: '#ff0000', Mixed: 'tomato-ish', Lost: 4 } }, alias: { M: { Lost: 'Gone' } }, types: { Mixed: 'COLOR', Lost: 'FLOAT' } }, B: { modes: ['M'], extends: 'x', values: { M: { Q: 1 } } } } });
+  ok('what is not stated or refused is said: a mode over the plan\'s limit, an alias not found, a type not stated, a colour that reads as none, an extended collection; a second run changes nothing',
+    JSON.stringify(rerun.named) === before && !rerun.made.length && rerun.gaps.filter((m) => /left as it is/.test(m)).length === 2 && few.gaps.some((m) => /^Roles in Dark .*Limited to 1 modes/.test(m)) && few.value('Text/main', 'Light') === '-> Red'
+    && odd.value('Lost', 'M') === 4 && [/^A\/Lost in M \[alias\] of Gone/, /^A\/Tint \[type\] /, /^A\/Mixed in M \[value\] /, /^B \[collection\] /].every((x) => odd.gaps.some((m) => x.test(m))) && odd.gaps.length === 4 && !odd.named.Tint, JSON.stringify([rerun.gaps, few.gaps, odd.gaps]));
   // figma-fact:import-variable-hangs-without-library
-  const far = { collections: { Mine: { modes: ['M'], defaultMode: 'M', values: { M: { Edge: 2 } }, alias: { M: { Edge: 'Line' } } }, Lib: { remote: true, modes: ['M'], values: { M: { Line: 2 } }, keys: { Line: 'k-line' } } } };
-  const importing = async (load) => { const f = fakeFigma({ names: { 'k-line': 'Line' }, types: { 'k-line': 'FLOAT' } }); if (load) f.figma.variables.importVariableByKeyAsync = load; const r = await new Function('figma', `return (async () => { ${tokensCode(far, 20)} })()`)(f.figma); return [(await f.figma.variables.getLocalVariablesAsync()).map((v) => Object.values(v.valuesByMode)[0]), r.missing]; };
+  const far = { collections: { Mine: { modes: ['M'], defaultMode: 'M', types: { Edge: 'FLOAT' }, values: { M: { Edge: 2 } }, alias: { M: { Edge: 'Line' } } }, Lib: { remote: true, modes: ['M'], values: { M: { Line: 2 } }, keys: { Line: 'k-line' } } } };
+  const importing = async (load) => { const f = fakeFigma({ names: { 'k-line': 'Line' }, types: { 'k-line': 'FLOAT' } }); if (load) f.figma.variables.importVariableByKeyAsync = load; const r = await new Function('figma', `return (async () => { ${tokensCode(far, 20)} })()`)(f.figma); return [(await f.figma.variables.getLocalVariablesAsync()).map((v) => Object.values(v.valuesByMode)[0]), r.unstated.gaps]; };
   const [came, hung] = [await importing(), await importing(() => new Promise(() => {}))];
   ok('an alias of a library\'s variable is drawn as one; an import that never answers is said and the value written',
-    isDeepStrictEqual(came, [[{ type: 'VARIABLE_ALIAS', id: 'V:k-line' }], []]) && isDeepStrictEqual(hung[0], [2]) && /^Lib\/Line \(.*no answer/.test(hung[1][0]), JSON.stringify([came, hung]));
+    isDeepStrictEqual(came, [[{ type: 'VARIABLE_ALIAS', id: 'V:k-line' }], []]) && isDeepStrictEqual(hung[0], [2]) && hung[1][0].at === 'Lib/Line' && /no answer/.test(hung[1][0].why), JSON.stringify([came, hung]));
 }
 console.log(`${n}/${n} passed`);

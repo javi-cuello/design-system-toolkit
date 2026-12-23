@@ -1359,6 +1359,7 @@ const contract = () => ({ contract: 1, component: 'Chip', props: { size: { type:
   const token = (o) => ({ collections: { Color: { modes: ['Light', 'Dark'], values: {}, alias: { Light: { Danger: 'Red' }, Dark: {} }, scopes: { Red: ['ALL_SCOPES'], Danger: ['FRAME_FILL', 'TEXT_FILL'] }, codeSyntax: { Danger: { WEB: '--danger' } }, hidden: ['Red'], ...o } } });
   const off = (o) => compareVariables(token(o), answer).rows.map((r) => [r.kind, r.path, r.figma, r.ours]);
   assert.deepEqual(off({}), []);
+  assert.deepEqual(off({ types: { Red: 'COLOR', Danger: 'STRING' } }), [['variables:type', 'Color/Danger', 'COLOR', 'STRING']]);
   // covers oracle: var-alias var-scopes var-code-syntax var-hidden
   assert.deepEqual(off({ alias: { Light: {}, Dark: { Danger: 'Red' } } }), [['variables:alias', 'Color/Danger @Light', 'Red', null], ['variables:alias', 'Color/Danger @Dark', null, 'Red']]);
   assert.deepEqual(off({ scopes: { Red: ['ALL_SCOPES'], Danger: ['TEXT_FILL'] } }), [['variables:scopes', 'Color/Danger', ['FRAME_FILL', 'TEXT_FILL'], ['TEXT_FILL']]]);
@@ -1373,6 +1374,6 @@ const contract = () => ({ contract: 1, component: 'Chip', props: { size: { type:
     fs.rmSync(dir, { recursive: true }); }
   // covers oracle: var-easing-timing
   { const x = compareVariables(token({ types: { Red: 'EASING', Danger: 'TIMING' } }), answer); assert.deepEqual([x.rows, x.skipped["types: an easing's or a timing's, REST has no such type"]], [compareVariables(token({}), answer).rows, 2]); }
-  assert.deepEqual([compareVariables(token({ scopes: undefined, codeSyntax: undefined }), answer).skipped, compareVariables(token({}), { meta: {} }).checked], [{ 'scopes: the store keeps none': 2, 'codeSyntax: the store keeps none': 2 }, 0], 'a store from before a fact was kept is unread, and an empty answer checks nothing');
+  assert.deepEqual([compareVariables(token({ scopes: undefined, codeSyntax: undefined }), answer).skipped, compareVariables(token({}), { meta: {} }).checked], [{ 'type: the store keeps none': 2, 'scopes: the store keeps none': 2, 'codeSyntax: the store keeps none': 2 }, 0], 'a store from before a fact was kept is unread, and an empty answer checks nothing');
 }
 console.log('oracle-figma: ok');

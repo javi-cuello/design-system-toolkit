@@ -4,8 +4,7 @@ All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
 ## [0.25.136] - 2026-12-23
 ### Changed
-- Synced with figma-foundations-audit 1.38.1: a run whose unused-token check did not run carries each reason by itself.
-- Synced with the knowledge base's keyboard facts: two modifiers, letters, function keys and `*` can be named.
+- Synced with design-system-snapshot 0.147.0.
 
 ## [0.25.135] - 2026-12-23
 ### Changed

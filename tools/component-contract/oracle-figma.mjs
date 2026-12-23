@@ -867,7 +867,10 @@ export function compareVariables(tokens, answer) {
     if (!s) { t.differ(null, c.name, 'collection', 'present', 'missing'); continue; }
     for (const v of c.variableIds.map((id) => variables[id]).filter((x) => x && !x.deletedButReferenced)) {
       const p = `${c.name}/${v.name}`, sorted = (l) => [...(l || [])].sort();
-      if (s.types && s.types[v.name]) t.skip("types: an easing's or a timing's, REST has no such type");
+      const type = (s.types || {})[v.name];
+      if (!type) t.skip('type: the store keeps none');
+      else if (type === 'EASING' || type === 'TIMING') t.skip("types: an easing's or a timing's, REST has no such type");
+      else t.check(null, p, 'type', v.resolvedType, type);
       if (s.scopes) t.check(null, p, 'scopes', sorted(v.scopes), sorted(s.scopes[v.name])); else t.skip('scopes: the store keeps none');
       if (s.codeSyntax) t.check(null, p, 'codeSyntax', v.codeSyntax || {}, s.codeSyntax[v.name] || {}); else t.skip('codeSyntax: the store keeps none');
       t.check(null, p, 'hidden', !!v.hiddenFromPublishing, (s.hidden || []).includes(v.name));
