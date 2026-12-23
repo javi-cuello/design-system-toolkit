@@ -45,30 +45,69 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
    (node offline-figma.mjs --node-sets <plugin-api.d.ts>); test-offline-figma.mjs holds the file to the typings where a
    checkout has them installed. */
 export const NODE_TYPES = { FRAME: 'FrameNode', COMPONENT: 'ComponentNode', COMPONENT_SET: 'ComponentSetNode', INSTANCE: 'InstanceNode', RECTANGLE: 'RectangleNode', ELLIPSE: 'EllipseNode', LINE: 'LineNode', VECTOR: 'VectorNode', TEXT: 'TextNode', PAGE: 'PageNode', SLOT: 'SlotNode', GROUP: 'GroupNode' };
-export function nodeSetsFrom(dts) {
-  const src = dts.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
+const bare = (dts) => dts.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
+/* The members of one brace block: each one's own type as written, a method apart. */
+function membersOf(body) {
+  const props = new Set(), methods = new Set(), readonly = new Set(), types = {};
+  let depth = 0, last = null;
+  // (a member at the block's own depth only: a generic's or a signature's lines, a type literal's, are inside one)
+  for (const line of body.split('\n')) {
+    const x = depth ? null : /^\s*(readonly\s+)?(\w+)\??\s*([:(<])/.exec(line);
+    if (x) { (x[3] === ':' ? props : methods).add(x[2]); if (x[1] && x[3] === ':') readonly.add(x[2]); last = x[3] === ':' ? x[2] : null; if (last) types[last] = line.slice(line.indexOf(':') + 1); }
+    else if (last) types[last] += `\n${line}`;
+    for (const ch of line.replace(/=>/g, '')) { if (ch === '{' || ch === '(' || ch === '<') depth++; else if (ch === '}' || ch === ')' || ch === '>') depth--; }
+  }
+  return { props, methods, readonly, types };
+}
+const closing = (src, i) => { for (let d = 1; i < src.length && d; i++) { if (src[i] === '{') d++; else if (src[i] === '}') d--; if (!d) return i; } return src.length; };
+function interfacesOf(src) {
   const ifaces = {};
   const re = /\binterface\s+(\w+)(?:<[^{]*?>)?\s*(?:extends\s+([^{]+?))?\s*\{/g;
-  for (let m; (m = re.exec(src));) {
-    let d = 1, i = re.lastIndex;
-    for (; i < src.length && d; i++) { if (src[i] === '{') d++; else if (src[i] === '}') d--; }
-    const props = new Set(), methods = new Set(), readonly = new Set();
-    let depth = 0;
-    // (a member at the interface's own depth only: a generic's or a signature's lines, a type literal's, are inside one)
-    for (const line of src.slice(re.lastIndex, i - 1).split('\n')) {
-      if (!depth) { const x = /^\s*(readonly\s+)?(\w+)\??\s*([:(<])/.exec(line); if (x) { (x[3] === ':' ? props : methods).add(x[2]); if (x[1] && x[3] === ':') readonly.add(x[2]); } }
-      for (const ch of line.replace(/=>/g, '')) { if (ch === '{' || ch === '(' || ch === '<') depth++; else if (ch === '}' || ch === ')' || ch === '>') depth--; }
-    }
-    ifaces[m[1]] = { props, methods, readonly, ext: (m[2] || '').split(',').map((x) => x.trim().replace(/<.*$/, '')).filter((x) => /^\w+$/.test(x)) };
-  }
-  const all = (n, seen) => { const f = ifaces[n]; if (!f || seen.has(n)) return; seen.add(n); for (const e of f.ext) all(e, seen); };
-  return Object.fromEntries(Object.entries(NODE_TYPES).map(([t, n]) => { const seen = new Set(); all(n, seen); const pick = (k) => [...new Set([...seen].flatMap((x) => [...ifaces[x][k]]))].sort();
+  for (let m; (m = re.exec(src));) ifaces[m[1]] = { ...membersOf(src.slice(re.lastIndex, closing(src, re.lastIndex))), ext: (m[2] || '').split(',').map((x) => x.trim().replace(/<.*$/, '')).filter((x) => /^\w+$/.test(x)) };
+  return ifaces;
+}
+const chainOf = (ifaces, n, seen = new Set()) => { if (ifaces[n] && !seen.has(n)) { seen.add(n); for (const e of ifaces[n].ext) chainOf(ifaces, e, seen); } return seen; };
+export function nodeSetsFrom(dts) {
+  const ifaces = interfacesOf(bare(dts));
+  return Object.fromEntries(Object.entries(NODE_TYPES).map(([t, n]) => { const seen = chainOf(ifaces, n); const pick = (k) => [...new Set([...seen].flatMap((x) => [...ifaces[x][k]]))].sort();
     // (a property read-only where an interface says so and none it extends makes it writable again)
     const writable = new Set([...seen].flatMap((x) => [...ifaces[x].props].filter((p) => !ifaces[x].readonly.has(p))));
     return [t, { props: pick('props'), methods: pick('methods'), readonly: pick('readonly').filter((p) => !writable.has(p)) }]; }));
 }
-/* The file's text: the typings' version, and one node type a line. */
-export const nodeSetsJson = (dts, version) => `{\n"typings": ${JSON.stringify(version)},\n"types": {\n${Object.entries(nodeSetsFrom(dts)).map(([t, x]) => `${JSON.stringify(t)}: ${JSON.stringify(x)}`).join(',\n')}\n}\n}\n`;
+/* The values the same typings give: `values`, each node type's fields that take a word from a list, with the words;
+   `objects`, each value object a node's field holds (a paint, an effect, a grid track, a line height), found by
+   following the fields' types: an interface or type literal with no method, or a variable or its collection, which a
+   node only names. Each has its fields and, for those that take words, the words. */
+const NAMED = ['Variable', 'VariableCollection'];
+export function valueSetsFrom(dts) {
+  const src = bare(dts), ifaces = interfacesOf(src), alias = {};
+  for (const m of src.matchAll(/^(?:declare )?type (\w+)(?:<[^=]*>)? *=([\s\S]*?)(?=^(?:declare |type |interface |export |const |\}))/gm)) {
+    // (a type literal's own closing brace starts a line: the text runs on to the end of the block it opens)
+    let end = m.index + m[0].length;
+    for (let i = m.index; i < end; i++) if (src[i] === '{') { i = closing(src, i + 1); end = Math.max(end, i + 1); }
+    alias[m[1]] = src.slice(m.index + m[0].length - m[2].length, end);
+  }
+  const wordsIn = (t, seen = new Set()) => [...t.replace(/\{[\s\S]*\}/g, '').replace(/\w+\['\w+'\]/g, '').matchAll(/'([^']*)'|\b([A-Z]\w*)\b/g)].flatMap((m) => (m[1] !== undefined ? [m[1]] : alias[m[2]] && !seen.has(m[2]) ? wordsIn(alias[m[2]], new Set([...seen, m[2]])) : []));
+  const words = (types) => Object.fromEntries(Object.entries(types).map(([f, t]) => [f, [...new Set(wordsIn(t))]]).filter(([, w]) => w.length).sort(([a], [b]) => (a < b ? -1 : 1)));
+  const typesOf = (n) => { const out = {}; const add = (o) => { for (const [f, t] of Object.entries(o)) out[f] = out[f] ? `${out[f]} | ${t}` : t; };
+    if (ifaces[n]) for (const x of chainOf(ifaces, n)) add(ifaces[x].types);
+    else for (let i = 0; i < alias[n].length; i++) if (alias[n][i] === '{') { const e = closing(alias[n], i + 1); add(membersOf(alias[n].slice(i + 1, e).replace(/^(?=\S)/, '\n').replace(/;/g, '\n')).types); i = e; }
+    return out; };
+  const isObject = (n) => (ifaces[n] ? ![...chainOf(ifaces, n)].some((x) => ifaces[x].methods.size) : /\{/.test(alias[n] || ''));
+  const objects = {}, met = new Set();
+  const follow = (t) => { for (const [n] of t.matchAll(/\b[A-Z]\w*\b/g)) { if (met.has(n) || !(ifaces[n] || alias[n])) continue; met.add(n); if (isObject(n)) take(n); if (alias[n]) follow(alias[n]); } };
+  const take = (n) => { const types = typesOf(n); objects[n] = { props: Object.keys(types).sort(), values: words(types) }; for (const t of Object.values(types)) follow(t); };
+  const values = {};
+  for (const [t, n] of Object.entries(NODE_TYPES)) { const types = ifaces[n] ? typesOf(n) : {}; values[t] = words(types); for (const x of Object.values(types)) follow(x); }
+  for (const n of NAMED) if (ifaces[n]) take(n);
+  return { values, objects: Object.fromEntries(Object.entries(objects).filter(([, o]) => o.props.length).sort(([a], [b]) => (a < b ? -1 : 1))) };
+}
+/* The file's text: the typings' version, one node type a line, then the words each takes and each value object. */
+export const nodeSetsJson = (dts, version) => {
+  const lines = (o) => `{\n${Object.entries(o).map(([t, x]) => `${JSON.stringify(t)}: ${JSON.stringify(x)}`).join(',\n')}\n}`;
+  const { values, objects } = valueSetsFrom(dts);
+  return `{\n"typings": ${JSON.stringify(version)},\n"types": ${lines(nodeSetsFrom(dts))},\n"values": ${lines(values)},\n"objects": ${lines(objects)}\n}\n`;
+};
 const SETS = (() => { try { return JSON.parse(fs.readFileSync(path.join(HERE, 'figma-nodes.json'), 'utf8')).types; } catch { return {}; } })();
 const SET_OF = Object.fromEntries(Object.entries(SETS).map(([t, x]) => [t, { props: new Set(x.props), methods: new Set(x.methods), readonly: new Set(x.readonly || []) }]));
 // (every name any node type has: one no type has, Figma refuses on read; one another type has, it answers undefined)

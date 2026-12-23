@@ -854,10 +854,66 @@
    ]
   },
   {
-   "date": "2026-12-24",
-   "reason": "a fact new with the code-practices research (forced colours replace SVG fill and stroke, drop text-shadow and non-URL background-image, follow native semantics): test-forced-colors.mjs covers the shadow ring only; no test renders a selected state or an icon in forced colours yet, S3's code-practices rules to cover",
+   "date": "2026-12-23",
+   "reason": "no test asserts on it yet: a variable made of a colour and an opacity (VariableComposedColor) is a new row, which no tool reads; stage S3's battery to cover, one case each",
    "cells": [
-    "kb:code-a11y.reduced-motion-and-colour-scheme-in-code.11"
+    "walk:var-composed-color",
+    "derive:var-composed-color",
+    "to-figma:var-composed-color",
+    "oracle:var-composed-color",
+    "to-code:var-composed-color",
+    "from-code:var-composed-color",
+    "parity:var-composed-color"
+   ]
+  },
+  {
+   "date": "2026-12-23",
+   "reason": "the feature's Figma side is newly recorded and the drawing's case for it is not tagged: test-to-figma.mjs draws a sticky layer and a face's axes with no tag, and no image filter CSS lacks; stage S3's battery to cover, one case each",
+   "cells": [
+    "to-figma:css-sticky",
+    "to-figma:css-font-variation",
+    "to-figma:image-filters-no-css"
+   ]
+  },
+  {
+   "date": "2026-12-23",
+   "reason": "test-oracle-figma.mjs compares an image's exposure and tint under image-filters, and no case is tagged for the filters CSS lacks as a feature of their own: stage S3's battery to cover",
+   "cells": [
+    "oracle:image-filters-no-css"
+   ]
+  },
+  {
+   "date": "2026-12-23",
+   "reason": "derive writes no variation settings in any of its cases, so nothing holds what it makes of them: stage S3's battery to cover",
+   "cells": [
+    "derive:css-font-variation"
+   ]
+  },
+  {
+   "date": "2026-12-23",
+   "reason": "css.mjs writes no stroke-miterlimit, and no test asserts what it says of one: stage S3's battery to cover",
+   "cells": [
+    "to-code:stroke-miter"
+   ]
+  },
+  {
+   "date": "2026-12-23",
+   "reason": "the feature's CSS side is newly recorded and no test asserts on from-code's result for it: stage S3's battery to cover, one case each",
+   "cells": [
+    "from-code:fill-video",
+    "from-code:stroke-join",
+    "from-code:stroke-miter"
+   ]
+  },
+  {
+   "date": "2026-12-23",
+   "reason": "the feature's CSS side is newly recorded and no test asserts on the parity adapter's result for it: stage S3's battery to cover, one case each",
+   "cells": [
+    "parity:fill-video",
+    "parity:stroke-cap",
+    "parity:stroke-join",
+    "parity:stroke-miter",
+    "parity:shadow-blend"
    ]
   }
  ],

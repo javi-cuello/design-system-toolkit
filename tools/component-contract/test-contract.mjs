@@ -2987,7 +2987,7 @@ ok('combinations too many to list are said to be unlisted, never left to read as
       ...[{ type: 'URL', value: 'https://example.com' }, { type: 'NODE', value: '1:2' }].map((v) => ['hyperlink', text({ ...t, hyperlink: v }), 'hyperlink', v]), ['hyperlink', text({ ...t, hyperlink: null }), 'hyperlink', undefined]]),
     // (a paint and an effect that say more than one word, whole, in Figma's own words; a paint one word says stays that word)
     ...[['fill-blend', { type: 'SOLID', color: 'Color/on', blendMode: 'MULTIPLY' }], ['fill-image-crop', { type: 'IMAGE', scaleMode: 'CROP', imageTransform: [[0.5, 0, 0.25], [0, 1, 0]] }], ['fill-image-tile', { type: 'IMAGE', scaleMode: 'TILE', scalingFactor: 0.5 }],
-      ['image-filters', { type: 'IMAGE', scaleMode: 'FILL', filters: { contrast: 0.2, saturation: -1 } }], ['fill-video', { type: 'VIDEO', scaleMode: 'FIT' }], ['fill-image-crop', 'IMAGE:CROP'], ['fill-image-tile', 'IMAGE:TILE'],
+      ['image-filters', { type: 'IMAGE', scaleMode: 'FILL', filters: { contrast: 0.2, saturation: -1 } }], ['image-filters-no-css', { type: 'IMAGE', scaleMode: 'FILL', filters: { exposure: 0.1, temperature: -0.2, tint: 0.3, highlights: -0.4, shadows: 0.5 } }], ['fill-video', { type: 'VIDEO', scaleMode: 'FIT' }], ['fill-image-crop', 'IMAGE:CROP'], ['fill-image-tile', 'IMAGE:TILE'],
       ['fill-pattern', { type: 'PATTERN', tileType: 'RECTANGULAR', scalingFactor: 1, spacing: { x: 4, y: 0 }, horizontalAlignment: 'START' }], ['color-space', 'color(display-p3 1 0.2 0.1 / 0.5)']]
       .flatMap(([id, v]) => [[id, { fills: [v] }, 'background', v], [id, text({ fills: [v] }), 'color', v], [id, line({ strokes: [v] }), 'border.color', v]]),
     ...[['progressive-blur', { type: 'BACKGROUND_BLUR', blur: 12, blurType: 'PROGRESSIVE', startRadius: 2, startOffset: { x: 0.5, y: 0 }, endOffset: { x: 0.5, y: 1 } }],
@@ -3013,7 +3013,7 @@ ok('combinations too many to list are said to be unlisted, never left to read as
   // covers derive: text-autoresize-width-height text-autoresize-none text-autoresize-truncate align-left-center-right align-justified truncation-ending max-lines case-lower case-title case-small-caps case-small-caps-forced decoration-strikethrough characters
   // covers derive: fill-linear fill-radial fill-angular fill-diamond gradient-stops bound-gradient-stop fill-image-fill fill-image-fit fill-multiple fill-opacity fill-visible stroke-outside stroke-gradient stroke-dash stroke-multiple
   // covers derive: grid-auto-tracks grid-auto-flow align-content aspect-ratio stroke-miter stroke-style stroke-variable-width mask layout-grids leading-trim opentype hyperlink
-  // covers derive: fill-blend fill-image-crop fill-image-tile image-filters fill-video color-space progressive-blur noise texture glass css-overflow-scroll instance-scale annotations mixed-ranges
+  // covers derive: fill-blend fill-image-crop fill-image-tile image-filters image-filters-no-css fill-video color-space progressive-blur noise texture glass css-overflow-scroll instance-scale annotations mixed-ranges
   // covers derive: drop-shadow shadow-multiple shadow-behind-node shadow-blend shadow-on-text shadow-on-vector background-blur blend-plus-lighter blend-plus-darker radius-full
   ok('each capability the walk records on a layer is on its part in the contract, as Figma states it, the same twice', !off.length, JSON.stringify(off, null, 1));
   // the same facts where one variant states them and the other holds Figma's default: the change says both ways
@@ -3144,7 +3144,7 @@ ok('combinations too many to list are said to be unlisted, never left to read as
     const held = (kids, more = {}) => one({ overflowDirection: 'VERTICAL', numberOfFixedChildren: 1, ...more, children: kids.map((k, i) => ({ name: `K${i}`, type: 'FRAME', w: 10, h: 10, x: 0, y: i * 10, index: i, ...k })) });
     const marked = held([{}, { scrollBehavior: 'FIXED' }]), stuck = held([{ scrollBehavior: 'STICKY_SCROLLS' }, { scrollBehavior: 'SCROLLS' }], { numberOfFixedChildren: 0, layout: 'VERTICAL', align: 'MIN/MIN' }), unmarked = held([{}, {}]);
     const places = (c) => ['w/k0', 'w/k1'].map((k) => (c.anatomy[k] || {}).position);
-    // covers derive: css-fixed
+    // covers derive: css-fixed css-sticky
     ok('a child fixed or sticky while its frame scrolls says so, and a count with no child marked is a gap, as a hidden child counts in it unseen', isDeepStrictEqual([places(marked), gapsOf(marked), places(stuck), gapsOf(stuck), places(unmarked), gapsOf(unmarked)], [[undefined, 'fixed'], [], ['sticky', undefined], [], [undefined, undefined], [['w.position', 'fixed-children']]]), JSON.stringify([marked, stuck, unmarked]));
     // a text's own bindings, each by its token's name under the field Figma binds, the rest by value; none bound, its string
     const words = (bindings, more = {}) => one({ type: 'TEXT', text: 'Hi', textStyle: 'literal', fontSize: 14, fontFamily: 'Inter', fontStyle: 'Semi Bold Italic', lineHeight: '20', letterSpacing: '2%', ...(bindings && { bindings }), ...more }).anatomy.w, face = { fontFamily: 'Inter', fontSize: 14, fontWeight: 600, italic: true, lineHeight: 20 };

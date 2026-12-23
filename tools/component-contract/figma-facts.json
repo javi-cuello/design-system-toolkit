@@ -1016,6 +1016,13 @@
       "status": "checked",
       "source": "probe in a scratch file through the Plugin API, REST shape by exportAsync JSON_REST_V1, every node removed after, 2026-12-23",
       "on": "2026-12-23"
+    },
+    {
+      "id": "text-case-small-caps",
+      "fact": "A text's SMALL_CAPS keeps its capitals and draws its lowercase as small capitals, CSS's `small-caps`; SMALL_CAPS_FORCED draws both as small capitals, CSS's `all-small-caps`. A font without the feature refuses either: the write throws `\"SMALL_CAPS\" not supported by one or more fonts`.",
+      "status": "checked",
+      "source": "probe through the bridge, 2026-12-23: `x` and `X` at 100px in two fonts with the feature, their widths and getCSSAsync's font-variant. EB Garamond: 43 and 71 as typed, 55 and 71 `small-caps`, 55 and 55 `all-small-caps`; Source Sans 3: 46 and 52 `small-caps`, 46 and 46 `all-small-caps`; Inter throws. https://developers.figma.com/docs/plugins/api/TextCase/ words the two the other way round. No script kept",
+      "on": "2026-12-23"
     }
   ]
 }

@@ -9,7 +9,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { argsFor, combosOf, resolver, textStyleOf, expected, compareOne, comboOfVariant, measureComponent, matches, boxesOf, variantOf, stageOf, figmaPixels, readPage, PROPS, judge, lengthOf, mixOf, pageOnlySaid } from './oracle-dom.mjs';
-import { ASKED, CSS_ONLY, UNSEEN } from '../parity/page-only.mjs';
+import { cssSaid, ASKED, CSS_ONLY, UNSEEN } from '../parity/page-only.mjs';
 import { namer, partSeg, toCss, HOUSE } from './to-code.mjs';
 import { expand, variantDefaults } from './layers.mjs';
 import { ELEMENT } from './site.mjs';
@@ -219,7 +219,7 @@ ok('a length\'s functions are worked out, and a unit not given is no number', le
     // covers oracle: css-pseudo-elements
     ['css-pseudo-elements', { border: { color: '#ff0000', width: 2 } }, { border: [2, 2, 2, 2], borderColour: Array(4).fill([1, 0, 0, 1]) }, {}],
   ]) {
-    const a = read(e, {}, came), b = read(e, {}, not), { css } = CSS_ONLY.find((c) => c.id === id);
+    const a = read(e, {}, came), b = read(e, {}, not), css = cssSaid(CSS_ONLY.find((c) => c.id === id));
     ok(`${id}: the run says its form is not seen, and what it came to is held`, UNSEEN[id] && a.lines.includes(`  ${css} (${UNSEEN[id]})`) && !a.rows.length && b.rows.length === 1, JSON.stringify({ a: a.rows, b: b.rows }));
   }
   // the forms no contract states and to-code writes in no sheet: a sample sheet that gains one turns this red

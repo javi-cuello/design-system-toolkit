@@ -6,12 +6,17 @@ import capabilities from './capabilities.json' with { type: 'json' };
 
 /* A blend mode: Figma's (the snapshot's, lower case, color_dodge) is CSS's mix-blend-mode with a hyphen (color-dodge);
    normal draws none, as the walk records none. The modes the two name apart (linear_dodge is plus-lighter) are
-   capabilities.json's: each entry whose figma is one blendMode and whose css is one mix-blend-mode of another name. */
-const BLENDS = capabilities.filter((c) => c.relation === 'synonym').map((c) => [/^blendMode: ([A-Z_]+)$/.exec(c.figma || ''), /^mix-blend-mode: ([a-z-]+)$/.exec(c.css || '')]).filter(([f, c]) => f && c).map(([f, c]) => [f[1].toLowerCase(), c[1]]);
+   capabilities.json's: each row that gives a layer's one blendMode a mix-blend-mode of another name. */
+/* What a capability says CSS writes, one { property: word } per row: a word alone is every property's it lists. */
+export const cssNames = (c) => c.css.map((x) => x.property ?? x.experimental).filter(Boolean);
+export const cssRows = (c) => (c.rows || []).map(([, , v]) => (v === null ? {} : typeof v === 'object' ? v : Object.fromEntries(cssNames(c).map((p) => [p, v]))));
+const hyphened = (b) => String(b).toLowerCase().replace(/_/g, '-');
+const BLENDS = capabilities.filter((c) => c.figma.length === 1 && c.figma[0].on === 'FRAME' && c.figma[0].field === 'blendMode')
+  .flatMap((c) => c.rows.map(([mode], i) => [mode.toLowerCase(), cssRows(c)[i]['mix-blend-mode'], c.doubt])).filter(([f, w]) => w !== hyphened(f));
 export const blendToCss = (b) => { const own = BLENDS.find(([f]) => f === String(b).toLowerCase()); return own ? own[1] : String(b).replace(/_/g, '-'); };
-/* Why a blend's word is in doubt, from its capability's own note (plus-darker: the page lists it, the formal syntax does
-   not); undefined where the note says nothing of the syntax. Which browsers draw it is not in the repo: no browser support data is kept. */
-export const blendDoubt = (b) => { const w = blendToCss(b).toLowerCase(), c = capabilities.find((x) => x.relation === 'synonym' && x.css === `mix-blend-mode: ${w}`); return c && /formal syntax/.test(c.note || '') ? `${w}: ${c.note.replace(/\.$/, '')}; which browsers draw it is not known here, no browser support data is kept` : undefined; };
+/* Why a blend's word is in doubt, its capability's own `doubt`; undefined where it has none. Which browsers draw it is not
+   in the repo: no browser support data is kept. */
+export const blendDoubt = (b) => { const w = blendToCss(b).toLowerCase(), doubt = BLENDS.find(([, c]) => c === w)?.[2]; return doubt && `${w}: ${doubt}; which browsers draw it is not known here, no browser support data is kept`; };
 /* A paint's own blend, over the paints below it in its box: background-blend-mode, whose words are mix-blend-mode's less the two
    of its own (mdn-data: `<blend-mode>#` beside `<blend-mode> | plus-darker | plus-lighter`), which are the ones BLENDS holds. The
    word, or { why } where it has none. */

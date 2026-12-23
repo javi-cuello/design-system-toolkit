@@ -35,14 +35,23 @@
  *                                                        start; starts whose change no test follows to one of the others
  *   node tools/component-contract/coverage.mjs --count features [--root <dir>]   each feature of Figma or CSS with no test on a tool it crosses
  *   node tools/component-contract/coverage.mjs --count sources [--root <dir>]   each feature's side with no official page saying it
+ *   node tools/component-contract/coverage.mjs --count prose [--root <dir>]   the features whose Figma and CSS sides are still
+ *                                                        prose, not data the published lists can be asked about (wrongIn)
  *   node tools/component-contract/coverage.mjs --css-from <mdn-data css/properties.json> <version>
- *                                                        css-properties.json made again, by hand, from a new mdn-data
+ *                                                        css-properties.json and css-values.json made again, by hand, from a
+ *                                                        new mdn-data (its other files are read beside the one named)
+ *   node tools/component-contract/coverage.mjs --fields-from <rest-api-spec dist/api_types.ts> <version> <@webref/idl dom.idl> <version>
+ *                                                        platform-fields.json made again, by hand, from both
+ *   node tools/component-contract/coverage.mjs --contract-fields   contract-fields.json made again, from what derive.cjs
+ *                                                        writes over its own cases (test-coverage.mjs holds the file to it)
  */
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { componentBlocks, factIds, resolves, ariaRoles, wcagCriteria } from '../shared/kb-facts.mjs';
+import { isElement, isAttribute } from '../shared/web-names.mjs';
 import { axeStandards } from '../ui-check/axe-standards.mjs';
 import { counting, countRoot, sayCount } from '../shared/count.mjs';
 
@@ -90,13 +99,141 @@ export function editorRows(root = ROOT) {
 
 const readJson = (f) => JSON.parse(fs.readFileSync(f, 'utf8'));
 
+/* A feature is data, `{ id, family, figma: [{ on, field }], css: [{ property }|{ selector }|{ atRule }|{ function }|{ unit }|{ element }|
+   { attribute }|{ dom }|{ experimental }],
+   contract: [{ at, field }], rows: [[figma, contract, css]], source, cssSource, note }`, or still prose (`figma` and `css` strings, with a
+   `relation`). `on` is a node type or a value object (figma-nodes.json), or with `api: 'rest'` a node type of the REST
+   API's, for a field the plugin has not (platform-fields.json); `experimental` is a property mdn-data marks so, `dom` a member of
+   the DOM's Node, for what the document holds and no property says (its text, its children in order); `at` where in the contract
+   (contract-fields.json: `part`, a path of keys under one, `prop`, `variant`, `contract`); an empty side is one it does not have. `doubt`, where
+   there is one, says why a browser may not take the CSS word (rules-paint.mjs blendDoubt); the note is for a reader, no code reads it. */
+export const isData = (c) => Array.isArray(c.figma) || Array.isArray(c.css);
+export const sidesOf = (c) => (isData(c) ? { figma: !!c.figma?.length, css: !!c.css?.length } : { figma: c.relation !== 'css-only', css: c.relation !== 'figma-only' });
+export const proseItems = (caps) => caps.map((c) => ({ file: 'tools/component-contract/capabilities.json', what: c.id, text: `"${c.id}"`, bad: +!isData(c) }));
+/* The lists a feature is held to: figma-nodes.json (the plugin typings), css-values.json (mdn-data), platform-fields.json
+   (Figma's REST types and the DOM's Node) and contract-fields.json (what derive.cjs writes), either of the last two null in a tree
+   from before it, which wrongIn says. */
+export const factLists = (root = ROOT) => ({ figma: readJson(path.join(root, 'tools/component-contract/figma-nodes.json')), css: readJson(path.join(root, 'tools/component-contract/css-values.json')),
+  platform: fs.existsSync(path.join(root, 'tools/component-contract/platform-fields.json')) ? readJson(path.join(root, 'tools/component-contract/platform-fields.json')) : null,
+  contract: fs.existsSync(path.join(root, 'tools/component-contract/contract-fields.json')) ? readJson(path.join(root, 'tools/component-contract/contract-fields.json')).fields : null });
+const CSS_KINDS = { property: 'properties', selector: 'selectors', atRule: 'atRules', function: 'functions', unit: 'units', element: 'elements', attribute: 'attributes', dom: 'dom', experimental: 'experimental' };
+/* What a feature in data form names that the lists do not hold, each said with the word; none when all is there. A row's
+   side is one word, which every field or property that side lists takes, or `{ name: word }`, each held to the one it
+   names; `<length>` and its like name a type the property takes, and null is a side with no word for it, or in the
+   contract's place one nobody has read yet. The contract's words are held to no list: only its fields are. */
+export function wrongIn(c, { figma, css, platform, contract }) {
+  const out = [], bad = (w) => out.push(`capabilities.json ${c.id}: ${w}`);
+  if (!Array.isArray(c.figma) || !Array.isArray(c.css)) return [`capabilities.json ${c.id}: one side is data and the other is not: both are lists, an empty one where it has no such side`];
+  if (!c.figma.length && !c.css.length) bad('names neither a Figma field nor a CSS name');
+  if ('doubt' in c && !(typeof c.doubt === 'string' && c.doubt && c.css.length)) bad('its doubt says nothing, or there is no CSS to doubt');
+  if ('relation' in c) bad('has a relation: an empty side says it');
+  for (const [side, key] of [['figma', 'source'], ['css', 'cssSource']]) if (c[side].length && !/^https:\/\/\S+( https:\/\/\S+)*$/.test(c[key] || '')) bad(`${key} names no page`);
+  const fields = [], props = [], held = [];
+  if (!Array.isArray(c.contract)) bad('contract is no list');
+  else if (c.contract.length && !contract) bad('there is no contract-fields.json to hold its contract fields to');
+  else for (const { at, field } of c.contract) { if (contract[at === 'text part' ? 'part' : at]?.includes(field)) held.push([field]); else bad(`the contract has no "${field}" at ${at}`); }
+  for (const { on, field, api } of c.figma) {
+    if (api !== undefined) {
+      if (!platform) { bad('there is no platform-fields.json to hold a REST field to'); continue; }
+      const of = api === 'rest' && platform.rest.types[on];
+      if (!of) bad(api === 'rest' ? `"${on}" is no node type of Figma's REST API` : `"${api}" is no API of Figma's but the plugin's: rest`);
+      else if (!Object.hasOwn(of, field)) bad(`Figma's REST ${on} has no field "${field}"`);
+      else if ((figma.types[on]?.props || []).includes(field)) bad(`Figma's plugin has ${on}.${field} too: no api`);
+      else fields.push([field, `REST ${on}.${field}`, of[field] || undefined]);
+      continue;
+    }
+    const node = figma.types[on], object = figma.objects[on];
+    if (!node && !object) bad(`"${on}" is no node type or value object of Figma's`);
+    else if (![...(node || object).props, ...(node?.methods || [])].includes(field)) bad(`Figma's ${on} has no field "${field}"`);
+    else fields.push([field, `${on}.${field}`, (node ? figma.values[on] : object.values)[field]]);
+  }
+  for (const x of c.css) {
+    const [kind, name] = Object.entries(x)[0] || [];
+    if (!CSS_KINDS[kind] || Object.keys(x).length !== 1) bad(`${JSON.stringify(x)} is none of ${Object.keys(CSS_KINDS).join(', ')}`);
+    else if (kind === 'element') { if (!isElement(name)) bad(`HTML has no element "${name}"`); }
+    else if (kind === 'attribute') { if (!isAttribute(name)) bad(`HTML has no attribute "${name}"`); }
+    else if (kind === 'dom') { if (!platform) bad('there is no platform-fields.json to hold a member of the DOM to'); else if (!platform.dom.members.includes(name)) bad(`the DOM's Node has no "${name}"`); }
+    else if (kind === 'experimental') { if (Object.hasOwn(css.experimental || {}, name)) props.push([name, name, css.experimental[name]]); else bad(`mdn-data marks no property "${name}" experimental`); }
+    else if (kind === 'property' ? !Object.hasOwn(css.properties, name) : !css[CSS_KINDS[kind]].includes(name)) bad(`CSS has no ${kind} "${name}"`);
+    else if (kind === 'property') props.push([name, name, css.properties[name]]);
+  }
+  for (const row of c.rows || []) {
+    if (!Array.isArray(row) || row.length !== 3) { bad(`row ${JSON.stringify(row)} is not [figma, contract, css]`); continue; }
+    // each side's words, as [the field or property, the word it is said to take]
+    const [f, , v] = [['Figma', c.figma, fields], ['contract', Array.isArray(c.contract) ? c.contract : [], held], ['CSS', c.css, props]].map(([side, listed, known], i) => {
+      const x = row[i], names = listed.map((l) => l.field ?? l.property ?? l.experimental).filter(Boolean);
+      if (x === null) return [];
+      if (typeof x !== 'object') { if (!names.length) bad(`the row's ${side} value ${JSON.stringify(x)} has no ${side === 'CSS' ? 'property' : 'field'}`); return known.map((n) => [n, x]); }
+      if (Array.isArray(x) || !Object.keys(x).length) { bad(`the row's ${side} side names nothing: ${JSON.stringify(x)}`); return []; }
+      for (const n of Object.keys(x)) if (!names.includes(n)) bad(`the row's ${side} side says "${n}", which it does not list`);
+      return known.filter(([n]) => Object.hasOwn(x, n) && x[n] !== null).map((n) => [n, x[n[0]]]);
+    });
+    for (const [[, at, words], x] of f) {
+      if (typeof x === 'boolean' && words) bad(`Figma's ${at} is no true or false (${words.join(', ')})`);
+      if (typeof x === 'string' && !words?.includes(x)) bad(`Figma's ${at} takes no "${x}"${words ? ` (${words.join(', ')})` : ': it takes no word'}`);
+    }
+    const colour = (w, words) => words.includes('<color>') && css.color.some((k) => k.toLowerCase() === w.toLowerCase());
+    for (const [[, name, words], x] of v) for (const w of String(x).split(/\s+/)) if (!words.includes(w) && !css.wide.includes(w) && !colour(w, words)) bad(`CSS's ${name} takes no "${w}"`);
+  }
+  return out;
+}
+/* css-values.json from mdn-data's own files: each property's words and the types it takes besides (`<length>`), its syntax
+   followed through the ones it names; the same of each property it marks experimental, apart; the selectors, at-rules, functions and units. A colour is a type, never its names,
+   save the words its own syntax holds (`color`: currentColor), which every property taking one takes; and what stands inside a function's brackets is the function's own, not the property's. */
+export function cssValuesFrom({ properties, syntaxes, selectors, atRules, functions, units }) {
+  const standard = (o, status = 'standard') => Object.keys(o).filter((k) => o[k].status === status && !/^[:@]*-(?!-\*$)/.test(k)).sort();
+  const read = (syntax, out, seen) => {
+    let s = syntax.replace(/\[[^\][<>]*[∞,][^\][<>]*\](?=>)/g, '');
+    for (let was; was !== s;) { was = s; s = s.replace(/[\w-]+\([^()]*\)(?!>)/g, ' '); }
+    for (const [, prop, type, , word] of s.matchAll(/<'([\w-]+)'>|<([\w-]+(\(\))?)\s*>|((?<![\w-])-?[a-zA-Z][\w-]*)/g)) {
+      if (word) out.add(word);
+      else if (prop) { if (!seen.has(`'${prop}`) && properties[prop]) read(properties[prop].syntax, out, new Set([...seen, `'${prop}`])); }
+      else if (type === 'color' || !(type in syntaxes)) { if (!type.endsWith('()')) out.add(`<${type}>`); }
+      else if (!type.endsWith('()') && !seen.has(type)) read(syntaxes[type].syntax, out, new Set([...seen, type]));
+    }
+    return out;
+  };
+  const own = (syntax) => [...syntax.replace(/<[^>]*>/g, ' ').matchAll(/[a-zA-Z][\w-]*/g)].map(([w]) => w);
+  const words = (names) => Object.fromEntries(names.map((p) => [p, [...read(properties[p].syntax, new Set(), new Set())].sort()]));
+  return { color: own(syntaxes.color.syntax), properties: words(standard(properties)), experimental: words(standard(properties, 'experimental')), selectors: standard(selectors).filter((k) => k.startsWith(':')), atRules: standard(atRules), functions: standard(functions), units: standard(units) };
+}
+
+/* platform-fields.json, from two published type files. REST's (figma/rest-api-spec, dist/api_types.ts): each of `types`
+   by its `type` word, its own fields and those of the types it is joined to (`&`), with the words of a field that takes
+   only words, else null. The DOM's (@webref/idl, dom.idl): the attributes and methods of the interface Node. */
+export function platformFieldsFrom(ts, idl, types) {
+  const bare = ts.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
+  const text = Object.fromEntries([...bare.matchAll(/^export type (\w+) =([\s\S]*?)(?=^export |(?![\s\S]))/gm)].map(([, n, t]) => [n, t]));
+  // (what stands outside a type's braces is what it is joined to; a field starts a line one brace in)
+  const split = (t) => { let depth = 0, outside = '', inside = ''; for (const ch of t) { if (ch === '}') depth--; if (depth) inside += depth > 1 && ch === '\n' ? ' ' : ch; else outside += ch; if (ch === '{') depth++; } return { outside, inside }; };
+  const wordsOf = (t, seen = []) => { const all = t.split('|').map((x) => x.trim()).filter(Boolean).map((x) => /^'([^']*)'$/.exec(x)?.slice(1) || (/^\w+$/.test(x) && text[x] && !seen.includes(x) ? wordsOf(text[x], [...seen, x]) : null)); return all.length && all.every(Boolean) ? all.flat() : null; };
+  const fieldsOf = (n, seen = new Set()) => {
+    if (seen.has(n) || !text[n]) return {};
+    seen.add(n);
+    const { outside, inside } = split(text[n]);
+    if (outside.includes('|')) return {};
+    const own = Object.fromEntries([...inside.matchAll(/^\s*(\w+)\??:([\s\S]*?)(?=^\s*\w+\??:|(?![\s\S]))/gm)].map(([, f, t]) => [f, wordsOf(t)]));
+    return Object.assign({}, ...[...outside.matchAll(/\w+/g)].map(([x]) => fieldsOf(x, seen)), own);
+  };
+  const rest = {};
+  for (const n of Object.keys(text)) { const f = fieldsOf(n), [type] = f.type || []; if (f.type?.length === 1 && types.includes(type) && `${n}`.endsWith('Node')) rest[type] = Object.fromEntries(Object.entries(f).sort(([a], [b]) => (a < b ? -1 : 1))); }
+  const node = /^interface Node\b[^{]*\{([\s\S]*?)^\};/m.exec(idl)?.[1] || '';
+  const members = [...node.replace(/^\s*const .*$/gm, '').matchAll(/^\s*(?:\[[^\]]*\]\s*)?[^;(]*?(\w+)\s*(?:\([^;]*\))?;/gm)].map(([, m]) => m).sort();
+  return { rest: Object.fromEntries(Object.entries(rest).sort(([a], [b]) => (a < b ? -1 : 1))), members };
+}
+/* The file's text, from the same two. */
+export const platformFieldsJson = (ts, restVersion, idl, idlVersion, types) => {
+  const { rest, members } = platformFieldsFrom(ts, idl, types);
+  return `{\n"source": "coverage.mjs --fields-from, by hand: rest, figma/rest-api-spec dist/api_types.ts, each node type's fields and the words of one that takes only words; dom, @webref/idl dom.idl, the attributes and methods of Node",\n"rest": { "version": ${JSON.stringify(restVersion)}, "types": {\n${Object.entries(rest).map(([t, f]) => `${JSON.stringify(t)}: ${JSON.stringify(f)}`).join(',\n')}\n} },\n"dom": { "version": ${JSON.stringify(idlVersion)}, "members": ${JSON.stringify(members)} }\n}\n`;
+};
+
 /* Every cell, from the general sources: Map `<leg>:<id>` → { family, leg, id }. */
 export function cells(root = ROOT) {
   const out = new Map();
   const add = (family, leg, id) => out.set(`${leg}:${id}`, { family, leg, id });
   for (const c of readJson(path.join(root, 'tools/component-contract/capabilities.json')))
     for (const leg of CAPABILITY_LEGS)
-      if (!(c.relation === 'figma-only' && CODE_LEGS.includes(leg)) && !(c.relation === 'css-only' && FIGMA_LEGS.includes(leg))) add('capability', leg, c.id);
+      if (!(CODE_LEGS.includes(leg) && !sidesOf(c).css) && !(FIGMA_LEGS.includes(leg) && !sidesOf(c).figma)) add('capability', leg, c.id);
   for (const p of readJson(path.join(root, 'tools/component-contract/css-properties.json')).properties) add('css', 'probe', p);
   for (const k of Object.keys(componentBlocks(root))) add('kb-kind', 'markup', k);
   for (const g of STARTS) for (const a of changesOf(g)) add('scenario', g, a);
@@ -245,13 +382,29 @@ export const featureItems = (covered, all) => [...all].filter(([, c]) => c.famil
    no page of the one who defines that side, or its note says that side is unverified, or says "unverified"
    once more of no side by name. The page's site is read, not the page: whether it states the fact is not seen here. */
 const DEFINES = { figma: /https:\/\/(developers|help)\.figma\.com\//, css: /https:\/\/(www\.w3\.org|drafts\.csswg\.org|developer\.mozilla\.org)\// };
-export const sourceItems = (entries) => entries.flatMap((c) => Object.keys(DEFINES).filter((side) => c.relation !== (side === 'figma' ? 'css-only' : 'figma-only'))
+export const sourceItems = (entries) => entries.flatMap((c) => Object.keys(DEFINES).filter((side) => sidesOf(c)[side])
   .map((side) => {
     const note = c.note || '', unnamed = note.replace(/(css|figma) side unverified/gi, '');
     return { file: 'tools/component-contract/capabilities.json', what: `${c.id} ${side}`, text: `"${c.id}"`,
       bad: +(!DEFINES[side].test(`${c.source || ''} ${c.cssSource || ''}`) || /unverified/i.test(unnamed) || new RegExp(`${side} side unverified`, 'i').test(note)) };
   }));
 
+/* The file's text, from the same data. */
+export const cssValuesJson = (data, version, wide) => {
+  const v = cssValuesFrom(data), lines = (o) => Object.entries(o).map(([k, w]) => `${JSON.stringify(k)}: ${JSON.stringify(w)}`).join(',\n');
+  return `{\n"source": ${JSON.stringify(`mdn-data ${version} css/: each standard property's words and types, its syntax followed through syntaxes.json; color, the words of a colour's own syntax; experimental, the same of each property it marks so; the standard selectors, at-rules, functions and units`)},\n"version": ${JSON.stringify(version)},\n"wide": ${JSON.stringify(wide)},\n"color": ${JSON.stringify(v.color)},\n"properties": {\n${lines(v.properties)}\n},\n"experimental": {\n${lines(v.experimental)}\n},\n${['selectors', 'atRules', 'functions', 'units'].map((k) => `"${k}": ${JSON.stringify(v[k])}`).join(',\n')}\n}\n`;
+};
+/* contract-fields.json's text: the contract's shape is written down nowhere as data, and derive.cjs is what writes it, so
+   the fields are the ones it writes over its own cases (test-contract.mjs, watched by fixtures/contract-fields.cjs). A
+   field no case shows is not in it, and a red case gives no list. */
+export function contractFieldsJson() {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'contract-fields-')), out = path.join(dir, 'fields.json');
+  try {
+    const r = spawnSync(process.execPath, ['-r', path.join(HERE, 'fixtures/contract-fields.cjs'), path.join(HERE, 'test-contract.mjs')], { encoding: 'utf8', maxBuffer: 1 << 28, env: { ...process.env, CONTRACT_FIELDS_OUT: out } });
+    if (r.status !== 0) throw new Error(`test-contract.mjs is red, so it says no list: ${`${r.stdout}${r.stderr}`.slice(-600)}`);
+    return `{\n"source": "what derive.cjs writes over test-contract.mjs's cases, by place: coverage.mjs --contract-fields, never by hand",\n"fields": {\n${Object.entries(readJson(out)).map(([k, v]) => `${JSON.stringify(k)}: ${JSON.stringify(v)}`).join(',\n')}\n}\n}\n`;
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+}
 const pad = (s, n) => String(s).padEnd(n);
 export function table({ rows }) {
   const lines = [`${pad('family', 11)}${pad('leg', 11)}${pad('covered', 9)}${pad('waived', 8)}${pad('unclassified', 14)}${pad('cells', 7)}needs-chrome`];
@@ -266,6 +419,14 @@ export function table({ rows }) {
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return fs.realpathSync(process.argv[1]); } catch { return null; } })()) {
   const argv = process.argv.slice(2);
+  if (argv[0] === '--contract-fields' && argv.length === 1) { fs.writeFileSync(path.join(HERE, 'contract-fields.json'), contractFieldsJson()); process.exit(0); }
+  if (argv[0] === '--fields-from') {
+    const [, ts, restVersion, idl, idlVersion] = argv;
+    if (!idlVersion) { console.error('--fields-from <rest-api-spec dist/api_types.ts> <version> <@webref/idl dom.idl> <version>'); process.exit(2); }
+    fs.writeFileSync(path.join(HERE, 'platform-fields.json'), platformFieldsJson(fs.readFileSync(ts, 'utf8'), restVersion, fs.readFileSync(idl, 'utf8'), idlVersion, Object.keys(readJson(path.join(HERE, 'figma-nodes.json')).types)));
+    console.log(`platform-fields.json written from rest-api-spec ${restVersion} and @webref/idl ${idlVersion}`);
+    process.exit(0);
+  }
   if (argv[0] === '--css-from') {
     const [file, version] = argv.slice(1);
     if (!file || !version) { console.error('--css-from <mdn-data css/properties.json> <mdn-data version>'); process.exit(2); }
@@ -274,15 +435,20 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     const wide = p.all.syntax.split('|').map((k) => k.trim());
     if (!wide.every((k) => /^[a-z-]+$/.test(k))) { console.error(`--css-from: the syntax of all is no list of keywords: ${p.all.syntax}`); process.exit(1); }
     fs.writeFileSync(path.join(HERE, 'css-properties.json'), JSON.stringify({ source: `mdn-data ${version} css/properties.json: every property whose status is standard, unprefixed; wide, the words every property takes: the syntax of \`all\`, which takes them alone; initial, each longhand's initial value`, wide, properties, initial: Object.fromEntries(properties.filter((k) => typeof p[k].initial === 'string').map((k) => [k, p[k].initial])) }, null, 1) + '\n');
-    console.log(`css-properties.json: ${properties.length} properties and ${wide.length} CSS-wide keywords from mdn-data ${version}`);
+    const beside = (n) => readJson(path.join(path.dirname(file), `${n}.json`));
+    const data = { properties: p, syntaxes: beside('syntaxes'), selectors: beside('selectors'), atRules: beside('at-rules'), functions: beside('functions'), units: beside('units') };
+    fs.writeFileSync(path.join(HERE, 'css-values.json'), cssValuesJson(data, version, wide));
+    console.log(`css-properties.json and css-values.json: ${properties.length} properties and ${wide.length} CSS-wide keywords from mdn-data ${version}`);
     process.exit(0);
   }
   const at = argv.indexOf('--stage'), stage = at >= 0 ? argv[at + 1] : null;
   if (at >= 0 && !/^S\d+[a-z]?$/.test(stage || '')) { console.error('--stage S<n>[a-z], e.g. S4b'); process.exit(2); }
   const root = counting(argv) ? countRoot(ROOT, argv) : ROOT, asked = counting(argv) ? argv[argv.indexOf('--count') + 1] : null;
-  if (counting(argv) && !['changes', 'sides', 'features', 'sources'].includes(asked)) { console.error('--count changes|sides|features|sources'); process.exit(2); }
+  if (counting(argv) && !['changes', 'sides', 'features', 'sources', 'prose'].includes(asked)) { console.error('--count changes|sides|features|sources|prose'); process.exit(2); }
   const unknown = argv.filter((a, i) => !['--check', '--stage'].includes(a) && !(at >= 0 && i === at + 1) && !(asked && ['--count', asked, '--items', '--root', argv[argv.indexOf('--root') + 1]].includes(a)));
-  if (unknown.length) { console.error(`no such option: ${unknown.join(' ')}; coverage.mjs [--check | --stage S<n> | --count changes|sides|features|sources]`); process.exit(2); }
+  if (unknown.length) { console.error(`no such option: ${unknown.join(' ')}; coverage.mjs [--check | --stage S<n> | --count changes|sides|features|sources|prose]`); process.exit(2); }
+  const caps = readJson(path.join(root, 'tools/component-contract/capabilities.json'));
+  if (asked === 'prose') { sayCount(proseItems(caps), argv); process.exit(0); }
   let waivers, scenarios;
   try { ({ waivers, scenarios } = readJson(path.join(root, 'tools/component-contract/coverage.json'))); } catch (e) { console[asked ? 'error' : 'log'](`error: coverage.json: ${e.message}`); process.exit(1); }
   if (stage) {
@@ -293,13 +459,17 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     process.exit(left.length || result.errors.length ? 1 : 0);
   }
   const all = cells(root), result = classify(all, readTags(root), waivers, specSources(), { root, entries: scenarios || {} });
+  // (a tree with no feature in data form needs no list to hold it to)
+  if (caps.some(isData)) { const lists = factLists(root); for (const c of caps.filter(isData)) result.errors.push(...wrongIn(c, lists)); }
   // (an entry in error covers nothing, so it counts as bad and is said; --check is what refuses it)
   if (asked) {
     if (result.errors.length) { for (const e of result.errors) console.error(`error: ${e}`); }
-    await sayCount(asked === 'sources' ? sourceItems(readJson(path.join(root, 'tools/component-contract/capabilities.json'))) : asked === 'features' ? featureItems(result.covered, all) : startItems(result.covered, scenarios || {})[asked], argv);
+    sayCount(asked === 'sources' ? sourceItems(caps) : asked === 'features' ? featureItems(result.covered, all) : startItems(result.covered, scenarios || {})[asked], argv);
     process.exit(0);
   }
   console.log(table(result));
+  // (that it only falls is principles.mjs --check's, which holds this count's items to the base's)
+  console.log(`${caps.filter((c) => !isData(c)).length} of ${caps.length} still in prose`);
   for (const e of result.errors) console.log(`error: ${e}`);
   if (result.unclassified.length) console.log(`unclassified ${result.unclassified.length}: ${result.unclassified.slice(0, 20).join(' ')}${result.unclassified.length > 20 ? ' …' : ''} (tag the test that asserts on it, or waive it in coverage.json with a date and a reason)`);
   if (result.chrome.length) console.log(`needs Chrome ${result.chrome.length}: ${result.chrome.join(' ')} (its test can skip here, so it is not covered: point it at a test that always runs, or waive it)`);

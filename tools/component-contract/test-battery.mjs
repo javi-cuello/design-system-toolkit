@@ -25,6 +25,7 @@ import { fileURLToPath } from 'node:url';
 import { toCss } from './to-code.mjs';
 import { sizeFromCss, layoutFromCss, placeFromCss, styleFromCss, linesFromCss, autoResizeOf, LINES_CSS } from './rules.mjs';
 import { tokenNames } from './to-code.mjs';
+import { sidesOf } from './coverage.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const req = createRequire(import.meta.url);
@@ -219,7 +220,7 @@ function coverage(paths, failedCases, held_ = covers) {
   for (const r of caps) { const f = (fam[r.family] = fam[r.family] || [0, 0]); f[1]++; if (held.has(r.id) && !lost.has(r.id)) f[0]++; }
   const all = Object.values(fam).reduce((t, [a, b]) => [t[0] + a, t[1] + b], [0, 0]);
   // what both sides can say (the same, or by a synonym) is what a round trip can hold; one side's own is counted apart
-  const both = caps.filter((r) => r.relation === 'same' || r.relation === 'synonym'), bothHeld = both.filter((r) => held.has(r.id) && !lost.has(r.id)).length;
+  const both = caps.filter((r) => sidesOf(r).figma && sidesOf(r).css), bothHeld = both.filter((r) => held.has(r.id) && !lost.has(r.id)).length;
   console.log(`coverage (${paths}): ${all[0]} of ${all[1]} capabilities, ${Math.round((100 * all[0]) / all[1])}%; of the ${both.length} both sides can say, ${bothHeld} (${Math.round((100 * bothHeld) / both.length)}%) — ${Object.entries(fam).map(([f, [a, b]]) => `${f} ${a}/${b}`).join(', ')}`);
 }
 

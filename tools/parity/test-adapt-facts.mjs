@@ -5,7 +5,7 @@
 // scrolling, isolation), each as the adapter reads it: a comparison where CSS states the same thing, said where it cannot.
 import assert from 'node:assert/strict';
 import { adapt, plan, SPEC_KEYS } from './adapt.mjs';
-import { CSS_ONLY, UNREAD, ASKED, pageOnlyLines } from './page-only.mjs';
+import { cssSaid, CSS_ONLY, UNREAD, ASKED, pageOnlyLines } from './page-only.mjs';
 import { partNames } from './part-names.mjs';
 import { judge as judgeRoles, blocks } from './ax.mjs';
 import { diff } from './diff.mjs';
@@ -218,7 +218,6 @@ const FACTS = [
   ['css-decoration-double-dashed', { 'text-decoration-style': 'dashed' }, { 'text-decoration-style': 'wavy' }],
   // covers parity: css-transition
   ['css-transition', { 'transition-duration': '0.2s, 0s' }, { 'transition-duration': '0s, 0s', 'animation-name': 'none' }],
-  // covers parity: fill-visible
   ['fill-visible', { 'background-color': 'rgb(255, 0, 0)' }, { 'background-color': 'rgba(0, 0, 0, 0)' }],
 ];
 const facts = (values, node = {}) => {
@@ -252,7 +251,7 @@ for (const [id, words, node, prop, came, not] of [
 ]) {
   ok(`${id}: the run says its form is not seen, and what it came to is compared`, (() => {
     const [doc] = adapt({ name: 'F', type: 'FRAME', w: 100, h: 50, sizing: 'FIXED/FIXED', ...node }, { layers: { $root: '.root::before' } }, { snapshot: { ...SNAPSHOT, textStyles: [{ name: 'S', family: 'A', size: 10, weight: 400 }] }, tier: 'Dark' });
-    const { css } = CSS_ONLY.find((c) => c.id === id), line = pageOnlyLines([]).find((l) => l.startsWith(`  ${css} (`)) || '';
+    const css = cssSaid(CSS_ONLY.find((c) => c.id === id)), line = pageOnlyLines([]).find((l) => l.startsWith(`  ${css} (`)) || '';
     return words.test(line) && kinds(doc, prop, { $root: { [prop]: came } }) === 'match' && kinds(doc, prop, { $root: { [prop]: not } }) === 'differs'
       && plan([doc]).layers.$root.selector === '.root::before';
   })());

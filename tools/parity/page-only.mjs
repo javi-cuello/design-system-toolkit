@@ -4,7 +4,7 @@
  *
  * The differ asks the page only what the design says, so a fact Figma has no field for (a cursor, a z-index, a double
  * border) passed unseen. Each is a `pageOnly` row: said, never a difference and never a match. Which facts those are is
- * tools/component-contract/capabilities.json's to say, the cells it marks css-only; here is only how each is read.
+ * tools/component-contract/capabilities.json's to say, the cells with no Figma side; here is only how each is read.
  *
  *   ASKED              the properties the probe reads for it, in CSS's names; one that starts `=` is the computed value
  *                      (CSS Typed OM), where getComputedStyle hands back the used length: `50%`, `auto`, `min-content`
@@ -15,9 +15,13 @@
  */
 import { readFileSync } from 'node:fs';
 import { compareNames } from '../shared/output.mjs';
+import { cssNames, cssRows } from '../component-contract/rules-paint.mjs';
 
 const read = (f) => JSON.parse(readFileSync(new URL(`../component-contract/${f}`, import.meta.url), 'utf8'));
-export const CSS_ONLY = read('capabilities.json').filter((c) => c.relation === 'css-only');
+const CAPABILITIES = read('capabilities.json');
+export const CSS_ONLY = CAPABILITIES.filter((c) => !c.figma.length);
+/* A capability's CSS as its own names, for a line a person reads. */
+export const cssSaid = (c) => c.css.map((x) => Object.values(x)[0]).join(', ');
 const PROPERTIES = new Set(read('css-properties.json').properties);
 const SIDES = ['top', 'right', 'bottom', 'left'];
 /* What a page that says nothing reports, each property's `initial`: mdn-data 2.27.1, https://github.com/mdn/data/blob/main/css/properties.json */
@@ -29,8 +33,8 @@ const where = (props, test) => ({ reads: props, holds: (v) => props.filter((p) =
 const unlike = (props) => where(props, (v, p) => !v.split(', ').every((x) => x === INITIAL[p]));
 const SIZES = ['width', 'height', 'min-width', 'min-height', 'max-width', 'max-height'].map((p) => `=${p}`);
 
-/* A cell's words say most readings: `property: word | word` is that property holding one of them, `property / property`
-   either at anything but its initial value. The rest, whose words are prose: */
+/* A cell's rows say most readings: its property holding one of their words, or one of the functions it lists; with neither,
+   any of its properties at anything but its initial value. The rest: */
 const OWN = {
   'css-logical-direction': unlike(['direction', 'writing-mode']),
   'css-font-variation': unlike(['font-variation-settings', 'font-optical-sizing']),
@@ -68,18 +72,19 @@ export const UNREAD = {
   'css-semantics': 'judged by the accessibility leg (ax.mjs)',
 };
 
-function readingOf({ id, css }) {
+function readingOf(c) {
+  const { id } = c;
   if (OWN[id]) return OWN[id];
-  const listed = css.split(' / ');
-  if (listed.every((p) => PROPERTIES.has(p) && p in INITIAL)) return unlike(listed);
-  const [, prop, said] = /^([a-z-]+): (.+)$/.exec(css) || [];
-  const words = (said || '').split(/ \| |(?<=\)) /).map((w) => /^([a-z-]+)(?:\(\))?$/.exec(w)?.[1]);
-  if (!PROPERTIES.has(prop) || !words.every(Boolean)) throw new Error(`parity: capabilities.json's ${id} ("${css}") has no reading in page-only.mjs: give it one, or say in UNREAD why none can be`);
+  const listed = cssNames(c), [prop] = listed, words = [...cssRows(c).flatMap((r) => Object.values(r)), ...c.css.filter((x) => x.function).map((x) => x.function.replace('()', ''))];
+  if (!words.length && listed.length && listed.every((p) => PROPERTIES.has(p) && p in INITIAL)) return unlike(listed);
+  if (listed.length !== 1 || !PROPERTIES.has(prop) || !words.length || !words.every((w) => /^[a-z-]+$/.test(w))) throw new Error(`parity: capabilities.json's ${id} ("${cssSaid(c)}") has no reading in page-only.mjs: give it one, or say in UNREAD why none can be`);
   return where(prop === 'border-style' ? SIDES.map((s) => `border-${s}-style`) : [prop], (v) => v.split(/[\s(),]+/).some((w) => words.includes(w)));
 }
 const READINGS = CSS_ONLY.filter((c) => !Object.hasOwn(UNREAD, c.id)).map((c) => ({ id: c.id, ...readingOf(c), why: 'Figma has no field for it' }));
-/* Two the design has a field for and the stored layer did not state: a layer held while its frame scrolls, and a fill,
+/* Those the design has a field for and the stored layer did not state: a layer that sticks (Figma's REST alone says it), a face's
+   variation settings, a layer held while its frame scrolls, and a fill,
    where a hidden one is left out of the layer as none is (plugins/design-system-snapshot/code.js paintKept). */
+for (const c of CAPABILITIES.filter((x) => ['css-sticky', 'css-font-variation'].includes(x.id))) READINGS.push({ id: c.id, ...readingOf(c), why: 'the stored layer states none' });
 READINGS.push({ id: 'css-fixed', ...where(['position'], (v) => v === 'fixed'), why: 'the stored layer states no scrolling it is held through' });
 const FILL = { id: 'fill-visible', ...where(['background-color'], (v) => !/^transparent$|^rgba\(.*, 0\)$|\/ 0\)$/.test(v)), why: 'the stored layer has no fill, and records none switched off' };
 
@@ -140,5 +145,5 @@ export function pageOnlyLines(rows) {
       ...[...by].sort(([a], [b]) => compareNames(a, b)).map(([k, at]) => { const l = [...at].sort(compareNames); return `  ${k}${l.length ? `: ${l.slice(0, 4).join(', ')}${l.length > 4 ? ` … ${l.length - 4} more` : ''}` : ''}`; })];
   };
   return [...section('on the page and not in the design (said, never failing the run)', rows.filter((r) => !r.unseen)),
-    ...section('not seen, whether or not the page has it (said, never failing the run)', rows.filter((r) => r.unseen), CSS_ONLY.filter((c) => Object.hasOwn(UNSEEN, c.id)).map((c) => `${c.css} (${UNSEEN[c.id]})`))];
+    ...section('not seen, whether or not the page has it (said, never failing the run)', rows.filter((r) => r.unseen), CSS_ONLY.filter((c) => Object.hasOwn(UNSEEN, c.id)).map((c) => `${cssSaid(c)} (${UNSEEN[c.id]})`))];
 }

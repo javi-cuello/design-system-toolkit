@@ -2160,7 +2160,8 @@ ok("a mirror and a turn are carried apart", both.flip === "x" && both.rotation =
   const caps = new Map();
   const collect = (x) => { if (!x || typeof x !== "object") return; if (x.id && "figma" in x) caps.set(x.id, x); else Object.values(x).forEach(collect); };
   collect(JSON.parse(readFileSync(fileURLToPath(new URL("../../../tools/component-contract/capabilities.json", import.meta.url)), "utf8")));
-  const stated = (id) => { const m = /(\w+): ([A-Z_]+(?: \| [A-Z_]+)*)/.exec(caps.get(id).figma); return m ? m[2].split(" | ").map((v) => [v, m[1]]) : [[]]; };
+  // (each row's Figma words with the field that takes them; none, a number or a structure, is walked once as the row makes it)
+  const stated = (id) => { const { figma, rows } = caps.get(id), named = rows.flatMap(([f]) => (f && typeof f === "object" ? Object.entries(f).map(([p, v]) => [v, p]) : [[f, figma[0]?.field]])).filter(([v]) => typeof v === "string"); return named.length ? [...new Map(named.map((x) => [x.join(), x])).values()] : [[]]; };
   const at = (o, path) => path.split(".").reduce((x, k) => (x === undefined || x === null ? undefined : x[k]), o);
   const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   const black = { r: 0, g: 0, b: 0 }, white = { r: 1, g: 1, b: 1 }, red = { r: 1, g: 0, b: 0 };
@@ -2208,7 +2209,7 @@ ok("a mirror and a turn are carried apart", both.flip === "x" && both.rotation =
     // covers walk: negative-gap
     ["negative-gap", () => flow({ itemSpacing: -8 }), () => ({ gap: -8 })],
     // covers walk: size-fill-main
-    ["size-fill-main", (v, p) => inside(flow(), { [p]: v, layoutSizingVertical: "FIXED", layoutGrow: 1 }), (v) => ({ "children.0.sizing": v + "/FIXED" })],
+    ["size-fill-main", () => inside(flow(), { layoutSizingHorizontal: "FILL", layoutSizingVertical: "FIXED", layoutGrow: 1 }), () => ({ "children.0.sizing": "FILL/FIXED" })],
     // (a STRETCH layer of a row reads layoutSizingVertical FILL, the capability's own words for it)
     // covers walk: size-fill-cross
     ["size-fill-cross", (v, p) => inside(flow(), { [p]: v, layoutSizingHorizontal: "FIXED", layoutSizingVertical: "FILL" }), () => ({ "children.0.sizing": "FIXED/FILL" })],
@@ -2351,13 +2352,13 @@ ok("a mirror and a turn are carried apart", both.flip === "x" && both.rotation =
       if (!same(got, again)) wrong.push(`${v || id}: two walks of one layer differ`);
       for (const [path, want] of Object.entries(expected(v))) if (!same(at(got, path), want)) wrong.push(`${v || id}: ${path} is ${JSON.stringify(at(got, path))}, not ${JSON.stringify(want)}`);
     }
-    ok(`the walk records ${id} (${caps.get(id).figma})`, !wrong.length, wrong.join("\n") + "\n" + caps.get(id).source);
+    ok(`the walk records ${id} (${JSON.stringify(caps.get(id).figma)})`, !wrong.length, wrong.join("\n") + "\n" + caps.get(id).source);
   }
   figma.variables.getVariableByIdAsync = wasVariable;
 
   // A set of variants, one a state: each kept under its own name with what it alone draws. The states' names are their
-  // capabilities' own, and the walk reads none of them for its meaning.
-  const states = Object.fromEntries(["state-hover", "state-pressed", "state-focus", "state-disabled", "state-checked"].map((id) => [id, /variant\S* (?:State=)?(\w+)/.exec(caps.get(id).figma)[1]]));
+  // capabilities' ids', and the walk reads none of them for its meaning.
+  const states = Object.fromEntries(["state-hover", "state-pressed", "state-focus", "state-disabled", "state-checked"].map((id) => [id, id[6].toUpperCase() + id.slice(7)]));
   const names = ["Rest", ...Object.values(states)], shade = (i) => ({ r: i / 5, g: 0, b: 0 });
   const readSet = async () => {
     const set = { type: "COMPONENT_SET", name: "Chip", id: "90:1", width: 100, height: 40, boundVariables: {}, componentPropertyDefinitions: { State: { type: "VARIANT", defaultValue: "Rest", variantOptions: names } },
@@ -2502,7 +2503,7 @@ ok("a mirror and a turn are carried apart", both.flip === "x" && both.rotation =
   ok("a cropped image keeps the part it shows; one whose crop Figma does not give stays its word", eq(await paints({ ...image, scaleMode: "CROP", imageTransform: crop }, { ...image, scaleMode: "CROP" }), [{ type: "IMAGE", scaleMode: "CROP", imageTransform: crop }, "IMAGE:CROP"]));
   // covers walk: fill-image-tile
   ok("a tiled image keeps its scale", eq(await paints({ ...image, scaleMode: "TILE", scalingFactor: 0.5 }, { ...image, scaleMode: "TILE" }), [{ type: "IMAGE", scaleMode: "TILE", scalingFactor: 0.5 }, "IMAGE:TILE"]));
-  // covers walk: image-filters
+  // covers walk: image-filters image-filters-no-css
   ok("an image's filters off 0 are kept, and none where all are 0", eq(await paints({ ...image, filters: { exposure: 0.2, contrast: 0, tint: -1 } }, { ...image, filters: { exposure: 0 } }), [{ type: "IMAGE", scaleMode: "FILL", filters: { exposure: 0.2, tint: -1 } }, "IMAGE:FILL"]));
   const video = { type: "VIDEO", scaleMode: "FIT", videoHash: "v" };
   // covers walk: fill-video
@@ -2553,6 +2554,7 @@ ok("a mirror and a turn are carried apart", both.flip === "x" && both.rotation =
   const partly = words({ boundVariables: { fontSize: alias("One") }, getStyledTextSegments: () => [{ boundVariables: { fontSize: alias("One")[0] } }, { boundVariables: {} }] }), partlyRead = await walk(partly, 1);
   ok("…and one bound in a part alone, which Figma lists as the whole text's (figma-fact:part-bound-reads-as-bound), is said unread too", !("bindings" in partlyRead) && eq(unrecorded(partly, partlyRead), ["Words.boundVariables.fontSize"]), JSON.stringify([partlyRead, unrecorded(partly, partlyRead)]));
   const slanted = words({ fontName: mixed, getStyledTextSegments: cut([0, -10].map((slnt, i) => ({ start: i, end: i + 1, fontName: { family: "Inter", style: "Regular", variationSettings: { slnt } } }))) });
+  // covers walk: css-font-variation
   ok("…and parts that differ in a font axis alone, their weight aside, are said unread (figma-fact:axes-beside-the-style-name)", eq(unrecorded(slanted, await walk(slanted, 1)), ["Words.fontName.variationSettings"]), JSON.stringify(unrecorded(slanted, await walk(slanted, 1))));
 
   // covers walk: css-fixed

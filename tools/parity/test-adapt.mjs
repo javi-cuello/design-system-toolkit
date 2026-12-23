@@ -10,6 +10,7 @@ import { adapt, plan, carriers, SLACK_CAP, SPEC_KEYS, unreadRules, libraryIndex,
 import { diff, BAD } from './diff.mjs';
 import { KINDS } from './schema.mjs';
 import { namer } from '../component-contract/to-code.mjs';
+import { cssRows } from '../component-contract/rules.mjs';
 
 let n = 0;
 const ok = (name, cond) => { n++; assert.ok(cond, name); console.log('ok', name); };
@@ -931,7 +932,7 @@ ok('a vector\'s outline, paths and each path\'s fill rule and data are declared,
   // covers parity: align-justified case-upper case-lower case-title align-vertical text-autoresize-width-height text-autoresize-height text-autoresize-none text-autoresize-truncate
   // covers parity: characters text-prop var-string fill-opacity bound-gradient-stop radius-per-corner instance-overrides size-fill-cross absolute-in-auto-layout group
   for (const row of rows) {
-    const [id, , stated, from] = row, want = stated || Object.fromEntries([caps.get(id).css.split(/:\s*/)]), got = read(row);
+    const [id, , stated, from] = row, want = stated || cssRows(caps.get(id))[0], got = read(row);
     ok(`${id}: ${JSON.stringify(want)} (${from})`, caps.has(id) && /^https:/.test(from) && Object.entries(want).every(([k, v]) => got[k] === v) && JSON.stringify(read(row)) === JSON.stringify(got));
   }
 }
@@ -1029,7 +1030,7 @@ ok('a disabled and a checked instance are the attribute, and the live checked st
   // covers parity: paragraph-indent
   ok('a paragraph\'s indent is text-indent', of(T({ paragraphIndent: 12 }))['text-indent'] === '12px' && of(T({}))['text-indent'] === undefined);
   // https://www.w3.org/TR/filter-effects-1/#funcdef-filter-blur: a standard deviation, half Figma's radius (forum.figma.com/t/81631)
-  // covers parity: layer-blur background-blur progressive-blur
+  // covers parity: layer-blur background-blur
   ok('a blur is filter or backdrop-filter at half its radius; a progressive one, or two, is said', (() => {
     const g = of(F(effect({ type: 'LAYER_BLUR', blur: 8 }, { type: 'BACKGROUND_BLUR', blur: 20 })));
     return g.filter === 'blur(4px)' && g['backdrop-filter'] === 'blur(10px)' && /^unresolved: a progressive/.test(of(F(effect({ type: 'LAYER_BLUR', blur: 8, blurType: 'PROGRESSIVE' }))).filter)

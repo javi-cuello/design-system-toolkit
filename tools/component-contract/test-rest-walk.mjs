@@ -143,6 +143,7 @@ await why(set([box('9:2', 'Size=sm')]), /does not give \(TEXT\.textWrapStyle/, '
     // (milliseconds on both sides: the plugin's Trigger page, "Both timeout and delay are stored in milliseconds")
     ok('…a trigger\'s timeout and delay as they stand, and a duration inside a condition in seconds', !!r.comp && eq(r.comp.variants[0].reactions, [{ trigger: { type: 'AFTER_TIMEOUT', timeout: 800 }, actions: [back] }, { trigger: { type: 'MOUSE_ENTER', delay: 100 }, actions: [{ type: 'CONDITIONAL', conditionalBlocks: [{ actions: [{ type: 'BACK', transition: { type: 'DISSOLVE', duration: Math.fround(0.3) } }] }] }] }]) && !JSON.stringify(r.unread || []).includes('prototype'), r); }
   { const r = await read(set([box('9:2', 'Size=sm', { overflowDirection: 'VERTICAL_SCROLLING', children: [box('9:7', 'Head', { scrollBehavior: 'STICKY_SCROLLS' }), box('9:8', 'Body', { scrollBehavior: 'SCROLLS' })] })])), v = r.comp && r.comp.variants[0];
+    // covers walk: css-sticky
     ok('a layer that sticks while its frame scrolls is recorded by REST\'s word, counted in no fixed ones and not said unread', !!v && eq(v.children.map((c) => c.scrollBehavior), ['STICKY_SCROLLS', undefined]) && !('numberOfFixedChildren' in v) && r.unread.length === 1, r);
     // the same set as the plugin gives it, which has no word for sticky, and one that differs in a fact both state
     const stored = JSON.parse(JSON.stringify(r.comp)); delete stored.variants[0].children[0].scrollBehavior;

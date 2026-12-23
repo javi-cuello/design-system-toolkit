@@ -10,7 +10,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { shapeOf, actFills, frozenCounts, sayFrozen, compareLibrary, firstDrawn, shapeDiff, sayRows, offlineFile, fakeFigma, runOffline, nodeSetsFrom, nodeSetsJson, codeKey, keyAt, baseOf, shapeExcuses, PUBLIC_MARK, closureAt, codeFiles, drawLibrary, clipsOf, sentence } from './offline-figma.mjs';
+import { shapeOf, actFills, frozenCounts, sayFrozen, compareLibrary, firstDrawn, shapeDiff, sayRows, offlineFile, fakeFigma, runOffline, nodeSetsFrom, nodeSetsJson, valueSetsFrom, codeKey, keyAt, baseOf, shapeExcuses, PUBLIC_MARK, closureAt, codeFiles, drawLibrary, clipsOf, sentence } from './offline-figma.mjs';
 const { aliasKey, aliasOf } = (await import('node:module')).createRequire(import.meta.url)('../shared/privacy.cjs');
 import { readDrawSet } from './panel.mjs';
 import { lostOf, refusedLoss, figmaRoundLines, acceptOutcome, checkOutcome, counts } from './eval.mjs';
@@ -168,6 +168,12 @@ try {
   else if (found.length) ok(`figma-nodes.json (typings ${sets.typings}) is the installed typings' (${found.map((x) => x.version).join(', ')}): node offline-figma.mjs --node-sets ${found[0].f}`, false);
   else console.log(`skip: figma-nodes.json (typings ${sets.typings}) not held to the typings: none installed here`);
   ok('…the generator reads a mixin\'s members through every interface that extends it', JSON.stringify(nodeSetsFrom('interface AMixin { a: number\n f(): void }\ninterface FrameNode extends AMixin, BMixin { readonly type: \'FRAME\' }\ninterface BMixin { b?: string }').FRAME) === '{"props":["a","b","type"],"methods":["f"],"readonly":["type"]}');
+  // the words a field takes, from the same typings: a named list, one written on the field, one several object types share
+  { const v = valueSetsFrom("type Mask = 'ALPHA' | 'VECTOR'\ninterface AMixin {\n mask: Mask | PluginAPI['mixed']\n align: 'MIN' | 'MAX'\n height: Tall\n fills: ReadonlyArray<Paint>\n parent: Host\n width: number\n}\ntype Tall =\n  | {\n      readonly value: number\n      readonly unit: 'PIXELS' | 'PERCENT'\n    }\n  | {\n      readonly unit: 'AUTO'\n    }\ntype Paint = Solid\ninterface Solid {\n readonly type: 'SOLID'\n readonly mode?: Mask\n readonly alpha?: number\n}\ninterface Host {\n kind: 'HOST'\n remove(): void\n}\ninterface FrameNode extends AMixin {}\n");
+    ok('the words a field takes are read by node type and field, a named list and one written on the field alike, a field of no words left out', JSON.stringify(v.values.FRAME) === '{"align":["MIN","MAX"],"mask":["ALPHA","VECTOR"]}', v.values.FRAME);
+    ok('…and each value object a field holds, through a union or a type literal, with its own; one with methods is none', JSON.stringify(v.objects) === '{"Solid":{"props":["alpha","mode","type"],"values":{"mode":["ALPHA","VECTOR"],"type":["SOLID"]}},"Tall":{"props":["unit","value"],"values":{"unit":["PIXELS","PERCENT","AUTO"]}}}', v.objects); }
+  { const parts = ["interface AMixin {\n mask: 'ALPHA' | 'VECTOR'\n fills: Paint\n}\n", "interface Paint {\n type: 'SOLID'\n}\n", 'interface FrameNode extends AMixin {}\n', "interface TextNode extends AMixin {\n textCase: 'UPPER'\n}\n"], made = (list) => nodeSetsJson(list.join(''), '1');
+    ok('…the file made twice is the same, byte for byte, whatever order the typings declare their types in', made(parts) === made(parts) && made([...parts].reverse()) === made(parts)); }
   ok('…a member read-only where it is declared so, and a generic\'s or a signature\'s own lines no member', JSON.stringify(nodeSetsFrom('interface FrameNode { readonly width: number\n get<\n  T,\n >(\n  x: T,\n ): Array<\n  Pick<T, \'a\'>\n >\n on: (e: number) => void }').FRAME) === '{"props":["on","width"],"methods":["get"],"readonly":["width"]}');
 }
 

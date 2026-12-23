@@ -8,8 +8,8 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { tally } from '../shared/count.mjs';
-import { scratchRepo } from '../shared/scratch-repo.mjs';
-import { cells, readTags, tagsIn, classify, table, editorRows, waiversFor, changesOf, startItems, featureItems, sourceItems } from './coverage.mjs';
+import { cells, readTags, tagsIn, classify, table, editorRows, waiversFor, changesOf, startItems, featureItems, sourceItems, wrongIn, platformFieldsFrom, factLists, sidesOf, cssValuesFrom, cssValuesJson, contractFieldsJson } from './coverage.mjs';
+import { worse } from '../toolkit-check/principles.mjs';
 import { COMPONENTS, A11Y_PAGES } from '../shared/kb-facts.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -203,6 +203,78 @@ const green = run({ TOOLKIT_COVERAGE_ROOT: root }, '--check');
 ok('…and 0 once every cell is covered or waived', green.status === 0 && !/error|unclassified \d/.test(green.stdout), green.stdout);
 write('tools/component-contract/coverage.json', JSON.stringify({ waivers: [{ date: '2026-12-04', cells: r.unclassified }] }));
 ok('…and 1 on an error, though nothing is unclassified', run({ TOOLKIT_COVERAGE_ROOT: root }, '--check').status === 1);
+// a feature in data form is held to the published lists; one still in prose is counted, and the count only falls
+{
+  const lists = factLists(), whole = { id: 'case', family: 'text', figma: [{ on: 'TEXT', field: 'textCase' }], css: [{ property: 'font-variant-caps' }], contract: [{ at: 'part', field: 'textCase' }], rows: [['SMALL_CAPS', 'small_caps', 'small-caps']], source: 'https://a.example/x', cssSource: 'https://b.example/y', note: '' };
+  const says = (over, re) => { const w = wrongIn({ ...whole, ...over }, lists); return w.length === 1 && re.test(w[0]); };
+  ok('a feature whose every name and word is in the lists has nothing wrong', wrongIn(whole, lists).length === 0, wrongIn(whole, lists));
+  ok('a misspelt Figma field is refused by its name', says({ figma: [{ on: 'TEXT', field: 'textCse' }], rows: [] }, /TEXT has no field "textCse"/));
+  ok('…and a node type Figma does not have', says({ figma: [{ on: 'TXT', field: 'textCase' }], rows: [] }, /"TXT" is no node type/));
+  ok('a value of another field\'s list is refused', says({ rows: [['UNDERLINE', null, 'small-caps']] }, /TEXT\.textCase takes no "UNDERLINE"/));
+  ok('…and a true or false where the field takes words', says({ rows: [[true, null, 'small-caps']] }, /textCase is no true or false/));
+  ok('an unknown CSS property is refused', says({ css: [{ property: 'font-variant-cap' }], rows: [] }, /no property "font-variant-cap"/));
+  ok('…and an unknown selector, at-rule, function and unit', ['selector', 'atRule', 'function', 'unit'].every((k) => says({ css: [{ [k]: 'nope' }], rows: [] }, new RegExp(`no ${k} "nope"`))));
+  ok('a word the property does not take is refused', says({ rows: [['SMALL_CAPS', null, 'tiny-caps']] }, /font-variant-caps takes no "tiny-caps"/));
+  // a row's side that names several fields says one value for each, by its name
+  const two = { figma: [{ on: 'FRAME', field: 'layoutMode' }, { on: 'FRAME', field: 'layoutWrap' }], css: [{ property: 'white-space' }, { property: 'text-overflow' }], contract: [{ at: 'layout', field: 'direction' }, { at: 'layout', field: 'wrap' }] };
+  const each = [{ layoutMode: 'HORIZONTAL', layoutWrap: 'WRAP' }, { direction: 'row', wrap: true }, { 'white-space': 'nowrap', 'text-overflow': 'ellipsis' }];
+  const but = (i, v) => ({ ...two, rows: [each.map((x, j) => (i === j ? v : x))] });
+  ok('a row\'s side may say one value per name, each held to that field or property alone', wrongIn({ ...whole, ...two, rows: [each] }, lists).length === 0, wrongIn({ ...whole, ...two, rows: [each] }, lists));
+  ok('…a word of the other field is refused, on either side', says(but(0, { layoutMode: 'WRAP' }), /FRAME\.layoutMode takes no "WRAP"/) && says(but(2, { 'white-space': 'ellipsis' }), /white-space takes no "ellipsis"/));
+  ok('…and a name the feature does not list, on each side', says(but(0, { layoutGrow: 1 }), /Figma side says "layoutGrow", which it does not list/) && says(but(1, { gap: 'x' }), /contract side says "gap", which it does not list/) && says(but(2, { color: 'red' }), /CSS side says "color", which it does not list/));
+  ok('…and one that says nothing', says(but(0, {}), /Figma side names nothing/) && says(but(2, []), /CSS side names nothing/));
+  // (grid-child-align's rows: one word both its fields take)
+  ok('a plain value on a side of several fields is each one\'s, so one of them not taking it is refused', says({ ...two, rows: [['WRAP', null, null]] }, /FRAME\.layoutMode takes no "WRAP"/)
+    && wrongIn({ ...whole, figma: ['gridChildHorizontalAlign', 'gridChildVerticalAlign'].map((field) => ({ on: 'FRAME', field })), css: [{ property: 'justify-self' }, { property: 'align-self' }], rows: [['MIN', null, 'start']] }, lists).length === 0);
+  ok('an HTML element is held to HTML\'s own', wrongIn({ ...whole, css: [{ element: 'a' }], rows: [] }, lists).length === 0 && says({ css: [{ element: 'anchor' }], rows: [] }, /HTML has no element "anchor"/));
+  ok('…an attribute to HTML\'s, and a member of the document\'s nodes to the DOM\'s', wrongIn({ ...whole, css: [{ attribute: 'class' }, { dom: 'textContent' }, { dom: 'childNodes' }], rows: [] }, lists).length === 0
+    && says({ css: [{ attribute: 'variant' }], rows: [] }, /HTML has no attribute "variant"/) && says({ css: [{ dom: 'text' }], rows: [] }, /the DOM's Node has no "text"/));
+  ok('a property mdn-data marks experimental is said as one, and is no standard one; a standard one is not experimental', wrongIn({ ...whole, css: [{ experimental: 'position-anchor' }], rows: [[null, null, 'auto']] }, lists).length === 0
+    && says({ css: [{ property: 'position-anchor' }], rows: [] }, /no property "position-anchor"/) && says({ css: [{ experimental: 'color' }], rows: [] }, /marks no property "color" experimental/) && says({ css: [{ experimental: 'position-anchor' }], rows: [[null, null, 'centre']] }, /position-anchor takes no "centre"/));
+  ok('a field only Figma\'s REST API has is said as REST\'s, its words held to it', wrongIn({ ...whole, figma: [{ on: 'FRAME', field: 'scrollBehavior', api: 'rest' }], rows: [['STICKY_SCROLLS', null, null]] }, lists).length === 0
+    && says({ figma: [{ on: 'FRAME', field: 'scrollBehavior' }], rows: [] }, /FRAME has no field "scrollBehavior"/) && says({ figma: [{ on: 'FRAME', field: 'scrollBehaviour', api: 'rest' }], rows: [] }, /REST FRAME has no field "scrollBehaviour"/)
+    && says({ figma: [{ on: 'FRAME', field: 'scrollBehavior', api: 'rest' }], rows: [['STICKY', null, null]] }, /REST FRAME\.scrollBehavior takes no "STICKY"/));
+  ok('…one the plugin has too is not, nor an API or a node type there is none of', says({ figma: [{ on: 'FRAME', field: 'opacity', api: 'rest' }], rows: [] }, /plugin has FRAME\.opacity too/) && says({ figma: [{ on: 'FRAME', field: 'opacity', api: 'web' }], rows: [] }, /"web" is no API/) && says({ figma: [{ on: 'Paint', field: 'opacity', api: 'rest' }], rows: [] }, /"Paint" is no node type of Figma's REST/));
+  { const ts = "export type Held = {\n  /**\n   * a: 'NO'\n   */\n  a?: 'ONE' | Word\n  b: { c: number\n    d: 'IN' }\n}\nexport type Word = 'TWO' | 'THREE'\nexport type BoxNode = { type: 'BOX' } & Held & Any\nexport type OtherNode = { type: 'OTHER' } & Held\nexport type Any = BoxNode | OtherNode\n";
+    const idl = 'interface NodeList {\n  getter Node? item(unsigned long index);\n};\ninterface Node : EventTarget {\n  const unsigned short ELEMENT_NODE = 1;\n  readonly attribute DOMString nodeName;\n  [SameObject] readonly attribute NodeList childNodes;\n  [CEReactions, NewObject] Node cloneNode(optional boolean subtree = false);\n};\n';
+    const got = platformFieldsFrom(ts, idl, ['BOX']);
+    ok('REST\'s fields are read through the types a node is joined to, only a field of words with its words; the DOM\'s without its constants', JSON.stringify(got) === JSON.stringify({ rest: { BOX: { a: ['ONE', 'TWO', 'THREE'], b: null, type: ['BOX'] } }, members: ['childNodes', 'cloneNode', 'nodeName'] }), got); }
+  ok('a custom property goes by mdn-data\'s name for it', wrongIn({ ...whole, css: [{ property: '--*' }], rows: [] }, lists).length === 0, wrongIn({ ...whole, css: [{ property: '--*' }], rows: [] }, lists));
+  ok('currentcolor is a word of a property that takes a colour, in any case, and of no other', wrongIn({ ...whole, css: [{ property: 'border-top-color' }], rows: [[null, null, 'currentcolor'], [null, null, 'currentColor']] }, lists).length === 0 && says({ rows: [[null, null, 'currentcolor']] }, /font-variant-caps takes no "currentcolor"/));
+  ok('a contract field is held to the ones derive writes, at the place it writes them', wrongIn({ ...whole, contract: [{ at: 'part', field: 'opacity' }, { at: 'text part', field: 'typography' }, { at: 'layout.padding', field: 'top' }, { at: 'prop', field: 'default' }], rows: [] }, lists).length === 0
+    && says({ contract: [{ at: 'part', field: 'opacty' }], rows: [] }, /the contract has no "opacty" at part/) && says({ contract: [{ at: 'layout', field: 'opacity' }], rows: [] }, /the contract has no "opacity" at layout/) && says({ contract: [{ at: 'lay', field: 'gap' }], rows: [] }, /the contract has no "gap" at lay/));
+  ok('…and a contract side that is no list, or a row\'s word with no field to be of, is refused', says({ contract: 'opacity', rows: [] }, /contract is no list/) && says({ contract: [], rows: [['SMALL_CAPS', 'small_caps', 'small-caps']] }, /contract value "small_caps" has no field/));
+  ok('…and with no list to ask, it is said, never passed', wrongIn(whole, { ...lists, contract: null }).some((w) => /no contract-fields\.json/.test(w)));
+  { const made = contractFieldsJson(), file = fs.readFileSync(path.join(HERE, 'contract-fields.json'), 'utf8');
+    ok('contract-fields.json is what derive writes over its own cases (made again by coverage.mjs --contract-fields)', made === file, 'made again, it differs: node tools/component-contract/coverage.mjs --contract-fields'); }
+  ok('a doubt that says nothing, or with no CSS to doubt, is refused', says({ doubt: '' }, /its doubt says nothing/) && says({ doubt: 'no', css: [], rows: [] }, /its doubt says nothing/) && wrongIn({ ...whole, doubt: 'the grammar lacks it' }, lists).length === 0);
+  ok('a side with no page named is refused', says({ cssSource: '' }, /cssSource names no page/));
+  ok('the sides of a feature are the same said either way', JSON.stringify([sidesOf(whole), sidesOf({ ...whole, css: [] }), sidesOf({ ...whole, figma: [] })]) === JSON.stringify(['same', 'figma-only', 'css-only'].map((relation) => sidesOf({ relation }))));
+  const st = (syntax) => ({ syntax, status: 'standard' });
+  const data = { properties: { a: st("<two> | <'b'> | <length [0,∞]>"), b: st('fit(<length> | inner) | <color>'), '-x-c': st('no'), '--*': st('<any>'), d: { syntax: 'no', status: 'experimental' } }, syntaxes: { two: { syntax: 'one | <two> | <color>' }, color: { syntax: '<named> | now' }, named: { syntax: 'red' } }, selectors: { ':is()': st(''), 'A B': st('') }, atRules: { '@media': st('') }, functions: { 'fit()': st('') }, units: { px: st('') } }, v = cssValuesFrom(data);
+  ok('CSS\'s words are read through the syntaxes a property names, a colour and a length as types, a function\'s own left out', JSON.stringify(v) === JSON.stringify({ color: ['now'], properties: { '--*': ['<any>'], a: ['<color>', '<length>', 'one'], b: ['<color>'] }, experimental: { d: ['no'] }, selectors: [':is()'], atRules: ['@media'], functions: ['fit()'], units: ['px'] }), v);
+  // (the same data listed in another order is the same input: a package's order is no fact)
+  { const turned = (o) => Object.fromEntries(Object.entries(o).reverse()), other = Object.fromEntries(Object.entries(data).map(([k, o]) => [k, turned(o)]));
+    ok('…the file made twice is the same, byte for byte, whatever order the data comes in', cssValuesJson(data, '1', ['initial']) === cssValuesJson(data, '1', ['initial']) && cssValuesJson(other, '1', ['initial']) === cssValuesJson(data, '1', ['initial'])); }
+  // (mdn-data as a checkout installs it: this one's docs site, or the main checkout's where this is a worktree)
+  { const file = JSON.parse(fs.readFileSync(path.join(HERE, 'css-values.json'), 'utf8')), common = spawnSync('git', ['-C', HERE, 'rev-parse', '--git-common-dir'], { encoding: 'utf8' }).stdout.trim();
+    const at = [path.resolve(HERE, '..', '..'), ...(common ? [path.dirname(path.resolve(HERE, common))] : [])].map((r) => path.join(r, `tools/docs-site/node_modules/.pnpm/mdn-data@${file.version}/node_modules/mdn-data/css`)).find((d) => fs.existsSync(d));
+    const read = (f) => JSON.parse(fs.readFileSync(path.join(at, `${f}.json`), 'utf8'));
+    if (at) ok(`css-values.json is what mdn-data ${file.version} says`, cssValuesJson({ ...Object.fromEntries(['properties', 'syntaxes', 'selectors', 'functions', 'units'].map((k) => [k, read(k)])), atRules: read('at-rules') }, file.version, file.wide) === fs.readFileSync(path.join(HERE, 'css-values.json'), 'utf8'), 'node tools/component-contract/coverage.mjs --css-from <its properties.json> <version>');
+    else console.log(`skip: css-values.json not held to mdn-data ${file.version}: not installed here`); }
+  const file = path.join(root, 'tools/component-contract/capabilities.json'), kept = fs.readFileSync(file, 'utf8'), proseOf = (list) => { fs.writeFileSync(file, JSON.stringify(list)); return { items: JSON.parse(run({}, '--count', 'prose', '--root', root, '--items').stdout) }; };
+  const prose = { id: 'case', relation: 'same', figma: 'textCase', css: 'x' }, before = proseOf([whole]), after = proseOf([prose]);
+  ok('a feature put back in prose is worse than the base, and one made data is not', worse({ A5: before }, { A5: after }).length === 1 && worse({ A5: after }, { A5: before }).length === 0, worse({ A5: before }, { A5: after }));
+  ok('…and one added in prose is worse', worse({ A5: before }, { A5: proseOf([whole, { ...prose, id: 'new' }]) }).length === 1);
+  for (const f of ['figma-nodes.json', 'css-values.json', 'platform-fields.json', 'contract-fields.json']) fs.copyFileSync(new URL(f, import.meta.url), path.join(root, 'tools/component-contract', f));
+  fs.writeFileSync(file, JSON.stringify([{ ...whole, css: [{ property: 'nope' }], rows: [] }, prose]));
+  const said = run({ TOOLKIT_COVERAGE_ROOT: root }, '--check').stdout;
+  ok('--check says the wrong word and how many are still in prose', /CSS has no property "nope"/.test(said) && /^1 of 2 still in prose$/m.test(said), said);
+  { fs.rmSync(path.join(root, 'tools/component-contract/platform-fields.json')); fs.writeFileSync(file, JSON.stringify([{ ...whole, figma: [{ on: 'FRAME', field: 'scrollBehavior', api: 'rest' }], css: [{ dom: 'textContent' }], rows: [] }, prose]));
+    const older = run({}, '--count', 'sides', '--root', root);
+    ok('a tree from before platform-fields.json is still counted, the missing list said', older.status === 0 && /^\d+ of \d+\n$/.test(older.stdout) && (older.stderr.match(/no platform-fields\.json/g) || []).length === 2, older.stdout + older.stderr); }
+  fs.writeFileSync(file, kept);
+}
 const inError = run({}, '--count', 'sides', '--root', root);
 ok('…while a count of it is still a number, the error said beside it: a rule made stricter can count the tree from before it', inError.status === 0 && /^\d+ of \d+\n$/.test(inError.stdout) && /^error: /m.test(inError.stderr), inError.stdout + inError.stderr);
 write('tools/component-contract/coverage.json', '{ not json');

@@ -10,7 +10,7 @@ import { declarations, outlineOf, borderBox } from './css.mjs';
 import { expand, openForeign } from './layers.mjs';
 import { toElement } from './to-markup.mjs';
 import { ELEMENT } from './site.mjs';
-import { typeFromFigma, fillCss, fillsFromCss, throughHooks, hookFrom, centreInset, centredInset } from './rules.mjs';
+import { cssNames, typeFromFigma, fillCss, fillsFromCss, throughHooks, hookFrom, centreInset, centredInset } from './rules.mjs';
 
 /* This suite reads no project: its root is a stand-in whose one project stores a contract that does not parse, so a read
    of the projects slipped back in goes red at once (each project's store is its own state, bin/check's s_rebuild). */
@@ -914,6 +914,7 @@ ok('a stroke whose weight the contract does not record is said, never drawn at 1
 { const at = (border, more = {}, how = {}) => declarations({ kind: 'graphic', width: 80, height: 40, ...more, border: { color: 'C/line', width: 2, ...border } }, how, names);
   const d = (r) => Object.fromEntries(r.decls), said = (r) => r.unread.filter((u) => /^border\.join/.test(u)).length, same = (b, more, how) => JSON.stringify(at({ ...b, join: 'round' }, more, how)) === JSON.stringify(at(b, more, how));
   const v = (join) => at({ join }, {}, { vector: true });
+  // covers to-code: stroke-join
   ok('a vector\'s stroke turns its corners as the design\'s do, and a join no one word says is said', d(v('round'))['stroke-linejoin'] === 'round' && d(v('bevel'))['stroke-linejoin'] === 'bevel' && !('stroke-linejoin' in d(v('miter'))) && !('stroke-linejoin' in d(v('mixed'))) && said(v('mixed')) === 1 && !said(v('round')));
   const round = at({ align: 'center', join: 'round' });
   ok('a round join on a square box is its outline round a corner all but square', d(round)['border-radius'] === '0.01px' && d(round).outline === '2px solid var(--c-line)' && !said(round), JSON.stringify(round));
@@ -3398,6 +3399,7 @@ ok('a placed component stretched by its insets takes no size from its main', dec
   const d = declarations({ kind: 'container', shadow: { layers: [sh(), sh('MULTIPLY')] } }, { pseudo: true }, names);
   const v = Object.fromEntries(d.decls), b = Object.fromEntries(d.before || []);
   const under = declarations({ kind: 'container', shadow: { layers: [sh('MULTIPLY'), sh()] } }, { pseudo: true }, names);
+  // covers to-code: shadow-blend
   ok('a blended shadow layer on top is drawn by a ::before in its blend', v['box-shadow'] === 'inset 0 0 4px 0 rgb(0 0 0 / 0.05)' && v.position === 'relative' && b['box-shadow'] === 'inset 0 0 4px 0 rgb(0 0 0 / 0.05)' && b['mix-blend-mode'] === 'multiply' && b.inset === '0' && !d.unread.length
     && !under.before && under.unread.some((u) => /^shadow\.blendMode/.test(u)), JSON.stringify([d, under])); }
 // a gradient stroke: a border painted by border-image where it takes room, all round, square; any other said, never one
@@ -3884,8 +3886,8 @@ ok('a placed component stretched by its insets takes no size from its main', dec
 // capability names none, or its longhands. Each is written twice and is the same both times
 {
   const read = (f) => JSON.parse(fs.readFileSync(new URL(f, import.meta.url), 'utf8'));
-  const css = new Map(read('./capabilities.json').map((c) => [c.id, c.css])), standard = new Set(read('./css-properties.json').properties);
-  const properties = (id) => css.get(id).replace(/\([^)]*\)/g, '').match(/[a-z-]+/g).filter((p) => standard.has(p)).map((p) => p.replace(/width$/, 'inline-size').replace(/height$/, 'block-size'));
+  const css = new Map(read('./capabilities.json').map((c) => [c.id, cssNames(c)])), standard = new Set(read('./css-properties.json').properties);
+  const properties = (id) => css.get(id).filter((p) => standard.has(p)).map((p) => p.replace(/width$/, 'inline-size').replace(/height$/, 'block-size'));
   const mdn = 'https://developer.mozilla.org/en-US/docs/Web/CSS/', figma = 'https://developers.figma.com/docs/plugins/api/';
   const row = (l) => () => decl({ kind: 'container', layout: { direction: 'row', wrap: true, gap: 8, ...l } }, { holds: true }), box = (e) => () => decl({ kind: 'container', ...e }, {}), text = (e) => () => decl({ kind: 'text', ...e }, {});
   // covers to-code: layout-none counter-axis-spacing max-width text-autoresize-none align-justified decoration-strikethrough css-decoration-double-dashed radius-per-corner radius-full color-space css-color-mix css-cursor
@@ -4051,6 +4053,7 @@ for (const [id, mode, css] of [
   ok('…one CSS cannot say is said as that', !crop.unstated.gaps.length && /CSS cannot say it: background \(an image fill at CROP[^)]*\) on root/.test(crop.css), crop.css);
   const tag = { contract: 1, component: 'Tag', folder: 'tag', props: {}, variants: [], anatomy: { root: { kind: 'container', width: 20, height: 20, background: 'C/soft' }, pic: { kind: 'container', parent: 'root', width: 8, height: 8, background: 'C/line' } } };
   const card = (over, inside) => { const c = { contract: 1, component: 'Card', folder: 'card', props: {}, variants: [], anatomy: { root: { kind: 'container', width: 40, height: 40 }, tag: { kind: 'instance', component: 'Tag', parent: 'root', ...over }, ...(inside && { 'tag/pic': { kind: 'container', parent: 'tag', width: 8, height: 8, ...inside } }) } }; return sheetAndGaps(c, 'card', { naming: { kind: 'class', prefix: 'ds-', part: '__' }, library: { Tag: tag, Card: c } }); };
+  // covers to-code: fill-video
   const wrong = [['IMAGE:CROP', 'an image fill at CROP'], ['VIDEO', 'a video paint']].flatMap(([bg, why]) => [[card({ background: bg }), 'tag'], [card({}, { background: bg }), 'tag/pic']].filter(([r, id]) => r.unstated.gaps.length || !new RegExp(`CSS cannot say it: background \\(${why}[^)]*\\) on ${id}\\. `).test(r.css)).map(([r]) => r.css));
   ok('…and on a placed instance, or a part inside one, it is said too', !wrong.length, wrong.join('\n'));
   ok('…an override CSS can write says nothing', !/CSS cannot say it/.test(card({ background: 'C/one' }, { background: 'C/one', filled: true }).css)); }
@@ -4098,7 +4101,6 @@ for (const [id, mode, css] of [
     && low.v.background === 'var(--c-top)' && !('background-blend-mode' in low.v) && low.unread.some((u) => /^background \(a paint's blend multiply with nothing under it/.test(u))
     && none.every((d) => !('background-blend-mode' in d.v) && d.v.background) && /no plus-lighter\)$/.test(none[0].unread.join()) && /no plus-darker\)$/.test(none[1].unread.join()), JSON.stringify([over, low, none]));
   const hidden = [box(undefined), box([]), box(['C/low'])];
-  // covers to-code: fill-visible
   ok('a hidden paint, which the contract leaves out of the list, draws no layer: none at all where it was the only one', hidden.slice(0, 2).every((d) => !Object.keys(d.v).some((p) => /^background/.test(p)) && !d.unread.length) && hidden[2].v.background === 'var(--c-low)', JSON.stringify(hidden));
   const word = read({ kind: 'text', color: solid({ blendMode: 'MULTIPLY' }) }), words = read({ kind: 'text', color: ['C/low', solid({ blendMode: 'SCREEN' })] }), vec = read({ kind: 'graphic', paths: [{ data: 'M 0 0 L 9 0 L 9 9 Z' }], background: solid({ opacity: 0.5 }) }, { vector: true });
   ok('…on a text and a vector too, a paint\'s opacity a share of its colour, a colour not named a gap', word.v.color === 'var(--c-top)' && word.unread.some((u) => /^color \(a paint's blend multiply/.test(u)) && words.v['background-blend-mode'] === 'screen, normal'
@@ -4123,7 +4125,6 @@ for (const [id, mode, css] of [
   // covers to-code: stroke-multiple
   ok('several strokes on one box are said, none drawn for the others', !Object.keys(strokes.v).some((p) => /^(border|outline|box-shadow)/.test(p)) && /^border \(a list of stroke paints/.test(strokes.unread.join()), JSON.stringify(strokes));
   const grows = read({ kind: 'container', shadow: { layers: [{ type: 'BACKGROUND_BLUR', blurType: 'PROGRESSIVE', blur: 8, startRadius: 0, startOffset: { x: 0, y: 0 }, endOffset: { x: 0, y: 1 } }] } });
-  // covers to-code: progressive-blur
   ok('a blur that grows across the box is said, never drawn as one even blur', !('backdrop-filter' in grows.v) && /^shadow \(a progressive background blur/.test(grows.unread.join()), JSON.stringify(grows));
   const tall = read({ kind: 'text', typography: typeFromFigma({ fontSize: 16, lineHeight: '150%', fontFamily: 'Inter', fontStyle: 'Regular' }) });
   // covers to-code: line-height-percent

@@ -31,7 +31,7 @@ const ok = (name, cond, detail) => { n++; if (!cond && detail !== undefined) con
 { const fs = await import('node:fs'), R = await import('./rules.mjs'), { cornersOf, cornerOf, textTypeOf, unsaidSource } = await import('./from-code-looks.mjs'), { typedText } = await import('./from-code.mjs');
   const caps = new Map(JSON.parse(fs.readFileSync(new URL('./capabilities.json', import.meta.url), 'utf8')).map((c) => [c.id, c]));
   // (the declarations an entry's css states, the first of its alternatives)
-  const css = (id) => Object.fromEntries([...caps.get(id).css.matchAll(/([a-z-]+): ([a-z-]+)/g)].map((m) => [m[1], m[2]]));
+  const css = (id) => R.cssRows(caps.get(id))[0];
   const flex = (o) => R.layoutFromCss({ display: 'flex', ...o }), start = { align: 'start', crossAlign: 'start' };
   const fills = (color) => R.fillsFromCss(color, 'none').fills;
   // (a text's computed style, as Chrome gives one with nothing set: CSSOM §9, camel case)
@@ -67,7 +67,7 @@ const ok = (name, cond, detail) => { n++; if (!cond && detail !== undefined) con
     // css-overflow-3 §5.1: an inline overflow past the edge ends in an ellipsis, with no count of lines stated
     ['text-autoresize-truncate', () => R.linesFromCss({ ...css('text-autoresize-truncate'), 'white-space': 'normal' }, 'text'), { truncate: true }],
     // css-overflow-4 §5.1.1: the legacy line-clamp shows N lines, the last ending in an ellipsis
-    ['max-lines', () => R.linesFromCss({ display: '-webkit-box', '-webkit-box-orient': 'vertical', overflow: 'hidden', [caps.get('max-lines').css.match(/-webkit-line-clamp/)[0]]: '3' }, 'text'), { maxLines: 3, truncate: true }],
+    ['max-lines', () => R.linesFromCss({ display: '-webkit-box', '-webkit-box-orient': 'vertical', overflow: 'hidden', '-webkit-line-clamp': '3' }, 'text'), { maxLines: 3, truncate: true }],
     // css-backgrounds-3 §4.1: one length on every corner, Figma's one cornerRadius
     ['radius-uniform', () => cornersOf(['8px', '8px', '8px', '8px'], 100, 50, cornerOf), { radius: 8 }],
     // css-text-decor-3 §2.1: line-through is a line through the middle, none is no line
@@ -150,7 +150,7 @@ const ok = (name, cond, detail) => { n++; if (!cond && detail !== undefined) con
     ['css-grid-areas', () => ['none', '"a b"'].map((v) => gaps({ display: 'grid', gridTemplateAreas: v })), [[], ['grid-template-areas: "a b"']]],
     // css-sizing-4 §4.1: auto is the box's own ratio, a number the one it keeps
     ['aspect-ratio', () => ['auto', '16 / 9'].map((v) => gaps({ aspectRatio: v })), [[], ['aspect-ratio: 16 / 9']]],
-    ['leading-trim', () => ['none', css('leading-trim')['text-box']].map((v) => faced({ textBoxTrim: v })), [[{}, []], [{}, ['text-box-trim: trim-both']]]],
+    ['leading-trim', () => ['none', css('leading-trim')['text-box'].split(' ')[0]].map((v) => faced({ textBoxTrim: v })), [[{}, []], [{}, ['text-box-trim: trim-both']]]],
     // filter-effects-1 §6: drop-shadow() takes a standard deviation, half a shadow's blur, and no spread; blur() one, half Figma's radius; the first is drawn first, Figma's list bottom up
     ['shadow-on-vector', () => { const f = filterRead('drop-shadow(rgb(255, 0, 0) 1px 2px 3px) drop-shadow(rgb(0, 0, 0) 0px 4px 0px) blur(5px)'); return [f.shadows, f.blur, f.rest, f.unread]; },
       [[{ inset: false, x: 1, y: 2, blur: 6, spread: 0, color: 'rgb(255, 0, 0)' }, { inset: false, x: 0, y: 4, blur: 0, spread: 0, color: 'rgb(0, 0, 0)' }], 10, null, []]],
@@ -189,7 +189,6 @@ const ok = (name, cond, detail) => { n++; if (!cond && detail !== undefined) con
     ok('several rings of one width inside a box are its strokes, bottom first', JSON.stringify(under(`${A}, ${B}, ${drop}`, [1, 2, 3])) === JSON.stringify([['rgb(2, 2, 2)', 'rgba(1, 1, 1, 0.5)'], ['rgb(4, 4, 4)']]), JSON.stringify(under(`${A}, ${B}, ${drop}`, [1, 2, 3])));
     ok('…one of another width, outside it, or under an effect stays an effect', JSON.stringify([under(other, [1]), under(drop, [1]), under(`${drop}, ${A}`, [1, 2]), under(A, [2])]) === JSON.stringify([[[], ['rgb(3, 3, 3)']], [[], ['rgb(4, 4, 4)']], [[], ['rgb(4, 4, 4)', 'rgba(1, 1, 1, 0.5)']], [[], ['rgba(1, 1, 1, 0.5)']]]), JSON.stringify(under(other, [1])));
     // css-masking-1 §7.1: a mask over a blurred box fades it, and states no blur that grows: read as the even blur it is, the mask said
-    // covers from-code: progressive-blur
     ok('a blur under a mask is read as the even blur it is, never as one that grows, and the mask is said', JSON.stringify([blurLayers('none', 'blur(8px)'), gaps({ maskImage: 'linear-gradient(rgb(0, 0, 0), rgba(0, 0, 0, 0))' })]) === JSON.stringify([[{ type: 'BACKGROUND_BLUR', blur: 16 }], ['mask-image: linear-gradient(rgb(0, 0, 0), rgba(0, 0, 0, 0))']]));
     // filter-effects-1 §6: contrast() and saturate() are factors, and no source gives Figma's -1 to 1 for one: kept as written
     // covers from-code: image-filters
@@ -226,8 +225,8 @@ const ok = (name, cond, detail) => { n++; if (!cond && detail !== undefined) con
     ok('a container query that styles the component is said, one that styles another is not', said.length === 1 && /^@container \(min-width: 400px\)/.test(said[0]), JSON.stringify(said)); }
   for (const [id, read, want] of rows) {
     const got = JSON.stringify(read()), again = JSON.stringify(read());
-    // covers from-code: shadow-on-vector css-filter-misc auto-layout-frame layout-none main-align-space-evenly main-align-space-around wrap negative-gap text-autoresize-truncate max-lines radius-uniform decoration-strikethrough fill-opacity fill-visible color-space blend-pass-through blend-plus-lighter blend-plus-darker css-elliptical-radius css-relative-units css-intrinsic-keywords css-direction-reverse fill-image-tile decoration-style decoration-offset decoration-thickness decoration-color css-decoration-double-dashed paragraph-indent wrap-balance wrap-pretty opentype css-font-variation leading-trim css-fluid-type css-overflow-scroll mask instance-scale css-cursor css-transition css-pseudo-elements css-sticky css-anchor css-border-style css-per-side-color css-corner-shape-other fill-blend align-content grid-auto-tracks grid-auto-flow css-grid-areas aspect-ratio fill-angular css-repeating-gradient fill-image-crop fill-pattern
-    ok(`${id}: ${caps.get(id).css} reads as the contract says ${caps.get(id).figma}`, got === JSON.stringify(want) && again === got, `${got}, not ${JSON.stringify(want)}`);
+    // covers from-code: shadow-on-vector css-filter-misc auto-layout-frame layout-none main-align-space-evenly main-align-space-around wrap negative-gap text-autoresize-truncate max-lines radius-uniform decoration-strikethrough fill-opacity color-space blend-pass-through blend-plus-lighter blend-plus-darker css-elliptical-radius css-relative-units css-intrinsic-keywords css-direction-reverse fill-image-tile decoration-style decoration-offset decoration-thickness decoration-color css-decoration-double-dashed paragraph-indent wrap-balance wrap-pretty opentype css-font-variation leading-trim css-fluid-type css-overflow-scroll mask instance-scale css-cursor css-transition css-pseudo-elements css-sticky css-anchor css-border-style css-per-side-color css-corner-shape-other fill-blend align-content grid-auto-tracks grid-auto-flow css-grid-areas aspect-ratio fill-angular css-repeating-gradient fill-image-crop fill-pattern
+    ok(`${id}: ${JSON.stringify(caps.get(id).css)} reads as the contract says ${JSON.stringify(caps.get(id).figma)}`, got === JSON.stringify(want) && again === got, `${got}, not ${JSON.stringify(want)}`);
   }
   // a value written var(--x) reads back as the token the token file declares under that CSS name, its own or the one its codeSyntax gives
   { const L = await import('./from-code-looks.mjs');
@@ -5160,7 +5159,7 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
       const out = path.join(repo, 'figma-design-system', 'round-trip', 'self', 'from-code', 'pin.json');
       const j = fs.existsSync(out) ? JSON.parse(fs.readFileSync(out, 'utf8')) : null, a = (j && j.asFigma.anatomy) || {};
       const at4 = (ps) => (ps || []).map((p) => ({ ...p, data: p.data.replace(/-?\d*\.?\d+/g, (x) => String(+(+x).toFixed(4) + 0)) }));
-      // covers to-code,from-code: vector-shape
+      // covers to-code,from-code: vector-shape stroke-cap
       ok('the self leg reads an open stroked vector drawn as an SVG back: its paths, its stroke\'s colour, width and round ends, centred, and no fill',
         r.status === 0 && !!a.wave && JSON.stringify(at4(a.wave.paths)) === JSON.stringify(wave) && !!a.wave.border && a.wave.border.width === 2 && a.wave.border.cap === 'round' && a.wave.border.align === 'center' && /^(#ff0000|rgba?\(255, 0, 0(, 1)?\))$/i.test(a.wave.border.color) && a.wave.background === undefined && a.wave.icon === undefined && !a.wave.asset,
         JSON.stringify([r.status, a.wave, r.stderr.slice(-600)]));
@@ -6113,6 +6112,7 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
     { const sp = centredGroupSpec(), put3 = (n) => { if (n.name === 'Lead') Object.assign(n, { effect: 'literal', effects: ['DROP_SHADOW', 'INNER_SHADOW'], effectLayers: [{ type: 'DROP_SHADOW', x: 0, y: 2, blur: 4, spread: 0, color: '#ff0000' }, { type: 'INNER_SHADOW', x: 0, y: 0, blur: 6, spread: 0, color: '#000000', blendMode: 'MULTIPLY' }] }); (n.children || []).forEach(put3); };
       sp.variants.forEach(put3);
       const rg = selfRead(sp), ls = ((rg.got && rg.got.anatomy['group/lead'] || {}).shadow || {}).layers || [];
+      // covers from-code: shadow-blend
       ok('…and a shadow layer blended MULTIPLY reads back off the ::before that draws it, in its blend, on top: no row',
         rg.r.status === 0 && !!rg.rows && !rg.rows.length && ls.length === 2 && ls[0].type === 'DROP_SHADOW' && !ls[0].blendMode && ls[1].type === 'INNER_SHADOW' && ls[1].blendMode === 'MULTIPLY', JSON.stringify([rg.rows, ls, rg.r.stderr && rg.r.stderr.slice(-400)])); }
     // 2026-12-11 (S2 F26): end to end, a part a boolean variable shows per mode (its name marked with an emoji, as a
