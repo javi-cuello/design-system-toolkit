@@ -60,7 +60,7 @@ It reads step 4's shape off each name and returns:
 | `issues` | Names it could not place (below) |
 | `unstated.gaps` | What the file or the anatomy table does not say (below) |
 
-An issue names a name fitting none of step 4's shapes, or a sample spanning two categories. A gap names a category with no `Content` variant in the anatomy table, a name that resolves to no variable, or a name several variables hold. A name with no variable is marked `[check-token]`, never built (case T3). For a name several hold, ask which collection is meant and give `token` mode that variable's `VariableID:`.
+An issue names a name fitting none of step 4's shapes, or a sample spanning two categories. A gap names a category with no `Content` variant in the anatomy table. It also names a token no variable holds, or several do. A name with no variable is marked `[check-token]`, never built (case T3). For a name several hold, ask which collection is meant and give `token` mode that variable's `VariableID:`.
 
 **6. Read the table's components once per file.** Get their shape from an existing instance, and never hardcode a property key from another project. Missing columns are blank `Empy` cells, never absent ones: [anatomy.md](references/anatomy.md).
 

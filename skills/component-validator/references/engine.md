@@ -49,7 +49,8 @@ The flag also tells the engine this shape's conventions. The plugin writes a fie
 
 Run `walk-figma.js` through `figma_execute` in the library file. It walks the current page, or the node ids in `const SCOPE = [ids];` prepended to it.
 
-- It returns `{ components, unstated }`, and the engine takes that whole. `unstated.gaps` is what Figma did not give, each at its node id. A gap is a scoped id or a text style that resolves to nothing. So is an instance whose main component is missing or does not exist, or a text of several fills, styles, line heights, letter spacings or font sizes. A stroke weight or corner radius that differs is read per side (`strokeSides`) or per corner (`radius`), and is a gap only on a layer that has neither.
+- It returns `{ components, unstated }`, and the engine takes that whole. `unstated.gaps` is what Figma did not give, each at its node id. A gap is a scoped id or a text style that resolves to nothing. So is an instance whose main component is missing or does not exist. So is a text with several fills, styles, line heights, letter spacings or font sizes.
+- A stroke weight that differs is read per side (`strokeSides`), a corner radius per corner (`radius`). Either is a gap only on a layer that has no such sides or corners.
 - Every lookup in it is the async form. A library file runs under `documentAccess: dynamic-page`, where the sync forms throw.
 - Its output is not the snapshot plugin's shape (no boolean-flipped variants, no `compact`). The two are not interchangeable as a store.
 - It is small enough to paste per run. A file outside any project (a stranger's library, a file being evaluated) still gets it.

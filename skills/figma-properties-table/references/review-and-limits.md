@@ -12,7 +12,7 @@ How to read what `plan()`, `applyPage()` and `audit()` return, and what the skil
 | `rows` | `applyPage()` | The rows whose every value was given a cell |
 | `problems` | `audit()` | Should be empty: missing and stale rows, titles, and labels with `{ labels: true }` |
 | `orderDisagreements` | `audit()` | Usually not empty, and not errors: a hygiene finding about the component |
-| `unstated.gaps` | `audit()`, `plan()`, `applyPage()`, `apply()` | Broken layers skipped because Figma said they do not exist, each by its id (`at`), its `kind` and Figma's own words (`why`). Then, each by id: a component the containment scan could not settle (`containment`), a component with no rows loaded (`rows`), and what a table had no place for (`value`, `rows slot`, `title`, `label`, `empty state`) |
+| `unstated.gaps` | `audit()`, `plan()`, `applyPage()`, `apply()` | What was not read or not written, each by its id (`at`), its `kind` and the reason (`why`). The kinds are a broken layer, `containment` not settled and `rows` not loaded. The rest name what a table had no place for: its value, rows slot, title, label or empty state |
 | `unstated.assisted` | `plan()`, `applyPage()`, `apply()` | `primary-by-order`: the pages where `primaryGuessed` is true |
 
 `primaryGuessed` is usually right. It also catches a page name and component name that have drifted apart, which is worth fixing at the source.

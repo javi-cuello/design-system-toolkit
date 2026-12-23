@@ -79,7 +79,7 @@ Give one entry per `Level token` instance, a whole section per call. For each ce
 
 The label comes from the variable name unless `label` is given. For example, `Colour/Background/Feedback/Danger/soft-rest` becomes `background.feedback.danger.soft.rest`.
 
-`variable` is an id or a name. A name is looked for among the file's local colour variables and every colour already bound on the page, because a documentation file usually consumes its library rather than owning it. A name that several variables hold, in two collections say, binds nothing: it is a gap naming each collection and its `VariableID:`. Ask which one is meant, and pass that id as `variable`.
+`variable` is an id or a name. A name is looked for among the file's local colour variables and every colour already bound on the page. A documentation file usually consumes its library rather than owning it. A name that several variables hold, in two collections say, binds nothing: it is a gap naming each collection and its `VariableID:`. Ask which one is meant, and pass that id as `variable`.
 
 The script returns `{ done, issues, unstated }`. A non-empty `issues` is the run's finding, not noise. A cell whose variable is not found, or whose name several hold, is in `unstated.gaps`: nothing was written to it. A cell that throws is an issue of its own, `write failed: …`, and the batch goes on. A missing `Content` variant or a paint Figma will not bind are the usual causes.
 

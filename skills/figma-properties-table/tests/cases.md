@@ -179,7 +179,7 @@ Not walked: the reply, which no script reads.
 Fixture: a page holding two sets named `Card`, rows loaded for one of them, and an entry stored under the name `Card` as 1.16.2 left it.
 Assert: `plan()` and `applyPage()` skip the page and name the other set by id in `unstated.gaps` (kind `rows`); an entry with no component key is a gap from `PT.rows()` and is not stored; with rows for both keys the page is planned.
 Negative: the second `Card` is given the first one's rows, with nothing said.
-Runs: node tests/test-properties-table.js — "A17: plan gives a component no rows loaded under another of its name, and names it by id", "A17: applyPage gives a component no rows loaded under another of its name, and names it by id", "A17: rows carrying no component key are named, not stored under a name", "A17: with rows for each key, the page is planned"
+Runs: node tests/test-properties-table.js — "gives a component no rows loaded under another of its name, and names it by id", "A17: rows carrying no component key are named, not stored under a name", "A17: with rows for each key, the page is planned"
 
 ## A18 · A label changes only where containment is proved — *executed* 2026-12-23
 Fixture: a page holding `Group` and `Chip`, each table's label preset wrong, with the scan cut by time, cut by the instance cap, given a null main component, or stopped at a layer it cannot open.

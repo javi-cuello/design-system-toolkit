@@ -55,7 +55,7 @@ Two scripts do the work, and they are the specification: never reimplement their
 
 **6. Apply, one call at a time.** Call `await PT.apply()` until `done` is true. After a timeout, wait and read what the last call left before calling again. Details: [running.md](references/running.md) §3.
 
-**7. Audit and review.** Run `await PT.audit()`; `problems` should be empty. Surface what it and `plan()` return to the person. Name each entry in `unstated.gaps` with its `why`: that row, value or label is not known or not written. Name each entry in `unstated.assisted` too: a rule set it, not the file. Details: [review-and-limits.md](references/review-and-limits.md).
+**7. Audit and review.** Run `await PT.audit()`; `problems` should be empty. Show the person what it and `plan()` return, with every entry of `unstated.gaps` and `unstated.assisted`. A gap is a row, value or label not known or not written; an assisted entry was set by a rule, not the file. Details: [review-and-limits.md](references/review-and-limits.md).
 
 For an unfamiliar file, take every step in this order.
 
