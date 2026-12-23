@@ -41,7 +41,7 @@
  * --version latest reads the file as it is. --offline reads the cache alone, and the version its fetch recorded.
  * Exits 2 on a usage error, 1 when a fetch fails, else 0.
  */
-import { NOT_LOOKS } from '../shared/overrides.mjs';
+import { NOT_LOOKS, TEXT_BINDABLE } from '../shared/overrides.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
@@ -51,18 +51,22 @@ import { WEIGHTS } from '../parity/values.mjs';
 import { isComposed, partHome } from '../tokens/from-snapshot.mjs';
 // which parts a contract says turned on their own axes: its convention, read, never a value computed
 import { turnedParts } from './to-code.mjs';
-import { CLEARED, UNCLIPPED, UNBLENDED, faceWeight } from './rules.mjs';
+import PLATFORM from './platform-fields.json' with { type: 'json' };
+import { CLEARED, UNCLIPPED, UNBLENDED, faceWeight, PARAGRAPH_SPACING } from './rules.mjs';
 
 const require = createRequire(import.meta.url);
 const { pause } = require('../shared/figma-rest.cjs');
 const { resolve: resolveSpec, layerPaths, versionLess, smoothingEffect } = require('../snapshot/spec.cjs');
 const { variantValues: valuesOf } = require('../shared/names.js');
+const { OWN: STYLED, keyIndex, partsById, layersByPlace, atProps, GROUPED, groupWords, groupConstraints, FACTS } = require('./derive.cjs');
 
 /* ---------------------------------------------------------------- the mapping */
 
 // a bound value whose variable's name the token cannot read (the variables endpoints need file_variables:read)
 export const BOUND = '@bound';
 const API = 'https://api.figma.com';
+// a grid child's place, by the contract's words: REST's field that states each
+const CELL_AS = { row: 'gridRowAnchorIndex', column: 'gridColumnAnchorIndex', rowSpan: 'gridRowSpan', columnSpan: 'gridColumnSpan', alignX: 'gridChildHorizontalAlign', alignY: 'gridChildVerticalAlign' };
 const r2 = (v) => (typeof v === 'number' ? +v.toFixed(2) : v);
 const bare = (k) => String(k).replace(/#\d+:\d+$/, '');
 /* A layer's reference to a property, as the host's prop id: inside a placed instance (`propIds[ONLY]`, the host's full
@@ -115,7 +119,7 @@ export const FIELDS = [
   { spec: 'layout, pad, gap, wrap, crossGap, align, firstOnTop', contract: 'layout.*', rest: 'layoutMode, padding*, itemSpacing, layoutWrap, counterAxisSpacing, primary/counterAxisAlignItems, itemReverseZIndex', how: 'value' },
   { spec: 'sizing', rest: 'layoutSizingHorizontal/Vertical', how: 'value' },
   { spec: 'grid', contract: 'layout.grid', rest: 'gridColumnCount, gridRowCount, gridColumnGap, gridRowGap, gridColumnsSizing, gridRowsSizing, gridAutoTracks, gridItemsPositioning', how: 'where-stated' },
-  { spec: 'cell', contract: 'cell', rest: 'gridRowAnchorIndex, gridColumnAnchorIndex, gridRowSpan, gridColumnSpan, gridChildHorizontalAlign, gridChildVerticalAlign', how: 'where-stated' },
+  { spec: 'cell', contract: 'cell', rest: Object.values(CELL_AS).join(', '), how: 'where-stated' },
   { spec: 'counterAxisAlignContent', contract: 'layout.counterAxisAlignContent', rest: 'counterAxisAlignContent', how: 'value' },
   { spec: 'targetAspectRatio', contract: 'targetAspectRatio', rest: 'targetAspectRatio', how: 'value' },
   { spec: 'overflowDirection', contract: 'overflowDirection', rest: 'overflowDirection', how: 'value' },
@@ -172,7 +176,7 @@ export const NOT_CHECKABLE = [
   { reason: 'named otherwise', field: 'overridden style ids (fillStyleId, strokeStyleId…)', why: 'REST names them inherit…StyleId and leaves some out where the plugin API lists them; the other overridden fields are held' },
   { reason: 'not in the response', field: 'smoothing of an instance, radius of an ellipse', why: 'REST leaves them out where the plugin API reads an instance\'s through to its component and gives an ellipse one; held where REST states them' },
   { reason: 'not in the response', field: 'smoothing of a layer with no radius', why: 'REST states cornerSmoothing only beside a corner radius; with none on either side it rounds nothing; held wherever a radius is' },
-  { reason: 'not in the response', silent: ['textDecorationStyle', 'textDecorationOffset', 'textDecorationThickness', 'textDecorationColor', 'textDecorationSkipInk', 'textWrapStyle', 'hangingPunctuation', 'hangingList'], field: 'textDecorationStyle, textDecorationOffset, textDecorationThickness, textDecorationColor, textDecorationSkipInk, textWrapStyle, hangingPunctuation, hangingList of a text', why: 'hangingPunctuation is held where an answer states it; REST\'s TypeStyle holds textDecoration and paragraphIndent but none of these (developers.figma.com/docs/rest-api/file-property-types, read 2026-12-05); the plugin API\'s walk is the only reader' },
+  { reason: 'not in the response', silent: FACTS['0.114.0'].filter((k) => k !== 'paragraphIndent'), field: 'textDecorationStyle, textDecorationOffset, textDecorationThickness, textDecorationColor, textDecorationSkipInk, textWrapStyle, hangingPunctuation, hangingList of a text', why: 'hangingPunctuation is held where an answer states it; REST\'s TypeStyle holds textDecoration and paragraphIndent but none of these (developers.figma.com/docs/rest-api/file-property-types, read 2026-12-05); the plugin API\'s walk is the only reader' },
   { reason: 'not in the response', silent: ['leadingTrim'], field: 'leadingTrim', why: 'held where an answer states it; no TypeStyle or node field says it in the published typings (@figma/rest-api-spec); the plugin API\'s walk is the only reader' },
   { reason: 'scope', field: 'the source of a pattern that is a layer outside its variant', why: 'REST states sourceNodeId (PatternPaint, @figma/rest-api-spec), one file\'s own id: a component\'s is held by its key where the response names it, a layer\'s by its path where it is one of the same variant; any other is counted as skipped, by name' },
   { reason: 'not in the response', field: 'layout.align space-evenly and space-around', why: 'REST\'s primaryAxisAlignItems is MIN, CENTER, MAX or SPACE_BETWEEN (HasFramePropertiesTrait, @figma/rest-api-spec); the plugin API states both words. A frame REST says is MIN, CENTER or MAX is held; SPACE_BETWEEN or none is a skip, by name' },
@@ -343,11 +347,10 @@ export function boundOf(n) {
   if (out.size && typeof out.size === 'object') { if (out.size.x) out.width = out.size.x; if (out.size.y) out.height = out.size.y; delete out.size; }
   return out;
 }
-// a text's fields a variable can bind (VariableBindableTextField, @figma/plugin-typings), as the walk records them
-const BOUND_TEXT = ['fontFamily', 'fontSize', 'fontWeight', 'fontStyle', 'lineHeight', 'letterSpacing', 'paragraphSpacing', 'paragraphIndent'];
 // (REST gives a text's bound field as a list of aliases, or one)
 // what a text style holds beside its face (TextStyle, @figma/plugin-typings), which derive leaves to the style a text names
-const STYLED_OWN = ['letterSpacing', 'textCase', 'textDecoration', 'paragraphSpacing', 'listSpacing'];
+// (its letter spacing apart, which an unstyled text's row holds: STYLED_REST alone is unsaid)
+const STYLED_REST = ['textCase', 'textDecoration', ...PARAGRAPH_SPACING], STYLED_OWN = ['letterSpacing', ...STYLED_REST];
 // a text's one list type, or MIXED; null where REST gives none
 const listTypeOf = (n) => { const ts = n.characters && Array.isArray(n.lineTypes) && n.lineTypes.every((t) => typeof t === 'string') ? [...new Set(n.lineTypes)] : []; return ts.length > 1 ? 'MIXED' : ts[0] || null; };
 const faceBound = (bv, k, walk) => [].concat(bv[k] || []).length > 0 && since(walk, k === 'fontStyle' ? '0.146.0' : '0.145.0');
@@ -367,7 +370,7 @@ function bindingsOf(n, walk = null) {
   // a boolean variable showing or hiding the layer (REST boundVariables.visible; the walk's since 0.95.0)
   if (bv.visible) out.visible = BOUND;
   // (a text's own, of a text no style names and whose parts share one face; a face's style from 0.146.0)
-  if (n.type === 'TEXT' && since(walk, '0.145.0') && !(n.styles && n.styles.text) && !(n.characterStyleOverrides || []).some(Boolean)) for (const k of BOUND_TEXT) if (faceBound(bv, k, walk)) out[k] = BOUND;
+  if (n.type === 'TEXT' && since(walk, '0.145.0') && !(n.styles && n.styles.text) && !(n.characterStyleOverrides || []).some(Boolean)) for (const k of TEXT_BINDABLE) if (faceBound(bv, k, walk)) out[k] = BOUND;
   return Object.keys(out).length ? out : null;
 }
 // the stored bindings with each name as BOUND, a radius said once as its four corners
@@ -461,8 +464,7 @@ function gridOf(n, ctx, bv = {}) {
 }
 function cellOf(n, parent, ctx) {
   if (!parent || parent.layoutMode !== 'GRID' || n.layoutPositioning === 'ABSOLUTE' || !since(ctx.walk, '0.132.0')) return null;
-  const all = { row: n.gridRowAnchorIndex, column: n.gridColumnAnchorIndex, rowSpan: n.gridRowSpan, columnSpan: n.gridColumnSpan, alignX: n.gridChildHorizontalAlign, alignY: n.gridChildVerticalAlign };
-  const out = Object.fromEntries(Object.entries(all).filter(([, v]) => v !== undefined));
+  const out = Object.fromEntries(Object.entries(CELL_AS).map(([k, as]) => [k, n[as]]).filter(([, v]) => v !== undefined));
   return Object.keys(out).length ? out : null;
 }
 // ours in the same terms: an alignment left out is AUTO, a hugging track has no size of its own
@@ -774,7 +776,8 @@ const exportsOf = (n) => (n.exportSettings || []).map((e) => ({ format: e.format
    layers inside an instance some instance lists as painted over. An instance placed inside another does not repeat what its
    counterpart in that one's component lists (seen in REST's answers: "fills" listed on the icon in its host, an empty list on
    the same icon where that host is placed): the layer's id is looked up from each instance around it. */
-const PAINTING = ['fills', 'strokes', 'inheritFillStyleId', 'inheritStrokeStyleId', 'strokeWeight', 'opacity', 'blendMode', 'visible', 'isMask', 'styleOverrideTable'];
+const FILLED = ['fills', 'inheritFillStyleId'], STROKED = ['strokes', 'inheritStrokeStyleId', 'strokeWeight'];
+const PAINTING = [...FILLED, ...STROKED, 'opacity', 'blendMode', 'visible', 'isMask', 'styleOverrideTable'];
 export function readElsewhere(docs) {
   const texts = new Map(), painted = new Set(), noted = new Map();
   const visit = (n) => {
@@ -1125,7 +1128,7 @@ function diffTree(walked, stored, restRoot, t, ctx, latest = null) {
     if (n) { listed(t, variant, p, 'notes', n.annotations, o.notes, String(n.id).startsWith('I') || n.type === 'INSTANCE' ? n : null, ctx); reacted(t, variant, p, n, o.reactions, ctx); }
     if (!('numberOfFixedChildren' in b) && a.numberOfFixedChildren && autoLaid(n)) { delete a.numberOfFixedChildren; t.skip(FLOW); }
     if (!('scrollBehavior' in b) && a.scrollBehavior && autoLaid(rest.get(parentPath(p)))) { delete a.scrollBehavior; t.skip(FLOW); }
-    if (f.textStyle === 'mixed' && b.bindings) { const all = Object.entries(b.bindings), kept = all.filter(([x]) => !BOUND_TEXT.includes(x)); if (kept.length < all.length) { t.skip('bindings: a mixed text\'s own, unread'); if (kept.length) b.bindings = Object.fromEntries(kept); else delete b.bindings; } }
+    if (f.textStyle === 'mixed' && b.bindings) { const all = Object.entries(b.bindings), kept = all.filter(([x]) => !TEXT_BINDABLE.includes(x)); if (kept.length < all.length) { t.skip('bindings: a mixed text\'s own, unread'); if (kept.length) b.bindings = Object.fromEntries(kept); else delete b.bindings; } }
     if (n && n.type === 'INSTANCE' && !f.children) {
       if ((n.children || []).some((c) => c.visible !== false)) t.skip("children: an instance kept bare, its component's own");
       // (its component one of this library's icons: by the tokens' list, or by the store's own word)
@@ -1355,7 +1358,8 @@ export function restPart(n, parent, ctx, propIds, frame = parent, { turned = fal
 // where the field's own value can be words and plainly where it is a number; a percent of a bound size is UNSIZED)
 const UNSIZED = '@percent of a bound size';
 const worded = (v) => (v && typeof v === 'object' && typeof v.token === 'string' ? BOUND : v);
-const FACE_AS = { fontFamily: 'family', fontSize: 'size', fontWeight: 'weight', fontStyle: 'style', lineHeight: 'lineHeight' };
+// (a face's field that can be bound, as typeOurs names it: its `font` dropped)
+const FACE_AS = Object.fromEntries(TEXT_BINDABLE.filter((k) => /^font|^lineHeight$/.test(k)).map((k) => [k, k.replace(/^font(.)/, (_, c) => c.toLowerCase())]));
 function typeOurs(v) {
   if (v && typeof v === 'object') {
     const lh = worded(v.lineHeight), percent = typeof lh === 'string' && lh.endsWith('%');
@@ -1390,7 +1394,7 @@ export function partOurs(e) {
     else if (k === 'opacity' || /^(min|max)(Width|Height)$/.test(k)) o[k] = num(v);
     else if (k === 'visible') o.visible = BOUND;
     else if (k === 'typography') o.typography = typeOurs(v);
-    else if (k === 'letterSpacing' || k === 'paragraphIndent' || k === 'paragraphSpacing') o[k] = typeof v === 'string' && !/^-?[\d.]+(%|px)?$/.test(v) ? BOUND : v;
+    else if (TEXT_BINDABLE.includes(k) && !(k in FACE_AS)) o[k] = typeof v === 'string' && !/^-?[\d.]+(%|px)?$/.test(v) ? BOUND : v;
     else if (k === 'shadow' && v && Array.isArray(v.layers)) o.shadow = { layers: v.layers.map(effectOurs) };
     else if (k === 'cell') o.cell = cellOurs(v);
     else if (k === 'layoutGrids' && Array.isArray(v)) o.layoutGrids = v.map(layoutGridOf);
@@ -1767,7 +1771,7 @@ export function compareContract(component, rawNode, contract, ctx) {
     // (a percent of a size that is a token: a number the contract does not state)
     if (a.typography && typeof a.typography === 'object' && b.typography && b.typography.lineHeight === UNSIZED) { a.typography = { ...a.typography }; b = { ...b, typography: { ...b.typography } }; delete a.typography.lineHeight; delete b.typography.lineHeight; t.skip('typography.lineHeight: a percent of a bound size'); }
     // a styled text's case, decoration and spacings, which derive leaves to the style a text names (Figma's text style holds them; one with a run of its own is `mixed` here and still names its style)
-    for (const k of STYLED_OWN.slice(1)) if (typeof a.typography === 'string' && (a.typography !== 'mixed' || styleName(ctx, n, 'text')) && typeof b.typography === 'string' && k in a && !(k in b)) { delete a[k]; t.skip(`${k}: a styled text's, unsaid`); }
+    for (const k of STYLED_REST) if (typeof a.typography === 'string' && (a.typography !== 'mixed' || styleName(ctx, n, 'text')) && typeof b.typography === 'string' && k in a && !(k in b)) { delete a[k]; t.skip(`${k}: a styled text's, unsaid`); }
     // (one style the contract names for every run is the style REST names on the layer, whatever the runs override)
     if (a.typography === 'mixed') {
       const own = typeof b.typography === 'string' && b.typography !== 'mixed' && styleName(ctx, n, 'text');
@@ -1927,7 +1931,6 @@ const SPELL = "an instance's props its main's contract cannot spell";
 // the fields a placed instance says of itself, never its main's
 const OWN = ['kind', 'component', 'key', 'with', 'withKeys', 'swappedBy'];
 // an instance's styling, unsaid where it is its own component's root's (derive's ownStyling)
-const { OWN: STYLED, keyIndex, partsById, layersByPlace, atProps, GROUPED, groupWords, groupConstraints } = require('./derive.cjs');
 // a value as JSON with every object's keys in order
 const sortedJson = (v) => JSON.stringify(v, (_, w) => (w && typeof w === 'object' && !Array.isArray(w) ? Object.fromEntries(Object.entries(w).sort(([a], [b]) => (a < b ? -1 : 1))) : w));
 // one component named by its set or by its folder (Icon, Icons/Icon, Set / Icon)
@@ -1941,8 +1944,9 @@ const PLACE = ['width', 'height', 'absolute', 'position', 'constraints', 'flip',
 // typography's, which names the style)
 const TEXT_OVERRIDES = ['fontSize', 'fontFamily', 'fontPostScriptName', 'fontWeight', 'italic', 'letterSpacing', 'lineHeightPx', 'lineHeightPercent', 'lineHeightPercentFontSize', 'lineHeightUnit', 'textCase', 'textDecoration', 'inheritTextStyleId', 'openTypeFlags', 'paragraphSpacing', 'listSpacing', 'paragraphIndent', 'textAlignHorizontal', 'textAlignVertical', 'textAutoResize', 'characterStyleOverrides', 'styleOverrideTable', 'lineIndentations', 'lineTypes', 'hangingPunctuation', 'maxLines', 'boundVariables'];
 const LAYOUT_OVERRIDES = ['itemSpacing', 'counterAxisSpacing', 'paddingLeft', 'paddingRight', 'paddingTop', 'paddingBottom', 'counterAxisAlignItems', 'primaryAxisAlignItems', 'counterAxisSizingMode', 'primaryAxisSizingMode', 'layoutGrow', 'layoutAlign', 'layoutPositioning', 'itemReverseZIndex', 'strokesIncludedInLayout', 'minWidth', 'maxWidth', 'minHeight', 'maxHeight', 'targetAspectRatio', 'layoutGrids', 'grid', 'boundVariables'];
-const STROKE_OVERRIDES = ['strokes', 'strokeWeight', 'strokeAlign', 'individualStrokeWeights', 'strokeDashes', 'strokeJoin', 'strokeCap', 'strokeMiterAngle', 'inheritStrokeStyleId', 'boundVariables'];
-const FILL_OVERRIDES = ['fills', 'inheritFillStyleId', 'boundVariables'];
+// (every stroke field REST gives a node, but the outline it works out and whether layout counts it)
+const STROKE_OVERRIDES = [...new Set([...STROKED, ...Object.values(PLATFORM.rest.types).flatMap(Object.keys).filter((k) => /stroke/i.test(k) && !/Geometry$|IncludedInLayout$/.test(k)), 'boundVariables'])];
+const FILL_OVERRIDES = [...FILLED, 'boundVariables'];
 const RADIUS_OVERRIDES = ['cornerRadius', 'topLeftRadius', 'topRightRadius', 'bottomLeftRadius', 'bottomRightRadius', 'rectangleCornerRadii', 'cornerSmoothing', 'boundVariables'];
 const OVERRIDDEN_AS = {
   background: FILL_OVERRIDES, fillStyle: FILL_OVERRIDES, color: FILL_OVERRIDES, border: STROKE_OVERRIDES, opacity: ['opacity', 'boundVariables'], blend: ['blendMode'],
