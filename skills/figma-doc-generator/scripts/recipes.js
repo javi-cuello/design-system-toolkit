@@ -379,9 +379,10 @@ async function fillEffectRow(cells, eff, vidx, fmt, unstated, at) {
         gapAt(unstated, at + ".color", "swatch", held.length + " variables are named " + name + ", in " +
           held.map(function (v) { return (vidx.collById[v.variableCollectionId] || {}).name || v.variableCollectionId; }).join(", ") +
           ", and the snapshot records no key to tell them apart: take a new snapshot");
-      } else if (held.length) {
+      } else if (held.length && held[0].id) {
         var pc = vidx.collById[held[0].variableCollectionId];
         if (pc) await bindSwatch(cells[c], held[0], pc, pc.defaultModeId);
+        if (pc && pc.modes.length > 1) assistAt(unstated, "swatchMode", at + ".color");   // one swatch, several modes: the default is shown
       } else if (isColor) {
         // The token is real but UNREACHABLE from here — a hidden primitive tier
         // publishes nothing, so vidx cannot hold it. Leaving the swatch alone is

@@ -105,7 +105,7 @@ A third signal was tried and removed: demoting components Figma hides from the a
 
 The containment scan resolves instances, so it runs to a time budget. A component found inside another is proved a part, even by a scan cut short. It is proved no part only when every other component was read whole. That means within the time and the cap, with every layer and main component readable.
 
-A `containmentScanned: false` means at least one component was not settled, and the order rests on the page name alone. Know that before trusting a page with several components on it.
+A `containmentScanned: false` means at least one component was not settled. The order then puts only the proved parts last. Know that before trusting a page with several components on it.
 
 ## Empty state
 

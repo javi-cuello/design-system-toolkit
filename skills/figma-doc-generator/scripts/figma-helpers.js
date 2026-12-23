@@ -225,8 +225,9 @@ async function sourceIndex(collName, libraryName, msBudget) {
   var locals = await figma.variables.getLocalVariableCollectionsAsync();
   for (var i = 0; i < locals.length; i++) collById[locals[i].id] = locals[i];
 
-  var target = null;
-  for (var j = 0; j < locals.length; j++) if (locals[j].name === collName) target = locals[j];
+  var named = locals.filter(function (x) { return x.name === collName; }), target = named[0];
+  if (named.length > 1) throw new Error("'" + collName + "' is ambiguous — " + named.length + " collections of this file have that name: " +
+    named.map(function (x) { return x.id; }).join(", ") + ". Rename all but one; picking one silently would document the wrong source.");
 
   if (target) {
     var all = await figma.variables.getLocalVariablesAsync();
@@ -354,7 +355,8 @@ async function resolveAlias(idx, id) {
 
 // key -> live variable, and name -> every live variable of that name, for finding
 // a snapshot's bound variables in the target. Spans every collection the file can
-// see, so an alias into another tier still resolves.
+// see, so an alias into another tier still resolves. A library variable that will not import is kept under its name alone,
+// with its library in place of a collection: it cannot be bound, and still counts when a name is shared.
 async function styleIndexByName() {
   var byName = {}, byKey = {}, collById = {};
   var keep = function (v) { byKey[v.key] = v; (byName[v.name] = byName[v.name] || []).push(v); };
@@ -368,7 +370,9 @@ async function styleIndexByName() {
     try { entries = await figma.teamLibrary.getVariablesInLibraryCollectionAsync(libs[l].key); } catch (e) { continue; }
     for (var n = 0; n < entries.length; n++) {
       if (byKey[entries[n].key]) continue;
-      var v = await figma.variables.importVariableByKeyAsync(entries[n].key);
+      var v = null;
+      try { v = await figma.variables.importVariableByKeyAsync(entries[n].key); } catch (e) { /* counted below: fillEffectRow says it */ }
+      if (!v) { (byName[entries[n].name] = byName[entries[n].name] || []).push({ name: entries[n].name, variableCollectionId: libs[l].libraryName }); continue; }
       keep(v);
       if (!collById[v.variableCollectionId])
         collById[v.variableCollectionId] = await figma.variables.getVariableCollectionByIdAsync(v.variableCollectionId);

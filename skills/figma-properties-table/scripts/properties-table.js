@@ -411,7 +411,7 @@ globalThis.__PT_FACTORY = function () {
     // do nothing except reorder parts against the arrangement their author
     // chose. Containment already decides what leads; among parts, the file's
     // own order is better evidence than a naming convention.
-    const rank = c => (owns(page, c) ? 0 : 2) + (!unproven.length && isSub(c) ? 1 : 0);
+    const rank = c => (owns(page, c) ? 0 : 2) + (isSub(c) ? 1 : 0);
     const ordered = comps
       .map((c, i) => ({ c, i, r: rank(c) }))
       .sort((a, b) => a.r - b.r || a.i - b.i)

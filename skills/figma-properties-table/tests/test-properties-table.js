@@ -396,6 +396,12 @@ eq(printed, hash(src), 'scripts/hash.js prints exactly what the library computes
     p = page18([], true, true);
     p.comps[0].children[0].children.push(shut);
     eq(read(await p.run.applyPage('Group'), p), [[false, null], [false, true], ['21:2']], 'A18: a layer the scan could not open leaves the label it could settle');
+    // the page is named for neither, the part is listed first, and holds a broken instance, so the other is not settled
+    p = drawn([{ id: '21:2', key: 'k-c', name: 'Chip', holds: [inst('21:6', null)] }, { id: '21:1', key: 'k-g', name: 'Group', holds: [inst('21:5', chipMain)] }]);
+    p.run.rows({ 'k-g': entry('Group', 'k-g'), 'k-c': entry('Chip', 'k-c') });
+    globalThis.figma.root.children[0].name = 'Elsewhere';
+    const led = await p.run.plan('Elsewhere');
+    eq([led.containmentScanned, led.tables.map(t => t.component)], [false, ['Group', 'Chip']], 'A18: a proved part follows what holds it, though another component is not settled');
     p = page18([], true, true);
     eq(read(await p.run.applyPage('Group'), p), [[false, false], [false, false], []], 'A18: a finished scan still turns a wrong label off');
   }

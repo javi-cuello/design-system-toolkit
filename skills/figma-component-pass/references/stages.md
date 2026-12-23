@@ -46,7 +46,7 @@ A list built here would be a fourth reading that none of them checks (toolkit-st
 
 **The interface**: properties, variants, nested instances resolved to their mains, and slots. Step 6's `PT.plan()` reads it for the table, and step 7's scripts read it again for the descriptions. This skill hands neither reading to the other.
 
-The stages' walks key the instance dedupe on **the variant and the instance name together**, never the name alone. Take a stepper whose slot children are all named `Step item`. They resolve to `Step item / Horizontal` under one Layout value and `Step item / Vertical` under the other. A set-wide dedupe on the name keeps only whichever came first.
+The stages' walks tell parts apart by **their main component, in each variant**, never by the instance's name. Take a stepper whose slot children are all named `Step item`. They resolve to `Step item / Horizontal` under one Layout value and `Step item / Vertical` under the other. A set-wide dedupe on the name keeps only whichever came first.
 
 That short list is correct as far as it goes, so nothing downstream flags it. The descriptions stage's `composition.js` reads every placed instance and counts a part by its main component, in each variant. Its own suite fails when parts are merged by name. So this skill carries that stage's composition list on and never recounts it.
 

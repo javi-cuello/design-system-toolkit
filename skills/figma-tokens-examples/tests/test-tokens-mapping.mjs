@@ -248,6 +248,19 @@ await check("rows mode names a sample name two collections hold as a gap", async
   assert.deepEqual(r.unstated.gaps.map((g) => [g.at, g.kind]), [[TWICE, "variable"]]);
   assert.match(r.unstated.gaps[0].why, /c1.*c2/);
 });
+await check("a collection that cannot be read is named by its id, and the run goes on", async () => {
+  const figma = { variables: { getLocalVariablesAsync: async () => [one, two], getVariableByIdAsync: async () => null, getVariableCollectionByIdAsync: async () => { throw new Error("no"); } }, currentPage: { findAll: () => [] } };
+  const r = await new AsyncFunction("figma", `const MODE = "rows"; const SAMPLE = ${JSON.stringify([TWICE])};\n` + src)(figma);
+  assert.match(r.unstated.gaps[0].why, /c1.*c2/);
+});
+await check("the audit names a token whose cells are bound to two variables of that name", async () => {
+  const cell = (id, v) => { const n = levelToken(id, "Frame"); applyCell(n, { id, content: "Frame" }, v, deps); return n; };
+  const all = { ...deps, getVariableById: async (id) => ({ [one.id]: one, [two.id]: two })[id] };
+  const table = (...cells) => ({ name: "Table", type: "FRAME", children: cells });
+  const mixed = await auditTable(table(cell("8:1", one), cell("8:2", two)), all);
+  assert.deepEqual([mixed.found, mixed.unstated.gaps.map((g) => [g.at, g.kind])], [[TWICE], [["8:2", "variable"]]]);
+  assert.deepEqual((await auditTable(table(cell("8:1", one), cell("8:2", one)), all)).unstated.gaps, []);
+});
 
 console.log(failures ? `\n${failures} failed` : "\nall passed");
 process.exit(failures ? 1 : 0);

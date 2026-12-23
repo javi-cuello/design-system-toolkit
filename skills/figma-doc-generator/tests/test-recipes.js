@@ -467,6 +467,15 @@ console.log("test-recipes — the page recipe against a fake Figma\n");
   });
 })
 
+/* 4c — nor one that two collections of this file hold */
+.then(function () {
+  buildWorld({ collections: [{ id: "c1", name: "Semantic", modes: [] }, { id: "c2", name: "Semantic", modes: [] }], vars: [], extern: {}, externColl: {}, libVars: [] });
+  loadScripts();
+  return global.sourceIndex("Semantic").then(
+    () => check("a collection name two local collections hold throws", false, "it picked one"),
+    e => check("a collection name two local collections hold throws", /2 collections of this file/.test(e.message) && /c1, c2/.test(e.message), e.message));
+})
+
 /* 10 — styleIndexByName spans local and library, every variable of a name kept */
 .then(function () {
   const local = { id: "L", key: "lk", name: "Colour/Shadow/medium", variableCollectionId: "cL" };
@@ -1131,12 +1140,12 @@ console.log("test-recipes — the page recipe against a fake Figma\n");
   buildWorld({ collections: [{ id: "cA", name: "Brand A", modes, defaultModeId: "light" }, { id: "cB", name: "Brand B", modes, defaultModeId: "light" }], vars: [A, B], extern: {}, externColl: {}, libCollections: [], libVars: [] });
   loadScripts();
   const vidx = await global.styleIndexByName();
-  const run = async (colorKey) => {
+  const run = async (colorKey, ix, named) => {
     const u = { gaps: [], assisted: {} }, cells = [makeCell(), makeCell(), makeCell(), makeCell(), makeCell(), makeCell()], sw = cells[5].findOne(n => n.name === "Swatch");
     let pinned = null;
     cells[5].setExplicitVariableModeForCollection = (c, m) => { pinned = c.id + "/" + m; };
     sw.fills = [{ type: "SOLID", color: { r: 1, g: 1, b: 1 }, boundVariables: { color: { id: "DONOR" } } }];
-    await global.fillEffectRow(cells, { type: "DROP_SHADOW", x: 0, y: 2, radius: 4, spread: 0, color: rgb(0, 0, 0), bound: { color: "Shadow/soft" }, colorKey }, vidx, "hex", u, "Soft[0]");
+    await global.fillEffectRow(cells, { type: "DROP_SHADOW", x: 0, y: 2, radius: 4, spread: 0, color: rgb(0, 0, 0), bound: { color: named || "Shadow/soft" }, colorKey }, ix || vidx, "hex", u, "Soft[0]");
     const k = Object.keys(cells[5].componentProperties).find(x => x.indexOf("Swatch") === 0);
     return { u, pinned, id: ((sw.fills[0].boundVariables || {}).color || {}).id, on: cells[5].componentProperties[k].value };
   };
@@ -1148,6 +1157,19 @@ console.log("test-recipes — the page recipe against a fake Figma\n");
     n.u.gaps.length === 1 && g.at === "Soft[0].color" && g.kind === "swatch" && /Brand A.*Brand B/.test(g.why) && n.on === false && n.pinned === null, JSON.stringify(n));
   const gone = await run("kZ");
   check("swatch: a key the target does not hold is out of reach, never the same name's variable", !gone.id && !gone.u.gaps.length && !!gone.u.assisted.swatch, JSON.stringify(gone));
+  check("unstated: a swatch shown in one of its collection's several modes is counted as assisted", JSON.stringify(a.u.assisted) === '{"swatchMode":["Soft[0].color"]}', JSON.stringify(a.u));
+  // a library variable that will not import still counts among the holders of its name
+  buildWorld({ collections: [{ id: "cA", name: "Brand A", modes, defaultModeId: "light" }], vars: [A], extern: {}, externColl: {},
+    libCollections: [{ key: "LC", name: "Remote", libraryName: "Lib" }], libVars: [{ id: "R", key: "rk", name: "Shadow/soft", variableCollectionId: "cR" }, { id: "Q", key: "qk", name: "Shadow/hard", variableCollectionId: "cR" }] });
+  loadScripts();
+  global.figma.variables.importVariableByKeyAsync = async () => { throw new Error("could not import"); };
+  const ix = await global.styleIndexByName().catch(e => ({ threw: e.message }));
+  check("styleIndexByName: a library variable that will not import does not end the run", !ix.threw, ix.threw);
+  if (ix.threw) return;
+  const kept = await run("kA", ix), torn = await run(undefined, ix), only = await run(undefined, ix, "Shadow/hard");
+  check("swatch: with its key, the local variable is still bound", kept.id === "vA" && !kept.u.gaps.length, JSON.stringify(kept));
+  check("unstated: with no key, a name an unimported library variable shares is a gap naming both", torn.u.gaps.length === 1 && /Brand A.*Lib/.test(torn.u.gaps[0].why) && torn.on === false, JSON.stringify(torn));
+  check("swatch: a name only an unimported variable holds is out of reach, painted from the style and said", !only.id && !!only.u.assisted.swatch, JSON.stringify(only));
 })
 .then(async function () {
   const lbl = c => { const k = Object.keys(c.componentProperties).find(x => x.indexOf("Label text") === 0); return c.componentProperties[k].value; };

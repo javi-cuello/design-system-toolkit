@@ -79,7 +79,9 @@ const walk = async (n) => {
 };
 const propsOf = (set) => {
   const d = set.componentPropertyDefinitions || {}, out = {};
-  for (const [k, v] of Object.entries(d)) out[k.split('#')[0]] = v.type === 'VARIANT' ? v.variantOptions : v.type;
+  const names = Object.keys(d).map((k) => k.split('#')[0]);
+  for (const [k, v] of Object.entries(d)) { const name = k.split('#')[0]; if (names.filter((x) => x === name).length === 1) out[name] = v.type === 'VARIANT' ? v.variantOptions : v.type; }
+  for (const name of new Set(names.filter((x, i) => names.indexOf(x) !== i))) gap(set.id, 'property', 'more than one property is named ' + name);
   return out;
 };
 const roots = SCOPED.length ? await Promise.all(SCOPED.map((id) => figma.getNodeByIdAsync(id))) : figma.currentPage.findAll((n) => (n.type === 'COMPONENT_SET') || (n.type === 'COMPONENT' && n.parent.type !== 'COMPONENT_SET'));

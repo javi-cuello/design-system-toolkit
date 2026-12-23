@@ -138,5 +138,5 @@ Not walked: the reply, which no script reads.
 Fixture: one token name held by two variables in two collections: both local, one local and one bound on the page, both bound on the page; and one variable that is both local and bound.
 Assert: `token` mode leaves the cell unbound and adds one `variable` gap naming both collections and both ids; the same cell given a `VariableID:` binds that variable; `rows` mode names the same gap; a variable met twice is still one and resolves.
 Negative: the last local variable, or the local one over the page's, is bound with nothing said.
-Runs: node tests/test-tokens-mapping.mjs — "a name two collections hold binds nothing and is a gap naming both; its VariableID binds", "one variable, local and bound on the page, still resolves by name", "rows mode names a sample name two collections hold as a gap"
+Runs: node tests/test-tokens-mapping.mjs — "a name two collections hold binds nothing and is a gap naming both; its VariableID binds", "one variable, local and bound on the page, still resolves by name", "rows mode names a sample name two collections hold as a gap", "a collection that cannot be read is named by its id, and the run goes on", "the audit names a token whose cells are bound to two variables of that name"
 Not walked: the closing report, which shows the person `unstated.gaps` and `unstated.assisted`.

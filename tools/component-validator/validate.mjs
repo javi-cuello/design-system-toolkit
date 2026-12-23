@@ -707,8 +707,8 @@ const normalise = (n, lineHeightOf, ratioOf) => {
   }
   if (n.type === 'TEXT' && !n.lineHeight && lineHeightOf) { const src = lineHeightOf(n.textStyle); if (src) o.lineHeight = src === 'style' ? 'PERCENT' : 'auto'; } // anything not set on the style (auto, measured, metric) is Auto
   // The style's own ratio, where the node carried none: a text layer takes
-  // its line height from its style unless it overrides it.
-  if (n.type === 'TEXT' && o.lineHeightRatio === undefined && ratioOf) {
+  // its line height from its style unless it overrides it, and one of several line heights does.
+  if (n.type === 'TEXT' && n.lineHeight !== 'mixed' && o.lineHeightRatio === undefined && ratioOf) {
     const r = ratioOf(n.textStyle);
     if (Number.isFinite(r)) o.lineHeightRatio = r;
   }

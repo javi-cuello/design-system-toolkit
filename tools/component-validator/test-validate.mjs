@@ -359,6 +359,8 @@ ok('mui · and a square one is not', !t1('MU8').some((f) => f.component === 'Chi
   ok('keys \u00b7 the fixture raises the pairs that once shared one', validate(every, 'android').filter((x) => x.class === 'A14' && x.layer === 'Icon').length === 2 && validate(every, 'ios').filter((x) => x.class === 'I5' && x.layer === 'Label').length === 2);
   const line = (r) => ({ name: 'Text', type: 'TEXT', w: 9, h: 9, text: 'x', textStyle: 'Body', lineHeightRatio: r });
   const w16 = validate([{ name: 'Input', props: {}, variants: [{ name: 'Input', type: 'COMPONENT', w: 9, h: 9, children: [line(1), line(1.15)] }] }], 'web').filter((x) => x.class === 'W16');
+  const several = validate([{ name: 'Input', props: {}, variants: [{ name: 'Input', type: 'COMPONENT', w: 9, h: 9, children: [{ ...line(undefined), lineHeight: 'mixed' }] }] }], 'web', { textStyles: [{ name: line(1).textStyle, lineHeight: 1 }] });
+  ok('W16 \u00b7 a text of several line heights is not judged on its style\'s one', !several.some((x) => x.class === 'W16'));
   ok('W16 \u00b7 one style at two tight line heights is one decision, both named', w16.length === 1 && w16[0].details.length === 2);
   ok('W11 \u00b7 a loose effect keeps the key its rows on record have', validate(every, 'web').some((x) => x.key === 'W11|Glow' && x.detail.includes('no style behind it')));
   // snapshot 0.94.0 writes a diamond gradient as an object with its stops, not the bare word: W11 still fires (2026-11-28)

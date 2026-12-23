@@ -256,3 +256,9 @@ Fixture: a variant whose second layer is an instance whose `getMainComponentAsyn
 Assert: the first is an `instanceOf` gap at its id and the layers after it are still read; the second rejects.
 Negative: one broken instance ends the whole walk, or a real failure is swallowed as a gap.
 Runs: node tests/test-walk-figma.mjs — "walk-figma · an instance whose main does not exist is a gap, and the walk goes on", "walk-figma · any other error still rejects"
+
+## WF5 · Two properties of one name are a gap — *executed* 2026-12-23
+Fixture: a set defining `Icon#1:1` (a boolean), `Icon#1:2` (an instance swap) and `Label#1:3`.
+Assert: `props` holds Label alone, and one `property` gap stands at the set's id.
+Negative: the later definition stands for both.
+Runs: node tests/test-walk-figma.mjs — "walk-figma · two properties of one name are a gap at the component, neither standing for both"

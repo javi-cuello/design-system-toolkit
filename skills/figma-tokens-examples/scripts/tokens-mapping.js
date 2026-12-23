@@ -136,7 +136,7 @@ function applyCell(node, cell, variable, deps) {
 
 // Audit every `Level token` under `table`. `deps.getVariableById(id)` resolves a binding.
 async function auditTable(table, deps) {
-  const issues = [], gaps = [], found = new Set();
+  const issues = [], gaps = [], found = new Map();
   const measures = { cells: 0, bound: 0 };
   const walk = async (node) => {
     if (node.name === "Level token" && node.type === "INSTANCE") { await auditCell(node); return; }
@@ -163,7 +163,9 @@ async function auditTable(table, deps) {
     const v = await deps.getVariableById(id);
     if (!v) { gaps.push({ at: node.id, kind: "variable", why: `swatch bound to ${id}, which does not resolve` }); return; }
     measures.bound++;
-    found.add(v.name);
+    // two variables of one name: which cells hold the one meant, the name cannot say
+    if (!found.has(v.name)) found.set(v.name, id);
+    else if (found.get(v.name) !== id) gaps.push({ at: node.id, kind: "variable", why: `swatch bound to ${id}, another cell's to ${found.get(v.name)}: both are named ${v.name}` });
     if (label !== null && label !== labelFor(v.name)) say(`label reads "${label}" but the swatch is bound to ${v.name}`);
   };
   await walk(table);
@@ -184,7 +186,7 @@ async function auditTable(table, deps) {
     for (const c of node.children || []) frames(c);
   };
   frames(table);
-  return { cells: measures.cells, found: [...found].sort(), issues, unstated: { gaps, assisted: {} }, measures };
+  return { cells: measures.cells, found: [...found.keys()].sort(), issues, unstated: { gaps, assisted: {} }, measures };
 }
 
 // The token-mode write loop. Each cell is its own try: a missing Content
@@ -244,7 +246,7 @@ const resolve = async (ref) => {
   if (!held.length) return { variable: null, why: `[check-token] variable "${ref}" not found locally or bound anywhere on this page` };
   if (held.length === 1) return { variable: held[0] };
   const where = [];
-  for (const v of held) { const c = await figma.variables.getVariableCollectionByIdAsync(v.variableCollectionId); where.push(`${c ? c.name : v.variableCollectionId} (${v.id})`); }
+  for (const v of held) { const c = await figma.variables.getVariableCollectionByIdAsync(v.variableCollectionId).catch(() => null); where.push(`${c ? c.name : v.variableCollectionId} (${v.id})`); }
   return { variable: null, why: `${held.length} variables are named "${ref}", in ${where.join(", ")} — pass the VariableID: of the one meant` };
 };
 
