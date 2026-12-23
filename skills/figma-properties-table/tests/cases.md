@@ -1,6 +1,6 @@
-# Eval cases — figma-properties-table (v2.0.0)
+# Eval cases — figma-properties-table (v2.1.0)
 
-**Walked: 2026-12-23 for 2.0.0** — A17 to A20 added and executed: `node tests/test-properties-table.js` 81 passed; 18 of its assertions failed with 1.16.2's script and SKILL.md. The two fixtures that loaded rows under a name now carry keys. Not walked live.
+**Walked: 2026-12-23 for 2.1.0** — A17 to A22 added and executed: `node tests/test-properties-table.js` 87 passed; 4 of the six for A21 and A22 failed on 2.0.0, and 18 of the rest failed with 1.16.2's script and SKILL.md. The two fixtures that loaded rows under a name now carry keys. Not walked live.
 
 **Walked: 2026-12-22 for 1.16.2** — no case changed; A16 covers it.
 
@@ -199,3 +199,16 @@ Assert: the reply names each entry of both.
 Negative: the reply names the gaps and leaves out a page whose order a rule set.
 Runs: node tests/test-properties-table.js — "A20: the last step names both unstated lists to the person"
 Not walked: the reply, which no script reads.
+
+## A21 · A name two pages or two components share picks neither — *executed* 2026-12-23
+Fixture: a page with two components named Card, one table each and different rows; then a second page of the same name.
+Assert: the audit reports each table as a `component` gap and no false mismatch. `plan()` by the shared name is skipped with both ids as `page` gaps, `pages()` gives the ids, and a full run fills both pages.
+Negative: the second table is checked against the first component, or the first page is filled twice and the second never.
+Runs: node tests/test-properties-table.js — "A21: a table whose title two components share is a gap, never checked against the first of them", "A21: a name two pages share picks neither, and each is named by id", "A21: pages() gives such a page by its id, which plan() takes", "A21: a full run reaches both pages"
+Not walked: loading the rows of the second page, since contract-rows.mjs --live takes page names.
+
+## A22 · An unproved label moves with its component — *executed* 2026-12-23
+Fixture: two tables whose order on the page is the reverse of the components', one labelled a subcomponent, and containment not settled for either.
+Assert: after `applyPage()` each component has the label its own table had.
+Negative: the label stays at its place on the page and now marks the other component.
+Runs: node tests/test-properties-table.js — "A22: a label nobody proved moves with its component, not with the table's place"

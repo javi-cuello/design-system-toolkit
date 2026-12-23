@@ -1,5 +1,6 @@
 # Changelog — figma-properties-table
 
+- 2.1.0 (2026-12-23): two pages of one name are told apart by id, a table whose title two components share is a gap in the audit, and a label left unproved stays with its component when tables change places. Source hash changes: paste again. Cases A21, A22.
 - 2.0.0 (2026-12-23): components sharing a name no longer share rows, a subcomponent label changes only where containment is proved, and a value with no place in the table is named, not counted as written. Step 7 names assisted values too. Source hash changes: paste again. Cases A17 to A20.
 - 1.16.2 (2026-12-22): step 2 names to the person each fact the rows leave out, which `contract-rows.mjs` prints; step 7 names each gap with its own `why`. Source hash unchanged.
 - 1.16.1 (2026-12-22): step 7 names `unstated.gaps` to the person (skill-standard §A clause M). Case A16.

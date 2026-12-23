@@ -8,11 +8,11 @@ How to read what `plan()`, `applyPage()` and `audit()` return, and what the skil
 |---|---|---|
 | `primaryGuessed` | `plan()`, `applyPage()` | No component carried the page's name, so the order rests on containment and tree order |
 | `containmentScanned: false` | `plan()`, `applyPage()` | The containment scan could not settle every component; matters only on a page with several components |
-| `subcomponent: null` | `plan()`, `applyPage()` | Containment was not proved, so the table's label stays as it is in the file |
+| `subcomponent: null` | `plan()`, `applyPage()` | Containment was not proved, so the component's label stays as it is in the file |
 | `rows` | `applyPage()` | The rows whose every value was given a cell |
 | `problems` | `audit()` | Should be empty: missing and stale rows, titles, and labels with `{ labels: true }` |
 | `orderDisagreements` | `audit()` | Usually not empty, and not errors: a hygiene finding about the component |
-| `unstated.gaps` | `audit()`, `plan()`, `applyPage()`, `apply()` | What was not read or not written, each by its id (`at`), its `kind` and the reason (`why`). The kinds are a broken layer, `containment` not settled and `rows` not loaded. The rest name what a table had no place for: its value, rows slot, title, label or empty state |
+| `unstated.gaps` | `audit()`, `plan()`, `applyPage()`, `apply()` | What was not read or not written, each by its id (`at`), its `kind` and the reason (`why`). The kinds are a broken layer, `containment` not settled and `rows` not loaded. A page or component whose name another one has is a gap too. The rest name what a table had no place for: its value, rows slot, title, label or empty state |
 | `unstated.assisted` | `plan()`, `applyPage()`, `apply()` | `primary-by-order`: the pages where `primaryGuessed` is true |
 
 `primaryGuessed` is usually right. It also catches a page name and component name that have drifted apart, which is worth fixing at the source.

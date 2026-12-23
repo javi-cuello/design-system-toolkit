@@ -420,6 +420,35 @@ eq(printed, hash(src), 'scripts/hash.js prints exactly what the library computes
     eq(read(await apply19({ cfgPatch: { emptyProp: 'Empty', emptyValue: 'Yes', filledValue: 'No' } })), [1, [['22:1table', 'empty state']]], 'A19: an empty state with no property to carry it is a gap');
     eq(read(await apply19({ cfgPatch: { cellTextProp: 'Gone' } })), [0, Array(4).fill(['22:1r0', 'value'])], 'A19: cells without the text property carry nothing, and each value is a gap');
   }
+  // A21: a page or a component is found by a name only where one has it.
+  {
+    const two = (label) => {
+      const p = drawn([{ id: '23:1', key: 'k-a', name: 'Card', sub: label }, { id: '23:2', key: 'k-b', name: 'Card' }]);
+      p.run.rows({ 'k-a': { name: 'Card', key: 'k-a', rows: [{ values: ['Size', 'Variant', 'md', '-'] }] }, 'k-b': { name: 'Card', key: 'k-b', rows: [{ values: ['Tone', 'Variant', 'red', '-'] }] } });
+      return p;
+    };
+    let p = two(true);
+    await p.run.applyPage('Card');
+    const seen = await p.run.audit({ labels: true });
+    eq([seen.problems, gapsOf(seen, 'component').map(g => g.at)], [[], ['23:1table', '23:2table']], 'A21: a table whose title two components share is a gap, never checked against the first of them');
+    p = two(false);
+    const first = globalThis.figma.root.children[0];
+    const second = Object.assign(Object.create(Object.getPrototypeOf(first)), first, { id: '0:10' });
+    globalThis.figma.root.children.push(second);
+    const both = await p.run.plan('Card');
+    eq([/2 pages/.test(both.skipped || ''), gapsOf(both, 'page').map(g => g.at)], [true, ['0:9', '0:10']], 'A21: a name two pages share picks neither, and each is named by id');
+    eq([await p.run.pages(), !!(await p.run.plan('0:10')).tables], [['0:9', '0:10'], true], 'A21: pages() gives such a page by its id, which plan() takes');
+    eq((await p.run.apply({ restart: true })).results.map(r => [r.page, (r.tables || []).length]), [['0:9', 2], ['0:10', 2]], 'A21: a full run reaches both pages');
+  }
+  // A22: the order of the tables on the page is not the components'; a label left alone is the component's own.
+  {
+    const p = drawn([{ id: '24:2', key: 'k-c', name: 'Chip', sub: true, holds: [node({ id: '24:6', type: 'INSTANCE', name: 'Part', componentProperties: {}, getMainComponentAsync: async () => null })] }, { id: '24:1', key: 'k-g', name: 'Group', sub: false, holds: [node({ id: '24:5', type: 'INSTANCE', name: 'Part', componentProperties: {}, getMainComponentAsync: async () => null })] }]);
+    p.run.rows({ 'k-g': entry('Group', 'k-g'), 'k-c': entry('Chip', 'k-c') });
+    globalThis.figma.root.children[0].name = 'Group';
+    const done = await p.run.applyPage('Group');
+    const titled = globalThis.figma.root.children[0].findAll(n => n.name === 'Title').map(n => [n.componentProperties['Text#0:1'].value, n.componentProperties['Subcomponent#0:2'].value]);
+    eq([done.tables.map(t => t.subcomponent), titled], [[null, null], [['Group', false], ['Chip', true]]], 'A22: a label nobody proved moves with its component, not with the table\'s place');
+  }
   {
     const step7 = require('fs').readFileSync(path.join(__dirname, '..', 'SKILL.md'), 'utf8').split('\n').find(l => l.startsWith('**7.'));
     ok(step7 && step7.includes('`unstated.gaps`') && step7.includes('`unstated.assisted`'), 'A20: the last step names both unstated lists to the person');

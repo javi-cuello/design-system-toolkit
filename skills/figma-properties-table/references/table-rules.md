@@ -86,7 +86,7 @@ The title is the component name exactly, prefixes and slashes intact, except a l
 
 The marker is `statusMarker` in the table config, set with `PT.setConfig({ statusMarker })` from the library's settings. It is kept across a re-profile. With none set, nothing is stripped.
 
-The label boolean marks a table as documenting a part. It follows containment, not position: a component is labelled because something else on the page contains it, not because it came second in a list. A page holding a sibling family gets no labels at all, since peers are not parts of one another. Where the containment scan could not prove either answer, the label stays as it is in the file. The component is then a gap.
+The label boolean marks a table as documenting a part. It follows containment, not position: a component is labelled because something else on the page contains it, not because it came second in a list. A page holding a sibling family gets no labels at all, since peers are not parts of one another. Where the containment scan could not prove either answer, the component keeps the label its own table had, wherever its table now sits. The component is then a gap.
 
 ## Which component a page is about
 

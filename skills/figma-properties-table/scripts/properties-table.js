@@ -453,6 +453,12 @@ globalThis.__PT_FACTORY = function () {
     const s = comp.key && figma.root.getPluginData(ROWS_KEY + comp.key);
     return s ? JSON.parse(s).rows : null;
   };
+  // A table's title layer and what it says: { node, title }, either null.
+  const titleOf = (t, cfg) => {
+    const node = kids(t).find(c => safe(c, () => c.name === cfg.titleNodeName, false)) || null;
+    const tk = node && pid(node, cfg.titleTextProp);
+    return { node, title: tk ? node.componentProperties[tk].value : null };
+  };
   // A component with no rows loaded is not drawn from the file instead: the page waits for its rows
   // (tools/component-contract/contract-rows.mjs --live, then PT.rows).
   const waiting = (prep, pageName) => {
@@ -508,7 +514,8 @@ globalThis.__PT_FACTORY = function () {
         if (!tk) gap(titleNode, 'title', 'the title of ' + comp.name + ' has no property "' + cfg.titleTextProp + '"');
         if (tk && String(titleNode.componentProperties[tk].value) !== shown(comp.name)) await ensureFonts();
         writes += setIfChanged(titleNode, tk, shown(comp.name));
-        // null: containment was not proved (a gap of its own), so the label stays as it is
+        // null: containment was not proved (a gap of its own) and no table here was
+        // this component's alone, so the label stays as it is
         if (cfg.labelBoolProp && isSub !== null) {
           const lk = pid(titleNode, cfg.labelBoolProp);
           if (!lk) gap(titleNode, 'label', 'the title of ' + comp.name + ' has no property "' + cfg.labelBoolProp + '"');
@@ -572,9 +579,17 @@ globalThis.__PT_FACTORY = function () {
 
   // ------------------------------------------------------------- entry points
 
+  // `pageName` is a page's name or its id. A name several pages share picks none
+  // of them: each is a gap, and its id names it.
   const preparePage = async (pageName, cfg) => {
-    const page = figma.root.children.find(p => p.name === pageName);
-    if (!page) return { page: pageName, skipped: 'no such page' };
+    const byId = figma.root.children.find(p => p.id === pageName);
+    const named = byId ? [byId] : figma.root.children.filter(p => p.name === pageName);
+    if (!named.length) return { page: pageName, skipped: 'no such page' };
+    if (named.length > 1) {
+      for (const p of named) gap(p, 'page', named.length + ' pages are named ' + pageName);
+      return { page: pageName, skipped: named.length + ' pages have this name: pass the id of one, ' + named.map(p => p.id).join(' or '), unstated: unstated() };
+    }
+    const page = named[0];
     await page.loadAsync();
     const tables = tablesOn(page, cfg);
     if (!tables.length) return { page: pageName, skipped: 'no properties table' };
@@ -597,7 +612,7 @@ globalThis.__PT_FACTORY = function () {
     const out = [];
     for (const page of figma.root.children) {
       await page.loadAsync();
-      if (tablesOn(page, cfg).length) out.push(page.name);
+      if (tablesOn(page, cfg).length) out.push(figma.root.children.filter(p => p.name === page.name).length > 1 ? page.id : page.name);
     }
     return out;
   };
@@ -634,6 +649,18 @@ globalThis.__PT_FACTORY = function () {
     const { page, comps } = prep;
     let tables = prep.tables;
     const section = tables[0].parent;
+    // The tables are filled in the components' order, whichever component each
+    // showed before. A label containment does not settle is carried from the one
+    // table that showed the component, read before any table changes.
+    const labels = tables.map(t => {
+      const { node, title } = titleOf(t, cfg);
+      const lk = node && cfg.labelBoolProp && pid(node, cfg.labelBoolProp);
+      return { title, label: lk ? node.componentProperties[lk].value === true : null };
+    });
+    const labelOf = (comp) => {
+      const own = labels.filter(l => l.title === shown(comp.name));
+      return own.length === 1 && comps.filter(c => shown(c.name) === shown(comp.name)).length === 1 ? own[0].label : null;
+    };
 
     while (tables.length < comps.length) {
       const clone = tables[0].clone();
@@ -668,7 +695,7 @@ globalThis.__PT_FACTORY = function () {
     for (let i = 0; i < comps.length; i++) {
       const rows = rowsFor(comps[i]);
       const sub = prep.isSub(comps[i]);
-      const { writes, drawn } = await writeTable(tables[i], comps[i], sub, rows, cfg, donor);
+      const { writes, drawn } = await writeTable(tables[i], comps[i], sub === null ? labelOf(comps[i]) : sub, rows, cfg, donor);
       report.push({
         component: comps[i].name,
         subcomponent: sub,
@@ -763,18 +790,20 @@ globalThis.__PT_FACTORY = function () {
         problems.push(page.name + ': ' + found.length + ' tables vs ' + comps.length + ' components');
       }
       for (const t of found) {
-        const titleNode = kids(t).find(c => safe(c, () => c.name === cfg.titleNodeName, false));
-        const tk = titleNode && pid(titleNode, cfg.titleTextProp);
-        const title = tk ? titleNode.componentProperties[tk].value : null;
+        const { node: titleNode, title } = titleOf(t, cfg);
+        // The title is all a table says of its component: where several share it,
+        // which one the table shows is not known, so its label and rows are not checked.
+        const sharing = title ? comps.filter(c => shown(c.name) === title) : [];
+        const comp = sharing.length === 1 ? sharing[0] : null;
+        if (sharing.length > 1) gap(t, 'component', sharing.length + ' components on ' + page.name + ' are named ' + title + ': the label and rows of this table are not checked');
         if (!title) problems.push(page.name + ': table with no title');
         else if (comps.some(c => c.name === title && shown(c.name) !== title)) problems.push(page.name + ': title "' + title + '" carries the status marker');
-        else if (!comps.some(c => shown(c.name) === title)) problems.push(page.name + ': title "' + title + '" matches no component');
+        else if (!sharing.length) problems.push(page.name + ': title "' + title + '" matches no component');
 
         if (ord && titleNode) {
           const lk = pid(titleNode, cfg.labelBoolProp);
-          const labelled = comps.find(c => shown(c.name) === title);
-          if (lk && labelled) {
-            const has = titleNode.componentProperties[lk].value === true, want = ord.isSub(labelled);
+          if (lk && comp) {
+            const has = titleNode.componentProperties[lk].value === true, want = ord.isSub(comp);
             if (want !== null && has !== want) problems.push(page.name + '/' + title + ': labelled ' + (has ? 'a subcomponent' : 'a component') + ', but containment makes it ' + (want ? 'a subcomponent' : 'a component'));
           }
         }
@@ -787,7 +816,6 @@ globalThis.__PT_FACTORY = function () {
         if (!isEmpty && n === 0) problems.push(page.name + '/' + title + ': empty table not using the empty variant');
         // The rows must name the properties the component's contract holds: a
         // renamed property leaves a well-formed table that no other check sees.
-        const comp = title && comps.find(c => shown(c.name) === title);
         const stored = comp && rowsFor(comp);
         if (comp && slot && !isEmpty && !stored) problems.push(page.name + '/' + title + ': no rows loaded to compare with; run contract-rows.mjs --live for this page, then PT.rows()');
         if (stored && slot && !isEmpty) {

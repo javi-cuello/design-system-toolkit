@@ -52,7 +52,7 @@ A component no contract can be derived for is named on stderr. An entry that car
 ```js
 PT.rows({ ... })            // printed by tools/component-contract/contract-rows.mjs --live
 await PT.profile()          // learn this file's scaffolding; persisted into the document
-await PT.pages()            // pages that have a properties table
+await PT.pages()            // pages that have a properties table: names, or ids where two pages share a name
 await PT.plan('❖ Button')   // dry run: proposed rows plus evidence, writes nothing
 await PT.apply()            // generate everything, resumable
 await PT.audit()            // verify output, plus component-hygiene findings ({ labels: true } holds labels to containment)
@@ -68,7 +68,7 @@ So, after a timeout:
 
 1. Wait.
 2. Read what the last call left before calling again.
-3. Where calls still time out, fill one page per call with `PT.applyPage(name)`.
+3. Where calls still time out, fill one page per call with `PT.applyPage(name)`, or its id where `pages()` gave one.
 
 Keep the default budget rather than raising it toward the bridge's limit. An explicit `apply({ pages: [...] })` is treated as a one-off and leaves any saved queue alone.
 
