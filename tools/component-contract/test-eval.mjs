@@ -22,6 +22,8 @@ import { notBuilt } from '../shared/built.mjs';
 let n = 0;
 // every excuse the fixtures below meet, by its gap id: each must be met once (checked at the end)
 const HERE_W = path.dirname(new URL(import.meta.url).pathname);
+// (what a store with no snapshot of its variables derives by: no walk release recorded, as projects.cjs deriveOptionsFor says it)
+const NONE_RECORDED = { release: null };
 const seenGaps = new Set();
 // (a row these fixtures give with no `whens` is one found at the default combination alone, said here as roundTrip says
 // it, `whens: [{}]`: gapOf excuses nothing for a row that names no combination, no-guess audit row 88, held below on gapOf0)
@@ -880,7 +882,7 @@ ok('a component measured since the accept is held until accepted; one that came 
 { const d = fs.mkdtempSync(path.join(os.tmpdir(), 'stale-')), r = createRequire(import.meta.url);
   const { compact } = r('../snapshot/spec.cjs'), { derive } = r('./derive.cjs');
   const spec = compact({ name: 'T', props: {}, variants: [{ name: 'T', type: 'COMPONENT', layout: 'VERTICAL', children: [{ name: 'W', type: 'TEXT', text: 'Hi' }] }] });
-  for (const [f, c] of [['fresh', derive(spec, ['T'], {})], ['old', { ...derive(spec, ['T'], {}), anatomy: { root: { kind: 'container' } } }], ['gone', null]]) {
+  for (const [f, c] of [['fresh', derive(spec, ['T'], NONE_RECORDED)], ['old', { ...derive(spec, ['T'], NONE_RECORDED), anatomy: { root: { kind: 'container' } } }], ['gone', null]]) {
     fs.mkdirSync(path.join(d, f)); fs.writeFileSync(path.join(d, f, 'figma.json'), JSON.stringify(spec)); if (c) fs.writeFileSync(path.join(d, f, 'contract.json'), JSON.stringify(c)); }
   ok('the rewrite a stale store asks for carries the projects root the run read, so the store it writes is the one the run reads', rewriteHint('/x/components', '/r') === 'TOOLKIT_PROJECTS_ROOT=/r node tools/component-contract/write.cjs /x/components' && rewriteHint('/x/components', '') === 'node tools/component-contract/write.cjs /x/components');
   { // a store under another projects root than the run's: write.cjs refuses, naming the root, and writes nothing
@@ -895,7 +897,7 @@ ok('a component measured since the accept is held until accepted; one that came 
   { // the components asked for alone: derive runs on those, and each is refused as the whole store's check refuses it
     const { checkSpecs } = r('../snapshot/check-specs.cjs');
     const moved = compact({ name: 'T', props: {}, variants: [{ name: 'T', type: 'COMPONENT', layout: 'HORIZONTAL', children: [{ name: 'W', type: 'TEXT', text: 'Hi' }] }] });
-    fs.mkdirSync(path.join(d, 'moved')); fs.writeFileSync(path.join(d, 'moved', 'contract.json'), JSON.stringify(derive(spec, ['T'], {})));
+    fs.mkdirSync(path.join(d, 'moved')); fs.writeFileSync(path.join(d, 'moved', 'contract.json'), JSON.stringify(derive(spec, ['T'], NONE_RECORDED)));
     fs.writeFileSync(path.join(d, 'moved', 'figma.json'), JSON.stringify(moved)); // a re-snapshot that moved the spec, the contract not rewritten
     const whole = checkSpecs(d).bad.filter((b) => /contract\.json|no contract can be derived/.test(b)).map((b) => b.split(':')[0]);
     ok('a spec changed since its contract was written, and a contract an older derive wrote, are named when asked for alone; one not asked for is not derived',
@@ -905,13 +907,13 @@ ok('a component measured since the accept is held until accepted; one that came 
   { // a component asked for places another whose contract is stale: that one is named too, since the reading draws it (report f6851cc3)
     const e = fs.mkdtempSync(path.join(os.tmpdir(), 'stale-nested-')), inner = compact({ name: 'Inner', props: {}, variants: [{ name: 'Inner', type: 'COMPONENT', layout: 'VERTICAL', children: [{ name: 'W', type: 'TEXT', text: 'Hi' }] }] });
     const put = (f, spec, c) => { fs.mkdirSync(path.join(e, f)); fs.writeFileSync(path.join(e, f, 'figma.json'), JSON.stringify(spec)); fs.writeFileSync(path.join(e, f, 'contract.json'), JSON.stringify(c)); };
-    put('inner', inner, { ...derive(inner, ['Inner'], {}), anatomy: { root: { kind: 'container' } } });
-    const outer = compact({ name: 'Outer', props: {}, variants: [{ name: 'Outer', type: 'COMPONENT', layout: 'VERTICAL', children: [{ name: 'W', type: 'TEXT', text: 'Hi' }] }] }), oc = derive(outer, ['Outer'], {});
+    put('inner', inner, { ...derive(inner, ['Inner'], NONE_RECORDED), anatomy: { root: { kind: 'container' } } });
+    const outer = compact({ name: 'Outer', props: {}, variants: [{ name: 'Outer', type: 'COMPONENT', layout: 'VERTICAL', children: [{ name: 'W', type: 'TEXT', text: 'Hi' }] }] }), oc = derive(outer, ['Outer'], NONE_RECORDED);
     put('outer', outer, { ...oc, anatomy: { ...oc.anatomy, slot: { kind: 'instance', component: 'Inner' } } });
-    put('alone', inner, { ...derive(inner, ['Inner'], {}), component: 'Alone', anatomy: { root: { kind: 'container' } } });
+    put('alone', inner, { ...derive(inner, ['Inner'], NONE_RECORDED), component: 'Alone', anatomy: { root: { kind: 'container' } } });
     // and two copies of one name (a web and a mobile Alone): the one a component asked for places by key is named, though the other copy is asked too
-    put('alone-web', inner, { ...derive(inner, ['Inner'], {}), component: 'Alone', figma: { key: 'web' } });
-    put('alone-mobile', inner, { ...derive(inner, ['Inner'], {}), component: 'Alone', figma: { key: 'mob' }, anatomy: { root: { kind: 'container' } } });
+    put('alone-web', inner, { ...derive(inner, ['Inner'], NONE_RECORDED), component: 'Alone', figma: { key: 'web' } });
+    put('alone-mobile', inner, { ...derive(inner, ['Inner'], NONE_RECORDED), component: 'Alone', figma: { key: 'mob' }, anatomy: { root: { kind: 'container' } } });
     put('card', outer, { ...oc, component: 'Card', anatomy: { ...oc.anatomy, slot: { kind: 'instance', component: 'Alone', key: 'mob' } } });
     const pair = staleContracts(e, ['card', 'alone-web']);
     ok('a stale copy of a name placed by its key is named, though the other copy of that name is asked for too', pair.includes('alone-mobile'));
@@ -1923,7 +1925,7 @@ const noTokens = (home) => { const f = path.join(home, 'tokens.json'); fs.writeF
   const lockWas = process.env.TOOLKIT_LOCK_DIR; const lockTmp = fs.mkdtempSync(path.join(os.tmpdir(), 'eval-draw-walked-lock-')); process.env.TOOLKIT_LOCK_DIR = lockTmp;
   const spec = (w) => ({ name: 'Tag', key: 'K-tag', props: {}, variants: [{ name: 'Tag', type: 'COMPONENT', layout: 'VERTICAL', w, h: 20, sizing: 'FIXED/FIXED', children: [] }] });
   const dir = path.join(home, 'components', 'tag'); fs.mkdirSync(dir, { recursive: true });
-  fs.writeFileSync(path.join(dir, 'figma.json'), JSON.stringify(spec(40))); fs.writeFileSync(path.join(dir, 'contract.json'), JSON.stringify(derive(compact(spec(40)), ['Tag'])));
+  fs.writeFileSync(path.join(dir, 'figma.json'), JSON.stringify(spec(40))); fs.writeFileSync(path.join(dir, 'contract.json'), JSON.stringify(derive(compact(spec(40)), ['Tag'], NONE_RECORDED)));
   fs.writeFileSync(path.join(home, 'tokens.json'), JSON.stringify({ collections: {} }));
   const where = { projectDir: home, paths: { components: path.join(home, 'components'), tokens: path.join(home, 'tokens.json') } };
   let walked = true, lookup = '';
@@ -2020,7 +2022,7 @@ const noTokens = (home) => { const f = path.join(home, 'tokens.json'); fs.writeF
 { const R = fs.mkdtempSync(path.join(os.tmpdir(), 'eval-draw-wired-')), home = path.join(R, 'projects', 'good', 'figma-design-system'), at = path.join(home, 'snapshot', 'components', 'tag'), req = createRequire(import.meta.url);
   const spec = { name: 'Tag', key: 'K-tag', props: {}, variants: [{ name: 'Tag', type: 'COMPONENT', layout: 'VERTICAL', w: 40, h: 20, sizing: 'FIXED/FIXED', children: [] }] };
   fs.mkdirSync(at, { recursive: true });
-  fs.writeFileSync(path.join(at, 'figma.json'), JSON.stringify(spec)); fs.writeFileSync(path.join(at, 'contract.json'), JSON.stringify(req('./derive.cjs').derive(req('../snapshot/spec.cjs').compact(spec), ['Tag'])));
+  fs.writeFileSync(path.join(at, 'figma.json'), JSON.stringify(spec)); fs.writeFileSync(path.join(at, 'contract.json'), JSON.stringify(req('./derive.cjs').derive(req('../snapshot/spec.cjs').compact(spec), ['Tag'], NONE_RECORDED)));
   fs.writeFileSync(path.join(home, 'snapshot', 'tokens.json'), JSON.stringify({ collections: {}, textStyles: [], effects: [] })); fs.writeFileSync(path.join(home, 'snapshot', 'index.json'), JSON.stringify({ components: { tag: { name: 'Tag', page: 'Tags' } } }));
   fs.writeFileSync(path.join(home, 'design-system-context.md'), `# good\n\n\`\`\`json audit-settings\n${JSON.stringify({ libraries: { GOODLIB: { name: 'good', draw: { scratch: 'GOODSCRATCH' } } } })}\n\`\`\`\n\n\`\`\`json snapshot-routing\n${JSON.stringify({ files: { library: [{ key: 'GOODLIB', roles: ['tokens', 'components'] }] } })}\n\`\`\`\n`);
   // (a drawing recorded there, so whether it stands is asked; Figma refuses that read)
@@ -2052,7 +2054,7 @@ registerHooks({ resolve: (s, c, next) => (/\\/eval\\.mjs$/.test(c.parentURL || '
   const { derive } = req('./derive.cjs'), { compact } = req('../snapshot/spec.cjs');
   const spec = (name) => ({ name, key: `K-${name}`, props: {}, variants: [{ name, type: 'COMPONENT', layout: 'VERTICAL', w: 40, h: 20, sizing: 'FIXED/FIXED', children: [] }] });
   for (const [f, name] of [['chip', 'Chip'], ['tag', 'Tag']]) { const at = path.join(home, 'snapshot', 'components', f); fs.mkdirSync(at, { recursive: true });
-    fs.writeFileSync(path.join(at, 'figma.json'), JSON.stringify(spec(name))); fs.writeFileSync(path.join(at, 'contract.json'), JSON.stringify(derive(compact(spec(name)), [name]))); }
+    fs.writeFileSync(path.join(at, 'figma.json'), JSON.stringify(spec(name))); fs.writeFileSync(path.join(at, 'contract.json'), JSON.stringify(derive(compact(spec(name)), [name], NONE_RECORDED))); }
   fs.writeFileSync(path.join(home, 'snapshot', 'tokens.json'), JSON.stringify({ collections: {}, textStyles: [], effects: [] })); fs.writeFileSync(path.join(home, 'snapshot', 'index.json'), JSON.stringify({ components: { tag: { name: 'Tag', page: 'Tags' }, chip: { name: 'Chip', page: 'Tags' } } }));
   fs.writeFileSync(path.join(home, 'design-system-context.md'), `# good\n\n\`\`\`json audit-settings\n${JSON.stringify({ libraries: { GOODLIB: { name: 'good', draw: { scratch: 'GOODSCRATCH' } } } })}\n\`\`\`\n\n\`\`\`json snapshot-routing\n${JSON.stringify({ files: { library: [{ key: 'GOODLIB', roles: ['tokens', 'components'] }] } })}\n\`\`\`\n`);
   const stand = path.join(R, 'stand.mjs');
