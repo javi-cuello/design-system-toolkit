@@ -290,9 +290,9 @@
       "sources": [
         "design"
       ],
-      "count": "`unstated`, per layer: gaps for a colour, variant, variant count, font weight, page or check; assisted variant, set name, shadow spread",
+      "count": "`unstated`, per layer: gaps for a colour, opacity, page surface, variant, variant count, font weight, page or check; assisted variant, set name, shadow spread",
       "gapTests": {
-        "design": "skills/figma-components-audit/tests/test-from-snapshot.mjs#and names the families it cannot see"
+        "design": "skills/figma-components-audit/tests/test-from-snapshot.mjs#an instance whose values fit no stored variant is a gap, never the first variant"
       },
       "paid": {
         "shape": "skills/figma-components-audit/tests/test-from-snapshot.mjs#and names each check it dropped, on the component it was dropped from"

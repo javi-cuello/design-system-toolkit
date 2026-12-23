@@ -102,16 +102,22 @@ export function factsFromSnapshot({ pages: names = [], specs = [], tokens = {}, 
     if (!e) vars.get(vn).push((e = { collection: cn, values: {}, defaultMode: c.defaultMode || c.modes[0] }));
     e.values[mode] = v;
   }
-  const entryOf = (id) => { const [name, coll] = String(id).split(SEP); const l = vars.get(name);
-    return l ? { name, e: (coll && l.find((x) => x.collection === coll)) || l[0] } : null; };
-  const resolveVar = async (id) => { const x = entryOf(id); if (!x) return null;
+  // a name's one entry: in the collection the binding records, else where only one collection holds it; `e` is null
+  // where the store does not say which, and `why` says so
+  const entryOf = (id) => { const [name, coll] = String(id).split(SEP), l = vars.get(name);
+    if (!l) return { name, e: null, held: false, why: `the stored tokens hold no \`${name}\`` };
+    const e = coll ? l.find((x) => x.collection === coll) : l.length === 1 ? l[0] : null;
+    return { name, coll: coll || null, e: e || null, held: true, why: e ? null : coll ? `the stored tokens hold no \`${name}\` in the collection ${coll}, which the layer records`
+      : `\`${name}\` is in the collections ${l.map((x) => x.collection).join(' and ')}, and the store does not say which this is` }; };
+  const resolveVar = async (id) => { const x = entryOf(id); if (!x.held) return null;
+    if (!x.e) return { name: x.name, collection: x.coll, collectionId: x.coll, key: null, zero: false };
     // (its colour in every mode, the store's values being resolved already, for the scanner's WCAG checks)
     const colours = {};
     for (const [m, v] of Object.entries(x.e.values)) { const c = parseColour(v); if (c) colours[m] = c; }
     return { name: x.name, collection: x.e.collection, collectionId: x.e.collection, key: null, zero: Object.values(x.e.values).every((v) => v === 0),
       ...(Object.keys(colours).length ? { colours } : {}) }; };
   // a bound paint's colour, in the mode the layer sets for that collection, else the collection's default
-  const colourOf = (id, modes) => { const x = entryOf(id); if (!x) return null;
+  const colourOf = (id, modes) => { const x = entryOf(id); if (!x.e) return null;
     const m = modes && modes[x.e.collection]; return parseColour(x.e.values[m] !== undefined ? x.e.values[m] : x.e.values[x.e.defaultMode]); };
   const styles = new Map((tokens.textStyles || []).map((s) => [s.name, s]));
   const specById = new Map(specs.map((s) => [s.id, s]));
@@ -131,7 +137,7 @@ export function factsFromSnapshot({ pages: names = [], specs = [], tokens = {}, 
         out.push({ type: 'SOLID', visible: true, opacity: col.a, color: { r: col.r, g: col.g, b: col.b } }); bound.push({ id }); continue;
       }
       // a paint whose colour is not known has no SOLID to judge: never black
-      if (typeof p === 'string' && !PAINT_TYPE.test(p)) gap(at, key === 'fills' ? 'fill colour' : 'stroke colour', `the stored tokens hold no colour for \`${p}\``);
+      if (typeof p === 'string' && !PAINT_TYPE.test(p)) gap(at, key === 'fills' ? 'fill colour' : 'stroke colour', (id && entryOf(id).why) || `the stored tokens hold no colour for \`${p}\``);
       out.push({ type: (p && p.type) || String(p).split(':')[0], visible: true });
     }
     if (bound.length) bv[key] = bound;
@@ -192,7 +198,11 @@ export function factsFromSnapshot({ pages: names = [], specs = [], tokens = {}, 
     o.layoutPositioning = n.absolute ? 'ABSOLUTE' : 'AUTO';
     const [h, v] = String(n.constraints || 'MIN/MIN').split('/'); o.constraints = { horizontal: h, vertical: v };
     for (const k of ['minWidth', 'maxWidth', 'minHeight', 'maxHeight']) { if (n[k] !== undefined) o[k] = n[k]; if (B[k]) bv[k] = { id: idOf(B[k], n) }; }
-    if (B.opacity) bv.opacity = { id: idOf(B.opacity, n) };
+    if (B.opacity) {
+      bv.opacity = { id: idOf(B.opacity, n) };
+      // whether a layer at opacity 0 is hidden in every mode is its variable's to say (the header's 2.)
+      const { why } = entryOf(bv.opacity.id); if (o.opacity === 0 && why) gap(at, 'opacity', why);
+    }
     o.fills = paints(n.fills, n, bv, 'fills', here, at);
     o.strokes = paints(n.strokes, n, bv, 'strokes', here, at);
     if (n.strokes) {
@@ -301,7 +311,7 @@ export function factsFromSnapshot({ pages: names = [], specs = [], tokens = {}, 
   // the page surfaces the settings name (pageSurfaces), each in every mode; and the KB's component pages, for the kind
   const surfaces = [];
   for (const nm of Array.isArray(T.pageSurfaces) ? T.pageSurfaces : []) {
-    const e = (vars.get(nm) || [])[0]; if (!e) continue;
+    const { e, why } = entryOf(nm); if (!e) { gap(nm, 'page surface', why); continue; }
     const c = {}; for (const [m, v] of Object.entries(e.values)) { const x = parseColour(v); if (x) c[m] = x; }
     if (Object.keys(c).length) surfaces.push({ name: nm, colours: c });
   }

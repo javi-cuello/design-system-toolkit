@@ -57,6 +57,25 @@ expect("and names each check it dropped, on the component it was dropped from", 
   const f = factsFromSnapshot(input(fx));
   expect("paints the store calls only mixed are a gap, and no paint is written", [setOf(f.facts, "Button").children[0].fills, f.unstated.gaps.map((g) => g.kind)], [undefined, ["fill colour"]]); }
 
+// a name two collections hold is the one the layer records, and with none recorded it is neither
+{ const fx = fresh(), v = fx.specs[0].variants[0], at = "Button | " + v.name + " | /", bg = "Colour/Bg/default", C = fx.tokens.collections;
+  C.Primitives.values.Value[bg] = "#ff0000";
+  C.Semantic.values.Light["Opacity/loading"] = C.Semantic.values.Dark["Opacity/loading"] = 0.5;
+  v.children.push({ name: "Veil", type: "RECTANGLE", w: 1, h: 1, x: 0, y: 0, opacity: 0, bindings: { opacity: "Opacity/loading" } });
+  const T = { ...fx.settings.tokens, pageSurfaces: [bg] };
+  const read = (collections) => { if (collections) v.collections = collections; else delete v.collections;
+    const f = factsFromSnapshot(input(fx), T); return { f, fill: setOf(f.facts, "Button").children[0].fills[0], said: f.unstated.gaps.map((g) => g.kind + " " + g.at) }; };
+  const none = read(null);
+  expect("a paint whose name two collections hold, with none recorded, is a gap, never the first collection's colour", [none.fill, none.said.includes("fill colour " + at)], [{ type: bg, visible: true }, true]);
+  expect("…its reason names both collections", none.f.unstated.gaps.find((g) => g.at === at)?.why, "`" + bg + "` is in the collections Semantic and Primitives, and the store does not say which this is");
+  expect("…and the one a layer records is taken", [read({ [bg]: "Primitives" }).fill.color, read({ [bg]: "Primitives" }).said.includes("fill colour " + at)], [{ r: 1, g: 0, b: 0 }, false]);
+  expect("…one recorded that the tokens do not hold is no other collection's", read({ [bg]: "Elsewhere" }).fill, { type: bg, visible: true });
+  expect("a layer at opacity 0 through such a name is a gap", none.said.includes("opacity " + at + "Veil"), true);
+  const zero = await none.f.resolveVar("Opacity/loading");
+  expect("…and resolveVar keeps its name with no collection, and never calls it zero", [zero.name, zero.collection, zero.zero], ["Opacity/loading", null, false]);
+  expect("a page surface two collections hold is a gap, and no surface", [none.f.file.surfaces, none.said.filter((x) => x.startsWith("page surface"))], [[], ["page surface " + bg]]);
+  expect("…and so is one the tokens do not hold", factsFromSnapshot(input(fresh()), { pageSurfaces: ["No/such"] }).unstated.gaps.map((g) => g.kind + " " + g.at), ["page surface No/such"]); }
+
 // Rule 1: only COMPONENT variants
 const F = factsFromSnapshot(input(fresh()));
 expect("rule 1: a FRAME rendering with a boolean on is not a variant", setOf(F.facts, "Button").children.map((v) => v.name), ["State=Rest", "State=Hover", "State=Loading"]);
