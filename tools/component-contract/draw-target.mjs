@@ -73,12 +73,32 @@ export function screensWriteRefusal(key, { notScreens, unread } = registeredFile
   return keyRefusal(key) || (notScreens.has(key) ? `${key} is registered as a library or a docs file, not as a screens file: the screens repair never writes there` : registeredRefusal(key, { unread }));
 }
 
-/* Why code sent as a read is not one, by what it calls, or null. Loaded where it is asked: a parser and Figma's typings. */
+/* What a read's code may write, in words, or null where the judge shows it writes nothing (toolkit-check/figma-writes.mjs
+   unasked, by the plugin typings): { may } or { unread }, why it could not be judged. The last few answers are kept: one
+   script is sent many times over. */
+const judged = new Map();
+function judge(code) {
+  if (typeof code !== 'string' || !code.trim()) return { unread: 'none was handed over' };
+  if (judged.has(code)) return judged.get(code);
+  let is;
+  try { const { unasked, api } = req('../toolkit-check/figma-writes.mjs'), all = unasked(code, '', api(ROOT)); is = { may: all.length ? `${all.slice(0, 3).map((w) => `${w.what} (line ${w.line})`).join(', ')}${all.length > 3 ? ` and ${all.length - 3} more` : ''}` : null }; } catch (e) { is = { unread: String(e.message).split('\n')[0] }; }
+  if (judged.size > 19) judged.delete(judged.keys().next().value);
+  judged.set(code, is);
+  return is;
+}
+const inWords = (t) => typeof t === 'string' && Boolean(t.trim());
 function readRefusal(code) {
-  if (typeof code !== 'string' || !code.trim()) return 'refused: a read is judged by its code, and none was handed over';
-  let may;
-  try { const { unasked, api } = req('../toolkit-check/figma-writes.mjs'); may = unasked(code, '', api(ROOT)); } catch (e) { return `refused: this read's code could not be judged, so it may write: ${String(e.message).split('\n')[0]}`; }
-  return may.length ? `refused: sent as a read, and its code may write: ${may.slice(0, 3).map((w) => `${w.what} (line ${w.line})`).join(', ')}${may.length > 3 ? ` and ${may.length - 3} more` : ''}. Send it as a write, or say in words what it leaves there and clears (leaves: '<what>')` : null;
+  const { may, unread } = judge(code);
+  if (unread) return `refused: a read is judged by its code, and this one's could not be, so it may write: ${unread}`;
+  return may && `refused: sent as a read, and its code may write: ${may}. Send it as a write, or say in words what it leaves there and clears (leaves: '<what>')`;
+}
+
+/* What a read sent with `leaves` is said to do, one line both doors print each time they send it, or null where its code
+   is shown to write nothing: the words let it by, and nothing holds the code to them. */
+export function readNotice({ does, code = null, leaves = null } = {}) {
+  if (does !== 'reads' || !inWords(leaves)) return null;
+  const { may, unread } = judge(code);
+  return may || unread ? `sent as a read, may write: ${may || `its code could not be judged, ${unread}`}; says it leaves ${leaves.trim()}` : null;
 }
 
 /* Why a call is not sent into the file `key`, one line starting "refused", or null: asked of every call by the bridge's
@@ -87,12 +107,13 @@ function readRefusal(code) {
    claim, its kept parts, an import), or 'writes', anything else. A write into a file a project registers needs `asked`:
    in words, who asked for that write. No default: a call that says neither is refused, never taken as a read.
    A read is judged by its `code` (toolkit-check/figma-writes.mjs unasked, by the plugin typings): a call or a property set
-   that may write is refused, one that cannot be told included, unless the caller says in words what it leaves there and
-   clears (`leaves`). Those words are the caller's own, so a write sent with them passes here; and a branch of a library is
+   passes only where it is shown to be no write, unless the caller says in words what it leaves there and clears (`leaves`).
+   Those words are the caller's own: a write sent with them passes here, and the door prints what its code may write beside
+   them (readNotice); nothing holds the code to the words. And a branch of a library is
    not known to be one (targetFileRefusal asks Figma that, before a drawing). `facts` is read for a write alone. */
 export function sendRefusal(key, { does, asked = null, code = null, leaves = null, facts = registeredFiles } = {}) {
   if (does !== 'reads' && does !== 'writes') return "refused: a call into Figma says what it does there, does: 'reads' or 'writes', and this one does not (a dashboard page open since before that was asked: reload it)";
-  if (does === 'reads') return typeof leaves === 'string' && leaves.trim() ? null : readRefusal(code);
+  if (does === 'reads') return inWords(leaves) ? null : readRefusal(code);
   if (!key) return 'refused: a write names no file, so nothing says whose it is: name the file';
   const bad = keyRefusal(key);
   if (bad) return `refused: ${bad}`;

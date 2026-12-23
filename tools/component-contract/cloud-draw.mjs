@@ -24,7 +24,7 @@ import http from 'node:http';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
-import { registeredFiles, sendRefusal } from './draw-target.mjs';
+import { readNotice, registeredFiles, sendRefusal } from './draw-target.mjs';
 
 const require = createRequire(import.meta.url);
 const { limited } = require('../shared/figma-rest.cjs');
@@ -488,6 +488,8 @@ export function cloudExec(fileKey, token, { run = process.env.TOOLKIT_CLOUD_BROK
   const exec = async (code, ms = 120000, { does, asked, leaves } = {}) => {
     const no = sendRefusal(fileKey, { does, asked, code, leaves });
     if (no) throw new Error(no);
+    const told = readNotice({ does, code, leaves });
+    if (told) console.error(`${fileKey}: ${told}`); // (never the answer's own output)
     if (!kept) kept = keep ? (await read(fileKey, token)).parts : new Set();
     // (the limit's waits are this call's own: a long run meets the limit many times, each wait recovering)
     let waited = 0;

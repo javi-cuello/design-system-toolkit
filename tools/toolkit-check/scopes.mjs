@@ -27,6 +27,9 @@ export function scopesOf(text) {
   for (const n of all) {
     if (n.type === 'VariableDeclarator') { if (n.id.type === 'Identifier') declare(n, n.id.name, n.init); else for (const b of names(n.id)) declare(n, b, null); }
     if (n.type === 'FunctionDeclaration' && n.id) declare(up.get(n), n.id.name, n);
+    if (n.type === 'ClassDeclaration' && n.id) declare(up.get(n), n.id.name, n);
+    // (a function written in place knows itself by its name, unless an argument of it has that name)
+    if (n.type === 'FunctionExpression' && n.id && !n.params.flatMap(names).includes(n.id.name)) declare(n, n.id.name, n);
     if (/Function|Method$/.test(n.type)) (n.params || []).forEach((p, i) => { const own = p.type === 'AssignmentPattern' ? p.left : p; for (const b of names(p)) declare(n, b, own.type === 'Identifier' ? { type: 'Handed', to: n, i } : null); });
     if (/^Import.*Specifier$/.test(n.type)) declare(n, n.local.name, null);
   }

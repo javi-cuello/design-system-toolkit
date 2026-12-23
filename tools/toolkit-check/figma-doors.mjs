@@ -21,7 +21,8 @@
  * that give it code to paste; whether the refusal comes before the first write; and which of the doors a test's helper
  * started, where one helper names two. Nor whether a script that says it reads writes, nor which of a file's calls says
  * it: a call that says neither is refused when it is made, and a read whose code may write (sendRefusal, by figma-writes.mjs `unasked`)
- * unless it says what it leaves there, which nothing checks.
+ * unless it says what it leaves there: that one is sent, what its code may write printed beside its words each time
+ * (readNotice), and nothing holds the code to them.
  */
 import fs from 'node:fs';
 import path from 'node:path';

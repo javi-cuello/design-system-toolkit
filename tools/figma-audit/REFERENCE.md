@@ -346,7 +346,7 @@ sandbox origin before opening the socket.
 
 **A session can use the same bridge.** When the figma-console MCP reports no files
 connected, the project's service may still hold them: `GET /status` lists them, and
-`POST /exec` with `{ code, fileKey, timeout, does: 'reads' }` (and `leaves`, where the code can write) and the header
+`POST /exec` with `{ code, fileKey, timeout, does: 'reads' }` (and `leaves`, where the code is not shown to write nothing: the service's log then says what it may write beside those words) and the header
 `origin: http://localhost:<port>` runs the code in the file named; the value comes
 back at `result.result`. A project's dashboard runs on demand and may sit off its own port: find it by its folder (`services.mjs`, `ensureServiceFor`), never by the project block's `port`.
 `bin/audit` (`audit-session.mjs`) is that path for an audit with no API key, the stages the list gives a session, through

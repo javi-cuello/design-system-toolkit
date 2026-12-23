@@ -90,6 +90,25 @@ for (const [bad, what, main, ui] of [
   [1, '…through Object.defineProperty', "Object.defineProperty(figma.currentPage.children[0], 'name', { value: 'x' });\n"],
   [0, 'a read of a list or a text figma gives', "const a = figma.root.children.map((p) => p.name), t = figma.editorType.includes('fig'), o = {}; Object.defineProperty(o, 'x', { value: a }); [o.name] = [t];\n"],
   [0, 'what is the window\'s or the machine\'s own', "const kept = {}; kept.name = 'a'; figma.ui.onmessage = null || (() => figma.clientStorage.setAsync('k', kept));\n".replace('null || ', '')],
+  // (a call or a property set passes only where it is shown to be no write)
+  [1, 'a node out of a list made from the selection', "const a = Array.from(figma.currentPage.selection); a[0].remove();\n"],
+  [1, 'a node put in a list beside a number', "const a = []; a.push(figma.root.children[0], 1); a[0].remove();\n"],
+  [1, 'a script run through the global object', "globalThis.eval('1');\n"],
+  [1, 'a method no typing lists, through another name for figma', "const f = figma; f.newThing();\n"],
+  [1, '…taken out of figma by its name', "const { newThing } = figma; newThing();\n"],
+  [1, '…asked for where it is there', "figma.root.children[0]?.newThing?.();\n"],
+  [1, '…on what a loop is handed', "figma.root.children.forEach((n) => { n.newThing(); });\n"],
+  [1, '…handed on as the function to call', "figma.root.children.map(figma.root[figma.root.name]);\n"],
+  [1, 'a property set on what a loop is handed', "figma.root.children.forEach((n) => { n.name = 'x'; });\n"],
+  [1, 'a property set on a node spread into a list', "const a = [...figma.root.children]; a[0].name = 'x';\n"],
+  [1, '…on one held two deep in the script\'s own object', "const o = { a: {} }; o.a.b = figma.root; o.a.b.name = 'x';\n"],
+  [1, '…on one a function of the script hands back', "const mk = () => figma.root; mk().name = 'x';\n"],
+  [1, '…on one put where a name first held an object', "let a = {}; [a] = figma.root.children; a.name = 'x';\n"],
+  [1, 'Object.assign onto a node', "Object.assign(figma.root.children[0], { name: 'x' });\n"],
+  [1, '…through another name for it', "const { assign } = Object; assign(figma.root, { name: 'x' });\n"],
+  [1, 'Reflect.apply of what may be a method of a node', "Reflect.apply(figma.root[figma.root.name], figma.root, []);\n"],
+  [1, 'a script brought in as it runs', "import('x');\n"],
+  [0, 'lists, tables and functions of the script\'s own', "const T = { go() { return 1; } }, fill = (o) => { o.a = 1; }, c = {}, m = new Map(), a = [1, 2].map((x) => ({ x }));\nT.go(); fill({}); a[0].y = 1; for (const n of figma.root.children) { c[n.type] = (c[n.type] || 0) + 1; m.set(n.id, (m.get(n.id) || 0) + 1); }\n(function walk(n) { for (const k of n.children || []) walk(k); })(figma.root);\nconst s = [...m].sort((x, y) => x[1] - y[1]), w = new Promise((ok) => setTimeout(ok, 5));\n"],
 ]) assert.equal(plugin(main, ui), bad, what);
 
 // a script that names use_figma in what it prints sends nothing by it, and hands out code: a test finds the document the same
