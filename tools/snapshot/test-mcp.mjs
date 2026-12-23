@@ -436,7 +436,7 @@ ok("the stored walk round-trips: new Function('return ' + its text) gives the sa
     const state = (skip) => { const up = []; return JSON.stringify(globalThis.figma.root, function (k, v) { if (k === 'parent') return undefined; if (skip && v && v.type === 'PAGE' && v.name === 'Snapshot (temporary)') return undefined; if (v && typeof v === 'object') { while (up.length && up.at(-1) !== this) up.pop(); if (up.includes(v)) return '(above)'; up.push(v); } return v; }); };
     const tidy = async () => { for (const p of pages.filter((x) => x.name === 'Snapshot (temporary)')) p.remove = () => { pages.splice(pages.indexOf(p), 1); }; await run(CLEANUP); };
     await tidy();
-    const sends = [planCode(), ...made.slice(0, 2).map((c) => c.code), ...componentsCalls(), ...storeCode(steps[0]), ...steps.slice(1).map(partCode)];
+    const sends = [planCode(), made[0].code, ...tokensCalls(), ...componentsCalls(), ...storeCode(steps[0]), ...steps.slice(1).map(partCode)];
     const wholeRun = async (codes) => { const before = state(); const claim = await run(CLAIM('777')); await run(BEAT('777')); for (const c of codes) await run(HOLDS('777') + c); await run(STAMP('777')); await tidy(); await run(RELEASE('777')); return { claim, before, after: state() }; };
     const clean = await wholeRun(sends);
     ok(`a whole run (${sends.length} calls, claimed and released) leaves the document as it found it, to the last key: every send is a read`, clean.claim.ok === true && clean.before === clean.after, clean.after.slice(-300));

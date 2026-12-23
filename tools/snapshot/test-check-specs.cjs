@@ -16,6 +16,7 @@ const { spawnSync } = require('node:child_process');
 const { compact } = require('./spec.cjs');
 const { checkSpecs } = require('./check-specs.cjs');
 const contract = require('../component-contract/derive.cjs');
+const { deriveOptionsFor } = require('./projects.cjs');
 
 let n = 0;
 const ok = (name, cond, why = '') => { n++; assert.ok(cond, `${name}${why ? `\n${why}` : ''}`); console.log('ok', name); };
@@ -34,7 +35,7 @@ const button = {
     node('Size=lg', 'COMPONENT', { layoutMode: 'HORIZONTAL', paddingLeft: 16, paddingRight: 16, fills: [{ type: 'SOLID', variable: 'Colour/Action/primary' }] }, [node('Label', 'TEXT', { characters: 'Label', componentPropertyReferences: { characters: 'Label#1:0' } })]),
   ],
 };
-const write = (dir, folder, spec, { contractOf = (s) => contract.derive(s, [s.name], {}) } = {}) => {
+const write = (dir, folder, spec, { contractOf = (s) => contract.derive(s, [s.name], deriveOptionsFor(dir)(folder)) } = {}) => { // (by the store's own options, as the check derives it)
   fs.mkdirSync(path.join(dir, folder), { recursive: true });
   fs.writeFileSync(path.join(dir, folder, 'figma.json'), JSON.stringify(spec, null, 2));
   const c = contractOf(spec);
