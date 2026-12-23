@@ -5560,15 +5560,15 @@ export const AFTER = (name) => `{
 `;
 
 /* What an update in place says of the layers it took out of the library's set, a line each; none, nothing. */
-export const removedLayersSaid = ({ removedLayers = [] }) => (removedLayers.length ? [`${removedLayers.length} layer(s) removed, as the contract does not draw them. The file does not record which layers this tool drew, so a layer a person added may be among them; the version saved just before this update, in Figma's version history, holds them:`, ...removedLayers.map((x) => `  removed: ${x}`)] : []);
+export const removedSaid = ({ removed = [] }) => (removed.length ? [`${removed.length} thing(s) removed, as the contract does not draw them. The file does not record what this tool drew, so one a person added may be among them; the version saved just before this update, in Figma's version history, holds them:`, ...removed.map((x) => `  removed: ${x}`)] : []);
 /* A library component updated in place (the editor's "Update the library component", which it offers, not
    recommends): the contract drawn as for a new one, beside it, then copied onto the existing set node by node and
    the drawing removed. The set and every variant that stays keep their node and key, so each instance in every file
    stays linked and takes the change when the library publishes; a layer that stays keeps its node, so an
    instance's override on it stays too. A variant matches by its values, a layer by its name (and its number among
-   those of that name); one the contract does not draw is removed, and named in the update's output (`removedLayers`),
+   those of that name); one the contract does not draw is removed, and named in the update's output (`removed`),
    whoever made it: nothing in the file records which layers this tool drew. A variant or a property the contract no longer draws is removed (a variant's instances in this
-   file counted) only where the set is unpublished: in a published one it stays, said, since other files may use it; a renamed option is such a
+   file counted) only where the set is unpublished, and named there with the layers: in a published one it stays, said, since other files may use it; a renamed option is such a
    variant and a new one; a renamed, added or removed axis is refused. */
 export const PATCH_BEFORE = (target) => `try { await figma.loadAllPagesAsync(); } catch (e) { for (const p of figma.root.children) await p.loadAsync(); }
   const __beat = Math.max(+figma.root.getSharedPluginData(${DQ}, 'to-figma-beat') || 0, +${PRIVATE('figma.root', 'to-figma-beat')} || 0);
@@ -5692,8 +5692,9 @@ const DATA_NS = ${DQ}; const smoothingEffect = ${req('../snapshot/spec.cjs').smo
   const stays = (what, where, then = '') => missing.say('kept', `${what} (no longer drawn, and kept: its set is published, or not known to be unpublished, publish status ${status}, so other files may use it${then})`, where);
   patching();
   const changed = { kept: 0, added: 0, removed: 0, layers: 0 };
-  // each layer taken out of the library's set, by where it was, with what it held (an instance's layers are its main's)
-  const removedLayers = [], within = (n) => [n, ...(n.type !== 'INSTANCE' && 'children' in n ? n.children.flatMap(within) : [])];
+  // each thing taken out of the library's set: a property, a variant, and a layer by where it was, with what it held (an
+  // instance's layers are its main's)
+  const removed = [], within = (n) => [n, ...(n.type !== 'INSTANCE' && 'children' in n ? n.children.flatMap(within) : [])];
   // a property's own name, Figma's id less its #suffix
   const nameOf = (k) => bareProp(k);
   const defsOf = (n) => n.componentPropertyDefinitions;
@@ -5713,11 +5714,14 @@ const DATA_NS = ${DQ}; const smoothingEffect = ${req('../snapshot/spec.cjs').smo
       const linked = undrawn.filter((t) => [t, ...t.findAll(() => true)].some((x) => Object.values(x.componentPropertyReferences || {}).includes(k))).map((t) => t.name);
       stays(`property ${nameOf(k)}`, undefined, linked.length ? `; only layers of ${linked.join(' and ')}, kept too, link to it, so an instance of another variant that set it keeps the value but shows what the set draws instead` : '; no layer drawn links to it, so an instance that set it keeps the value but shows what the set draws instead');
     }
-    else target.deleteComponentProperty(k);
+    else { removed.push(`property ${nameOf(k)} (${defsOf(target)[k].type}, with the value any instance gave it)`); target.deleteComponentProperty(k); }
   }
   for (const [k, d] of Object.entries(defsOf(fresh))) {
     if (d.type === 'VARIANT') continue;
     const was = paired.get(k);
+    // (a slot is not added here but with its layer, whose name its property takes and keeps beside another of that name,
+    // unnumbered (figma-fact:slot-property-follows-layer-name, figma-fact:two-properties-can-share-a-name): the next
+    // update pairs it by name and type, so the check below, against a numbered one, has nothing to stop)
     if (!was && d.type === 'SLOT') { newSlots.push([k, d]); continue; }
     // a kept property holds the name: Figma would number the new one (Label2, figma-fact:two-properties-can-share-a-name),
     // which no later update pairs with the drawing's, so each would add another. Not added, and said
@@ -5956,7 +5960,7 @@ const DATA_NS = ${DQ}; const smoothingEffect = ${req('../snapshot/spec.cjs').smo
     if (inInstance || to.type === 'INSTANCE') { changed.layers += await settle(to, drawnIds); return; }
     for (const [j, c] of toKids.entries()) if (!kept.includes(c)) {
       const now = fk.indexOf(tk[j]);
-      removedLayers.push(...within(c).map((x) => whereIs(x) + (x === c && now >= 0 ? ` (${c.type}, drawn again as ${fromKids[now].type})` : '')));
+      removed.push(...within(c).map((x) => whereIs(x) + (x === c && now >= 0 ? ` (${c.type}, drawn again as ${fromKids[now].type})` : '')));
       c.remove(); changed.layers++;
     }
     // in the drawing's order
@@ -5996,7 +6000,7 @@ const DATA_NS = ${DQ}; const smoothingEffect = ${req('../snapshot/spec.cjs').smo
     if (Object.keys(edit).length) try { target.editComponentProperty(key, edit); } catch (e) { missing.say('refused', `slot ${name}'s settings (${e.message})`); }
   }
   let orphaned = 0;
-  if (!status) for (const t of undrawn) { orphaned += (await t.getInstancesAsync()).length; t.remove(); changed.removed++; }
+  if (!status) for (const t of undrawn) { const used = (await t.getInstancesAsync()).length; orphaned += used; removed.push(`variant ${t.name}, with its layers${used ? ` (${used} instance(s) in this file used it)` : ''}`); t.remove(); changed.removed++; }
   if (target.type === 'COMPONENT_SET' && target.layoutMode === 'NONE' && (added.length || changed.removed)) target.resizeWithoutConstraints(Math.max(...target.children.map((c) => c.x + c.width)) + 24, Math.max(...target.children.map((c) => c.y + c.height)) + 24);
   for (const [to, f, paints] of tiled) {
     const now = paints.map((q) => (twins.has(q.sourceNodeId) ? { ...q, sourceNodeId: twins.get(q.sourceNodeId) } : q));
@@ -6014,7 +6018,7 @@ const DATA_NS = ${DQ}; const smoothingEffect = ${req('../snapshot/spec.cjs').smo
   }
   // a drawing whose every variant was moved over is gone already, Figma removing an empty set
   if (!fresh.removed) fresh.remove();
-  return { set: target.id, variants: target.type === 'COMPONENT_SET' ? target.children.length : 1, changed, removedLayers, orphaned, props: Object.keys(defsOf(target)), missing: [...missing], unstated: missing.unstated(), layout: res.layout };
+  return { set: target.id, variants: target.type === 'COMPONENT_SET' ? target.children.length : 1, changed, removed, orphaned, props: Object.keys(defsOf(target)), missing: [...missing], unstated: missing.unstated(), layout: res.layout };
 }).toString()})(__res, __target, __token, () => { __patching = true; }, __published);
   __release(); }
 `;
@@ -7209,7 +7213,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   if (target) {
     const ch = res.changed;
     console.log(`${p.name} updated in place (${res.set}): ${ch.kept} variant(s) kept, ${ch.added} added, ${ch.removed} removed${res.orphaned ? ` (${res.orphaned} instance(s) in this file used a removed one)` : ''}, ${ch.layers} change(s) to layers; props ${res.props.map((k) => bareProp(k)).join(', ')}; ${res.missing.length ? `not bound or not changed: ${res.missing.join(', ')}` : 'every value bound'}; in ${Math.round(ms / 1000)}s`);
-    for (const x of removedLayersSaid(res)) console.log(x);
+    for (const x of removedSaid(res)) console.log(x);
     process.exit(0);
   }
   // a font Figma's cloud does not hold leaves words unwritten: never measured, its reason said for eval.mjs (UNMEASURED)

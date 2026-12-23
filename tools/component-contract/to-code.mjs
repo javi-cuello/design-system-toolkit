@@ -80,7 +80,7 @@ export const disabledKey = (c, t = HOUSE) => {
    that makes another word, a vowel sign or a voicing mark, is kept): the control stays focusable and refuses the action
    (knowledge/code/react.md, *The native element first*). A list, or one name, taken as a list of one; anything else is
    refused by name. A value the library rules (stateValues) is what its ruling says, never what the house's own list calls
-   it: only a busyStates the library states makes it busy. The markup and unsaidSettings both read it here. */
+   it: only a busyStates the library states makes it busy, and the two together are a gap (unsaidSettings). The markup and unsaidSettings both read it here. */
 const wordKey = (v) => String(v).normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{M}\p{N}]/gu, '');
 const statedIn = (t, key) => (t.stated || []).includes(key);
 export const busyIn = (c, t = HOUSE) => {
@@ -1091,12 +1091,14 @@ export function unsaidSettings(c) {
   const ps = pseudoClasses(t), ruled = PROJECTS.ruledStates(c), has = (o, v) => Object.prototype.hasOwnProperty.call(o, v), busy = busyIn(c, t);
   const isStated = (key) => statedIn(t, key), housePs = isStated('pseudoClasses') ? {} : pseudoClasses(HOUSE), houseBusy = isStated('busyStates') ? () => false : busyIn(c, HOUSE);
   for (const [k, p] of Object.entries(c.props || {})) if (p.role === 'interaction') (p.values || []).forEach((v, i) => {
+    const spelt = `${t.stateAxis || fig(k)}=${(p.figmaValues || [])[i] ?? v}`;
+    // (busyIn lets the library's own list win over its own ruling: said with both, save where the ruling's attribute says busy too)
+    if (has(ruled, v) && isStated('busyStates') && busy(v) && !/^\[aria-busy\b/.test(ruled[v].attribute || '')) out.push({ at: `props.${k}`, kind: 'state-value', value: v, why: `${spelt}: the library says two things of it, audit-settings variants.busyStates that it is busy and variants.stateValues that it is ${ruled[v].pseudo || 'one the product holds (null)'}; drawn busy until one of the two goes` });
     if (v === p.default || has(ruled, v)) return;
     const drawn = has(ps, v) ? (housePs[v] === ps[v] ? ps[v] : null) : busy(v) ? (houseBusy(v) ? 'busy' : null) : '';
     if (drawn === null) return;
-    const said = `${t.stateAxis || fig(k)}=${(p.figmaValues || [])[i] ?? v}`;
-    const where = `audit-settings variants.stateValues says, for ${c.component} ("${said}", its pseudo-class, or null for one the product holds) or for every component (under "*")`;
-    out.push({ at: `props.${k}`, kind: 'state-value', value: v, why: drawn ? `${said}: ${drawn} is the house's word for it, and the library states none: what it means ${where}, or variants.${drawn === 'busy' ? 'busyStates' : 'pseudoClasses'} for the whole library; drawn as ${drawn} until one does` : `${said}: what this state means ${where}, or variants.pseudoClasses for the whole library; drawn as an attribute until one does` });
+    const where = `audit-settings variants.stateValues says, for ${c.component} ("${spelt}", its pseudo-class, or null for one the product holds) or for every component (under "*")`;
+    out.push({ at: `props.${k}`, kind: 'state-value', value: v, why: drawn ? `${spelt}: ${drawn} is the house's word for it, and the library states none: what it means ${where}, or variants.${drawn === 'busy' ? 'busyStates' : 'pseudoClasses'} for the whole library; drawn as ${drawn} until one does` : `${spelt}: what this state means ${where}, or variants.pseudoClasses for the whole library; drawn as an attribute until one does` });
   });
   // a boolean that draws a variant of a control, and does more than show a layer, may be the control's own state
   // (:checked, :disabled): asked by what it does, whatever its name; a text entry's filled one is its value's
