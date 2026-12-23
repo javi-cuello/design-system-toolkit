@@ -41,7 +41,9 @@ expect("and names each check it dropped, on the component it was dropped from", 
   for (const s of fx.tokens.textStyles) s.weight = "Poster";
   const f = factsFromSnapshot(input(fx));
   expect("a value taken by a rule is under assisted: a spread's size, another library's set name", [f.unstated.assisted["shadow spread"], f.unstated.assisted["set name"]], [["Button | " + v.name + " | /"], ["Glyph / Star"]]);
-  expect("another library's variant count, and a weight no name gives, are gaps", [...new Set(f.unstated.gaps.map((g) => g.kind))].sort(), ["font weight", "variant count"]);
+  expect("a weight no name gives is a gap, and another library's icon is none: no check asks how many variants it has", [...new Set(f.unstated.gaps.map((g) => g.kind))].sort(), ["font weight"]);
+  v.children[v.children.length - 1].overrides = ["characters"];
+  expect("the variant count is a gap only where a check asks for it: on the instance whose text is overridden", factsFromSnapshot(input(fx)).unstated.gaps.filter((g) => g.kind === "variant count").map((g) => g.at), ["Button | " + v.name + " | /Star"]);
   const read = (w) => { for (const s of fx.tokens.textStyles) s.weight = w; const g = factsFromSnapshot(input(fx)); return [g.unstated.gaps.some((x) => x.kind === "font weight"), JSON.stringify(g.facts).match(/"fontWeight":(\d+)/)?.[1]]; };
   expect("a weight is read by the one table, a slanted face by its weight", ["Demi Bold", "Bold Italic", "Italic"].map(read), [[false, "600"], [false, "700"], [false, "400"]]); }
 { const fx = fresh(), v = fx.specs[1].variants[0], placed = v.children[0], path = (fx.specs[1].figmaName || fx.specs[1].name) + " | " + v.name + " | /";

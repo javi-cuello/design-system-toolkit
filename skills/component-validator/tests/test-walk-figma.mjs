@@ -33,26 +33,36 @@ const ok = (name, cond) => { n++; assert.ok(cond, name); console.log('ok', name)
 
   // facts Figma does not give are gaps, each at its layer by name with the node's id beside it, with nothing written in their place (toolkit-standard §D 15)
   const top = sets[0].children[0];
-  Object.assign(top.children[0], { id: '1:3', textStyleId: 'S:gone', fills: figma.mixed });
+  Object.assign(top.children[0], { id: '1:3', textStyleId: 'S:gone' });
   Object.assign(top.children[1], { id: '1:4', type: 'INSTANCE', children: [], getMainComponentAsync: async () => null });
   const lost = await run('const SCOPE = ["1:1", "9:9"];');
   const [text, inst] = lost.components[0].variants[0].children;
-  ok('walk-figma · a style, a main component, a SCOPE id and a mixed fill it cannot read are gaps, nothing written for them', JSON.stringify(lost.unstated.gaps.map((g) => [g.id, g.kind])) === '[["9:9","component"],["1:3","fills"],["1:3","textStyle"],["1:4","instanceOf"]]' && !('textStyle' in text) && !('fills' in text) && !('instanceOf' in inst) && lost.components.length === 1);
+  ok('walk-figma · a style, a main component and a SCOPE id that resolve to nothing are gaps, nothing written for them', JSON.stringify(lost.unstated.gaps.map((g) => [g.id, g.kind])) === '[["9:9","component"],["1:3","textStyle"],["1:4","instanceOf"]]' && !('textStyle' in text) && !('instanceOf' in inst) && lost.components.length === 1);
 
   // WF6: a gap says its component, variant and layer by name, as the stored audit does; an id with no node is all there is to say
-  ok('walk-figma · each gap says its component, variant and layer by name', JSON.stringify(lost.unstated.gaps.map((g) => g.at)) === '["9:9","Chip | State=Rest | /Hint","Chip | State=Rest | /Hint","Chip | State=Rest | /Icon"]', JSON.stringify(lost.unstated.gaps));
-  top.children.push(node('FRAME', 'Row', { id: '1:6', parent: top, children: [node('TEXT', 'Hint', { id: '1:7', fills: figma.mixed, characters: 'x', lineHeight: { unit: 'AUTO' }, letterSpacing: { unit: 'PIXELS', value: 0 }, fontSize: 12 }), node('TEXT', 'Hint', { id: '1:8', fills: figma.mixed, characters: 'x', lineHeight: { unit: 'AUTO' }, letterSpacing: { unit: 'PIXELS', value: 0 }, fontSize: 12 })] }));
+  ok('walk-figma · each gap says its component, variant and layer by name', JSON.stringify(lost.unstated.gaps.map((g) => g.at)) === '["9:9","Chip | State=Rest | /Hint","Chip | State=Rest | /Icon"]', JSON.stringify(lost.unstated.gaps));
+  top.children.push(node('FRAME', 'Row', { id: '1:6', parent: top, children: [node('TEXT', 'Hint', { id: '1:7', textStyleId: 'S:gone', characters: 'x', lineHeight: { unit: 'AUTO' }, letterSpacing: { unit: 'PIXELS', value: 0 }, fontSize: 12 }), node('TEXT', 'Hint', { id: '1:8', textStyleId: 'S:gone', characters: 'x', lineHeight: { unit: 'AUTO' }, letterSpacing: { unit: 'PIXELS', value: 0 }, fontSize: 12 })] }));
   ok('walk-figma · a nested layer says its whole path, and the second of one name is numbered', (await run('const SCOPE = ["1:1"];')).unstated.gaps.filter((g) => /Row/.test(g.at)).map((g) => g.at).join() === 'Chip | State=Rest | /Row/Hint,Chip | State=Rest | /Row/Hint[2]');
   top.children.pop();
 
-  // WF3: a value Figma gives as mixed is read per side or corner where the layer has them, else a gap
+  // WF3: a value Figma gives as mixed is read from each side, corner or part of the text, never a gap where Figma can say it
   const m = figma.mixed;
-  Object.assign(top.children[0], { textStyleId: '', fills: [], lineHeight: m, letterSpacing: m, fontSize: m });
-  Object.assign(top.children[1], { type: 'VECTOR', strokes: [{ type: 'SOLID' }], strokeWeight: m, cornerRadius: m });
+  const solid = [{ type: 'SOLID', boundVariables: { color: {} } }], raw = [{ type: 'SOLID' }], all12 = { AUTO: { unit: 'AUTO' }, PX: { unit: 'PIXELS', value: 0 }, PC: { unit: 'PERCENT', value: -2 } };
+  // (as Figma answers: one segment per run of the fields asked, each with those fields alone)
+  const parts = [{ characters: '12 ', start: 0, end: 3, textStyleId: 'S:body', fills: solid, lineHeight: all12.PC, letterSpacing: all12.PC, fontSize: 14 }, { characters: 'of 340', start: 3, end: 9, textStyleId: '', fills: raw, lineHeight: all12.AUTO, letterSpacing: all12.PX, fontSize: 11 }];
+  figma.getStyleByIdAsync = async (id) => (id === 'S:body' ? { name: 'Body' } : null);
+  Object.assign(top.children[0], { characters: '12 of 340', textStyleId: m, fills: m, lineHeight: m, letterSpacing: m, fontSize: m, getStyledTextSegments: (keys) => parts.map((p) => Object.fromEntries(['start', 'end', 'characters', ...keys].map((k) => [k, p[k]]))) });
+  Object.assign(top.children[1], { type: 'VECTOR', strokes: [{ type: 'SOLID' }], strokeWeight: 1, cornerRadius: m, vectorNetwork: { vertices: [{ cornerRadius: 2 }, {}, { cornerRadius: 4 }] } });
   Object.assign(top.children[2], { id: '1:5', strokes: [{ type: 'SOLID' }], strokeWeight: m, strokeTopWeight: 1, strokeRightWeight: 0, strokeBottomWeight: 2, strokeLeftWeight: 0, cornerRadius: m, topLeftRadius: 8, topRightRadius: 8, bottomRightRadius: 0, bottomLeftRadius: 4 });
   const mixed = await run('const SCOPE = ["1:1"];');
   const [mt, mv, mr] = mixed.components[0].variants[0].children;
-  ok('walk-figma · a mixed line height, letter spacing, font size, stroke weight or corner radius is a gap', JSON.stringify(mixed.unstated.gaps.map((g) => [g.id, g.kind])) === '[["1:3","lineHeight"],["1:3","letterSpacing"],["1:3","fontSize"],["1:4","strokeWeight"],["1:4","radius"]]' && mt.lineHeight === 'mixed' && mt.letterSpacingValue === 'mixed' && !('fontSize' in mt) && !('strokeWeight' in mv) && !('radius' in mv));
+  ok('walk-figma · a text in parts is read part by part, no gap: each part its fill, style, line height, letter spacing and size', mixed.unstated.gaps.length === 0 && JSON.stringify([mt.fillRanges, mt.styledTextSegments]) === JSON.stringify([
+    [{ start: 0, end: 3, fills: ['VAR'] }, { start: 3, end: 9, fills: ['SOLID'] }],
+    [{ start: 0, end: 3, textStyle: 'Body', lineHeight: 'PERCENT', letterSpacing: 'PERCENT', letterSpacingValue: -2, fontSize: 14 }, { start: 3, end: 9, textStyle: 'literal', lineHeight: 'auto', letterSpacing: 'PIXELS', letterSpacingValue: 0, fontSize: 11 }]]));
+  Object.assign(top.children[0], { textStyleId: 'S:body', fills: raw, lineHeight: all12.PC, letterSpacing: all12.PC });
+  const sized = (await run('const SCOPE = ["1:1"];')).components[0].variants[0].children[0];
+  ok('walk-figma · a part says only what differs, so its style is the text\'s own and never "literal"', JSON.stringify([sized.textStyle, sized.styledTextSegments]) === '["Body",[{"start":0,"end":3,"fontSize":14},{"start":3,"end":9,"fontSize":11}]]' && !('fillRanges' in sized));
+  ok('walk-figma · a vector whose corners differ gives each vertex its radius', JSON.stringify(mv.radius) === '[2,0,4]');
   ok('walk-figma · a stroke weight or corner radius that differs per side or corner is read from each, no gap', JSON.stringify([mr.strokeSides, mr.radius]) === '[[1,0,2,0],[8,8,0,4]]' && !('strokeWeight' in mr));
 
   // WF4: a broken instance does not end the walk; any other error does

@@ -1,6 +1,6 @@
 # Eval cases — figma-components-audit (v2.75.1)
 
-**Walked: 2026-12-23 for 2.75.1** — A164 gains nine assertions, each failing on the code before it: a page surface two collections hold, live and stored, one of them unreadable, an opacity name that is 0 in every collection, and a surface with no colour in a mode, live and stored. `node tests/test-from-snapshot.mjs` 57 of 57, `node tests/test-audit.mjs` 235 of 235.
+**Walked: 2026-12-23 for 2.75.1** — A164 gains nine assertions, each failing on the code before it: a page surface two collections hold, live and stored, one of them unreadable, an opacity name that is 0 in every collection, and a surface with no colour in a mode, live and stored. Another library's icon is no gap: over three stored libraries the false ones went from 60 to 0. `node tests/test-from-snapshot.mjs` 62 of 62, `node tests/test-audit.mjs` 235 of 235.
 
 **Walked: 2026-12-23 for 2.75.0** — A164 gains the name two collections hold: `node tests/test-from-snapshot.mjs` 51 of 51, seven of the new assertions red on 2.74.3; over eight stored libraries no candidate changed, and two name 298 paints between them that were taken from the first collection.
 
@@ -2238,8 +2238,8 @@ Expected: one finding a layer and part, whatever field takes it. The hidden pain
 ## A164 · [M] A missing fact is a gap — *executed in part* 2026-12-22
 Fixture: the source `from-snapshot.mjs` reads, with one fact it needs taken out.
 Assert: the output names that fact in `unstated.gaps`, with no value written in its place, and the reply to the person names it.
-Negative: a default, the nearest match or a neighbour's value stands where the fact was, or the reply calls the run whole.
-Runs: node tests/test-from-snapshot.mjs — "and names each check it dropped, on the component it was dropped from", "paints the store calls only mixed are a gap, and no paint is written", "a paint whose name two collections hold, with none recorded, is a gap, never the first collection's colour", "a page surface two collections hold is a gap, and no surface"; node tests/test-audit.mjs — "…one two collections hold is never the first's, and the note names both", "…one with no colour in a mode says so, the others measured"
+Negative: a default, the nearest match or a neighbour's value stands where the fact was, or the reply calls the run whole. A fact no check asks for is listed as a gap.
+Runs: node tests/test-from-snapshot.mjs — "and names each check it dropped, on the component it was dropped from", "paints the store calls only mixed are a gap, and no paint is written", "a paint whose name two collections hold, with none recorded, is a gap, never the first collection's colour", "a page surface two collections hold is a gap, and no surface", "a weight no name gives is a gap, and another library's icon is none: no check asks how many variants it has"; node tests/test-audit.mjs — "…one two collections hold is never the first's, and the note names both", "…one with no colour in a mode says so, the others measured"
 Not walked: the reply, which no script reads.
 
 ## A165 · A text painted in parts is judged part by part — WALKED 2026-12-23

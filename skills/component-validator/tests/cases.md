@@ -244,14 +244,14 @@ Runs: node tests/test-walk-figma.mjs — "walk-figma · no SCOPE walks every set
 Fixture: the source `walk-figma.js` reads, with one fact it needs taken out.
 Assert: the output names that fact in `unstated.gaps`, with no value written in its place, and the reply to the person names it.
 Negative: a default, the nearest match or a neighbour's value stands where the fact was, or the reply calls the run whole.
-Runs: node tests/test-walk-figma.mjs — "walk-figma · a style, a main component, a SCOPE id and a mixed fill it cannot read are gaps, nothing written for them"
+Runs: node tests/test-walk-figma.mjs — "walk-figma · a style, a main component and a SCOPE id that resolve to nothing are gaps, nothing written for them"
 Not walked: the reply, which no script reads.
 
-## WF3 · A mixed value is read per side or corner, or is a gap — *executed* 2026-12-23
-Fixture: a text whose line height, letter spacing and font size are mixed; a vector whose stroke weight and corner radius are mixed; a rectangle whose weight and radius differ by side and corner.
-Assert: the text and the vector give one gap per field, with the layer's id; the rectangle gives `strokeSides` (top, right, bottom, left) and `radius` (top left, top right, bottom right, bottom left) and no gap.
-Negative: a field reads `mixed` and `unstated.gaps` says nothing of it.
-Runs: node tests/test-walk-figma.mjs — "walk-figma · a mixed line height, letter spacing, font size, stroke weight or corner radius is a gap", "walk-figma · a stroke weight or corner radius that differs per side or corner is read from each, no gap"
+## WF3 · A mixed value is read per side, corner or part — *executed* 2026-12-23
+Fixture: a text in two parts that differ in fill, style, line height, letter spacing and size; the same text differing in size alone; a vector whose corners differ; a rectangle whose weight and radius differ by side and corner.
+Assert: no gap. The text gives `fillRanges` and `styledTextSegments`, each part with its own values, and a part never says a style that does not differ. The vector's `radius` has one number per vertex. The rectangle gives `strokeSides` (top, right, bottom, left) and `radius` (top left, top right, bottom right, bottom left).
+Negative: a field Figma gives per part, side or corner is a gap, or reads `mixed` with nothing beside it.
+Runs: node tests/test-walk-figma.mjs — "walk-figma · a text in parts is read part by part, no gap: each part its fill, style, line height, letter spacing and size", "walk-figma · a stroke weight or corner radius that differs per side or corner is read from each, no gap", "walk-figma · a vector whose corners differ gives each vertex its radius"
 
 ## WF4 · A broken instance does not end the live walk — *executed* 2026-12-23
 Fixture: a variant whose second layer is an instance whose `getMainComponentAsync` throws "does not exist"; then one that throws "network down".
@@ -266,7 +266,7 @@ Negative: the later definition stands for both.
 Runs: node tests/test-walk-figma.mjs — "walk-figma · two properties of one name are a gap at the component, neither standing for both"
 
 ## WF6 · A gap says its place by name — *executed* 2026-12-23
-Fixture: the walk of WF2, then a frame `Row` holding two texts named `Hint`, each with a mixed fill; and a SCOPE id that resolves to nothing.
+Fixture: the walk of WF2, then a frame `Row` holding two texts named `Hint`, each with a style that resolves to nothing; and a SCOPE id that resolves to nothing.
 Assert: `at` reads `Chip | State=Rest | /Hint`, and `/Row/Hint` and `/Row/Hint[2]` for the nested two, with the node's id in `id`; the unresolved id is its own `at`.
-Negative: `at` holds an id where the layer has a name, or two layers share one place.
+Negative: `at` holds an id where the layer has a name, or two layers share both `at` and `id`.
 Runs: node tests/test-walk-figma.mjs — "walk-figma · each gap says its component, variant and layer by name", "walk-figma · a nested layer says its whole path, and the second of one name is numbered"

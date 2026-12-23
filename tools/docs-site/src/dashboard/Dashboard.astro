@@ -199,7 +199,12 @@ const recordDir = project.audit ? relative(project.repo || dirname(project.root)
   </Modal>
   <!-- What the line under the tabs counts (measures.js renderUnread) -->
   <Modal id="unreadDialog" title="What the last checks could not read">
-    <div id="unreadList"></div>
+    <div class="table-scroll">
+    <table id="unreadList">
+      <caption class="visually-hidden">What the last checks could not read, by reason</caption>
+      <thead><tr><th scope="col">Where</th><th scope="col">Variant</th></tr></thead>
+    </table>
+    </div>
   </Modal>
   <!-- The Audit's choices: which files, and whole or changed (audit.js runFiles). -->
   <Modal id="auditDialog" title="Audit">

@@ -472,10 +472,10 @@
       ],
       "count": "the walk's `unstated`: { gaps, assisted }",
       "gapTests": {
-        "design": "skills/component-validator/tests/test-walk-figma.mjs#walk-figma · a style, a main component, a SCOPE id and a mixed fill it cannot read are gaps, nothing written for them"
+        "design": "skills/component-validator/tests/test-walk-figma.mjs#walk-figma · a style, a main component and a SCOPE id that resolve to nothing are gaps, nothing written for them"
       },
       "paid": {
-        "shape": "skills/component-validator/tests/test-walk-figma.mjs#walk-figma · a style, a main component, a SCOPE id and a mixed fill it cannot read are gaps, nothing written for them"
+        "shape": "skills/component-validator/tests/test-walk-figma.mjs#walk-figma · a style, a main component and a SCOPE id that resolve to nothing are gaps, nothing written for them"
       },
       "turns": "design → the component trees the validator reads"
     },

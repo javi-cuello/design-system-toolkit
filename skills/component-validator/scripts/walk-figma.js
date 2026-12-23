@@ -6,7 +6,7 @@
  * prepended, for those node ids alone. (SCOPE was declared inside the walk,
  * so a prepended one was shadowed and the walk always took the whole page.)
  * `unstated` is what it could not read (toolkit-standard §D 15), each gap
- * `{ at, id, kind, why }`, `at` the layer by name, `<component> | <variant> | <path>` as the stored audit says it, and `id` its node, with no value written in its place (a line height or letter spacing also reads 'mixed').
+ * `{ at, id, kind, why }`, `at` the layer by name, `<component> | <variant> | <path>` as the stored audit says it, and `id` its node, with no value written in its place. A text in parts, a corner or a side that differs is read from each, never a gap.
  *
  * Small on purpose (~8 KB) so it is pasted per run rather than cached. Every
  * lookup is the async form, because a library file runs under
@@ -17,6 +17,14 @@ return (async () => {
 const SCOPED = typeof SCOPE !== 'undefined' && Array.isArray(SCOPE) ? SCOPE : [];
 const paintKinds = (ps) => (ps === figma.mixed || !ps) ? null : ps.filter((p) => p.visible !== false).map((p) => p.type === 'SOLID' ? (p.boundVariables && p.boundVariables.color ? 'VAR' : 'SOLID') : p.type === 'IMAGE' ? 'IMAGE:' + p.scaleMode : p.type);
 const gaps = [], gap = (at, id, kind, why) => { gaps.push({ at, id, kind, why }); };
+// a text's type, or one part's of it: each field as the validator takes it, one that is mixed or was not asked left out
+const TYPE = {
+  textStyleId: async (v, at, id) => { if (!v) return { textStyle: 'literal' }; const s = await figma.getStyleByIdAsync(v); if (s) return { textStyle: s.name }; gap(at, id, 'textStyle', 'its style resolves to nothing: ' + v); return {}; },
+  lineHeight: (v) => ({ lineHeight: v.unit === 'AUTO' ? 'auto' : v.unit }),
+  letterSpacing: (v) => ({ letterSpacing: v.unit, letterSpacingValue: v.value }),
+  fontSize: (v) => ({ fontSize: v }),
+};
+const typeOf = async (t, at, id) => { const o = {}; for (const k of Object.keys(TYPE)) if (t[k] !== figma.mixed && k in t) Object.assign(o, await TYPE[k](t[k], at, id)); return o; };
 const walk = async (n, at) => {
   const o = { name: n.name, type: n.type, w: Math.round(n.width), h: Math.round(n.height) };
   if ('x' in n) { o.x = Math.round(n.x); o.y = Math.round(n.y); }
@@ -33,19 +41,20 @@ const walk = async (n, at) => {
   const placed = o.absolute || !(n.parent && 'layoutMode' in n.parent && n.parent.layoutMode !== 'NONE');
   if (placed && n.type !== 'COMPONENT' && n.constraints && (n.constraints.horizontal !== 'MIN' || n.constraints.vertical !== 'MIN')) o.constraints = n.constraints.horizontal + '/' + n.constraints.vertical;
   if ('clipsContent' in n && n.clipsContent) o.clips = true;
-  if ('fills' in n) { const f = paintKinds(n.fills); if (f && f.length) o.fills = f; if (n.fills === figma.mixed) gap(at, n.id, 'fills', 'the text has more than one fill'); }
+  if ('fills' in n) { const f = paintKinds(n.fills); if (f && f.length) o.fills = f; }
   if ('strokes' in n && n.strokes.length) {
     o.strokes = paintKinds(n.strokes); o.strokeAlign = n.strokeAlign;
     // a weight or radius that differs by side or corner, in the fields and order the snapshot's walk records
     if (n.strokeWeight !== figma.mixed) o.strokeWeight = n.strokeWeight;
     else if ('strokeTopWeight' in n) o.strokeSides = [n.strokeTopWeight, n.strokeRightWeight, n.strokeBottomWeight, n.strokeLeftWeight];
-    else gap(at, n.id, 'strokeWeight', 'the layer has more than one stroke weight');
+    else gap(at, n.id, 'strokeWeight', 'its stroke weights differ, and it has no sides to read them from');
     if ('strokesIncludedInLayout' in n) o.strokesInLayout = n.strokesIncludedInLayout;
   }
   if ('cornerRadius' in n && n.cornerRadius) {
     if (n.cornerRadius !== figma.mixed) o.radius = n.cornerRadius;
     else if ('topLeftRadius' in n) o.radius = [n.topLeftRadius, n.topRightRadius, n.bottomRightRadius, n.bottomLeftRadius];
-    else gap(at, n.id, 'radius', 'the layer has more than one corner radius');
+    else if (n.vectorNetwork) o.radius = n.vectorNetwork.vertices.map((v) => v.cornerRadius || 0); // a vector's corners are its vertices'
+    else gap(at, n.id, 'radius', 'its corner radii differ, and it has no corners to read them from');
     if (n.cornerSmoothing) o.smoothing = n.cornerSmoothing;
   }
   if ('effects' in n && n.effects.length) { o.effect = n.effectStyleId ? 'style' : 'literal'; o.effects = n.effects.filter((e) => e.visible !== false).map((e) => e.type + (e.blurType === 'PROGRESSIVE' ? '_PROGRESSIVE' : '') + (e.type === 'INNER_SHADOW' || e.type === 'DROP_SHADOW' ? (e.spread || (e.boundVariables && e.boundVariables.spread) ? ':spread' : '') : '')); }
@@ -54,15 +63,12 @@ const walk = async (n, at) => {
   if (n.isMask) o.mask = true;
   if (n.type === 'TEXT') {
     o.text = n.characters.slice(0, 60);
-    if (n.textStyleId === figma.mixed) gap(at, n.id, 'textStyle', 'the text has more than one text style');
-    else if (n.textStyleId) { const s = await figma.getStyleByIdAsync(n.textStyleId); if (s) o.textStyle = s.name; else gap(at, n.id, 'textStyle', 'its style resolves to nothing: ' + n.textStyleId); }
-    else o.textStyle = 'literal';
-    const lh = n.lineHeight; o.lineHeight = lh === figma.mixed ? 'mixed' : lh.unit === 'AUTO' ? 'auto' : lh.unit;
-    if (lh === figma.mixed) gap(at, n.id, 'lineHeight', 'the text has more than one line height');
-    const ls = n.letterSpacing; o.letterSpacing = ls === figma.mixed ? 'mixed' : ls.unit; o.letterSpacingValue = ls === figma.mixed ? 'mixed' : ls.value;
-    if (ls === figma.mixed) gap(at, n.id, 'letterSpacing', 'the text has more than one letter spacing');
+    const mixed = Object.keys(TYPE).filter((k) => n[k] === figma.mixed);
+    Object.assign(o, await typeOf(n, at, n.id));
+    // a text in parts is read part by part, in the fields the snapshot's walk names them by
+    if (n.fills === figma.mixed) o.fillRanges = n.getStyledTextSegments(['fills']).map((s) => ({ start: s.start, end: s.end, fills: paintKinds(s.fills) }));
+    if (mixed.length) o.styledTextSegments = await Promise.all(n.getStyledTextSegments(mixed.includes('textStyleId') ? Object.keys(TYPE) : mixed).map(async (s) => ({ start: s.start, end: s.end, ...await typeOf(s, at, n.id) })));
     o.textAutoResize = n.textAutoResize; o.truncation = n.textTruncation; if (n.maxLines) o.maxLines = n.maxLines;
-    if (n.fontSize === figma.mixed) gap(at, n.id, 'fontSize', 'the text has more than one font size'); else o.fontSize = n.fontSize;
   }
   if (n.type === 'INSTANCE') {
     // a broken instance throws "does not exist": a gap; any other error is a real failure and still rejects

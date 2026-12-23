@@ -643,4 +643,16 @@ ok('lands · the four shapes read from the rule\'s own advice',
   ok('CLI · the file may follow --snapshot, a flag that takes no value', after.status !== 2 && /"findings"/.test(after.stdout) && after.stdout === before.stdout);
 }
 
+// A text drawn in parts is judged part by part: its own fields read "mixed", or are absent, and no rule matched them.
+{
+  const text = (over) => [{ name: 'Search field', props: {}, variants: [{ name: 'Default', type: 'COMPONENT', w: 100, h: 20, children: [{ name: 'Count', type: 'TEXT', w: 50, h: 20, lineHeight: 'mixed', letterSpacing: 'mixed', truncation: 'DISABLED', ...over }] }] }];
+  const raised = (over, target = 'web', opts) => validate(text(over), target, opts).map((f) => [f.class, f.layer, (f.details || [f.detail]).length]);
+  ok('parts · one part on an Auto line height is one finding at the text', JSON.stringify(raised({ styledTextSegments: [{ start: 0, end: 2, lineHeight: 'PERCENT' }, { start: 2, end: 5, lineHeight: 'auto' }] }).filter((x) => x[0] === 'W9')) === '[["W9","Count",1]]');
+  ok('parts · two parts on it are still one finding', JSON.stringify(raised({ styledTextSegments: [{ start: 0, end: 2, lineHeight: 'auto', fontSize: 12 }, { start: 2, end: 5, lineHeight: 'auto', fontSize: 14 }] }).filter((x) => x[0] === 'W9')) === '[["W9","Count",1]]');
+  ok('parts · each part takes its own style\'s ratio, and the finding is filed against that style', JSON.stringify(raised({ styledTextSegments: [{ start: 0, end: 2, textStyle: 'Body' }, { start: 2, end: 5, textStyle: 'Label' }], lineHeight: undefined }, 'web', { textStyles: [{ name: 'Body', lineHeight: 1.5, lineHeightSource: 'style' }, { name: 'Label', lineHeight: 1.15, lineHeightSource: 'style' }] }).filter((x) => x[0] === 'W16')) === '[["W16","Label",1]]');
+  ok('parts · a letter spacing one part sets is judged by its own value', JSON.stringify(validate(text({ styledTextSegments: [{ start: 0, end: 2, letterSpacing: 'PIXELS', letterSpacingValue: 0 }, { start: 2, end: 5, letterSpacing: 'PIXELS', letterSpacingValue: 3 }] }), 'android').filter((f) => f.class === 'A5').map((f) => f.detail)) === '["letter spacing set to 3px"]');
+  ok('parts · a class whose fields only the parts hold was checked, and a mixed fill ends nothing', !silentClasses(text({ fills: 'mixed', fillRanges: [{ start: 0, end: 2, fills: ['VAR'] }], styledTextSegments: [{ start: 0, end: 2, letterSpacing: 'PIXELS', letterSpacingValue: 0 }] }), 'android').includes('A5'));
+  ok('parts · a fill one part has is judged, live or stored', ['GRADIENT_DIAMOND', { type: 'GRADIENT_DIAMOND' }].every((g) => validate(text({ fills: 'mixed', fillRanges: [{ start: 0, end: 2, fills: ['SOLID'] }, { start: 2, end: 5, fills: [g] }] }), 'web').some((f) => /diamond/.test(f.detail))));
+}
+
 console.log(`${n}/${n} passed`);

@@ -167,9 +167,9 @@ export function factsFromSnapshot({ pages: names = [], specs = [], tokens = {}, 
         ? { name: v ? v.name : setName, type: 'COMPONENT', key: s.key, id: n.instanceOfId, tree: v, parent: { type: 'COMPONENT_SET', name: setName, id: s.id, children: vs } }
         : { name: setName, type: 'COMPONENT', key: s.key, id: s.id, tree: v, parent: { type: 'PAGE' } };
     } else {
-      // another library's (an icon): its name and key, its variant count unknown
+      // another library's (an icon): its name and key; its variant count, unknown, is a gap at the layer a check asks it of
       const [setName, ...rest] = String(n.instanceOf).split(' / ');
-      if (rest.length) { gap(n.instanceOf, 'variant count', 'the component is another library\'s, which this store does not hold'); assist('set name', n.instanceOf); }
+      if (rest.length) assist('set name', n.instanceOf);
       m = rest.length
         ? { name: rest.join(' / '), type: 'COMPONENT', key: n.instanceOfKey, id: n.instanceOfId, parent: { type: 'COMPONENT_SET', name: setName, id: n.instanceOfId, children: [] } }
         : { name: setName, type: 'COMPONENT', key: n.instanceOfKey, id: n.instanceOfId, parent: { type: 'PAGE' } };
@@ -265,6 +265,9 @@ export function factsFromSnapshot({ pages: names = [], specs = [], tokens = {}, 
       o.mainComponent = main;
       o.getMainComponentAsync = async () => main;
       if (n.overrides) o.overrides = n.overrides.map((x) => ({ overriddenFields: String(x).split(',') }));
+      // the scanner counts the variants of a set only where the instance's text is overridden (its `overrides|nested-text`)
+      if (main && !main.tree && main.parent.type === 'COMPONENT_SET' && !main.parent.children.length && (o.overrides || []).some((x) => x.overriddenFields.includes('characters')))
+        gap(at, 'variant count', `\`${main.parent.name}\` is another library's, and the store does not hold how many variants it has`);
       if (!kids && main && main.tree) kids = main.tree.children;   // the header's 4.
     }
     if (kids) {

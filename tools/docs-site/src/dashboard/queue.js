@@ -547,8 +547,8 @@ export function settleFirstRun() {
   if (any && DASH.dataset.firstRun === "yes" && (ctx.statusTab === "open" || ctx.statusTab === "ruled")) { selectStatus("changes"); return true; }
   return false;
 }
-// no row, no run, and no line saying what the checks could not read (measures.js renderUnread)
-const nothingRecorded = () => !Object.keys(state).length && !(ctx.lastRuns || []).length && document.getElementById("unread").hidden;
+// no row, no run, and no check that said what it read (measures.js renderUnread)
+const nothingRecorded = () => !Object.keys(state).length && !(ctx.lastRuns || []).length && !Object.keys(ctx.unstated || {}).length;
 function applyOwnerFilter() {
   if (settleFirstRun()) return;   // selectStatus ran this again, for the tab it moved to
   const pane = document.getElementById("queuePane");

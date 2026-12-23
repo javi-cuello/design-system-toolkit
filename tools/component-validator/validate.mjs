@@ -695,9 +695,12 @@ const RATIO = { unit: (v) => {
   const m = String(v || '').match(/^([\d.]+)%$/);
   return m ? Number(m[1]) / 100 : NaN;
 } };
+// a layer's fills; a text in parts reads `mixed` or none itself, and has every part's
+const fillsOf = (n) => (n.fillRanges ? n.fillRanges.flatMap((r) => r.fills || []) : n.fills);
 const normalise = (n, lineHeightOf, ratioOf) => {
   const o = { ...n };
-  if (Array.isArray(n.fills)) { o.fills = n.fills.map(kind); o.paints = n.fills; }
+  const fills = fillsOf(n);
+  if (Array.isArray(fills)) { o.fills = fills.map(kind); o.paints = fills; }
   if (Array.isArray(n.strokes)) o.strokes = n.strokes.map(kind);
   if (n.effect && n.effect !== 'literal') o.effect = 'style';
   if (n.type === 'TEXT' && n.lineHeight) {
@@ -713,6 +716,8 @@ const normalise = (n, lineHeightOf, ratioOf) => {
     if (Number.isFinite(r)) o.lineHeightRatio = r;
   }
   if (Array.isArray(n.children)) o.children = n.children.map((k) => normalise(k, lineHeightOf, ratioOf));
+  // A text whose parts differ is judged part by part: each is the text with that part's own fields.
+  if (n.styledTextSegments) o.parts = n.styledTextSegments.map(({ start, end, ...own }) => normalise({ ...n, styledTextSegments: undefined, ...own }, lineHeightOf, ratioOf));
   return o;
 };
 
@@ -764,8 +769,8 @@ const fieldsPresent = (components) => {
   // nodes are all inside instances, and the rule that reads it raised nothing
   // and was left off the silent list.
   const go = (n) => {
-    for (const k of Object.keys(n)) seen.add(k);
-    if ((n.fills || []).some((f) => String(f).startsWith('IMAGE'))) seen.add('fills:IMAGE');
+    for (const x of [n, ...n.styledTextSegments || []]) for (const k of Object.keys(x)) seen.add(k);
+    if ((fillsOf(n) || []).some((f) => String(f).startsWith('IMAGE'))) seen.add('fills:IMAGE');
     if (n.type === 'INSTANCE') return;
     (n.children || []).forEach(go);
   };
@@ -864,7 +869,7 @@ export function validate(components, target, { textStyles, framework, frameworkM
         // Stopping the descent was not enough: `_App header - Accessories`
         // went on reporting "Avatar uses 60% corner smoothing", because the
         // smoothing sits on the instance NODE, which was still being examined.
-        for (const r of rules) if (r.node && (!instance || r.onInstance)) r.node(named, ancestors, add(v.name), c, { states, known });
+        for (const r of rules) if (r.node && (!instance || r.onInstance)) for (const x of n.parts || [named]) r.node(x, ancestors, add(v.name), c, { states, known });
         if (instance) return;
         for (const k of n.children || []) walk(k, [...ancestors, n]);
       };

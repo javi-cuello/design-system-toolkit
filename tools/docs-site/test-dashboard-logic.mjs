@@ -458,16 +458,18 @@ ok('a row repaints when anything its markup draws changes: its last failure, che
     get textContent() { return this.own + this.kids.map((k) => (typeof k === 'string' ? k : k.textContent)).join(''); }
     set innerHTML(_) { throw new Error('record text set as HTML'); }
     append(...k) { this.kids.push(...k); }
+    replaceChildren(...k) { this.own = ''; this.kids = k; }
+    setAttribute(k, v) { (this.attrs ||= {})[k] = v; }
     close() { this.open = false; }
     focus() { El.focused = this; }
     all(tag) { return this.kids.flatMap((k) => (typeof k === 'string' ? [] : [...(k.tag === tag ? [k] : []), ...k.all(tag)])); }
   }
   const setup = () => {
-    const els = { unread: new El('p'), unreadCount: new El('span'), unreadList: new El('div'), unreadDialog: new El('dialog'), tab: new El('button') };
+    const els = { unread: new El('p'), unreadCount: new El('span'), unreadList: Object.assign(new El('table'), { caption: new El('caption'), tHead: new El('thead') }), unreadDialog: new El('dialog'), tab: new El('button') };
     els.unread.hidden = true;
     const ctx = { libKey: 'L', unstated: null };
     const label = (o, target) => labels.ownerLabel(o, '', target);
-    const M = run(read('./src/dashboard/measures.js'), ['placeName', 'tally', 'inWords', 'unreadGroups', 'renderUnread'], 'measures.js',
+    const M = run(read('./src/dashboard/measures.js'), ['placeOf', 'inWords', 'unreadGroups', 'renderUnread'], 'measures.js',
       { ctx, unreadShown: '', document: { getElementById: (id) => els[id], querySelector: () => els.tab, createElement: (t) => new El(t) }, ownerChipLabel: label, OWNER_LABEL: labels.OWNER_LABEL, num: F.num, plural: F.plural, sentence: F.sentence, Map, Object, String, JSON });
     return { els, ctx, renderUnread: M.renderUnread, show: (u) => { M.renderUnread(u); return els; } };
   };
@@ -479,29 +481,33 @@ ok('a row repaints when anything its markup draws changes: its last failure, che
   const none = setup();
   ok('a file whose checks read everything says nothing of it', [undefined, null, {}, { 'figma-components-audit': { gaps: [], assisted: {} } }].every((u) => none.show(u).unread.hidden));
   let e = setup().show(two);
-  ok('two checks: the line counts both, and each is named in words with its own count', !e.unread.hidden && e.unreadCount.textContent === 'The last checks could not read 4 things in this file'
-    && /Components/.test(e.unreadList.textContent) && /Library file/.test(e.unreadList.textContent) && !/figma-/.test(e.unreadList.textContent), e.unreadList.textContent);
-  ok('…each reason is said once, with what it concerns', e.unreadList.textContent.split(mixed).length === 2 && /Card \(2\); Button/.test(e.unreadList.textContent), e.unreadList.textContent);
-  ok('…and what was worked out instead of read is a reason of its own check, with its place, and the heading counts both', e.unreadList.all('h3')[0].textContent === 'Components: 3 not read, 1 worked out' && e.unreadList.all('h3')[1].textContent === 'Library file: 1 not read'
-    && e.unreadList.all('ul')[0].all('li').at(-1).textContent === 'Variant: worked out from other details, so less certain (1)Tag', e.unreadList.textContent);
-  e = setup().show({ 'component-validator|web': { gaps: [gap('Button | State=Rest | /Icon', 'strokeWeight', 'the layer has more than one stroke weight'), gap('Card | Size=L | /', 'strokeWeight', 'the layer has more than one stroke weight'), gap('Tag', 'textStyle', 'its style resolves to nothing: S:0a1b2c3d4e5f,12:3')] }, 'made-up-check': { gaps: [gap('Row', 'check', 'x')] } });
-  ok('a target is named as the queue names it, and no id reaches the screen', /Web build/.test(e.unreadList.textContent) && /Stroke weight/.test(e.unreadList.textContent)
-    && /Another check/.test(e.unreadList.textContent) && !/\d+:\d|S:[0-9a-f]|\||made-up|component-validator|strokeWeight/.test(e.unreadList.textContent), e.unreadList.textContent);
-  const placesOf = (...at) => setup().show({ 'figma-components-audit': { gaps: at.map((x) => gap(x)) } }).unreadList.all('p')[0].textContent;
-  ok('a place is said whole, so two layers of one component stay two', placesOf('Button | Size=S, State=Hover | /Label', 'Button | State=Rest | /Row/Label', 'Tag > Icon') === 'Button › Size=S, State=Hover › Label; Button › State=Rest › Row/Label; Tag › Icon', placesOf('Button | Size=S, State=Hover | /Label', 'Button | State=Rest | /Row/Label', 'Tag > Icon'));
-  ok('…the variant itself says no layer, and a check keeps its own key', placesOf('Card | Size=L | /') === 'Card › Size=L' && placesOf('Row | structure|overlay|State layer') === 'Row › structure|overlay|State layer', placesOf('Row | structure|overlay|State layer'));
-  ok('a name is never judged by its look: a page named 16:9 is said as it is', placesOf('16:9', '12:34') === '16:9; 12:34', placesOf('16:9', '12:34'));
+  // the table as read: per group its fact, its check and reason, then each row's cells
+  const table = (x) => x.unreadList.all('tbody').map((b) => { const [head, ...rows] = b.all('tr'); return [head.all('th')[0].kids[0], head.all('p')[0].textContent, ...rows.map((r) => [...r.kids[0].kids.map((c) => c.textContent || c), r.kids[1].textContent].filter(Boolean).join(' ~ '))]; });
+  const same = (x, want) => JSON.stringify(table(x)) === JSON.stringify(want);
+  ok('two checks: the line counts both, each reason is said once under its fact and its check, the longest first', !e.unread.hidden && e.unreadCount.textContent === 'The last checks could not read 4 things in this file'
+    && same(e, [['Fill colour', `Components: ${mixed}`, 'Button', 'Card'], ['Page', 'Library file: no component on it reached the store', 'Icons']]), JSON.stringify(table(e)));
+  ok('…under the head the page holds', e.unreadList.kids[0] === e.unreadList.caption && e.unreadList.kids[1] === e.unreadList.tHead);
+  const weights = 'its stroke weights differ, and it has no sides to read them from';
+  e = setup().show({ 'component-validator|web': { gaps: [gap('Button | State=Rest | /Icon', 'strokeWeight', weights), gap('Card | Size=L | /', 'strokeWeight', weights), gap('Tag', 'textStyle', 'its style resolves to nothing: S:0a1b2c3d4e5f,12:3')] }, 'made-up-check': { gaps: [gap('Row', 'check', 'x')] } });
+  ok('a target is named as the queue names it, and no id reaches the screen', same(e, [['Stroke weight', `Web build: ${weights}`, 'Button ~ Icon ~ State=Rest', 'Card ~ Size=L'], ['Text style', 'Web build: its style resolves to nothing', 'Tag'], ['Check', 'Another check: x', 'Row']]), JSON.stringify(table(e)));
+  const rowsOf = (...at) => table(setup().show({ 'figma-components-audit': { gaps: at.map((x) => gap(x)) } }))[0].slice(2).join(' ;; ');
+  ok('two layers of one component stay two rows, and a layer of a row names its whole path', rowsOf('Button | Size=S, State=Hover | /Label', 'Button | State=Rest | /Row/Label', 'Tag > Icon') === 'Button ~ Label ~ Size=S, State=Hover ;; Button ~ Row/Label ~ State=Rest ;; Tag > Icon');
+  const inStates = (n) => rowsOf(...Array.from({ length: n }, (_, i) => `Button | State=${i} | /Label`));
+  ok('one layer in several variants is one row: up to three named, more counted', inStates(3) === 'Button ~ Label ~ State=0\nState=1\nState=2' && inStates(4) === 'Button ~ Label ~ 4 variants', inStates(4));
+  e = setup().show({ 'figma-components-audit': { gaps: [null, gap('Card'), { at: 'Chip', kind: 'radius' }], assisted: { variant: 'Tag' } }, 'figma-foundations-audit': null, 'component-validator|web': { gaps: gap('Tabs') } });
+  ok('an odd entry is counted and hides nothing beside it', e.unreadCount.textContent === 'The last checks could not read 4 things in this file'
+    && same(e, [['Unnamed', 'Components: no reason recorded', 'Place not recorded'], ['Fill colour', `Components: ${mixed}`, 'Card'], ['Radius', 'Components: no reason recorded', 'Chip'], ['Fill colour', `Web build: ${mixed}`, 'Tabs']]), JSON.stringify(table(e)));
+  ok('a name is never judged by its look: a page named 16:9 is said as it is', rowsOf('16:9', '12:34') === '16:9 ;; 12:34');
   e = setup().show({ 'figma-components-audit': { gaps: Array.from({ length: 30 }, (_, i) => gap(`Part ${i}`)) } });
-  ok('a long group is shown whole, under its count', /: 30 not read/.test(e.unreadList.textContent) && Array.from({ length: 30 }, (_, i) => `Part ${i}`).every((x) => e.unreadList.all('p')[0].textContent.split('; ').includes(x)), e.unreadList.textContent);
+  ok('a long group is shown whole', table(e)[0].length === 32);
   e = setup().show({ 'figma-components-audit': { gaps: Array.from({ length: 30 }, (_, i) => gap(`Part ${i}`, 'opacity', `reason ${i}`)) } });
-  ok('…and so is a long list of reasons', e.unreadList.all('li').length === 30, e.unreadList.textContent);
+  ok('…and so is a long list of reasons', table(e).length === 30);
   e = setup().show({ 'figma-components-audit': { gaps: [gap('<img src=x onerror=alert(1)>', 'fill colour', '<b>bold</b>')] } });
   ok('markup in a gap is shown as text', /<img src=x onerror=alert\(1\)>/.test(e.unreadList.textContent) && /<b>bold<\/b>/i.test(e.unreadList.textContent) && !e.unreadList.all('img').length && !e.unreadList.all('b').length);
-  e = setup().show({ 'figma-components-audit': { gaps: [], assisted: { parent: ['A', 'B'] } } });
-  ok('with nothing unread, what was worked out is still said', !e.unread.hidden && e.unreadCount.textContent === 'The last checks worked out 2 things in this file instead of reading them' && e.unreadList.all('h3')[0].textContent === 'Components: 2 worked out' && /A; B/.test(e.unreadList.textContent), e.unreadCount.textContent + e.unreadList.textContent);
-  const kept = setup(); kept.show(two); kept.els.unreadDialog.open = true; const before = kept.els.unreadList.kids[0];
+  ok('a value worked out by a rule was read: with nothing unread the line stays away', setup().show({ 'figma-components-audit': { gaps: [], assisted: { parent: ['A', 'B'] } } }).unread.hidden);
+  const kept = setup(); kept.show(two); kept.els.unreadDialog.open = true; const before = kept.els.unreadList.kids[2];
   kept.show(JSON.parse(JSON.stringify(two)));
-  ok('a poll that brings the same record leaves the open dialog and its list as they are', kept.els.unreadDialog.open && kept.els.unreadList.kids[0] === before);
+  ok('a poll that brings the same record leaves the open dialog and its list as they are', kept.els.unreadDialog.open && kept.els.unreadList.kids[2] === before);
   kept.show({ 'figma-components-audit': { gaps: [gap('Chip')] } });
   ok('…one that brings another redraws the list and keeps the dialog open', kept.els.unreadDialog.open && /Chip/.test(kept.els.unreadList.textContent) && !/Card/.test(kept.els.unreadList.textContent), kept.els.unreadList.textContent);
   kept.show(null);
@@ -518,7 +524,7 @@ ok('a row repaints when anything its markup draws changes: its last failure, che
     const rec = await vm.runInContext(`var api = { ${get} }; api.get()`, c);
     const got = setup().show(rec.libraries.L.unstated);
     ok(live ? 'the live page shows the line and the dialog\u2019s list' : '…and so does the published copy', (DASH.dataset.readonly === 'yes') === !live && asked.at(-1).startsWith(live ? '/data' : '/audit/')
-      && got.unreadCount.textContent.includes('4 things') && got.unreadList.all('h3').length === 2);
+      && got.unreadCount.textContent.includes('4 things') && got.unreadList.all('tbody').length === 2);
   }
   // main.js itself, run whole over stand-ins for what it imports: what it hands renderUnread, when, and what still runs
   // beside a record it cannot draw
@@ -541,12 +547,12 @@ ok('a row repaints when anything its markup draws changes: its last failure, che
   ok('the page shows what the file in view could not read, before the queue decides whether the file is empty', !p.els.unread.hidden && p.calls.indexOf('unread') >= 0 && p.calls.indexOf('unread') < p.calls.indexOf('build'), p.calls.join());
   await p.ctx.switchLib('M');
   ok('…and forgets it on a change of file', p.els.unread.hidden && p.ctx.libKey === 'M');
-  for (const bad of [{ gaps: [null] }, { gaps: [], assisted: { variant: 2 } }]) {
-    p = await start({ L: { unstated: { 'figma-components-audit': bad } } });
-    ok(`an entry that cannot be read (${JSON.stringify(bad)}) is said, and the figures, runs and changed list still show`, /What was not read failed/.test(p.status.textContent) && ['build', 'renderLibrary', 'renderChanged', 'renderRuns', 'renderQueuePane', 'loadContext'].every((x) => p.calls.includes(x)), p.status.textContent + ' ' + p.calls.join());
+  {
+    p = await start({ L: { get unstated() { throw new Error('no record'); } } });
+    ok('a failure to draw them is said, and the figures, runs and changed list still show', /What was not read failed/.test(p.status.textContent) && ['build', 'renderLibrary', 'renderChanged', 'renderRuns', 'renderQueuePane', 'loadContext'].every((x) => p.calls.includes(x)), p.status.textContent + ' ' + p.calls.join());
   }
   // the empty file's own words (queue.js)
-  const empty = (unstated, state = {}, lastRuns = []) => { const m = setup(); m.show(unstated); return run(read('./src/dashboard/queue.js'), ['nothingRecorded'], 'queue.js', { state, ctx: { lastRuns }, Object, document: { getElementById: (id) => m.els[id] } }).nothingRecorded(); };
+  const empty = (unstated, state = {}, lastRuns = []) => { const m = setup(); m.show(unstated); return run(read('./src/dashboard/queue.js'), ['nothingRecorded'], 'queue.js', { state, ctx: { ...m.ctx, lastRuns }, Object }).nothingRecorded(); };
   ok('a file with nothing recorded says so, and one with a row, a run or something unread or worked out does not', empty(null) && !empty(null, { a: {} }) && !empty(null, {}, [{}]) && !empty(two) && !empty({ 'figma-components-audit': { gaps: [], assisted: { parent: ['A'] } } }));
 }
 console.log(`${n}/${n} passed`);
