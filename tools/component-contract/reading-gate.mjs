@@ -55,6 +55,7 @@ import { createHash } from 'node:crypto';
 import { TOOLKIT, codeFiles, codeKey, keyAt, baseOf, closureAt, sameKey, sentence, writeWhole, shapeExcuses, PLACEHOLDER } from './offline-figma.mjs';
 import { acceptedFile, readHeldOut } from './panel.mjs';
 import { worseRows, ROW_KINDS, roundsFile, noFigmaField } from './eval.mjs';
+import { same } from './official.mjs';
 import { waiversByFolder } from '../parity/waivers.mjs';
 import { installedChrome } from '../shared/cdp.mjs';
 import { lockDir, slots } from '../shared/lock.mjs';
@@ -704,7 +705,7 @@ export function movedEntries(base = [], now = []) {
 const whole = (v) => { if (typeof v === 'string' && /^[{[]/.test(v)) try { v = JSON.parse(v); } catch { return null; } return v && typeof v === 'object' && !Array.isArray(v) ? v : null; };
 export function judgedByField(e, base, leg = null, moved = [e]) {
   if (e.kind || e.gap || e.assisted || e.unsaid || !(whole(e.drawn) || whole(e.library))) return e;
-  const same = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null), rowsAt = (list) => list.filter((b) => b.at === e.at && !b.gap && !b.assisted && !b.unsaid), at = rowsAt(base);
+  const rowsAt = (list) => list.filter((b) => b.at === e.at && !b.gap && !b.assisted && !b.unsaid), at = rowsAt(base);
   if (rowsAt(moved).length > 1) return e;
   for (const [mine, other] of [['drawn', 'library'], ['library', 'drawn']]) {
     const now = whole(e[mine]), was = at.length === 1 && same(at[0][other], e[other]) ? whole(at[0][mine]) : null;
