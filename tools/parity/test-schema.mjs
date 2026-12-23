@@ -2,7 +2,8 @@
 // node tools/parity/test-schema.mjs — from the toolkit root.
 import assert from 'node:assert/strict';
 import { NUMERIC } from './numeric.mjs';
-import { KINDS, isProp } from './schema.mjs';
+import { KINDS, PROPS, isProp } from './schema.mjs';
+import CSS from '../component-contract/css-properties.json' with { type: 'json' };
 
 let n = 0;
 const ok = (name, cond) => { n++; assert.ok(cond, name); console.log('ok', name); };
@@ -10,6 +11,8 @@ const is = (kind, e, a, t) => KINDS[kind].compare(e, a, {}, t);
 // One project's tolerances: a pixel of box rounding on lengths, nothing else.
 const T = { length: 1, colour: { channel: 1, alpha: 0.01 }, position: 4 };
 
+{ const none = [...PROPS].filter((p) => !p.startsWith('-') && !CSS.properties.includes(p));
+  ok(`every property an assertion can name, but the probe's own questions, is one CSS has${none.length ? `: not ${none.join(', ')}` : ''}`, PROPS.size > 0 && !none.length); }
 ok('a pixel of box rounding is allowed where the project allows it, and nowhere by default',
   is('length', 44, 45, T) && is('length', [4, 8, 4, 8], [4, 8.5, 4, 8], T) && !is('length', '44px', '45px') && is('length', '44px', '44px'));
 // The old rule judged every number within ±1; these two passed under it.

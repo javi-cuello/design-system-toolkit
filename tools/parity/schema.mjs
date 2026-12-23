@@ -673,6 +673,9 @@ export const KINDS = {
  * or a kind reads it off the probe's fixed record (`-x`, `-y`, `-children`,
  * `-attr:<name>` for an attribute an instance prop sets, `-swap:<prop>` for
  * the glyph a swap places). What the probe reads is tools/parity/probe.mjs.
+ * Which CSS properties parity compares is our choice; each is one CSS has, by
+ * https://www.w3.org/Style/CSS/all-properties.en.html (test-schema.mjs holds
+ * them to css-properties.json).
  */
 export const PROPS = new Set([
   ...SIDES.flatMap((s) => [`padding-${s}`, `border-${s}-width`, `border-${s}-color`]),
