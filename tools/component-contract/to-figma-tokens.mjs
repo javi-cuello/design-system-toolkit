@@ -146,12 +146,11 @@ async function writeTokens(T) {
    float Figma stores (figma-fact:timing-variables-are-32-bit-floats), a colour in the token file's 8 bits a channel. */
 async function variableChanges(T) {
   const held = await figma.variables.getLocalVariableCollectionsAsync(), local = await figma.variables.getLocalVariablesAsync();
-  const added = [], differs = [], fileOnly = [], same = [], isAlias = (x) => !!x && x.type === 'VARIABLE_ALIAS';
+  const added = [], differs = [], fileOnly = [], same = [];
   const hex = (c) => `#${[c.r, c.g, c.b, c.a === undefined ? 1 : c.a].map((x) => Math.round(x * 255).toString(16).padStart(2, '0')).join('')}`;
   const plain = (x) => (typeof x === 'number' ? Math.fround(x) : !x || typeof x !== 'object' ? x : 'r' in x ? hex(x) : Object.fromEntries(Object.keys(x).sort().map((k) => [k, plain(x[k])])));
   const text = (x) => (x === undefined ? 'none' : x && typeof x === 'object' && 'r' in x ? hex(x) : JSON.stringify(x));
   const reach = async (id) => local.find((v) => v.id === id) || __bounded(figma.variables.getVariableByIdAsync(id), T.wait, null);
-  const isMixed = (x) => !!x && typeof x === 'object' && 'color' in x && 'opacity' in x;
   // a value, or one part of a colour at an opacity, against the variable (`to`) or the value stated: { same, said }
   const heldAs = async (is, to, value) => {
     if (!isAlias(is)) return { same: !to && JSON.stringify(plain(is)) === JSON.stringify(plain(value)), said: text(is) };
@@ -174,7 +173,7 @@ async function variableChanges(T) {
       if (x.resolvedType !== v.type) say('type', x.resolvedType, v.type);
       for (const [m, { value, alias, parts }] of Object.entries(v.values)) {
         if (!(m in modes)) continue;
-        const is = x.valuesByMode[modes[m]], mixed = isMixed(is), states = alias ? [[alias]] : parts ? ['color', 'opacity'].map((k) => [parts[k], value[k]]) : [[null, value]];
+        const is = x.valuesByMode[modes[m]], mixed = isComposed(is), states = alias ? [[alias]] : parts ? ['color', 'opacity'].map((k) => [parts[k], value[k]]) : [[null, value]];
         const found = await Promise.all((mixed ? [is.color, is.opacity] : [is]).map((p, i) => heldAs(p, ...(states[i] || []))));
         if (found.length !== states.length || found.some((h) => !h.same)) say(m, found.map((h) => h.said).join(' at '), states.map(([to, y]) => (to ? `-> ${to.join('/')}` : text(y))).join(' at '));
       }
@@ -205,8 +204,11 @@ export const changeSaid = ({ added, differs, fileOnly, same }) => [
   `the same, left alone ${same.length}`,
 ].join('\n');
 
+// a value that is another variable, as Figma writes one
+export const isAlias = (x) => !!x && x.type === 'VARIABLE_ALIAS';
 // (`wait`: how long an import is waited for, in ms, the drawing's own: to-figma.mjs, IMPORT_WAIT)
-const code = (f, tokenFile, wait) => `${DEADLINES}\n${f.toString()}\nreturn await ${f.name}(${JSON.stringify({ ...tokensPlan(tokenFile), wait })});`;
+// (the plugin code names isAlias and isComposed, so they go with it)
+const code = (f, tokenFile, wait) => `${DEADLINES}\nconst isAlias = ${isAlias}, isComposed = ${isComposed};\n${f.toString()}\nreturn await ${f.name}(${JSON.stringify({ ...tokensPlan(tokenFile), wait })});`;
 export const tokensCode = (tokenFile, wait = IMPORT_WAIT) => code(writeTokens, tokenFile, wait);
 export const compareCode = (tokenFile, wait = IMPORT_WAIT) => code(variableChanges, tokenFile, wait);
 

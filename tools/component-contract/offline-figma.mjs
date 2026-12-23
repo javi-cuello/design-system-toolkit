@@ -35,6 +35,8 @@ import { createHash } from 'node:crypto';
 import { importClosure } from '../shared/import-closure.mjs';
 import { readDrawSet, readHeldOut } from './panel.mjs';
 import { NS as DATA_NS } from './cloud-draw.mjs';
+import { isAlias } from './to-figma-tokens.mjs';
+import { isComposed } from '../tokens/from-snapshot.mjs';
 
 const req = createRequire(import.meta.url);
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -779,10 +781,10 @@ export function fakeFigma({ known = {}, names = {}, families = [], types = {}, l
         const v = { id: `VariableID:${++ids}`, key: `made-${ids}`, name, resolvedType, variableCollectionId: col.id, valuesByMode: {}, scopes: ['ALL_SCOPES'], codeSyntax: {}, description: '', hiddenFromPublishing: false, remote: false,
           setValueForMode: (m, x) => {
             if (!col.modes.some((y) => y.modeId === m)) throw new Error('in setValueForMode: no such mode');
-            const link = (y) => !!y && y.type === 'VARIABLE_ALIAS', kinds = (y) => (link(y) ? [(locals.find((l) => l.id === y.id) || variable(y.id.slice(2))).resolvedType] : typesOf(y));
+            const kinds = (y) => (isAlias(y) ? [(locals.find((l) => l.id === y.id) || variable(y.id.slice(2))).resolvedType] : typesOf(y));
             // (a colour at an opacity, one of the two an alias at least: VariableComposedColor, @figma/plugin-typings 1.142.0)
-            const mixed = !!x && typeof x === 'object' && 'color' in x && 'opacity' in x;
-            if (!(mixed ? ((link(x.color) || link(x.opacity)) && kinds(x.color).includes('COLOR') && kinds(x.opacity).includes('FLOAT') ? ['COLOR'] : []) : kinds(x)).includes(resolvedType)) throw new Error('in setValueForMode: Mismatched variable resolved type');
+            const mixed = isComposed(x);
+            if (!(mixed ? ((isAlias(x.color) || isAlias(x.opacity)) && kinds(x.color).includes('COLOR') && kinds(x.opacity).includes('FLOAT') ? ['COLOR'] : []) : kinds(x)).includes(resolvedType)) throw new Error('in setValueForMode: Mismatched variable resolved type');
             v.valuesByMode[m] = x;
           },
           setVariableCodeSyntax: (platform, x) => { v.codeSyntax[platform] = x; } };
