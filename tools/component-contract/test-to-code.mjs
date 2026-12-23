@@ -921,6 +921,25 @@ ok('a stroke whose weight the contract does not record is said, never drawn at 1
   ok('…a stroke inside, a round corner and an ellipse draw no join, so say none', same({}) && same({ align: 'outside' }, { radius: 4 }) && same({ align: 'outside' }, { shape: 'ellipse' }) && same({ align: 'outside' }, { radius: [1, 2, 3, 4] }));
   ok('…and one CSS draws otherwise is said, the stroke drawn as it was', [at({ align: 'outside', join: 'bevel' }), at({ align: 'center', width: 1.5, join: 'round' }), at({ align: 'outside', join: 'round' }, { radius: [0, 4, 4, 0] }), at({ align: 'outside', join: 'round' }, { radius: 'Radius/s' }), at({ align: 'outside', dash: [2, 2], join: 'round' })].every((r) => said(r) === 1 && !/0\.01px/.test(JSON.stringify(r.decls)))
     && JSON.stringify(at({ align: 'outside', join: 'bevel' }).decls) === JSON.stringify(at({ align: 'outside' }).decls) && JSON.stringify(at({ align: 'outside', join: 'miter' })) === JSON.stringify(at({ align: 'outside' }))); }
+// a stroke's miter limit, Figma's the same ratio as SVG's: on a vector its own property; on a box, whose corners are right
+// angles, said only where it is below the root of 2 and the corner shows
+{ const at = (border, more = {}, how = {}) => declarations({ kind: 'graphic', width: 80, height: 40, ...more, border: { color: 'C/line', width: 2, ...border } }, how, names);
+  const v = (strokeMiterLimit) => at({ strokeMiterLimit }, {}, { vector: true }), said = (r) => r.unread.filter((u) => /^border\.strokeMiterLimit/.test(u)).length, limit = (r) => Object.fromEntries(r.decls)['stroke-miterlimit'];
+  const box = (strokeMiterLimit, b = {}, more = {}) => at({ align: 'outside', strokeMiterLimit, ...b }, more);
+  // covers to-code: stroke-miter
+  ok('a vector\'s miter limit is stroke-miterlimit, the same ratio; none stated writes none, and a negative one is said', limit(v(10)) === '10' && limit(v(0.5)) === '0.5' && !said(v(10)) && limit(v(undefined)) === undefined && !said(v(undefined)) && limit(v(-1)) === undefined && said(v(-1)) === 1, JSON.stringify([v(10), v(-1)]));
+  ok('...a box\'s is said where it cuts a right angle that shows, and nothing changes where it cuts none', said(box(1.2)) === 1 && said(box(10, {}, { paths: [{ windingRule: 'NONZERO', data: 'M 0 0 L 9 0 L 0 9 Z' }] })) === 1
+    && JSON.stringify(box(1.2).decls) === JSON.stringify(box(undefined).decls) && [box(10), box(1.2, { align: 'inside' }), box(1.2, { join: 'round' }, { radius: 4 }), box(1.2, {}, { radius: 4 }), box(1.2, {}, { shape: 'ellipse' })].every((r) => !said(r) && !limit(r)), JSON.stringify([box(1.2), box(10)])); }
+// a variable made of a colour and an opacity (Figma's VariableComposedColor) is one variable: every paint takes it by its
+// own name, its opacity its value's and never written again here; the same colour stated in code, a relative colour, as it is
+{ const at = (e) => { const d = declarations({ kind: 'container', ...e }, {}, names); return { v: Object.fromEntries(d.decls.map(([p, x]) => [p, x])), unread: d.unread }; };
+  const name = 'Color/scrim 40%', css = names.token(name), relative = 'rgb(from var(--color-ink) r g b / var(--opacity-scrim))';
+  const each = (c) => [at({ background: c }).v.background, at({ kind: 'text', color: c }).v.color, at({ border: { color: c, width: 1, align: 'inside' } }).v['box-shadow']];
+  const faded = at({ background: { type: 'SOLID', color: name, opacity: 0.5 } });
+  // covers to-code: var-composed-color
+  ok('a variable of a colour and an opacity is its var() on a fill, a text and a stroke; its paint\'s own opacity is over it; a relative colour stands as stated',
+    /^var\(--/.test(css) && isDeepStrictEqual(each(name), [css, css, `inset 0 0 0 1px ${css}`]) && faded.v.background.includes(`color-mix(in srgb, ${css} 50%, transparent)`) && !faded.unread.length
+    && isDeepStrictEqual(each(relative), [relative, relative, `inset 0 0 0 1px ${relative}`]), JSON.stringify([each(name), faded, each(relative)])); }
 // (2026-12-11, S2 NG-b review: an absolute part with neither constraints nor a point was drawn centred; none, said)
 { const free = declarations({ kind: 'container', position: 'absolute' }, {}, names);
   ok('a part out of the flow with neither constraints nor a point is placed at no inset and said, never centred',

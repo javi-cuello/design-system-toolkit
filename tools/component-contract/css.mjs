@@ -446,6 +446,10 @@ export function declarations(e, { vector = false, root = false, holds = false, r
       if (b.join === 'round' || b.join === 'bevel') put('stroke-linejoin', b.join);
       // (Figma's MITER is SVG's default: nothing written)
       else if (b.join && b.join !== 'miter') unread.push(`border.join (${b.join}: no one SVG line join draws it)`);
+      // (Figma's miter limit is SVG's own ratio, miter length over stroke width (@figma/plugin-typings, strokeMiterLimit; SVG 2
+      // §13.5.5, where a negative one is invalid): the number as it is, inherited by the path)
+      if (typeof b.strokeMiterLimit === 'number' && b.strokeMiterLimit >= 0) put('stroke-miterlimit', String(+b.strokeMiterLimit.toFixed(6)));
+      else if (b.strokeMiterLimit != null) unread.push(`border.strokeMiterLimit (${b.strokeMiterLimit}: no miter limit SVG takes)`);
       if (Array.isArray(b.dash) && b.dash.length) put('stroke-dasharray', b.dash.map((x) => len(x, true)).join(' '));
       else if (b.dash) lack('border.dash', 'no pattern recorded');
     }
@@ -467,6 +471,13 @@ export function declarations(e, { vector = false, root = false, holds = false, r
     const corners = Array.isArray(radius) ? radius : [radius ?? 0], square = corners.every((r) => r === 0);
     if (b.join === 'round' && square && ch === 'outline') put('border-radius', '0.01px');
     else if (!corners.every((r) => typeof r === 'number' && r > 0)) unread.push(`border.join (${b.join}: ${b.join === 'round' ? 'drawn only by a solid outline on a box square at every corner' : 'no CSS every browser has draws it'})`);
+  }
+  // its miter limit, which no CSS box takes: a box's corner is a right angle, its miter 1 / sin(45deg), the root of 2, as long
+  // as its stroke is wide (SVG 2 §13.5.5), so a limit of that or more leaves it the miter CSS draws and one below cuts it to a
+  // bevel, said where it shows; an outline of its own paths turns at angles no box has, so there it is always said
+  if ((ch || angular) && b.strokeMiterLimit != null && (!b.join || b.join === 'miter' || b.join === 'mixed') && ch !== 'line' && shape !== 'ellipse') {
+    const square = !(Array.isArray(radius) ? radius : [radius ?? 0]).every((r) => typeof r === 'number' && r > 0);
+    if (paths0 !== undefined || (square && (b.align || 'inside') !== 'inside' && !(b.strokeMiterLimit >= Math.SQRT2))) unread.push(`border.strokeMiterLimit (${b.strokeMiterLimit}: only an SVG's stroke has a miter limit)`);
   }
   const hue = (v) => (raw(v) ? v : typeof v === 'string' ? names.token(v) : undefined), bySide = !!ch && ch !== 'gradient' && sided(b.color);
   // (a colour per side: a drawn side whose colour nothing names is said, that side alone not drawn)
