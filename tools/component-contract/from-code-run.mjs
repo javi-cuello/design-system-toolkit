@@ -23,6 +23,35 @@ import { refusalLine, readPaint, compareWithDesign, takeDesignNames, secondsStal
 const TOOLKIT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const req = createRequire(import.meta.url);
 
+/* One render's reading of a value as its token: `tok(kind, value, '<id>.<field>', css properties, from)`, made anew at
+   each combination drawn (read), so what it asks of the page once stands for that render alone. */
+export function tokenReader({ tab, call, styles, styledAt, table, prefixed, tokenNames, drawnHere, heldAt, authoredVars, authoredSideVars, authoredLayerVars, authoredStrokeVars, authoredValue }) {
+  const asRgba = (v) => { const c = parseColour(v); return c ? `rgba(${c[0]}, ${c[1]}, ${c[2]}, ${c[3]})` : v; };
+  // the token the code wrote a value with: one the custom properties of the css it came from name exactly (namedBy),
+  // else the value as read. Never a token found by value, nor the design's own at the spot: a value the code wrote
+  // raw is the code's raw value, and the compare holds it to the design's token by value (to-figma roundTrip)
+  return async (kind, v, at, css = [], from = null) => {
+    let r = null;
+    // (the part's field it is read for, `<id>.<field>`: the css loop below names its own `at`, a selector)
+    const field = at;
+    // (`from`: the part whose css says it, or the selector of its box where that is not the part's own element)
+    const el = from || at.slice(0, at.lastIndexOf('.'));
+    // (`background:base`: the colour layer at the bottom of a layered background, the last of its layers, written
+    // var() there; `box-shadow:width`, `box-shadow:colour`: that part of the inset stroke a border is drawn with, as written, through
+    // the custom properties it names to the tokens set there, external.mjs authoredStrokeVars; `box-shadow:layer<i>of<n>`:
+    // the i-th of its n computed layers alone, external.mjs authoredLayerVars). Only a
+    // token one of a property's vars names settles it: a guess by value there (a reset's var that holds another value)
+    // leaves the next property to say
+    // (a side's token from whichever of its longhands and shorthands wins, physical and logical by the element's
+    // direction: external.mjs authoredSideVars, values.mjs sideWinner; the direction asked once per element)
+    const dirs = new Map();
+    const rtlOf = async (at) => { if (!dirs.has(at)) dirs.set(at, await call(tab, ([q]) => { const n = document.querySelector(q); return !!n && getComputedStyle(n).direction === 'rtl'; }, [at])); return dirs.get(at); };
+    const varsOf = async (at, p) => (shorthandOf(p) ? authoredSideVars(tab, at, p, await rtlOf(at), styles) : authoredVars(tab, at, p, styles));
+    for (const p of css) { const [prop, part] = p.includes('::') ? [p, null] : p.split(':'), at = el.startsWith('[') ? el : styledAt(el); const rawOf = part === 'base' ? await authoredValue(tab, at, prop, styles) : null; const layerAt = part && /^layer(\d+)of(\d+)$/.exec(part); const vars = layerAt ? await authoredLayerVars(tab, at, prop, +layerAt[1], +layerAt[2], styles) : part === 'base' ? (() => { const ls = splitTop(String(rawOf || '')), m = ls.length && /^\s*var\(\s*(--[\w-]+)/.exec(ls[ls.length - 1]); return m ? [m[1]] : []; })() : part ? await authoredStrokeVars(tab, at, prop, part, styles) : await varsOf(at, p); if (vars.length) { const said = namedBy(kind, v, table, vars, tokenNames, designedNames(drawnHere()[field.slice(0, field.lastIndexOf('.'))], field.slice(field.lastIndexOf('.') + 1))); if (said) { r = { token: said }; const h = heldRead(field, said, vars, table, prefixed, tokenNames.slugs); if (h) heldAt.push(h); break; } } }
+    return r ? r.token : ['background', 'text', 'icon', 'stroke'].includes(kind) ? asRgba(v) : v;
+  };
+}
+
 // (the reader's hash, taken once as the run starts: the code it reads with is the code it started with)
 let READER = null;
 export async function main() {
@@ -580,31 +609,8 @@ export async function main() {
       const anatomy = {}, drawn = {}, ring = [];
       // (the collection each token was read from where the build writes its name per collection: heldBy, by where it was read)
       const heldAt = [];
-      const asRgba = (v) => { const c = parseColour(v); return c ? `rgba(${c[0]}, ${c[1]}, ${c[2]}, ${c[3]})` : v; };
-      // the token the code wrote a value with: one the custom properties of the css it came from name exactly (namedBy),
-      // else the value as read. Never a token found by value, nor the design's own at the spot: a value the code wrote
-      // raw is the code's raw value, and the compare holds it to the design's token by value (to-figma roundTrip)
       const tokenNames = { kept: prefixed, slugs: (settings && settings.collectionSlugs) || null };
-      const tok = async (kind, v, at, css = [], from = null) => {
-        let r = null;
-        // (the part's field it is read for, `<id>.<field>`: the css loop below names its own `at`, a selector)
-        const field = at;
-        // (`from`: the part whose css says it, or the selector of its box where that is not the part's own element)
-        const el = from || at.slice(0, at.lastIndexOf('.'));
-        // (`background:base`: the colour layer at the bottom of a layered background, the last of its layers, written
-        // var() there; `box-shadow:width`, `box-shadow:colour`: that part of the inset stroke a border is drawn with, as written, through
-        // the custom properties it names to the tokens set there, external.mjs authoredStrokeVars; `box-shadow:layer<i>of<n>`:
-        // the i-th of its n computed layers alone, external.mjs authoredLayerVars). Only a
-        // token one of a property's vars names settles it: a guess by value there (a reset's var that holds another value)
-        // leaves the next property to say
-        // (a side's token from whichever of its longhands and shorthands wins, physical and logical by the element's
-        // direction: external.mjs authoredSideVars, values.mjs sideWinner; the direction asked once per element)
-        const dirs = new Map();
-        const rtlOf = async (at) => { if (!dirs.has(at)) dirs.set(at, await call(L.tab, ([q]) => { const n = document.querySelector(q); return !!n && getComputedStyle(n).direction === 'rtl'; }, [at])); return dirs.get(at); };
-        const varsOf = async (at, p) => (shorthandOf(p) ? authoredSideVars(L.tab, at, p, await rtlOf(at), styles) : authoredVars(L.tab, at, p, styles));
-        for (const p of css) { const [prop, part] = p.includes('::') ? [p, null] : p.split(':'), at = el.startsWith('[') ? el : styledAt(el); const rawOf = part === 'base' ? await authoredValue(L.tab, at, prop, styles) : null; const layerAt = part && /^layer(\d+)of(\d+)$/.exec(part); const vars = layerAt ? await authoredLayerVars(L.tab, at, prop, +layerAt[1], +layerAt[2], styles) : part === 'base' ? (() => { const ls = splitTop(String(rawOf || '')), m = ls.length && /^\s*var\(\s*(--[\w-]+)/.exec(ls[ls.length - 1]); return m ? [m[1]] : []; })() : part ? await authoredStrokeVars(L.tab, at, prop, part, styles) : await varsOf(at, p); if (vars.length) { const said = namedBy(kind, v, table, vars, tokenNames, designedNames(drawnHere()[field.slice(0, field.lastIndexOf('.'))], field.slice(field.lastIndexOf('.') + 1))); if (said) { r = { token: said }; const h = heldRead(field, said, vars, table, prefixed, tokenNames.slugs); if (h) heldAt.push(h); break; } } }
-        return r ? r.token : ['background', 'text', 'icon', 'stroke'].includes(kind) ? asRgba(v) : v;
-      };
+      const tok = tokenReader({ tab: L.tab, call, styles, styledAt, table, prefixed, tokenNames, drawnHere, heldAt, authoredVars, authoredSideVars, authoredLayerVars, authoredStrokeVars, authoredValue });
       // (each part read, by id: where a text sits, for placedEcho)
       const partsRead = Object.fromEntries(raw.map((e) => [e.id, e]));
       await readPaint({
