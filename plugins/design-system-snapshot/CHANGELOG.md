@@ -1,9 +1,10 @@
 # Changelog — Design system snapshot
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
-## [0.144.2] - 2026-12-23
-### Fixed
-- **Opening the window no longer edits the file.** The Tools entry and the file's id (`snapshotFileId`) were written at the first open; Snapshot now writes them, once.
+## [0.145.0] - 2026-12-23
+### Added
+- Twelve facts of a layer that were dropped and never said, each under Figma's own name, only where a layer has it off Figma's default: a grid's own rows (`grid.gridAutoTracks`) and flow (`grid.gridItemsPositioning`), wrapped lines spread over the frame (`counterAxisAlignContent`), a locked ratio (`targetAspectRatio`), a stroke's miter limit, colour style and varying width (`strokeMiterLimit`, `strokeStyle`, `variableWidthStrokeProperties`), the kind of a mask (`maskType`), layout grids (`layoutGrids`), a text's trim to its capitals, OpenType features and link (`leadingTrim`, `openTypeFeatures`, `hyperlink`). A layout grid's Auto count, Infinity in Figma, is kept as the word `Infinity`, which JSON would store as null.
+- The run's `unrecorded` list names a text whose parts differ in trim, features or link, and a stroke's colour style Figma did not give. Retake needed for any of these to show; a snapshot of an earlier release says nothing of them.
 
 ## [0.144.1] - 2026-12-22
 ### Fixed

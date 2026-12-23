@@ -1,4 +1,4 @@
-// Design system snapshot — v0.144.2 · plugin-standard v1.1.0
+// Design system snapshot — v0.145.0 · plugin-standard v1.1.0
 // @ts-check
 // Reads everything a codebase takes from a design file and posts it to a
 // local server (the toolkit's snapshot ROUTER, which hands it to whichever
@@ -1361,7 +1361,7 @@ let treeName = '';
    as nothing, because the field was recorded nowhere in the older snapshot
    (review of 2 October 2026, round 4). Kept equal to package.json by
    tests/test-walk.mjs. */
-const VERSION = '0.144.2';
+const VERSION = '0.145.0';
 
 /**
  * An instance sized as its component `v` is drawn: resized only where it is
@@ -1615,6 +1615,11 @@ async function componentNotesOf(n) {
   return got.length ? got : null;
 }
 
+/* One of Figma's own objects as JSON keeps it: JSON has no Infinity (a layout grid's Auto count) and would store null, so
+   it is kept as the word. */
+/** @param {unknown} v */
+const plainOf = (v) => JSON.parse(JSON.stringify(v, (_, x) => (x === Infinity ? 'Infinity' : x)));
+
 /* A layer's stroke, as the walk records it on any frame and on a component set (one owner, 0.108.0): its paints, the
    weight of each side, its alignment and whether it takes room in an auto layout. */
 /** @param {any} n @param {Record<string, unknown>} o */
@@ -1630,6 +1635,12 @@ async function strokeOf(n, o) {
     // inner frame, a list's did not — and without the flag a comparison has to
     // map both to a CSS border and be two pixels wrong on one of them.
     if ('strokesIncludedInLayout' in n) o.strokesInLayout = n.strokesIncludedInLayout;
+    // its colour style by name, its miter limit off Figma's default and its varying width (0.145.0). The default is 4: the
+    // REST API's strokeMiterAngle is "By default" 28.96 degrees (figma/rest-api-spec api_types.ts), and an SVG miter
+    // limit, which Figma's is, is 1 / sin(angle / 2)
+    const line = await styleName(n.strokeStyleId); if (line) o.strokeStyle = line;
+    if (typeof n.strokeMiterLimit === 'number' && round(n.strokeMiterLimit) !== 4) o.strokeMiterLimit = round(n.strokeMiterLimit);
+    if (n.variableWidthStrokeProperties) o.variableWidthStrokeProperties = plainOf(n.variableWidthStrokeProperties);
   }
   // …and on a frame with no stroke of its own where its auto layout includes strokes: the setting lays its stroked
   // children out too under Legacy auto layout only (a divider's line 1 down in a frame 1 high:
@@ -1674,12 +1685,16 @@ function autoLayout(n) {
   // and the unrecorded check skips a null (review of 2 October 2026,
   // round 3, S14).
   if (o.wrap) o.crossGap = typeof n.counterAxisSpacing === 'number' ? clean(n.counterAxisSpacing) : o.gap;
+  // …and how those lines share the frame's room, where not AUTO (0.145.0)
+  if (o.wrap && n.counterAxisAlignContent && n.counterAxisAlignContent !== 'AUTO') o.counterAxisAlignContent = n.counterAxisAlignContent;
   // Figma's grid layout (layoutMode GRID): its tracks, each column and row's count, gap and sizes (a FIXED track its px,
   // a FLEX its share), which a grid of cards is laid out by; only GRID was recorded before 0.132.0, and nine cards drawn
   // back in one row, four columns wide on the design (report 99ac9c48)
   if (n.layoutMode === 'GRID') {
     const sizes = (xs) => (Array.isArray(xs) ? xs.map((t) => ({ type: t.type, ...(typeof t.value === 'number' && { value: clean(t.value) }) })) : undefined);
-    o.grid = { columns: n.gridColumnCount, rows: n.gridRowCount, columnGap: clean(n.gridColumnGap), rowGap: clean(n.gridRowGap), columnSizes: sizes(n.gridColumnSizes), rowSizes: sizes(n.gridRowSizes) };
+    o.grid = { columns: n.gridColumnCount, rows: n.gridRowCount, columnGap: clean(n.gridColumnGap), rowGap: clean(n.gridRowGap), columnSizes: sizes(n.gridColumnSizes), rowSizes: sizes(n.gridRowSizes),
+      // whether it adds its own rows, and whether its layers flow into its cells (0.145.0), each off Figma's default alone
+      ...(n.gridAutoTracks && n.gridAutoTracks !== 'NONE' && { gridAutoTracks: n.gridAutoTracks }), ...(n.gridItemsPositioning && n.gridItemsPositioning !== 'MANUAL' && { gridItemsPositioning: n.gridItemsPositioning }) };
   }
   // canvas stacking, first on top: which of two overlapping children paints over the other (0.62.0)
   if (n.itemReverseZIndex) o.firstOnTop = true;
@@ -1797,7 +1812,11 @@ async function walk(n, depth, at, inInstance = false, asFrame = false) {
   // component-validator's snapshot path reported those classes silent while
   // its live reader saw them.
   if ('cornerSmoothing' in n && n.cornerSmoothing) o.smoothing = round(n.cornerSmoothing);
-  if ('isMask' in n && n.isMask) o.mask = true;
+  // (and which kind of mask, 0.145.0: one by brightness read as one by alpha)
+  if ('isMask' in n && n.isMask) { o.mask = true; if (n.maskType) o.maskType = n.maskType; }
+  // the ratio its size is locked to, and its layout grids as Figma lists them (0.145.0)
+  if (n.targetAspectRatio) o.targetAspectRatio = { x: exact(n.targetAspectRatio.x), y: exact(n.targetAspectRatio.y) };
+  if (Array.isArray(n.layoutGrids) && n.layoutGrids.length) o.layoutGrids = plainOf(n.layoutGrids);
   if ('opacity' in n && n.opacity !== 1) o.opacity = round(n.opacity);
   // A designer's Dev Mode annotation: behaviour no measurement can see ("if
   // logged into one account, this item is read-only"). Recorded since 0.58.0
@@ -1947,6 +1966,11 @@ async function walk(n, depth, at, inInstance = false, asFrame = false) {
       const each = segs.map((s) => s.listOptions && s.listOptions.type), types = [...new Set(each)];
       if (each.length && each.every((t) => typeof t === 'string')) o.listType = types.length === 1 ? types[0] : 'MIXED';
     }
+    // its trim to the capitals, the OpenType features off their default and its link (0.145.0); one that differs between
+    // parts of the text (a symbol) is said in `unrecorded`
+    if (typeof n.leadingTrim === 'string' && n.leadingTrim !== 'NONE') o.leadingTrim = n.leadingTrim;
+    if (n.openTypeFeatures && typeof n.openTypeFeatures === 'object' && Object.keys(n.openTypeFeatures).length) o.openTypeFeatures = { ...n.openTypeFeatures };
+    if (n.hyperlink && typeof n.hyperlink === 'object') o.hyperlink = { type: n.hyperlink.type, value: n.hyperlink.value };
     if (n.textCase && n.textCase !== 'ORIGINAL') o.textCase = n.textCase;
     if (n.textDecoration && n.textDecoration !== 'NONE') o.textDecoration = n.textDecoration;
     // the decoration's own face, only where it differs from what Figma gives an underline (read on a fresh text node,
@@ -2502,6 +2526,10 @@ function unrecorded(n, o) {
       counterAxisSpacing: 'crossGap', layoutWrap: 'wrap', paragraphSpacing: 'paragraphSpacing' }[k] || k;
     if (!(as in o) && !(k in o)) missing.push(`${n.name}.${k}`);
   }
+  // a text whose parts differ in one of these, and a stroke's colour style Figma did not give (0.145.0)
+  const has = /** @type {Record<string, unknown>} */ (/** @type {unknown} */ (n));
+  if (n.type === 'TEXT') for (const k of ['leadingTrim', 'openTypeFeatures', 'hyperlink']) if (typeof has[k] === 'symbol') missing.push(`${n.name}.${k}`);
+  if (stroked && has.strokeStyleId && !('strokeStyle' in o)) missing.push(`${n.name}.strokeStyleId`);
   return missing;
 }
 

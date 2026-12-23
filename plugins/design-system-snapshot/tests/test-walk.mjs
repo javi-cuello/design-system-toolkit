@@ -2398,4 +2398,62 @@ ok("a mirror and a turn are carried apart", both.flip === "x" && both.rotation =
   // covers walk: var-hidden
   ok("a variable hidden from publishing is said, and no other", same(base.hidden, ["Face"]), JSON.stringify(base));
 }
+// 0.145.0: twelve facts of a layer the walk dropped, each under Figma's own name and value (@figma/plugin-typings 1.142.0),
+// and none on a layer that lacks it: every absence below is a layer Figma gives at its default, or with no such property
+{
+  const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b), ink = [{ type: "SOLID", visible: true, color: { r: 0, g: 0, b: 0 } }], mixed = Symbol("mixed");
+  const on = (extra, type = "FRAME") => walk({ ...box("Layer", type), ...extra }, 1);
+  const words = (extra) => ({ ...box("Words", "TEXT"), characters: "Read more", textStyleId: "", textAlignHorizontal: "LEFT", fontSize: 14, fontName: { family: "Inter", style: "Regular" }, ...extra });
+  const gridOf = async (extra) => (await walk({ ...row(null, "NO_WRAP"), layoutMode: "GRID", gridColumnCount: 2, gridRowCount: 1, gridColumnGap: 0, gridRowGap: 0, gridColumnSizes: [], gridRowSizes: [], ...extra }, 1)).grid;
+  const auto = await gridOf({ gridAutoTracks: "ROWS", gridItemsPositioning: "ROW_AUTO_FLOW" }), plain = await gridOf({ gridAutoTracks: "NONE", gridItemsPositioning: "MANUAL" });
+  // covers walk: grid-auto-tracks
+  ok("a grid that adds its own rows says so; one that does not, or an API that does not say, records nothing", auto.gridAutoTracks === "ROWS" && !("gridAutoTracks" in plain) && !("gridAutoTracks" in await gridOf({})), JSON.stringify(auto));
+  // covers walk: grid-auto-flow
+  ok("a grid whose layers flow into its cells says so; one placed by hand records nothing", auto.gridItemsPositioning === "ROW_AUTO_FLOW" && !("gridItemsPositioning" in plain) && !("gridItemsPositioning" in await gridOf({})), JSON.stringify(auto));
+
+  const lines = async (v, wrap) => (await walk({ ...row(null, wrap), counterAxisAlignContent: v }, 1)).counterAxisAlignContent;
+  // covers walk: align-content
+  ok("wrapped lines spread over the frame are recorded; at AUTO, or where nothing wraps, nothing is", await lines("SPACE_BETWEEN") === "SPACE_BETWEEN" && await lines("AUTO") === undefined && await lines("SPACE_BETWEEN", "NO_WRAP") === undefined && await lines(undefined) === undefined);
+
+  // covers walk: aspect-ratio
+  ok("a locked ratio is recorded, and none on a layer with none", eq((await on({ targetAspectRatio: { x: 16, y: 9 } })).targetAspectRatio, { x: 16, y: 9 }) && !("targetAspectRatio" in await on({ targetAspectRatio: null })));
+
+  // (4 is Figma's default: its REST API gives strokeMiterAngle "By default this is 28.96 degrees", figma/rest-api-spec
+  // api_types.ts, and an SVG miter limit is 1 / sin(angle / 2))
+  const miter = async (v, strokes = ink) => (await on({ strokes, strokeMiterLimit: v }, "VECTOR")).strokeMiterLimit;
+  // covers walk: stroke-miter
+  ok("a stroke's miter limit is recorded off Figma's default, never where no stroke is drawn", Math.round(1 / Math.sin((28.96 / 2) * Math.PI / 180)) === 4 && await miter(10) === 10 && await miter(1.5) === 1.5 && await miter(4) === undefined && await miter(10, []) === undefined);
+
+  const was = figma.getStyleByIdAsync;
+  figma.getStyleByIdAsync = async (id) => (id === "S:line" ? { id, name: "Border/default", type: "PAINT", remote: false } : null);
+  const styled = await on({ strokes: ink, strokeStyleId: "S:line" }), lost = { ...box("Layer", "FRAME"), strokes: ink, strokeStyleId: "S:gone" }, lostRead = await walk(lost, 1);
+  figma.getStyleByIdAsync = was;
+  // covers walk: stroke-style
+  ok("a stroke's colour style is recorded by name; one Figma does not give is said unread, and no style is no field", styled.strokeStyle === "Border/default" && !("strokeStyle" in await on({ strokes: ink, strokeStyleId: "" })) && !("strokeStyle" in lostRead) && eq(unrecorded(lost, lostRead), ["Layer.strokeStyleId"]), JSON.stringify([styled, lostRead, unrecorded(lost, lostRead)]));
+
+  const custom = { widthProfile: "CUSTOM", variableWidthPoints: [{ position: 0, width: 0.25 }, { position: 1, width: 1 }] };
+  const wide = async (v, strokes = ink) => (await on({ strokes, variableWidthStrokeProperties: v }, "VECTOR")).variableWidthStrokeProperties;
+  // covers walk: stroke-variable-width
+  ok("a stroke whose width varies keeps its profile and points", eq(await wide(custom), custom) && eq(await wide({ widthProfile: "WEDGE" }), { widthProfile: "WEDGE" }) && await wide(null) === undefined && await wide(custom, []) === undefined);
+
+  const masks = await Promise.all(["ALPHA", "VECTOR", "LUMINANCE"].map((maskType) => on({ isMask: true, maskType })));
+  const unmasked = await on({ isMask: false, maskType: "LUMINANCE" });
+  // covers walk: mask
+  ok("a mask says which kind it is; a layer that masks nothing says neither", eq(masks.map((m) => [m.mask, m.maskType]), [[true, "ALPHA"], [true, "VECTOR"], [true, "LUMINANCE"]]) && !("mask" in unmasked) && !("maskType" in unmasked) && !("maskType" in await on({ isMask: true })));
+
+  const columns = { pattern: "COLUMNS", alignment: "STRETCH", gutterSize: 16, count: 12, offset: 24, visible: true, color: { r: 1, g: 0, b: 0, a: 0.1 } }, squares = { pattern: "GRID", sectionSize: 8, visible: false };
+  // covers walk: layout-grids
+  ok("a frame's layout grids are recorded as Figma lists them, hidden ones too, and an empty list is none", eq((await on({ layoutGrids: [columns, squares] })).layoutGrids, [columns, squares]) && !("layoutGrids" in await on({ layoutGrids: [] })));
+  ok("…an Auto count, Infinity in Figma, survives being stored as JSON", eq(JSON.parse(JSON.stringify((await on({ layoutGrids: [{ ...columns, count: Infinity }] })).layoutGrids))[0].count, "Infinity"));
+
+  const text = (extra) => walk(words(extra), 1);
+  // covers walk: leading-trim
+  ok("a text trimmed to its capitals says so", (await text({ leadingTrim: "CAP_HEIGHT" })).leadingTrim === "CAP_HEIGHT" && !("leadingTrim" in await text({ leadingTrim: "NONE" })));
+  // covers walk: opentype
+  ok("a text's OpenType features off their default are recorded, on or off", eq((await text({ openTypeFeatures: { CALT: false, TNUM: true } })).openTypeFeatures, { CALT: false, TNUM: true }) && !("openTypeFeatures" in await text({ openTypeFeatures: {} })));
+  // covers walk: hyperlink
+  ok("a text's link is recorded, a web address or a layer", eq((await text({ hyperlink: { type: "URL", value: "https://example.com/" } })).hyperlink, { type: "URL", value: "https://example.com/" }) && eq((await text({ hyperlink: { type: "NODE", value: "1:2" } })).hyperlink, { type: "NODE", value: "1:2" }) && !("hyperlink" in await text({ hyperlink: null })));
+  const parts = words({ leadingTrim: mixed, openTypeFeatures: mixed, hyperlink: mixed }), read = await walk(parts, 1);
+  ok("…and where parts of a text differ in one of the three, it is said unread, never one part's value", !("leadingTrim" in read) && !("openTypeFeatures" in read) && !("hyperlink" in read) && eq(unrecorded(parts, read), ["Words.leadingTrim", "Words.openTypeFeatures", "Words.hyperlink"]), JSON.stringify(unrecorded(parts, read)));
+}
 console.log(n + "/" + n + " passed");
