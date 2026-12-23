@@ -180,9 +180,7 @@
     "parity:css-intrinsic-keywords",
     "parity:css-percent-size",
     "parity:css-margin-auto",
-    "parity:fill-angular",
-    "parity:var-easing-timing",
-    "parity:var-code-syntax"
+    "parity:fill-angular"
    ]
   },
   {

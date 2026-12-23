@@ -263,6 +263,29 @@ ok('a fill the design switched off is told from none, by its paint; one beside a
   return /switched off: #00ff00$/.test(at({ hiddenFills: [{ at: 0, paint: '#00ff00' }] })) && /switched off: IMAGE$/.test(at({ hiddenFills: [{ at: 0, paint: { type: 'IMAGE' } }] })) && /records none switched off/.test(at({}))
     && at({ fills: ['#ff0000'], hiddenFills: [{ at: 1, paint: '#00ff00' }] }) === '' && ['hiddenFills', 'at', 'paint'].every((k) => SPEC_KEYS[k]);
 })());
+// https://developers.figma.com/docs/plugins/api/Variable/: codeSyntax, by platform; TIMING a number of seconds and EASING an
+// object, as the walk records them (`types`); https://www.w3.org/TR/css-easing-1/#cubic-bezier-easing-functions
+const curve = (x1, y1, x2, y2) => ({ type: 'CUSTOM_CUBIC_BEZIER', easingFunctionCubicBezier: { x1, y1, x2, y2 } });
+const token = (values, page, { types = {}, codeSyntax = {} }) => {
+  const snapshot = { ...SNAPSHOT, collections: { Motion: { modes: ['Dark'], values: { Dark: values }, types, codeSyntax } } };
+  const docs = adapt({ name: 'F', type: 'FRAME', w: 1, h: 1, sizing: 'FIXED/FIXED' }, { layers: { $root: '.r' } }, { snapshot, tier: 'Dark', tokens: true });
+  const asked = plan(docs).layers.$root.pageOnly, r = diff(docs.map((d) => ({ ...d, assertions: [] })), { $root: { '-page-only': page } }).filter((x) => x.kind !== 'vacuous');
+  return { r, kinds: r.map((x) => x.kind).join(), asked, lines: pageOnlyLines(r.filter((x) => x.kind === 'pageOnly').map((x) => ({ ...x, target: 'button' }))).join('\n') };
+};
+// covers parity: var-easing-timing
+ok('a time variable is its seconds on the page and an easing its curve, in any spelling CSS gives them; what no one curve states is said', (() => {
+  const time = (v) => token({ 'Fast': 0.1 }, { '--fast': v }, { types: { Fast: 'TIMING' } }), ease = (value, v) => token({ Out: value }, v ? { '--out': v } : {}, { types: { Out: 'EASING' } });
+  return time('100ms').kinds === 'match' && time('.1s').kinds === 'match' && time('200ms').kinds === 'differs' && time('100ms').asked.includes('--fast')
+    && ease(curve(0, 0, 0.58, 1), 'ease-out').kinds === 'match' && ease(curve(0, 0, 0.58, 1), 'cubic-bezier(0, 0, .58, 1)').kinds === 'match' && ease(curve(0, 0, 0.58, 1), 'ease-in').kinds === 'differs'
+    && /Out/.test(ease({ type: 'CUSTOM_SPRING', easingFunctionSpring: { bounce: 0.2 } }, 'ease').lines) && /writes --fast as calc/.test(time('calc(1s / 10)').lines) && /no custom property for it/.test(ease(curve(0, 0, 1, 1), '').lines);
+})());
+// covers parity: var-code-syntax
+ok('the name a variable gives code for the web is the custom property the page defines; another is a difference, none is said', (() => {
+  const at = (WEB, page) => token({ Ink: '#112233' }, page, { codeSyntax: { Ink: { WEB } } });
+  return at('var(--ink-strong)', { '--ink-strong': '#112233' }).kinds === 'match' && at('var(--ink-strong)', { '--ink': '#112233' }).kinds === 'differs' && at('--ink-strong', { '--ink-strong': '#112233' }).kinds === 'match'
+    && /var\(\) a rule was written with is not read/.test(at('var(--ink-strong)', {}).lines) && /names no custom property/.test(at('$ink', { '--ink': '#112233' }).lines);
+})());
+ok('a design with neither asks the page nothing more', token({ Ink: '#112233' }, {}, {}).asked === ASKED);
 ok('every css-only cell is read or says why not, never both', CSS_ONLY.length > 0 && CSS_ONLY.every((c) => { const p = plan([{ layer: 'X', selector: '.x', status: 'measure', assertions: [] }]).layers.X; return p.pageOnly === ASKED && (Object.hasOwn(UNREAD, c.id) ? UNREAD[c.id].length > 0 : true); }) && Object.keys(UNREAD).every((id) => CSS_ONLY.some((c) => c.id === id)));
 ok('a layer the design holds while its frame scrolls is compared, and then not said besides', facts({ position: 'fixed' }, { scrollBehavior: 'FIXED' })[0].kind === 'match' && facts({ position: 'static' }, { scrollBehavior: 'FIXED' })[0].kind === 'differs' && facts({ position: 'fixed' }, { scrollBehavior: 'FIXED' }).length === 1);
 ok('a layer with a fill is compared, its page\'s never said beside it', !facts({ 'background-color': 'rgb(255, 0, 0)' }, { fills: ['#ff0000'] }).length);

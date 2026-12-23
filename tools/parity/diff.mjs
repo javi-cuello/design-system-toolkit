@@ -20,7 +20,7 @@
  */
 import { KINDS, SKIP, isProp, NUMERIC } from './schema.mjs';
 import { asWaiver, excuses } from './waivers.mjs';
-import { heldBy } from './page-only.mjs';
+import { heldBy, tokenRows } from './page-only.mjs';
 
 /*
  * The row kinds a run must not end on. `absent`, `structural`, `match` and
@@ -71,6 +71,11 @@ export function diff(docs, measured, { waivers = {}, tolerances = {} } = {}) {
     if (!m) { rows.push({ layer: doc.layer, kind: 'nomatch', detail: `selector matched no element: ${doc.selector}` }); continue; }
     // what the page holds and the design does not state: said, never judged
     for (const h of heldBy(m['-page-only'], new Set(doc.assertions.map((a) => a.prop)), doc)) rows.push({ layer: doc.layer, prop: h.prop, kind: 'pageOnly', id: h.id, actual: h.value, detail: h.why });
+    // the design's times, easings and code names against the page's custom properties
+    for (const t of tokenRows(doc.tokens || [], m['-page-only'])) {
+      if (t.unseen) rows.push({ layer: doc.layer, kind: 'pageOnly', unseen: true, token: t.token, actual: t.actual, detail: t.detail });
+      else judge(doc, t.prop, t.ok, t.expected, t.actual, t.from);
+    }
     // Measured, and nothing asked of it: named, never counted as measured.
     if (!doc.assertions.length) { rows.push({ layer: doc.layer, kind: 'vacuous', detail: 'mapped, but nothing was asserted' }); continue; }
 

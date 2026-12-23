@@ -1147,6 +1147,26 @@ function ringAssertions({ node, parent, ancestors = [] }, ctx) {
   return out;
 }
 
+/* The variables a page is held to as custom properties, in the mode measured: those the design gives code a name for
+   (codeSyntax, WEB) and those that hold a time or an easing (`types`), which no layer binds. `web` is the custom property
+   the code name is, null where it is none; `exported` the one the token build writes. A name two collections hold at
+   different values, where nothing says which the page's is, states no value. */
+function tokensOf(ctx) {
+  const all = Object.entries((ctx.snapshot || {}).collections || {}), out = [];
+  for (const [c, entry] of all) {
+    const types = entry.types || {}, syntax = entry.codeSyntax || {};
+    for (const name of [...new Set([...Object.keys(types), ...Object.keys(syntax)])].sort()) {
+      const WEB = (syntax[name] || {}).WEB, type = /^(TIMING|EASING)$/.test(types[name]) ? types[name] : null;
+      if (!WEB && !type) continue;
+      const at = all.map(([k, e]) => valueOf({ collections: { [k]: e } }, name, ctx.tier)).filter((v) => v !== undefined).map((v) => JSON.stringify(v));
+      const value = ctx.prefixed || new Set(at).size === 1 ? valueOf({ collections: { [c]: entry } }, name, ctx.tier) : undefined;
+      const web = /^(?:var\(\s*(--[^\s,()]+)\s*\)|(--[^\s,()]+))$/.exec(String(WEB || '').trim());
+      out.push({ name, type, value, syntax: !!WEB, web: web ? web[1] || web[2] : null, exported: tokenProperty(name, c, ctx.prefixed || null, ctx.slugs || null).css || null });
+    }
+  }
+  return out;
+}
+
 /** Walk a mapping of exact layer path → selector into expectation documents. */
 export function adapt(tree, mapping, ctx) {
   PROP_TYPES = ctx.library || null;
@@ -1158,7 +1178,7 @@ export function adapt(tree, mapping, ctx) {
   for (const path of Object.keys(layers)) { const e = index.get(path); if (e) pathOf.set(e.node, path); }
   const measured = new Set([...pathOf].filter(([, p]) => layers[p]).map(([n]) => n));
   const full = { ...ctx, values: resolver(ctx.snapshot, ctx.tier, ctx.typeTier), pathOf, mappedNodes: measured };
-  const docs = [];
+  const docs = [], tokens = ctx.tokens ? tokensOf(ctx) : [];
   for (const [layer, selector] of Object.entries(layers)) {
     const found = index.get(layer);
     // A layer this variant does not draw: `absent`, and still measured, so a
@@ -1195,7 +1215,7 @@ export function adapt(tree, mapping, ctx) {
     // (a fill the design holds switched off, the walk's hiddenFills, is told from none: page-only.mjs says which)
     const off = (found.node.hiddenFills || []).map(({ paint }) => (typeof paint === 'string' ? paint : paint.color || paint.type)).join(', ');
     const unpainted = !ring && !(found.node.fills || []).length && !found.node.fillStyle && (off ? { hidden: off } : true);
-    docs.push({ layer, selector, status: 'measure', assertions: ring ? ringAssertions(at, full) : assertionsFor(at, full), ...(unpainted && { unpainted }) });
+    docs.push({ layer, selector, status: 'measure', assertions: ring ? ringAssertions(at, full) : assertionsFor(at, full), ...(unpainted && { unpainted }), ...(layer === '$root' && tokens.length && { tokens }) });
   }
   // A focused component draws as many outlines as Figma draws rings, at most:
   // a placed part ringing itself beside its holder is a second ring, and its
@@ -1227,7 +1247,7 @@ export function plan(docs) {
       if (k.core) core = true;
       for (const p of k.reads || [a.prop]) props.add(p);
     }
-    layers[d.layer] = { selector: d.selector, props: [...props], ...(d.status === 'measure' && { pageOnly: ASKED }) };
+    layers[d.layer] = { selector: d.selector, props: [...props], ...(d.status === 'measure' && { pageOnly: d.tokens ? [...new Set([...ASKED, ...d.tokens.flatMap((t) => [t.web, t.exported]).filter(Boolean)])] : ASKED }) };
   }
   return { layers, core };
 }

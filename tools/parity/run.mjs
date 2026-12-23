@@ -175,6 +175,8 @@ const ATTR_NAMING = project.paths && project.paths.componentStyles ? (project.co
 /* Every (target, variant, tier) a run measures, with what it asks. */
 const jobs = [];
 const mapped = new Set(), drawn = new Set();
+// (the variables are asked for once a tier, of its first component with a root: every page has the one sheet)
+const tokensAsked = new Set();
 // the names the token build writes with their collection, from the DTCG files it stores beside the snapshot
 const prefixed = project.paths && project.paths.tokens ? (({ prefixedOf, dtcgOf }) => new Set(prefixedOf(dtcgOf(project.paths))))(createRequire(import.meta.url)('../snapshot/projects.cjs')) : null;
 const slugs = slugsOf(project.snapshot);
@@ -192,10 +194,12 @@ for (const t of targets) {
       for (const l of Object.keys(layers)) mapped.add(`${t.name}:${l}`);
       if (m.root) mapped.add(`${t.name}:$root`);
       const win = windowFor(t, tree);
+      const tokens = Boolean(m.root) && !tokensAsked.has(tier);
+      if (tokens) tokensAsked.add(tier);
       const docs = adapt(tree, { root: m.root, layers }, {
         snapshot: project.snapshot, tier, typeTier: typeTierFor(win), parity: P, carried, state: r.pseudo || null,
         children: m.children !== undefined ? m.children : t.kind === 'component' ? P.children : undefined,
-        copy: m.copy, runtime: m.runtime, library: project.library, propLinks: project.propLinks, attrNaming: ATTR_NAMING, prefixed, slugs,
+        copy: m.copy, runtime: m.runtime, library: project.library, propLinks: project.propLinks, attrNaming: ATTR_NAMING, prefixed, slugs, tokens,
       });
       jobs.push({ t, name, r, tier, tree, docs, win, frame: frameFor(t, tree), on: r.on || m.state, host, key: `${t.name}/${jobs.length}` });
     }
