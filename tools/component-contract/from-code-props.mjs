@@ -4,7 +4,8 @@ import { sentence, stacked, setValue, partName, drawLayers } from './layers.mjs'
 import { isDrawing } from './to-code.mjs';
 import { SLOT_SAID } from './to-markup.mjs';
 import { inheritsColour, slotMark, atProps } from './from-code-boxes.mjs';
-import { carries, attrOf, once, eachRule } from './from-code-looks.mjs';
+import { carries, attrOf, once } from './from-code-looks.mjs';
+import { eachRule } from './from-code-type.mjs';
 import { sameWhen } from './from-code-parts.mjs';
 
 /* An axis's default as the word its mapping keys it by (`vals`, the axis's options): the contract `fc`'s prop of that

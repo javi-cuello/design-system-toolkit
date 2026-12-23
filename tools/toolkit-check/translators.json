@@ -550,7 +550,8 @@
         "tools/component-contract/from-code-places.mjs",
         "tools/component-contract/from-code-props.mjs",
         "tools/component-contract/from-code-run.mjs",
-        "tools/component-contract/from-code-sources.mjs"
+        "tools/component-contract/from-code-sources.mjs",
+        "tools/component-contract/from-code-type.mjs"
       ]
     },
     {

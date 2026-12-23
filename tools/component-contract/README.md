@@ -163,6 +163,7 @@ eval.mjs        eval-causes.mjs        rows folded to causes
                 eval-legs.mjs          the runs
 from-code.mjs   from-code-boxes.mjs    words, glyphs, boxes, layers
                 from-code-looks.mjs    rings, borders, tokens
+                from-code-type.mjs     a text's type, what it leaves unsaid
                 from-code-props.mjs    axes, arguments, slots, modes
                 from-code-parts.mjs    a placed part
                 from-code-figma.mjs    the reading as Figma holds it

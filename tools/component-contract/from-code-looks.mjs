@@ -12,8 +12,7 @@ import { compareNames } from '../shared/output.mjs';
 import { isDeepStrictEqual } from 'node:util';
 import { clearValue, atProps, nameInside, changedPaths, variantDefaults, expand, NONE, assistsOf, sameColour } from './from-code-boxes.mjs';
 import { keepsName, unsetBy } from './from-code-props.mjs';
-import { CSS_WIDE, cssInitial } from '../shared/web-names.mjs';
-import cssProperties from './css-properties.json' with { type: 'json' };
+import { typedText } from './from-code-type.mjs';
 const req = createRequire(import.meta.url);
 
 /* Whether a computed box-shadow draws no shadow: none, or only the rings a stroke is drawn in (each layer unblurred, as
@@ -824,7 +823,7 @@ function propertyOf(token, collection, kept, slugs) {
    (`slugs` links one to the other, a copy to its holder) or that hold equal values in every mode; two tokens equal in
    one mode alone are two, the first taken as before. Tested by test-from-code.mjs. */
 // (whether a var is a row's token: its own property, or the one its codeSyntax gives)
-const isRow = (v, r, { kept = null, slugs = null } = {}) => writtenAs(v, r[0], r[3], { kept, slugs }) || (r[5] !== undefined && r[5] === v);
+export const isRow = (v, r, { kept = null, slugs = null } = {}) => writtenAs(v, r[0], r[3], { kept, slugs }) || (r[5] !== undefined && r[5] === v);
 export function namedBy(kind, value, table, vars, { kept = null, slugs = null } = {}, designed = null) {
   const colour = ['background', 'text', 'icon', 'stroke'].includes(kind);
   const holds = (t) => (t[4] || [t[1]]).some((x) => (colour ? sameColour(x, value) : kind === 'family' ? typeof x === 'string' && firstFamily(x).toLowerCase() === firstFamily(value).toLowerCase() : sameAsRead(x, +value)));
@@ -941,25 +940,6 @@ export function mixedPaint(css, read, table, names = {}) {
   const row = table.find((r) => isRow(v, r, names) && (r[4] || [r[1]]).some((x) => { const c = parseColour(x); return c && c.slice(0, 3).every((n, i) => Math.abs(n - got[i]) <= 1) && Math.abs(c[3] * m.opacity - got[3]) < 0.005; }));
   return !row ? null : m.opacity === 1 ? row[0] : { type: 'SOLID', color: row[0], opacity: m.opacity };
 }
-/* A text's fields (typedText's, no style picked) with the tokens its type was written with (`vars`: each property's
-   custom properties, authoredVars): `typography` an object of its four fields where one is bound, else the string it was (a bound
-   family or line height `{ token }`, as derive writes it: a bare string there is a family's own name or a stated line);
-   letter spacing and indent beside it. `unsaid`: a binding the contract has no place for. Tested by test-from-code.mjs. */
-export const TYPE_VARS = ['font-family', 'font-weight', 'font-size', 'line-height', 'font-style', 'letter-spacing', 'text-indent'];
-export function typeBound(t, fields, vars, table, names = {}) {
-  const out = { ...fields }, unsaid = [], by = (kind, p, v) => (v == null || v === '' ? null : namedBy(kind, v, table, vars[p], names));
-  const weight = Object.hasOwn(WEIGHTS, t.weight) ? WEIGHTS[t.weight] : +t.weight || null;
-  const bound = { fontFamily: by('family', 'font-family', t.family), fontWeight: by('number', 'font-weight', weight), fontSize: by('number', 'font-size', t.size), lineHeight: by('number', 'line-height', t.lineHeight) };
-  const said = Object.values(bound).filter(Boolean);
-  if (said.length && t.italic) unsaid.push(`type bound to ${said.join(', ')} on an italic text: the contract's type fields have no word for italic, so its values are read`);
-  else if (said.length) out.typography = { fontFamily: bound.fontFamily ? { token: bound.fontFamily } : firstFamily(t.family), fontWeight: bound.fontWeight || weight, fontSize: bound.fontSize || t.size, lineHeight: bound.lineHeight ? { token: bound.lineHeight } : t.lineHeight, ...(t.axes && { variationSettings: t.axes }) };
-  const style = (vars['font-style'] || []).find((v) => table.some((r) => isRow(v, r, names)));
-  if (style) unsaid.push(`\`font-style: var(${style})\`: a font style's token names a face in Figma and a slant in CSS, so it is not read`);
-  const ls = by('number', 'letter-spacing', parseFloat((t.own || {})['letter-spacing'])), indent = by('number', 'text-indent', out.paragraphIndent);
-  if (ls) out.letterSpacing = ls;
-  if (indent) out.paragraphIndent = indent;
-  return { fields: out, unsaid };
-}
 /* A style layer's colour `l` in every mode its bound variable takes (the token table's rows, tokenTable: one with no
    value at the read mode gives its values in the others, as any row does), its own where it binds none or the table
    holds no row of it. Tested by test-from-code.mjs. */
@@ -1027,176 +1007,6 @@ export function ownWords(s, up) {
   return { ...own('cursor', 'auto'), ...own('writingMode', 'horizontal-tb') };
 }
 
-/* The longhands of CSS's own list whose names start with `family`, but those `read`; a name others extend (font-variant,
-   font-synthesis) is their shorthand, whose parts say it. */
-const cssLonghands = (family, read) => { const all = Object.keys(cssProperties.initial); return all.filter((p) => p.startsWith(family) && !read.includes(p) && !all.some((q) => q.startsWith(`${p}-`))); };
-
-/* What a box's computed style says that the contract has no field for, each as a note quoting it. BOX_UNSAID: the property,
-   its initial value (mdn-data's) and the other values the walk does read. `s` the box's style, `up` its parent's, before and after its generated boxes' styles, those no reader took; `shaped`, its mask or clip was read as
-   an arc or a path; `text`, its align-content places its words, which alignedOf reads. Runs in the page, handed in as unsaidSource, so it names nothing outside itself. */
-const BOX_UNSAID = [['position', 'relative', 'absolute', 'fixed'], ['transition-duration'], ['animation-name'], ['background-blend-mode'], ['aspect-ratio'], ['perspective']].map(([p, ...read]) => [p, cssInitial(p), read]);
-const GRID_UNSAID = ['grid-auto-rows', 'grid-auto-columns', 'grid-auto-flow', 'grid-template-areas'].map((p) => [p, cssInitial(p), []]);
-// (every longhand of a background but those fillsFromCss and the place below read, and its blend, said above)
-const BACKGROUND_UNSAID = cssLonghands('background-', ['color', 'image', 'size', 'repeat', 'position', 'position-x', 'position-y', 'blend-mode'].map((p) => `background-${p}`)).map((p) => [p, cssInitial(p)]);
-export const unsaidSource = () => `(s, up, more) => (${unsaidOf})(s, up, more, ${[BOX_UNSAID, GRID_UNSAID, BACKGROUND_UNSAID].map((x) => JSON.stringify(x)).join(', ')})`;
-export function unsaidOf(s, up, { shaped = false, text = false, before = null, after = null } = {}, box = BOX_UNSAID, grid = GRID_UNSAID, ground = BACKGROUND_UNSAID) {
-  const out = [], say = (p, v) => out.push(`\`${p}${v === undefined ? '' : `: ${v}`}\`: the contract has no word for it`);
-  const of = (p) => s[p.replace(/-(\w)/g, (_, c) => c.toUpperCase())], isGrid = /grid/.test(s.display || '');
-  for (const [p, initial, read] of [...box, ...(isGrid ? grid : [])]) { const v = of(p); if (v && !v.split(', ').every((x) => x === initial || read.includes(x))) say(p, v); }
-  // (a layer placed off its start; one its box's own size, or placed at the centre as cover and contain are, has none to say;
-  // an image cover or contain places at its start is one off that centre, a gradient, of no size of its own, the box's)
-  if (s.backgroundImage && s.backgroundImage !== 'none' && s.backgroundPosition) {
-    const sizes = String(s.backgroundSize || 'auto').split(', '), images = [''];
-    let depth = 0, quoted = false;
-    for (const ch of s.backgroundImage) { if (ch === '"') quoted = !quoted; else if (!quoted) depth += ch === '(' ? 1 : ch === ')' ? -1 : 0; if (ch === ',' && !depth && !quoted) images.push(''); else images[images.length - 1] += ch; }
-    if (s.backgroundPosition.split(', ').some((v, i) => { const z = sizes[i % sizes.length]; const fitted = /^(cover|contain)$/.test(z); return (v !== '0% 0%' || (fitted && !/gradient\(/.test((images[i] || '').split('"')[0]))) && z !== '100% 100%' && !(v === '50% 50%' && fitted); })) say('background-position', s.backgroundPosition);
-  }
-  // (how a background is held, placed and cut, where one is drawn: a colour alone is only cut; words filled by it are read,
-  // and a glyph's own drawing is its mark's, to-code markRoom)
-  const pictured = !!s.backgroundImage && s.backgroundImage !== 'none', filled = pictured || (!!s.backgroundColor && !/^rgba\(.*, 0\)$|^transparent$/.test(s.backgroundColor));
-  if (!shaped) for (const [p, initial] of ground) { const v = of(p), cut = p === 'background-clip'; if (v && (cut ? filled : pictured) && !v.split(', ').every((x) => x === initial || (cut && text && x === 'text'))) say(p, v); }
-  // (auto is read, scrollsAs; `scroll` too, but for the bars it keeps where nothing overflows)
-  const scrolls = [s.overflowX, s.overflowY].map((v) => (v === 'scroll' ? v : null));
-  if (scrolls[0] && scrolls[0] === scrolls[1]) say('overflow', scrolls[0]); else scrolls.forEach((v, i) => v && say(`overflow-${'xy'[i]}`, v));
-  if (!shaped) for (const p of ['mask-image', 'clip-path']) if (of(p) && of(p) !== 'none') say(p, of(p));
-  // (a transform the walk reads is a turn in the plane, or a mirror along an axis, each with its move: from-code-places
-  // unturn; a turn about another axis, a slant, a size, a mirror turned and any matrix3d() are none)
-  const off = (n) => Math.abs(Math.abs(n) - 1) > 1e-4, m = /^matrix\(([^)]+)\)$/.exec(s.transform || ''), [a, b, c, d] = m ? m[1].split(',').map(Number) : [];
-  const near = (x) => Math.abs(x) < 1e-6, taken = !!m && !off(Math.hypot(a, b)) && !off(Math.hypot(c, d)) && ((near(b) && near(c)) || (near(a - d) && near(b + c)));
-  if (s.rotate && s.rotate !== 'none' && !/^(z\s+|0\s+0\s+1\s+)?\S+$/.test(s.rotate)) say('rotate', s.rotate);
-  if (s.scale && s.scale !== 'none' && s.scale.split(' ').some((v) => off(+v))) say('scale', s.scale);
-  if (s.transform && s.transform !== 'none' && !taken) say('transform', s.transform);
-  if (s.zoom && off(+s.zoom)) say('zoom', s.zoom);
-  if (/^--/.test(s.positionAnchor || '')) say('position-anchor', s.positionAnchor);
-  if (!text && s.alignContent && s.alignContent !== 'normal' && !(/flex/.test(s.display) && s.flexWrap === 'nowrap')) say('align-content', s.alignContent);
-  const SIDES = ['Top', 'Right', 'Bottom', 'Left'], wide = (x) => SIDES.filter((k) => parseFloat(x[`border${k}Width`]) > 0 && x[`border${k}Style`] !== 'none');
-  const one = (vs) => (new Set(vs).size === 1 ? vs[0] : vs.join(', ')), drawn = wide(s);
-  const styles = drawn.map((k) => s[`border${k}Style`]), colours = drawn.map((k) => s[`border${k}Color`]);
-  if (styles.some((v) => !['solid', 'dashed', 'hidden'].includes(v)) || new Set(styles).size > 1) say('border-style', one(styles));
-  if (new Set(colours).size > 1) say('border-color', colours.join(', '));
-  const shapes = ['TopLeft', 'TopRight', 'BottomRight', 'BottomLeft'].map((k) => s[`corner${k}Shape`]);
-  // (a computed corner is a superellipse(), round's superellipse(1): https://drafts.csswg.org/css-borders-4/#corner-shape-value)
-  if (shapes.some((v) => v && v !== 'round' && v !== 'superellipse(1)')) say('corner-shape', one(shapes));
-  for (const [name, f] of [['::before', before], ['::after', after]]) {
-    if (!f || !f.content || f.content === 'none' || f.content === 'normal' || f.display === 'none') continue;
-    const paints = (f.backgroundColor && !/^rgba\(.*, 0\)$|^transparent$/.test(f.backgroundColor)) || (f.backgroundImage && f.backgroundImage !== 'none') || (f.boxShadow && f.boxShadow !== 'none') || wide(f).length > 0;
-    if (paints || f.content !== '""') say(name);
-  }
-  return out;
-}
-
-/* Every rule of `sheets` in sheet order, handed to `take` one by one, then the rules inside it (an @import's sheet, a
-   group's) unless `take` answers true. A sheet of another origin gives its rules to no script (cssom-1, cssRules): passed over
-   here, said once by name in from-code-places emptyRuleOf, whose own walk keeps each rule's parent and layer. Runs in the
-   page, handed in as source (textTypeSource, stateModesSource). Tested by test-from-code.mjs. */
-export function eachRule(sheets, take) {
-  const visit = (rules) => { for (const r of rules || []) { if (take(r) === true) continue; if (r.styleSheet) open(r.styleSheet); else visit(r.cssRules); } };
-  const open = (sh) => { let rules = null; try { rules = sh.cssRules; } catch { /* another origin's: said there */ } visit(rules); };
-  for (const sh of sheets) open(sh);
-}
-
-/* What the page reads of a text's type: its computed values, and what a text with no style says beside them (spacing,
-   case, decoration). A line an ancestor draws is drawn on the text and not in its own computed value (decoration is
-   not inherited): propagated to what is in the flow, a flex item too, never to what is out of it or inside an atomic
-   inline (CSS Text Decoration 3 §2), so each ancestor's is taken up to the first such box. Runs in the page, so it
-   names nothing outside itself: it is handed in as textTypeSource, CSS's own words written into it. */
-// (the properties that change how a text is drawn and that the contract has no field for, each with its initial value and
-// the others that are read or draw the same: every longhand of the font but those a type is made of (TYPE_VARS); `normal` computes to
-// 0px between words, css-text-4 §10.1, and to 100% for a face's width, css-fonts-4 §2.3, whose name mdn-data has not;
-// and every longhand of the text but those read here, and those that change nothing beside one said: the edge a box is
-// trimmed to, a mark's colour and place; text-wrap-mode is read as white-space, its shorthand. Chrome computes text-autospace unset as no-autospace, where mdn-data says
-// normal, and text-decoration-inset as 0px)
-export const TEXT_READ = ['text-align', 'text-decoration-color', 'text-decoration-line', 'text-decoration-skip-ink', 'text-decoration-style', 'text-decoration-thickness', 'text-indent', 'text-overflow', 'text-shadow', 'text-transform', 'text-underline-offset', 'text-wrap-style'];
-const TEXT_BESIDE = ['text-box-edge', 'text-emphasis-color', 'text-emphasis-position', 'text-wrap-mode'];
-const TEXT_UNSAID = Object.fromEntries([...cssLonghands('font-', TYPE_VARS), ...cssLonghands('text-', [...TEXT_READ, ...TEXT_BESIDE])].map((p) => [p, [cssInitial(p)]])
-  .concat([['text-autospace', ['no-autospace']], ['text-decoration-inset', ['0', '0px']], ['font-stretch', ['normal', '100%']], ['word-spacing', [cssInitial('word-spacing'), '0px']]], ['text-transform', 'font-variant-caps'].map((p) => [p, [cssInitial(p), ...CASE_ROWS.filter((r) => r[1] === p).map((r) => r[2])]])));
-export const textTypeSource = () => `(n, s, W) => (${textTypeOf})(n, s, W, ${JSON.stringify(CSS_WIDE)}, ${JSON.stringify(TEXT_UNSAID)}, ${eachRule})`;
-export function textTypeOf(n, s, WEIGHT, wide = CSS_WIDE, noField = TEXT_UNSAID, each = eachRule) {
-  const px = (v) => +(+parseFloat(v) || 0).toFixed(2);
-  const lines = new Set(), drawers = [];
-  for (let at = n, c = s; ;) {
-    if (c.textDecorationLine && c.textDecorationLine !== 'none') drawers.push(c);
-    for (const l of String(c.textDecorationLine || '').split(' ')) if (l && l !== 'none') lines.add(l);
-    // (a flex or grid item's display computes as a block's, so an inline one here is an atomic inline; its float does
-    // nothing and is still computed as written, so a floated flex item wrongly stops the walk: known, not handled)
-    if (/^(absolute|fixed)$/.test(c.position) || (c.float && c.float !== 'none') || /^inline-/.test(c.display) || !at || !at.parentElement) break;
-    at = at.parentElement; c = getComputedStyle(at);
-  }
-  // (and the decoration's face no style holds, said beside a style as beside values, as derive says it: ink skipping turned
-  // off, CSS's none; its auto is Figma's default, said by neither)
-  let face = s.textDecorationSkipInk === 'none' ? { textDecorationSkipInk: false } : null;
-  // (hanging punctuation, which a browser lacking it computes nothing of: read from the sheet's feature test of it,
-  // css.mjs's @supports (code-standard rule 68), the last whose rule selects the text, by sheet order; one that computes
-  // it, as computed). By sheet order alone, as to-code writes it: one layer, conditions inside :where, each test right
-  // after its rule, on the text itself; a project's sheet that layers, outweighs or inherits it otherwise is not weighed,
-  // nor an @container or outer @supports around it)
-  let hang = s.hangingPunctuation;
-  const unsaid = [];
-  if (hang === undefined) {
-    each(n.ownerDocument.styleSheets, (r) => {
-      const m = r.conditionText && /^\(\s*hanging-punctuation\s*:\s*([^)]+?)\s*\)$/.exec(r.conditionText);
-      if (m) { for (const x of r.cssRules || []) { let hit = false; try { hit = !!x.selectorText && n.matches(x.selectorText); } catch { unsaid.push(`\`${x.selectorText}\`: a selector the page cannot match, so its \`hanging-punctuation: ${m[1]}\` is not read`); } if (hit) hang = m[1]; } return true; }
-      return !!(r.media && r.media.mediaText && !matchMedia(r.media.mediaText).matches);
-    });
-  }
-  if (hang && hang !== 'none' && !wide.includes(hang.toLowerCase())) (face || (face = {})).hangingPunctuation = true;
-  // (the spacing between words drawn one block per paragraph, to-markup's data-paragraph: the row gap of the grid they
-  // are laid out in, css.mjs's, which it computes whatever its paragraphs, one or several)
-  const blocks = [...n.children].flatMap((x) => (x.hasAttribute('data-words') ? [...x.children] : [x])).some((x) => x.hasAttribute('data-paragraph'));
-  const gap = /grid/.test(s.display) && blocks ? px(s.rowGap) : 0;
-  if (gap > 0) (face || (face = {})).paragraphSpacing = gap;
-  // the line's own face, as the box that draws it says it (CSS Text Decoration 4 §2.2 to §2.4, §2.8), and the indent and
-  // wrap: each in the snapshot's form, one at its initial value said by neither side; a value no field holds is `unsaid`
-  const say = (p, v) => unsaid.push(`\`${p}: ${v}\`: the contract has no word for it`), put = (k, v) => { (face || (face = {}))[k] = v; };
-  const span = (v) => { const m = /^(-?[\d.]+(?:e[-+]?\d+)?)(px|%)$/i.exec(v); return m && px(m[1]) + m[2]; };
-  const faceOf = (c) => [c.textDecorationStyle, c.textUnderlineOffset, c.textDecorationThickness, c.textDecorationColor];
-  const [style, offset, thick, colour] = drawers.length ? faceOf(drawers[0]) : [];
-  if (drawers.some((c) => String(faceOf(c)) !== String(faceOf(drawers[0])))) unsaid.push('lines drawn by several boxes, each with a face of its own: the nearest one\'s read, the contract holding one');
-  if (style === 'wavy' || style === 'dotted') put('textDecorationStyle', style); else if (style && style !== 'solid') say('text-decoration-style', style);
-  for (const [k, p, v] of [['textDecorationOffset', 'text-underline-offset', offset], ['textDecorationThickness', 'text-decoration-thickness', thick]]) {
-    if (!v || v === 'auto') continue;
-    if (span(v)) put(k, span(v)); else say(p, v);
-  }
-  // (the text's own colour is what a line takes unasked, currentcolor: said only where it is another)
-  if (colour && colour !== s.color) {
-    const m = /^rgba?\(([\d.]+), ([\d.]+), ([\d.]+)(?:, ([\d.]+))?\)$/.exec(colour), a = m && m[4] !== undefined ? +m[4] : 1;
-    const rgb = m && m.slice(1, 4).map((v) => Math.round(+v));
-    put('textDecorationColor', !m ? colour : a >= 0.9995 ? `#${rgb.map((v) => v.toString(16).padStart(2, '0')).join('')}` : `rgb(${rgb.join(' ')} / ${+a.toFixed(3)})`);
-  }
-  // (a list item's marker outside its box, css-lists-3 §3.3: its words hang beside it)
-  if (s.display === 'list-item' && s.listStylePosition === 'outside' && (s.listStyleType !== 'none' || (s.listStyleImage && s.listStyleImage !== 'none'))) put('hangingList', true);
-  const indent = s.textIndent && span(s.textIndent);
-  if (indent && /px$/.test(indent) && parseFloat(indent) > 0) put('paragraphIndent', parseFloat(indent)); else if (s.textIndent && !(indent && parseFloat(indent) === 0)) say('text-indent', s.textIndent);
-  if (s.textWrapStyle === 'balance' || s.textWrapStyle === 'pretty') put('textWrapStyle', s.textWrapStyle); else if (s.textWrapStyle && s.textWrapStyle !== 'auto') say('text-wrap-style', s.textWrapStyle);
-  // (each font axis it sets, css-fonts-4 §6.12's list of a tag and a number, but one its weight, width and slant already set
-  // to that value, §7.12, as derive.cjs axesBeside leaves it out; a list that reads as none is said below, whole)
-  const listed = s.fontVariationSettings, found = [...String(listed || '').matchAll(/"([^"]{4})" (-?[\d.]+(?:e[-+]?\d+)?)/g)], whole = !!listed && found.map((m) => m[0]).join(', ') === listed;
-  const given = { wght: +s.fontWeight, ...((s.fontStretch || '100%') === '100%' && { wdth: 100 }), ...(s.fontStyle === 'normal' && { slnt: 0, ital: 0 }) }, axes = whole ? found.map((m) => [m[1], +m[2]]).filter(([k, v]) => v !== given[k]) : [];
-  for (const [p, silent] of Object.entries(noField)) { if (whole && p === 'font-variation-settings') continue; const v = s[p.replace(/-(\w)/g, (_, c) => c.toUpperCase())]; if (v && !silent.includes(v)) say(p, v); }
-  return { size: px(s.fontSize), lineHeight: px(s.lineHeight), weight: WEIGHT[s.fontWeight] ?? String(s.fontWeight), italic: s.fontStyle !== 'normal', family: s.fontFamily, own: { 'letter-spacing': s.letterSpacing, 'text-transform': s.textTransform, 'font-variant-caps': s.fontVariantCaps, 'text-decoration-line': [...lines].join(' ') || 'none' }, ...(axes.length && { axes: Object.fromEntries(axes) }), ...(face && { face }), ...(unsaid.length && { unsaid }) };
-}
-
-/* A text's type (textTypeOf's) as the contract says it: the style that holds its values, else those values (`raw`: the
-   toolkit's own rendering wrote them so) with the spacing, case and decoration beside them (rules.mjs, as css.mjs
-   writes them). A text matched to a style by size, line height and weight reads as that style alone; what the design
-   says of the layer takes nothing out. `fields` is the element's; `pick` how a style was chosen. */
-export function typedText(t, { styles = [], raw = false, designed = null } = {}) {
-  const type = { ...t, family: firstFamily(t.family) }, own = t.own || {};
-  const pick = raw ? { value: typeValue(type) } : styleFor(type, styles, designed);
-  const fields = { typography: pick.token ?? pick.value };
-  if (!pick.token) {
-    const ls = spacingFromCss(own['letter-spacing']), tc = textFromCss(CASE_ROWS, own), td = textFromCss(DECORATION_ROWS, own);
-    if (ls !== undefined) fields.letterSpacing = ls;
-    if (tc) fields.textCase = tc;
-    if (td) fields.textDecoration = td;
-  }
-  // (a font axis is a field of the values' own, css.mjs's; a style's name says the whole type and no axis beside it)
-  if (t.axes && !pick.token) fields.typography = { fontFamily: type.family, fontSize: t.size, fontWeight: WEIGHTS[t.weight] ?? (+t.weight || t.weight), ...(t.italic && { italic: true }), lineHeight: t.lineHeight, variationSettings: t.axes };
-  Object.assign(fields, t.face);
-  return { pick, fields, ...(pick.token && t.axes && { unsaid: axesUnsaid(t) }) };
-}
-/* A text's font axes beside a style its code names or draws, which the contract has nowhere to hold: said. */
-export const axesUnsaid = (t) => (t.axes ? [`\`font-variation-settings: ${Object.entries(t.axes).map(([k, v]) => `"${k}" ${v}`).join(', ')}\`: beside a text style, whose name says no axis; not read`] : []);
 
 /* A value the code draws as the design does, written raw or left unset (a 0 padding, no radius), takes the design's
    token for it: the drawing binds what the design binds. `value` is a token's value by its name. */

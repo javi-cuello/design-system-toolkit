@@ -28,7 +28,7 @@ const ok = (name, cond, detail) => { n++; if (!cond && detail !== undefined) con
 // The capabilities no other case here asserts on and a pure reader answers: a row states one in CSS and gives the
 // contract's words for it. The property and value come from capabilities.json, the expected reading from the row's source,
 // never from a run; each is read twice, the same both times. Alone, with no browser: node test-from-code.mjs --capabilities
-{ const fs = await import('node:fs'), R = await import('./rules.mjs'), { cornersOf, cornerOf, textTypeOf, unsaidSource } = await import('./from-code-looks.mjs'), { typedText } = await import('./from-code.mjs');
+{ const fs = await import('node:fs'), R = await import('./rules.mjs'), { cornersOf, cornerOf } = await import('./from-code-looks.mjs'), { textTypeOf, unsaidSource } = await import('./from-code-type.mjs'), { typedText } = await import('./from-code.mjs');
   const caps = new Map(JSON.parse(fs.readFileSync(new URL('./capabilities.json', import.meta.url), 'utf8')).map((c) => [c.id, c]));
   // (the declarations an entry's css states, the first of its alternatives)
   const css = (id) => R.cssRows(caps.get(id))[0];
@@ -210,6 +210,9 @@ const ok = (name, cond, detail) => { n++; if (!cond && detail !== undefined) con
     // covers from-code: stroke-multiple
     ok('several rings of one width inside a box are its strokes, bottom first', JSON.stringify(under(`${A}, ${B}, ${drop}`, [1, 2, 3])) === JSON.stringify([['rgb(2, 2, 2)', 'rgba(1, 1, 1, 0.5)'], ['rgb(4, 4, 4)']]), JSON.stringify(under(`${A}, ${B}, ${drop}`, [1, 2, 3])));
     ok('…one of another width, outside it, or under an effect stays an effect', JSON.stringify([under(other, [1]), under(drop, [1]), under(`${drop}, ${A}`, [1, 2]), under(A, [2])]) === JSON.stringify([[[], ['rgb(3, 3, 3)']], [[], ['rgb(4, 4, 4)']], [[], ['rgb(4, 4, 4)', 'rgba(1, 1, 1, 0.5)']], [[], ['rgba(1, 1, 1, 0.5)']]]), JSON.stringify(under(other, [1])));
+    // css-backgrounds-3 §2.3: a layer of none counts as one and draws nothing, and names no paint
+    // covers from-code: fill-visible
+    ok('a background layer of none is no fill, and beside another it is said, never a paint switched off', JSON.stringify([R.fillsFromCss('rgb(1, 2, 3)', 'none'), R.fillsFromCss('rgb(1, 2, 3)', 'none, url("a")', {}, undefined, { size: 'cover, cover', repeat: 'no-repeat' })].map((r) => [r.fills, r.unread.length, 'hiddenFills' in r])) === JSON.stringify([[['rgb(1, 2, 3)'], 0, false], [['rgb(1, 2, 3)', 'IMAGE:FILL'], 1, false]]));
     // css-masking-1 §7.1: a mask over a blurred box fades it, and states no blur that grows: read as the even blur it is, the mask said
     ok('a blur under a mask is read as the even blur it is, never as one that grows, and the mask is said', JSON.stringify([blurLayers('none', 'blur(8px)'), gaps({ maskImage: 'linear-gradient(rgb(0, 0, 0), rgba(0, 0, 0, 0))' })]) === JSON.stringify([[{ type: 'BACKGROUND_BLUR', blur: 16 }], ['mask-image: linear-gradient(rgb(0, 0, 0), rgba(0, 0, 0, 0))']]));
     // filter-effects-1 §6: contrast() and saturate() are factors, and no source gives Figma's -1 to 1 for one: kept as written
@@ -257,7 +260,7 @@ const ok = (name, cond, detail) => { n++; if (!cond && detail !== undefined) con
     ok(`${id}: ${JSON.stringify(caps.get(id).css)} reads as the contract says ${JSON.stringify(caps.get(id).figma)}`, got === JSON.stringify(want) && again === got, `${got}, not ${JSON.stringify(want)}`);
   }
   // a value written var(--x) reads back as the token the token file declares under that CSS name, its own or the one its codeSyntax gives
-  { const L = await import('./from-code-looks.mjs');
+  { const L = { ...await import('./from-code-looks.mjs'), ...await import('./from-code-type.mjs') };
     const T = L.tokenTable({ collections: { Type: { modes: ['Base'], values: { Base: { 'Family/Body': 'Inter', 'Size/300': 16, 'Leading/300': 24, 'Weight/Strong': 400, 'Tracking/Wide': 0.5, 'Indent/One': 20 } } },
       Depth: { modes: ['Base'], values: { Base: { 'Offset/Low': 2, 'Blur/Low': 8, 'Ink/Shade': '#000000', 'Space/Card': 8 } }, codeSyntax: { 'Space/Card': { WEB: 'var(--card-gap)' }, 'Offset/Low': { ANDROID: 'offsetLow' } } } } }, 'Base');
     // covers from-code: var-code-syntax
@@ -437,7 +440,7 @@ const ok = (name, cond, detail) => { n++; if (!cond && detail !== undefined) con
     ok('hanging punctuation set in an imported sheet is read, one the page may not read stopping none after it', JSON.stringify([hung({ cssRules: [{ styleSheet: { cssRules: [rule('.t')] } }] }), hung({ cssRules: [{ styleSheet: shut }, rule('.t')] })].map((t) => !!(t.face && t.face.hangingPunctuation))) === '[true,true]');
     const odd = hung({ cssRules: [rule('svg|t')] }, () => { throw new Error('SyntaxError'); });
     // (what the page is handed names nothing outside itself: evaluated with no import in reach, both read an imported sheet)
-    { const { stateModesSource } = await import('./from-code.mjs'), { textTypeSource } = await import('./from-code-looks.mjs'), [n, s, w] = typed({}); delete s.hangingPunctuation;
+    { const { stateModesSource } = await import('./from-code.mjs'), { textTypeSource } = await import('./from-code-type.mjs'), [n, s, w] = typed({}); delete s.hangingPunctuation;
       const t = new Function(`return ${textTypeSource()}`)()({ ...n, matches: (q) => q === '.t', ownerDocument: { styleSheets: [{ cssRules: [{ styleSheet: { cssRules: [rule('.t')] } }] }] } }, s, w);
       let asked = 0; const doc = { styleSheets: [{ cssRules: [{ styleSheet: { get cssRules() { asked++; return []; } } }] }] };
       const at = stateModesSource && new Function('document', 'getComputedStyle', `return ${stateModesSource()}`)(doc, () => ({}))({ ink: [] });
@@ -499,7 +502,7 @@ const ok = (name, cond, detail) => { n++; if (!cond && detail !== undefined) con
 { const fs = await import('node:fs'), { findChrome, launch, newPage, attach, navigate, call } = await import('../shared/cdp.mjs');
   if (!fs.existsSync(findChrome())) ok('Chrome is here to read declarations in (none found: install Chrome, the toolkit\'s one browser)', false);
   else {
-    const { readSizes } = await import('./from-code-page.mjs'), { authoredWidth } = await import('../parity/external.mjs'), looks = await import('./from-code-looks.mjs');
+    const { readSizes } = await import('./from-code-page.mjs'), { authoredWidth } = await import('../parity/external.mjs'), { textTypeSource, TEXT_READ } = await import('./from-code-type.mjs');
     const browser = await launch({});
     try {
       const tab = await attach(await newPage(browser.endpoint)), row = 'display: flex', width = 'width: 120px';
@@ -522,7 +525,7 @@ const ok = (name, cond, detail) => { n++; if (!cond && detail !== undefined) con
       ok('…a keyword a var() gives, set or fallen back to, is the one the page computes: the flow, its direction and its alignment',
         JSON.stringify(named.raw.map((e) => [e.width, e.height])) === '[["fill","fill"],["fill","fill"],[120,40],["hug","fill"],["hug","hug"],["fill","hug"]]' && named.raw[3].layout.direction === 'column', JSON.stringify(named));
       // (the type of each text as the page gives it: textTypeOf, handed in as the walk hands it)
-      const typesOf = (html) => navigate(tab, 'http://round-trip.test/', { html: `<!doctype html>${html}` }).then(() => call(tab, `() => [...document.querySelectorAll('[data-t]')].map((n) => (${looks.textTypeSource()})(n, getComputedStyle(n), {}))`));
+      const typesOf = (html) => navigate(tab, 'http://round-trip.test/', { html: `<!doctype html>${html}` }).then(() => call(tab, `() => [...document.querySelectorAll('[data-t]')].map((n) => (${textTypeSource()})(n, getComputedStyle(n), {}))`));
       const all = [['text-orientation', 'upright'], ['text-rendering', 'geometricprecision'], ['text-align-last', 'center'], ['text-justify', 'none'], ['text-autospace', 'normal']];
       const said = await typesOf(`<p data-t>a</p><button data-t>a</button>${all.map(([p, v]) => `<p data-t style="${p}: ${v}">a</p>`).join('')}`);
       ok('…a text\'s declarations the contract has no field for are each said, and a text with none says nothing',
@@ -531,13 +534,14 @@ const ok = (name, cond, detail) => { n++; if (!cond && detail !== undefined) con
       const lines = await typesOf('<div data-t style="font-size: 20px; line-height: 150%">a<p data-t style="font-size: 10px">b</p><p data-t style="font-size: 10px; line-height: 150%">c</p></div><div style="font-size: 20px; line-height: 1.5"><p data-t style="font-size: 10px">d</p></div>');
       ok('a line height in per cent is that share of the element\'s own font size, and what inherits it takes the length it came to, where a bare number is taken again of its own size (CSS 2.2 §10.8.1)',
         JSON.stringify(lines.map((t) => [t.size, t.lineHeight])) === '[[20,30],[10,30],[10,15],[10,15]]', JSON.stringify(lines));
+      // (one value of each text- property the type reads, none its default; the words' own line cap, alignment and shadow are read by linesFromCss and the walk)
+      const set = { 'text-decoration-line': 'line-through', 'text-decoration-style': 'wavy', 'text-decoration-color': 'red', 'text-decoration-thickness': '3px', 'text-decoration-skip-ink': 'none', 'text-underline-offset': '4px', 'text-indent': '9px', 'text-wrap-style': 'balance', 'text-transform': 'uppercase' };
+      const asked = TEXT_READ.filter((p) => p.startsWith('text-')), read = await typesOf(['', ...asked.map((p) => `${p}: ${set[p]}`)].map((css) => `<p data-t style="text-decoration-line: underline; ${css}">a</p>`).join(''));
+      const silent = asked.filter((p, k) => JSON.stringify(read[k + 1]) === JSON.stringify(read[0]));
+      ok('every text property left out of what is said changes the type that is read, but the three read beside it', silent.sort().join() === 'text-align,text-overflow,text-shadow', silent.join());
     } finally { await browser.close(); }
   }
 }
-// each `text-` property the reader names as read is one its own code asks for, so none leaves the list unread
-{ const fs = await import('node:fs'), { TEXT_READ } = await import('./from-code-looks.mjs'), src = ['looks', 'page', 'paint', 'boxes', 'run'].map((f) => fs.readFileSync(new URL(`./from-code-${f}.mjs`, import.meta.url), 'utf8')).join('\n').replace(/export const TEXT_READ[^\n]*\n/, '') + fs.readFileSync(new URL('./rules.mjs', import.meta.url), 'utf8');
-  const camel = (p) => p.replace(/-(\w)/g, (_, c) => c.toUpperCase()), lost = (TEXT_READ || ['no list']).filter((p) => !src.includes(`'${p}'`) && !new RegExp(`\\.${camel(p)}\\b`).test(src));
-  ok('every text property left out of what is said is one the reader asks the page for', !lost.length, lost.join(', ')); }
 
 // browser-fact:percent-height-resolves: the heights Chrome draws are what sizeFromCss says of the same declarations: hug at the
 // content's 10, a share at that share of the parent, a fill at the whole of it
