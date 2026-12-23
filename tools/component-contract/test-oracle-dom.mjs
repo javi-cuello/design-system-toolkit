@@ -8,14 +8,14 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { argsFor, combosOf, resolver, textStyleOf, expected, compareOne, comboOfVariant, measureComponent, matches, boxesOf, variantOf, stageOf, figmaPixels } from './oracle-dom.mjs';
+import { argsFor, combosOf, resolver, textStyleOf, expected, compareOne, comboOfVariant, measureComponent, matches, boxesOf, variantOf, stageOf, figmaPixels, readPage, PROPS, judge, lengthOf, mixOf } from './oracle-dom.mjs';
 import { namer, partSeg } from './to-code.mjs';
 import { expand, variantDefaults } from './layers.mjs';
 import { ELEMENT } from './site.mjs';
 import { projectFaces } from './faces.mjs';
 import { face } from './fixtures/face.mjs';
 import { cssName } from '../tokens/names.mjs';
-import { findChrome, launch } from '../shared/cdp.mjs';
+import { findChrome, launch, pool, call } from '../shared/cdp.mjs';
 
 let n = 0;
 const ok = (name, cond, why = '') => { n++; assert.ok(cond, `${name}${why ? `\n${why}` : ''}`); console.log('ok', name); };
@@ -59,6 +59,113 @@ const TOKENS = { collections: {
   // covers oracle: font-size font-family
   ok('a literal text style is read from its words', lit.size === 13 && lit.lineHeight === 18 && lit.weight === 500 && lit.family === 'Arial');
 }
+
+/* ── what only CSS states: the contract's words against computed values, each in the form its specification computes it to ── */
+const CSS_PART = (e) => ({ props: {}, variants: [], anatomy: { root: { kind: 'container', layout: { direction: 'row' }, width: 220, height: 120, color: '#00ff00' }, p: { kind: 'container', parent: 'root', order: 0, ...e } } });
+const cssPage = (css = {}, over = {}) => {
+  const base = { box: { x: 0, y: 0, w: 100, h: 40 }, inParent: { x: 0, y: 0 }, shown: true, display: 'flex', direction: 'row', gap: { row: 0, column: 0 }, padding: { top: 0, end: 0, bottom: 0, start: 0 }, radius: [0, 0, 0, 0], background: [0, 0, 0, 0],
+    border: [0, 0, 0, 0], borderColour: [null, null, null, null], shadows: [], outline: null, color: [0, 0, 0, 1], fontSize: 16, lineHeight: 20, fontWeight: 400, fontFamily: 'Inter', letterSpacing: 0, opacity: 1 };
+  return { view: { vw: 1000, vh: 800, rem: 16 }, root: { ...base, box: { x: 0, y: 0, w: 220, h: 120 }, padding: { top: 10, end: 10, bottom: 10, start: 10 }, css: { color: 'rgb(0, 255, 0)' } },
+    parts: [{ chain: 'p', own: true, ...base, css: { color: 'rgb(0, 0, 0)', 'box-sizing': 'border-box', position: 'static', 'flex-shrink': '1', ...css }, ...over }] };
+};
+/* The part's rows and what is said unread, for a contract's part and a page's computed values. */
+const held = (e, css, over = {}) => {
+  const { parts, unread } = expected(CSS_PART(e), {}, { value: resolver(TOKENS), tokens: TOKENS });
+  const colours = { '#ff0000': [1, 0, 0, 1], '#0000ff': [0, 0, 1, 1], '#ffffff': [1, 1, 1, 1], '#111111': [17 / 255, 17 / 255, 17 / 255, 1] };
+  const rows = compareOne(parts, cssPage(css, over), { p: ['p'] }, colours, { at: 'x', value: resolver(TOKENS), unread }).filter((r) => /\/p\b/.test(r.at));
+  return { rows: rows.map((r) => r.at.replace('x/p.', '')), unread: Object.keys(unread), all: rows };
+};
+/* The same drawn is no row and nothing unread; `said`, what is said of a form the page cannot show; another value is that field's row alone. */
+const facts = (name, e, same, other, { field = Object.keys(e).find((k) => k !== 'kind'), said = null, over = {}, overOther = over } = {}) => {
+  const a = held(e, same, over), b = held(e, other, overOther);
+  ok(name, !a.rows.length && (said ? a.unread.length === 1 && said.test(a.unread[0]) : !a.unread.length) && b.rows.join() === field, JSON.stringify({ a, b }));
+};
+const each = (names, v) => Object.fromEntries(names.map((k, i) => [k, Array.isArray(v) ? v[i] : v]));
+const E4 = (x) => ['top', 'right', 'bottom', 'left'].map((k) => x.replace('*', k)), C4 = (x) => ['top-left', 'top-right', 'bottom-right', 'bottom-left'].map((k) => x.replace('*', k));
+const LINE = { border: [3, 3, 3, 3], borderColour: Array(4).fill([1, 0, 0, 1]) };
+// covers oracle: css-border-style
+facts('a border\'s style is held on each side it draws (CSS Backgrounds 3 §3.2: the keyword)', { border: { color: '#ff0000', width: 3, borderStyle: 'double' } }, each(E4('border-*-style'), 'double'), each(E4('border-*-style'), ['double', 'solid', 'double', 'double']), { field: 'borderStyle', over: LINE });
+{ const e = { border: { width: 3, color: { top: '#ff0000', end: '#0000ff', bottom: '#ff0000', start: 'text/base' } } }, R = [1, 0, 0, 1], B = [0, 0, 1, 1], T = [17 / 255, 17 / 255, 17 / 255, 1];
+  // covers oracle: css-per-side-color
+  facts('each side\'s own colour is held to that side', e, {}, {}, { field: 'stroke.color.end', over: { border: [3, 3, 3, 3], borderColour: [R, B, R, T] }, overOther: { border: [3, 3, 3, 3], borderColour: [R, R, R, T] } }); }
+// covers oracle: css-elliptical-radius
+facts('a corner of two radii is held to both (CSS Backgrounds 3 §4.1: a pair of computed lengths)', { radius: '10px 20px / 5px' }, each(C4('border-*-radius'), ['10px 5px', '20px 5px', '10px 5px', '20px 5px']), each(C4('border-*-radius'), ['10px', '20px', '10px', '20px']));
+// covers oracle: css-percent-radius
+facts('a percentage radius stays one, never the number of px', { radius: '50%' }, each(C4('border-*-radius'), '50%'), each(C4('border-*-radius'), '50px'));
+ok('a radius in px drawn as a percentage is the share of the box it draws, not the percentage\'s number', held({ radius: 50 }, each(C4('border-*-radius'), '50%'), { radius: [50, 50, 50, 50], box: { x: 0, y: 0, w: 200, h: 120 } }).rows.join() === 'radius'
+  && !held({ radius: 20 }, each(C4('border-*-radius'), '50%'), { radius: [50, 50, 50, 50], box: { x: 0, y: 0, w: 40, h: 40 } }).rows.length);
+// covers oracle: css-corner-shape-other
+facts('a corner\'s shape is held as the superellipse it computes to (CSS Borders 4)', { cornerShape: 'bevel' }, each(C4('corner-*-shape'), 'superellipse(0)'), each(C4('corner-*-shape'), 'superellipse(-1)'));
+ok('a browser that computes no corner-shape says so', held({ cornerShape: 'notch' }, each(C4('corner-*-shape'), '')).unread.join() === 'cornerShape: the browser computes no corner-top-left-shape');
+// covers oracle: css-filter-misc
+facts('a filter\'s functions are held in order, a percentage as its number, blur left to the shadows (Filter Effects 1 §6)', { filter: 'brightness(120%) hue-rotate(0.25turn) grayscale()' }, { filter: 'blur(4px) brightness(1.2) hue-rotate(90deg) grayscale(1)' }, { filter: 'brightness(1.1) hue-rotate(90deg) grayscale(1)' });
+const TR = (p, d, t, l) => ({ 'transition-property': p, 'transition-duration': d, 'transition-timing-function': t, 'transition-delay': l, 'transition-behavior': 'normal' });
+// covers oracle: css-transition
+facts('a transition is held longhand by longhand, ms as s, a named easing as its curve (CSS Transitions 1 §2)', { transition: 'opacity 200ms ease-out, color .1s linear 50ms' }, TR('opacity, color', '0.2s, 0.1s', 'cubic-bezier(0, 0, 0.58, 1), linear', '0s, 0.05s'), TR('opacity, color', '0.2s, 0.1s', 'ease, linear', '0s, 0.05s'));
+facts('an animation the same (CSS Animations 1 §3)', { animation: 'spin 1s linear infinite' }, { 'animation-name': 'spin', 'animation-duration': '1s', 'animation-timing-function': 'linear', 'animation-delay': '0s', 'animation-iteration-count': 'infinite', 'animation-direction': 'normal', 'animation-fill-mode': 'none', 'animation-play-state': 'running' },
+  { 'animation-name': 'spin', 'animation-duration': '1s', 'animation-timing-function': 'linear', 'animation-delay': '0s', 'animation-iteration-count': '1', 'animation-direction': 'normal', 'animation-fill-mode': 'none', 'animation-play-state': 'running' });
+ok('a transition whose time is a var() is said, never passed', held({ transition: 'opacity var(--fast)' }, TR('opacity', '0.2s', 'ease', '0s')).unread.join() === 'transition: a var() the page gives no name of');
+// covers oracle: css-cursor
+facts('a cursor is its keyword', { cursor: 'not-allowed' }, { cursor: 'not-allowed' }, { cursor: 'auto' });
+// covers oracle: css-white-space
+facts('white space, word breaking and hyphens are their keywords', { kind: 'text', whiteSpace: 'pre-line', wordBreak: 'keep-all', hyphens: 'manual' }, { 'white-space': 'pre-line', 'word-break': 'keep-all', hyphens: 'manual' }, { 'white-space': 'normal', 'word-break': 'keep-all', hyphens: 'manual' }, { field: 'whiteSpace' });
+// covers oracle: css-z-index
+facts('a z-index is its integer', { zIndex: 2 }, { 'z-index': '2' }, { 'z-index': 'auto' });
+// covers oracle: css-margin-auto
+facts('auto margins are held to what they do, an equal share on both sides, and said as px (CSSOM §9: the used value)', { margin: '0 auto' }, each(E4('margin-*'), ['0px', '50px', '0px', '50px']), each(E4('margin-*'), ['0px', '0px', '0px', '100px']), { said: /^margin: auto seen only as the px it takes$/ });
+// covers oracle: css-flex-basis-shrink
+facts('a flex basis is held, a percentage as one (CSS Flexbox 1 §7.2.3)', { flexBasis: '25%', flexShrink: 0 }, { 'flex-basis': '25%', 'flex-shrink': '0' }, { 'flex-basis': 'auto', 'flex-shrink': '0' });
+facts('a flex shrink is held', { flexShrink: 0 }, { 'flex-shrink': '0' }, { 'flex-shrink': '1' });
+{ const at = (w, css = {}) => ['50%', 'min(100%, 80px)', 'min-content'].map((width) => held({ width }, css, { box: { x: 0, y: 0, w, h: 40 } }));
+  const [half, least, word] = at(100), [, least80] = at(80), [short, , ] = at(90), [stiff] = at(90, { 'flex-shrink': '0' });
+  // covers oracle: css-percent-size
+  ok('a percentage is held to its share of the parent\'s content box, said as px; one a flex row may have shrunk is said so, one it may not is a row', !half.rows.length && /^width: its share or function seen only/.test(half.unread.join())
+    && /^width: 50% shrunk by its flex row$/.test(short.unread.join()) && stiff.rows.join() === 'width' && stiff.all[0].drawn === 90, JSON.stringify([half, short, stiff]));
+  // covers oracle: css-intrinsic-keywords
+  ok('a sizing function is worked out and held; min-content is said as unseen, never passed', least.rows.join() === 'width' && !least80.rows.length && least80.unread.length === 1 && !word.rows.length && word.unread.join() === 'width: min-content seen only as the px it takes', JSON.stringify([least, least80, word])); }
+// covers oracle: css-direction-reverse
+facts('a reversed direction is held, not taken as its plain one', { layout: { direction: 'row-reverse' } }, {}, {}, { field: 'direction', over: { direction: 'row-reverse' }, overOther: { direction: 'row' } });
+// covers oracle: css-grid-areas
+facts('a grid\'s named areas are held row by row (CSS Grid 1 §7.3: a list of strings)', { layout: { direction: 'grid', grid: { gridTemplateAreas: "'head  head' 'nav ...'" } } }, { 'grid-template-areas': '"head head" "nav ."' }, { 'grid-template-areas': '"head head" "nav main"' }, { field: 'gridTemplateAreas', over: { display: 'grid' } });
+// covers oracle: css-repeating-gradient
+facts('a repeating gradient is held by its angle and stops (CSS Images 4 §3.5)', { background: 'repeating-linear-gradient(0.125turn, #ff0000 0 10px, rgb(0 0 255 / 50%) 10px 20px)' }, { 'background-image': 'repeating-linear-gradient(45deg, rgb(255, 0, 0) 0px, rgb(255, 0, 0) 10px, rgba(0, 0, 255, 0.5) 10px, rgba(0, 0, 255, 0.5) 20px)' },
+  { 'background-image': 'repeating-linear-gradient(45deg, rgb(255, 0, 0) 0px, rgb(255, 0, 0) 12px, rgba(0, 0, 255, 0.5) 12px, rgba(0, 0, 255, 0.5) 20px)' }, { over: { background: { image: 'repeating-linear-gradient(' } } });
+// covers oracle: css-currentcolor
+facts('currentcolor is held to the part\'s own colour, and said as the colour it comes to (CSS Color 4 §9.2)', { background: 'currentcolor' }, { color: 'rgb(1, 2, 3)', 'background-color': 'rgb(1, 2, 3)' }, { color: 'rgb(1, 2, 3)', 'background-color': 'rgb(200, 2, 3)' }, { said: /^background: currentcolor seen only as/, over: { background: [0.5, 0, 0, 1] } });
+ok('…a text\'s own is its parent\'s', !held({ kind: 'text', color: 'currentcolor' }, { color: 'rgb(0, 255, 0)' }).rows.length && held({ kind: 'text', color: 'currentcolor' }, { color: 'rgb(0, 0, 0)' }).rows.join() === 'color');
+// covers oracle: css-color-mix
+facts('color-mix() is worked out and held, said as the colour it comes to (CSS Color 5 §3)', { background: 'color-mix(in srgb, #ff0000 25%, #0000ff)' }, { 'background-color': 'color(srgb 0.25 0 0.75)' }, { 'background-color': 'color(srgb 0.75 0 0.25)' }, { said: /^background: color-mix\(\) seen only as/ });
+facts('…a border\'s the same, and a wide-gamut colour keeps its own space (CSS Color 4 §15)', { border: { color: 'color(display-p3 1 0 0)', width: 3 } }, each(E4('border-*-color'), 'color(display-p3 1 0 0)'), each(E4('border-*-color'), 'rgb(255, 0, 0)'), { field: 'borderColor', over: LINE });
+ok('a worked-out stroke colour the page draws by a shadow, not a border, is said', held({ border: { color: 'color(display-p3 1 0 0)', width: 3 } }, each(E4('border-*-color'), 'rgb(0, 0, 0)'), { shadows: [{ inset: true, x: 0, y: 0, blur: 0, spread: 3, colour: [1, 0, 0, 1] }] }).unread.join() === 'borderColor: the page draws the stroke by no border');
+ok('a mix in a space not worked out is said', /not worked out$/.test(held({ background: 'color-mix(in lch, #ff0000, #0000ff)' }, { 'background-color': 'lch(50 50 50)' }).unread.join()));
+ok('a mix in OKLab, each half, and one under 100% as an alpha', (() => { const a = mixOf('color-mix(in oklab, #ffffff, #000000)'), b = mixOf('color-mix(in srgb, #ff0000 20%, #0000ff 20%)'); return Math.abs(a.ch[0] - 0.3885) < 0.002 && b.ch.map((x) => +x.toFixed(3)).join() === '0.5,0,0.5,0.4'; })());
+// covers oracle: css-font-variation
+facts('each axis a type sets is held, whatever order the page lists them in (CSS Fonts 4 §7.12)', { kind: 'text', typography: { variationSettings: { slnt: -10, wdth: 85 } } }, { 'font-variation-settings': '"wdth" 85, "slnt" -10', 'font-weight': '400' }, { 'font-variation-settings': '"slnt" -10', 'font-weight': '400' }, { field: 'variationSettings' });
+// covers oracle: css-fluid-type
+facts('a size given as a function is worked out at the page\'s own width and root size, and said as px', { kind: 'text', typography: { fontSize: 'clamp(1rem, 0.5rem + 2vw, 40px)' } }, { 'font-size': '28px' }, { 'font-size': '16px' }, { field: 'fontSize', said: /^fontSize: its function seen only as/ });
+ok('…one of a unit the page gives no size of is said, never passed', /^fontSize: .*not worked out$/.test(held({ kind: 'text', typography: { fontSize: 'max(16px, 4cqi)' } }, { 'font-size': '16px' }).unread.join()));
+// covers oracle: css-anchor
+facts('an anchor is its name, case kept (CSS Anchor Positioning 1 §2.2)', { positionAnchor: '--Menu' }, { 'position-anchor': '--Menu' }, { 'position-anchor': '--menu' });
+// covers oracle: decoration-style
+facts('a decoration\'s style', { kind: 'text', textDecorationStyle: 'wavy' }, { 'text-decoration-style': 'wavy' }, { 'text-decoration-style': 'solid' });
+// covers oracle: decoration-offset
+facts('a decoration\'s offset, in px or as a percentage', { kind: 'text', textDecorationOffset: '10%' }, { 'text-underline-offset': '10%' }, { 'text-underline-offset': '10px' });
+// covers oracle: decoration-thickness
+facts('a decoration\'s thickness', { kind: 'text', textDecorationThickness: '2px' }, { 'text-decoration-thickness': '2px' }, { 'text-decoration-thickness': 'auto' });
+// covers oracle: decoration-color
+facts('a decoration\'s colour', { kind: 'text', textDecorationColor: '#ff0000' }, { 'text-decoration-color': 'rgb(255, 0, 0)' }, { 'text-decoration-color': 'rgb(0, 0, 0)' });
+// covers oracle: decoration-skip-ink
+facts('a decoration that skips no ink', { kind: 'text', textDecorationSkipInk: false }, { 'text-decoration-skip-ink': 'none' }, { 'text-decoration-skip-ink': 'auto' });
+// covers oracle: hanging-punctuation
+facts('hanging punctuation', { kind: 'text', hangingPunctuation: true }, { 'hanging-punctuation': 'first' }, { 'hanging-punctuation': 'none' });
+ok('…and a browser that computes none says so', held({ kind: 'text', hangingPunctuation: true }, { 'hanging-punctuation': '' }).unread.join() === 'hangingPunctuation: the browser computes no hanging-punctuation');
+// covers oracle: wrap-balance
+facts('a balanced wrap', { kind: 'text', textWrapStyle: 'balance' }, { 'text-wrap-style': 'balance' }, { 'text-wrap-style': 'auto' });
+// covers oracle: wrap-pretty
+facts('a pretty wrap', { kind: 'text', textWrapStyle: 'pretty' }, { 'text-wrap-style': 'pretty' }, { 'text-wrap-style': 'balance' });
+// covers oracle: leading-trim
+facts('a trim to the capitals\' height is both edges, cap and alphabetic (CSS Inline 3 §5)', { kind: 'text', leadingTrim: 'CAP_HEIGHT' }, { 'text-box-trim': 'trim-both', 'text-box-edge': 'cap alphabetic' }, { 'text-box-trim': 'none', 'text-box-edge': 'auto' });
+ok('a length\'s functions are worked out, and a unit not given is no number', lengthOf('calc(100% - 2 * 8px)', { pct: 100 }) === 84 && lengthOf('clamp(10px, 5vw, 20px)', { vw: 1000 }) === 20 && lengthOf('1em') === undefined && lengthOf('calc(1px + 2)') === undefined && lengthOf('0') === 0);
 
 /* ── the comparison, on a page reading given by hand ── */
 {
@@ -258,6 +365,18 @@ else {
     const roomed = await measureComponent({ library: { ...library, 'Room panel': { ...panel, folder: 'room-panel' } }, folder: 'room-panel', tokensCss, settingsOf: () => undefined, tokens, browserEndpoint: browser.endpoint, faces });
     // covers oracle: size-fixed
     ok('a fixed root renders at its width in its room, and a variant\'s own width in its own room', !roomed.error && roomed.combinations === 2 && !roomed.rows.some((r) => /\/root\.(width|height)$/.test(r.at)), JSON.stringify(roomed.error || roomed.rows.slice(0, 4)));
+    // each computed form the hand-written cases above give is the form Chrome gives: the page's own reader on one element
+    const tab = await pool(browser.endpoint, {}).acquire();
+    try {
+      const wants = { borderStyle: 'double', radius: [['50%', '50%'], ['10px', '5px'], ['0px', '0px'], ['0px', '0px']], cornerShape: 'bevel', filter: 'brightness(120%) hue-rotate(0.25turn)', transition: 'opacity 200ms ease-out, color .1s linear 50ms', animation: 'spin 1s linear infinite', cursor: 'not-allowed', whiteSpace: 'pre-line',
+        zIndex: '2', flexBasis: '25%', flexShrink: '0', gridTemplateAreas: "'head  head' 'nav ...'", variationSettings: { wdth: 85 }, positionAnchor: '--Menu', textDecorationStyle: 'wavy', textDecorationOffset: '10%', textDecorationThickness: '2px', textDecorationColor: '#ff0000', textDecorationSkipInk: 'none', textWrapStyle: 'balance', leadingTrim: 'CAP_HEIGHT',
+        margin: '0 auto', width: '50%', fontSize: 'clamp(1rem, 0.5rem + 2vw, 40px)', background: 'color-mix(in srgb, #ff0000 25%, #0000ff)', borderColor: 'currentcolor' };
+      const style = `border:3px double currentcolor;border-radius:50% 10px 0 0 / 50% 5px 0 0;corner-shape:bevel;filter:brightness(120%) hue-rotate(0.25turn);transition:opacity 200ms ease-out, color .1s linear 50ms;animation:spin 1s linear infinite;cursor:not-allowed;white-space:pre-line;z-index:2;flex:0 0 25%;grid-template-areas:'head  head' 'nav ...';font-variation-settings:'wdth' 85;position-anchor:--Menu;text-decoration:underline wavy #ff0000 2px;text-underline-offset:10%;text-decoration-skip-ink:none;text-wrap-style:balance;text-box:trim-both cap alphabetic;margin:0 auto;width:50%;box-sizing:border-box;font-size:clamp(1rem, 0.5rem + 2vw, 40px);background:color-mix(in srgb, #ff0000 25%, #0000ff)`;
+      await call(tab, (css) => { document.body.innerHTML = '<div id="stage"><x-a><div style="width:200px"><p data-part="p">A</p></div></x-a></div>'; document.querySelector('p').style.cssText = css; }, style);
+      const page = await call(tab, readPage, 'x-a', [], PROPS), p = page.parts[0];
+      const said = Object.entries(wants).map(([k, v]) => [k, judge(k, v, p.css, { ...page.view, em: 16, border: [3, 3, 3, 3], size: { width: { inner: 200, used: p.box.w } } })]);
+      ok('every computed form is the one Chrome gives', said.every(([, r]) => r.drawn === undefined) && !said.some(([, r]) => /not worked out|no judge/.test(r.unread || '')), JSON.stringify(said.filter(([, r]) => r.drawn !== undefined || r.unread)));
+    } finally { await tab.close(); }
     // with no face served for its text, every combination that draws text is one row naming the face, and none is
     // measured in the machine's fallback
     const text = folders.find((x) => base[x].combinations && Object.values(Object.values(library).find((c) => c.folder === x).anatomy).some((e) => e.kind === 'text'));

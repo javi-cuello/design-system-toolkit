@@ -19,6 +19,11 @@
  * counted per component as `unread`, never a row. `--pixels` also renders each stored variant and compares it with
  * Figma's own PNG of that variant (REST /v1/images, the token as tools/snapshot/version.cjs finds it) by looks.mjs's
  * comparison; reported apart, never a row.
+ *
+ * What only CSS states (a border's style, a filter, a transition, a percentage, a colour that is worked out) is judged by
+ * `judge` on the computed values as strings, the page giving no more than PROPS' values. Where the page gives only what a
+ * written form comes to (currentcolor, color-mix(), a percentage's used px), the two are compared by that and the form is
+ * said in `unread`; a value this file cannot work out is said there too, never passed.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -33,7 +38,8 @@ import { propsOf } from './to-markup.mjs';
 import { TOLERANCE } from './geometry.mjs';
 import { near } from '../parity/schema.mjs';
 import { CLEARED } from './rules.mjs';
-import { WEIGHTS } from '../parity/values.mjs';
+import { WEIGHTS, parseColour, splitTop } from '../parity/values.mjs';
+import { srgbToOklab, oklabToLinearSrgb, linearToSrgb } from '../shared/colour.js';
 import { launch, pool, navigate, call, waitFor, media, forceState, releaseStates, screenshot } from '../shared/cdp.mjs';
 
 const req = createRequire(import.meta.url);
@@ -93,6 +99,247 @@ export function textStyleOf(tokens, name, value = null, modes = {}) {
   return { size: typeof bs === 'number' ? bs : s.size, lineHeight: typeof bl === 'number' ? bl : lh, weight: bw !== undefined ? weightOf(bw) : weightOf(s.weight), family: typeof bf === 'string' ? bf : s.family, letterSpacing: typeof bls === 'number' ? bls : ls, bound: Object.fromEntries(['fontWeight', 'fontFamily', 'fontSize', 'lineHeight', 'letterSpacing'].filter((f) => s.bound && s.bound[f]).map((f) => [f, s.bound[f].name])) };
 }
 
+/* ---------- what only CSS states, judged on the computed values as strings ---------- */
+
+/* The computed form of each is its specification's "Computed value" line; the resolved value getComputedStyle gives is
+   that, but the used px for width, height and margin where a box is drawn (CSSOM §9, Resolved Values). */
+const EDGES = ['top', 'right', 'bottom', 'left'], CORNERS = ['top-left', 'top-right', 'bottom-right', 'bottom-left'];
+// (each shorthand's longhands: https://www.w3.org/TR/css-transitions-2/#transition-shorthand-property, https://www.w3.org/TR/css-animations-1/#animation)
+const LISTS = { transition: ['property', 'duration', 'timing-function', 'delay', 'behavior'],
+  animation: ['name', 'duration', 'timing-function', 'delay', 'iteration-count', 'direction', 'fill-mode', 'play-state'] };
+// (a field whose value the page gives back as one word or number, by the property that holds it)
+const WORDS = { cursor: 'cursor', whiteSpace: 'white-space', wordBreak: 'word-break', hyphens: 'hyphens', zIndex: 'z-index', flexShrink: 'flex-shrink', positionAnchor: 'position-anchor',
+  textDecorationStyle: 'text-decoration-style', textDecorationSkipInk: 'text-decoration-skip-ink', textWrapStyle: 'text-wrap-style', hangingPunctuation: 'hanging-punctuation', fontStyle: 'font-style' };
+const LENGTHS = { flexBasis: 'flex-basis', textDecorationOffset: 'text-underline-offset', textDecorationThickness: 'text-decoration-thickness', fontSize: 'font-size' };
+const COLOURS = { background: 'background-color', color: 'color', textDecorationColor: 'text-decoration-color' };
+export const PROPS = [...new Set([...EDGES.flatMap((k) => [`border-${k}-style`, `border-${k}-color`, `margin-${k}`]), ...CORNERS.flatMap((k) => [`border-${k}-radius`, `corner-${k}-shape`]),
+  ...Object.entries(LISTS).flatMap(([k, l]) => l.map((x) => `${k}-${x}`)), ...Object.values(WORDS), ...Object.values(LENGTHS), ...Object.values(COLOURS),
+  'filter', 'background-image', 'grid-template-areas', 'font-variation-settings', 'font-weight', 'text-box-trim', 'text-box-edge', 'box-sizing', 'position'])];
+
+const text = (v) => String(v).trim().replace(/\s+/g, ' ').replace(/\s*,\s*/g, ', ').replace(/\(\s+/g, '(').replace(/\s+\)/g, ')');
+/* Split on spaces outside parentheses. */
+const words = (v) => text(v).match(/(?:[^\s()]|\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\))+/g) || [];
+
+/* A length in px, its functions worked out (CSS Values 4 §10: calc, min, max, clamp); a unit whose size `at` does not
+   give (`pct` what 100% is, `em`, `rem`, `vw` and `vh` in px) or any other word is undefined, never a guess. */
+export function lengthOf(v, at = {}) {
+  const toks = String(v).trim().toLowerCase().match(/[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?(?:%|[a-z]+)?|[a-z-]+\(|[-+*/(),]|\S+/g) || [];
+  let i = 0, bad = false;
+  const fail = () => { bad = true; return { n: 0, u: 0 }; };
+  const UNIT = { '%': at.pct, em: at.em, rem: at.rem, vw: at.vw, vh: at.vh, vi: at.vw, vb: at.vh };
+  const one = () => {
+    const t = toks[i++];
+    if (t === undefined) return fail();
+    if (t === '(' || t === 'calc(') { const x = sum(); return toks[i++] === ')' ? x : fail(); }
+    if (/^(min|max|clamp)\($/.test(t)) {
+      const a = [sum()]; while (toks[i] === ',') { i++; a.push(sum()); }
+      if (toks[i++] !== ')' || a.some((x) => x.u !== a[0].u) || (t === 'clamp(' && a.length !== 3)) return fail();
+      const n = a.map((x) => x.n);
+      return { n: t === 'min(' ? Math.min(...n) : t === 'max(' ? Math.max(...n) : Math.max(n[0], Math.min(n[1], n[2])), u: a[0].u };
+    }
+    const m = /^([+-]?[\d.]+(?:e[+-]?\d+)?)(%|[a-z]+)?$/.exec(t);
+    if (!m) return fail();
+    if (!m[2]) return { n: +m[1], u: 0 };
+    if (m[2] === 'px') return { n: +m[1], u: 1 };
+    const of = UNIT[m[2]];
+    return typeof of === 'number' ? { n: +m[1] * of / (m[2] === 'em' || m[2] === 'rem' ? 1 : 100), u: 1 } : fail();
+  };
+  const product = () => { let a = one(); while (toks[i] === '*' || toks[i] === '/') { const op = toks[i++], b = one(); if (op === '/' ? b.u || !b.n : a.u && b.u) return fail(); a = op === '*' ? { n: a.n * b.n, u: a.u || b.u } : { n: a.n / b.n, u: a.u }; } return a; };
+  function sum() { let a = product(); while (toks[i] === '+' || toks[i] === '-') { const op = toks[i++], b = product(); if (a.u !== b.u) return fail(); a = { n: op === '+' ? a.n + b.n : a.n - b.n, u: a.u }; } return a; }
+  const x = sum();
+  return bad || i !== toks.length || (!x.u && x.n !== 0) ? undefined : x.n;
+}
+
+/* A colour as { space, ch }: sRGB channels and alpha 0..1, or color(display-p3 …)'s own, which CSS Color 4 §15 keeps in the
+   computed value; null for one this cannot read. */
+const readColour = (v) => {
+  const p3 = /^color\(\s*display-p3\s+([-\d.e]+)\s+([-\d.e]+)\s+([-\d.e]+)(?:\s*\/\s*([\d.]+)(%?))?\s*\)$/i.exec(text(v));
+  if (p3) return { space: 'display-p3', ch: [+p3[1], +p3[2], +p3[3], p3[4] === undefined ? 1 : +p3[4] / (p3[5] ? 100 : 1)] };
+  if (/^transparent$/i.test(text(v))) return { space: 'srgb', ch: [0, 0, 0, 0] };
+  const c = parseColour(v);
+  return c && { space: 'srgb', ch: [c[0] / 255, c[1] / 255, c[2] / 255, c[3]] };
+};
+const alike = (a, b) => a.space === b.space && a.ch.every((v, i) => Math.abs(v - b.ch[i]) <= TOLERANCE + 1e-9);
+/* color-mix() in sRGB or OKLab, worked out (CSS Color 5 §3: percentages made to sum to 100, premultiplied, a sum under 100
+   an alpha); another space, or a colour not read, is null. */
+export function mixOf(v) {
+  const m = /^color-mix\((.*)\)$/i.exec(text(v)), a = m && splitTop(m[1]).map((x) => x.trim());
+  if (!a || a.length !== 3 || !/^in (srgb|oklab)$/i.test(a[0])) return null;
+  const two = a.slice(1).map((x) => { const p = /(?:^|\s)([\d.]+)%(?=\s|$)/.exec(x), c = readColour(p ? x.replace(p[0], '').trim() : x); return { p: p ? +p[1] : null, c }; });
+  if (two.some((x) => !x.c || x.c.space !== 'srgb')) return null;
+  let [p, q] = two.map((x) => x.p);
+  if (p === null && q === null) p = q = 50; else if (p === null) p = 100 - q; else if (q === null) q = 100 - p;
+  const total = p + q; if (!(total > 0)) return null;
+  const ok = /oklab/i.test(a[0]), to = (c) => (ok ? srgbToOklab({ r: c[0], g: c[1], b: c[2] }) : c.slice(0, 3)), w = [p / total, q / total];
+  const al = two.map((x) => x.c.ch[3]), alpha = al[0] * w[0] + al[1] * w[1], [A, B] = two.map((x) => to(x.c.ch));
+  const ch = alpha ? A.map((x, i) => (x * al[0] * w[0] + B[i] * al[1] * w[1]) / alpha) : [0, 0, 0];
+  return { space: 'srgb', ch: [...(ok ? oklabToLinearSrgb(...ch).map((x) => Math.min(1, Math.max(0, linearToSrgb(x)))) : ch), alpha * Math.min(1, total / 100)] };
+}
+
+// (each named easing's curve: https://www.w3.org/TR/css-easing-1/#cubic-bezier-easing-functions)
+const EASE = { ease: '0.25, 0.1, 0.25, 1', 'ease-in': '0.42, 0, 1, 1', 'ease-out': '0, 0, 0.58, 1', 'ease-in-out': '0.42, 0, 0.58, 1' };
+const seconds = (t) => { const m = /^([+-]?[\d.]+(?:e[+-]?\d+)?)(ms|s)$/i.exec(t); return m && +(+m[1] / (/ms/i.test(m[2]) ? 1000 : 1)).toFixed(6); };
+/* One longhand's value in one spelling: a time in s, a named easing as the curve it is (CSS Easing 1 §2). */
+const motion = (v) => { const t = text(v).toLowerCase(), s = seconds(t); return s !== null ? `${s}s` : EASE[t] ? `cubic-bezier(${EASE[t]})` : t === 'step-start' ? 'steps(1, start)' : t === 'step-end' ? 'steps(1)' : t.replace(/(^|[ (])\./g, '$10.').replace(/^(steps\(\d+), (?:jump-)?end\)$/, '$1)'); };
+/* A transition or animation shorthand's items by longhand, each unsaid one at its initial value (CSS Transitions 1 §2.5,
+   CSS Animations 1 §3.9: the first time is the duration, the second the delay). */
+function listed(kind, v) {
+  // (each longhand's words: https://www.w3.org/TR/css-animations-1/#animation, https://www.w3.org/TR/css-transitions-2/#transition-behavior-property)
+  const KEY = kind === 'transition' ? { behavior: /^(allow-discrete|normal)$/i } : { 'iteration-count': /^(infinite|[\d.]+)$/i, direction: /^(normal|reverse|alternate|alternate-reverse)$/i, 'fill-mode': /^(none|forwards|backwards|both)$/i, 'play-state': /^(running|paused)$/i };
+  return splitTop(v).map((item) => {
+    const o = kind === 'transition' ? { property: 'all', behavior: 'normal' } : { name: 'none', 'iteration-count': '1', direction: 'normal', 'fill-mode': 'none', 'play-state': 'running' };
+    Object.assign(o, { duration: '0s', delay: '0s', 'timing-function': 'ease' });
+    const set = new Set();
+    for (const w of words(item)) {
+      const k = seconds(w) !== null ? (set.has('duration') ? 'delay' : 'duration')
+        : !set.has('timing-function') && (/^(cubic-bezier|steps|linear)\(/i.test(w) || /^(linear|ease(-in)?(-out)?|step-(start|end))$/i.test(w)) ? 'timing-function'
+          : Object.keys(KEY).find((x) => !set.has(x) && KEY[x].test(w)) || (kind === 'transition' ? 'property' : 'name');
+      set.add(k); o[k] = w;
+    }
+    return o;
+  });
+}
+
+const DEG = { deg: 1, grad: 0.9, rad: 180 / Math.PI, turn: 360 };
+const degrees = (v) => { const m = /^([+-]?[\d.]+)(deg|grad|rad|turn)$/i.exec(text(v)); return m && +(+m[1] * DEG[m[2].toLowerCase()]).toFixed(4); };
+/* The filter functions but blur() and drop-shadow(), which the contract keeps as shadow layers: a percentage as the number it
+   is, an unsaid amount its default, an angle in degrees (Filter Effects 1 §6). */
+const filters = (v) => words(v).filter((f) => !/^(blur|drop-shadow)\(|^none$/i.test(f)).map((f) => {
+  const m = /^([a-z-]+)\((.*)\)$/i.exec(f); if (!m || /^url$/i.test(m[1])) return f;
+  const k = m[1].toLowerCase(), a = m[2].trim();
+  return `${k}(${k === 'hue-rotate' ? degrees(a || '0deg') ?? (a === '0' ? 0 : a) : a === '' ? 1 : /%$/.test(a) ? parseFloat(a) / 100 : +a})`;
+}).join(' ');
+/* A repeating gradient: { fn, head, stops }, a linear one's head its angle; null where a stop is not a colour read and its
+   places (CSS Images 4 §3.5.2: a stop of two places is two stops). */
+function repeating(v) {
+  const m = /^(repeating-(?:linear|radial|conic)-gradient)\((.*)\)$/i.exec(text(v)); if (!m) return null;
+  const parts = splitTop(m[2]).map((x) => x.trim()), linear = /linear/i.test(m[1]), SIDE = { 'to top': 0, 'to right': 90, 'to bottom': 180, 'to left': 270 };
+  let head = linear ? 180 : '';
+  if (!readColour(words(parts[0])[0])) { const h = parts.shift(); head = linear ? degrees(h) ?? SIDE[h.toLowerCase()] ?? h : h; }
+  const stops = [];
+  for (const p of parts) {
+    const w = words(p), c = w.map(readColour), at = c.findIndex(Boolean); if (at < 0) return null;
+    const places = w.filter((_, i) => i !== at).map((x) => (/%$/.test(x) ? `${parseFloat(x)}%` : degrees(x) ?? lengthOf(x)));
+    if (places.length > 2 || places.includes(undefined)) return null;
+    for (const place of places.length ? places : [null]) stops.push({ c: c[at], place });
+  }
+  return { fn: m[1].toLowerCase(), head, stops };
+}
+/* corner-shape's words as the superellipse() each computes to (CSS Borders 4, corner-shape). */
+// (https://drafts.csswg.org/css-borders-4/#corner-shape-value)
+const CURVE = { round: '1', squircle: '2', square: 'infinity', bevel: '0', scoop: '-1', notch: '-infinity' };
+const curve = (v) => { const t = text(v).toLowerCase(), m = /^superellipse\((.*)\)$/.exec(t); return m ? m[1] : CURVE[t] ?? t; };
+/* border-radius as its four corners' two radii (CSS Backgrounds 3 §4.1). */
+const corners = (v) => { const four = (x) => { const [a, b = a, c = a, d = b] = words(x); return [a, b, c, d]; }, [h, y = h] = String(v).split('/'); const H = four(h), V = four(y); return H.map((x, i) => [x, V[i]]); };
+const areas = (v) => [...String(v).matchAll(/"([^"]*)"|'([^']*)'/g)].map((m) => (m[1] ?? m[2]).trim().replace(/\.+/g, '.').replace(/\s+/g, ' ')).join(' / ') || text(v);
+const axes = (v) => Object.fromEntries([...String(v).matchAll(/["']([^"']{4})["']\s+([-+\d.e]+)/g)].map((m) => [m[1], +m[2]]));
+
+/* What the contract wants of one fact against the part's computed values `css` (PROPS), as { drawn } where they differ, with
+   { unread } where the page cannot tell, or {} where they are the same. `at`: { rem, em, vw, vh } in px, `border` the sides the contract draws
+   and `drawnBorder` the page's border widths (top, right, bottom, left), `parentColor`, `size` { inner, used, shrinks } by axis (sizeAt). */
+export function judge(field, want, css, at = {}) {
+  const same = {}, unread = (why) => ({ unread: `${field}: ${why}` }), none = (...ps) => ps.find((p) => css[p] === undefined || css[p] === '');
+  const missing = (...ps) => { const p = none(...ps); return p ? unread(`the browser computes no ${p}`) : null; };
+  const colour = (prop) => {
+    const got = readColour(css[prop] || ''), word = /^currentcolor$/i.test(text(want)), mix = /^color-mix\(/i.test(text(want));
+    const from = field === 'color' ? at.parentColor : css.color, w = word ? from && readColour(from) : mix ? mixOf(want) : readColour(want);
+    if (!w || !got) return unread(`${!w ? text(want) : css[prop]} not worked out`);
+    if (!alike(w, got)) return { drawn: css[prop] };
+    return word || mix ? unread(`${word ? 'currentcolor' : 'color-mix()'} seen only as the colour it comes to`) : same;
+  };
+  const length = (prop, got = css[prop]) => {
+    const px = lengthOf(want, at), g = lengthOf(got, at);
+    if (px !== undefined && g !== undefined && !/^[^(]*%$/.test(text(want)) && !/%/.test(got)) return sameN(px, g) ? same : { drawn: got };
+    if (/\(/.test(want) && px === undefined) return unread(`${text(want)} not worked out`);
+    const pct = (v) => (/^[+-]?[\d.]+%$/.test(text(v)) ? `${parseFloat(v)}%` : text(v).toLowerCase());
+    return pct(want) === pct(got) ? same : { drawn: got };
+  };
+  if (typeof want === 'string' && /\bvar\(/i.test(want)) return unread('a var() the page gives no name of');
+  if (WORDS[field]) {
+    const p = WORDS[field], gone = missing(p); if (gone) return gone;
+    // (cursor's images come back as absolute addresses, CSS UI 4 §5.1.1: its keyword alone is held)
+    if (field === 'cursor' && /url\(/i.test(want)) return text(splitTop(want).pop()) === text(splitTop(css[p]).pop()) ? unread('an image\'s address is not compared') : { drawn: css[p] };
+    return (p === 'position-anchor' ? text(want) === text(css[p]) : text(want).toLowerCase() === text(css[p]).toLowerCase()) ? same : { drawn: css[p] };
+  }
+  if (LENGTHS[field]) {
+    const p = LENGTHS[field], gone = missing(p); if (gone) return gone;
+    const r = length(p);
+    // (a function that sets a size is px once computed)
+    return field === 'fontSize' && !r.drawn && !r.unread ? unread('its function seen only as the px it comes to') : r;
+  }
+  if (COLOURS[field] && !/^repeating-/i.test(text(want))) return missing(COLOURS[field]) || colour(COLOURS[field]);
+  if (LISTS[field]) {
+    const keys = LISTS[field].filter((k) => k !== 'behavior' || css['transition-behavior']), gone = missing(...keys.map((k) => `${field}-${k}`)); if (gone) return gone;
+    const w = listed(field, want), g = Object.fromEntries(keys.map((k) => [k, splitTop(css[`${field}-${k}`])])), head = keys[0], norm = (k, v) => (k === 'duration' && text(v) === 'auto' ? '0s' : k === 'name' ? text(v) : motion(v));
+    const off = g[head].length !== w.length ? [head] : keys.filter((k) => w.some((o, i) => norm(k, o[k]) !== norm(k, g[k][i % g[k].length])));
+    return off.length ? { drawn: off.map((k) => `${field}-${k}: ${css[`${field}-${k}`]}`).join('; ') } : same;
+  }
+  if (field === 'borderStyle') { const got = EDGES.map((k) => css[`border-${k}-style`]); return missing(...EDGES.map((k) => `border-${k}-style`)) || (got.every((v, i) => !(at.border || [1, 1, 1, 1])[i] || v === want) ? same : { drawn: got.join(' ') }); }
+  if (field === 'borderColor') { const i = (at.border || [1]).findIndex(Boolean); if (i < 0 || (at.drawnBorder && !at.drawnBorder[i])) return unread('the page draws the stroke by no border'); return colour(`border-${EDGES[i]}-color`); }
+  if (field === 'radius') {
+    const ps = CORNERS.map((k) => `border-${k}-radius`), gone = missing(...ps); if (gone) return gone;
+    const got = ps.map((p) => { const [a, b = a] = words(css[p]); return [a, b]; }), rs = want.flatMap((c, i) => c.map((v, j) => judge('flexBasis', v, { 'flex-basis': got[i][j] }, at)));
+    return rs.some((r) => r.drawn) ? { drawn: ps.map((p) => css[p]).join(', ') } : rs.some((r) => r.unread) ? unread('a radius not worked out') : same;
+  }
+  if (field === 'cornerShape') { const ps = CORNERS.map((k) => `corner-${k}-shape`); return missing(...ps) || (ps.every((p) => curve(css[p]) === curve(want)) ? same : { drawn: ps.map((p) => css[p]).join(' ') }); }
+  if (field === 'filter') return missing('filter') || (/url\(/i.test(want) ? unread('an image\'s address is not compared') : filters(want) === filters(css.filter) ? same : { drawn: css.filter });
+  if (field === 'margin') {
+    const gone = missing(...EDGES.map((k) => `margin-${k}`)); if (gone) return gone;
+    const w = corners(want).map((c) => c[0]), got = EDGES.map((k) => lengthOf(css[`margin-${k}`])), auto = w.map((v) => /^auto$/i.test(v));
+    if (w.some((v, i) => { const n = auto[i] ? undefined : lengthOf(v, at); return n !== undefined && !sameN(n, got[i]); }) || [[0, 2], [1, 3]].some(([a, b]) => auto[a] && auto[b] && !sameN(got[a], got[b]))) return { drawn: EDGES.map((k) => css[`margin-${k}`]).join(' ') };
+    return auto.some(Boolean) ? unread('auto seen only as the px it takes') : w.some((v) => lengthOf(v, at) === undefined) ? unread('a share seen only as the px it takes') : same;
+  }
+  if (field === 'width' || field === 'height') {
+    const z = (at.size || {})[field] || {}, px = lengthOf(want, { ...at, pct: z.inner });
+    if (px === undefined || z.used === undefined) return unread(`${text(want)} seen only as the px it takes`);
+    if (sameN(px, z.used)) return unread('its share or function seen only as the px it comes to');
+    return z.shrinks && z.used < px ? unread(`${text(want)} shrunk by its flex row`) : { drawn: z.used };
+  }
+  if (field === 'gridTemplateAreas') return missing('grid-template-areas') || (areas(want) === areas(css['grid-template-areas']) ? same : { drawn: css['grid-template-areas'] });
+  if (field === 'background') {
+    const gone = missing('background-image'); if (gone) return gone;
+    const w = repeating(want), g = repeating(css['background-image']), drawn = { drawn: css['background-image'] };
+    if (!/^repeating-/i.test(css['background-image'])) return drawn;
+    if (!w || !g) return unread('a stop not read');
+    if (w.fn !== g.fn || w.stops.length !== g.stops.length || w.stops.some((x, i) => !alike(x.c, g.stops[i].c) || !(x.place === g.stops[i].place || sameN(x.place, g.stops[i].place)))) return drawn;
+    return w.head === g.head ? same : typeof w.head === 'number' && typeof g.head === 'number' ? drawn : unread(`its shape written ${w.head || 'by default'}, computed ${g.head || 'by default'}`);
+  }
+  if (field === 'variationSettings') {
+    const gone = missing('font-variation-settings'); if (gone) return gone;
+    const g = axes(css['font-variation-settings']);
+    // (the weight axis may be set by font-weight, CSS Fonts 4 §7.12 step 1)
+    return Object.entries(want).every(([k, v]) => sameN(v, g[k] ?? (k === 'wght' ? +css['font-weight'] : undefined))) ? same : { drawn: css['font-variation-settings'] };
+  }
+  if (field === 'leadingTrim') return missing('text-box-trim', 'text-box-edge') || (css['text-box-trim'] === 'trim-both' && text(css['text-box-edge']) === 'cap alphabetic' ? same : { drawn: `${css['text-box-trim']} ${css['text-box-edge']}` });
+  return unread('no judge for it');
+}
+
+// a colour CSS works out or keeps in its own space, which the page's canvas gives no channels of
+const WORKED = /^\s*(currentcolor\s*$|color-mix\(|color\()/i;
+const SIZED = /%|\(|^(min|max|fit)-content$/;
+const sided = (v) => !!v && typeof v === 'object' && !Array.isArray(v) && SIDES.some((s) => s in v);
+
+/* The facts of a part that `judge` hold, as the contract writes them, tokens resolved. */
+function factsOf(e, { num, col }, skip) {
+  const f = {};
+  for (const k of [...Object.keys(WORDS), 'transition', 'animation', 'filter', 'cornerShape', 'margin', 'flexBasis', 'textDecorationOffset', 'textDecorationThickness']) if (e[k] !== undefined && k !== 'fontStyle') f[k] = typeof e[k] === 'number' ? String(e[k]) : e[k];
+  if (e.textDecorationSkipInk !== undefined) f.textDecorationSkipInk = e.textDecorationSkipInk === false ? 'none' : 'auto';
+  if (e.hangingPunctuation !== undefined) f.hangingPunctuation = e.hangingPunctuation ? 'first' : 'none';
+  if (e.leadingTrim === 'CAP_HEIGHT') f.leadingTrim = e.leadingTrim; else if (e.leadingTrim !== undefined) skip('leadingTrim');
+  if (e.textDecorationColor !== undefined) { const v = WORKED.test(e.textDecorationColor) ? e.textDecorationColor : col(e.textDecorationColor); if (v !== undefined) f.textDecorationColor = v; else skip('textDecorationColor'); }
+  if (e.layout && e.layout.grid && e.layout.grid.gridTemplateAreas !== undefined) f.gridTemplateAreas = e.layout.grid.gridTemplateAreas;
+  if (e.border && e.border.borderStyle) f.borderStyle = e.border.borderStyle;
+  if (e.border && typeof e.border.color === 'string' && WORKED.test(e.border.color)) f.borderColor = e.border.color;
+  for (const k of ['background', 'color']) if (typeof e[k] === 'string' && (WORKED.test(e[k]) || (k === 'background' && /^\s*repeating-[a-z]+-gradient\(/i.test(e[k])))) f[k] = e[k];
+  for (const k of ['width', 'height']) if (typeof e[k] === 'string' && num(e[k]) === undefined && SIZED.test(e[k])) f[k] = e[k];
+  const css = (v) => typeof v === 'string' && num(v) === undefined && /%|\s\/\s|px/.test(v), rs = [].concat(e.radius ?? []);
+  if (rs.some(css)) {
+    const four = Array.isArray(e.radius) ? rs.map((v) => (css(v) ? corners(v)[0] : num(v) === undefined ? null : [`${num(v)}px`, `${num(v)}px`])) : corners(e.radius);
+    if (four.every(Boolean)) f.radius = four;
+  }
+  return f;
+}
+
 /* What the contract says of each part at one combination, resolved to numbers and colour strings: { id: { field: value } },
    and what it says that this oracle does not compare, by field (`unread`). */
 export function expected(c, combo, { value, tokens }) {
@@ -106,15 +353,17 @@ export function expected(c, combo, { value, tokens }) {
     const col = (v) => (typeof v !== 'string' ? undefined : COLOUR.test(v) ? v : typeof value(v, modes) === 'string' ? value(v, modes) : undefined);
     const x = { kind: e.kind, parent: e.parent || null, tokens: {}, modes };
     const tok = (f, v) => { if (typeof v === 'string' && !COLOUR.test(v)) x.tokens[f] = v; };
+    const facts = factsOf(e, { num, col }, skip);
+    if (Object.keys(facts).length) x.facts = facts;
     if (e.layout && e.kind !== 'text') {
-      x.direction = e.layout.direction === 'column' ? 'column' : 'row';
+      x.direction = /^(column|row-reverse|column-reverse|grid)$/.test(e.layout.direction) ? e.layout.direction : 'row';
       const g = num(e.layout.gap);
       if (e.layout.align !== 'space-between' && g !== undefined && g >= 0) x.gap = g; else if (e.layout.gap !== undefined) skip('gap');
       const p = e.layout.padding || {};
       for (const s of SIDES) { const v = num(p[s] ?? 0); if (v !== undefined) x[`padding.${s}`] = v; else skip('padding'); }
     }
     // (a size the contract says as hug or fill is what it resolves to in Figma: held to the stored figma.json box)
-    for (const f of ['width', 'height']) { if (typeof e[f] === 'number') x[f] = e[f]; else if (e[f] === 'hug' || e[f] === 'fill') x[f === 'width' ? 'storedW' : 'storedH'] = true; else if (typeof e[f] === 'string') { const v = num(e[f]); if (v !== undefined) x[f] = v; else skip(f); } }
+    for (const f of ['width', 'height']) { if (typeof e[f] === 'number') x[f] = e[f]; else if (e[f] === 'hug' || e[f] === 'fill') x[f === 'width' ? 'storedW' : 'storedH'] = true; else if (typeof e[f] === 'string' && facts[f] === undefined) { const v = num(e[f]); if (v !== undefined) x[f] = v; else skip(f); } }
     // a point out of the flow, held as its constraint holds it (Figma's): from the start (min), from the end (max), its
     // centre's offset (center), both edges (stretch); one that scales with its parent is a share this reader leaves
     if (e.absolute) {
@@ -129,7 +378,7 @@ export function expected(c, combo, { value, tokens }) {
         if ((k === 'max' || k === 'center') && !far) skip(`place ${k} with no far edge`);
       }
     }
-    if (e.radius !== undefined) {
+    if (e.radius !== undefined && !facts.radius) {
       const r = Array.isArray(e.radius) ? e.radius.map(num) : [num(e.radius), num(e.radius), num(e.radius), num(e.radius)];
       if (r.every((v) => v !== undefined)) x.radius = r; else skip('radius');
     }
@@ -138,20 +387,29 @@ export function expected(c, combo, { value, tokens }) {
     if (e.background !== CLEARED) tok('background', e.background); if (e.border) tok('strokeColour', e.border.color); tok('color', e.color);
     // (a fill the contract clears, `none` (rules.mjs CLEARED): none drawn, transparent)
     if (e.background === CLEARED) x.background = 'rgba(0, 0, 0, 0)';
-    else if (e.background !== undefined) { const v = col(e.background); if (v !== undefined) x.background = v; else skip(typeof e.background === 'object' ? (Array.isArray(e.background) ? 'background list' : 'background gradient') : 'background'); }
+    else if (e.background !== undefined && facts.background === undefined) { const v = col(e.background); if (v !== undefined) x.background = v; else skip(typeof e.background === 'object' ? (Array.isArray(e.background) ? 'background list' : 'background gradient') : 'background'); }
     if (e.border && e.border.color !== undefined) {
       const b = e.border, raw = Array.isArray(b.width) ? b.width : SIDES.map((s) => b.width ?? (b.sides && typeof b.sides[s] === 'number' ? b.sides[s] : 1));
       const widths = raw.map((w, i) => { const n = num(w); return n !== undefined ? n : b.sides && typeof b.sides[SIDES[i]] === 'number' ? b.sides[SIDES[i]] : undefined; });
       const on = SIDES.map((s, i) => (b.sides ? !!b.sides[s] : widths[i] !== 0) && widths[i] !== 0);
-      const colour = col(b.color);
-      if (colour === undefined || widths.some((w) => w === undefined)) skip('border');
-      else { x.stroke = SIDES.map((_, i) => (on[i] ? widths[i] : 0)); x.strokeColour = colour; if (b.dash) skip('border dash'); }
+      const each = sided(b.color) ? SIDES.map((s, i) => (on[i] ? col(b.color[s]) : null)) : null;
+      const colour = each || facts.borderColor !== undefined ? null : col(b.color);
+      if (colour === undefined || (each && each.includes(undefined)) || widths.some((w) => w === undefined)) skip('border');
+      else { x.stroke = SIDES.map((_, i) => (on[i] ? widths[i] : 0)); if (colour) x.strokeColour = colour; if (each) x.strokeColours = each; if (b.dash) skip('border dash'); }
     } else if (e.kind !== 'text' && e.kind !== 'instance') x.stroke = [0, 0, 0, 0];
     // (a line, no wide or no tall, stroked all round draws one line: a border on any one edge draws the same)
     if (x.stroke && (e.height === 0 || e.width === 0)) x.line = true;
     if (e.kind === 'text') {
-      if (e.color !== undefined) { const v = col(e.color); if (v !== undefined) x.color = v; else skip('color'); }
-      if (e.typography) {
+      if (e.color !== undefined && facts.color === undefined) { const v = col(e.color); if (v !== undefined) x.color = v; else skip('color'); }
+      if (e.typography && typeof e.typography === 'object') {
+        const t = e.typography, str = (v) => (typeof value(v, modes) === 'string' ? value(v, modes) : v), had = (k, v) => { if (v === undefined || v === null) skip(`typography ${k}`); else x[k] = v; };
+        if (t.fontFamily !== undefined) had('fontFamily', str(t.fontFamily));
+        if (t.fontWeight !== undefined) had('fontWeight', num(t.fontWeight) ?? weightOf(str(t.fontWeight)));
+        if (t.lineHeight !== undefined) had('lineHeight', num(t.lineHeight));
+        if (t.fontSize !== undefined) { if (typeof t.fontSize === 'string' && num(t.fontSize) === undefined && /\(/.test(t.fontSize)) x.facts = { ...x.facts, fontSize: t.fontSize }; else had('fontSize', num(t.fontSize)); }
+        if (t.fontStyle !== undefined) { const v = value(t.fontStyle, modes); if (typeof v === 'string') x.facts = { ...x.facts, fontStyle: v }; else skip('typography fontStyle'); }
+        if (t.variationSettings) x.facts = { ...x.facts, variationSettings: t.variationSettings };
+      } else if (e.typography) {
         const t = textStyleOf(tokens, e.typography, value, modes);
         if (!t) skip('typography: no record'); else {
           x.fontSize = t.size; if (t.lineHeight != null) x.lineHeight = t.lineHeight; if (t.weight != null) x.fontWeight = t.weight;
@@ -239,8 +497,9 @@ export function variantOf(c, variants, combo) {
 /* ---------- the page's side: the reader, given nothing but the host's tag ---------- */
 
 /* Runs in the page. Every element under the host that carries `data-part`, by its chain of `data-part`s, with its box
-   from the root box's and its computed styles; colours normalised through a canvas, as are `colours`. */
-export function readPage(tag, colours) {
+   from the root box's and its computed styles; colours normalised through a canvas, as are `colours`. `props`, the names of the
+   computed values given back as they are (PROPS). */
+export function readPage(tag, colours, props = []) {
   const host = document.querySelector(`#stage ${tag}`);
   if (!host) return { error: `no ${tag} on the page` };
   const cv = document.createElement('canvas').getContext('2d');
@@ -291,6 +550,7 @@ export function readPage(tag, colours) {
       box: { x: b.left - R.left, y: b.top - R.top, w: b.width, h: b.height },
       inParent: { x: b.left - P.left, y: b.top - P.top, end: P.right - b.right, bottom: P.bottom - b.bottom, cx: ((b.left - P.left) - (P.right - b.right)) / 2, cy: ((b.top - P.top) - (P.bottom - b.bottom)) / 2 },
       shown: s.display !== 'none' && s.visibility !== 'hidden' && !el.closest('[hidden]') && (b.width > 0 || b.height > 0 || el.getClientRects().length > 0),
+      css: Object.fromEntries(props.map((p) => [p, s.getPropertyValue(p)])),
       display: s.display, direction: s.flexDirection,
       gap: { row: s.rowGap === 'normal' ? 0 : px(s.rowGap), column: s.columnGap === 'normal' ? 0 : px(s.columnGap) },
       padding: { top: px(s.paddingTop), end: px(s.paddingInlineEnd), bottom: px(s.paddingBottom), start: px(s.paddingInlineStart) },
@@ -311,7 +571,7 @@ export function readPage(tag, colours) {
     const box = getComputedStyle(el).display === 'contents' && el.firstElementChild ? el.firstElementChild : el;
     parts.push({ chain: chain.join(' > '), own: !inside.length, ...read(box) });
   }
-  return { root: read(rootEl), parts, colours: Object.fromEntries(colours.map((c) => [c, rgba(c)])) };
+  return { root: read(rootEl), parts, view: { vw: innerWidth, vh: innerHeight, rem: px(getComputedStyle(document.documentElement).fontSize) }, colours: Object.fromEntries(colours.map((c) => [c, rgba(c)])) };
 }
 
 /* ---------- held to each other ---------- */
@@ -333,7 +593,30 @@ function strokeOf(m) {
   const auto = !!(m.outline && m.outline.auto && w.every((x) => x === 0));
   if (m.outline && m.outline.width && w.every((x) => x === 0) && m.outline.colour) for (let i = 0; i < 4; i++) { w[i] = m.outline.width; col[i] = m.outline.colour; }
   // to the contract's sides: top, end, bottom, start (left to right)
-  return { widths: [w[0], w[1], w[2], w[3]], colour: col.find((c, i) => w[i] > 0 && c) || null, auto };
+  return { widths: [w[0], w[1], w[2], w[3]], colours: col, colour: col.find((c, i) => w[i] > 0 && c) || null, auto };
+}
+
+/* Each corner's radius in px as the page computes it, a percentage a share of the box (CSS Backgrounds 3 §4.1); NaN, which no
+   number is within tolerance of, where a corner's two radii differ. */
+function radiiOf(m) {
+  return m.radius.map((r, i) => {
+    const w = m.css && words(m.css[`border-${CORNERS[i]}-radius`] || '');
+    if (!w || !w.length) return r;
+    const a = lengthOf(w[0], { pct: m.box.w }), b = lengthOf(w[1] ?? w[0], { pct: m.box.h });
+    return sameN(a, b) ? a : NaN;
+  });
+}
+/* Per axis: `inner`, what a percentage is of (the parent's content box, its padding box for a part out of the flow; CSS 2.1
+   §10.1), none for the root, whose room is the caller's; `used`, the part's size as its own box-sizing counts it; `shrinks`,
+   whether a flex parent may have made it smaller. */
+function sizeAt(m, up) {
+  const css = m.css || {}, out = /^(absolute|fixed)$/.test(css.position), edge = (e, p) => e.border[p[0]] + e.border[p[1]];
+  return Object.fromEntries([['width', 'w', [1, 3], ['start', 'end'], 'row'], ['height', 'h', [0, 2], ['top', 'bottom'], 'column']].map(([k, d, b, p, flow]) => {
+    const pad = (e) => e.padding[p[0]] + e.padding[p[1]];
+    return [k, { inner: up && css.position !== 'fixed' ? up.box[d] - edge(up, b) - (out ? 0 : pad(up)) : undefined,
+      used: css['box-sizing'] === 'border-box' ? m.box[d] : m.box[d] - edge(m, b) - pad(m),
+      shrinks: !!up && !out && /flex/.test(up.display) && up.direction.startsWith(flow) && css['flex-shrink'] !== '0' }];
+  }));
 }
 
 /* Rows for one combination: what the contract says of each part against what the page drew. `ctx`: `at`, the
@@ -378,9 +661,10 @@ export function compareOne(exp, page, chains, colours, { at = '', value = null, 
       row(id, '', 'drawn', m ? 'hidden' : 'absent', kindOf(ring ? 'focus ring missing' : 'part missing'));
       continue;
     }
-    if (x.direction && /flex/.test(m.display)) { if (m.direction.replace('-reverse', '') !== x.direction) row(id, 'direction', x.direction, m.direction, kindOf('direction')); }
+    if (x.direction === 'grid') { if (!/grid/.test(m.display)) row(id, 'direction', x.direction, m.display, kindOf('not laid out')); }
+    else if (x.direction && /flex/.test(m.display)) { if (m.direction !== x.direction) row(id, 'direction', x.direction, m.direction, kindOf('direction')); }
     else if (x.direction && Object.values(exp).some((y) => y.parent === id)) row(id, 'direction', x.direction, m.display, kindOf('not laid out'));
-    if (x.gap !== undefined && /flex/.test(m.display)) { const g = x.direction === 'column' ? m.gap.row : m.gap.column; if (!sameN(x.gap, g)) row(id, 'gap', x.gap, g, kindOf('gap')); }
+    if (x.gap !== undefined && /flex/.test(m.display)) { const g = /^column/.test(x.direction) ? m.gap.row : m.gap.column; if (!sameN(x.gap, g)) row(id, 'gap', x.gap, g, kindOf('gap')); }
     else if (x.gap !== undefined) leave('gap on a box not laid out');
     for (const s of SIDES) if (x[`padding.${s}`] !== undefined && !sameN(x[`padding.${s}`], m.padding[s])) row(id, `padding.${s}`, x[`padding.${s}`], m.padding[s], kindOf('padding'));
     // (a line's no-size side is its stroke's in CSS, which has no zero-size box that paints)
@@ -405,18 +689,19 @@ export function compareOne(exp, page, chains, colours, { at = '', value = null, 
     }
     for (const f of ['x', 'y', 'end', 'bottom', 'cx', 'cy']) if (x[f] !== undefined && !sameN(x[f], m.inParent[f])) row(id, f, x[f], m.inParent[f], kindOf(unit(x[f], m.inParent[f], 'place')));
     // (a radius past half the box draws as half, in CSS and in Figma alike)
-    if (x.radius) { const cap = Math.min(m.box.w, m.box.h) / 2, e = x.radius.map((v) => Math.min(v, cap)), d = m.radius.map((v) => Math.min(v, cap)); if (!e.every((v, i) => sameN(v, d[i]))) row(id, 'radius', x.radius, m.radius, kindOf('radius')); }
+    if (x.radius) { const cap = Math.min(m.box.w, m.box.h) / 2, e = x.radius.map((v) => Math.min(v, cap)), d = radiiOf(m).map((v) => Math.min(v, cap)); if (!e.every((v, i) => sameN(v, d[i]))) row(id, 'radius', x.radius, m.radius, kindOf('radius')); }
     if (x.background !== undefined) {
       const want = colours[x.background], got = m.background;
       if (got && !Array.isArray(got)) row(id, 'background', want, got.image, kindOf('fill drawn otherwise'));
       else if (!sameC(want, got || [0, 0, 0, 0])) row(id, 'background', want, got, kindOf(otherMode(x, 'background', got || [0, 0, 0, 0], true) ? 'token in another mode' : 'fill'));
-    } else if (Array.isArray(m.background) && m.background[3] > 0 && x.kind !== 'instance') row(id, 'background', null, m.background, kindOf('fill not in contract'));
+    } else if (!(x.facts && x.facts.background) && Array.isArray(m.background) && m.background[3] > 0 && x.kind !== 'instance') row(id, 'background', null, m.background, kindOf('fill not in contract'));
     if (x.stroke) {
       const st = strokeOf(m), none = x.stroke.every((v) => v === 0);
       // (a line, no wide or no tall, stroked all round draws one line: a border on any one edge draws the same)
       const widthsSame = x.line ? sameN(Math.max(...x.stroke), Math.max(...st.widths)) : x.stroke.every((v, i) => sameN(v, st.widths[i]));
       if (!widthsSame) row(id, 'stroke.width', x.stroke, st.widths, kindOf(none ? (st.auto ? 'browser focus ring' : 'stroke not in contract') : 'stroke width'));
       else if (x.strokeColour !== undefined && !none && !sameC(colours[x.strokeColour], st.colour)) row(id, 'stroke.color', colours[x.strokeColour], st.colour, kindOf(otherMode(x, 'strokeColour', st.colour, true) ? 'token in another mode' : 'stroke colour'));
+      else if (x.strokeColours && !none) SIDES.forEach((s, i) => { if (x.stroke[i] > 0 && !sameC(colours[x.strokeColours[i]], st.colours[i])) row(id, `stroke.color.${s}`, colours[x.strokeColours[i]], st.colours[i], kindOf('stroke colour')); });
     }
     if (x.color !== undefined && !sameC(colours[x.color], m.color)) row(id, 'color', colours[x.color], m.color, kindOf(otherMode(x, 'color', m.color, true) ? 'token in another mode' : 'text colour'));
     if (x.fontSize !== undefined && !sameN(x.fontSize, m.fontSize)) row(id, 'fontSize', x.fontSize, m.fontSize, kindOf(otherMode(x, 'fontSize', m.fontSize) ? 'token in another mode' : 'text size'));
@@ -425,6 +710,14 @@ export function compareOne(exp, page, chains, colours, { at = '', value = null, 
     if (x.fontFamily !== undefined && String(x.fontFamily).toLowerCase() !== String(m.fontFamily).toLowerCase()) row(id, 'fontFamily', x.fontFamily, m.fontFamily, kindOf(otherMode(x, 'fontFamily', m.fontFamily) ? 'token in another mode' : 'text family'));
     if (x.letterSpacing !== undefined && !sameN(x.letterSpacing, m.letterSpacing)) row(id, 'letterSpacing', x.letterSpacing, m.letterSpacing, kindOf('letter spacing'));
     if (x.opacity !== undefined && !sameN(x.opacity, m.opacity)) row(id, 'opacity', x.opacity, m.opacity, kindOf('opacity'));
+    if (x.facts) {
+      const up = id === 'root' ? null : elementOf(x.parent), at2 = { ...page.view, em: 'fontSize' in x.facts ? up && up.fontSize : m.fontSize, parentColor: up && up.css && up.css.color, border: x.stroke, drawnBorder: m.border, size: sizeAt(m, up) };
+      for (const [f, want] of Object.entries(x.facts)) {
+        const r = m.css ? judge(f, want, m.css, at2) : { unread: `${f}: not read` };
+        if (r.unread) leave(r.unread);
+        if (r.drawn !== undefined) row(id, f, want, r.drawn, kindOf(f));
+      }
+    }
   }
   // a part of this component's own the page draws where the contract draws none
   for (const p of page.parts) if (p.own && p.shown && !wanted.has(p.chain)) rows.push({ at: `${at}/[${p.chain}]`, contract: null, drawn: 'drawn', kind: 'part not in contract' });
@@ -509,8 +802,8 @@ export async function measureComponent({ library, folder, tokensCss, settingsOf,
       // (a glyph the project's faces lack included: this leg rows it, where the self leg notes it; served.mjs facesMissing)
       const found = await facesMissing(tab, '#stage', faces), unserved = [...found, ...found.lacks];
       if (unserved.length) { rows.push({ at: `${at}/root`, contract: 'a face the project serves', drawn: unserved.join('; '), kind: 'face not served' }); continue; }
-      const colours = [...new Set(Object.values(parts).flatMap((x) => [x.background, x.strokeColour, x.color, ...['background', 'strokeColour', 'color'].flatMap((f) => (x.tokens[f] ? Object.values(value.modes(x.tokens[f])) : []))]).filter((v) => typeof v === 'string'))];
-      const page = await call(tab, readPage, tag, colours);
+      const colours = [...new Set(Object.values(parts).flatMap((x) => [x.background, x.strokeColour, ...(x.strokeColours || []), x.color, ...['background', 'strokeColour', 'color'].flatMap((f) => (x.tokens[f] ? Object.values(value.modes(x.tokens[f])) : []))]).filter((v) => typeof v === 'string'))];
+      const page = await call(tab, readPage, tag, colours, PROPS);
       if (page.error) { rows.push({ at: `${at}/root`, contract: 'drawn', drawn: page.error, kind: 'render failed' }); continue; }
       rows.push(...compareOne(parts, page, chains, page.colours, { at, value, focus: pseudo.some((x) => x.startsWith('focus')), unread, skipped, stored }));
     }
