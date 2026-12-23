@@ -12,19 +12,24 @@
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
-import { DEADLINES, IMPORT_WAIT, figmaSender } from './to-figma.mjs';
+import { parseArgs } from 'node:util';
+import { DEADLINES, IMPORT_WAIT, endRun as stop, figmaSender, reasonOf } from './to-figma.mjs';
 import { figmaRgba, isComposed, partHome } from '../tokens/from-snapshot.mjs';
+const req = createRequire(import.meta.url), { keyOf2 } = req('./derive.cjs');
+
+// what is not stated, in the list `gaps`
+const gapAt = (gaps, at, kind, why) => gaps.push({ at, kind, why });
 
 /* The token file as data the plugin code writes: { collections: [{ name, modes, variables }], remote, gaps, named: each
    collection of its own → the variables it names, the ones it draws none of included }. */
 export function tokensPlan(tokenFile) {
-  const cols = tokenFile.collections || {}, gaps = [], gap = (at, kind, why) => gaps.push({ at, kind, why });
+  const cols = tokenFile.collections || {}, gaps = [];
   const namesOf = (c) => [...new Set((c.modes || []).flatMap((m) => Object.keys((c.values || {})[m] || {})))];
   const valuesAt = (c, n) => (c.modes || []).map((m) => ((c.values || {})[m] || {})[n]).filter((v) => v !== undefined);
   const homes = new Map();
   for (const [col, c] of Object.entries(cols)) for (const n of namesOf(c)) homes.set(n, [...(homes.get(n) || []), col]);
   const collections = [], remote = {};
-  const far = ([h, n]) => { const c = cols[h], key = c.remote && (c.keys || {})[n]; if (key) remote[JSON.stringify([h, n])] = key; };
+  const far = ([h, n]) => { const c = cols[h], key = c.remote && (c.keys || {})[n]; if (key) remote[keyOf2(h, n)] = key; };
   /* A colour at an opacity, each part its value or { variable, collection } (the snapshot's composedOf): { value, the
      parts that are values; parts, each other's [collection, name] }, or { why } it is not drawn. */
   const composedPlan = (raw) => {
@@ -45,29 +50,29 @@ export function tokensPlan(tokenFile) {
   };
   for (const [col, c] of Object.entries(cols)) {
     if (c.remote) continue;
-    if (c.extends) { gap(col, 'collection', 'it extends another, and which of its values are its own is not stated: not drawn'); continue; }
-    if (!(c.modes || []).length) { gap(col, 'collection', 'no mode stated: not drawn'); continue; }
+    if (c.extends) { gapAt(gaps, col, 'collection', 'it extends another, and which of its values are its own is not stated: not drawn'); continue; }
+    if (!(c.modes || []).length) { gapAt(gaps, col, 'collection', 'no mode stated: not drawn'); continue; }
     // (the first mode Figma makes is the collection's default, VariableCollection.defaultModeId, and no call moves it)
     const first = c.modes.includes(c.defaultMode) ? c.defaultMode : c.modes[0];
-    if (first !== c.defaultMode) gap(col, 'default-mode', `not stated: ${first}, its first`);
-    else if (first !== c.modes[0]) gap(col, 'mode-order', `its default ${first} comes first: Figma makes a collection with it`);
+    if (first !== c.defaultMode) gapAt(gaps, col, 'default-mode', `not stated: ${first}, its first`);
+    else if (first !== c.modes[0]) gapAt(gaps, col, 'mode-order', `its default ${first} comes first: Figma makes a collection with it`);
     const variables = [];
     for (const n of namesOf(c)) {
       const at = `${col}/${n}`, type = (c.types || {})[n], values = {};
-      if (!type) { gap(at, 'type', 'not stated, and a value does not say it: not drawn; retake the snapshot'); continue; }
+      if (!type) { gapAt(gaps, at, 'type', 'not stated, and a value does not say it: not drawn; retake the snapshot'); continue; }
       for (const m of c.modes) {
         const raw = ((c.values || {})[m] || {})[n], alias = ((c.alias || {})[m] || {})[n];
-        if (raw === undefined) { gap(`${at} in ${m}`, 'value', "not stated: left at Figma's own"); continue; }
+        if (raw === undefined) { gapAt(gaps, `${at} in ${m}`, 'value', "not stated: left at Figma's own"); continue; }
         const mix = isComposed(raw) ? composedPlan(raw) : null;
-        if (mix && mix.why) { gap(`${at} in ${m}`, 'value', `a colour and an opacity, ${mix.why}: left at Figma's own`); continue; }
+        if (mix && mix.why) { gapAt(gaps, `${at} in ${m}`, 'value', `a colour and an opacity, ${mix.why}: left at Figma's own`); continue; }
         const value = mix ? mix.value : type === 'COLOR' ? figmaRgba(raw) : raw;
-        if (value === null) { gap(`${at} in ${m}`, 'value', `${JSON.stringify(raw)} is read as no colour: left at Figma's own`); continue; }
+        if (value === null) { gapAt(gaps, `${at} in ${m}`, 'value', `${JSON.stringify(raw)} is read as no colour: left at Figma's own`); continue; }
         values[m] = { value, ...(mix && { parts: mix.parts }) };
         for (const to of Object.values((mix && mix.parts) || {})) far(to);
         if (alias === undefined) continue;
         // (an alias is stored by name: the one other variable of that name that holds the value Figma resolved)
         const to = (homes.get(alias) || []).filter((h) => !(h === col && alias === n) && valuesAt(cols[h], alias).some((v) => JSON.stringify(v) === JSON.stringify(raw)));
-        if (to.length !== 1) { gap(`${at} in ${m}`, 'alias', `of ${alias}, which ${to.length ? `${to.join(' and ')} hold` : 'no collection here holds at its value'}: drawn as its value`); continue; }
+        if (to.length !== 1) { gapAt(gaps, `${at} in ${m}`, 'alias', `of ${alias}, which ${to.length ? `${to.join(' and ')} hold` : 'no collection here holds at its value'}: drawn as its value`); continue; }
         values[m].alias = [to[0], alias];
         far(values[m].alias);
       }
@@ -80,19 +85,18 @@ export function tokensPlan(tokenFile) {
   return { collections, remote, gaps, named };
 }
 
-/* Runs in Figma's plugin, so it reaches nothing outside itself. A collection of a name the file already has is left as
+/* Runs in Figma's plugin, so it reaches nothing outside itself but what `code` sends with it. A collection of a name the file already has is left as
    it is, said, and its variables serve the aliases that name them: a second run changes nothing. */
 async function writeTokens(T) {
-  const gaps = [...T.gaps], gap = (at, kind, why) => gaps.push({ at, kind, why }), made = [], vars = new Map(), ours = [];
-  const at = (c, n) => JSON.stringify([c, n]), why = (e) => String((e && e.message) || e).split('\n')[0];
-  const tried = (where, kind, f) => { try { return f(); } catch (e) { gap(where, kind, `Figma refuses it: ${why(e)}`); return undefined; } };
+  const gaps = [...T.gaps], made = [], vars = new Map(), ours = [];
+  const tried = (where, kind, f) => { try { return f(); } catch (e) { gapAt(gaps, where, kind, `Figma refuses it: ${reasonOf(e)}`); return undefined; } };
   const held = await figma.variables.getLocalVariableCollectionsAsync(), local = await figma.variables.getLocalVariablesAsync();
   try {
     for (const c of T.collections) {
       const has = held.filter((x) => x.name === c.name);
       if (has.length) {
-        gap(c.name, 'collection', 'the file has one of that name: left as it is');
-        if (has.length === 1) for (const v of local) if (v.variableCollectionId === has[0].id) vars.set(at(c.name, v.name), v);
+        gapAt(gaps, c.name, 'collection', 'the file has one of that name: left as it is');
+        if (has.length === 1) for (const v of local) if (v.variableCollectionId === has[0].id) vars.set(keyOf2(c.name, v.name), v);
         continue;
       }
       const col = figma.variables.createVariableCollection(c.name), modes = {};
@@ -102,13 +106,13 @@ async function writeTokens(T) {
       for (const m of c.modes.slice(1)) modes[m] = tried(`${c.name} in ${m}`, 'mode', () => col.addMode(m));
       for (const v of c.variables) {
         const x = tried(`${c.name}/${v.name}`, 'variable', () => figma.variables.createVariable(v.name, col, v.type));
-        if (x) { vars.set(at(c.name, v.name), x); v.made = x; v.modes = modes; }
+        if (x) { vars.set(keyOf2(c.name, v.name), x); v.made = x; v.modes = modes; }
       }
     }
     // (an import may never answer, its library not enabled in the file: figma-fact:import-variable-hangs-without-library)
     const LATE = {};
     for (const [k, key] of Object.entries(T.remote)) {
-      try { const x = await __bounded(figma.variables.importVariableByKeyAsync(key), T.wait, LATE); if (x === LATE) throw new Error(`no answer in ${T.wait / 1000} s`); vars.set(k, x); } catch (e) { gap(JSON.parse(k).join('/'), 'import', `its library's variable would not import: ${why(e)}`); }
+      try { const x = await __bounded(figma.variables.importVariableByKeyAsync(key), T.wait, LATE); if (x === LATE) throw new Error(`no answer in ${T.wait / 1000} s`); vars.set(k, x); } catch (e) { gapAt(gaps, JSON.parse(k).join('/'), 'import', `its library's variable would not import: ${reasonOf(e)}`); }
     }
     // (every variable is made before any value is set: an alias may name one of a later collection)
     for (const c of T.collections) for (const v of c.variables) {
@@ -117,9 +121,9 @@ async function writeTokens(T) {
       for (const [m, { value, alias, parts }] of Object.entries(v.values)) {
         if (!v.modes[m]) continue;
         const to = alias && vars.get(JSON.stringify(alias));
-        if (alias && !to) gap(`${name} in ${m}`, 'alias', `of ${alias.join('/')}, which is not reached: drawn as its value`);
+        if (alias && !to) gapAt(gaps, `${name} in ${m}`, 'alias', `of ${alias.join('/')}, which is not reached: drawn as its value`);
         const lost = to ? [] : Object.values(parts || {}).filter((p) => !vars.has(JSON.stringify(p)));
-        if (lost.length) { gap(`${name} in ${m}`, 'value', `made of ${lost.map((p) => p.join('/')).join(' and ')}, not reached: left at Figma's own`); continue; }
+        if (lost.length) { gapAt(gaps, `${name} in ${m}`, 'value', `made of ${lost.map((p) => p.join('/')).join(' and ')}, not reached: left at Figma's own`); continue; }
         tried(`${name} in ${m}`, 'value', () => {
           const links = Object.entries(to ? {} : parts || {}).map(([k, p]) => [k, figma.variables.createVariableAlias(vars.get(JSON.stringify(p)))]);
           x.setValueForMode(v.modes[m], to ? figma.variables.createVariableAlias(to) : links.length ? { ...value, ...Object.fromEntries(links) } : value);
@@ -133,8 +137,8 @@ async function writeTokens(T) {
   } catch (e) {
     // (a collection goes with its variables, VariableCollection.remove; one Figma keeps is named, the rest still removed)
     const kept = [];
-    for (const c of ours) { const name = c.name; try { c.remove(); } catch (x) { kept.push(`${name} (${why(x)})`); } }
-    throw new Error(`${why(e)}; ${kept.length ? `left half made, to delete by hand: ${kept.join(', ')}` : 'nothing it made is left'}`);
+    for (const c of ours) { const name = c.name; try { c.remove(); } catch (x) { kept.push(`${name} (${reasonOf(x)})`); } }
+    throw new Error(`${reasonOf(e)}; ${kept.length ? `left half made, to delete by hand: ${kept.join(', ')}` : 'nothing it made is left'}`);
   }
   return { made, unstated: { gaps } };
 }
@@ -207,8 +211,8 @@ export const changeSaid = ({ added, differs, fileOnly, same }) => [
 // a value that is another variable, as Figma writes one
 export const isAlias = (x) => !!x && x.type === 'VARIABLE_ALIAS';
 // (`wait`: how long an import is waited for, in ms, the drawing's own: to-figma.mjs, IMPORT_WAIT)
-// (the plugin code names isAlias and isComposed, so they go with it)
-const code = (f, tokenFile, wait) => `${DEADLINES}\nconst isAlias = ${isAlias}, isComposed = ${isComposed};\n${f.toString()}\nreturn await ${f.name}(${JSON.stringify({ ...tokensPlan(tokenFile), wait })});`;
+// (the plugin code names these five, so they go with it)
+const code = (f, tokenFile, wait) => `${DEADLINES}\nconst isAlias = ${isAlias}, isComposed = ${isComposed}, keyOf2 = ${keyOf2}, reasonOf = ${reasonOf}, gapAt = ${gapAt};\n${f.toString()}\nreturn await ${f.name}(${JSON.stringify({ ...tokensPlan(tokenFile), wait })});`;
 export const tokensCode = (tokenFile, wait = IMPORT_WAIT) => code(writeTokens, tokenFile, wait);
 export const compareCode = (tokenFile, wait = IMPORT_WAIT) => code(variableChanges, tokenFile, wait);
 
@@ -226,15 +230,13 @@ export async function drawTokens(exec, tokenFile, { run = false, say = console.l
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return fs.realpathSync(process.argv[1]); } catch { return null; } })()) {
-  const stop = (why, status = 2) => { console.error(why); process.exit(status); };
-  const argv = process.argv.slice(2), flag = (k) => argv.includes(k) && !!argv.splice(argv.indexOf(k), 1);
-  const opt = (k) => { const i = argv.indexOf(k); return i >= 0 ? argv.splice(i, 2)[1] : null; };
-  const run = flag('--run'), compare = flag('--compare'), label = opt('--project'), into = opt('--into'), [file] = argv;
+  const asked = () => { try { return parseArgs({ allowPositionals: true, options: { run: { type: 'boolean' }, compare: { type: 'boolean' }, project: { type: 'string' }, into: { type: 'string' } } }); } catch { return { values: {}, positionals: [] }; } }; // (none: the usage is said)
+  const { values: { run, compare, project: label, into }, positionals: argv } = asked(), [file] = argv;
   if (argv.length !== 1 || (run && compare) || (run || compare ? !label || !into : label || into)) stop('usage: to-figma-tokens.mjs <tokens.json>   prints the plugin code\n       to-figma-tokens.mjs <tokens.json> --compare|--run --project <label> --into <scratch fileKey>');
   const tokenFile = JSON.parse(fs.readFileSync(file, 'utf8'));
   if (!run && !compare) { await new Promise((done) => process.stdout.write(`${tokensCode(tokenFile)}\n`, done)); process.exit(0); }
   // the drawing's own gates and routes (to-figma.mjs --run): the project's scratch file alone, asked before anything starts
-  const req = createRequire(import.meta.url), { drawRefusal, targetFileRefusal } = await import('./draw-target.mjs');
+  const { drawRefusal, targetFileRefusal } = await import('./draw-target.mjs');
   const where = req('../snapshot/projects.cjs').layout(null, label);
   if (where.error) stop(where.error);
   let no = drawRefusal(label, into); if (no) stop(`refused: ${no}`);

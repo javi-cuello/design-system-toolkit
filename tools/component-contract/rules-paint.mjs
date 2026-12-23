@@ -82,7 +82,7 @@ export function gradientCss(g, box, colour) {
   return { value: `linear-gradient(${typeof deg === 'string' ? deg : `${n(((deg % 360) + 360) % 360)}deg`}, ${g.stops.map((st) => `${colour(st.color)} ${n(at(st.position) * 100)}%`).join(', ')})`, unread: [] };
 }
 // a clear one-pixel image: an image layer's place held until the project gives the image
-export const CLEAR = 'url("data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEAAAAALAAAAAABAAEAAAIBAAA=")';
+const CLEAR = 'url("data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEAAAAALAAAAAABAAEAAAIBAAA=")';
 /* The reasons a paint is not written that are a fact nothing records, not one CSS cannot say: css.mjs counts them apart. */
 const NO_MODE = 'an image fill whose scale mode the snapshot does not record', NO_TURN = 'a diagonal gradient recorded without its transform', NO_RADIAL = 'a radial gradient recorded without its transform';
 const NO_STOP = 'a gradient a stop of which names no colour', NO_RING = 'an angular gradient stroke recorded without its transform or stops', NO_SWEEP = 'an angular gradient recorded without its transform or stops', NO_COLOUR = 'a solid paint that names no colour';

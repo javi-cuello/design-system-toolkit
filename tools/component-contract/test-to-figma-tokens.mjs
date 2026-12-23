@@ -12,14 +12,12 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { fakeFigma } from './offline-figma.mjs';
 import * as W from './to-figma-tokens.mjs';
+import { file } from './fixtures/token-file.mjs';
 
 let n = 0; const failed = [];
 const ok = async (name, fn) => { try { await fn(); n++; console.log(`ok ${name}`); } catch (e) { failed.push(name); console.log(`FAIL ${name}\n${e.message}`); } };
 const execIn = (f) => (code) => new Function('figma', `return (async () => { ${code} })()`)(f.figma);
 const stateOf = async (f) => JSON.stringify([await f.figma.variables.getLocalVariableCollectionsAsync(), await f.figma.variables.getLocalVariablesAsync()]);
-const file = { collections: {
-  Roles: { modes: ['Light', 'Dark'], defaultMode: 'Light', types: { Text: 'COLOR' }, values: { Light: { Text: '#ff000080' }, Dark: { Text: '#00ff00' } }, alias: { Light: { Text: 'Red' } }, scopes: { Text: ['TEXT_FILL', 'SHAPE_FILL'] }, codeSyntax: { Text: { WEB: 'var(--text)' } }, descriptions: { Text: 'Words.' } },
-  Base: { modes: ['Value'], defaultMode: 'Value', types: { Red: 'COLOR', Gap: 'FLOAT', Fast: 'TIMING' }, values: { Value: { Red: '#ff000080', Gap: 8, Fast: 0.2 } }, hidden: ['Red'] } } };
 const edited = (f) => { const x = structuredClone(file); f(x.collections); return x; };
 
 await ok('a run that fails half way leaves none of what it made, and says so', async () => {

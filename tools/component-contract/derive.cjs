@@ -568,7 +568,7 @@ function sameParts(trees, links = {}, component = null, rounds = 64) {
   // A round that meets refusals keeps only the outermost (a refusal under a box a refused pairing had merged is the
   // merge's, not the part's) and starts again with no pairings; a round that pairs as the last one did is the answer.
   let named = new Map();
-  const off = new Set(), keyOf2 = (at, name) => JSON.stringify([at, name]);
+  const off = new Set();
   const ends = (at, name) => {
     let w = named.get(keyOf2(at, name));
     for (const met = new Set([name]); w && named.has(keyOf2(at, w.name)) && !met.has(w.name);) { met.add(w.name); w = named.get(keyOf2(at, w.name)); }
@@ -3090,4 +3090,7 @@ function wholeIn(all, mains, { reading = false } = {}) {
   return out;
 }
 
-module.exports = { RUN_OWN, partsById, layersByPlace, GROUPED, groupWords, groupConstraints, fieldsOf, sameParts, writtenOf, dims, cornered, derive, expand, selfCheck, flipPoint, SHAPE, variantDefaults, bridge, fold, mainsFrom, keyIndex, atProps, propsAt, glyphColour, glyphCollections, ownGlyphOf, placedGlyphs, ownStyling, OWN, normalForm, cornerless, byComponentName, ownGlyph, ownInsides, asPlaced, placedMatch, placedAs, wholeHosts, wholeIn, textGrows, overlaps, drawnChildren, FACTS };
+/* Two names as one key, neither running into the other. Also sent into Figma by its source (to-figma-tokens.mjs). */
+const keyOf2 = (at, name) => JSON.stringify([at, name]);
+
+module.exports = { keyOf2, RUN_OWN, partsById, layersByPlace, GROUPED, groupWords, groupConstraints, fieldsOf, sameParts, writtenOf, dims, cornered, derive, expand, selfCheck, flipPoint, SHAPE, variantDefaults, bridge, fold, mainsFrom, keyIndex, atProps, propsAt, glyphColour, glyphCollections, ownGlyphOf, placedGlyphs, ownStyling, OWN, normalForm, cornerless, byComponentName, ownGlyph, ownInsides, asPlaced, placedMatch, placedAs, wholeHosts, wholeIn, textGrows, overlaps, drawnChildren, FACTS };

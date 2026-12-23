@@ -1491,7 +1491,7 @@ export function unheldIn(id, e) {
   // (its own padding is drawn on a frame with no auto layout alone, RUNTIME padNone; a text layer has none, figma-nodes.json)
   const unpadded = e.kind === 'text' && !PADDED.some((f) => TEXT_PROPS.has(f)) ? 'a Figma text has no padding' : e.layout ? "its layout's padding is the one drawn" : null;
   if (unpadded) for (const [k, v] of Object.entries(e.padding && typeof e.padding === 'object' ? e.padding : {})) if (v !== undefined && INNER.get('padding').fields.has(k)) say(`padding.${k}`, v, unpadded);
-  const css = (x) => declarations(x, {}, { token: (n) => `var(--${n})`, textStyle: () => [] }), base = { kind: e.kind };
+  const css = (x) => declarations(x, {}, { token: String, textStyle: () => [] }), base = { kind: e.kind };
   for (const [k, v] of Object.entries(e)) {
     if (v === undefined || OWN_FIELDS.has(k) || FEATURE_FIELDS.has(`part.${k}`) || drawnFields.has(k)) continue;
     const got = css({ ...base, [k]: v }), said = got.unread.find((u) => u === k || u.startsWith(`${k} (`));
@@ -4878,15 +4878,18 @@ export const blendLook = (n, e) => {
   if (n.blendMode !== want) n.blendMode = want;
 };
 
+/* The first line of what a refusal says. Sent into Figma by its source. */
+export const reasonOf = (err) => String((err && err.message) || err).split('\n')[0];
+
 /* A text's ranges given their library text styles back, where a swap left only its fills (report 9ab420f0): `wants` is
    [[words, [[start, end, styleKey, decoration]]]], each on every text of the current page that reads exactly those words,
    since a range is a place in them. Each style is imported by key once; one that does not import is said and its ranges
    left as drawn, never another style put in its place. The style first, then the decoration (null: as the style has it).
-   Each failure is said with Figma's reason. Runs in Figma (rangeStylesSource), so it names nothing outside itself. */
+   Each failure is said with Figma's reason. Runs in Figma, reasonOf sent with it (rangeStylesSource), so it names nothing else outside itself. */
 export const rangeStyles = async (figma, wants) => {
-  const missing = new Set(), styles = new Map(), why = (err) => String((err && err.message) || err).split('\n')[0];
+  const missing = new Set(), styles = new Map();
   for (const key of new Set(wants.flatMap(([, rs]) => rs.map((r) => r[2]).filter(Boolean)))) {
-    try { const st = await figma.importStyleByKeyAsync(key); if (st && st.type === 'TEXT') styles.set(key, st); else missing.add(`text style ${key} (not a text style: its ranges left as drawn)`); } catch (err) { missing.add(`text style ${key} (${why(err)}: its ranges left as drawn)`); }
+    try { const st = await figma.importStyleByKeyAsync(key); if (st && st.type === 'TEXT') styles.set(key, st); else missing.add(`text style ${key} (not a text style: its ranges left as drawn)`); } catch (err) { missing.add(`text style ${key} (${reasonOf(err)}: its ranges left as drawn)`); }
   }
   const texts = figma.currentPage.findAllWithCriteria({ types: ['TEXT'] });
   let applied = 0;
@@ -4904,13 +4907,13 @@ export const rangeStyles = async (figma, wants) => {
         if (st) { await figma.loadFontAsync(st.fontName); await n.setRangeTextStyleIdAsync(start, end, st.id); }
         if (decoration) { for (const f of n.getRangeAllFontNames(start, end)) await figma.loadFontAsync(f); n.setRangeTextDecoration(start, end, decoration); }
         applied++;
-      } catch (err) { missing.add(`range ${start}-${end} of ${n.id} (${why(err)})`); }
+      } catch (err) { missing.add(`range ${start}-${end} of ${n.id} (${reasonOf(err)})`); }
     }
   }
   return { applied, missing: [...missing] };
 };
 /* rangeStyles as a plugin runs it: the bridge or the cloud, by the route figma-route chooses (figma-standard rule 63). */
-export const rangeStylesSource = (wants) => `return (${rangeStyles.toString()})(figma, ${JSON.stringify(wants)});`;
+export const rangeStylesSource = (wants) => `const reasonOf = ${reasonOf}; return (${rangeStyles.toString()})(figma, ${JSON.stringify(wants)});`;
 
 /* The styles a layer uses, any kind of layer: its text style, effect, fill and stroke styles, a text's per run where
    they are mixed. One reading for both walks that look for them, the drawing's own-file scan (RUNTIME) and the library
@@ -5886,6 +5889,8 @@ export { drawRoute, chooseRoute };
    with TOOLKIT_DRAW_ROUTE=cloud, by Figma's cloud with no Figma app open, each scratch file's parts kept once (drawRoute).
    Answers { cloud, exec(code, fileKey, timeout, say), cloudFor }, `say` what the call does there, asked again where it passes (draw-target.mjs sendRefusal); whatever refuses is said to `stop`, which ends the run.
    `libKey` is asked as a call is sent; `long` is why a call may outlast the bridge's budget (services.mjs LONG_MS). */
+// a command's end, said: its `stop`
+export const endRun = (why, status = 2) => { console.error(why); process.exit(status); };
 export async function figmaSender({ where, label, into, libKey, long, stop }) {
   let route; try { route = drawRoute(); } catch (e) { stop(e.message); }
   const cloud = route === 'cloud';
@@ -6699,7 +6704,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   const keyAt = (k) => { try { return JSON.parse(fs.readFileSync(path.join(where.paths.components, k, 'figma.json'), 'utf8')).key; } catch { return null; } };
   // (allowed past the bridge's budget, services.mjs LONG_MS: a component's drawing runs whole in one call, nine minutes for
   // 300 variants importing their graphics (drawRun), and the library lookup three (lookIn); a screen is a component here)
-  const { cloud, cloudFor, exec: send } = await figmaSender({ where, label, into, libKey: () => libKey, stop: (why) => { console.error(why); process.exit(2); },
+  const { cloud, cloudFor, exec: send } = await figmaSender({ where, label, into, libKey: () => libKey, stop: endRun,
     long: 'a drawing runs whole in one call (drawRun, up to 540 s), and the library lookup in one (lookIn, 180 s)' });
   // (what each call says it does, asked again where it passes, draw-target.mjs sendRefusal: every one here reads (readsBy) but the
   // drawing; that one is asked for in a registered file only where the gates above let it: the editor's confirmed update
