@@ -325,10 +325,10 @@ function shippedOf(c, L, G, sheetsMade) {
    what its contract generates. { folder: faults }. It sees a command that writes other than the generator makes; a file
    edited after it was shipped is seen only in a project's own folder (--root), and the number is said with that. */
 function shippedAsMade(L, G) {
-  const repo = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'ships-shipped-')), home = path.join(repo, 'figma-design-system'), was = process.env.TOOLKIT_PROJECTS_ROOT, KEY = 'MadeLibraryKey0000001';
+  const root = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'ships-shipped-')), repo = path.join(root, 'made'), home = path.join(repo, 'figma-design-system'), was = process.env.TOOLKIT_PROJECTS_ROOT, KEY = 'MadeLibraryKey0000001';
   const block = (tag, v) => `\`\`\`json ${tag}\n${JSON.stringify(v)}\n\`\`\`\n`;
   try {
-    process.env.TOOLKIT_PROJECTS_ROOT = repo;
+    process.env.TOOLKIT_PROJECTS_ROOT = root; fs.mkdirSync(repo);
     for (const f of ['components', 'icons', 'tokens.json']) fs.cpSync(path.join(L.at, f), path.join(repo, f), { recursive: true });
     fs.writeFileSync(path.join(repo, 'snapshot.config.json'), JSON.stringify({ toolkit: path.join(G.dir, '..', '..'), project: 'made', framework: 'react', paths: { tokens: 'tokens.json', components: 'components', componentStyles: 'styles', icons: 'icons' }, styles: { naming: { kind: 'class', prefix: 'ds-', part: '__' } } }));
     fs.mkdirSync(home);
@@ -339,7 +339,7 @@ function shippedAsMade(L, G) {
     if (where.error) throw new Error(`ships: ${where.error}`);
     const M = libraryIn(where, G), sheets = sheetsOf(M, G);
     return Object.fromEntries(each(M).map((c) => { try { return [c.folder, shippedOf(c, M, G, () => sheets)]; } catch (e) { return [c.folder, [`not generated: ${String(e.message).split('\n')[0]}`]]; } }));
-  } finally { if (was === undefined) delete process.env.TOOLKIT_PROJECTS_ROOT; else process.env.TOOLKIT_PROJECTS_ROOT = was; fs.rmSync(repo, { recursive: true, force: true }); }
+  } finally { if (was === undefined) delete process.env.TOOLKIT_PROJECTS_ROOT; else process.env.TOOLKIT_PROJECTS_ROOT = was; fs.rmSync(root, { recursive: true, force: true }); }
 }
 function auditsOf(L) {
   if (!L.where) return () => [`${NONE}no audit of this library is stored: it takes the library drawn in a Figma file with its descriptions, walked by the snapshot plugin, and the three audits filed on that walk`];
