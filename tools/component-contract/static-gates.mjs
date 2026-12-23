@@ -58,7 +58,7 @@ const familyOf = (prop) => (/^(?:-webkit-)?(transition|animation)(?:-|$)/.exec(p
    state as a number or that is another rule's or its parent's to say (`inherit`, `revert`, `revert-layer`: css-cascade-5
    §7.3), null where it says neither (a delay, an easing). A shorthand with no duration has the initial 0s. */
 const ELSEWHERE = cssWide([], ['initial', 'unset']);
-const NEAR_ZERO_MS = 0.01;
+const NEAR_ZERO_MS = 0.01; // the base block's own duration (knowledge: accessibility in code, "The base block")
 function stops({ prop, value }) {
   const v = value.replace(/\s*!\s*important$/, ''), own = prop.replace(/^-webkit-/, '');
   if (/-(?:property|name)$/.test(own)) return v === 'none' ? true : ELSEWHERE(v) ? false : null;

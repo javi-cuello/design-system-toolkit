@@ -1020,6 +1020,7 @@ export function ownWords(s, up) {
    (passed as source); tested by test-from-code.mjs. */
 export function bareCursor(n, seen, named = false) {
   if (!named && n.localName.includes('-')) return null;
+  // our words (class, id, style, name): the attributes that say which element this is or how it looks, never what kind it is
   const names = (k) => /^(class|id|style|name)$|^data-/.test(k), copy = named ? document.createElement('no-kind') : n.cloneNode(false);
   for (const { name, value } of [...n.attributes]) if (named && names(name)) copy.setAttribute(name, value); else if (!named && names(name)) copy.removeAttribute(name);
   const k = copy.outerHTML;
