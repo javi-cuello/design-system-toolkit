@@ -17,6 +17,7 @@ import { lostOf, refusedLoss, figmaRoundLines, acceptOutcome, checkOutcome, coun
 import * as T from './to-figma.mjs';
 import { NS as DATA_NS_T } from './cloud-draw.mjs';
 import { notBuilt } from '../shared/built.mjs';
+import { heard } from './fixtures/cases.mjs';
 
 let n = 0;
 const ok = (name, cond, detail) => { n++; if (!cond && detail !== undefined) console.error(detail); assert.ok(cond, name); console.log('ok', name); };
@@ -43,8 +44,7 @@ const was = process.env.TOOLKIT_PROJECTS_ROOT, wasRoots = process.env.TOOLKIT_RO
 process.env.TOOLKIT_PROJECTS_ROOT = root; process.env.TOOLKIT_ROUND_TRIP_ROOTS = roots;
 // (the alias key, a test's own, never this machine's ~/.toolkit/alias-key: made on first use)
 process.env.TOOLKIT_ALIAS_KEY_FILE = path.join(root, 'keys', 'alias-key');
-const said = [];
-const say = (l) => said.push(l);
+const { said, say } = heard();
 // a drawing changed after the fact: every line's strokes and every frame's clip set as `after` says, as a change to
 // to-figma.mjs would leave them (2026-11-30: the lines drawn with no stroke, the clips turned off)
 const changed = (after) => ({ ...T, pluginCode: (...a) => T.pluginCode(...a).replace(/return __res;$/, `{ const s = await figma.getNodeByIdAsync(__res.set); for (const x of s.findAll(() => true)) { ${after} } }\nreturn __res;`) });

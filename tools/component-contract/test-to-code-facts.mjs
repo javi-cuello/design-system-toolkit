@@ -2,10 +2,11 @@
 // tools/component-contract/to-code.mjs and css.mjs: each capability a layer states, as the sheet writes it, and what CSS cannot
 // say of it (the rest of the sheet's cases are test-to-code.mjs's).
 import { isDeepStrictEqual } from 'node:util';
-import fs from 'node:fs';
 import { BASE, tokenNames } from './to-code.mjs';
 import { declarations, uncommented } from './css.mjs';
 import { ELEMENT } from './site.mjs';
+import capabilities from './capabilities.json' with { type: 'json' };
+import cssProperties from './css-properties.json' with { type: 'json' };
 import { cssNames, typeFromFigma } from './rules.mjs';
 import { ok, passed, sheetRules, ruleAt, has, names, decl, clean } from './fixtures/to-code-cases.mjs';
 
@@ -14,8 +15,7 @@ import { ok, passed, sheetRules, ruleAt, has, names, decl, clean } from './fixtu
 // logical property it is on a horizontal page, css-logical-1 §4.1); null, not declared. A last cell names the property where the
 // capability names none, or its longhands. Each is written twice and is the same both times
 {
-  const read = (f) => JSON.parse(fs.readFileSync(new URL(f, import.meta.url), 'utf8'));
-  const css = new Map(read('./capabilities.json').map((c) => [c.id, cssNames(c)])), standard = new Set(read('./css-properties.json').properties);
+  const css = new Map(capabilities.map((c) => [c.id, cssNames(c)])), standard = new Set(cssProperties.properties);
   const properties = (id) => css.get(id).filter((p) => standard.has(p)).map((p) => p.replace(/width$/, 'inline-size').replace(/height$/, 'block-size'));
   const mdn = 'https://developer.mozilla.org/en-US/docs/Web/CSS/', figma = 'https://developers.figma.com/docs/plugins/api/';
   const row = (l) => () => decl({ kind: 'container', layout: { direction: 'row', wrap: true, gap: 8, ...l } }, { holds: true }), box = (e) => () => decl({ kind: 'container', ...e }, {}), text = (e) => () => decl({ kind: 'text', ...e }, {});

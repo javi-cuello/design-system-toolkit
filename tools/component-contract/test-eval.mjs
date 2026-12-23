@@ -18,8 +18,8 @@ import { selfDrawn, siteFiles, drawnAll, GENERATOR } from './site.mjs';
 import { withoutComments } from './faces.mjs';
 import { isDeepStrictEqual } from 'node:util';
 import { notBuilt } from '../shared/built.mjs';
+import { ok, passed, noFacts } from './fixtures/drawn-offline.mjs';
 
-let n = 0;
 // every excuse the fixtures below meet, by its gap id: each must be met once (checked at the end)
 const HERE_W = path.dirname(new URL(import.meta.url).pathname);
 // (what a store with no snapshot of its variables derives by: no walk release recorded, as projects.cjs deriveOptionsFor says it)
@@ -30,7 +30,6 @@ const seenGaps = new Set();
 const atDefault = (row) => (row && typeof row === 'object' && !Array.isArray(row.whens) ? { ...row, whens: [{}] } : row);
 const gapOf = (...a) => { const g = gapOf0(...a); return (at, row) => g(at, atDefault(row)); };
 const leftToCode = (...a) => { const g = gapOf(...a), yes = leftToCode0(...a); return (at, row) => { const r = g(at, row); if (r) seenGaps.add(r); if (!!r !== yes(at, atDefault(row))) throw new Error(`gapOf and leftToCode disagree at ${at}`); return !!r; }; };
-const ok = (name, cond, why) => { n++; if (!cond && why) console.error(why); assert.ok(cond, name); console.log('ok', name); };
 // a fixture's self and second readings fingerprinted as current (taken.json), so a reading is not stale for want of one:
 // a stale reading is never the same (isSame)
 const fresh = (home, c, folder = 'tag') => { fs.mkdirSync(path.join(home, 'round-trip'), { recursive: true }); fs.writeFileSync(path.join(home, 'round-trip', 'taken.json'), JSON.stringify({ self: { [folder]: { hash: hashOf(c) } }, second: { [folder]: { hash: hashOf(c) } } })); };
@@ -1500,7 +1499,7 @@ ok('a panel\'s accept replaces its own components and keeps every other\'s', JSO
     'b:z': [],
     'c:p': [{ at: 'props', library: 'a', drawn: 'b' }, { at: 'box.fills.0.color', library: 'x/y', drawn: 'x/z' }] });
   assert.deepStrictEqual(g.map((x) => [x.key, x.finishes, x.components, x.rows]), [['absolute.x | num → num', 1, 2, 2], ['name | word → word', 1, 1, 1], ['element | el:text → none', 0, 1, 1], ['fills.N.color | token → token', 0, 1, 1], ['props | word → word', 0, 1, 1]]);
-  assert.match(g[0].examples[0], /^a:x: icon\.absolute\.x -2 \| 10$/); n++;
+  ok('a gap group\'s example names its component, its row and both values', /^a:x: icon\.absolute\.x -2 \| 10$/.test(g[0].examples[0]), g[0].examples[0]);
 }
 
 { // ties are broken by name, so the ranking and the nearest list never move with the order the readings were read in
@@ -3477,11 +3476,11 @@ if (installedChrome() != null) {
 }
 
 { // what a call into the screens file says it does (draw-target.mjs sendRefusal): a call that says nothing is judged by its code, on either route
-  const { sendRefusal } = await import('./draw-target.mjs'), src = fs.readFileSync(new URL('./eval.mjs', import.meta.url), 'utf8'), facts = () => ({ registered: new Set(), unread: [], toolkitLibraries: new Set() });
+  const { sendRefusal } = await import('./draw-target.mjs'), src = fs.readFileSync(new URL('./eval.mjs', import.meta.url), 'utf8'), facts = noFacts;
   const routes = src.split('\n').filter((l) => /^ +exec = \(code, ms/.test(l)), door = (code, says) => sendRefusal('S', { ...says, code, facts });
   const sent = routes.map((l) => new Function('runner', 'figmaExec', 'svc', 'into', `let exec; ${l}; return exec;`)((code, ms, says) => door(code, says), (svc, into, code, ms, says) => door(code, says), {}, 'S'));
   ok('a call into the screens file that says nothing is judged by its code, through the cloud and the bridge: a write is never sent as a read with a notice', sent.length === 2 && sent.every((x) => /its code may write: figma\.createFrame/.test(x('figma.createFrame(); return 1;', 1) || '') && x('return 1', 1) === null && x('figma.createFrame(); return 1;', 1, undefined, { does: 'reads', leaves: 'a frame it removes' }) === null), routes);
 }
 
-console.log(`${n} passed`);
+passed();
 

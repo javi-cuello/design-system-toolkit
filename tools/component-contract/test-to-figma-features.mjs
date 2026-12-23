@@ -263,7 +263,7 @@ import { ok, passed, bare, byTable, drawnOffline } from './fixtures/drawn-offlin
       { props: { state: { type: 'enum', values: ['rest', 'on'], default: 'rest', figma: 'State' } }, variants: [{ when: { state: 'on' }, set: { 'grad.opacity': 0.5 } }] });
     delete c.anatomy.root.layout; Object.assign(c.anatomy.root, { overflow: 'hidden', overflowDirection: 'VERTICAL' });
     const keys = byTable(names, { textVars: true, values: { Ink: '#111111', 'Size/s': 14, 'Lead/s': 20 } }), fake = fakeFigma({ families: ['Brand Sans'] }), first = await runOffline(pluginCode(c, keys), fake), set = fake.byId.get(first.set);
-    const all = (n) => [n, ...(n.children || []).flatMap(all)], by = (name) => all(set).filter((n) => n.name === name), sources = () => by('Tile').map((n) => n.fills[0] && n.fills[0].sourceNodeId), read = () => JSON.stringify([all(set).map((n) => n.id), drawnShape(set, fake.varNames)]);
+    const all = (n) => [n, ...n.findAll()], by = (name) => all(set).filter((n) => n.name === name), sources = () => by('Tile').map((n) => n.fills[0] && n.fills[0].sourceNodeId), read = () => JSON.stringify([all(set).map((n) => n.id), drawnShape(set, fake.varNames)]);
     const update = async () => { const was = globalThis.figma; globalThis.figma = fake.figma; fake.figma.saveVersionHistoryAsync = async () => ({ id: '1' }); fake.figma.root.setSharedPluginData(DATA_NS, 'to-figma-running', '');
       try { return await new (async () => {}).constructor(pluginCode(c, keys, { before: PATCH_BEFORE(first.set), after: PATCH_AFTER, failed: PATCH_FAILED }))(); } finally { if (was === undefined) delete globalThis.figma; else globalThis.figma = was; } };
     const was = read(), res = await update(), pinned = by('Pin')[0].parent;

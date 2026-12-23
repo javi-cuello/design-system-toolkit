@@ -3895,8 +3895,7 @@ ok('inWordsOf: neither a drawn prop of another case nor one of another type is t
       === JSON.stringify(['styles b', 'icons i', 'components T', 'swaps Sun', 'container C']));
   fs.rmSync(home, { recursive: true, force: true }); }
 { // drawn against the stand-in for Figma (offline-figma.mjs): what the drawing sets on the nodes it makes
-  const { fakeFigma, runOffline } = await import('./offline-figma.mjs');
-  const drawn = async (c) => { const r = await runOffline(pluginCode(c, {}), fakeFigma()); if (r.error) throw new Error(r.error); return { ...r, at: (name) => Object.entries(r.shape).find(([k]) => k.endsWith(`/${name}`))[1] }; };
+  const { fakeFigma, runOffline } = await import('./offline-figma.mjs'), drawn = (c) => drawnOffline(c);
   // (2026-11-30: a frame Figma hugs at a size it keeps, holding only a layer placed out of its flow (a slot round its
   // backdrop), was drawn fixed: derive's hugHeld says it hugs there)
   const slot = (held) => ({ contract: 1, component: 'Card', props: {}, ...(held && { hugHeld: { 'slot.width': [{}], 'slot.height': [{}] } }),
@@ -5106,7 +5105,7 @@ ok('inWordsOf: neither a drawn prop of another case nor one of another type is t
   const row = (btn, inner, extra = {}) => ({ contract: 1, component: 'Row', props: { hint: { type: 'boolean', default: false, figma: 'Hint', shows: ['hint'] }, tip: { type: 'boolean', default: true, figma: 'Tip', shows: ['tip'] } }, variants: [],
     anatomy: { root: { kind: 'container', layout: { direction: 'row', gap: 0 } }, btn: { kind: 'instance', parent: 'root', order: 0, component: 'Btn', key: 'k-btn', ...btn },
       ...Object.fromEntries(Object.entries(inner).map(([id, e]) => [id, { parent: 'btn', name: id, ...e }])) }, ...extra });
-  const draw = async (c) => { const r = await runOffline(pluginCode(c, { variants: { Btn: { Btn: 'k-btn' }, Dot: { Dot: 'k-dot' } } }), fakeFigma({ known: lib })); if (r.error) throw new Error(r.error); return { ...r, at: (name) => Object.entries(r.shape).find(([k]) => k.endsWith(`/${name}`))[1] }; };
+  const draw = (c) => drawnOffline(c, { variants: { Btn: { Btn: 'k-btn' }, Dot: { Dot: 'k-dot' } } }, { known: lib });
   const glass = { icon: { kind: 'graphic', opacity: 0.4, blend: 'multiply', overflow: 'hidden' } };
   const walkedRow = await draw(row({}, glass)), codeRow = await draw(row({}, glass, { code: { from: 'code' } }));
   // covers to-figma: opacity blend-standard
@@ -5139,7 +5138,7 @@ ok('inWordsOf: neither a drawn prop of another case nor one of another type is t
     const look = { opacity: 0.4, blend: 'multiply', mask: true, smoothing: 0.6, radius: [1, 2, 3, 4], overflow: 'hidden', shadow: { layers: [{ type: 'DROP_SHADOW', blendMode: 'NORMAL', x: 1, y: 2, blur: 6, color: 'rgb(255 0 0)' }] }, border: { color: '#000000', width: [1, 2, 3, 4], align: 'outside', dash: [2, 3], join: 'round' } };
     const held = { opacity: 0.4, blendMode: 'MULTIPLY', isMask: true, cornerSmoothing: 0.6, topLeftRadius: 1, topRightRadius: 2, bottomRightRadius: 3, bottomLeftRadius: 4, clipsContent: true, effects: [cast], strokeTopWeight: 1, strokeRightWeight: 2, strokeBottomWeight: 3, strokeLeftWeight: 4, strokeAlign: 'OUTSIDE', dashPattern: [2, 3], strokeJoin: 'ROUND' };
     for (const extra of [{}, { code: { from: 'code' } }]) {
-      const go = async (btn, inner) => { const r = await runOffline(pluginCode(row(btn, inner, extra), { variants: { Btn: { Btn: 'k-btn' } } }), fakeFigma({ known: main })); if (r.error) throw new Error(r.error); return { missing: r.missing, at: (name) => Object.entries(r.shape).find(([k]) => k.endsWith(`/${name}`))[1] }; };
+      const go = (btn, inner) => drawnOffline(row(btn, inner, extra), { variants: { Btn: { Btn: 'k-btn' } } }, { known: main });
       const by = extra.code ? 'code' : 'a walk', off = (n) => Object.keys(held).filter((k) => !isDeepStrictEqual(n[k], held[k]));
       const [inst, box] = [await go(look, {}), await go({}, { box: { kind: 'container', ...look } })];
       ok(`every look a placed instance states, read from ${by}, is drawn over its component's`, !off(inst.at('Btn')).length, JSON.stringify([off(inst.at('Btn')), inst.missing]));
@@ -5260,7 +5259,7 @@ ok('inWordsOf: neither a drawn prop of another case nor one of another type is t
   const lib = { 'k-tag': { name: 'Tag', own: { width: 14, height: 24 }, layers: [{ type: 'FRAME', name: 'flag', width: 14, height: 24 }, { type: 'TEXT', name: 'AI', width: 12, height: 13, fontSize: 10 }] } };
   const tag = (inner, e = {}) => ({ contract: 1, component: 'Row', props: {}, variants: [], anatomy: { root: { kind: 'container', width: 60, height: 40 },
     t: { kind: 'instance', parent: 'root', order: 0, component: 'Tag', key: 'k-tag', width: 10.5, height: 14.31, absolute: { x: 0, y: 0 }, ...e }, ...Object.fromEntries(Object.entries(inner).map(([id, x]) => [id, { parent: 't', ...x }])) } });
-  const drawTag = async (c) => { const r = await runOffline(pluginCode(c, { variants: { Tag: { Tag: 'k-tag' } } }), fakeFigma({ known: lib, families: ['Inter'] })); if (r.error) throw new Error(r.error); return { ...r, at: (name) => Object.entries(r.shape).find(([k]) => k.endsWith(`/${name}`))[1] }; };
+  const drawTag = (c) => drawnOffline(c, { variants: { Tag: { Tag: 'k-tag' } } }, { known: lib, families: ['Inter'] });
   const kids = { flag: { kind: 'graphic', name: 'flag', width: 10.5, height: 18, order: 0 }, ai: { kind: 'text', name: 'AI', width: 9, height: 10, typography: 'literal 7.5/9.75 bold Inter', content: 'AI', order: 1 } };
   const scaled = await drawTag(tag(kids)), rescaled = (r) => (r.at('T').calls || []).some((c) => /^rescale\(0\.75\)$/.test(c));
   // covers to-figma: size-fixed

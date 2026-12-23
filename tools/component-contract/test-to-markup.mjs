@@ -1754,10 +1754,10 @@ ok('and to-code styles that input and its placeholder by the same selectors: the
   const glyph = { contract: 1, component: 'Mark', folder: 'mark', props: {}, anatomy: { root: { kind: 'container' }, dot: { kind: 'container', parent: 'root', order: 0 } }, variants: [] };
   const held = { line: { kind: 'container', name: 'Line', parent: 'root', order: 0 }, words: { kind: 'text', name: 'Words', parent: 'root', order: 1, content: 'One' }, mark: { kind: 'instance', name: 'Mark', component: 'Mark', parent: 'root', order: 2 } };
   const files = (x) => [toReact(x, 'rule', { naming: CLASS, library: { Rule: x, Mark: glyph } }), toElement(x, 'rule', { naming: ELEMENT, library: { Rule: x, Mark: glyph } }), toSnippet(x, 'rule', { naming: KIRBY, library: { Rule: x, Mark: glyph } })];
-  const bad = [], bare = (t) => t.replace(/\/\*[\s\S]*?\*\//g, '');
+  const bad = [];
   for (const el of VOID) for (const [i, t] of files(c(el, held)).entries()) {
     if (!new RegExp(`frontend-build: its <${el}> holds nothing inside it in HTML[^\\n]*line, words, mark`, "i").test(t)) bad.push(`${el} ${i}: unsaid`);
-    if (/One|Mark|"line"/.test(bare(t).replace(/^export const figma.*$/m, '')) || bare(t).includes(`</${el}>`)) bad.push(`${el} ${i}: ${bare(t).slice(-300)}`);
+    if (/One|Mark|"line"/.test(uncommented(t).replace(/^export const figma.*$/m, '')) || uncommented(t).includes(`</${el}>`)) bad.push(`${el} ${i}: ${uncommented(t).slice(-300)}`);
   }
   for (const [i, t] of files(c('hr')).entries()) if (/holds nothing inside it/.test(t) || t.includes('</hr>')) bad.push(`hr, nothing in it ${i}`);
   ok('an element HTML gives no content is written with none and no end tag, in each framework, what the design draws in it said by name', VOID.size > 10 && !bad.length, bad.slice(0, 4).join('\n')); }

@@ -5,7 +5,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { readElsewhere, UNHEARD, readVariables, NOT_CHECKABLE, paintOurs, compareSpec, compareVariables } from './oracle-figma.mjs';
-import { compareContract } from './oracle-figma-fixtures.mjs';
+import { compareContract, T } from './oracle-figma-fixtures.mjs';
+import { heard } from './fixtures/cases.mjs';
 
 
 /* Every property Figma's REST specification names, read from the published file itself (vendor/figma-rest-api-spec): a key right under a `properties:`. */
@@ -23,7 +24,7 @@ const restWords = (yaml) => {
 };
 
 /* ---- what REST states of a layer in a prototype and in Dev Mode, and of a variable */
-{ const T = (x, y) => [[1, 0, x], [0, 1, y]], bare = { styles: {}, components: {}, componentSets: {} };
+{ const bare = { styles: {}, components: {}, componentSets: {} };
   const kid = (name, o) => ({ id: name, name, type: 'FRAME', size: { x: 10, y: 10 }, relativeTransform: T(0, 0), scrollBehavior: 'SCROLLS', ...o });
   const doc = (kids, o) => ({ id: 'c', name: 'Box', type: 'COMPONENT', size: { x: 50, y: 50 }, overflowDirection: 'VERTICAL_SCROLLING', ...o, children: kids });
   const stored = (kids, o) => ({ name: 'Box', variants: [{ name: 'Box', type: 'COMPONENT', w: 50, h: 50, overflowDirection: 'VERTICAL', ...o, children: kids }] });
@@ -199,7 +200,7 @@ const restWords = (yaml) => {
   assert.deepEqual(off({ hidden: ['Danger'] }), [['variables:hidden', 'Color/Red', true, false], ['variables:hidden', 'Color/Danger', false, true]]);
   assert.deepEqual(compareVariables({ collections: {} }, answer).rows.map((r) => [r.kind, r.path, r.ours]), [['variables:collection', 'Color', 'missing']]);
   // the run reads them once a project, kept for --offline; a refusal (Enterprise alone has the endpoint) is said, never a red
-  { const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'oracle-variables-')), lines = [], asked = [], log = (l) => lines.push(l);
+  { const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'oracle-variables-')), { said: lines, say: log } = heard(), asked = [];
     const get = async (p) => { asked.push(p); return answer; }, no = async () => { throw new Error('figma /v1/files/K/variables/local: 403 no scope'); };
     const read = [await readVariables(no, 'K', { cache: dir, log }), await readVariables(no, 'K', { cache: dir, offline: true, log }), await readVariables(get, 'K', { cache: dir, log }), await readVariables(no, 'K', { cache: dir, offline: true, log })];
     assert.deepEqual([read, asked, lines], [[null, null, answer, answer], ['/v1/files/K/variables/local'], ['variables not read: figma /v1/files/K/variables/local: 403 no scope', 'variables not read: none kept']]);

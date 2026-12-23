@@ -1,0 +1,6 @@
+// What the suites of from-code.mjs give its page readers in place of a page's own.
+
+// a length the page gives in px, as a number; anything else is none
+export const pxOf = (v) => (/^-?[\d.]+px$/.test(v || '') ? parseFloat(v) : null);
+// an element at a box (`r`: left, top, right, bottom), of a computed style, holding others
+export const boxed = (r, st = {}, kids = []) => ({ r, st, children: kids, getBoundingClientRect: () => ({ left: r[0], top: r[1], right: r[2], bottom: r[3] }) });

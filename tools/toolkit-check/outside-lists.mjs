@@ -25,13 +25,14 @@ import { tokens, lists, outside } from './test-outside-lists.mjs';
 import { blankGenerated } from '../../skills/figma-plugin-creator/scripts/conformance.mjs';
 import { ariaRoles } from '../shared/kb-facts.mjs';
 import { isElement, isAttribute } from '../shared/web-names.mjs';
+import { kebab } from '../component-contract/oracle-dom.mjs';
 import { countRoot, counting, sayCount } from '../shared/count.mjs';
 import css from '../component-contract/css-properties.json' with { type: 'json' };
 import figma from '../component-contract/figma-nodes.json' with { type: 'json' };
 
 const CSS = new Set(css.properties), ROLES = new Set(Object.keys(ariaRoles().roles)), TYPES = new Set(Object.keys(figma.types));
 const FIELDS = new Set(Object.values(figma.types).flatMap((t) => t.props));
-const kebab = (w) => w.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`), compound = (w) => /[a-z](-|[A-Z])/.test(w);
+const compound = (w) => /[a-z](-|[A-Z])/.test(w);
 const isCss = (w) => CSS.has(w) || CSS.has(kebab(w)), isField = (w) => FIELDS.has(w);
 // each kind of name: what is one, and what is one nobody else would write
 const KINDS = {

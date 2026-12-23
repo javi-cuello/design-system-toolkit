@@ -7,6 +7,7 @@ import { createRequire } from 'node:module';
 const { expand, byComponentName } = createRequire(import.meta.url)('./derive.cjs');
 import { shadowKey } from '../parity/external.mjs';
 import { ok, passed } from './fixtures/drawn-offline.mjs';
+import { boxed } from './fixtures/page-stand-ins.mjs';
 import { barePx } from './from-code-boxes.mjs';
 
 // which outline is a box's own stroke and which a focus ring
@@ -653,7 +654,7 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
   // (a placed component's own elements read off the page: an element placed absolutely past its box, up to the first
   // that clips, on either axis, by any value but visible)
   const { placedSpills } = await import('./from-code.mjs'), { spillingParts, clipsOverflow } = await import('./rules.mjs');
-  const el = (r, st, kids = []) => ({ r, st, children: kids, getBoundingClientRect: () => ({ left: r[0], top: r[1], right: r[2], bottom: r[3] }) });
+  const el = boxed;
   const menu = el([0, 20, 10, 90], { position: 'absolute', overflow: 'visible' }), cut = el([0, 20, 10, 90], { position: 'absolute', overflow: 'visible' });
   const dropEl = el([0, 0, 10, 20], { position: 'relative', overflow: 'visible' }, [el([0, 0, 10, 20], { position: 'static', overflow: 'visible' }), menu, el([0, 0, 10, 20], { position: 'relative', overflow: 'visible clip' }, [cut])]);
   ok('placedSpills: a placed component\'s element placed past its box spills; one under a positioned box clipping on one axis does not',

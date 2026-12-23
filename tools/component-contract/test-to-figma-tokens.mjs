@@ -12,6 +12,7 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { fakeFigma } from './offline-figma.mjs';
 import { noFacts } from './fixtures/drawn-offline.mjs';
+import { heard } from './fixtures/cases.mjs';
 import * as W from './to-figma-tokens.mjs';
 import { file } from './fixtures/token-file.mjs';
 
@@ -34,10 +35,10 @@ await ok('a failed run whose own removal is refused names what it left, and stil
   assert.deepEqual((await f.figma.variables.getLocalVariableCollectionsAsync()).map((c) => c.name), ['Roles']);
 });
 await ok('the comparison names what a run would add, before it writes, and writes nothing', async () => {
-  const f = fakeFigma({}), said = [];
+  const f = fakeFigma({}), { said, say } = heard();
   const c = await execIn(f)(W.compareCode(file));
   assert.deepEqual(c, { added: ['Roles/Text', 'Base/Red', 'Base/Gap', 'Base/Fast'], differs: [], fileOnly: [], same: [] });
-  assert.equal(await W.drawTokens(execIn(f), file, { say: (x) => said.push(x) }), null); assert.equal(await stateOf(f), '[[],[]]');
+  assert.equal(await W.drawTokens(execIn(f), file, { say }), null); assert.equal(await stateOf(f), '[[],[]]');
   let before = null;
   // (each call says what it does there, or neither door sends it: draw-target.mjs sendRefusal)
   const does = [], left = [], telling = (code, say) => { left.push(say.leaves); does.push([say.does, sendRefusal('SCRATCH', { ...say, code, facts: noFacts })]); return execIn(f)(code); };
@@ -64,9 +65,9 @@ await ok('what the file holds and the token file lacks is said, never all the sa
   const whole = await execIn(f)(W.compareCode(edited((x) => { delete x.Base; x.Roles.alias = {}; })));
   assert.deepEqual(whole.fileOnly, [{ at: 'Base', field: 'collection', has: '3 variable(s)' }]);
   // (one the token file names and the plan could not draw is no variable of the file's alone: its gap says it)
-  const untyped = edited((x) => { delete x.Base.types.Gap; }), said = [];
+  const untyped = edited((x) => { delete x.Base.types.Gap; }), { said, say } = heard();
   assert.deepEqual((await execIn(f)(W.compareCode(untyped))).fileOnly, []);
-  for (const run of [false, true]) { said.length = 0; await W.drawTokens(execIn(f), untyped, { run, say: (x) => said.push(x) }); assert.equal(said.join('\n').split('? Base/Gap [type] not stated').length, 2, `the token file's own gap is said once, run ${run}`); }
+  for (const run of [false, true]) { said.length = 0; await W.drawTokens(execIn(f), untyped, { run, say }); assert.equal(said.join('\n').split('? Base/Gap [type] not stated').length, 2, `the token file's own gap is said once, run ${run}`); }
   assert.match(said.join('\n'), /\? Base \[collection\] the file has one of that name: left as it is/);
 });
 await ok('what the file holds otherwise is said, old and new, and a run leaves it', async () => {
