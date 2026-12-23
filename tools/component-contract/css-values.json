@@ -1,6 +1,6 @@
 {
 "source": "mdn-data 2.27.1 css/: each standard property's words and types, its syntax followed through syntaxes.json; color, the words of a colour's own syntax; experimental, the same of each property it marks so; the standard selectors, at-rules, functions and units",
-"heldBy": "tools/component-contract/test-coverage.mjs \"css-values.json is what mdn-data\"",
+"heldBy": "tools/component-contract/test-coverage.mjs \"css-values.json is what mdn-data says\"",
 "version": "2.27.1",
 "wide": ["initial","inherit","unset","revert","revert-layer"],
 "color": ["currentColor"],

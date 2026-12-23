@@ -1,5 +1,6 @@
 {
  "source": "mdn-data 2.27.1 css/properties.json: every property whose status is standard, unprefixed; wide, the words every property takes: the syntax of `all`, which takes them alone; initial, each longhand's initial value",
+ "heldBy": "tools/component-contract/test-coverage.mjs \"css-properties.json is what mdn-data says\"",
  "wide": [
   "initial",
   "inherit",

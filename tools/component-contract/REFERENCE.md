@@ -228,11 +228,11 @@ On every component stored on 2026-10-05 — 419, across four projects — every 
 | File | What it holds |
 |---|---|
 | `coverage.json` | The waivers (dated, with a reason) and each scenario cell's rule, test, measure and enforcer, with paths from the repo root; `coverage.mjs --check` holds it. |
-| `css-properties.json` | Every standard, unprefixed CSS property (mdn-data), the cells of the `probe` family; made again by `coverage.mjs --css-from`. |
+| `css-properties.json` | Every standard, unprefixed CSS property (mdn-data), the cells of the `probe` family; made again from `vendor/mdn-data` by `coverage.mjs --css-from`. |
 | `contract-fields.json` | The contract's fields by place: `fields`, as `derive.cjs` writes them over `test-contract.mjs`'s cases, and `read`, those it never writes and `css.mjs` `declarations` writes other CSS without, over `test-to-code.mjs`'s, which only a contract from code or by hand holds (`contract-fields.mjs`, after a change to any of the four; `test-coverage.mjs` holds the file to it): what a feature's contract side is held to. A field no case shows is not in it, nor one only another tool reads. |
 | `css-values.json` | Each of those properties' words and value types, the same of each property mdn-data marks experimental, the words any colour takes, and CSS's selectors, at-rules, functions and units, written by the same command: what a feature's CSS side is held to. |
 | `figma-nodes.json` | Each Figma node type's properties and methods, and the words each field of a node or value object takes, from the plugin typings: the offline stand-in's node types, and what a feature's Figma side is held to (`offline-figma.mjs --node-sets`). |
-| `platform-fields.json` | Each node type's fields in Figma's REST API and the words of one that takes only words (rest-api-spec), and the members of the DOM's `Node` (@webref/idl), for a feature whose Figma side only REST says, or whose CSS side is the document itself; made again by hand, `coverage.mjs --fields-from`. |
+| `platform-fields.json` | Each node type's fields in Figma's REST API and the words of one that takes only words (rest-api-spec), and the members of the DOM's `Node` (@webref/idl), for a feature whose Figma side only REST says, or whose CSS side is the document itself; made again from `vendor/` by `coverage.mjs --fields-from`. |
 
 `probe-dash.mjs` is a probe, not a module: `node tools/component-contract/probe-dash.mjs` renders `border: Npx dashed` in headless Chrome at six widths and prints the dash and gap pixel runs from a screenshot, the measure behind `to-figma.mjs` `dashedFor`.
 

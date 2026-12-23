@@ -37,11 +37,9 @@
  *   node tools/component-contract/coverage.mjs --count sources [--root <dir>]   each feature's side with no official page saying it
  *   node tools/component-contract/coverage.mjs --count prose [--root <dir>]   the features whose Figma and CSS sides are still
  *                                                        prose, not data the published lists can be asked about (wrongIn)
- *   node tools/component-contract/coverage.mjs --css-from <mdn-data css/properties.json> <version>
- *                                                        css-properties.json and css-values.json made again, by hand, from a
- *                                                        new mdn-data (its other files are read beside the one named)
- *   node tools/component-contract/coverage.mjs --fields-from <rest-api-spec dist/api_types.ts> <version> <@webref/idl dom.idl> <version>
- *                                                        platform-fields.json made again, by hand, from both
+ *   node tools/component-contract/coverage.mjs --css-from      css-properties.json and css-values.json made again from vendor/mdn-data
+ *   node tools/component-contract/coverage.mjs --fields-from   platform-fields.json made again from vendor/figma-rest-api-spec and
+ *                                                        vendor/webref-idl (a new release of any: its files put there first)
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -203,33 +201,51 @@ export function cssValuesFrom({ properties, syntaxes, selectors, atRules, functi
   return { color: own(syntaxes.color.syntax), properties: words(standard(properties)), experimental: words(standard(properties, 'experimental')), selectors: standard(selectors).filter((k) => k.startsWith(':')), atRules: standard(atRules), functions: standard(functions), units: standard(units) };
 }
 
-/* platform-fields.json, from two published type files. REST's (figma/rest-api-spec, dist/api_types.ts): each of `types`
-   by its `type` word, its own fields and those of the types it is joined to (`&`), with the words of a field that takes
-   only words, else null. The DOM's (@webref/idl, dom.idl): the attributes and methods of the interface Node. */
-export function platformFieldsFrom(ts, idl, types) {
-  const bare = ts.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
-  const text = Object.fromEntries([...bare.matchAll(/^export type (\w+) =([\s\S]*?)(?=^export |(?![\s\S]))/gm)].map(([, n, t]) => [n, t]));
-  // (what stands outside a type's braces is what it is joined to; a field starts a line one brace in)
-  const split = (t) => { let depth = 0, outside = '', inside = ''; for (const ch of t) { if (ch === '}') depth--; if (depth) inside += depth > 1 && ch === '\n' ? ' ' : ch; else outside += ch; if (ch === '{') depth++; } return { outside, inside }; };
-  const wordsOf = (t, seen = []) => { const all = t.split('|').map((x) => x.trim()).filter(Boolean).map((x) => /^'([^']*)'$/.exec(x)?.slice(1) || (/^\w+$/.test(x) && text[x] && !seen.includes(x) ? wordsOf(text[x], [...seen, x]) : null)); return all.length && all.every(Boolean) ? all.flat() : null; };
-  const fieldsOf = (n, seen = new Set()) => {
-    if (seen.has(n) || !text[n]) return {};
-    seen.add(n);
-    const { outside, inside } = split(text[n]);
-    if (outside.includes('|')) return {};
-    const own = Object.fromEntries([...inside.matchAll(/^\s*(\w+)\??:([\s\S]*?)(?=^\s*\w+\??:|(?![\s\S]))/gm)].map(([, f, t]) => [f, wordsOf(t)]));
-    return Object.assign({}, ...[...outside.matchAll(/\w+/g)].map(([x]) => fieldsOf(x, seen)), own);
+/* The YAML a published OpenAPI file is written in: maps, lists and plain or quoted words, by their indent. A text that runs
+   over several lines keeps its first alone: prose, which nothing here reads. A bare number is one, never a word. */
+export function yamlOf(text) {
+  const lines = text.split('\n').filter((l) => l.trim() && !/^\s*#/.test(l)).map((l) => ({ pad: /^ */.exec(l)[0].length, text: l.trim() }));
+  const KEY = /^(?:"([^"]*)"|'([^']*)'|([^\s"'#].*?)):(?: +(.*))?$/, item = (l) => /^-( |$)/.test(l.text);
+  const word = (w) => (w === '{}' ? {} : w === '[]' ? [] : /^-?\d+(\.\d+)?$/.test(w) ? Number(w) : /^(["'])([\s\S]*)\1$/.exec(w)?.[2] ?? w);
+  let i = 0;
+  const past = (pad) => { while (i < lines.length && lines[i].pad > pad) i++; };
+  const read = (pad) => {
+    const list = item(lines[i]), out = list ? [] : {};
+    while (i < lines.length && lines[i].pad === pad && item(lines[i]) === list) {
+      if (list) {
+        const rest = lines[i].text.slice(1).trimStart(), at = pad + lines[i].text.length - rest.length;
+        if (KEY.test(rest)) { lines[i] = { pad: at, text: rest }; out.push(read(at)); } else { i++; out.push(word(rest)); past(pad); }
+      } else {
+        const said = KEY.exec(lines[i].text); if (!said) throw new Error(`no key: ${lines[i].text}`);
+        const next = lines[++i], under = next && (next.pad > pad || (next.pad === pad && item(next)));
+        out[said[1] ?? said[2] ?? said[3]] = said[4] === undefined && under ? read(next.pad) : word(said[4] ?? '');
+        past(pad);
+      }
+    }
+    return out;
   };
+  return read(0);
+}
+/* platform-fields.json's two halves, from two published files. REST's (figma/rest-api-spec, openapi.yaml): each of `types`
+   by its `type` word, its own fields and those of the schemas it is joined to (`allOf`), with the words of a field that takes
+   only words, else null. The DOM's (@webref/idl, dom.idl): the attributes and methods of the interface Node. */
+export function platformFieldsFrom(spec, idl, types) {
+  const schemas = spec.components.schemas, of = (x) => (x.$ref ? schemas[x.$ref.split('/').pop()] : x), sorted = (o) => Object.fromEntries(Object.entries(o).sort(([a], [b]) => (a < b ? -1 : 1)));
+  const wordsOf = (x) => { const t = of(x), all = t.enum || (t.oneOf || t.anyOf || []).flatMap((y) => wordsOf(y) || [null]); return all.length && all.every((w) => typeof w === 'string') ? all : null; };
+  // (a schema's own fields stand over those of the ones it names)
+  const fieldsOf = (x) => { const t = of(x), all = t.allOf || []; return Object.assign({}, ...[...all.filter((y) => y.$ref), ...all.filter((y) => !y.$ref)].map(fieldsOf), Object.fromEntries(Object.entries(t.properties || {}).map(([k, v]) => [k, wordsOf(v)]))); };
   const rest = {};
-  for (const n of Object.keys(text)) { const f = fieldsOf(n), [type] = f.type || []; if (f.type?.length === 1 && types.includes(type) && `${n}`.endsWith('Node')) rest[type] = Object.fromEntries(Object.entries(f).sort(([a], [b]) => (a < b ? -1 : 1))); }
+  for (const n of Object.keys(schemas).filter((k) => k.endsWith('Node'))) { const f = fieldsOf(schemas[n]), [type] = f.type || []; if (f.type?.length === 1 && types.includes(type)) rest[type] = sorted(f); }
   const node = /^interface Node\b[^{]*\{([\s\S]*?)^\};/m.exec(idl)?.[1] || '';
   const members = [...node.replace(/^\s*const .*$/gm, '').matchAll(/^\s*(?:\[[^\]]*\]\s*)?[^;(]*?(\w+)\s*(?:\([^;]*\))?;/gm)].map(([, m]) => m).sort();
-  return { rest: Object.fromEntries(Object.entries(rest).sort(([a], [b]) => (a < b ? -1 : 1))), members };
+  return { rest: sorted(rest), members };
 }
-/* The file's text, from the same two. */
-const platformFieldsJson = (ts, restVersion, idl, idlVersion, types) => {
-  const { rest, members } = platformFieldsFrom(ts, idl, types);
-  return `{\n"source": "coverage.mjs --fields-from, by hand: rest, figma/rest-api-spec dist/api_types.ts, each node type's fields and the words of one that takes only words; dom, @webref/idl dom.idl, the attributes and methods of Node",\n"rest": { "version": ${JSON.stringify(restVersion)}, "types": {\n${Object.entries(rest).map(([t, f]) => `${JSON.stringify(t)}: ${JSON.stringify(f)}`).join(',\n')}\n} },\n"dom": { "version": ${JSON.stringify(idlVersion)}, "members": ${JSON.stringify(members)} }\n}\n`;
+const VENDOR = path.join(HERE, 'vendor');
+/* The file's text, from the published files kept in vendor/. */
+export const platformFieldsJson = () => {
+  const read = (f) => fs.readFileSync(path.join(VENDOR, f), 'utf8'), spec = yamlOf(read('figma-rest-api-spec/openapi.yaml'));
+  const { rest, members } = platformFieldsFrom(spec, read('webref-idl/dom.idl'), Object.keys(readJson(path.join(HERE, 'figma-nodes.json')).types));
+  return `{\n"source": "coverage.mjs --fields-from: rest, figma/rest-api-spec openapi.yaml, each node type's fields and the words of one that takes only words; dom, @webref/idl dom.idl, the attributes and methods of Node; both kept in vendor/",\n"heldBy": ${JSON.stringify('tools/component-contract/test-coverage.mjs "platform-fields.json is what the published files say"')},\n"rest": { "version": ${JSON.stringify(spec.info.version)}, "types": {\n${Object.entries(rest).map(([t, f]) => `${JSON.stringify(t)}: ${JSON.stringify(f)}`).join(',\n')}\n} },\n"dom": { "version": ${JSON.stringify(readJson(path.join(VENDOR, 'webref-idl/package.json')).version)}, "members": ${JSON.stringify(members)} }\n}\n`;
 };
 
 /* Every cell, from the general sources: Map `<leg>:<id>` → { family, leg, id }. */
@@ -397,8 +413,19 @@ export const sourceItems = (entries) => entries.flatMap((c) => Object.keys(DEFIN
 /* The file's text, from the same data. */
 export const cssValuesJson = (data, version, wide) => {
   const v = cssValuesFrom(data), lines = (o) => Object.entries(o).map(([k, w]) => `${JSON.stringify(k)}: ${JSON.stringify(w)}`).join(',\n');
-  return `{\n"source": ${JSON.stringify(`mdn-data ${version} css/: each standard property's words and types, its syntax followed through syntaxes.json; color, the words of a colour's own syntax; experimental, the same of each property it marks so; the standard selectors, at-rules, functions and units`)},\n"heldBy": ${JSON.stringify('tools/component-contract/test-coverage.mjs "css-values.json is what mdn-data"')},\n"version": ${JSON.stringify(version)},\n"wide": ${JSON.stringify(wide)},\n"color": ${JSON.stringify(v.color)},\n"properties": {\n${lines(v.properties)}\n},\n"experimental": {\n${lines(v.experimental)}\n},\n${['selectors', 'atRules', 'functions', 'units'].map((k) => `"${k}": ${JSON.stringify(v[k])}`).join(',\n')}\n}\n`;
+  return `{\n"source": ${JSON.stringify(`mdn-data ${version} css/: each standard property's words and types, its syntax followed through syntaxes.json; color, the words of a colour's own syntax; experimental, the same of each property it marks so; the standard selectors, at-rules, functions and units`)},\n"heldBy": ${JSON.stringify('tools/component-contract/test-coverage.mjs "css-values.json is what mdn-data says"')},\n"version": ${JSON.stringify(version)},\n"wide": ${JSON.stringify(wide)},\n"color": ${JSON.stringify(v.color)},\n"properties": {\n${lines(v.properties)}\n},\n"experimental": {\n${lines(v.experimental)}\n},\n${['selectors', 'atRules', 'functions', 'units'].map((k) => `"${k}": ${JSON.stringify(v[k])}`).join(',\n')}\n}\n`;
 };
+/* Both CSS files' text, by name, from the mdn-data kept in vendor/. */
+export function cssFiles() {
+  const at = path.join(VENDOR, 'mdn-data'), { version } = readJson(path.join(at, 'package.json')), of = (n) => readJson(path.join(at, 'css', `${n}.json`));
+  const p = of('properties'), properties = Object.keys(p).filter((k) => !k.startsWith('-') && p[k].status === 'standard').sort(), wide = p.all.syntax.split('|').map((k) => k.trim());
+  if (!wide.every((k) => /^[a-z-]+$/.test(k))) throw new Error(`the syntax of all is no list of keywords: ${p.all.syntax}`);
+  const initial = Object.fromEntries(properties.filter((k) => typeof p[k].initial === 'string').map((k) => [k, p[k].initial]));
+  return {
+    'css-properties.json': JSON.stringify({ source: `mdn-data ${version} css/properties.json: every property whose status is standard, unprefixed; wide, the words every property takes: the syntax of \`all\`, which takes them alone; initial, each longhand's initial value`, heldBy: 'tools/component-contract/test-coverage.mjs "css-properties.json is what mdn-data says"', wide, properties, initial }, null, 1) + '\n',
+    'css-values.json': cssValuesJson({ properties: p, syntaxes: of('syntaxes'), selectors: of('selectors'), atRules: of('at-rules'), functions: of('functions'), units: of('units') }, version, wide),
+  };
+}
 const pad = (s, n) => String(s).padEnd(n);
 export function table({ rows }) {
   const lines = [`${pad('family', 11)}${pad('leg', 11)}${pad('covered', 9)}${pad('waived', 8)}${pad('unclassified', 14)}${pad('cells', 7)}needs-chrome`];
@@ -413,25 +440,8 @@ export function table({ rows }) {
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return fs.realpathSync(process.argv[1]); } catch { return null; } })()) {
   const argv = process.argv.slice(2);
-  if (argv[0] === '--fields-from') {
-    const [, ts, restVersion, idl, idlVersion] = argv;
-    if (!idlVersion) { console.error('--fields-from <rest-api-spec dist/api_types.ts> <version> <@webref/idl dom.idl> <version>'); process.exit(2); }
-    fs.writeFileSync(path.join(HERE, 'platform-fields.json'), platformFieldsJson(fs.readFileSync(ts, 'utf8'), restVersion, fs.readFileSync(idl, 'utf8'), idlVersion, Object.keys(readJson(path.join(HERE, 'figma-nodes.json')).types)));
-    console.log(`platform-fields.json written from rest-api-spec ${restVersion} and @webref/idl ${idlVersion}`);
-    process.exit(0);
-  }
-  if (argv[0] === '--css-from') {
-    const [file, version] = argv.slice(1);
-    if (!file || !version) { console.error('--css-from <mdn-data css/properties.json> <mdn-data version>'); process.exit(2); }
-    const p = readJson(file);
-    const properties = Object.keys(p).filter((k) => !k.startsWith('-') && p[k].status === 'standard').sort();
-    const wide = p.all.syntax.split('|').map((k) => k.trim());
-    if (!wide.every((k) => /^[a-z-]+$/.test(k))) { console.error(`--css-from: the syntax of all is no list of keywords: ${p.all.syntax}`); process.exit(1); }
-    fs.writeFileSync(path.join(HERE, 'css-properties.json'), JSON.stringify({ source: `mdn-data ${version} css/properties.json: every property whose status is standard, unprefixed; wide, the words every property takes: the syntax of \`all\`, which takes them alone; initial, each longhand's initial value`, wide, properties, initial: Object.fromEntries(properties.filter((k) => typeof p[k].initial === 'string').map((k) => [k, p[k].initial])) }, null, 1) + '\n');
-    const beside = (n) => readJson(path.join(path.dirname(file), `${n}.json`));
-    const data = { properties: p, syntaxes: beside('syntaxes'), selectors: beside('selectors'), atRules: beside('at-rules'), functions: beside('functions'), units: beside('units') };
-    fs.writeFileSync(path.join(HERE, 'css-values.json'), cssValuesJson(data, version, wide));
-    console.log(`css-properties.json and css-values.json: ${properties.length} properties and ${wide.length} CSS-wide keywords from mdn-data ${version}`);
+  if (argv[0] === '--fields-from' || argv[0] === '--css-from') {
+    for (const [name, text] of Object.entries(argv[0] === '--css-from' ? cssFiles() : { 'platform-fields.json': platformFieldsJson() })) { fs.writeFileSync(path.join(HERE, name), text); console.log(`${name} written from vendor/`); }
     process.exit(0);
   }
   const at = argv.indexOf('--stage'), stage = at >= 0 ? argv[at + 1] : null;

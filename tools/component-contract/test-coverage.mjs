@@ -8,7 +8,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { tally } from '../shared/count.mjs';
-import { cells, readTags, tagsIn, classify, table, editorRows, waiversFor, changesOf, startItems, featureItems, sourceItems, wrongIn, codeOnly, platformFieldsFrom, factLists, sidesOf, cssValuesFrom, cssValuesJson } from './coverage.mjs';
+import { cells, readTags, tagsIn, classify, table, editorRows, waiversFor, changesOf, startItems, featureItems, sourceItems, wrongIn, codeOnly, platformFieldsFrom, platformFieldsJson, yamlOf, factLists, sidesOf, cssValuesFrom, cssValuesJson, cssFiles } from './coverage.mjs';
 import { contractFieldsJson } from './contract-fields.mjs';
 import { worse } from '../toolkit-check/principles.mjs';
 import { scratchRepo } from '../shared/scratch-repo.mjs';
@@ -245,10 +245,13 @@ ok('…and 1 on an error, though nothing is unclassified', run({ TOOLKIT_COVERAG
     && says({ figma: [{ on: 'FRAME', field: 'scrollBehavior' }], rows: [] }, /FRAME has no field "scrollBehavior"/) && says({ figma: [{ on: 'FRAME', field: 'scrollBehaviour', api: 'rest' }], rows: [] }, /REST FRAME has no field "scrollBehaviour"/)
     && says({ figma: [{ on: 'FRAME', field: 'scrollBehavior', api: 'rest' }], rows: [['STICKY', null, null]] }, /REST FRAME\.scrollBehavior takes no "STICKY"/));
   ok('…one the plugin has too is not, nor an API or a node type there is none of', says({ figma: [{ on: 'FRAME', field: 'opacity', api: 'rest' }], rows: [] }, /plugin has FRAME\.opacity too/) && says({ figma: [{ on: 'FRAME', field: 'opacity', api: 'web' }], rows: [] }, /"web" is no API/) && says({ figma: [{ on: 'Paint', field: 'opacity', api: 'rest' }], rows: [] }, /"Paint" is no node type of Figma's REST/));
-  { const ts = "export type Held = {\n  /**\n   * a: 'NO'\n   */\n  a?: 'ONE' | Word\n  b: { c: number\n    d: 'IN' }\n}\nexport type Word = 'TWO' | 'THREE'\nexport type BoxNode = { type: 'BOX' } & Held & Any\nexport type OtherNode = { type: 'OTHER' } & Held\nexport type Any = BoxNode | OtherNode\n";
+  { const spec = yamlOf(['openapi: 3.1.0', '# a note', 'scopes:', '  user:read: Read it, whole', 'info:', '  version: 1.2.3', 'components:', '  schemas:', '    Held:', '      type: object', '      description: Its words, one:', '        two', '      properties:',
+      '        type:', '          type: string', '        a:', '          oneOf:', '            - type: string', '              enum:', '                - ONE', '            - $ref: "#/components/schemas/Word"',
+      '        b:', '          type: object', '          properties:', '            c:', '              type: number', '        d:', '          type: number', '          enum:', '          - 0', '          - 1', '        e: {}',
+      '    Word:', '      type: string', '      enum:', "        - 'TWO'", '        - "THREE"', ...['Box', 'Other'].flatMap((n) => [`    ${n}Node:`, '      allOf:', '        - type: object', '          properties:', '            type:', '              enum:', `                - ${n.toUpperCase()}`, '        - $ref: "#/components/schemas/Held"'])].join('\n'));
     const idl = 'interface NodeList {\n  getter Node? item(unsigned long index);\n};\ninterface Node : EventTarget {\n  const unsigned short ELEMENT_NODE = 1;\n  readonly attribute DOMString nodeName;\n  [SameObject] readonly attribute NodeList childNodes;\n  [CEReactions, NewObject] Node cloneNode(optional boolean subtree = false);\n};\n';
-    const got = platformFieldsFrom(ts, idl, ['BOX']);
-    ok('REST\'s fields are read through the types a node is joined to, only a field of words with its words; the DOM\'s without its constants', JSON.stringify(got) === JSON.stringify({ rest: { BOX: { a: ['ONE', 'TWO', 'THREE'], b: null, type: ['BOX'] } }, members: ['childNodes', 'cloneNode', 'nodeName'] }), got); }
+    const got = platformFieldsFrom(spec, idl, ['BOX']);
+    ok('REST\'s fields are read through the schemas a node is joined to, its own over theirs, only a field of words with its words, never a number\'s; the DOM\'s without its constants', JSON.stringify(got) === JSON.stringify({ rest: { BOX: { a: ['ONE', 'TWO', 'THREE'], b: null, d: null, e: null, type: ['BOX'] } }, members: ['childNodes', 'cloneNode', 'nodeName'] }), got); }
   ok('a custom property goes by mdn-data\'s name for it', wrongIn({ ...whole, css: [{ property: '--*' }], rows: [] }, lists).length === 0, wrongIn({ ...whole, css: [{ property: '--*' }], rows: [] }, lists));
   ok('currentcolor is a word of a property that takes a colour, in any case, and of no other', wrongIn({ ...whole, css: [{ property: 'border-top-color' }], rows: [[null, null, 'currentcolor'], [null, null, 'currentColor']] }, lists).length === 0 && says({ rows: [[null, null, 'currentcolor']] }, /font-variant-caps takes no "currentcolor"/));
   ok('a contract field is held to the ones derive writes, at the place it writes them', wrongIn({ ...whole, contract: [{ at: 'part', field: 'opacity' }, { at: 'text part', field: 'typography' }, { at: 'layout.padding', field: 'top' }, { at: 'prop', field: 'default' }], rows: [] }, lists).length === 0
@@ -268,12 +271,11 @@ ok('…and 1 on an error, though nothing is unclassified', run({ TOOLKIT_COVERAG
   // (the same data listed in another order is the same input: a package's order is no fact)
   { const other = Object.fromEntries(Object.entries(data).map(([k, o]) => [k, Object.fromEntries(Object.entries(o).reverse())]));
     ok('…the file made twice is the same, byte for byte, whatever order the data comes in', cssValuesJson(data, '1', ['initial']) === cssValuesJson(data, '1', ['initial']) && cssValuesJson(other, '1', ['initial']) === cssValuesJson(data, '1', ['initial'])); }
-  // (mdn-data as a checkout installs it: this one's docs site, or the main checkout's where this is a worktree)
-  { const file = JSON.parse(fs.readFileSync(path.join(HERE, 'css-values.json'), 'utf8')), common = spawnSync('git', ['-C', HERE, 'rev-parse', '--git-common-dir'], { encoding: 'utf8' }).stdout.trim();
-    const at = [path.resolve(HERE, '..', '..'), ...(common ? [path.dirname(path.resolve(HERE, common))] : [])].map((r) => path.join(r, `tools/docs-site/node_modules/.pnpm/mdn-data@${file.version}/node_modules/mdn-data/css`)).find((d) => fs.existsSync(d));
-    const read = (f) => JSON.parse(fs.readFileSync(path.join(at, `${f}.json`), 'utf8'));
-    if (at) ok(`css-values.json is what mdn-data ${file.version} says`, cssValuesJson({ ...Object.fromEntries(['properties', 'syntaxes', 'selectors', 'functions', 'units'].map((k) => [k, read(k)])), atRules: read('at-rules') }, file.version, file.wide) === fs.readFileSync(path.join(HERE, 'css-values.json'), 'utf8'), 'node tools/component-contract/coverage.mjs --css-from <its properties.json> <version>');
-    else console.log(`skip: css-values.json not held to mdn-data ${file.version}: not installed here`); }
+  // the lists made from what others publish are made again from the published files, kept in vendor/ with their licences
+  const css = cssFiles(), stored = (f) => fs.readFileSync(path.join(HERE, f), 'utf8');
+  ok('css-properties.json is what mdn-data says (coverage.mjs --css-from)', css['css-properties.json'] === stored('css-properties.json'));
+  ok('css-values.json is what mdn-data says (coverage.mjs --css-from)', css['css-values.json'] === stored('css-values.json'));
+  ok('platform-fields.json is what the published files say (coverage.mjs --fields-from)', platformFieldsJson() === stored('platform-fields.json'));
   const file = path.join(root, 'tools/component-contract/capabilities.json'), kept = fs.readFileSync(file, 'utf8'), proseOf = (list) => { fs.writeFileSync(file, JSON.stringify(list)); return { items: JSON.parse(run({}, '--count', 'prose', '--root', root, '--items').stdout) }; };
   const prose = { id: 'case', relation: 'same', figma: 'textCase', css: 'x' }, before = proseOf([whole]), after = proseOf([prose]);
   ok('a feature put back in prose is worse than the base, and one made data is not', worse({ A7: before }, { A7: after }).length === 1 && worse({ A7: after }, { A7: before }).length === 0, worse({ A7: before }, { A7: after }));
