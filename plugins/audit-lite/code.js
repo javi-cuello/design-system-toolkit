@@ -4369,6 +4369,10 @@ function unrecorded(n, o) {
   }
   for (const kind of ['fills', 'strokes', 'effects']) if (Array.isArray(has[kind])) for (const x of /** @type {any[]} */ (has[kind])) if (x.visible !== false) for (const k of unreadOf(x)) missing.push(`${n.name}.${kind}.${k}`);
   for (const k of reactionsOf(n).ids) missing.push(`${n.name}.reactions.${k}`);
+  // (the end a layer that stays put is pinned to, where an auto layout places it and `constraints` is left out: the fixed
+  // ones are the last of their frame's children, on top of what scrolls, @figma/plugin-typings 1.142.0)
+  const at = /** @type {any} */ (n.parent), pin = /** @type {any} */ (has.constraints);
+  if (at && at.numberOfFixedChildren && pin && !('constraints' in o) && (pin.horizontal !== 'MIN' || pin.vertical !== 'MIN') && at.children.slice(-at.numberOfFixedChildren).some((c) => c.id === n.id)) missing.push(`${n.name}.constraints`);
   if (stroked && has.strokeStyleId && !('strokeStyle' in o)) missing.push(`${n.name}.strokeStyleId`);
   return missing;
 }

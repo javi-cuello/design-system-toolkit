@@ -10,7 +10,7 @@ All notable changes. Format: Keep a Changelog; versioning: SemVer.
 - A layer set to Normal blending (`blendMode: NORMAL`), which draws apart from one that passes through; which way a frame scrolls (`overflowDirection`), how many of its layers stay put (`numberOfFixedChildren`), a layer's prototype `reactions`, and a component's `documentationLinks`.
 - A text with no style: its weight as a number (`fontWeight`) and its own bound fields in `bindings`. A text whose parts differ: each part (`styledTextSegments`), but for the fills `fillRanges` holds.
 - An instance that empties or hides the fill or stroke its component paints: `fills: []`, `strokes: []`.
-- The run's `unrecorded` list names what these leave out: a pattern's source layer, a shader's id and properties, a video's own crop, scale and filters, the ids a reaction leads to, a text field bound to two variables or in a part alone, parts whose font axes differ, and a decoration whose parts differ.
+- The run's `unrecorded` list names what these leave out: a pattern's source layer, a shader's id and properties, a video's own crop, scale and filters, the ids a reaction leads to, a text field bound to two variables or in a part alone, parts whose font axes differ, a decoration whose parts differ, and the end a layer that stays put is pinned to where an auto layout places it (`constraints`).
 - The run's `unrecorded` list names a text whose parts differ in trim, or in features or link where Figma gives no parts, and a stroke's colour style Figma did not give. Retake needed for any of these to show; a snapshot of an earlier release says nothing of them.
 
 ## [0.144.1] - 2026-12-22

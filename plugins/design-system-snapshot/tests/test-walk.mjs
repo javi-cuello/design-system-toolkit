@@ -2483,6 +2483,10 @@ ok("a mirror and a turn are carried apart", both.flip === "x" && both.rotation =
   const blends = []; for (const blendMode of modes) blends.push((await on({ blendMode })).blendMode);
   // covers walk: blend-pass-through
   ok("a layer that passes its blending through leaves no word, and one set to Normal, which draws differently, says so", !("blendMode" in await on({ blendMode: "PASS_THROUGH" })) && (await on({ blendMode: "NORMAL" })).blendMode === "NORMAL" && eq(await said({ blendMode: "NORMAL" }), []));
+  // (a layer with no word is one that passes through in a reading of 0.145.0 or later, and says nothing in an earlier one:
+  // the reading carries its walk's release, `_meta.plugin`, and tools/snapshot/spec.cjs's releaseOf and versionLess read it)
+  const { releaseOf, versionLess } = createRequire(import.meta.url)("../../../tools/snapshot/spec.cjs"), saysBlend = (plugin) => !versionLess(releaseOf({ _meta: { plugin } }) || "0", "0.145.0");
+  ok("a reading by an earlier walk, which dropped Normal, is told from one with nothing to record by the release it carries", saysBlend(VERSION) && !saysBlend("0.144.1") && !saysBlend(undefined));
   // covers walk: blend-standard
   ok("each of the 16 blend modes CSS shares is recorded by its name", modes.length === 16 && eq(blends, modes), blends.join());
 
@@ -2546,6 +2550,14 @@ ok("a mirror and a turn are carried apart", both.flip === "x" && both.rotation =
 
   // covers walk: css-fixed
   ok("a frame says how many of its layers stay put while it scrolls, and nothing where none does", (await on({ numberOfFixedChildren: 2 })).numberOfFixedChildren === 2 && !("numberOfFixedChildren" in await on({ numberOfFixedChildren: 0 })));
+  // (constraints are read only of a layer no auto layout places, so one that stays put in an auto layout's flow lost its end)
+  const stays = async (extra, frame) => {
+    const f = { ...box("Screen"), layoutMode: "VERTICAL", numberOfFixedChildren: 1, ...frame }, l = { ...box("Bar"), id: "8:2", constraints: { horizontal: "STRETCH", vertical: "MAX" }, ...extra };
+    f.children = [{ ...box("Body"), id: "8:1" }, l]; for (const c of f.children) c.parent = f;
+    const o = await walk(l, 1); return [o.constraints, unrecorded(l, o)];
+  };
+  ok("a layer that stays put while its auto layout scrolls has the end it is pinned to named unread, where the walk does not record it", eq(await stays({}), [undefined, ["Bar.constraints"]]), JSON.stringify(await stays({})));
+  ok("…recorded where it is placed by hand, and nothing said of one that scrolls or is pinned top left", eq([await stays({ layoutPositioning: "ABSOLUTE" }), await stays({}, { layoutMode: "NONE" }), await stays({}, { numberOfFixedChildren: 0 }), await stays({ constraints: { horizontal: "MIN", vertical: "MIN" } })], [["STRETCH/MAX", []], ["STRETCH/MAX", []], [undefined, []], [undefined, []]]));
   // covers walk: css-overflow-scroll
   ok("a frame says which way it scrolls, and nothing where it does not", eq(await Promise.all(["HORIZONTAL", "VERTICAL", "BOTH", "NONE"].map(async (overflowDirection) => (await on({ overflowDirection })).overflowDirection)), ["HORIZONTAL", "VERTICAL", "BOTH", undefined]));
 
