@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // tools/component-contract/from-code.mjs: each capability its pure readers answer, by its row in capabilities.json. No browser.
 import { ok, passed } from './fixtures/drawn-offline.mjs';
+import { pxOf } from './fixtures/page-stand-ins.mjs';
 
 // The capabilities no other case here asserts on and a pure reader answers: a row states one in CSS and gives the
 // contract's words for it. The property and value come from capabilities.json, the expected reading from the row's source,
@@ -381,7 +382,7 @@ import { ok, passed } from './fixtures/drawn-offline.mjs';
         return { ...Object.fromEntries(Object.entries(s).map(([p, v]) => [p.replace(/-(\w)/g, (_, c) => c.toUpperCase()), v])), getPropertyValue: (p) => s[side[p] || p] }; };
       const raw = [{ id: 'root', kind: 'container', parent: null, order: 0, layout: {}, box: [100, 20], ...more }, ...kids.map((_, i) => ({ id: `kid${i}`, kind: 'stub', parent: 'root', order: i }))], pulledBy = {}, insetBy = {}, notes = [];
       globalThis.document = { querySelector: at }; globalThis.getComputedStyle = styleOf;
-      try { await readSizes({ authoredWidth: async (_, sel, p) => (at(sel) || {})[p] ?? null, call: async (_, f, a) => f(a), L: {}, notes, A: { add() {} }, raw, styles: new Map(), lengthOf: (v) => (/^-?[\d.]+px$/.test(v || '') ? parseFloat(v) : null), mark: new Set(), turnedIds: new Set(), unsized: [], pulledBy, insetBy, shown: Object.fromEntries(raw.map((x) => [x.id, ['flex', 'block']])) }); }
+      try { await readSizes({ authoredWidth: async (_, sel, p) => (at(sel) || {})[p] ?? null, call: async (_, f, a) => f(a), L: {}, notes, A: { add() {} }, raw, styles: new Map(), lengthOf: pxOf, mark: new Set(), turnedIds: new Set(), unsized: [], pulledBy, insetBy, shown: Object.fromEntries(raw.map((x) => [x.id, ['flex', 'block']])) }); }
       finally { [globalThis.document, globalThis.getComputedStyle] = was; }
       return { gap: raw[0].layout.gap, padding: raw[0].layout.padding, pulled: pulledBy.root && [/kid\d/.exec(pulledBy.root.from)[0], pulledBy.root.props[0]], insetFrom: insetBy.root && Object.values(insetBy.root).map((x) => /kid\d/.exec(x.from)[0]).join(), notes };
     };
