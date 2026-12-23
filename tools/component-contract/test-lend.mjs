@@ -31,6 +31,14 @@ const read = (at) => JSON.parse(fs.readFileSync(at, 'utf8'));
   const alive = await f.exec(aliveCode([['A', { id: '1:1' }], ['B', { id: 'S:2', style: true }], ['C', { id: 'V:3', variable: true }], ['D', { id: '1:4' }], ['E', { id: '9:9' }]]));
   ok(JSON.stringify(alive) === '["A","B","C"]', 'aliveCode: a node, style and variable of their key pass; another key\'s node or one gone does not', alive); }
 
+// an import that answers leaves no deadline running in Figma behind it (each held the file's plugin 20 s, 2026-12-23)
+{ const { lendCode, nameCode } = await import('./lend.mjs'), node = { id: '1:1', key: 'A', name: 'A' };
+  const got = async () => node, figma = { importComponentSetByKeyAsync: got, importComponentByKeyAsync: got, importStyleByKeyAsync: got, variables: { importVariableByKeyAsync: got } };
+  const timers = () => process.getActiveResourcesInfo().filter((r) => r === 'Timeout').length, before = timers();
+  await new AsyncFunction('figma', lendCode([{ key: 'A' }, { key: 'B', style: true }, { key: 'C', variable: true }]))(figma);
+  await new AsyncFunction('figma', nameCode(['A']))(figma);
+  ok(timers() === before, 'lendCode and nameCode: an answered import drops its deadline', timers() - before); }
+
 // aliveCode past its run's deadline (globalThis.__toolkitDeadline, figma-audit server.mjs): a lookup that never answers
 // ends the code 5 s before it, answering null (the file silent: every kept id checked as it is taken), so its run never
 // outlasts its call in Figma and holds the file (report d4c0f1e1)

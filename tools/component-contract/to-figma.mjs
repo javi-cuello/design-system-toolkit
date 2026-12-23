@@ -86,14 +86,14 @@ const { expand } = req('./derive.cjs');
    every one: 1,440 take 0.1 s; a caller's `limit` cuts them, and the cut is said), expanded from both contracts and compared field by field, so how a contract is worded (its default,
    its order of values) does not count and what a variant draws does; then the props' names and kinds and the
    component's name. Rows: { at, library, drawn, in } where `in` counts the combinations it differs in. */
-/* A root that fills the room it is given is, in the room it was drawn or read in, that room's width (a ruling: a
+/* A root that fills the room it is given, or takes a share of it in per cent, is, in the room it was drawn or read in, that room's width (a ruling: a
    Figma component's own frame has no parent to fill, so a fixed width is how Figma says what code says as a fill
    of its container, and from-code reads the code in a room as wide as Figma's). Compared as that length. */
 function room(x) {
   const r = x && x.root;
   if (!r || !r.canvas) return x;
   const canvas = { ...r.canvas }, root = { ...r };
-  for (const k of ['width', 'height']) if (root[k] === 'fill' && typeof canvas[k] === 'number') { root[k] = canvas[k]; delete canvas[k]; }
+  for (const k of ['width', 'height']) if ((root[k] === 'fill' || String(root[k]).endsWith('%')) && typeof canvas[k] === 'number') { root[k] = canvas[k]; delete canvas[k]; }
   if (Object.keys(canvas).length) root.canvas = canvas; else delete root.canvas;
   return { ...x, root };
 }
@@ -4089,10 +4089,10 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   // the plan placed each variant in, as Figma's grid auto layout lays it out, 24 apart and 24 in; a Figma without grid
   // layout gets the same grid by hand, and the result says which, and why
   let layout = 'one variant';
-  // a variant that fills the room it is given, where no auto layout gives it: fixed at that room (its canvas), as a
+  // a variant that fills the room it is given, or takes a share of it in per cent, where no auto layout gives it: fixed at that room (its canvas), as a
   // set's track would hold it
   const fitRoom = (n, root) => { for (const [k, axis] of [['width', 'layoutSizingHorizontal'], ['height', 'layoutSizingVertical']]) {
-    const room = root[k] === 'fill' && (root.canvas || {})[k];
+    const room = (root[k] === 'fill' || String(root[k]).endsWith('%')) && (root.canvas || {})[k];
     if (!room) continue;
     const other = k === 'width' ? 'layoutSizingVertical' : 'layoutSizingHorizontal', was = n.layoutMode && n.layoutMode !== 'NONE' ? n[other] : null;
     if (was) sizeAs(n, axis, 'FIXED');

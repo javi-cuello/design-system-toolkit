@@ -36,7 +36,7 @@ return out;`;
    variable? } for each it got, each import bound to `ms`: a key it could not import is left out, and the drawing asks for
    it itself. A key is a set's or a component's, both asked at once and the first that answers taken, as RUNTIME's either. */
 export const lendCode = (list, ms = 20000) => `const L = ${JSON.stringify(list)}; const out = {};
-const bound = (p) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error('no answer')), ${ms}))]);
+const bound = async (p) => { let t; try { return await Promise.race([p, new Promise((_, no) => { t = setTimeout(() => no(new Error('no answer')), ${ms}); })]); } finally { clearTimeout(t); } };
 const either = (key) => new Promise((ok, no) => { let failed = 0; for (const f of [() => figma.importComponentSetByKeyAsync(key), () => figma.importComponentByKeyAsync(key)]) f().then(ok, () => { if (++failed === 2) no(new Error('neither')); }); });
 await Promise.all(L.map(async (x) => { try { const n = await bound(x.variable ? figma.variables.importVariableByKeyAsync(x.key) : x.style ? figma.importStyleByKeyAsync(x.key) : either(x.key)); if (n && n.id) out[x.key] = x.variable ? { id: n.id, variable: true } : x.style ? { id: n.id, style: true } : { id: n.id }; } catch (e) { /* asked again by the drawing */ } }));
 return out;`;
@@ -45,7 +45,7 @@ return out;`;
    null where Figma says no component has the key (deleted, or never published); a key it could not settle (no answer,
    another refusal) is left out, and the walk asks for it itself. */
 export const nameCode = (keys, ms = 20000) => `const K = ${JSON.stringify(keys)}; const out = {};
-const bound = (p) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error('no answer')), ${ms}))]);
+const bound = async (p) => { let t; try { return await Promise.race([p, new Promise((_, no) => { t = setTimeout(() => no(new Error('no answer')), ${ms}); })]); } finally { clearTimeout(t); } };
 const GONE = /not found|could not find|does not exist|no (published )?component/i;
 await Promise.all(K.map(async (key) => { const why = [];
   const n = await bound(new Promise((ok, no) => { for (const f of [() => figma.importComponentSetByKeyAsync(key), () => figma.importComponentByKeyAsync(key)]) f().then(ok, (e) => { why.push(String(e && e.message || e)); if (why.length === 2) no(new Error(why.join('; '))); }); })).catch((e) => e);

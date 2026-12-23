@@ -2343,6 +2343,9 @@ delete globalThis.figma;
   ok('a root filling a room as wide as the library\'s fixed width comes back the same; a wider room is a difference',
     roundTrip(c({ width: 320, height: 'hug' }), c({ width: 'fill', height: 'hug', canvas: { width: 320 } })).rows.length === 0
     && roundTrip(c({ width: 320, height: 'hug' }), c({ width: 'fill', height: 'hug', canvas: { width: 724 } })).rows.length === 1);
+  ok('a root in per cent of its room is, in Figma, as wide as it came to there',
+    roundTrip(c({ width: 160, height: 'hug' }), c({ width: '50%', height: 'hug', canvas: { width: 160 } })).rows.length === 0
+    && roundTrip(c({ width: 160, height: 'hug' }), c({ width: '50%', height: 'hug', canvas: { width: 362 } })).rows.length === 1);
 }
 
 {
