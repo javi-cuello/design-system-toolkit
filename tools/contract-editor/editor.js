@@ -3397,7 +3397,7 @@ async function openCreate() {
 function patchFigma() {
   const was = linkedTo(), name = was.component;
   const body = el('div', { class: 'ce-form' },
-    el('p', { text: `This changes ${name} in the library file itself. Each variant that stays keeps its instances, in every file, and they take the change when the library is published; a variant this draft no longer draws is removed. A version is saved in the file's history first.` }),
+    el('p', { text: `This changes ${name} in the library file itself. Each variant that stays keeps its instances, in every file, and they take the change when the library is published. A variant or property this draft no longer draws is removed only if ${name} is unpublished; otherwise it stays, but instances no longer show the values they gave such a property. A version is saved in the file's history first.` }),
     el('p', { class: 'ce-hint', text: 'Not the usual way: Push as new component draws it beside the library, to review first. The library file must be open in Figma with the Desktop Bridge. Refused, with nothing changed, if anyone has changed it in the library since this draft was made.' }),
     // the contract is the source: what goes into Figma is the official contract, so the draft becomes it first
     source === 'contract' ? el('p', { class: 'ce-hint', text: `The draft is saved as ${name}'s official contract first, whether or not Figma takes it.` }) : null);
@@ -3407,8 +3407,10 @@ function patchFigma() {
     return async () => {
       // saved as official before Figma was asked, so the draft is done with either way
       if (r.saved) await officialNow(was);
-      if (r.ok) status(`Updated in the library: ${r.output.split('\n').filter(Boolean).slice(-2).join(' ')}`); else told(`${name} not updated`, r.output);
-    };
+      // (shown whole either way: what was kept is said in its first line)
+      told(r.ok ? `${name} updated in the library` : `${name} not updated`, r.output);
+    });
+    return [];
   });
 }
 async function pullCode() {

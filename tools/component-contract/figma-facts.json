@@ -1238,6 +1238,20 @@
       "status": "checked",
       "source": "Plugin code through the official Figma MCP's use_figma, 2026-12-23, in a second file that uses a throwaway library made for it (two sets of two variants, each with a text and a boolean property): one instance of each set, read before the update and at 09:46:33 UTC, after a person chose \"Update all\" in the app. No other kind of override read (a fill, a nested instance). Not read: whether the old keys are still in the published library. No probe file kept: a plugin cannot publish",
       "on": "2026-12-23"
+    },
+    {
+      "id": "deleted-property-drops-its-values",
+      "fact": "A text, boolean or instance swap property deleted from a component set is gone from an instance's componentProperties with the value the instance gave it, and the instance's layer shows the main's again: its text, its visibility, its component.",
+      "status": "checked",
+      "source": "Plugin code through the Desktop Bridge (figma_execute), Figma 126.13.7, 2026-12-23, in a scratch file, all of it made in one frame and removed: a set of two variants with a layer linked to each property in both, one instance giving each its own value, read before and after deleteComponentProperty. Read in the file that holds the set, unpublished: not read in another file after a publish and an update. No probe file kept",
+      "on": "2026-12-23"
+    },
+    {
+      "id": "unlinked-property-keeps-its-values",
+      "fact": "A text, boolean or instance swap property left on a component set with no layer linked to it (each layer's componentPropertyReferences set to {}) stays in an instance's componentProperties with the value the instance gave it, but the instance's layer shows the main's: its text, its visibility, its component. The same holds of text and boolean values where the linked layer is removed and a new one of its name drawn unlinked. A layer linked to the property again, the old one or the new, shows the instance's value again.",
+      "status": "checked",
+      "source": "Plugin code through the Desktop Bridge (figma_execute), Figma 126.13.7, 2026-12-23, in a scratch file, all of it made in one frame and removed: a set of two variants with a layer linked to each property in both, one instance giving each its own value (text and visibility also written on the layer itself, which Figma takes as the property's value), read after the unlinking and after the linking again; the layer replaced for text and boolean alone. Read in the file that holds the set, unpublished: not read in another file after a publish and an update. No probe file kept",
+      "on": "2026-12-23"
     }
   ]
 }

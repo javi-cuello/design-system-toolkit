@@ -5670,7 +5670,7 @@ const DATA_NS = ${DQ}; const smoothingEffect = ${req('../snapshot/spec.cjs').smo
     status = await published(target);
     const late = overtaken('it asked whether the library set is published'); if (late) { fresh.remove(); return { refused: late }; }
   }
-  const stays = (what, where) => missing.say('kept', `${what} (no longer drawn, and kept: its set is published, or not known to be unpublished, publish status ${status}, so other files may use it)`, where);
+  const stays = (what, where, then = '') => missing.say('kept', `${what} (no longer drawn, and kept: its set is published, or not known to be unpublished, publish status ${status}, so other files may use it${then})`, where);
   patching();
   const changed = { kept: 0, added: 0, removed: 0, layers: 0 };
   // a property's own name, Figma's id less its #suffix
@@ -5682,11 +5682,12 @@ const DATA_NS = ${DQ}; const smoothingEffect = ${req('../snapshot/spec.cjs').smo
   // (a slot property new to the set, by the drawing's id: its key on the set is ids[], once a slot layer made it)
   const newSlots = [], merged = new Set();
   // each drawn property is paired above with the library's one of its name and type (two of one name and type, where the
-  // library holds one, refused there: never paired by order). Deleting one drops its values from every instance, in
-  // every file, which are not seen from here
+  // library holds one, refused there: never paired by order). Deleting one drops its values from every instance
+  // (figma-fact:deleted-property-drops-its-values), and other files' are not seen from here. One kept with no layer linked to it
+  // keeps them unshown, and a layer linked to it later shows them (figma-fact:unlinked-property-keeps-its-values)
   for (const k of gone) {
     if (!dropped.includes(k)) missing.say('kept', `slot ${nameOf(k)} (removing a slot is left to Figma)`);
-    else if (status) stays(`property ${nameOf(k)}`);
+    else if (status) stays(`property ${nameOf(k)}`, undefined, '; no layer drawn links to it, so an instance that set it keeps the value but shows what the set draws instead');
     else target.deleteComponentProperty(k);
   }
   for (const [k, d] of Object.entries(defsOf(fresh))) {

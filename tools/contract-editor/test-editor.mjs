@@ -1224,12 +1224,16 @@ try {
         await js(`document.querySelector('[data-figma-menu]').click()`);
         ok('a linked draft\'s Figma menu offers Pull, Push as new and Update the library component', await js(`[...document.querySelectorAll('#figma-menu:popover-open button')].map(b => b.textContent).join('|')`) === 'Pull from Figma|Push as new component|Update the library component…');
         // the update is asked only once its dialog is confirmed, and says so: the server refuses a request that does not
-        await js(`(() => { const f = window.fetch; window.__fetch = f; window.__asked = []; window.fetch = (u, o) => { if (String(u) !== 'sync') return f(u, o); const b = JSON.parse(o.body); window.__asked.push([b.action, b.confirm]); return Promise.resolve(new Response(JSON.stringify({ ok: false, output: 'held by the test' }))); }; })()`);
+        await js(`(() => { const f = window.fetch; window.__fetch = f; window.__asked = []; window.fetch = (u, o) => { if (String(u) !== 'sync') return f(u, o); const b = JSON.parse(o.body); window.__asked.push([b.action, b.confirm]); return Promise.resolve(new Response(JSON.stringify({ ok: true, output: 'Badge updated in place: property Hint kept\\nBadge as drawn\\nBadge timed' }))); }; })()`);
         await js(`[...document.querySelectorAll('#figma-menu button')].find((b) => b.firstChild.textContent === 'Update the library component…').click()`);
         const unconfirmed = await js(`JSON.stringify(window.__asked)`);
+        const warned = await js(`document.querySelector('[data-dialog]').textContent`);
+        ok('the update\'s dialog says a variant or property no longer drawn is removed only from an unpublished component, and what a kept property means', /removed only if .* is unpublished/.test(warned) && /published.*stays/.test(warned), warned);
         await js(`${inDialog('[data-dialog-save]')}.click()`); await new Promise((r) => setTimeout(r, 300));
         const confirmed = await js(`JSON.stringify(window.__asked)`);
         ok('Update the library component asks the server only once its dialog is confirmed, and tells it so', unconfirmed === '[]' && confirmed === '[["patch-figma",true]]', { unconfirmed, confirmed });
+        const result = await js(`(document.querySelector('[data-dialog][open] [data-sync-output]') || {}).textContent || ''`);
+        ok('an update that went through shows all it said, what was kept with it', /property Hint kept/.test(result) && /Badge timed/.test(result), result);
         await js(`window.fetch = window.__fetch`);
         if (await dialogOpen()) await cancel();
         // a draft not linked that bears a library component's name (as Pull from code opens one) is proposed, never pushed

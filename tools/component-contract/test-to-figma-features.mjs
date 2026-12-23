@@ -310,6 +310,7 @@ import { ok, passed, bare, byTable, drawnOffline } from './fixtures/drawn-offlin
       const res = await onto(worded([], 'rest', 'on')), left = texts(), said = says(res), detail = JSON.stringify([had, left, asks, res]);
       if (what === 'UNPUBLISHED') { ok('control: an update in place deletes a property no longer drawn from an unpublished set', had.length === 2 && !left.length && !!res.changed && !said.length, detail); continue; }
       ok(`an update in place keeps each property no longer drawn where the set's publish status is ${what}, and says so`, had.length === 2 && isDeepStrictEqual(left, had) && said.length === 2 && ['Label', 'Hint'].every((p) => said.some((m) => row(p).test(m))), detail);
+      ok(`…and each row says what an instance that set it shows now (publish status ${what})`, said.length === 2 && said.every((m) => /no layer drawn links to it, so an instance that set it keeps the value but shows what the set draws instead\)$/.test(m)), detail);
       if (what !== 'CURRENT') continue;
       const both = await onto(worded([], 'rest', 'off')), once = asks, was = read(), again = await onto(worded([], 'rest', 'off'));
       ok('…the set asked once for its properties and its variants together', once === 1 && says(both).length === 3, JSON.stringify([once, both]));
