@@ -32,6 +32,7 @@ import { createRequire } from 'node:module';
 import { layerIndex } from './layers.mjs';
 import { parseColour, figmaWeight, faceWeight, radialOf, shadowOrder, blurOf } from './values.mjs';
 import { cssName, tokenProperty } from '../tokens/names.mjs';
+import { atOpacity, isComposed, partHome } from '../tokens/from-snapshot.mjs';
 import { propAttr } from '../shared/prop-attr.mjs';
 import { css, KINDS } from './schema.mjs';
 import { componentOfInstance } from '../component-contract/layers.mjs';
@@ -326,8 +327,12 @@ function resolver(snapshot, tier, typeTier, modes = null, collections = null) {
     if (literal) return { value: css(literal) };
     const { value: v, unread } = token(name, tier, from);
     const c = typeof v === 'string' ? parseColour(v) : null;
-    // (a colour of another colour and an opacity: the store keeps the variables' ids as Figma gives them, no names)
-    if (!unread && v && typeof v === 'object' && 'color' in v && 'opacity' in v) return { unresolved: `${name}, a colour composed of a colour and an opacity, stored by a variable's id and not its name` };
+    // (a colour at an opacity, each part its value or the variable it names, read as any other token's is)
+    if (!unread && isComposed(v)) {
+      const part = (x) => { if (!x || typeof x !== 'object') return { value: x }; const { home, why } = partHome(snapshot, x); return why ? { unread: why } : token(x.variable, tier, home); };
+      const [ink, at] = [part(v.color), part(v.opacity)], lost = ink.unread || at.unread, made = lost ? { gap: lost } : atOpacity(ink.value, at.value);
+      return made.gap ? { unresolved: `${name}, a colour composed of a colour and an opacity: ${made.gap}` } : { value: css([...[made.r, made.g, made.b].map((x) => Math.round(x * 255)), +made.a.toFixed(3)]) };
+    }
     return c ? { value: css(c) } : { unresolved: unread || String(name) };
   };
   const length = (name) => {

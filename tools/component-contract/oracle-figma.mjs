@@ -48,6 +48,7 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { expand, camel } from './layers.mjs';
 import { WEIGHTS } from '../parity/values.mjs';
+import { isComposed, partHome } from '../tokens/from-snapshot.mjs';
 // which parts a contract says turned on their own axes: its convention, read, never a value computed
 import { turnedParts } from './to-code.mjs';
 import { CLEARED, UNCLIPPED, UNBLENDED, faceWeight } from './rules.mjs';
@@ -896,6 +897,21 @@ export function compareSpec(component, rawNode, spec, ctx) {
  */
 export function compareVariables(tokens, answer) {
   const t = tally('variables', 'variables'), { variables = {}, variableCollections = {} } = (answer && answer.meta) || {};
+  // a colour at an opacity, part by part: a value, or the variable it names, its collection told by its id
+  const composed = (at, raw, held) => {
+    if (held === undefined) { t.skip('value: the store keeps none'); return; }
+    if (!isComposed(held)) { t.differ(null, at, 'value', 'a colour and an opacity', held); return; }
+    for (const k of ['color', 'opacity']) {
+      const is = raw[k], has = held[k], link = is && is.type === 'VARIABLE_ALIAS', to = link && variables[is.id];
+      if (link && !to) { t.skip('alias: its target is not in the answer'); continue; }
+      if (!link || !has || !has.variable) { t.check(null, `${at} ${k}`, 'value', link ? to.name : k === 'color' ? colour(is) : r3(is), typeof has === 'number' ? r3(has) : has); continue; }
+      if (has.collection && has.variable !== to.name) { t.differ(null, `${at} ${k}`, 'value', to.name, has.variable); continue; }
+      const { home } = partHome(tokens, has), entry = home && tokens.collections[home];
+      if (!entry || !entry.id) { t.skip("value: a composed colour's variable, its collection not settled by the store"); continue; }
+      const ids = [entry.id, ...(entry.copies || [])];
+      t.check(null, `${at} ${k} collection`, 'value', to.variableCollectionId, ids.includes(to.variableCollectionId) ? to.variableCollectionId : ids);
+    }
+  };
   for (const c of Object.values(variableCollections)) {
     if (c.remote) { t.skip('a collection of another library'); continue; }
     const s = (tokens.collections || {})[c.name];
@@ -912,7 +928,7 @@ export function compareVariables(tokens, answer) {
       if (c.isExtension) { t.skip('alias: an extended collection\'s'); continue; }
       for (const m of c.modes) {
         const raw = (v.valuesByMode || {})[m.modeId], to = raw && raw.type === 'VARIABLE_ALIAS' ? variables[raw.id] : null;
-        if (raw && typeof raw === 'object' && 'color' in raw && 'opacity' in raw) { t.skip('value: a colour composed of a colour and an opacity, held by variables\' ids'); continue; }
+        if (isComposed(raw)) { composed(`${p} @${m.name}`, raw, ((s.values || {})[m.name] || {})[v.name]); continue; }
         if (raw && raw.type === 'VARIABLE_ALIAS' && !to) { t.skip('alias: its target is not in the answer'); continue; }
         t.check(null, `${p} @${m.name}`, 'alias', to ? to.name : null, ((s.alias || {})[m.name] || {})[v.name] || null);
       }

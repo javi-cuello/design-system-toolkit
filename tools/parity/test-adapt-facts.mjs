@@ -382,11 +382,15 @@ ok('a blended shadow is said, never compared as a plain one', ['FRAME', 'TEXT', 
   const at = (blendMode) => run({ type, ...shadow({ blendMode, spread: 0 }) }).filter((a) => /shadow|filter/.test(a.prop));
   return at('MULTIPLY').length === 1 && at('MULTIPLY')[0].kind === 'unresolved' && /MULTIPLY/.test(at('MULTIPLY')[0].from) && at('NORMAL').length === 1 && at('NORMAL')[0].kind !== 'unresolved' && JSON.stringify(at('NORMAL')) === JSON.stringify(at(undefined));
 }));
-// https://developers.figma.com/docs/plugins/api/VariableValue/: a colour of another variable's colour and an opacity, kept by the variables' ids
-// covers parity: var-composed-color
-ok('a composed colour is said as one, never drawn by half', (() => {
-  const by = (v) => adapt({ name: 'F', type: 'FRAME', w: 100, h: 50, sizing: 'FIXED/FIXED', fills: ['Soft'] }, { layers: { $root: '.r' } }, { snapshot: { ...SNAPSHOT, collections: { c: { modes: ['Dark'], values: { Dark: { Soft: v } } } } }, tier: 'Dark' })[0].assertions.filter((a) => a.prop === 'background-color');
-  const id = { type: 'VARIABLE_ALIAS', id: 'VariableID:1:2' };
-  return [{ color: id, opacity: 0.5 }, { color: { r: 1, g: 0, b: 0 }, opacity: id }].every((v) => { const a = by(v); return a.length === 1 && a[0].kind === 'unresolved' && /Soft, a colour composed/.test(a[0].from); });
-})());
+// https://developers.figma.com/docs/plugins/api/VariableValue/: a colour of another variable's colour and an opacity, each part stored by its variable's name and collection (code.js composedOf)
+{
+  const c = (values, more) => ({ modes: ['Dark'], values: { Dark: values }, ...more }), of = (variable, collection) => ({ variable, ...(collection && { collection }) });
+  const twin = { 'Base (remote)': c({ Ink: '#00ff00' }, { remote: true }) };
+  const by = (Soft, more = {}, plugin = '0.148.1') => adapt({ name: 'F', type: 'FRAME', w: 100, h: 50, sizing: 'FIXED/FIXED', fills: ['Soft'] }, { layers: { $root: '.r' } }, { snapshot: { ...SNAPSHOT, _meta: { components: [], plugin }, collections: { A: c({ Soft }), Base: c({ Ink: '#112233', Half: 50, Glass: '#11223380' }), ...more } }, tier: 'Dark' })[0].assertions.filter((a) => a.prop === 'background-color');
+  const drawn = (a, want) => a.length === 1 && a[0].kind !== 'unresolved' && JSON.stringify(a[0]).includes(want), gap = (a, why) => a.length === 1 && a[0].kind === 'unresolved' && /^Soft, a colour composed/.test(a[0].from) && why.test(a[0].from);
+  // covers parity: var-composed-color
+  ok('a composed colour is its colour at its opacity, each part its value or the variable it names', drawn(by({ color: of('Ink', 'Base'), opacity: 40 }), 'rgba(17, 34, 51, 0.4)') && drawn(by({ color: 'rgb(255 0 0)', opacity: of('Half', 'Base') }), 'rgba(255, 0, 0, 0.5)'));
+  ok('…the variable of the collection stated, where another library\'s has its name; a plain name an older snapshot gives both is said', drawn(by({ color: of('Ink', 'Base (remote)'), opacity: 40 }, twin), 'rgba(0, 255, 0, 0.4)') && drawn(by({ color: of('Ink', 'Base'), opacity: 40 }, twin), 'rgba(17, 34, 51, 0.4)') && gap(by({ color: of('Ink', 'Base'), opacity: 40 }, twin, '0.148.0'), /both hold/));
+  ok('…and a part with no name, none found or a colour with an alpha of its own is said, never drawn by half', gap(by({ color: { type: 'VARIABLE_ALIAS', id: 'VariableID:1:2' }, opacity: 50 }), /VariableID:1:2/) && gap(by({ color: of('VariableID:1:2'), opacity: 50 }), /VariableID:1:2/) && gap(by({ color: of('Nope', 'Base'), opacity: 50 }), /Nope/) && gap(by({ color: of('Glass', 'Base'), opacity: 50 }), /opaque/));
+}
 console.log(`\n${n} passed`);

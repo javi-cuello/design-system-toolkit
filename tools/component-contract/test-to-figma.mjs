@@ -5939,12 +5939,7 @@ ok('inWordsOf: neither a drawn prop of another case nor one of another type is t
   {
     // a colour at an opacity, each part its value or the variable it names, by name and collection as the snapshot stores it (code.js composedOf)
     const { compareCode } = await import('./to-figma-tokens.mjs'), of = (variable, collection) => ({ variable, ...(collection && { collection }) });
-    // (the stand-in takes no such value: here it takes what the typings' VariableComposedColor does, an alias in one part at least, each of its part's type)
-    const mixes = () => { const f = fakeFigma({}), V = f.figma.variables, make = V.createVariable, vars = []; V.createVariable = (...a) => { const v = make(...a), set = v.setValueForMode; vars.push(v);
-      v.setValueForMode = (m, x) => { if (!x || typeof x !== 'object' || !('color' in x && 'opacity' in x)) return set(m, x);
-        const link = (p) => p && p.type === 'VARIABLE_ALIAS', is = (p, type, own) => (link(p) ? (vars.find((y) => y.id === p.id) || (p.id === 'V:k-sea' && { resolvedType: 'COLOR' }) || {}).resolvedType === type : own(p));
-        if (a[2] !== 'COLOR' || !(link(x.color) || link(x.opacity)) || !is(x.color, 'COLOR', (p) => p && 'r' in p) || !is(x.opacity, 'FLOAT', (p) => typeof p === 'number')) throw new Error('in setValueForMode: Mismatched variable resolved type');
-        v.valuesByMode[m] = x; }; return v; }; return f; };
+    const mixes = () => fakeFigma({ types: { 'k-sea': 'COLOR' } });
     const blends = (values, more = {}) => ({ collections: { A: { modes: ['M'], defaultMode: 'M', values: { M: values }, types: Object.fromEntries(Object.keys(values).map((k) => [k, 'COLOR'])), ...more.A }, Base: { modes: ['V'], defaultMode: 'V', values: { V: { Ink: '#ff0000', Half: 50 } }, types: { Ink: 'COLOR', Half: 'FLOAT' } }, ...more.also } });
     const partsOf = (w, name) => { const x = w.value(name, 'M'), say = (p) => { const v = p && p.type === 'VARIABLE_ALIAS' && w.all.find((y) => y.id === p.id); return v ? `${w.cols.find((c) => c.id === v.variableCollectionId).name}/${v.name}` : p; }; return x && [say(x.color), say(x.opacity)]; };
     const blended = async (file, fake = mixes()) => { const w = await writes(file, fake); return { ...w, all: await fake.figma.variables.getLocalVariablesAsync() }; };

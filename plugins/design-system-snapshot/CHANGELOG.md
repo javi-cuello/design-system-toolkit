@@ -1,6 +1,10 @@
 # Changelog — Design system snapshot
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.148.1] - 2026-12-23
+### Fixed
+- A colour made of a colour and an opacity names each variable's collection as that collection's entry is named, `<name> (remote)` for another library's under a local one's name; it was written by its own name, which reads as the local one. Retake needed for it to show.
+
 ## [0.148.0] - 2026-12-23
 ### Added
 - A text's variable font axes are recorded, `variationSettings` by axis tag as Figma states them, on the text and on each of its parts; they were only listed in `unrecorded`. An axis the family has and Figma states no value of is null. Retake needed for them to show.

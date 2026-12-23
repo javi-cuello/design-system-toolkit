@@ -1026,6 +1026,13 @@ ok("a mirror and a turn are carried apart", both.flip === "x" && both.rotation =
   // covers walk: var-composed-color
   ok("a variable made of a colour and an opacity keeps both, each its value or the variable it names, never one colour nor a file's own id", JSON.stringify([mix.Both, mix.Own, mix.Typed, mix.Through, mixes.alias.One ? mixes.alias.One.Through : mixes.alias.Through]) === JSON.stringify([{ color: by("Teal"), opacity: by("Grey") }, { color: by("Teal"), opacity: 40 }, { color: "rgb(0 128 128 / 0.5)", opacity: by("Grey") }, { color: by("Teal"), opacity: by("Grey") }, "Both"]), JSON.stringify([mix, mixes.alias]));
   ok("…and a part whose variable Figma does not answer keeps its id, as a paint does", JSON.stringify(mix.Lost) === JSON.stringify({ color: { variable: "gone" }, opacity: 0.4 }), JSON.stringify(mix.Lost));
+  // (another library's collection of a local one's name: the part names it as its entry and a layer's binding do, entryName)
+  const twin = { ...prim, id: "Twin", key: "tk", remote: true, variableIds: ["r0"] };
+  vars.r0 = { id: "r0", name: "Teal", key: "rk0", remote: true, scopes: [], resolvedType: "COLOR", variableCollectionId: "Twin", valuesByMode: { "p-1": teal, "p-2": teal } };
+  vars.c1.valuesByMode = { "p-1": { color: link("r0"), opacity: link("v2") }, "p-2": { color: link("c0"), opacity: 40 } };
+  const near = { ...ff, variables: { ...ff.variables, getVariableCollectionByIdAsync: async (id) => ({ Theme: theme, Primitives: prim, Twin: twin })[id] || null } };
+  const apart = (await vm.runInContext(src + "\n;collectTokens()", vm.createContext({ figma: near, console, setTimeout, clearTimeout }))).collections.Primitives.values;
+  ok("…and a part of another library's collection under a local one's name says which, as that collection's entry is named", JSON.stringify([apart.One.Both.color, apart.One.Both.opacity, apart.Two.Both.color]) === JSON.stringify([{ variable: "Teal", collection: "Primitives (remote)" }, by("Grey"), by("Teal")]), JSON.stringify(apart));
 }
 
 // 0.103.0: the file's own lists are read once a run, by the tokens, the names collections share, a layer's collections

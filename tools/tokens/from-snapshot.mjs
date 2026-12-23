@@ -36,6 +36,7 @@ import { spawnSync } from 'node:child_process';
 const require = createRequire(import.meta.url);
 const HERE = dirname(fileURLToPath(import.meta.url));
 const DTCG = require('./dtcg.js');
+const { oldestRelease, versionLess } = require('../snapshot/spec.cjs');
 
 /** `#rrggbb`, `#rrggbbaa`, `rgb(r g b / a)`, `rgba(r, g, b, a)` → Figma's
  *  `{r,g,b,a}` in 0–1. Named for its OUTPUT: `design-code-parity`'s
@@ -59,6 +60,26 @@ export function figmaRgba(s) {
   return null;
 }
 const isColour = (v) => typeof v === 'string' && figmaRgba(v) !== null;
+
+/** A variable's value made of a colour and an opacity (Figma's VariableComposedColor), as the snapshot keeps it. */
+export const isComposed = (v) => !!v && typeof v === 'object' && 'color' in v && 'opacity' in v;
+/** The collection that holds the variable one part of such a value names, { home }, or { why } it is not known. The
+ *  snapshot names it as the collection's entry is named from 0.148.1 (code.js entryName); before, by its own name, which
+ *  another library's of a local one's name is not stored under: where both hold the variable, which is not known. */
+export function partHome(tokens, { variable, collection, id }) {
+  if (!variable || !collection) return { why: `${variable || id || 'a part'}, whose collection is not stated` };
+  const cols = tokens.collections || {}, release = oldestRelease(tokens), apart = `${collection} (remote)`;
+  const names = release && !versionLess(release, '0.148.1') ? [collection] : [collection, apart];
+  const homes = names.filter((n) => Object.values((cols[n] || {}).values || {}).some((vals) => vals && vals[variable] !== undefined));
+  if (homes.length === 1) return { home: homes[0] };
+  return { why: homes.length ? `${variable}, which ${homes.join(' and ')} both hold and an older snapshot does not tell apart` : `${variable}, which ${collection} does not hold` };
+}
+/** A colour at an opacity, a percentage (developers.figma.com VariableValue), as Figma's {r,g,b,a}, or { gap }: how an
+ *  opacity meets a colour's own alpha is not stated. */
+export function atOpacity(colour, opacity) {
+  if (!isColour(colour) || figmaRgba(colour).a < 1) return { gap: `${typeof colour === 'object' ? JSON.stringify(colour) : colour} no opaque colour to give one opacity` };
+  return typeof opacity === 'number' && opacity >= 0 && opacity <= 100 ? { ...figmaRgba(colour), a: opacity / 100 } : { gap: `${typeof opacity === 'object' ? JSON.stringify(opacity) : opacity} no percentage` };
+}
 
 /* Whether a variable's gap in a mode of its collection is another library's mode, joined by the snapshot under the
    collection's name (the plugin joins two remote collections of one name: a mode both have holds both sides' variables,
@@ -154,7 +175,6 @@ export function toDtcgSnapshot(t) {
     return list.find((c) => c !== from) || (alias !== name ? list[0] : undefined);
   };
   // (a variable's type as Figma states it (the snapshot's `types`); one taken before they were recorded, by its value)
-  const isComposed = (v) => !!v && typeof v === 'object' && 'color' in v && 'opacity' in v;
   const typeOf = (v) => (isColour(v) || isComposed(v) ? 'COLOR' : typeof v === 'number' ? 'FLOAT' : typeof v === 'boolean' ? 'BOOLEAN' : 'STRING');
   // an object's value (an easing, a composed colour) compared and shown as written
   const flat = (v) => (v && typeof v === 'object' ? JSON.stringify(v) : v);
@@ -173,9 +193,8 @@ export function toDtcgSnapshot(t) {
   };
   /* A value as dtcg.js takes it, or { gap, kind } where Figma states none code can write. A time is seconds, an easing
      its curve (figma-facts: a spring states only its bounce, a hold nothing), held to what CSS accepts (no negative
-     duration, x from 0 to 1). A composed colour is its colour at its opacity, a percentage (developers.figma.com
-     VariableValue), each part its value or its variable's in this mode; how an opacity meets a colour's own alpha is not
-     stated. DTCG has no colour made of two references, so it is written as the colour it makes. */
+     duration, x from 0 to 1). A composed colour is its colour at its opacity (atOpacity), each part its value or its
+     variable's in this mode, in the collection partHome finds. DTCG has no colour made of two references, so it is written as the colour it makes. */
   const written = (raw, type, mode) => {
     if (type === 'TIMING') return typeof raw === 'number' && raw >= 0 ? raw : { kind: 'timing', gap: `${flat(raw)} seconds in ${mode} is no duration CSS takes` };
     if (type === 'EASING') {
@@ -185,11 +204,15 @@ export function toDtcgSnapshot(t) {
     }
     if (type !== 'COLOR') return raw;
     if (!isComposed(raw)) return figmaRgba(raw) || { kind: 'colour', gap: `${flat(raw)} in ${mode} is read as no colour` };
-    const part = (x) => (x && typeof x === 'object' ? valueIn(x.collection, x.variable, mode) : x), no = (gap) => ({ kind: 'composed-colour', gap: `made of a colour and an opacity in ${mode}, ${gap}` });
-    const colour = part(raw.color), opacity = part(raw.opacity);
-    for (const [x, v] of [[raw.color, colour], [raw.opacity, opacity]]) if (v === undefined) return no(`${x.variable || flat(x)} with no one value there`);
-    if (!isColour(colour) || figmaRgba(colour).a < 1) return no(`${flat(colour)} no opaque colour to give one opacity`);
-    return typeof opacity === 'number' && opacity >= 0 && opacity <= 100 ? { ...figmaRgba(colour), a: opacity / 100 } : no(`${flat(opacity)} no percentage`);
+    const no = (gap) => ({ kind: 'composed-colour', gap: `made of a colour and an opacity in ${mode}, ${gap}` }), parts = [];
+    for (const x of [raw.color, raw.opacity]) {
+      if (!x || typeof x !== 'object') { parts.push(x); continue; }
+      const { home, why } = partHome(t, x), v = home && valueIn(home, x.variable, mode);
+      if (v === undefined) return no(why || `${x.variable} with no one value there`);
+      parts.push(v);
+    }
+    const made = atOpacity(...parts);
+    return made.gap ? no(made.gap) : made;
   };
   const isGap = (v) => !!v && v.gap !== undefined;
   // what the snapshot does not state, or states and code cannot follow, and what was taken by a name (toolkit-standard §D 15)

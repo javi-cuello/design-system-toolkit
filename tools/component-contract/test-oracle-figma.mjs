@@ -1421,8 +1421,17 @@ const contract = () => ({ contract: 1, component: 'Chip', props: { size: { type:
   // a colour of another colour and an opacity (developers.figma.com/docs/plugins/api/VariableValue): no alias, and never read as none
   // covers oracle: var-composed-color
   { const mixed = (raw) => ({ ...answer, meta: { ...answer.meta, variables: { ...answer.meta.variables, 'V:2': v('V:2', 'Danger', { scopes: ['TEXT_FILL', 'FRAME_FILL'], codeSyntax: { WEB: '--danger' }, valuesByMode: { '1:0': raw, '1:1': { r: 0, g: 0, b: 0, a: 1 } } }) } } }), id = { type: 'VARIABLE_ALIAS', id: 'V:1' };
-    const why = 'value: a colour composed of a colour and an opacity, held by variables\' ids';
-    for (const raw of [{ color: id, opacity: 0.5 }, { color: { r: 1, g: 0, b: 0 }, opacity: id }]) { const x = compareVariables(token({ alias: { Light: {}, Dark: {} } }), mixed(raw)); assert.deepEqual([x.rows, x.skipped[why]], [[], 1]); } }
+    const held = (Danger, more = {}, plugin = '0.148.1') => { const x = compareVariables({ _meta: { plugin }, ...token({ id: 'C:1', alias: { Light: {}, Dark: {} }, values: { Light: { Red: '#ff0000', ...(Danger && { Danger }) } } }), ...more }, mixed({ color: id, opacity: 40 })); return [x.rows.map((r) => [r.kind, r.path, r.figma, r.ours]), Object.keys(x.skipped).filter((k) => /^value/.test(k))]; };
+    const red = { variable: 'Red', collection: 'Color' }, at = 'Color/Danger @Light';
+    assert.deepEqual([held({ color: red, opacity: 40 }), held({ color: { ...red, variable: 'Blue' }, opacity: 40 }), held({ color: red, opacity: 50 }), held({ color: '#ff0000', opacity: 40 }), held('#ff0000')],
+      [[[], []], [[['variables:value', `${at} color`, 'Red', 'Blue']], []], [[['variables:value', `${at} opacity`, 40, 50]], []], [[['variables:value', `${at} color`, 'Red', '#ff0000']], []], [[['variables:value', at, 'a colour and an opacity', '#ff0000']], []]], 'each part held to the variable it names or its value');
+    // another library's collection of that name, told by its id; what the store does not settle is a skip by name
+    const two = (color, plugin) => { const t = token({ id: 'C:1', alias: { Light: {}, Dark: {} }, values: { Light: { Red: '#ff0000', Danger: { color, opacity: 40 } } } }); t.collections['Color (remote)'] = { id: 'C:9', remote: true, modes: ['Light'], values: { Light: { Red: '#00ff00' } } }; return held(null, t, plugin); };
+    const unsettled = "value: a composed colour's variable, its collection not settled by the store";
+    assert.deepEqual([two(red), two({ ...red, collection: 'Color (remote)' }), two(red, '0.148.0'), held({ color: { variable: 'V:1' }, opacity: 40 }), held(null)],
+      [[[], []], [[['variables:value', `${at} color collection`, 'C:1', ['C:9']]], []], [[], [unsettled]], [[], [unsettled]], [[], ['value: the store keeps none']]]);
+    const own = compareVariables({ _meta: { plugin: '0.148.1' }, ...token({ id: 'C:1', alias: { Light: {}, Dark: {} }, values: { Light: { Danger: { color: '#ff0000', opacity: { variable: 'Gone', collection: 'Color' } } } } }) }, mixed({ color: { r: 1, g: 0, b: 0 }, opacity: { type: 'VARIABLE_ALIAS', id: 'V:7' } }));
+    assert.deepEqual([own.rows, own.skipped['alias: its target is not in the answer']], [[], 1]); }
   // covers oracle: var-easing-timing
   { const x = compareVariables(token({ types: { Red: 'EASING', Danger: 'TIMING' } }), answer); assert.deepEqual([x.rows, x.skipped["types: an easing's or a timing's, REST has no such type"]], [compareVariables(token({}), answer).rows, 2]); }
   assert.deepEqual([compareVariables(token({ scopes: undefined, codeSyntax: undefined }), answer).skipped, compareVariables(token({}), { meta: {} }).checked], [{ 'type: the store keeps none': 2, 'scopes: the store keeps none': 2, 'codeSyntax: the store keeps none': 2 }, 0], 'a store from before a fact was kept is unread, and an empty answer checks nothing');

@@ -1,4 +1,4 @@
-// Design system snapshot — v0.148.0 · plugin-standard v1.1.0
+// Design system snapshot — v0.148.1 · plugin-standard v1.1.0
 // @ts-check
 // Reads everything a codebase takes from a design file and posts it to a
 // local server (the toolkit's snapshot ROUTER, which hands it to whichever
@@ -880,14 +880,16 @@ async function effectLayer(x, node) {
 /* A variable's value made of a colour and an opacity (VariableComposedColor, @figma/plugin-typings 1.142.0), each its own
    value or the variable it names: kept as those two parts, never one colour, since neither the typings nor the REST
    spec says the opacity's unit or how it meets the colour's own alpha. Kept raw it named a variable by one file's own id
-   (0.147.1). One Figma does not answer keeps its id, as a paint's does. */
+   (0.147.1). A variable's collection is named as its entry is (entryName, 0.148.1): by its own name alone, another
+   library's read as the local one of that name. One Figma does not answer keeps its id, as a paint's does. */
 const isComposed = (/** @type {any} */ x) => !!x && typeof x === 'object' && 'color' in x && 'opacity' in x;
 /** @param {any} x @returns {Promise<Record<string, unknown>>} */
 async function composedOf(x) {
+  const mine = await localNamesOf();
   const part = async (/** @type {any} */ p) => {
     if (!p || p.type !== 'VARIABLE_ALIAS') return typeof p === 'number' ? exact(p) : colour(p);
     const v = await variable(p.id), c = v && await collectionOf(v.variableCollectionId);
-    return v ? { variable: v.name, ...(c && { collection: c.name }) } : { variable: p.id };
+    return v ? { variable: v.name, ...(c && { collection: entryName(c, mine) }) } : { variable: p.id };
   };
   return { color: await part(x.color), opacity: await part(x.opacity) };
 }
@@ -1498,7 +1500,7 @@ let treeName = '';
    as nothing, because the field was recorded nowhere in the older snapshot
    (review of 2 October 2026, round 4). Kept equal to package.json by
    tests/test-walk.mjs. */
-const VERSION = '0.148.0';
+const VERSION = '0.148.1';
 
 /**
  * An instance sized as its component `v` is drawn: resized only where it is

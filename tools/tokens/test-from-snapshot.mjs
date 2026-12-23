@@ -696,6 +696,15 @@ test('a variable made of a colour and an opacity is that colour at that alpha, b
   assert.equal(JSON.stringify(t), before);
 });
 
+test('a composed colour\'s part is its stated collection\'s: a plain name a snapshot before 0.148.1 gives two collections is named, never picked', () => {
+  const one = (Ink, more) => ({ modes: ['V'], values: { V: { Ink } }, types: { Ink: 'COLOR' }, ...more });
+  const made = (collection, plugin, cols) => { const x = toDtcgSnapshot({ ...(plugin && { _meta: { plugin } }), collections: { ...cols, A: { modes: ['V'], values: { V: { Veil: { color: { variable: 'Ink', collection }, opacity: 40 } } }, types: { Veil: 'COLOR' } } } }).collections.find((c) => c.name === 'A').variables[0].values.V; return x.gap ? x.gap : [x.r, x.g, x.b, x.a]; };
+  const both = { Base: one('#ff0000'), 'Base (remote)': one('#00ff00', { remote: true }) }, far = { 'Base (remote)': both['Base (remote)'] };
+  assert.deepEqual([made('Base (remote)', '0.148.1', both), made('Base', '0.148.1', both)], [[0, 1, 0, 0.4], [1, 0, 0, 0.4]]);
+  for (const old of ['0.148.0', null]) { assert.match(String(made('Base', old, both)), /Base and Base \(remote\) both hold/); assert.deepEqual(made('Base', old, far), [0, 1, 0, 0.4]); }
+  assert.match(String(made('Base', '0.148.1', far)), /Base does not hold/);
+});
+
 test('words Figma types as a string are no colour, whatever they read as', () => {
   const t = { collections: { A: { modes: ['V'], values: { V: { Word: '#ffffff', Ink: '#ffffff' } }, types: { Word: 'STRING', Ink: 'COLOR' } } } };
   assert.deepEqual(toDtcgSnapshot(t).collections[0].variables.map((v) => [v.type, typeof v.values.V]), [['STRING', 'string'], ['COLOR', 'object']]);

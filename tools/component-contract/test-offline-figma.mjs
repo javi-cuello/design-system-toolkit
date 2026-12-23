@@ -837,8 +837,8 @@ try {
   for (let i = 0; i < N; i++) anatomy[`b${i}`] = { kind: 'instance', parent: 'root', component: 'Button', name: `Button ${i}`, with: { Icon: 'Star' } };
   // (only the import's wait shortened, in the code itself: no other timer touched)
   const code = T.pluginCode({ contract: 1, component: 'Bar', props: {}, anatomy, variants: [] }, { variants: { Button: { Button: 'kB' }, Star: { Star: 'kS' } } });
-  assert.ok(code.includes('import: { ms: 8000,'), 'the import wait is where the test shortens it');
-  const r = await runOffline(code.replace('import: { ms: 8000,', 'import: { ms: 5,'), fake);
+  assert.ok(code.includes('IMPORT_WAIT = 8000;'), 'the import wait is where the test shortens it');
+  const r = await runOffline(code.replace('IMPORT_WAIT = 8000;', 'IMPORT_WAIT = 5;'), fake);
   ok(`${N} nested instances swapped to a component whose key Figma never answers ask Figma for it once (its two waits, set and component each), never once per instance`,
     !r.error && asked === 4 && r.missing.some((m) => /Star.*no answer/.test(m)), { asked, r });
 }
@@ -961,6 +961,15 @@ try {
   ok('…and an instance of it does not clip', (await g.figma.importComponentByKeyAsync('k-dot2')).createInstance().clipsContent === false);
   let threw = null; try { clipsOf({ name: 'Bad', default: { name: 'a' }, variants: 7 }); } catch (e) { threw = e.message; }
   ok('a malformed spec throws with its name, never read as recording no clip', /^clipsOf: Bad: /.test(threw || ''));
+}
+{
+  // VariableComposedColor (@figma/plugin-typings 1.142.0): a colour and an opacity, one part at least an alias, each of its part's type
+  const { figma } = fakeFigma({ types: { 'k-sea': 'COLOR' } }), V = figma.variables, col = V.createVariableCollection('A'), m = col.defaultModeId, red = { r: 1, g: 0, b: 0 };
+  const [ink, half, mix] = [['Ink', 'COLOR'], ['Half', 'FLOAT'], ['Mix', 'COLOR']].map(([k, t]) => V.createVariable(k, col, t)), link = V.createVariableAlias;
+  const takes = (x, v = mix) => { try { v.setValueForMode(m, x); return v.valuesByMode[m] === x; } catch (e) { return /Mismatched variable resolved type/.test(e.message) ? false : e.message; } };
+  const sea = await V.importVariableByKeyAsync('k-sea');
+  ok('a colour variable takes a colour at an opacity where a part is an alias of its type', [{ color: link(ink), opacity: 40 }, { color: red, opacity: link(half) }, { color: link(ink), opacity: link(half) }, { color: link(sea), opacity: 40 }].every((x) => takes(x) === true));
+  ok('…and refuses one of two values, of a part of the wrong type, or on a variable of another type', [{ color: red, opacity: 40 }, { color: link(half), opacity: 40 }, { color: red, opacity: link(ink) }, { color: link(ink), opacity: '40' }, { color: 1, opacity: link(half) }].every((x) => takes(x) === false) && takes({ color: link(ink), opacity: 40 }, half) === false);
 }
 fs.rmSync(root, { recursive: true, force: true });
 console.log(`${n}/${n} passed`);
