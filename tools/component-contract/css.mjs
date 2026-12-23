@@ -24,8 +24,8 @@
  */
 
 const SIDES = ['top', 'end', 'bottom', 'start'];
-import { shadowOrder } from '../parity/values.mjs';
-import { angularRingCss, alignToCss, centreOffset, centreInset, CENTRE_SHIFT, share, belowZero, pullProp, fillCss, UNRECORDED_PAINT, NO_NAME, unnamed, gradientCss, rawColour as raw, pathsToCss, pathsToMask, roundPaths, blendToCss, typeOfValue, familyToCss, looksLikeValue, spacingToCss, cssSize, CASE_ROWS, DECORATION_ROWS, textToCss, CLEARED, UNCLIPPED, oneParagraph, PARAGRAPH_SPACING } from './rules.mjs';
+import { shadowOrder, blurOf } from '../parity/values.mjs';
+import { angularRingCss, alignToCss, centreOffset, centreInset, CENTRE_SHIFT, share, belowZero, pullProp, fillCss, UNRECORDED_PAINT, NO_NAME, unnamed, gradientCss, rawColour as raw, pathsToCss, pathsToMask, roundPaths, blendToCss, blendDoubt, typeOfValue, familyToCss, looksLikeValue, spacingToCss, cssSize, CASE_ROWS, DECORATION_ROWS, textToCss, CLEARED, UNCLIPPED, oneParagraph, PARAGRAPH_SPACING } from './rules.mjs';
 // what a part's markup says, not its styles: the template's, never a declaration
 const STRUCTURE = new Set(['kind', 'parent', 'order', 'name', 'content', 'component', 'with', 'swappedBy', 'inner', 'text', 'autoResize', 'canvas', 'figma', 'foreign', 'fallback',
   // (which collection each bound name came from: how a token is named, read by names.at above, nothing CSS draws)
@@ -559,7 +559,7 @@ export function declarations(e, { vector = false, root = false, holds = false, r
     // (a part a variable binds by its token, never as a number)
     // (and one not recorded is a gap, never 0)
     const n = (v, what) => (typeof v !== 'number' ? named(v, what) : v ? `${+v.toFixed(2)}px` : '0');
-    const half = (v) => { if (typeof v === 'number') return `${+(v / 2).toFixed(4)}px`; const t = named(v, 'blur'); return t && `calc(${t} / 2)`; };
+    const half = (v) => { if (typeof v === 'number') return `${blurOf(v)}px`; const t = named(v, 'blur'); return t && `calc(${t} / 2)`; };
     // (top first, as box-shadow paints: the contract keeps Figma's order, bottom first; values.mjs shadowOrder)
     // a blur: a layer blur as filter: blur(), a background blur as backdrop-filter: blur() (to-code writes it behind its
     // feature test, code-standard rule 68), each at half Figma's radius: Figma's radius is effectively twice CSS blur()'s
@@ -606,6 +606,7 @@ export function declarations(e, { vector = false, root = false, holds = false, r
     if (shades === 'filter' && (drawn.length || soft)) put(shades, [...drawn.map((d) => `drop-shadow(${d})`), ...(soft ? [soft] : [])].join(' '));
     if (shades === 'filter' && drawn.length > 1) unread.push(`shadow (${drawn.length} drop shadows: chained, each is drawn of the ones before it too)`);
     if (top.length) before.push(['content', '""'], ['position', 'absolute'], ['inset', '0'], ['border-radius', 'inherit'], ['box-shadow', top.join(', ')], ['mix-blend-mode', blendToCss([...modes][0]).toLowerCase()], ['pointer-events', 'none']);
+    if (top.length && blendDoubt([...modes][0])) unread.push(`shadow.blendMode (${blendDoubt([...modes][0])})`);
   }
   if (rings.length) put('box-shadow', rings.join(', '));
   if ((before.length || after.length) && !leavesFlow(e.position) && e.position !== 'sticky' && !e.absolute) put('position', 'relative');
@@ -635,7 +636,10 @@ export function declarations(e, { vector = false, root = false, holds = false, r
   if (scrolls !== undefined && scrolls !== 'NONE' && !across) unread.push(`overflowDirection (${scrolls}: no CSS named for it)`);
   // (set back on an instance, `none`: no blend of its own, so none written, and its component's unset by the caller)
   const blend = take('blend');
-  if (blend && blend !== CLEARED) put('mix-blend-mode', blendToCss(blend));
+  if (blend && blend !== CLEARED) {
+    put('mix-blend-mode', blendToCss(blend));
+    if (blendDoubt(blend)) unread.push(`blend (${blendDoubt(blend)})`);
+  }
   // Figma's NORMAL on a layer composites what it holds as one group, where PASS_THROUGH (which the contract leaves out)
   // lets each child blend with what is under it: CSS's isolation (Compositing 1, https://www.w3.org/TR/compositing-1/#isolation).
   // The mode beside it hands an instance's own blend back to normal
@@ -757,7 +761,13 @@ export function declarations(e, { vector = false, root = false, holds = false, r
   else if (looksLikeValue(ts)) unread.push(`typography (${ts}: values no form writes)`);
   // a text by its fields, where one is a token or a CSS function: each as its own property, a length by `size`
   else if (ts && typeof ts === 'object') {
-    for (const [k, p] of [['fontSize', 'font-size'], ['lineHeight', 'line-height'], ['fontWeight', 'font-weight']]) if (ts[k] != null) put(p, k === 'lineHeight' && ts[k] === 0 ? 'normal' : k === 'fontWeight' && typeof ts[k] === 'number' ? String(ts[k]) : size(ts[k]), typeof ts[k] === 'number' && !(k === 'lineHeight' && ts[k] === 0) ? TEXT_NOTE : undefined);
+    // (a field whose value can be words names its variable as { token } (derive.cjs textBindings), and then no string beside it
+    // is one: the family is a typed one)
+    const held = (v) => (v && typeof v === 'object' && typeof v.token === 'string' ? v.token : undefined), told = Object.values(ts).some((v) => held(v) !== undefined);
+    if (held(ts.lineHeight) !== undefined) put('line-height', names.token(held(ts.lineHeight)));
+    if (held(ts.fontFamily) !== undefined) put('font-family', names.token(held(ts.fontFamily)));
+    else if (told && typeof ts.fontFamily === 'string') put('font-family', familyToCss(ts.fontFamily), TEXT_NOTE);
+    for (const [k, p] of [['fontSize', 'font-size'], ['lineHeight', 'line-height'], ['fontWeight', 'font-weight']]) if (ts[k] != null && held(ts[k]) === undefined) put(p, k === 'lineHeight' && ts[k] === 0 ? 'normal' : k === 'fontWeight' && typeof ts[k] === 'number' ? String(ts[k]) : size(ts[k]), typeof ts[k] === 'number' && !(k === 'lineHeight' && ts[k] === 0) ? TEXT_NOTE : undefined);
     const axes = Object.entries(ts.variationSettings || {});
     for (const [a, v] of axes) if (typeof v !== 'number') lack(`typography.variationSettings.${a}`, 'no number recorded');
     if (axes.some(([, v]) => typeof v === 'number')) put('font-variation-settings', axes.filter(([, v]) => typeof v === 'number').map(([a, v]) => `"${a}" ${v}`).join(', '));
@@ -766,9 +776,9 @@ export function declarations(e, { vector = false, root = false, holds = false, r
     // textBindings), so the family is the token where every other field is a value; beside another bound one or an
     // axis nothing tells the two apart, and it is said. A style name's token holds a name no CSS property takes: its
     // weight and slant are their own fields)
-    const bound = typeof ts.fontFamily === 'string' && ts.fontSize != null && !axes.length && !['fontSize', 'fontWeight', 'fontStyle'].some((k) => typeof ts[k] === 'string') && !(typeof ts.lineHeight === 'string' && !cssSize(ts.lineHeight));
+    const bound = !told && typeof ts.fontFamily === 'string' && ts.fontSize != null && !axes.length && !['fontSize', 'fontWeight', 'fontStyle'].some((k) => typeof ts[k] === 'string') && !(typeof ts.lineHeight === 'string' && !cssSize(ts.lineHeight));
     if (bound) put('font-family', names.token(ts.fontFamily));
-    for (const k of Object.keys(ts)) if (!['fontSize', 'lineHeight', 'fontWeight', 'variationSettings'].includes(k) && !(k === 'fontFamily' && bound) && !(k === 'italic' && ts[k] === true)) unread.push(`typography.${k} (${typeof ts[k] === 'string' ? ts[k] : JSON.stringify(ts[k])}: not written from a text held by its fields)`);
+    for (const k of Object.keys(ts)) if (!['fontSize', 'lineHeight', 'fontWeight', 'variationSettings'].includes(k) && !(k === 'fontFamily' && (bound || told)) && !(k === 'italic' && ts[k] === true)) unread.push(`typography.${k} (${held(ts[k]) ?? (typeof ts[k] === 'string' ? ts[k] : JSON.stringify(ts[k]))}: not written from a text held by its fields)`);
   }
   else if (typeof ts === 'string') for (const [p, v] of names.textStyle(ts)) put(p, v);
   // spacing, case and decoration no style gives (derive.cjs says them only then)

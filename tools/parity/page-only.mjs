@@ -97,7 +97,7 @@ export function heldBy(values, asserted = new Set(), { unpainted = false } = {})
 
 /* CSS's keywords alone, mdn-data naming them (2.27.1, css/syntaxes.json) and giving no curve: https://www.w3.org/TR/css-easing-1/#cubic-bezier-easing-functions,
    and `linear`, output equal to input, the curve 0, 0, 1, 1: #the-linear-easing-function. A preset of Figma's is its curve as stored, never one of these. */
-const CURVES = { ease: [0.25, 0.1, 0.25, 1], 'ease-in': [0.42, 0, 1, 1], 'ease-out': [0, 0, 0.58, 1], 'ease-in-out': [0.42, 0, 0.58, 1], linear: [0, 0, 1, 1] };
+export const CURVES = { ease: [0.25, 0.1, 0.25, 1], 'ease-in': [0.42, 0, 1, 1], 'ease-out': [0, 0, 0.58, 1], 'ease-in-out': [0.42, 0, 0.58, 1], linear: [0, 0, 1, 1] };
 const NUM = '[+-]?(?:\\d+(?:\\.\\d+)?|\\.\\d+)(?:e[+-]?\\d+)?';
 const secondsOf = (v) => { const m = new RegExp(`^(${NUM})(ms|s)$`, 'i').exec(v); return m ? [+m[1] / (m[2].toLowerCase() === 'ms' ? 1000 : 1)] : null; };
 const curveOf = (v) => { const m = new RegExp(`^cubic-bezier\\(\\s*(${NUM})\\s*,\\s*(${NUM})\\s*,\\s*(${NUM})\\s*,\\s*(${NUM})\\s*\\)$`, 'i').exec(v); return m ? m.slice(1).map(Number) : CURVES[v.toLowerCase()] || null; };

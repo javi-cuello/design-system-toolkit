@@ -1,5 +1,5 @@
-/* A layer's paints as CSS draws them, and each read back: fills, linear, radial and conic gradients, and an angular
-   gradient stroke's ring. Part of rules.mjs, which hands on every name here: import them from there. */
+/* A layer's paints as CSS draws them, and each read back: fills, linear, radial and conic gradients, an angular
+   gradient stroke's ring, and the blend words, a layer's and a paint's. Part of rules.mjs, which hands on every name here: import them from there. */
 import { splitTop, parseGradient, COLOUR, radialOf, parseRadial } from '../parity/values.mjs';
 import { stopPositions } from '../parity/schema.mjs';
 import capabilities from './capabilities.json' with { type: 'json' };
@@ -9,6 +9,9 @@ import capabilities from './capabilities.json' with { type: 'json' };
    capabilities.json's: each entry whose figma is one blendMode and whose css is one mix-blend-mode of another name. */
 const BLENDS = capabilities.filter((c) => c.relation === 'synonym').map((c) => [/^blendMode: ([A-Z_]+)$/.exec(c.figma || ''), /^mix-blend-mode: ([a-z-]+)$/.exec(c.css || '')]).filter(([f, c]) => f && c).map(([f, c]) => [f[1].toLowerCase(), c[1]]);
 export const blendToCss = (b) => { const own = BLENDS.find(([f]) => f === String(b).toLowerCase()); return own ? own[1] : String(b).replace(/_/g, '-'); };
+/* Why a blend's word is in doubt, from its capability's own note (plus-darker: the page lists it, the formal syntax does
+   not); undefined where the note says nothing of the syntax. Which browsers draw it is not in the repo: no browser support data is kept. */
+export const blendDoubt = (b) => { const w = blendToCss(b).toLowerCase(), c = capabilities.find((x) => x.relation === 'synonym' && x.css === `mix-blend-mode: ${w}`); return c && /formal syntax/.test(c.note || '') ? `${w}: ${c.note.replace(/\.$/, '')}; which browsers draw it is not known here, no browser support data is kept` : undefined; };
 /* A paint's own blend, over the paints below it in its box: background-blend-mode, whose words are mix-blend-mode's less the two
    of its own (mdn-data: `<blend-mode>#` beside `<blend-mode> | plus-darker | plus-lighter`), which are the ones BLENDS holds. The
    word, or { why } where it has none. */
@@ -275,7 +278,7 @@ export function fillsFromCss(color, image, box, clear = (c) => !c || /^(transpar
 /* One angular paint as a conic over a box `W` x `H` and the `sw` round it: { value }, { why } where no conic draws it, { lack }
    where its transform or stops are not recorded. `colour`, where the caller has one, says a stop that is a token or
    translucent, drawn only where the stops fill the turn: the blend at the seam is computed, from opaque colours. */
-function conicOf(p, W, H, sw, colour) {
+export function conicOf(p, W, H, sw, colour) {
   const n = (x) => +x.toFixed(4), hex = (c) => '#' + c.map((x) => Math.round(x).toString(16).padStart(2, '0')).join('');
   const rgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
   const T = p.transform, st = p.stops;

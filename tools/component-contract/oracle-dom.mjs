@@ -37,7 +37,7 @@ import { partSeg, entryOf, entrySample, pseudoName, pseudoClasses, HOUSE } from 
 import { propsOf } from './to-markup.mjs';
 import { TOLERANCE } from './geometry.mjs';
 import { near } from '../parity/schema.mjs';
-import { ASKED, heldBy, pageOnlyLines } from '../parity/page-only.mjs';
+import { ASKED, CURVES, heldBy, pageOnlyLines } from '../parity/page-only.mjs';
 import { CLEARED } from './rules.mjs';
 import { WEIGHTS, parseColour, splitTop } from '../parity/values.mjs';
 import { srgbToOklab, oklabToLinearSrgb, linearToSrgb } from '../shared/colour.js';
@@ -182,11 +182,9 @@ export function mixOf(v) {
   return { space: 'srgb', ch: [...(ok ? oklabToLinearSrgb(...ch).map((x) => Math.min(1, Math.max(0, linearToSrgb(x)))) : ch), alpha * Math.min(1, total / 100)] };
 }
 
-// (each named easing's curve: https://www.w3.org/TR/css-easing-1/#cubic-bezier-easing-functions)
-const EASE = { ease: '0.25, 0.1, 0.25, 1', 'ease-in': '0.42, 0, 1, 1', 'ease-out': '0, 0, 0.58, 1', 'ease-in-out': '0.42, 0, 0.58, 1' };
 const seconds = (t) => { const m = /^([+-]?[\d.]+(?:e[+-]?\d+)?)(ms|s)$/i.exec(t); return m && +(+m[1] / (/ms/i.test(m[2]) ? 1000 : 1)).toFixed(6); };
-/* One longhand's value in one spelling: a time in s, a named easing as the curve it is (CSS Easing 1 §2). */
-const motion = (v) => { const t = text(v).toLowerCase(), s = seconds(t); return s !== null ? `${s}s` : EASE[t] ? `cubic-bezier(${EASE[t]})` : t === 'step-start' ? 'steps(1, start)' : t === 'step-end' ? 'steps(1)' : t.replace(/(^|[ (])\./g, '$10.').replace(/^(steps\(\d+), (?:jump-)?end\)$/, '$1)'); };
+/* One longhand's value in one spelling: a time in s, a named easing as the curve it is (page-only.mjs CURVES). */
+const motion = (v) => { const t = text(v).toLowerCase(), s = seconds(t); return s !== null ? `${s}s` : Object.hasOwn(CURVES, t) ? `cubic-bezier(${CURVES[t].join(', ')})` : t === 'step-start' ? 'steps(1, start)' : t === 'step-end' ? 'steps(1)' : t.replace(/(^|[ (])\./g, '$10.').replace(/^(steps\(\d+), (?:jump-)?end\)$/, '$1)'); };
 /* A transition or animation shorthand's items by longhand, each unsaid one at its initial value (CSS Transitions 1 §2.5,
    CSS Animations 1 §3.9: the first time is the duration, the second the delay). */
 function listed(kind, v) {
@@ -408,8 +406,10 @@ export function expected(c, combo, { value, tokens }) {
     if (e.kind === 'text') {
       if (e.color !== undefined && facts.color === undefined) { const v = col(e.color); if (v !== undefined) x.color = v; else skip('color'); }
       if (e.typography && typeof e.typography === 'object') {
-        const t = e.typography, str = (v) => (typeof value(v, modes) === 'string' ? value(v, modes) : v), had = (k, v) => { if (v === undefined || v === null) skip(`typography ${k}`); else x[k] = v; };
-        if (t.fontFamily !== undefined) had('fontFamily', str(t.fontFamily));
+        // (a field whose value can be words names its variable as { token }, derive.cjs textBindings; no string beside one is a variable)
+        const told = Object.values(e.typography).some((v) => v && typeof v === 'object' && v.token), t = Object.fromEntries(Object.entries(e.typography).map(([k, v]) => [k, v && typeof v === 'object' && v.token ? v.token : v]));
+        const str = (v) => (typeof value(v, modes) === 'string' ? value(v, modes) : v), had = (k, v) => { if (v === undefined || v === null) skip(`typography ${k}`); else x[k] = v; };
+        if (t.fontFamily !== undefined) had('fontFamily', told && typeof e.typography.fontFamily === 'string' ? t.fontFamily : str(t.fontFamily));
         if (t.fontWeight !== undefined) had('fontWeight', num(t.fontWeight) ?? weightOf(str(t.fontWeight)));
         if (t.lineHeight !== undefined) had('lineHeight', num(t.lineHeight));
         if (t.fontSize !== undefined) { if (typeof t.fontSize === 'string' && num(t.fontSize) === undefined && /\(/.test(t.fontSize)) x.facts = { ...x.facts, fontSize: t.fontSize }; else had('fontSize', num(t.fontSize)); }

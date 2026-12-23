@@ -58,6 +58,12 @@ const TOKENS = { collections: {
   ok('a text style: authored px line height, % letter spacing in px, weight by name, a bound family by its variable', t.lineHeight === 20 && Math.abs(t.letterSpacing - 1.4) < 1e-9 && t.weight === 600 && t.family === 'Inter', JSON.stringify(t));
   const lit = textStyleOf(TOKENS, 'literal 13/18 500 Arial');
   // covers oracle: font-size font-family
+  // a face held by its fields as derive writes it, a word's variable as { token } (derive.cjs textBindings): the typed family
+  // beside one is that family, even where a variable has its name
+  const T2 = { collections: { Type: { modes: ['A'], values: { A: { 'family/body': 'Inter', Arial: 'Georgia', lead: 18, style: 'Semi Bold' } } } }, textStyles: [] };
+  const faced = (typography) => { const x = expected({ props: {}, variants: [], anatomy: { root: { kind: 'container' }, w: { kind: 'text', parent: 'root', typography: { fontSize: 14, fontWeight: 600, ...typography } } } }, {}, { value: resolver(T2), tokens: T2 }).parts.w; return [x.fontFamily, x.lineHeight, x.facts && x.facts.fontStyle]; };
+  // covers oracle: bound-text-fields
+  ok('a bound family, line height and style name are read through their variables, a typed family as itself', JSON.stringify([faced({ fontFamily: { token: 'family/body' }, lineHeight: { token: 'lead' }, fontStyle: { token: 'style' } }), faced({ fontFamily: 'Arial', lineHeight: { token: 'lead' } })]) === JSON.stringify([['Inter', 18, 'Semi Bold'], ['Arial', 18, undefined]]), JSON.stringify([faced({ fontFamily: { token: 'family/body' }, lineHeight: { token: 'lead' }, fontStyle: { token: 'style' } }), faced({ fontFamily: 'Arial', lineHeight: { token: 'lead' } })]));
   ok('a literal text style is read from its words', lit.size === 13 && lit.lineHeight === 18 && lit.weight === 500 && lit.family === 'Arial');
 }
 

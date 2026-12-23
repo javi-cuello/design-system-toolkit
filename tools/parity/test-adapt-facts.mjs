@@ -95,7 +95,7 @@ ok('a frame that scrolls does on the axes it says, and on no other', (() => {
 })());
 // https://drafts.fxtf.org/compositing-2/#mix-blend-mode: plus-darker is there; Chrome's list lacks it (MDN mix-blend-mode)
 // covers parity: blend-plus-darker
-ok('LINEAR_BURN is said, never compared with a mode the browser drops', said({ blendMode: 'LINEAR_BURN' }, 'mix-blend-mode', /LINEAR_BURN/) && meets({ blendMode: 'LINEAR_BURN' }, 'mix-blend-mode', {}) === undefined);
+ok('LINEAR_BURN is said, never compared with a mode the browser drops', said({ blendMode: 'LINEAR_BURN' }, 'mix-blend-mode', /LINEAR_BURN, plus-darker: .*formal syntax/) && meets({ blendMode: 'LINEAR_BURN' }, 'mix-blend-mode', {}) === undefined);
 // https://developers.figma.com/docs/plugins/api/InstanceNode/: an override that empties a list of paints paints nothing
 // covers parity: instance-cleared
 ok('an instance that clears its component\'s fill and stroke owes none of either', meets({ type: 'INSTANCE', fills: [], strokes: [] }, 'background-color', { 'background-color': 'rgba(0, 0, 0, 0)' }) === true

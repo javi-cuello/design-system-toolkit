@@ -37,6 +37,7 @@ import { css, KINDS } from './schema.mjs';
 import { componentOfInstance } from '../component-contract/layers.mjs';
 import { SPEC_KEYS } from './adapt-keys.mjs';
 import { ASKED } from './page-only.mjs';
+import { blendToCss, blendDoubt } from '../component-contract/rules.mjs';
 
 export { SPEC_KEYS };
 
@@ -990,11 +991,10 @@ export function assertionsFor(at, ctx) {
     add('features', 'font-feature-settings', v, 'openTypeFeatures', { hint: `font-feature-settings: ${v}` });
   }
   if (node.hyperlink) put('attr', '-attr:href', node.hyperlink.type === 'URL' && node.hyperlink.value ? { value: { mode: 'value', want: node.hyperlink.value } } : { unresolved: 'a link to another layer of the file, which no address of the page states' }, 'hyperlink');
-  /* Figma's blend modes are CSS's by name, but two: LINEAR_DODGE is
-     `plus-lighter`, and LINEAR_BURN has no mix-blend-mode at all
-     (`linear-burn` is not CSS, so the browser drops it and reports normal). */
-  if (node.blendMode === 'LINEAR_BURN') out.push({ kind: 'unresolved', prop: 'mix-blend-mode', expected: null, from: 'LINEAR_BURN, which CSS has no mix-blend-mode for' });
-  else if (node.blendMode) add('text', 'mix-blend-mode', node.blendMode === 'PASS_THROUGH' ? 'normal' : node.blendMode === 'LINEAR_DODGE' ? 'plus-lighter' : node.blendMode.toLowerCase().replace(/_/g, '-'), node.blendMode);
+  /* Figma's blend modes as the writer of the code says them (rules.mjs blendToCss); one whose support is in doubt
+     (blendDoubt: plus-darker, which a browser may drop and report normal) is said, never compared. */
+  if (node.blendMode && blendDoubt(node.blendMode)) out.push({ kind: 'unresolved', prop: 'mix-blend-mode', expected: null, from: `${node.blendMode}, ${blendDoubt(node.blendMode)}` });
+  else if (node.blendMode) add('text', 'mix-blend-mode', blendToCss(node.blendMode).toLowerCase(), node.blendMode);
   // PASS_THROUGH lets what blends inside reach past the layer, NORMAL keeps it in: a difference only where something inside blends
   const blends = (k) => (k.children || []).some((c) => (c.blendMode && !/^(NORMAL|PASS_THROUGH)$/.test(c.blendMode)) || (c.blendMode !== 'NORMAL' && blends(c)));
   if (/^(NORMAL|PASS_THROUGH)$/.test(node.blendMode) && blends(node)) add('isolated', '-isolated', node.blendMode === 'NORMAL' ? 'isolate' : 'auto', node.blendMode);

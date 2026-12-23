@@ -3965,6 +3965,20 @@ for (const [id, mode, css] of [
   ['blend-plus-lighter', 'linear_dodge', 'plus-lighter'], ['blend-plus-darker', 'linear_burn', 'plus-darker'], ['blend-pass-through', 'pass_through', 'normal']]) {
   const got = decl({ kind: 'container', blend: mode }, {})['mix-blend-mode'];
   ok(`${id}: Figma's ${mode} is written ${css}`, got === css, got); }
+// a blend whose support the capability's note holds in doubt is written and said, and no other is
+{ const said = (e) => declarations({ kind: 'container', ...e }, { pseudo: true }, names).unread.filter((u) => /blend/.test(u));
+  const cast = said({ width: 10, height: 10, shadow: { layers: [{ type: 'DROP_SHADOW', x: 0, y: 1, blur: 2, spread: 0, color: '#00000040', blendMode: 'LINEAR_BURN' }] } });
+  ok('plus-darker is written and said to be drawn by no browser the repo can name; plus-lighter and a standard blend say nothing', /^blend \(plus-darker: .*formal syntax.*no browser support data/.test(said({ blend: 'linear_burn' })[0] || '')
+    && cast.some((u) => /^shadow\.blendMode \(plus-darker: .*formal syntax/.test(u)) && !said({ blend: 'linear_dodge' }).length && !said({ blend: 'multiply' }).length && !said({ blend: 'pass_through' }).length, JSON.stringify([said({ blend: 'linear_burn' }), cast])); }
+// a text's bound face fields as derive holds them, { token }: a family and a line height by their variables, the typed family
+// beside one a family and never a variable; a style name's token holds a name no CSS property takes, so it is said
+{ const t = (typography) => { const d = declarations({ kind: 'text', typography }, {}, names); return { v: Object.fromEntries(d.decls), unread: d.unread }; }, face = { fontFamily: 'Inter', fontSize: 14, fontWeight: 600, lineHeight: 20 };
+  const both = t({ ...face, fontFamily: { token: 'Font/sans' }, fontSize: 'Font/size', lineHeight: { token: 'Font/line' } }), line = t({ ...face, lineHeight: { token: 'Font/line' } }), style = t({ ...face, fontStyle: { token: 'Font/style' } });
+  // covers to-code: bound-text-fields
+  ok('a bound family and a bound line height are their variables, a typed family beside one is that family, a bound style name is said',
+    both.v['font-family'] === 'var(--font-sans)' && both.v['line-height'] === 'var(--font-line)' && both.v['font-size'] === 'var(--font-size)' && !both.unread.length
+    && line.v['font-family'] === '"Inter"' && line.v['line-height'] === 'var(--font-line)' && !line.unread.length
+    && style.v['font-family'] === '"Inter"' && !('font-style' in style.v) && style.v['font-weight'] === '600' && style.unread.length === 1 && /^typography\.fontStyle \(Font\/style: /.test(style.unread[0]), JSON.stringify([both, line, style])); }
 // a token on a text's own field (https://developers.figma.com/docs/plugins/api/VariableBindableTextField/) is its var(), a
 // number its px
 { const t = decl({ kind: 'text', paragraphIndent: 'Space/2', letterSpacing: 'Track/1' }, {}), n = decl({ kind: 'text', paragraphIndent: 12 }, {});
