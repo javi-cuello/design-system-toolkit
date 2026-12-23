@@ -768,6 +768,8 @@ export function heldBy(token, vars, table, kept, slugs = null) {
    collection] where heldBy names one, else null; and heldOn, which gives part `id` (its reading `x`) the collections
    read for its own fields, of the tokens it still says, as its `collections`. */
 export const heldRead = (field, token, vars, table, kept, slugs = null) => { const c = heldBy(token, vars, table, kept, slugs); return c ? [field, token, c] : null; };
+// (`x`, a field's value read, for each token it says that is one of `table`'s, as heldRead)
+export const heldIn = (field, x, vars, table, { kept = null, slugs = null } = {}) => (x && typeof x === 'object' ? Object.values(x) : [x]).flatMap((t) => { const h = typeof t === 'string' && heldRead(field, t, vars, table, kept, slugs); return h ? [h] : []; });
 export function heldOn(id, x, heldAt) {
   const held = heldAt.filter(([at, t]) => at.startsWith(`${id}.`) && Object.entries(x).some(([k, v]) => k !== 'collections' && JSON.stringify(v).includes(JSON.stringify(t))));
   if (held.length) x.collections = { ...(x.collections || {}), ...Object.fromEntries(held.map(([, t, c]) => [t, c])) };

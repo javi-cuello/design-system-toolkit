@@ -8,7 +8,7 @@ import { shareOf, autoResizeOf, UNCLIPPED, angularRingRead, fillsFromCss, pathsO
 import { textStyleFields } from '../tokens/build-tokens.mjs';
 import { cssName } from '../tokens/names.mjs';
 import { atProps, glyphKeywordByDesign, keywordFill, iconColour, setsColour, markInherits, insidePlaced, ringRadius, variantDefaults, expand } from './from-code-boxes.mjs';
-import { nameBorrowed, sayUntold, borderGradient, strokeProps, lineEdge, keepsRing, outlineIsOwn, writtenAs, shadeIn, shadowLayers, shadowsWithPlaces, ringStrokes, blurLayers, filterRead, isolatedBlend, textParts, withBlurs, booleansOf, visibilityOf, visibleAgrees, codeStyled, heldOn, shadowLengths, typeBound, TYPE_VARS } from './from-code-looks.mjs';
+import { nameBorrowed, sayUntold, borderGradient, strokeProps, lineEdge, keepsRing, outlineIsOwn, writtenAs, shadeIn, shadowLayers, shadowsWithPlaces, ringStrokes, blurLayers, filterRead, isolatedBlend, textParts, withBlurs, booleansOf, visibilityOf, visibleAgrees, codeStyled, heldOn, shadowLengths, heldIn, typeBound, TYPE_VARS } from './from-code-looks.mjs';
 import { INSTANCE_CSS, outlineIsRing, boxFillKept, boundText, placedEcho, declaredKeys, labelSlots, slotSaid, labelGlyphs, ownColourIds, ownGlyphColour, markColourInside, modesInside, propNames, joinedNames } from './from-code-props.mjs';
 import { ownPaddingRead, paddingRead, markOwn, selectorParts, iconHere, markOwnOnly, squareCorner, opacityRead, windingOf, placedOver, boxPadding, joinedPropKeys, booleansAsEnumValues, swapReading, designKeyOf, designSetsColour, dropAround, swapKeyOf, dropOwnGlyph, propSwapped, swappedMark, sameWhen, axisNames } from './from-code-parts.mjs';
 import { instanceWrites, anyWrites, ownImage, drawnShape, asShape, placedHere, paddingCss, wholeShadowStyle, figmaNamesOf, wrapGlyph, withsOf, isToken, zeroTokens, zeroKin, undrawnLayer, stackLikeDesign, stackPaths, seeThroughIn } from './from-code-figma.mjs';
@@ -340,7 +340,8 @@ export async function readPaint({
             }
             // (its lengths' tokens, from the layer's own text where the value written lists the layers computed)
             const lines = hit || !where ? [] : splitTop(await authoredValue(L.tab, at, 'box-shadow', styles) || '');
-            const lengthsOf = (l) => (l.at != null && lines.length === where.of ? shadowLengths(lines[l.at], l, table, tokenNames) : {});
+            const lengthsOf = (l) => { const said = l.at != null && lines.length === where.of ? shadowLengths(lines[l.at], l, table, tokenNames) : {};
+              heldAt.push(...heldIn(`${id}.shadow`, said, lines[l.at] && lines[l.at].match(/--[\w-]+/g), table, tokenNames)); return said; };
             if (!hit && !layers.length) delete x.shadow; else x.shadow = hit ? hit.name : await shadowLayers(layers, (c, l) => tok('background', c, `${id}.shadow`, l.at == null ? [] : [`box-shadow:layer${l.at}of${where.of}`]), lengthsOf);
             // a ring all round inside the effect style the code names (an elevation that draws its own stroke) is the
             // style's, not a border, where the code writes no ring of its own beside it: no inset layer of its own, and no
@@ -397,7 +398,9 @@ export async function readPaint({
           const { pick, fields } = codeStyled(x.type, namedHere, L.tokens.textStyles || [], { raw, designed: (drawnHere()[id] || {}).typography || null });
           if (pick.tie) ties.push({ at: `${id}.typography`, token: pick.token, tie: pick.tie });
           // (no style: each field the code wrote var() keeps its token)
-          const kept = pick.token ? { fields, unsaid: [] } : typeBound(x.type, fields, Object.fromEntries(await Promise.all(TYPE_VARS.map(async (p) => [p, await authoredVars(L.tab, sel, p, styles)]))), table, tokenNames);
+          const typeVars = pick.token ? {} : Object.fromEntries(await Promise.all(TYPE_VARS.map(async (p) => [p, await authoredVars(L.tab, sel, p, styles)])));
+          const kept = pick.token ? { fields, unsaid: [] } : typeBound(x.type, fields, typeVars, table, tokenNames);
+          if (!pick.token) for (const [k, v] of Object.entries(kept.fields)) heldAt.push(...heldIn(`${id}.${k}`, v, Object.values(typeVars).flat(), table, tokenNames));
           for (const w of kept.unsaid) if (!notes.includes(`${id}: ${w}`)) notes.push(`${id}: ${w}`);
           Object.assign(x, kept.fields); delete x.type;
         }

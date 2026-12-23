@@ -249,6 +249,14 @@ const ok = (name, cond, detail) => { n++; if (!cond && detail !== undefined) con
       JSON.stringify([all.fields, all.unsaid]) === JSON.stringify([{ typography: { fontFamily: 'Inter', fontWeight: 'Weight/Strong', fontSize: 'Size/300', lineHeight: 'Leading/300' }, letterSpacing: 'Tracking/Wide', paragraphIndent: 'Indent/One' }, []])
       && slant.fields.typography === 'literal 16/24 regular italic Inter' && slant.unsaid.length === 1 && /Size\/300/.test(slant.unsaid[0])
       && face.fields.typography === plain && face.unsaid.length === 1 && /font-style/.test(face.unsaid[0]), JSON.stringify([all, slant, face]));
+    // (two collections holding one name, written per collection: each token read says which, as every other field's does)
+    { const { tokenProperty: css } = await import('../tokens/names.mjs'), one = (v) => ({ modes: ['m'], values: { m: { 'Size/300': v } } });
+      const twice = L.tokenTable({ collections: { Web: one(16), App: one(16) } }, 'm'), names = { kept: new Set(['web\0size.300', 'app\0size.300']) }, v = css('Size/300', 'App', names.kept).css;
+      const f = L.typeBound(textTypeOf(...typed({})), {}, { 'font-size': [v] }, twice, names).fields.typography, at = { x: 0, y: 16, blur: 0, spread: 0 }, s = L.shadowLengths(`0 var(${v}) #000`, at, twice, names);
+      const held = [['typography', f], ['shadow', s]].map(([k, x]) => (L.heldIn ? L.heldIn(`a.${k}`, x, [v], twice, names) : []));
+      ok('a text field and a shadow length bound to a name two collections hold keep the collection their property names, and a value read raw keeps none',
+        JSON.stringify(held) === JSON.stringify([[['a.typography', 'Size/300', 'App']], [['a.shadow', 'Size/300', 'App']]]) && L.heldIn('a.shadow', { y: 16 }, [v], twice, names).length === 0
+        && JSON.stringify(L.heldOn('a', { typography: f }, held.flat()).collections) === '{"Size/300":"App"}', JSON.stringify([v, f, s, held])); }
     const at = { x: 0, y: 2, blur: 8, spread: 0 }, lengths = (css) => (L.shadowLengths ? L.shadowLengths(css, at, T) : {});
     const drawn = (names) => L.shadowLayers([{ ...at, color: '#000000' }], () => 'Ink/Shade', () => names);
     // covers from-code: bound-effect
