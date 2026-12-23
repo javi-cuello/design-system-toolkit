@@ -6134,11 +6134,10 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
         // (with the names the stored tokens share, so the walk reads no tokens of its own: names.mjs sharedOf)
         return id && { id, live: await walkedWhole(() => read("the snapshot's walk of the drawn set")(`const SCOPE = ${JSON.stringify([id])}; const SHARED = ${JSON.stringify(shared)};${wholeAt ? ` const WHOLE_AT = ${JSON.stringify(wholeAt)};` : ''}${Object.keys(prefNames).length ? ` const PREF_NAMES = ${JSON.stringify(prefNames)};` : ''}${copies}\n${walk}\nreturn __headless();`, 120000), (lv) => settleWalk(lv, { token: bridgeToken })).catch(stop) };
       };
-      const { readDrawn, readOverRest } = await import('./rest-read.mjs');
+      const { readDrawn, readOverRest, saidOf } = await import('./rest-read.mjs');
       const token = cloud && drew && !target ? req('../snapshot/version.cjs').tokenFor(where.repo, {}) : null;
       const got = await readDrawn({ cloud, drew, target, figma: viaFigma, rest: () => readOverRest({ fileKey: into, token, pageName, name: p.name, drew, tokens: tokenFile, shared, libraryKey: (tokenFile._meta || {}).fileKey, wholeAt, textDefaults: !/"(textWrapStyle|hangingPunctuation|hangingList|textDecoration\w*)"/.test(JSON.stringify(p)) }) });
-      if (got.via) console.log(got.via === 'rest' ? `${p.name} read over REST` : `${p.name} read through use_figma (${got.why})`);
-      for (const why of got.unread || []) console.log(`${p.name} unread: ${why}`);
+      for (const line of saidOf(p.name, got)) console.log(line);
       const { id: setId, live } = got.read || {};
       const comp = live && (live.components || []).find((x) => x.id === setId);
       readMs += Date.now() - tr; tr = Date.now();

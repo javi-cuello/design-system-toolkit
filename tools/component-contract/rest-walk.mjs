@@ -57,6 +57,9 @@ export function variablesOf(tokens) {
   return { byKey, cols };
 }
 
+/* The times a prototype reaction holds: the object's key, its field, how it is said. */
+const TIMES = [['transition', 'duration', 'a prototype transition\'s duration'], ['trigger', 'timeout', 'a prototype trigger\'s timeout'], ['trigger', 'delay', 'a prototype trigger\'s delay']];
+
 /* The nodes a REST tree names by id: `swaps`, an instance's component or a swap's value, which the reading cannot stand
    without, and `pointed`, what only a reaction leads to or a pattern repeats. */
 function namedIn(doc) {
@@ -199,7 +202,7 @@ export function restFigma({ doc, components = {}, componentSets = {}, styles = {
     if (has('overflowDirection')) { const d = r.overflowDirection || 'NONE'; if (d === 'NONE' || SCROLL[d]) n.overflowDirection = SCROLL[d] || d; }
     // (REST says it of each layer, `scrollBehavior`, which the walk takes as it stands; the plugin counts them on the
     // parent, from the end: where they are not the last ones no count says which, so it is left at none and said)
-    if (r.scrollBehavior === 'FIXED' || r.scrollBehavior === 'SCROLLS') n.scrollBehavior = r.scrollBehavior;
+    if (/^(FIXED|SCROLLS|STICKY_SCROLLS)$/.test(r.scrollBehavior)) n.scrollBehavior = r.scrollBehavior;
     else if (r.scrollBehavior) leave(`how a layer scrolls, which REST gives as ${r.scrollBehavior} (${r.name})`);
     if (has('numberOfFixedChildren')) {
       const fixed = (r.children || []).map((c) => c.scrollBehavior === 'FIXED'), count = fixed.filter(Boolean).length, last = !count || fixed.slice(-count).every(Boolean);
@@ -207,10 +210,15 @@ export function restFigma({ doc, components = {}, componentSets = {}, styles = {
       if (!last) leave(`the count of layers that stay put (${r.name}): they are not the last ones, each is marked itself`);
     }
     // (left out where a layer has none, but an answer stripped of them still names where the layer leads, `transitionNodeID`:
-    // then unset. A transition's duration is in milliseconds here and in no stated unit in the plugin's typings: said)
+    // then unset. A transition's duration and a trigger's timeout and delay are in milliseconds here (rest-api-spec 0.47.0,
+    // api_types.ts) and in no stated unit in the plugin's typings (1.142.0): each is left out and said, the rest read)
     if (has('reactions') && (r.interactions || !r.transitionNodeID)) {
-      n.reactions = (r.interactions || []).map(({ trigger, actions }) => ({ trigger, actions }));
-      if (n.reactions.some((x) => (x.actions || []).some((a) => a && a.transition && a.transition.duration !== undefined))) say(`a prototype transition's duration (${r.name}): REST gives milliseconds, the plugin's unit is stated nowhere`);
+      const timed = new Set();
+      n.reactions = JSON.parse(JSON.stringify((r.interactions || []).map(({ trigger, actions }) => ({ trigger, actions }))), (k, v) => {
+        for (const [on, field, what] of TIMES) if (k === on && v && v[field] !== undefined) { delete v[field]; timed.add(what); }
+        return v;
+      });
+      for (const what of timed) leave(`${what} (${r.name}): REST gives milliseconds, the plugin's unit is stated nowhere`);
     }
     if (has('blendMode')) n.blendMode = r.blendMode || 'PASS_THROUGH';
     if (has('constraints')) n.constraints = r.constraints ? { horizontal: PIN[r.constraints.horizontal] || r.constraints.horizontal, vertical: PIN[r.constraints.vertical] || r.constraints.vertical } : { horizontal: 'MIN', vertical: 'MIN' };
@@ -381,7 +389,8 @@ async function walked({ doc, components, componentSets, styles, pageName, tokens
   const comp = (out.components || []).find((x) => x.id === doc.id);
   if (!comp) return { unmeasured: [`the walk found no component ${doc.id}`] };
   if (out.unanswered) return { unmeasured: [`${out.unanswered} lookup(s) unanswered`] };
-  // (the file's colour profile, which REST does not state: said beside the reading and never a refusal, since a value is
+  // (the file's colour profile, which REST does not state: no field of GetFileResponse, DocumentNode or any other type of
+  // @figma/rest-api-spec 0.47.0 (registry.npmjs.org, published 2026-10-30, read 2026-12-23) names a profile or a space: said beside the reading and never a refusal, since a value is
   // read whole and only the space it is written in is open; none where the caller holds it)
   if (!documentColorProfile) unread.unshift('the file\'s colour profile: REST does not state it, so a colour is written as sRGB');
   return { comp, ...(partial && unmeasured.length && { unmeasured }), ...(unread.length && { unread }) };

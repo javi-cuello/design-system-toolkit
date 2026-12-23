@@ -6,7 +6,8 @@
  */
 import assert from 'node:assert/strict';
 import { walkRest, restFigma } from './rest-walk.mjs';
-import { readOverRest, readSet, readDrawn } from './rest-read.mjs';
+import { readOverRest, readSet, readDrawn, saidOf } from './rest-read.mjs';
+import { differences, oneSided, rowLine } from './compare-rest-walk.mjs';
 
 let n = 0;
 const ok = (name, cond, detail) => { n++; if (!cond && detail !== undefined) console.error(detail); assert.ok(cond, name); console.log('ok', name); };
@@ -130,6 +131,19 @@ await why(set([box('9:2', 'Size=sm')]), /does not give \(TEXT\.textWrapStyle/, '
   const first = box('9:2', 'Size=sm', { children: [box('9:7', 'Bar', { scrollBehavior: 'FIXED' }), box('9:8', 'Body')] });
 { const r = await read(set([first])), v = r.comp && r.comp.variants[0];
     ok('layers that stay put before one that scrolls are each marked as REST marks them, their count said and never given as the last, the rest read', !!v && !r.unmeasured && eq(v.children.map((c) => [c.name, c.scrollBehavior]), [['Bar', 'FIXED'], ['Body', undefined]]) && !('numberOfFixedChildren' in v) && r.unread.some((x) => /not the last ones/.test(x)), r); }
+  { const back = { type: 'BACK' }, r = await read(set([box('9:2', 'Size=sm', { interactions: [{ trigger: { type: 'AFTER_TIMEOUT', timeout: 800 }, actions: [back] }, { trigger: { type: 'MOUSE_ENTER', delay: 100 }, actions: [{ type: 'CONDITIONAL', conditionalBlocks: [{ actions: [{ type: 'BACK', transition: { type: 'DISSOLVE', duration: 300 } }] }] }] }] })]));
+    ok('…a trigger\'s timeout and delay, and a duration inside a condition, the same', !!r.comp && eq(r.comp.variants[0].reactions, [{ trigger: { type: 'AFTER_TIMEOUT' }, actions: [back] }, { trigger: { type: 'MOUSE_ENTER' }, actions: [{ type: 'CONDITIONAL', conditionalBlocks: [{ actions: [{ type: 'BACK', transition: { type: 'DISSOLVE' } }] }] }] }]) && ['timeout', 'delay', 'duration'].every((w) => r.unread.some((x) => x.includes(`'s ${w} (Size=sm)`))), r); }
+  { const r = await read(set([box('9:2', 'Size=sm', { overflowDirection: 'VERTICAL_SCROLLING', children: [box('9:7', 'Head', { scrollBehavior: 'STICKY_SCROLLS' }), box('9:8', 'Body', { scrollBehavior: 'SCROLLS' })] })])), v = r.comp && r.comp.variants[0];
+    ok('a layer that sticks while its frame scrolls is recorded by REST\'s word, counted in no fixed ones and not said unread', !!v && eq(v.children.map((c) => c.scrollBehavior), ['STICKY_SCROLLS', undefined]) && !('numberOfFixedChildren' in v) && r.unread.length === 1, r);
+    // the same set as the plugin gives it, which has no word for sticky, and one that differs in a fact both state
+    const stored = JSON.parse(JSON.stringify(r.comp)); delete stored.variants[0].children[0].scrollBehavior;
+    const wrong = JSON.parse(JSON.stringify(stored)); wrong.variants[0].children[0].scrollBehavior = 'FIXED';
+    ok('a layer only REST can call sticky is no difference between the two walks, and is said', eq(differences(r.comp, stored), []) && eq(oneSided(r.comp, stored), ['.variants.0.children.0.scrollBehavior: rest "STICKY_SCROLLS", stored undefined']), [differences(r.comp, stored), oneSided(r.comp, stored)]);
+    ok('…one the plugin calls fixed is a difference', differences(r.comp, wrong).length === 1 && !oneSided(r.comp, wrong).length); }
+  { const at = (layout, more, kid) => ({ layout, overflowDirection: 'VERTICAL', ...more, children: [{ name: 'Bar', ...kid }] }), fixed = [{ numberOfFixedChildren: 1 }, { scrollBehavior: 'FIXED' }];
+    ok('a scrolling auto layout\'s fixed layers, whose count the plugin reads as 0, are no difference; a frame laid by hand\'s are', differences(at('VERTICAL', ...fixed), at('VERTICAL')).length === 0 && oneSided(at('VERTICAL', ...fixed), at('VERTICAL')).length === 2 && differences(at(undefined, ...fixed), at(undefined)).length === 2);
+    const lasts = (duration) => ({ reactions: [{ actions: [{ transition: { type: 'DISSOLVE', ...(duration && { duration }) } }] }] });
+    ok('a transition\'s duration REST leaves unread is no difference, two that are given are', differences(lasts(), lasts(0.3)).length === 0 && oneSided(lasts(), lasts(0.3)).length === 1 && differences(lasts(0.2), lasts(0.3)).length === 1); }
   { const r = await read(set([box('9:2', 'Size=sm', { children: [box('9:7', 'Bar', { scrollBehavior: 'ELSEHOW' })] })]));
     ok('a way of scrolling not known is said by its word, the rest read', !!r.comp && r.unread.some((x) => /ELSEHOW \(Bar\)/.test(x)), r); }
   { const to = (destinationId) => [{ trigger: { type: 'ON_CLICK' }, actions: [{ type: 'NODE', destinationId, navigation: 'NAVIGATE' }] }];
@@ -139,7 +153,8 @@ await why(set([box('9:2', 'Size=sm')]), /does not give \(TEXT\.textWrapStyle/, '
     const named = await read(leads('77:2'), { lookup: async () => ({ components: { '77:2': { key: 'other', name: 'Other' } }, componentSets: {} }) });
     ok('…and one that leads to a component there is named by its key', !!named.comp && eq(named.comp.variants[0].reactions[0].actions[0].destination, { component: 'other' }) && named.unread.length === 1, named); }
   ok('a prototype\'s reactions', eq((await layer({ interactions: [{ trigger: { type: 'ON_CLICK' }, actions: [{ type: 'BACK' }] }] })).reactions, [{ trigger: { type: 'ON_CLICK' }, actions: [{ type: 'BACK' }] }]));
-  await why(set([box('9:2', 'Size=sm', { interactions: [{ trigger: { type: 'ON_CLICK' }, actions: [{ type: 'NODE', destinationId: '1:1', navigation: 'NAVIGATE', transition: { type: 'DISSOLVE', duration: 300, easing: { type: 'LINEAR' } } }] }] })]), /transition's duration/, '…a transition\'s duration, whose unit the plugin does not state, is said');
+  { const r = await read(set([box('9:2', 'Size=sm', { interactions: [{ trigger: { type: 'ON_CLICK' }, actions: [{ type: 'BACK', transition: { type: 'DISSOLVE', duration: 300, easing: { type: 'LINEAR' } } }] }] })]));
+    ok('…a transition\'s duration, whose unit the plugin does not state, is left out and said, the reaction and the rest read', !!r.comp && !r.unmeasured && eq(r.comp.variants[0].reactions, [{ trigger: { type: 'ON_CLICK' }, actions: [{ type: 'BACK', transition: { type: 'DISSOLVE', easing: { type: 'LINEAR' } } }] }]) && r.unread.some((x) => /transition's duration \(Size=sm\)/.test(x)), r); }
   await why(set([box('9:2', 'Size=sm', { transitionNodeID: '1:1' })]), /COMPONENT\.reactions/, '…a layer that leads somewhere with no interactions given is said unread');
   ok('a link, to an address or a layer', eq([(await words({ hyperlink: { type: 'URL', url: 'https://example.com/' } })).hyperlink, (await words({ hyperlink: { type: 'NODE', nodeID: '1:2' } })).hyperlink], [{ type: 'URL', value: 'https://example.com/' }, { type: 'NODE', value: '1:2' }]));
   ok('OpenType features, by either spelling', eq([(await words({ opentypeFlags: { CALT: 0, TNUM: 1 } })).openTypeFeatures, (await words({ openTypeFlags: { ZERO: 1 } })).openTypeFeatures], [{ CALT: false, TNUM: true }, { ZERO: true }]));
@@ -200,6 +215,10 @@ const plain = set([box('9:2', 'Size=sm')]);
   const none = await readSet({ rest: () => readOverRest({ fileKey: 'f', token: 't', pageName: 'Tag', name: 'Tag', drew: null, tokens }), figma: async () => 'f' });
   ok('a draw that named no set id is read through use_figma', none.via === 'figma' && /no set id/.test(none.why), none);
 }
+// what a reading leaves unread is printed by both callers: to-figma --verify (saidOf) and the comparison (rowLine)
+ok('--verify prints the route, then a line for each fact left unread', JSON.stringify(saidOf('Tag', { via: 'rest', unread: ['one', 'two'] })) === JSON.stringify(['Tag read over REST', 'Tag unread: one', 'Tag unread: two']));
+ok('…the reason where use_figma was asked, and nothing on the bridge', JSON.stringify([saidOf('Tag', { via: 'figma', why: 'gone' }), saidOf('Tag', { read: {} })]) === JSON.stringify([['Tag read through use_figma (gone)'], []]));
+ok('the comparison\'s row prints what REST left unread and what one route alone states, beside its verdict', rowLine({ label: 'p', folder: 'tag', verdict: 'equal', ms: 3, unread: ['one', 'two'], alone: ['x'] }) === 'p/tag\tequal\t3 ms\tstated by one route alone: x\tunread: one; two' && rowLine({ label: 'p', folder: 'tag', verdict: 'equal', ms: 3 }) === 'p/tag\tequal\t3 ms');
 // to-figma --verify's choice of route: REST only on the cloud with a drawn id and no target; the bridge never asks it
 {
   const asks = { rest: 0, figma: 0 };

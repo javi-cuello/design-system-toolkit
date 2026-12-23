@@ -5,7 +5,8 @@
  * The exactness proof of the REST readback (rest-walk.mjs): each stored round-trip file's `walked` drawing (the snapshot
  * plugin's own walk, kept by to-figma --verify) against the same drawn set read over REST and walked by the same code
  * in Node, byte for byte. Read-only: the machine's Figma token, no write to Figma or to a project. One row per
- * component: equal, differing (the fields), or unmeasured (what REST cannot give, said).
+ * component: equal, differing (the fields), or unmeasured (what REST cannot give, said); a fact only one route can
+ * state is no difference and is printed beside the verdict.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -23,12 +24,24 @@ const { limited } = require('../shared/figma-rest.cjs');
 // (and an instance's scale-tool factor, snapshot 0.135.0: REST gives none, so a stored walk recording one is refused)
 const UNSAID = /"(textWrapStyle|hangingPunctuation|hangingList|textDecoration\w*|scaleFactor)"/;
 
-/* The fields at which two walks differ: ['<path>: rest <x>, stored <y>']. */
-export function differences(x, y, at = '') {
+/* Each field at which two walks part, and whether only one route can state it (`alone`): that a layer sticks, and which
+   layers a scrolling auto layout keeps in place (figma-fact:fixed-children-count-reads-0-in-auto-layout), REST's alone;
+   a reaction's times, the plugin's alone (rest-walk.mjs TIMES). `scroller`: the layer above is such an auto layout. */
+function parted(x, y, at = '', scroller = false) {
   if (JSON.stringify(x) === JSON.stringify(y)) return [];
-  if (x && y && typeof x === 'object' && typeof y === 'object' && Array.isArray(x) === Array.isArray(y)) return [...new Set([...Object.keys(x), ...Object.keys(y)])].flatMap((k) => differences(x[k], y[k], `${at}.${k}`));
-  return [`${at}: rest ${JSON.stringify(x)}, stored ${JSON.stringify(y)}`];
+  if (x && y && typeof x === 'object' && typeof y === 'object' && Array.isArray(x) === Array.isArray(y)) {
+    const auto = !!(x.layout && x.overflowDirection && !y.numberOfFixedChildren);
+    return [...new Set([...Object.keys(x), ...Object.keys(y)])].flatMap((k) => parted(x[k], y[k], `${at}.${k}`, k === 'children' || k === 'numberOfFixedChildren' ? auto : scroller));
+  }
+  const rest = y === undefined && ((/\.scrollBehavior$/.test(at) && (x === 'STICKY_SCROLLS' || (x === 'FIXED' && scroller))) || (/\.numberOfFixedChildren$/.test(at) && scroller));
+  const plugin = x === undefined && /\.reactions\..*\.(transition\.duration|trigger\.(timeout|delay))$/.test(at);
+  return [{ alone: rest || plugin, line: `${at}: rest ${JSON.stringify(x)}, stored ${JSON.stringify(y)}` }];
 }
+/* The fields at which two walks differ: ['<path>: rest <x>, stored <y>'], and those only one route states, no difference. */
+export const differences = (x, y) => parted(x, y).filter((d) => !d.alone).map((d) => d.line);
+export const oneSided = (x, y) => parted(x, y).filter((d) => d.alone).map((d) => d.line);
+/* A component's printed row. */
+export const rowLine = (r) => `${r.label}/${r.folder}\t${r.verdict}\t${r.ms} ms${r.why ? `\t${r.why.join('; ')}` : ''}${r.diff ? `\t${r.diff.length} field(s): ${r.diff.slice(0, 4).join(' | ')}` : ''}${r.alone ? `\tstated by one route alone: ${r.alone.join('; ')}` : ''}${r.unread ? `\tunread: ${r.unread.join('; ')}` : ''}`;
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return fs.realpathSync(process.argv[1]); } catch { return null; } })()) {
   const argv = process.argv.slice(2);
@@ -59,11 +72,11 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
       const out = await walkRest({ doc: d.document, components: d.components, componentSets: d.componentSets, styles: d.styles, pageName: stored.page, tokens, shared: sharedOf(tokens.collections), lookup, textDefaults: !UNSAID.test(JSON.stringify(stored)) });
       row.ms = Date.now() - t0;
       if (out.unmeasured) { rows.push({ ...row, verdict: 'unmeasured', why: out.unmeasured }); continue; }
-      const diff = differences(out.comp, stored);
-      rows.push({ ...row, verdict: diff.length ? 'differs' : 'equal', ...(diff.length && { diff }), ...(out.unread && { unread: out.unread }) });
+      const diff = differences(out.comp, stored), alone = oneSided(out.comp, stored);
+      rows.push({ ...row, verdict: diff.length ? 'differs' : 'equal', ...(diff.length && { diff }), ...(alone.length && { alone }), ...(out.unread && { unread: out.unread }) });
     }
   }
-  for (const r of rows) console.log(`${r.label}/${r.folder}\t${r.verdict}\t${r.ms} ms${r.why ? `\t${r.why.join('; ')}` : ''}${r.diff ? `\t${r.diff.length} field(s): ${r.diff.slice(0, 4).join(' | ')}` : ''}${r.unread ? `\tunread: ${r.unread.join('; ')}` : ''}`);
+  for (const r of rows) console.log(rowLine(r));
   const n = (v) => rows.filter((r) => r.verdict === v).length;
   console.log(`${rows.length} component(s): ${n('equal')} equal, ${n('differs')} differ, ${n('unmeasured')} unmeasured, ${rows.length - n('equal') - n('differs') - n('unmeasured')} not found`);
   void HERE;

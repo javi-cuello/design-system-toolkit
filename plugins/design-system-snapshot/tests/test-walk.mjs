@@ -2583,6 +2583,9 @@ ok("a mirror and a turn are carried apart", both.flip === "x" && both.rotation =
   }
   const scrolls = { overflowDirection: "VERTICAL", numberOfFixedChildren: 0 };
   ok("a scrolling auto layout's count of 0 is said unread, and no other 0 is", eq([await said({ ...scrolls, layoutMode: "VERTICAL" }), await said({ ...scrolls, layoutMode: "NONE" }), await said({ layoutMode: "VERTICAL", numberOfFixedChildren: 0 })], [["Layer.numberOfFixedChildren"], [], []]));
+  // (sticky is in REST's answer alone, HasLayoutTrait's scrollBehavior: no property of @figma/plugin-typings 1.142.0 says it)
+  const holds = async (extra) => { const n = { ...box("Screen"), overflowDirection: "VERTICAL", layoutMode: "NONE", children: [{ ...box("Head"), id: "8:1" }, { ...box("Body"), id: "8:2" }], ...extra }; for (const c of n.children) c.parent = n; return unrecorded(n, await walk(n, 1)); };
+  ok("whether a scrolling frame's layers stick, which the plugin cannot read, is said once for the frame, and not where it does not scroll, holds nothing or REST says it", eq([await holds({}), await holds({ overflowDirection: "NONE" }), await holds({ children: [] }), await holds({ fixedChildrenStated: true })], [["Screen.children.scrollBehavior"], [], [], []]), JSON.stringify(await holds({})));
   // covers walk: css-overflow-scroll
   ok("a frame says which way it scrolls, and nothing where it does not", eq(await Promise.all(["HORIZONTAL", "VERTICAL", "BOTH", "NONE"].map(async (overflowDirection) => (await on({ overflowDirection })).overflowDirection)), ["HORIZONTAL", "VERTICAL", "BOTH", undefined]));
 

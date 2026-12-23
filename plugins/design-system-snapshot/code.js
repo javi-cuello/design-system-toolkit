@@ -2045,6 +2045,8 @@ async function walk(n, depth, at, inInstance = false, asFrame = false) {
   // (and each of them by itself, 0.146.0: they are the last of the frame's layers, hidden ones counted, which this record
   // leaves out, so the count alone named the wrong ones: figma-fact:fixed-children-are-the-last)
   if (staysPut(n)) o.scrollBehavior = 'FIXED';
+  // (one that sticks, by REST's word: the plugin has none, so `unrecorded` says it of the frame)
+  else if (n.scrollBehavior === 'STICKY_SCROLLS') o.scrollBehavior = n.scrollBehavior;
   if (n.reactions && n.reactions.length) o.reactions = await reactionsOf(n);
   // (NORMAL kept too, 0.145.0: a layer set to it blends its own layers apart from what lies under it, and one that passes
   // through, Figma's default, does not)
@@ -2766,6 +2768,8 @@ function unrecorded(n, o) {
   // (a scrolling auto layout's count reads 0 whatever was set, so its 0 is no answer; REST, which marks each layer, says so
   // by `fixedChildrenStated`: figma-fact:fixed-children-count-reads-0-in-auto-layout, 0.146.0)
   if (has.numberOfFixedChildren === 0 && !has.fixedChildrenStated && has.layoutMode && has.layoutMode !== 'NONE' && has.overflowDirection && has.overflowDirection !== 'NONE') missing.push(`${n.name}.numberOfFixedChildren`);
+  // (whether its layers stick while it scrolls, which no property of @figma/plugin-typings 1.142.0 says: once for the frame)
+  if (has.overflowDirection && has.overflowDirection !== 'NONE' && !has.fixedChildrenStated && Array.isArray(has.children) && has.children.length) missing.push(`${n.name}.children.scrollBehavior`);
   // (a pattern whose source `placeOf` could not name, a hidden one too)
   for (const kind of ['fills', 'strokes']) if (Array.isArray(has[kind])) {
     const asked = /** @type {any[]} */ (has[kind]).filter((p) => p.type === 'PATTERN' && p.sourceNodeId && (kind === 'fills' || p.visible !== false)).length;
