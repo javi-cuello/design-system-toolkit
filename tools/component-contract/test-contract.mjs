@@ -778,7 +778,6 @@ ok('combinations too many to list are said to be unlisted, never left to read as
   const host = (o) => ({ name: 'Host', id: '9:94', props: {}, variants: [{ name: 'Host', type: 'COMPONENT', layout: 'HORIZONTAL', align: 'MIN/MIN', sizing: 'HUG/HUG', children: [{ name: 'Part', type: 'INSTANCE', instanceOf: 'Chip', w: 8, h: 8, sizing: 'FIXED/FIXED', ...o }] }] });
   const said = (c) => ((c.unstated || {}).gaps || []).filter((g) => g.kind === 'twin-props').map((g) => g.at);
   const both = derive(host(twins), ['Chip']), one = derive(host({ props: twins.props, swaps: twins.swaps }), ['Chip']), turned = derive(host({ ...twins, propValues: Object.fromEntries(Object.entries(twins.propValues).reverse()) }), ['Chip']);
-  // covers derive: with twin-props
   ok('two properties of one name on an instance: a gap naming both keys and both values, neither taken for the name, whatever their order; a name held once is stated',
     JSON.stringify(said(both)) === JSON.stringify(['part #Body#1:5=no value recorded, Body#1:6=words', 'part #Icon#1:0=Dot (k1), Icon#1:1=Star (k2)', 'part #On#1:2=true, On=False']) && JSON.stringify([both.anatomy.part.with, both.anatomy.part.withKeys]) === '[{"Lone":"x"},null]'
     && JSON.stringify(turned) === JSON.stringify(both) && !said(one).length && one.anatomy.part.with === twins.props && one.anatomy.part.withKeys.Icon === 'k2', JSON.stringify([both.anatomy.part, both.unstated, one.anatomy.part]));

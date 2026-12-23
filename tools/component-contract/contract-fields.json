@@ -67,7 +67,8 @@
 "typography.fontStyle": ["token"],
 "typography.lineHeight": ["token"],
 "typography.variationSettings": ["slnt","wdth","wght"],
-"variant": ["add","combination","remove","set","when"]
+"variant": ["add","combination","remove","set","when"],
+"with": ["icon"]
 },
 "read": {
 "background": ["opacity"],
