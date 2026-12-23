@@ -2,7 +2,7 @@
    Reached through to-markup.mjs only. */
 import { said, HOUSE, withTokenNames, missingSaid, MARKUP_BANNER as BANNER, ringOf, isDrawing, controlOf, boundRoleOf, entryOf, partsOf, copyOf, selectorOf, copyPlace, partSeg, namer, pseudoClasses, entrySample, disabledKey, nestedSelector, copySelector, sampleSelector, pointerWithOf, placedSettings, condition, PREFIX } from './to-code.mjs';
 import { PARAGRAPH_BREAK } from './rules.mjs';
-import { partName, placedOf, swapsOf, figmaWord, variantDefaults, expand, booleanRoles, layerName, setValue, foreignOpened, camel } from './layers.mjs';
+import { partName, placedOf, swapsOf, figmaWord, variantDefaults, expand, layerName, setValue, foreignOpened, camel } from './layers.mjs';
 import { IDENT } from '../shared/prop-attr.mjs';
 import { VOID } from '../shared/web-names.mjs';
 import { importNames, importSaid } from '../shared/code-names.mjs';
@@ -456,8 +456,7 @@ export function toParity(c, folder, { naming, library = {}, platform = null, fra
     return v ? drawnAt.get(v) : null;
   };
   // (a layer's name as to-figma draws it, layers.mjs layerName: a bound slot's prop, its own, else the one its id says)
-  const offShown = booleanRoles(c).off;
-  const namedAs = (id, e) => layerName(id, e, c.props, offShown);
+  const namedAs = (id, e) => layerName(id, e, c.props);
   const nameOf = (id, a = null) => { const e = (a && a[id]) || (parts.get(id) || {}).e || {}; const m = /_(\d+)$/.exec(id); return namedAs(id, e) + (m ? `#${m[1]}` : ''); };
   const parentOf = (id) => (parts.get(id) || {}).e?.parent;
   // two parts of one box under one name (a variant adds a second Button beside the first, under its own id): the store

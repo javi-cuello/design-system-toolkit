@@ -1972,8 +1972,14 @@ ok('one whose component the library does not hold is that component\'s, not read
   const shown = outside((c) => { c.props.showExtra = { type: 'boolean', default: false, figma: 'Show extra', shows: ['buttons/showExtraButton'] };
     c.anatomy['buttons/showExtraButton'] = { kind: 'container', parent: 'buttons', name: 'Spacer', order: 2, shownBy: 'Show extra', shownKey: 'showExtra' };
     axis(c, 'plain', 'Plain'); c.variants.push({ when: { plain: true }, set: { 'buttons/showExtraButton.name': null } }); });
-  ok('…a part a boolean shows, its name unset, is named as to-figma draws it (Button, for the prop it shows for): one path, said',
-    !(`${B}#2` in shown.m.layers) && /a part from outside \(buttons\/showExtraButton\) can be drawn among them by Plain$/.test((shown.m.unnumbered || {})[B] || ''), JSON.stringify([shown.m.layers, shown.m.unnumbered]));
+  // (2026-12-23) its own name is the one the contract records, as to-figma reads it: with none, its id's words, said, never
+  // cut out of the id by the boolean's name
+  { const nameless = (c) => unsaidOf(c).filter((u) => u.kind === 'unnamed'), of = (name, set = null) => ({ contract: 1, component: 'Bar', props: { showExtra: { type: 'boolean', default: false, figma: 'Show extra', shows: ['showExtraButton'] }, plain: { type: 'boolean', default: false, axis: true, figma: 'Plain' } },
+      anatomy: { root: { kind: 'container' } }, variants: [{ when: { showExtra: true }, add: { showExtraButton: { kind: 'container', parent: 'root', ...(name != null && { name }) } } }, ...(set ? [{ when: { plain: true }, set }] : [])] });
+    ok('…a part a boolean shows, its name unset, is named by its id\'s words, as to-figma draws it, never cut to Button: no namesake of the Buttons',
+      `${B}#2` in shown.m.layers && !/showExtraButton/.test((shown.m.unnumbered || {})[B] || ''), JSON.stringify([shown.m.layers, shown.m.unnumbered]));
+    ok('…and one with no name recorded, or unset by a variant, is said once in the one shape; one that records its name is not',
+      [of(null), of('Button', { 'showExtraButton.name': null })].every((c) => { const u = nameless(c); return u.length === 1 && u[0].at === 'showExtraButton' && /Show extra/.test(u[0].why) && /Show extra button/.test(u[0].why); }) && !nameless(of('Button')).length, JSON.stringify([nameless(of(null)), nameless(of('Button'))])); }
   { const c = derive(pair(), [], { settings: HOUSE });
     c.props.tools = { type: 'slot', figma: 'Tools' };
     c.anatomy['buttons/holder'] = { kind: 'slot', parent: 'buttons', name: 'Holder', order: 2, content: '{tools}' };

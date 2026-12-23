@@ -5,7 +5,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { partsOf, controlOf, boundRoleOf, unsaidSettings, HOUSE, entryOf, disabledKey, settingsOfContract, pseudoClasses, combinations, pointerAt, isDrawing, MARKUP_BANNER as BANNER } from './to-code.mjs';
 import { typeOfValue, PARAGRAPH_BREAK } from './rules.mjs';
-import { openForeign, camel, placedOf, partName, swapIn, bareProp, argId, expand, swapsOf, variantDefaults, everyLayer } from './layers.mjs';
+import { openForeign, camel, placedOf, partName, swapIn, bareProp, argId, expand, swapsOf, variantDefaults, everyLayer, booleanRoles, ownLayerId, slotLayerName } from './layers.mjs';
 import { IDENT } from '../shared/prop-attr.mjs';
 import { optionName, takes, isElement } from '../shared/web-names.mjs';
 import { JS, PHP, phpStr, HANDLERS, passable, takenFrom, mergedSwaps } from '../shared/code-names.mjs';
@@ -330,6 +330,14 @@ export function unsaidOf(c, library = {}, lang = JS, settings = HOUSE) {
   for (const x of argsOf(c, library, lang, settings).left) out.push({ at: `props.${x.key}`, kind: x.by ? 'one-name' : 'unusable-name', why: x.by
     ? `${figmaOf(x)} and ${figmaOf(x.by)}: both are ${x.name} in code, and one argument answers to one prop: it is ${figmaOf(x.by)}'s${x.by.coded ? ', which code named it' : ''}, and none is written for ${figmaOf(x)}, drawn at its default; rename either in its source`
     : `${figmaOf(x)}: no caller can pass a ${lang.php ? 'snippet' : 'component'} a prop named ${x.name}, so no argument is written for it and the component draws at its default there; rename it in its source` });
+  // (a layer a boolean off by default shows, its own name not recorded, or unset by a variant: its id may hold the
+  // boolean's name, so its id's words are its name in the parity mapping's paths, as to-figma draws it, and said)
+  const off = booleanRoles(c).off;
+  for (const key of off) for (const id of c.props[key].shows || []) {
+    const fig = figmaOf({ p: c.props[key], key }), held = [(c.anatomy || {})[id], ...(c.variants || []).map((v) => (v.add || {})[id])].filter(Boolean);
+    const nameless = held.some((e) => e.name == null && slotLayerName(e, c.props) == null) || (c.variants || []).some((v) => (v.set || {})[`${id}.name`] === null);
+    if (nameless && ownLayerId(id, { shownBy: fig, shownKey: key }, off) !== id && !out.some((u) => u.kind === 'unnamed' && u.at === id)) out.push({ at: id, kind: 'unnamed', why: `${id}'s name: the contract records none, and its id may hold its boolean's (${fig}): read as ${partName(id)}` });
+  }
   // (a swap whose every layer says another swap drives it, wherever it is drawn: kept as its own prop, swapsApart, and what
   // it draws said by nothing; a layer that says no driver at all is said where it is drawn, build's `ambiguous`)
   const driven = Object.entries({ ...(c.anatomy || {}), ...Object.assign({}, ...(c.variants || []).map((v) => v.add || {})) }).map(([id, e]) => [id, new Set([(e || {}).swappedBy, ...(c.variants || []).flatMap((v) => [(v.set || {})[`${id}.swappedBy`], ((v.add || {})[id] || {}).swappedBy])].filter(Boolean))]);
