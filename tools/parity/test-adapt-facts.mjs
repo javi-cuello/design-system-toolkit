@@ -12,6 +12,7 @@ import { diff } from './diff.mjs';
 import { KINDS } from './schema.mjs';
 import { REASONS } from './spec-keys.mjs';
 import { SNAPSHOT as DESIGN, of, kindOf, F } from './adapt-fixtures.mjs';
+import { colourPart, boundSize as b } from '../tokens/fixture-snapshot.mjs';
 
 let n = 0;
 const ok = (name, cond) => { n++; assert.ok(cond, name); console.log('ok', name); };
@@ -412,7 +413,7 @@ ok('a blended shadow is said, never compared as a plain one', ['FRAME', 'TEXT', 
 }));
 // https://developers.figma.com/docs/plugins/api/VariableValue/: a colour of another variable's colour and an opacity, each part stored by its variable's name and collection (code.js composedOf)
 {
-  const c = (values, more) => ({ modes: ['Dark'], values: { Dark: values }, ...more }), of = (variable, collection) => ({ variable, ...(collection && { collection }) });
+  const c = (values, more) => ({ modes: ['Dark'], values: { Dark: values }, ...more }), of = colourPart;
   const twin = { 'Base (remote)': c({ Ink: '#00ff00' }, { remote: true }) };
   const by = (Soft, more = {}, plugin = '0.148.1') => adapt({ name: 'F', type: 'FRAME', w: 100, h: 50, sizing: 'FIXED/FIXED', fills: ['Soft'] }, { layers: { $root: '.r' } }, { snapshot: { ...SNAPSHOT, _meta: { components: [], plugin }, collections: { A: c({ Soft }), Base: c({ Ink: '#112233', Half: 50, Glass: '#11223380' }), ...more } }, tier: 'Dark' })[0].assertions.filter((a) => a.prop === 'background-color');
   const drawn = (a, want) => a.length === 1 && a[0].kind !== 'unresolved' && JSON.stringify(a[0]).includes(want), gap = (a, why) => a.length === 1 && a[0].kind === 'unresolved' && /^Soft, a colour composed/.test(a[0].from) && why.test(a[0].from);
@@ -427,7 +428,7 @@ ok('a blended shadow is said, never compared as a plain one', ['FRAME', 'TEXT', 
   const by = (b, plugin = '0.148.2') => { const at = { layers: { $root: '.r' } }, snapshot = { ...SNAPSHOT, _meta: { components: [], plugin }, collections: cols, textStyles: [{ name: 'Body', family: 'Inter', weight: 'Regular', size: 9, lineHeight: 1.5, bound: { fontSize: b } }], effects: [{ name: 'Lift', layers: [{ type: 'DROP_SHADOW', x: 0, y: 1, blur: 9, spread: 0, color: '#000000', bound: { blur: b } }] }] };
     const of = (node, prop) => adapt({ name: 'F', w: 100, h: 50, sizing: 'FIXED/FIXED', ...node }, at, { snapshot, tier: 'Dark', typeTier: 'Dark' })[0].assertions.filter((a) => a.prop === prop).map((a) => (a.kind === 'unresolved' ? `? ${a.from}` : a.expected)).join();
     return [of({ type: 'TEXT', text: 'Hi', textStyle: 'Body' }, 'font-size'), of({ type: 'FRAME', effect: 'Lift' }, 'box-shadow')]; };
-  const b = (collection, key) => ({ collection, name: 'Size', ...(key && { key }) }), is = (r, n) => r[0] === `${n}px` && r[1].includes(` ${n}px `), lost = (r) => r.every((x) => /^\? .*retake/.test(x));
+  const is = (r, n) => r[0] === `${n}px` && r[1].includes(` ${n}px `), lost = (r) => r.every((x) => /^\? .*retake/.test(x));
   const got = [by(b('Base (remote)', 'kf')), by(b('Base', 'kf'), '0.148.1'), by(b('Base', 'kn'), '0.148.1'), by(b('Base'), '0.134.0')];
   ok('a style\'s bound value is its own variable\'s, where two collections hold its name; one an older snapshot does not tell apart is said', is(got[0], 20) && is(got[1], 20) && is(got[2], 16) && lost(got[3]));
 }

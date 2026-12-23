@@ -4,6 +4,8 @@ import { pluginCode } from '../to-figma.mjs';
 import { fakeFigma, runOffline } from '../offline-figma.mjs';
 
 export { ok, passed } from './cases.mjs';
+// what sendRefusal is told of the libraries where none is known
+export const noFacts = () => ({ registered: new Set(), unread: [], toolkitLibraries: new Set() });
 // the drawing run against the stand-in for Figma (offline-figma.mjs): what each node it makes is, and what the drawing set on it
 // (`at(name)`: the node a part of that name made); a drawing the stand-in refuses throws, said
 export const drawnOffline = async (contract, keys = {}, fakeOpts = {}) => {

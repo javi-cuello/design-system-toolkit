@@ -8,8 +8,10 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { trackSizes, writesNoTextFace, lendable, lentSince, hiddenVarKeys, hiddenStyleKeys, styleValuesOf, preferredKeys, DEADLINES, HEARD, dashedFor, runCode, makeProps, pairProps, propKeyFor, faceFor, drawingPage, sizingAxes, varNamer, plan, ownPartsByName, withOwnParts, ownUnmatched, figmaSide, pluginCode, verify, writeDrawn, variantKeys, needs, roundTrip, BEFORE, AFTER, FAILED, unansweredOf, PATCH_BEFORE, PATCH_AFTER, PATCH_FAILED, namedByKey, keyedNames, keptWhole, modeSets, DRAWN_SET, styleColours, styleIdsOf, arrangementOf, setStroke, placeVariants, LOOKUP, lookupWants, keptFor, covers, clearedLook, blendLook, inWordsOf, imageOptionOf, drawSettings, storeKeys, styleFontsOf, textVarsOf, drawRun, shownInside, holdsAt, drawnPageOf, MADE, READBACK, lookupPaged, drawRoute, chooseRoute, wholeAtOf, modeCopiesCode, recordsByName, byIds, ownInPlaced } from './to-figma.mjs';
-import { ok, passed, bare, byTable, drawnOffline } from './fixtures/drawn-offline.mjs';
+import { ok, passed, bare, byTable, drawnOffline, noFacts } from './fixtures/drawn-offline.mjs';
 import { lendCode, nameCode } from './lend.mjs';
+import { autoLaid } from './oracle-figma.mjs';
+import { colourPart } from '../tokens/fixture-snapshot.mjs';
 import { isDeepStrictEqual } from 'node:util';
 import { NS as DATA_NS, LAPSE } from './cloud-draw.mjs';
 
@@ -651,7 +653,7 @@ ok('and its drawing, a component of its own name, is held to it', verify(one, { 
       r(box(0, 'literal'), box(0.01, 'literal 12/0 regular Inter'), { libraryRelease: '0.81.0' }) === '' && r(box(0, 'literal'), box(0.02, 'literal')) === 'rail.height'
       && r(box(0, 'literal'), box(0.01, 'literal 12/0 regular Inter'), { layoutUnit: true, libraryRelease: '0.81.0' }) === 'label.typography'
       && r(box(0, 'Body/01'), box(0, 'literal 12/0 regular Inter')) === 'label.typography' && r(box(0, 'literal 14/20 regular Inter'), box(0, 'literal')) === 'label.typography');
-    { const F = await import('./to-figma.mjs'), { sendRefusal } = await import('./draw-target.mjs'), facts = () => ({ registered: new Set(), unread: [], toolkitLibraries: new Set() });
+    { const F = await import('./to-figma.mjs'), { sendRefusal } = await import('./draw-target.mjs'), facts = noFacts;
       const door = F.readsBy && F.readsBy((code, key, ms, says) => sendRefusal(key, { ...says, code, facts })), put = "figma.createFrame(); return 1;";
       ok('a read of the drawing that says nothing is judged by its code, so a write never passes as one; each that builds as it reads says its own words', !!door && /its code may write: figma\.createFrame/.test(door(put, 'S', 1) || '') && door('return 1', 'S', 1) === null
         && door(F.lookupSource({}), 'S', 1) !== null && Object.values(F.LEAVES).every((leaves) => door(F.lookupSource({}), 'S', 1, { leaves }) === null) && new Set(Object.values(F.LEAVES)).size === 3); }
@@ -4185,7 +4187,6 @@ ok('inWordsOf: neither a drawn prop of another case nor one of another type is t
       setBoundVariable() {}, setExplicitVariableModeForCollection(c, m) { modesSet.push(`${c.id} ${m}`); }, clearExplicitVariableModeForCollection(c) { if (clearThrows) throw 'refused as a string'; modesSet.push(`clear ${c.id}`); }, remove() {}, fillStyleId: '', async setFillStyleIdAsync(id) { this.fillStyleId = id; },
       getSharedPluginData: () => '', setSharedPluginData() {}, findAll(f = () => true) { const out = []; const w = (x) => { for (const c of x.children) { if (f(c)) out.push(c); w(c); } }; w(this); return out; }, findAllWithCriteria: () => [], findOne: () => null };
     // (Figma's refusals: a fill only under an auto layout parent, a hug only on an auto layout or a text)
-    const flows = (x) => !!x && !!x.layoutMode && x.layoutMode !== 'NONE';
     // (and a hugging auto layout hugs what shows in its flow, as the stand-in for Figma does, when set to hug and when a
     // layer in it is shown or hidden: its layers along its direction with its gaps, the largest across, its padding
     // round both; with nothing there it keeps its size, figma-fact:hug-follows-flow-child, empty-hug-keeps-size)
@@ -4203,7 +4204,7 @@ ok('inWordsOf: neither a drawn prop of another case nor one of another type is t
     };
     // (a node rebuilt away throws on any read but removed, as Figma's does)
     const proxy = new Proxy(t, { get: (o, k) => (o.removed === true && k !== 'removed' && typeof k === 'string' ? (() => { throw new Error(`The node (${o.name}) has been removed`); })() : k in o ? o[k] : typeof k === 'string' && /^(set|get|create|add|remove|find)/.test(k) ? () => undefined : typeof k === 'string' && k !== 'then' && !ANY_NODE.has(k) ? (() => { throw new Error(`node.${k}: no such property '${k}' on ${o.type} node`); })() : undefined),
-      set: (o, k, v) => { if (/^layoutSizing/.test(k) && ((v === 'FILL' && !flows(o.parent)) || (v === 'HUG' && !flows(o) && o.type !== 'TEXT'))) throw new Error(`${k} ${v} refused on ${o.name}`); o[k] = v;
+      set: (o, k, v) => { if (/^layoutSizing/.test(k) && ((v === 'FILL' && !autoLaid(o.parent)) || (v === 'HUG' && !autoLaid(o) && o.type !== 'TEXT'))) throw new Error(`${k} ${v} refused on ${o.name}`); o[k] = v;
         if ((/^layoutSizing/.test(k) && v === 'HUG') || k === 'layoutMode') rehug(proxy); if (k === 'visible') rehug(o.parent);
         return true; } });
     return proxy;
@@ -5817,7 +5818,7 @@ ok('inWordsOf: neither a drawn prop of another case nor one of another type is t
   ok('a variable hidden from publishing is, and no other', wrote.named.Red.hiddenFromPublishing === true && Object.values(wrote.named).filter((v) => v.hiddenFromPublishing).length === 1, shown);
   {
     // a colour at an opacity, each part its value or the variable it names, by name and collection as the snapshot stores it (code.js composedOf)
-    const { compareCode } = await import('./to-figma-tokens.mjs'), of = (variable, collection) => ({ variable, ...(collection && { collection }) });
+    const { compareCode } = await import('./to-figma-tokens.mjs'), of = colourPart;
     const mixes = () => fakeFigma({ types: { 'k-sea': 'COLOR' } });
     const blends = (values, more = {}) => ({ collections: { A: { modes: ['M'], defaultMode: 'M', values: { M: values }, types: Object.fromEntries(Object.keys(values).map((k) => [k, 'COLOR'])), ...more.A }, Base: { modes: ['V'], defaultMode: 'V', values: { V: { Ink: '#ff0000', Half: 50 } }, types: { Ink: 'COLOR', Half: 'FLOAT' } }, ...more.also } });
     const partsOf = (w, name) => { const x = w.value(name, 'M'), say = (p) => { const v = p && p.type === 'VARIABLE_ALIAS' && w.all.find((y) => y.id === p.id); return v ? `${w.cols.find((c) => c.id === v.variableCollectionId).name}/${v.name}` : p; }; return x && [say(x.color), say(x.opacity)]; };

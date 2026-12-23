@@ -11,6 +11,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { fakeFigma } from './offline-figma.mjs';
+import { noFacts } from './fixtures/drawn-offline.mjs';
 import * as W from './to-figma-tokens.mjs';
 import { file } from './fixtures/token-file.mjs';
 
@@ -39,7 +40,7 @@ await ok('the comparison names what a run would add, before it writes, and write
   assert.equal(await W.drawTokens(execIn(f), file, { say: (x) => said.push(x) }), null); assert.equal(await stateOf(f), '[[],[]]');
   let before = null;
   // (each call says what it does there, or neither door sends it: draw-target.mjs sendRefusal)
-  const does = [], left = [], telling = (code, say) => { left.push(say.leaves); does.push([say.does, sendRefusal('SCRATCH', { ...say, code, facts: () => ({ registered: new Set(), unread: [], toolkitLibraries: new Set() }) })]); return execIn(f)(code); };
+  const does = [], left = [], telling = (code, say) => { left.push(say.leaves); does.push([say.does, sendRefusal('SCRATCH', { ...say, code, facts: noFacts })]); return execIn(f)(code); };
   const done = await W.drawTokens(telling, file, { run: true, say: async () => { before = stateOf(f); } });
   assert.deepEqual(does, [['reads', null], ['writes', null]]);
   // (what it says it leaves is what its code leaves: the deadline's own names, and no import, which it never makes)
