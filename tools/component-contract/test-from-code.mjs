@@ -2830,7 +2830,7 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
       const theirs = {};
       for (const id of ['b', 'n', 's', 'v', 'c', 'i', 'f', 'w', 'p']) {
         const o = await call(tab, (src, at) => { const n = document.getElementById(at); n.focus({ focusVisible: true }); return new Function(`return ${src}`)()(getComputedStyle(n), n); }, outlineDrawn.toString(), id);
-        theirs[id] = [!!(o && o.auto), browserRing(o, { anatomy: { root: { kind: 'container' } }, variants: [] }, 'root', undefined, await outlineRules(tab, `#${id}`))];
+        theirs[id] = [!!(o && o.auto), browserRing(o, { props: { state: { type: 'enum', values: ['rest', 'focus'], default: 'rest', role: 'interaction' } }, anatomy: { root: { kind: 'container' } }, variants: [{ when: { state: 'focus' }, set: { 'root.background': 'Tint' } }] }, 'root', undefined, await outlineRules(tab, `#${id}`), { state: 'focus' })];
       }
       ok('in Chrome, a focused button\'s ring is the browser\'s where the page writes none, the page\'s where it writes an outline (plain, through a var or inline) or its colour, offset or width alone',
         JSON.stringify(theirs) === '{"b":[true,true],"n":[true,true],"s":[true,false],"v":[true,false],"c":[true,false],"i":[true,false],"f":[true,false],"w":[true,false],"p":[true,false]}', JSON.stringify(theirs));
@@ -2840,13 +2840,23 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
 // (S3, 2026-12-23: the browser's own focus outline, read as a ring layer the design never drew, wherever the design draws
 // no ring at a focus: said and kept, no layer; only where the browser's own sheet alone writes it)
 { const { browserRing } = await import('./from-code.mjs'), ua = { selector: ':focus-visible', at: null, ua: true }, page = { selector: '.btn:focus-visible', at: [1, 0] };
-  const auto = { width: 2, offset: -1, auto: 1 }, none = { anatomy: { root: { kind: 'container' } }, variants: [] }, keeps = { ...none, variants: [{ when: { state: 'focus' }, add: { focusRing: { kind: 'graphic', parent: 'root' } } }] };
-  const at = (o, design, rules) => browserRing(o, design, 'root', undefined, rules);
+  const auto = { width: 2, offset: -1, auto: 1 }, state = { state: { type: 'enum', values: ['rest', 'focus'], default: 'rest', role: 'interaction' } }, tint = { when: { state: 'focus' }, set: { 'root.background': 'Tint' } }, none = { props: state, anatomy: { root: { kind: 'container' } }, variants: [tint] }, keeps = { ...none, variants: [{ when: { state: 'focus' }, add: { focusRing: { kind: 'graphic', parent: 'root' } } }] };
+  const at = (o, design, rules, when = { state: 'focus' }) => browserRing(o, design, 'root', undefined, rules, when);
   ok('an auto outline the browser\'s own sheet alone writes, on a box whose design keeps no ring, is the browser\'s', at(auto, none, [ua, ua]));
   ok('…never one a rule of the page writes, wholly, by its style or by its colour, or one whose rule has no name (an inline style)',
     !at(auto, none, [page, page]) && !at(auto, none, [page, ua]) && !at(auto, none, [ua, page]) && !at(auto, none, [null, null]) && !at(auto, none, [ua, null]));
   ok('…nor a solid outline, one on an ::after, one on a box whose design keeps a ring, or code with no design at all',
-    !at({ width: 2, offset: 0 }, none, [ua, ua]) && !at({ ...auto, after: true }, none, [ua, ua]) && !at(auto, keeps, [ua, ua]) && !at(auto, null, [ua, ua])); }
+    !at({ width: 2, offset: 0 }, none, [ua, ua]) && !at({ ...auto, after: true }, none, [ua, ua]) && !at(auto, keeps, [ua, ua]) && !at(auto, null, [ua, ua])); 
+  // (2026-12-24, an independent reader: "the design draws no ring" was said of designs that draw one no ring layer's shape has)
+  const halo = (o) => ({ kind: 'graphic', shape: 'rectangle', parent: 'root', position: 'absolute', absolute: { x: -2, y: -2, end: -2, bottom: -2 }, constraints: { horizontal: 'stretch', vertical: 'stretch' }, border: { color: 'Focus', width: 2 }, ...o });
+  const drawing = (v, anatomy = none.anatomy) => ({ props: state, anatomy, variants: [tint, { when: { state: 'focus' }, ...v }] });
+  const rings = { 'a ring with uneven edges': drawing({ add: { halo: halo({ absolute: { x: -2, y: 2, end: -2, bottom: 2 } }) } }), 'a placed ring of any name': drawing({ add: { ind: halo({ kind: 'instance', component: 'Indicator', border: undefined }) } }),
+    'a ring held hidden at rest': drawing({ set: { 'halo.visible': true } }, { ...none.anatomy, halo: halo({ visible: false }) }), 'a stroke of the box': drawing({ set: { 'root.border': { color: 'Focus', width: 2 } } }), 'a shadow of the box': drawing({ set: { 'root.shadow': 'Focus/ring' } }) };
+  const missed = Object.entries(rings).filter(([, d]) => at(auto, d, [ua, ua])).map(([n]) => n);
+  ok(`a focus the design draws by a ring of any shape is never said to have none (${missed.join(', ') || 'none missed'})`, !missed.length);
+  ok('…nor a focus drawn as rest is, a combination that is no focus, or a design with no state', !at(auto, { ...none, variants: [] }, [ua, ua]) && !at(auto, none, [ua, ua], { state: 'rest' }) && !at(auto, { ...none, props: {} }, [ua, ua]));
+  const both = { props: { ...state, ring: { type: 'boolean', default: false } }, anatomy: none.anatomy, variants: [tint, { when: { state: 'focus', ring: true }, add: { ind: halo({ kind: 'instance', component: 'Indicator', border: undefined }) } }] };
+  ok('…and a design that draws its ring at one combination alone is asked of the one read', at(auto, both, [ua, ua]) && !at(auto, both, [ua, ua], { state: 'focus', ring: true })); }
 { // an icon coloured with nothing (to-code's transparent, for a glyph Figma paints with nothing) reads with no colour;
   // one drawn in a colour reads that colour's token
   const { iconColour } = await import('./from-code.mjs');

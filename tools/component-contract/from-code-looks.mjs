@@ -464,10 +464,23 @@ export const UNKEYED_RING = 'an outline the code draws where the design keys its
    stays, since a keyboard user needs it, and is said, never a layer of the design's. */
 export const BROWSER_RING = 'the design draws no focus ring here: the browser\'s own outline stays at focus';
 
-/* Whether outline `o` (outlineDrawn's) of box `id` is that one: a design is given (`design`) and keeps no ring on the box
-   (keepsRing), and no rule of the page's gives the outline its style, colour, width or offset (`rules`: outlineRules'). A
+/* Whether outline `o` (outlineDrawn's) of box `id` is that one: a design is given (`design`), keeps no ring on the box
+   (keepsRing) and draws none at the combination read (`when`: ringlessFocus), and no rule of the page's gives the outline its style, colour, width or offset (`rules`: outlineRules'). A
    rule nobody can name (an inline style) is the page's. With no design the code is all there is, and its ring is read as drawn. Tested by test-from-code.mjs. */
-export const browserRing = (o, design, id, settings, rules) => !!(o && o.auto && !o.after && design) && rules.every((r) => r && r.ua) && !keepsRing(design, id, settings);
+export const browserRing = (o, design, id, settings, rules, when) => !!(o && o.auto && !o.after && design) && rules.every((r) => r && r.ua) && !keepsRing(design, id, settings) && ringlessFocus(design, id, when, settings);
+/* Whether the design draws a focus at `when` and no ring of any shape there: against the same props at rest it shows no
+   part more and gives box `id` no other stroke or shadow, and something else says the focus (a tint). A focus drawn as
+   rest is, or with a part, a stroke or a shadow more, answers no: there the browser's outline is read as drawn, a row,
+   never set aside as the design's own choice. Tested by test-from-code.mjs. */
+export function ringlessFocus(design, id, when, settings = undefined) {
+  const ps = pseudoClasses(settings), focus = (v) => ps[v] === ':focus' || ps[v] === ':focus-visible';
+  const w = { ...variantDefaults(design), ...when }, [k, p] = Object.entries(design.props || {}).find(([q, x]) => x && x.role === 'interaction' && focus(w[q])) || [];
+  if (!k || focus(p.default)) return false;
+  const at = expand(design, w), rest = expand(design, { ...w, [k]: p.default }), a = at[id] || {}, b = rest[id] || {};
+  const shown = (x) => !!x && x.visible !== false;
+  return !Object.keys(at).some((i) => shown(at[i]) && (!shown(rest[i]) || !isDeepStrictEqual(at[i].visible, rest[i].visible)))
+    && ['border', 'shadow'].every((f) => isDeepStrictEqual(a[f], b[f])) && !isDeepStrictEqual(at, rest);
+}
 /* Whose rule gives the outline of the element at `selector` each of its fields, for browserRing: authoredRule's answer; and
    the browser's (`ua`) where no rule at all writes the field, as Chrome's sheet leaves a button's outline-offset unsaid. */
 export const outlineRules = (tab, selector, cache = null) => Promise.all(['outline-style', 'outline-color', 'outline-width', 'outline-offset'].map(async (p) =>

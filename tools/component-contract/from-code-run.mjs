@@ -624,12 +624,14 @@ export async function main() {
       const tok = tokenNamer({ tab: L.tab, call, styles, styledAt, table, prefixed, tokenNames, drawnHere, heldAt, authoredVars, authoredSideVars, authoredLayerVars, authoredStrokeVars, authoredValue });
       // (each part read, by id: where a text sits, for placedEcho)
       const partsRead = Object.fromEntries(raw.map((e) => [e.id, e]));
+      // (the combination read, in the words of the contract the markup was drawn from; code-only reads have none)
+      const combo = figmaContract ? comboOf(asked, L.drawnFrom || figmaContract) : null;
       await readPaint({
         self, name, authoredWidth, authoredVars, layerVars, authoredValue, authoredOwn, authoredSide, authoredRule, authoredSelector,
         authoredCurrentColor, authoredPaintKeyword, cssShadows, shadowKey, call, official, settings, figmaContract,
         table, props, joinedProps, mainOf, C, L, notes, ties, A, declared, layered, ownIcon, boxKept, boxGone,
         inherited, args, focused, drawnHere, raw, styles, styledAt, layoutAt, ruledAt, flowAt, viaVar, boxMark, svgWrap, mark,
-        pulledBy, insetBy, shown, placedProps, anatomy, drawn, ring, heldAt, tok, tokenNames, partsRead });
+        pulledBy, insetBy, shown, placedProps, anatomy, drawn, ring, heldAt, tok, tokenNames, partsRead, combo });
       // (as the design's own ring layer where it draws one: ringKeyOf)
       // (the rings and the combination both in the contract the markup was drawn from: drawnFrom is set only on --second,
       // which runs beside a design, from-code exiting without one; code-only reads have neither, and no combination)
@@ -637,7 +639,7 @@ export async function main() {
       // (a ring the module's label names, to-markup's ringKeys, keyed and named by the code: never taken)
       { const saidRings = L.self && L.figmaOf ? (L.figmaOf(name) || {}).rings || {} : {};
         const alone = ring.length && (L.drawnFrom || figmaContract) ? placeRings(JSON.parse(JSON.stringify(anatomy)), ring, null, null, settings, saidRings) : null;
-        placeRings(anatomy, ring, L.drawnFrom || figmaContract, figmaContract ? comboOf(asked, L.drawnFrom || figmaContract) : null, settings, saidRings);
+        placeRings(anatomy, ring, L.drawnFrom || figmaContract, combo, settings, saidRings);
         for (const x of anatomy.unkeyed) once(notes, x);
         if (alone) A.add('design-ring-layer', ...changedPaths(alone, JSON.parse(JSON.stringify(anatomy))).map((p) => `anatomy.${p}`));
         if (ring.some(([id]) => Object.hasOwn(saidRings, id) && anatomy.rings.includes((saidRings[id] || {}).key))) declared.add('ring-keys'); }

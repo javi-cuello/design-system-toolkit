@@ -23,7 +23,7 @@ export async function readPaint({
   authoredCurrentColor, authoredPaintKeyword, cssShadows, shadowKey, call, official, settings, figmaContract,
   table, props, joinedProps, mainOf, C, L, notes, ties, A, declared, layered, ownIcon, boxKept, boxGone,
   inherited, args, focused, drawnHere, raw, styles, styledAt, layoutAt, ruledAt, flowAt, viaVar, boxMark, svgWrap, mark,
-  pulledBy, insetBy, shown, placedProps, anatomy, drawn, ring, heldAt, tok, tokenNames, partsRead }) {
+  pulledBy, insetBy, shown, placedProps, anatomy, drawn, ring, heldAt, tok, tokenNames, partsRead, combo }) {
       for (const e of raw) {
         const { id, under: u, nameBorrowed: borrowed, nameMapped, unspoken, ellipse, wordsOf: wordsSaid, scrollBox, entryNamed, ...x } = e, laidBy = scrollBox ? layoutAt(id) : null;
         // (the page says a name differs; a name unsaid and the one its id spells back are one: nameBorrowed)
@@ -320,7 +320,7 @@ export async function readPaint({
           delete x.ownOutline; x.ownStroke = true;
         }
         // (the browser's own ring where the design draws none: said, no layer. browserRing)
-        if (x.outline && x.outline.auto && browserRing(x.outline, L.drawnFrom || figmaContract, id, settings, await outlineRules(L.tab, styledAt(id), styles))) { once(notes, `${id}: ${BROWSER_RING}`); delete x.outline; }
+        if (x.outline && x.outline.auto && browserRing(x.outline, L.drawnFrom || figmaContract, id, settings, await outlineRules(L.tab, styledAt(id), styles), combo)) { once(notes, `${id}: ${BROWSER_RING}`); delete x.outline; }
         if (x.outline) {
           const o = x.outline, clear = +(o.offset + o.width).toFixed(2);
           ring.push([id, { kind: 'graphic', shape: 'rectangle', parent: id, position: 'absolute', absolute: { x: -clear, y: -clear, end: -clear, bottom: -clear }, constraints: { horizontal: 'stretch', vertical: 'stretch' },
