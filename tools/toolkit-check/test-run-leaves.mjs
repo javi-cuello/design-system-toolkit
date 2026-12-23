@@ -82,6 +82,7 @@ try {
   ]) { put('t/test-far.mjs', TAKES + text + '\n'); ok(`${name}`, at('t/test-far.mjs') === is, at('t/test-far.mjs')); }
   fs.rmSync(path.join(root, 't/test-far.mjs')); fs.rmSync(path.join(root, 't/lib.cjs'));
   const run = spawnSync(process.execPath, [fileURLToPath(new URL('./run-leaves.mjs', import.meta.url)), '--count', '--root', root], { encoding: 'utf8' });
+  ok('a temp folder says the name its file holds, so one moved with its code is not a fault let go', leaves(root).find((i) => i.file === 't/tool.mjs' && /temp folder/.test(i.what)).text === 'b-');
   ok('the count is said', run.stdout === '4 of 11\n', run.stdout + run.stderr);
 } finally { fs.rmSync(root, { recursive: true, force: true }); }
 console.log(`${n} passed`);

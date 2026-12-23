@@ -182,7 +182,8 @@ export function leaves(root) {
     for (const { name, left, fixed } of SCRIPT.test(file) ? tempFolders(text, path.join(root, file)) : shellFolders(text)) {
       const what = `the ${fixed ? 'fixed temp name' : 'temp folder'} ${name}`;
       seen.set(what, (seen.get(what) || 0) + 1);
-      items.push({ file, what: `${what}${seen.get(what) > 1 ? ` ${seen.get(what)}` : ''}`, bad: Number(left) });
+      const held = name.split('*').sort((a, b) => b.length - a.length)[0]; // the name's longest part as written: a folder moved with its code is counted in its new file
+      items.push({ file, what: `${what}${seen.get(what) > 1 ? ` ${seen.get(what)}` : ''}`, ...(held && { text: held }), bad: Number(left) });
     }
   }
   return items;

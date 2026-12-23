@@ -455,7 +455,7 @@ function words(x) {
 
 
 /* An icon's size, said two ways: Figma takes the variant of its set at that size (with Size "20"), code sets the width
-   (20). Compared as the size: a `Size` that is the instance's own width and height goes, so the width says it. */
+   (20). Compared as the size: a Size that is the instance's own width and height goes, so the width says it. */
 function iconSize(x) {
   if (!x) return x;
   const out = { ...x };
