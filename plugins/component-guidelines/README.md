@@ -21,7 +21,7 @@ Other headings mark where a section ends but are not shown. These are Behaviour 
 
 ## Data this plugin stores
 
-It writes nothing in the file. It uses no clientStorage, no pluginData and no network. A file opened with a version before 2.1.4 keeps the entry that version added under **Tools** in the right panel, and the entry still opens the plugin. It only reads descriptions and tells the main code the window's height for resizing.
+It writes nothing in the file. It uses no clientStorage, no pluginData and no network. Versions before 2.1.4 added an entry under **Tools** in the right panel. A file that has it keeps it, and it still opens the plugin. It only reads descriptions and tells the main code the window's height for resizing.
 
 ## Test
 
