@@ -94,7 +94,7 @@ export function editorRows(root = ROOT) {
   return [...rows];
 }
 
-const readJson = (f) => JSON.parse(fs.readFileSync(f, 'utf8'));
+export const readJson = (f) => JSON.parse(fs.readFileSync(f, 'utf8'));
 
 /* A feature is data, `{ id, family, figma: [{ on, field }], css: [{ property }|{ selector }|{ atRule }|{ function }|{ unit }|{ element }|
    { attribute }|{ dom }|{ experimental }],
@@ -104,9 +104,10 @@ const readJson = (f) => JSON.parse(fs.readFileSync(f, 'utf8'));
    the DOM's Node, for what the document holds and no property says (its text, its children in order); `at` where in the contract
    (contract-fields.json: `part`, a path of keys under one, `prop`, `variant`, `contract`); an empty side is one it does not have. `doubt`, where
    there is one, says why a browser may not take the CSS word (rules-paint.mjs blendDoubt); the note is for a reader, no code reads it. */
-export const isData = (c) => Array.isArray(c.figma) || Array.isArray(c.css);
+// counts less (2026-12-23): a feature in data says a side it lacks by an empty list, where the older count reads a `relation` no feature has now, and so counts a side the base left out too; progressive-blur alone was counted there, by an approximation CSS does not state
+const isData = (c) => Array.isArray(c.figma) || Array.isArray(c.css);
 export const sidesOf = (c) => (isData(c) ? { figma: !!c.figma?.length, css: !!c.css?.length } : { figma: c.relation !== 'css-only', css: c.relation !== 'figma-only' });
-export const proseItems = (caps) => caps.map((c) => ({ file: 'tools/component-contract/capabilities.json', what: c.id, text: `"${c.id}"`, bad: +!isData(c) }));
+const proseItems = (caps) => caps.map((c) => ({ file: 'tools/component-contract/capabilities.json', what: c.id, text: `"${c.id}"`, bad: +!isData(c) }));
 /* The lists a feature is held to: figma-nodes.json (the plugin typings), css-values.json (mdn-data), platform-fields.json
    (Figma's REST types and the DOM's Node) and contract-fields.json (what derive.cjs writes, and as `read` what css.mjs reads besides), either of the last two null in a tree
    from before it, which wrongIn says. */
@@ -223,7 +224,7 @@ export function platformFieldsFrom(ts, idl, types) {
   return { rest: Object.fromEntries(Object.entries(rest).sort(([a], [b]) => (a < b ? -1 : 1))), members };
 }
 /* The file's text, from the same two. */
-export const platformFieldsJson = (ts, restVersion, idl, idlVersion, types) => {
+const platformFieldsJson = (ts, restVersion, idl, idlVersion, types) => {
   const { rest, members } = platformFieldsFrom(ts, idl, types);
   return `{\n"source": "coverage.mjs --fields-from, by hand: rest, figma/rest-api-spec dist/api_types.ts, each node type's fields and the words of one that takes only words; dom, @webref/idl dom.idl, the attributes and methods of Node",\n"rest": { "version": ${JSON.stringify(restVersion)}, "types": {\n${Object.entries(rest).map(([t, f]) => `${JSON.stringify(t)}: ${JSON.stringify(f)}`).join(',\n')}\n} },\n"dom": { "version": ${JSON.stringify(idlVersion)}, "members": ${JSON.stringify(members)} }\n}\n`;
 };

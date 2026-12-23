@@ -11,8 +11,9 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { readJson } from './coverage.mjs';
 
-const HERE = path.dirname(fileURLToPath(import.meta.url)), readJson = (f) => JSON.parse(fs.readFileSync(f, 'utf8'));
+const HERE = path.dirname(fileURLToPath(import.meta.url));
 
 /* contract-fields.json's text: the contract's shape is written down nowhere as data, and derive.cjs is what writes it, so
    the fields are the ones it writes over its own cases (test-contract.mjs, watched by fixtures/contract-fields.cjs). A

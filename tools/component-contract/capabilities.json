@@ -2387,7 +2387,7 @@
     "sticky"
    ]
   ],
-  "source": "https://github.com/figma/rest-api-spec/blob/main/dist/api_types.ts",
+  "source": "https://github.com/figma/rest-api-spec/blob/main/dist/api_types.ts https://help.figma.com/hc/en-us/articles/360039818734-Prototype-scroll-and-overflow-behavior",
   "cssSource": "https://developer.mozilla.org/en-US/docs/Web/CSS/position",
   "note": "REST only: the plugin API neither reads nor writes it. CSS needs an inset to stick to."
  },
@@ -3439,11 +3439,21 @@
     "field": "hiddenFills"
    }
   ],
-  "css": [],
-  "rows": [],
+  "css": [
+   {
+    "property": "background-image"
+   }
+  ],
+  "rows": [
+   [
+    false,
+    null,
+    "none"
+   ]
+  ],
   "source": "https://developers.figma.com/docs/plugins/api/Paint/",
-  "cssSource": "",
-  "note": "CSS has no background layer switched off: code writes none."
+  "cssSource": "https://www.w3.org/TR/css-backgrounds-3/",
+  "note": "A layer of none counts as one and draws nothing (css-backgrounds-3), but it says no paint, where Figma keeps the one switched off: to-code says it unwritten, and from-code reads no fill from none."
  },
  {
   "id": "fill-style",
