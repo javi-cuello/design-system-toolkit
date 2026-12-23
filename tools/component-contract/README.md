@@ -142,7 +142,7 @@ It reads a project's stored specs and, for the code commands, its rendered code,
 | `official.mjs` | decides which contract is the official one |
 | `contract-rows.mjs` | a component's properties table, from its contract |
 | `analyze.mjs` | finds where a library contradicts itself |
-| `capabilities.json` | what Figma and CSS each say (asked through `feature-fields.mjs`) |
+| `capabilities.json` | Figma and CSS sides; `feature-fields.mjs` reads it |
 | `figma-facts.json`, `browser-facts.json`, `probes/` | the Figma and browser facts the translation rests on |
 | `coverage.mjs` | counts what the tests cover |
 | `contract-fields.mjs` | remakes `contract-fields.json`, opening Chrome |
