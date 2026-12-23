@@ -11,7 +11,7 @@
 //   node rows.mjs --data <project>/audit/<fileKey>.json [--payload <file>]
 //                                                          (payload from stdin otherwise)
 //
-// Payload: { owner, fileKey?, target?, full?, scope?, nodes?, exhaustive?, ran?, unseen?, held?, unjudged?, origin?,
+// Payload: { owner, fileKey?, target?, full?, scope?, nodes?, exhaustive?, ran?, unseen?, held?, unstated?, unjudged?, origin?,
 //            language?, findings: [...], dismissed?: [...], dryRun? }
 //   owner    the skill filing, e.g. "figma-foundations-audit"; required
 //   target   component-validator's code target; a row belongs to owner AND target,
@@ -34,6 +34,9 @@
 //            "/Content/Label"), and "<path>|fills" where a fill was read. A row whose key names a layer path the
 //            reading lacks is not closed by it (a layer hidden by default, which a stored snapshot drops), nor a
 //            fill row whose layer was read with no fill (a paint that paints nothing, dropped the same way)
+//   unstated { gaps: [{ at, kind, why }], assisted: { kind: [at] } } what the run could not read, or read by a weaker way
+//            (toolkit-standard §D 15): kept on the library under this owner (and target), replaced by its next run that
+//            says one, and counted in the result's `gaps`
 //   findings [{ where, layer?, layerNode?, check, key?, rule?, sev?, bucket?, node?, visible?, lands?, fix?[], rec?[] }]
 //            `check` is the scanner's own wording; `fix`/`rec` short claims;
 //            `key` is what the finding is ABOUT — rule, subject, layer path,
@@ -180,7 +183,7 @@ const list = (v, fallback) => {
  * error, because there is no honest reading of it.
  */
 export const PAYLOAD_FIELDS = new Set(["owner", "fileKey", "target", "full", "scope", "nodes", "exhaustive", "ran", "unseen",
-                                       "origin", "language", "findings", "dismissed", "why", "dryRun", "rekey", "close", "unjudged", "held"]);
+                                       "origin", "language", "findings", "dismissed", "why", "dryRun", "rekey", "close", "unjudged", "held", "unstated"]);
 // Owners whose scanner reports the checks it ran. A full run from one of them
 // that says nothing about that is not a run the writer can act on.
 export const REPORTS_RAN = new Set(["figma-foundations-audit", "figma-components-audit"]);
@@ -197,6 +200,8 @@ export function applyRows(record, payload, now = new Date().toISOString()) {
   const findings = (payload && payload.findings) || [];
   if (!Array.isArray(findings)) throw new Error("findings must be an array");
   const target = norm(payload.target) || null;
+  const unstated = payload.unstated;
+  if (unstated !== undefined && !Array.isArray(unstated && unstated.gaps)) throw new Error("unstated must be { gaps: [...], assisted }");
   // The project's dialect, as the caller read it from the context document.
   const lang = payload.language;
   const ours = (t) => dialect.say(t, lang);
@@ -710,9 +715,10 @@ export function applyRows(record, payload, now = new Date().toISOString()) {
     lib.metrics = Object.assign({}, lib.metrics, {
       totalFindings: all.length, openFindings: all.filter(isOpen).length
     });
+    if (unstated) lib.unstated = Object.assign({}, lib.unstated, { [target ? owner + "|" + target : owner]: { origin: norm(payload.origin), gaps: unstated.gaps, assisted: unstated.assisted || {} } });
   }
 
-  return Object.assign({ ok: true, added, updated, reopened, closed, ids }, rekeyed ? { rekeyed } : {}, waiting ? { waiting } : {}, refused ? { refused } : {});
+  return Object.assign({ ok: true, added, updated, reopened, closed, ids }, rekeyed ? { rekeyed } : {}, waiting ? { waiting } : {}, unstated ? { gaps: unstated.gaps.length } : {}, refused ? { refused } : {});
 }
 
 // CLI, for a session with no service running. Same function, same file, written

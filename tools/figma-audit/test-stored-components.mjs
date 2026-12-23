@@ -56,6 +56,18 @@ expect("the writer accepted the payload whole", [out.refused || null, out.closed
 expect("a store with nothing of this file files nothing, never an empty full run",
   await storedComponentsPayload({ specs: [], tokens: FX.tokens, fileKey: "K1", settings }), null);
 
+// What the run could not read is kept beside the rows, never lost on the way (toolkit-standard §D 15)
+{ const U = { gaps: [{ at: "Button", kind: "variant", why: "not stored" }, { at: "_Label | x", kind: "check", why: "not kept" }], assisted: { parent: ["Spinner"] } };
+  expect("the payload carries what the scan could not read", [Array.isArray(p.unstated && p.unstated.gaps), typeof (p.unstated && p.unstated.assisted)], [true, "object"]);
+  const r3 = { rows: {}, libraries: { K1: { name: "Lib" } } }, o3 = applyRows(r3, { ...p, unstated: U }, NOW);
+  expect("the record keeps it on its library, under the owner that filed it, and the answer counts it", [r3.libraries.K1.unstated, o3.gaps], [{ "figma-components-audit": { origin: ORIGIN, ...U } }, 2]);
+  applyRows(r3, { owner: "figma-foundations-audit", target: "tokens", fileKey: "K1", findings: [] }, NOW);
+  expect("a run that says nothing of its reading leaves it", r3.libraries.K1.unstated["figma-components-audit"].gaps.length, 2);
+  const o4 = applyRows(r3, { ...p, unstated: { gaps: [], assisted: {} } }, NOW);
+  expect("the next run's reading replaces it, none included", [r3.libraries.K1.unstated["figma-components-audit"].gaps, o4.gaps], [[], 0]);
+  let refused = null; try { applyRows(r3, { ...p, unstated: ["a"] }, NOW); } catch (e) { refused = e.message; }
+  expect("one with no list of gaps is refused", /unstated/.test(refused || ""), true); }
+
 // The watch's filing: a scratch store, an in-memory record
 {
   const dir = mkdtempSync(join(tmpdir(), "stored-components-"));
@@ -76,6 +88,7 @@ expect("a store with nothing of this file files nothing, never an empty full run
   const r1 = await fileStoredComponents(P, io({ settings: (k) => { if (k === "K2") throw new Error("K2's settings are unreadable"); return settings; } }));
   expect("each components library is filed on its own; one failing stops only itself", r1.map((x) => [x.key, x.out ? "filed" : x.error || x.skipped]),
     [["K2", "K2's settings are unreadable"], ["K1", "filed"]]);
+  expect("the watch's line says how many facts the store lacks", lines.some((l) => /facts? the store could not give/.test(l)), true);
   expect("…and the run closed K1's stale row", Object.values(records.K1.rows)[0].done, true);
   // the store is read inside the record's queue: a delivery that lands while a run waits is the one filed
   lines.length = 0;

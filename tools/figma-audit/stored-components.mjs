@@ -45,7 +45,7 @@ export async function storedComponentsPayload({ specs, tokens, fileKey, settings
   // A targeted or partial scan returns no measures, and closes nothing (as audit-session.mjs). Never `exhaustive`:
   // the store has no spec for an icon page's components, so a row on one is not a row on a component that is gone.
   return { owner: "figma-components-audit", fileKey, origin: ORIGIN, unjudged: true, full: !!scan.measures,
-    scope: scan.audited.map((e) => e.set), ran: scan.ran, unseen: scan.unseen, held: scan.held, findings };
+    scope: scan.audited.map((e) => e.set), ran: scan.ran, unseen: scan.unseen, held: scan.held, unstated: scan.unstated, findings };
 }
 
 /**
@@ -77,7 +77,7 @@ export async function fileStoredComponents(paths, io) {
         const data = await io.readData(r.key);
         const out = await io.applyRows(data, payload);
         await io.writeData(data, r.key);
-        io.log(`${payload.findings.length} raised from the store, ${out.updated} kept, ${out.closed} closed, ${out.waiting || 0} waiting for a judged run, for ${r.key}`);
+        io.log(`${payload.findings.length} raised from the store, ${out.updated} kept, ${out.closed} closed, ${out.waiting || 0} waiting for a judged run, ${out.gaps} fact${out.gaps === 1 ? "" : "s"} the store could not give, for ${r.key}`);
         done.push({ key: r.key, out });
       });
     } catch (e) { io.log(`${r.key}: ${e.message}`, true); done.push({ key: r.key, error: e.message }); }

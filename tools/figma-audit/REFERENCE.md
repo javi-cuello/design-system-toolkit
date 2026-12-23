@@ -56,7 +56,8 @@ the store whenever a delivery settles (`figma-components-audit`,
 candidates unjudged, so it keeps and closes rows but creates none, no measures,
 no row closed under a family the store cannot see (`unseen`) or on a layer it
 does not hold (`held`), and no run where the delivery asked for none, its
-index's `_meta.audit: false`); a library's consistency
+index's `_meta.audit: false`; what the store could not give that run is kept in
+the record, `unstated`, so a run with no row is never read as whole); a library's consistency
 with itself whenever the snapshot index settles
 (`tools/component-contract/analyze.mjs`, under the target `consistency`); the
 breaking changes the store graded (`breaking.mjs`); and the code audit, re-run
