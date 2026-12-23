@@ -233,6 +233,7 @@ How a page loads fast, responds at once and holds still: the Core Web Vitals and
 - [weak] **Avoid late inserts above content:** banners overlay or are rendered by the server; new feed items wait behind a `show new` control ([javascript.md: polling](javascript.md#polling-and-live-data)).
 - [weak] **Skeletons match the final layout** in size, so the swap moves nothing ([feedback: loading](../ui/patterns/feedback.md#loading)).
 - [weak] **Animate `transform` and `opacity`;** composited `translate` animations "can't impact other elements, and so don't count toward CLS" ([optimize CLS](https://web.dev/articles/optimize-cls)).
+- [weak] **`will-change` is a last resort, set and removed by script.** MDN: "Use the `will-change` property as a last resort to try to deal with existing performance problems. Don't use it to anticipate performance problems"; "Overusing the property can cause the page to slow down", it is "a good practice to switch `will-change` on and off using script code before and after the change occurs", and a value such as `opacity` creates its stacking context "up front", which can change what sits above what ([MDN `will-change`](https://developer.mozilla.org/en-US/docs/Web/CSS/will-change)). A component sheet carries none.
 - [required] **Reserved space** (design-standard rule 2): a filter's result count is rendered with a reserved width.
 
 **Cases**
@@ -240,6 +241,7 @@ How a page loads fast, responds at once and holds still: the Core Web Vitals and
 - An error message appears above a form and pushes the fields down → reserve the summary area or place it where the reader is ([forms: error messages](../ui/patterns/forms.md#error-messages-and-the-error-summary)).
 - A `loaded 3 s ago` label changes width every second → tabular figures and a fixed-width slot.
 - A sidebar slides in by animating `width` → animate `transform: translateX()` instead.
+- `* { will-change: transform }` in a base sheet to make animations smooth → every element holds a layer and the page slows; remove it, and add it by script to the one element about to animate if a measured jank remains.
 
 **Accessibility**
 - [required] [2.4.11 Focus Not Obscured (Minimum)](https://www.w3.org/WAI/WCAG22/Understanding/focus-not-obscured-minimum.html): an inserted banner must not entirely hide the focused element.
@@ -247,7 +249,7 @@ How a page loads fast, responds at once and holds still: the Core Web Vitals and
 - [required] code-standard rule 57; design-standard rule 2.
 
 **Check**
-- *Script:* `tools/parity/pages.mjs` overflow catches content wider than its container. Could record layout shifts with a `PerformanceObserver` during load and during a scripted scroll, and flag `transition` on `width`, `height`, `top`, `left` or `margin`.
+- *Script:* `tools/parity/pages.mjs` overflow catches content wider than its container. Could record layout shifts with a `PerformanceObserver` during load and during a scripted scroll, and flag `transition` on `width`, `height`, `top`, `left` or `margin`. Could also flag `will-change` in any stylesheet.
 - *Judgement:* What on this page appears after the first paint, and where is its space?
 
 **Sources:** web.dev and MDN as linked.

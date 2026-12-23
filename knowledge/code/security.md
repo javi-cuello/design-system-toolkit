@@ -24,11 +24,13 @@ What a front end does so that the page cannot be turned against the person readi
 - [weak] A URL from data in `href` or `src` is checked for its scheme (`https:`, `mailto:`, relative) before use; escaping does not stop `javascript:`.
 - [moderate] Never build event handler attributes or `<script>` bodies from data; pass data as `data-*` attributes or JSON in `<script type="application/json">` and read it ([OWASP, *DOM based XSS Prevention*](https://cheatsheetseries.owasp.org/cheatsheets/DOM_based_XSS_Prevention_Cheat_Sheet.html)).
 - [moderate] **Trusted Types** make the dangerous sinks (`innerHTML`, `eval`, script `src`) refuse plain strings once a CSP asks for them: `require-trusted-types-for 'script'`. Baseline newly available since February 2026 ([MDN, *Trusted Types API*](https://developer.mozilla.org/en-US/docs/Web/API/Trusted_Types_API)), so ship it in report-only first.
+- [moderate] **React's `dangerouslySetInnerHTML` is `innerHTML`.** It "Overrides the `innerHTML` property of the DOM node"; "If the HTML inside isn't trusted (for example, if it's based on user data), you risk introducing an XSS vulnerability", and react.dev ends: "Only use `dangerouslySetInnerHTML` with trusted and sanitized data" ([React: common components](https://react.dev/reference/react-dom/components/common)). Under Trusted Types it takes a `TrustedHTML` value from the page's policy (same page). Where a feature truly needs HTML from a user, it is [Sanitising user HTML](#sanitising-user-html)'s.
 
 **Cases**
 - An escape helper replaces `<`, `>` and `&` and is used in `title="${esc(name)}"` → add both quotes to the helper; a name containing `"` closes the attribute and opens a new one, `onfocus` included.
 - A list re-render builds rows with `innerHTML` from fetched JSON → build nodes with `textContent`, or escape every interpolated field in one shared function (code-standard rule 36: one implementation, so the fix lands once).
 - A profile link takes `href` from a user field → allow `https:` and relative URLs only; anything else renders as text.
+- A React `Callout` takes `html` as a prop and renders it with `dangerouslySetInnerHTML` → every caller can inject script through it; take `children` instead.
 - A template uses the framework's "raw" output to keep line breaks in a description → escape, then convert newlines to `<br>`, or render with `white-space: pre-line`.
 
 **Accessibility**

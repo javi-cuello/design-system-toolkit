@@ -1686,6 +1686,13 @@
    "cells": [
     "markup:file-upload"
    ]
+  },
+  {
+   "date": "2026-12-24",
+   "reason": "a fact new with the code-practices research (forced colours replace SVG fill and stroke, drop text-shadow and non-URL background-image, follow native semantics): test-forced-colors.mjs covers the shadow ring only; no test renders a selected state or an icon in forced colours yet, S3's code-practices rules to cover",
+   "cells": [
+    "kb:code-a11y.reduced-motion-and-colour-scheme-in-code.11"
+   ]
   }
  ],
  "scenarios": {

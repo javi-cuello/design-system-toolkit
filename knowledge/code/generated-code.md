@@ -66,10 +66,15 @@ What a generator owns is code-standard rule 58's; where Figma is the source, cod
 **How**
 - [moderate] **Leave generation whole, in one change.** Remove the file from the generator's output list, remove its header and its `.gitattributes` line, and commit it as hand-written; from then on the freshness check no longer covers it (beyond code-standard rules 23 and 58).
 - [required] **Where the generator cannot yet produce what is needed, the generator is fixed, not the output.** Under code-standard rule 69 a component generated from Figma is never ejected; the gap is reported against the generator (toolkit-standard §D 8).
+- [moderate] **Copy-in: the generator hands the file over once, and the project owns it from then on.** shadcn/ui: "shadcn/ui hands you the actual component code. You have full control to customize and extend the components to your needs"; "This is not a component library. It is how you build your component library" ([shadcn/ui docs](https://ui.shadcn.com/docs)). Create React App's `eject` asks "Are you sure you want to eject? This action is permanent.", copies the configuration in, removes the `react-scripts` dependency and deletes its own `eject` script ([CRA `eject.js`](https://github.com/facebook/create-react-app/blob/main/packages/react-scripts/scripts/eject.js)). Both are one-way: nothing regenerates the copy, so its updates are the project's to merge by hand.
+- [strong] **A generator never overwrites an existing file unless asked, per run.** Plop's own example of a safety check is "not allowing an add action to overwrite a file that already exists", with `skipIfExists` and `force` ("overwrites files if they exist") as opt-ins ([Plop documentation](https://plopjs.com/documentation/)); in Yeoman "every write happening on a pre-existing file will go through a conflict resolution process" ([Yeoman: file system](https://yeoman.io/authoring/file-system.html)); shadcn/ui's `add` takes "-o, --overwrite overwrite existing files. (default: false)" ([shadcn/ui CLI](https://ui.shadcn.com/docs/cli)). This is for scaffolding, a file written once; a generator that owns its output (code-standard rule 23) overwrites it every run, and taking one of its files out is the next item.
+- [weak] **A per-file ignore list, read by the generator** (OpenAPI Generator). "The ignore file allows for better control over overwriting existing files than the --skip-overwrite flag", and "The .openapi-generator-ignore file must exist in the root of the output directory" ([OpenAPI Generator: customization](https://openapi-generator.tech/docs/customization/)). buf has a per-path opt-out of another kind: "managed.disable keeps managed mode from modifying particular inputs", and "When a file matches both disable and override for the same option, disable wins" ([buf: managed mode](https://buf.build/docs/generate/managed-mode/)); it exempts input files from option rewriting, not output files from regeneration. Where the generator reads such a list, the taken-out file is named in it, in the same change.
 
 **Cases**
 - A generated component needs a behaviour the generator lacks and someone patches the output → the next regeneration reverts it; under code-standard rule 69 report the gap, otherwise take the file out of generation as above.
 - A file was ejected but keeps its header → tools and reviewers still treat it as generated; remove the header in the same change.
+- `plop component Button` is run again over a Button someone has since edited and it silently replaces the file → keep Plop's default refusal and reach for `force` only when the edits are meant to go.
+- An OpenAPI client's `ApiClient.ts` is hand-tuned and the next generation reverts it → list it in `.openapi-generator-ignore` in the same commit as the edit.
 
 **Accessibility**
 - [weak] No criterion bears directly.
@@ -78,7 +83,7 @@ What a generator owns is code-standard rule 58's; where Figma is the source, cod
 - *Script:* no file carries the generator's header unless the generator writes it.
 - *Judgement:* Is this edit something the generator should learn instead?
 
-**Sources:** code-standard rules 23, 58 and 69. No outside source on ejecting or protected regions was opened for this page.
+**Sources:** code-standard rules 23, 58 and 69, and shadcn/ui, Create React App, Plop, Yeoman, OpenAPI Generator and buf as linked (read 2026-12-24). Removing the header when a file is taken out rests on code-standard rule 69 alone: no outside source was found for it. Angular schematics, Nx, Hygen, Style Dictionary, Go's `Code generated … DO NOT EDIT.` marker and GitHub's `linguist-generated` say how a file is marked or refused, not how it leaves generation.
 
 ## Deprecation and semver of generated output
 
