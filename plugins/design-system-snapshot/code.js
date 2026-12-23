@@ -1,4 +1,4 @@
-// Design system snapshot — v0.147.0 · plugin-standard v1.1.0
+// Design system snapshot — v0.147.1 · plugin-standard v1.1.0
 // @ts-check
 // Reads everything a codebase takes from a design file and posts it to a
 // local server (the toolkit's snapshot ROUTER, which hands it to whichever
@@ -854,8 +854,11 @@ async function effectLayer(x, node) {
   const bv = /** @type {Record<string, {id: string} | undefined>} */ (x.boundVariables || {});
   let spread = x.spread || 0;
   for (const [field, key] of blur ? [['blur', 'radius']] : [['color', 'color'], ['x', 'offsetX'], ['y', 'offsetY'], ['blur', 'radius'], ['spread', 'spread']]) {
-    const v = bv[key] ? await variable(/** @type {{id: string}} */ (bv[key]).id) : null;
-    if (!v) continue;
+    const at = bv[key];
+    if (!at) continue;
+    const v = await variable(at.id);
+    // (one Figma does not answer is named by its id, as a paint's is: dropped, the field read as bound to nothing, 0.147.1)
+    if (!v) { bound[field] = { collection: null, name: at.id }; continue; }
     const c = await collectionOf(v.variableCollectionId);
     // (a style's binding says its variable's id, key and collection's id beside its name, as a text style's does: a
     // style is read once, in the tokens; a layer's is in its set's or screen's table of variables, named, 0.135.0)
@@ -873,6 +876,20 @@ async function effectLayer(x, node) {
   // NORMAL and false for every one, unread, 0.135.0)
   return { type: x.type, x: x.offset.x, y: x.offset.y, blur: x.radius, spread, color: colour(x.color), ...b,
     ...(typeof x.blendMode === 'string' && { blendMode: x.blendMode }), ...(x.type === 'DROP_SHADOW' && typeof x.showShadowBehindNode === 'boolean' && { showShadowBehindNode: x.showShadowBehindNode }) };
+}
+/* A variable's value made of a colour and an opacity (VariableComposedColor, @figma/plugin-typings 1.142.0), each its own
+   value or the variable it names: kept as those two parts, never one colour, since neither the typings nor the REST
+   spec says the opacity's unit or how it meets the colour's own alpha. Kept raw it named a variable by one file's own id
+   (0.147.1). One Figma does not answer keeps its id, as a paint's does. */
+const isComposed = (/** @type {any} */ x) => !!x && typeof x === 'object' && 'color' in x && 'opacity' in x;
+/** @param {any} x @returns {Promise<Record<string, unknown>>} */
+async function composedOf(x) {
+  const part = async (/** @type {any} */ p) => {
+    if (!p || p.type !== 'VARIABLE_ALIAS') return typeof p === 'number' ? exact(p) : colour(p);
+    const v = await variable(p.id), c = v && await collectionOf(v.variableCollectionId);
+    return v ? { variable: v.name, ...(c && { collection: c.name }) } : { variable: p.id };
+  };
+  return { color: await part(x.color), opacity: await part(x.opacity) };
 }
 /* A style's variable in its collection's default mode, an alias followed (a few hops at most): a style has no layer to
    resolve for, and an extension collection's override is not seen. Unknown when the collection or its default is. */
@@ -1168,7 +1185,7 @@ async function collectTokens() {
       }
       const motion = v.resolvedType === 'EASING' || v.resolvedType === 'TIMING';
       types[v.name] = v.resolvedType;
-      out[v.name] = raw && typeof raw === 'object' && 'r' in raw ? colour(raw) : motion ? exactly(raw) : raw;
+      out[v.name] = raw && typeof raw === 'object' && 'r' in raw ? colour(raw) : isComposed(raw) ? await composedOf(raw) : motion ? exactly(raw) : raw;
       if (ref) alias[v.name] = ref;
     }
     return { values: out, alias, described, hidden, keys, scopes, codeSyntax, types };
@@ -1481,7 +1498,7 @@ let treeName = '';
    as nothing, because the field was recorded nowhere in the older snapshot
    (review of 2 October 2026, round 4). Kept equal to package.json by
    tests/test-walk.mjs. */
-const VERSION = '0.147.0';
+const VERSION = '0.147.1';
 
 /**
  * An instance sized as its component `v` is drawn: resized only where it is
@@ -1748,13 +1765,18 @@ async function cleared(n, kind) {
   const mc = /** @type {any} */ (await mainOf(n));
   return !!mc && Array.isArray(mc[kind]) && (await paintNames(mc[kind], kind === 'strokes')).length > 0;
 }
+/* What REST alone says of a layer, on the layers rest-walk.mjs builds from its answer: Figma's own have no such property
+   (@figma/plugin-typings 1.142.0), so it is never read of one, only asked whether it is there (0.147.1). */
+/** @param {any} n @param {'scrollBehavior' | 'fixedChildrenStated'} k */
+const restSays = (n, k) => (k in n ? n[k] : undefined);
 /* Whether a layer is one of those its frame keeps in place while it scrolls: null where that cannot be told. REST says it
    of the layer itself; the plugin counts them from the end of all the frame's layers, hidden ones among them, which an
    instance hands over only while skipInvisibleInstanceChildren is off, so their ids are read then and the layer found by
    its own (figma-fact:fixed-children-are-the-last). */
 /** @param {any} n @returns {boolean | null} */
 const staysPut = (n) => {
-  if (n.scrollBehavior) return n.scrollBehavior === 'FIXED';
+  const word = restSays(n, 'scrollBehavior');
+  if (word) return word === 'FIXED';
   const at = n.parent, count = at && at.numberOfFixedChildren;
   if (!count) return false;
   const k = 'skipInvisibleInstanceChildren', was = figma[k];
@@ -2046,7 +2068,7 @@ async function walk(n, depth, at, inInstance = false, asFrame = false) {
   // leaves out, so the count alone named the wrong ones: figma-fact:fixed-children-are-the-last)
   if (staysPut(n)) o.scrollBehavior = 'FIXED';
   // (one that sticks, by REST's word: the plugin has none, so `unrecorded` says it of the frame)
-  else if (n.scrollBehavior === 'STICKY_SCROLLS') o.scrollBehavior = n.scrollBehavior;
+  else if (restSays(n, 'scrollBehavior') === 'STICKY_SCROLLS') o.scrollBehavior = 'STICKY_SCROLLS';
   if (n.reactions && n.reactions.length) o.reactions = await reactionsOf(n);
   // (NORMAL kept too, 0.145.0: a layer set to it blends its own layers apart from what lies under it, and one that passes
   // through, Figma's default, does not)
@@ -2623,7 +2645,7 @@ async function collectLibrary(withIcons, given = null) {
       seen.add(v.id);
       ids.add(v.variableCollectionId);
       for (const value of Object.values(v.valuesByMode || {})) {
-        if (value && value.type === 'VARIABLE_ALIAS') await follow(await variable(value.id));
+        for (const x of isComposed(value) ? [value.color, value.opacity] : [value]) if (x && x.type === 'VARIABLE_ALIAS') await follow(await variable(x.id));
       }
     };
     for (const v of Object.values(varCache)) await follow(v);
@@ -2753,6 +2775,9 @@ function unrecorded(n, o) {
   if (n.type === 'TEXT') {
     const parts = 'styledTextSegments' in o, kept = /** @type {Record<string, unknown>} */ (o.bindings || {});
     for (const k of ['leadingTrim', 'openTypeFeatures', 'hyperlink', 'textDecorationStyle', 'textDecorationOffset', 'textDecorationThickness', 'textDecorationColor', 'textDecorationSkipInk']) if (typeof has[k] === 'symbol' && !(parts && k in RUN_FIELDS)) missing.push(`${n.name}.${k}`);
+    // (a text of one face whose axes say more than a weight: no key holds one, 0.147.1)
+    const axes = has.fontName && typeof has.fontName === 'object' && /** @type {any} */ (has.fontName).variationSettings;
+    if (axes && Object.keys(axes).some((k) => k !== 'wght')) missing.push(`${n.name}.fontName.variationSettings`);
     // (parts whose font axes differ, but for a weight, which `fontWeight` holds: figma-fact:axes-beside-the-style-name)
     if (typeof has.fontName === 'symbol' && typeof n.getStyledTextSegments === 'function' && new Set(n.getStyledTextSegments(['fontName']).map((s) => JSON.stringify(Object.entries(s.fontName.variationSettings || {}).filter(([k]) => k !== 'wght').sort()))).size > 1) missing.push(`${n.name}.fontName.variationSettings`);
     // (a field its parts bind to more than one variable, or one Figma did not give; a text of one style leaves them to it)
@@ -2767,9 +2792,9 @@ function unrecorded(n, o) {
   if (staysPut(n) && pin && !('constraints' in o) && (pin.horizontal !== 'MIN' || pin.vertical !== 'MIN')) missing.push(`${n.name}.constraints`);
   // (a scrolling auto layout's count reads 0 whatever was set, so its 0 is no answer; REST, which marks each layer, says so
   // by `fixedChildrenStated`: figma-fact:fixed-children-count-reads-0-in-auto-layout, 0.146.0)
-  if (has.numberOfFixedChildren === 0 && !has.fixedChildrenStated && has.layoutMode && has.layoutMode !== 'NONE' && has.overflowDirection && has.overflowDirection !== 'NONE') missing.push(`${n.name}.numberOfFixedChildren`);
+  if (has.numberOfFixedChildren === 0 && !restSays(n, 'fixedChildrenStated') && has.layoutMode && has.layoutMode !== 'NONE' && has.overflowDirection && has.overflowDirection !== 'NONE') missing.push(`${n.name}.numberOfFixedChildren`);
   // (whether its layers stick while it scrolls, which no property of @figma/plugin-typings 1.142.0 says: once for the frame)
-  if (has.overflowDirection && has.overflowDirection !== 'NONE' && !has.fixedChildrenStated && Array.isArray(has.children) && has.children.length) missing.push(`${n.name}.children.scrollBehavior`);
+  if (has.overflowDirection && has.overflowDirection !== 'NONE' && !restSays(n, 'fixedChildrenStated') && Array.isArray(has.children) && has.children.length) missing.push(`${n.name}.children.scrollBehavior`);
   // (a pattern whose source `placeOf` could not name, a hidden one too)
   for (const kind of ['fills', 'strokes']) if (Array.isArray(has[kind])) {
     const asked = /** @type {any[]} */ (has[kind]).filter((p) => p.type === 'PATTERN' && p.sourceNodeId && (kind === 'fills' || p.visible !== false)).length;

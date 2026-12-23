@@ -1018,6 +1018,14 @@ ok("a mirror and a turn are carried apart", both.flip === "x" && both.rotation =
   const m = (await vm.runInContext(src + "\n;collectTokens()", vm.createContext({ figma: ff, console, setTimeout, clearTimeout }))).collections.Primitives;
   // covers walk: var-easing-timing
   ok("a time and an easing keep their type, and their value as Figma gives it, float noise aside", JSON.stringify([m.types, m.values.One.Fast, m.values.One.Out, m.values.One.Spring, m.values.One.Hold]) === JSON.stringify([{ Grey: "FLOAT", Hex: "STRING", Fast: "TIMING", Out: "EASING", Spring: "EASING", Hold: "EASING" }, 0.1, { type: "EASE_OUT", easingFunctionCubicBezier: { x1: 0, y1: 0, x2: 0.58, y2: 1 } }, { type: "CUSTOM_SPRING", easingFunctionSpring: { bounce: 0.3 } }, { type: "HOLD" }]), JSON.stringify([m.types, m.values.One]));
+  // a colour and an opacity in one variable (VariableComposedColor), either an alias, and one reached through an alias
+  const link = (id) => ({ type: "VARIABLE_ALIAS", id }), teal = { r: 0, g: 128 / 255, b: 128 / 255 };
+  Object.entries({ Teal: teal, Both: { color: link("c0"), opacity: link("v2") }, Own: { color: link("c0"), opacity: 40 }, Typed: { color: { ...teal, a: 0.5 }, opacity: link("v2") }, Through: link("c1"), Lost: { color: link("gone"), opacity: 0.4 } })
+    .forEach(([name, value], i) => { vars["c" + i] = { id: "c" + i, name, key: "ck" + i, scopes: [], resolvedType: "COLOR", variableCollectionId: "Primitives", valuesByMode: { "p-1": value, "p-2": value } }; prim.variableIds.push("c" + i); });
+  const mixes = (await vm.runInContext(src + "\n;collectTokens()", vm.createContext({ figma: ff, console, setTimeout, clearTimeout }))).collections.Primitives, mix = mixes.values.One, by = (variable) => ({ variable, collection: "Primitives" });
+  // covers walk: var-composed-color
+  ok("a variable made of a colour and an opacity keeps both, each its value or the variable it names, never one colour nor a file's own id", JSON.stringify([mix.Both, mix.Own, mix.Typed, mix.Through, mixes.alias.One ? mixes.alias.One.Through : mixes.alias.Through]) === JSON.stringify([{ color: by("Teal"), opacity: by("Grey") }, { color: by("Teal"), opacity: 40 }, { color: "rgb(0 128 128 / 0.5)", opacity: by("Grey") }, { color: by("Teal"), opacity: by("Grey") }, "Both"]), JSON.stringify([mix, mixes.alias]));
+  ok("…and a part whose variable Figma does not answer keeps its id, as a paint does", JSON.stringify(mix.Lost) === JSON.stringify({ color: { variable: "gone" }, opacity: 0.4 }), JSON.stringify(mix.Lost));
 }
 
 // 0.103.0: the file's own lists are read once a run, by the tokens, the names collections share, a layer's collections
@@ -1433,6 +1441,9 @@ ok("a mirror and a turn are carried apart", both.flip === "x" && both.rotation =
   ok("…a bound spread zeroed by a colour re-bind records its variable's value for the layer; a non-zero one and an unresolved one keep theirs",
     zeroed.effectLayers[0].spread === 3 && zeroed.effects[0] === "DROP_SHADOW:spread" && zeroed.effectLayers[0].bound.spread.name === "Ring" && kept.effectLayers[0].spread === 2 && broken.effectLayers[0].spread === 0 && broken.effects[0] === "DROP_SHADOW:spread",
     JSON.stringify([zeroed.effectLayers, kept.effectLayers, broken.effectLayers]));
+  const lostFx = await walk({ ...layer, strokes: [], fills: [], effects: [{ ...shadow(true), boundVariables: { color: alias("v:gone"), radius: alias("v:b") } }, { type: "LAYER_BLUR", visible: true, radius: 4, boundVariables: { radius: alias("v:gone") } }] }, 0);
+  // covers walk: bound-effect
+  ok("…a binding whose variable Figma does not answer is named by its id, as a paint's is, the ones it answers beside it", JSON.stringify(lostFx.effectLayers.map((e) => e.bound)) === JSON.stringify([{ color: { collection: null, name: "v:gone" }, blur: { collection: "Shades 2", name: "Pill Edge" } }, { blur: { collection: null, name: "v:gone" } }]), JSON.stringify(lostFx.effectLayers));
   // …a text's own size, line height or spacing bound with no text style records no binding, so names no collection
   const typed = await walk({ ...layer, strokes: [], boundVariables: { ...layer.boundVariables, fontSize: [alias("v:b")], lineHeight: [alias("v:b")], letterSpacing: [alias("v:b")] } }, 0);
   ok("…a bound field numberBindings does not record (a text's size, line height, spacing) names no collection", !("collections" in typed), JSON.stringify(typed.collections));
@@ -2556,6 +2567,8 @@ ok("a mirror and a turn are carried apart", both.flip === "x" && both.rotation =
   const slanted = words({ fontName: mixed, getStyledTextSegments: cut([0, -10].map((slnt, i) => ({ start: i, end: i + 1, fontName: { family: "Inter", style: "Regular", variationSettings: { slnt } } }))) });
   // covers walk: css-font-variation
   ok("…and parts that differ in a font axis alone, their weight aside, are said unread (figma-fact:axes-beside-the-style-name)", eq(unrecorded(slanted, await walk(slanted, 1)), ["Words.fontName.variationSettings"]), JSON.stringify(unrecorded(slanted, await walk(slanted, 1))));
+  const oneFace = async (variationSettings) => { const n = words({ fontName: { family: "Inter", style: "Regular", variationSettings } }); return unrecorded(n, await walk(n, 1)); };
+  ok("…and so is an axis the whole text has, its weight aside", eq([await oneFace({ slnt: -10, wght: 400 }), await oneFace({ wght: 650 }), await oneFace({}), await oneFace(undefined)], [["Words.fontName.variationSettings"], [], [], []]), JSON.stringify(await oneFace({ slnt: -10 })));
 
   // covers walk: css-fixed
   ok("a frame says how many of its layers stay put while it scrolls, and nothing where none does", (await on({ numberOfFixedChildren: 2 })).numberOfFixedChildren === 2 && !("numberOfFixedChildren" in await on({ numberOfFixedChildren: 0 })));
@@ -2589,6 +2602,12 @@ ok("a mirror and a turn are carried apart", both.flip === "x" && both.rotation =
   // (sticky is in REST's answer alone, HasLayoutTrait's scrollBehavior: no property of @figma/plugin-typings 1.142.0 says it)
   const holds = async (extra) => { const n = { ...box("Screen"), overflowDirection: "VERTICAL", layoutMode: "NONE", children: [{ ...box("Head"), id: "8:1" }, { ...box("Body"), id: "8:2" }], ...extra }; for (const c of n.children) c.parent = n; return unrecorded(n, await walk(n, 1)); };
   ok("whether a scrolling frame's layers stick, which the plugin cannot read, is said once for the frame, and not where it does not scroll, holds nothing or REST says it", eq([await holds({}), await holds({ overflowDirection: "NONE" }), await holds({ children: [] }), await holds({ fixedChildrenStated: true })], [["Screen.children.scrollBehavior"], [], [], []]), JSON.stringify(await holds({})));
+  // (Figma's own layers have neither of REST's two words: not in @figma/plugin-typings 1.142.0, and none on a live layer)
+  const strict = (n) => new Proxy(n, { get: (o, k) => { if (k === "scrollBehavior" || k === "fixedChildrenStated") throw new Error(`no such property '${k}'`); return o[k]; } });
+  const live = strict({ ...box("Screen"), overflowDirection: "VERTICAL", layoutMode: "NONE", numberOfFixedChildren: 1 }); live.children = ["Body", "Bar"].map((n, i) => strict({ ...box(n), id: "8:" + i, parent: live }));
+  const read = await walk(live, 1).then((o) => [o.children.map((c) => c.scrollBehavior), unrecorded(live, o)], String);
+  // covers walk: css-fixed
+  ok("a layer of Figma's own is never asked for the words REST alone has: which stay put is read from the count, whether one sticks said unread", eq(read, [[undefined, "FIXED"], ["Screen.children.scrollBehavior"]]), JSON.stringify(read));
   // covers walk: css-overflow-scroll
   ok("a frame says which way it scrolls, and nothing where it does not", eq(await Promise.all(["HORIZONTAL", "VERTICAL", "BOTH", "NONE"].map(async (overflowDirection) => (await on({ overflowDirection })).overflowDirection)), ["HORIZONTAL", "VERTICAL", "BOTH", undefined]));
 

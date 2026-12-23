@@ -1,6 +1,13 @@
 # Changelog — Design system snapshot
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.147.1] - 2026-12-23
+### Fixed
+- Whether a layer stays put or sticks by its own word (`scrollBehavior`) is asked only of a layer read from REST: Figma's own layers have no such property.
+- A shadow's or a blur's binding whose variable Figma does not answer is kept in `bound` under the variable's id, as a paint's is; it was dropped, so the field read as bound to nothing.
+- A variable made of a colour and an opacity is kept as `{ color, opacity }`, each its value or `{ variable, collection }` by name; it named its variables by one file's own ids. The two are not made one colour: Figma does not document the opacity's unit.
+- A text whose one face has font axes beyond its weight is listed in `unrecorded` (`fontName.variationSettings`), as parts that differ in one already were. Retake needed for any of these to show.
+
 ## [0.147.0] - 2026-12-23
 ### Changed
 - A collection's `types` names every variable's type, not a time's or an easing's alone: words that read as a colour are no colour, and a reader no longer has to judge by the value. Retake needed for it to show.
