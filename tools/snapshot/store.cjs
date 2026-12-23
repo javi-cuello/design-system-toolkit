@@ -104,7 +104,7 @@ const byName = (list) => new Map((list || []).map((x) => [x.name, x]));
  * wrote one file whole) is replaced whole by its one file.
  */
 // what a file owns, and its tokens in stored order: one derivation, shared with the live audit (owns.cjs)
-const { OWNED, sortCollection, canonical, ownsOf } = require('./owns.cjs');
+const { OWNED, sortCollection, canonical, ownsOf, writerOf } = require('./owns.cjs');
 /*
  * What a token snapshot holds: every collection under its Figma name, and the
  * styles. The plugin also sends four convenience keys (global, semantic,
@@ -186,9 +186,9 @@ function mergeTokens(before, incoming, { iconSets = [], iconPage = null, iconGro
   // own key holds the last writer's, the name-keyed view every reader takes;
   // `shared[kind][name][source]` holds each other source's, so pass C can read a
   // library's own values and a copy the last writer drops is replaced by
-  // another's, not lost. The stored copy's writer is the owner with the highest
-  // `seq`; a tie (entries from before `seq`) names no one, and that copy is kept
-  // nowhere else: another source writing the name replaces it, as before `shared`.
+  // another's, not lost. The stored copy's writer is owns.cjs writerOf's; one
+  // it cannot name is kept nowhere else: another source writing the name
+  // replaces it, as before `shared`.
   const self = (k) => k === id || alias.has(k);
   const lists = (v, kind) => (v && v.owns && v.owns[kind]) || [];
   const merged = { ...canonical(before) };
@@ -197,25 +197,19 @@ function mergeTokens(before, incoming, { iconSets = [], iconPage = null, iconGro
     // a kind as an ordered name → value map: collections are one, styles a list by name
     const asMap = (t) => (kind === 'collections' ? new Map(Object.entries((t && t.collections) || {})) : byName((t && t[kind]) || []));
     const was = asMap(before), now = asMap(incoming);
-    const writerOf = (name) => {
-      const owners = Object.entries(stored).filter(([, v]) => lists(v, kind).includes(name));
-      const top = Math.max(-1, ...owners.map(([, v]) => v.seq || 0));
-      const at = owners.filter(([, v]) => (v.seq || 0) === top);
-      return at.length === 1 ? at[0][0] : null;
-    };
     const owner = (s, name) => !self(s) && sources[s] && !moved.includes(s) && lists(sources[s], kind).includes(name);
     const keep = {};
     for (const [name, copies] of Object.entries((before.shared && before.shared[kind]) || {}))
       for (const [s, c] of Object.entries(copies)) if (owner(s, name)) (keep[name] = keep[name] || {})[s] = c;
     for (const name of now.keys()) {
-      const w = was.has(name) && writerOf(name);
+      const w = was.has(name) && writerOf(stored, kind, name);
       if (w && owner(w, name)) (keep[name] = keep[name] || {})[w] = was.get(name);
     }
     // The copy shown for a name whose stored one is going: the latest other source's.
     const heir = (name) => Object.keys(keep[name] || {}).sort((a, b) => (sources[b].seq || 0) - (sources[a].seq || 0))[0];
     const out = new Map();
     for (const [name, v] of was) {
-      const w = writerOf(name);
+      const w = writerOf(stored, kind, name);
       // (and another library's style no source owns, which this file no longer sends: nothing else would ever drop it)
       const going = dropped(kind, name) || (w && moved.includes(w)) || (v && v.remote && !w && !now.has(name)
         && !Object.entries(sources).some(([s, x]) => !self(s) && !moved.includes(s) && lists(x, { collections: 'remoteCollections', textStyles: 'remoteTextStyles', effects: 'remoteEffects' }[kind] || 'remoteTextStyles').includes(name)));

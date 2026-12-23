@@ -16,6 +16,7 @@ import test, { mock } from 'node:test';
 import { spawn, spawnSync, execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import contract from './projects.cjs';
+import owns from './owns.cjs';
 import { notBuilt } from '../shared/built.mjs';
 
 // Deliveries are timed on the machine (deliver.cjs RUNS); a test's go to a scratch file, never the real one.
@@ -1566,6 +1567,14 @@ test('a delivery derives under the token build stored beside it, as a re-derive 
   assert.equal((stored.anatomy.dialog || {}).background, 'surface/overlay', 'the placed dialog\'s fill from the other collection is its own override');
   assert.deepEqual(checkSpecs(P.components).bad, [], 'and a re-derive from the store, and its self-check, make the same contract');
   fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('the file whose copy the store shows is the one that wrote last, and a tie names no one', () => {
+  const sources = (seqs) => Object.fromEntries(Object.entries(seqs).map(([f, seq]) => [f, { owns: { collections: ['A'], textStyles: [] }, ...(seq && { seq }) }]));
+  assert.equal(owns.writerOf(sources({ f: 1, g: 2, h: 0 }), 'collections', 'A'), 'g');
+  assert.equal(owns.writerOf(sources({ f: 0 }), 'collections', 'A'), 'f', 'one owner alone, written before the count');
+  assert.equal(owns.writerOf(sources({ f: 0, g: 0 }), 'collections', 'A'), null, 'two written before the count: neither is said to be shown');
+  assert.equal(owns.writerOf(sources({ f: 1 }), 'textStyles', 'A'), null, 'a kind it owns none of');
 });
 
 test('tokens: a same-named collection or style from another source is warned of, never one from this file under another identity', async () => {

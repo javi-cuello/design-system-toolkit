@@ -57,4 +57,15 @@ function ownsOf(incoming, { iconSets = [], iconPage = null, icons = [] } = {}) {
   return { owns, exported };
 }
 
-if (typeof module !== 'undefined') module.exports = { OWNED, sortMap, sortCollection, canonical, namesOf, ownsOf };
+/**
+ * The file whose copy of `name` the store shows, by its `sources` (tokens.json `_meta.sources`): of the files that own one
+ * (`kind`: collections, or a style kind), the one that wrote last (`seq`). null where none owns it, and where two tie
+ * (entries from before `seq`): a tie names no one.
+ */
+function writerOf(sources, kind, name) {
+  const owners = Object.entries(sources || {}).filter(([, v]) => ((v && v.owns && v.owns[kind]) || []).includes(name));
+  const top = Math.max(0, ...owners.map(([, v]) => v.seq || 0)), last = owners.filter(([, v]) => (v.seq || 0) === top);
+  return last.length === 1 ? last[0][0] : null;
+}
+
+if (typeof module !== 'undefined') module.exports = { OWNED, sortMap, sortCollection, canonical, namesOf, ownsOf, writerOf };

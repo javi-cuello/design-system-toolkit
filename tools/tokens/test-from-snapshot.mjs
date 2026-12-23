@@ -718,7 +718,7 @@ test('in a store of several files an alias goes to its own file\'s variable: a f
   assert.deepEqual(home(far('k1'), { A, B: col('VariableCollectionId:7:7', 1, { key: 'lib', keys: { ink: 'k1' } }) }), { home: 'B' });
   assert.deepEqual(home(far('k2'), { A: col('x', 1, { key: 'lib', keys: { ink: 'k1' } }), B: col('y', 1, { key: 'lib', keys: { ink: 'k2' } }) }), { home: 'B' }, 'two entries of one key: the one holding the variable');
   // two files own a collection of one name and one id (a file and its duplicate): the store shows one, the other is under `shared`
-  const owns = (...collections) => ({ owns: { collections } }), stored = (user) => ({ _meta: { sources: { f: owns('A', ...(user === 'f' ? ['Use'] : [])), g: owns('A', ...(user === 'g' ? ['Use'] : [])) } }, shared: { collections: { A: { g: B } } } });
+  const owns = (...collections) => ({ owns: { collections } }), stored = (user) => ({ _meta: { sources: { f: { ...owns('A', ...(user === 'f' ? ['Use'] : [])), seq: 2 }, g: { ...owns('A', ...(user === 'g' ? ['Use'] : [])), seq: 1 } } }, shared: { collections: { A: { g: B } } } });
   assert.deepEqual(home(local('A'), { A }, stored('f')), { home: 'A' });
   assert.match(home(local('A'), { A }, stored('g')).why, /another file's/);
   // the store shows the copy written last (`seq`), and keeps no copy written before it counted: two such name no writer

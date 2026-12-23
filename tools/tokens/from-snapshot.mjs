@@ -37,6 +37,7 @@ const require = createRequire(import.meta.url);
 const HERE = dirname(fileURLToPath(import.meta.url));
 const DTCG = require('./dtcg.js');
 const { oldestRelease, versionLess } = require('../snapshot/spec.cjs');
+const { writerOf } = require('../snapshot/owns.cjs');
 
 /** `#rrggbb`, `#rrggbbaa`, `rgb(r g b / a)`, `rgba(r, g, b, a)` → Figma's
  *  `{r,g,b,a}` in 0–1. Named for its OUTPUT: `design-code-parity`'s
@@ -109,18 +110,9 @@ export function aliasHome(tokens, from, mode, name) {
   if (same.length) return { home: (same.find(byId) || same.find(([, x]) => !x.remote) || same[0])[0] };
   if (!open.length) return { why: `another library's than the one ${holding[0][0]} holds` };
   if (open.length > 1) return { why: `whose collection this snapshot does not settle: which of ${open.map(([n]) => n).join(' and ')} it is` };
-  const [home] = open[0], wrote = writerOf(tokens, from), holds = writerOf(tokens, home);
-  if (far || home === from || Object.keys((tokens._meta || {}).sources || {}).length < 2 || (wrote && wrote === holds)) return { home };
+  const [home] = open[0], sources = (tokens._meta || {}).sources || {}, wrote = writerOf(sources, 'collections', from), holds = writerOf(sources, 'collections', home);
+  if (far || home === from || Object.keys(sources).length < 2 || (wrote && wrote === holds)) return { home };
   return { why: wrote && holds ? `another file's than the one ${home} holds` : `whose file this snapshot does not settle: which file's ${home} it holds (take each file's again)` };
-}
-/* The file whose collection the store shows under a name, by the store's own rule (tools/snapshot/store.cjs mergeTokens):
-   of the files that own one of that name and whose copy is not kept apart (`shared`), the one written last (`seq`).
-   undefined where the store names none, or two written before it counted. */
-function writerOf(tokens, name) {
-  const apart = (((tokens.shared || {}).collections || {})[name]) || {};
-  const own = Object.entries((tokens._meta || {}).sources || {}).filter(([f, s]) => ((s.owns || {}).collections || []).includes(name) && !apart[f]);
-  const top = Math.max(0, ...own.map(([, s]) => s.seq || 0)), last = own.filter(([, s]) => (s.seq || 0) === top);
-  return last.length === 1 ? last[0][0] : undefined;
 }
 /** A colour at an opacity, a percentage (developers.figma.com VariableValue), as Figma's {r,g,b,a}, or { gap }: how an
  *  opacity meets a colour's own alpha is not stated. */
