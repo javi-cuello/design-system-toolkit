@@ -206,7 +206,7 @@ export const blurOf = (radius) => +(radius / 2).toFixed(4);
 export const shadowOrder = (layers) => [...(layers || [])].reverse();
 export function parseGradient(value) {
   const s = String(value == null ? '' : value);
-  const inner = s.match(/linear-gradient\(([\s\S]*)\)\s*$/);
+  const inner = s.match(/(?<!repeating-)linear-gradient\(([\s\S]*)\)\s*$/);
   if (!inner) return null;
   const parts = splitTop(inner[1]).map((p) => p.trim()).filter(Boolean);
   let angle = 180;

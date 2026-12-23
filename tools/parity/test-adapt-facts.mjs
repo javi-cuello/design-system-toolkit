@@ -4,7 +4,9 @@
 // The facts the walk records since it reads the whole design (paint objects, several strokes, an effect's bound numbers,
 // scrolling, isolation), each as the adapter reads it: a comparison where CSS states the same thing, said where it cannot.
 import assert from 'node:assert/strict';
-import { adapt, SPEC_KEYS } from './adapt.mjs';
+import { adapt, plan, SPEC_KEYS } from './adapt.mjs';
+import { CSS_ONLY, UNREAD, ASKED, pageOnlyLines } from './page-only.mjs';
+import { judge as judgeRoles, blocks } from './ax.mjs';
 import { diff } from './diff.mjs';
 import { KINDS } from './schema.mjs';
 import { REASONS } from './spec-keys.mjs';
@@ -168,6 +170,86 @@ ok('a prototype\'s reactions are said unread, and so is a shader', said({ reacti
 ok('a face bound by its name is its weight and its slant; a name that says no weight is said, never 400', (() => {
   const at = (name) => adapt({ ...T({ textStyle: 'S' }), sizing: 'HUG/HUG' }, { layers: { $root: '.r' } }, { snapshot: { ...SNAPSHOT, collections: { c: { modes: ['Dark'], values: { Dark: { Face: name } } } }, textStyles: [{ name: 'S', family: 'A', size: 10, weight: 400, bound: { fontStyle: { name: 'Face' } } }] }, tier: 'Dark' })[0].assertions, of = (n, p) => at(n).find((a) => a.prop === p);
   return of('Semi Bold Italic', 'font-weight').expected === '600' && of('Semi Bold Italic', 'font-style').expected === 'italic' && of('Bold', 'font-style').expected === 'normal' && of('Fancy', 'font-weight').kind === 'unresolved';
+})());
+
+// What the page holds and the design cannot state is said (page-only.mjs). Values as getComputedStyle serialises them
+// (CSSOM §resolved-values), and those after `=` as computedStyleMap() does (CSS Typed OM).
+const FACTS = [
+  // covers parity: css-border-style
+  ['css-border-style', { 'border-top-style': 'double' }, { 'border-top-style': 'solid' }],
+  // covers parity: css-per-side-color
+  ['css-per-side-color', { 'border-top-color': 'rgb(255, 0, 0)', 'border-top-width': '1px', 'border-top-style': 'solid', 'border-left-color': 'rgb(0, 0, 255)', 'border-left-width': '1px', 'border-left-style': 'solid' },
+    { 'border-top-color': 'rgb(255, 0, 0)', 'border-top-width': '1px', 'border-top-style': 'solid', 'border-left-color': 'rgb(0, 0, 255)', 'border-left-width': '0px', 'border-left-style': 'none' }],
+  // covers parity: css-corner-shape-other
+  ['css-corner-shape-other', { 'corner-shape': 'superellipse(0)' }, { 'corner-shape': 'superellipse(2)' }],
+  // covers parity: css-filter-misc
+  ['css-filter-misc', { filter: 'grayscale(1)' }, { filter: 'blur(4px)' }],
+  // covers parity: css-white-space
+  ['css-white-space', { 'white-space': 'nowrap' }, { 'white-space': 'normal', 'word-break': 'normal', hyphens: 'manual' }],
+  // covers parity: css-z-index
+  ['css-z-index', { 'z-index': '10' }, { 'z-index': 'auto' }],
+  ['css-margin-auto', { '=margin-left': 'auto' }, { '=margin-left': '8px' }],
+  // covers parity: css-flex-basis-shrink
+  ['css-flex-basis-shrink', { 'flex-shrink': '0' }, { 'flex-shrink': '1', 'flex-basis': 'auto' }],
+  ['css-intrinsic-keywords', { '=width': 'min-content' }, { '=width': '120px' }],
+  ['css-percent-size', { '=width': '50%' }, { '=width': '100%' }],
+  // covers parity: css-direction-reverse
+  ['css-direction-reverse', { 'flex-direction': 'row-reverse' }, { 'flex-direction': 'row' }],
+  // covers parity: css-order
+  ['css-order', { order: '2' }, { order: '0' }],
+  // covers parity: css-logical-direction
+  ['css-logical-direction', { direction: 'rtl' }, { direction: 'ltr', 'writing-mode': 'horizontal-tb' }],
+  // covers parity: css-grid-areas
+  ['css-grid-areas', { 'grid-template-areas': '"a b"' }, { 'grid-template-areas': 'none' }],
+  // covers parity: css-sticky
+  ['css-sticky', { position: 'sticky' }, { position: 'relative' }],
+  // covers parity: css-fixed
+  ['css-fixed', { position: 'fixed' }, { position: 'absolute' }],
+  // covers parity: css-repeating-gradient
+  ['css-repeating-gradient', { 'background-image': 'repeating-linear-gradient(45deg, rgb(0, 0, 0) 0px, rgb(0, 0, 0) 4px)' }, { 'background-image': 'linear-gradient(45deg, rgb(0, 0, 0) 0%, rgb(9, 9, 9) 100%)' }],
+  // covers parity: css-cursor
+  ['css-cursor', { cursor: 'pointer' }, { cursor: 'auto' }],
+  // covers parity: css-font-variation
+  ['css-font-variation', { 'font-variation-settings': '"GRAD" 80' }, { 'font-variation-settings': 'normal', 'font-optical-sizing': 'auto' }],
+  // covers parity: css-anchor
+  ['css-anchor', { 'position-anchor': '--menu' }, { 'position-anchor': 'none' }],
+  // covers parity: css-decoration-double-dashed
+  ['css-decoration-double-dashed', { 'text-decoration-style': 'dashed' }, { 'text-decoration-style': 'wavy' }],
+  // covers parity: css-transition
+  ['css-transition', { 'transition-duration': '0.2s, 0s' }, { 'transition-duration': '0s, 0s', 'animation-name': 'none' }],
+  // covers parity: fill-visible
+  ['fill-visible', { 'background-color': 'rgb(255, 0, 0)' }, { 'background-color': 'rgba(0, 0, 0, 0)' }],
+];
+const facts = (values, node = {}) => {
+  const docs = adapt({ name: 'F', type: 'FRAME', w: 100, h: 50, sizing: 'FIXED/FIXED', opacity: 1, clipsContent: false, ...node }, { layers: { $root: '.root' } }, { snapshot: SNAPSHOT, tier: 'Dark' });
+  return diff(docs.map((d) => ({ ...d, assertions: d.assertions.filter((a) => a.prop === 'position') })), { $root: { position: values.position, '-page-only': values } }).filter((r) => r.kind !== 'vacuous');
+};
+for (const [id, holds, not] of FACTS) {
+  ok(`${id}: the page's is said by name, never a difference; one that holds none says nothing`, (() => {
+    const at = facts(holds), row = at[0] || {}, lines = pageOnlyLines(at.map((r) => ({ ...r, target: 'button' }))).join('\n');
+    return at.length === 1 && row.kind === 'pageOnly' && row.id === id && row.detail && lines.includes(Object.values(holds)[0]) && lines.includes('button $root') && !facts(not).length && Object.keys(holds).every((p) => ASKED.includes(p));
+  })());
+}
+ok('every css-only cell is read or says why not, never both', CSS_ONLY.length > 0 && CSS_ONLY.every((c) => { const p = plan([{ layer: 'X', selector: '.x', status: 'measure', assertions: [] }]).layers.X; return p.pageOnly === ASKED && (Object.hasOwn(UNREAD, c.id) ? UNREAD[c.id].length > 0 : true); }) && Object.keys(UNREAD).every((id) => CSS_ONLY.some((c) => c.id === id)));
+ok('a layer the design holds while its frame scrolls is compared, and then not said besides', facts({ position: 'fixed' }, { scrollBehavior: 'FIXED' })[0].kind === 'match' && facts({ position: 'static' }, { scrollBehavior: 'FIXED' })[0].kind === 'differs' && facts({ position: 'fixed' }, { scrollBehavior: 'FIXED' }).length === 1);
+ok('a layer with a fill is compared, its page\'s never said beside it', !facts({ 'background-color': 'rgb(255, 0, 0)' }, { fills: ['#ff0000'] }).length);
+// covers parity: grid-auto-tracks
+ok('a grid that adds its own rows is said, their size being nowhere in the stored layer', said({ layout: 'GRID', grid: { rows: 1, cols: 2, gridAutoTracks: 'ROWS' } }, 'grid-auto-rows', /adds rows/));
+// covers parity: slot
+ok('a slot is measured as the box it is', (() => {
+  const doc = among({}, [{ name: 'S', type: 'SLOT', fills: ['#ff0000'] }], 'S');
+  return kinds(doc, 'background-color', { S: { 'background-color': 'rgb(255, 0, 0)' } }) === 'match' && kinds(doc, 'background-color', { S: { 'background-color': 'rgb(0, 0, 255)' } }) === 'differs';
+})());
+const MODES = { ...SNAPSHOT, collections: { c: { modes: ['Dark', 'Light'], values: { Dark: { Fill: '#ff0000', Shown: false }, Light: { Fill: '#0000ff', Shown: true } } } } };
+const inMode = (tier, kid) => adapt({ name: 'P', type: 'FRAME', w: 100, h: 50, sizing: 'FIXED/FIXED', children: [{ type: 'FRAME', name: 'K', sizing: 'FIXED/FIXED', w: 10, h: 10, ...kid }] }, { layers: { K: '.k' } }, { snapshot: MODES, tier }).find((d) => d.layer === 'K');
+// covers parity: var-alias
+ok('a fill bound to a variable that names another is the colour it comes to in the mode measured', ['Dark', 'Light'].every((t) => kinds(inMode(t, { fills: ['Fill'] }), 'background-color', { K: { 'background-color': t === 'Dark' ? 'rgb(255, 0, 0)' : 'rgb(0, 0, 255)' } }) === 'match') && kinds(inMode('Light', { fills: ['Fill'] }), 'background-color', { K: { 'background-color': 'rgb(255, 0, 0)' } }) === 'differs');
+// covers parity: var-boolean
+ok('a layer whose visibility a variable turns off is absent in that mode alone', inMode('Dark', { bindings: { visible: 'Shown' } }).status === 'absent' && inMode('Light', { bindings: { visible: 'Shown' } }).status === 'measure');
+// covers parity: css-semantics
+ok('an element of another role than the control\'s is said by the accessibility leg', (() => {
+  const as = (role) => judgeRoles({ nodes: [{ path: 'button:nth-of-type(1)', role, name: 'Save', text: 'Save', states: {}, focusable: true }], tab: [{ path: 'button:nth-of-type(1)' }], axe: [] }, blocks().button);
+  return !as('button').length && as('link').some((r) => r.rule === 'missing' && /none of button/.test(r.detail));
 })());
 
 ok('every key the whole-design walk writes on a layer is read or says why not', ['documentationLinks', 'uri', 'overflowDirection', 'numberOfFixedChildren', 'reactions', 'trigger', 'actions', 'styledTextSegments', 'fontWeight', 'imageTransform', 'scalingFactor', 'filters', 'scaleMode', 'tileType', 'spacing', 'horizontalAlignment',

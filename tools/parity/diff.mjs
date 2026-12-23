@@ -20,6 +20,7 @@
  */
 import { KINDS, SKIP, isProp, NUMERIC } from './schema.mjs';
 import { asWaiver, excuses } from './waivers.mjs';
+import { heldBy } from './page-only.mjs';
 
 /*
  * The row kinds a run must not end on. `absent`, `structural`, `match` and
@@ -68,6 +69,8 @@ export function diff(docs, measured, { waivers = {}, tolerances = {} } = {}) {
     // A selector that matched nothing reports no differences, which reads
     // exactly like agreement. It is a finding about the probe, not the page.
     if (!m) { rows.push({ layer: doc.layer, kind: 'nomatch', detail: `selector matched no element: ${doc.selector}` }); continue; }
+    // what the page holds and the design does not state: said, never judged
+    for (const h of heldBy(m['-page-only'], new Set(doc.assertions.map((a) => a.prop)), doc)) rows.push({ layer: doc.layer, prop: h.prop, kind: 'pageOnly', id: h.id, actual: h.value, detail: h.why });
     // Measured, and nothing asked of it: named, never counted as measured.
     if (!doc.assertions.length) { rows.push({ layer: doc.layer, kind: 'vacuous', detail: 'mapped, but nothing was asserted' }); continue; }
 

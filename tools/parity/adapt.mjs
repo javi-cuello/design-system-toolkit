@@ -35,6 +35,7 @@ import { propAttr } from '../shared/prop-attr.mjs';
 import { css, KINDS } from './schema.mjs';
 import { componentOfInstance } from '../component-contract/layers.mjs';
 import { SPEC_KEYS } from './adapt-keys.mjs';
+import { ASKED } from './page-only.mjs';
 
 export { SPEC_KEYS };
 
@@ -954,6 +955,9 @@ export function assertionsFor(at, ctx) {
   if (listed && node.hangingList) add('parts', '-item-position', 'outside', 'a list whose markers hang outside its text');
   if (node.hangingPunctuation) add('hangs', 'hanging-punctuation', 'first', 'hangingPunctuation', { hint: 'hanging-punctuation: first' });
   if (node.scaleFactor) add('scaled', '-scale', node.scaleFactor, 'scaleFactor', { hint: `transform: scale(${node.scaleFactor}), or zoom` });
+  // how the layer stays while its frame scrolls, by the word Figma's REST gives it (HasFramePropertiesTrait scrollBehavior)
+  if (node.scrollBehavior === 'FIXED') add('text', 'position', 'fixed', 'the layer stays put while its frame scrolls');
+  if (node.scrollBehavior === 'STICKY_SCROLLS') add('text', 'position', 'sticky', 'the layer sticks while its frame scrolls');
   if (node.reactions && node.reactions.length) out.push({ kind: 'unresolved', prop: '-reactions', expected: null, from: 'a prototype\'s reactions, which no CSS holds: unread; it' });
   // ---- what its parent says of it beside its siblings ----------------------------------
   const kin = (parent && parent.children) || [], place = kin.indexOf(node);
@@ -1173,6 +1177,12 @@ export function adapt(tree, mapping, ctx) {
       docs.push({ layer, selector: shared || unrecorded ? null : selector || null, status: 'absent', assertions: [] });
       continue;
     }
+    // a visibility bound to a variable: hidden, itself or by what holds it, where the variable is false in the modes it sits in
+    const line = [...found.ancestors, found.node];
+    if (line.some((n, i) => {
+      const b = n.bindings && n.bindings.visible;
+      return b && (full.values.at(Object.assign({}, ...line.slice(0, i + 1).map((x) => x.modes || {}))) || full.values).raw(b.name || b) === false;
+    })) { docs.push({ layer, selector: selector || null, status: 'absent', assertions: [] }); continue; }
     // Mapped to null on purpose: it exists, and no element answers for it.
     if (selector === null) { docs.push({ layer, selector: null, status: 'structural', assertions: [] }); continue; }
     // the nearest mapped ancestor that has an element: the same one is one box
@@ -1182,7 +1192,8 @@ export function adapt(tree, mapping, ctx) {
     // (`parity.variants.focusRing`, the same name gates.mjs maps it by)
     const ringName = ((ctx.parity || {}).variants || {}).focusRing;
     const ring = ringName && layer !== '$root' && new RegExp(`^${ringName}$`, 'i').test(layer.split(' > ').pop().replace(/#\d+$/, '')) && found.parent;
-    docs.push({ layer, selector, status: 'measure', assertions: ring ? ringAssertions(at, full) : assertionsFor(at, full) });
+    const unpainted = !ring && !(found.node.fills || []).length && !found.node.fillStyle;
+    docs.push({ layer, selector, status: 'measure', assertions: ring ? ringAssertions(at, full) : assertionsFor(at, full), ...(unpainted && { unpainted }) });
   }
   // A focused component draws as many outlines as Figma draws rings, at most:
   // a placed part ringing itself beside its holder is a second ring, and its
@@ -1214,7 +1225,7 @@ export function plan(docs) {
       if (k.core) core = true;
       for (const p of k.reads || [a.prop]) props.add(p);
     }
-    layers[d.layer] = { selector: d.selector, props: [...props] };
+    layers[d.layer] = { selector: d.selector, props: [...props], ...(d.status === 'measure' && { pageOnly: ASKED }) };
   }
   return { layers, core };
 }

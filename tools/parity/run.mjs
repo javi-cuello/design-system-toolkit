@@ -34,6 +34,7 @@ import { loadProject, scopeTargets, componentKindsOf } from './project.mjs';
 import { adapt, plan as planFor, carriers, libraryIndex } from './adapt.mjs';
 import { diff, BAD } from './diff.mjs';
 import { measure } from './probe.mjs';
+import { pageOnlyLines } from './page-only.mjs';
 import { asWaiver, staleAcross, looseBounds, appWaivers, recordExcused, translationsFor, translationRules, stale, exercises, a11yWaiver, a11yRuleOf } from './waivers.mjs';
 import { lessons, lessonsIndex, deviations, triage } from './lessons.mjs';
 import { forceState, releaseStates } from '../shared/cdp.mjs';
@@ -494,7 +495,7 @@ const translationOverlaps = new Set();   // "layer.prop: rule and rule", two tra
    spread was the largest sharer's, so on the rest it passed regressions of
    hundreds of pixels. Held here per target, recorded with the accepted run. */
 const excusedOff = new Map();   // target name → Map(waiver key → { off, within, table })
-const byTarget = new Map();
+const byTarget = new Map(), pageOnly = [];
 for (const j of jobs) { if (!byTarget.has(j.t)) byTarget.set(j.t, []); byTarget.get(j.t).push(j); }
 const reportKey = (t) => (t.kind === 'component' ? t.folder : t.name);
 for (const [t, list] of byTarget) {
@@ -536,6 +537,7 @@ for (const [t, list] of byTarget) {
       if (w) { note(w.key); continue; }
       rows.push({ kind: 'clipped', layer, prop: '-clipped', detail: `text is cut ${cut}` });
     }
+    for (const r of rows) if (r.kind === 'pageOnly') pageOnly.push({ ...r, target: t.name });
     // Against the product a layer named under appWaivers may be absent: a
     // board with nobody on it draws no cards. Never against a story.
     return rows.filter((r) => { const w = r.kind === 'nomatch' && extra[r.layer]; if (w) note(w.key); return !w; });
@@ -624,6 +626,7 @@ say(`\n${matched} assertions matched, ${translated} translated, ${waived} waived
    "did not" above. */
 if (appMatched || appWaived) say(`and on the running app beside their stories: ${appMatched} matched, ${appWaived} waived`);
 sayResolution();
+if (pageOnly.length) say(`\n${pageOnlyLines(pageOnly).join('\n')}`);
 // (said, never passed: a component no knowledge-base page is the kind of has nothing to be held to, §D 15)
 if (axNoKind.size) say(`\naccessibility, the kind unmeasured: no KB fact for ${axNoKind.size} kind(s) (knowledge/ui/components has no page of the name; the spec's rules ran): ${[...axNoKind].sort(([a], [b]) => compareNames(a, b)).map(([k, x]) => `${k} (${x.renders} renders, ${x.nodes} nodes)`).join(', ')}`);
 if (axLook.length) say(`\naccessibility, needs a look (axe could not decide; reported, never failing the run): ${axLook.length} row(s)\n${axLook.slice(0, 40).map((l) => `  ${l}`).join('\n')}${axLook.length > 40 ? `\n  … ${axLook.length - 40} more` : ''}`);

@@ -57,6 +57,7 @@ It reads the project's stored Figma snapshot, its mappings and its rendered page
 | `session.mjs` | builds, serves and opens a project's pages |
 | `serve.mjs` | the static server for a built story tool |
 | `diff.mjs` | judges expected values against measured ones |
+| `page-only.mjs` | says what the page holds and the design cannot state |
 | `schema.mjs` | what the differ can judge |
 | `values.mjs` | parses what a browser reports |
 | `gates.mjs` | every gate that needs no browser |

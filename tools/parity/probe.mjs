@@ -427,7 +427,7 @@ export function probe(sections, opts) {
     // the one loop that grew with a page's content: indexed once
     const at = opts.core ? new Map([...scope.querySelectorAll('*')].map((e, i) => [e, i])) : null;
     const res = {};
-    for (const [layer, { selector, props = [] }] of Object.entries(section.layers)) {
+    for (const [layer, { selector, props = [], pageOnly = null }] of Object.entries(section.layers)) {
       const cut = selector ? selector.indexOf('::') : -1;
       const pseudo = cut < 0 ? null : selector.slice(cut);
       const el = selector ? scope.querySelector(cut < 0 ? selector : selector.slice(0, cut)) : null;
@@ -437,6 +437,11 @@ export function probe(sections, opts) {
       // a field of the fixed record keeps its own reading (`opacity` a number,
       // `rotate` in degrees), so a baseline does not move when a plan asks too
       for (const p of props) if (!(p in r)) r[p] = read(el, cs, pseudo, p);
+      // by name alone, under one key of the record: what they mean is page-only.mjs's
+      if (pageOnly) {
+        const typed = !pseudo && el.computedStyleMap ? el.computedStyleMap() : null;
+        r['-page-only'] = Object.fromEntries(pageOnly.map((p) => [p, p[0] === '=' ? String((typed && typed.get(p.slice(1))) || '') : cs.getPropertyValue(p).trim()]).filter(([, v]) => v));
+      }
       res[layer] = r;
     }
     out[key] = res;

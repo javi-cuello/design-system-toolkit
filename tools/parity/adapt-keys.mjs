@@ -166,7 +166,8 @@ export const SPEC_KEYS = {
   showShadowBehindNode: why('carried', 'whether a drop shadow shows behind a see-through layer, inside effectLayers (snapshot 0.135.0), for the drawing; a box-shadow is never drawn under its box, so parity measures none'),
   // recorded once the walk reads the whole design
   overflowDirection: rule('-scrolls: the axes overflow-x and overflow-y scroll on'),
-  numberOfFixedChildren: why('carried', 'how many children stay put while a frame scrolls: the contract has no field for it, and no rule here compares position'),
+  scrollBehavior: rule('position: fixed or sticky, for a layer held while its frame scrolls'),
+  numberOfFixedChildren: why('carried', 'how many children stay put while a frame scrolls: each such child says so itself, in scrollBehavior'),
   reactions: rule('said unread: no CSS holds a prototype\'s reactions'),
   trigger: why('carried', 'what starts a reaction, inside reactions'),
   actions: why('carried', 'what a reaction does, inside reactions'),

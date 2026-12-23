@@ -41,7 +41,8 @@ export function baseline({ dir, suites, volatile: volatileFields = {}, contentSi
     return new Set(Object.entries(parts || {}).filter(([, r]) => r && !inner.has(r.self)).map(([n]) => n));
   };
   const strip = (suite, parts) => {
-    const drop = volatileFields[suite] || new Set();
+    // (what is only said of the page, page-only.mjs, is no measurement: a fact added to that list moves nobody's baseline)
+    const drop = new Set([...(volatileFields[suite] || []), '-page-only']);
     const out = {};
     for (const [name, rec] of Object.entries(parts || {})) {
       out[name] = rec ? Object.fromEntries(Object.entries(rec).filter(([k]) => !drop.has(k))) : rec;
