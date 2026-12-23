@@ -142,6 +142,23 @@ const { aliasOf, maskHeld } = (await import('node:module')).createRequire(import
     ok('…and a held-out count excuses only the rules it names, the refusal saying them and never the component', row.lines.some((l) => l.endsWith('Reading-held-out: x: 1: axe:button-name: <why>')) && !part.lines.some((l) => /Reading-held-out/.test(l)) && !/\bh\b/.test(row.lines.join('\n')), row.lines); }
   ok('…and a trailer that states fewer held-out components than are worse excuses none', two.failed && !/\b[hi]\b/.test(two.lines.join(' ').replace('held-out', '')), two);
 }
+{ // a held-out set held at every land to its known components' bar (principle D3): counted, never named
+  const { heldBar } = await import('./reading-gate.mjs'), { MEASURES } = await import('../shared/status.mjs'), bar = MEASURES.S2.target;
+  const line = (n, more = {}) => ({ apartFromGaps: n, strictly: n, measured: 20, stale: 0, of: 20, definition: 1, sameSet: ['h1'], ...more }), at = (n, ...b) => heldBar('lib', 'self', line(n), b);
+  const under = at(18, line(20));
+  ok('heldBar: a change that takes a held-out share under the bar its known ones are held to is refused, counted', under.failed && under.lines.join() === `lib: held-out self: 18 of 20 (90%), under the ${bar}% its known components are held to; 20 of 20 at the base: refused, and no trailer excuses it`, under);
+  const kept = [at(20, line(20)), at(19, line(20))];
+  ok('…one still at the bar is not', kept.every((r) => !r.failed && !r.lines.length), kept);
+  const mains = at(18, line(18)), lower = at(17, line(18)), two = at(18, line(20), line(18));
+  ok('…one already under it at the base, by either of its lines, is said with its number and never refused; one taken lower is', !mains.failed && /18 of 20 at the base: not this change's$/.test(mains.lines[0]) && lower.failed && !two.failed && two.lines.length === 1, { mains, lower, two });
+  const other = [at(18, line(20, { definition: 2 })), at(18)];
+  ok('…with no base line of its definition it is said, not refused', other.every((r) => !r.failed && /no share at the base/.test(r.lines[0])), other);
+  const quiet = [heldBar('lib', 'self', line(3, { cut: 'x' }), [line(20)]), heldBar('lib', 'self', line(3, { stale: 2 }), [line(20)]), heldBar('lib', 'browser', line(3), [line(20)])];
+  ok('…a line cut short, one with stale readings and a leg no stage has a bar for say nothing', quiet.every((r) => !r.failed && !r.lines.length), quiet);
+  const last = { 'held-out': { commit: 'abc123456', ...line(20, { sameSet: ['h1', 'h2'] }) } }, trailer = new Map([['lib', { n: 1, why: 'a reason of its own' }]]);
+  const fell = outsideFalls('lib', last, { 'held-out': line(18, { sameSet: ['h1'] }) }, new Map(), trailer);
+  ok('…and an outside library\'s is refused though a trailer excuses the fall, naming no component', fell.failed && fell.lines.some((l) => /under the \d+% its known/.test(l)) && !fell.lines.some((l) => /\bh[12]\b/.test(l)), fell.lines);
+}
 { // the outside libraries held to their rounds ledger (report 181bb66f; round-trip's rulings, 2026-12-18)
   const line = (o) => JSON.stringify({ commit: 'abc123456789', leg: 'self', sameSet: [], ...o });
   const text = [line({ sameSet: ['old'] }), line({ sameSet: ['a', 'b', 'c'] }), line({ set: 'held-out', sameSet: ['h1', 'h2'] }), line({ leg: 'second', sameSet: ['z'] }), 'not json'].join('\n');
