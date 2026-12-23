@@ -10,6 +10,7 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { PARTS, bareOf, count, libraryOf, logicalOf, readAtOnce, setBy, themesOf, tokensCssOf, typesOf, unboundOf } from './ships.mjs';
 import { contentFrom, htmlContent } from './html-content.mjs';
+import { prune } from './read-cache.mjs';
 import * as markup from './to-markup.mjs';
 import * as code from './to-code.mjs';
 import * as layers from './layers.mjs';
@@ -23,7 +24,16 @@ const same = (what, got, want) => ok(what, JSON.stringify(got) === JSON.stringif
 console.error = () => {};
 const OWN = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..'), SAMPLE = 'tools/contract-editor/sample';
 
+// (its own lock folder, and the read cache in it: nothing here reads or leaves a reading of the machine's)
+const locks = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'ships-locks-'));
+process.env.TOOLKIT_LOCK_DIR = locks;
+process.on('exit', () => fs.rmSync(locks, { recursive: true, force: true }));
+
 /* ── with no browser ── */
+for (const part of ['shipped', 'audits', 'published']) {
+  const said = [], xs = await count(part, OWN, { say: (x) => said.push(x) });
+  ok(`${part}: on a library that holds nothing to read it from, the number says not measurable here, and none is good`, xs.every((i) => i.bad && /^not measurable here: /.test(i.why[0])) && said.join().startsWith(`ships: ${part} is not measurable here for ${xs.length} of ${xs.length}`), [said, xs[0]]);
+}
 same('a corner, a side and a value take their logical names', ['margin-left:0', 'left:0', 'border-top-right-radius:0', 'border-left-width:0', 'text-align:right', 'float:left'].map((d) => { const [prop, value] = d.split(':'); return logicalOf({ prop, value }); }),
   ['margin-inline-start', 'inset-inline-start', 'border-start-end-radius', 'border-inline-start-width', 'text-align: end', 'float: inline-start']);
 same('what has no logical twin, or is one, is no fault', ['margin-inline-start:0', 'text-align:start', 'width:0', 'scroll-snap-align:left'].map((d) => { const [prop, value] = d.split(':'); return logicalOf({ prop, value }); }), [null, null, null, null]);
@@ -113,6 +123,8 @@ else {
   try {
     fresh();
     const before = await all();
+    ok('a reading is kept in the read cache, in the form its prune takes', fs.readdirSync(path.join(locks, 'read-cache/ships')).join().endsWith('.json.gz') && prune({ dir: path.join(locks, 'read-cache'), now: Date.now() + 15 * 864e5 }).files === 1, fs.readdirSync(locks));
+    ok('keyboard: a control with no script to play says not measurable here; one that takes no focus is a fault read, and says that', ['not measurable here: no keyboard', 'drawn at '].every((w) => before.keyboard.some((i) => i.why[0].startsWith(w))) && before.keyboard.every((i) => /^(not measurable here: no keyboard|drawn at )/.test(i.why[0])), before.keyboard);
     const moved = async (plant) => { fresh(); plant(); const after = await all(); return Object.keys(PARTS).filter((p) => after[p].length !== before[p].length).map((p) => `${p} ${after[p].length - before[p].length}`); };
     same('every component of the sample passes the type check', before.types, []);
     const alone = async (part, what, plant) => same(`${part}: ${what}`, await moved(plant), [`${part} 1`]);
