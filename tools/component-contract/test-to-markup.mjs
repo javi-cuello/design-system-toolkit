@@ -286,13 +286,13 @@ const added = { component: 'Added', props: { on: { type: 'boolean', default: fal
 ok('a base layer on one swap and a variant\'s added layer on another, drawn together, stay two props', icons(added) === '[["icon",null],["icon2",null]]', icons(added));
 // (report 7f39e620: what the contract does not state in the one shape every translator counts its gaps in, to-code's
 // sheetAndGaps too, and its count in each file's banner; none, no line)
-{ const { unstatedIn = () => ({ gaps: [], assisted: {} }) } = await import('./to-markup.mjs'); // (code without it fails the case by its name)
+{ const { unstatedIn = () => null } = await import('./to-markup.mjs'); // (code without it fails the case by its name)
   const lib = {}, some = { component: 'Some', folder: 'some', props: { label: { type: 'string', figma: 'Label', sets: ['x', 'y'] }, open: { type: 'boolean', figma: 'Open' } }, anatomy: { root: { kind: 'container' }, x: { kind: 'text', parent: 'root', content: 'One' }, y: { kind: 'text', parent: 'root', content: 'Two' } }, variants: [] };
   const none = { component: 'None', folder: 'none', props: {}, anatomy: { root: { kind: 'container' } }, variants: [] };
   const heads = (c) => [toElement(c, c.folder, { naming: ELEMENT, library: lib }), toReact(c, c.folder, { naming: CLASS, library: lib }), toSnippet(c, c.folder, { naming: KIRBY, library: lib })].map((s) => (s.match(/ \* Not stated by the contract: (\d+)/) || [])[1] || null);
   const got = unstatedIn(some, { library: lib }), nil = unstatedIn(none, { library: lib });
   ok('what the contract does not state is returned in the one shape, `unstated`, its count in the banner of each file; none, no line',
-    got.gaps.length === 2 && got.gaps.every((g) => g.at && g.kind && g.why) && JSON.stringify(got.assisted) === '{}' && JSON.stringify(got.gaps) === JSON.stringify(unsaidIn(some, { library: lib }))
+    got?.gaps.length === 2 && got.gaps.every((g) => g.at && g.kind && g.why) && JSON.stringify(got.assisted) === '{}' && JSON.stringify(got.gaps) === JSON.stringify(unsaidIn(some, { library: lib }))
     && heads(some).join() === '2,2,2' && JSON.stringify(nil) === '{"gaps":[],"assisted":{}}' && heads(none).every((x) => x === null), JSON.stringify([got, heads(some), nil, heads(none)])); }
 // (…and a token the build writes per collection, bound by a layer added inside a placed component whose spec records no
 // collection: one of kind token-collection, counted in the file's banner; eval's own list, unsaidIn, is without it)
