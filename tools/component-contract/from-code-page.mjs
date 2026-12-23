@@ -615,7 +615,9 @@ export async function readSizes({
             const far = written && layoutFromCss(own, null, written), side = far && far.pulled && sideOf(far.pulled), ends = side && endPull(ms, side);
             if (ends && pulledBy[e.id]) { const w = `its children pull back on both sides of one gap, ${ends.gap}px of it by ${far.pulled}: only the other side read`; if (!notes.includes(`${e.id}: ${w}`)) notes.push(`${e.id}: ${w}`); }
             else if (ends) { e.layout.gap = (ends.own ? lengthOf(far.gap) : null) ?? ends.gap; pulledBy[e.id] = { from: sels[0], props: INSET_PROPS[side] }; }
-            const got = insetPadding(e.layout.padding, lay.direction, ends ? ends.margins : ms);
+            // (a reversed flow's gap is on the later children's far margin: the gap's, never the box's padding too)
+            const near = pulledBy[e.id] && pulledBy[e.id].from === nextSel ? sideOf(lay.pulled) : null, rest = /^(end|bottom)$/.test(near) ? ms.map((m, i) => (m && i ? { ...m, [near]: 0, size: null } : m)) : ms;
+            const got = insetPadding(e.layout.padding, lay.direction, ends ? ends.margins : rest);
             if (got) { e.layout.padding = got.padding; insetBy[e.id] = Object.fromEntries(Object.entries(got.from).map(([k, i]) => [k, { from: sels[i], props: INSET_PROPS[k] }])); }
           }
         }

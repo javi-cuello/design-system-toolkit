@@ -350,6 +350,26 @@ const ok = (name, cond, detail) => { n++; if (!cond && detail !== undefined) con
       !!row && row.gap === -8 && JSON.stringify(insetPadding(null, 'row', row.margins).padding) === '{"top":0,"end":-3,"bottom":0,"start":0}'
       && pull([m(0, -4), m(0, 0)], 'bottom').gap === -4 && pull([m(-12, 0, wide), m(0)], 'end').gap === -8 && pull([m(-4, 0, wide), m(0)], 'end') === null
       && [[m(-8), m(-2), m(0)], [m(-8)], [m(0), m(-8)], [m(-8), null, m(0)]].every((ms) => pull(ms, 'end') === null), JSON.stringify(row)); }
+  // …taken by the page's own reader, its page and its sheet stood in: the gap, the child its token is on, right to left by the side a margin stands on, and both sides on one gap said
+  { const { readSizes } = await import('./from-code-page.mjs'), was = [globalThis.document, globalThis.getComputedStyle];
+    const read = async (flow, kids, more = {}) => {
+      const css = { 'margin-left': '0px', 'margin-right': '0px', 'margin-top': '0px', 'margin-bottom': '0px', 'padding-left': '0px', 'padding-right': '0px', 'padding-top': '0px', 'padding-bottom': '0px' }, rtl = !!more.rtl;
+      const at = (sel) => { const k = /"kid(\d)"/.exec(sel); return k ? kids[+k[1]] : /"root"/.test(sel) ? { display: 'flex', 'flex-direction': flow } : null; };
+      const styleOf = (d) => { const s = { ...css, ...d, direction: rtl ? 'rtl' : 'ltr' }, side = { 'margin-inline-start': rtl ? 'margin-right' : 'margin-left', 'margin-inline-end': rtl ? 'margin-left' : 'margin-right', 'margin-block-start': 'margin-top', 'margin-block-end': 'margin-bottom' };
+        for (const [l, p] of Object.entries(side)) if (l in d) s[p] = d[l];
+        return { ...Object.fromEntries(Object.entries(s).map(([p, v]) => [p.replace(/-(\w)/g, (_, c) => c.toUpperCase()), v])), getPropertyValue: (p) => s[side[p] || p] }; };
+      const raw = [{ id: 'root', kind: 'container', parent: null, order: 0, layout: {}, box: [100, 20], ...more }, ...kids.map((_, i) => ({ id: `kid${i}`, kind: 'stub', parent: 'root', order: i }))], pulledBy = {}, insetBy = {}, notes = [];
+      globalThis.document = { querySelector: at }; globalThis.getComputedStyle = styleOf;
+      try { await readSizes({ authoredWidth: async (_, sel, p) => (at(sel) || {})[p] ?? null, call: async (_, f, a) => f(a), L: {}, notes, A: { add() {} }, raw, styles: new Map(), lengthOf: (v) => (/^-?[\d.]+px$/.test(v || '') ? parseFloat(v) : null), mark: new Set(), turnedIds: new Set(), unsized: [], pulledBy, insetBy, shown: Object.fromEntries(raw.map((x) => [x.id, ['flex', 'block']])) }); }
+      finally { [globalThis.document, globalThis.getComputedStyle] = was; }
+      return { gap: raw[0].layout.gap, padding: raw[0].layout.padding, pulled: pulledBy.root && [/kid\d/.exec(pulledBy.root.from)[0], pulledBy.root.props[0]], notes };
+    };
+    const end = { 'margin-inline-end': '-8px' }, start = { 'margin-inline-start': '-8px' }, pads = { top: 0, end: -8, bottom: 0, start: 0 };
+    const got = [await read('row', [end, end, {}]), await read('row', [end, end, end]), await read('column', [{ 'margin-bottom': '-4px' }, {}]), await read('row', [{ 'margin-left': '-8px' }, {}], { rtl: true }), await read('row', [{}, { 'margin-right': '-8px' }], { rtl: true }), await read('row-reverse', [{}, end]), await read('row', [{}, start, start])];
+    ok('the page\'s reader takes a gap below 0 from either side, its token on the child that says it, and a last child\'s own pull as the box\'s padding',
+      JSON.stringify(got.map((g) => [g.gap, g.padding ?? null, g.pulled])) === JSON.stringify([[-8, null, ['kid0', 'margin-inline-end']], [-8, pads, ['kid0', 'margin-inline-end']], [-4, null, ['kid0', 'margin-block-end']], [-8, null, ['kid0', 'margin-inline-end']], [-8, null, ['kid1', 'margin-inline-start']], [-8, null, ['kid1', 'margin-inline-end']], [-8, null, ['kid1', 'margin-inline-start']]]), JSON.stringify(got));
+    const both = await read('row', [end, { ...start }]), apart = await read('row', [end, { 'margin-inline-end': '-2px' }, {}]);
+    ok('…both sides of one gap pulled are said, and children pulled apart give no gap', both.notes.some((w) => /pull back on both sides of one gap/.test(w)) && apart.gap === undefined, JSON.stringify([both, apart])); }
   if (process.argv.includes('--capabilities')) { console.log(`${n}/${n} passed`); process.exit(0); }
 }
 // the fields only a page shows, read whole from one component the toolkit writes: grid-gap strokes-in-layout max-width
@@ -5196,8 +5216,9 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
         wave: { kind: 'graphic', parent: 'root', order: 0, width: 20, height: 4, paths: wave, border: { color: '#ff0000', width: 2, cap: 'round' } },
         tip: { kind: 'graphic', parent: 'root', order: 1, width: 15, height: 9, radius: 'mixed', vertexRadii: [[7.5, 0, 1]], paths: tip, background: '#ffffff', border: { color: '#00ff00', width: 1, align: 'center' } },
         hair: { kind: 'graphic', parent: 'root', order: 2, width: 12, height: 6, paths: hair },
-        dots: { kind: 'graphic', parent: 'root', order: 3, width: 12, height: 6, paths: hair, border: { color: '#0000ff', width: 1, dash: [4, 2.5] } } }, variants: [] });
-    put(path.join(comps, 'pin', 'figma.json'), { name: 'Pin', id: '1:1', page: 'P', description: '', props: {}, key: 'k1', default: { name: 'Pin', type: 'COMPONENT', w: 80, h: 20, sizing: 'FIXED/FIXED', children: [{ name: 'Wave', type: 'VECTOR', w: 20, h: 4 }, { name: 'Tip', type: 'VECTOR', w: 15, h: 9 }, { name: 'Hair', type: 'VECTOR', w: 12, h: 6 }, { name: 'Dots', type: 'VECTOR', w: 12, h: 6 }] }, variants: [] });
+        dots: { kind: 'graphic', parent: 'root', order: 3, width: 12, height: 6, paths: hair, border: { color: '#0000ff', width: 1, dash: [4, 2.5] } },
+        bend: { kind: 'graphic', parent: 'root', order: 4, width: 12, height: 6, paths: hair, border: { color: '#0000ff', width: 1, join: 'bevel' } }, spike: { kind: 'graphic', parent: 'root', order: 5, width: 12, height: 6, paths: hair, border: { color: '#0000ff', width: 1, strokeMiterLimit: 10 } } }, variants: [] });
+    put(path.join(comps, 'pin', 'figma.json'), { name: 'Pin', id: '1:1', page: 'P', description: '', props: {}, key: 'k1', default: { name: 'Pin', type: 'COMPONENT', w: 80, h: 20, sizing: 'FIXED/FIXED', children: [{ name: 'Wave', type: 'VECTOR', w: 20, h: 4 }, { name: 'Tip', type: 'VECTOR', w: 15, h: 9 }, { name: 'Hair', type: 'VECTOR', w: 12, h: 6 }, { name: 'Dots', type: 'VECTOR', w: 12, h: 6 }, { name: 'Bend', type: 'VECTOR', w: 12, h: 6 }, { name: 'Spike', type: 'VECTOR', w: 12, h: 6 }] }, variants: [] });
     if (!fs.existsSync(findChrome())) ok('Chrome is here to read a vector drawn as an SVG in (none found: install Chrome, the toolkit\'s one browser)', false);
     else {
       const r = spawnSync(process.execPath, [new URL('./from-code.mjs', import.meta.url).pathname, '--project', 'p', 'pin', '--self'], { encoding: 'utf8', env: { ...process.env, TOOLKIT_PROJECTS_ROOT: home, TOOLKIT_READ_CACHE: 'off' } });
@@ -5214,6 +5235,8 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
       ok('the self leg reads an open vector that paints nothing back as its paths alone', !!a.hair && JSON.stringify(at4(a.hair.paths)) === JSON.stringify(hair) && a.hair.border === undefined && a.hair.background === undefined, JSON.stringify(a.hair));
       // (its dash read threw: no case held one, and no stored contract does, 2026-12-22)
       ok('the self leg reads an open vector with a dashed stroke back, its dashes in px as the design gives them', !!a.dots && !!a.dots.border && JSON.stringify(a.dots.border.dash) === '[4,2.5]' && a.dots.border.width === 1, JSON.stringify(a.dots));
+      // (written with no browser to run it, 2026-12-23: what each comes to is held by the cases on svgStroke above)
+      ok('the self leg reads an open vector\'s bevel join and its miter limit back, and neither on one that states none', !!a.bend && !!a.bend.border && a.bend.border.join === 'bevel' && !('strokeMiterLimit' in a.bend.border) && !!a.spike && !!a.spike.border && a.spike.border.strokeMiterLimit === 10 && !('join' in a.spike.border) && !!a.dots && !!a.dots.border && !('join' in a.dots.border) && !('strokeMiterLimit' in a.dots.border), JSON.stringify([a.bend, a.spike]));
     }
   } finally { fs.rmSync(home, { recursive: true, force: true }); }
 }
