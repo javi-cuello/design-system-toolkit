@@ -920,6 +920,7 @@ export async function main() {
     const heldOut = readBeyond;
     for (const x of [...(L.tokensUnread || [])].sort()) notes.push(`a token's value not read: ${x}`);
     for (const x of compare) if (x.why) once(notes, `${x.figma}: its ${x.field} is not compared: ${x.why}`);
+    for (const x of L.tied || []) once(notes, x);
     // (a glyph the project's faces lack, drawn in a face of this machine's: the project's fact, said; the sizes of the text
     // around it are this machine's face's)
     for (const x of RUN.lacking) { const said = `a glyph the project's faces lack, so drawn in this machine's face, and the text around it sized by that face: ${x}`; once(notes, said); }

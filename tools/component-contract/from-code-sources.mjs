@@ -47,6 +47,7 @@ export function markupNames({ framework, components, library, settingsOf }) {
  *   windowOf(all), oneWindow(when, defaults)  a governed project's alone: the window the project states for a design
  *                        combination (null: the default one), given to render as `__window`; and why an axis cannot be
  *                        compared, where the project states no window and the code is sent nothing for it
+ *   tied                 the mapping's variants that match one combination equally and differ, in words
  *   root, pseudoOf       where it starts, and each pointer state: its pseudo class and the element it is forced on
  *   elements(figma)      each Figma element the mapping (or the rule) places, by selector
  *   joins(figma, argTypes)  which code prop does each Figma prop's job
@@ -156,14 +157,35 @@ export function governedReading(t, b, { stateAxis = null, container = '' } = {})
   const propOf = Object.fromEntries(Object.entries(b.props).map(([id, p]) => [p.figma, id]));
   const valueIn = (id, option) => { const v = Object.entries(b.props[id].values || {}).find(([, o]) => o === option); return v ? v[0] : String(option).toLowerCase(); };
   const whenOf = (n) => Object.fromEntries(Object.entries(optionsOf(n)).filter(([p]) => propOf[p]).map(([p, o]) => [propOf[p], valueIn(propOf[p], o)]));
-  const variantFor = (when) => names.find((n) => { const w = whenOf(n); return Object.keys(w).every((k) => k in when && String(w[k]) === String(when[k])); });
+  // (the variant that names the most of the asked props: one naming Value=True beside a plain one is what the mapping says
+  // of that value, wherever it stands in the list. Two naming as many keep the mapping's order; where they send the code
+  // different things, `tied` says so)
+  const keyed = (list) => list.map((n) => [n, Object.entries(whenOf(n))]), listed = keyed(names), drawn = keyed(((t.spec || {}).variants || []).map((v) => v.name)), tied = new Set();
+  const closest = (list, when) => {
+    let best = [], most = -1;
+    for (const [n, w] of list) {
+      if (w.length < most || !w.every(([k, v]) => k in when && String(v) === String(when[k]))) continue;
+      if (w.length > most) { best = []; most = w.length; }
+      best.push(n);
+    }
+    return best;
+  };
+  const sentBy = (n) => { const { args, pseudo, on, layers } = t.variants.get(n); return JSON.stringify([args, pseudo, on, layers]); };
+  const variantFor = (when) => {
+    const [first, ...rest] = closest(listed, when), other = rest.filter((n) => sentBy(n) !== sentBy(first));
+    if (other.length) tied.add(`the mapping's variants ${[first, ...other].join(' and ')} match one combination equally and send the code different things: read as ${first}, the first listed`);
+    return first;
+  };
   const stateId = stateAxis && propOf[stateAxis];
   const pseudoOf = {};
   for (const [n, v] of t.variants) if (v.pseudo && stateId) { const w = whenOf(n); if (w[stateId] && !pseudoOf[w[stateId]]) pseudoOf[w[stateId]] = { pseudo: v.pseudo, on: at(v.on || t.mapping.state || t.mapping.root) }; }
   return {
     pseudoOf,
-    // (the Figma variant drawn at a combination, by name)
-    variantOf: variantFor,
+    // (the mapping's variant at a combination, by name; and the design's own, which a mapping's name that adds a boolean
+    // property is not)
+    variantOf: variantFor, drawnOf: (when) => closest(drawn, when)[0],
+    // (what variantFor could not settle, in words, for the reading's notes)
+    tied,
     argsOf(all) { const v = t.variants.get(variantFor(all)); return v ? { ...(t.mapping.sample || {}), ...v.args } : null; },
     joins(figma, defaults) {
       // (no variant drawn at the defaults: the args the mapping gives each axis's default, argsAtDefaults, never none, as
@@ -346,7 +368,7 @@ export async function governedSource(project, name) {
   // the window the project states for a combination's Breakpoint value, as the parity run draws that variant; null where
   // it states none, read at the default window
   const windowOf = (all) => {
-    const n = G.variantOf(all), tree = n && windowRule(n, project.parity.breakpoints) && t.spec.variants.find((v) => v.name === n);
+    const n = G.drawnOf(all), tree = n && windowRule(n, project.parity.breakpoints) && t.spec.variants.find((v) => v.name === n);
     return tree ? windowFor(t, tree, project.parity, project.limits.componentWindowHeight) : null;
   };
   // where the project states no windows: an axis whose value sends the code what its default sends (no arg, no state) can
@@ -421,7 +443,7 @@ export async function governedSource(project, name) {
     elements: async () => elements,
     // the mapping's joins, and the engine's one rule (effectiveProps) for a prop the mapping's variants do not move (a text)
     joins: (figma, argTypes, g = G.joins(figma, variantDefaults(figma))) => ({ twice: g.twice, map: { props: renamedJoins(X.effectiveProps(figma, g.props, Object.fromEntries(Object.keys(argTypes).map((k) => [k, {}])), argTypes, lib.codeProfile || {}), argTypes, figma.props, ...((n) => [n.props, n.recorded])(namesIn(t.folder, figma))) }, code: argTypes, framework: null, fw: lib.codeProfile || {} }),
-    argsOf: (all) => G.argsOf(all) || {},
+    argsOf: (all) => G.argsOf(all) || {}, tied: G.tied,
     close: () => S.close(),
   };
   return src;
@@ -869,7 +891,7 @@ async function selfSource(project, name, { second = false, shared = null } = {})
     api: async () => api,
     elements: async () => elements,
     joins: (figma, argTypes, g = G.joins(figma, variantDefaults(figma))) => ({ twice: g.twice, map: { props: renamedJoins(X.effectiveProps(figma, g.props, Object.fromEntries(Object.keys(argTypes).map((k) => [k, {}])), argTypes, lib.codeProfile || {}), argTypes, figma.props, own) }, code: argTypes, framework: null, fw: lib.codeProfile || {} }),
-    argsOf: (all) => G.argsOf(all) || {},
+    argsOf: (all) => G.argsOf(all) || {}, tied: G.tied,
     // the same reading on a window of its own in this reading's Chrome (its own page, pointer state and read cache
     // chain), for reads beside each other (readInOrder): what the run has learned of the state axis carried over
     fork: async () => {

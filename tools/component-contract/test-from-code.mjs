@@ -5858,6 +5858,22 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
     /leaving that text empty/.test(left({ ...joins, value: { arg: 'value', values: { true: 'A', false: 'B' } } })) && /leaving that text empty/.test(left(joins, { base: { value: 'B' } }))
     && /more than that text/.test(left(joins, { twice: { value: ['value', 'icon'] } })) && /start that text empty/.test(left(joins, { start: 'Label' })) && /share a name/.test(left({ value: joins.value }, { d: { value: design.value } })));
 }
+{ // a mapping that lists a plain variant first and one naming Value=True later (report 5b153e97): the one naming the most of what is asked
+  const { emptyShows, governedReading } = await import('./from-code.mjs');
+  const props = { size: { figma: 'Size', values: { md: 'md', sm: 'sm' } }, value: { figma: 'Value', values: { true: 'True', false: 'False' } }, icon: { figma: 'Icon', values: { true: 'True', false: 'False' } } };
+  const at = (list) => governedReading({ mapping: { root: '.f' }, variants: new Map(list.map(([n, args]) => [n, { args }])) }, { props, layers: {} });
+  const plain = ['Size=md', { size: 'md' }], valued = ['Size=md, Value=True', { size: 'md', value: 'Value' }], iconed = ['Size=md, Icon=True', { size: 'md', icon: 'x' }];
+  const all = { size: 'md', value: true, icon: false }, off = { size: 'md', value: false, icon: false };
+  ok('the variant naming the most of the asked props is drawn, wherever the mapping lists it, and the plain one where its value is not asked',
+    [[plain, valued], [valued, plain]].every((l) => at(l).argsOf(all).value === 'Value' && !('value' in at(l).argsOf(off))), JSON.stringify(at([plain, valued]).argsOf(all)));
+  const design = { size: { type: 'enum', values: ['md', 'sm'], default: 'md', figma: 'Size' }, valueText: { type: 'string', default: 'Value', figma: 'Value text', sets: ['input/value'] }, value: { type: 'boolean', default: false, figma: 'Value', shows: ['input/value'] } };
+  const join = at([plain, valued]).joins({ props: design }, off), q = emptyShows({ value: { type: 'string', code: 'value', sample: '' } }, design, { ...join.props, valueText: { code: 'value', fixed: undefined } }, { value: '' }, join.twice, { size: 'md' });
+  ok('…so its join states the words that draw it on, and the text is read as that boolean', q.value.type === 'boolean' && q.value.emptied === 'Value' && q.valueText?.type === 'string', JSON.stringify([join, q]));
+  const both = { size: 'md', value: true, icon: true }, tie = (l) => { const G = at(l), got = G.argsOf(both); return [got, [...(G.tied || [])]]; };
+  const [first, said] = tie([plain, valued, iconed]), [second] = tie([plain, iconed, valued]);
+  ok('two naming equally many keep the mapping\'s order, and it is said once where they send the code different things', first.value === 'Value' && second.icon === 'x' && said.length === 1 && /Size=md, Value=True and Size=md, Icon=True .*first listed/.test(said[0]), JSON.stringify([first, second, said]));
+  ok('…and nothing is said where they send the same, or one names more', tie([plain, valued, ['Size=md, Icon=True', valued[1]]])[1].length === 0 && tie([valued, iconed, ['Size=md, Value=True, Icon=True', { size: 'md', value: 'V', icon: 'x' }]])[1].length === 0);
+}
 { // a design axis the mapping draws at its default by leaving a slot unset (a field's Validation, None: {}, Error: { error: 'Label' })
   // is read as that axis: the base with the slot unset, the other value with its stand-in, never the slot filled everywhere
   const { unsetSlots, emptiedArgs, designCombo, slotMark } = await import('./from-code.mjs');
