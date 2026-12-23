@@ -205,6 +205,24 @@ function textRuns(n) {
   });
   return out.length > 1 ? out : null;
 }
+/* Two properties of one name on an instance (figma-fact:two-properties-can-share-a-name), which the walk keeps by Figma's
+   full key (`propValues`, snapshot 0.153.0) and under their one name as the last of them alone. A contract states a property by
+   its name, so it states neither: saidOnce leaves that name out of a record by name (`props`, `swaps`; the record itself
+   where no name is held twice), and twinsOf gives each such name's values, a swap's with its component's key, for the gap
+   that says them. twinWords is the gap's `at` after the part, one wording for derive and the oracle. */
+const saidOnce = (n, by) => { if (!n.propValues || !by) return by; const two = new Set(Object.keys(n.propValues).map(bareProp)); return Object.fromEntries(Object.entries(by).filter(([k]) => !two.has(bareProp(k)))); };
+const swapKey = (r) => (typeof (r.setKey || r.key) === 'string' ? r.setKey || r.key : null);
+const twinWords = (entries) => `#${entries.map(([k, v, key]) => `${k}=${v === undefined ? 'no value recorded' : v}${key ? ` (${key})` : ''}`).sort().join(', ')}`;
+function twinsOf(n) {
+  const by = new Map();
+  for (const [k, v] of Object.entries(n.propValues || {})) {
+    const swap = v && typeof v === 'object' && typeof v.name === 'string';
+    by.set(bareProp(k), [...(by.get(bareProp(k)) || []), swap ? [k, v.name, swapKey(v)] : [k, v && typeof v === 'object' ? JSON.stringify(v) : v, null]]);
+  }
+  // (a slot has no value the walk's API gives: its key is in the types alone)
+  for (const k of Object.keys(n.propTypes || {})) if (by.has(bareProp(k)) && !(k in n.propValues)) by.get(bareProp(k)).push([k, undefined, null]);
+  return by;
+}
 function element(n, parent, known, up = null, axes = [], turned = false, kinds = false) {
   const b = n.bindings || {};
   const e = { kind: KIND[n.type] || 'graphic' };
@@ -214,12 +232,13 @@ function element(n, parent, known, up = null, axes = [], turned = false, kinds =
     // its published key (a set's where the main is a variant): a name another component of the store may also carry (an
     // icon named Checkbox beside the Checkbox set), the key says which it is (layers.mjs keyMatches); a local one has none
     if (n.instanceOfKey) e.key = n.instanceOfKey;
-    if (n.props && Object.keys(n.props).length) e.with = n.props;
+    const given = saidOnce(n, n.props);
+    if (given && Object.keys(given).length) e.with = given;
     // each swap's component by its published key, as the walk records it (snapshot 0.135.0 `swaps`): its set's where it
     // is a variant, as `key` is; a prop's value is the component's name alone, which two components may share, so the
     // generators match by this (to-markup keyOfSwap). One Figma found by its id alone (a local component, no published
     // key) is null: recorded, and with no key to tell it by, which no retake gives.
-    const wk = Object.entries(n.swaps || {}).filter(([, r]) => r && typeof r === 'object').map(([k, r]) => [k, typeof (r.setKey || r.key) === 'string' ? r.setKey || r.key : null]);
+    const wk = Object.entries(saidOnce(n, n.swaps) || {}).filter(([, r]) => r && typeof r === 'object').map(([k, r]) => [k, swapKey(r)]);
     if (wk.length) e.withKeys = Object.fromEntries(wk);
     // exposed by the component it sits in (Figma's exposed instances): its props are that component's to pass on
     if (n.exposed) e.exposed = true;
@@ -650,7 +669,7 @@ function recordedPairs(a, b) {
 function onlyPairs(a, b) {
   const [s, l] = a.length <= b.length ? [a, b] : [b, a];
   const named = (x, y) => x.name === y.name && x.type === y.type;
-  const content = (x) => JSON.stringify([x.instanceOf, x.props, x.text]);
+  const content = (x) => JSON.stringify([x.instanceOf, x.props, x.text, x.propValues]);
   for (const same of [named, (x, y) => named(x, y) && content(x) === content(y)]) {
     // the first place each can take, and the last: one way where they are the same
     const first = [], last = [];
@@ -959,6 +978,7 @@ function flatten(list, characters = new Map(), known = [], axes = [], turned = n
     if (node.numberOfFixedChildren > marked) gap(`${id}.position`, 'fixed-children', `${node.numberOfFixedChildren} of its last children stay while it scrolls, hidden ones counted, and the walk marks ${marked || 'none'} it records`);
     if ((node.layout === 'HORIZONTAL' || node.layout === 'VERTICAL') && typeof node.align !== 'string') gap(`${id}.layout.align`, 'layout-align', 'an auto layout the walk records no alignment for');
     for (const [field, why] of Object.entries(node.unread || {})) gap(`${id}.${field}`, 'figma-refused', `Figma refused this read: ${why}`);
+    if (node.type === 'INSTANCE') for (const [name, held] of twinsOf(node)) gap(`${id} ${twinWords(held)}`, 'twin-props', `${node.instanceOf || 'its component'} has ${held.length} properties named ${name}, and a contract states a property by its name: neither value is stated, and it is read here without them`);
     // (a transform group's box is its layers' and its modifiers', which no walk reads: figma-fact:transform-group-follows-its-children)
     if (node.type === 'TRANSFORM_GROUP') gap(id, 'transform-group', 'a transform group: the walk records neither its modifiers (a repeat, a skew) nor what they draw, so its box is all that is said');
     // the layer's own name where its id cannot say it back (a repeat, a boolean's link folded in)
@@ -1624,7 +1644,7 @@ function placedGlyphs(stored, known = []) {
   const visit = (n) => {
     if (!n || typeof n !== 'object') return;
     if (n.type === 'INSTANCE' && n.instanceOf && typeof n.glyph === 'string') {
-      const g = { component: nameOf(n.instanceOf, known), ...(n.instanceOfKey && { key: n.instanceOfKey }), ...(n.props && Object.keys(n.props).length && { with: n.props }), glyph: n.glyph, ...(n.glyphCollection && { collection: n.glyphCollection }), ...(n.glyphAtDefault === true && { atDefault: true }) };
+      const g = { component: nameOf(n.instanceOf, known), ...(n.instanceOfKey && { key: n.instanceOfKey }), ...(Object.keys(saidOnce(n, n.props) || {}).length && { with: saidOnce(n, n.props) }), glyph: n.glyph, ...(n.glyphCollection && { collection: n.glyphCollection }), ...(n.glyphAtDefault === true && { atDefault: true }) };
       out.set(JSON.stringify(g), g);
     }
     for (const c of n.children || []) visit(c);
@@ -2578,7 +2598,7 @@ function swapKeysOf(trees, known, mains, out) {
     look(node);
     if (!below.length) continue;
     const id = idOf(segs), mine = out.get(id) || {};
-    for (const [k, v] of Object.entries(node.props)) {
+    for (const [k, v] of Object.entries(saidOnce(node, node.props))) {
       if (typeof v !== 'string' || !v || !swaps.has(low(bareProp(k)))) continue;
       const keys = [...new Set(below.filter(([n]) => n === v || n.endsWith(`/${v}`)).map(([, key]) => key))];
       if (!keys.length) continue;
@@ -3117,4 +3137,4 @@ function wholeIn(all, mains, { reading = false } = {}) {
 /* Two names as one key, neither running into the other. Also sent into Figma by its source (to-figma-tokens.mjs). */
 const keyOf2 = (at, name) => JSON.stringify([at, name]);
 
-module.exports = { FAR_KEPT, keyOf2, RUN_OWN, partsById, layersByPlace, GROUPED, groupWords, groupConstraints, fieldsOf, sameParts, writtenOf, dims, cornered, derive, expand, selfCheck, flipPoint, SHAPE, variantDefaults, bridge, fold, mainsFrom, keyIndex, atProps, propsAt, glyphColour, glyphCollections, ownGlyphOf, placedGlyphs, ownStyling, OWN, normalForm, cornerless, byComponentName, ownGlyph, ownInsides, asPlaced, placedMatch, placedAs, wholeHosts, wholeIn, textGrows, overlaps, drawnChildren, FACTS };
+module.exports = { FAR_KEPT, keyOf2, RUN_OWN, partsById, layersByPlace, GROUPED, groupWords, groupConstraints, fieldsOf, sameParts, writtenOf, dims, cornered, derive, expand, selfCheck, flipPoint, SHAPE, variantDefaults, bridge, fold, mainsFrom, keyIndex, atProps, propsAt, glyphColour, glyphCollections, ownGlyphOf, placedGlyphs, ownStyling, OWN, normalForm, cornerless, byComponentName, ownGlyph, ownInsides, asPlaced, placedMatch, placedAs, twinWords, wholeHosts, wholeIn, textGrows, overlaps, drawnChildren, FACTS };

@@ -48,7 +48,7 @@ export const UNDRAWN = {
   'undrawn-scale': 'an instance\'s scale-tool factor (snapshot 0.135.0): the drawing places the instance at the recorded size, at factor 1',
   'undrawn-exports': 'a layer\'s export settings (snapshot 0.135.0): what an export of it makes, which the drawing sets none of',
   'undrawn-notes': 'a designer\'s Dev Mode annotations on a layer: behaviour to build, which the drawing writes none of',
-  'undrawn-twin-props': 'the values of two properties of one name on an instance (snapshot 0.153.0): the drawing sets a property by its name, which holds the last of the two',
+  'undrawn-twin-props': 'the values of two properties of one name on an instance (snapshot 0.153.0): the contract states neither, a gap of its own (derive twin-props), so the drawing sets neither',
   'unstored-glyph': 'the one colour an instance\'s main paints (snapshot 0.134.0), with its collection and whether it sits at its set\'s defaults (0.136.0), which the walk records only where the main is the file\'s own: a drawing\'s main is the library\'s, imported by its key, so its glyph is the one the library\'s store records on its instances of that key and variant (glyphsIn), and here the store records none for them, or two that disagree',
 };
 const UNDRAWN_FIELD = { scaleFactor: 'undrawn-scale', exports: 'undrawn-exports', notes: 'undrawn-notes', propValues: 'undrawn-twin-props' };

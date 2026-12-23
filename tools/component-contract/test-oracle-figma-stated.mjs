@@ -168,6 +168,10 @@ const restWords = (yaml) => {
         [[0, 0, 1, 1], [0, 0, undefined, undefined], [1, 1, undefined, undefined], [0, 0, undefined, undefined], [1, 0, undefined, undefined], [1, 0, undefined, undefined]], 'two properties of one label');
       const k = co(twins, { with: full, withKeys: { 'Icon#1:0': 's1', 'Icon#1:1': 'k2' } }), b = co(twins, { with: { Icon: 'Icon', On: true, Lone: 'x' }, withKeys: { Icon: 's1' } });
       assert.deepEqual([k, b].map((x) => [count(x, 'with'), count(x, 'withKeys'), x.skipped[why('with', 'On')], x.skipped[why('withKeys', 'Icon')]]), [[0, 0, undefined, undefined], [0, 0, 1, 1]], '…in a contract too');
+      // a contract that says the two as its gap (derive twin-props) is held to those values: the same are no row, another is
+      const gapped = (gaps) => { const x = compareContract('box', twins, { component: 'Box', props: {}, variants: [], anatomy: { root: { kind: 'container' }, bar: { kind: 'instance', component: 'Dot', key: 'k2', parent: 'root', with: { Lone: 'x' } } }, unstated: { gaps: gaps.map((at) => ({ at: `bar ${at}`, kind: 'twin-props', why: 'w' })), assisted: {} } }, { ...at }); return count(x, 'with') + count(x, 'withKeys'); };
+      const G = ['#Icon#1:0=Icon (s1), Icon#1:1=Dot (k2)', '#On#1:2=true, On#1:3=false'];
+      assert.deepEqual([gapped(G), gapped([G[0], '#On#1:2=true, On#1:3=true']) > 0, gapped([]) > 0], [0, true, true], 'two properties of one label a contract says as its gap');
       // a walk from 0.153.0 keeps the two under their label in `props` and `swaps`, each value by its key in `propValues` and each type
       // in `propTypes`: read together they are told apart, and a type or a value that differs is a row; an older walk has neither
       const TY = { 'Icon#1:0': 'INSTANCE_SWAP', 'Icon#1:1': 'INSTANCE_SWAP', 'On#1:2': 'BOOLEAN', 'On#1:3': 'BOOLEAN', 'Lone#1:4': 'TEXT' }, PV = { 'Icon#1:0': { name: 'Icon', ...S1.Icon }, 'Icon#1:1': { name: 'Dot', ...S1.Dot }, 'On#1:2': true, 'On#1:3': false };

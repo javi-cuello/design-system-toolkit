@@ -58,7 +58,7 @@ const require = createRequire(import.meta.url);
 const { pause } = require('../shared/figma-rest.cjs');
 const { resolve: resolveSpec, layerPaths, versionLess, smoothingEffect } = require('../snapshot/spec.cjs');
 const { variantValues: valuesOf } = require('../shared/names.js');
-const { OWN: STYLED, keyIndex, partsById, layersByPlace, atProps, GROUPED, groupWords, groupConstraints, FACTS, FAR_KEPT } = require('./derive.cjs');
+const { OWN: STYLED, keyIndex, partsById, layersByPlace, atProps, twinWords, GROUPED, groupWords, groupConstraints, FACTS, FAR_KEPT } = require('./derive.cjs');
 
 /* ---------------------------------------------------------------- the mapping */
 
@@ -463,6 +463,17 @@ function keyedTwins(o) {
     if (v && typeof v === 'object') { const { name, ...ref } = v; props[k] = name; swaps[k] = ref; } else props[k] = v;
   }
   return { ...rest, props, ...(Object.keys(swaps).length && { swaps }) };
+}
+/* Two properties of one label on an instance, whose values a contract says as a gap and never in `with` (derive's twinsOf): out
+   of Figma's side where the gap says these very values, by name; where it says others, or none, they stay, a row. */
+function twinsSaid(t, contract, id, a) {
+  const said = new Set((((contract.unstated || {}).gaps) || []).filter((g) => g.kind === 'twin-props').map((g) => g.at)), all = Object.entries(a.with || {}), keys = a.withKeys || {};
+  for (const label of new Set(all.map(([k]) => bare(k)))) {
+    const held = all.filter(([k]) => bare(k) === label);
+    if (held.length < 2 || !said.has(`${id} ${twinWords(held.map(([k, v]) => [k, v === SLOTTED ? undefined : v, typeof keys[k] === 'string' ? keys[k] : null]))}`)) continue;
+    for (const f of ['with', 'withKeys']) if (a[f]) { a[f] = Object.fromEntries(Object.entries(a[f]).filter(([k]) => bare(k) !== label)); if (!Object.keys(a[f]).length) delete a[f]; }
+    t.skip('two properties of one name, both values the contract\'s gap');
+  }
 }
 const aloneIn = (o, k) => Object.keys(o).filter((x) => bare(x) === bare(k)).length === 1;
 const instanceProps = (ctx, n) => Object.fromEntries(Object.entries(n.componentProperties || {}).map(([k, p]) => [k, p.type === 'INSTANCE_SWAP' && typeof p.value === 'string' ? swapName(ctx, p.value) : p.value && typeof p.value === 'object' ? SLOTTED : p.value]));
@@ -1746,6 +1757,7 @@ export function compareContract(component, rawNode, contract, ctx) {
       const turnedHere = turned.has(id) || (!!says && says.turned && !('width' in part) && !('height' in part));
       // (a layer inside a placed instance names its component's properties, never this one's unless by this one's key: refId)
       const a = partAt(n, n === v ? null : parent, ownProps(n), n === v ? null : frameOf(n), { turned: turnedHere });
+      twinsSaid(t, contract, id, a);
       unheld(t, 'contract', part);
       let b = partOurs(part);
       // an instance, and a layer inside one, says what differs from its component (derive's ownStyling): what it leaves
@@ -1977,7 +1989,6 @@ const OWN = ['kind', 'component', 'key', 'with', 'withKeys', 'swappedBy'];
 // an instance's styling, unsaid where it is its own component's root's (derive's ownStyling)
 // a value as JSON with every object's keys in order
 const sortedJson = (v) => JSON.stringify(v, (_, w) => (w && typeof w === 'object' && !Array.isArray(w) ? Object.fromEntries(Object.entries(w).sort(([a], [b]) => (a < b ? -1 : 1))) : w));
-// one component named by its set or by its folder (Icon, Icons/Icon, Set / Icon)
 const sameComponent = (x, y) => { if (typeof x !== 'string' || typeof y !== 'string') return x === y; const [a, b] = x.length < y.length ? [x, y] : [y, x]; return a === b || b.endsWith(`/${a}`) || b.endsWith(` / ${a}`); };
 // a placed instance's own place and size: the host's to say, never its main's
 const PLACE = ['width', 'height', 'absolute', 'position', 'constraints', 'flip', 'rotation'];
