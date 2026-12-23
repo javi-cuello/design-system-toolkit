@@ -4060,6 +4060,8 @@ for (const [id, mode, css] of [
   // covers to-code: aspect-ratio
   ok('a locked ratio is aspect-ratio, a size the ratio gives beside a side that fills left to it; one side of it missing is a gap', sized.v['aspect-ratio'] === '16 / 9' && sized.v['block-size'] === '5.625rem' && !sized.unread.length
     && across.v['aspect-ratio'] === '16 / 9' && !('block-size' in across.v) && across.v.flex === 'none' && !('inline-size' in down.v) && !('aspect-ratio' in odd.v) && odd.gaps.join() === 'targetAspectRatio', JSON.stringify([sized, across, down, odd]));
+  const put = ratio({ kind: 'instance', component: 'Tag', width: 'fill' }, { row: false, flow: true });
+  ok('…a placed component\'s own size there gives way to the ratio', put.v['aspect-ratio'] === '16 / 9' && put.v['block-size'] === 'auto' && put.v.flex === 'none', JSON.stringify(put));
   const trim = read({ kind: 'text', leadingTrim: 'CAP_HEIGHT' }), mixed = read({ kind: 'text', leadingTrim: 'mixed' });
   // covers to-code: leading-trim
   ok('a text trimmed to its cap height is text-box: trim-both cap alphabetic; a mixed one is said', trim.v['text-box'] === 'trim-both cap alphabetic' && !trim.unread.length && !('text-box' in mixed.v) && mixed.unread.some((u) => /^leadingTrim/.test(u)), JSON.stringify([trim, mixed]));
