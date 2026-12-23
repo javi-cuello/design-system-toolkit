@@ -850,11 +850,11 @@ ok('combinations too many to list are said to be unlisted, never left to read as
     derive(opener, ['Box'], { mains: mainsFrom({ Box: clipBox }) }).anatomy.box.overflow === 'visible'
     && derive(onSheet({ clips: true }), ['Holder', 'Box'], { mains: om }).anatomy['holder/box'].overflow === 'hidden' && !('holder/box' in derive(onSheet({}), ['Holder', 'Box'], { mains: om }).anatomy));
   // blending likewise: the walk records a blend mode wherever it is not pass-through or normal, so an instance with none
-  // where its component blends has set it back, `normal` (rules.mjs UNBLENDED); unsaid, it would be its component's blend
+  // where its component blends has set it back, `none` (rules.mjs CLEARED); unsaid, it would be its component's blend
   const darkBox = { ...box, variants: [{ ...box.variants[0], blendMode: 'DARKEN' }] }, bm = mainsFrom({ Box: darkBox });
   // covers derive: instance-overrides blend-standard
-  ok('an instance that draws no blend where its component does says normal; one that blends says nothing, nor one whose component does not blend',
-    derive(row({}), ['Box'], { mains: bm }).anatomy.box.blend === 'normal' && derive(row({ blendMode: 'DARKEN' }), ['Box'], { mains: bm }).anatomy.box.blend === undefined
+  ok('an instance that draws no blend where its component does says none; one that blends says nothing, nor one whose component does not blend',
+    derive(row({}), ['Box'], { mains: bm }).anatomy.box.blend === 'none' && derive(row({ blendMode: 'DARKEN' }), ['Box'], { mains: bm }).anatomy.box.blend === undefined
     && derive(row({}), ['Box'], { mains }).anatomy.box.blend === undefined);
   // and a layer inside an opened instance that draws no blend where its component's layer does (a library's number input
   // action item's divider, darkened in its component, set back in the input)
@@ -866,11 +866,11 @@ ok('combinations too many to list are said to be unlisted, never left to read as
   const im = mainsFrom({ Item: item });
   const setBack = derive(input({}), ['Item'], { mains: im }).anatomy['item/divider'];
   // covers derive: instance-overrides blend-standard
-  ok('a layer an instance sets back to no blend where its component\'s blends says normal; one that blends as its component\'s is left to it',
-    !!setBack && setBack.blend === 'normal' && !('item/divider' in derive(input({ blendMode: 'DARKEN' }), ['Item'], { mains: im }).anatomy));
+  ok('a layer an instance sets back to no blend where its component\'s blends says none; one that blends as its component\'s is left to it',
+    !!setBack && setBack.blend === 'none' && !('item/divider' in derive(input({ blendMode: 'DARKEN' }), ['Item'], { mains: im }).anatomy));
   // from the walk that records NORMAL (0.145.0): normal as itself, pass-through left out, and an instance or a layer in it
-  // with none over its component's was set back to pass-through; the same reading from an older walk, or of no known
-  // release, tells neither, and says normal as before and that it is unread
+  // with none over its component's was set back, said `none`, never `normal`, which is Figma's NORMAL alone (it isolates);
+  // an older reading says the same and that NORMAL is unread
   { const at = (release) => ({ release }), rootOf = (blendMode, release) => derive({ ...box, variants: [{ ...box.variants[0], ...(blendMode && { blendMode }) }] }, [], at(release));
     const calm = { ...box, variants: [{ ...box.variants[0], blendMode: 'NORMAL' }] };
     const inRow = (own, main, release) => derive(row(own), ['Box'], { mains: mainsFrom({ Box: main }, [], () => at(release)), ...at(release) }).anatomy.box.blend;
@@ -882,7 +882,7 @@ ok('combinations too many to list are said to be unlisted, never left to read as
       inside({}, item, R), inside({}, calmItem, R), inside({ blendMode: 'NORMAL' }, item, R), inside({}, item, old)];
     // covers derive: blend-pass-through
     ok('normal is said and pass-through left out, but where it sets a component\'s blend back; an older reading says it is unread, never either',
-      isDeepStrictEqual(got, ['normal', undefined, false, true, 'pass_through', 'pass_through', 'normal', undefined, undefined, 'normal', 'normal', 'pass_through', 'pass_through', 'normal', 'normal']), JSON.stringify(got)); }
+      isDeepStrictEqual(got, ['normal', undefined, false, true, 'none', 'none', 'normal', undefined, undefined, 'none', 'none', 'none', 'none', 'normal', 'none']), JSON.stringify(got)); }
   // opacity likewise: the walk records one wherever it is not 1, so an instance at 1 where its component's root is below
   // it set it back, said 1; and a layer inside an opened instance at 1 where its component's is dimmed (a glyph a library
   // dims in its icon's main, shown full in a host)

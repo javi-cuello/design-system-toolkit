@@ -44,7 +44,7 @@ const { variantValues: valuesOf } = require('../shared/names.js');
 
 const KIND = { TEXT: 'text', INSTANCE: 'instance', SLOT: 'slot', FRAME: 'container', GROUP: 'container', COMPONENT: 'container', COMPONENT_SET: 'container', SECTION: 'container' };
 // alignment and sizing words, from the one table every direction reads
-const { alignFromFigma, sizeFromFigma, typeFromFigma, spacingFromFigma, belowZero, cornersDrawn, CLEARED, UNCLIPPED, UNBLENDED, sameAsRead } = require('./rules.mjs');
+const { alignFromFigma, sizeFromFigma, typeFromFigma, spacingFromFigma, belowZero, cornersDrawn, CLEARED, UNCLIPPED, sameAsRead } = require('./rules.mjs');
 // a long-running process (the snapshot router) reads this file fresh and keeps the rules.mjs it first loaded, which
 // clearing require.cache never reloads: one without these helpers derives as before them, never a throw (store.cjs
 // deletes a contract whose derive threw)
@@ -1443,10 +1443,9 @@ function cleared(anatomy, mains) {
     // (and clipping: the walk records a clip wherever a frame has one, so none where its root clips stopped it, said
     // `visible` (UNCLIPPED, rules.mjs): unsaid, it would be its component's clip)
     if (root.overflow === 'hidden' && e.overflow === undefined) e.overflow = UNCLIPPED;
-    // (and a blend: the walk records one wherever a layer's mode is not pass-through or normal, so none where its root
-    // has one set it back, said `normal` (UNBLENDED, rules.mjs): unsaid, it would be its component's blend; a walk that
-    // records normal too leaves out pass-through alone, so that is what it was set back to, setBack)
-    if (e.blend === undefined && (blends(root.blend) || (passes() && root.blend === UNBLENDED))) e.blend = setBack();
+    // (and a blend: the walk records one wherever a layer's mode is not pass-through, so none where its root
+    // has one set it back, said `none`: unsaid, it would be its component's blend, and `normal` is Figma's NORMAL alone)
+    if (e.blend === undefined && blends(root.blend)) e.blend = CLEARED;
     // (and an opacity: the walk records one wherever it is not 1, so none where its root is below 1 set it back to 1,
     // said: unsaid, it would be its component's)
     if (dims(root.opacity) && e.opacity === undefined) e.opacity = 1;
@@ -1461,13 +1460,8 @@ function cleared(anatomy, mains) {
 }
 // an opacity that dims a part: any said but 1 (a bound token's value is not known here, and drawn unbound is not 1)
 const dims = (o) => (typeof o === 'number' && o !== 1) || typeof o === 'string';
-// a blend mode a part draws (normal, UNBLENDED, draws none)
-const blends = (v) => v != null && v !== UNBLENDED && v !== PASSES;
-// what a layer with no blend recorded was set back to: pass-through where the walk that took it records normal
-// (BLEND_RELEASE on), else `normal`, which an older walk left out the same (neither is told from the other there)
-const PASSES = 'pass_through';
-const passes = () => !!(SAID && SAID.passes);
-const setBack = () => (passes() ? PASSES : UNBLENDED);
+// a blend mode a part states, Figma's NORMAL included (it isolates; `none`, CLEARED, is one set back to pass-through)
+const blends = (v) => v != null && v !== CLEARED;
 // a radius that rounds a corner (0, or four zeros, rounds none)
 const cornered = (v) => v != null && v !== 0 && !(Array.isArray(v) && v.every((x) => x === 0));
 // a paint a part draws (a cleared one, none, draws nothing)
@@ -1992,14 +1986,14 @@ function ownInsides(anatomy, mains, { partial = false, whole = new Set(), colour
         const R = x && e && e.kind === 'instance' && e.component && x.overflow === UNCLIPPED && e.overflow === undefined && (mains(e.component, e.key) ? atProps(mains(e.component, e.key), e.with).root : null);
         if (R && R.overflow === 'hidden') e.overflow = 'hidden';
       }
-      // and a blend: one kept that draws none where its component's part has one has set it back, said `normal`
-      // (UNBLENDED); a placed layer this component sets back that draws its own component's again, said. Figma's reading
+      // and a blend: one kept that states none where its component's part has one has set it back, said `none`
+      // (CLEARED); a placed layer this component sets back that draws its own component's again, said. Figma's reading
       // only: one from code reads no blend mode but a placed component's root computing normal (readCleared)
       if (!reading) for (const k of kept) {
         const e = anatomy[k], mk = match[k.slice(id.length + 1)], x = mk && M[mk];
-        if (e && x && e.kind !== 'instance' && e.blend === undefined && (blends(x.blend) || (passes() && x.blend === UNBLENDED))) e.blend = setBack();
-        const R = x && e && e.kind === 'instance' && e.component && (x.blend === UNBLENDED || x.blend === PASSES) && e.blend === undefined && (mains(e.component, e.key) ? atProps(mains(e.component, e.key), e.with).root : null);
-        if (R && (blends(R.blend) || (x.blend === PASSES && R.blend === UNBLENDED))) e.blend = R.blend;
+        if (e && x && e.kind !== 'instance' && e.blend === undefined && blends(x.blend)) e.blend = CLEARED;
+        const R = x && e && e.kind === 'instance' && e.component && x.blend !== undefined && e.blend === undefined && (mains(e.component, e.key) ? atProps(mains(e.component, e.key), e.with).root : null);
+        if (R && blends(R.blend) && R.blend !== x.blend) e.blend = R.blend;
       }
       // and an opacity: one kept that is at 1 where its component's part is below it has set it back, said 1. Both
       // readings: each records an opacity wherever it is below 1 (the walk's, code's computed one), so none read is 1
@@ -2497,14 +2491,12 @@ function deriveWith(...args) {
    never its default (`release`, the snapshot's own, as its _meta says it; a caller that gives none is told nothing). A key
    the walk gains is held here by test-contract.mjs, which reads the walk's code (spec-keys.mjs walkKeys); a value it gains
    under a key it had, the walk's keys do not show: blendMode's NORMAL, written with its value. */
-const BLEND_RELEASE = '0.145.0';
 const FACTS = {
   '0.145.0': ['blendMode NORMAL', 'counterAxisAlignContent', 'fontWeight', 'gridAutoTracks', 'gridItemsPositioning', 'hyperlink', 'layoutGrids', 'leadingTrim', 'maskType', 'noiseSize', 'numberOfFixedChildren', 'openTypeFeatures', 'overflowDirection', 'reactions', 'scaleMode', 'secondaryColor', 'strokeMiterLimit', 'strokeStyle', 'styledTextSegments', 'targetAspectRatio', 'variableWidthStrokeProperties'],
 };
 function deriveBody(stored, known, { stateAxis = HOUSE.stateAxis || null, pointerStates = HOUSE.pointerStates || [], mains = null, found = null, cut = null, ownCut = null, swapKeys = null, groups = null, legacy = null, records = null, modeAxes = [], release = null } = {}, turned = null) {
   const later = release ? Object.entries(FACTS).filter(([r]) => versionLess(release, r)) : [];
   if (later.length) gap('root', 'walk-release', `walked at ${release}, before the walk read ${later.map(([r, facts]) => `${facts.join(', ')} (${r})`).join('; ')}: one absent here is unread, not Figma's default`);
-  SAID.passes = !!release && !versionLess(release, BLEND_RELEASE);
   const pointer = new Set(pointerStates.map(kebab));
   const { spec, trees, hides, characters } = read(stored);
   if (swapKeys) swapKeysOf(trees, known, mains, swapKeys);
