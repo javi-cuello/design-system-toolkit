@@ -10,7 +10,7 @@ import { boundsOf, numbersOf, waiversOf, read } from './widened.mjs';
 
 const SCRIPT = fileURLToPath(new URL('./widened.mjs', import.meta.url));
 const made = [];
-test.after(() => made.forEach((d) => fs.rmSync(d, { recursive: true, force: true })));
+test.after(() => made.forEach((d) => fs.rmSync(d, { recursive: true, force: true }))); // not-shared: made holds only the temp folders below
 /* A repo of commits, each { day, files }: null takes a file away. */
 function repo(...commits) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'test-widened-')); made.push(root);

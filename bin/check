@@ -810,6 +810,7 @@ tools/component-contract/test-battery.mjs                        chrome,lockdir
 tools/component-contract/test-contract-rows.mjs                  -
 tools/component-contract/test-cloud-draw.mjs                     -
 tools/component-contract/test-contract.mjs                       -
+tools/component-contract/test-count-same-output.mjs              -
 tools/component-contract/test-coverage.mjs                       -
 tools/component-contract/test-draw-target.mjs                    -
 tools/component-contract/test-eval.mjs                           chrome
@@ -831,11 +832,13 @@ tools/component-contract/test-oracle-figma.mjs                   -
 tools/component-contract/test-read-cache.mjs                     chrome
 tools/component-contract/test-reading-gate-replay.mjs            -
 tools/component-contract/test-reading-gate.mjs                   -
+tools/component-contract/test-reads-twice.mjs                    -
 tools/component-contract/test-resnapshot.mjs                     -
 tools/component-contract/test-rest-walk.mjs                       -
 tools/component-contract/test-same-output.mjs                     -
 tools/component-contract/test-rules.mjs                          -
 tools/component-contract/test-screens.mjs                        -
+tools/component-contract/test-ships.mjs                          chrome
 tools/component-contract/test-static-gates.mjs                   -
 tools/component-contract/test-to-code.mjs                        chrome
 tools/component-contract/test-to-figma.mjs                       -
@@ -913,7 +916,14 @@ tools/project-check/test-upgrade-notices.mjs                     -
 tools/project-check/test-commit-msg.mjs                          -
 tools/project-check/test-split-decisions.mjs                     -
 tools/service/test-supervisor.mjs                                -
+tools/shared/test-count.mjs                                      -
 tools/shared/test-figma-route.mjs                                -
+tools/toolkit-check/test-code-size.mjs                           -
+tools/toolkit-check/test-figma-doors.mjs                         -
+tools/toolkit-check/test-generated-now.mjs                       -
+tools/toolkit-check/test-name-branches.mjs                       -
+tools/toolkit-check/test-outside-lists-count.mjs                 -
+tools/toolkit-check/test-red-first.mjs                           -
 tools/toolkit-check/test-route-callers.mjs                       -
 tools/shared/test-busy.mjs                                       -
 tools/shared/test-screens-diff.mjs                               -
@@ -1007,10 +1017,17 @@ tools/toolkit-check/test-readmes.mjs                             -
 tools/toolkit-check/test-research-index.mjs                      -
 tools/toolkit-check/test-restated.mjs                            -
 tools/toolkit-check/test-review-run.mjs                          home:toolkit  # reads the project names on this machine, through projects.cjs, to hold unnamed to them
+tools/toolkit-check/test-run-leaves.mjs                          -
+tools/toolkit-check/test-same-body.mjs                           -
 tools/toolkit-check/test-separation.mjs                          tree,lockdir  # a worktree of this commit for the gates that read projects only where their code moved; the reading gate names the lock
 tools/toolkit-check/test-sandbox-paste.mjs                       -
+tools/toolkit-check/test-source-matches.mjs                      -
+tools/toolkit-check/test-step-times.mjs                          -
+tools/toolkit-check/test-traced-values.mjs                       -
 tools/toolkit-check/test-translators.mjs                         -
 tools/toolkit-check/test-twins.mjs                               -
+tools/toolkit-check/test-unused-exports.mjs                      -
+tools/toolkit-check/test-widened.mjs                             -
 tools/ui-check/test-axe.mjs                                      chrome
 tools/ui-check/test-check.mjs                                    chrome
 tools/ui-check/test-own-pages.mjs                                chrome

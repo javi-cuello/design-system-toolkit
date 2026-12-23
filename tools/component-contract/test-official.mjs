@@ -68,12 +68,12 @@ try {
   ok('a component new in Figma, and one Figma no longer has, are each said', kinds.join() === 'gone:Chip,new:Badge');
 
   // two official contracts Figma no longer has, on a disk that lists its files the other way round
-  fs.writeFileSync(o.fileOf('0'.repeat(40)), JSON.stringify({ ...chip, component: 'Avatar', figma: { ...chip.figma, name: 'Avatar', key: '0'.repeat(40) } }));
+  fs.writeFileSync(o.fileOf('0'.repeat(40)), JSON.stringify({ ...chip, component: 'Avatar', figma: { ...chip.figma, name: 'Avatar', key: '0'.repeat(40) } })); // not-shared: under TOOLKIT_PROJECTS_ROOT, set to a temp folder above
   const gone = () => behind(where()).filter((d) => d.kind === 'gone').map((d) => d.component).join();
   const list = fs.readdirSync, straight = gone();
   fs.readdirSync = (...a) => list(...a).reverse();
   let turned; try { turned = gone(); } finally { fs.readdirSync = list; }
-  fs.rmSync(o.fileOf('0'.repeat(40)));
+  fs.rmSync(o.fileOf('0'.repeat(40))); // not-shared: under TOOLKIT_PROJECTS_ROOT, set to a temp folder above
   ok('what Figma no longer has is said in one order, whatever order the disk lists the files in', straight === 'Avatar,Chip' && turned === straight);
 
   const refused = switchTo('acme', 'figma');
