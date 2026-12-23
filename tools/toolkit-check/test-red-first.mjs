@@ -68,3 +68,24 @@ test('a commit that settles no report is no fix', () => {
   const plain = commit('tidy', { 'test-kit.mjs': CASE('two doubled is four', 4) + '\n' });
   assert.match(run('--prove', plain, '--test', 'test-kit.mjs', '--case', 'two doubled is four').out, /settles no report/);
 });
+
+test('a red run is found after its fix is squashed or picked under another date, and covers that one fix alone', () => {
+  const DAY = 86400, at = (n) => `${1893456000 + n * DAY} +0000`, OTHER = 'export const triple = (n) => n * 3;\n', T = (name) => CASE(name, 4).replace('double(2)', 'triple(2) - 2').replace('double', 'triple').replace('./kit', './tri');
+  const dateless = (message, n) => { git('add', '-A'); git('commit', '-q', '--date', at(n), '-m', message); return git('rev-parse', 'HEAD'); };
+  commit('start of three', { 'tri.mjs': 'export const triple = (n) => n;\n' });
+  const base = git('rev-parse', 'HEAD');
+  put('tri.mjs', OTHER); put('test-tri.mjs', T('three times two is six'));
+  const first = dateless('fix\n\nReport: 99999999', 1);
+  assert.equal(run('--prove', first, '--test', 'test-tri.mjs', '--case', 'three times two is six').status, 0);
+  dateless('its record', 2);
+  assert.ok(!bad().includes('99999999'));
+  git('reset', '-q', '--soft', base);
+  dateless('squashed\n\nReport: 99999999', 3);
+  assert.ok(!bad().includes('99999999'), 'squashed, it is found');
+  put('test-tri.mjs', `${T('three times two is six')}// again\n`); put('tri.mjs', `${OTHER}// again\n`);
+  dateless('a second fix\n\nReport: 99999999', 4);
+  assert.deepEqual(bad().filter((x) => x === '99999999'), ['99999999'], 'the second fix has no red run of its own');
+  git('reset', '-q', '--hard', 'HEAD~1');
+  put('test-tri.mjs', T('another case')); git('add', '-A'); git('commit', '-q', '--amend', '--no-edit');
+  assert.ok(bad().includes('99999999'), 'a squash whose tests do not hold the case is not proven by it');
+});

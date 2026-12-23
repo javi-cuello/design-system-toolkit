@@ -9,7 +9,9 @@
  *
  * --prove puts the commit's tests and fixtures on the code before it, in a copy, where the test must fail naming the
  * case (one that dies before the case proves nothing), then runs the test at the commit, where it must pass. The record
- * may be amended into the fix or follow it: a fix is known by its report and its author date, which a land keeps.
+ * may be amended into the fix or follow it: a fix is known by its report and its author date. A squash, or a pick that sets
+ * the date anew, leaves the record's date on no fix: it then stands for one, the first later fix of that report whose own
+ * tests hold the case.
  * The count reads the record and that a test still holds the case; it reruns nothing, so a record written by hand passes
  * it, and so does a case since weakened under its name. A fix that names no report is not seen. A fix of prose alone has
  * no code to test, and one of several commits is proven at those that touch a test.
@@ -36,6 +38,13 @@ export function read(root) {
   const dir = path.join(root, RECORDS), records = new Map();
   for (const f of fs.existsSync(dir) ? fs.readdirSync(dir).filter((x) => x.endsWith('.json')) : []) { const r = JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8')); records.set(idOf(r.report, r.at), r); }
   const tests = records.size ? git(root, 'ls-files', '-z').split('\0').filter((f) => TEST.test(f) && fs.existsSync(path.join(root, f))).map((f) => fs.readFileSync(path.join(root, f), 'utf8')) : [];
+  // the records whose own commit is gone, squashed or dated anew: each goes to one fix, oldest first, so a second fix of a report still needs its own
+  const dated = new Set(commits.flatMap((c) => c.ids.map((report) => idOf(report, c.authored))));
+  const holdsCase = (c, name) => git(root, 'diff-tree', '-r', '--root', '--no-commit-id', '--name-only', '--no-renames', '--diff-filter=d', '-z', c.sha).split('\0').some((f) => TEST.test(f) && git(root, 'show', `${c.sha}:${f}`).includes(name));
+  for (const r of [...records.values()].filter((x) => x.case && !dated.has(idOf(x.report, x.at))).sort((a, b) => a.at - b.at)) {
+    const c = commits.filter((x) => x.tests && !x.prose && x.ids.includes(r.report) && x.authored >= r.at && !records.has(idOf(r.report, x.authored))).sort((a, b) => a.authored - b.authored).find((x) => holdsCase(x, r.case));
+    if (c) records.set(idOf(r.report, c.authored), r);
+  }
   const tested = new Set(commits.filter((c) => c.tests && !c.prose).flatMap((c) => c.ids)), items = new Map(), why = [];
   for (const c of commits) for (const report of c.ids) {
     const id = idOf(report, c.authored), r = records.get(id);
