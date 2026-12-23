@@ -1,3 +1,5 @@
+minimumReleaseAgeExclude:
+  - hono@4.13.28
 overrides:
-  hono: 4.13.18
+  hono: 4.13.28
   cross-spawn: 7.1.2
