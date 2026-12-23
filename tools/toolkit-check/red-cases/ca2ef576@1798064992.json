@@ -1,0 +1,7 @@
+{
+ "report": "ca2ef576",
+ "at": 1798064992,
+ "test": "skills/figma-foundations-audit/tests/test-foundations.mjs",
+ "case": "an alias reaches the variable its recorded collection holds, and its namesake in another collection is unused",
+ "red": "2026-12-23"
+}
