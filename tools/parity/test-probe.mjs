@@ -9,6 +9,7 @@ import { launch, newPage, attach, navigate, viewport, forceState, findChrome } f
 import { probeSource, measure } from './probe.mjs';
 import { diff, BAD } from './diff.mjs';
 import { adapt } from './adapt.mjs';
+import { ASKED, heldBy } from './page-only.mjs';
 
 const CHROME = findChrome();
 if (!existsSync(CHROME)) {
@@ -41,6 +42,7 @@ const PAGE = `<!doctype html><html data-theme="dark"><head><style>
   #clamp { -webkit-line-clamp: 2; display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden; } #nowrap { white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
   #tracks { display: grid; grid-template-columns: 50px 50px 50px; justify-content: space-between; width: 400px; } #tracks > i { display: block; height: 10px; }
   #centred { width: 300px; padding: 0 8px; } #centred > i { display: block; width: 100px; height: 10px; margin-inline: auto; }
+  #half { width: 300px; } #half > i { display: block; width: 50%; height: 10px; } #half > b { display: block; width: min-content; height: 10px; } #half > u { display: block; width: 150px; margin-left: 8px; height: 10px; }
   #focused { width: 20px; height: 20px; box-shadow: inset 0 0 0 1px rgb(0, 0, 255); outline: 2px solid rgb(255, 0, 0); outline-offset: 2px; }
   #wrapped { display: flex; flex-wrap: wrap; width: 100px; } #wrapped > i { display: block; width: 60px; height: 10px; } #wrapped > i + i { height: 20px; }
   #slot { position: relative; width: 20px; height: 20px; } #slot > span { position: absolute; inset: 0; }
@@ -62,6 +64,7 @@ const PAGE = `<!doctype html><html data-theme="dark"><head><style>
   <input id="ab" style="outline-width: 0; border: 0; border-radius: 6px"><div id="aa" style="position: relative; width: 20px; height: 20px"></div>
   <style>#aa::after { content: ""; position: absolute; inset: 0; border-radius: 4px; outline-style: auto; outline-width: 5px; }</style>
   <div id="parabox" style="display: grid; row-gap: 8px; width: 200px"><span id="paras"><span data-paragraph>First one</span><span data-paragraph>second</span></span></div>
+  <div id="half"><i></i><b>two words</b><u></u></div>
   <div id="wobble"></div><script>let w = 1; setInterval(() => { document.getElementById('wobble').style.width = (w++) + 'px'; }, 30);</script>
 </body></html>`;
 const server = createServer((req, res) => { res.writeHead(200, { 'content-type': 'text/html' }); res.end(PAGE); });
@@ -203,6 +206,13 @@ try {
       && t.B['-ring-width'] === '2px' && t.B['-ring-offset'] === '-1px' && t.B['-inner-ring-width'] === '0px' && t.B['-stroke'] === 'none' && t.B['-ring-radius'] === '7px', JSON.stringify([t.W, t.B]));
     ok('…on a box that takes no focus, no ring and no corners; a ::after\'s auto ring reaches as drawn (2px at -1px), not as its computed width',
       t.D['-ring-radius'] === '0px' && t.D['-inner-ring-width'] === '0px' && t.A['-ring-width'] === '2px' && t.A['-ring-offset'] === '-1px' && t.A['-ring-radius'] === '5px', JSON.stringify([t.D, t.A])); }
+  // https://drafts.css-houdini.org/css-typed-om-1/#computed-stylepropertymapreadonly-objects: computedStyleMap() keeps the computed
+  // keyword or percentage that getComputedStyle resolves to px (https://drafts.csswg.org/cssom/#resolved-values)
+  { const only = async (selector) => (await tab.evaluate(`${probeSource()}(${JSON.stringify({ k: { scope: null, layers: { L: { selector, props: ['width'], pageOnly: ASKED } } } })}, {})`)).k.L;
+    const [auto, half, min, px] = [await only('#one #centred > i'), await only('#half > i'), await only('#half > b'), await only('#half > u')];
+    const ids = (r) => heldBy(r['-page-only']).map((x) => x.id).filter((id) => /^css-(margin-auto|percent-size|intrinsic-keywords)$/.test(id)).join();
+    ok('an auto margin, a share of the parent and a size by content are read as the page computes them, and lengths are none of them',
+      ids(auto) === 'css-margin-auto' && ids(half) === 'css-percent-size' && half.width === '150px' && ids(min) === 'css-intrinsic-keywords' && ids(px) === '', JSON.stringify([auto, half, min, px].map((r) => r['-page-only']))); }
   const still = await measure(tab, { k: { scope: '#one', layers: { L: { selector: '#box', props: ['width'] } } } });
   ok('two readings of a still page agree', still.moved.length === 0 && still.read.k.L.width === '124px');
   const moving = await measure(tab, { k: { scope: null, layers: { W: { selector: '#wobble', props: ['width'] } } } });
