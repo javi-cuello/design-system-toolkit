@@ -1974,13 +1974,18 @@ function ownInsides(anatomy, mains, { partial = false, whole = new Set(), colour
         }
         return part == null ? null : toKey.get(part) || (M[part] ? part : null);
       };
-      const taken = new Set(Object.entries(match).filter(([r]) => !byPlace.has(r)).map(([, mk]) => mk));
+      // every layer by its id first; a name says which part only where no id does, no id took that part, and the component
+      // names no sibling alike that is missing here: of two layers of one name an instance hides one, the other is walked
+      // under the first's address
+      const said = new Map(inner.map((k) => k.slice(id.length + 1)).map((r) => [r, recorded(r)]).filter(([, mk]) => mk && M[mk]));
+      const taken = new Set(said.values()), up = (k) => k.slice(0, k.lastIndexOf('/') + 1), called = (k) => (M[k].name ? camel(M[k].name) : k.slice(k.lastIndexOf('/') + 1).replace(/_\d+$/, ''));
+      const drawn = new Set(Object.values(match));
       for (const k of inner) {
-        const r = k.slice(id.length + 1);
-        if (M[r] && !byPlace.has(r)) continue;
-        const mk = recorded(r);
-        if (mk && M[mk] && !taken.has(mk)) { match[r] = mk; taken.add(mk); continue; }
-        if (byPlace.has(r)) { delete match[r]; gap(`${id}/${r}`, 'placed-layer-unmatched', 'a layer renamed in the instance, matched to its component\'s part by place alone: the walk records no id (0.135.0 on) that says which part it is'); }
+        const r = k.slice(id.length + 1), mk = match[r];
+        if (said.has(r)) { match[r] = said.get(r); continue; }
+        if (!mk) continue;
+        if (byPlace.has(r)) { delete match[r]; gap(`${id}/${r}`, 'placed-layer-unmatched', 'a layer renamed in the instance, matched to its component\'s part by place alone: the walk records no id (0.135.0 on) that says which part it is'); continue; }
+        if (taken.has(mk) || Object.keys(M).some((o) => o !== mk && o !== 'root' && up(o) === up(mk) && !drawn.has(o) && called(o) === called(mk))) { delete match[r]; gap(`${id}/${r}`, 'placed-layer-unmatched', 'one of two layers its component names alike, the other not drawn here: the walk records no id (0.135.0 on) that says which of them it is'); }
       }
     }
     const drawnAs = new Set(Object.values(match));

@@ -1343,6 +1343,15 @@ ok('combinations too many to list are said to be unlisted, never left to read as
     const c = derive(bar, ['Button'], { mains: mainsFrom({ Button: { name: 'Button', id: '1:1', props: {}, variants: [btnV] } }) });
     ok('…a renamed layer the walk records by its component layer\'s id is matched by it: the instance cut to that layer, its name kept, no gap',
       JSON.stringify(Object.keys(c.anatomy)) === JSON.stringify(['root', 'button', 'button/glyph']) && !('unstated' in c), JSON.stringify([Object.keys(c.anatomy), c.unstated])); }
+  // (two layers of one name, the first hidden in the instance: the second is walked under the first's address, and by
+  // that name was held to the first, so read as having cleared its fill)
+  for (const withIds of [true, false]) {
+    const icon = (id, more = {}) => ({ name: 'Icon', type: 'FRAME', ...(id ? { id } : {}), sizing: 'FIXED/FIXED', w: 16, h: 16, ...more });
+    const row = { name: 'Row', id: '1:1', props: {}, variants: [{ name: 'Row', type: 'COMPONENT', id: '1:2', layout: 'HORIZONTAL', align: 'MIN/MIN', sizing: 'HUG/HUG', children: [icon('1:5', { fills: ['C/icon'] }), icon('1:6')] }] };
+    const c = derive({ name: 'Bar', id: '2:1', props: {}, variants: [{ name: 'Bar', type: 'COMPONENT', id: '2:2', layout: 'HORIZONTAL', align: 'MIN/MIN', sizing: 'HUG/HUG', children: [
+      { name: 'Row', type: 'INSTANCE', id: '2:3', instanceOf: 'Row', layout: 'HORIZONTAL', align: 'MIN/MIN', sizing: 'HUG/HUG', children: [icon(withIds ? 'I2:3;1:6' : null)] }] }] }, ['Row'], { mains: mainsFrom({ Row: row }) });
+    ok(`…of two layers of one name the one drawn is ${withIds ? "told by its id: the second, which has no fill to clear" : 'not told where no id is recorded: a said gap, never the first by its name'}`,
+      c.anatomy['row/icon'] && !('background' in c.anatomy['row/icon']) && !!c.unstated === !withIds, JSON.stringify([c.anatomy, c.unstated])); }
   // (2026-12-20: a layer inside a part the instance swaps is the target's, its id `I<instance>;<swapped>;<layer in the
   // target>`: read by the target's own ids, as placedAs draws the target's parts there, never a place-match gap. A
   // popover's slot swapped to a definition item said its text and underline as unmatched)
