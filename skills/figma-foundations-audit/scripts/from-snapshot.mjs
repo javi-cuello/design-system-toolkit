@@ -123,8 +123,9 @@ export function factsFromSnapshot({ pages: names = [], specs = [], icons = [] },
 
   const components = [];
   const byName = new Map();      // by the file's name, for the rules
-  const byStored = new Map();    // by the store's name, for instanceOf
-  const ambiguous = new Set();   // names two stored specs both claim
+  const byStored = new Map();    // by the store's name, every component of it, for instanceOf
+  const byKey = new Map(), byId = new Map();   // by the key, and by file and id, an instance records
+  const specOf = new Map();      // each stored component's spec
   const gaps = new Map();        // by kind and place, so a part placed in every variant is said once
   const gap = (at, kind, why) => gaps.set(kind + ' ' + at, { at, kind, why });
   const stripped = new Set();
@@ -136,20 +137,13 @@ export function factsFromSnapshot({ pages: names = [], specs = [], icons = [] },
     const c = { name: f.name, id: s.id || null, page: s.page || '', inScope, parents: [] };
     components.push(c);
     byName.set(c.name, c);
-    /*
-     * A name that two stored specs claim is AMBIGUOUS, not the second one.
-     * One project defines `Button`, `Avatar`, `Badge` and twelve more in both
-     * its web and its mobile library; `instanceOf` carries no file, so the
-     * name alone cannot say which was placed. Keeping the last silently
-     * credited every one of those to whichever library was read second —
-     * which is how one component's used-by list came to name `Button` twice.
-     *
-     * Ambiguous names resolve to nothing. Figma-standard rule 9 already exempts a part with
-     * more than one parent, so refusing to guess costs a finding it would not
-     * have trusted anyway; guessing costs a wrong one, filed against a real
-     * component, for a designer to go and not find.
-     */
-    if (byStored.has(s.name)) ambiguous.add(s.name); else byStored.set(s.name, c);
+    if (s.key) byKey.set(s.key, c);
+    // (an id two hold, their files not said, names neither)
+    const at = s.file + ' ' + s.id;
+    if (s.id) byId.set(at, byId.has(at) ? null : c);
+    specOf.set(c, s);
+    // (a name two stored specs claim, in two of a project's files, keeps both: it says neither)
+    byStored.set(s.name, [...(byStored.get(s.name) || []), c]);
   }
 
   // An icon page's components: a name and a page, no tree. They are leaves —
@@ -162,14 +156,14 @@ export function factsFromSnapshot({ pages: names = [], specs = [], icons = [] },
     const c = { name: i.name, id: null, page: i.page || '', inScope, parents: [] };
     components.push(c);
     byName.set(c.name, c);
-    byStored.set(c.name, c);
+    byStored.set(c.name, [c]);
     // A consumer names an icon the way the store names any component whose
     // name does not begin with its page's — `plus` on an `Icon` page is
     // `Icon/plus` in a `instanceOf`. The icon itself is stored under its bare
     // name, so both forms address it or eleven icons arrive with no parent
     // that the live file gives them.
     const ns = bare(i.page);
-    if (ns && !String(i.name).startsWith(ns)) byStored.set(ns + '/' + i.name, c);
+    if (ns && !String(i.name).startsWith(ns)) byStored.set(ns + '/' + i.name, [c]);
   }
 
   /*
@@ -182,22 +176,11 @@ export function factsFromSnapshot({ pages: names = [], specs = [], icons = [] },
    * takes the relation as INPUT, which is what `graph.cjs`'s own header says
    * this file does and, until now, it did not.
    *
-   * What it does instead, below, resolves by display name alone. That is
-   * strictly weaker: a project defining `Button`, `Icon container` and
-   * `State layer` in two of its files cannot be settled by a name, and the
-   * two derivations disagree on 40 of 196 components in one real library: the
-   * name walk credits 84 with a parent and the supplied relation 94.
-   * `_App switcher - Item` gains the parent a name could not reach, and
-   * `_Avatar - Colour` loses a credit to `Avatar` that the names invented.
-   * (An earlier note here cited `Icon container` losing 20 parents. That was
-   * wrong and is the reason this one carries its method: `Icon container` is
-   * a name two of that project's files define, so it gets no parents on
-   * EITHER path — `parentsByName` drops a shared name rather than guess.)
-   * The name walk stays as the
-   * fallback because a store may be read with nothing else in hand, and
-   * because figma-standard rule 9 is the only consumer and refuses an ambiguous name
-   * anyway. `parentsFrom` in the result says which was used, so a reader is
-   * never left to assume the stronger one.
+   * With none given, the walk below reads the same record in the same order:
+   * the key, then the id within one file, and a name only where the store
+   * holds neither (a snapshot from before plugin 0.36.0, or an icon, stored by
+   * its name). `parentsFrom` says which stood behind the parents, `names` where
+   * any was taken by name, and `unstated.assisted.parent` names those.
    *
    * `opts.parents` is `{ "<component name>": ["<parent name>", …] }`.
    */
@@ -214,47 +197,43 @@ export function factsFromSnapshot({ pages: names = [], specs = [], icons = [] },
   // with no other instance between them — a child of a child credited to its
   // grandparent is a defect this walk has produced before. The stored tree
   // keeps an instance's own children, so the same guard applies.
-  for (const s of (given ? [] : specs)) {
-    const parent = byStored.get(s.name);
-    if (!parent) continue;
-    const seen = new Set();
-    for (const v of s.variants || []) {
-      const go = (n, insideInstance) => {
-        for (const k of n.children || []) {
-          if (k.type === 'INSTANCE') {
-            if (!insideInstance) {
-              const key = v.name + '::' + k.name;
-              if (!seen.has(key)) {
-                seen.add(key);
-                const of = setOf(k.instanceOf, byStored.keys());
-                if (!of) gap(s.name + ' > ' + k.name, 'parent', 'the store records no component for this instance');
-                else if (ambiguous.has(of)) gap(s.name + ' > ' + of, 'parent', 'two stored components have this name, so neither is credited with the parent');
-                const child = ambiguous.has(of) ? null : (byStored.get(of) || byName.get(of));
-                if (child && child !== parent && !child.parents.includes(parent.name)) child.parents.push(parent.name);
-              }
-            }
-            go(k, true);
-          } else {
-            go(k, insideInstance);
-          }
-        }
-      };
-      go(v, false);
-    }
+  const byWalk = new Set();
+  // (a component stored under another key than the one the instance records is not the one placed: another library's is
+  // of its name, and no component here is its child)
+  const placedBy = (k, s) => {
+    const key = k.instanceOfKey, held = byKey.get(key), other = (c) => key && specOf.has(c) && specOf.get(c).key && specOf.get(c).key !== key;
+    if (key && held) return held;
+    const here = k.instanceOfId && byId.get(s.file + ' ' + k.instanceOfId);
+    if (here && !other(here)) return here;
+    const of = setOf(k.instanceOf, byStored.keys());
+    if (!of) { gap(s.name + ' > ' + k.name, 'parent', 'the store records no component for this instance'); return null; }
+    const named = (byStored.get(of) || [byName.get(of)].filter(Boolean)).filter((c) => !other(c));
+    if (named.length > 1) gap(s.name + ' > ' + of, 'parent', 'two stored components have this name, so neither is credited with the parent');
+    if (named.length !== 1) return null;
+    byWalk.add(named[0]);
+    return named[0];
+  };
+  for (const [parent, s] of (given ? [] : specOf)) {
+    const go = (n) => {
+      for (const k of n.children || []) {
+        if (k.type !== 'INSTANCE') { go(k); continue; }
+        const child = placedBy(k, s);
+        if (child && child !== parent && !child.parents.includes(parent.name)) child.parents.push(parent.name);
+      }
+    };
+    for (const v of s.variants || []) go(v);
   }
 
   for (const n of names) if (!components.some((c) => c.page === n)) gap(n, 'page', 'no component on it reached the store');
-  // (credited by matching display names, not by the relation's owner)
-  const byWalk = given ? [] : components.filter((c) => c.parents.length).map((c) => c.name);
+  // (credited by matching display names, not by what the instance records)
+  const guessed = components.filter((c) => byWalk.has(c) && c.parents.length).map((c) => c.name);
   return {
     facts: { pages, components },
-    // Which derivation stood behind `parents`. `names` is the weaker one and
-    // says so, rather than letting a reader assume the relation was resolved
-    // by identity.
-    parentsFrom: given ? 'given' : 'names',
+    // (what stood behind `parents`: `names` where any was taken by name)
+    parentsFrom: given ? 'given' : guessed.length ? 'names' : 'recorded',
     // `assisted.name`: re-snapshot with plugin >= 0.34.0 and it empties. Until
     // it does, a name check over these is unchecked, not clean.
-    unstated: { gaps: [...gaps.values()], assisted: { ...(stripped.size && { name: [...stripped] }), ...(byWalk.length && { parent: byWalk }) } },
+    unstated: { gaps: [...gaps.values()], assisted: { ...(stripped.size && { name: [...stripped] }), ...(guessed.length && { parent: guessed }) } },
   };
 }
 
@@ -267,8 +246,8 @@ if (process.argv[1] && process.argv[1].endsWith('from-snapshot.mjs')) {
   const T = arg('--tokens', null) ? readJson(arg('--tokens')) : {};
   // Which component is placed inside which, from whoever owns that relation
   // — `tools/snapshot/graph.cjs` in this toolkit. Without it
-  // this falls back to matching display names, which cannot settle a name two
-  // of a project's files both define; the output says which was used.
+  // the walk reads the key or id each instance records, and a name where
+  // neither is stored; the output says which was used.
   const parents = arg('--parents', null) ? readJson(arg('--parents')) : null;
   // The scanner body returns checkFacts when `figma` is not in scope — the
   // same door the skill's own tests use, and why it is a pure function.

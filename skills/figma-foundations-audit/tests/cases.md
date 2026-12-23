@@ -1,6 +1,6 @@
-# Eval cases — figma-foundations-audit (v1.37.3)
+# Eval cases — figma-foundations-audit (v1.38.0)
 
-**Walked: 2026-12-23 for 1.37.3** — F33 extended to `unstated.assisted`, which SKILL.md step 7 now names; no script changed, `node tests/test-foundations.mjs` 116 of 116. The reply itself is not walked.
+**Walked: 2026-12-23 for 1.38.0** — F35, `node tests/test-foundations.mjs` 123 of 123, five of its seven red on 1.37.3; three stored libraries read with no parent taken by name. For 1.37.3, F33 extended to `unstated.assisted`, which SKILL.md step 7 now names; no script changed, `node tests/test-foundations.mjs` 116 of 116. The reply itself is not walked.
 
 **Walked: 2026-12-22 for 1.37.2** — F34 added, run by its script. For 1.37.1: F33 added, as it says of itself; one line on where a missing fact is named is new in SKILL.md, and no other case reads it.
 
@@ -277,3 +277,9 @@ Fixture: a file that is its tokens' only user, with one component whose bindings
 Assert: the unused check does not run and closes nothing; every other tokens row is the one a whole read gives.
 Negative: a token is reported as unused, though the binding that uses it may be among those not read.
 Runs: node tests/test-foundations.mjs — "where a binding could not be read, no token is called unused"
+
+## F35 · A part's parent is found by what the instance records — *executed* 2026-12-23
+Fixture: two stored components named `Badge`, one a file, and a card placing one of them by key; then by id; then one whose recorded key no stored component has.
+Assert: the one placed is credited, with no gap and nothing in `unstated.assisted.parent`; the last credits neither.
+Negative: the shared name is called unknowable though the key says which, or a same-named component of another library is credited.
+Runs: node tests/test-foundations.mjs — "a recorded key says which of two components of one name is placed", "a component stored under another key is not the one placed".

@@ -460,6 +460,30 @@ expect("and checkFacts reads the adapter's facts unchanged",
     supplied.facts.components.find((c) => c.name === 'Card').parents, []);
 }
 
+// An instance records the key and the id of the component it is of: those say which, and a name only where neither is stored.
+{
+  const at = (name, instanceOf, more) => ({ type: 'INSTANCE', name, instanceOf, children: [], ...more });
+  const run = (specs, icons = []) => factsFromSnapshot({ pages: ['P'], specs: specs.map((s) => ({ page: 'P', variants: [], ...s })), icons }, T);
+  const credits = (r) => r.facts.components.map((c) => [c.id || c.name, c.parents]);
+  const card = (...children) => ({ name: 'Card', id: '1:1', key: 'card', file: 'web', variants: [{ name: 'v', children }] });
+  const web = { name: 'Badge', id: '2:1', key: 'badge-web', file: 'web' }, app = { name: 'Badge', id: '2:2', key: 'badge-app', file: 'app' };
+  const keyed = run([card(at('Mark', 'Badge', { instanceOfKey: 'badge-app' })), web, app]);
+  expect('a recorded key says which of two components of one name is placed: no gap, nothing taken by name',
+    [credits(keyed), keyed.unstated, keyed.parentsFrom], [[['1:1', []], ['2:1', []], ['2:2', ['Card']]], { gaps: [], assisted: {} }, 'recorded']);
+  const placer = run([{ name: 'Card', id: '1:0', key: 'other', file: 'app' }, { ...card(at('Mark', 'Badge', { instanceOfKey: 'badge-web' })) }, { ...web, name: 'Card' }]);
+  expect('…and one placed in a component that shares its name is credited all the same', credits(placer)[2], ['2:1', ['Card']]);
+  const byId = run([card(at('Mark', 'Badge', { instanceOfId: '2:1' })), web, { ...app, id: '2:1' }]);
+  expect('with no key stored, the id says it, within the one file ids belong to', [byId.facts.components.map((c) => c.parents), byId.unstated], [[[], ['Card'], []], { gaps: [], assisted: {} }]);
+  const unfiled = run([{ ...card(at('Mark', 'Badge', { instanceOfId: '2:1' })), file: undefined }, { ...web, key: null, file: undefined }, { ...app, key: null, id: '2:1', file: undefined }]);
+  expect('…an id two components hold, their files not said, names neither', [unfiled.facts.components.flatMap((c) => c.parents), unfiled.unstated.gaps.length], [[], 1]);
+  const else_ = run([card(at('Mark', 'Badge', { instanceOfKey: 'from-elsewhere', instanceOfId: '2:1' })), web]);
+  expect('a component stored under another key is not the one placed, whatever its name and id', [credits(else_)[1], else_.unstated], [['2:1', []], { gaps: [], assisted: {} }]);
+  const both = run([card(at('Mark', 'Badge', { instanceOfKey: 'badge-web' }), at('Mark', 'Tag', { instanceOfKey: 'tag' })), web, { name: 'Tag', id: '3:1', key: 'tag', file: 'web' }]);
+  expect('two layers of one name in one variant are both read', credits(both).slice(1), [['2:1', ['Card']], ['3:1', ['Card']]]);
+  const glyph = run([card(at('Icon', 'Icon/plus', { instanceOfKey: 'plus' }))], [{ name: 'Icon/plus', page: 'P' }]);
+  expect('an icon stored with no key is still found by its name, and marked so', [credits(glyph)[1], glyph.unstated.assisted, glyph.parentsFrom], [['Icon/plus', ['Card']], { parent: ['Icon/plus'] }, 'names']);
+}
+
 // Every finding says what it is about, for the row writer.
 {
   const rr = checkFacts({ pages: pages("❖ INPUTS", "❖ Combobox", "❖ ACTIONS", "❖ Button"), components: [comp("_A - B / C", "P", ["_A - B"])] }, T);
