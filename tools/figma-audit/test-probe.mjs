@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { probe } from './probe.mjs';
+import { gives } from '../shared/fixtures/answers.mjs';
 
 const world = (o = {}) => ({
   service: () => ('svc' in o ? o.svc : { port: 9300, pid: 7 }),
@@ -324,16 +325,15 @@ assert.deepEqual((await probe('lib', 'F', world({ inFile: new Error('never asked
   const other = { pid: 2, port: 9301, data: '/p/other/figma-design-system/audit', server: null };
   const run = { pid: 3, port: 9302, data: '/runs/x', server: null };
   const holding = (...ports) => async (s) => ports.includes(s.port);
-  const conn = (s) => async () => s;
   const none = async () => null;
   const started = [];
   const ensure = async (dir, o) => { started.push([dir, o.fileKey, o.borrow]); return { ...own, started: true }; };
   const at = (w, o) => { const env = { ...(o.env || {}) }; return serviceOf(w, 'F', { homes, ensure, connected: none, holds: holding(), ...o, env }).then((s) => ({ s, env })); };
   let r = await at(where, { env: { TOOLKIT_BRIDGE_PORT: '9302' }, list: () => [own, run], holds: holding(9300) });
   assert.equal(r.s.port, 9302, "a run's port named: its service, whatever the project's own holds");
-  r = await at(where, { list: () => [own, other], holds: holding(9300), connected: conn(other) });
+  r = await at(where, { list: () => [own, other], holds: holding(9300), connected: gives(other) });
   assert.ok(r.s === own && !r.env.TOOLKIT_BRIDGE_PORT, "the project's own, holding the file, before any other, nothing pinned");
-  r = await at(where, { list: () => [own, other], connected: conn(other) });
+  r = await at(where, { list: () => [own, other], connected: gives(other) });
   assert.ok(r.s.port === 9301 && r.s.borrowed && r.env.TOOLKIT_BRIDGE_PORT === '9301' && !started.length, 'the file connected to another service: that one borrowed, its port pinned for the drawing, none started');
   r = await at(wt, { list: () => [own], holds: holding(9300) });
   assert.ok(r.s === own && r.env.TOOLKIT_BRIDGE_PORT === '9300', "under TOOLKIT_WORKTREE: the main home's service found, its port pinned (the drawing matches the worktree's folder)");
@@ -353,7 +353,7 @@ assert.deepEqual((await probe('lib', 'F', world({ inFile: new Error('never asked
     await new Promise((ok) => srv.listen(0, '127.0.0.1', ok));
     const theirs = { pid: 4, port: srv.address().port, data: where.audit, server: '/another/checkout/tools/figma-audit/server.mjs' };
     const env = {};
-    const got = await serviceOf(where, 'F', { env, homes, ensure, list: () => [theirs], connected: conn(other) });
+    const got = await serviceOf(where, 'F', { env, homes, ensure, list: () => [theirs], connected: gives(other) });
     srv.close();
     assert.ok(got.port === 9301 && got.borrowed && env.TOOLKIT_BRIDGE_PORT === '9301', `another checkout's service on the folder is not taken as holding the file: ${JSON.stringify(got)}`); }
   const why = (await probe('lib', 'F', { ...world({}), service: async () => { throw new Error('the dashboards service is not running to start one: launchctl bootstrap gui/501 x.plist'); } })).at(-1);

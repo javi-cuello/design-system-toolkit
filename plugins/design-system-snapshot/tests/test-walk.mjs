@@ -7,7 +7,8 @@ import vm from "node:vm";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { createRequire } from "node:module";
-import { figma, findById, ctx, cutShortNow, boundOn, walk, unrecorded, flippedWalk, finishedLine, propLinks, unboundPaints, componentName, collectComponents, place, loadPages, drawnIn, familyMetric, autoLineAt, unescaped, VERSION, freshLookups, nameKey, sharedOf, sizedLike, timingNow, laterModeVersions, readAs, copiesAre, ok, passed, eq, box } from "./walk-bench.mjs";
+import { figma, findById, ctx, cutShortNow, boundOn, walk, unrecorded, flippedWalk, finishedLine, propLinks, unboundPaints, componentName, collectComponents, place, loadPages, drawnIn, familyMetric, autoLineAt, unescaped, VERSION, freshLookups, nameKey, sharedOf, sizedLike, timingNow, laterModeVersions, readAs, copiesAre, ok, passed, eq, box, words, searchable, noLayers, noneAsync } from "./walk-bench.mjs";
+import { gives } from "../../../tools/shared/fixtures/answers.mjs";
 
 const src = readFileSync(fileURLToPath(new URL("../code.js", import.meta.url)), "utf8");
 const row = (counterAxisSpacing, layoutWrap = "WRAP") => ({
@@ -77,12 +78,12 @@ ok("a frame stacked first on top says so; one stacked last on top does not", (aw
   const comp = { type: "COMPONENT", name: "Panel", id: "1:1", width: 10, height: 10, x: 0, y: 0, layoutMode: "NONE", boundVariables: {}, children: vNodes,
     componentPropertyDefinitions: { "Overlay#1:0": { type: "BOOLEAN", defaultValue: true } }, createInstance: live };
   const page = { type: "PAGE", name: "Panel", children: [] };
-  comp.parent = page; const main = watched(comp, "Panel"); page.children.push(main); page.findAll = (f) => page.children.filter(f); page.findAllWithCriteria = ({ types }) => page.children.filter((n) => types.includes(n.type));
+  comp.parent = page; const main = watched(comp, "Panel"); page.children.push(main); searchable(page);
   const scratchPage = { type: "PAGE", name: "Snapshot (temporary)", children: [], appendChild(n) { this.children.push(n); n.parent = this; }, remove() {} };
   figma.createPage = () => scratchPage;
   figma.root = { children: [page] };
   figma.skipInvisibleInstanceChildren = true;
-  const [got] = await collectComponents({ withIcons: false, previews: [], darkModes: async () => [] });
+  const [got] = await collectComponents({ withIcons: false, previews: [], darkModes: noneAsync });
   ok("a library run writes nothing to a component, and detaches nothing", writes.length === 0, writes.join(", "));
   ok("…and puts skipInvisibleInstanceChildren back as it found it", figma.skipInvisibleInstanceChildren === true);
   const tree = got.variants.find((t) => t.name === "Panel, Overlay=False");
@@ -438,20 +439,20 @@ ok("an icon counts its visible solid paints that no variable or style binds", un
 // 0.65.1: 0.65.0's measured progress dropped the page each list belongs to, and every library snapshot stopped on
 // "page is not defined"; a component is filed under its own page
 {
-  const pageOf = (name, comp) => { const p = { type: "PAGE", id: `page:${name}`, name, children: [] }; if (comp) { comp.parent = p; p.children.push(comp); } p.findAll = (f) => p.children.filter(f); p.findAllWithCriteria = ({ types }) => p.children.filter((n) => types.includes(n.type)); return p; };
+  const pageOf = (name, comp) => { const p = { type: "PAGE", id: `page:${name}`, name, children: [] }; if (comp) { comp.parent = p; p.children.push(comp); } searchable(p); return p; };
   const chip = { type: "COMPONENT", name: "Chip", id: "1:1", width: 40, height: 20, children: [], componentPropertyDefinitions: {} };
   const tag = { type: "COMPONENT", name: "Tag", id: "1:2", width: 40, height: 20, children: [], componentPropertyDefinitions: {} };
   figma.root = { children: [pageOf("Cover"), pageOf("Chip", chip), pageOf("Tag", tag)] };
-  const got = await collectComponents({ withIcons: false, previews: [], darkModes: async () => [] });
+  const got = await collectComponents({ withIcons: false, previews: [], darkModes: noneAsync });
   ok("each component is filed under its own page", got.map((c) => c.page).join() === "Chip,Tag");
 }
 // 0.77.0: a property named with a `#` of its own (`# of lines`) kept nothing of its name: everything from the `#`
 // was taken for the id Figma appends (`Label#1:0`)
 {
-  const pageOf = (name, comp) => { const p = { type: "PAGE", id: `page:${name}`, name, children: [comp] }; comp.parent = p; p.findAll = (f) => p.children.filter(f); p.findAllWithCriteria = ({ types }) => p.children.filter((n) => types.includes(n.type)); return p; };
+  const pageOf = (name, comp) => { const p = { type: "PAGE", id: `page:${name}`, name, children: [comp] }; comp.parent = p; searchable(p); return p; };
   const bar = { type: "COMPONENT", name: "Bar", id: "4:1", width: 40, height: 20, children: [], componentPropertyDefinitions: { "# of lines": { type: "VARIANT", defaultValue: "One", variantOptions: ["One", "Two"] }, "Label#1:0": { type: "TEXT", defaultValue: "x" } } };
   figma.root = { children: [pageOf("Bar", bar)] };
-  const got = await collectComponents({ withIcons: false, previews: [], darkModes: async () => [] });
+  const got = await collectComponents({ withIcons: false, previews: [], darkModes: noneAsync });
   ok("a property's own `#` stays in its name; only Figma's id is dropped", JSON.stringify(Object.keys(got[0].props).sort()) === JSON.stringify(["# of lines", "Label"]));
 }
 // 0.84.0: a set's arrangement is the library's: each variant's place in the set and the set's size, so a drawing
@@ -461,9 +462,9 @@ ok("an icon counts its visible solid paints that no variable or style binds", un
   const set = { type: "COMPONENT_SET", name: "Tip", id: "5:0", width: 794, height: 1300, children: [v("Position=Top", 149, 1042), v("Position=Left", 740, 60)],
     componentPropertyDefinitions: { Position: { type: "VARIANT", defaultValue: "Top", variantOptions: ["Top", "Left"] } } };
   for (const c of set.children) c.parent = set;
-  const p = { type: "PAGE", name: "Tip", children: [set] }; set.parent = p; p.findAll = (f) => p.children.filter(f); p.findAllWithCriteria = ({ types }) => p.children.filter((n) => types.includes(n.type));
+  const p = { type: "PAGE", name: "Tip", children: [set] }; set.parent = p; searchable(p);
   figma.root = { children: [p] };
-  const [got] = await collectComponents({ withIcons: false, previews: [], darkModes: async () => [] });
+  const [got] = await collectComponents({ withIcons: false, previews: [], darkModes: noneAsync });
   ok("each variant's place in its set is recorded, and the set's size", JSON.stringify(got.variants.map((x) => x.place)) === '[{"x":149,"y":1042},{"x":740,"y":60}]' && JSON.stringify(got.set) === '{"w":794,"h":1300}');
   ok("…beside the variant's own box, never as its x and y (a layer's place in its parent, which readers add up)", !("x" in got.variants[0]) && !("y" in got.variants[0]));
 }
@@ -475,9 +476,9 @@ ok("an icon counts its visible solid paints that no variable or style binds", un
     primaryAxisAlignItems: "MIN", counterAxisAlignItems: "MIN", layoutSizingHorizontal: "FIXED", layoutSizingVertical: "HUG", children: [v("Type=A", 20), v("Type=B", 60)],
     componentPropertyDefinitions: { Type: { type: "VARIANT", defaultValue: "A", variantOptions: ["A", "B"] } } };
   for (const c of set.children) c.parent = set;
-  const p = { type: "PAGE", name: "List", children: [set] }; set.parent = p; p.findAll = (f) => p.children.filter(f); p.findAllWithCriteria = ({ types }) => p.children.filter((n) => types.includes(n.type));
+  const p = { type: "PAGE", name: "List", children: [set] }; set.parent = p; searchable(p);
   figma.root = { children: [p] };
-  const [got] = await collectComponents({ withIcons: false, previews: [], darkModes: async () => [] });
+  const [got] = await collectComponents({ withIcons: false, previews: [], darkModes: noneAsync });
   // covers walk: layout-direction padding item-spacing size-fixed size-hug
   ok("a set's own auto layout is recorded beside its size, as a frame's is", JSON.stringify(got.set) === '{"w":240,"h":120,"layout":"VERTICAL","pad":[20,20,20,20],"gap":0,"wrap":false,"align":"MIN/MIN","sizing":"FIXED/HUG"}', JSON.stringify(got.set));
 }
@@ -489,7 +490,7 @@ ok("an icon counts its visible solid paints that no variable or style binds", un
   const setOf = (extra) => ({ type: "COMPONENT_SET", name: "Radio", id: "8:0", width: 122, height: 74, layoutMode: "HORIZONTAL", paddingTop: 24, paddingRight: 24, paddingBottom: 24, paddingLeft: 24, itemSpacing: 24, layoutWrap: "NO_WRAP",
     primaryAxisAlignItems: "MIN", counterAxisAlignItems: "CENTER", layoutSizingHorizontal: "HUG", layoutSizingVertical: "HUG", children: [v("On=False", 25), v("On=True", 73)],
     componentPropertyDefinitions: { On: { type: "VARIANT", defaultValue: "False", variantOptions: ["False", "True"] } }, ...extra });
-  const read = async (set) => { for (const c of set.children) c.parent = set; const p = { type: "PAGE", name: "Radio", children: [set] }; set.parent = p; p.findAll = (f) => p.children.filter(f); p.findAllWithCriteria = ({ types }) => p.children.filter((n) => types.includes(n.type)); figma.root = { children: [p] }; return (await collectComponents({ withIcons: false, previews: [], darkModes: async () => [] }))[0].set; };
+  const read = async (set) => { for (const c of set.children) c.parent = set; const p = { type: "PAGE", name: "Radio", children: [set] }; set.parent = p; searchable(p); figma.root = { children: [p] }; return (await collectComponents({ withIcons: false, previews: [], darkModes: noneAsync }))[0].set; };
   const stroked = await read(setOf({ strokes: [{ type: "SOLID", visible: true, color: { r: 0.59, g: 0.28, b: 1 }, opacity: 1 }], strokeWeight: 1, strokeTopWeight: 1, strokeRightWeight: 1, strokeBottomWeight: 1, strokeLeftWeight: 1, strokeAlign: "INSIDE", strokesIncludedInLayout: true, minWidth: 100 }));
   // covers walk: stroke-inside stroke-per-side strokes-in-layout min-width
   ok("a set records its own stroke's sides, alignment and room in its layout, and its minimum, as a frame does",
@@ -508,15 +509,15 @@ ok("an icon counts its visible solid paints that no variable or style binds", un
 }
 // 0.73.0: a scratch page's components are trials, not the library; a snapshot took two as components
 {
-  const pageOf = (name, comp) => { const p = { type: "PAGE", id: `page:${name}`, name, children: [] }; if (comp) { comp.parent = p; p.children.push(comp); } p.findAll = (f) => p.children.filter(f); p.findAllWithCriteria = ({ types }) => p.children.filter((n) => types.includes(n.type)); return p; };
+  const pageOf = (name, comp) => { const p = { type: "PAGE", id: `page:${name}`, name, children: [] }; if (comp) { comp.parent = p; p.children.push(comp); } searchable(p); return p; };
   const mk = (name, id) => ({ type: "COMPONENT", name, id, width: 40, height: 20, children: [], componentPropertyDefinitions: {} });
   figma.root = { children: [pageOf("Chip", mk("Chip", "3:1")), pageOf("Scratch — agent trial 2026-11-04", mk("Template", "3:2")), pageOf("🚧 scratch", mk("Try", "3:3")), pageOf("Scratch card", mk("Card", "3:4")), pageOf("Scratchpad notes", mk("Note", "3:5")), pageOf("Scratch [old]", mk("Old", "3:6")), pageOf("Scratch-card", mk("Card2", "3:7"))] };
-  const got = await collectComponents({ withIcons: false, previews: [], darkModes: async () => [] });
+  const got = await collectComponents({ withIcons: false, previews: [], darkModes: noneAsync });
   ok("a page named Scratch is not read for components, after a marker or none; Scratch card, Scratch-card and Scratchpad are", got.map((c) => c.page).join() === "Chip,Scratch card,Scratchpad notes,Scratch-card");
-  const byPage = await collectComponents({ withIcons: false, previews: [], darkModes: async () => [], pages: /^[🚧C]/ });
-  const byId = await collectComponents({ withIcons: false, previews: [], darkModes: async () => [], scope: new Set(["3:3"]) });
+  const byPage = await collectComponents({ withIcons: false, previews: [], darkModes: noneAsync, pages: /^[🚧C]/ });
+  const byId = await collectComponents({ withIcons: false, previews: [], darkModes: noneAsync, scope: new Set(["3:3"]) });
   { let walked = 0; for (const pg of figma.root.children) { const f = pg.findAll; pg.findAll = (g) => { walked++; return f(g); }; }
-    await collectComponents({ withIcons: false, previews: [], darkModes: async () => [], scope: new Set(["3:1"]) });
+    await collectComponents({ withIcons: false, previews: [], darkModes: noneAsync, scope: new Set(["3:1"]) });
     ok("a run naming its components' ids finds them by id, walking no page's nodes (0.114.1: a large file's findAll ran Figma's cloud runtime out)", walked === 0, walked); }
   ok("a page rule does not reach a scratch page; a run naming a component's id reads it", byPage.map((c) => c.page).join() === "Chip" && byId.map((c) => c.page).join() === "🚧 scratch");
 }
@@ -525,17 +526,17 @@ ok("an icon counts its visible solid paints that no variable or style binds", un
   const v = (name, id) => ({ type: "COMPONENT", name, id, width: 40, height: 20, x: 0, y: 0, children: [], componentPropertyDefinitions: {} });
   const mk = (id, n) => { const set = { type: "COMPONENT_SET", name: "S" + id, id, width: 120, height: 20, children: [...Array(n)].map((_, i) => v("Size=" + i, id + "." + i)), componentPropertyDefinitions: { Size: { type: "VARIANT", defaultValue: "0", variantOptions: [...Array(n)].map((_, i) => String(i)) } } }; for (const c of set.children) c.parent = set; return set; };
   const a = mk("6:1", 3), b = mk("6:2", 2);
-  const pg = { type: "PAGE", id: "page:T", name: "T", children: [a, b] }; a.parent = pg; b.parent = pg; pg.findAll = (f) => pg.children.filter(f); pg.findAllWithCriteria = ({ types }) => pg.children.filter((n) => types.includes(n.type));
+  const pg = { type: "PAGE", id: "page:T", name: "T", children: [a, b] }; a.parent = pg; b.parent = pg; searchable(pg);
   figma.root = { children: [pg] };
-  const out = await collectComponents({ withIcons: false, previews: [], darkModes: async () => [], scope: new Set(["6:1", "6:2"]), until: Date.now() - 1 });
+  const out = await collectComponents({ withIcons: false, previews: [], darkModes: noneAsync, scope: new Set(["6:1", "6:2"]), until: Date.now() - 1 });
   ok("past its time a call walks one, stops, says where with the set's whole count, and leaves the later set", out.length === 1 && out[0].variants.length === 1 && JSON.stringify(out[0].slice) === "[0,1,3]" && JSON.stringify(cutShortNow()) === JSON.stringify({ id: "6:1", at: 1, of: 3 }), JSON.stringify(out.map((c) => [c.id, c.slice])) + JSON.stringify(cutShortNow()));
-  const rest = await collectComponents({ withIcons: false, previews: [], darkModes: async () => [], scope: new Set(["6:1", "6:2"]), slice: { "6:1": [1, 3] } });
+  const rest = await collectComponents({ withIcons: false, previews: [], darkModes: noneAsync, scope: new Set(["6:1", "6:2"]), slice: { "6:1": [1, 3] } });
   ok("…the rest taken up from that walk, the later set whole", rest.length === 2 && JSON.stringify(rest[0].slice) === "[1,3,3]" && rest[1].variants.length === 2 && !rest[1].slice && cutShortNow() === null);
-  const early = await collectComponents({ withIcons: false, previews: [], darkModes: async () => [], scope: new Set(["6:1", "6:2"]), slice: { "6:1": [2, 3] }, until: Date.now() - 1 });
+  const early = await collectComponents({ withIcons: false, previews: [], darkModes: noneAsync, scope: new Set(["6:1", "6:2"]), slice: { "6:1": [2, 3] }, until: Date.now() - 1 });
   { // (review round 1) past its time before a set begins: stopped there with its count, before its links are read
     let linked = 0; const m0 = b.children[0], was = Object.getOwnPropertyDescriptor(m0, "children"), kids = m0.children;
     Object.defineProperty(m0, "children", { get() { linked++; return kids; }, configurable: true });
-    const before = await collectComponents({ withIcons: false, previews: [], darkModes: async () => [], scope: new Set(["6:1", "6:2"]), slice: { "6:1": [2, 3] }, until: Date.now() - 1 });
+    const before = await collectComponents({ withIcons: false, previews: [], darkModes: noneAsync, scope: new Set(["6:1", "6:2"]), slice: { "6:1": [2, 3] }, until: Date.now() - 1 });
     const reads = linked; Object.defineProperty(m0, "children", was);
     ok("…a set begun past the time is stopped at its first walk with its whole count, its layers never read", before.length === 1 && JSON.stringify(cutShortNow()) === JSON.stringify({ id: "6:2", at: 0, of: 2 }) && reads === 0, reads + JSON.stringify(cutShortNow()));
   }
@@ -631,7 +632,7 @@ ok("an icon counts its visible solid paints that no variable or style binds", un
   const at = (kids, x = {}) => {
     const comp = { ...box("Card", "COMPONENT", kids), id: "1:1", componentPropertyDefinitions: {} };
     const page = { type: "PAGE", id: "p1", name: "Card", loadAsync: async () => {}, children: [comp] }; comp.parent = page;
-    page.findAll = (f) => page.children.filter(f); page.findAllWithCriteria = ({ types }) => page.children.filter((n) => types.includes(n.type));
+    searchable(page);
     const run = vm.runInContext(src.replace("const VARIABLE_WAIT = 5000;", "const VARIABLE_WAIT = 20;") + "\n;({ boundOn, collectFacts, variable, freshLookups, main: (n) => mainOf(n), said: () => [timedOut, unanswered, unread.length] })", vm.createContext({ figma: { ...figma, root: { children: [page] }, getNodeByIdAsync: async () => null, ...x }, console, setTimeout, clearTimeout }));
     return { run, page };
   };
@@ -645,12 +646,12 @@ ok("an icon counts its visible solid paints that no variable or style binds", un
   one.run.freshLookups(); await one.run.main(placed[0]);
   ok("…and a new run asks again", asked === 3, String(asked));
   const hung = ["a", "b", "c", "d"].map((id) => ({ type: "INSTANCE", id, name: "Slow", boundVariables: {}, children: [], getMainComponentAsync: () => (id === "d" ? Promise.resolve(dot) : new Promise(() => {})) }));
-  const slow = at(hung, { variables: { ...figma.variables, getLocalVariablesAsync: async () => [], getVariableByIdAsync: async (id) => ({ id, name: "V/" + id }) } });
+  const slow = at(hung, { variables: { ...figma.variables, getLocalVariablesAsync: noneAsync, getVariableByIdAsync: async (id) => ({ id, name: "V/" + id }) } });
   const b = await slow.run.boundOn([slow.page]), after = await slow.run.main(hung[3]);
   ok("three mains the bindings' read had no answer for are said, and leave the walk its own three tries", JSON.stringify(slow.run.said()) === "[0,0,0]" && after === dot && /4 instance/.test(b.unread[0].reason), JSON.stringify([slow.run.said(), b.unread]));
   // (the audit's facts: a variable Figma refuses, or never gives, is said beside the names it gave)
   const alias = (id) => ({ type: "VARIABLE_ALIAS", id });
-  const facts = async (ask) => { const f = at([{ type: "FRAME", id: "f", name: "Row", children: [], explicitVariableModes: { "VariableCollectionId:1:1": "m" }, boundVariables: { itemSpacing: alias("v:a"), width: alias("v:b") } }], { variables: { ...figma.variables, getLocalVariablesAsync: async () => [], getLocalVariableCollectionsAsync: async () => [], getVariableCollectionByIdAsync: async () => null, getVariableByIdAsync: async (id) => (id === "v:b" ? ask() : { id, name: id }) }, getLocalTextStylesAsync: async () => [], getLocalPaintStylesAsync: async () => [], getLocalEffectStylesAsync: async () => [] }); const r = await f.run.collectFacts(); return [r.used.join(), (r.unreadable || []).map((u) => u.reason).join()]; };
+  const facts = async (ask) => { const f = at([{ type: "FRAME", id: "f", name: "Row", children: [], explicitVariableModes: { "VariableCollectionId:1:1": "m" }, boundVariables: { itemSpacing: alias("v:a"), width: alias("v:b") } }], { variables: { ...figma.variables, getLocalVariablesAsync: noneAsync, getLocalVariableCollectionsAsync: noneAsync, getVariableCollectionByIdAsync: async () => null, getVariableByIdAsync: async (id) => (id === "v:b" ? ask() : { id, name: id }) }, getLocalTextStylesAsync: noneAsync, getLocalPaintStylesAsync: noneAsync, getLocalEffectStylesAsync: noneAsync }); const r = await f.run.collectFacts(); return [r.used.join(), (r.unreadable || []).map((u) => u.reason).join()]; };
   const [threw, never, gone] = [await facts(() => Promise.reject(new Error("no connection"))), await facts(() => new Promise(() => {})), await facts(async () => null)];
   ok("a variable the components bind that Figma refuses or never gives is said in the facts, never left out as unused; one it says is gone is not", [threw, never].every(([u, w]) => u === "v:a" && /did not give 1 variable/.test(w)) && gone[0] === "v:a" && gone[1] === "", JSON.stringify([threw, never, gone]));
 }
@@ -660,9 +661,9 @@ ok("an icon counts its visible solid paints that no variable or style binds", un
   const run = (row, x = {}, end = "") => {
     const comp = { ...box("Card", "COMPONENT", [row]), id: "1:1", key: "kc", componentPropertyDefinitions: {} };
     const page = { type: "PAGE", id: "p1", name: "Card", loadAsync: async () => {}, children: [comp] }; comp.parent = page;
-    page.findAll = (f) => page.children.filter(f); page.findAllWithCriteria = ({ types }) => page.children.filter((n) => types.includes(n.type));
-    const variables = { ...figma.variables, getLocalVariablesAsync: async () => [], getLocalVariableCollectionsAsync: async () => [], getVariableCollectionByIdAsync: async () => null, getVariableByIdAsync: async (id) => ({ id, name: id, valuesByMode: {} }), ...x.variables };
-    return vm.runInContext(src + "\n;({ collectTokens, namesShared, walk, notesOf, glyphFill, variable, collectionOf, collectScreens, boundKept, boundSet, bound: () => boundIds, said: () => boundUnread(), collectScreensOf: (f) => { const pg = figma.root.children[0]; pg.children = [f]; f.parent = pg; return collectScreens(); } })", vm.createContext({ figma: { ...figma, root: { name: "Lib", getPluginData: () => "", setPluginData: () => {}, children: [page] }, getNodeByIdAsync: async () => null, getLocalTextStylesAsync: async () => [], getLocalPaintStylesAsync: async () => [], getLocalEffectStylesAsync: async () => [], ...x, variables }, console, setTimeout, clearTimeout }));
+    searchable(page);
+    const variables = { ...figma.variables, getLocalVariablesAsync: noneAsync, getLocalVariableCollectionsAsync: noneAsync, getVariableCollectionByIdAsync: async () => null, getVariableByIdAsync: async (id) => ({ id, name: id, valuesByMode: {} }), ...x.variables };
+    return vm.runInContext(src + "\n;({ collectTokens, namesShared, walk, notesOf, glyphFill, variable, collectionOf, collectScreens, boundKept, boundSet, bound: () => boundIds, said: () => boundUnread(), collectScreensOf: (f) => { const pg = figma.root.children[0]; pg.children = [f]; f.parent = pg; return collectScreens(); } })", vm.createContext({ figma: { ...figma, root: { name: "Lib", getPluginData: () => "", setPluginData: () => {}, children: [page] }, getNodeByIdAsync: async () => null, getLocalTextStylesAsync: noneAsync, getLocalPaintStylesAsync: noneAsync, getLocalEffectStylesAsync: noneAsync, ...x, variables }, console, setTimeout, clearTimeout }));
   };
   const row = (x) => ({ ...box("Row", "FRAME", []), id: "f", boundVariables: {}, ...x });
   const has = (r, ...parts) => r.said().some((u) => parts.every((t) => `${u.name} ${u.reason}`.includes(t)));
@@ -713,20 +714,20 @@ ok("an icon counts its visible solid paints that no variable or style binds", un
   const v = (name, id) => ({ type: "COMPONENT", name, id, width: 40, height: 20, x: 0, y: 0, children: [], componentPropertyDefinitions: {} });
   const set = { type: "COMPONENT_SET", name: "Table", id: "5:1", width: 120, height: 20, children: [v("Size=S", "5:2"), v("Size=M", "5:3"), v("Size=L", "5:4")], componentPropertyDefinitions: { Size: { type: "VARIANT", defaultValue: "S", variantOptions: ["S", "M", "L"] } } };
   for (const c of set.children) c.parent = set;
-  const pg = { type: "PAGE", id: "page:Table", name: "Table", children: [set] }; set.parent = pg; pg.findAll = (f) => pg.children.filter(f); pg.findAllWithCriteria = ({ types }) => pg.children.filter((n) => types.includes(n.type));
+  const pg = { type: "PAGE", id: "page:Table", name: "Table", children: [set] }; set.parent = pg; searchable(pg);
   figma.root = { children: [pg] };
-  const [whole] = await collectComponents({ withIcons: false, previews: [], darkModes: async () => [], scope: new Set(["5:1"]) });
-  const [part] = await collectComponents({ withIcons: false, previews: [], darkModes: async () => [], scope: new Set(["5:1"]), slice: { "5:1": [1, 3] } });
+  const [whole] = await collectComponents({ withIcons: false, previews: [], darkModes: noneAsync, scope: new Set(["5:1"]) });
+  const [part] = await collectComponents({ withIcons: false, previews: [], darkModes: noneAsync, scope: new Set(["5:1"]), slice: { "5:1": [1, 3] } });
   ok("a slice walks only its walks, in order, and says which; the rest of the set is the whole set's", part.variants.map((x) => x.name).join() === "Size=M,Size=L" && JSON.stringify(part.slice) === "[1,3,3]" && !("slice" in whole) && whole.variants.length === 3 && JSON.stringify(part.props) === JSON.stringify(whole.props), JSON.stringify(part).slice(0, 300));
 }
 // 0.90.7: a library holding thirty pages the round trip draws on had each walked, only for the store to drop them,
 // and the run crashed Figma; they are left out like a scratch page, and read when named by id
 {
-  const pageOf = (name, comp) => { const p = { type: "PAGE", id: `page:${name}`, name, children: [] }; if (comp) { comp.parent = p; p.children.push(comp); } p.findAll = (f) => p.children.filter(f); p.findAllWithCriteria = ({ types }) => p.children.filter((n) => types.includes(n.type)); return p; };
+  const pageOf = (name, comp) => { const p = { type: "PAGE", id: `page:${name}`, name, children: [] }; if (comp) { comp.parent = p; p.children.push(comp); } searchable(p); return p; };
   const mk = (name, id) => ({ type: "COMPONENT", name, id, width: 40, height: 20, children: [], componentPropertyDefinitions: {} });
   figma.root = { children: [pageOf("Switch", mk("Switch", "4:1")), pageOf("Round trip · Switch", mk("Switch", "4:2"))] };
-  const got = await collectComponents({ withIcons: false, previews: [], darkModes: async () => [] });
-  const byId = await collectComponents({ withIcons: false, previews: [], darkModes: async () => [], scope: new Set(["4:2"]) });
+  const got = await collectComponents({ withIcons: false, previews: [], darkModes: noneAsync });
+  const byId = await collectComponents({ withIcons: false, previews: [], darkModes: noneAsync, scope: new Set(["4:2"]) });
   ok("a page the round trip draws on is not walked; a run naming its component's id reads it", got.map((c) => c.page).join() === "Switch" && byId.map((c) => c.page).join() === "Round trip · Switch");
   const { DRAWING_PAGE } = (await import("node:module")).createRequire(import.meta.url)("../../../tools/snapshot/payload.cjs");
   ok("…the prefix the same one the store drops", src.includes(`/^(${DRAWING_PAGE}|`));
@@ -735,7 +736,7 @@ ok("an icon counts its visible solid paints that no variable or style binds", un
 // this file's own are named from the file, importing nothing; another library's by import, a variant by its set;
 // one that cannot be named is null, and the names stay in the order of the keys
 {
-  const pageOf = (name, comp) => { const p = { type: "PAGE", id: `page:${name}`, name, children: [comp] }; comp.parent = p; p.findAll = (f) => p.children.filter(f); p.findAllWithCriteria = ({ types }) => p.children.filter((n) => types.includes(n.type)); return p; };
+  const pageOf = (name, comp) => { const p = { type: "PAGE", id: `page:${name}`, name, children: [comp] }; comp.parent = p; searchable(p); return p; };
   const pref = [{ type: "COMPONENT", key: "local1" }, { type: "COMPONENT_SET", key: "set1" }, { type: "COMPONENT", key: "v1" }, "c1", { type: "COMPONENT", key: "gone" }];
   const card = { type: "COMPONENT", name: "Card", key: "local1", id: "2:1", width: 40, height: 20, children: [], componentPropertyDefinitions: { "Content slot#1:0": { type: "SLOT", description: "", preferredValues: pref } } };
   const imported = [];
@@ -745,7 +746,7 @@ ok("an icon counts its visible solid paints that no variable or style binds", un
     if (k === "v1") return { type: "COMPONENT", name: "Size=Small", parent: { type: "COMPONENT_SET", name: "Tag" } };
     if (k === "c1") return { type: "COMPONENT", name: "List item", parent: { type: "PAGE" } };
     throw new Error("not published"); };
-  const [got] = await collectComponents({ withIcons: false, previews: [], darkModes: async () => [] });
+  const [got] = await collectComponents({ withIcons: false, previews: [], darkModes: noneAsync });
   const slot = got.slots && got.slots["Content slot"];
   // covers walk: slot
   ok("a preferred value is named: this file's from the file, another's by import, a variant by its set; one that will not import is null",
@@ -755,7 +756,7 @@ ok("an icon counts its visible solid paints that no variable or style binds", un
   ok("…and each preferred value keeps the type Figma gives it, in the same order", JSON.stringify(slot.preferredTypes) === '["COMPONENT","COMPONENT_SET","COMPONENT",null,"COMPONENT"]', JSON.stringify(slot));
   // 0.119.0: a name the caller gives (PREF_NAMES; null for a key that names nothing) is taken, never imported
   imported.length = 0; ctx.PREF_NAMES = { set1: "Given", gone: null };
-  const [given] = await collectComponents({ withIcons: false, previews: [], darkModes: async () => [] }).finally(() => { delete ctx.PREF_NAMES; });
+  const [given] = await collectComponents({ withIcons: false, previews: [], darkModes: noneAsync }).finally(() => { delete ctx.PREF_NAMES; });
   ok("…a name given before the walk is taken as given, its key never imported; the rest as before",
     JSON.stringify(given.slots["Content slot"].preferredNames) === '["Card","Given","Tag","List item",null]' && !imported.includes("set1") && !imported.includes("gone") && imported.includes("v1"), JSON.stringify([given.slots["Content slot"].preferredNames, imported]));
   delete figma.importComponentSetByKeyAsync; delete figma.importComponentByKeyAsync; delete figma.root.findAllWithCriteria;
@@ -817,13 +818,13 @@ ok("an icon counts its visible solid paints that no variable or style binds", un
 const manifest = JSON.parse(readFileSync(fileURLToPath(new URL("../manifest.json", import.meta.url)), "utf8"));
 ok("the manifest asks for the file key, and both payloads send it", manifest.enablePrivatePluginApi === true && (src.match(/fileKey: figma\.fileKey,/g) || []).length === 2);
 {
-  const writes = [], data = {}, root = { getPluginData: (k) => data[k] || "", setPluginData: (k, v) => { writes.push(k); data[k] = v; }, getRelaunchData: () => ({}), setRelaunchData() {} };
+  const writes = [], data = {}, tools = {}, root = { getPluginData: (k) => data[k] || "", setPluginData: (k, v) => { writes.push(k); data[k] = v; }, getRelaunchData: () => tools, setRelaunchData() {} };
   const id = vm.runInContext(src + "\n;fileId()", vm.createContext({ figma: { ...figma, root }, console }));
   ok("a headless run makes no id in another plugin's data", id === null && writes.length === 0);
   // opening the window is no press (toolkit-standard §D 0, principle I2): the file is only read until Snapshot, which
   // stamps the id before it asks the router for the file, and puts the plugin under Tools
-  const asked = [], tools = {}, ui = { postMessage() {}, onmessage: null, resize() {} };
-  Object.assign(root, { name: "Library", children: [], findAllWithCriteria: () => [], getRelaunchData: () => tools, setRelaunchData: (v) => { writes.push("relaunch"); Object.assign(tools, v); } });
+  const asked = [], ui = { postMessage() {}, onmessage: null, resize() {} };
+  Object.assign(root, { name: "Library", children: [], findAllWithCriteria: noLayers, setRelaunchData: (v) => { writes.push("relaunch"); Object.assign(tools, v); } });
   vm.runInContext(src, vm.createContext({ figma: { ...figma, root, showUI() {}, ui, clientStorage: { getAsync: async () => "", setAsync: async () => {} }, getNodeByIdAsync: async () => null }, console, __html__: "", URL, setTimeout, clearTimeout, fetch: async (u) => { asked.push(String(u)); return { status: 500, json: async () => ({ ok: false, error: "refused" }) }; } }));
   for (let i = 0; i < 50 && asked.length < 2; i++) await new Promise((r) => setTimeout(r, 5));
   ok("opening the window writes nothing in the file", asked.length >= 1 && writes.length === 0, writes.join());
@@ -840,13 +841,13 @@ ok("the manifest asks for the file key, and both payloads send it", manifest.ena
 // 0.92.0: every variant was rendered as an asset wherever the file had an icon page; a components library with one
 // rendered 4 778 at 2x and crashed Figma. Now only a file the router says its project lists as an asset library.
 {
-  const asked = (answer) => vm.runInContext(src + "\n;kind().then(() => assetFile)", vm.createContext({ figma: { ...figma, fileKey: "K", root: { ...figma.root, getPluginData: () => "F" }, variables: { getLocalVariablesAsync: async () => [], getLocalVariableCollectionsAsync: async () => [{}] } }, console, fetch: answer }));
+  const asked = (answer) => vm.runInContext(src + "\n;kind().then(() => assetFile)", vm.createContext({ figma: { ...figma, fileKey: "K", root: { ...figma.root, getPluginData: () => "F" }, variables: { getLocalVariablesAsync: noneAsync, getLocalVariableCollectionsAsync: async () => [{}] } }, console, fetch: answer }));
   const reply = (body) => async () => ({ status: 200, json: async () => body });
   ok("a file the router names an asset library renders each variant", (await asked(reply({ ok: true, kind: "library", asset: true }))) === true);
   ok("…one it does not, icon page or not, renders the default alone", (await asked(reply({ ok: true, kind: "library", asset: false }))) === false && (await asked(reply({ ok: true, kind: "library" }))) === false);
   ok("…and with no router, none is one", (await asked(async () => { throw new TypeError("Failed to fetch"); })) === false);
   // a setting the router refuses (projects.cjs fileSettings: a pattern that is none) is kept, and a snapshot stops on it
-  const refused = await vm.runInContext(src + "\n;kind().then(() => refusedKind)", vm.createContext({ figma: { ...figma, fileKey: "K", root: { ...figma.root, getPluginData: () => "F" }, variables: { getLocalVariablesAsync: async () => [], getLocalVariableCollectionsAsync: async () => [{}] } }, console,
+  const refused = await vm.runInContext(src + "\n;kind().then(() => refusedKind)", vm.createContext({ figma: { ...figma, fileKey: "K", root: { ...figma.root, getPluginData: () => "F" }, variables: { getLocalVariablesAsync: noneAsync, getLocalVariableCollectionsAsync: async () => [{}] } }, console,
     fetch: async () => ({ status: 500, json: async () => ({ ok: false, error: "audit-settings pages.dividerPage in x.md is no regular expression the plugin can read" }) }) }));
   ok("a file setting the router refuses is kept by name, for the snapshot to stop on", /pages\.dividerPage/.test(refused));
   ok("…the walk reads the router's word, not the icon page", /const assetLibrary = assetFile;/.test(src) && !/assetLibrary = figma\.root\.children\.some\(isIconPage\)/.test(src));
@@ -921,9 +922,9 @@ ok("a mirror and a turn are carried apart", both.flip === "x" && both.rotation =
     exportAsync: async () => { throw new Error("the facts mode exported an SVG"); } });
   const iconSet = { type: "COMPONENT_SET", name: "plus", children: [glyph("Size=16", solid("V:1")), glyph("Size=24", solid())] };
   for (const k of iconSet.children) k.parent = iconSet;
-  const button = { type: "COMPONENT", name: "Button", parent: null, fills: [], strokes: [], effects: [], boundVariables: { itemSpacing: { type: "VARIABLE_ALIAS", id: "V:2" } }, findAll: () => [] };
+  const button = { type: "COMPONENT", name: "Button", parent: null, fills: [], strokes: [], effects: [], boundVariables: { itemSpacing: { type: "VARIABLE_ALIAS", id: "V:2" } }, findAll: noLayers };
   // 0.81.2: a component on a page a person marks Scratch binds a token the stored specs never see
-  const draft = { type: "COMPONENT", name: "Draft", parent: null, fills: [], strokes: [], effects: [], boundVariables: { itemSpacing: { type: "VARIABLE_ALIAS", id: "V:3" } }, findAll: () => [] };
+  const draft = { type: "COMPONENT", name: "Draft", parent: null, fills: [], strokes: [], effects: [], boundVariables: { itemSpacing: { type: "VARIABLE_ALIAS", id: "V:3" } }, findAll: noLayers };
   const page = (name, sets) => ({ type: "PAGE", name, findAll: (pred) => sets.filter(pred), findAllWithCriteria: ({ types }) => sets.filter((n) => types.includes(n.type)),
     findAllWithCriteria: ({ types }) => (types.includes("COMPONENT") ? sets.flatMap((x) => [x, ...(x.type === "COMPONENT_SET" ? x.children : [])]) : []) });
   const iconPage = page("❖ Icons", [iconSet]), compPage = page("❖ Button", [button]), scratch = page("Scratch", [draft]);
@@ -933,12 +934,12 @@ ok("a mirror and a turn are carried apart", both.flip === "x" && both.rotation =
   for (const c of [iconSet, ...iconSet.children]) c.findAll = c.findAll || (() => c.children || []);
   const wrote = [];
   const ff = { root, fileKey: "K", loadAllPagesAsync: async () => {}, skipInvisibleInstanceChildren: false,
-    variables: { getLocalVariablesAsync: async () => [], getLocalVariableCollectionsAsync: async () => [], getVariableByIdAsync: async (id) => vars[id] || null, getVariableCollectionByIdAsync: async () => null },
+    variables: { getLocalVariablesAsync: noneAsync, getLocalVariableCollectionsAsync: noneAsync, getVariableByIdAsync: async (id) => vars[id] || null, getVariableCollectionByIdAsync: async () => null },
     // 0.81.1: an Auto line height is measured by drawing a text; the facts mode draws nothing
     getLocalTextStylesAsync: async () => [{ id: "S:1", name: "Body", key: "k", fontName: { family: "Inter", style: "Regular" }, fontSize: 16, lineHeight: { unit: "AUTO" }, letterSpacing: { unit: "PERCENT", value: 0 }, boundVariables: {} }],
     // (a refusal alone would pass: the measure falls back to the metric when drawing fails, so each call is counted)
     createText: () => { wrote.push("text"); throw new Error("drew a text"); }, createPage: () => { wrote.push("page"); throw new Error("made a page"); },
-    loadFontAsync: async () => { wrote.push("font"); throw new Error("loaded a font to measure"); }, getLocalPaintStylesAsync: async () => [], getLocalEffectStylesAsync: async () => [], getStyleByIdAsync: async () => null };
+    loadFontAsync: async () => { wrote.push("font"); throw new Error("loaded a font to measure"); }, getLocalPaintStylesAsync: noneAsync, getLocalEffectStylesAsync: noneAsync, getStyleByIdAsync: async () => null };
   const facts = await vm.runInContext("(async () => { const __html__ = undefined; const FACTS = true;\n" + src + "\nreturn __headless(); })()",
     vm.createContext({ figma: ff, __html__: "<ui/>", console, setTimeout, clearTimeout }));
   ok("facts mode: run inside a plugin with a __html__ of its own, the shadow keeps it headless and it answers", facts && facts.fileKey === "K" && Array.isArray(facts.icons));
@@ -1031,7 +1032,7 @@ ok("a mirror and a turn are carried apart", both.flip === "x" && both.rotation =
   const comp = (name) => ({ name, type: "COMPONENT", id: name, parent: { type: "PAGE" }, get componentPropertyDefinitions() { reads++; return {}; } });
   figma.root = { children: [{ name: "Chip", type: "PAGE", findAll: (f) => [comp("A"), comp("B")].filter(f), findAllWithCriteria: ({ types }) => [comp("A"), comp("B")].filter((n) => types.includes(n.type)) }] };
   vm.runInContext("cancelled = true", ctx);
-  const stopped = await collectComponents({ withIcons: false, previews: [], darkModes: async () => [] }).then(() => null, (e) => e);
+  const stopped = await collectComponents({ withIcons: false, previews: [], darkModes: noneAsync }).then(() => null, (e) => e);
   vm.runInContext("cancelled = false", ctx);
   ok("a cancelled run stops before the next component, and says it was cancelled", stopped && stopped.constructor.name === "Cancelled" && reads === 0);
 }
@@ -1047,10 +1048,10 @@ ok("a mirror and a turn are carried apart", both.flip === "x" && both.rotation =
     v2: { id: "v2", name: "Grey", key: "k2", scopes: [], resolvedType: "FLOAT", variableCollectionId: "Primitives", valuesByMode: { "p-1": 1, "p-2": 2 } },
     v3: { id: "v3", name: "Hex", key: "k3", scopes: [], resolvedType: "STRING", variableCollectionId: "Primitives", valuesByMode: { "p-1": "#ffffff", "p-2": "#ffffff" } },
   };
-  const page = { type: "PAGE", name: "Page", children: [], findAll: () => [], findAllWithCriteria: () => [] };
-  const ff = { root: { name: "Lib", children: [page], getPluginData: () => "", findAllWithCriteria: () => [] }, fileKey: "K",
-    variables: { getLocalVariablesAsync: async () => [], getLocalVariableCollectionsAsync: async () => [theme, prim], getVariableByIdAsync: async (id) => vars[id] || null, getVariableCollectionByIdAsync: async (id) => ({ Theme: theme, Primitives: prim })[id] || null },
-    getLocalTextStylesAsync: async () => [], getLocalPaintStylesAsync: async () => [], getLocalEffectStylesAsync: async () => [], getStyleByIdAsync: async () => null };
+  const page = { type: "PAGE", name: "Page", children: [], findAll: noLayers, findAllWithCriteria: noLayers };
+  const ff = { root: { name: "Lib", children: [page], getPluginData: () => "", findAllWithCriteria: noLayers }, fileKey: "K",
+    variables: { getLocalVariablesAsync: noneAsync, getLocalVariableCollectionsAsync: async () => [theme, prim], getVariableByIdAsync: async (id) => vars[id] || null, getVariableCollectionByIdAsync: async (id) => ({ Theme: theme, Primitives: prim })[id] || null },
+    getLocalTextStylesAsync: noneAsync, getLocalPaintStylesAsync: noneAsync, getLocalEffectStylesAsync: noneAsync, getStyleByIdAsync: async () => null };
   const c = vm.createContext({ figma: ff, console, setTimeout, clearTimeout });
   const t = await vm.runInContext(src + "\n;collectTokens()", c);
   // covers walk: var-modes
@@ -1087,10 +1088,10 @@ ok("a mirror and a turn are carried apart", both.flip === "x" && both.rotation =
   const one = coll("c1", ["v1"]), two = coll("c2", ["v2"]);
   const vars = { v1: { id: "v1", name: "pill-edge", key: "k1", scopes: [], variableCollectionId: "c1", valuesByMode: { m: 1 } }, v2: { id: "v2", name: "pill-edge", key: "k2", scopes: [], variableCollectionId: "c2", valuesByMode: { m: 2 } } };
   const calls = { vars: 0, cols: 0, byId: 0 };
-  const page = { type: "PAGE", name: "Page", children: [], findAll: () => [], findAllWithCriteria: () => [] };
-  const ff = { root: { name: "Lib", children: [page], getPluginData: () => "", findAllWithCriteria: () => [] }, fileKey: "K",
+  const page = { type: "PAGE", name: "Page", children: [], findAll: noLayers, findAllWithCriteria: noLayers };
+  const ff = { root: { name: "Lib", children: [page], getPluginData: () => "", findAllWithCriteria: noLayers }, fileKey: "K",
     variables: { getLocalVariablesAsync: async () => (calls.vars++, Object.values(vars)), getLocalVariableCollectionsAsync: async () => (calls.cols++, [one, two]), getVariableByIdAsync: async (id) => (calls.byId++, vars[id] || null), getVariableCollectionByIdAsync: async (id) => (calls.byId++, ({ c1: one, c2: two })[id] || null) },
-    getLocalTextStylesAsync: async () => [], getLocalPaintStylesAsync: async () => [], getLocalEffectStylesAsync: async () => [], getStyleByIdAsync: async () => null };
+    getLocalTextStylesAsync: noneAsync, getLocalPaintStylesAsync: noneAsync, getLocalEffectStylesAsync: noneAsync, getStyleByIdAsync: async () => null };
   const c = vm.createContext({ figma: ff, console, setTimeout, clearTimeout });
   const { collectTokens: tokens, walk: w, variable: v, collectionOf: co, namesShared: ns } = vm.runInContext(src + "\n;({ collectTokens, walk, variable, collectionOf, namesShared })", c);
   const layer = { ...box("Pill", "FRAME"), strokes: [{ type: "SOLID", visible: true, opacity: 1, color: { r: 0, g: 0, b: 0 }, boundVariables: { color: { type: "VARIABLE_ALIAS", id: "v2" } } }], strokeWeight: 1 };
@@ -1121,10 +1122,10 @@ ok("a mirror and a turn are carried apart", both.flip === "x" && both.rotation =
   label.parent = comp;
   const page = { type: "PAGE", name: "Page", children: [comp], findAll: () => [comp], findAllWithCriteria: ({ types }) => (types.includes("COMPONENT") ? [comp] : []) };
   // (a round trip's drawing page, whose layers are never searched: one holds a shadow no component uses)
-  const drawing = { type: "PAGE", name: "Round trip · Box", children: [], findAll: () => [], findAllWithCriteria: () => { throw new Error("searched a drawing page"); } };
-  const ff = { root: { name: "Lib", children: [page, drawing], getPluginData: () => "", findAllWithCriteria: () => [] }, fileKey: "K",
-    variables: { getLocalVariablesAsync: async () => [], getLocalVariableCollectionsAsync: async () => [], getVariableByIdAsync: async (id) => vars[id] || null, getVariableCollectionByIdAsync: async (id) => ({ s1: one, s2: two, s3: three })[id] || null },
-    getLocalTextStylesAsync: async () => [], getLocalPaintStylesAsync: async () => [], getLocalEffectStylesAsync: async () => [], getStyleByIdAsync: async (id) => (id === "S:e1" ? shadow : null) };
+  const drawing = { type: "PAGE", name: "Round trip · Box", children: [], findAll: noLayers, findAllWithCriteria: () => { throw new Error("searched a drawing page"); } };
+  const ff = { root: { name: "Lib", children: [page, drawing], getPluginData: () => "", findAllWithCriteria: noLayers }, fileKey: "K",
+    variables: { getLocalVariablesAsync: noneAsync, getLocalVariableCollectionsAsync: noneAsync, getVariableByIdAsync: async (id) => vars[id] || null, getVariableCollectionByIdAsync: async (id) => ({ s1: one, s2: two, s3: three })[id] || null },
+    getLocalTextStylesAsync: noneAsync, getLocalPaintStylesAsync: noneAsync, getLocalEffectStylesAsync: noneAsync, getStyleByIdAsync: async (id) => (id === "S:e1" ? shadow : null) };
   const c = vm.createContext({ figma: ff, console, setTimeout, clearTimeout });
   const t = await vm.runInContext(src + "\n;collectTokens()", c);
   const sp = t.collections.Space;
@@ -1147,11 +1148,11 @@ ok("a mirror and a turn are carried apart", both.flip === "x" && both.rotation =
   const vars = { vl: v("vl", "-025", local, { "l-1": 2 }), vr: v("vr", "⚠️ Space025", far, { "r-1": 2 }, { hiddenFromPublishing: true }), vr2: v("vr2", "⚠️ Space050", far, { "r-1": 4 }, { hiddenFromPublishing: true }),
     vn: v("vn", "Min width", nav, { "n-xl": 1200, "n-s": 320 }, { hiddenFromPublishing: true }) };
   const bound = { boundVariables: { paddingLeft: { type: "VARIABLE_ALIAS", id: "vr" }, minWidth: { type: "VARIABLE_ALIAS", id: "vn" } } };
-  const comp = { type: "COMPONENT", name: "Box", parent: null, ...bound, findAll: () => [] };
+  const comp = { type: "COMPONENT", name: "Box", parent: null, ...bound, findAll: noLayers };
   const page = { type: "PAGE", name: "Page", children: [comp], findAll: () => [comp], findAllWithCriteria: ({ types }) => (types.includes("COMPONENT") ? [comp] : []) };
-  const ff = { root: { name: "Lib", children: [page], getPluginData: () => "", findAllWithCriteria: () => [] }, fileKey: "K",
+  const ff = { root: { name: "Lib", children: [page], getPluginData: () => "", findAllWithCriteria: noLayers }, fileKey: "K",
     variables: { getLocalVariablesAsync: async () => [vars.vl], getLocalVariableCollectionsAsync: async () => [local], getVariableByIdAsync: async (id) => vars[id] || null, getVariableCollectionByIdAsync: async (id) => ({ L1: local, R1: far, R2: nav })[id] || null },
-    getLocalTextStylesAsync: async () => [], getLocalPaintStylesAsync: async () => [], getLocalEffectStylesAsync: async () => [], getStyleByIdAsync: async () => null };
+    getLocalTextStylesAsync: noneAsync, getLocalPaintStylesAsync: noneAsync, getLocalEffectStylesAsync: noneAsync, getStyleByIdAsync: async () => null };
   // (a name both hold, bound from the remote's: recorded under the entry's name, as the tokens hold it)
   const dupL = v("vdl", "gap", local, { "l-1": 1 }), dupR = v("vdr", "gap", far, { "r-1": 9 });
   bound.boundVariables.itemSpacing = { type: "VARIABLE_ALIAS", id: "vdr" };
@@ -1194,14 +1195,14 @@ ok("a mirror and a turn are carried apart", both.flip === "x" && both.rotation =
     put(v("VariableID:kold/16382:640", "only/old", oldC, { "o:0": 5, "o:1": 6 }), oldC);
     put(v("VariableID:kborder/10000:2", "border/default", helper, { "h:0": 7 }), helper);
     if (flip) { base.variableIds.reverse(); for (const c of [oldC, newC]) c.variableIds.reverse(); }
-    const bind = (name, id) => ({ type: "COMPONENT", name, parent: null, boundVariables: { fills: [a(id)] }, findAll: () => [] });
+    const bind = (name, id) => ({ type: "COMPONENT", name, parent: null, boundVariables: { fills: [a(id)] }, findAll: noLayers });
     const comps = [bind("Old", "VariableID:kborder/16382:635"), bind("New", "VariableID:kborder/30077:3"), bind("Swatch", "VariableID:kn300/2242:47"), bind("Icon", "VariableID:kborder/10000:2")];
     if (flip) comps.reverse();
     const cols = Object.fromEntries([base, oldC, newC, helper].map((c) => [c.id, c]));
     const page = { type: "PAGE", name: "Page", children: comps, findAll: () => comps, findAllWithCriteria: ({ types }) => (types.includes("COMPONENT") ? comps : []) };
-    const ff = { root: { name: "Lib", children: [page], getPluginData: () => "", findAllWithCriteria: () => [] }, fileKey: "K",
-      variables: { getLocalVariablesAsync: async () => [], getLocalVariableCollectionsAsync: async () => [], getVariableByIdAsync: async (id) => vars[id] || null, getVariableCollectionByIdAsync: async (id) => cols[id] || null },
-      getLocalTextStylesAsync: async () => [], getLocalPaintStylesAsync: async () => [], getLocalEffectStylesAsync: async () => [], getStyleByIdAsync: async () => null };
+    const ff = { root: { name: "Lib", children: [page], getPluginData: () => "", findAllWithCriteria: noLayers }, fileKey: "K",
+      variables: { getLocalVariablesAsync: noneAsync, getLocalVariableCollectionsAsync: noneAsync, getVariableByIdAsync: async (id) => vars[id] || null, getVariableCollectionByIdAsync: async (id) => cols[id] || null },
+      getLocalTextStylesAsync: noneAsync, getLocalPaintStylesAsync: noneAsync, getLocalEffectStylesAsync: noneAsync, getStyleByIdAsync: async () => null };
     const t = await vm.runInContext(src + "\n;collectTokens()", vm.createContext({ figma: ff, console, setTimeout, clearTimeout }));
     return t.collections;
   };
@@ -1222,9 +1223,9 @@ ok("a mirror and a turn are carried apart", both.flip === "x" && both.rotation =
   const comp = { type: "COMPONENT", name: "Comment", parent: null, findAll: (f) => [dot].filter(f || (() => true)) };
   dot.parent = comp;
   const page = { type: "PAGE", name: "Page", children: [comp], findAll: () => [comp], findAllWithCriteria: ({ types }) => (types.includes("TEXT") ? [dot] : types.includes("COMPONENT") ? [comp] : []) };
-  const ff = { root: { name: "Lib", children: [page], getPluginData: () => "", findAllWithCriteria: () => [] }, fileKey: "K",
-    variables: { getLocalVariablesAsync: async () => [], getLocalVariableCollectionsAsync: async () => [], getVariableByIdAsync: async () => null, getVariableCollectionByIdAsync: async () => null },
-    getLocalTextStylesAsync: async () => [], getLocalPaintStylesAsync: async () => [], getLocalEffectStylesAsync: async () => [], getStyleByIdAsync: async (id) => (id === "S:p1" ? style : null) };
+  const ff = { root: { name: "Lib", children: [page], getPluginData: () => "", findAllWithCriteria: noLayers }, fileKey: "K",
+    variables: { getLocalVariablesAsync: noneAsync, getLocalVariableCollectionsAsync: noneAsync, getVariableByIdAsync: async () => null, getVariableCollectionByIdAsync: async () => null },
+    getLocalTextStylesAsync: noneAsync, getLocalPaintStylesAsync: noneAsync, getLocalEffectStylesAsync: noneAsync, getStyleByIdAsync: async (id) => (id === "S:p1" ? style : null) };
   const t = await vm.runInContext(src + "\n;collectTokens()", vm.createContext({ figma: ff, console, setTimeout, clearTimeout }));
   const got = t.textStyles.find((x) => x.name === "Paragraph/Default");
   // covers walk: text-style
@@ -1237,10 +1238,10 @@ ok("a mirror and a turn are carried apart", both.flip === "x" && both.rotation =
   const styleOf = (id) => ({ id, type: "TEXT", name: `Body ${id}`, key: id, fontName: { family: "Inter", style: "Regular" }, fontSize: 16, lineHeight: { unit: "AUTO" }, letterSpacing: { unit: "PERCENT", value: 0 }, boundVariables: {} });
   const drawn = { type: "TEXT", textStyleId: "S:d", textAutoResize: "WIDTH_AND_HEIGHT", characters: "Hg", height: 22, fontName: { family: "Inter", style: "Regular" }, lineHeight: { unit: "PIXELS", value: 22 }, fontSize: 16 };
   const run = async (loadFontAsync, id, cutNow) => {
-    const page = { type: "PAGE", name: "Page", children: [], findAll: () => [], findAllWithCriteria: ({ types }) => (types.includes("TEXT") ? [drawn] : []) };
-    const ff = { root: { name: "Lib", children: [page], getPluginData: () => "", findAllWithCriteria: () => [] }, fileKey: "K", loadFontAsync,
-      variables: { getLocalVariablesAsync: async () => [], getLocalVariableCollectionsAsync: async () => [], getVariableByIdAsync: async () => null, getVariableCollectionByIdAsync: async () => null },
-      getLocalTextStylesAsync: async () => [styleOf(id)], getLocalPaintStylesAsync: async () => [], getLocalEffectStylesAsync: async () => [], getStyleByIdAsync: async () => null };
+    const page = { type: "PAGE", name: "Page", children: [], findAll: noLayers, findAllWithCriteria: ({ types }) => (types.includes("TEXT") ? [drawn] : []) };
+    const ff = { root: { name: "Lib", children: [page], getPluginData: () => "", findAllWithCriteria: noLayers }, fileKey: "K", loadFontAsync,
+      variables: { getLocalVariablesAsync: noneAsync, getLocalVariableCollectionsAsync: noneAsync, getVariableByIdAsync: async () => null, getVariableCollectionByIdAsync: async () => null },
+      getLocalTextStylesAsync: async () => [styleOf(id)], getLocalPaintStylesAsync: noneAsync, getLocalEffectStylesAsync: noneAsync, getStyleByIdAsync: async () => null };
     // (cutNow: the font's 4 s wait elapses at once; every other wait is real)
     const t = await vm.runInContext(src + "\n;collectTokens()", vm.createContext({ figma: ff, console, setTimeout: (f, ms) => (cutNow && ms === 4000 ? (f(), 0) : setTimeout(f, ms)), clearTimeout }));
     return t;
@@ -1256,10 +1257,10 @@ ok("a mirror and a turn are carried apart", both.flip === "x" && both.rotation =
   // late: five styles of a font that hangs cost five minutes)
   {
     let waits = 0;
-    const page = { type: "PAGE", name: "Page", children: [], findAll: () => [], findAllWithCriteria: () => [] };
-    const ff = { root: { name: "Lib", children: [page], getPluginData: () => "", findAllWithCriteria: () => [] }, fileKey: "K", loadFontAsync: () => new Promise(() => {}),
-      variables: { getLocalVariablesAsync: async () => [], getLocalVariableCollectionsAsync: async () => [], getVariableByIdAsync: async () => null, getVariableCollectionByIdAsync: async () => null },
-      getLocalTextStylesAsync: async () => ["S:1", "S:2", "S:3", "S:4", "S:5"].map(styleOf), getLocalPaintStylesAsync: async () => [], getLocalEffectStylesAsync: async () => [], getStyleByIdAsync: async () => null };
+    const page = { type: "PAGE", name: "Page", children: [], findAll: noLayers, findAllWithCriteria: noLayers };
+    const ff = { root: { name: "Lib", children: [page], getPluginData: () => "", findAllWithCriteria: noLayers }, fileKey: "K", loadFontAsync: () => new Promise(() => {}),
+      variables: { getLocalVariablesAsync: noneAsync, getLocalVariableCollectionsAsync: noneAsync, getVariableByIdAsync: async () => null, getVariableCollectionByIdAsync: async () => null },
+      getLocalTextStylesAsync: async () => ["S:1", "S:2", "S:3", "S:4", "S:5"].map(styleOf), getLocalPaintStylesAsync: noneAsync, getLocalEffectStylesAsync: noneAsync, getStyleByIdAsync: async () => null };
     const five = await vm.runInContext(src + "\n;collectTokens()", vm.createContext({ figma: ff, console, setTimeout: (f, ms) => (ms === 4000 ? (waits++, f(), 0) : setTimeout(f, ms)), clearTimeout }));
     ok("…a font that hangs is waited for three times, not once a style, and every style says it was cut", waits === 3 && five.textStyles.length === 5 && five.textStyles.every((x) => x.lineHeightTimedOut === true), `${waits} waits; ${JSON.stringify(five.textStyles.map((x) => x.lineHeightTimedOut))}`);
     // (the next run in the same window waits again: freshLookups clears the count)
@@ -1276,7 +1277,7 @@ ok("a mirror and a turn are carried apart", both.flip === "x" && both.rotation =
   let asked = 0; const posted = [];
   const fw = { ...figma, root: { name: "Lib", children: [], getPluginData: () => "", setPluginData() {} },
     showUI() {}, ui: { postMessage: (m) => posted.push(m), onmessage: null }, clientStorage: { getAsync: async () => "", setAsync: async () => {} },
-    getNodeByIdAsync: async () => null, variables: { getVariableByIdAsync: () => { asked++; return new Promise(() => {}); }, getLocalVariablesAsync: async () => [], getLocalVariableCollectionsAsync: async () => [] } };
+    getNodeByIdAsync: async () => null, variables: { getVariableByIdAsync: () => { asked++; return new Promise(() => {}); }, getLocalVariablesAsync: noneAsync, getLocalVariableCollectionsAsync: noneAsync } };
   // the wait for one id elapses at once; a list's (LIST_WAIT) never does, as a list Figma answers
   const now = (f, ms) => { if (ms !== 30000) f(); return 0; };
   const vctx = vm.createContext({ figma: fw, console, __html__: "", fetch: () => new Promise(() => {}), setTimeout: now, clearTimeout() {} });
@@ -1369,7 +1370,7 @@ ok("a mirror and a turn are carried apart", both.flip === "x" && both.rotation =
     const failed = await v("VariableID:1:7");
     ok("a list that fails leaves each id asked by id, waited for and counted", failed === null && asked === 1 && vm.runInContext("unanswered", vctx) === 1, JSON.stringify({ failed, asked, u: vm.runInContext("unread", vctx) }));
     ok("…while a reader of the whole list is told", await vm.runInContext("ownVariables()", vctx).then(() => false, (e) => /closing/.test(e.message)));
-    Object.assign(fw.variables, { getLocalVariablesAsync: async () => [], getLocalVariableCollectionsAsync: async () => [] });
+    Object.assign(fw.variables, { getLocalVariablesAsync: noneAsync, getLocalVariableCollectionsAsync: noneAsync });
     delete fw.variables.getVariableCollectionByIdAsync;
     vm.runInContext("freshLookups()", vctx);
   }
@@ -1378,7 +1379,7 @@ ok("a mirror and a turn are carried apart", both.flip === "x" && both.rotation =
   {
     const waits = []; let byId = 0;
     const mine = { id: "VariableID:1:2", name: "Schemes/Error" };
-    const fl = { ...fw, variables: { getLocalVariablesAsync: () => new Promise(() => {}), getLocalVariableCollectionsAsync: async () => [], getVariableByIdAsync: async (id) => { byId++; return id === mine.id ? mine : null; } } };
+    const fl = { ...fw, variables: { getLocalVariablesAsync: () => new Promise(() => {}), getLocalVariableCollectionsAsync: noneAsync, getVariableByIdAsync: async (id) => { byId++; return id === mine.id ? mine : null; } } };
     const lc = vm.createContext({ figma: fl, console, __html__: "", fetch: () => new Promise(() => {}), setTimeout: (f, ms) => { waits.push(ms); if (ms === 30000) f(); return 0; }, clearTimeout() {} });
     const lv = vm.runInContext(src + "\n;variable", lc);
     const got = await Promise.race([lv("VariableID:1:2"), new Promise((r) => setTimeout(() => r("hung"), 2000))]);
@@ -1422,7 +1423,7 @@ ok("a mirror and a turn are carried apart", both.flip === "x" && both.rotation =
 // under bindings, as a bound number is: a layer one mode hides drew in every mode
 {
   const vars = { vb: { id: "vb", name: "Show/Badge", resolvedType: "BOOLEAN" } };
-  const fv = { variables: { getVariableByIdAsync: async (id) => vars[id] || null, getLocalVariablesAsync: async () => [], getLocalVariableCollectionsAsync: async () => [] }, getStyleByIdAsync: async () => null };
+  const fv = { variables: { getVariableByIdAsync: async (id) => vars[id] || null, getLocalVariablesAsync: noneAsync, getLocalVariableCollectionsAsync: noneAsync }, getStyleByIdAsync: async () => null };
   const w = vm.runInContext(src + "\n;walk", vm.createContext({ figma: fv, console, setTimeout, clearTimeout }));
   const badge = { ...box("Badge", "FRAME"), boundVariables: { visible: { type: "VARIABLE_ALIAS", id: "vb" } } };
   const got = await w(box("Row", "FRAME", [badge]), 0);
@@ -1532,13 +1533,13 @@ ok("a mirror and a turn are carried apart", both.flip === "x" && both.rotation =
   const run = async (head, strict = false) => {
     const button = { ...box("Button", "COMPONENT"), id: "1:1", parent: null, fills: [], effects: [], strokeWeight: 1,
       strokes: [{ type: "SOLID", visible: true, opacity: 1, color: { r: 1, g: 0, b: 0 }, boundVariables: { color: alias("Lib/v:r") } }],
-      componentPropertyDefinitions: {}, findAll: () => [], findAllWithCriteria: () => [] };
+      componentPropertyDefinitions: {}, findAll: noLayers, findAllWithCriteria: noLayers };
     const page = { type: "PAGE", id: "0:1", name: "❖ Button", children: [button], loadAsync: async () => {}, findAll: (f) => [button].filter(f), findAllWithCriteria: ({ types }) => (types.includes("COMPONENT") ? [button] : []) };
     button.parent = page;
     const root = { name: "Lib file", children: [page], getPluginData: () => "", findAllWithCriteria: ({ types }) => (types.includes("COMPONENT") ? [button] : []) };
     const ff = { root, fileKey: "K", currentPage: page, loadAllPagesAsync: async () => {}, skipInvisibleInstanceChildren: false, getNodeByIdAsync: async (id) => (id === button.id ? button : null),
       variables: { getLocalVariablesAsync: async () => [vars["v:l"]], getLocalVariableCollectionsAsync: async () => [colls["c:l"]], getVariableByIdAsync: async (id) => vars[id] || null, getVariableCollectionByIdAsync: async (id) => colls[id] || null },
-      getLocalTextStylesAsync: async () => [], getLocalPaintStylesAsync: async () => [], getLocalEffectStylesAsync: async () => [], getStyleByIdAsync: async () => null };
+      getLocalTextStylesAsync: noneAsync, getLocalPaintStylesAsync: noneAsync, getLocalEffectStylesAsync: noneAsync, getStyleByIdAsync: async () => null };
     // (strict: a scoped run reads no style, so none is served)
     if (strict) for (const k of ['getLocalTextStylesAsync', 'getLocalPaintStylesAsync', 'getLocalEffectStylesAsync']) ff[k] = async () => { throw new Error(`a scoped run read styles (${k})`); };
     return vm.runInContext("(async () => { const __html__ = undefined; " + head + "\n" + src + "\nreturn __headless(); })()", vm.createContext({ figma: ff, __html__: "<ui/>", console, setTimeout, clearTimeout }));
@@ -1571,7 +1572,7 @@ ok("a mirror and a turn are carried apart", both.flip === "x" && both.rotation =
 {
   const fast = (f) => setTimeout(f, 0);
   const vars = { "v:h": { id: "v:h", name: "pill-edge", variableCollectionId: "c:hang" } };
-  const fh = { variables: { getVariableByIdAsync: async (id) => vars[id] || null, getLocalVariablesAsync: async () => [], getLocalVariableCollectionsAsync: async () => [], getVariableCollectionByIdAsync: () => new Promise(() => {}) }, getStyleByIdAsync: async () => null };
+  const fh = { variables: { getVariableByIdAsync: async (id) => vars[id] || null, getLocalVariablesAsync: noneAsync, getLocalVariableCollectionsAsync: noneAsync, getVariableCollectionByIdAsync: () => new Promise(() => {}) }, getStyleByIdAsync: async () => null };
   const c = vm.createContext({ figma: fh, console, setTimeout: fast, clearTimeout });
   const { walk: w, freshLookups: fresh } = vm.runInContext(src + "\n;({ walk, freshLookups })", c);
   fresh(); vm.runInContext('sharedNames = new Set(["pill-edge"])', c);
@@ -1700,7 +1701,7 @@ ok("a mirror and a turn are carried apart", both.flip === "x" && both.rotation =
   const single = { type: "COMPONENT", name: "Type=Single", id: "5:1", parent: null, key: "ks", componentPropertyDefinitions: {} };
   const multi = { type: "COMPONENT", name: "Type=Multi", id: "5:2", parent: null, key: "km", componentPropertyDefinitions: {} };
   const at = (b, id, name, type, children = []) => ({ ...box(name, type, children), id });
-  const itemOf = (id, m) => ({ ...at(box, id, "Item", "INSTANCE", [at(box, id + ";1:1", "Check", "FRAME")]), getMainComponentAsync: async () => m, overrides: [], exposedInstances: [], componentProperties: {} });
+  const itemOf = (id, m) => ({ ...at(box, id, "Item", "INSTANCE", [at(box, id + ";1:1", "Check", "FRAME")]), getMainComponentAsync: gives(m), overrides: [], exposedInstances: [], componentProperties: {} });
   // the menu's main: a list frame holding two items of the single-select variant
   const menuMain = { ...at(box, "6:1", "Menu", "COMPONENT", [at(box, "6:2", "List", "FRAME", [itemOf("6:3", single), itemOf("6:4", single)])]), parent: null, key: "kmenu", componentPropertyDefinitions: {} };
   const menu = (second) => ({ ...at(box, "7:1", "Menu", "INSTANCE", [at(box, "I7:1;6:2", "List", "FRAME", [itemOf("I7:1;6:3", single), itemOf("I7:1;6:4", second)])]),
@@ -1725,10 +1726,10 @@ ok("a mirror and a turn are carried apart", both.flip === "x" && both.rotation =
   // one swapped to X2, each with its dot switched to V=B inside)
   const dotA = { type: "COMPONENT", name: "V=A", id: "5:7", parent: null, key: "kda", componentPropertyDefinitions: {} };
   const dotB = { type: "COMPONENT", name: "V=B", id: "5:8", parent: null, key: "kdb", componentPropertyDefinitions: {} };
-  const dot = (id, m) => ({ ...at(box, id, "Dot", "INSTANCE"), getMainComponentAsync: async () => m, overrides: [], exposedInstances: [], componentProperties: {} });
+  const dot = (id, m) => ({ ...at(box, id, "Dot", "INSTANCE"), getMainComponentAsync: gives(m), overrides: [], exposedInstances: [], componentProperties: {} });
   const X2 = { ...at(box, "4:5", "X2", "COMPONENT", [dot("4:6", dotA)]), parent: null, key: "kx2", componentPropertyDefinitions: {} };
   const X1 = { ...at(box, "4:3", "X1", "COMPONENT", [dot("4:4", dotA)]), parent: null, key: "kx1", componentPropertyDefinitions: {} };
-  const xOf = (id, m, d) => ({ ...at(box, id, "Icon", "INSTANCE", [d]), getMainComponentAsync: async () => m, overrides: [], exposedInstances: [], componentProperties: {}, componentPropertyReferences: { mainComponent: "Icon#1:2" } });
+  const xOf = (id, m, d) => ({ ...at(box, id, "Icon", "INSTANCE", [d]), getMainComponentAsync: gives(m), overrides: [], exposedInstances: [], componentProperties: {}, componentPropertyReferences: { mainComponent: "Icon#1:2" } });
   const hostMain = { ...at(box, "4:7", "Host", "COMPONENT", [xOf("4:8", X1, dot("I4:8;4:4", dotA))]), parent: null, key: "khost", componentPropertyDefinitions: {} };
   const host = (m, d) => ({ ...at(box, "4:9", "Host", "INSTANCE", [xOf("I4:9;4:8", m, d)]), getMainComponentAsync: async () => hostMain, overrides: [], exposedInstances: [], componentProperties: { "Icon#1:2": { type: "INSTANCE_SWAP", value: m.id } } });
   ok("…while inside one its swap property sets, at its default, a variant switched is found", Array.isArray((await walk(host(X1, dot("I4:9;4:8;4:4", dotB)), 1)).children));
@@ -1920,9 +1921,9 @@ ok("a mirror and a turn are carried apart", both.flip === "x" && both.rotation =
   const set = { type: "COMPONENT_SET", name: "Button", id: "7:1", width: 100, height: 40, x: 0, y: 0, children: [vnt("7:2", "Kind=A", { [old.id]: "b" }), vnt("7:3", "Kind=B", { [later.id]: "c" })],
     componentPropertyDefinitions: { Kind: { type: "VARIANT", defaultValue: "A", variantOptions: ["A", "B"] } } };
   for (const v of set.children) v.parent = set;
-  const pg = { type: "PAGE", id: "page:B", name: "Button", children: [set] }; set.parent = pg; pg.findAll = (f) => pg.children.filter(f); pg.findAllWithCriteria = ({ types }) => pg.children.filter((n) => types.includes(n.type));
+  const pg = { type: "PAGE", id: "page:B", name: "Button", children: [set] }; set.parent = pg; searchable(pg);
   const rootWas = figma.root; figma.root = { children: [pg] };
-  const [lib] = await collectComponents({ withIcons: false, previews: [], darkModes: async () => [] });
+  const [lib] = await collectComponents({ withIcons: false, previews: [], darkModes: noneAsync });
   figma.root = rootWas;
   const va = lib && lib.variants.find((t) => t.name === "Kind=A");
   ok("…and in a library run, a set's variant is named by the later version another of its variants sets", va && JSON.stringify(va.children[0].modes) === JSON.stringify({ Helper: "primary" }), JSON.stringify(va && va.children[0]));
@@ -2009,10 +2010,10 @@ ok("a mirror and a turn are carried apart", both.flip === "x" && both.rotation =
     fills: [paint("v134:ring")], dashPattern: [10, 5], cornerRadius: 5, boundVariables: { topLeftRadius: alias("v134:corner"), topRightRadius: alias("v134:corner"), bottomRightRadius: alias("v134:corner"), bottomLeftRadius: alias("v134:corner") },
     componentPropertyDefinitions: { Kind: { type: "VARIANT", defaultValue: "A", variantOptions: ["A", "B"] }, "Icon#3:1": { type: "INSTANCE_SWAP", defaultValue: "9:2" } } };
   for (const v of set.children) v.parent = set;
-  const pg = { type: "PAGE", id: "page:T", name: "Tile", children: [set] }; set.parent = pg; pg.findAll = (f) => pg.children.filter(f); pg.findAllWithCriteria = ({ types }) => pg.children.filter((n) => types.includes(n.type));
+  const pg = { type: "PAGE", id: "page:T", name: "Tile", children: [set] }; set.parent = pg; searchable(pg);
   figma.root = { children: [pg] };
   figma.getNodeByIdAsync = async (id) => (id === "9:2" ? star : findById(id));
-  const [lib] = await collectComponents({ withIcons: false, previews: [], darkModes: async () => [] });
+  const [lib] = await collectComponents({ withIcons: false, previews: [], darkModes: noneAsync });
   const tv = (lib && lib.variables) || {};
   ok("a set's spec records each variable its walks name, by id, key and collection's id", JSON.stringify(tv["Space/8"]) === JSON.stringify({ id: "v134:pad", key: "key-v134:pad", collectionId: "c134:a" }) && tv.Fade && tv.Fade.key === "key-v134:stop" && tv["Shadow/ink"] && tv["Shadow/ink"].id === "v134:fx", JSON.stringify(tv));
   ok("…a name two variables answer to lists both, never one picked", Array.isArray(tv.Brand) && tv.Brand.map((x) => x.collectionId).join() === "c134:a,c134:b", JSON.stringify(tv.Brand));
@@ -2060,9 +2061,9 @@ ok("a mirror and a turn are carried apart", both.flip === "x" && both.rotation =
   const set = { type: "COMPONENT_SET", name: "Panel", id: "8:11", width: 100, height: 40, x: 0, y: 0, children: [vA, vB],
     componentPropertyDefinitions: { Size: { type: "VARIANT", defaultValue: "sm", variantOptions: ["sm", "lg"] }, "Label#4:1": { type: "TEXT", defaultValue: "Continue" }, "Content#4:2": { type: "SLOT", description: "" }, "Bound#4:3": { type: "TEXT", defaultValue: { type: "VARIABLE_ALIAS", id: "v:1" } } } };
   for (const v of set.children) v.parent = set;
-  const pg = { type: "PAGE", id: "page:P", name: "Panel", children: [set] }; set.parent = pg; pg.findAll = (f) => pg.children.filter(f); pg.findAllWithCriteria = ({ types }) => pg.children.filter((n) => types.includes(n.type));
+  const pg = { type: "PAGE", id: "page:P", name: "Panel", children: [set] }; set.parent = pg; searchable(pg);
   figma.root = { children: [pg] }; figma.getNodeByIdAsync = findById;
-  const [lib] = await collectComponents({ withIcons: false, previews: [], darkModes: async () => [] });
+  const [lib] = await collectComponents({ withIcons: false, previews: [], darkModes: noneAsync });
   ok("a text property's default is recorded as Figma keeps it, never the words its layer holds; one bound to a variable is not", lib && JSON.stringify(lib.textDefaults) === JSON.stringify({ Label: "Continue" }), JSON.stringify(lib && lib.textDefaults));
   ok("…and a slot property names the slot layers it is, by the layer's slotContentId, never by the layer's name", lib && lib.slots && lib.slots.Content && JSON.stringify(lib.slots.Content.layers) === JSON.stringify([["Items"]]) && !("variants" in lib.slots.Content), JSON.stringify(lib && lib.slots));
   // (review L3) its variants where only some hold the layer, a layer per variant, several per property, an unbound slot,
@@ -2073,9 +2074,9 @@ ok("a mirror and a turn are carried apart", both.flip === "x" && both.rotation =
     const set2 = { type: "COMPONENT_SET", name: "Sheet", id: "8:21", width: 100, height: 40, x: 0, y: 0, children: [wA, wB],
       componentPropertyDefinitions: { Size: { type: "VARIANT", defaultValue: "sm", variantOptions: ["sm", "lg"] }, "Content#4:2": { type: "SLOT", description: "" }, "Extra#4:4": { type: "SLOT", description: "" }, "Spare#4:5": { type: "SLOT", description: "" } } };
     for (const v of set2.children) v.parent = set2;
-    const pg2 = { type: "PAGE", id: "page:S", name: "Sheet", children: [set2] }; set2.parent = pg2; pg2.findAll = (f) => pg2.children.filter(f); pg2.findAllWithCriteria = ({ types }) => pg2.children.filter((n) => types.includes(n.type));
+    const pg2 = { type: "PAGE", id: "page:S", name: "Sheet", children: [set2] }; set2.parent = pg2; searchable(pg2);
     figma.root = { children: [pg2] };
-    const [sheet] = await collectComponents({ withIcons: false, previews: [], darkModes: async () => [] });
+    const [sheet] = await collectComponents({ withIcons: false, previews: [], darkModes: noneAsync });
     const S = (sheet && sheet.slots) || {};
     ok("…a slot property names each layer it is, several where several are, with the variants each is in where not all", S.Content && JSON.stringify(S.Content.layers) === JSON.stringify([["Items"], ["Body"], ["Foot"]]) && JSON.stringify(S.Content.layerVariants) === JSON.stringify([["Size=sm"], ["Size=lg"], ["Size=lg"]]), JSON.stringify(S.Content));
     ok("…one in some variants only says them", S.Extra && JSON.stringify(S.Extra.layers) === JSON.stringify([["Aside"]]) && JSON.stringify(S.Extra.variants) === JSON.stringify(["Size=sm"]), JSON.stringify(S.Extra));
@@ -2110,9 +2111,9 @@ ok("a mirror and a turn are carried apart", both.flip === "x" && both.rotation =
   const comp = { type: "COMPONENT", name: "Box", parent: null, boundVariables: { paddingLeft: { type: "VARIABLE_ALIAS", id: "va" }, itemSpacing: { type: "VARIABLE_ALIAS", id: "vb" } }, children: [] };
   const page = { type: "PAGE", name: "Page", children: [comp], findAll: () => [comp], findAllWithCriteria: ({ types }) => (types.includes("COMPONENT") ? [comp] : []) };
   const style = { type: "TEXT", name: "Body", key: "ts1", fontName: { family: "Inter", style: "Regular" }, fontSize: 16, lineHeight: { unit: "PIXELS", value: 24 }, letterSpacing: { unit: "PIXELS", value: 0 }, boundVariables: { fontSize: { type: "VARIABLE_ALIAS", id: "v1" } } };
-  const ff = { root: { name: "Lib", children: [page], getPluginData: () => "", findAllWithCriteria: () => [] }, fileKey: "K",
+  const ff = { root: { name: "Lib", children: [page], getPluginData: () => "", findAllWithCriteria: noLayers }, fileKey: "K",
     variables: { getLocalVariablesAsync: async () => [vars.v1], getLocalVariableCollectionsAsync: async () => [theme], getVariableByIdAsync: async (id) => vars[id] || null, getVariableCollectionByIdAsync: async (id) => ({ T1: theme, s1: one, s2: two })[id] || null },
-    getLocalTextStylesAsync: async () => [], getLocalPaintStylesAsync: async () => [], getLocalEffectStylesAsync: async () => [], getStyleByIdAsync: async () => null };
+    getLocalTextStylesAsync: noneAsync, getLocalPaintStylesAsync: noneAsync, getLocalEffectStylesAsync: noneAsync, getStyleByIdAsync: async () => null };
   const c = vm.createContext({ figma: ff, console, setTimeout, clearTimeout });
   const t = await vm.runInContext(src + "\n;collectTokens()", c);
   const th = t.collections.Theme, sp = t.collections.Space;
@@ -2155,20 +2156,20 @@ ok("a mirror and a turn are carried apart", both.flip === "x" && both.rotation =
   const ringAgain = { ...ringSet, id: "9:30", children: [] };
   const card = { ...box("Card", "COMPONENT", [inst("Ring", ringOn), inst("Ring 2", { type: "COMPONENT", name: "State=On", id: "9:31", key: "kr-on", remote: true, parent: ringAgain })]), id: "1:1", componentPropertyDefinitions: {} };
   const page = { type: "PAGE", id: "p1", name: "Card", children: [card] }; card.parent = page;
-  page.findAll = (f) => page.children.filter(f); page.findAllWithCriteria = ({ types }) => page.children.filter((n) => types.includes(n.type));
+  searchable(page);
   const nodes = { "1:1": card, "9:10": ringSet, "9:20": dot, "9:30": ringAgain };
   const ff = { ...figma, root: { children: [page] }, getNodeByIdAsync: async (id) => nodes[id] || null };
   const run = vm.runInContext(src + "\n;({ collectComponents, readAs: (at) => { wholeAt = at; }, met: () => [...remoteMet], walked: () => remoteWalked })", vm.createContext({ figma: ff, console, setTimeout, clearTimeout }));
-  const whole = await run.collectComponents({ withIcons: false, previews: [], darkModes: async () => [], remote: [] });
+  const whole = await run.collectComponents({ withIcons: false, previews: [], darkModes: noneAsync, remote: [] });
   const ring = whole.find((c) => c.name === "Focus ring"), d = whole.find((c) => c.name === "Dot");
   ok("a snapshot's run walks another library's component it places after its own pages, on the page Another library, marked remote, with its key, variants, props and description", whole.map((c) => c.name).join() === "Card,Focus ring,Dot" && ring.remote === true && ring.page === "Another library" && ring.key === "kr" && ring.variants.length === 1 && JSON.stringify(ring.props) === '{"State":["On"]}' && ring.description === "A ring." && !("remote" in whole[0]), JSON.stringify(whole.map((c) => [c.name, c.page, c.key, c.remote])));
   ok("…one met inside it too, and a key lent twice read once, the first met", d.remote === true && d.key === "kd" && whole.filter((c) => c.key === "kr").length === 1 && JSON.stringify(run.walked()) === '["kr","kd"]', JSON.stringify(run.walked()));
-  const part = await run.collectComponents({ withIcons: false, previews: [], darkModes: async () => [], scope: new Set(["1:1"]), pages: { test: () => true } });
+  const part = await run.collectComponents({ withIcons: false, previews: [], darkModes: noneAsync, scope: new Set(["1:1"]), pages: { test: () => true } });
   ok("a call given no `remote` (a part, a reader) walks none of them and leaves what it met", part.map((c) => c.name).join() === "Card" && JSON.stringify(run.met()) === '[["kr",{"id":"9:10","remote":true}]]' && !run.walked().length, JSON.stringify(run.met()));
-  const last = await run.collectComponents({ withIcons: false, previews: [], darkModes: async () => [], scope: new Set(), pages: { test: () => false }, remote: [["kr", { id: "9:10", remote: true }], ["kd", { id: "9:20", remote: true }]], remoteDone: ["kr"] });
+  const last = await run.collectComponents({ withIcons: false, previews: [], darkModes: noneAsync, scope: new Set(), pages: { test: () => false }, remote: [["kr", { id: "9:10", remote: true }], ["kd", { id: "9:20", remote: true }]], remoteDone: ["kr"] });
   ok("…and the last call, given what the parts met and what was walked already, walks the rest", last.map((c) => c.name).join() === "Dot" && JSON.stringify(run.walked()) === '["kd"]', JSON.stringify(last.map((c) => c.name)));
   run.readAs(new Map());
-  const drawn = await run.collectComponents({ withIcons: false, previews: [], darkModes: async () => [], remote: [] });
+  const drawn = await run.collectComponents({ withIcons: false, previews: [], darkModes: noneAsync, remote: [] });
   ok("…a reading of a drawing, where every library component is remote, notes none", drawn.map((c) => c.name).join() === "Card", JSON.stringify(drawn.map((c) => c.name)));
   // (a lent main whose read leaves a lookup unanswered is left unread and said, its lookups taken back: never the reason
   // the library's own snapshot is refused; 2 of 216 lent mains of one copy, 2026-12-15)
@@ -2176,14 +2177,14 @@ ok("a mirror and a turn are carried apart", both.flip === "x" && both.rotation =
     children: [{ ...inst("Inner", null), getMainComponentAsync: () => new Promise(() => {}) }] };
   const slow = vm.runInContext(src.replace("const VARIABLE_WAIT = 5000;", "const VARIABLE_WAIT = 20;") + "\n;({ collectComponents, said: () => [unanswered, unread.length, unreadable] })", vm.createContext({ figma: { ...ff, getNodeByIdAsync: async (id) => (id === "9:40" ? hung : nodes[id] || null) }, console, setTimeout, clearTimeout }));
   const shots = [];
-  const left = await slow.collectComponents({ withIcons: false, previews: shots, darkModes: async () => [], scope: new Set(), pages: { test: () => false }, remote: [["ks", { id: "9:40", remote: true }], ["kd", { id: "9:20", remote: true }]] });
+  const left = await slow.collectComponents({ withIcons: false, previews: shots, darkModes: noneAsync, scope: new Set(), pages: { test: () => false }, remote: [["ks", { id: "9:40", remote: true }], ["kd", { id: "9:20", remote: true }]] });
   const [lost, lostList, why] = slow.said();
   ok("…one whose read leaves a lookup unanswered is left unread and said, its lookups taken back, the rest read", left.map((c) => c.name).join() === "Dot" && lost === 0 && lostList === 0 && why.some((x) => x.name === "Slow" && x.page === "Another library" && /left unread: 1 lookup/.test(x.reason)), JSON.stringify([left.map((c) => c.name), lost, why]));
   // (its preview taken back with it: none of a component the snapshot does not hold)
   const shot = { exportAsync: async () => new Uint8Array([1]) };
   const pics = vm.runInContext(src.replace("const VARIABLE_WAIT = 5000;", "const VARIABLE_WAIT = 20;") + "\n;({ collectComponents })", vm.createContext({ figma: { ...ff, base64Encode: () => "AQ==", getNodeByIdAsync: async (id) => (id === "9:40" ? { ...hung, ...shot } : id === "9:20" ? { ...dot, ...shot } : nodes[id] || null) }, console, setTimeout, clearTimeout }));
   const shown = [];
-  const kept = await pics.collectComponents({ withIcons: true, previews: shown, darkModes: async () => [], scope: new Set(), pages: { test: () => false }, remote: [["ks", { id: "9:40", remote: true }], ["kd", { id: "9:20", remote: true }]] });
+  const kept = await pics.collectComponents({ withIcons: true, previews: shown, darkModes: noneAsync, scope: new Set(), pages: { test: () => false }, remote: [["ks", { id: "9:40", remote: true }], ["kd", { id: "9:20", remote: true }]] });
   ok("…and its preview with it, the rest's kept", kept.map((c) => c.name).join() === "Dot" && shown.map((g) => g.name).join() === "Dot", JSON.stringify([kept.map((c) => c.name), shown.map((g) => g.name)]));
 }
 // 0.141.0: a main deleted from the file but kept for the instances still placed (no parent, not remote, on no page) is
@@ -2197,11 +2198,11 @@ ok("a mirror and a turn are carried apart", both.flip === "x" && both.rotation =
   const draft = { type: "COMPONENT", name: "Draft", id: "29:9", remote: false, parent: null, width: 4, height: 4, x: 0, y: 0, layoutMode: "NONE", boundVariables: {}, children: [], componentPropertyDefinitions: {} };
   const field = { ...box("Field", "COMPONENT", [inst("Menu", menuS), inst("Draft", draft)]), id: "1:1", componentPropertyDefinitions: {} };
   const page = { type: "PAGE", id: "p1", name: "Field", children: [field] }; field.parent = page;
-  page.findAll = (f) => page.children.filter(f); page.findAllWithCriteria = ({ types }) => page.children.filter((n) => types.includes(n.type));
+  searchable(page);
   const nodes = { "1:1": field, "29:1": menuSet, "29:9": draft };
   const ff = { ...figma, root: { children: [page] }, getNodeByIdAsync: async (id) => nodes[id] || null };
   const run = vm.runInContext(src + "\n;({ collectComponents, met: () => [...remoteMet], walked: () => remoteWalked })", vm.createContext({ figma: ff, console, setTimeout, clearTimeout }));
-  const whole = await run.collectComponents({ withIcons: false, previews: [], darkModes: async () => [], remote: [] });
+  const whole = await run.collectComponents({ withIcons: false, previews: [], darkModes: noneAsync, remote: [] });
   const menu = whole.find((c) => c.name === "Select menu"), d = whole.find((c) => c.name === "Draft");
   ok("a snapshot's run walks a main deleted from the file that it places after its own pages, on the page Deleted from the file, marked orphan, never remote, with its key and variants", whole.map((c) => c.name).join() === "Field,Select menu,Draft" && menu.orphan === true && !("remote" in menu) && menu.page === "Deleted from the file" && menu.key === "km" && menu.variants.length === 1, JSON.stringify(whole.map((c) => [c.name, c.page, c.orphan, c.remote])));
   ok("…one that never had a key noted by its id", d.orphan === true && d.page === "Deleted from the file" && JSON.stringify(run.walked()) === '["km","29:9"]', JSON.stringify(run.walked()));
@@ -2221,15 +2222,15 @@ ok("a mirror and a turn are carried apart", both.flip === "x" && both.rotation =
   Object.defineProperty(broken, "children", { get() { throw new Error("Figma refused it"); } });
   const field = { ...box("Field", "COMPONENT", [inst("A", inFrame), inst("B", live), inst("C", broken), inst("D", main("Gone", "43:1", null, null))]), id: "1:1", componentPropertyDefinitions: {} };
   const page = { type: "PAGE", id: "p1", name: "Field", children: [field] }; field.parent = page;
-  for (const pg of [page, icons]) { pg.findAll = (f) => pg.children.filter(f); pg.findAllWithCriteria = ({ types }) => pg.children.filter((n) => types.includes(n.type)); }
+  for (const pg of [page, icons]) { searchable(pg); }
   const nodes = { "1:1": field, "40:1": inFrame, "41:1": live, "42:1": broken };
   const ff = { ...figma, root: { children: [page, icons] }, getNodeByIdAsync: async (id) => nodes[id] || null };
   const mk = () => vm.runInContext(src + "\n;({ collectComponents, met: () => [...remoteMet], said: () => unreadable })", vm.createContext({ figma: ff, console, setTimeout, clearTimeout }));
   const part = mk();
-  await part.collectComponents({ withIcons: false, previews: [], darkModes: async () => [], pages: /^Field$/ });
+  await part.collectComponents({ withIcons: false, previews: [], darkModes: noneAsync, pages: /^Field$/ });
   ok("a main inside a frame deleted with it is noted as deleted, a live one on a page this call does not walk is not, and a part call walks none", JSON.stringify(part.met().map(([k]) => k)) === '["kin","kbroken","43:1"]', JSON.stringify(part.met()));
   const run = mk();
-  const whole = await run.collectComponents({ withIcons: false, previews: [], darkModes: async () => [], remote: [] });
+  const whole = await run.collectComponents({ withIcons: false, previews: [], darkModes: noneAsync, remote: [] });
   const said = run.said();
   ok("…a snapshot's run walks the one in the deleted frame as deleted, the live one once on its own page, never deleted", whole.find((c) => c.name === "Inside")?.orphan === true && whole.filter((c) => /Live$/.test(c.name)).length === 1 && !whole.find((c) => /Live$/.test(c.name)).orphan, JSON.stringify(whole.map((c) => [c.name, c.page, c.orphan])));
   ok("…a deleted main whose read throws is said in unreadable on the page Deleted from the file and left out, the run carried on", !whole.some((c) => c.name === "Broken") && said.some((x) => x.name === "Broken" && x.page === "Deleted from the file" && /deleted component left unread: Figma refused it/.test(x.reason)), JSON.stringify(said));
@@ -2446,10 +2447,10 @@ ok("a mirror and a turn are carried apart", both.flip === "x" && both.rotation =
       children: names.map((s, i) => ({ ...box("State=" + s, "COMPONENT", [{ ...box(s === states["state-hover"] ? "Mark on" : "Mark", "FRAME"), id: `90:${i + 20}` }]), id: `90:${i + 2}`, fills: [paint(shade(i))], componentPropertyDefinitions: {} })) };
     for (const c of set.children) c.parent = set;
     const page = { type: "PAGE", name: "Chip", children: [set] };
-    set.parent = page; page.findAll = (f) => page.children.filter(f); page.findAllWithCriteria = ({ types }) => page.children.filter((x) => types.includes(x.type));
+    set.parent = page; searchable(page);
     figma.root = { children: [page] };
     freshLookups();
-    return (await collectComponents({ withIcons: false, previews: [], darkModes: async () => [] }))[0];
+    return (await collectComponents({ withIcons: false, previews: [], darkModes: noneAsync }))[0];
   };
   const chip = await readSet(), again = await readSet();
   ok("a set read twice records the same", eq(chip, again));
@@ -2469,9 +2470,9 @@ ok("a mirror and a turn are carried apart", both.flip === "x" && both.rotation =
   const vars = [variable("V:1", "Face", "STRING", "Inter", { scopes: ["FONT_FAMILY", "TEXT_CONTENT"], codeSyntax: { WEB: "--face", ANDROID: "face", iOS: "Face" }, hiddenFromPublishing: true }),
     variable("V:2", "Ease", "EASING", { type: "EASE_OUT" }), variable("V:3", "Time", "TIMING", 0.2)];
   const readVars = async () => {
-    const ff = { root: { name: "Lib", children: [{ type: "PAGE", name: "P", children: [], findAll: () => [], findAllWithCriteria: () => [] }], getPluginData: () => "", findAllWithCriteria: () => [] }, fileKey: "K",
-      variables: { getLocalVariablesAsync: async () => vars, getLocalVariableCollectionsAsync: async () => [coll], getVariableByIdAsync: async (id) => vars.find((v) => v.id === id) || null, getVariableCollectionByIdAsync: async () => coll },
-      getLocalTextStylesAsync: async () => [], getLocalPaintStylesAsync: async () => [], getLocalEffectStylesAsync: async () => [], getStyleByIdAsync: async () => null };
+    const ff = { root: { name: "Lib", children: [{ type: "PAGE", name: "P", children: [], findAll: noLayers, findAllWithCriteria: noLayers }], getPluginData: () => "", findAllWithCriteria: noLayers }, fileKey: "K",
+      variables: { getLocalVariablesAsync: gives(vars), getLocalVariableCollectionsAsync: gives([coll]), getVariableByIdAsync: async (id) => vars.find((v) => v.id === id) || null, getVariableCollectionByIdAsync: gives(coll) },
+      getLocalTextStylesAsync: noneAsync, getLocalPaintStylesAsync: noneAsync, getLocalEffectStylesAsync: noneAsync, getStyleByIdAsync: async () => null };
     return (await vm.runInContext(src + "\n;collectTokens()", vm.createContext({ figma: ff, console, setTimeout, clearTimeout }))).collections.Base;
   };
   const base = await readVars();
@@ -2492,7 +2493,6 @@ ok("a mirror and a turn are carried apart", both.flip === "x" && both.rotation =
 {
   const ink = [{ type: "SOLID", visible: true, color: { r: 0, g: 0, b: 0 } }], mixed = Symbol("mixed");
   const on = (extra, type = "FRAME") => walk({ ...box("Layer", type), ...extra }, 1);
-  const words = (extra) => ({ ...box("Words", "TEXT"), characters: "Read more", textStyleId: "", textAlignHorizontal: "LEFT", fontSize: 14, fontName: { family: "Inter", style: "Regular" }, ...extra });
   const gridOf = async (extra) => (await walk({ ...row(null, "NO_WRAP"), layoutMode: "GRID", gridColumnCount: 2, gridRowCount: 1, gridColumnGap: 0, gridRowGap: 0, gridColumnSizes: [], gridRowSizes: [], ...extra }, 1)).grid;
   const auto = await gridOf({ gridAutoTracks: "ROWS", gridItemsPositioning: "ROW_AUTO_FLOW" }), plain = await gridOf({ gridAutoTracks: "NONE", gridItemsPositioning: "MANUAL" });
   // covers walk: grid-auto-tracks

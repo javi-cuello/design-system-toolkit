@@ -3,7 +3,7 @@
 // parts, a prototype and an instance, over the stand-in walk-bench.mjs loads.
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
-import { figma, walk, unrecorded, collectComponents, place, VERSION, freshLookups, ok, passed, eq, box } from "./walk-bench.mjs";
+import { figma, walk, unrecorded, collectComponents, VERSION, freshLookups, ok, passed, eq, box, words, searchable, noneAsync } from "./walk-bench.mjs";
 
 // 0.145.0: what a paint, an effect, a text, a prototype and an instance say that the walk dropped, each under Figma's own name
 // and value (@figma/plugin-typings 1.142.0). A paint stays its one word while that says all of it. Each layer is walked twice.
@@ -74,7 +74,6 @@ import { figma, walk, unrecorded, collectComponents, place, VERSION, freshLookup
   // covers walk: shader-effect
   ok("a shader effect is recorded as one, and which it is said unread", eq(await effect({ type: "SHADER", id: "s2" }), { type: "SHADER" }) && eq(await said({ effects: [{ type: "SHADER", visible: true, id: "s2" }] }), ["Layer.effects.id"]));
 
-  const words = (extra) => ({ ...box("Words", "TEXT"), characters: "Read more", textStyleId: "", textAlignHorizontal: "LEFT", fontSize: 14, fontName: { family: "Inter", style: "Regular" }, ...extra });
   const text = (extra) => twice(() => words(extra));
   // covers walk: font-weight
   ok("a text with no style says its weight as a number beside its face's name; one whose weight Figma does not give says none", (await text({ fontWeight: 600 })).fontWeight === 600 && !("fontWeight" in await text({})));
@@ -153,9 +152,9 @@ import { figma, walk, unrecorded, collectComponents, place, VERSION, freshLookup
 
   const documented = async (documentationLinks) => {
     const c = { ...box("Chip", "COMPONENT"), id: "95:1", description: "Filters a list.", documentationLinks, componentPropertyDefinitions: {} }, page = { type: "PAGE", name: "Chip", children: [c] };
-    c.parent = page; page.findAll = (f) => page.children.filter(f); page.findAllWithCriteria = ({ types }) => page.children.filter((x) => types.includes(x.type));
+    c.parent = page; searchable(page);
     figma.root = { children: [page] }; freshLookups();
-    const [read] = await collectComponents({ withIcons: false, previews: [], darkModes: async () => [] }); figma.root = wasRoot; return read;
+    const [read] = await collectComponents({ withIcons: false, previews: [], darkModes: noneAsync }); figma.root = wasRoot; return read;
   };
   const linked = await documented([{ uri: "https://example.com/chip" }]);
   // covers walk: description
@@ -172,8 +171,8 @@ import { figma, walk, unrecorded, collectComponents, place, VERSION, freshLookup
     const inner = lay("907:6", "Dot"), nest = lay("907:5", "Icon", [inner], { type: "INSTANCE" }), second = lay("907:4", "Dot"), group = lay("907:2", "Group", [lay("907:3", "Dot"), lay("907:9", "Dot", [], { visible: false }), second]), user = lay("907:7", "User");
     const comp = lay("907:1", "Card", [group, nest, user], { type: "COMPONENT", key: "card" }), other = lay("906:1", "Else", [lay("906:2", "Far")], { type: "COMPONENT", key: "else" });
     const set = { ...box("Tile", "COMPONENT_SET"), id: "905:1", key: "tiles" }, variant = { ...box("Size=S", "COMPONENT"), id: "905:2", key: "v", parent: set };
-    const all = Object.fromEntries([comp, group, second, nest, inner, other, other.children[0], set, variant].map((n) => [n.id, n])), was = [figma.getNodeByIdAsync, figma.variables.getVariableCollectionByIdAsync];
-    figma.getNodeByIdAsync = async (id) => all[id] || null;
+    const was = figma.variables.getVariableCollectionByIdAsync;
+    figma.root = { children: [comp, other, set, variant] };
     figma.variables.getVariableCollectionByIdAsync = async (id) => (id === "C:look" ? { id, name: "Look", modes: [{ modeId: "m:2", name: "Night" }] } : null);
     const read = async (extra) => { Object.assign(user, { fills: [], reactions: [], ...extra }); const o = await walk(user, 1); return [o, unrecorded(user, o)]; };
     const from = async (sourceNodeId) => { const [o, u] = await read({ fills: [{ ...pattern, visible: true, sourceNodeId }] }); return [o.fills[0].source, u]; };
@@ -184,7 +183,7 @@ import { figma, walk, unrecorded, collectComponents, place, VERSION, freshLookup
     for (const [id, destination] of want) { const [o, u] = await read({ reactions: [{ trigger: null, actions: [{ type: "NODE", destinationId: id, navigation: "NAVIGATE" }] }] }), act = o.reactions[0].actions[0]; ok(`a reaction to ${id} names it the same way, or says it unread`, eq([act.destination, u], [destination, destination ? [] : ["User.reactions.destinationId"]]) && !("destinationId" in act), JSON.stringify([act, u])); }
     const [sets, unsaid] = await read({ reactions: [{ trigger: null, actions: [{ type: "SET_VARIABLE", variableId: "V:Open", variableValue: { type: "VARIABLE_ALIAS", value: { type: "VARIABLE_ALIAS", id: "V:Shut" } } }, { type: "SET_VARIABLE_MODE", variableCollectionId: "C:look", variableModeId: "m:2" }, { type: "NODE", destinationId: null, navigation: "NAVIGATE" }] }] });
     ok("a reaction's variables, collection and mode are named, and one that leads nowhere says so", eq([sets.reactions[0].actions, unsaid], [[{ type: "SET_VARIABLE", variable: "Open", variableValue: { type: "VARIABLE_ALIAS", value: { type: "VARIABLE_ALIAS", variable: "Shut" } } }, { type: "SET_VARIABLE_MODE", collection: "Look", mode: "Night" }, { type: "NODE", destination: null, navigation: "NAVIGATE" }], []]), JSON.stringify([sets.reactions, unsaid]));
-    [figma.getNodeByIdAsync, figma.variables.getVariableCollectionByIdAsync] = was;
+    figma.root = wasRoot; figma.variables.getVariableCollectionByIdAsync = was;
   }
   // covers walk: fill-visible
   ok("a fill switched off is kept apart from those painted, with its place in the list, and nothing where none is", await (async () => { const o = await on({ fills: [{ ...ink, visible: false }, { type: "SOLID", visible: true, color: black }] }); return eq(o.hiddenFills, [{ at: 0, paint: "Ink" }]) && o.fills.length === 1 && !("hiddenFills" in await on({ fills: [{ type: "SOLID", visible: true, color: black }] })); })());

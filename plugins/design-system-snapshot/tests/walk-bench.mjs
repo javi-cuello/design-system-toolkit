@@ -7,7 +7,9 @@ import vm from "node:vm";
 import { readFileSync } from "node:fs";
 
 const src = readFileSync(new URL("../code.js", import.meta.url), "utf8");
-export const figma = { variables: { getVariableByIdAsync: async () => null, getLocalVariablesAsync: async () => [], getLocalVariableCollectionsAsync: async () => [], getVariableCollectionByIdAsync: async () => null }, getStyleByIdAsync: async () => null };
+// (a Figma that holds nothing, asked at once and as a promise)
+export const noLayers = () => [], noneAsync = async () => [];
+export const figma = { variables: { getVariableByIdAsync: async () => null, getLocalVariablesAsync: noneAsync, getLocalVariableCollectionsAsync: noneAsync, getVariableCollectionByIdAsync: async () => null }, getStyleByIdAsync: async () => null };
 // (a node by its id, anywhere under the root, as Figma finds it)
 export const findById = async (id) => { const find = (x) => { if (!x) return null; if (x.id === id) return x; for (const c of x.children || []) { const f = find(c); if (f) return f; } return null; }; for (const pg of (figma.root || {}).children || []) { const f = find(pg); if (f) return f; } return null; };
 figma.getNodeByIdAsync = findById;
@@ -19,3 +21,6 @@ export const ok = (name, cond, why) => { n++; assert.ok(cond, why ? name + "\n" 
 export const passed = () => console.log(n + "/" + n + " passed");
 export const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 export const box = (name, type, children = [], visible = true) => ({ name, type, visible, width: 10, height: 10, x: 0, y: 0, layoutMode: "NONE", boundVariables: {}, children });
+export const words = (extra) => ({ ...box("Words", "TEXT"), characters: "Read more", textStyleId: "", textAlignHorizontal: "LEFT", fontSize: 14, fontName: { family: "Inter", style: "Regular" }, ...extra });
+// (a page searched as Figma searches one, by a test and by types, over the components directly on it)
+export const searchable = (page) => { page.findAll = (f) => page.children.filter(f); page.findAllWithCriteria = ({ types }) => page.children.filter((n) => types.includes(n.type)); };
