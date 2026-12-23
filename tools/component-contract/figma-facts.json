@@ -1049,6 +1049,71 @@
         "figma": "126.13.7",
         "on": "2026-12-23"
       }
+    },
+    {
+      "id": "grid-hug-track-written-with-no-value",
+      "fact": "A HUG track of Figma's grid layout reads back from gridRowSizes and gridColumnSizes with a value of 1, and a HUG track written with that value is kept as FIXED 1, so a track list read and written back turns a hugging track fixed; written with no value it hugs. A FLEX track written with no value reads 1.",
+      "status": "checked",
+      "source": "probed in the desktop app through the plugin API, while proving the patch of a drawn component",
+      "on": "2026-12-23",
+      "probe": "tools/component-contract/probes/grid-hug-track-written-with-no-value.mjs",
+      "probed": {
+        "result": "holds: written HUG, FLEX with no value it reads HUG 1, FLEX 1; those written back read FIXED 1, FLEX 1",
+        "figma": "126.13.7",
+        "on": "2026-12-23"
+      }
+    },
+    {
+      "id": "grid-cut-track-moves-its-layers",
+      "fact": "A cell of Figma's grid layout takes one layer: setGridChildPosition onto a taken cell and a span over one are refused, so two layers change places only through a free cell (a row added where none is free). A layer appended to a full grid adds a row. Cutting a column (gridColumnCount) moves its layers to free cells, adding rows where there are none; cutting a row moves them too, and is refused where no cell is free.",
+      "status": "checked",
+      "source": "probed in the desktop app through the plugin API, while proving the patch of a drawn component",
+      "on": "2026-12-23",
+      "probe": "tools/component-contract/probes/grid-cut-track-moves-its-layers.mjs",
+      "probed": {
+        "result": "holds: swap: refused, a 0,0 b 0,1 in 2x2; through: a 0,1 b 0,0 in 2x2; span: refused, a 0,0 b 0,1 in 2x2; full: a 0,0 b 0,1 c 1,0 d 1,1 e 2,0 in 3x2; column: a 0,0 b 1,0 c 2,0 d 3,0 in 4x1; row: a 0,0 b 0,1 in 1x2; fullRow: refused, a 0,0 b 0,1 c 1,0 d 1,1 in 2x2",
+        "figma": "126.13.7",
+        "on": "2026-12-23"
+      }
+    },
+    {
+      "id": "decoration-details-need-a-decoration",
+      "fact": "textDecorationStyle, textDecorationOffset, textDecorationThickness, textDecorationColor and textDecorationSkipInk read null on a text none of which is decorated, and the first four are refused there (cannot set on a non-underlined text range); on a text underlined whole or in part they read their defaults (SOLID, AUTO, AUTO, AUTO, true) and are taken.",
+      "status": "checked",
+      "source": "probed in the desktop app through the plugin API, while proving the patch of a drawn component",
+      "on": "2026-12-23",
+      "probe": "tools/component-contract/probes/decoration-details-need-a-decoration.mjs",
+      "probed": {
+        "result": "holds: none: Style null refused null, Offset null refused null, Thickness null refused null, Color null refused null, SkipInk null taken null; part: Style \"SOLID\" taken \"WAVY\", Offset {\"unit\":\"AUTO\"} taken {\"unit\":\"PIXELS\",\"value\":3}, Thickness {\"unit\":\"AUTO\"} taken {\"unit\":\"PERCENT\",\"value\":8}, Color {\"value\":\"AUTO\"} taken {\"value\":{\"type\":\"SOLID\",\"visible\":true,\"opacity\":1,\"blendMode\":\"NORMAL\",\"color\":{\"r\":1,\"g\":0,\"b\":0},\"boundVariables\":{}}}, SkipInk true taken false; whole: Style \"SOLID\" taken \"WAVY\", Offset {\"unit\":\"AUTO\"} taken {\"unit\":\"PIXELS\",\"value\":3}, Thickness {\"unit\":\"AUTO\"} taken {\"unit\":\"PERCENT\",\"value\":8}, Color {\"value\":\"AUTO\"} taken {\"value\":{\"type\":\"SOLID\",\"visible\":true,\"opacity\":1,\"blendMode\":\"NORMAL\",\"color\":{\"r\":1,\"g\":0,\"b\":0},\"boundVariables\":{}}}, SkipInk true taken false",
+        "figma": "126.13.7",
+        "on": "2026-12-23"
+      }
+    },
+    {
+      "id": "cleared-mode-leaves-nothing",
+      "fact": "clearExplicitVariableModeForCollection leaves no entry for the collection in a frame's explicitVariableModes: a mode cleared reads as one never set.",
+      "status": "checked",
+      "source": "probed in the desktop app through the plugin API, while proving the patch of a drawn component",
+      "on": "2026-12-23",
+      "probe": "tools/component-contract/probes/cleared-mode-leaves-nothing.mjs",
+      "probed": {
+        "result": "holds: modes a frame reads before, set and cleared: 0, 1, 0",
+        "figma": "126.13.7",
+        "on": "2026-12-23"
+      }
+    },
+    {
+      "id": "navigate-goes-to-top-level-only",
+      "fact": "setReactionsAsync refuses a NAVIGATE action whose destination is a layer inside the same component (destinations must be a different top-level frame on the page); SCROLL_TO to that layer is taken, with no transition or SCROLL_ANIMATE, and refused with DISSOLVE.",
+      "status": "checked",
+      "source": "probed in the desktop app through the plugin API, while proving the patch of a drawn component",
+      "on": "2026-12-23",
+      "probe": "tools/component-contract/probes/navigate-goes-to-top-level-only.mjs",
+      "probed": {
+        "result": "holds: navigate: refused; scroll: taken; animate: taken; dissolve: refused",
+        "figma": "126.13.7",
+        "on": "2026-12-23"
+      }
     }
   ]
 }

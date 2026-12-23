@@ -2995,11 +2995,13 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
     if (g.columns) await field('gridColumnCount', g.columns, () => { n.gridColumnCount = g.columns; });
     // (a gap by the rule every gap is held to, differs: its token where the design binds one, the same token left as it is)
     for (const [k, v] of [['gridRowGap', g.rowGap], ['gridColumnGap', g.columnGap]]) if (v != null) { try { if (await differs(n, k, v)) await num(n, k, v); } catch (err) { missing.add(`${e.name || id || 'a grid'}'s ${k} (${String(err && err.message || err).split('\n')[0]})`); } }
-    const track = (xs) => xs.map((t) => ({ type: t.type, ...(typeof t.value === 'number' && { value: t.value }) }));
+    // (a track that hugs reads back with a value of 1, and written with one is kept FIXED at it, so it goes and is compared
+    // without; a share with none stated is 1: figma-fact:grid-hug-track-written-with-no-value)
+    const track = (xs) => xs.map((t) => ({ type: t.type, ...(t.type !== 'HUG' && (typeof t.value === 'number' ? { value: t.value } : t.type === 'FLEX' && { value: 1 })) }));
     for (const [k, xs, count] of [['gridColumnSizes', g.columnSizes, g.columns], ['gridRowSizes', g.rowSizes, g.rows]]) {
       if (!Array.isArray(xs) || xs.length !== count) continue;
-      await field(k, track(xs), () => { n[k] = track(xs); });
-      try { const said = (ts) => ts.map((t) => `${t.type}${typeof t.value === 'number' ? ` ${t.value}` : ''}`).join(', '), back = said(n[k] || []), want = said(track(xs)); if (back !== want) missing.add(`${e.name || id || 'a grid'}'s ${k} (Figma kept ${back} for ${want})`); } catch (x) { /* none to read */ }
+      if (JSON.stringify(track(n[k] || [])) !== JSON.stringify(track(xs))) await field(k, track(xs), () => { n[k] = track(xs); });
+      try { const said = (ts) => ts.map((t) => `${t.type}${typeof t.value === 'number' ? ` ${t.value}` : ''}`).join(', '), back = said(track(n[k] || [])), want = said(track(xs)); if (back !== want) missing.add(`${e.name || id || 'a grid'}'s ${k} (Figma kept ${back} for ${want})`); } catch (x) { /* none to read */ }
     }
     // (the counts read back too: one Figma kept otherwise is said)
     for (const [k, v] of [['gridRowCount', g.rows], ['gridColumnCount', g.columns]]) if (v && n[k] !== v) missing.add(`${e.name || id || 'a grid'}'s ${k} (Figma kept ${n[k]} for ${v})`);
@@ -5396,7 +5398,7 @@ export const PATCH_AFTER = `{ const DATA_NS = ${DQ}; const smoothingEffect = ${r
   const FIELDS = ['visible', 'opacity', 'blendMode', 'isMask', 'maskType', 'layoutMode', 'layoutWrap', 'primaryAxisSizingMode', 'counterAxisSizingMode', 'primaryAxisAlignItems', 'counterAxisAlignItems', 'counterAxisAlignContent', 'itemSpacing', 'counterAxisSpacing', 'itemReverseZIndex', 'paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft', 'strokesIncludedInLayout', 'minWidth', 'maxWidth', 'minHeight', 'maxHeight', 'fills', 'strokes', 'strokeWeight', 'strokeTopWeight', 'strokeRightWeight', 'strokeBottomWeight', 'strokeLeftWeight', 'strokeAlign', 'dashPattern', 'strokeCap', 'strokeJoin', 'strokeMiterLimit', 'variableWidthStrokeProperties', 'topLeftRadius', 'topRightRadius', 'bottomRightRadius', 'bottomLeftRadius', 'cornerSmoothing', 'clipsContent', 'overflowDirection', 'layoutGrids', 'annotations', 'effects', 'arcData', 'vectorPaths', 'constraints', 'isExposedInstance', 'fontName', 'fontSize', 'textAlignHorizontal', 'textAlignVertical', 'textAutoResize', 'textTruncation', 'maxLines', 'textCase', 'textDecoration', 'textDecorationStyle', 'textDecorationOffset', 'textDecorationThickness', 'textDecorationColor', 'textDecorationSkipInk', 'letterSpacing', 'lineHeight', 'paragraphSpacing', 'paragraphIndent', 'listSpacing', 'textWrapStyle', 'hangingPunctuation', 'hangingList', 'leadingTrim', 'hyperlink', 'gridRowGap', 'gridColumnGap'];
   // what a part of a text may hold on its own, each with the setter that writes it over a run, a style before what it sets
   const RUNS = [['textStyleId', 'setRangeTextStyleIdAsync'], ['fontName', 'setRangeFontName'], ['fontSize', 'setRangeFontSize'], ['lineHeight', 'setRangeLineHeight'], ['letterSpacing', 'setRangeLetterSpacing'], ['textCase', 'setRangeTextCase'], ['textDecoration', 'setRangeTextDecoration'], ['paragraphSpacing', 'setRangeParagraphSpacing'], ['paragraphIndent', 'setRangeParagraphIndent'], ['listSpacing', 'setRangeListSpacing'], ['hyperlink', 'setRangeHyperlink'], ['fills', 'setRangeFills'], ['fillStyleId', 'setRangeFillStyleIdAsync']];
-  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  const DETAIL = /^textDecoration./, same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   const unlisted = (t) => { const segs = t.characters && typeof t.getStyledTextSegments === "function" ? t.getStyledTextSegments(['listOptions']) : []; return Array.isArray(segs) && segs.length > 0 && segs.every((x) => x.listOptions && x.listOptions.type === 'NONE'); };
   const fontsOfText = (t) => (t.characters ? t.getRangeAllFontNames(0, t.characters.length) : [t.fontName]).filter((f) => f && f !== figma.mixed);
   // every font of every text in the drawing and in the library's set, loaded all at once before the set changes (two
@@ -5470,9 +5472,10 @@ export const PATCH_AFTER = `{ const DATA_NS = ${DQ}; const smoothingEffect = ${r
     }
     return n;
   };
-  // a grid's tracks: room for the drawing's before its layers change (Figma cuts no track a layer is in), and once they
+  // a grid's tracks: room for the drawing's before its layers change (Figma moves what is in a track it cuts, or refuses: figma-fact:grid-cut-track-moves-its-layers), and once they
   // are the drawing's, each in its cell and the tracks exactly its own (settle)
   const settles = new Map(), PLACE = ['gridRowSpan', 'gridColumnSpan', 'gridChildHorizontalAlign', 'gridChildVerticalAlign'];
+  const unhugged = (ts) => ts && ts.map(({ type, value }) => (type === 'HUG' ? { type } : { type, value }));
   const COUNTS = ['gridRowCount', 'gridColumnCount'], counted = (to, f) => f === 'gridRowCount' && to.gridAutoTracks === 'ROWS';
   const tracks = async (from, to) => {
     let n = 0;
@@ -5480,6 +5483,8 @@ export const PATCH_AFTER = `{ const DATA_NS = ${DQ}; const smoothingEffect = ${r
     settles.set(to, g);
     if (from.layoutMode !== 'GRID') return n;
     for (const f of [...COUNTS, 'gridRowSizes', 'gridColumnSizes', 'gridAutoTracks', 'gridItemsPositioning']) g[f] = from[f];
+    // (a track that hugs reads with a value and, written with it, is kept FIXED: figma-fact:grid-hug-track-written-with-no-value)
+    for (const f of ['gridRowSizes', 'gridColumnSizes']) g[f] = unhugged(g[f]);
     g.cells = new Map(from.children.map((c) => [c.id, { row: c.gridRowAnchorIndex, column: c.gridColumnAnchorIndex, ...Object.fromEntries(PLACE.map((f) => [f, c[f]])) }]));
     for (const [f, v] of [['gridAutoTracks', 'NONE'], ['gridItemsPositioning', 'MANUAL']]) n += await put(to, f, v, g[f] === v && to[f] !== v, () => { to[f] = v; });
     for (const f of COUNTS) n += await put(to, f, g[f], !counted(to, f) && to[f] < g[f], () => { to[f] = g[f]; });
@@ -5506,7 +5511,7 @@ export const PATCH_AFTER = `{ const DATA_NS = ${DQ}; const smoothingEffect = ${r
       }
       for (const [w, c] of all) for (const f of PLACE) n += await put(to, `${c.name} ${f}`, w[f], w[f] !== undefined && w[f] !== c[f], () => { c[f] = w[f]; });
       for (const f of COUNTS) n += await put(to, f, g[f], !counted(to, f) && to[f] !== g[f], () => { to[f] = g[f]; });
-      for (const f of ['gridRowSizes', 'gridColumnSizes', 'gridAutoTracks', 'gridItemsPositioning']) n += await put(to, f, g[f], g[f] !== undefined && !same(g[f], to[f]), () => { to[f] = g[f]; });
+      for (const f of ['gridRowSizes', 'gridColumnSizes', 'gridAutoTracks', 'gridItemsPositioning']) n += await put(to, f, g[f], g[f] !== undefined && !same(g[f], /Sizes$/.test(f) ? unhugged(to[f]) : to[f]), () => { to[f] = g[f]; });
     }
     // (the last children stay as the rest scrolls, counted once they are the drawing's: figma-fact:fixed-children-are-the-last;
     // under an auto layout it reads 0 whatever is written, figma-fact:fixed-children-count-reads-0-in-auto-layout)
@@ -5526,7 +5531,7 @@ export const PATCH_AFTER = `{ const DATA_NS = ${DQ}; const smoothingEffect = ${r
       if (to.characters !== from.characters) { to.characters = from.characters; n++; }
     }
     for (const f of FIELDS) {
-      if (!(f in from) || !(f in to) || from[f] === figma.mixed || same(from[f], to[f])) continue;
+      if (!(f in from) || !(f in to) || from[f] === figma.mixed || DETAIL.test(f) || same(from[f], to[f])) continue;
       if ((f === 'fills' || f === 'strokes') && tiles(from[f])) { tiled.push([to, f, from[f]]); continue; }
       // (a smoothing that draws alike is kept as the library stores it: Figma cuts it to the side's room, so a drawing's
       // 0 on a pill and the library's 0.6 are one corner, figma-fact:smoothing-capped-by-side)
@@ -5565,6 +5570,9 @@ export const PATCH_AFTER = `{ const DATA_NS = ${DQ}; const smoothingEffect = ${r
       try { to.setBoundVariable(f, bf[f] ? await figma.variables.getVariableByIdAsync(bf[f].id) : null); n++; } catch (e) { missing.push(`${to.name} ${f} (${e.message})`); }
     }
     if (from.type === 'TEXT') n += await runs(from, to);
+    // (a decoration's details once the runs have theirs: a text none of which is decorated has none and refuses them,
+    // figma-fact:decoration-details-need-a-decoration)
+    if (from.type === 'TEXT') for (const f of FIELDS.filter((x) => DETAIL.test(x))) if (f in from && f in to && from[f] !== figma.mixed && from[f] !== null && !same(from[f], to[f])) n += await put(to, f, from[f], true, () => { to[f] = from[f]; });
     // (each collection's mode set on the layer, by its collection: the drawing's, and one it does not set let go)
     { const a = from.explicitVariableModes || {}, b = to.explicitVariableModes || {};
       for (const id of new Set([...Object.keys(a), ...Object.keys(b)])) n += await put(to, `mode of ${id}`, a[id], a[id] !== b[id], async () => { const col = await figma.variables.getVariableCollectionByIdAsync(id); if (a[id]) to.setExplicitVariableModeForCollection(col, a[id]); else to.clearExplicitVariableModeForCollection(col); }); }
