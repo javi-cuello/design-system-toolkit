@@ -1,5 +1,5 @@
 /*
- * Loaded ahead of test-contract.mjs (node -r) by coverage.mjs `contractFieldsJson`: every contract derive.cjs returns
+ * Loaded ahead of test-contract.mjs (node -r) by contract-fields.mjs `contractFieldsJson`: every contract derive.cjs returns
  * there is walked, and the fields it holds are written to CONTRACT_FIELDS_OUT, by place: `contract` (its own top),
  * `prop`, `variant`, `part`, and under a part its path of keys (`layout.grid`). A list's items are one place. A key that is no
  * lower-case identifier is a name the design gave (a token, a layer, a prop value), never a field of the contract's; a

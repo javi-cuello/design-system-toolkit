@@ -1,5 +1,5 @@
 {
-"source": "by place: fields, what derive.cjs writes over test-contract.mjs's cases; read, what css.mjs writes CSS from besides, over test-to-code.mjs's. coverage.mjs --contract-fields, never by hand",
+"source": "by place: fields, what derive.cjs writes over test-contract.mjs's cases; read, what css.mjs writes CSS from besides, over test-to-code.mjs's. contract-fields.mjs, never by hand",
 "fields": {
 "absolute": ["bottom","end","x","y"],
 "annotations": ["category","properties","text"],

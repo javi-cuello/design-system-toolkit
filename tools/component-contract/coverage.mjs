@@ -42,13 +42,10 @@
  *                                                        new mdn-data (its other files are read beside the one named)
  *   node tools/component-contract/coverage.mjs --fields-from <rest-api-spec dist/api_types.ts> <version> <@webref/idl dom.idl> <version>
  *                                                        platform-fields.json made again, by hand, from both
- *   node tools/component-contract/coverage.mjs --contract-fields   contract-fields.json made again, from what derive.cjs
- *                                                        writes over its own cases (test-coverage.mjs holds the file to it)
  */
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
-import { execFileSync, spawnSync } from 'node:child_process';
+import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { componentBlocks, factIds, resolves, ariaRoles, wcagCriteria } from '../shared/kb-facts.mjs';
 import { isElement, isAttribute } from '../shared/web-names.mjs';
@@ -398,24 +395,6 @@ export const cssValuesJson = (data, version, wide) => {
   const v = cssValuesFrom(data), lines = (o) => Object.entries(o).map(([k, w]) => `${JSON.stringify(k)}: ${JSON.stringify(w)}`).join(',\n');
   return `{\n"source": ${JSON.stringify(`mdn-data ${version} css/: each standard property's words and types, its syntax followed through syntaxes.json; color, the words of a colour's own syntax; experimental, the same of each property it marks so; the standard selectors, at-rules, functions and units`)},\n"version": ${JSON.stringify(version)},\n"wide": ${JSON.stringify(wide)},\n"color": ${JSON.stringify(v.color)},\n"properties": {\n${lines(v.properties)}\n},\n"experimental": {\n${lines(v.experimental)}\n},\n${['selectors', 'atRules', 'functions', 'units'].map((k) => `"${k}": ${JSON.stringify(v[k])}`).join(',\n')}\n}\n`;
 };
-/* contract-fields.json's text: the contract's shape is written down nowhere as data, and derive.cjs is what writes it, so
-   the fields are the ones it writes over its own cases (test-contract.mjs, watched by fixtures/contract-fields.cjs). A
-   field no case shows is not in it, and a red case gives no list. A contract from code or by hand holds fields derive never
-   writes: those are `read`, each one css.mjs writes other CSS without, over test-to-code.mjs's cases (the same fixture,
-   given derive's list). */
-export function contractFieldsJson() {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'contract-fields-')), out = path.join(dir, 'fields.json');
-  const over = (suite, env) => {
-    const r = spawnSync(process.execPath, ['-r', path.join(HERE, 'fixtures/contract-fields.cjs'), path.join(HERE, suite)], { encoding: 'utf8', maxBuffer: 1 << 28, env: { ...process.env, CONTRACT_FIELDS_OUT: out, ...env } });
-    if (r.status !== 0) throw new Error(`${suite} is red, so it says no list: ${`${r.stdout}${r.stderr}`.slice(-600)}`);
-    return readJson(out);
-  };
-  const lines = (o) => Object.entries(o).map(([k, v]) => `${JSON.stringify(k)}: ${JSON.stringify(v)}`).join(',\n');
-  try {
-    const fields = over('test-contract.mjs'), read = over('test-to-code.mjs', { CONTRACT_FIELDS_KNOWN: JSON.stringify(fields) });
-    return `{\n"source": "by place: fields, what derive.cjs writes over test-contract.mjs's cases; read, what css.mjs writes CSS from besides, over test-to-code.mjs's. coverage.mjs --contract-fields, never by hand",\n"fields": {\n${lines(fields)}\n},\n"read": {\n${lines(read)}\n}\n}\n`;
-  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
-}
 const pad = (s, n) => String(s).padEnd(n);
 export function table({ rows }) {
   const lines = [`${pad('family', 11)}${pad('leg', 11)}${pad('covered', 9)}${pad('waived', 8)}${pad('unclassified', 14)}${pad('cells', 7)}needs-chrome`];
@@ -430,7 +409,6 @@ export function table({ rows }) {
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return fs.realpathSync(process.argv[1]); } catch { return null; } })()) {
   const argv = process.argv.slice(2);
-  if (argv[0] === '--contract-fields' && argv.length === 1) { fs.writeFileSync(path.join(HERE, 'contract-fields.json'), contractFieldsJson()); process.exit(0); }
   if (argv[0] === '--fields-from') {
     const [, ts, restVersion, idl, idlVersion] = argv;
     if (!idlVersion) { console.error('--fields-from <rest-api-spec dist/api_types.ts> <version> <@webref/idl dom.idl> <version>'); process.exit(2); }

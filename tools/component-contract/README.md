@@ -4,7 +4,7 @@ This folder turns a component's Figma drawing into a contract: what the drawing 
 
 ## Status
 
-Each library snapshot writes a contract beside every stored spec. A check holds each contract to its spec, and `check-rebuild.mjs` every stored variant to rebuild from it. On 2026-10-05 all 419 stored components rebuilt exactly.
+Each library snapshot writes a contract beside every stored spec. A check holds each contract to its spec, and `check-rebuild.mjs` every stored variant to rebuild from it.
 
 ## What it needs
 
@@ -143,6 +143,7 @@ It reads a project's stored specs and, for the code commands, its rendered code,
 | `capabilities.json` | what Figma and CSS each say |
 | `figma-facts.json`, `browser-facts.json`, `probes/` | the Figma and browser facts the translation rests on |
 | `coverage.mjs` | counts what the tests cover |
+| `contract-fields.mjs` | remakes `contract-fields.json`, opening Chrome |
 | `probe-dash.mjs` | measures Chrome's dashes |
 
 See [modules](REFERENCE.md#modules) and [data files](REFERENCE.md#data-files).
@@ -182,7 +183,7 @@ html-content.mjs  what each HTML element may hold
 
 ## How it fits
 
-- **The drawing is faithful to the code.** `to-figma.mjs` draws every prop the code exposes and every part it renders. Even a pointless-looking prop and a wrapper's part. Differences from the library belong to the comparison and audit. Exclude nothing without asking (maintainer-decreed).
+- **The drawing is faithful to the code.** `to-figma.mjs` draws every prop the code exposes and every part it renders. That includes a pointless-looking prop and a wrapper's part. Differences from the library belong to the comparison and audit. Exclude nothing without asking.
 - [REFERENCE.md](REFERENCE.md) holds the detail: every module, [the contract's shape](REFERENCE.md#the-shape-contract-1) and how it is checked.
 - [snapshot](../snapshot/README.md) stores the specs this folder reads.
 - [parity](../parity/README.md) holds code to the spec, which stays the source of truth.
@@ -197,7 +198,6 @@ The round trip judges the machinery; components are only references. Every findi
 - Each multi-library run appends one line per leg to `round-trip/rounds.jsonl` (`--round`). Accepting refuses stale readings unless `--accept-stale`.
 - Every land redraws the Figma leg offline and re-reads the self legs; a `Reading:` trailer excuses its component, `Reading-cause:` a held-out one. After a land touching drawing, redraw every library live (`--draw`): a flipped component blocks the next land.
 - A push judges a reading by the project's own inputs only, never by the toolkit moving since (`--pinned`).
-- Rank causes across libraries, biggest shared first; read refusals before rows.
 - [Fixing from a reading](REFERENCE.md#fixing-from-a-reading): how many at once, and what a fixer is told.
 - Look at the drawn pages before reporting a number: a visible difference with no row is a gap in the measure, fixed first.
 
@@ -207,4 +207,4 @@ The round trip judges the machinery; components are only references. Every findi
 node tools/component-contract/test-contract.mjs
 ```
 
-It covers derive, expand and the self-check on a fixture hitting each case. Each module has its own `test-<module>.mjs`, and `bin/check` runs every one. Chrome tests skip without Chrome.
+Each module has its own `test-<module>.mjs`, and `bin/check` runs every one. Chrome tests skip without Chrome.
