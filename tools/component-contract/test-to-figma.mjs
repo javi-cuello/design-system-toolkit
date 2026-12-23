@@ -4545,6 +4545,11 @@ ok('inWordsOf: neither a drawn prop of another case nor one of another type is t
     out = await drawn({ ...c, anatomy: { ...c.anatomy, i: { ...c.anatomy.i, modes: { tone: 'link' }, modeIn: { tone: 'Tile' } } } }, { modes: tri });
     hostModes = {};
     ok('…and the others the layer holds on that axis are cleared, the named one set', modesSet.includes('clear C:1') && modesSet.includes('clear C:2') && modesSet.includes('C:3 C:3:Link') && !modesSet.some((x) => /^C:[12] C:[12]:Link/.test(x)), [modesSet, out.missing]);
+    // (one of those others Figma gives no collection for cannot be told from a mode the layer keeps: said, nothing cleared)
+    hostModes = { 'C:gone': 'C:gone:Default' };
+    out = await drawn({ ...c, anatomy: { ...c.anatomy, i: { ...c.anatomy.i, modes: { tone: 'link' }, modeIn: { tone: 'Tile' } } } }, { modes: tri });
+    hostModes = {};
+    ok('…and one Figma gives no collection for is said, its mode left', modesSet.join() === 'C:3 C:3:Link' && out.missing.some((x) => /^the collection C:gone .* sets a mode of \(Figma gave none/.test(x)), [modesSet, out.missing]);
     figma.variables.importVariableByKeyAsync = importVar0; binds = ['C:h', 'C:x'];
     collections = { 'C:h': col('C:h', 'Colour helper', 'Link'), 'C:x': col('C:x', 'Colour helper', 'Link') };
     out = await drawn(moded({ tone: 'link' }), { modes: { tone: [{ collection: 'Colour helper', names: { link: 'Link' } }] } });
@@ -4850,6 +4855,40 @@ ok('inWordsOf: neither a drawn prop of another case nor one of another type is t
   try { await after({ set: fresh.id, missing: [] }, target, token, () => {}); } finally { globalThis.figma = saved; }
   const left = target.children[0].children.flatMap((c) => Object.entries(carried[c.type]).filter(([k, v]) => !isDeepStrictEqual(c[k], v)).map(([k]) => [k, c[k]]));
   ok('…and each fact a contract states under Figma\'s own name: the join, the tracks, the mask, the guides, the scrolling, the notes, the trim and the link', !left.length, JSON.stringify(left));
+}
+{ // an update in place whose variable, mode or style Figma does not give keeps what the library's layer holds and says which; a text style the drawing has none of is let go
+  const { fakeFigma } = await import('./offline-figma.mjs');
+  const spec = createRequire(import.meta.url)('../snapshot/spec.cjs');
+  const after = new Function('pairProps', 'bareProp', 'smoothingEffect', 'sameDrawnSmoothing', 'DATA_NS', `return ${patchSource}`)(pairProps, (k) => k.replace(/#.*$/, ''), spec.smoothingEffect, spec.sameDrawnSmoothing, DATA_NS);
+  new Function(DEADLINES)();
+  const patched = async (library, drawing, lost = []) => {
+    const { figma: F } = fakeFigma(), saved = globalThis.figma, ask = F.variables.getVariableByIdAsync;
+    F.variables.getVariableByIdAsync = async (id) => (lost.includes(id) ? null : ask(id));
+    const variant = async (x) => { const v = F.createComponent(); v.name = 'Size=md'; v.layoutMode = 'HORIZONTAL'; const c = F.createFrame(), t = F.createText(); c.name = 'Row'; c.layoutMode = 'HORIZONTAL'; t.name = 'Words'; v.appendChild(c); v.appendChild(t); t.characters = 'Hi';
+      if (x.space != null) c.itemSpacing = x.space; if (x.gap) c.setBoundVariable('itemSpacing', { id: x.gap }); if (x.run) { t.setRangeBoundVariable(0, 2, 'fontSize', { id: x.run }); t.__set('boundVariables', { fontSize: [{ type: 'VARIABLE_ALIAS', id: x.run }] }); } if (x.style) await t.setTextStyleIdAsync(x.style);
+      return v; };
+    const target = F.combineAsVariants([await variant(library)], F.currentPage), fresh = F.combineAsVariants([await variant(drawing)], F.currentPage);
+    const token = Date.now(); F.root.setSharedPluginData('toolkit.roundtrip', 'to-figma-running', String(token));
+    globalThis.figma = F;
+    let res; try { res = await after({ set: fresh.id, missing: [] }, target, token, () => {}); } finally { globalThis.figma = saved; }
+    const [c, t] = target.children[0].children, run = (t.getStyledTextSegments(['boundVariables'])[0].boundVariables || {}).fontSize;
+    return { missing: res.missing, layers: res.changed.layers, gap: ((c.boundVariables || {}).itemSpacing || {}).id, space: c.itemSpacing, run: run && run.id, style: t.textStyleId };
+  };
+  const base = await patched({ gap: 'V:old', run: 'V:old' }, { gap: 'V:old', run: 'V:old' }), kept = await patched({ gap: 'V:old', space: 8 }, { gap: 'V:new', space: 12 }, ['V:new']), run = await patched({ run: 'V:old' }, { run: 'V:new' }, ['V:new']), given = await patched({ gap: 'V:old', space: 8 }, { gap: 'V:new', space: 12 }), none = await patched({ gap: 'V:old' }, {}), bare = await patched({ space: 8 }, { gap: 'V:new', space: 12 }, ['V:new']);
+  ok('an update in place keeps a gap\'s binding and value where Figma does not give the variable the drawing asks, says which, and counts no change', kept.gap === 'V:old' && kept.space === 8 && kept.missing.some((m) => /^Row itemSpacing bound to V:new \(Figma gave no variable/.test(m)) && kept.layers === base.layers, JSON.stringify([base, kept]));
+  ok('…and a run of text\'s', run.run === 'V:old' && run.missing.some((m) => /^Words fontSize of 0-2 bound to V:new \(Figma gave no variable/.test(m)) && run.layers === base.layers, JSON.stringify([base, run]));
+  ok('…one it gives is bound, one the drawing does not bind is let go, and a layer that held none takes the drawing\'s value', given.gap === 'V:new' && given.space === 12 && !given.missing.length && none.gap === undefined && !none.missing.length && bare.space === 12 && bare.gap === undefined && bare.missing.length === 1, JSON.stringify([given, none, bare]));
+  const cleared = await patched({ style: 'S:old' }, {}), styled = await patched({ style: 'S:old' }, { style: 'S:new' });
+  ok('a library text\'s style the drawing has none of is let go, as a colour style is', cleared.style === '' && styled.style === 'S:new' && !cleared.missing.length, JSON.stringify([cleared, styled]));
+}
+{ // library settings that cannot be followed are said a line each, exit 2, wherever the command meets them
+  const os = await import('node:os'), path = await import('node:path'), { spawnSync } = await import('node:child_process'), R = fs.mkdtempSync(path.join(os.tmpdir(), 'state-values-'));
+  try {
+    const contract = path.join(R, 'c.json'), stand = path.join(R, 'stand.mjs'); fs.writeFileSync(contract, JSON.stringify({ component: 'Chip', props: {} }));
+    fs.writeFileSync(stand, `import { createRequire } from 'node:module'; createRequire(${JSON.stringify(import.meta.url)})('../snapshot/projects.cjs').layout = () => { throw Object.assign(new Error('first line\\nsecond line'), { code: 'STATE_VALUES' }); };`);
+    const r = spawnSync(process.execPath, ['--import', stand, new URL('./to-figma.mjs', import.meta.url).pathname, contract, '--run', '--project', 'good', '--into', 'COPY'], { encoding: 'utf8', timeout: 60000 });
+    ok('to-figma says library settings that cannot be followed a line each, exit 2', r.status === 2 && r.stderr === 'to-figma: first line\nto-figma: second line\n', JSON.stringify([r.status, r.stdout, r.stderr]));
+  } finally { fs.rmSync(R, { recursive: true, force: true }); }
 }
 { // the update path matches a slot's property by the drawing's id, never its name: two slots of one name are two
   // properties (figma-fact:slot-same-name-in-component-kept-apart); every slot references a property the set holds,
@@ -5821,7 +5860,7 @@ ok('inWordsOf: neither a drawn prop of another case nor one of another type is t
     ...['topLeftRadius', 'topRightRadius', 'bottomRightRadius', 'bottomLeftRadius'].flatMap((k, i) => [['radius-uniform', box({ radius: 6 }), k, 6], ['radius-per-corner', box({ radius: [1, 2, 3, 4] }), k, i + 1], ['radius-full', box({ radius: 9999 }), k, 9999]]),
     // (a radius past half the shorter edge is kept as written and rounded less when drawn: the plugin docs clamp "the corner radius for each vertex", nodes-cornerradius,
     // and a walked 69 by 40 layer at that radius reads cornerRadius 9999 from Figma itself)
-    ...[['DROP_SHADOW', drop()], ['INNER_SHADOW', drop({ type: 'INNER_SHADOW' })]].map(([type, l]) => ['shadow-on-text', text({ shadow: { layers: [l] } }), 'effects', [drawnDrop({ type })]]),
+    ...[['DROP_SHADOW', drop({ spread: 0 })], ['INNER_SHADOW', drop({ type: 'INNER_SHADOW', spread: 0 })]].map(([type, l]) => ['shadow-on-text', text({ shadow: { layers: [l] } }), 'effects', [drawnDrop({ type, spread: 0 })]]),
     ['bound-effect', fx(drop({ color: 'Color/start' })), 'effects', [drawnDrop({ boundVariables: { color: 'var Color/start' } })]],
     ['bound-effect', fx(drop({ x: 'Space/fx', y: 'Space/fx', blur: 'Space/fx', spread: 'Space/fx' })), 'effects', [drawnDrop({ offset: { x: 5, y: 5 }, radius: 5, spread: 5, boundVariables: { offsetX: 'var Space/fx', offsetY: 'var Space/fx', radius: 'var Space/fx', spread: 'var Space/fx' } })]],
     ['bound-effect', fx({ type: 'LAYER_BLUR', blur: 'Space/fx' }), 'effects', [{ blurType: 'NORMAL', radius: 5, type: 'LAYER_BLUR', visible: true, boundVariables: { radius: 'var Space/fx' } }]],
@@ -5919,6 +5958,19 @@ ok('inWordsOf: neither a drawn prop of another case nor one of another type is t
     g: { ...fx({ type: 'GLASS', blur: 6 }), parent: 'root', order: 8, name: 'Glazed' }, q: { ...fx({ type: 'NOISE', noiseType: 'DUOTONE', noiseSize: 1, density: 1, color: 'rgb(0 0 0)', blendMode: 'NORMAL' }), parent: 'root', order: 9, name: 'Grainy' },
     w: { ...autoGrid, parent: 'root', order: 10, name: 'Flows' }, z: { ...box({ cell }), parent: 'w', order: 0, name: 'First' }, m: { ...line({ strokeStyle: 'Line/none' }), parent: 'root', order: 11, name: 'Styled' },
     s: { ...fx({ type: 'SHADER' }), background: { type: 'SHADER' }, parent: 'root', order: 12, name: 'Shaded' } }), {}, { families: ['Brand Sans'] });
+  // a shadow's spread, kept only on a rectangle, an ellipse or a filled frame that clips (figma-fact:inner-shadow-spread-contracts), is said on any other layer; so is clipping a text states
+  { const at = (order, name, e, more = {}) => ({ ...e, ...more, parent: 'root', order, name }), wide = { shadow: { layers: [drop()] } }, fill = { background: '#ff0000' };
+    const spreads = await drawnOffline(bare({ a: at(0, 'Unfilled', box({ ...wide, overflow: 'hidden' })), b: at(1, 'Unclipped', box({ ...wide, ...fill })), c: at(2, 'Holds', box({ ...wide, ...fill, overflow: 'hidden' })), d: at(3, 'Flat', box({ shadow: { layers: [drop({ spread: 0 })] } })), e: at(4, 'Words', text({ overflow: 'hidden' }), wide) }), {}, { families: ['Brand Sans'] });
+    const said = spreads.missing.filter((m) => /spread|clipping/.test(m)).map((m) => m.split(' (')[0]).sort();
+    ok('a shadow\'s spread Figma does not keep, on a layer with no fill, no clip or a text, is said, and a text\'s clipping; one it keeps is not', isDeepStrictEqual(said, ["Unclipped's shadow spread", "Unfilled's shadow spread", "Words's clipping", "Words's shadow spread"]), JSON.stringify(spreads.missing)); }
+  // a screen drawn into its own frame: what Figma does not give of the frame's variables and modes is said, its binding and mode left
+  { const { fakeFigma, runOffline } = await import('./offline-figma.mjs'), f = fakeFigma({ names: { 'k-new': 'Space/new', old: 'Space/old' }, types: { 'k-new': 'FLOAT', old: 'FLOAT' } }), into = f.figma.createFrame(), vars = f.figma.variables, byId = vars.getVariableByIdAsync, colById = vars.getVariableCollectionByIdAsync;
+    into.layoutMode = 'HORIZONTAL'; into.itemSpacing = 8; into.setBoundVariable('itemSpacing', await byId('V:old')); into.explicitVariableModes = { 'C:gone': 'M:0' };
+    vars.getVariableByIdAsync = async (id) => (id === 'V:k-new' ? null : byId(id)); vars.getVariableCollectionByIdAsync = async (id) => (id === 'C:gone' ? null : colById(id));
+    const screen = bare({}); screen.anatomy.root.layout = { direction: 'row', gap: 'Space/new' };
+    const r = await runOffline(pluginCode(screen, { vars: { 'Space/new': 'k-new' }, values: { 'Space/new': 12 } }, { screen: { into: into.id } }), f);
+    ok('a screen\'s frame keeps the binding and the mode whose variable or collection Figma does not give, each said',
+      !r.error && into.boundVariables.itemSpacing.id === 'V:old' && into.itemSpacing === 8 && !!(into.explicitVariableModes || {})['C:gone'] && ['the variable V:k-new', 'the collection C:gone'].every((x) => r.missing.some((y) => y.startsWith(x) && /Figma gave none/.test(y))), JSON.stringify([r.error, r.missing, into.boundVariables, into.itemSpacing, into.explicitVariableModes])); }
   // covers to-figma: opentype fill-video fill-shader shader-effect
   ok('…and one Figma cannot be given as stated is said by its layer', [/^Fades's .*progressive/, /^Joins's stroke join/, /^Off's aspect ratio/, /^Flat's .*does not wrap/, /^Blurs's .*not stated/, /^Unread's .*not known/, /^Set's OpenType features SMCP on, LIGA off/, /^Set's link/, /^Plays's video fill/, /^Plays's note category Nowhere/, /^Glazed's glass \(its lightIntensity/, /^Grainy's noise \(its secondaryColor/, /^First's cell in its grid \(its grid flows its layers: at 0, 0 for 0, 1\)/, /^colour style Line\/none/, /^Shaded's shader fill \(its shader is not stated: not painted\)/, /^Shaded's shader effect \(its shader is not stated: not drawn\)/].every((re) => lacks.missing.some((m) => re.test(m))), JSON.stringify(lacks.missing));
   // what no field of Figma holds is said with its part, field and value, never dropped: one a feature gives no Figma field

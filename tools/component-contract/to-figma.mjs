@@ -1717,15 +1717,16 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
     const PAINTED = ['fills', 'strokes', 'effects', 'layoutGrids'];
     const bound = from.boundVariables || {};
     const vars = [];
-    for (const [k, a] of Object.entries(bound)) if (!PAINTED.includes(k) && a && a.id) vars.push([k, await read(`the variable ${a.id}`, () => figma.variables.getVariableByIdAsync(a.id))]);
+    for (const [k, a] of Object.entries(bound)) if (!PAINTED.includes(k) && a && a.id) vars.push([k, await read(`the variable ${a.id} the frame's ${k} is bound to`, () => figma.variables.getVariableByIdAsync(a.id), true)]);
     const modes = [];
-    for (const [cid, mid] of Object.entries(from.explicitVariableModes || {})) modes.push([await read(`the collection ${cid}`, () => figma.variables.getVariableCollectionByIdAsync(cid)), mid]);
+    for (const [cid, mid] of Object.entries(from.explicitVariableModes || {})) modes.push([await read(`the collection ${cid} the frame sets a mode of`, () => figma.variables.getVariableCollectionByIdAsync(cid), true), mid]);
     // (a mode the old frame sets and the screen does not, cleared by its collection object: the id form throws under
     // dynamic page access)
     const unset = [];
-    for (const cid of Object.keys(to.explicitVariableModes || {})) if (!(cid in (from.explicitVariableModes || {}))) unset.push(await read(`the collection ${cid}`, () => figma.variables.getVariableCollectionByIdAsync(cid)));
+    for (const cid of Object.keys(to.explicitVariableModes || {})) if (!(cid in (from.explicitVariableModes || {}))) unset.push(await read(`the collection ${cid} the frame sets a mode of`, () => figma.variables.getVariableCollectionByIdAsync(cid), true));
     // (a value Figma refuses on the frame is said, never dropped: only a read-only property is passed over in silence)
-    const write = (k) => { let v; try { v = from[k]; } catch (e) { return; } if (v === undefined || v === figma.mixed || typeof v === 'function') return; try { to[k] = v; } catch (e) { const m = String(e && e.message || e); if (!/read.?only|no setter|cannot set/i.test(m)) missing.add(`the frame's ${k} (Figma refused it: ${m.split('\n')[0]})`); } };
+    const held = new Set(vars.filter(([k, v]) => !v && (to.boundVariables || {})[k]).map(([k]) => k));
+    const write = (k) => { if (held.has(k)) return; let v; try { v = from[k]; } catch (e) { return; } if (v === undefined || v === figma.mixed || typeof v === 'function') return; try { to[k] = v; } catch (e) { const m = String(e && e.message || e); if (!/read.?only|no setter|cannot set/i.test(m)) missing.add(`the frame's ${k} (Figma refused it: ${m.split('\n')[0]})`); } };
     for (const c of [...to.children]) c.remove();
     // (a binding the screen does not state, undone before any value is written where it was)
     for (const k of Object.keys(to.boundVariables || {})) if (!(k in bound) && !PAINTED.includes(k)) try { to.setBoundVariable(k, null); } catch (e) { /* not unbindable */ }
@@ -1824,7 +1825,8 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   };
   // a read of the file's own whose failure is nothing: said as a row and taken as null (its silence, the breaker, and a
   // drawing given up on stop the drawing)
-  const read = (what, f) => answer(what, f, 'local').catch((e) => { if (gone() || (e && e.busy)) throw e; missing.add(`${what} (${String(e && e.message || e)})`); return null; });
+  // (`held`: what an id a layer holds names; one Figma answers with nothing is said too, never passed over)
+  const read = (what, f, held = false) => answer(what, f, 'local').then((x) => { if (!x && held) missing.add(`${what} (Figma gave none: left as it was)`); return x; }).catch((e) => { if (gone() || (e && e.busy)) throw e; missing.add(`${what} (${String(e && e.message || e)})`); return null; });
   // one whose failure is said too, and taken as null, as its silence is
   const tried = (what, f, kind = 'import') => answer(what, f, kind).catch((e) => { if (gone() || (e && e.busy)) throw e; if (!(e && e.silent)) missing.add(`${what} (${String(e && e.message || e)})`); return null; });
   // a frame on Figma's legacy auto layout, for a part whose stored state only that version holds (derive's `legacy`,
@@ -2388,7 +2390,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
       // (a failure another variant said in the same words stays: nothing set here takes one back)
       // (the collection the library set, named: its siblings on the axis the layer's main brought, a variant it was made from
       // holding other modes, are cleared, so the layer holds the one the library does)
-      if (byName) for (const cid of Object.keys(n.explicitVariableModes || {})) { if (cid === c.id) continue; const col = await read(`the collection ${cid}`, () => figma.variables.getVariableCollectionByIdAsync(cid)); if (col && (others || []).includes(col.name)) { try { n.clearExplicitVariableModeForCollection(col); } catch (x) { fail(String(x?.message ?? x)); } } }
+      if (byName) for (const cid of Object.keys(n.explicitVariableModes || {})) { if (cid === c.id) continue; const col = await read(`the collection ${cid} ${n.name} sets a mode of`, () => figma.variables.getVariableCollectionByIdAsync(cid), true); if (col && (others || []).includes(col.name)) { try { n.clearExplicitVariableModeForCollection(col); } catch (x) { fail(String(x?.message ?? x)); } } }
       try { if (!hasMode(n, c, modes[0])) n.setExplicitVariableModeForCollection(c, modes[0].modeId); } catch (x) { fail(x?.message ?? x); continue; }
       // (two of that name: which one was set is said, as a reader of the layer's modes by name cannot tell them apart)
       if (shared) fail(`two collections share the name ${c.name}: set on ${c === keyed ? 'the one the tokens\' key reaches' : moved ? 'the one the library\'s own component sets use' : 'the one its layers bind'}`);
@@ -2604,7 +2606,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   const num = async (node, field, n) => { const v = await V(n); const raw = typeof n === 'number' ? n : (K.values || {})[n]; if (v) { try { node.setBoundVariable(field, v); } catch (err) { missing.add(refusedBinding(node, field, n, v, err)); } } else if (typeof raw === 'number') { if (node.boundVariables && node.boundVariables[field]) node.setBoundVariable(field, null); node[field] = field === 'opacity' && typeof n === 'string' ? raw / 100 : raw; } else if (typeof n === 'string' && !missing.has(n)) missing.add(`${n} (${field}: no variable of that name in the tokens, nor a value)`); };
   // alignment and sizing words, from the one table every direction reads (rules.mjs), handed in as data
   const ALIGN = P.align, SIZE = P.size;
-  const styles = {}, fonts = {}, icons = {}, sets = {}, effects = {}, toEffect = [], fillStyles = {}, toFill = [];
+  const styles = {}, fonts = {}, icons = {}, sets = {}, effects = {}, toEffect = [], toSpread = [], fillStyles = {}, toFill = [];
   // (a colour style an instance clears, `none` (P.cleared), is no style's name)
   const fillNames = [...new Set(els.flatMap((e) => [e.fillStyle, e.border && e.border.strokeStyle, ...(e.styledTextSegments || e.colorRanges || []).map((r) => r.fillStyle)]).filter((x) => x && x !== P.cleared))];
   // each font loaded once a run, its answer kept (true, or false where it failed or never answered), and said by its
@@ -3063,12 +3065,15 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   // (one read from code is compared as painted first, a colour in the 8 bits a channel CSS reads: the page shows its
   // component's own there too, and one it draws already is not written again)
   const painted = (list) => JSON.stringify(list.filter((f) => f.visible !== false).map((f) => (/_SHADOW$/.test(f.type) ? [f.type, f.blendMode, f.offset && [f.offset.x, f.offset.y], f.radius, f.spread || 0, f.color && [f.color.r, f.color.g, f.color.b, f.color.a ?? 1].map((c) => Math.round(c * 255))] : f)));
+  // (a spread is kept on a rectangle, an ellipse, or a filled frame that clips alone, figma-fact:inner-shadow-spread-contracts:
+  // told once every fill, clip and style is on, `from` the effects written or the style that holds them)
+  const spreadLost = (n, from) => (from.effects || []).some((f) => /_SHADOW$/.test(f.type) && f.visible !== false && f.spread) && !['RECTANGLE', 'ELLIPSE'].includes(n.type) && !(n.clipsContent && Array.isArray(n.fills) && n.fills.some((f) => f.visible !== false));
   const shadowOver = async (n, e) => {
     if (e.shadow && e.shadow !== P.cleared && !holds(n, e, 'effects', 'shadow')) return;
     // (a shadow an instance clears, `none` (P.cleared): its effects emptied, the style with them)
     if (e.shadow === P.cleared) { if ('effects' in n && n.effects.length) n.effects = []; }
-    else if (e.shadow && typeof e.shadow === 'object' && 'effects' in n) { const fx = await effectsOf(e.shadow.layers); if (Array.isArray(fx)) { if (!P.fromCode || painted(fx) !== painted(n.effects)) n.effects = fx; } else missing.add(`${e.name || 'a layer'}'s ${fx ? fx.refused : 'shadow (an effect with no style, a layer of which this drawing cannot paint)'}`); }
-    else if (e.shadow && 'effectStyleId' in n) { if (!effects[e.shadow]) missing.add(`shadow ${e.shadow}`); else if (n.effectStyleId !== effects[e.shadow].id) toEffect.push([n, effects[e.shadow], e.shadow]); }
+    else if (e.shadow && typeof e.shadow === 'object' && 'effects' in n) { const fx = await effectsOf(e.shadow.layers); if (Array.isArray(fx)) { if (!P.fromCode || painted(fx) !== painted(n.effects)) { n.effects = fx; toSpread.push([n, { effects: fx }, e.name || n.name]); } } else missing.add(`${e.name || 'a layer'}'s ${fx ? fx.refused : 'shadow (an effect with no style, a layer of which this drawing cannot paint)'}`); }
+    else if (e.shadow && 'effectStyleId' in n) { if (!effects[e.shadow]) missing.add(`shadow ${e.shadow}`); else if (n.effectStyleId !== effects[e.shadow].id) { toEffect.push([n, effects[e.shadow], e.shadow]); toSpread.push([n, effects[e.shadow], e.name || n.name]); } }
   };
   // what a layer holds under Figma's own name for it, written as stated where it differs, on a layer made and on one inside
   // a placed instance; one its kind of layer has not, or Figma refuses, is said
@@ -3141,8 +3146,8 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
     // (an ellipse and a line have no corners to round, and a vector's one radius is its own, as on a layer drawn here)
     if (e.radius != null && !('topLeftRadius' in n)) { if (n.type === 'VECTOR' && !Array.isArray(e.radius) && e.radius !== 'mixed' && !e.vertexRadii) { if (!(await sameNum(n, 'cornerRadius', e.radius))) await num(n, 'cornerRadius', e.radius); } else if (!['ELLIPSE', 'LINE'].includes(n.type) && !e.vertexRadii) holds(n, e, 'topLeftRadius', 'corner radius'); }
     else if (e.radius != null) for (const [i, f] of ['topLeftRadius', 'topRightRadius', 'bottomRightRadius', 'bottomLeftRadius'].entries()) { const t = Array.isArray(e.radius) ? e.radius[i] : e.radius; if (!(await sameNum(n, f, t))) await num(n, f, t); }
-    // (a text's own box clips nothing it draws: its cut words are its truncation)
-    if (e.overflow === 'hidden' && n.type !== 'TEXT') holds(n, e, 'clipsContent', 'clipping');
+    // (a text that cuts its words says so by its truncation, which is its clipping)
+    if (e.overflow === 'hidden' && !(n.type === 'TEXT' && e.truncate)) holds(n, e, 'clipsContent', 'clipping');
     clipOver(n, e);
     await shadowOver(n, e);
   };
@@ -3355,7 +3360,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
     };
     // (where each queued style's queue stood when this variant began, and the layer each node inside an instance was
     // found as, for those queued on one rebuilt since)
-    const queued = new Map([toStyle, toEffect, toFill].map((q) => [q, q.length])), foundAs = new Map();
+    const queued = new Map([toStyle, toEffect, toSpread, toFill].map((q) => [q, q.length])), foundAs = new Map();
     // parents first, by the parent chain, not the id's segments: a mapping's ids need not follow the tree
     // (multiselect input's field sits inside div, both one segment deep)
     const depth = (id, n = 0) => { const up = variant.anatomy[id] && variant.anatomy[id].parent; return up && n < 50 ? depth(up, n + 1) : n; };
@@ -3740,6 +3745,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
       if (['FRAME', 'COMPONENT', 'SLOT', 'VECTOR', 'ELLIPSE', 'RECTANGLE', 'LINE', 'TEXT'].includes(n.type)) {
         // its shadow: the library's effect style, bound at the end with the text styles; an unmatched one, said
         await shadowOver(n, e);
+        if (n.type === 'TEXT' && e.overflow === 'hidden' && !e.truncate) holds(n, e, 'clipsContent', 'clipping');
       }
       if (id !== 'root' && n.parent !== nodes[e.parent]) {
         step('appendChild');
@@ -3759,7 +3765,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
           if (e.rotation) n.rotation = e.rotation;
           await layoutOver(n, e);
           if (!P.fromCode) { await paintIf(n, 'fills', e.background); styleFill(n, e, e.background); }
-          for (const q of [toStyle, toEffect, toFill]) for (const x of q) if (x[0] === was) x[0] = n;
+          for (const q of [toStyle, toEffect, toSpread, toFill]) for (const x of q) if (x[0] === was) x[0] = n;
         }
       }
       // its bounds where it has no auto layout of its own but sits in one (an image tile at least 128 wide in a wrapping
@@ -3907,7 +3913,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
       if (e.modes) setModes(g, e, id);
       f.remove(); nodes[id] = g;
       // (what was queued for the frame: its effect style the group's, the rest, a place or a fill, its layers' or none)
-      for (const q of [toPlace, toStyle, toEffect, toFill, toCentre, toHold]) for (let i = q.length - 1; i >= 0; i--) if (q[i][0] === f) { if (q === toEffect) q[i][0] = g; else q.splice(i, 1); }
+      for (const q of [toPlace, toStyle, toEffect, toSpread, toFill, toCentre, toHold]) for (let i = q.length - 1; i >= 0; i--) if (q[i][0] === f) { if (q === toEffect || q === toSpread) q[i][0] = g; else q.splice(i, 1); }
     }
     // (slotsHeld) a placed instance's slot the contract lists all the layers of holds those, in the contract's order: one
     // derive marks `filled` (it lists all such a slot holds, fillsSlot) or one in an instance the contract says is kept
@@ -4005,7 +4011,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
     held = null;
     // (a text style, effect or colour style queued for a layer inside an instance that props set since rebuilt: queued
     // again on the layer found again, or said, never set on a node Figma has removed)
-    for (const q of [toStyle, toEffect, toFill]) for (let i = queued.get(q); i < q.length; i++) {
+    for (const q of [toStyle, toEffect, toSpread, toFill]) for (let i = queued.get(q); i < q.length; i++) {
       const id = foundAs.get(q[i][0]);
       if (!id || q[i][0].removed !== true) continue;
       const again = live(id);
@@ -4031,6 +4037,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   }
   doing.variant = 'the set'; doing.part = ''; step('text, effect and colour styles', true);
   await Promise.all([...toStyle.map(([n, st, t]) => tried(t, () => n.setTextStyleIdAsync(st.id))), ...toEffect.map(([n, st, t]) => tried(t, () => n.setEffectStyleIdAsync(st.id))), ...toFill.map(([n, st, t, set = 'setFillStyleIdAsync']) => tried(t, () => n[set](st.id)))]);
+  for (const [n, from, name] of toSpread) if (!n.removed && spreadLost(n, from)) missing.add(`${name}'s shadow spread (Figma keeps one on a rectangle, an ellipse or a filled frame that clips alone)`);
   // where it stands in its parent: pinned to the end or bottom, from there; centred, as code read it (centred within
   // 0.75 px), at the centre; a Figma contract's layer where it sat. Set again once the set is built: a parent that
   // hugs its words still changes size after (its properties made), and a centre constraint moves the layer with it
@@ -5478,15 +5485,17 @@ const DATA_NS = ${DQ}; const smoothingEffect = ${req('../snapshot/spec.cjs').smo
   const moved = (v) => (Array.isArray(v) ? v.map(moved) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, k === 'destinationId' && twins.has(x) ? twins.get(x) : moved(x)])) : v);
   // one write where the two differ, a refusal said with its layer and the value: 1 written, 0 not
   const refused = (to, what, value, e) => missing.push(`${to.name} ${what} ${value === undefined || value === null ? 'none' : typeof value === 'string' ? value : JSON.stringify(value)} (${e.message})`);
+  // what Figma gives for an id, asked once; an id it answers with nothing throws, so no null is ever written as a value let go
+  const gave = new Map(), given = (kind, id) => { if (!gave.has(id)) gave.set(id, Promise.resolve(kind === 'variable' ? figma.variables.getVariableByIdAsync(id) : figma.variables.getVariableCollectionByIdAsync(id)).then((v) => { if (!v) throw new Error(`Figma gave no ${kind} of that id: left as it was`); return v; })); return gave.get(id); };
   const put = async (to, what, value, differs, write) => { if (!differs) return 0; try { await write(); return 1; } catch (e) { refused(to, what, value, e); return 0; } };
   // a text whose parts differ (Figma reads such a field as mixed), or whose type is bound (by run: a text's bindings are
   // lists): each field's runs, written where the library's are not the drawing's; then what each run is bound to
-  const runs = async (from, to) => {
+  const runs = async (from, to, kept) => {
     let n = 0;
     const end = from.characters.length, list = (x) => Object.values(x.boundVariables || {}).some(Array.isArray), cut = (t, f) => t.getStyledTextSegments([f]).map((x) => [x.start, x.end, x[f]]);
     if (!end) return 0;
     for (const [f, setter] of RUNS) {
-      if (from[f] !== figma.mixed && to[f] !== figma.mixed) continue;
+      if ((from[f] !== figma.mixed && to[f] !== figma.mixed) || kept(f)) continue;
       const a = cut(from, f);
       if (!same(a, cut(to, f))) for (const [i, j, v] of a) n += await put(to, `${f} of ${i}-${j}`, v, true, () => to[setter](i, j, v));
     }
@@ -5495,7 +5504,7 @@ const DATA_NS = ${DQ}; const smoothingEffect = ${req('../snapshot/spec.cjs').smo
     const edges = [...new Set([...a, ...b].flatMap(([i, j]) => [i, j]))].sort((x, y) => x - y);
     for (const [k, i] of edges.slice(0, -1).entries()) {
       const want = at(a, i), has = at(b, i);
-      for (const f of new Set([...Object.keys(want), ...Object.keys(has)])) n += await put(to, `${f} of ${i}-${edges[k + 1]} bound to`, (want[f] || {}).id, f !== 'fills' && (want[f] || {}).id !== (has[f] || {}).id, async () => to.setRangeBoundVariable(i, edges[k + 1], f, want[f] ? await figma.variables.getVariableByIdAsync(want[f].id) : null));
+      for (const f of new Set([...Object.keys(want), ...Object.keys(has)])) n += await put(to, `${f} of ${i}-${edges[k + 1]} bound to`, (want[f] || {}).id, f !== 'fills' && (want[f] || {}).id !== (has[f] || {}).id, async () => to.setRangeBoundVariable(i, edges[k + 1], f, want[f] ? await given('variable', want[f].id) : null));
     }
     return n;
   };
@@ -5543,6 +5552,8 @@ const DATA_NS = ${DQ}; const smoothingEffect = ${req('../snapshot/spec.cjs').smo
     n += await put(to, 'numberOfFixedChildren', g.fixed, g.fixed !== undefined && to.layoutMode === 'NONE' && to.numberOfFixedChildren !== g.fixed, () => { to.numberOfFixedChildren = g.fixed; });
     return n;
   };
+  // (a style the drawing has none of let go, a text's as a colour's; one mixed over a text's parts is its runs')
+  const restyle = (from, to, f, write) => put(to, f, from[f], f in from && typeof from[f] === 'string' && from[f] !== to[f], () => write(from[f]));
   const copy = async (from, to) => {
     let n = 0;
     twins.set(from.id, to.id);
@@ -5550,13 +5561,18 @@ const DATA_NS = ${DQ}; const smoothingEffect = ${req('../snapshot/spec.cjs').smo
     // (a ratio locked holds one side to the other: let go before the size, locked again at it)
     const ratio = (x) => (x.targetAspectRatio ? x.targetAspectRatio.x / x.targetAspectRatio.y : 0), relock = 'targetAspectRatio' in from && Math.abs(ratio(from) - ratio(to)) > 1e-4;
     if (relock && ratio(to)) n += await put(to, 'aspect ratio', null, true, () => to.unlockAspectRatio());
+    // (a field whose variable Figma does not give keeps the binding the library's layer holds, and the value under it: a
+    // value written on a bound field unbinds it, figma-fact:bound-radius-reads-its-variable. The refusal is said where the binding is written)
+    const idsAt = (x, f) => [].concat((x.boundVariables || {})[f] || []).map((v) => v.id).filter(Boolean), held = new Set();
+    for (const f of Object.keys(from.boundVariables || {})) if (idsAt(to, f).length && !same(idsAt(from, f), idsAt(to, f)) && !['fills', 'strokes', 'effects', 'componentProperties'].includes(f)) for (const id of idsAt(from, f)) await given('variable', id).catch(() => held.add(f));
+    const kept = (f) => held.has(f) || (f === 'fontName' && ['fontFamily', 'fontStyle', 'fontWeight'].some((x) => held.has(x)));
     // (a text's fonts all loaded above, before anything changed: its style before its words)
     if (from.type === 'TEXT') {
-      if (from.textStyleId !== to.textStyleId && typeof from.textStyleId === 'string' && from.textStyleId) { await to.setTextStyleIdAsync(from.textStyleId); n++; }
+      n += await restyle(from, to, 'textStyleId', (id) => to.setTextStyleIdAsync(id));
       if (to.characters !== from.characters) { to.characters = from.characters; n++; }
     }
     for (const f of FIELDS) {
-      if (!(f in from) || !(f in to) || from[f] === figma.mixed || DETAIL.test(f) || same(from[f], to[f])) continue;
+      if (!(f in from) || !(f in to) || from[f] === figma.mixed || DETAIL.test(f) || same(from[f], to[f]) || kept(f)) continue;
       if ((f === 'fills' || f === 'strokes') && tiles(from[f])) { tiled.push([to, f, from[f]]); continue; }
       // (a smoothing that draws alike is kept as the library stores it: Figma cuts it to the side's room, so a drawing's
       // 0 on a pill and the library's 0.6 are one corner, figma-fact:smoothing-capped-by-side)
@@ -5573,7 +5589,7 @@ const DATA_NS = ${DQ}; const smoothingEffect = ${req('../snapshot/spec.cjs').smo
     // the size on an axis that is fixed (one that hugs or fills is its contents' or its parent's), then how each
     // axis follows its parent and its contents, which a resize had made fixed
     const fixed = (f) => !(f in from) || from[f] === 'FIXED';
-    const w = fixed('layoutSizingHorizontal') ? from.width : to.width, h = fixed('layoutSizingVertical') ? from.height : to.height;
+    const w = fixed('layoutSizingHorizontal') && !kept('width') ? from.width : to.width, h = fixed('layoutSizingVertical') && !kept('height') ? from.height : to.height;
     // (apart at the hundredth a reading keeps, as the drawing's own resizes are)
     const apart = (a, b) => Math.abs(a - b) > 0.01 || a.toFixed(2) !== b.toFixed(2);
     if ((apart(w, to.width) || apart(h, to.height)) && 'resize' in to && to.type !== 'COMPONENT_SET') { try { to.resize(w, h); n++; } catch { /* sized by its contents */ } }
@@ -5592,21 +5608,21 @@ const DATA_NS = ${DQ}; const smoothingEffect = ${req('../snapshot/spec.cjs').smo
     const bf = bound(from), bt = bound(to);
     for (const f of new Set([...Object.keys(bf), ...Object.keys(bt)])) {
       if ((bf[f] && bf[f].id) === (bt[f] && bt[f].id)) continue;
-      const v = bf[f] ? await figma.variables.getVariableByIdAsync(bf[f].id) : null;
-      n += await put(to, `${f} bound to`, v ? v.name : bf[f] && bf[f].id, true, () => to.setBoundVariable(f, v));
+      const v = bf[f] ? await given('variable', bf[f].id).catch(() => null) : null;
+      n += await put(to, `${f} bound to`, v ? v.name : bf[f] && bf[f].id, true, async () => to.setBoundVariable(f, bf[f] ? await given('variable', bf[f].id) : null));
     }
-    if (from.type === 'TEXT') n += await runs(from, to);
+    if (from.type === 'TEXT') n += await runs(from, to, kept);
     // (a decoration's details once the runs have theirs: a text none of which is decorated has none and refuses them,
     // figma-fact:decoration-details-need-a-decoration)
     if (from.type === 'TEXT') for (const f of FIELDS.filter((x) => DETAIL.test(x))) if (f in from && f in to && from[f] !== figma.mixed && from[f] !== null && !same(from[f], to[f])) n += await put(to, f, from[f], true, () => { to[f] = from[f]; });
     // (each collection's mode set on the layer, by its collection: the drawing's, and one it does not set let go)
     { const a = from.explicitVariableModes || {}, b = to.explicitVariableModes || {};
-      for (const id of new Set([...Object.keys(a), ...Object.keys(b)])) n += await put(to, `mode of ${id}`, a[id], a[id] !== b[id], async () => { const col = await figma.variables.getVariableCollectionByIdAsync(id); if (a[id]) to.setExplicitVariableModeForCollection(col, a[id]); else to.clearExplicitVariableModeForCollection(col); }); }
+      for (const id of new Set([...Object.keys(a), ...Object.keys(b)])) n += await put(to, `mode of ${id}`, a[id], a[id] !== b[id], async () => { const col = await given('collection', id); if (a[id]) to.setExplicitVariableModeForCollection(col, a[id]); else to.clearExplicitVariableModeForCollection(col); }); }
     if ('reactions' in from && 'reactions' in to && ((from.reactions || []).length || (to.reactions || []).length)) acted.push([to, from.reactions || [], (res.unreacted || []).includes(from.id)]);
-    if ('effectStyleId' in from && from.effectStyleId !== to.effectStyleId && typeof from.effectStyleId === 'string') { await to.setEffectStyleIdAsync(from.effectStyleId); n++; }
+    n += await restyle(from, to, 'effectStyleId', (id) => to.setEffectStyleIdAsync(id));
     // (a colour style after the paints copied above, which it keeps; a text's mixed one is left as it is)
-    if ('fillStyleId' in from && from.fillStyleId !== to.fillStyleId && typeof from.fillStyleId === 'string') { await to.setFillStyleIdAsync(from.fillStyleId); n++; }
-    if ('strokeStyleId' in from && from.strokeStyleId !== to.strokeStyleId && typeof from.strokeStyleId === 'string') { await to.setStrokeStyleIdAsync(from.strokeStyleId); n++; }
+    n += await restyle(from, to, 'fillStyleId', (id) => to.setFillStyleIdAsync(id));
+    n += await restyle(from, to, 'strokeStyleId', (id) => to.setStrokeStyleIdAsync(id));
     return n;
   };
   // a layer brought over whole into the set: Figma drops a layer's links to properties as it leaves the drawing, and
@@ -6599,7 +6615,8 @@ const LOOKED_UP = (overRest = false) => [LOOKUP, styleIdsOf, keptFor, covers, lo
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return realpathSync(process.argv[1]); } catch { return null; } })()) {
   // a refused call (a file to reopen, a service gone) is its message, not a stack trace
-  process.on('uncaughtException', (e) => { console.error(e && e.message || e); process.exit(1); });
+  // (a library's settings that cannot be followed, wherever they are read, a line each and exit 2, as to-code and to-markup say them)
+  process.on('uncaughtException', (e) => { if (e && e.code === 'STATE_VALUES') { for (const line of e.message.split('\n')) console.error(`to-figma: ${line}`); process.exit(2); } console.error(e && e.message || e); process.exit(1); });
   const argv = process.argv.slice(2);
   const opt = (k) => { const i = argv.indexOf(k); return i >= 0 ? argv.splice(i, 2)[1] : null; };
   let run = argv.includes('--run'); if (run) argv.splice(argv.indexOf('--run'), 1);

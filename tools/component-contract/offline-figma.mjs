@@ -139,8 +139,10 @@ const ALSO = { strokeWeight: ['strokeTopWeight', 'strokeRightWeight', 'strokeBot
    arguments, and nothing done. Any other method the stand-in lacks throws, so a new call is met, never passed by. */
 /* A text's list formatting as the stand-in holds it (setRangeListOptions), apart from what the drawing's shape keeps. */
 const LISTS = new WeakMap();
+/* What a whole text's run is bound to (setRangeBoundVariable), kept as LISTS is. */
+const RUN_BOUND = new WeakMap();
 export const STUBBED = new Set(['setGridChildPosition', 'setRangeFills', 'setRangeFontName', 'setRangeFontSize', 'setRangeTextStyleIdAsync', 'setRangeFillStyleIdAsync', 'setRangeLetterSpacing', 'setRangeLineHeight', 'setRangeTextCase', 'setRangeTextDecoration', 'setRangeParagraphSpacing', 'setRangeParagraphIndent', 'setRangeListSpacing', 'setRangeHyperlink',
-  'setRangeBoundVariable', 'setRelaunchData', 'setVectorNetworkAsync', 'resetOverrides', 'setGridStyleIdAsync', 'clearExplicitVariableModeForCollection']);
+  'setRelaunchData', 'setVectorNetworkAsync', 'resetOverrides', 'setGridStyleIdAsync', 'clearExplicitVariableModeForCollection']);
 /* The properties the shape leaves out: identity, plugin bookkeeping, what the shape says its own way. */
 const SKIP = new Set(['id', 'parent', 'children', 'removed', 'mainComponent', 'componentPropertyDefinitions', 'variantProperties', 'componentProperties', 'defaultVariant', 'key', 'boundVariables']);
 
@@ -624,7 +626,10 @@ export function fakeFigma({ known = {}, names = {}, families = [], types = {}, l
       getRangeAllFontNames() { return [vals.fontName]; }, getRangeFontName() { return vals.fontName; },
       // (a text's list formatting, over its whole text: as set by setRangeListOptions, one segment of that type; none set,
       // no segments, so a reader asking for it learns nothing, never a type the stand-in made up)
-      setRangeListOptions(start, end, o) { const n = (vals.characters || '').length; if (start !== 0 || end !== n) throw new Error(`the stand-in keeps one list type over a whole text, not a range (${start}–${end} of ${n})`); LISTS.set(vals, o && o.type); }, getStyledTextSegments(fields) { if (!fields || fields.some((f) => f !== 'listOptions')) throw new Error(`the stand-in answers getStyledTextSegments for listOptions alone, not ${JSON.stringify(fields)}`); const t = LISTS.get(vals); return fields && fields.includes('listOptions') && t ? [{ start: 0, end: (vals.characters || '').length, listOptions: { type: t } }] : []; },
+      setRangeListOptions(start, end, o) { const n = (vals.characters || '').length; if (start !== 0 || end !== n) throw new Error(`the stand-in keeps one list type over a whole text, not a range (${start}–${end} of ${n})`); LISTS.set(vals, o && o.type); }, 
+      // (the call kept in the shape as any run's setter's is, and what a whole text's is bound to answered by its segments)
+      setRangeBoundVariable(start, end, f, v) { written.add('calls'); data.calls.push(`setRangeBoundVariable(${[start, end, f, v].map((a) => JSON.stringify(plain(a, varNames))).join(', ')})`); if (start !== 0 || end !== (vals.characters || '').length) return; const b = { ...RUN_BOUND.get(vals) }; if (v) b[f] = { type: 'VARIABLE_ALIAS', id: v.id }; else delete b[f]; RUN_BOUND.set(vals, b); },
+      getStyledTextSegments(fields) { if (fields && fields.length === 1 && fields[0] === 'boundVariables') return [{ start: 0, end: (vals.characters || '').length, boundVariables: { ...RUN_BOUND.get(vals) } }]; if (!fields || fields.some((f) => f !== 'listOptions')) throw new Error(`the stand-in answers getStyledTextSegments for listOptions alone, not ${JSON.stringify(fields)}`); const t = LISTS.get(vals); return fields && fields.includes('listOptions') && t ? [{ start: 0, end: (vals.characters || '').length, listOptions: { type: t } }] : []; },
       // (a SLOT layer named Slot and, with it, a SLOT property Slot#<id> it references: figma-fact:slot-property-follows-layer-name)
       // (on a variant already in a set, the property is the set's: figma-fact:slot-on-variant-goes-to-set)
       createSlot() { const s = mk('SLOT'); impl.appendChild(s); const k = `Slot#${++ids}:0`, owner = vals.parent && vals.parent.type === 'COMPONENT_SET' ? vals.parent : proxy; owner.__addDef(k, { type: 'SLOT', description: null, preferredValues: [] }); s.__set('componentPropertyReferences', { slotContentId: k }); s.__set('__slotOf', owner); return s; },
