@@ -1664,9 +1664,11 @@ export function plan(contract, { axisOrder = [] } = {}) {
 /* An instance's property a contract's `with` sets, by its name and the value's type: two of one name (Title the
    boolean, Title the words) are told apart by what the value is; a number is words. An instance's properties carry no
    variant options, so in the plugin a variant is taken only as the one property of its name;
+   a `with` that states the property's own key (Label#1:3, Figma's name and id) sets that one and no other; by its bare name,
    of several of one name, the one the value fits; where none or more than one does, none is (undefined, said by the caller). Inlined into the plugin. Tested by
    test-to-figma.mjs. */
 export function propKeyFor(defs, name, v) {
+  if (bareProp(name) !== name) return name in defs ? name : undefined;
   const named = Object.keys(defs).filter((x) => bareProp(x) === name);
   if (named.length === 1) return named[0];
   const yesNo = typeof v === 'boolean' || /^(true|false)$/i.test(String(v));
@@ -2859,7 +2861,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
     const given = Object.entries(e.with || {}), variantOf = ([k, v]) => { const key = propKeyFor(defs, k, v); return !!key && defs[key].type === 'VARIANT'; };
     for (const [k, v] of [...given.filter(variantOf), ...given.filter((x) => !variantOf(x))]) {
       const key = propKeyFor(defs, k, v);
-      if (!key) { missing.add(Object.keys(defs).some((x) => bareProp(x) === k) ? `${e.component} ${k}=${v} (several properties of that name, not one alone of its value's type)` : `${e.component} ${k}=${v} on ${e.name || n.name} (it has no property of that name: not set)`); continue; }
+      if (!key) { missing.add(Object.keys(defs).some((x) => bareProp(x) === k) ? `${e.component} ${k}=${v} (several properties of that name, not one alone of its value's type, and the contract does not state which by its key: not set)` : `${e.component} ${k}=${v} on ${e.name || n.name} (it has no property of that name: not set)`); continue; }
       // a swap names the component by its last name ("x" for Icon/x), and by the key the library's walk found it by where
       // it found one (e.withKeys): set to the component of that key, else of that name, a set's at the variant now in
       // place (a 16 for a 16), even where the variant drawn hides it

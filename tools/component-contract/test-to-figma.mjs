@@ -140,6 +140,17 @@ ok('two props of one name are two properties, each layer linked to its own by ke
   // (report 6aa4c324: the first of two that fit was taken, by the order Figma lists them in)
   const twins = { 'Label#1:2': { type: 'TEXT' }, 'Label#1:3': { type: 'TEXT' }, 'Mark#2:1': { type: 'TEXT' }, 'Mark#2:2': { type: 'INSTANCE_SWAP' } };
   ok('propKeyFor: of several one value fits, none is taken, whichever comes first (report 6aa4c324)', propKeyFor(twins, 'Label', 'Hello') === undefined && propKeyFor(twins, 'Mark', 'Hello') === undefined);
+  ok('propKeyFor: a property stated by its own key is that one, whatever shares its name; a key the instance has not is none, never one of its name', propKeyFor(twins, 'Label#1:3', 'Hello') === 'Label#1:3' && propKeyFor(twins, 'Label#1:2', 'Hello') === 'Label#1:2' && propKeyFor(twins, 'Label#1:9', 'Hello') === undefined);
+  const { fakeFigma, runOffline } = await import('./offline-figma.mjs');
+  const draw = async (given) => {
+    const c = { contract: 1, component: 'Card', props: {}, variants: [], anatomy: { root: { kind: 'container', width: 100, height: 40, layout: { direction: 'row', align: 'start', crossAlign: 'start' } }, chip: { kind: 'instance', parent: 'root', order: 0, component: 'Chip', key: 'k-chip', with: given } } };
+    const f = fakeFigma({ known: { 'k-chip': { name: 'Chip', props: { 'Label#1:2': { type: 'TEXT', defaultValue: 'one' }, 'Label#1:3': { type: 'TEXT', defaultValue: 'two' } } } } });
+    const r = await runOffline(pluginCode(c, { variants: { Chip: { Chip: 'k-chip' } } }), f), n = f.nodes.find((x) => x.type === 'INSTANCE');
+    return { r, words: r.error ? r.error : ['Label#1:2', 'Label#1:3'].map((k) => n.componentProperties[k].value).join() };
+  };
+  const [keyed, named] = [await draw({ 'Label#1:3': 'Hello' }), await draw({ Label: 'Hello' })];
+  ok('…drawn: the second of two text props of one name set by its key; by the name alone neither is, and the gap says the contract does not state which',
+    keyed.words === 'one,Hello' && !keyed.r.missing.length && named.words === 'one,two' && named.r.missing.some((m) => /^Chip Label=Hello \(several properties of that name.*does not state which by its key: not set\)$/.test(m)), JSON.stringify([keyed.words, keyed.r.missing, named.words, named.r.missing]));
 }
 // a layer a boolean on by default shows is not said nameless, though another boolean of its name is off by default
 {
