@@ -1,0 +1,7 @@
+{
+ "report": "ddbad244",
+ "at": 1798010816,
+ "test": "tools/component-contract/test-static-gates.mjs",
+ "case": "a block is a reduced form only where its query holds on screen for whoever asks for less",
+ "red": "2026-12-23"
+}

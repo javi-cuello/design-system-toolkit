@@ -1,0 +1,7 @@
+{
+ "report": "926f1da4",
+ "at": 1798012223,
+ "test": "tools/component-contract/test-eval.mjs",
+ "case": "measure: a boolean visibility the token build gives a reason for is left to code",
+ "red": "2026-12-23"
+}

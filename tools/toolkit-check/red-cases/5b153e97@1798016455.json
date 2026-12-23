@@ -1,0 +1,7 @@
+{
+ "report": "5b153e97",
+ "at": 1798016455,
+ "test": "tools/component-contract/test-from-code.mjs",
+ "case": "the variant naming the most of the asked props is drawn, wherever the mapping lists it",
+ "red": "2026-12-23"
+}

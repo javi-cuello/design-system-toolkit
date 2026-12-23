@@ -1,0 +1,7 @@
+{
+ "report": "6aa4c324",
+ "at": 1798014707,
+ "test": "tools/component-contract/test-oracle-figma.mjs",
+ "case": "s name, under its property",
+ "red": "2026-12-23"
+}

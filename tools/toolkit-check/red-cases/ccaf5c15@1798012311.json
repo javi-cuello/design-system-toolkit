@@ -1,0 +1,7 @@
+{
+ "report": "ccaf5c15",
+ "at": 1798012311,
+ "test": "tools/tokens/test-from-snapshot.mjs",
+ "case": "an alias is to the variable the snapshot records, by its collection",
+ "red": "2026-12-23"
+}
