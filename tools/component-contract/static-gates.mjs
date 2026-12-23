@@ -21,9 +21,11 @@ import { ICONS, ownIconOf, withProjectIcons } from './to-markup.mjs';
 import { placedOf } from './layers.mjs';
 import { BASE } from './to-code.mjs';
 import { byCodePoint } from '../shared/output.mjs';
+import { cssWide } from '../shared/web-names.mjs';
+import { splitTop } from '../parity/values.mjs';
 import { qualityLines } from './eval-report.mjs';
 
-const req = createRequire(import.meta.url);
+const req = createRequire(import.meta.url), { rulesOf } = req('../tokens/sheet.cjs');
 /* What css-lint exports that has no compiled sheet of attribute-named parts to judge, and why. Every other function it
    exports is a gate here, so one added there runs here at once, and test-static-gates.mjs fails until it has its case. */
 export const NOT_A_SHEET = {
@@ -42,51 +44,89 @@ const ASKS = {
 };
 export const CSS_GATES = Object.fromEntries(Object.entries(L).filter(([name, f]) => typeof f === 'function' && !Object.hasOwn(NOT_A_SHEET, name)).map(([name, f]) => [`css:${name}`, ASKS[name] || ((s) => f(s))]));
 
-/* A sheet's text outside its prefers-reduced-motion blocks, inside those that ask for less, and inside those for who does
-   not (no-preference), as css-lint's own `!important` gate tells inside from outside: one statement to a line, each
-   marked, and it names the lines outside. A block's own query is the last line outside before it. */
-function byReduced(sheet) {
-  const lines = L.blankComments(sheet, { line: false }).replace(/\s*\n\s*/g, ' ').replace(/[{};]/g, '$&\n').split('\n');
-  const outside = new Set(L.important(lines.map((l) => `!important ${l}`).join('\n'))), out = [[], [], []];
-  let to = 1;
-  lines.forEach((l, i) => {
-    if (outside.has(i + 1)) { out[0].push(l); if (/prefers-reduced-motion/.test(l)) to = /no-preference/.test(l) === /\bnot\b/.test(l) ? 1 : 2; } else out[to].push(l);
-  });
-  return out.map((ls) => ls.join('\n'));
+/* A media query's words, a parenthesis kept whole, spelled one way (its words take any case and spacing). */
+function wordsOf(query) {
+  const out = [''];
+  let depth = 0;
+  for (const ch of query.toLowerCase()) {
+    if (ch === '(') depth++; else if (ch === ')') depth--;
+    if (/\s/.test(ch)) { if (!depth && out.at(-1)) out.push(''); else if (depth) out[out.length - 1] += ' '; } else out[out.length - 1] += ch;
+  }
+  return out.filter(Boolean).map((w) => w.replace(/\s+/g, ' ').replace(/ ?([:()]) ?/g, (m, c) => (c === ':' ? ':' : c === '(' ? m.trimEnd() : m.trimStart())));
 }
+const both = (xs) => (xs.includes(false) ? false : xs.includes(null) ? null : true), either = (xs) => (xs.includes(true) ? true : xs.includes(null) ? null : false), flip = (x) => (x === null ? null : !x);
+const split = (words, by) => words.reduce((o, w) => { if (w === by) o.push([]); else o.at(-1).push(w); return o; }, [[]]);
+/* Whether a media query holds on a screen where the person's motion preference is `now` (`reduce` or `no-preference`):
+   true, false, or null where it hangs on what is not known here (a width). `given`: conditions known to hold. Media
+   Queries 5: `not` before a media type negates the whole query and before a parenthesis that alone, `and` beside `or`
+   is no query (§3); `prefers-reduced-motion` with no value asks for `reduce` (§2.4.2, §12.1). */
+function holds(words, now, given) {
+  if (given.has(words.join(' '))) return true;
+  if (words[0] === 'only') return holds(words.slice(1), now, given);
+  if (words[0] === 'not') return words.length === 2 || !(words[1] || '(').startsWith('(') ? flip(holds(words.slice(1), now, given)) : null;
+  const and = split(words, 'and'), or = split(words, 'or');
+  if (and.length > 1 || or.length > 1) return and.length > 1 && or.length > 1 ? null : and.length > 1 ? both(and.map((x) => holds(x, now, given))) : either(or.map((x) => holds(x, now, given)));
+  const [word = ''] = words;
+  if (words.length !== 1) return null;
+  if (!word.startsWith('(')) return word.includes('(') ? null : word === 'all' || word === 'screen';
+  const inner = wordsOf(word.slice(1, -1));
+  if (inner.some((w) => w.startsWith('('))) return holds(inner, now, given);
+  const [name, value = 'reduce'] = inner.join(' ').split(':');
+  return name === 'prefers-reduced-motion' && ['reduce', 'no-preference'].includes(value) ? value === now : null;
+}
+const queriesOf = (at) => (/^@media\b/i.test(at) ? splitTop(at.slice('@media'.length)).map(wordsOf).filter((q) => q.length) : null);
+const listed = (queries) => queries.map((q) => q.join(' ')).join(', ');
+/* The same of every at-rule a block sits in: a layer is no condition, one that is no media query is known only where given. */
+const applies = (ats, now, given = new Set()) => both(ats.map((at) => { const qs = queriesOf(at); return !qs ? given.has(at) || null : !qs.length || given.has(listed(qs)) || either(qs.map((q) => holds(q, now, given))); }));
+/* What holds wherever a block's declarations do: each at-rule it sits in, and each part of a lone query joined by `and`. */
+const givenBy = (ats) => new Set(ats.flatMap((at) => { const qs = queriesOf(at); return !qs ? [at] : [listed(qs), ...(qs.length === 1 && qs[0][0] !== 'not' && !qs[0].includes('or') ? split(qs[0].filter((w) => w !== 'only'), 'and').map((x) => x.join(' ')) : [])]; }));
+/* A sheet's blocks (tokens/sheet.cjs rulesOf), a style rule's with its declarations: { selector, decls, ats, frames }, and
+   `under`: 'reduced' where it holds only for who asks for less motion, 'free' only for who does not, else 'any'. */
+const blocksOf = (sheet) => rulesOf(sheet).flatMap(({ prelude, within, own }) => {
+  const chain = [...within, prelude], ats = chain.filter((x) => x.startsWith('@') && !/^@layer\b/.test(x)), frames = /^@(?:-webkit-)?keyframes\s+(\S+)/.exec(prelude), selector = chain.filter((x) => !x.startsWith('@')).at(-1);
+  if (frames) ats.pop(); else if (!selector || ats.some((x) => /^@(?:-webkit-)?keyframes\b/.test(x))) return [];
+  const less = applies(ats, 'reduce'), free = applies(ats, 'no-preference');
+  return [{ selector, ats, frames: frames && frames[1], decls: frames ? [] : (L.parse(`x { ${own} }`).rules[0] || { decls: [] }).decls, under: free === false && less !== false ? 'reduced' : less === false && free !== false ? 'free' : 'any' }];
+});
 const familyOf = (prop) => (/^(?:-webkit-)?(transition|animation)(?:-|$)/.exec(prop) || [])[1] || null;
 /* What a declaration makes of its family's motion: true where it stops it (`none`, or every duration at most the base
    block's own 0.01ms, knowledge: accessibility in code, "The base block"), false where it gives one, or one it does not
-   state as a number, null where it says neither (a delay, an easing). A shorthand with no duration has the initial 0s. */
+   state as a number or that is another rule's or its parent's to say (`inherit`, `revert`, `revert-layer`: css-cascade-5
+   §7.3), null where it says neither (a delay, an easing). A shorthand with no duration has the initial 0s. */
+const ELSEWHERE = cssWide([], ['initial', 'unset']);
 const NEAR_ZERO_MS = 0.01;
 function stops({ prop, value }) {
   const v = value.replace(/\s*!\s*important$/, ''), own = prop.replace(/^-webkit-/, '');
-  if (/-(?:property|name)$/.test(own)) return v === 'none' ? true : null;
+  if (/-(?:property|name)$/.test(own)) return v === 'none' ? true : ELSEWHERE(v) ? false : null;
   if (own !== familyOf(prop) && !own.endsWith('-duration')) return null;
+  if (ELSEWHERE(v)) return false;
   return v.replace(/\([^()]*\)/g, (m) => m.replace(/,/g, ' ')).split(',').every((x) => { const t = /(?<![\w.-])(\d*\.?\d+)(m?s)(?![\w-])/i.exec(x); return t ? Number(t[1]) * (t[2].toLowerCase() === 's' ? 1000 : 1) <= NEAR_ZERO_MS : !/var\(/.test(x); });
 }
-const each = (selector) => selector.split(',').map((s) => s.trim());
+const each = (selector) => selector.split(',').map((s) => s.trim().replace(/^\*(?=::)/, ''));
 /* The motion a sheet and its markup's inline styles give with no reduced form. A declaration has one inside a
    `no-preference` query, where a reduced-motion one stops its property family at the same selector (`stops`: a block that
-   gives another motion is no reduced form, and motion given there alone is said too), or where a universal rule in
+   gives another motion is no reduced form, and motion given there alone is said too; one that holds only under more than
+   the preference, a print sheet or a width, is one only for motion under the same), or where a universal rule in
    `beside` (the base the sheet is served with) does, `!important`, as the base layer loses to the sheet's without it
    (knowledge: accessibility in code, the base block); a @keyframes, where an animation that has one names it. An inline
    style can hold no query, so only that universal rule reduces it. Which of two blocks comes later is not read. */
 export function unreducedMotion(sheet, markup = '', beside = '') {
-  const [outside, inside, free] = byReduced(sheet);
-  const motionIn = (text) => L.parse(text).rules.flatMap((r) => r.decls.filter((d) => familyOf(d.prop) && !/^none\b/.test(d.value)).map((d) => ({ ...d, selector: r.selector })));
-  // (in the order written: a later declaration of the family that gives motion takes back what an earlier one stopped)
-  const stoppedIn = (text, keep) => { const at = new Set();
-    for (const r of L.parse(text).rules) for (const d of r.decls) { const is = familyOf(d.prop) && keep(d) ? stops(d) : null; if (is !== null) for (const s of each(r.selector)) at[is ? 'add' : 'delete'](`${s.replace(/^\*(?=::)/, '')}\0${familyOf(d.prop)}`); }
-    return at; };
-  const own = stoppedIn(inside, () => true), universal = stoppedIn(byReduced(beside)[1], (d) => /!\s*important$/.test(d.value));
+  const blocks = blocksOf(sheet), key = (s, d) => `${s}\0${familyOf(d.prop)}`;
+  const movesIn = (list) => list.flatMap((r) => r.decls.filter((d) => familyOf(d.prop) && !/^none\b/.test(d.value)).map((d) => ({ ...d, selector: r.selector, ats: r.ats || [] })));
+  const motionIn = (under) => movesIn(blocks.filter((r) => r.under === under));
+  const saysOf = (list, keep) => list.flatMap((r) => r.decls.flatMap((d) => { const is = familyOf(d.prop) && keep(d) ? stops(d) : null; return is === null ? [] : each(r.selector).map((s) => ({ at: key(s, d), is, ats: r.ats })); }));
+  const own = saysOf(blocks, () => true), universal = saysOf(blocksOf(beside), (d) => /!\s*important$/.test(d.value));
+  // (whether the blocks for who asks for less leave it stopped where `given` holds, in the order written: a later
+  // declaration of the family that gives motion takes back what an earlier one stopped)
+  const stopped = (says, at, given) => says.filter((x) => x.at === at && applies(x.ats, 'no-preference', given) !== true)
+    .reduce((is, x) => { const on = applies(x.ats, 'reduce', given); return x.is ? is || on === true : is && on === false; }, false);
   // (a universal rule reaches a pseudo-element only by its name: `*` matches none)
-  const reduced = (d) => each(d.selector).every((s) => own.has(`${s}\0${familyOf(d.prop)}`) || universal.has(`${(/::[\w-]+$/.exec(s) || ['*'])[0]}\0${familyOf(d.prop)}`));
-  const moving = motionIn(outside), said = new Set(moving.flatMap((d) => each(d.selector).map((s) => `${s}\0${familyOf(d.prop)}`)));
-  const only = motionIn(inside).filter((d) => stops(d) === false && !reduced(d) && !each(d.selector).every((s) => said.has(`${s}\0${familyOf(d.prop)}`)));
-  const kept = [...moving.filter(reduced), ...motionIn(inside), ...motionIn(free)].filter((d) => familyOf(d.prop) === 'animation').flatMap((d) => d.value.split(/[\s,]+/));
-  const frames = [...outside.matchAll(/@(?:-webkit-)?keyframes\s+([^\s{]+)/g)].map((m) => m[1]).filter((name) => !kept.includes(name));
-  const inline = [...markup.matchAll(/["']?\bstyle["']?\s*:\s*("(?:[^"\\]|\\.)*")/g)].flatMap((m) => motionIn(`style { ${JSON.parse(m[1])} }`));
+  const reduced = (d) => { const given = givenBy(d.ats); return each(d.selector).every((s) => stopped(own, key(s, d), given) || stopped(universal, key((/::[\w-]+$/.exec(s) || ['*'])[0], d), given)); };
+  const moving = motionIn('any'), less = motionIn('reduced'), said = new Set(moving.flatMap((d) => each(d.selector).map((s) => key(s, d))));
+  const only = less.filter((d) => stops(d) === false && !reduced(d) && !each(d.selector).every((s) => said.has(key(s, d))));
+  const kept = [...moving.filter(reduced), ...less, ...motionIn('free')].filter((d) => familyOf(d.prop) === 'animation').flatMap((d) => d.value.split(/[\s,]+/));
+  const frames = blocks.filter((r) => r.frames && r.under === 'any').map((r) => r.frames).filter((name) => !kept.includes(name));
+  const inline = [...markup.matchAll(/["']?\bstyle["']?\s*:\s*("(?:[^"\\]|\\.)*")/g)].flatMap((m) => movesIn(L.parse(`style { ${JSON.parse(m[1])} }`).rules));
   return [...moving.filter((d) => !reduced(d)).map((d) => `${d.selector} { ${d.prop}: ${d.value} }`), ...only.map((d) => `under reduced motion ${d.selector} { ${d.prop}: ${d.value} }`), ...frames.map((n) => `@keyframes ${n}`), ...inline.filter((d) => !reduced(d)).map((d) => `inline ${d.prop}: ${d.value}`)];
 }
 
