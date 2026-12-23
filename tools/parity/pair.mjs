@@ -67,7 +67,7 @@ export function rootPattern(instance) {
   return `^${lit(instance.slice(0, m.index))}(${'[A-Za-z0-9-]+'})${lit(instance.slice(m.index + m[0].length))}$`;
 }
 
-export function pairElements(anatomy, nodes, want, judge, keyOf = (k, v) => v, { value = (v) => v, instance = null } = {}) {
+export function pairElements(anatomy, nodes, want, judge, keyOf = null, { value = (v) => v, instance = null } = {}) {
   const fieldsOf = (e) => fieldsFor(e, value);
   const rootRe = instance ? new RegExp(rootPattern(instance)) : null;
   const out = {};
@@ -84,7 +84,7 @@ export function pairElements(anatomy, nodes, want, judge, keyOf = (k, v) => v, {
   const same = (exp, g0, k, n) => {
     if (g0 === undefined) return false;
     // a measurement in the form the expected value is in (a shadow's css as its key)
-    const g = keyOf(k, g0);
+    const g = keyOf ? keyOf(k, g0) : g0;
     // fully rounded is any radius at least half the box, however code writes it (999px, 50%, 9999px)
     if (k === 'radius' && typeof exp.want === 'number' && exp.want >= 999) return g >= Math.min(n.m.w, n.m.h) / 2;
     // a computed border is floored to whole pixels (1.5px reads 1px); for finding an element, that is a match

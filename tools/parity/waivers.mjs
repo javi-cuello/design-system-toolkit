@@ -18,7 +18,7 @@
  *   { reason, decision: true, within? }                    a ruled translation nobody will change
  *   { reason, decision: 'unset' }                          on a number: the page sets nothing, ruled so
  *   { reason, <owner>, is: 1117 }                          on a number: the value the page holds by rule
- * A number takes `within`, `is` or `decision: 'unset'` (schema.mjs NUMERIC);
+ * A number takes `within`, `is` or `decision: 'unset'` (numeric.mjs NUMERIC);
  * `within` and `is` are refused elsewhere.
  * One owner a waiver: `fix`, `content` and `decision` exclude each other.
  *
@@ -36,7 +36,8 @@
  * that distance on a dozen screens by hand. Held as near as the project holds
  * a length (`parity.tolerances.length`, exact by default).
  */
-import { isProp, NUMERIC } from './schema.mjs';
+import { NUMERIC } from './numeric.mjs';
+import { isProp } from './schema.mjs';
 import { variantValues } from '../shared/names.js';
 
 /* The numbers `is` does not take: it is held as near as a length. */

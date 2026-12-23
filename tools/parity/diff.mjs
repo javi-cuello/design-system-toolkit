@@ -18,7 +18,8 @@
  * where a caller scoped a declared key, is the key as declared, so a run can
  * tell which declarations were used.
  */
-import { KINDS, SKIP, isProp, NUMERIC } from './schema.mjs';
+import { NUMERIC } from './numeric.mjs';
+import { KINDS, SKIP, isProp } from './schema.mjs';
 import { asWaiver, excuses } from './waivers.mjs';
 import { heldBy, tokenRows } from './page-only.mjs';
 import { nameRow } from './part-names.mjs';

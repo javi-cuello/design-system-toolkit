@@ -60,6 +60,7 @@ It reads the project's stored Figma snapshot, its mappings and its rendered page
 | `page-only.mjs` | says what the page holds and the design cannot state |
 | `part-names.mjs` | holds a layer's name at hover, focus or press to the one the page states |
 | `schema.mjs` | what the differ can judge |
+| `numeric.mjs` | which of its props are a number |
 | `values.mjs` | parses what a browser reports |
 | `gates.mjs` | every gate that needs no browser |
 | `pages.mjs` | axe, structure and overflow gates on real pages |

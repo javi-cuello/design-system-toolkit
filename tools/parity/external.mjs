@@ -339,7 +339,7 @@ export function contractEntry(entry, b) {
    test-external.mjs. */
 export function exceptionsUnsaid(entry) {
   const why = entry.why || {}, said = (k) => typeof why[k] === 'string' && why[k].trim();
-  const reason = (x) => typeof x === 'string' && !!x.trim();
+  const { says: reason } = req('../snapshot/projects.cjs');
   const skipsOnly = (o) => Object.values(o || {}).every((r) => r && reason(r.skip));
   const ruled = (layers) => Object.values(layers || {}).every((r) => r && typeof r === 'object' && (reason(r.why) || reason(r.skip)));
   const keys = Object.keys(entry).filter((k) => k !== 'why').flatMap((k) => (k === 'axes' ? Object.entries(entry.axes || {}).filter(([, o]) => !skipsOnly(o)).map(([n]) => n)

@@ -25,6 +25,8 @@ const path = require('path');
 
 // `~` and `~/…` only, as tools/shared/real-path.mjs expandHome reads it: `~user/…` is someone else's home, left as written
 const expand = (p) => (typeof p === 'string' && /^~(?=$|\/)/.test(p) ? path.join(os.homedir(), p.slice(1)) : p);
+/** Whether a reason or a source is written: a string with something in it. */
+const says = (s) => typeof s === 'string' && !!s.trim();
 const readJson = (file) => { try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return null; } };
 
 /*
@@ -1311,7 +1313,7 @@ function recordSettings(c, settings) {
  * (a tile's "Hover (expanded)") gives its held half as `attribute`, the selector of what the product sets there
  * (`[aria-expanded="true"]`), and a source for each half. The library's settings with that component's rulings over its
  * `pseudoClasses` and `pointerStates`, the attributes as `stateAttributes`; the settings themselves where it has none. */
-const stateKey = (s) => require('../shared/slug.mjs').slug(s);
+const { slug: stateKey } = require('./spec.cjs');
 const statesRuled = (t, component) => (t && t.stateValues && Object.prototype.hasOwnProperty.call(t.stateValues, component) ? t.stateValues[component] : null);
 const valueRuled = (t, key) => (key.startsWith(`${t.stateAxis}=`) ? key.slice(t.stateAxis.length + 1) : null);
 const RULED = new WeakMap();
@@ -1354,7 +1356,7 @@ function rulingsRefused(component, own) {
     for (const k of Object.keys(x)) if (!['pseudo', 'attribute', 'source'].includes(k)) out.push(`${at}: ${k}: no field of a ruling (pseudo, attribute, source)`);
     if (!(x.pseudo === null || isPseudoClass(x.pseudo))) out.push(`${at}: pseudo is one pseudo-class CSS has and that takes no argument (":active"), or null for a state the product holds`);
     if (x.attribute !== undefined && !(typeof x.attribute === 'string' && /^\[[a-z][a-z-]*(="[^"\\\]]*")?\]$/.test(x.attribute))) out.push(`${at}: attribute is one attribute selector ('[aria-expanded="true"]')`);
-    const says = (s) => typeof s === 'string' && !!s.trim(), two = !!(x.pseudo && x.attribute !== undefined);
+    const two = !!(x.pseudo && x.attribute !== undefined);
     const lacks = two ? ['pseudo', 'attribute'].filter((h) => !says((x.source || {})[h])) : [];
     if (two ? lacks.length : !says(x.source)) out.push(`${at}: says no source${lacks.map((h) => ` for its ${h}`).join(',')}`);
   }
@@ -1632,7 +1634,7 @@ function judgedHomes() {
   return [...seen.values()];
 }
 
-module.exports = { componentSettings, heldStates, stateValuesRefused, sourceIn, currentColorTokenOf, undrawnPointerStates, undrawnPointerSaid, archived, judgedHomes, homeIn, a11yLevelOf, DECISIONS, decisionsOf, decisionsText, rulingsDocOf, CONTEXT, root, defaultRoot, MAIN, mainOf, PUBLIC_MARK, rootsFile, registeredRoots, publicRoot, privateRoots, dtcgOf, prefixedOf, saidOnce, fileSettings, recordSettings, contractSettings, forComponent, tokenSettings, DASHBOARD_WHY, textKey, siblings, repoDirOf, storeLibraries, tokensOf, mainsIn, storeMains, appendRuling, removeRuling, SECTIONS, esc, cells, EDITOR_PORT, HOME, notFound, homeOf, interfaceLimits, librarySettingsFor, create, homes, labelOf, repos, flatSettings, codeProfile, auditRecords, libraryRoles, ROLES, EXIT, KINDS, MARKERS, PHASES, coded, archivedHome, auditContext, deriveOptions, deriveOptionsFor, validatorStates, fenced, setLibrary, setRepoConfig, keepUnclaimed, unclaimed, dropUnclaimed: drop, LARGEST, fileIdent, fileLabel, rulings, rulingKey, rulingsOf, walkRulings, status, entries, expand, figmaKey, identify, kindOf, assetOf, rolesOfFile, auditOf, layout, locate, names, namesOf, project, projects, route, routing, say, under, belowZeroOf, tokenRangeOf };
+module.exports = { says, componentSettings, heldStates, stateValuesRefused, sourceIn, currentColorTokenOf, undrawnPointerStates, undrawnPointerSaid, archived, judgedHomes, homeIn, a11yLevelOf, DECISIONS, decisionsOf, decisionsText, rulingsDocOf, CONTEXT, root, defaultRoot, MAIN, mainOf, PUBLIC_MARK, rootsFile, registeredRoots, publicRoot, privateRoots, dtcgOf, prefixedOf, saidOnce, fileSettings, recordSettings, contractSettings, forComponent, tokenSettings, DASHBOARD_WHY, textKey, siblings, repoDirOf, storeLibraries, tokensOf, mainsIn, storeMains, appendRuling, removeRuling, SECTIONS, esc, cells, EDITOR_PORT, HOME, notFound, homeOf, interfaceLimits, librarySettingsFor, create, homes, labelOf, repos, flatSettings, codeProfile, auditRecords, libraryRoles, ROLES, EXIT, KINDS, MARKERS, PHASES, coded, archivedHome, auditContext, deriveOptions, deriveOptionsFor, validatorStates, fenced, setLibrary, setRepoConfig, keepUnclaimed, unclaimed, dropUnclaimed: drop, LARGEST, fileIdent, fileLabel, rulings, rulingKey, rulingsOf, walkRulings, status, entries, expand, figmaKey, identify, kindOf, assetOf, rolesOfFile, auditOf, layout, locate, names, namesOf, project, projects, route, routing, say, under, belowZeroOf, tokenRangeOf };
 
 // Every project and its home, one per line, for the shell scripts:
 //   node tools/snapshot/projects.cjs homes [--judged]    → <label><TAB><home>

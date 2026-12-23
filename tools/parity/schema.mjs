@@ -689,23 +689,6 @@ export const PROPS = new Set([
   '-masked', '-scale', 'hanging-punctuation', '-paragraph-gap', '-item-gap', '-item-position', '-on-top', '-pin-h', '-pin-v', 'font-style', 'position',
 ]);
 
-/*
- * The props whose assertion is a number — a length, a hugged length, a
- * position, a ratio, a font size, a stroke's width — so a waiver on one must
- * say how far it excuses (`within`): an open waiver on a number absorbed a 3.5px
- * difference and would absorb 30 (waivers.mjs `checkWaiver`).
- */
-export const NUMERIC = new Set([
-  'width', 'height', 'min-width', 'min-height', 'max-width', 'max-height',
-  ...SIDES.flatMap((s) => [`padding-${s}`, `border-${s}-width`]),
-  'row-gap', 'column-gap', 'line-height', 'letter-spacing', 'font-size', 'opacity', 'stroke-width', 'margin-top', 'margin-left', 'text-indent', 'text-underline-offset', 'text-decoration-thickness',
-  '-ring-width', '-ring-offset', '-ring-radius', '-inner-ring-width', '-x', '-y', '-paragraph-gap', '-item-gap', '-scale',
-  // a radius is bounded by its largest per-corner difference, a turn in
-  // degrees (KINDS radius.off, rotation.off): left out until 2 Oct, a waiver
-  // on either excused 8px against 999px, or any turn, forever
-  'border-radius', 'rotate',
-]);
-
 export const isProp = (p) => PROPS.has(p) || /^-attr:[a-z0-9-]+$|^-swap:[a-z0-9-]+$/.test(p);
 
 /* A gradient stroke's paint, judged as a fill's gradient is (above), read off border-image-source: the one CSS channel

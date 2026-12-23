@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // node tools/parity/test-schema.mjs — from the toolkit root.
 import assert from 'node:assert/strict';
-import { KINDS, isProp, NUMERIC } from './schema.mjs';
+import { NUMERIC } from './numeric.mjs';
+import { KINDS, isProp } from './schema.mjs';
 
 let n = 0;
 const ok = (name, cond) => { n++; assert.ok(cond, name); console.log('ok', name); };
