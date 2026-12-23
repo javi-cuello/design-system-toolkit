@@ -43,9 +43,9 @@ It needs two things running:
 
 A page with many large sets takes a while, since the walk flips each boolean. Run the printed call through the bridge before planning or applying.
 
-The rows are kept in the document's plugin data per component, so a resumable `apply()` finds them on later calls. **Load them again at the start of every run**, since they are the file as it was when they were read.
+The rows are kept in the document's plugin data under each component's key, never its name, so a resumable `apply()` finds them on later calls. **Load them again at the start of every run**, since they are the file as it was when they were read.
 
-A component no contract can be derived for is named on stderr. Both `plan()` and `applyPage()` skip a page whose components have no rows loaded, and say so. Never write rows by hand, and never read the properties another way.
+A component no contract can be derived for is named on stderr. `PT.rows()` returns a gap for an entry that carries no component key, and does not store it. Both `plan()` and `applyPage()` skip a page whose components have no rows loaded, and name each by id in `unstated.gaps`. Never write rows by hand, and never read the properties another way.
 
 ## 3. The calls, and apply
 
@@ -82,6 +82,6 @@ Its `problems` compare what is there with what would be written, so nothing is c
 - each subcomponent label against containment
 - each table's row names against the rows loaded from the contract
 
-`labelsUnchecked` names a page whose containment scan ran out of time; read its labels from `plan()` instead.
+`labelsUnchecked` names a page where the containment scan could not settle every component. `unstated.gaps` names each one and why. Read those labels by eye: `apply()` leaves them as they are.
 
 Agreement across the file means `apply()` is a refresh. Disagreement means reading a `plan()` before letting it write. Each disagreement is a finding: either a component has drifted from its documentation, or a rule in this skill is wrong.

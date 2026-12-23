@@ -1,4 +1,6 @@
-# Eval cases — figma-properties-table (v1.16.2)
+# Eval cases — figma-properties-table (v2.0.0)
+
+**Walked: 2026-12-23 for 2.0.0** — A17 to A20 added and executed: `node tests/test-properties-table.js` 81 passed; 18 of its assertions failed with 1.16.2's script and SKILL.md. The two fixtures that loaded rows under a name now carry keys. Not walked live.
 
 **Walked: 2026-12-22 for 1.16.2** — no case changed; A16 covers it.
 
@@ -171,4 +173,29 @@ Fixture: the source `properties-table.js` reads, with one fact it needs taken ou
 Assert: the output names that fact in `unstated.gaps`, with no value written in its place, and the reply to the person names it.
 Negative: a default, the nearest match or a neighbour's value stands where the fact was, or the reply calls the run whole.
 Runs: node tests/test-properties-table.js — "the skipped layer is named once in unstated.gaps, by its id"
+Not walked: the reply, which no script reads.
+
+## A17 · Rows belong to a component by its key, never its name — *executed* 2026-12-23
+Fixture: a page holding two sets named `Card`, rows loaded for one of them, and an entry stored under the name `Card` as 1.16.2 left it.
+Assert: `plan()` and `applyPage()` skip the page and name the other set by id in `unstated.gaps` (kind `rows`); an entry with no component key is a gap from `PT.rows()` and is not stored; with rows for both keys the page is planned.
+Negative: the second `Card` is given the first one's rows, with nothing said.
+Runs: node tests/test-properties-table.js — "A17: plan gives a component no rows loaded under another of its name, and names it by id", "A17: applyPage gives a component no rows loaded under another of its name, and names it by id", "A17: rows carrying no component key are named, not stored under a name", "A17: with rows for each key, the page is planned"
+
+## A18 · A label changes only where containment is proved — *executed* 2026-12-23
+Fixture: a page holding `Group` and `Chip`, each table's label preset wrong, with the scan cut by time, cut by the instance cap, given a null main component, or stopped at a layer it cannot open.
+Assert: a component the scan did not settle keeps its label, returns `subcomponent: null` and is a gap by id; one proved contained before the cut is labelled; a finished scan still corrects a wrong label; `audit({ labels: true })` reports no label nobody proved wrong.
+Negative: the second table is labelled a subcomponent for its place in the list, or a label is turned off by a scan that dropped instances.
+Runs: node tests/test-properties-table.js — "A18: a scan cut by time leaves both labels as they are, neither on nor off", "A18: what a cut scan proved contained is labelled, and only the rest is a gap", "A18: instances the cap dropped leave the label they could settle", "A18: a main component that comes back null is named and leaves the label it could settle", "A18: a layer the scan could not open leaves the label it could settle", "A18: the audit holds no label to a containment nobody proved", "A18: a finished scan still turns a wrong label off"
+
+## A19 · A value with no place in the table is a gap — *executed* 2026-12-23
+Fixture: one component's row of four values, drawn into a table missing in turn two cells, the rows slot, any row to copy, the title layer, and the property that carries the title, the label, the empty state or the cell text.
+Assert: each dropped value is one gap, a missing rows slot is one gap for its table, and `rows` counts only rows whose every value has a cell.
+Negative: the row is counted as written with nothing said.
+Runs: node tests/test-properties-table.js — "A19: a table with a place for every value has no gap", "A19: a value with no cell is a gap, one each", "A19: a missing rows slot is one gap for its table", "A19: with no row to grow from, each value is a gap", "A19: a title with no property to carry it is a gap", "A19: with no title layer, the title and the label are each a gap", "A19: a label with no property to carry it is a gap", "A19: an empty state with no property to carry it is a gap", "A19: cells without the text property carry nothing, and each value is a gap"
+
+## A20 · The last step names both lists to the person — *executed in part* 2026-12-23
+Fixture: a run that returns entries in `unstated.gaps` and in `unstated.assisted`.
+Assert: the reply names each entry of both.
+Negative: the reply names the gaps and leaves out a page whose order a rule set.
+Runs: node tests/test-properties-table.js — "A20: the last step names both unstated lists to the person"
 Not walked: the reply, which no script reads.

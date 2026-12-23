@@ -7,10 +7,12 @@ How to read what `plan()`, `applyPage()` and `audit()` return, and what the skil
 | Field | Returned by | What it means |
 |---|---|---|
 | `primaryGuessed` | `plan()`, `applyPage()` | No component carried the page's name, so the order rests on containment and tree order |
-| `containmentScanned: false` | `plan()`, `applyPage()` | The containment scan ran out of budget; matters only on a page with several components |
+| `containmentScanned: false` | `plan()`, `applyPage()` | The containment scan could not settle every component; matters only on a page with several components |
+| `subcomponent: null` | `plan()`, `applyPage()` | Containment was not proved, so the table's label stays as it is in the file |
+| `rows` | `applyPage()` | The rows whose every value was given a cell |
 | `problems` | `audit()` | Should be empty: missing and stale rows, titles, and labels with `{ labels: true }` |
 | `orderDisagreements` | `audit()` | Usually not empty, and not errors: a hygiene finding about the component |
-| `unstated.gaps` | `audit()`, `plan()`, `applyPage()`, `apply()` | Broken layers skipped because Figma said they do not exist, each by its id (`at`), its `kind` and Figma's own words (`why`). A page whose containment scan ran out of time, by name (kind `containment`) |
+| `unstated.gaps` | `audit()`, `plan()`, `applyPage()`, `apply()` | Broken layers skipped because Figma said they do not exist, each by its id (`at`), its `kind` and Figma's own words (`why`). Then, each by id: a component the containment scan could not settle (`containment`), a component with no rows loaded (`rows`), and what a table had no place for (`value`, `rows slot`, `title`, `label`, `empty state`) |
 | `unstated.assisted` | `plan()`, `applyPage()`, `apply()` | `primary-by-order`: the pages where `primaryGuessed` is true |
 
 `primaryGuessed` is usually right. It also catches a page name and component name that have drifted apart, which is worth fixing at the source.
@@ -18,6 +20,8 @@ How to read what `plan()`, `applyPage()` and `audit()` return, and what the skil
 `problems` compares each table's rows with the rows loaded from the component's contract. It names the missing and the stale per table, because a renamed property leaves a stale row that a title-and-count check passes. A table whose component has no rows loaded is reported as such.
 
 `orderDisagreements` is the one live read left, and never table content. Each means a component's stored option order and its variant grid have drifted apart. That normally points at untidy arrangement in the set.
+
+`PT.rows()` returns `unstated` too, for entries with no component key.
 
 Of Figma's errors, `unstated.gaps` holds only "does not exist". Any other error ends the call, because listing it would let a fault in the script read as a clean audit.
 

@@ -66,14 +66,16 @@ globalThis.__PT_FACTORY = function () {
   // (toolkit-standard §D 15).
   // Only "does not exist" is caught: any other error is a fault in this script
   // or in Figma, and swallowing it would name a healthy node as unreadable.
-  let unread = new Map();
-  const skip = (n, kind, e) => { unread.set(kind + ' ' + n.id, { at: n.id, kind, why: String(e && e.message || e) }); };
-  // A page whose order or labels rest on a rule, by kind: the order where no
-  // component carries its name, the labels where its scan ran out of time.
+  let unread = new Map(), skips = 0;
+  const skip = (n, kind, e) => { skips++; unread.set(kind + ' ' + n.id, { at: n.id, kind, why: String(e && e.message || e) }); };
+  // A value or a row the source states and nothing here can carry.
+  const gap = (n, kind, why) => { unread.set(kind + ' ' + n.id + ' ' + why, { at: n.id, kind, why }); };
+  // A page's own: the order where no component carries its name rests on a
+  // rule, and a component its scan could not settle is a gap.
   const unstated = (ordered = []) => {
     const assisted = {};
     for (const o of ordered) if (o.primaryGuessed) (assisted['primary-by-order'] = assisted['primary-by-order'] || []).push(o.page);
-    return { gaps: [...unread.values(), ...ordered.filter(o => !o.containmentScanned).map(o => ({ at: o.page, kind: 'containment', why: 'the scan ran out of time' }))], assisted };
+    return { gaps: [...unread.values(), ...ordered.flatMap(o => o.unproven)], assisted };
   };
   const GONE = /does not exist/;
   const gone = e => GONE.test(String(e && e.message || e));
@@ -362,40 +364,54 @@ globalThis.__PT_FACTORY = function () {
   //
   // The cap is divided across a set's variants rather than spent on the first,
   // so a component with many variants samples all of them instead of exhausting
-  // its budget before it reaches the interesting ones. A scan that runs out of
-  // time returns null: unknown, rather than a wrong answer dressed as a known one.
+  // its budget before it reaches the interesting ones.
+  //
+  // `used` is what the scan proved contained. `unfinished` says, by component,
+  // why its instances were not all read: out of time, past the cap, or a layer
+  // or main component Figma would not give. A component not in `used` is proved
+  // no part only when every other component was read whole.
   const containedComponents = async (comps, opts = {}) => {
     const budgetMs = opts.budgetMs || 6000;
     const cap = opts.cap || 800;
     const started = Date.now();
     const own = new Set(comps.map(c => c.id));
-    const used = new Set();
+    const used = new Set(), unfinished = new Map();
     for (const c of comps) {
-      if (Date.now() - started > budgetMs) return null;
+      if (Date.now() - started > budgetMs) { unfinished.set(c.id, 'the scan ran out of time before ' + c.name); continue; }
+      const before = skips;
       const variants = c.type === 'COMPONENT_SET' ? c.children : [c];
       const per = Math.max(20, Math.floor(cap / Math.max(1, variants.length)));
       const insts = [];
-      for (const v of variants) insts.push(...descendants(v, n => n.type === 'INSTANCE').slice(0, per));
+      for (const v of variants) {
+        const found = descendants(v, n => n.type === 'INSTANCE');
+        if (found.length > per) unfinished.set(c.id, 'the scan reads ' + per + ' instances a variant and ' + c.name + ' holds more');
+        insts.push(...found.slice(0, per));
+      }
       // a main that "does not exist" is a broken instance, named; any
       // other error ends the audit (it used to read as "no main component")
-      const mains = await Promise.all(insts.map(i => i.getMainComponentAsync().catch(e => { if (!gone(e)) throw e; skip(i, 'main component', e); return null; })));
-      for (const m of mains) {
+      const mains = await Promise.all(insts.map(i => i.getMainComponentAsync().catch(e => { if (!gone(e)) throw e; skip(i, 'main component', e); })));
+      for (const [i, m] of mains.entries()) {
+        if (m === null) skip(insts[i], 'main component', 'Figma returned no main component');
         if (!m) continue;
         const holder = m.parent && m.parent.type === 'COMPONENT_SET' ? m.parent : m;
         if (holder.id !== c.id && own.has(holder.id)) used.add(holder.id);
       }
+      if (skips !== before && !unfinished.has(c.id)) unfinished.set(c.id, 'a layer or main component in ' + c.name + ' could not be read');
     }
-    return used;
+    return { used, unfinished };
   };
 
   const orderComponents = async (page, comps, opts = {}) => {
-    const used = comps.length > 1 ? await containedComponents(comps, opts) : new Set();
+    const { used, unfinished } = comps.length > 1 ? await containedComponents(comps, opts) : { used: new Set(), unfinished: new Map() };
+    // true, false, or null where the scan proved neither
+    const isSub = c => used.has(c.id) || ([...unfinished.keys()].some(id => id !== c.id) ? null : false);
+    const unproven = comps.filter(c => isSub(c) === null).map(c => ({ at: c.id, kind: 'containment', why: 'whether ' + c.name + ' is a part of another component is not known: ' + [...unfinished].filter(([id]) => id !== c.id).map(([, why]) => why).join('; ') }));
     // Two signals, not three. An earlier version also demoted components Figma
     // hides from the assets panel, which sounded reasonable and turned out to
     // do nothing except reorder parts against the arrangement their author
     // chose. Containment already decides what leads; among parts, the file's
     // own order is better evidence than a naming convention.
-    const rank = c => (owns(page, c) ? 0 : 2) + (used && used.has(c.id) ? 1 : 0);
+    const rank = c => (owns(page, c) ? 0 : 2) + (!unproven.length && isSub(c) ? 1 : 0);
     const ordered = comps
       .map((c, i) => ({ c, i, r: rank(c) }))
       .sort((a, b) => a.r - b.r || a.i - b.i)
@@ -406,9 +422,10 @@ globalThis.__PT_FACTORY = function () {
     // fixing at source.
     return {
       ordered,
-      contained: used,
+      isSub,
+      unproven,
       primaryGuessed: !comps.some(c => owns(page, c)),
-      containmentScanned: used !== null
+      containmentScanned: !unproven.length
     };
   };
 
@@ -418,28 +435,32 @@ globalThis.__PT_FACTORY = function () {
   // plugin's own walk of the open file (tools/component-contract/contract-rows.mjs
   // --live, through the audit service): the one reader of a Figma file, run now
   // rather than read from the store, and never this script. PT.rows() keeps them in the
-  // document's plugin data, one entry per component, keyed by its key and
-  // name, so a resumable apply() finds them on every later call.
+  // document's plugin data, one entry per component under its key alone
+  // (a name can be another component's), so a resumable apply() finds them on
+  // every later call.
   const ROWS_KEY = 'pt.rows.v1:';
   PT.rows = (map) => {
     let n = 0;
+    const gaps = [];
     for (const [id, e] of Object.entries(map || {})) {
-      const text = JSON.stringify({ name: e.name, key: e.key || null, rows: e.rows });
-      if (e.key) figma.root.setPluginData(ROWS_KEY + e.key, text);
-      figma.root.setPluginData(ROWS_KEY + (e.name || id), text);
+      if (!e.key) { gaps.push({ at: id, kind: 'rows', why: 'the rows of ' + (e.name || id) + ' carry no component key, so they were not stored' }); continue; }
+      figma.root.setPluginData(ROWS_KEY + e.key, JSON.stringify({ name: e.name, key: e.key, rows: e.rows }));
       n++;
     }
-    return { loaded: n };
+    return { loaded: n, unstated: { gaps, assisted: {} } };
   };
   const rowsFor = (comp) => {
-    for (const k of [comp.key, comp.name]) {
-      if (!k) continue;
-      const s = figma.root.getPluginData(ROWS_KEY + k);
-      if (s) return JSON.parse(s).rows;
-    }
-    return null;
+    const s = comp.key && figma.root.getPluginData(ROWS_KEY + comp.key);
+    return s ? JSON.parse(s).rows : null;
   };
-  const noRows = (comps) => comps.filter(c => !rowsFor(c)).map(c => c.name);
+  // A component with no rows loaded is not drawn from the file instead: the page waits for its rows
+  // (tools/component-contract/contract-rows.mjs --live, then PT.rows).
+  const waiting = (prep, pageName) => {
+    const missing = prep.comps.filter(c => !rowsFor(c));
+    if (!missing.length) return null;
+    for (const c of missing) gap(c, 'rows', 'no rows loaded for the key of ' + c.name);
+    return { page: pageName, skipped: 'no rows loaded for ' + missing.map(c => c.name).join(', ') + ': run contract-rows.mjs --live for this page, then PT.rows()', unstated: unstated([{ ...prep, page: pageName }]) };
+  };
 
   // ------------------------------------------------------------------ writing
 
@@ -464,6 +485,8 @@ globalThis.__PT_FACTORY = function () {
     return 1;
   };
 
+  // Returns the writes made and the rows whose every value has its cell. A value
+  // with nothing to carry it is a gap, never dropped in silence.
   const writeTable = async (table, comp, isSub, rows, cfg, donor) => {
     let writes = 0;
     let fontsLoaded = false;
@@ -472,7 +495,9 @@ globalThis.__PT_FACTORY = function () {
     if (cfg.emptyProp) {
       // Empty state before any row work: trimming rows to zero would otherwise
       // leave exactly the blank table the empty variant exists to prevent.
-      writes += setIfChanged(table, pid(table, cfg.emptyProp), rows.length ? cfg.filledValue : cfg.emptyValue);
+      const ek = pid(table, cfg.emptyProp);
+      if (!ek) gap(table, 'empty state', 'the table of ' + comp.name + ' has no property "' + cfg.emptyProp + '"');
+      writes += setIfChanged(table, ek, rows.length ? cfg.filledValue : cfg.emptyValue);
     }
 
     if (cfg.titleNodeName && cfg.titleTextProp) {
@@ -480,18 +505,28 @@ globalThis.__PT_FACTORY = function () {
         || descendants(table, n => n.type === 'INSTANCE' && n.name === cfg.titleNodeName)[0];
       if (titleNode) {
         const tk = pid(titleNode, cfg.titleTextProp);
+        if (!tk) gap(titleNode, 'title', 'the title of ' + comp.name + ' has no property "' + cfg.titleTextProp + '"');
         if (tk && String(titleNode.componentProperties[tk].value) !== shown(comp.name)) await ensureFonts();
         writes += setIfChanged(titleNode, tk, shown(comp.name));
-        if (cfg.labelBoolProp) writes += setIfChanged(titleNode, pid(titleNode, cfg.labelBoolProp), isSub);
+        // null: containment was not proved (a gap of its own), so the label stays as it is
+        if (cfg.labelBoolProp && isSub !== null) {
+          const lk = pid(titleNode, cfg.labelBoolProp);
+          if (!lk) gap(titleNode, 'label', 'the title of ' + comp.name + ' has no property "' + cfg.labelBoolProp + '"');
+          writes += setIfChanged(titleNode, lk, isSub);
+        }
+      } else {
+        const why = 'the table of ' + comp.name + ' has no layer "' + cfg.titleNodeName + '"';
+        gap(table, 'title', why);
+        if (cfg.labelBoolProp && isSub !== null) gap(table, 'label', why);
       }
     }
 
-    if (!rows.length) return writes;
+    if (!rows.length) return { writes, drawn: 0 };
     // Named only. A table's header row can itself be built on a slot, and the
     // header sits above the rows, so an unnamed fallback finds the wrong one
     // and writes property rows over the column headings.
     const slot = rowsSlot(table, cfg);
-    if (!slot) return writes;
+    if (!slot) { gap(table, 'rows slot', 'the table of ' + comp.name + ' has no slot "' + cfg.rowsSlotName + '", so none of its rows is written'); return { writes, drawn: 0 }; }
 
     if (slot.children.length !== rows.length) {
       await ensureFonts();
@@ -506,13 +541,14 @@ globalThis.__PT_FACTORY = function () {
 
     const plan = rows.map((row, i) => {
       const target = slot.children[i];
-      if (!target) return null;
-      const cells = cellsOf(target, cfg.cellTextProp);
+      const cells = target ? cellsOf(target, cfg.cellTextProp) : [];
       return row.values.map((val, j) => {
         const cell = cells[j];
-        if (!cell) return null;
-        const key = pid(cell, cfg.cellTextProp);
-        if (!key) return null;
+        const key = cell && pid(cell, cfg.cellTextProp);
+        if (!key) {
+          gap(target || slot, 'value', comp.name + ', row ' + (i + 1) + ' (' + row.values[0] + '), value ' + (j + 1) + ' "' + val + '": ' + (target ? 'the row has no cell for it' : 'the table has no such row and none to copy'));
+          return null;
+        }
         const changed = String(cell.componentProperties[key].value) !== String(val);
         const resets = (cfg.cellResetProps || []).map(r => {
           const k = pid(cell, r.name);
@@ -523,16 +559,15 @@ globalThis.__PT_FACTORY = function () {
         return { cell, key, val, changed, resets };
       });
     });
-    if (plan.some(r => r && r.some(c => c && c.changed))) await ensureFonts();
+    if (plan.some(r => r.some(c => c && c.changed))) await ensureFonts();
     for (const row of plan) {
-      if (!row) continue;
       for (const c of row) {
         if (!c) continue;
         if (c.changed) { c.cell.setProperties({ [c.key]: c.val }); writes++; }
         for (const r of c.resets) { c.cell.setProperties({ [r.k]: r.v }); writes++; }
       }
     }
-    return writes;
+    return { writes, drawn: plan.filter(r => r.every(Boolean)).length };
   };
 
   // ------------------------------------------------------------- entry points
@@ -548,13 +583,9 @@ globalThis.__PT_FACTORY = function () {
     const ord = await orderComponents(page, comps);
     // A table is labelled a subcomponent because something on the page contains
     // it, not because it is second in a list. Sibling families sit side by side
-    // as peers and none of them is a part of another. Position is only the
-    // fallback for when the containment scan could not finish.
-    const isSub = ord.contained
-      ? (comp => ord.contained.has(comp.id))
-      : ((comp, i) => i > 0);
+    // as peers and none of them is a part of another.
     return {
-      page, tables, comps: ord.ordered, isSub,
+      page, tables, comps: ord.ordered, isSub: ord.isSub, unproven: ord.unproven,
       primaryGuessed: ord.primaryGuessed,
       containmentScanned: ord.containmentScanned
     };
@@ -577,18 +608,16 @@ globalThis.__PT_FACTORY = function () {
     unread = new Map();
     const prep = await preparePage(pageName, cfg);
     if (prep.skipped) return prep;
-    // A component with no rows loaded is not drawn from the file instead: the page waits for its rows
-    // (tools/component-contract/contract-rows.mjs --live, then PT.rows).
-    const missing = noRows(prep.comps);
-    if (missing.length) return { page: pageName, skipped: 'no rows loaded for ' + missing.join(', ') + ': run contract-rows.mjs --live for this page, then PT.rows()' };
+    const wait = waiting(prep, pageName);
+    if (wait) return wait;
     return {
       page: pageName,
       primaryGuessed: prep.primaryGuessed,
       containmentScanned: prep.containmentScanned,
       unstated: unstated([{ ...prep, page: pageName }]),
-      tables: prep.comps.map((comp, i) => ({
+      tables: prep.comps.map(comp => ({
         component: comp.name,
-        subcomponent: prep.isSub(comp, i),
+        subcomponent: prep.isSub(comp),
         rows: rowsFor(comp)
       }))
     };
@@ -600,10 +629,8 @@ globalThis.__PT_FACTORY = function () {
     unread = new Map();
     const prep = await preparePage(pageName, cfg);
     if (prep.skipped) return prep;
-    // A component with no rows loaded is not drawn from the file instead: the page waits for its rows
-    // (tools/component-contract/contract-rows.mjs --live, then PT.rows).
-    const missing = noRows(prep.comps);
-    if (missing.length) return { page: pageName, skipped: 'no rows loaded for ' + missing.join(', ') + ': run contract-rows.mjs --live for this page, then PT.rows()' };
+    const wait = waiting(prep, pageName);
+    if (wait) return wait;
     const { page, comps } = prep;
     let tables = prep.tables;
     const section = tables[0].parent;
@@ -640,12 +667,12 @@ globalThis.__PT_FACTORY = function () {
     const report = [];
     for (let i = 0; i < comps.length; i++) {
       const rows = rowsFor(comps[i]);
-      const sub = prep.isSub(comps[i], i);
-      const writes = await writeTable(tables[i], comps[i], sub, rows, cfg, donor);
+      const sub = prep.isSub(comps[i]);
+      const { writes, drawn } = await writeTable(tables[i], comps[i], sub, rows, cfg, donor);
       report.push({
         component: comps[i].name,
         subcomponent: sub,
-        rows: rows.length,
+        rows: drawn,
         writes,
         notes: rows.filter(r => r.values[3] !== '-').map(r => r.values[0] + ': ' + r.values[3])
       });
@@ -730,7 +757,7 @@ globalThis.__PT_FACTORY = function () {
       pages++;
       tables += found.length;
       const ord = opts.labels && cfg.labelBoolProp ? await orderComponents(page, comps) : null;
-      if (ord) ordered.push({ page: page.name, containmentScanned: ord.containmentScanned });
+      if (ord) ordered.push({ page: page.name, unproven: ord.unproven });
       if (ord && !ord.containmentScanned) labelsUnchecked.push(page.name);
       if (found.length !== comps.length) {
         problems.push(page.name + ': ' + found.length + ' tables vs ' + comps.length + ' components');
@@ -743,12 +770,12 @@ globalThis.__PT_FACTORY = function () {
         else if (comps.some(c => c.name === title && shown(c.name) !== title)) problems.push(page.name + ': title "' + title + '" carries the status marker');
         else if (!comps.some(c => shown(c.name) === title)) problems.push(page.name + ': title "' + title + '" matches no component');
 
-        if (ord && ord.contained && titleNode) {
+        if (ord && titleNode) {
           const lk = pid(titleNode, cfg.labelBoolProp);
           const labelled = comps.find(c => shown(c.name) === title);
           if (lk && labelled) {
-            const has = titleNode.componentProperties[lk].value === true, want = ord.contained.has(labelled.id);
-            if (has !== want) problems.push(page.name + '/' + title + ': labelled ' + (has ? 'a subcomponent' : 'a component') + ', but containment makes it ' + (want ? 'a subcomponent' : 'a component'));
+            const has = titleNode.componentProperties[lk].value === true, want = ord.isSub(labelled);
+            if (want !== null && has !== want) problems.push(page.name + '/' + title + ': labelled ' + (has ? 'a subcomponent' : 'a component') + ', but containment makes it ' + (want ? 'a subcomponent' : 'a component'));
           }
         }
 

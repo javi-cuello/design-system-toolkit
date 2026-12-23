@@ -1,5 +1,6 @@
 # Changelog — figma-properties-table
 
+- 2.0.0 (2026-12-23): components sharing a name no longer share rows, a subcomponent label changes only where containment is proved, and a value with no place in the table is named, not counted as written. Step 7 names assisted values too. Source hash changes: paste again. Cases A17 to A20.
 - 1.16.2 (2026-12-22): step 2 names to the person each fact the rows leave out, which `contract-rows.mjs` prints; step 7 names each gap with its own `why`. Source hash unchanged.
 - 1.16.1 (2026-12-22): step 7 names `unstated.gaps` to the person (skill-standard §A clause M). Case A16.
 - 1.16.0 (2026-12-22): a layer or main component Figma would not read is named by id in `unstated.gaps` (toolkit-standard §D 15), in place of the `unreadable` count, `apply()` included. A page ordered by rule, or whose containment scan ran out of time, is named there too; source hash changes.

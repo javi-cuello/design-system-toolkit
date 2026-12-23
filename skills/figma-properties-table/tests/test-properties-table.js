@@ -195,7 +195,7 @@ eq(printed, hash(src), 'scripts/hash.js prints exactly what the library computes
   // A9: a renamed property leaves a well-formed table with a stale row; the
   // audit compares each row's name with the component's properties.
   {
-    const tagSet = node({ id: '7:0', type: 'COMPONENT_SET', name: 'Tag', componentPropertyDefinitions: { Size: { type: 'VARIANT', variantOptions: ['md'] }, 'Show icon#1:0': { type: 'BOOLEAN' } } }, [node({ id: '7:1', type: 'COMPONENT', name: 'Size=md' })]);
+    const tagSet = node({ id: '7:0', key: 'k-tag', type: 'COMPONENT_SET', name: 'Tag', componentPropertyDefinitions: { Size: { type: 'VARIANT', variantOptions: ['md'] }, 'Show icon#1:0': { type: 'BOOLEAN' } } }, [node({ id: '7:1', type: 'COMPONENT', name: 'Size=md' })]);
     const cell = (id, v) => node({ id, type: 'INSTANCE', name: 'Cell', componentProperties: { 'Text#9:0': { type: 'TEXT', value: v } } });
     const row = (id, v) => { const r = node({ id, type: 'INSTANCE', name: 'Row', componentProperties: {} }, [cell(id + 'a', v), cell(id + 'b', 'Variant')]); r.findAll = (fn) => all(r).filter(fn); return r; };
     const rowsSlot = node({ id: '8:2', type: 'SLOT', name: 'Rows' }, [row('8:3', 'Size'), row('8:4', 'Icon')]);
@@ -215,7 +215,7 @@ eq(printed, hash(src), 'scripts/hash.js prints exactly what the library computes
     ok(planned10.skipped && /no rows loaded for Tag: run contract-rows.mjs --live/.test(planned10.skipped), 'A10: PT.plan skips a page whose component has no rows loaded, saying how to load them live');
     // the contract's rows: Size and Show icon (the file's definitions are not read)
     tagSet.componentPropertyDefinitions = {};
-    factory().rows({ Tag: { name: 'Tag', key: null, rows: [{ values: ['Size', 'Variant', 'md', '-'] }, { values: ['Show icon', 'Boolean', 'False (default)\nTrue', '-'] }] } });
+    factory().rows({ 'k-tag': { name: 'Tag', key: 'k-tag', rows: [{ values: ['Size', 'Variant', 'md', '-'] }, { values: ['Show icon', 'Boolean', 'False (default)\nTrue', '-'] }] } });
     delete globalThis.PT;
     a9 = await factory().audit();
     ok(a9.problems.some(p => /rows do not match the properties; missing Show icon; stale Icon/.test(p)), 'A9: a row naming a renamed property is reported, with what is missing and what is stale');
@@ -228,10 +228,10 @@ eq(printed, hash(src), 'scripts/hash.js prints exactly what the library computes
   // plan() sets it, so a file documented by hand is checked before apply() rewrites it.
   {
     const chipMain = node({ id: '9:1', type: 'COMPONENT', name: 'Size=md' });
-    const chipSet = node({ id: '9:0', type: 'COMPONENT_SET', name: 'Chip', componentPropertyDefinitions: { Size: { type: 'VARIANT', variantOptions: ['md'] } } }, [chipMain]);
+    const chipSet = node({ id: '9:0', key: 'k-chip', type: 'COMPONENT_SET', name: 'Chip', componentPropertyDefinitions: { Size: { type: 'VARIANT', variantOptions: ['md'] } } }, [chipMain]);
     const inner = node({ id: '9:5', type: 'INSTANCE', name: 'Chip', getMainComponentAsync: async () => chipMain });
     const groupVariant = node({ id: '9:3', type: 'COMPONENT', name: 'Size=md' }, [inner]);
-    const groupSet = node({ id: '9:2', type: 'COMPONENT_SET', name: 'Chip group', componentPropertyDefinitions: { Size: { type: 'VARIANT', variantOptions: ['md'] } } }, [groupVariant]);
+    const groupSet = node({ id: '9:2', key: 'k-group', type: 'COMPONENT_SET', name: 'Chip group', componentPropertyDefinitions: { Size: { type: 'VARIANT', variantOptions: ['md'] } } }, [groupVariant]);
     const titled = (id, name, sub) => node({ id, type: 'INSTANCE', name: 'Title', componentProperties: { 'Text#0:1': { type: 'TEXT', value: name }, 'Subcomponent#0:2': { type: 'BOOLEAN', value: sub } } });
     const table = (id, t) => { const x = node({ id, type: 'INSTANCE', name: 'Properties table', componentProperties: {} }, [t]); x.findAll = (fn) => all(x).filter(fn); return x; };
     const groupTitle = titled('9:11', 'Chip group', false), chipTitle = titled('9:13', 'Chip', false);
@@ -253,8 +253,8 @@ eq(printed, hash(src), 'scripts/hash.js prints exactly what the library computes
     ok(!l2.problems.some(p => /labelled/.test(p)) && Array.isArray(l2.labelsUnchecked) && !l2.labelsUnchecked.length, 'A13: labels that follow containment raise nothing');
     // the containment scan meets a main that does not exist: both callers name the instance
     inner.getMainComponentAsync = async () => { throw new Error('The node with id "9:9" does not exist'); };
-    const rowsOf = (name) => ({ name, key: null, rows: [{ values: ['Size', 'Variant', 'md', '-'] }] });
-    factory().rows({ 'Chip group': rowsOf('Chip group'), Chip: rowsOf('Chip') });
+    const rowsOf = (name, key) => ({ name, key, rows: [{ values: ['Size', 'Variant', 'md', '-'] }] });
+    factory().rows({ 'k-group': rowsOf('Chip group', 'k-group'), 'k-chip': rowsOf('Chip', 'k-chip') });
     delete globalThis.PT;
     const l3 = await factory().audit({ labels: true });
     delete globalThis.PT;
@@ -267,7 +267,7 @@ eq(printed, hash(src), 'scripts/hash.js prints exactly what the library computes
         const late = await factory().plan('Chip group');
         delete globalThis.PT;
         const lateAudit = await factory().audit({ labels: true });
-        ok(late.containmentScanned === false && [late, lateAudit].every(r => r.unstated.gaps.some(g => g.at === 'Chip group' && g.kind === 'containment')), 'a containment scan that ran out of time is a gap on its page, by plan and by audit');
+        ok(late.containmentScanned === false && [late, lateAudit].every(r => ['9:2', '9:0'].every(id => r.unstated.gaps.some(g => g.at === id && g.kind === 'containment'))), 'a containment scan that ran out of time is a gap on each component it did not prove, by plan and by audit');
       } finally { Date.now = now; }
       const [chips] = globalThis.figma.root.children.filter(p => p.name === 'Chip group'); chips.name = 'Elsewhere';
       delete globalThis.PT;
@@ -339,6 +339,84 @@ eq(printed, hash(src), 'scripts/hash.js prints exactly what the library computes
     delete globalThis.PT;
     const again = await factory().profile({ force: true });
     ok(again.error && /the stored config is unchanged/.test(again.error), 'A15: a forced re-profile refused says the stored config is unchanged');
+  }
+  // A17 to A19 draw on one page: a set per entry, a table per set, its label as given.
+  const drawn = (sets, { cells = 4, slot = true, titleProp = 'Text#0:1', rowCount = 1, cfgPatch = {} } = {}) => {
+    const comps = sets.map(({ id, key, name, holds = [] }) => node({ id, key, type: 'COMPONENT_SET', name, componentPropertyDefinitions: {} }, [node({ id: id + 'v', type: 'COMPONENT', name: 'Size=md' }, holds)]));
+    const titles = sets.map(({ id, name, sub }) => node({ id: id + 't', type: 'INSTANCE', name: 'Title', componentProperties: { [titleProp]: { type: 'TEXT', value: name }, 'Subcomponent#0:2': { type: 'BOOLEAN', value: !!sub } } }));
+    const rowOf = (id) => node({ id, type: 'INSTANCE', name: 'Row', componentProperties: {} }, Array.from({ length: cells }, (_, i) => node({ id: id + 'c' + i, type: 'INSTANCE', name: 'Cell', componentProperties: { 'Value#9:0': { type: 'TEXT', value: 'old' } } })));
+    const tables = sets.map(({ id }, i) => node({ id: id + 'table', type: 'INSTANCE', name: 'Properties table', componentProperties: {} }, [titles[i], ...(slot ? [node({ id: id + 'slot', type: 'SLOT', name: 'Rows' }, Array.from({ length: rowCount }, (_, j) => rowOf(id + 'r' + j)))] : [])]));
+    const dPage = node({ id: '0:9', type: 'PAGE', name: sets[0].name, loadAsync: async () => {} }, [...comps, ...tables]);
+    for (const n of [dPage, ...all(dPage)]) n.findAll = (fn) => all(n).filter(fn);
+    dPage.findAllWithCriteria = ({ types }) => all(dPage).filter(n => types.includes(n.type));
+    globalThis.figma = { root: Object.assign({ children: [dPage] }, pluginData(Object.assign({}, cfg, { rowsSlotName: 'Rows', cellTextProp: 'Value', labelBoolProp: 'Subcomponent' }, cfgPatch))) };
+    delete globalThis.PT;
+    return { run: factory(), comps, labels: () => titles.map(t => t.componentProperties['Subcomponent#0:2'].value) };
+  };
+  const entry = (name, key) => ({ name, key, rows: [{ values: ['Size', 'Variant', 'md', '-'] }] });
+  const gapsOf = (out, kind) => out.unstated ? out.unstated.gaps.filter(g => g.kind === kind) : [];
+  // A17: rows belong to a component by its key; a name two components share gives neither the other's rows.
+  {
+    const twins = [{ id: '20:1', key: 'k-a', name: 'Card' }, { id: '20:2', key: 'k-b', name: 'Card' }];
+    const { run } = drawn(twins);
+    data['pt.rows.v1:Card'] = JSON.stringify(entry('Card', 'k-a')); // as 1.16.2 stored it, beside the key
+    run.rows({ 'k-a': entry('Card', 'k-a') });
+    for (const call of ['plan', 'applyPage']) {
+      const out = await run[call]('Card');
+      eq([!!out.skipped, gapsOf(out, 'rows').map(g => g.at)], [true, ['20:2']], 'A17: ' + call + ' gives a component no rows loaded under another of its name, and names it by id');
+    }
+    const keyless = run.rows({ Lone: entry('Lone', null) });
+    eq([keyless.loaded, gapsOf(keyless, 'rows').map(g => g.at), data['pt.rows.v1:Lone']], [0, ['Lone'], undefined], 'A17: rows carrying no component key are named, not stored under a name');
+    run.rows({ 'k-b': entry('Card', 'k-b') });
+    ok(!(await run.plan('Card')).skipped, 'A17: with rows for each key, the page is planned');
+  }
+  // A18: a label is written only where the containment scan proved it.
+  {
+    const chipMain = { id: '21:2v', parent: { id: '21:2', type: 'COMPONENT_SET' } }, other = { id: '99:1', parent: null };
+    const inst = (id, main) => node({ id, type: 'INSTANCE', name: 'Part', componentProperties: {}, getMainComponentAsync: async () => main });
+    const page18 = (holds, groupSub, chipSub) => {
+      const p = drawn([{ id: '21:1', key: 'k-g', name: 'Group', holds, sub: groupSub }, { id: '21:2', key: 'k-c', name: 'Chip', sub: chipSub }]);
+      p.run.rows({ 'k-g': entry('Group', 'k-g'), 'k-c': entry('Chip', 'k-c') });
+      return p;
+    };
+    const clocked = async (ticks, fn) => { const now = Date.now; let i = 0; Date.now = () => ticks[Math.min(i++, ticks.length - 1)]; try { return await fn(); } finally { Date.now = now; } };
+    const read = (out, p) => [out.tables.map(t => t.subcomponent), p.labels(), gapsOf(out, 'containment').map(g => g.at)];
+    let p = page18([inst('21:5', chipMain)], true, false);
+    eq(read(await clocked([0, 7000], () => p.run.applyPage('Group')), p), [[null, null], [true, false], ['21:1', '21:2']], 'A18: a scan cut by time leaves both labels as they are, neither on nor off');
+    p = page18([inst('21:5', chipMain)], true, false);
+    eq(read(await clocked([0, 0, 7000], () => p.run.applyPage('Group')), p), [[null, true], [true, true], ['21:1']], 'A18: what a cut scan proved contained is labelled, and only the rest is a gap');
+    p = page18([...Array.from({ length: 800 }, (_, i) => inst('21:9' + i, other)), inst('21:5', chipMain)], true, true);
+    eq(read(await p.run.applyPage('Group'), p), [[false, null], [false, true], ['21:2']], 'A18: instances the cap dropped leave the label they could settle');
+    p = page18([inst('21:5', null)], true, true);
+    const out = await p.run.applyPage('Group');
+    eq([...read(out, p), gapsOf(out, 'main component').map(g => g.at)], [[false, null], [false, true], ['21:2'], ['21:5']], 'A18: a main component that comes back null is named and leaves the label it could settle');
+    eq((await p.run.audit({ labels: true })).problems.filter(x => /labelled/.test(x)), [], 'A18: the audit holds no label to a containment nobody proved');
+    const shut = { id: '21:7', type: 'FRAME', name: 'Shut' };
+    Object.defineProperty(shut, 'children', { get: gone });
+    p = page18([], true, true);
+    p.comps[0].children[0].children.push(shut);
+    eq(read(await p.run.applyPage('Group'), p), [[false, null], [false, true], ['21:2']], 'A18: a layer the scan could not open leaves the label it could settle');
+    p = page18([], true, true);
+    eq(read(await p.run.applyPage('Group'), p), [[false, false], [false, false], []], 'A18: a finished scan still turns a wrong label off');
+  }
+  // A19: a value the table has no place for is a gap, and its row is not counted as written.
+  {
+    const one = [{ id: '22:1', key: 'k-t', name: 'Tag' }];
+    const apply19 = async (opts) => { const { run } = drawn(one, opts); run.rows({ 'k-t': entry('Tag', 'k-t') }); return run.applyPage('Tag'); };
+    const read = (out) => [out.tables[0].rows, out.unstated.gaps.map(g => [g.at, g.kind])];
+    eq(read(await apply19()), [1, []], 'A19: a table with a place for every value has no gap');
+    eq(read(await apply19({ cells: 2 })), [0, [['22:1r0', 'value'], ['22:1r0', 'value']]], 'A19: a value with no cell is a gap, one each');
+    eq(read(await apply19({ slot: false })), [0, [['22:1table', 'rows slot']]], 'A19: a missing rows slot is one gap for its table');
+    eq(read(await apply19({ rowCount: 0 })), [0, Array(4).fill(['22:1slot', 'value'])], 'A19: with no row to grow from, each value is a gap');
+    eq(read(await apply19({ titleProp: 'Heading#0:1' })), [1, [['22:1t', 'title']]], 'A19: a title with no property to carry it is a gap');
+    eq(read(await apply19({ cfgPatch: { titleNodeName: 'Header' } })), [1, [['22:1table', 'title'], ['22:1table', 'label']]], 'A19: with no title layer, the title and the label are each a gap');
+    eq(read(await apply19({ cfgPatch: { labelBoolProp: 'Part' } })), [1, [['22:1t', 'label']]], 'A19: a label with no property to carry it is a gap');
+    eq(read(await apply19({ cfgPatch: { emptyProp: 'Empty', emptyValue: 'Yes', filledValue: 'No' } })), [1, [['22:1table', 'empty state']]], 'A19: an empty state with no property to carry it is a gap');
+    eq(read(await apply19({ cfgPatch: { cellTextProp: 'Gone' } })), [0, Array(4).fill(['22:1r0', 'value'])], 'A19: cells without the text property carry nothing, and each value is a gap');
+  }
+  {
+    const step7 = require('fs').readFileSync(path.join(__dirname, '..', 'SKILL.md'), 'utf8').split('\n').find(l => l.startsWith('**7.'));
+    ok(step7 && step7.includes('`unstated.gaps`') && step7.includes('`unstated.assisted`'), 'A20: the last step names both unstated lists to the person');
   }
   delete globalThis.figma; delete globalThis.PT;
   console.log('\n' + pass + ' passed, ' + fail + ' failed');

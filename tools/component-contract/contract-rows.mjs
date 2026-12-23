@@ -206,7 +206,8 @@ export function rowsOf(contract, spec, gaps = []) {
   }));
 }
 
-// One entry per component, keyed as the table's script looks it up: by key, else by full name.
+// One entry per component under its key, as the table's script looks it up. One with no key is listed by its name, and the
+// script says it as a gap and stores nothing.
 /** What the contract itself could not state, which a reader of it says beside its own gaps; a missing default is left to
  * rowsOf and propsOf, which name it by the property wherever they show one. */
 export const contractGaps = (c) => ((c.unstated && c.unstated.gaps) || []).filter((g) => !/^props\..*\.default$/.test(g.at));

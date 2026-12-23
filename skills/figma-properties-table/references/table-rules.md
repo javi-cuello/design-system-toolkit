@@ -86,7 +86,7 @@ The title is the component name exactly, prefixes and slashes intact, except a l
 
 The marker is `statusMarker` in the table config, set with `PT.setConfig({ statusMarker })` from the library's settings. It is kept across a re-profile. With none set, nothing is stripped.
 
-The label boolean marks a table as documenting a part. It follows containment, not position: a component is labelled because something else on the page contains it, not because it came second in a list. A page holding a sibling family gets no labels at all, since peers are not parts of one another. Position is the fallback only when the containment scan could not finish.
+The label boolean marks a table as documenting a part. It follows containment, not position: a component is labelled because something else on the page contains it, not because it came second in a list. A page holding a sibling family gets no labels at all, since peers are not parts of one another. Where the containment scan could not prove either answer, the label stays as it is in the file and the component is a gap.
 
 ## Which component a page is about
 
@@ -99,11 +99,11 @@ Tree order breaks what remains. Among parts, the order their author put them in 
 
 Containment reads every variant of a set, not just one. A part is often swapped in by a single variant: an open state, a vertical layout, a hug-width cell. Those are the parts most worth documenting. Reading only the first variant once disagreed with a file of 114 hand-built tables fifteen times, and the file was right every time.
 
-The instance cap is divided across a set's variants for the same reason. A set with many variants samples all of them rather than spending its budget on the first.
+The instance cap is divided across a set's variants for the same reason. A set with many variants samples all of them rather than spending its budget on the first. A component holding more instances than the cap reads counts as not fully read.
 
 A third signal was tried and removed: demoting components Figma hides from the assets panel (a leading dot or underscore). Containment already decides what leads, so all it did was reorder parts against their author's arrangement. Nothing here requires a file to follow a convention. A file that follows none still gets a stable order, and says so through `primaryGuessed`.
 
-The containment scan resolves instances, so it runs to a time budget. A `containmentScanned: false` means it was abandoned and the order rests on the page name alone. Know that before trusting a page with several components on it.
+The containment scan resolves instances, so it runs to a time budget. A component found inside another is proved a part, even by a scan cut short. It is proved no part only when every other component was read whole: within the time and the cap, with every layer and main component readable. A `containmentScanned: false` means at least one component was not settled, and the order rests on the page name alone. Know that before trusting a page with several components on it.
 
 ## Empty state
 
