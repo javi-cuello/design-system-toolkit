@@ -4405,4 +4405,30 @@ for (const [id, mode, css] of [
   // covers to-code: css-z-index css-flex-basis-shrink
   ok('a z-index and a flex basis are no field of their own: each is said with the field that holds it', said(alone({ zIndex: 2 }), 'zIndex', 'z-index') && /order.*firstOnTop/.test(alone({ zIndex: 2 }).unread[0]) && said(alone({ flexBasis: '25%' }), 'flexBasis', 'flex-basis') && /width or height/.test(alone({ flexBasis: '25%' }).unread[0]) && alone({ width: '25%' }, { flow: true }).v['inline-size'] === '25%', JSON.stringify([alone({ zIndex: 2 }), alone({ flexBasis: '25%' })]));
 }
+// a state value ruled for one component (audit-settings variants.stateValues) that the design has not: the CLI writes no
+// sheet and ends 2, each reason a line; ruled as the design has it, the press is its :active
+{
+  const { spawnSync } = await import('node:child_process');
+  const root = fs.mkdtempSync(path.join((await import('node:os')).tmpdir(), 'to-code-states-')); // projects-path: the run's own root
+  try {
+    const repo = path.join(root, 'sample'), home = path.join(repo, 'figma-design-system'), store = path.join(home, 'snapshot');
+    fs.mkdirSync(path.join(store, 'components', 'act'), { recursive: true });
+    fs.mkdirSync(path.join(repo, 'styles'));
+    fs.writeFileSync(path.join(repo, 'snapshot.config.json'), JSON.stringify({ toolkit: '~/Projects/toolkit', project: 'sample', paths: { components: 'figma-design-system/snapshot/components', index: 'index.json', componentStyles: 'styles' }, styles: { naming: { kind: 'class', prefix: 'ds-', part: '__' } } }));
+    fs.writeFileSync(path.join(repo, 'index.json'), JSON.stringify({ components: { act: { name: 'Act', file: 'LIB1' } } }));
+    fs.writeFileSync(path.join(store, 'components', 'act', 'contract.json'), JSON.stringify({ contract: 1, component: 'Act', props: { state: { type: 'enum', values: ['enabled', 'active'], figmaValues: ['Enabled', 'Active'], default: 'enabled', role: 'interaction', pointer: [], figma: 'State' } }, anatomy: { root: { kind: 'container', order: 0, opacity: 1, layout: { direction: 'row', gap: 4 } } }, variants: [{ when: { state: 'active' }, set: { 'root.opacity': 0.5 } }] }));
+    const sheet = path.join(repo, 'styles', 'act.css');
+    const run = (stateValues) => {
+      fs.rmSync(sheet, { force: true });
+      fs.writeFileSync(path.join(home, 'design-system-context.md'), `# Sample\n\n\`\`\`json audit-settings\n${JSON.stringify({ libraries: { LIB1: { name: 'Sample', variants: { stateAxis: 'State', stateValues } } } })}\n\`\`\`\n\n\`\`\`json snapshot-routing\n${JSON.stringify({ repo, files: { library: [{ key: 'LIB1', roles: ['tokens', 'components'] }] } })}\n\`\`\`\n`);
+      const r = spawnSync(process.execPath, [new URL('./to-code.mjs', import.meta.url).pathname, '--project', 'sample'], { encoding: 'utf8', env: { ...process.env, TOOLKIT_PROJECTS_ROOT: root } });
+      return { status: r.status, err: r.stderr, css: fs.existsSync(sheet) ? fs.readFileSync(sheet, 'utf8') : null };
+    };
+    const press = { pseudo: ':active', source: 'https://example.com/a.scss#L1' };
+    const good = run({ Act: { 'State=Active': press } }), gone = run({ Act: { 'State=Active': press }, Lost: { 'State=Active': press } }), noValue = run({ Act: { 'State=Pressed': press } });
+    ok('a stateValues entry the design has is drawn by the CLI as its pseudo-class', good.status === 0 && sheetRules(good.css || '').some((r) => /:active/.test(r.sel) && !/\[(data-)?state/.test(r.sel)), JSON.stringify(good));
+    ok('a stateValues entry naming a component or a value the design has not ends the CLI at 2, saying which, no sheet written', gone.status === 2 && gone.css === null && /stateValues: Lost: the design has no such component/.test(gone.err)
+      && noValue.status === 2 && noValue.css === null && /stateValues: Act, State=Pressed: the design has no such value \(Enabled, Active\)/.test(noValue.err), JSON.stringify([gone, noValue]));
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
+}
 console.log(`${n} passed`);

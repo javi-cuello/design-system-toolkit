@@ -13,6 +13,7 @@
  * test-lint.mjs that feeds it a violation and watches it fire (code-standard rule 41).
  */
 import { cssFamily } from '../tokens/names.mjs';
+import { slug } from '../shared/slug.mjs';
 import SETTINGS from '../../standards/audit-settings.json' with { type: 'json' };
 
 /* Comments blanked, newlines kept, so a reported line still points right.
@@ -465,7 +466,7 @@ export const modifiedClicks = (source) => {
 const ROLES = new Set('alert alertdialog application article banner button cell checkbox columnheader combobox complementary contentinfo definition dialog directory document feed figure form grid gridcell group heading img link list listbox listitem log main marquee math menu menubar menuitem menuitemcheckbox menuitemradio meter navigation none note option presentation progressbar radio radiogroup region row rowgroup rowheader scrollbar search searchbox separator slider spinbutton status switch tab table tablist tabpanel term textbox timer toolbar tooltip tree treegrid treeitem'.split(' '));
 /* (the words are the house's pointer states and the pseudo-classes that draw them, audit-settings `pseudoClasses`, as
    themselves or as a participle, `hovered`; `held` the values a component's settings rule the product's to hold) */
-const POINTER = [...new Set(Object.entries(SETTINGS['audit-defaults'].variants.pseudoClasses).flatMap(([k, v]) => [k.toLowerCase(), v.slice(1)]))].join('|');
+const POINTER = [...new Set(Object.entries(SETTINGS['audit-defaults'].variants.pseudoClasses).flatMap(([k, v]) => [slug(k), v.slice(1)]))].join('|');
 const AS_ATTRIBUTE = new RegExp(`\\[(?:data-)?state=["']?((?:${POINTER})(?:ed)?\\b[^"'\\]]*)|\\.is-(?:${POINTER})(?:ed)?\\b|--(?:${POINTER})(?:ed)\\b|--hover\\b`, 'g');
 export const stateAsAttribute = (css, held = []) => [...new Set(parse(css).rules.flatMap((r) => r.selector.split(',').map((s) => s.trim()))
   .filter((s) => [...s.matchAll(AS_ATTRIBUTE)].some((m) => !m[1] || !held.includes(m[1]))))];

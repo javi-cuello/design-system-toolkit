@@ -935,12 +935,11 @@ function a11yLevelOf(target) { const m = String(target || '').match(/(?<![\w])(a
 /* The pointer states a library's flat settings list with no pseudo-class to draw them: the product's to set, drawn as the
    state attribute (to-markup propsOf), never mapped to one by its name (toolkit-standard §D 15). flatSettings says
    nothing (it runs on every settings load, and is copied into plugin code); the audit (audit-session.mjs) says each in
-   its report, once, for the person to rule (undrawnPointerSaid). Matched as slugs (tools/shared/slug.mjs, inlined: this file runs in plugin code too). */
+   its report, once, for the person to rule (undrawnPointerSaid). Matched as slugs (stateKey). */
 function undrawnPointerStates(t) {
   if (!t || !Array.isArray(t.pointerStates) || !t.pseudoClasses) return [];
-  const key = (s) => String(s).normalize('NFC').replace(/[\u200C\u200D]/g, '').toLowerCase().replace(/(?:[^\p{L}\p{Mn}\p{Mc}\p{N}]|[\uFE00-\uFE0F\u{E0100}-\u{E01EF}])+/gu, '-').replace(/^-+|-+$/g, '');
-  const drawn = new Set(Object.keys(t.pseudoClasses).map(key));
-  return t.pointerStates.filter((s) => !drawn.has(key(s)));
+  const drawn = new Set(Object.keys(t.pseudoClasses).map(stateKey));
+  return t.pointerStates.filter((s) => !drawn.has(stateKey(s)));
 }
 const undrawnPointerSaid = (s) => (`settings: pointer state ${s} has no pseudoClasses entry, so it is drawn as the state attribute the product sets, never a pseudo-class taken by its name; rule it in the context document's audit-settings pseudoClasses`);
 /* A components library's source by its audit settings (toolkit-standard §D 27): 'figma' where the project rules it so,
