@@ -7393,7 +7393,7 @@ ok('standIn: a default\'s own characters in another order, never the same; empty
     } finally { await browser.close(); }
   }
 }
-// how a page of a project's own cuts what a box holds: the computed style is Chrome's, never one written here
+// how a page of a project's own cuts what a box holds, and stacks it: the computed style is Chrome's, never one written here
 { const fs = await import('node:fs'), { findChrome, launch, newPage, attach, navigate, call } = await import('../shared/cdp.mjs'), { walkPage } = await import('./from-code-page.mjs');
   if (!fs.existsSync(findChrome())) ok('Chrome is here to walk a page of block boxes and clipped ones (none found: install Chrome, the toolkit\'s one browser)', false);
   else {
@@ -7409,6 +7409,15 @@ ok('standIn: a default\'s own characters in another order, never the same; empty
       // clip to hidden, Chrome 159 leaves it clip)
       const cut = []; for (const css of ['overflow: hidden', 'overflow: clip', 'overflow-x: clip', 'overflow-y: clip', 'overflow: clip hidden', 'overflow: visible', 'overflow: clip; overflow-clip-margin: 4px']) cut.push(await cuts(css));
       ok('a box that clips on both axes is read as one hidden is; on one axis, or past its edge, what is not held is said', JSON.stringify(cut) === JSON.stringify([['hidden', []], ['hidden', []], [null, ['overflow-x: clip']], [null, ['overflow-y: clip']], ['hidden', []], [null, []], ['hidden', ['overflow-clip-margin: 4px']]]), JSON.stringify(cut));
+      // CSS 2 §9.4.1: a block container's block-level boxes stand one under the other; how far apart is their margins, collapsed
+      // (§8.3.1), so it is measured between the boxes drawn
+      const stacks = async (held, css = '') => { const r = await walked(css, held); return [r.layout ? [r.layout.direction, r.layout.gap, r.layout.padding ? r.layout.padding.top : 0] : null, (r.unsaid || []).filter((w) => /^`display/.test(w)).map((w) => w.replace(/^`display: block`: |; how it lays out what it holds is not read$/g, ''))]; };
+      const p = (style, w = 'A') => `<p style="${style}">${w}</p>`;
+      const read = []; for (const [held, css] of [[p('') + p('margin-top: 8px')], [p('margin-bottom: 12px') + p('margin: 8px 0') + p('margin-top: 12px')], [p('') + p(''), 'padding: 4px'], [p('') + '<i style="position: absolute">x</i>' + p('margin-top: 8px')]]) read.push(await stacks(held, css));
+      ok('block boxes one under the other, as far apart each, are a column of the distance drawn, margins collapsed and a part out of the flow left out', JSON.stringify(read) === JSON.stringify([[['column', 8, 0], []], [['column', 12, 0], []], [['column', 0, 4], []], [['column', 8, 0], []]]), JSON.stringify(read));
+      const said = []; for (const [held, css] of [['<b>One</b> <i>Two</i>'], [p('') + p('margin-top: 8px') + p('margin-top: 9px')], [p('') + 'loose' + p('')], ['<p style="float: left">A</p>' + p('')], [p('') + p('margin-left: 10px')], [p('') + p('position: relative; top: 4px')], [p('') + p('visibility: hidden') + p('')], [p('')], [p('margin-top: 6px') + p(''), 'padding: 4px'], [p('') + p(''), 'columns: 2']]) said.push(await stacks(held, css));
+      ok('…and any other block box says why its layout is not read, none taken for it', said.every(([l, w]) => l === null && w.length === 1) && JSON.stringify(said.map(([, w]) => w[0])) === JSON.stringify(['it lays out inline content', 'its parts stand 8px, 9px apart', 'it lays out inline content', 'a part floats', 'a part stands off its start edge', 'a part is moved from its place', 'a part not drawn takes room', 'one part, so no distance between two', 'its first part stands 6px from its top', 'it lays out in columns']), JSON.stringify(said));
+      ok('…a flex box and a box of words alone say nothing of it', JSON.stringify([await stacks(p('') + p(''), 'display: flex'), await stacks('Words')].map(([, w]) => w)) === '[[],[]]');
       tab.close();
     } finally { await browser.close(); }
   }

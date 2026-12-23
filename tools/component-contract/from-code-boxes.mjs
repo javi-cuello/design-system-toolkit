@@ -290,6 +290,32 @@ export function laidOutOf(n, style) {
   if (style(n).display !== 'contents') return [n];
   return [...n.children].flatMap((c) => (style(c).display === 'contents' ? laidOutOf(c, style) : c.getClientRects().length ? [c] : []));
 }
+/* How a block container stacks what it holds, null where it is none or holds words alone or nothing: { gap } where its
+   boxes in the flow are all block-level, one under the other (CSS 2 §9.4.1) from its top and its start edge, as far apart
+   each, by the boxes drawn (their margins collapse, §8.3.1); else { why }, what keeps it from being such a column. `s` its
+   style, `held` its child nodes, `style` getComputedStyle, `laid` laidOutOf. Distances are in Chrome's own 1/64 px layout
+   unit, which drops the float noise of a rect and nothing more. Runs in the page (passed as source); tested by
+   test-from-code.mjs. */
+export function stackedAs(n, s, held, style, laid) {
+  if (!/^(block|flow-root|list-item|inline-block)$/.test(s.display)) return null;
+  const at = (v) => Math.round(v * 64) / 64, f = parseFloat;
+  const kids = held.filter((c) => c.nodeType === 1).flatMap((c) => laid(c, style)).map((c) => [c, style(c)]).filter(([, k]) => k.display !== 'none' && !/^(absolute|fixed)$/.test(k.position));
+  if (!kids.length) return null;
+  if (s.columnCount !== 'auto' || s.columnWidth !== 'auto') return { why: 'it lays out in columns' };
+  if (s.writingMode !== 'horizontal-tb') return { why: `its boxes stand along \`writing-mode: ${s.writingMode}\`` };
+  if (kids.some(([, k]) => k.float !== 'none')) return { why: 'a part floats' };
+  if (held.some((c) => c.nodeType === 3 && c.textContent.trim()) || kids.some(([, k]) => !/^(block|flex|grid|table|list-item|flow-root)$/.test(k.display))) return { why: 'it lays out inline content' };
+  if (kids.some(([, k]) => k.visibility === 'hidden' || +k.opacity === 0)) return { why: 'a part not drawn takes room' };
+  if (kids.some(([, k]) => k.position === 'sticky' || (k.position === 'relative' && ['top', 'left'].some((p) => f(k[p]))) || k.transform !== 'none' || (k.translate && k.translate !== 'none'))) return { why: 'a part is moved from its place' };
+  if (kids.length < 2) return { why: 'one part, so no distance between two' };
+  const box = n.getBoundingClientRect(), rs = kids.map(([c]) => c.getBoundingClientRect()), rtl = s.direction === 'rtl';
+  const edge = rtl ? box.right - f(s.borderRightWidth) - f(s.paddingRight) : box.left + f(s.borderLeftWidth) + f(s.paddingLeft);
+  if (rs.some((r) => at((rtl ? r.right : r.left) - edge))) return { why: 'a part stands off its start edge' };
+  const first = at(rs[0].top - box.top - f(s.borderTopWidth) - f(s.paddingTop));
+  if (first) return { why: `its first part stands ${first}px from its top` };
+  const gaps = rs.slice(1).map((r, i) => at(r.top - rs[i].bottom));
+  return new Set(gaps).size === 1 ? { gap: gaps[0] } : { why: `its parts stand ${gaps.join('px, ')}px apart` };
+}
 /* Where an element is drawn, as one rect: the union of the boxes laid out in its place (`laid`, laidOutOf), so a host
    with one child is that child's and one with several spans them all; null where none is laid out (no geometry to
    read, left out). Runs in the page (passed as source); tested by test-from-code.mjs. */
