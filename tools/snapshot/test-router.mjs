@@ -3005,14 +3005,17 @@ test('a library\'s state rulings are held to its design where its settings load,
     fs.mkdirSync(path.join(dir, 'act'), { recursive: true });
     fs.writeFileSync(path.join(dir, 'act', 'contract.json'), act(['Enabled', 'Hover']));
     fs.writeFileSync(path.join(home, 'snapshot', 'index.json'), JSON.stringify({ components: { act: { name: 'Act', file: 'LIB1' } } }));
-    const load = (stateValues) => {
-      fs.writeFileSync(path.join(home, 'design-system-context.md'), `# Sample\n\n\`\`\`json audit-settings\n${JSON.stringify({ libraries: { LIB1: { name: 'Sample', variants: { stateAxis: 'State', stateValues } } } })}\n\`\`\`\n\n\`\`\`json snapshot-routing\n${JSON.stringify({ files: { library: [{ key: 'LIB1', roles: ['tokens', 'components'] }] } })}\n\`\`\`\n`);
+    const load = (stateValues, more = {}) => {
+      fs.writeFileSync(path.join(home, 'design-system-context.md'), `# Sample\n\n\`\`\`json audit-settings\n${JSON.stringify({ libraries: { LIB1: { name: 'Sample', variants: { stateAxis: 'State', stateValues, ...more } } } })}\n\`\`\`\n\n\`\`\`json snapshot-routing\n${JSON.stringify({ files: { library: [{ key: 'LIB1', roles: ['tokens', 'components'] }] } })}\n\`\`\`\n`);
       return contract.librarySettingsFor(dir, root);
     };
     const hover = { pseudo: ':hover', source: 'a.scss#L1' };
     assert.strictEqual(load({ Act: { 'State=Hover': hover } })('act').pseudoClasses.Hover, ':hover');
     assert.throws(() => load({ Act: { 'State=Hover': { source: 'x' } } }), (e) => e.code === 'STATE_VALUES' && /Act, State=Hover: pseudo is one pseudo-class/.test(e.message));
     assert.throws(() => load({ Act: { 'State=Hover': null } }), /Act, State=Hover: a ruling is an object/);
+    // (the library's one map too, with rulings or without)
+    assert.throws(() => load(undefined, { pseudoClasses: { Hover: ':hoverr', Press: ':active' } }), (e) => e.code === 'STATE_VALUES' && e.message === 'audit-settings variants.pseudoClasses: Hover: ":hoverr" is no pseudo-class');
+    assert.ok(load(undefined, { pseudoClasses: { Hover: ':hover', Focus: ':focus-visible' } }));
     assert.throws(() => load({ Lost: { 'State=Hover': hover } }), /Lost: the design has no such component/);
     assert.throws(() => load({ Act: { 'State=Pressed': hover } }), /Act, State=Pressed: the design has no such value \(Enabled, Hover\)/);
     // (the official contract is the design where the library takes it as its source: official.mjs)

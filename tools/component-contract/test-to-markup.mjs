@@ -3287,4 +3287,19 @@ else {
   } finally { delete globalThis.document; fs.rmSync(tmp, { recursive: true, force: true }); }
 }
 
+// library settings that cannot be followed end the CLI at 2, a line each and no stack, as to-code ends (projects.cjs
+// holdStateValues)
+{
+  const { spawnSync } = await import('node:child_process');
+  const root = fs.mkdtempSync(path.join((await import('node:os')).tmpdir(), 'to-markup-states-')); // projects-path: the run's own root
+  try {
+    const repo = path.join(root, 'sample'), home = path.join(repo, 'figma-design-system');
+    fs.mkdirSync(path.join(home, 'snapshot', 'components'), { recursive: true });
+    fs.writeFileSync(path.join(repo, 'snapshot.config.json'), JSON.stringify({ toolkit: '~/Projects/toolkit', project: 'sample', framework: 'react', paths: { components: 'figma-design-system/snapshot/components', index: 'index.json' }, styles: { naming: { kind: 'class', prefix: 'ds-', part: '__' } } }));
+    fs.writeFileSync(path.join(repo, 'index.json'), JSON.stringify({ components: {} }));
+    fs.writeFileSync(path.join(home, 'design-system-context.md'), `# Sample\n\n\`\`\`json audit-settings\n${JSON.stringify({ libraries: { LIB1: { name: 'Sample', variants: { pseudoClasses: { Hover: ':hoverr', Press: 'active' } } } } })}\n\`\`\`\n\n\`\`\`json snapshot-routing\n${JSON.stringify({ repo, files: { library: [{ key: 'LIB1', roles: ['tokens', 'components'] }] } })}\n\`\`\`\n`);
+    const r = spawnSync(process.execPath, [fileURLToPath(new URL('./to-markup.mjs', import.meta.url)), '--project', 'sample'], { encoding: 'utf8', env: { ...process.env, TOOLKIT_PROJECTS_ROOT: root } });
+    ok('a pointer state ruled to a word that is no pseudo-class ends the markup CLI at 2, a line each', r.status === 2 && r.stderr === 'to-markup: audit-settings variants.pseudoClasses: Hover: ":hoverr" is no pseudo-class\nto-markup: audit-settings variants.pseudoClasses: Press: "active" is no pseudo-class\n', JSON.stringify([r.status, r.stderr]));
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
+}
 console.log(`${n} passed`);

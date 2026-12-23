@@ -1157,7 +1157,7 @@ const dtcgOf = (paths) => (paths && paths.tokens ? path.join(path.dirname(paths.
  *  keys (tools/tokens/names.mjs prefixedIn), sorted; empty with no files. Read here alone, for every reader. */
 const prefixedOf = (dtcg) => (dtcg && fs.existsSync(dtcg) ? [...require('../tokens/names.mjs').prefixedIn(dtcg)].sort() : []);
 /* The release of the walk that took a file, as the stored tokens record it for that file; for a file they record none of,
-   the oldest of the store's: null where none is recorded, and then nothing is said of it. */
+   the oldest of the store's: null where none is recorded, and derive then says that no absence can be told (its FACTS, `walk-release`). */
 const releaseIn = (tokens, file) => { const { releaseOf, oldestRelease } = require('./spec.cjs'), kept = (((tokens || {})._meta || {}).sources || {})[file]; return kept ? releaseOf(tokens, file) : oldestRelease(tokens); };
 function deriveOptions(ctx, fileKey, tokens = null, dtcg = null) {
   const lib = (((ctx && ctx.libraries) || {})[fileKey]);
@@ -1172,7 +1172,7 @@ function deriveOptions(ctx, fileKey, tokens = null, dtcg = null) {
   const prefixed = prefixedOf(dtcg);
   // (and the release of the walk that took the file, so what an older walk never read is said unread: derive's FACTS)
   const release = releaseIn(tokens, fileKey);
-  return Object.fromEntries([['stateAxis', t.stateAxis], ['pointerStates', t.pointerStates], ['modeAxes', axes.length ? axes : undefined], ['settings', lib ? t : undefined], ['prefixedTokens', prefixed.length ? prefixed : undefined], ['release', release || undefined]].filter(([, v]) => v !== undefined));
+  return Object.fromEntries([['stateAxis', t.stateAxis], ['pointerStates', t.pointerStates], ['modeAxes', axes.length ? axes : undefined], ['settings', lib ? t : undefined], ['prefixedTokens', prefixed.length ? prefixed : undefined], ['release', tokens ? release ?? null : undefined]].filter(([, v]) => v !== undefined));
 }
 /** A layout's stored tokens file, or null. */
 function tokensOf(paths) {
@@ -1196,7 +1196,7 @@ function deriveOptionsFor(componentsDir, projectsDir) {
     const axes = tokens ? require('../tokens/modes.cjs').axesOfTokens(tokens) : [];
     const prefixed = prefixedOf(dtcgOf({ tokens: path.join(componentsDir, '..', 'tokens.json') }));
     const release = releaseIn(tokens, null);
-    const base = { ...(axes.length && { modeAxes: axes }), ...(prefixed.length && { prefixedTokens: prefixed }), ...(release && { release }) };
+    const base = { ...(axes.length && { modeAxes: axes }), ...(prefixed.length && { prefixedTokens: prefixed }), release: release ?? null };
     let mains = null;
     return () => ({ ...base, mains: (mains = mains || mainsIn(componentsDir, () => base)) });
   }
@@ -1378,12 +1378,15 @@ function stateValuesRefused(held) {
   }
   return [...out].sort();
 }
-const stateValuesError = (lines) => Object.assign(new Error(lines.map((l) => `audit-settings variants.stateValues: ${l}`).join('\n')), { code: 'STATE_VALUES' });
+const stateValuesError = (lines, field = 'stateValues') => Object.assign(new Error(lines.map((l) => `audit-settings variants.${field}: ${l}`).join('\n')), { code: 'STATE_VALUES' });
 /* A store's stateValues held to its design, once, where its settings load (librarySettingsFor), so every reader is
    refused alike: each component's official contract (official.mjs: its own file where its library takes the contract as
    its source, else Figma's reading). A folder whose component the library no longer has is none (store.cjs goneFolders);
    one whose contract does not read is its reader's to refuse, so only its name is known here. */
 function holdStateValues(componentsDir, of, settingsOf) {
+  // (the library's one map too: a word that is no pseudo-class makes a rule no browser matches, and the state is lost)
+  const wrong = new Set(Object.values(of.ctx.libraries || {}).flatMap((l) => { const m = l.tokens && l.tokens.pseudoClasses; return m == null ? [] : !isObject(m) ? ['not an object, "<state>" to its pseudo-class'] : Object.entries(m).filter(([, x]) => !isPseudoClass(x)).map(([k, x]) => `${k}: ${JSON.stringify(x)} is no pseudo-class`); }));
+  if (wrong.size) throw stateValuesError([...wrong].sort(), 'pseudoClasses');
   if (!Object.values(of.ctx.libraries || {}).some((l) => l.tokens && l.tokens.stateValues != null)) return;
   const read = (f) => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return null; } };
   const gone = new Set(require('./store.cjs').goneFolders(of.paths).map((g) => g.folder)), held = [];

@@ -91,8 +91,10 @@ if (process.argv[1] && (() => { try { return fs.realpathSync(process.argv[1]); }
   const sbMain = ['ts', 'mts', 'js', 'mjs', 'cjs'].map((x) => path.join(path.dirname(pkg), '.storybook', `main.${x}`)).find((f) => fs.existsSync(f));
   const { name: storybook, notice: storybookNotice } = storybookOf(fs.existsSync(pkg) ? JSON.parse(fs.readFileSync(pkg, 'utf8')) : {}, sbMain ? fs.readFileSync(sbMain, 'utf8') : null);
   const dir = where.paths.components;
+  // (settings that cannot be followed are said a line each, exit 2, as to-code says them)
+  let settingsOf;
+  try { settingsOf = require('../snapshot/projects.cjs').librarySettingsFor(dir); } catch (e) { if (e && e.code === 'STATE_VALUES') fail(e.message.split('\n').join('\nto-markup: ')); throw e; }
   const { of } = officials(where);
-  const settingsOf = require('../snapshot/projects.cjs').librarySettingsFor(dir);
   // a folder the store kept for the code beside it, though the library no longer has its component (store.cjs
   // goneFolders): nothing is generated from it, what was generated there goes, and what was written by hand is named
   const STORE = require('../snapshot/store.cjs'), gone = new Map(STORE.goneFolders(where.paths).map((g) => [g.folder, g.to]));

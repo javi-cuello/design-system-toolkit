@@ -1538,7 +1538,7 @@ function writeLibrary(p, P, { now = new Date(), platform = null, version, atOrAf
   const { prefixedOf, dtcgOf } = require('./projects.cjs'), prefixed = prefixedOf(dtcgOf(P));
   if (prefixed.length) deriveWith = { ...deriveWith, prefixedTokens: prefixed };
   // (and the release of the walk that took this delivery, as they read it from the stored tokens)
-  if (p.tokens._meta.plugin) deriveWith = { ...deriveWith, release: p.tokens._meta.plugin };
+  deriveWith = { ...deriveWith, release: p.tokens._meta.plugin || null };
   // (this delivery's folders, known before its loop: what is pruned below is judged before anything is derived, so the
   // delivery holds an instance to exactly what the store keeps)
   for (const f of Object.keys(fresh)) mine.add(f);
