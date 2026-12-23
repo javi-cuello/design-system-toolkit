@@ -19,14 +19,6 @@
    "date": "2026-12-04",
    "reason": "no test asserts on from-code's result for it yet: stage S3's battery to cover, one case each",
    "cells": [
-    "from-code:grid-gap",
-    "from-code:strokes-in-layout",
-    "from-code:max-width",
-    "from-code:shadow-on-text",
-    "from-code:align-left-center-right",
-    "from-code:align-justified",
-    "from-code:hyperlink",
-    "from-code:mixed-ranges",
     "from-code:css-semantics"
    ]
   },
