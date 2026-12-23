@@ -38,6 +38,19 @@ for (const [name, text] of [
   ['the folder over it is removed by a path, its parent not made here', `const d = ${MK('a')}; fs.rmSync(path.dirname(d));`], // not-shared: a fixture
   ['another key of the same object is removed', `const o = { a: ${MK('a')}, b: ${MK('b')} }; fs.rmSync(o.b, { recursive: true });`], // not-shared: a fixture
 ]) ok(`left when ${name}`, left(text) === 'a-', left(text));
+const FIX = "path.join(os.tmpdir(), 'kept')";
+for (const [name, text, is] of [
+  ['a file written under a fixed name', `fs.writeFileSync(${FIX}, '');`, 'kept'], // not-shared: a fixture
+  ['a cache folder, by a name and a file made in it', `const C = ${FIX}; const f = path.join(C, key); fs.renameSync(x, f);`, 'kept'], // not-shared: a fixture
+  ['the temp folder held in a name, the text built', "const t = fs.realpathSync(os.tmpdir()); fs.appendFileSync(`${t}/log-${id}.txt`, x);", 'log-*.txt'], // not-shared: a fixture
+  ['one a function gives', `const at = () => process.env.X || ${FIX}; fs.mkdirSync(at());`, 'kept'], // not-shared: a fixture
+  ['one opened to write', `const fd = fs.openSync(${FIX}, 'a');`, 'kept'], // not-shared: a fixture
+]) ok(`left: ${name}`, left(text) === is, left(text));
+for (const [name, text, all] of [
+  ['one removed again', `const f = ${FIX}; fs.writeFileSync(f, ''); fs.rmSync(f);`, 1], // not-shared: a fixture
+  ['one only read', `fs.readFileSync(${FIX}); fs.openSync(${FIX}, 'r');`, 0],
+  ['one only removed', `fs.rmSync(${FIX});`, 0], // not-shared: a fixture
+]) ok(`not left: ${name}`, left(text) === '' && tempFolders(text).length === all, JSON.stringify(tempFolders(text)));
 ok('a folder pushed into its own list ends', left(`let l = [${MK('a')}]; l = [l]; l = path.join(l, 'x');`) === 'a-');
 ok('a shell folder removed, and one that is not', shellFolders('D=$(mktemp -d)\ntrap \'rm -rf "$D"\' EXIT\nE="$(mktemp -d)"\nrm "$E/x"\n# rm -rf $E').map((f) => `${f.name}${f.left}`).join() === 'Dfalse,Etrue');
 
