@@ -35,7 +35,6 @@
     "to-code:boolean-visibility",
     "to-code:text-prop",
     "to-code:css-semantics",
-    "to-code:var-string",
     "to-code:var-easing-timing",
     "to-code:var-code-syntax",
     "to-code:css-property-registered"
