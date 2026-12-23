@@ -40,7 +40,7 @@ import { createRequire } from 'node:module';
 import { officials, homeIn } from './official.mjs';
 import { expand, drawLayers, stacked, variantDefaults, kebab, camel, placedOf as heldBy, contractLibrary, openForeign, foreignOpened, swapsOf, placedGlyphIn, defaultGlyphIn } from './layers.mjs';
 import { declarations, holds, rem, borderBox, fractional, outlineOf, strokeWidths, strokeChannel } from './css.mjs';
-import { CENTRE_SHIFT, INLINE_SIGNS, vectorAsSvg, belowZero, splitsParagraphs, heldOpacity, heldGlyph, bareGlyph, glyphOnly, rawColour, siblingOrder, liftsAlone, clipsOverflow, spillingParts, CLEARED, UNCLIPPED, hookName, sameDecl } from './rules.mjs';
+import { blendToCss, CENTRE_SHIFT, INLINE_SIGNS, vectorAsSvg, belowZero, splitsParagraphs, heldOpacity, heldGlyph, bareGlyph, glyphOnly, rawColour, siblingOrder, liftsAlone, clipsOverflow, spillingParts, CLEARED, UNCLIPPED, hookName, sameDecl } from './rules.mjs';
 const { atProps, propsAt, asPlaced, placedMatch, placedAs, ownGlyphOf, OWN } = createRequire(import.meta.url)('./derive.cjs');
 const { folderOf } = createRequire(import.meta.url)('../snapshot/store.cjs');
 import { cssName, tokenProperty } from '../tokens/names.mjs';
@@ -1291,7 +1291,7 @@ export function ringOver(X, A, id, t = HOUSE, ring = () => false) {
 }
 // a child the browser lifts into its own paint layer whatever its order: see-through, turned, blended or masked
 // (css.mjs: a flip by scale, a vector's paths by clip-path or mask)
-const lifted = (x) => (x.opacity != null && !(isNum(x.opacity) && x.opacity >= 1)) || !!x.rotation || (x.blend != null && x.blend !== 'normal' && x.blend !== 'pass-through') || !!x.mask || x.flip === 'x' || x.flip === 'y' || x.paths != null;
+const lifted = (x) => (x.opacity != null && !(isNum(x.opacity) && x.opacity >= 1)) || !!x.rotation || (x.blend != null && blendToCss(x.blend) !== 'normal') || !!x.mask || x.flip === 'x' || x.flip === 'y' || x.paths != null;
 // the layers some variant adds that ringShape takes at a focus state, whether or not that variant's own `when` names it
 // (a variant of another prop whose layer is drawn wherever focus also holds)
 function ringCandidates(c, t) {

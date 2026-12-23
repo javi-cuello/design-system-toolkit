@@ -54,12 +54,7 @@
     "to-code:stroke-multiple",
     "to-code:css-border-style",
     "to-code:css-per-side-color",
-    "to-code:shadow-on-text",
-    "to-code:shadow-on-vector",
     "to-code:progressive-blur",
-    "to-code:blend-pass-through",
-    "to-code:blend-plus-lighter",
-    "to-code:blend-plus-darker",
     "to-code:css-filter-misc",
     "to-code:css-transition",
     "to-code:css-elliptical-radius",
@@ -79,8 +74,6 @@
     "to-code:var-string",
     "to-code:var-easing-timing",
     "to-code:var-code-syntax",
-    "to-code:bound-text-fields",
-    "to-code:bound-effect",
     "to-code:css-property-registered"
    ]
   },

@@ -449,46 +449,68 @@ export function declarations(e, { vector = false, root = false, holds = false, r
   }
   const shadow = take('shadow');
   // (a shadow an instance clears, `none` (rules.mjs CLEARED): none drawn, unless a ring is)
-  if (shadow === CLEARED && !rings.length) put('box-shadow', 'none');
+  // (the property that draws it: a text's glyphs', a vector's outline, or the box's; none takes another's list)
+  const shades = e.kind === 'text' ? 'text-shadow' : e.kind === 'graphic' && (vector || paths0) ? 'filter' : 'box-shadow', boxed = shades === 'box-shadow';
+  // (a token nothing names is a fact not recorded: said, and that layer alone not drawn)
+  const named = (v, what) => { const t = names.token(v); if (t !== undefined && !/\bundefined\b/.test(t)) return t; lack('shadow', `its ${what} ${v}, no token named`); };
+  if (shadow === CLEARED && !(boxed && rings.length)) put(shades, 'none');
   if (shadow === 'literal') lack('shadow', 'an effect with no style');
-  else if (typeof shadow === 'string' && shadow !== CLEARED) rings.push(names.token(shadow));
+  else if (typeof shadow === 'string' && shadow !== CLEARED) {
+    if (!boxed) lack('shadow', `the style ${shadow}, a box-shadow list ${shades} does not take, its layers not held`);
+    else { const t = named(shadow, 'style'); if (t) rings.push(t); }
+  }
   // an effect with no style whose values the snapshot records (derive's `{ layers }`): each shadow a box-shadow layer in
   // the order Figma lists them, inset for an inner one, its offset, blur and spread in px (code-standard rule 54), its
   // colour a token where a variable binds it; a blur as its filter (below); any other layer no box-shadow draws, said
   else if (shadow && typeof shadow === 'object' && Array.isArray(shadow.layers)) {
-    const n = (v) => (v ? `${+(+v).toFixed(2)}px` : '0');
+    // (a part a variable binds by its token, never as a number)
+    const n = (v, what) => (typeof v === 'string' ? named(v, what) : v ? `${+(+v).toFixed(2)}px` : '0');
+    const half = (v) => { if (typeof v !== 'string') return `${+(v / 2).toFixed(4)}px`; const t = named(v, 'blur'); return t && `calc(${t} / 2)`; };
     // (top first, as box-shadow paints: the contract keeps Figma's order, bottom first; values.mjs shadowOrder)
     // a blur: a layer blur as filter: blur(), a background blur as backdrop-filter: blur() (to-code writes it behind its
     // feature test, code-standard rule 68), each at half Figma's radius: Figma's radius is effectively twice CSS blur()'s
     // standard deviation, and its own Dev Mode halves it (forum.figma.com/t/81631, Figma support, 2024-07-30); one of a
     // kind each, as one blur() in each property draws (a second, or a progressive one, a mask no blur() draws: said)
+    let soft = null;
     const blurs = shadow.layers.filter((l) => l.type === 'LAYER_BLUR' || l.type === 'BACKGROUND_BLUR');
     for (const [type, prop] of [['LAYER_BLUR', 'filter'], ['BACKGROUND_BLUR', 'backdrop-filter']]) {
       const of = blurs.filter((l) => l.type === type);
-      if (of.length === 1 && !of[0].blurType && typeof of[0].blur === 'number') put(prop, `blur(${+(of[0].blur / 2).toFixed(4)}px)`);
+      if (of.length === 1 && !of[0].blurType && ['number', 'string'].includes(typeof of[0].blur)) { const b = half(of[0].blur); if (b && prop === shades) soft = `blur(${b})`; else if (b) put(prop, `blur(${b})`); }
       else if (of.length) unread.push(`shadow (${of.some((l) => l.blurType) ? `a ${String(of.find((l) => l.blurType).blurType).toLowerCase()} ${type === 'LAYER_BLUR' ? 'layer' : 'background'} blur, a mask no blur() draws` : `${of.length} ${type === 'LAYER_BLUR' ? 'layer' : 'background'} blurs, where one blur() draws one`})`);
     }
     // a blend other than NORMAL no box-shadow layer carries (CSS Backgrounds 3, https://www.w3.org/TR/css-backgrounds-3/#box-shadow):
     // where the caller draws a ::before (`pseudo`), the blended layers, one mode, top of Figma's list, the box drawing no
     // border, go to that ::before over the box, its own box-shadow under mix-blend-mode, which blends the whole element
     // (Compositing 1, https://www.w3.org/TR/compositing-1/#mix-blend-mode); from-code reads them back off it
-    const shades = shadow.layers.filter((l) => l.type === 'DROP_SHADOW' || l.type === 'INNER_SHADOW');
+    const casts = shadow.layers.filter((l) => l.type === 'DROP_SHADOW' || l.type === 'INNER_SHADOW');
     const blendOf = (l) => (l.blendMode && l.blendMode !== 'NORMAL' ? l.blendMode : null);
-    const k = shades.findIndex(blendOf), modes = new Set(shades.map(blendOf).filter(Boolean));
-    const lifted = pseudo && k >= 0 && modes.size === 1 && shades.slice(k).every(blendOf) && !e.border ? new Set(shades.slice(k)) : null;
-    const top = [];
+    const k = casts.findIndex(blendOf), modes = new Set(casts.map(blendOf).filter(Boolean));
+    const lifted = boxed && pseudo && k >= 0 && modes.size === 1 && casts.slice(k).every(blendOf) && !e.border ? new Set(casts.slice(k)) : null;
+    // text-shadow reads its lengths as box-shadow does, the blur whole, the first on top (CSS Text Decoration 4,
+    // https://www.w3.org/TR/css-text-decor-4/#text-shadow-property); that draft adds a spread and an inset, and the
+    // property MDN documents takes two or three lengths and no inset (https://developer.mozilla.org/en-US/docs/Web/CSS/text-shadow).
+    // drop-shadow() reads them so too, save the third, the standard deviation (Filter Effects 1,
+    // https://www.w3.org/TR/filter-effects-1/#funcdef-filter-drop-shadow), which is half box-shadow's blur radius (CSS
+    // Backgrounds 3, https://www.w3.org/TR/css-backgrounds-3/#shadow-blur); no spread, no inset, one shadow each, so
+    // several are chained, the top one first, before the layer's own blur, which blurs them with it
+    const top = [], drawn = [];
     for (const l of shadowOrder(shadow.layers)) {
       if (l.type === 'LAYER_BLUR' || l.type === 'BACKGROUND_BLUR') continue;
-      if (l.type !== 'DROP_SHADOW' && l.type !== 'INNER_SHADOW') { unread.push(`shadow (a ${String(l.type).toLowerCase().replace(/_/g, ' ')} layer, which no box-shadow draws)`); continue; }
-      const c = raw(l.color) ? l.color : names.token(l.color);
-      if (c === undefined) { unread.push(`shadow (its colour ${l.color}, no token named)`); continue; }
-      (lifted && lifted.has(l) ? top : rings).push(`${l.type === 'INNER_SHADOW' ? 'inset ' : ''}${n(l.x)} ${n(l.y)} ${n(l.blur)} ${n(l.spread)} ${c}`);
+      if (l.type !== 'DROP_SHADOW' && l.type !== 'INNER_SHADOW') { unread.push(`shadow (a ${String(l.type).toLowerCase().replace(/_/g, ' ')} layer, which no ${shades} draws)`); continue; }
+      if (!boxed && l.type === 'INNER_SHADOW') { unread.push(`shadow (an inner shadow, which no ${shades} draws)`); continue; }
+      const parts = [n(l.x, 'offset'), n(l.y, 'offset'), shades === 'filter' && l.blur ? half(l.blur) : n(l.blur, 'blur'), ...(boxed ? [n(l.spread, 'spread')] : []), raw(l.color) ? l.color : named(l.color, 'colour')];
+      if (parts.includes(undefined)) continue;
+      if (!boxed && l.spread) unread.push(`shadow (its spread ${l.spread}, which no ${shades} takes)`);
+      (!boxed ? drawn : lifted && lifted.has(l) ? top : rings).push(`${l.type === 'INNER_SHADOW' ? 'inset ' : ''}${parts.join(' ')}`);
       if (lifted && lifted.has(l)) continue;
       // (a layer blended other than NORMAL, Figma's default (snapshot 0.135.0): no box-shadow layer carries a blend mode
       // (CSS Backgrounds 3, https://www.w3.org/TR/css-backgrounds-3/#box-shadow) and mix-blend-mode blends the whole
       // element (Compositing 1, https://www.w3.org/TR/compositing-1/#mix-blend-mode): drawn, its blend said, never dropped)
-      if (l.blendMode && l.blendMode !== 'NORMAL') unread.push(`shadow.blendMode (${String(l.blendMode).toLowerCase()}: no box-shadow layer carries a blend mode)`);
+      if (l.blendMode && l.blendMode !== 'NORMAL') unread.push(`shadow.blendMode (${String(l.blendMode).toLowerCase()}: no ${shades} layer carries a blend mode)`);
     }
+    if (shades === 'text-shadow' && drawn.length) put(shades, drawn.join(', '));
+    if (shades === 'filter' && (drawn.length || soft)) put(shades, [...drawn.map((d) => `drop-shadow(${d})`), ...(soft ? [soft] : [])].join(' '));
+    if (shades === 'filter' && drawn.length > 1) unread.push(`shadow (${drawn.length} drop shadows: chained, each is drawn of the ones before it too)`);
     if (top.length) before.push(['content', '""'], ['position', 'absolute'], ['inset', '0'], ['border-radius', 'inherit'], ['box-shadow', top.join(', ')], ['mix-blend-mode', blendToCss([...modes][0]).toLowerCase()], ['pointer-events', 'none']);
   }
   if (rings.length) put('box-shadow', rings.join(', '));
@@ -610,7 +632,7 @@ export function declarations(e, { vector = false, root = false, holds = false, r
   // the decoration's face, the indent, the wrap and the hanging punctuation (snapshot 0.114.0), each as the property that
   // holds it; a hanging list is the list's own marker position, which no property of one text element sets: said unwritten
   for (const [k, p, f] of [['textDecorationStyle', 'text-decoration-style', (v) => v], ['textDecorationOffset', 'text-underline-offset', (v) => v], ['textDecorationThickness', 'text-decoration-thickness', (v) => v],
-    ['textDecorationColor', 'text-decoration-color', (v) => v], ['textDecorationSkipInk', 'text-decoration-skip-ink', (v) => (v === false ? 'none' : 'auto')], ['paragraphIndent', 'text-indent', (v) => `${v}px`],
+    ['textDecorationColor', 'text-decoration-color', (v) => v], ['textDecorationSkipInk', 'text-decoration-skip-ink', (v) => (v === false ? 'none' : 'auto')], ['paragraphIndent', 'text-indent', (v) => (typeof v === 'string' ? names.token(v) : `${v}px`)],
     ['textWrapStyle', 'text-wrap-style', (v) => v], ['hangingPunctuation', 'hanging-punctuation', (v) => (v ? 'first' : undefined)]]) {
     const w = take(k); if (w !== undefined && f(w) !== undefined) put(p, f(w));
   }

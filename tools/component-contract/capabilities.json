@@ -1113,9 +1113,9 @@
   "family": "effect",
   "id": "blend-pass-through",
   "figma": "blendMode: PASS_THROUGH",
-  "css": "mix-blend-mode: normal without isolation",
+  "css": "mix-blend-mode: normal",
   "relation": "synonym",
-  "note": "Layer default; groups don't isolate. (CSS side unverified: no MDN page read)",
+  "note": "Layer default; groups don't isolate, and neither does an element whose blend is normal, CSS's initial: a mode other than normal is what makes a stacking context, an isolated group (https://www.w3.org/TR/compositing-1/#mix-blend-mode), so no isolation is written.",
   "source": "https://developers.figma.com/docs/plugins/api/BlendMode/"
  },
  {

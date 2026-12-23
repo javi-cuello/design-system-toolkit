@@ -3921,4 +3921,53 @@ ok('a placed component stretched by its insets takes no size from its main', dec
     && decl({ kind: 'container', width: '50%' }, { grid: true })['inline-size'] === '50%', JSON.stringify([wrong(['50%', '33.5%', 'calc(100% - 16px)']), each('Size/50%')]));
   // covers to-code: css-intrinsic-keywords
   ok('min-content, max-content, fit-content and fit-content(200px) stated as a size are written as they are', !wrong(['min-content', 'max-content', 'fit-content', 'fit-content(200px)']).length, JSON.stringify(wrong(['min-content', 'max-content', 'fit-content', 'fit-content(200px)']))); }
+// a token on a part of an effect with no style (https://developers.figma.com/docs/plugins/api/VariableBindableEffectField/:
+// color, offsetX, offsetY, radius, spread; a blur's radius) is that part's var(), a blur's halved as its number is
+{ const d = declarations({ kind: 'container', shadow: { layers: [{ type: 'DROP_SHADOW', x: 'Space/1', y: 'Space/2', blur: 'Blur/m', spread: 'Space/3', color: 'Shade' }, { type: 'LAYER_BLUR', blur: 'Blur/m' }] } }, {}, names), v = Object.fromEntries(d.decls);
+  // covers to-code: bound-effect
+  ok('a token on a shadow\'s offset, blur or spread, or on a blur, is written by its variable',
+    v['box-shadow'] === 'var(--space-1) var(--space-2) var(--blur-m) var(--space-3) var(--shade)' && v.filter === 'blur(calc(var(--blur-m) / 2))' && !d.unread.length, JSON.stringify(d)); }
+// a token nothing names is said, a gap, and only the layer it is on is left out
+{ const none = { ...names, token: (t) => (/^No/.test(t) ? undefined : names.token(t)) }, drop = { type: 'DROP_SHADOW', x: 0, y: 1, blur: 2, spread: 0, color: '#000000' };
+  const wrong = [['x', 'offset'], ['y', 'offset'], ['blur', 'blur'], ['spread', 'spread'], ['color', 'colour']].filter(([k, what]) => {
+    const d = declarations({ kind: 'container', shadow: { layers: [drop, { ...drop, [k]: 'No/1' }] } }, {}, none), v = Object.fromEntries(d.decls);
+    return !(v['box-shadow'] === '0 1px 2px 0 #000000' && d.unstated?.gaps.some((g) => g.at === 'shadow' && g.why === `its ${what} No/1, no token named`)); });
+  const blur = declarations({ kind: 'container', shadow: { layers: [{ type: 'LAYER_BLUR', blur: 'No/1' }] } }, {}, none), style = declarations({ kind: 'container', shadow: 'No/1' }, {}, none);
+  // covers to-code: bound-effect
+  ok('a token on an effect that nothing names is a gap, said, the other shadows still drawn', !wrong.length && [blur, style].every((d) => !d.decls.length && d.unstated?.gaps.some((g) => g.at === 'shadow')), JSON.stringify([wrong, blur, style])); }
+// a shadow on words is their glyphs', not their box's: text-shadow, its blur read as box-shadow's, the first on top, no
+// spread and no inset (https://www.w3.org/TR/css-text-decor-4/#text-shadow-property; no spread or inset in the property MDN documents, https://developer.mozilla.org/en-US/docs/Web/CSS/text-shadow); a style, a box-shadow list whose
+// layers the contract does not hold, is a gap there
+{ const drop = (o) => ({ type: 'DROP_SHADOW', x: 0, y: 2, blur: 4, spread: 0, color: '#00000040', ...o }), on = (e) => { const d = declarations(e, {}, names); return { ...d, v: Object.fromEntries(d.decls) }; };
+  const t = on({ kind: 'text', shadow: { layers: [drop({ y: 'Space/1' }), drop({ x: 1, blur: 0, color: 'Shade' })] } }), odd = on({ kind: 'text', shadow: { layers: [drop({ spread: 3 }), drop({ type: 'INNER_SHADOW' })] } });
+  const style = on({ kind: 'text', shadow: 'Elevation/1' }), none = on({ kind: 'text', shadow: 'none' });
+  // covers to-code: shadow-on-text
+  ok('a drop shadow on a text is text-shadow, top first; its spread and an inner one said; a style on it a gap; cleared, none',
+    t.v['text-shadow'] === '1px 2px 0 var(--shade), 0 var(--space-1) 4px #00000040' && !('box-shadow' in t.v) && !t.unread.length
+    && odd.v['text-shadow'] === '0 2px 4px #00000040' && odd.unread.some((u) => /spread/.test(u)) && odd.unread.some((u) => /inner/.test(u))
+    && !style.decls.length && style.unstated.gaps.some((g) => g.at === 'shadow') && none.v['text-shadow'] === 'none' && !('box-shadow' in none.v), JSON.stringify([t, odd, style, none]));
+  // a vector's follows its outline: filter: drop-shadow(), its third length the standard deviation, half box-shadow's blur
+  // (https://www.w3.org/TR/filter-effects-1/#funcdef-filter-drop-shadow), before the layer's own blur; two are chained,
+  // the second drawn of the first too, said; a rectangle's stays its box's
+  const paths = [{ data: 'M 0 0 L 10 0 L 10 10 Z', windingRule: 'NONZERO' }], v = on({ kind: 'graphic', paths, shadow: { layers: [drop(), { type: 'LAYER_BLUR', blur: 6 }] } });
+  const svg = Object.fromEntries(declarations({ kind: 'graphic', paths, shadow: { layers: [drop({ blur: 'Blur/m' })] } }, { vector: true }, names).decls);
+  const two = on({ kind: 'graphic', paths, shadow: { layers: [drop(), drop({ y: 1, blur: 0 })] } }), box = on({ kind: 'graphic', shape: 'rectangle', shadow: { layers: [drop()] } });
+  // covers to-code: shadow-on-vector
+  ok('a drop shadow on a vector is filter: drop-shadow() at half the blur, before its layer blur; two chained, said; a rectangle\'s is box-shadow',
+    v.v.filter === 'drop-shadow(0 2px 2px #00000040) blur(3px)' && !('box-shadow' in v.v) && svg.filter === 'drop-shadow(0 2px calc(var(--blur-m) / 2) #00000040)'
+    && two.v.filter === 'drop-shadow(0 1px 0 #00000040) drop-shadow(0 2px 2px #00000040)' && two.unread.some((u) => /^shadow \(2 drop shadows/.test(u))
+    && box.v['box-shadow'] === '0 2px 4px 0 #00000040' && !('filter' in box.v), JSON.stringify([v, svg, two, box])); }
+// the three modes CSS names otherwise (https://developer.mozilla.org/en-US/docs/Web/CSS/mix-blend-mode, its values: normal,
+// …, plus-darker, plus-lighter; https://developers.figma.com/docs/plugins/api/BlendMode/ LINEAR_BURN, LINEAR_DODGE and
+// PASS_THROUGH, a layer's own default, which blends nothing: normal, CSS's initial)
+for (const [id, mode, css] of [
+  // covers to-code: blend-plus-lighter blend-plus-darker blend-pass-through
+  ['blend-plus-lighter', 'linear_dodge', 'plus-lighter'], ['blend-plus-darker', 'linear_burn', 'plus-darker'], ['blend-pass-through', 'pass_through', 'normal']]) {
+  const got = decl({ kind: 'container', blend: mode }, {})['mix-blend-mode'];
+  ok(`${id}: Figma's ${mode} is written ${css}`, got === css, got); }
+// a token on a text's own field (https://developers.figma.com/docs/plugins/api/VariableBindableTextField/) is its var(), a
+// number its px
+{ const t = decl({ kind: 'text', paragraphIndent: 'Space/2', letterSpacing: 'Track/1' }, {}), n = decl({ kind: 'text', paragraphIndent: 12 }, {});
+  // covers to-code: bound-text-fields
+  ok('a token on a paragraph indent or a letter spacing is written by its variable, a number in px', t['text-indent'] === 'var(--space-2)' && t['letter-spacing'] === 'var(--track-1)' && n['text-indent'] === '12px', JSON.stringify([t, n])); }
 console.log(`${n} passed`);
