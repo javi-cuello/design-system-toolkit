@@ -187,6 +187,7 @@
   "s_suite tools/component-contract/test-faces.mjs": 6418,
   "s_suite tools/component-contract/test-figma-facts.mjs": 206,
   "s_suite tools/component-contract/test-forced-colors.mjs": 1695,
+  "s_suite tools/component-contract/test-from-code-run.mjs": 23442,
   "s_suite tools/component-contract/test-from-code.mjs": 178435,
   "s_suite tools/component-contract/test-geometry.mjs": 164,
   "s_suite tools/component-contract/test-gone-code.mjs": 1168,

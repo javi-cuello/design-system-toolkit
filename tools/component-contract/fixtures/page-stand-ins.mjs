@@ -1,4 +1,6 @@
 // What the suites of from-code.mjs give its page readers in place of a page's own.
+import fs from 'node:fs';
+import path from 'node:path';
 import { always } from '../../shared/fixtures/answers.mjs';
 
 // a length the page gives in px, as a number; anything else is none
@@ -11,3 +13,7 @@ export const saysNothing = () => ({});
 export const styleOf = (x) => x.style || x;
 // what an element the page lays out answers, marked by no attribute
 export const laidOut = { hasAttribute: always(false), getClientRects: always([1]) };
+// the selector of a part by the id the walk marks it with
+export const styledAt = (id) => `[data-contract-id="${id}"]`;
+// a file of a stand-in project, its folder made: text as it is, anything else as JSON
+export const put = (f, x) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, typeof x === 'string' ? x : JSON.stringify(x)); };

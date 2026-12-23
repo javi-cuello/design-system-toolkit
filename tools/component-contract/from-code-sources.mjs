@@ -443,6 +443,8 @@ export async function governedSource(project, name) {
     render: renderOn(tab), windowOf, oneWindow,
     // the args a fresh mount showed the component takes only as it mounts (from-code-run readNew): shared with every fork
     mountOnly: new Set(),
+    // whether this source's render can change a story in place at all (render.inPlace): a page of its own never does
+    changesInPlace: host === 'storybook',
     // the same source on another tab of the pool, its own page and its own pointer state: what a read beside others is
     // given (readInOrder)
     fork: async () => { const t2 = await S.acquire(); return { ...src, tab: t2, levelsAsked: undefined, render: renderOn(t2) }; },

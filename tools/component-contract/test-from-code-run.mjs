@@ -8,7 +8,7 @@ import { tokenTable } from './from-code-looks.mjs';
 import { call } from '../shared/cdp.mjs';
 import { gives } from '../shared/fixtures/answers.mjs';
 import { heard } from './fixtures/cases.mjs';
-import { saysNothing } from './fixtures/page-stand-ins.mjs';
+import { saysNothing, put } from './fixtures/page-stand-ins.mjs';
 
 let n = 0, failed = 0;
 const ok = (what, cond, more = '') => { n++; if (!cond) failed++; console.log(`${cond ? 'ok' : 'FAIL'} ${what}${!cond && more ? ` — ${more}` : ''}`); };
@@ -91,7 +91,7 @@ const ok = (what, cond, more = '') => { n++; if (!cond) failed++; console.log(`$
   const { findChrome } = await import('../shared/cdp.mjs');
   if (!fs.existsSync(findChrome())) ok('Chrome is here to read a story in (none found: install Chrome, the one browser these tests use)', false);
   else {
-    const ENUMS = { side: ['left', 'right', 'top'], size: ['sm', 'lg'], tag: ['a', 'b', 'c'], edge: ['round', 'square'] };
+    const ENUMS = { side: ['left', 'right', 'top'], size: ['sm', 'lg'], tag: ['a', 'b', 'c'], edge: ['round', 'square'], tone: ['calm', 'loud'] };
     const story = (types) => `<!doctype html><html data-theme="light"><style>body { margin: 0 } .box { width: 40px; height: 20px; background: rgb(1, 2, 3) }</style><body><div id="storybook-root"></div><script>
       const argTypes = ${JSON.stringify(types)}, initialArgs = Object.fromEntries(Object.entries(argTypes).map(([k, t]) => [k, t.table.defaultValue ? t.table.defaultValue.summary === 'false' ? false : t.table.defaultValue.summary : t.options[0]]));
       const given = Object.fromEntries((new URLSearchParams(location.search).get('args') || '').split(';').filter(Boolean).map((x) => { const i = x.indexOf(':'), v = x.slice(i + 1); return [x.slice(0, i), { '!true': true, '!false': false, '!undefined': undefined, '!null': null }[v] ?? v]; }));
@@ -100,14 +100,20 @@ const ok = (what, cond, more = '') => { n++; if (!cond) failed++; console.log(`$
       if (args.open === true) box.style.height = '80px';
       if (args.side) box.style.borderTopLeftRadius = { left: 0, right: 4, top: 8 }[args.side] + 'px';
       if (args.edge === 'round') box.style.borderBottomLeftRadius = '6px';
-      const draw = () => { box.style.width = args.size === 'lg' ? '90px' : '40px'; };
+      if (args.expanded === true) box.style.borderTopRightRadius = '12px';
+      if (args.shown === true) box.style.borderBottomRightRadius = '9px';
+      // (a part of it at mount, a part in place)
+      if (args.tone === 'loud') box.style.height = '60px';
+      const draw = () => { box.style.width = args.size === 'lg' ? '90px' : '40px'; box.style.backgroundColor = args.tone === 'loud' ? 'rgb(9, 8, 7)' : '';
+        // (taken away in place, never given)
+        if (args.shown !== true) box.style.borderBottomRightRadius = ''; };
       draw(); document.getElementById('storybook-root').append(box); document.body.className = 'sb-show-main';
       window.__STORYBOOK_STORY_STORE__ = { args: { get argsByStoryId() { return { s: args }; } } };
       window.__STORYBOOK_PREVIEW__ = { currentRender: { id: 's', story: { initialArgs, argTypes } }, storyStoreValue: { args: { get: () => args } },
         channel: { on: (e, f) => { on[e] = (on[e] || []).concat(f); }, off: (e, f) => { on[e] = (on[e] || []).filter((x) => x !== f); },
           emit: (e, d) => { if (e !== 'updateStoryArgs') return; args = { ...args, ...d.updatedArgs }; setTimeout(() => { draw(); (on.storyRendered || []).forEach((f) => f()); }, 5); } } };
     </script></body></html>`;
-    const home = fs.mkdtempSync(path.join(os.tmpdir(), 'mounted-')), put = (f, x) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, typeof x === 'string' ? x : JSON.stringify(x)); };
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), 'mounted-'));
     // (the CLI holds the measuring lock: one of this case's own, never the real one)
     const locks = path.join(home, 'locks'); fs.mkdirSync(locks);
     // one component read from its story: `names` its props; its contract, and how many pages the reading opened
@@ -134,16 +140,24 @@ const ok = (what, cond, more = '') => { n++; if (!cond) failed++; console.log(`$
     try {
       const got = await readStory('mounted', ['open', 'side', 'size', 'tag']), c = got.contract || { props: {}, variants: [] };
       const at = (k) => c.variants.filter((v) => k in v.when).map((v) => [v.when, v.set]), type = (k) => (c.props[k] || {}).type;
-      ok('a boolean a story takes only as it mounts keeps its variant: that it changes nothing is asked of a fresh mount', JSON.stringify(at('open')) === '[[{"open":true},{"root.height":80}]]', JSON.stringify([at('open'), got.why]));
+      ok('a boolean a story takes only as it mounts keeps its variant: each value is read from a fresh mount', JSON.stringify(at('open')) === '[[{"open":true},{"root.height":80}]]', JSON.stringify([at('open'), got.why]));
       ok('…and so does an enum taken so, no swap', type('side') === 'enum' && at('side').length === 2, JSON.stringify([type('side'), at('side'), got.why]));
       ok('…a prop drawn in place is read as before', type('size') === 'enum' && JSON.stringify(at('size')) === '[[{"size":"lg"},{"root.width":90}]]', JSON.stringify(at('size')));
       ok('…and one whose values draw alike however mounted is still a swap', type('tag') === 'swap' && !at('tag').length, JSON.stringify([type('tag'), at('tag')]));
+      // (final review of 2026-12-23: the second such prop was read by the first one's mount, never asked itself, and its look
+      // stayed on what was read after it)
+      const two = await readStory('two', ['open', 'expanded', 'size']), of = (r, k) => ((r.contract || {}).variants || []).filter((v) => k in v.when).map((v) => [v.when, Object.keys(v.set).sort()]);
+      ok('a second prop taken only at mount is asked by itself, and leaves nothing on the prop read after it', JSON.stringify([of(two, 'expanded').length, of(two, 'size')]) === '[1,[[{"size":"lg"},["root.width"]]]]', JSON.stringify([(two.contract || {}).variants, two.why]));
+      const part = await readStory('part', ['tone', 'size']);
+      ok('a prop drawn partly in place and partly as it mounts keeps both parts', JSON.stringify(of(part, 'tone')) === '[[{"tone":"loud"},["root.background","root.height"]]]' && of(part, 'size').length === 1, JSON.stringify([(part.contract || {}).variants, part.why]));
+      const oneWay = await readStory('one-way', ['shown', 'size']);
+      ok('…and one that can be taken away in place and not given back is read from a mount wherever it is on', of(oneWay, 'shown').length === 1 && of(oneWay, 'size').length === 1, JSON.stringify([(oneWay.contract || {}).variants, oneWay.why]));
       // (an enum with no default said starts where it draws unset, asked of a fresh mount too: the story starts it round)
       const unset = await readStory('unset', ['edge']);
       ok('…and one with no default said takes the value it draws unset as it mounts, not the one the story started it at', !!unset.contract && unset.contract.props.edge.default === 'square', JSON.stringify([(unset.contract || { props: {} }).props, unset.why]));
-      // what it costs: a page for each value that showed nothing in place, once, none for one that did
+      // what it costs: a page for each value, once
       const [plain, quiet] = [await readStory('plain', ['size']), await readStory('quiet', ['tag'])];
-      ok('…at one more page for each value that showed nothing in place, and none for one that did', quiet.pages - plain.pages === 2, JSON.stringify([plain.pages, quiet.pages, got.pages]));
+      ok('…at one page for each value off the default, once', quiet.pages - plain.pages === 1, JSON.stringify([plain.pages, quiet.pages, got.pages]));
     } finally { fs.rmSync(home, { recursive: true, force: true }); }
   }
 }

@@ -4,7 +4,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { sourceOf } from './source-of.mjs';
 import assert from 'node:assert/strict';
 import { ok, passed } from './fixtures/drawn-offline.mjs';
-import { pxOf, boxed, saysNothing, styleOf, laidOut } from './fixtures/page-stand-ins.mjs';
+import { pxOf, boxed, saysNothing, styleOf, laidOut, put, styledAt } from './fixtures/page-stand-ins.mjs';
 import { always } from '../shared/fixtures/answers.mjs';
 import { same as sameJson } from './read-cache.mjs';
 import { sameAsRead } from './rules.mjs';
@@ -57,14 +57,15 @@ import { judge } from '../parity/external.mjs';
     try {
       const tab = await attach(await newPage(browser.endpoint));
       const PICTURE = 'data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%2210%22 height=%2210%22/%3E';
-      await navigate(tab, 'http://round-trip.test/', { html: `<!doctype html><style>.bar > * { width: 60px; height: 20px; background: #eee } .cut { overflow: hidden } .one { overflow-x: hidden } .token { --o: hidden; overflow: var(--o) } .shown { --o: visible; overflow: var(--o) } .past { overflow: clip; overflow-clip-margin: 4px }</style><div id="stage"><div class="bar"><input class="bare"><input class="cut"><input class="one"><input class="token"><input class="shown"><select class="pick"><option>A</option></select><img class="pic" alt="" src="${PICTURE}"><div class="cut box">B</div><div class="past">C</div></div></div>` });
+      await navigate(tab, 'http://round-trip.test/', { html: `<!doctype html><style>.bar > * { width: 60px; height: 20px; background: #eee } .cut { overflow: hidden } .one { overflow-x: hidden } .logical { overflow-inline: hidden; overflow-block: clip } .token { --o: hidden; overflow: var(--o) } .shown { --o: visible; overflow: var(--o) } .past { overflow: clip; overflow-clip-margin: 4px }</style><div id="stage"><div class="bar"><input class="bare"><input class="cut"><input class="one"><input class="logical"><input class="token"><input class="shown"><select class="pick"><option>A</option></select><img class="pic" alt="" src="${PICTURE}"><div class="cut box">B</div><div class="past">C</div></div></div>` });
       const raw = await PAGE.walkPage({ call, figmaContract: null, others: {}, partClass: null, partModifiers: null, iconClass: null, marks: [], shownSel: {}, zeroShown: {}, swapSel: {}, ownRoots: {}, named: [], designNames: null, L: { tab, container: '#stage', instancePattern: null, root: '.bar' }, rootAt: '.bar', drawnHere: saysNothing, entryIds: null, modeKeys: [], stateKeyed: null, glyphs: {} });
       // (as the run asks it, once the walk is done)
-      if (PAGE.ownClips) await PAGE.ownClips(raw, { ...X, call, tab, styles: new Map(), styledAt: (id) => `[data-contract-id="${id}"]` });
+      if (PAGE.ownClips) await PAGE.ownClips(raw, { ...X, call, tab, styles: new Map(), styledAt });
       const ids = await call(tab, () => Object.fromEntries([...document.querySelectorAll('.bar > *')].map((n) => [n.className, n.getAttribute('data-contract-id')])));
       const of = (c) => raw.find((e) => e.id === ids[c]) || { missing: c }, cut = (c) => of(c).missing || of(c).overflow || null, margin = (c) => (of(c).unsaid || []).some((w) => /overflow-clip-margin/.test(w));
       ok('a cut the browser forces on an input or a select is not the component\'s: none is read where no rule of its own cuts both axes', isDeepStrictEqual(['bare', 'one', 'shown', 'pick'].map(cut), [null, null, null, null]), JSON.stringify(raw));
       ok('…an input its author cuts, computing to clip, is still read cut, through a token too, as a box is by either word', isDeepStrictEqual(['cut', 'token', 'cut box', 'past'].map(cut), Array(4).fill('hidden')), JSON.stringify(raw));
+      ok('…and so is one cut by the two logical words alone', cut('logical') === 'hidden', JSON.stringify(of('logical')));
       ok('…the margin the browser cuts a select or a picture at is no line of the component\'s', !of('pick').missing && !of('pic').missing && !margin('pick') && !margin('pic'), JSON.stringify([of('pick'), of('pic')]));
       ok('…and one its author writes is still said', margin('past'), JSON.stringify(of('past')));
       ok('…with nothing the asking needed left on a part or the page', !raw.some((e) => 'clipAsked' in e) && await call(tab, () => !document.querySelector('.bar [style]')), JSON.stringify(raw));
@@ -4112,7 +4113,6 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
 { const fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path'), { spawnSync } = await import('node:child_process');
   const { findChrome } = await import('../shared/cdp.mjs');
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'turned-copy-')), repo = path.join(home, 'p'), comps = path.join(repo, 'figma-design-system', 'snapshot', 'components');
-  const put = (f, x) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, typeof x === 'string' ? x : JSON.stringify(x)); };
   try {
     put(path.join(repo, 'snapshot.config.json'), { toolkit: path.resolve(import.meta.dirname, '..', '..'), project: 'p', paths: { tokens: 'figma-design-system/snapshot/tokens.json', components: 'figma-design-system/snapshot/components', styles: 'styles', graphics: false } });
     put(path.join(repo, 'styles', '_tokens.scss'), ':root { --x: 0; }\n');
@@ -4139,7 +4139,6 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
 { const fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path'), { spawnSync } = await import('node:child_process');
   const { findChrome } = await import('../shared/cdp.mjs');
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'turned-stretch-')), repo = path.join(home, 'p'), comps = path.join(repo, 'figma-design-system', 'snapshot', 'components');
-  const put = (f, x) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, typeof x === 'string' ? x : JSON.stringify(x)); };
   try {
     put(path.join(repo, 'snapshot.config.json'), { toolkit: path.resolve(import.meta.dirname, '..', '..'), project: 'p', paths: { tokens: 'figma-design-system/snapshot/tokens.json', components: 'figma-design-system/snapshot/components', styles: 'styles', graphics: false } });
     put(path.join(repo, 'styles', '_tokens.scss'), ':root { --x: 0; }\n');
@@ -4176,7 +4175,6 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
 { const fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path'), { spawnSync } = await import('node:child_process');
   const { findChrome } = await import('../shared/cdp.mjs');
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'stretch-room-')), repo = path.join(home, 'p'), comps = path.join(repo, 'figma-design-system', 'snapshot', 'components');
-  const put = (f, x) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, typeof x === 'string' ? x : JSON.stringify(x)); };
   try {
     put(path.join(repo, 'snapshot.config.json'), { toolkit: path.resolve(import.meta.dirname, '..', '..'), project: 'p', paths: { tokens: 'figma-design-system/snapshot/tokens.json', components: 'figma-design-system/snapshot/components', styles: 'styles', graphics: false } });
     put(path.join(repo, 'styles', '_tokens.scss'), ':root { --x: 0; }\n');
@@ -4207,7 +4205,6 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
 { const fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path'), { spawnSync } = await import('node:child_process'), { isDeepStrictEqual } = await import('node:util');
   const { findChrome } = await import('../shared/cdp.mjs');
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'turned-scale-')), repo = path.join(home, 'p'), comps = path.join(repo, 'figma-design-system', 'snapshot', 'components');
-  const put = (f, x) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, typeof x === 'string' ? x : JSON.stringify(x)); };
   try {
     put(path.join(repo, 'snapshot.config.json'), { toolkit: path.resolve(import.meta.dirname, '..', '..'), project: 'p', paths: { tokens: 'figma-design-system/snapshot/tokens.json', components: 'figma-design-system/snapshot/components', styles: 'styles', graphics: false } });
     put(path.join(repo, 'styles', '_tokens.scss'), ':root { --x: 0; }\n');
@@ -4302,7 +4299,6 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
 { const fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path'), { spawnSync } = await import('node:child_process');
   const { findChrome } = await import('../shared/cdp.mjs');
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'drawn-shape-')), repo = path.join(home, 'p'), comps = path.join(repo, 'figma-design-system', 'snapshot', 'components');
-  const put = (f, x) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, typeof x === 'string' ? x : JSON.stringify(x)); };
   try {
     put(path.join(repo, 'snapshot.config.json'), { toolkit: path.resolve(import.meta.dirname, '..', '..'), project: 'p', paths: { tokens: 'figma-design-system/snapshot/tokens.json', components: 'figma-design-system/snapshot/components', styles: 'styles', graphics: false } });
     put(path.join(repo, 'styles', '_tokens.scss'), ':root { --x: 0; }\n');
@@ -4330,7 +4326,6 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
 { const fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path'), { spawnSync } = await import('node:child_process');
   const { findChrome } = await import('../shared/cdp.mjs');
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'prop-names-')), repo = path.join(home, 'p'), comps = path.join(repo, 'figma-design-system', 'snapshot', 'components');
-  const put = (f, x) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, typeof x === 'string' ? x : JSON.stringify(x)); };
   try {
     put(path.join(repo, 'snapshot.config.json'), { toolkit: path.resolve(import.meta.dirname, '..', '..'), project: 'p', paths: { tokens: 'figma-design-system/snapshot/tokens.json', components: 'figma-design-system/snapshot/components', styles: 'styles', graphics: false } });
     put(path.join(repo, 'styles', '_tokens.scss'), ':root { --x: 0; }\n');
@@ -4390,7 +4385,6 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
 { const fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path'), { spawnSync } = await import('node:child_process');
   const { findChrome } = await import('../shared/cdp.mjs');
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'prop-keys-')), repo = path.join(home, 'p'), comps = path.join(repo, 'figma-design-system', 'snapshot', 'components');
-  const put = (f, x) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, typeof x === 'string' ? x : JSON.stringify(x)); };
   try {
     put(path.join(repo, 'snapshot.config.json'), { toolkit: path.resolve(import.meta.dirname, '..', '..'), project: 'p', paths: { tokens: 'figma-design-system/snapshot/tokens.json', components: 'figma-design-system/snapshot/components', styles: 'styles', graphics: false } });
     put(path.join(repo, 'styles', '_tokens.scss'), ':root { --x: 0; }\n');
@@ -4441,7 +4435,6 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
 { const fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path'), { spawnSync } = await import('node:child_process');
   const { findChrome } = await import('../shared/cdp.mjs');
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'vector-geometry-')), repo = path.join(home, 'p'), comps = path.join(repo, 'figma-design-system', 'snapshot', 'components');
-  const put = (f, x) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, typeof x === 'string' ? x : JSON.stringify(x)); };
   try {
     put(path.join(repo, 'snapshot.config.json'), { toolkit: path.resolve(import.meta.dirname, '..', '..'), project: 'p', paths: { tokens: 'figma-design-system/snapshot/tokens.json', components: 'figma-design-system/snapshot/components', styles: 'styles', graphics: false } });
     put(path.join(repo, 'styles', '_tokens.scss'), ':root { --x: 0; }\n');
@@ -4479,7 +4472,6 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
 { const fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path'), { spawnSync } = await import('node:child_process');
   const { findChrome } = await import('../shared/cdp.mjs');
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'mask-placed-')), repo = path.join(home, 'p'), comps = path.join(repo, 'figma-design-system', 'snapshot', 'components');
-  const put = (f, x) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, typeof x === 'string' ? x : JSON.stringify(x)); };
   put(path.join(repo, 'snapshot.config.json'), { toolkit: path.resolve(import.meta.dirname, '..', '..'), project: 'p', paths: { tokens: 'figma-design-system/snapshot/tokens.json', components: 'figma-design-system/snapshot/components', styles: 'styles', graphics: false } });
   put(path.join(repo, 'styles', '_tokens.scss'), ':root { --x: 0; }\n');
   put(path.join(repo, 'figma-design-system', 'snapshot', 'tokens.json'), {});
@@ -4511,7 +4503,6 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
 { const fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path'), { spawnSync } = await import('node:child_process');
   const { findChrome } = await import('../shared/cdp.mjs');
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'vector-svg-')), repo = path.join(home, 'p'), comps = path.join(repo, 'figma-design-system', 'snapshot', 'components');
-  const put = (f, x) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, typeof x === 'string' ? x : JSON.stringify(x)); };
   try {
     put(path.join(repo, 'snapshot.config.json'), { toolkit: path.resolve(import.meta.dirname, '..', '..'), project: 'p', paths: { tokens: 'figma-design-system/snapshot/tokens.json', components: 'figma-design-system/snapshot/components', styles: 'styles', graphics: false } });
     put(path.join(repo, 'styles', '_tokens.scss'), ':root { --x: 0; }\n');
@@ -4552,7 +4543,6 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
 { const fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path'), { spawnSync } = await import('node:child_process');
   const { findChrome } = await import('../shared/cdp.mjs');
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'prop-swaps-')), repo = path.join(home, 'p'), comps = path.join(repo, 'figma-design-system', 'snapshot', 'components');
-  const put = (f, x) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, typeof x === 'string' ? x : JSON.stringify(x)); };
   try {
     put(path.join(repo, 'snapshot.config.json'), { toolkit: path.resolve(import.meta.dirname, '..', '..'), project: 'p', paths: { tokens: 'figma-design-system/snapshot/tokens.json', components: 'figma-design-system/snapshot/components', styles: 'styles', graphics: false } });
     put(path.join(repo, 'styles', '_tokens.scss'), ':root { --x: 0; }\n');
@@ -4581,7 +4571,6 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
 { const fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path'), { spawnSync } = await import('node:child_process');
   const { findChrome } = await import('../shared/cdp.mjs');
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'faces-refused-')), repo = path.join(home, 'p'), comps = path.join(repo, 'figma-design-system', 'snapshot', 'components');
-  const put = (f, x) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, typeof x === 'string' ? x : JSON.stringify(x)); };
   try {
     put(path.join(repo, 'snapshot.config.json'), { toolkit: path.resolve(import.meta.dirname, '..', '..'), project: 'p', paths: { tokens: 'figma-design-system/snapshot/tokens.json', components: 'figma-design-system/snapshot/components', styles: 'styles', graphics: false } });
     put(path.join(repo, 'styles', '_tokens.scss'), ':root { --x: 0; }\n');
@@ -4674,7 +4663,6 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
 { const fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path'), { spawnSync } = await import('node:child_process');
   const { findChrome } = await import('../shared/cdp.mjs');
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'self-tabs-')), repo = path.join(home, 'p'), comps = path.join(repo, 'figma-design-system', 'snapshot', 'components');
-  const put = (f, x) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, typeof x === 'string' ? x : JSON.stringify(x)); };
   try {
     put(path.join(repo, 'snapshot.config.json'), { toolkit: path.resolve(import.meta.dirname, '..', '..'), project: 'p', paths: { tokens: 'figma-design-system/snapshot/tokens.json', components: 'figma-design-system/snapshot/components', styles: 'styles', graphics: false } });
     put(path.join(repo, 'styles', '_tokens.scss'), ':root { --x: 0; }\n');
@@ -4752,7 +4740,6 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
 { const fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path'), { spawnSync } = await import('node:child_process');
   const { findChrome } = await import('../shared/cdp.mjs');
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'edge-hooks-')), repo = path.join(home, 'p'), comps = path.join(repo, 'figma-design-system', 'snapshot', 'components');
-  const put = (f, x) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, typeof x === 'string' ? x : JSON.stringify(x)); };
   try {
     put(path.join(repo, 'snapshot.config.json'), { toolkit: path.resolve(import.meta.dirname, '..', '..'), project: 'p', paths: { tokens: 'figma-design-system/snapshot/tokens.json', components: 'figma-design-system/snapshot/components', styles: 'styles', graphics: false } });
     put(path.join(repo, 'styles', '_tokens.scss'), ':root { --x: 0; }\n');
@@ -4780,7 +4767,6 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
 { const fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path'), { spawnSync } = await import('node:child_process');
   const { findChrome } = await import('../shared/cdp.mjs');
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'own-look-')), repo = path.join(home, 'p'), comps = path.join(repo, 'figma-design-system', 'snapshot', 'components');
-  const put = (f, x) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, typeof x === 'string' ? x : JSON.stringify(x)); };
   const spec = (name, id, key, kids = []) => ({ name, id, page: 'P', description: '', props: {}, key, default: { name, type: 'COMPONENT', children: kids }, variants: [] });
   try {
     put(path.join(repo, 'snapshot.config.json'), { toolkit: path.resolve(import.meta.dirname, '..', '..'), project: 'p', paths: { tokens: 'figma-design-system/snapshot/tokens.json', components: 'figma-design-system/snapshot/components', styles: 'styles', graphics: false } });
@@ -4854,8 +4840,7 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
   const { findChrome } = await import('../shared/cdp.mjs');
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'trail-')), repo = path.join(home, 'p'), comps = path.join(repo, 'figma-design-system', 'snapshot', 'components');
   try {
-    const put = (f, x) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, typeof x === 'string' ? x : JSON.stringify(x)); };
-    const spec = (name, id, key, kids = [], props = {}) => ({ name, id, page: 'P', description: '', props, key, default: { name, type: 'COMPONENT', children: kids }, variants: [] });
+      const spec = (name, id, key, kids = [], props = {}) => ({ name, id, page: 'P', description: '', props, key, default: { name, type: 'COMPONENT', children: kids }, variants: [] });
     put(path.join(repo, 'snapshot.config.json'), { toolkit: path.resolve(import.meta.dirname, '..', '..'), project: 'p', paths: { tokens: 'figma-design-system/snapshot/tokens.json', components: 'figma-design-system/snapshot/components', styles: 'styles', graphics: false } });
     put(path.join(repo, 'styles', '_tokens.scss'), ':root { --x: 0; }\n');
     put(path.join(repo, 'figma-design-system', 'snapshot', 'tokens.json'), {});
@@ -4895,7 +4880,6 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
 { const fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path'), { spawnSync } = await import('node:child_process');
   const { findChrome } = await import('../shared/cdp.mjs');
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'placed-glyph-')), repo = path.join(home, 'p'), comps = path.join(repo, 'figma-design-system', 'snapshot', 'components');
-  const put = (f, x) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, typeof x === 'string' ? x : JSON.stringify(x)); };
   const glyph = { kind: 'graphic', width: 14, height: 14, background: '#ff0000', order: 0 };
   try {
     put(path.join(repo, 'snapshot.config.json'), { toolkit: path.resolve(import.meta.dirname, '..', '..'), project: 'p', paths: { tokens: 'figma-design-system/snapshot/tokens.json', components: 'figma-design-system/snapshot/components', styles: 'styles', graphics: false } });
@@ -5567,8 +5551,7 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
   const contentsRead = (css, held = null) => {
     const panel = panelOf(held);
     const home = fs.mkdtempSync(path.join(os.tmpdir(), 'contents-host-')), repo = path.join(home, 'p'), comps = path.join(repo, 'figma-design-system', 'snapshot', 'components');
-    const put = (f, x) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, typeof x === 'string' ? x : JSON.stringify(x)); };
-    try {
+      try {
       put(path.join(repo, 'snapshot.config.json'), { toolkit: path.resolve(import.meta.dirname, '..', '..'), project: 'p', paths: { tokens: 'figma-design-system/snapshot/tokens.json', components: 'figma-design-system/snapshot/components', styles: 'styles', graphics: false } });
       put(path.join(repo, 'styles', '_tokens.scss'), `:root { --x: 0; }\n${css}`);
       put(path.join(repo, 'figma-design-system', 'snapshot', 'tokens.json'), {});
@@ -7083,7 +7066,6 @@ ok('standIn: a default\'s own characters in another order, never the same; empty
 { const fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path'), { spawnSync } = await import('node:child_process');
   const { findChrome } = await import('../shared/cdp.mjs');
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'covered-ring-')), repo = path.join(home, 'p'), comps = path.join(repo, 'figma-design-system', 'snapshot', 'components');
-  const put = (f, x) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, typeof x === 'string' ? x : JSON.stringify(x)); };
   try {
     put(path.join(repo, 'snapshot.config.json'), { toolkit: path.resolve(import.meta.dirname, '..', '..'), project: 'p', paths: { tokens: 'figma-design-system/snapshot/tokens.json', components: 'figma-design-system/snapshot/components', styles: 'styles', graphics: false } });
     put(path.join(repo, 'styles', '_tokens.scss'), ':root { --x: 0; }\n');

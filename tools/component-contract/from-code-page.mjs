@@ -542,9 +542,9 @@ export async function ownClips(raw, { authoredWidth, throughInherit, winning, ca
     // (a longhand a shorthand's var() leaves empty is the shorthand's)
     const said = (p, ...or) => throughInherit(levels, p, (l) => winning((l || []).filter((r) => !r.ua), [p, ...or], { raw: true })).value;
     // (a var() as the page puts it in, read through a custom property set on the element for the asking)
-    const word = async (p) => { const v = said(p, 'overflow'); return v && v.includes('var(') ? call(tab, ([q, x]) => { const n = document.querySelector(q), was = n.getAttribute('style'); n.setAttribute('style', `${was || ''}; --contract-asked: ${x}`); const got = getComputedStyle(n).getPropertyValue('--contract-asked').trim(); if (was === null) n.removeAttribute('style'); else n.setAttribute('style', was); return got; }, [at, v]) : v; };
+    const word = async (p, logical) => { const v = said(p, logical, 'overflow'); return v && v.includes('var(') ? call(tab, ([q, x]) => { const n = document.querySelector(q), was = n.getAttribute('style'); n.setAttribute('style', `${was || ''}; --contract-asked: ${x}`); const got = getComputedStyle(n).getPropertyValue('--contract-asked').trim(); if (was === null) n.removeAttribute('style'); else n.setAttribute('style', was); return got; }, [at, v]) : v; };
     if (asked && !e.overflowDirection) {
-      const [x, y] = [await word('overflow-x'), await word('overflow-y')].map((v) => (v || '').trim().split(/\s+/));
+      const [x, y] = [await word('overflow-x', 'overflow-inline'), await word('overflow-y', 'overflow-block')].map((v) => (v || '').trim().split(/\s+/));
       if (![x[0], y[y.length - 1]].every((v) => /^(hidden|clip)$/.test(v))) delete e.overflow;
     }
     if (margin && said('overflow-clip-margin') == null) { e.unsaid = e.unsaid.filter((w) => !w.startsWith(MARGIN)); if (!e.unsaid.length) delete e.unsaid; }

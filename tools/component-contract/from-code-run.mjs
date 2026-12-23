@@ -713,21 +713,25 @@ export async function main() {
       // (a read that failed says so with what it began without: readInOrder reads it again where the run knows more)
       return read(asked, C).then((got) => ({ got, merge: C.merge, stale: C.stale }), (error) => ({ error, stale: C.stale }));
     };
-    // a combination with `code` moved, where drawing the same as one of `others` is a finding. A story's args are changed
-    // in place, and a prop the component takes only as it mounts (React's useState(open)) then changes nothing: that no
-    // value differs is concluded from a fresh mount alone, one more render for each value that showed nothing in place. A
-    // prop found so is `mountOnly`: every later render that moves it mounts afresh
+    // a combination with one prop, `code`, moved from the defaults: the finding every later read of that prop rests on. A
+    // story's args are changed in place, and what a component takes only as it mounts (React's useState(open)), all of
+    // a prop or a part of it, stays as the last mount drew it. So the value is read from a fresh mount; then the story is
+    // put back in place, and to the value again. Where either draws other than its own mount did, the prop is `mountOnly`,
+    // and every later render that moves it mounts afresh. Each prop is asked by itself, whatever was found of another
     const alikeTo = (x, y) => !Object.keys(delta(x, y)).length;
-    const readNew = async (asked, code, others) => {
-      const got = await read(asked);
-      if (!L.render.inPlace || !others.some((x) => alikeTo(x, got))) return got;
-      const mounted = await read(asked, RUN, true);
-      if (!alikeTo(got, mounted)) L.mountOnly.add(code);
-      return mounted;
+    const readNew = async (asked, code) => {
+      const got = await read(asked, RUN, true);
+      if (!L.changesInPlace) return got;
+      for (const [args, mounted] of [[defaults, base], [asked, got]]) {
+        if (L.mountOnly.has(code)) break;
+        const again = await read(args);
+        if (L.render.inPlace && !alikeTo(mounted, again)) L.mountOnly.add(code);
+      }
+      return got;
     };
     let base, variants, renders;
     const build = async () => {
-    base = await read(defaults); variants = []; renders = [[{}, base]];
+    base = await read(defaults, RUN, true); variants = []; renders = [[{}, base]];
     for (const [k, p] of Object.entries(props)) {
       if (p.type === 'swap') continue;
       const others = p.type === 'enum' ? p.values.filter((v) => v !== p.default) : p.type === 'boolean' ? [!p.default] : [];
@@ -736,7 +740,7 @@ export async function main() {
       // a value that shows nothing: named so, and drawn with a layer fewer in the design at that combination (showsNothing);
       // with no design, in the code's own drawing at it (drawnByCode), each value drawn once
       const drawn = new Map([[p.default, base]]);
-      const draw = async (v) => { if (!drawn.has(v)) drawn.set(v, await readNew({ ...defaults, [p.code]: v }, p.code, [...drawn.values()])); return drawn.get(v); };
+      const draw = async (v) => { if (!drawn.has(v)) drawn.set(v, await readNew({ ...defaults, [p.code]: v }, p.code)); return drawn.get(v); };
       const at = figmaContract ? (v) => expand(figmaContract, { ...variantDefaults(figmaContract), ...comboOf({ ...defaults, [p.code]: v }) }) : await drawnByCode(p, draw);
       const empty = (v) => p.type === 'enum' && showsNothing(v, p.values.filter((o) => o !== v), at), defaultEmpty = empty(p.default);
       const absent = others.filter(empty);
@@ -786,7 +790,7 @@ export async function main() {
       if (p.type !== 'enum' || !p.undeclared) continue;
       // a prop the component needs (sidebar menu item's icon) does not draw unset: the story's start stays the default
       const drew = ([w]) => k in w || !Object.keys(w).length;
-      const unset = await readNew({ ...defaults, [p.code]: undefined }, p.code, renders.filter(drew).map(([, got]) => got)).catch((e) => { if (!/sb-show-errordisplay/.test(e.message)) throw e; return null; });
+      const unset = await readNew({ ...defaults, [p.code]: undefined }, p.code).catch((e) => { if (!/sb-show-errordisplay/.test(e.message)) throw e; return null; });
       if (!unset) { notes.push(`${k}: unset, the story does not draw; the default is the story's, ${p.default}`); continue; }
       const hit = renders.find((x) => drew(x) && alikeTo(unset, x[1]));
       const v = hit && (k in hit[0] ? hit[0][k] : p.default);
