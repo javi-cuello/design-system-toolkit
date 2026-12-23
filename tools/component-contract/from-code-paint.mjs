@@ -4,7 +4,7 @@ import { createRequire } from 'node:module';
 import { shadowOrder, splitTop, parseColour } from '../parity/values.mjs';
 import { swapsOf } from './layers.mjs';
 import { swapKeysOf } from './to-markup.mjs';
-import { shareOf, autoResizeOf, UNCLIPPED, angularRingRead, fillsFromCss, pathsOfBox, maskOfBox, blendFromCss, unroundPaths, namedStyles, lengthPx, CLEARED, noPaintEither, oneParagraph, PARAGRAPH_SPACING, sameAsRead, FIGMA_SCALE, FIGMA_STACKS } from './rules.mjs';
+import { shareOf, autoResizeOf, UNCLIPPED, angularRingRead, fillsFromCss, pathsOfBox, maskOfBox, blendFromCss, unroundPaths, namedStyles, lengthPx, CLEARED, noPaintEither, oneParagraph, PARAGRAPH_SPACING, sameAsRead, FIGMA_SCALE, FIGMA_STACKS, SCALE_UNDRAWN } from './rules.mjs';
 import { textStyleFields } from '../tokens/build-tokens.mjs';
 import { cssName } from '../tokens/names.mjs';
 import { atProps, glyphKeywordByDesign, keywordFill, iconColour, setsColour, markInherits, insidePlaced, ringRadius, variantDefaults, expand } from './from-code-boxes.mjs';
@@ -257,8 +257,15 @@ export async function readPaint({
           const o = maskOfBox(p, x.clipBox.maskImage, x.clipBox.width, x.clipBox.height, insidePlaced(raw, id, mark));
           if (o) { const { arcs, ...said } = o; Object.assign(x, said, arcs && (x.radius === undefined || x.radius === 0) ? { radius: 'mixed' } : {}); }
           delete x.clipBox; }
-        // the scale an instance's own rule carries (css.mjs), as the design holds it
-        { const v = parseFloat(await authoredOwn(L.tab, styledAt(id), FIGMA_SCALE, styles)); if (Number.isFinite(v)) x.scaleFactor = v; }
+        // the scale an instance's own rule carries (css.mjs), as the design holds it, and said: the code does not draw what
+        // it holds at that scale. Written through a hook a component placing this one sets (to-code edgeHooks), the value
+        // drawn. Only a placed component has one (Figma's InstanceNode.scaleFactor): an instance, one drawn open (foreign)
+        // or an icon the code draws by name or as a mark; on any other element it is said, never read
+        { const own = await authoredOwn(L.tab, styledAt(id), FIGMA_SCALE, styles);
+          const v = parseFloat(/^\s*var\(/.test(own || '') ? await call(L.tab, ([q, p]) => { const n = document.querySelector(q); return n ? getComputedStyle(n).getPropertyValue(p) : null; }, [styledAt(id), FIGMA_SCALE]) : own);
+          const placed = e.kind === 'instance' || typeof e.foreign === 'string' || typeof e.asset === 'string' || mark.has(id);
+          if (Number.isFinite(v) && placed) x.scaleFactor = v;
+          if (Number.isFinite(v)) once(notes, `${id}: \`${FIGMA_SCALE}: ${v}\`: ${placed ? SCALE_UNDRAWN : 'on no placed component, the only layer Figma scales so; not read'}`); }
         if (x.mixBlend) { if (x.blend === undefined) x.blend = blendFromCss(x.mixBlend); delete x.mixBlend; }
         if (x.isolation) { const b = isolatedBlend(x.isolation, await authoredValue(L.tab, styledAt(id), 'mix-blend-mode', styles), await authoredOwn(L.tab, styledAt(id), FIGMA_STACKS, styles) === 'true'); delete x.isolation; if (b && x.blend === undefined) x.blend = b; }
         if (x.border) {

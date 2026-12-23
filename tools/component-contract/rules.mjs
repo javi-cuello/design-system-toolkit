@@ -35,6 +35,8 @@ const NO_SIZE = cssWide(['auto', 'fit-content', 'max-content', 'min-content'], [
    no blend of the design's. Custom properties, as figmaNameProperty's is; one inherits (css-variables-1 §2), so each is
    read off the element's own rules alone (external.mjs authoredOwn). */
 export const FIGMA_SCALE = '--figma-scale', FIGMA_STACKS = '--figma-stacks';
+// (what code does with an instance's scale, said by the sheet that carries it and by the reading that takes it back)
+export const SCALE_UNDRAWN = 'its size here is the scaled one, what it holds is drawn unscaled';
 /* Cleared: an instance that clears its component's colour style, stroke, fill or shadow (fillStyle, border, background, shadow) says
    `none` (derive's cleared), as does a layer inside an opened instance that draws no fill where its component's layer
    has one; one row for every side. Figma: the instance's style detached, its strokes or fills none (to-figma). CSS: a

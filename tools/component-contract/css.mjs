@@ -29,7 +29,7 @@
 const SIDES = ['top', 'end', 'bottom', 'start'];
 import { shadowOrder, blurOf, opaquePaint } from '../parity/values.mjs';
 import { cssInitial } from '../shared/web-names.mjs';
-import { FIGMA_SCALE, angularRingCss, alignToCss, centreOffset, centreInset, CENTRE_SHIFT, share, belowZero, pullProp, fillCss, UNRECORDED_PAINT, NO_NAME, unnamed, gradientCss, rawColour as raw, pathsToCss, pathsToMask, roundPaths, blendToCss, blendDoubt, typeOfValue, familyToCss, looksLikeValue, spacingToCss, cssSize, CASE_ROWS, DECORATION_ROWS, textToCss, CLEARED, UNCLIPPED, oneParagraph, PARAGRAPH_SPACING, shrinkGiven } from './rules.mjs';
+import { FIGMA_SCALE, SCALE_UNDRAWN, angularRingCss, alignToCss, centreOffset, centreInset, CENTRE_SHIFT, share, belowZero, pullProp, fillCss, UNRECORDED_PAINT, NO_NAME, unnamed, gradientCss, rawColour as raw, pathsToCss, pathsToMask, roundPaths, blendToCss, blendDoubt, typeOfValue, familyToCss, looksLikeValue, spacingToCss, cssSize, CASE_ROWS, DECORATION_ROWS, textToCss, CLEARED, UNCLIPPED, oneParagraph, PARAGRAPH_SPACING, shrinkGiven } from './rules.mjs';
 // what a part's markup says, not its styles: the template's, never a declaration
 const STRUCTURE = new Set(['kind', 'parent', 'order', 'name', 'content', 'component', 'with', 'swappedBy', 'inner', 'text', 'autoResize', 'canvas', 'figma', 'foreign', 'fallback',
   // (which collection each bound name came from: how a token is named, read by names.at above, nothing CSS draws)
@@ -750,7 +750,7 @@ export function declarations(e, { vector = false, root = false, holds = false, r
   const scaled = take('scaleFactor');
   // (and carried raw, for from-code to read back: rules.mjs FIGMA_SCALE)
   if (typeof scaled === 'number') put(FIGMA_SCALE, String(scaled));
-  if (scaled !== undefined) unread.push(`scaleFactor (${scaled}: its size here is the scaled one, what it holds is drawn unscaled)`);
+  if (scaled !== undefined) unread.push(`scaleFactor (${scaled}: ${SCALE_UNDRAWN})`);
   const flip = take('flip');
   if (flip === 'x' || flip === 'y') put('scale', flip === 'x' ? '-1 1' : '1 -1');
   if (take('mask')) unread.push('mask');

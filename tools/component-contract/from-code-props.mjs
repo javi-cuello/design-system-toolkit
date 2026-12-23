@@ -1015,8 +1015,9 @@ export function asDesignSwaps(props, design, read = {}, joins = {}, drawn = null
 /* Which swap drives a layer two of the reading's swap (`swappedBy`), where nothing read says it (an icon per size, the
    one glyph at both, so propSwaps cannot tell them): the design's own, by the props' keys, in its base and at each variant
    that hands the layer over; without it to-markup takes the two for two props (swapsApart). A layer is given its drivers
-   only where the reading then says the design's at every combination that draws it in both; else, and where the design
-   says none or says one at a prop or value the reading lacks, none. Changes the reading. */
+   only where the reading then says the design's at every combination that draws it in both, and the code draws there the
+   glyph that driver gives in the design (by its key, else its component's name where either says none); else, and where
+   the design says none or says one at a prop or value the reading lacks, none. Changes the reading. */
 function asDesignDrivers(props, drawn, read) {
   const swaps = Object.entries(props).filter(([k, p]) => p.type === 'instance' && ((drawn.props || {})[k] || {}).type === 'instance');
   const by = (id) => `${id}.swappedBy`, forms = (c, id) => [(c.anatomy || {})[id], ...(c.variants || []).map((v) => (v.add || {})[id])].filter(Boolean);
@@ -1042,7 +1043,7 @@ function asDesignDrivers(props, drawn, read) {
     const a = cut(drawn), b = cut(next);
     const alike = combinations({ props: drawn.props, variants: [...a.variants, ...b.variants], invalid: drawn.invalid }).every((w) => {
       const x = expand(a, w)[id], y = expand(b, w)[id];
-      return !x || !y || (x.swappedBy || null) === (y.swappedBy || null);
+      return !x || !y || ((x.swappedBy || null) === (y.swappedBy || null) && (!x.swappedBy || (x.key && y.key ? x.key === y.key : !!y.component && x.component === y.component)));
     });
     if (alike) Object.assign(read, next);
   }

@@ -108,7 +108,11 @@ import { propsOf } from './to-markup-props.mjs';
     const silent = trip(true, { ...drawn, anatomy: { ...drawn.anatomy, icon: { ...drawn.anatomy.icon, swappedBy: undefined } }, variants: [] });
     const unread = trip(true, { ...drawn, variants: [{ when: { tone: 'x' }, set: { 'icon.swappedBy': 'icon16' } }] });
     ok('…where the design says no driver, or says one at a prop the reading lacks, the reading says none',
-      ![silent, unread].some((r) => JSON.stringify(r).includes('swappedBy')) && silent.variants.length === 0, JSON.stringify([silent, unread])); }
+      ![silent, unread].some((r) => JSON.stringify(r).includes('swappedBy')) && silent.variants.length === 0, JSON.stringify([silent, unread]));
+    // (the code fixing another glyph at one size: the swap the design names there gives plus, so it does not drive the minus)
+    const fixes = (set) => trip(true, drawn, [{ when: { size: 'sm' }, set }]), other = [fixes({ 'icon.component': 'Icon/minus', 'icon.key': 'k-minus' }), fixes({ 'icon.component': 'Icon/minus', 'icon.key': null })];
+    ok('…where the code draws a glyph the design\'s driver does not give, the reading names no driver, so the difference shows',
+      other.every((r) => !JSON.stringify([r.anatomy, r.variants]).includes('swappedBy') && expand(r, { size: 'sm' }).icon.component === 'Icon/minus'), JSON.stringify(other)); }
   // content the code draws a library component in by default (to-markup's swap of Button 1): the design's swap, where
   // the reading draws the layer it swaps as an instance; a slot where it does not, or the design has no swap of that key
   const group = { button1: { type: 'instance', figma: '<Button> 1', swaps: ['button'] }, button3: { type: 'instance', figma: '<Button> 3', swaps: ['button_3'] }, extra: { type: 'instance', figma: 'Extra', swaps: ['extra'] } };
