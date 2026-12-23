@@ -164,7 +164,7 @@ else {
     await alone('keyboard', 'one more component drawn at hover that takes no focus', () => { const { state } = JSON.parse(fs.readFileSync(path.join(root, SAMPLE, 'components/option-row/contract.json'), 'utf8')).props; contract('tag', (d) => { d.props.state = state; }); });
     await alone('bound', 'a radius written raw where a token holds it', () => contract('tag', (d) => { d.anatomy.root.radius = 4; }));
     await alone('types', 'a prop whose default is not among its values', () => contract('tag', (d) => { d.props.tone.default = 'huge'; }));
-    await alone('lint', 'a size of its own with no reason, in a part a prop adds', () => { const badge = JSON.parse(fs.readFileSync(path.join(root, SAMPLE, 'components/badge/contract.json'), 'utf8')); contract('tag', (d) => { d.props.showDot = badge.props.showDot; d.anatomy.dot = badge.anatomy.dot; d.variants = badge.variants.filter((v) => v.remove); }); });
+    await alone('lint', 'a state no pseudo-class says, left an attribute only a script can set', () => contract('tag', (d) => { d.props.state = { type: 'enum', values: ['rest', 'hover-copied'], figmaValues: ['Rest', 'Hover + Copied'], default: 'rest', figma: 'State' }; d.variants = [...(d.variants || []), { when: { state: 'hover-copied' }, set: { 'root.background': 'Color/Background/accent-subtle' } }]; }));
     fresh(); contract('tag', (d) => { d.anatomy.label.color = 'Color/Text/nowhere'; });
     ok('a token nothing defines leaves its component unread, and bad', (await count('axe', root)).some((i) => i.bad && i.why[0].includes('do not define')));
     fresh(); json('settings.json', (d) => { delete d.ground; });
