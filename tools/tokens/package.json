@@ -2,9 +2,6 @@
   "name": "toolkit-tokens",
   "private": true,
   "description": "The Style Dictionary the token suites run through, the schema validator the conformance suite uses, and the TypeScript and React types the generated components are checked with (component-contract/ships.mjs), so they run on a machine with no project (CI). Test-only: no project or runtime installs these.",
-  "scripts": {
-    "preinstall": "node ../shared/dep-links.mjs --refuse-linked"
-  },
   "devDependencies": {
     "@types/react": "19.3.4",
     "ajv": "8.17.1",

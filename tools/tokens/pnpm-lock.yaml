@@ -8,6 +8,8 @@ overrides:
   minimatch: 11.0.10
   glob: 14.0.6
 
+pnpmfileChecksum: sha256-mWax8shFJv4oXDPS+n3AkQV/wWfJ7vpDgkL5RLbPw9g=
+
 importers:
 
   .:

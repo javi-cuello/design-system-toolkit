@@ -5,8 +5,7 @@
   "scripts": {
     "dev": "astro dev",
     "build": "node build.mjs",
-    "preview": "astro preview",
-    "preinstall": "node ../shared/dep-links.mjs --refuse-linked"
+    "preview": "astro preview"
   },
   "dependencies": {
     "astro": "7.4.7",

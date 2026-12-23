@@ -4,9 +4,6 @@
   "type": "module",
   "description": "Read-only MCP server over one project's docs-site JSON API.",
   "bin": { "system-mcp": "server.mjs" },
-  "scripts": {
-    "preinstall": "node ../shared/dep-links.mjs --refuse-linked"
-  },
   "dependencies": {
     "@modelcontextprotocol/sdk": "1.32.2",
     "zod": "4.6.7"

@@ -48,7 +48,7 @@ node tools/shared/kb-facts.mjs --spec                              # check each 
 | `toolkit-pin.cjs` | the toolkit commit a project pins (`toolkitPin`): its one reader, writer and judge (`pinOf`: a full commit, or why not) |
 | `privacy.cjs` | a private project's alias, and the masking that keeps its label out of a land's lines (an origin's URL, a copy's folder, a held-out component) |
 | `push-hook.mjs` | whether a repo's pushes run its check |
-| `dep-links.mjs` | whether the main checkout's installed packages are its own, none linked into a removed worktree |
+| `dep-links.mjs`, `pnpmfile.cjs` | links to installed packages: none into a removed worktree, no pnpm write through one |
 | `check-cache.mjs` | `bin/check`'s lock and green-run cache |
 | `gate-base.mjs` | whether a branch began before a gate landed, so the gate warns on it |
 | `facts.mjs` | files resting on Figma or the browser |

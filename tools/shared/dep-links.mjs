@@ -9,15 +9,13 @@
  *
  *   node tools/shared/dep-links.mjs [<main checkout>]
  *
- * Each tool's package.json preinstall runs it with --refuse-linked, so the cause is stopped before it writes: in a
- * folder whose node_modules is a link (a worktree's), it exits 1 saying to install in the main checkout once landed
- * (2026-12-19: a semver bump's install in a worktree left 188 links dangling and two lands dropped; report 022b345e).
- *
- *   node ../shared/dep-links.mjs --refuse-linked
- * pnpm 12 runs a root preinstall only for a whole install (pnpm install, update with no package, dedupe): pnpm add,
- * update <pkg>, remove, rebuild and --ignore-scripts skip it (review of d9e60bcc, tried in a scratch folder), and the
- * after-the-fact check above stays for those. A .pnpmfile.cjs preResolution hook would catch them, but it adds a
- * checksum to each lockfile and refuses --lockfile-only too, the safe way to bump a package from a worktree.
+ * guardLinked stops the cause before it writes: pnpm runs it as an updateConfig hook (pnpmfile.cjs, named by each
+ * folder's pnpm-workspace.yaml) before every command that reads its settings. In a folder whose node_modules is a link
+ * it refuses the commands that write there, saying what to do instead, and lets --lockfile-only through: the safe way
+ * to bump a package from a worktree. A preinstall script did this until 2026-12-23, but pnpm 12 runs it only for a
+ * whole install, so add, update <pkg>, remove and rebuild passed it (2026-12-19, 188 links left dangling; report
+ * 17eabbad, 91 more). pnpm gives the hook no command, so it is read from pnpm's own process, the hook's parent.
+ * --ignore-pnpmfile skips the hook; the listing above catches what that wrote.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -67,14 +65,27 @@ export function strayLinks(main) {
 }
 
 const isMain = (() => { try { return fs.realpathSync(process.argv[1]) === fs.realpathSync(fileURLToPath(import.meta.url)); } catch { return false; } })();
-export function linkedInstall(dir) { try { return fs.lstatSync(path.join(dir, 'node_modules')).isSymbolicLink(); } catch { return false; } }
+const linkedInstall = (dir) => { try { return fs.lstatSync(path.join(dir, 'node_modules')).isSymbolicLink(); } catch { return false; } };
 
-if (isMain && process.argv[2] === '--refuse-linked') {
-  if (linkedInstall(process.cwd())) {
-    console.error(`pnpm install refused: ${process.cwd()}/node_modules is a link to the main checkout's (a worktree), and an install here rewrites its packages to point into this worktree, all dangling once it is removed. Change the lockfile alone with --lockfile-only (pnpm update <pkg> --lockfile-only, pnpm add <pkg> --lockfile-only), or rm node_modules here first and install into this worktree's own folder.`);
-    process.exit(1);
+/* The pnpm commands let through a link: each was run through one in a scratch folder (pnpm 12.30.1) and wrote nothing
+   behind it (`ci`, `clean` remove the link itself first). A list of the ones that write missed two names; any other is
+   refused, a new one of pnpm's included. An option's own value is no command. */
+const SAFE = new Set(['run', 'exec', 'test', 'start', 'stop', 'list', 'ls', 'why', 'outdated', 'view', 'config', 'get', 'store', 'bin', 'root', 'help', 'ci', 'clean']);
+const TAKES_VALUE = new Set(['-C', '--dir', '-F', '--filter', '--filter-prod', '--reporter', '--loglevel']);
+const parentCommand = () => { try { return execFileSync('ps', ['-o', 'args=', '-p', String(process.ppid)], { encoding: 'utf8', timeout: 3000 }).trim(); } catch { return ''; } };
+export function guardLinked(config, command = parentCommand) {
+  if (!linkedInstall(config.dir || process.cwd())) return config;
+  const said = command(), words = said.split(/\s+/), pnpm = words.findIndex((w) => /^pnpm(\.[cm]?js)?$/.test(path.basename(w)));
+  const args = words.slice(pnpm + 1), word = args.find((a, i) => !a.startsWith('-') && !TAKES_VALUE.has(args[i - 1]));
+  // a command that cannot be read is refused: it may be one that writes
+  if (pnpm >= 0 && (word === undefined || SAFE.has(word) || args.includes('--lockfile-only'))) {
+    config.verifyDepsBeforeRun = false;                           // run, exec and test otherwise install first, through the link
+    return config;
   }
-} else if (isMain) {
+  throw new Error(`refused: ${path.join(config.dir || process.cwd(), 'node_modules')} is a link to the main checkout's (a worktree), and ${said || 'this command, which could not be read,'} is not one known to leave its packages alone: an install here points them into this worktree, all dangling once it is removed. Run a script as pnpm run <script>. Change the lockfile alone with --lockfile-only (pnpm update <pkg> --lockfile-only, pnpm add <pkg> --lockfile-only), or rm node_modules here first and install into this worktree's own folder.`);
+}
+
+if (isMain) {
   const main = process.argv[2] || path.dirname(execFileSync('git', ['rev-parse', '--path-format=absolute', '--git-common-dir'], { encoding: 'utf8' }).trim());
   const bad = strayLinks(main);
   // one line per folder: its count, one example, and the reinstall (a removed worktree leaves hundreds)

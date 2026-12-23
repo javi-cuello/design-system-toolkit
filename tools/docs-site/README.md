@@ -12,8 +12,8 @@ This folder builds a documentation site for a design system. It reads the projec
 
 ```sh
 pnpm install --frozen-lockfile          # once, in this folder
-DOCS_PROJECT=<label> pnpm dev           # a project's label: its repo under ~/Projects/
-DOCS_PROJECT=<label> pnpm build         # → <project home>/site/
+DOCS_PROJECT=<label> pnpm run dev       # a project's label: its repo under ~/Projects/
+DOCS_PROJECT=<label> pnpm run build     # → <project home>/site/
 DOCS_OUT=/tmp/<label>-site …            # build somewhere else
 ```
 

@@ -8,6 +8,8 @@ overrides:
   hono: 4.13.28
   cross-spawn: 7.1.2
 
+pnpmfileChecksum: sha256-mWax8shFJv4oXDPS+n3AkQV/wWfJ7vpDgkL5RLbPw9g=
+
 importers:
 
   .:
