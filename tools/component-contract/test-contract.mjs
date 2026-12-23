@@ -2909,6 +2909,8 @@ ok('combinations too many to list are said to be unlisted, never left to read as
   const text = (more) => ({ type: 'TEXT', text: 'Words here', ...more }), line = (more) => ({ strokes: ['rgb(0 0 0)'], strokeSides: [2, 2, 2, 2], strokeAlign: 'INSIDE', ...more });
   const grid = { columns: 2, rows: 1, columnGap: 16, rowGap: 24, columnSizes: [{ type: 'FIXED', value: 120 }, { type: 'FLEX', value: 1 }], rowSizes: [{ type: 'HUG' }] };
   const inGrid = { layout: 'GRID', grid }, cell = { row: 0, column: 1, rowSpan: 1, columnSpan: 1, alignX: 'CENTER', alignY: 'MAX' }, spanning = { ...cell, column: 0, columnSpan: 2 };
+  const literal = { textStyle: 'literal', fontSize: 12, fontFamily: 'Inter', fontStyle: 'Regular' }, guides = [{ pattern: 'GRID', sectionSize: 8, visible: true, color: { r: 1, g: 0, b: 0, a: 0.1 } }];
+  const widths = { widthProfile: 'CUSTOM', variableWidthPoints: [{ position: 0, width: 1 }, { position: 1, width: 0.5 }] };
   const row = (more) => ({ layout: 'HORIZONTAL', pad: [0, 0, 0, 0], gap: 0, align: 'MIN/MIN', ...more });
   const rows = [
     ['layout-grid', inGrid, 'layout.direction', 'grid'], ['layout-grid', inGrid, 'layout.grid.columns', 2], ['layout-grid', inGrid, 'layout.grid.rows', 1],
@@ -2943,6 +2945,17 @@ ok('combinations too many to list are said to be unlisted, never left to read as
     ...[['LEFT', 'start'], ['CENTER', 'center'], ['RIGHT', 'end']].map(([v, want]) => ['align-left-center-right', text({ textAlign: v }), 'textAlign', want]), ['align-justified', text({ textAlign: 'JUSTIFIED' }), 'textAlign', 'justify'],
     ['truncation-ending', text({ truncate: true }), 'truncate', true], ['max-lines', text({ truncate: true, maxLines: 3 }), 'maxLines', 3],
     ...[['case-lower', 'LOWER'], ['case-title', 'TITLE'], ['case-small-caps', 'SMALL_CAPS'], ['case-small-caps-forced', 'SMALL_CAPS_FORCED']].map(([id, v]) => [id, text({ textCase: v }), 'textCase', v.toLowerCase()]),
+    // (what Figma holds beside the layout, the stroke and the words, in Figma's own words; at its default it is left out)
+    ...[['grid-auto-tracks', 'gridAutoTracks', 'ROWS', 'NONE'], ['grid-auto-flow', 'gridItemsPositioning', 'ROW_AUTO_FLOW', 'MANUAL']].flatMap(([id, k, v, none]) => [[id, { layout: 'GRID', grid: { ...grid, [k]: v } }, `layout.grid.${k}`, v], [id, { layout: 'GRID', grid: { ...grid, [k]: none } }, 'layout.grid', grid]]),
+    ['align-content', row({ wrap: true, counterAxisAlignContent: 'SPACE_BETWEEN' }), 'layout.counterAxisAlignContent', 'SPACE_BETWEEN'], ['align-content', row({ wrap: true, counterAxisAlignContent: 'AUTO' }), 'layout.counterAxisAlignContent', undefined],
+    ['aspect-ratio', { targetAspectRatio: { x: 2, y: 3 } }, 'targetAspectRatio', { x: 2, y: 3 }], ['aspect-ratio', { targetAspectRatio: null }, 'targetAspectRatio', undefined],
+    ['stroke-miter', line({ strokeMiterLimit: 10 }), 'border.strokeMiterLimit', 10], ['stroke-style', line({ strokeStyle: 'Edge/strong' }), 'border.strokeStyle', 'Edge/strong'],
+    ['stroke-variable-width', line({ variableWidthStrokeProperties: widths }), 'border.variableWidthStrokeProperties', widths], ['stroke-variable-width', line({ variableWidthStrokeProperties: null }), 'border.variableWidthStrokeProperties', undefined],
+    ...['ALPHA', 'VECTOR', 'LUMINANCE'].map((v) => ['mask', { mask: true, maskType: v }, 'maskType', v]), ['mask', { mask: true }, 'mask', true], ['mask', { mask: true }, 'maskType', undefined], ['mask', { maskType: 'LUMINANCE' }, 'maskType', undefined],
+    ['layout-grids', { layoutGrids: guides }, 'layoutGrids', guides], ['layout-grids', { layoutGrids: [] }, 'layoutGrids', undefined],
+    ['leading-trim', text({ ...literal, leadingTrim: 'CAP_HEIGHT' }), 'leadingTrim', 'CAP_HEIGHT'], ['leading-trim', text({ ...literal, leadingTrim: 'NONE' }), 'leadingTrim', undefined],
+    ...[literal, { textStyle: 'Body/md' }].flatMap((t) => [['opentype', text({ ...t, openTypeFeatures: { CALT: false, TNUM: true } }), 'openTypeFeatures', { CALT: false, TNUM: true }], ['opentype', text({ ...t, openTypeFeatures: {} }), 'openTypeFeatures', undefined],
+      ...[{ type: 'URL', value: 'https://example.com' }, { type: 'NODE', value: '1:2' }].map((v) => ['hyperlink', text({ ...t, hyperlink: v }), 'hyperlink', v]), ['hyperlink', text({ ...t, hyperlink: null }), 'hyperlink', undefined]]),
     ['decoration-strikethrough', text({ textDecoration: 'STRIKETHROUGH' }), 'textDecoration', 'strikethrough'], ['characters', text({}), 'content', 'Words here'],
   ];
   const partOf = (layer, parent = {}) => derive({ name: 'T', id: '9:60', props: {}, variants: [{ name: 'T', type: 'COMPONENT', w: 400, h: 200, ...parent, children: [{ name: 'W', type: 'FRAME', w: 40, h: 20, ...layer }] }] }).anatomy.w;
@@ -2954,8 +2967,21 @@ ok('combinations too many to list are said to be unlisted, never left to read as
   // covers derive: layout-grid grid-track-sizes grid-gap grid-child-span grid-child-anchor grid-child-align fill-in-grid size-fill-cross item-spacing negative-gap item-spacing-auto main-align-start-center-end cross-align cross-align-baseline
   // covers derive: text-autoresize-width-height text-autoresize-none text-autoresize-truncate align-left-center-right align-justified truncation-ending max-lines case-lower case-title case-small-caps case-small-caps-forced decoration-strikethrough characters
   // covers derive: fill-linear fill-radial fill-angular fill-diamond gradient-stops bound-gradient-stop fill-image-fill fill-image-fit fill-multiple fill-opacity fill-visible stroke-outside stroke-gradient stroke-dash stroke-multiple
+  // covers derive: grid-auto-tracks grid-auto-flow align-content aspect-ratio stroke-miter stroke-style stroke-variable-width mask layout-grids leading-trim opentype hyperlink
   // covers derive: drop-shadow shadow-multiple shadow-behind-node shadow-blend shadow-on-text shadow-on-vector background-blur blend-plus-lighter blend-plus-darker radius-full
   ok('each capability the walk records on a layer is on its part in the contract, as Figma states it, the same twice', !off.length, JSON.stringify(off, null, 1));
+  // the same facts where one variant states them and the other holds Figma's default: the change says both ways
+  const two = (field, on, more = {}) => [[{}, on], [on, {}]].map((o) => derive({ name: 'T', id: '9:63', props: { State: ['A', 'B'] }, variants: o.map((x, i) => ({ name: `State=${'AB'[i]}`, type: 'COMPONENT', w: 400, h: 200, children: [{ name: 'W', type: 'FRAME', w: 40, h: 20, ...more, ...x }] })) }).variants.map((v) => v.set[`w.${field}`]));
+  const url = { type: 'URL', value: 'https://example.com' };
+  ok('…and a variant that alone holds one, or alone does not, says so', isDeepStrictEqual([two('targetAspectRatio', { targetAspectRatio: { x: 2, y: 3 } }), two('layoutGrids', { layoutGrids: guides }), two('hyperlink', { hyperlink: url }, text(literal)), two('leadingTrim', { leadingTrim: 'CAP_HEIGHT' }, text(literal)), two('border', { strokeStyle: 'Edge/strong' }, line({}))],
+    [[[{ x: 2, y: 3 }], [null]], [[guides], [null]], [[url], [null]], [['CAP_HEIGHT'], [null]], [[{ color: 'rgb(0 0 0)', width: 2, strokeStyle: 'Edge/strong' }], [{ color: 'rgb(0 0 0)', width: 2 }]]]));
+  // an instance restates none of its component's ratio or guides; and what no CSS states of a layer in it (guides, a
+  // stroke's style, miter limit and width along the path) is no difference in a reading from code, and is one in Figma's
+  { const root = { kind: 'container', targetAspectRatio: { x: 2, y: 3 }, layoutGrids: guides }, border = { color: 'C/edge', width: 1 };
+    const m = { contract: 1, component: 'Main', props: {}, variants: [], anatomy: { root, box: { kind: 'container', parent: 'root', layoutGrids: guides, border: { ...border, strokeStyle: 'Edge', strokeMiterLimit: 10, variableWidthStrokeProperties: widths } } } };
+    const read = (reading) => { const A = { root: { kind: 'container' }, i: { kind: 'instance', parent: 'root', component: 'Main' }, 'i/box': { kind: 'container', parent: 'i', border } }; ownInsides(A, (n) => (n === 'Main' ? m : null), { reading }); return Object.keys(A); };
+    const placed = ownStyling({ i: { kind: 'instance', component: 'Main', targetAspectRatio: { x: 2, y: 3 }, layoutGrids: guides } }, (n) => (n === 'Main' ? m : null)).i;
+    ok('…an instance leaves its component\'s ratio and guides to it, and a reading from code is held to none of the facts CSS cannot state', isDeepStrictEqual(placed, { kind: 'instance', component: 'Main' }) && !read(true).includes('i/box') && read(false).includes('i/box'), JSON.stringify([placed, read(true), read(false)])); }
   // a state drawn as a variant: what it changes, under the prop and value that select it
   const states = (axis, on) => derive({ name: 'T', id: '9:61', props: { [axis]: on === 'True' ? ['False', 'True'] : ['Rest', on] }, variants: [on === 'True' ? 'False' : 'Rest', on].map((v, i) => ({ name: `${axis}=${v}`, type: 'COMPONENT', w: 40, h: 20, fills: [i ? 'Color/on' : 'Color/off'] })) });
   const pressed = [states('State', 'Pressed'), states('State', 'Pressed')], checked = [states('Checked', 'True'), states('Checked', 'True')];

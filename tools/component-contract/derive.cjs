@@ -80,6 +80,7 @@ function dropUnlistedSpacing(n, e) {
   if (n.listType === 'NONE') delete e.listSpacing;
 }
 function textFace(n, e) {
+  if (n.leadingTrim && n.leadingTrim !== 'NONE') e.leadingTrim = n.leadingTrim;
   for (const k of ['textDecorationStyle', 'textWrapStyle']) if (typeof n[k] === 'string') e[k] = n[k].toLowerCase();
   for (const k of ['textDecorationOffset', 'textDecorationThickness', 'textDecorationColor']) if (typeof n[k] === 'string') e[k] = n[k];
   if (n.textDecorationSkipInk === false) e.textDecorationSkipInk = false;
@@ -99,6 +100,11 @@ function groupConstraints(n) {
   // group's stretched layers by that length, which a group cannot pin; left unsaid, the group keeps its box, as before)
   if (out.horizontal === 'stretch' || out.vertical === 'stretch') return null;
   return out.horizontal && out.vertical && !(out.horizontal === 'min' && out.vertical === 'min') ? out : null;
+}
+/* A grid's tracks as the walk records them, less the two settings that say nothing at Figma's default (GridLayoutMixin,
+   @figma/plugin-typings): no automatic rows, each child placed by hand. */
+function gridOf({ gridAutoTracks, gridItemsPositioning, ...rest }) {
+  return { ...rest, ...(gridAutoTracks && gridAutoTracks !== 'NONE' && { gridAutoTracks }), ...(gridItemsPositioning && gridItemsPositioning !== 'MANUAL' && { gridItemsPositioning }) };
 }
 function element(n, parent, known, up = null, axes = [], turned = false, kinds = false) {
   const b = n.bindings || {};
@@ -128,12 +134,14 @@ function element(n, parent, known, up = null, axes = [], turned = false, kinds =
     e.layout = { direction: n.layout === 'HORIZONTAL' ? 'row' : 'column', gap: b.gap ?? n.gap, ...(main && { align: alignFromFigma(main) }), ...(cross && { crossAlign: alignFromFigma(cross) }) };
     if (pad) e.layout.padding = { top: pad[0], end: pad[1], bottom: pad[2], start: pad[3] };
     if (n.wrap) { e.layout.wrap = true; if (n.crossGap != null) e.layout.crossGap = b.crossGap ?? n.crossGap; }
+    // how its wrapped rows share the room across them, which Figma holds only where it wraps
+    if (n.wrap && n.counterAxisAlignContent && n.counterAxisAlignContent !== 'AUTO') e.layout.counterAxisAlignContent = n.counterAxisAlignContent;
     // canvas stacking first on top (snapshot 0.62.0 on): which of two overlapping children paints over the other
     if (n.firstOnTop) e.layout.firstOnTop = true;
   } else if (n.layout === 'GRID') {
     // Figma's grid layout (snapshot 0.132.0): its tracks as recorded, its padding as a row or column's
     const pad = Array.isArray(b.pad) ? b.pad.map((t, i) => t ?? (Array.isArray(n.pad) ? n.pad[i] : 0)) : n.pad;
-    e.layout = { direction: 'grid', ...(n.grid && { grid: { ...n.grid, ...(b.gridRowGap && { rowGap: b.gridRowGap }), ...(b.gridColumnGap && { columnGap: b.gridColumnGap }) } }) };
+    e.layout = { direction: 'grid', ...(n.grid && { grid: { ...gridOf(n.grid), ...(b.gridRowGap && { rowGap: b.gridRowGap }), ...(b.gridColumnGap && { columnGap: b.gridColumnGap }) } }) };
     if (pad) e.layout.padding = { top: pad[0], end: pad[1], bottom: pad[2], start: pad[3] };
   } else if (Array.isArray(b.pad) && b.pad.some((t) => typeof t === 'string')) {
     // no auto layout, a padding the walk records only by its tokens: Figma keeps a frame's padding where its layout is none
@@ -269,6 +277,9 @@ function element(n, parent, known, up = null, axes = [], turned = false, kinds =
     if (n.strokeCap) e.border.cap = n.strokeCap.toLowerCase();
     // (how it turns its corners, recorded from snapshot 0.144.0 where it is not Figma's MITER; `mixed` where a vector's own differ)
     if (n.strokeJoin) e.border.join = n.strokeJoin.toLowerCase();
+    // (its miter limit and its width along the path, in Figma's own words, and the style its paint comes from, by its name
+    // as a fill's: no CSS border says any of them)
+    for (const k of ['strokeMiterLimit', 'strokeStyle', 'variableWidthStrokeProperties']) if (n[k] != null) e.border[k] = n[k];
     // (a painted stroke every side of which weighs 0 draws nothing: no border, spec.cjs drawsStroke)
     if (e.border.color != null && !drawsStroke(n)) delete e.border;
   }
@@ -294,7 +305,11 @@ function element(n, parent, known, up = null, axes = [], turned = false, kinds =
   // layer, and a variant binding it from another says it as a change
   if (n.collections) e.collections = { ...n.collections };
   if (n.blendMode) e.blend = n.blendMode.toLowerCase();
-  if (n.mask) e.mask = true;
+  // (which kind of mask, only of one that is: Figma keeps the type on a layer that masks nothing)
+  if (n.mask) { e.mask = true; if (n.maskType) e.maskType = n.maskType; }
+  // the ratio its size is locked to, and the guides drawn over it
+  if (n.targetAspectRatio) e.targetAspectRatio = { ...n.targetAspectRatio };
+  if (Array.isArray(n.layoutGrids) && n.layoutGrids.length) e.layoutGrids = n.layoutGrids;
   // (as Figma draws it: none on a pill, figma-fact:smoothing-capped-by-side)
   { const s = smoothingEffect(n.smoothing, n.radius, n.w, n.h, n.sizing, n.constraints); if (s) e.smoothing = s; }
   if (n.clips) e.overflow = 'hidden';
@@ -326,6 +341,9 @@ function element(n, parent, known, up = null, axes = [], turned = false, kinds =
     if (n.textAlign) e.textAlign = TEXT_ALIGN[n.textAlign] || n.textAlign;
     if (n.maxLines) e.maxLines = n.maxLines;
     if (n.truncate) e.truncate = true;
+    // its font features and its link, the text's own whatever its style (a TextStyle holds neither, @figma/plugin-typings)
+    if (n.openTypeFeatures && Object.keys(n.openTypeFeatures).length) e.openTypeFeatures = n.openTypeFeatures;
+    if (n.hyperlink) e.hyperlink = n.hyperlink;
     // how the box follows its words, and where they sit in it: neither is a text style's
     // (Figma's TRUNCATE, its older word for a fixed box that cuts its words (textTruncation ENDING since), is that: a
     // box sized none, and truncate; drawn back so, Figma draws it alike, and code reads it so)
@@ -1276,7 +1294,7 @@ const look = (e) => sorted(Object.fromEntries(Object.entries(e).filter(([k]) => 
    stroke, effect, opacity, clipping, blend, smoothing, min and max sizes) that equals its component's root at the instance's
    props is the component's, and left out, so code and a drawing leave it to the component and no sheet writes it
    twice. Its size is the placement's (fill, hug, a fixed width), kept. */
-const OWN = ['layout', 'padding', 'radius', 'background', 'fillStyle', 'border', 'shadow', 'opacity', 'overflow', 'blend', 'smoothing', 'minWidth', 'maxWidth', 'minHeight', 'maxHeight', 'modes', 'modeIn'];
+const OWN = ['layout', 'padding', 'radius', 'background', 'fillStyle', 'border', 'shadow', 'opacity', 'overflow', 'blend', 'smoothing', 'targetAspectRatio', 'layoutGrids', 'minWidth', 'maxWidth', 'minHeight', 'maxHeight', 'modes', 'modeIn'];
 /* The contract's one spelling of what two readings may say two ways, for every reader (derive, from-code): a stroke
    of one weight on all four sides is that weight (no sides). (An instance's prop at its component's default stays
    stated: to-figma picks the variant by it, and a nested instance's default is its holder's, not its component's; the
@@ -1458,9 +1476,10 @@ function glyphCollections(m, withProps) {
    record under the part may hold any of them. None is carried; each is named a gap where a swap drops it (placedAs). */
 const each = (names, ...fields) => Object.fromEntries(names.split(' ').map((n) => [n, fields]));
 const FIELD_OF = {
-  ...each('clipsContent', 'overflow'), ...each('fills backgrounds backgroundStyleId', 'background'), ...each('fillStyleId', 'fillStyle'),
+  ...each('clipsContent', 'overflow'), ...each('fills backgrounds backgroundStyleId', 'background', 'hiddenFills'), ...each('fillStyleId', 'fillStyle'),
   ...each('strokes strokeStyleId', 'border.color'), ...each('strokeWeight strokeTopWeight stokeTopWeight strokeRightWeight strokeBottomWeight strokeLeftWeight', 'border.width'),
-  ...each('strokeAlign', 'border.align'), ...each('dashPattern', 'border.dash'), ...each('strokeCap', 'border.cap'), ...each('strokeJoin strokeMiterLimit', 'border.join'),
+  ...each('strokeAlign', 'border.align'), ...each('dashPattern', 'border.dash'), ...each('strokeCap', 'border.cap'), ...each('strokeJoin', 'border.join'), ...each('strokeMiterLimit', 'border.strokeMiterLimit'), ...each('variableWidthStrokeProperties', 'border.variableWidthStrokeProperties'),
+  ...each('targetAspectRatio', 'targetAspectRatio'), ...each('layoutGrids gridStyleId', 'layoutGrids'), ...each('overflowDirection', 'overflowDirection'), ...each('reactions', 'reactions'),
   ...each('effects effectStyleId', 'shadow'), ...each('opacity', 'opacity'), ...each('blendMode', 'blend'), ...each('explicitVariableModes', 'modes'),
   ...each('cornerRadius topLeftRadius topRightRadius bottomLeftRadius bottomRightRadius', 'radius'), ...each('cornerSmoothing', 'smoothing'),
   ...each('paddingLeft paddingTop paddingRight paddingBottom', 'layout.padding', 'padding'), ...each('minWidth', 'minWidth'), ...each('maxWidth', 'maxWidth'), ...each('minHeight', 'minHeight'), ...each('maxHeight', 'maxHeight'),
@@ -1468,13 +1487,13 @@ const FIELD_OF = {
 };
 // the fields the part keeps as its component places it, across a swap too (M[sid], placedAs), so none is dropped: its box
 // and its place in the row
-const PLACES = 'width height x y relativeTransform rotation constraints constrainProportions targetAspectRatio layoutAlign layoutGrow layoutPositioning primaryAxisSizingMode counterAxisSizingMode';
+const PLACES = 'width height x y relativeTransform rotation constraints constrainProportions layoutAlign layoutGrow layoutPositioning primaryAxisSizingMode counterAxisSizingMode';
 // and those no box's styling is: names and what an editor sees, what a text says and how (the swapped-in component's own
 // text), what a shape is, its behaviour, and `boundVariables`, which Figma lists beside each field it binds
-const UNSTYLED = `name parent pluginData locked lockMode visible expanded autoRename type description layoutGrids gridStyleId guides exportSettings boundVariables componentProperties componentPropertyDefinitions componentPropertyReferences
+const UNSTYLED = `name parent pluginData locked lockMode visible expanded autoRename type description guides exportSettings boundVariables componentProperties componentPropertyDefinitions componentPropertyReferences
   characters text openTypeFeatures styledTextSegments fontName fontSize lineHeight leadingTrim paragraphIndent paragraphSpacing textWrapStyle listSpacing hangingPunctuation hangingList letterSpacing textAlignHorizontal textAlignVertical textCase textDecoration textDecorationSkipInk textAutoResize textTruncation maxLines textStyleId hyperlink
   vectorNetwork arcData innerRadius pointCount booleanOperation handleMirroring isMask maskType shapeType
-  overflowDirection overlayPositionType overlayBackgroundInteraction overlayBackground reactions flowStartingPoints prototypeStartNode prototypeBackgrounds animationStyles animations manualKeyframeTracks
+  overlayPositionType overlayBackgroundInteraction overlayBackground flowStartingPoints prototypeStartNode prototypeBackgrounds animationStyles animations manualKeyframeTracks
   connectorStart connectorEnd connectorLineType connectorStartStrokeCap connectorEndStrokeCap codeLanguage code widgetSyncedState mediaData embedData linkUnfurlData authorVisible authorName textBackground`;
 const NO_FIELD = new Set(`${PLACES} ${UNSTYLED}`.split(/\s+/));
 /* The contract fields a list of overridden Figma fields sets. One neither table knows (Figma adds them) is said by its
@@ -1688,6 +1707,8 @@ function unsayable(x, y, reading, overlap = true) {
   // (and whether a nested instance is exposed, the Figma component's API, which no reading from code holds: to-figma's
   // roundTrip never compares it; a notification's close button's Close icon, read as an override in every combination)
   if (r.exposed !== undefined && y.exposed === undefined) delete r.exposed;
+  // (and the guides drawn over a frame, Figma's canvas alone)
+  if (r.layoutGrids !== undefined && y.layoutGrids === undefined) delete r.layoutGrids;
   // (and which child paints on top, a layout's firstOnTop, where its children cannot overlap (`overlap` false: no gap
   // below 0, none placed absolutely): there the order they paint in shows nowhere, and a reading says none when it cuts,
   // from-code's stackLikeDesign taking the design's after by the same rule (a menu item's content). Where they can
@@ -1703,6 +1724,8 @@ function strokeForm(e, reading) {
   if (!reading || !e || !e.border || typeof e.border !== 'object') return e;
   const b = { ...e.border };
   if (b.dash) { b.dash = 'dashed'; delete b.cap; }
+  // (nor its miter limit, its width along the path or its colour style, which no CSS border states)
+  for (const k of ['strokeMiterLimit', 'variableWidthStrokeProperties', 'strokeStyle']) delete b[k];
   // (only a centred one: an inside or outside stroke on a shape of no size draws nothing in Figma, while CSS draws an edge)
   if (e.kind === 'graphic' && (e.width === 0 || e.height === 0) && b.align === 'center') delete b.align;
   return { ...e, border: b };
