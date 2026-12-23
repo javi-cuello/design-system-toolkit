@@ -10,7 +10,7 @@
  *   axis    'width' | 'height'
  *   own     the element's declarations, { property: value } (inline-size or width, flex, align-self…)
  *   parent  its parent's, the same way ({} for the root)
- *   at      { root }: whether it is the component's outer box
+ *   at      { root }: whether it is the component's outer box; { stretched }: whether what holds its parent stretches it
  *
  * CSS's own rules, cited: a flex item grows along the main axis by flex-grow (css-flexbox-1 §7); across it, an item
  * whose cross size is auto is stretched where align-self (or the parent's align-items, through auto) is stretch or
@@ -870,7 +870,7 @@ export const shrinkGiven = (size) => (size === 'fill' ? 1 : 0);
    written `none` and stop giving way. */
 export const shrinkFromCss = (shrink, size) => (shrink === shrinkGiven(size) ? null : shrink);
 
-export function sizeFromCss(axis, own, parent, { root = false } = {}) {
+export function sizeFromCss(axis, own, parent, { root = false, stretched = false } = {}) {
   const inline = axis === 'width';
   const size = word(own[inline ? 'inline-size' : 'block-size'] ?? own[axis]);
   const flexParent = /flex/.test(word(parent.display));
@@ -909,9 +909,9 @@ export function sizeFromCss(axis, own, parent, { root = false } = {}) {
   // item does not stretch either: css-flexbox-1 §9.4 stretches one whose height computes to auto, and a percentage stays
   // one, browser-fact:percent-height-resolves); any other is that share, the string a contract holds one as (cssSize), the
   // whole of it a fill. A parent itself sized in per cent has a height only where what holds it has one, which is not
-  // among the declarations read here: said
+  // among the declarations read here: said. One with none of its own that what holds it stretches has one (`stretched`)
   const alone = PERCENT.test(size), inCalc = /^calc\(/.test(size) && /%/.test(size);
-  if ((alone || inCalc) && !inline && (!LENGTH.test(upSize) || /%/.test(upSize)) && !/grid/.test(word(parent.display))) return { value: 'hug', ...(/%/.test(upSize) && { lossy: `\`${size}\`: a share of a parent whose own height is a share, \`${upSize}\`, and whether that one has a height is not read; read as hug` }) };
+  if ((alone || inCalc) && !inline && !stretched && (!LENGTH.test(upSize) || /%/.test(upSize)) && !/grid/.test(word(parent.display))) return { value: 'hug', ...(/%/.test(upSize) && { lossy: `\`${size}\`: a share of a parent whose own height is a share, \`${upSize}\`, and whether that one has a height is not read; read as hug` }) };
   if (alone) return { value: parseFloat(size) === 100 ? 'fill' : size };
   // (one in a calc() reads as a part that states no size does, below, and that is said)
   const read = (value) => ({ value, ...(inCalc && { lossy: `\`${size}\`: a share of its parent in a calc(), which is not read; read as ${value}` }) });

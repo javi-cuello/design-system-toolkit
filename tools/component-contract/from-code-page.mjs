@@ -478,6 +478,18 @@ export function walkPage({
 
 // (what a frame says of how it lays out what it holds: on its box for what scrolls, where it has one)
 const LAID_CSS = new Set(['display', 'flex-direction', 'flex-wrap', 'justify-content', 'align-items', 'justify-items']);
+/* Whether a box, by its selector, stands in the flow of a row or a grid that stretches it across (css-flexbox-1 §9.4,
+   css-align-3 §6.1), a holder that draws no box passed over. Runs in the page (call's source). */
+export function stretchedAcross(q) {
+  const n = document.querySelector(q);
+  let up = n && n.parentElement;
+  while (up && getComputedStyle(up).display === 'contents') up = up.parentElement;
+  if (!up) return false;
+  const own = getComputedStyle(n), of = getComputedStyle(up);
+  if (/^(absolute|fixed)$/.test(own.position) || !(/grid/.test(of.display) || (/flex/.test(of.display) && !/column/.test(of.flexDirection)))) return false;
+  return /^(normal|stretch)$/.test(own.alignSelf === 'auto' ? of.alignItems : own.alignSelf);
+}
+
 /* Each walked part's sizes, place and gaps as its sheet writes them, not as the engine rounds them (main's read): set
    on the parts of `raw` in place. */
 export async function readSizes({
@@ -610,6 +622,10 @@ export async function readSizes({
         if (own.display == null && turnedHere) own.display = 'block';
         if (own.display == null && !loose) own.display = contents ? await call(L.tab, (q) => { const n = document.querySelector(q); return n ? getComputedStyle(n).display : null; }, ownSel) : shown[e.id][0];
         if (up.display == null) up.display = loose ? (shown[e.parent] || [])[0] : shown[e.id][1];
+        // (a share of a parent that states no height: the parent has one where what holds it stretches it, no margin of it
+        // auto: browser-fact:percent-height-resolves)
+        const upSel = `[data-contract-up~="${e.id}"]`, stretched = e.parent != null && /%/.test(own['block-size'] ?? own.height ?? '') && /^(auto)?$/.test(String(up['block-size'] ?? up.height ?? '').trim())
+          && !!(await call(L.tab, stretchedAcross, upSel)) && !(await Promise.all(['margin-block-start', 'margin-block-end', 'margin-top', 'margin-bottom'].map((p) => authoredWidth(L.tab, upSel, p, { raw: true, cache: styles })))).some((m) => /\bauto\b/.test(m || ''));
         // the second child in the flow, whose start margin says a gap below 0 (rules.mjs: CSS has none)
         const second = e.layout && raw.filter((x) => x.parent === e.id && x.id in shown && x.position !== 'absolute' && !x.absolute).sort((x, y) => x.order - y.order)[1];
         // (on the box in the flow: a placed component's host that draws none hands it to its control, as to-code writes it)
@@ -668,7 +684,7 @@ export async function readSizes({
           }
         }
         for (const [axis, i] of [['width', 0], ['height', 1]]) {
-          const { value: v, lossy } = sizeFromCss(axis, own, up, { root: e.parent == null });
+          const { value: v, lossy } = sizeFromCss(axis, own, up, { root: e.parent == null, stretched });
           const share = /%$/.test(v);
           if (lossy) once(notes, `${e.id}: ${axis} ${lossy}`);
           // (on a part turned a quarter it is a share of its parent's other side)
