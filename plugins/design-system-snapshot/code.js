@@ -1,4 +1,4 @@
-// Design system snapshot — v0.150.1 · plugin-standard v1.1.0
+// Design system snapshot — v0.150.2 · plugin-standard v1.1.0
 // @ts-check
 // Reads everything a codebase takes from a design file and posts it to a
 // local server (the toolkit's snapshot ROUTER, which hands it to whichever
@@ -266,7 +266,7 @@ async function bindingCollections(n) {
   const { fills, strokes, effects, textRangeFills, ...rest } = (n.boundVariables || {});
   const own = Object.fromEntries(Object.entries(rest).filter(([k]) => NUMBER_FIELDS.has(k)));
   const ids = aliasesOn({ boundVariables: own }, new Set());
-  for (const [, keys] of TEXT_FIELDS) { const id = textBound(n, keys); if (id) ids.add(id); }
+  for (const field of TEXT_FIELDS) { const id = textBound(n, field); if (id) ids.add(id); }
   for (const [kind, all, listed] of [['fills', false, [fills, textRangeFills]], ['strokes', true, [strokes]]]) {
     if (!Array.isArray(n[kind])) { aliasesOn({ boundVariables: listed }, ids); continue; }
     for (const p of n[kind]) { const k = await paintKept(p, all); if (k.kept && k.bound) ids.add(k.bound.id); }
@@ -451,19 +451,21 @@ const PAD_FIELDS = ['paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft'
 const RADIUS_FIELDS = ['topLeftRadius', 'topRightRadius', 'bottomRightRadius', 'bottomLeftRadius'];
 const STROKE_FIELDS = ['strokeTopWeight', 'strokeRightWeight', 'strokeBottomWeight', 'strokeLeftWeight'];
 const SIZE_FIELDS = ['minWidth', 'minHeight', 'maxWidth', 'maxHeight', 'width', 'height'];
-/* The fields a text style or a text binds, each with the keys Figma binds it under: a face's style (`fontStyle`, a string
-   variable such as "Semi Bold") apart from its weight, a number, since one is no reading of the other (0.146.0). A text alone binds the last two here (0.145.0). */
-const STYLE_FIELDS = [['fontFamily', ['fontFamily']], ['fontSize', ['fontSize']], ['fontWeight', ['fontWeight']], ['fontStyle', ['fontStyle']], ['lineHeight', ['lineHeight']], ['letterSpacing', ['letterSpacing']]];
-const TEXT_FIELDS = [...STYLE_FIELDS, ['paragraphSpacing', ['paragraphSpacing']], ['paragraphIndent', ['paragraphIndent']]];
+/* The fields a text binds, all that https://developers.figma.com/docs/plugins/api/VariableBindableTextField/ lists (read
+   2026-12-23), in the order they are recorded: a face's style (`fontStyle`, a string variable such as "Semi Bold") apart
+   from its weight, a number, since one is no reading of the other (0.146.0). A text style records its own but for the
+   paragraph's, which a text alone records (0.145.0). */
+const TEXT_FIELDS = ['fontFamily', 'fontSize', 'fontWeight', 'fontStyle', 'lineHeight', 'letterSpacing', 'paragraphSpacing', 'paragraphIndent'];
+const STYLE_FIELDS = TEXT_FIELDS.filter((k) => !k.startsWith('paragraph'));
 /* The one variable a text's field is bound to, by id: null where none, or where its parts bind two or a part
    binds none (the text lists a part's as its own: figma-fact:part-bound-reads-as-bound). Of a text with no
    style alone: a style's bindings are the style's, recorded with it. */
-/** @param {any} n @param {string[]} keys @returns {string | null} */
-const textBound = (n, keys) => {
+/** @param {any} n @param {string} field @returns {string | null} */
+const textBound = (n, field) => {
   if (n.type !== 'TEXT' || n.textStyleId) return null;
-  const ids = new Set(keys.map((k) => [].concat((n.boundVariables || {})[k] || [])).find((l) => l.length)?.map((a) => a.id));
+  const ids = new Set([].concat((n.boundVariables || {})[field] || []).map((a) => a.id));
   if (ids.size !== 1 || typeof n.getStyledTextSegments !== 'function') return ids.size === 1 ? [...ids][0] : null;
-  const parts = new Set(n.getStyledTextSegments(['boundVariables']).map((s) => keys.map((k) => ((s.boundVariables || {})[k] || {}).id).find(Boolean)));
+  const parts = new Set(n.getStyledTextSegments(['boundVariables']).map((s) => ((s.boundVariables || {})[field] || {}).id));
   return parts.size > 1 ? null : [...ids][0];
 };
 const NUMBER_FIELDS = new Set([...PAD_FIELDS, 'itemSpacing', 'counterAxisSpacing', 'gridRowGap', 'gridColumnGap', ...RADIUS_FIELDS, ...STROKE_FIELDS, 'strokeWeight', 'opacity', ...SIZE_FIELDS, 'visible']);
@@ -491,7 +493,7 @@ async function numberBindings(n) {
   // a boolean variable that shows or hides the layer, per mode (VariableBindableNodeField 'visible'): never read, so a
   // layer a mode hides drew in every mode (0.95.0)
   const visible = await name('visible'); if (visible) out.visible = visible;
-  for (const [field, keys] of TEXT_FIELDS) { const id = textBound(n, keys), v = id && await variable(id); if (id) out[field] = v ? noted(v) : id; }
+  for (const field of TEXT_FIELDS) { const id = textBound(n, field), v = id && await variable(id); if (id) out[field] = v ? noted(v) : id; }
   return Object.keys(out).length ? out : null;
 }
 
@@ -507,9 +509,9 @@ async function textStyleBindings(s) {
   /** @type {Record<string, {collection: string | null, name: string}>} */ const out = {};
   // a bound key ships as an alias object OR a one-element array of them
   const one = (/** @type {any} */ x) => (Array.isArray(x) ? x[0] : x);
-  for (const [field, keys] of STYLE_FIELDS) {
-    const alias = keys.map((k) => one(bv[k])).find((a) => a && a.id);
-    if (alias) out[field] = await styleBinding(alias.id);
+  for (const field of STYLE_FIELDS) {
+    const alias = one(bv[field]);
+    if (alias && alias.id) out[field] = await styleBinding(alias.id);
   }
   return out;
 }
@@ -1542,7 +1544,7 @@ let treeName = '';
    as nothing, because the field was recorded nowhere in the older snapshot
    (review of 2 October 2026, round 4). Kept equal to package.json by
    tests/test-walk.mjs. */
-const VERSION = '0.150.1';
+const VERSION = '0.150.2';
 
 /**
  * An instance sized as its component `v` is drawn: resized only where it is
@@ -1885,11 +1887,15 @@ const RUN_FIELDS = {
   paragraphSpacing: (v) => ({ paragraphSpacing: round(v) }), paragraphIndent: (v) => ({ paragraphIndent: round(v) }), listSpacing: (v) => ({ listSpacing: round(v) }),
   hyperlink: (v) => ({ hyperlink: { type: v.type, value: v.value } }), openTypeFeatures: (v) => (Object.keys(v).length ? { openTypeFeatures: { ...v } } : {}),
 };
+/* What a text says as figma.mixed that no part's record holds, or, for its features and its link, none where its parts read
+   the same: with RUN_FIELDS, every text property typed `| figma.mixed` on https://developers.figma.com/docs/plugins/api/TextNode/
+   (read 2026-12-23). */
+const MIXED_UNREAD = ['leadingTrim', 'openTypeFeatures', 'hyperlink', 'textDecorationStyle', 'textDecorationOffset', 'textDecorationThickness', 'textDecorationColor', 'textDecorationSkipInk'];
 /** A text's parts with what each alone has, where they differ in more than their fills; null where they do not. @param {any} n @param {any} o */
 async function runsOf(n, o) {
   if (typeof n.getStyledTextSegments !== 'function') return null;
   // (parts of two styles, one of them none: that part says its size and face, as a text with no style does)
-  const keys = Object.keys(RUN_FIELDS).filter((k) => typeof n[k] === 'symbol' || (typeof n.textStyleId === 'symbol' && ['fontSize', 'fontName', 'fontWeight'].includes(k)));
+  const keys = Object.keys(RUN_FIELDS).filter((k) => typeof n[k] === 'symbol' || (typeof n.textStyleId === 'symbol' && k.startsWith('font')));
   if (!keys.length) return null;
   const runs = [];
   for (const s of n.getStyledTextSegments(keys)) {
@@ -2833,9 +2839,9 @@ function unrecorded(n, o) {
   const has = /** @type {Record<string, unknown>} */ (/** @type {unknown} */ (n));
   if (n.type === 'TEXT') {
     const parts = 'styledTextSegments' in o, kept = /** @type {Record<string, unknown>} */ (o.bindings || {});
-    for (const k of ['leadingTrim', 'openTypeFeatures', 'hyperlink', 'textDecorationStyle', 'textDecorationOffset', 'textDecorationThickness', 'textDecorationColor', 'textDecorationSkipInk']) if (typeof has[k] === 'symbol' && !(parts && k in RUN_FIELDS)) missing.push(`${n.name}.${k}`);
+    for (const k of MIXED_UNREAD) if (typeof has[k] === 'symbol' && !(parts && k in RUN_FIELDS)) missing.push(`${n.name}.${k}`);
     // (a field its parts bind to more than one variable, or one Figma did not give; a text of one style leaves them to it)
-    if (typeof n.textStyleId === 'symbol' || !n.textStyleId) for (const [field, keys] of TEXT_FIELDS) if (!(field in kept)) for (const k of keys) if ([].concat((n.boundVariables || {})[k] || []).length) missing.push(`${n.name}.boundVariables.${k}`);
+    if (typeof n.textStyleId === 'symbol' || !n.textStyleId) for (const field of TEXT_FIELDS) if (!(field in kept) && [].concat((n.boundVariables || {})[field] || []).length) missing.push(`${n.name}.boundVariables.${field}`);
   }
   for (const kind of ['fills', 'strokes', 'effects']) if (Array.isArray(has[kind])) for (const x of /** @type {any[]} */ (has[kind])) if (x.visible !== false) for (const k of unreadOf(x)) missing.push(`${n.name}.${kind}.${k}`);
   for (const k of (o.reactions && reactionsUnread.get(/** @type {any} */ (o.reactions))) || []) missing.push(`${n.name}.reactions.${k}`);

@@ -1,6 +1,10 @@
 # Changelog — Design system snapshot
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.150.2] - 2026-12-23
+### Changed
+- The text fields a variable binds and the ones Figma answers `mixed` are each read from one list, with the page of Figma's that settles it. What a snapshot holds is unchanged.
+
 ## [0.150.1] - 2026-12-23
 ### Fixed
 - A number or a text's field bound to a variable Figma does not answer for names it by its id, as a paint does; an icon's glyph too, where the next layer's variable was said in its place. A font's axes and a grid cell Figma refuses to give are said in `unreadable` and on the layer's `unread`. Retake needed for it to show.
