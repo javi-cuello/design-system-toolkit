@@ -591,7 +591,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(proces
       const req = createRequire(path.join(repo, 'tools', 'snapshot', 'x.cjs')), comps = path.join(home, 'snapshot', 'components', 'box'), pAt = pgit('rev-parse', 'HEAD').stdout.trim();
       const spec = req('./spec.cjs').compact({ name: 'Box', type: 'COMPONENT_SET', componentPropertyDefinitions: { Size: { type: 'VARIANT', defaultValue: 'md', variantOptions: ['md'] } }, variants: [{ name: 'Size=md', type: 'COMPONENT', layoutMode: 'HORIZONTAL' }] });
       fs.mkdirSync(comps, { recursive: true }); fs.writeFileSync(path.join(comps, 'figma.json'), JSON.stringify(spec));
-      fs.writeFileSync(path.join(comps, 'contract.json'), JSON.stringify(req('../component-contract/derive.cjs').derive(spec, [spec.name], {})));
+      fs.writeFileSync(path.join(comps, 'contract.json'), JSON.stringify(req('../component-contract/derive.cjs').derive(spec, [spec.name], { release: null /* none recorded in this store */ })));
       const parity = { host: { kind: 'fragments', base: 'http://localhost:1', url: '/c/{component}' }, tiers: ['light'], mappings: { components: { json: 'parity.json' } } };
       const block = (kind, o) => `\`\`\`json ${kind}\n${JSON.stringify(o)}\n\`\`\`\n`;
       fs.writeFileSync(path.join(home, 'design-system-context.md'), `# p\n\n${block('audit-settings', { language: 'en-US', libraries: { PpPpPpPpPp12: { name: 'P', code: { repo: path.join(R, 'p'), parity } } } })}\n${block('snapshot-routing', { files: { library: { key: 'PpPpPpPpPp12', id: 'PpPpPpPpPp12', roles: ['components', 'tokens'] } } })}`);
@@ -862,7 +862,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(proces
   const comps = path.join(home, 'snapshot', 'components'), spec = req('./spec.cjs').compact({ name: 'Button', type: 'COMPONENT_SET', componentPropertyDefinitions: { Size: { type: 'VARIANT', defaultValue: 'md', variantOptions: ['md', 'lg'] } }, variants: ['md', 'lg'].map((s) => ({ name: `Size=${s}`, type: 'COMPONENT', layoutMode: 'HORIZONTAL', paddingLeft: s === 'md' ? 12 : 16 })) });
   fs.mkdirSync(path.join(comps, 'button'), { recursive: true });
   fs.writeFileSync(path.join(comps, 'button', 'figma.json'), JSON.stringify(spec, null, 2));
-  fs.writeFileSync(path.join(comps, 'button', 'contract.json'), JSON.stringify(req('../component-contract/derive.cjs').derive(spec, [spec.name], {}), null, 2));
+  fs.writeFileSync(path.join(comps, 'button', 'contract.json'), JSON.stringify(req('../component-contract/derive.cjs').derive(spec, [spec.name], { release: null /* none recorded in this store */ }), null, 2));
   // (routed, as a real project is: write.cjs writes only a store a project registers)
   fs.writeFileSync(path.join(home, 'design-system-context.md'), `# p\n\n\`\`\`json snapshot-routing\n${JSON.stringify({ files: { library: { key: 'PpPpPpPpPp12', id: 'PpPpPpPpPp12', roles: ['components', 'tokens'] } } })}\n\`\`\`\n`);
   pgit('add', '.'); pgit('commit', '-qm', 'a stored contract');
