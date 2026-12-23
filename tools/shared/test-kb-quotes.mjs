@@ -174,6 +174,17 @@ await t('a hyphen written as U+2010 or the non-breaking U+2011 reads as "-" (Atl
   assert.equal(normalise('open\u2011ended and well\u2010known'), 'open-ended and well-known');
 });
 
+await t('a PMC article is read from NCBI\'s BioC text, a Zendesk article from its public API (Harvest)', async () => {
+  assert.equal(sourceUrl('https://pmc.ncbi.nlm.nih.gov/articles/PMC4483789/'), 'https://www.ncbi.nlm.nih.gov/research/bionlp/RESTful/pmcoa.cgi/BioC_json/PMC4483789/unicode');
+  assert.equal(sourceUrl('https://support.getharvest.com/hc/en-us/articles/360048687531-Track-and-edit-time'), 'https://support.getharvest.com/api/v2/help_center/en-us/articles/360048687531.json');
+  assert.equal(sourceUrl('https://example.com/help/articles/1'), 'https://example.com/help/articles/1');
+});
+
+await t('a JSON source\'s escaped body and a soft hyphen never cause a miss', async () => {
+  assert.ok(normalise('{"body":"\\u003cp\\u003eUse your tab key\\u003c/p\\u003e it\\u2019s"}').includes("use your tab key it's"));
+  assert.equal(normalise('so large that it be\u00adcomes'), 'so large that it becomes');
+});
+
 await t('a rendered page keeps the text of a tab it hides (the calendars page: the Zoom mobile tab)', async () => {
   const html = '<div>Desktop steps shown</div><div hidden>Swipe right to view previous scheduled meetings</div><div style="display:none">tap the down arrow</div>';
   const r = await fetchRendered(`data:text/html,${encodeURIComponent(html)}`);

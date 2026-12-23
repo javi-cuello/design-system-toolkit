@@ -38,12 +38,13 @@ export const linkName = (text) => text.replace(/[*_`]/g, '').trim();
 
 /** Normalise page or quote text so typography and markup never cause a miss. */
 export function normalise(s) {
-  let t = s.replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>/gi, ' ').replace(/<\/?[a-z!][^<>]*>/gi, ' '); // a tag starts with a letter: `<4.9` in a changelog is text
+  let t = s.replace(/\\u([0-9a-f]{4})/gi, (_, h) => String.fromCharCode(parseInt(h, 16))); // a JSON source's escapes, tags among them
+  t = t.replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>/gi, ' ').replace(/<\/?[a-z!][^<>]*>/gi, ' '); // a tag starts with a letter: `<4.9` in a changelog is text
   t = t.replace(/\[([^\]]*)\]\([^)\s]*\)/g, '$1'); // a markdown source's own links read as their text
   t = t.replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>')
     .replace(/&quot;/g, '"').replace(/&#39;|&#x27;|&apos;/g, "'").replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(+n));
-  t = t.replace(/\\u2019|\\u2018/g, "'").replace(/\\"/g, '"').replace(/\\u0026/g, '&').replace(/\\n/g, ' ');
-  t = t.replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/[‐‑–—]/g, '-').replace(/ /g, ' ');
+  t = t.replace(/\\"/g, '"').replace(/\\n/g, ' ');
+  t = t.replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/[‐‑–—]/g, '-').replace(/\u00ad/g, '').replace(/ /g, ' ');
   t = t.replace(/[*_`]/g, '').replace(/"/g, "'"); // a quote nested in a quote is written with single marks
   return t.replace(/\s+/g, ' ').trim().toLowerCase();
 }
@@ -121,7 +122,13 @@ function sources(line, bare, start, after, links, known) {
 
 export function sourceUrl(url) {
   const pm = /^https:\/\/pubmed\.ncbi\.nlm\.nih\.gov\/(\d+)/.exec(url);
-  return pm ? `https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi?db=pubmed&rettype=abstract&retmode=text&id=${pm[1]}` : url;
+  if (pm) return `https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi?db=pubmed&rettype=abstract&retmode=text&id=${pm[1]}`;
+  // PMC answers a script with a captcha page and 200: its open-access full text comes from NCBI's BioC service
+  const pmc = /^https:\/\/(?:pmc\.ncbi\.nlm\.nih\.gov|www\.ncbi\.nlm\.nih\.gov\/pmc)\/articles\/(PMC\d+)/.exec(url);
+  if (pmc) return `https://www.ncbi.nlm.nih.gov/research/bionlp/RESTful/pmcoa.cgi/BioC_json/${pmc[1]}/unicode`;
+  // a Zendesk help centre refuses a script its article page, never the same article from its public API
+  const zd = /^(https:\/\/[^/]+)\/hc\/([a-z-]+)\/articles\/(\d+)/i.exec(url);
+  return zd ? `${zd[1]}/api/v2/help_center/${zd[2]}/articles/${zd[3]}.json` : url;
 }
 
 /**
