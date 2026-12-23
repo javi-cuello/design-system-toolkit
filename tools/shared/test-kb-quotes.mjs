@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdtempSync, rmSync, utimesSync, writeFileSync, readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { addedLines, cached, check, extractQuotes, linesSince, normalise, sourceUrl } from './kb-quotes.mjs';
+import { addedLines, cached, check, extractQuotes, fetchRendered, linesSince, normalise, sourceUrl } from './kb-quotes.mjs';
 
 let pass = 0, fail = 0;
 const t = async (name, fn) => { try { await fn(); pass++; } catch (e) { fail++; console.log(`FAIL ${name}\n  ${e.message}`); } };
@@ -162,6 +162,25 @@ await t('--from on a real repo: added lines of a tracked file, every line of an 
     const outside = mkdtempSync(join(tmpdir(), 'kbq-nogit-')); writeFileSync(join(outside, 'c.md'), 'x\n');
     assert.throws(() => linesSince(join(outside, 'c.md'), 'HEAD')); rmSync(outside, { recursive: true, force: true });
   } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+await t('a "<" that opens no tag is text, and the words after it stay (a changelog\'s `<4.9`)', async () => {
+  const page = 'Removed for tokens <4.9.\n\nMade intentionally non-interactive only. Use `color.<semantic>` instead.';
+  assert.ok(normalise(page).includes(normalise('intentionally non-interactive only')));
+  assert.equal(normalise('a <b>bold</b> word'), 'a bold word');
+});
+
+await t('a hyphen written as U+2010 or the non-breaking U+2011 reads as "-" (Atlassian\u2019s open-ended)', async () => {
+  assert.equal(normalise('open\u2011ended and well\u2010known'), 'open-ended and well-known');
+});
+
+await t('a rendered page keeps the text of a tab it hides (the calendars page: the Zoom mobile tab)', async () => {
+  const html = '<div>Desktop steps shown</div><div hidden>Swipe right to view previous scheduled meetings</div><div style="display:none">tap the down arrow</div>';
+  const r = await fetchRendered(`data:text/html,${encodeURIComponent(html)}`);
+  if (/would not start/.test(r.error || '')) { console.log('skip: no headless Chrome'); return; }
+  assert.ok(r.text, r.error);
+  assert.ok(normalise(r.text).includes(normalise('Swipe right to view previous scheduled meetings')));
+  assert.ok(normalise(r.text).includes(normalise('tap the down arrow')));
 });
 
 console.log(`${pass}/${pass + fail} passed`);

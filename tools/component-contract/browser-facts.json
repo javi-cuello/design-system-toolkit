@@ -73,6 +73,13 @@
       "status": "checked",
       "source": "tools/component-contract/test-from-code.mjs \"in Chrome, a hook unset falling back to revert-layer draws the lower layer colour; set, the hook colour; with no fallback, unset, the parent colour, past the lower layer colour; nested in a set one past the root reset, the lower layer colour\" and \"in Chrome, the root reset outweighs a lower layer rule setting the hook on the root and an ancestor value, and loses to an unlayered rule\" (in Chrome); CSS Values 5 (https://drafts.csswg.org/css-values-5/#substitution, #invalid-substitution), CSS Cascade 5 (https://drafts.csswg.org/css-cascade-5/#revert-layer)",
       "on": "2026-12-20"
+    },
+    {
+      "id": "inner-text-skips-hidden",
+      "fact": "innerText returns only rendered text: an element with the hidden attribute or display:none gives none, so a tab or accordion the page hides is missing from it; textContent returns every text node, hidden ones included.",
+      "status": "checked",
+      "source": "tools/shared/test-kb-quotes.mjs \"a rendered page keeps the text of a tab it hides (the calendars page: the Zoom mobile tab)\" (in Chrome); the HTML standard, innerText getter (https://html.spec.whatwg.org/multipage/dom.html#the-innertext-idl-attribute)",
+      "on": "2026-12-23"
     }
   ]
 }

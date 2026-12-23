@@ -10,7 +10,8 @@
  * "…""). A back-reference "(Name)" names a link given earlier in the same section
  * (toolkit-standard §D 21), whole or by its start. A quote cut with "…" is checked
  * part by part. A source is fetched raw first; a page that renders by script is
- * then read in headless Chrome (cdp.mjs), a PubMed page through its text export.
+ * then read in headless Chrome (cdp.mjs), hidden tabs and panels included, a
+ * PubMed page through its text export.
  * Only a 2xx answer is used or cached, and a cached copy lasts a week (`--fresh`
  * ignores it).
  *
@@ -37,12 +38,12 @@ export const linkName = (text) => text.replace(/[*_`]/g, '').trim();
 
 /** Normalise page or quote text so typography and markup never cause a miss. */
 export function normalise(s) {
-  let t = s.replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>/gi, ' ').replace(/<[^>]+>/g, ' ');
+  let t = s.replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>/gi, ' ').replace(/<\/?[a-z!][^<>]*>/gi, ' '); // a tag starts with a letter: `<4.9` in a changelog is text
   t = t.replace(/\[([^\]]*)\]\([^)\s]*\)/g, '$1'); // a markdown source's own links read as their text
   t = t.replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>')
     .replace(/&quot;/g, '"').replace(/&#39;|&#x27;|&apos;/g, "'").replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(+n));
   t = t.replace(/\\u2019|\\u2018/g, "'").replace(/\\"/g, '"').replace(/\\u0026/g, '&').replace(/\\n/g, ' ');
-  t = t.replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/[–—]/g, '-').replace(/ /g, ' ');
+  t = t.replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/[‐‑–—]/g, '-').replace(/ /g, ' ');
   t = t.replace(/[*_`]/g, '').replace(/"/g, "'"); // a quote nested in a quote is written with single marks
   return t.replace(/\s+/g, ' ').trim().toLowerCase();
 }
@@ -178,6 +179,8 @@ export async function fetchRendered(url) {
         steady = text.length > 0 && text.length === last ? steady + 1 : 0;
         last = text.length;
       }
+      // a tab, accordion or menu the page hides still holds the quote: innerText skips it, textContent keeps it (browser-fact:inner-text-skips-hidden)
+      if (text) text += '\n' + await tab.evaluate('document.body.textContent');
       return text ? { text } : { error: `HTTP ${status || 'no answer'}, nothing drawn` };
     } catch (e) { return { error: `render: ${e.message}` }; } finally {
       if (tab) { tab.close(); await fetch(`${browser.endpoint}/json/close/${tab.id}`).catch(() => {}); }
