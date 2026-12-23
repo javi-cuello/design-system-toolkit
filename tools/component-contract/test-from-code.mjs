@@ -48,6 +48,30 @@ import { judge } from '../parity/external.mjs';
     } finally { await browser.close(); }
   }
 }
+// a field, a select and a picture are cut by the browser's own sheet, an input's by !important: what each computes to is
+// no word of the component's, and its author's hidden computes to clip there too (2026-12-23)
+{ const fs = await import('node:fs'), { findChrome, launch, newPage, attach, navigate, call } = await import('../shared/cdp.mjs'), PAGE = await import('./from-code-page.mjs'), X = await import('../parity/external.mjs');
+  if (!fs.existsSync(findChrome())) ok('Chrome is here to read whose a cut is in (none found: install Chrome, the toolkit\'s one browser)', false);
+  else {
+    const browser = await launch({});
+    try {
+      const tab = await attach(await newPage(browser.endpoint));
+      const PICTURE = 'data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%2210%22 height=%2210%22/%3E';
+      await navigate(tab, 'http://round-trip.test/', { html: `<!doctype html><style>.bar > * { width: 60px; height: 20px; background: #eee } .cut { overflow: hidden } .one { overflow-x: hidden } .token { --o: hidden; overflow: var(--o) } .shown { --o: visible; overflow: var(--o) } .past { overflow: clip; overflow-clip-margin: 4px }</style><div id="stage"><div class="bar"><input class="bare"><input class="cut"><input class="one"><input class="token"><input class="shown"><select class="pick"><option>A</option></select><img class="pic" alt="" src="${PICTURE}"><div class="cut box">B</div><div class="past">C</div></div></div>` });
+      const raw = await PAGE.walkPage({ call, figmaContract: null, others: {}, partClass: null, partModifiers: null, iconClass: null, marks: [], shownSel: {}, zeroShown: {}, swapSel: {}, ownRoots: {}, named: [], designNames: null, L: { tab, container: '#stage', instancePattern: null, root: '.bar' }, rootAt: '.bar', drawnHere: saysNothing, entryIds: null, modeKeys: [], stateKeyed: null, glyphs: {} });
+      // (as the run asks it, once the walk is done)
+      if (PAGE.ownClips) await PAGE.ownClips(raw, { ...X, call, tab, styles: new Map(), styledAt: (id) => `[data-contract-id="${id}"]` });
+      const ids = await call(tab, () => Object.fromEntries([...document.querySelectorAll('.bar > *')].map((n) => [n.className, n.getAttribute('data-contract-id')])));
+      const of = (c) => raw.find((e) => e.id === ids[c]) || { missing: c }, cut = (c) => of(c).missing || of(c).overflow || null, margin = (c) => (of(c).unsaid || []).some((w) => /overflow-clip-margin/.test(w));
+      ok('a cut the browser forces on an input or a select is not the component\'s: none is read where no rule of its own cuts both axes', isDeepStrictEqual(['bare', 'one', 'shown', 'pick'].map(cut), [null, null, null, null]), JSON.stringify(raw));
+      ok('…an input its author cuts, computing to clip, is still read cut, through a token too, as a box is by either word', isDeepStrictEqual(['cut', 'token', 'cut box', 'past'].map(cut), Array(4).fill('hidden')), JSON.stringify(raw));
+      ok('…the margin the browser cuts a select or a picture at is no line of the component\'s', !of('pick').missing && !of('pic').missing && !margin('pick') && !margin('pic'), JSON.stringify([of('pick'), of('pic')]));
+      ok('…and one its author writes is still said', margin('past'), JSON.stringify(of('past')));
+      ok('…with nothing the asking needed left on a part or the page', !raw.some((e) => 'clipAsked' in e) && await call(tab, () => !document.querySelector('.bar [style]')), JSON.stringify(raw));
+      tab.close();
+    } finally { await browser.close(); }
+  }
+}
 // what a page of a project's own says that no order holds, or against the window: each said with its value (2026-12-23)
 { const fs = await import('node:fs'), { findChrome, launch, newPage, attach, navigate, call } = await import('../shared/cdp.mjs'), { walkPage, readSizes } = await import('./from-code-page.mjs'), { authoredWidth } = await import('../parity/external.mjs');
   if (!fs.existsSync(findChrome())) ok('Chrome is here to walk a page with a stacked and a fixed box in (none found: install Chrome, the toolkit\'s one browser)', false);

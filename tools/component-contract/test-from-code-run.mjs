@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // from-code-run.mjs's parts that need no browser: what one render asks of the page, counted on a stand-in tab; and the
-// window each breakpoint value is read at, in Chrome.
+// window each breakpoint value is read at, and a story's args changed in place or mounted afresh, in Chrome.
 // Run: node tools/component-contract/test-from-code-run.mjs
 import * as run from './from-code-run.mjs';
 import { EventEmitter } from 'node:events';
@@ -80,6 +80,71 @@ const ok = (what, cond, more = '') => { n++; if (!cond) failed++; console.log(`$
       ok('…and one the project says is the window\'s, with no window stated for that value, is not compared, and says so', JSON.stringify(unsized.rows.map(([k, v]) => [k, v])) === '[["md","same token"],["sm","not compared"]]' && /no window for that Breakpoint/.test(unsized.why[0]), JSON.stringify(unsized));
       ok('…with the default\'s own stated window told from the default one it was read at', /at the default window, not the one parity\.breakpoints states for Breakpoint=md/.test(unsized.why[0]) && / is, at one window;/.test(other.why[0]) && / is, at one window;/.test(none.why[0]), JSON.stringify([unsized.why, other.why]));
     } finally { site.close(); fs.rmSync(dir, { recursive: true, force: true }); }
+  }
+}
+
+// Storybook's args are changed in place, so a prop a component takes only as it mounts (`open`, by no name that says so)
+// drew alike at every value, and lost its variants or became a swap unsaid. A component read whole through the CLI from a
+// stand-in story: one element made at mount from `open` and `side`, drawn again in place from `size` alone; `tag` changes
+// nothing however it is mounted (2026-12-23)
+{ const fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path'), { spawn } = await import('node:child_process'), { createServer } = await import('node:http');
+  const { findChrome } = await import('../shared/cdp.mjs');
+  if (!fs.existsSync(findChrome())) ok('Chrome is here to read a story in (none found: install Chrome, the one browser these tests use)', false);
+  else {
+    const ENUMS = { side: ['left', 'right', 'top'], size: ['sm', 'lg'], tag: ['a', 'b', 'c'], edge: ['round', 'square'] };
+    const story = (types) => `<!doctype html><html data-theme="light"><style>body { margin: 0 } .box { width: 40px; height: 20px; background: rgb(1, 2, 3) }</style><body><div id="storybook-root"></div><script>
+      const argTypes = ${JSON.stringify(types)}, initialArgs = Object.fromEntries(Object.entries(argTypes).map(([k, t]) => [k, t.table.defaultValue ? t.table.defaultValue.summary === 'false' ? false : t.table.defaultValue.summary : t.options[0]]));
+      const given = Object.fromEntries((new URLSearchParams(location.search).get('args') || '').split(';').filter(Boolean).map((x) => { const i = x.indexOf(':'), v = x.slice(i + 1); return [x.slice(0, i), { '!true': true, '!false': false, '!undefined': undefined, '!null': null }[v] ?? v]; }));
+      let args = { ...initialArgs, ...given }; const on = {}, box = document.createElement('div'); box.className = 'box';
+      // (at mount alone)
+      if (args.open === true) box.style.height = '80px';
+      if (args.side) box.style.borderTopLeftRadius = { left: 0, right: 4, top: 8 }[args.side] + 'px';
+      if (args.edge === 'round') box.style.borderBottomLeftRadius = '6px';
+      const draw = () => { box.style.width = args.size === 'lg' ? '90px' : '40px'; };
+      draw(); document.getElementById('storybook-root').append(box); document.body.className = 'sb-show-main';
+      window.__STORYBOOK_STORY_STORE__ = { args: { get argsByStoryId() { return { s: args }; } } };
+      window.__STORYBOOK_PREVIEW__ = { currentRender: { id: 's', story: { initialArgs, argTypes } }, storyStoreValue: { args: { get: () => args } },
+        channel: { on: (e, f) => { on[e] = (on[e] || []).concat(f); }, off: (e, f) => { on[e] = (on[e] || []).filter((x) => x !== f); },
+          emit: (e, d) => { if (e !== 'updateStoryArgs') return; args = { ...args, ...d.updatedArgs }; setTimeout(() => { draw(); (on.storyRendered || []).forEach((f) => f()); }, 5); } } };
+    </script></body></html>`;
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), 'mounted-')), put = (f, x) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, typeof x === 'string' ? x : JSON.stringify(x)); };
+    // (the CLI holds the measuring lock: one of this case's own, never the real one)
+    const locks = path.join(home, 'locks'); fs.mkdirSync(locks);
+    // one component read from its story: `names` its props; its contract, and how many pages the reading opened
+    const readStory = async (label, names) => {
+      const types = Object.fromEntries(names.map((k) => [k, ENUMS[k] ? { options: ENUMS[k], control: { type: 'select' }, table: k === 'edge' ? {} : { defaultValue: { summary: ENUMS[k][0] } }, type: { name: 'enum' } } : { control: { type: 'boolean' }, table: { defaultValue: { summary: 'false' } }, type: { name: 'boolean' } }]));
+      let pages = 0;
+      const site = createServer((q, r) => { if (q.url.startsWith('/iframe.html')) pages++; r.setHeader('content-type', 'text/html'); r.end(q.url.startsWith('/iframe.html') ? story(types) : ''); });
+      await new Promise((res) => site.listen(0, '127.0.0.1', res));
+      const repo = path.join(home, label), comps = path.join(repo, 'figma-design-system', 'snapshot', 'components');
+      try {
+        put(path.join(repo, 'snapshot.config.json'), { toolkit: path.resolve(import.meta.dirname, '..', '..'), project: label, paths: { tokens: 'figma-design-system/snapshot/tokens.json', components: 'figma-design-system/snapshot/components', styles: 'styles', graphics: false, storybook: { themeGlobal: 'theme' } },
+          parity: { tiers: ['light'], host: { kind: 'storybook', base: `http://127.0.0.1:${site.address().port}`, frameGlobal: 'frame' }, mappings: { components: { module: 'parts/*/parity.mjs' } } } });
+        put(path.join(repo, 'styles', '_tokens.scss'), ':root { --x: 0; }\n');
+        put(path.join(repo, 'figma-design-system', 'snapshot', 'tokens.json'), {});
+        put(path.join(repo, 'figma-design-system', 'design-system-context.md'), `# ${label}\n\n\`\`\`json audit-settings\n${JSON.stringify({ language: 'en-US', libraries: { K: { name: 'P' } } })}\n\`\`\`\n\n\`\`\`json snapshot-routing\n${JSON.stringify({ repo, files: { library: [{ key: 'K', roles: ['tokens', 'components'] }] } })}\n\`\`\`\n`);
+        put(path.join(repo, 'parts', 'box', 'parity.mjs'), "export const parity = { storyId: 's', root: '.box', variants: { Box: {} } };\nexport default parity;\n");
+        put(path.join(comps, 'box', 'contract.json'), { contract: 1, component: 'Box', props: {}, anatomy: { root: { kind: 'container', width: 40, height: 20, background: '#010203' } }, variants: [] });
+        put(path.join(comps, 'box', 'figma.json'), { name: 'Box', id: '1:1', page: 'P', description: '', props: {}, key: 'k1', default: { name: 'Box', type: 'COMPONENT', w: 40, h: 20, sizing: 'FIXED/FIXED', children: [] }, variants: [{ name: 'Box', type: 'COMPONENT', w: 40, h: 20, sizing: 'FIXED/FIXED', children: [] }] });
+        const r = await new Promise((res) => { const p = spawn(process.execPath, [new URL('./from-code.mjs', import.meta.url).pathname, '--project', label, 'box'], { env: { ...process.env, TOOLKIT_PROJECTS_ROOT: home, TOOLKIT_LOCK_DIR: locks } }); let err = ''; p.stderr.on('data', (d) => { err += d; }); p.stdout.on('data', (d) => { err += d; }); p.on('close', (status) => res({ status, err })); });
+        const find = (d) => fs.existsSync(d) ? fs.readdirSync(d, { recursive: true }).filter((f) => /from-code[\\/]box\.json$/.test(f)).map((f) => path.join(d, f))[0] : null, out = find(path.join(repo, 'figma-design-system'));
+        return { pages, why: r.err.slice(-1500), ...(out && { contract: JSON.parse(fs.readFileSync(out, 'utf8')).contract }) };
+      } finally { site.close(); }
+    };
+    try {
+      const got = await readStory('mounted', ['open', 'side', 'size', 'tag']), c = got.contract || { props: {}, variants: [] };
+      const at = (k) => c.variants.filter((v) => k in v.when).map((v) => [v.when, v.set]), type = (k) => (c.props[k] || {}).type;
+      ok('a boolean a story takes only as it mounts keeps its variant: that it changes nothing is asked of a fresh mount', JSON.stringify(at('open')) === '[[{"open":true},{"root.height":80}]]', JSON.stringify([at('open'), got.why]));
+      ok('…and so does an enum taken so, no swap', type('side') === 'enum' && at('side').length === 2, JSON.stringify([type('side'), at('side'), got.why]));
+      ok('…a prop drawn in place is read as before', type('size') === 'enum' && JSON.stringify(at('size')) === '[[{"size":"lg"},{"root.width":90}]]', JSON.stringify(at('size')));
+      ok('…and one whose values draw alike however mounted is still a swap', type('tag') === 'swap' && !at('tag').length, JSON.stringify([type('tag'), at('tag')]));
+      // (an enum with no default said starts where it draws unset, asked of a fresh mount too: the story starts it round)
+      const unset = await readStory('unset', ['edge']);
+      ok('…and one with no default said takes the value it draws unset as it mounts, not the one the story started it at', !!unset.contract && unset.contract.props.edge.default === 'square', JSON.stringify([(unset.contract || { props: {} }).props, unset.why]));
+      // what it costs: a page for each value that showed nothing in place, once, none for one that did
+      const [plain, quiet] = [await readStory('plain', ['size']), await readStory('quiet', ['tag'])];
+      ok('…at one more page for each value that showed nothing in place, and none for one that did', quiet.pages - plain.pages === 2, JSON.stringify([plain.pages, quiet.pages, got.pages]));
+    } finally { fs.rmSync(home, { recursive: true, force: true }); }
   }
 }
 

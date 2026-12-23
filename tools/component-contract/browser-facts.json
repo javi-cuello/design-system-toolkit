@@ -94,6 +94,13 @@
       "status": "checked",
       "source": "tools/component-contract/test-from-code.mjs \"…and of several rules that select the text the one the cascade picks is read: the heavier selector, then !important over it, the later where they tie\" and \"…a linked sheet's and an imported one's read from its text; one the page has changed since is said, never guessed\" (in Chrome); the rule is CSS Syntax 3, https://www.w3.org/TR/css-syntax-3/#error-handling",
       "on": "2026-12-23"
+    },
+    {
+      "id": "native-control-overflow-clip-forced",
+      "fact": "Chrome's own sheet writes `overflow: clip !important` on a select and on every input but range, checkbox and radio, so an author's `overflow: hidden` on one computes to clip and the computed value does not say whose the cut is; an img, a video and a canvas get the same clip without the !important, which an author's rule beats.",
+      "status": "checked",
+      "source": "tools/component-contract/test-from-code.mjs \"a cut the browser forces on an input or a select is not the component\" and \"…an input its author cuts, computing to clip, is still read cut, through a token too, as a box is by either word\" (in Chrome), and on 2026-12-23 getComputedStyle and CDP CSS.getMatchedStylesForNode per element type (Chrome 159)",
+      "on": "2026-12-23"
     }
   ]
 }

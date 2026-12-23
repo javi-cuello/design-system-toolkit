@@ -19,7 +19,7 @@ import { zeroTokens, delta, figmaNamesOf, asFigma, readFrom, addedIn, unstatedOf
 import { openSource, slotsDrawn, argsAtDefaults } from './from-code-sources.mjs';
 import { restOf, stateProp, EMPTY_FORMS, BOUND_CSS, emptyRuleSource, insetsIn, unturn, passedSwaps, swapLayerOf, placedLayoutOf, unplacedIn } from './from-code-places.mjs';
 import { CSS_WIDE } from '../shared/web-names.mjs';
-import { walkPage, readSizes } from './from-code-page.mjs';
+import { walkPage, readSizes, ownClips } from './from-code-page.mjs';
 import { refusalLine, readPaint, compareWithDesign, takeDesignNames, secondsStale } from './from-code-paint.mjs';
 const TOOLKIT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const req = createRequire(import.meta.url);
@@ -82,7 +82,7 @@ export async function main() {
   await (await import('../shared/lock.mjs')).hold(`from-code.mjs ${process.argv.slice(2).join(' ')}`);
   // (after the lock: a wait for it has its own end on a signal, lock.mjs)
   const nowAt = sayWhereStopped(name);
-  const { judge, whyUnread, elementIn, authoredWidth, authoredVars, authoredLayerVars, authoredStrokeVars, layerVars, authoredValue, authoredOwn, authoredSideVars, authoredSide, authoredRule, authoredSelector, authoredCurrentColor, authoredPaintKeyword, compareProps, invisibleBorder, cssShadows, shadowKey, fetchLevels, prefetchLevels } = await import('../parity/external.mjs');
+  const { judge, whyUnread, elementIn, authoredWidth, authoredVars, authoredLayerVars, authoredStrokeVars, layerVars, authoredValue, authoredOwn, authoredSideVars, authoredSide, authoredRule, authoredSelector, authoredCurrentColor, authoredPaintKeyword, compareProps, invisibleBorder, cssShadows, shadowKey, fetchLevels, prefetchLevels, throughInherit, winning } = await import('../parity/external.mjs');
   const { call } = await import('../shared/cdp.mjs');
   let L;
   // (a refusal is a finding about this component, exit 3: its story not found by name, an exception with no why;
@@ -165,12 +165,12 @@ export async function main() {
     // it is set through the preview's own channel once the story has drawn, and waited for on screen
     const slotArgs = {};
     // (what a read holds of the run, `C`: this tab, its notes and the rest; the run's own, or one's held apart beside others, scratchOf)
-    const show = async (all, C = RUN) => {
+    const show = async (all, C = RUN, fresh = false) => {
       const { L, notes, undrawn } = C;
       const fill = Object.fromEntries(Object.entries(all).filter(([k]) => k in slotArgs));
       const viaChannel = Object.keys(fill).length && await call(L.tab, () => !!window.__STORYBOOK_PREVIEW__);
       const given = Object.fromEntries(Object.entries(all).filter(([k]) => !(viaChannel && k in fill)).map(([k, v]) => [k, v === 'null' && nullable.has(k) ? null : v]));
-      for (const x of (await L.render(given, { reload: !!viaChannel })) || []) C.lacking.add(x);
+      for (const x of (await L.render(given, { reload: !!viaChannel, fresh })) || []) C.lacking.add(x);
       // (the placed components this render forced a pointer state of their own on, or found drawn at one, by part id: their
       // state, read below)
       const fw = L.forwardedOf ? L.forwardedOf(given) : [], asked = fw.filter((x) => x.selector);
@@ -305,13 +305,13 @@ export async function main() {
       const r = expand(figmaContract, { ...variantDefaults(figmaContract), ...combo }).root || {};
       return roomGiven(r) ?? room;
     };
-    const read = async (asked, C = RUN) => {
+    const read = async (asked, C = RUN, fresh = false) => {
       nowAt(`reading ${JSON.stringify(asked)}`);
       const { L, notes, ties, A, declared, layered, ownIcon, boxKept, boxGone, inherited, a11y } = C;
       // (the code's args; `asked` keeps a boolean said by an empty text a boolean, as the design's combination names it)
       const words = { words: L.container !== '#storybook-root' };
       let args = emptiedArgs(asked, props, words);
-      try { await show(args, C); } catch (e) {
+      try { await show(args, C, fresh); } catch (e) {
         if (!stateHidden(e, asked, props, L.pseudoOf, restOf(figmaContract))) throw e;
         // only where the boolean is what took it away: shown, the state finds it; hidden, no element of its own kind is left
         await show(emptiedArgs({ ...asked, ...Object.fromEntries(Object.values(props).filter((p) => p.emptied !== undefined).map((p) => [p.code, true])) }, props, words), C);
@@ -404,6 +404,7 @@ export async function main() {
         return [rule && rule.selector, by === true];
       };
       const flowAt = (id) => (flowBoxAt.has(id) ? `[data-contract-id="${id}"] ${flowBoxAt.get(id)}` : boxSelector(id, null));
+      await ownClips(raw, { authoredWidth, throughInherit, winning, call, tab: L.tab, styles, styledAt });
       // a whole computed border may be a floored one (1.5px reads 1px): the cascade's, as the code audit reads it
       for (const e of raw) if (e.border && Number.isInteger(e.border.width)) { const w = await authoredWidth(L.tab, styledAt(e.id), 'border-top-width', { cache: styles }); if (w != null && Math.floor(w) === e.border.width) e.border.width = w; }
       // and a whole computed outline offset may be a snapped one (Chrome rounds it as a border width, CSSWG #12906: a 1px
@@ -687,7 +688,7 @@ export async function main() {
       // taken: the run keeps the first, as the serial read does, which skipped the second)
       // (the window it was read at is no part of the combination: one row each)
       const at = JSON.stringify({ ...args, __window: undefined });
-      if (!a11y.has(at)) {
+      if (fresh || !a11y.has(at)) {
         const AX = await import('../parity/ax.mjs');
         const got = L.cache ? await L.cache.step('a11y', `${AX.A11Y_SOURCE}\0${L.container}`, (t) => AX.a11yRead(t, L.container)) : await AX.a11yRead(L.tab, L.container);
         a11y.set(at, { when: figmaContract ? comboOf(asked) : Object.fromEntries(Object.entries(args).filter(([, v]) => v !== undefined)), ...got });
@@ -712,6 +713,18 @@ export async function main() {
       // (a read that failed says so with what it began without: readInOrder reads it again where the run knows more)
       return read(asked, C).then((got) => ({ got, merge: C.merge, stale: C.stale }), (error) => ({ error, stale: C.stale }));
     };
+    // a combination with `code` moved, where drawing the same as one of `others` is a finding. A story's args are changed
+    // in place, and a prop the component takes only as it mounts (React's useState(open)) then changes nothing: that no
+    // value differs is concluded from a fresh mount alone, one more render for each value that showed nothing in place. A
+    // prop found so is `mountOnly`: every later render that moves it mounts afresh
+    const alikeTo = (x, y) => !Object.keys(delta(x, y)).length;
+    const readNew = async (asked, code, others) => {
+      const got = await read(asked);
+      if (!L.render.inPlace || !others.some((x) => alikeTo(x, got))) return got;
+      const mounted = await read(asked, RUN, true);
+      if (!alikeTo(got, mounted)) L.mountOnly.add(code);
+      return mounted;
+    };
     let base, variants, renders;
     const build = async () => {
     base = await read(defaults); variants = []; renders = [[{}, base]];
@@ -723,7 +736,7 @@ export async function main() {
       // a value that shows nothing: named so, and drawn with a layer fewer in the design at that combination (showsNothing);
       // with no design, in the code's own drawing at it (drawnByCode), each value drawn once
       const drawn = new Map([[p.default, base]]);
-      const draw = async (v) => { if (!drawn.has(v)) drawn.set(v, await read({ ...defaults, [p.code]: v })); return drawn.get(v); };
+      const draw = async (v) => { if (!drawn.has(v)) drawn.set(v, await readNew({ ...defaults, [p.code]: v }, p.code, [...drawn.values()])); return drawn.get(v); };
       const at = figmaContract ? (v) => expand(figmaContract, { ...variantDefaults(figmaContract), ...comboOf({ ...defaults, [p.code]: v }) }) : await drawnByCode(p, draw);
       const empty = (v) => p.type === 'enum' && showsNothing(v, p.values.filter((o) => o !== v), at), defaultEmpty = empty(p.default);
       const absent = others.filter(empty);
@@ -772,9 +785,10 @@ export async function main() {
     for (const [k, p] of Object.entries(props)) {
       if (p.type !== 'enum' || !p.undeclared) continue;
       // a prop the component needs (sidebar menu item's icon) does not draw unset: the story's start stays the default
-      const unset = await read({ ...defaults, [p.code]: undefined }).catch((e) => { if (!/sb-show-errordisplay/.test(e.message)) throw e; return null; });
+      const drew = ([w]) => k in w || !Object.keys(w).length;
+      const unset = await readNew({ ...defaults, [p.code]: undefined }, p.code, renders.filter(drew).map(([, got]) => got)).catch((e) => { if (!/sb-show-errordisplay/.test(e.message)) throw e; return null; });
       if (!unset) { notes.push(`${k}: unset, the story does not draw; the default is the story's, ${p.default}`); continue; }
-      const hit = renders.find(([w, got]) => (k in w || !Object.keys(w).length) && !Object.keys(delta(unset, got)).length);
+      const hit = renders.find((x) => drew(x) && alikeTo(unset, x[1]));
       const v = hit && (k in hit[0] ? hit[0][k] : p.default);
       if (!hit) notes.push(`${k}: unset, the component draws none of its values; the default is the story's, ${p.default}`);
       else if (v !== p.default) { p.default = v; defaults = { ...defaults, [p.code]: v }; await build(); }

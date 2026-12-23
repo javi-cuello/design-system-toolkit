@@ -389,7 +389,8 @@ export async function governedSource(project, name) {
   // takes another's for its own (fork, below, reads on more tabs of this session's pool)
   const renderOn = (tab) => {
     let opened = false, forced = false, at0 = null;
-    return async (all, { reload = false } = {}) => {
+    // (`fresh`: this one render mounted anew, the next free to change it in place; `inPlace`: whether the last one was)
+    const render = async (all, { reload = false, fresh = false } = {}) => {
       const { __state, __window = null, ...args } = all;
       const moved = String(__window) !== String(at0);
       at0 = __window;
@@ -397,9 +398,8 @@ export async function governedSource(project, name) {
       // (a reload is most of a read: avatar's 600 reads took 2 minutes); a forced pointer state, before or now, reloads,
       // as a forced state would outlive the args it was forced for; so does a slot's stand-in
       const at = src.pseudoOf[__state];
-      if (host === 'storybook' && opened && !forced && !reload && !moved && !(at && at.on)) {
-        if (await argsInPlace(tab, args, name)) return;
-      }
+      render.inPlace = host === 'storybook' && opened && !forced && !reload && !fresh && !moved && !(at && at.on) && await argsInPlace(tab, args, name, src.mountOnly);
+      if (render.inPlace) return;
       forced = !!(at && at.on) || reload;
       opened = host === 'storybook';
       // (back from a stated window, a story's tab takes its own again: the host sets one only where it is given)
@@ -408,6 +408,7 @@ export async function governedSource(project, name) {
       else await S.PAGE.open(tab, [{ key: 'c', html: await S.PAGE.fragment(t.name, Object.fromEntries(Object.entries(args).filter(([, v]) => v !== undefined))) }], { tier, viewport: __window || [project.limits.viewportWidth, project.limits.componentWindowHeight] });
       await forceAt(tab, src.pseudoOf[__state]);
     };
+    return render;
   };
   // (every placed component's names and its own, one library built for the run)
   const { contracts } = await import('./official.mjs');
@@ -440,6 +441,8 @@ export async function governedSource(project, name) {
     // matches and restStated reads no enum there (fails safe, no guess)
     defaultsOf: (slug, fc) => { const n = namesIn(slug, fc); return defaultsByArg(fc, n.props, n.recorded); },
     render: renderOn(tab), windowOf, oneWindow,
+    // the args a fresh mount showed the component takes only as it mounts (from-code-run readNew): shared with every fork
+    mountOnly: new Set(),
     // the same source on another tab of the pool, its own page and its own pointer state: what a read beside others is
     // given (readInOrder)
     fork: async () => { const t2 = await S.acquire(); return { ...src, tab: t2, levelsAsked: undefined, render: renderOn(t2) }; },
@@ -455,13 +458,13 @@ export async function governedSource(project, name) {
 
 /* A story's args changed in place, through Storybook's channel, instead of a reload (`args` the read's, an arg left unset
    undefined): Storybook's word that it drew, then the fonts and its pictures (hosts.mjs imagesAnswered, failing at its
-   cap). False where the change cannot be made in place (an option no arg names, a starting value (default…) moved, a boolean moved between unset and set, no word in 3 s, its error screen), so
+   cap). False where the change cannot be made in place (an option no arg names, an arg of `mountOnly` or a starting value (default…) moved, a boolean moved between unset and set, no word in 3 s, its error screen), so
    the caller reloads, which redraws whole. Tested by test-from-code.mjs. */
-export async function argsInPlace(tab, args, name) {
+export async function argsInPlace(tab, args, name, mountOnly = []) {
   const { call } = await import('../shared/cdp.mjs');
   // an arg left unset (where the component's own default draws) is a word on its way in, as JSON drops undefined
   const UNSET = '\u0000unset';
-  const ok = await call(tab, async ([a, sameSrc]) => {
+  const ok = await call(tab, async ([a, sameSrc, mountOnly]) => {
     const UNSET = '\u0000unset';
     try {
     const p = window.__STORYBOOK_PREVIEW__, r = p && p.currentRender;
@@ -487,7 +490,9 @@ export async function argsInPlace(tab, args, name) {
     // (a starting value, React's defaultChecked or defaultValue, is taken once, when the component mounts: changed in
     // place, set or unset, the element keeps the last render's, so only a reload draws it (a radio read checked where it
     // was not, 2026-12-04))
-    if (Object.keys(moved).some((k) => /^default[A-Z]/.test(k))) return false;
+    // (the name only saves a try: an arg of any other name taken so is found by a fresh mount, from-code-run readNew,
+    // and is among `mountOnly` from then on)
+    if (Object.keys(moved).some((k) => /^default[A-Z]/.test(k) || mountOnly.includes(k))) return false;
     // (and a boolean moved between unset and set: checked set, then left unset, turns a controlled input uncontrolled,
     // and React leaves it as it was)
     if (Object.entries(moved).some(([k, v]) => (v === undefined && typeof now[k] === 'boolean') || (now[k] === undefined && typeof v === 'boolean'))) return false;
@@ -510,7 +515,7 @@ export async function argsInPlace(tab, args, name) {
     if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
     return true;
     } catch { return false; }
-  }, [Object.fromEntries(Object.entries(args).map(([k, v]) => [k, v === undefined ? UNSET : v])), same.toString()]).catch(() => false);
+  }, [Object.fromEntries(Object.entries(args).map(([k, v]) => [k, v === undefined ? UNSET : v])), same.toString(), [...mountOnly]]).catch(() => false);
   if (ok) { const H = await import('../parity/hosts.mjs'); await H.fontsAnswered(tab, `${name}, its args changed in place`); await H.imagesAnswered(tab, `${name}, its args changed in place`); }
   return ok;
 }

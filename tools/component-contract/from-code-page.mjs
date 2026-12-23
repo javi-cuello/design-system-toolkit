@@ -411,6 +411,8 @@ export function walkPage({
             // (a frame that scrolls itself cuts what it holds on both axes, css-overflow-3 §3.1; beside its box, by its own word)
             // (clip cuts an axis as hidden does, §3.1, whichever of the two each says; on one alone, or past its edge, said: unsaidOf)
             if ([s.overflowX, s.overflowY].every((v) => /^(hidden|clip)$/.test(v)) || (l === s && e.overflowDirection)) e.overflow = 'hidden';
+            // (clip on both axes may be the browser's own, forced on a field whatever its author writes: whose it is, ownClips)
+            if (s.overflowX === 'clip' && s.overflowY === 'clip') e.clipAsked = true;
             // (and clipping by any value, read whole for what it holds that spills: spilledBoxes)
             if (clipsOverflow(s.overflow)) e.clipped = true;
             // its shadow: drop shadows and inner ones
@@ -521,6 +523,32 @@ function shareResolves(q) {
   height();
   if (was === null) n.removeAttribute('style'); else n.setAttribute('style', was);
   return a !== b;
+}
+
+/* Of the parts of `raw` that compute to clip on both axes, and of a clip's margin, which are the component's own word:
+   a browser's sheet cuts a field, a select or a picture itself, an input's by `!important`, so its author's hidden
+   computes to clip too (browser-fact:native-control-overflow-clip-forced). The cut stands where a rule other than the browser's cuts both axes, in either word, and the
+   margin line where one writes the margin; else each is taken off. A part no selector finds stays as the walk read it. */
+export async function ownClips(raw, { authoredWidth, throughInherit, winning, call, tab, styles, styledAt }) {
+  const MARGIN = '`overflow-clip-margin';
+  for (const e of raw) {
+    const asked = e.clipAsked, margin = (e.unsaid || []).some((w) => w.startsWith(MARGIN)); delete e.clipAsked;
+    if (!asked && !margin) continue;
+    const at = styledAt(e.id);
+    // (asked for its fetch: the element's levels, in `styles` from then on)
+    await authoredWidth(tab, at, 'overflow-x', { raw: true, cache: styles });
+    const levels = await styles.get(at);
+    if (!levels) continue;
+    // (a longhand a shorthand's var() leaves empty is the shorthand's)
+    const said = (p, ...or) => throughInherit(levels, p, (l) => winning((l || []).filter((r) => !r.ua), [p, ...or], { raw: true })).value;
+    // (a var() as the page puts it in, read through a custom property set on the element for the asking)
+    const word = async (p) => { const v = said(p, 'overflow'); return v && v.includes('var(') ? call(tab, ([q, x]) => { const n = document.querySelector(q), was = n.getAttribute('style'); n.setAttribute('style', `${was || ''}; --contract-asked: ${x}`); const got = getComputedStyle(n).getPropertyValue('--contract-asked').trim(); if (was === null) n.removeAttribute('style'); else n.setAttribute('style', was); return got; }, [at, v]) : v; };
+    if (asked && !e.overflowDirection) {
+      const [x, y] = [await word('overflow-x'), await word('overflow-y')].map((v) => (v || '').trim().split(/\s+/));
+      if (![x[0], y[y.length - 1]].every((v) => /^(hidden|clip)$/.test(v))) delete e.overflow;
+    }
+    if (margin && said('overflow-clip-margin') == null) { e.unsaid = e.unsaid.filter((w) => !w.startsWith(MARGIN)); if (!e.unsaid.length) delete e.unsaid; }
+  }
 }
 
 /* Each walked part's sizes, place and gaps as its sheet writes them, not as the engine rounds them (main's read): set
