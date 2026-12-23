@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { track, restUnread, recordedOf, readAt, BOUND, UNNAMED, plainText, partOurs, FIELDS, NOT_CHECKABLE, REASONS, paintsOf, paintOurs, clearVariables, restWalk, restPart, tracksOf, compareSpec, compareContract, propsOfDefs, linksOf, addressParts, client, fetchSets, versionAt, report } from './oracle-figma.mjs';
 
@@ -1110,6 +1111,9 @@ const contract = () => ({ contract: 1, component: 'Chip', props: { size: { type:
     const grid = { layoutMode: 'GRID', gridColumnCount: 3, gridRowCount: 1, gridColumnGap: 8, gridRowGap: 4, gridColumnsSizing: '100px repeat(2, minmax(0, 1fr))', gridRowsSizing: 'fit-content(100%)' };
     const held3 = { columns: 3, rows: 1, columnGap: 8, rowGap: 4, columnSizes: [{ type: 'FIXED', value: 100 }, { type: 'FLEX', value: 1 }, { type: 'FLEX', value: 1 }], rowSizes: [{ type: 'HUG' }] };
     const linked = { type: 'URL', value: 'https://example.com' }, lay = (o) => ({ layout: { direction: 'grid', grid: { ...held3, ...o } } });
+    const filtered = (filters) => ({ type: 'IMAGE', scaleMode: 'FILL', filters }), pattern = { type: 'PATTERN', tileType: 'RECTANGULAR', scalingFactor: 0.5, spacing: { x: 4, y: 2 }, horizontalAlignment: 'CENTER' };
+    const fade = { startRadius: 1, startOffset: { x: 0.5, y: 0 }, endOffset: { x: 0.5, y: 1 } }, grain = { type: 'NOISE', noiseType: 'DUOTONE', noiseSize: 2, density: 0.5, blendMode: 'MULTIPLY' };
+    const layers = (...effectLayers) => ({ effectLayers }), cast = (...l) => ({ shadow: { layers: l } });
     // [id, the layer, what the walk stored, what another value is, the contract part's words, another value there]
     const both = [
       ['layout-grid', grid, { grid: held3 }, { grid: { ...held3, columns: 2 } }, lay(), lay({ columns: 2 })],
@@ -1132,6 +1136,19 @@ const contract = () => ({ contract: 1, component: 'Chip', props: { size: { type:
       ['hyperlink', text({ hyperlink: { type: 'URL', url: linked.value } }), { hyperlink: linked }, { hyperlink: { ...linked, value: 'https://example.org' } }, { hyperlink: linked }, { hyperlink: { type: 'NODE', value: '1:2' } }],
       ['fill-radial', { fills: [far('GRADIENT_RADIAL')] }, { fills: [kept('GRADIENT_RADIAL')] }, { fills: [{ ...kept('GRADIENT_RADIAL'), transform: [[1, 0, 0], [0, 1, 0]] }] }, { background: kept('GRADIENT_RADIAL') }, { background: 'GRADIENT_RADIAL' }],
       ['fill-angular', { fills: [far('GRADIENT_ANGULAR')] }, { fills: [kept('GRADIENT_ANGULAR')] }, { fills: [{ ...kept('GRADIENT_ANGULAR'), stops: [] }] }, { background: kept('GRADIENT_ANGULAR') }, { background: kept('GRADIENT_RADIAL') }],
+      ['fill-diamond', { fills: [far('GRADIENT_DIAMOND')] }, { fills: [kept('GRADIENT_DIAMOND')] }, { fills: [kept('GRADIENT_RADIAL')] }, { background: kept('GRADIENT_DIAMOND') }, { background: { ...kept('GRADIENT_DIAMOND'), transform: [[1, 0, 0], [0, 1, 0]] } }],
+      ['image-filters', { fills: [filtered({ exposure: 0.25, contrast: 0, tint: -0.5 })] }, { fills: [filtered({ exposure: 0.25, tint: -0.5 })] }, { fills: ['IMAGE:FILL'] }, { background: filtered({ exposure: 0.25, tint: -0.5 }) }, { background: filtered({ exposure: 0.5, tint: -0.5 }) }],
+      ['fill-video', { fills: [{ type: 'VIDEO' }] }, { fills: [{ type: 'VIDEO', scaleMode: 'FILL' }] }, { fills: ['IMAGE:FILL'] }, { background: { type: 'VIDEO' } }, { background: 'IMAGE:FILL' }],
+      ['fill-pattern', { fills: [{ ...pattern, sourceNodeId: '1:2', verticalAlignment: 'START' }] }, { fills: [pattern] }, { fills: [{ ...pattern, spacing: { x: 4, y: 8 } }] }, { background: pattern }, { background: { ...pattern, tileType: 'HORIZONTAL_HEXAGONAL' } }],
+      ['shadow-on-vector', { type: 'VECTOR', effects: [fx({})] }, { effectLayers: [{ type: 'DROP_SHADOW', ...one }] }, {}, { shadow: { layers: [{ type: 'DROP_SHADOW', ...one }] } }, { shadow: { layers: [{ type: 'DROP_SHADOW', ...one, x: 5 }] } }],
+      ['progressive-blur', { effects: [{ type: 'LAYER_BLUR', visible: true, radius: 6, blurType: 'PROGRESSIVE', ...fade }] }, layers({ type: 'LAYER_BLUR', blur: 6, blurType: 'PROGRESSIVE', ...fade }), layers({ type: 'LAYER_BLUR', blur: 6, blurType: 'PROGRESSIVE', ...fade, startRadius: 3 }), cast({ type: 'LAYER_BLUR', blur: 6, blurType: 'PROGRESSIVE', ...fade }), cast({ type: 'LAYER_BLUR', blur: 6, blurType: 'PROGRESSIVE', ...fade, endOffset: { x: 1, y: 1 } })],
+      ['noise', { effects: [{ ...grain, visible: true, color: black, secondaryColor: red }] }, layers({ ...grain, color: '#000000', secondaryColor: '#ff0000' }), layers({ ...grain, color: '#000000', secondaryColor: '#000000' }), cast({ ...grain, color: '#000000', secondaryColor: '#ff0000' }), cast({ ...grain, density: 0.75, color: '#000000', secondaryColor: '#ff0000' })],
+      ['noise', { effects: [{ ...grain, visible: true, noiseType: 'MULTITONE', color: black, opacity: 0.5 }] }, layers({ ...grain, noiseType: 'MULTITONE', opacity: 0.5, color: '#000000' }), layers({ ...grain, noiseType: 'MULTITONE', color: '#000000' }), cast({ ...grain, noiseType: 'MULTITONE', opacity: 0.5, color: '#000000' }), cast({ ...grain, noiseType: 'MULTITONE', opacity: 1, color: '#000000' })],
+      ['texture', { effects: [{ type: 'TEXTURE', visible: true, noiseSize: 2, radius: 6, clipToShape: true }] }, layers({ type: 'TEXTURE', blur: 6, noiseSize: 2, clipToShape: true }), layers({ type: 'TEXTURE', blur: 6, noiseSize: 2, clipToShape: false }), cast({ type: 'TEXTURE', blur: 6, noiseSize: 2, clipToShape: true }), cast({ type: 'TEXTURE', blur: 6, noiseSize: 3, clipToShape: true })],
+      ['grid-auto-tracks', { ...grid, gridAutoTracks: 'ROWS', gridItemsPositioning: 'MANUAL' }, { grid: { ...held3, gridAutoTracks: 'ROWS' } }, { grid: held3 }, lay({ gridAutoTracks: 'ROWS' }), lay()],
+      ['grid-auto-flow', { ...grid, gridAutoTracks: 'NONE', gridItemsPositioning: 'ROW_AUTO_FLOW' }, { grid: { ...held3, gridItemsPositioning: 'ROW_AUTO_FLOW' } }, { grid: held3 }, lay({ gridItemsPositioning: 'ROW_AUTO_FLOW' }), lay()],
+      ['css-overflow-scroll', { overflowDirection: 'VERTICAL_SCROLLING' }, { overflowDirection: 'VERTICAL' }, { overflowDirection: 'BOTH' }, { overflowDirection: 'VERTICAL' }, { overflowDirection: 'HORIZONTAL' }],
+      ['css-overflow-scroll', { overflowDirection: 'HORIZONTAL_AND_VERTICAL_SCROLLING' }, { overflowDirection: 'BOTH' }, {}, { overflowDirection: 'BOTH' }, { overflowDirection: 'VERTICAL' }],
       ['fill-image-tile', { fills: [{ type: 'IMAGE', scaleMode: 'TILE', scalingFactor: 0.5 }] }, { fills: [{ type: 'IMAGE', scaleMode: 'TILE', scalingFactor: 0.5 }] }, { fills: ['IMAGE:TILE'] }, { background: { type: 'IMAGE', scaleMode: 'TILE', scalingFactor: 0.5 } }, { background: { type: 'IMAGE', scaleMode: 'TILE', scalingFactor: 2 } }],
       ['fill-blend', { fills: [{ ...solid(1), blendMode: 'MULTIPLY' }] }, { fills: [{ type: 'SOLID', color: '#ff0000', blendMode: 'MULTIPLY' }] }, { fills: ['#ff0000'] }, { background: { type: 'SOLID', color: '#ff0000', blendMode: 'MULTIPLY' } }, { background: '#ff0000' }],
       ['layout-grids', { layoutGrids: [{ pattern: 'COLUMNS', visible: true, color: red, alignment: 'STRETCH', sectionSize: 0, gutterSize: 16, offset: 24, count: 12 }] }, { layoutGrids: [{ pattern: 'COLUMNS', visible: true, color: red, alignment: 'STRETCH', gutterSize: 16, offset: 24, count: 12 }] }, { layoutGrids: [{ pattern: 'COLUMNS', visible: true, color: red, alignment: 'STRETCH', gutterSize: 8, offset: 24, count: 12 }] },
@@ -1152,6 +1169,7 @@ const contract = () => ({ contract: 1, component: 'Chip', props: { size: { type:
       .rows.filter((r) => r.path === 'Layer' && fields.includes(r.kind.replace('spec:', '').split('.')[0])).map((r) => r.kind);
     // covers oracle: layout-grid grid-track-sizes grid-gap grid-child-span grid-child-anchor grid-child-align fill-in-grid drop-shadow inner-shadow shadow-behind-node shadow-blend shadow-on-text
     // covers oracle: layer-blur background-blur align-content aspect-ratio stroke-miter stroke-style opentype hyperlink fill-radial fill-angular fill-image-tile fill-blend layout-grids mask
+    // covers oracle: fill-diamond image-filters fill-video fill-pattern shadow-on-vector progressive-blur noise texture grid-auto-tracks grid-auto-flow css-overflow-scroll
     for (const [id, raw, stored, other, part, otherPart, up] of both) {
       const fields = Object.keys(stored);
       assert.match(sources.get(id) || '', /^https:/, `${id} is a capability with a source`);
@@ -1160,8 +1178,26 @@ const contract = () => ({ contract: 1, component: 'Chip', props: { size: { type:
       assert.deepEqual(parted(raw, part, up), [], `${id}: a contract that says it is alike`);
       assert.equal(parted(raw, otherPart, up).length, 1, `${id}: a contract that says otherwise is not`);
       // a walk from before any of them recorded none of it: nothing of it is a row
-      if (id !== 'fill-in-grid') assert.deepEqual(raised(raw, id === 'mask' ? { mask: true } : id === 'fill-blend' ? { fills: ['#ff0000'] } : id === 'fill-image-tile' ? { fills: ['IMAGE:TILE'] } : /^fill-/.test(id) ? { fills: [raw.fills[0].type] } : {}, fields, up, '0.90.0'), [], `${id}: an older walk's silence is no row`);
+      if (id !== 'fill-in-grid') assert.deepEqual(raised(raw, id === 'mask' ? { mask: true } : id === 'fill-blend' ? { fills: ['#ff0000'] } : id === 'fill-image-tile' ? { fills: ['IMAGE:TILE'] } : id === 'image-filters' ? { fills: ['IMAGE:FILL'] } : /^fill-/.test(id) ? { fills: [raw.fills[0].type] } : {}, fields, up, '0.90.0'), [], `${id}: an older walk's silence is no row`);
     }
+    // what REST has no word for is left out of the comparison and said by name, on both sides: a video's scale mode, a
+    // noise's size where its two axes differ, and the third handle of a gradient that is not linear
+    const quiet = (raw, stored, part) => { const doc = root([layer(raw)]);
+      const spec = compareSpec('box', doc, { name: 'Box', variants: [{ name: 'Box', type: 'COMPONENT', w: 50, h: 50, children: [{ name: 'Layer', ...stored }] }] }, bare);
+      const code = compareContract('box', doc, { component: 'Box', props: {}, variants: [], anatomy: { root: { kind: 'container' }, layer: { kind: 'container', parent: 'root', ...part } } }, { ...bare, mains: new Map(), icons: new Set() });
+      return [spec, code].map((x) => [x.rows.filter((r) => /:(fills|effectLayers|background|shadow)$/.test(r.kind)).length, Object.entries(x.skipped).filter(([k]) => /unread|REST silent/.test(k) && /^(fills|effectLayers|background|shadow)/.test(k))]); };
+    const video = { type: 'VIDEO', scaleMode: 'FILL' }, uneven = { ...grain, noiseSize: { x: 1, y: 3 }, color: '#000000' };
+    assert.deepEqual(quiet({ fills: [{ type: 'VIDEO' }] }, { fills: [video] }, { background: video }), [[0, [['fills.scaleMode: REST silent', 1]]], [0, [['background.scaleMode: REST silent', 1]]]]);
+    assert.deepEqual(quiet({ effects: [{ ...grain, color: black }] }, layers(uneven), cast(uneven)), [[0, [['effectLayers.noiseSize: two axes, REST silent', 1]]], [0, [['shadow.noiseSize: two axes, REST silent', 1]]]]);
+    for (const type of ['GRADIENT_RADIAL', 'GRADIENT_ANGULAR', 'GRADIENT_DIAMOND']) assert.deepEqual(quiet({ fills: [far(type)] }, { fills: [kept(type)] }, { background: kept(type) }), [[0, [['fills: a gradient\'s third handle, unread', 1]]], [0, [['background: a gradient\'s third handle, unread', 1]]]], type);
+    // the same answer in another time zone and locale: every layer above, compared again by a process in each
+    const child = `import fs from 'node:fs'; const { restWalk, restPart, compareSpec } = await import(process.argv[1]); const { layers, ctx } = JSON.parse(fs.readFileSync(0, 'utf8'));
+      const root = (kids) => ({ id: 'c', name: 'Box', type: 'COMPONENT', size: { x: 50, y: 50 }, children: kids });
+      console.log(JSON.stringify([new Date(17e11).getHours(), (1234.5).toLocaleString(), layers.map(([l, stored]) => [restWalk(l, ctx, 1, root([l]), 0), restPart(l, root([l]), ctx, new Map()), compareSpec('box', root([l]), { name: 'Box', variants: [{ name: 'Box', type: 'COMPONENT', w: 50, h: 50, children: [{ name: 'Layer', ...stored }] }] }, ctx)])]));`;
+    const input = JSON.stringify({ ctx: bare, layers: [...rows, ...both].map(([, raw, stored]) => [layer(raw), stored]) });
+    const [here, there] = [{ TZ: 'UTC', LC_ALL: 'en_US.UTF-8' }, { TZ: 'Pacific/Kiritimati', LC_ALL: 'tr_TR.UTF-8' }].map((env) => { const r = spawnSync(process.execPath, ['--input-type=module', '-e', child, new URL('./oracle-figma.mjs', import.meta.url).href], { input, env: { ...process.env, ...env }, encoding: 'utf8', maxBuffer: 1 << 26 }); assert.equal(r.status, 0, r.stderr); return JSON.parse(r.stdout); });
+    assert.deepEqual([here[0], there[0], here[1], there[1]], [22, 12, '1,234.5', '1.234,5'], 'the two processes are in two zones and two locales');
+    assert.equal(here[2].length, rows.length + both.length); assert.deepEqual(there[2], here[2], 'the same answer in both');
     // the whole comparison, a contract's grid, cell, border and shadow each held field by field; a bound spread stored as 0 is unsaid
     const boundSpread = { type: 'DROP_SHADOW', x: 0, y: 1, blur: 2, spread: 5, color: '#000000', blendMode: 'NORMAL' };
     const whole = (says) => compareContract('box', { ...root([{ ...layer(lined({ strokeMiterAngle: 60, effects: [fx({ spread: 0, boundVariables: { spread: { id: 'v' } } })] })), ...cellRest }]), ...grid },
