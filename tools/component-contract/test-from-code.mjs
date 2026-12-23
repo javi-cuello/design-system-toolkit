@@ -411,11 +411,15 @@ const ok = (name, cond, detail) => { n++; if (!cond && detail !== undefined) con
     const browser = await launch({});
     try {
       const tab = await attach(await newPage(browser.endpoint));
-      await navigate(tab, 'http://round-trip.test/', { html: '<!doctype html><style>body { margin: 0 } .bar { position: fixed; inset: auto 0 0 0; z-index: 9; display: flex; cursor: pointer } .bar > * { width: 40px; height: 20px } .up { position: relative; z-index: 3 } .pin { position: fixed; top: 8px }</style><div id="stage"><div class="bar"><div class="up">A</div><div class="plain">B</div><div class="pin">C</div></div></div>' });
-      const raw = await walkPage({ call, figmaContract: null, others: {}, partClass: null, partModifiers: null, iconClass: null, marks: [], shownSel: {}, zeroShown: {}, swapSel: {}, ownRoots: {}, named: [], designNames: null, L: { tab, container: '#stage', instancePattern: null, root: '.bar' }, rootAt: '.bar', drawnHere: () => ({}), entryIds: null, modeKeys: [], stateKeyed: null, glyphs: {} });
+      await navigate(tab, 'http://round-trip.test/', { html: '<!doctype html><style>body { margin: 0 } .bar { position: fixed; inset: auto 0 0 0; z-index: 9; display: flex; cursor: pointer } .bar > * { width: 40px; height: 20px } .up { position: relative; z-index: 3 } .pin { position: fixed; top: 8px } .alone { position: relative; z-index: 4 }</style><div id="stage"><div class="bar"><div class="up">A</div><div class="plain"><b class="alone">B</b></div><div class="pin">C</div></div></div>' });
+      const walked = () => walkPage({ call, figmaContract: null, others: {}, partClass: null, partModifiers: null, iconClass: null, marks: [], shownSel: {}, zeroShown: {}, swapSel: {}, ownRoots: {}, named: [], designNames: null, L: { tab, container: '#stage', instancePattern: null, root: '.bar' }, rootAt: '.bar', drawnHere: () => ({}), entryIds: null, modeKeys: [], stateKeyed: null, glyphs: {} });
+      const raw = await walked(), again = await walked();
       const root = (raw || []).find((e) => e.parent == null) || {}, by = (w) => (raw || []).find((e) => e.content === w) || {}, says = (e, re) => (e.unsaid || []).some((w) => re.test(w));
       // covers from-code: css-z-index css-cursor
-      ok('a child whose z-index paints it out of its order says so, one its order holds does not, and a root says its own', says(by('A'), /`z-index: 3`/) && !says(by('B'), /z-index/) && says(root, /`z-index: 9`/), JSON.stringify(raw));
+      ok('a child whose z-index paints it out of its order says so, one its order holds does not, and a root says its own', says(by('A'), /`z-index: 3`/) && !says(raw.find((e) => e.id === 'div_2') || {}, /z-index/) && says(root, /`z-index: 9`/), JSON.stringify(raw));
+      ok('an only child\'s z-index is said: no order can hold it', says(by('B'), /`z-index: 4`/), JSON.stringify(raw));
+      // (what a walk leaves on the page, a mark or a class, would show in the next one)
+      ok('one page walked twice gives the same bytes', !!raw && JSON.stringify(again) === JSON.stringify(raw), JSON.stringify([raw, again]));
       ok('a cursor is the part\'s that sets it, never what it holds', root.cursor === 'pointer' && !raw.some((e) => e !== root && e.cursor), JSON.stringify(raw));
       ok('a root and a part fixed against the window say so', /position: fixed/.test(root.unfixed || '') && /position: fixed/.test(by('C').unfixed || ''), JSON.stringify(raw));
       tab.close();
@@ -448,14 +452,15 @@ const ok = (name, cond, detail) => { n++; if (!cond && detail !== undefined) con
       two: box(4, { background: 'color-mix(in oklab, #ff0000 50%, #0000ff)' }),
       left: text(5, 'Left', { textAlign: 'start' }), middle: text(6, 'Middle', { textAlign: 'center' }), right: text(7, 'Right', { textAlign: 'end' }), even: text(8, 'Even', { textAlign: 'justify' }),
       points: box(12, { cursor: 'pointer' }), tall: text(13, 'Tall', { writingMode: 'vertical-rl', width: 'hug', height: 'hug' }),
-      line: box(14, { width: 400 }), gives: box(0, { parent: 'line', width: 60, flexShrink: 1 }), keeps: box(1, { parent: 'line', width: 60 }), stays: box(2, { parent: 'line', width: 'fill', flexShrink: 0 }), quarter: box(3, { parent: 'line', width: '25%' }),
+      line: box(14, { width: 400 }), mark: { kind: 'graphic', parent: 'line', order: 4, icon: '#ff0000', width: 16, height: 16, flexShrink: 1 }, gives: box(0, { parent: 'line', width: 60, flexShrink: 1 }), keeps: box(1, { parent: 'line', width: 60 }), stays: box(2, { parent: 'line', width: 'fill', flexShrink: 0 }), quarter: box(3, { parent: 'line', width: '25%' }),
       cast: text(9, 'Cast', { shadow: cast }), link: text(10, 'Link', { hyperlink: link }), runs: text(11, 'One words', { styledTextSegments: runs }) };
     put(path.join(comps, 'card', 'contract.json'), { contract: 1, component: 'Card', props: { on: { type: 'boolean', default: false, axis: true, figma: 'On' } }, anatomy, variants: [{ when: { on: true }, set: { 'root.background': '#eeeeee' } }] });
-    const kidsOf = (up) => Object.entries(anatomy).filter(([, p]) => p.parent === up).map(([id, p]) => ({ name: id[0].toUpperCase() + id.slice(1), type: p.kind === 'text' ? 'TEXT' : 'FRAME', w: p.width === 'fill' ? 320 : p.width, h: p.height, ...(p.kind === 'text' ? { text: p.content } : kidsOf(id).length && { children: kidsOf(id) }) }));
+    const kidsOf = (up) => Object.entries(anatomy).filter(([, p]) => p.parent === up).map(([id, p]) => ({ name: id[0].toUpperCase() + id.slice(1), type: p.kind === 'text' ? 'TEXT' : p.kind === 'graphic' ? 'VECTOR' : 'FRAME', w: p.width === 'fill' ? 320 : p.width, h: p.height, ...(p.kind === 'text' ? { text: p.content } : kidsOf(id).length && { children: kidsOf(id) }) }));
     put(path.join(comps, 'card', 'figma.json'), { name: 'Card', id: '1:1', page: 'P', description: '', props: { On: { type: 'VARIANT', values: ['False', 'True'], default: 'False' } }, key: 'k1', default: { name: 'On=False', type: 'COMPONENT', w: 400, h: 300, sizing: 'FIXED/HUG', children: kidsOf('root') }, variants: [{ name: 'On=False' }, { name: 'On=True' }] });
     if (!fs.existsSync(findChrome())) ok('Chrome is here to read a page\'s fields in (none found: install Chrome, the toolkit\'s one browser)', false);
     else {
-      const r = spawnSync(process.execPath, [new URL('./from-code.mjs', import.meta.url).pathname, '--project', 'p', 'card', '--self'], { encoding: 'utf8', env: { ...process.env, TOOLKIT_PROJECTS_ROOT: home, TOOLKIT_READ_CACHE: 'off' } });
+      const read = () => spawnSync(process.execPath, [new URL('./from-code.mjs', import.meta.url).pathname, '--project', 'p', 'card', '--self'], { encoding: 'utf8', env: { ...process.env, TOOLKIT_PROJECTS_ROOT: home, TOOLKIT_READ_CACHE: 'off' } });
+      const r = read();
       const out = path.join(repo, 'figma-design-system', 'round-trip', 'self', 'from-code', 'card.json'), j = fs.existsSync(out) ? JSON.parse(fs.readFileSync(out, 'utf8')) : null, a = j ? j.contract.anatomy : {}, of = (id) => a[id] || {};
       const wrong = [['grid-gap', [((of('cells').layout || {}).grid || {}).rowGap, ((of('cells').layout || {}).grid || {}).columnGap], [12, 8]],
         ['strokes-in-layout', of('ringed').border, { color: 'rgba(255, 0, 0, 1)', width: 2, inLayout: true }],
@@ -468,9 +473,12 @@ const ok = (name, cond, detail) => { n++; if (!cond && detail !== undefined) con
         ['hyperlink, the markup\'s', [of('link').content, of('link').hyperlink], ['Link', undefined]],
         ['css-cursor', [of('points').cursor, of('left').cursor], ['pointer', undefined]],
         ['css-logical-direction', [of('tall').writingMode, of('left').writingMode], ['vertical-rl', undefined]],
-        ['css-flex-basis-shrink', ['line/gives', 'line/keeps', 'line/stays', 'line/quarter', 'line'].map((id) => of(id).flexShrink), [1, undefined, 0, undefined, undefined]],
+        ['css-flex-basis-shrink', ['line/gives', 'line/keeps', 'line/stays', 'line/quarter', 'line', 'line/mark'].map((id) => of(id).flexShrink), [1, undefined, 0, undefined, undefined, 1]],
         ['a share along the flow', of('line/quarter').width, '25%'],
         ['mixed-ranges', of('runs').styledTextSegments, runs]].filter(([, got, want]) => !isDeepStrictEqual(got, want));
+      // (when it was read and how long that took, `at` and `seconds`, are the run's and not the page's)
+      const bytes = (x) => JSON.stringify({ ...x, at: null, seconds: null }); fs.rmSync(out, { force: true }); const twice = read();
+      ok('one page read twice by the whole reader gives the same bytes', !!j && twice.status === 0 && fs.existsSync(out) && bytes(JSON.parse(fs.readFileSync(out, 'utf8'))) === bytes(j), JSON.stringify([twice.status, twice.stderr.slice(-400), j && fs.existsSync(out) && Object.entries(JSON.parse(fs.readFileSync(out, 'utf8'))).filter(([k, v]) => !['at', 'seconds'].includes(k) && JSON.stringify(v) !== JSON.stringify(j[k])).map(([k, v]) => [k, v, j[k]])]).slice(0, 1200));
       // covers from-code: grid-gap strokes-in-layout max-width align-left-center-right align-justified shadow-on-text mixed-ranges
       ok('a page\'s grid gaps, laid out stroke, maximum, alignments, mixed colours, text shadow and mixed parts read back as the contract states them', r.status === 0 && !wrong.length, JSON.stringify([r.status, wrong, r.stderr.slice(-400)]));
     }

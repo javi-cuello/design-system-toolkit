@@ -1480,6 +1480,8 @@ export async function openLibrary(label, { rebuild = false } = {}) {
   try { project = await loadParity(label); } catch (e) { fail(e.message); }
   if (project.mode !== 'compared') fail(`${label}: its code follows the design and is governed by tools/parity/run.mjs, not compared`);
   const { where, lib, repo } = project;
+  // (a project with only code has no tokens file until its sheets are read into one)
+  if (!project.snapshot) fail(`${label}: no tokens file at ${where.paths.tokens}: a project's own custom properties are read into it by \`node tools/tokens/from-css.mjs ${where.paths.tokens} <sheet.css>...\`, its sheets in the order its page loads them`);
   const ctx = req('../snapshot/projects.cjs').auditContext(where.doc);
   const P = project.parity;
   const components = {};

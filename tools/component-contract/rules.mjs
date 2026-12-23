@@ -849,6 +849,7 @@ export const cssSize = (v) => typeof v === 'string' && /^(?:[+-]?(?:\d+\.?\d*|\.
 export const shareOf = (css) => (SHARE.test(css) ? `\`${css}\`: a share of the viewport or a container, no fill, hug or pixel size` : undefined);
 const sized = (value, css) => ({ value, ...(shareOf(css) ? { lossy: shareOf(css) } : /^fit-content\(/.test(css) && { lossy: `\`${css}\`: the content's size up to that length, read as hug` }) });
 const word = (v) => (v == null ? '' : String(v).trim());
+const NOTHING = /^0(px|rem|em|%)?$/;
 const grows = (flex, grow) => {
   const g = word(grow);
   if (g) return parseFloat(g) > 0;
@@ -860,14 +861,12 @@ const grows = (flex, grow) => {
   return parseFloat(f.split(/\s+/)[0]) > 0;
 };
 
-/* How far a flex item gives way (`shrink`, its computed flex-shrink) where that is not what its size, as read (`size`),
-   already gives it: 0 for a hug or a size, 1 for a fill, as css.mjs writes them, and CSS's initial 1 where its sheet
-   states no size or flex along the flow (css-flexbox-1 §7.1.1); else null. `own` and `parent` as sizeFromCss takes them. */
-export function shrinkFromCss(shrink, own, parent, size) {
-  const [logical, physical] = /column/.test(word(parent['flex-direction'])) ? ['block-size', 'height'] : ['inline-size', 'width'];
-  const stated = [own.flex, own['flex-basis'], own[logical] ?? own[physical]].some((v) => word(v) && word(v) !== 'auto');
-  return shrink === (size === 'fill' ? 1 : 0) || (!stated && shrink === 1) ? null : shrink;
-}
+/* How far a part of each size along its parent's flow gives way, as css.mjs writes that size: a fill `1 1 0`, a hug or a
+   size of its own `none`, 0 0 auto (css-flexbox-1 §7.1.1). test-rules.mjs holds it to css.mjs's own output. */
+export const shrinkGiven = (size) => (size === 'fill' ? 1 : 0);
+/* A flex item's computed flex-shrink where that is not what its size, as read (`size`), already gives it, CSS's initial 1
+   on one that hugs too; else null. */
+export const shrinkFromCss = (shrink, size) => (shrink === shrinkGiven(size) ? null : shrink);
 
 export function sizeFromCss(axis, own, parent, { root = false } = {}) {
   const inline = axis === 'width';
@@ -881,10 +880,13 @@ export function sizeFromCss(axis, own, parent, { root = false } = {}) {
     // a basis that is a length, not growing: flex: 0 0 24px, or flex: 0 24px
     const basis = word(own['flex-basis']) || (parts.length === 3 ? parts[2] : parts.length === 2 && (isLength(parts[1]) || /%$/.test(parts[1])) && !BARE.test(parts[1]) ? parts[1] : '');
     // (a zero basis is no size: the item is its content's)
-    const based = (isLength(basis) || /%$/.test(basis)) && !/^0(px|rem|em|%)?$/.test(basis);
+    const based = (isLength(basis) || /%$/.test(basis)) && !NOTHING.test(basis);
     if (grows(own.flex, own['flex-grow'])) {
-      const lone = !basis && parts.length === 1 && (isLength(parts[0]) || /%$/.test(parts[0])) && !BARE.test(parts[0]) && !/^0(px|rem|em|%)?$/.test(parts[0]) ? parts[0] : based ? basis : null;
-      return { value: 'fill', ...(lone && { lossy: `\`flex-basis: ${lone}\`: the size it grows from, which the contract has no word for beside growth; read as fill` }) };
+      const lone = !basis && parts.length === 1 && (isLength(parts[0]) || /%$/.test(parts[0])) && !BARE.test(parts[0]) ? parts[0] : basis;
+      // (a basis of auto, stated or left as it is, is the size the part states along the flow: css-flexbox-1 §7.2.1)
+      const auto = lone === 'auto' || (!lone && (!parts.length || /^(auto|none|initial)$/.test(word(own.flex))));
+      const from = auto && size !== '100%' ? size : lone, named = auto ? [inline ? 'inline-size' : 'block-size', axis].find((p) => own[p] != null) : 'flex-basis';
+      return { value: 'fill', ...((isLength(from) || /%$/.test(from)) && !NOTHING.test(from) && { lossy: `\`${named}: ${from}\`: the size it grows from, which the contract has no word for beside growth; read as fill` }) };
     }
     // (a share of the parent, the string a contract holds one as: cssSize)
     if (based) return /%$/.test(basis) ? { value: basis } : sized(basis, basis);

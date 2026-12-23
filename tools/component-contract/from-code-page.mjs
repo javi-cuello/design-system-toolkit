@@ -457,6 +457,8 @@ export function walkPage({
           if (host) host.overlap = true;
           // (a z-index no order holds: it paints the child over or under a sibling its place in the order puts it the other side of)
           if (first === false) ranked.forEach((e, i) => { const z = (x) => (x.stack && x.stack.z) ?? 0; if (z(e) && ranked.some((x, j) => (z(e) - z(x)) * (i - j) < 0)) (e.unsaid || (e.unsaid = [])).push(`\`z-index: ${z(e)}\`: it stacks out of its place in the order, which is read as laid out`); });
+          // (nor one on the only child its box holds, which stacks among what lies outside the box, or nothing)
+          if (ranked.length === 1 && Number.isFinite((ranked[0].stack || {}).z)) (ranked[0].unsaid || (ranked[0].unsaid = [])).push(`\`z-index: ${ranked[0].stack.z}\`: it is the only part its box holds, so no order says it`);
           ranked.forEach((e, i) => { if (!e.keepOrder) e.order = i; delete e.keepOrder; delete e.cssOrder; delete e.stack; delete e.rect; delete e.rects; });
         }
         return out;
@@ -572,6 +574,8 @@ export async function readSizes({
         }
         // (an icon mark, the empty element to-markup leaves for the icon set's component, is a box the sheet sizes: its
         // fill, hug or length read as any box's; an svg draws at its own size)
+        // (how far an svg gives way is read all the same: its size is a length on either axis)
+        if (e.kind === 'graphic' && !mark.has(e.id) && !e.absolute && shrink != null) { const n = shrinkFromCss(shrink, e.width); if (n != null) e.flexShrink = n; }
         if ((e.kind === 'graphic' && !mark.has(e.id)) || e.absolute) continue;
         const own = {}, up = {};
         // words loose in a box (no element of their own) are its anonymous child: the box is their parent
@@ -657,7 +661,7 @@ export async function readSizes({
           if (lossy && !notes.includes(`${e.id}: ${axis} ${lossy}`)) notes.push(`${e.id}: ${axis} ${lossy}`);
           if (turnedHere) { const k = axis === 'width' ? 'height' : 'width', j = 1 - i; e[k] = v === 'hug' || v === 'fill' ? v : lengthOf(v) ?? (e.box ? e.box[j] : e[k]); continue; }
           e[axis] = v === 'hug' || v === 'fill' || /^[\d.]+%$/.test(v) ? v : lengthOf(v) ?? (e.box ? e.box[i] : e[axis]);
-          if (shrink != null && (axis === 'height') === /column/.test(String(up['flex-direction'] || ''))) { const n = shrinkFromCss(shrink, own, up, v); if (n != null) e.flexShrink = n; }
+          if (shrink != null && (axis === 'height') === /column/.test(String(up['flex-direction'] || ''))) { const n = shrinkFromCss(shrink, v); if (n != null) e.flexShrink = n; }
           // a root sized by the room it is read in (the room's own width, which from-code set): what it renders at, never
           // the room's number, so a max-width, a margin or a min-width of its own still shows
           if (e.parent == null && room && axis === 'width' && v === `${room}px` && e.box) e.width = e.box[0];

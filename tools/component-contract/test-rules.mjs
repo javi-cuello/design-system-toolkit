@@ -51,13 +51,20 @@ ok('a 100% height in a flex parent with no height of its own is auto, so hugs, a
 { const of = (own, up = row, axis = 'width') => { const r = sizeFromCss(axis, own, up); return [r.value, !!r.lossy && (/`([^`]+)`/.exec(r.lossy) || [])[1]]; }, is = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   ok('a flex basis in per cent is the size along the flow, in a row its width and in a column its height', is(of({ flex: '0 0 25%' }), ['25%', false]) && is(of({ 'flex-basis': '25%' }), ['25%', false]) && is(of({ flex: '0 25%' }), ['25%', false]) && is(of({ flex: '0 0 25%' }, column, 'height'), ['25%', false]), JSON.stringify(of({ flex: '0 0 25%' })));
   ok('…as css.mjs writes one, a size in per cent that neither grows nor shrinks', is(of({ 'inline-size': '25%', flex: 'none' }), ['25%', false]) && is(of({ width: '100%' }), ['fill', false]));
+  ok('a size under a basis of auto is what the part grows from (css-flexbox-1 §7.2.1), said; under a basis of its own it is not used',
+    is(of({ flex: '1 1 auto', width: '200px' }), ['fill', 'width: 200px']) && is(of({ flex: 'auto', width: '30%' }), ['fill', 'width: 30%']) && is(of({ 'flex-grow': '1', 'inline-size': '200px' }), ['fill', 'inline-size: 200px']) && is(of({ flex: '1 1 auto', height: '20px' }, column, 'height'), ['fill', 'height: 20px'])
+    && [{ flex: '1', width: '200px' }, { flex: '1 1 0', width: '200px' }, { flex: '1 1 auto', width: '100%' }, { flex: '1 1 auto', width: 'auto' }, { flex: 'auto', width: '0' }].every((o) => is(of(o), ['fill', false])), JSON.stringify([of({ flex: '1 1 auto', width: '200px' }), of({ flex: '1', width: '200px' })]));
   ok('a basis beside growth is said, the part a fill; one of nothing is not', is(of({ flex: '1 1 200px' }), ['fill', 'flex-basis: 200px']) && is(of({ flex: '200px' }), ['fill', 'flex-basis: 200px']) && is(of({ 'flex-grow': '1', 'flex-basis': '30%' }), ['fill', 'flex-basis: 30%'])
     && ['1', '1 1 0', '1 1 0%', '1 1 0px', 'auto', '1 1 auto'].every((flex) => is(of({ flex }), ['fill', false])), JSON.stringify([of({ flex: '1 1 200px' }), of({ flex: '200px' })])); }
-// how far a part shrinks, only where its size does not already say it
-{ const R = await import('./rules.mjs'), of = (n, own, v) => (R.shrinkFromCss ? R.shrinkFromCss(n, own, row, v) : 'none');
-  ok('a flex-shrink is read where it is not what the size gives: 0 for a hug or a size, 1 for a fill or no size stated',
-    of(1, {}, 'hug') === null && of(0, { flex: 'none' }, 'hug') === null && of(1, { flex: '1 1 0' }, 'fill') === null && of(0, { width: '40px', flex: 'none' }, 40) === null
-    && of(1, { flex: '0 1 auto' }, 'hug') === 1 && of(1, { width: '40px' }, 40) === 1 && of(0, { flex: '1 0 0' }, 'fill') === 0 && of(2, {}, 'hug') === 2); }
+// how far a part shrinks, wherever its size, as css.mjs writes it, does not already say it: a sheet that states no size and
+// leaves CSS's initial 1 hugs, and a hug is written `flex: none`, so the 1 is stated too (2026-12-23)
+{ const R = await import('./rules.mjs'), of = (n, v) => (R.shrinkGiven ? R.shrinkFromCss(n, v) : 'none');
+  ok('a flex-shrink is read where it is not what the size gives: 0 for a hug or a size, 1 for a fill',
+    of(0, 'hug') === null && of(0, 40) === null && of(0, '25%') === null && of(1, 'fill') === null
+    && of(1, 'hug') === 1 && of(1, 40) === 1 && of(1, '25%') === 1 && of(0, 'fill') === 0 && of(2, 'hug') === 2);
+  // the one table held to what css.mjs writes for each size
+  const { declarations } = await import('./css.mjs'), flexOf = (width) => (declarations({ width }, { row: true, flow: true }, () => null).decls.find(([p]) => p === 'flex') || [])[1];
+  ok('…as css.mjs writes each size along the flow', !!R.shrinkGiven && ['hug', 'fill', 40, '25%'].every((v) => R.shrinkGiven(v) === (flexOf(v) === 'none' ? 0 : +String(flexOf(v)).split(' ')[1])), JSON.stringify(['hug', 'fill', 40, '25%'].map(flexOf))); }
 // covers from-code: css-flex-basis-shrink
 ok('a basis written as a token, a calc() or zero: the token or calc() is the size, zero is none',
   size('width', { flex: '0 var(--size-6)' }, row) === 'var(--size-6)' && size('width', { flex: '0 0 calc(8px * 2)' }, row) === 'calc(8px * 2)' && size('width', { flex: '0 0 0px' }, row) === 'hug');
