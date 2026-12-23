@@ -5717,6 +5717,7 @@ ok('inWordsOf: neither a drawn prop of another case nor one of another type is t
     ['negative-gap', row({ gap: -8 }), 'itemSpacing', -8], ['item-spacing-auto', row({ align: 'space-between' }), 'primaryAxisAlignItems', 'SPACE_BETWEEN'],
     ...[['start', 'MIN'], ['center', 'CENTER'], ['end', 'MAX']].flatMap(([v, want]) => [['main-align-start-center-end', row({ align: v, crossAlign: 'baseline' }), 'primaryAxisAlignItems', want], ['cross-align', row({ align: 'space-between', crossAlign: v }), 'counterAxisAlignItems', want]]),
     ['cross-align-baseline', row({ crossAlign: 'baseline' }), 'counterAxisAlignItems', 'BASELINE'],
+    ['main-align-space-evenly', row({ align: 'space-evenly' }), 'primaryAxisAlignItems', 'SPACE_EVENLY'], ['main-align-space-around', row({ align: 'space-around' }), 'primaryAxisAlignItems', 'SPACE_AROUND'],
     ...[['constraint-min', 'min', 'MIN'], ['constraint-max', 'max', 'MAX'], ['constraint-center', 'center', 'CENTER']].map(([id, v, want]) => [id, pin(v, v), 'constraints', { horizontal: want, vertical: want }, free]),
     ['rotation', box({ rotation: 30 }), 'rotation', 30], ['flip', { ...pin('min', 'min'), flip: 'x' }, 'relativeTransform', [[-1, 0, 50], [0, 1, 5]], free], ['flip', { ...pin('min', 'min'), flip: 'y' }, 'relativeTransform', [[1, 0, 10], [0, -1, 25]], free],
     ...[['height', 'HEIGHT'], ['width_and_height', 'WIDTH_AND_HEIGHT'], ['none', 'NONE']].map(([v, want]) => [`text-autoresize-${v.replace(/_(and_)?/g, '-')}`, text({ autoResize: v }), 'textAutoResize', want]),
@@ -5778,7 +5779,7 @@ ok('inWordsOf: neither a drawn prop of another case nor one of another type is t
     const c = caps.get(id), got = field.split('.').reduce((v, k) => (v == null ? v : v[k]), Object.entries(r.shape).find(([k]) => k.endsWith(`/P${i}`))[1]);
     return c && c.source && isDeepStrictEqual(got, want) ? [] : [{ id, figma: c && c.figma, source: c && c.source, field, want, got: got === undefined ? 'none' : got, said: r.missing.filter((m) => new RegExp(`\\bp${i}\\b`, 'i').test(m)) }];
   });
-  // covers to-figma: layout-grid grid-track-sizes grid-gap grid-child-span grid-child-anchor grid-child-align item-spacing-auto main-align-start-center-end cross-align cross-align-baseline wrap counter-axis-spacing
+  // covers to-figma: layout-grid grid-track-sizes grid-gap grid-child-span grid-child-anchor grid-child-align item-spacing-auto main-align-start-center-end main-align-space-evenly main-align-space-around cross-align cross-align-baseline wrap counter-axis-spacing
   // covers to-figma: negative-gap fill-in-grid text-autoresize-width-height text-autoresize-height text-autoresize-none text-autoresize-truncate constraint-min constraint-max constraint-center rotation flip fill-linear
   // covers to-figma: fill-radial fill-angular fill-diamond gradient-stops fill-image-fill fill-image-fit fill-image-crop image-filters fill-multiple fill-opacity fill-visible text-fill
   // covers to-figma: stroke-center stroke-outside stroke-per-side stroke-gradient stroke-multiple drop-shadow inner-shadow shadow-multiple shadow-spread shadow-behind-node shadow-blend shadow-on-vector
@@ -5862,5 +5863,55 @@ ok('inWordsOf: neither a drawn prop of another case nor one of another type is t
     && /^Label#/.test((drawn('Rest', 'False', '/Label').componentPropertyReferences || {}).characters) && drawn('Rest', 'False', '/Label').characters === 'Save', JSON.stringify([defs, drawn('Rest', 'False', '/Icon'), drawn('Rest', 'False', '/Label')]));
   // covers to-figma: pointer-name
   ok('…a layer one pointer state renames has that name in its variant and its own in every other', ['False', 'True'].every((on) => ['Rest', ...states].every((x) => ['Label', 'Label over'].every((name) => (drawn(x, on, `/${name}`).type === 'TEXT') === (name === (x === 'Hover' ? 'Label over' : 'Label'))))), JSON.stringify(Object.keys(s.shape)));
+  // a paint switched off is drawn unseen at its place, its token bound; `none` drops it, and a part that states none is as it was
+  const blue = 'rgb(0 0 255)', green = { type: 'SOLID', color: 'rgb(0 255 0)', opacity: 0.5 }, unseen = (x) => ({ ...x, visible: false });
+  const unlit = await linked({ a: part(0, 'Under', { background: blue, hiddenFills: [{ at: 0, paint: 'rgb(255 0 0)' }, { at: 2, paint: green }] }), b: part(1, 'Alone', { hiddenFills: [{ at: 0, paint: 'Fill/quiet' }] }), c: part(2, 'Cleared', { background: blue, hiddenFills: 'none' }), d: part(3, 'Plain', { background: blue }) }, { keys: byTable({ 'Fill/quiet': 'k-quiet' }), fake: { names: { 'k-quiet': 'Fill/quiet' } } });
+  const quiet = unlit.at('Alone').fills || [];
+  ok('a paint switched off is drawn unseen at its place in the list, bound to its token; none stated or `none` draws none',
+    isDeepStrictEqual(unlit.at('Under').fills, [unseen(solid(1, 0, 0)), solid(0, 0, 1), unseen(solid(0, 1, 0, 0.5))]) && quiet.length === 1 && quiet[0].visible === false && quiet[0].boundVariables.color.id === 'V:k-quiet'
+    && ['Cleared', 'Plain'].every((x) => isDeepStrictEqual(unlit.at(x).fills, [solid(0, 0, 1)])) && !unlit.missing.length, JSON.stringify([unlit.missing, ['Under', 'Alone', 'Cleared', 'Plain'].map((x) => unlit.at(x).fills)]));
+  // the words and the link a component is documented by are its stored spec's
+  const { describedBy } = await import('./to-figma.mjs'), { tokensCode } = await import('./to-figma-tokens.mjs');
+  const documented = async (spec) => { const said = describedBy(spec), f = fakeFigma({}), r = await runOffline(pluginCode(bare({}), said ? { described: said } : {}), f); const c = f.nodes.find((x) => x.type === 'COMPONENT'); return [c.description, c.documentationLinks, r.missing]; };
+  const [says, silent] = [await documented({ description: 'Shows a state.', documentationLinks: [{ uri: 'https://example.com/tag' }] }), await documented({ description: '' })];
+  // covers to-figma: description
+  ok('a component is drawn with its stored description and link, and one that stores neither says neither',
+    isDeepStrictEqual(says, ['Shows a state.', [{ uri: 'https://example.com/tag' }], []]) && !silent[0] && !(silent[1] || []).length && describedBy(null) === null && describedBy({ description: '' }) === null, JSON.stringify([says, silent]));
+  // a token file's variables: their types, a value per mode, aliases, scopes, code syntax, hidden
+  const curve = { type: 'CUSTOM_CUBIC_BEZIER', easingFunctionCubicBezier: { x1: 0.2, y1: 0, x2: 0, y2: 1 } };
+  const tokenFile = { collections: {
+    Roles: { modes: ['Dark', 'Light'], defaultMode: 'Light', values: { Light: { 'Text/main': '#ff0000', 'Text/own': '#0000ff80' }, Dark: { 'Text/main': '#00ff00', 'Text/own': '#ffffff' } }, alias: { Light: { 'Text/main': 'Red' }, Dark: { 'Text/main': 'Green' } },
+      scopes: { 'Text/main': ['TEXT_FILL'], 'Text/own': ['ALL_FILLS'] }, codeSyntax: { 'Text/main': { WEB: 'var(--text-main)', iOS: 'textMain' } }, descriptions: { 'Text/main': 'Body words.' } },
+    Base: { modes: ['Value'], defaultMode: 'Value', values: { Value: { Red: '#ff0000', Green: '#00ff00', Family: 'Brand Sans', Word: '#ffffff', Gap: 8, Shown: true, Ease: curve, Fast: 0.15 } }, alias: {}, scopes: { Red: ['ALL_FILLS'], Green: ['ALL_FILLS'], Family: ['FONT_FAMILY'], Word: ['TEXT_CONTENT'] }, types: { Ease: 'EASING', Fast: 'TIMING' }, hidden: ['Red'] } } };
+  const writes = async (file, fake = fakeFigma({})) => { const r = await new Function('figma', `return (async () => { ${tokensCode(file)} })()`)(fake.figma); const vars = await fake.figma.variables.getLocalVariablesAsync(), cols = await fake.figma.variables.getLocalVariableCollectionsAsync();
+    const named = Object.fromEntries(vars.map((v) => [v.name, v])), modesOf = (v) => cols.find((c) => c.id === v.variableCollectionId).modes;
+    return { ...r, fake, cols, named, value: (name, mode) => { const v = named[name], x = v && v.valuesByMode[(modesOf(v).find((m) => m.name === mode) || {}).modeId]; return x && x.type === 'VARIABLE_ALIAS' ? `-> ${vars.find((y) => y.id === x.id).name}` : x; } }; };
+  const wrote = await writes(tokenFile), typesOf = (...names) => names.map((x) => (wrote.named[x] || {}).resolvedType), shown = JSON.stringify([wrote.missing, wrote.cols, wrote.named]);
+  // covers to-figma: var-string
+  ok('a string variable is a STRING with its words, one that looks like a colour too where its scopes say text', isDeepStrictEqual(typesOf('Family', 'Word'), ['STRING', 'STRING']) && wrote.value('Family', 'Value') === 'Brand Sans' && wrote.value('Word', 'Value') === '#ffffff', shown);
+  // covers to-figma: var-easing-timing
+  ok('an easing keeps its curve and a duration its seconds, each its own type', isDeepStrictEqual(typesOf('Ease', 'Fast', 'Gap', 'Shown'), ['EASING', 'TIMING', 'FLOAT', 'BOOLEAN']) && isDeepStrictEqual(wrote.value('Ease', 'Value'), curve) && wrote.value('Fast', 'Value') === 0.15, shown);
+  // covers to-figma: var-alias
+  ok('an alias is drawn as an alias of the variable it names, one of a later collection too', wrote.value('Text/main', 'Light') === '-> Red' && wrote.value('Text/main', 'Dark') === '-> Green', shown);
+  // covers to-figma: var-modes
+  ok('each mode has its own value, the default mode the one Figma makes the collection with, and the reordering is said',
+    isDeepStrictEqual(wrote.cols[0].modes.map((m) => m.name), ['Light', 'Dark']) && isDeepStrictEqual(wrote.value('Text/own', 'Light'), { r: 0, g: 0, b: 1, a: 128 / 255 }) && isDeepStrictEqual(wrote.value('Text/own', 'Dark'), { r: 1, g: 1, b: 1, a: 1 }) && wrote.missing.length === 1 && /order of modes/.test(wrote.missing[0]), shown);
+  // covers to-figma: var-scopes
+  ok('a variable has the scopes stated, and Figma\'s own where none are', isDeepStrictEqual(wrote.named['Text/main'].scopes, ['TEXT_FILL']) && isDeepStrictEqual(wrote.named.Gap.scopes, ['ALL_SCOPES']), shown);
+  // covers to-figma: var-code-syntax
+  ok('a variable has its code syntax on each platform stated, and its description', isDeepStrictEqual(wrote.named['Text/main'].codeSyntax, { WEB: 'var(--text-main)', iOS: 'textMain' }) && wrote.named['Text/main'].description === 'Body words.' && isDeepStrictEqual(wrote.named.Red.codeSyntax, {}), shown);
+  // covers to-figma: var-hidden
+  ok('a variable hidden from publishing is, and no other', wrote.named.Red.hiddenFromPublishing === true && Object.values(wrote.named).filter((v) => v.hiddenFromPublishing).length === 1, shown);
+  const before = JSON.stringify(wrote.named), rerun = await writes(tokenFile, wrote.fake), few = await writes(tokenFile, fakeFigma({ modeLimit: 1 }));
+  const odd = await writes({ collections: { A: { modes: ['M'], defaultMode: 'M', values: { M: { Tint: '#ff0000', Mixed: '#00ff00', Lost: 4 } }, alias: { M: { Lost: 'Gone' } }, scopes: { Mixed: ['ALL_SCOPES'] } }, B: { modes: ['M'], extends: 'x', values: { M: { Q: 1 } } } } });
+  ok('what is not stated or refused is said: a mode over the plan\'s limit, an alias not found, a type no scope tells, an extended collection; a second run changes nothing',
+    JSON.stringify(rerun.named) === before && !rerun.made.length && rerun.missing.filter((m) => /left as it is/.test(m)).length === 2 && few.missing.some((m) => /^Roles's mode Dark .*Limited to 1 modes/.test(m)) && few.value('Text/main', 'Light') === '-> Red'
+    && odd.value('Lost', 'M') === 4 && [/^A\/Lost in M \(an alias of Gone/, /^collection A's type of Tint, Mixed /, /^collection B /].every((x) => odd.missing.some((m) => x.test(m))) && odd.missing.length === 3, JSON.stringify([rerun.missing, few.missing, odd.missing]));
+  // figma-fact:import-variable-hangs-without-library
+  const far = { collections: { Mine: { modes: ['M'], defaultMode: 'M', values: { M: { Edge: 2 } }, alias: { M: { Edge: 'Line' } } }, Lib: { remote: true, modes: ['M'], values: { M: { Line: 2 } }, keys: { Line: 'k-line' } } } };
+  const importing = async (load) => { const f = fakeFigma({ names: { 'k-line': 'Line' }, types: { 'k-line': 'FLOAT' } }); if (load) f.figma.variables.importVariableByKeyAsync = load; const r = await new Function('figma', `return (async () => { ${tokensCode(far, 20)} })()`)(f.figma); return [(await f.figma.variables.getLocalVariablesAsync()).map((v) => Object.values(v.valuesByMode)[0]), r.missing]; };
+  const [came, hung] = [await importing(), await importing(() => new Promise(() => {}))];
+  ok('an alias of a library\'s variable is drawn as one; an import that never answers is said and the value written',
+    isDeepStrictEqual(came, [[{ type: 'VARIABLE_ALIAS', id: 'V:k-line' }], []]) && isDeepStrictEqual(hung[0], [2]) && /^Lib\/Line \(.*no answer/.test(hung[1][0]), JSON.stringify([came, hung]));
 }
 console.log(`${n}/${n} passed`);

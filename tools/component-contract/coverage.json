@@ -3,22 +3,6 @@
  "waivers": [
   {
    "date": "2026-12-04",
-   "reason": "no test asserts on to-figma's result for it yet: stage S3's battery to cover, one case each",
-   "cells": [
-    "to-figma:main-align-space-evenly",
-    "to-figma:main-align-space-around",
-    "to-figma:description",
-    "to-figma:var-string",
-    "to-figma:var-easing-timing",
-    "to-figma:var-alias",
-    "to-figma:var-modes",
-    "to-figma:var-scopes",
-    "to-figma:var-code-syntax",
-    "to-figma:var-hidden"
-   ]
-  },
-  {
-   "date": "2026-12-04",
    "reason": "no test asserts on the oracles's result for it yet: stage S3's battery to cover, one case each",
    "cells": [
     "oracle:css-semantics"

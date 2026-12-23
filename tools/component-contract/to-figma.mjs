@@ -1888,7 +1888,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   for (const t of (P.setSize || {}).strokes || []) if (typeof t === 'string' && isToken(t)) names.add(t);
   // (and the set's own fills and the variables its corners, padding and gap bind, as a walk from 0.135.0 records them)
   for (const t of [...((P.setSize || {}).fills || []), ...Object.values((P.setSize || {}).bindings || {}).flat()]) if (typeof t === 'string' && isToken(t)) names.add(t);
-  for (const e of els) for (const t of [...[e.background, e.color, e.border && e.border.color, ...(e.styledTextSegments || e.colorRanges || []).map((r) => r.color)].flat().flatMap((p) => (p && p.stops ? p.stops.map((st) => st.color) : [p && p.color ? p.color : p])), ...[].concat((e.border && e.border.width) || []), ...[].concat(e.radius ?? []), e.opacity, e.visible, e.layout && e.layout.gap, e.layout && e.layout.crossGap, e.layout && e.layout.grid && e.layout.grid.rowGap, e.layout && e.layout.grid && e.layout.grid.columnGap, ...Object.values((e.layout && e.layout.padding) || {}), ...Object.values(e.padding || {}), ...Object.values(e.bound || {}), ...((e.shadow && e.shadow.layers) || []).flatMap((l) => [l.color, l.secondaryColor, l.x, l.y, l.blur, l.spread]), e.width, e.height, e.minWidth, e.maxWidth, e.minHeight, e.maxHeight].flat()) if (typeof t === 'string' && isToken(t)) names.add(t);
+  for (const e of els) for (const t of [...[e.background, e.color, e.border && e.border.color, ...(Array.isArray(e.hiddenFills) ? e.hiddenFills.map((h) => h.paint) : []), ...(e.styledTextSegments || e.colorRanges || []).map((r) => r.color)].flat().flatMap((p) => (p && p.stops ? p.stops.map((st) => st.color) : [p && p.color ? p.color : p])), ...[].concat((e.border && e.border.width) || []), ...[].concat(e.radius ?? []), e.opacity, e.visible, e.layout && e.layout.gap, e.layout && e.layout.crossGap, e.layout && e.layout.grid && e.layout.grid.rowGap, e.layout && e.layout.grid && e.layout.grid.columnGap, ...Object.values((e.layout && e.layout.padding) || {}), ...Object.values(e.padding || {}), ...Object.values(e.bound || {}), ...((e.shadow && e.shadow.layers) || []).flatMap((l) => [l.color, l.secondaryColor, l.x, l.y, l.blur, l.spread]), e.width, e.height, e.minWidth, e.maxWidth, e.minHeight, e.maxHeight].flat()) if (typeof t === 'string' && isToken(t)) names.add(t);
   // (and each variable a reaction sets or reads)
   const inReaction = (v) => { if (!v || typeof v !== 'object') return; if (typeof v.variable === 'string' && isToken(v.variable)) names.add(v.variable); Object.values(v).forEach(inReaction); };
   for (const e of els) inReaction(e.reactions);
@@ -4017,6 +4017,8 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
     }
   }
   makeProps(P, set, comps, mainOf, refs, defaults, missing, recorded, !!K.idsRecorded);
+  // the words and the link the library's component is documented by, as its stored spec holds them (describedBy)
+  if (K.described) for (const [f, x] of Object.entries(K.described)) await tried(`the component's ${f}`, async () => { set[f] = x; return true; }, 'local');
   // each slot's property, made with its layer, given the slot's settings and description
   for (const sl of P.slots || []) {
     const key = Object.keys(set.componentPropertyDefinitions).find((k) => bareProp(k) === sl.figma && set.componentPropertyDefinitions[k].type === 'SLOT');
@@ -4210,6 +4212,22 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
           try { list.push(await asFigma(r, reachIn(root))); } catch (x) { if (gone() || (x && x.busy)) throw x; missing.add(`${who}'s ${String((r.trigger || {}).type || 'untriggered').toLowerCase()} reaction (${String(x && x.message || x).split('\n')[0]}: left out)`); }
         }
         if (list.length || e.reactions === P.cleared) await tried(`${who}'s reactions`, async () => { await n.setReactionsAsync(list); return true; }, 'local');
+      }
+    }
+    // a paint switched off, put back unseen at its place in Figma's list of them all; `none` (P.cleared) drops the ones an
+    // instance's component has. A layer on its colour style has the style's own
+    if (e.hiddenFills !== undefined) {
+      const what = `${who}'s paints switched off`;
+      if (!n || n.removed) missing.add(`${what} (its layer is not one this drawing makes: not drawn)`);
+      else if (!Array.isArray(e.hiddenFills) && e.hiddenFills !== P.cleared) missing.add(`${what} (${e.hiddenFills}: not drawn)`);
+      else if (!('fills' in n) || !Array.isArray(n.fills)) missing.add(`${what} (it has no one list of paints: not drawn)`);
+      else if (!n.fillStyleId) {
+        const list = n.fills.filter((p) => p.visible !== false);
+        for (const h of e.hiddenFills === P.cleared ? [] : [...e.hiddenFills].sort((x, y) => x.at - y.at)) {
+          const [p] = await paints(h.paint, n, [n, 'fills'], reachIn(root));
+          if (p) list.splice(h.at, 0, { ...p, visible: false });
+        }
+        await tried(what, async () => { if (list.some((p) => p.type === 'PATTERN')) await n.setFillsAsync(list); else n.fills = list; return true; }, 'local');
       }
     }
     // the children that stay while the rest scrolls are Figma's last ones, counted (numberOfFixedChildren); under an auto
@@ -4764,7 +4782,7 @@ export function needs(p, isVar = varNamer(), mains = null, set = null) {
     return Object.entries(e.with || {}).filter(([k, v]) => typeof v === 'string' && (!typed || typed.has(low(bareProp(k))))).map(([, v]) => v);
   };
   const vars = new Set();
-  for (const e of els) for (const t of [...[e.background, e.color, e.border && e.border.color, ...(e.styledTextSegments || e.colorRanges || []).map((r) => r.color)].flat().flatMap((p) => (p && p.stops ? p.stops.map((st) => st.color) : [p && p.color ? p.color : p])), ...[].concat((e.border && e.border.width) || []), ...[].concat(e.radius ?? []), e.opacity, e.visible, e.layout && e.layout.gap, e.layout && e.layout.crossGap, e.layout && e.layout.grid && e.layout.grid.rowGap, e.layout && e.layout.grid && e.layout.grid.columnGap, ...Object.values((e.layout && e.layout.padding) || {}), ...Object.values(e.padding || {}), ...Object.values(e.bound || {}), ...((e.shadow && e.shadow.layers) || []).flatMap((l) => [l.color, l.secondaryColor, l.x, l.y, l.blur, l.spread]), e.width, e.height, e.minWidth, e.maxWidth, e.minHeight, e.maxHeight].flat()) if (isVar(t)) vars.add(t);
+  for (const e of els) for (const t of [...[e.background, e.color, e.border && e.border.color, ...(Array.isArray(e.hiddenFills) ? e.hiddenFills.map((h) => h.paint) : []), ...(e.styledTextSegments || e.colorRanges || []).map((r) => r.color)].flat().flatMap((p) => (p && p.stops ? p.stops.map((st) => st.color) : [p && p.color ? p.color : p])), ...[].concat((e.border && e.border.width) || []), ...[].concat(e.radius ?? []), e.opacity, e.visible, e.layout && e.layout.gap, e.layout && e.layout.crossGap, e.layout && e.layout.grid && e.layout.grid.rowGap, e.layout && e.layout.grid && e.layout.grid.columnGap, ...Object.values((e.layout && e.layout.padding) || {}), ...Object.values(e.padding || {}), ...Object.values(e.bound || {}), ...((e.shadow && e.shadow.layers) || []).flatMap((l) => [l.color, l.secondaryColor, l.x, l.y, l.blur, l.spread]), e.width, e.height, e.minWidth, e.maxWidth, e.minHeight, e.maxHeight].flat()) if (isVar(t)) vars.add(t);
   // (and the variables the library's set binds its stroke's weight to, as arrangementOf gives the set: setStroke's `bound`)
   for (const t of ((set && set.stroke) || {}).bound || []) if (isVar(t)) vars.add(t);
   for (const t of (set && set.strokes) || []) if (isVar(t)) vars.add(t);
@@ -6053,6 +6071,14 @@ export function screenContract(screen, { known = [], options = {}, keepAll = fal
   return { ...c, anatomy, ...('open' in c && { open: bare(c.open) }), ...('asWalked' in c && { asWalked: bare(c.asWalked) }), screen: true, localMains, ...(Object.keys(handMade).length && { handMade }) };
 }
 
+/* What a stored component is documented by, { description, documentationLinks }, each only where its spec says one; null
+   where neither does. Figma takes one link and refuses more itself (the typings' PublishableMixin.documentationLinks). */
+export function describedBy(spec) {
+  const { description, documentationLinks: links } = spec || {};
+  const out = { ...(description && { description }), ...((links || []).length && { documentationLinks: links.map(({ uri }) => ({ uri })) }) };
+  return Object.keys(out).length ? out : null;
+}
+
 export function drawingOf(c, where, { settings, into, folder = null, mains, tokenFile, index = {}, specsOf = undefined, deriveOptions = req('../snapshot/projects.cjs').deriveOptionsFor(where.paths.components) }) {
   const { libKey, axisOrder, sizeAxis, imageVariant } = settings;
   const isVar = varNamer(Object.values(tokenFile.collections || {}).flatMap((col) => [...Object.keys(col.keys || {}), ...Object.values(col.values || {}).flatMap((m) => Object.keys(m || {}))]));
@@ -6087,7 +6113,8 @@ export function drawingOf(c, where, { settings, into, folder = null, mains, toke
   const want = needs(withOwnParts(p, derived.ownParts), isVar, mains, arrangement && arrangement.set);
   const pageName = drawingPage(p.name, !!libKey && into === libKey);
   const inStore = storeKeys(want, tokenFile, where.paths.components, settings.iconContainer, specsOf, { screen: !!c.screen });
-  const keys = { styles: inStore.styles, icons: {}, iconContainer: null };
+  const described = describedBy(read('figma.json'));
+  const keys = { styles: inStore.styles, icons: {}, iconContainer: null, ...(described && { described }) };
   // (a contract read from a walk asks the library file for no text style or icon by its name: the walk records a layer's
   // text style and an icon's component by name alone, and the lookup takes the first layer of that name in the file's
   // order, a guess where two answer (no-guess audit row 58). Refused and said instead, `unkeyed`, until the walk keys them)

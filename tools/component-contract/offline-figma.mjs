@@ -315,7 +315,9 @@ export const sayFrozen = (label, counts) => { const all = Object.entries(counts)
 export const typeOfField = (f) => (f === 'visible' ? 'BOOLEAN' : f === 'characters' ? 'STRING' : f === 'color' ? 'COLOR' : 'FLOAT');
 // (`collections`: [{ id, key, name, modes: [{ modeId, name }], variables: [key] }], collections a test states, each answering
 // getVariableCollectionByIdAsync by its id and holding the variables of those keys; any other id is the made-up one)
-export function fakeFigma({ known = {}, names = {}, families = [], types = {}, locals = [], collections = [], noteCategories = [] } = {}) {
+export function fakeFigma({ known = {}, names = {}, families = [], types = {}, locals = [], collections = [], noteCategories = [], modeLimit = Infinity } = {}) {
+  // (copies: what a run makes is this file's, never the caller's)
+  locals = [...locals]; collections = [...collections];
   // (`locals`: variables the file holds itself, each { id, key, name, resolvedType, … }, as getLocalVariablesAsync gives them)
   // (a variable whose key `types` does not name is taken on any field: its type is not known here)
   const typed = (f, v) => { const t = types[v && v.key]; if (t && t !== typeOfField(f)) throw new Error(`in setBoundVariable: Variable of type ${t} cannot be bound to ${f}, which takes ${typeOfField(f)}`); };
@@ -697,6 +699,28 @@ export function fakeFigma({ known = {}, names = {}, families = [], types = {}, l
       setBoundVariableForPaint: (p, f, v) => (typed('color', v), { ...p, boundVariables: { ...(p.boundVariables || {}), [f]: { type: 'VARIABLE_ALIAS', id: v.id } } }),
       setBoundVariableForEffect: (e, f, v) => (typed(f, v), { ...e, boundVariables: { ...(e.boundVariables || {}), [f]: { type: 'VARIABLE_ALIAS', id: v.id } } }),
       createVariableAlias: (v) => ({ type: 'VARIABLE_ALIAS', id: v.id }),
+      // (made in this file: a value must be of its variable's type, a collection starts with one mode, its default, and the
+      // plan limits them (`modeLimit`), as the typings say, VariablesAPI and VariableCollection.addMode)
+      createVariableCollection: (name) => {
+        const id = `VC:${++ids}`, col = { id, name, modes: [{ modeId: `${id}/0`, name: 'Mode 1' }], defaultModeId: `${id}/0`, variableIds: [], remote: false,
+          renameMode: (m, to) => { col.modes = col.modes.map((x) => (x.modeId === m ? { ...x, name: to } : x)); },
+          addMode: (to) => { if (col.modes.length >= modeLimit) throw new Error(`in addMode: Limited to ${modeLimit} modes only`); const modeId = `${id}/${col.modes.length}`; col.modes = [...col.modes, { modeId, name: to }]; return modeId; },
+          remove: () => { collections.splice(collections.indexOf(col), 1); for (const v of locals.filter((x) => x.variableCollectionId === id)) locals.splice(locals.indexOf(v), 1); } };
+        collections.push(col); return col;
+      },
+      createVariable: (name, col, resolvedType) => {
+        if (locals.some((x) => x.variableCollectionId === col.id && x.name === name)) throw new Error('in createVariable: duplicate variable name');
+        const typesOf = (x) => (typeof x === 'number' ? ['FLOAT', 'TIMING'] : typeof x === 'string' ? ['STRING'] : typeof x === 'boolean' ? ['BOOLEAN'] : x && 'r' in x ? ['COLOR'] : x && typeof x.type === 'string' ? ['EASING'] : []);
+        const v = { id: `VariableID:${++ids}`, key: `made-${ids}`, name, resolvedType, variableCollectionId: col.id, valuesByMode: {}, scopes: ['ALL_SCOPES'], codeSyntax: {}, description: '', hiddenFromPublishing: false, remote: false,
+          setValueForMode: (m, x) => {
+            if (!col.modes.some((y) => y.modeId === m)) throw new Error('in setValueForMode: no such mode');
+            const to = x && x.type === 'VARIABLE_ALIAS' && (locals.find((y) => y.id === x.id) || variable(x.id.slice(2)));
+            if (!(to ? [to.resolvedType] : typesOf(x)).includes(resolvedType)) throw new Error('in setValueForMode: Mismatched variable resolved type');
+            v.valuesByMode[m] = x;
+          },
+          setVariableCodeSyntax: (platform, x) => { v.codeSyntax[platform] = x; } };
+        locals.push(v); col.variableIds.push(v.id); varNames.set(v.id, name); return v;
+      },
     },
   };
   return { figma, nodes, varNames, byId };
