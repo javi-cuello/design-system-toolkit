@@ -104,11 +104,12 @@ export function factsFromSnapshot({ pages: names = [], specs = [], tokens = {}, 
   }
   // a name's one entry: in the collection the binding records, else where only one collection holds it; `e` is null
   // where the store does not say which, and `why` says so (`holders`, the collections that do)
+  const sharedBy = (name, colls) => `\`${name}\` is in the collections ${colls.join(' and ')}, and the store does not say which this is`;
   const entryOf = (id) => { const [name, coll] = String(id).split(SEP), l = vars.get(name);
     if (!l) return { name, e: null, held: false, why: `the stored tokens hold no \`${name}\`` };
     const e = coll ? l.find((x) => x.collection === coll) : l.length === 1 ? l[0] : null;
     return { name, coll: coll || null, e: e || null, held: true, holders: l, why: e ? null : coll ? `the stored tokens hold no \`${name}\` in the collection ${coll}, which the layer records`
-      : `\`${name}\` is in the collections ${l.map((x) => x.collection).join(' and ')}, and the store does not say which this is` }; };
+      : sharedBy(name, l.map((x) => x.collection)) }; };
   // (0 in every mode of the one it is, or of every one it may be)
   const allZero = (x) => (x.e ? [x.e] : x.coll ? [] : x.holders).flatMap((h) => Object.values(h.values)).every((v, _, all) => all.length > 0 && v === 0) && !!(x.e || !x.coll);
   const resolveVar = async (id) => { const x = entryOf(id); if (!x.held) return null;
@@ -313,9 +314,13 @@ export function factsFromSnapshot({ pages: names = [], specs = [], tokens = {}, 
   // the page surfaces the settings name (pageSurfaces), each in every mode; and the KB's component pages, for the kind
   const surfaces = [], surfacesShared = [];
   for (const nm of Array.isArray(T.pageSurfaces) ? T.pageSurfaces : []) {
-    const { e, why, holders } = entryOf(nm); if (!e) { gap(nm, 'page surface', why); if (holders) surfacesShared.push({ name: nm, collections: holders.map((x) => x.collection) }); continue; }
-    const c = {}; for (const [m, v] of Object.entries(e.values)) { const x = parseColour(v); if (x) c[m] = x; }
-    if (Object.keys(c).length) surfaces.push({ name: nm, colours: c });
+    // (only a colour is a surface, as the live scan reads it: a number of the same name is none)
+    const held = (vars.get(nm) || []).map((e) => ({ e, c: Object.fromEntries(Object.entries(e.values).map(([m, v]) => [m, parseColour(v)]).filter(([, x]) => x)) })), found = held.filter((h) => Object.keys(h.c).length);
+    if (found.length > 1) { surfacesShared.push({ name: nm, collections: found.map((h) => h.e.collection) }); gap(nm, 'page surface', sharedBy(nm, found.map((h) => h.e.collection))); continue; }
+    if (!found.length) { gap(nm, 'page surface', held.length ? `\`${nm}\` has no colour that can be read` : entryOf(nm).why); continue; }
+    const [{ e, c }] = found, unread = Object.keys(e.values).filter((m) => !c[m]);
+    if (unread.length) gap(nm, 'page surface', `\`${nm}\` has no colour that can be read in ${unread.join(' and ')}`);
+    surfaces.push({ name: nm, colours: c });
   }
   let kb = null;
   try { kb = componentBlocks(join(HERE, '..', '..', '..')); } catch { kb = null; }

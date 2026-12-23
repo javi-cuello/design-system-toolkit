@@ -77,7 +77,12 @@ expect("and names each check it dropped, on the component it was dropped from", 
   const off = read(null); C.Primitives.values.Value["Opacity/loading"] = 0;
   expect("…save where every collection holds it at 0 in every mode: then it is zero whichever it is, and no gap", [(await off.f.resolveVar("Opacity/loading")).zero, off.said.includes("opacity " + at + "Veil")], [true, false]);
   expect("a page surface two collections hold is a gap, and no surface", [none.f.file.surfaces, none.f.file.surfacesShared, none.said.filter((x) => x.startsWith("page surface"))], [[], [{ name: bg, collections: ["Semantic", "Primitives"] }], ["page surface " + bg]]);
-  expect("…and so is one the tokens do not hold", factsFromSnapshot(input(fresh()), { pageSurfaces: ["No/such"] }).unstated.gaps.map((g) => g.kind + " " + g.at), ["page surface No/such"]); }
+  expect("…and so is one the tokens do not hold", factsFromSnapshot(input(fresh()), { pageSurfaces: ["No/such"] }).unstated.gaps.map((g) => g.kind + " " + g.at), ["page surface No/such"]);
+  const page = (primitive, light) => { const y = fresh(), K = y.tokens.collections; K.Primitives.values.Value[bg] = primitive; K.Semantic.values.Light[bg] = light; const r = factsFromSnapshot(input(y), { pageSurfaces: [bg] }); return [r.file.surfaces.map((s) => Object.keys(s.colours).join("/")), r.unstated.gaps.filter((g) => g.kind === "page surface").map((g) => g.why)]; };
+  expect("…a number of the same name is no surface, so the one colour is", page(8, "#ffffff"), [["Light/Dark"], []]);
+  expect("…a mode whose colour cannot be read is a gap, the others measured", page(8, null), [["Dark"], ["`" + bg + "` has no colour that can be read in Light"]]);
+  const y = fresh(); y.tokens.collections.Semantic.values.Light[bg] = y.tokens.collections.Semantic.values.Dark[bg] = null;
+  expect("…and with none in any mode, a gap and no surface", ((r) => [r.file.surfaces, r.unstated.gaps.filter((g) => g.kind === "page surface").length])(factsFromSnapshot(input(y), { pageSurfaces: [bg] })), [[], 1]); }
 
 // Rule 1: only COMPONENT variants
 const F = factsFromSnapshot(input(fresh()));

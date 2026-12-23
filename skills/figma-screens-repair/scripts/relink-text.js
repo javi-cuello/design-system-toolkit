@@ -211,7 +211,7 @@ async function relinkForeignStyles(screen, styles, opts) {
       let gap = blind ? blind[0] : false;
       const why = !judged.length ? "no text style of that name" : judged.length > 1 ? judged.length + " text styles have that name" : stops(judged[0])[0];
       if (pick) {
-        const s = styles.find((x) => x.key === pick.take), got = pick.stale ? { why: pick.stale } : lost.length ? { why: extra.length ? "the picked style would replace what the text is bound to" : "the picked style may take off " + lost[0] } : s ? await imported(s.key) : { why: "the picked text style is not in the library" };
+        const s = styles.find((x) => x.key === pick.take), got = pick.stale ? { why: pick.stale } : lost.length ? { why: extra.length ? "the picked style would replace what the text is bound to" : "the picked style may take off " + lost[0], gap: !extra.length } : s ? await imported(s.key) : { why: "the picked text style is not in the library" };
         if (got.hung) end.left = { key, why: got.why };
         to = got.value ? { s, style: got.value } : null; if (!to) { open.refused = got.why; if (got.gap) gap = gap || got.why; }
       }

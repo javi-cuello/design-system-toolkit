@@ -75,14 +75,15 @@ async function account(screen, key, name, named, work) {
   // (one finding's own offer: each why goes on the row it was made with)
   book.offering = (f, row) => (why, gap = false) => book.offer(f, { ...row, why }, gap);
   // (a thing the step could not read that is no row's why)
-  const beside = [];
-  book.unread = (at, kind, why) => beside.push({ at, kind, why });
+  // (once, however many rows of the layer asked)
+  const beside = new Map();
+  book.unread = (at, kind, why) => beside.set([at, kind, why].join("|"), { at, kind, why });
   let end, why = "not reached: the step ended before it";
   try { end = await work(book); } catch (e) { why = "not judged: " + said(e); end = { left: { key, why } }; }
   const rows = named.map((f) => settled.get(f) || { done: false, gap: true, row: { key, layer: f.path, id: f.id, ...(f.prop && { field: f.prop }), ...(["variable", "text style"].includes(f.what) && { what: f.what }), ...(f.what === "text style" && { field: f.what }), why } });
   const open = rows.filter((r) => !r.done), offered = open.map((r) => r.row);
   // (an offer the person picks from is no gap; one made because something could not be read or reached is)
-  const gaps = open.filter((r) => r.gap).map(({ row: r, gap }) => ({ at: r.id, kind: r.field || r.what || "layer", why: gap === true ? r.why : gap })).concat(beside);
+  const gaps = open.filter((r) => r.gap).map(({ row: r, gap }) => ({ at: r.id, kind: r.field || r.what || "layer", why: gap === true ? r.why : gap })).concat([...beside.values()]);
   return { id: screen.id, screen: screen.name, [name]: rows.filter((r) => r.done).map((r) => r.row), offered, unstated: { gaps, assisted: {} }, ...end };
 }
 

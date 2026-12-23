@@ -263,7 +263,7 @@ async function relinkForeign(screen, official, opts) {
       try {
         const gone = await swapTo(node, component, props), now = await held(() => lookOf(host, node, own)), m = await held(() => node.getMainComponentAsync());
         const d = [...gone, ...differencesOf(j.after, now, placedAs(host, j.before, j.after))][0], lost = (await lostOn(node, on.set))[0];
-        if (!m || m.id !== component.id || now.unread.length || d || lost) throw Object.assign(new Error("not the same once swapped (" + (d ? d.layer + " " + d.field : now.unread[0] || lost || "its component") + ")"), { unread: !d && now.unread.length > 0 });
+        if (!m || m.id !== component.id || now.unread.length || d || lost) throw Object.assign(new Error("not the same once swapped (" + (d ? d.layer + " " + d.field : now.unread[0] || lost || (m ? "its component" : "its component, which cannot be read")) + ")"), { unread: !d && (now.unread.length > 0 || (!lost && !m)) });
         book.done(f, taken); any = true;
       } catch (e) {
         // (a component that cannot be read is swapped back all the same)

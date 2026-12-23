@@ -1,6 +1,6 @@
 # Eval cases — figma-components-audit (v2.75.1)
 
-**Walked: 2026-12-23 for 2.75.1** — A164 gains three assertions, each failing on 2.75.0: a page surface two collections hold, live and stored, and an opacity name that is 0 in every collection. `node tests/test-from-snapshot.mjs` 52 of 52, `node tests/test-audit.mjs` 234 of 234.
+**Walked: 2026-12-23 for 2.75.1** — A164 gains six assertions, each failing on 2.75.0: a page surface two collections hold, live and stored, an opacity name that is 0 in every collection, and a surface whose colour cannot be read. `node tests/test-from-snapshot.mjs` 55 of 55, `node tests/test-audit.mjs` 234 of 234.
 
 **Walked: 2026-12-23 for 2.75.0** — A164 gains the name two collections hold: `node tests/test-from-snapshot.mjs` 51 of 51, seven of the new assertions red on 2.74.3; over eight stored libraries no candidate changed, and two name 298 paints between them that were taken from the first collection.
 

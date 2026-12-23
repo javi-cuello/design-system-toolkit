@@ -290,6 +290,9 @@ const farOf = (o = {}, lives = {}, more = {}) => {
   ok('a text with OpenType features: offered, naming them, never applied', !r.written && t.textStyleId === '' && /TNUM/.test(o.why) && o.look.more.openTypeFeatures === 'TNUM' && o.candidates.join() === 'Body/Strong', JSON.stringify(r));
   const h = farOf(figures, { k1: live('k1') }), q = await h.run(styles, { write: true });
   ok('…nor swapped from another library\'s style', !q.written && /TNUM/.test((q.offered[0] || {}).why) && h.t.textStyleId === 'S:far', JSON.stringify(q));
+  const g = farOf(figures, {}), none = await g.run([snap('Other', 'k2')], { write: true }), left = none.offered[0] || {};
+  const p = await g.run([snap('Other', 'k2')], { write: true, picks: { 'screen-foreign|1:2|text style': { take: 'k2', name: 'Other', shown: RELINK.shown(left) } } });
+  ok('…and a picked one of another name, refused over them: a gap, for Figma does not say which a style holds', !none.unstated.gaps.length && !p.restyled.length && /may take off its OpenType features/.test(p.offered[0].refused) && p.unstated.gaps.length === 1 && /OpenType/.test(p.unstated.gaps[0].why), JSON.stringify([none, p]));
 }
 {
   // (a style whose write Figma never answers may still land: the run stops there)
