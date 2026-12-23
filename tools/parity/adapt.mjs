@@ -30,7 +30,7 @@
  */
 import { createRequire } from 'node:module';
 import { layerIndex } from './layers.mjs';
-import { parseColour, figmaWeight, faceWeight, radialOf, shadowOrder, blurOf } from './values.mjs';
+import { parseColour, figmaWeight, faceWeight, radialOf, shadowOrder, blurOf, opaquePaint } from './values.mjs';
 import { cssName, tokenProperty } from '../tokens/names.mjs';
 import { atOpacity, isComposed, partHome } from '../tokens/from-snapshot.mjs';
 import { propAttr } from '../shared/prop-attr.mjs';
@@ -851,6 +851,8 @@ export function assertionsFor(at, ctx) {
           if (lost) { shadowUnresolved = shadowUnresolved || lost; continue; }
           if (c.unresolved !== undefined) { shadowUnresolved = shadowUnresolved || c; continue; }
           shadowLayers.push(`${l.type === 'INNER_SHADOW' ? 'inset ' : ''}${x.value} ${y.value} ${blur.value} ${spread.value} ${c.value}`);
+          // (css-backgrounds-3 #shadow-shape: an outer box-shadow is clipped inside the border box; a text-shadow is not)
+          if (l.type === 'DROP_SHADOW' && l.showShadowBehindNode === true && !(node.fills || []).some(opaquePaint)) out.push({ kind: 'unresolved', prop: '-shadow-behind', expected: null, from: `a drop shadow shown behind a see-through fill, where a box-shadow is clipped, in effect style ${effect}` });
           continue;
         }
         const no = c.unresolved !== undefined ? c.unresolved : lost ? lost.unresolved : l.type === 'INNER_SHADOW' ? `an inner shadow, which no ${shade} draws` : parseFloat(spread.value) ? `a shadow's spread, which no ${shade} takes` : null;

@@ -918,4 +918,15 @@ ok('a disabled and a checked instance are the attribute, and the live checked st
   const judged = (prop, attrs) => { const x = a.find((y) => y.prop === prop), k = KINDS[x.kind]; return k.compare(x.expected, k.read({ record: { attrs }, assertion: x })); };
   return judged('-attr:disabled', { disabled: '' }) && !judged('-attr:disabled', {}) && judged('-attr:checked', { __checked: true }) && !judged('-attr:checked', {});
 })());
+// https://www.w3.org/TR/css-backgrounds-3/#shadow-shape: an outer box-shadow is clipped inside the border box
+// covers parity: shadow-behind-node
+ok('a drop shadow shown behind a see-through box is said beside its box-shadow; behind an opaque fill, or not shown there, nothing is', (() => {
+  const at = (behind, more) => of(F({ effect: 'literal', effectLayers: [{ type: 'DROP_SHADOW', x: 0, y: 2, blur: 8, spread: 0, color: '#000000', showShadowBehindNode: behind }], ...more }));
+  const said = at(true, { fills: ['Colour/Text/inverse'] });
+  return /^unresolved: a drop shadow shown behind/.test(said['-shadow-behind']) && /0px 2px 8px 0px/.test(said['box-shadow']) && /^unresolved/.test(at(true)['-shadow-behind'])
+    && at(true, { fills: ['#ffffff'] })['-shadow-behind'] === undefined && at(false)['-shadow-behind'] === undefined && at(true, { type: 'TEXT', text: 'Hi' })['-shadow-behind'] === undefined;
+})());
+// https://www.w3.org/TR/filter-effects-1/#funcdef-filter-blur: blur() takes one standard deviation
+// covers parity: progressive-blur
+ok('a blur that grows across the layer is said, on filter or backdrop-filter, never measured as an even one', [['LAYER_BLUR', 'filter'], ['BACKGROUND_BLUR', 'backdrop-filter']].every(([type, prop]) => /^unresolved: a progressive/.test(of(F({ effect: 'literal', effectLayers: [{ type, blur: 8, blurType: 'PROGRESSIVE' }] }))[prop])));
 console.log(`\n${n} passed`);

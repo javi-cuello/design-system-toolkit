@@ -104,8 +104,11 @@ export const readJson = (f) => JSON.parse(fs.readFileSync(f, 'utf8'));
    the DOM's Node, for what the document holds and no property says (its text, its children in order); `at` where in the contract
    (contract-fields.json: `part`, a path of keys under one, `prop`, `variant`, `contract`); an empty side is one it does not have. `doubt`, where
    there is one, says why a browser may not take the CSS word (rules-paint.mjs blendDoubt); the note is for a reader, no code reads it. */
-// counts less (2026-12-23): a feature in data says a side it lacks by an empty list, where the older count reads a `relation` no feature has now, and so counts a side the base left out too; progressive-blur alone was counted there, by an approximation CSS does not state
+// counts less (2026-12-23): a feature in data says a side it lacks by an empty list, where the older count reads a `relation` no feature has now, and so counts a side the base left out too; one CSS cannot state keeps its CSS side and its code legs where it names the CSS page read (unstatable), so progressive-blur is still counted
 const isData = (c) => Array.isArray(c.figma) || Array.isArray(c.css);
+/* A feature the contract holds and CSS has no word for, its `cssSource` the page that shows it: each code tool still meets it,
+   so each owes a tagged case showing that it names the gap, or that it reads CSS as what CSS does state; silence covers none. */
+const unstatable = (c) => isData(c) && !c.css?.length && !!c.cssSource && !!c.contract?.length;
 export const sidesOf = (c) => (isData(c) ? { figma: !!c.figma?.length, css: !!c.css?.length } : { figma: c.relation !== 'css-only', css: c.relation !== 'figma-only' });
 const proseItems = (caps) => caps.map((c) => ({ file: 'tools/component-contract/capabilities.json', what: c.id, text: `"${c.id}"`, bad: +!isData(c) }));
 /* The lists a feature is held to: figma-nodes.json (the plugin typings), css-values.json (mdn-data), platform-fields.json
@@ -235,7 +238,7 @@ export function cells(root = ROOT) {
   const add = (family, leg, id) => out.set(`${leg}:${id}`, { family, leg, id });
   for (const c of readJson(path.join(root, 'tools/component-contract/capabilities.json')))
     for (const leg of CAPABILITY_LEGS)
-      if (!(CODE_LEGS.includes(leg) && !sidesOf(c).css) && !(FIGMA_LEGS.includes(leg) && !sidesOf(c).figma)) add('capability', leg, c.id);
+      if (!(CODE_LEGS.includes(leg) && !sidesOf(c).css && !unstatable(c)) && !(FIGMA_LEGS.includes(leg) && !sidesOf(c).figma)) add('capability', leg, c.id);
   for (const p of readJson(path.join(root, 'tools/component-contract/css-properties.json')).properties) add('css', 'probe', p);
   for (const k of Object.keys(componentBlocks(root))) add('kb-kind', 'markup', k);
   for (const g of STARTS) for (const a of changesOf(g)) add('scenario', g, a);
@@ -384,7 +387,7 @@ export const featureItems = (covered, all) => [...all].filter(([, c]) => c.famil
    no page of the one who defines that side, or its note says that side is unverified, or says "unverified"
    once more of no side by name. The page's site is read, not the page: whether it states the fact is not seen here. */
 const DEFINES = { figma: /https:\/\/(developers|help)\.figma\.com\//, css: /https:\/\/(www\.w3\.org|drafts\.csswg\.org|developer\.mozilla\.org)\// };
-export const sourceItems = (entries) => entries.flatMap((c) => Object.keys(DEFINES).filter((side) => sidesOf(c)[side])
+export const sourceItems = (entries) => entries.flatMap((c) => Object.keys(DEFINES).filter((side) => sidesOf(c)[side] || (side === 'css' && unstatable(c)))
   .map((side) => {
     const note = c.note || '', unnamed = note.replace(/(css|figma) side unverified/gi, '');
     return { file: 'tools/component-contract/capabilities.json', what: `${c.id} ${side}`, text: `"${c.id}"`,

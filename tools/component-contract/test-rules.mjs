@@ -564,4 +564,12 @@ ok('a paint cleared on one side and unrecorded on the other is no paint either w
 // (a blur that grows across the layer: blur() takes one standard deviation, https://www.w3.org/TR/filter-effects-1/#funcdef-filter-blur)
 // covers to-code: progressive-blur
 ok('a layer or background blur that grows across the box is said, and no blur of one radius is written for it', ['LAYER_BLUR', 'BACKGROUND_BLUR'].every((type) => { const r = declarations({ kind: 'container', width: 10, height: 10, shadow: { layers: [{ type, blur: 12, blurType: 'PROGRESSIVE', startRadius: 2, startOffset: { x: 0.5, y: 0 }, endOffset: { x: 0.5, y: 1 } }] } }, {}, names); return r.unread.some((u) => /^shadow \(a progressive (layer|background) blur/.test(u)) && !r.decls.some(([p]) => /filter/.test(p)); }));
+{ const { blurLayers, shadowLayers } = await import('./from-code-looks.mjs'), { unsaidSource } = await import('./from-code-type.mjs');
+  // covers from-code: progressive-blur
+  ok('a blur faded by a mask, the closest a page comes to one that grows, is read as the even blur it is, and the mask is said',
+    JSON.stringify(blurLayers('none', 'blur(8px)')) === JSON.stringify([{ type: 'BACKGROUND_BLUR', blur: 16 }]) && /mask-image/.test(JSON.stringify(new Function(`return ${unsaidSource()}`)()({ maskImage: 'linear-gradient(rgb(0, 0, 0), rgba(0, 0, 0, 0))' }, {}, {}))));
+  // (no gap to name: a box-shadow states Figma's false, its default, and no box-shadow states true)
+  // covers from-code: shadow-behind-node
+  const read = await shadowLayers([{ inset: false, x: 0, y: 2, blur: 8, spread: 0, color: 'rgb(0, 0, 0)' }], (c) => c);
+  ok('a box-shadow is read as a drop shadow never marked as shown behind its box', read.layers.length === 1 && read.layers[0].type === 'DROP_SHADOW' && read.layers[0].showShadowBehindNode !== true); }
 console.log(`${n}/${n} passed`);

@@ -26,6 +26,12 @@ write('tools/component-contract/capabilities.json', JSON.stringify([
 write('tools/component-contract/css-properties.json', JSON.stringify({ source: 'fixture', properties: ['color', 'speak'] }));
 write(`${COMPONENTS}/switch.md`, '# Switch\n\n```kb-facts\n{"kind":"switch","parts":[],"sources":[]}\n```\n');
 for (const [prefix, rel] of Object.entries(A11Y_PAGES)) write(rel, prefix === 'code-a11y' ? '# A\n\n## Names\n\n- [required] Name it. <!-- id: code-a11y.names.1 -->\n' : '# B\n');
+// (a feature the contract holds and CSS cannot state, the page read named: every code tool owes its cell; one naming no page owes none)
+const CAPS = 'tools/component-contract/capabilities.json', capsOf = fs.readFileSync(path.join(root, CAPS), 'utf8');
+const lone = { figma: [{ on: 'BlurEffectProgressive', field: 'blurType' }], css: [], contract: [{ at: 'shadow.layers', field: 'blurType' }], source: 'https://developers.figma.com/docs/plugins/api/Effect/' }, cssPage = 'https://www.w3.org/TR/filter-effects-1/';
+write(CAPS, JSON.stringify([{ id: 'grown', cssSource: cssPage, ...lone }, { id: 'guide', ...lone }, { id: 'unheld', cssSource: cssPage, ...lone, contract: [] }]));
+const codeCells = [...cells(root).keys()].filter((k) => /^(to-code|from-code|parity):/.test(k)).sort().join();
+write(CAPS, capsOf);
 write('tools/x/test-x.mjs', [
   '  // covers derive,to-code: gap',
   '  ok(\'a\', true);',
@@ -101,6 +107,8 @@ ok('the scenario cells are start x action, the rows the matrix names, and one pe
   ok('…a side with no page of its own is counted, and a page of another site is none', bad({ source: FIGMA }) === 'x css' && bad({ source: 'https://example.com/a', cssSource: CSS }) === 'x figma' && bad({}) === 'x figma,x css');
   ok('…and a note that calls a side unverified counts it, whatever page is named; one that names no side counts both', bad({ source: FIGMA, cssSource: CSS, note: '(CSS side unverified: page not read)' }) === 'x css' && bad({ source: FIGMA, cssSource: CSS, note: 'Order unverified.' }) === 'x figma,x css');
   ok('…and one that names a side and says unverified once more, of no side, counts both', bad({ source: FIGMA, cssSource: CSS, note: 'Allowed in the UI (unverified in API). (CSS side unverified: page not read)' }) === 'x figma,x css');
+  ok('a feature the contract holds and CSS cannot state, its CSS page named, owes each code tool a case and is sourced on both sides; one with no page, or no contract field, owes neither',
+    codeCells === 'from-code:grown,parity:grown,to-code:grown' && sourceItems([{ id: 'grown', cssSource: cssPage, ...lone }, { id: 'guide', ...lone }]).map((i) => i.what).join() === 'grown figma,grown css,guide figma', codeCells);
   ok('…and a feature one side alone has is asked for that side\'s page only', bad({ relation: 'figma-only', source: FIGMA }) === '' && bad({ relation: 'css-only', cssSource: CSS }) === ''); }
 // how evenly the starts are tested, each count 0 only when every start has every change and each is followed to every side it goes to
 { const starts = ['figma', 'contract', 'code'], whole = {};

@@ -165,7 +165,7 @@ export const SPEC_KEYS = {
   format: why('notDrawn', 'an export setting\'s format, inside exports'),
   constraint: why('notDrawn', 'an export setting\'s size constraint (SCALE, WIDTH, HEIGHT; its value beside it), inside exports'),
   suffix: why('notDrawn', 'an export setting\'s file-name suffix, inside exports'),
-  showShadowBehindNode: why('carried', 'whether a drop shadow shows behind a see-through layer, inside effectLayers (snapshot 0.135.0), for the drawing; a box-shadow is never drawn under its box, so parity measures none'),
+  showShadowBehindNode: rule('-shadow-behind: said where the fill may be seen through, as a box-shadow is clipped inside its box (inside effectLayers, snapshot 0.135.0)'),
   // recorded once the walk reads the whole design
   overflowDirection: rule('-scrolls: the axes overflow-x and overflow-y scroll on'),
   scrollBehavior: rule('position: fixed or sticky, for a layer held while its frame scrolls'),

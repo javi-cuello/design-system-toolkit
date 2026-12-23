@@ -204,6 +204,9 @@ export function parseRadial(value) {
 // Figma's blur radius as the standard deviation CSS states: half of it (filter-effects-1 §blur, drop-shadow)
 export const blurOf = (radius) => +(radius / 2).toFixed(4);
 export const shadowOrder = (layers) => [...(layers || [])].reverse();
+/* Whether a paint hides what is behind it by what it states: a colour of its own with no alpha, no opacity or blend beside
+   it. A token's value is not held here, nor an image's alpha, so neither is taken for one. */
+export const opaquePaint = (f) => (f && typeof f === 'object' && f.type === 'SOLID' ? (f.opacity === undefined || f.opacity === 1) && (!f.blendMode || f.blendMode === 'NORMAL') && opaquePaint(f.color) : typeof f === 'string' && /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(f));
 export function parseGradient(value) {
   const s = String(value == null ? '' : value);
   const inner = s.match(/(?<!repeating-)linear-gradient\(([\s\S]*)\)\s*$/);
