@@ -111,20 +111,6 @@ const EDGES = ['top', 'right', 'bottom', 'left'], CORNERS = ['top-left', 'top-ri
 // (each shorthand's longhands: https://www.w3.org/TR/css-transitions-2/#transition-shorthand-property, https://www.w3.org/TR/css-animations-1/#animation)
 const LISTS = { transition: ['property', 'duration', 'timing-function', 'delay', 'behavior'],
   animation: ['name', 'duration', 'timing-function', 'delay', 'iteration-count', 'direction', 'fill-mode', 'play-state'] };
-// (a field whose value the page gives back as one word or number, by the property that holds it)
-const WORDS = { cursor: 'cursor', whiteSpace: 'white-space', wordBreak: 'word-break', hyphens: 'hyphens', zIndex: 'z-index', flexShrink: 'flex-shrink', positionAnchor: 'position-anchor',
-  textDecorationStyle: 'text-decoration-style', textDecorationSkipInk: 'text-decoration-skip-ink', textWrapStyle: 'text-wrap-style', hangingPunctuation: 'hanging-punctuation', fontStyle: 'font-style', writingMode: 'writing-mode' };
-const LENGTHS = { flexBasis: 'flex-basis', textDecorationOffset: 'text-underline-offset', textDecorationThickness: 'text-decoration-thickness', fontSize: 'font-size' };
-const COLOURS = { background: 'background-color', color: 'color', textDecorationColor: 'text-decoration-color' };
-export const PROPS = [...new Set([...EDGES.flatMap((k) => [`border-${k}-style`, `border-${k}-color`, `margin-${k}`]), ...CORNERS.flatMap((k) => [`border-${k}-radius`, `corner-${k}-shape`]),
-  ...Object.entries(LISTS).flatMap(([k, l]) => l.map((x) => `${k}-${x}`)), ...Object.values(WORDS), ...Object.values(LENGTHS), ...Object.values(COLOURS),
-  'filter', 'background-image', 'grid-template-areas', 'font-variation-settings', 'font-weight', 'text-box-trim', 'text-box-edge', 'box-sizing', 'position', 'flex-grow', 'flex-wrap', ...ASKED])];
-/* The properties the contract itself states of a part, by PROPS' names: compared where it states them, so never the page's own (heldBy). */
-const STATED = { borderStyle: EDGES.map((k) => `border-${k}-style`), borderColor: EDGES.map((k) => `border-${k}-color`), cornerShape: ['corner-shape'], margin: EDGES.map((k) => `=margin-${k}`), width: ['=width'], height: ['=height'],
-  gridTemplateAreas: ['grid-template-areas'], variationSettings: ['font-variation-settings'], background: ['background-image', 'background-color'] };
-const statedOf = (x) => [...Object.keys(x.facts || {}).flatMap((f) => STATED[f] || (LISTS[f] ? LISTS[f].map((l) => `${f}-${l}`) : [WORDS[f] || LENGTHS[f] || COLOURS[f]])),
-  ...(x.direction ? ['flex-direction'] : []), ...(x.strokeColour !== undefined || x.strokeColours ? STATED.borderColor : [])];
-
 const text = (v) => String(v).trim().replace(/\s+/g, ' ').replace(/\s*,\s*/g, ', ').replace(/\(\s+/g, '(').replace(/\s+\)/g, ')');
 /* Split on spaces outside parentheses. */
 const words = (v) => text(v).match(/(?:[^\s()]|\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\))+/g) || [];
@@ -241,6 +227,83 @@ const corners = (v) => { const four = (x) => { const [a, b = a, c = a, d = b] = 
 const areas = (v) => [...String(v).matchAll(/"([^"]*)"|'([^']*)'/g)].map((m) => (m[1] ?? m[2]).trim().replace(/\.+/g, '.').replace(/\s+/g, ' ')).join(' / ') || text(v);
 const axes = (v) => Object.fromEntries([...String(v).matchAll(/["']([^"']{4})["']\s+([-+\d.e]+)/g)].map((m) => [m[1], +m[2]]));
 
+/* Each fact `judge` holds, by the contract's name for it: `reads`, the page's computed values it is held to (PROPS; one led by
+   `=` as it was computed before layout), and `judge`, which holds it. `own` and `row`: what its size is worked out from besides,
+   on the part and on its flex row (sizeAt). */
+const kebab = (f) => f.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`);
+const edges = (last) => EDGES.map((k) => `border-${k}-${last}`);
+// (a value the page gives back as one word or number)
+const word = { judge: ({ want, css, reads: [p], missing }) => missing(p) || (text(want).toLowerCase() === text(css[p]).toLowerCase() ? {} : { drawn: css[p] }) };
+const len = { judge: ({ reads: [p], missing, length }) => missing(p) || length(p) };
+const plain = { judge: ({ reads: [p], missing, colour }) => missing(p) || colour(p) };
+const list = (field) => ({ reads: LISTS[field].map((l) => `${field}-${l}`), judge: ({ want, css, missing }) => {
+  const keys = LISTS[field].filter((k) => k !== 'behavior' || css['transition-behavior']), gone = missing(...keys.map((k) => `${field}-${k}`)); if (gone) return gone;
+  const w = listed(field, want), g = Object.fromEntries(keys.map((k) => [k, splitTop(css[`${field}-${k}`])])), head = keys[0], norm = (k, v) => (k === 'duration' && text(v) === 'auto' ? '0s' : k === 'name' ? text(v) : motion(v));
+  const off = g[head].length !== w.length ? [head] : keys.filter((k) => w.some((o, i) => norm(k, o[k]) !== norm(k, g[k][i % g[k].length])));
+  return off.length ? { drawn: off.map((k) => `${field}-${k}: ${css[`${field}-${k}`]}`).join('; ') } : {};
+} });
+const size = (field) => ({ reads: [`=${field}`], own: ['box-sizing'], row: ['flex-grow', 'flex-wrap'], judge: ({ want, at, unread }) => {
+  const z = (at.size || {})[field] || {}, px = lengthOf(want, { ...at, pct: z.inner });
+  if (px === undefined || z.used === undefined) return unread(`${text(want)} seen only as the px it takes`);
+  if (sameN(px, z.used)) return unread('its share or function seen only as the px it comes to');
+  if (!z.shrinks || z.used >= px || !z.full) return { drawn: z.used };
+  return unread(z.grown ? `${text(want)} in a full flex row beside an item that grows: shrunk or not, unread` : `${text(want)} shrunk by its flex row`);
+} });
+// the ones a part states as CSS writes them (factsOf takes them as they are)
+const AS_WRITTEN = {
+  // (cursor's images come back as absolute addresses, CSS UI 4 §5.1.1: its keyword alone is held)
+  cursor: { judge: (j) => (!j.missing('cursor') && /url\(/i.test(j.want) ? (text(splitTop(j.want).pop()) === text(splitTop(j.css.cursor).pop()) ? j.unread('an image\'s address is not compared') : { drawn: j.css.cursor }) : word.judge(j)) },
+  whiteSpace: word, wordBreak: word, hyphens: word, zIndex: word, flexShrink: word,
+  positionAnchor: { judge: ({ want, css, reads: [p], missing }) => missing(p) || (text(want) === text(css[p]) ? {} : { drawn: css[p] }) },
+  textDecorationStyle: word, textDecorationSkipInk: word, textWrapStyle: word, hangingPunctuation: word, writingMode: word,
+  transition: list('transition'), animation: list('animation'),
+  filter: { judge: ({ want, css, missing, unread }) => missing('filter') || (/url\(/i.test(want) ? unread('an image\'s address is not compared') : filters(want) === filters(css.filter) ? {} : { drawn: css.filter }) },
+  cornerShape: { reads: [...CORNERS.map((k) => `corner-${k}-shape`), 'corner-shape'], judge: ({ want, css, reads, missing }) => { const ps = reads.slice(0, 4); return missing(...ps) || (ps.every((p) => curve(css[p]) === curve(want)) ? {} : { drawn: ps.map((p) => css[p]).join(' ') }); } },
+  margin: { reads: EDGES.flatMap((k) => [`margin-${k}`, `=margin-${k}`]), judge: ({ want, css, at, missing, unread }) => {
+    const gone = missing(...EDGES.map((k) => `margin-${k}`)); if (gone) return gone;
+    const w = corners(want).map((c) => c[0]), got = EDGES.map((k) => lengthOf(css[`margin-${k}`])), auto = w.map((v) => /^auto$/i.test(v));
+    if (w.some((v, i) => { const n = auto[i] ? undefined : lengthOf(v, at); return n !== undefined && !sameN(n, got[i]); }) || [[0, 2], [1, 3]].some(([a, b]) => auto[a] && auto[b] && !sameN(got[a], got[b]))) return { drawn: EDGES.map((k) => css[`margin-${k}`]).join(' ') };
+    return auto.some(Boolean) ? unread('auto seen only as the px it takes') : w.some((v) => lengthOf(v, at) === undefined) ? unread('a share seen only as the px it takes') : {};
+  } },
+  flexBasis: len, textDecorationOffset: { ...len, reads: ['text-underline-offset'] }, textDecorationThickness: len,
+};
+const JUDGED = { ...AS_WRITTEN,
+  fontStyle: word,
+  // (a function that sets a size is px once computed)
+  fontSize: { judge: (j) => { const r = len.judge(j); return r.drawn || r.unread ? r : j.unread('its function seen only as the px it comes to'); } },
+  color: plain, textDecorationColor: plain,
+  background: { reads: ['background-color', 'background-image'], judge: (j) => {
+    const { want, css, missing, unread } = j;
+    if (!/^repeating-/i.test(text(want))) return plain.judge(j);
+    const gone = missing('background-image'); if (gone) return gone;
+    const w = repeating(want), g = repeating(css['background-image']), drawn = { drawn: css['background-image'] };
+    if (!/^repeating-/i.test(css['background-image'])) return drawn;
+    if (!w || !g) return unread('a stop not read');
+    if (w.fn !== g.fn || w.stops.length !== g.stops.length || w.stops.some((x, i) => !alike(x.c, g.stops[i].c) || !(x.place === g.stops[i].place || sameN(x.place, g.stops[i].place)))) return drawn;
+    return w.head === g.head ? {} : typeof w.head === 'number' && typeof g.head === 'number' ? drawn : unread(`its shape written ${w.head || 'by default'}, computed ${g.head || 'by default'}`);
+  } },
+  borderStyle: { reads: edges('style'), judge: ({ want, css, at, reads, missing }) => { const got = reads.map((p) => css[p]); return missing(...reads) || (got.every((v, i) => !(at.border || [1, 1, 1, 1])[i] || v === want) ? {} : { drawn: got.join(' ') }); } },
+  borderColor: { reads: edges('color'), judge: ({ at, reads, unread, colour }) => { const i = (at.border || [1]).findIndex(Boolean); return i < 0 || (at.drawnBorder && !at.drawnBorder[i]) ? unread('the page draws the stroke by no border') : colour(reads[i]); } },
+  radius: { reads: CORNERS.map((k) => `border-${k}-radius`), judge: ({ want, css, at, reads, missing, unread }) => {
+    const gone = missing(...reads); if (gone) return gone;
+    const got = reads.map((p) => { const [a, b = a] = words(css[p]); return [a, b]; }), rs = want.flatMap((c, i) => c.map((v, j) => judge('flexBasis', v, { 'flex-basis': got[i][j] }, at)));
+    return rs.some((r) => r.drawn) ? { drawn: reads.map((p) => css[p]).join(', ') } : rs.some((r) => r.unread) ? unread('a radius not worked out') : {};
+  } },
+  width: size('width'), height: size('height'),
+  gridTemplateAreas: { judge: ({ want, css, reads: [p], missing }) => missing(p) || (areas(want) === areas(css[p]) ? {} : { drawn: css[p] }) },
+  // (the weight axis may be set by font-weight, CSS Fonts 4 §7.12 step 1)
+  variationSettings: { reads: ['font-variation-settings', 'font-weight'], judge: ({ want, css, reads: [p, weight], missing }) => {
+    const gone = missing(p); if (gone) return gone;
+    const g = axes(css[p]);
+    return Object.entries(want).every(([k, v]) => sameN(v, g[k] ?? (k === 'wght' ? +css[weight] : undefined))) ? {} : { drawn: css[p] };
+  } },
+  leadingTrim: { reads: ['text-box-trim', 'text-box-edge'], judge: ({ css, reads: [trim, edge], missing }) => missing(trim, edge) || (css[trim] === 'trim-both' && text(css[edge]) === 'cap alphabetic' ? {} : { drawn: `${css[trim]} ${css[edge]}` }) },
+};
+const readsOf = (f) => (JUDGED[f] ? JUDGED[f].reads || [kebab(f)] : []);
+export const PROPS = [...new Set([...Object.keys(JUDGED).flatMap((f) => [...readsOf(f), ...(JUDGED[f].own || []), ...(JUDGED[f].row || [])]), ...ASKED])];
+/* The properties the contract itself states of a part, by PROPS' names: compared where it states them, so never the page's own (heldBy). */
+const statedOf = (x) => [...Object.keys(x.facts || {}).flatMap(readsOf), ...(x.direction ? ['flex-direction'] : []), ...(x.strokeColour !== undefined || x.strokeColours ? readsOf('borderColor') : [])];
+
 /* What the contract wants of one fact against the part's computed values `css` (PROPS), as { drawn } where they differ, with
    { unread } where the page cannot tell, or {} where they are the same. `at`: { rem, em, vw, vh } in px, `border` the sides the contract draws
    and `drawnBorder` the page's border widths (top, right, bottom, left), `parentColor`, `size` { inner, used, shrinks } by axis (sizeAt). */
@@ -262,64 +325,7 @@ export function judge(field, want, css, at = {}) {
     return pct(want) === pct(got) ? same : { drawn: got };
   };
   if (typeof want === 'string' && /\bvar\(/i.test(want)) return unread('a var() the page gives no name of');
-  if (WORDS[field]) {
-    const p = WORDS[field], gone = missing(p); if (gone) return gone;
-    // (cursor's images come back as absolute addresses, CSS UI 4 §5.1.1: its keyword alone is held)
-    if (field === 'cursor' && /url\(/i.test(want)) return text(splitTop(want).pop()) === text(splitTop(css[p]).pop()) ? unread('an image\'s address is not compared') : { drawn: css[p] };
-    return (p === 'position-anchor' ? text(want) === text(css[p]) : text(want).toLowerCase() === text(css[p]).toLowerCase()) ? same : { drawn: css[p] };
-  }
-  if (LENGTHS[field]) {
-    const p = LENGTHS[field], gone = missing(p); if (gone) return gone;
-    const r = length(p);
-    // (a function that sets a size is px once computed)
-    return field === 'fontSize' && !r.drawn && !r.unread ? unread('its function seen only as the px it comes to') : r;
-  }
-  if (COLOURS[field] && !/^repeating-/i.test(text(want))) return missing(COLOURS[field]) || colour(COLOURS[field]);
-  if (LISTS[field]) {
-    const keys = LISTS[field].filter((k) => k !== 'behavior' || css['transition-behavior']), gone = missing(...keys.map((k) => `${field}-${k}`)); if (gone) return gone;
-    const w = listed(field, want), g = Object.fromEntries(keys.map((k) => [k, splitTop(css[`${field}-${k}`])])), head = keys[0], norm = (k, v) => (k === 'duration' && text(v) === 'auto' ? '0s' : k === 'name' ? text(v) : motion(v));
-    const off = g[head].length !== w.length ? [head] : keys.filter((k) => w.some((o, i) => norm(k, o[k]) !== norm(k, g[k][i % g[k].length])));
-    return off.length ? { drawn: off.map((k) => `${field}-${k}: ${css[`${field}-${k}`]}`).join('; ') } : same;
-  }
-  if (field === 'borderStyle') { const got = EDGES.map((k) => css[`border-${k}-style`]); return missing(...EDGES.map((k) => `border-${k}-style`)) || (got.every((v, i) => !(at.border || [1, 1, 1, 1])[i] || v === want) ? same : { drawn: got.join(' ') }); }
-  if (field === 'borderColor') { const i = (at.border || [1]).findIndex(Boolean); if (i < 0 || (at.drawnBorder && !at.drawnBorder[i])) return unread('the page draws the stroke by no border'); return colour(`border-${EDGES[i]}-color`); }
-  if (field === 'radius') {
-    const ps = CORNERS.map((k) => `border-${k}-radius`), gone = missing(...ps); if (gone) return gone;
-    const got = ps.map((p) => { const [a, b = a] = words(css[p]); return [a, b]; }), rs = want.flatMap((c, i) => c.map((v, j) => judge('flexBasis', v, { 'flex-basis': got[i][j] }, at)));
-    return rs.some((r) => r.drawn) ? { drawn: ps.map((p) => css[p]).join(', ') } : rs.some((r) => r.unread) ? unread('a radius not worked out') : same;
-  }
-  if (field === 'cornerShape') { const ps = CORNERS.map((k) => `corner-${k}-shape`); return missing(...ps) || (ps.every((p) => curve(css[p]) === curve(want)) ? same : { drawn: ps.map((p) => css[p]).join(' ') }); }
-  if (field === 'filter') return missing('filter') || (/url\(/i.test(want) ? unread('an image\'s address is not compared') : filters(want) === filters(css.filter) ? same : { drawn: css.filter });
-  if (field === 'margin') {
-    const gone = missing(...EDGES.map((k) => `margin-${k}`)); if (gone) return gone;
-    const w = corners(want).map((c) => c[0]), got = EDGES.map((k) => lengthOf(css[`margin-${k}`])), auto = w.map((v) => /^auto$/i.test(v));
-    if (w.some((v, i) => { const n = auto[i] ? undefined : lengthOf(v, at); return n !== undefined && !sameN(n, got[i]); }) || [[0, 2], [1, 3]].some(([a, b]) => auto[a] && auto[b] && !sameN(got[a], got[b]))) return { drawn: EDGES.map((k) => css[`margin-${k}`]).join(' ') };
-    return auto.some(Boolean) ? unread('auto seen only as the px it takes') : w.some((v) => lengthOf(v, at) === undefined) ? unread('a share seen only as the px it takes') : same;
-  }
-  if (field === 'width' || field === 'height') {
-    const z = (at.size || {})[field] || {}, px = lengthOf(want, { ...at, pct: z.inner });
-    if (px === undefined || z.used === undefined) return unread(`${text(want)} seen only as the px it takes`);
-    if (sameN(px, z.used)) return unread('its share or function seen only as the px it comes to');
-    if (!z.shrinks || z.used >= px || !z.full) return { drawn: z.used };
-    return unread(z.grown ? `${text(want)} in a full flex row beside an item that grows: shrunk or not, unread` : `${text(want)} shrunk by its flex row`);
-  }
-  if (field === 'gridTemplateAreas') return missing('grid-template-areas') || (areas(want) === areas(css['grid-template-areas']) ? same : { drawn: css['grid-template-areas'] });
-  if (field === 'background') {
-    const gone = missing('background-image'); if (gone) return gone;
-    const w = repeating(want), g = repeating(css['background-image']), drawn = { drawn: css['background-image'] };
-    if (!/^repeating-/i.test(css['background-image'])) return drawn;
-    if (!w || !g) return unread('a stop not read');
-    if (w.fn !== g.fn || w.stops.length !== g.stops.length || w.stops.some((x, i) => !alike(x.c, g.stops[i].c) || !(x.place === g.stops[i].place || sameN(x.place, g.stops[i].place)))) return drawn;
-    return w.head === g.head ? same : typeof w.head === 'number' && typeof g.head === 'number' ? drawn : unread(`its shape written ${w.head || 'by default'}, computed ${g.head || 'by default'}`);
-  }
-  if (field === 'variationSettings') {
-    const gone = missing('font-variation-settings'); if (gone) return gone;
-    const g = axes(css['font-variation-settings']);
-    // (the weight axis may be set by font-weight, CSS Fonts 4 §7.12 step 1)
-    return Object.entries(want).every(([k, v]) => sameN(v, g[k] ?? (k === 'wght' ? +css['font-weight'] : undefined))) ? same : { drawn: css['font-variation-settings'] };
-  }
-  if (field === 'leadingTrim') return missing('text-box-trim', 'text-box-edge') || (css['text-box-trim'] === 'trim-both' && text(css['text-box-edge']) === 'cap alphabetic' ? same : { drawn: `${css['text-box-trim']} ${css['text-box-edge']}` });
-  return unread('no judge for it');
+  return Object.hasOwn(JUDGED, field) ? JUDGED[field].judge({ field, want, css, at, reads: readsOf(field), missing, unread, colour, length }) : unread('no judge for it');
 }
 
 // a colour CSS works out or keeps in its own space, which the page's canvas gives no channels of
@@ -330,7 +336,7 @@ const sided = (v) => !!v && typeof v === 'object' && !Array.isArray(v) && SIDES.
 /* The facts of a part that `judge` hold, as the contract writes them, tokens resolved. */
 function factsOf(e, { num, col }, skip) {
   const f = {};
-  for (const k of [...Object.keys(WORDS), 'transition', 'animation', 'filter', 'cornerShape', 'margin', 'flexBasis', 'textDecorationOffset', 'textDecorationThickness']) if (e[k] !== undefined && k !== 'fontStyle') f[k] = typeof e[k] === 'number' ? String(e[k]) : e[k];
+  for (const k of Object.keys(AS_WRITTEN)) if (e[k] !== undefined) f[k] = typeof e[k] === 'number' ? String(e[k]) : e[k];
   if (e.textDecorationSkipInk !== undefined) f.textDecorationSkipInk = e.textDecorationSkipInk === false ? 'none' : 'auto';
   if (e.hangingPunctuation !== undefined) f.hangingPunctuation = e.hangingPunctuation ? 'first' : 'none';
   if (e.leadingTrim === 'CAP_HEIGHT') f.leadingTrim = e.leadingTrim; else if (e.leadingTrim !== undefined) skip('leadingTrim');
