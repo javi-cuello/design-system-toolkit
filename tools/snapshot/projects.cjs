@@ -1278,7 +1278,7 @@ function storeLibraries(componentsDir, projectsDir) {
     // or via), the project's one components library where it has one alone, as librarySettingsFor takes a draft)
     const libs = Object.keys(ctx.libraries || {});
     const libraryOf = (folder) => { const e = index[folder] || {}; return e.file || e.via || (libs.length === 1 ? libs[0] : undefined); };
-    return { ctx, tokens: tokensOf(w.paths), fileOf: (folder) => (index[folder] || {}).file, libraryOf, styles: w.paths.styles, dtcg: dtcgOf(w.paths), snapshotTokens: w.paths.tokens || null, index: w.paths.index || null, doc: w.doc };
+    return { ctx, nameOf: (folder) => (index[folder] || {}).name, tokens: tokensOf(w.paths), fileOf: (folder) => (index[folder] || {}).file, libraryOf, styles: w.paths.styles, dtcg: dtcgOf(w.paths), snapshotTokens: w.paths.tokens || null, index: w.paths.index || null, doc: w.doc };
   }
   return null;
 }
@@ -1296,7 +1296,62 @@ function storeLibraries(componentsDir, projectsDir) {
  */
 // (one symbol for every copy of this module: the router reloads it, and a contract read by one is read by the next)
 const CARRIED = Symbol.for('toolkit.librarySettings');
-function recordSettings(c, settings) { if (c && typeof c === 'object' && settings) c[CARRIED] = settings; return c; }
+function recordSettings(c, settings) {
+  if (!c || typeof c !== 'object' || !settings) return c;
+  const t = c[CARRIED] = componentSettings(settings, c.component);
+  // (a component whose state values are ruled one by one: its pointer values are those its own settings draw)
+  if (statesRuled(settings, c.component)) {
+    const drawn = new Set((t.pointerStates || []).map(stateKey));
+    for (const p of Object.values(c.props || {})) if (p && p.role === 'interaction') p.pointer = (p.values || []).filter((v) => drawn.has(stateKey(v)));
+  }
+  return c;
+}
+/* What a state value means in one component, where the library's one map cannot say it (audit-settings
+ * `variants.stateValues`: `{ "<component>": { "<property>=<value>": { "pseudo": ":active" | null, "source": "…" } } }`,
+ * Figma's own spelling): one word is a press in a button and the current item in a menu. The library's settings with
+ * that component's rulings over its `pseudoClasses` and `pointerStates`; the settings themselves where it has none. */
+const stateKey = (s) => require('../shared/slug.mjs').slug(s);
+const statesRuled = (t, component) => (t && t.stateValues && Object.prototype.hasOwnProperty.call(t.stateValues, component) ? t.stateValues[component] : null);
+const valueRuled = (t, key) => (key.startsWith(`${t.stateAxis}=`) ? key.slice(t.stateAxis.length + 1) : null);
+const RULED = new WeakMap();
+function componentSettings(t, component) {
+  const own = statesRuled(t, component);
+  if (!own) return t;
+  const memo = RULED.get(t) || RULED.set(t, new Map()).get(t);
+  if (!memo.has(component)) {
+    const pseudo = { ...(t.pseudoClasses || {}) };
+    let pointer = [...(t.pointerStates || [])];
+    for (const [key, { pseudo: ps }] of Object.entries(own)) {
+      const v = valueRuled(t, key);
+      if (v === null) continue;
+      for (const k of Object.keys(pseudo)) if (stateKey(k) === stateKey(v)) delete pseudo[k];
+      pointer = pointer.filter((k) => stateKey(k) !== stateKey(v));
+      if (ps) { pseudo[v] = ps; pointer.push(v); }
+    }
+    memo.set(component, { ...t, pseudoClasses: pseudo, pointerStates: pointer });
+  }
+  return memo.get(component);
+}
+/* The state values a component's settings rule held, not pointed at (`pseudo` null), as its contract spells them: an
+   attribute is their right spelling (css-lint stateAsAttribute). */
+const heldStates = (c) => { const t = c && c[CARRIED]; return Object.entries(statesRuled(t, c && c.component) || {}).filter(([k, x]) => x.pseudo === null && valueRuled(t, k) !== null).map(([k]) => stateKey(valueRuled(t, k))); };
+/* Why `variants.stateValues` cannot be followed, a line each: a component, property or value the design has not, a
+   ruling with no source, or a pseudo-class that is not one. `contracts` is every contract of the store. */
+function stateValuesRefused(contracts) {
+  const out = new Set(), names = new Set(contracts.map((c) => c.component));
+  for (const c of contracts) {
+    const t = c[CARRIED] || {};
+    for (const n of Object.keys(t.stateValues || {})) if (!names.has(n)) out.add(`${n}: the design has no such component`);
+    for (const [key, x] of Object.entries(statesRuled(t, c.component) || {})) {
+      const at = `${c.component}, ${key}`, v = valueRuled(t, key), p = Object.values(c.props || {}).find((q) => q && q.role === 'interaction');
+      if (v === null || !p) out.add(`${at}: names no value of its state axis${t.stateAxis ? `, ${t.stateAxis}` : ''}`);
+      else if (!(p.figmaValues || p.values || []).includes(v)) out.add(`${at}: the design has no such value (${(p.figmaValues || p.values || []).join(', ')})`);
+      if (!x || !(x.pseudo === null || /^:[a-z-]+$/.test(x.pseudo))) out.add(`${at}: pseudo is one pseudo-class (":active"), or null for a state the product holds`);
+      if (!x || typeof x.source !== 'string' || !x.source.trim()) out.add(`${at}: says no source`);
+    }
+  }
+  return [...out].sort();
+}
 let HOUSE_FLAT = null;
 function contractSettings(c) {
   const t = c && c[CARRIED];
@@ -1369,7 +1424,7 @@ function librarySettingsFor(componentsDir, projectsDir) {
   return (folder) => {
     const own = of && (((of.ctx.libraries || {})[of.libraryOf(folder)] || {}).tokens || only);
     if (of && !own) houseSaid(`${folder} is in no components library of ${of.ctx.file}`);
-    return withModes(own || house);
+    return componentSettings(withModes(own || house), of ? of.nameOf(folder) : undefined);
   };
 }
 
@@ -1527,7 +1582,7 @@ function judgedHomes() {
   return [...seen.values()];
 }
 
-module.exports = { sourceIn, currentColorTokenOf, undrawnPointerStates, undrawnPointerSaid, archived, judgedHomes, homeIn, a11yLevelOf, DECISIONS, decisionsOf, decisionsText, rulingsDocOf, CONTEXT, root, defaultRoot, MAIN, mainOf, PUBLIC_MARK, rootsFile, registeredRoots, publicRoot, privateRoots, dtcgOf, prefixedOf, saidOnce, fileSettings, recordSettings, contractSettings, forComponent, tokenSettings, DASHBOARD_WHY, textKey, siblings, repoDirOf, storeLibraries, tokensOf, mainsIn, storeMains, appendRuling, removeRuling, SECTIONS, esc, cells, EDITOR_PORT, HOME, notFound, homeOf, interfaceLimits, librarySettingsFor, create, homes, labelOf, repos, flatSettings, codeProfile, auditRecords, libraryRoles, ROLES, EXIT, KINDS, MARKERS, PHASES, coded, archivedHome, auditContext, deriveOptions, deriveOptionsFor, validatorStates, fenced, setLibrary, setRepoConfig, keepUnclaimed, unclaimed, dropUnclaimed: drop, LARGEST, fileIdent, fileLabel, rulings, rulingKey, rulingsOf, walkRulings, status, entries, expand, figmaKey, identify, kindOf, assetOf, rolesOfFile, auditOf, layout, locate, names, namesOf, project, projects, route, routing, say, under, belowZeroOf, tokenRangeOf };
+module.exports = { componentSettings, heldStates, stateValuesRefused, sourceIn, currentColorTokenOf, undrawnPointerStates, undrawnPointerSaid, archived, judgedHomes, homeIn, a11yLevelOf, DECISIONS, decisionsOf, decisionsText, rulingsDocOf, CONTEXT, root, defaultRoot, MAIN, mainOf, PUBLIC_MARK, rootsFile, registeredRoots, publicRoot, privateRoots, dtcgOf, prefixedOf, saidOnce, fileSettings, recordSettings, contractSettings, forComponent, tokenSettings, DASHBOARD_WHY, textKey, siblings, repoDirOf, storeLibraries, tokensOf, mainsIn, storeMains, appendRuling, removeRuling, SECTIONS, esc, cells, EDITOR_PORT, HOME, notFound, homeOf, interfaceLimits, librarySettingsFor, create, homes, labelOf, repos, flatSettings, codeProfile, auditRecords, libraryRoles, ROLES, EXIT, KINDS, MARKERS, PHASES, coded, archivedHome, auditContext, deriveOptions, deriveOptionsFor, validatorStates, fenced, setLibrary, setRepoConfig, keepUnclaimed, unclaimed, dropUnclaimed: drop, LARGEST, fileIdent, fileLabel, rulings, rulingKey, rulingsOf, walkRulings, status, entries, expand, figmaKey, identify, kindOf, assetOf, rolesOfFile, auditOf, layout, locate, names, namesOf, project, projects, route, routing, say, under, belowZeroOf, tokenRangeOf };
 
 // Every project and its home, one per line, for the shell scripts:
 //   node tools/snapshot/projects.cjs homes [--judged]    → <label><TAB><home>

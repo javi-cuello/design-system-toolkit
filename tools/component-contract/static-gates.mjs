@@ -36,6 +36,7 @@ export const NOT_A_SHEET = {
    (`beside`: to-code's BASE and the project's tokens) declares a color-scheme. */
 const ASKS = {
   reachesPast: (s) => L.reachesPast(s, { prefix: ELEMENT.prefix }),
+  stateAsAttribute: (s, { contract }) => L.stateAsAttribute(s, req('../snapshot/projects.cjs').heldStates(contract)),
   literalTokens: (s, { lengths, families }) => L.literalTokens(s, lengths, families),
   colorSchemeMissing: (s, { beside }) => (L.colorSchemeMissing(s) && L.colorSchemeMissing(`${beside}\n${s}`) ? ['a dark tier and no color-scheme'] : []),
 };
@@ -131,7 +132,7 @@ export function staticOf({ drawn, failed = {} }, library, { folders = Object.val
     const d = drawn[f];
     if (!d || !byFolder[f]) { o.notJudged[f] = failed[f] || 'not drawn'; continue; }
     const icons = iconFilesOf(byFolder[f], library), found = {};
-    for (const [rule, gate] of Object.entries(CSS_GATES)) found[rule] = gate(d.sheet, { lengths, families: families[f] || {}, beside });
+    for (const [rule, gate] of Object.entries(CSS_GATES)) found[rule] = gate(d.sheet, { lengths, families: families[f] || {}, beside, contract: byFolder[f] });
     found['svg:refused'] = icons.refused;
     found['motion:not-reduced'] = unreducedMotion(d.sheet, d.markup, beside);
     for (const [rule, xs] of Object.entries(found)) if (!xs.length) delete found[rule];

@@ -298,6 +298,7 @@
       "focusState": "the state-axis option for keyboard focus, which every interactive component has (figma-standard rule 39); unset, the pseudoClasses key drawn by :focus-visible",
       "busyStates": "the state-axis options that mean busy: the control stays focusable and refuses its action there (figma-standard rule 4; read by to-markup)",
       "pseudoClasses": "the CSS pseudo-class that draws each pointer state, keyed by its state-axis option: code takes these states from the browser, never as a prop (figma-standard rule 4; read by tools/component-contract/to-code.mjs for the stylesheet and to-markup.mjs for the parity mapping)",
+      "stateValues": "what a state-axis value means in one component, where pseudoClasses, one map for the library, cannot say it: `{ \"<component>\": { \"<property>=<value>\": { \"pseudo\": \":active\", \"source\": \"<url and line>\" } } }`, in Figma's own spelling; pseudo null is a state the product holds, drawn as the attribute; one naming a component, property or value the design has not is refused by to-code (figma-standard rule 4)",
       "firstAxis": "the axis every component set leads with, where a project fixes one (project)",
       "sizeAxis": "name of the size variant property (figma-standard rule 6)",
       "sizeAxisMatch": "regular expression for property names that are size properties under another name (figma-standard rule 6)",

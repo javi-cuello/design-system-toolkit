@@ -110,6 +110,11 @@ ok('code-standard rule 9: a state spelled as a class or an attribute is named, a
   JSON.stringify(L.stateAsAttribute('.ds-b.is-hover { a: b } .ds-b[data-state="pressed"] { a: b } .ds-b:hover { a: b } .ds-b[data-variant="hover-card"] { a: b }')) === JSON.stringify(['.ds-b.is-hover', '.ds-b[data-state="pressed"]'])
   && JSON.stringify(L.variantCollisions('<ds-button role="primary">\n<ds-tabs role="tablist">\n<ds-field disabled>\n<button disabled>')) === JSON.stringify(['1  <ds-button role="primary">', '3  <ds-field disabled>']));
 
+ok('code-standard rule 9: every pointer state the house draws is named as an attribute, as itself, its pseudo-class or a participle, alone or in a compound; a state the settings rule held is not',
+  L.stateAsAttribute(['hover', 'hovered', 'focused', 'press', 'pressed', 'active', 'hover-expanded'].map((v) => `x-b[state="${v}"] { a: b }`).join(' ')).length === 7
+  && L.stateAsAttribute('x-b[state="enabled"] { a: b } x-b[state="activity"] { a: b } x-b[state="disabled"] { a: b }').length === 0
+  && L.stateAsAttribute('x-b[state="active"] { a: b } x-b[state="hovered"] { a: b }', ['active']).join() === 'x-b[state="hovered"]');
+
 const script = '<script>document.querySelectorAll("[data-more]").forEach((a) => a.addEventListener("click", load)); history.pushState({}, "", u)</script>';
 ok('code-standard rule 36: one inline script in two templates is a fork, named by both files; an external script and a short config are not',
   JSON.stringify(L.inlineScriptForks([['a.php', script], ['b.php', '<p>x</p>\n' + script.replace(/; /, ';\n  ')], ['c.php', '<script src="x.js"></script><script>window.cfg = 1</script>']])) === JSON.stringify(['a.php and b.php']));

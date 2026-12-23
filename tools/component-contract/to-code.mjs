@@ -3998,6 +3998,8 @@ if (isMain) (async () => {
   }
   // (two of one name, filed apart by key, both held: layers.mjs contractLibrary)
   const library = contractLibrary(held);
+  const refused = PROJECTS.stateValuesRefused(held.map(([, x]) => x));
+  if (refused.length) { for (const line of refused) console.error(`to-code: audit-settings variants.stateValues: ${line}`); process.exit(2); }
   const mains = heldOf(library, settingsOf);
   // (each component's own parity mapping, as parity reads the project's (tools/parity/project.mjs): what its markup
   // written by hand holds, ringSettings; read only where some component's markup is (markupByHand), none declared none;

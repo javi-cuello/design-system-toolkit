@@ -1581,6 +1581,11 @@ const require = createRequire(import.meta.url);
   // covers to-code: state-disabled
   ok('and its disabled axis, by the name its settings give it, is the control\'s disabled', /:disabled/.test(condition(lib, namer('chip'), 'inactive', true, own)) && !/:disabled/.test(condition(lib, namer('chip'), 'inactive', true, HOUSE)));
   ok('a state the settings give no pseudo-class is none: no house word stands in', !/:hover/.test(condition(lib, namer('chip'), 'state', 'hovered', { ...own, pseudoClasses: {} })));
+  // one library, one word, two meanings: settled per component (projects.cjs componentSettings), never by the word
+  const P = createRequire(import.meta.url)('../snapshot/projects.cjs');
+  const two = P.flatSettings({ variants: { stateAxis: 'State', pseudoClasses: { Focus: ':focus-visible', Hover: ':hover', Press: ':active' } } }, { variants: { stateValues: { Act: { 'State=Active': { pseudo: ':active', source: 'a.scss#L1' } }, Item: { 'State=Active': { pseudo: null, source: 'b.ts#L1' } } } } });
+  const drawn = (component) => { const c = P.recordSettings({ ...chip, component, props: { state: { type: 'enum', values: ['enabled', 'active'], figmaValues: ['Enabled', 'Active'], default: 'enabled', role: 'interaction', pointer: [] } }, variants: [{ when: { state: 'active' }, set: { 'root.background': 'C/press' } }] }, two); return condition(c, namer('chip'), 'state', 'active', P.contractSettings(c)); };
+  ok('one word is a press in one component and a state the product holds in another, each as its settings rule it', /:active/.test(drawn('Act')) && !/:active/.test(drawn('Item')) && /state/.test(drawn('Item')));
 }
 
 // a gap below 0 (rules.mjs): CSS has none, so every child after the first pulls back, the first in the flow and a

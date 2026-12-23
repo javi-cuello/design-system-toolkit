@@ -2952,6 +2952,29 @@ test('a pointer state the library lists with no pseudo-class to draw it is said,
   assert.deepStrictEqual(contract.undrawnPointerStates(t), ['pressed', 'focused-ring'], 'one the settings draw is not listed');
 });
 
+test('a state value ruled for one component is its own: a press in one, held in another, the library\'s map elsewhere', () => {
+  const src = 'https://example.com/x.scss#L1', rule = (pseudo) => ({ 'State=Active': { pseudo, source: src } });
+  const t = contract.flatSettings({ variants: { stateAxis: 'State', pseudoClasses: { Focus: ':focus-visible', Hover: ':hover' } } }, { variants: { stateValues: { Button: rule(':active'), 'Menu item': rule(null) } } });
+  const made = (component, figmaValues = ['Enabled', 'Hover', 'Active']) => ({ component, props: { state: { type: 'enum', role: 'interaction', values: figmaValues.map((v) => v.toLowerCase()), figmaValues, pointer: ['hover'] } } });
+  const at = (c, s = t) => { const r = contract.recordSettings(c, s); return [r.props.state.pointer, contract.contractSettings(r).pseudoClasses.Active]; };
+  assert.deepStrictEqual(at(made('Button')), [['hover', 'active'], ':active']);
+  assert.deepStrictEqual(at(made('Menu item')), [['hover'], undefined]);
+  assert.deepStrictEqual(at(made('Link')), [['hover'], undefined], 'one left out keeps the library\'s map');
+  const wide = { ...t, pseudoClasses: { ...t.pseudoClasses, Active: ':active' }, pointerStates: [...t.pointerStates, 'Active'] };
+  assert.deepStrictEqual(at(made('Menu item'), wide), [['hover'], undefined], 'held beats the library\'s own entry');
+  assert.strictEqual(contract.componentSettings(t, 'Button'), contract.componentSettings(t, 'Button'), 'one object per component');
+  const held = contract.recordSettings(made('Menu item'), t);
+  assert.deepStrictEqual(contract.heldStates(held), ['active']);
+  const all = (o = {}) => ['Button', 'Menu item'].filter((n) => n !== o.gone).map((n) => contract.recordSettings(made(n, o.values), o.t || t));
+  assert.deepStrictEqual(contract.stateValuesRefused(all()), []);
+  assert.match(contract.stateValuesRefused(all({ gone: 'Menu item' })).join(), /Menu item: the design has no such component/);
+  assert.match(contract.stateValuesRefused(all({ values: ['Enabled', 'Pressed'] })).join(), /Button, State=Active: the design has no such value \(Enabled, Pressed\)/);
+  const bad = (x) => contract.stateValuesRefused(all({ t: { ...t, stateValues: { Button: x } } })).join();
+  assert.match(bad({ 'Mood=Active': { pseudo: ':active', source: src } }), /names no value of its state axis, State/);
+  assert.match(bad({ 'State=Active': { pseudo: 'active', source: src } }), /pseudo is one pseudo-class/);
+  assert.match(bad({ 'State=Active': { pseudo: ':active' } }), /says no source/);
+});
+
 test('the project\'s a11yTarget picks the target size and text contrast from the house\'s WCAG levels; a library\'s own minTarget wins', () => {
   const house = JSON.parse(fs.readFileSync(path.join(HERE, '..', '..', 'standards', 'audit-settings.json'), 'utf8'))['audit-defaults'];
   const pick = (t) => [t.a11yTarget, t.a11yLevel, t.minTarget, t.textContrast, t.largeTextContrast];
