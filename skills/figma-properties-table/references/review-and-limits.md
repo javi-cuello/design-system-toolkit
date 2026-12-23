@@ -12,8 +12,8 @@ How to read what `plan()`, `applyPage()` and `audit()` return, and what the skil
 | `rows` | `applyPage()` | The rows whose every value was given a cell |
 | `problems` | `audit()` | Should be empty: missing and stale rows, titles, components with no table, and labels with `{ labels: true }` |
 | `orderDisagreements` | `audit()` | Usually not empty, and not errors: a hygiene finding about the component |
-| `unstated.gaps` | `audit()`, `plan()`, `applyPage()`, `apply()` | What was not read or not written, each by its id (`at`), its `kind` and the reason (`why`). The kinds are a broken layer, `containment` not settled and `rows` not loaded. A page or component whose name another one has is a gap too. The rest name what a table had no place for: its value, rows slot, title, label or empty state |
-| `unstated.assisted` | `plan()`, `applyPage()`, `apply()` | `primary-by-order`: the pages where `primaryGuessed` is true |
+| `unstated.gaps` | `profile()`, `audit()`, `plan()`, `applyPage()`, `apply()` | What was not read or not written, each by its id (`at`), its `kind` and the reason (`why`). The kinds are a broken layer, `containment` not settled and `rows` not loaded. A page or component whose name another one has is a gap too. The rest name what a table had no place for: its value, rows slot, title, label or empty state |
+| `unstated.assisted` | `profile()`, `plan()`, `applyPage()`, `apply()` | `primary-by-order`: the pages where `primaryGuessed` is true. From `profile()`: `title-by-name` and `label-by-only-boolean` ([profile.md](profile.md)) |
 
 `primaryGuessed` is usually right. It also catches a page name and component name that have drifted apart, which is worth fixing at the source.
 
@@ -39,5 +39,5 @@ The tables:
 
 - Creating a Properties section from scratch is not implemented. Pages without one are skipped.
 - A page whose properties table is missing or renamed is skipped rather than matched by shape. Shape matching would sooner or later find a data-table example and overwrite its cells.
-- Detection picks the first table meeting the shape and score test; `setConfig()` is the escape hatch.
+- Detection picks the table with the highest score. `PT.profile({ force: true, table: '<name>' })` names another.
 - The rows slot is matched by name, never by position. A header row can itself be built on a slot, above the rows, so a positional fallback writes rows over the column headings. A renamed rows slot means a re-profile, which is the safer failure.

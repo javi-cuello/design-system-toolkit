@@ -420,6 +420,7 @@ eq(printed, hash(src), 'scripts/hash.js prints exactly what the library computes
     eq(read(await apply19({ rowCount: 0 })), [0, Array(4).fill(['22:1slot', 'value'])], 'A19: with no row to grow from, each value is a gap');
     eq(read(await apply19({ titleProp: 'Heading#0:1' })), [1, [['22:1t', 'title']]], 'A19: a title with no property to carry it is a gap');
     eq(read(await apply19({ cfgPatch: { titleNodeName: 'Header' } })), [1, [['22:1table', 'title'], ['22:1table', 'label']]], 'A19: with no title layer, the title and the label are each a gap');
+    eq(read(await apply19({ cfgPatch: { titleNodeName: null } })), [1, [['22:1table', 'title']]], 'A19: with no title layer in the profile, the title is a gap');
     eq(read(await apply19({ cfgPatch: { labelBoolProp: 'Part' } })), [1, [['22:1t', 'label']]], 'A19: a label with no property to carry it is a gap');
     eq(read(await apply19({ cfgPatch: { emptyProp: 'Empty', emptyValue: 'Yes', filledValue: 'No' } })), [1, [['22:1table', 'empty state']]], 'A19: an empty state with no property to carry it is a gap');
     eq(read(await apply19({ cfgPatch: { cellTextProp: 'Gone' } })), [0, Array(4).fill(['22:1r0', 'value'])], 'A19: cells without the text property carry nothing, and each value is a gap');
@@ -458,6 +459,7 @@ eq(printed, hash(src), 'scripts/hash.js prints exactly what the library computes
     await p.run.apply();
     eq(p.first(), ['Size', 'Tone'], 'A21: a finished run leaves nothing saved, so the next call starts a new one');
     data['pt.rows.v1:k-d'] = '';
+    ok((await p.run.audit()).problems.some(x => /--live for the page Card,/.test(x)), 'A21: and so does the audit');
     eq(/for Tile: run contract-rows\.mjs --live for the page Card/.test((await p.run.plan('0:10')).skipped), true, 'A21: a page asked for by id is named where its rows are to be loaded by name');
     p.page.findAll(n => n.name === 'Title')[0].componentProperties['Text#0:1'].value = 'Old';
     ok((await p.run.audit()).problems.some(x => x.startsWith('Card (0:9): title "Old"')), 'A21: the audit tells two pages of one name apart by id');
@@ -487,7 +489,7 @@ eq(printed, hash(src), 'scripts/hash.js prints exactly what the library computes
   }
   // A23: the profile picks no property and no page by its place in a list.
   {
-    const profiled = async (booleans, { before = {}, extraPage = false } = {}) => {
+    const profiled = async (booleans, { before = {}, extraPage = false, shape = () => {}, opts = {} } = {}) => {
       const { page } = drawn([{ id: '25:1', key: 'k-t', name: 'Tag' }], { rowCount: 2 });
       const head = page.findAll(n => n.name === 'Title')[0];
       head.componentProperties = { ...Object.fromEntries(booleans.map((b, i) => [b + '#1:' + i, { type: 'BOOLEAN', value: false }])), 'Text#0:1': { type: 'TEXT', value: 'Tag' } };
@@ -496,17 +498,55 @@ eq(printed, hash(src), 'scripts/hash.js prints exactly what the library computes
       const stored = before.schema ? { 'pt.config.v2': JSON.stringify(before) } : {};
       globalThis.figma = { root: { children: extraPage ? [empty, page] : [page], getPluginData: (k) => stored[k] || '', setPluginData: (k, v) => { stored[k] = v; } } };
       delete globalThis.PT;
-      return factory().profile({ force: true });
+      shape(page, head, stored);
+      const run = factory();
+      return Object.assign(await run.profile({ force: true, ...opts }), { stored, run });
     };
     const said = (out) => [out.config && out.config.labelBoolProp, gapsOf(out, 'label property').map(g => g.at)];
     const only = await profiled(['Subcomponent']);
     eq([said(only), only.unstated && only.unstated.assisted], [['Subcomponent', []], { 'label-by-only-boolean': ['Subcomponent'] }], 'A23: the title\'s only boolean is the label, taken by rule and said so');
     const several = await profiled(['Show icon', 'Subcomponent']);
     eq([said(several), /Show icon, Subcomponent/.test((gapsOf(several, 'label property')[0] || {}).why)], [[null, ['25:1t']], true], 'A23: of several booleans none is taken, and all are named');
-    eq(said(await profiled(['Show icon', 'Subcomponent'], { before: { schema: SCHEMA, labelBoolProp: 'Subcomponent' } })), ['Subcomponent', []], 'A23: the one a person set is kept when the file is profiled again');
+    eq(said(await profiled(['Show icon', 'Subcomponent'], { before: { schema: SCHEMA, labelBoolProp: 'Subcomponent', labelBoolCandidates: ['Show icon', 'Subcomponent'] } })), ['Subcomponent', []], 'A23: the one a person set is kept when the file is profiled again');
     eq(said(await profiled(['Show icon', 'Subcomponent'], { before: { schema: 4, labelBoolProp: 'Show icon' } })), [null, ['25:1t']], 'A23: one an earlier version took by its place is not');
+    eq(said(await profiled(['Show icon', 'Subcomponent'], { before: { schema: SCHEMA, labelBoolProp: 'Show icon' } })), [null, ['25:1t']], 'A23: one taken as the only boolean is asked again once there are two');
+    // The title: by the component's name, else by the one reading left, else asked.
+    const twoPages = (page) => { const more = page.clone(); more.id = '0:12'; more.name = 'Pill'; more.loadAsync = async () => {}; more.findAllWithCriteria = ({ types }) => more.findAll(n => types.includes(n.type)); globalThis.figma.root.children.push(more); };
+    const texts = (...pairs) => (page, head) => { for (const k of Object.keys(head.componentProperties)) if (k.startsWith('Text')) delete head.componentProperties[k]; pairs.forEach(([k, v], i) => { head.componentProperties[k + '#5:' + i] = { type: 'TEXT', value: v }; }); twoPages(page); };
+    const titled = (out) => [out.config && out.config.titleTextProp, !!out.stored['pt.config.v2'], gapsOf(out, 'title property').map(g => g.at)];
+    const vague = [['Subcomponent label', 'Label'], ['Heading', 'Title']];
+    eq(titled(await profiled(['Subcomponent'], { shape: texts(...vague) })), ['Heading', true, []], 'A23: the text that is not the label\'s is the title');
+    const byName = await profiled(['Subcomponent'], { shape: texts(...vague) });
+    eq(byName.unstated.assisted['title-by-name'], ['Heading'], 'A23: and is said to be taken by its name');
+    const unsure = await profiled(['Show icon', 'Subcomponent'], { shape: texts(...vague) });
+    eq([titled(unsure), /Title \/ Subcomponent label, Title \/ Heading/.test(unsure.error)], [[null, false, ['25:1t']], true], 'A23: with nothing to tell two texts apart, neither is the title and nothing is stored');
+    const answered = await profiled(['Show icon', 'Subcomponent'], { shape: texts(...vague), opts: { title: { layer: 'Title', property: 'Heading' } } });
+    eq([titled(answered), said(answered)], [['Heading', true, []], [null, ['25:1t']]], 'A23: the title a person names is stored, and the label is still asked');
+    eq(titled(await profiled(['Show icon', 'Subcomponent'], { shape: texts(...vague), before: JSON.parse(answered.stored['pt.config.v2']) })), ['Heading', true, []], 'A23: and kept when the file is profiled again');
+    const badged = await profiled(['Subcomponent'], { shape: (page, head) => { const b = node({ id: '25:9', type: 'INSTANCE', name: 'Badge', componentProperties: { 'Text#6:0': { type: 'TEXT', value: 'New' } } }); head.parent.children.unshift(b); b.parent = head.parent; } });
+    eq(badged.config.titleNodeName, 'Title', 'A23: the title layer is the one naming a component, not the first with a text');
+    // The empty state: the one axis whose values split the variants with rows from those without.
+    const axes = (names, props) => (page) => { const t = page.findAll(n => n.name === 'Properties table')[0]; t.componentProperties = props; const set = node({ id: '25:8', type: 'COMPONENT_SET', name: 'T' }, names.map(([name, has], i) => { const v = node({ id: '25:8' + i, type: 'COMPONENT', name }, has ? [node({ id: '25:8s' + i, type: 'SLOT', name: 'Rows' })] : []); v.findAll = (fn) => all(v).filter(fn); return v; })); t.getMainComponentAsync = async () => set.children[0]; };
+    const V = (v) => ({ type: 'VARIANT', value: v });
+    const emptied = (out) => [out.config.emptyProp, out.config.emptyValue, out.config.filledValue, gapsOf(out, 'empty state').length];
+    eq(emptied(await profiled(['Subcomponent'], { shape: axes([['Size=md, State=Filled', true], ['Size=md, State=Empty', false]], { Size: V('md'), State: V('Filled') }) })), ['State', 'Empty', 'Filled', 0], 'A23: the empty state is the axis that splits the variants, not the first axis');
+    eq(emptied(await profiled(['Subcomponent'], { shape: axes([['State=Filled', true], ['State=Hover', true], ['State=Empty', false]], { State: V('Filled') }) })), [null, null, null, 1], 'A23: with two filled values neither is taken, and it is a gap');
+    eq(emptied(await profiled(['Subcomponent'], { shape: axes([['State=Filled', true]], { State: V('Filled') }) })), [null, null, null, 0], 'A23: a table whose every variant has rows has no empty state to name');
+    // What a person set outlives a new schema, a refusal and setConfig.
+    const marker = { before: { schema: 4, statusMarker: '🚧' } };
+    const refusedM = await profiled(['Subcomponent'], { ...marker, shape: (page, head) => { head.componentProperties['Text#0:1'].value = 'Title'; } });
+    eq([!!refusedM.error, refusedM.config.statusMarker], [true, '🚧'], 'A23: a refused profile gives back the status marker in its config');
+    const vagueLabel = await profiled(['Show icon', 'Subcomponent'], { shape: (page, head) => { head.componentProperties['Text#0:1'].value = 'Title'; } });
+    eq(gapsOf(vagueLabel, 'label property').length, 1, 'A23: a refused profile still names its gaps');
+    vagueLabel.stored['pt.config.v2'] = JSON.stringify({ schema: 4, statusMarker: '🚧' });
+    eq(vagueLabel.run.setConfig({ rowsSlotName: 'Rows' }).statusMarker, '🚧', 'A23: setConfig keeps the marker an older config holds');
+    const tie = await profiled(['Subcomponent'], { shape: (page) => { const t = page.findAll(n => n.name === 'Properties table')[0].clone(); t.name = 'Prices'; page.appendChild(t); } });
+    eq(gapsOf(tie, 'table').length, 1, 'A23: two kinds of table that score the same are named');
+    const picked = await profiled(['Subcomponent'], { opts: { table: 'Prices' }, shape: (page) => { const t = page.findAll(n => n.name === 'Properties table')[0].clone(); t.name = 'Prices'; page.appendChild(t); } });
+    eq([picked.config.tableName, gapsOf(picked, 'table').length], ['Prices', 0], 'A23: the table a person names is the one learned');
     const twin = await profiled(['Subcomponent'], { extraPage: true });
     eq([twin.error, twin.config && twin.config.titleResolvedBy], [undefined, 'value match'], 'A23: the title is read against the page its table is on, not the first of that name');
+    eq(twin.config.learnedFrom, 'Tag (0:9)', 'A23: the page learned from is told apart from another of its name');
     const p = drawn([{ id: '25:1', key: 'k-t', name: 'Tag' }], { cfgPatch: { labelBoolProp: null, labelBoolCandidates: ['Show icon', 'Subcomponent'] } });
     p.run.rows({ 'k-t': entry('Tag', 'k-t') });
     eq(gapsOf(await p.run.applyPage('Tag'), 'label').map(g => g.at), ['25:1t'], 'A23: until one is set, each label not written is a gap');
@@ -524,9 +564,16 @@ eq(printed, hash(src), 'scripts/hash.js prints exactly what the library computes
     eq(await lead(['Card / Item', 'Card'], 'Card'), [['Card', 'Card / Item'], false], 'A24: the component with the page\'s exact name leads one that starts with it');
     eq(await lead(['Card / Item', 'Card / Head'], 'Card'), [['Card / Item', 'Card / Head'], true], 'A24: of two that only start with it, the first leads by order, and the page says so');
     eq(await lead(['Card / Item', 'Chip'], 'Card'), [['Card / Item', 'Chip'], false], 'A24: the only one that starts with it leads by its name');
+    eq(await lead(['+', 'Tag'], '---'), [['+', 'Tag'], true], 'A24: a page name with no letters matches no component');
     const p = drawn([{ id: '26:1', key: 'k-a', name: 'Card' }, { id: '26:2', key: 'k-b', name: 'Chip', title: 'Card' }]);
     p.run.rows({ 'k-a': entry('Card', 'k-a'), 'k-b': entry('Chip', 'k-b') });
     ok((await p.run.audit()).problems.includes('Card: no table is titled Chip'), 'A24: a component with no table is reported, though the counts agree');
+    const audited = async (sets) => { const q = drawn(sets); q.run.rows(Object.fromEntries(sets.map(s => [s.key, entry(s.name, s.key)]))); return (await q.run.audit()).problems; };
+    ok((await audited([{ id: '26:1', key: 'k-a', name: 'Card' }, { id: '26:2', key: 'k-b', name: 'Card', title: 'Chip' }, { id: '26:3', key: 'k-c', name: 'Chip' }])).includes('Card: 1 of the 2 components named Card have a table'), 'A24: of two components of one name, the one with no table is counted');
+    eq((await audited([{ id: '26:1', key: 'k-a', name: 'Card', title: '🚧 Card' }])).filter(x => /no table is titled/.test(x)), [], 'A24: a title still carrying the marker counts as its component\'s table');
+    const bare = drawn([{ id: '26:1', key: 'k-a', name: 'Card' }]);
+    bare.run.rows({ 'k-a': { name: 'Card', key: 'k-a', rows: [] } });
+    eq(gapsOf(await bare.run.applyPage('Card'), 'empty state').map(g => g.at), ['26:1table'], 'A24: a component with no properties and no empty state known is a gap, its old rows left');
   }
   {
     const step7 = require('fs').readFileSync(path.join(__dirname, '..', 'SKILL.md'), 'utf8').split('\n').find(l => l.startsWith('**7.'));

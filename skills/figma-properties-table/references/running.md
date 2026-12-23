@@ -84,6 +84,6 @@ Its `problems` compare what is there with what would be written, so nothing is c
 - each subcomponent label against containment
 - each table's row names against the rows loaded from the contract
 
-`labelsUnchecked` names a page where the containment scan could not settle every component. Each one is in `unstated.gaps`, with why. Read those labels by eye. `apply()` keeps the label a component's own table had. Where no table was its alone, what stays is another's label, and `apply()` names it as a `label` gap.
+`labelsUnchecked` names a page where the containment scan could not settle every component, or every page while the label property is not set. Each one is in `unstated.gaps`, with why. Read those labels by eye. `apply()` keeps the label a component's own table had. Where no table was its alone, what stays is another's label, and `apply()` names it as a `label` gap.
 
 Agreement across the file means `apply()` is a refresh. Disagreement means reading a `plan()` before letting it write. Each disagreement is a finding: either a component has drifted from its documentation, or a rule in this skill is wrong.

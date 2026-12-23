@@ -47,7 +47,7 @@ Two scripts do the work, and they are the specification: never reimplement their
 
 **2. Load the rows, at the start of every run.** Run `node tools/component-contract/contract-rows.mjs --live <project> <page name…>`, then run the `PT.rows({...})` call it prints through the bridge. It also prints each fact the rows leave out, as `left out of the rows`: name each to the person. Never write rows by hand, and never read the properties another way. Details: [running.md](references/running.md) §2.
 
-**3. Profile the file, once.** Run `await PT.profile()` and check the returned config before applying. Re-profile with `PT.profile({ force: true })` after the documentation library is republished. What to check: [profile.md](references/profile.md).
+**3. Profile the file, once.** Run `await PT.profile()` and check the returned config before applying. Show the person every entry of its `unstated`, and ask for each gap. Re-profile with `PT.profile({ force: true })` after the documentation library is republished. What to check: [profile.md](references/profile.md).
 
 **4. Check a hand-documented file first.** Where people wrote tables by hand, run `await PT.audit({ labels: true })` before any write. Read a `plan()` wherever it disagrees. Details: [running.md](references/running.md) §4.
 

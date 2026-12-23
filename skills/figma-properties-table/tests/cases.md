@@ -1,6 +1,6 @@
 # Eval cases — figma-properties-table (v2.1.0)
 
-**Walked: 2026-12-23 for 2.1.0** — A17 to A24 added and executed: `node tests/test-properties-table.js` 106 passed; 23 of the 24 assertions for A21 to A24 failed on 2.0.0, and 18 of the rest failed with 1.16.2's script and SKILL.md. The two fixtures that loaded rows under a name now carry keys. Not walked live.
+**Walked: 2026-12-23 for 2.1.0** — A17 to A24 added and executed: `node tests/test-properties-table.js` 128 passed; 23 of the first 24 assertions for A21 to A24 failed on 2.0.0, 13 of those a second review added failed before their fix, and 18 of the rest failed with 1.16.2's script and SKILL.md. The two fixtures that loaded rows under a name now carry keys. Not walked live.
 
 **Walked: 2026-12-22 for 1.16.2** — no case changed; A16 covers it.
 
@@ -214,10 +214,10 @@ Negative: the label stays at its place on the page and now marks the other compo
 Runs: node tests/test-properties-table.js — "A22: a label nobody proved moves with its component, not with the table's place", "A22: a title still carrying the status marker is its component's", "A22: where no table showed the component, the label its table keeps is another's, and a gap", "A22: a cloned table carries its component's own label, and one nobody had is a gap", "A22: the label of a table about to be removed is read first"
 
 ## A23 · The profile picks nothing by its place in a list — *executed* 2026-12-23
-Fixture: a title with one boolean, then two; an earlier config; an empty page listed before the real one with the same name.
-Assert: the only boolean is taken and listed as assisted. Of two none is taken, both are named, and one a person set is kept. The title is read against the table's own page.
+Fixture: a title with one boolean, then two; two texts, then a badge before the title; an empty-state property after another; two tables that score the same; an earlier config; an empty page listed before the real one with the same name.
+Assert: the only boolean is taken and listed as assisted. Of two none is taken, both are named, and one a person set is kept. The title is read against the table's own page. Two texts nothing tells apart store nothing until a person names one. The empty state is the property that splits the variants.
 Negative: "Show icon", listed first, is written as the subcomponent label.
-Runs: node tests/test-properties-table.js — "A23: of several booleans none is taken, and all are named", "A23: the one a person set is kept when the file is profiled again", "A23: one an earlier version took by its place is not", "A23: the title is read against the page its table is on, not the first of that name", "A23: until one is set, each label not written is a gap"
+Runs: node tests/test-properties-table.js — "A23: of several booleans none is taken, and all are named", "A23: the one a person set is kept when the file is profiled again", "A23: one an earlier version took by its place is not", "A23: the title is read against the page its table is on, not the first of that name", "A23: until one is set, each label not written is a gap", "A23: with nothing to tell two texts apart, neither is the title and nothing is stored", "A23: the title a person names is stored, and the label is still asked", "A23: the empty state is the axis that splits the variants, not the first axis", "A23: with two filled values neither is taken, and it is a gap", "A23: two kinds of table that score the same are named", "A23: setConfig keeps the marker an older config holds"
 
 ## A24 · The exact name leads, and every component has a table — *executed* 2026-12-23
 Fixture: a page named Card holding "Card / Item" before "Card"; then two tables both titled Card for Card and Chip.

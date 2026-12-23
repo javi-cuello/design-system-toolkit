@@ -185,11 +185,14 @@ globalThis.__PT_FACTORY = function () {
       pageCount: c.pages.size,
       score: c.pages.size * 10 + (c.cells >= 3 && c.cells <= 8 ? 20 : 0)
     })).sort((a, b) => b.score - a.score);
+    if (opts.table) scored.splice(0, scored.length, ...scored.filter(s => s.rec.name === opts.table));
     if (!scored.length) return null;
 
     const best = scored[0].rec;
     const learned = figma.root.children.find(p => p.id === [...best.pages][0]);
     const inst = best.sample;
+    const level = scored.filter(s => s.score === scored[0].score);
+    if (level.length > 1) gap(inst, 'table', 'several kinds of table score the same: ' + level.map(s => s.rec.name).join(', ') + '. The first is taken; if it is another, PT.profile({ force: true, table: its name })');
     // The slot the scan measured, not the first of its name: a table can hold
     // another slot of that name with no cells in it.
     const slot = best.sampleSlot;
@@ -214,26 +217,34 @@ globalThis.__PT_FACTORY = function () {
         .map(([k, d]) => ({ name: nameOf(k), type: d.type, value: d.defaultValue }));
     }
 
-    let titleNode = null;
-    for (const child of inst.children) {
-      if (child.type !== 'INSTANCE') continue;
-      if (Object.values(child.componentProperties || {}).some(p => p.type === 'TEXT')) { titleNode = child; break; }
-    }
+    // The title holds the documented component's name, so it is the one text whose
+    // value is a component on the page the table was learned from. Without one it is
+    // what a person named, or the only text left once the label's own is set aside.
+    // Before a first profile no status marker is set, so a leading one (an emoji, a
+    // symbol) is also read past here: `Time input` titles `🚧 Time input`.
+    const names = componentsOn(learned).flatMap(c => [c.name, shown(c.name), c.name.replace(/^[\p{Extended_Pictographic}\p{So}\uFE0F\s]+/u, '')]).filter(Boolean);
+    const boolsOf = n => Object.entries(n.componentProperties || {}).filter(([, v]) => v.type === 'BOOLEAN').map(([k]) => nameOf(k));
+    const texts = inst.children.filter(c => c.type === 'INSTANCE').flatMap(n => Object.entries(n.componentProperties || {}).filter(([, v]) => v.type === 'TEXT').map(([k, v]) => ({ node: n, layer: n.name, property: nameOf(k), value: String(v.value) })));
+    const named = texts.filter(x => names.includes(x.value));
+    const told = opts.title ? texts.filter(x => x.layer === opts.title.layer && x.property === opts.title.property) : [];
+    const rest = texts.filter(x => { const b = boolsOf(x.node); return !(b.length === 1 && x.property.toLowerCase().startsWith(b[0].toLowerCase())); });
+    const [title, titleResolvedBy] = told.length === 1 ? [told[0], 'person'] : named.length === 1 ? [named[0], 'value match'] : !named.length && rest.length === 1 ? [rest[0], 'name heuristic'] : [null, null];
+    const titleCandidates = !title && texts.length ? texts.map(x => ({ layer: x.layer, property: x.property })) : null;
+    if (titleCandidates) gap(texts[0].node, 'title property', 'which text is the title is not known: ' + titleCandidates.map(x => x.layer + ' / ' + x.property).join(', '));
+    const titleNode = title && title.node;
+    const others = title ? texts.filter(x => x.node === titleNode && x !== title) : [];
 
-    // The empty state: a variant axis on the table whose other variant has no slot.
+    // The empty state: the variant axis whose values split the variants with a
+    // slot from those without, one value on each side.
     let emptyProp = null, emptyValue = null, filledValue = null;
     if (set) {
-      const axis = Object.entries(inst.componentProperties).find(([, v]) => v.type === 'VARIANT');
-      if (axis) {
-        const key = axis[0];
-        for (const variant of set.children) {
-          const has = !!firstSlot(variant);
-          const val = variantValues(variant.name)[key];
-          if (val === undefined) continue;
-          if (has) filledValue = filledValue || val; else emptyValue = emptyValue || val;
-        }
-        if (emptyValue && filledValue) emptyProp = key;
-      }
+      const variants = set.children.map(v => ({ values: variantValues(v.name), has: !!firstSlot(v) }));
+      const splits = Object.entries(inst.componentProperties).filter(([, v]) => v.type === 'VARIANT').map(([key]) => {
+        const side = has => [...new Set(variants.filter(v => v.has === has).map(v => v.values[key]))];
+        return { key, filled: side(true), empty: side(false) };
+      }).filter(a => a.filled.length === 1 && a.empty.length === 1 && a.filled[0] !== undefined && a.empty[0] !== undefined && a.filled[0] !== a.empty[0]);
+      if (splits.length === 1) { emptyProp = splits[0].key; emptyValue = splits[0].empty[0]; filledValue = splits[0].filled[0]; }
+      else if (variants.some(v => v.has) && variants.some(v => !v.has)) gap(inst, 'empty state', 'some variants of the table have no rows slot, and no one property has a single value for those and another for the rest: set emptyProp, emptyValue and filledValue with PT.setConfig');
     }
 
     const cfg = {
@@ -243,8 +254,10 @@ globalThis.__PT_FACTORY = function () {
       cellTextProp: nameOf(textProp[0]),
       cellResetProps,
       titleNodeName: titleNode ? titleNode.name : null,
-      titleTextProp: null,
-      labelTextProp: null,
+      titleTextProp: title ? title.property : null,
+      titleResolvedBy,
+      ...(titleCandidates ? { titleCandidates } : {}),
+      labelTextProp: others.length === 1 ? others[0].property : null,
       labelBoolProp: null,
       emptyProp: emptyProp ? nameOf(emptyProp) : null,
       emptyValue, filledValue,
@@ -256,39 +269,19 @@ globalThis.__PT_FACTORY = function () {
     };
 
     if (titleNode) {
-      const props = titleNode.componentProperties;
       // Nothing in the file says which boolean marks a subcomponent. The only one
       // is taken; of several, the one a person has set, else none.
-      const bools = Object.entries(props).filter(([, v]) => v.type === 'BOOLEAN').map(([k]) => nameOf(k));
+      const bools = boolsOf(titleNode);
       cfg.labelBoolProp = bools.length === 1 ? bools[0] : bools.includes(opts.labelBoolProp) ? opts.labelBoolProp : null;
       if (bools.length > 1) cfg.labelBoolCandidates = bools;
       if (bools.length > 1 && !cfg.labelBoolProp) gap(titleNode, 'label property', 'the title has several booleans (' + bools.join(', ') + '): set the one that marks a subcomponent with PT.setConfig({ labelBoolProp })');
-
-      // The title and the subcomponent label are both TEXT, so type alone cannot
-      // separate them. The title holds the documented component's name: resolve
-      // by value against the components on the page it was learned from.
-      const texts = Object.entries(props).filter(([, v]) => v.type === 'TEXT');
-      // Before a first profile no status marker is set, so a leading one (an
-      // emoji, a symbol) is also read past here: `Time input` titles `🚧 Time input`.
-      const names = componentsOn(learned).flatMap(c => [c.name, shown(c.name), c.name.replace(/^[\p{Extended_Pictographic}\p{So}\uFE0F\s]+/u, '')]).filter(Boolean);
-      const boolName = cfg.labelBoolProp ? cfg.labelBoolProp.toLowerCase() : null;
-      let chosen = texts.find(([, v]) => names.includes(String(v.value)));
-      if (!chosen && boolName) chosen = texts.find(([k]) => !nameOf(k).toLowerCase().startsWith(boolName));
-      if (!chosen) chosen = texts[0];
-      if (chosen) {
-        cfg.titleTextProp = nameOf(chosen[0]);
-        cfg.titleResolvedBy = names.includes(String(chosen[1].value)) ? 'value match' : 'name heuristic';
-        const other = texts.find(([k]) => k !== chosen[0]);
-        cfg.labelTextProp = other ? nameOf(other[0]) : null;
-      }
     }
     return cfg;
   };
 
+  const storedConfig = () => { try { return JSON.parse(figma.root.getPluginData(CFG_KEY) || '{}'); } catch (e) { return {}; } };
   PT.config = () => {
-    const raw = figma.root.getPluginData(CFG_KEY);
-    if (!raw) return null;
-    const cfg = JSON.parse(raw);
+    const cfg = storedConfig();
     // A config written by an older script may not mean what this one expects.
     // Discard it rather than acting on stale assumptions.
     return cfg.schema === SCHEMA ? cfg : null;
@@ -300,22 +293,30 @@ globalThis.__PT_FACTORY = function () {
       if (existing) return { cached: true, config: existing };
     }
     // A re-profile re-detects the scaffolding and keeps what the project set: the
-    // status marker, and which of several booleans is the label. An older schema
-    // took that one by its place, so only this one's is a person's.
-    const prev = (() => { try { return JSON.parse(figma.root.getPluginData(CFG_KEY) || '{}'); } catch (e) { return {}; } })();
+    // status marker, the title a person named, and which of several booleans is the
+    // label. An only boolean, or an older schema's, was not a person's choice.
+    const prev = storedConfig();
+    const same = prev.schema === SCHEMA;
     unread = new Map();
-    const cfg = await PT.detect({ labelBoolProp: prev.schema === SCHEMA ? prev.labelBoolProp : null });
+    const cfg = await PT.detect({
+      table: opts.table,
+      title: opts.title || (same && prev.titleResolvedBy === 'person' ? { layer: prev.titleNodeName, property: prev.titleTextProp } : null),
+      labelBoolProp: same && prev.labelBoolCandidates ? prev.labelBoolProp : null
+    });
     if (!cfg) return { error: 'No properties table found. Detection needs one table whose rows slot holds at least two row instances, each with at least three cells. Build one by hand, then re-profile.' };
     cfg.schema = SCHEMA;
+    if (prev.statusMarker) cfg.statusMarker = prev.statusMarker;
+    const kept = PT.config() ? 'the stored config is unchanged' : 'nothing was stored';
+    const nameTitle = 'PT.profile({ force: true, title: { layer, property } }) naming one of ' + (cfg.titleCandidates || []).map(x => x.layer + ' / ' + x.property).join(', ');
     // Seen on one page, its title naming no component there: what was found is
     // a component's own instance, not a documentation table. A file with no
     // properties table produced exactly this. Nothing is stored; PT.setConfig
     // stores it when a person has read it and says it is the table.
-    if (cfg.seenOnPages === 1 && cfg.titleResolvedBy !== 'value match') {
-      const kept = PT.config() ? 'the stored config is unchanged' : 'nothing was stored';
-      return { error: 'What was found on ' + cfg.learnedFrom + ' (' + cfg.tableName + ') is on one page and its title names no component there (a placeholder title, or none, reads the same), so it is probably not a properties table; ' + kept + '. Build one by hand and re-profile, or, if it is the table, PT.setConfig(config).', config: cfg, unstated: unstated() };
+    if (cfg.seenOnPages === 1 && !['value match', 'person'].includes(cfg.titleResolvedBy)) {
+      return { error: 'What was found on ' + cfg.learnedFrom + ' (' + cfg.tableName + ') is on one page and its title names no component there (a placeholder title, or none, reads the same), so it is probably not a properties table; ' + kept + '. Build one by hand and re-profile, or, if it is the table, ' + (cfg.titleCandidates ? nameTitle : 'PT.setConfig(config)') + '.', config: cfg, unstated: unstated() };
     }
-    if (prev.statusMarker) cfg.statusMarker = prev.statusMarker;
+    // A title nobody can tell from its neighbour would be written over the wrong text.
+    if (cfg.titleCandidates) return { error: 'Which text of ' + cfg.tableName + ' is its title is not known; ' + kept + '. Ask the person, then ' + nameTitle + '.', config: cfg, unstated: unstated() };
     figma.root.setPluginData(CFG_KEY, JSON.stringify(cfg));
     const said = unstated();
     if (cfg.titleResolvedBy === 'name heuristic') said.assisted['title-by-name'] = [cfg.titleTextProp];
@@ -324,7 +325,8 @@ globalThis.__PT_FACTORY = function () {
   };
 
   PT.setConfig = (patch) => {
-    const cfg = Object.assign({}, PT.config() || {}, patch);
+    const { statusMarker } = storedConfig();
+    const cfg = Object.assign(statusMarker ? { statusMarker } : {}, PT.config() || {}, patch);
     figma.root.setPluginData(CFG_KEY, JSON.stringify(cfg));
     return cfg;
   };
@@ -425,7 +427,7 @@ globalThis.__PT_FACTORY = function () {
     // chose. Containment already decides what leads; among parts, the file's
     // own order is better evidence than a naming convention.
     // The page's exact name comes before a name that starts with it.
-    const rank = c => (norm(c.name) === norm(page.name) ? 0 : owns(page, c) ? 2 : 4) + (isSub(c) ? 1 : 0);
+    const rank = c => (norm(page.name) && norm(c.name) === norm(page.name) ? 0 : owns(page, c) ? 2 : 4) + (isSub(c) ? 1 : 0);
     const first = Math.min(...comps.map(rank));
     const ordered = comps
       .map((c, i) => ({ c, i, r: rank(c) }))
@@ -520,7 +522,7 @@ globalThis.__PT_FACTORY = function () {
       const ek = pid(table, cfg.emptyProp);
       if (!ek) gap(table, 'empty state', 'the table of ' + comp.name + ' has no property "' + cfg.emptyProp + '"');
       writes += setIfChanged(table, ek, rows.length ? cfg.filledValue : cfg.emptyValue);
-    }
+    } else if (!rows.length) gap(table, 'empty state', comp.name + ' has no properties and no empty variant of the table is known, so what the table shows is left');
 
     if (cfg.titleNodeName && cfg.titleTextProp) {
       const titleNode = table.children.find(c => c.name === cfg.titleNodeName)
@@ -542,7 +544,7 @@ globalThis.__PT_FACTORY = function () {
         gap(table, 'title', why);
         if (cfg.labelBoolProp && isSub !== null) gap(table, 'label', why);
       }
-    }
+    } else gap(table, 'title', 'the profile found no title layer, so the title of ' + comp.name + ' is not written');
 
     if (!rows.length) return { writes, drawn: 0 };
     // Named only. A table's header row can itself be built on a slot, and the
@@ -804,7 +806,7 @@ globalThis.__PT_FACTORY = function () {
       tables += found.length;
       const at = sayPage(page);
       const ord = opts.labels && cfg.labelBoolProp ? await orderComponents(page, comps) : null;
-      if (ord) ordered.push({ page: refOf(page), unproven: ord.unproven });
+      if (ord) ordered.push({ unproven: ord.unproven });
       const unset = opts.labels && !cfg.labelBoolProp && cfg.labelBoolCandidates;
       if (unset || (ord && !ord.containmentScanned)) labelsUnchecked.push(refOf(page));
       for (const name of new Set(comps.map(c => shown(c.name)))) {

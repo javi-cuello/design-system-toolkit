@@ -1,6 +1,6 @@
 # Changelog — figma-properties-table
 
-- 2.1.0 (2026-12-23): pages of one name go by id, a shared title is a gap, an unproved label stays with its component, and the label is never picked from several booleans. The exact page name leads. Profile again and paste again (schema 5, source hash). Cases A21 to A24.
+- 2.1.0 (2026-12-23): pages of one name go by id, a shared title is a gap, an unproved label stays with its component, and the profile asks which title, label or empty state it cannot tell. The exact page name leads. Profile again and paste again (schema 5, source hash). Cases A21 to A24.
 - 2.0.0 (2026-12-23): components sharing a name no longer share rows, a subcomponent label changes only where containment is proved, and a value with no place in the table is named, not counted as written. Step 7 names assisted values too. Source hash changes: paste again. Cases A17 to A20.
 - 1.16.2 (2026-12-22): step 2 names to the person each fact the rows leave out, which `contract-rows.mjs` prints; step 7 names each gap with its own `why`. Source hash unchanged.
 - 1.16.1 (2026-12-22): step 7 names `unstated.gaps` to the person (skill-standard §A clause M). Case A16.
