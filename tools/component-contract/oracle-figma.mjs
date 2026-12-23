@@ -1416,7 +1416,9 @@ export function compareContract(component, rawNode, contract, ctx) {
       // (`self`: the layer is such an instance, its presence and place another main's or the host's to say, unless one
       // around it is such too; `inside`: it lies within one; `shown`: an instance shows it, which its host says)
       const away = why && !plain ? { why, self: self && !inside, inside, overridden: overriddenHere(n), shown: shownHere(n) } : null;
-      return { said: said.length ? Object.assign({}, ...said) : null, whole, turned: inner, geo, away };
+      // (an outer one stating the instance's props states its swaps' keys with them, derive's `with` and `withKeys` of one
+      // layer: the inner one's keys are those of the component it took out)
+      return { said: said.length ? said.reduce((m, o) => { const { withKeys, ...rest } = m; return { ...(o.with ? rest : m), ...o }; }, {}) : null, whole, turned: inner, geo, away };
     };
     // the fields any instance around a layer (itself included) lists as overridden on it, in REST's names
     const shownHere = (n) => { for (let q = n; q && q !== v; q = parentOf.get(q)) if (q.type === 'INSTANCE' && (q.overrides || []).some((o) => o.id === n.id && (o.overriddenFields || []).includes('visible'))) return true; return false; };

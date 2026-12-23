@@ -1378,6 +1378,15 @@ const contract = () => ({ contract: 1, component: 'Chip', props: { size: { type:
     // a part's place and name, by which its layer is found, and an empty frame's minimum
     const named = co(d(), { name: 'Bar', whileEmpty: ['minWidth'] }).skipped;
     assert.deepEqual(['parent: what the part\'s layer is found by', 'name: what the part\'s layer is found by', 'whileEmpty: compared with nothing'].map((k) => named[k]), [1, 1, 1]); }
+  // a layer two mains around it state: the outer one's component and props are its own whole word, so the swap keys of the
+  // component it took out, which the inner one states, go with that component
+  { const leaf = { ...kid('Leaf'), id: 'l', type: 'INSTANCE', componentId: 'C:3', componentProperties: { On: { type: 'VARIANT', value: 'yes' } } }, mid = { ...kid('Mid'), id: 'm', type: 'INSTANCE', componentId: 'C:2', overrides: [{ id: 'l', overriddenFields: ['fills'] }], children: [leaf] }, out = { ...kid('Out'), id: 'o', type: 'INSTANCE', componentId: 'C:1', overrides: [{ id: 'm', overriddenFields: ['opacity'] }], children: [mid] };
+    const at = { ...bare, components: { 'C:1': { key: 'ko', name: 'Out' }, 'C:2': { key: 'km', name: 'Mid' }, 'C:3': { key: 'kt', name: 'Tick' } } };
+    const main = (component, key, parts) => ({ contract: 1, component, figma: { name: component, key }, props: {}, variants: [], anatomy: { root: { kind: 'container' }, ...parts } });
+    const tick = { kind: 'instance', parent: 'mid', component: 'Tick', key: 'kt', with: { On: 'yes' } };
+    const keys = (over) => compareContract('box', doc([out]), { component: 'Box', props: {}, variants: [], anatomy: { root: { kind: 'container' }, out: { kind: 'instance', component: 'Out', key: 'ko', parent: 'root' } } },
+      { ...at, mains: (k) => ({ ko: main('Out', 'ko', { mid: { kind: 'instance', parent: 'root', component: 'Mid', key: 'km' }, leaf: { ...tick, ...over } }), km: main('Mid', 'km', { leaf: { kind: 'instance', parent: 'root', component: 'Dot', key: 'kd', with: { Glyph: 'A' }, withKeys: { Glyph: 'ka' } } }) })[k] || null }).rows.filter((x) => /withKeys/.test(x.kind)).map((x) => x.ours);
+    assert.deepEqual([keys({}), keys({ withKeys: { Glyph: 'kb' } })], [[], [{ Glyph: 'kb' }]], 'the outer main\'s word on what it swapped in'); }
   // a pattern's source by its component's key, a layer's unread
   { const named = { ...bare, components: { '7:1': { key: 'k-dot', name: 'Dot' } }, mains: new Map(), icons: new Set() }, P = { type: 'PATTERN', tileType: 'RECTANGULAR', scalingFactor: 1 };
     const run = (sourceNodeId, source) => { const x = compareContract('box', doc([kid('Bar', { fills: [{ ...P, sourceNodeId }] })]), { component: 'Box', props: {}, variants: [], anatomy: { root: { kind: 'container' }, bar: { kind: 'container', parent: 'root', background: { ...P, ...(source && { source }) } } } }, named); return [rows(x, 'background').length, x.skipped['background.source: named by one file\'s own id, unread'] || 0]; };
