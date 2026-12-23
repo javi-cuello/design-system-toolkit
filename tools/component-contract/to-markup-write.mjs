@@ -620,7 +620,7 @@ export function toParity(c, folder, { naming, library = {}, platform = null, fra
     const added = new Set(), redrawn = new Set(), mainOf = (name, key) => placedOf(library, { component: name, key });
     for (const when of [D, ...(c.variants || []).filter((v) => !pointerWords(c, v.when)).map((v) => ({ ...D, ...(v.when || {}) }))]) {
       const a = expand(c, when);
-      for (const id of Object.keys(a)) { if (a[id].kind !== 'instance') continue; let up = a[id].parent; while (up && a[up] && a[up].kind !== 'instance') up = a[up].parent; if (!up || !a[up]) insideOf(a, id, mainOf, { whole: wholeIn(a, mainOf), added, redrawn, library, settings, opened: foreignOpened(c, library), refuse: (why) => refusedIn.push(why) }); }
+      for (const id of Object.keys(a)) { if (a[id].kind !== 'instance') continue; let up = a[id].parent; while (up && a[up] && a[up].kind !== 'instance') up = a[up].parent; if (!up || !a[up]) insideOf(a, id, mainOf, { whole: wholeIn(a, mainOf), added, redrawn, library, settings, opened: foreignOpened(c, library), refuse: (why, l, at) => refusedIn.push(l ? `${partName(at)}: ${why}` : why) }); }
     }
     // (one a variant also draws in the instance detached, a frame of this component's own (detachedHost), is read at
     // either hook: the frame's matches nothing where the instance is placed and the layer added inside it; the two are

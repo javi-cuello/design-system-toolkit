@@ -6,7 +6,7 @@ import { stacked, placedOf, partName, variantDefaults, expand, foreignOpened, sw
 import { IDENT } from '../shared/prop-attr.mjs';
 import { takes, clashSaid, VOID } from '../shared/web-names.mjs';
 import { importNames } from '../shared/code-names.mjs';
-import { JS, opened, propsOf, callerNamesOf, phrasing, unsaidOf, pointerWords, MODES, wholeIn, isSelf, emptyShape, at, ownIconDrawn, swapKeysOf, FOREIGN_ATTRS, ICONS, atProps, asPlaced, placedFolder, unexposed, overrideHost, titlePartOf, iconOnlyOf } from './to-markup-props.mjs';
+import { JS, opened, propsOf, callerNamesOf, phrasing, unsaidOf, pointerWords, MODES, wholeIn, isSelf, emptyShape, at, ownIconDrawn, swapKeysOf, FOREIGN_ATTRS, ICONS, atProps, asPlaced, placedFolder, unexposed, lackOf, codeValueOf, overrideHost, titlePartOf, iconOnlyOf } from './to-markup-props.mjs';
 import { inOrder, detachedHost, insideOf, markOf, testAt, conditionOf, kindIn, redrawnAsShape, keyOfSwap, heldByKey, twiceWhy, unkeyedWhy, keysStated } from './to-markup-insides.mjs';
 import { atCopyOf, exportOf } from './to-markup-write.mjs';
 import { TRUE, FALSE, EVERYWHERE, raw, not, all, any, knowing, simplified, whenCode, choice } from './to-markup-when.mjs';
@@ -547,14 +547,15 @@ export function build(c, folder, { naming, library = {}, jsx, lang = JS, setting
     function placedItem(e, copy = null) {
       const placed = placedOf(library, e), theirs = propsOf(placed, library, lang, settings);
       const valueOf = (fig, v, w = e.with || {}) => {
-        const x = theirs.find((y) => (y.figmas || [y.p.figma]).includes(fig));
-        if (!x) return null;
+        const x = theirs.find((y) => (y.figmas || [y.p.figma]).includes(bareProp(fig)));
+        // (one it cannot take, unsaidOf's to say: lackOf)
+        if (!x || lackOf(placed, fig, v, library, lang, settings)) return null;
         if (v === undefined) return [x.name, { lit: undefined }];
         // Figma's word for it ("False", "Secondary") as the placed component's own value in code; a pointer state the browser's
         if (x.type === 'boolean') return [x.name, { lit: v === true || /^true$/i.test(String(v)) }];
         // a placed field's Value is its input's first text, and only where the instance is drawn holding one
         if (x.type === 'value') { const f = entryOf(placed), on = f && w[(placed.props[f.flag] || {}).figma]; return f && String(on).toLowerCase() === String(f.on) ? [jsx ? 'defaultValue' : 'value', { lit: v }] : null; }
-        const i = (x.p.figmaValues || []).indexOf(v), lit = i >= 0 ? x.p.values[i] : v;
+        const lit = codeValueOf(x, v);
         return x.type === 'enum' && !x.values.includes(lit) ? null : [x.name, { lit }];
       };
       // a value a variant sets on the placed component (a selected list item selects its checkbox): the value at each of

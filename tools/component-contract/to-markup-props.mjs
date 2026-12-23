@@ -292,6 +292,8 @@ export function emptyShape(c, id) {
    - element, checked-axis, text-entry: a setting unsaid (to-code unsaidSettings);
    - unusable-name: a prop whose id (its Figma name camel-cased, `50% height` → `50Height`) is no name code can use: no
      argument is written for it (propsOf), never one renamed, which is the project's to rule (2026-12-17);
+   - no-such-prop, no-such-value: what this component gives a placed one that the placed one's contract does not have
+     (lackOf), at the base, a variant or inside another placed one: not passed, so it draws at its default there;
    - unread-library: a placed component no library the project reads holds, drawn closed: a mark of its name, never
      taken for an icon (it was, aria-hidden), as no icon library is declared to hold its key (no-guess row 9); its `key`
      kept, and the cause Figma's REST API gave for it said where the store records one (ORIGINS);
@@ -374,14 +376,18 @@ export function unsaidOf(c, library = {}, lang = JS, settings = HOUSE) {
     if (swapIn(v, id) || !e || e.kind !== 'instance' || insideHeld(id) || placedOf(library, { component: e.component, key }) || out.some((u) => u.kind === 'unread-library' && u.at === id && u.key === key)) continue;
     out.push({ at: id, kind: 'unread-library', component: e.component, key, why: `${partName(id)}: ${e.component}, which a variant places at another key, a component no library the project reads holds${originSaid(library, key)}: drawn as the base places it; frontend-build's to draw` });
   }
-  // (a value this one gives a placed component for a prop of its whose code name is unusable: no argument there either
-  // (givenOf, placedItem), so the placed one draws at its default; said where it is given, base or variant, review of 34e44c67)
-  if (held) for (const [id, w] of [...Object.entries(all).map(([id, e]) => [id, e && e.with]), ...(c.variants || []).flatMap((v) => Object.entries(v.set || {}).filter(([k]) => k.endsWith('.with')).map(([k, w]) => [k.slice(0, -'.with'.length), w]))]) {
-    const e = all[id], m = e && e.kind === 'instance' && !insideHeld(id) ? placedOf(library, e) : null;
-    if (!m || !w || typeof w !== 'object') continue;
-    for (const fig of Object.keys(w)) {
-      const hit = Object.entries(m.props || {}).find(([key, p]) => !IDENT.test(key) && p.figma && p.figma === bareProp(fig));
-      if (hit && !out.some((u) => u.kind === 'unusable-name' && u.at === `${id}.with.${hit[0]}`)) out.push({ at: `${id}.with.${hit[0]}`, kind: 'unusable-name', why: `${partName(id)}: ${m.component}'s ${hit[1].figma}, given ${str(w[fig])} here: its code name, ${str(hit[0])}, is no name code can use, so it is not passed and ${m.component} draws at its default there; frontend-build's to draw` });
+  // (a value this one gives a placed component that it cannot take, base or variant: not passed, so the placed one draws at
+  // its default, said where it is given (lackOf; review of 34e44c67, report 35b223f5). Each variant's held to the
+  // component drawn there, which it may swap in with its own props; one given inside a placed one, givenOf's to say)
+  if (held) {
+    const D = variantDefaults(c), gives = (v) => Object.values(v.add || {}).some((e) => e && e.kind === 'instance') || Object.keys(v.set || {}).some((k) => /\.(with|component|key)(\.|$)/.test(k));
+    for (const A of [c.anatomy || {}, ...(c.variants || []).filter(gives).map((v) => expand(c, { ...D, ...v.when }))]) for (const [id, e] of Object.entries(A)) {
+      if (!e || e.kind !== 'instance' || !e.with || typeof e.with !== 'object' || insidePlaced(A, id, library)) continue;
+      const m = placedOf(library, e);
+      if (m) for (const [fig, v] of Object.entries(e.with)) {
+        const l = lackOf(m, fig, v, library, lang, settings), at = l && `${id}.with.${l.at}`;
+        if (l && !out.some((u) => u.kind === l.kind && u.at === at && (l.kind !== 'no-such-value' || u.why === `${partName(id)}: ${l.why}`))) out.push({ at, kind: l.kind, why: `${partName(id)}: ${l.why}` });
+      }
     }
   }
   // (the project's own icon, where it cannot be drawn through the project's icon component: why, ownIconOf; drawn as
@@ -678,13 +684,33 @@ export function unexposed(c, id, mainOf) {
   return false;
 }
 
+/* A value of a placed component's enum, as Figma spells it, as its own in code; one its code spells so, itself. */
+export const codeValueOf = (x, v) => { const i = (x.p.figmaValues || []).findIndex((y) => String(y) === String(v)); return i >= 0 ? x.p.values[i] : (x.p.values || []).find((y) => String(y) === String(v)) ?? v; };
+/* Why a value a holder gives a placed component (`fig`, its Figma name there, and `v`) has no argument to go to, or null:
+   { at, kind, why }. The contract has no prop of that name, or no such value of it, each held as the design spells it,
+   the property id Figma appends aside (never in another case, no-guess row 81); or the prop has no name code can use.
+   One owner for every way a value reaches one: unsaidOf says it of this component's own, givenOf of one inside. */
+export function lackOf(placed, fig, v, library = {}, lang = JS, settings = HOUSE) {
+  if (v === undefined || v === null) return null;
+  const name = bareProp(fig), hit = Object.entries(placed.props || {}).find(([, p]) => p.figma === name), given = `${placed.component}'s ${name}, given ${str(v)} here`, at = `${placed.component} draws at its default there; frontend-build's to draw`;
+  if (!hit) return { at: name, kind: 'no-such-prop', why: `${given}: ${placed.component} has no prop of that name, so it is not passed and ${at}` };
+  const [key, p] = hit;
+  if (!IDENT.test(key)) return { at: key, kind: 'unusable-name', why: `${given}: its code name, ${str(key)}, is no name code can use, so it is not passed and ${at}` };
+  const left = argsOf(placed, library, lang, settings).left.find((x) => x.key === key);
+  if (left) return { at: key, kind: left.by ? 'one-name' : 'unusable-name', why: `${given}: ${left.by ? `its code name, ${left.name}, is ${left.by.p.figma || left.by.key}'s` : `no caller can pass a prop named ${left.name}`}, so it is not passed and ${at}` };
+  const has = p.type === 'enum' ? [...(p.figmaValues || []), ...(p.values || [])].some((x) => String(x) === String(v)) : p.type !== 'boolean' || /^(true|false)$/i.test(String(v));
+  return has ? null : { at: name, kind: 'no-such-value', why: `${given}: ${placed.component} has no such value, so it is not passed and ${at}` };
+}
+
 /* A placed instance's props by its own names in code, from the design's (Figma's names and words): each the placed
    component takes as a value in code (a pointer state's, a field's value, a slot's, none). `keys`, the keys the
-   instance records for its swaps (derive's withKeys); `refuse`, told why where a swap's value has none it needs (else
-   that is thrown: never matched by its name). */
+   instance records for its swaps (derive's withKeys); `refuse`, told why, and its kind and prop, where a swap's value has
+   none it needs or the placed one cannot take a value (lackOf) (else that is thrown: never matched by its name). */
 export function givenOf(placed, w, library = {}, lang = JS, settings = HOUSE, { keys = null, refuse = null } = {}) {
-  const theirs = propsOf(placed, library, lang, settings), low = (v) => String(v).toLowerCase(), out = {};
+  const theirs = propsOf(placed, library, lang, settings), out = {};
   for (const [fig, v] of Object.entries(w || {})) {
+    const lack = lackOf(placed, fig, v, library, lang, settings);
+    if (lack) { if (refuse) refuse(lack.why, lack); else throw new Error(lack.why); continue; }
     // (by its Figma name as the design spells it, the property id Figma appends aside; never in another case, no-guess row 81)
     const x = theirs.find((y) => (y.figmas || [y.p.figma]).some((f) => f && f === bareProp(fig)));
     // (a swap that takes content, given a drawing by name, not a component of the library's this holder passes as its
@@ -701,7 +727,8 @@ export function givenOf(placed, w, library = {}, lang = JS, settings = HOUSE, { 
     }
     if (!x || ['value', 'node', 'event'].includes(x.type)) continue;
     if (x.type === 'boolean') { out[x.name] = v === true || /^true$/i.test(String(v)); continue; }
-    const i = (x.p.figmaValues || []).map(low).indexOf(low(v)), lit = i >= 0 ? x.p.values[i] : v;
+    const lit = codeValueOf(x, v);
+    // (one it has, no argument's: a pointer state the browser draws)
     if (x.type === 'enum' && !x.values.includes(lit)) continue;
     out[x.name] = x.type === 'number' ? Number(lit) : lit;
   }

@@ -1225,6 +1225,26 @@ for (const c of Object.values(shapes)) PROJECTS.recordSettings(c, { ...HOUSE, el
   const lib = { Ratio: ratio, Card: card }, u = unsaidOf(card, lib).filter((x) => x.kind === 'unusable-name');
   ok('a value given a placed component for a prop whose code name is unusable is said at that instance, once',
     u.map((x) => x.at).join() === 'ratio.with.50Height' && /Ratio's 50% height, given "No" here: its code name, "50Height", is no name code can use/.test(u[0].why), JSON.stringify(u)); }
+// (report 35b223f5: a value or a prop the placed component does not have was dropped unsaid, so it drew at its default)
+{ const rec = (c) => PROJECTS.recordSettings(c, HOUSE);
+  const badge = rec({ component: 'Badge', folder: 'badge', figma: { key: 'KB' }, props: { size: { type: 'enum', values: ['sm', 'md'], default: 'sm', figma: 'Size', figmaValues: ['SM', 'MD'] }, on: { type: 'boolean', default: false, figma: 'On' } }, anatomy: { root: { kind: 'container' } }, variants: [] });
+  const other = rec({ component: 'Other', folder: 'other', figma: { key: 'KO' }, props: { gone: { type: 'string', default: 'a', figma: 'Gone' } }, anatomy: { root: { kind: 'container' }, t: { kind: 'text', parent: 'root', content: '{gone}' } }, variants: [] });
+  const wrap = rec({ component: 'Wrap', folder: 'wrap', figma: { key: 'KW' }, props: {}, anatomy: { root: { kind: 'container' }, badge: { kind: 'instance', parent: 'root', order: 0, component: 'Badge', key: 'KB', with: { Size: 'SM' } } }, variants: [] });
+  const at = (w, variants = []) => rec({ component: 'Host', folder: 'host', props: { big: { type: 'boolean', default: false, figma: 'Big' } }, anatomy: { root: { kind: 'container' }, badge: { kind: 'instance', parent: 'root', order: 0, component: 'Badge', key: 'KB', with: w } }, variants });
+  const lacks = (c) => { const L = { Badge: badge, Other: other, Wrap: wrap, Host: c }, u = unsaidIn(c, { library: L }).filter((x) => /^no-such-/.test(x.kind)), file = toElement(c, 'host', { naming: ELEMENT, library: L }), react = toReact(c, 'host', { naming: CLASS, library: L, stylesheet: 'x.css' }); return { u: u.map((x) => `${x.kind} ${x.at}`).join(), filed: u.every((x) => file.includes(x.why) && react.includes(x.why)), inFile: u.every((x) => file.includes(x.why)), react, why: u.map((x) => x.why).join('\n'), file }; };
+  const base = lacks(at({ Size: 'XL', Gone: 'x' }));
+  ok('a value and a prop a placed component does not have are each said where they are given, in both files, and neither is written',
+    base.u === 'no-such-value badge.with.Size,no-such-prop badge.with.Gone' && base.filed && /badge: Badge's Size, given "XL"/i.test(base.why) && !/size: "XL"/.test(base.file), base.u + base.why);
+  const varied = lacks(at({ Size: 'MD' }, [{ when: { big: true }, set: { 'badge.with': { Size: 'XL', On: 'Perhaps' } } }]));
+  ok('…a variant\'s the same, a boolean given a word that is neither true nor false among them, never taken for false', varied.u === 'no-such-value badge.with.Size,no-such-value badge.with.On' && varied.filed, varied.u + varied.why);
+  const swapped = lacks(at({ Size: 'MD' }, [{ when: { big: true }, set: { 'badge.component': 'Other', 'badge.key': 'KO', 'badge.with': { Gone: 'x' } } }]));
+  ok('…a variant that swaps in another component is held to that one, which has the prop', swapped.u === '', swapped.u + swapped.why);
+  const nest = lacks(rec({ component: 'Host', folder: 'host', props: {}, anatomy: { root: { kind: 'container' }, wrap: { kind: 'instance', parent: 'root', order: 0, component: 'Wrap', key: 'KW' },
+    'wrap/badge': { kind: 'instance', parent: 'wrap', order: 0, component: 'Badge', key: 'KB', with: { Size: 'XL', Gone: 'x' } } }, variants: [] }));
+  // (React passes nothing inside a placed component, and says so of the part whole)
+  ok('…and one given inside a placed component, by the same words', nest.u === 'no-such-value wrap/badge.with.Size,no-such-prop wrap/badge.with.Gone' && nest.inFile && /Badge: drawn here inside Wrap, which has no prop for it/.test(nest.react), nest.u + nest.why);
+  const fine = lacks(at({ Size: 'MD', 'On#1:2': 'True' }));
+  ok('…while what it has is written and nothing said', fine.u === '' && /size: "md"/.test(fine.file) && /on: true/.test(fine.file), fine.u + fine.file); }
 // (2026-12-11, S2 NG-b review: two values and nothing saying which, refused and counted with the rest; names exact)
 { const rec = (c) => PROJECTS.recordSettings(c, HOUSE);
   // (two swaps of one layer merge into one icon prop, the per-size rule: no ambiguity there)
@@ -1239,8 +1259,9 @@ for (const c of Object.values(shapes)) PROJECTS.recordSettings(c, { ...HOUSE, el
   const tag = rec({ component: 'Tag', folder: 'tag', props: { tone: { type: 'enum', values: ['a', 'b'], default: 'a', figma: 'Tone' } }, anatomy: { root: { kind: 'container' } }, variants: [] });
   const row = rec({ component: 'Row', folder: 'row', props: {}, anatomy: { root: { kind: 'container' }, t: { kind: 'instance', parent: 'root', component: 'Tag', with: { tone: 'b' } }, u: { kind: 'instance', parent: 'root', component: 'Tag', with: { Tone: 'b' } } }, variants: [] });
   const r = toReact(row, 'row', { naming: CLASS, library: { Tag: tag, Row: row } });
-  ok('a placed component\'s prop is given under its own Figma name only, never one in another case', /<Tag className="ds-row__u" tone="b" \/>/.test(r) && /<Tag className="ds-row__t" \/>/.test(r)
-    && JSON.stringify(givenOf(tag, { Tone: 'b' })) === '{"tone":"b"}' && JSON.stringify(givenOf(tag, { tone: 'b' })) === '{}', r.split('\n').filter((l) => /<Tag/.test(l)).join('\n') + JSON.stringify(givenOf(tag, { tone: 'b' })));
+  const no = [];
+  ok('a placed component\'s prop is given under its own Figma name only, never one in another case, which is said', /<Tag className="ds-row__u" tone="b" \/>/.test(r) && /<Tag className="ds-row__t" \/>/.test(r)
+    && JSON.stringify(givenOf(tag, { Tone: 'b' })) === '{"tone":"b"}' && JSON.stringify(givenOf(tag, { tone: 'b' }, {}, undefined, undefined, { refuse: (why, l) => no.push(l.kind) })) === '{}' && no.join() === 'no-such-prop', r.split('\n').filter((l) => /<Tag/.test(l)).join('\n') + no);
   // a string prop setting two layers that draw different words
   const words = rec({ component: 'W', folder: 'w', props: { label: { type: 'string', figma: 'Label', sets: ['x', 'y'] } }, anatomy: { root: { kind: 'container' }, x: { kind: 'text', parent: 'root', content: 'One' }, y: { kind: 'text', parent: 'root', content: 'Two' } }, variants: [] });
   const same = rec({ ...words, props: { label: { type: 'string', figma: 'Label', sets: ['x', 'y'] } }, anatomy: { ...words.anatomy, y: { ...words.anatomy.y, content: 'One' } } });

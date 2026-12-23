@@ -15,8 +15,10 @@ import { JS, keyIndex, placedAs, placedMatch, atProps, propsOf, givenOf, MODES, 
    each layer so carried. Tested by test-to-markup.mjs. */
 export function insideOf(a, hid, mainOf, { whole = new Set(), seen = new Set(), added = null, redrawn = null, library = {}, lang = JS, settings = HOUSE, sheet = true, opened = new Set(), modesTaken = new Set(), gaps = null, unsaid = null, refuse = null } = {}) {
   const e = a[hid], m = e && e.kind === 'instance' && mainOf(e.component, e.key);
-  // (a swap's value with no key, givenOf's refusal: in the file's gap list and counted where they are kept, else thrown)
-  const unkeyed = refuse || (gaps && unsaid ? (why) => { if (!gaps.includes(why)) { gaps.push(why); unsaid.push({ at: hid, kind: 'unkeyed', why }); } } : null);
+  // (a swap's value with no key, or one the part's component cannot take (lackOf, `l`, said at that part `at`), givenOf's
+  // refusal: in the file's gap list and counted where they are kept, else thrown)
+  const unkeyed = refuse || (gaps && unsaid ? (why, l = null, at = hid) => { const said = l ? `${partName(at)}: ${why}` : why, u = l ? { at: `${at}.with.${l.at}`, kind: l.kind, why: said } : { at: hid, kind: 'unkeyed', why }; if (!gaps.includes(said)) gaps.push(said); else if (!l) return; if (!unsaid.some((y) => y.at === u.at && y.why === u.why)) unsaid.push(u); } : null);
+  const refuseAt = (at) => unkeyed && ((why, l) => unkeyed(why, l, at));
   // (a fact the contract does not record of a layer added here, which no sheet writes: in the file's gap list, by its layer)
   const lack = gaps && unsaid ? (at, g) => { const why = `${partName(at)}: ${g.at} is not recorded by the contract (${g.why}), so its style leaves it out`; if (!gaps.includes(why)) { gaps.push(why); unsaid.push({ at: `${at}.${g.at}`, kind: g.kind, why: g.why }); } } : null;
   // (a mark drawn here of a component the library does not hold, which no other file says: as unsaidOf says this
@@ -70,10 +72,10 @@ export function insideOf(a, hid, mainOf, { whole = new Set(), seen = new Set(), 
       const nested = insideOf(a, at, mainOf, { whole, seen, added, redrawn, library, lang, settings, sheet: false, opened, modesTaken, gaps, unsaid, refuse });
       // (another of the library's drawn in its place: given its props, and the modes the design sets on it, as placed gives a part's)
       const away = Lm === Xm && keyedAway(back[mk] || mk, Lm);
-      if (Lm !== Xm || away) Object.assign(entry, { render: Lm, props: givenOf(Lm, L.with, library, lang, settings, { keys: L.withKeys, refuse: unkeyed }), ...(L.modes && Object.keys(L.modes).length && { host: MODES.attributesOf(L.modes) }) });
+      if (Lm !== Xm || away) Object.assign(entry, { render: Lm, props: givenOf(Lm, L.with, library, lang, settings, { keys: L.withKeys, refuse: refuseAt(at) }), ...(L.modes && Object.keys(L.modes).length && { host: MODES.attributesOf(L.modes) }) });
       else {
         const w = Object.fromEntries(Object.entries(L.with || {}).filter(([k, v]) => !same(v, (X.with || {})[k])));
-        const props = givenOf(Lm, w, library, lang, settings, { keys: L.withKeys, refuse: unkeyed });
+        const props = givenOf(Lm, w, library, lang, settings, { keys: L.withKeys, refuse: refuseAt(at) });
         if (Object.keys(props).length) entry.props = props;
       }
       // (a drawing the placed component's prop swaps by name (swapOf) is drawn as a mark, which has no part to set anything
@@ -307,7 +309,7 @@ function addedOf(a, id, mainOf, { library, lang, settings, refuse = null, lack =
     if (m) lacks((g) => /^(absolute|constraints)\b/.test(g.at));
     else if (unread) unread(id, e);
     // (a placed component keeps its own place, as the sheet writes a placed instance's (css.mjs declarations))
-    return m ? { render: m, props: givenOf(m, e.with, library, lang, settings, { keys: e.withKeys, refuse }), attrs: { ...attrs, ...(style && { style }) } } : { tag: 'span', attrs: { ...attrs, ...markOf(e) } };
+    return m ? { render: m, props: givenOf(m, e.with, library, lang, settings, { keys: e.withKeys, refuse: refuse && ((why, l) => refuse(why, l, id)) }), attrs: { ...attrs, ...(style && { style }) } } : { tag: 'span', attrs: { ...attrs, ...markOf(e) } };
   }
   lacks(() => true);
   const kids = Object.keys(a).filter((k) => a[k].parent === id).sort((x, y) => (a[x].order ?? 0) - (a[y].order ?? 0)).map((k) => addedOf(a, k, mainOf, { library, lang, settings, refuse, lack, unread })).filter(Boolean);
