@@ -962,6 +962,14 @@ export function shownFailed(e, anatomy, elements, { refused, stopped, seen }) {
 /* A measured shadow as the key an effect style's layers are compared by. */
 const shadowAsKey = (k, v) => (k === 'shadow' ? (v ? shadowKey(cssShadows(v)) : 'none') : v);
 
+/* Why an element is compared with nothing, by the kind pairElements tells (`unpaired`), its candidates by their paths. */
+export function unpairedSaid(x) {
+  const at = x && x.candidates.length ? `: ${x.candidates.map((n) => n.path).join(', ')}` : '';
+  if (x && x.kind === 'tied') return `${x.candidates.length} elements of the story could be it, and nothing in the markup says which${at}`;
+  if (x && x.kind === 'shared') return `the one element of the story drawn as it is drawn as another part beside it too, and nothing in the markup says whose it is${at}`;
+  return 'nothing in the markup names it, and no element in the story shows all it defines';
+}
+
 /* Which element each contract element lands on: paired by rule (pair.mjs) at
    the component's defaults, rendered in its story; an element the map names
    keeps the map's (a ruling: another element, other fields, or `skip` with
@@ -981,7 +989,10 @@ export async function pairedElements(tab, show, contract, map, value, textStyle,
   const at = expand(contract, defaults);
   const inInstance = (id) => insideAudited(id, at, audited);
   const own = Object.fromEntries(Object.entries(at).filter(([id]) => !inInstance(id)));
-  const found = nodes ? pairElements(own, nodes, (id, f) => expected(at[id], f, value, textStyle, effectOf), judge, shadowAsKey, { value, instance }) : {};
+  // the toolkit's own markup names each part as its generator does (data-part): the chain of names down to it
+  const { chainsOf } = await import('../component-contract/oracle-dom.mjs');
+  const hooksOf = (drawn) => { const chains = chainsOf(contract, drawn, () => null); return (id) => chains[id] || null; };
+  const { pairs: found, unpaired } = nodes ? pairElements(own, nodes, (id, f) => expected(at[id], f, value, textStyle, effectOf), judge, shadowAsKey, { value, hookOf: hooksOf(at) }) : { pairs: {}, unpaired: {} };
   // an element the defaults do not draw (a value text, an error message) is paired where one prop moved from
   // its default draws it: each prop the map varies, each value, once, for what is still unpaired
   const varied = Object.entries(map.props || {}).filter(([k, x]) => contract.props[k] && contract.props[k].role !== 'interaction' && !(x && typeof x === 'object' && ('fixed' in x || x.pseudo)));
@@ -1012,10 +1023,10 @@ export async function pairedElements(tab, show, contract, map, value, textStyle,
       const nodes2 = await call(tab, collect, 'body');
       if (!nodes2) continue;
       const sub = Object.fromEntries(Object.entries(at2).filter(([id]) => open.includes(id) || id.split('/').length === 1 || open.some((o) => o.startsWith(`${id}/`))));
-      const more = pairElements(sub, nodes2, (id, f) => expected(at2[id], f, value, textStyle, effectOf), judge, shadowAsKey, { value, instance });
+      const { pairs: more, unpaired: still } = pairElements(sub, nodes2, (id, f) => expected(at2[id], f, value, textStyle, effectOf), judge, shadowAsKey, { value, hookOf: hooksOf(at2) });
+      // (what the last render that draws it says of one still unpaired)
+      for (const [id, x] of Object.entries(still)) if (open.includes(id) && !(id in at)) unpaired[id] = x;
       for (const [id, x] of Object.entries(more)) if (open.includes(id.split('@')[0]) && !(id in found)) {
-        // away from the defaults only an element that shows its values counts: by shape alone it lands on whatever is near (a logo mask on the next avatar)
-        if (x.by && x.by !== 'values') continue;
         if (fixedMoved.length) { const i = instanceOf(x.node, nodes2); if (!i || i === home) continue; }
         found[id] = x; x.nodes = nodes2;
         for (const k of fixedMoved) (drawn[k] = drawn[k] || new Set()).add(when[k]);
@@ -1036,7 +1047,7 @@ export async function pairedElements(tab, show, contract, map, value, textStyle,
     const dropped = fieldsFor(at[k.split('@')[0]], value).filter((f) => !ruled.has(f) && !(f === 'color' && ruled.has('background')));
     if (dropped.length || r.skip) notCompared.push({ element: k.split('@')[0], fields: dropped, why: r.skip || r.why || 'a ruling in the parity map' });
   }
-  // and what nothing compares because no element in the story shows half of what it defines
+  // and what nothing compares because nothing in the story is known to be it
   for (const id of Object.keys(at)) {
     if (rulings[id] || inInstance(id)) continue;
     const covered = new Set([...(auto[id] ? auto[id].fields : []), ...(auto[`${id}@space`] ? auto[`${id}@space`].fields : [])]);
@@ -1045,7 +1056,7 @@ export async function pairedElements(tab, show, contract, map, value, textStyle,
     const left = fieldsFor(at[id], value).filter((f) => !covered.has(f));
     const unread = unreadFields(at[id], left, value, textStyle, effectOf, why), shown = left.filter((f) => !unread.some((u) => u.field === f));
     for (const u of unread) notCompared.push({ element: id, fields: [u.field], why: u.why });
-    if (shown.length) notCompared.push({ element: id, fields: shown, why: 'no element in the story shows half of what it defines' });
+    if (shown.length) notCompared.push({ element: id, fields: shown, why: unpairedSaid(unpaired[id]) });
   }
   // a ruling on an element is on the whole of it: its spacing half placed apart (root@space) goes with it
   for (const k of Object.keys(rulings)) { paired[k] = rulings[k].skip ? 'skipped' : 'map'; if (!k.includes('@')) { delete auto[`${k}@space`]; delete paired[`${k}@space`]; } }
@@ -1767,7 +1778,7 @@ async function main() {
           const rendered = by && rows.some((r) => Object.entries(by.when).every(([k, v]) => String(r.when[k]) === String(v)));
           const unread = unreadFields(e, fields, value, textStyle, effectOf, why), left = fields.filter((f) => !unread.some((u) => u.field === f));
           for (const u of unread) notCompared.push({ element: id, fields: [u.field], why: u.why });
-          if (left.length) notCompared.push({ element: id, fields: left, why: rendered ? `no element shows half of what it defines where it is drawn (${shows})` : shows ? `drawn only with ${shows}, which the story does not render` : 'not drawn in any combination the run renders' });
+          if (left.length) notCompared.push({ element: id, fields: left, why: rendered ? `nothing in the markup names it, and no element shows all it defines where it is drawn (${shows})` : shows ? `drawn only with ${shows}, which the story does not render` : 'not drawn in any combination the run renders' });
         }
         for (const [k, mp] of Object.entries(m.props || {})) if (mp && typeof mp === 'object' && (mp.skip || []).length) notCompared.push({ element: k, fields: mp.skip, why: 'values the parity map skips' });
       }

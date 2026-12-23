@@ -3,25 +3,27 @@
  * on, found by rule instead of written into the parity mappings by hand.
  *
  * Every element under the story's root is measured once (collect, run in the
- * page); each contract element is then paired with the rendered element that
- * shows the most of the values it defines itself: its fill, radius, border,
+ * page). A contract element is paired with the element the markup itself names
+ * as it: `data-figma-id`, its id, or `data-part`, the toolkit's own markup's
+ * name for each part, read with every part above it (oracle-dom's chainsOf).
+ * What the markup does not name is paired by its drawing alone, exactly: the one
+ * element showing every value it defines itself (its fill, radius, border,
  * padding and gap if it is a box, its colour and type if it is text, its
- * colour if it is a graphic. Kinds must agree (text with an element that has
+ * colour if it is a graphic). Kinds must agree (text with an element that has
  * text of its own, a graphic with an svg). Several contract elements may land
- * on one rendered element: a design's nested frames are often one element in
- * code (Button's main container and its content are MUI's root). An element
- * that matches nothing it defines is left unpaired, never guessed.
+ * on one rendered element where one holds the other: a design's nested frames
+ * are often one element in code (Button's main container and its content are
+ * MUI's root). One that nothing names or shows, and one two elements could be,
+ * is left unpaired and told by kind, never placed by its order or by what is left.
  *
  *   fieldsFor(element) → the fields the element itself defines
- *   pairElements(anatomy, nodes, want, judge) → { [contract id]: { node, fields, score } }
+ *   pairElements(anatomy, nodes, want, judge) → { pairs: { [contract id]: { node, fields, score, by } }, unpaired: { [id]: { kind, candidates } } }
  *   selectorFor(node, nodes) → a selector that finds that node alone
  *
- * Written 2026-10-06, measured against nine hand-made mappings (test-pair.mjs;
- * the code audit's --auto-pair). Its selectors are the component classes
- * such libraries write (Block-element, a framework's slot class), and its
- * "drawn twice" test reads the
- * framework's root class (its profile's `instance`). A library without such classes gets path selectors and no
- * drawn-twice placement: it still pairs, less readably.
+ * Written 2026-10-06 (test-pair.mjs; the code audit's --auto-pair). Its
+ * selectors are the component classes such libraries write (Block-element, a
+ * framework's slot class). A library without such classes gets path selectors:
+ * it still pairs, less readably.
  */
 
 /* What a contract element itself defines, as the code audit's fields. */
@@ -43,20 +45,16 @@ export function fieldsFor(e, value = (v) => v) {
   return f;
 }
 
-/* The best rendered element for each contract element. Deepest elements
-   first, so a box is paired only with an element that holds what its
-   children were paired with (a tab's label inside the same tab, never the
-   next one). For each, the candidate of the right kind showing the most of
-   the element's own values; text with literal words (Label, *) only where
-   those are its words; ties to the most specific candidate. `want(id,
+/* The rendered element each contract element is (the header's rule). `want(id,
    fields)` gives the expected values as the audit's expected() does;
-   `judge(want, got, under)` is the audit's own comparison.
+   `judge(want, got, under)` is the audit's own comparison; `hookOf(id)` the
+   chain of data-part names down to a part, or null.
 
-   Values that differ are what the audit is for, so they cannot be all that
-   finds an element: one that matches none of its values is placed by
-   structure where that is unambiguous (`by: 'structure'`): a graphic on the
-   one drawn shape left in its parent's element, a box on the outermost
-   rounded or painted element holding its children's. Else it stays unpaired. */
+   Where several elements show every value of one, two facts the design states
+   can leave one of them: its words, where they are literal, and that a box holds
+   what its children were paired with (so the deepest are paired first). What they
+   do not settle is `tied`. Two parts of which neither holds the other cannot be
+   one element: where one element is drawn as both, it is neither's, `shared`. */
 /* A component's root class (audit-defaults frameworks `instance`, `{Name}`
    its name for the component; a governed repo's parity.instance, `{slug}`)
    as a pattern's source: the rest is literal, the name any name, captured. */
@@ -67,15 +65,14 @@ export function rootPattern(instance) {
   return `^${lit(instance.slice(0, m.index))}(${'[A-Za-z0-9-]+'})${lit(instance.slice(m.index + m[0].length))}$`;
 }
 
-export function pairElements(anatomy, nodes, want, judge, keyOf = null, { value = (v) => v, instance = null } = {}) {
+export function pairElements(anatomy, nodes, want, judge, keyOf = null, { value = (v) => v, hookOf = () => null } = {}) {
   const fieldsOf = (e) => fieldsFor(e, value);
-  const rootRe = instance ? new RegExp(rootPattern(instance)) : null;
-  const out = {};
-  const depth = (id) => id.split('/').length;
+  const out = {}, unpaired = {};
+  // (the root holds every part, whose ids do not carry it: it comes last, and what they were paired with is its own)
+  const depth = (id) => (id === 'root' ? 0 : id.split('/').length);
   const ids = Object.keys(anatomy).sort((a, b) => depth(b) - depth(a));
   const within = (n, anc) => n.index === anc.index || n.ancestors.includes(anc.index);
-  const kids = (id) => Object.keys(out).filter((x) => x.startsWith(`${id}/`) && !x.includes('@')).map((x) => out[x].node);
-  const parentPair = (id) => { for (let p = id.split('/').slice(0, -1); p.length; p.pop()) { const q = out[p.join('/')]; if (q) return q.node; } return null; };
+  const kids = (id) => Object.keys(out).filter((x) => (id === 'root' || x.startsWith(`${id}/`)) && !x.includes('@')).map((x) => out[x].node);
   const literal = (e) => e.kind === 'text' && typeof e.content === 'string' && e.content && !/\{/.test(e.content) ? e.content.trim() : null;
   // a shape: an svg, or a box with no words of its own that paints (a switch's handle is a span)
   const shape = (n) => n.svg || (!n.text && !n.inSvg && n.m.paints && n.descendants <= 2);
@@ -102,94 +99,49 @@ export function pairElements(anatomy, nodes, want, judge, keyOf = null, { value 
     if (anatomy[id].kind !== 'container' || !paint.length || !space.length) { if (all.length) jobs.push([id, id, all]); continue; }
     jobs.push([id, id, paint], [`${id}@space`, id, space]);
   }
-  // icons land on the drawn icons in order, before any value is read: an icon has one value, its colour,
-  // and an icon that differs (the thing to report) would otherwise land on a sibling that happens to
-  // match (a chip's delete icon). Code may draw icons the design has not (a delete or close icon): with
-  // at least as many svgs as the design's icons, the design's are the first ones, in document order
-  const treeKey = (id) => id.split('/').map((_, i, a) => (anatomy[a.slice(0, i + 1).join('/')] || {}).order ?? 0);
-  const before = (a, b) => { const x = treeKey(a), y = treeKey(b); for (let i = 0; i < Math.max(x.length, y.length); i++) if ((x[i] ?? -1) !== (y[i] ?? -1)) return (x[i] ?? -1) - (y[i] ?? -1); return 0; };
-  // an icon: a graphic inside an instance (an icon container, an icon set's component); a shape drawn on
-  // its own (a switch's handle, a dot) is code's to draw as a box, and is placed by its values
+  // an icon: a graphic inside an instance (an icon container, an icon set's component), drawn as an svg; a shape
+  // drawn on its own (a switch's handle, a dot) is code's to draw as a box
   const inInstance = (id) => id.split('/').slice(0, -1).some((_, i, a) => (anatomy[a.slice(0, i + 1).join('/')] || {}).kind === 'instance');
-  // every icon keeps its place in the order, a coloured one or not (a dropdown's chevron has no colour of
-  // its own, and left out, the error icon after it took its svg)
-  const icons = Object.keys(anatomy).filter((id) => anatomy[id].kind === 'graphic' && inInstance(id)).sort(before);
-  const svgs = nodes.filter((n) => n.svg);
-  if (icons.length && svgs.length >= icons.length) icons.forEach((id, k) => {
-    if (!fieldsOf(anatomy[id]).length) return;
-    const exp = want(id, fieldsOf(anatomy[id]));
-    const hit = Object.keys(exp).filter((f) => same(exp[f], svgs[k].m[f], f, svgs[k])).length;
-    out[id] = { node: svgs[k], fields: fieldsOf(anatomy[id]), score: +(hit / (Object.keys(exp).length || 1)).toFixed(2), by: 'position' };
-  });
+  // a shape code draws as a box is measured by its fill, as the audit reads a box
+  const as = (e, fields, n) => (e.kind === 'graphic' && !n.svg ? fields.map((f) => (f === 'color' ? 'background' : f)) : fields);
+  const base = (key) => key.split('@')[0];
+  const nested = (a, b) => a === b || a === 'root' || b === 'root' || a.startsWith(`${b}/`) || b.startsWith(`${a}/`);
+  // what the markup names first, whatever it draws there: a part drawn otherwise is the difference to report
+  const at = new Map(nodes.map((n) => [n.index, n]));
+  const chain = (n) => [...[...n.ancestors].reverse().map((i) => at.get(i)), n].filter((x) => x && x.part != null).map((x) => x.part).join('/');
+  const settled = new Set();
+  for (const id of ids) {
+    const e = anatomy[id], fields = fieldsOf(e), hook = hookOf(id);
+    if (!fields.length) continue;
+    const byId = nodes.filter((n) => n.figmaId === id), named = byId.length || !hook || !hook.length ? byId : nodes.filter((n) => n.part != null && chain(n) === hook.join('/'));
+    if (named.length) settled.add(id);
+    if (named.length > 1) unpaired[id] = { kind: 'tied', candidates: named };
+    if (named.length !== 1) continue;
+    const n = named[0], exp = want(id, fields), keys = Object.keys(exp);
+    out[id] = { node: n, fields: as(e, fields, n), score: +(keys.filter((k) => same(exp[k], got(e, n, k), k, n)).length / (keys.length || 1)).toFixed(2), by: 'markup' };
+  }
+  const marked = Object.entries(out).map(([id, x]) => [id, x.node]);
   for (const [key, id, fields] of jobs) {
-    if (out[key] && out[key].by === 'position') continue;
-    const e = anatomy[id];
-    const exp = want(id, fields);
-    const keys = Object.keys(exp);
+    if (settled.has(id)) continue;
+    const e = anatomy[id], exp = want(id, fields), keys = Object.keys(exp);
     if (!keys.length) continue;
+    // a box must show something it spaces or paints besides "no fill", which every transparent element shows
+    const shows = (n) => fits(e, n, id) && keys.every((k) => same(exp[k], got(e, n, k), k, n)) && (e.kind !== 'container' || n.m.paints || keys.some((k) => k !== 'background'));
+    let left = nodes.filter((n) => shows(n) && !marked.some(([other, m]) => m === n && !nested(other, id)));
     const mine = kids(id);
-    const scope = parentPair(id);
-    let best = null;
-    // ranked by the values shown, then by holding what its children landed on (a design's nesting is not
-    // always code's: a switch's handle is the track's sibling), then by its own words where the design has
-    // literal ones, then the most specific
-    const rank = (n, score) => [score, mine.every((k) => within(k, n)) ? 1 : 0, literal(e) && n.text === literal(e) ? 1 : 0, -n.descendants];
-    const better = (a, b) => { for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return a[i] > b[i]; return false; };
-    for (const n of nodes) {
-      if (!fits(e, n, id)) continue;
-      const hit = keys.filter((k) => same(exp[k], got(e, n, k), k, n)).length;
-      // a box must show something it spaces or paints besides "no fill", which every transparent element shows
-      // fewer than half of its own values shown is likelier the wrong element than a difference
-      if (hit * 2 < keys.length || (e.kind === 'container' && !n.m.paints && !keys.some((k) => k !== 'background' && same(exp[k], n.m[k], k, n)))) continue;
-      const score = hit / keys.length, r = rank(n, score);
-      if (!best || better(r, best.rank)) best = { node: n, score, rank: r };
-    }
-    // a shape code draws as a box is measured by its fill, as the audit reads a box
-    const as = (n) => (e.kind === 'graphic' && !n.svg ? fields.map((f) => (f === 'color' ? 'background' : f)) : fields);
-    if (best) { out[key] = { node: best.node, fields: as(best.node), score: +best.score.toFixed(2) }; continue; }
-    if (key !== id) continue;
-    // by structure, where only one element can be it
-    const taken = new Set(Object.values(out).map((x) => x.node.index));
-    if (e.kind === 'graphic') {
-      const left = nodes.filter((n) => (inInstance(id) ? n.svg : shape(n)) && !taken.has(n.index) && (!scope || within(n, scope)) && !nodes.some((m) => m !== n && shape(m) && n.ancestors.includes(m.index)));
-      if (left.length === 1) out[id] = { node: left[0], fields: as(left[0]), score: 0, by: 'structure' };
-    } else if (e.kind === 'container') {
-      const boxes = nodes.filter((n) => !n.svg && !n.inSvg && (n.m.paints || [].concat(n.m.radius).some((r) => r > 0)) && mine.every((k) => within(k, n)) && (!scope || within(n, scope)));
-      const outer = boxes.filter((n) => !boxes.some((m) => m !== n && n.ancestors.includes(m.index)));
-      // a story that draws one thing several times (two avatars side by side): the same element, so the first
-      // (alike: one root class, the framework's for that component, whatever modifiers each carries; none known, none alike)
-      const rootOf = (n) => rootRe && n.classes.find((c) => rootRe.test(c));
-      const alike = outer.length > 1 && rootOf(outer[0]) && outer.every((n) => rootOf(n) === rootOf(outer[0]));
-      if (outer.length === 1 || alike) out[id] = { node: outer[0], fields, score: 0, by: 'structure' };
-    }
+    for (const test of [(n) => literal(e) && n.text === literal(e), (n) => mine.length && mine.every((k) => within(k, n))]) { const kept = left.filter(test); if (kept.length) left = kept; }
+    if (left.length === 1) out[key] = { node: left[0], fields: as(e, fields, left[0]), score: 1 };
+    else unpaired[id] = { kind: left.length ? 'tied' : 'no-match', candidates: left };
   }
-  // an icon placed by order sits with its own group: where an element of its top-level group (an error
-  // message's text) was paired by its values, the icon is the svg beside it, if one is there. A design
-  // instance with no icon layer in its contract (a dropdown's chevron) holds no place in the order, and
-  // without this the error icon after it took the chevron's svg
-  for (const [id, x] of Object.entries(out)) {
-    if (x.by !== 'position') continue;
-    const group = id.split('/')[0];
-    const near = Object.entries(out).filter(([k, y]) => k !== id && k.split('/')[0] === group && k.includes('/') && y.by !== 'position').map(([, y]) => y.node);
-    for (const r of near) {
-      // inside the text's own element first, then its parent's (which may hold the field's chevron too)
-      const free = (n) => n.svg && !Object.values(out).some((y) => y !== x && y.node === n);
-      const svg = nodes.find((n) => free(n) && n.ancestors.includes(r.index)) || nodes.find((n) => free(n) && r.ancestors[0] != null && n.ancestors[0] === r.ancestors[0]);
-      if (svg && svg !== x.node) {
-        const exp = want(id, fieldsOf(anatomy[id]));
-        const hit = Object.keys(exp).filter((f) => same(exp[f], svg.m[f], f, svg)).length;
-        out[id] = { ...x, node: svg, score: +(hit / (Object.keys(exp).length || 1)).toFixed(2), by: 'position (beside its group)' };
-        break;
-      }
-    }
-  }
+  const shared = Object.entries(out).filter(([k, x]) => x.by !== 'markup' && Object.entries(out).some(([o, y]) => y.node === x.node && !nested(base(o), base(k))));
+  for (const [k, x] of shared) { delete out[k]; unpaired[base(k)] = { kind: 'shared', candidates: [x.node] }; }
   // the two halves on one element are one entry again
   for (const k of Object.keys(out)) {
     if (!k.endsWith('@space')) continue;
     const id = k.slice(0, -6);
     if (out[id] && out[id].node.index === out[k].node.index) { out[id] = { ...out[id], fields: [...out[id].fields, ...out[k].fields] }; delete out[k]; }
   }
-  return out;
+  return { pairs: out, unpaired };
 }
 
 /* A selector that finds this node alone under the story root: its library's
@@ -274,7 +226,7 @@ export function collect(rootSel) {
     };
     const ancestors = []; for (let x = el.parentElement; x && indexOf.has(x); x = x.parentElement) ancestors.push(indexOf.get(x));
     const classes = [...el.classList];
-    out.push({ index: indexOf.get(el), ancestors, tag, classes, text, svg: tag === 'svg', inSvg, descendants: el.querySelectorAll('*').length, path: pathOf(el), m,
+    out.push({ index: indexOf.get(el), ancestors, tag, classes, text, svg: tag === 'svg', inSvg, part: el.getAttribute('data-part'), figmaId: el.getAttribute('data-figma-id'), descendants: el.querySelectorAll('*').length, path: pathOf(el), m,
       // the selectors that match it, for uniqueness: each own class, and each pair of them
       matches: [...own(el).map((c) => `.${c}`), ...own(el).flatMap((c, i, xs) => xs.slice(i + 1).map((d) => `.${c}.${d}`))] });
   }

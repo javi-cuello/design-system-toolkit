@@ -47,7 +47,7 @@ It reads the project's stored Figma snapshot, its mappings and its rendered page
 | `watch.mjs` | re-runs the comparison when an input changes; `--stories` builds a Storybook |
 | `propose.mjs` | proposes a screen's map |
 | `same-as.mjs` | pairs a design prop with a renamed code prop, and says why (`--why <reason>`) |
-| `pair.mjs` | pairs rendered elements with the design by rule |
+| `pair.mjs` | pairs rendered elements with the design: by what the markup names, else by an exact match of what is drawn |
 | `project.mjs` | loads a project as the engine sees it |
 | `adapt.mjs` | turns Figma into expected values |
 | `adapt-keys.mjs` | what the adapter does with each key a stored layer carries |
