@@ -7,6 +7,7 @@ Parts A and B moved to skill-standard in 2.0.0; a citation of the old form resol
 | toolkit-standard §A | skill-standard §A |
 | toolkit-standard §B | skill-standard §B |
 
+- 2.129.0 (2026-12-23): §D 28: at a stage's exit, "met" speaks for the whole letter and needs each of its numbers at 0, and a test shows it only where §D 0 lists it for that letter or the reviewed diff touched it; §D 0: a counter whose own file changed is also run as origin/main has it, and what only the new one lets go needs a dated reason.
 - 2.128.0 (2026-12-23): §D 0: `I2` says what is enforced: a call sent as a read passes only where its code is shown to write nothing, and one whose caller says what it leaves is sent, and printed, unheld to its words.
 - 2.127.0 (2026-12-23): §D 0: `E2` says what it counts, the fixes whose commit names a report, and that a fix naming none is not counted; what nothing in the tree lets a counter read is said as not measured, never counted bad or good.
 - 2.126.0 (2026-12-23): §D 0: every part of the ten principles is counted or held by a test, and one that says "no check" is red; §D 28: a stage's exit needs a review of its work against A to J.
