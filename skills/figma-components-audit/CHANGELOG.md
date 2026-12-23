@@ -1,5 +1,6 @@
 # Changelog — figma-components-audit
 
+- 2.75.1 (2026-12-23): a page surface several collections hold is measured over none of them, on a live scan too, and the note names them; a shared opacity name that is 0 in every one still counts as hidden.
 - 2.75.0 (2026-12-23): on a stored run, a variable's name that several collections hold is a gap (a paint, an opacity, a page surface), never the first collection's value; the one a layer records is taken.
 - 2.74.3 (2026-12-23): the same note in three short sentences.
 - 2.74.2 (2026-12-23): the service's `POST /exec` is documented as it is now asked: a read whose code can write also says what it leaves in the file, or is refused.

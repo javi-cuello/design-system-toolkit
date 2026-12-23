@@ -1263,6 +1263,15 @@ expect("a layer that is the same in every variant still fires when some forget i
   expect("and the skipped library is named in settings",
     ((r && r.settings) || []).filter((x) => /^library Foundations/.test(x)),
     ["library Foundations, collection Semantic: 2 of 2 colour variables had not imported when 4 s passed with none arriving (figma-fact:import-variable-hangs-without-library), so a raw colour's advice names only the colours the file already reaches"]);
+  // a page surface the settings name, held by two collections: neither is taken, and the note says so
+  const surfacesOf = async (ids) => { const g = figmaOf(fresh(), async (k) => k), x = fresh(); x.settings.tokens = { ...x.settings.tokens, pageSurfaces: ["Bg/page"] };
+    const vs = ids.map((id, i) => ({ id, name: "Bg/page", key: id, resolvedType: "COLOR", variableCollectionId: "C" + id, valuesByMode: { m: { r: i, g: i, b: i, a: 1 } } }));
+    g.root.children = x.pages.map((p) => ({ type: "PAGE", name: p.name, id: "p:" + p.name, children: p.sets, loadAsync: async () => {}, findAllWithCriteria: () => p.sets }));
+    g.variables.getLocalVariablesAsync = async () => vs; g.variables.getVariableByIdAsync = async (id) => vs.find((v) => v.id === id) || null;
+    g.variables.getVariableCollectionByIdAsync = async (id) => ({ id, name: "Coll " + id, key: id, defaultModeId: "m", modes: [{ modeId: "m", name: "Light" }] });
+    return ((await live(x, g)).settings || []).filter((s) => /^pageSurfaces: Bg/.test(s)); };
+  expect("a page surface one variable holds is measured over, with nothing said", await surfacesOf(["V:1"]), []);
+  expect("…one two collections hold is never the first's, and the note names both", await surfacesOf(["V:1", "V:2"]), ["pageSurfaces: Bg/page is in the collections Coll CV:1 and Coll CV:2, and the settings do not say which, so nothing is measured over it"]);
   // a large enabled library whose imports keep arriving, one every 10 ms, past the hold (here 50 ms) in all: slow, not hung
   const slow = (fx, figma) => new AsyncFunction("figma", "TARGETS", "SCALES", "TOKENS", "setTimeout", src)(
     figma, [], fx.settings.optionOrder, fx.settings.tokens, (f) => realTimeout(f, 50));

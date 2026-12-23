@@ -265,6 +265,10 @@ const farOf = (o = {}, lives = {}, more = {}) => {
 {
   const none = await farOf({}, { k1: live('k1') }).run([snap('Other', 'k1')]), two = await farOf({}, { k1: live('k1'), k2: live('k2') }).run([snap('Body/Strong', 'k1'), snap('Body/Strong', 'k2')]);
   ok('none of its name, or two: offered', /^no text style/.test(none.offered[0].why) && /^2 text styles/.test(two.offered[0].why) && two.offered[0].candidates.length === 2, JSON.stringify([none, two]));
+  const pair = [snap('Body/Strong', 'k1'), snap('Body/Strong', 'k2')], lost = await farOf({}, {}).run(pair), half = await farOf({}, { k1: live('k1', { fontSize: 18 }) }).run(pair);
+  ok('…two that cannot be imported, or one of the two: a gap saying why; two that can are the person\'s to pick', [lost, half].every((r) => r.unstated.gaps.length === 1 && /could not be imported/.test(r.unstated.gaps[0].why)) && !two.unstated.gaps.length, JSON.stringify([lost, half, two]));
+  const stale = await farOf({}, { k1: live('k1') }).run([pair[0]], { picks: { 'screen-foreign|1:2|text style': { take: 'k1', name: 'Body/Strong', shown: 'old' } } });
+  ok('one that looks the same, with a pick made on what it showed before: no gap, never said to be past comparing', !stale.restyled.length && !/cannot be compared/.test(stale.offered[0].why) && /changed since the pick/.test(stale.offered[0].refused) && !stale.unstated.gaps.length, JSON.stringify(stale));
 }
 {
   // (a size the text binds itself, over its style: a new style would take it off)

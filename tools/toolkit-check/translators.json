@@ -708,7 +708,7 @@
       ]
     },
     {
-      "reason": "pairs a contract's elements with the rendered ones by the values they share, for the differ to compare; one that matches nothing is left unpaired",
+      "reason": "pairs a contract's elements with the rendered ones for the differ to compare, each pair saying what it rests on: shared values, or `by` position (icons in document order) or structure (the first of several alike boxes), which is a deduction the differ's reader can see; one that matches nothing is left unpaired",
       "paths": [
         "tools/parity/pair.mjs"
       ]

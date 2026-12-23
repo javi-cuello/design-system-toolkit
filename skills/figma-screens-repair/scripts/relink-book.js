@@ -5,7 +5,8 @@
 //   account(screen, key, name, named, work) → { id, screen, [name]: [row], offered: [row], ...what `work` returns }
 //     `named` the finder's findings; `work(book)` settles each with book.done(finding, row) or book.offer(finding, row, gap) or book.offering(finding, row)(why, gap),
 //     the last word standing; one it never settled is offered, with why. `gap`, true where the offer is made because something
-//     could not be read or reached, or the words of it where they are not the row's `why`: listed in `unstated`, never in the row
+//     could not be read or reached, or the words of it where they are not the row's `why`: listed in `unstated`, never in the row.
+//     book.unread(at, kind, why): the same for what is no row's why, a row planned all the same
 //   importer(load, ms, what) → get(key) → { value } | { why, gap: true, hung? }: each key loaded once, held to `ms` and the call's
 //     time; the first that hangs is the last waited for (figma-fact:import-variable-hangs-without-library)
 //   finds(find) → the finder's findings, held to the call's time: a layer that never answers throws LATE, so the screen is
@@ -73,12 +74,15 @@ async function account(screen, key, name, named, work) {
   const book = { done: (f, row) => settled.set(f, { done: true, row }), offer: (f, row, gap) => settled.set(f, { done: false, row, gap }) };
   // (one finding's own offer: each why goes on the row it was made with)
   book.offering = (f, row) => (why, gap = false) => book.offer(f, { ...row, why }, gap);
+  // (a thing the step could not read that is no row's why)
+  const beside = [];
+  book.unread = (at, kind, why) => beside.push({ at, kind, why });
   let end, why = "not reached: the step ended before it";
   try { end = await work(book); } catch (e) { why = "not judged: " + said(e); end = { left: { key, why } }; }
   const rows = named.map((f) => settled.get(f) || { done: false, gap: true, row: { key, layer: f.path, id: f.id, ...(f.prop && { field: f.prop }), ...(["variable", "text style"].includes(f.what) && { what: f.what }), ...(f.what === "text style" && { field: f.what }), why } });
   const open = rows.filter((r) => !r.done), offered = open.map((r) => r.row);
   // (an offer the person picks from is no gap; one made because something could not be read or reached is)
-  const gaps = open.filter((r) => r.gap).map(({ row: r, gap }) => ({ at: r.id, kind: r.field || r.what || "layer", why: gap === true ? r.why : gap }));
+  const gaps = open.filter((r) => r.gap).map(({ row: r, gap }) => ({ at: r.id, kind: r.field || r.what || "layer", why: gap === true ? r.why : gap })).concat(beside);
   return { id: screen.id, screen: screen.name, [name]: rows.filter((r) => r.done).map((r) => r.row), offered, unstated: { gaps, assisted: {} }, ...end };
 }
 

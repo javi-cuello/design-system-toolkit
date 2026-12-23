@@ -246,8 +246,8 @@ async function relinkForeign(screen, official, opts) {
       if (pick && pick.stale) row.refused = pick.stale;
       else if (pick && !chosen) row.refused = "the picked component is not one of those offered";
       else if (chosen && (chosen.j.why || chosen.j.lost.length)) row.refused = chosen.j.why || whyOf(chosen.j);
-      // (a part tried and left without a verdict, the one of its name or the one picked: every `why` of a judge says so)
-      if (!chosen || row.refused) { offer(why, one && options[0].j.why ? true : chosen && chosen.j.why); continue; }
+      // (any part tried and left without a verdict: every `why` of a judge says so)
+      if (!chosen || row.refused) { const blind = options.find((o) => o.j.why); offer(why, blind && blind.j.why); continue; }
       const holds = RELINK.holds(opts && opts.picks, node); if (holds) { offer(holds); continue; }
       const j = chosen.j, component = chosen.component, name = nameOf(chosen, chosen.set), { candidates, ...rest } = row, taken = { ...rest, to: name, take: chosen.key, mark: "same", ...(!exact && { pick: name, ...saidOf(j) }) };
       const unseen = RELINK.unlisted(opts, "screen-foreign", taken); if (unseen) { offer(unseen); continue; }
@@ -263,7 +263,7 @@ async function relinkForeign(screen, official, opts) {
       try {
         const gone = await swapTo(node, component, props), now = await held(() => lookOf(host, node, own)), m = await held(() => node.getMainComponentAsync());
         const d = [...gone, ...differencesOf(j.after, now, placedAs(host, j.before, j.after))][0], lost = (await lostOn(node, on.set))[0];
-        if (!m || m.id !== component.id || now.unread.length || d || lost) throw new Error("not the same once swapped (" + (d ? d.layer + " " + d.field : now.unread[0] || lost || "its component") + ")");
+        if (!m || m.id !== component.id || now.unread.length || d || lost) throw Object.assign(new Error("not the same once swapped (" + (d ? d.layer + " " + d.field : now.unread[0] || lost || "its component") + ")"), { unread: !d && now.unread.length > 0 });
         book.done(f, taken); any = true;
       } catch (e) {
         // (a component that cannot be read is swapped back all the same)
@@ -277,7 +277,7 @@ async function relinkForeign(screen, official, opts) {
         } catch (err) { back = false; } finally { tidy = false; }
         const missed = row.layer + ": " + said(e) + (back ? ", swapped back" : ", and not back as it was");
         end.left = { key, why: missed }; end.restored = back; if (!back) end.stop = any = true;
-        offer(missed, !!(e && e.late)); halted = "not reached: the write of another instance on this screen missed";
+        offer(missed, !!(e && (e.late || e.unread))); halted = "not reached: the write of another instance on this screen missed";
       }
     }
   } finally {

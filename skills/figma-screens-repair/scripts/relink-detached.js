@@ -259,6 +259,8 @@ async function relinkDetached(screen, official, opts) {
   const targets = (p) => { if (!aims.has(p.id)) aims.set(p.id, targetsOf(p)); return aims.get(p.id); };
   let page = null, halted = null, any = false;
   return RELINK.account(screen, key, "replaced", found, async (book) => {
+  // (a write leaves every frame then, each saying so; a dry run plans them, and says it once)
+  if (!write && end.unchecked) book.unread(screen.id, "comments", end.unchecked);
   if (found.length) await held(() => figma.loadAllPagesAsync());
   const imported = RELINK.importer((k) => figma.importComponentByKeyAsync(k), ms, "component");
   // (each component the mark names, tried → { was, options, exact?, why }: `options` the ones to offer, `exact` the one

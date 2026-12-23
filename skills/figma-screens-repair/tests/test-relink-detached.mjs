@@ -235,6 +235,8 @@ const btn = () => component('btn');
   const named = detached('1:2'); named.name = 'not reached'; const known = await setUp([named], [btn()]).run({ write: true, comments: { ids: ['1:2;l'] } });
   ok('…and no gap of the run, whatever words the frame is named with', /a comment is pinned to not reached/.test(first(known).why) && !known.unstated.gaps.length, JSON.stringify(known));
   ok('comments not read: said, on every row', /not read, Figma answered 403/.test((await t.run({ comments: { why: 'not read, Figma answered 403' } })).unchecked) && /not given/.test((await t.run({ comments: null })).unchecked) && !(await t.run({ comments: { ids: [] } })).unchecked);
+  const dry = await t.run({ comments: { why: 'not read, Figma answered 403' } });
+  ok('…and a gap of a dry run, which plans the frame all the same', dry.replaced.length === 1 && dry.unstated.gaps.length === 1 && dry.unstated.gaps[0].kind === 'comments' && /403/.test(dry.unstated.gaps[0].why), JSON.stringify(dry));
   const blind = await t.run({ write: true, comments: { why: 'not read, Figma answered 403' } });
   ok('…a write then replaces nothing', !blind.written && /comment is pinned to it is not known.*403/.test(first(blind).why) && t.screen.children[0] === f, JSON.stringify(blind));
   ok('…and the comments nobody could read are a gap of the run', blind.unstated.gaps.length === 1 && blind.unstated.gaps[0].why === first(blind).why, JSON.stringify(blind.unstated));

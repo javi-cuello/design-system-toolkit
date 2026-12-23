@@ -1524,7 +1524,8 @@ async function checkFacts(facts, T, SCALES, TARGETS, resolveVar, file) {
     scoped={scope:walked.length+" of "+(walked.length+skipped)+" components on the pages read: "+walked.join(", "), ...walk}; measures=null; }
   // contrast over the page, where a component draws no surface of its own and the settings name none: undetermined, never a pass
   const named=Array.isArray(TOK.pageSurfaces)?TOK.pageSurfaces:[], unfound=named.filter(x=>!SURFACES.some(s=>s.name===x));
-  for(const x of unfound) settingsNotes.push("pageSurfaces: "+x+" is no colour variable this file can read, so nothing is measured over it");
+  const shared=new Map((file&&Array.isArray(file.surfacesShared)?file.surfacesShared:[]).map(s=>[s.name,s.collections]));
+  for(const x of unfound) settingsNotes.push("pageSurfaces: "+x+(shared.has(x)?" is in the collections "+shared.get(x).join(" and ")+", and the settings do not say which":" is no colour variable this file can read")+", so nothing is measured over it");
   if(!Object.keys(KB).length) settingsNotes.push("KBLOCKS not given: the knowledge base's component pages did not reach the scan, so form-control borders and the Accessibility section were not checked");
   if(A11Y_UNDETERMINED.length) settingsNotes.push((named.length?"pageSurfaces not found":"pageSurfaces unset")+": "+A11Y_UNDETERMINED.reduce((a,x)=>a+x.layers,0)+" layers in "+A11Y_UNDETERMINED.length+" component"+(A11Y_UNDETERMINED.length===1?"":"s")+" draw on no surface of their own, so their contrast over the page is undetermined (e.g. "+A11Y_UNDETERMINED.slice(0,3).map(x=>x.set).join(", ")+")");
   return {audited:out, measures:measures, ...(scoped?{scopeMeasures:scoped}:{}), ran:ran, ...(settingsNotes.length?{settings:settingsNotes}:{}), at:new Date().toISOString()};
@@ -1608,12 +1609,15 @@ const colours=(await Promise.all([...fromLibrary,...localColour,...used].filter(
   return x?{name:v.name,collection:c&&c.name,r:x.r,g:x.g,b:x.b,a:x.a===undefined?1:x.a}:null; }))).filter(Boolean);
 // The page surfaces the settings name (pageSurfaces), each in every mode, for a component that draws no surface of its own
 const surfaceVars=[...fromLibrary,...localColour,...used];
-const surfaces=[];
+const surfaces=[], surfacesShared=[];
 for(const nm of (typeof TOKENS!=="undefined"&&TOKENS&&Array.isArray(TOKENS.pageSurfaces)?TOKENS.pageSurfaces:[])){
-  const v=surfaceVars.find(x=>x.name===nm); if(!v) continue; const t=await tn(v.id).catch(()=>null);
+  // (a name several variables hold is none of them: the first would be a guess)
+  const held=[...new Map(surfaceVars.filter(x=>x.name===nm).map(x=>[x.id,x])).values()], v=held[0]; if(!v) continue;
+  if(held.length>1){ surfacesShared.push({name:nm,collections:await Promise.all(held.map(async x=>((await tn(x.id).catch(()=>null))||{}).collection||x.variableCollectionId))}); continue; }
+  const t=await tn(v.id).catch(()=>null);
   if(t&&t.colours&&Object.keys(t.colours).length) surfaces.push({name:nm,colours:t.colours}); }
 const file={
-  colours, surfaces, kb:typeof KBLOCKS!=="undefined"?KBLOCKS:null,
+  colours, surfaces, surfacesShared, kb:typeof KBLOCKS!=="undefined"?KBLOCKS:null,
   collections:colls.map(c=>({modes:c.modes.map(m=>({name:m.name}))})),
   variables:(await figma.variables.getLocalVariablesAsync()).length,
   pages:figma.root.children.length,

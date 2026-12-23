@@ -73,7 +73,10 @@ expect("and names each check it dropped, on the component it was dropped from", 
   expect("a layer at opacity 0 through such a name is a gap", none.said.includes("opacity " + at + "Veil"), true);
   const zero = await none.f.resolveVar("Opacity/loading");
   expect("…and resolveVar keeps its name with no collection, and never calls it zero", [zero.name, zero.collection, zero.zero], ["Opacity/loading", null, false]);
-  expect("a page surface two collections hold is a gap, and no surface", [none.f.file.surfaces, none.said.filter((x) => x.startsWith("page surface"))], [[], ["page surface " + bg]]);
+  C.Semantic.values.Light["Opacity/loading"] = C.Semantic.values.Dark["Opacity/loading"] = 0;
+  const off = read(null); C.Primitives.values.Value["Opacity/loading"] = 0;
+  expect("…save where every collection holds it at 0 in every mode: then it is zero whichever it is, and no gap", [(await off.f.resolveVar("Opacity/loading")).zero, off.said.includes("opacity " + at + "Veil")], [true, false]);
+  expect("a page surface two collections hold is a gap, and no surface", [none.f.file.surfaces, none.f.file.surfacesShared, none.said.filter((x) => x.startsWith("page surface"))], [[], [{ name: bg, collections: ["Semantic", "Primitives"] }], ["page surface " + bg]]);
   expect("…and so is one the tokens do not hold", factsFromSnapshot(input(fresh()), { pageSurfaces: ["No/such"] }).unstated.gaps.map((g) => g.kind + " " + g.at), ["page surface No/such"]); }
 
 // Rule 1: only COMPONENT variants

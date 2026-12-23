@@ -2,6 +2,10 @@
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
 
+## [0.25.135] - 2026-12-23
+### Changed
+- Synced with figma-components-audit 2.75.1: a page surface that several collections hold is measured over none of them, and the note names them.
+
 ## [0.25.134] - 2026-12-23
 ### Changed
 - Synced with design-system-snapshot 0.144.2, which writes its file id and Tools entry on Snapshot alone.

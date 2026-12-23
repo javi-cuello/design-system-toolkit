@@ -237,6 +237,23 @@ const FAR40 = ['far40', 'Spacing/40', 'FLOAT', 40];
   ok('…run again: nothing from another library left', !(await h.run()).rebound.length);
 }
 {
+  // (what one read gives, taken away after the finder has seen it; two of ours of one name, neither or one to be read)
+  const twice = [...candidates, { ...candidates.find((c) => c.key === 'k40'), key: 'k40b', collection: 'Semantic' }], gaps = (r) => r.unstated.gaps.map((g) => [g.kind, g.why].join(': '));
+  const go = async (change, ours = candidates, o) => { const box = farPad('1:2'), h = abroad(box, [FAR40], { ours }); const undo = change && change(h, box); const r = await h.run(o); if (undo) undo(); return r; };
+  const blind = await go((h) => { const was = FCA.composedFrame, get = h.fig.variables.getVariableByIdAsync; FCA.composedFrame = async (...a) => { const r = await was(...a); h.fig.variables.getVariableByIdAsync = async () => null; return r; }; return () => { FCA.composedFrame = was; h.fig.variables.getVariableByIdAsync = get; }; });
+  ok('a layer whose variable can no longer be read: not judged, and a gap', /^not judged: /.test(blind.offered[0].why) && gaps(blind).length === 1, JSON.stringify(blind));
+  const refuse = (keys) => (h) => { h.fig.variables.getVariableCollectionByIdAsync = async (id) => ({ id, name: 'Elsewhere', defaultModeId: 'd' }); for (const k of keys) h.all.delete('V:' + k); };
+  const both = await go(refuse(['k40', 'k40b']), twice), one = await go(refuse(['k40b']), twice), none = await go(refuse([]), twice);
+  ok('two of its name and neither can be imported: offered, and a gap saying why', /^2 variables have that name/.test(both.offered[0].why) && gaps(both).length === 1 && /no variable k40/.test(gaps(both)[0]), JSON.stringify(both));
+  ok('…one of the two is a gap too; both read are the person\'s to pick', gaps(one).length === 1 && /no variable k40b/.test(gaps(one)[0]) && !gaps(none).length, JSON.stringify([one, none]));
+  const lost = await go((h) => { h.fig.variables.getVariableCollectionByIdAsync = async () => null; }, twice);
+  ok('two of its name, and its own collection cannot be read to tell them apart: a gap', gaps(lost).length === 1 && /collection/.test(gaps(lost)[0]), JSON.stringify(lost));
+  const mode = await go((h, box) => { box.resolvedVariableModes = { 'C:gone': 'm' }; const get = h.fig.variables.getVariableCollectionByIdAsync; h.fig.variables.getVariableCollectionByIdAsync = async (id) => (id === 'C:gone' ? null : get(id)); });
+  ok('a mode of a collection nobody can read: the row stands, and the mode is a gap', mode.rebound.length === 1 && gaps(mode).length === 1 && /^mode: /.test(gaps(mode)[0]), JSON.stringify(mode));
+  const stale = await go(null, candidates, { picks: { 'screen-foreign|1:2|paddingTop': { take: 'k40', name: 'Spacing/40', shown: 'old' } } });
+  ok('one that shows the same, with a pick made on what it showed before: never said to show another value', !stale.rebound.length && !/another value/.test(stale.offered[0].why) && /changed since the pick/.test(stale.offered[0].refused) && !gaps(stale).length, JSON.stringify(stale));
+}
+{
   // (an opacity variable counts to 100, the layer's opacity to 1)
   const ours = [{ key: 'kop', name: 'Opacity/half', collection: 'Global', type: 'FLOAT', value: 60, scopes: ['OPACITY'] }];
   const box = pad('1:2', 40, { opacity: 0.5, boundVariables: { opacity: alias('V:farop') } });

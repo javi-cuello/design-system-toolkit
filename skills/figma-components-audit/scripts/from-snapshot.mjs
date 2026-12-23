@@ -103,18 +103,20 @@ export function factsFromSnapshot({ pages: names = [], specs = [], tokens = {}, 
     e.values[mode] = v;
   }
   // a name's one entry: in the collection the binding records, else where only one collection holds it; `e` is null
-  // where the store does not say which, and `why` says so
+  // where the store does not say which, and `why` says so (`holders`, the collections that do)
   const entryOf = (id) => { const [name, coll] = String(id).split(SEP), l = vars.get(name);
     if (!l) return { name, e: null, held: false, why: `the stored tokens hold no \`${name}\`` };
     const e = coll ? l.find((x) => x.collection === coll) : l.length === 1 ? l[0] : null;
-    return { name, coll: coll || null, e: e || null, held: true, why: e ? null : coll ? `the stored tokens hold no \`${name}\` in the collection ${coll}, which the layer records`
+    return { name, coll: coll || null, e: e || null, held: true, holders: l, why: e ? null : coll ? `the stored tokens hold no \`${name}\` in the collection ${coll}, which the layer records`
       : `\`${name}\` is in the collections ${l.map((x) => x.collection).join(' and ')}, and the store does not say which this is` }; };
+  // (0 in every mode of the one it is, or of every one it may be)
+  const allZero = (x) => (x.e ? [x.e] : x.coll ? [] : x.holders).flatMap((h) => Object.values(h.values)).every((v, _, all) => all.length > 0 && v === 0) && !!(x.e || !x.coll);
   const resolveVar = async (id) => { const x = entryOf(id); if (!x.held) return null;
-    if (!x.e) return { name: x.name, collection: x.coll, collectionId: x.coll, key: null, zero: false };
+    if (!x.e) return { name: x.name, collection: x.coll, collectionId: x.coll, key: null, zero: allZero(x) };
     // (its colour in every mode, the store's values being resolved already, for the scanner's WCAG checks)
     const colours = {};
     for (const [m, v] of Object.entries(x.e.values)) { const c = parseColour(v); if (c) colours[m] = c; }
-    return { name: x.name, collection: x.e.collection, collectionId: x.e.collection, key: null, zero: Object.values(x.e.values).every((v) => v === 0),
+    return { name: x.name, collection: x.e.collection, collectionId: x.e.collection, key: null, zero: allZero(x),
       ...(Object.keys(colours).length ? { colours } : {}) }; };
   // a bound paint's colour, in the mode the layer sets for that collection, else the collection's default
   const colourOf = (id, modes) => { const x = entryOf(id); if (!x.e) return null;
@@ -201,7 +203,7 @@ export function factsFromSnapshot({ pages: names = [], specs = [], tokens = {}, 
     if (B.opacity) {
       bv.opacity = { id: idOf(B.opacity, n) };
       // whether a layer at opacity 0 is hidden in every mode is its variable's to say (the header's 2.)
-      const { why } = entryOf(bv.opacity.id); if (o.opacity === 0 && why) gap(at, 'opacity', why);
+      const x = entryOf(bv.opacity.id), { why } = x; if (o.opacity === 0 && why && !(x.held && allZero(x))) gap(at, 'opacity', why);
     }
     o.fills = paints(n.fills, n, bv, 'fills', here, at);
     o.strokes = paints(n.strokes, n, bv, 'strokes', here, at);
@@ -309,16 +311,16 @@ export function factsFromSnapshot({ pages: names = [], specs = [], tokens = {}, 
   const colours = [];
   for (const [vn, l] of vars) for (const e of l) { const c = parseColour(e.values[e.defaultMode]); if (c) colours.push({ name: vn, collection: e.collection, r: c.r, g: c.g, b: c.b, a: c.a }); }
   // the page surfaces the settings name (pageSurfaces), each in every mode; and the KB's component pages, for the kind
-  const surfaces = [];
+  const surfaces = [], surfacesShared = [];
   for (const nm of Array.isArray(T.pageSurfaces) ? T.pageSurfaces : []) {
-    const { e, why } = entryOf(nm); if (!e) { gap(nm, 'page surface', why); continue; }
+    const { e, why, holders } = entryOf(nm); if (!e) { gap(nm, 'page surface', why); if (holders) surfacesShared.push({ name: nm, collections: holders.map((x) => x.collection) }); continue; }
     const c = {}; for (const [m, v] of Object.entries(e.values)) { const x = parseColour(v); if (x) c[m] = x; }
     if (Object.keys(c).length) surfaces.push({ name: nm, colours: c });
   }
   let kb = null;
   try { kb = componentBlocks(join(HERE, '..', '..', '..')); } catch { kb = null; }
   const file = {
-    colours, surfaces, kb,
+    colours, surfaces, surfacesShared, kb,
     collections: ownC.map(([, c]) => ({ modes: (c.modes || []).map((name) => ({ name })) })),
     variables: ownC.reduce((a, [, c]) => a + new Set(Object.values(c.values || {}).flatMap((m) => Object.keys(m || {}))).size, 0),
     pages: names.length,

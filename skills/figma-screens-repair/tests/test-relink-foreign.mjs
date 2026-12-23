@@ -152,6 +152,8 @@ const first = (r) => r.offered[0] || {};
   ok('a look that cannot be read: not judged, never taken as equal', !r.swapped.length && first(r).why === 'not judged: Button / Label opacity cannot be read', JSON.stringify(r));
   ok('…and a gap of the run', JSON.stringify(r.unstated) === JSON.stringify({ gaps: [{ at: '1:2', kind: 'layer', why: first(r).why }], assisted: {} }), JSON.stringify(r.unstated));
   const u = setUp([instance('1:2', component('old'))], [component('new', { pad: 16 })]), picks = await u.run();
+  const near = await setUp([instance('1:2', component('old'))], [component('new', { more: { throws: true } }), component('new2', { more: { throws: true } })]).run();
+  ok('two of its name and neither can be judged: a gap saying why', near.offered.length === 1 && /^2 components/.test(first(near).why) && near.unstated.gaps.length === 1 && /refused/.test(near.unstated.gaps[0].why), JSON.stringify(near));
   ok('…where one offered for the person to pick is none', picks.offered.length === 1 && JSON.stringify(picks.unstated) === JSON.stringify({ gaps: [], assisted: {} }), JSON.stringify(picks));
 }
 {

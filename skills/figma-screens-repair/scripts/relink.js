@@ -99,7 +99,7 @@ function benchOf(screen, opts, key, end) {
     return known.has(k) ? { value: known.get(k) } : imported(k);
   };
   const colls = new Map(), collOf = async (id) => { if (!colls.has(id)) colls.set(id, await read(() => figma.variables.getVariableCollectionByIdAsync(id))); return colls.get(id); };
-  const otherModes = async (node) => { const out = []; for (const [id, mode] of Object.entries(node.resolvedVariableModes || {})) { const c = await collOf(id); if (c && c.defaultModeId !== mode) out.push(c.name); } return out.sort(); };
+  const otherModes = async (node, book) => { const out = []; for (const [id, mode] of Object.entries(node.resolvedVariableModes || {})) { const c = await collOf(id); if (!c) book.unread(node.id, "mode", "the collection " + id + " the layer shows a mode of cannot be read"); if (c && c.defaultModeId !== mode) out.push(c.name); } return out.sort(); };
   // (a variable this layer can take → { value } | { why })
   const usable = async (c, node) => {
     const got = await variableOf(c.key);
@@ -129,7 +129,7 @@ async function relinkScreen(screen, candidates, opts) {
       if (!node) { offer("its layer can no longer be found", [], true); continue; }
       const { v, scope, matches } = matchesOf(node, f.prop, candidates), names = matches.map((c) => c.name);
       if (v) Object.assign(row, { type: v.type, value: v.value, scope });
-      const modes = await otherModes(node); if (modes.length) row.modes = modes;
+      const modes = await otherModes(node, book); if (modes.length) row.modes = modes;
       // (what the person said comes first: "keep" holds even where a variable now matches)
       const one = matches.length === 1 ? matches[0] : null, pick = RELINK.pickOf(opts && opts.picks, "screen-unbound", row);
       if (RELINK.kept(opts && opts.picks, "screen-unbound", row)) { offer(RELINK.KEPT, names); continue; }
@@ -217,11 +217,11 @@ async function relinkForeignVariables(screen, candidates, opts) {
       const node = await read(() => figma.getNodeByIdAsync(f.id)) || screen.findOne((x) => x.id === f.id);
       if (!node) { offer("its layer can no longer be found", true); continue; }
       // (two variables of one name on a layer are two findings: each takes its own, in the order the layer has them)
-      const groups = new Map();
-      for (const p of placesOf(node)) { const v = await byId(p.id); if (v && v.name === f.name && v.remote !== false && !ours.has(v.key)) groups.set(p.id, [...(groups.get(p.id) || []), p]); }
+      const groups = new Map(); let unread = false;
+      for (const p of placesOf(node)) { const v = await byId(p.id); if (!v) unread = true; if (v && v.name === f.name && v.remote !== false && !ours.has(v.key)) groups.set(p.id, [...(groups.get(p.id) || []), p]); }
       const turn = f.id + "|" + f.name, n = nth.get(turn) || 0; nth.set(turn, n + 1);
       const [id, places] = [...groups].filter(([, ps]) => ps.some((p) => !p.unseen))[n] || [];
-      if (!places) { offer("the layer takes no variable of that name now"); continue; }
+      if (!places) { offer(unread ? "not judged: a variable on it cannot be read" : "the layer takes no variable of that name now", unread); continue; }
       const old = met.get(id), hand = places.find((p) => p.hand);
       row.field = [...new Set(places.map((p) => p.prop))].join(", ");
       if (RELINK.kept(picks, "screen-foreign", row)) { offer(RELINK.KEPT); continue; }
@@ -231,7 +231,7 @@ async function relinkForeignVariables(screen, candidates, opts) {
       if (scopes.includes(null)) { offer("no variable kind fits this field"); continue; }
       let was, had; try { was = resolved(old, node); had = places.map((p) => shownAt(node, p)); } catch (e) { offer("not judged: " + RELINK.said(e), true); continue; }
       Object.assign(row, { type: old.resolvedType, value: was.value, scope: scopes.length > 1 ? scopes : scopes[0] });
-      const modes = await otherModes(node); if (modes.length) row.modes = modes;
+      const modes = await otherModes(node, book); if (modes.length) row.modes = modes;
       const named = candidates.filter((c) => c.name === old.name && c.type === old.resolvedType && fits(c, scopes)), near = named.filter((c) => coll && c.collection === coll.name), options = near.length ? near : named;
       const judged = [];
       for (const c of options) {
@@ -241,14 +241,16 @@ async function relinkForeignVariables(screen, candidates, opts) {
       }
       if (judged.length === 1) row.to = judged[0].c.name;
       const asked = { candidates: judged.map((j) => j.say) }, pick = RELINK.pickOf(picks, "screen-foreign", { ...row, ...asked });
-      const ask = book.offering(f, { ...row, ...asked });
-      let to = judged.length === 1 && judged[0].same ? judged[0] : null, gap = judged.length === 1 && judged[0].unread, why = !judged.length ? "no variable of that name fits this field" : judged.length > 1 ? judged.length + " variables have that name" : judged[0].say.why || "the variable of that name shows another value here";
+      const open = { ...row, ...asked }, ask = book.offering(f, open);
+      // (any of its name left unread is a gap, whatever the others show; so is the collection that would tell several apart)
+      const blind = judged.find((j) => j.unread);
+      let to = judged.length === 1 && judged[0].same ? judged[0] : null, gap = blind ? blind.say.why : !coll && judged.length > 1 && "the collection of its variable cannot be read", why = !judged.length ? "no variable of that name fits this field" : judged.length > 1 ? judged.length + " variables have that name" : judged[0].say.why || (judged[0].same ? "the variable of that name shows the same, but a pick was made" : "the variable of that name shows another value here");
       if (pick) {
         to = judged.find((j) => j.c.key === pick.take && j.now) || null;
         const c = to ? null : candidates.find((x) => x.key === pick.take && x.type === old.resolvedType && fits(x, scopes)), got = c ? await usable(c, node) : null;
         if (got && got.value) try { to = { c, variable: got.value, now: resolved(got.value, node) }; } catch (e) { got.why = "not judged: " + RELINK.said(e); got.gap = true; }
         if (!to && !pick.stale && got && got.gap) gap = gap || got.why;
-        if (!to) row.refused = pick.stale || (got ? got.why : "the picked variable is not in the library, or no longer fits this field");
+        if (!to) open.refused = pick.stale || (got ? got.why : "the picked variable is not in the library, or no longer fits this field");
       }
       if (!to) { ask(why, gap); continue; }
       // (a text's own type fields are written with its font loaded)
