@@ -76,10 +76,10 @@ const clear = (a) => a < 0.5 / 255;
 const H = { LEFT: 'MIN', RIGHT: 'MAX', CENTER: 'CENTER', LEFT_RIGHT: 'STRETCH', SCALE: 'SCALE' };
 const V = { TOP: 'MIN', BOTTOM: 'MAX', CENTER: 'CENTER', TOP_BOTTOM: 'STRETCH', SCALE: 'SCALE' };
 // a placed layer's constraints in the walk's words and on the walk's terms (code.js): REST names mapped, none on a
-// component, a group or a layer auto layout places, none at Figma's default MIN/MIN
+// component, a group, a boolean operation or a layer auto layout places, none at Figma's default MIN/MIN
 const constraintsOf = (n, parent) => {
   const placed = n.layoutPositioning === 'ABSOLUTE' || !(parent && parent.layoutMode && parent.layoutMode !== 'NONE');
-  if (!placed || n.type === 'COMPONENT' || n.type === 'GROUP' || !n.constraints) return undefined;
+  if (!placed || n.type === 'COMPONENT' || GROUPED.has(n.type) || !n.constraints) return undefined;
   const c = `${H[n.constraints.horizontal] || n.constraints.horizontal}/${V[n.constraints.vertical] || n.constraints.vertical}`;
   return c === 'MIN/MIN' ? undefined : c;
 };
@@ -603,7 +603,7 @@ export function restWalk(n, ctx, depth = 0, parent = null, at, inInstance = fals
   if (n.layoutSizingHorizontal) o.sizing = n.layoutSizingHorizontal + '/' + n.layoutSizingVertical;
   if (n.layoutPositioning === 'ABSOLUTE') o.absolute = true;
   const placed = o.absolute || !(parent && parent.layoutMode && parent.layoutMode !== 'NONE');
-  if (placed && n.type !== 'COMPONENT' && n.type !== 'GROUP' && n.constraints) {
+  if (placed && n.type !== 'COMPONENT' && !GROUPED.has(n.type) && n.constraints) {
     const c = `${H[n.constraints.horizontal] || n.constraints.horizontal}/${V[n.constraints.vertical] || n.constraints.vertical}`;
     if (c !== 'MIN/MIN') o.constraints = c;
   }
@@ -1106,9 +1106,8 @@ export function restPart(n, parent, ctx, propIds, frame = parent, { turned = fal
     if (parent.type !== 'GROUP' && frame && frame !== parent && frame.absoluteBoundingBox && pb) { box.x = r2(box.x + pb.x - frame.absoluteBoundingBox.x); box.y = r2(box.y + pb.y - frame.absoluteBoundingBox.y); }
     const ps = sizeOf(parent);
     e.absolute = { x: box.x, y: box.y, end: r2(ps.w - box.x - box.w), bottom: r2(ps.h - box.y - box.h) };
-    const pins = pinsOf(n);
-    if (pins) {
-      const c = { horizontal: (H[pins.horizontal] || '').toLowerCase(), vertical: (V[pins.vertical] || '').toLowerCase() };
+    const c = GROUPED.has(n.type) ? groupConstraints(n, restWords) : n.constraints && restWords(n);
+    if (c) {
       if (!(c.horizontal === 'min' && c.vertical === 'min')) e.constraints = c;
     }
   }
@@ -1567,11 +1566,11 @@ export function compareContract(component, rawNode, contract, ctx) {
     if (typeof a.typography === 'string' && 'letterSpacing' in a && !('letterSpacing' in b)) { delete a.letterSpacing; t.skip('letterSpacing: a styled text\'s, unsaid'); }
     // and its case and decoration, which derive leaves to the style a text names (Figma's text style holds both)
     for (const k of ['textCase', 'textDecoration']) if (typeof a.typography === 'string' && typeof b.typography === 'string' && k in a && !(k in b)) { delete a[k]; t.skip(`${k}: a styled text's, unsaid`); }
-    // the fields whose main's parent size is not known, where Figma or the main has them: skipped, counted
-    for (const f of (moved && moved.skip) || []) {
+    // the fields whose main's parent size is not known, or a group's no one word moves, where Figma or the main has them: skipped, counted
+    for (const [f, why] of moved ? [...moved.skip.map((f) => [f, MOVED]), ...moved.mixed.map((f) => [f, TWO_WORDS])] : []) {
       const [k, sub] = f.split('.');
-      if (sub) { const had = (a[k] && sub in a[k]) || (b[k] && sub in b[k]); if (a[k]) { a[k] = { ...a[k] }; delete a[k][sub]; } if (b[k]) { b[k] = { ...b[k] }; delete b[k][sub]; } if (had) t.skip(MOVED); }
-      else if (k in a || k in b) { delete a[k]; delete b[k]; t.skip(MOVED); }
+      if (sub) { const had = (a[k] && sub in a[k]) || (b[k] && sub in b[k]); if (a[k]) { a[k] = { ...a[k] }; delete a[k][sub]; } if (b[k]) { b[k] = { ...b[k] }; delete b[k][sub]; } if (had) t.skip(why); }
+      else if (k in a || k in b) { delete a[k]; delete b[k]; t.skip(why); }
     }
     // held in place in an auto layout, which the plugin API cannot tell: the layer's own word there, else none
     if (a.position === 'fixed' && (!b.position || b.position === 'absolute') && autoLaid(parent)) { if (n.layoutPositioning === 'ABSOLUTE') a.position = 'absolute'; else delete a.position; t.skip(FLOW); }
@@ -1625,25 +1624,21 @@ export function compareContract(component, rawNode, contract, ctx) {
    (to-code turnedBox, from-code turnedBack); one turned any other way is skipped, counted, as its box is not probed.
    Where the main's parent size is not known (a root or a part that fills, a hug the instance does not keep), those
    fields are skipped, counted. `geo`: the innermost instance whose main says the layer, and its expansion. */
-/* A layer's constraints as they place it, in REST's words: a group's are its children's, the one word they all state on each
-   axis (a child group by its own), as Figma gives a group none and REST says TOP and LEFT of every one; with no one word on
-   both axes, or stretched, a group keeps REST's. */
-function pinsOf(n) {
-  if (n.type !== 'GROUP') return n.constraints;
-  const kids = (n.children || []).map(pinsOf), one = kids[0];
-  if (!one || !kids.every((k) => k && k.horizontal === one.horizontal && k.vertical === one.vertical)) return n.constraints;
-  return H[one.horizontal] === 'STRETCH' || V[one.vertical] === 'STRETCH' ? n.constraints : one;
-}
+/* A layer's own constraints as REST states them, in the contract's words. REST says TOP and LEFT of every group, and a
+   word of a boolean operation that does not place it, where neither has any: a group's are its layers', derive's groupWords (figma-fact:group-follows-its-children), and on an axis whose layers
+   state two words its place in a resized instance is skipped, counted: no word of the contract says it. */
+const restWords = (n) => (n.constraints ? { horizontal: (H[n.constraints.horizontal] || '').toLowerCase(), vertical: (V[n.constraints.vertical] || '').toLowerCase() } : {});
+const TWO_WORDS = "place in a resized instance: a group's whose layers state two constraints on the axis, which the contract has no word for";
 const MOVED = "absolute: the main's, moved by its constraints in a resized instance";
 export function constrained(n, parent, geo, part) {
   const flows = parent && parent.layoutMode && parent.layoutMode !== 'NONE' && n.layoutPositioning !== 'ABSOLUTE';
-  const pins = pinsOf(n);
-  if (!geo || !pins || flows || !parent) return null;
+  if (!geo || !n.constraints || flows || !parent) return null;
+  const group = GROUPED.has(n.type), pins = group ? groupWords(n, restWords) : restWords(n);
   const { q, x } = geo, id = x.byNode.get(n), pid = parent === q ? 'root' : x.byNode.get(parent);
   const e = id && x.flat[id];
   if (!e) return null;
   const listed = geo.listed || new Set();
-  const at = {}, skip = [];
+  const at = {}, skip = [], mixed = [];
   // (turned a quarter: its own sizes on the parent's axes swapped, its far edges the turned box's (turnedBox); turned any
   // other way, its box not probed: skipped)
   const turn = placeOf(n).rotation, quarter = turn != null && Math.abs(Math.abs(turn) - 90) < 0.01, odd = turn != null && !quarter;
@@ -1651,11 +1646,11 @@ export function constrained(n, parent, geo, part) {
   const dw = quarter && typeof e.width === 'number' && typeof e.height === 'number' ? e.width - e.height : quarter ? null : 0;
   const seen = { ...(e.absolute || {}) };
   if (dw != null) { if (typeof seen.end === 'number') seen.end = r2(seen.end + dw); if (typeof seen.bottom === 'number') seen.bottom = r2(seen.bottom - dw); }
-  for (const [axis, from, far, size, C, own] of [['horizontal', 'x', 'end', 'width', H, 'w'], ['vertical', 'y', 'bottom', 'height', V, 'h']]) {
-    const c = C[pins[axis]] || 'MIN';
+  for (const [axis, from, far, size, own] of [['horizontal', 'x', 'end', 'width', 'w'], ['vertical', 'y', 'bottom', 'height', 'h']]) {
+    const c = (pins[axis] || (group ? 'mixed' : 'min')).toUpperCase();
     const ownSize = sizeOn[size];
     // (pinned at the near edge, its far edge, where the main states one, moves by the whole growth)
-    const moves = { MIN: [far], STRETCH: [ownSize], MAX: [from], CENTER: [from, far], SCALE: [from, far, ownSize] }[c] || [];
+    const moves = { MIN: [far], STRETCH: [ownSize], MAX: [from], CENTER: [from, far], SCALE: [from, far, ownSize], MIXED: [from, far, ownSize] }[c] || [];
     if (c === 'MIN' && typeof seen[far] !== 'number') continue;
     // (what the host states, and a size Figma lists as overridden, are held as said)
     const free = moves.filter((f) => (f === ownSize ? !(ownSize in part) && !listed.has(ownSize) : !('absolute' in part)));
@@ -1664,6 +1659,7 @@ export function constrained(n, parent, geo, part) {
     if (was == null || now == null) { for (const f of free) skip.push(f === ownSize ? ownSize : `absolute.${f}`); continue; }
     const d = now - was, r = was ? now / was : 1;
     if (Math.abs(d) < 0.01) continue;
+    if (c === 'MIXED') { for (const f of free) mixed.push(f === ownSize ? ownSize : `absolute.${f}`); continue; }
     // (CENTER: its near edge by the frame's middle's move, each middle rounded to whole px half up, its far edge by the rest
     // of the change: figma-fact:centre-follows-rounded-middle)
     const mid = Math.round(now / 2) - Math.round(was / 2);
@@ -1685,7 +1681,7 @@ export function constrained(n, parent, geo, part) {
     for (const [k, sign] of [['end', -1], ['bottom', 1]]) if (typeof back[k] === 'number') { if (d2 != null) back[k] = r2(back[k] + sign * d2); else { delete back[k]; skip.push(`absolute.${k}`); } }
     at.absolute = back;
   } else if (at.absolute) at.absolute = { ...e.absolute, ...at.absolute };
-  return { at, skip };
+  return { at, skip, mixed };
 }
 /* A part's size on an axis as its main draws it: its number; stretched with both edges said, its parent's less both;
    the root's number, or where it hugs and the instance hugs too, the instance's own (it holds what the main holds);
@@ -1709,7 +1705,7 @@ const SPELL = "an instance's props its main's contract cannot spell";
 // the fields a placed instance says of itself, never its main's
 const OWN = ['kind', 'component', 'key', 'with', 'withKeys', 'swappedBy'];
 // an instance's styling, unsaid where it is its own component's root's (derive's ownStyling)
-const { OWN: STYLED, atProps } = require('./derive.cjs');
+const { OWN: STYLED, atProps, GROUPED, groupWords, groupConstraints } = require('./derive.cjs');
 // a value as JSON with every object's keys in order
 const sortedJson = (v) => JSON.stringify(v, (_, w) => (w && typeof w === 'object' && !Array.isArray(w) ? Object.fromEntries(Object.entries(w).sort(([a], [b]) => (a < b ? -1 : 1))) : w));
 // one component named by its set or by its folder (Icon, Icons/Icon, Set / Icon)

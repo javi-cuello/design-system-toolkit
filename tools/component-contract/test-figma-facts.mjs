@@ -68,6 +68,14 @@ for (const [id, gaps] of leaned) {
   assert.ok(f.probed && /^holds: /.test(f.probed.result || '') && /^\d+(\.\d+)*$/.test(f.probed.figma || '') && /^\d{4}-\d{2}-\d{2}$/.test(f.probed.on || ''), `${who}: its probe's last run recorded holding, with the Figma version and the date (probe.mjs --record)`);
   assert.equal(f.status, 'checked', `${who}: a set-aside rests on a checked fact`);
 }
+// a kept probe is a fact's: none stands in probes/ with no entry of its id
+const { probeIds } = await import('./probes/probe.mjs');
+assert.deepEqual(probeIds().filter((id) => !byId.has(id)), [], 'every kept probe has its fact in figma-facts.json');
+// a group's probe refuses a reading where the group stays, or its box is not its layers' union
+{ const { holds } = await import('./probes/group-follows-its-children.mjs');
+  const kid = (box, constraints) => ({ name: 'a', box, constraints }), group = (box, kids, constraints = null) => ({ name: 'g', box, constraints, in: kids });
+  const of = (g, constraints) => { const m = group([20, 20, 40, 30], [kid([20, 20, 10, 10], 'SCALE/SCALE'), kid([50, 40, 10, 10], 'MIN/MIN')], constraints), side = { size: [160, 200], groups: Array(14).fill(group(g, [kid([32, 40, 16, 20], 'SCALE/SCALE'), kid([50, 40, 10, 10], 'MIN/MIN')])) }; return holds({ main: { size: [100, 100], groups: Array(14).fill(m) }, instance: side, frame: side }).holds; };
+  assert.ok(of([32, 40, 28, 20]) && !of([20, 20, 40, 30]) && !of([32, 40, 28, 20], 'MIN/MIN'), 'the group\'s probe holds its box to its layers\' union, and to stating no constraints'); }
 const newest = facts.filter((f) => f.probed && f.probed.figma).map((f) => f.probed.figma).sort(compareVersions).at(-1);
 for (const id of leaned.keys()) {
   const f = byId.get(id);

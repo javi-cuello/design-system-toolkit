@@ -1047,7 +1047,15 @@ const contract = () => ({ contract: 1, component: 'Chip', props: { size: { type:
     return got && got.at.absolute ? [got.at.absolute.x, got.at.absolute.y, got.at.width] : null; };
   assert.deepEqual(at([kid('SCALE'), kid('SCALE')]), [1.5, 3.73, 6], 'a group of scaled layers scales');
   assert.deepEqual(at([{ type: 'GROUP', constraints: { horizontal: 'LEFT', vertical: 'TOP' }, children: [kid('SCALE')] }]), [1.5, 3.73, 6], 'a group in a group, by its own children');
+  const gap = (children) => { const q = { size: { x: 12, y: 12 } }, n = { type: 'GROUP', constraints: { horizontal: 'LEFT', vertical: 'TOP' }, children };
+    const got = constrained(n, q, { q, x: { byNode: new Map([[n, 'icon']]), flat: { root: { width: 16, height: 16 }, icon: { parent: 'root', width: 8, height: 8, absolute: { x: 2, y: 4 } } } } }, {}); return [got.at, got.mixed]; };
+  { const q = { size: { x: 32, y: 32 } }, n = { type: 'BOOLEAN_OPERATION', constraints: { horizontal: 'CENTER', vertical: 'CENTER' }, children: [kid('SCALE'), { type: 'GROUP', constraints: { horizontal: 'LEFT', vertical: 'TOP' }, children: [kid('SCALE')] }] };
+    const got = constrained(n, q, { q, x: { byNode: new Map([[n, 'icon']]), flat: { root: { width: 16, height: 16 }, icon: { parent: 'root', width: 11.33, height: 8, absolute: { x: 2, y: 4 } } } } }, {});
+    assert.deepEqual([got.at.absolute.x, got.at.absolute.y, got.at.width], [4, 8, 22.66], 'a boolean operation by the layers it joins, never by the CENTER REST says of it'); }
   assert.equal(at([kid('SCALE'), kid('LEFT', 'TOP')]), null, 'children of two words give their group none');
+  assert.deepEqual(gap([kid('SCALE'), kid('LEFT', 'TOP')]), [{}, ['absolute.x', 'absolute.end', 'width', 'absolute.y', 'absolute.bottom', 'height']], 'a group no one word moves is a said gap, never held at its main\'s place');
+  assert.deepEqual(gap([kid('SCALE', 'TOP'), kid('SCALE', 'BOTTOM')]), [{ absolute: { x: 1.5, y: 4 }, width: 6 }, ['absolute.y', 'absolute.bottom', 'height']], 'each axis by its own word');
+  assert.deepEqual(gap([kid('LEFT_RIGHT', 'TOP'), kid('LEFT_RIGHT', 'TOP')])[0], { width: 4 }, 'stretched layers grow their group by the frame\'s change');
   console.log('ok a group in a resized instance is placed by its children\'s constraints'); }
 /* ---- the capabilities, a row each: a layer as REST states it, and the words of the walk that are held against it -------- */
 {

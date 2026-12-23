@@ -135,14 +135,22 @@ function unnamedIn(v, out = new Set()) {
 }
 // how a layer stays while its frame scrolls, by the word Figma's REST gives it (HasFramePropertiesTrait's scrollBehavior), as CSS's position
 const SCROLL_HELD = { FIXED: 'fixed', STICKY_SCROLLS: 'sticky' };
+/* The word a group, or a boolean operation, follows its frame by, per axis: the one every layer in it states, a child group by its own layers
+   (figma-fact:group-follows-its-children); an axis whose layers state two, or one of them none, is left out. `ownOf` reads
+   a layer's own words, the walk's here, REST's in oracle-figma.mjs. */
+const GROUPED = new Set(['GROUP', 'BOOLEAN_OPERATION']);
+const walkedWords = (c) => { if (!c.constraints) return {}; const [horizontal, vertical] = String(c.constraints).toLowerCase().split('/'); return { horizontal, vertical }; };
+function groupWords(n, ownOf = walkedWords) {
+  const words = (n.children || []).map((c) => (GROUPED.has(c.type) ? groupWords(c, ownOf) : ownOf(c))), out = {};
+  for (const axis of ['horizontal', 'vertical']) { const w = words.length && words[0][axis]; if (w && words.every((x) => x[axis] === w)) out[axis] = w; }
+  return out;
+}
 /* A group's constraints by its children's (element): per axis, the one word every child states (a child group by its own
    children's); none where either axis has no one word (a constraint is stated on both axes or neither), or that word is
    stretch. Tested by test-contract.mjs. */
-function groupConstraints(n) {
-  if (!n || n.type !== 'GROUP' || n.constraints || !(n.children || []).length) return null;
-  const words = n.children.map((c) => { if (c.constraints) { const [h, v] = String(c.constraints).toLowerCase().split('/'); return { horizontal: h, vertical: v }; } return groupConstraints(c) || {}; });
-  const out = {};
-  for (const axis of ['horizontal', 'vertical']) { const w = words[0][axis]; if (w && words.every((x) => x[axis] === w)) out[axis] = w; }
+function groupConstraints(n, ownOf = walkedWords) {
+  if (!n || !GROUPED.has(n.type)) return null;
+  const out = groupWords(n, ownOf);
   // (MIN on both, Figma's default, left unsaid as the walk leaves a layer's out)
   // (nor stretch on either axis: stretched, derive's place drops the group's length for its insets, and to-figma draws a
   // group's stretched layers by that length, which a group cannot pin; left unsaid, the group keeps its box, as before)
@@ -324,7 +332,7 @@ function element(n, parent, known, up = null, axes = [], turned = false, kinds =
   if (Object.hasOwn(SCROLL_HELD, n.scrollBehavior || '')) e.position = SCROLL_HELD[n.scrollBehavior];
   // how it follows its parent's size where no auto layout places it (snapshot 0.61.0 on): a ring stretched round its box
   if (n.constraints) { const [h, v] = n.constraints.toLowerCase().split('/'); e.constraints = { horizontal: h, vertical: v }; }
-  // a group's, which Figma never states (GroupNode has none: "to change the constraints of a group via the API, you must
+  // a group's, or a boolean operation's, which Figma never states (figma-fact:group-follows-its-children; GroupNode has none: "to change the constraints of a group via the API, you must
   // iterate through the group's children", developers.figma.com/docs/plugins/api/GroupNode/; "a group will inherit its
   // bounds from the layers contained within it", help.figma.com/hc/en-us/articles/360039957734): its box is its
   // children's union, so where every child states one word on an axis, the group follows its frame by that word too
@@ -2971,4 +2979,4 @@ function wholeIn(all, mains, { reading = false } = {}) {
   return out;
 }
 
-module.exports = { fieldsOf, sameParts, writtenOf, dims, cornered, derive, expand, selfCheck, flipPoint, SHAPE, variantDefaults, bridge, fold, mainsFrom, atProps, propsAt, glyphColour, glyphCollections, ownGlyphOf, placedGlyphs, ownStyling, OWN, normalForm, cornerless, byComponentName, ownGlyph, ownInsides, asPlaced, placedMatch, placedAs, wholeHosts, wholeIn, textGrows, overlaps, drawnChildren, FACTS };
+module.exports = { GROUPED, groupWords, groupConstraints, fieldsOf, sameParts, writtenOf, dims, cornered, derive, expand, selfCheck, flipPoint, SHAPE, variantDefaults, bridge, fold, mainsFrom, atProps, propsAt, glyphColour, glyphCollections, ownGlyphOf, placedGlyphs, ownStyling, OWN, normalForm, cornerless, byComponentName, ownGlyph, ownInsides, asPlaced, placedMatch, placedAs, wholeHosts, wholeIn, textGrows, overlaps, drawnChildren, FACTS };

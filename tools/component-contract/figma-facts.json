@@ -1023,6 +1023,19 @@
       "status": "checked",
       "source": "probe through the bridge, 2026-12-23: `x` and `X` at 100px in two fonts with the feature, their widths and getCSSAsync's font-variant. EB Garamond: 43 and 71 as typed, 55 and 71 `small-caps`, 55 and 55 `all-small-caps`; Source Sans 3: 46 and 52 `small-caps`, 46 and 46 `all-small-caps`; Inter throws. https://developers.figma.com/docs/plugins/api/TextCase/ words the two the other way round. No script kept",
       "on": "2026-12-23"
+    },
+    {
+      "id": "group-follows-its-children",
+      "fact": "A group has no constraints of its own (the Plugin API gives a GroupNode none), nor has a boolean operation. In a fixed frame made another size, or an instance of it, each layer in the group moves by its own constraints, measured from the frame that holds the group, and the group's box is then the union of its layers' boxes. So on an axis where every layer states one word, MIN, CENTER, MAX, SCALE or STRETCH, the group moves by that word, each axis by itself; where they state two, no one word says where it goes (a layer scaled beside one pinned, 20 to 60 in a 100 frame, is 32 to 60 at 160). A group in a group alike, by the layers within, and a boolean operation, by the layers it joins.",
+      "status": "checked",
+      "source": "the kept probe (probe, probed), 2026-12-23: eleven groups and three unions in a 100 by 100 component, an instance of it and the component itself made 160 by 200. That REST states LEFT and TOP on every group and CENTER on a boolean operation whose layers scale, is read in stored files, not probed",
+      "on": "2026-12-23",
+      "probe": "tools/component-contract/probes/group-follows-its-children.mjs",
+      "probed": {
+        "result": "holds: no group states constraints; 100x100 → 160x200, the frame resized alike: all MIN 20,20,40,30 → 20,20,40,30; all CENTER 20,20,40,30 → 50,70,40,30; all MAX 20,20,40,30 → 80,120,40,30; all SCALE 20,20,40,30 → 32,40,64,60; all STRETCH 20,20,40,30 → 20,20,100,130; SCALE and MIN 20,20,40,30 → 32,40,28,20; MIN and MAX 20,20,40,30 → 20,20,100,130; CENTER and MAX 20,20,40,30 → 50,70,70,80; SCALE across, MIN and MAX down 20,20,40,30 → 32,20,64,130; nested, all SCALE 20,20,60,60 → 32,40,96,120; nested, MAX in MIN 20,20,60,60 → 70,70,50,80; boolean, all SCALE 20,20,40,30 → 32,40,64,60; boolean, all MAX 20,20,40,30 → 80,120,40,30; boolean, SCALE and MIN 20,20,40,30 → 32,40,28,20",
+        "figma": "126.13.7",
+        "on": "2026-12-23"
+      }
     }
   ]
 }

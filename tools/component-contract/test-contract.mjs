@@ -2259,6 +2259,9 @@ ok('combinations too many to list are said to be unlisted, never left to read as
   // children differing on an axis, or a child stating none, leave the group with none, as before)
   // covers derive: constraint-scale
   ok('…a group whose every child scales both ways scales with its frame', JSON.stringify(box.constraints) === '{"horizontal":"scale","vertical":"scale"}', JSON.stringify(box));
+  { const joined = derive({ name: 'Mark', id: '9:61', props: {}, variants: [{ name: 'Mark', type: 'COMPONENT', w: 32, h: 32, children: [{ name: 'Shape', type: 'BOOLEAN_OPERATION', w: 20, h: 20, x: 4, y: 4, fills: ['#000000'], children: [
+      { name: 'a', type: 'VECTOR', w: 20, h: 20, x: 4, y: 4, constraints: 'SCALE/SCALE' }, { name: 'g', type: 'GROUP', w: 4, h: 4, x: 8, y: 8, children: [{ name: 'b', type: 'VECTOR', w: 4, h: 4, x: 8, y: 8, constraints: 'SCALE/SCALE' }] }] }] }] });
+    ok('…and a boolean operation, which has no constraints either, by the layers it joins', JSON.stringify(joined.anatomy.shape.constraints) === '{"horizontal":"scale","vertical":"scale"}', JSON.stringify(joined.anatomy.shape)); }
   const row = derive({ name: 'Chip', id: '9:6', props: {}, variants: [{ name: 'Chip', type: 'COMPONENT', layout: 'HORIZONTAL', pad: [0, 0, 0, 12], gap: 0, align: 'MIN/MIN', sizing: 'HUG/HUG', w: 26, h: 16, children: [
     { name: 'Icon', type: 'GROUP', w: 14, h: 14, x: 12, y: 1, sizing: 'FIXED/FIXED', children: [{ ...glyph, x: 13, y: 2, constraints: 'MIN/MIN' }] }] }] });
   // covers derive: group position-xy auto-layout-frame
