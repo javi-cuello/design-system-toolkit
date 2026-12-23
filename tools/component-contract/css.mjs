@@ -11,6 +11,7 @@
  *          parent lays them out in a row (fill along it is flex, across it stretch), whether it sits in that
  *          parent's auto layout flow (a hug or a size along it never shrinks), and whether a part inside
  *          it is placed out of the flow (it is then their containing block)
+ *          `up`, the parent's own fields: its height and how it aligns across, by which a capped fill down is written
  *   names  how a value is said: { token(name) → css, textStyle(name) → [[property, value]], number?(n) → css,
  *          takes?(property, value) → whether CSS has that value for it (to-code cssTakes; without one, the browser drawing it says) }
  *          (a number not given is rem, or px where it must not scale); a token it cannot name is undefined, and a
@@ -144,7 +145,7 @@ const cssCorner = (v) => typeof v === 'string' && /[%/]/.test(v) && new RegExp(`
 const repeating = (f) => typeof f === 'string' && /^repeating-(linear|radial|conic)-gradient\(.+\)$/.test(f);
 export const shareable = (whole, offset, own) => typeof whole === 'number' && whole > 0 && typeof offset === 'number' && typeof own === 'number';
 
-export function declarations(e, { vector = false, root = false, holds = false, row = true, reversed, wrap = false, flow = false, grid = false, anchors = false, box = null, pull = null, inset = null, words = null, paragraphs = false, pseudo = false } = {}, names) {
+export function declarations(e, { vector = false, root = false, holds = false, row = true, reversed, wrap = false, flow = false, grid = false, anchors = false, box = null, pull = null, inset = null, words = null, paragraphs = false, pseudo = false, up = null } = {}, names) {
   // (a token named by the collection this layer records, where the names know layers: to-code tokenNames.at)
   // (and the gap tokens below 0 the names carry, to-code namesFor, kept whichever layer names them)
   const below = names && names.belowZero, visibility = names && names.visibility, takes = (names && names.takes) || (() => true);
@@ -272,6 +273,12 @@ export function declarations(e, { vector = false, root = false, holds = false, r
   const ratio = take('targetAspectRatio'), ratioed = !!ratio && [ratio.x, ratio.y].every((n) => typeof n === 'number' && n > 0);
   if (ratioed) put('aspect-ratio', `${+ratio.x.toFixed(6)} / ${+ratio.y.toFixed(6)}`);
   else if (ratio != null) lack('targetAspectRatio', 'one side of the ratio not recorded');
+  const stretchesCapped = () => {
+    if (!up) return false;
+    const at = (up.layout || {}).crossAlign, start = at === undefined || at === 'start' || at === 'stretch';
+    if (!start && up.height === 'hug') unread.push(`maxHeight (a fill capped in a row that hugs and aligns it ${at}: CSS stretches it from the start, so where the cap holds it short it stands there)`);
+    return start || up.height === 'hug';
+  };
   // fill, hug or a size: hug is the box's own, fill grows along the parent's flow or stretches across it
   for (const [k, prop, along] of [['width', 'inline-size', row], ['height', 'block-size', !row]]) {
     const v = take(k);
@@ -305,10 +312,12 @@ export function declarations(e, { vector = false, root = false, holds = false, r
     if (v === undefined || v === 'hug') continue;
     // filled across and capped (a dialog's panel to 556): stretched, the cap would pin it to the start, so it takes
     // the full size instead and sits where its parent aligns it, as Figma has it
+    // (down, 100% is nothing in a row its content sizes, browser-fact:percent-height-resolves: there it is stretched (figma-fact:fill-across-hug-stretches), and
+    // wherever the row aligns at the start, where the cap would pin it anyway; `up`, the parent's own fields, says which)
     // (along, its share and no more: Figma's fill does not grow to what it holds, a state layer 40 tall holding 44, so
     // CSS's automatic minimum, min-width: auto (css-flexbox-1 §4.5), is set to 0, unless the part has a minimum of its own,
     // or its parent wraps: there the content size is where a line breaks, and at 0 no item would ever wrap)
-    if (v === 'fill') { if (root) continue; if (along) { put('flex', '1 1 0'); if (!wrap && e[k === 'width' ? 'minWidth' : 'minHeight'] === undefined) put(`min-${prop}`, '0'); } else if (e[k === 'width' ? 'maxWidth' : 'maxHeight'] !== undefined) put(prop, '100%'); else { put('align-self', 'stretch'); if (e.kind === 'instance') put(prop, 'auto'); } continue; }
+    if (v === 'fill') { if (root) continue; if (along) { put('flex', '1 1 0'); if (!wrap && e[k === 'width' ? 'minWidth' : 'minHeight'] === undefined) put(`min-${prop}`, '0'); } else if (e[k === 'width' ? 'maxWidth' : 'maxHeight'] !== undefined && !(k === 'height' && stretchesCapped())) put(prop, '100%'); else { put('align-self', 'stretch'); if (e.kind === 'instance') put(prop, 'auto'); } continue; }
     put(prop, size(v), literal(v));
     // a size below its padding on that axis, which a library's frame on Figma's legacy auto layout keeps
     // (figma-fact:fixed-size-clamped-to-padding: an overflow frame 0.001 tall in 4 of padding), takes up only its size

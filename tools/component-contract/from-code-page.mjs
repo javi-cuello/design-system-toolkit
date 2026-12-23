@@ -478,16 +478,23 @@ export function walkPage({
 
 // (what a frame says of how it lays out what it holds: on its box for what scrolls, where it has one)
 const LAID_CSS = new Set(['display', 'flex-direction', 'flex-wrap', 'justify-content', 'align-items', 'justify-items']);
-/* Whether a box, by its selector, stands in the flow of a row or a grid that stretches it across (css-flexbox-1 §9.4,
-   css-align-3 §6.1), a holder that draws no box passed over. Runs in the page (call's source). */
-export function stretchedAcross(q) {
+/* Whether a height in per cent on a box, by its selector, resolves where it stands: its parent has a definite height, by
+   whatever gives it one (browser-fact:percent-height-resolves). Asked of the browser, never worked out from the layout
+   around it: given 0% and 1px, then 0% and 2px, the box moves by the px only where the share resolves, and is its
+   content's height both times where it does not. Its own style is put back before anything draws, a transition of its
+   height held still until it is. Runs in the page (call's source). */
+function shareResolves(q) {
   const n = document.querySelector(q);
-  let up = n && n.parentElement;
-  while (up && getComputedStyle(up).display === 'contents') up = up.parentElement;
-  if (!up) return false;
-  const own = getComputedStyle(n), of = getComputedStyle(up);
-  if (/^(absolute|fixed)$/.test(own.position) || !(/grid/.test(of.display) || (/flex/.test(of.display) && !/column/.test(of.flexDirection)))) return false;
-  return /^(normal|stretch)$/.test(own.alignSelf === 'auto' ? of.alignItems : own.alignSelf);
+  if (!n) return false;
+  const was = n.getAttribute('style'), set = (p, v) => n.style.setProperty(p, v, 'important'), height = () => getComputedStyle(n).height;
+  const still = { 'box-sizing': 'content-box', 'min-height': '0', 'max-height': 'none', flex: 'none' };
+  set('transition', 'none');
+  for (const p in still) set(p, still[p]);
+  const [a, b] = [1, 2].map((px) => { set('height', `calc(0% + ${px}px)`); return height(); });
+  n.setAttribute('style', `${was || ''}; transition: none !important`);
+  height();
+  if (was === null) n.removeAttribute('style'); else n.setAttribute('style', was);
+  return a !== b;
 }
 
 /* Each walked part's sizes, place and gaps as its sheet writes them, not as the engine rounds them (main's read): set
@@ -622,10 +629,8 @@ export async function readSizes({
         if (own.display == null && turnedHere) own.display = 'block';
         if (own.display == null && !loose) own.display = contents ? await call(L.tab, (q) => { const n = document.querySelector(q); return n ? getComputedStyle(n).display : null; }, ownSel) : shown[e.id][0];
         if (up.display == null) up.display = loose ? (shown[e.parent] || [])[0] : shown[e.id][1];
-        // (a share of a parent that states no height: the parent has one where what holds it stretches it, no margin of it
-        // auto: browser-fact:percent-height-resolves)
-        const upSel = `[data-contract-up~="${e.id}"]`, stretched = e.parent != null && /%/.test(own['block-size'] ?? own.height ?? '') && /^(auto)?$/.test(String(up['block-size'] ?? up.height ?? '').trim())
-          && !!(await call(L.tab, stretchedAcross, upSel)) && !(await Promise.all(['margin-block-start', 'margin-block-end', 'margin-top', 'margin-bottom'].map((p) => authoredWidth(L.tab, upSel, p, { raw: true, cache: styles })))).some((m) => /\bauto\b/.test(m || ''));
+        // (a share of a parent that states no length of its own: whether the parent has a height is the browser's to say)
+        const stretched = e.parent != null && !loose && /%/.test(own['block-size'] ?? own.height ?? '') && !!(await call(L.tab, shareResolves, ownSel));
         // the second child in the flow, whose start margin says a gap below 0 (rules.mjs: CSS has none)
         const second = e.layout && raw.filter((x) => x.parent === e.id && x.id in shown && x.position !== 'absolute' && !x.absolute).sort((x, y) => x.order - y.order)[1];
         // (on the box in the flow: a placed component's host that draws none hands it to its control, as to-code writes it)
