@@ -5833,6 +5833,26 @@ export const UNMEASURED = 'unmeasured: ';
 import { drawRoute, chooseRoute } from '../shared/figma-route.mjs';
 // (imported for main's own call, the route of a run, and re-exported for the tests and the tools that read it here)
 export { drawRoute, chooseRoute };
+/* How a command of this folder sends plugin code to Figma: this one's --run and to-figma-tokens.mjs's. By the bridge, or,
+   with TOOLKIT_DRAW_ROUTE=cloud, by Figma's cloud with no Figma app open, each scratch file's parts kept once (drawRoute).
+   Answers { cloud, exec(code, fileKey, timeout), cloudFor }; whatever refuses is said to `stop`, which ends the run.
+   `libKey` is asked as a call is sent; `long` is why a call may outlast the bridge's budget (services.mjs LONG_MS). */
+export async function figmaSender({ where, label, into, libKey, long, stop }) {
+  let route; try { route = drawRoute(); } catch (e) { stop(e.message); }
+  const cloud = route === 'cloud';
+  // (one cloud session per file, shared with the lend and the readback's names: lend.mjs cloudRunner; `keep` false: a
+  // short call that needs no kept parts, into a file that may be a project's own, §D 29)
+  const cloudFor = async (fileKey, { keep = null } = {}) => {
+    try { return await (await import('./lend.mjs')).cloudRunner(where.repo, fileKey, { libKey: libKey(), into, keep }); } catch (e) { return stop(/^refused:/.test(e.message) ? e.message.replace(/^refused: the cloud/, 'refused: the cloud route') : `refused: ${e.message}`); }
+  };
+  if (cloud) return { cloud, cloudFor, exec: async (code, fileKey, timeout) => (await cloudFor(fileKey))(code, timeout) };
+  const { drawServiceFor, ensureServiceFor, figmaExec, LONG_MS } = await import('../figma-audit/services.mjs');
+  // (the service a run started for every library it draws, TOOLKIT_BRIDGE_PORT; else the project's dashboard, started if it
+  // is stopped, as the dashboards run on demand; never with a run's port named)
+  const svc = drawServiceFor(where.audit) || (process.env.TOOLKIT_BRIDGE_PORT ? null : await ensureServiceFor(where.audit, { fileKey: into, borrow: true }).catch((e) => stop(`refused: ${e.message}`)));
+  if (!svc) stop(`refused: the bridge route, and no Desktop Bridge service runs for ${label}: draw through node tools/component-contract/eval.mjs --projects ${label} --draw, or set TOOLKIT_DRAW_ROUTE=cloud to draw through Figma's cloud`);
+  return { cloud, cloudFor, exec: (code, fileKey, timeout = LONG_MS) => figmaExec(svc, fileKey, code, timeout, { long }) };
+}
 /* A lookup's code answering one page of its answer, { page, n }: each page's JSON at most 7 000 characters, so the
    answer is inline (cloud-draw INLINE) in a file where nothing is kept. The walk is the same each time, so the pages
    join into the one answer. */
@@ -6608,29 +6628,10 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   let lent; if (check && libraryFile && !target) try { lent = (JSON.parse(fs.readFileSync(libraryFile, 'utf8')).figma || {}).key; } catch (e) { console.error(`refused: --library ${libraryFile} cannot be read (${e.message})`); process.exit(2); }
   // an entry's published key, as its stored figma.json has it (entryOf)
   const keyAt = (k) => { try { return JSON.parse(fs.readFileSync(path.join(where.paths.components, k, 'figma.json'), 'utf8')).key; } catch { return null; } };
-  // (or the one a run started for every library it draws, TOOLKIT_BRIDGE_PORT: drawServiceFor)
-  const { drawServiceFor, ensureServiceFor, figmaExec } = await import('../figma-audit/services.mjs');
-  // or, by default, Figma's cloud, with no Figma app open: the same code, carried by cloud-draw.mjs, each scratch file's
-  // parts kept once (drawRoute; the bridge is the default, TOOLKIT_DRAW_ROUTE=cloud the opt-in)
-  const route = (() => { try { return drawRoute(); } catch (e) { console.error(e.message); process.exit(2); } })();
-  const cloud = route === 'cloud';
-  // (the project's dashboard started if it is stopped, as the dashboards run on demand; never with a run's port named)
-  const svc = cloud ? null : drawServiceFor(where.audit) || (process.env.TOOLKIT_BRIDGE_PORT ? null : await ensureServiceFor(where.audit, { fileKey: into, borrow: true }).catch((e) => { console.error(`refused: ${e.message}`); process.exit(2); }));
-  if (!cloud && !svc) { console.error(`refused: the bridge route, and no Desktop Bridge service runs for ${label}: draw through node tools/component-contract/eval.mjs --projects ${label} --draw, or set TOOLKIT_DRAW_ROUTE=cloud to draw through Figma's cloud`); process.exit(2); }
-  // (one cloud session per file, shared with the lend and the readback's names: lend.mjs cloudRunner)
-  // (`keep` false: a short call that needs no kept parts, into a file that may be a project's own, §D 29)
-  const cloudFor = async (fileKey, { keep = null } = {}) => {
-    try { return await (await import('./lend.mjs')).cloudRunner(where.repo, fileKey, { libKey, into, keep }); } catch (e) { console.error(/^refused:/.test(e.message) ? e.message.replace(/^refused: the cloud/, 'refused: the cloud route') : `refused: ${e.message}`); process.exit(2); }
-  };
-  // (sent without its comments, as the snapshot's own cloud run sends its plugin: what the agent copies is half the size)
   // (allowed past the bridge's budget, services.mjs LONG_MS: a component's drawing runs whole in one call, nine minutes for
   // 300 variants importing their graphics (drawRun), and the library lookup three (lookIn); a screen is a component here)
-  const LONG = 'a drawing runs whole in one call (drawRun, up to 540 s), and the library lookup in one (lookIn, 180 s)';
-  const sent = (say) => (cloud ? async (code, fileKey, timeout) => (await cloudFor(fileKey))(code, timeout, say) : (code, fileKey, timeout) => figmaExec(svc, fileKey, code, timeout, { long: LONG, ...say }));
-  // (what each call says it does, asked again where it passes, draw-target.mjs sendRefusal: every one here reads but the
-  // drawing; that one is asked for in a registered file only where the gates above let it: the editor's confirmed update
-  // of the library, and a screen the person had drawn in place)
-  const exec = sent({ does: 'reads', leaves: 'what a lookup imports and a reading keeps, cleared when the run ends' }), draws = sent({ does: 'writes', asked: target && into === libraryOf(label).libKey && process.env.TOOLKIT_LIBRARY_UPDATE === 'contract-editor' ? "the contract editor's confirmed update" : screenAt && inPlaceAsked ? 'the screen drawn in place, --in-place' : null });
+  const { cloud, cloudFor, exec } = await figmaSender({ where, label, into, libKey: () => libKey, stop: (why) => { console.error(why); process.exit(2); },
+    long: 'a drawing runs whole in one call (drawRun, up to 540 s), and the library lookup in one (lookIn, 180 s)' });
   // the library the drawing takes its components, styles and variables from, as every tool chooses it (libraryOf)
   const settings = drawSettings(libraryOf(label)); if (sourceLib) settings.libKey = sourceLib; const { libKey } = settings;
   // (a run that would keep its parts in a project's own registered file, through the cloud or a lend, runs only under a

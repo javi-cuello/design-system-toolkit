@@ -12,7 +12,7 @@
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
-import { DEADLINES, IMPORT_WAIT, drawRoute } from './to-figma.mjs';
+import { DEADLINES, IMPORT_WAIT, figmaSender } from './to-figma.mjs';
 import { figmaRgba, isComposed, partHome } from '../tokens/from-snapshot.mjs';
 
 /* The token file as data the plugin code writes: { collections: [{ name, modes, variables }], remote, gaps }. */
@@ -218,18 +218,9 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   let no = drawRefusal(label, into); if (no) stop(`refused: ${no}`);
   no = await targetFileRefusal(into, { token: req('../snapshot/version.cjs').tokenFor(where.repo, {}) }); if (no) stop(`refused: ${label}: ${no}`);
   try {
-    let exec;
-    if (drawRoute() === 'cloud') {
-      const { productionFile } = await import('./cloud-draw.mjs'), { libraryOf } = await import('../parity/project.mjs');
-      if (productionFile(into) && !process.env.TOOLKIT_CLEARS_KEPT) stop(`refused: ${into} is a project's own registered file, and the cloud would keep its parts there with nothing to clear them: use the bridge route`);
-      exec = await (await import('./lend.mjs')).cloudRunner(where.repo, into, { libKey: libraryOf(label).libKey, into });
-    } else {
-      const { drawServiceFor, ensureServiceFor, figmaExec, LONG_MS } = await import('../figma-audit/services.mjs');
-      const svc = drawServiceFor(where.audit) || (process.env.TOOLKIT_BRIDGE_PORT ? null : await ensureServiceFor(where.audit, { fileKey: into, borrow: true }));
-      if (!svc) stop(`refused: no Desktop Bridge service runs for ${label}`);
-      exec = (plugin) => figmaExec(svc, into, plugin, LONG_MS);
-    }
-    const done = await drawTokens(exec, tokenFile, { run });
+    const { libraryOf } = await import('../parity/project.mjs'), to = await figmaSender({ where, label, into, libKey: () => libraryOf(label).libKey, stop });
+    if (to.cloud && !process.env.TOOLKIT_CLEARS_KEPT && (await import('./cloud-draw.mjs')).productionFile(into)) stop(`refused: ${into} is a project's own registered file, and the cloud would keep its parts there with nothing to clear them: use the bridge route`);
+    const done = await drawTokens((plugin) => to.exec(plugin, into), tokenFile, { run });
     if (done) { console.log(`made ${done.made.length} collection(s)${done.made.length ? `: ${done.made.join(', ')}` : ''}`); for (const g of done.unstated.gaps) console.log(`  ? ${g.at} [${g.kind}] ${g.why}`); }
     await new Promise((end) => process.stdout.write('', end)); process.exit(0);
   } catch (e) { stop(`failed: ${String((e && e.message) || e)}`, 1); }
