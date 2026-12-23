@@ -8,7 +8,6 @@ info:
 
     Note: we are releasing the OpenAPI specification as a beta given the large surface area and complexity of the REST API. If you notice any inaccuracies with the specification, please [file an issue](https://github.com/figma/rest-api-spec/issues).
   termsOfService: https://www.figma.com/developer-terms/
-  contact:
 servers:
   - url: https://api.figma.com
 externalDocs:

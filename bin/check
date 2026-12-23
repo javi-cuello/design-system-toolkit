@@ -848,8 +848,8 @@ tools/component-contract/test-static-gates.mjs                   -
 tools/component-contract/test-to-code.mjs                        chrome
 tools/component-contract/test-to-code-facts.mjs                  -
 tools/component-contract/test-to-figma.mjs                       -
-tools/component-contract/test-to-figma-tokens.mjs                -
 tools/component-contract/test-to-figma-features.mjs              -
+tools/component-contract/test-to-figma-tokens.mjs                -
 tools/component-contract/test-to-markup.mjs                      chrome
 tools/component-contract/test-walk-derive.mjs                    -
 tools/component-contract/test-walk-keys.mjs                      -
