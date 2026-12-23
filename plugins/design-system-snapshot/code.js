@@ -1,4 +1,4 @@
-// Design system snapshot — v0.150.0 · plugin-standard v1.1.0
+// Design system snapshot — v0.150.1 · plugin-standard v1.1.0
 // @ts-check
 // Reads everything a codebase takes from a design file and posts it to a
 // local server (the toolkit's snapshot ROUTER, which hands it to whichever
@@ -467,10 +467,12 @@ const textBound = (n, keys) => {
   return parts.size > 1 ? null : [...ids][0];
 };
 const NUMBER_FIELDS = new Set([...PAD_FIELDS, 'itemSpacing', 'counterAxisSpacing', 'gridRowGap', 'gridColumnGap', ...RADIUS_FIELDS, ...STROKE_FIELDS, 'strokeWeight', 'opacity', ...SIZE_FIELDS, 'visible']);
+/* Each field by its variable's name; one Figma does not answer by its id, as a paint's is (0.150.1): dropped, the number read
+   as typed by hand. */
 /** @param {SceneNode} n */
 async function numberBindings(n) {
   const bv = /** @type {Record<string, {id: string} | undefined>} */ (('boundVariables' in n && n.boundVariables) || {});
-  const name = async (/** @type {string} */ k) => { const b = bv[k]; if (!b || !('id' in b)) return null; const v = await variable(b.id); return v ? noted(v) : null; };
+  const name = async (/** @type {string} */ k) => { const b = bv[k]; if (!b || !('id' in b)) return null; const v = await variable(b.id); return v ? noted(v) : b.id; };
   const four = async (/** @type {string[]} */ keys) => { const r = await Promise.all(keys.map(name)); return r.some(Boolean) ? r : null; };
   /** @type {Record<string, unknown>} */ const out = {};
   const pad = await four(PAD_FIELDS); if (pad) out.pad = pad;
@@ -489,7 +491,7 @@ async function numberBindings(n) {
   // a boolean variable that shows or hides the layer, per mode (VariableBindableNodeField 'visible'): never read, so a
   // layer a mode hides drew in every mode (0.95.0)
   const visible = await name('visible'); if (visible) out.visible = visible;
-  for (const [field, keys] of TEXT_FIELDS) { const id = textBound(n, keys), v = id && await variable(id); if (v) out[field] = noted(v); }
+  for (const [field, keys] of TEXT_FIELDS) { const id = textBound(n, keys), v = id && await variable(id); if (id) out[field] = v ? noted(v) : id; }
   return Object.keys(out).length ? out : null;
 }
 
@@ -1540,7 +1542,7 @@ let treeName = '';
    as nothing, because the field was recorded nowhere in the older snapshot
    (review of 2 October 2026, round 4). Kept equal to package.json by
    tests/test-walk.mjs. */
-const VERSION = '0.150.0';
+const VERSION = '0.150.1';
 
 /**
  * An instance sized as its component `v` is drawn: resized only where it is
@@ -1864,26 +1866,27 @@ async function reactionsOf(n) {
 }
 /* A face's variable font axes as Figma states them, by tag in one order (FontName.variationSettings, 0.148.0), none for a
    static font. One the family has (figma.getFontFamilyVariationAxes) and the face leaves out, as `opsz` can be
-   (figma-fact:axes-beside-the-style-name), is null: no value stated. A family Figma does not know adds none. */
-/** @param {any} f @returns {{ variationSettings?: Record<string, number | null> }} */
-function axesOf(f) {
+   (figma-fact:axes-beside-the-style-name), is null: no value stated. A family Figma does not know adds none,
+   and that refusal is said by the run and on the text (`unread.fontName`, 0.150.1). */
+/** @param {any} f @param {any} n the text @param {any} o its record @returns {{ variationSettings?: Record<string, number | null> }} */
+function axesOf(f, n, o) {
   const own = f && f.variationSettings, ask = /** @type {any} */ (figma).getFontFamilyVariationAxes;
   if (!own || !Object.keys(own).length) return {};
   /** @type {string[]} */ let has = [];
-  if (typeof ask === 'function') try { has = ask.call(figma, f.family) || []; } catch { has = []; }
+  if (typeof ask === 'function') try { has = ask.call(figma, f.family) || []; } catch (e) { (o.unread ||= {}).fontName ||= message(e); refusedRead(`font axes of ${f.family}`, e, fieldAt(n, 'fontName')); }
   return { variationSettings: Object.fromEntries([...new Set([...Object.keys(own), ...has])].sort().map((k) => [k, typeof own[k] === 'number' ? round(own[k]) : null])) };
 }
 /* The fields a text's parts can differ in, but for their fills (`fillRanges`), each as a text layer records it (0.145.0). */
 const SPAN = (/** @type {any} */ v) => (v.unit === 'AUTO' ? 'auto' : round(v.value) + (v.unit === 'PERCENT' ? '%' : ''));
-/** @type {Record<string, (v: any) => any>} */
+/** @type {Record<string, (v: any, n: any, o: any) => any>} */
 const RUN_FIELDS = {
-  textStyleId: async (v) => ({ textStyle: (await styleName(v)) || 'literal' }), fontSize: (v) => ({ fontSize: round(v) }), fontName: (v) => ({ fontFamily: v.family, fontStyle: v.style, ...axesOf(v) }), fontWeight: (v) => ({ fontWeight: v }),
+  textStyleId: async (v) => ({ textStyle: (await styleName(v)) || 'literal' }), fontSize: (v) => ({ fontSize: round(v) }), fontName: (v, n, o) => ({ fontFamily: v.family, fontStyle: v.style, ...axesOf(v, n, o) }), fontWeight: (v) => ({ fontWeight: v }),
   lineHeight: (v) => ({ lineHeight: SPAN(v) }), letterSpacing: (v) => ({ letterSpacing: SPAN(v) }), textCase: (v) => ({ textCase: v }), textDecoration: (v) => ({ textDecoration: v }), textWrapStyle: (v) => ({ textWrapStyle: v }),
   paragraphSpacing: (v) => ({ paragraphSpacing: round(v) }), paragraphIndent: (v) => ({ paragraphIndent: round(v) }), listSpacing: (v) => ({ listSpacing: round(v) }),
   hyperlink: (v) => ({ hyperlink: { type: v.type, value: v.value } }), openTypeFeatures: (v) => (Object.keys(v).length ? { openTypeFeatures: { ...v } } : {}),
 };
-/** A text's parts with what each alone has, where they differ in more than their fills; null where they do not. @param {any} n */
-async function runsOf(n) {
+/** A text's parts with what each alone has, where they differ in more than their fills; null where they do not. @param {any} n @param {any} o */
+async function runsOf(n, o) {
   if (typeof n.getStyledTextSegments !== 'function') return null;
   // (parts of two styles, one of them none: that part says its size and face, as a text with no style does)
   const keys = Object.keys(RUN_FIELDS).filter((k) => typeof n[k] === 'symbol' || (typeof n.textStyleId === 'symbol' && ['fontSize', 'fontName', 'fontWeight'].includes(k)));
@@ -1891,7 +1894,7 @@ async function runsOf(n) {
   const runs = [];
   for (const s of n.getStyledTextSegments(keys)) {
     const run = { start: s.start, end: s.end };
-    for (const k of keys) if (s[k] !== null && s[k] !== undefined) Object.assign(run, await RUN_FIELDS[k](s[k]));
+    for (const k of keys) if (s[k] !== null && s[k] !== undefined) Object.assign(run, await RUN_FIELDS[k](s[k], n, o));
     runs.push(run);
   }
   return new Set(runs.map(({ start, end, ...has }) => JSON.stringify(has))).size > 1 ? runs : null;
@@ -2062,7 +2065,7 @@ async function walk(n, depth, at, inInstance = false, asFrame = false) {
   // a layer in a grid: its cell, by the row and column it starts at and how many each it spans (0.132.0)
   // (a span is recorded only as the API gives it: the typings state no default (GridChildrenMixin), so a missing one is
   // never written as 1; a reader counts it as a gap. No-guess, toolkit-standard §D 15; round-trip, 2026-12-14)
-  try { if (n.parent && n.parent.layoutMode === 'GRID' && n.layoutPositioning !== 'ABSOLUTE' && typeof n.gridRowAnchorIndex === 'number') o.cell = { row: n.gridRowAnchorIndex, column: n.gridColumnAnchorIndex, ...(typeof n.gridRowSpan === 'number' && { rowSpan: n.gridRowSpan }), ...(typeof n.gridColumnSpan === 'number' && { columnSpan: n.gridColumnSpan }), ...(n.gridChildHorizontalAlign && n.gridChildHorizontalAlign !== 'AUTO' && { alignX: n.gridChildHorizontalAlign }), ...(n.gridChildVerticalAlign && n.gridChildVerticalAlign !== 'AUTO' && { alignY: n.gridChildVerticalAlign }) }; } catch (e) { /* a layer Figma gives no cell */ }
+  try { if (n.parent && n.parent.layoutMode === 'GRID' && n.layoutPositioning !== 'ABSOLUTE' && typeof n.gridRowAnchorIndex === 'number') o.cell = { row: n.gridRowAnchorIndex, column: n.gridColumnAnchorIndex, ...(typeof n.gridRowSpan === 'number' && { rowSpan: n.gridRowSpan }), ...(typeof n.gridColumnSpan === 'number' && { columnSpan: n.gridColumnSpan }), ...(n.gridChildHorizontalAlign && n.gridChildHorizontalAlign !== 'AUTO' && { alignX: n.gridChildHorizontalAlign }), ...(n.gridChildVerticalAlign && n.gridChildVerticalAlign !== 'AUTO' && { alignY: n.gridChildVerticalAlign }) }; } catch (e) { unreadOn(n, o, 'cell', e); }
   if ('layoutPositioning' in n && n.layoutPositioning === 'ABSOLUTE') o.absolute = true;
   // how a layer no auto layout places follows its parent's size (a focus ring stretched round its button, a spinner
   // kept at its centre), left out at Figma's default, pinned top left (0.61.0)
@@ -2221,17 +2224,17 @@ async function walk(n, depth, at, inInstance = false, asFrame = false) {
     if (typeof f === 'symbol' && typeof n.getStyledTextSegments === 'function') {
       // (a face at another weight of its axes is another face)
       const each = n.getStyledTextSegments(['fontName']).map((s) => s.fontName);
-      f = new Set(each.map((x) => JSON.stringify([x.family, x.style, axesOf(x)]))).size === 1 ? each[0] : null;
+      f = new Set(each.map((x) => JSON.stringify([x.family, x.style, axesOf(x, n, o)]))).size === 1 ? each[0] : null;
     }
     // (a styled text's too, which its style gives)
-    Object.assign(o, axesOf(f));
+    Object.assign(o, axesOf(f, n, o));
     if (o.textStyle === 'literal') {
       if (typeof n.fontSize === 'number') o.fontSize = round(n.fontSize);
       if (f && typeof f === 'object') { o.fontFamily = f.family; o.fontStyle = f.style; }
       // (its weight as a number, which a face's name does not give: 0.145.0)
       if (typeof n.fontWeight === 'number') o.fontWeight = n.fontWeight;
     }
-    const runs = await runsOf(n);
+    const runs = await runsOf(n, o);
     if (runs) o.styledTextSegments = runs;
     // Alignment inside the box, which the box itself cannot show: a heading
     // filling its container measures identically whether the words sit left
@@ -2576,7 +2579,8 @@ const unboundPaints = (node) => {
 };
 /* The variable an icon's glyph is painted with: the first visible solid fill or
    stroke bound to one, what an instance of it is drawn in until it is given a
-   colour. The SVG it exports as carries the colour and not its token. */
+   colour. The SVG it exports as carries the colour and not its token. One Figma
+   does not answer is named by its id (0.150.1): passed over, the next layer's was said. */
 const glyphFill = async (node) => {
   const visit = async (x) => {
     if (x.visible === false) return null;
@@ -2585,7 +2589,7 @@ const glyphFill = async (node) => {
       for (const p of paints) {
         if (!p || p.type !== 'SOLID' || p.visible === false || !(p.boundVariables && p.boundVariables.color)) continue;
         const v = await variable(p.boundVariables.color.id);
-        if (v) return v.name;
+        return v ? v.name : p.boundVariables.color.id;
       }
     }
     for (const c of x.children || []) { const r = await visit(c); if (r) return r; }

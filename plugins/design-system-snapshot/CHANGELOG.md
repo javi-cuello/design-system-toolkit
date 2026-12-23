@@ -1,6 +1,10 @@
 # Changelog — Design system snapshot
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.150.1] - 2026-12-23
+### Fixed
+- A number or a text's field bound to a variable Figma does not answer for names it by its id, as a paint does; an icon's glyph too, where the next layer's variable was said in its place. A font's axes and a grid cell Figma refuses to give are said in `unreadable` and on the layer's `unread`. Retake needed for it to show.
+
 ## [0.150.0] - 2026-12-23
 ### Fixed
 - A read Figma refuses is said, where it was let go as if Figma had said nothing: a bound variable, a collection, an effect style, a layer's modes, its component properties, a vector's network, the annotation categories, a picture. Each is in `unreadable` with the first layer and field it was met at, and a layer the walk records says its own under `unread` (field: why). A scoped run and a screens run send the list too. Retake needed for it to show.

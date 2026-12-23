@@ -671,7 +671,7 @@ ok("an icon counts its visible solid paints that no variable or style binds", un
     const page = { type: "PAGE", id: "p1", name: "Card", loadAsync: async () => {}, children: [comp] }; comp.parent = page;
     page.findAll = (f) => page.children.filter(f); page.findAllWithCriteria = ({ types }) => page.children.filter((n) => types.includes(n.type));
     const variables = { ...figma.variables, getLocalVariablesAsync: async () => [], getLocalVariableCollectionsAsync: async () => [], getVariableCollectionByIdAsync: async () => null, getVariableByIdAsync: async (id) => ({ id, name: id, valuesByMode: {} }), ...x.variables };
-    return vm.runInContext(src + "\n;({ collectTokens, namesShared, walk, notesOf, collectScreens, boundKept, boundSet, bound: () => boundIds, said: () => boundUnread(), collectScreensOf: (f) => { const pg = figma.root.children[0]; pg.children = [f]; f.parent = pg; return collectScreens(); } })", vm.createContext({ figma: { ...figma, root: { name: "Lib", getPluginData: () => "", setPluginData: () => {}, children: [page] }, getNodeByIdAsync: async () => null, getLocalTextStylesAsync: async () => [], getLocalPaintStylesAsync: async () => [], getLocalEffectStylesAsync: async () => [], ...x, variables }, console, setTimeout, clearTimeout }));
+    return vm.runInContext(src + "\n;({ collectTokens, namesShared, walk, notesOf, glyphFill, variable, collectionOf, collectScreens, boundKept, boundSet, bound: () => boundIds, said: () => boundUnread(), collectScreensOf: (f) => { const pg = figma.root.children[0]; pg.children = [f]; f.parent = pg; return collectScreens(); } })", vm.createContext({ figma: { ...figma, root: { name: "Lib", getPluginData: () => "", setPluginData: () => {}, children: [page] }, getNodeByIdAsync: async () => null, getLocalTextStylesAsync: async () => [], getLocalPaintStylesAsync: async () => [], getLocalEffectStylesAsync: async () => [], ...x, variables }, console, setTimeout, clearTimeout }));
   };
   const row = (x) => ({ ...box("Row", "FRAME", []), id: "f", boundVariables: {}, ...x });
   const has = (r, ...parts) => r.said().some((u) => parts.every((t) => `${u.name} ${u.reason}`.includes(t)));
@@ -696,6 +696,26 @@ ok("an icon counts its visible solid paints that no variable or style binds", un
   const at = { ...box("Home", "FRAME", [moded]), id: "s1", devStatus: { type: "READY_FOR_DEV" } }, sc = run(row({}), { variables: { getVariableCollectionByIdAsync: no } });
   const p2 = await run(row({}), { variables: { getVariableCollectionByIdAsync: no } }).collectScreensOf(at);
   ok("a screens run sends what Figma refused, as a library's does", (p2.unreadable || []).some((u) => /VariableCollectionId:9:9/.test(u.name) && /no connection/.test(u.reason)) && !(await sc.collectScreens()).unreadable, JSON.stringify(p2.unreadable));
+  // 0.150.1: a number's variable Figma answers null for, and a refused read of a font's axes or a grid cell, were let go in silence
+  const deaf = { variables: { getVariableByIdAsync: async (id) => (id === "lib/v:gone" ? null : { id, name: id, valuesByMode: {} }) } }, lost = alias("lib/v:gone");
+  const numbers = row({ boundVariables: { itemSpacing: lost, paddingTop: lost, opacity: lost, visible: lost, width: lost, strokeWeight: lost, topLeftRadius: lost } }), dn = await run(numbers, deaf).walk(numbers, 0);
+  ok("a number bound to a variable Figma does not answer for names it by its id, as a paint does", JSON.stringify(dn.bindings) === JSON.stringify({ pad: ["lib/v:gone", null, null, null], gap: "lib/v:gone", radius: ["lib/v:gone", null, null, null], strokeWeight: Array(4).fill("lib/v:gone"), opacity: "lib/v:gone", w: "lib/v:gone", visible: "lib/v:gone" }), JSON.stringify(dn.bindings));
+  const words = { ...box("Words", "TEXT"), id: "w", characters: "Read", textStyleId: "", fontSize: 14, fontName: { family: "Inter", style: "Regular", variationSettings: { wght: 400 } }, boundVariables: { fontSize: [lost] } };
+  const dw = await run(words, deaf).walk(words, 0);
+  ok("…a text's own field too", (dw.bindings || {}).fontSize === "lib/v:gone", JSON.stringify(dw.bindings));
+  const paint = (id) => ({ type: "SOLID", color: { r: 0, g: 0, b: 0 }, boundVariables: { color: alias(id) } }), glyph = { ...box("Glyph", "COMPONENT", [{ ...box("A", "VECTOR"), fills: [paint("lib/v:gone")] }, { ...box("B", "VECTOR"), fills: [paint("lib/v:b")] }]), id: "g1" };
+  const drawn = await run(glyph, deaf).glyphFill(glyph);
+  ok("…and an icon's glyph is said painted with it, never with the next layer's variable", drawn === "lib/v:gone", String(drawn));
+  const axesShut = { getFontFamilyVariationAxes: () => { throw new Error("fonts not loaded"); } }, fr = run(words, axesShut), fw = await fr.walk(words, 0);
+  ok("a font's axes Figma refuses are said, by the run and on the text, the axes its face states kept", has(fr, "font axes of Inter", "Words (w) fontName", "fonts not loaded") && /fonts not loaded/.test((fw.unread || {}).fontName) && JSON.stringify(fw.variationSettings) === '{"wght":400}', JSON.stringify([fr.said(), fw]));
+  const mix = Symbol("mixed"), parted = { ...words, fontName: mix, boundVariables: {}, getStyledTextSegments: (keys) => [300, 700].map((wght, i) => ({ start: i, end: i + 1, ...(keys.includes("fontName") && { fontName: { family: "Inter", style: "Regular", variationSettings: { wght } } }) })) }, pr = run(parted, axesShut), pw = await pr.walk(parted, 0);
+  ok("…and where a text's parts differ in them", has(pr, "font axes of Inter", "Words (w) fontName") && /fonts not loaded/.test((pw.unread || {}).fontName) && pw.styledTextSegments.length === 2, JSON.stringify([pr.said(), pw]));
+  const cell = { ...box("Cell", "FRAME"), id: "c", parent: { layoutMode: "GRID" }, gridRowAnchorIndex: 0 }; Object.defineProperty(cell, "gridColumnAnchorIndex", { get() { throw new Error("held in error"); }, enumerable: true });
+  const cr = run(cell), cw = await cr.walk(cell, 0);
+  ok("a grid cell Figma refuses is said by the run and on its layer", has(cr, "Cell (c) cell", "held in error") && /held in error/.test((cw.unread || {}).cell), JSON.stringify([cr.said(), cw]));
+  // (a refused list of the file's own is no loss: each id is asked by itself, so what it answers is recorded and nothing is said)
+  const lists = run(moded, { variables: { getLocalVariablesAsync: no, getLocalVariableCollectionsAsync: no, getVariableCollectionByIdAsync: async (id) => ({ id, name: "Theme", modes: [{ modeId: "m", name: "Dark" }] }) } });
+  ok("a refused list of the file's own loses no variable or collection asked by its id", (await lists.variable("lib/v:b")).name === "lib/v:b" && (await lists.collectionOf("VariableCollectionId:9:9")).name === "Theme" && lists.said().length === 0, JSON.stringify(lists.said()));
 }
 // 0.116.0: a set too large for one call is walked in slices of its walks, every other field the whole set's
 {
