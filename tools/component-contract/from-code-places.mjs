@@ -4,6 +4,7 @@ import { kebab, setValue, bareProp } from './layers.mjs';
 import { EMPTY_ONLY, isDrawing } from './to-code.mjs';
 import { topWords, centredInset, centredShift } from './rules.mjs';
 import { atProps } from './from-code-boxes.mjs';
+import { selectorsOf } from './from-code-type.mjs';
 import { CSS_WIDE, cssWide } from '../shared/web-names.mjs';
 
 // (a function the page runs by its source carries the words in it: emptyRuleSource)
@@ -83,33 +84,11 @@ export const EMPTY_FORMS = [EMPTY_ONLY, ':not(:has(> *))', ':empty'];
    that comes to no length). `matched`: the selectors that held. `hiddenAll`: every element `n` holds is drawn as none
    (display: none), so the rule does not apply though the box draws nothing. With `n` null, `rules`: every empty-only
    selector the sheets hold (`sel`), and whether the component (the element `within` selects) or an element in it is the box it names (`present`). `seen`: the selectors whose box is `n`, taken or not (an :empty on a box holding text beside its elements is not: said). Runs in the page (passed as source); tested by test-from-code.mjs. */
-export const emptyRuleSource = () => `(n, forms, min, within) => (${emptyRuleOf})(n, forms, min, within ?? null, ${JSON.stringify(UNSIZED)})`;
-export function emptyRuleOf(n, forms, min, within = null, unsized = UNSIZED) {
-  const split = (t) => { const out = []; let depth = 0, at = 0; for (let i = 0; i < t.length; i++) { const ch = t[i]; if (ch === '(') depth++; else if (ch === ')') depth--; else if (ch === ',' && !depth) { out.push(t.slice(at, i).trim()); at = i + 1; } } out.push(t.slice(at).trim()); return out; };
+export const emptyRuleSource = () => `(n, forms, min, within) => (${emptyRuleOf})(n, forms, min, within ?? null, ${JSON.stringify(UNSIZED)}, ${selectorsOf})`;
+export function emptyRuleOf(n, forms, min, within = null, unsized = UNSIZED, selectors = selectorsOf) {
+  const { split, heavier, weightOf } = selectors();
   const said = [], hits = [], rules = [], seen = [], registered = [], written = [], scope = within && document.querySelector(within);
   const ending = (s) => forms.find((f) => s.endsWith(f));
-  // (a complex selector's specificity, [ids, classes, types], as Selectors 4 §17 counts it: :where() none, :is() :not()
-  // :has() and an :nth-child()'s `of S` their most specific argument, a legacy pseudo-element (:before) a type's)
-  const specificity = (t) => {
-    const out = [0, 0, 0], add = (x) => { for (let k = 0; k < 3; k++) out[k] += x[k]; };
-    const most = (list) => split(list).map(specificity).reduce((m, x) => (x[0] - m[0] || x[1] - m[1] || x[2] - m[2]) > 0 ? x : m, [0, 0, 0]);
-    const ident = (i) => { let j = i; while (j < t.length && /[\w\-\\]/.test(t[j]) || t.charCodeAt(j) > 127) j += t[j] === '\\' ? 2 : 1; return j; };
-    const args = (i) => { let d = 0, j = i; for (; j < t.length; j++) { if (t[j] === '(') d++; else if (t[j] === ')' && --d === 0) break; } return [t.slice(i + 1, j), j + 1]; };
-    for (let i = 0; i < t.length;) {
-      const ch = t[i];
-      if (ch === '#') { out[0]++; i = ident(i + 1); } else if (ch === '.') { out[1]++; i = ident(i + 1); }
-      else if (ch === '[') { out[1]++; while (i < t.length && t[i] !== ']') i++; i++; }
-      else if (ch === ':') {
-        const el = t[i + 1] === ':', j = ident(i + (el ? 2 : 1)), name = t.slice(i + (el ? 2 : 1), j).toLowerCase();
-        let arg = null; i = j; if (t[i] === '(') [arg, i] = args(i);
-        if (el || ['before', 'after', 'first-line', 'first-letter'].includes(name)) out[2]++;
-        else if (name === 'where') { /* none */ } else if (['is', 'not', 'has', 'matches', '-webkit-any'].includes(name)) add(most(arg));
-        else { out[1]++; const of = /^(?:nth-child|nth-last-child)$/.test(name) && arg && /\sof\s/i.exec(arg); if (of) add(most(arg.slice(of.index + of[0].length))); }
-      } else if (/[a-zA-Z_\-]/.test(ch) || t.charCodeAt(i) > 127) { out[2]++; i = ident(i); }
-      else i++;
-    }
-    return out;
-  };
   const holdsEmpty = (r) => (r.selectorText && split(r.selectorText).some(ending)) || [...(r.cssRules || [])].some(holdsEmpty);
   // (whether a rule in it styles the component or an element inside it, a pseudo-element's by the element it is on)
   const styles = (r) => (r.selectorText && !!scope && split(r.selectorText.replace(/::[\w-]+(\([^)]*\))?/g, '')).some((q) => { try { return scope.matches(q || '*') || !!scope.querySelector(q || '*'); } catch { return false; } })) || [...(r.cssRules || [])].some(styles);
@@ -145,8 +124,8 @@ export function emptyRuleOf(n, forms, min, within = null, unsized = UNSIZED) {
       // (:empty holds on no text either: where the box holds text beside its elements, emptied of them it is still not empty)
       if (f === ':empty' && [...n.childNodes].some((c) => c.nodeType !== 1 && c.nodeType !== 8)) { held.push(`${x}: :empty never holds on this box, which holds text beside its elements; not read`); continue; }
       // (of a list's selectors that hold, the most specific gives the rule its weight: Selectors 4 §17)
-      const weight = specificity(x), was = hits[hits.length - 1];
-      if (was && was.rule === r) { if ((weight[0] - was.weight[0] || weight[1] - was.weight[1] || weight[2] - was.weight[2]) > 0) Object.assign(was, { sel: x, weight }); } else hits.push({ rule: r, style: r.style, sel: x, layer, weight });
+      const weight = weightOf(x), was = hits[hits.length - 1];
+      if (was && was.rule === r) { if (heavier(weight, was.weight) > 0) Object.assign(was, { sel: x, weight }); } else hits.push({ rule: r, style: r.style, sel: x, layer, weight });
     }
     // (said only where no other selector of its list gives the rule to this box)
     if (!hits.length || hits[hits.length - 1].rule !== r) said.push(...held);
@@ -205,7 +184,7 @@ export function emptyRuleOf(n, forms, min, within = null, unsized = UNSIZED) {
     let last = given[given.length - 1];
     if (new Set(given.map((g) => g.raw)).size > 1) {
       if (given.some((g) => g.important || g.layer !== given[0].layer)) { said.push(`${side}: ${given.length} rules give it while empty (${given.map((g) => g.raw).join(', ')}) across layers or !important: which wins is not weighed, so none is read`); continue; }
-      last = given.reduce((m, g) => ((g.weight[0] - m.weight[0] || g.weight[1] - m.weight[1] || g.weight[2] - m.weight[2]) >= 0 ? g : m));
+      last = given.reduce((m, g) => (heavier(g.weight, m.weight) >= 0 ? g : m));
     }
     // (rolled back to another origin's or layer's value, which is not weighed here: said, never taken for none)
     if (/^revert(-layer)?$/i.test(last.raw)) { said.push(`${side}: written ${last.raw} while empty, which gives it back to a rule not weighed here: not read`); continue; }

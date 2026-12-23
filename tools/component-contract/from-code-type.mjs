@@ -109,6 +109,37 @@ export function eachRule(sheets, take) {
   for (const sh of sheets) open(sh);
 }
 
+/* Selectors read as text: `split` a selector list into its selectors (or any CSS list at its commas), `weightOf` a complex
+   selector's specificity, [ids, classes, types], as Selectors 4 §17 counts it: :where() none, :is() :not() :has() and an
+   :nth-child()'s `of S` their most specific argument, a legacy pseudo-element (:before) a type's; `heavier` two of those
+   compared. Runs in the page, handed in as source (textTypeSource, emptyRuleSource). Tested by test-from-code.mjs. */
+export function selectorsOf() {
+  // (an escape's next character is the name's, and a comma inside an attribute's brackets its value's)
+  const split = (t) => { const out = []; let depth = 0, at = 0; for (let i = 0; i < t.length; i++) { const ch = t[i]; if (ch === '\\') i++; else if (ch === '(' || ch === '[') depth++; else if (ch === ')' || ch === ']') depth--; else if (ch === ',' && !depth) { out.push(t.slice(at, i).trim()); at = i + 1; } } out.push(t.slice(at).trim()); return out; };
+  const heavier = (x, y) => x[0] - y[0] || x[1] - y[1] || x[2] - y[2];
+  const weightOf = (t) => {
+    const out = [0, 0, 0], add = (x) => { for (let k = 0; k < 3; k++) out[k] += x[k]; };
+    const most = (list) => split(list).map(weightOf).reduce((m, x) => heavier(x, m) > 0 ? x : m, [0, 0, 0]);
+    const ident = (i) => { let j = i; while (j < t.length && /[\w\-\\]/.test(t[j]) || t.charCodeAt(j) > 127) j += t[j] === '\\' ? 2 : 1; return j; };
+    const args = (i) => { let d = 0, j = i; for (; j < t.length; j++) { if (t[j] === '(') d++; else if (t[j] === ')' && --d === 0) break; } return [t.slice(i + 1, j), j + 1]; };
+    for (let i = 0; i < t.length;) {
+      const ch = t[i];
+      if (ch === '#') { out[0]++; i = ident(i + 1); } else if (ch === '.') { out[1]++; i = ident(i + 1); }
+      else if (ch === '[') { out[1]++; while (i < t.length && t[i] !== ']') i++; i++; }
+      else if (ch === ':') {
+        const el = t[i + 1] === ':', j = ident(i + (el ? 2 : 1)), name = t.slice(i + (el ? 2 : 1), j).toLowerCase();
+        let arg = null; i = j; if (t[i] === '(') [arg, i] = args(i);
+        if (el || ['before', 'after', 'first-line', 'first-letter'].includes(name)) out[2]++;
+        else if (name === 'where') { /* none */ } else if (['is', 'not', 'has', 'matches', '-webkit-any'].includes(name)) add(most(arg));
+        else { out[1]++; const of = /^(?:nth-child|nth-last-child)$/.test(name) && arg && /\sof\s/i.exec(arg); if (of) add(most(arg.slice(of.index + of[0].length))); }
+      } else if (/[a-zA-Z_\-]/.test(ch) || t.charCodeAt(i) > 127) { out[2]++; i = ident(i); }
+      else i++;
+    }
+    return out;
+  };
+  return { split, heavier, weightOf };
+}
+
 /* What the page reads of a text's type: its computed values, and what a text with no style says beside them (spacing,
    case, decoration). A line an ancestor draws is drawn on the text and not in its own computed value (decoration is
    not inherited): propagated to what is in the flow, a flex item too, never to what is out of it or inside an atomic
@@ -133,8 +164,9 @@ const TEXT_UNSAID = {
   ...UNSET,
   ...Object.fromEntries(['text-transform', 'font-variant-caps'].map((p) => [p, [cssInitial(p), ...CASE_ROWS.filter((r) => r[1] === p).map((r) => r[2])]])),
 };
-export const textTypeSource = () => `(n, s, W) => (${textTypeOf})(n, s, W, ${JSON.stringify(CSS_WIDE)}, ${JSON.stringify(TEXT_UNSAID)}, ${eachRule}, ${px2})`;
-export function textTypeOf(n, s, WEIGHT, wide = CSS_WIDE, noField = TEXT_UNSAID, each = eachRule, px = px2) {
+// (`texts`: each sheet's text parsed once a reader, whatever the texts it reads)
+export const textTypeSource = () => `((texts) => (n, s, W) => (${textTypeOf})(n, s, W, ${JSON.stringify(CSS_WIDE)}, ${JSON.stringify(TEXT_UNSAID)}, ${eachRule}, ${px2}, ${selectorsOf}, texts))(new Map())`;
+export function textTypeOf(n, s, WEIGHT, wide = CSS_WIDE, noField = TEXT_UNSAID, each = eachRule, px = px2, selectors = selectorsOf, texts = new Map()) {
   const lines = new Set(), drawers = [];
   // (whether a flex or grid container lays it out: its parent's display, one of `contents` making no box, css-display-3 §2.5)
   const itemOf = (el) => { let d; do { el = el && el.parentElement; d = el ? getComputedStyle(el).display : ''; } while (d === 'contents'); return /^(inline-)?(flex|grid)$/.test(d); };
@@ -151,10 +183,10 @@ export function textTypeOf(n, s, WEIGHT, wide = CSS_WIDE, noField = TEXT_UNSAID,
   // off, CSS's none; its auto is Figma's default, said by neither)
   let face = s.textDecorationSkipInk === 'none' ? { textDecorationSkipInk: false } : null;
   // (hanging punctuation, which a browser lacking it computes nothing of: read from the sheet's feature test of it,
-  // css.mjs's @supports (code-standard rule 68), the last whose rule selects the text, by sheet order; one that computes
-  // it, as computed). By sheet order alone, as to-code writes it: one layer, conditions inside :where, each test right
-  // after its rule, on the text itself; a layer another rule disagrees with, an @container or another @supports around
-  // it, or an ancestor's (it inherits, css-text-3 §8.2.1) is said, not weighed; one a selector outweighs is not told)
+  // css.mjs's @supports (code-standard rule 68), of the rules that select the text the one the cascade picks, by
+  // importance, specificity, then order (css-cascade-5 §6.1); one that computes it, as computed. A layer another rule
+  // disagrees with, an @container, @scope or another @supports around it, an importance no text of its sheet tells, or
+  // an ancestor's (it inherits, css-text-3 §8.2.1) is said, not weighed)
   let hang = s.hangingPunctuation;
   const unsaid = [];
   if (hang === undefined) {
@@ -163,21 +195,52 @@ export function textTypeOf(n, s, WEIGHT, wide = CSS_WIDE, noField = TEXT_UNSAID,
     const around = (x, test) => {
       for (let p = x; p; p = p.parentRule || (p.parentStyleSheet && p.parentStyleSheet.ownerRule)) {
         if (p === test) continue;
-        const m = /^@(layer|container|supports)\b/.exec(p.cssText || ''); if (m) return m[1];
+        const m = /^@(layer|container|scope|supports)\b/.exec(p.cssText || ''); if (m) return m[1];
         if (typeof p.layerName === 'string') return 'layer';
       }
       return null;
     };
+    // (whether a rule sets it !important: the page's own rules drop a declaration the browser lacks
+    // (browser-fact:unsupported-declaration-not-kept), so its sheet's text is parsed again with the property under a custom one's name, which every browser keeps, and the rule at the same
+    // place read; null where the sheet has no text to read or the page has changed its rules since)
+    const HANG = '--hanging-punctuation', { split, heavier, weightOf } = selectors();
+    const parsed = (sh) => {
+      if (!texts.has(sh)) {
+        let own = null;
+        try {
+          let text = sh.ownerNode && sh.ownerNode.localName === 'style' ? sh.ownerNode.textContent : null;
+          if (text == null && sh.href) { const q = new XMLHttpRequest(); q.open('GET', sh.href, false); q.send(); if (q.status === 200) text = q.responseText; }
+          if (text != null) { own = new CSSStyleSheet(); own.replaceSync(text.replace(/(^|[^\w-])hanging-punctuation(?=\s*:)/gi, `$1${HANG}`)); }
+        } catch { own = null; }
+        texts.set(sh, own);
+      }
+      return texts.get(sh);
+    };
+    const importantIn = (x) => {
+      const at = []; let p = x;
+      // (a constructed sheet keeps no @import, cssom-1 §6.1.2, so they are left out of the count)
+      for (; p.parentRule; p = p.parentRule) at.unshift([...p.parentRule.cssRules].indexOf(p));
+      const sh = p.parentStyleSheet, own = sh && parsed(sh); if (!own) return null;
+      at.unshift([...sh.cssRules].filter((y) => !y.styleSheet).indexOf(p));
+      let y = own; for (const i of at) y = y && y.cssRules && y.cssRules[i];
+      return y && y.selectorText === x.selectorText ? y.style.getPropertyPriority(HANG) === 'important' : null;
+    };
+    const hangs = (v) => v !== 'none' && !wide.includes(v.toLowerCase());
     each(n.ownerDocument.styleSheets, (r) => {
       const m = r.conditionText && /^\(\s*hanging-punctuation\s*:\s*([^)]+?)\s*\)$/.exec(r.conditionText);
-      if (m) { each([r], (x) => { if (x.selectorText) set.push({ q: x.selectorText, v: m[1], at: around(x, r) }); return !!x.selectorText || off(x); }); return true; }
+      if (m) { each([r], (x) => { if (x.selectorText) set.push({ x, q: x.selectorText, v: m[1], at: around(x, r) }); return !!x.selectorText || off(x); }); return true; }
       return off(r);
     });
     for (let el = n; el && set.length; el = el.parentElement) {
       const hits = set.filter(({ q, v }) => { try { return el.matches(q); } catch { if (el === n) unsaid.push(`\`${q}\`: a selector the page cannot match, so its \`hanging-punctuation: ${v}\` is not read`); return false; } });
       if (!hits.length) continue;
-      const last = hits.at(-1), some = [last, ...hits].find((h) => h.v !== 'none' && !wide.includes(h.v.toLowerCase())), odd = hits.find((h) => h.at && (h.at !== 'layer' || hits.some((o) => o.v !== h.v)));
+      // (weighed only where the rules disagree; a list's weight is its heaviest selector that holds, Selectors 4 §17)
+      const apart = hits.some((h) => h.v !== hits[0].v);
+      if (apart) for (const h of hits) { h.important = importantIn(h.x); h.weight = split(h.q).filter((q) => { try { return el.matches(q); } catch { return false; } }).map(weightOf).reduce((a, b) => (heavier(b, a) > 0 ? b : a), [0, 0, 0]); }
+      const last = apart ? hits.reduce((a, b) => ((b.important - a.important || heavier(b.weight, a.weight)) >= 0 ? b : a)) : hits.at(-1);
+      const some = [last, ...hits].find((h) => hangs(h.v)), untold = apart && hits.some((h) => h.important === null), odd = hits.find((h) => h.at && (h.at !== 'layer' || hits.some((o) => o.v !== h.v)));
       if (some && odd) unsaid.push(`\`hanging-punctuation: ${some.v}\`: a rule for it stands in an @${odd.at}, which is not weighed, so it is not read`);
+      else if (some && untold) unsaid.push(`\`hanging-punctuation: ${some.v}\`: another rule disagrees, and whether either is !important is not told by a sheet whose text is not readable, so it is not read`);
       // (a run of a text is said by its text)
       else if (some && el !== n) { if (last === some && !n.hasAttribute('data-run')) unsaid.push(`\`hanging-punctuation: ${some.v}\`: set on an ancestor and inherited, which is not read`); } else hang = last.v;
       break;

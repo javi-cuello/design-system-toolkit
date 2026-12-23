@@ -87,6 +87,13 @@
       "status": "checked",
       "source": "tools/component-contract/test-from-code.mjs \"in Chrome, a height in per cent of a parent its content sizes leaves the box at its own content, in a row that stretches as in any other, and in a grid cell it is a share of the row; sizeFromCss says each\" and \"…and of a parent itself sized in per cent it is a share, or its own content, by what holds that parent, which sizeFromCss says it cannot tell\" (in Chrome) and \"in Chrome, a height in per cent of a parent that a row or a grid stretches is that share, and its own content where the parent is not stretched; it reads so\" (in Chrome), \"in Chrome, a height in per cent of a parent grown in a column of stated height, pinned top and bottom, sized by a share that resolves or by a ratio is that share, and its own content under one pinned at the top alone, given only a least height or sized by its content; it reads so, and the page is left as it was\" (in Chrome) and \"in Chrome, a part that fills its row's height up to a cap is as tall as the row or the cap, in a row that hugs as in one of stated height, and reads back a fill; where a hugging row centres it or ends it the cap holds it at the start, said\" (in Chrome); CSS Flexbox 1 §9.4 (https://www.w3.org/TR/css-flexbox-1/#algo-stretch), CSS 2 §10.5 (https://www.w3.org/TR/CSS22/visudet.html#the-height-property), CSS Sizing 3 §5.2.1",
       "on": "2026-12-23"
+    },
+    {
+      "id": "unsupported-declaration-not-kept",
+      "fact": "Chrome's CSSOM keeps no declaration of a property the browser lacks, so neither its value nor its !important can be read from the rule: of `@supports (hanging-punctuation: first) { .t { hanging-punctuation: first !important; } }` only the condition's text and the selector remain. The same text parsed with the property under a custom one's name keeps both.",
+      "status": "checked",
+      "source": "tools/component-contract/test-from-code.mjs \"…and of several rules that select the text the one the cascade picks is read: the heavier selector, then !important over it, the later where they tie\" and \"…a linked sheet's and an imported one's read from its text; one the page has changed since is said, never guessed\" (in Chrome); the rule is CSS Syntax 3, https://www.w3.org/TR/css-syntax-3/#error-handling",
+      "on": "2026-12-23"
     }
   ]
 }

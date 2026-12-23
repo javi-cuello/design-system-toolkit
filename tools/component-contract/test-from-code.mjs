@@ -5644,6 +5644,25 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
       const got = {}; for (const [k, v] of Object.entries(sheets)) got[k] = await said(v);
       ok('…and where the sheet\'s order does not settle it (a layer against another rule, a container, another feature test, an ancestor\'s inherited) it is said, never read or passed over',
         JSON.stringify(got) === JSON.stringify({ 'a layer over it': 'false @layer', 'a layer inside the test': 'false @layer', 'a layer alone': 'true', 'a container': 'false @container', 'another test': 'false @supports', 'an ancestor': 'false ancestor', 'an ancestor, set back': 'false', 'an ancestor of none': 'false' }), JSON.stringify(got));
+      // (the cascade's order, css-cascade-5 §6.1: importance, then specificity, Selectors 4 §17, then sheet order; Chrome drops the declaration, so
+      // !important is read from the sheet's text, a linked sheet's too)
+      const bang = (v, q) => on(v, q).replace('; }', ' !important; }'), won = {};
+      for (const [k, v] of Object.entries({ 'a heavier selector earlier': `${on('first', '.up .t')} ${on('none')}`, 'a heavier one that sets it back': `${on('none', '.up .t')} ${on('first')}`, 'the heaviest of a list that holds': `${on('none', '#no, .t')} ${on('first', 'span.t')} ${on('none', ':where(.up) .t')}`,
+        '!important earlier': `${bang('first', '.t')} ${on('none', '.up .t')}`, '!important that sets it back': `${bang('none', '.t')} ${on('first', '.up .t')}`, 'a tie by order': `${on('none', '.up > .t')} ${on('first', '.up .t')}`, 'a tie set back': `${on('first', '.up > .t')} ${on('none', '.up .t')}`,
+        'an ancestor\'s heavier': `${on('none', '.up')} ${on('first', 'div.up')} ${on('none', '.up')}`, 'a scope': `@scope (.up) { ${on('first')} }` })) won[k] = await said(v);
+      ok('…and of several rules that select the text the one the cascade picks is read: the heavier selector, then !important over it, the later where they tie', JSON.stringify(won) === JSON.stringify({ 'a heavier selector earlier': 'true', 'a heavier one that sets it back': 'false', 'the heaviest of a list that holds': 'true',
+        '!important earlier': 'true', '!important that sets it back': 'false', 'a tie by order': 'true', 'a tie set back': 'false', 'an ancestor\'s heavier': 'false ancestor', 'a scope': 'false @scope' }), JSON.stringify(won));
+      const linked = {}, { createServer } = await import('node:http');
+      const sheetText = `${bang('first', '.t')} ${on('none', '.up .t')}`, server = createServer((q, r) => { const page = q.url === '/'; r.writeHead(200, { 'content-type': page ? 'text/html' : 'text/css' }); r.end(page ? '<!doctype html><link rel="stylesheet" href="/a.css"><div class="up"><span class="t" data-t>Hi</span></div>' : q.url === '/a.css' ? '@import "/b.css";' : sheetText); });
+      await new Promise((r) => server.listen(0, '127.0.0.1', r));
+      try {
+        await navigate(tab, `http://127.0.0.1:${server.address().port}/`);
+        const read = () => call(tab, ([src, W]) => { const typeOf = new Function(`return ${src}`)(), n = document.querySelector('[data-t]'), t = typeOf(n, getComputedStyle(n), W); return [!!(t.face && t.face.hangingPunctuation), (t.unsaid || []).filter((x) => /!important is not told/.test(x)).length]; }, [textTypeSource(), WEIGHT]);
+        linked.read = await read();
+        await call(tab, () => { document.styleSheets[0].cssRules[0].styleSheet.insertRule('.new { top: 0 }', 0); }, []);
+        linked.changed = await read();
+      } finally { server.close(); }
+      ok('…a linked sheet\'s and an imported one\'s read from its text; one the page has changed since is said, never guessed', JSON.stringify(linked) === JSON.stringify({ read: [true, 0], changed: [false, 1] }), JSON.stringify(linked));
     } finally { await browser.close(); }
   }
 }
