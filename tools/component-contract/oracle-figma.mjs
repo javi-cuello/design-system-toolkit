@@ -1217,12 +1217,12 @@ export function partOurs(e) {
  * the component's own id. A part no recorded id names is `unrecorded`: which layer it is is not said, so it is not
  * compared. Two drawn layers recorded as one part are ambiguous, never the first. An imported main's own layers carry
  * ids of this file, not the library's its instances' layers carry (figma-fact:remote-main-ids-differ): there `trees` is
- * the walk of the very component the instance names by id, and its layers are found by place (byPlace).
+ * the walk of the very component the instance names by id, and its layers are found by place (derive's layersByPlace).
  */
 export function addressParts(flat, variant, partOf, { inst = false, trees = null } = {}) {
   const found = new Map([['root', variant]]), ambiguous = new Map(), taken = new Set([variant]);
   const pre = `I${String(variant.id).replace(/^I/, '')};`;
-  const placed = trees && trees.length ? byPlace(variant, trees) : null;
+  const placed = trees && trees.length ? layersByPlace(variant, trees) : null;
   const idIn = (id) => { if (placed) return placed.get(id) ?? null; if (!inst) return id; if (typeof id !== 'string' || !id.startsWith(pre)) return null; const rest = id.slice(pre.length); return rest.includes(';') ? `I${rest}` : rest; };
   // (`met`: each layer a recorded id names, a hidden one too)
   const at = new Map(), met = new Map([[variant, 'root']]);
@@ -1239,32 +1239,6 @@ export function addressParts(flat, variant, partOf, { inst = false, trees = null
   // be it. A component copied from another file keeps, in its instances, the ids its layers had there, which no walk reads)
   const seen = new Set(met.values()), short = new Set(Object.keys(flat).filter((id) => id !== 'root' && !seen.has(id)).map((id) => flat[id].parent || 'root').filter((id) => seen.has(id)));
   return { found, ambiguous, taken, unrecorded, met, short };
-}
-
-/* Each layer of a placed instance to the id the walk recorded its counterpart in the instance's own main at, by place: an
-   instance changes neither the order nor the number of its main's layers (figma-fact:no-nested-position-override), and the
-   walk records each layer's place among all its parent's, hidden ones counted (`index`). `trees`: the walks of that one
-   main, a boolean's flip among them. Inside a nested instance of the component the main holds there, by the rest of the
-   id, which an import keeps (figma-fact:library-ids-carry-across-files). What the instance can fill or swap (a slot, a
-   nested instance of another component) is not followed. */
-function byPlace(inst, trees) {
-  const out = new Map();
-  const go = (n, recs) => (n.children || []).forEach((c, i) => {
-    const at = recs.flatMap((r) => (r.children || []).filter((k) => k.index === i && typeof k.id === 'string'));
-    if (new Set(at.map((k) => k.id)).size !== 1) return;
-    out.set(c.id, at[0].id);
-    if (c.type === 'SLOT' || (c.type === 'INSTANCE' && at.some((k) => k.instanceOfId !== c.componentId))) return;
-    if (c.type === 'INSTANCE') {
-      const rests = new Map(), read = (k, own) => { for (const x of k.children || []) { if (typeof x.id === 'string' && x.id.startsWith(own)) rests.set(x.id.slice(own.length), x.id); read(x, own); } };
-      for (const k of at) read(k, `I${k.id.replace(/^I/, '')};`);
-      const tie = (x) => { for (const y of x.children || []) { const id = rests.get(y.id.slice(c.id.length + 1)); if (id) out.set(y.id, id); tie(y); } };
-      tie(c);
-      return;
-    }
-    go(c, at);
-  });
-  go(inst, trees);
-  return out;
 }
 
 /* REST layers no part took, by their path in Figma's tree, inside an instance only where the walk goes (an instance
@@ -1733,7 +1707,7 @@ const SPELL = "an instance's props its main's contract cannot spell";
 // the fields a placed instance says of itself, never its main's
 const OWN = ['kind', 'component', 'key', 'with', 'withKeys', 'swappedBy'];
 // an instance's styling, unsaid where it is its own component's root's (derive's ownStyling)
-const { OWN: STYLED, partsById, atProps, GROUPED, groupWords, groupConstraints } = require('./derive.cjs');
+const { OWN: STYLED, partsById, layersByPlace, atProps, GROUPED, groupWords, groupConstraints } = require('./derive.cjs');
 // a value as JSON with every object's keys in order
 const sortedJson = (v) => JSON.stringify(v, (_, w) => (w && typeof w === 'object' && !Array.isArray(w) ? Object.fromEntries(Object.entries(w).sort(([a], [b]) => (a < b ? -1 : 1))) : w));
 // one component named by its set or by its folder (Icon, Icons/Icon, Set / Icon)

@@ -1343,6 +1343,21 @@ ok('combinations too many to list are said to be unlisted, never left to read as
     const c = derive(bar, ['Button'], { mains: mainsFrom({ Button: { name: 'Button', id: '1:1', props: {}, variants: [btnV] } }) });
     ok('…a renamed layer the walk records by its component layer\'s id is matched by it: the instance cut to that layer, its name kept, no gap',
       JSON.stringify(Object.keys(c.anatomy)) === JSON.stringify(['root', 'button', 'button/glyph']) && !('unstated' in c), JSON.stringify([Object.keys(c.anatomy), c.unstated])); }
+  // (an imported main's own layers carry this file's ids and its instances' the library's (figma-fact:remote-main-ids-differ):
+  // each is paired by its place among the main's layers drawn at the instance's props, the oracle's rule, layersByPlace; so
+  // a clip the instance stops is said. Not where the instance shows or hides one itself, or is another component's)
+  { const box = (id, name, more = {}) => ({ name, id, type: 'FRAME', sizing: 'FIXED/FIXED', w: 16, h: 16, ...more });
+    const main = { name: 'Mark', id: '7:1', props: { Kind: ['One', 'Two'] }, variants: ['One', 'Two'].map((v, n) => ({ name: `Kind=${v}`, type: 'COMPONENT', id: `7:${n + 2}`, layout: 'HORIZONTAL', align: 'MIN/MIN', sizing: 'HUG/HUG',
+      children: [box(`7:${n}1`, 'Tile', { index: 1, clips: true, fills: ['C/tile'] }), box(`7:${n}2`, 'Art', { index: 2, clips: true, fills: ['C/art'] })] })) };
+    const host = (more = {}) => ({ name: 'Bar', id: '2:1', props: {}, variants: [{ name: 'Bar', type: 'COMPONENT', id: '2:2', layout: 'HORIZONTAL', align: 'MIN/MIN', sizing: 'HUG/HUG', children: [
+      { name: 'Mark', type: 'INSTANCE', id: '2:3', instanceOf: 'Mark', instanceOfId: '7:1', props: { Kind: 'Two' }, overrides: ['clipsContent,name'], layout: 'HORIZONTAL', align: 'MIN/MIN', sizing: 'HUG/HUG', children: [
+        box('I2:3;900:4', 'Renamed', { fills: ['C/tile'] }), box('I2:3;900:6', 'Art', { clips: true, fills: ['C/art'] })], ...more }] }] });
+    const of = (more) => { const c = derive(host(more), ['Mark'], { mains: mainsFrom({ Mark: main }) }); return [(c.anatomy['mark/renamed'] || {}).overflow, ((c.unstated || {}).gaps || []).map((g) => g.at)]; };
+    const red = JSON.stringify([undefined, ['mark/renamed']]);
+    // covers derive: instance-overrides
+    ok('…a layer of an imported main is matched by its place in the main the instance names: the clip it stops said; none where the instance hides or shows one, names another main, or draws another number',
+      JSON.stringify(of()) === JSON.stringify(['visible', []]) && JSON.stringify(of({ overrides: ['visible'] })) === red && JSON.stringify(of({ instanceOfId: '7:9' })) === red
+      && JSON.stringify(of({ children: host().variants[0].children[0].children.slice(0, 1) })) === red, JSON.stringify([of(), of({ overrides: ['visible'] }), of({ instanceOfId: '7:9' }), of({ children: host().variants[0].children[0].children.slice(0, 1) })])); }
   // (two layers of one name, the first hidden in the instance: the second is walked under the first's address, and by
   // that name was held to the first, so read as having cleared its fill)
   for (const withIds of [true, false]) {

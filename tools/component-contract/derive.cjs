@@ -824,12 +824,12 @@ const PLACE_ASIDE = new WeakMap();
 /* That place given back to a layer: the walk reads a group's child from the frame holding the group, and
    it is taken in the group's box, as one outside an instance is (figma-fact:rest-group-child-placed-in-the-group). */
 const placeBack = (p) => (p.group && p.absolute ? { ...p, absolute: { ...p.absolute, x: +(p.absolute.x - p.group.x).toFixed(6), y: +(p.absolute.y - p.group.y).toFixed(6) } } : p);
-/* Each part's node id as the walk records it (0.135.0 on), by part id, per flat anatomy (flatten), and per contract each
+/* Each part's layer as the walk records it (its node id, 0.135.0 on), by part id, per flat anatomy (flatten), and per contract each
    main layer's node id to its part (deriveWith, every tree read): how ownInsides matches a layer renamed in an instance
    to its component's part by the record, `I<instance>;<layer>`, rather than by its place. */
-const NODE_IDS = new WeakMap();
+const WALKED_AT = new WeakMap();
 const PART_OF_ID = new WeakMap();
-// each of a contract's walked trees' overrides, by part, with the props the tree was drawn at
+// each of a contract's walked trees (`tree`) and its overrides, by part, with the props the tree was drawn at
 // (overriddenAt): kept beside the contract as PART_OF_ID is, never written
 const OVERRIDDEN = new WeakMap();
 
@@ -842,7 +842,7 @@ function flatten(list, characters = new Map(), known = [], axes = [], turned = n
   const out = {}, aside = new Map();
   PLACE_ASIDE.set(out, aside);
   const ids = new Map();
-  NODE_IDS.set(out, ids);
+  WALKED_AT.set(out, ids);
   const nodeAt = new Map(list.map((x) => [keyOf(x.segs), x.node])), byKey = new Map(list.map((x) => [keyOf(x.segs), x]));
   for (const { node, segs, parent, order } of list) {
     // in a box no auto layout places (nor an instance, whose own layers it are), a part is at its point in it
@@ -922,7 +922,7 @@ function flatten(list, characters = new Map(), known = [], axes = [], turned = n
     // (by the slot property the walk records it is, snapshot DEFAULTS_RELEASE on; a walk before it records none: left unwritten, a
     // gap, never the property named after the layer, which a set holding two `Content` slots would name twice; no-guess)
     const id = idOf(segs);
-    if (typeof node.id === 'string') ids.set(id, node.id);
+    ids.set(id, node);
     if (node.type === 'SLOT' && !inInstance) {
       // (the properties the record says this layer is in this variant: one is its property; two, or one in another
       // variant only, no record for this one; never the last one listed)
@@ -1366,7 +1366,7 @@ function anatomies(trees, characters, known, L, mains = null, found = null, axes
     const whole = new Set();
     for (let grew = true; grew;) {
       grew = false;
-      for (const f of flat) { const here = new Set(); ownInsides(JSON.parse(JSON.stringify(f.anatomy)), mains, { whole, found: here, ids: NODE_IDS.get(f.anatomy), stretched: true }); for (const h of here) if (!whole.has(h)) { whole.add(h); grew = true; } }
+      for (const f of flat) { const here = new Set(); ownInsides(JSON.parse(JSON.stringify(f.anatomy)), mains, { whole, found: here, ids: WALKED_AT.get(f.anatomy), stretched: true }); for (const h of here) if (!whole.has(h)) { whole.add(h); grew = true; } }
     }
     // (and, for `found` alone, an instance walked with no layer showing, `emptied`: its every layer hidden there, which no
     // layer of the contract can say, so the drawing hides them all; never a reason to keep it whole elsewhere, which would
@@ -1382,7 +1382,7 @@ function anatomies(trees, characters, known, L, mains = null, found = null, axes
     const stretchedKept = new Set();
     for (const [i, f] of flat.entries()) {
       const a = JSON.parse(JSON.stringify(f.anatomy)), hits = new Set();
-      ownInsides(a, mains, { whole, emptied: emptiedOf(i), ids: NODE_IDS.get(f.anatomy), stretchedHits: hits, stretched: true });
+      ownInsides(a, mains, { whole, emptied: emptiedOf(i), ids: WALKED_AT.get(f.anatomy), stretchedHits: hits, stretched: true });
       for (const k of Object.keys(a)) if (!hits.has(k) && f.anatomy[k] && !Object.keys(a).some((o) => o.startsWith(k + '/') && hits.has(o))) stretchedKept.add(k);
     }
     for (const [i, f] of flat.entries()) {
@@ -1662,6 +1662,42 @@ function overriddenAt(m, at, k) {
   for (const r of OVERRIDDEN.get(m) || []) if (Object.entries(r.when).every(([p, v]) => at[p] === v)) for (const o of r.by.get(k) || []) for (const f of String(o).split(',')) for (const y of fieldsOf(f)) out.add(y);
   return [...out].sort();
 }
+/* Each layer of a placed instance to the id the walk recorded its counterpart in the instance's own main at, by place: an
+   instance changes neither the order nor the number of its main's layers (figma-fact:no-nested-position-override), and the
+   walk records each layer's place among all its parent's, hidden ones counted (`index`). The one rule the contract
+   (drawnByPlace) and the oracle (REST's tree) pair by. `trees`: the walks of that one main, a boolean's flip among them.
+   `mainOf`: the main's id an instance names; `seats`: the place in the main of each child listed, null where not said.
+   Inside a nested instance of the component the main holds there, by the rest of the id, which an import keeps
+   (figma-fact:library-ids-carry-across-files). What the instance can fill or swap (a slot, a nested instance of another
+   component) is not followed. */
+function layersByPlace(inst, trees, { mainOf = (n) => n.componentId, seats = (n) => n.children.map((_, i) => i) } = {}) {
+  const out = new Map();
+  const go = (n, recs) => { const at = (n.children || []).length ? seats(n, recs) : null; if (at) n.children.forEach((c, i) => pair(c, recs.flatMap((r) => (r.children || []).filter((k) => k.index === at[i] && typeof k.id === 'string')))); };
+  const pair = (c, at) => {
+    if (new Set(at.map((k) => k.id)).size !== 1) return;
+    out.set(c.id, at[0].id);
+    if (c.type === 'SLOT' || (c.type === 'INSTANCE' && at.some((k) => k.instanceOfId !== mainOf(c)))) return;
+    if (c.type !== 'INSTANCE') return go(c, at);
+    const rests = new Map(), read = (k, own) => { for (const x of k.children || []) { if (typeof x.id === 'string' && x.id.startsWith(own)) rests.set(x.id.slice(own.length), x.id); read(x, own); } };
+    for (const k of at) read(k, `I${k.id.replace(/^I/, '')};`);
+    const tie = (x) => { for (const y of x.children || []) { const id = typeof y.id === 'string' && rests.get(y.id.slice(c.id.length + 1)); if (id) out.set(y.id, id); tie(y); } };
+    tie(c);
+  };
+  go(inst, trees);
+  return out;
+}
+/* The same for an instance as the walk records it: it lists the layers drawn, in order, and no place. So the nth is the
+   nth the main draws at the instance's props (`draws`), only where the instance overrides no layer's visibility and lists
+   as many; anything else is not said, and stays unpaired. The trees are the ones at those props in the main it names by id. */
+function drawnByPlace(node, m, at, draws) {
+  if (!node.instanceOfId || !m.figma || m.figma.id !== node.instanceOfId || (node.overrides || []).some((o) => String(o).split(',').includes('visible'))) return null;
+  const trees = (OVERRIDDEN.get(m) || []).filter((r) => r.tree && Object.entries(r.when).every(([p, v]) => at[p] === v)).map((r) => r.tree);
+  const shown = (k) => draws(k) || (k.children || []).some(shown);
+  return layersByPlace(node, trees, { mainOf: (n) => n.instanceOfId, seats: (n, recs) => {
+    const own = [...new Set(recs.flatMap((r) => (r.children || []).filter(shown).map((k) => k.index)))].sort((x, y) => x - y);
+    return own.length === n.children.length && own.every(Number.isInteger) ? own : null;
+  } });
+}
 function placedAs(anatomy, id, m, mains) {
 const e = anatomy[id];
 const drawn = atProps(m, e.with);
@@ -1902,7 +1938,7 @@ const scaledBoth = (c) => !!c && c.horizontal === 'scale' && c.vertical === 'sca
 const asInInstance = (e) => { delete e.absolute; if (!scaledBoth(e.constraints)) delete e.constraints; return e; };
 // (`named`: whether a layer's name inside an instance is the instance's to say, an override (the design's, and wholeIn's
 // question of it); a reading from code names no layer, so it matches by place alone)
-function ownInsides(anatomy, mains, { partial = false, whole = new Set(), coloured = null, reading = false, named = !reading, found = null, folded = null, emptied = null, cuts = null, cutParts = null, stretchedHits = null, stretchedKept = null, stretched = false, written = writtenBy(mains), ids = NODE_IDS.get(anatomy) } = {}) {
+function ownInsides(anatomy, mains, { partial = false, whole = new Set(), coloured = null, reading = false, named = !reading, found = null, folded = null, emptied = null, cuts = null, cutParts = null, stretchedHits = null, stretchedKept = null, stretched = false, written = writtenBy(mains), ids = WALKED_AT.get(anatomy) } = {}) {
   ownStyling(anatomy, mains, written);
   // (a nested instance an outer instance's turn kept as drawing another style, stroke, fill or effect than that
   // instance's component draws there: an inner instance's component drawing it alike does not make it that one's, as
@@ -1959,10 +1995,11 @@ function ownInsides(anatomy, mains, { partial = false, whole = new Set(), colour
     const byPlace = new Set();
     const match = placedMatch(M, Object.fromEntries(inner.map((k) => [k.slice(id.length + 1), anatomy[k]])), { reading, placed: byPlace });
     if (!reading) {
-      const partOf = PART_OF_ID.get(m), own = ids && ids.get(id), toKey = new Map(Object.entries(back || {}).map(([k, v]) => [v, k]));
+      const partOf = PART_OF_ID.get(m), at = ids && ids.get(id), own = at && at.id, toKey = new Map(Object.entries(back || {}).map(([k, v]) => [v, k]));
       const pre = typeof own === 'string' ? `I${own.replace(/^I/, '')};` : null;
+      const placedIds = partOf && at ? drawnByPlace(at, m, propsAt(m, e.with), (k) => { const p = partOf.get(k.id); return p != null && !!(M[toKey.get(p)] || M[p]); }) : null;
       const recorded = (r) => {
-        const nid = ids && ids.get(`${id}/${r}`);
+        const nid = ids && (ids.get(`${id}/${r}`) || {}).id;
         if (!partOf || !pre || typeof nid !== 'string' || !nid.startsWith(pre)) return null;
         const rest = nid.slice(pre.length), asId = (x) => (x.length > 1 ? `I${x.join(';')}` : x[0]);
         let part = partOf.get(asId(rest.split(';')));
@@ -1976,6 +2013,8 @@ function ownInsides(anatomy, mains, { partial = false, whole = new Set(), colour
             if (tp != null) part = tp === 'root' ? sid : `${sid}/${tp}`;
           }
         }
+        // (an imported main's own layers carry this file's ids, its instances' the library's: by place, layersByPlace)
+        if (part == null && placedIds) part = partOf.get(placedIds.get(nid));
         return part == null ? null : toKey.get(part) || (M[part] ? part : null);
       };
       // every layer by its id first; a name says which part only where no id does, no id took that part, and the component
@@ -2703,7 +2742,7 @@ function deriveBody(stored, known, { stateAxis = HOUSE.stateAxis || null, pointe
   // (each layer's node id, in every tree read, to the part it is: PART_OF_ID, for an instance of this component)
   PART_OF_ID.set(contract, partsOf(trees));
   // (and each tree's overrides, by part, at the props it was drawn at: OVERRIDDEN, for overriddenAt)
-  OVERRIDDEN.set(contract, rows.map((r, i) => ({ when: r.when, by: new Map(trees[i].list.filter(({ node }) => node && Array.isArray(node.overrides) && node.overrides.length).map(({ node, segs }) => [idOf(segs), node.overrides])) })));
+  OVERRIDDEN.set(contract, rows.map((r, i) => ({ when: r.when, tree: (trees[i].list.find(({ segs }) => !segs.length) || trees[i].list[0] || {}).node, by: new Map(trees[i].list.filter(({ node }) => node && Array.isArray(node.overrides) && node.overrides.length).map(({ node, segs }) => [idOf(segs), node.overrides])) })));
   const off = (r) => Object.keys(defaults).filter((k) => r.when[k] !== defaults[k]);
   for (const size of [1, 2, 3]) {
     for (const r of rows.slice(1)) {
@@ -3000,4 +3039,4 @@ function wholeIn(all, mains, { reading = false } = {}) {
   return out;
 }
 
-module.exports = { partsById, GROUPED, groupWords, groupConstraints, fieldsOf, sameParts, writtenOf, dims, cornered, derive, expand, selfCheck, flipPoint, SHAPE, variantDefaults, bridge, fold, mainsFrom, atProps, propsAt, glyphColour, glyphCollections, ownGlyphOf, placedGlyphs, ownStyling, OWN, normalForm, cornerless, byComponentName, ownGlyph, ownInsides, asPlaced, placedMatch, placedAs, wholeHosts, wholeIn, textGrows, overlaps, drawnChildren, FACTS };
+module.exports = { partsById, layersByPlace, GROUPED, groupWords, groupConstraints, fieldsOf, sameParts, writtenOf, dims, cornered, derive, expand, selfCheck, flipPoint, SHAPE, variantDefaults, bridge, fold, mainsFrom, atProps, propsAt, glyphColour, glyphCollections, ownGlyphOf, placedGlyphs, ownStyling, OWN, normalForm, cornerless, byComponentName, ownGlyph, ownInsides, asPlaced, placedMatch, placedAs, wholeHosts, wholeIn, textGrows, overlaps, drawnChildren, FACTS };
