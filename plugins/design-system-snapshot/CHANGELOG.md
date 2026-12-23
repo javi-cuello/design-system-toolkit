@@ -1,6 +1,10 @@
 # Changelog — Design system snapshot
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.147.2] - 2026-12-23
+### Fixed
+- A gradient's stop bound to a variable Figma does not answer is named by the variable's id, as a paint is; it was written as its colour, as if nothing were bound. Retake needed for it to show.
+
 ## [0.147.1] - 2026-12-23
 ### Fixed
 - Whether a layer stays put or sticks by its own word (`scrollBehavior`) is asked only of a layer read from REST: Figma's own layers have no such property.
