@@ -1358,6 +1358,17 @@ ok('combinations too many to list are said to be unlisted, never left to read as
     ok('…a layer of an imported main is matched by its place in the main the instance names: the clip it stops said; none where the instance hides or shows one, names another main, or draws another number',
       JSON.stringify(of()) === JSON.stringify(['visible', []]) && JSON.stringify(of({ overrides: ['visible'] })) === red && JSON.stringify(of({ instanceOfId: '7:9' })) === red
       && JSON.stringify(of({ children: host().variants[0].children[0].children.slice(0, 1) })) === red, JSON.stringify([of(), of({ overrides: ['visible'] }), of({ instanceOfId: '7:9' }), of({ children: host().variants[0].children[0].children.slice(0, 1) })])); }
+  // (an icon whose colour style its component clears, swapped for one that paints itself with a style: the instance's
+  // drawing equals that target's root, which its component's word would hide, so the instance says it)
+  { const icon = (name, id, key, fill) => ({ name, id, key, props: {}, variants: [{ name, type: 'COMPONENT', id: `${id}1`, w: 16, h: 16, sizing: 'FIXED/FIXED', ...(fill && { fills: ['Clear/clear'], fillStyle: 'Clear/clear' }), children: [] }] });
+    const at = (iid, name, key, more = {}) => ({ name: 'Icon', type: 'INSTANCE', id: iid, instanceOf: name, instanceOfKey: key, w: 16, h: 16, sizing: 'FIXED/FIXED', ...more });
+    const row = (children) => ({ layout: 'HORIZONTAL', align: 'MIN/MIN', sizing: 'HUG/HUG', children });
+    const link = (over) => ({ name: 'Link', id: '4:1', key: 'kl', props: { Icon: 'INSTANCE_SWAP' }, links: { Icon: { kind: 'mainComponent', layers: [['Icon']] } }, variants: [{ name: 'Link', type: 'COMPONENT', id: '4:2', ...row([at('4:3', 'Arrow', 'ka', over ? { overrides: ['fills,fillStyleId'] } : { fills: ['Clear/clear'], fillStyle: 'Clear/clear' })]) }] });
+    const pop = { name: 'Pop', id: '5:1', props: {}, variants: [{ name: 'Pop', type: 'COMPONENT', id: '5:2', ...row([{ name: 'Link', type: 'INSTANCE', id: '5:3', instanceOf: 'Link', instanceOfKey: 'kl', props: { Icon: 'Launch' }, ...row([at('I5:3;4:3', 'Launch', 'kn', { fills: ['Clear/clear'], fillStyle: 'Clear/clear' })]) }]) }] };
+    const of = (over) => (derive(pop, ['Link', 'Arrow', 'Launch'], { mains: mainsFrom({ Link: link(over), Arrow: icon('Arrow', '6:1', 'ka', true), Launch: icon('Launch', '6:2', 'kn', true) }) }).anatomy['link/icon'] || {}).fillStyle;
+    // covers derive: instance-overrides nested-instance
+    ok('…a style a component clears on the icon it holds, drawn again by the one an instance swaps in, is said by the instance; one it leaves is not',
+      of(true) === 'Clear/clear' && of(false) === undefined, JSON.stringify([of(true), of(false)])); }
   // (two layers of one name, the first hidden in the instance: the second is walked under the first's address, and by
   // that name was held to the first, so read as having cleared its fill)
   for (const withIds of [true, false]) {

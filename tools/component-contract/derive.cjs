@@ -1698,6 +1698,7 @@ function drawnByPlace(node, m, at, draws) {
     return own.length === n.children.length && own.every(Number.isInteger) ? own : null;
   } });
 }
+const OVER_SWAP = ['fillStyle', 'border', 'background', 'shadow'];
 function placedAs(anatomy, id, m, mains) {
 const e = anatomy[id];
 const drawn = atProps(m, e.with);
@@ -1709,7 +1710,7 @@ let M = { ...drawn };
   // a swap the instance states (Icon: folder) draws that component where the swap points: compared so, its glyph
   // the swapped icon's own drawing, so only what an instance can override there (its colour) is compared
   // `into`: each swapped part (the component's own key) to the target whose drawing it now holds
-  const low = (x) => String(x).toLowerCase(), swapped = [], into = {}
+  const low = (x) => String(x).toLowerCase(), swapped = [], into = {}, over = {}
   let placedKey = null;
   for (const [pk, q] of Object.entries(m.props || {})) {
     if (q.type !== 'instance' || !(q.swaps || []).length) continue;
@@ -1754,6 +1755,9 @@ let M = { ...drawn };
         if (listed.length && isPlaced) { for (const f of new Set(listed.map((y) => y.split('.')[0]))) delete M[sid][f]; }
         else if (listed.length) gap(`${id}/${sid}`, 'swap-override-unattributed', `the walk lists ${listed.join(', ')} overridden in the swapped part, and records no id saying the part's own layer holds them, not one under it it skips (hidden, or past its depth)`);
         const O0 = walked.delete(sid) && was.component && mains(was.component, _k || null), oR = O0 && atProps(O0, was.with).root;
+        // (`over`: what the component says over the swapped-out component on that part; read without mains it says no
+        // clearing, so a style that component's root has and the part as walked lacks is one, as cleared() says it)
+        over[sid] = Object.fromEntries(OVER_SWAP.map((f) => [f, was[f] !== undefined ? was[f] : oR && oR[f] !== undefined ? CLEARED : undefined]).filter(([, v]) => v !== undefined));
         if (oR) {
           for (const f of OWN) if (M[sid][f] !== undefined && sorted(M[sid][f]) === sorted(oR[f])) delete M[sid][f];
           // (with the collection a dropped field's name was bound from, where nothing it still says names it, as ownStyling)
@@ -1820,7 +1824,7 @@ let M = { ...drawn };
   const at = propsAt(m, e.with), folded = (k) => ((m.clipFolded || {})[k] || []).some((c) => Object.entries(c).every(([p, v]) => at[p] === v));
   for (const [k, x] of Object.entries(M)) { const own = placed.back[k] || k; if (x && x.overflow === UNCLIPPED && walked.has(own) && folded(own) && x.component === (drawn[own] || {}).component) { const { overflow: _, ...rest } = x; M[k] = rest; } }
   ownStyling(M, mains);
-  return { M, swapped, back: placed.back, into };
+  return { M, swapped, back: placed.back, into, over };
 }
 
 /* `partial`: a reading that holds only some of an instance's layers (from-code reads the ones a contract keeps): no layer
@@ -1976,7 +1980,7 @@ function ownInsides(anatomy, mains, { partial = false, whole = new Set(), colour
       }
       continue;
     }
-    const { M, swapped, back, into } = placedAs(anatomy, id, m, mains);
+    const { M, swapped, back, into, over } = placedAs(anatomy, id, m, mains);
     const SHAPE_OF = new Set(['width', 'height', 'constraints']);
     const inner = Object.keys(anatomy).filter((k) => k.startsWith(id + '/'));
     // (one walked with nothing showing in it, `emptied`, that its component draws layers in: it hides them all, said in
@@ -2030,6 +2034,14 @@ function ownInsides(anatomy, mains, { partial = false, whole = new Set(), colour
         if (byPlace.has(r)) { delete match[r]; gap(`${id}/${r}`, 'placed-layer-unmatched', 'a layer renamed in the instance, matched to its component\'s part by place alone: the walk records no id (0.135.0 on) that says which part it is'); continue; }
         if (taken.has(mk) || Object.keys(M).some((o) => o !== mk && o !== 'root' && up(o) === up(mk) && !drawn.has(o) && called(o) === called(mk))) { delete match[r]; gap(`${id}/${r}`, 'placed-layer-unmatched', 'one of two layers its component names alike, the other not drawn here: the walk records no id (0.135.0 on) that says which of them it is'); }
       }
+    }
+    // what the component says over a part this instance swaps (`over`) is carried to the target by whoever reads the
+    // contract. Where the walk drew the target's own root there instead, left out above as that component's, it is said, or
+    // the component's word would hide it (an icon whose style a link clears, swapped for one that draws its own)
+    if (!reading) for (const [r, mk] of Object.entries(match)) {
+      const e = anatomy[`${id}/${r}`], o = over[back[mk]];
+      const m2 = o && e.kind === 'instance' && e.component && mains(e.component, e.key), R = m2 && atProps(m2, e.with).root;
+      if (R) for (const f of Object.keys(o)) if (e[f] === undefined && R[f] !== undefined && sorted(R[f]) !== sorted(o[f])) giveBack(e, f, R);
     }
     const drawnAs = new Set(Object.values(match));
     const opened = (up) => Object.values(match).some((mk) => mk.startsWith(`${up}/`));
