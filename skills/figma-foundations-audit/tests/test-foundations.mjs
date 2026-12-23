@@ -743,6 +743,30 @@ expect("and checkFacts reads the adapter's facts unchanged",
     [selfUsedOf(recsTW, "W"), wRun.ran.includes("tokens-unused"), /Card\/pad/.test(unusedNames(wRun)), /Card\/gap/.test(unusedNames(wRun))], [false, true, true, false]);
 }
 
+// A use reaches the variable it names, never its namesake in another collection (report ca2ef576, case F37).
+{
+  const { tokenChecks, liveChecks, namesUsed } = await import("../scripts/library.mjs");
+  const col = (n, values, more = {}) => ({ id: `VariableCollectionId:${n}:1`, key: `lib${n}`, modes: ["V"], values: { V: values }, alias: { V: {} }, keys: Object.fromEntries(Object.keys(values).map((k) => [k, `${n}-${k}`])), descriptions: {}, ...more });
+  const led = (n) => ({ id: `VariableID:${n}:9`, collection: n === 1 ? "Old" : "New", collectionId: `VariableCollectionId:${n}:1` });
+  // Old and New both hold `ink`; Use/text aliases New's, and Card binds Use/text
+  const store = (use, more = {}) => ({ _meta: { sources: { T: { plugin: "0.151.0", owns: { collections: ["Old", "New", "Use"] } } } },
+    collections: { Old: col(1, { ink: 1 }), New: col(2, { ink: 2 }), Use: col(3, { text: 2 }, use) }, textStyles: [], effects: [], ...more });
+  const card = namesUsed([{ name: "Card", fills: ["text"] }]);
+  const read = (tokens, used = card) => { const r = tokenChecks({ tokens, source: "T", used }); return [r.findings.filter((f) => f.rule === "tokens-unused").map((f) => `${f.where}: ${f.fix[0].slice(f.check.length + 2)}`), r.unstated]; };
+  const alias = { alias: { V: { text: "ink" } } };
+  expect("an alias reaches the variable its recorded collection holds, and its namesake in another collection is unused",
+    read(store({ ...alias, aliasTo: { V: { text: led(2) } } })), [["Old: ink."], undefined]);
+  expect("an alias an older snapshot names alone reaches every variable of the name, and the run says which were kept so",
+    read(store(alias)), [[], { gaps: [], assisted: { use: ["Old/ink", "New/ink"] } }]);
+  expect("a component reaches the variable its spec records by key, and its namesake in another collection is unused",
+    read(store({}), namesUsed([{ name: "Card", fills: ["ink", "text"], variables: { ink: { id: "VariableID:2:9", key: "2-ink", collectionId: "VariableCollectionId:2:1" }, text: { id: "VariableID:3:9", key: "3-text", collectionId: "VariableCollectionId:3:1" } } }])), [["Old: ink."], undefined]);
+  expect("a style reaches the variable of the collection its binding names, and its namesake in another collection is unused",
+    read(store({}, { textStyles: [{ name: "Body", bound: { fontSize: { collection: "New", name: "ink" } } }] })), [["Old: ink."], undefined]);
+  const twin = store({ ...alias, aliasTo: { V: { text: led(2) } } }); twin.collections.Old.keys.ink = "2-ink";
+  expect("a variable two collections hold under one key is one variable, used in both", read(twin), [[], undefined]);
+  expect("a live file follows an alias by the same record", liveChecks({ tokens: store({ ...alias, aliasTo: { V: { text: led(2) } } }), icons: [], iconSets: [], used: ["text"], components: 1 }, "T", { selfUsed: true }).tokens.findings.filter((f) => f.rule === "tokens-unused").map((f) => f.where), ["Old"]);
+}
+
 // Report f01da68f: the run hands on each component it read by its id, so a row follows a component drawn again.
 {
   const res = await checkFacts({ pages: pages("❖ INPUTS", "01 Select"), components: [{ ...comp("Select", "01 Select"), id: "4:1" }, { ...comp("Old", "01 Select"), id: "4:2" }, { ...comp("Bare", "01 Select"), id: undefined }] }, T);

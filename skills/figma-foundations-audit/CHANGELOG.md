@@ -1,6 +1,6 @@
 # Changelog — figma-foundations-audit
 
-- 1.38.2 (2026-12-23): a token only a later mode of its collection holds is checked too: names were read from the first mode alone. Case F36. A page the store counts no component on is empty, no gap. Case F33.
+- 1.38.2 (2026-12-23): a token only a later mode of its collection holds is checked too: names were read from the first mode alone. Case F36. A page the store counts no component on is empty, no gap. Case F33. A use reaches the token its record names, never a namesake. Case F37.
 - 1.38.1 (2026-12-23): where the unused check does not run, a live run gives each reason by itself: what Figma did not give, and that other files may use the tokens (report b61237ba). Case F34.
 - 1.38.0 (2026-12-23): a stored run finds which component a part is placed in by the key or id the instance records, and by name only where neither is stored. Two components of one name are told apart, and a same-named one of another library is not credited. Case F35.
 - 1.37.3 (2026-12-23): the report also names what a rule supplied in a stored run (`unstated.assisted`), beside the gaps. Case F33.

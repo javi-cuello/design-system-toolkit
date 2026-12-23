@@ -1441,6 +1441,55 @@ function writerOf(sources, kind, name) {
 if (typeof module !== 'undefined') module.exports = { OWNED, sortMap, sortCollection, canonical, namesOf, ownsOf, writerOf };
 
 return module.exports; })();
+const { writerOf } = ownsModule;
+const versionLess = (r, v) => {
+  const a = String(r).split('.').map(Number), b = String(v).split('.').map(Number);
+  for (let i = 0; i < 3; i++) if ((a[i] || 0) !== (b[i] || 0)) return (a[i] || 0) < (b[i] || 0);
+  return false;
+};
+const oldestRelease = (tokens) => {
+  const m = (tokens && tokens._meta) || {}, all = [m.plugin, ...Object.values(m.sources || {}).map((x) => x && x.plugin)];
+  if (all.slice(1).some((r) => !r) || (!m.sources && !m.plugin)) return null;
+  return all.filter(Boolean).reduce((a, b) => (versionLess(b, a) ? b : a), all.filter(Boolean)[0] || null);
+};
+function partHome(tokens, { variable, name = variable, collection, id, key }) {
+  const cols = tokens.collections || {}, keyOf = (n) => ((cols[n] || {}).keys || {})[name];
+  const homes = Object.keys(cols).filter((n) => Object.values(cols[n].values || {}).some((vals) => vals && vals[name] !== undefined));
+  if (name && key) {
+    // (an extended collection holds its parent's variables, under their keys: the one stated)
+    const own = homes.filter((n) => keyOf(n) === key);
+    if (own.length === 1 || own.includes(collection)) return { home: own.includes(collection) ? collection : own[0] };
+    if (own.length) return { why: `${name}, which ${own.join(' and ')} both hold` };
+  }
+  if (!name || !collection) return { why: `${name || id || 'a part'}, whose collection is not stated` };
+  const release = oldestRelease(tokens), old = !release || versionLess(release, variable === undefined ? '0.148.2' : '0.148.1'), apart = `${collection} (remote)`;
+  // (a key a collection holds that name under, not the binding's: another variable of the name)
+  const could = (n) => homes.includes(n) && !(key && keyOf(n)), at = could(collection), far = old && could(apart);
+  if (at && old && cols[apart]) return { why: `${name}, which ${far ? `${collection} and ${apart} both hold` : `${collection} holds and ${apart} may have held`}, and an older snapshot does not tell apart: retake it` };
+  if (at || far) return { home: at ? collection : apart };
+  return { why: homes.includes(collection) ? `another library's ${name}, not the one ${collection} holds` : `${name}, which ${collection} does not hold` };
+}
+function aliasHome(tokens, from, mode, name) {
+  const cols = tokens.collections || {}, c = cols[from];
+  if (!c.aliasTo) return null;
+  const to = ((c.alias || {})[mode] || {})[name], led = (c.aliasTo[mode] || {})[name];
+  if (!led) return { why: 'whose collection this snapshot does not record, though it records others' };
+  const id = led.collectionId, said = led.collection || id;
+  const far = (/^VariableCollectionId:([^/]+)\//.exec(id) || [])[1], key = (/^VariableID:([^/]+)\//.exec(led.id) || [])[1];
+  const byId = ([, x]) => x.id === id || (x.copies || []).includes(id), kept = ([, x]) => (x.keys || {})[to];
+  const entries = id ? Object.entries(cols).filter((e) => byId(e) || (far ? e[1].key === far : false)).filter(([n]) => far || !led.collection || n === led.collection) : [];
+  const holding = entries.filter(([, x]) => (x.modes || []).some((m) => ((x.values || {})[m] || {})[to] !== undefined));
+  if (!holding.length) return { why: `whose collection (${said}) this snapshot holds no ${entries.length ? 'such variable' : 'entry'} of` };
+  // (two libraries' collections joined under one name keep one variable of each name: another library's id carries its
+  // variable's key, which says whether the one kept is the one aliased)
+  const same = key ? holding.filter((e) => kept(e) === key) : [], open = key ? holding.filter((e) => !kept(e)) : holding;
+  if (same.length) return { home: (same.find(byId) || same.find(([, x]) => !x.remote) || same[0])[0] };
+  if (!open.length) return { why: `another library's than the one ${holding[0][0]} holds` };
+  if (open.length > 1) return { why: `whose collection this snapshot does not settle: which of ${open.map(([n]) => n).join(' and ')} it is` };
+  const [home] = open[0], sources = (tokens._meta || {}).sources || {}, wrote = writerOf(sources, 'collections', from), holds = writerOf(sources, 'collections', home);
+  if (far || home === from || Object.keys(sources).length < 2 || (wrote && wrote === holds)) return { home };
+  return { why: wrote && holds ? `another file's than the one ${home} holds` : `whose file this snapshot does not settle: which file's ${home} it holds (take each file's again)` };
+}
 // @runs: tools/figma-audit/server.mjs (its /library-checks route and its snapshot watch) and tools/figma-audit/audit-session.mjs
 // (bin/audit): the audit's tokens and icons stages on the live file (figma-project-audit's list of stages,
 // which Audit lite runs too), and the stored snapshot whenever its tokens settle.
@@ -1478,15 +1527,27 @@ const list = (xs, n = 8) => (xs.length > n ? `${xs.slice(0, n).join(", ")} and $
 const finding = (where, rule, subject, sev, bucket, check, names, rec) =>
   ({ where, key: `${rule}|${where}|${subject}`, rule, sev, bucket, check, fix: [`${check}: ${names}.`], rec });
 
-/** Every string a component spec holds: the names of the tokens and styles it binds among them. */
+/**
+ * Every string the component specs hold, the names of the tokens and styles they bind among them: a Map, each name to
+ * what its specs record of the variable (`variables`, snapshot plugin 0.135.0: `{ id, key, collectionId }`), null where
+ * one records its name alone.
+ */
 function namesUsed(specs) {
-  const out = new Set();
-  const walk = (o) => {
-    if (typeof o === "string") out.add(o);
-    else if (Array.isArray(o)) o.forEach(walk);
-    else if (o && typeof o === "object") Object.values(o).forEach(walk);
-  };
-  specs.forEach(walk);
+  const out = new Map();
+  for (const spec of specs) {
+    const names = new Set();
+    const walk = (o) => {
+      if (typeof o === "string") names.add(o);
+      else if (Array.isArray(o)) o.forEach(walk);
+      else if (o && typeof o === "object") Object.values(o).forEach(walk);
+    };
+    walk(spec);
+    const table = (spec && spec.variables) || {};
+    for (const n of names) {
+      const at = out.get(n) || out.set(n, []).get(n);
+      for (const r of Object.hasOwn(table, n) ? [].concat(table[n]) : [null]) if (!at.some((x) => (x && x.key) === (r && r.key))) at.push(r);
+    }
+  }
   return out;
 }
 
@@ -1495,10 +1556,10 @@ const owned = (tokens, source) => (((tokens._meta || {}).sources || {})[source] 
 /**
  * The tokens library: `tokens` is the stored tokens.json, `source` the tokens
  * library's key, `used` every string the components libraries' specs hold
- * (`namesUsed`). Returns `{ findings, ran, scope }`, scope being what it read; nothing ran when the store has
- * nothing from that file.
+ * (`namesUsed`). Returns `{ findings, ran, scope }`, scope being what it read, and `unstated` where a token was kept as
+ * used by its name alone; nothing ran when the store has nothing from that file.
  */
-function tokenChecks({ tokens, source, used = new Set() }) {
+function tokenChecks({ tokens, source, used = new Map() }) {
   // `used: null` is "not known": a live read of a file other files use (liveChecks without selfUsed) cannot
   // say what binds its tokens, so the unused check does not run and closes nothing (the snapshot watch reads
   // every components library's specs and runs it there).
@@ -1519,25 +1580,50 @@ function tokenChecks({ tokens, source, used = new Set() }) {
   }
 
   // Unused (figma-standard rule 42): no component in a components library binds it, no style binds
-  // it, and no used token aliases it. Name matched, as specs record names. Any style counts, used by
-  // a component or not: a style is published for designers' screens too, and a font size reached
-  // only through a heading style no component draws was raised as unused (case F27).
-  const reach = new Set();
-  for (const s of tokens.textStyles || []) for (const b of Object.values(s.bound || {})) reach.add(b.name);
-  for (const s of tokens.effects || []) for (const l of s.layers || []) for (const b of Object.values(l.bound || {})) reach.add(b.name);
-  if (usedKnown) for (const c of cols) for (const n of namesOf(tokens.collections[c])) if (used.has(n)) reach.add(n);
-  // An icon's glyph colour is a use (any source's owns.iconColours): an instance is drawn in it until given another.
-  // The live `used` leaves the icon page out (the snapshot plugin's facts mode), as the stored specs do, so both
-  // paths count a glyph's token here, once.
-  for (const src of Object.values((tokens._meta || {}).sources || {})) for (const v of Object.values((src.owns || {}).iconColours || {})) reach.add(v);
-  for (let grew = true; grew;) {
-    grew = false;
-    for (const c of cols) for (const m of Object.values(tokens.collections[c].alias || {})) {
-      for (const [n, target] of Object.entries(m)) if (reach.has(n) && !reach.has(target)) { reach.add(target); grew = true; }
+  // it, and no used token aliases it. Any style counts, used by a component or not: a style is published
+  // for designers' screens too, and a font size reached only through a heading style no component draws
+  // was raised as unused (case F27).
+  // A use reaches one variable, by its collection and name, as the snapshot records it (from-snapshot.mjs aliasHome and
+  // partHome). Where it records a name alone, every variable of that name is kept as used, and named in
+  // `unstated.assisted.use` where several collections hold it (case F37).
+  const holders = new Map(), reach = new Set(), sure = new Set(), queue = [];
+  const at = (c, n) => `${c}\u0000${n}`, keyOf = (c, n) => (tokens.collections[c].keys || {})[n];
+  if (usedKnown) {
+    for (const [c, col] of Object.entries(tokens.collections)) for (const n of namesOf(col)) holders.set(n, [...(holders.get(n) || []), c]);
+    // (one key is one variable: an extended collection holds its parent's)
+    const mark = (home, n, known) => {
+      const key = keyOf(home, n);
+      for (const c of holders.get(n) || []) if (c === home || (key && keyOf(c, n) === key)) {
+        if (known) sure.add(at(c, n));
+        if (!reach.has(at(c, n))) { reach.add(at(c, n)); queue.push([c, n]); }
+      }
+    };
+    // (a holder recorded under another key is another variable)
+    const byName = (n, key) => {
+      const could = (holders.get(n) || []).filter((c) => !key || !keyOf(c, n) || keyOf(c, n) === key);
+      for (const c of could) mark(c, n, could.length === 1);
+    };
+    const use = (n, record) => {
+      const { home } = record ? partHome(tokens, { ...record, name: n }) : {};
+      if (home) mark(home, n, true); else byName(n, record && record.key);
+    };
+    for (const s of tokens.textStyles || []) for (const b of Object.values(s.bound || {})) use(b.name, b);
+    for (const s of tokens.effects || []) for (const l of s.layers || []) for (const b of Object.values(l.bound || {})) use(b.name, b);
+    for (const [n, records] of used) for (const r of records) use(n, r);
+    // An icon's glyph colour is a use (any source's owns.iconColours): an instance is drawn in it until given another.
+    // The live `used` leaves the icon page out (the snapshot plugin's facts mode), as the stored specs do, so both
+    // paths count a glyph's token here, once.
+    for (const src of Object.values((tokens._meta || {}).sources || {})) for (const v of Object.values((src.owns || {}).iconColours || {})) use(v, null);
+    for (const [c, n] of queue) for (const [mode, names] of Object.entries(tokens.collections[c].alias || {})) {
+      if (!names[n]) continue;
+      const { home } = aliasHome(tokens, c, mode, n) || {};
+      const led = ((tokens.collections[c].aliasTo || {})[mode] || {})[n] || {};
+      if (home) mark(home, names[n], true); else byName(names[n], (/^VariableID:([^/]+)\//.exec(led.id) || [])[1]);
     }
   }
+  const kept = cols.flatMap((c) => namesOf(tokens.collections[c]).filter((n) => reach.has(at(c, n)) && !sure.has(at(c, n))).map((n) => `${c}/${n}`));
   if (usedKnown) for (const c of cols) {
-    const unused = namesOf(tokens.collections[c]).filter((n) => !reach.has(n));
+    const unused = namesOf(tokens.collections[c]).filter((n) => !reach.has(at(c, n)));
     if (unused.length) findings.push(finding(c, "tokens-unused", "all", "warn", 3,
       `${unused.length} ${unused.length === 1 ? "token is" : "tokens are"} used by no component, style or other token, so the library offers choices nothing makes`,
       list(unused), ["Remove what nothing needs.", "Meant for code or prototypes only (motion, breakpoints, charts): record it as a ruling, and it stops being raised."]));
@@ -1595,7 +1681,8 @@ function tokenChecks({ tokens, source, used = new Set() }) {
       `${odd.length} ${odd.length === 1 ? "group differs" : "groups differ"} in shape from ${odd.length === 1 ? "its" : "their"} siblings, so a name that works in one group is missing in the next`,
       list(odd, 6), ["Give parallel groups the same leaves, and keep tokens and groups at separate levels.", "On purpose: record it as a ruling, and it stops being raised."]));
   }
-  return { findings, ran: usedKnown ? RAN_TOKENS : RAN_TOKENS.filter((r) => r !== "tokens-unused"), scope: [...cols, "Text styles", "Effect styles"] };
+  return { findings, ran: usedKnown ? RAN_TOKENS : RAN_TOKENS.filter((r) => r !== "tokens-unused"), scope: [...cols, "Text styles", "Effect styles"],
+    ...(kept.length && { unstated: { gaps: [], assisted: { use: kept } } }) };
 }
 
 /**
@@ -1723,7 +1810,7 @@ function liveChecks(facts, fileKey, { names = null, slug = (s) => s, selfUsed = 
   const tokens = liveView(facts, fileKey);
   const applies = liveApplies(facts), unreadable = facts.unreadable || [];
   return {
-    tokens: applies.tokens ? { ...tokenChecks({ tokens, source: fileKey, used: selfUsed && !unreadable.length ? new Set(facts.used || []) : null }), ...(unreadable.length && { unreadable }), ...(!selfUsed && { usedElsewhere: true }) } : null,
+    tokens: applies.tokens ? { ...tokenChecks({ tokens, source: fileKey, used: selfUsed && !unreadable.length ? new Map((facts.used || []).map((n) => [n, [null]])) : null }), ...(unreadable.length && { unreadable }), ...(!selfUsed && { usedElsewhere: true }) } : null,
     icons: applies.icons ? iconChecks({ tokens, source: fileKey, names, slug }) : null,
   };
 }
@@ -8162,6 +8249,7 @@ function checksRun(r) {
     // Audit lite reads one file as self-contained (liveChecks' selfUsed): only its own components count as users
     ...(lib.tokens ? ['- Variables and styles checks run: ' + lib.tokens.ran.join(', ')
       + (lib.tokens.ran.includes('tokens-unused') ? '; only this file\'s own components count as users of its tokens, so a token that only another file\'s components use is listed as unused'
+          + (lib.tokens.unstated ? '; kept as used by name alone, which several collections share: ' + lib.tokens.unstated.assisted.use.join(', ') : '')
         : '; unused tokens not checked' + (lib.tokens.unreadable ? ': Figma did not give everything these bind, so a token they use could read as unused: ' + lib.tokens.unreadable.map((/** @type {any} */ u) => u.name + ' (' + u.reason + ')').join(', ') : ''))] : []),
     ...(lib.icons ? ['- Icon checks run: ' + lib.icons.ran.join(', ') + '; icon names not checked, as the project\'s icon set is a setting only the full audit reads'] : []),
   ];
@@ -8420,7 +8508,7 @@ async function libraryStage(stage, x) {
   if (!x.library) x.library = snapshotFacts().then((facts) => LIBRARY.liveChecks(facts, figma.fileKey || 'this-file', { names: null, selfUsed: true }));
   const out = (await x.library)[stage.checks.result];
   if (!out || !out.ran.length) return 'empty';
-  (x.r.library = x.r.library || {})[stage.id] = { ran: out.ran, ...(out.unreadable && { unreadable: out.unreadable }) };
+  (x.r.library = x.r.library || {})[stage.id] = { ran: out.ran, ...(out.unreadable && { unreadable: out.unreadable }), ...(out.unstated && { unstated: out.unstated }) };
   /** @type {Map<string, any>} */ const by = new Map();
   for (const f of out.findings) {
     if (!by.has(f.where)) by.set(f.where, { set: f.where, id: '', stage: stage.id, candidates: [] });

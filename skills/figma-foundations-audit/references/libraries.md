@@ -25,6 +25,8 @@ The project record says who uses a file's tokens. Live, the unused check reads t
 
 Audit lite has no record, so it treats the file as self-contained and says so. An icon's glyph colour counts as a use on both paths.
 
+A use reaches the token its record names, by collection and name. Some uses record a name alone: an older snapshot's, an icon's glyph, and what a live file's components bind. Then every token of that name is kept as used. Where several collections hold the name, the run lists those tokens in `unstated.assisted.use`.
+
 ## The snapshot watch
 
 Between audits the dashboard service runs the same checks on the stored snapshot whenever the tokens settle. `watchTargets` picks the files:

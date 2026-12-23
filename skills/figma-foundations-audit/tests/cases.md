@@ -1,6 +1,6 @@
 # Eval cases — figma-foundations-audit (v1.38.1)
 
-**Walked: 2026-12-23 for 1.38.1** — F36 added and F33 extended to counted pages, both run by their script.
+**Walked: 2026-12-23 for 1.38.1** — F36 and F37 added and F33 extended to counted pages, all run by their script; five of F37's six red on the code before it.
 
 **Walked: 2026-12-23 for 1.38.1** — F34 again, by its script: each reason stands by itself.
 
@@ -293,3 +293,9 @@ Fixture: a collection of two modes, with one token that has a value in the secon
 Assert: the description check names it.
 Negative: the token is in no finding, as if the collection did not hold it.
 Runs: node tests/test-foundations.mjs — "a token only a later mode holds is asked for its description"
+
+## F37 · A use reaches the token its record names, never a namesake
+Fixture: two collections each holding a token of one name, and a third whose token aliases the second's; then a snapshot that records only the alias's name; then a component and a style binding the second's.
+Assert: the first collection's token is unused. Where only the name is recorded, both are kept as used and `unstated.assisted.use` lists them.
+Negative: the first collection's token counts as used because its namesake is.
+Runs: node tests/test-foundations.mjs — "an alias reaches the variable its recorded collection holds, and its namesake in another collection is unused", "an alias an older snapshot names alone reaches every variable of the name, and the run says which were kept so".

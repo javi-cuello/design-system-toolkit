@@ -1886,12 +1886,12 @@ if (!TRANSIENT) {
         const targets = L.watchTargets(r, tokens);
         if (targets.includes("tokens")) runs.push(["tokens", L.tokenChecks({ tokens, source: r.key, used })]);
         if (targets.includes("icons")) runs.push(["icons", L.iconChecks({ tokens, source: r.key, names: await iconNamesFor(L, ctx, r.key), slug })]);
-        for (const [target, { findings, ran, scope }] of runs) {
+        for (const [target, { findings, ran, scope, unstated }] of runs) {
           if (!ran.length) { console.log(`${target.padEnd(15)}${LABEL}: nothing stored from ${r.key} yet`); continue; }
           await inOrder(r.key, async () => {
             const data = await readData(r.key);
             const out = await applyRows(data, { owner: "figma-foundations-audit", target, fileKey: r.key, origin: "snapshot",
-              full: true, exhaustive: true, scope, ran, findings });
+              full: true, exhaustive: true, scope, ran, findings, ...(unstated && { unstated }) });
             await writeData(data, r.key);
             console.log(`${target.padEnd(15)}${LABEL}: ${findings.length} raised, ${out.added} new, ${out.closed} closed for ${r.key}`);
             filed.push({ target, raised: findings.length, added: out.added, closed: out.closed });

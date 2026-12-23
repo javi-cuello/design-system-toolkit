@@ -262,6 +262,7 @@ async function fileStage(owner, target, read, findings, dismissed) {
   if (read.nodes) payload.nodes = read.nodes;
   if (Array.isArray(read.ran)) payload.ran = read.ran;
   if (Array.isArray(read.unseen) && read.unseen.length) payload.unseen = read.unseen;
+  if (read.unstated) payload.unstated = read.unstated;
   if (dismissed) payload.dismissed = dismissed;
   const r = await api.rows(payload);
   if (!r || !r.ok) throw new Error((r && r.error) || "the service did not file the rows");
@@ -744,7 +745,7 @@ async function otherStages(scan, rules, runId) {
       }
       // Deterministic checks, filed as raised: nothing here is a question for the judge.
       const findings = out.findings.map((f) => Object.assign({}, f, { bucket: bucketFor(stage, f.rule, { own: f.bucket }) }));
-      const r = await fileStage(stage.owner, stage.target, { names: out.scope, complete: true, everything: true, ran: out.ran, source: "figma" }, findings);
+      const r = await fileStage(stage.owner, stage.target, { names: out.scope, complete: true, everything: true, ran: out.ran, unstated: out.unstated, source: "figma" }, findings);
       stageBrief(label, r);
       tell(stage, label + ": " + stageLine(findings.length, r) +
                  unusedNotRun(stage.target, out));

@@ -19,6 +19,7 @@
 // views of one payload give the same findings.
 
 import ownsModule from "../../../tools/snapshot/owns.cjs";
+import { aliasHome, partHome } from "../../../tools/tokens/from-snapshot.mjs";
 const { canonical, namesOf, ownsOf } = ownsModule;
 
 export const RAN_TOKENS = ["tokens-description", "tokens-unused", "tokens-style-binding", "tokens-naming", "tokens-structure"];
@@ -36,15 +37,27 @@ const list = (xs, n = 8) => (xs.length > n ? `${xs.slice(0, n).join(", ")} and $
 const finding = (where, rule, subject, sev, bucket, check, names, rec) =>
   ({ where, key: `${rule}|${where}|${subject}`, rule, sev, bucket, check, fix: [`${check}: ${names}.`], rec });
 
-/** Every string a component spec holds: the names of the tokens and styles it binds among them. */
+/**
+ * Every string the component specs hold, the names of the tokens and styles they bind among them: a Map, each name to
+ * what its specs record of the variable (`variables`, snapshot plugin 0.135.0: `{ id, key, collectionId }`), null where
+ * one records its name alone.
+ */
 export function namesUsed(specs) {
-  const out = new Set();
-  const walk = (o) => {
-    if (typeof o === "string") out.add(o);
-    else if (Array.isArray(o)) o.forEach(walk);
-    else if (o && typeof o === "object") Object.values(o).forEach(walk);
-  };
-  specs.forEach(walk);
+  const out = new Map();
+  for (const spec of specs) {
+    const names = new Set();
+    const walk = (o) => {
+      if (typeof o === "string") names.add(o);
+      else if (Array.isArray(o)) o.forEach(walk);
+      else if (o && typeof o === "object") Object.values(o).forEach(walk);
+    };
+    walk(spec);
+    const table = (spec && spec.variables) || {};
+    for (const n of names) {
+      const at = out.get(n) || out.set(n, []).get(n);
+      for (const r of Object.hasOwn(table, n) ? [].concat(table[n]) : [null]) if (!at.some((x) => (x && x.key) === (r && r.key))) at.push(r);
+    }
+  }
   return out;
 }
 
@@ -53,10 +66,10 @@ const owned = (tokens, source) => (((tokens._meta || {}).sources || {})[source] 
 /**
  * The tokens library: `tokens` is the stored tokens.json, `source` the tokens
  * library's key, `used` every string the components libraries' specs hold
- * (`namesUsed`). Returns `{ findings, ran, scope }`, scope being what it read; nothing ran when the store has
- * nothing from that file.
+ * (`namesUsed`). Returns `{ findings, ran, scope }`, scope being what it read, and `unstated` where a token was kept as
+ * used by its name alone; nothing ran when the store has nothing from that file.
  */
-export function tokenChecks({ tokens, source, used = new Set() }) {
+export function tokenChecks({ tokens, source, used = new Map() }) {
   // `used: null` is "not known": a live read of a file other files use (liveChecks without selfUsed) cannot
   // say what binds its tokens, so the unused check does not run and closes nothing (the snapshot watch reads
   // every components library's specs and runs it there).
@@ -77,25 +90,50 @@ export function tokenChecks({ tokens, source, used = new Set() }) {
   }
 
   // Unused (figma-standard rule 42): no component in a components library binds it, no style binds
-  // it, and no used token aliases it. Name matched, as specs record names. Any style counts, used by
-  // a component or not: a style is published for designers' screens too, and a font size reached
-  // only through a heading style no component draws was raised as unused (case F27).
-  const reach = new Set();
-  for (const s of tokens.textStyles || []) for (const b of Object.values(s.bound || {})) reach.add(b.name);
-  for (const s of tokens.effects || []) for (const l of s.layers || []) for (const b of Object.values(l.bound || {})) reach.add(b.name);
-  if (usedKnown) for (const c of cols) for (const n of namesOf(tokens.collections[c])) if (used.has(n)) reach.add(n);
-  // An icon's glyph colour is a use (any source's owns.iconColours): an instance is drawn in it until given another.
-  // The live `used` leaves the icon page out (the snapshot plugin's facts mode), as the stored specs do, so both
-  // paths count a glyph's token here, once.
-  for (const src of Object.values((tokens._meta || {}).sources || {})) for (const v of Object.values((src.owns || {}).iconColours || {})) reach.add(v);
-  for (let grew = true; grew;) {
-    grew = false;
-    for (const c of cols) for (const m of Object.values(tokens.collections[c].alias || {})) {
-      for (const [n, target] of Object.entries(m)) if (reach.has(n) && !reach.has(target)) { reach.add(target); grew = true; }
+  // it, and no used token aliases it. Any style counts, used by a component or not: a style is published
+  // for designers' screens too, and a font size reached only through a heading style no component draws
+  // was raised as unused (case F27).
+  // A use reaches one variable, by its collection and name, as the snapshot records it (from-snapshot.mjs aliasHome and
+  // partHome). Where it records a name alone, every variable of that name is kept as used, and named in
+  // `unstated.assisted.use` where several collections hold it (case F37).
+  const holders = new Map(), reach = new Set(), sure = new Set(), queue = [];
+  const at = (c, n) => `${c}\u0000${n}`, keyOf = (c, n) => (tokens.collections[c].keys || {})[n];
+  if (usedKnown) {
+    for (const [c, col] of Object.entries(tokens.collections)) for (const n of namesOf(col)) holders.set(n, [...(holders.get(n) || []), c]);
+    // (one key is one variable: an extended collection holds its parent's)
+    const mark = (home, n, known) => {
+      const key = keyOf(home, n);
+      for (const c of holders.get(n) || []) if (c === home || (key && keyOf(c, n) === key)) {
+        if (known) sure.add(at(c, n));
+        if (!reach.has(at(c, n))) { reach.add(at(c, n)); queue.push([c, n]); }
+      }
+    };
+    // (a holder recorded under another key is another variable)
+    const byName = (n, key) => {
+      const could = (holders.get(n) || []).filter((c) => !key || !keyOf(c, n) || keyOf(c, n) === key);
+      for (const c of could) mark(c, n, could.length === 1);
+    };
+    const use = (n, record) => {
+      const { home } = record ? partHome(tokens, { ...record, name: n }) : {};
+      if (home) mark(home, n, true); else byName(n, record && record.key);
+    };
+    for (const s of tokens.textStyles || []) for (const b of Object.values(s.bound || {})) use(b.name, b);
+    for (const s of tokens.effects || []) for (const l of s.layers || []) for (const b of Object.values(l.bound || {})) use(b.name, b);
+    for (const [n, records] of used) for (const r of records) use(n, r);
+    // An icon's glyph colour is a use (any source's owns.iconColours): an instance is drawn in it until given another.
+    // The live `used` leaves the icon page out (the snapshot plugin's facts mode), as the stored specs do, so both
+    // paths count a glyph's token here, once.
+    for (const src of Object.values((tokens._meta || {}).sources || {})) for (const v of Object.values((src.owns || {}).iconColours || {})) use(v, null);
+    for (const [c, n] of queue) for (const [mode, names] of Object.entries(tokens.collections[c].alias || {})) {
+      if (!names[n]) continue;
+      const { home } = aliasHome(tokens, c, mode, n) || {};
+      const led = ((tokens.collections[c].aliasTo || {})[mode] || {})[n] || {};
+      if (home) mark(home, names[n], true); else byName(names[n], (/^VariableID:([^/]+)\//.exec(led.id) || [])[1]);
     }
   }
+  const kept = cols.flatMap((c) => namesOf(tokens.collections[c]).filter((n) => reach.has(at(c, n)) && !sure.has(at(c, n))).map((n) => `${c}/${n}`));
   if (usedKnown) for (const c of cols) {
-    const unused = namesOf(tokens.collections[c]).filter((n) => !reach.has(n));
+    const unused = namesOf(tokens.collections[c]).filter((n) => !reach.has(at(c, n)));
     if (unused.length) findings.push(finding(c, "tokens-unused", "all", "warn", 3,
       `${unused.length} ${unused.length === 1 ? "token is" : "tokens are"} used by no component, style or other token, so the library offers choices nothing makes`,
       list(unused), ["Remove what nothing needs.", "Meant for code or prototypes only (motion, breakpoints, charts): record it as a ruling, and it stops being raised."]));
@@ -153,7 +191,8 @@ export function tokenChecks({ tokens, source, used = new Set() }) {
       `${odd.length} ${odd.length === 1 ? "group differs" : "groups differ"} in shape from ${odd.length === 1 ? "its" : "their"} siblings, so a name that works in one group is missing in the next`,
       list(odd, 6), ["Give parallel groups the same leaves, and keep tokens and groups at separate levels.", "On purpose: record it as a ruling, and it stops being raised."]));
   }
-  return { findings, ran: usedKnown ? RAN_TOKENS : RAN_TOKENS.filter((r) => r !== "tokens-unused"), scope: [...cols, "Text styles", "Effect styles"] };
+  return { findings, ran: usedKnown ? RAN_TOKENS : RAN_TOKENS.filter((r) => r !== "tokens-unused"), scope: [...cols, "Text styles", "Effect styles"],
+    ...(kept.length && { unstated: { gaps: [], assisted: { use: kept } } }) };
 }
 
 /**
@@ -281,7 +320,7 @@ export function liveChecks(facts, fileKey, { names = null, slug = (s) => s, self
   const tokens = liveView(facts, fileKey);
   const applies = liveApplies(facts), unreadable = facts.unreadable || [];
   return {
-    tokens: applies.tokens ? { ...tokenChecks({ tokens, source: fileKey, used: selfUsed && !unreadable.length ? new Set(facts.used || []) : null }), ...(unreadable.length && { unreadable }), ...(!selfUsed && { usedElsewhere: true }) } : null,
+    tokens: applies.tokens ? { ...tokenChecks({ tokens, source: fileKey, used: selfUsed && !unreadable.length ? new Map((facts.used || []).map((n) => [n, [null]])) : null }), ...(unreadable.length && { unreadable }), ...(!selfUsed && { usedElsewhere: true }) } : null,
     icons: applies.icons ? iconChecks({ tokens, source: fileKey, names, slug }) : null,
   };
 }

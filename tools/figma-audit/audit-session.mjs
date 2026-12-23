@@ -197,7 +197,7 @@ async function libraryStage(stage) {
   const out = (await readLibrary(stage)).out[stage.checks.result];
   // nothing to read (an icon page with no icons): an empty full run would close rows, so it files nothing
   if (!out || !out.ran.length) return 'empty';
-  file(stage, { target: stage.target, scope: out.scope, ran: out.ran, findings: out.findings.map((f) => Object.assign({}, f, { bucket: bucketFor(stage, f.rule, { own: f.bucket }) })) });
+  file(stage, { target: stage.target, scope: out.scope, ran: out.ran, ...(out.unstated && { unstated: out.unstated }), findings: out.findings.map((f) => Object.assign({}, f, { bucket: bucketFor(stage, f.rule, { own: f.bucket }) })) });
   const skipped = unusedNotRun(stage.target, out);
   if (skipped) console.log(`${stage.label}:${skipped}`);
 }

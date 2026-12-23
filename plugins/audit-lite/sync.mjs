@@ -124,13 +124,21 @@ const OWNS_FILE = 'tools/snapshot/owns.cjs';
 const librarySrc = read(LIBRARY_FILE);
 const IMPORT = /^import ownsModule from "[^"]*owns\.cjs";\n/m;
 if (!IMPORT.test(librarySrc)) throw new Error('sync: ' + LIBRARY_FILE + ' no longer imports owns.cjs as ownsModule');
+// and the token export's readers of the collection an alias or a binding leads to, by their source, with what they call
+const HOMES = /^import \{ aliasHome, partHome \} from "[^"]*from-snapshot\.mjs";\n/m;
+if (!HOMES.test(librarySrc)) throw new Error('sync: ' + LIBRARY_FILE + ' no longer imports aliasHome and partHome from from-snapshot.mjs');
+const { aliasHome, partHome } = await import(path.join(ROOT, 'tools/tokens/from-snapshot.mjs'));
+const { oldestRelease, versionLess } = require(path.join(ROOT, 'tools/snapshot/spec.cjs'));
+const homes = Object.entries({ versionLess, oldestRelease, partHome, aliasHome }).map(([n, fn]) => own(n, fn)).join('\n');
 const cut = librarySrc.indexOf('export async function iconSetNames');
 if (cut < 0 || /^export /m.test(librarySrc.slice(cut + 1))) throw new Error('sync: iconSetNames is not the last export of ' + LIBRARY_FILE);
-const libraryBody = strip(librarySrc.slice(0, librarySrc.lastIndexOf('/**', cut)).replace(IMPORT, ''));
+const libraryBody = strip(librarySrc.slice(0, librarySrc.lastIndexOf('/**', cut)).replace(IMPORT, '').replace(HOMES, ''));
 const library = `const LIBRARY = (() => {
 const ownsModule = (() => { const module = { exports: /** @type {any} */ ({}) };
 ${read(OWNS_FILE)}
 return module.exports; })();
+const { writerOf } = ownsModule;
+${homes}
 ${libraryBody}
 return { liveChecks, liveApplies };
 })();`;
