@@ -371,6 +371,8 @@ export function fakeFigma({ known = {}, names = {}, families = [], types = {}, l
     if (src.type === 'INSTANCE') c.__set('componentProperties', src.componentProperties);
     // (its auto layout version too: a copy keeps its original's, figma-fact:fixed-size-clamped-to-padding)
     if (src.__legacy) c.__set('__legacy', true);
+    // (and its locked ratio, which the typings make readonly: only lockAspectRatio and unlockAspectRatio write it)
+    if (src.targetAspectRatio) c.__set('targetAspectRatio', src.targetAspectRatio);
     for (const k of src.children || []) c.appendChild(cloneOf(k, inst));
     return c;
   };

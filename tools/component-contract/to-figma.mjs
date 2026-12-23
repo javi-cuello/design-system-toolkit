@@ -340,7 +340,7 @@ function ownFillStroke(x, mains, opaque) {
   if (!x) return x;
   const out = { ...x };
   for (const [id, e] of Object.entries(x)) {
-    const b = e && e.kind === 'graphic' && (e.blend == null || e.blend === UNBLENDED) ? e.border : null;
+    const b = e && e.kind === 'graphic' && (e.blend == null || e.blend === UNBLENDED || e.blend === CLEARED) ? e.border : null;
     if (!b || typeof b !== 'object' || typeof b.color !== 'string' || b.color !== e.background || !(typeof b.width === 'number' && b.width > 0) || !Object.keys(b).every((k) => BORDER_PLAIN.has(k)) || (b.sides && Object.values(b.sides).some((w) => w !== b.width))) continue;
     const p = Array.isArray(e.paths) ? e.paths : (placedOwn(x, id, mains) || {}).paths;
     if (!Array.isArray(p) || !p.length || !p.every((q) => q && q.windingRule !== 'NONE' && PATH_CLOSED(q.data)) || !opaque(b.color, id)) continue;
@@ -4542,15 +4542,13 @@ export const shownInside = (n, e, booleans, missing) => {
   try { n.visible = want; } catch (err) { missing.add(`${e.name || n.name} (its visibility: ${err && err.message})`); }
 };
 
-/* A layer's blend mode, where the contract says one and it differs (pass-through and normal are one to the walk): a
-   mode as itself; normal (rules.mjs UNBLENDED, over its component's mode) as pass-through on a frame, instance or group,
-   so its blending children are not isolated, and as normal on a shape or text, which have no children. Written into
+/* A layer's blend mode, where the contract says one and it differs, in the plugin API's own words (BlendMode): `none`
+   (rules.mjs CLEARED, over its component's mode) is PASS_THROUGH, any other word that mode, `normal` NORMAL. Written into
    the plugin code. */
 export const blendLook = (n, e) => {
   if (!e.blend || !('blendMode' in n)) return;
-  const flat = (m) => (m === 'PASS_THROUGH' ? 'NORMAL' : m), want = e.blend.toUpperCase().replace(/-/g, '_');
-  if (flat(n.blendMode) === want) return;
-  n.blendMode = want === 'NORMAL' && ['FRAME', 'INSTANCE', 'GROUP', 'COMPONENT', 'COMPONENT_SET', 'SECTION'].includes(n.type) ? 'PASS_THROUGH' : want;
+  const want = e.blend === 'none' ? 'PASS_THROUGH' : e.blend.toUpperCase().replace(/-/g, '_');
+  if (n.blendMode !== want) n.blendMode = want;
 };
 
 /* A text's ranges given their library text styles back, where a swap left only its fills (report 9ab420f0): `wants` is

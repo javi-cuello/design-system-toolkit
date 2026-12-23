@@ -1589,18 +1589,15 @@ delete globalThis.figma;
     ok('a contract with the clip note and one without round-trip to no rows', roundTrip(noted, base).rows.length === 0 && roundTrip(base, noted).rows.length === 0 && roundTrip(noted, noted).rows.length === 0); }
 }
 {
-  // a layer, or a layer kept inside an instance, said to blend (or to set its component's blend back, rules.mjs
-  // UNBLENDED `normal`) has its mode set where it differs: normal as pass-through on a frame, instance or group, so its
-  // blending children are not isolated, and as normal on a shape or text; at creation and in every kept layer's override
+  // a layer, or a layer kept inside an instance, has the blend its part states where it differs: `normal` is Figma's NORMAL
+  // on every kind (a frame's children blend among themselves alone), `none` a blend set back to Figma's PASS_THROUGH, unsaid
+  // the layer's own
   const after = (type, m, e) => { const n = { type, blendMode: m }; blendLook(n, e); return n.blendMode; };
   // covers to-figma: blend-standard
   ok('a hyphenated blend, as CSS writes it, is set in Figma\'s spelling', after('RECTANGLE', 'NORMAL', { blend: 'color-dodge' }) === 'COLOR_DODGE');
   // covers to-figma: blend-pass-through blend-standard
-  ok('a layer said unblended is set back, pass-through on a frame, instance or group, normal on a shape or text; pass-through stays; unsaid leaves it; a mode is set',
-    after('INSTANCE', 'DARKEN', { blend: 'normal' }) === 'PASS_THROUGH' && after('FRAME', 'DARKEN', { blend: 'normal' }) === 'PASS_THROUGH' && after('GROUP', 'DARKEN', { blend: 'normal' }) === 'PASS_THROUGH'
-    && after('RECTANGLE', 'DARKEN', { blend: 'normal' }) === 'NORMAL' && after('TEXT', 'MULTIPLY', { blend: 'normal' }) === 'NORMAL'
-    && after('FRAME', 'PASS_THROUGH', { blend: 'normal' }) === 'PASS_THROUGH' && after('VECTOR', 'NORMAL', { blend: 'normal' }) === 'NORMAL' && after('FRAME', 'DARKEN', {}) === 'DARKEN'
-    && after('FRAME', 'PASS_THROUGH', { blend: 'multiply' }) === 'MULTIPLY');
+  ok('a blend of normal is NORMAL and one of none PASS_THROUGH, on every kind of layer; unsaid leaves the layer\'s own; a mode is set',
+    ['INSTANCE', 'FRAME', 'GROUP', 'RECTANGLE', 'TEXT'].every((t) => ['DARKEN', 'NORMAL', 'PASS_THROUGH'].every((m) => after(t, m, { blend: 'normal' }) === 'NORMAL' && after(t, m, { blend: 'none' }) === 'PASS_THROUGH' && after(t, m, {}) === m && after(t, m, { blend: 'multiply' }) === 'MULTIPLY')));
 }
 {
   // a layer kept inside a placed instance at an opacity of its own (a disabled state's glyph at 0.38 inside its icon, a
@@ -5056,10 +5053,11 @@ ok('inWordsOf: neither a drawn prop of another case nor one of another type is t
     ok('…and what it states under Figma\'s own name: its paint\'s blend, guides, mask type, scrolling, notes, texture, stroke style and width profile, a text\'s trim and link', !r.error && !r.missing.some((m) => /words|box|Line/.test(m)) && words.leadingTrim === 'CAP_HEIGHT' && isDeepStrictEqual(words.hyperlink, link) && box.fills[0].blendMode === 'MULTIPLY' && isDeepStrictEqual(box.layoutGrids, guides) && box.maskType === 'LUMINANCE' && box.overflowDirection === 'VERTICAL' && isDeepStrictEqual(box.annotations, [{ labelMarkdown: 'Note' }]) && isDeepStrictEqual(box.effects, [{ type: 'TEXTURE', noiseSize: 2, radius: 3, clipToShape: true, visible: true }]) && /k-line/.test(box.strokeStyleId) && isDeepStrictEqual(box.variableWidthStrokeProperties, { widthProfile: 'TAPER' }), JSON.stringify([r.error, r.missing, words, box]));
   }
   { // `none`: what a placed instance took off its component
-    const main = { 'k-btn': { name: 'Btn', layers: [{ type: 'FRAME', name: 'box', width: 40, height: 20, targetAspectRatio: { x: 40, y: 20 }, overflowDirection: 'BOTH', layoutGrids: [{ pattern: 'GRID', sectionSize: 8 }] }] } };
-    const draw = async (more) => { const r = await runOffline(pluginCode(row({}, { box: { kind: 'container', ...more } }), { variants: { Btn: { Btn: 'k-btn' } } }), fakeFigma({ known: main })), box = Object.entries(r.shape || {}).find(([k]) => k.endsWith('/box'))?.[1] || {}; return r.error || ['overflowDirection', 'layoutGrids'].map((k) => (k in box ? box[k] : 'unwritten')); };
-    const [off, kept] = [await draw({ overflowDirection: 'none', layoutGrids: 'none' }), await draw({})];
-    ok('…and what it cleared (`none`) is taken off: its scrolling and guides, each kept where nothing is said', isDeepStrictEqual(off, ['NONE', []]) && isDeepStrictEqual(kept, ['unwritten', 'unwritten']), JSON.stringify([off, kept]));
+    const main = { 'k-btn': { name: 'Btn', layers: [{ type: 'FRAME', name: 'box', width: 40, height: 20, targetAspectRatio: { x: 40, y: 20 }, overflowDirection: 'BOTH', blendMode: 'DARKEN', layoutGrids: [{ pattern: 'GRID', sectionSize: 8 }] }] } };
+    const draw = async (more) => { const r = await runOffline(pluginCode(row({}, { box: { kind: 'container', ...more } }), { variants: { Btn: { Btn: 'k-btn' } } }), fakeFigma({ known: main })), box = Object.entries(r.shape || {}).find(([k]) => k.endsWith('/box'))?.[1] || {}; return r.error || ['overflowDirection', 'layoutGrids', 'targetAspectRatio', 'blendMode'].map((k) => (k in box ? box[k] : 'unwritten')); };
+    const [off, kept] = [await draw({ overflowDirection: 'none', layoutGrids: 'none', targetAspectRatio: 'none', blend: 'none' }), await draw({})];
+    // covers to-figma: aspect-ratio blend-pass-through layout-grids css-overflow-scroll
+    ok('…and what it cleared (`none`) is taken off: its scrolling, guides, locked ratio and blend, each kept where nothing is said', isDeepStrictEqual(off, ['NONE', [], null, 'PASS_THROUGH']) && isDeepStrictEqual(kept, ['unwritten', 'unwritten', 'unwritten', 'unwritten']), JSON.stringify([off, kept]));
   }
   const unstated = await draw(row({}, { icon: { kind: 'graphic' } }));
   ok('…and one the design says nothing of is left as its component has it', unstated.at('icon').opacity === undefined && unstated.at('icon').blendMode === undefined && unstated.at('icon').clipsContent === false);
@@ -5726,7 +5724,7 @@ ok('inWordsOf: neither a drawn prop of another case nor one of another type is t
     ['font-family', text({}), 'fontName.family', 'Brand Sans'], ['font-style-name', text({}), 'fontName.style', 'semibold'], ['font-weight', text({}), 'fontName.style', 'semibold'], ['font-size', text({}), 'fontSize', 14],
     ['line-height-px', text({}), 'lineHeight', { unit: 'PIXELS', value: 20 }], ['line-height-percent', text({ lineHeight: '150%' }), 'lineHeight', { unit: 'PERCENT', value: 150 }], ['line-height-auto', text({ lineHeight: 'auto' }), 'lineHeight', { unit: 'AUTO' }],
     ['letter-spacing-px', text({ letterSpacing: 0.5 }), 'letterSpacing', { unit: 'PIXELS', value: 0.5 }], ['letter-spacing-percent', text({ letterSpacing: '-2%' }), 'letterSpacing', { unit: 'PERCENT', value: -2 }],
-    ['paragraph-spacing', text({ paragraphSpacing: 8 }), 'paragraphSpacing', 8],
+    ['paragraph-spacing', text({ paragraphSpacing: 8 }), 'paragraphSpacing', 8], ['list-spacing', text({ listSpacing: 6 }), 'listSpacing', 6],
     ...[['start', 'LEFT'], ['center', 'CENTER'], ['end', 'RIGHT']].map(([v, want]) => ['align-left-center-right', text({ textAlign: v }), 'textAlignHorizontal', want]), ['align-justified', text({ textAlign: 'justify' }), 'textAlignHorizontal', 'JUSTIFIED'],
     ...[['start', 'TOP'], ['center', 'CENTER'], ['end', 'BOTTOM']].map(([v, want]) => ['align-vertical', text({ verticalAlign: v }), 'textAlignVertical', want]),
     ...['upper', 'lower', 'title', 'small_caps', 'small_caps_forced'].map((v) => [`case-${v.replace(/_/g, '-')}`, text({ textCase: v }), 'textCase', v.toUpperCase()]),
@@ -5743,7 +5741,7 @@ ok('inWordsOf: neither a drawn prop of another case nor one of another type is t
     ['drop-shadow', fx(drop()), 'effects', [drawnDrop()]], ['shadow-spread', fx(drop()), 'effects.0.spread', 3], ['shadow-multiple', fx(drop(), drop({ y: 9 })), 'effects', [drawnDrop(), drawnDrop({ offset: { x: 1, y: 9 } })]],
     ['inner-shadow', fx(drop({ type: 'INNER_SHADOW' })), 'effects', [drawnDrop({ type: 'INNER_SHADOW' })]], ['shadow-behind-node', fx(drop({ showShadowBehindNode: true })), 'effects.0.showShadowBehindNode', true], ['shadow-blend', fx(drop({ blendMode: 'MULTIPLY' })), 'effects.0.blendMode', 'MULTIPLY'],
     ['shadow-on-vector', { kind: 'graphic', width: 10, height: 10, paths: [{ windingRule: 'NONZERO', data: 'M 0 0 L 10 0 L 10 10 L 0 10 Z' }], shadow: { layers: [drop({ spread: 0 })] } }, 'effects', [drawnDrop({ spread: 0 })]],
-    ['blend-plus-lighter', box({ blend: 'linear_dodge' }), 'blendMode', 'LINEAR_DODGE'], ['blend-plus-darker', box({ blend: 'linear_burn' }), 'blendMode', 'LINEAR_BURN'],
+    ['blend-plus-lighter', box({ blend: 'linear_dodge' }), 'blendMode', 'LINEAR_DODGE'], ['blend-plus-darker', box({ blend: 'linear_burn' }), 'blendMode', 'LINEAR_BURN'], ['blend-standard', box({ blend: 'normal' }), 'blendMode', 'NORMAL'], ['blend-pass-through', box({}), 'blendMode', undefined],
     ...['topLeftRadius', 'topRightRadius', 'bottomRightRadius', 'bottomLeftRadius'].flatMap((k, i) => [['radius-uniform', box({ radius: 6 }), k, 6], ['radius-per-corner', box({ radius: [1, 2, 3, 4] }), k, i + 1], ['radius-full', box({ radius: 9999 }), k, 9999]]),
     // (a radius past half the shorter edge is kept as written and rounded less when drawn: the plugin docs clamp "the corner radius for each vertex", nodes-cornerradius,
     // and a walked 69 by 40 layer at that radius reads cornerRadius 9999 from Figma itself)
@@ -5794,6 +5792,11 @@ ok('inWordsOf: neither a drawn prop of another case nor one of another type is t
   const parts = await drawnOffline(bare({ t: { ...text({ content: 'Words here', styledTextSegments: [{ start: 0, end: 5, textDecoration: 'underline', color: 'rgb(255 0 0)' }, { start: 5, end: 10, typography: 'literal 18/24 semibold Brand Sans', letterSpacing: '10%', textCase: 'upper', hyperlink: { type: 'URL', value: 'https://example.com' } }] }), parent: 'root', order: 0, name: 'Parts' } }), {}, { families: ['Brand Sans'] });
   const calls = (parts.at('Parts').calls || []).join(' ');
   ok('…and a text\'s parts that differ are each written on their own words', !parts.missing.length && [/setRangeTextDecoration\(0, 5, .?UNDERLINE/, /setRangeFills\(0, 5/, /setRangeFontSize\(5, 10, 18/, /setRangeLineHeight\(5, 10/, /setRangeFontName\(5, 10/, /setRangeLetterSpacing\(5, 10/, /setRangeTextCase\(5, 10, .?UPPER/, /setRangeHyperlink\(5, 10/].every((re) => re.test(calls)) && !/setRangeFills\(5/.test(calls), JSON.stringify([parts.missing, calls]));
+  // …and one of a library style, with its paragraphs' and its list's spacing
+  const styled = await drawnOffline(bare({ t: { ...text({ content: 'Words here', styledTextSegments: [{ start: 0, end: 5 }, { start: 5, end: 10, typography: 'Body/strong', paragraphSpacing: 8, paragraphIndent: 4, listSpacing: 6 }] }), parent: 'root', order: 0, name: 'Parts' } }), { styles: { 'Body/strong': 'k-strong' } }, { families: ['Brand Sans'] });
+  const own = styled.at('Parts').calls || [];
+  // covers to-figma: paragraph-spacing list-spacing
+  ok('…a part of a library style takes the style, and its paragraphs\' and list\'s spacing, on its own words alone', !styled.missing.length && [/^setRangeTextStyleIdAsync\(5, 10, "S:k-strong/, /^setRangeParagraphSpacing\(5, 10, 8\)/, /^setRangeParagraphIndent\(5, 10, 4\)/, /^setRangeListSpacing\(5, 10, 6\)/].every((re) => own.some((c) => re.test(c))) && !own.some((c) => /\(0, 5/.test(c)), JSON.stringify([styled.missing, own]));
   // what the contract states and Figma cannot be given is said, never dropped
   const lacks = await drawnOffline(bare({
     p: { ...fx({ type: 'BACKGROUND_BLUR', blur: 4, blurType: 'PROGRESSIVE' }), parent: 'root', order: 0, name: 'Fades' }, j: { ...line({ join: 'mixed' }), parent: 'root', order: 1, name: 'Joins' },
