@@ -2413,6 +2413,26 @@ function ownGlyph(anatomy, id) {
   return true;
 }
 
+/* A value an instance gives one of its component's props, as that prop holds it: an enum's by Figma's spelling or its
+   own, a boolean's by its two words; undefined where the prop holds no such value. */
+function heldValue(q, v) {
+  const low = (x) => String(x).toLowerCase(), is = (x) => low(x) === low(v);
+  if (q.type === 'boolean') return is(true) ? true : is(false) ? false : undefined;
+  if (q.type !== 'enum') return v;
+  const at = (q.figmaValues || []).findIndex(is);
+  return at >= 0 ? q.values[at] : q.values.find(is);
+}
+/* What an instance's props say that its component's contract does not hold (a component changed since the instance was
+   placed), each [prop, value, why]: propsAt passes such a prop over and finds no variant for such a value. */
+function unheldProps(m, withProps = {}) {
+  const low = (x) => String(x).toLowerCase(), by = new Map(Object.entries(m.props || {}).map(([k, q]) => [low(q.figma || k), q]));
+  return Object.entries(withProps || {}).flatMap(([k, v]) => {
+    const q = by.get(low(bareProp(k)));
+    if (q && (heldValue(q, v) !== undefined || v === undefined)) return [];
+    return [[bareProp(k), v, q ? 'which holds no such value' : 'which holds no such prop']];
+  });
+}
+
 /* An instance's props (`with`, by Figma's names; an enum by Figma's own spelling of its value) as its component's own
    values, every other prop at its variant default: what expand() takes. atProps's, shared with from-code's wordsOf. */
 function propsAt(m, withProps = {}) {
@@ -2422,9 +2442,8 @@ function propsAt(m, withProps = {}) {
   for (const [k, v] of Object.entries(withProps || {})) {
     const mk = by[low(bareProp(k))];
     if (!mk) continue;
-    const q = m.props[mk];
-    const at = q.type === 'enum' && (q.figmaValues || []).findIndex((x) => low(x) === low(v));
-    vals[mk] = q.type === 'boolean' ? v === true || low(v) === 'true' : q.type === 'enum' ? (at >= 0 ? q.values[at] : q.values.find((x) => low(x) === low(v)) ?? kebab(String(v))) : v;
+    const q = m.props[mk], held = heldValue(q, v);
+    vals[mk] = held !== undefined ? held : q.type === 'enum' ? kebab(String(v)) : q.type === 'boolean' ? false : v;
   }
   return vals;
 }
@@ -2913,6 +2932,7 @@ function deriveBody(stored, known, { stateAxis = HOUSE.stateAxis || null, pointe
     for (const f of flat) for (const [id, e] of Object.entries(f.anatomy)) if (e && e.kind === 'instance' && e.component) {
       const m = mains(e.component, e.key);
       if (!m || !atProps(m, e.with).root) open[id] = [...new Set([...(open[id] || []), walkedAs(e)])].sort();
+      if (m) for (const [prop, v, not] of unheldProps(m, e.with)) gap(`${id} #${prop}=${v}`, 'instance-prop', `the instance is placed at ${prop}=${v} of ${e.component}, ${not}: its component is read here without it`);
       const why = !m && typeof mains.failed === 'function' && mains.failed(e.component, e.key);
       if (why) gap(`${id} (${walkedAs(e)})`, 'main-unread', `the library holds ${e.component}, and its spec could not be read (${why}): its layers here are stated as walked, as one the library does not hold`);
       const two = !m && typeof mains.twice === 'function' && mains.twice(e.component, e.key);

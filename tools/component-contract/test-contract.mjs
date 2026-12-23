@@ -745,6 +745,16 @@ ok('combinations too many to list are said to be unlisted, never left to read as
     held.length === 1 && held[0].at === 'part (Broken)' && /its tree is cut short/.test(held[0].why) && !stranger.length, JSON.stringify([held, stranger]));
 }
 {
+  // an instance placed at a prop or a value its component no longer has was read at that component's own, in silence
+  const face = (Tone) => ({ name: `Tone=${Tone}, Bold=False`, type: 'COMPONENT', layout: 'HORIZONTAL', align: 'MIN/MIN', sizing: 'FIXED/FIXED', w: 8, h: 8 });
+  const chip = { name: 'Chip', id: '9:92', key: 'kc', props: { Tone: ['Soft Red', 'Blue'], Bold: ['False', 'True'] }, variants: [face('Soft Red'), face('Blue'), { ...face('Blue'), name: 'Tone=Blue, Bold=True' }] };
+  const host = (props) => ({ name: 'Host', id: '9:93', props: {}, variants: [{ name: 'Host', type: 'COMPONENT', layout: 'HORIZONTAL', align: 'MIN/MIN', sizing: 'HUG/HUG', children: [{ name: 'Part', type: 'INSTANCE', instanceOf: 'Chip', props, w: 8, h: 8, sizing: 'FIXED/FIXED' }] }] });
+  const said = (props) => ((derive(host(props), ['Chip'], { mains: mainsFrom({ Chip: chip }) }).unstated || {}).gaps || []).filter((g) => g.kind === 'instance-prop').map((g) => g.at);
+  const got = [{ Tone: 'Green', Size: 'Large', Bold: 'Heavy' }, { Tone: 'soft red', Bold: 'true' }].map(said);
+  ok('a placed component\'s prop, or value of one, that its component does not hold is a gap naming both; one it holds, in any case, is none',
+    JSON.stringify(got) === JSON.stringify([['part #Bold=Heavy', 'part #Size=Large', 'part #Tone=Green'], []]), JSON.stringify(got));
+}
+{
   // a slot inside a placed instance is that instance's component's property: the host names no placeholder for it (it has
   // no such property), and one its component draws the same is its component's, left out
   const item = { name: 'Item', id: '9:7', props: { Content: 'SLOT' }, variants: [{ name: 'Item', type: 'COMPONENT', layout: 'VERTICAL', sizing: 'FIXED/HUG', w: 200, children: [
