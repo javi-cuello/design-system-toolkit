@@ -37,10 +37,11 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { layerIndex } from './layers.mjs';
+import { componentOfInstance } from '../component-contract/layers.mjs';
 import { isPrimitive } from '../shared/names.js';
 import { SPEC_KEYS, unreadRules, propTypeIn, libraryIndex, placedVariant } from './adapt.mjs';
 import { isFocus } from './states.mjs';
-const { drawsStroke } = createRequire(import.meta.url)('../snapshot/spec.cjs');
+const { drawsStroke, versionLess } = createRequire(import.meta.url)('../snapshot/spec.cjs');
 import { checkContract, checkDeclarations, staleExcuses } from './spec-keys.mjs';
 import { staleAcross as staleWaivers, checkWaiver, keyParts, glob, a11yRuleOf } from './waivers.mjs';
 
@@ -48,6 +49,7 @@ import { realpathSync } from 'node:fs';
 const require = createRequire(import.meta.url);
 const { slug, layerPaths } = require('../snapshot/spec.cjs');
 const { nameOf } = require('../snapshot/graph.cjs');
+const LINKED_FROM = Object.entries(require('../component-contract/walk-releases.json').before).find(([, keys]) => keys.includes('links'))[0];
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 
 /* Shape geometry, and a frame Figma named itself, is a drawing primitive a browser draws and nobody maps; an instance
@@ -319,11 +321,32 @@ const VISUAL = ['fills', 'strokes', 'strokeSides', 'strokeAlign', 'effect', 'eff
    (adapt.mjs libraryIndex) and its variant by what it states, else by the
    set's default (placedVariant). Null where the repo stores no spec it places;
    `{ base: null }` where it stores one and nothing says which variant. */
-function baseFor(node, library) {
+function baseFor(node, library, walked) {
   const found = libraryIndex(library).of(node);
   if (!found) return null;
   const placed = placedVariant(node, found);
-  return { base: placed && placed.variant, spec: found.spec, against: placed && placed.by === 'default' ? placed.variant.name : null };
+  return { base: placed && placed.variant, spec: found.spec, told: linksTold(found.spec, walked && walked.get(found.name)), against: placed && placed.by === 'default' ? placed.variant.name : null };
+}
+
+/* Whether a stored spec says which layers its properties reach: by its `links`, or by leaving them out at a release of the
+   walk that records them, which means none is linked. An older walk's, or one of no stated release, says nothing. */
+const linksTold = (spec, release) => Boolean(spec.links || (release && !versionLess(release, LINKED_FROM)));
+/* The layers of the list at `path` (addresses) that properties of one kind reach in a placed variant: [{ prop, seg }]. */
+function linkedIn({ base, spec }, path, kind) {
+  const here = JSON.stringify(path);
+  return Object.entries(spec.links || {}).filter(([, l]) => l.kind === kind && (!l.variants || l.variants.includes(base.name)))
+    .flatMap(([prop, l]) => l.layers.filter((segs, i) => JSON.stringify(segs.slice(0, -1)) === here && (!l.layerVariants || !l.layerVariants[i] || l.layerVariants[i].includes(base.name))).map((segs) => ({ prop, seg: segs[segs.length - 1] })));
+}
+/* Whether an instance swap reaches the layer at `seg`, asked of each placed component it is drawn inside (`owners`, each
+   with the path from it: a nested component's swap is in its own spec): true, false, or, where none that is recorded does
+   and one is not (no spec stored, no variant told, no links recorded), the instance whose record is missing. */
+function swapAt(owners, seg) {
+  let unread = null;
+  for (const { placed, path, of } of owners) {
+    if (!placed || !placed.base || (!placed.told && Object.values(placed.spec.props || {}).includes('INSTANCE_SWAP'))) unread = unread || of;
+    else if (linkedIn(placed, path, 'mainComponent').some((l) => l.seg === seg)) return true;
+  }
+  return unread || false;
 }
 
 /* A layer list with each one's address, as the walk's `links` number them: `Name`, then `Name[2]`. */
@@ -333,33 +356,38 @@ const addressed = (list) => { const seen = {}; return list.map((node) => { const
  * each layer a boolean it states off shows, more each one a boolean it states on shows, taken from the drawing the walk
  * stores of that boolean alone (`<variant>, <boolean>=True`, whose value is the one that is not the variant's own). Which
  * layer a property reaches is the snapshot's `links`, never a count of names.
- * → `{ entries: [{ node, seg, name }], untold }`: `name` is the layer's name in the frame, a stated instance swap's
- * where it renamed the layer; `untold(name)`, whether the store does not record what shows a layer of that name.
+ * → `{ entries: [{ node, seg, name }], untold, doubts }`: `name` is the layer's name in the frame, a stated instance
+ * swap's where it renamed the layer; `untold(name)`, whether the store does not record what shows a layer of that name;
+ * `doubts`, the names of those the frame does not draw as the instance's stated value says, however many both draw.
  */
-function drawnAt(node, { base, spec }, path, theirs, mine) {
-  const entries = addressed(theirs.children).map((e, at) => ({ ...e, at }));
-  if (!spec.links && Object.values(spec.props || {}).includes('BOOLEAN')) return { entries, untold: () => true };
-  const props = node.props || {}, here = JSON.stringify(path), unknown = new Set();
-  const linked = (kind) => Object.entries(spec.links || {}).filter(([, l]) => l.kind === kind && (!l.variants || l.variants.includes(base.name)))
-    .flatMap(([prop, l]) => l.layers.filter((segs, i) => JSON.stringify(segs.slice(0, -1)) === here && (!l.layerVariants || !l.layerVariants[i] || l.layerVariants[i].includes(base.name))).map((segs) => ({ prop, seg: segs[segs.length - 1] })));
-  const shown = linked('visible'), swaps = linked('mainComponent').filter(({ prop }) => typeof props[prop] === 'string');
+function drawnAt(node, placed, path, theirs, mine) {
+  const { base, spec } = placed, entries = addressed(theirs.children).map((e, at) => ({ ...e, at }));
+  if (!placed.told && Object.values(spec.props || {}).includes('BOOLEAN')) return { entries, untold: () => true, doubts: [] };
+  const props = node.props || {}, unknown = new Set(), doubts = new Set();
+  const shown = linkedIn(placed, path, 'visible'), swaps = linkedIn(placed, path, 'mainComponent').filter(({ prop }) => typeof props[prop] === 'string');
   const drawing = (prop, v) => (spec.variants || []).find((x) => x.name === `${base.name}, ${prop}=${v ? 'True' : 'False'}`);
-  const untold = (seg) => [seg.replace(/\[\d+\]$/, ''), ...swaps.filter((s) => s.seg === seg).map((s) => props[s.prop])].forEach((n) => unknown.add(slug(n)));
+  const untold = (seg, on) => {
+    const own = seg.replace(/\[\d+\]$/, ''), names = [own, ...swaps.filter((s) => s.seg === seg).map((s) => props[s.prop])].map(slug);
+    names.forEach((n) => unknown.add(n));
+    // (one of several namesakes is not told from the rest, so whether it is drawn is not known)
+    const alone = shown.filter((x) => x.seg.replace(/\[\d+\]$/, '') === own).length === 1, drawn = mine.children.filter((c) => names.includes(slug(c.name))).length;
+    if (on === null || !alone || drawn !== (on ? 1 : 0)) doubts.add(own);
+  };
   for (const { prop, seg } of shown) {
     const on = props[prop] == null ? null : /^true$/i.test(String(props[prop]));
     const flip = on !== null && drawing(prop, on);
     if (!flip) {
-      if (on === null || !drawing(prop, !on)) untold(seg); // else the value stated is the variant's own
+      if (on === null || !drawing(prop, !on)) untold(seg, on); // else the value stated is the variant's own
       continue;
     }
     if (!on) {
       const i = entries.findIndex((e) => e.seg === seg && !e.by);
-      if (i < 0) untold(seg); else entries.splice(i, 1);
+      if (i < 0) untold(seg, on); else entries.splice(i, 1);
       continue;
     }
     const box = path.reduce((at, s) => at && (addressed(at.children || []).find((e) => e.seg === s) || {}).node, flip);
     const all = addressed((box && box.children) || []), i = all.findIndex((e) => e.seg === seg);
-    if (i < 0) { untold(seg); continue; }
+    if (i < 0) { untold(seg, on); continue; }
     const own = shown.filter((x) => x.prop === prop).map((x) => x.seg);
     entries.push({ ...all[i], by: prop, at: all.slice(0, i).filter((e) => !own.includes(e.seg)).length - 0.5 });
   }
@@ -372,17 +400,19 @@ function drawnAt(node, { base, spec }, path, theirs, mine) {
     if (is) e.name = is.name;
     settled.add(e);
   }
-  return { entries, untold: (name) => unknown.has(slug(name)) };
+  return { entries, untold: (name) => unknown.has(slug(name)), doubts: [...doubts] };
 }
 const named = (list, name) => list.filter((c) => c.name === name);
-/* The layer names one list draws another number of than the other. An instance gone and another in its place is a swap,
-   content as its prop is (figma-fact:editor-swap-name-unlisted). */
-function otherwise(theirs, mine) {
+/* The layer names one list draws another number of than the other: [[name, unread]]. An instance gone and another in its
+   place is a swap, content as its prop is (figma-fact:editor-swap-name-unlisted), where a recorded swap reaches each one
+   gone (`swapped(seg)`, as swapAt); where the record of one is missing, `unread` names it. */
+function otherwise(theirs, mine, swapped) {
   const names = [...new Set([...theirs, ...mine].map((c) => c.name))].filter((k) => named(theirs, k).length !== named(mine, k).length);
   const placed = (list, other) => list.filter((c) => (c.node || c).instanceOf && !named(other, c.name).length);
   const gone = placed(theirs, mine), come = placed(mine, theirs);
-  const swapped = new Set(gone.length === come.length ? [...gone, ...come].map((c) => c.name) : []);
-  return names.filter((k) => !swapped.has(k));
+  const said = gone.length === come.length ? gone.map((e) => swapped(e.seg)) : [false], pair = new Set([...gone, ...come].map((c) => c.name));
+  const unread = said.includes(false) ? null : said.find((s) => s !== true) || null;
+  return names.filter((k) => !pair.has(k) || said.some((s) => s !== true)).map((k) => [k, pair.has(k) ? unread : null]);
 }
 
 /*
@@ -403,11 +433,14 @@ function otherwise(theirs, mine) {
  * frame's own. A prop only one of the two records is `unresolved`, nothing to
  * compare it with, and so are the layers the frame's walk did not reach
  * (`inside`) and one whose property the store does not record (`drawn`).
- * A nested instance of another component or variant than its twin is
+ * `walked` gives each component's walk release by name, by which a spec with
+ * no `links` says none is linked, or nothing. A nested instance of another
+ * component than its twin is a finding (`component`) unless a recorded swap
+ * reaches it, and one of another component or variant is
  * held to its own component instead. One of something the repo has no
  * spec for (an icon shipped as an SVG) is skipped, not guessed.
  */
-export function unnamedOverrides(tree, { layers, waived = {}, library, used, excluded = {} }) {
+export function unnamedOverrides(tree, { layers, waived = {}, library, walked, used, excluded = {} }) {
   if (!library || library.size === 0) throw new Error('the library is empty, so the overrides gate would check nothing');
   const found = [];
   const excused = excusedBy(waived, used);
@@ -444,27 +477,28 @@ export function unnamedOverrides(tree, { layers, waived = {}, library, used, exc
     seen.set(key, n);
     const at = n > 1 ? `${key}#${n}` : key;
     if (isOut(node)) return;
-    const placed = baseFor(node, library), base = placed && placed.base;
+    const placed = baseFor(node, library, walked), base = placed && placed.base;
     const against = placed && placed.against ? { against: placed.against } : {};
     if (placed && !base && !excused(`${at}.variant`)) found.push({ layer: at, field: 'variant', unresolved: node.instanceOf });
     if (base && !layers.has(at)) differs(node, base, at, against);
     if (base) {
       // `same`: both sides draw one component's layers, so a layer only one of them has is a difference
-      const inner = (mine, theirs, where, path, same) => {
+      const inner = (mine, theirs, where, path, same, owners) => {
         // (what a slot holds is the frame's own, however deep: an instance placed in it is held to its own component by `walk`)
         if (mine.type === 'SLOT') return;
         const counts = new Map();
         const asked = same && !isOut(mine) && !answered.has(mine), read = (n) => Boolean(n.children) && !n.cut;
         const whole = asked && read(mine) && read(theirs);
-        const { entries, untold } = whole ? drawnAt(node, placed, path, theirs, mine) : { entries: addressed(theirs.children || []) };
+        const { entries, untold, doubts } = whole ? drawnAt(node, placed, path, theirs, mine) : { entries: addressed(theirs.children || []) };
         // (an instance the walk did not open draws as its own component does: the frame's opened alone is held to that, by
         // its own walk; the component's opened alone, or a depth cut, leaves the frame's layers unread)
         if (asked && !whole && (mine.cut || theirs.cut || read(theirs)) && !excused(`${where}.inside`)) found.push({ layer: where, field: 'inside', unresolved: read(mine) ? 'the frame' : read(theirs) ? 'the component' : 'neither' });
         if (whole) {
           answered.add(mine);
-          for (const name of otherwise(entries, mine.children)) {
+          const other = otherwise(entries, mine.children, (seg) => swapAt(owners, seg));
+          for (const [name, unread] of [...other, ...doubts.filter((k) => !other.some(([o]) => o === k)).map((k) => [k, node.instanceOf])]) {
             if (named(mine.children, name).some(isOut) || excused(`${where} > ${name}.drawn`)) continue;
-            if (untold(name)) found.push({ layer: `${where} > ${name}`, field: 'drawn', unresolved: node.instanceOf });
+            if (unread || untold(name)) found.push({ layer: `${where} > ${name}`, field: 'drawn', unresolved: unread || node.instanceOf });
             else found.push({ layer: `${where} > ${name}`, field: 'drawn', was: named(entries, name).length, now: named(mine.children, name).length, ...against });
           }
         }
@@ -476,9 +510,15 @@ export function unnamedOverrides(tree, { layers, waived = {}, library, used, exc
           // (one a stated swap renamed is another component's: content)
           if (!twin || twin.name !== child.name || isOut(child)) continue;
           const alike = child.instanceOf === twin.instanceOf && child.instanceOfKey === twin.instanceOfKey;
+          const level = whole && !layers.has(childAt) && named(mine.children, child.name).length === named(entries, child.name).length;
+          if (level && !samePlaced(child, twin)) {
+            // (two components of one name are told apart by their keys)
+            const swap = swapAt(owners, seg), say = (n) => (n.instanceOf && placedName(child) === placedName(twin) ? `${placedName(n)} (${n.instanceOfKey})` : placedName(n));
+            if (swap !== true && !excused(`${childAt}.component`)) found.push(swap ? { layer: childAt, field: 'component', unresolved: swap } : { layer: childAt, field: 'component', was: say(twin), now: say(child), ...against });
+          }
           let turned = false; // a prop of it said below, or excused: what it draws then is its own component's to answer
           // (which of several namesakes is gone is not recorded, so those are not told apart: `drawn` says it)
-          if (whole && alike && !layers.has(childAt) && !baseFor(child, library) && named(mine.children, child.name).length === named(entries, child.name).length) differs(child, twin, childAt, against);
+          if (level && alike && !baseFor(child, library)) differs(child, twin, childAt, against);
           if (child.instanceOf && (child.props || twin.props) && libraryIndex(library).refused(child)) turned = JSON.stringify(child.props) !== JSON.stringify(twin.props);
           else if (child.instanceOf && (child.props || twin.props)) {
             const had = twin.props || {}, has = child.props || {};
@@ -500,21 +540,26 @@ export function unnamedOverrides(tree, { layers, waived = {}, library, used, exc
               else found.push({ layer: childAt, field: `props.${p}`, was: had[p], now: v, ...against });
             }
           }
-          inner(child, twin, childAt, [...path, seg], same && alike && !turned);
+          inner(child, twin, childAt, [...path, seg], same && alike && !turned, [...owners.map((o) => ({ ...o, path: [...o.path, seg] })), ...(twin.instanceOf ? [{ placed: baseFor(twin, library, walked), path: [], of: twin.instanceOf }] : [])]);
         }
       };
-      inner(node, base, at, [], true);
+      inner(node, base, at, [], true, [{ placed, path: [], of: node.instanceOf }]);
     }
     for (const child of node.children || []) walk(child, at);
   };
   for (const child of tree.children || []) walk(child, '');
   return found;
 }
+/* The component a layer places, null for one that is no instance; and whether two layers place one: by key where both record
+   it, else by name. */
+const placedName = (n) => (n.instanceOf ? componentOfInstance(n.instanceOf) : null);
+const samePlaced = (a, b) => (a.instanceOfKey && b.instanceOfKey ? a.instanceOfKey === b.instanceOfKey : placedName(a) === placedName(b));
 /* What was not compared, and the way on where there is one: the walk leaves a nested instance closed where Figma lists
    nothing changed in it, and stops at its depth cap, so walking the same file again leaves it as it is. */
 function notCompared({ layer, field, unresolved }) {
   if (field === 'inside') return `inside ${layer} was not compared: ${unresolved === 'neither' ? 'neither walk' : `the walk of ${unresolved} alone`} reached its layers`;
   if (field === 'drawn') return `whether ${layer} is drawn was not compared: ${unresolved}'s stored spec does not record what shows it — walk the library and the frame again`;
+  if (field === 'component') return `which component ${layer} places was not compared: ${unresolved}'s stored spec does not record which layers its swaps reach — walk the library and the frame again`;
   return `${layer}.${field} was not compared: ${unresolved} alone records it — walk the library and the frame again`;
 }
 /*
@@ -536,7 +581,7 @@ export function overrides(project) {
     const tree = t.spec.variants[0];
     const layers = new Set(Object.keys(m.layers).filter((l) => m.layers[l]));
     const used = new Set();
-    for (const u of unnamedOverrides(tree, { layers, waived: m.overrides || {}, library: project.library, used, excluded: m.excluded || {} })) {
+    for (const u of unnamedOverrides(tree, { layers, waived: m.overrides || {}, library: project.library, walked: project.walked, used, excluded: m.excluded || {} })) {
       if (u.field === 'variant') out.push(`${t.name}: ${u.layer} places ${u.unresolved}, whose variant neither its name, its props nor a recorded default gives, so what the frame changes in it was not compared — walk the library again, or say why under \`overrides\` as "${u.layer}.variant"`);
       else if (u.unresolved) unread.set(notCompared(u), [...(unread.get(notCompared(u)) || []), t.name]);
       else out.push(`${t.name}: ${u.layer}.${u.field} — the frame changes this inside the component it places; map the layer, or say why under \`overrides\` (${JSON.stringify(u.was)} → ${JSON.stringify(u.now)}${u.against ? `, against the set's default ${u.against}: the instance states no variant` : ''})`);

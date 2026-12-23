@@ -723,4 +723,10 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
   ok('a reading gives what it could not read in the one shape: its gaps, a note each at the part or prop it names, and what it took from the design',
     !!said && JSON.stringify(said.gaps.map((g) => [g.at, g.kind])) === '[["props.iconName","shows-nothing"],["anatomy.icon","not-read"],["props.iconName","not-read"],["chip","not-read"]]' && said.gaps.every((g) => g.why)
     && JSON.stringify(said.assisted) === '{"design-size":["anatomy.icon.width"]}', JSON.stringify(said)); }
+{ const { valuesOffDefault } = await import('./from-code.mjs');
+  // a swap was asked for the literal `none` whatever its own empty value: where that is `None`, the pair drew a glyph and
+  // was written as one showing nothing
+  const swap = (o) => valuesOffDefault({ type: 'swap', default: 'star', shows: ['icon'], ...o }).join();
+  ok('a swap is read beside other props at its own empty values, each by its name, and at its first glyph where its default is empty',
+    [swap({ empty: ['None'] }), swap({ empty: ['None', ''] }), swap({ default: 'None', empty: ['none', 'None'], glyph: 'star' }), swap({ shows: null, empty: ['None'] })].join('|') === 'None|None,|star|'); }
 passed();

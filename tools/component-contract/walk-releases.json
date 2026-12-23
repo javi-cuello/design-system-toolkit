@@ -26,5 +26,9 @@
 "0.82.0": ["fontFamily", "fontSize", "fontStyle"],
 "0.75.0": ["modes"],
 "0.70.0": ["flip"]
+},
+"beforeSource": "plugins/design-system-snapshot/CHANGELOG.md, the release that added the key: older than the walk's code in git (from 0.67.1), and written only where there is something to say, so left out from that release on means none; read by tools/parity/gates.mjs",
+"before": {
+"0.50.0": ["links"]
 }
 }

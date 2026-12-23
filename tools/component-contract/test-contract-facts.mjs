@@ -229,6 +229,10 @@ const { derive, expand, ownStyling, ownInsides } = require('./derive.cjs');
     ok('each release walk-releases.json gives a key is the first whose walk writes it, by the walk of every release in the history', !wrong(facts).length && !missing(facts).length, [...wrong(facts), ...missing(facts)].join('; '));
     const cut = structuredClone(facts); delete cut['0.86.0'];
     ok('…so a key dated a release early, or late, or left out, is red', isDeepStrictEqual([moved('0.144.0', '0.143.0'), moved('0.144.0', '0.145.0'), missing(cut)], [['strokeJoin: 0.143.0, first written by 0.144.0'], ['strokeJoin: 0.145.0, first written by 0.144.0'], ['paths is not dated']]), JSON.stringify([moved('0.144.0', '0.143.0'), missing(cut)])); }
+  // (and a fact older than that history, dated by the walk's changelog: its release's entry says it was added)
+  { const { before } = require('./walk-releases.json'), log = fs.readFileSync(new URL('../../plugins/design-system-snapshot/CHANGELOG.md', import.meta.url), 'utf8');
+    const says = (r, k) => (log.split(/^## /m).find((x) => x.startsWith(`[${r}]`)) || '').split('### Added')[1]?.includes(`(\`${k}\`)`) === true;
+    ok('a fact dated before the history is one the changelog\'s entry of that release adds', isDeepStrictEqual(Object.entries(before || {}).flatMap(([r, keys]) => keys.map((k) => [k, says(r, k)])), [['links', true]]) && !says('0.50.1', 'links')); }
   // a variable's facts stay in the token file; what the contract owes is the name, and the collection where two hold it,
   // by which each is found there; a component's guidance stays in the snapshot
   { const tokens = [{ name: 'Brand', modes: ['Light', 'Dark'], values: { Light: { 'Color/on': '#111111' }, Dark: { 'Color/on': '#eeeeee' } }, alias: { Light: { 'Color/on': 'Ink/900' }, Dark: { 'Color/on': 'Ink/100' } }, scopes: { 'Color/on': ['FRAME_FILL'] }, codeSyntax: { 'Color/on': { WEB: 'color-on' } }, hidden: ['Color/on'] },

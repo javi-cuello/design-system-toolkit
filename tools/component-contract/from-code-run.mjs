@@ -11,7 +11,7 @@ import { toParity, hiddenSwap } from './to-markup.mjs';
 import { LINES_CSS, writtenNowrap, linesFromCss, growsDown, autoResizeOf, lengthPx, gridFromSheet } from './rules.mjs';
 import { writeReport } from '../shared/output.mjs';
 import { readerCode, roomGiven, assistsOf, isSlot, slotMark, drawnAtZero, swappedLayers, rootBelowHost, hostIn, expand, variantDefaults, looseSelector, paintsAsBox, turnOf, laidOutOf, laidOutRect, wordsDrawn, withStated, changedPaths, atProps, showsNothing, drawnByCode } from './from-code-boxes.mjs';
-import { once, librarySettings, tokenTable, namedLayers, layerNames, colouredIn, designCombo, boxSelector, scrollSelector, sayUntold, lengthAt, snappedOffset, flowSelector, mappingArgs, namedBy, designedNames, heldRead, placeRings, inheritedDisabled, readCleared, colourKept, scratchOf, readInOrder, combinationsToRead, readCombinations } from './from-code-looks.mjs';
+import { once, librarySettings, tokenTable, namedLayers, layerNames, colouredIn, designCombo, boxSelector, scrollSelector, sayUntold, lengthAt, snappedOffset, flowSelector, mappingArgs, namedBy, designedNames, heldRead, placeRings, inheritedDisabled, readCleared, colourKept, scratchOf, readInOrder, valuesOffDefault, combinationsToRead, readCombinations } from './from-code-looks.mjs';
 import { figmaNameIn, booleanProp, slotProp, emptyShows, unsetSlots, onlyInCode, startArgs, emptiedArgs, stateHidden, subjectOf, forcedFocus, modeKeysOf, keepsName, placedAxes, axisDefault, shownRead, swapsRead, markGlyph, propSwaps, asDesignSwaps, dropPlaced, axisSlots } from './from-code-props.mjs';
 import { instanceInsides, codeKeys, holderOf, keepsRoom, huggedRoom, insetsStretch, stretchedLength, keyInstances, codeName, designDraws, foreignAsInstance, markWithRead, ownIconsRead, joinedValues, joinsOf } from './from-code-parts.mjs';
 import { zeroTokens, delta, figmaNamesOf, asFigma, readFrom, addedIn, unstatedOf, cacheSaid } from './from-code-figma.mjs';
@@ -784,10 +784,9 @@ export async function main() {
     // non-default values, and where expand() mispredicts it, a pair layer (as derive.cjs has)
     const codeNamed = codeName(name, L.figmaOf); if (codeNamed.declared) declared.add('component-name');
     const fromCode = { contract: 1, component: codeNamed.component, code: readFrom(L, m.story), props: Object.fromEntries(Object.entries(props).map(([k, p]) => { const { sample, emptied, unsetAt, unsent, words, ...rest } = p; return [k, rest]; })), anatomy: base, variants };
-    const valuesOf = (p) => (p.type === 'enum' ? p.values.filter((v) => v !== p.default) : p.type === 'boolean' ? [!p.default] : p.type === 'swap' && p.shows ? [p.glyph || 'none'] : []);
     const argOf = (p, v) => (p.type === 'boolean' ? v : String(v));
     const keys = Object.keys(props);
-    const combos = (n) => { const out = []; const go = (i, acc) => { if (acc.length === n) { out.push(acc); return; } for (let j = i; j < keys.length; j++) for (const v of valuesOf(props[keys[j]])) go(j + 1, [...acc, [keys[j], v]]); }; go(0, []); return out; };
+    const combos = (n) => { const out = []; const go = (i, acc) => { if (acc.length === n) { out.push(acc); return; } for (let j = i; j < keys.length; j++) for (const v of valuesOffDefault(props[keys[j]])) go(j + 1, [...acc, [keys[j], v]]); }; go(0, []); return out; };
     const askOf = (list) => ({ ...defaults, ...Object.fromEntries(list.map(([k, v]) => [props[k].code, v])) });
     const pairs = combos(2);
     await readInOrder(pairs, await lanesFor(pairs.length), (pair, lane) => readOn(askOf(pair), lane), (got, i) => {
@@ -820,7 +819,7 @@ export async function main() {
     // (a prop the design has no counterpart for is never varied by the comparison, which draws its default alone: a
     // combination that moves one is not compared, and not read)
     const drawsIt = figmaContract && ((list) => designDraws(figmaContract, props, defaults, list, comboOf, (L.m || {}).axes));
-    const beyond = combinationsToRead(keys, (k) => valuesOf(props[k]), drawsIt);
+    const beyond = combinationsToRead(keys, (k) => valuesOffDefault(props[k]), drawsIt);
     let fourLayers = 0;
     const { read: readBeyond } = await readCombinations(beyond, (four, lane) => readOn(askOf(four), lane), (four, got) => {
       const when = Object.fromEntries(four.map(([k, v]) => [k, argOf(props[k], v)]));

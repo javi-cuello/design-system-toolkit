@@ -88,6 +88,18 @@ ok('a project whose every page is a route may name the app host, and then owes t
   const p = await loadProject(repo);
   ok('a third project with only a config, a snapshot and a mapping loads: one target, nothing orphaned or unrendered',
     p.targets.length === 1 && p.targets[0].name === 'badge' && p.orphans.length === 0 && p.targets[0].unrendered.length === 0);
+  // the release that walked each component, by the file the index says it came from: what the overrides gate reads an absence by
+  {
+    const files = { 'design/figma.json': { _meta: { plugin: '0.140.0', sources: { one: { plugin: '0.140.0' }, two: { plugin: '0.49.0' } } }, collections: {} }, 'index.json': { components: { badge: { name: 'Badge', file: 'one' } } } };
+    const was = fs.readFileSync(join(repo, 'design/figma.json'), 'utf8');
+    for (const [f, x] of Object.entries(files)) writeFileSync(join(repo, f), JSON.stringify(x));
+    const own = (await loadProject(repo)).walked;
+    fs.rmSync(join(repo, 'index.json'));
+    const oldest = (await loadProject(repo)).walked;
+    writeFileSync(join(repo, 'design/figma.json'), was);
+    ok('each component\'s walk release is its own file\'s, the oldest where the index names no file, and none where none is stated',
+      own?.get('Badge') === '0.140.0' && oldest?.get('Badge') === '0.49.0' && (await loadProject(repo)).walked.get('Badge') === null);
+  }
   // report b6ec24af: a state the mapping writes in the design's word is the pseudo-class the settings give it
   {
     const file = join(repo, 'design/parity.json'), was = fs.readFileSync(file, 'utf8');

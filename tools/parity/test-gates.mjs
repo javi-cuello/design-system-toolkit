@@ -85,8 +85,8 @@ ok('a switch turned inside the placed instance is a finding on that inner layer,
   const lib2 = new Map([...lib, ['_Label', { name: '_Label', key: 'K-l', set: {}, props: { Required: ['True', 'False'] }, variants: [{ name: 'Required=True' }] }]]);
   lib2.set('Section', { ...lib.get('Section'), variants: [{ name: 'Default', children: [{ name: 'Label', instanceOf: '_Label / Required=True', instanceOfKey: 'K-l', props: { Required: 'True' } }] }] });
   const lab = (key) => ({ name: 'F', children: [{ name: 'Section', instanceOf: 'Section / Default', instanceOfKey: 'K-s', children: [{ name: 'Label', instanceOf: '_Label / Required=True', instanceOfKey: key, props: { Required: 'False' } }] }] });
-  ok('a prop on an instance under another key than its stored spec\'s is not compared; under the spec\'s own key it is',
-    unnamedOverrides(lab('K-l'), { layers: new Set(), library: lib2 }).length === 1 && !unnamedOverrides(lab('K-old'), { layers: new Set(), library: lib2 }).length);
+  ok('a prop on an instance under another key than its stored spec\'s is not compared, the instance itself another component\'s; under the spec\'s own key it is',
+    unnamedOverrides(lab('K-l'), { layers: new Set(), library: lib2 }).length === 1 && eq(unnamedOverrides(lab('K-old'), { layers: new Set(), library: lib2 }), [{ layer: 'Section > Label', field: 'component', was: '_Label (K-l)', now: '_Label (K-old)' }]));
 }
 // report f6ebabda: an instance whose variant could not be told was compared with nothing, in silence
 {
@@ -126,10 +126,9 @@ ok('a switch turned inside the placed instance is a finding on that inner layer,
   ok('inside a placed instance, a layer hidden or added is a finding by how many of its name are drawn',
     eq(run([text], both), [{ layer: 'Card > Icon', field: 'drawn', was: 1, now: 0 }]) && eq(run([icon(), text, text], both), [{ layer: 'Card > Text', field: 'drawn', was: 1, now: 2 }])
     && !run([text], both, { waived: { '* > Icon.drawn': 'no icon here' } }).length);
-  ok('…one the instance\'s own boolean switches is the placement\'s, and a swapped instance or a slot\'s content is content', (() => {
+  ok('…one the instance\'s own boolean switches is the placement\'s, and a slot\'s content is content', (() => {
     const flips = lib([icon(), text], [{ name: 'Tone=A, Show icon=False', children: [text] }]), slot = (...children) => ({ name: 'Slot', type: 'SLOT', children });
     return !run([text], flips, { props: { 'Show icon': false } }).length && run([text], flips, { props: { 'Show icon': true } }).length === 1
-      && !run([{ ...Tag(), name: 'x', instanceOf: 'x' }], lib([{ ...Tag(), name: 'y', instanceOf: 'y' }])).length
       && !run([slot(icon({ fills: ['Red'] }), text)], lib([slot(icon())])).length;
   })());
   ok('what fills a slot is the frame\'s own however deep, and the same layers outside one are the component\'s', (() => {
@@ -187,6 +186,44 @@ ok('a switch turned inside the placed instance is a finding on that inner layer,
   ok('a layer whose property, drawing or stated value is not recorded is said as not compared, never a finding',
     eq(run({ ...items, links: undefined }, state, one), unsaid) && eq(run({ ...items, variants: items.variants.slice(0, 1) }, state, one), unsaid)
     && eq(run(items, { A: false }, one), unsaid));
+}
+// a statement was dropped with nothing recorded to answer for it: a swap no property governs, another component under the
+// same name, a boolean stated against what is drawn, and a hidden layer in a spec whose walk records that none is linked
+{
+  const G = (name, o) => ({ name, type: 'INSTANCE', instanceOf: name, instanceOfKey: `K-${name}`, ...o }), text = { name: 'Text', type: 'TEXT' };
+  const glyph = (...layers) => ({ Glyph: { kind: 'mainComponent', layers: layers.map((s) => [s].flat()) } });
+  const bar = (o) => ['Bar', { name: 'Bar', props: { Glyph: 'INSTANCE_SWAP' }, ...o }];
+  const run = (entries, children, { props = {}, walked } = {}) => unnamedOverrides({ name: 'F', children: [{ name: 'Bar', type: 'INSTANCE', instanceOf: 'Bar', props, children }] }, { layers: new Set(), library: new Map(entries), walked });
+  const drawn = (name, was, now) => ({ layer: `Bar > ${name}`, field: 'drawn', was, now }), unread = (name, field = 'drawn', by = 'Bar') => ({ layer: `Bar > ${name}`, field, unresolved: by });
+  // the links are left out where none is linked, from the release of the walk that records them
+  const plain = [bar({ props: { Dot: 'BOOLEAN' }, variants: [{ name: 'Bar', children: [text, G('star')] }] })], at = (release) => run(plain, [G('star')], { props: { Dot: true }, walked: new Map([['Bar', release]]) });
+  ok('a layer hidden in a spec with no links is a finding where its walk records them (none is linked), and a note where it does not or no release is stated',
+    eq(at('0.50.0'), [drawn('Text', 1, 0)]) && eq(at('0.140.0'), at('0.50.0')) && eq(at('0.49.3'), [unread('Text')]) && eq(at(null), at('0.49.3')) && eq(run(plain, [G('star')], { props: { Dot: true } }), at(null)));
+  const two = { variants: [{ name: 'Bar', children: [text, G('star'), G('plus')] }] };
+  ok('an instance in another\'s place is content where a recorded swap reaches the layer, and a finding where none does',
+    !run([bar({ ...two, links: glyph('star') })], [text, G('heart'), G('plus')]).length
+    && eq(run([bar({ ...two, links: glyph('star') })], [text, G('star'), G('heart')]), [drawn('plus', 1, 0), drawn('heart', 0, 1)])
+    && eq(run([bar({ ...two, links: glyph('star') })], [text, G('plus')]), [drawn('star', 1, 0)])
+    && eq(run([bar({ ...two, links: { Glyph: { ...glyph('star').Glyph, variants: ['Tone=A'] } } })], [text, G('heart'), G('plus')]), [drawn('star', 1, 0), drawn('heart', 0, 1)]));
+  ok('…and where the walk that stored the spec does not say, a note', eq(run([bar(two)], [text, G('heart'), G('plus')]), [unread('star'), unread('heart')])
+    && eq(run([bar(two)], [text, G('heart'), G('plus')], { walked: new Map([['Bar', '0.140.0']]) }), [drawn('star', 1, 0), drawn('heart', 0, 1)]));
+  // (the swap of a component nested in it is in that component's own spec)
+  const inTag = (child) => G('Tag', { children: [child] }), nest = (tag) => [bar({ props: {}, links: {}, variants: [{ name: 'Bar', children: [inTag(G('star'))] }] }), ...(tag ? [['Tag', { name: 'Tag', key: 'K-Tag', props: { Glyph: 'INSTANCE_SWAP' }, variants: [{ name: 'Tag', children: [G('star')] }], ...tag }]] : [])];
+  ok('a swap inside a nested component is answered by that component\'s own links, and by a note where it is not stored',
+    !run(nest({ links: glyph('star') }), [inTag(G('heart'))]).length && run(nest({ links: glyph('other') }), [inTag(G('heart'))]).length === 2
+    && eq(run(nest(), [inTag(G('heart'))]), [unread('Tag > star', 'drawn', 'Tag'), unread('Tag > heart', 'drawn', 'Tag')]));
+  const other = G('star', { instanceOf: 'heart', instanceOfKey: 'K-heart' }), one = { variants: [{ name: 'Bar', children: [text, G('star')] }] };
+  ok('a layer that places another component than the design\'s under the same name is a finding, unless a recorded swap reaches it',
+    eq(run([bar({ ...one, links: {} })], [text, other]), [{ layer: 'Bar > star', field: 'component', was: 'star', now: 'heart' }])
+    && !run([bar({ ...one, links: glyph('star') })], [text, other]).length && eq(run([bar(one)], [text, other]), [unread('star', 'component')])
+    && !run([bar({ ...one, links: {} })], [text, G('star', { instanceOf: 'star / Size=lg' })]).some((x) => x.field === 'component')
+    && /^which component Bar > star places was not compared: /.test(overrides({ library: new Map([bar(one)]), targets: [{ name: 't', mapping: { layers: {} }, spec: { variants: [{ name: 'F', children: [{ name: 'Bar', type: 'INSTANCE', instanceOf: 'Bar', children: [text, other] }] }] } }] }).notes[0] || ''));
+  const sees = { props: { A: 'BOOLEAN', B: 'BOOLEAN' }, links: { A: { kind: 'visible', layers: [['Dot']] }, B: { kind: 'visible', layers: [['Mark']] } } }, dot = { name: 'Dot', type: 'FRAME' };
+  ok('a boolean whose drawing is not stored, stated against what is drawn, or not stated, is a note on each layer it shows, and none where the two agree', (() => {
+    const say = (base, props, mine) => run([bar({ ...sees, variants: [{ name: 'Bar', children: base }] })], mine, { props });
+    return eq(say([text], { A: true, B: true }, [text]), [unread('Dot'), unread('Mark')]) && eq(say([text, dot], { A: false, B: true }, [text, dot]), [unread('Dot'), unread('Mark')])
+      && !say([text, dot], { A: true, B: false }, [text, dot]).length && eq(say([text, dot], { A: true }, [text, dot]), [unread('Mark')]);
+  })());
 }
 ok('an empty library is refused, not passed', (() => { try { unnamedOverrides(frame([]), { layers: new Set(), library: new Map() }); return false; } catch { return true; } })());
 

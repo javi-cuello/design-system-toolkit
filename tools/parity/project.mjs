@@ -346,10 +346,14 @@ export async function loadProject(repo) {
   // compared against when it changes something inside one (gate 18).
   const library = new Map();
   const specs = new Map();
+  // the release of the walk that took each: its own file's, by the index, else the oldest of the store's; null where none is
+  // stated. What a spec leaves out is read by it (gate 18: a spec with no `links`)
+  const walked = new Map();
   {
+    const files = (readJson(paths.index, {}) || {}).components || {}, { releaseIn } = require('../snapshot/projects.cjs');
     for (const { folder, spec: resolved } of store.readSpecs(paths.components)) {
       specs.set(folder, resolved);
-      if (resolved.name) library.set(resolved.name, resolved);
+      if (resolved.name) { library.set(resolved.name, resolved); walked.set(resolved.name, releaseIn(snapshot, (files[folder] || {}).file)); }
     }
   }
   const frames = new Map(store.readScreens(paths.screens).map((s) => [s.id, s]));
@@ -394,7 +398,7 @@ export async function loadProject(repo) {
     // the window a page and a component are measured in, where the parity facts name none: the interface settings'
     limits: require('../snapshot/projects.cjs').interfaceLimits(config.project || null),
     schemes: schemesOfLabel(config.project),
-    repo, config, parity: P, paths, snapshot, library, specs, frames, targets, orphans, unusedFalse,
+    repo, config, parity: P, paths, snapshot, library, walked, specs, frames, targets, orphans, unusedFalse,
     // what layers each component's props drive (the snapshot's `links`), built once: every reader of a path takes
     // them, so a layer an INSTANCE_SWAP renamed answers at its component's path (layers.mjs layerIndex)
     propLinks: new Map([...library].map(([name, spec]) => [name, spec.links || {}])),

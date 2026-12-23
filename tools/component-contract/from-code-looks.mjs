@@ -298,6 +298,15 @@ export function inDesignStates(variants, reading, design) {
   return out.every((v, i) => v === variants[i]) ? variants : out;
 }
 
+/* The values of a prop read beside other props off their defaults: an enum's others, a boolean's other, and of a swap that
+   shows a layer the one that turns it: the glyph it was first shown by where its default shows nothing, else each value
+   it was found to show nothing at (`empty`), by the prop's own name for it. Tested by test-from-code-props.mjs. */
+export function valuesOffDefault(p) {
+  if (p.type === 'enum') return p.values.filter((v) => v !== p.default);
+  if (p.type === 'boolean') return [!p.default];
+  return p.type === 'swap' && p.shows ? (p.glyph ? [p.glyph] : (p.empty || []).filter((v) => v !== p.default)) : [];
+}
+
 /* The combinations read after the pairs and the triples, each a list of [prop, value]: every one of four props off their
    defaults, and every one of more that the design draws (`draws(list)`; none given, a reading only in code, stops at
    four, which has no grid to say which it draws). The round trip compares every combination the design draws, so one of
