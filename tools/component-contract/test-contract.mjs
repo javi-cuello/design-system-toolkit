@@ -1354,6 +1354,11 @@ ok('combinations too many to list are said to be unlisted, never left to read as
         box('I2:3;900:4', 'Renamed', { fills: ['C/tile'] }), box('I2:3;900:6', 'Art', { clips: true, fills: ['C/art'] })], ...more }] }] });
     const of = (more) => { const c = derive(host(more), ['Mark'], { mains: mainsFrom({ Mark: main }) }); return [(c.anatomy['mark/renamed'] || {}).overflow, ((c.unstated || {}).gaps || []).map((g) => g.at)]; };
     const red = JSON.stringify([undefined, ['mark/renamed']]);
+    // (a nested instance swapped there stays as walked, and a gap: which component is drawn is the instance's to say)
+    { const dot = (id, name, of, oid) => ({ name, id, type: 'INSTANCE', instanceOf: of, instanceOfId: oid, w: 16, h: 16, sizing: 'FIXED/FIXED' });
+      const held = { ...main, variants: main.variants.map((v, n) => ({ ...v, children: [{ ...dot(`7:${n}5`, 'Dot', 'Dot', '8:1'), index: 1 }] })) };
+      const at = (of, oid) => (derive(host({ children: [dot('I2:3;900:4', 'Renamed', of, oid)] }), ['Mark', 'Dot', 'Star'], { mains: mainsFrom({ Mark: held }) }).unstated || { gaps: [] }).gaps.map((g) => g.at);
+      ok('…a nested instance swapped in an imported main is not matched by place', JSON.stringify([at('Dot', '8:1'), at('Star', '9:1')]) === JSON.stringify([[], ['mark/renamed']]), JSON.stringify([at('Dot', '8:1'), at('Star', '9:1')])); }
     // covers derive: instance-overrides
     ok('…a layer of an imported main is matched by its place in the main the instance names: the clip it stops said; none where the instance hides or shows one, names another main, or draws another number',
       JSON.stringify(of()) === JSON.stringify(['visible', []]) && JSON.stringify(of({ overrides: ['visible'] })) === red && JSON.stringify(of({ instanceOfId: '7:9' })) === red

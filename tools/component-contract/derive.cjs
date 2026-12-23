@@ -1669,14 +1669,17 @@ function overriddenAt(m, at, k) {
    `mainOf`: the main's id an instance names; `seats`: the place in the main of each child listed, null where not said.
    Inside a nested instance of the component the main holds there, by the rest of the id, which an import keeps
    (figma-fact:library-ids-carry-across-files). What the instance can fill or swap (a slot, a nested instance of another
-   component) is not followed. */
-function layersByPlace(inst, trees, { mainOf = (n) => n.componentId, seats = (n) => n.children.map((_, i) => i) } = {}) {
+   component) is not followed; `swapped` false leaves such an instance itself unpaired too (the contract's: paired, the
+   swap would be cut as the main's own, and which component is drawn there go unsaid). */
+function layersByPlace(inst, trees, { mainOf = (n) => n.componentId, seats = (n) => n.children.map((_, i) => i), swapped = true } = {}) {
   const out = new Map();
   const go = (n, recs) => { const at = (n.children || []).length ? seats(n, recs) : null; if (at) n.children.forEach((c, i) => pair(c, recs.flatMap((r) => (r.children || []).filter((k) => k.index === at[i] && typeof k.id === 'string')))); };
   const pair = (c, at) => {
     if (new Set(at.map((k) => k.id)).size !== 1) return;
+    const other = c.type === 'INSTANCE' && at.some((k) => k.instanceOfId !== mainOf(c));
+    if (other && !swapped) return;
     out.set(c.id, at[0].id);
-    if (c.type === 'SLOT' || (c.type === 'INSTANCE' && at.some((k) => k.instanceOfId !== mainOf(c)))) return;
+    if (c.type === 'SLOT' || other) return;
     if (c.type !== 'INSTANCE') return go(c, at);
     const rests = new Map(), read = (k, own) => { for (const x of k.children || []) { if (typeof x.id === 'string' && x.id.startsWith(own)) rests.set(x.id.slice(own.length), x.id); read(x, own); } };
     for (const k of at) read(k, `I${k.id.replace(/^I/, '')};`);
@@ -1693,7 +1696,7 @@ function drawnByPlace(node, m, at, draws) {
   if (!node.instanceOfId || !m.figma || m.figma.id !== node.instanceOfId || (node.overrides || []).some((o) => String(o).split(',').includes('visible'))) return null;
   const trees = (OVERRIDDEN.get(m) || []).filter((r) => r.tree && Object.entries(r.when).every(([p, v]) => at[p] === v)).map((r) => r.tree);
   const shown = (k) => draws(k) || (k.children || []).some(shown);
-  return layersByPlace(node, trees, { mainOf: (n) => n.instanceOfId, seats: (n, recs) => {
+  return layersByPlace(node, trees, { mainOf: (n) => n.instanceOfId, swapped: false, seats: (n, recs) => {
     const own = [...new Set(recs.flatMap((r) => (r.children || []).filter(shown).map((k) => k.index)))].sort((x, y) => x - y);
     return own.length === n.children.length && own.every(Number.isInteger) ? own : null;
   } });
