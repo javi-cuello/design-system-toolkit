@@ -4,7 +4,7 @@ import { declarations, borderBox } from './css.mjs';
 import { HOUSE, isDrawing, partSeg, vectorSvgOf, namesFor, wordsOf as sheetWords, tokenNames, markupOrder, combinations, condition, entryOf, stepOf } from './to-code.mjs';
 import { bareProp, foreignOpened, partName, camel, placedOf, expand, variantDefaults, everyLayer, stacked } from './layers.mjs';
 import { TRUE, FALSE, EVERYWHERE, is, not, all, any, simplified } from './to-markup-when.mjs';
-import { JS, keyIndex, placedAs, placedMatch, atProps, propsOf, givenOf, MODES, swapKeysOf, isSelf, at, ownIconOf, pointerWords } from './to-markup-props.mjs';
+import { JS, keyIndex, placedAs, placedMatch, atProps, propsOf, givenOf, MODES, swapKeysOf, isSelf, at, ownIconOf, pointerWords, unreadMark, ICONS } from './to-markup-props.mjs';
 
 /* What this component sets inside a placed instance that no prop of it carries, as the instance's render function takes
    it (its third argument, `parts`): by the placed component's own part names (data-part), each part's words (content),
@@ -19,6 +19,14 @@ export function insideOf(a, hid, mainOf, { whole = new Set(), seen = new Set(), 
   const unkeyed = refuse || (gaps && unsaid ? (why) => { if (!gaps.includes(why)) { gaps.push(why); unsaid.push({ at: hid, kind: 'unkeyed', why }); } } : null);
   // (a fact the contract does not record of a layer added here, which no sheet writes: in the file's gap list, by its layer)
   const lack = gaps && unsaid ? (at, g) => { const why = `${partName(at)}: ${g.at} is not recorded by the contract (${g.why}), so its style leaves it out`; if (!gaps.includes(why)) { gaps.push(why); unsaid.push({ at: `${at}.${g.at}`, kind: g.kind, why: g.why }); } } : null;
+  // (a mark drawn here of a component the library does not hold, which no other file says: as unsaidOf says this
+  // component's own, once a layer; the project's own icon, by the names its icon page holds, as unsaidOf's own-icon)
+  const unread = gaps && unsaid ? (at, x) => {
+    if (unsaid.some((u) => u.at === at && u.component === x.component && (u.key ?? null) === (x.key ?? null))) return;
+    const g = library[ICONS] && library[ICONS].names.has(x.component)
+      ? { at, kind: 'own-icon', component: x.component, key: x.key, why: `${partName(at)}: ${x.component}, the project's own icon, set inside ${m.component}: drawn as a mark of its name; frontend-build's to draw it as the project draws its icons` } : unreadMark(library, at, x);
+    unsaid.push(g); if (!gaps.includes(g.why)) gaps.push(g.why);
+  } : null;
   if (!m) return {};
   const { M, back, into } = placedAs(a, hid, m, mainOf);
   const inner = Object.fromEntries(Object.keys(a).filter((k) => k.startsWith(`${hid}/`)).map((k) => [k.slice(hid.length + 1), a[k]]));
@@ -79,7 +87,7 @@ export function insideOf(a, hid, mainOf, { whole = new Set(), seen = new Set(), 
     // (another library's component swapped in where no prop swaps it, whose layers the design records: drawn open in that
     // part's place, as this component draws one of its own; which ones, layers.mjs openForeign says: `opened`)
     else if (L.kind === 'instance' && opened.has(at)) {
-      entry.render = { node: addedOf(a, at, mainOf, { library, lang, settings, refuse: unkeyed, lack }) };
+      entry.render = { node: addedOf(a, at, mainOf, { library, lang, settings, refuse: unkeyed, lack, unread }) };
       // (its layers read by their own hooks under the part's, as a layer added inside the instance is: toParity's `added`)
       for (const k of Object.keys(a)) if (k.startsWith(`${at}/`)) { seen.add(k); if (added) added.add(k); }
     }
@@ -88,20 +96,29 @@ export function insideOf(a, hid, mainOf, { whole = new Set(), seen = new Set(), 
     // its data-icon, is no override of a part drawn open, which is read by its data-with: a split button's chevron in
     // an icon button's own icon)
     else if (L.kind === 'instance' && X.kind === 'instance' && !Lm && !Xm && L.component && L.component === X.component && !same(L.with, X.with) && foreignOpened(m, library).has(back[mk] || mk) && Object.keys(a).some((k) => k.startsWith(`${at}/`))) {
-      entry.render = { node: addedOf(a, at, mainOf, { library, lang, settings, refuse: unkeyed, lack }) };
+      entry.render = { node: addedOf(a, at, mainOf, { library, lang, settings, refuse: unkeyed, lack, unread }) };
       // (its layers read under it by the hooks it is drawn with, over the placed component's own parts there: `redrawn`)
       for (const k of Object.keys(a)) if (k.startsWith(`${at}/`)) { seen.add(k); if (added) added.add(k); if (redrawn) redrawn.add(k); }
-    } else if (L.kind === 'instance' && X.kind === 'instance' && !Xm && L.component && L.component !== X.component) entry.attrs = { 'data-icon': L.component, ...(withSaid(X)['data-with'] && { 'data-with': null }), ...withSaid(L), ...swappedLook(L, inner, rel, e, at, lack) };
+    } else if (L.kind === 'instance' && X.kind === 'instance' && !Xm && L.component && L.component !== X.component) { entry.attrs = { 'data-icon': L.component, ...(withSaid(X)['data-with'] && { 'data-with': null }), ...withSaid(L), ...swappedLook(L, inner, rel, e, at, lack) }; if (unread) unread(at, L); }
     // (one the library does not hold, in place of one it does: marked where it goes, as this component marks its own)
-    else if (L.kind === 'instance' && Xm && L.component) entry.render = { icon: L.component, attrs: { ...withSaid(L), ...swappedLook(L, inner, rel, e, at, lack) } };
+    else if (L.kind === 'instance' && Xm && L.component) { entry.render = { icon: L.component, attrs: { ...withSaid(L), ...swappedLook(L, inner, rel, e, at, lack) } }; if (unread) unread(at, L); }
     else if (L.kind === 'text' && X.kind === 'text' && typeof L.content === 'string' && !/^\{.*\}$/.test(L.content) && L.content !== X.content) entry.content = L.content;
     // (a mark the library does not hold, the placed one's own, given another glyph by the prop it names its glyph by: a
     // picker's chevron drawn as a clear icon where a value is held, as that mark's markup takes the glyph, swapKeysOf)
     else if (L.kind === 'instance' && X.kind === 'instance' && !Lm && !Xm && L.component && L.component === X.component) {
       // (the one prop that differs; two that do, neither taken: no-guess row 81)
-      const ks = [...swapKeysOf(m, back[mk] || mk)].filter((q) => typeof (L.with || {})[q] === 'string' && L.with[q] !== (X.with || {})[q]);
+      const names = [...swapKeysOf(m, back[mk] || mk)], ks = names.filter((q) => typeof (L.with || {})[q] === 'string' && L.with[q] !== (X.with || {})[q]);
       if (ks.length === 1) entry.attrs = { 'data-icon': L.with[ks[0]] };
       else if (ks.length > 1 && gaps && unsaid) { const why = `${partName(`${hid}/${back[mk] || mk}`)}: given ${ks.join(' and ')}, each naming another glyph, and nothing says which it draws: none drawn, frontend-build's to say`; if (!gaps.includes(why)) { gaps.push(why); unsaid.push({ at: `${hid}/${back[mk] || mk}`, kind: 'ambiguous', why }); } }
+      // (and its other props, whole, where they are not the placed one's: said on the mark as build says a part's own,
+      // the prop naming its glyph left to its data-icon; one drawn open there says every prop, foreignAttrs)
+      const open = foreignOpened(m, library).has(back[mk] || mk), glyph = open ? null : ks.length === 1 ? ks[0] : names.find((q) => typeof (X.with || {})[q] === 'string');
+      const rest = (w) => Object.fromEntries(Object.entries(w || {}).filter(([k]) => k !== glyph)), mine = rest(L.with), theirs = rest(X.with);
+      if ([...new Set([...Object.keys(mine), ...Object.keys(theirs)])].some((k) => !same(mine[k], theirs[k]))) {
+        entry.attrs = { ...entry.attrs, 'data-with': null, ...withSaid({ with: mine }) };
+        // (drawn open, its layers are the placed component's own, at that one's props: what it draws at these no layer says)
+        if (open && gaps && unsaid) { const why = `${partName(at)}: given other props here than in ${m.component}, and the contract records no layer of what it draws at them: drawn as ${m.component} draws it, frontend-build's to draw`; if (!unsaid.some((u) => u.at === at && u.why === why)) unsaid.push({ at, kind: 'not-recorded', why }); if (!gaps.includes(why)) gaps.push(why); }
+      }
     }
     // its look, where no sheet reaches it (inside a component placed in the placed one, `sheet` false: to-code writes an
     // override one placed component deep): what the design draws there that the placed component's part does not
@@ -169,7 +186,7 @@ export function insideOf(a, hid, mainOf, { whole = new Set(), seen = new Set(), 
     // (one directly under the instance goes into its root, the entry named '')
     const up = rel.includes('/') ? rel.slice(0, rel.lastIndexOf('/')) : 'root', mk = up === 'root' ? 'root' : match[up];
     if (!mk || (mk !== 'root' && !own(mk)) || ['instance', 'slot'].includes((M[mk] || {}).kind)) continue;
-    const node = addedOf(a, `${hid}/${rel}`, mainOf, { library, lang, settings, refuse: unkeyed, lack });
+    const node = addedOf(a, `${hid}/${rel}`, mainOf, { library, lang, settings, refuse: unkeyed, lack, unread });
     if (!node) continue;
     for (const k of Object.keys(a)) if (k === `${hid}/${rel}` || k.startsWith(`${hid}/${rel}/`)) { seen.add(k); if (added) added.add(k); }
     const key = mk === 'root' ? '' : segOf(mk), was = out[key] || {};
@@ -265,7 +282,7 @@ function swappedLook(L, inner, rel, host, at, lack) {
 /* A layer added inside a placed instance (insideOf), as a tree to draw: its element, its name, its look as an inline
    style (css.mjs declarations, as its sheet would say it), its words, its own layers; a component of the library's
    its render function at its props, one it does not hold an icon's mark. */
-function addedOf(a, id, mainOf, { library, lang, settings, refuse = null, lack = null }) {
+function addedOf(a, id, mainOf, { library, lang, settings, refuse = null, lack = null, unread = null }) {
   const e = a[id], held = a[e.parent] || {};
   // (its parent a placed instance: that instance's layout is its main's root's, which the holder's record of it omits)
   const main = held.kind === 'instance' && !held.layout ? mainOf(held.component, held.key) : null;
@@ -288,11 +305,12 @@ function addedOf(a, id, mainOf, { library, lang, settings, refuse = null, lack =
     const m = mainOf(e.component, e.key);
     // (its own look is its sheet's to say; its place is said here)
     if (m) lacks((g) => /^(absolute|constraints)\b/.test(g.at));
+    else if (unread) unread(id, e);
     // (a placed component keeps its own place, as the sheet writes a placed instance's (css.mjs declarations))
     return m ? { render: m, props: givenOf(m, e.with, library, lang, settings, { keys: e.withKeys, refuse }), attrs: { ...attrs, ...(style && { style }) } } : { tag: 'span', attrs: { ...attrs, ...markOf(e) } };
   }
   lacks(() => true);
-  const kids = Object.keys(a).filter((k) => a[k].parent === id).sort((x, y) => (a[x].order ?? 0) - (a[y].order ?? 0)).map((k) => addedOf(a, k, mainOf, { library, lang, settings, refuse, lack })).filter(Boolean);
+  const kids = Object.keys(a).filter((k) => a[k].parent === id).sort((x, y) => (a[x].order ?? 0) - (a[y].order ?? 0)).map((k) => addedOf(a, k, mainOf, { library, lang, settings, refuse, lack, unread })).filter(Boolean);
   return { tag: e.kind === 'container' || open ? 'div' : 'span', attrs: { ...attrs, ...(style && { style }), ...(e.kind === 'graphic' && { 'aria-hidden': 'true' }) }, text: e.kind === 'text' && typeof e.content === 'string' && !/^\{.*\}$/.test(e.content) ? e.content : undefined, kids };
 }
 

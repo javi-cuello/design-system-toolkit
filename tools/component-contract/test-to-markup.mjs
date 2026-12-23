@@ -325,7 +325,7 @@ ok('a base layer on one swap and a variant\'s added layer on another, drawn toge
   const two = hold({ P: 'B', Q: 'C' }), one = hold({ P: 'B', Q: 'A' }), L2 = (h) => ({ Wrap: wrap, Hold: h });
   ok('a placed mark given two props that each name another glyph draws neither: refused ambiguous; given one, that one',
     unsaidIn(two, { library: L2(two) }).some((u) => u.kind === 'ambiguous' && u.at === 'w/mark') && !/"data-icon": "[BC]"/.test(toElement(two, 'hold', { naming: ELEMENT, library: L2(two) }))
-    && !unsaidIn(one, { library: L2(one) }).some((u) => u.kind === 'ambiguous') && /"data-icon": "B"/.test(toElement(one, 'hold', { naming: ELEMENT, library: L2(one) }))); }
+    && !unsaidIn(one, { library: L2(one) }).some((u) => u.kind === 'ambiguous') && unsaidIn(one, { library: L2(one) }).filter((u) => u.at === 'w/mark' && u.kind === 'not-recorded').length === 1 && /"data-icon": "B"/.test(toElement(one, 'hold', { naming: ELEMENT, library: L2(one) }))); }
 const toggledEl = toElement(toggled, 'toggle', { naming: ELEMENT });
 ok('two swaps each driving its own layer stay two props, each defaulting to its own layer\'s component', JSON.stringify(propsOf(toggled).filter((x) => x.type === 'icon').map((x) => [x.name, x.default])) === '[["icon","Icons/outline"],["iconSelected","Icons/filled"]]', JSON.stringify(propsOf(toggled)));
 ok('each layer draws the swap that drives it, handed over where a variant says', /"data-part": "b", "data-icon": selected \? iconSelected : icon/.test(toggledEl) && /"data-part": "a", "data-icon": selected \? icon : iconSelected/.test(toggledEl), toggledEl);
@@ -988,7 +988,7 @@ ok('a glyph a variant changes is the one its condition draws', /"data-icon": \(t
     ok('parts: a component the library does not hold, in place of one it does, is marked where it goes as an icon is, with the look and modes it draws of its own',
       x && x.tag === 'span' && x.attrs['data-icon'] === 'Icons/star' && !find(d, (y) => y.tag === 'ds-trail') && /(^|; )color: var\(--fill-accent\)/.test(x.attrs.style || '') && !/background/.test(x.attrs.style || '') && /border-radius: 4px/.test(x.attrs.style || '') && Object.values(x.attrs).includes('bold'), JSON.stringify(x && x.attrs)); }
   { // (toolkit-standard §D 15: a line the design draws there with no weight recorded is in no sheet, so the markup says it)
-    const lined = (x, sheet) => { const r = row(x), L = Object.values(lib(r)), gaps = [], unsaid = []; for (let i = 0; i < 2; i++) insideOf(r.anatomy, 'item', (n) => L.find((c) => c.component === n), { library: lib(r), gaps, unsaid, sheet }); return { gaps, at: unsaid.map((u) => `${u.at} ${u.kind}`) }; };
+    const lined = (x, sheet) => { const r = row(x), L = Object.values(lib(r)), gaps = [], unsaid = []; for (let i = 0; i < 2; i++) insideOf(r.anatomy, 'item', (n) => L.find((c) => c.component === n), { library: lib(r), gaps, unsaid, sheet }); const un = unsaid.filter((u) => u.kind === 'not-recorded'); return { gaps: gaps.filter((g) => !unsaid.some((u) => u.kind === 'unread-library' && u.why === g)), at: un.map((u) => `${u.at} ${u.kind}`) }; };
     const icon = lined({ 'item/trail': { kind: 'instance', parent: 'item', order: 1, component: 'Icons/star', border: { color: 'Fill/accent' } } });
     const part = lined({ 'item/label': { kind: 'text', parent: 'item', order: 0, content: 'B', border: { color: 'Fill/accent' } } }, false);
     const whole = lined({ 'item/trail': { kind: 'instance', parent: 'item', order: 1, component: 'Icons/star', border: { color: 'Fill/accent', width: 1 } } });
@@ -3239,6 +3239,32 @@ else {
   // so what the design sets inside it is on the parts it draws)
   ok('…and where the mark cannot say it, the drawing is drawn in its place, its parts set on it', [resized, oneGot, padGot].every((x) => (x.mark || {}).render === sized), JSON.stringify([resized, oneGot, padGot]));
   ok('…never where the mark says it all', !scaledGot.mark.render && !keyword.mark.render);
+}
+
+{ // (2026-12-23: inside a component the library holds, an icon it does not hold was drawn as a mark with nothing said, and
+  // one given other props there than its main's lost them: each said as unsaidOf says this component's own, or on the mark)
+  const kept = { component: 'Kept', folder: 'kept', props: {}, anatomy: { root: { kind: 'container' } }, variants: [] };
+  const cell = { component: 'Cell', folder: 'cell', props: {}, anatomy: { root: { kind: 'container' }, own: { kind: 'instance', parent: 'root', order: 0, component: 'Kept' }, far: { kind: 'instance', parent: 'root', order: 1, component: 'Moon', key: 'k-moon' }, same: { kind: 'instance', parent: 'root', order: 2, component: 'Glyph', key: 'k-glyph', with: { Size: '16', Tone: 'Soft' } } }, variants: [] };
+  const host = (o = {}) => ({ component: 'Host', folder: 'host', props: {}, variants: [], anatomy: { root: { kind: 'container' }, cell: { kind: 'instance', parent: 'root', component: 'Cell' },
+    'cell/own': { kind: 'instance', parent: 'cell', order: 0, component: 'Kept' }, 'cell/far': { kind: 'instance', parent: 'cell', order: 1, component: 'Moon', key: 'k-moon' }, 'cell/same': { kind: 'instance', parent: 'cell', order: 2, component: 'Glyph', key: 'k-glyph', with: { Size: '16', Tone: 'Soft' } }, ...o } });
+  const of = (o) => { const h = host(o), library = { Kept: kept, Cell: cell, Host: h }; return { un: unsaidIn(h, { library }).filter((u) => u.kind === 'unread-library'), el: toElement(h, 'host', { naming: ELEMENT, library }) }; };
+  const star = { kind: 'instance', component: 'Star', key: 'k-star' };
+  for (const [what, o, at] of [['in place of a component it does', { 'cell/own': { ...star, parent: 'cell', order: 0 } }, 'cell/own'], ['in place of another it does not', { 'cell/far': { ...star, parent: 'cell', order: 1 } }, 'cell/far'], ['added there', { 'cell/more': { ...star, parent: 'cell', order: 3 } }, 'cell/more']]) {
+    const { un, el } = of(o);
+    ok(`an icon the library does not hold, inside a component it holds, ${what}: its mark is said unread-library, once, in the file too`,
+      un.length === 1 && un[0].at === at && /Star, a component no library the project reads holds/.test(un[0].why) && el.includes(un[0].why) && /"data-icon": "Star"/.test(el), JSON.stringify([un, el]));
+  }
+  ok('…and one the held component draws itself is its own file\'s to say, never this one\'s', !of().un.length, JSON.stringify(of().un));
+  const given = (w, m = cell) => insideOf(host({ 'cell/same': { kind: 'instance', parent: 'cell', order: 2, component: 'Glyph', key: 'k-glyph', ...(w && { with: w }) } }).anatomy, 'cell', (n) => ({ Kept: kept, Cell: m })[n] || null).same;
+  ok('an icon given other props there than its main\'s says them on its mark (data-with), whole, as the mark of a part says its own',
+    isDeepStrictEqual(given({ Size: '24', Tone: 'Soft' }), { attrs: { 'data-with': '{"Size":"24","Tone":"Soft"}' } }) && of({ 'cell/same': { kind: 'instance', parent: 'cell', order: 2, component: 'Glyph', key: 'k-glyph', with: { Size: '24', Tone: 'Soft' } } }).el.includes(JSON.stringify('{"Size":"24","Tone":"Soft"}')), JSON.stringify(given({ Size: '24', Tone: 'Soft' })));
+  ok('…the same props in another order are no override; none given takes the mark\'s away', given({ Tone: 'Soft', Size: '16' }) === undefined && isDeepStrictEqual(given(null), { attrs: { 'data-with': null } }), JSON.stringify([given({ Tone: 'Soft', Size: '16' }), given(null)]));
+  // (a wrapper's glyph, named by a prop of its own: a slot holding the wrapper keeps it a mark, its data-icon the glyph
+  // and its data-with the rest; drawn open, its data-with says every prop, as a frame drawn open does)
+  const wrap = { ...cell, anatomy: { ...cell.anatomy, same: { ...cell.anatomy.same, with: { Size: '16', Icon: 'Sun' } }, 'same/sun': { kind: 'instance', parent: 'same', component: 'Sun' } } }, shut = { ...wrap, props: { pick: { type: 'slot', figma: 'Pick', slots: ['same'] } } };
+  const both = { Size: '24', Icon: 'Rain' }, one = { Size: '16', Icon: 'Rain' };
+  ok('…a wrapper given another glyph and another size says the glyph as its icon and the size as its prop; the glyph alone, the icon alone; one drawn open, every prop',
+    isDeepStrictEqual(given(both, shut), { attrs: { 'data-icon': 'Rain', 'data-with': '{"Size":"24"}' } }) && isDeepStrictEqual(given(one, shut), { attrs: { 'data-icon': 'Rain' } }) && given(both, wrap).attrs['data-with'] === JSON.stringify(both), JSON.stringify([given(both, shut), given(one, shut), given(both, wrap)]));
 }
 
 /* ── a text's words and a boolean's parts, on the element drawn ── */

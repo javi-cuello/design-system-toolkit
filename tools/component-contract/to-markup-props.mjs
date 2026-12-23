@@ -318,6 +318,9 @@ const wordsOfProp = (c, p) => {
   const ws = [...new Set(set)];
   return ws.length === 1 && typeof ws[0] === 'string' && !/^\{.+\}$/.test(ws[0]) ? ws[0] : undefined;
 };
+/* A mark of a component no library the project reads holds, as the gap that says it: one owner, for a part of this
+   component's own (unsaidOf) and one it sets inside a placed component (to-markup-insides insideOf). */
+export const unreadMark = (library, id, e) => ({ at: id, kind: 'unread-library', component: e.component, key: e.key, why: `${partName(id)}: ${e.component}, a component no library the project reads holds${originSaid(library, e.key)}: drawn as a mark of its name, never taken for an icon (no icon library is declared to hold it); frontend-build's to draw` });
 export function unsaidOf(c, library = {}, lang = JS, settings = HOUSE) {
   // (as build draws it: another library's instance whose insides the contract records drawn open, layers.mjs openForeign)
   c = opened(c, library);
@@ -355,7 +358,7 @@ export function unsaidOf(c, library = {}, lang = JS, settings = HOUSE) {
   for (const [id, e] of Object.entries(all)) {
     if (!e || e.kind !== 'instance' || insideHeld(id)) continue;
     const m = held ? placedOf(library, e) : null;
-    if (held && !m && !ownIconOf(c, id, library) && !Object.keys(all).some((k) => k.startsWith(`${id}/`))) out.push({ at: id, kind: 'unread-library', component: e.component, key: e.key, why: `${partName(id)}: ${e.component}, a component no library the project reads holds${originSaid(library, e.key)}: drawn as a mark of its name, never taken for an icon (no icon library is declared to hold it); frontend-build's to draw` });
+    if (held && !m && !ownIconOf(c, id, library) && !Object.keys(all).some((k) => k.startsWith(`${id}/`))) out.push(unreadMark(library, id, e));
   }
   // (and a component a variant swaps in for a part, by its name and key, where no library holds it)
   if (held) for (const v of c.variants || []) for (const k of Object.keys(v.set || {})) {
