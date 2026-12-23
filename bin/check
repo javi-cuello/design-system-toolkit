@@ -919,6 +919,7 @@ tools/parity/test-measurements.mjs                               -
 tools/parity/test-pages.mjs                                      chrome
 tools/parity/test-pair.mjs                                       -
 tools/parity/test-parity-report.mjs                              -
+tools/parity/test-placed.mjs                                     -
 tools/parity/test-probe.mjs                                      chrome
 tools/parity/test-project.mjs                                    chrome
 tools/parity/test-propose.mjs                                    chrome

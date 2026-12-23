@@ -485,13 +485,13 @@
         "design",
         "library"
       ],
-      "count": "`unstated(docs, library)`: gaps, each `unresolved` assertion (a finding in the differ, diff.mjs `BAD`) and each instance whose library spec cannot be told; assisted `library-by-name`, `prop-by-name`",
+      "count": "placed.mjs `unstated(docs, library)`: gaps, each `unresolved` assertion (a finding in the differ, diff.mjs `BAD`), each property whose type its instance does not settle and each instance whose library spec cannot be told; assisted `library-by-name`, `prop-by-name`",
       "gapTests": {
         "design": "tools/parity/test-adapt.mjs#a text style the snapshot does not hold is a finding, not a skipped layer",
-        "library": "tools/parity/test-adapt.mjs#an instance's missing library spec is a gap; a spec found by name and a prop typed by its name are assisted"
+        "library": "tools/parity/test-placed.mjs#an instance's missing library spec is a gap; a spec found by name and a prop typed by its name are assisted"
       },
       "paid": {
-        "shape": "tools/parity/test-adapt.mjs#an instance's missing library spec is a gap; a spec found by name and a prop typed by its name are assisted"
+        "shape": "tools/parity/test-placed.mjs#an instance's missing library spec is a gap; a spec found by name and a prop typed by its name are assisted"
       },
       "turns": "design → the CSS a page is expected to have"
     },

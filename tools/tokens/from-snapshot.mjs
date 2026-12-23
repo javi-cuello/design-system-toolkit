@@ -87,6 +87,21 @@ export function partHome(tokens, { variable, name = variable, collection, id, ke
   if (at || far) return { home: at ? collection : apart };
   return { why: homes.includes(collection) ? `another library's ${name}, not the one ${collection} holds` : `${name}, which ${collection} does not hold` };
 }
+/** The collection that holds the variable an alias of `c` (its variable `name`, in `mode`) leads to, { home }, by the ids
+ *  the snapshot records (`aliasTo`, 0.151.0), or { why } this file does not hold it. null: `c` records no target at all,
+ *  an older snapshot's, and only the alias's name is left to read. */
+export function aliasHome(tokens, c, mode, name) {
+  if (!c.aliasTo) return null;
+  const to = ((c.alias || {})[mode] || {})[name], led = (c.aliasTo[mode] || {})[name];
+  if (!led) return { why: 'whose collection this snapshot does not record, though it records others' };
+  const said = led.collection || led.collectionId, id = led.collectionId;
+  const [home, h] = Object.entries(tokens.collections || {}).find(([, x]) => id && (x.id === id || (x.copies || []).includes(id))) || [];
+  if (!h || !(h.modes || []).some((m) => ((h.values || {})[m] || {})[to] !== undefined)) return { why: `whose collection (${said}) this snapshot holds no ${h ? 'such variable' : 'entry'} of` };
+  // (two libraries' collections joined under one name keep one variable of each name: another library's id carries its
+  // variable's key, which says whether the one kept is the one aliased)
+  const key = (/^VariableID:([^/]+)\//.exec(led.id) || [])[1], kept = (h.keys || {})[to];
+  return key && kept && key !== kept ? { why: `another library's than the one ${home} holds` } : { home };
+}
 /** A colour at an opacity, a percentage (developers.figma.com VariableValue), as Figma's {r,g,b,a}, or { gap }: how an
  *  opacity meets a colour's own alpha is not stated. */
 export function atOpacity(colour, opacity) {
@@ -121,6 +136,8 @@ export function toDtcgSnapshot(t) {
   // code-standard rule 52), and the snapshot records which a layer binds (plugin 0.96.0, `collections`).
   // (and between two other libraries' collections, an older copy of a foundations library beside its new one, the
   // first in the store's order holds the name)
+  // (the listed modes alone, not owns.cjs namesOf's every one: only they are written, so a name held in none of them can
+  // hold no property, clash with none and be no alias's target; what the others hold is named in `gaps`)
   const namesOf = (c) => new Set(c.modes.flatMap((m) => Object.keys((c.values || {})[m] || {})));
   // (names compared as the custom property CSS writes, the collection dropped (build-tokens nameOf): `🌮 Font
   // Weight/Bold` and `Font Weight/Bold` are one property, and so are `a - b/c` and `a/b/c` within one collection)
@@ -190,13 +207,13 @@ export function toDtcgSnapshot(t) {
   /* The variable an alias leads to, as the build names it: { alias, at }, `at` its collection, null where it can be no
      reference, with `lost` saying why. The snapshot records its collection and the mode it was read at by id (`aliasTo`,
      0.151.0), and that settles it; an older one names it alone, so the collection is read off the name (`byName`). */
-  const entryOf = (id) => (collections.find(([, x]) => id && (x.id === id || (x.copies || []).includes(id))) || [])[0];
   const aliasAt = (cname, c, mode, name) => {
     const to = ((c.alias || {})[mode] || {})[name], led = ((c.aliasTo || {})[mode] || {})[name];
     if (!to) return { at: null };
-    if (!led) { const alias = held(to); return { alias, at: homeOf(alias, cname, name) || null, byName: true }; }
-    const home = entryOf(led.collectionId), h = byCollection.get(home);
-    if (!h || !namesOf(h).has(to)) return { alias: to, at: null, lost: `aliases ${to}, whose collection (${led.collection || led.collectionId}) this snapshot holds no ${h ? 'such variable' : 'entry'} of` };
+    const { home, why } = aliasHome(t, c, mode, name) || {};
+    if (why) return { alias: to, at: null, lost: `aliases ${to}, ${why}` };
+    if (!home) { const alias = held(to); return { alias, at: homeOf(alias, cname, name) || null, byName: true }; }
+    const h = byCollection.get(home);
     const hc = copyOf(home, h, to), at = hc ?? home, alias = hc !== null ? holder.get(css(to)).split('\u0000')[1] : sibling.get(`${home}\u0000${to}`) ?? to;
     // (one that leads to the copy left out for this very variable is this variable: no reference to itself)
     return at === cname && alias === name ? { at: null } : { alias, at, value: (h.values[Object.keys(h.modeIds || {}).find((m) => h.modeIds[m] === led.modeId)] || {})[to] };
@@ -247,6 +264,7 @@ export function toDtcgSnapshot(t) {
   // what the snapshot does not state, or states and code cannot follow, and what was taken by a name (toolkit-standard §D 15)
   const unstated = { gaps: [], assisted: {} };
   const mark = (kind, at) => { const list = (unstated.assisted[kind] ||= []); if (!list.includes(at)) list.push(at); };
+  for (const [cname, c] of collections) for (const m of Object.keys(c.values || {})) if (!c.modes.includes(m)) unstated.gaps.push({ at: `${cname} in ${m}`, kind: 'mode', why: 'values in a mode the collection does not list: not written' });
 
   // each collection under the name its slug is built from (dtcg.js collectionSlugs: another library's that slugs like
   // one already taken is numbered), its Figma name kept for the export's extensions

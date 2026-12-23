@@ -4,20 +4,15 @@
 // Every translation rule, pinned: a minimal Figma tree in, the expectations
 // out. Each fixture names the old behaviour it rules out where one of the two
 // adapters this replaced did otherwise (engine-design A1–A22).
-import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { adapt, plan, carriers, SLACK_CAP, SPEC_KEYS, unreadRules, libraryIndex, variantOf, unstated } from './adapt.mjs';
+import { adapt, plan, carriers, SLACK_CAP, SPEC_KEYS, unreadRules } from './adapt.mjs';
 import { pseudoOf, isFocus } from './states.mjs';
 import { diff, BAD } from './diff.mjs';
 import { KINDS } from './schema.mjs';
 import { namer } from '../component-contract/to-code.mjs';
 import { cssRows } from '../component-contract/rules.mjs';
-import { SNAPSHOT, CTX, docs, doc, of, kindOf, F, two } from './adapt-fixtures.mjs';
+import { SNAPSHOT, CTX, docs, doc, of, kindOf, F, two, ok, passed } from './adapt-fixtures.mjs';
 import projects from '../snapshot/projects.cjs';
-
-let n = 0;
-const ok = (name, cond) => { n++; assert.ok(cond, name); console.log('ok', name); };
-
 
 // ---- text -----------------------------------------------------------------------
 // covers probe: font-family font-size font-weight line-height
@@ -507,44 +502,6 @@ ok('a text prop is known by its type in the library, not by " text" in its name'
   const w = (ctx) => (adapt(row, { layers: { $root: '.root' } }, { ...CTX, ...ctx })[0].assertions.find((a) => a.prop === 'width') || {});
   return w({}).within === 0 && w({ library: new Map([['Button', { name: 'Button', props: { Label: 'TEXT', Size: ['lg'] } }]]) }).within === 2;
 })());
-// report 19788f79: a placed `p` recorded as 'p / After=h2' is the library's `Block/p`, said by the key the snapshot
-// records beside the name; resolved by its name, the spec was missed, its Text prop's type unknown, and the words an attribute
-ok('an instance\'s spec is found by the key it records, not its name: a text prop is words where the names differ', (() => {
-  const lib = new Map([['Block/p', { name: 'Block/p', key: 'K-p', props: { Text: 'TEXT', After: ['None', 'h2'] } }], ['p', { name: 'p', key: 'K-other', props: { Text: 'TEXT' } }]]);
-  const attrs = (o) => doc(F({ children: [{ name: 'p', type: 'INSTANCE', instanceOf: 'p / After=h2', w: 10, h: 10, sizing: 'HUG/HUG', props: { Text: 'Most jobs arrive', After: 'h2' }, ...o }] }), 'p', { p: '.p' }, { parity: { props: {} }, library: lib })
-    .assertions.filter((x) => x.prop.startsWith('-attr')).map((x) => x.prop).join();
-  // keyed, Text is words and After an attribute; with no key recorded the name answers, and is said; a key no spec
-  // stores is never matched by name to the other `p`, whose key differs, and that is said too
-  const ix = libraryIndex(lib);
-  return attrs({ instanceOfKey: 'K-p' }) === '-attr:after' && attrs({}) === '-attr:after' && [...ix.byName].join() === 'p'
-    && ix.of({ instanceOf: 'p / After=h2', instanceOfKey: 'K-none' }) === null && [...ix.elsewhere].join() === 'p'
-    // and its props, having no type to read, are not asserted at all
-    && attrs({ instanceOfKey: 'K-none' }) === '';
-})());
-ok('an instance\'s missing library spec is a gap; a spec found by name and a prop typed by its name are assisted', (() => {
-  const lib = new Map([['p', { name: 'p', props: { Text: 'TEXT' } }], ['q', { name: 'q', key: 'K-q', props: {} }]]);
-  const I = (name, o) => ({ name, type: 'INSTANCE', instanceOf: name, w: 10, h: 10, sizing: 'HUG/HUG', props: {}, ...o });
-  const run = (...children) => unstated(adapt(F({ children }), { layers: Object.fromEntries(children.map((c) => [c.name, `.${c.name}`])) }, { ...CTX, parity: { props: {} }, library: lib }), lib);
-  const u = run(I('p', { props: { Text: 'a' } }), I('q', { instanceOfKey: 'K-z', props: { Text: 'a' } }), I('gone', { props: { 'Label text': 'a' } }));
-  const at = (n) => u.gaps.filter((g) => g.kind === 'library' && g.at === n).map((g) => g.why).join();
-  const text = adapt(F({ children: [{ name: 'L', type: 'TEXT', w: 4, h: 4, sizing: 'HUG/HUG', textStyle: 'Label/gone' }] }), { layers: { L: '.l' } }, CTX);
-  return /another key/.test(at('q')) && /no spec/.test(at('gone')) && at('p') === '' && u.assisted['library-by-name'].join() === 'p'
-    && u.assisted['prop-by-name'].join() === 'gone.Label text'
-    && unstated(text, null).gaps.some((g) => g.at === 'L' && g.kind === 'font-family' && /Label\/gone/.test(g.why));
-})());
-ok('a keyed instance\'s variant is the one its recorded name ends in; a component outside a set its one drawing; else none', (() => {
-  const lib = new Map([['Block/p', { name: 'Block/p', key: 'K-p', set: {}, variants: [{ name: 'After=None' }, { name: 'After=h2' }] }], ['Graphic/earth', { name: 'Graphic/earth', key: 'K-e', variants: [{ name: 'earth' }] }]]);
-  const ix = libraryIndex(lib), v = (n) => (variantOf(n, ix.of(n)) || {}).name || null;
-  return v({ instanceOf: 'p / After=h2', instanceOfKey: 'K-p' }) === 'After=h2' && v({ instanceOf: 'earth', instanceOfKey: 'K-e' }) === 'earth'
-    && v({ instanceOf: 'p / After=h9', instanceOfKey: 'K-p' }) === null && v({ instanceOf: 'p', instanceOfKey: 'K-p' }) === null
-    // by name with no variant named: a set's first variant is no answer, a component outside a set its one drawing
-    && v({ instanceOf: 'Block/p' }) === null && v({ instanceOf: 'Graphic/earth' }) === 'earth' && variantOf({ instanceOf: 'x' }, null) === null;
-})());
-ok('a variant its props state is told in a set that also stores it with a boolean off', (() => {
-  const lib = new Map([['Bar', { name: 'Bar', key: 'K-b', set: {}, props: { Size: ['sm', 'lg'], Logo: 'BOOLEAN' }, variants: ['Size=sm', 'Size=lg', 'Size=sm, Logo=False', 'Size=lg, Logo=False'].map((name) => ({ name })) }]]);
-  const v = (props) => { const n = { instanceOf: 'Bar', instanceOfKey: 'K-b', props }; return (variantOf(n, libraryIndex(lib).of(n)) || {}).name || null; };
-  return v({ Size: 'lg' }) === 'Size=lg' && v({ Size: 'sm', Logo: false }) === 'Size=sm' && v({ Size: 'xl' }) === null;
-})());
 // item 40: silent skips are findings, and every CSS asserted is CSS
 // covers probe: border-radius filter mix-blend-mode font-variant-caps text-transform border-bottom-style
 // covers parity: blend-standard blend-plus-lighter case-small-caps stroke-dash
@@ -965,4 +922,4 @@ ok('a drop shadow shown behind a see-through box is said beside its box-shadow; 
 // https://www.w3.org/TR/filter-effects-1/#funcdef-filter-blur: blur() takes one standard deviation
 // covers parity: progressive-blur
 ok('a blur that grows across the layer is said, on filter or backdrop-filter, never measured as an even one', [['LAYER_BLUR', 'filter'], ['BACKGROUND_BLUR', 'backdrop-filter']].every(([type, prop]) => /^unresolved: a progressive/.test(of(F({ effect: 'literal', effectLayers: [{ type, blur: 8, blurType: 'PROGRESSIVE' }] }))[prop])));
-console.log(`\n${n} passed`);
+passed();

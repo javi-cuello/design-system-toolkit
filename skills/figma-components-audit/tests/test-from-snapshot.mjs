@@ -44,6 +44,9 @@ expect("and names each check it dropped, on the component it was dropped from", 
   expect("a weight no name gives is a gap, and another library's icon is none: no check asks how many variants it has", [...new Set(f.unstated.gaps.map((g) => g.kind))].sort(), ["font weight"]);
   v.children[v.children.length - 1].overrides = ["characters"];
   expect("the variant count is a gap only where a check asks for it: on the instance whose text is overridden", factsFromSnapshot(input(fx)).unstated.gaps.filter((g) => g.kind === "variant count").map((g) => g.at), ["Button | " + v.name + " | /Star"]);
+  { const last = v.children[v.children.length - 1], asked = async (count) => { const { instanceOfVariants, ...was } = last; v.children[v.children.length - 1] = count === undefined ? was : { ...was, instanceOfVariants: count };
+      const r = await auditStored(input(fx)); return [r.unstated.gaps.some((g) => g.kind === "variant count"), JSON.stringify(r).includes("an instance of Glyph, so the text is lost")]; };
+    expect("…and none where the store counts them: a set of several is judged as the live run judges it, a set of one passes", [await asked(3), await asked(1), await asked()], [[false, true], [false, false], [true, false]]); }
   // the scanner stops at an instance: the same icon drawn inside another component's instance is never asked about
   const star = v.children.pop(); v.children.push({ name: "Part", type: "INSTANCE", w: 2, h: 2, instanceOf: "Part", children: [star] });
   expect("…never on one nested in another instance, where no check looks", factsFromSnapshot(input(fx)).unstated.gaps.filter((g) => g.kind === "variant count").map((g) => g.at), []);

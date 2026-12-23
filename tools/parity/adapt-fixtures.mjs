@@ -1,5 +1,6 @@
-// tools/parity/adapt-fixtures.mjs — the design and the readers the adapter's two suites share (test-adapt.mjs,
+// tools/parity/adapt-fixtures.mjs — the design and the readers the adapter's suites share (test-adapt.mjs, test-placed.mjs,
 // test-adapt-facts.mjs): a small snapshot, a layer's defaults, and what `adapt` answers for one layer.
+import assert from 'node:assert/strict';
 import { adapt } from './adapt.mjs';
 
 export const SNAPSHOT = {
@@ -33,3 +34,8 @@ export const of = (node, ctx, layer, layers) => Object.fromEntries((doc(node, la
 export const kindOf = (node, prop, ctx) => (doc(node, '$root', {}, ctx).assertions.find((a) => a.prop === prop) || {}).kind;
 export const F = (o) => ({ name: 'F', type: 'FRAME', w: 1, h: 1, sizing: 'HUG/HUG', ...o });
 export const two = [{ name: 'A', type: 'FRAME', x: 0, y: 0, w: 4, h: 4, sizing: 'FIXED/FIXED' }, { name: 'B', type: 'FRAME', x: 6, y: 0, w: 4, h: 6, sizing: 'FIXED/FIXED' }];
+
+let n = 0;
+/** One case of a suite, and its count at the end. */
+export const ok = (name, cond) => { n++; assert.ok(cond, name); console.log('ok', name); };
+export const passed = () => console.log(`\n${n} passed`);

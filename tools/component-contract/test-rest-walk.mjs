@@ -71,8 +71,10 @@ ok('a plugin-data override is no override, and an instance walks as its main: no
     const v = await figma.variables.getVariableByIdAsync('VariableID:kt/1:1'), to = await figma.variables.getVariableByIdAsync(Object.values(v.valuesByMode)[0].id);
     return [to && to.name, to && to.variableCollectionId, unmeasured.filter((x) => /alias/.test(x))]; };
   const rows = [await led({ id: 'V:1', collection: 'B', collectionId: 'b', modeId: 'b.0', modes: 1 }), await led({ id: 'V:1', collection: 'B', collectionId: 'b2', modeId: 'x', modes: 1 }), await led({ id: 'V:1', collection: null, collectionId: 'gone', modeId: 'x', modes: 1 }), await led(null)];
+  const other = await led({ id: 'VariableID:kz/1:9', collection: 'B', collectionId: 'b2', modeId: 'x', modes: 1 });
   ok('an alias leads to the variable of the collection the snapshot recorded, and one it does not hold or an older one did not record is said, never another of the name',
-    JSON.stringify(rows.slice(0, 2)) === '[["Ink","col:B",[]],["Ink","col:B",[]]]' && rows[2][0] === null && /alias to Ink.*hold no entry/.test(rows[2][2][0]) && rows[3][0] === null && /alias to Ink.*before 0\.151\.0.*retake/.test(rows[3][2][0]), rows); }
+    JSON.stringify(rows.slice(0, 2)) === '[["Ink","col:B",[]],["Ink","col:B",[]]]' && rows[2][0] === null && /alias to Ink.*holds no entry/.test(rows[2][2][0]) && rows[3][0] === null && /alias to Ink.*before 0\.151\.0.*retake/.test(rows[3][2][0]), rows);
+  ok('an alias into a joined collection that kept another library variable of its name leads nowhere, and is said', other[0] === null && /alias to Ink, another library's than the one B holds/.test(other[2][0]), other); }
 
 // a slot layer's link to its property: REST gives componentPropertyReferences.slotContentId on a SLOT layer
 // (figma-fact:rest-gives-slot-content-id), and the readback keeps it, so the slot reads by its record, no REST-only gap

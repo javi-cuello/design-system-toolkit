@@ -169,6 +169,19 @@ const { derive, expand, ownStyling, ownInsides } = require('./derive.cjs');
   const LAST = Object.keys(require('./derive.cjs').FACTS)[0]; // the newest release FACTS names: a walk of it leaves nothing unread
   { const plain = { name: 'T', id: '9:72', props: {}, variants: [{ name: 'T', type: 'COMPONENT', w: 40, h: 20 }] }, saidAt = (release) => (derive(plain, [], { release }).unstated || { gaps: [] }).gaps.map((g) => [g.at, g.kind]);
     ok('a snapshot older than the walk that records a fact says the fact unread, never Figma\'s default', isDeepStrictEqual([saidAt('0.144.1'), saidAt('0.145.0'), saidAt(LAST)], [[['root', 'walk-release']], [['root', 'walk-release']], []]) && /targetAspectRatio/.test((derive(plain, [], { release: '0.144.1' }).unstated || { gaps: [{}] }).gaps[0].why), JSON.stringify([saidAt('0.144.1'), saidAt('0.145.0')])); }
+  // the default variant a set's walk recorded none of, or one it does not hold; and effects whose style has no name
+  { const set = (defaultVariant) => ({ name: 'T', id: '9:75', props: { Size: ['S', 'L'] }, ...(defaultVariant && { defaultVariant }), variants: ['Size=S', 'Size=L'].map((name, i) => ({ name, type: 'COMPONENT', w: 40 + i, h: 20 })) });
+    const said = (spec, release = LAST) => { const c = derive(spec, [], { release }); return [c.props.size && c.props.size.default, ((c.unstated || {}).gaps || []).map((g) => g.kind)]; };
+    const got = [said(set('Size=L')), said(set()), said(set('Size=M')), said({ ...set(), variants: set().variants.slice(0, 1) })[1],
+      said({ ...set(), props: { On: 'BOOLEAN' }, variants: ['T', 'T, On=False'].map((name) => ({ name, type: 'COMPONENT', w: 40, h: 20 })) })[1]];
+    ok('a set whose default variant the walk did not record, or does not hold, says its first stands in; one recorded is the default and says nothing, and a component alone has none to record', isDeepStrictEqual(got, [['l', []], ['s', ['default-variant']], ['s', ['default-variant']], [], []]), JSON.stringify(got)); }
+  { const drawn = (more) => { const c = derive({ name: 'T', id: '9:76', props: {}, variants: [{ name: 'T', type: 'COMPONENT', w: 40, h: 20, ...more }] }, [], { release: LAST }); return [c.anatomy.root.shadow, ((c.unstated || {}).gaps || []).map((g) => [g.at, g.kind])]; };
+    const got = [drawn({ effect: null, effects: ['DROP_SHADOW'] }), drawn({ effect: 'Elevation/raised', effects: ['DROP_SHADOW'] })];
+    ok('effects whose style the walk could not name are an effect of unread values, and a gap', isDeepStrictEqual(got, [['literal', [['root.shadow', 'effect-style']]], ['Elevation/raised', []]]), JSON.stringify(got)); }
+  // a mirrored layer's near edge is a difference of two recorded numbers, far from the frame's corner too: no noise of the subtraction
+  { const at = (flip, x, y) => derive({ name: 'T', id: '9:77', props: {}, variants: [{ name: 'T', type: 'COMPONENT', w: 9000, h: 9000, children: [{ name: 'Arrow', type: 'FRAME', w: 16.1, h: 12.2, x, y, flip }] }] }, []).anatomy.arrow.absolute;
+    const got = [at('x', 16.4, 3), at('y', 5, 4012.334473)];
+    ok('a mirrored layer stands at its far edge less its size, to the decimals the walk records', isDeepStrictEqual(got.map(({ x, y }) => [x, y]), [[0.3, 3], [5, 4000.134473]]), JSON.stringify(got)); }
   // …and what that release is comes from the stored reading itself: its file's own, else the oldest of the store's
   { const { deriveOptions, deriveOptionsFor } = require('../snapshot/projects.cjs'), ctx = { libraries: { K: { tokens: {} }, N: { tokens: {} } } }, stored = { _meta: { plugin: LAST, sources: { K: { plugin: '0.144.1' }, N: { plugin: LAST } } } };
     const gapsOf = (file, tokens) => (derive({ name: 'T', id: '9:72', props: {}, variants: [{ name: 'T', type: 'COMPONENT', w: 40, h: 20 }] }, [], deriveOptions(ctx, file, tokens)).unstated || { gaps: [] }).gaps.map((g) => g.kind);

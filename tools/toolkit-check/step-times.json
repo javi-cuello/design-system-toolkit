@@ -281,6 +281,7 @@
   "s_suite tools/parity/test-pages.mjs": 6633,
   "s_suite tools/parity/test-pair.mjs": 410,
   "s_suite tools/parity/test-parity-report.mjs": 280,
+  "s_suite tools/parity/test-placed.mjs": 174,
   "s_suite tools/parity/test-probe.mjs": 2242,
   "s_suite tools/parity/test-project.mjs": 538,
   "s_suite tools/parity/test-propose.mjs": 11592,

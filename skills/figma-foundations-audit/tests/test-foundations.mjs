@@ -259,6 +259,9 @@ expect("a direct child gets its parent; a child of a child does not get the gran
   [["Text input"], []]);
 // (the Icon's parent was taken by its name: these specs record no key and no id)
 expect("a page no component reaches is named, not silently clean", [unstated.gaps.map((g) => g.kind + " " + g.at), unstated.assisted], [["page Cover", "page \u2756 INPUTS", "page \u2756 DEPRECATED"], { parent: ["Icon"] }]);
+{ const counted = (of) => factsFromSnapshot({ ...snap, pageComponents: snap.pages.map((n) => of[n]) }, ST).unstated.gaps.filter((g) => g.kind === "page").map((g) => g.at + ": " + g.why);
+  expect("a page the store counts no component on is empty, and no gap; one it counts some on, or could not count, is named",
+    counted({ Cover: 0, "\u2756 INPUTS": 2, "\u2756 DEPRECATED": null }), ["\u2756 INPUTS: none of its 2 components reached the store", "\u2756 DEPRECATED: no component on it reached the store"]); }
 
 // The store namespaces a component whose name does not start with its page's:
 // `cursor` on the Graphic page is stored `Graphic/cursor`. Read as the name,

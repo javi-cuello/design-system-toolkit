@@ -58,13 +58,14 @@ const VALUES = typeof typeFromFigma === 'function' && typeof spacingFromFigma ==
    frame holding the group, for a group's layer). A turned layer's is the snapshot's `visual` (the box the eye sees, the
    absolute bounding box, never the turn's origin x and y are), in the group's box, so the group's own point is added; a
    mirrored one's, whose x (or y) Figma gives as its matrix's origin, the far edge, is its far edge less its size
-   (a vertical mirror carries no visual box: the snapshot writes one only with a turn); any other is its x and y. */
+   (a vertical mirror carries no visual box: the snapshot writes one only with a turn); any other is its x and y. The walk
+   records each at six decimals (`exact`), so a sum of them taken to six is exact and only drops the computer's noise. */
 const boxAt = (n, up = null) => {
   if (n.visual && n.visual.x != null && n.visual.y != null) {
     const g = up && up.type === 'GROUP' && up.x != null ? boxAt(up) : { x: 0, y: 0 };
     return { x: +(n.visual.x + g.x).toFixed(6), y: +(n.visual.y + g.y).toFixed(6) };
   }
-  return { x: n.flip === 'x' ? n.x - (n.w || 0) : n.x, y: n.flip === 'y' ? n.y - (n.h || 0) : n.y };
+  return { x: n.flip === 'x' ? +(n.x - (n.w || 0)).toFixed(6) : n.x, y: n.flip === 'y' ? +(n.y - (n.h || 0)).toFixed(6) : n.y };
 };
 // a turn of a quarter, either way (Figma's degrees, -180 to 180): the one turn whose box the parent lays out with its axes swapped
 const QUARTER = (r) => typeof r === 'number' && Math.abs(Math.abs(r) - 90) < 0.01;
@@ -426,7 +427,8 @@ function element(n, parent, known, up = null, axes = [], turned = false, kinds =
   if (n.effect === 'literal' && Array.isArray(n.effectLayers) && n.effectLayers.length) e.shadow = { layers: n.effectLayers.map(effectOf) };
   else if (n.effect === 'literal' && kinds && !(Array.isArray(n.effects) && n.effects.length)) { /* every effect hidden: none drawn */ }
   else if (n.effect) e.shadow = n.effect;
-  else if (n.effects && n.effects.length) e.shadow = n.effects;
+  // (effects of a style whose name the walk could not read: drawn, their values unread, as `literal` says; flatten says the gap)
+  else if (n.effects && n.effects.length) e.shadow = 'literal';
   // (and one bound to a token, whatever it resolves to here: a token at 100% in this mode is still the token, so an
   // instance binding its component's root's is trimmed as that root's, never said a literal 1 over it)
   if (b.opacity || (n.opacity != null && n.opacity !== 1)) e.opacity = b.opacity ?? n.opacity;
@@ -978,6 +980,7 @@ function flatten(list, characters = new Map(), known = [], axes = [], turned = n
     if (node.textStyle === 'mixed' && FACE.some((k) => (node.bindings || {})[k])) gap(`${id}.typography`, 'text-binding', 'a text of several faces binds a field of its face to a variable, which no one face holds');
     for (const [field, v] of [[node.type === 'TEXT' ? 'color' : 'background', [node.fills, node.fillRanges]], ['border', node.strokes], ['shadow', node.effectLayers], ['reactions', node.reactions], ['hiddenFills', node.hiddenFills]]) for (const kind of unnamedIn(v)) gap(`${id}.${field}`, kind, WHY[kind]);
     { const lost = node.effect === 'literal' ? unnamedBound(node.effectLayers) : []; if (lost.length) gap(`${id}.shadow`, 'variable-unnamed', `bound to a variable Figma did not answer for: ${lost.join(', ')}; the value drawn is kept`); }
+    if (!node.effect && (node.effects || []).length) gap(`${id}.shadow`, 'effect-style', `the walk records its effects (${node.effects.join(', ')}) and no name of the style they come from`);
     if (node.strokeStyle != null && !(e.border && e.border.strokeStyle)) gap(`${id}.border`, 'stroke-style', `its stroke style ${node.strokeStyle} is on a stroke that draws nothing, which no border says`);
     // (the last N children stay, hidden ones counted (figma's numberOfFixedChildren), which the walk leaves out: only its mark on each says which)
     const marked = (node.children || []).filter((c) => c.scrollBehavior === 'FIXED').length;
@@ -1092,6 +1095,9 @@ function read(stored) {
   let spec = resolve(stored);
   if (!(spec.variants || []).length) throw new Error(`${spec.name || 'spec'}: no variants to derive a contract from`);
   // the default variant first, where the plugin recorded which it is (0.50.0 on), on a copy: the stored spec is the caller's
+  // (none recorded, or one the set does not hold: its first stands in, said to a caller that gives the walk's release;
+  // a component alone, read again with a boolean turned, has no variant axis and no default to record)
+  if (SAID && SAID.release !== undefined && spec.variants.length > 1 && Object.values(spec.props || {}).some(Array.isArray) && !spec.variants.some((v) => v.name === spec.defaultVariant)) gap('root', 'default-variant', `${spec.defaultVariant ? `the default variant recorded, ${spec.defaultVariant}, is not one of this set's` : 'the walk records no default variant of this set'}: its first, ${spec.variants[0].name}, stands in for it`);
   if (spec.defaultVariant) { const i = spec.variants.findIndex((v) => v.name === spec.defaultVariant); if (i > 0) spec = { ...spec, variants: [spec.variants[i], ...spec.variants.filter((_, x) => x !== i)] }; }
   const { trees, hides } = layout(spec);
   // a link is a list of names below the variant, numbered as paths() numbers them: by the store's names, so one under a

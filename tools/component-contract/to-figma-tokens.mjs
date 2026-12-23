@@ -1,7 +1,7 @@
 /* A token file (the snapshot's tokens.json) drawn into Figma as variables: each collection with its modes, each
    variable with its type, a value per mode (an alias kept as an alias), scopes, code syntax, description and whether it
    is hidden from publishing. What the file does not state, and what Figma refuses, is said in `unstated.gaps`, each
-   { at, kind, why }, derive.cjs's own shape.
+   { at, kind, why }, and what was read by a name alone in `unstated.assisted`, a list per kind: derive.cjs's own shape.
 
      node tools/component-contract/to-figma-tokens.mjs <tokens.json>   # prints the plugin code, which returns { made, unstated }
      node tools/component-contract/to-figma-tokens.mjs <tokens.json> --compare --project <label> --into <scratch fileKey>   # what a run would add, and what the file holds otherwise; writes nothing
@@ -14,17 +14,16 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { DEADLINES, IMPORT_WAIT, endRun as stop, figmaSender, reasonOf } from './to-figma.mjs';
-import { figmaRgba, isComposed, partHome } from '../tokens/from-snapshot.mjs';
-const req = createRequire(import.meta.url), { keyOf2 } = req('./derive.cjs');
+import { aliasHome, figmaRgba, isComposed, partHome } from '../tokens/from-snapshot.mjs';
+const req = createRequire(import.meta.url), { keyOf2 } = req('./derive.cjs'), { namesOf } = req('../snapshot/owns.cjs');
 
 // what is not stated, in the list `gaps`
 const gapAt = (gaps, at, kind, why) => gaps.push({ at, kind, why });
 
-/* The token file as data the plugin code writes: { collections: [{ name, modes, variables }], remote, gaps, named: each
-   collection of its own → the variables it names, the ones it draws none of included }. */
+/* The token file as data the plugin code writes: { collections: [{ name, modes, variables }], remote, gaps, assisted,
+   named: each collection of its own → the variables it names, the ones it draws none of included }. */
 export function tokensPlan(tokenFile) {
-  const cols = tokenFile.collections || {}, gaps = [];
-  const namesOf = (c) => [...new Set((c.modes || []).flatMap((m) => Object.keys((c.values || {})[m] || {})))];
+  const cols = tokenFile.collections || {}, gaps = [], assisted = {};
   const valuesAt = (c, n) => (c.modes || []).map((m) => ((c.values || {})[m] || {})[n]).filter((v) => v !== undefined);
   const homes = new Map();
   for (const [col, c] of Object.entries(cols)) for (const n of namesOf(c)) homes.set(n, [...(homes.get(n) || []), col]);
@@ -56,6 +55,7 @@ export function tokensPlan(tokenFile) {
     const first = c.modes.includes(c.defaultMode) ? c.defaultMode : c.modes[0];
     if (first !== c.defaultMode) gapAt(gaps, col, 'default-mode', `not stated: ${first}, its first`);
     else if (first !== c.modes[0]) gapAt(gaps, col, 'mode-order', `its default ${first} comes first: Figma makes a collection with it`);
+    for (const m of Object.keys(c.values || {})) if (!c.modes.includes(m)) gapAt(gaps, `${col} in ${m}`, 'mode', 'values in a mode the collection does not list: not drawn');
     const variables = [];
     for (const n of namesOf(c)) {
       const at = `${col}/${n}`, type = (c.types || {})[n], values = {};
@@ -70,9 +70,12 @@ export function tokensPlan(tokenFile) {
         values[m] = { value, ...(mix && { parts: mix.parts }) };
         for (const to of Object.values((mix && mix.parts) || {})) far(to);
         if (alias === undefined) continue;
-        // (an alias is stored by name: the one other variable of that name that holds the value Figma resolved)
-        const to = (homes.get(alias) || []).filter((h) => !(h === col && alias === n) && valuesAt(cols[h], alias).some((v) => JSON.stringify(v) === JSON.stringify(raw)));
+        const led = aliasHome(tokenFile, c, m, n);
+        if (led && led.why) { gapAt(gaps, `${at} in ${m}`, 'alias', `of ${alias}, ${led.why}: drawn as its value`); continue; }
+        // (an older snapshot stores an alias by name alone: the one other variable of that name that holds the value Figma resolved)
+        const to = led ? [led.home] : (homes.get(alias) || []).filter((h) => !(h === col && alias === n) && valuesAt(cols[h], alias).some((v) => JSON.stringify(v) === JSON.stringify(raw)));
         if (to.length !== 1) { gapAt(gaps, `${at} in ${m}`, 'alias', `of ${alias}, which ${to.length ? `${to.join(' and ')} hold` : 'no collection here holds at its value'}: drawn as its value`); continue; }
+        if (!led && !(assisted['alias-by-name'] ||= []).includes(at)) assisted['alias-by-name'].push(at);
         values[m].alias = [to[0], alias];
         far(values[m].alias);
       }
@@ -82,7 +85,7 @@ export function tokensPlan(tokenFile) {
     collections.push({ name: col, modes: [first, ...c.modes.filter((m) => m !== first)], variables });
   }
   const named = Object.fromEntries(Object.entries(cols).filter(([, c]) => !c.remote).map(([col, c]) => [col, namesOf(c)]));
-  return { collections, remote, gaps, named };
+  return { collections, remote, gaps, assisted, named };
 }
 
 /* Runs in Figma's plugin, so it reaches nothing outside itself but what `code` sends with it. A collection of a name the file already has is left as
@@ -140,7 +143,7 @@ async function writeTokens(T) {
     for (const c of ours) { const name = c.name; try { c.remove(); } catch (x) { kept.push(`${name} (${reasonOf(x)})`); } }
     throw new Error(`${reasonOf(e)}; ${kept.length ? `left half made, to delete by hand: ${kept.join(', ')}` : 'nothing it made is left'}`);
   }
-  return { made, unstated: { gaps } };
+  return { made, unstated: { gaps, assisted: T.assisted } };
 }
 
 /* Runs in Figma's plugin too, and only reads: what writeTokens would do to the file as it stands. `added`: each variable
@@ -216,13 +219,14 @@ const code = (f, tokenFile, wait) => `${DEADLINES}\nconst isAlias = ${isAlias}, 
 export const tokensCode = (tokenFile, wait = IMPORT_WAIT) => code(writeTokens, tokenFile, wait);
 export const compareCode = (tokenFile, wait = IMPORT_WAIT) => code(variableChanges, tokenFile, wait);
 
-/* The change said, then made where `run`, and what is not stated: the token file's own gaps with the change, what the
-   write adds to them after it. `exec` runs plugin code in the file, told what it does there (draw-target.mjs
-   sendRefusal). Answers writeTokens' own, or null. */
+/* The change said, then made where `run`, and what is not stated: the token file's own gaps with the change, and what was
+   read by a name alone, a line a kind; what the write adds to the gaps after it. `exec` runs plugin code in the file,
+   told what it does there (draw-target.mjs sendRefusal). Answers writeTokens' own, or null. */
 export async function drawTokens(exec, tokenFile, { run = false, say = console.log } = {}) {
-  const { gaps } = tokensPlan(tokenFile), unsaid = (list) => { if (list.length) say(list.map((g) => `  ? ${g.at} [${g.kind}] ${g.why}`).join('\n')); };
+  const { gaps, assisted } = tokensPlan(tokenFile), unsaid = (list) => { if (list.length) say(list.map((g) => `  ? ${g.at} [${g.kind}] ${g.why}`).join('\n')); };
   say(changeSaid(await exec(compareCode(tokenFile), { does: 'reads', leaves: "the wait's own names on globalThis (to-figma.mjs DEADLINES): __due, __wake, __after, __bounded" })));
   unsaid(gaps);
+  for (const [kind, at] of Object.entries(assisted)) say(`  assisted [${kind}] ${at.length}: ${at.slice(0, 5).join(', ')}${at.length > 5 ? ` and ${at.length - 5} more` : ''}`);
   if (!run) return null;
   const done = await exec(tokensCode(tokenFile), { does: 'writes' });
   unsaid(done.unstated.gaps.slice(gaps.length)); // (writeTokens' list starts with the file's own)

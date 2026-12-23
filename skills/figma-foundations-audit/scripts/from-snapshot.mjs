@@ -14,8 +14,8 @@
  * makes the snapshot the input and leaves the live path for a file with no
  * project.
  *
- * The caller hands in `{ pages, specs, icons }` — the page names in file
- * order, one RESOLVED spec per component (`{ name, id, page, variants:
+ * The caller hands in `{ pages, pageComponents, specs, icons }` — the page names in file
+ * order, how many components each holds (plugin 0.153.0 on, in the same order), one RESOLVED spec per component (`{ name, id, page, variants:
  * [tree] }`, the shape `component-validator --snapshot` also takes), and the
  * components that live on an icon page as `{ name, page }`. Resolving a
  * stored spec belongs to whoever owns the store, not to a skill: a skill is
@@ -32,8 +32,9 @@
  * to assume: a page's node id (the store keeps page NAMES, in order — every
  * rule here reads names, and the finding's id is only a link), and a page that
  * holds no component at all (the store writes a folder per component, so a
- * page reaches it only through one). The first costs nothing; the second means
- * an empty page is invisible to the snapshot path, and the run says so.
+ * page reaches it only through one). The first costs nothing; the second is
+ * settled by `pageComponents`, where 0 is an empty page: without it the run
+ * says it cannot tell one from a page whose components the store lacks.
  */
 import { readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
@@ -102,10 +103,10 @@ function fileName(spec) {
  * `tokens` is the library's audit settings (the same TOKENS the live body
  * takes); it decides which pages are in scope, exactly as it does live.
  * `unstated` (toolkit-standard §D 15) holds what the store does not say: a gap for a
- * page no component reaches and for a placed part whose parent cannot be told, and
+ * page no component reaches, unless the store counts none on it, and for a placed part whose parent cannot be told, and
  * under `assisted.name` each stored name whose page prefix was stripped by rule.
  */
-export function factsFromSnapshot({ pages: names = [], specs = [], icons = [] }, T = {}, opts = {}) {
+export function factsFromSnapshot({ pages: names = [], pageComponents = [], specs = [], icons = [] }, T = {}, opts = {}) {
   const SECTION = T.sectionHeader ? new RegExp(T.sectionHeader) : null;
   const SKIP = new Set(T.excludeSections || []);
   const PAGES = T.componentPages ? new RegExp(T.componentPages) : null;
@@ -224,7 +225,9 @@ export function factsFromSnapshot({ pages: names = [], specs = [], icons = [] },
     for (const v of s.variants || []) go(v);
   }
 
-  for (const n of names) if (!components.some((c) => c.page === n)) gap(n, 'page', 'no component on it reached the store');
+  names.forEach((n, i) => {
+    if (pageComponents[i] !== 0 && !components.some((c) => c.page === n)) gap(n, 'page', `${pageComponents[i] ? `none of its ${pageComponents[i]} components` : 'no component on it'} reached the store`);
+  });
   // (credited by matching display names, not by what the instance records)
   const guessed = components.filter((c) => byWalk.has(c) && c.parents.length).map((c) => c.name);
   return {

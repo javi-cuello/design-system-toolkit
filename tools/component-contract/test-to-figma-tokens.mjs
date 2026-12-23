@@ -81,6 +81,41 @@ await ok('what the file holds otherwise is said, old and new, and a run leaves i
   assert.deepEqual(c.same, ['Base/Red']); await execIn(f)(W.tokensCode(now)); assert.equal(await stateOf(f), before);
 });
 
+// two collections hold Red at one value; the alias is recorded to the second
+const twins = (led, more = {}) => edited((c) => {
+  c.Base.id = 'C:1'; Object.assign(c, { Twin: { ...structuredClone(c.Base), id: 'C:2', copies: ['C:3'], ...more } });
+  if (led) c.Roles.aliasTo = { Light: { Text: { id: 'V:9', collectionId: 'C:2', ...led } } };
+});
+const linked = (plan) => plan.collections.find((c) => c.name === 'Roles').variables[0].values.Light.alias;
+const aliasGaps = (plan) => plan.gaps.filter((g) => g.kind === 'alias').map((g) => `${g.at}: ${g.why}`);
+await ok('an alias is drawn to the variable the token file records by id, where two collections hold its name at one value', async () => {
+  const f = fakeFigma({}), done = await execIn(f)(W.tokensCode(twins({})));
+  const cols = await f.figma.variables.getLocalVariableCollectionsAsync(), vars = await f.figma.variables.getLocalVariablesAsync();
+  const text = vars.find((v) => v.name === 'Text'), to = vars.find((v) => v.id === text.valuesByMode[cols.find((c) => c.name === 'Roles').modes[0].modeId].id);
+  assert.equal(to && cols.find((c) => c.id === to.variableCollectionId).name, 'Twin');
+  assert.deepEqual(done.unstated, { gaps: [], assisted: {} });
+  assert.deepEqual(linked(W.tokensPlan(twins({ collectionId: 'C:3' }))), ['Twin', 'Red'], 'the id of a copy joined in is its entry');
+});
+await ok('a recorded target this file does not hold is a gap, never the variable of its name', () => {
+  const none = (tokenFile, why) => { const p = W.tokensPlan(tokenFile); assert.equal(linked(p), undefined); assert.deepEqual([aliasGaps(p), p.assisted], [[`Roles/Text in Light: of Red, ${why}: drawn as its value`], {}]); };
+  none(edited((c) => { c.Roles.aliasTo = { Light: { Text: { id: 'V:9', collection: 'Elsewhere', collectionId: 'C:9' } } }; }), 'whose collection (Elsewhere) this snapshot holds no entry of');
+  none(twins({}, { values: { Value: { Gap: 8 } } }), 'whose collection (C:2) this snapshot holds no such variable of');
+  none(twins({ id: 'VariableID:k-other/1:2' }, { keys: { Red: 'k-red' } }), "another library's than the one Twin holds");
+  none(edited((c) => { c.Roles.aliasTo = { Light: {} }; }), 'whose collection this snapshot does not record, though it records others');
+});
+await ok('an alias a token file records by name alone is marked, and said as a count with names', async () => {
+  assert.deepEqual(W.tokensPlan(file).assisted, { 'alias-by-name': ['Roles/Text'] });
+  const many = edited((c) => { for (let i = 1; i < 8; i++) { c.Roles.types[`T${i}`] = 'COLOR'; c.Roles.values.Light[`T${i}`] = '#ff000080'; c.Roles.values.Dark[`T${i}`] = '#00ff00'; c.Roles.alias.Light[`T${i}`] = 'Red'; } });
+  const { said, say } = heard(); await W.drawTokens(execIn(fakeFigma({})), many, { say });
+  assert.deepEqual(said.join('\n').split('\n').filter((l) => l.includes('alias-by-name')), ['  assisted [alias-by-name] 8: Roles/Text, Roles/T1, Roles/T2, Roles/T3, Roles/T4 and 3 more']);
+  assert.deepEqual([linked(W.tokensPlan(twins(null))), W.tokensPlan(twins(null)).assisted], [undefined, {}], 'two of the name at the value: neither is taken');
+});
+await ok('values in a mode the collection does not list are named, and a listed mode with none is as before', () => {
+  const p = W.tokensPlan(edited((c) => { c.Base.values.Old = { Gone: 3 }; c.Base.types.Gone = 'FLOAT'; c.Roles.modes.push('Dim'); }));
+  assert.deepEqual(p.gaps.map((g) => `${g.at} [${g.kind}]`), ['Roles/Text in Dim [value]', 'Base in Old [mode]', 'Base/Gone in Value [value]']);
+  assert.ok(p.named.Base.includes('Gone'), 'one the token file names is not the file alone');
+});
+
 const R = fs.mkdtempSync(path.join(os.tmpdir(), 'figma-tokens-'));
 try {
   const projects = path.join(R, 'projects');

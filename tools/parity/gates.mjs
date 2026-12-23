@@ -39,7 +39,8 @@ import { fileURLToPath } from 'node:url';
 import { layerIndex } from './layers.mjs';
 import { componentOfInstance } from '../component-contract/layers.mjs';
 import { isPrimitive } from '../shared/names.js';
-import { SPEC_KEYS, unreadRules, propTypeIn, libraryIndex, placedVariant } from './adapt.mjs';
+import { SPEC_KEYS, unreadRules } from './adapt.mjs';
+import { propTypeIn, propsOf, libraryIndex, placedVariant } from './placed.mjs';
 import { isFocus } from './states.mjs';
 const { drawsStroke, versionLess } = createRequire(import.meta.url)('../snapshot/spec.cjs');
 import { checkContract, checkDeclarations, staleExcuses } from './spec-keys.mjs';
@@ -519,9 +520,9 @@ export function unnamedOverrides(tree, { layers, waived = {}, library, walked, u
           let turned = false; // a prop of it said below, or excused: what it draws then is its own component's to answer
           // (which of several namesakes is gone is not recorded, so those are not told apart: `drawn` says it)
           if (level && alike && !baseFor(child, library)) differs(child, twin, childAt, against);
-          if (child.instanceOf && (child.props || twin.props) && libraryIndex(library).refused(child)) turned = JSON.stringify(child.props) !== JSON.stringify(twin.props);
+          if (child.instanceOf && (child.props || twin.props) && libraryIndex(library).refused(child)) turned = JSON.stringify(propsOf(child)) !== JSON.stringify(propsOf(twin));
           else if (child.instanceOf && (child.props || twin.props)) {
-            const had = twin.props || {}, has = child.props || {};
+            const had = propsOf(twin), has = propsOf(child);
             for (const p of new Set([...Object.keys(has), ...Object.keys(had)])) {
               const v = has[p];
               /* Words and glyphs are content: a prop is known as one by its type

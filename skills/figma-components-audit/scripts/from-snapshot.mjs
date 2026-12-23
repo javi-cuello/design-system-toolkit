@@ -167,11 +167,11 @@ export function factsFromSnapshot({ pages: names = [], specs = [], tokens = {}, 
         ? { name: v ? v.name : setName, type: 'COMPONENT', key: s.key, id: n.instanceOfId, tree: v, parent: { type: 'COMPONENT_SET', name: setName, id: s.id, children: vs } }
         : { name: setName, type: 'COMPONENT', key: s.key, id: s.id, tree: v, parent: { type: 'PAGE' } };
     } else {
-      // another library's (an icon): its name and key; its variant count, unknown, is a gap at the layer a check asks it of
+      // another library's (an icon): its name and key; its variant count is stored from plugin 0.153.0 on, and unknown before it is a gap at the layer a check asks it of
       const [setName, ...rest] = String(n.instanceOf).split(' / ');
       if (rest.length) assist('set name', n.instanceOf);
       m = rest.length
-        ? { name: rest.join(' / '), type: 'COMPONENT', key: n.instanceOfKey, id: n.instanceOfId, parent: { type: 'COMPONENT_SET', name: setName, id: n.instanceOfId, children: [] } }
+        ? { name: rest.join(' / '), type: 'COMPONENT', key: n.instanceOfKey, id: n.instanceOfId, parent: { type: 'COMPONENT_SET', name: setName, id: n.instanceOfId, children: Array.from({ length: n.instanceOfVariants || 0 }, () => ({ type: 'COMPONENT' })) } }
         : { name: setName, type: 'COMPONENT', key: n.instanceOfKey, id: n.instanceOfId, parent: { type: 'PAGE' } };
     }
     mains.set(k, { m, say });

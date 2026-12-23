@@ -3,19 +3,17 @@
 //
 // The facts the walk records since it reads the whole design (paint objects, several strokes, an effect's bound numbers,
 // scrolling, isolation), each as the adapter reads it: a comparison where CSS states the same thing, said where it cannot.
-import assert from 'node:assert/strict';
-import { adapt, plan, SPEC_KEYS, unstated } from './adapt.mjs';
+import { adapt, plan, SPEC_KEYS } from './adapt.mjs';
+import { unstated } from './placed.mjs';
 import { cssSaid, CSS_ONLY, UNREAD, ASKED, pageOnlyLines, tokenRows } from './page-only.mjs';
 import { partNames } from './part-names.mjs';
 import { judge as judgeRoles, blocks } from './ax.mjs';
 import { diff } from './diff.mjs';
 import { KINDS } from './schema.mjs';
 import { REASONS } from './spec-keys.mjs';
-import { SNAPSHOT as DESIGN, of, kindOf, F } from './adapt-fixtures.mjs';
+import { SNAPSHOT as DESIGN, of, kindOf, F, ok, passed } from './adapt-fixtures.mjs';
 import { colourPart, boundSize as b } from '../tokens/fixture-snapshot.mjs';
 
-let n = 0;
-const ok = (name, cond) => { n++; assert.ok(cond, name); console.log('ok', name); };
 const SNAPSHOT = { collections: { c: { modes: ['Dark'], values: { Dark: { 'Shadow/y': 6, 'Shadow/blur': 12, 'Shadow/spread': 1, 'Ink': '#112233' } } } }, textStyles: [], effects: [], paintStyles: [], _meta: { components: [] } };
 const run = (node) => adapt({ name: 'F', type: 'FRAME', w: 100, h: 50, sizing: 'FIXED/FIXED', ...node }, { layers: { $root: '.root' } }, { snapshot: SNAPSHOT, tier: 'Dark' }).find((d) => d.layer === '$root').assertions;
 const T = (o) => ({ type: 'TEXT', name: 'L', ...o });
@@ -522,4 +520,4 @@ ok('a blended shadow is said, never compared as a plain one', ['FRAME', 'TEXT', 
       && /^unresolved: 2 LAYER_BLUR/.test(of(F(effect({ type: 'LAYER_BLUR', blur: 8 }, { type: 'LAYER_BLUR', blur: 2 }))).filter);
   })());
 }
-console.log(`\n${n} passed`);
+passed();

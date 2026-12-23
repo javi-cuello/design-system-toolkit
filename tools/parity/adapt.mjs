@@ -18,7 +18,7 @@
  * as agreement. Two projects each wrote one of these and each skipped such a
  * name in silence (engine-design A12).
  *
- * Every rule is pinned by a fixture in test-adapt.mjs. The two adapters this
+ * Every rule is pinned by a fixture in test-adapt.mjs or test-placed.mjs. The two adapters this
  * replaces disagreed on 22 points; where a rule below settles one, its comment
  * says which and why, in Figma's and CSS's own terms.
  *
@@ -37,10 +37,10 @@ import { propAttr } from '../shared/prop-attr.mjs';
 import { css, KINDS } from './schema.mjs';
 import { componentOfInstance, cutsWords } from '../component-contract/layers.mjs';
 import { SPEC_KEYS } from './adapt-keys.mjs';
+import { libraryIndex, propTypeIn, statedType } from './placed.mjs';
 import { DATA, dataPlaced, dataSized, inFlow, sizingOn } from './adapt-data.mjs';
 import { ASKED } from './page-only.mjs';
 import { isPseudo, isFocus } from './states.mjs';
-import { variantValues } from '../shared/names.js';
 import { blendToCss, blendDoubt, conicOf } from '../component-contract/rules.mjs';
 
 export { SPEC_KEYS };
@@ -101,144 +101,15 @@ const bound = (node, key, i) => {
  * counts as one box when a text prop gives it words, else none. Counting every text run below a frame on both axes let a
  * page's height pass 52 waivers' worth of real differences.
  */
-/*
- * The library spec an instance places, read by the published key the snapshot
- * records beside the name (`instanceOfKey`: the set's key where there is one,
- * as a spec stores its own `key`). The name answers only where no key can: the
- * instance records none, or the spec of that name stores none. A key no spec
- * stores is a component this repo does not build, never matched by its name:
- * a frame's `p / After=h2` is the library's `Block/p`, and another `p` may
- * share the name (report 19788f79). One index per library, so the run says
- * what each set holds: `byName` every component the name answered, the
- * instance recording no key; `unkeyed` every one it answered because the
- * stored spec records none; `elsewhere` every name a spec has under another key than the instance's
- * (so left unresolved), `ambiguous` every key two specs store, which answers
- * neither; `missing` every name no spec has; `typed` every prop read by its
- * own name's ending, for want of a stored type.
- */
-const INDEXES = new WeakMap();
-export function libraryIndex(library) {
-  if (!library) return null;
-  if (INDEXES.has(library)) return INDEXES.get(library);
-  const byKey = new Map(), ambiguous = new Set();
-  for (const [name, spec] of library) {
-    if (!spec || !spec.key) continue;
-    if (byKey.has(spec.key)) ambiguous.add(spec.key); else byKey.set(spec.key, name);
-  }
-  const index = {
-    byName: new Set(),
-    unkeyed: new Set(),
-    elsewhere: new Set(),
-    missing: new Set(),
-    typed: new Set(),
-    ambiguous,
-    /** → { name, spec, by: 'key' | 'name' }, or null where the library stores no spec the instance places */
-    of(n) {
-      if (!n || !(n.instanceOf || n.instanceOfKey)) return null;
-      const k = n.instanceOfKey;
-      if (k && ambiguous.has(k)) return null;
-      if (k && byKey.has(k)) return { name: byKey.get(k), spec: library.get(byKey.get(k)), by: 'key' };
-      const name = nameOf(n.instanceOf, (x) => library.has(x));
-      const spec = library.get(name);
-      if (spec && k && spec.key) index.elsewhere.add(name);
-      if (!spec) index.missing.add(name);
-      if (!spec || (k && spec.key)) return null;
-      (k ? index.unkeyed : index.byName).add(name);
-      return { name, spec, by: 'name' };
-    },
-    /** whether the library stores a spec this instance names but cannot be said to place: its key is another's, or two
-        specs' — its props then have no type to read, and are left unasserted (never typed by their own names) */
-    refused(n) {
-      const k = n && n.instanceOfKey;
-      if (!k || byKey.has(k) && !ambiguous.has(k)) return false;
-      if (ambiguous.has(k)) return true;
-      const name = nameOf(n.instanceOf, (x) => library.has(x)), spec = library.get(name);
-      // (recorded here too: a refused instance's props are never read, so `of` may never be asked about it)
-      if (spec && spec.key) index.elsewhere.add(name);
-      return !!(spec && spec.key);
-    },
-  };
-  INDEXES.set(library, index);
-  return index;
-}
-/*
- * What the documents of a run could not state, in the one shape (toolkit-standard §D 15). A gap is an assertion with
- * nothing to compare, at its layer, or an instance whose library spec cannot be told, at its component; assisted is a
- * spec found by name and a prop typed by its own name's ending.
- */
-export function unstated(docs, library) {
-  const ix = libraryIndex(library), gaps = [], assisted = {};
-  for (const d of docs) for (const a of d.assertions) if (a.kind === 'unresolved') gaps.push({ at: d.layer, kind: a.prop, why: `${a.from} does not resolve` });
-  for (const d of docs) if ((d.tokens || []).some((t) => t.reactions)) gaps.push({ at: d.layer, kind: 'reactions', why: 'a prototype\'s reactions, which no CSS states' });
-  if (!ix) return { gaps, assisted };
-  for (const at of ix.elsewhere) gaps.push({ at, kind: 'library', why: 'the stored spec of the name has another key' });
-  for (const at of ix.ambiguous) gaps.push({ at, kind: 'library', why: 'two stored specs carry the key' });
-  for (const at of ix.missing) gaps.push({ at, kind: 'library', why: 'the library stores no spec of the name' });
-  const named = [...ix.byName, ...ix.unkeyed];
-  if (named.length) assisted['library-by-name'] = [...new Set(named)];
-  if (ix.typed.size) assisted['prop-by-name'] = [...ix.typed];
-  return { gaps, assisted };
-}
-/*
- * The variant of its spec an instance places, and what said so (`by`):
- *   stated   its recorded name is `<component> / <variant>`, so the one
- *            variant whose name ends it after " / "; or its own props give the
- *            value of each axis one variant has
- *   drawing  a component outside a set is its own drawing, stored under the
- *            component's name beside any the walk took with a boolean off
- *   default  it states neither, so it is what Figma places unasked: the set's
- *            default, where the walk records it (`defaultVariant`)
- * Null where none is so, and where it states a variant the spec does not hold:
- * never the first variant in place of a named one.
- */
-export function placedVariant(n, found) {
-  if (!found || !found.spec) return null;
-  const { spec } = found, vs = spec.variants || [];
-  const io = String(n.instanceOf || '');
-  const by = (how, hits) => (hits.length === 1 ? { variant: hits[0], by: how } : null);
-  const named = found.by === 'name' ? io.slice(found.name.length + 3) : '';
-  const stated = by('stated', vs.filter((x) => (found.by === 'name' ? x.name === named : io.endsWith(` / ${x.name}`))));
-  if (stated) return stated;
-  const axes = Object.keys(spec.props || {}).filter((k) => Array.isArray(spec.props[k]));
-  if (!spec.set && !spec.defaultVariant && !axes.length) {
-    return by('drawing', vs.length === 1 ? vs : vs.filter((x) => x.name === spec.name || x.name === spec.figmaName));
-  }
-  if (named || io.includes(' / ')) return null;
-  const said = axes.filter((k) => n.props && k in n.props);
-  // (a variant drawn once more with a boolean the other way, `<variant>, <boolean>=False`, is no second variant)
-  const again = (x) => Object.keys(spec.props).some((p) => spec.props[p] === 'BOOLEAN' && ['True', 'False'].some((b) => x.name.endsWith(`, ${p}=${b}`) && vs.some((y) => x.name === `${y.name}, ${p}=${b}`)));
-  if (said.length) return by('stated', vs.filter((x) => { const at = variantValues(x.name); return !again(x) && said.every((k) => at[k] === String(n.props[k])); }));
-  return by('default', vs.filter((x) => x.name === spec.defaultVariant));
-}
-export const variantOf = (n, found) => (placedVariant(n, found) || {}).variant || null;
-/*
- * A property's type, read from the library component the instance places
- * (its spec's `props`: TEXT, BOOLEAN, INSTANCE_SWAP or a variant's values),
- * set for the run by adapt() from ctx.library. The name is the fallback, for
- * an instance of a component the project does not store: " text" and " swap"
- * were how a library said it until one renamed every property to house
- * standards (13 Oct: `Label text` became `Label`, `Icon swap (20)` became
- * `Icon (20)`), and a hugging button lost its text slack to the guess.
- */
+/* component name → its spec, set for the run by adapt() from ctx.library: what types a property (placed.mjs) */
 let PROP_TYPES = null;
-/** `library`: component name → its spec. Exported for the gates. */
-export function propTypeIn(library, n, key) {
-  const ix = libraryIndex(library);
-  if (ix && ix.refused(n)) return null;
-  const found = ix && (n.instanceOf || n.instanceOfKey) ? ix.of(n) : null;
-  const props = found && found.spec.props;
-  if (props && key in props) return props[key];
-  const type = / text( \(\d+\))?$/i.test(key) ? 'TEXT' : / swap( \(\d+\))?$/i.test(key) ? 'INSTANCE_SWAP' : null;
-  if (type && ix) ix.typed.add(`${componentOfInstance(String(n.instanceOf || '')) || n.name}.${key}`);
-  return type;
-}
 const propType = (n, key) => propTypeIn(PROP_TYPES, n, key);
 function textBoxes(n, axis) {
   if (n.type === 'TEXT') return 1;
   // an instance whose insides were not recorded sets words only if a text
   // prop says so: an icon or a bare checkbox has none, and a hugging one took
   // a pixel of slack per glyph (review 2026-10-02 round 3, S7)
-  if (n.type === 'INSTANCE' && !(n.children || []).length) return Object.keys(n.props || {}).some((k) => propType(n, k) === 'TEXT') ? 1 : 0;
+  if (n.type === 'INSTANCE' && !(n.children || []).length) return (n.propTypes ? Object.values(n.propTypes) : Object.keys(n.props || {}).map((k) => propType(n, k))).includes('TEXT') ? 1 : 0;
   // a text box counts even where the design fixed it: a fixed text box is a
   // snapped one frozen (textAutoResize NONE), and the browser still sets the
   // words in its own line boxes
@@ -1079,10 +950,12 @@ export function assertionsFor(at, ctx) {
    * control answers some other way (a pseudo-class, a media query).
    */
   const P = ctx.parity && ctx.parity.props;
-  // (an instance whose spec the library holds under another key, or two, has no prop types to read: left unasserted,
-  // said by the run, libraryIndex)
-  if (P && node.type === 'INSTANCE' && node.props && !runtime && !(PROP_TYPES && libraryIndex(PROP_TYPES).refused(node))) {
+  // (an instance that states no types, whose spec the library holds under another key, or two, has none to read: left
+  // unasserted, said by the run, libraryIndex)
+  if (P && node.type === 'INSTANCE' && node.props && !runtime && (node.propTypes || !(PROP_TYPES && libraryIndex(PROP_TYPES).refused(node)))) {
     for (const [key, value] of Object.entries(node.props)) {
+      // (said by the run, `untyped`)
+      if ((statedType(node, key) || {}).why) continue;
       if (propType(node, key) === 'INSTANCE_SWAP' && typeof value === 'string') {
         /* whether the design draws the glyph at all (a boolean can hide it):
            only a swap it does not draw is left unjudged when the page has
@@ -1123,7 +996,8 @@ export function assertionsFor(at, ctx) {
        constrains nothing); a project that names none asserts no labels. The
        name was the engine's until 2 Oct (item 24 of that day's review). */
     const L = (ctx.parity && ctx.parity.props && ctx.parity.props.label) || null;
-    const labelOf = (n) => { const v = L && n.props && n.props[L.prop]; return v && v !== L.placeholder ? v : ''; };
+    // (two properties of the label's name settle no words: none is asserted)
+    const labelOf = (n) => { const v = L && n.props && !(statedType(n, L.prop) || {}).why && n.props[L.prop]; return v && v !== L.placeholder ? v : ''; };
     const library = new Set(((ctx.snapshot._meta || {}).components || []).map(slug));
     const others = new Set([...ctx.mappedNodes].filter((n) => n !== node));
     const want = [];
@@ -1242,8 +1116,9 @@ export function adapt(tree, mapping, ctx) {
     const off = (found.node.hiddenFills || []).map(({ paint }) => (typeof paint === 'string' ? paint : paint.color || paint.type)).join(', ');
     const unpainted = !ring && !(found.node.fills || []).length && !found.node.fillStyle && (off ? { hidden: off } : true);
     const asked = [...(layer === '$root' ? tokens : []), ...reactionsOf(found.node, layer)];
+    const untyped = ctx.parity && ctx.parity.props && found.node.type === 'INSTANCE' ? Object.keys(found.node.props || {}).map((prop) => ({ prop, why: (statedType(found.node, prop) || {}).why })).filter((x) => x.why) : [];
     const unsettled = seen.filter((x) => x.unread).map((x) => ({ kind: 'unresolved', prop: '-present', expected: null, from: `whether it is shown: ${x.unread}` }));
-    docs.push({ layer, selector, status: 'measure', assertions: [...(ring ? ringAssertions(at, full) : assertionsFor(at, full)), ...unsettled], ...(unpainted && { unpainted }), ...(ctx.names && ctx.names.has(layer) && { named: ctx.names.get(layer) }), ...(asked.length && { tokens: asked }) });
+    docs.push({ layer, selector, status: 'measure', assertions: [...(ring ? ringAssertions(at, full) : assertionsFor(at, full)), ...unsettled], ...(unpainted && { unpainted }), ...(ctx.names && ctx.names.has(layer) && { named: ctx.names.get(layer) }), ...(asked.length && { tokens: asked }), ...(untyped.length && { untyped }) });
   }
   // A focused component draws as many outlines as Figma draws rings, at most:
   // a placed part ringing itself beside its holder is a second ring, and its

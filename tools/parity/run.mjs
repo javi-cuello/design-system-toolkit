@@ -31,7 +31,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { loadProject, scopeTargets, componentKindsOf } from './project.mjs';
-import { adapt, plan as planFor, carriers, libraryIndex } from './adapt.mjs';
+import { adapt, plan as planFor, carriers } from './adapt.mjs';
+import { unstated, unstatedLines } from './placed.mjs';
 import { diff, BAD } from './diff.mjs';
 import { measure } from './probe.mjs';
 import { pageOnlyLines } from './page-only.mjs';
@@ -104,21 +105,14 @@ if (fullRun || GATES) {
   say('gates');
   failed += await TIME.timed('gates', async () => gates.printGates(gates.staticGates(project), (l) => say(`  ${l}`)));
 }
-/* How each placed instance found its library spec where its key could not say (adapt.mjs libraryIndex): said, never
-   silent, since a name is not an identity (report 19788f79). */
-const sayResolution = () => {
-  const ix = libraryIndex(project.library);
-  if (!ix) return;
-  const list = (s) => [...s].sort(compareNames).join(', ');
-  if (ix.byName.size) say(`\nmatched to the library by name, the snapshot recording no key for them: ${list(ix.byName)}`);
-  if (ix.unkeyed.size) say(`\nmatched to the library by name, the stored spec recording no key: ${list(ix.unkeyed)}`);
-  if (ix.elsewhere.size) say(`\nleft unmatched, their props unasserted: instances named as ${list(ix.elsewhere)} place a component under another key than the stored spec's (take the snapshot again, or store that component)`);
-  const some = (l) => `${l.slice(0, 10).join(', ')}${l.length > 10 ? `, and ${l.length - 10} more` : ''}`;
-  if (ix.missing.size) say(`\nno spec stored for ${ix.missing.size} component(s) placed: ${some([...ix.missing].sort(compareNames))}`);
-  if (ix.typed.size) say(`\nprops typed by their own names, no stored spec giving a type: ${some([...ix.typed].sort(compareNames))}`);
-  if (ix.ambiguous.size) say(`\nleft unmatched: ${ix.ambiguous.size} key(s) two stored specs both carry (${[...ix.ambiguous].slice(0, 3).join(', ')})`);
+/* What the run could not state and what a rule supplied (adapt.mjs unstated): said, never judged. Each layer is said with
+   its target; before any is measured, only how the placed instances found their library specs. */
+const sayUnstated = (docs) => {
+  const found = unstated(docs, project.library, project.snapshot), lines = unstatedLines(found);
+  if (lines.length) say(`\nnot stated by the design's record, or supplied by a rule (said, never judged):\n${lines.join('\n')}`);
+  return found;
 };
-if (GATES) { sayResolution(); say(`\n${failed ? 'RED' : 'green'}`); process.exit(failed ? 1 : 0); }
+if (GATES) { sayUnstated([]); say(`\n${failed ? 'RED' : 'green'}`); process.exit(failed ? 1 : 0); }
 // a measuring run writes the project's report, baseline and pictures: refused from a toolkit branch (shared/trial.cjs);
 // --gates only reads
 createRequire(import.meta.url)('../shared/trial.cjs').refuseProjectWrite({ repo: project.repo, paths: project.paths });
@@ -620,7 +614,7 @@ say(`\n${matched} assertions matched, ${translated} translated, ${waived} waived
    project's rows once summed 10,744 above its summary. Their reds are in the
    "did not" above. */
 if (appMatched || appWaived) say(`and on the running app beside their stories: ${appMatched} matched, ${appWaived} waived`);
-sayResolution();
+const UNSTATED = sayUnstated(jobs.flatMap((j) => j.docs.map((d) => ({ ...d, layer: `${j.t.name}:${d.layer}` }))));
 say(`\n${pageOnlyLines(pageOnly).join('\n')}`);
 // (said, never passed: a component no knowledge-base page is the kind of has nothing to be held to, §D 15)
 if (axNoKind.size) say(`\naccessibility, the kind unmeasured: no KB fact for ${axNoKind.size} kind(s) (knowledge/ui/components has no page of the name; the spec's rules ran): ${[...axNoKind].sort(([a], [b]) => compareNames(a, b)).map(([k, x]) => `${k} (${x.renders} renders, ${x.nodes} nodes)`).join(', ')}`);
@@ -766,6 +760,7 @@ if (P.baseline) {
   const dir = path.join(REPO, P.baseline.dir);
   fs.mkdirSync(dir, { recursive: true });
   fs.writeFileSync(path.join(dir, 'timing.json'), JSON.stringify(timing, null, 1) + '\n');
+  fs.writeFileSync(path.join(dir, 'unstated.json'), JSON.stringify({ scope: timing.scope, ...UNSTATED }, null, 1) + '\n');
   const kept = path.join(dir, 'accepted', 'timing.json');
   if (ACCEPT && fullRun) {
     const held = keep(fs.existsSync(kept) ? JSON.parse(fs.readFileSync(kept, 'utf8')) : null, timing);

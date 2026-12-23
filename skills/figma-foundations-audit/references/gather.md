@@ -25,11 +25,12 @@ All paths end in the same pure `checkFacts`, so a finding is the same finding ei
 
 Prefer this path where the project has a snapshot. Every fact these rules read is already in the store. Reading the file live for them is a second reader of one fact (toolkit-standard §D 5).
 
-`scripts/from-snapshot.mjs` takes `{ pages, specs, icons }` and returns the same `{ pages, components }` the live gather produces. It hands them to the same `checkFacts`.
+`scripts/from-snapshot.mjs` takes `{ pages, pageComponents, specs, icons }` and returns the same `{ pages, components }` the live gather produces. It hands them to the same `checkFacts`.
 
 | Input | What it is | Where it is stored |
 |---|---|---|
 | `pages` | The page names in file order | `_meta.pages` |
+| `pageComponents` | How many components each page holds, in the same order (plugin 0.153.0 on) | `_meta.pageComponents` |
 | `specs` | One resolved spec per component: name, id, page, and the components its variants instantiate | The component's stored spec |
 | `icons` | The icon page's components, as `{ name, page }` | `store.iconComponents(tokens)` joins the two stored facts |
 
@@ -66,7 +67,7 @@ Each limit is reported, never hidden:
 | Limit | What the run does |
 |---|---|
 | A page's node id is not stored | Nothing to do: the finding's id is only a link, and every rule reads names |
-| A page no component sits on never reaches the store | `unstated.gaps` names those pages (kind `page`), so a page-level rule over one is reported unchecked, not clean |
+| A page no component sits on never reaches the store | `unstated.gaps` names those pages (kind `page`), so a page-level rule over one is reported unchecked, not clean. A page `pageComponents` counts 0 on is empty, and no gap |
 | A placed part's component is not recorded, or only its name is and two components share it | `unstated.gaps` names the part (kind `parent`), and no component is credited with that parent |
 | Mode pins are not stored | The pin checks go under *Not checked* |
 | Page section cards are not stored | The template check goes under *Not checked*, since `from-snapshot.mjs` builds no `templates` |

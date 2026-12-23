@@ -52,7 +52,8 @@ It reads the project's stored Figma snapshot, its mappings and its rendered page
 | `adapt.mjs` | turns Figma into expected values |
 | `adapt-data.mjs` | its sizes and places written as data |
 | `adapt-keys.mjs` | what the adapter does with each key a stored layer carries |
-| `adapt-fixtures.mjs` | the small design its two test suites share |
+| `placed.mjs` | what an instance places: its library component, variant and property types |
+| `adapt-fixtures.mjs` | the small design its test suites share |
 | `layers.mjs` | finds the layer a mapped path names |
 | `probe.mjs` | reads values off a rendered element |
 | `hosts.mjs` | puts a page on screen |

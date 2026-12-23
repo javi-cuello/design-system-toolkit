@@ -698,6 +698,14 @@ test('an alias is to the variable the snapshot records, by its collection\'s id 
   assert.deepEqual(made(null), ['A/ink', [], { 'alias-by-name': ['Use/text'], 'alias-home': ['Use/text'] }]);
 });
 
+test('an alias whose record is lost, or leads to a variable its joined collection does not keep, is a gap, and a mode not listed is named', () => {
+  const lib = { id: 'b', copies: ['b2'], modes: ['V'], modeIds: { V: 'b.0' }, values: { V: { ink: '#112233' }, Old: { gone: 3 } }, alias: {}, keys: { ink: 'k-one' } };
+  const made = (aliasTo) => { const r = toDtcgSnapshot({ collections: { Lib: lib, Use: { id: 'u', modes: ['V'], values: { V: { text: '#112233' } }, alias: { V: { text: 'ink' } }, aliasTo: { V: aliasTo } } } }); return [!!r.collections[1].variables[0].values.V.alias, r.unstated.gaps.map((g) => `${g.at} [${g.kind}]`), r.unstated.assisted]; };
+  const led = (key) => ({ text: { id: `VariableID:${key}/1:2`, collectionId: 'b2', modeId: 'b.0' } });
+  assert.deepEqual(made(led('k-one')), [true, ['Lib in Old [mode]'], {}]);
+  for (const x of [led('k-two'), {}]) assert.deepEqual(made(x), [false, ['Lib in Old [mode]', 'Use/text [alias]'], {}]);
+});
+
 test('a time is a duration in seconds and an easing its curve, a reference where one names the other; a spring, a hold and a curve CSS refuses are named', () => {
   const curve = (x1, y1, x2, y2, type = 'CUSTOM_CUBIC_BEZIER') => ({ type, easingFunctionCubicBezier: { x1, y1, x2, y2 } }), spring = { type: 'GENTLE', easingFunctionSpring: { bounce: 0.25 } };
   const values = { Fast: 0.20000000298023224, Quick: 0.2, In: curve(0.42, 0, 1, 1, 'EASE_IN'), Enter: curve(0.42, 0, 1, 1, 'EASE_IN'), Over: curve(0.1, -0.5, 0.2, 1.5), Spring: spring, Bouncy: { ...spring }, Hold: { type: 'HOLD' }, Wide: curve(1.2, 0, 1, 1), Back: -1 };
