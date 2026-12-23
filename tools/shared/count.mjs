@@ -14,10 +14,13 @@
  * is still there; and how many faults it has (0: none). Items, never totals, are compared between two trees, so an item
  * that left with its file is told from one no longer counted.
  */
-import fs from 'node:fs';
 import path from 'node:path';
 
 export const counting = (argv = process.argv) => argv.includes('--count');
+// Each write of a count is done before the next line runs. A full pipe otherwise keeps the rest in the program: a number
+// written past it came out ahead of its list, and a caller that exits loses what is kept. Set before the first write, as
+// node itself does on Windows; a file and a terminal have no such call and need none.
+if (counting()) process.stdout._handle?.setBlocking?.(true);
 export function countRoot(own, argv = process.argv) {
   const at = argv.indexOf('--root');
   if (at >= 0 && !argv[at + 1]) throw new Error('--root names no folder');
@@ -38,9 +41,7 @@ export function sayCount(items, argv = process.argv) {
   const wrong = wrongItem(items);
   if (wrong) throw new Error(wrong);
   const { n, of } = tally(items);
-  // (written whole before the caller exits: a pipe takes a console.log in pieces)
-  let out = Buffer.from((argv.includes('--items') ? JSON.stringify(items) : `${n} of ${of}`) + '\n');
-  while (out.length) try { out = out.subarray(fs.writeSync(1, out)); } catch (e) { if (e.code !== 'EAGAIN') throw e; }
+  console.log(argv.includes('--items') ? JSON.stringify(items) : `${n} of ${of}`);
 }
 export function readItems(output) {
   try { const items = JSON.parse(String(output).trim().split('\n').at(-1)); return wrongItem(items) ? null : items; } catch { return null; }
