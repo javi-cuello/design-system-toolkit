@@ -179,6 +179,14 @@ prepare(process.argv[2], (cwd) => { fs.appendFileSync(${JSON.stringify(log)}, 's
   ok('a worktree never links to packages main did not install from its lockfile', has(wt, 'moved/node_modules/x.txt') === 'two' && !fs.lstatSync(path.join(wt, 'moved/node_modules')).isSymbolicLink() && !fs.lstatSync(path.join(wt, 'npm/node_modules')).isSymbolicLink() && fs.lstatSync(path.join(wt, 'same/node_modules')).isSymbolicLink(), l.join());
   fs.rmSync(path.join(wt, 'gone', 'package.json')); fs.rmSync(path.join(wt, 'gone', 'pnpm-lock.yaml')); l = link(repo, wt, from);
   ok('a package the branch deleted wants no packages: its link goes', !unserved(l).length && !fs.existsSync(path.join(wt, 'gone', 'node_modules')), l.join());
+  // main itself without the package, its ignored folder left behind: no branch is refused for it
+  put('left/keep.txt', ''); put('left/node_modules/x.txt', 'one'); fs.mkdirSync(path.join(wt, 'left')); l = link(repo, wt, from);
+  ok('a folder main still has packages in, its package gone, wants none', !unserved(l).length && !fs.existsSync(path.join(wt, 'left', 'node_modules')), l.join());
+  // a worktree's own install killed half way: another process, ended inside its install
+  fs.rmSync(path.join(wt, 'moved/node_modules'), { recursive: true });
+  spawnSync(process.execPath, ['--input-type=module', '-e', `import fs from 'node:fs'; import { link } from ${JSON.stringify(path.join(HERE, 'worktree.mjs'))}; link(${JSON.stringify(repo)}, ${JSON.stringify(wt)}, (d) => { fs.mkdirSync(d + '/node_modules'); fs.writeFileSync(d + '/node_modules/x.txt', 'half'); process.kill(process.pid, 'SIGKILL'); })`]);
+  const half = has(wt, 'moved/node_modules/x.txt'); link(repo, wt, from);
+  ok('an install killed half way is made again, never taken for one made by hand', half === 'half' && has(wt, 'moved/node_modules/x.txt') === 'two', has(wt, 'moved/node_modules/x.txt'));
   did.length = 0; const said = installMoved(repo, from);
   ok('main installs again only what is not its lockfile\'s', did.sort().join() === 'moved,npm' && said.length === 2 && has(repo, 'moved/node_modules/x.txt') === 'two', JSON.stringify({ did, said }));
   did.length = 0; ok('and nothing the next time', !installMoved(repo, from).length && !did.length);

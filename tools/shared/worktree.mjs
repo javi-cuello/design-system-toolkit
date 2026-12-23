@@ -99,14 +99,18 @@ export function link(main, dir, install = runInstall, own = false) {
 function pass(main, dir, list, install, own) {
   const said = [];
   for (const p of list) {
-    const to = path.join(dir, p), from = path.join(main, p), st = lstat(to);
+    const to = path.join(dir, p), from = path.join(main, p);
+    let st = lstat(to);
     if (!fs.existsSync(path.dirname(to))) continue; // the branch has no such folder: nothing to serve
     if (path.basename(p) !== 'node_modules') { if (!st) fs.symlinkSync(from, to); continue; }
     const pkg = path.dirname(p), lockOf = (root) => LOCKS.find(([f]) => read(path.join(root, pkg, f)) !== null);
-    // a package the branch deleted: the folder is there for our link alone
-    if (read(path.join(dir, pkg, 'package.json')) === null && read(path.join(main, pkg, 'package.json')) !== null) { if (st?.isSymbolicLink()) fs.unlinkSync(to); continue; }
+    // no package here, the branch or main before it having deleted it: the folder is there for its other files or our link
+    if (read(path.join(dir, pkg, 'package.json')) === null) { if (st?.isSymbolicLink()) fs.unlinkSync(to); continue; }
     const lock = lockOf(dir) || (own ? undefined : lockOf(main));
     const file = lock ? lock[0] : 'package.json', ours = read(path.join(dir, pkg, file));
+    // (an install of ours killed half way, this pass holding the lock: never taken for one made by hand)
+    const began = path.join(git(dir, 'rev-parse', '--path-format=absolute', '--git-dir'), `installing-${encodeURIComponent(p)}`);
+    if (fs.existsSync(began)) { if (st && !st.isSymbolicLink()) { fs.rmSync(to, { recursive: true, force: true }); st = null; } fs.rmSync(began); }
     const real = st && !st.isSymbolicLink(), stamp = real ? read(path.join(to, STAMP)) : null;
     const held = lock ? installedFrom(from) : null, stale = held !== null && held !== ours;
     const than = stale && ours === read(path.join(main, pkg, file)) ? "the one the main checkout's packages were installed from" : "the main checkout's";
@@ -121,14 +125,17 @@ function pass(main, dir, list, install, own) {
     if (own && ours === null) continue; // (a folder the tree does not install, no lockfile there: nothing to give it)
     if (!lock || ours === null) { said.push(`${pkg}: its ${file} differs from the main checkout's and it has no lockfile to install from: left without node_modules`); continue; }
     try {
+      fs.writeFileSync(began, '');
       install(path.join(dir, pkg), lock[1], lock[2]);
       fs.mkdirSync(to, { recursive: true });
       fs.writeFileSync(path.join(to, STAMP), ours);
+      fs.rmSync(began);
       said.push(`${pkg}: its ${file} differs from ${than}: installed (${lock[1]} ${lock[2].join(' ')})`);
     } catch (e) {
       // what was there before was a link (removed above), nothing, or our own stamped install: the half-made folder goes,
       // or the next pass would read it, unstamped, as an install made by hand and leave it for good
       if (!lstat(to)?.isSymbolicLink()) fs.rmSync(to, { recursive: true, force: true });
+      fs.rmSync(began, { force: true });
       said.push(`${pkg}: ${e.message}: left without node_modules`);
     }
   }
