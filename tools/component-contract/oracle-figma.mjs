@@ -119,18 +119,18 @@ export const FIELDS = [
   { spec: 'absolute', contract: 'position', rest: 'layoutPositioning', how: 'value' },
   { spec: 'numberOfFixedChildren, position', contract: 'position', rest: 'scrollBehavior (FIXED, STICKY_SCROLLS)', how: 'value' },
   { spec: 'notes', contract: 'annotations', rest: 'annotations[].label, .properties[].type', how: 'value' },
-  { spec: 'reactions', contract: 'reactions', rest: 'interactions[].trigger, .actions', how: 'value' },
+  { spec: 'reactions', contract: 'reactions', rest: 'interactions[].trigger, .actions (destinationId of a component)', how: 'value' },
   { spec: 'constraints', contract: 'constraints', rest: 'constraints', how: 'value' },
   { spec: 'minWidth, maxWidth, minHeight, maxHeight', contract: 'minWidth, maxWidth, minHeight, maxHeight', rest: 'minWidth…', how: 'value' },
   { spec: 'radius, smoothing', contract: 'radius, smoothing', rest: 'cornerRadius, rectangleCornerRadii, cornerSmoothing', how: 'value' },
   { spec: 'mask, opacity, clips, blendMode', contract: 'mask, opacity, overflow, blend', rest: 'isMask, opacity, clipsContent, blendMode', how: 'value' },
-  { spec: 'bindings', rest: 'boundVariables (padding, gap, radius, stroke weight, opacity, sizes, visible)', how: 'bound' },
+  { spec: 'bindings', rest: 'boundVariables (padding, gap, radius, stroke weight, opacity, sizes, visible, a literal text\'s own fields)', how: 'bound' },
   { contract: 'visible', rest: 'boundVariables.visible', how: 'bound' },
   { spec: 'modes', rest: 'explicitVariableModes', how: 'bound' },
-  { spec: 'fills, fillStyle', contract: 'background, color, fillStyle', rest: 'fills (solid, gradient, image, video, pattern; blendMode, opacity, scalingFactor, filters, tileType, spacing, horizontalAlignment), styles.fill', how: 'value' },
+  { spec: 'fills, fillStyle', contract: 'background, color, fillStyle', rest: 'fills (solid, gradient, image, video, pattern; blendMode, opacity, scalingFactor, filters, tileType, spacing, horizontalAlignment, verticalAlignment, sourceNodeId of a component), styles.fill', how: 'value' },
   { spec: 'strokes, strokeSides, strokeAlign, dashed, strokeCap, strokeJoin', contract: 'border.*', rest: 'strokes, strokeWeight, individualStrokeWeights, strokeAlign, strokeDashes, strokeCap, strokeJoin', how: 'value' },
   { spec: 'strokesInLayout', contract: 'border.inLayout', rest: 'strokesIncludedInLayout', how: 'where-stated' },
-  { spec: 'effect, effects, effectLayers', contract: 'shadow', rest: 'styles.effect, effects (shadow, blur, progressive blur, noise, texture)', how: 'value' },
+  { spec: 'effect, effects, effectLayers', contract: 'shadow', rest: 'styles.effect, effects (shadow, blur, progressive blur, noise, texture, glass)', how: 'value' },
   { spec: 'maskType', contract: 'maskType', rest: 'maskType', how: 'value' },
   { spec: 'strokeStyle, strokeMiterLimit', contract: 'border.strokeStyle, border.strokeMiterLimit', rest: 'styles.stroke, strokeMiterAngle', how: 'value' },
   { spec: 'openTypeFeatures, hyperlink', contract: 'openTypeFeatures, hyperlink', rest: 'style.opentypeFlags, style.hyperlink', how: 'value' },
@@ -153,7 +153,7 @@ export const NOT_CHECKABLE = [
   { reason: 'scope', field: 'modes (collection and mode names)', why: 'explicitVariableModes gives ids; their names need the variables endpoint' },
   { reason: 'not in the response', field: 'paths, outline (vector)', why: 'REST gives fillGeometry, the filled outline, not the vector network paths the walk reads' },
   { reason: 'not in the response', field: 'the category and markdown of a note', why: 'REST\'s Annotation states a label and properties (developers.figma.com/docs/rest-api/file-property-types); the published typings leave AnnotationsTrait an empty object' },
-  { reason: 'named otherwise', field: 'what a reaction points at, how long it takes', why: 'the walk drops ids, one file\'s own; REST states a duration in milliseconds (figma/rest-api-spec, SimpleTransition) and the plugin typings state no unit' },
+  { reason: 'named otherwise', field: 'what a reaction points at where it is a layer, how long it takes', why: 'a layer\'s id is one file\'s own, and a component\'s is held where the response names it; REST states a duration in milliseconds (figma/rest-api-spec, SimpleTransition) and the plugin typings state no unit' },
   { reason: "the walk's own", field: 'flipped-boolean trees (`<variant>, Prop=value`)', why: 'the walk detaches an instance with the boolean flipped; Figma stores no such node' },
   { reason: 'not in the response', field: 'instanceOf page prefix', why: 'a remote component\'s page is not in the nodes response; the set and variant names are held' },
   { reason: 'not in the response', field: 'textStyle of mixed text', why: 'REST gives per-range overrides as type styles, not style ids' },
@@ -164,13 +164,21 @@ export const NOT_CHECKABLE = [
   { reason: 'not in the response', field: 'textDecorationStyle, textDecorationOffset, textDecorationThickness, textDecorationColor, textDecorationSkipInk, textWrapStyle, hangingPunctuation, hangingList of a text', why: 'REST\'s TypeStyle holds textDecoration and paragraphIndent but none of these (developers.figma.com/docs/rest-api/file-property-types, read 2026-12-05); the plugin API\'s walk is the only reader' },
   { reason: 'not in the response', field: 'leadingTrim', why: 'no TypeStyle or node field says it in the published typings (@figma/rest-api-spec); the plugin API\'s walk is the only reader' },
   { reason: 'not in the response', field: 'the width of a radial, angular or diamond gradient (its third handle)', why: 'its centre and its end are held; which point of the paint the third handle marks is stated for no kind but the linear one; each such paint is counted as skipped, by name' },
-  { reason: 'scope', field: 'the source layer of a pattern, its vertical alignment', why: 'REST states sourceNodeId and verticalAlignment (PatternPaint, @figma/rest-api-spec); the walk records neither, so there is nothing to hold them to' },
+  { reason: 'scope', field: 'the source of a pattern that is a layer', why: 'REST states sourceNodeId (PatternPaint, @figma/rest-api-spec), one file\'s own id: a component\'s is held by its key where the response names it, a layer\'s is counted as skipped, by name' },
+  { reason: 'not in the response', field: 'layout.align space-evenly and space-around', why: 'REST\'s primaryAxisAlignItems is MIN, CENTER, MAX or SPACE_BETWEEN (HasFramePropertiesTrait, @figma/rest-api-spec); the plugin API states both words' },
+  { reason: 'not in the response', field: 'scaleFactor of an instance, variableWidthStrokeProperties', why: 'no node type of REST\'s states either (@figma/rest-api-spec leaves the variable width trait empty); the plugin API\'s walk is the only reader' },
+  { reason: 'not in the response', field: 'which shader a paint or an effect runs, and its settings', why: 'an id one file\'s own; the type is held' },
+  { reason: 'not in the response', field: 'the space of a colour', why: 'REST gives a colour\'s numbers and names no space (Color, @figma/rest-api-spec), so a Display P3 colour is held as a colour and its value is unread' },
+  { reason: 'not in the response', field: 'whether a layer of an auto layout stays put while it scrolls, where the store is silent', why: 'REST says it (scrollBehavior) and the plugin API counts 0 in every auto layout (figma-fact:fixed-children-count-reads-0-in-auto-layout)' },
+  { reason: 'not in the response', field: 'a variable of the type EASING or TIMING', why: 'REST\'s VariableResolvedDataType is BOOLEAN, FLOAT, STRING or COLOR (@figma/rest-api-spec)' },
   { reason: 'scope', field: 'how an image is cropped', why: 'REST states imageTransform for a cropped image; that it is the same matrix as the plugin API\'s is not probed, so each is counted as skipped, by name' },
   { reason: 'not in the response', field: 'how a video is scaled', why: 'REST lists VIDEO as a paint\'s type and states scaleMode for image paints alone (developers.figma.com/docs/rest-api/file-property-types)' },
   { reason: 'not in the response', field: 'a noise or texture whose size differs on its two axes', why: 'REST\'s noiseSize is one number (NoiseEffect, TextureEffect, @figma/rest-api-spec)' },
   { reason: 'not in the response', field: 'variantProperties', why: 'not in the nodes response; each variant\'s props are read from its name' },
 ];
 
+// the plugin API's fields no REST node states (developers.figma.com/docs/rest-api/file-node-types), each said and never judged
+const UNHEARD = ['leadingTrim', 'scaleFactor', 'variableWidthStrokeProperties', 'hangingList', 'hangingPunctuation', 'textDecorationStyle', 'textDecorationOffset', 'textDecorationThickness', 'textDecorationColor', 'textDecorationSkipInk', 'textWrapStyle'];
 const colour = (c, opacity = 1) => {
   const a = ('a' in c ? c.a : 1) * opacity;
   const rgb = [c.r, c.g, c.b].map((v) => Math.round(v * 255));
@@ -209,7 +217,8 @@ const plainPaint = (p) => (Object.keys(p).length === 1 ? p.type : p.type === 'IM
    is the one it cached, which can be a stale opaque one where the variable now resolves clear) */
 // (`walk`: the stored walk's release, none the newest: before 0.94.0 a gradient not linear was its type's name alone,
 // before 0.145.0 a paint's blend mode and a tile's scale were not recorded)
-export function paintsOf(list, all = false, clearIds = null, walk = null) {
+// (`named`: what another file can find a pattern's source by, `goesTo`; none given, its source is left out)
+export function paintsOf(list, all = false, clearIds = null, walk = null, named = null) {
   const out = [];
   for (const p of list || []) {
     if (p.visible === false) continue;
@@ -223,7 +232,7 @@ export function paintsOf(list, all = false, clearIds = null, walk = null) {
     else if (p.type === 'SOLID') out.push(colour(p.color, op));
     else if (p.type === 'GRADIENT_LINEAR') out.push({ ...gradient(p), ...mixed });
     else if (/^GRADIENT_/.test(p.type) && since(walk, '0.94.0')) out.push({ ...placedGradient(p), ...mixed });
-    else if (p.type === 'PATTERN' && since(walk, '0.145.0')) out.push(plainPaint({ type: 'PATTERN', ...stated(p, ['tileType', 'scalingFactor', 'spacing', 'horizontalAlignment']), ...mixed }));
+    else if (p.type === 'PATTERN' && since(walk, '0.145.0')) out.push(plainPaint({ type: 'PATTERN', ...stated(p, ['tileType', 'scalingFactor', 'spacing', 'horizontalAlignment', ...(since(walk, '0.146.0') ? ['verticalAlignment'] : [])]), ...(named && p.sourceNodeId && since(walk, '0.146.0') && { source: named(p.sourceNodeId) }), ...mixed }));
     else if (p.type === 'VIDEO' && since(walk, '0.145.0')) out.push(plainPaint({ type: 'VIDEO', ...mixed }));
     // (a tile's scale, REST's scalingFactor, which it states for TILE alone; 1 is the image at its own size)
     else if (p.type === 'IMAGE' && since(walk, '0.145.0') && (more || filtersOf(p).filters || (p.scaleMode === 'TILE' && typeof p.scalingFactor === 'number'))) out.push({ type: 'IMAGE', scaleMode: p.scaleMode === 'STRETCH' ? 'CROP' : p.scaleMode, ...(p.scaleMode === 'TILE' && typeof p.scalingFactor === 'number' && { scalingFactor: r3(p.scalingFactor) }), ...filtersOf(p), ...mixed });
@@ -270,7 +279,7 @@ export function clearVariables(tokens, docs) {
   return ids;
 }
 // a value as ours writes it, a token's name as BOUND: a colour literal, an image, a paint type or a gradient stay
-const LITERAL = /^(#|rgb\(|IMAGE:|GRADIENT_|SOLID$|VIDEO$|PATTERN$|EMOJI$)/;
+const LITERAL = /^(#|rgb\(|color\(|IMAGE:|GRADIENT_|SOLID$|VIDEO$|PATTERN$|SHADER$|EMOJI$)/;
 export function paintOurs(v) {
   const isPaint = v && typeof v === 'object' && !Array.isArray(v), mixed = isPaint ? { ...blendOf(v), ...(typeof v.opacity === 'number' && { opacity: v.opacity }) } : {}, hold = (c) => (LITERAL.test(String(c)) ? c : BOUND);
   if (isPaint && v.type === 'SOLID') return { type: 'SOLID', color: hold(v.color), ...mixed };
@@ -316,6 +325,10 @@ export function boundOf(n) {
   if (out.size && typeof out.size === 'object') { if (out.size.x) out.width = out.size.x; if (out.size.y) out.height = out.size.y; delete out.size; }
   return out;
 }
+// a text's fields a variable can bind (VariableBindableTextField, @figma/plugin-typings), as the walk records them
+const BOUND_TEXT = ['fontFamily', 'fontSize', 'fontWeight', 'fontStyle', 'lineHeight', 'letterSpacing', 'paragraphSpacing', 'paragraphIndent'];
+// (REST gives a text's bound field as a list of aliases, or one)
+const faceBound = (bv, k, walk) => [].concat(bv[k] || []).length > 0 && since(walk, k === 'fontStyle' ? '0.146.0' : '0.145.0');
 function bindingsOf(n, walk = null) {
   const bv = boundOf(n), out = {};
   const pad = four(bv, ['paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft']); if (pad) out.pad = pad;
@@ -331,6 +344,8 @@ function bindingsOf(n, walk = null) {
   for (const k of ['minWidth', 'minHeight', 'maxWidth', 'maxHeight', 'width', 'height']) if (bv[k]) out[k === 'width' ? 'w' : k === 'height' ? 'h' : k] = BOUND;
   // a boolean variable showing or hiding the layer (REST boundVariables.visible; the walk's since 0.95.0)
   if (bv.visible) out.visible = BOUND;
+  // (a text's own, of a text no style names and whose parts share one face; a face's style from 0.146.0)
+  if (n.type === 'TEXT' && since(walk, '0.145.0') && !(n.styles && n.styles.text) && !(n.characterStyleOverrides || []).some(Boolean)) for (const k of BOUND_TEXT) if (faceBound(bv, k, walk)) out[k] = BOUND;
   return Object.keys(out).length ? out : null;
 }
 // the stored bindings with each name as BOUND, a radius said once as its four corners
@@ -355,6 +370,20 @@ function mainOf(ctx, n) {
 // a swap whose component the response does not name is not checkable
 export const UNNAMED = '@unnamed';
 const swapName = (ctx, id) => { const c = ctx.components[id]; if (!c) return UNNAMED; const s = c.componentSetId && ctx.componentSets[c.componentSetId]; return s ? s.name : c.name; };
+/* What a pattern repeats or a reaction goes to, as the walk names it from 0.146.0: a component by its key, a variant by its
+   set's and its own name; UNNAMED where the response names no component of that id (a layer's id is one file's own). */
+const goesTo = (ctx, id) => {
+  const c = ctx.components[id], s = c ? c.componentSetId && ctx.componentSets[c.componentSetId] : ctx.componentSets[id];
+  if (c && c.componentSetId) return s && s.key ? { component: s.key, variant: c.name } : UNNAMED;
+  return (c || s) && (c || s).key ? { component: (c || s).key } : UNNAMED;
+};
+/* Both sides with that place, or without it on either where one side cannot name it: said by name. */
+function bothNamed(t, k, a, b, key) {
+  const { [key]: x, ...ra } = a, { [key]: y, ...rb } = b;
+  if ((x === undefined && y === undefined) || x === null || y === null) return [a, b];
+  if (x === UNNAMED || x === undefined || y === undefined || y.layer || !y.component) { t.skip(`${k}.${key}: named by one file's own id, unread`); return [ra, rb]; }
+  return [a, b];
+}
 // (`full`: by each property's full key, so two of one name, Title the boolean and Title the words, are two values)
 const instanceProps = (ctx, n, full = false) => Object.fromEntries(Object.entries(n.componentProperties || {}).map(([k, p]) => [full ? k : bare(k), p.type === 'INSTANCE_SWAP' && typeof p.value === 'string' ? swapName(ctx, p.value) : p.value && typeof p.value === 'object' ? UNNAMED : p.value]));
 // a stroke's join, which REST leaves out at MITER, Figma's default: null there, and against a walk before 0.144.0, which
@@ -408,6 +437,7 @@ function effectLayersOf(n, ctx, named) {
     const bv = x.boundVariables || {}, val = (key, v) => (named && bv[key] ? BOUND : v);
     if (x.type === 'LAYER_BLUR' || x.type === 'BACKGROUND_BLUR') return { type: x.type, blur: val('radius', x.radius), ...(x.blurType === 'PROGRESSIVE' && { blurType: 'PROGRESSIVE', ...(since(ctx.walk, '0.145.0') && stated(x, ['startRadius', 'startOffset', 'endOffset'])) }) };
     if ((x.type === 'NOISE' || x.type === 'TEXTURE') && since(ctx.walk, '0.145.0')) return { type: x.type, ...(typeof x.radius === 'number' && { blur: val('radius', x.radius) }), ...stated(x, ['noiseType', 'noiseSize', 'density', 'clipToShape', 'opacity', 'blendMode']), ...(x.color && { color: colour(x.color) }), ...(x.secondaryColor && { secondaryColor: colour(x.secondaryColor) }) };
+    if (x.type === 'GLASS' && since(ctx.walk, '0.145.0')) return { type: 'GLASS', ...(typeof x.radius === 'number' && { blur: val('radius', x.radius) }), ...stated(x, ['lightIntensity', 'lightAngle', 'refraction', 'depth', 'dispersion']) };
     if (x.type !== 'DROP_SHADOW' && x.type !== 'INNER_SHADOW') return { type: x.type };
     const late = since(ctx.walk, '0.135.0');
     // (a bound spread may store 0 after a colour re-bind, where the walk reads the variable: not REST's to say)
@@ -422,6 +452,15 @@ function unsaid(t, k, a, b) {
   if (Array.isArray(a) && Array.isArray(b)) { const both = a.map((x, i) => (i < b.length ? unsaid(t, k, x, b[i]) : [x])); return [both.map((x) => x[0]), b.map((y, i) => (i < a.length ? both[i][1] : y))]; }
   if (a && b && a.layers && b.layers) { const [x, y] = unsaid(t, k, a.layers, b.layers); return [{ ...a, layers: x }, { ...b, layers: y }]; }
   const type = (x) => (x && typeof x === 'object' ? x.type : String(x).split(':')[0]);
+  // a Display P3 colour (the walk's from 0.145.0, by the file's own profile): REST gives a colour's numbers and names no space
+  const wide = (x, y) => { if (typeof y !== 'string' || !y.startsWith('color(') || typeof x !== 'string' || !/^(#|rgb\()/.test(x)) return x; t.skip(`${k}: a Display P3 colour, REST names no space`); return y; };
+  if (typeof b === 'string') a = wide(a, b);
+  else if (a && b && typeof a === 'object' && type(a) === type(b)) {
+    for (const c of ['color', 'secondaryColor']) if (c in a && c in b) a = { ...a, [c]: wide(a[c], b[c]) };
+    if (a.stops && b.stops && a.stops.length === b.stops.length) a = { ...a, stops: a.stops.map((x, i) => ({ ...x, color: wide(x.color, b.stops[i].color) })) };
+  }
+  if (type(a) === 'SHADER' && type(b) === 'SHADER') { t.skip(`${k}: a shader's id and settings, unread`); return ['SHADER', 'SHADER']; }
+  if (type(a) === 'PATTERN' && type(b) === 'PATTERN') { const o = (x) => (typeof x === 'string' ? { type: x } : x), [x, y] = bothNamed(t, k, o(a), o(b), 'source'); return [plainPaint(x), plainPaint(y)]; }
   if (!b || typeof b !== 'object' || type(a) !== type(b)) return [a, b];
   if (/^GRADIENT_/.test(b.type) && b.type !== 'GRADIENT_LINEAR') t.skip(`${k}: a gradient's third handle, unread`);
   if (b.type === 'VIDEO' && 'scaleMode' in b) { const { scaleMode, ...rest } = b; t.skip(`${k}.scaleMode: REST silent`); return [a, plainPaint(rest)]; }
@@ -437,22 +476,36 @@ const strokeStyleOf = (n, ctx) => (since(ctx.walk, '0.145.0') ? styleName(ctx, n
 const SCROLLS = { HORIZONTAL_SCROLLING: 'HORIZONTAL', VERTICAL_SCROLLING: 'VERTICAL', HORIZONTAL_AND_VERTICAL_SCROLLING: 'BOTH' };
 /* How a layer sits while its frame scrolls, REST's scrollBehavior (IsLayerTrait, figma/rest-api-spec: SCROLLS, FIXED, STICKY_SCROLLS) in
    the contract's words. The plugin API counts a frame's fixed layers and has no word for a sticky one, so the store's
-   silence is a difference: in an auto layout of reversed order it counts 0 where REST says FIXED. */
+   silence is a difference; in any auto layout it counts 0 where REST says FIXED, so a silence there is unread
+   (figma-fact:fixed-children-count-reads-0-in-auto-layout). */
+const autoLaid = (n) => !!n && !!n.layoutMode && n.layoutMode !== 'NONE';
+const FLOW = "scrollBehavior: an auto layout's, which the plugin API counts as 0";
 const HELD = { FIXED: 'fixed', STICKY_SCROLLS: 'sticky' };
+/* A layer's blend where it has one: PASS_THROUGH, Figma's default, is none; NORMAL isolates the layer's own children, a
+   blend the walk records from 0.145.0. */
+const blendsAs = (n, ctx) => !!n.blendMode && n.blendMode !== 'PASS_THROUGH' && (n.blendMode !== 'NORMAL' || since(ctx.walk, '0.145.0'));
 const heldAt = (n, ctx) => (since(ctx.walk, '0.145.0') ? HELD[n.scrollBehavior] : undefined);
 /* A layer's Dev Mode notes and prototype reactions, on both sides in what both state: REST's Annotation has a label and
    pinned properties and no category; a reaction's ids are one file's own, and REST alone states a duration's unit. */
 const notesOf = (list) => list.map((a) => ({ text: plainText(a.label ?? a.text), properties: (a.properties || []).map((p) => p.type || p) }));
-const reactionsOf = (list) => list.map(({ trigger, actions }) => ({ trigger: trigger && stated(trigger, ['type', 'device', 'keyCodes']), actions: (actions || []).map((x) => ({ ...stated(x, ['type', 'url', 'navigation', 'mediaAction']), ...(x.transition && { transition: { ...stated(x.transition, ['type', 'direction']), easing: x.transition.easing && x.transition.easing.type } }) })) }));
+const reactionsOf = (list) => list.map(({ trigger, actions }) => ({ trigger: trigger && stated(trigger, ['type', 'device', 'keyCodes']), actions: (actions || []).map((x) => ({ ...stated(x, ['type', 'url', 'navigation', 'mediaAction']), ...(x.destination !== undefined && { destination: x.destination }), ...(x.transition && { transition: { ...stated(x.transition, ['type', 'direction']), easing: x.transition.easing && x.transition.easing.type } }) })) }));
 /* `ours` a layer's notes or reactions as stored, held to REST's own list `theirs` (none given: unread, said). A placed
    layer's notes are its own and its component's, which REST keeps on the component: only its own are held there. */
-function listed(t, variant, p, field, theirs, ours, placed) {
+// `ctx`: what names a reaction's destination; `self`: the key of the set the contract is of (its `{variant}` is that set's)
+function listed(t, variant, p, field, theirs, ours, placed, ctx = null, self = null) {
+  if (ours === CLEARED) ours = [];
   const notes = field !== 'reactions', read = notes ? notesOf : reactionsOf;
   if (!Array.isArray(theirs)) { if (ours && ours.length) t.skip(`${field}: REST silent`); return; }
+  if (!notes) {
+    const each = (list, f) => (list || []).map((x) => ({ ...x, actions: (x.actions || []).map((y) => (y ? f(y) : y)) }));
+    theirs = each(theirs, (y) => ('destinationId' in y ? { ...y, destination: y.destinationId === null ? null : goesTo(ctx, y.destinationId) } : y));
+    ours = each(ours, (y) => (y.destination && y.destination.variant && !y.destination.component && self ? { ...y, destination: { component: self, variant: y.destination.variant } } : y));
+  }
   const a = read(theirs); let b = read(ours || []);
+  if (!notes) a.forEach((x, i) => { const y = b[i]; if (y && y.actions.length === x.actions.length) x.actions.forEach((z, j) => { [x.actions[j], y.actions[j]] = bothNamed(t, 'reactions', z, y.actions[j], 'destination'); }); });
   if (!a.length && !b.length) return;
   if (notes && (ours || []).some((x) => x.category)) t.skip(`${field}.category: REST silent`);
-  if (!notes) t.skip('reactions: ids and durations, unread');
+  if (!notes) t.skip('reactions: durations, unread');
   if (notes && placed) { const own = b.filter((x) => a.some((y) => same(x, y))); if (own.length < b.length) t.skip(`${field}: a placed layer's, its component's own`); if (own.length === a.length) b = own; }
   t.check(variant, p, field, a, b);
 }
@@ -538,11 +591,13 @@ export function restWalk(n, ctx, depth = 0, parent = null, at, inInstance = fals
   Object.assign(o, lateFacts(n, ctx));
   const fixed = (n.children || []).filter((c) => heldAt(c, ctx) === 'fixed').length; if (fixed) o.numberOfFixedChildren = fixed;
   if (heldAt(n, ctx) === 'sticky') o.position = 'sticky';
+  // (the layer itself, by REST's own word, which the walk records from 0.146.0)
+  if (heldAt(n, ctx) === 'fixed' && since(ctx.walk, '0.146.0')) o.scrollBehavior = 'FIXED';
   if (typeof n.opacity === 'number' && n.opacity !== 1) o.opacity = r2(n.opacity);
   const bound = bindingsOf(n, ctx.walk); if (bound) o.bindings = bound;
   if (n.explicitVariableModes && Object.keys(n.explicitVariableModes).length) o.modes = BOUND;
   if (n.clipsContent) o.clips = true;
-  if (n.blendMode && n.blendMode !== 'PASS_THROUGH' && n.blendMode !== 'NORMAL') o.blendMode = n.blendMode;
+  if (blendsAs(n, ctx)) o.blendMode = n.blendMode;
   if (Array.isArray(n.strokeDashes) && n.strokeDashes.length) o.dashed = n.strokeDashes.map(r2);
   const strokes = (n.strokes || []);
   if (n.strokeCap && n.strokeCap !== 'NONE' && strokes.length) o.strokeCap = n.strokeCap;
@@ -553,10 +608,10 @@ export function restWalk(n, ctx, depth = 0, parent = null, at, inInstance = fals
   }
   if (p.flip) o.flip = p.flip;
   if (p.rotation != null) o.rotation = p.rotation;
-  if (Array.isArray(n.fills) && n.fills.length) { const f = paintsOf(n.fills, false, ctx.clearIds, ctx.walk); if (f.length) o.fills = f; }
+  if (Array.isArray(n.fills) && n.fills.length) { const f = paintsOf(n.fills, false, ctx.clearIds, ctx.walk, (id) => goesTo(ctx, id)); if (f.length) o.fills = f; }
   const fs = styleName(ctx, n, 'fill'); if (fs) o.fillStyle = fs;
   if (strokes.length) {
-    o.strokes = paintsOf(strokes, true, null, ctx.walk);
+    o.strokes = paintsOf(strokes, true, null, ctx.walk, (id) => goesTo(ctx, id));
     if (strokeStyleOf(n, ctx)) o.strokeStyle = strokeStyleOf(n, ctx);
     if (miterOf(n, ctx)) o.strokeMiterLimit = miterOf(n, ctx);
     const s = n.individualStrokeWeights;
@@ -779,7 +834,7 @@ export function compareSpec(component, rawNode, spec, ctx) {
     t.check(v.name, '$root', 'variant', true, true);
     const walked = restWalk(v, ctx);
     if (isSet) { const p = placeOf(v); walked.place = { x: p.x, y: p.y }; }
-    diffTree(walked, s, v, t, ctx.walk);
+    diffTree(walked, s, v, t, ctx);
   }
   // a stored variant Figma does not draw, other than a flipped boolean's (the walk's own: skipped)
   const booleans = Object.entries(defs).filter(([, d]) => d.type === 'BOOLEAN').map(([k]) => bare(k));
@@ -795,7 +850,8 @@ export function compareSpec(component, rawNode, spec, ctx) {
  * (developers.figma.com/docs/rest-api/variables-endpoints; GetLocalVariablesResponse, figma/rest-api-spec): each local
  * variable's first alias per mode, scopes, code syntax and whether it is hidden from publishing. A fact the store keeps
  * for no variable, an alias whose target the answer does not name and an extended collection's modes are skipped by name.
- * The endpoint is Enterprise only (file_variables:read): no live answer has met this, and no command calls it.
+ * The endpoint is Enterprise only (file_variables:read), and answers for the file as it is now, no version to ask: the run
+ * reads it once a project (readVariables). No live answer has met this.
  */
 export function compareVariables(tokens, answer) {
   const t = tally('variables', 'variables'), { variables = {}, variableCollections = {} } = (answer && answer.meta) || {};
@@ -805,6 +861,7 @@ export function compareVariables(tokens, answer) {
     if (!s) { t.differ(null, c.name, 'collection', 'present', 'missing'); continue; }
     for (const v of c.variableIds.map((id) => variables[id]).filter((x) => x && !x.deletedButReferenced)) {
       const p = `${c.name}/${v.name}`, sorted = (l) => [...(l || [])].sort();
+      if (s.types && s.types[v.name]) t.skip("types: an easing's or a timing's, REST has no such type");
       if (s.scopes) t.check(null, p, 'scopes', sorted(v.scopes), sorted(s.scopes[v.name])); else t.skip('scopes: the store keeps none');
       if (s.codeSyntax) t.check(null, p, 'codeSyntax', v.codeSyntax || {}, s.codeSyntax[v.name] || {}); else t.skip('codeSyntax: the store keeps none');
       t.check(null, p, 'hidden', !!v.hiddenFromPublishing, (s.hidden || []).includes(v.name));
@@ -823,7 +880,8 @@ export function compareVariables(tokens, answer) {
 // (REST also drops the line a bold heading ends, so the words are held with no space between them)
 export const plainText = (t) => String(t || '').replace(/^[ \t]*(?:[-*+]|\d+\.)[ \t]+/gm, '').replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/&#(\d+);/g, (_, c) => String.fromCodePoint(+c)).replace(/(\*\*|__|\*|_|`)(\S(?:.*?\S)?)\1/g, '$2').replace(/\\([\\`*_{}[\]()#+\-.!])/g, '$1').replace(/[\s﻿​]+/g, '');
 
-function diffTree(walked, stored, restRoot, t, walk) {
+function diffTree(walked, stored, restRoot, t, ctx) {
+  const { walk } = ctx;
   const variant = walked.name;
   const fig = new Map([['$root', walked]]); layerPaths(walked, (n, p) => { fig.set(p, n); });
   const ours = new Map([['$root', stored]]); layerPaths(stored, (n, p) => { ours.set(p, n); });
@@ -835,11 +893,14 @@ function diffTree(walked, stored, restRoot, t, walk) {
     const a = restOurs(f), b = specOurs(o, rest.get(p));
     if (p === '$root') { delete a.name; delete b.name; }
     const n = rest.get(p); delete b.reactions;
-    if (n) { listed(t, variant, p, 'notes', n.annotations, o.notes, String(n.id).startsWith('I') || n.type === 'INSTANCE'); if (since(walk, '0.145.0')) listed(t, variant, p, 'reactions', n.interactions, o.reactions); }
+    if (n) { listed(t, variant, p, 'notes', n.annotations, o.notes, String(n.id).startsWith('I') || n.type === 'INSTANCE'); if (since(walk, '0.145.0')) listed(t, variant, p, 'reactions', n.interactions, o.reactions, false, ctx); }
+    if (!('numberOfFixedChildren' in b) && a.numberOfFixedChildren && autoLaid(n)) { delete a.numberOfFixedChildren; t.skip(FLOW); }
+    if (!('scrollBehavior' in b) && a.scrollBehavior && autoLaid(rest.get(parentPath(p)))) { delete a.scrollBehavior; t.skip(FLOW); }
+    if (f.textStyle === 'mixed' && b.bindings) { const all = Object.entries(b.bindings), kept = all.filter(([x]) => !BOUND_TEXT.includes(x)); if (kept.length < all.length) { t.skip('bindings: a mixed text\'s own, unread'); if (kept.length) b.bindings = Object.fromEntries(kept); else delete b.bindings; } }
     for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) {
       // REST silent on a field the walk states: skipped, by name (an instance's corner smoothing, which the plugin API
       // reads through to its component; an ellipse's radius; whether strokes take room; sizing on a vector)
-      if (!(k in a) && k === 'leadingTrim') { t.skip('leadingTrim: REST silent'); continue; }
+      if (!(k in a) && UNHEARD.includes(k)) { t.skip(`${k}: REST silent`); continue; }
       if ((k === 'grid' || k === 'cell') && a[k] && b[k]) { perField(t, variant, p, k, a[k], b[k]); continue; }
       if (!(k in a) && k === 'foreign') { t.skip('foreign: the walk\'s own mark, REST silent'); continue; }
       if (!(k in a) && (k === 'strokesInLayout' || k === 'sizing' || (k === 'smoothing' && f.type === 'INSTANCE') || (k === 'radius' && f.type === 'ELLIPSE'))) { t.skip(`${k}: REST silent`); continue; }
@@ -932,10 +993,10 @@ export function restPart(n, parent, ctx, propIds, frame = parent, { turned = fal
     const grid = gridOf(n, ctx, bv); if (grid) e.layout = { direction: 'grid', grid, padding: e.layout.padding };
   }
   const cell = cellOf(n, parent, ctx); if (cell) e.cell = cell;
-  const fills = Array.isArray(n.fills) ? paintsOf(n.fills, false, ctx.clearIds, ctx.walk) : [];
+  const fills = Array.isArray(n.fills) ? paintsOf(n.fills, false, ctx.clearIds, ctx.walk, (id) => goesTo(ctx, id)) : [];
   if (fills.length) e[n.type === 'TEXT' ? 'color' : 'background'] = one(fills);
   const fs = styleName(ctx, n, 'fill'); if (fs) e.fillStyle = fs;
-  const strokes = Array.isArray(n.strokes) ? paintsOf(n.strokes, true, null, ctx.walk) : [];
+  const strokes = Array.isArray(n.strokes) ? paintsOf(n.strokes, true, null, ctx.walk, (id) => goesTo(ctx, id)) : [];
   // a weight, bound or not, with no paint draws no stroke: no border (derive's normalForm, as code and the drawing read it)
   if (strokes.length) {
     const s = n.individualStrokeWeights;
@@ -961,7 +1022,7 @@ export function restPart(n, parent, ctx, propIds, frame = parent, { turned = fal
   if (n.clipsContent) e.overflow = 'hidden';
   if (n.isMask) e.mask = true;
   Object.assign(e, lateFacts(n, ctx));
-  if (n.blendMode && !['PASS_THROUGH', 'NORMAL'].includes(n.blendMode)) e.blend = n.blendMode.toLowerCase();
+  if (blendsAs(n, ctx)) e.blend = n.blendMode.toLowerCase();
   if (n.layoutPositioning === 'ABSOLUTE') e.position = 'absolute';
   if (heldAt(n, ctx)) e.position = heldAt(n, ctx);
   const placed = n.layoutPositioning === 'ABSOLUTE' || (parent && !(parent.layoutMode && parent.layoutMode !== 'NONE'));
@@ -1005,13 +1066,15 @@ export function restPart(n, parent, ctx, propIds, frame = parent, { turned = fal
     const mixed = (n.characterStyleOverrides || []).some(Boolean);
     const style = styleName(ctx, n, 'text');
     e.typography = mixed ? 'mixed' : style || { size: st.fontSize, lineHeight: st.lineHeightUnit === 'INTRINSIC_%' || !st.lineHeightUnit ? 0 : r2(st.lineHeightPx), weight: faceWeight(st.fontStyle).weight ?? st.fontWeight, italic: !!st.italic, family: st.fontFamily };
+    // (each bound field of a literal face as bound)
+    if (!mixed && !style) for (const [k, as] of Object.entries(FACE_AS)) if (faceBound(bv, k, ctx.walk)) e.typography[as] = BOUND;
     e.textAlign = TEXT_ALIGN[st.textAlignHorizontal] || st.textAlignHorizontal;
     e.autoResize = String(st.textAutoResize || 'NONE').toLowerCase();
     if (st.textAlignVertical === 'CENTER') e.verticalAlign = 'center'; else if (st.textAlignVertical === 'BOTTOM') e.verticalAlign = 'end';
     if (st.textTruncation === 'ENDING') e.truncate = true;
     if (st.maxLines > 0) e.maxLines = st.maxLines;
-    if (st.paragraphIndent > 0) e.paragraphIndent = r2(st.paragraphIndent);
-    if (st.letterSpacing) e.letterSpacing = r2(st.letterSpacing);
+    if (!style && faceBound(bv, 'paragraphIndent', ctx.walk)) e.paragraphIndent = BOUND; else if (st.paragraphIndent > 0) e.paragraphIndent = r2(st.paragraphIndent);
+    if (!style && faceBound(bv, 'letterSpacing', ctx.walk)) e.letterSpacing = BOUND; else if (st.letterSpacing) e.letterSpacing = r2(st.letterSpacing);
     if (st.textCase && st.textCase !== 'ORIGINAL') e.textCase = st.textCase.toLowerCase();
     if (st.textDecoration && st.textDecoration !== 'NONE') e.textDecoration = st.textDecoration.toLowerCase();
   }
@@ -1027,19 +1090,25 @@ export function restPart(n, parent, ctx, propIds, frame = parent, { turned = fal
 }
 
 // a literal typography as its parts (`literal 14/20 semibold italic Brand Sans Pro`), else the style's name
+// (an object where a field of it is bound: each by its value, a token's name as bound; whether a family's word is a token's
+// REST says, so it is kept as said until then)
+const FACE_AS = { fontFamily: 'family', fontSize: 'size', fontWeight: 'weight', fontStyle: 'style', lineHeight: 'lineHeight' };
 function typeOurs(v) {
+  if (v && typeof v === 'object') return { size: num(v.fontSize), lineHeight: typeof v.lineHeight === 'string' && v.lineHeight.endsWith('%') && typeof v.fontSize === 'number' ? r2(parseFloat(v.lineHeight) * v.fontSize / 100) : num(v.lineHeight), weight: num(v.fontWeight), italic: !!v.italic, family: v.fontFamily, ...(v.fontStyle && { style: BOUND }) };
   const m = /^literal (\d+(?:\.\d+)?)\/(\d+(?:\.\d+)?) ([a-z]+)( italic)?(?: (.+))?$/.exec(String(v));
   if (!m) return v;
   return { size: +m[1], lineHeight: +m[2], weight: WEIGHTS[m[3]] ?? m[3], italic: !!m[4], family: m[5] ? m[5].replace(/^"(.*)"$/, '$1') : undefined };
 }
+// the contract's own fields an instance can say it clears (derive)
+const CLEARS = ['border', 'fillStyle', 'background', 'shadow', 'blend', 'targetAspectRatio', 'layoutGrids', 'overflowDirection', 'reactions'];
 /* A contract part in the same terms: tokens as BOUND, a radius as its four corners, a border's width as four sides. */
 export function partOurs(e) {
   const o = {};
   for (const [k, v] of Object.entries(e)) {
     // (`filled`: derive's word that an instance fills a slot, bookkeeping Figma's JSON holds no field for)
     if (['parent', 'order', 'name', 'paths', 'modes', 'whileEmpty', 'canvas', 'shows', 'filled'].includes(k)) continue;
-    // a colour style or stroke an instance clears (rules.mjs CLEARED), as said: none (fields)
-    if (v === CLEARED && (k === 'border' || k === 'fillStyle' || k === 'background' || k === 'shadow')) { o[k] = CLEARED; continue; }
+    // what an instance clears (rules.mjs CLEARED), as said: none (fields)
+    if (v === CLEARED && CLEARS.includes(k)) { o[k] = CLEARED; continue; }
     if (k === 'width' || k === 'height') o[k] = v === 'hug' || v === 'fill' ? v : num(v);
     else if (k === 'background' || k === 'color') o[k] = Array.isArray(v) ? v.map(paintOurs) : paintOurs(v);
     else if (k === 'layout') {
@@ -1056,6 +1125,7 @@ export function partOurs(e) {
     else if (k === 'opacity' || /^(min|max)(Width|Height)$/.test(k)) o[k] = num(v);
     else if (k === 'visible') o.visible = BOUND;
     else if (k === 'typography') o.typography = typeOurs(v);
+    else if (k === 'letterSpacing' || k === 'paragraphIndent') o[k] = typeof v === 'string' && !/^-?[\d.]+(%|px)?$/.test(v) ? BOUND : v;
     else if (k === 'shadow' && v && Array.isArray(v.layers)) o.shadow = { layers: v.layers.map(effectOurs) };
     else if (k === 'cell') o.cell = cellOurs(v);
     else if (k === 'layoutGrids' && Array.isArray(v)) o.layoutGrids = v.map(layoutGridOf);
@@ -1362,7 +1432,7 @@ export function compareContract(component, rawNode, contract, ctx) {
         }
         if (!whole) { fold(id, a, b); if (says.away) aside(v.name, id, a, b, says.away); else unstated(v.name, id, a, b); }
       }
-      fields(v.name, id, n, a, b, part, says ? constrained(n, parent, says.geo, part) : null);
+      fields(v.name, id, n, a, b, part, says ? constrained(n, parent, says.geo, part) : null, parent);
     }
     // a layer Figma draws that no part is: inside an instance whose main's contract says it, held to that; else a row
     for (const { path: p, node } of untaken(v, taken, ctx.walk)) {
@@ -1373,21 +1443,21 @@ export function compareContract(component, rawNode, contract, ctx) {
       t.check(v.name, p, 'part', true, true);
       const a = restPart(node, parentOf.get(node) || null, ctx, ownProps(node), frameOf(node), { turned: !!mainTurned });
       if (!whole) { if (away) aside(v.name, p, a, said, away); else unstated(v.name, p, a, said); }
-      fields(v.name, p, node, a, said, {}, constrained(node, parentOf.get(node), geo, {}));
+      fields(v.name, p, node, a, said, {}, constrained(node, parentOf.get(node), geo, {}), parentOf.get(node));
     }
   }
   return result(t, rawNode, seen);
 
-  function fields(vname, id, n, a, b, part, moved = null) {
+  function fields(vname, id, n, a, b, part, moved = null, parent = null) {
     // a layer a resized instance's constraints move: its main's place and size where they put it (constrained, below)
     const loose = new Set();
     if (moved) { b = { ...b, ...moved.at }; for (const k of Object.keys(moved.at)) loose.add(k); }
-    // a colour style or stroke said cleared (the host's or a main's word over its own) is none: Figma's having one, a row
-    for (const k of ['border', 'fillStyle', 'background', 'shadow']) if (b[k] === CLEARED) { b = { ...b }; delete b[k]; }
+    // a field said cleared (the host's or a main's word over its own) is none: Figma's having one, a row
+    for (const k of CLEARS) if (b[k] === CLEARED) { b = { ...b }; delete b[k]; }
     // a clip said stopped (rules.mjs UNCLIPPED, the host's or a main's word over its own) is none: Figma's clipping there, a row
     if (b.overflow === UNCLIPPED) { b = { ...b }; delete b.overflow; }
-    // and a blend said set back (rules.mjs UNBLENDED) is none: Figma's blending there, a row
-    if (b.blend === UNBLENDED) { b = { ...b }; delete b.blend; }
+    // (before the walk of 0.145.0, which first told Figma's NORMAL from none, UNBLENDED was the word for a cleared blend)
+    if (b.blend === UNBLENDED && !since(ctx.walk, '0.145.0')) { b = { ...b }; delete b.blend; }
     // a part an instance prop swaps is named by the prop's value; the key of what it swaps to no contract holds
     if (b.$swapped) { b = { ...b }; delete b.$swapped; if ('key' in a && !('key' in b)) { delete a.key; t.skip('key: a swap the contract names by its component'); } }
     // a layer stretched on an axis is sized by its place where the contract says its end (or bottom); with neither
@@ -1405,6 +1475,7 @@ export function compareContract(component, rawNode, contract, ctx) {
     // (a corner smoothing with no radius on either side, moot: REST states cornerSmoothing only beside a radius)
     // (a vector's per-vertex radius, `mixed`, is no radius REST states either: the same, said so)
     if (!('smoothing' in a) && 'smoothing' in b && !('radius' in a) && (!('radius' in b) || part.radius === 'mixed')) { delete b.smoothing; t.skip(part.radius === 'mixed' ? 'smoothing: radius mixed per vertex, REST silent' : 'smoothing: no radius, REST silent'); }
+    if (a.typography && a.typography.family === BOUND && b.typography && typeof b.typography.family === 'string') b = { ...b, typography: { ...b.typography, family: BOUND } };
     if (a.typography === 'mixed') { delete a.typography; delete b.typography; t.skip('textStyle of mixed text'); }
     // a styled text's letter spacing is its style's, said by the contract only where the layer sets its own
     if (typeof a.typography === 'string' && 'letterSpacing' in a && !('letterSpacing' in b)) { delete a.letterSpacing; t.skip('letterSpacing: a styled text\'s, unsaid'); }
@@ -1416,9 +1487,11 @@ export function compareContract(component, rawNode, contract, ctx) {
       if (sub) { const had = (a[k] && sub in a[k]) || (b[k] && sub in b[k]); if (a[k]) { a[k] = { ...a[k] }; delete a[k][sub]; } if (b[k]) { b[k] = { ...b[k] }; delete b[k][sub]; } if (had) t.skip(MOVED); }
       else if (k in a || k in b) { delete a[k]; delete b[k]; t.skip(MOVED); }
     }
+    // held in place in an auto layout, which the plugin API cannot tell: the layer's own word there, else none
+    if (a.position === 'fixed' && (!b.position || b.position === 'absolute') && autoLaid(parent)) { if (n.layoutPositioning === 'ABSOLUTE') a.position = 'absolute'; else delete a.position; t.skip(FLOW); }
     if (b.annotations || b.reactions) { b = { ...b }; delete b.annotations; delete b.reactions; }
     listed(t, vname, id, 'annotations', n.annotations, part.annotations, String(n.id).startsWith('I') || n.type === 'INSTANCE');
-    if (since(ctx.walk, '0.145.0')) listed(t, vname, id, 'reactions', n.interactions, part.reactions);
+    if (since(ctx.walk, '0.145.0')) listed(t, vname, id, 'reactions', n.interactions, part.reactions, false, ctx, (ctx.componentSets[rawNode.id] || {}).key);
     for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) {
       if (k === 'absolute') {
         // x and y wherever either side places the layer, end and bottom where the contract states them
@@ -1437,16 +1510,17 @@ export function compareContract(component, rawNode, contract, ctx) {
         if (unsaid.some(Boolean)) { b = { ...b, shadow: { layers: b.shadow.layers.map((l, i) => { if (!unsaid[i]) return l; const { spread, ...rest } = l; return rest; }) } }; t.skip('shadow.spread: a bound one stored as 0, REST silent', unsaid.filter(Boolean).length); }
       }
       if (k === 'cell' && a.cell && b.cell) { perField(t, vname, id, 'cell', a.cell, b.cell); continue; }
-      if (k === 'leadingTrim' && !('leadingTrim' in a)) { t.skip('leadingTrim: REST silent'); continue; }
+      if (!(k in a) && UNHEARD.includes(k)) { t.skip(`${k}: REST silent`); continue; }
       if (k === 'border' && a.border && b.border) {
         for (const f of new Set([...Object.keys(a.border), ...Object.keys(b.border)])) {
+          if (UNHEARD.includes(f)) { t.skip(`border.${f}: REST silent`); continue; }
           if (f === 'inLayout' && !('inLayout' in a.border)) { t.skip('border.inLayout: REST silent'); continue; }
           t.check(vname, id, `border.${f}`, ...unsaid(t, `border.${f}`, a.border[f], b.border[f]));
         }
         continue;
       }
       if (k === 'layout' && a.layout && b.layout) {
-        for (const f of new Set([...Object.keys(a.layout), ...Object.keys(b.layout)])) if (f === 'grid' && a.layout.grid && b.layout.grid) perField(t, vname, id, 'layout.grid', a.layout.grid, b.layout.grid); else t.check(vname, id, `layout.${f}`, a.layout[f], b.layout[f]);
+        for (const f of new Set([...Object.keys(a.layout), ...Object.keys(b.layout)])) if (f === 'grid' && a.layout.grid && b.layout.grid) perField(t, vname, id, 'layout.grid', a.layout.grid, b.layout.grid); else if (f === 'align' && /^space-(evenly|around)$/.test(b.layout.align)) t.skip(`layout.align ${b.layout.align}: Figma's REST has no such value`); else t.check(vname, id, `layout.${f}`, a.layout[f], b.layout[f]);
         continue;
       }
       if (k === 'component' && typeof a[k] === 'string' && typeof b[k] === 'string') { t.check(vname, id, k, a[k], b[k], (x, y) => y === x || y.endsWith('/' + x) || y.endsWith(' / ' + x)); continue; }
@@ -1679,6 +1753,18 @@ export async function fetchSets(get, fileKey, sets, { version, cache, offline = 
   return out;
 }
 
+/* The local variables of the file a project's tokens are read from, kept beside the sets (`cache`/variables) for --offline,
+   which reads that alone; null where it cannot be read, said, since a plan without the endpoint is no fault of the file's. */
+export async function readVariables(get, fileKey, { cache, offline = false, log = () => {} }) {
+  const at = path.join(cache, 'variables', `${fileKey}.json`);
+  if (offline) { try { return JSON.parse(fs.readFileSync(at, 'utf8')); } catch { log('variables not read: none kept'); return null; } }
+  let answer;
+  try { answer = await get(`/v1/files/${fileKey}/variables/local`); } catch (e) { log(`variables not read: ${e.message}`); return null; }
+  fs.mkdirSync(path.dirname(at), { recursive: true });
+  fs.writeFileSync(at, JSON.stringify(answer));
+  return answer;
+}
+
 /* ------------------------------------------------------------------- report */
 
 /* Per side: components that match on every field checked (at least one), that differ, and that had nothing checked
@@ -1800,7 +1886,14 @@ async function main(argv) {
         results.push({ component: s.folder, readAt: said, spec: compareSpec(s.folder, r.document, spec, ctx), contract: contract ? compareContract(s.folder, r.document, contract, ctx) : null });
       }
     }
+    const home = projects.libraryRoles(w.doc).tokens || (keys.length === 1 ? keys[0] : null), answer = tokens && home ? await readVariables(get, home, { cache, offline: opt.offline, log: (l) => console.log(`${label}: ${l}`) }) : null;
     const rep = report(label, results, opt.top);
+    if (answer) {
+      const { rows, checked, skipped } = compareVariables(tokens, answer);
+      rep.variables = { checked, skipped, differences: rows.length };
+      all.push(...rows.map((x) => ({ library: label, readAt: 'as the file is now', ...x })));
+      console.log(`${label}: variables, as the file is now: ${checked} fields checked, ${rows.length} differences, ${Object.values(skipped).reduce((x, y) => x + y, 0)} skipped`);
+    }
     reports.push(rep);
     for (const r of results) for (const k of ['spec', 'contract']) if (r[k]) all.push(...r[k].rows.map((x) => ({ library: label, readAt: r.readAt, ...x })));
     const line = (s) => `${s.matched} match, ${s.differing} differ, ${s.notStated} only not stated, ${s.notChecked} not checked (${s.checked} fields checked, ${s.differences} differences, ${s.unstated} not stated, ${s.skipped} skipped)`;

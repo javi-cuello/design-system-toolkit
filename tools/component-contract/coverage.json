@@ -28,34 +28,18 @@
    "date": "2026-12-04",
    "reason": "no test asserts on the oracles's result for it yet: stage S3's battery to cover, one case each",
    "cells": [
-    "oracle:main-align-space-evenly",
-    "oracle:main-align-space-around",
     "oracle:css-order",
     "oracle:css-logical-direction",
     "oracle:css-container-query",
     "oracle:css-relative-units",
-    "oracle:instance-scale",
-    "oracle:fill-shader",
-    "oracle:color-space",
-    "oracle:stroke-variable-width",
-    "oracle:glass",
-    "oracle:shader-effect",
     "oracle:css-placeholder",
     "oracle:css-decoration-double-dashed",
     "oracle:css-has",
     "oracle:css-pseudo-elements",
     "oracle:css-semantics",
-    "oracle:var-easing-timing",
     "oracle:css-calc-tokens",
     "oracle:css-fallback",
     "oracle:css-property-registered"
-   ]
-  },
-  {
-   "date": "2026-12-05",
-   "reason": "unmeasured by Figma's REST: its TypeStyle holds textDecoration and paragraphIndent but not these (developers.figma.com/docs/rest-api/file-property-types, read 2026-12-05); oracle-figma.mjs NOT_CHECKABLE names them, and only the plugin API's walk reads them",
-   "cells": [
-    "oracle:hanging-list"
    ]
   },
   {

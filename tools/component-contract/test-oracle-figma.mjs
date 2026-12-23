@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
-import { track, restUnread, recordedOf, readAt, BOUND, UNNAMED, plainText, partOurs, FIELDS, NOT_CHECKABLE, REASONS, paintsOf, paintOurs, clearVariables, restWalk, restPart, tracksOf, compareSpec, compareContract, compareVariables, propsOfDefs, linksOf, addressParts, client, fetchSets, versionAt, report } from './oracle-figma.mjs';
+import { readVariables, track, restUnread, recordedOf, readAt, BOUND, UNNAMED, plainText, partOurs, FIELDS, NOT_CHECKABLE, REASONS, paintsOf, paintOurs, clearVariables, restWalk, restPart, tracksOf, compareSpec, compareContract, compareVariables, propsOfDefs, linksOf, addressParts, client, fetchSets, versionAt, report } from './oracle-figma.mjs';
 
 const require = createRequire(import.meta.url);
 const { compact, resolve } = require('../snapshot/spec.cjs');
@@ -749,9 +749,9 @@ const contract = () => ({ contract: 1, component: 'Chip', props: { size: { type:
         return compareContract('chip', set, c, { ...ctx, components: { ...ctx.components, 'C:5': { key: 'k-anim', name: 'Anim' } }, mains: (key) => (key === 'k-anim' ? M : null) }).rows.filter((x) => x.path === 'anim/bar' && x.kind === 'contract:blend');
       };
       // covers oracle: blend-standard blend-pass-through
-      assert.deepEqual(blendRows('PASS_THROUGH', 'normal'), [], 'a blend said set back, none in Figma: no row');
-      assert.deepEqual(blendRows('NORMAL', 'normal'), [], 'a blend said set back, Figma normal: no row');
-      assert.ok(blendRows('DARKEN', 'normal').length > 0, 'a blend said set back, Figma blending: a row');
+      assert.deepEqual(blendRows('PASS_THROUGH', 'none'), [], 'a blend said set back, none in Figma: no row');
+      assert.deepEqual(blendRows('NORMAL', 'normal'), [], 'Figma\'s NORMAL, which isolates, said so: no row');
+      assert.deepEqual([blendRows('DARKEN', 'none'), blendRows('NORMAL', 'none'), blendRows('PASS_THROUGH', 'normal'), blendRows('DARKEN', 'normal')].map((l) => l.length > 0), [true, true, true, true], 'set back is not isolating, and a blend is neither: a row each');
       assert.deepEqual(blendRows('DARKEN', undefined), [], 'nothing said, its main\'s blend, Figma blending: no row');
       assert.ok(blendRows('PASS_THROUGH', undefined).length > 0, 'nothing said, its main\'s blend, none in Figma: a row');
     }
@@ -1111,7 +1111,7 @@ const contract = () => ({ contract: 1, component: 'Chip', props: { size: { type:
     const grid = { layoutMode: 'GRID', gridColumnCount: 3, gridRowCount: 1, gridColumnGap: 8, gridRowGap: 4, gridColumnsSizing: '100px repeat(2, minmax(0, 1fr))', gridRowsSizing: 'fit-content(100%)' };
     const held3 = { columns: 3, rows: 1, columnGap: 8, rowGap: 4, columnSizes: [{ type: 'FIXED', value: 100 }, { type: 'FLEX', value: 1 }, { type: 'FLEX', value: 1 }], rowSizes: [{ type: 'HUG' }] };
     const linked = { type: 'URL', value: 'https://example.com' }, lay = (o) => ({ layout: { direction: 'grid', grid: { ...held3, ...o } } });
-    const filtered = (filters) => ({ type: 'IMAGE', scaleMode: 'FILL', filters }), pattern = { type: 'PATTERN', tileType: 'RECTANGULAR', scalingFactor: 0.5, spacing: { x: 4, y: 2 }, horizontalAlignment: 'CENTER' };
+    const filtered = (filters) => ({ type: 'IMAGE', scaleMode: 'FILL', filters }), pattern = { type: 'PATTERN', tileType: 'RECTANGULAR', scalingFactor: 0.5, spacing: { x: 4, y: 2 }, horizontalAlignment: 'CENTER', verticalAlignment: 'START' };
     const fade = { startRadius: 1, startOffset: { x: 0.5, y: 0 }, endOffset: { x: 0.5, y: 1 } }, grain = { type: 'NOISE', noiseType: 'DUOTONE', noiseSize: 2, density: 0.5, blendMode: 'MULTIPLY' };
     const layers = (...effectLayers) => ({ effectLayers }), cast = (...l) => ({ shadow: { layers: l } });
     // [id, the layer, what the walk stored, what another value is, the contract part's words, another value there]
@@ -1139,7 +1139,7 @@ const contract = () => ({ contract: 1, component: 'Chip', props: { size: { type:
       ['fill-diamond', { fills: [far('GRADIENT_DIAMOND')] }, { fills: [kept('GRADIENT_DIAMOND')] }, { fills: [kept('GRADIENT_RADIAL')] }, { background: kept('GRADIENT_DIAMOND') }, { background: { ...kept('GRADIENT_DIAMOND'), transform: [[1, 0, 0], [0, 1, 0]] } }],
       ['image-filters', { fills: [filtered({ exposure: 0.25, contrast: 0, tint: -0.5 })] }, { fills: [filtered({ exposure: 0.25, tint: -0.5 })] }, { fills: ['IMAGE:FILL'] }, { background: filtered({ exposure: 0.25, tint: -0.5 }) }, { background: filtered({ exposure: 0.5, tint: -0.5 }) }],
       ['fill-video', { fills: [{ type: 'VIDEO' }] }, { fills: [{ type: 'VIDEO', scaleMode: 'FILL' }] }, { fills: ['IMAGE:FILL'] }, { background: { type: 'VIDEO' } }, { background: 'IMAGE:FILL' }],
-      ['fill-pattern', { fills: [{ ...pattern, sourceNodeId: '1:2', verticalAlignment: 'START' }] }, { fills: [pattern] }, { fills: [{ ...pattern, spacing: { x: 4, y: 8 } }] }, { background: pattern }, { background: { ...pattern, tileType: 'HORIZONTAL_HEXAGONAL' } }],
+      ['fill-pattern', { fills: [pattern] }, { fills: [pattern] }, { fills: [{ ...pattern, spacing: { x: 4, y: 8 } }] }, { background: pattern }, { background: { ...pattern, tileType: 'HORIZONTAL_HEXAGONAL' } }],
       ['shadow-on-vector', { type: 'VECTOR', effects: [fx({})] }, { effectLayers: [{ type: 'DROP_SHADOW', ...one }] }, {}, { shadow: { layers: [{ type: 'DROP_SHADOW', ...one }] } }, { shadow: { layers: [{ type: 'DROP_SHADOW', ...one, x: 5 }] } }],
       ['progressive-blur', { effects: [{ type: 'LAYER_BLUR', visible: true, radius: 6, blurType: 'PROGRESSIVE', ...fade }] }, layers({ type: 'LAYER_BLUR', blur: 6, blurType: 'PROGRESSIVE', ...fade }), layers({ type: 'LAYER_BLUR', blur: 6, blurType: 'PROGRESSIVE', ...fade, startRadius: 3 }), cast({ type: 'LAYER_BLUR', blur: 6, blurType: 'PROGRESSIVE', ...fade }), cast({ type: 'LAYER_BLUR', blur: 6, blurType: 'PROGRESSIVE', ...fade, endOffset: { x: 1, y: 1 } })],
       ['noise', { effects: [{ ...grain, visible: true, color: black, secondaryColor: red }] }, layers({ ...grain, color: '#000000', secondaryColor: '#ff0000' }), layers({ ...grain, color: '#000000', secondaryColor: '#000000' }), cast({ ...grain, color: '#000000', secondaryColor: '#ff0000' }), cast({ ...grain, density: 0.75, color: '#000000', secondaryColor: '#ff0000' })],
@@ -1246,7 +1246,10 @@ const contract = () => ({ contract: 1, component: 'Chip', props: { size: { type:
   // order the plugin API counts 0 where REST says FIXED: the store's silence there is a difference
   const pinned = (o) => doc([kid('A'), kid('B'), kid('Bar', { scrollBehavior: 'FIXED' })], o), auto = { layoutMode: 'VERTICAL', itemReverseZIndex: true };
   // covers oracle: css-fixed
-  assert.deepEqual([rows(spec(pinned(), { numberOfFixedChildren: 1 }), 'numberOfFixedChildren'), rows(spec(pinned(), {}), 'numberOfFixedChildren'), rows(spec(pinned(auto), {}), 'numberOfFixedChildren')], [[], [['$root', 1, undefined]], [['$root', 1, undefined]]], 'a fixed layer the store does not count is a difference');
+  assert.deepEqual([rows(spec(pinned(), { numberOfFixedChildren: 1 }), 'numberOfFixedChildren'), rows(spec(pinned(), {}), 'numberOfFixedChildren'), rows(spec(pinned(auto), {}), 'numberOfFixedChildren')], [[], [['$root', 1, undefined]], []], 'a fixed layer the store does not count is a difference, but in an auto layout, where the plugin counts 0');
+  { const FLOW = "scrollBehavior: an auto layout's, which the plugin API counts as 0", a = spec(pinned(auto), {}), b = part(pinned(auto), {}), c = part(pinned(auto), { position: 'sticky' });
+    assert.deepEqual([a.skipped[FLOW] > 0, b.skipped[FLOW], rows(a, 'scrollBehavior'), rows(b, 'position'), rows(c, 'position').length], [true, 1, [], [], 1], 'unread there, and said; a contract that states another word is still held');
+    assert.deepEqual([rows(spec(pinned(), { numberOfFixedChildren: 1 }, { scrollBehavior: 'FIXED' }), 'scrollBehavior'), rows(spec(pinned(), { numberOfFixedChildren: 1 }, {}, '0.145.0'), 'scrollBehavior'), rows(spec(pinned(), { numberOfFixedChildren: 1 }), 'scrollBehavior').length], [[], [], 1], 'the layer itself, as the walk of 0.146.0 names it'); }
   assert.deepEqual([{ position: 'fixed' }, {}, { position: 'sticky' }].map((x) => rows(part(pinned(), x), 'position').map((r) => r.slice(1))), [[], [['fixed', undefined]], [['fixed', 'sticky']]]);
   const stuck = doc([kid('Bar', { scrollBehavior: 'STICKY_SCROLLS' })]);
   // covers oracle: css-sticky
@@ -1268,7 +1271,53 @@ const contract = () => ({ contract: 1, component: 'Chip', props: { size: { type:
   const linked = doc([kid('Bar', { interactions: [move] })]), hover = { ...kept, trigger: { type: 'ON_HOVER' } };
   // covers oracle: reactions
   assert.deepEqual([[kept], [hover], undefined].map((reactions) => [rows(spec(linked, {}, reactions && { reactions }), 'reactions').length, rows(part(linked, reactions && { reactions }), 'reactions').length]), [[0, 0], [1, 1], [1, 1]]);
-  assert.deepEqual([spec(linked, {}, { reactions: [kept] }).skipped['reactions: ids and durations, unread'], spec(doc([kid('Bar')]), {}, { reactions: [kept] }).skipped['reactions: REST silent']], [1, 1]);
+  assert.deepEqual([spec(linked, {}, { reactions: [kept] }).skipped['reactions: durations, unread'], spec(doc([kid('Bar')]), {}, { reactions: [kept] }).skipped['reactions: REST silent']], [1, 1]);
+  // where a reaction goes, by what another file can find (0.146.0): a component's key, a variant of this set, a layer of this
+  // component by the file's own id alone, and nowhere
+  { const named = { ...bare, components: { '7:1': { key: 'k-menu', name: 'Menu' }, '7:2': { key: 'k-open', name: 'Open=true', componentSetId: '7:0' } }, componentSets: { '7:0': { key: 'k-set', name: 'Menu' } } };
+    const to = (destinationId) => doc([kid('Bar', { interactions: [{ trigger: { type: 'ON_CLICK' }, actions: [{ type: 'NODE', destinationId, navigation: 'NAVIGATE' }] }] })]);
+    const says = (destination) => ({ reactions: [{ trigger: { type: 'ON_CLICK' }, actions: [{ type: 'NODE', navigation: 'NAVIGATE', ...(destination !== undefined && { destination }) }] }] });
+    const held = (id, d, side) => { const x = side === 'spec' ? compareSpec('box', to(id), stored([{ name: 'Bar', ...says(d) }]), named) : compareContract('box', to(id), { component: 'Box', props: {}, variants: [], anatomy: { root: { kind: 'container' }, bar: { kind: 'container', parent: 'root', ...says(d) } } }, { ...named, mains: new Map(), icons: new Set() }); return [rows(x, 'reactions').length, x.skipped['reactions.destination: named by one file\'s own id, unread'] || 0]; };
+    for (const side of ['spec', 'contract']) assert.deepEqual([held('7:1', { component: 'k-menu' }, side), held('7:1', { component: 'k-other' }, side), held('7:2', { component: 'k-set', variant: 'Open=true' }, side), held('7:2', { component: 'k-set', variant: 'Open=false' }, side), held(null, null, side), held(null, { component: 'k-menu' }, side), held('Bar', { layer: 'Bar' }, side), held('7:1', undefined, side)],
+      [[0, 0], [1, 0], [0, 0], [1, 0], [0, 0], [1, 0], [0, 1], [0, 1]], side); }
+  // a word said cleared is none: Figma's having one is a row
+  for (const [k, on] of Object.entries({ targetAspectRatio: { targetAspectRatio: { x: 16, y: 9 } }, layoutGrids: { layoutGrids: [{ pattern: 'GRID', sectionSize: 8 }] }, overflowDirection: { overflowDirection: 'VERTICAL_SCROLLING' }, reactions: { interactions: [move] } }))
+    assert.deepEqual([{ interactions: [] }, on].map((o) => rows(part(doc([kid('Bar', o)]), { [k]: 'none' }), k).filter((x) => x[0] === 'bar').length), [0, 1], `${k}: none`);
+  // what Figma's REST has no word for is said, and never a row: a main axis spread by CSS's two other words, an instance's scale
+  const flowed = doc([kid('Bar', { layoutMode: 'HORIZONTAL', primaryAxisAlignItems: 'SPACE_BETWEEN' })]);
+  const lay = (align) => part(flowed, { layout: { direction: 'row', gap: 0, align, crossAlign: 'start', padding: { top: 0, end: 0, bottom: 0, start: 0 } } });
+  // covers oracle: main-align-space-evenly main-align-space-around
+  for (const w of ['space-evenly', 'space-around']) assert.deepEqual([rows(lay(w), 'layout'), lay(w).skipped[`layout.align ${w}: Figma's REST has no such value`]], [[], 1], w);
+  assert.deepEqual([rows(lay('space-between'), 'layout'), rows(lay('center'), 'layout').length], [[], 1]);
+  // covers oracle: instance-scale
+  { const x = part(doc([kid('Bar')]), { scaleFactor: 1.5 }), y = spec(doc([kid('Bar')]), {}, { scaleFactor: 1.5 }); assert.deepEqual([rows(x, 'scaleFactor'), rows(y, 'scaleFactor'), x.skipped['scaleFactor: REST silent'], y.skipped['scaleFactor: REST silent']], [[], [], 1, 1]); }
+  // a shader is a paint or an effect by its type; which one, and what it is set to, is one file's own
+  // covers oracle: fill-shader shader-effect
+  { const run = (o, says) => part(doc([kid('Bar', o)]), says), P = { fills: [{ type: 'SHADER' }] }, E = { effects: [{ type: 'SHADER', visible: true }] }, L = (type) => ({ shadow: { layers: [{ type }] } });
+    assert.deepEqual([run(P, { background: { type: 'SHADER' } }), run(P, { background: '#ff0000' }), run(E, L('SHADER')), run(E, L('NOISE'))].map((x) => [x.rows.filter((r) => /background|shadow/.test(r.kind)).length, Object.entries(x.skipped).filter(([k]) => /shader's id/.test(k)).length]), [[0, 1], [1, 0], [0, 1], [1, 0]]); }
+  // a glass's six numbers (GlassEffect, @figma/plugin-typings), the walk's from 0.145.0
+  // covers oracle: glass
+  { const g = { lightIntensity: 0.8, lightAngle: 45, refraction: 0.5, depth: 20, dispersion: 0.3 }, d = doc([kid('Bar', { effects: [{ type: 'GLASS', visible: true, radius: 12, ...g }] })]), L = (o) => ({ shadow: { layers: [{ type: 'GLASS', blur: 12, ...g, ...o }] } });
+    assert.deepEqual([rows(part(d, L()), 'shadow'), rows(part(d, L({ depth: 9 })), 'shadow').length, rows(part(d, { shadow: { layers: [{ type: 'GLASS' }] } }, '0.144.1'), 'shadow')], [[], 1, []]); }
+  // a colour outside sRGB is a colour, never a token's name; REST states sRGB's numbers alone, so its value is unread and said
+  // covers oracle: color-space
+  { const wide = 'color(display-p3 1 0 0)', d = doc([kid('Bar', { fills: [{ type: 'SOLID', color: { r: 1, g: 0, b: 0, a: 1 } }] })]), x = part(d, { background: wide });
+    assert.deepEqual([paintOurs(wide), rows(x, 'background'), x.skipped['background: a Display P3 colour, REST names no space'], rows(part(doc([kid('Bar')]), { background: wide }), 'background').length], [wide, [], 1, 1]); }
+  // a stroke of varying width: REST's typings leave its trait empty, so it is said unread
+  // covers oracle: stroke-variable-width
+  { const x = part(doc([kid('Bar', { strokes: [{ type: 'SOLID', color: { r: 0, g: 0, b: 0, a: 1 } }], strokeWeight: 2 })]), { border: { color: '#000000', width: 2, variableWidthStrokeProperties: { widthProfile: 'WEDGE' } } }); assert.deepEqual([rows(x, 'border'), x.skipped['border.variableWidthStrokeProperties: REST silent']], [[], 1]); }
+  // a list whose marks hang is the plugin API's alone
+  // covers oracle: hanging-list
+  { const d = doc([{ ...kid('Bar'), type: 'TEXT', characters: 'One', style: { fontSize: 14, fontFamily: 'A', fontStyle: 'Regular' } }]), x = part(d, { kind: 'text', hangingList: true }), y = spec(d, {}, { type: 'TEXT', hangingList: true }); assert.deepEqual([rows(x, 'hangingList'), rows(y, 'hangingList'), x.skipped['hangingList: REST silent'], y.skipped['hangingList: REST silent']], [[], [], 1, 1]); }
+  // a literal face with a bound field is an object: each field held, a bound one as bound
+  { const face = { fontSize: 14, fontFamily: 'Brand', fontStyle: 'Semi Bold', fontWeight: 600, lineHeightPx: 20, lineHeightUnit: 'PIXELS' }, d = (bv) => doc([{ ...kid('Bar'), type: 'TEXT', characters: 'One', style: face, boundVariables: bv }]), id = [{ type: 'VARIABLE_ALIAS', id: 'V:1' }];
+    const T2 = (o) => ({ kind: 'text', typography: { fontFamily: 'Brand', fontSize: 14, fontWeight: 600, lineHeight: 20, ...o } });
+    assert.deepEqual([rows(part(d({ fontSize: id }), T2({ fontSize: 'Font/Size' })), 'typography'), rows(part(d({ fontFamily: id, fontStyle: id }), T2({ fontFamily: 'Font/Brand', fontStyle: 'Font/Style' })), 'typography'), rows(part(d({}), T2({ fontSize: 'Font/Size' })), 'typography').length, rows(part(d({ fontSize: id }), T2({ fontSize: 16 })), 'typography').length, rows(part(d({ fontSize: id }), T2({ fontSize: 'Font/Size', fontStyle: 'Font/Style' })), 'typography').length], [[], [], 1, 1, 1]);
+    assert.deepEqual([rows(spec(d({ fontStyle: id }), {}, { type: 'TEXT', bindings: { fontStyle: 'Font/Style' } }), 'bindings'), rows(spec(d({ fontStyle: id }), {}, { type: 'TEXT' }), 'bindings').length, rows(spec(d({ fontStyle: id }), {}, { type: 'TEXT' }, '0.145.0'), 'bindings')], [[], 1, []]); }
+  // a pattern's source by its component's key, a layer's unread
+  { const named = { ...bare, components: { '7:1': { key: 'k-dot', name: 'Dot' } }, mains: new Map(), icons: new Set() }, P = { type: 'PATTERN', tileType: 'RECTANGULAR', scalingFactor: 1 };
+    const run = (sourceNodeId, source) => { const x = compareContract('box', doc([kid('Bar', { fills: [{ ...P, sourceNodeId }] })]), { component: 'Box', props: {}, variants: [], anatomy: { root: { kind: 'container' }, bar: { kind: 'container', parent: 'root', background: { ...P, ...(source && { source }) } } } }, named); return [rows(x, 'background').length, x.skipped['background.source: named by one file\'s own id, unread'] || 0]; };
+    assert.deepEqual([run('7:1', { component: 'k-dot' }), run('7:1', { component: 'k-x' }), run('Bar', { layer: 'Bar' }), run('7:1')], [[0, 0], [1, 0], [0, 1], [0, 1]]); }
   // GET /v1/files/:key/variables/local in its documented shape (developers.figma.com/docs/rest-api/variables-endpoints;
   // GetLocalVariablesResponse, figma/rest-api-spec dist/api_types.ts:6773), made here: no live answer has met it
   const v = (id, name, o) => ({ id, name, key: `k${id}`, variableCollectionId: 'C:1', resolvedType: 'COLOR', remote: false, description: '', hiddenFromPublishing: false, scopes: ['ALL_SCOPES'], codeSyntax: {}, valuesByMode: { '1:0': { r: 1, g: 0, b: 0, a: 1 }, '1:1': { r: 0, g: 0, b: 0, a: 1 } }, ...o });
@@ -1283,6 +1332,14 @@ const contract = () => ({ contract: 1, component: 'Chip', props: { size: { type:
   assert.deepEqual(off({ codeSyntax: {} }), [['variables:codeSyntax', 'Color/Danger', { WEB: '--danger' }, {}]]);
   assert.deepEqual(off({ hidden: ['Danger'] }), [['variables:hidden', 'Color/Red', true, false], ['variables:hidden', 'Color/Danger', false, true]]);
   assert.deepEqual(compareVariables({ collections: {} }, answer).rows.map((r) => [r.kind, r.path, r.ours]), [['variables:collection', 'Color', 'missing']]);
+  // the run reads them once a project, kept for --offline; a refusal (Enterprise alone has the endpoint) is said, never a red
+  { const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'oracle-variables-')), lines = [], asked = [], log = (l) => lines.push(l);
+    const get = async (p) => { asked.push(p); return answer; }, no = async () => { throw new Error('figma /v1/files/K/variables/local: 403 no scope'); };
+    const read = [await readVariables(no, 'K', { cache: dir, log }), await readVariables(no, 'K', { cache: dir, offline: true, log }), await readVariables(get, 'K', { cache: dir, log }), await readVariables(no, 'K', { cache: dir, offline: true, log })];
+    assert.deepEqual([read, asked, lines], [[null, null, answer, answer], ['/v1/files/K/variables/local'], ['variables not read: figma /v1/files/K/variables/local: 403 no scope', 'variables not read: none kept']]);
+    fs.rmSync(dir, { recursive: true }); }
+  // covers oracle: var-easing-timing
+  { const x = compareVariables(token({ types: { Red: 'EASING', Danger: 'TIMING' } }), answer); assert.deepEqual([x.rows, x.skipped["types: an easing's or a timing's, REST has no such type"]], [compareVariables(token({}), answer).rows, 2]); }
   assert.deepEqual([compareVariables(token({ scopes: undefined, codeSyntax: undefined }), answer).skipped, compareVariables(token({}), { meta: {} }).checked], [{ 'scopes: the store keeps none': 2, 'codeSyntax: the store keeps none': 2 }, 0], 'a store from before a fact was kept is unread, and an empty answer checks nothing');
 }
 console.log('oracle-figma: ok');
