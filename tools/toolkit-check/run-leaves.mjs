@@ -9,8 +9,9 @@
  * where nothing in that script removes it. A folder is followed through its syntax tree: the names given it, what holds
  * it (a list, an object's key), the functions it is returned from and handed to. It is removed where it, or the temp
  * folder it was made in, is what rm is given; a file removed inside it leaves the folder.
- * A folder a script hands to its caller through an export is counted bad there: the script that makes it says no end. One
- * removed only by a path that another file's function made of it is counted bad too: that function is not followed.
+ * A folder handed to a function another tracked file exports is followed into it, for the paths it makes of the folder and
+ * for a removal; one exported under another name, or through a third file's export, is not found and the folder stays bad.
+ * A folder a script hands to its caller through an export is counted bad there: the script that makes it says no end.
  * Not opened: a write to a fixed name in the temp folder, a tree write by a script that a suite starts, Python's temp
  * folders, and whether a removal is reached when the run fails.
  */
@@ -27,10 +28,23 @@ const SUITE = /(?:^|\/)test-[^/]*\.(?:mjs|cjs|js|py|sh)$/, SCRIPT = /\.(?:mjs|cj
 const MAKES = /^mkdtemp(?:Sync)?$/, REMOVES = /^(?:rm|rmSync|rmdir|rmdirSync)$/;
 const DEEP = 4; // chosen (2026-12-23): how many lists, keys and folders down one is followed, so that one put in its own list ends
 
-/* The temp folders a script makes: [{ name, left }], `name` the start of the folder's name as written. */
-export function tempFolders(text) {
+/* The temp folders a script makes: [{ name, left }], `name` the start of the folder's name as written. `file` is where it
+   stands, for the functions it takes from other files. */
+export function tempFolders(text, file = null) {
   if (!/\bmkdtemp/.test(text)) return [];
-  const { all, up, kids, find } = scopesOf(text);
+  return traced(text, file).folders;
+}
+/* What a function of another file does with what it is handed: { gives, removes }, `gives` the ways of its arguments into
+   what it returns (`p0|x./`), `removes` the arguments it removes. One that is asked about again while it is read, or that
+   the file does not declare at its top, says nothing. */
+const NOTHING = { gives: [], removes: [] }, handled = new Map();
+function handles(file, name) {
+  const key = `${file}\t${name}`;
+  if (!handled.has(key)) { handled.set(key, NOTHING); handled.set(key, traced(fs.readFileSync(file, 'utf8'), file, name).handles); }
+  return handled.get(key);
+}
+function traced(text, file, asked = null) {
+  const { ast, all, up, kids, find } = scopesOf(text);
   // a value: which folder, and the way from it: 'key.' what holds it, '/' a path one down inside it, '' the folder itself
   const held = new Map(), given = new Map();
   // (realpathSync.native is realpathSync)
@@ -43,6 +57,22 @@ export function tempFolders(text) {
   const env = (n) => (n.type === 'MemberExpression' && !n.computed && n.object.type === 'MemberExpression' && nameOf(n.object) === 'env' ? `env ${n.property.name}` : null);
   const keyName = (p) => (p.computed ? '?' : p.key.name || String(p.key.value));
   const isFn = (n) => n && /Function/.test(n.type);
+  // the names taken from another file: where each is declared → { from, name }, no name for the whole module
+  const taken = new Map();
+  const at = (spec) => { const to = path.resolve(path.dirname(file), spec); return ['', '.js', '.cjs', '.mjs'].map((x) => to + x).find((f) => SCRIPT.test(f) && fs.existsSync(f)); };
+  const moduleOf = (n) => { const c = n?.type === 'AwaitExpression' ? n.argument : n, s = isCall(c) && c.arguments[0]; return s?.type === 'StringLiteral' && /^\.\.?\//.test(s.value) && (c.callee.type === 'Import' || nameOf(c.callee) === 'require' || isCall(c.callee) && nameOf(c.callee.callee) === 'createRequire') ? at(s.value) : null; };
+  if (file) for (const n of all) {
+    if (n.type === 'ImportDeclaration' && /^\.\.?\//.test(n.source.value)) { const from = at(n.source.value); if (from) for (const s of n.specifiers) if (s.type !== 'ImportDefaultSpecifier') taken.set(find(s.local), { from, name: s.type === 'ImportSpecifier' ? s.imported.name : null }); }
+    if (n.type !== 'VariableDeclarator') continue;
+    const from = moduleOf(n.init);
+    if (from && n.id.type === 'Identifier') taken.set(find(n.id), { from, name: null });
+    if (from && n.id.type === 'ObjectPattern') for (const p of n.id.properties) if (p.type === 'ObjectProperty' && p.value.type === 'Identifier') taken.set(find(p.value), { from, name: keyName(p) });
+  }
+  const far = (n) => {
+    const own = n.callee.type === 'Identifier', t = own ? taken.get(find(n.callee)) : /MemberExpression$/.test(n.callee.type) && n.callee.object.type === 'Identifier' ? taken.get(find(n.callee.object)) : null;
+    if (!t || own !== Boolean(t.name) || !n.arguments.some((a) => value(a).length)) return NOTHING;
+    return handles(t.from, t.name || nameOf(n.callee));
+  };
   const fnOf = (n) => { if (isFn(n)) return n; if (n.type !== 'Identifier') return null; const f = find(n); return isFn(f?.value) ? f.value : null; };
   function value(n) {
     if (!n) return [];
@@ -68,6 +98,8 @@ export function tempFolders(text) {
     if (called === 'dirname') return off(value(args[0]), '/');
     const fn = fnOf(n.callee);
     if (fn) return [...(given.get(fn) || [])];
+    const { gives } = far(n);
+    if (gives.length) return gives.flatMap((g) => { const [p, way] = g.split('|'); return wrap(value(args[Number(p.slice(1))]), way); });
     // (a list made by what each entry's function gives: names.map(() => mkdtempSync(…)))
     if (/^(?:map|from|flatMap)$/.test(called)) { const f = args.map(fnOf).find(Boolean); return f ? wrap(given.get(f) || [], '*.') : []; }
     if (/^(?:filter|reverse|sort|slice|concat)$/.test(called) && n.callee.type === 'MemberExpression') return value(n.callee.object);
@@ -82,6 +114,10 @@ export function tempFolders(text) {
     if (p.type === 'MemberExpression') return env(p) ? keep(held, env(p), values) : p.object.type === 'Identifier' ? give(p.object, wrap(values, `${nameOf(p) || '?'}.`)) : false;
     return false;
   };
+  // the function asked about, at the file's top: what it is handed is followed as a folder is
+  const top = asked === null ? null : ast.body.map((n) => (/^Export/.test(n.type) ? n.declaration : n)).flatMap((n) => (n?.type === 'FunctionDeclaration' ? [[n.id, n]] : n?.type === 'VariableDeclaration' ? n.declarations.map((d) => [d.id, d.init]) : [])).find(([id, v]) => id?.name === asked && isFn(v))?.[1];
+  if (asked !== null && !top) return { handles: NOTHING };
+  top?.params.forEach((p, i) => give(p, [`p${i}|`]));
   const inside = (n) => { let f = up.get(n); while (f && !isFn(f)) f = up.get(f); return f; };
   const moves = all.filter((n) => isCall(n) || /^(?:VariableDeclarator|AssignmentExpression|ForOfStatement|ReturnStatement|ArrowFunctionExpression)$/.test(n.type));
   for (let more = true; more;) {
@@ -100,17 +136,19 @@ export function tempFolders(text) {
       if (fn) fn.params.forEach((p, i) => { if (n.arguments[i]) did(give(p, value(n.arguments[i]))); });
     }
   }
-  const gone = new Set(), whole = (n) => value(n).filter((v) => v.endsWith('|')).forEach((v) => gone.add(Number(v.slice(0, -1))));
+  const gone = new Set(), whole = (n) => value(n).filter((v) => v.endsWith('|')).forEach((v) => gone.add(v.slice(0, -1)));
   for (const n of all) {
     if (!isCall(n)) continue;
     if (REMOVES.test(nameOf(n.callee))) whole(n.arguments[0]);
+    for (const p of far(n).removes) whole(n.arguments[Number(p.slice(1))]);
     // a removal by the shell's rm, and one a list's own method is given: made.forEach(rmSync)
     if (n.arguments[0]?.value === 'rm' && n.arguments[1]?.type === 'ArrayExpression') n.arguments[1].elements.forEach(whole);
   }
-  const within = makers.map((m) => [...new Set(value(m.arguments[0]).map((v) => Number(v.split('|')[0])))]);
-  for (let more = true; more;) { more = false; within.forEach((ins, i) => { if (!gone.has(i) && ins.some((x) => gone.has(x))) { gone.add(i); more = true; } }); }
+  const within = makers.map((m) => [...new Set(value(m.arguments[0]).map((v) => v.split('|')[0]))]);
+  for (let more = true; more;) { more = false; within.forEach((ins, i) => { if (!gone.has(String(i)) && ins.some((x) => gone.has(x))) { gone.add(String(i)); more = true; } }); }
   const says = (n) => (n.type === 'StringLiteral' ? [n.value] : n.type === 'TemplateElement' ? [n.value.raw] : kids(n).flatMap(says));
-  return makers.map((m, i) => ({ name: m.arguments[0] ? says(m.arguments[0]).filter(Boolean).at(-1) || '' : '', left: !gone.has(i) }));
+  const folders = makers.map((m, i) => ({ name: m.arguments[0] ? says(m.arguments[0]).filter(Boolean).at(-1) || '' : '', left: !gone.has(String(i)) }));
+  return { folders, handles: { gives: [...(given.get(top) || [])].filter((v) => v.startsWith('p')), removes: [...gone].filter((v) => v.startsWith('p')) } };
 }
 /* A shell script's: a name set from mktemp, and an rm of that name anywhere in it. */
 export function shellFolders(text) {
@@ -120,6 +158,7 @@ export function shellFolders(text) {
 
 export function leaves(root) {
   const tracked = execFileSync('git', ['ls-files', '-z'], { cwd: root, encoding: 'utf8', maxBuffer: 1 << 26 }).split('\0').filter((f) => f && fs.existsSync(path.join(root, f)) && fs.lstatSync(path.join(root, f)).isFile());
+  handled.clear();
   const items = [], suites = tracked.filter((f) => SUITE.test(f));
   if (!suites.length) throw new Error(`no suite read in ${root}`);
   for (const file of suites) {
@@ -128,7 +167,7 @@ export function leaves(root) {
   }
   for (const file of tracked.filter((f) => SCRIPT.test(f) || SHELL.test(f))) {
     const text = fs.readFileSync(path.join(root, file), 'utf8'), seen = new Map();
-    for (const { name, left } of SCRIPT.test(file) ? tempFolders(text) : shellFolders(text)) {
+    for (const { name, left } of SCRIPT.test(file) ? tempFolders(text, path.join(root, file)) : shellFolders(text)) {
       seen.set(name, (seen.get(name) || 0) + 1);
       items.push({ file, what: `the temp folder ${name}${seen.get(name) > 1 ? ` ${seen.get(name)}` : ''}`, bad: Number(left) });
     }
