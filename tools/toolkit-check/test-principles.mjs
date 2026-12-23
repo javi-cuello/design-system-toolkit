@@ -89,6 +89,22 @@ const COUNT = `import fs from 'node:fs'; const r = process.argv[process.argv.ind
   red('a counter that says no items is red, "not measured"', /A1: not measured/);
   put('tools/count.mjs', COUNT.replace("+ '/data';", "+ '/data'; if (!fs.existsSync(r + '/new')) throw new Error('boom');")); put('data/new', '');
   red('a counter that ran here and not on main\'s tree is red', /A1: not measured on origin\/main's tree, so not compared: .*/);
+  back(); put('tools/count.mjs', "import fs from 'node:fs';\nfs.readFileSync('/no/such/reading');");
+  ok('a counter that crashed says the error\'s own message, never the line of Node it broke at', /A1: not measured: Error: ENOENT: no such file or directory, open '\/no\/such\/reading'/.test(run('--check').out), run('--check').out);
+  put('tools/count.mjs', "console.error('nothing is kept here: record it'); process.exit(1);");
+  ok('…and one that says its reason and stops says that', /A1: not measured: nothing is kept here: record it$/m.test(run('--check').out), run('--check').out);
+  const NOWHERE = "console.error('not measurable here: nothing is published'); process.exit(1);";
+  put('tools/count.mjs', NOWHERE);
+  green('a part nothing in either tree could measure is no worse');
+  ok('…and is said, never passed in silence or as a number', /^A1: not measurable here: nothing is published$/m.test(run('--check').out) && /A1  not measured: not measurable here: nothing is published/.test(run().out), run('--check').out);
+  put('tools/count.mjs', `import fs from 'node:fs'; if (fs.existsSync(process.argv[process.argv.indexOf('--root') + 1] + '/gone')) { ${NOWHERE} } console.log('[{"file":"data/a","bad":0}]');`); put('gone', '');
+  red('…and one main\'s tree had a number for is red', /A1: not measured: not measurable here: nothing is published/);
+  put('tools/count.mjs', `import fs from 'node:fs'; if (!fs.existsSync(process.argv[process.argv.indexOf('--root') + 1] + '/gone')) { ${NOWHERE} } console.log('[{"file":"data/a","bad":1}]');`);
+  green('a part\'s first number, where main\'s tree could have none, has nothing to be worse than');
+  ok('…and is said', /^A1: 1 of 1, its first number: /m.test(run('--check').out), run('--check').out);
+  put('tools/count.mjs', `${COUNT}\nconsole.error('not measured: 2 of 5: no script');`);
+  ok('what a counter left out of its number is on the number\'s own line', /A1  1 of \d+; not measured: 2 of 5: no script +marks left/.test(run().out), run().out);
+  back();
   ok('…unless its part is new', !worse({ A1: { why: 'boom' } }, { A1: { n: 9, of: 9, items: [] } }, { was: [] }).length);
   back(); put('standards/toolkit-standard.md', md([TEST]));
   red('a counter taken off the list is red', /A1: origin\/main counts it and this list does not/);
@@ -208,7 +224,7 @@ const COUNT = `import fs from 'node:fs'; const r = process.argv[process.argv.ind
     F5: () => contract('tag', (d) => { d.anatomy.label.color = 'Color/Border/default'; }),
     F6: () => { contract('graphic-bubble', (d) => { d.anatomy.root.width = 'Size/wide'; }); sample('tokens.json', (d) => { d.collections.Dimension.values.Default['Size/wide'] = 400; }); },
     F7: () => contract('tag', (d) => { d.anatomy.label.textAlign = 'left'; }),
-    F8: () => sample('settings.json', (d) => { d.elements.Tag = 'button'; }),
+    F8: () => { const { state } = JSON.parse(readFileSync(at(`${SAMPLE}/components/option-row/contract.json`), 'utf8')).props; contract('tag', (d) => { d.props.state = state; }); },
     F9: () => { const f = at('tools/component-contract/to-markup.mjs'), was = readFileSync(f, 'utf8'), write = 'fs.writeFileSync(file, body);\n    wrote++;'; // the project's command writes one file a byte off
       ok('the project command writes its files where the fault is planted', was.split(write).length === 2);
       writeFileSync(f, was.replace(write, write.replace('body)', "file.endsWith('/tag.tsx') ? `${body}\\n` : body)"))); },
@@ -253,7 +269,10 @@ const COUNT = `import fs from 'node:fs'; const r = process.argv[process.argv.ind
   // (more than one: A6's fault asks for a component by its name; E4's and I3's are two suites no step is recorded for;
   // a change J1's fault leaves with no test is followed nowhere either)
   const more = (id) => ({ D2: 2, H3: 3, J2: 2 })[id] ?? 1;
-  for (const id of ids) ok(`${id}: one fault planted, one more counted`, after[id].n === before[id].n + more(id),
+  // (nothing in the toolkit's tree is audited or published: test-ships.mjs plants their faults on a project made there)
+  const nowhere = ['F10', 'F12'];
+  for (const id of nowhere) ok(`${id}: not measurable here, and says so on both sides`, [before, after].every((c) => /^not measurable here: /.test(c[id].why)), JSON.stringify([before[id], after[id]]));
+  for (const id of ids.filter((x) => !nowhere.includes(x))) ok(`${id}: one fault planted, one more counted`, after[id].n === before[id].n + more(id),
     `${before[id].n} → ${after[id].n || after[id].why}`);
 
   // the same list, cheated: what would lower a number by hiding it is said (review of 2026-12-22)

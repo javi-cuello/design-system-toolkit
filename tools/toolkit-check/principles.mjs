@@ -15,7 +15,7 @@
  * A few counters run at once, and one that passes its limit runs again alone: a loaded machine is not a worse number.
  * No number is typed here. A counter is a script's own `--count`, which says which items it read and which are bad
  * (tools/shared/count.mjs); fewer is better. A new counter is one line of the list. "not measured" is a counter that
- * gave no number here, never a 0.
+ * gave no number here, never a 0; one whose reason begins "not measurable here" could have none in this tree, whoever ran it.
  * --check takes origin/main's merge base out into a clone of its own and compares item by item, never two totals: this
  * tree's counters run on both trees, so a counter that changed judges both sides alike, and each list is read from its
  * own tree, so nothing leaves by being taken off a list. Red: a part of the base's list this one dropped, unchecked or
@@ -63,8 +63,10 @@ const ALONE = 5; // chosen (2026-12-23): how many times its limit a counter that
 const run = (code, c, root, limit) => new Promise((done) => execFile(process.execPath, [path.join(code, c.script), ...c.args, '--items', '--root', root], { encoding: 'utf8', timeout: limit, maxBuffer: 1 << 26 }, (e, out, err) => {
   const items = e ? null : readItems(out);
   done(items ? { ...tally(items), items, ...(err.trim() && { beside: err.trim().split('\n') }) } : e?.killed && e.signal === 'SIGTERM' ? { late: true, why: `it ran past ${limit / 1000} s` }
-    : { why: String(err || (e && e.message) || 'it printed no items (tools/shared/count.mjs)').trim().split('\n').find((l) => /\S/.test(l)).slice(0, 200) });
+    : { why: reasonOf(err || (e && e.message) || 'it printed no items (tools/shared/count.mjs)') });
 }));
+/* What a counter with no number said of it: a crash's own message (Node prints the place it broke at first), else its first line. */
+const reasonOf = (text) => { const lines = String(text).trim().split('\n'); return (lines.find((l) => /^\w*[Ee]rror( \[\w+\])?: \S/.test(l)) || lines[0]).slice(0, 200); };
 
 /* The counters whose answer for a commit is kept: those that take seconds and read only the tree they are given, its history
    and their own code. One that reads the reports, the kept times, git's settings, Chrome or main's branch, or runs other
@@ -160,13 +162,16 @@ export function lost(old, list, now = (f) => f, tell = () => {}, from = 'origin/
 }
 
 const TRADED = 'G1'; // the rules nothing checks: the one counter whose new item may be paid for by an old one (§C clause D)
+const nowhere = (c) => /^not measurable here: /.test(c?.why || ''); // nothing in that tree could give the part a number: no run would
 const SAID = 5; // of one counter's findings, those printed; the rest are counted
 /* What got worse between two counts, item by item. `was`: the ids the base's list had. `has(file, text)`: this tree
-   holds the file, with the text in it. `now(file)`: its path here, where it was renamed. `from`: what the base is called. `tell`: handed each trade accepted. */
+   holds the file, with the text in it. `now(file)`: its path here, where it was renamed. `from`: what the base is called. `tell`: handed each trade accepted, and each part
+   neither tree could measure, or only this one: that is no worse, and is said. One the base had a number for is red. */
 export function worse(before, after, { was = Object.keys(before), has = () => true, now = (f) => f, tell = () => {}, from = 'origin/main' } = {}) {
   const out = [];
   for (const [id, a] of Object.entries(after)) {
     const b = before[id];
+    if (nowhere(b) && (!a.why || nowhere(a))) { tell(a.why ? `${id}: ${a.why}` : `${id}: ${a.n} of ${a.of}, its first number: on ${from}'s tree, ${b.why}`); continue; }
     if (a.why) { out.push(`${id}: not measured: ${a.why}`); continue; }
     for (const l of (a.beside || []).slice(0, SAID)) tell(`${id}: ${l}`);
     if (!was.includes(id)) continue;
@@ -213,7 +218,7 @@ export async function against(root, { at = null, from, list, after, tell }) {
   } finally { fs.rmSync(base.dir, { recursive: true, force: true }); }
 }
 
-const said = (x, c) => (x.none ? `no check (${x.none})` : x.test ? 'by a test' : c.why ? `not measured: ${c.why}` : `${c.n} of ${c.of}`);
+const said = (x, c) => (x.none ? `no check (${x.none})` : x.test ? 'by a test' : c.why ? `not measured: ${c.why}` : [`${c.n} of ${c.of}`, ...(c.beside || []).filter((l) => l.startsWith('not measured: '))].join('; '));
 export const table = (list, got) => list.flatMap((p) => [`${p.id}  ${p.name}`, ...p.parts.map((x) => `   ${(x.id || '-').padEnd(3)} ${said(x, got[x.id]).padEnd(13)} ${x.text}`)]);
 
 const NUMBERS = (k, v) => (['items', 'beside'].includes(k) ? undefined : v);

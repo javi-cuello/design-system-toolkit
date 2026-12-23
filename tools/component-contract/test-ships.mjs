@@ -1,14 +1,14 @@
 #!/usr/bin/env node
 // ships.mjs: each part's number goes up by one item where one component is made worse, and it alone where the fault is
-// its own; what a part cannot judge is bad with its reason; a tree with no library fails. Its own copy of the tree is
+// its own; what a part read and could not judge is bad with its reason, and what nothing here lets it read is not measured; a tree with no library fails. Its own copy of the tree is
 // judged, so nothing here depends on what the sample holds today.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
-import { PARTS, bareOf, count, libraryOf, logicalOf, readAtOnce, setBy, themesOf, tokensCssOf, typesOf, unboundOf } from './ships.mjs';
+import { PARTS, bareOf, count, judged, libraryOf, logicalOf, readAtOnce, setBy, themesOf, tokensCssOf, typesOf, unboundOf } from './ships.mjs';
 import { contentFrom, htmlContent } from './html-content.mjs';
 import { prune } from './read-cache.mjs';
 import * as markup from './to-markup.mjs';
@@ -31,8 +31,17 @@ process.on('exit', () => fs.rmSync(locks, { recursive: true, force: true }));
 
 /* ── with no browser ── */
 for (const part of ['audits', 'published']) {
-  const said = [], xs = await count(part, OWN, { say: (x) => said.push(x) });
-  ok(`${part}: on a library that holds nothing to read it from, the number says not measurable here, and none is good`, xs.every((i) => i.bad && /^not measurable here: /.test(i.why[0])) && said.join().startsWith(`ships: ${part} is not measurable here for ${xs.length} of ${xs.length}`), [said, xs[0]]);
+  const r = spawnSync(process.execPath, [path.join(OWN, 'tools/component-contract/ships.mjs'), '--count', part, '--items'], { encoding: 'utf8' });
+  ok(`${part}: on a library that holds nothing to read it from there is no number, and the reason is what is said first`, r.status === 1 && !r.stdout && /^not measurable here: no (audit of this library is stored|published\.json): /.test(r.stderr), r);
+}
+{ // the keys of a kind are not written yet: what waits for them is said beside the number, and what is read as bad is in it
+  const own = { markup, code, layers, official, projects: createRequire(import.meta.url)('../snapshot/projects.cjs') }, L = await libraryOf(OWN, own), said = [], roles = { button: ['button'] };
+  const read = (more = {}) => ({ components: Object.fromEntries(Object.values(L.library).map((c) => [c.folder, { states: {}, roles: { ...roles, ...more }[c.folder] || [] }])) });
+  const xs = judged('keyboard', { L, read: read(), say: (x) => said.push(x) });
+  same('keyboard: a control drawn at a pointer state that takes no focus is bad, and one with no script to play is not in the number', xs.map((i) => [i.file.split('/').at(-2), i.bad]), [['option-row', 1], ['search-input', 1]]);
+  ok('…and that one is said beside it as not measured, by name, with its reason', said.length === 1 && /^not measured: 1 of 3 for keyboard \(button\): no keyboard and focus script for button: /.test(said[0]), said);
+  let none = ''; try { judged('keyboard', { L, read: read({ 'option-row': ['option'], 'search-input': ['searchbox'] }), say: () => {} }); } catch (e) { none = e.message; }
+  ok('…and with nothing else to judge there is no number', /^not measurable here: no keyboard and focus script for button: /.test(none), none);
 }
 { // the sample shipped by the project commands of the tree judged, then by one whose command writes one file a byte off
   const root = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'ships-tree-')), said = [], bad = async (say) => (await count('shipped', root, { say })).filter((i) => i.bad).map((i) => i.why);
@@ -114,6 +123,8 @@ const G = { markup, code, layers, official, projects: createRequire(import.meta.
     same('audits: one finding left open', await numbers(), { ...met, audits: `1 of ${all}` });
     filed(); write('figma-design-system/published.json', { ...published, tag: '0'.repeat(12) });
     same('published: one component published from another contract', await numbers(), { ...met, published: `1 of ${all}` });
+    const { tag: _, ...untagged } = published; write('figma-design-system/published.json', untagged);
+    same('published: one component never published', await numbers(), { ...met, published: `1 of ${all}` });
     write('figma-design-system/published.json', published);
     const stored = path.join(repo, 'components/tag/contract.json'), was = fs.readFileSync(stored, 'utf8'), moved = JSON.parse(was);
     moved.anatomy.root.radius = 5; fs.writeFileSync(stored, JSON.stringify(moved));
@@ -136,13 +147,13 @@ else {
   const fresh = () => { fs.rmSync(path.join(root, SAMPLE), { recursive: true, force: true }); fs.cpSync(path.join(OWN, SAMPLE), path.join(root, SAMPLE), { recursive: true }); };
   const json = (f, change) => { const at = path.join(root, SAMPLE, f), d = JSON.parse(fs.readFileSync(at, 'utf8')); change(d); fs.writeFileSync(at, JSON.stringify(d)); };
   const contract = (f, change) => json(`components/${f}/contract.json`, change);
-  const all = async () => { const out = {}; for (const p of Object.keys(PARTS)) out[p] = (await count(p, root)).filter((i) => i.bad); return out; };
+  const all = async () => { const out = {}; for (const p of Object.keys(PARTS).filter((x) => !['audits', 'published'].includes(x))) out[p] = (await count(p, root)).filter((i) => i.bad); return out; }; // (those two have no number here: their faults are planted on the project above)
   try {
     fresh();
     const before = await all();
     ok('a reading is kept in the read cache, in the form its prune takes', fs.readdirSync(path.join(locks, 'read-cache/ships')).join().endsWith('.json.gz') && prune({ dir: path.join(locks, 'read-cache'), now: Date.now() + 15 * 864e5 }).files === 1, fs.readdirSync(locks));
-    ok('keyboard: a control with no script to play says not measurable here; one that takes no focus is a fault read, and says that', ['not measurable here: no keyboard', 'drawn at '].every((w) => before.keyboard.some((i) => i.why[0].startsWith(w))) && before.keyboard.every((i) => /^(not measurable here: no keyboard|drawn at )/.test(i.why[0])), before.keyboard);
-    const moved = async (plant) => { fresh(); plant(); const after = await all(); return Object.keys(PARTS).filter((p) => after[p].length !== before[p].length).map((p) => `${p} ${after[p].length - before[p].length}`); };
+    ok('keyboard: every fault counted is one read, a control that takes no focus', before.keyboard.length > 0 && before.keyboard.every((i) => /^drawn at /.test(i.why[0])), before.keyboard);
+    const moved = async (plant) => { fresh(); plant(); const after = await all(); return Object.keys(after).filter((p) => after[p].length !== before[p].length).map((p) => `${p} ${after[p].length - before[p].length}`); };
     same('every component of the sample passes the type check', before.types, []);
     const alone = async (part, what, plant) => same(`${part}: ${what}`, await moved(plant), [`${part} 1`]);
     await alone('axe', 'a button with no name', () => contract('button', (d) => { d.props.label.default = ''; }));
@@ -150,14 +161,10 @@ else {
     await alone('contrast', 'text in a border\'s colour', () => contract('tag', (d) => { d.anatomy.label.color = 'Color/Border/default'; }));
     await alone('sideways', 'a component 400px wide', () => { contract('graphic-bubble', (d) => { d.anatomy.root.width = 'Size/wide'; }); json('tokens.json', (d) => { d.collections.Dimension.values.Default['Size/wide'] = 400; }); });
     await alone('mirrored', 'text aligned to the physical left', () => contract('tag', (d) => { d.anatomy.label.textAlign = 'left'; }));
-    await alone('keyboard', 'one more component drawn as a button', () => json('settings.json', (d) => { d.elements.Tag = 'button'; }));
+    await alone('keyboard', 'one more component drawn at hover that takes no focus', () => { const { state } = JSON.parse(fs.readFileSync(path.join(root, SAMPLE, 'components/option-row/contract.json'), 'utf8')).props; contract('tag', (d) => { d.props.state = state; }); });
     await alone('bound', 'a radius written raw where a token holds it', () => contract('tag', (d) => { d.anatomy.root.radius = 4; }));
     await alone('types', 'a prop whose default is not among its values', () => contract('tag', (d) => { d.props.tone.default = 'huge'; }));
     await alone('lint', 'a size of its own with no reason, in a part a prop adds', () => { const badge = JSON.parse(fs.readFileSync(path.join(root, SAMPLE, 'components/badge/contract.json'), 'utf8')); contract('tag', (d) => { d.props.showDot = badge.props.showDot; d.anatomy.dot = badge.anatomy.dot; d.variants = badge.variants.filter((v) => v.remove); }); });
-    same('a component with no audit or publication is one more in each', await moved(() => {
-      fs.cpSync(path.join(root, SAMPLE, 'components/tag'), path.join(root, SAMPLE, 'components/tag-two'), { recursive: true });
-      contract('tag-two', (d) => { d.component = 'Tag two'; d.figma = { name: 'Tag two', key: '0'.repeat(40), id: '1:999' }; });
-    }), Object.keys(PARTS).filter((p) => ['audits', 'published'].includes(p)).map((p) => `${p} 1`));
     fresh(); contract('tag', (d) => { d.anatomy.label.color = 'Color/Text/nowhere'; });
     ok('a token nothing defines leaves its component unread, and bad', (await count('axe', root)).some((i) => i.bad && i.why[0].includes('do not define')));
     fresh(); json('settings.json', (d) => { delete d.ground; });
