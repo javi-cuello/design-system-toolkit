@@ -76,7 +76,7 @@ ok('a tagged cell is covered, a listed one waived, any other unclassified',
 ok('the table says each family and leg, and the family\'s sum', /capability walk +1 +0 +1 +2/.test(table(r)) && /capability all +3 +0 +12 +15/.test(table(r)), table(r));
 
 // (a mission of one statement, for the runs that say something else: every waiting row names it)
-const mission = { says: 'x', goals: { 1: 'x' }, statements: { 1.1: { goal: '1', says: 'a change starts anywhere', principles: ['A'] } }, rules: { H: 'how we work' }, stages: { S6: ['1.1'] } }, named = ['1.1'], waitOf = (ks) => Object.fromEntries(ks.filter((k) => all.get(k).family === 'scenario').map((k) => [k, named]));
+const mission = { says: 'x', plan: 'Plan', goals: { 1: 'x' }, statements: { 1.1: { goal: '1', says: 'a change starts anywhere', principles: ['A'] } }, rules: { H: 'how we work' }, stages: { S6: ['1.1'] } }, named = ['1.1'], waitOf = (ks) => Object.fromEntries(ks.filter((k) => all.get(k).family === 'scenario').map((k) => [k, named]));
 // the scenario family: the matrix's rows, the editor's own, and each cell's four
 const sc = (g, id) => all.get(`${g}:${id}`);
 ok('the scenario cells are start x action, the rows the matrix names, and one per editor action, read from the editor\'s server and its tested modules',
@@ -231,13 +231,11 @@ ok('…and 1 on an error, though nothing is unclassified', run({ TOOLKIT_COVERAG
   ok('a row said to wait that no waiver names, or that has its test, is red', only(says({ wait: { ...waitOf(gapped), [kept]: named } }), /waiting: editor:save-official is no scenario that waits now/));
   ok('a principle under no statement and not among the rules on how we work, or there with no why, is red; so is a letter the standard has not',
     only(says({ over: { rules: {} } }), /principle H is under no statement/) && only(says({ over: { rules: { H: ' ' } } }), /principle H is under no statement/) && only(says({ over: { rules: { ...mission.rules, Z: 'x' } } }), /names principle Z, which/));
-  const first = (more) => ({ statements: { 1.1: { ...mission.statements['1.1'], ...more } } });
   ok('a statement no stage claims is red, and so is a claim on one there is not', only(says({ over: { stages: {} } }), /statement 1\.1 .*no stage of the mission's `stages` claims it/) && only(says({ over: { stages: { S6: ['1.1', '9.9'] } } }), /stage S6 names statement 9\.9, which the mission has not/));
   const set = says({ entry: { statements: undefined, setup: 'before any change' } });
   ok('a row that only sets the round trip up says why in place of a statement, and raises no count; blank, or beside a statement, it is red', set.status === 0 && new RegExp(`^1\\.1 .* 0 of ${SC - 1} rows +no test$`, 'm').test(set.out)
     && only(says({ entry: { statements: undefined, setup: ' ' } }), /editor:save-official is setup with no why/) && only(says({ entry: { setup: 'x' } }), /editor:save-official is setup and names a statement/), set.out);
-  const fam = says({ over: first({ families: ['css'] }) });
-  ok('a family a statement names is its evidence, cell by cell, a waived one counted with no test; one with no cell is red', fam.status === 0 && new RegExp(`^1\\.1 .* 1 of ${SC} rows, 1 of 2 cells +part$`, 'm').test(fam.out) && only(says({ over: first({ families: ['csss'] }) }), /statement 1\.1 names family csss, which has no cell/), fam.out);
+  ok('a mission that names no plan is red: its stages would be read as any plan\'s', only(says({ over: { plan: undefined } }), /the mission names no `plan`/));
   const line = (x, id) => (x.out.match(new RegExp(`^${id.replace('.', '\\.')} .*$`, 'm')) || [''])[0], done = says({ over: two, entry: { statements: ['3.4'] } });
   ok('each statement is printed with its rows: tested where every one has a test, part where some have or a test is still owed, no test where none has', / 1 of 1 rows +tested$/.test(line(done, '3.4')) && / 0 of \d+ rows +no test$/.test(line(done, '1.1'))
     && new RegExp(` 1 of ${SC} rows +part$`).test(line(whole, '1.1')) && / 1 of 1 rows +part$/.test(line(says({ over: two, entry: { statements: ['3.4'] }, owed: owe() }), '3.4')), done.out);

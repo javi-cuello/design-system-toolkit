@@ -43,7 +43,7 @@
  *                                            stage's start, or was not measured then or now
  *                                            (principlesReview; §D 0), or a statement of the round trip (coverage.json
  *                                            `mission`) that the stage claims is not shown true, or one an earlier exit logged
- *                                            true is now said false (statementsOf); a stage whose exit is
+ *                                            true is now said false or has lost a test (statementsOf); a stage whose exit is
  *                                            already logged 0 is not asked again; after a logged 0 it names the checkout owed
  *   bin/status --checkout <stage>[,<stage>] [--plan <file>]   what the stages' work left behind (phase-checkout.mjs): eight
  *                                            lines, each clean, left by name, carried to a stage still to run, or "not read".
@@ -441,11 +441,13 @@ export function reviewOf(text, stage) {
   const all = [...String(text || '').matchAll(/^#+ +Principles review of (S\d+[a-z]?) at ([0-9a-f]{7,40}) \((\d{4}-\d{2}-\d{2})\)[ \t]*\n([\s\S]*?)(?=^#+ |(?![\s\S]))/gm)];
   return all.filter((m) => m[1] === stage).map(([, , at, date, body]) => ({ at, date, body })).sort((a, b) => a.date.localeCompare(b.date)).pop() || null;
 }
+/* Whether a logged exit is this plan's: by its file, or its title where the file moved. */
+const ofPlan = (e, plan, text) => path.resolve(String(e.plan || '')) === path.resolve(plan) || (!!e.title && e.title === planTitle(text));
 /* When the last of this plan's other stages exited, each by its first logged 0 (one run again moves nothing), or ''.
    `but`: stages left out; `before`: an exit after it is not looked at. */
 function lastExit(text, plan, stage, { but = [stage], before = '' } = {}) {
   const first = new Map();
-  for (const e of loggedExits()) if (e.code === 0 && !but.includes(e.stage) && !first.has(e.stage) && (path.resolve(String(e.plan || '')) === path.resolve(plan) || (e.title && e.title === planTitle(text)))) first.set(e.stage, e.at);
+  for (const e of loggedExits()) if (e.code === 0 && !but.includes(e.stage) && !first.has(e.stage) && ofPlan(e, plan, text)) first.set(e.stage, e.at);
   return [...first.values()].filter((at) => !before || at < before).sort().pop() || '';
 }
 /* The commit a stage's work began from: main's at that last exit (lastExit), so what each exit compares starts where the one before it ended; with none logged,
@@ -463,20 +465,24 @@ function unreviewed(at, git) {
 }
 /* The round trip's statements (coverage.json `mission`, coverage.mjs missionAt) at a stage's exit, by the lines a reviewer who
    did not make the work wrote in the principles review, `<id>: true|false|not shown — <who tried what, and what they saw>`:
-   true only where the line says so and every row and cell of the statement has a test. → { said, why, held: the ids true, claims } */
-async function statementsOf(body, stage, root) {
+   true only where the line says so and every row of the statement has a test (that they pass is the land's to show, and the
+   review names a landed commit). They are the stages of the plan the mission names, by its title: another plan's are asked
+   nothing. → { said, why, held: the ids true, claims } */
+async function statementsOf(body, stage, root, text, plan) {
   const { missionAt } = await import('../component-contract/coverage.mjs');
-  let m; try { m = missionAt(root); if (m.errors.length) throw new Error(m.errors[0]); } catch (e) { return { said: '', why: [`the round trip's statements do not read: ${e.message.trim().split('\n')[0]}`], held: [], claims: [] }; }
-  const claims = m.stages[stage] || [], was = new Set(loggedExits().filter((e) => e.code === 0).flatMap((e) => e.statements || []));
+  let m; try { m = missionAt(root); } catch (e) { return { said: '', why: [`the round trip's statements do not read: ${e.message.trim().split('\n')[0]}`], held: [], claims: [] }; }
+  if (!m.plan || !String(planTitle(text)).startsWith(m.plan)) return { said: '', why: [], held: [], claims: [] };
+  const claims = m.stages[stage] || [], was = new Set(loggedExits().filter((e) => e.code === 0 && ofPlan(e, plan, text)).flatMap((e) => e.statements || []));
   const judged = m.statements.map((s) => {
-    const [, answer, saw] = body.match(new RegExp(`^\\W*${s.id.replace('.', '\\.')}: (true|false|not shown) — (\\S.*)$`, 'm')) || [];
+    // the placeholder left as it was says nothing, and of two lines the one that is not true counts
+    const its = [...body.matchAll(new RegExp(`^\\W*${s.id.replace('.', '\\.')}: (true|false|not shown) — ([^\\s<].*)$`, 'gm'))], [, answer, saw] = its.find((l) => l[1] !== 'true') || its[0] || [];
     const lacks = [!answer && 'no line of the review says who tried what, and what they saw', s.state !== 'tested' && `${s.count} have a test${s.state === 'part' ? ', or a waiver owes it one' : ''}`].filter(Boolean);
     return { ...s, answer: answer === 'true' && lacks.length ? 'not shown' : answer || 'not shown', why: [saw, ...lacks].filter(Boolean).join('; ') };
   });
   const own = judged.filter((s) => claims.includes(s.id) || s.answer !== 'not shown'), rest = judged.filter((s) => !own.includes(s)).map((s) => s.id);
   return { claims, held: judged.filter((s) => s.answer === 'true').map((s) => s.id),
     said: [`the round trip's statements, ${stage} claiming ${claims.join(', ') || 'none'}:`, ...own.map((s) => `  ${s.id} ${s.says}: ${s.answer} (${s.why})`), ...(rest.length ? [`  not shown, and not ${stage}'s to show: ${rest.join(', ')}`] : [])].join('\n'),
-    why: judged.filter((s) => (claims.includes(s.id) && s.answer !== 'true') || (was.has(s.id) && s.answer === 'false')).map((s) => `statement ${s.id} is ${s.answer}${was.has(s.id) ? ', and an earlier exit logged it true' : ''}: ${s.why}`) };
+    why: judged.filter((s) => (claims.includes(s.id) && s.answer !== 'true') || (was.has(s.id) && (s.answer === 'false' || s.state !== 'tested'))).map((s) => `statement ${s.id} is ${s.answer}${was.has(s.id) ? ', and an earlier exit logged it true' : ''}: ${s.why}`) };
 }
 /* → { said, refused, held }: each principle's numbers at the stage's start and now, and why the exit waits, '' when it does
    not. Read in the tree at `root`. */
@@ -495,7 +501,7 @@ async function principlesReview(text, plan, stage, root) {
     const gaps = principleGaps(principleAnswers(got.body.replace(/^\W*\d\.\d: .*$/gm, ''), list), { trees: [root], stages: openStages(text, plan, stage), held: heldStage, diff: at ? [stageStart(text, plan, stage, git) || `${at}^`, at] : null, now }, list);
     if (gaps.length) why.push(`its review answers ${list.length - gaps.length} of the ${list.length} principles\n${gaps.map((g) => `    ${g.id} · ${g.name}: ${g.why}`).join('\n')}`);
   }
-  const mission = await statementsOf(got?.body || '', stage, root); why.push(...mission.why);
+  const mission = await statementsOf(got?.body || '', stage, root, text, plan); why.push(...mission.why);
   const write = why.length > 0;
   // the start's, by the same counters, compared item by item as a land's are (principles.mjs)
   const from = stageStart(text, plan, stage, git), told = [];
