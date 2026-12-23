@@ -1674,6 +1674,8 @@ const FIELD_OF = {
 // and its place in the row
 // (its first line), and those no box's styling is: names and what an editor sees, what a text says and how (the
 // swapped-in component's own text), what a shape is, its behaviour, and `boundVariables`, which Figma lists beside each field it binds
+// (a choice of ours among the names https://developers.figma.com/docs/plugins/api/NodeChangeProperty/ lists, each release's held
+// whole by test-contract.mjs; `lockMode`, `boundVariables` and `textDecorationSkipInk` are listed by real files and not there)
 const NO_FIELD = new Set(`width height x y relativeTransform rotation constraints constrainProportions layoutAlign layoutGrow layoutPositioning primaryAxisSizingMode counterAxisSizingMode
   name parent pluginData locked lockMode visible expanded autoRename type description guides exportSettings boundVariables componentProperties componentPropertyDefinitions componentPropertyReferences
   characters text openTypeFeatures styledTextSegments fontName fontSize lineHeight leadingTrim paragraphIndent paragraphSpacing textWrapStyle listSpacing hangingPunctuation hangingList letterSpacing textAlignHorizontal textAlignVertical textCase textDecoration textDecorationSkipInk textAutoResize textTruncation maxLines textStyleId hyperlink
