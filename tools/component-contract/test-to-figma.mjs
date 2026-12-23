@@ -5028,6 +5028,13 @@ ok('inWordsOf: neither a drawn prop of another case nor one of another type is t
   const walkedRow = await draw(row({}, glass)), codeRow = await draw(row({}, glass, { code: { from: 'code' } }));
   // covers to-figma: opacity blend-standard
   ok('a layer inside a placed instance takes the design\'s opacity, blend and clip over its component\'s, as a reading of a walk or of code', [walkedRow, codeRow].every((r) => r.at('icon').opacity === 0.4 && r.at('icon').blendMode === 'MULTIPLY' && r.at('icon').clipsContent === true));
+  { // its shadow (a text's too), its stroke's join and its wrap's tracks, over the component's
+    const main = { 'k-btn': { name: 'Btn', layers: [{ type: 'TEXT', name: 'words', characters: 'x' }, { type: 'FRAME', name: 'box', strokes: solid, strokeWeight: 1 }, { type: 'FRAME', name: 'tags', layoutMode: 'HORIZONTAL', layoutWrap: 'WRAP' }] } };
+    const blurred = { shadow: { layers: [{ type: 'LAYER_BLUR', blur: 4 }] } }, effects = [{ type: 'LAYER_BLUR', blurType: 'NORMAL', radius: 4, visible: true }];
+    const r = await runOffline(pluginCode(row({}, { words: { kind: 'text', ...blurred }, box: { kind: 'container', ...blurred, border: { color: '#000000', width: 1, align: 'inside', join: 'round', strokeMiterLimit: 9 } }, tags: { kind: 'container', layout: { direction: 'row', gap: 0, wrap: true, counterAxisAlignContent: 'SPACE_BETWEEN' } } }), { variants: { Btn: { Btn: 'k-btn' } } }), fakeFigma({ known: main }));
+    const at = (name) => Object.entries(r.shape || {}).find(([k]) => k.endsWith(`/${name}`))?.[1] || {};
+    // covers to-figma: shadow-on-text layer-blur stroke-join stroke-miter align-content
+    ok('…and its effects, a text\'s too, its stroke\'s join and miter limit, and how its wrap shares the room across', !r.error && isDeepStrictEqual(at('words').effects, effects) && isDeepStrictEqual(at('box').effects, effects) && at('box').strokeJoin === 'ROUND' && at('box').strokeMiterLimit === 9 && at('tags').counterAxisAlignContent === 'SPACE_BETWEEN', JSON.stringify([r.error, at('words'), at('box'), at('tags'), r.missing])); }
   const unstated = await draw(row({}, { icon: { kind: 'graphic' } }));
   ok('…and one the design says nothing of is left as its component has it', unstated.at('icon').opacity === undefined && unstated.at('icon').blendMode === undefined && unstated.at('icon').clipsContent === false);
   const dotOf = (extra, e = {}) => draw(row({}, { dot: { kind: 'instance', component: 'Dot', key: 'k-dot', ...e } }, extra));
