@@ -221,6 +221,12 @@ const ok = (name, cond, detail) => { n++; if (!cond && detail !== undefined) con
     ok('…parts that differ in style are its segments, their colour said only where it differs too', JSON.stringify(textParts([r(0, 3, 'a'), r(3, 5, 'a', { typography: 'Body/M strong' }), r(5, 9, 'a', { typography: 'Body/M strong' })])) === '{"styledTextSegments":[{"start":0,"end":3,"typography":"Body/M"},{"start":3,"end":9,"typography":"Body/M strong"}]}'
       && JSON.stringify(textParts([r(0, 3, 'a'), r(3, 5, 'b', { textCase: 'uppercase' })])) === '{"styledTextSegments":[{"start":0,"end":3,"typography":"Body/M","color":"a"},{"start":3,"end":5,"typography":"Body/M","textCase":"uppercase","color":"b"}]}');
     ok('…and parts all alike are no parts', JSON.stringify(textParts([r(0, 3, 'a'), r(3, 5, 'a')])) === '{}'); }
+  // cssom-1, CSSStyleSheet.cssRules: another origin's sheet gives its rules to no script, so what they say of the component is unknown: said once, never per box
+  { const { emptyRuleSource, EMPTY_FORMS } = await import('./from-code-places.mjs');
+    const shut = { href: 'https://other.test/a.css', get cssRules() { throw new Error('SecurityError'); } }, box = { matches: () => false, querySelector: () => null, querySelectorAll: () => [], children: [] };
+    const document = { styleSheets: [shut, { href: null, cssRules: [] }], documentElement: box, querySelector: () => box };
+    const read = (n) => new Function('document', 'getComputedStyle', `return ${emptyRuleSource()}`)(document, () => ({ fontSize: '16px', getPropertyValue: () => '' }))(n, EMPTY_FORMS, {}, '.card').said;
+    ok('a stylesheet the page may not read is said, once and not again for each box', JSON.stringify([read(null), read(box)]) === '[["https://other.test/a.css: a stylesheet not readable here, its rules not read"],[]]', JSON.stringify([read(null), read(box)])); }
   // css-conditional-5 §4: a container query's rules hold at some sizes of a container, which one reading at one size does not see; said where they name the component, never where they name another's
   { const { emptyRuleSource, EMPTY_FORMS } = await import('./from-code-places.mjs');
     class CSSContainerRule { constructor(conditionText, cssRules) { Object.assign(this, { conditionText, cssRules }); } }
@@ -6856,6 +6862,9 @@ ok('nameBorrowed: a name only the design gives, or a markup name the design drop
 ok('codeFigma: the design component a generated module names, read from its text; null where it names none',
   codeFigma('export function renderX() {}\nexport const figma = {"component":"Button/❖ Button"};\n').component === 'Button/❖ Button'
   && codeFigma('export function renderX() {}') === null && codeFigma(undefined) === null);
+{ const warn = console.warn, said = [], hand = "export const figma = { component: 'Hand' };"; console.warn = (x) => said.push(x);
+  let got; try { got = [codeFigma(hand), codeFigma('export function renderX() {}')]; } finally { console.warn = warn; }
+  ok('codeFigma: a line that says what it draws in no JSON is said as not read; a module with no such line says nothing', JSON.stringify(got) === '[null,null]' && said.length === 1 && said[0].includes(hand), JSON.stringify(said)); }
 // an enum's design name from the code's mapping (to-markup's parity axes, keyed by the design's prop name): the one axis
 // that moves that arg alone; none where two do, or where an axis moves another arg too
 { const props = { appearance: { type: 'enum', values: ['default', 'primary'], code: 'appearance' }, state: { type: 'enum', values: ['default', 'hover'], code: 'state' }, size: { type: 'enum', values: ['s', 'm'], code: 'size' }, kept: { type: 'enum', values: ['a', 'b'], code: 'kept', figma: 'Own' } };

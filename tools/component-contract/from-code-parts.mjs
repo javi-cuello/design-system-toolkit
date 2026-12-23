@@ -710,12 +710,12 @@ export const swapReading = (mainOf, names, fromCode, fromLibrary, A) => ({
    component draws it (one whose insides the design lists, kept whole, leaves out a layer it hides). */
 export const placedOver = (f, id) => { for (let i = id.lastIndexOf('/'); i > 0; i = id.lastIndexOf('/', i - 1)) { const at = id.slice(0, i), up = f[at]; if (up) return up.kind === 'instance' && !Object.keys(f).some((k) => k.startsWith(at + '/')); } return false; };
 /* What a generated module says it draws (to-markup's `export const figma = {…}`): the design component's name, read from
-   the code's text, or null where it says nothing. Its line is split at a newline only: a name holding U+2028 or U+2029,
+   the code's text, or null where it says nothing or, said once on stderr, no JSON. Its line is split at a newline only: a name holding U+2028 or U+2029,
    which JSON.stringify leaves as they are, ends no line of the source. Tested by test-from-code.mjs. */
 export function codeFigma(js) {
   const m = /(?:^|\n)export const figma = (\{[^\n]*\});\r?(?=\n|$)/.exec(String(js || ''));
   if (!m) return null;
-  try { return JSON.parse(m[1]); } catch { return null; }
+  try { return JSON.parse(m[1]); } catch { req('../snapshot/projects.cjs').saidOnce(`from-code: \`${m[0].trim()}\` is no JSON, so the names it says are not read`); return null; }
 }
 
 /* The key a reading's icon instance takes: the design's own, from the instance it places at that layer (or, for another

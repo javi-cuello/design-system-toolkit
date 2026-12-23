@@ -77,7 +77,7 @@ export const EMPTY_FORMS = [EMPTY_ONLY, ':not(:has(> *))', ':empty'];
    and the length it comes to (`resolved`, px: a var() taken from the empty-only rules' own custom properties, then the
    box's, then its fallback; a calc() of px and rem summed), null where none. Nested rules are read with `&` resolved;
    media and supports conditions where they hold; @import's sheets where readable; layers by sheet order. `said`: what
-   it could not weigh, as lines (a rule in a container query, not evaluated here; an unreadable @import; two rules
+   it could not weigh, as lines (a rule in a container query, not evaluated here; an unreadable @import or, with `n` null, stylesheet; two rules
    giving one field different values across layers or with !important, none taken; among the rest the most specific,
    then the last, wins; a value
    that comes to no length). `matched`: the selectors that held. `hiddenAll`: every element `n` holds is drawn as none
@@ -152,7 +152,7 @@ export function emptyRuleOf(n, forms, min, within = null, unsized = UNSIZED) {
     if (!hits.length || hits[hits.length - 1].rule !== r) said.push(...held);
     if (r.cssRules && r.cssRules.length) visit(r.cssRules, own.join(', '), layer);
   } };
-  for (const sheet of document.styleSheets) { let list = null; try { list = sheet.cssRules; } catch { /* another origin: none of ours */ } if (list) visit(list, null, null); }
+  for (const sheet of document.styleSheets) { let list = null; try { list = sheet.cssRules; } catch { /* another origin's: said once, where no box is asked of */ if (!n) said.push(`${sheet.href}: a stylesheet not readable here, its rules not read`); } if (list) visit(list, null, null); }
   // (what a custom property the component's rules reach, itself or through another, is registered as or holds that no
   // field does: its @property, css-properties-values-api-1 §2; a time or an easing, css-values-4 §7.2, css-easing-2 §2)
   if (!n) {
