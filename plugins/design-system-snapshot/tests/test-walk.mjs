@@ -2564,11 +2564,18 @@ ok("a mirror and a turn are carried apart", both.flip === "x" && both.rotation =
 
   const partly = words({ boundVariables: { fontSize: alias("One") }, getStyledTextSegments: () => [{ boundVariables: { fontSize: alias("One")[0] } }, { boundVariables: {} }] }), partlyRead = await walk(partly, 1);
   ok("…and one bound in a part alone, which Figma lists as the whole text's (figma-fact:part-bound-reads-as-bound), is said unread too", !("bindings" in partlyRead) && eq(unrecorded(partly, partlyRead), ["Words.boundVariables.fontSize"]), JSON.stringify([partlyRead, unrecorded(partly, partlyRead)]));
-  const slanted = words({ fontName: mixed, getStyledTextSegments: cut([0, -10].map((slnt, i) => ({ start: i, end: i + 1, fontName: { family: "Inter", style: "Regular", variationSettings: { slnt } } }))) });
+  // a variable font's axes, as Figma states them (FontName.variationSettings), on the text and on each of its parts; one the
+  // family has and Figma leaves out (figma-fact:axes-beside-the-style-name) is null: no value stated
+  const face = (variationSettings, more) => ({ family: "Inter", style: "Regular", ...more, variationSettings });
+  const slanted = words({ fontName: mixed, getStyledTextSegments: cut([0, -10].map((slnt, i) => ({ start: i, end: i + 1, fontName: face({ slnt }) }))) }), slantedRead = await walk(slanted, 1);
   // covers walk: css-font-variation
-  ok("…and parts that differ in a font axis alone, their weight aside, are said unread (figma-fact:axes-beside-the-style-name)", eq(unrecorded(slanted, await walk(slanted, 1)), ["Words.fontName.variationSettings"]), JSON.stringify(unrecorded(slanted, await walk(slanted, 1))));
-  const oneFace = async (variationSettings) => { const n = words({ fontName: { family: "Inter", style: "Regular", variationSettings } }); return unrecorded(n, await walk(n, 1)); };
-  ok("…and so is an axis the whole text has, its weight aside", eq([await oneFace({ slnt: -10, wght: 400 }), await oneFace({ wght: 650 }), await oneFace({}), await oneFace(undefined)], [["Words.fontName.variationSettings"], [], [], []]), JSON.stringify(await oneFace({ slnt: -10 })));
+  ok("parts that differ in a font axis alone each say their own, and nothing is said unread", eq((slantedRead.styledTextSegments || []).map((r) => r.variationSettings), [{ slnt: 0 }, { slnt: -10 }]) && eq(unrecorded(slanted, slantedRead), []), JSON.stringify([slantedRead, unrecorded(slanted, slantedRead)]));
+  const oneFace = async (variationSettings, more) => { const n = words({ fontName: face(variationSettings), ...more }), o = await walk(n, 1); return [o.variationSettings, unrecorded(n, o)]; };
+  ok("a text says every axis Figma states, in one order whatever Figma's, a styled one too; a static font's says none", eq([await oneFace({ wght: 400, slnt: -10 }), await oneFace({ slnt: -10 }, { textStyleId: "S:1" }), await oneFace({}), await oneFace(undefined)], [[{ slnt: -10, wght: 400 }, []], [{ slnt: -10 }, []], [undefined, []], [undefined, []]]), JSON.stringify([await oneFace({ wght: 400, slnt: -10 }), await oneFace({ slnt: -10 }, { textStyleId: "S:1" })]));
+  ok("…and so does one face Figma reads as mixed", eq((await text({ fontName: mixed, getStyledTextSegments: cut([{ start: 0, end: 9, fontName: face({ slnt: -10 }) }]) })).variationSettings, { slnt: -10 }));
+  { const was = figma.getFontFamilyVariationAxes; figma.getFontFamilyVariationAxes = (f) => { if (f === "Gone") throw new Error("unknown family"); return f === "Inter" ? ["opsz", "slnt", "wght"] : null; };
+    try { ok("…an axis its family has and Figma states no value of is null, never a default; a family Figma does not know adds none", eq([(await oneFace({ slnt: 0, wght: 400 }))[0], (await oneFace({ slnt: 0 }, { fontName: face({ slnt: 0 }, { family: "Gone" }) }))[0]], [{ opsz: null, slnt: 0, wght: 400 }, { slnt: 0 }])); }
+    finally { if (was) figma.getFontFamilyVariationAxes = was; else delete figma.getFontFamilyVariationAxes; } }
 
   // covers walk: css-fixed
   ok("a frame says how many of its layers stay put while it scrolls, and nothing where none does", (await on({ numberOfFixedChildren: 2 })).numberOfFixedChildren === 2 && !("numberOfFixedChildren" in await on({ numberOfFixedChildren: 0 })));

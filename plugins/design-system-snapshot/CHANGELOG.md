@@ -1,6 +1,10 @@
 # Changelog — Design system snapshot
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.148.0] - 2026-12-23
+### Added
+- A text's variable font axes are recorded, `variationSettings` by axis tag as Figma states them, on the text and on each of its parts; they were only listed in `unrecorded`. An axis the family has and Figma states no value of is null. Retake needed for them to show.
+
 ## [0.147.2] - 2026-12-23
 ### Fixed
 - A gradient's stop bound to a variable Figma does not answer is named by the variable's id, as a paint is; it was written as its colour, as if nothing were bound. Retake needed for it to show.

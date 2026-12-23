@@ -1,4 +1,4 @@
-// Design system snapshot — v0.147.2 · plugin-standard v1.1.0
+// Design system snapshot — v0.148.0 · plugin-standard v1.1.0
 // @ts-check
 // Reads everything a codebase takes from a design file and posts it to a
 // local server (the toolkit's snapshot ROUTER, which hands it to whichever
@@ -1498,7 +1498,7 @@ let treeName = '';
    as nothing, because the field was recorded nowhere in the older snapshot
    (review of 2 October 2026, round 4). Kept equal to package.json by
    tests/test-walk.mjs. */
-const VERSION = '0.147.2';
+const VERSION = '0.148.0';
 
 /**
  * An instance sized as its component `v` is drawn: resized only where it is
@@ -1820,11 +1820,22 @@ async function reactionsOf(n) {
   reactionsUnread.set(list, [...unread]);
   return list;
 }
+/* A face's variable font axes as Figma states them, by tag in one order (FontName.variationSettings, 0.148.0), none for a
+   static font. One the family has (figma.getFontFamilyVariationAxes) and the face leaves out, as `opsz` can be
+   (figma-fact:axes-beside-the-style-name), is null: no value stated. A family Figma does not know adds none. */
+/** @param {any} f @returns {{ variationSettings?: Record<string, number | null> }} */
+function axesOf(f) {
+  const own = f && f.variationSettings, ask = /** @type {any} */ (figma).getFontFamilyVariationAxes;
+  if (!own || !Object.keys(own).length) return {};
+  /** @type {string[]} */ let has = [];
+  if (typeof ask === 'function') try { has = ask.call(figma, f.family) || []; } catch { has = []; }
+  return { variationSettings: Object.fromEntries([...new Set([...Object.keys(own), ...has])].sort().map((k) => [k, typeof own[k] === 'number' ? round(own[k]) : null])) };
+}
 /* The fields a text's parts can differ in, but for their fills (`fillRanges`), each as a text layer records it (0.145.0). */
 const SPAN = (/** @type {any} */ v) => (v.unit === 'AUTO' ? 'auto' : round(v.value) + (v.unit === 'PERCENT' ? '%' : ''));
 /** @type {Record<string, (v: any) => any>} */
 const RUN_FIELDS = {
-  textStyleId: async (v) => ({ textStyle: (await styleName(v)) || 'literal' }), fontSize: (v) => ({ fontSize: round(v) }), fontName: (v) => ({ fontFamily: v.family, fontStyle: v.style }), fontWeight: (v) => ({ fontWeight: v }),
+  textStyleId: async (v) => ({ textStyle: (await styleName(v)) || 'literal' }), fontSize: (v) => ({ fontSize: round(v) }), fontName: (v) => ({ fontFamily: v.family, fontStyle: v.style, ...axesOf(v) }), fontWeight: (v) => ({ fontWeight: v }),
   lineHeight: (v) => ({ lineHeight: SPAN(v) }), letterSpacing: (v) => ({ letterSpacing: SPAN(v) }), textCase: (v) => ({ textCase: v }), textDecoration: (v) => ({ textDecoration: v }), textWrapStyle: (v) => ({ textWrapStyle: v }),
   paragraphSpacing: (v) => ({ paragraphSpacing: round(v) }), paragraphIndent: (v) => ({ paragraphIndent: round(v) }), listSpacing: (v) => ({ listSpacing: round(v) }),
   hyperlink: (v) => ({ hyperlink: { type: v.type, value: v.value } }), openTypeFeatures: (v) => (Object.keys(v).length ? { openTypeFeatures: { ...v } } : {}),
@@ -2161,17 +2172,19 @@ async function walk(n, depth, at, inInstance = false, asFrame = false) {
     // A text with no style has no name to say its size and face with, so they
     // are said as they are: the contract writes them as values, and code read
     // its browser's default 16px where nothing recorded the 12px drawn.
+    // A variable font's text (its segments carry variationSettings) reads its
+    // fontName as mixed in one face: the segments say the face, and only
+    // where they all agree on it.
+    /** @type {any} */ let f = n.fontName;
+    if (typeof f === 'symbol' && typeof n.getStyledTextSegments === 'function') {
+      // (a face at another weight of its axes is another face)
+      const each = n.getStyledTextSegments(['fontName']).map((s) => s.fontName);
+      f = new Set(each.map((x) => JSON.stringify([x.family, x.style, axesOf(x)]))).size === 1 ? each[0] : null;
+    }
+    // (a styled text's too, which its style gives)
+    Object.assign(o, axesOf(f));
     if (o.textStyle === 'literal') {
       if (typeof n.fontSize === 'number') o.fontSize = round(n.fontSize);
-      // A variable font's text (its segments carry variationSettings) reads its
-      // fontName as mixed in one face: the segments say the face, and only
-      // where they all agree on it.
-      let f = n.fontName;
-      if (typeof f === 'symbol' && typeof n.getStyledTextSegments === 'function') {
-        // (a face at another weight of its axes is another face)
-        const faces = [...new Set(n.getStyledTextSegments(['fontName']).map((s) => JSON.stringify([s.fontName.family, s.fontName.style, s.fontName.variationSettings || null])))];
-        f = faces.length === 1 ? { family: JSON.parse(faces[0])[0], style: JSON.parse(faces[0])[1] } : null;
-      }
       if (f && typeof f === 'object') { o.fontFamily = f.family; o.fontStyle = f.style; }
       // (its weight as a number, which a face's name does not give: 0.145.0)
       if (typeof n.fontWeight === 'number') o.fontWeight = n.fontWeight;
@@ -2775,11 +2788,6 @@ function unrecorded(n, o) {
   if (n.type === 'TEXT') {
     const parts = 'styledTextSegments' in o, kept = /** @type {Record<string, unknown>} */ (o.bindings || {});
     for (const k of ['leadingTrim', 'openTypeFeatures', 'hyperlink', 'textDecorationStyle', 'textDecorationOffset', 'textDecorationThickness', 'textDecorationColor', 'textDecorationSkipInk']) if (typeof has[k] === 'symbol' && !(parts && k in RUN_FIELDS)) missing.push(`${n.name}.${k}`);
-    // (a text of one face whose axes say more than a weight: no key holds one, 0.147.1)
-    const axes = has.fontName && typeof has.fontName === 'object' && /** @type {any} */ (has.fontName).variationSettings;
-    if (axes && Object.keys(axes).some((k) => k !== 'wght')) missing.push(`${n.name}.fontName.variationSettings`);
-    // (parts whose font axes differ, but for a weight, which `fontWeight` holds: figma-fact:axes-beside-the-style-name)
-    if (typeof has.fontName === 'symbol' && typeof n.getStyledTextSegments === 'function' && new Set(n.getStyledTextSegments(['fontName']).map((s) => JSON.stringify(Object.entries(s.fontName.variationSettings || {}).filter(([k]) => k !== 'wght').sort()))).size > 1) missing.push(`${n.name}.fontName.variationSettings`);
     // (a field its parts bind to more than one variable, or one Figma did not give; a text of one style leaves them to it)
     if (typeof n.textStyleId === 'symbol' || !n.textStyleId) for (const [field, keys] of TEXT_FIELDS) if (!(field in kept)) for (const k of keys) if ([].concat((n.boundVariables || {})[k] || []).length) missing.push(`${n.name}.boundVariables.${k}`);
   }

@@ -97,9 +97,27 @@ const FACE = ['fontFamily', 'fontSize', 'fontWeight', 'fontStyle', 'lineHeight']
 function textBindings(n, e, b) {
   for (const k of SPACING) if (b[k]) e[k] = b[k];
   if (n.textStyle !== 'literal' || !FACE.some((k) => b[k])) return;
+  e.typography = typeFields(n, b);
+}
+function typeFields(n, b = {}) {
   const { weight, slant } = typeof n.fontStyle === 'string' ? faceWeight(n.fontStyle) : {}, lh = n.lineHeight == null ? undefined : String(n.lineHeight);
-  const own = { fontFamily: n.fontFamily, fontSize: n.fontSize, fontWeight: weight, italic: slant ? true : undefined, fontStyle: undefined, lineHeight: lh === 'auto' ? 0 : lh === undefined || lh.endsWith('%') ? lh : +lh };
-  e.typography = Object.fromEntries(Object.entries(own).map(([k, v]) => [k, b[k] ? (WORDED.has(k) ? { token: b[k] } : b[k]) : v]).filter(([, v]) => v !== undefined));
+  const axes = axesBeside(n);
+  // (a face whose name gives no weight, `Condensed`, weighs what Figma says beside its axes)
+  const own = { fontFamily: n.fontFamily, fontSize: n.fontSize, fontWeight: weight === undefined && axes ? n.fontWeight : weight, italic: slant ? true : undefined, fontStyle: undefined, lineHeight: lh === 'auto' ? 0 : lh === undefined || lh.endsWith('%') ? lh : +lh, variationSettings: axes || undefined };
+  return Object.fromEntries(Object.entries(own).map(([k, v]) => [k, b[k] ? (WORDED.has(k) ? { token: b[k] } : b[k]) : v]).filter(([, v]) => v !== undefined));
+}
+/* A text's font axes (the walk's variationSettings) that its family, weight and slant do not say already, null where they
+   say them all: the weight they give, and upright and a normal width, which CSS sets an axis to where nothing is written
+   (CSS Fonts 4 §7.12: font-style normal is slnt 0 and ital 0, font-width normal 100%). A null, no value stated, is a gap (flatten). */
+function axesBeside(n) {
+  const { weight = n.fontWeight, slant } = typeof n.fontStyle === 'string' ? faceWeight(n.fontStyle) : {}, said = { wght: weight, wdth: 100, ...(!slant && { slnt: 0, ital: 0 }) };
+  const kept = Object.entries(n.variationSettings || {}).filter(([k, v]) => typeof v === 'number' && v !== said[k]);
+  return kept.length ? Object.fromEntries(kept) : null;
+}
+// a text with no style by its values: the one string, or its fields where it has an axis no string says; null where the walk gives no size, family or line height
+function typeOf(n) {
+  const whole = axesBeside(n) && typeof n.fontSize === 'number' && n.fontFamily && n.lineHeight != null && typeFields(n);
+  return whole && whole.fontWeight !== undefined ? whole : typeFromFigma(n);
 }
 /* What a layer states only in part, by the contract field it is in: what Figma names by an id that the walk could not
    name (a pattern's source, a reaction's destination, variable or mode, outside the component or its library), and a
@@ -151,8 +169,8 @@ function textRuns(n) {
     if (!s) return;
     const run = { start, end: cuts[i + 1] }, whole = { ...n, ...s };
     const styled = whole.textStyle && whole.textStyle !== 'literal' && whole.textStyle !== 'mixed';
-    if (['textStyle', 'fontSize', 'fontFamily', 'fontStyle', 'fontWeight', 'lineHeight'].some((k) => s[k] !== undefined)) {
-      const value = styled ? whole.textStyle : VALUES && typeFromFigma(whole);
+    if (['textStyle', 'fontSize', 'fontFamily', 'fontStyle', 'fontWeight', 'lineHeight', 'variationSettings'].some((k) => s[k] !== undefined)) {
+      const value = styled ? whole.textStyle : VALUES && typeOf(whole);
       run.typography = value || 'literal';
     }
     if (!styled) {
@@ -415,7 +433,7 @@ function element(n, parent, known, up = null, axes = [], turned = false, kinds =
   if (n.type === 'TEXT') {
     // a library style by its name; a text with none (the snapshot's literal) by its values, in the form code reads them
     // in (rules.mjs typeValue), where the snapshot holds them (0.82.0 on), else said as literal; several styles, mixed
-    if (n.textStyle) e.typography = (VALUES && n.textStyle === 'literal' && typeFromFigma(n)) || n.textStyle;
+    if (n.textStyle) e.typography = (VALUES && n.textStyle === 'literal' && typeOf(n)) || n.textStyle;
     if (n.textAlign) e.textAlign = TEXT_ALIGN[n.textAlign] || n.textAlign;
     if (n.maxLines) e.maxLines = n.maxLines;
     if (n.truncate) e.truncate = true;
@@ -905,6 +923,11 @@ function flatten(list, characters = new Map(), known = [], axes = [], turned = n
     }
     if (Array.isArray(node.styledTextSegments) && (textRuns(node) || []).some((r) => r.typography === 'literal')) gap(`${id}.styledTextSegments`, 'text-run', 'a part of this text whose size, line height or face the walk does not give in full');
     if (node.type === 'TEXT' && node.leadingTrim && e.leadingTrim === undefined) gap(`${id}.leadingTrim`, 'text-style-trim', `its leading trim ${node.leadingTrim} is its text style's, which the walk records no trim for`);
+    // (a text's own axes, or each part's: a style's name says none of them, but the weight and an upright, normal face)
+    for (const [kind, why, has] of [
+      ['font-axis', 'a variable font axis of its family that Figma states no value of', (s) => Object.values(s.variationSettings || {}).includes(null)],
+      ['text-style-axes', 'its variable font axes are its text style\'s, which the walk records none for', (s) => s.textStyle && s.textStyle !== 'literal' && s.textStyle !== 'mixed' && Object.keys(axesBeside(s) || {}).some((k) => k !== 'wght')],
+    ]) if (node.type === 'TEXT' && [node, ...(node.styledTextSegments || []).map((s) => ({ textStyle: node.textStyle, ...s }))].some(has)) gap(`${id}.typography`, kind, why);
     if (node.textStyle === 'mixed' && FACE.some((k) => (node.bindings || {})[k])) gap(`${id}.typography`, 'text-binding', 'a text of several faces binds a field of its face to a variable, which no one face holds');
     for (const [field, v] of [[node.type === 'TEXT' ? 'color' : 'background', [node.fills, node.fillRanges]], ['border', node.strokes], ['shadow', node.effectLayers], ['reactions', node.reactions], ['hiddenFills', node.hiddenFills]]) for (const kind of unnamedIn(v)) gap(`${id}.${field}`, kind, WHY[kind]);
     if (node.strokeStyle != null && !(e.border && e.border.strokeStyle)) gap(`${id}.border`, 'stroke-style', `its stroke style ${node.strokeStyle} is on a stroke that draws nothing, which no border says`);
@@ -1847,12 +1870,13 @@ function unsayable(x, y, reading, overlap = true) {
 /* A stroke in the form a reading from code can say it, for a reading only (to-figma's dashes and line equivalences): a
    dash as dashed, its pattern and cap unstated in CSS; a line's stroke (a graphic of no width or height) without its
    alignment, which draws it nowhere else. So a placed layer code draws as its component does is its component's. */
-function strokeForm(e, reading) {
+function strokeForm(e, reading, pathed) {
   if (!reading || !e || !e.border || typeof e.border !== 'object') return e;
   const b = { ...e.border };
   if (b.dash) { b.dash = 'dashed'; delete b.cap; }
-  // (nor its miter limit, its width along the path or its colour style, which no CSS border states)
-  for (const k of ['strokeMiterLimit', 'variableWidthStrokeProperties', 'strokeStyle']) delete b[k];
+  // (nor its width along the path or its colour style, which no CSS states; its miter limit only on a path, `pathed`: SVG's
+  // stroke-miterlimit, which css.mjs writes and from-code-looks.mjs reads, where no CSS border has one)
+  for (const k of ['variableWidthStrokeProperties', 'strokeStyle', ...(pathed ? [] : ['strokeMiterLimit'])]) delete b[k];
   // (only a centred one: an inside or outside stroke on a shape of no size draws nothing in Figma, while CSS draws an edge)
   if (e.kind === 'graphic' && (e.width === 0 || e.height === 0) && b.align === 'center') delete b.align;
   return { ...e, border: b };
@@ -2107,7 +2131,7 @@ function ownInsides(anatomy, mains, { partial = false, whole = new Set(), colour
       if (!reading && anatomy[k].kind !== 'instance' && modesCleared(anatomy[k], x3).length) return false;
       // (a layer of an instance nested in this one has its position-less constraints left out at that instance's own
       // turn, as this component's own contract already has them: compared so, where the component's part has none)
-      const y1 = asGlyphOf(ledAs(anatomy[k], x3, anatomy, id, m), x3, reading), x = strokeForm(unsayable(x3, anatomy[k], reading, overlaps(M, mk, m)), reading), y0 = strokeForm(y1, reading);
+      const y1 = asGlyphOf(ledAs(anatomy[k], x3, anatomy, id, m), x3, reading), pathed = !!(x3.paths || (y1 && y1.paths)), x = strokeForm(unsayable(x3, anatomy[k], reading, overlaps(M, mk, m)), reading, pathed), y0 = strokeForm(y1, reading, pathed);
       const y = readAs(host(k) !== id && y0.constraints && !y0.absolute && !x.constraints ? (({ constraints: _, ...r }) => r)(y0) : y0, x, reading);
       if (swapped.some((s) => mk.startsWith(s + '/'))) { const bare = (o) => Object.fromEntries(Object.entries(o).filter(([f]) => !SHAPE_OF.has(f))); return look(arcForm(bare(y))) === look(arcForm(bare(x))); }
       if (look(arcForm(y)) === look(arcForm(x))) return true;
@@ -2568,6 +2592,7 @@ function deriveWith(...args) {
    the walk gains is held here by test-contract.mjs, which reads the walk's code (spec-keys.mjs walkKeys); a value it gains
    under a key it had, the walk's keys do not show: blendMode's NORMAL, written with its value. */
 const FACTS = {
+  '0.148.0': ['variationSettings'],
   '0.146.0': ['bindings fontStyle', 'hiddenFills', 'scrollBehavior', 'source'],
   '0.145.0': ['blendMode NORMAL', 'counterAxisAlignContent', 'fontWeight', 'gridAutoTracks', 'gridItemsPositioning', 'hyperlink', 'layoutGrids', 'leadingTrim', 'maskType', 'noiseSize', 'numberOfFixedChildren', 'openTypeFeatures', 'overflowDirection', 'reactions', 'scaleMode', 'secondaryColor', 'strokeMiterLimit', 'strokeStyle', 'styledTextSegments', 'targetAspectRatio', 'variableWidthStrokeProperties'],
   '0.100.6': ['bound blur'],

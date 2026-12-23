@@ -58,11 +58,14 @@
 "shadow.layers.startOffset": ["x","y"],
 "styledTextSegments": ["color","end","fillStyle","hyperlink","letterSpacing","start","textCase","textDecoration","typography"],
 "styledTextSegments.hyperlink": ["type","value"],
+"styledTextSegments.typography": ["fontFamily","fontSize","fontWeight","lineHeight","variationSettings"],
+"styledTextSegments.typography.variationSettings": ["slnt"],
 "targetAspectRatio": ["x","y"],
-"typography": ["fontFamily","fontSize","fontStyle","fontWeight","italic","lineHeight"],
+"typography": ["fontFamily","fontSize","fontStyle","fontWeight","italic","lineHeight","variationSettings"],
 "typography.fontFamily": ["token"],
 "typography.fontStyle": ["token"],
 "typography.lineHeight": ["token"],
+"typography.variationSettings": ["slnt","wdth","wght"],
 "variant": ["add","combination","remove","set","when"]
 },
 "read": {
@@ -75,7 +78,6 @@
 "layout.grid.rowSizes": ["value"],
 "padding": ["bottom","top"],
 "part": ["animation","cornerShape","filter","foreign","margin","positionAnchor","transition"],
-"typography": ["variationSettings"],
 "typography.variationSettings": ["opsz"]
 }
 }
