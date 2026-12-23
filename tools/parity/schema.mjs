@@ -29,6 +29,10 @@ import { parseColour, parseShadow, parseGradient, parseRadial } from './values.m
    the differ reports no row (the reason is a row of its own elsewhere). */
 export const SKIP = Symbol('not judged');
 
+/* What a kind's `read` returns when the page does not answer: the differ says why, as it says an expectation it cannot
+   state. Never a match, never dropped. */
+export const unread = (why) => ({ unread: why });
+
 const COLOUR_IN = /rgba?\([^)]*\)|color\([^)]*\)|#[0-9a-fA-F]{3,8}/;
 
 /* A number and its unit: `12px` → [12, 'px']; a bare number has no unit, and
@@ -221,6 +225,75 @@ export const KINDS = {
 
   // Whether the element isolates what blends inside it: every stacking context does (compositing-1 §isolation). A flex
   // item's z-index makes one with no position set; its parent is not in the record, so that one is not seen here.
+  /* An element cut to a mask beside it (css-masking-1): its own clip-path or mask-image. An ancestor's is not in the
+     record, so an element with neither is said. A luminance mask is one only where mask-mode says so. */
+  masked: {
+    reads: ['clip-path', 'mask-image', 'mask-mode'],
+    read: ({ record: r }) => {
+      const set = (v) => v !== undefined && v !== '' && v !== 'none';
+      return set(r['mask-image']) ? (r['mask-mode'] === 'luminance' ? 'LUMINANCE' : 'ALPHA') : set(r['clip-path']) ? 'VECTOR' : unread('a mask beside this layer, where the element has no clip-path or mask-image of its own: an ancestor\'s is not read');
+    },
+    // (a store from before the type was recorded: that it is cut is all that is asked)
+    compare: (e, a) => !/^[A-Z]+$/.test(e) || (e === 'LUMINANCE') === (a === 'LUMINANCE'),
+  },
+  // How far an element is scaled: its transform's, its scale's and its zoom's together (css-transforms-2 §ctm, css-viewport-1 §zoom).
+  scaled: {
+    reads: ['transform', 'scale', 'zoom'],
+    read: ({ record: r }) => {
+      const m = /^matrix\(([^)]*)\)$/.exec(r.transform || ''), [a, b, c, d] = m ? m[1].split(',').map(Number) : [1, 0, 0, 1];
+      if (!m && r.transform && r.transform !== 'none') return unread(`a scale inside ${r.transform}`);
+      const [sx = 1, sy = sx] = !r.scale || r.scale === 'none' ? [] : r.scale.split(/\s+/).map(Number), z = parseFloat(r.zoom);
+      return +(Math.sqrt(Math.abs((a * d - b * c) * sx * sy)) * (Number.isFinite(z) ? z : 1)).toFixed(4);
+    },
+    compare: (e, a, _, t = {}) => near(e, a, (t.scaled || 0) + 1e-3),
+  },
+  // Punctuation hung outside the line (css-text-4 §hanging-punctuation-property); a browser without the property reports nothing.
+  hangs: {
+    read: ({ record }) => record['hanging-punctuation'] || unread('hanging punctuation, on a browser that has no hanging-punctuation'),
+    compare: (e, a) => a.split(/\s+/).includes(e),
+  },
+  // What only an element's own paragraphs or list items say (probe.mjs -paragraph-gap, -item-gap, -item-position).
+  parts: {
+    read: ({ record, assertion: a }) => record[a.prop] || unread(`${a.from}, where the element holds no two ${a.prop === '-paragraph-gap' ? 'paragraphs' : 'list items'} to read it from`),
+    compare: (e, a, _, t = {}) => (/px$/.test(e) ? near(parseFloat(e), parseFloat(a), (t.length || 0) + 0.01) : e === a),
+  },
+  /* Which of two overlapping layers of one parent is on top: the higher z-index, and at one z-index the later in the
+     document (CSS2 Appendix E). `expected` is where this layer is beside each earlier one it overlaps. */
+  stacked: {
+    core: true,
+    reads: ['z-index'],
+    read: ({ record: r, measured, assertion: a }) => {
+      const z = (x) => (Number.isFinite(parseFloat(x['z-index'])) ? parseFloat(x['z-index']) : 0);
+      if (!a.over.length) return SKIP; // the bottom one: each layer over it asks
+      const lost = a.over.filter((l) => !measured[l]);
+      if (lost.length) return unread(`which of ${lost.join(', ')} and this layer is on top, where the first is not measured`);
+      const under = (p) => z(p) > z(r) || (z(p) === z(r) && p.self > r.self);
+      const all = a.over.map((l) => under(measured[l]));
+      return all.every(Boolean) ? 'under' : all.some(Boolean) ? 'between' : 'over';
+    },
+    compare: (e, a) => e === a,
+  },
+  /* What a layer out of its parent's flow keeps when the parent is another size: its distance from an edge, both, the
+     centre's, or its share. The insets are the used ones (CSSOM §resolved-values), with the margins and the translation. */
+  pinned: {
+    reads: ['position', 'left', 'right', 'top', 'bottom', 'margin-top', 'margin-right', 'margin-bottom', 'margin-left', 'width', 'height', 'transform', 'translate'],
+    read: ({ record: r, assertion: a }) => {
+      if (!/^(absolute|fixed)$/.test(r.position)) return unread(`the constraint ${a.expected.pin}, where the element is in its parent's flow`);
+      const x = a.prop === '-pin-h', [s0, s1] = x ? ['left', 'right'] : ['top', 'bottom'], size = parseFloat(r[x ? 'width' : 'height']);
+      const m = /^matrix\(([^)]*)\)$/.exec(r.transform || ''), of = !r.translate || r.translate === 'none' ? '0' : r.translate.split(/\s+(?![^(]*\))/)[x ? 0 : 1] || '0';
+      const move = (m ? +m[1].split(',')[x ? 4 : 5] : 0) + (/%$/.test(of) ? (parseFloat(of) / 100) * size : parseFloat(of));
+      const near0 = parseFloat(r[s0]) + (parseFloat(r[`margin-${s0}`]) || 0) + move, far = parseFloat(r[s1]) + (parseFloat(r[`margin-${s1}`]) || 0) - move;
+      return [near0, far, size].every(Number.isFinite) ? { near: near0, far, size } : unread(`the constraint ${a.expected.pin}, where the element's insets are no lengths`);
+    },
+    show: (v) => (v && typeof v === 'object' ? `${v.pin ? `${v.pin}: ` : ''}${+v.near.toFixed(2)} before, ${+v.size.toFixed(2)}, ${+v.far.toFixed(2)} after` : v),
+    compare: (e, a, _, t = {}) => {
+      const tol = (t.position || 0) + 0.01, all = (v) => v.near + v.size + v.far, share = (v, k) => v[k] / all(v);
+      if (e.pin === 'SCALE') return ['near', 'size'].every((k) => Math.abs(share(e, k) - share(a, k)) <= 0.005);
+      // (Figma's middle is rounded to whole px, up to a half off: figma-fact:centre-follows-rounded-middle)
+      if (e.pin === 'CENTER') return near((e.near - e.far) / 2, (a.near - a.far) / 2, tol + 0.5);
+      return (e.pin === 'MAX' || near(e.near, a.near, tol)) && (e.pin === 'MIN' || near(e.far, a.far, tol));
+    },
+  },
   isolated: {
     reads: ['isolation', 'opacity', 'position', 'z-index', 'transform', 'rotate', 'scale', 'translate', 'filter', 'backdrop-filter', 'perspective', 'clip-path', 'mask-image', 'mix-blend-mode'],
     read: ({ record: r }) => {
@@ -232,10 +305,10 @@ export const KINDS = {
   },
 
   // How an image fills its box: a background's size, repeat and place, or an img's object-fit. An element that paints no
-  // image of its own (its image is a child element's) has nothing to ask.
+  // image of its own is said: its image may be a child element's, which this record does not hold.
   imageFit: {
     reads: ['background-image', 'background-size', 'background-repeat', 'background-position', 'object-fit'],
-    read: ({ record: r }) => (/url\(|image-set\(/.test(r['background-image'] || '') ? { size: r['background-size'], repeat: r['background-repeat'], position: r['background-position'] } : r.attrs && r.attrs.src !== undefined ? { fit: r['object-fit'] } : SKIP),
+    read: ({ record: r }) => (/url\(|image-set\(/.test(r['background-image'] || '') ? { size: r['background-size'], repeat: r['background-repeat'], position: r['background-position'] } : r.attrs && r.attrs.src !== undefined ? { fit: r['object-fit'] } : unread('an image fill, where the element draws no image itself: a child element\'s is not read')),
     show: (v) => (v && typeof v === 'object' ? Object.entries(v).map(([k, x]) => `${k} ${Array.isArray(x) ? x.map((y) => (y === null ? 'any' : `${y}%`)).join(' ') : x}`).join(', ') : v),
     compare: (e, a) => {
       if (e.repeat) return a.repeat === e.repeat;
@@ -572,6 +645,7 @@ export const PROPS = new Set([
   'text-decoration-skip-ink', 'text-indent', 'text-box-trim', 'text-box-edge', 'font-feature-settings',
   '-stacking', '-clipped', '-present', '-ring-width', '-ring-offset', '-ring-color', '-ring-radius', '-ring-drawn', '-inner-ring-width', '-inner-ring-color', '-inner-ring-drawn', '-rings', '-stroke',
   '-max-lines', '-truncate', '-text', '-x', '-y', '-children', '-flip', '-isolated', '-image-fit', '-scrolls', '-wrap-style',
+  '-masked', '-scale', 'hanging-punctuation', '-paragraph-gap', '-item-gap', '-item-position', '-on-top', '-pin-h', '-pin-v', '-reactions', 'font-style',
 ]);
 
 /*
@@ -584,7 +658,7 @@ export const NUMERIC = new Set([
   'width', 'height', 'min-width', 'min-height', 'max-width', 'max-height',
   ...SIDES.flatMap((s) => [`padding-${s}`, `border-${s}-width`]),
   'row-gap', 'column-gap', 'line-height', 'letter-spacing', 'font-size', 'opacity', 'stroke-width', 'margin-top', 'margin-left', 'text-indent', 'text-underline-offset', 'text-decoration-thickness',
-  '-ring-width', '-ring-offset', '-ring-radius', '-inner-ring-width', '-x', '-y',
+  '-ring-width', '-ring-offset', '-ring-radius', '-inner-ring-width', '-x', '-y', '-paragraph-gap', '-item-gap', '-scale',
   // a radius is bounded by its largest per-corner difference, a turn in
   // degrees (KINDS radius.off, rotation.off): left out until 2 Oct, a waiver
   // on either excused 8px against 999px, or any turn, forever

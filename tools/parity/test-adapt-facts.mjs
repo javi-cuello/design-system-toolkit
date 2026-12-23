@@ -110,7 +110,62 @@ ok('a layer a boolean shows is measured while it is on, and a difference where t
   return row(true, drawn) === 'match,match' && row(false, drawn) === 'present' && row(false, { Icon: { '-rendered': 'no' } }) === 'absent';
 })());
 
-ok('every key the whole-design walk writes on a layer is read or says why not', ['overflowDirection', 'numberOfFixedChildren', 'reactions', 'trigger', 'actions', 'styledTextSegments', 'fontWeight', 'imageTransform', 'scalingFactor', 'filters', 'scaleMode', 'tileType', 'spacing', 'horizontalAlignment',
+// what the differ says of a layer: its rows, by kind
+const rows = (node, record, prop) => diff([{ layer: 'X', selector: '.x', assertions: get(node, prop) }], { X: record });
+ok('an image the element does not draw itself is said, never passed over', (() => { const [r, ...more] = rows(image('IMAGE:FILL'), { 'background-image': 'none', attrs: {} }, '-image-fit'); return !more.length && r.kind === 'unresolved' && /child element/.test(r.detail); })());
+// one layer among its siblings, as the mapping addresses them
+const among = (parent, kids, name) => adapt({ name: 'P', type: 'FRAME', w: 100, h: 50, sizing: 'FIXED/FIXED', ...parent, children: kids.map((k) => ({ type: 'FRAME', sizing: 'FIXED/FIXED', x: 0, y: 0, w: 10, h: 10, ...k })) }, { layers: Object.fromEntries(kids.map((k) => [k.name, `.${k.name}`])) }, { snapshot: SNAPSHOT, tier: 'Dark', parity: { position: true } }).find((d) => d.layer === name);
+const kinds = (doc, prop, measured) => diff([{ ...doc, assertions: doc.assertions.filter((a) => a.prop === prop) }], measured).map((r) => r.kind).join();
+// https://www.w3.org/TR/css-masking-1/#the-mask-mode; https://developers.figma.com/docs/plugins/api/properties/nodes-ismask: a mask masks its subsequent siblings
+// covers parity: mask
+ok('what follows a mask is cut by one, by luminance only where the mask is; a layer before it is not asked, and one that draws no cut is said', (() => {
+  const of = (maskType, name = 'B') => among({}, [{ name: 'A' }, { name: 'M', mask: true, ...(maskType && { maskType }) }, { name: 'B' }], name), at = (t, B) => kinds(of(t), '-masked', { B });
+  return at('LUMINANCE', { 'mask-image': 'url("m.svg")', 'mask-mode': 'luminance' }) === 'match' && at('LUMINANCE', { 'mask-image': 'url("m.svg")', 'mask-mode': 'alpha' }) === 'differs' && at('ALPHA', { 'mask-image': 'url("m.svg")', 'mask-mode': 'luminance' }) === 'differs'
+    && at('VECTOR', { 'clip-path': 'circle(50%)', 'mask-image': 'none' }) === 'match' && at('ALPHA', { 'clip-path': 'none', 'mask-image': 'none' }) === 'unresolved' && at(undefined, { 'mask-image': 'url("m.svg")', 'mask-mode': 'luminance' }) === 'match' && !of('ALPHA', 'A').assertions.some((a) => a.prop === '-masked');
+})());
+// https://www.w3.org/TR/css-transforms-2/#individual-transforms; https://developers.figma.com/docs/plugins/api/InstanceNode/#scalefactor
+// covers parity: instance-scale
+ok('an instance resized with the scale tool is scaled as much by the code, by transform, scale or zoom', [{ transform: 'matrix(1.5, 0, 0, 1.5, 0, 0)' }, { transform: 'none', scale: '1.5' }, { transform: 'none', zoom: '1.5' }].every((r) => meets({ type: 'INSTANCE', scaleFactor: 1.5 }, '-scale', r) === true)
+  && meets({ type: 'INSTANCE', scaleFactor: 1.5 }, '-scale', { transform: 'none', scale: 'none', zoom: '1' }) === false && get({ type: 'INSTANCE' }, '-scale').length === 0);
+// https://www.w3.org/TR/css-text-4/#hanging-punctuation-property
+// covers parity: hanging-punctuation
+ok('hung punctuation is hanging-punctuation: first; a browser without the property is said', (() => { const h = T({ hangingPunctuation: true }), at = (v) => rows(h, { 'hanging-punctuation': v }, 'hanging-punctuation')[0].kind; return at('first') === 'match' && at('none') === 'differs' && at('') === 'unresolved'; })());
+// https://www.w3.org/TR/css-lists-3/#list-style-position-property
+// covers parity: hanging-list
+ok('a list whose markers hang has them outside; a text that is no list is not asked', (() => { const h = (listType) => T({ hangingList: true, listType }), at = (v) => rows(h('UNORDERED'), { '-item-position': v }, '-item-position')[0].kind; return at('outside') === 'match' && at('inside') === 'differs' && at(null) === 'unresolved' && get(h('NONE'), '-item-position').length === 0; })());
+// https://developers.figma.com/docs/plugins/api/properties/TextNode-listspacing
+// covers parity: list-spacing
+ok('a list\'s items are as far apart as it says; a text that is no list is not asked', (() => { const h = (listType) => T({ listSpacing: 8, listType }), at = (v) => rows(h('ORDERED'), { '-item-gap': v }, '-item-gap')[0].kind; return at('8px') === 'match' && at('4px') === 'differs' && at(null) === 'unresolved' && get(h('NONE'), '-item-gap').length === 0; })());
+// https://developers.figma.com/docs/plugins/api/properties/TextNode-paragraphspacing
+// covers parity: paragraph-spacing
+ok('paragraphs are as far apart as the text says; one alone has none to space', (() => { const h = (text) => T({ paragraphSpacing: 12, text }), at = (v) => rows(h('One\nTwo'), { '-paragraph-gap': v }, '-paragraph-gap')[0].kind; return at('12px') === 'match' && at('0px') === 'differs' && at(null) === 'unresolved' && get(h('One'), '-paragraph-gap').length === 0; })());
+// https://www.w3.org/TR/CSS22/zindex.html; https://developers.figma.com/docs/plugins/api/properties/nodes-itemreversezindex
+// covers parity: reverse-z-index
+ok('of two layers that overlap the first is on top where the parent says so, by z-index or by document order', (() => {
+  const doc = (parent, x = 5) => among(parent, [{ name: 'A' }, { name: 'B', x }], 'B'), at = (za, zb, sa = 1, sb = 2) => kinds(doc({ firstOnTop: true }), '-on-top', { A: { self: sa, 'z-index': za }, B: { self: sb, 'z-index': zb } });
+  return at('2', '1') === 'match' && at('auto', 'auto') === 'differs' && at('1', '2') === 'differs' && at('auto', 'auto', 2, 1) === 'match' && kinds(doc({ firstOnTop: true }), '-on-top', { B: { self: 2, 'z-index': '1' } }) === 'unresolved'
+    && ![doc({}), doc({ firstOnTop: true }, 20)].some((d) => d.assertions.some((a) => a.prop === '-on-top'));
+})());
+// https://developers.figma.com/docs/plugins/api/Constraints/; https://www.w3.org/TR/cssom-1/#resolved-values: an inset resolves to its used value
+// (each on a parent the code draws twice as wide, 200 against 100: the layer is 10 wide at 60, so 30 from the end;
+// the stretched box, 60 to 170, also keeps each edge and the centre)
+// covers parity: constraint-min constraint-max constraint-center constraint-stretch constraint-scale
+for (const [pin, left, width] of [['MIN', 60, 10], ['MAX', 160, 10], ['CENTER', 110, 10], ['STRETCH', 60, 110], ['SCALE', 120, 20]]) {
+  ok(`a layer pinned ${pin} keeps what that says when its parent is wider, and no other place`, (() => {
+    const doc = among({}, [{ name: 'K', x: 60, constraints: `${pin}/MAX` }], 'K'), at = (l, w, more) => kinds(doc, '-pin-h', { K: { position: 'absolute', left: `${l}px`, right: `${200 - l - w}px`, width: `${w}px`, ...more } });
+    return at(left, width) === 'match' && [[60, 10], [160, 10], [110, 10], [60, 110], [120, 20]].filter(([l, w]) => l !== left || w !== width).every(([l, w]) => at(l, w) === 'differs' || (w === 110 && /^(MIN|MAX|CENTER)$/.test(pin)) || (l === 60 && pin === 'MIN'))
+      && at(left + width / 2, width, { translate: '-50%' }) === 'match' && at(left, width, { position: 'static' }) === 'unresolved';
+  })());
+}
+ok('a layer pinned inside a stroked parent is said', among({ strokes: ['#ff0000'] }, [{ name: 'K', constraints: 'MAX/MIN' }], 'K').assertions.some((a) => a.kind === 'unresolved' && a.prop === '-pin-h' && /stroke/.test(a.from)));
+ok('a prototype\'s reactions are said unread, and so is a shader', said({ reactions: [{ trigger: {}, actions: [] }] }, '-reactions', /unread/) && said({ fills: [{ type: 'SHADER' }] }, 'background-color', /SHADER/));
+// https://developers.figma.com/docs/plugins/api/VariableBindableTextField/: fontStyle, the face by its name
+ok('a face bound by its name is its weight and its slant; a name that says no weight is said, never 400', (() => {
+  const at = (name) => adapt({ ...T({ textStyle: 'S' }), sizing: 'HUG/HUG' }, { layers: { $root: '.r' } }, { snapshot: { ...SNAPSHOT, collections: { c: { modes: ['Dark'], values: { Dark: { Face: name } } } }, textStyles: [{ name: 'S', family: 'A', size: 10, weight: 400, bound: { fontStyle: { name: 'Face' } } }] }, tier: 'Dark' })[0].assertions, of = (n, p) => at(n).find((a) => a.prop === p);
+  return of('Semi Bold Italic', 'font-weight').expected === '600' && of('Semi Bold Italic', 'font-style').expected === 'italic' && of('Bold', 'font-style').expected === 'normal' && of('Fancy', 'font-weight').kind === 'unresolved';
+})());
+
+ok('every key the whole-design walk writes on a layer is read or says why not', ['documentationLinks', 'uri', 'overflowDirection', 'numberOfFixedChildren', 'reactions', 'trigger', 'actions', 'styledTextSegments', 'fontWeight', 'imageTransform', 'scalingFactor', 'filters', 'scaleMode', 'tileType', 'spacing', 'horizontalAlignment',
   'noiseType', 'noiseSize', 'density', 'clipToShape', 'lightIntensity', 'lightAngle', 'refraction', 'depth', 'dispersion', 'secondaryColor', 'startRadius', 'startOffset', 'endOffset'].every((k) => SPEC_KEYS[k] && (SPEC_KEYS[k].rule || REASONS.includes(SPEC_KEYS[k].why.because))));
 // toolkit-standard §D 0, principle B
 ok('the same design read twice gives the same assertions, and is left as it was', (() => {

@@ -76,12 +76,12 @@ export function diff(docs, measured, { waivers = {}, tolerances = {} } = {}) {
       // An expectation the adapter could not state — a token, a style, a
       // paint it cannot resolve — is a finding of its own, excused only by a
       // waiver that names it.
-      if (a.kind === 'unresolved') {
+      const say = (why) => {
         const w = asWaiver(waivers[`${doc.layer}.${a.prop}`]);
         if (w) rows.push({ layer: doc.layer, prop: a.prop, kind: 'waived', expected: null, actual: null, reason: w.reason, waiver: w.key || `${doc.layer}.${a.prop}`, ...(w.translated ? { translated: true } : null) });
-        else rows.push({ layer: doc.layer, prop: a.prop, kind: 'unresolved', detail: `nothing to compare: ${a.from} does not resolve` });
-        continue;
-      }
+        else rows.push({ layer: doc.layer, prop: a.prop, kind: 'unresolved', detail: why });
+      };
+      if (a.kind === 'unresolved') { say(`nothing to compare: ${a.from} does not resolve`); continue; }
       // A kind or prop outside the schema is a schema change that skipped the
       // schema: refused, never skipped.
       const K = KINDS[a.kind];
@@ -89,6 +89,7 @@ export function diff(docs, measured, { waivers = {}, tolerances = {} } = {}) {
       // Most kinds read one prop; a few read across the record or the layers.
       const actual = K.read ? K.read({ record: m, measured, assertion: a, doc }) : m[a.prop];
       if (actual === SKIP) continue;
+      if (actual && actual.unread) { say(`not read: ${actual.unread}`); continue; }
       const show = K.show || ((v) => v);
       const same = K.compare(a.expected, actual, a, tolerances);
       /* A hugged size the text slack excuses by a pixel or more is not a

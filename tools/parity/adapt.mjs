@@ -29,7 +29,7 @@
  */
 import { createRequire } from 'node:module';
 import { layerIndex } from './layers.mjs';
-import { parseColour, figmaWeight, radialOf, shadowOrder, blurOf } from './values.mjs';
+import { parseColour, figmaWeight, faceWeight, radialOf, shadowOrder, blurOf } from './values.mjs';
 import { cssName, tokenProperty } from '../tokens/names.mjs';
 import { propAttr } from '../shared/prop-attr.mjs';
 import { css, KINDS } from './schema.mjs';
@@ -878,7 +878,9 @@ export function assertionsFor(at, ctx) {
       };
       const family = via('fontFamily', style.family);
       const size = via('fontSize', style.size);
-      const weightRaw = via('fontWeight', style.weight);
+      // (a face bound by its name says the weight and the slant: Figma's fontStyle, "Semi Bold Italic")
+      const byName = style.bound && style.bound.fontStyle ? via('fontStyle') : null, face = byName && byName.unresolved === undefined ? faceWeight(byName.value) : null;
+      const weightRaw = !byName ? via('fontWeight', style.weight) : !face ? byName : face.weight ? { value: face.weight } : { unresolved: `the face ${byName.value}, whose name says no weight` };
       const weight = weightRaw.unresolved !== undefined ? weightRaw
         : typeof weightRaw.value === 'number' ? { value: String(weightRaw.value) }
           : figmaWeight(weightRaw.value) ? { value: String(figmaWeight(weightRaw.value)) } : { unresolved: `font weight ${weightRaw.value}` };
@@ -886,6 +888,7 @@ export function assertionsFor(at, ctx) {
       put('family', 'font-family', family, node.textStyle);
       put('fontSize', 'font-size', size.unresolved !== undefined ? size : { value: `${size.value}px` }, node.textStyle, sty);
       put('text', 'font-weight', weight, node.textStyle, sty);
+      if (face) add('text', 'font-style', face.slant ? 'italic' : 'normal', node.textStyle, sty);
       if (size.unresolved === undefined) {
         // Chrome reports a resolved line height in px, and `normal` when the
         // font decides it, which is not a number the design ever stated.
@@ -942,6 +945,34 @@ export function assertionsFor(at, ctx) {
   if (typeof node.paragraphIndent === 'number') {
     const name = bound(node, 'paragraphIndent');
     put('length', 'text-indent', name ? V.length(name) : { value: `${node.paragraphIndent}px` }, name || node.paragraphIndent);
+  }
+  // the space between paragraphs, where the words are more than one and no list (Figma spaces a list's items by listSpacing)
+  const spaced = (key) => { const st = (ctx.snapshot.textStyles || []).find((s) => s.name === node.textStyle) || {}, b = bound(node, key) || (node[key] === undefined && st.bound && st.bound[key] && st.bound[key].name), v = node[key] === undefined ? st[key] : node[key]; return b ? V.length(b) : v > 0 ? { value: `${v}px` } : null; };
+  const listed = node.listType && node.listType !== 'NONE';
+  if (node.type === 'TEXT' && !listed && /\n/.test(String(node.text || ''))) { const r = spaced('paragraphSpacing'); if (r) put('parts', '-paragraph-gap', r, 'the space between paragraphs'); }
+  if (listed) { const r = spaced('listSpacing'); if (r) put('parts', '-item-gap', r, 'the space between list items'); }
+  if (listed && node.hangingList) add('parts', '-item-position', 'outside', 'a list whose markers hang outside its text');
+  if (node.hangingPunctuation) add('hangs', 'hanging-punctuation', 'first', 'hangingPunctuation', { hint: 'hanging-punctuation: first' });
+  if (node.scaleFactor) add('scaled', '-scale', node.scaleFactor, 'scaleFactor', { hint: `transform: scale(${node.scaleFactor}), or zoom` });
+  if (node.reactions && node.reactions.length) out.push({ kind: 'unresolved', prop: '-reactions', expected: null, from: 'a prototype\'s reactions, which no CSS holds: unread; it' });
+  // ---- what its parent says of it beside its siblings ----------------------------------
+  const kin = (parent && parent.children) || [], place = kin.indexOf(node);
+  // Figma's mask cuts the siblings after it, up to the next mask
+  const mask = node.mask || place < 0 ? null : kin.slice(0, place).reverse().find((k) => k.mask);
+  if (mask) add('masked', '-masked', mask.maskType || 'of a type not recorded', `the mask ${mask.name}`);
+  // itemReverseZIndex: the first child on top, seen where two overlap
+  if (parent && parent.firstOnTop && ctx.pathOf && place >= 0) {
+    const cross = (k) => [k, node].every((b) => ['x', 'y', 'w', 'h'].every((q) => typeof b[q] === 'number')) && k.x < node.x + node.w && node.x < k.x + k.w && k.y < node.y + node.h && node.y < k.y + k.h;
+    const over = kin.slice(0, place).filter(cross).map((k) => ctx.pathOf.get(k) || k.name);
+    if (over.length || kin.slice(place + 1).some(cross)) add('stacked', '-on-top', 'under', 'firstOnTop', { over });
+  }
+  if (ctx.parity && ctx.parity.position && node.constraints && parent) {
+    const [h, v] = String(node.constraints).split('/');
+    for (const [prop, pin, at, size] of [['-pin-h', h, 'x', 'w'], ['-pin-v', v, 'y', 'h']]) {
+      const why = [node[at], node[size], parent[size]].some((q) => typeof q !== 'number') ? 'whose place or parent\'s size is not recorded' : node.rotation ? 'on a turned layer' : (parent.strokes || []).length ? 'inside a parent with a stroke: whether its insets start inside that edge is not read' : null;
+      if (why) out.push({ kind: 'unresolved', prop, expected: null, from: `the constraint ${pin}, ${why}` });
+      else add('pinned', prop, { pin, near: node[at], size: node[size], far: +(parent[size] - node[at] - node[size]).toFixed(4) }, `the constraint ${pin}`);
+    }
   }
   if (node.textWrapStyle) add('wrapStyle', '-wrap-style', node.textWrapStyle.toLowerCase(), 'textWrapStyle');
   if (node.leadingTrim === 'CAP_HEIGHT') {

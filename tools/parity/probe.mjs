@@ -53,6 +53,10 @@
  *   -truncate      'ellipsis' where an overflow is cut with one, else the
  *                  text-overflow
  *   -text          the words, whitespace collapsed
+ *   -paragraph-gap, -item-gap, -item-position
+ *                  the space between an element's first two paragraphs, or its
+ *                  first two list items, as drawn, and where an item's marker
+ *                  is; null where it holds none
  *   -under         the background the element sits on: its nearest ancestor
  *                  that paints one, null where none does
  *   -rendered      'yes' where the element draws something anyone can see, in
@@ -354,6 +358,12 @@ export function probe(sections, opts) {
       return seen && paints(el) ? 'yes' : 'no';
     }
     if (p === '-text') return wordsOf(el);
+    // between two paragraphs, or two items of a list, as drawn; and where an item's marker is
+    if (p === '-paragraph-gap' || p === '-item-gap' || p === '-item-position') {
+      const all = pseudo ? [] : [...el.querySelectorAll(p === '-paragraph-gap' ? 'p, [data-paragraph]' : 'li')], a = all[0], b = a && a.nextElementSibling;
+      if (p === '-item-position') return a && getComputedStyle(a).display === 'list-item' ? getComputedStyle(a).listStylePosition : null;
+      return b && all.includes(b) ? `${+(b.getBoundingClientRect().top - a.getBoundingClientRect().bottom).toFixed(2)}px` : null;
+    }
     // the axis a box is mirrored on, from transform and scale (`rotate` turns
     // and never mirrors): a mirror is a matrix whose determinant is negative,
     // a horizontal one is 'x', as the design records it (`flip`); a mirror
