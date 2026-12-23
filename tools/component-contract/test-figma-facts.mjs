@@ -76,6 +76,16 @@ assert.deepEqual(probeIds().filter((id) => !byId.has(id)), [], 'every kept probe
   const kid = (box, constraints) => ({ name: 'a', box, constraints }), group = (box, kids, constraints = null) => ({ name: 'g', box, constraints, in: kids });
   const of = (g, constraints) => { const m = group([20, 20, 40, 30], [kid([20, 20, 10, 10], 'SCALE/SCALE'), kid([50, 40, 10, 10], 'MIN/MIN')], constraints), side = { size: [160, 200], groups: Array(14).fill(group(g, [kid([32, 40, 16, 20], 'SCALE/SCALE'), kid([50, 40, 10, 10], 'MIN/MIN')])) }; return holds({ main: { size: [100, 100], groups: Array(14).fill(m) }, instance: side, frame: side }).holds; };
   assert.ok(of([32, 40, 28, 20]) && !of([20, 20, 40, 30]) && !of([32, 40, 28, 20], 'MIN/MIN'), 'the group\'s probe holds its box to its layers\' union, and to stating no constraints'); }
+// a swap's probe refuses an override kept by place, or an id that names the old main's layer
+{ const { holds } = await import('./probes/swap-names-new-mains-layers.mjs');
+  const LEFT = { Alpha: [25, true], Beta: [75, true], Label: [0, true], Hidden: [0, false] }, WAS = ['Alpha', 'Beta', 'Label', 'Hidden'], NOW = ['Hidden', 'Label', 'Beta', 'Alpha'];
+  const kid = (main, name, [red, visible], styled) => ({ names: `${main}/${name}`, under: true, name, red, visible, styled });
+  const of = (takes, main = 'Moved') => { const s = { slotLayerIds: [], slotIds: {}, twins: [['First', 0], ['Twin', 25], ['Twin', 75]], otherKind: [['TEXT', 'Alpha', 25]], slot: NOW.map((n) => kid('Moved', n, [0, true], n === 'Label' ? false : null)) };
+    for (const how of ['property', 'swapComponent']) for (const where of ['component', 'instance']) {
+      s[`moved ${how} ${where}`] = NOW.map((n, i) => kid(main, n, LEFT[takes(n, i)], n === 'Label' ? takes(n, i) === 'Label' : null));
+      s[`renamed ${how} ${where}`] = ['One', 'Two', 'Other', 'Four'].map((n) => kid('Renamed', n, [0, true], n === 'Other' ? false : null)); }
+    return holds(s).holds; };
+  assert.ok(of((n) => n) && !of((n, i) => WAS[i]) && !of((n) => n, 'Old'), 'a swap\'s probe holds each override to the new main\'s layer of its name, and each id to the new main\'s'); }
 const newest = facts.filter((f) => f.probed && f.probed.figma).map((f) => f.probed.figma).sort(compareVersions).at(-1);
 for (const id of leaned.keys()) {
   const f = byId.get(id);

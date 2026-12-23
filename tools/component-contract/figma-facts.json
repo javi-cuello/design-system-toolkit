@@ -1121,6 +1121,19 @@
         "figma": "126.13.7",
         "on": "2026-12-23"
       }
+    },
+    {
+      "id": "swap-names-new-mains-layers",
+      "fact": "Under a nested instance swapped by its instance-swap property or by swapComponent, in a component or in an instance of it, every layer's id is the instance's then the new main's own layer id; none names the old main's. A fill, a text style and a visibility overridden before the swap are kept on the new main's layer of the same name, wherever it stands and whatever its type (two of one name in their order), and lost where no layer has that name. A slot's content replaced carries nothing over: its layers' ids name the new content's own layers.",
+      "status": "checked",
+      "source": "the kept probe (probe, probed): eight swaps and a slot's content replaced, on a page made and removed",
+      "on": "2026-12-23",
+      "probe": "tools/component-contract/probes/swap-names-new-mains-layers.mjs",
+      "probed": {
+        "result": "holds: 8 swaps: every id under the instance names the new main's own layer true; a fill, a text style and a hiding are on the new layer of the same name, whatever its place true, and gone where no name matches true; a slot's content replaced: its ids name the new content's layers and nothing of the old is kept true (ids {\"slot\":\"57:6553\",\"inInstance\":\"I57:6559;57:6553\",\"content\":\"57:6554\",\"was\":\"I57:6559;57:6554\",\"now\":\"57:6567\"}, layers I57:6559;57:6553;57:6572;57:6439 I57:6559;57:6553;57:6572;57:6440 I57:6559;57:6553;57:6572;57:6441 I57:6559;57:6553;57:6572;57:6442); two layers of one name, changed 25 and 75, swapped to a main with one more before them: [[\"First\",0],[\"Twin\",25],[\"Twin\",75]]; a rectangle's fill to a text of its name: [[\"TEXT\",\"Alpha\",25]]",
+        "figma": "126.13.7",
+        "on": "2026-12-23"
+      }
     }
   ]
 }
