@@ -1725,7 +1725,7 @@ const isIconPage = (page) => ICON_PAGE_NAME.test(page.name);
 function snapshotFacts() {
 const __html__ = undefined;
 const FACTS = true;
-// Design system snapshot — v0.144.2 · plugin-standard v1.1.0
+// Design system snapshot — v0.145.0 · plugin-standard v1.1.0
 // @ts-check
 // Reads everything a codebase takes from a design file and posts it to a
 // local server (the toolkit's snapshot ROUTER, which hands it to whichever
@@ -1846,9 +1846,12 @@ const say = (text, done, total) => {
 };
 
 // ---- helpers ---------------------------------------------------------------
+/* A colour as CSS writes it. A Display P3 file's values are of that space (DocumentNode.documentColorProfile), and a hex
+   would read them as sRGB, so each says its space (0.145.0). */
 /** @param {RGB | RGBA} c @param {number=} opacity */
 const colour = (c, opacity) => {
   const a = ('a' in c ? c.a : 1) * (opacity === undefined ? 1 : opacity);
+  if (figma.root && figma.root.documentColorProfile === 'DISPLAY_P3') return `color(display-p3 ${[c.r, c.g, c.b].map((v) => +v.toFixed(4)).join(' ')}${a >= 0.9995 ? '' : ` / ${+a.toFixed(3)}`})`;
   const rgb = [c.r, c.g, c.b].map((v) => Math.round(v * 255));
   if (a >= 0.9995) return '#' + rgb.map((v) => ('0' + v.toString(16)).slice(-2)).join('');
   return `rgb(${rgb.join(' ')} / ${+a.toFixed(3)})`;
@@ -1985,11 +1988,11 @@ async function bindingCollections(n) {
   // Transparent token's, records no fill, so its collection is not recorded either; a stroke, kept whatever it paints,
   // is; a list Figma gives as mixed (a text's ranges, `textRangeFills`) is taken as bound, and a text's range fills
   // are its fills where those are one list)
-  // (a layer's own: only the fields numberBindings records, NUMBER_FIELDS; a text's bound size, line height or spacing,
-  // with no text style, records no binding, so names no collection)
+  // (a layer's own: only the fields numberBindings records, NUMBER_FIELDS and a text's own, textBound)
   const { fills, strokes, effects, textRangeFills, ...rest } = (n.boundVariables || {});
   const own = Object.fromEntries(Object.entries(rest).filter(([k]) => NUMBER_FIELDS.has(k)));
   const ids = aliasesOn({ boundVariables: own }, new Set());
+  for (const [, keys] of TEXT_FIELDS) { const id = textBound(n, keys); if (id) ids.add(id); }
   for (const [kind, all, listed] of [['fills', false, [fills, textRangeFills]], ['strokes', true, [strokes]]]) {
     if (!Array.isArray(n[kind])) { aliasesOn({ boundVariables: listed }, ids); continue; }
     for (const p of n[kind]) { const k = await paintKept(p, all); if (k.kept && k.bound) ids.add(k.bound.id); }
@@ -2161,6 +2164,21 @@ const PAD_FIELDS = ['paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft'
 const RADIUS_FIELDS = ['topLeftRadius', 'topRightRadius', 'bottomRightRadius', 'bottomLeftRadius'];
 const STROKE_FIELDS = ['strokeTopWeight', 'strokeRightWeight', 'strokeBottomWeight', 'strokeLeftWeight'];
 const SIZE_FIELDS = ['minWidth', 'minHeight', 'maxWidth', 'maxHeight', 'width', 'height'];
+/* The fields a text style or a text binds, each with the keys Figma binds it under: a weight through `fontStyle` (a string
+   variable such as "Semi Bold") as often as through `fontWeight`. A text alone binds the last two here (0.145.0). */
+const STYLE_FIELDS = [['fontFamily', ['fontFamily']], ['fontSize', ['fontSize']], ['fontWeight', ['fontWeight', 'fontStyle']], ['lineHeight', ['lineHeight']], ['letterSpacing', ['letterSpacing']]];
+const TEXT_FIELDS = [...STYLE_FIELDS, ['paragraphSpacing', ['paragraphSpacing']], ['paragraphIndent', ['paragraphIndent']]];
+/* The one variable a text's field is bound to, by id: null where none, or where its parts bind two or a part
+   binds none (the text lists a part's as its own: figma-fact:part-bound-reads-as-bound). Of a text with no
+   style alone: a style's bindings are the style's, recorded with it. */
+/** @param {any} n @param {string[]} keys @returns {string | null} */
+const textBound = (n, keys) => {
+  if (n.type !== 'TEXT' || n.textStyleId) return null;
+  const ids = new Set(keys.map((k) => [].concat((n.boundVariables || {})[k] || [])).find((l) => l.length)?.map((a) => a.id));
+  if (ids.size !== 1 || typeof n.getStyledTextSegments !== 'function') return ids.size === 1 ? [...ids][0] : null;
+  const parts = new Set(n.getStyledTextSegments(['boundVariables']).map((s) => keys.map((k) => ((s.boundVariables || {})[k] || {}).id).find(Boolean)));
+  return parts.size > 1 ? null : [...ids][0];
+};
 const NUMBER_FIELDS = new Set([...PAD_FIELDS, 'itemSpacing', 'counterAxisSpacing', 'gridRowGap', 'gridColumnGap', ...RADIUS_FIELDS, ...STROKE_FIELDS, 'strokeWeight', 'opacity', ...SIZE_FIELDS, 'visible']);
 /** @param {SceneNode} n */
 async function numberBindings(n) {
@@ -2184,6 +2202,7 @@ async function numberBindings(n) {
   // a boolean variable that shows or hides the layer, per mode (VariableBindableNodeField 'visible'): never read, so a
   // layer a mode hides drew in every mode (0.95.0)
   const visible = await name('visible'); if (visible) out.visible = visible;
+  for (const [field, keys] of TEXT_FIELDS) { const id = textBound(n, keys), v = id && await variable(id); if (v) out[field] = noted(v); }
   return Object.keys(out).length ? out : null;
 }
 
@@ -2199,7 +2218,7 @@ async function textStyleBindings(s) {
   /** @type {Record<string, {collection: string | null, name: string}>} */ const out = {};
   // a bound key ships as an alias object OR a one-element array of them
   const one = (/** @type {any} */ x) => (Array.isArray(x) ? x[0] : x);
-  for (const [field, keys] of [['fontFamily', ['fontFamily']], ['fontSize', ['fontSize']], ['fontWeight', ['fontWeight', 'fontStyle']], ['lineHeight', ['lineHeight']], ['letterSpacing', ['letterSpacing']]]) {
+  for (const [field, keys] of STYLE_FIELDS) {
     const alias = keys.map((k) => one(bv[k])).find((a) => a && a.id);
     const v = alias ? await variable(alias.id) : null;
     if (!v) continue;
@@ -2422,6 +2441,34 @@ async function swapOf(id) {
   }
   return swapCache[id];
 }
+/* What a paint says that its colour or its one word does not, under Figma's own names (0.145.0): how an image is cropped,
+   tiled and filtered, how a pattern repeats, a blend mode off NORMAL, and an opacity no colour holds (an image's,
+   a gradient's with a bound stop; an unbound colour holds it in its alpha, and a bound solid's is its variable's:
+   figma-fact:bound-paint-opacity-is-its-variables). What is recorded of none of them is `unreadOf`'s. */
+/** @param {any} p @returns {Record<string, unknown>} */
+const paintMore = (p) => {
+  /** @type {Record<string, unknown>} */ const o = {};
+  if (p.type === 'IMAGE') {
+    if (p.scaleMode === 'CROP' && p.imageTransform) o.imageTransform = p.imageTransform.map((r) => r.map(exact));
+    if (p.scaleMode === 'TILE' && typeof p.scalingFactor === 'number') o.scalingFactor = exact(p.scalingFactor);
+    const filters = Object.entries(p.filters || {}).filter(([, v]) => v).map(([k, v]) => [k, exact(v)]);
+    if (filters.length) o.filters = Object.fromEntries(filters);
+  }
+  if (p.type === 'VIDEO' && p.scaleMode) o.scaleMode = p.scaleMode;
+  if (p.type === 'PATTERN') Object.assign(o, given(p, ['tileType', 'scalingFactor', 'spacing', 'horizontalAlignment']));
+  if (p.blendMode && p.blendMode !== 'NORMAL') o.blendMode = p.blendMode;
+  const isBound = (x) => !!(x.boundVariables && x.boundVariables.color);
+  const holds = p.type === 'SOLID' || GRADIENTS.has(p.type) && !p.gradientStops.some(isBound);
+  if (!holds && typeof p.opacity === 'number' && p.opacity < 1) o.opacity = exact(p.opacity);
+  return o;
+};
+/** The named values an object of Figma's has, numbers at `exact`. @param {any} x @param {string[]} keys */
+const given = (x, keys) => Object.fromEntries(keys.filter((k) => x[k] !== undefined && x[k] !== null).map((k) => [k, typeof x[k] === 'object' ? { x: exact(x[k].x), y: exact(x[k].y) } : exact(x[k])]));
+/* What a paint or an effect says that nothing records: a layer or a shader named by one file's own id, and a video's own
+   crop, scale and filters. Said in `unrecorded`. */
+const UNREAD_IN = { PATTERN: ['sourceNodeId'], SHADER: ['id', 'properties'], VIDEO: ['videoTransform', 'scalingFactor', 'filters'] };
+/** @param {any} x @returns {string[]} */
+const unreadOf = (x) => (UNREAD_IN[x.type] || []).filter((k) => x[k] !== undefined && x[k] !== null && !(typeof x[k] === 'object' && !Object.keys(x[k]).length));
 /** @param {unknown} paints */
 /*
  * A linear gradient as an angle and stops, the way CSS wants it.
@@ -2432,6 +2479,7 @@ async function swapOf(id) {
  * was that word.
  */
 async function gradient(p) {
+  const more = paintMore(p);
   // (a radial, angular or diamond one too, 2026-11-28: each was the bare word GRADIENT_ANGULAR, its stops and placement
   // lost, so a stroke painted with one could be neither drawn nor compared. The Plugin API's GradientPaint carries
   // gradientTransform and gradientStops for all four types, @figma/plugin-typings plugin-api.d.ts. The angle is a linear
@@ -2445,7 +2493,7 @@ async function gradient(p) {
   for (const st of p.gradientStops) {
     const bound = st.boundVariables && st.boundVariables.color;
     const v = bound ? await variable(bound.id) : null;
-    stops.push({ position: +st.position.toFixed(4), color: v ? noted(v) : colour(st.color, p.opacity) });
+    stops.push({ position: +st.position.toFixed(4), color: v ? noted(v) : colour(st.color, 'opacity' in more ? undefined : p.opacity) });
   }
   // The transform itself, rounded: the handles' angle alone does not fix a
   // diagonal's direction on a box that is not square. Two 135° gradients in
@@ -2453,21 +2501,26 @@ async function gradient(p) {
   // transform's first row applied to it, so a reader derives the CSS angle
   // and the stop positions from this and the box it fills.
   const transform = p.gradientTransform.map((row) => row.map((v) => +v.toFixed(6)));
-  return p.type === 'GRADIENT_LINEAR' ? { type: 'GRADIENT_LINEAR', angle, transform, stops } : { type: p.type, transform, stops };
+  return p.type === 'GRADIENT_LINEAR' ? { type: 'GRADIENT_LINEAR', angle, transform, stops, ...more } : { type: p.type, transform, stops, ...more };
 }
 const GRADIENTS = new Set(['GRADIENT_LINEAR', 'GRADIENT_RADIAL', 'GRADIENT_ANGULAR', 'GRADIENT_DIAMOND']);
 
 /*
  * One effect's values, as the Plugin API gives them (plugin-api.d.ts DropShadowEffect, InnerShadowEffect, BlurEffect):
  * a shadow's colour, offset, blur radius and spread, and the variables any of them binds; a blur's radius (and its
- * kind where progressive); any other kind (noise, texture, glass) its type alone. Shared by an effect style's layers
+ * kind, start and end where progressive); a noise's, a texture's and a glass's own values (0.145.0); a shader its type
+ * alone, the rest said in `unrecorded`. Shared by an effect style's layers
  * and a layer's own effects with no style, which recorded only the word `literal` until 2026-11-28, so no reader could
  * draw or compare them.
  */
 /** @param {any} x @param {SceneNode} [node] the layer that owns the effect; none for a style's */
 async function effectLayer(x, node) {
   const blur = x.type === 'LAYER_BLUR' || x.type === 'BACKGROUND_BLUR';
-  if (!blur && x.type !== 'DROP_SHADOW' && x.type !== 'INNER_SHADOW') return { type: x.type };
+  if (!blur && x.type !== 'DROP_SHADOW' && x.type !== 'INNER_SHADOW') {
+    const size = x.noiseSizeVector, uneven = size && size.x !== size.y;
+    return { type: x.type, ...(typeof x.radius === 'number' && { blur: exact(x.radius) }), ...given(x, ['noiseType']), ...(uneven ? { noiseSize: { x: exact(size.x), y: exact(size.y) } } : given(x, ['noiseSize'])),
+      ...given(x, ['density', 'clipToShape', 'lightIntensity', 'lightAngle', 'refraction', 'depth', 'dispersion', 'opacity']), ...(x.color && { color: colour(x.color) }), ...(x.secondaryColor && { secondaryColor: colour(x.secondaryColor) }), ...given(x, ['blendMode']) };
+  }
   // The variables each field is bound to, as for a text style: the token export kept a shadow's references and the
   // snapshot sent only its resolved values, so a shadow built from the snapshot lost its tier. A blur's radius likewise
   // (`bound.blur`, 0.100.6: bindingCollections named its collection while no field recorded the binding)
@@ -2489,7 +2542,7 @@ async function effectLayer(x, node) {
     }
   }
   const b = Object.keys(bound).length ? { bound } : {};
-  if (blur) return { type: x.type, blur: x.radius, ...(x.blurType === 'PROGRESSIVE' && { blurType: 'PROGRESSIVE' }), ...b };
+  if (blur) return { type: x.type, blur: x.radius, ...(x.blurType === 'PROGRESSIVE' && { blurType: 'PROGRESSIVE', ...given(x, ['startRadius', 'startOffset', 'endOffset']) }), ...b };
   // (a shadow's blend mode, and a drop shadow's showing behind a see-through layer, recorded either way: a drawing wrote
   // NORMAL and false for every one, unread, 0.135.0)
   return { type: x.type, x: x.offset.x, y: x.offset.y, blur: x.radius, spread, color: colour(x.color), ...b,
@@ -2530,15 +2583,16 @@ async function paintNames(paints, all = false) {
   for (const p of paints) {
     const { kept, bound, v } = await paintKept(p, all);
     if (!kept) continue;
-    if (bound) out.push(v ? noted(v) : bound.id);
-    else if (p.type === 'SOLID') out.push(colour(p.color, p.opacity));
+    // (an object only where the paint says more than its one word, paintMore: never both forms for one paint, 0.145.0)
+    const more = paintMore(p), says = Object.keys(more).length > 0;
+    if (bound || p.type === 'SOLID') { const color = bound ? (v ? noted(v) : bound.id) : colour(p.color, p.opacity); out.push(says ? { type: 'SOLID', color, ...more } : color); }
     else if (GRADIENTS.has(p.type)) out.push(await gradient(p));
     // An image's scale mode is the whole question for a reader: Crop and Tile
     // have no CSS `object-fit` answer, Fill and Fit do. `IMAGE` alone cannot
     // be told apart, so the validator's image rule was silent on every stored
     // snapshot and fired only from its own live reader.
-    else if (p.type === 'IMAGE') out.push('IMAGE:' + p.scaleMode);
-    else out.push(p.type);
+    else if (p.type === 'IMAGE') out.push(says ? { type: 'IMAGE', scaleMode: p.scaleMode, ...more } : 'IMAGE:' + p.scaleMode);
+    else out.push(says ? { type: p.type, ...more } : p.type);
   }
   return out;
 }
@@ -3012,9 +3066,8 @@ async function collectTokens() {
     const paints = [];
     for (const p of ps.paints) {
       if (p.visible === false) continue;
-      if (p.type === 'SOLID') { paints.push({ type: 'SOLID', color: (await paintNames([p], true))[0] }); continue; }
-      if (GRADIENTS.has(p.type)) { paints.push(await gradient(p)); continue; }
-      paints.push({ type: p.type });
+      const [said] = await paintNames([p], true);
+      paints.push(typeof said === 'object' ? said : p.type === 'SOLID' ? { type: 'SOLID', color: said } : { type: p.type });
     }
     paintStyles.push({ name: ps.name, paints });
   }
@@ -3088,7 +3141,7 @@ let treeName = '';
    as nothing, because the field was recorded nowhere in the older snapshot
    (review of 2 October 2026, round 4). Kept equal to package.json by
    tests/test-walk.mjs. */
-const VERSION = '0.144.2';
+const VERSION = '0.145.0';
 
 /**
  * An instance sized as its component `v` is drawn: resized only where it is
@@ -3342,11 +3395,57 @@ async function componentNotesOf(n) {
   return got.length ? got : null;
 }
 
+/* One of Figma's own objects as JSON keeps it: JSON has no Infinity (a layout grid's Auto count) and would store null, so
+   it is kept as the word. */
+/** @param {unknown} v */
+const plainOf = (v) => JSON.parse(JSON.stringify(v, (_, x) => (x === Infinity ? 'Infinity' : x)));
+
+/* Whether an instance has none of what its component paints there, every paint emptied or hidden: said as an empty list,
+   where a layer that never had any says nothing (0.145.0). */
+/** @param {any} n @param {'fills' | 'strokes'} kind */
+async function cleared(n, kind) {
+  if (n.type !== 'INSTANCE') return false;
+  const mc = /** @type {any} */ (await mainOf(n));
+  return !!mc && Array.isArray(mc[kind]) && (await paintNames(mc[kind], kind === 'strokes')).length > 0;
+}
+/* A layer's prototype reactions: each trigger and its actions as Figma gives them, but for the ids, one file's own, of the
+   layers, variables and modes they name (`ids`: which, said in `unrecorded`). `action` is Figma's older word for the first
+   of `actions`. (0.145.0) */
+/** @param {any} n @returns {{ list: any[], ids: string[] }} */
+function reactionsOf(n) {
+  const ids = new Set(), list = Array.isArray(n.reactions) ? n.reactions : [];
+  const bare = (/** @type {any} */ x) => JSON.parse(JSON.stringify(x, (k, v) => { if (k !== 'id' && !/Id$/.test(k)) return v; if (v) ids.add(k); return undefined; }));
+  return { list: list.map((r) => bare({ trigger: r.trigger, actions: r.actions || (r.action ? [r.action] : []) })), ids: [...ids] };
+}
+/* The fields a text's parts can differ in, but for their fills (`fillRanges`), each as a text layer records it (0.145.0). */
+const SPAN = (/** @type {any} */ v) => (v.unit === 'AUTO' ? 'auto' : round(v.value) + (v.unit === 'PERCENT' ? '%' : ''));
+/** @type {Record<string, (v: any) => any>} */
+const RUN_FIELDS = {
+  textStyleId: async (v) => ({ textStyle: (await styleName(v)) || 'literal' }), fontSize: (v) => ({ fontSize: round(v) }), fontName: (v) => ({ fontFamily: v.family, fontStyle: v.style }), fontWeight: (v) => ({ fontWeight: v }),
+  lineHeight: (v) => ({ lineHeight: SPAN(v) }), letterSpacing: (v) => ({ letterSpacing: SPAN(v) }), textCase: (v) => ({ textCase: v }), textDecoration: (v) => ({ textDecoration: v }), textWrapStyle: (v) => ({ textWrapStyle: v }),
+  paragraphSpacing: (v) => ({ paragraphSpacing: round(v) }), paragraphIndent: (v) => ({ paragraphIndent: round(v) }), listSpacing: (v) => ({ listSpacing: round(v) }),
+  hyperlink: (v) => ({ hyperlink: { type: v.type, value: v.value } }), openTypeFeatures: (v) => (Object.keys(v).length ? { openTypeFeatures: { ...v } } : {}),
+};
+/** A text's parts with what each alone has, where they differ in more than their fills; null where they do not. @param {any} n */
+async function runsOf(n) {
+  if (typeof n.getStyledTextSegments !== 'function') return null;
+  // (parts of two styles, one of them none: that part says its size and face, as a text with no style does)
+  const keys = Object.keys(RUN_FIELDS).filter((k) => typeof n[k] === 'symbol' || (typeof n.textStyleId === 'symbol' && ['fontSize', 'fontName', 'fontWeight'].includes(k)));
+  if (!keys.length) return null;
+  const runs = [];
+  for (const s of n.getStyledTextSegments(keys)) {
+    const run = { start: s.start, end: s.end };
+    for (const k of keys) if (s[k] !== null && s[k] !== undefined) Object.assign(run, await RUN_FIELDS[k](s[k]));
+    runs.push(run);
+  }
+  return new Set(runs.map(({ start, end, ...has }) => JSON.stringify(has))).size > 1 ? runs : null;
+}
+
 /* A layer's stroke, as the walk records it on any frame and on a component set (one owner, 0.108.0): its paints, the
    weight of each side, its alignment and whether it takes room in an auto layout. */
 /** @param {any} n @param {Record<string, unknown>} o */
 async function strokeOf(n, o) {
-  if ('strokes' in n && Array.isArray(n.strokes) && n.strokes.length) {
+  if ('strokes' in n && Array.isArray(n.strokes) && (n.strokes.length || await cleared(n, 'strokes'))) {
     o.strokes = await paintNames(n.strokes, true);
     o.strokeSides = 'strokeTopWeight' in n
       ? [n.strokeTopWeight, n.strokeRightWeight, n.strokeBottomWeight, n.strokeLeftWeight]
@@ -3357,6 +3456,12 @@ async function strokeOf(n, o) {
     // inner frame, a list's did not — and without the flag a comparison has to
     // map both to a CSS border and be two pixels wrong on one of them.
     if ('strokesIncludedInLayout' in n) o.strokesInLayout = n.strokesIncludedInLayout;
+    // its colour style by name, its miter limit off Figma's default and its varying width (0.145.0). The default is 4: the
+    // REST API's strokeMiterAngle is "By default" 28.96 degrees (figma/rest-api-spec api_types.ts), and an SVG miter
+    // limit, which Figma's is, is 1 / sin(angle / 2)
+    const line = await styleName(n.strokeStyleId); if (line) o.strokeStyle = line;
+    if (typeof n.strokeMiterLimit === 'number' && round(n.strokeMiterLimit) !== 4) o.strokeMiterLimit = round(n.strokeMiterLimit);
+    if (n.variableWidthStrokeProperties) o.variableWidthStrokeProperties = plainOf(n.variableWidthStrokeProperties);
   }
   // …and on a frame with no stroke of its own where its auto layout includes strokes: the setting lays its stroked
   // children out too under Legacy auto layout only (a divider's line 1 down in a frame 1 high:
@@ -3401,12 +3506,16 @@ function autoLayout(n) {
   // and the unrecorded check skips a null (review of 2 October 2026,
   // round 3, S14).
   if (o.wrap) o.crossGap = typeof n.counterAxisSpacing === 'number' ? clean(n.counterAxisSpacing) : o.gap;
+  // …and how those lines share the frame's room, where not AUTO (0.145.0)
+  if (o.wrap && n.counterAxisAlignContent && n.counterAxisAlignContent !== 'AUTO') o.counterAxisAlignContent = n.counterAxisAlignContent;
   // Figma's grid layout (layoutMode GRID): its tracks, each column and row's count, gap and sizes (a FIXED track its px,
   // a FLEX its share), which a grid of cards is laid out by; only GRID was recorded before 0.132.0, and nine cards drawn
   // back in one row, four columns wide on the design (report 99ac9c48)
   if (n.layoutMode === 'GRID') {
     const sizes = (xs) => (Array.isArray(xs) ? xs.map((t) => ({ type: t.type, ...(typeof t.value === 'number' && { value: clean(t.value) }) })) : undefined);
-    o.grid = { columns: n.gridColumnCount, rows: n.gridRowCount, columnGap: clean(n.gridColumnGap), rowGap: clean(n.gridRowGap), columnSizes: sizes(n.gridColumnSizes), rowSizes: sizes(n.gridRowSizes) };
+    o.grid = { columns: n.gridColumnCount, rows: n.gridRowCount, columnGap: clean(n.gridColumnGap), rowGap: clean(n.gridRowGap), columnSizes: sizes(n.gridColumnSizes), rowSizes: sizes(n.gridRowSizes),
+      // whether it adds its own rows, and whether its layers flow into its cells (0.145.0), each off Figma's default alone
+      ...(n.gridAutoTracks && n.gridAutoTracks !== 'NONE' && { gridAutoTracks: n.gridAutoTracks }), ...(n.gridItemsPositioning && n.gridItemsPositioning !== 'MANUAL' && { gridItemsPositioning: n.gridItemsPositioning }) };
   }
   // canvas stacking, first on top: which of two overlapping children paints over the other (0.62.0)
   if (n.itemReverseZIndex) o.firstOnTop = true;
@@ -3524,7 +3633,11 @@ async function walk(n, depth, at, inInstance = false, asFrame = false) {
   // component-validator's snapshot path reported those classes silent while
   // its live reader saw them.
   if ('cornerSmoothing' in n && n.cornerSmoothing) o.smoothing = round(n.cornerSmoothing);
-  if ('isMask' in n && n.isMask) o.mask = true;
+  // (and which kind of mask, 0.145.0: one by brightness read as one by alpha)
+  if ('isMask' in n && n.isMask) { o.mask = true; if (n.maskType) o.maskType = n.maskType; }
+  // the ratio its size is locked to, and its layout grids as Figma lists them (0.145.0)
+  if (n.targetAspectRatio) o.targetAspectRatio = { x: exact(n.targetAspectRatio.x), y: exact(n.targetAspectRatio.y) };
+  if (Array.isArray(n.layoutGrids) && n.layoutGrids.length) o.layoutGrids = plainOf(n.layoutGrids);
   if ('opacity' in n && n.opacity !== 1) o.opacity = round(n.opacity);
   // A designer's Dev Mode annotation: behaviour no measurement can see ("if
   // logged into one account, this item is read-only"). Recorded since 0.58.0
@@ -3545,9 +3658,15 @@ async function walk(n, depth, at, inInstance = false, asFrame = false) {
   const modes = await modesOf(n, o);
   if (modes) o.modes = modes;
   if ('clipsContent' in n && n.clipsContent) o.clips = true;
+  // which way it scrolls, how many of its layers stay put while it does, and its prototype reactions (0.145.0)
+  if (n.overflowDirection && n.overflowDirection !== 'NONE') o.overflowDirection = n.overflowDirection;
+  if (n.numberOfFixedChildren) o.numberOfFixedChildren = n.numberOfFixedChildren;
+  if (n.reactions && n.reactions.length) o.reactions = reactionsOf(n).list;
+  // (NORMAL kept too, 0.145.0: a layer set to it blends its own layers apart from what lies under it, and one that passes
+  // through, Figma's default, does not)
   // a blend mode and a dashed stroke both change what is drawn, and neither
   // was recorded
-  if ('blendMode' in n && n.blendMode && n.blendMode !== 'PASS_THROUGH' && n.blendMode !== 'NORMAL') o.blendMode = n.blendMode;
+  if ('blendMode' in n && n.blendMode && n.blendMode !== 'PASS_THROUGH') o.blendMode = n.blendMode;
   if ('dashPattern' in n && Array.isArray(n.dashPattern) && n.dashPattern.length) o.dashed = n.dashPattern.map(round);
   // its export settings (0.135.0), each format with its size constraint (SCALE 2, WIDTH 100) and suffix: a drawing
   // left them off, unread. Figma exposes no scale factor on an export setting; its SCALE constraint is that
@@ -3592,7 +3711,7 @@ async function walk(n, depth, at, inInstance = false, asFrame = false) {
       if (read && Math.abs(read) !== 180) o.rotation = exact(deg) + 0;
     } else if (turned(n)) o.rotation = turned(n);
   } else if (turned(n)) o.rotation = turned(n);
-  if ('fills' in n && Array.isArray(n.fills) && n.fills.length) { const f = await paintNames(n.fills); if (f.length) o.fills = f; }
+  if ('fills' in n && Array.isArray(n.fills)) { const f = await paintNames(n.fills); if (f.length || await cleared(n, 'fills')) o.fills = f; }
   // A text whose words carry more than one fill (a count in dark, its total in grey) reads its fills mixed, and was
   // stored with no colour at all: drawn back in Figma's default black. Each run of one fill is recorded by where it
   // starts and ends, its paints and colour style named as a layer's are (0.131.0).
@@ -3641,7 +3760,11 @@ async function walk(n, depth, at, inInstance = false, asFrame = false) {
         f = faces.length === 1 ? { family: JSON.parse(faces[0])[0], style: JSON.parse(faces[0])[1] } : null;
       }
       if (f && typeof f === 'object') { o.fontFamily = f.family; o.fontStyle = f.style; }
+      // (its weight as a number, which a face's name does not give: 0.145.0)
+      if (typeof n.fontWeight === 'number') o.fontWeight = n.fontWeight;
     }
+    const runs = await runsOf(n);
+    if (runs) o.styledTextSegments = runs;
     // Alignment inside the box, which the box itself cannot show: a heading
     // filling its container measures identically whether the words sit left
     // or centred, and the phone Disclaimer shipped centred against a frame
@@ -3674,6 +3797,11 @@ async function walk(n, depth, at, inInstance = false, asFrame = false) {
       const each = segs.map((s) => s.listOptions && s.listOptions.type), types = [...new Set(each)];
       if (each.length && each.every((t) => typeof t === 'string')) o.listType = types.length === 1 ? types[0] : 'MIXED';
     }
+    // its trim to the capitals, the OpenType features off their default and its link (0.145.0); one that differs between
+    // parts of the text (a symbol) is said in `unrecorded`
+    if (typeof n.leadingTrim === 'string' && n.leadingTrim !== 'NONE') o.leadingTrim = n.leadingTrim;
+    if (n.openTypeFeatures && typeof n.openTypeFeatures === 'object' && Object.keys(n.openTypeFeatures).length) o.openTypeFeatures = { ...n.openTypeFeatures };
+    if (n.hyperlink && typeof n.hyperlink === 'object') o.hyperlink = { type: n.hyperlink.type, value: n.hyperlink.value };
     if (n.textCase && n.textCase !== 'ORIGINAL') o.textCase = n.textCase;
     if (n.textDecoration && n.textDecoration !== 'NONE') o.textDecoration = n.textDecoration;
     // the decoration's own face, only where it differs from what Figma gives an underline (read on a fresh text node,
@@ -4025,7 +4153,7 @@ const mainGlyph = async (/** @type {ComponentNode} */ mc) => {
         if (!Array.isArray(names) || !names.length) continue;
         // (only a solid paint is one colour: a gradient or an image painted there is none a glyph's color can say)
         // (and one painted at less than full opacity is that colour thinned, which its name alone does not say)
-        if (x[kind].some((p) => p && p.visible !== false && (p.type !== 'SOLID' || (typeof p.opacity === 'number' && p.opacity < 1)))) { mixed = true; return; }
+        if (x[kind].some((p) => p && p.visible !== false && (p.type !== 'SOLID' || (typeof p.opacity === 'number' && p.opacity < 1))) || names.some((nm) => typeof nm !== 'string')) { mixed = true; return; }
         const from = (await bindingCollections(x)) || {};
         for (const nm of names) { if (!seen.has(nm)) seen.set(nm, new Set()); for (const c of [].concat(from[nm] || [])) seen.get(nm).add(c); }
       }
@@ -4229,6 +4357,19 @@ function unrecorded(n, o) {
       counterAxisSpacing: 'crossGap', layoutWrap: 'wrap', paragraphSpacing: 'paragraphSpacing' }[k] || k;
     if (!(as in o) && !(k in o)) missing.push(`${n.name}.${k}`);
   }
+  // a text whose parts differ in one of these, and a stroke's colour style Figma did not give (0.145.0)
+  const has = /** @type {Record<string, unknown>} */ (/** @type {unknown} */ (n));
+  if (n.type === 'TEXT') {
+    const parts = 'styledTextSegments' in o, kept = /** @type {Record<string, unknown>} */ (o.bindings || {});
+    for (const k of ['leadingTrim', 'openTypeFeatures', 'hyperlink', 'textDecorationStyle', 'textDecorationOffset', 'textDecorationThickness', 'textDecorationColor', 'textDecorationSkipInk']) if (typeof has[k] === 'symbol' && !(parts && k in RUN_FIELDS)) missing.push(`${n.name}.${k}`);
+    // (parts whose font axes differ, but for a weight, which `fontWeight` holds: figma-fact:axes-beside-the-style-name)
+    if (typeof has.fontName === 'symbol' && typeof n.getStyledTextSegments === 'function' && new Set(n.getStyledTextSegments(['fontName']).map((s) => JSON.stringify(Object.entries(s.fontName.variationSettings || {}).filter(([k]) => k !== 'wght').sort()))).size > 1) missing.push(`${n.name}.fontName.variationSettings`);
+    // (a field its parts bind to more than one variable, or one Figma did not give; a text of one style leaves them to it)
+    if (typeof n.textStyleId === 'symbol' || !n.textStyleId) for (const [field, keys] of TEXT_FIELDS) if (!(field in kept)) for (const k of keys) if ([].concat((n.boundVariables || {})[k] || []).length) missing.push(`${n.name}.boundVariables.${k}`);
+  }
+  for (const kind of ['fills', 'strokes', 'effects']) if (Array.isArray(has[kind])) for (const x of /** @type {any[]} */ (has[kind])) if (x.visible !== false) for (const k of unreadOf(x)) missing.push(`${n.name}.${kind}.${k}`);
+  for (const k of reactionsOf(n).ids) missing.push(`${n.name}.reactions.${k}`);
+  if (stroked && has.strokeStyleId && !('strokeStyle' in o)) missing.push(`${n.name}.strokeStyleId`);
   return missing;
 }
 
@@ -4735,6 +4876,7 @@ async function collectComponents({ withIcons, previews, darkModes, scope = null,
     const to = stopAt >= 0 ? stopAt : cut ? cut[1] : walkAt + 1;
     laterModeVersions();
     const base = { name: display, id: s.id, page: pageName, description, props, variants, ...((cut || stopAt >= 0) && { slice: [from, to, walkAt + 1] }) };
+    if (Array.isArray(s.documentationLinks) && s.documentationLinks.length) base.documentationLinks = s.documentationLinks.map((l) => ({ uri: l.uri }));
     if (Object.keys(swapDefaults).length) base.swapDefaults = swapDefaults;
     if (Object.keys(textDefaults).length) base.textDefaults = textDefaults;
     // the set's size, with its variants' places above

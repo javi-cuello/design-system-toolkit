@@ -14,7 +14,7 @@ All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
 ## [0.25.134] - 2026-12-23
 ### Changed
-- Synced with design-system-snapshot 0.144.2, which writes its file id and Tools entry on Snapshot alone.
+- Synced with design-system-snapshot 0.145.0.
 
 ## [0.25.133] - 2026-12-22
 ### Fixed

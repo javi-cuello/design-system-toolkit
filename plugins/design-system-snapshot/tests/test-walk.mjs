@@ -2456,4 +2456,118 @@ ok("a mirror and a turn are carried apart", both.flip === "x" && both.rotation =
   const parts = words({ leadingTrim: mixed, openTypeFeatures: mixed, hyperlink: mixed }), read = await walk(parts, 1);
   ok("…and where parts of a text differ in one of the three, it is said unread, never one part's value", !("leadingTrim" in read) && !("openTypeFeatures" in read) && !("hyperlink" in read) && eq(unrecorded(parts, read), ["Words.leadingTrim", "Words.openTypeFeatures", "Words.hyperlink"]), JSON.stringify(unrecorded(parts, read)));
 }
+// 0.145.0: what a paint, an effect, a text, a prototype and an instance say that the walk dropped, each under Figma's own name
+// and value (@figma/plugin-typings 1.142.0). A paint stays its one word while that says all of it. Each layer is walked twice.
+{
+  const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b), mixed = Symbol("mixed"), black = { r: 0, g: 0, b: 0 }, half = { ...black, a: 0.5 };
+  const twice = async (make) => { const a = await walk(make(), 1), b = await walk(make(), 1); assert.ok(eq(a, b), "two walks of one layer differ"); return a; };
+  const on = (extra, type = "FRAME") => twice(() => ({ ...box("Layer", type), ...extra }));
+  const said = async (extra, type = "FRAME") => { const l = { ...box("Layer", type), ...extra }; return unrecorded(l, await walk(l, 1)); };
+  const paints = async (...fills) => (await on({ fills: fills.map((p) => ({ visible: true, opacity: 1, blendMode: "NORMAL", ...p })) })).fills;
+  const wasVariable = figma.variables.getVariableByIdAsync;
+  figma.variables.getVariableByIdAsync = async (id) => (/^V:/.test(id) ? { id, name: id.slice(2), key: id, variableCollectionId: "C:t", resolvedType: "COLOR", valuesByMode: { m: { r: 0, g: 0, b: 0, a: 1 } } } : null);
+  const ink = { type: "SOLID", color: black, boundVariables: { color: { type: "VARIABLE_ALIAS", id: "V:Ink" } } }, image = { type: "IMAGE", scaleMode: "FILL", imageHash: "h" };
+  const ramp = (bound) => ({ type: "GRADIENT_LINEAR", gradientTransform: [[1, 0, 0], [0, 1, 0]], gradientStops: [{ position: 0, color: { ...black, a: 1 }, ...(bound && { boundVariables: ink.boundVariables }) }, { position: 1, color: { ...black, a: 1 } }] });
+
+  const [thinInk, thinImage, thinRamp, folded, plainRamp] = await paints({ ...ink, opacity: 0.4 }, { ...image, opacity: 0.4 }, { ...ramp(true), opacity: 0.4 }, { type: "SOLID", color: black, opacity: 0.4 }, { ...ramp(false), opacity: 0.4 });
+  // covers walk: fill-opacity
+  ok("a paint's opacity is kept where no colour holds it, an image's and a gradient's with a bound stop; an unbound colour holds it itself, and a bound one's is its variable's (figma-fact:bound-paint-opacity-is-its-variables)", thinInk === "Ink" && eq(thinImage, { type: "IMAGE", scaleMode: "FILL", opacity: 0.4 })
+    && thinRamp.opacity === 0.4 && eq(thinRamp.stops.map((s) => s.color), ["Ink", "#000000"]) && folded === "rgb(0 0 0 / 0.4)" && !("opacity" in plainRamp) && plainRamp.stops[0].color === "rgb(0 0 0 / 0.4)", JSON.stringify([thinInk, thinImage, thinRamp, folded, plainRamp]));
+  ok("…and a paint at full opacity is its one word, as before", eq(await paints(ink, image, { type: "SOLID", color: black }), ["Ink", "IMAGE:FILL", "#000000"]));
+  // covers walk: fill-blend
+  ok("a paint's own blend mode is kept, on a colour, an image and a gradient", eq((await paints({ ...ink, blendMode: "MULTIPLY" }, { ...image, blendMode: "SCREEN" }, { ...ramp(false), blendMode: "OVERLAY" })).map((p) => [p.type, p.color, p.blendMode]), [["SOLID", "Ink", "MULTIPLY"], ["IMAGE", undefined, "SCREEN"], ["GRADIENT_LINEAR", undefined, "OVERLAY"]]));
+  ok("…on a stroke too", eq((await on({ strokes: [{ type: "SOLID", color: black, blendMode: "HUE" }], strokeWeight: 1 })).strokes, [{ type: "SOLID", color: "#000000", blendMode: "HUE" }]));
+
+  // (the modes as the typings list them; PASS_THROUGH is what Figma gives a layer, the walk's DEFAULTS and rest-walk.mjs)
+  const modes = "NORMAL DARKEN MULTIPLY COLOR_BURN LIGHTEN SCREEN COLOR_DODGE OVERLAY SOFT_LIGHT HARD_LIGHT DIFFERENCE EXCLUSION HUE SATURATION COLOR LUMINOSITY".split(" ");
+  const blends = []; for (const blendMode of modes) blends.push((await on({ blendMode })).blendMode);
+  // covers walk: blend-pass-through
+  ok("a layer that passes its blending through leaves no word, and one set to Normal, which draws differently, says so", !("blendMode" in await on({ blendMode: "PASS_THROUGH" })) && (await on({ blendMode: "NORMAL" })).blendMode === "NORMAL" && eq(await said({ blendMode: "NORMAL" }), []));
+  // covers walk: blend-standard
+  ok("each of the 16 blend modes CSS shares is recorded by its name", modes.length === 16 && eq(blends, modes), blends.join());
+
+  const crop = [[0.5, 0, 0.25], [0, 0.4, 0.1]];
+  // covers walk: fill-image-crop
+  ok("a cropped image keeps the part it shows; one whose crop Figma does not give stays its word", eq(await paints({ ...image, scaleMode: "CROP", imageTransform: crop }, { ...image, scaleMode: "CROP" }), [{ type: "IMAGE", scaleMode: "CROP", imageTransform: crop }, "IMAGE:CROP"]));
+  // covers walk: fill-image-tile
+  ok("a tiled image keeps its scale", eq(await paints({ ...image, scaleMode: "TILE", scalingFactor: 0.5 }, { ...image, scaleMode: "TILE" }), [{ type: "IMAGE", scaleMode: "TILE", scalingFactor: 0.5 }, "IMAGE:TILE"]));
+  // covers walk: image-filters
+  ok("an image's filters off 0 are kept, and none where all are 0", eq(await paints({ ...image, filters: { exposure: 0.2, contrast: 0, tint: -1 } }, { ...image, filters: { exposure: 0 } }), [{ type: "IMAGE", scaleMode: "FILL", filters: { exposure: 0.2, tint: -1 } }, "IMAGE:FILL"]));
+  const video = { type: "VIDEO", scaleMode: "FIT", videoHash: "v" };
+  // covers walk: fill-video
+  ok("a video keeps how it fits its box, and its filters are said unread", eq(await paints(video), [{ type: "VIDEO", scaleMode: "FIT" }]) && eq(await said({ fills: [{ ...video, filters: { tint: 1 } }] }), ["Layer.fills.filters"]) && eq(await said({ fills: [video] }), []));
+  const pattern = { type: "PATTERN", sourceNodeId: "9:9", tileType: "HORIZONTAL_HEXAGONAL", scalingFactor: 0.5, spacing: { x: 4, y: 8 }, horizontalAlignment: "CENTER" };
+  // covers walk: fill-pattern
+  ok("a pattern keeps its tiling, scale, spacing and alignment, and the layer it repeats is said unread", eq(await paints(pattern), [{ type: "PATTERN", tileType: "HORIZONTAL_HEXAGONAL", scalingFactor: 0.5, spacing: { x: 4, y: 8 }, horizontalAlignment: "CENTER" }]) && eq(await said({ fills: [pattern] }), ["Layer.fills.sourceNodeId"]));
+  // covers walk: fill-shader
+  ok("a shader is recorded as one, and which and how it is set are said unread", eq(await paints({ type: "SHADER", id: "s1" }), ["SHADER"]) && eq(await said({ fills: [{ type: "SHADER", id: "s1", properties: { a: 1 } }] }), ["Layer.fills.id", "Layer.fills.properties"]));
+
+  const wasRoot = figma.root, green = { type: "SOLID", color: { r: 0, g: 1, b: 0.25 } }, profile = async (documentColorProfile) => { figma.root = { children: [], documentColorProfile }; const p = await paints(green, { ...green, opacity: 0.5 }); figma.root = wasRoot; return p; };
+  // covers walk: color-space
+  ok("a colour of a Display P3 file says its space; one of an sRGB file, or of one older than profiles, is as before", eq(await profile("DISPLAY_P3"), ["color(display-p3 0 1 0.25)", "color(display-p3 0 1 0.25 / 0.5)"]) && eq(await profile("SRGB"), ["#00ff40", "rgb(0 255 64 / 0.5)"]) && eq(await profile("LEGACY"), await profile("SRGB")));
+
+  const effect = async (e) => (await on({ effects: [{ visible: true, ...e }] })).effectLayers[0];
+  // covers walk: progressive-blur
+  ok("a progressive blur keeps where it starts, at what blur, and where it ends; an even one is as before", eq(await effect({ type: "LAYER_BLUR", blurType: "PROGRESSIVE", radius: 8, startRadius: 2, startOffset: { x: 0.5, y: 0 }, endOffset: { x: 0.5, y: 1 } }), { type: "LAYER_BLUR", blur: 8, blurType: "PROGRESSIVE", startRadius: 2, startOffset: { x: 0.5, y: 0 }, endOffset: { x: 0.5, y: 1 } })
+    && eq(await effect({ type: "LAYER_BLUR", blurType: "NORMAL", radius: 8 }), { type: "LAYER_BLUR", blur: 8 }));
+  const noise = { type: "NOISE", color: half, blendMode: "NORMAL", noiseSize: 2, density: 0.5 };
+  // covers walk: noise
+  ok("a noise keeps its kind, size, density and colours, a size that differs by axis as both", eq(await effect({ ...noise, noiseType: "MONOTONE", noiseSizeVector: { x: 2, y: 2 } }), { type: "NOISE", noiseType: "MONOTONE", noiseSize: 2, density: 0.5, color: "rgb(0 0 0 / 0.5)", blendMode: "NORMAL" })
+    && (await effect({ ...noise, noiseType: "DUOTONE", secondaryColor: { r: 1, g: 1, b: 1, a: 1 } })).secondaryColor === "#ffffff" && (await effect({ ...noise, noiseType: "MULTITONE", opacity: 0.3 })).opacity === 0.3 && eq((await effect({ ...noise, noiseSizeVector: { x: 2, y: 3 } })).noiseSize, { x: 2, y: 3 }));
+  // covers walk: texture
+  ok("a texture keeps its size, blur and whether it is cut to the shape, either way", eq(await effect({ type: "TEXTURE", noiseSize: 3, radius: 6, clipToShape: false }), { type: "TEXTURE", blur: 6, noiseSize: 3, clipToShape: false }));
+  // covers walk: glass
+  ok("a glass keeps its light, refraction, depth, dispersion and blur", eq(await effect({ type: "GLASS", lightIntensity: 0.7, lightAngle: 45, refraction: 0.2, depth: 10, dispersion: 0, radius: 5 }), { type: "GLASS", blur: 5, lightIntensity: 0.7, lightAngle: 45, refraction: 0.2, depth: 10, dispersion: 0 }));
+  // covers walk: shader-effect
+  ok("a shader effect is recorded as one, and which it is said unread", eq(await effect({ type: "SHADER", id: "s2" }), { type: "SHADER" }) && eq(await said({ effects: [{ type: "SHADER", visible: true, id: "s2" }] }), ["Layer.effects.id"]));
+
+  const words = (extra) => ({ ...box("Words", "TEXT"), characters: "Read more", textStyleId: "", textAlignHorizontal: "LEFT", fontSize: 14, fontName: { family: "Inter", style: "Regular" }, ...extra });
+  const text = (extra) => twice(() => words(extra));
+  // covers walk: font-weight
+  ok("a text with no style says its weight as a number beside its face's name; one whose weight Figma does not give says none", (await text({ fontWeight: 600 })).fontWeight === 600 && !("fontWeight" in await text({})));
+  const runs = [{ start: 0, end: 4, fontSize: 20, fontName: { family: "Inter", style: "Bold" }, fontWeight: 700, hyperlink: null }, { start: 4, end: 9, fontSize: 14, fontName: { family: "Inter", style: "Regular" }, fontWeight: 400, hyperlink: { type: "URL", value: "https://example.com/" } }];
+  const cut = (list) => (keys) => list.map((r) => Object.fromEntries(["start", "end", ...keys].map((k) => [k, r[k]])));
+  const two = { fontSize: mixed, fontName: mixed, fontWeight: mixed, hyperlink: mixed, getStyledTextSegments: cut(runs) }, parts = await text(two);
+  // covers walk: mixed-ranges
+  ok("a text whose parts differ keeps each part with what it alone has, its link too, and nothing is said unread", eq(parts.styledTextSegments, [{ start: 0, end: 4, fontSize: 20, fontFamily: "Inter", fontStyle: "Bold", fontWeight: 700 }, { start: 4, end: 9, fontSize: 14, fontFamily: "Inter", fontStyle: "Regular", fontWeight: 400, hyperlink: { type: "URL", value: "https://example.com/" } }]) && !("fontSize" in parts) && eq(unrecorded(words(two), parts), []), JSON.stringify([parts, unrecorded(words(two), parts)]));
+  ok("…and one face Figma reads as mixed, its parts all alike, is no list of parts", !("styledTextSegments" in await text({ fontName: mixed, getStyledTextSegments: cut(runs.map((r) => ({ ...r, fontName: runs[0].fontName }))) })));
+
+  const fields = "fontFamily fontSize fontWeight lineHeight letterSpacing paragraphSpacing paragraphIndent".split(" "), alias = (name) => [{ type: "VARIABLE_ALIAS", id: "V:" + name }];
+  const bound = { boundVariables: Object.fromEntries(fields.map((k) => [k, alias("Type " + k)])) };
+  // covers walk: bound-text-fields
+  ok("a text's own bound fields are recorded by their variables' names, a face's style as its weight, as a text style's is", eq((await text(bound)).bindings, Object.fromEntries(fields.map((k) => [k, "Type " + k]))) && eq((await text({ boundVariables: { fontStyle: alias("Bold") } })).bindings, { fontWeight: "Bold" }) && !("bindings" in await text({})), JSON.stringify((await text(bound)).bindings));
+  const split = words({ boundVariables: { fontSize: [...alias("One"), ...alias("Two")] } }), splitRead = await walk(split, 1);
+  ok("…and one bound to two variables in two parts is said unread, never one of them", !("bindings" in splitRead) && eq(unrecorded(split, splitRead), ["Words.boundVariables.fontSize"]), JSON.stringify(unrecorded(split, splitRead)));
+
+  const partly = words({ boundVariables: { fontSize: alias("One") }, getStyledTextSegments: () => [{ boundVariables: { fontSize: alias("One")[0] } }, { boundVariables: {} }] }), partlyRead = await walk(partly, 1);
+  ok("…and one bound in a part alone, which Figma lists as the whole text's (figma-fact:part-bound-reads-as-bound), is said unread too", !("bindings" in partlyRead) && eq(unrecorded(partly, partlyRead), ["Words.boundVariables.fontSize"]), JSON.stringify([partlyRead, unrecorded(partly, partlyRead)]));
+  const slanted = words({ fontName: mixed, getStyledTextSegments: cut([0, -10].map((slnt, i) => ({ start: i, end: i + 1, fontName: { family: "Inter", style: "Regular", variationSettings: { slnt } } }))) });
+  ok("…and parts that differ in a font axis alone, their weight aside, are said unread (figma-fact:axes-beside-the-style-name)", eq(unrecorded(slanted, await walk(slanted, 1)), ["Words.fontName.variationSettings"]), JSON.stringify(unrecorded(slanted, await walk(slanted, 1))));
+
+  // covers walk: css-fixed
+  ok("a frame says how many of its layers stay put while it scrolls, and nothing where none does", (await on({ numberOfFixedChildren: 2 })).numberOfFixedChildren === 2 && !("numberOfFixedChildren" in await on({ numberOfFixedChildren: 0 })));
+  // covers walk: css-overflow-scroll
+  ok("a frame says which way it scrolls, and nothing where it does not", eq(await Promise.all(["HORIZONTAL", "VERTICAL", "BOTH", "NONE"].map(async (overflowDirection) => (await on({ overflowDirection })).overflowDirection)), ["HORIZONTAL", "VERTICAL", "BOTH", undefined]));
+
+  const documented = async (documentationLinks) => {
+    const c = { ...box("Chip", "COMPONENT"), id: "95:1", description: "Filters a list.", documentationLinks, componentPropertyDefinitions: {} }, page = { type: "PAGE", name: "Chip", children: [c] };
+    c.parent = page; page.findAll = (f) => page.children.filter(f); page.findAllWithCriteria = ({ types }) => page.children.filter((x) => types.includes(x.type));
+    figma.root = { children: [page] }; freshLookups();
+    const [read] = await collectComponents({ withIcons: false, previews: [], darkModes: async () => [] }); figma.root = wasRoot; return read;
+  };
+  const linked = await documented([{ uri: "https://example.com/chip" }]);
+  // covers walk: description
+  ok("a component keeps its description and its documentation links, none where it has none", linked.description === "Filters a list." && eq(linked.documentationLinks, [{ uri: "https://example.com/chip" }]) && !("documentationLinks" in await documented([])), JSON.stringify(linked));
+
+  const go = { type: "NODE", destinationId: "4:4", navigation: "NAVIGATE", transition: { type: "DISSOLVE", easing: { type: "EASE_OUT" }, duration: 0.3 }, preserveScrollPosition: false }, reactions = [{ trigger: { type: "ON_CLICK" }, action: go, actions: [go] }, { trigger: { type: "AFTER_TIMEOUT", timeout: 2 }, actions: [{ type: "BACK" }] }];
+  const { destinationId, ...kept } = go;
+  // covers walk: reactions
+  ok("a layer's prototype reactions keep their trigger and what they do, and the layer one leads to is said unread", eq((await on({ reactions })).reactions, [{ trigger: { type: "ON_CLICK" }, actions: [kept] }, { trigger: { type: "AFTER_TIMEOUT", timeout: 2 }, actions: [{ type: "BACK" }] }]) && eq(await said({ reactions }), ["Layer.reactions.destinationId"]) && eq(await said({ reactions: [reactions[1]] }), []) && !("reactions" in await on({ reactions: [] })), JSON.stringify([(await on({ reactions })).reactions, await said({ reactions })]));
+
+  const solid = { type: "SOLID", visible: true, color: black }, placed = (own, main) => on({ componentProperties: {}, overrides: [], strokeWeight: 2, ...own, getMainComponentAsync: async () => ({ ...box("Chip", "COMPONENT"), id: "96:1", parent: { type: "PAGE", name: "Chip" }, ...main }) }, "INSTANCE");
+  const emptied = await placed({ fills: [], strokes: [] }, { fills: [solid], strokes: [solid] }), hidden = await placed({ fills: [{ ...solid, visible: false }], strokes: [{ ...solid, visible: false }] }, { fills: [solid], strokes: [solid] }), bare = await placed({ fills: [], strokes: [] }, { fills: [], strokes: [] });
+  // covers walk: instance-cleared
+  ok("an instance that empties or hides its component's fill and stroke says it has none, its weights kept; one whose component has none says nothing", [emptied, hidden].every((o) => eq(o.fills, []) && eq(o.strokes, []) && eq(o.strokeSides, [2, 2, 2, 2])) && !("fills" in bare) && !("strokes" in bare), JSON.stringify([emptied, hidden, bare]));
+  figma.variables.getVariableByIdAsync = wasVariable;
+}
 console.log(n + "/" + n + " passed");

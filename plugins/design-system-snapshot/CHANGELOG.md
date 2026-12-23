@@ -4,7 +4,14 @@ All notable changes. Format: Keep a Changelog; versioning: SemVer.
 ## [0.145.0] - 2026-12-23
 ### Added
 - Twelve facts of a layer that were dropped and never said, each under Figma's own name, only where a layer has it off Figma's default: a grid's own rows (`grid.gridAutoTracks`) and flow (`grid.gridItemsPositioning`), wrapped lines spread over the frame (`counterAxisAlignContent`), a locked ratio (`targetAspectRatio`), a stroke's miter limit, colour style and varying width (`strokeMiterLimit`, `strokeStyle`, `variableWidthStrokeProperties`), the kind of a mask (`maskType`), layout grids (`layoutGrids`), a text's trim to its capitals, OpenType features and link (`leadingTrim`, `openTypeFeatures`, `hyperlink`). A layout grid's Auto count, Infinity in Figma, is kept as the word `Infinity`, which JSON would store as null.
-- The run's `unrecorded` list names a text whose parts differ in trim, features or link, and a stroke's colour style Figma did not give. Retake needed for any of these to show; a snapshot of an earlier release says nothing of them.
+- What a paint says beyond its colour or its one word, as an object only then: an opacity no colour holds (an image's, a gradient's with a bound stop), a blend mode off Normal, an image's crop, tile scale and filters, a video's fit, a pattern's tiling.
+- What an effect says beyond its kind: where a progressive blur starts and ends, and a noise's, a texture's and a glass's own values.
+- A colour of a Display P3 file as `color(display-p3 …)`: its values were written as sRGB hex.
+- A layer set to Normal blending (`blendMode: NORMAL`), which draws apart from one that passes through; which way a frame scrolls (`overflowDirection`), how many of its layers stay put (`numberOfFixedChildren`), a layer's prototype `reactions`, and a component's `documentationLinks`.
+- A text with no style: its weight as a number (`fontWeight`) and its own bound fields in `bindings`. A text whose parts differ: each part (`styledTextSegments`), but for the fills `fillRanges` holds.
+- An instance that empties or hides the fill or stroke its component paints: `fills: []`, `strokes: []`.
+- The run's `unrecorded` list names what these leave out: a pattern's source layer, a shader's id and properties, a video's own crop, scale and filters, the ids a reaction leads to, a text field bound to two variables or in a part alone, parts whose font axes differ, and a decoration whose parts differ.
+- The run's `unrecorded` list names a text whose parts differ in trim, or in features or link where Figma gives no parts, and a stroke's colour style Figma did not give. Retake needed for any of these to show; a snapshot of an earlier release says nothing of them.
 
 ## [0.144.1] - 2026-12-22
 ### Fixed
