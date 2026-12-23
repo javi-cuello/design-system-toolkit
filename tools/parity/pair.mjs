@@ -37,7 +37,7 @@ export function fieldsFor(e, value = (v) => v) {
   if (e.border) f.push('border');
   const pad = e.layout && e.layout.padding;
   // a padding of nothing, whatever the library calls its zero, is no padding
-  if (pad && Object.values(pad).some((v) => v != null && +value(v) !== 0)) f.push('padding');
+  if (pad && Object.values(pad).some((v) => v != null && +value(v, (e.collections || {})[v]) !== 0)) f.push('padding');
   if (e.minWidth != null || e.minHeight != null) f.push('size');
   if (e.shadow) f.push('shadow');
   return f;
@@ -119,7 +119,7 @@ export function pairElements(anatomy, nodes, want, judge, keyOf = (k, v) => v, {
     if (!fieldsOf(anatomy[id]).length) return;
     const exp = want(id, fieldsOf(anatomy[id]));
     const hit = Object.keys(exp).filter((f) => same(exp[f], svgs[k].m[f], f, svgs[k])).length;
-    out[id] = { node: svgs[k], fields: fieldsOf(anatomy[id]), score: +(hit / Object.keys(exp).length).toFixed(2), by: 'position' };
+    out[id] = { node: svgs[k], fields: fieldsOf(anatomy[id]), score: +(hit / (Object.keys(exp).length || 1)).toFixed(2), by: 'position' };
   });
   for (const [key, id, fields] of jobs) {
     if (out[key] && out[key].by === 'position') continue;
@@ -178,7 +178,7 @@ export function pairElements(anatomy, nodes, want, judge, keyOf = (k, v) => v, {
       if (svg && svg !== x.node) {
         const exp = want(id, fieldsOf(anatomy[id]));
         const hit = Object.keys(exp).filter((f) => same(exp[f], svg.m[f], f, svg)).length;
-        out[id] = { ...x, node: svg, score: +(hit / Object.keys(exp).length).toFixed(2), by: 'position (beside its group)' };
+        out[id] = { ...x, node: svg, score: +(hit / (Object.keys(exp).length || 1)).toFixed(2), by: 'position (beside its group)' };
         break;
       }
     }

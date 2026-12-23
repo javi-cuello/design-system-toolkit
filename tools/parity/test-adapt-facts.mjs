@@ -364,6 +364,12 @@ const inMode = (tier, kid) => adapt({ name: 'P', type: 'FRAME', w: 100, h: 50, s
 ok('a fill bound to a variable that names another is the colour it comes to in the mode measured', ['Dark', 'Light'].every((t) => kinds(inMode(t, { fills: ['Fill'] }), 'background-color', { K: { 'background-color': t === 'Dark' ? 'rgb(255, 0, 0)' : 'rgb(0, 0, 255)' } }) === 'match') && kinds(inMode('Light', { fills: ['Fill'] }), 'background-color', { K: { 'background-color': 'rgb(255, 0, 0)' } }) === 'differs');
 // covers parity: var-boolean
 ok('a layer whose visibility a variable turns off is absent in that mode alone', inMode('Dark', { bindings: { visible: 'Shown' } }).status === 'absent' && inMode('Light', { bindings: { visible: 'Shown' } }).status === 'measure');
+// (2026-12-23: a visibility two collections hold at different values was unread and the layer measured as shown, nothing said)
+{ const two = { ...SNAPSHOT, collections: { a: { modes: ['Dark'], values: { Dark: { On: true } } }, b: { modes: ['Dark'], values: { Dark: { On: false } } } } };
+  const at = (more) => adapt({ name: 'F', type: 'FRAME', w: 100, h: 50, sizing: 'FIXED/FIXED', fills: [], bindings: { visible: 'On' }, ...more }, { layers: { $root: '.r' } }, { snapshot: two, tier: 'Dark' })[0];
+  const lost = at({}), said = (d) => d.assertions.filter((a) => a.prop === '-present' && a.kind === 'unresolved');
+  ok('a visibility two collections hold is read in the one its layer binds it in, and said unread where none is recorded', at({ collections: { On: 'b' } }).status === 'absent' && at({ collections: { On: 'a' } }).status === 'measure' && !said(at({ collections: { On: 'a' } })).length
+    && lost.status === 'measure' && said(lost).length === 1 && said(lost)[0].kind === 'unresolved' && /a and b each hold/.test(said(lost)[0].from), JSON.stringify(lost)); }
 // covers parity: css-semantics
 ok('an element of another role than the control\'s is said by the accessibility leg', (() => {
   const as = (role) => judgeRoles({ nodes: [{ path: 'button:nth-of-type(1)', role, name: 'Save', text: 'Save', states: {}, focusable: true }], tab: [{ path: 'button:nth-of-type(1)' }], axe: [] }, blocks().button);

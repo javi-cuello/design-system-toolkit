@@ -80,29 +80,35 @@ export function judge(want, got, under) {
   return String(want) === String(got) ? 'same' : 'differs';
 }
 
-/* What the contract says one mapped element should measure: each field as a
-   value code can compute, with the token it came from. `unsaid(field, token)`: told each field of a text whose token
-   has no number here, which is expected nowhere. */
+/* What the contract says one mapped element should measure: each field as a value code can compute, with the token it
+   came from. A field whose value is not one (a token `value` gives its own name back for, unread; a picture or a
+   gradient where one colour is compared; a style the snapshot does not hold) is expected nowhere, never at its name:
+   `unsaid(field, what)` is told it, and whyUnread says why. */
 export function expected(element, fields, value, textStyle, effectOf = () => null, unsaid = () => {}) {
   if (!element) return {};
   const out = {};
   // (each name read in the collection the element records it bound in, where several hold it)
   const read = (t) => value(t, typeof t === 'string' ? (element.collections || {})[t] : undefined);
   const tok = (t) => ({ token: typeof t === 'string' ? t : null, v: read(t) });
+  const number = (field, t, { named = true } = {}) => { const { token, v } = tok(t); if (typeof v === 'number') out[field] = { want: v, token: named ? token : null }; else unsaid(field, t); };
+  // (a paint the contract says cleared, rules.mjs CLEARED, draws nothing)
+  const colour = (field, t) => { const { token, v } = t === CLEARED ? { token: null, v: NO_PAINT } : tok(t); if (typeof v === 'string' && parseColour(v)) out[field] = { want: { color: v }, token }; else unsaid(field, t); };
   for (const f of fields) {
-    if (f === 'background') { const t = tok(element.background); out.background = { want: { color: element.background == null ? 'rgb(0 0 0 / 0)' : t.v }, token: t.token }; }
-    if (f === 'color') { const src = element.kind === 'graphic' ? element.background : element.color; const t = tok(src); out.color = { want: { color: t.v }, token: t.token }; }
+    if (f === 'background') colour('background', element.background ?? CLEARED);
+    if (f === 'color') colour('color', element.kind === 'graphic' ? element.background : element.color);
     if (f === 'radius' && element.radius != null) {
       // four corners (a split button's leading half, 12 4 4 12) as code's four, clockwise from top left; equal, one
-      const ts = [].concat(element.radius).map(tok);
-      out.radius = ts.every((t) => t.v === ts[0].v) ? { want: ts[0].v, token: ts[0].token } : { want: ts.map((t) => t.v), token: ts.map((t) => t.token || t.v).join(' ') };
+      const said = [].concat(element.radius), ts = said.map(tok), lost = ts.findIndex((t) => typeof t.v !== 'number');
+      if (lost >= 0) unsaid('radius', said[lost]);
+      else out.radius = ts.every((t) => t.v === ts[0].v) ? { want: ts[0].v, token: ts[0].token } : { want: ts.map((t) => t.v), token: ts.map((t) => t.token || t.v).join(' ') };
     }
-    if (f === 'padding' && element.layout?.padding) for (const side of ['top', 'end', 'bottom', 'start']) { const t = tok(element.layout.padding[side]); out[`padding-${side}`] = { want: t.v, token: t.token }; }
-    if (f === 'gap' && element.layout?.gap != null) { const t = tok(element.layout.gap); out.gap = { want: t.v, token: t.token }; }
+    if (f === 'padding' && element.layout?.padding) for (const side of ['top', 'end', 'bottom', 'start']) number(`padding-${side}`, element.layout.padding[side]);
+    if (f === 'gap' && element.layout?.gap != null) number('gap', element.layout.gap);
     if (f === 'border') {
       // (none drawn, or one the contract clears: `none`, rules.mjs CLEARED)
       if (!element.border || element.border === CLEARED) out['border-width'] = { want: 0, token: null };
-      else { const w = [].concat(element.border.width ?? 1)[0]; const tw = tok(w), tc = tok(element.border.color); out['border-width'] = { want: tw.v, token: tw.token }; out['border-color'] = { want: { color: tc.v }, token: tc.token }; }
+      // (its weight, or where that is said per side, the first side that draws one, as codeReading takes code's)
+      else { number('border-width', strokeWeight(element.border)); colour('border-color', element.border.color); }
     }
     if (f === 'typography' && element.typography && typeof element.typography === 'object') {
       // a text held by its fields (derive.cjs textBindings): a token's name plainly where the field is a number, { token } where
@@ -114,14 +120,42 @@ export function expected(element, fields, value, textStyle, effectOf = () => nul
       for (const [k, t] of [['font-size', size], ['font-weight', weight], ['line-height', ts.lineHeight === 0 ? null : line]]) if (t) { if (typeof t.v === 'number') out[k] = { want: t.v, token: t.token }; else unsaid(k, t.token); }
     } else if (f === 'typography' && element.typography) {
       const s = textStyle(element.typography);
+      if (!s) unsaid('typography', element.typography);
       // (an Auto line height the snapshot could not measure, null, is no expectation: code's is not held to a guess)
-      if (s) for (const [k, v] of Object.entries({ 'font-size': s.size, 'font-weight': figmaWeight(String(s.weight)) ?? s.weight, 'line-height': s.lineHeight == null ? null : +(s.lineHeight * s.size).toFixed(2), 'letter-spacing': +((s.letterSpacing || 0) * s.size).toFixed(2) })) if (v != null) out[k] = { want: v, token: element.typography };
+      else for (const [k, v] of Object.entries({ 'font-size': s.size, 'font-weight': figmaWeight(String(s.weight)) ?? s.weight, 'line-height': s.lineHeight == null ? null : +(s.lineHeight * s.size).toFixed(2), 'letter-spacing': +((s.letterSpacing || 0) * s.size).toFixed(2) })) if (typeof v === 'number') out[k] = { want: v, token: element.typography }; else if (v != null) unsaid(k, v);
     }
     // a shadow: the effect style's layers, as the key both sides are compared by (what they draw)
-    if (f === 'shadow' && element.shadow) { const fx = effectOf(element.shadow); if (fx) out.shadow = { want: shadowKey(shadowOrder((fx.layers || []).filter((l) => /SHADOW/.test(l.type))).map((l) => ({ inset: l.type === 'INNER_SHADOW', x: l.x, y: l.y, blur: l.blur, spread: l.spread, color: l.color }))), token: element.shadow }; }
-    if (f === 'size') { if (element.minWidth != null) out['min-width'] = { want: read(element.minWidth), token: null }; if (element.minHeight != null) out['min-height'] = { want: read(element.minHeight), token: null }; }
+    if (f === 'shadow' && element.shadow) {
+      // (its effect style's layers, or its own where it has no style)
+      const fx = typeof element.shadow === 'string' ? effectOf(element.shadow) : element.shadow, layers = fx && (fx.layers || []).filter((l) => /SHADOW/.test(l.type));
+      if (element.shadow === CLEARED) out.shadow = { want: 'none', token: null };
+      else if (!fx || !fx.layers || !layers.every((l) => parseColour(l.color))) unsaid('shadow', element.shadow);
+      else out.shadow = { want: shadowKey(shadowOrder(layers).map((l) => ({ inset: l.type === 'INNER_SHADOW', x: l.x, y: l.y, blur: l.blur, spread: l.spread, color: l.color }))) || 'none', token: typeof element.shadow === 'string' ? element.shadow : null };
+    }
+    if (f === 'size') for (const [k, field] of [['minWidth', 'min-width'], ['minHeight', 'min-height']]) if (element[k] != null) number(field, element[k], { named: false });
   }
   return out;
+}
+const NO_PAINT = 'rgb(0 0 0 / 0)';
+const strokeWeight = ({ width, sides }) => {
+  const each = Array.isArray(width) ? width : width == null && sides ? ['top', 'end', 'bottom', 'start'].map((k) => sides[k]) : [width];
+  return each.find((w) => w != null && w !== 0) ?? each[0];
+};
+
+/* Why a field `expected` told as unsaid is not compared: `what` it holds, in the element's own collection (`from`), as
+   tokens.cjs readToken says it. */
+export function whyUnread(tokens, mode, field, what, from) {
+  if (what == null) return 'the design states none';
+  if (field === 'shadow') return typeof what === 'string' && !(tokens.effects || []).some((e) => e.name === what) ? `the snapshot holds no effect style named ${what}` : 'a shadow layer whose colour is not stated as one';
+  if (typeof what === 'object' || /^IMAGE:/.test(what)) return 'the design paints a picture, a gradient or several paints, not one colour';
+  if (field === 'typography') return `the snapshot holds no text style it names: ${what}`;
+  const { value, unread } = req('../snapshot/tokens.cjs').readToken(tokens, what, mode, from);
+  return unread ? `its value is not read: ${unread}` : `${what} holds ${JSON.stringify(value)}, which is no ${/color|background/.test(field) ? 'colour' : 'number'}`;
+}
+/* The fields of an element nothing can be expected of, each with why (`why(field, what, from)`), where `expected` tells
+   of them and gives no value for any part: said as that, never as an element the story does not show. */
+export function unreadFields(element, fields, value, textStyle, effectOf, why) {
+  return fields.flatMap((f) => { const told = []; const got = expected(element, [f], value, textStyle, effectOf, (k, what) => told.push(why(k, what, (element.collections || {})[what]))); return told.length && !Object.keys(got).length ? [{ field: f, why: told[0] }] : []; });
 }
 
 /* What the code audit reads of each mapped element, asked of the parity engine's one probe (probe.mjs) and derived
@@ -927,7 +961,7 @@ const shadowAsKey = (k, v) => (k === 'shadow' ? (v ? shadowKey(cssShadows(v)) : 
    keeps the map's (a ruling: another element, other fields, or `skip` with
    why it is not compared). Both the code audit and the contract from code
    (tools/component-contract/from-code.mjs) place elements here. */
-export async function pairedElements(tab, show, contract, map, value, textStyle, ignoreRulings = false, effectOf = () => null, audited = new Set(), instance = null) {
+export async function pairedElements(tab, show, contract, map, value, textStyle, ignoreRulings = false, effectOf = () => null, audited = new Set(), instance = null, why = (field, what) => `${what} is not read`) {
   const rootRe = instance ? new RegExp(rootPattern(instance)) : null;
   const { call } = await import('../shared/cdp.mjs');
   const { expand } = req('../component-contract/derive.cjs');
@@ -1003,7 +1037,9 @@ export async function pairedElements(tab, show, contract, map, value, textStyle,
     // a box measured as a shape (its colour read from its fill) covers its colour
     if (covered.has('background')) covered.add('color');
     const left = fieldsFor(at[id], value).filter((f) => !covered.has(f));
-    if (left.length) notCompared.push({ element: id, fields: left, why: 'no element in the story shows half of what it defines' });
+    const unread = unreadFields(at[id], left, value, textStyle, effectOf, why), shown = left.filter((f) => !unread.some((u) => u.field === f));
+    for (const u of unread) notCompared.push({ element: id, fields: [u.field], why: u.why });
+    if (shown.length) notCompared.push({ element: id, fields: shown, why: 'no element in the story shows half of what it defines' });
   }
   // a ruling on an element is on the whole of it: its spacing half placed apart (root@space) goes with it
   for (const k of Object.keys(rulings)) { paired[k] = rulings[k].skip ? 'skipped' : 'map'; if (!k.includes('@')) { delete auto[`${k}@space`]; delete paired[`${k}@space`]; } }
@@ -1492,6 +1528,7 @@ export async function openLibrary(label, { rebuild = false } = {}) {
   // files, and the framework's root-class pattern (audit-defaults frameworks), where the library names one
   const map = { components, mode: P.tiers[0], tokens: P.tokens, ...(lib.frameworkProfile.instance && { rootClass: lib.frameworkProfile.instance }) };
   const tokens = project.snapshot;
+  // (a token left unread gives its name back, which no reader takes for a value: expected here, isToken and heightRow in from-code)
   const value = (t, from) => (typeof t === 'string' ? valueOf(tokens, t, map.mode, from) ?? t : t);
   const textStyle = (name) => (tokens.textStyles || []).find((s) => s.name === name);
   const effectOf = (name) => (tokens.effects || []).find((e) => e.name === name);
@@ -1606,6 +1643,7 @@ async function main() {
   const contracts = sha(...allContracts.map((c) => JSON.stringify(c)));
   const lock = lockfiles(repo, repo).lock.map((f) => fs.readFileSync(f)).join('');
   const shared = sha(engine, fs.readFileSync(path.join(out, '.parity-hash'), 'utf8'), fs.readFileSync(where.paths.tokens, 'utf8'), contracts, sha(lock), map.mode, String(autoPair), JSON.stringify(lib.frameworkComponents || {}), [...audited].sort().join('|'));
+  const why = (field, what, from) => whyUnread(tokens, map.mode, field, what, from);
   let reused = 0;
   const t0 = Date.now();
   try {
@@ -1631,7 +1669,7 @@ async function main() {
       m = side.map;
       // a story the host cannot draw as asked fails its component, never the run
       let placed;
-      try { placed = await pairedElements(tab, show, c, m, value, textStyle, autoPair, effectOf, audited, lib.frameworkProfile.instance || null); }
+      try { placed = await pairedElements(tab, show, c, m, value, textStyle, autoPair, effectOf, audited, lib.frameworkProfile.instance || null, why); }
       catch (e) { report.components[name] = { story, error: e.message.split('\n')[0] }; continue; }
       const paired = placed.paired, notCompared = placed.notCompared;
       m = { ...m, elements: placed.elements, props: Object.fromEntries(Object.entries(m.props || {}).map(([k, x]) => [k, placed.drawn[k] ? { ...x, drawn: placed.drawn[k] } : x])) };
@@ -1679,8 +1717,9 @@ async function main() {
         const base = (k) => k.split('@')[0];
         for (const id of Object.keys(m.elements)) { if (!elementIn(anatomy, base(id))) continue; const s = (seen[id] = seen[id] || { total: 0, missing: 0, invisible: 0 }); s.total++; if (!got[id]) s.missing++; else if (!got[id].__size) s.invisible++; }
         for (const [id, e] of Object.entries(m.elements)) {
-          const unsaid = (field, token) => { const why = `the token ${token} has no number here`; if (!notCompared.some((x) => x.element === base(id) && x.why === why && x.fields.includes(field))) notCompared.push({ element: base(id), fields: [field], why }); };
-          for (const [field, x] of Object.entries(expected(anatomy[elementIn(anatomy, base(id))], e.fields, value, textStyle, effectOf, unsaid))) {
+          const el = anatomy[elementIn(anatomy, base(id))];
+          const unsaid = (field, what) => { const said = why(field, what, (el.collections || {})[what]); if (!notCompared.some((x) => x.element === base(id) && x.why === said && x.fields.includes(field))) notCompared.push({ element: base(id), fields: [field], why: said }); };
+          for (const [field, x] of Object.entries(expected(el, e.fields, value, textStyle, effectOf, unsaid))) {
             // a border code does not draw has no colour to compare: its width already says so
             if (field === 'border-color' && got[id] && got[id]['border-width'] === 0) continue;
             let g = got[id] ? got[id][field] : null;
@@ -1715,7 +1754,9 @@ async function main() {
           const shows = by && Object.entries(by.when).map(([k, v]) => `${k} ${v}`).join(', ');
           // rendered, and still nothing there shows its values: a pairing gap, not a missing story
           const rendered = by && rows.some((r) => Object.entries(by.when).every(([k, v]) => String(r.when[k]) === String(v)));
-          notCompared.push({ element: id, fields, why: rendered ? `no element shows half of what it defines where it is drawn (${shows})` : shows ? `drawn only with ${shows}, which the story does not render` : 'not drawn in any combination the run renders' });
+          const unread = unreadFields(e, fields, value, textStyle, effectOf, why), left = fields.filter((f) => !unread.some((u) => u.field === f));
+          for (const u of unread) notCompared.push({ element: id, fields: [u.field], why: u.why });
+          if (left.length) notCompared.push({ element: id, fields: left, why: rendered ? `no element shows half of what it defines where it is drawn (${shows})` : shows ? `drawn only with ${shows}, which the story does not render` : 'not drawn in any combination the run renders' });
         }
         for (const [k, mp] of Object.entries(m.props || {})) if (mp && typeof mp === 'object' && (mp.skip || []).length) notCompared.push({ element: k, fields: mp.skip, why: 'values the parity map skips' });
       }

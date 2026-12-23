@@ -1239,10 +1239,12 @@ export function adapt(tree, mapping, ctx) {
     }
     // a visibility bound to a variable: hidden, itself or by what holds it, where the variable is false in the modes it sits in
     const line = [...found.ancestors, found.node];
-    if (line.some((n, i) => {
+    // (read in the collection each binds it in; one the snapshot does not settle is said below, never taken as shown)
+    const seen = line.flatMap((n, i) => {
       const b = n.bindings && n.bindings.visible;
-      return b && (full.values.at(Object.assign({}, ...line.slice(0, i + 1).map((x) => x.modes || {}))) || full.values).token(b.name || b, undefined, b.collection).value === false;
-    })) { docs.push({ layer, selector: selector || null, status: 'absent', assertions: [] }); continue; }
+      return b ? [valuesAt(full.values, n, line.slice(0, i)).token(b.name || b, undefined, b.collection)] : [];
+    });
+    if (seen.some((x) => x.value === false)) { docs.push({ layer, selector: selector || null, status: 'absent', assertions: [] }); continue; }
     // Mapped to null on purpose: it exists, and no element answers for it.
     if (selector === null) { docs.push({ layer, selector: null, status: 'structural', assertions: [] }); continue; }
     // the nearest mapped ancestor that has an element: the same one is one box
@@ -1256,7 +1258,8 @@ export function adapt(tree, mapping, ctx) {
     const off = (found.node.hiddenFills || []).map(({ paint }) => (typeof paint === 'string' ? paint : paint.color || paint.type)).join(', ');
     const unpainted = !ring && !(found.node.fills || []).length && !found.node.fillStyle && (off ? { hidden: off } : true);
     const asked = [...(layer === '$root' ? tokens : []), ...reactionsOf(found.node, layer)];
-    docs.push({ layer, selector, status: 'measure', assertions: ring ? ringAssertions(at, full) : assertionsFor(at, full), ...(unpainted && { unpainted }), ...(ctx.names && ctx.names.has(layer) && { named: ctx.names.get(layer) }), ...(asked.length && { tokens: asked }) });
+    const unsettled = seen.filter((x) => x.unread).map((x) => ({ kind: 'unresolved', prop: '-present', expected: null, from: `whether it is shown: ${x.unread}` }));
+    docs.push({ layer, selector, status: 'measure', assertions: [...(ring ? ringAssertions(at, full) : assertionsFor(at, full)), ...unsettled], ...(unpainted && { unpainted }), ...(ctx.names && ctx.names.has(layer) && { named: ctx.names.get(layer) }), ...(asked.length && { tokens: asked }) });
   }
   // A focused component draws as many outlines as Figma draws rings, at most:
   // a placed part ringing itself beside its holder is a second ring, and its

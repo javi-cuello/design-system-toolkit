@@ -41,6 +41,33 @@ ok('a name two collections hold is read in the one its element records', (() => 
   return r.background.want.color === '#222222' && r.radius.want === 8 && r['min-width'].want === 8;
 })());
 
+// (report d37aacb1, 2026-12-23: a gap bound to a name two collections hold was wanted at "gap/m", the name itself)
+{
+  const { valueOf } = __cr(import.meta.url)('../snapshot/tokens.cjs');
+  const snap = { collections: { A: { modes: ['V'], values: { V: { 'gap/m': 8, 'C/x': '#111111', 'S/w': 'wide' } } }, B: { modes: ['V'], values: { V: { 'gap/m': 12, 'C/x': '#222222' } } } } };
+  const v = (t, from) => (typeof t === 'string' ? valueOf(snap, t, 'V', from) ?? t : t);
+  const read = (e, fields) => { const told = [], out = expected(e, fields, v, () => null, () => null, (k, what) => told.push([k, what])); return { told, want: Object.fromEntries(Object.entries(out).map(([k, x]) => [k, x.want])) }; };
+  const is = (r, want, told) => JSON.stringify(r) === JSON.stringify({ told, want });
+  const box = { kind: 'container', layout: { gap: 'gap/m', padding: { top: 'gap/m', end: 4, bottom: 4, start: 4 } }, background: 'C/x', radius: [2, 'gap/m', 2, 2], minWidth: 'gap/m', border: { color: 'C/x', width: 'gap/m' } }, all = ['gap', 'padding', 'background', 'radius', 'size', 'border'];
+  const lost = read(box, all), known = read({ ...box, collections: { 'gap/m': 'B', 'C/x': 'B' } }, all);
+  ok('a name two collections hold, its collection not recorded, is wanted nowhere and told, field by field', is(lost, { 'padding-end': 4, 'padding-bottom': 4, 'padding-start': 4 },
+    [['gap', 'gap/m'], ['padding-top', 'gap/m'], ['background', 'C/x'], ['radius', 'gap/m'], ['min-width', 'gap/m'], ['border-width', 'gap/m'], ['border-color', 'C/x']]), JSON.stringify(lost));
+  ok('…and recorded, it is read there, nothing told', known.told.length === 0 && known.want.gap === 12 && known.want['border-color'].color === '#222222' && known.want.radius[1] === 12, JSON.stringify(known));
+  ok('a picture or a gradient is no colour to want; a paint the contract clears is none drawn', is(read({ kind: 'graphic', background: 'IMAGE:FILL' }, ['color']), {}, [['color', 'IMAGE:FILL']])
+    && read({ kind: 'graphic', background: { type: 'GRADIENT_LINEAR' } }, ['color']).told.length === 1 && is(read({ kind: 'container', background: 'none', shadow: 'none' }, ['background', 'shadow']), { background: { color: 'rgb(0 0 0 / 0)' }, shadow: 'none' }, []));
+  ok('a text or effect style the snapshot does not hold is told, not passed over', is(read({ kind: 'text', typography: 'Gone', shadow: 'Gone' }, ['typography', 'shadow']), {}, [['typography', 'Gone'], ['shadow', 'Gone']]));
+  ok('a stroke said per side is wanted at the side that draws it, as code\'s is read; one with no weight said is told', read({ border: { color: '#000000', width: [0, 0, 3, 0] } }, ['border']).want['border-width'] === 3
+    && read({ border: { color: '#000000', sides: { top: 0, end: 0, bottom: 2, start: 0 } } }, ['border']).want['border-width'] === 2 && JSON.stringify(read({ border: { color: '#000000' } }, ['border']).told) === '[["border-width",null]]');
+  const cast = (color, type = 'DROP_SHADOW') => read({ shadow: { layers: [{ type, x: 0, y: 2, blur: 4, spread: 0, color }] } }, ['shadow']);
+  ok('a shadow of its own layers is wanted as a style\'s is; a blur alone is no shadow; a layer whose colour is no value is told', cast('#000000').want.shadow === '0 2 4 0 0,0,0,1' && cast(undefined, 'LAYER_BLUR').want.shadow === 'none' && cast('C/x').told.length === 1, JSON.stringify(cast('#000000')));
+  const { whyUnread, unreadFields } = await import('./external.mjs'), why = (k, what, from) => whyUnread(snap, 'V', k, what, from);
+  ok('why it is not compared is said: both collections named, a style gone, a value of another kind', /A and B each hold/.test(why('gap', 'gap/m')) && /Gone, which no collection holds/.test(why('gap', 'Gone')) && /no text style it names: Gone/.test(why('typography', 'Gone')) && /holds "wide", which is no number/.test(why('gap', 'S/w')) && /not one colour/.test(why('color', 'IMAGE:FILL')));
+  const some = unreadFields(box, all, v, () => null, () => null, why);
+  ok('a field of which nothing is read is listed with why; one read in part is not', some.map((x) => x.field).join() === 'gap,background,radius,size,border' && /A and B/.test(some[0].why), JSON.stringify(some));
+  const { fieldsFor } = await import('./pair.mjs'), zero = { collections: { A: { modes: ['V'], values: { V: { z: 0 } } }, B: { modes: ['V'], values: { V: { z: 4 } } } } }, pad = (c) => fieldsFor({ kind: 'container', layout: { padding: { top: 'z' } }, collections: { z: c } }, (t, from) => valueOf(zero, t, 'V', from) ?? t);
+  ok('a padding is none by its value in the collection it is bound in', pad('A').length === 0 && pad('B').join() === 'padding');
+}
+
 {
   const { valueOf } = __cr(import.meta.url)('../snapshot/tokens.cjs');
   const dir = mkdtempSync(path.join(tmpdir(), 'sides-'));
