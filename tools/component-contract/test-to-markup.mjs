@@ -1174,6 +1174,23 @@ for (const c of Object.values(shapes)) PROJECTS.recordSettings(c, { ...HOUSE, el
   ok('…a contract so resolved keeps its library\'s settings: a "fill" library\'s root is drawn at its container\'s width, as the contract unresolved is',
     wide !== fill && wide[Symbol.for('toolkit.librarySettings')] === own && wide.anatomy.label.typography === 'literal 12/16 regular Synthetic Line'
     && !/inline-size: 7\.5rem/.test(wideCss) && !/inline-size: 7\.5rem/.test(toCss(fill, 'wide', { naming: ELEMENT, library: { Wide: fill } })), wideCss.slice(0, 400));
+  // covers report e80023f3: the self leg (from-code --self) wrote its page from contracts with no library's settings on them
+  { const { selfSiteFiles } = await import('./site.mjs'), { contractLibrary } = await import('./layers.mjs'), { contracts } = await import('./official.mjs'), root = fs.mkdtempSync(path.join(os.tmpdir(), 'to-markup-self-')), comps = path.join(root, 'components');
+    const text = (content) => ({ root: { kind: 'container', layout: { direction: 'row' } }, label: { kind: 'text', parent: 'root', content, typography: 'literal 12/0 regular Synthetic Line' } });
+    const action = { component: 'Routed action', props: { state: { type: 'enum', values: ['rest', 'hover'], default: 'rest', figma: 'State' } }, anatomy: text('Do'), variants: [{ when: { state: 'hover' }, set: { 'root.opacity': 0.5 } }] };
+    const bar = { component: 'Routed bar', props: {}, anatomy: { ...text('Bar'), action: { kind: 'instance', parent: 'root', component: 'Routed action', with: { State: 'rest' } } }, variants: [] };
+    // (drawn here and now: a component kept from an earlier run, site.mjs DRAWN_CACHE, would say nothing)
+    const warn = console.warn, said = [], kept = process.env.TOOLKIT_SELF_DRAWN_CACHE;
+    try {
+      process.env.TOOLKIT_SELF_DRAWN_CACHE = '0';
+      for (const [f, c] of [['routed-action', action], ['routed-bar', bar]]) { fs.mkdirSync(path.join(comps, f), { recursive: true }); fs.writeFileSync(path.join(comps, f, 'contract.json'), JSON.stringify(c)); }
+      console.warn = (x) => said.push(x);
+      const settingsOf = PROJECTS.librarySettingsFor(comps), stored = contracts({ projectDir: root, paths: { components: comps } });
+      const files = selfSiteFiles(autoLinedLibrary(contractLibrary(stored.map(({ folder, contract }) => [folder, contract])), faces), 'routed-bar', { settingsOf });
+      console.warn = warn;
+      ok('the self leg writes a stored component and the one it places under their library\'s settings, never the house\'s for want of any', Object.keys(files).some((f) => f.includes('routed-action')) && !said.some((x) => /handed in with no library's settings/.test(x)), said.join('\n'));
+    } finally { console.warn = warn; if (kept === undefined) delete process.env.TOOLKIT_SELF_DRAWN_CACHE; else process.env.TOOLKIT_SELF_DRAWN_CACHE = kept; fs.rmSync(root, { recursive: true, force: true }); }
+  }
   // (a face is matched as served.mjs faceFits matches the browser's: a data: source is served, a source that is no
   // font read here (an .eot fallback) is passed over, and a stretched face serves no Figma text, which sets no stretch)
   const at12 = { size: 12, cssWeight: 400, italic: false, family: 'Data Line' };
