@@ -3,6 +3,11 @@
 // Run: node --test skills/figma-prototype/tests/test-feedback.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import { openThreads, kinds, send, reach } from '../scripts/figma-feedback.mjs';
 
 const c = (id, message, at, more = {}) => ({ id, message, created_at: at, user: { handle: 'Javi' }, resolved_at: null, client_meta: { node_id: '74:62150', node_offset: { x: 1, y: 1 } }, ...more });
@@ -80,4 +85,19 @@ test('soft: a refusal is null, read as a missing scope; a 429 is thrown, never r
   assert.equal(await reach('me', 'tok', {}, true, { fetch: async () => { throw new Error('down'); }, ...quiet }), null);
   await assert.rejects(reach('me', 'tok', {}, true, { fetch: async () => ({ status: 429, headers: { get: () => null } }), ...quiet }), /429 reading me: rate limited/);
   assert.equal((await reach('me', 'tok', {}, false, { fetch: async () => ({ status: 403, ok: false }), ...quiet })).status, 403, 'not soft: the refusal returned for the caller to say');
+});
+
+test('a comment into a file a project registers is refused unless the person asked for it, before any key is read or call made', () => {
+  const FEEDBACK = fileURLToPath(new URL('../scripts/figma-feedback.mjs', import.meta.url)), home = fs.mkdtempSync(path.join(os.tmpdir(), 'feedback-'));
+  try {
+    const at = path.join(home, 'Projects', 'good', 'figma-design-system');
+    fs.mkdirSync(at, { recursive: true });
+    fs.writeFileSync(path.join(at, 'design-system-context.md'), '# good\n\n```json snapshot-routing\n{ "files": { "library": [{ "key": "GOODLIBRARY", "roles": ["tokens", "components"] }], "screens": [{ "key": "GOODSCREENS" }] } }\n```\n');
+    // (no key in this home, so a run that gets past the refusal stops at the missing token and posts nothing)
+    const said = (r) => `${r.status} ${r.stderr}`;
+    const run = (...args) => said(spawnSync(process.execPath, [FEEDBACK, ...args], { encoding: 'utf8', env: { PATH: process.env.PATH, HOME: home, TOOLKIT_PROJECTS_ROOT: path.join(home, 'Projects') } }));
+    for (const key of ['GOODLIBRARY', 'GOODSCREENS']) for (const post of [['--on', '1:2'], ['--reply', '12']]) assert.match(run(key, ...post, 'a question'), new RegExp(`^2 figma-feedback: refused: ${key} is a file a project registers`));
+    assert.match(run('GOODLIBRARY', '--on', '1:2', 'a question', '--asked', ' '), /refused: /, 'an empty word is no answer');
+    for (const args of [['GOODSCREENS', '--on', '1:2', 'a question', '--asked', 'the person, on this run'], ['SCRATCHFILE', '--reply', '12', 'done'], ['GOODSCREENS']]) assert.match(run(...args), /^2 figma-feedback: no Figma token/, args.join(' '));
+  } finally { fs.rmSync(home, { recursive: true, force: true }); }
 });

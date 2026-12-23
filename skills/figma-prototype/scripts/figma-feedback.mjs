@@ -33,12 +33,16 @@
 // agent's account, so the file's people are notified and see who wrote it;
 // without one, with the token below and `From the agent:` put first. Never a
 // bridge's own comment tool (one held a revoked token, 2026-11-11).
+// Both write into the file, so both ask the toolkit's one refusal first
+// (tools/component-contract/draw-target.mjs sendRefusal): a comment into a file
+// a project registers needs `--asked`, in words, who asked for it.
 // The token: tools/snapshot/version.cjs `tokenFor` (bin/set-key figma).
 import { appendFileSync, existsSync, mkdirSync, readFileSync, realpathSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { homedir } from 'node:os';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
+import { sendRefusal } from '../../../tools/component-contract/draw-target.mjs';
 
 const { limited } = createRequire(import.meta.url)('../../../tools/shared/figma-rest.cjs');
 
@@ -96,15 +100,17 @@ if (process.argv[1] && (() => { try { return realpathSync(process.argv[1]); } ca
     console.log(JSON.stringify(kinds(readLog(argv[1])), null, 2));
     process.exit(0);
   }
-  const log = opt('--log'), area = opt('--area'), routed = opt('--routed'), note = opt('--note');
+  const log = opt('--log'), area = opt('--area'), routed = opt('--routed'), note = opt('--note'), asked = opt('--asked');
   const [key, flag, target, text, ...extra] = argv;
-  const usage = 'usage: figma-feedback.mjs <fileKey> [--reply <commentId> | --on <nodeId>] <message> [--log <feedback.jsonl> --area <area> --routed <level> --note <what went wrong>]';
+  const usage = 'usage: figma-feedback.mjs <fileKey> [--reply <commentId> | --on <nodeId>] <message> [--asked <who asked for the comment>] [--log <feedback.jsonl> --area <area> --routed <level> --note <what went wrong>]';
   const post = flag === '--reply' ? /^\d+$/ : flag === '--on' ? /^I?\d+:\d+(;\d+:\d+)*$/ : null;
   const logged = log !== null || area !== null || routed !== null || note !== null;
-  if (!/^[A-Za-z0-9]{10,}$/.test(key || '') || extra.length || (flag && (!post || !post.test(target || '') || !String(text || '').trim()))
+  if (!/^[A-Za-z0-9]{10,}$/.test(key || '') || extra.length || (asked !== null && !flag) || (flag && (!post || !post.test(target || '') || !String(text || '').trim()))
     || (logged && (flag !== '--reply' || !log || !AREAS.includes(area) || !LEVELS.includes(routed) || !String(note || '').trim()))) {
     console.error(usage + `; --log goes with --reply and needs a --note, area one of ${AREAS.join(', ')}, level one of ${LEVELS.join(', ')}`); process.exit(2);
   }
+  const no = flag ? sendRefusal(key, { does: 'writes', asked }) : null;
+  if (no) { console.error(`figma-feedback: ${no.replace("asked: '<who asked>'", "--asked '<who asked>'")}`); process.exit(2); }
   const { tokenFor } = createRequire(import.meta.url)('../../../tools/snapshot/version.cjs');
   const own = (() => { try { return readFileSync(`${homedir()}/.config/keys/figma-claude`, 'utf8').trim(); } catch { return ''; } })();
   const token = tokenFor();

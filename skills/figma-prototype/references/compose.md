@@ -102,8 +102,10 @@ The link goes to the knowledge section on the toolkit's public repository: `http
 Post it with this command:
 
 ```sh
-node skills/figma-prototype/scripts/figma-feedback.mjs <fileKey> --on <nodeId> <message>
+node skills/figma-prototype/scripts/figma-feedback.mjs <fileKey> --on <nodeId> <message> --asked "<who asked for the comment>"
 ```
+
+`--asked` says in words who asked for this comment, such as the person whose brief this run answers. Without it, a comment into a file a project registers is refused. Never fill it in for a comment nobody asked for: put the question in your report instead.
 
 It posts as the agent's own Figma account where `figma-claude` holds its key. Otherwise it posts with the toolkit's key and puts `From the agent:` first, so a run knows its own messages. It also knows the older mark, `From Claude:`.
 

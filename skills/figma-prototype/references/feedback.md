@@ -36,9 +36,11 @@ The API cannot resolve a comment, so a reply closes the thread. Post it, and log
 
 ```sh
 node skills/figma-prototype/scripts/figma-feedback.mjs <fileKey> --reply <id> <message> \
-  --log <project>/tests/evals/feedback.jsonl --area <area> --routed <level> --note "<what went wrong>"
+  --log <project>/tests/evals/feedback.jsonl --area <area> --routed <level> --note "<what went wrong>" \
+  --asked "<who asked for the reply>"
 ```
 
+- `--asked` names who asked for the thread to be handled: [compose.md](compose.md), *Step 5*, says when it is needed.
 - Give the project's absolute path, since the script runs from the toolkit.
 - It posts as [compose.md](compose.md), *Step 5*, says. A bridge's own comment tool may hold an older key, so use the script.
 - The reply is plain text: `Routed:` and where the thread went. That is the frame fixed, the ruling's date, the open item in `decisions.md` (or §6), the page or step proposed, or "reported to the user".

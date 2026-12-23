@@ -1,5 +1,6 @@
 # Changelog — figma-prototype
 
+- 1.7.0 (2026-12-23): scripts/figma-feedback.mjs asks the toolkit's one refusal (draw-target.mjs sendRefusal) before it posts: a comment or a reply into a file a project registers needs `--asked`, who asked for it (toolkit-standard §D 0, principle I).
 - 1.6.1 (2026-12-22): step 7: an invented item is a gap in the system to rule on, or a fact for the person to supply.
 - 1.6.0 (2026-12-22): a fact in the copy that the brief and the documents do not give is an invented item, named in the receipt (skill-standard §A clause M). Case P7.
 - 1.5.3 (2026-12-09): step 2 copies from the library's examples (an `Examples` page or `_example` components) first, the closest screen on the template only where there are none, and then says so and replaces deprecated instances (report a031daa7, case P6).
