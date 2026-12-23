@@ -1244,8 +1244,9 @@ export function addressParts(flat, variant, partOf, { inst = false, trees = null
 /* Each layer of a placed instance to the id the walk recorded its counterpart in the instance's own main at, by place: an
    instance changes neither the order nor the number of its main's layers (figma-fact:no-nested-position-override), and the
    walk records each layer's place among all its parent's, hidden ones counted (`index`). `trees`: the walks of that one
-   main, a boolean's flip among them. What the instance can fill or swap (a slot, a nested instance of another component
-   than the main holds there) is not followed. */
+   main, a boolean's flip among them. Inside a nested instance of the component the main holds there, by the rest of the
+   id, which an import keeps (figma-fact:library-ids-carry-across-files). What the instance can fill or swap (a slot, a
+   nested instance of another component) is not followed. */
 function byPlace(inst, trees) {
   const out = new Map();
   const go = (n, recs) => (n.children || []).forEach((c, i) => {
@@ -1253,6 +1254,13 @@ function byPlace(inst, trees) {
     if (new Set(at.map((k) => k.id)).size !== 1) return;
     out.set(c.id, at[0].id);
     if (c.type === 'SLOT' || (c.type === 'INSTANCE' && at.some((k) => k.instanceOfId !== c.componentId))) return;
+    if (c.type === 'INSTANCE') {
+      const rests = new Map(), read = (k, own) => { for (const x of k.children || []) { if (typeof x.id === 'string' && x.id.startsWith(own)) rests.set(x.id.slice(own.length), x.id); read(x, own); } };
+      for (const k of at) read(k, `I${k.id.replace(/^I/, '')};`);
+      const tie = (x) => { for (const y of x.children || []) { const id = rests.get(y.id.slice(c.id.length + 1)); if (id) out.set(y.id, id); tie(y); } };
+      tie(c);
+      return;
+    }
     go(c, at);
   });
   go(inst, trees);

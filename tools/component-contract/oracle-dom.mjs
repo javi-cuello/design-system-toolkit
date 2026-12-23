@@ -29,7 +29,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
-import { expand, variantDefaults, camel, contractLibrary } from './layers.mjs';
+import { expand, variantDefaults, contractLibrary } from './layers.mjs';
 import { selfSiteFiles, ELEMENT } from './site.mjs';
 import { serveSite, facesMissing } from './served.mjs';
 import { facesOf } from './faces.mjs';
@@ -473,22 +473,19 @@ export function chainsOf(c, drawn, mainOf) {
   return Object.fromEntries(Object.keys(drawn).filter((id) => id !== 'root').map((id) => [id, chain(id)]));
 }
 
-/* A stored variant's layers by contract id (derive's idOf: each name camel-cased, a repeat among its siblings
-   numbered `_2`), each box from the variant's own origin. A layer a boolean shows carries its prop in its id and is
-   not found here: its fields are unread, `no stored box`. */
-export function boxesOf(variant) {
+/* A stored variant's layers by contract id, each box from the variant's own origin: a layer is the part derive says its
+   recorded id is (`partOf`, derive.cjs partsById), never one its name is taken for. A walk that recorded no id (before
+   0.135.0) ties no layer to a part: its fields are unread, `no stored box`. */
+export function boxesOf(variant, partOf) {
   const out = { root: { x: 0, y: 0, w: variant.w, h: variant.h } };
-  const walk = (node, id, ox, oy) => {
-    const seen = {};
+  const walk = (node, ox, oy) => {
     for (const k of node.children || []) {
-      seen[k.name] = (seen[k.name] || 0) + 1;
-      const seg = camel(k.name) + (seen[k.name] > 1 ? `_${seen[k.name]}` : ''), kid = id ? `${id}/${seg}` : seg;
-      const x = ox + (k.x || 0), y = oy + (k.y || 0);
-      if (!(kid in out)) out[kid] = { x, y, w: k.w, h: k.h };
-      walk(k, kid, x, y);
+      const x = ox + (k.x || 0), y = oy + (k.y || 0), part = partOf.get(k.id);
+      if (part) out[part] = { x, y, w: k.w, h: k.h };
+      walk(k, x, y);
     }
   };
-  walk(variant, '', 0, 0);
+  walk(variant, 0, 0);
   return out;
 }
 
@@ -775,10 +772,10 @@ export async function measureComponent({ library, folder, tokensCss, settingsOf,
   const t0 = Date.now();
   const c = Object.values(library).find((x) => x.folder === folder);
   if (!c) return { error: 'no contract', rows: [], combinations: 0, unread: {}, ms: 0 };
-  const { byComponentName } = req('./derive.cjs');
+  const { byComponentName, partsById } = req('./derive.cjs');
   const mainOf = byComponentName(Object.values(library));
   const value = resolver(tokens);
-  const spec = specOf(folder);
+  const spec = specOf(folder), partOf = spec ? partsById(spec) : new Map();
   let combos = combosOf(c);
   const total = combos.length;
   if (combos.length > max) { const step = combos.length / max; combos = Array.from({ length: max }, (_, i) => combos[Math.floor(i * step)]); }
@@ -798,7 +795,7 @@ export async function measureComponent({ library, folder, tokensCss, settingsOf,
       const { parts, unread: u } = expected(c, combo, { value, tokens });
       for (const [k, n] of Object.entries(u)) unread[k] = (unread[k] || 0) + n;
       const chains = chainsOf(c, expand(c, { ...variantDefaults(c), ...combo }), mainOf);
-      const sv = variantOf(c, (spec || {}).variants, combo), stored = sv ? boxesOf(sv) : null;
+      const sv = variantOf(c, (spec || {}).variants, combo), stored = sv ? boxesOf(sv, partOf) : null;
       const { args, pseudo } = argsFor(c, library, combo, own);
       await releaseStates(tab);
       const ok = await call(tab, ([f, a, stage]) => {

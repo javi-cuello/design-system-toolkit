@@ -314,10 +314,12 @@ ok('a length\'s functions are worked out, and a unit not given is no number', le
 
 /* ── hug, fill and scaling places held to the stored figma.json box ── */
 {
-  const tree = { name: 'Size=Large', w: 100, h: 40, children: [
-    { name: 'Content', type: 'FRAME', x: 8, y: 4, w: 84, h: 32, children: [{ name: 'Label', type: 'TEXT', x: 2, y: 3, w: 40, h: 20, children: [] }, { name: 'Label', type: 'TEXT', x: 44, y: 3, w: 30, h: 20, children: [] }] }] };
-  const b = boxesOf(tree);
-  ok('stored boxes by contract id, from the root, a repeat numbered as derive numbers it', b.root.w === 100 && b['content/label'].x === 10 && b['content/label'].y === 7 && b['content/label_2'].w === 30, JSON.stringify(b));
+  // (the names are misleading on purpose: a layer renamed for its boolean, and two whose names camel-case alike)
+  const tree = { id: '1:1', name: 'Size=Large', type: 'COMPONENT', w: 100, h: 40, children: [
+    { id: '1:2', name: 'Content', type: 'FRAME', x: 8, y: 4, w: 84, h: 32, children: [{ id: '1:3', name: 'Label', type: 'TEXT', x: 2, y: 3, w: 40, h: 20, children: [] }, { id: '1:4', name: 'label', type: 'TEXT', x: 44, y: 3, w: 30, h: 20, children: [] }] }] };
+  const b = boxesOf(tree, new Map([['1:2', 'content'], ['1:3', 'content/label'], ['1:4', 'content/onLabel']]));
+  ok('stored boxes by the part each recorded layer id is, from the root, whatever the layer is named', b.root.w === 100 && b['content/label'].x === 10 && b['content/label'].y === 7 && b['content/label'].w === 40 && b['content/onLabel'].w === 30 && Object.keys(b).length === 4, JSON.stringify(b));
+  ok('a walk with no ids ties no box to a part: none is taken by name', Object.keys(boxesOf({ w: 1, h: 1, children: [{ name: 'Content', x: 0, y: 0, w: 1, h: 1 }] }, new Map([['1:2', 'content']]))).join() === 'root');
   const c = { props: { size: { type: 'enum', values: ['large', 'small'], figmaValues: ['Large', 'Small'], figma: 'Size', default: 'large' }, on: { type: 'boolean', default: false, figma: 'On' } }, anatomy: {} };
   const vs = [{ name: 'Size=Small' }, { name: 'Size=Large' }];
   ok('a combination\'s stored variant is the one its axes name', variantOf(c, vs, { size: 'small' }) === vs[0] && variantOf(c, vs, {}) === vs[1]);
