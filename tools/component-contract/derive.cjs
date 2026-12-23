@@ -359,7 +359,7 @@ function element(n, parent, known, up = null, axes = [], turned = false, kinds =
   // (strokes in layout on a part painting no stroke draws nothing, in Figma's layout today: figma-fact:stroke-room-own-inside-only;
   // a library frame's older layout that drew room there is the library's stored state, geometry's)
   // an effect with no style, its values recorded (snapshot 0.94.0, effectLayers): its layers, each a shadow's type, offset,
-  // blur, spread and colour (the colour's variable where one binds it) as an effect style's are, or a blur's radius; only
+  // blur, spread and colour, or a blur's radius, each its variable where one binds it (effectOf); only
   // an older snapshot's, which recorded the word alone, stays `literal`. One with no visible effect's kind beside it
   // (`effects`, each visible one's, recorded beside the word since 0.33.0) in a spec a walk from 0.33.0 on took (`kinds`,
   // recordsKinds) has every effect hidden, which draws none: no shadow, as the reading shows (the walk records no effect
@@ -1386,11 +1386,13 @@ const OWN = ['layout', 'padding', 'radius', 'background', 'fillStyle', 'border',
    of one weight on all four sides is that weight (no sides). (An instance's prop at its component's default stays
    stated: to-figma picks the variant by it, and a nested instance's default is its holder's, not its component's; the
    comparison takes it as unstated, roundTrip's atDefault.) */
-/* One effect layer as the snapshot records it (the plugin's effectLayer), in the contract's words: a shadow's colour its
-   variable's name where one binds it, the other bindings left out (the values stand); a blur its radius. */
+/* One effect layer as the snapshot records it (the plugin's effectLayer), in the contract's words: each field a variable
+   binds (`bound`, by the field's own name: a shadow's colour, offsets, blur and spread, a blur's radius) is that
+   variable's name, as any bound number is; the others their values. */
 function effectOf(l) {
   const { bound, ...rest } = l;
-  return bound && bound.color ? { ...rest, color: bound.color.name } : rest;
+  for (const [f, v] of Object.entries(bound || {})) rest[f] = v.name;
+  return rest;
 }
 /* Whether a part's corners draw nothing: a box of no size (0 by 0) with no stroke and no shadow, whose radius, any
    token or none, is drawn alike by Figma and CSS (nothing at all). Tested by test-contract.mjs. */
@@ -2568,6 +2570,7 @@ function deriveWith(...args) {
 const FACTS = {
   '0.146.0': ['bindings fontStyle', 'hiddenFills', 'scrollBehavior', 'source'],
   '0.145.0': ['blendMode NORMAL', 'counterAxisAlignContent', 'fontWeight', 'gridAutoTracks', 'gridItemsPositioning', 'hyperlink', 'layoutGrids', 'leadingTrim', 'maskType', 'noiseSize', 'numberOfFixedChildren', 'openTypeFeatures', 'overflowDirection', 'reactions', 'scaleMode', 'secondaryColor', 'strokeMiterLimit', 'strokeStyle', 'styledTextSegments', 'targetAspectRatio', 'variableWidthStrokeProperties'],
+  '0.100.6': ['bound blur'],
 };
 function deriveBody(stored, known, { stateAxis = HOUSE.stateAxis || null, pointerStates = HOUSE.pointerStates || [], mains = null, found = null, cut = null, ownCut = null, swapKeys = null, groups = null, legacy = null, records = null, modeAxes = [], release = null } = {}, turned = null) {
   const later = release ? Object.entries(FACTS).filter(([r]) => versionLess(release, r)) : [];

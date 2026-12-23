@@ -793,8 +793,17 @@ ok('combinations too many to list are said to be unlisted, never left to read as
     const lit = { name: 'Glow', id: '9:1', props: {}, variants: [{ name: 'Glow', type: 'COMPONENT', sizing: 'FIXED/FIXED', w: 20, h: 20, effect: 'literal', effects: ['INNER_SHADOW:spread', 'LAYER_BLUR'], effectLayers: [glow, { type: 'LAYER_BLUR', blur: 4 }] }] };
     const s = derive(lit).anatomy.root.shadow;
     // covers derive: inner-shadow layer-blur shadow-spread bound-effect
-    ok('an effect with no style, its values recorded, is its layers: a bound colour by its variable, the other bindings dropped, a blur its radius',
-      JSON.stringify(s) === JSON.stringify({ layers: [{ type: 'INNER_SHADOW', x: 0, y: 1, blur: 3, spread: 2, color: 'Shadow/inner' }, { type: 'LAYER_BLUR', blur: 4 }] }), JSON.stringify(s));
+    ok('an effect with no style, its values recorded, is its layers: a bound colour and a bound offset by their variables, a blur its radius',
+      JSON.stringify(s) === JSON.stringify({ layers: [{ type: 'INNER_SHADOW', x: 'Space/1', y: 1, blur: 3, spread: 2, color: 'Shadow/inner' }, { type: 'LAYER_BLUR', blur: 4 }] }), JSON.stringify(s));
+    // (every field Figma binds on an effect, plugin-api.d.ts VariableBindableEffectField, a spread bound at 0 among them)
+    const by = (...fields) => Object.fromEntries(fields.map((f) => [f, { collection: 'Space', name: `Effect/${f}` }]));
+    const all = () => derive({ ...lit, variants: [{ ...lit.variants[0], effectLayers: [{ type: 'DROP_SHADOW', x: 0, y: 1, blur: 3, spread: 0, color: 'rgb(0 0 0 / 0.25)', bound: by('color', 'x', 'y', 'blur', 'spread'), blendMode: 'NORMAL' }, { type: 'BACKGROUND_BLUR', blur: 8, bound: by('blur') }] }] }).anatomy.root.shadow;
+    // covers derive: bound-effect drop-shadow background-blur
+    ok('…each field a variable binds is said by it, a shadow\'s offsets, blur, spread and colour and a blur\'s radius, the same twice',
+      isDeepStrictEqual(all(), { layers: [{ type: 'DROP_SHADOW', x: 'Effect/x', y: 'Effect/y', blur: 'Effect/blur', spread: 'Effect/spread', color: 'Effect/color', blendMode: 'NORMAL' }, { type: 'BACKGROUND_BLUR', blur: 'Effect/blur' }] }) && isDeepStrictEqual(all(), all()), JSON.stringify(all()));
+    // (a walk before 0.100.6 recorded no blur's binding: said once, never its number taken as unbound)
+    const unread = (release) => ((derive(lit, [], { release }).unstated || { gaps: [] }).gaps.find((g) => g.kind === 'walk-release') || { why: '' }).why.includes('bound blur (0.100.6)');
+    ok('…and a snapshot from before a blur\'s binding was recorded says it is unread', unread('0.100.5') && !unread('0.100.6'));
     const old = { ...lit, variants: [{ ...lit.variants[0], effectLayers: undefined }] };
     ok('…and a snapshot\'s from before 0.94.0, the word and its visible kinds with no layers, stays literal', derive(old).anatomy.root.shadow === 'literal');
     // (a layer whose effects are all hidden, as a walk from 0.33.0 to 0.99.0 stored it: the word, no layers and no visible
