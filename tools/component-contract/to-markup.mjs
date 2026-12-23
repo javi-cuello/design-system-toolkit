@@ -41,7 +41,7 @@ import { namingFault, toParity, toSnippet, toGallery, toReact, toElement, toStor
 const require = createRequire(import.meta.url);
 export { FRAMEWORKS, NAMING, callerNamesOf, requiredIn, ICONS, ORIGINS, originsOf, projectIcons, withProjectIcons, SVG_TAGS, svgTree, ownIconOf, ownIconParts, ownIconFiles, emptyShape, unsaidOf, storyIdOf, titleOf, hiddenSwap, propsOf, swapKeysOf, pointerWords, overrideHost, unexposed, givenOf, DOM } from './to-markup-props.mjs';
 export { insideOf, keyOfSwap, unkeyedWhy, keysStated, heldByKey, LOCAL, UNKEYED, swappedIn, redrawnAsShape, detachedHost } from './to-markup-insides.mjs';
-export { toReact, unsaidIn, toElement, ringKeys, SLOT_SAID, glyphKeys, toSnippet, toGallery, partSelector, toParity, toStories, namingFault, storybookOf } from './to-markup-write.mjs';
+export { toReact, unsaidIn, unstatedIn, toElement, ringKeys, SLOT_SAID, glyphKeys, toSnippet, toGallery, partSelector, toParity, toStories, namingFault, storybookOf } from './to-markup-write.mjs';
 export { MARKUP_BANNER as BANNER } from './to-code.mjs';
 
 /* A main that is a drawing alone (no props, no words, nothing placed: an empty state's ghost, a slot's placeholder): a

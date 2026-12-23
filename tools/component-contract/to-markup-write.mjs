@@ -84,8 +84,6 @@ export function toReact(c, folder, { naming, library = {}, stylesheet = null, se
   const name = pascal(codeName(c));
   // (a token the build writes per collection, by the collection the contract records: to-code withTokenNames)
   const { out: t, missing } = withTokenNames(c, settings, () => build(c, folder, { naming, library, jsx: true, settings, settingsOf }));
-  // (and a token it could not name, a gap the markup's header says, as the sheet's does)
-  t.gaps.push(...missingSaid(c.component, missing));
   const own = t.props.filter((x) => x.type !== 'value');
   // the element the rest of the props reach: the control, the field's input, else the root
   const target = t.entry ? entryTag(t) : t.control || (t.inline ? 'span' : 'div');
@@ -106,7 +104,7 @@ export function toReact(c, folder, { naming, library = {}, stylesheet = null, se
     const what = x.caller ? (x.caller.part ? `${partName(x.caller.part)}'s accessible name, passed down as its ${x.caller.passes} (figma-standard rule 40).` : 'Its accessible name, the control\'s aria-label (figma-standard rule 40).') : x.type === 'icon' ? 'The icon\'s name.' : x.type === 'node' ? 'What a caller puts here.' : x.busy && x.busy.length ? `${x.busy.map(str).join(' or ')} keeps the control focusable and refuses its action.` : '';
     return `  /** ${said(`${what ? `${what} ` : ''}${litOf(x) != null ? `@default ${litOf(x)}` : ''}`.trim())} */`.replace('  /**  */', '').replace(/ \*\/$/, ' */').replace('/** @', '/** @');
   };
-  const lines = [`/* ${BANNER} */`, ...(t.gaps.length ? ['/*', ...[...new Set(t.gaps)].map((g) => ` * frontend-build: ${said(g)}`), ' */'] : []),
+  const lines = [...bannerOf(t, c.component, missing),
     `import type { ComponentPropsWithRef${own.some((x) => x.type === 'node') ? ', ReactNode' : ''} } from 'react';`,
     ...(t.titled ? [`import { useId } from 'react';`] : []),
     ...placed.map((p) => `import { ${importSaid(exportOf(library[p], true), t.nameIn(library[p]))} } from '../${placedFolder(library[p])}/${placedFolder(library[p])}';`),
@@ -170,15 +168,27 @@ function hOf(item, depth) {
 /* Everything the generated markup leaves unwritten as no source states it: unsaidOf's, and each refusal the drawing meets
    (`ambiguous`: two values and nothing saying which), as build says them in the file's gap list. One list for the file
    and for eval.mjs's count (`unsaid`), so the two never disagree. Tested by test-to-markup.mjs. */
-export function unsaidIn(c, { library = {}, settings = HOUSE } = {}) {
-  const { out: t } = withTokenNames(c, settings, () => build(c, c.folder || 'x', { naming: { kind: 'element', prefix: 'ds-' }, library, jsx: false, settings }));
-  return t.unsaid.map(({ at, kind, why }) => ({ at, kind, why }));
+export const unsaidIn = (c, opts = {}) => unstatedIn(c, opts).gaps.filter((g) => g.kind !== 'token-collection');
+/* The same in the one shape a translator counts its gaps in (to-code's sheetAndGaps too), the tokens it could not name
+   among them; nothing is guessed, so `assisted` is empty. */
+export function unstatedIn(c, { library = {}, settings = HOUSE } = {}) {
+  const { out: t, missing } = withTokenNames(c, settings, () => build(c, c.folder || 'x', { naming: { kind: 'element', prefix: 'ds-' }, library, jsx: false, settings }));
+  return unstatedOf(t, c.component, missing);
+}
+function unstatedOf(t, component, missing) {
+  const why = missingSaid(component, missing);
+  return { gaps: [...t.unsaid.map((u) => ({ at: u.at, kind: u.kind, why: u.why })), ...[...missing.keys()].map((at, i) => ({ at, kind: 'token-collection', why: why[i] }))], assisted: {} };
+}
+/* The head of every file written: the banner, how many facts the contract does not state, and each gap, a token it could
+   not name among them, as the sheet's does. */
+function bannerOf(t, component, missing) {
+  const n = unstatedOf(t, component, missing).gaps.length, gaps = [...new Set([...t.gaps, ...missingSaid(component, missing)])];
+  const lines = [...(n ? [` * Not stated by the contract: ${n}`] : []), ...gaps.map((g) => ` * frontend-build: ${said(g)}`)];
+  return [`/* ${BANNER} */`, ...(lines.length ? ['/*', ...lines, ' */'] : [])];
 }
 export function toElement(c, folder, { naming, library = {}, settings = HOUSE, settingsOf = null } = {}) {
   // (a token the build writes per collection, by the collection the contract records: to-code withTokenNames)
   const { out: t, missing } = withTokenNames(c, settings, () => build(c, folder, { naming, library, jsx: false, settings, settingsOf }));
-  // (and a token it could not name, a gap the markup's header says, as the sheet's does)
-  t.gaps.push(...missingSaid(c.component, missing));
   const tag = t.n.root;
   const own = t.props.filter((x) => x.type !== 'value');
   const placed = t.placed;
@@ -211,7 +221,7 @@ export function toElement(c, folder, { naming, library = {}, settings = HOUSE, s
   // each argument renamed off an HTML attribute's name or a reserved word (propsOf: typeOption for the contract's type), by
   // the contract key it stands for: what a reading keys that argument by (from-code declaredKeys)
   const renamed = Object.fromEntries(t.props.filter((x) => x.renamed && x.name !== x.key).map((x) => [x.name, x.key]));
-  return [`/* ${BANNER} */`, ...(t.gaps.length ? ['/*', ...[...new Set(t.gaps)].map((g) => ` * frontend-build: ${said(g)}`), ' */'] : []),
+  return [...bannerOf(t, c.component, missing),
     `import { ${['h', 'dressed', ...['placed'].filter((f) => new RegExp(`\\b${f}\\(`).test(body)), ...(t.titled ? ['uid'] : [])].join(', ')} } from '../dom.js';`,
     // (a variant that places a sibling of its own set calls this file's own function: no import of itself)
     ...placed.filter((p) => !isSelf(library[p], c)).map((p) => `import { ${importSaid(fnOf(library[p]), t.nameIn(library[p]))} } from '../${placedFolder(library[p])}/${placedFolder(library[p])}.js';`),
@@ -317,7 +327,7 @@ function phpOf(item, depth, base) {
 }
 
 export function toSnippet(c, folder, { naming, library = {}, settings = HOUSE, settingsOf = null } = {}) {
-  const t = build(c, folder, { naming, library, jsx: false, lang: PHP, settings, settingsOf });
+  const { out: t, missing } = withTokenNames(c, settings, () => build(c, folder, { naming, library, jsx: false, lang: PHP, settings, settingsOf }));
   const base = snippetBase(naming), tag = t.n.root;
   // a slot is Kirby's ($slots), an event no server's: the rest are the snippet's variables
   const own = t.props.filter((x) => x.type !== 'event' && x.type !== 'node');
@@ -330,7 +340,7 @@ export function toSnippet(c, folder, { naming, library = {}, settings = HOUSE, s
   const attrsSaid = attrsOf(own, t.n);
   const slots = t.props.filter((x) => x.type === 'node').map((x) => x.name);
   const takes = t.control ? `<${t.control}>` : t.entry ? `<${entryTag(t)}>` : 'host';
-  return ['<?php', `/* ${BANNER} */`, ...(t.gaps.length ? ['/*', ...[...new Set(t.gaps)].map((g) => ` * frontend-build: ${said(g)}`), ' */'] : []),
+  return ['<?php', ...bannerOf(t, c.component, missing),
     '/**',
     ` * ${said(`<${tag}>${attrsSaid.length ? `: ${attrsSaid.join('; ')}` : ''}.`)}`,
     ` * $attrs reach the ${takes}; $host, the host (a holder's hook).${slots.length ? ` Slots: ${said(slots.join(', '))}.` : ''}`,

@@ -283,6 +283,24 @@ const added = { component: 'Added', props: { on: { type: 'boolean', default: fal
   anatomy: { root: { kind: 'container' }, a: { kind: 'instance', parent: 'root', component: 'Icon/plus', swappedBy: 'icon', order: 0 } },
   variants: [{ when: { on: true }, add: { b: { kind: 'instance', parent: 'root', component: 'Icon/minus', swappedBy: 'icon2', order: 1 } } }], folder: 'added' };
 ok('a base layer on one swap and a variant\'s added layer on another, drawn together, stay two props', icons(added) === '[["icon",null],["icon2",null]]', icons(added));
+// (report 7f39e620: what the contract does not state in the one shape every translator counts its gaps in, to-code's
+// sheetAndGaps too, and its count in each file's banner; none, no line)
+{ const { unstatedIn = () => ({ gaps: [], assisted: {} }) } = await import('./to-markup.mjs'); // (code without it fails the case by its name)
+  const lib = {}, some = { component: 'Some', folder: 'some', props: { label: { type: 'string', figma: 'Label', sets: ['x', 'y'] }, open: { type: 'boolean', figma: 'Open' } }, anatomy: { root: { kind: 'container' }, x: { kind: 'text', parent: 'root', content: 'One' }, y: { kind: 'text', parent: 'root', content: 'Two' } }, variants: [] };
+  const none = { component: 'None', folder: 'none', props: {}, anatomy: { root: { kind: 'container' } }, variants: [] };
+  const heads = (c) => [toElement(c, c.folder, { naming: ELEMENT, library: lib }), toReact(c, c.folder, { naming: CLASS, library: lib }), toSnippet(c, c.folder, { naming: KIRBY, library: lib })].map((s) => (s.match(/ \* Not stated by the contract: (\d+)/) || [])[1] || null);
+  const got = unstatedIn(some, { library: lib }), nil = unstatedIn(none, { library: lib });
+  ok('what the contract does not state is returned in the one shape, `unstated`, its count in the banner of each file; none, no line',
+    got.gaps.length === 2 && got.gaps.every((g) => g.at && g.kind && g.why) && JSON.stringify(got.assisted) === '{}' && JSON.stringify(got.gaps) === JSON.stringify(unsaidIn(some, { library: lib }))
+    && heads(some).join() === '2,2,2' && JSON.stringify(nil) === '{"gaps":[],"assisted":{}}' && heads(none).every((x) => x === null), JSON.stringify([got, heads(some), nil, heads(none)])); }
+// (…and a token the build writes per collection, bound by a layer added inside a placed component whose spec records no
+// collection: one of kind token-collection, counted in the file's banner; eval's own list, unsaidIn, is without it)
+{ const { unstatedIn } = await import('./to-markup.mjs');
+  const card = { component: 'Card', folder: 'card', props: {}, anatomy: { root: { kind: 'container' } }, variants: [] };
+  const hold = { component: 'Hold', folder: 'hold', props: {}, anatomy: { root: { kind: 'container' }, card: { kind: 'instance', parent: 'root', component: 'Card' }, 'card/box': { kind: 'container', parent: 'card', width: 8, height: 8, background: 'pill-fill' } }, variants: [] };
+  const o = { library: { Card: card, Hold: hold }, settings: { ...HOUSE, prefixedTokens: ['pill-fill'] } }, got = unstatedIn(hold, o).gaps, el = toElement(hold, 'hold', { naming: ELEMENT, ...o });
+  ok('a token the markup cannot name is among them, by its kind, and in the banner\'s count',
+    got.some((g) => g.at === 'pill-fill' && g.kind === 'token-collection' && /take the snapshot again/.test(g.why)) && !unsaidIn(hold, o).some((g) => g.kind === 'token-collection') && el.includes(` * Not stated by the contract: ${got.length}\n`) && /frontend-build: Hold binds pill-fill/.test(el), JSON.stringify(got) + el); }
 // (report afe69a39: a component the library does not hold, inside a held placed one, by each way it gets there: a layer
 // added, one in place of another library's, one in place of a held one. Its mark says the props it is given, as the same
 // instance placed at the top level does, and none of the mark's it takes the place of; React, which sets nothing inside a placed one, says each is not drawn)
