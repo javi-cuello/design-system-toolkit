@@ -10,7 +10,7 @@ import { declarations, outlineOf, borderBox } from './css.mjs';
 import { expand, openForeign } from './layers.mjs';
 import { toElement } from './to-markup.mjs';
 import { ELEMENT } from './site.mjs';
-import { fillCss, fillsFromCss, throughHooks, hookFrom, centreInset, centredInset } from './rules.mjs';
+import { typeFromFigma, fillCss, fillsFromCss, throughHooks, hookFrom, centreInset, centredInset } from './rules.mjs';
 
 /* This suite reads no project: its root is a stand-in whose one project stores a contract that does not parse, so a read
    of the projects slipped back in goes red at once (each project's store is its own state, bin/check's s_rebuild). */
@@ -4071,4 +4071,51 @@ for (const [id, mode, css] of [
   const url = read({ kind: 'text', hyperlink: { type: 'URL', value: 'https://example.com' } }), node = read({ kind: 'text', hyperlink: { type: 'NODE', value: '1:2' } });
   // covers to-code: hyperlink
   ok('a link is the markup\'s, said in the sheet; one to a layer says it has no address', !Object.keys(url.v).length && /^hyperlink \(.*<a href>/.test(url.unread.join()) && !Object.keys(node.v).length && /^hyperlink \(.*a layer/.test(node.unread.join()), JSON.stringify([url, node])); }
+// a paint's own facts, a scrolling frame, a blur that grows and a percent line height
+{ const read = (e, at = {}) => { const d = declarations(e, at, names); return { v: Object.fromEntries(d.decls), unread: d.unread, gaps: (d.unstated?.gaps || []).map((g) => g.why) }; };
+  const box = (background, o) => read({ kind: 'container', width: 40, height: 40, background, ...o }), solid = (o) => ({ type: 'SOLID', color: 'C/top', ...o });
+  const spread = ['space-evenly', 'space-around'].map((align) => read({ kind: 'container', layout: { direction: 'row', align } }, { holds: true }));
+  // covers to-code: main-align-space-evenly main-align-space-around
+  ok('items spread evenly or around are justify-content by the same word', spread[0].v['justify-content'] === 'space-evenly' && spread[1].v['justify-content'] === 'space-around' && !spread.some((d) => d.unread.length), JSON.stringify(spread));
+  const over = box(['C/low', solid({ blendMode: 'COLOR_BURN' })]), low = box(solid({ blendMode: 'MULTIPLY' })), none = ['LINEAR_DODGE', 'LINEAR_BURN'].map((blendMode) => box(['C/low', solid({ blendMode })]));
+  // covers to-code: fill-blend
+  ok('a paint\'s blend is background-blend-mode, a word a layer; with nothing under it, or in a mode that property has no word for, it is said, never swapped',
+    over.v['background-blend-mode'] === 'color-burn, normal' && over.v.background === 'linear-gradient(var(--c-top), var(--c-top)), var(--c-low)' && !over.unread.length
+    && low.v.background === 'var(--c-top)' && !('background-blend-mode' in low.v) && low.unread.some((u) => /^background \(a paint's blend multiply with nothing under it/.test(u))
+    && none.every((d) => !('background-blend-mode' in d.v) && d.v.background) && /no plus-lighter\)$/.test(none[0].unread.join()) && /no plus-darker\)$/.test(none[1].unread.join()), JSON.stringify([over, low, none]));
+  const hidden = [box(undefined), box([]), box(['C/low'])];
+  // covers to-code: fill-visible
+  ok('a hidden paint, which the contract leaves out of the list, draws no layer: none at all where it was the only one', hidden.slice(0, 2).every((d) => !Object.keys(d.v).some((p) => /^background/.test(p)) && !d.unread.length) && hidden[2].v.background === 'var(--c-low)', JSON.stringify(hidden));
+  const word = read({ kind: 'text', color: solid({ blendMode: 'MULTIPLY' }) }), words = read({ kind: 'text', color: ['C/low', solid({ blendMode: 'SCREEN' })] }), vec = read({ kind: 'graphic', paths: [{ data: 'M 0 0 L 9 0 L 9 9 Z' }], background: solid({ opacity: 0.5 }) }, { vector: true });
+  ok('…on a text and a vector too, a paint\'s opacity a share of its colour, a colour not named a gap', word.v.color === 'var(--c-top)' && word.unread.some((u) => /^color \(a paint's blend multiply/.test(u)) && words.v['background-blend-mode'] === 'screen, normal'
+    && vec.v.fill === 'color-mix(in srgb, var(--c-top) 50%, transparent)' && box(solid({ color: undefined })).gaps.join() === 'a solid paint that names no colour', JSON.stringify([word, words, vec]));
+  const turn = [[0, 1, 0], [-1, 0, 1]], sweep = (o, size) => box({ type: 'GRADIENT_ANGULAR', transform: [[1, 0, 0], [0, 1, 0]], stops: [{ position: 0, color: '#ff0000' }, { position: 1, color: 'C/top' }], ...o }, size);
+  const square = sweep({}), turned = sweep({ transform: turn }), wide = sweep({}, { width: 80 }), bare = sweep({ transform: undefined }), askew = sweep({ transform: [[1, 0, 0], [0, 2, 0]] }), part = sweep({ stops: [{ position: 0.25, color: '#ff0000' }, { position: 0.75, color: '#0000ff' }] });
+  // covers to-code: fill-angular
+  ok('an angular gradient on a square box is a conic-gradient from its handle, its seam blended; on any other box, or stretched, it is said; with no transform a gap',
+    square.v.background === 'conic-gradient(from 90deg at 50% 50%, #ff0000 0%, var(--c-top) 100%)' && !square.unread.length && turned.v.background !== square.v.background && /^conic-gradient\(from \d+deg at 50% 50%/.test(turned.v.background)
+    && part.v.background === 'conic-gradient(from 90deg at 50% 50%, #800080 0deg, #ff0000 25%, #0000ff 75%, #800080 360deg)' && ![wide, bare, askew].some((d) => d.v.background) && /unit square/.test(wide.unread.join()) && bare.gaps.length === 1 && /stretches or mirrors/.test(askew.unread.join()), JSON.stringify([square, turned, part, wide, bare, askew]));
+  const image = (o) => box({ type: 'IMAGE', scaleMode: 'FILL', ...o }), toned = image({ filters: { contrast: 0.4 } }), crop = image({ scaleMode: 'CROP', imageTransform: [[0.5, 0, 0.25], [0, 0.5, 0.25]] });
+  // covers to-code: image-filters
+  ok('an image\'s filters are said by name, the image still drawn', / center \/ cover no-repeat$/.test(toned.v.background) && toned.unread.join() === 'background (an image fill\'s filters, contrast: CSS filters the whole element, not one background layer)', JSON.stringify(toned));
+  const tiled = image({ scaleMode: 'TILE', scalingFactor: 0.5 });
+  ok('…and a tile\'s own scale', / repeat$/.test(tiled.v.background) && /scalingFactor: not written/.test(tiled.unread.join()), JSON.stringify(tiled));
+  // covers to-code: fill-image-crop
+  ok('a cropped image is said, never drawn at a fit it does not have', !('background' in crop.v) && /^background \(an image fill at CROP/.test(crop.unread.join()), JSON.stringify(crop));
+  const pattern = box({ type: 'PATTERN', tileType: 'RECTANGULAR', scalingFactor: 1, spacing: { x: 0, y: 0 } });
+  // covers to-code: fill-pattern
+  ok('a pattern is said, never taken for a colour', !('background' in pattern.v) && pattern.unread.join() === 'background (a pattern paint)', JSON.stringify(pattern));
+  const strokes = read({ kind: 'container', width: 40, height: 40, border: { color: ['C/low', 'C/top'], width: 1, align: 'inside' } });
+  // covers to-code: stroke-multiple
+  ok('several strokes on one box are said, none drawn for the others', !Object.keys(strokes.v).some((p) => /^(border|outline|box-shadow)/.test(p)) && /^border \(a list of stroke paints/.test(strokes.unread.join()), JSON.stringify(strokes));
+  const grows = read({ kind: 'container', shadow: { layers: [{ type: 'BACKGROUND_BLUR', blurType: 'PROGRESSIVE', blur: 8, startRadius: 0, startOffset: { x: 0, y: 0 }, endOffset: { x: 0, y: 1 } }] } });
+  // covers to-code: progressive-blur
+  ok('a blur that grows across the box is said, never drawn as one even blur', !('backdrop-filter' in grows.v) && /^shadow \(a progressive background blur/.test(grows.unread.join()), JSON.stringify(grows));
+  const tall = read({ kind: 'text', typography: typeFromFigma({ fontSize: 16, lineHeight: '150%', fontFamily: 'Inter', fontStyle: 'Regular' }) });
+  // covers to-code: line-height-percent
+  ok('a percent line height is the length it comes to at its own size', tall.v['line-height'] === '1.5rem' && !tall.unread.length, JSON.stringify(tall));
+  const scroll = (overflowDirection, o = { overflow: 'hidden' }) => read({ kind: 'container', overflowDirection, ...o }), across = scroll('HORIZONTAL'), down = scroll('VERTICAL'), both = scroll('BOTH'), open = scroll('VERTICAL', {}), still = scroll('NONE');
+  // covers to-code: css-overflow-scroll
+  ok('a frame that scrolls is overflow auto on its axis, the other cut; one open on the other axis is said', across.v.overflow === 'auto hidden' && down.v.overflow === 'hidden auto' && both.v.overflow === 'auto' && still.v.overflow === 'hidden'
+    && ![across, down, both, still].some((d) => d.unread.length) && open.v.overflow === 'hidden auto' && /^overflow \(open on the axis/.test(open.unread.join()), JSON.stringify([across, down, both, open, still])); }
 console.log(`${n} passed`);

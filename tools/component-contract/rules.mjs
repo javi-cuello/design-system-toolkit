@@ -23,7 +23,6 @@ import { NUMBER } from './rules-paint.mjs';
 export * from './rules-paint.mjs';
 import { GLYPH_WORDS, GLYPH_BOX, glyphOnly } from './layers.mjs';
 import { CSS_WIDE, cssWide } from '../shared/web-names.mjs';
-import capabilities from './capabilities.json' with { type: 'json' };
 
 // a pin, and a size, no longer set: auto, a content keyword, or a CSS-wide keyword that comes to auto (inherit takes the
 // parent's, so it is not one)
@@ -756,12 +755,6 @@ export function unroundPaths(paths) {
   return { paths: out, vertexRadii: radii };
 }
 
-/* A blend mode: Figma's (the snapshot's, lower case, color_dodge) is CSS's mix-blend-mode with a hyphen (color-dodge);
-   normal draws none, as the walk records none. The modes the two name apart (linear_dodge is plus-lighter) are
-   capabilities.json's: each entry whose figma is one blendMode and whose css is one mix-blend-mode of another name. */
-const BLENDS = capabilities.filter((c) => c.relation === 'synonym').map((c) => [/^blendMode: ([A-Z_]+)$/.exec(c.figma || ''), /^mix-blend-mode: ([a-z-]+)$/.exec(c.css || '')]).filter(([f, c]) => f && c).map(([f, c]) => [f[1].toLowerCase(), c[1]]);
-export const blendToCss = (b) => { const own = BLENDS.find(([f]) => f === String(b).toLowerCase()); return own ? own[1] : String(b).replace(/_/g, '-'); };
-export const blendFromCss = (v) => { if (!v || v === 'normal') return undefined; const own = BLENDS.find(([, c]) => c === v); return own ? own[0] : String(v).replace(/-/g, '_'); };
 
 // (to six decimals of a percent, so a share of a parent read back (from-code shareOf) is the design's six-decimal length
 // to within a millionth of a pixel at any size a component reaches: four moved one across the half hundredth a reading rounds at)

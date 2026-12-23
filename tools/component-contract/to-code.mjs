@@ -1553,7 +1553,7 @@ function overBorder(P, edge = 0) {
 }
 
 // whether a box paints (a fill, a stroke, a shadow, a clip, a shape, a mask) in the base or any variant
-const PAINTS = ['background', 'border', 'shadow', 'shape', 'mask', 'overflow'];
+const PAINTS = ['background', 'border', 'shadow', 'shape', 'mask', 'overflow', 'overflowDirection'];
 // whether a box can be ringed by a box of its own in some combination: it paints somewhere, and a ring over it has
 // corners somewhere that its own differ from
 function ownable(c, id, t = HOUSE) {

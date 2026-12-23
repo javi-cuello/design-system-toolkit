@@ -302,7 +302,7 @@ export function declarations(e, { vector = false, root = false, holds = false, r
 
   // its fills, bottom up as Figma lists them, as CSS's background layers (rules.mjs fillCss): a colour with no variable
   // written as itself, said so; a name its token's
-  const bg0 = take('background');
+  const bg0 = take('background'), solid = (f) => (f && typeof f === 'object' && f.type === 'SOLID' ? f : null);
   // (a fill an instance clears, `none` (rules.mjs CLEARED): none drawn over its component's)
   if (bg0 === CLEARED) put('background', 'none');
   const bg = bg0 === CLEARED ? undefined : bg0;
@@ -313,20 +313,24 @@ export function declarations(e, { vector = false, root = false, holds = false, r
   // (a vector the markup draws as an SVG of its paths, to-code vectorSvgOf: its fill the path's, inherited by it, none
   // where it has none, as SVG paints black by default; its fill rule beside it, written only where Figma records one, so
   // NONE, an open path's, reads back as none written; rules.mjs vectorAsSvg)
-  if (vector) { put('fill', bg === undefined ? 'none' : raw(bg) ? bg : names.token(bg), raw(bg) ? NOTE : undefined); const rule = ((e.paths || [])[0] || {}).windingRule; if (rule === 'EVENODD' || rule === 'NONZERO') put('fill-rule', rule.toLowerCase()); }
+  if (vector && solid(bg)) { const f = fillCss(bg, {}, (c) => (raw(c) ? c : names.token(c))); unpainted(f.unread); put('fill', f.value ?? 'none', raw(bg.color) ? NOTE : undefined); }
+  if (vector) { if (!solid(bg)) put('fill', bg === undefined ? 'none' : raw(bg) ? bg : names.token(bg), raw(bg) ? NOTE : undefined); const rule = ((e.paths || [])[0] || {}).windingRule; if (rule === 'EVENODD' || rule === 'NONZERO') put('fill-rule', rule.toLowerCase()); }
   const fill = vector ? { value: undefined, unread: [] } : fillCss(bg, { w: e.width, h: e.height }, (f) => (raw(f) ? f : names.token(f)));
-  put('background', fill.value, [].concat(bg ?? []).some((f) => raw(f) || (f && Array.isArray(f.stops) && f.stops.some((st) => raw(st.color)))) ? NOTE : undefined);
+  put('background', fill.value, [].concat(bg ?? []).some((f) => raw(f) || (solid(f) && raw(f.color)) || (f && Array.isArray(f.stops) && f.stops.some((st) => raw(st.color)))) ? NOTE : undefined);
+  if (fill.blend) put('background-blend-mode', fill.blend);
   unpainted(fill.unread);
-  const color = take('color');
+  const color0 = take('color'), color = Array.isArray(color0) && color0.length === 1 && solid(color0[0]) ? color0[0] : color0;
   // (a colour with no variable written as itself, as a fill's is: never as a token of its name)
   if (typeof color === 'string') put('color', raw(color) ? color : names.token(color), raw(color) ? NOTE : undefined);
   // a text's fills stacked (an opaque one under a translucent token): its fills as background layers (fillCss), the one
   // writer of fills, clipped to the glyphs, the text itself clear (browser-fact:background-clip-text-unprefixed); read
   // back as the list by from-code's fillsFromCss
+  // (one solid paint held with its blend or opacity: the colour alone, its blend said, as a text's one fill has none under it)
+  else if (solid(color)) { const f = fillCss(color, {}, (c) => (raw(c) ? c : names.token(c))); unpainted(f.unread, 'color'); if (f.value) put('color', f.value, raw(color.color) ? NOTE : undefined); }
   else if (Array.isArray(color) && color.length > 1 && bg === undefined) {
     const f = fillCss(color, { w: e.width, h: e.height }, (c) => (raw(c) ? c : names.token(c)));
     unpainted(f.unread, 'color');
-    if (f.value) { put('background', f.value, color.some((c) => raw(c)) ? NOTE : undefined); put('background-clip', 'text'); put('color', 'transparent'); }
+    if (f.value) { put('background', f.value, color.some((c) => raw(c)) ? NOTE : undefined); if (f.blend) put('background-blend-mode', f.blend); put('background-clip', 'text'); put('color', 'transparent'); }
   }
 
   // (a vector's corners rounded vertex by vertex drawn in its paths below, the sides cut back and joined by an arc:
@@ -554,7 +558,13 @@ export function declarations(e, { vector = false, root = false, holds = false, r
   if (opacity !== undefined) put('opacity', typeof opacity === 'string' ? names.token(opacity) : String(opacity), literal(opacity));
   // (a clip, or one an instance stops where its component clips: UNCLIPPED, rules.mjs, over the component's `hidden`)
   const overflow = take('overflow');
-  if (overflow === 'hidden' || overflow === UNCLIPPED) put('overflow', overflow);
+  // a frame its content scrolls in (Figma's overflowDirection): auto on that axis, the other cut as the frame cuts it. CSS
+  // lets no axis stay open beside one that scrolls (CSS Overflow 3, https://www.w3.org/TR/css-overflow-3/#overflow-control:
+  // visible computes to auto there), so a frame that does not clip is said
+  const scrolls = take('overflowDirection'), across = { HORIZONTAL: 'auto hidden', VERTICAL: 'hidden auto', BOTH: 'auto' }[scrolls];
+  if (across) { put('overflow', across); if (scrolls !== 'BOTH' && overflow !== 'hidden') unread.push(`overflow (open on the axis it does not scroll, ${scrolls}: CSS cuts both where one scrolls)`); }
+  else if (overflow === 'hidden' || overflow === UNCLIPPED) put('overflow', overflow);
+  if (scrolls !== undefined && scrolls !== 'NONE' && !across) unread.push(`overflowDirection (${scrolls}: no CSS named for it)`);
   const blend = take('blend');
   if (blend) put('mix-blend-mode', blendToCss(blend));
   const rotation = take('rotation');
@@ -681,7 +691,9 @@ export function declarations(e, { vector = false, root = false, holds = false, r
   if (trim === 'CAP_HEIGHT') put('text-box', 'trim-both cap alphabetic');
   else if (trim !== undefined && trim !== 'NONE') unread.push(`leadingTrim (${trim}: no CSS named for it)`);
   // the font's own features (mdn-data font-feature-settings: <string> [ on | off ]): Figma names each tag in capitals, OpenType registers
-  // it in small letters, and CSS matches a tag by its case
+  // it in four small letters by convention (https://learn.microsoft.com/en-us/typography/opentype/spec/featuretags), and CSS
+  // matches a tag by its case (CSS Fonts 4, https://www.w3.org/TR/css-fonts-4/#font-feature-settings-prop: "a case-sensitive OpenType
+  // feature tag")
   const features = take('openTypeFeatures');
   if (features && typeof features === 'object') { if (Object.keys(features).length) put('font-feature-settings', Object.entries(features).map(([tag, on]) => `"${tag.toLowerCase()}" ${on ? 'on' : 'off'}`).join(', ')); }
   else if (features !== undefined) unread.push(`openTypeFeatures (${features}: which characters take which is not one text's to say)`);

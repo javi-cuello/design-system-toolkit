@@ -2,6 +2,18 @@
    gradient stroke's ring. Part of rules.mjs, which hands on every name here: import them from there. */
 import { splitTop, parseGradient, COLOUR, radialOf, parseRadial } from '../parity/values.mjs';
 import { stopPositions } from '../parity/schema.mjs';
+import capabilities from './capabilities.json' with { type: 'json' };
+
+/* A blend mode: Figma's (the snapshot's, lower case, color_dodge) is CSS's mix-blend-mode with a hyphen (color-dodge);
+   normal draws none, as the walk records none. The modes the two name apart (linear_dodge is plus-lighter) are
+   capabilities.json's: each entry whose figma is one blendMode and whose css is one mix-blend-mode of another name. */
+const BLENDS = capabilities.filter((c) => c.relation === 'synonym').map((c) => [/^blendMode: ([A-Z_]+)$/.exec(c.figma || ''), /^mix-blend-mode: ([a-z-]+)$/.exec(c.css || '')]).filter(([f, c]) => f && c).map(([f, c]) => [f[1].toLowerCase(), c[1]]);
+export const blendToCss = (b) => { const own = BLENDS.find(([f]) => f === String(b).toLowerCase()); return own ? own[1] : String(b).replace(/_/g, '-'); };
+/* A paint's own blend, over the paints below it in its box: background-blend-mode, whose words are mix-blend-mode's less the two
+   of its own (mdn-data: `<blend-mode>#` beside `<blend-mode> | plus-darker | plus-lighter`), which are the ones BLENDS holds. The
+   word, or { why } where it has none. */
+const paintBlend = (b) => { const w = blendToCss(b).toLowerCase(); return BLENDS.some(([, c]) => c === w) || w === 'pass-through' ? { why: `${String(b).toLowerCase()}: background-blend-mode has no ${w}` } : { word: w }; };
+export const blendFromCss = (v) => { if (!v || v === 'normal') return undefined; const own = BLENDS.find(([, c]) => c === v); return own ? own[0] : String(v).replace(/-/g, '_'); };
 
 /* A CSS number as the tokenizer reads one (CSS Syntax 3 §4.3.13, https://www.w3.org/TR/css-syntax-3/#consume-number):
    digits with an optional fraction, or a fraction alone, and an optional exponent. Chrome hands an authored length back in
@@ -38,8 +50,8 @@ export function gradientCss(g, box, colour) {
   // an angular one: Figma sweeps clockwise from its second handle with its stops spread over the turn in the layer's
   // unit square (figma-fact:angular-gradient-sweep); CSS's conic rays are geometric (CSS Images 4 §3.3: "the unique ray
   // anchored at the center ... that passes through the given point"), so only on a square box, its transform a turn,
-  // would a conic-gradient draw the same bands, and none is written yet (a stretched box would need the conic drawn
-  // square and scaled); a diamond one no CSS gradient draws (four linear ramps meeting along the diagonals)
+  // would a conic-gradient draw the same bands: fillCss writes that one, and none here (a stretched box would need the
+  // conic drawn square and scaled); a diamond one no CSS gradient draws (four linear ramps meeting along the diagonals)
   if (g && g.type === 'GRADIENT_ANGULAR') return { unread: ['background (an angular gradient: Figma spreads its stops over the layer\'s unit square and CSS\'s conic over the box\'s own angles, so no conic-gradient is written)'] };
   if (g && g.type === 'GRADIENT_DIAMOND') return { unread: ['background (a diamond gradient, which no CSS gradient draws)'] };
   if (!g || g.type !== 'GRADIENT_LINEAR') return { unread: ['background (a gradient other than linear)'] };
@@ -65,17 +77,47 @@ export function gradientCss(g, box, colour) {
 export const CLEAR = 'url("data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEAAAAALAAAAAABAAEAAAIBAAA=")';
 /* The reasons a paint is not written that are a fact nothing records, not one CSS cannot say: css.mjs counts them apart. */
 const NO_MODE = 'an image fill whose scale mode the snapshot does not record', NO_TURN = 'a diagonal gradient recorded without its transform', NO_RADIAL = 'a radial gradient recorded without its transform';
-const NO_STOP = 'a gradient a stop of which names no colour', NO_RING = 'an angular gradient stroke recorded without its transform or stops';
+const NO_STOP = 'a gradient a stop of which names no colour', NO_RING = 'an angular gradient stroke recorded without its transform or stops', NO_SWEEP = 'an angular gradient recorded without its transform or stops', NO_COLOUR = 'a solid paint that names no colour';
 export const NO_NAME = 'a variable the snapshot could not name';
-export const UNRECORDED_PAINT = [NO_MODE, NO_NAME, NO_TURN, NO_RADIAL, NO_STOP, NO_RING];
+export const UNRECORDED_PAINT = [NO_MODE, NO_NAME, NO_TURN, NO_RADIAL, NO_STOP, NO_RING, NO_SWEEP, NO_COLOUR];
 /* A variable the snapshot kept by its id, having no name for it: no token to write (NO_NAME). */
 export const unnamed = (f) => typeof f === 'string' && f.startsWith('VariableID:');
 /* Why a gradient's stops cannot all be said: one with no colour, or one of a variable with no name; null where they can. */
 const stopLack = (g, colour) => { const st = g.stops.find((x) => x.color == null || unnamed(x.color) || colour(x.color) == null); return !st ? null : unnamed(st.color) ? NO_NAME : NO_STOP; };
 export function fillCss(fills, box, colour) {
-  const layers = [], unread = [];
+  const layers = [], unread = [], blends = [];
   const list = [].concat(fills ?? []);
-  list.forEach((f, i) => {
+  list.forEach((paint, i) => {
+    let f = paint, said = colour;
+    // a paint held as an object for a fact its string cannot say: its blend, its opacity, an image's crop or filters
+    if (f && typeof f === 'object') {
+      const o = f.opacity;
+      if (typeof o === 'number' && o < 1) said = (c) => { const v = colour(c); return v == null ? v : `color-mix(in srgb, ${v} ${+(o * 100).toFixed(2)}%, transparent)`; };
+      else if (o != null && o !== 1) unread.push(`background (a paint's opacity ${o}: no share of it can be written)`);
+      if (f.type === 'IMAGE') {
+        if (typeof o === 'number' && o < 1) unread.push(`background (an image fill at opacity ${o}: no CSS background layer has an opacity)`);
+        // (CSS filters a whole element, never one background layer: mdn-data has filter and no background-filter)
+        if (f.filters) unread.push(`background (an image fill's filters, ${Object.keys(f.filters).join(', ')}: CSS filters the whole element, not one background layer)`);
+        // (any other fact of it, its turn or its tile's scale, is no layer's here: said, never dropped)
+        const rest = Object.keys(f).filter((k) => !['type', 'scaleMode', 'imageTransform', 'filters', 'blendMode', 'opacity'].includes(k));
+        if (rest.length) unread.push(`background (an image fill's ${rest.join(', ')}: not written on its layer)`);
+        f = f.scaleMode ? `IMAGE:${f.scaleMode}` : 'IMAGE';
+      } else if (f.type === 'SOLID') {
+        if (f.color == null) { unread.push(`background (${NO_COLOUR})`); return; }
+        f = f.color;
+      } else if (!Array.isArray(f.stops) && typeof f.type === 'string' && !f.type.startsWith('GRADIENT_')) f = f.type;
+    }
+    const had = layers.length;
+    layerOf(f, i, said);
+    if (layers.length === had) return;
+    const mode = paint && typeof paint === 'object' && paint.blendMode && paint.blendMode !== 'NORMAL' ? paint.blendMode : null, b = mode && paintBlend(mode);
+    // (the lowest paint blends in Figma with what is under the layer; a background blends with the box's own layers only:
+    // Compositing 1, https://www.w3.org/TR/compositing-1/#background-blend-mode)
+    if (mode && !had) unread.push(`background (a paint's blend ${mode.toLowerCase()} with nothing under it in its box: background-blend-mode blends the box's own layers only)`);
+    else if (b && b.why) unread.push(`background (a paint's blend ${b.why})`);
+    blends.unshift(had && b && b.word ? b.word : 'normal');
+  });
+  function layerOf(f, i, colour) {
     // an image fill: the image is the project's, set as --image on the component (an illustration's own asset); until it
     // is, a clear pixel holds its place. Sized as Figma fits it: FIT inside the box, FILL and CROP over it, TILE repeated
     if (typeof f === 'string' && f.startsWith('IMAGE')) {
@@ -93,13 +135,21 @@ export function fillCss(fills, box, colour) {
     // it could not resolve is no colour to say
     if (typeof f === 'string' && /^(GRADIENT_|VIDEO|PATTERN|EMOJI|VariableID:)/.test(f)) { unread.push(`background (${unnamed(f) ? NO_NAME : `a ${f.toLowerCase().replace(/_/g, ' ')} paint`})`); return; }
     if (typeof f === 'string') { const v = colour(f); if (v == null) return; layers.unshift(i === 0 ? v : `linear-gradient(${v}, ${v})`); return; }
+    // an angular one on a square box its size fixes, where the unit square and the box's own angles are the same
+    // (gradientCss): the ring's conic (conicOf)
+    if (f && f.type === 'GRADIENT_ANGULAR' && box && typeof box.w === 'number' && box.w > 0 && box.w === box.h) {
+      if (Array.isArray(f.stops) && f.stops.length && stopLack(f, colour)) { unread.push(`background (${stopLack(f, colour)})`); return; }
+      const c = conicOf(f, box.w, box.h, 0, colour);
+      if (c.value) layers.unshift(c.value); else unread.push(`background (${c.lack || `an angular gradient ${c.why}`})`);
+      return;
+    }
     const g = gradientCss(f, box, colour);
     unread.push(...g.unread);
     if (g.value) layers.unshift(g.value);
-  });
+  }
   // a bottom colour under an image stays a bare colour; one left above nothing is one too
   if (layers.length) { const last = layers[layers.length - 1], m = /^linear-gradient\((.+), \1\)$/.exec(last); if (m) layers[layers.length - 1] = m[1]; }
-  return { value: layers.length ? layers.join(', ') : undefined, unread };
+  return { value: layers.length ? layers.join(', ') : undefined, unread, ...(blends.some((b) => b !== 'normal') && { blend: blends.join(', ') }) };
 }
 
 /* The way back: a box's painted background (its computed background-color and background-image) as Figma's fills,
@@ -221,6 +271,30 @@ export function fillsFromCss(color, image, box, clear = (c) => !c || /^(transpar
    Only a paint whose transform turns (no stretch, no mirror) and whose stops are opaque colours written raw is drawn: a
    token's colour leaves the seam's blend unsaid. Returns { after: [[prop, value]] } for the part's ::after, or
    { unread: [why] }; null where the stroke is not an angular one. Tested by test-to-code.mjs. */
+/* One angular paint as a conic over a box `W` x `H` and the `sw` round it: { value }, { why } where no conic draws it, { lack }
+   where its transform or stops are not recorded. `colour`, where the caller has one, says a stop that is a token or
+   translucent, drawn only where the stops fill the turn: the blend at the seam is computed, from opaque colours. */
+function conicOf(p, W, H, sw, colour) {
+  const n = (x) => +x.toFixed(4), hex = (c) => '#' + c.map((x) => Math.round(x).toString(16).padStart(2, '0')).join('');
+  const rgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+  const T = p.transform, st = p.stops;
+  if (!Array.isArray(T) || !Array.isArray(st) || !st.length) return { lack: NO_SWEEP };
+  const [[a, bb, c], [d, f, g]] = T, det = a * f - bb * d;
+  if (!(det > 0) || Math.abs(a - f) > 1e-6 || Math.abs(bb + d) > 1e-6) return { why: 'whose transform stretches or mirrors it, which no conic draws' };
+  if (!colour && p.opacity != null && p.opacity !== 1) return { why: 'at a paint opacity' };
+  const first = st[0], last = st[st.length - 1], gap = 1 - last.position + first.position, opaque = st.every((s) => typeof s.color === 'string' && /^#[0-9a-f]{6}$/i.test(s.color));
+  if (!opaque && !(colour && gap === 0)) return { why: 'a stop of which is a token or translucent: the seam\'s blend is not said' };
+  if (st.some((s, i) => i && s.position < st[i - 1].position)) return { why: 'whose stops are out of order' };
+  const inv = (x, y) => [(f * x - bb * y + bb * g - c * f) / det, (-d * x + a * y + c * d - a * g) / det];
+  const [cu, cv] = inv(0.5, 0.5), [hx, hy] = inv(1, 0.5), from = (((Math.atan2(hy - cv, hx - cu) * 180) / Math.PI + 90) % 360 + 360) % 360;
+  const seam = gap > 0 ? hex(rgb(last.color).map((x, i) => x + (rgb(first.color)[i] - x) * ((1 - last.position) / gap))) : null;
+  const say = (x) => (colour ? colour(x) : x.toLowerCase());
+  // (a seam stop the writer adds written in degrees, 0deg and 360deg, the paint's own in %: the same place to CSS (CSS
+  // Images 4 <angle-percentage> stops), told apart on reading, as a seam stop and a paint's own stop at 0 or 1 in its
+  // colour draw the same)
+  const stops = [...(seam && first.position > 0 ? [`${say(seam)} 0deg`] : []), ...st.map((s) => `${say(s.color)} ${n(s.position * 100)}%`), ...(seam && last.position < 1 ? [`${say(seam)} 360deg`] : [])];
+  return { value: `conic-gradient(from ${n(from)}deg at ${n(((cu * W + sw) / (W + 2 * sw)) * 100)}% ${n(((cv * H + sw) / (H + 2 * sw)) * 100)}%, ${stops.join(', ')})` };
+}
 export function angularRingCss(e) {
   const b = e && e.border, paints = b ? (Array.isArray(b.color) ? b.color : [b.color]) : [];
   if (!paints.length || !paints.every((p) => p && typeof p === 'object' && p.type === 'GRADIENT_ANGULAR')) return null;
@@ -230,27 +304,12 @@ export function angularRingCss(e) {
   if (typeof W !== 'number' || typeof H !== 'number' || !(W > 0) || !(H > 0) || typeof R !== 'number') return said('on a box whose size or corners are not one fixed number');
   // (a box that clips what it holds, overflow: hidden, clips its own ::after too, so the ring outside would be cut away)
   if (e.overflow === 'hidden') return said('on a box that clips: its ::after, outside the box, would be clipped away');
-  const n = (x) => +x.toFixed(4), k = W / H, hex = (c) => '#' + c.map((x) => Math.round(x).toString(16).padStart(2, '0')).join('');
-  const rgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+  const n = (x) => +x.toFixed(4), k = W / H;
   const layers = [];
   for (const p of paints) {
-    const T = p.transform, st = p.stops;
-    if (!Array.isArray(T) || !Array.isArray(st) || !st.length) return { unread: [`border (${NO_RING})`] };
-    const [[a, bb, c], [d, f, g]] = T, det = a * f - bb * d;
-    if (!(det > 0) || Math.abs(a - f) > 1e-6 || Math.abs(bb + d) > 1e-6) return said('whose transform stretches or mirrors it, which no conic draws');
-    if (p.opacity != null && p.opacity !== 1) return said('at a paint opacity');
-    if (!st.every((s) => typeof s.color === 'string' && /^#[0-9a-f]{6}$/i.test(s.color))) return said('a stop of which is a token or translucent: the seam\'s blend is not said');
-    if (!st.every((s) => Number.isFinite(s.position))) return said('recorded without a stop\'s position');
-    if (st.some((s, i) => i && s.position < st[i - 1].position)) return said('whose stops are out of order');
-    const inv = (x, y) => [(f * x - bb * y + bb * g - c * f) / det, (-d * x + a * y + c * d - a * g) / det];
-    const [cu, cv] = inv(0.5, 0.5), [hx, hy] = inv(1, 0.5), from = (((Math.atan2(hy - cv, hx - cu) * 180) / Math.PI + 90) % 360 + 360) % 360;
-    const first = st[0], last = st[st.length - 1], gap = 1 - last.position + first.position;
-    const seam = gap > 0 ? hex(rgb(last.color).map((x, i) => x + (rgb(first.color)[i] - x) * ((1 - last.position) / gap))) : null;
-    // (a seam stop the writer adds written in degrees, 0deg and 360deg, the paint's own in %: the same place to CSS (CSS
-    // Images 4 <angle-percentage> stops), told apart on reading, as a seam stop and a paint's own stop at 0 or 1 in its
-    // colour draw the same)
-    const stops = [...(seam && first.position > 0 ? [`${seam} 0deg`] : []), ...st.map((s) => `${s.color.toLowerCase()} ${n(s.position * 100)}%`), ...(seam && last.position < 1 ? [`${seam} 360deg`] : [])];
-    layers.unshift(`conic-gradient(from ${n(from)}deg at ${n(((cu * W + sw) / (W + 2 * sw)) * 100)}% ${n(((cv * H + sw) / (H + 2 * sw)) * 100)}%, ${stops.join(', ')}) border-box`);
+    const c = conicOf(p, W, H, sw);
+    if (!c.value) return c.lack ? { unread: [`border (${NO_RING})`] } : said(c.why);
+    layers.unshift(`${c.value} border-box`);
   }
   const out = R > 0 ? R + sw : 0, tall = (H + 2 * sw) * k;
   return { after: [['content', '""'], ['position', 'absolute'], ['left', `${n(-sw)}px`], ['top', `${n(H / 2 - tall / 2)}px`], ['box-sizing', 'border-box'], ['width', `${n(W + 2 * sw)}px`], ['height', `${n(tall)}px`],
