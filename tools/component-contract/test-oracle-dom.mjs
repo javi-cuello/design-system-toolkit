@@ -80,10 +80,11 @@ const cssPage = (css = {}, over = {}) => {
     parts: [{ chain: 'p', own: true, ...base, css: { color: 'rgb(0, 0, 0)', 'box-sizing': 'border-box', position: 'static', 'flex-shrink': '1', ...css }, ...over }] };
 };
 /* The part's rows and what is said unread, for a contract's part and a page's computed values. */
-const held = (e, css, over = {}) => {
-  const { parts, unread } = expected(CSS_PART(e), {}, { value: resolver(TOKENS), tokens: TOKENS });
+const held = (e, css, over = {}, beside = null) => {
+  const spec = CSS_PART(e), page = cssPage(css, over); if (beside) { spec.anatomy.q = { kind: 'container', parent: 'root', order: 1 }; page.parts.push({ ...cssPage().parts[0], chain: 'q', ...beside }); }
+  const { parts, unread } = expected(spec, {}, { value: resolver(TOKENS), tokens: TOKENS });
   const colours = { '#ff0000': [1, 0, 0, 1], '#0000ff': [0, 0, 1, 1], '#ffffff': [1, 1, 1, 1], '#111111': [17 / 255, 17 / 255, 17 / 255, 1] };
-  const rows = compareOne(parts, cssPage(css, over), { p: ['p'] }, colours, { at: 'x', value: resolver(TOKENS), unread }).filter((r) => /\/p\b/.test(r.at));
+  const rows = compareOne(parts, page, { p: ['p'], q: ['q'] }, colours, { at: 'x', value: resolver(TOKENS), unread }).filter((r) => /\/p\b/.test(r.at));
   return { rows: rows.map((r) => r.at.replace('x/p.', '')), unread: Object.keys(unread), all: rows };
 };
 /* The same drawn is no row and nothing unread; `said`, what is said of a form the page cannot show; another value is that field's row alone. */
@@ -129,11 +130,13 @@ facts('auto margins are held to what they do, an equal share on both sides, and 
 // covers oracle: css-flex-basis-shrink
 facts('a flex basis is held, a percentage as one (CSS Flexbox 1 §7.2.3)', { flexBasis: '25%', flexShrink: 0 }, { 'flex-basis': '25%', 'flex-shrink': '0' }, { 'flex-basis': 'auto', 'flex-shrink': '0' });
 facts('a flex shrink is held', { flexShrink: 0 }, { 'flex-shrink': '0' }, { 'flex-shrink': '1' });
-{ const at = (w, css = {}) => ['50%', 'min(100%, 80px)', 'min-content'].map((width) => held({ width }, css, { box: { x: 0, y: 0, w, h: 40 } }));
-  const [half, least, word] = at(100), [, least80] = at(80), [short, , ] = at(90), [stiff] = at(90, { 'flex-shrink': '0' });
+{ // `beside`: the width of a second item in the row, and what CSS says of it
+  const at = (w, css = {}, beside = null, its = {}) => ['50%', 'min(100%, 80px)', 'min-content'].map((width) => held({ width }, css, { box: { x: 0, y: 0, w, h: 40 } }, beside && { box: { x: w, y: 0, w: beside, h: 40 }, css: { 'flex-shrink': '1', 'flex-grow': '0', ...its } }));
+  const [half, least, word] = at(100), [, least80] = at(80), [short, , ] = at(90, {}, 110), [loose] = at(40), [roomy] = at(40, {}, 60), [grown] = at(40, {}, 160, { 'flex-grow': '1' }), [stiff] = at(90, { 'flex-shrink': '0' });
   // covers oracle: css-percent-size
   ok('a percentage is held to its share of the parent\'s content box, said as px; one a flex row may have shrunk is said so, one it may not is a row', !half.rows.length && /^width: its share or function seen only/.test(half.unread.join())
     && /^width: 50% shrunk by its flex row$/.test(short.unread.join()) && stiff.rows.join() === 'width' && stiff.all[0].drawn === 90, JSON.stringify([half, short, stiff]));
+  ok('a part a flex row had room for was not shrunk: alone or beside another that leaves space, it is a row; beside one that grows, which of the two is said unknown', [loose, roomy].every((x) => x.rows.join() === 'width' && x.all[0].drawn === 40 && !x.unread.length) && !grown.rows.length && /^width: 50% in a full flex row beside an item that grows/.test(grown.unread.join()), JSON.stringify([loose, roomy, grown]));
   // covers oracle: css-intrinsic-keywords
   ok('a sizing function is worked out and held; min-content is said as unseen, never passed', least.rows.join() === 'width' && !least80.rows.length && least80.unread.length === 1 && !word.rows.length && word.unread.join() === 'width: min-content seen only as the px it takes', JSON.stringify([least, least80, word])); }
 // covers oracle: css-direction-reverse

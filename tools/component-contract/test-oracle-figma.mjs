@@ -1445,8 +1445,9 @@ const contract = () => ({ contract: 1, component: 'Chip', props: { size: { type:
     const to = (destinationId) => doc([kid('Bar', { interactions: [{ trigger: { type: 'ON_CLICK' }, actions: [{ type: 'NODE', destinationId, navigation: 'NAVIGATE' }] }] })]);
     const says = (destination) => ({ reactions: [{ trigger: { type: 'ON_CLICK' }, actions: [{ type: 'NODE', navigation: 'NAVIGATE', ...(destination !== undefined && { destination }) }] }] });
     const held = (id, d, side) => { const x = side === 'spec' ? compareSpec('box', to(id), stored([{ name: 'Bar', ...says(d) }]), named) : compareContract('box', to(id), { component: 'Box', props: {}, variants: [], anatomy: { root: { kind: 'container' }, bar: { kind: 'container', parent: 'root', ...says(d) } } }, { ...named, mains: new Map(), icons: new Set() }); return [rows(x, 'reactions').length, x.skipped['reactions.destination: named by one file\'s own id, unread'] || 0]; };
-    for (const side of ['spec', 'contract']) assert.deepEqual([held('7:1', { component: 'k-menu' }, side), held('7:1', { component: 'k-other' }, side), held('7:2', { component: 'k-set', variant: 'Open=true' }, side), held('7:2', { component: 'k-set', variant: 'Open=false' }, side), held(null, null, side), held(null, { component: 'k-menu' }, side), held('Bar', { layer: 'Bar' }, side), held('7:1', undefined, side)],
-      [[0, 0], [1, 0], [0, 0], [1, 0], [0, 0], [1, 0], [0, 1], [0, 1]], side); }
+    for (const side of ['spec', 'contract']) assert.deepEqual([held('7:1', { component: 'k-menu' }, side), held('7:1', { component: 'k-other' }, side), held('7:2', { component: 'k-set', variant: 'Open=true' }, side), held('7:2', { component: 'k-set', variant: 'Open=false' }, side), held(null, null, side), held(null, { component: 'k-menu' }, side), held('Bar', { layer: 'Bar' }, side), held('7:1', undefined, side), held('7:1', { layer: 'Bar' }, side)],
+      [[0, 0], [1, 0], [0, 0], [1, 0], [0, 0], [1, 0], [0, 1], [1, 0], [1, 0]], `${side}: one REST names and the store dropped is a difference`);
+    { const x = compareSpec('box', to('7:1'), stored([{ name: 'Bar', ...says() }]), { ...named, walk: '0.145.0' }); assert.deepEqual([rows(x, 'reactions'), x.skipped["reactions.destination: stated by REST, not recorded by the store's older walk"]], [[], 1]); } }
   // a word said cleared is none: Figma's having one is a row
   for (const [k, on] of Object.entries({ targetAspectRatio: { targetAspectRatio: { x: 16, y: 9 } }, layoutGrids: { layoutGrids: [{ pattern: 'GRID', sectionSize: 8 }] }, overflowDirection: { overflowDirection: 'VERTICAL_SCROLLING' }, reactions: { interactions: [move] } }))
     assert.deepEqual([{ interactions: [] }, on].map((o) => rows(part(doc([kid('Bar', o)]), { [k]: 'none' }), k).filter((x) => x[0] === 'bar').length), [0, 1], `${k}: none`);
@@ -1469,7 +1470,24 @@ const contract = () => ({ contract: 1, component: 'Chip', props: { size: { type:
   // a colour outside sRGB is a colour, never a token's name; REST states sRGB's numbers alone, so its value is unread and said
   // covers oracle: color-space
   { const wide = 'color(display-p3 1 0 0)', d = doc([kid('Bar', { fills: [{ type: 'SOLID', color: { r: 1, g: 0, b: 0, a: 1 } }] })]), x = part(d, { background: wide });
-    assert.deepEqual([paintOurs(wide), rows(x, 'background'), x.skipped['background: a Display P3 colour, REST names no space'], rows(part(doc([kid('Bar')]), { background: wide }), 'background').length], [wide, [], 1, 1]); }
+    assert.deepEqual([paintOurs(wide), rows(x, 'background'), x.skipped['background: a Display P3 colour, REST names no space'], rows(part(doc([kid('Bar')]), { background: wide }), 'background').length], [wide, [], 1, 1]);
+    // the space alone is unread: another channel or another alpha is a row, in a gradient's stop and a shadow too
+    assert.deepEqual(['color(display-p3 0 1 0)', 'color(display-p3 1 0.01 0)', 'color(display-p3 1 0 0 / 0.5)', 'color(display-p3 1 0.0019 0)'].map((background) => rows(part(d, { background }), 'background').length), [1, 1, 1, 0]);
+    const shade = doc([kid('Bar', { effects: [{ type: 'DROP_SHADOW', visible: true, radius: 4, offset: { x: 0, y: 1 }, color: { r: 1, g: 0, b: 0, a: 0.5 } }] })]), L = (color) => ({ shadow: { layers: [{ type: 'DROP_SHADOW', x: 0, y: 1, blur: 4, spread: 0, color }] } });
+    assert.deepEqual(['color(display-p3 1 0 0 / 0.5)', 'color(display-p3 0 0 1 / 0.5)'].map((c) => rows(part(shade, L(c)), 'shadow').length), [0, 1]); }
+  // a grid's tracks and flow and a cell's alignment, where REST states its default or leaves it out (its documentation's default)
+  { const grid = (o, cell) => doc([kid('Bar', cell)], { layoutMode: 'GRID', gridColumnCount: 1, gridRowCount: 1, ...o }), g = { columns: 1, rows: 1 }, at = (d, on, c, walk) => spec(d, { grid: { ...g, ...on } }, { cell: { row: 0, column: 0, ...c } }, walk);
+    const c0 = { gridRowAnchorIndex: 0, gridColumnAnchorIndex: 0 };
+    assert.deepEqual([{ gridAutoTracks: 'NONE', gridItemsPositioning: 'MANUAL' }, {}].flatMap((o) => [{}, { gridAutoTracks: 'ROWS' }, { gridItemsPositioning: 'ROW_AUTO_FLOW' }].map((on) => rows(at(grid(o, c0), on), 'grid').length)), [0, 1, 1, 0, 1, 1]);
+    assert.deepEqual([{ gridChildHorizontalAlign: 'AUTO' }, {}].flatMap((o) => [{}, { alignX: 'CENTER' }].map((c) => rows(at(grid({}, { ...c0, ...o }), {}, c), 'cell').length)), [0, 1, 0, 1]); }
+  // strokes counted in the layout: REST leaves false out on an auto-layout frame, and says nothing of another layer
+  assert.deepEqual([{ layoutMode: 'VERTICAL' }, {}, { layoutMode: 'VERTICAL', strokesIncludedInLayout: true }].map((o) => { const d = doc([kid('Bar', o)]), x = spec(d, {}, { strokesInLayout: true }); return [rows(x, 'strokesInLayout').length, x.skipped['strokesInLayout: REST silent'] || 0]; }), [[1, 0], [0, 1], [0, 0]]);
+  // a text one side calls mixed and REST gives one style is a difference
+  { const d = { ...doc([{ ...kid('Bar'), type: 'TEXT', characters: 'Hi', style: {}, styles: { text: 'S:1' } }]) }, x = compareSpec('box', d, stored([{ name: 'Bar', type: 'TEXT', textStyle: 'mixed' }]), { ...bare, styles: { 'S:1': { name: 'Body', styleType: 'TEXT' } } }); assert.deepEqual(rows(x, 'textStyle'), [['Bar', 'Body', 'mixed']]); }
+  // a placed layer's note is its component's only where its component holds it; a component the answer lacks is said
+  { const inst = { ...kid('Bar'), id: '9:1', type: 'INSTANCE', componentId: '8:1', annotations: [] }, main = { id: '8:1', name: 'Main', type: 'COMPONENT', annotations: [{ label: 'Opens a menu' }], children: [] };
+    const run = (text, ctx) => { const x = compareSpec('box', doc([inst]), stored([{ name: 'Bar', notes: [{ text }] }]), { ...bare, ...ctx }); return [rows(x, 'notes').length, ...Object.keys(x.skipped).filter((k) => /^notes: a placed/.test(k))]; }, all = readElsewhere([main]);
+    assert.deepEqual([run('Opens a menu', all), run('Made up', all), run('Made up', {})], [[0, "notes: a placed layer's, its component's own"], [1], [0, "notes: a placed layer's, its component not in the answer"]]); }
   // a stroke of varying width: REST's typings leave its trait empty, so it is said unread
   // covers oracle: stroke-variable-width
   { const x = part(doc([kid('Bar', { strokes: [{ type: 'SOLID', color: { r: 0, g: 0, b: 0, a: 1 } }], strokeWeight: 2 })]), { border: { color: '#000000', width: 2, variableWidthStrokeProperties: { widthProfile: 'WEDGE' } } }); assert.deepEqual([rows(x, 'border'), x.skipped['border.variableWidthStrokeProperties: REST silent']], [[], 1]); }
@@ -1534,7 +1552,7 @@ const contract = () => ({ contract: 1, component: 'Chip', props: { size: { type:
   // a pattern's source by its component's key, a layer's unread
   { const named = { ...bare, components: { '7:1': { key: 'k-dot', name: 'Dot' } }, mains: new Map(), icons: new Set() }, P = { type: 'PATTERN', tileType: 'RECTANGULAR', scalingFactor: 1 };
     const run = (sourceNodeId, source) => { const x = compareContract('box', doc([kid('Bar', { fills: [{ ...P, sourceNodeId }] })]), { component: 'Box', props: {}, variants: [], anatomy: { root: { kind: 'container' }, bar: { kind: 'container', parent: 'root', background: { ...P, ...(source && { source }) } } } }, named); return [rows(x, 'background').length, x.skipped['background.source: named by one file\'s own id, unread'] || 0]; };
-    assert.deepEqual([run('7:1', { component: 'k-dot' }), run('7:1', { component: 'k-x' }), run('Bar', { layer: 'Bar' }), run('7:1')], [[0, 0], [1, 0], [0, 1], [0, 1]]); }
+    assert.deepEqual([run('7:1', { component: 'k-dot' }), run('7:1', { component: 'k-x' }), run('Bar', { layer: 'Bar' }), run('7:1'), run('7:1', { layer: 'Bar' })], [[0, 0], [1, 0], [0, 1], [1, 0], [1, 0]]); }
   // GET /v1/files/:key/variables/local in its documented shape (developers.figma.com/docs/rest-api/variables-endpoints;
   // GetLocalVariablesResponse, figma/rest-api-spec dist/api_types.ts:6773), made here: no live answer has met it
   const v = (id, name, o) => ({ id, name, key: `k${id}`, variableCollectionId: 'C:1', resolvedType: 'COLOR', remote: false, description: '', hiddenFromPublishing: false, scopes: ['ALL_SCOPES'], codeSyntax: {}, valuesByMode: { '1:0': { r: 1, g: 0, b: 0, a: 1 }, '1:1': { r: 0, g: 0, b: 0, a: 1 } }, ...o });

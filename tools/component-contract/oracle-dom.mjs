@@ -118,7 +118,7 @@ const LENGTHS = { flexBasis: 'flex-basis', textDecorationOffset: 'text-underline
 const COLOURS = { background: 'background-color', color: 'color', textDecorationColor: 'text-decoration-color' };
 export const PROPS = [...new Set([...EDGES.flatMap((k) => [`border-${k}-style`, `border-${k}-color`, `margin-${k}`]), ...CORNERS.flatMap((k) => [`border-${k}-radius`, `corner-${k}-shape`]),
   ...Object.entries(LISTS).flatMap(([k, l]) => l.map((x) => `${k}-${x}`)), ...Object.values(WORDS), ...Object.values(LENGTHS), ...Object.values(COLOURS),
-  'filter', 'background-image', 'grid-template-areas', 'font-variation-settings', 'font-weight', 'text-box-trim', 'text-box-edge', 'box-sizing', 'position', ...ASKED])];
+  'filter', 'background-image', 'grid-template-areas', 'font-variation-settings', 'font-weight', 'text-box-trim', 'text-box-edge', 'box-sizing', 'position', 'flex-grow', 'flex-wrap', ...ASKED])];
 /* The properties the contract itself states of a part, by PROPS' names: compared where it states them, so never the page's own (heldBy). */
 const STATED = { borderStyle: EDGES.map((k) => `border-${k}-style`), borderColor: EDGES.map((k) => `border-${k}-color`), cornerShape: ['corner-shape'], margin: EDGES.map((k) => `=margin-${k}`), width: ['=width'], height: ['=height'],
   gridTemplateAreas: ['grid-template-areas'], variationSettings: ['font-variation-settings'], background: ['background-image', 'background-color'] };
@@ -300,7 +300,8 @@ export function judge(field, want, css, at = {}) {
     const z = (at.size || {})[field] || {}, px = lengthOf(want, { ...at, pct: z.inner });
     if (px === undefined || z.used === undefined) return unread(`${text(want)} seen only as the px it takes`);
     if (sameN(px, z.used)) return unread('its share or function seen only as the px it comes to');
-    return z.shrinks && z.used < px ? unread(`${text(want)} shrunk by its flex row`) : { drawn: z.used };
+    if (!z.shrinks || z.used >= px || !z.full) return { drawn: z.used };
+    return unread(z.grown ? `${text(want)} in a full flex row beside an item that grows: shrunk or not, unread` : `${text(want)} shrunk by its flex row`);
   }
   if (field === 'gridTemplateAreas') return missing('grid-template-areas') || (areas(want) === areas(css['grid-template-areas']) ? same : { drawn: css['grid-template-areas'] });
   if (field === 'background') {
@@ -614,14 +615,20 @@ function radiiOf(m) {
 }
 /* Per axis: `inner`, what a percentage is of (the parent's content box, its padding box for a part out of the flow; CSS 2.1
    §10.1), none for the root, whose room is the caller's; `used`, the part's size as its own box-sizing counts it; `shrinks`,
-   whether a flex parent may have made it smaller. */
-function sizeAt(m, up) {
+   whether a flex parent may make it smaller; `full`, whether the items on its line, `row` the parent's drawn ones, leave no
+   space, as a line that shrank does (CSS Flexbox 1 §9.7: items shrink only where their sizes overfill it); `grown`, whether
+   another of them may have grown into that space instead. */
+function sizeAt(m, up, row = [m]) {
   const css = m.css || {}, out = /^(absolute|fixed)$/.test(css.position), edge = (e, p) => e.border[p[0]] + e.border[p[1]];
   return Object.fromEntries([['width', 'w', [1, 3], ['start', 'end'], 'row'], ['height', 'h', [0, 2], ['top', 'bottom'], 'column']].map(([k, d, b, p, flow]) => {
-    const pad = (e) => e.padding[p[0]] + e.padding[p[1]];
+    const pad = (e) => e.padding[p[0]] + e.padding[p[1]], margin = (e) => b.reduce((n, i) => n + (lengthOf((e.css || {})[`margin-${EDGES[i]}`]) || 0), 0);
+    // (a line that wraps shrinks an item only where it is alone on its line)
+    const line = /^wrap/.test((up && up.css && up.css['flex-wrap']) || '') ? [m] : row, gap = up && up.gap ? up.gap[flow === 'row' ? 'column' : 'row'] || 0 : 0;
+    const taken = line.reduce((n, e) => n + e.box[d] + margin(e), 0) + gap * (line.length - 1), room = up ? up.box[d] - edge(up, b) - pad(up) : undefined;
     return [k, { inner: up && css.position !== 'fixed' ? up.box[d] - edge(up, b) - (out ? 0 : pad(up)) : undefined,
       used: css['box-sizing'] === 'border-box' ? m.box[d] : m.box[d] - edge(m, b) - pad(m),
-      shrinks: !!up && !out && /flex/.test(up.display) && up.direction.startsWith(flow) && css['flex-shrink'] !== '0' }];
+      shrinks: !!up && !out && /flex/.test(up.display) && up.direction.startsWith(flow) && css['flex-shrink'] !== '0',
+      full: up ? taken > room || sameN(taken, room) : false, grown: line.some((e) => e !== m && +((e.css || {})['flex-grow'] || 0) > 0) }];
   }));
 }
 
@@ -652,6 +659,8 @@ export function compareOne(exp, page, chains, colours, { at = '', value = null, 
   const unit = (a, b, k) => (Math.abs(a - b) <= 1 / 64 + 1e-9 ? 'within Chrome\'s 1/64 px' : k);
   const wanted = new Set();
   const elementOf = (id) => (id === 'root' || !id ? page.root : chains[id] ? byChain.get(chains[id].join(' > ')) : undefined);
+  // the drawn parts laid out in one parent, each element once
+  const rowOf = (parent) => [...new Set(Object.entries(exp).filter(([k, y]) => k !== 'root' && y.parent === parent).map(([k]) => elementOf(k)).filter((e) => e && e.shown && !/^(absolute|fixed)$/.test((e.css || {}).position)))];
   const outlined = (m) => !!(m && m.shown && m.outline && m.outline.width > 0);
   for (const [id, x] of Object.entries(exp)) {
     const m = id === 'root' ? page.root : chains[id] ? byChain.get(chains[id].join(' > ')) : undefined;
@@ -717,7 +726,7 @@ export function compareOne(exp, page, chains, colours, { at = '', value = null, 
     if (x.letterSpacing !== undefined && !sameN(x.letterSpacing, m.letterSpacing)) row(id, 'letterSpacing', x.letterSpacing, m.letterSpacing, kindOf('letter spacing'));
     if (x.opacity !== undefined && !sameN(x.opacity, m.opacity)) row(id, 'opacity', x.opacity, m.opacity, kindOf('opacity'));
     if (x.facts) {
-      const up = id === 'root' ? null : elementOf(x.parent), at2 = { ...page.view, em: 'fontSize' in x.facts ? up && up.fontSize : m.fontSize, parentColor: up && up.css && up.css.color, border: x.stroke, drawnBorder: m.border, size: sizeAt(m, up) };
+      const up = id === 'root' ? null : elementOf(x.parent), at2 = { ...page.view, em: 'fontSize' in x.facts ? up && up.fontSize : m.fontSize, parentColor: up && up.css && up.css.color, border: x.stroke, drawnBorder: m.border, size: sizeAt(m, up, rowOf(x.parent)) };
       for (const [f, want] of Object.entries(x.facts)) {
         const r = m.css ? judge(f, want, m.css, at2) : { unread: `${f}: not read` };
         if (r.unread) leave(r.unread);

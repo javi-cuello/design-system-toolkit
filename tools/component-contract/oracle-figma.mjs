@@ -176,7 +176,7 @@ export const NOT_CHECKABLE = [
   { reason: 'not in the response', field: 'layout.align space-evenly and space-around', why: 'REST\'s primaryAxisAlignItems is MIN, CENTER, MAX or SPACE_BETWEEN (HasFramePropertiesTrait, @figma/rest-api-spec); the plugin API states both words' },
   { reason: 'not in the response', silent: ['scaleFactor', 'variableWidthStrokeProperties'], field: 'scaleFactor of an instance, variableWidthStrokeProperties', why: 'no node type of REST\'s states either (@figma/rest-api-spec leaves the variable width trait empty); the plugin API\'s walk is the only reader' },
   { reason: 'not in the response', field: 'which shader a paint or an effect runs, and its settings', why: 'an id one file\'s own; the type is held' },
-  { reason: 'not in the response', field: 'the space of a colour', why: 'REST gives a colour\'s numbers and names no space (Color, @figma/rest-api-spec), so a Display P3 colour is held as a colour and its value is unread' },
+  { reason: 'not in the response', field: 'the space of a colour', why: 'REST gives a colour\'s numbers and names no space (Color, @figma/rest-api-spec), so a Display P3 colour\'s channels and alpha are held and its space is unread' },
   { reason: 'not in the response', field: 'whether a layer of an auto layout stays put while it scrolls, where the store is silent', why: 'REST says it (scrollBehavior) and the plugin API counts 0 in every auto layout (figma-fact:fixed-children-count-reads-0-in-auto-layout)' },
   { reason: 'not in the response', field: 'a variable of the type EASING or TIMING', why: 'REST\'s VariableResolvedDataType is BOOLEAN, FLOAT, STRING or COLOR (@figma/rest-api-spec)' },
   { reason: 'scope', field: 'how an image is cropped', why: 'REST states imageTransform for a cropped image; that it is the same matrix as the plugin API\'s is not probed, so each is counted as skipped, by name' },
@@ -246,7 +246,7 @@ export function paintsOf(list, all = false, clearIds = null, walk = null, named 
     else if (p.type === 'GRADIENT_LINEAR') out.push({ ...gradient(p), ...mixed });
     else if (/^GRADIENT_/.test(p.type) && since(walk, '0.94.0')) out.push({ ...placedGradient(p), ...mixed });
     else if (p.type === 'PATTERN' && since(walk, '0.145.0')) out.push(plainPaint({ type: 'PATTERN', ...stated(p, ['tileType', 'scalingFactor', 'spacing', 'horizontalAlignment', ...(since(walk, '0.146.0') ? ['verticalAlignment'] : [])]), ...(named && p.sourceNodeId && since(walk, '0.146.0') && { source: named(p.sourceNodeId) }), ...mixed }));
-    else if (p.type === 'VIDEO' && since(walk, '0.145.0')) out.push(plainPaint({ type: 'VIDEO', ...mixed }));
+    else if ((p.type === 'VIDEO' || p.type === 'SHADER') && since(walk, '0.145.0')) out.push(plainPaint({ type: p.type, ...mixed }));
     // (a tile's scale, REST's scalingFactor, which it states for TILE alone; 1 is the image at its own size)
     else if (p.type === 'IMAGE' && since(walk, '0.145.0') && (more || filtersOf(p).filters || (p.scaleMode === 'TILE' && typeof p.scalingFactor === 'number'))) out.push({ type: 'IMAGE', scaleMode: p.scaleMode === 'STRETCH' ? 'CROP' : p.scaleMode, ...(p.scaleMode === 'TILE' && typeof p.scalingFactor === 'number' && { scalingFactor: r3(p.scalingFactor) }), ...filtersOf(p), ...mixed });
     // (REST's STRETCH is the plugin API's CROP, the name the contract keeps: REST file-property-types, plugin typings)
@@ -404,11 +404,14 @@ const goesTo = (ctx, id) => {
   if (c && c.componentSetId) return s && s.key ? { component: s.key, variant: c.name } : UNNAMED;
   return (c || s) && (c || s).key ? { component: (c || s).key } : UNNAMED;
 };
-/* Both sides with that place, or without it on either where one side cannot name it: said by name. */
+/* Both sides with that place, or without it on either where REST's answer names no component of that id, or
+   states none: said by name. One REST names and the store does not is a difference. */
 function bothNamed(t, k, a, b, key) {
   const { [key]: x, ...ra } = a, { [key]: y, ...rb } = b;
   if ((x === undefined && y === undefined) || x === null || y === null) return [a, b];
-  if (x === UNNAMED || x === undefined || y === undefined || y.layer || !y.component) { t.skip(`${k}.${key}: named by one file's own id, unread`); return [ra, rb]; }
+  // (a variant whose set the caller cannot name is held by its own name)
+  const setless = x && y && y.variant && !y.component && x.variant === y.variant;
+  if (x === UNNAMED || x === undefined || setless) { t.skip(`${k}.${key}: named by one file's own id, unread`); return [ra, rb]; }
   return [a, b];
 }
 // (`full`: by each property's full key, so two of one name, Title the boolean and Title the words, are two values)
@@ -449,10 +452,15 @@ function cellOf(n, parent, ctx) {
 // ours in the same terms: an alignment left out is AUTO, a hugging track has no size of its own
 const gridOurs = (g) => { const size = (l) => l && l.map((t) => (t.type === 'HUG' ? { type: 'HUG' } : t)), num2 = (v) => (typeof v === 'string' ? BOUND : v); return { ...g, columnGap: num2(g.columnGap), rowGap: num2(g.rowGap), columnSizes: size(g.columnSizes), rowSizes: size(g.rowSizes) }; };
 const cellOurs = (c) => ({ alignX: 'AUTO', alignY: 'AUTO', ...c });
-/* Two of these held field by field: one REST leaves out, or states in a form not read, is skipped by name. */
-function perField(t, vname, p, k, a, b) {
+/* What REST's documentation gives as a field's value where an answer leaves it out, and the walk that first recorded it
+   (developers.figma.com/docs/rest-api/file-node-types, read 2026-12-23). */
+const STANDARD = { gridAutoTracks: ['NONE', '0.145.0'], gridItemsPositioning: ['MANUAL', '0.145.0'], alignX: ['AUTO', '0.132.0'], alignY: ['AUTO', '0.132.0'] };
+/* Two of these held field by field: one with a documented default is held to it; any other REST leaves out, or states in a form not read, is skipped by name. */
+function perField(t, vname, p, k, a, b, walk) {
   for (const f of new Set([...Object.keys(a), ...Object.keys(b)])) {
-    if (!(f in a)) { if (b[f] !== undefined && b[f] !== 'AUTO') t.skip(`${k}.${f}: REST silent`); continue; }
+    const [standard, from] = STANDARD[f] || [];
+    if (standard && !(f in a) && since(walk, from)) { t.check(vname, p, `${k}.${f}`, standard, b[f] ?? standard); continue; }
+    if (!(f in a)) { if (b[f] !== undefined) t.skip(`${k}.${f}: REST silent`); continue; }
     t.check(vname, p, `${k}.${f}`, a[f], b[f]);
   }
 }
@@ -473,20 +481,29 @@ function effectLayersOf(n, ctx) {
 }
 // (a length that is a word is its token's name: the contract's side)
 const effectOurs = ({ bound = {}, ...l }) => ({ ...l, ...Object.fromEntries(['x', 'y', 'blur', 'spread'].filter((f) => f in l).map((f) => [f, num(l[f])])), ...('color' in l && { color: LITERAL.test(String(l.color)) ? l.color : BOUND }), ...Object.fromEntries(Object.keys(bound).map((f) => [f, BOUND])) });
+/* Whether two written colours hold the same channels and alpha, whatever space each names: REST's as `colour` rounds them, to
+   an 8-bit step, the store's to four places (the walk's), so a channel is within half a step and what those places round. */
+const channelsOf = (v) => {
+  const hex = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(v), m = hex || /^(?:rgb\(|color\(display-p3 )([^/)]+)(?:\/\s*([\d.e-]+)\s*)?\)$/.exec(v);
+  if (!m) return null;
+  return hex ? { c: hex.slice(1).map((x) => parseInt(x, 16)), a: 1 } : { c: m[1].trim().split(/\s+/).map((x) => +x * (v.startsWith('color(') ? 255 : 1)), a: m[2] === undefined ? 1 : +m[2] };
+};
+const sameChannels = (x, y) => { const p = channelsOf(x), q = channelsOf(y); return !!p && !!q && p.c.length === q.c.length && p.c.every((v, i) => Math.abs(v - q.c[i]) <= 0.5 + 255 * 0.00005 + 1e-9) && Math.abs(p.a - q.a) <= 0.001 + 1e-9; };
 /* What REST has no word for, left out of both sides of a paint or an effect and said by name: a video's scale mode, a
    grain's size on two axes, and the third handle of a gradient that is not linear (NOT_CHECKABLE). */
 function unsaid(t, k, a, b) {
   if (Array.isArray(a) && Array.isArray(b)) { const both = a.map((x, i) => (i < b.length ? unsaid(t, k, x, b[i]) : [x])); return [both.map((x) => x[0]), b.map((y, i) => (i < a.length ? both[i][1] : y))]; }
   if (a && b && a.layers && b.layers) { const [x, y] = unsaid(t, k, a.layers, b.layers); return [{ ...a, layers: x }, { ...b, layers: y }]; }
   const type = (x) => (x && typeof x === 'object' ? x.type : String(x).split(':')[0]);
-  // a Display P3 colour (the walk's from 0.145.0, by the file's own profile): REST gives a colour's numbers and names no space
-  const wide = (x, y) => { if (typeof y !== 'string' || !y.startsWith('color(') || typeof x !== 'string' || !/^(#|rgb\()/.test(x)) return x; t.skip(`${k}: a Display P3 colour, REST names no space`); return y; };
+  // a Display P3 colour (the walk's from 0.145.0, by the file's own profile): REST gives a colour's numbers and names no space,
+  // so the numbers and the alpha are held and the space alone is unread
+  const wide = (x, y) => { if (typeof y !== 'string' || !y.startsWith('color(') || typeof x !== 'string' || !/^(#|rgb\()/.test(x) || !sameChannels(x, y)) return x; t.skip(`${k}: a Display P3 colour, REST names no space`); return y; };
   if (typeof b === 'string') a = wide(a, b);
   else if (a && b && typeof a === 'object' && type(a) === type(b)) {
     for (const c of ['color', 'secondaryColor']) if (c in a && c in b) a = { ...a, [c]: wide(a[c], b[c]) };
     if (a.stops && b.stops && a.stops.length === b.stops.length) a = { ...a, stops: a.stops.map((x, i) => ({ ...x, color: wide(x.color, b.stops[i].color) })) };
   }
-  if (type(a) === 'SHADER' && type(b) === 'SHADER') { t.skip(`${k}: a shader's id and settings, unread`); return ['SHADER', 'SHADER']; }
+  if (type(a) === 'SHADER' && type(b) === 'SHADER') { t.skip(`${k}: a shader's id and settings, unread`); return [a, b].map((x) => plainPaint({ type: 'SHADER', ...stated(x, ['blendMode', 'opacity']) })); }
   if (type(a) === 'PATTERN' && type(b) === 'PATTERN') { const o = (x) => (typeof x === 'string' ? { type: x } : x), [x, y] = bothNamed(t, k, o(a), o(b), 'source'); return [plainPaint(x), plainPaint(y)]; }
   if (!b || typeof b !== 'object' || type(a) !== type(b)) return [a, b];
   if (/^GRADIENT_/.test(b.type) && b.type !== 'GRADIENT_LINEAR') t.skip(`${k}: a gradient's third handle, unread`);
@@ -516,8 +533,17 @@ const heldAt = (n, ctx) => (since(ctx.walk, '0.145.0') ? HELD[n.scrollBehavior] 
    pinned properties and no category; a reaction's ids are one file's own, and REST alone states a duration's unit. */
 const notesOf = (list) => list.map((a) => ({ text: plainText(a.label ?? a.text), properties: (a.properties || []).map((p) => p.type || p) }));
 const reactionsOf = (list) => list.map(({ trigger, actions }) => ({ trigger: trigger && stated(trigger, ['type', 'device', 'keyCodes']), actions: (actions || []).map((x) => ({ ...stated(x, ['type', 'url', 'navigation', 'mediaAction']), ...(x.destination !== undefined && { destination: x.destination }), ...(x.transition && { transition: { ...stated(x.transition, ['type', 'direction']), easing: x.transition.easing && x.transition.easing.type } }) })) }));
+/* The notes a placed layer's component holds for it: the same layer's in each instance around it, out to its own component
+   (its id less its first parts), and for an instance its component's. `whole`: the answer has all of them (`noted`, readElsewhere's). */
+function componentNotes(n, noted) {
+  const parts = String(n.id).startsWith('I') ? String(n.id).slice(1).split(';') : [];
+  const ids = parts.slice(1).map((_, i) => parts.slice(i + 1)).map((x) => (x.length > 1 ? `I${x.join(';')}` : x[0]));
+  if (n.type === 'INSTANCE' && n.componentId) ids.push(n.componentId);
+  return { notes: notesOf(ids.flatMap((id) => (noted && noted.get(id)) || [])), whole: !!noted && ids.length > 0 && ids.every((id) => noted.has(id)) };
+}
 /* `ours` a layer's notes or reactions as stored, held to REST's own list `theirs` (none given: unread, said). A placed
-   layer's notes are its own and its component's, which REST keeps on the component: only its own are held there. */
+   layer's notes are its own and its component's, which REST keeps on the component: one the
+   component's own list has is said so, any other is held as the layer's own. `placed`: that layer in REST, or null. */
 // `ctx`: what names a reaction's destination; `self`: the key of the set the contract is of (its `{variant}` is that set's)
 function listed(t, variant, p, field, theirs, ours, placed, ctx = null, self = null) {
   if (ours === CLEARED) ours = [];
@@ -525,7 +551,10 @@ function listed(t, variant, p, field, theirs, ours, placed, ctx = null, self = n
   if (!Array.isArray(theirs)) { if (ours && ours.length) t.skip(`${field}: REST silent`); return; }
   if (!notes) {
     const each = (list, f) => (list || []).map((x) => ({ ...x, actions: (x.actions || []).map((y) => (y ? f(y) : y)) }));
-    theirs = each(theirs, (y) => ('destinationId' in y ? { ...y, destination: y.destinationId === null ? null : goesTo(ctx, y.destinationId) } : y));
+    // (a walk before 0.146.0 recorded no destination: said, never judged)
+    const late = since(ctx.walk, '0.146.0');
+    if (!late && theirs.some((x) => (x.actions || []).some((y) => y && 'destinationId' in y))) t.skip("reactions.destination: stated by REST, not recorded by the store's older walk");
+    theirs = each(theirs, (y) => ('destinationId' in y && late ? { ...y, destination: y.destinationId === null ? null : goesTo(ctx, y.destinationId) } : y));
     ours = each(ours, (y) => (y.destination && y.destination.variant && !y.destination.component && self ? { ...y, destination: { component: self, variant: y.destination.variant } } : y));
   }
   const a = read(theirs); let b = read(ours || []);
@@ -533,12 +562,17 @@ function listed(t, variant, p, field, theirs, ours, placed, ctx = null, self = n
   if (!a.length && !b.length) return;
   if (notes && (ours || []).some((x) => x.category)) t.skip(`${field}.category: REST silent`);
   if (!notes) t.skip('reactions: durations, unread');
-  if (notes && placed) { const own = b.filter((x) => a.some((y) => same(x, y))); if (own.length < b.length) t.skip(`${field}: a placed layer's, its component's own`); if (own.length === a.length) b = own; }
+  if (notes && placed) {
+    const { notes: main, whole } = componentNotes(placed, ctx && ctx.noted), known = (x) => main.some((y) => same(x, y)), extra = b.filter((x) => !a.some((y) => same(x, y)));
+    if (extra.some(known)) t.skip(`${field}: a placed layer's, its component's own`);
+    if (!whole && a.length + extra.length === b.length && !extra.every(known)) t.skip(`${field}: a placed layer's, its component not in the answer`);
+    b = b.filter((x) => !extra.includes(x) || !(known(x) || (!whole && a.length + extra.length === b.length)));
+  }
   t.check(variant, p, field, a, b);
 }
 /* A layer's reactions, held from the walk that first recorded them (0.145.0); before it, what either side has is said. */
 function reacted(t, variant, p, n, ours, ctx, self = null) {
-  if (since(ctx.walk, '0.145.0')) listed(t, variant, p, 'reactions', n.interactions, ours, false, ctx, self);
+  if (since(ctx.walk, '0.145.0')) listed(t, variant, p, 'reactions', n.interactions, ours, null, ctx, self);
   else if ((n.interactions || []).length || (ours || []).length) t.skip('reactions: stated by REST, not recorded by the store\'s older walk');
 }
 /* A layer's facts recorded from 0.145.0, said alike by the walk and the contract. */
@@ -650,8 +684,9 @@ export function restWalk(n, ctx, depth = 0, parent = null, at, inInstance = fals
     const s = n.individualStrokeWeights;
     o.strokeSides = s ? [s.top, s.right, s.bottom, s.left] : [n.strokeWeight, n.strokeWeight, n.strokeWeight, n.strokeWeight];
     o.strokeAlign = n.strokeAlign;
-    if ('strokesIncludedInLayout' in n) o.strokesInLayout = n.strokesIncludedInLayout;
   }
+  // (stated of a frame with no stroke too)
+  if ('strokesIncludedInLayout' in n) o.strokesInLayout = n.strokesIncludedInLayout;
   const es = styleName(ctx, n, 'effect');
   // (an effect with no style only where one draws, as the walk records it from 0.99.1 on; an earlier walk wrote the word
   // for hidden ones too, so a store it took is read so; no walk stamped is the newest)
@@ -719,20 +754,21 @@ const openedIn = (tree, out = new Set()) => { for (const c of tree.children || [
 /* A layer's export presets as the walk records them: an image's scale or size, which the plugin API states for PNG and JPG
    alone where REST gives every format one (ExportSettingsImage, ExportSettingsSVG, @figma/plugin-typings). */
 const exportsOf = (n) => (n.exportSettings || []).map((e) => ({ format: e.format, ...(['PNG', 'JPG'].includes(e.format) && e.constraint && { constraint: e.constraint.type, value: e.constraint.value }), ...(e.suffix && { suffix: e.suffix }) }));
-/* What the sets of a file say of a layer drawn elsewhere: `texts`, each component's own text by its id, and `painted`, the
+/* What the sets of a file say of a layer drawn elsewhere: `noted`, each layer's own notes by its id, `texts`, each component's own text by its id, and `painted`, the
    layers inside an instance some instance lists as painted over. An instance placed inside another does not repeat what its
    counterpart in that one's component lists (seen in REST's answers: "fills" listed on the icon in its host, an empty list on
    the same icon where that host is placed): the layer's id is looked up from each instance around it. */
 const PAINTING = ['fills', 'strokes', 'inheritFillStyleId', 'inheritStrokeStyleId', 'strokeWeight', 'opacity', 'blendMode', 'visible', 'isMask', 'styleOverrideTable'];
 export function readElsewhere(docs) {
-  const texts = new Map(), painted = new Set();
+  const texts = new Map(), painted = new Set(), noted = new Map();
   const visit = (n) => {
+    noted.set(n.id, n.annotations || []);
     if (n.type === 'TEXT' && !String(n.id).startsWith('I')) texts.set(n.id, n);
     for (const o of n.overrides || []) if (o.overriddenFields.some((f) => PAINTING.includes(f))) painted.add(o.id);
     for (const c of n.children || []) visit(c);
   };
   docs.forEach(visit);
-  return { texts, painted };
+  return { texts, painted, noted };
 }
 const paintedOver = (id, painted) => { const ids = String(id).replace(/^I/, '').split(';'); return ids.slice(0, -1).some((_, i) => painted.has(`I${ids.slice(i).join(';')}`)); };
 /* How much wider, and how far along, each layer of a tree is where its hugging texts take the width their own component
@@ -1064,7 +1100,7 @@ function diffTree(walked, stored, restRoot, t, ctx, latest = null) {
     const n = rest.get(p); delete b.reactions;
     // (its id, which the walk records from 0.135.0; a store with no walk stamped and none kept says nothing of it)
     if (n && n.id !== undefined) { if ('id' in b || (walk && since(walk, '0.135.0'))) a.id = n.id; else t.skip(walk ? "id: stated by REST, not recorded by the store's older walk" : 'id: the store keeps none'); }
-    if (n) { listed(t, variant, p, 'notes', n.annotations, o.notes, String(n.id).startsWith('I') || n.type === 'INSTANCE'); reacted(t, variant, p, n, o.reactions, ctx); }
+    if (n) { listed(t, variant, p, 'notes', n.annotations, o.notes, String(n.id).startsWith('I') || n.type === 'INSTANCE' ? n : null, ctx); reacted(t, variant, p, n, o.reactions, ctx); }
     if (!('numberOfFixedChildren' in b) && a.numberOfFixedChildren && autoLaid(n)) { delete a.numberOfFixedChildren; t.skip(FLOW); }
     if (!('scrollBehavior' in b) && a.scrollBehavior && autoLaid(rest.get(parentPath(p)))) { delete a.scrollBehavior; t.skip(FLOW); }
     if (f.textStyle === 'mixed' && b.bindings) { const all = Object.entries(b.bindings), kept = all.filter(([x]) => !BOUND_TEXT.includes(x)); if (kept.length < all.length) { t.skip('bindings: a mixed text\'s own, unread'); if (kept.length) b.bindings = Object.fromEntries(kept); else delete b.bindings; } }
@@ -1081,14 +1117,16 @@ function diffTree(walked, stored, restRoot, t, ctx, latest = null) {
       // REST silent on a field the walk states: skipped, by name (an instance's corner smoothing, which the plugin API
       // reads through to its component; an ellipse's radius; whether strokes take room; sizing on a vector)
       if (!(k in a) && UNHEARD.includes(k)) { unheard(t, k, n); continue; }
-      if ((k === 'grid' || k === 'cell') && a[k] && b[k]) { perField(t, variant, p, k, a[k], b[k]); continue; }
+      if ((k === 'grid' || k === 'cell') && a[k] && b[k]) { perField(t, variant, p, k, a[k], b[k], ctx.walk); continue; }
       if (!(k in a) && k === 'foreign') { t.skip('foreign: the walk\'s own mark, REST silent'); continue; }
+      // (strokesIncludedInLayout is an auto-layout frame's, false where REST leaves it out there; on any other layer it is silent)
+      if (!(k in a) && k === 'strokesInLayout' && autoLaid(n)) { t.check(variant, p, k, false, b[k]); continue; }
       if (!(k in a) && (k === 'strokesInLayout' || k === 'sizing' || (k === 'smoothing' && f.type === 'INSTANCE') || (k === 'radius' && f.type === 'ELLIPSE'))) { t.skip(`${k}: REST silent`); continue; }
       // (a vector's corners rounded vertex by vertex, mixed: no one radius REST states)
       if (!(k in a) && k === 'radius' && o.radius === 'mixed') { t.skip('radius: mixed per vertex, REST silent'); continue; }
       // (a corner smoothing on a layer with no radius on either side: REST states cornerSmoothing only beside a radius)
       if (k === 'smoothing' && !(k in a) && !('radius' in a) && (!('radius' in b) || b.radius === 'mixed')) { t.skip(b.radius === 'mixed' ? 'smoothing: radius mixed per vertex, REST silent' : 'smoothing: no radius, REST silent'); continue; }
-      if (k === 'textStyle' && (a[k] === 'mixed' || b[k] === 'mixed')) { t.skip('textStyle of mixed text'); continue; }
+      if (k === 'textStyle' && a[k] === 'mixed' && k in b) { t.skip('textStyle of mixed text'); continue; }
       // how many layers an instance overrides (of the first eight, restOurs); the fields' names are REST's own, not checkable
       if (k === 'overrides' && Array.isArray(a[k]) && Array.isArray(b[k])) { t.check(variant, p, k, a[k].length, b[k].length); continue; }
       if (k === 'instanceOf' && typeof a[k] === 'string' && typeof b[k] === 'string') { t.check(variant, p, k, a[k], b[k], (x, y) => y === x || y.endsWith('/' + x)); continue; }
@@ -1707,7 +1745,7 @@ export function compareContract(component, rawNode, contract, ctx) {
     // held in place in an auto layout, which the plugin API cannot tell: the layer's own word there, else none
     if (a.position === 'fixed' && (!b.position || b.position === 'absolute') && autoLaid(parent)) { if (n.layoutPositioning === 'ABSOLUTE') a.position = 'absolute'; else delete a.position; t.skip(FLOW); }
     if (b.annotations || b.reactions) { b = { ...b }; delete b.annotations; delete b.reactions; }
-    listed(t, vname, id, 'annotations', n.annotations, part.annotations, String(n.id).startsWith('I') || n.type === 'INSTANCE');
+    listed(t, vname, id, 'annotations', n.annotations, part.annotations, String(n.id).startsWith('I') || n.type === 'INSTANCE' ? n : null, ctx);
     reacted(t, vname, id, n, part.reactions, ctx, (ctx.componentSets[rawNode.id] || {}).key);
     for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) {
       if (k === 'absolute') {
@@ -1721,18 +1759,18 @@ export function compareContract(component, rawNode, contract, ctx) {
         }
         continue;
       }
-      if (k === 'cell' && a.cell && b.cell) { perField(t, vname, id, 'cell', a.cell, b.cell); continue; }
+      if (k === 'cell' && a.cell && b.cell) { perField(t, vname, id, 'cell', a.cell, b.cell, ctx.walk); continue; }
       if (!(k in a) && UNHEARD.includes(k)) { unheard(t, k, n); continue; }
       if (k === 'border' && a.border && b.border) {
         for (const f of new Set([...Object.keys(a.border), ...Object.keys(b.border)])) {
           if (UNHEARD.includes(f)) { unheard(t, f, n, `border.${f}`); continue; }
-          if (f === 'inLayout' && !('inLayout' in a.border)) { t.skip('border.inLayout: REST silent'); continue; }
+          if (f === 'inLayout' && !('inLayout' in a.border) && !autoLaid(n)) { t.skip('border.inLayout: REST silent'); continue; }
           t.check(vname, id, `border.${f}`, ...unsaid(t, `border.${f}`, a.border[f], b.border[f]));
         }
         continue;
       }
       if (k === 'layout' && a.layout && b.layout) {
-        for (const f of new Set([...Object.keys(a.layout), ...Object.keys(b.layout)])) if (f === 'grid' && a.layout.grid && b.layout.grid) perField(t, vname, id, 'layout.grid', a.layout.grid, b.layout.grid); else if (f === 'align' && /^space-(evenly|around)$/.test(b.layout.align)) t.skip(`layout.align ${b.layout.align}: Figma's REST has no such value`); else t.check(vname, id, `layout.${f}`, a.layout[f], b.layout[f]);
+        for (const f of new Set([...Object.keys(a.layout), ...Object.keys(b.layout)])) if (f === 'grid' && a.layout.grid && b.layout.grid) perField(t, vname, id, 'layout.grid', a.layout.grid, b.layout.grid, ctx.walk); else if (f === 'align' && /^space-(evenly|around)$/.test(b.layout.align)) t.skip(`layout.align ${b.layout.align}: Figma's REST has no such value`); else t.check(vname, id, `layout.${f}`, a.layout[f], b.layout[f]);
         continue;
       }
       if (k === 'component' && typeof a[k] === 'string' && typeof b[k] === 'string') { t.check(vname, id, k, a[k], b[k], (x, y) => y === x || y.endsWith('/' + x) || y.endsWith(' / ' + x)); continue; }
