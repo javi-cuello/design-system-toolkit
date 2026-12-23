@@ -1033,6 +1033,10 @@ export function roundTrip(library, drawn, { limit = Infinity, mains = null, layo
         if (k === 'colorRanges' && layoutUnit && b[k] == null && uncarried(at)) { runsUnread.add(at); continue; }
         // (the collection a mode names, derive's modeIn: what the drawing sets it on, never a field the two readings are held to)
         if (k === 'modeIn') continue;
+        // (the cursor the page gives any bare element of the part's kind, from-code bareCursor: a difference on neither side alone,
+        // and what a cursor the other side states is held to where this one's part sets none of its own)
+        if (k === 'elementCursor' && (a.kind || b.kind)) continue;
+        if (k === 'cursor' && (a.kind || b.kind)) { diff(a[k] ?? a.elementCursor, b[k] ?? b.elementCursor, at ? `${at}.${k}` : k); continue; }
         // (a swap's key, derive's withKeys, where the swap's value itself differs (`with`, a row or a gap of its own, such
         // as an unexposed override the code cannot pass): the same difference, said once there, never again by its key)
         if (k === 'withKeys' && a[k] && b[k] && typeof a[k] === 'object' && typeof b[k] === 'object') {

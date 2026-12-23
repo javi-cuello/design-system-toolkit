@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 // tools/component-contract/from-code.mjs: the pure parts of reading a contract from code.
+import { isDeepStrictEqual } from 'node:util';
 import { sourceOf } from './source-of.mjs';
 import assert from 'node:assert/strict';
 import { ok, passed } from './fixtures/drawn-offline.mjs';
@@ -54,7 +55,7 @@ import { judge } from '../parity/external.mjs';
     try {
       const tab = await attach(await newPage(browser.endpoint));
       await navigate(tab, 'http://round-trip.test/', { html: '<!doctype html><style>body { margin: 0 } .bar { position: fixed; inset: auto 0 0 0; z-index: 9; display: flex; cursor: pointer } .bar > * { width: 40px; height: 20px } .up { position: relative; z-index: 3 } .pin { position: fixed; top: 8px } .alone { position: relative; z-index: 4 } .bar > .grow { width: auto; flex: 1 1 200px } .tiles { display: grid; grid-template-columns: 16px 16px; gap: 8px 4px }</style><div id="stage"><div class="bar"><div class="up">A</div><div class="plain"><b class="alone">B</b></div><div class="pin">C</div><div class="grow">D</div><div class="tiles"><i>E</i><i>F</i></div></div></div>' });
-      const walked = () => walkPage({ call, figmaContract: null, others: {}, partClass: null, partModifiers: null, iconClass: null, marks: [], shownSel: {}, zeroShown: {}, swapSel: {}, ownRoots: {}, named: [], designNames: null, L: { tab, container: '#stage', instancePattern: null, root: '.bar' }, rootAt: '.bar', drawnHere: saysNothing, entryIds: null, modeKeys: [], stateKeyed: null, glyphs: {} });
+      const walked = (more = {}) => walkPage({ call, figmaContract: null, others: {}, partClass: null, partModifiers: null, iconClass: null, marks: [], shownSel: {}, zeroShown: {}, swapSel: {}, ownRoots: {}, named: [], designNames: null, L: { tab, container: '#stage', instancePattern: null, root: '.bar', ...more }, rootAt: '.bar', drawnHere: saysNothing, entryIds: null, modeKeys: [], stateKeyed: null, glyphs: {} });
       const raw = await walked(), again = await walked();
       const root = (raw || []).find((e) => e.parent == null) || {}, by = (w) => (raw || []).find((e) => e.content === w) || {}, says = (e, re) => (e.unsaid || []).some((w) => re.test(w));
       // covers from-code: css-z-index css-cursor
@@ -69,6 +70,18 @@ import { judge } from '../parity/external.mjs';
       ok('a page with a grid and a part that grows from a basis, walked and sized twice, gives the same bytes: the grid\'s gaps read, the part a fill and its basis said', JSON.stringify(once) === JSON.stringify(twice) && grid.rowGap === 8 && grid.columnGap === 4 && grown.width === 'fill' && once.notes.some((w) => w.startsWith(`${grown.id}: width`) && /`flex-basis: 200px`/.test(w)), JSON.stringify([once, twice]));
       ok('a cursor is the part\'s that sets it, never what it holds', root.cursor === 'pointer' && !raw.some((e) => e !== root && e.cursor), JSON.stringify(raw));
       ok('a root and a part fixed against the window say so', /position: fixed/.test(root.unfixed || '') && /position: fixed/.test(by('C').unfixed || ''), JSON.stringify(raw));
+      // a cursor the page gives every element of the part's kind is the element's, no statement of the component's
+      // (from-code bareCursor): apart from one its own class sets, by what the page gives and no list of tags
+      await navigate(tab, 'http://round-trip.test/', { html: '<!doctype html><style>button { cursor: pointer } button:disabled { cursor: not-allowed } .grab { cursor: grab } output { cursor: help } .bar > * { width: 40px; height: 20px }</style><div id="stage"><div class="bar"><button class="go" data-x="1">Go</button><button disabled>Off</button><button class="grab">Drag</button><output>Kind</output><input type="radio" name="one" checked></div></div>' });
+      const page = () => call(tab, () => [document.documentElement.outerHTML.replace(/ data-contract-[a-z]+="[^"]*"/g, ''), document.querySelector('input').checked]);
+      const was = await page(), kinds = await walked(), left = await page(), bare = await walked({ codeOnly: true });
+      const cursors = (parts) => ['Go', 'Off', 'Drag', 'Kind'].map((w) => { const e = (parts || []).find((x) => x.content === w) || {}; return [e.cursor, e.elementCursor]; });
+      ok('a button\'s cursor from the page\'s own button rule is the element\'s, not the component\'s', isDeepStrictEqual(cursors(kinds)[0], [undefined, 'pointer']), JSON.stringify(kinds));
+      ok('a disabled button\'s cursor from the page\'s own rule is the element\'s too', isDeepStrictEqual(cursors(kinds)[1], [undefined, 'not-allowed']), JSON.stringify(kinds));
+      ok('a cursor a part\'s own class sets on a button stays the component\'s', isDeepStrictEqual(cursors(kinds)[2], ['grab', undefined]), JSON.stringify(kinds));
+      ok('any element\'s own cursor is told by what the page gives it, whatever its tag', isDeepStrictEqual(cursors(kinds)[3], [undefined, 'help']), JSON.stringify(kinds));
+      ok('a contract from code alone takes the cursor a class sets, never the element\'s nor its mark', isDeepStrictEqual(cursors(bare), [[undefined, undefined], [undefined, undefined], ['grab', undefined], [undefined, undefined]]), JSON.stringify(bare));
+      ok('asking for an element\'s own cursor leaves the page as it was, a radio\'s choice with it', isDeepStrictEqual(was, left) && left[1] === true, JSON.stringify([was, left]));
       tab.close();
     } finally { await browser.close(); }
   }
@@ -5311,7 +5324,7 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
   const { roundTrip } = await import('./to-figma.mjs');
   const { centredGroupSpec } = await import('./fixtures/centred-group-spec.mjs');
   const { derive } = createRequire(import.meta.url)('./derive.cjs');
-  const selfRead = (spec, tokens = ':root { --x: 0; }\n', { patch = null, snapTokens = {}, faces = false } = {}) => {
+  const selfRead = (spec, tokens = ':root { --x: 0; }\n', { patch = null, snapTokens = {}, faces = false, elements = null } = {}) => {
     const home = fs.mkdtempSync(path.join(os.tmpdir(), 'emptied-group-')), repo = path.join(home, 'p'), comps = path.join(repo, 'figma-design-system', 'snapshot', 'components');
     const put = (f, x) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, typeof x === 'string' || Buffer.isBuffer(x) ? x : JSON.stringify(x)); };
     try {
@@ -5320,7 +5333,7 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
       if (faces) { put(path.join(repo, 'styles', 'fonts.css'), '@font-face { font-family: "Kit Sans"; src: url(kit.ttf); }\n'); put(path.join(repo, 'styles', 'kit.ttf'), faces); }
       put(path.join(repo, 'styles', '_tokens.scss'), tokens);
       put(path.join(repo, 'figma-design-system', 'snapshot', 'tokens.json'), snapTokens);
-      put(path.join(repo, 'figma-design-system', 'design-system-context.md'), `# p\n\n\`\`\`json audit-settings\n${JSON.stringify({ language: 'en-US', libraries: { K: { name: 'P', code: { parity: { tiers: ['Light'] } } } } })}\n\`\`\`\n\n\`\`\`json snapshot-routing\n${JSON.stringify({ repo, files: { library: [{ key: 'K', roles: ['tokens', 'components'] }] } })}\n\`\`\`\n`);
+      put(path.join(repo, 'figma-design-system', 'design-system-context.md'), `# p\n\n\`\`\`json audit-settings\n${JSON.stringify({ language: 'en-US', libraries: { K: { name: 'P', ...(elements && { components: { elements } }), code: { parity: { tiers: ['Light'] } } } } })}\n\`\`\`\n\n\`\`\`json snapshot-routing\n${JSON.stringify({ repo, files: { library: [{ key: 'K', roles: ['tokens', 'components'] }] } })}\n\`\`\`\n`);
       const contract = derive(spec);
       if (patch) patch(contract);
       put(path.join(comps, 'panel', 'contract.json'), contract);
@@ -5479,6 +5492,14 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
     // covers from-code: min-width
     ok('…and a minimum bound to a token worth 0 is read back as that token: no row on it',
       z.r.status === 0 && !!z.rows && !z.rows.some((x) => /minWidth/.test(x.at)) && z.got.anatomy.root.minWidth === 'Space/00', JSON.stringify([z.r.status, z.rows, z.got && z.got.anatomy.root, z.r.stderr.slice(-400)]));
+    // a component drawn in a <button>: the base sheet's `button { cursor: pointer }` is the element's, so a contract that
+    // states no cursor gets no row, one that states it reads back, and one the component's own rule sets is a row
+    const pressed = (state, sheet = '') => selfRead(centredGroupSpec(), `:root { --x: 0; }\n${sheet}`, { elements: { Panel: 'button' }, patch: (c) => { if (state) c.anatomy.root.cursor = state; } });
+    const onCursor = (x) => (x.rows || [{ at: 'no reading' }]).filter((y) => /cursor|no reading/i.test(y.at)).map((y) => [y.at, y.library, y.drawn]);
+    const plainB = pressed(null), statedB = pressed('pointer'), grabB = pressed(null, '[data-contract-id="root"], ds-panel button { cursor: grab !important; }\n');
+    ok('a button whose contract states no cursor reads back with no cursor row', plainB.r.status === 0 && !onCursor(plainB).length && plainB.got.anatomy.root.elementCursor === 'pointer', JSON.stringify([plainB.r.status, plainB.rows, plainB.got && plainB.got.anatomy.root, plainB.r.stderr.slice(-400)]));
+    ok('…a stated `cursor: pointer` on it reads back equal, though every button has it', statedB.r.status === 0 && !onCursor(statedB).length, JSON.stringify([statedB.r.status, statedB.rows, statedB.r.stderr.slice(-400)]));
+    ok('…and one its own rule sets, `cursor: grab`, is a row', isDeepStrictEqual(onCursor(grabB).map((y) => y[2]), ['grab']), JSON.stringify([grabB.r.status, grabB.rows, grabB.got && grabB.got.anatomy.root, grabB.r.stderr.slice(-400)]));
     // roundTrip holds a blur beside the shadows in any order: code keeps none between the two properties
     const { blursLast } = await import('./to-figma.mjs');
     ok('…a blur listed before a shadow is held to the same layers listed shadows first', JSON.stringify(blursLast([{ type: 'BACKGROUND_BLUR' }, { type: 'LAYER_BLUR' }, { type: 'DROP_SHADOW' }]).map((l) => l.type)) === '["DROP_SHADOW","LAYER_BLUR","BACKGROUND_BLUR"]');

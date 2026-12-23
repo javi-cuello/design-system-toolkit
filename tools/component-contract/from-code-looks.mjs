@@ -1009,6 +1009,20 @@ export function ownWords(s, up) {
   const own = (k, initial) => (s[k] && s[k] !== initial && s[k] !== up[k] ? { [k]: s[k] } : {});
   return { ...own('cursor', 'auto'), ...own('writingMode', 'horizontal-tb') };
 }
+/* The cursor the page gives a bare element of a part's kind (`n`): a copy holding nothing and stripped of what names this one (its
+   class, id, style, name and data-*, a radio's name also being what would take its group's choice), put in the body, asked and
+   taken out, so a page's `button { cursor: pointer }` and the browser's own link are told from the component's rule with no
+   list of tags. null for a custom element, whose every rule is its component's own. `seen` holds one answer per copy's
+   markup, over one walk. Not seen: an element rule under an ancestor, or at a state the page is held in (`:hover`), which
+   reads as the part's. Runs in the page (passed as source); tested by test-from-code.mjs. */
+export function bareCursor(n, seen) {
+  if (n.localName.includes('-')) return null;
+  const twin = n.cloneNode(false);
+  for (const { name } of [...twin.attributes]) if (/^(class|id|style|name)$|^data-/.test(name)) twin.removeAttribute(name);
+  const k = twin.outerHTML;
+  if (!seen.has(k)) { document.body.append(twin); seen.set(k, getComputedStyle(twin).cursor); twin.remove(); }
+  return seen.get(k);
+}
 
 
 /* A value the code draws as the design does, written raw or left unset (a 0 padding, no radius), takes the design's

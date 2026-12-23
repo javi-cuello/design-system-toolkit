@@ -465,6 +465,12 @@ ok('and its drawing, a component of its own name, is held to it', verify(one, { 
     const rows = (x, y) => roundTrip(x, y).rows.map((r) => r.at);
     ok('…but a child one side fills it with and the other lacks is a row', rows(child(true), child(false)).some((r) => r.startsWith('s/item')) && rows(child(false), child(true)).some((r) => r.startsWith('s/item')), JSON.stringify(roundTrip(child(true), child(false)).rows));
     ok('a slot\'s filled mark is never a row of its own', roundTrip(held(true), held(false)).rows.length === 0 && roundTrip(held(false), held(true)).rows.length === 0, JSON.stringify(roundTrip(held(true), held(false)).rows)); }
+  { // (a cursor the page gives any element of the part's kind, from-code bareCursor: held to a stated one alone)
+    const hand = (e) => ({ contract: 1, component: 'P', props: {}, anatomy: { root: { kind: 'container', ...e } }, variants: [] }), own = { elementCursor: 'pointer' };
+    const rows = (x, y) => roundTrip(hand(x), hand(y)).rows.map((r) => [r.at, r.library, r.drawn]);
+    ok('a cursor the element has by itself is no row where the contract states none, in either reading', !rows({}, own).length && !rows(own, {}).length && !rows(own, own).length, JSON.stringify([rows({}, own), rows(own, {})]));
+    ok('…a stated cursor is held to it: the same is no row, another is', !rows({ cursor: 'pointer' }, own).length && isDeepStrictEqual(rows({ cursor: 'grab' }, own), [['root.cursor', 'grab', 'pointer']]), JSON.stringify([rows({ cursor: 'pointer' }, own), rows({ cursor: 'grab' }, own)]));
+    ok('…and one the drawing\'s own rule sets, unstated, is a row', isDeepStrictEqual(rows({}, { cursor: 'grab' }), [['root.cursor', null, 'grab']]), JSON.stringify(rows({}, { cursor: 'grab' }))); }
   { const pin = (y) => ({ contract: 1, component: 'P', props: {}, anatomy: { root: { kind: 'container' }, dot: { kind: 'graphic', parent: 'root', absolute: { x: 0, y } } }, variants: [] });
     const fin = (end) => ({ contract: 1, component: 'P', props: {}, anatomy: { root: { kind: 'container' }, dot: { kind: 'graphic', parent: 'root', absolute: { x: 0, y: 0, end } } }, variants: [] });
     const n = (a, b, o = { layoutUnit: true }) => roundTrip(pin(a), pin(b), o).rows.filter((r) => r.at.startsWith('dot.absolute')).length;

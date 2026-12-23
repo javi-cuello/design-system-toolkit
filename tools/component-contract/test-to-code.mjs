@@ -3976,6 +3976,8 @@ ok('a placed component stretched by its insets takes no size from its main', dec
   const hands = ['not-allowed', 'inherit', 'url("https://example.com/a,b.png") 4 4, grab'].map((cursor) => [cursor, alone({ cursor })]), noHand = ['hand', 'url("a.png")', 'none, grab', 4].map((cursor) => alone({ cursor }));
   // covers to-code: css-cursor
   ok('a cursor is written as the contract holds it, an image with the word after it; one CSS has no word for is said', hands.every(([v, d]) => d.v.cursor === v && clean(d)) && noHand.every((d) => said(d, 'cursor', 'cursor')) && !('cursor' in alone({}).v), JSON.stringify([hands, noHand]));
+  // (the element's own, which a reading marks apart: the base sheet's to draw, from-code bareCursor)
+  ok('a cursor the element has by itself is neither written nor said unread', clean(alone({ elementCursor: 'pointer' })) && !('cursor' in alone({ elementCursor: 'pointer' }).v), JSON.stringify(alone({ elementCursor: 'pointer' })));
   const upright = alone({ writingMode: 'vertical-rl' }), flat = alone({ writingMode: 'horizontal-tb', width: 40 }), wide = alone({ writingMode: 'vertical-rl', width: 40 }), boxed = alone({ kind: 'container', writingMode: 'vertical-rl' }, { holds: true }), odd = alone({ writingMode: 'tb-rl' });
   // covers to-code: css-logical-direction
   ok('a text\'s writing mode is written; a vertical one is said where it would turn the sizes or the parts written by the flow, and so is a word CSS has not', upright.v['writing-mode'] === 'vertical-rl' && clean(upright, flat) && flat.v['writing-mode'] === 'horizontal-tb' && flat.v['inline-size'] === '2.5rem'

@@ -36,6 +36,8 @@ const STRUCTURE = new Set(['kind', 'parent', 'order', 'name', 'content', 'compon
   'collections',
   // (the key of each component a swap puts in, derive's withKeys: which component it is, the markup's to tell, no style)
   'withKeys',
+  // (the cursor the page gives any element of the part's kind, from-code bareCursor: the base sheet's or the browser's to draw)
+  'elementCursor',
   // (a slot the instance fills, derive's `filled`: what stands in it, the markup's)
   'filled']);
 // a fact CSS has a property for that the contract holds in another field: said with that field's name, never a second one
