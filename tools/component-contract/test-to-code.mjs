@@ -3911,4 +3911,14 @@ ok('a placed component stretched by its insets takes no size from its main', dec
     ok(`${id} is written as ${source} says`, isDeepStrictEqual(said, expected) && isDeepStrictEqual(write(), got), JSON.stringify({ on, said, expected }));
   }
 }
+// a size stated as CSS states one (a contract started in code): the value as it is, on each size property, never a var()
+// of its text (https://developer.mozilla.org/en-US/docs/Web/CSS/width, its syntax: <percentage>, max-content,
+// min-content, fit-content, fit-content(<length-percentage>), a math function); a token keeps its var()
+{ const each = (v) => ['width', 'height', 'minWidth', 'minHeight', 'maxWidth', 'maxHeight'].map((k, i) => decl({ kind: 'container', [k]: v }, {})[['inline-size', 'block-size', 'min-inline-size', 'min-block-size', 'max-inline-size', 'max-block-size'][i]]);
+  const wrong = (vs) => vs.filter((v) => !each(v).every((x) => x === v)).map((v) => [v, each(v)]);
+  // covers to-code: css-percent-size
+  ok('a percentage or a calc() stated as a size is written as it is, a token by its variable', !wrong(['50%', '33.5%', 'calc(100% - 16px)']).length && each('Size/50%').every((x) => x === 'var(--size-50-)')
+    && decl({ kind: 'container', width: '50%' }, { grid: true })['inline-size'] === '50%', JSON.stringify([wrong(['50%', '33.5%', 'calc(100% - 16px)']), each('Size/50%')]));
+  // covers to-code: css-intrinsic-keywords
+  ok('min-content, max-content, fit-content and fit-content(200px) stated as a size are written as they are', !wrong(['min-content', 'max-content', 'fit-content', 'fit-content(200px)']).length, JSON.stringify(wrong(['min-content', 'max-content', 'fit-content', 'fit-content(200px)']))); }
 console.log(`${n} passed`);

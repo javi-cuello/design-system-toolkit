@@ -25,7 +25,7 @@
 
 const SIDES = ['top', 'end', 'bottom', 'start'];
 import { shadowOrder } from '../parity/values.mjs';
-import { angularRingCss, alignToCss, centreOffset, centreInset, CENTRE_SHIFT, share, belowZero, pullProp, fillCss, UNRECORDED_PAINT, gradientCss, rawColour as raw, pathsToCss, pathsToMask, roundPaths, blendToCss, typeOfValue, familyToCss, looksLikeValue, spacingToCss, CASE_ROWS, DECORATION_ROWS, textToCss, CLEARED, UNCLIPPED, oneParagraph, PARAGRAPH_SPACING } from './rules.mjs';
+import { angularRingCss, alignToCss, centreOffset, centreInset, CENTRE_SHIFT, share, belowZero, pullProp, fillCss, UNRECORDED_PAINT, gradientCss, rawColour as raw, pathsToCss, pathsToMask, roundPaths, blendToCss, typeOfValue, familyToCss, looksLikeValue, spacingToCss, cssSize, CASE_ROWS, DECORATION_ROWS, textToCss, CLEARED, UNCLIPPED, oneParagraph, PARAGRAPH_SPACING } from './rules.mjs';
 // what a part's markup says, not its styles: the template's, never a declaration
 const STRUCTURE = new Set(['kind', 'parent', 'order', 'name', 'content', 'component', 'with', 'swappedBy', 'inner', 'text', 'autoResize', 'canvas', 'figma', 'foreign', 'fallback',
   // (which collection each bound name came from: how a token is named, read by names.at above, nothing CSS draws)
@@ -128,6 +128,8 @@ export function declarations(e, { vector = false, root = false, holds = false, r
   const put = (prop, value, note) => { if (value !== undefined && value !== null && !/\bundefined\b/.test(String(value))) decls.push(note ? [prop, value, note] : [prop, value]); };
   // a value as a length: a token by its custom property, a number in rem (or px where it must not scale)
   const len = (v, px = false) => (typeof v === 'string' ? names.token(v) : typeof v === 'number' ? (v === 0 ? '0' : names.number ? names.number(v) : px ? `${+v.toFixed(6)}px` : rem(v)) : undefined);
+  // a size: one CSS states itself (50%, min-content: rules.mjs cssSize) as it is, any other a length
+  const size = (v) => (cssSize(v) ? v.trim() : len(v));
   const literal = (v) => (typeof v === 'number' && v !== 0 ? NOTE : undefined);
   const done = new Set();
   const take = (k) => { done.add(k); return e[k]; };
@@ -211,7 +213,7 @@ export function declarations(e, { vector = false, root = false, holds = false, r
       // (a fill is 100% of its grid area, css-grid-1 §6.2, on every kind: normal does not stretch a box with a preferred
       // aspect ratio, an svg or img, css-align-3 §6.1, and a placed component's own size gives way to it)
       else if (v === 'fill') put(prop, '100%');
-      else if (v !== undefined) put(prop, len(v), literal(v));
+      else if (v !== undefined) put(prop, size(v), literal(v));
       continue;
     }
     // an outer box that hugs keeps its own width where a parent would stretch it
@@ -231,7 +233,7 @@ export function declarations(e, { vector = false, root = false, holds = false, r
     // CSS's automatic minimum, min-width: auto (css-flexbox-1 §4.5), is set to 0, unless the part has a minimum of its own,
     // or its parent wraps: there the content size is where a line breaks, and at 0 no item would ever wrap)
     if (v === 'fill') { if (root) continue; if (along) { put('flex', '1 1 0'); if (!wrap && e[k === 'width' ? 'minWidth' : 'minHeight'] === undefined) put(`min-${prop}`, '0'); } else if (e[k === 'width' ? 'maxWidth' : 'maxHeight'] !== undefined) put(prop, '100%'); else { put('align-self', 'stretch'); if (e.kind === 'instance') put(prop, 'auto'); } continue; }
-    put(prop, len(v), literal(v));
+    put(prop, size(v), literal(v));
     // a size below its padding on that axis, which a library's frame on Figma's legacy auto layout keeps
     // (figma-fact:fixed-size-clamped-to-padding: an overflow frame 0.001 tall in 4 of padding), takes up only its size
     // in its parent's flow: CSS's box cannot be smaller than its padding, so its far margin gives the excess back
@@ -266,7 +268,7 @@ export function declarations(e, { vector = false, root = false, holds = false, r
   } else if (cell) unread.push('cell (its parent lays out no grid)');
   for (const [k, prop] of [['minWidth', 'min-inline-size'], ['minHeight', 'min-block-size'], ['maxWidth', 'max-inline-size'], ['maxHeight', 'max-block-size']]) {
     const v = take(k);
-    if (v !== undefined) put(prop, len(v), literal(v));
+    if (v !== undefined) put(prop, size(v), literal(v));
   }
 
   // its fills, bottom up as Figma lists them, as CSS's background layers (rules.mjs fillCss): a colour with no variable
