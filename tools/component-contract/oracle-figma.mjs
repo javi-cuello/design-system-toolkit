@@ -1212,6 +1212,13 @@ export function linksOf(roots, keys, narrow = false) {
 const radiusList = (v) => (v == null ? undefined : Array.isArray(v) ? v.map(num) : [num(v), num(v), num(v), num(v)]);
 const one = (list) => (!list || !list.length ? undefined : list.length === 1 ? list[0] : list);
 
+// the letter spacing a text style was authored with, in px as REST states a layer's (`ctx.textStyles`, the store's);
+// undefined where the store keeps none, a variable sets it (its value is a mode's), or two styles share the name
+const styleSpacing = (ctx, name) => {
+  const all = (ctx.textStyles || []).filter((s) => s.name === name), [s] = all, ls = s && s.authored && s.authored.letterSpacing;
+  if (all.length !== 1 || !ls || typeof ls.value !== 'number' || (s.bound || {}).letterSpacing) return undefined;
+  return ls.unit === 'PIXELS' ? r2(ls.value) : ls.unit === 'PERCENT' && typeof s.size === 'number' ? r2(ls.value / 100 * s.size) : undefined;
+};
 // the constraints under which derive states a layer's far edge whatever its parent's sizing (derive.cjs, `far`)
 const FAR_KEPT = new Set(['stretch', 'max', 'center']);
 /* One REST node as a contract part says it, the parts ours states where-stated only (absolute.end/bottom). */
@@ -1768,7 +1775,11 @@ export function compareContract(component, rawNode, contract, ctx) {
       delete a.typography; delete b.typography;
     }
     // a styled text's letter spacing is its style's, said by the contract only where the layer sets its own
-    if (typeof a.typography === 'string' && 'letterSpacing' in a && !('letterSpacing' in b)) { delete a.letterSpacing; t.skip('letterSpacing: a styled text\'s, the contract silent'); }
+    if (typeof a.typography === 'string' && 'letterSpacing' in a && !('letterSpacing' in b)) {
+      const own = styleSpacing(ctx, a.typography);
+      if (own !== undefined) t.check(vname, id, 'letterSpacing', a.letterSpacing, own); else t.skip('letterSpacing: a styled text\'s, the contract silent');
+      delete a.letterSpacing;
+    }
     // the fields whose main's parent size is not known, or a group's no one word moves, where Figma or the main has them: skipped, counted
     for (const [f, why] of moved ? [...moved.skip.map((f) => [f, MOVED]), ...moved.mixed.map((f) => [f, TWO_WORDS])] : []) {
       const [k, sub] = f.split('.');
@@ -2195,7 +2206,7 @@ async function main(argv) {
       for (const s of sets) {
         const r = got[s.id];
         if (!r || r.missing || !r.document) { results.push({ component: s.folder, missing: true, readAt: said }); continue; }
-        const ctx = { styles: r.styles || {}, components: r.components || {}, componentSets: r.componentSets || {}, mains, icons: new Set((meta && meta.icons) || []), own, ownKeys, layerParts, layerTrees, clearIds, ...elsewhere, walk: meta && ((meta.sources && meta.sources[file] && meta.sources[file].plugin) || (!meta.sources && meta.plugin)) };
+        const ctx = { styles: r.styles || {}, components: r.components || {}, componentSets: r.componentSets || {}, mains, icons: new Set((meta && meta.icons) || []), own, ownKeys, layerParts, layerTrees, clearIds, textStyles: (tokens && tokens.textStyles) || [], ...elsewhere, walk: meta && ((meta.sources && meta.sources[file] && meta.sources[file].plugin) || (!meta.sources && meta.plugin)) };
         const spec = resolveSpec(s.stored);
         let contract = null;
         try { contract = JSON.parse(fs.readFileSync(path.join(w.paths.components, s.folder, 'contract.json'), 'utf8')); folderOf.set(contract, s.folder); } catch { /* no contract: the spec alone */ }

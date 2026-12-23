@@ -826,6 +826,11 @@ const contract = () => ({ contract: 1, component: 'Chip', props: { size: { type:
     { const own = structuredClone(setNode); for (const v of own.children) v.children[0].style = { ...v.children[0].style, letterSpacing: 0.28 };
       const spaced = (n) => { const c = contract(); if (n !== undefined) c.anatomy.label.letterSpacing = n; const x = compareContract('chip', own, c, ctx); return [x.rows.some((y) => y.kind === 'contract:letterSpacing'), !!x.skipped['letterSpacing: a styled text\'s, the contract silent']]; };
       assert.deepEqual([spaced(), spaced(0.28), spaced(0.5)], [[false, true], [false, false], [true, false]]); }
+    // where the store keeps the spacing its style was authored with, in Figma's own unit and bound to nothing, that is held
+    { const own = structuredClone(setNode); for (const v of own.children) v.children[0].style = { ...v.children[0].style, letterSpacing: 0.28 };
+      const held = (...styles) => { const x = compareContract('chip', own, contract(), { ...ctx, textStyles: styles.map((o) => ({ name: 'Body/md', size: 14, ...o })) }); return [x.rows.filter((y) => y.kind === 'contract:letterSpacing').map((y) => y.ours)[0] ?? null, !!x.skipped['letterSpacing: a styled text\'s, the contract silent']]; }, at = (unit, value, bound = {}) => ({ authored: { letterSpacing: { unit, value } }, bound });
+      assert.deepEqual([held(at('PIXELS', 0.28)), held(at('PERCENT', 2)), held(at('PIXELS', 0.5)), held(at('PERCENT', 5)), held(at('PIXELS', 0.5, { letterSpacing: {} })), held({}), held(at('PIXELS', 0.5), at('PIXELS', 0.28))],
+        [[null, false], [null, false], [0.5, false], [0.7, false], [null, true], [null, true], [null, true]]); }
     // inside another library's component: its styled text's decoration is that library's to say, unless the instance
     // overrides it here, when it stays a row (derive never states it, so the row is the override's only signal)
     const remote = (ov, fields = ['textDecoration']) => { const s2 = structuredClone(tagged); for (const v of s2.children) { const g = v.children.find((c) => c.name === 'Tag'); g.children[0].style.textDecoration = 'UNDERLINE'; if (ov) g.overrides = [{ id: g.children[0].id, overriddenFields: fields }]; } return s2; };
