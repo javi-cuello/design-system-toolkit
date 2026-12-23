@@ -174,7 +174,6 @@ export const NOT_CHECKABLE = [
   { reason: 'not in the response', field: 'smoothing of a layer with no radius', why: 'REST states cornerSmoothing only beside a corner radius; with none on either side it rounds nothing; held wherever a radius is' },
   { reason: 'not in the response', silent: ['textDecorationStyle', 'textDecorationOffset', 'textDecorationThickness', 'textDecorationColor', 'textDecorationSkipInk', 'textWrapStyle', 'hangingPunctuation', 'hangingList'], field: 'textDecorationStyle, textDecorationOffset, textDecorationThickness, textDecorationColor, textDecorationSkipInk, textWrapStyle, hangingPunctuation, hangingList of a text', why: 'hangingPunctuation is held where an answer states it; REST\'s TypeStyle holds textDecoration and paragraphIndent but none of these (developers.figma.com/docs/rest-api/file-property-types, read 2026-12-05); the plugin API\'s walk is the only reader' },
   { reason: 'not in the response', silent: ['leadingTrim'], field: 'leadingTrim', why: 'held where an answer states it; no TypeStyle or node field says it in the published typings (@figma/rest-api-spec); the plugin API\'s walk is the only reader' },
-  { reason: 'not in the response', field: 'the width of a radial, angular or diamond gradient (its third handle)', why: 'its centre and its end are held; which point of the paint the third handle marks is stated for no kind but the linear one; each such paint is counted as skipped, by name' },
   { reason: 'scope', field: 'the source of a pattern that is a layer outside its variant', why: 'REST states sourceNodeId (PatternPaint, @figma/rest-api-spec), one file\'s own id: a component\'s is held by its key where the response names it, a layer\'s by its path where it is one of the same variant; any other is counted as skipped, by name' },
   { reason: 'not in the response', field: 'layout.align space-evenly and space-around', why: 'REST\'s primaryAxisAlignItems is MIN, CENTER, MAX or SPACE_BETWEEN (HasFramePropertiesTrait, @figma/rest-api-spec); the plugin API states both words. A frame REST says is MIN, CENTER or MAX is held; SPACE_BETWEEN or none is a skip, by name' },
   { reason: 'not in the response', silent: ['scaleFactor', 'variableWidthStrokeProperties'], field: 'scaleFactor of an instance, variableWidthStrokeProperties', why: 'no node type of REST\'s states either (@figma/rest-api-spec leaves the variable width trait empty); the plugin API\'s walk is the only reader' },
@@ -206,13 +205,14 @@ const blendOf = (p) => (p.blendMode && p.blendMode !== 'NORMAL' && p.blendMode !
 const since = (walk, v) => !walk || !versionLess(walk, v);
 const stopsOf = (p) => (p.gradientStops || []).map((st) => ({ position: +st.position.toFixed(4), color: st.boundVariables && st.boundVariables.color ? BOUND : colour(st.color, p.opacity ?? 1) }));
 const r3 = (v) => Math.round(v * 1000) / 1000 + 0;
-/* A radial, angular or diamond gradient by where it starts, its centre, and where its last stop lands: REST's first two
-   handles, and on the stored side the points its transform takes to (0.5, 0.5) and (1, 0.5)
-   (figma-fact:angular-gradient-sweep). */
-const placedGradient = (p) => ({ type: p.type, handles: (p.gradientHandlePositions || []).slice(0, 2).map((h) => [r3(h.x), r3(h.y)]), stops: stopsOf(p) });
+/* A radial, angular or diamond gradient by where it starts, its centre, where its last stop lands and its width: REST's
+   three handles (the third "determines the width of the gradient", developers.figma.com/docs/rest-api/file-property-types),
+   and on the stored side the points its transform takes to (0.5, 0.5), (1, 0.5) (figma-fact:angular-gradient-sweep) and
+   (0.5, 1), read so on stored radial and angular paints beside REST's own handles, 2026-12-23. */
+const placedGradient = (p) => ({ type: p.type, handles: (p.gradientHandlePositions || []).map((h) => [r3(h.x), r3(h.y)]), stops: stopsOf(p) });
 const handlesOf = (t) => {
   const [[a, b, c], [d, e, f]] = t, det = a * e - b * d;
-  return [[0.5, 0.5], [1, 0.5]].map(([x, y]) => [r3((e * (x - c) - b * (y - f)) / det), r3((a * (y - f) - d * (x - c)) / det)]);
+  return [[0.5, 0.5], [1, 0.5], [0.5, 1]].map(([x, y]) => [r3((e * (x - c) - b * (y - f)) / det), r3((a * (y - f) - d * (x - c)) / det)]);
 };
 const gradient = (p) => {
   const [s, e] = p.gradientHandlePositions || [];
@@ -505,8 +505,8 @@ const channelsOf = (v) => {
   return hex ? { c: hex.slice(1).map((x) => parseInt(x, 16)), a: 1 } : { c: m[1].trim().split(/\s+/).map((x) => +x * (v.startsWith('color(') ? 255 : 1)), a: m[2] === undefined ? 1 : +m[2] };
 };
 const sameChannels = (x, y) => { const p = channelsOf(x), q = channelsOf(y); return !!p && !!q && p.c.length === q.c.length && p.c.every((v, i) => Math.abs(v - q.c[i]) <= 0.5 + 255 * 0.00005 + 1e-9) && Math.abs(p.a - q.a) <= 0.001 + 1e-9; };
-/* What REST has no word for, left out of both sides of a paint or an effect and said by name: a video's scale mode, a
-   grain's size on two axes, and the third handle of a gradient that is not linear (NOT_CHECKABLE). */
+/* What REST has no word for, left out of both sides of a paint or an effect and said by name: a video's scale mode and a
+   grain's size on two axes (NOT_CHECKABLE). */
 function unsaid(t, k, a, b) {
   if (Array.isArray(a) && Array.isArray(b)) { const both = a.map((x, i) => (i < b.length ? unsaid(t, k, x, b[i]) : [x])); return [both.map((x) => x[0]), b.map((y, i) => (i < a.length ? both[i][1] : y))]; }
   if (a && b && a.layers && b.layers) { const [x, y] = unsaid(t, k, a.layers, b.layers); return [{ ...a, layers: x }, { ...b, layers: y }]; }
@@ -522,7 +522,6 @@ function unsaid(t, k, a, b) {
   if (type(a) === 'SHADER' && type(b) === 'SHADER') { t.skip(`${k}: a shader's id and settings, unread`); return [a, b].map((x) => plainPaint({ type: 'SHADER', ...stated(x, ['blendMode', 'opacity']) })); }
   if (type(a) === 'PATTERN' && type(b) === 'PATTERN') { const o = (x) => (typeof x === 'string' ? { type: x } : x), [x, y] = bothNamed(t, k, o(a), o(b), 'source'); return [plainPaint(x), plainPaint(y)]; }
   if (!b || typeof b !== 'object' || type(a) !== type(b)) return [a, b];
-  if (/^GRADIENT_/.test(b.type) && b.type !== 'GRADIENT_LINEAR') t.skip(`${k}: a gradient's third handle, REST silent on what it marks`);
   if (b.type === 'VIDEO' && 'scaleMode' in b) { const { scaleMode, ...rest } = b; t.skip(`${k}.scaleMode: REST silent`); return [a, plainPaint(rest)]; }
   if (b.type === 'IMAGE' && b.imageTransform && (a === 'IMAGE:CROP' || (a.scaleMode === 'CROP' && !a.imageTransform))) { const { imageTransform, ...rest } = b; t.skip(`${k}.imageTransform: REST silent`); return [a, plainPaint(rest)]; }
   // (REST's one number is the first axis's, as noiseSizeVector's x is noiseSize: to-figma.mjs)

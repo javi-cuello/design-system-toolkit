@@ -1358,8 +1358,8 @@ const contract = () => ({ contract: 1, component: 'Chip', props: { size: { type:
       // a walk from before any of them recorded none of it: nothing of it is a row
       if (id !== 'fill-in-grid') assert.deepEqual(raised(raw, id === 'mask' ? { mask: true } : id === 'fill-blend' ? { fills: ['#ff0000'] } : id === 'fill-image-tile' ? { fills: ['IMAGE:TILE'] } : id === 'image-filters' ? { fills: ['IMAGE:FILL'] } : /^fill-/.test(id) ? { fills: [raw.fills[0].type] } : {}, fields, up, '0.90.0'), [], `${id}: an older walk's silence is no row`);
     }
-    // what REST has no word for is left out of the comparison and said by name, on both sides: a video's scale mode, a
-    // noise's size where its two axes differ, and the third handle of a gradient that is not linear
+    // what REST has no word for is left out of the comparison and said by name, on both sides: a video's scale mode and
+    // a noise's size where its two axes differ
     const quiet = (raw, stored, part) => { const doc = root([layer(raw)]);
       const spec = compareSpec('box', doc, { name: 'Box', variants: [{ name: 'Box', type: 'COMPONENT', w: 50, h: 50, children: [{ name: 'Layer', ...stored }] }] }, bare);
       const code = compareContract('box', doc, { component: 'Box', props: {}, variants: [], anatomy: { root: { kind: 'container' }, layer: { kind: 'container', parent: 'root', ...part } } }, { ...bare, mains: new Map(), icons: new Set() });
@@ -1376,8 +1376,10 @@ const contract = () => ({ contract: 1, component: 'Chip', props: { size: { type:
     { const other = { ...cropped, imageTransform: [[0.5, 0, 0.25], [0, 0.5, 0]] }, { imageTransform, ...untold } = cropped, run = (rest, ours) => quiet({ fills: [{ ...rest, scaleMode: 'STRETCH' }] }, { fills: [ours] }, { background: ours });
       assert.deepEqual(run(cropped, other).map((x) => x[0]), [1, 1], 'an image cropped elsewhere than REST says');
       assert.deepEqual([run(untold, cropped), run(cropped, 'IMAGE:CROP')], [[[0, [['fills.imageTransform: REST silent', 1]]], [0, [['background.imageTransform: REST silent', 1]]]], [[1, []], [1, []]]], 'a crop one side leaves out: said where it is REST, a row where it is the store'); }
-    // (a third handle moved alone stays that gap, never a row: neither side says which point it marks)
-    for (const type of ['GRADIENT_RADIAL', 'GRADIENT_ANGULAR', 'GRADIENT_DIAMOND']) assert.deepEqual(quiet({ fills: [far(type)] }, { fills: [kept(type)] }, { background: kept(type) }), [[0, [['fills: a gradient\'s third handle, REST silent on what it marks', 1]]], [0, [['background: a gradient\'s third handle, REST silent on what it marks', 1]]]], type);
+    // the third handle, which determines the gradient's width (developers.figma.com/docs/rest-api/file-property-types, Paint),
+    // is where the stored transform reaches (0.5, 1): moved alone, a row
+    for (const type of ['GRADIENT_RADIAL', 'GRADIENT_ANGULAR', 'GRADIENT_DIAMOND']) { const wide = far(type); wide.gradientHandlePositions[2] = { x: 0.25, y: 0.5 };
+      assert.deepEqual([far(type), wide].map((g) => quiet({ fills: [g] }, { fills: [kept(type)] }, { background: kept(type) })), [[[0, []], [0, []]], [[1, []], [1, []]]], type); }
     // the same answer in another time zone and locale: every layer above, compared again by a process in each
     const child = `import fs from 'node:fs'; const { restWalk, restPart, compareSpec } = await import(process.argv[1]); const { layers, ctx } = JSON.parse(fs.readFileSync(0, 'utf8'));
       const root = (kids) => ({ id: 'c', name: 'Box', type: 'COMPONENT', size: { x: 50, y: 50 }, children: kids });
