@@ -1,6 +1,6 @@
 # CSS architecture
 
-How a stylesheet is organised so it stays cheap to change: the cascade and specificity, cascade layers, selectors that stay local, custom properties, interaction states, nesting, naming, modern colour, font smoothing and rendering, Sass modules, file organisation, dead CSS and utilities. It serves code-standard rules 4, 5, 6, 9, 10, 17, 22, 38, 39, 44, 46, 50 and 60, and the design-standard principles *as little as possible, and no simpler* (one rule per decision) and *consistent, not uniform* (one way to write a thing). Tokens and theming are [tokens.md](tokens.md)'s; breakpoints and intrinsic layout are [responsive.md](responsive.md)'s; logical properties and mirroring are [i18n.md](i18n.md#logical-properties-and-mirroring)'s; focus styling is [accessibility.md](accessibility.md)'s; which features need a fallback is [browser-support.md](browser-support.md)'s.
+How a stylesheet is organised so it stays cheap to change: the cascade and specificity, cascade layers, selectors that stay local, custom properties, variants, sizes and states as custom properties, interaction states, nesting, naming, modern colour, font smoothing and rendering, Sass modules, file organisation, dead CSS and utilities. It serves code-standard rules 4, 5, 6, 9, 10, 17, 22, 38, 39, 44, 46, 50 and 60, and the design-standard principles *as little as possible, and no simpler* (one rule per decision) and *consistent, not uniform* (one way to write a thing). Tokens and theming are [tokens.md](tokens.md)'s; breakpoints and intrinsic layout are [responsive.md](responsive.md)'s; logical properties and mirroring are [i18n.md](i18n.md#logical-properties-and-mirroring)'s; focus styling is [accessibility.md](accessibility.md)'s; which features need a fallback is [browser-support.md](browser-support.md)'s.
 
 **Implements:** [visual](../ui/design/visual.md)'s states, colour and consistency of the system, and the styling half of every pattern's Build part.
 
@@ -77,6 +77,8 @@ A component's selectors follow code-standard rule 5.
 - [required] **`:where()` and `:is()`.** "`:where()` always has 0 specificity, whereas `:is()` takes on the specificity of the most specific selector in its arguments" ([MDN `:where()`](https://developer.mozilla.org/en-US/docs/Web/CSS/:where)). Use `:where()` in the reset and base so any component rule overrides it; use `:is()` only to shorten a list whose weight you want.
 - [required] **`@scope`** bounds a rule set between a root and a limit (`@scope (.article-body) to (figure)`, the "donut scope") and adds *scope proximity* to the cascade ([MDN `@scope`](https://developer.mozilla.org/en-US/docs/Web/CSS/@scope)). Its limits: it "does not completely isolate" styles (MDN `@scope`; inheritance crosses it); bare selectors inside it get zero specificity; `&` specificity differs by engine; it is Baseline 2026, newly available. And a rule inside `@scope (body)` cannot match a state kept on `<html>` (code-standard rule 60).
 
+- [required] **A boolean attribute is selected by its presence.** HTML makes a boolean attribute true when present and false when absent, and does not allow the values `true` and `false` on it ([HTML, boolean attributes](https://html.spec.whatwg.org/multipage/common-microsyntaxes.html#boolean-attributes)). So `[open]` is the selector, and a sheet that needs `[open]:not([open="false"])` is reading markup that writes the string; fix the markup, which drops the attribute when false. A `data-*` or `aria-*` attribute is a string and may hold `"false"`.
+
 Hook names are global: code-standard rule 39.
 
 **Cases**
@@ -128,6 +130,37 @@ ds-modal > [data-body] { padding: var(--modal-body-pad, var(--space-5)); }
 - *Judgement:* Is each knob something a caller has actually needed, or one added in case?
 
 **Sources:** [MDN, Using custom properties](https://developer.mozilla.org/en-US/docs/Web/CSS/Using_CSS_custom_properties), [MDN `@property`](https://developer.mozilla.org/en-US/docs/Web/CSS/@property). The sources agree.
+
+## Variants, sizes and states as custom properties
+
+A component with several axes (variant, size, shape, state) is styled by one base rule per part that reads custom properties, and by axis rules that only set them. The axis is an attribute or a state pseudo-class (code-standard rule 9), each rule weighs the same (code-standard rule 44), and a caller overrides through a public property (code-standard rule 38).
+
+**What good looks like**
+- [strong] **An axis rule sets only custom properties; one base rule per part reads them.** Material Web's button reads `var(--_container-color)` and its hover and pressed siblings in one shared sheet, and each variant's sheet only declares `--_*` on `:host` ([Material Web `_shared.scss`](https://github.com/material-components/material-web/blob/main/button/internal/_shared.scss)); Spectrum CSS's size classes set only `--spectrum-button-sized-*` (height, font size, paddings, icon size) and one base block reads them ([Spectrum CSS button](https://github.com/adobe/spectrum-css/blob/main/components/button/index.css)); Radix Themes' size classes set only `--base-button-height` and its kin, read by one rule ([Radix Themes `base-button.css`](https://github.com/radix-ui/themes/blob/main/packages/radix-ui-themes/src/components/_internal/base-button.css)); Web Awesome's variant rule sets nine `--wa-color-*` properties and its size rule only `font-size` ([Web Awesome variants](https://github.com/shoelace-style/webawesome/blob/next/packages/webawesome/src/styles/component/variants.styles.ts)). Axes then add, never multiply: five sizes and four variants are nine rules, not twenty.
+- [moderate] **A size that is several values is a bundle of properties, or one value the rest derive from.** Spectrum CSS and Carbon set a bundle per size (Carbon's `--cds-layout-size-height-*`, re-pointed by `.cds--layout--size-sm`, [Carbon `_layout.scss`](https://github.com/carbon-design-system/carbon/blob/main/packages/styles/scss/utilities/_layout.scss)); Web Awesome sets only `font-size` and derives height in `em` (Web Awesome variants, as linked). Both avoid a rule per size per part.
+
+**How**
+- [contested] **A public name for callers, a private one for the component.** Material Web publishes `--md-filled-button-*` for callers ([Material Web theming](https://github.com/material-components/material-web/blob/main/docs/theming/README.md)) and maps it to its private `--_*`; Spectrum CSS's base reads `var(--mod-*, var(--spectrum-*))`, so a caller's `--mod-*` wins over the system's value (Spectrum CSS button, as linked). Web Awesome and Open Props keep one name, private by convention (`--_accent`, `--_size` in [Open Props buttons](https://github.com/argyleink/open-props/blob/main/src/extra/buttons.css)). Two names keep a caller's value from being overwritten by the component's own axis rules; one name is less to document.
+- [moderate] **An inherited property leaks into a nested component.** Custom properties inherit ([Custom properties](#custom-properties)), so a value an outer button sets reaches a button inside it. Radix Themes resets its margin properties on the button "to avoid inheriting them from a higher component" ([Radix Themes `button.css`](https://github.com/radix-ui/themes/blob/main/packages/radix-ui-themes/src/components/button.css)), and Material Web re-declares its private `--_*` on every `:host` (Material Web `_shared.scss`, as linked). A component declares every private property it reads on its own root, from a default, so nothing arrives from an ancestor.
+- [moderate] **Axis selectors weigh nothing.** Radix Themes and Primer React wrap each modifier in `:where()` (`&:where(.rt-r-size-1)`, `&:where([data-notification-indicator='button'])`), so every axis rule is the base rule's weight and source order or a layer decides ([Radix Themes `base-button.css`](https://github.com/radix-ui/themes/blob/main/packages/radix-ui-themes/src/components/_internal/base-button.css), [Primer `ButtonBase.module.css`](https://github.com/primer/react/blob/main/packages/react/src/Button/ButtonBase.module.css)). Chained classes climb instead: Spectrum CSS reaches (0,3,0) on some rules. How `:where()` and `:is()` weigh is in [Selectors that stay cheap and local](#selectors-that-stay-cheap-and-local); the layer order and `!important`'s inversion are in [Cascade layers](#cascade-layers).
+- [moderate] **Print the stem once.** Nest the axis rules under the base so the component's selector is written once and each axis adds only its own condition (`&:where(.rt-r-size-1)` in Radix Themes, `&:where(...)` in Primer, as linked). A nested `&` weighs as `:is()` ([Nesting](#nesting)), so `:where()` inside keeps the axis at zero.
+- [weak] **A selector names the part, not the path to it.** Web Awesome tells callers to target `::part(icon)` "rather than implicit selectors, such as `.button > div > span + .icon`, that are much more fragile" ([Web Awesome customizing](https://github.com/shoelace-style/webawesome/blob/next/packages/webawesome/docs/docs/customizing.md)). The same holds inside a component: a rule on the part itself survives a wrapper added around the label; a chain that spells every level from the root does not, and each level adds (0,1,0).
+
+**Cases**
+- A button has five sizes, two shapes and four states, and one rule per combination → forty rules for eleven decisions; a base rule per part reads private properties for height, padding, radius and state, and five size rules, two shape rules and four state rules set them.
+- A caller sets a button's background property on a toolbar, and a menu button inside the toolbar's popover turns the same colour → the property inherited; the component declares its private property on its own root from the public one, and the caller scopes the public one to the buttons it means.
+- A variant rule written as `ds-button[variant="primary"][size="s"]:hover` beats a page's override → put the axes in `:where()` and set properties, so the page's single-class rule wins by layer.
+- A list item with leading, trailing and three optional parts grows a rule for each mix of them → each part's presence sets its own property or is selected alone; a selector holding eight `:not()` terms is a cross product.
+
+**Accessibility**
+- [required] A state rule that only sets a property must still select the state the browser and assistive technology know: `:disabled`, `[aria-pressed="true"]`, `:focus-visible`, never a class that stands in for them (code-standard rule 9).
+- [moderate] **`display: contents` stays off form controls and elements whose semantics matter.** CSS Display 3 warns that `display: contents` is "not implemented correctly in major browsers", and that using it "can prevent accessibility tools from accessing the element" semantics ([CSS Display 3, box generation](https://www.w3.org/TR/css-display-3/#box-generation)); MDN: "Current implementations in some browsers will remove from the accessibility tree any element with a display value of contents" ([MDN `display`](https://developer.mozilla.org/en-US/docs/Web/CSS/display)). A wrapper part added for layout uses grid or flex on the parent instead.
+
+**Check**
+- *Script:* a rule whose selector is only the host and its axis attributes holds only custom-property declarations; every private property read is declared on the root (`tools/tokens/check.mjs` already flags a `var()` that nothing defines); the highest specificity per rule; selector bytes as a share of the sheet. Could flag `display: contents` on an element with a role, a label or a form control.
+- *Judgement:* Does each axis rule add a decision, or repeat one for another axis's value?
+
+**Sources:** Material Web, Spectrum CSS, Radix Themes, Web Awesome, Carbon, Primer React and Open Props as linked (read 2026-12-23). Material Web is in maintenance mode, so its sheets show a shape, not a library to adopt. Sources disagree on one name or two; no source sets a rule count or byte budget.
 
 ## Interaction states
 
@@ -329,7 +362,7 @@ A component, its variants and states, its hooks, its attribute names and the ren
 **What good looks like**
 - [weak] One entry file that declares layers and loads partials, in cascade order, and does nothing else.
 - [weak] One file per component, named after it; a folder of mixins that emits nothing.
-- [required] Generated token files sit apart from hand-written partials, so code-standard rule 23's regenerate-and-diff covers exactly them.
+- [required] Generated token files sit apart from hand-written partials, so code-standard rule 23's regenerate-and-diff covers exactly them; how a generated file is marked and kept fresh is [generated-code.md](generated-code.md).
 
 **How**
 - [weak] A working shape, in the frontend-build scaffold's names:

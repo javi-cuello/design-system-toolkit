@@ -1,6 +1,6 @@
 # React components
 
-How a design-system component is written in React 19 and TypeScript so that it behaves like the element it stands for: props named for meaning, the native props passed through, `ref` as a prop, events, children and slots, controlled and uncontrolled state, the native element first and the ARIA a system adds, polymorphism, styling hooks and stylesheets, server components, TypeScript strictness, stories in CSF3 and tests. It is how to apply code-standard rule 8 (the native element carries the behaviour), code-standard rule 9 (a variant axis is an attribute, a state a pseudo-class, disabled the control's own), code-standard rule 13 (slots, not render props), code-standard rule 36 (one implementation) and code-standard rules 43 and 47 (client boundaries) to React. Where the server and client split goes is [javascript: client and server boundaries, and islands](javascript.md#client-and-server-boundaries-and-islands); names, ARIA and live regions are [accessibility.md](accessibility.md)'s; levels of test and axe's limits are [testing.md](testing.md)'s.
+How a design-system component is written in React 19 and TypeScript so that it behaves like the element it stands for: props named for meaning, the native props passed through, `ref` as a prop, events, children and slots, controlled and uncontrolled state, the rules of React and their lint, the native element first and the ARIA a system adds, polymorphism, styling hooks and stylesheets, server components, TypeScript strictness, stories in CSF3 and tests. It is how to apply code-standard rule 8 (the native element carries the behaviour), code-standard rule 9 (a variant axis is an attribute, a state a pseudo-class, disabled the control's own), code-standard rule 13 (slots, not render props), code-standard rule 36 (one implementation) and code-standard rules 43 and 47 (client boundaries) to React. Where the server and client split goes is [javascript: client and server boundaries, and islands](javascript.md#client-and-server-boundaries-and-islands); names, ARIA and live regions are [accessibility.md](accessibility.md)'s; levels of test and axe's limits are [testing.md](testing.md)'s.
 
 **Implements:** the React build of [actions](../ui/patterns/actions.md) and [forms](../ui/patterns/forms.md) controls, and of any component the contract generates.
 
@@ -51,6 +51,8 @@ How a design-system component is written in React 19 and TypeScript so that it b
   }
   ```
 - [strong] **`ref` as a prop.** "Starting in React 19, you can now access `ref` as a prop for function components … New function components will no longer need `forwardRef` … In future versions we will deprecate and remove `forwardRef`" ([React 19, ref as a prop](https://react.dev/blog/2024/12/05/react-19#ref-as-a-prop)); "`forwardRef` will be deprecated in a future release" ([forwardRef](https://react.dev/reference/react/forwardRef)). A ref callback may return a cleanup, and "returning anything else from a `ref` callback will now be rejected by TypeScript" ([React 19, cleanup functions for refs](https://react.dev/blog/2024/12/05/react-19#cleanup-functions-for-refs)).
+- [moderate] **The peer range decides `ref` or `forwardRef`.** `ref` as a prop is React 19's ([React 19, ref as a prop](https://react.dev/blog/2024/12/05/react-19#ref-as-a-prop)); on React 18 a function component does not receive it, so a library that declares `react` 18 in its `peerDependencies` and reads `ref` from props hands a React 18 caller a ref that stays `null`, with no type error. Every system opened still ships `forwardRef` because it supports 18: Radix Checkbox, Primer `ButtonBase`, Base UI Button and React Aria Button ([Radix Checkbox](https://github.com/radix-ui/primitives/blob/main/packages/react/checkbox/src/checkbox.tsx), [Primer `ButtonBase`](https://github.com/primer/react/blob/main/packages/react/src/Button/ButtonBase.tsx), [Base UI Button](https://github.com/mui/base-ui/blob/master/packages/react/src/button/Button.tsx), [React Aria Button](https://github.com/adobe/react-spectrum/blob/main/packages/react-aria-components/src/Button.tsx)), and Radix's Slot reads the child's ref both ways ([Radix Slot](https://github.com/radix-ui/primitives/blob/main/packages/react/slot/src/slot.tsx)). Take `ref` as a prop only with `react` `>=19` in the peer range; otherwise keep `forwardRef`.
+- [weak] **The spread order is a choice no source makes.** Neither react.dev's common props page ([Common components](https://react.dev/reference/react-dom/components/common)) nor eslint-plugin-react names an order: `react/jsx-props-no-spreading` forbids spreading altogether and `react/jsx-props-no-spread-multi` catches only the same object spread twice ([eslint-plugin-react rules](https://github.com/jsx-eslint/eslint-plugin-react#list-of-supported-rules)). Props written after the spread win: the merged `className` and `style` go after it so the caller's are kept, and the component's own variant attributes after it too, so a caller cannot replace the axis by a stray `data-*`; anything a caller may override goes before it.
 - [required] **`style` is the caller's, not the variant's.** React: "We recommend using `style` only for dynamic styles where you don't know the style values ahead of time. In other cases, applying plain CSS classes with `className` is more efficient" ([Common components, style](https://react.dev/reference/react-dom/components/common)). Pass the caller's `style` through; never compute a variant into it (code-standard rule 9).
 - [required] **`type="button"` by default** on a `button`: the native default is `submit`, so a design-system button inside a form would submit it ([HTML `button` `type`](https://html.spec.whatwg.org/multipage/form-elements.html#attr-button-type)).
 
@@ -59,12 +61,13 @@ How a design-system component is written in React 19 and TypeScript so that it b
 - `className={'ds-button'}` after `{...rest}` → the caller's class is dropped; merge them.
 - `{...rest}` after `className={cx(…)}` → the caller's `className` replaces the component's; destructure it and merge.
 - A new component wrapped in `forwardRef` → take `ref` from the props; keep `forwardRef` only where the library still supports React 18.
+- A library reads `ref` from props and its `peerDependencies` say `^18 || ^19` → a React 18 caller's `ref.current` stays `null`; narrow the range to `>=19` or wrap in `forwardRef`.
 
 **Accessibility**
 - [required] Passing the rest through is what lets a caller add `aria-describedby`, `aria-controls` or `aria-expanded` to the real control (1.3.1, 4.1.2), and lets a parent move focus with the ref ([accessibility: focus management](accessibility.md#focus-management)).
 
 **Check**
-- *Script:* render with `react-dom/server` `renderToString(<Button data-x="1" aria-describedby="h" className="c" style={{ margin: 1 }} />)` and assert all four on the `button` with the component's own class kept; with React Testing Library, pass a `createRef()` and assert `ref.current instanceof HTMLButtonElement`; a static scan for `forwardRef` in a React-19-only library.
+- *Script:* render with `react-dom/server` `renderToString(<Button data-x="1" aria-describedby="h" className="c" style={{ margin: 1 }} />)` and assert all four on the `button` with the component's own class kept; with React Testing Library, pass a `createRef()` and assert `ref.current instanceof HTMLButtonElement`; a static scan for `forwardRef` in a React-19-only library, and for a `ref` read from props in a library whose `peerDependencies` admit React 18.
 - *Judgement:* Is there any native attribute a caller would reasonably set that this component swallows?
 
 **Sources:** react.dev and @types/react as linked. Radix's composition guide still forwards a child's ref "using `React.forwardRef`" ([Radix composition](https://www.radix-ui.com/primitives/docs/guides/composition)) and MUI's composition guide the same ([MUI composition](https://mui.com/material-ui/guides/composition/)), because both still support React 18. This page follows react.dev's React 19 form: `ref` as a prop, typed with `ComponentPropsWithRef`.
@@ -154,6 +157,37 @@ How a design-system component is written in React 19 and TypeScript so that it b
 - *Judgement:* Which state here could be computed instead of stored?
 
 **Sources:** react.dev and Radix as linked; they agree.
+
+## The rules of React, and the lint that checks each
+
+React's own rules are what every component here rests on; most have a lint rule, and the ones without one need a rendered test. Logic outside render belongs in a model, not a component (code-standard rule 29).
+
+**What good looks like**
+- [strong] The library runs `eslint-plugin-react-hooks`' `recommended` preset with no rule turned off, and renders every story and test under `<StrictMode>`.
+
+**How**
+- [required] **Render is pure.** "Components must be idempotent", "Side effects must run outside of render", and props and state are immutable snapshots: "Never mutate them directly" ([Rules of React](https://react.dev/reference/rules)). Checked by `eslint-plugin-react-hooks`' `purity`, `immutability`, `globals`, `refs` and `set-state-in-render`, all in its `recommended` preset ([eslint-plugin-react-hooks](https://react.dev/reference/eslint-plugin-react-hooks)).
+- [required] **Hooks at the top level, components used in JSX.** "Never call component functions directly" ([Rules of React](https://react.dev/reference/rules)); checked by `rules-of-hooks`, and a component defined inside another by `static-components` and `component-hook-factories` ([eslint-plugin-react-hooks](https://react.dev/reference/eslint-plugin-react-hooks)). `exhaustive-deps` checks an effect's dependency list.
+- [required] **No state synced from props.** What can be computed during render is computed, not copied into state by an effect ([Controlled and uncontrolled state](#controlled-and-uncontrolled-state)); `set-state-in-effect` flags a `setState` called synchronously in an effect ([set-state-in-effect](https://react.dev/reference/eslint-plugin-react-hooks/lints/set-state-in-effect)).
+- [required] **Every effect and ref callback cleans up.** Under `StrictMode` components "re-render an extra time to find bugs caused by impure rendering", "re-run Effects an extra time to find bugs caused by missing Effect cleanup" and "re-run refs callbacks an extra time to find bugs caused by missing ref cleanup", in development only ([StrictMode](https://react.dev/reference/react/StrictMode)). No lint rule finds a missing cleanup; a test under `StrictMode` does.
+- [required] **Keys come from the data.** "Keys must not change or that defeats their purpose! Don't generate them while rendering"; an index key "often leads to subtle and confusing bugs" once the list reorders, and `key={Math.random()}` will "lose any user input inside the list items" ([Rendering lists](https://react.dev/learn/rendering-lists)). `react/jsx-key` (in eslint-plugin-react's `recommended`) catches a missing key; `react/no-array-index-key` (not in `recommended`) catches an index ([eslint-plugin-react rules](https://github.com/jsx-eslint/eslint-plugin-react#list-of-supported-rules)).
+- [required] **A controlled input has its handler.** A `value` with no `onChange` "will render a read-only field. If the field should be mutable use `defaultValue`. Otherwise, set either `onChange` or `readOnly`" ([input, troubleshooting](https://react.dev/reference/react-dom/components/input)); `react/checked-requires-onchange-or-readonly` checks the `checked` half and is not in `recommended` (eslint-plugin-react rules, as linked).
+- [required] **The first client render equals the server's HTML.** react.dev names the usual causes of a mismatch: whitespace around the root, checks like `typeof window !== 'undefined'` in rendering logic, browser-only APIs like `window.matchMedia` in render, and different data on each side; `suppressHydrationWarning` "only works one level deep, and is intended to be an escape hatch" ([hydrateRoot](https://react.dev/reference/react-dom/client/hydrateRoot)). Ids that link a label to its control come from `useId`, which is not for list keys ([useId](https://react.dev/reference/react/useId)). No React lint rule covers hydration; ESLint's `no-restricted-globals` can refuse `window` and `document` in component files ([no-restricted-globals](https://eslint.org/docs/latest/rules/no-restricted-globals)).
+
+**Cases**
+- A component reads `window.innerWidth` in render to pick a layout → the server and client disagree and React warns on hydration; a media query in CSS, or the value read in an effect.
+- An effect adds a `resize` listener and returns nothing → under `StrictMode` two listeners are attached in development; return the removal.
+- A list of chips keyed by index loses a chip's focus when one is removed → key by the chip's id.
+- `id="email"` written into a field component → two fields on one page share it; `useId()`.
+
+**Accessibility**
+- [required] An id from `useId` keeps `htmlFor`, `aria-describedby` and `aria-labelledby` unique on a page with two instances, so each name and description reaches the right control (1.3.1, 4.1.2).
+
+**Check**
+- *Script:* `eslint-plugin-react-hooks` `recommended` and `react/jsx-key` with `--max-warnings 0`; `no-restricted-globals` for `window` and `document` in component files; render each component with `react-dom/server` and hydrate it in a test that fails on a hydration warning; mount and unmount under `StrictMode` and assert no listener or timer is left.
+- *Judgement:* Does anything this component renders depend on where it renders?
+
+**Sources:** react.dev, eslint-plugin-react and ESLint as linked; they agree. Which lint rules a preset turns on is the plugin's choice and moves between versions; the rules named here were read on 2026-12-23.
 
 ## The native element first, and the ARIA a system adds
 
@@ -280,12 +314,15 @@ Which component carries `"use client"`, a server-safe component's props, and the
 - [strong] **`strict`** "enables a wide range of type checking behavior", including `noImplicitAny` and `strictNullChecks` ([tsconfig strict](https://www.typescriptlang.org/tsconfig/#strict)). "Using `any` disables all further type checking" ([Everyday types, any](https://www.typescriptlang.org/docs/handbook/2/everyday-types.html#any)); where a type is truly open, `unknown`.
 - [weak] **Export the props type** so callers can extend it (`ComponentProps<typeof Button>` also works, but a name is clearer in docs and errors).
 - [strong] **JSDoc on each prop.** React's TypeScript guide documents props in the type: `/** The text to display inside the button */` ([Using TypeScript](https://react.dev/learn/typescript#typescript-with-react-components)); editors show it, and Storybook's docgen reads it into the props table ([Storybook argTypes](https://storybook.js.org/docs/api/arg-types)). Add `@default` where there is one, as Fluent does ([Fluent Button types](https://github.com/microsoft/fluentui/blob/master/packages/react-components/react-button/library/src/components/Button/Button.types.ts)).
+- [moderate] **Own props are optional, each with a default; required is kept for what nothing can stand in for.** Fluent's Button marks every prop it adds optional with a `@default` (Fluent Button types, as linked), and Carbon's Button marks every own prop optional and adds runtime `propTypes` ([Carbon Button source](https://github.com/carbon-design-system/carbon/blob/main/packages/react/src/components/Button/Button.tsx)). A prop the component cannot render meaningfully without, such as an icon-only button's name, is required in the type (Accessibility, below), never filled by a default.
+- [moderate] **A deprecated prop says so in the type.** TSDoc's `@deprecated` tag is followed by a sentence on what replaces it ([TSDoc standard tags](https://github.com/microsoft/tsdoc/blob/main/tsdoc/src/details/StandardTags.ts)); editors strike the name through. Primer adds it in a minor release ([Primer deprecating components](https://github.com/primer/react/blob/main/contributor-docs/deprecating-components.md)); the release side is [generated-code.md](generated-code.md#deprecation-and-semver-of-generated-output).
 - [weak] **Make impossible states unrepresentable** with a union of shapes: an icon-only shape requires `aria-label`; a `LinkButton` requires `href`.
 
 **Cases**
 - `props: any` in a generated file → the contract's prop types; nothing in the contract is untyped.
 - A JSDoc that says `Figma Role` → say what the prop does to the reader; the Figma name is a mapping fact, kept in the parity mapping.
 - `ButtonProps` not exported → a caller re-derives it; export it.
+- A `label` prop defaults to `'Label'` → every instance left without a label announces Label; make the name required, or take it from `children`, and give it no default.
 
 **Accessibility**
 - [required] Required names in the type (icon-only, a field's label) move 4.1.2 failures from an audit to the compiler.
@@ -294,7 +331,7 @@ Which component carries `"use client"`, a server-safe component's props, and the
 - *Script:* `tsc --noEmit --strict` over the components and their stories; a static scan for `: any`, `as any` and `@ts-ignore`; a scan that every exported component has an exported `<Name>Props` and every own prop a JSDoc line.
 - *Judgement:* Does each JSDoc line tell a caller something the name does not?
 
-**Sources:** the TypeScript handbook and tsconfig reference, react.dev, Storybook and Fluent as linked; they agree.
+**Sources:** the TypeScript handbook and tsconfig reference, react.dev, Storybook, Fluent, Carbon, TSDoc and Primer as linked; they agree. Fluent types its props only; Carbon also checks them at run time with `propTypes`.
 
 ## Stories in CSF3
 

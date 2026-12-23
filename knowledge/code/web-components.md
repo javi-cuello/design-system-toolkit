@@ -1,6 +1,6 @@
 # Web components
 
-How to build an autonomous custom element that holds up in production: naming and registration, the constructor and lifecycle, attributes and properties, light or shadow DOM, rendering once and updating in place, children and slots, wrapping a native control or being one, disabled and focus, events, the element before it is defined, server rendering, typings and the manifest, and stories.
+How to build an autonomous custom element that holds up in production: naming and registration, the constructor and lifecycle, attributes and properties, light or shadow DOM, styling from inside a shadow root, rendering once and updating in place, children and slots, wrapping a native control or being one, disabled and focus, events, the element before it is defined, server rendering, typings and the manifest, and stories.
 
 **Implements:** the web-component build of [actions](../ui/patterns/actions.md) and [forms](../ui/patterns/forms.md) controls, and of any component the contract generates.
 
@@ -134,6 +134,34 @@ Which components get a script at all is code-standard rule 8; this page is for t
 - *Judgement:* What would this element lose if its parts were styled by the page?
 
 **Sources:** as linked. web.dev ("Create a shadow root to encapsulate styles", [web.dev: custom element best practices](https://web.dev/articles/custom-elements-best-practices)), Lit, Spectrum ("The shadow DOM is the heart of a web component", [Spectrum: adding a component](https://opensource.adobe.com/spectrum-web-components/guides/adding-component/)), Web Awesome, FAST and Carbon all default to shadow DOM. GitHub's Catalyst renders server HTML and enhances it, using shadow DOM only from a server-sent `template[data-shadowroot]`, and calls client rendering of what the server could render "an anti-pattern" ([Catalyst: rendering](https://github.github.io/catalyst/guide/rendering/)). The libraries that chose shadow DOM then needed form participation through `ElementInternals` or the `formdata` event, re-dispatched `change`, and cross-root ARIA workarounds. Light DOM follows Catalyst and code-standard rules 4 and 38, because a generated component is styled by the library's own stylesheet and wraps a real control that must stay labellable and submittable.
+
+## Styling from inside a shadow root: `:host`, `:state()` and the published styling API
+
+For an element that does choose shadow DOM, how its own rules meet the page's, and what it publishes so the page can style it. Light DOM, this page's default, has none of this: its rules sit in the library's layers like any other (code-standard rule 4).
+
+**What good looks like**
+- [strong] **Each element publishes its styling API by name: its custom properties, its parts and its custom states.** Material Web documents its `--md-*` component tokens for callers ([Material Web theming](https://github.com/material-components/material-web/blob/main/docs/theming/README.md)); Web Awesome lists "CSS parts, custom properties, and custom states" in each component's API docs ([Web Awesome customizing](https://github.com/shoelace-style/webawesome/blob/next/packages/webawesome/docs/docs/customizing.md)); Spectrum CSS points callers to the "Custom Property API" section of each component ([Spectrum CSS README](https://github.com/adobe/spectrum-css/blob/main/README.md)). Anything not on the list is internal and may change.
+
+**How**
+- [required] **The page always wins over `:host`.** Between declarations from different encapsulation contexts, "for normal rules the declaration from the outer context wins, and for important rules the declaration from the inner context wins", and the cascade compares context before layers and specificity ([CSS Cascade 5, context](https://www.w3.org/TR/css-cascade-5/#cascade-context)). So a `:host` rule is a default: any page rule on the element beats it, however light, and only `!important` inside the shadow root holds against the page.
+- [required] **`:host()` weighs its argument and itself.** "The specificity of `:host()` is both the specificity of the pseudo-class and the specificity of its argument" ([MDN `:host()`](https://developer.mozilla.org/en-US/docs/Web/CSS/:host_function)), so `:host([variant="brand"])` is (0,2,0) inside the shadow root; weight there only orders the element's own rules, never against the page.
+- [required] **`:state()` is set from script only.** A custom state is added to the element's `CustomStateSet` through `ElementInternals.states` and selected with `:state(checked)` from outside ([MDN `:state()`](https://developer.mozilla.org/en-US/docs/Web/CSS/:state)); markup cannot set it, so a server-rendered element has no state until it upgrades. Supported in Chrome 125, Firefox 126 and Safari 17.4 (MDN `:state()`, browser compatibility); below the floor, an attribute does the same job (code-standard rule 68). Web Awesome documents `wa-checkbox:state(checked)` (Web Awesome customizing, as linked).
+- [moderate] **The list is generated, not written.** The Custom Elements Manifest records `@cssprop`, `@csspart` and `@cssState` ([Typings and the Custom Elements Manifest](#typings-and-the-custom-elements-manifest)), and Shoelace and Material Web point their `package.json` `customElements` field at it ([Shoelace `package.json`](https://github.com/shoelace-style/shoelace/blob/next/package.json), [Material Web `package.json`](https://github.com/material-components/material-web/blob/main/package.json)), so the docs and editors read one file.
+- [moderate] **A part or property renamed is a breaking change.** Web Awesome renamed `::part(base)` to a part named after the component and keeps the old name "until the next major version" (Web Awesome customizing, as linked); Primer counts a change in a component's use of a CSS custom property as "potentially major" ([Primer versioning](https://github.com/primer/react/blob/main/contributor-docs/versioning.md)). How a library deprecates is [generated-code.md](generated-code.md#deprecation-and-semver-of-generated-output).
+
+**Cases**
+- A `:host([variant="brand"]) .button:hover` rule at (0,4,0) loses to a page's `ds-button { background: red }` → expected: the outer context wins; publish a custom property for what the page should change and leave the rest to it.
+- A page styles `::part(base)` and the next release renames the part → keep the old name working, marked deprecated, until the next major.
+- `:state(open)` styles a disclosure that is server-rendered open → it shows closed until the script runs; reflect the state to an attribute too, or render it in light DOM.
+
+**Accessibility**
+- [required] A custom state is a styling hook, not an accessibility state: what assistive technology reads still comes from the role and its ARIA state on the element or through `ElementInternals` (WCAG 4.1.2; code-standard rule 9).
+
+**Check**
+- *Script:* every `:state(x)` in a sheet has a `states.add('x')` in the element's source; the manifest's custom properties, parts and states equal what the element's sheet reads and its template exposes.
+- *Judgement:* Is there anything a page needs to restyle that is not on the published list?
+
+**Sources:** as linked. The cascade order is the spec's; the published list is what Material Web, Web Awesome and Spectrum CSS each document. Carbon's web components were not read for this.
 
 ## Rendering once, updating in place
 
@@ -346,7 +374,7 @@ Server markup before any script is code-standard rule 1's.
   ```
   For JavaScript sources, ship the same in a `.d.ts`.
 - [moderate] **Custom Elements Manifest.** `custom-elements.json`, "a file format that describes custom elements", generated by `cem analyze`; it infers fields, attributes and dispatched events, and takes JSDoc for the rest: `@attr`, `@fires`, `@slot`, `@csspart`, `@cssprop`, `@cssState` ([CEM analyzer](https://custom-elements-manifest.open-wc.org/analyzer/getting-started/)). Spectrum builds its API tables from the source the same way ([Spectrum: adding a component](https://opensource.adobe.com/spectrum-web-components/guides/adding-component/)).
-- [required] **For a generated library,** the contract already knows every attribute and event, so the generator writes the manifest and the tag map from it, rather than analysing its own output (code-standard rule 36: one source).
+- [required] **For a generated library,** the contract already knows every attribute and event, so the generator writes the manifest and the tag map from it, rather than analysing its own output (code-standard rule 36: one source); how generated files are marked and kept fresh is [generated-code.md](generated-code.md).
 - [moderate] Hide internals: Gold Standard *Hide Internal Members* ([wiki](https://github.com/webcomponents/gold-standard/wiki/Hide-Internal-Members)); use `#private` fields, which the manifest leaves out.
 
 **Cases**
