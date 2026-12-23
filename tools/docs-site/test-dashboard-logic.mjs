@@ -16,6 +16,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
 import * as labels from './src/dashboard/labels.js';
+import { unusedNotRun } from '../figma-audit/stages.mjs';
 
 let n = 0;
 const ok = (name, cond, why = '') => { n++; assert.ok(cond, `${name}${why ? `\n${why}` : ''}`); console.log('ok', name); };
@@ -104,6 +105,26 @@ ok('no run measures where a stage stopped (an icon page whose read reached no ic
     /runMeasures\(!!scan\.scanned, /.test(other) && /scan\.scanned = true;/.test(lift(src, 'runAudit', 'audit.js')) && !/audited \|\| \[\]\)\.length > 0 \|\| !!scan\.measures/.test(other));
   ok('a stage whose checks ran nothing says its own words: icons and tokens apart',
     /stage\.target === "icons" \? "the icon page holds no icon component[^"]*" *\n? *: "the tokens checks ran nothing[^"]*"/.test(other)); }
+
+// ---- why the unused-tokens check did not run (report b61237ba): each cause its own words ----
+{ const said = [];
+  const note = async (out) => { said.length = 0;
+    const L = run(read('./src/dashboard/audit.js'), ['libraryStage'], 'audit.js', { Object, String, readLibrary: async () => ({ tokens: { findings: [], scope: [], ...out } }), fileStage: async () => ({}),
+      stageBrief() {}, stageLine: () => 'no findings', stageEnd: (l, e) => l + ' stopped: ' + e.message, bucketFor: () => null, unusedNotRun, tell: (s, t) => said.push(t) });
+    await L.libraryStage({ label: 'Tokens', target: 'tokens', owner: 'x', checks: { result: 'tokens' } }); return said.join(' '); };
+  const unread = await note({ ran: ['tokens-naming'], unreadable: [{ name: 'Card', reason: 'timed out' }, { name: 'Menu', reason: 'no answer' }] });
+  ok('unused tokens not checked for what Figma did not give: each component is named with its reason, and no other file is blamed',
+    /NOT checked/.test(unread) && unread.includes('Card (timed out), Menu (no answer)') && !/other files|snapshot watch/.test(unread), unread);
+  const shared = await note({ ran: ['tokens-naming'], usedElsewhere: true });
+  ok('everything given but the file not known as the only user of its tokens: that is the reason said', /NOT checked/.test(shared) && /only user/.test(shared) && /snapshot watch/.test(shared), shared);
+  const both = await note({ ran: ['tokens-naming'], unreadable: [{ name: 'Card', reason: 'timed out' }], usedElsewhere: true });
+  ok('both hold: both are said', both.includes('Card (timed out)') && /only user/.test(both), both);
+  ok('the unused check ran: no reason is given', !/NOT checked/.test(await note({ ran: ['tokens-unused'] })));
+  // bin/audit's own handler, run the same way: a session is told what the page is
+  const told = [], out = { ran: ['tokens-naming'], findings: [], scope: [], usedElsewhere: true };
+  const A = run(read('../figma-audit/audit-session.mjs'), ['libraryStage'], 'audit-session.mjs', { Object, readLibrary: async () => ({ out: { tokens: out } }), file() {}, bucketFor: () => null, unusedNotRun, console: { log: told.push.bind(told) } });
+  await A.libraryStage({ label: 'Tokens', target: 'tokens', checks: { result: 'tokens' } });
+  ok('a session run says the same reason, under its stage', told.length === 1 && /^Tokens: .*only user/.test(told[0]), told.join('|')); }
 
 // ---- the queue row (queue.js): every field a Figma file names reaches the markup escaped ----
 const queue = read('./src/dashboard/queue.js');

@@ -2,6 +2,11 @@
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
 
+## [0.25.136] - 2026-12-23
+### Changed
+- Synced with figma-foundations-audit 1.38.1: a run whose unused-token check did not run carries each reason by itself.
+- Synced with the knowledge base's keyboard facts: two modifiers, letters, function keys and `*` can be named.
+
 ## [0.25.135] - 2026-12-23
 ### Changed
 - Synced with figma-components-audit 2.75.1: a page surface that several collections hold is measured over none of them, and the note names them. One with no colour in a mode says so.

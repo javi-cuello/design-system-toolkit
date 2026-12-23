@@ -25,6 +25,13 @@ export function cwdOf(pid) {
   try { const m = execFileSync('lsof', ['-a', '-b', '-w', '-p', String(pid), '-d', 'cwd', '-Fn'], { encoding: 'utf8', timeout: 3000, stdio: ['ignore', 'pipe', 'ignore'] }).match(/^n(.+)$/m); return m ? m[1] : null; } catch { return null; }
 }
 
+/* The system's temp folders, whatever TMPDIR this process was given: macOS keeps one per user, which getconf names. */
+let sysTemps = null;
+const systemTemps = () => sysTemps ??= ['/tmp', '/var/tmp', ...(() => {
+  if (process.platform !== 'darwin') return [];
+  try { return [execFileSync('getconf', ['DARWIN_USER_TEMP_DIR'], { encoding: 'utf8', timeout: 3000 }).trim()].filter(Boolean); } catch { return []; }
+})()];
+
 /* The services in a `ps -eo pid=,lstart=,args=` listing. A service is a process whose program runs a toolkit's
    tools/figma-audit/server.mjs with --data, known by that --data, whichever checkout it runs (`server`, its script,
    says which as far as the listing can; call() asks the service itself). Its script is the first argument past the
@@ -36,14 +43,14 @@ export function cwdOf(pid) {
    the dashboards check with a service serving "at" (2026-11-01). One whose --data is under the temp folder,
    where no project's records live, is a test's and says so (`test`): the dashboards check leaves it out, since
    another session's test server turned it red for as long as it ran, while a test still finds its own by its
-   folder (serviceFor). One started with --transient is a run's (eval.mjs --projects … --draw starts one for its
+   folder (serviceFor). That session's TMPDIR may not be this one's, so the system's own temp folders count too. One started with --transient is a run's (eval.mjs --projects … --draw starts one for its
    duration and stops it after): the dashboards check leaves it out too, so a land while it runs is not red over it.
    Pure but for `cwdOf`, which its test replaces. */
 const LINE = /^\s*(\d+)\s+(\w{3} \w{3} [ \d]\d \d\d:\d\d:\d\d \d{4})\s+(.*)$/;
 const SUFFIX = /(^|[\\/])tools[\\/]figma-audit[\\/]server\.mjs$/;
 export function parse(ps, { tmp = os.tmpdir(), cwd = cwdOf } = {}) {
   const out = [];
-  const temps = [...new Set([resolve(tmp), realPath(tmp)])];
+  const temps = [...new Set([tmp, ...systemTemps()].flatMap((t) => [resolve(t), realPath(t)]))];
   const under = (p) => temps.some((t) => p === t || p.startsWith(t + sep));
   for (const line of ps.split('\n')) {
     if (!/server\.mjs/.test(line) || !/--data/.test(line)) continue;

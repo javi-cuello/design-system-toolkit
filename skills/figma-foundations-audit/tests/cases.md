@@ -1,5 +1,7 @@
 # Eval cases — figma-foundations-audit (v1.38.0)
 
+**Walked: 2026-12-23 for 1.38.1** — F34 again, by its script: each reason stands by itself.
+
 **Walked: 2026-12-23 for 1.38.0** — F35, `node tests/test-foundations.mjs` 123 of 123, five of its seven red on 1.37.3; three stored libraries read with no parent taken by name. For 1.37.3, F33 extended to `unstated.assisted`, which SKILL.md step 7 now names; no script changed, `node tests/test-foundations.mjs` 116 of 116. The reply itself is not walked.
 
 **Walked: 2026-12-22 for 1.37.2** — F34 added, run by its script. For 1.37.1: F33 added, as it says of itself; one line on where a missing fact is named is new in SKILL.md, and no other case reads it.

@@ -146,3 +146,10 @@ export function stoppedLines(rows) {
   return (rows || []).filter((r) => r.status === "stopped" || r.status === "unhandled")
     .map((r) => `stage stopped: ${r.label || r.id}${r.why ? ` \u2014 ${r.why}` : ""}`);
 }
+
+/* Why a tokens run did not ask which tokens nothing uses, for its reader, each reason that holds; "" where it asked
+   (report b61237ba). */
+export const unusedNotRun = (target, out) => target !== 'tokens' || out.ran.includes('tokens-unused') ? '' : ' Unused tokens NOT checked here: ' + [
+  out.unreadable?.length && `Figma did not give everything these bind, so a token they use could read as unused: ${out.unreadable.map((u) => `${u.name} (${u.reason})`).join(', ')}`,
+  out.usedElsewhere && 'the project\u2019s record does not make this file the only user of its tokens, so the snapshot watch, which reads every components library, checks them',
+].filter(Boolean).join('; and ') + '.';

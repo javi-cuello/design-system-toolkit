@@ -257,7 +257,8 @@ expect("a section the project excludes puts its components out of scope",
 expect("a direct child gets its parent; a child of a child does not get the grandparent",
   [facts.components.find((c) => c.name === "Icon").parents, facts.components.find((c) => c.name === "Glyph").parents],
   [["Text input"], []]);
-expect("a page no component reaches is named, not silently clean", unstated.gaps.map((g) => g.kind + " " + g.at), ["page Cover", "page \u2756 INPUTS", "page \u2756 DEPRECATED"]);
+// (the Icon's parent was taken by its name: these specs record no key and no id)
+expect("a page no component reaches is named, not silently clean", [unstated.gaps.map((g) => g.kind + " " + g.at), unstated.assisted], [["page Cover", "page \u2756 INPUTS", "page \u2756 DEPRECATED"], { parent: ["Icon"] }]);
 
 // The store namespaces a component whose name does not start with its page's:
 // `cursor` on the Graphic page is stored `Graphic/cursor`. Read as the name,
@@ -721,6 +722,8 @@ expect("and checkFacts reads the adapter's facts unchanged",
   const cut = liveChecks({ ...facts, unreadable: [{ name: "Card", reason: "Figma did not give the main component of 1 instance(s)" }] }, "K", { selfUsed: true }).tokens, whole = liveChecks(facts, "K", { selfUsed: true }).tokens;
   expect("liveChecks: where a binding could not be read, no token is called unused, and every other row stands",
     [cut.ran.includes("tokens-unused"), cut.findings, cut.unreadable.length, whole.ran.includes("tokens-unused"), "unreadable" in whole], [false, whole.findings.filter((f) => f.rule !== "tokens-unused"), 1, true, false]);
+  const other = liveChecks({ ...facts, unreadable: [{ name: "Card", reason: "x" }] }, "K").tokens;
+  expect("liveChecks: each reason the unused check did not run is given by itself", [other.unreadable.length, other.usedElsewhere, cut.usedElsewhere, whole.usedElsewhere], [1, true, undefined, undefined]);
 
   // A components library with one local collection of its own, beside a tokens library (two projects'
   // components files): selfUsedOf is false for it, so its live run checks no unused token; the snapshot watch must.

@@ -12,7 +12,7 @@ import { pullRecord, store } from './record.js';
 import { showCleared, state, toast } from './queue.js';
 import { recordScores } from './scores.js';
 import { endProgress, paintFiles, paintPicks, pickedFiles, runProgress } from './measures.js';
-import { LIBRARY_MEASURES, bucketFor, gatherCode, gatherTimeout, measuredOf, runStages, stageById, stagesFor } from '../../../figma-audit/stages.mjs';
+import { LIBRARY_MEASURES, bucketFor, gatherCode, gatherTimeout, measuredOf, runStages, stageById, stagesFor, unusedNotRun } from '../../../figma-audit/stages.mjs';
 
 // One phrasing of an audit's outcome, used by both of its endings.
 // `kept` is what survived judgement. A run that files nothing new and closes
@@ -747,9 +747,7 @@ async function otherStages(scan, rules, runId) {
       const r = await fileStage(stage.owner, stage.target, { names: out.scope, complete: true, everything: true, ran: out.ran, source: "figma" }, findings);
       stageBrief(label, r);
       tell(stage, label + ": " + stageLine(findings.length, r) +
-                 (stage.target === "tokens" && !out.ran.includes("tokens-unused")
-                   ? " Unused tokens NOT checked here \u2014 other files use these tokens, so the snapshot watch, which reads every components library, checks them."
-                   : ""));
+                 unusedNotRun(stage.target, out));
     } catch (e) { tell(stage, stageEnd(label, e)); return { status: "stopped", why: String((e && e.message) || e) }; }
   };
   const HANDLERS = {

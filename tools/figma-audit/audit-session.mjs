@@ -26,7 +26,7 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { ensureServiceFor, call as serve, figmaExec } from './services.mjs';
 import { applyRows, isOpen } from './rows.mjs';
-import { LIBRARY_MEASURES, bucketFor, findingOf, gatherCode, gatherTimeout, measuredOf, runStages, stoppedLines } from './stages.mjs';
+import { LIBRARY_MEASURES, bucketFor, findingOf, gatherCode, gatherTimeout, measuredOf, runStages, stoppedLines, unusedNotRun } from './stages.mjs';
 import { registryFor, targetsOf, reachOf, unreached } from './targets.mjs';
 import { lucideVersion } from './lucide.mjs';
 import { withSettings } from '../snapshot/mcp.mjs';
@@ -198,6 +198,8 @@ async function libraryStage(stage) {
   // nothing to read (an icon page with no icons): an empty full run would close rows, so it files nothing
   if (!out || !out.ran.length) return 'empty';
   file(stage, { target: stage.target, scope: out.scope, ran: out.ran, findings: out.findings.map((f) => Object.assign({}, f, { bucket: bucketFor(stage, f.rule, { own: f.bucket }) })) });
+  const skipped = unusedNotRun(stage.target, out);
+  if (skipped) console.log(`${stage.label}:${skipped}`);
 }
 const ran = await runStages(registryFor(JSON.parse(read('skills/figma-project-audit/scripts/stages.json')), targets), 'session', HANDLERS, { facts: factsFor, settings: lib });
 // (a targeted run's payload has its own name, so a whole run not filed yet is never overwritten)

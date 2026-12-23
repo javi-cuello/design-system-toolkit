@@ -4,6 +4,7 @@
 // unhealthy answers are only ever seen here. Pure: no process is listed, no project read.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
+import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { judge, heal, strayRuns } from './check-services.mjs';
 
@@ -152,6 +153,11 @@ ok('a start time ps did not give is not read as stale', undated.bad.length === 0
   ok("a shell running a command line that starts the server is not a service (`-c`, `-lc`, `env bash -c`, `-zsh -c`)", !found.some((f) => /[pq]\/audit'?$/.test(f.data) && !f.data.startsWith('/home')));
   ok('a node flag with its value (`-r dotenv/config`, `--env-file .env`) is passed over, not taken for the script', by('/home/p/iota/audit')?.port === '9222');
   ok('a service started --transient is a run\'s, said so, which the dashboards check leaves out; others are not', by('/home/p/nu/audit')?.transient === true && !('transient' in by('/home/p/alpha/figma-design-system/audit')));
+  // (report d01273a2) each session may have its own TMPDIR: a test's server in one is a test's to every other
+  const other = ['/tmp/session-7/audit-claude-1/audit', '/private/tmp/session-8/audit-claude-2/audit', '/var/tmp/audit-claude-3/audit', ...(process.platform === 'darwin' ? [path.join(execFileSync('getconf', ['DARWIN_USER_TEMP_DIR'], { encoding: 'utf8' }).trim(), 'audit-claude-4/audit')] : [])]
+    .filter((d) => process.platform === 'darwin' || !d.startsWith('/private'));
+  const seen = parse([...other, '/home/p/tmp/audit'].map((d, i) => `${300 + i} ${at0}/usr/bin/node ${server} --data ${d} --port ${9400 + i}`).join('\n'), { tmp: '/home/p/own-tmpdir' });
+  ok('a test server in the temp folder of another session is a test all the same, whatever TMPDIR is here; a project folder named tmp is not', seen.length === other.length + 1 && seen.every((f) => f.test === (f.data !== '/home/p/tmp/audit')), JSON.stringify(seen.map((f) => [f.data, f.test])));
   // (review of 2c0d45e65) a run's service whose run has gone holds a bridge port for ever: failed, never hidden
   const now = new Date('2026-11-30T12:00:00Z').getTime(), at = (h) => new Date(now - h * 3600e3);
   const runs = [{ pid: 1, transient: true, port: '9229', data: '/r/a', started: at(1) }, { pid: 2, transient: true, port: '9230', data: '/r/b', started: at(1) }, { pid: 3, transient: true, port: '9224', data: '/r/c', started: at(7) }, { pid: 4, port: '9231', data: '/r/d', started: at(9) }, { pid: 5, transient: true, test: true, port: '9300', data: '/tmp/e', started: at(9) }];
