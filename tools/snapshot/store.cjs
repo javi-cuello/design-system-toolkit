@@ -1550,9 +1550,11 @@ function writeLibrary(p, P, { now = new Date(), platform = null, version, atOrAf
   // index entry are kept as the last snapshot left them, never pruned and never graded component-removed. Matched by
   // the index entry's name, and its page where both record one, whatever folder the store files it under; a stored
   // spec the index does not list, by the Figma name and page its figma.json records.
-  const unread = p.unreadable || [];
+  // Only an entry that says its page names a component left out of the delivery (the walk's walkSet and lent mains): one
+  // with none is a layer's read, or another library's component left bare, and holds nothing by its name.
+  const unread = (p.unreadable || []).filter((x) => x.page);
   // A stored spec with no index entry is matched by its own Figma name (figmaName, or its name's last segment).
-  const unreadAt = (name, page) => unread.some((x) => x.name === name && (!x.page || !page || x.page === page));
+  const unreadAt = (name, page) => unread.some((x) => x.name === name && (!page || x.page === page));
   const specNamed = (s) => { const f = readJson(path.join(P.components, s, 'figma.json'), null); return f && unreadAt(f.figmaName || String(f.name || '').split('/').pop(), f.page); };
   const stored = fs.existsSync(P.components) ? fs.readdirSync(P.components).filter((s) => !mine.has(s) && !index.components[s] && unread.length && specNamed(s)) : [];
   const held = [...Object.entries(index.components).filter(([s, e]) => !mine.has(s) && unreadAt(e.name, e.page)).map(([s]) => s), ...stored];
