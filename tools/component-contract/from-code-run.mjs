@@ -919,7 +919,7 @@ export async function main() {
     // a check that read nothing the layers were not built from cannot fail: said, not passed
     const heldOut = readBeyond;
     for (const x of [...(L.tokensUnread || [])].sort()) notes.push(`a token's value not read: ${x}`);
-    for (const x of compare) if (x.why) once(notes, `${x.figma}: its ${x.field} is not compared: ${x.why}`);
+    for (const x of compare) if (x.why) once(notes, x.verdict === 'not compared' ? `${x.figma}: its ${x.field} is not compared: ${x.why}` : x.why);
     for (const x of L.tied || []) once(notes, x);
     // (a glyph the project's faces lack, drawn in a face of this machine's: the project's fact, said; the sizes of the text
     // around it are this machine's face's)

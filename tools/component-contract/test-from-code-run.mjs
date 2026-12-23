@@ -70,9 +70,11 @@ const ok = (what, cond, more = '') => { n++; if (!cond) failed++; console.log(`$
         JSON.stringify(stated.rows) === '[["md","same token",24],["sm","same token",0]]', JSON.stringify(stated));
       ok('…the window its variant is drawn in, held to the project\'s bound, and the next read is back at the default one', JSON.stringify(stated.widths) === '[[1280,24],[1100,24],[300,0],[1280,24]]', JSON.stringify(stated.widths));
       const none = await readAt(null);
-      ok('a project that states no window says the axis was read at one, and nothing of it is called different', JSON.stringify(none.rows.map(([k, v]) => [k, v])) === '[["md","same token"],["sm","not compared"]]' && none.why.length === 1 && /Breakpoint.*one window.*parity\.breakpoints/.test(none.why[0]), JSON.stringify(none));
+      ok('a project that states no window keeps the row of an axis the code is sent nothing for, as nothing says that axis is the window\'s: it differs, with the reason', JSON.stringify(none.rows) === '[["md","same token",24],["sm","differs",24]]' && none.why.length === 1 && /nothing new for Breakpoint=sm.*no setting says.*parity\.breakpoints/.test(none.why[0]), JSON.stringify(none));
       const other = await readAt({ axis: 'Screen', windows: { sm: { atMost: 402 } } });
-      ok('…and a component without the stated axis is read as before, at the default window alone', other.widths.every(([w]) => w === 1280) && other.rows[1][1] === 'differs', JSON.stringify(other));
+      ok('…so does one whose stated axis is another, read at the default window alone', other.widths.every(([w]) => w === 1280) && other.rows[1][1] === 'differs' && /no setting says/.test(other.why[0]), JSON.stringify(other));
+      const unsized = await readAt({ axis: 'Breakpoint', windows: { md: { atLeast: 1024 } } });
+      ok('…and one the project says is the window\'s, with no window stated for that value, is not compared, and says so', JSON.stringify(unsized.rows.map(([k, v]) => [k, v])) === '[["md","same token"],["sm","not compared"]]' && /no window for that Breakpoint/.test(unsized.why[0]), JSON.stringify(unsized));
     } finally { site.close(); fs.rmSync(dir, { recursive: true, force: true }); }
   }
 }

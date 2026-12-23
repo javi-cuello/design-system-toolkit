@@ -464,8 +464,8 @@ export async function compareWithDesign({
       for (const when of whens) {
         // a text prop's default is the design's sample copy: the map's fixed sample stands in, as in the code audit
         const all = { ...fDefaults, ...Object.fromEntries(Object.entries(m.props || {}).filter(([, x]) => x && typeof x === 'object' && x.fixed != null).map(([k, x]) => [k, x.fixed])), ...when };
-        const single = L.oneWindow ? L.oneWindow(when, fDefaults) : null;
-        if (single) { compare.push({ when, figma: 'root', code: 'root', field: `look at ${Object.entries(when).map(([k, v]) => `${k} ${v}`).join(', ')}`, verdict: 'not compared', why: single }); continue; }
+        const single = L.oneWindow ? L.oneWindow(when, fDefaults) : null, from = compare.length;
+        if (single && single.excused) { compare.push({ when, figma: 'root', code: 'root', field: `look at ${Object.entries(when).map(([k, v]) => `${k} ${v}`).join(', ')}`, verdict: 'not compared', why: single.why }); continue; }
         const f = expand(figma, all);
         // the code's own starting values give way to every prop the map drives, under whichever name it
         // drives it (a switch's `checked` set through `defaultChecked`)
@@ -511,6 +511,8 @@ export async function compareWithDesign({
             compare.push({ when, figma: fid, code: cid, field: k, figmaValue: fv, codeValue: cv, verdict, ...(why && { why }) });
           }
         }
+        // (an axis the code is sent nothing new for keeps its rows, each difference saying so)
+        if (single) for (const x of compare.slice(from)) if (/^(differs|(code|figma) draws none)$/.test(x.verdict)) x.why = single.why;
       }
       // built differently: where a paired element is another kind of thing, or sits at another depth,
       // or a size comes from padding on one side and a set size on the other — the visual audit judges

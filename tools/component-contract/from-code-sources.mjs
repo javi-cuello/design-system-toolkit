@@ -45,8 +45,9 @@ export function markupNames({ framework, components, library, settingsOf }) {
  *                        controls, or, where the host declares none, the
  *                        mapping's `controls`
  *   windowOf(all), oneWindow(when, defaults)  a governed project's alone: the window the project states for a design
- *                        combination (null: the default one), given to render as `__window`; and why an axis cannot be
- *                        compared, where the project states no window and the code is sent nothing for it
+ *                        combination (null: the default one), given to render as `__window`; and, where the code is sent
+ *                        nothing new for a combination and no window is stated, { why, excused } (excused: not compared, as
+ *                        the project says its axis is the window's)
  *   tied                 the mapping's variants that match one combination equally and differ, in words
  *   root, pseudoOf       where it starts, and each pointer state: its pseudo class and the element it is forced on
  *   elements(figma)      each Figma element the mapping (or the rule) places, by selector
@@ -371,15 +372,18 @@ export async function governedSource(project, name) {
     const n = G.drawnOf(all), tree = n && windowRule(n, project.parity.breakpoints) && t.spec.variants.find((v) => v.name === n);
     return tree ? windowFor(t, tree, project.parity, project.limits.componentWindowHeight) : null;
   };
-  // where the project states no windows: an axis whose value sends the code what its default sends (no arg, no state) can
-  // only differ by the window, and it was read at one. Said, never compared, and never guessed from the axis's name
+  // a combination whose variant sends the code what the default's sends (no arg, no state) was read as the default is, at one
+  // window: said, and `excused` only where every axis it moves is the one the project says is the window's
+  // (parity.breakpoints.axis) with no window stated for that value. Any other axis may be one the code cannot draw, so it
+  // is compared, and never told from its name
   const oneWindow = (when, defaults) => {
-    if (project.parity.breakpoints) return null;
-    const [n, base] = [G.variantOf({ ...defaults, ...when }), G.variantOf(defaults)];
-    if (!n || !base || n === base) return null;
+    const [n, base] = [G.variantOf({ ...defaults, ...when }), G.variantOf(defaults)], B = project.parity.breakpoints;
+    if (!n || !base || n === base || windowRule(n, B)) return null;
     const sent = (v) => { const { args, pseudo, layers } = t.variants.get(v); return JSON.stringify([args, pseudo, layers]); };
     if (sent(n) !== sent(base)) return null;
-    return `the mapping sends the code nothing for ${n}, and it was read at one window, as the project states none for it (parity.breakpoints)`;
+    const [to, from] = [variantValues(n), variantValues(base)], moved = Object.keys({ ...from, ...to }).filter((a) => to[a] !== from[a]);
+    const excused = !!B && moved.length > 0 && moved.every((a) => a === B.axis);
+    return { excused, why: `the mapping sends the code nothing new for ${n}, so it was read as ${base} is, at one window; ${excused ? `parity.breakpoints states no window for that ${B.axis}` : 'no setting says that axis is the window\'s (parity.breakpoints)'}` };
   };
   // a tab's own page: whether Storybook's story is open on it, and whether a state was forced there, so one tab never
   // takes another's for its own (fork, below, reads on more tabs of this session's pool)
