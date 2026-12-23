@@ -79,6 +79,16 @@ for (const [bad, what, main, ui] of [
   [1, 'one made where no command is given', `if (figma.command !== 'add') { ${WRITE} }\n`],
   [0, 'the same message sorted by a switch', `figma.ui.onmessage = (m) => { switch (m.type) { case 'size': figma.ui.resize(1, 2); break; case 'add': ${WRITE} } };\n`, LOADS + CLICK],
   [1, '…and one whose case falls through to it', `figma.ui.onmessage = (m) => { switch (m.type) { case 'size': figma.ui.resize(1, 2); case 'add': ${WRITE} } };\n`, LOADS + CLICK],
+  [1, 'a method of figma the typings do not list: unknown is a possible write', "figma.newlyShipped();\n"],
+  [1, '…and one of a part of it', "figma.variables.newlyShipped();\n"],
+  [1, 'a method of figma taken by a name worked out as it runs, called later', "const f = figma['create' + 'Frame']; f();\n"],
+  [1, 'a method by a worked-out name, called through .call', "const n = figma.currentPage.children[0], k = n.name; n[k].call(n);\n"],
+  [1, 'a property set by taking a list apart', "const n = figma.currentPage.children[0]; [n.name] = ['x'];\n"],
+  [1, '…by taking an object apart', "const n = figma.currentPage.children[0]; ({ a: n.name } = { a: 'x' });\n"],
+  [1, '…by a loop', "const n = figma.currentPage.children[0]; for (n.name of ['x']);\n"],
+  [1, '…through Reflect.set', "Reflect.set(figma.currentPage.children[0], 'name', 'x');\n"],
+  [1, '…through Object.defineProperty', "Object.defineProperty(figma.currentPage.children[0], 'name', { value: 'x' });\n"],
+  [0, 'a read of a list or a text figma gives', "const a = figma.root.children.map((p) => p.name), t = figma.editorType.includes('fig'), o = {}; Object.defineProperty(o, 'x', { value: a }); [o.name] = [t];\n"],
   [0, 'what is the window\'s or the machine\'s own', "const kept = {}; kept.name = 'a'; figma.ui.onmessage = null || (() => figma.clientStorage.setAsync('k', kept));\n".replace('null || ', '')],
 ]) assert.equal(plugin(main, ui), bad, what);
 

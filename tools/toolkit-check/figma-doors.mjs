@@ -86,6 +86,8 @@ export function api(root) {
   const all = [...union('BaseNode'), ...union('SceneNode'), ...union('BaseStyle'), 'Variable', 'VariableCollection'], met = new Set();
   while (all.length) { const n = all.pop(), k = kinds.get(n); if (met.has(n) || !k) continue; met.add(n); k.props.forEach((x) => props.add(x)); all.push(...k.up); }
   if (!methods.has('setRelaunchData') || !['name', 'fills', 'description', 'characters'].every((x) => props.has(x))) throw new Error(`figma-doors: ${TYPINGS} is not read as it is written now`);
+  const gone = [...READS].filter((n) => !methods.has(n));
+  if (gone.length) throw new Error(`figma-doors: ${gone.join(', ')} said to read, and ${TYPINGS} has no such method`);
   return (typed = { methods: new Set([...methods].filter((n) => !READS.has(n))), props });
 }
 /* Each time a script says a name, by the name: read once a tree. */
@@ -266,12 +268,17 @@ export function unasked(main, ui, { methods, props }) {
   const check = (n) => {
     if (n.type === 'Identifier' && !S.find(n) && /^(?:eval|Function|widget)$/.test(n.name)) say(n, `${n.name}: not followed`);
     if (n.type === 'ObjectPattern') for (const p of n.properties) if (p.key && methods.has(p.key.name)) say(n, `${p.key.name} taken from what has it`);
-    const set = n.type === 'AssignmentExpression' ? n.left : n.type === 'UpdateExpression' || (n.type === 'UnaryExpression' && n.operator === 'delete') ? n.argument : null;
+    // (a list or an object taken apart, or a loop, sets a property as an assignment does)
+    const into = isMember(n) && S.up.get(n), held = into && into.type === 'ObjectProperty' && into.value === n ? S.up.get(into) : into;
+    const set = into && (/^(?:Array|Object)Pattern$|^RestElement$/.test(held.type) || (/^(?:AssignmentPattern|ForOfStatement|ForInStatement)$/.test(into.type) && into.left === n)) ? n : n.type === 'AssignmentExpression' ? n.left : n.type === 'UpdateExpression' || (n.type === 'UnaryExpression' && n.operator === 'delete') ? n.argument : null;
     if (set && isMember(set) && !ASIDE.test(said(set)) && said(set) !== 'figma.ui.onmessage' && !own(set.object)) { if (set.computed) say(n, 'a property set by a name worked out as it runs'); else if (props.has(set.property.name)) say(n, `${said(set)} set`); }
-    if (isCall(n) && said(n.callee) === 'Object.assign' && !own(n.arguments[0])) say(n, 'Object.assign onto what may be a node');
+    if (isCall(n) && /^(?:Object\.(?:assign|definePropert(?:y|ies))|Reflect\.(?:set|apply|defineProperty|deleteProperty))$/.test(said(n.callee)) && !own(n.arguments[0])) say(n, `${said(n.callee)} onto what may be a node`);
     if (!isMember(n) || ASIDE.test(said(n.object)) && said(n.object) !== 'figma.currentPage') return;
     const up = S.up.get(n);
-    if (n.computed) { if (isCall(up) && up.callee === n && !own(n.object)) say(n, 'a method called by a name worked out as it runs'); } else if (methods.has(n.property.name) && !own(n.object)) say(n, said(n));
+    const by = isMember(up) && up.object === n && /^(?:call|apply|bind)$/.test(up.property.name) ? S.up.get(up) : up;
+    if (n.computed) { if (((isCall(by) && by.callee === (by === up ? n : up)) || said(n.object) === 'figma') && !own(n.object)) say(n, 'a method called by a name worked out as it runs'); } else if (methods.has(n.property.name) && !own(n.object)) say(n, said(n));
+    // (a method of figma, or of a part of it, that the typings do not list may write: never taken for a read)
+    else if (isCall(up) && up.callee === n && /^figma(?:\.\w+)?$/.test(said(n.object)) && !READS.has(n.property.name) && !methods.has(n.property.name) && !(n.property.name in Array.prototype) && !(n.property.name in String.prototype)) say(n, `${said(n)}: in no typing`);
   };
   const open = runs(S, [S.ast]), pressed = pressOnly(ui) || new Set(), answers = [...open.answers], did = new Set();
   open.seen.forEach(check);
