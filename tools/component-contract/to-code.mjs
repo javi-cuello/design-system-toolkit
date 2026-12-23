@@ -73,10 +73,20 @@ const drawsFocus = (ps) => ps === ':focus' || ps === ':focus-visible';
 export const pseudoName = (state, t = HOUSE) => (pseudoClasses(t)[state] || ':' + state).replace(/^:/, '');
 /* The value the product holds under a pointer state whose ruling states both (a tile's "Hover (expanded)", a field focused
    with its value chosen): the one no pointer reaches, ruled by the same attribute (`stateAttributes`). Undefined where
-   the state holds nothing, or no value of the prop is ruled by what it holds. */
-export const heldValue = (p, v, t = HOUSE) => {
-  const held = Object.fromEntries(Object.entries(t.stateAttributes || {}).map(([k, x]) => [kebab(k), x])), ps = pseudoClasses(t);
+   the state holds nothing, or what it holds is no value of the prop. */
+export const heldValue = (p, key, v, t = HOUSE) => {
+  const { held } = heldStates(p, key, t), ps = pseudoClasses(t);
   return held[v] && ps[v] ? (p.values || []).find((w) => !ps[w] && held[w] === held[v]) : undefined;
+};
+/* The attribute each value of a state prop holds: the one its ruling gives (`stateAttributes`), and for a value no ruling
+   covers its own attribute at its own name (`[data-state="rest"]`), where a pointer state is ruled over exactly that and no
+   other value is. `named` lists the second kind: the box's own attribute says those, never something it holds. */
+const heldStates = (p, key, t) => {
+  const held = Object.fromEntries(Object.entries(t.stateAttributes || {}).map(([k, x]) => [kebab(k), x])), ps = pseudoClasses(t);
+  const values = p.values || [], ruled = (x, pointer) => values.some((w) => !!ps[w] === pointer && held[w] === x);
+  const own = (w) => `[${propAttr(key, { kind: 'class' })}="${w}"]`;
+  const named = values.filter((w) => !ps[w] && !held[w] && ruled(own(w), true) && !ruled(own(w), false));
+  return { held: { ...held, ...Object.fromEntries(named.map((w) => [w, own(w)])) }, named };
 };
 /* The contract key of the disabled axis, read by its setting (`disabledAxis`), not by the word, in any letter case
    (a library's `dIsabled` is still its disabled axis): null where the settings name none or the contract has no such boolean. */
@@ -704,6 +714,8 @@ export const lackedInside = (inner, match, M) => Object.keys(inner).filter((rel)
   const up = rel.includes('/') ? rel.slice(0, rel.lastIndexOf('/')) : null, mk = up ? match[up] : 'root';
   return !!mk && !['instance', 'slot'].includes((M[mk] || {}).kind);
 });
+// a placed layer the markup draws itself, from a prop that swaps it: its component is none the library draws, or a drawing
+const markSwapped = (c, id, e, mains) => !!e && e.kind === 'instance' && (!mains(e.component, e.key ?? null) || isDrawing(mains(e.component, e.key ?? null))) && Object.values(c.props || {}).some((q) => q.type === 'instance' && (q.swaps || []).includes(id));
 const POINTER_WITH = new WeakMap();
 export function pointerWithOf(c, t = HOUSE, mains = NO_MAINS) {
   const memo = POINTER_WITH.get(c) || new Map(); POINTER_WITH.set(c, memo);
@@ -730,15 +742,18 @@ export function pointerWithOf(c, t = HOUSE, mains = NO_MAINS) {
       const at = lackedInside(inner, placedOf(a, id, M), M);
       return Object.fromEntries(Object.keys(inner).filter((k) => at.some((x) => k === x || k.startsWith(`${x}/`))).sort().map((k) => [k, inner[k]]));
     };
+    // a layer whose content is another prop's there (an icon button's two layers trade their icons while it is selected):
+    // the markup names one prop per element, so the state's prop is a copy's
+    const reglyphed = Object.keys(A).filter((id) => [A[id], R[id]].every((e) => e && e.swappedBy && markSwapped(c, id, e, mains)) && A[id].swappedBy !== R[id].swappedBy);
     const hosts = [...new Set([...Object.keys(v.set || {}), ...Object.keys(v.add || {})].map((k) => (parts.get(k.split('.')[0]) || {}).inside).filter(Boolean))];
     const drawnIn = new Set(hosts.filter((id) => A[id] && R[id] && key(lacks(A, id)) !== key(lacks(R, id))));
-    const ids = [...new Set([...named.map((id) => (parts.get(id) || {}).inside || id), ...drawnIn])];
+    const ids = [...new Set([...named.map((id) => (parts.get(id) || {}).inside || id), ...drawnIn, ...reglyphed])];
     for (const id of ids) {
       if (ks.length !== 1 || !ps[when[ks[0]]] || ((at.get(id) || {}).key && at.get(id).key !== ks[0])) { bad.add(id); continue; }
       const here = A[id];
       // (its props and those of each instance inside it, less its own pointer state)
       const props = (a) => [id, ...Object.keys(a).filter((k) => k.startsWith(`${id}/`)).sort()].map((k) => [k, a[k] && (a[k].kind === 'instance' || a[k].foreign) ? (k === id ? without(a[k].with, ownPointer(here)) : a[k].with) : null]);
-      if (!here || (!drawnIn.has(id) && R[id] && key(Object.fromEntries(props(A))) === key(Object.fromEntries(props(R))))) continue;
+      if (!here || (!drawnIn.has(id) && !reglyphed.includes(id) && R[id] && key(Object.fromEntries(props(A))) === key(Object.fromEntries(props(R))))) continue;
       const x = at.get(id) || at.set(id, { key: ks[0], at: new Set() }).get(id);
       x.at.add(when[ks[0]]);
     }
@@ -746,8 +761,8 @@ export function pointerWithOf(c, t = HOUSE, mains = NO_MAINS) {
   for (const [id, x] of at) {
     const part = parts.get(id), e = part && part.e;
     // (placed whole, or another library's drawn open, layers.mjs openForeign: its props on its frame, to-markup's data-with)
-    if (bad.has(id) || !e || !(e.foreign === true || (e.kind === 'instance' && mains(e.component, e.key ?? null))) || part.inside || part.slotted || part.ring) continue;
-    if (swapsOf(c).some((x) => x.id === id)) continue;
+    if (bad.has(id) || !e || !(e.foreign === true || (e.kind === 'instance' && mains(e.component, e.key ?? null)) || markSwapped(c, id, e, mains)) || part.inside || part.slotted || part.ring) continue;
+    if (!markSwapped(c, id, e, mains) && swapsOf(c).some((x) => x.id === id)) continue;
     // (held for one state alone: that state's props are its own already, to-markup's heldAt)
     const heldAt = new Set((part.pointerHeld && part.pointerAdds || []).flatMap((w) => Object.entries(w).filter(([k, v]) => pointer(k, v)).map(([k, v]) => `${k}=${v}`)));
     if (part.pointerHeld && heldAt.size === 1) continue;
@@ -1213,12 +1228,15 @@ export function condition(c, n, key, value, t = HOUSE, mains = null, library = {
     // a value's held half, where its settings give one (`stateAttributes`, a tile's "Hover (expanded)"): the attribute on
     // the box or its own control, or the state attribute at the value the settings rule held by it (the markup's own
     // spelling); a pointer state with none is the box's while none of those it shares a pseudo-class with holds
-    const HELD = Object.fromEntries(Object.entries(t.stateAttributes || {}).map(([v, x]) => [kebab(v), x])), native = n.element && controlOf(c);
-    const holds = (x) => `:is(${[x, ...(control || placed.length ? reach(x) : []), ...(native ? [`:has(> ${controlSel(native)}${x})`] : []), ...(p.values || []).filter((v) => HELD[v] === x && !PS[v]).map((v) => `[${n.attr(key)}="${v}"]`)].join(', ')})`;
+    const { held: HELD, named } = heldStates(p, key, t), native = n.element && controlOf(c);
+    // (a value only named, by no ruling of its own, is the box's own attribute, or none where it is the default: a placed
+    // control's attribute of the same name says its own state, not this box's)
+    const isNamed = (v) => (v === p.default ? `:is([${n.attr(key)}="${v}"], :not([${n.attr(key)}]))` : `[${n.attr(key)}="${v}"]`);
+    const holds = (x) => named.some((v) => HELD[v] === x) ? isNamed(named.find((v) => HELD[v] === x)) : `:is(${[x, ...(control || placed.length ? reach(x) : []), ...(native ? [`:has(> ${controlSel(native)}${x})`] : []), ...(p.values || []).filter((v) => HELD[v] === x && !PS[v]).map((v) => `[${n.attr(key)}="${v}"]`)].join(', ')})`;
     const others = (v) => [...new Set((p.values || []).filter((w) => HELD[w] && HELD[w] !== HELD[v] && (!PS[v] || PS[w] === PS[v])).map((w) => HELD[w]))].map((x) => `:not(${holds(x)})`).join('');
     const live = (v) => PS[v] + (HELD[v] ? holds(HELD[v]) : others(v)) + (notDrawn(v) ? `:not(${disabled})` : '');
     if (PS[value]) return live(value);
-    if (HELD[value]) return holds(HELD[value]) + (p.values || []).filter((v) => PS[v] && HELD[v] === HELD[value]).map((v) => `:not(${live(v)})`).join('');
+    if (HELD[value] && !(value === p.default && named.includes(value))) return holds(HELD[value]) + (p.values || []).filter((v) => PS[v] && HELD[v] === HELD[value]).map((v) => `:not(${live(v)})`).join('');
     // (and where the product sets values of its own too, a disabled or read-only state, the default is not those:
     // its attribute at the default, or none; a rule for the rest state would otherwise reach a disabled box)
     const set = (p.values || []).filter((v) => v !== p.default && !PS[v]);
@@ -1284,8 +1302,17 @@ export function placedRing(c, when, id, e, t = HOUSE, mains = NO_MAINS) {
   if (!(e && e.kind === 'instance' && e.parent && focusedAt(c, when, t)) || !(e.visible === undefined || e.visible === true)) return false;
   const x = e.absolute, edges = x ? [x.x, x.y, x.end, x.bottom] : [];
   if (e.position !== 'absolute' || !edges.every((v) => typeof v === 'number') || !edges.length) return false;
+  const m = mains(e.component, e.key ?? null);
+  if (unseen(m, e)) return false;
   if (id === `${e.parent === 'root' ? '' : `${e.parent}/`}focusRing`) return edges.every((v) => v === edges[0]);
-  return ringAlone(mains(e.component, e.key ?? null), e) && focusOnly(c, when, id, t);
+  return ringAlone(m, e) && focusOnly(c, when, id, t);
+}
+/* Whether placed component `m`, at the props `e` gives it, is known to paint no stroke: hidden, at no opacity, or with a
+   stroke 0 wide on every side. It rings nothing, so the browser's own outline stays (a keyboard user would have none). A
+   width bound to a token, or a component the library does not hold, is not known to: it answers no. */
+function unseen(m, e) {
+  const root = m && atProps(m, e.with || {}).root;
+  return e.opacity === 0 || !!root && (root.visible === false || root.opacity === 0 || (!!root.border && strokeWidths(root.border).every((w) => w === 0)));
 }
 /* Whether placed component `m` at the props `e` gives it is a ring by what it draws: a stroke and nothing else, stretched
    with the box it stands over. Read from its own contract, never its name; one the library does not hold is no ring. */
@@ -2830,7 +2857,7 @@ export function drawn(c, when, mains = NO_MAINS, t = HOUSE, known = {}) {
     const shown = !a[id] ? null : at.has(when[key]) ? when[key] : 'rest';
     // (one drawn open, the frame's own display here, `revert` to the element's where this sheet writes it none)
     // (one turned a quarter, its wrapper's display here: turnedParts)
-    const display = !a[id] ? null : turned.has(id) ? ((out[`${id}::turn`] || { decls: new Map() }).decls.get('display') || {}).v || 'revert' : a[id].foreign ? ((out[id] && out[id].decls.get('display')) || {}).v || 'revert' : ((pm) => rootDisplay(pm, mains, placedSettings(pm, mains, t)))(mains(a[id].component, a[id].key ?? null));
+    const display = !a[id] ? null : turned.has(id) ? ((out[`${id}::turn`] || { decls: new Map() }).decls.get('display') || {}).v || 'revert' : a[id].foreign || markSwapped(c, id, a[id], mains) ? ((out[id] && out[id].decls.get('display')) || {}).v || 'revert' : ((pm) => rootDisplay(pm, mains, placedSettings(pm, mains, t)))(mains(a[id].component, a[id].key ?? null));
     for (const u of ['rest', ...at]) out[`${id}::pointer=${u}`] = { decls: new Map([['display', { v: u === shown ? display : 'none' }]]), unread: [] };
   }
   // a placed component a pointer state gives other props, drawn once as it holds what takes focus or a press: at that

@@ -418,7 +418,7 @@ export function toParity(c, folder, { naming, library = {}, platform = null, fra
   // the mapping's `pseudo` is the class without its colon (tools/parity/REFERENCE.md, The mapping format)
   const PSEUDO = Object.fromEntries(Object.entries(pseudoClasses(settings)).map(([v, ps]) => [v, ps.replace(/^:/, '')]));
   // (a pointer state that holds a value of the product's sends it beside the pseudo-class, which alone is the plain state)
-  const asHeld = (p, v, name) => { const w = heldValue(p, v, settings); return w === undefined ? {} : { [name]: w }; };
+  const asHeld = (p, key, v, name) => { const w = heldValue(p, key, v, settings); return w === undefined ? {} : { [name]: w }; };
   const axes = {}, wordOf = {};
   for (const [key, p] of Object.entries(c.props || {})) {
     const fig = p.figma || key, x = byKey.get(key), name = x ? x.name : key;
@@ -435,7 +435,7 @@ export function toParity(c, folder, { naming, library = {}, platform = null, fra
     };
     // (an interaction prop's default likewise, where its element carries the state as an attribute (propsOf: more than one
     // value no pointer forces); else the default is the absence of every other state)
-    if (p.role === 'interaction') axes[fig] = Object.fromEntries((p.values || []).map((v, i) => [word(v, i), v === p.default ? (x && x.attr ? { [name]: v } : {}) : (p.pointer || []).includes(v) && PSEUDO[v] ? { pseudo: PSEUDO[v], ...asHeld(p, v, name) } : { [name]: v }]));
+    if (p.role === 'interaction') axes[fig] = Object.fromEntries((p.values || []).map((v, i) => [word(v, i), v === p.default ? (x && x.attr ? { [name]: v } : {}) : (p.pointer || []).includes(v) && PSEUDO[v] ? { pseudo: PSEUDO[v], ...asHeld(p, key, v, name) } : { [name]: v }]));
     // (an enum's default too, by the arg its element always carries (h writes `name: value` whatever it is): a placed
     // component given its own default over a holder's other value (a logo set back to its set's default inside a part
     // that places another) is read off that attribute, never left absent to be held to the holder's)

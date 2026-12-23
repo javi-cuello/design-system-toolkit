@@ -735,7 +735,7 @@ export function argsFor(c, library, combo, settings = HOUSE) {
     // (one the settings draw by no pseudo-class is the product's prop, propsOf's, as the sheet keys it: passed below)
     if (p.role === 'interaction' && (p.pointer || []).includes(v) && ps[v]) {
       pseudo.push(pseudoName(v, settings));
-      const held = heldValue(p, v, settings), x = held !== undefined && api.find((y) => y.key === k);
+      const held = heldValue(p, k, v, settings), x = held !== undefined && api.find((y) => y.key === k);
       if (x) args[x.name] = held;
       continue;
     }

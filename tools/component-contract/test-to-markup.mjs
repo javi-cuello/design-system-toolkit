@@ -259,6 +259,19 @@ ok('a placed component with a swap per size is given the one its size draws (xs:
 const toggled = { component: 'Toggle', props: { icon: { type: 'instance', figma: 'Icon', swaps: ['a', 'b'] }, iconSelected: { type: 'instance', figma: 'Icon (selected)', swaps: ['a', 'b'] }, selected: { type: 'boolean', default: false, figma: 'Selected', axis: true } },
   anatomy: { root: { kind: 'container' }, a: { kind: 'instance', parent: 'root', component: 'Icons/filled', swappedBy: 'iconSelected', opacity: 0, order: 0 }, b: { kind: 'instance', parent: 'root', component: 'Icons/outline', swappedBy: 'icon', order: 1 } },
   variants: [{ when: { selected: true }, set: { 'a.component': 'Icons/outline', 'a.swappedBy': 'icon', 'b.component': 'Icons/filled', 'b.swappedBy': 'iconSelected' } }], folder: 'toggle' };
+// (2026-12-23: and where only a pointer state hands them over while it is selected, a toolbar's toggle hovered: the markup
+// names one prop per element and no script tells a hover, so each layer is a copy for that state, drawing that state's
+// prop, the sheet showing the one its state draws; it drew the wrong icon there)
+{ const st = { type: 'enum', values: ['rest', 'hover'], default: 'rest', role: 'interaction', pointer: ['hover'], figma: 'State', figmaValues: ['Rest', 'Hover'] };
+  const c = { ...toggled, props: { ...toggled.props, state: st }, variants: [{ ...toggled.variants[0], when: { selected: true, state: 'hover' }, combination: true, set: { ...toggled.variants[0].set, 'a.opacity': 1, 'b.opacity': 0 } }] };
+  const o = toElement(c, 'toggle', { naming: ELEMENT, library: { Toggle: c } }), css = toCss(c, 'toggle', { naming: ELEMENT, library: { Toggle: c } });
+  const at = (id, u) => (o.match(new RegExp(`[^\\n]*"data-part": "${id}"[^\\n]*"data-pointer": "${u}"[^\\n]*`)) || [''])[0];
+  ok('two layers a pointer state hands to each other\'s prop are a copy each for that state, drawing that state\'s prop where the other axis holds, and no gap',
+    /"data-icon": iconSelected\b/.test(at('a', 'rest')) && /"data-icon": \(?selected\)? \? icon : iconSelected/.test(at('a', 'hover')) && /"data-icon": icon\b/.test(at('b', 'rest')) && /"data-icon": \(?selected\)? \? iconSelected : icon\b/.test(at('b', 'hover')) && !/icon given by/.test(o), o);
+  ok('…the sheet showing the copy its state draws and hiding the other', /\[data-part="a"\]\[data-pointer="hover"\] \{\s*display: none;/.test(css) && /:hover[^{]*\[data-part="a"\]\[data-pointer="rest"\] \{\s*display: none;/.test(css), css);
+  // (handed over by the other axis alone, no copy: a hover changes no icon there)
+  const plain = { ...c, variants: [toggled.variants[0]] };
+  ok('…and none where only the other axis hands them over', !/data-pointer/.test(toElement(plain, 'toggle', { naming: ELEMENT, library: { Toggle: plain } }))); }
 // a swap per size whose layers both sit in the base anatomy, each removed at the other size: never drawn together, so
 // still one icon
 const icons = (c) => JSON.stringify(propsOf(c).filter((x) => x.type === 'icon').map((x) => [x.name, x.figmas || null]));
@@ -535,8 +548,10 @@ const alert = { component: 'Alert', props: { tone: { type: 'enum', values: ['inf
     const at = (s) => toParity(f, 'fld', { naming: ELEMENT, library: { Fld: f }, framework: 'web-components', settings: s }).axes.State, ax = at(t);
     ok('…a pointer state ruled over a value the product holds sends that value beside its pseudo-class, and the plain one sends none',
       JSON.stringify(ax['Focus chosen']) === JSON.stringify({ pseudo: 'focus-visible', state: 'chosen' }) && JSON.stringify(ax.Focus) === JSON.stringify({ pseudo: 'focus-visible' }), JSON.stringify(ax));
-    ok('…and one held by an attribute no value of the design is ruled by sends its pseudo-class alone',
-      JSON.stringify(at({ ...t, stateAttributes: { 'Focus chosen': on } })['Focus chosen']) === JSON.stringify({ pseudo: 'focus-visible' }));
+    ok('…and one held by the state attribute at a value no ruling covers sends that value, by its own name',
+      JSON.stringify(at({ ...t, stateAttributes: { 'Focus chosen': on } })['Focus chosen']) === JSON.stringify({ pseudo: 'focus-visible', state: 'chosen' }));
+    ok('…and one held by an attribute that names no value of the design sends its pseudo-class alone',
+      ['[data-state="picked"]', '[data-other="chosen"]', '[aria-expanded="true"]'].every((x) => JSON.stringify(at({ ...t, stateAttributes: { 'Focus chosen': x } })['Focus chosen']) === JSON.stringify({ pseudo: 'focus-visible' })));
   }
   { // (a placed select its holder forces to hover, on this mapping: the axis's default word from its contract (axisDefault)
     // lets the forced state beat the default alone, and every arg the mapping names (mappingArgs) keeps data-appearance
@@ -902,6 +917,11 @@ ok('a glyph a variant changes is the one its condition draws', /"data-icon": \(t
       /renderLink, \{ on: false \}, \{[^}]*"data-pointer": "rest" \}/.test(o) && /renderLink, \{ on: true \}, \{[^}]*"data-pointer": "hover" \}/.test(o) && !/given props only a pointer state/.test(o)
       && /ds-card > \[data-part="link"\]\[data-pointer="hover"\] \{\s*display: none;/.test(css) && /ds-card:where\(:hover\) > \[data-part="link"\]\[data-pointer="rest"\] \{\s*display: none;/.test(css)
       && /ds-card:where\(:hover\) > \[data-part="link"\]\[data-pointer="hover"\] \{\s*display: inline-block;/.test(css), o + css);
+    // (2026-12-23, a slider's handle: a layer this one's pointer state adds inside a placed component that has none such,
+    // no sheet names it, so it is drawn in that state's copy alone)
+    { const veiled = holder([{ when: { state: 'hover' }, add: { 'link/veil': { kind: 'container', parent: 'link', position: 'absolute', background: 'veil/8', width: 8, height: 8 } } }], {});
+      const vo = out(veiled), copy = (s) => (vo.match(new RegExp(`[^\\n]*"data-pointer": "${s}"[^\\n]*`)) || [''])[0];
+      ok('a layer this one\'s pointer state adds inside a placed component is in that state\'s copy of it, never in the rest\'s', /"data-part": "veil"[^\n]*var\(--veil-8\)/.test(copy('hover')) && copy('rest') && !/veil/.test(copy('rest')), vo); }
     // (2026-12-19: the name that pointer state gives the copy is said on that copy, never tested by a state the markup's
     // attribute never holds: a status icon an inline message re-adds at hover under another name read back unnamed)
     { const named = { ...holder([{ when: { state: 'hover' }, set: { 'link.with': { On: 'True' }, 'link.name': 'Link (hover)' } }], { On: 'False' }) };

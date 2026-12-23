@@ -3,7 +3,7 @@
 import { createRequire } from 'node:module';
 import { usedGroups, forField } from '../contract-editor/anatomy.mjs';
 import { shadowOrder, parseColour, splitTop, WEIGHTS } from '../parity/values.mjs';
-import { cssShadows } from '../parity/external.mjs';
+import { cssShadows, authoredRule, authoredOwn } from '../parity/external.mjs';
 import { kebab } from './layers.mjs';
 import { ringOf, pseudoClasses, visibilityName } from './to-code.mjs';
 import { CLEARED, UNCLIPPED, fillsFromCss, sameAsRead, typeValue, spacingFromCss, textFromCss, CASE_ROWS, DECORATION_ROWS, firstFamily, NUMBER } from './rules.mjs';
@@ -465,10 +465,13 @@ export const UNKEYED_RING = 'an outline the code draws where the design keys its
 export const BROWSER_RING = 'the design draws no focus ring here: the browser\'s own outline stays at focus';
 
 /* Whether outline `o` (outlineDrawn's) of box `id` is that one: a design is given (`design`) and keeps no ring on the box
-   (keepsRing), and the browser's own sheet gives the outline its style, and its colour (`rules`: authoredRule's of
-   outline-style and outline-color, which a page's `outline` sets too). A rule nobody can name (an inline style) is the
-   page's. With no design the code is all there is, and its ring is read as drawn. Tested by test-from-code.mjs. */
+   (keepsRing), and no rule of the page's gives the outline its style, colour, width or offset (`rules`: outlineRules'). A
+   rule nobody can name (an inline style) is the page's. With no design the code is all there is, and its ring is read as drawn. Tested by test-from-code.mjs. */
 export const browserRing = (o, design, id, settings, rules) => !!(o && o.auto && !o.after && design) && rules.every((r) => r && r.ua) && !keepsRing(design, id, settings);
+/* Whose rule gives the outline of the element at `selector` each of its fields, for browserRing: authoredRule's answer; and
+   the browser's (`ua`) where no rule at all writes the field, as Chrome's sheet leaves a button's outline-offset unsaid. */
+export const outlineRules = (tab, selector, cache = null) => Promise.all(['outline-style', 'outline-color', 'outline-width', 'outline-offset'].map(async (p) =>
+  (await authoredRule(tab, selector, p, cache)) || ((await authoredOwn(tab, selector, p, cache)) == null ? { selector: null, at: null, ua: true } : null)));
 
 /* Whether an outline a box draws is its own stroke (else, in a focused render, a focus ring layer): not one drawn by an
    ::after, nor on a box with a border of its own, nor clear (a placeholder drawing nothing); and at rest, or inside a

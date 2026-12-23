@@ -411,7 +411,8 @@ export function build(c, folder, { naming, library = {}, jsx, lang = JS, setting
       // the glyph a variant changes (an alert's error icon): the one its condition draws, else the part's own
       let glyph = icon ? { code: ref(icon.name) } : { lit: e.component };
       // (a variant that hands this layer to another of its swaps: that one's name where it holds)
-      if (icons.length > 1) { const code = byVariant((c.variants || []).filter((v) => icons.some((x) => x.key === (v.set || {})[`${id}.swappedBy`])), (v) => ref(icons.find((x) => x.key === v.set[`${id}.swappedBy`]).name), glyph.code); if (code) glyph = { code }; }
+      const glyphAt = (copy) => { const ck = copy && copy !== 'rest' && copied.get(id).key; const code = byVariant((c.variants || []).map((v) => (!copy ? v : pointerWords(c, v.when) && !(ck && ck in (v.when || {})) ? null : atCopyOf(ck, copy)(v))).filter((v) => v && icons.some((x) => x.key === (v.set || {})[`${id}.swappedBy`])), (v) => ref(icons.find((x) => x.key === v.set[`${id}.swappedBy`]).name), glyph.code); return code ? { code } : glyph; };
+      if (icons.length > 1 && !copied.has(id)) glyph = glyphAt(null);
       // (a wrapper the library does not hold, its glyph named by a prop of its own (a <icon>: Warning that places
       // Warning): that glyph, as its variants change it)
       const wrapped = !icon && [...swapKeysOf(c, id)].find((k) => e.with && typeof e.with[k] === 'string');
@@ -437,6 +438,10 @@ export function build(c, folder, { naming, library = {}, jsx, lang = JS, setting
         const code = byVariant(withSets, (v) => lang.str(givenW(`${id}.with` in (v.set || {}) ? v.set[`${id}.with`] : v.add[id].with)), lang.str(base)), given = code ? { code } : base ? { lit: base } : null;
         return { tag: 'span', attrs: [...hook(id).filter(([k]) => !FOREIGN_ATTRS.has(k)), ['data-icon', glyph], ...(given ? [['data-with', given]] : [])], children: [] };
       };
+      if (icon && icons.length > 1 && copied.has(id) && !ownDrawn && !ownInline) {
+        const all = ['rest', ...copied.get(id).at].map((u) => { const g = glyphAt(u), x = mark(); return { ...x, attrs: [...hook(id, u).filter(([k]) => !FOREIGN_ATTRS.has(k)), ...x.attrs.filter(([k]) => k === 'data-icon').map(([k]) => [k, g]), ...x.attrs.filter(([k]) => k === 'data-with')] }; });
+        return when ? all.map((x) => ({ when, node: x })) : all;
+      }
       out = mark();
       if (ownDrawn) { out.children = [ownIconCall(own, icon ? ref(icon.name) : null)]; return when ? { when, node: out } : out; }
       if (ownInline) {
@@ -838,6 +843,7 @@ export function build(c, folder, { naming, library = {}, jsx, lang = JS, setting
         if (!own && (a.name || '') !== (r.name || '')) say('name', a.name || 'none');
         if (a.kind !== r.kind) say('kind of layer', a.kind);
         else if (own && a.foreign) continue;
+        else if (own && a.swappedBy) continue;
         else if (a.component !== r.component || placedOf(library, a) !== placedOf(library, r)) say('component', a.component === r.component ? `another named ${a.component}` : a.component);
         else if ((a.swappedBy || null) !== (r.swappedBy || null)) say('icon', a.swappedBy ? `given by ${figmaWordOf(a.swappedBy)}` : a.component);
         else if (mark(a) && !a.swappedBy && json(a.with) !== json(r.with)) say('props', Object.entries(a.with || {}).map(([k, w]) => `${k} ${w}`).join(', ') || 'none');

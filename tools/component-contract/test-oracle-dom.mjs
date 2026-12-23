@@ -485,5 +485,8 @@ else {
 { const on = '[data-state="chosen"]', c = { props: { state: { type: 'enum', role: 'interaction', values: ['rest', 'focus', 'chosen', 'focus-chosen'], default: 'rest', pointer: ['focus', 'focus-chosen'] } }, anatomy: {} };
   const own = { pseudoClasses: { Focus: ':focus-visible', 'Focus chosen': ':focus-visible' }, stateAttributes: { Chosen: on, 'Focus chosen': on } }, at = (state) => argsFor(c, {}, { state }, own);
   ok('a pointer state over a value the product holds is forced with that value passed; the plain one passes none',
-    at('focus-chosen').pseudo.join() === 'focus-visible' && at('focus-chosen').args.state === 'chosen' && at('focus').pseudo.join() === 'focus-visible' && !('state' in at('focus').args), JSON.stringify([at('focus-chosen'), at('focus')])); }
+    at('focus-chosen').pseudo.join() === 'focus-visible' && at('focus-chosen').args.state === 'chosen' && at('focus').pseudo.join() === 'focus-visible' && !('state' in at('focus').args), JSON.stringify([at('focus-chosen'), at('focus')]));
+  const named = (state) => argsFor(c, {}, { state }, { ...own, stateAttributes: { 'Focus chosen': on } });
+  ok('a pointer state ruled over a value no ruling covers, by the state attribute at its name, passes that value too',
+    named('focus-chosen').pseudo.join() === 'focus-visible' && named('focus-chosen').args.state === 'chosen' && !('state' in named('focus').args), JSON.stringify([named('focus-chosen'), named('focus')])); }
 console.log(`${n} passed`);

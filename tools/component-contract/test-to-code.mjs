@@ -3024,7 +3024,12 @@ ok('a placed component stretched by its insets takes no size from its main', dec
     ok('a placed stroke-only component stretched over its box at a focus alone is that box\'s ring under any key and inset: the box\'s own outline is off there', off(place(), mark()) && !off(place(), mark(), { state: 'rest' }));
     ok('…never one with a fill or a part of its own, one not stretched, one drawn at rest too, or one the library does not hold',
       !off(place(), mark({ background: 'C/b' })) && !off(place(), mark({}, { dot: { kind: 'graphic', parent: 'root', width: 4, height: 4, order: 0 } }))
-      && !off(place({ constraints: { horizontal: 'start', vertical: 'start' } }), mark()) && !off(always, mark()) && !off(place(), null)); }
+      && !off(place({ constraints: { horizontal: 'start', vertical: 'start' } }), mark()) && !off(always, mark()) && !off(place(), null));
+    // (a ring that paints nothing leaves a keyboard user none: the browser's own outline stays, whatever key it has)
+    const zero = { border: { color: 'C/f', width: 0, align: 'outside' } }, keyed = place({ component: 'Mark', absolute: { x: 2, y: 2, end: 2, bottom: 2 } });
+    keyed.variants[0].add = { focusRing: keyed.variants[0].add.mark };
+    ok('…never one known to paint nothing, a stroke 0 wide, hidden or at no opacity, nor one keyed the box\'s focus ring',
+      [zero, { opacity: 0 }, { visible: false }].every((x) => !off(place(), mark(x)) && !off(keyed, mark(x))) && !off(place({ opacity: 0 }), mark()) && off(keyed, mark()) && off(keyed, null)); }
   // (a ring a variant of another prop adds, drawn wherever focus also holds: judged too, never passed unchecked)
   const bySize = (() => { const x = c({ ...flush, wordsAt: 2 }); x.props.size = { type: 'enum', values: ['md', 'lg'], default: 'md' }; x.variants[0].when = { size: 'lg' }; return x; })();
   ok('…a ring a variant of another prop adds, drawn where focus holds too, is judged at those combinations',
@@ -4115,6 +4120,23 @@ ok('a placed component stretched by its insets takes no size from its main', dec
   const at = (v) => condition(c, namer('chip'), 'state', v, P.contractSettings(c)), is = `:is(${open}, [${namer('chip').attr('state')}="rest-open"])`;
   ok('a value that states a pointer state and a held one is drawn as both, and each state beside it leaves it alone',
     at('hover-open') === `:hover${is}` && at('hover') === `:hover:not(${is})` && at('rest-open') === `${is}:not(:hover${is})` && at('rest').endsWith(`:not(${is})`) && at('rest').includes(`:not(:hover${is})`), JSON.stringify(['rest', 'hover', 'rest-open', 'hover-open'].map(at)));
+}
+// a pointer state ruled over a value no ruling covers, by the state attribute at that value's name (a date field focused
+// with its date chosen): the value named steps aside for the focus, the plain focus for the value; and a value named that
+// is the default is still the box with no attribute at all
+{
+  const t = { ...HOUSE, pseudoClasses: { Focus: ':focus-visible', 'Focus chosen': ':focus-visible' }, stateAttributes: { 'Focus chosen': '[data-state="chosen"]' } };
+  const fld = (dflt) => ({ ...chip, component: 'Fld', props: { state: { type: 'enum', values: ['empty', 'focus', 'chosen', 'focus-chosen'], default: dflt, role: 'interaction', pointer: ['focus', 'focus-chosen'] } } });
+  for (const kind of ['class', 'element']) {
+    const n = namer('fld', kind === 'element' ? { kind: 'element', prefix: 'ds-' } : undefined), A = n.attr('state'), at = (d, v) => condition(fld(d), n, 'state', v, t);
+    const live = (d, v) => at(d, v), F = ':is(:focus-visible';
+    ok(`${kind} naming: a value a pointer state names is drawn by its own attribute and leaves the focused one alone`,
+      at('empty', 'chosen') === `[${A}="chosen"]:not(${live('empty', 'focus-chosen')})` && live('empty', 'focus-chosen').startsWith(F) && live('empty', 'focus-chosen').endsWith(`[${A}="chosen"]`)
+      && at('empty', 'focus').endsWith(`:not([${A}="chosen"])`), JSON.stringify(['empty', 'focus', 'chosen', 'focus-chosen'].map((v) => at('empty', v))));
+    const none = `:is([${A}="chosen"], :not([${A}]))`;
+    ok(`${kind} naming: a value named that is the default is also the box with no attribute, focused or not`,
+      live('chosen', 'focus-chosen').endsWith(none) && at('chosen', 'chosen').endsWith(none) && at('chosen', 'focus').endsWith(`:not(${none})`), JSON.stringify(['empty', 'focus', 'chosen', 'focus-chosen'].map((v) => at('chosen', v))));
+  }
 }
 // a state value ruled for one component (audit-settings variants.stateValues) that the design has not: the CLI writes no
 // sheet and ends 2, each reason a line; ruled as the design has it, the press is its :active

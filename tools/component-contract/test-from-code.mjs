@@ -2825,15 +2825,15 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
       ok('a focused input with `outline-width: 0` reads the browser\'s ring; with `outline: 0`, none; an auto ring on an element that takes no focus (a wrapper, a disabled button), none',
         JSON.stringify(got[0]) === '{"width":2,"offset":-2,"auto":2}' && got[1] === null && got[2] === null && JSON.stringify(got[3]) === '{"width":2,"offset":-1,"auto":1}' && got[4] === null, JSON.stringify(got));
       // (S3, 2026-12-23) whose sheet the ring's style and colour come from, as Chrome says it: a page's `outline` is seen in both
-      const { authoredRule } = await import('../parity/external.mjs'), { browserRing } = await import('./from-code.mjs');
-      await navigate(tab, 'http://outline.test/', { html: '<!doctype html><style>:root { --r: 2px auto red } #s:focus-visible { outline: 2px auto red } #v:focus-visible { outline: var(--r) } #c:focus-visible { outline-color: red }</style><button id="b"></button><button id="s"></button><button id="v"></button><button id="c"></button><button id="i" style="outline: auto"></button>' });
+      const { outlineRules } = await import('./from-code-looks.mjs'), { browserRing } = await import('./from-code.mjs');
+      await navigate(tab, 'http://outline.test/', { html: '<!doctype html><style>:root { --r: 2px auto red } #s:focus-visible { outline: 2px auto red } #v:focus-visible { outline: var(--r) } #c:focus-visible { outline-color: red } #f:focus-visible { outline-offset: 4px } #w:focus-visible { outline-width: 4px }</style><button id="b"></button><button id="f"></button><button id="w"></button><button id="p" style="outline-offset: 4px"></button><input id="n"><button id="s"></button><button id="v"></button><button id="c"></button><button id="i" style="outline: auto"></button>' });
       const theirs = {};
-      for (const id of ['b', 's', 'v', 'c', 'i']) {
+      for (const id of ['b', 'n', 's', 'v', 'c', 'i', 'f', 'w', 'p']) {
         const o = await call(tab, (src, at) => { const n = document.getElementById(at); n.focus({ focusVisible: true }); return new Function(`return ${src}`)()(getComputedStyle(n), n); }, outlineDrawn.toString(), id);
-        theirs[id] = [!!(o && o.auto), browserRing(o, { anatomy: { root: { kind: 'container' } }, variants: [] }, 'root', undefined, await Promise.all(['outline-style', 'outline-color'].map((p) => authoredRule(tab, `#${id}`, p))))];
+        theirs[id] = [!!(o && o.auto), browserRing(o, { anatomy: { root: { kind: 'container' } }, variants: [] }, 'root', undefined, await outlineRules(tab, `#${id}`))];
       }
-      ok('in Chrome, a focused button\'s ring is the browser\'s where the page writes none, the page\'s where it writes an outline (plain, through a var or inline) or its colour',
-        JSON.stringify(theirs) === '{"b":[true,true],"s":[true,false],"v":[true,false],"c":[true,false],"i":[true,false]}', JSON.stringify(theirs));
+      ok('in Chrome, a focused button\'s ring is the browser\'s where the page writes none, the page\'s where it writes an outline (plain, through a var or inline) or its colour, offset or width alone',
+        JSON.stringify(theirs) === '{"b":[true,true],"n":[true,true],"s":[true,false],"v":[true,false],"c":[true,false],"i":[true,false],"f":[true,false],"w":[true,false],"p":[true,false]}', JSON.stringify(theirs));
     } finally { await browser.close(); }
   }
 }
