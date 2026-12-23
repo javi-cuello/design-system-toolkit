@@ -105,6 +105,18 @@ ok('a name reads as a button in any spelling, and a radio, a group or a bar of b
     ok("a boolean that draws a control's variant is asked for its checked and disabled state by what it does, not by its name, and one that shows a layer is not",
       asked(at(ruled)) === 'checked-axis props.deaktiviert,disabled-axis props.deaktiviert' && asked(at({ ...ruled, checkedAxis: { Knopf: null } })) === 'disabled-axis props.deaktiviert' && asked(at({ ...ruled, checkedAxis: { Knopf: null }, disabledAxis: null })) === ''
       && asked(at({ ...ruled, disabledAxis: 'Deaktiviert', checkedAxis: { Knopf: null } })) === '' && /:disabled/.test(condition(at({ ...ruled, disabledAxis: 'Deaktiviert' }), n, 'deaktiviert', true, { ...ruled, disabledAxis: 'Deaktiviert' })), JSON.stringify([asked(at(ruled)), asked(at({ ...ruled, checkedAxis: { Knopf: null } })), asked(at({ ...ruled, checkedAxis: { Knopf: null }, disabledAxis: null })), asked(at({ ...ruled, disabledAxis: 'Deaktiviert', checkedAxis: { Knopf: null } }))]));
+    // a library that states the house's own word has stated it; one that states nothing rests on the house's words for its
+    // states, asked of it like any other (drawn as they were)
+    const words = (component) => ({ component, props: { state: { type: 'enum', role: 'interaction', figma: 'State', default: 'enabled', values: ['enabled', 'hover', 'loading'], figmaValues: ['Enabled', 'Hover', 'Loading'], pointer: ['hover'] }, on: { type: 'boolean', default: false, figma: 'On' } },
+      anatomy: { root: { kind: 'container' } }, variants: [{ when: { on: true }, set: { 'root.opacity': 0.4 } }] });
+    const defaults = createRequire(import.meta.url)('../../standards/audit-settings.json')['audit-defaults'], own2 = (variants) => P.flatSettings(defaults, { variants: { checkedAxis: { Knopf: null }, ...variants }, components: { elements: { Knopf: 'button' } } });
+    const of2 = (variants) => { const c = words('Knopf'); P.recordSettings(c, own2(variants)); return c; }, held2 = { pseudo: null, source: src };
+    const all2 = { disabledAxis: 'Disabled', pseudoClasses: HOUSE.pseudoClasses, busyStates: HOUSE.busyStates };
+    ok("the house's words for a hover, a busy state and the disabled axis are asked for where the library states none of them",
+      asked(of2({})) === 'state-value props.state=hover,state-value props.state=loading,disabled-axis props.on' && /^State=Hover: .*the house's word.*:hover until/.test(unsaidSettings(of2({}))[0].why), JSON.stringify(unsaidSettings(of2({}))));
+    ok('…and none is where it states them, the same words or not, or rules the value, for one component or for all',
+      asked(of2(all2)) === '' && asked(of2({ ...all2, busyStates: undefined, stateValues: { '*': { 'State=Loading': held2 } } })) === '' && asked(of2({ disabledAxis: 'Disabled', stateValues: { Knopf: { 'State=Hover': { ...held2, pseudo: ':hover' } }, '*': { 'State=Loading': held2 } } })) === '',
+      JSON.stringify([asked(of2(all2)), asked(of2({ ...all2, busyStates: undefined, stateValues: { '*': { 'State=Loading': held2 } } })), asked(of2({ disabledAxis: 'Disabled', stateValues: { Knopf: { 'State=Hover': { ...held2, pseudo: ':hover' } }, '*': { 'State=Loading': held2 } } }))]));
     // the text entry by component name (2026-12-15: one library's search field is an <input>, its select field a <select>
     // whose empty first option is the placeholder): each stated is read (null, none, said), one left out is unsaid
     const entryNamed = (component) => ({ ...house.entry, component });

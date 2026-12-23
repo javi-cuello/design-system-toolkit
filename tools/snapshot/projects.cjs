@@ -958,8 +958,9 @@ function flatSettings(house, lib, naming = {}, a11yTarget = null, kinds = null) 
   if (kinds && typeof kinds === 'object' && Object.keys(kinds).length) t.componentKinds = kinds;
   // (a library ruled Figma's says so with its settings, so a contract alone tells whose its names are: to-markup namedByCode)
   if (sourceIn(lib) === 'figma') t.source = 'figma';
-  // which components keys the library states itself, so a minimum it states is held as its own, not as the house's reference
-  t.stated = Object.keys(lib.components || {});
+  // which keys the library states itself, so a minimum it states is held as its own, not as the house's reference, and a
+  // word it states is its own though it is the house's too (to-code unsaidSettings)
+  t.stated = SECTIONS.flatMap((sec) => Object.keys(lib[sec] || {}));
   if (typeof t.a11yTarget === 'string') {
     t.a11yLevel = a11yLevelOf(t.a11yTarget) || 'AA';
     const row = (t.wcagLevels || {})[t.a11yLevel];
@@ -1312,9 +1313,15 @@ function recordSettings(c, settings) {
  * Figma's own spelling): one word is a press in a button and the current item in a menu. A value that states two things
  * (a tile's "Hover (expanded)") gives its held half as `attribute`, the selector of what the product sets there
  * (`[aria-expanded="true"]`), and a source for each half. The library's settings with that component's rulings over its
- * `pseudoClasses` and `pointerStates`, the attributes as `stateAttributes`; the settings themselves where it has none. */
+ * `pseudoClasses` and `pointerStates`, the attributes as `stateAttributes`; the settings themselves where it has none.
+ * `"*"` in a component's place is every component of the library, a component's own ruling of the value winning. */
 const { slug: stateKey } = require('./spec.cjs');
-const statesRuled = (t, component) => (t && t.stateValues && Object.prototype.hasOwnProperty.call(t.stateValues, component) ? t.stateValues[component] : null);
+const statesRuled = (t, component) => {
+  const all = (t && t.stateValues) || {}, of = (n) => (Object.prototype.hasOwnProperty.call(all, n) ? all[n] : null), own = of(component), every = of('*');
+  if (!isObject(every) || (own !== null && !isObject(own))) return own;
+  const said = new Set(Object.keys(own || {}).map(stateKey));
+  return { ...Object.fromEntries(Object.entries(every).filter(([k]) => !said.has(stateKey(k)))), ...own };
+};
 const valueRuled = (t, key) => (key.startsWith(`${t.stateAxis}=`) ? key.slice(t.stateAxis.length + 1) : null);
 const RULED = new WeakMap();
 function componentSettings(t, component) {
@@ -1339,9 +1346,15 @@ function componentSettings(t, component) {
   }
   return memo.get(component);
 }
-/* The state values a component's settings rule held, not pointed at (`pseudo` null), as its contract spells them: an
-   attribute is their right spelling (css-lint stateAsAttribute). */
-const heldStates = (c) => { const t = c && c[CARRIED]; return Object.entries(statesRuled(t, c && c.component) || {}).filter(([k, x]) => x.pseudo === null && valueRuled(t, k) !== null).map(([k]) => stateKey(valueRuled(t, k))); };
+/* The state values a component's settings rule, as its contract spells them, each to its ruling: a `"*"` ruling reaches a
+   value spelled exactly as it is. */
+function ruledStates(c) {
+  const t = c && c[CARRIED], has = new Set(Object.values((c && c.props) || {}).filter((p) => p && p.role === 'interaction').flatMap((p) => p.figmaValues || p.values || []));
+  return Object.fromEntries(Object.entries(statesRuled(t, c && c.component) || {}).map(([k, x]) => [valueRuled(t, k), x]).filter(([v]) => v !== null && has.has(v)).map(([v, x]) => [stateKey(v), x]));
+}
+/* …and those of them ruled held, not pointed at (`pseudo` null): an attribute is their right spelling (css-lint
+   stateAsAttribute). */
+const heldStates = (c) => Object.entries(ruledStates(c)).filter(([, x]) => x.pseudo === null).map(([k]) => k);
 /* Why a component's rulings cannot be read, whatever its design holds, a line each: one that is no object, a field
    nothing reads, no pseudo-class of CSS's (css-values.json, mdn-data's list; one that takes no argument), no source. */
 const isObject = (x) => !!x && typeof x === 'object' && !Array.isArray(x);
@@ -1370,8 +1383,13 @@ function stateValuesRefused(held) {
     const t = settings || {}, all = t.stateValues;
     if (all === undefined || all === null) continue;
     if (!isObject(all)) { out.add('not an object, "<component>" to its rulings'); continue; }
-    for (const [n, own] of Object.entries(all)) { if (!names.has(n)) out.add(`${n}: the design has no such component`); for (const line of rulingsRefused(n, own)) out.add(line); }
-    const own = statesRuled(t, c.component);
+    for (const [n, own] of Object.entries(all)) { if (n !== '*' && !names.has(n)) out.add(`${n}: the design has no such component`); for (const line of rulingsRefused(n, own)) out.add(line); }
+    for (const key of isObject(all['*']) ? Object.keys(all['*']) : []) {
+      const v = valueRuled(t, key);
+      if (v === null) out.add(`*, ${key}: names no value of the state axis${t.stateAxis ? `, ${t.stateAxis}` : ''}`);
+      else if (!held.some(([d, s]) => s && s.stateValues === all && Object.values(d.props || {}).some((q) => q && q.role === 'interaction' && (q.figmaValues || q.values || []).includes(v)))) out.add(`*, ${key}: no component of the design has such a value`);
+    }
+    const own = Object.prototype.hasOwnProperty.call(all, c.component) ? all[c.component] : null;
     for (const key of isObject(own) ? Object.keys(own) : []) {
       const at = `${c.component}, ${key}`, v = valueRuled(t, key), p = Object.values(c.props || {}).find((q) => q && q.role === 'interaction');
       if (v === null || !p) out.add(`${at}: names no value of its state axis${t.stateAxis ? `, ${t.stateAxis}` : ''}`);
@@ -1635,7 +1653,7 @@ function judgedHomes() {
   return [...seen.values()];
 }
 
-module.exports = { says, componentSettings, heldStates, stateValuesRefused, sourceIn, currentColorTokenOf, undrawnPointerStates, undrawnPointerSaid, archived, judgedHomes, homeIn, a11yLevelOf, DECISIONS, decisionsOf, decisionsText, rulingsDocOf, CONTEXT, root, defaultRoot, MAIN, mainOf, PUBLIC_MARK, rootsFile, registeredRoots, publicRoot, privateRoots, dtcgOf, prefixedOf, saidOnce, fileSettings, recordSettings, contractSettings, forComponent, tokenSettings, DASHBOARD_WHY, textKey, siblings, repoDirOf, storeLibraries, tokensOf, mainsIn, storeMains, appendRuling, removeRuling, SECTIONS, esc, cells, EDITOR_PORT, HOME, notFound, homeOf, interfaceLimits, librarySettingsFor, create, homes, labelOf, repos, flatSettings, codeProfile, auditRecords, libraryRoles, ROLES, EXIT, KINDS, MARKERS, PHASES, coded, archivedHome, auditContext, deriveOptions, deriveOptionsFor, validatorStates, fenced, setLibrary, setRepoConfig, keepUnclaimed, unclaimed, dropUnclaimed: drop, LARGEST, fileIdent, fileLabel, rulings, rulingKey, rulingsOf, walkRulings, status, entries, expand, figmaKey, identify, kindOf, assetOf, rolesOfFile, auditOf, layout, locate, names, namesOf, project, projects, route, routing, say, under, belowZeroOf, tokenRangeOf };
+module.exports = { says, componentSettings, heldStates, stateValuesRefused, sourceIn, currentColorTokenOf, undrawnPointerStates, undrawnPointerSaid, archived, judgedHomes, homeIn, a11yLevelOf, DECISIONS, decisionsOf, decisionsText, rulingsDocOf, CONTEXT, root, defaultRoot, MAIN, mainOf, PUBLIC_MARK, rootsFile, registeredRoots, publicRoot, privateRoots, dtcgOf, prefixedOf, saidOnce, fileSettings, recordSettings, contractSettings, forComponent, tokenSettings, DASHBOARD_WHY, textKey, siblings, repoDirOf, storeLibraries, tokensOf, mainsIn, storeMains, appendRuling, removeRuling, SECTIONS, esc, cells, EDITOR_PORT, HOME, notFound, homeOf, interfaceLimits, librarySettingsFor, create, homes, labelOf, repos, flatSettings, codeProfile, auditRecords, libraryRoles, ROLES, EXIT, KINDS, MARKERS, PHASES, coded, archivedHome, auditContext, deriveOptions, deriveOptionsFor, validatorStates, fenced, setLibrary, setRepoConfig, keepUnclaimed, unclaimed, dropUnclaimed: drop, LARGEST, fileIdent, fileLabel, rulings, rulingKey, rulingsOf, walkRulings, status, entries, expand, figmaKey, identify, kindOf, assetOf, rolesOfFile, auditOf, layout, locate, names, namesOf, project, projects, route, routing, say, under, belowZeroOf, tokenRangeOf, ruledStates };
 
 // Every project and its home, one per line, for the shell scripts:
 //   node tools/snapshot/projects.cjs homes [--judged]    → <label><TAB><home>

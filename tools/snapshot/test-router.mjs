@@ -2997,6 +2997,30 @@ test('a state value ruled for one component is its own: a press in one, held in 
   assert.match(bad({ 'State=Active': { pseudo: ':active', source: src, atribute: '[a]' } }), /atribute: no field of a ruling/);
 });
 
+test('a state value ruled for the whole library ("*") is every component\'s that has it, a component\'s own ruling winning', () => {
+  const src = 'https://example.com/x.scss#L1', set = (stateValues) => contract.flatSettings({ variants: { stateAxis: 'State', pseudoClasses: { Hover: ':hover' } } }, { variants: { stateValues } });
+  const made = (component, figmaValues = ['Enabled', 'Hover', 'Off']) => ({ component, props: { state: { type: 'enum', role: 'interaction', values: figmaValues.map((v) => v.toLowerCase()), figmaValues, pointer: ['hover'] } } });
+  const held = (c, t) => contract.heldStates(contract.recordSettings(c, t));
+  const t = set({ '*': { 'State=Off': { pseudo: null, source: src } }, Link: { 'State=Off': { pseudo: ':active', source: src } } });
+  assert.deepStrictEqual([held(made('Button'), t), held(made('Menu item'), t)], [['off'], ['off']], 'one ruling settles both');
+  const link = contract.recordSettings(made('Link'), t);
+  assert.deepStrictEqual([contract.heldStates(link), link.props.state.pointer, contract.contractSettings(link).pseudoClasses.Off], [[], ['hover', 'off'], ':active'], 'its own wins');
+  // (an exact value, as Figma spells it: another spelling is another value, and one the component has not is not its)
+  assert.deepStrictEqual([held(made('Tag', ['Enabled', 'OFF']), t), held(made('Card', ['Enabled', 'Hover']), t)], [[], []]);
+  const no = (every, cs = [made('Button')]) => contract.stateValuesRefused(cs.map((c) => [c, set({ '*': every })])).join('; ');
+  assert.strictEqual(no({ 'State=Off': { pseudo: null, source: src } }), '');
+  assert.match(no({ 'State=Off': { pseudo: null } }), /^\*, State=Off: says no source$/);
+  assert.match(no({ 'State=Gone': { pseudo: null, source: src } }), /^\*, State=Gone: no component of the design has such a value$/);
+  // (never a bare word, nor an axis of another name)
+  for (const key of ['Off', 'Mood=Off', 'state=Off']) assert.match(no({ [key]: { pseudo: null, source: src } }), /names no value of the state axis, State$/, key);
+});
+
+test('settings say which keys the library stated itself, a value equal to the house\'s among them', () => {
+  const house = { variants: { disabledAxis: 'Disabled', pseudoClasses: { Hover: ':hover' } }, components: { minTarget: 24 } };
+  assert.deepStrictEqual(contract.flatSettings(house, {}).stated, []);
+  assert.deepStrictEqual(contract.flatSettings(house, { variants: { disabledAxis: 'Disabled' }, components: { minTarget: 24 } }).stated.sort(), ['disabledAxis', 'minTarget']);
+});
+
 test('a library\'s state rulings are held to its design where its settings load, so every reader is refused alike', () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'state-values-')); // projects-path: the run's own root
   try {
