@@ -1376,4 +1376,29 @@ const contract = () => ({ contract: 1, component: 'Chip', props: { size: { type:
   { const x = compareVariables(token({ types: { Red: 'EASING', Danger: 'TIMING' } }), answer); assert.deepEqual([x.rows, x.skipped["types: an easing's or a timing's, REST has no such type"]], [compareVariables(token({}), answer).rows, 2]); }
   assert.deepEqual([compareVariables(token({ scopes: undefined, codeSyntax: undefined }), answer).skipped, compareVariables(token({}), { meta: {} }).checked], [{ 'type: the store keeps none': 2, 'scopes: the store keeps none': 2, 'codeSyntax: the store keeps none': 2 }, 0], 'a store from before a fact was kept is unread, and an empty answer checks nothing');
 }
+/* ---- nothing falls silent: what a store's older walk could not hold, and what either side leaves out, is a skip by name */
+{
+  const at = { relativeTransform: T(3, 4), size: { x: 10, y: 10 } }, ink = { r: 0, g: 0, b: 0, a: 1 };
+  const doc = (o) => ({ id: '1:1', name: 'Box', type: 'COMPONENT', relativeTransform: T(0, 0), size: { x: 50, y: 50 }, children: [{ id: '1:2', name: 'Bar', type: 'FRAME', ...at, ...o }] });
+  const by = (walk) => ({ styles: {}, components: {}, componentSets: {}, mains: () => null, icons: new Set(), walk });
+  const spec = (d, on, walk) => compareSpec('box', d, { name: 'Box', variants: [{ name: 'Box', type: 'COMPONENT', w: 50, h: 50, children: [{ name: 'Bar', type: 'FRAME', w: 10, h: 10, x: 3, y: 4, index: 0, ...on }] }] }, by(walk));
+  const part = (d, says, walk) => compareContract('box', d, { component: 'Box', props: {}, variants: [], anatomy: { root: { kind: 'container' }, bar: { kind: 'container', parent: 'root', ...says } } }, by(walk));
+  const OLD = (k) => `${k}: stated by REST, not recorded by the store's older walk`;
+  const wrap = { layoutMode: 'HORIZONTAL', layoutWrap: 'WRAP', counterAxisAlignContent: 'SPACE_BETWEEN' }, line = { strokes: [{ type: 'SOLID', color: ink }], strokeWeight: 1, strokeAlign: 'INSIDE' };
+  const link = { interactions: [{ trigger: { type: 'ON_CLICK' }, actions: [{ type: 'BACK' }] }] };
+  for (const [o, sk, ck] of [[wrap, 'counterAxisAlignContent', 'layout'], [{ ...line, strokeMiterAngle: 60 }, 'strokeMiterLimit', 'border'], [{ ...line, strokeJoin: 'ROUND' }, 'strokeJoin', 'border'], [{ blendMode: 'NORMAL' }, 'blendMode', 'blend'],
+    [{ fills: [{ type: 'SOLID', color: ink, blendMode: 'MULTIPLY' }] }, 'fills', 'background'], [{ scrollBehavior: 'STICKY_SCROLLS' }, 'position', 'position'], [{ overflowDirection: 'VERTICAL_SCROLLING' }, 'overflowDirection', 'overflowDirection'], [link, 'reactions', 'reactions']]) {
+    const d = doc(o), was = [spec(d, {}, '0.143.0'), part(d, {}, '0.143.0')], now = [spec(d, {}), part(d, {})];
+    assert.deepEqual(was.map((x, i) => x.skipped[OLD([sk, ck][i])]), [1, 1], `${sk}: an older walk's silence is counted, by name`);
+    assert.deepEqual(now.map((x, i) => x.skipped[OLD([sk, ck][i])]), [undefined, undefined], `${sk}: and the newest walk's is held, never excused`);
+    assert.ok(now.every((x) => x.rows.length > 0), `${sk}: a row there`);
+  }
+  // every field a stored layer or a part holds is compared or skipped by its name, one nobody has heard of included
+  const names = (x) => [...x.rows.map((r) => r.kind.split(':')[1]), ...Object.keys(x.skipped).map((k) => k.split(/[:. ]/)[0])];
+  const odd = (keys) => Object.fromEntries(keys.map((k) => [k, ['zz']])), S = ['paths', 'outline', 'unrecorded', 'reactions', 'zzNew'], C = ['paths', 'modes', 'canvas', 'shows', 'filled', 'order', 'zzNew'];
+  for (const walk of [undefined, '0.143.0']) {
+    const a = names(spec(doc({}), { ...odd(S), reactions: [{ trigger: { type: 'ON_CLICK' }, actions: [] }] }, walk)), b = names(part(doc({}), odd(C), walk));
+    assert.deepEqual([S.filter((k) => !a.includes(k)), C.filter((k) => !b.includes(k))], [[], []], 'a field compared nowhere says so');
+  }
+}
 console.log('oracle-figma: ok');

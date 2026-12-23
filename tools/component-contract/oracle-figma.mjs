@@ -105,7 +105,7 @@ export const FIELDS = [
   // per layer
   { spec: 'type', contract: 'kind', rest: 'type', how: 'value' },
   { spec: 'w, h', contract: 'width, height', rest: 'size; layoutSizingHorizontal/Vertical; boundVariables.width/height', how: 'value' },
-  { spec: 'x, y, index', contract: 'order, absolute.x/y', rest: 'relativeTransform; children order', how: 'value' },
+  { spec: 'x, y, index', contract: 'absolute.x/y', rest: 'relativeTransform; children order (the spec\'s alone)', how: 'value' },
   { contract: 'absolute.end/bottom', rest: 'parent size less x + w', how: 'where-stated' },
   { spec: 'rotation, flip, visual', contract: 'rotation, flip', rest: 'relativeTransform; absoluteBoundingBox', how: 'value' },
   { spec: 'layout, pad, gap, wrap, crossGap, align, firstOnTop', contract: 'layout.*', rest: 'layoutMode, padding*, itemSpacing, layoutWrap, counterAxisSpacing, primary/counterAxisAlignItems, itemReverseZIndex', how: 'value' },
@@ -514,6 +514,11 @@ function listed(t, variant, p, field, theirs, ours, placed, ctx = null, self = n
   if (notes && placed) { const own = b.filter((x) => a.some((y) => same(x, y))); if (own.length < b.length) t.skip(`${field}: a placed layer's, its component's own`); if (own.length === a.length) b = own; }
   t.check(variant, p, field, a, b);
 }
+/* A layer's reactions, held from the walk that first recorded them (0.145.0); before it, what either side has is said. */
+function reacted(t, variant, p, n, ours, ctx, self = null) {
+  if (since(ctx.walk, '0.145.0')) listed(t, variant, p, 'reactions', n.interactions, ours, false, ctx, self);
+  else if ((n.interactions || []).length || (ours || []).length) t.skip('reactions: stated by REST, not recorded by the store\'s older walk');
+}
 /* A layer's facts recorded from 0.145.0, said alike by the walk and the contract. */
 function lateFacts(n, ctx) {
   const o = {};
@@ -750,6 +755,13 @@ function tally(component, against) {
   t.skip = (why, n = 1) => { t.skipped[why] = (t.skipped[why] || 0) + n; };
   return t;
 }
+/* What REST states of a layer that the store's walk was too old to record: `a` as that walk's release reads it, `late` as the
+   newest does. No row, since the store could not hold it, and said by name, so an old store never reads as agreeing. */
+const older = (t, a, late) => { for (const k of new Set([...Object.keys(a), ...Object.keys(late)])) if (!same(a[k], late[k])) t.skip(`${k}: stated by REST, not recorded by the store's older walk`); };
+/* What a stored layer or a contract's part holds that is compared with nothing, said by name (NOT_CHECKABLE's; a part's `order`
+   is not compared, its place in the tree being its parent's and its name's). */
+const UNHELD = { spec: ['paths', 'outline', 'unrecorded'], contract: ['order', 'paths', 'modes', 'canvas', 'shows', 'filled'] };
+const unheld = (t, side, x) => { for (const k of UNHELD[side]) if (x[k] !== undefined) t.skip(`${k}: compared with nothing`); };
 /* The REST keys of a layer the oracle reads nowhere. A layer's REST JSON is read through `track`, which notes every key
    a comparison asks for; each key a layer carries that nothing asked for is skipped, counted by name (`REST key not
    read: k`), never passed over: a key Figma adds, or one FIELDS has no row for, shows in the report instead of
@@ -840,7 +852,7 @@ export function compareSpec(component, rawNode, spec, ctx) {
     t.check(v.name, '$root', 'variant', true, true);
     const walked = restWalk(v, ctx);
     if (isSet) { const p = placeOf(v); walked.place = { x: p.x, y: p.y }; }
-    diffTree(walked, s, v, t, ctx);
+    diffTree(walked, s, v, t, ctx, ctx.walk ? restWalk(v, { ...ctx, walk: null }) : null);
   }
   // a stored variant Figma does not draw, other than a flipped boolean's (the walk's own: skipped)
   const booleans = Object.entries(defs).filter(([, d]) => d.type === 'BOOLEAN').map(([k]) => bare(k));
@@ -889,20 +901,23 @@ export function compareVariables(tokens, answer) {
 // (REST also drops the line a bold heading ends, so the words are held with no space between them)
 export const plainText = (t) => String(t || '').replace(/^[ \t]*(?:[-*+]|\d+\.)[ \t]+/gm, '').replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/&#(\d+);/g, (_, c) => String.fromCodePoint(+c)).replace(/(\*\*|__|\*|_|`)(\S(?:.*?\S)?)\1/g, '$2').replace(/\\([\\`*_{}[\]()#+\-.!])/g, '$1').replace(/[\s﻿​]+/g, '');
 
-function diffTree(walked, stored, restRoot, t, ctx) {
+function diffTree(walked, stored, restRoot, t, ctx, latest = null) {
   const { walk } = ctx;
   const variant = walked.name;
   const fig = new Map([['$root', walked]]); layerPaths(walked, (n, p) => { fig.set(p, n); });
   const ours = new Map([['$root', stored]]); layerPaths(stored, (n, p) => { ours.set(p, n); });
   const rest = byPath(restRoot);
+  const late = new Map([['$root', latest]]); if (latest) layerPaths(latest, (n, p) => { late.set(p, n); });
   for (const [p, f] of fig) {
     const o = ours.get(p);
     if (!o) { if (ours.has(parentPath(p))) t.differ(variant, p, 'layer', 'present', 'missing'); continue; }
     t.check(variant, p, 'layer', true, true);
     const a = restOurs(f), b = specOurs(o, rest.get(p));
+    if (late.get(p)) older(t, restOurs(f), restOurs({ place: f.place, ...late.get(p) }));
+    unheld(t, 'spec', o);
     if (p === '$root') { delete a.name; delete b.name; }
     const n = rest.get(p); delete b.reactions;
-    if (n) { listed(t, variant, p, 'notes', n.annotations, o.notes, String(n.id).startsWith('I') || n.type === 'INSTANCE'); if (since(walk, '0.145.0')) listed(t, variant, p, 'reactions', n.interactions, o.reactions, false, ctx); }
+    if (n) { listed(t, variant, p, 'notes', n.annotations, o.notes, String(n.id).startsWith('I') || n.type === 'INSTANCE'); reacted(t, variant, p, n, o.reactions, ctx); }
     if (!('numberOfFixedChildren' in b) && a.numberOfFixedChildren && autoLaid(n)) { delete a.numberOfFixedChildren; t.skip(FLOW); }
     if (!('scrollBehavior' in b) && a.scrollBehavior && autoLaid(rest.get(parentPath(p)))) { delete a.scrollBehavior; t.skip(FLOW); }
     if (f.textStyle === 'mixed' && b.bindings) { const all = Object.entries(b.bindings), kept = all.filter(([x]) => !BOUND_TEXT.includes(x)); if (kept.length < all.length) { t.skip('bindings: a mixed text\'s own, unread'); if (kept.length) b.bindings = Object.fromEntries(kept); else delete b.bindings; } }
@@ -1427,7 +1442,8 @@ export function compareContract(component, rawNode, contract, ctx) {
       // turned on its own axes by the contract that says its size: the host's, else the main's that does
       const turnedHere = turned.has(id) || (!!says && says.turned && !('width' in part) && !('height' in part));
       // (a layer inside a placed instance names its component's properties, never this one's unless by this one's key: refId)
-      const a = restPart(n, n === v ? null : parent, ctx, ownProps(n), n === v ? null : frameOf(n), { turned: turnedHere });
+      const a = partAt(n, n === v ? null : parent, ownProps(n), n === v ? null : frameOf(n), { turned: turnedHere });
+      unheld(t, 'contract', part);
       let b = partOurs(part);
       // an instance, and a layer inside one, says what differs from its component (derive's ownStyling): what it leaves
       // unsaid is its main's, read from the main's own contract expanded at the instance's props, the host's word over
@@ -1451,13 +1467,18 @@ export function compareContract(component, rawNode, contract, ctx) {
       if (!said && away && away.inside && !away.overridden.size && !away.shown) { t.skip(away.why); continue; }
       if (!said) { if (whole) t.differ(v.name, p, 'part', 'present', 'missing'); else t.differ(v.name, p, 'not stated', 'present', undefined); continue; }
       t.check(v.name, p, 'part', true, true);
-      const a = restPart(node, parentOf.get(node) || null, ctx, ownProps(node), frameOf(node), { turned: !!mainTurned });
+      const a = partAt(node, parentOf.get(node) || null, ownProps(node), frameOf(node), { turned: !!mainTurned });
       if (!whole) { if (away) aside(v.name, p, a, said, away); else unstated(v.name, p, a, said); }
       fields(v.name, p, node, a, said, {}, constrained(node, parentOf.get(node), geo, {}), parentOf.get(node));
     }
   }
   return result(t, rawNode, seen);
 
+  function partAt(n, parent, props, frame, how) {
+    const a = restPart(n, parent, ctx, props, frame, how);
+    if (ctx.walk) older(t, a, restPart(n, parent, { ...ctx, walk: null }, props, frame, how));
+    return a;
+  }
   function fields(vname, id, n, a, b, part, moved = null, parent = null) {
     // a layer a resized instance's constraints move: its main's place and size where they put it (constrained, below)
     const loose = new Set();
@@ -1501,7 +1522,7 @@ export function compareContract(component, rawNode, contract, ctx) {
     if (a.position === 'fixed' && (!b.position || b.position === 'absolute') && autoLaid(parent)) { if (n.layoutPositioning === 'ABSOLUTE') a.position = 'absolute'; else delete a.position; t.skip(FLOW); }
     if (b.annotations || b.reactions) { b = { ...b }; delete b.annotations; delete b.reactions; }
     listed(t, vname, id, 'annotations', n.annotations, part.annotations, String(n.id).startsWith('I') || n.type === 'INSTANCE');
-    if (since(ctx.walk, '0.145.0')) listed(t, vname, id, 'reactions', n.interactions, part.reactions, false, ctx, (ctx.componentSets[rawNode.id] || {}).key);
+    reacted(t, vname, id, n, part.reactions, ctx, (ctx.componentSets[rawNode.id] || {}).key);
     for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) {
       if (k === 'absolute') {
         // x and y wherever either side places the layer, end and bottom where the contract states them
