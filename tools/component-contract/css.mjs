@@ -673,6 +673,9 @@ export function declarations(e, { vector = false, root = false, holds = false, r
     // several are chained, the top one first, before the layer's own blur, which blurs them with it
     const top = [], drawn = [], own = (l) => ([l.x, l.y, l.blur, l.spread].some(literal) || raw(l.color) ? NOTE : undefined);
     let topNote, drawnNote;
+    // (a colour of its own with no alpha, no opacity or blend beside it: nothing behind it shows. A token's value is not
+    // held here, nor an image's alpha, so neither is taken for one)
+    const opaque = (f) => (solid(f) ? (f.opacity === undefined || f.opacity === 1) && (!f.blendMode || f.blendMode === 'NORMAL') && opaque(f.color) : typeof f === 'string' && /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(f));
     for (const l of shadowOrder(shadow.layers)) {
       if (l.type === 'LAYER_BLUR' || l.type === 'BACKGROUND_BLUR') continue;
       if (l.type !== 'DROP_SHADOW' && l.type !== 'INNER_SHADOW') { unread.push(`shadow (a ${String(l.type).toLowerCase().replace(/_/g, ' ')} layer, which no ${shades} draws)`); continue; }
@@ -682,6 +685,11 @@ export function declarations(e, { vector = false, root = false, holds = false, r
       if (!boxed && l.spread) unread.push(`shadow (its spread ${l.spread}, which no ${shades} takes)`);
       if (own(l)) { if (!boxed) drawnNote = NOTE; else if (lifted && lifted.has(l)) topNote = NOTE; else ringNote = NOTE; }
       (!boxed ? drawn : lifted && lifted.has(l) ? top : rings).push(`${l.type === 'INNER_SHADOW' ? 'inset ' : ''}${parts.join(' ')}`);
+      // (shown behind the layer too, Figma's showShadowBehindNode (plugin typings, DropShadowEffect: "behind translucent or
+      // transparent pixels within the node's geometry"): an outer box-shadow "is clipped inside the border-box of the
+      // element" (CSS Backgrounds 3, https://www.w3.org/TR/css-backgrounds-3/#shadow-shape), so it is said where the fill
+      // may be seen through; a text-shadow is not clipped (CSS Text Decoration 3, https://www.w3.org/TR/css-text-decor-3/#text-shadow-property))
+      if (boxed && l.type === 'DROP_SHADOW' && l.showShadowBehindNode === true && ![].concat(bg ?? []).some(opaque)) unread.push('shadow.showShadowBehindNode (true: a box-shadow is clipped inside the border box, so none shows behind a see-through fill)');
       if (lifted && lifted.has(l)) continue;
       // (a layer blended other than NORMAL, Figma's default (snapshot 0.135.0): no box-shadow layer carries a blend mode
       // (CSS Backgrounds 3, https://www.w3.org/TR/css-backgrounds-3/#box-shadow) and mix-blend-mode blends the whole

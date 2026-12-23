@@ -551,4 +551,17 @@ ok('a paint cleared on one side and unrecorded on the other is no paint either w
   ok('a paint of a type not known is said by its type, never read as a colour of that name', f.value === undefined && /a hologram paint/.test(f.unread.join()));
   const t = (lineHeight) => R.typeFromFigma({ fontSize: 14, fontFamily: 'Brand Sans', fontStyle: 'Regular', lineHeight });
   ok('a line height recorded as 0 is no Auto', t('0') === null && t('0%') === null && /14\/0 /.test(t('auto')) && /14\/20 /.test(t('20'))); }
+// (a drop shadow Figma shows behind a see-through box, showShadowBehindNode: an outer box-shadow "is clipped inside the
+// border-box of the element", https://www.w3.org/TR/css-backgrounds-3/#shadow-shape; a text's or a path's is not clipped,
+// https://www.w3.org/TR/css-text-decor-3/#text-shadow-property)
+{ const said = (o, behind = true, type = 'DROP_SHADOW', kind = 'container') => declarations({ kind, width: 10, height: 10, ...o, shadow: { layers: [{ type, x: 0, y: 2, blur: 4, spread: 0, color: '#000000', ...(behind !== null && { showShadowBehindNode: behind }) }] } }, {}, names).unread.filter((u) => u.startsWith('shadow.showShadowBehindNode (')).length;
+  const solid = (o) => ({ background: { type: 'SOLID', color: '#ffffff', ...o } });
+  // covers to-code: shadow-behind-node
+  ok('a drop shadow shown behind a box CSS clips it from is said where the fill may be seen through: none, a token, a translucent or blended colour',
+    [{}, { background: 'Surface/x' }, { background: '#ffffff80' }, { background: 'rgba(0, 0, 0, 0.5)' }, solid({ opacity: 0.5 }), solid({ blendMode: 'MULTIPLY' }), solid({ color: 'Surface/x' }), { background: ['Surface/x', '#ffffff80'] }].every((o) => said(o) === 1), JSON.stringify(said({})));
+  ok('…and not where the fill hides it, where Figma does not show it, on an inner shadow, or on a text, whose shadow CSS draws behind it',
+    [{ background: '#ffffff' }, solid(), solid({ opacity: 1, blendMode: 'NORMAL' }), { background: ['#ffffff', 'Surface/x'] }].every((o) => said(o) === 0) && said({}, false) === 0 && said({}, null) === 0 && said({}, true, 'INNER_SHADOW') === 0 && said({}, true, 'DROP_SHADOW', 'text') === 0); }
+// (a blur that grows across the layer: blur() takes one standard deviation, https://www.w3.org/TR/filter-effects-1/#funcdef-filter-blur)
+// covers to-code: progressive-blur
+ok('a layer or background blur that grows across the box is said, and no blur of one radius is written for it', ['LAYER_BLUR', 'BACKGROUND_BLUR'].every((type) => { const r = declarations({ kind: 'container', width: 10, height: 10, shadow: { layers: [{ type, blur: 12, blurType: 'PROGRESSIVE', startRadius: 2, startOffset: { x: 0.5, y: 0 }, endOffset: { x: 0.5, y: 1 } }] } }, {}, names); return r.unread.some((u) => /^shadow \(a progressive (layer|background) blur/.test(u)) && !r.decls.some(([p]) => /filter/.test(p)); }));
 console.log(`${n}/${n} passed`);
