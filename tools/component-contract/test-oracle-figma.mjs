@@ -170,6 +170,24 @@ if (process.argv[2] === '--rest-words') { fs.writeFileSync(REST_WORDS, `${JSON.s
     const none = run(new Map());
     assert.deepEqual(none.rows.filter((x) => /first|second/i.test(x.path)), []);
     assert.equal(Object.entries(none.skipped).filter(([k]) => /by id alone/.test(k)).reduce((m, [, x]) => m + x, 0), 4, 'two parts and two layers, each counted'); }
+  // an imported main's layers carry this file's ids and its instances' the library's: each is paired by its place among
+  // all the main's layers, hidden ones counted, in the main the instance names by id, whatever it is named
+  // (figma-fact:remote-main-ids-differ, no-nested-position-override); another copy of that main, or a swapped nested one, is not
+  { const T1 = [[1, 0, 0], [0, 1, 0]], box = (id, name, w, more = {}) => ({ id, name, type: 'RECTANGLE', size: { x: w, y: 10 }, relativeTransform: T1, ...more });
+    const node = { id: '1:1', name: 'Host', type: 'COMPONENT', size: { x: 100, y: 10 }, relativeTransform: T1, children: [box('1:2', 'Mark', 50, { type: 'INSTANCE', componentId: '7:1', componentProperties: {}, overrides: [{ id: 'I1:2;900:3', overriddenFields: ['opacity'] }], children: [
+      box('I1:2;900:1', 'Gone', 5, { visible: false }), box('I1:2;900:2', 'Second', 20), box('I1:2;900:3', 'First', 31),
+      box('I1:2;900:4', 'Dot', 8, { type: 'INSTANCE', componentId: '8:1', componentProperties: {}, children: [box('I1:2;900:4;950:1', 'Ink', 4)] })] })] };
+    const c = { props: {}, anatomy: { root: { kind: 'container' }, mark: { kind: 'instance', parent: 'root', component: 'Mark', key: 'km' } }, variants: [] };
+    const main = { component: 'Mark', figma: { key: 'km', name: 'Mark' }, props: {}, anatomy: { root: { kind: 'container' }, first: { kind: 'graphic', parent: 'root', width: 20, height: 10 }, second: { kind: 'graphic', parent: 'root', width: 30, height: 10 } }, variants: [] };
+    const tree = (id, dot = '8:1') => ({ id, name: 'Mark', type: 'COMPONENT', children: [{ id: '7:3', name: 'First', type: 'RECTANGLE', index: 1 }, { id: '7:4', name: 'Second', type: 'RECTANGLE', index: 2 }, { id: '7:5', name: 'Dot', type: 'INSTANCE', instanceOfId: dot, index: 3, children: [{ id: 'I7:5;950:1', name: 'Ink', type: 'RECTANGLE', index: 0 }] }] });
+    const parts = new Map([['7:1', 'root'], ['7:3', 'first'], ['7:4', 'second']]);
+    const run = (t) => judged('x', node, c, { styles: {}, components: { '7:1': { key: 'km', name: 'Mark', remote: true }, '8:1': { key: 'kd', name: 'Dot', remote: true } }, componentSets: {}, mains: (k) => (k === 'km' ? main : null), layerParts: (x) => (x === c ? new Map([['1:1', 'root'], ['1:2', 'mark']]) : parts), layerTrees: () => [t] });
+    const widths = (r) => r.rows.filter((x) => x.kind === 'contract:width' && /first/i.test(x.path)).map((x) => [x.path, x.figma, x.ours]);
+    assert.deepEqual(widths(run(tree('7:1'))), [['Mark > First', 31, 30]], 'the third layer is the part recorded third, its hidden sibling counted');
+    assert.deepEqual(widths(run(tree('7:9'))), [], 'another copy of the main: which layer is which is not said');
+    const flat = { root: {}, first: { parent: 'root' }, ink: { parent: 'root' } }, inkIs = new Map([['7:3', 'first'], ['I7:5;950:1', 'ink']]), mark = node.children[0];
+    assert.equal(addressParts(flat, mark, inkIs, { inst: true, trees: [tree('7:1')] }).found.get('ink').id, 'I1:2;900:4;950:1');
+    assert.ok(!addressParts(flat, mark, inkIs, { inst: true, trees: [tree('7:1', '8:2')] }).found.has('ink'), 'a nested instance swapped: its layers are not the main\'s'); }
   // a text's weight is its face's name, as the contract says it: Lucida Grande's Regular is 400 though its file says 500
   { // 2026-12-12 (S2 F46): a list-spaced text's list type read off REST's lineTypes as the walk records it (0.138.0)
     const t = (lineTypes, listSpacing = 8) => restWalk({ id: 't', name: 'T', type: 'TEXT', size: { x: 10, y: 10 }, relativeTransform: [[1, 0, 0], [0, 1, 0]], characters: 'A', style: { fontSize: 14, listSpacing }, ...(lineTypes && { lineTypes }) }, { styles: {}, components: {}, componentSets: {} }, 1, null, 0).listType;
