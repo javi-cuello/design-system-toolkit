@@ -97,6 +97,15 @@ try {
   ok('an entry no rule finds must say byHand', /shape\.mjs: no discovery rule finds it/.test(wrongs([entry(), hand()])) && wrongs([entry(), hand({ byHand: true })]) === '');
   ok('an entry discovery finds may not say byHand', /to-css\.mjs: `byHand`, but discovery finds it/.test(wrongs([entry({ byHand: true })])));
 
+  // the other ways a converter is named, TypeScript included; a name with `to` inside a word is none
+  const named = ['generate-ts.mjs', 'css-to-json.py', 'to-types.ts', 'from-page.tsx', 'x-to-y.jsx'].map((f) => 'tools/b/' + f), plain = ['tools/b/auto-tools.mjs', 'tools/b/generated.mjs', 'tools/b/to-read.md'];
+  for (const f of [...named, ...plain]) put(f, '');
+  put('skills/s/SKILL.md', 'Run `scripts/look.js`, then `scripts/draw.ts`.'); put('skills/s/scripts/draw.ts', '');
+  execFileSync('git', ['-C', root, 'add', '.']);
+  registry([entry()]);
+  ok('a script named generate-*, or *-to-*, or written in TypeScript is found; one that only holds the letters is not', check(root).found.join() === ['skills/s/scripts/draw.ts', 'skills/s/scripts/look.js', 'tools/a/to-css.mjs', ...named].sort().join(), check(root).found.join());
+  execFileSync('git', ['-C', root, 'rm', '-qf', ...named, ...plain, 'skills/s/scripts/draw.ts']);
+
   // a bare name in a SKILL.md: the skill's own file, else the tools' one
   put('skills/s/SKILL.md', 'Run `look.js`, then `shape.mjs`.'); put('tools/a/look.js', ''); execFileSync('git', ['-C', root, 'add', '.']);
   ok('a bare name the skill has no file for is found in tools/; one it has is its own', check(root).found.join() === 'skills/s/scripts/look.js,tools/a/shape.mjs,tools/a/to-css.mjs', check(root).found.join());

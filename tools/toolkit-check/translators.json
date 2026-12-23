@@ -194,7 +194,6 @@
     },
     {
       "path": "tools/tokens/generate-ts.mjs",
-      "byHand": true,
       "sources": [
         "design"
       ],
@@ -318,7 +317,7 @@
       "sources": [
         "design"
       ],
-      "count": "`unstated` from audit, plan, applyPage and apply: gaps, each layer or main component Figma would not read, by id, and a page whose containment scan ran out of time; assisted `primary-by-order`",
+      "count": "`unstated` from audit, plan, applyPage and apply: gaps, each by its id: a layer or main component Figma would not read, a page or component name two share, a title, label, empty state or table it could not prove is this component's, a page whose containment scan ran out of time; assisted `primary-by-order`",
       "gapTests": {
         "design": "skills/figma-properties-table/tests/test-properties-table.js#the skipped layer is named once in unstated.gaps, by its id"
       },
@@ -670,7 +669,8 @@
         "tools/claude-hooks/gates.mjs",
         "tools/component-contract/probes/probe.mjs",
         "tools/figma-audit/probe.mjs",
-        "tools/contract-editor/serve.mjs"
+        "tools/contract-editor/serve.mjs",
+        "tools/component-contract/probes/fixed-size-clamped-to-padding.mjs"
       ]
     },
     {
@@ -705,6 +705,12 @@
         "skills/figma-context-capture/scripts/pass-s1-collections.js",
         "skills/figma-context-capture/scripts/pass-s2-primitives.js",
         "skills/figma-context-capture/scripts/pass-s3-styles.js"
+      ]
+    },
+    {
+      "reason": "pairs a contract's elements with the rendered ones by the values they share, for the differ to compare; one that matches nothing is left unpaired",
+      "paths": [
+        "tools/parity/pair.mjs"
       ]
     }
   ],

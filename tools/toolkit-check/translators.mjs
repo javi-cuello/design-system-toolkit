@@ -8,7 +8,7 @@
  *   … --count gaps                                       the counts, one shapes and gap tests per source owed, of all three over every translator
  *   … --root <dir>                                       another tree (the tests' fixtures)
  *
- * Candidates are the tracked scripts named to-*, from-* or derive*, and the scripts a SKILL.md names. Each is an
+ * Candidates are the tracked scripts named to-*, from-*, derive*, generate-* or *-to-*, and the scripts a SKILL.md names. Each is an
  * entry of translators.json or in its `not` list with a reason. A translator neither rule finds is declared by hand,
  * and says so (`byHand`). `owed` is an object: `count`, `shape`, a source with no gap test, or a named untruth
  * (`invents`). `paid` names, for a `shape` or an untruth no longer owed, the test that shows it gone.
@@ -33,10 +33,10 @@ const skipped = (f) => /(^|\/)(fixtures|tests|node_modules)\//.test(f) || /^test
 /* The tracked files that look like translators. */
 export function candidates(root, files) {
   const tracked = new Set(files), found = new Set();
-  for (const f of files) if (/^(to-|from-|derive)[^/]*\.(mjs|cjs|js|py)$/.test(posix.basename(f))) found.add(f);
+  for (const f of files) if (/^(to-|from-|derive|generate-|[^/]+-to-)[^/]*\.(mjs|cjs|jsx?|tsx?|py)$/.test(posix.basename(f))) found.add(f);
   for (const skill of files.filter((f) => /^skills\/[^/]+\/SKILL\.md$/.test(f))) {
     const dir = posix.dirname(skill);
-    for (const [name] of readFileSync(join(root, skill), 'utf8').matchAll(/[\w@./-]+\.(?:mjs|cjs|js|py)\b/g)) {
+    for (const [name] of readFileSync(join(root, skill), 'utf8').matchAll(/[\w@./-]+\.(?:mjs|cjs|jsx?|tsx?|py)\b/g)) {
       const hits = [posix.join(dir, name), posix.normalize(name)].filter((x) => tracked.has(x)).slice(0, 1);
       // a bare name is every file of the skill that has it, else every file of tools/ that has it
       const named = (under) => files.filter((f) => f.startsWith(under) && posix.basename(f) === name);
