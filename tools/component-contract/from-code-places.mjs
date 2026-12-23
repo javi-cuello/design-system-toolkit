@@ -111,6 +111,8 @@ export function emptyRuleOf(n, forms, min, within = null, unsized = UNSIZED) {
     return out;
   };
   const holdsEmpty = (r) => (r.selectorText && split(r.selectorText).some(ending)) || [...(r.cssRules || [])].some(holdsEmpty);
+  // (whether a rule in it styles the component or an element inside it, a pseudo-element's by the element it is on)
+  const styles = (r) => (r.selectorText && !!scope && split(r.selectorText.replace(/::[\w-]+(\([^)]*\))?/g, '')).some((q) => { try { return scope.matches(q || '*') || !!scope.querySelector(q || '*'); } catch { return false; } })) || [...(r.cssRules || [])].some(styles);
   const visit = (list, parent, layer) => { for (const r of list) {
     const kind = r.constructor && r.constructor.name;
     if (kind === 'CSSImportRule') {
@@ -119,7 +121,7 @@ export function emptyRuleOf(n, forms, min, within = null, unsized = UNSIZED) {
       else if (!r.media || !r.media.mediaText || matchMedia(r.media.mediaText).matches) visit(inner, parent, r.layerName ?? layer);
       continue;
     }
-    if (kind === 'CSSContainerRule') { if (holdsEmpty(r)) said.push(`@container ${r.conditionText}: a rule sized while empty inside it, not evaluated here, not read`); continue; }
+    if (kind === 'CSSContainerRule') { if (holdsEmpty(r)) said.push(`@container ${r.conditionText}: a rule sized while empty inside it, not evaluated here, not read`); else if (!n && styles(r)) said.push(`@container ${r.conditionText}: its rules hold by a container's size, not evaluated here: read at the size drawn alone`); continue; }
     if (kind === 'CSSMediaRule') { if (matchMedia(r.media.mediaText).matches) visit(r.cssRules, parent, layer); continue; }
     if (kind === 'CSSSupportsRule') { if (CSS.supports(r.conditionText)) visit(r.cssRules, parent, layer); continue; }
     if (kind === 'CSSLayerBlockRule') { visit(r.cssRules, parent, r.name || '(anonymous layer)'); continue; }

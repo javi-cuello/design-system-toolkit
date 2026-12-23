@@ -47,6 +47,12 @@ export function walkPage({
         const taken = (x) => !!seen[x] || named.some((y) => y[1] === x);
         const px = (v) => +(+parseFloat(v) || 0).toFixed(2);
         const [wordsOf, wordNodes, runsOf, standInAttrs] = new Function(`return ${wordsSrc}`)(), wordsAsDrawn = (n, s) => wordsOf(n, s, wordNodes), runsAsDrawn = (n, s) => runsOf(n, s, (x) => getComputedStyle(x).color, wordsOf, wordNodes), textType = new Function(`return ${textTypeSrc}`)(), typeOf = (n, s) => textType(n, s, WEIGHT);
+        // (a text's runs, each with its type and its link where one of them differs from the text's own; else its colours alone)
+        const typedRuns = (n, s, own) => {
+          const runs = runsAsDrawn(n, s); if (!runs) return runs;
+          const more = runs.map((r) => { const x = [...n.children].find((c) => c.getAttribute('data-run') === r.run); return { type: typeOf(x, getComputedStyle(x)), href: x.localName === 'a' ? x.getAttribute('href') : null }; });
+          return more.some((m) => m.href || JSON.stringify(m.type) !== JSON.stringify(own)) ? runs.map((r, i) => ({ ...r, ...more[i] })) : runs;
+        };
         // (a part's id: its part class, else its own tag as written, never a name the design might use: an <svg> is `svg`,
         // never `icon`, which would pair it with a design layer of that name by a guess)
         const slot = (n) => { if (partRe) for (const c of n.classList) { const x = c.match(new RegExp(partRe)); if (x && !(modRe && new RegExp(modRe).test(x[1]))) return x[1]; } return n.tagName.toLowerCase(); };
@@ -233,7 +239,7 @@ export function walkPage({
           // paths, its fill and its stroke as the sheet gives them to the path, read in from-code-paint.mjs (`x.vectorSvg`); no icon's colour
           if (kind === 'graphic' && tag === 'svg' && n.hasAttribute('data-vector')) { if (/px$/.test(s.width)) e.width = px(s.width); if (/px$/.test(s.height)) e.height = px(s.height); e.vectorSvg = { paths: [...n.querySelectorAll(':scope > path')].map((x) => x.getAttribute('d') || ''), fill: s.fill, stroke: s.stroke, width: s.strokeWidth, cap: s.strokeLinecap, dash: s.strokeDasharray }; }
           else if (kind === 'graphic') { if (/px$/.test(s.width)) e.width = px(s.width); if (/px$/.test(s.height)) e.height = px(s.height); e.icon = s.color; if (tag !== 'svg') { e.mark = true; if (n.querySelector('svg')) e.svgInside = true; } const set = iconRe && [...n.classList].map((c) => c.match(new RegExp(iconRe))).find(Boolean); if (n.getAttribute('data-icon')) e.asset = n.getAttribute('data-icon'); else if (set) e.asset = set[1]; else if (boxGlyph) e.asset = boxGlyph; if (n.getAttribute('data-icon-size')) e.iconSize = n.getAttribute('data-icon-size'); if (n.getAttribute('data-key')) e.markKey = n.getAttribute('data-key'); if (boxGlyph && n.children[0].hasAttribute('data-own-icon')) e.ownIcon = true; try { const w = JSON.parse(standInAttrs(n)['data-with'] || 'null'); if (w && typeof w === 'object' && !Array.isArray(w)) e.markWith = w; } catch { /* none said */ } }
-          else if (kind === 'text') { if (entryEl && !n.value) { e.color = getComputedStyle(n, '::placeholder').color; e.placeheld = true; } else if (s.backgroundClip === 'text' && s.backgroundImage !== 'none') { const r = n.getBoundingClientRect(); e.color = s.backgroundColor; e.textPaint = { image: s.backgroundImage, size: s.backgroundSize, repeat: s.backgroundRepeat, w: r.width, h: r.height }; } else e.color = s.color; e.type = typeOf(n, s); e.textAlign = s.textAlign === 'left' ? 'start' : s.textAlign === 'right' ? 'end' : s.textAlign; { const va = alignedOf(n, s); if (va) e.verticalAlign = va; } e.content = text; { const runs = !entryEl && runsAsDrawn(n, s); if (runs) e.colorRanges = runs; } }
+          else if (kind === 'text') { if (entryEl && !n.value) { e.color = getComputedStyle(n, '::placeholder').color; e.placeheld = true; } else if (s.backgroundClip === 'text' && s.backgroundImage !== 'none') { const r = n.getBoundingClientRect(); e.color = s.backgroundColor; e.textPaint = { image: s.backgroundImage, size: s.backgroundSize, repeat: s.backgroundRepeat, w: r.width, h: r.height }; } else e.color = s.color; e.type = typeOf(n, s); e.textAlign = s.textAlign === 'left' ? 'start' : s.textAlign === 'right' ? 'end' : s.textAlign; { const va = alignedOf(n, s); if (va) e.verticalAlign = va; } e.content = text; { const runs = !entryEl && typedRuns(n, s, e.type); if (runs) e.colorRanges = runs; } }
           // an icon mark, a placed component drawn as the empty element to-markup leaves for it (one the store does not hold),
           // is a box to-code styles as the instance's own: its stroke, corners and clipping read as a box's, its fill
           // staying the glyph's colour (above)
@@ -253,6 +259,8 @@ export function walkPage({
           // its blurs, on any kind css.mjs writes them on but a placed component, whose own sheet's they are: filter and
           // backdrop-filter, read back in from-code-paint.mjs (blurLayers)
           if (kind !== 'instance' && s.filter && s.filter !== 'none') e.filterCss = s.filter;
+          // (a text's glyph shadow, an ancestor's too: text-shadow is inherited)
+          if (kind === 'text' && s.textShadow && s.textShadow !== 'none') e.textShadow = s.textShadow;
           if (kind !== 'instance' && s.backdropFilter && s.backdropFilter !== 'none') e.backdropCss = s.backdropFilter;
           if (kind === 'container' || kind === 'text' || kind === 'slot') {
             boxStyling(e);
@@ -303,6 +311,7 @@ export function walkPage({
             if (/^path\(/.test(String(s.clipPath || '')) || /^url\("data:image\/svg\+xml,/.test(String(s.maskImage || ''))) e.clipBox = { clipPath: s.clipPath, maskImage: s.maskImage, width: px(s.width), height: px(s.height), ariaHidden: n.getAttribute('aria-hidden') === 'true', children: n.children.length, text: n.textContent, icon: n.hasAttribute('data-icon') };
             // its blend (css.mjs mix-blend-mode), read back in from-code-paint.mjs in Figma's spelling
             if (s.mixBlendMode && s.mixBlendMode !== 'normal') e.mixBlend = s.mixBlendMode;
+            if (s.isolation === 'isolate') e.isolation = s.isolation;
             // a focus ring drawn as the box's outline (taking no room): read, and drawn in from-code-paint.mjs as the layer the design has;
             // the browser's own, style auto, is painted too, at any width (outlineDrawn), so it is read as the ring it draws
             { const o = outlineDrawn(s, n); if (o) e[o.dashed ? 'ownOutline' : 'outline'] = { color: s.outlineColor, ...o, ...(() => { const r = n.getBoundingClientRect(), c = corner(s.borderTopLeftRadius, r.width, r.height); return { radius: c.radius, full: !!c.full }; })() }; }

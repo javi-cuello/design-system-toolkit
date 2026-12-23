@@ -8,7 +8,7 @@ import { shareOf, autoResizeOf, UNCLIPPED, angularRingRead, fillsFromCss, pathsO
 import { textStyleFields } from '../tokens/build-tokens.mjs';
 import { cssName } from '../tokens/names.mjs';
 import { atProps, glyphKeywordByDesign, keywordFill, iconColour, setsColour, markInherits, insidePlaced, ringRadius, variantDefaults, expand } from './from-code-boxes.mjs';
-import { nameBorrowed, sayUntold, borderGradient, strokeProps, lineEdge, keepsRing, outlineIsOwn, writtenAs, shadeIn, shadowLayers, shadowsWithPlaces, blurLayers, withBlurs, booleansOf, visibilityOf, visibleAgrees, codeStyled, heldOn } from './from-code-looks.mjs';
+import { nameBorrowed, sayUntold, borderGradient, strokeProps, lineEdge, keepsRing, outlineIsOwn, writtenAs, shadeIn, shadowLayers, shadowsWithPlaces, blurLayers, filterRead, isolatedBlend, textParts, withBlurs, booleansOf, visibilityOf, visibleAgrees, codeStyled, heldOn } from './from-code-looks.mjs';
 import { INSTANCE_CSS, outlineIsRing, boxFillKept, boundText, placedEcho, declaredKeys, labelSlots, slotSaid, labelGlyphs, ownColourIds, ownGlyphColour, markColourInside, modesInside, propNames, joinedNames } from './from-code-props.mjs';
 import { ownPaddingRead, paddingRead, markOwn, selectorParts, iconHere, markOwnOnly, squareCorner, opacityRead, windingOf, placedOver, boxPadding, joinedPropKeys, booleansAsEnumValues, swapReading, designKeyOf, designSetsColour, dropAround, swapKeyOf, dropOwnGlyph, propSwapped, swappedMark, sameWhen, axisNames } from './from-code-parts.mjs';
 import { instanceWrites, anyWrites, ownImage, drawnShape, asShape, placedHere, paddingCss, wholeShadowStyle, figmaNamesOf, wrapGlyph, withsOf, isToken, zeroTokens, zeroKin, undrawnLayer, stackLikeDesign, stackPaths, seeThroughIn } from './from-code-figma.mjs';
@@ -195,7 +195,16 @@ export async function readPaint({
         } else if (x.color) x.color = await tok('text', x.color, `${id}.color`, [x.placeheld ? 'color::placeholder' : 'color']);
         // each colour run of a text (runsAsDrawn) its token, read off its own span's rule (to-code's `::run=`), and the runs
         // of one colour side by side one, as Figma's own are; fewer than two left, none
-        if (Array.isArray(x.colorRanges)) {
+        // (parts that differ in more, the walk gives each its type and its link: textParts)
+        if (Array.isArray(x.colorRanges) && x.colorRanges.some((r) => r.type)) {
+          const parts = [];
+          for (const r of x.colorRanges) {
+            for (const w of r.type.unsaid || []) if (!notes.includes(`${id}: ${w}`)) notes.push(`${id}: ${w}`);
+            const { fields } = codeStyled(r.type, [], L.tokens.textStyles || [], {});
+            parts.push({ start: r.start, end: r.end, color: await tok('text', r.color, `${id}.colorRanges`, ['color'], `${styledAt(id)} > [data-run="${r.run}"]`), fields: { ...fields, ...(r.href && { hyperlink: { type: 'URL', value: r.href } }) } });
+          }
+          delete x.colorRanges; Object.assign(x, textParts(parts));
+        } else if (Array.isArray(x.colorRanges)) {
           const runs = [];
           for (const r of x.colorRanges) {
             const color = await tok('text', r.color, `${id}.colorRanges`, ['color'], `${styledAt(id)} > [data-run="${r.run}"]`), last = runs[runs.length - 1];
@@ -235,6 +244,7 @@ export async function readPaint({
           if (o) { const { arcs, ...said } = o; Object.assign(x, said, arcs && (x.radius === undefined || x.radius === 0) ? { radius: 'mixed' } : {}); }
           delete x.clipBox; }
         if (x.mixBlend) { if (x.blend === undefined) x.blend = blendFromCss(x.mixBlend); delete x.mixBlend; }
+        if (x.isolation) { const b = isolatedBlend(x.isolation, self ? await authoredValue(L.tab, styledAt(id), 'mix-blend-mode', styles) : null, self); delete x.isolation; if (b && x.blend === undefined) x.blend = b; }
         if (x.border) {
           const clearRing = x.border.clearRing;
           const raw0 = x.border.width;
@@ -339,6 +349,15 @@ export async function readPaint({
           }
         }
         // a blur, a filter or backdrop-filter that is one blur() (css.mjs): a layer of the shadow, after its shadows
+        // (its drop shadows, and a text's text-shadow, are its shadows; its other functions the part's own filter: filterRead)
+        { const f = filterRead(x.filterCss), behind = filterRead(x.backdropCss), glyphs = x.textShadow ? cssShadows(x.textShadow) : []; delete x.textShadow;
+          const cast = [[glyphs, 'text-shadow'], [f.shadows, 'filter']].filter(([l]) => l.length);
+          for (const [list, prop] of cast) {
+            if (x.shadow !== undefined) { notes.push(`${id}: a ${prop} beside the shadow already read, which the contract holds as one effect`); continue; }
+            x.shadow = await shadowLayers(list, (c) => tok('background', c, `${id}.shadow`, [prop]));
+          }
+          if (f.rest) x.filter = f.rest;
+          for (const why of [...f.unread, ...behind.unread, ...(behind.rest ? [`backdrop-filter \`${behind.rest}\`: the contract has no word for it`] : [])]) if (!notes.includes(`${id}: ${why}`)) notes.push(`${id}: ${why}`); }
         { const blurs = blurLayers(x.filterCss, x.backdropCss); delete x.filterCss; delete x.backdropCss; const was = x.shadow; x.shadow = withBlurs(x.shadow, blurs); if (x.shadow === undefined && was === undefined) delete x.shadow;
           // (beside an effect style's name, a blur the contract cannot hold with it: said, never dropped quietly)
           if (blurs.length && typeof was === 'string') notes.push(`${id}: a blur beside the shadow ${was}, which the contract holds as one effect style alone`); }

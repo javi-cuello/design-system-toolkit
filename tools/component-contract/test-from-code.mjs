@@ -40,6 +40,7 @@ const ok = (name, cond, detail) => { n++; if (!cond && detail !== undefined) con
   const text = (o) => typedText(textTypeOf(...typed(o))).fields;
   // (what an underlined text says beside its type: the contract's fields, and the declarations it has no word for)
   const faced = (o) => { const t = textTypeOf(...typed({ color: 'rgb(0, 0, 0)', textDecorationLine: 'underline', ...o })); return [t.face || {}, (t.unsaid || []).map(quoted)]; };
+  const { filterRead, isolatedBlend, textParts } = await import('./from-code-looks.mjs');
   const layer = (image, sized) => R.fillsFromCss('transparent', image, { w: 40, h: 40 }, undefined, sized);
   // (what a box says that the contract has no field for; `up` its parent's style, before and after its generated boxes')
   const unsaidOf = new Function(`return ${unsaidSource()}`)();
@@ -150,10 +151,36 @@ const ok = (name, cond, detail) => { n++; if (!cond && detail !== undefined) con
     // css-sizing-4 §4.1: auto is the box's own ratio, a number the one it keeps
     ['aspect-ratio', () => ['auto', '16 / 9'].map((v) => gaps({ aspectRatio: v })), [[], ['aspect-ratio: 16 / 9']]],
     ['leading-trim', () => ['none', css('leading-trim')['text-box']].map((v) => faced({ textBoxTrim: v })), [[{}, []], [{}, ['text-box-trim: trim-both']]]],
+    // filter-effects-1 §6: drop-shadow() takes a standard deviation, half a shadow's blur, and no spread; blur() one, half Figma's radius; the first is drawn first, Figma's list bottom up
+    ['shadow-on-vector', () => { const f = filterRead('drop-shadow(rgb(255, 0, 0) 1px 2px 3px) drop-shadow(rgb(0, 0, 0) 0px 4px 0px) blur(5px)'); return [f.shadows, f.blur, f.rest, f.unread]; },
+      [[{ inset: false, x: 1, y: 2, blur: 6, spread: 0, color: 'rgb(255, 0, 0)' }, { inset: false, x: 0, y: 4, blur: 0, spread: 0, color: 'rgb(0, 0, 0)' }], 10, null, []]],
+    // the other functions are kept word for word, in their order; none, nothing; a drop shadow after another function is drawn of what it made
+    ['css-filter-misc', () => ['none', 'brightness(1.2) hue-rotate(90deg)', 'blur(2px) saturate(1.5)', 'grayscale(1) drop-shadow(rgb(0, 0, 0) 0px 1px 1px)'].map((v) => { const f = filterRead(v); return [f.rest, f.blur, f.shadows.length, f.unread.map(quoted)]; }),
+      [[null, null, 0, []], ['brightness(1.2) hue-rotate(90deg)', null, 0, []], ['saturate(1.5)', 4, 0, ['blur(2px) saturate(1.5)']], ['grayscale(1)', null, 1, ['grayscale(1) drop-shadow(rgb(0, 0, 0) 0px 1px 1px)']]]],
   ];
+  // css-backgrounds-3 §2.6: a layer the size of its box or placed by its size's own rule has no place to say; another place moves it
+  ok('a background placed off its start is said, never dropped', JSON.stringify([['0% 0%', 'auto'], ['50% 50%', 'cover'], ['10px 5px', '100% 100%'], ['10px 5px', '20px 20px']].map(([backgroundPosition, backgroundSize]) => gaps({ backgroundImage: 'url("a.png")', backgroundPosition, backgroundSize }))) === JSON.stringify([[], [], [], ['background-position: 10px 5px']])
+    && gaps({ backgroundImage: 'none', backgroundPosition: '10px 5px' }).length === 0);
+  // compositing-1 §3.2: isolate makes a group, Figma's NORMAL; the toolkit's own sheet writes it for stacking too, and beside mix-blend-mode where it is a blend
+  ok('isolation reads as a normal blend only where the sheet states it, never the stacking the toolkit writes', JSON.stringify([isolatedBlend('auto', null, false), isolatedBlend('isolate', null, false), isolatedBlend('isolate', null, true), isolatedBlend('isolate', 'normal', true)]) === JSON.stringify([null, 'normal', null, 'normal']));
+  // a text's parts: colours alone stay colorRanges; parts that differ in more are styledTextSegments, equal neighbours one, never both
+  { const r = (start, end, color, more) => ({ start, end, color, fields: { typography: 'Body/M', ...more } });
+    ok('a text whose parts differ in colour alone keeps colorRanges', JSON.stringify(textParts([r(0, 3, 'a'), r(3, 5, 'a'), r(5, 9, 'b')])) === '{"colorRanges":[{"start":0,"end":5,"color":"a"},{"start":5,"end":9,"color":"b"}]}', JSON.stringify(textParts([r(0, 3, 'a'), r(3, 5, 'a'), r(5, 9, 'b')])));
+    ok('…parts that differ in style are its segments, their colour said only where it differs too', JSON.stringify(textParts([r(0, 3, 'a'), r(3, 5, 'a', { typography: 'Body/M strong' }), r(5, 9, 'a', { typography: 'Body/M strong' })])) === '{"styledTextSegments":[{"start":0,"end":3,"typography":"Body/M"},{"start":3,"end":9,"typography":"Body/M strong"}]}'
+      && JSON.stringify(textParts([r(0, 3, 'a'), r(3, 5, 'b', { textCase: 'uppercase' })])) === '{"styledTextSegments":[{"start":0,"end":3,"typography":"Body/M","color":"a"},{"start":3,"end":5,"typography":"Body/M","textCase":"uppercase","color":"b"}]}');
+    ok('…and parts all alike are no parts', JSON.stringify(textParts([r(0, 3, 'a'), r(3, 5, 'a')])) === '{}'); }
+  // css-conditional-5 §4: a container query's rules hold at some sizes of a container, which one reading at one size does not see; said where they name the component, never where they name another's
+  { const { emptyRuleSource, EMPTY_FORMS } = await import('./from-code-places.mjs');
+    class CSSContainerRule { constructor(conditionText, cssRules) { Object.assign(this, { conditionText, cssRules }); } }
+    class CSSStyleRule { constructor(selectorText) { Object.assign(this, { selectorText, style: [], cssRules: [] }); } }
+    const root = { matches: (q) => q === '.card', querySelector: (q) => (q === '.card .title' ? {} : null) };
+    const document = { styleSheets: [{ cssRules: [new CSSContainerRule('(min-width: 400px)', [new CSSStyleRule('.card .title')]), new CSSContainerRule('(min-width: 500px)', [new CSSStyleRule('.other')])] }], querySelector: () => root };
+    const said = new Function('document', `return ${emptyRuleSource()}`)(document)(null, EMPTY_FORMS, {}, '.card').said;
+    // covers from-code: css-container-query
+    ok('a container query that styles the component is said, one that styles another is not', said.length === 1 && /^@container \(min-width: 400px\)/.test(said[0]), JSON.stringify(said)); }
   for (const [id, read, want] of rows) {
     const got = JSON.stringify(read()), again = JSON.stringify(read());
-    // covers from-code: auto-layout-frame layout-none main-align-space-evenly main-align-space-around wrap negative-gap text-autoresize-truncate max-lines radius-uniform decoration-strikethrough fill-opacity fill-visible color-space blend-pass-through blend-plus-lighter blend-plus-darker css-elliptical-radius css-relative-units css-intrinsic-keywords css-direction-reverse fill-image-tile decoration-style decoration-offset decoration-thickness decoration-color css-decoration-double-dashed paragraph-indent wrap-balance wrap-pretty opentype css-font-variation leading-trim css-fluid-type css-overflow-scroll mask instance-scale css-cursor css-transition css-pseudo-elements css-sticky css-anchor css-border-style css-per-side-color css-corner-shape-other fill-blend align-content grid-auto-tracks grid-auto-flow css-grid-areas aspect-ratio fill-angular css-repeating-gradient fill-image-crop fill-pattern
+    // covers from-code: shadow-on-vector css-filter-misc auto-layout-frame layout-none main-align-space-evenly main-align-space-around wrap negative-gap text-autoresize-truncate max-lines radius-uniform decoration-strikethrough fill-opacity fill-visible color-space blend-pass-through blend-plus-lighter blend-plus-darker css-elliptical-radius css-relative-units css-intrinsic-keywords css-direction-reverse fill-image-tile decoration-style decoration-offset decoration-thickness decoration-color css-decoration-double-dashed paragraph-indent wrap-balance wrap-pretty opentype css-font-variation leading-trim css-fluid-type css-overflow-scroll mask instance-scale css-cursor css-transition css-pseudo-elements css-sticky css-anchor css-border-style css-per-side-color css-corner-shape-other fill-blend align-content grid-auto-tracks grid-auto-flow css-grid-areas aspect-ratio fill-angular css-repeating-gradient fill-image-crop fill-pattern
     ok(`${id}: ${caps.get(id).css} reads as the contract says ${caps.get(id).figma}`, got === JSON.stringify(want) && again === got, `${got}, not ${JSON.stringify(want)}`);
   }
   if (process.argv.includes('--capabilities')) { console.log(`${n}/${n} passed`); process.exit(0); }
@@ -7384,7 +7411,7 @@ ok('standIn: a default\'s own characters in another order, never the same; empty
     && (await import('./from-code.mjs')).shadowOnlyRings('rgb(0, 0, 0) 0px 0px 0px 6.25e-05px inset') && !(await import('./from-code.mjs')).shadowOnlyRings('rgb(0, 0, 0) 0px 0px 6.25e-05px 1px inset'));
   // covers from-code: background-blur
   ok('a backdrop-filter of one blur() is a background blur at twice its length', JSON.stringify(blurLayers('none', 'blur(42.5px)')) === JSON.stringify([{ type: 'BACKGROUND_BLUR', blur: 85 }]));
-  ok('…a filter that is more than one blur() is no blur the design has', blurLayers('blur(5px) brightness(2)', null).length === 0 && blurLayers(undefined, '').length === 0);
+  ok('…a blur beside another function is that blur still (filterRead says the rest), two blurs none', JSON.stringify(blurLayers('blur(5px) brightness(2)', null)) === '[{"type":"LAYER_BLUR","blur":10}]' && blurLayers('blur(5px) blur(2px)', null).length === 0 && blurLayers(undefined, '').length === 0);
   // merged into the shadow as the contract says an effect with no style: after its shadows, its blur last
   ok('…a blur joins the shadow read, or is the shadow alone', JSON.stringify(withBlurs({ layers: [{ type: 'DROP_SHADOW', x: 0 }] }, [{ type: 'LAYER_BLUR', blur: 4 }])) === JSON.stringify({ layers: [{ type: 'DROP_SHADOW', x: 0 }, { type: 'LAYER_BLUR', blur: 4 }] })
     && JSON.stringify(withBlurs(undefined, [{ type: 'BACKGROUND_BLUR', blur: 8 }])) === JSON.stringify({ layers: [{ type: 'BACKGROUND_BLUR', blur: 8 }] }) && withBlurs('Elevation/raised', []) === 'Elevation/raised'); }

@@ -572,11 +572,50 @@ export async function shadowLayers(parsed, colourOf) {
   // inner shadow's, both contracting: figma-fact: inner-shadow-spread-contracts)
   return { layers: await Promise.all(shadowOrder(parsed).map(async (l) => ({ type: l.inset ? 'INNER_SHADOW' : 'DROP_SHADOW', x: l.x, y: l.y, blur: l.blur, spread: l.spread, color: await colourOf(l.color, l) }))) };
 }
-/* A blur as css.mjs writes one, read back: a filter that is one blur() alone a layer blur, a backdrop-filter that is one a
-   background blur, each at twice its length (Figma's radius, which css.mjs halves); [] where neither is. Tested by
-   test-from-code.mjs. */
+/* A computed filter, function by function: its drop-shadow()s as cssShadows gives a shadow (`shadows`, the first on top),
+   its one blur() at twice its length (`blur`, Figma's radius, which css.mjs halves), every other function word for word
+   in its order (`rest`), and `unread`, what that split does not keep. A drop-shadow()'s third length is a standard
+   deviation (Filter Effects 1, https://www.w3.org/TR/filter-effects-1/#funcdef-filter-drop-shadow), half a shadow's blur;
+   it takes no spread. A filter is drawn function after function, so one written in another order than css.mjs writes
+   (shadows, then the blur, then the rest) is said: the contract holds no order between them. Tested by test-from-code.mjs. */
+export function filterRead(css) {
+  const all = String(css || '').trim(), fns = all && all !== 'none' ? all.match(/[a-z-]+\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\)/gi) || [] : [];
+  const lengths = (t) => (t.replace(/[a-z-]+\([^)]*\)/gi, '').match(/-?(?:\d+(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d+)?px/g) || []).map(parseFloat);
+  const twice = (v) => +(2 * v).toFixed(4), named = fns.map((f) => [/^[a-z-]+/i.exec(f)[0].toLowerCase(), f]);
+  const blurs = named.filter(([k]) => k === 'blur').map(([, f]) => parseFloat(f.slice(5))), shadows = [], rest = [], unread = [];
+  for (const [k, f] of named) {
+    if (k === 'drop-shadow') {
+      const inner = f.slice(12, -1), [x = 0, y = 0, sd = 0] = lengths(inner);
+      shadows.push({ inset: false, x, y, blur: twice(sd), spread: 0, color: (/[a-z-]+\([^)]*\)|#[0-9a-f]{3,8}/i.exec(inner) || [''])[0] });
+    } else if (k !== 'blur') rest.push(f);
+  }
+  const rank = named.map(([k]) => (k === 'drop-shadow' ? 0 : k === 'blur' ? 1 : 2));
+  if (blurs.length > 1) unread.push(`filter \`${all}\`: more than one blur(), where the contract holds one`);
+  else if (rank.some((r, i) => i && r < rank[i - 1]) || (blurs.length && rest.length)) unread.push(`filter \`${all}\`: the order its functions are drawn in, which the contract does not hold`);
+  return { shadows, blur: blurs.length === 1 && Number.isFinite(blurs[0]) ? twice(blurs[0]) : null, rest: rest.length ? rest.join(' ') : null, unread };
+}
+/* The blend a stated isolation says: isolate makes the element a group its children blend within (Compositing 1,
+   https://www.w3.org/TR/compositing-1/#isolation), which is Figma's NORMAL. The toolkit's own sheet (`self`) writes it to
+   keep a stacking order too, and beside `mix-blend-mode: normal` where it is the blend (css.mjs), so there it is read only
+   with that (`authored`). Null where nothing says it. Tested by test-from-code.mjs. */
+export function isolatedBlend(isolation, authored, self) {
+  return isolation === 'isolate' && (!self || authored === 'normal') ? 'normal' : null;
+}
+/* A text's parts, each { start, end, color, fields } (its type's own fields), as the contract holds them: `colorRanges`
+   where they differ in colour alone, else `styledTextSegments`, with a colour only where the colours differ; equal
+   neighbours one, never both lists, neither where all are alike. Tested by test-from-code.mjs. */
+export function textParts(runs) {
+  const differ = (of) => new Set(runs.map((r) => JSON.stringify(of(r) ?? null))).size > 1, styled = differ((r) => r.fields), inked = differ((r) => r.color), out = [];
+  for (const { start, end, color, fields } of runs) {
+    const own = { ...(styled && fields), ...((inked || !styled) && color !== undefined && { color }) }, last = out[out.length - 1];
+    if (last && last.end === start && isDeepStrictEqual((({ start: _s, end: _e, ...r }) => r)(last), own)) last.end = end; else out.push({ start, end, ...own });
+  }
+  return out.length > 1 ? { [styled ? 'styledTextSegments' : 'colorRanges']: out } : {};
+}
+/* A blur as css.mjs writes one, read back: a filter's one blur() a layer blur, a backdrop-filter's a background blur, each
+   at twice its length (filterRead); [] where neither has one. Tested by test-from-code.mjs. */
 export function blurLayers(filter, backdrop) {
-  const one = (v) => { const m = /^\s*blur\(\s*(-?(?:\d+(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d+)?)px\s*\)\s*$/.exec(String(v || '')); return m ? +(2 * +m[1]).toFixed(4) : null; };
+  const one = (v) => filterRead(v).blur;
   return [['LAYER_BLUR', filter], ['BACKGROUND_BLUR', backdrop]].filter(([, v]) => one(v) !== null).map(([type, v]) => ({ type, blur: one(v) }));
 }
 /* A shadow read (a style's name, or `{ layers }`) with the blurs read beside it: after its shadows, as the contract's
@@ -846,6 +885,11 @@ export function unsaidOf(s, up, { shaped = false, text = false, before = null, a
   const out = [], say = (p, v) => out.push(`\`${p}${v === undefined ? '' : `: ${v}`}\`: the contract has no word for it`);
   const of = (p) => s[p.replace(/-(\w)/g, (_, c) => c.toUpperCase())], isGrid = /grid/.test(s.display || '');
   for (const [p, initial, read] of [...box, ...(isGrid ? grid : [])]) { const v = of(p); if (v && !v.split(', ').every((x) => x === initial || read.includes(x))) say(p, v); }
+  // (an image placed off its start; a layer its box's own size, or placed at the centre as cover and contain are, has none to say)
+  if (s.backgroundImage && s.backgroundImage !== 'none' && s.backgroundPosition) {
+    const sizes = String(s.backgroundSize || 'auto').split(', ');
+    if (s.backgroundPosition.split(', ').some((v, i) => { const z = sizes[i % sizes.length]; return v !== '0% 0%' && z !== '100% 100%' && !(v === '50% 50%' && /^(cover|contain)$/.test(z)); })) say('background-position', s.backgroundPosition);
+  }
   const scrolls = [s.overflowX, s.overflowY].map((v) => (v === 'auto' || v === 'scroll' ? v : null));
   if (scrolls[0] && scrolls[0] === scrolls[1]) say('overflow', scrolls[0]); else scrolls.forEach((v, i) => v && say(`overflow-${'xy'[i]}`, v));
   if (!shaped) for (const p of ['mask-image', 'clip-path']) if (of(p) && of(p) !== 'none') say(p, of(p));

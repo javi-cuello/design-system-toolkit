@@ -522,7 +522,6 @@
    "cells": [
     "from-code:grid-gap",
     "from-code:strokes-in-layout",
-    "from-code:css-container-query",
     "from-code:max-width",
     "from-code:image-filters",
     "from-code:fill-style",
@@ -530,9 +529,7 @@
     "from-code:stroke-multiple",
     "from-code:stroke-style",
     "from-code:shadow-on-text",
-    "from-code:shadow-on-vector",
     "from-code:progressive-blur",
-    "from-code:css-filter-misc",
     "from-code:align-left-center-right",
     "from-code:align-justified",
     "from-code:list-spacing",
