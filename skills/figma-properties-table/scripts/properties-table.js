@@ -187,7 +187,8 @@ globalThis.__PT_FACTORY = function () {
     })).sort((a, b) => b.score - a.score);
     const chosen = opts.table && scored.find(s => s.rec.name === opts.table);
     if (chosen) scored.splice(0, scored.length, chosen, ...scored.filter(s => s !== chosen));
-    if (!scored.length) return null;
+    const none = { none: true, scannedPages: scanned, scanTruncated: truncated };
+    if (!scored.length) return none;
 
     const best = scored[0].rec;
     const learned = figma.root.children.find(p => p.id === [...best.pages][0]);
@@ -200,7 +201,9 @@ globalThis.__PT_FACTORY = function () {
     const rows = slot.children.filter(r => r.type === 'INSTANCE');
     const cells = cellsOf(rows[0]);
     const textProp = Object.entries(cells[0].componentProperties).find(([, v]) => v.type === 'TEXT');
-    if (!textProp) return null;
+    if (!textProp) return none;
+    // What a person chose is kept for the table they chose it on, no other.
+    const keep = opts.keep && opts.keep.tableName === inst.name ? opts.keep : {};
 
     const main = await inst.getMainComponentAsync();
     const set = main && main.parent && main.parent.type === 'COMPONENT_SET' ? main.parent : null;
@@ -227,11 +230,12 @@ globalThis.__PT_FACTORY = function () {
     const boolsOf = n => Object.entries(n.componentProperties || {}).filter(([, v]) => v.type === 'BOOLEAN').map(([k]) => nameOf(k));
     const texts = inst.children.filter(c => c.type === 'INSTANCE').flatMap(n => Object.entries(n.componentProperties || {}).filter(([, v]) => v.type === 'TEXT').map(([k, v]) => ({ node: n, layer: n.name, property: nameOf(k), value: String(v.value) })));
     const named = texts.filter(x => names.includes(x.value));
-    const told = opts.title ? texts.filter(x => x.layer === opts.title.layer && x.property === opts.title.property) : [];
+    const asked = opts.title || keep.title;
+    const told = asked ? texts.filter(x => x.layer === asked.layer && x.property === asked.property) : [];
     const rest = texts.filter(x => { const b = boolsOf(x.node); return !(b.length === 1 && x.property.toLowerCase().startsWith(b[0].toLowerCase())); });
     const only = list => list.length === 1 ? list[0] : null;
     const byValue = only(named) || only(named.filter(x => rest.includes(x)));
-    const byName = !named.length && (only(texts) || only(rest));
+    const byName = !named.length && only(rest);
     const [found, foundBy] = told.length === 1 ? [told[0], 'person'] : byValue ? [byValue, 'value match'] : byName ? [byName, 'name heuristic'] : [null, null];
     // The title is found again by its layer and property, so two texts sharing both
     // cannot be told apart when a table is written, whichever is the title here.
@@ -243,21 +247,24 @@ globalThis.__PT_FACTORY = function () {
     const others = title ? texts.filter(x => x.node === titleNode && x !== title) : [];
 
     // The empty state: the variant axis whose values split the variants with a
-    // slot from those without, one value on each side.
+    // rows slot from those without, one value on each side. A slot no variant with
+    // rows has may hold rows under another name, so that variant is not taken as empty.
     let emptyProp = null, emptyValue = null, filledValue = null, emptyCandidates = null;
     if (set) {
-      const variants = set.children.map(v => ({ values: variantValues(v.name), has: !!firstSlot(v, slot.name) }));
+      const variants = set.children.map(v => ({ values: variantValues(v.name), has: !!firstSlot(v, slot.name), slots: descendants(v, n => n.type === 'SLOT').map(n => n.name) }));
+      const known = new Set(variants.filter(v => v.has).flatMap(v => v.slots));
+      const odd = variants.some(v => !v.has && v.slots.some(name => !known.has(name)));
       const axes = Object.entries(inst.componentProperties).filter(([, v]) => v.type === 'VARIANT').map(([key]) => key);
-      const splits = axes.map(key => {
+      const splits = odd ? [] : axes.map(key => {
         const side = has => [...new Set(variants.filter(v => v.has === has).map(v => v.values[key]))];
         return { key, filled: side(true), empty: side(false) };
       }).filter(a => a.filled.length === 1 && a.empty.length === 1 && a.filled[0] !== undefined && a.empty[0] !== undefined && a.filled[0] !== a.empty[0]);
       if (splits.length === 1) { emptyProp = splits[0].key; emptyValue = splits[0].empty[0]; filledValue = splits[0].filled[0]; }
-      else if (variants.some(v => v.has) && variants.some(v => !v.has)) {
+      else if (axes.length) {
         emptyCandidates = axes;
-        const e = opts.empty, holds = value => variants.some(v => v.values[e.emptyProp] === value);
-        if (e && axes.includes(e.emptyProp) && holds(e.emptyValue) && holds(e.filledValue)) ({ emptyProp, emptyValue, filledValue } = e);
-        else gap(inst, 'empty state', 'some variants of the table have no rows slot, and no one property has a single value for those and another for the rest: set emptyProp, emptyValue and filledValue with PT.setConfig');
+        const e = keep.empty, at = value => variants.filter(v => v.values[e.emptyProp] === value);
+        if (e && axes.includes(e.emptyProp) && at(e.emptyValue).length && at(e.filledValue).some(v => v.has)) ({ emptyProp, emptyValue, filledValue } = e);
+        else if (variants.some(v => v.has) && variants.some(v => !v.has)) gap(inst, 'empty state', 'some variants of the table have no rows slot, and no one property has a single value for those and another for the rest: set emptyProp, emptyValue and filledValue with PT.setConfig');
       }
     }
 
@@ -288,7 +295,7 @@ globalThis.__PT_FACTORY = function () {
       // Nothing in the file says which boolean marks a subcomponent. The only one
       // is taken; of several, the one a person has set, else none.
       const bools = boolsOf(titleNode);
-      cfg.labelBoolProp = bools.length === 1 ? bools[0] : bools.includes(opts.labelBoolProp) ? opts.labelBoolProp : null;
+      cfg.labelBoolProp = bools.length === 1 ? bools[0] : bools.includes(keep.labelBoolProp) ? keep.labelBoolProp : null;
       if (bools.length > 1) cfg.labelBoolCandidates = bools;
       if (bools.length > 1 && !cfg.labelBoolProp) gap(titleNode, 'label property', 'the title has several booleans (' + bools.join(', ') + '): set the one that marks a subcomponent with PT.setConfig({ labelBoolProp })');
     }
@@ -314,21 +321,29 @@ globalThis.__PT_FACTORY = function () {
     const prev = storedConfig();
     const same = prev.schema === SCHEMA;
     unread = new Map();
+    const wanted = opts.table || (same && prev.tableResolvedBy === 'person' ? prev.tableName : null);
     const cfg = await PT.detect({
-      table: opts.table || (same && prev.tableResolvedBy === 'person' ? prev.tableName : null),
-      title: opts.title || (same && prev.titleResolvedBy === 'person' ? { layer: prev.titleNodeName, property: prev.titleTextProp } : null),
-      labelBoolProp: same && prev.labelBoolCandidates ? prev.labelBoolProp : null,
-      empty: same && prev.emptyCandidates && prev.emptyProp ? { emptyProp: prev.emptyProp, emptyValue: prev.emptyValue, filledValue: prev.filledValue } : null
+      budgetMs: opts.budgetMs,
+      table: wanted,
+      title: opts.title,
+      keep: same && {
+        tableName: prev.tableName,
+        title: prev.titleResolvedBy === 'person' ? { layer: prev.titleNodeName, property: prev.titleTextProp } : null,
+        labelBoolProp: prev.labelBoolCandidates ? prev.labelBoolProp : null,
+        empty: prev.emptyCandidates && prev.emptyProp ? { emptyProp: prev.emptyProp, emptyValue: prev.emptyValue, filledValue: prev.filledValue } : null
+      }
     });
-    if (!cfg) return { error: 'No properties table found. Detection needs one table whose rows slot holds at least two row instances, each with at least three cells. Build one by hand, then re-profile.' };
     const kept = PT.config() ? 'the stored config is unchanged' : 'nothing was stored';
+    if (cfg.scanTruncated && (cfg.none || (wanted && cfg.tableName !== wanted))) return { error: 'The scan ran out of time after ' + cfg.scannedPages + ' of ' + figma.root.children.length + ' pages, before it met ' + (wanted ? 'the table "' + wanted + '"' : 'a properties table') + '; ' + kept + '. Run it again with a larger budgetMs (14000 by default; the bridge stops waiting at about 30000).' };
+    if (cfg.none) return { error: 'No properties table found. Detection needs one table whose rows slot holds at least two row instances, each with at least three cells. Build one by hand, then re-profile.' };
     if (opts.table && cfg.tableName !== opts.table) return { error: 'No table is named "' + opts.table + '" among those found: ' + [cfg.tableName, ...cfg.rejected].join(', ') + '; ' + kept + '.' };
     cfg.schema = SCHEMA;
     if (prev.statusMarker) cfg.statusMarker = prev.statusMarker;
     const candidates = cfg.titleCandidates || [], distinct = candidates.filter(x => !x.shared);
+    const call = 'PT.profile({ force: true' + (cfg.tableResolvedBy ? ', table: ' + JSON.stringify(cfg.tableName) : '');
     const nameTitle = [
-      distinct.length && 'run PT.profile({ force: true, ' + (cfg.tableResolvedBy ? 'table: ' + JSON.stringify(cfg.tableName) + ', ' : '') + 'title: { layer, property } }) naming one of ' + distinct.map(x => x.layer + ' / ' + x.property).join(', '),
-      distinct.length < candidates.length && 'rename the layers of the table\'s component that share the name ' + [...new Set(candidates.filter(x => x.shared).map(x => x.layer))].join(', ') + ', then profile again'
+      distinct.length && 'run ' + call + ', title: { layer, property } }) naming one of ' + distinct.map(x => x.layer + ' / ' + x.property).join(', '),
+      distinct.length < candidates.length && 'rename the layers of the table\'s component that share the name ' + [...new Set(candidates.filter(x => x.shared).map(x => x.layer))].join(', ') + ', then run ' + call + ' })'
     ].filter(Boolean).join('; or, if it is another, ');
     // Seen on one page, its title naming no component there: what was found is
     // a component's own instance, not a documentation table. A file with no
@@ -553,7 +568,7 @@ globalThis.__PT_FACTORY = function () {
     } else if (!rows.length) gap(table, 'empty state', comp.name + ' has no properties and no empty variant of the table is known, so what the table shows is left');
 
     if (cfg.titleNodeName && cfg.titleTextProp) {
-      const { node: titleNode, shared } = titleOf(table, cfg);
+      const { node: titleNode } = titleOf(table, cfg);
       if (titleNode) {
         const tk = pid(titleNode, cfg.titleTextProp);
         if (!tk) gap(titleNode, 'title', 'the title of ' + comp.name + ' has no property "' + cfg.titleTextProp + '"');
@@ -567,8 +582,8 @@ globalThis.__PT_FACTORY = function () {
         else if (lk) writes += setIfChanged(titleNode, lk, isSub);
         else if (cfg.labelBoolCandidates) gap(titleNode, 'label', noLabelProp(comp.name, cfg));
       } else {
-        const why = 'the table of ' + comp.name + (shared ? ' has more than one layer "' : ' has no layer "') + cfg.titleNodeName + '"';
-        if (!shared) gap(table, 'title', why);
+        const why = 'the table of ' + comp.name + ' has no layer "' + cfg.titleNodeName + '"';
+        gap(table, 'title', why);
         if (cfg.labelBoolProp && isSub !== null) gap(table, 'label', why);
       }
     } else gap(table, 'title', 'the profile found no title layer, so the title of ' + comp.name + ' is not written');
@@ -698,10 +713,12 @@ globalThis.__PT_FACTORY = function () {
     // showed before. A label containment does not settle is carried from the one
     // table that showed the component, read before any table changes.
     const labels = tables.map(t => {
-      const { node, title } = titleOf(t, cfg);
+      const { node, title, shared } = titleOf(t, cfg);
       const lk = node && cfg.labelBoolProp && pid(node, cfg.labelBoolProp);
-      return { title, label: lk ? node.componentProperties[lk].value === true : null };
+      return { title, shared, label: lk ? node.componentProperties[lk].value === true : null };
     });
+    // Rows under a title that cannot be written would sit under another component's name.
+    if (labels.some(l => l.shared)) return { page: pageName, skipped: 'a table has two title layers of one name: rename the one that is not the title, then run it again', unstated: unstated([{ ...prep, page: pageName }]) };
     const labelOf = (comp) => {
       const own = labels.filter(l => l.title !== null && shown(l.title) === shown(comp.name));
       return own.length === 1 && comps.filter(c => shown(c.name) === shown(comp.name)).length === 1 ? own[0].label : null;

@@ -507,7 +507,7 @@ eq(printed, hash(src), 'scripts/hash.js prints exactly what the library computes
     eq([said(only), only.unstated && only.unstated.assisted], [['Subcomponent', []], { 'label-by-only-boolean': ['Subcomponent'] }], 'A23: the title\'s only boolean is the label, taken by rule and said so');
     const several = await profiled(['Show icon', 'Subcomponent']);
     eq([said(several), /Show icon, Subcomponent/.test((gapsOf(several, 'label property')[0] || {}).why)], [[null, ['25:1t']], true], 'A23: of several booleans none is taken, and all are named');
-    eq(said(await profiled(['Show icon', 'Subcomponent'], { before: { schema: SCHEMA, labelBoolProp: 'Subcomponent', labelBoolCandidates: ['Show icon', 'Subcomponent'] } })), ['Subcomponent', []], 'A23: the one a person set is kept when the file is profiled again');
+    eq(said(await profiled(['Show icon', 'Subcomponent'], { before: { schema: SCHEMA, tableName: 'Properties table', labelBoolProp: 'Subcomponent', labelBoolCandidates: ['Show icon', 'Subcomponent'] } })), ['Subcomponent', []], 'A23: the one a person set is kept when the file is profiled again');
     eq(said(await profiled(['Show icon', 'Subcomponent'], { before: { schema: 4, labelBoolProp: 'Show icon' } })), [null, ['25:1t']], 'A23: one an earlier version took by its place is not');
     eq(said(await profiled(['Show icon', 'Subcomponent'], { before: { schema: SCHEMA, labelBoolProp: 'Show icon' } })), [null, ['25:1t']], 'A23: one taken as the only boolean is asked again once there are two');
     // The title: by the component's name, else by the one reading left, else asked.
@@ -561,8 +561,24 @@ eq(printed, hash(src), 'scripts/hash.js prints exactly what the library computes
     const headed = (page) => { axes([['State=Filled', true], ['State=Empty', false]], { State: V('Filled') })(page); const t = page.findAll(n => n.name === 'Properties table')[0], get = t.getMainComponentAsync; t.getMainComponentAsync = async () => { const m = await get(); for (const v of m.parent.children) if (!v.children.some(c => c.name === 'Header')) { const h = node({ id: v.id + 'h', type: 'SLOT', name: 'Header' }); h.parent = v; v.children.push(h); } return m; }; };
     eq(emptied(await profiled(['Subcomponent'], { shape: headed })), ['State', 'Empty', 'Filled', 0], 'A23: a header slot in the empty variant is not its rows slot');
     // The title: one text is it; the label's own text naming a component too does not hide it.
-    const sole = await profiled(['Title'], { shape: texts(['Title text', 'Title']) });
-    eq(titled(sole), ['Title text', true, []], 'A23: the only text there is the title, whatever the boolean is called');
+    eq(titled(await profiled(['Subcomponent'], { shape: texts(['Subcomponent label', 'Label']) })), [null, false, ['25:1t']], 'A23: an only text named like the label is asked about, not taken as the title');
+    const soleTold = await profiled(['Title'], { shape: texts(['Title text', 'Title']), opts: { title: { layer: 'Title', property: 'Title text' } } });
+    eq(titled(soleTold), ['Title text', true, []], 'A23: and is the title once a person says so');
+    // A choice is kept for the table it was made on, and only while it still holds.
+    const slotted = (rows) => (page) => { axes(rows.map(([name, s]) => [name, s === 'Rows']), { State: V('Filled') })(page); const t = page.findAll(n => n.name === 'Properties table')[0], get = t.getMainComponentAsync; t.getMainComponentAsync = async () => { const m = await get(); rows.forEach(([, s], i) => { const v = m.parent.children[i]; if (s && s !== 'Rows' && !v.children.length) { const h = node({ id: v.id + 'x', type: 'SLOT', name: s }); h.parent = v; v.children.push(h); } }); return m; }; };
+    eq(emptied(await profiled(['Subcomponent'], { shape: slotted([['State=Filled', 'Rows'], ['State=Compact', 'Content']]) })), [null, null, null, 1], 'A23: a variant whose slot has another name is not taken as the empty one');
+    eq(emptied(await profiled(['Subcomponent'], { shape: slotted([['State=Filled', null], ['State=Hover', 'Rows'], ['State=Bare', 'Rows'], ['State=Empty', null]]), before: again(unsplit) })), [null, null, null, 1], 'A23: a filled value that lost its rows slot is asked again');
+    eq(emptied(await profiled(['Subcomponent'], { shape: three, before: { ...again(unsplit), tableName: 'Prices' } })), [null, null, null, 1], 'A23: an empty state set for another table is not carried over');
+    const allSlots = slotted([['State=Filled', 'Rows'], ['State=Empty', 'Rows']]);
+    const everySlot = await profiled(['Subcomponent'], { shape: allSlots });
+    everySlot.run.setConfig({ emptyProp: 'State', emptyValue: 'Empty', filledValue: 'Filled' });
+    eq(emptied(await profiled(['Subcomponent'], { shape: allSlots, before: again(everySlot) })), ['State', 'Empty', 'Filled', 0], 'A23: an empty state set where every variant has the slot is kept');
+    // A scan cut short before the chosen table stores no other in its place.
+    const cut = async (o) => { const now = Date.now; let i = 0; Date.now = () => (i++ < 2 ? 0 : 20000); try { return await profiled(['Subcomponent'], { shape: twoPages, ...o }); } finally { Date.now = now; } };
+    const cutKept = await cut({ before: again(picked) }), cutNamed = await cut({ opts: { table: 'Prices' } });
+    eq([cutKept, cutNamed].map(o => [/1 of 2 pages/.test(o.error), /budgetMs/.test(o.error)]), [[true, true], [true, true]], 'A23: a scan cut before the chosen table says so');
+    eq([JSON.parse(cutKept.stored['pt.config.v2']).tableName, cutNamed.stored['pt.config.v2']], ['Prices', undefined], 'A23: and stores nothing');
+    ok(!(await cut({ opts: { budgetMs: 30000 } })).config.scanTruncated, 'A23: the budget given to the profile is the scan\'s');
     eq(titled(await profiled(['Subcomponent'], { shape: texts(['Subcomponent of', 'Tag'], ['Name', 'Tag']) })), ['Name', true, []], 'A23: of two texts naming a component, the one that is not the label\'s');
     // Two layers of one name and property: no name says which, so neither is written.
     const alike = (first, second) => (page, head) => { const n = head.clone(); n.id = '25:9'; n.name = head.name = 'Text'; head.componentProperties = { 'Text#0:1': { type: 'TEXT', value: second } }; n.componentProperties = { 'Text#0:1': { type: 'TEXT', value: first } }; head.parent.children.unshift(n); n.parent = head.parent; twoPages(page); };
@@ -570,11 +586,15 @@ eq(printed, hash(src), 'scripts/hash.js prints exactly what the library computes
       const out = await profiled([], { shape: alike(first, second) });
       eq([titled(out), /rename/i.test(out.error), /naming one of/.test(out.error)], [[null, false, ['25:9']], true, false], 'A23: two title layers of one name are refused, asking for a new name, one titled ' + second);
     }
+    const alikePrices = await profiled([], { opts: { table: 'Prices' }, shape: (page, head) => { alike('Component', 'Tag')(page, head); prices(page); } });
+    ok(/PT\.profile\(\{ force: true, table: "Prices" \}\)/.test(alikePrices.error), 'A23: a refusal asking for a new name prints the call to run after it');
     const late = drawn([{ id: '25:1', key: 'k-t', name: 'Tag' }]);
     late.run.rows({ 'k-t': entry('Tag', 'k-t') });
     const lateHead = late.page.findAll(n => n.name === 'Title')[0], other = lateHead.clone();
     other.id = '25:9'; other.componentProperties['Text#0:1'].value = 'Component'; lateHead.parent.children.unshift(other); other.parent = lateHead.parent;
-    eq([gapsOf(await late.run.applyPage('Tag'), 'title').map(g => g.at), other.componentProperties['Text#0:1'].value], [['25:1table'], 'Component'], 'A23: a table that gained a second such layer is not written over');
+    const lateOut = await late.run.applyPage('Tag');
+    ok(/title/.test(lateOut.skipped || ''), 'A23: a page with such a table is skipped whole, so no rows sit under another component\'s title');
+    eq([gapsOf(lateOut, 'title').map(g => g.at), other.componentProperties['Text#0:1'].value], [['25:1table'], 'Component'], 'A23: a table that gained a second such layer is not written over');
     const twin = await profiled(['Subcomponent'], { extraPage: true });
     eq([twin.error, twin.config && twin.config.titleResolvedBy], [undefined, 'value match'], 'A23: the title is read against the page its table is on, not the first of that name');
     eq(twin.config.learnedFrom, 'Tag (0:9)', 'A23: the page learned from is told apart from another of its name');
