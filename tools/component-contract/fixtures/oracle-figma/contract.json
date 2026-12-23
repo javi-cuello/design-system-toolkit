@@ -114,6 +114,11 @@
         "at": "props.titleText.default",
         "kind": "text-default",
         "why": "the walk records no default for this text property (its defaultValue, recorded from snapshot 0.137.0 unless bound to a variable)"
+      },
+      {
+        "at": "root",
+        "kind": "walk-release",
+        "why": "the snapshot states no release of the walk that took it, so no absence of a field a later release began recording can be told from Figma's default"
       }
     ],
     "assisted": {}

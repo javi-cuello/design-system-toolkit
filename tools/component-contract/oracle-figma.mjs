@@ -540,7 +540,8 @@ const SCROLLS = { HORIZONTAL_SCROLLING: 'HORIZONTAL', VERTICAL_SCROLLING: 'VERTI
    the contract's words. The plugin API counts a frame's fixed layers and has no word for a sticky one, so the store's
    silence is a difference; in any auto layout it counts 0 where REST says FIXED, so a silence there is unread
    (figma-fact:fixed-children-count-reads-0-in-auto-layout). */
-const autoLaid = (n) => !!n && !!n.layoutMode && n.layoutMode !== 'NONE';
+export const shownKids = (n) => (n.children || []).filter((c) => c.visible !== false);
+export const autoLaid = (n) => !!n && !!n.layoutMode && n.layoutMode !== 'NONE';
 const FLOW = "scrollBehavior: an auto layout's, which the plugin API counts as 0";
 const HELD = { FIXED: 'fixed', STICKY_SCROLLS: 'sticky' };
 /* A layer's blend where it has one: PASS_THROUGH, Figma's default, is none; NORMAL isolates the layer's own children, a
@@ -798,13 +799,13 @@ const paintedOver = (id, painted) => { const ids = String(id).replace(/^I/, '').
 function remeasured(root, texts) {
   const moved = new Map(), grown = new Map();
   if (!texts || !texts.size) return moved;
-  const shown = (n) => (n.children || []).filter((c) => c.visible !== false), fills = (n) => n.layoutSizingHorizontal === 'FILL', hugs = (n) => n.layoutSizingHorizontal === 'HUG';
+  const fills = (n) => n.layoutSizingHorizontal === 'FILL', hugs = (n) => n.layoutSizingHorizontal === 'HUG';
   const flows = (c) => c.layoutPositioning !== 'ABSOLUTE', clamped = (n) => n.minWidth !== undefined || n.maxWidth !== undefined, sum = (l) => l.reduce((x, y) => x + y, 0);
   const row = (n) => n.layoutMode === 'HORIZONTAL' && n.layoutWrap !== 'WRAP';
   const ownText = (n) => { const id = String(n.id), m = id.startsWith('I') && texts.get(id.split(';').pop()); return m && m.size && n.size && ['characters', 'style', 'characterStyleOverrides', 'styleOverrideTable'].every((k) => same(m[k], n[k])) ? m : null; };
   // how much wider what a layer hugs makes it
   const grow = (n) => {
-    const kids = shown(n), each = new Map(kids.map((c) => [c, grow(c)])), inFlow = kids.filter((c) => flows(c) && !fills(c));
+    const kids = shownKids(n), each = new Map(kids.map((c) => [c, grow(c)])), inFlow = kids.filter((c) => flows(c) && !fills(c));
     let g = 0;
     if (hugs(n)) {
       if (n.type === 'TEXT') { const m = ownText(n); g = m ? m.size.x - n.size.x : 0; }
@@ -815,7 +816,7 @@ function remeasured(root, texts) {
     return g;
   };
   const lay = (n, g) => {
-    const kids = shown(n), inFlow = kids.filter(flows), put = (c, w, x) => { moved.set(c, { w, x }); lay(c, w); };
+    const kids = shownKids(n), inFlow = kids.filter(flows), put = (c, w, x) => { moved.set(c, { w, x }); lay(c, w); };
     const spare = g - sum(inFlow.filter((c) => !fills(c)).map((c) => grown.get(c))), filling = inFlow.filter(fills);
     let along = !row(n) || !spare || filling.length ? 0 : { MIN: 0, CENTER: spare / 2, MAX: spare }[n.primaryAxisAlignItems || 'MIN'] ?? NaN;
     for (const c of kids) {

@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
-import { readElsewhere, UNHEARD, readVariables, track, restUnread, recordedOf, readAt, BOUND, UNNAMED, plainText, partOurs, FIELDS, NOT_CHECKABLE, REASONS, paintsOf, paintOurs, clearVariables, restWalk, restPart, tracksOf, compareSpec, compareContract as judged, compareVariables, propsOfDefs, linksOf, addressParts, client, fetchSets, versionAt, report } from './oracle-figma.mjs';
+import { shownKids, readElsewhere, UNHEARD, readVariables, track, restUnread, recordedOf, readAt, BOUND, UNNAMED, plainText, partOurs, FIELDS, NOT_CHECKABLE, REASONS, paintsOf, paintOurs, clearVariables, restWalk, restPart, tracksOf, compareSpec, compareContract as judged, compareVariables, propsOfDefs, linksOf, addressParts, client, fetchSets, versionAt, report } from './oracle-figma.mjs';
 
 const require = createRequire(import.meta.url);
 const { compact, resolve } = require('../snapshot/spec.cjs');
@@ -18,7 +18,6 @@ const camel = (x) => String(x).replace(/[^A-Za-z0-9]+(.)?/g, (_, c) => (c ? c.to
 const propOf = (ids, ref) => ids[ref] ?? ids[String(ref).replace(/#[^#]*$/, '')];
 function byName(flat, variant, propIds, { sameVersion = true } = {}) {
   const found = new Map([['root', variant]]), ambiguous = new Map(), taken = new Set([variant]);
-  const kids = (n) => (n.children || []).filter((c) => c.visible !== false);
   const depth = (id) => { let d = 0; for (let p = flat[id] && flat[id].parent; p; p = flat[p] && flat[p].parent) d++; return d; };
   const ids = Object.keys(flat).filter((id) => id !== 'root').sort((a, b) => depth(a) - depth(b));
   const baseOf = (id) => { const last = id.slice(id.lastIndexOf('/') + 1); const m = /^(.*)_(\d+)$/.exec(last); return m ? { base: m[1], nth: +m[2] } : { base: last, nth: 1 }; };
@@ -35,7 +34,7 @@ function byName(flat, variant, propIds, { sameVersion = true } = {}) {
     const part = flat[id], parent = found.get(part.parent || 'root');
     if (!parent) continue;
     const { base, nth } = baseOf(id);
-    const fit = kids(parent).filter((c) => fits(part, base, c));
+    const fit = shownKids(parent).filter((c) => fits(part, base, c));
     if (!fit.length) continue;
     // the parts of this parent that the same layers would fit
     const siblings = ids.filter((x) => (flat[x].parent || 'root') === (part.parent || 'root') && baseOf(x).base === base && (flat[x].name || null) === (part.name || null));
@@ -48,7 +47,7 @@ function byName(flat, variant, propIds, { sameVersion = true } = {}) {
       && (siblings.length === fit.length || (sameVersion && siblings.length < fit.length));
     const c = fit.length === 1 ? fit[0] : byNumber ? fit[nth - 1] : null;
     if (c && !taken.has(c)) { found.set(id, c); taken.add(c); continue; }
-    ambiguous.set(id, fit.map((x) => `${x.name} (#${kids(parent).indexOf(x) + 1})`));
+    ambiguous.set(id, fit.map((x) => `${x.name} (#${shownKids(parent).indexOf(x) + 1})`));
   }
   return { found, ambiguous, taken };
 }
