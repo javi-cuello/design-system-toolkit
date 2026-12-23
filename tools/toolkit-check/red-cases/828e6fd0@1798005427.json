@@ -1,0 +1,7 @@
+{
+ "report": "828e6fd0",
+ "at": 1798005427,
+ "test": "tools/component-contract/test-contract.mjs",
+ "case": "…and a key two contracts hold gives the one whose name the placer says, else neither, in either order",
+ "red": "2026-12-23"
+}

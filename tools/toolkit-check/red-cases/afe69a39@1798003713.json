@@ -1,0 +1,7 @@
+{
+ "report": "afe69a39",
+ "at": 1798003713,
+ "test": "tools/component-contract/test-to-markup.mjs",
+ "case": "a component the library does not hold says the props it is given at every depth",
+ "red": "2026-12-23"
+}

@@ -1,0 +1,7 @@
+{
+ "report": "eeb47870",
+ "at": 1798003857,
+ "test": "plugins/design-system-snapshot/tests/test-walk.mjs",
+ "case": "a bound variable Figma refuses is said by the tokens read, with the layer and field that bind it",
+ "red": "2026-12-23"
+}

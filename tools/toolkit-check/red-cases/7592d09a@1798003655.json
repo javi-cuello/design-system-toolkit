@@ -1,0 +1,7 @@
+{
+ "report": "7592d09a",
+ "at": 1798003655,
+ "test": "tools/component-contract/test-to-markup.mjs",
+ "case": "two swaps of one layer, one driving no layer, are not proved one: each stays its own prop, said ambiguous",
+ "red": "2026-12-23"
+}
