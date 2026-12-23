@@ -68,13 +68,13 @@ A spinner is a small turning ring that says work is under way here, now, with no
   - *Hidden graphic, text beside it.* Primer's SVG is `aria-hidden` with a visually hidden `srText` (default "Loading"), set to `null` "if the loading state is displayed in a text node somewhere else on the page" ([Primer Spinner](https://primer.style/product/components/spinner/), [Primer Spinner source](https://github.com/primer/react/blob/main/packages/react/src/Spinner/Spinner.tsx)); its accessibility page still says the component has "no built-in announcement" and must be part of a solution with `aria-live` ([Primer Spinner accessibility](https://primer.style/product/components/spinner/accessibility/)).
   - *An image in a live region.* Carbon's SVG is `role="img"` with `aria-label` and a `title`, inside a wrapper with `aria-live="assertive"` while active ([Carbon Loading source](https://github.com/carbon-design-system/carbon/blob/main/packages/react/src/components/Loading/Loading.tsx)).
   - *A progress bar with no value.* MUI's `CircularProgress` and Spectrum's `ProgressCircle` are `role="progressbar"` with no `aria-valuenow`, named by an `aria-label` ([MUI progress](https://mui.com/material-ui/react-progress/), [Spectrum ProgressCircle source](https://github.com/adobe/react-spectrum/blob/main/packages/@react-spectrum/s2/src/ProgressCircle.tsx)).
-  Where the project takes the first, the spinner is `aria-hidden`, and a `role="status"` element present from load carries a specific message ("Loading invoices").
+  Where the project takes the first, the spinner is `aria-hidden`, and a `role="status"` element present from load carries a specific message (`Loading invoices`).
 - [moderate] Polite, not assertive: a loading message should not cut off what the person is hearing; use `role="status"` (WAI-ARIA 1.2 status; [accessibility: *Live regions and status messages*](../../code/accessibility.md#live-regions-and-status-messages)); Carbon's loaders use `assertive` (above).
 - [weak] Say what is loading, not "Loading" alone (Primer's example in [feedback: *Loading*](../patterns/feedback.md#loading)); when visible text beside the spinner already says it, that text is the status and the spinner adds nothing to the tree.
 - [moderate] Delay before showing and hold once shown, as one timer ([feedback: *Loading*](../patterns/feedback.md#loading)). Primer builds the delay into the component: `delay` of `true` or `'long'` waits 1000ms, `'short'` 300ms ([Primer Spinner source](https://github.com/primer/react/blob/main/packages/react/src/Spinner/Spinner.tsx)). No library read publishes a minimum show time; Carbon's inline loader holds its finished state 1500ms (`successDelay`) before calling `onSuccess` ([Carbon InlineLoading source](https://github.com/carbon-design-system/carbon/blob/main/packages/react/src/components/InlineLoading/InlineLoading.tsx)).
 
 **Cases**
-- A spinner with `aria-label="Loading"` beside the text "Loading invoices…" → the screen reader hears it twice; hide the spinner.
+- A spinner with `aria-label="Loading"` beside the text `Loading invoices…` → the screen reader hears it twice; hide the spinner.
 - A spinner mounted with its own `aria-live` region → nothing is announced; the region must exist before its text changes.
 - Six spinners each announcing "Loading" → one status line for the region.
 
@@ -87,7 +87,7 @@ A spinner is a small turning ring that says work is under way here, now, with no
   <p role="status" class="visually-hidden" data-invoices-status></p>   <!-- in the page from load -->
   <ds-spinner size="md" aria-hidden="true"><svg viewBox="0 0 16 16">…</svg></ds-spinner>
   ```
-  The script writes "Loading invoices" into the status when the spinner shows and "24 invoices" when it goes.
+  The script writes `Loading invoices` into the status when the spinner shows and `24 invoices` when it goes.
 - [required] `DELAY` and `MIN` are the product's constants from [interaction: *Response times*](../design/interaction.md#response-times-and-perceived-performance), never a figure per spinner (code-standard rule 22); a component `delay` prop like Primer's reads the same constant.
 - [weak] Several spinners on one page turn in step: Primer gives each a negative `animation-delay` from a shared clock, "so all spinners land at the same rotation angle regardless of when they mount" ([Primer Spinner source](https://github.com/primer/react/blob/main/packages/react/src/Spinner/Spinner.tsx)).
 

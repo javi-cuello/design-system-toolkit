@@ -43,13 +43,13 @@ Breadcrumbs show where a page sits in the site: a trail of links from the top le
 - [weak] Labels match the target pages' titles exactly.
 
 **Cases**
-- A component's detail page is reached from a filtered list → the breadcrumb reads Home > Components > Button, never the filtered list; a "Back to results" link, if needed, is a separate control.
+- A component's detail page is reached from a filtered list → the breadcrumb reads Home > Components > Button, never the filtered list; a `Back to results` link, if needed, is a separate control.
 - A tool has only a list and its detail pages → no breadcrumb; a link back to the parent is enough ([Primer navigation](https://primer.style/product/ui-patterns/navigation/): one level deep, a parent link; deeper, a breadcrumb).
 - The trail's last item is a link to the current page → render it as text with `aria-current="page"`; a self-link reloads the page and adds a dead tab stop.
 - A five-level trail wraps to three lines at 360px → keep it on one line that scrolls, ending on the parent and the current page ([breadcrumbs on small screens](#breadcrumbs-on-small-screens)).
 
 **Accessibility**
-- [required] 1.3.1 (an ordered list inside a labelled `nav`, "Breadcrumb"); 2.4.4 Link Purpose; separators hidden from assistive technology. 2.4.8 Location (AAA) is what the trail serves beyond that.
+- [required] 1.3.1 (an ordered list inside a labelled `nav`, `Breadcrumb`); 2.4.4 Link Purpose; separators hidden from assistive technology. 2.4.8 Location (AAA) is what the trail serves beyond that.
 - [required] Implementation: code-standard rule 64 (the current item), code-standard rule 1 (labelled landmark), code-standard rule 18 (decorative separators).
 
 **Build**
@@ -70,18 +70,18 @@ Breadcrumbs show where a page sits in the site: a trail of links from the top le
 **Use when / don't use**
 - [moderate] Use whenever a trail that fits one line on a wide screen would wrap at phone width. NN/g warns that breadcrumbs "can quickly wrap to multiple lines and eat up valuable space", and that shrinking them instead fails on touch, where targets must stay large ([NN/g breadcrumbs](https://www.nngroup.com/articles/breadcrumbs/)).
 - [weak] Don't hide the trail on small screens. Friedman's point is that readers then "have to rely on global navigation every time they want to navigate" ([Smashing, breadcrumbs, Friedman 2022](https://www.smashingmagazine.com/2022/04/breadcrumbs-ux-design/)).
-- [weak] Don't collapse the middle into an ellipsis, and don't keep only the first and last items. Friedman on an ellipsis trail: "we are cutting the breadcrumbs, making it more difficult for users to explore the full path."
+- [weak] Don't collapse the middle into an ellipsis, and don't keep only the first and last items. Friedman on an ellipsis trail: "we are cutting the breadcrumbs, making it more difficult for users to explore the full path." ([Smashing, breadcrumbs, Friedman 2022](https://www.smashingmagazine.com/2022/04/breadcrumbs-ux-design/))
 
 **How**
-- [contested] **One line that scrolls sideways.** Every level stays in place and the row scrolls. This is Friedman's compromise: "A good compromise is to keep all breadcrumbs on the same line but avoid multi-line wrapping." He judges the scrolling version "compact and probably better than removing breadcrumbs altogether."
-- [weak] **The parent is always in view.** "The parent of the current page should be visible at all times" (Friedman's checklist). The row starts scrolled to its end, so the parent and the current page show and the higher levels are a swipe away.
+- [contested] **One line that scrolls sideways.** Every level stays in place and the row scrolls. This is Friedman's compromise: "A good compromise is to keep all breadcrumbs on the same line but avoid multi-line wrapping." ([Smashing, breadcrumbs, Friedman 2022](https://www.smashingmagazine.com/2022/04/breadcrumbs-ux-design/)) He judges the scrolling version "compact and probably better than removing breadcrumbs altogether."
+- [weak] **The parent is always in view.** "The parent of the current page should be visible at all times" (Friedman's checklist, [Smashing, breadcrumbs, Friedman 2022](https://www.smashingmagazine.com/2022/04/breadcrumbs-ux-design/)). The row starts scrolled to its end, so the parent and the current page show and the higher levels are a swipe away.
 - [weak] **A part-cut item at the start edge** shows there is more to the left. Friedman's scrolling example adds a fade-out for the same reason.
 - [weak] **Labels are not shortened.** A long label wraps inside its own item, or the row scrolls further. An ellipsis inside a crumb hides the word that tells two crumbs apart.
 
 **Cases**
-- Home > Components > Forms > Inputs > Text field doesn't fit at 360px → one scrolling row, scrolled to show "Inputs > Text field". Home and Components are a swipe away.
-- A build uses a "first and last" option, and the trail ends at the current page → the parent is the item it hides. Switch to the scrolling row.
-- A design draws "Home > … > Text field" with a tappable ellipsis that expands the trail (Friedman's "breadcrumbs accordion") → the scrolling row does the same with no control and no script. Use it instead.
+- Home > Components > Forms > Inputs > Text field doesn't fit at 360px → one scrolling row, scrolled to show `Inputs > Text field`. Home and Components are a swipe away.
+- A build uses a `first and last` option, and the trail ends at the current page → the parent is the item it hides. Switch to the scrolling row.
+- A design draws `Home > … > Text field` with a tappable ellipsis that expands the trail (Friedman's "breadcrumbs accordion", [Smashing, breadcrumbs, Friedman 2022](https://www.smashingmagazine.com/2022/04/breadcrumbs-ux-design/)) → the scrolling row does the same with no control and no script. Use it instead.
 - A detail page's trail is just Home > Components → it fits. There is nothing to do.
 
 **Accessibility**
@@ -98,17 +98,17 @@ Breadcrumbs show where a page sits in the site: a trail of links from the top le
 - *Script:* could check at 320px that the trail is one line, that no `li` computes `display: none`, that the parent's link is inside the visible part of the row after load, and that the page itself does not scroll sideways.
 - *Judgement:* is the hidden part of the row really one swipe away? Would the reader guess that it scrolls?
 
-**Sources:** sources disagree. GOV.UK's breadcrumbs can "only show the first and last items on mobile devices" ([GOV.UK breadcrumbs](https://design-system.service.gov.uk/components/breadcrumbs/)). NN/g allows "a single breadcrumb pointing up a level" on mobile only. Friedman warns against cutting the trail and asks for the parent always in view. GOV.UK's trail ends at the parent, so its first-and-last option keeps the parent; a trail that ends at the current page would drop the parent with the same option, the one link a phone reader most needs. NN/g's single parent link keeps the parent but removes every higher level, while the scrolling row keeps them all with no extra control.
+**Sources:** sources disagree. GOV.UK's breadcrumbs can "only show the first and last items on mobile devices" ([GOV.UK breadcrumbs](https://design-system.service.gov.uk/components/breadcrumbs/)). NN/g allows "a single breadcrumb pointing up a level" ([NN/g breadcrumbs](https://www.nngroup.com/articles/breadcrumbs/)) on mobile only. Friedman warns against cutting the trail and asks for the parent always in view. GOV.UK's trail ends at the parent, so its first-and-last option keeps the parent; a trail that ends at the current page would drop the parent with the same option, the one link a phone reader most needs. NN/g's single parent link keeps the parent but removes every higher level, while the scrolling row keeps them all with no extra control.
 
 ## Sideways breadcrumbs
 
 **Use when / don't use**
 - [weak] Use when readers often jump between sibling pages (the other members of a family of reference pages, say) and there is no side navigation on screen that already lists them. Friedman calls these "sideways breadcrumbs which provide quick access to the siblings of the current page", and says the pattern "significantly speeds up jumps between siblings" ([Smashing, breadcrumbs, Friedman 2022](https://www.smashingmagazine.com/2022/04/breadcrumbs-ux-design/)).
 - [moderate] Don't use them where a side navigation already lists the siblings ([sidebars: navigation sidebar](../patterns/sidebars.md#navigation-sidebar)). NN/g reviewed a trail whose parent link was a dropdown of siblings and concluded "A better design would have a separate UI for the local navigation" ([NN/g breadcrumbs](https://www.nngroup.com/articles/breadcrumbs/)).
-- [weak] Don't put a dropdown on every crumb by default. Friedman's caution: "Arrows everywhere! Designing a navigation within the parts of breadcrumbs can be a quite challenging task."
+- [weak] Don't put a dropdown on every crumb by default. Friedman's caution ([Smashing, breadcrumbs, Friedman 2022](https://www.smashingmagazine.com/2022/04/breadcrumbs-ux-design/)): "Arrows everywhere! Designing a navigation within the parts of breadcrumbs can be a quite challenging task."
 
 **How**
-- [moderate] **Each crumb stays a link to its page.** A separate chevron button after it opens the list of that level's pages. A crumb is never turned into the trigger, which is the rule in [menus: navigation dropdowns](../patterns/menus.md#navigation-dropdowns) that a trigger does one thing. Friedman's checklist also asks to "turn all breadcrumbs into links."
+- [moderate] **Each crumb stays a link to its page.** A separate chevron button after it opens the list of that level's pages. A crumb is never turned into the trigger, which is the rule in [menus: navigation dropdowns](../patterns/menus.md#navigation-dropdowns) that a trigger does one thing. Friedman's checklist ([Smashing, breadcrumbs, Friedman 2022](https://www.smashingmagazine.com/2022/04/breadcrumbs-ux-design/)) also asks to "turn all breadcrumbs into links."
 - [weak] **The chevron after a crumb lists that crumb's children,** which are the siblings of the next crumb. The chevron after the parent therefore lists the current page and its siblings, with the current page marked.
 - [weak] **Add chevrons only on the levels where readers move sideways,** usually the parent. Friedman notes a missing chevron leaves the dropdown unclear, so every crumb that has one shows it.
 - [moderate] The list opens on click, closes on Escape, on a click outside and when a link is chosen, and only one is open at a time, as in [menus: navigation dropdowns](../patterns/menus.md#navigation-dropdowns).
@@ -125,7 +125,7 @@ Breadcrumbs show where a page sits in the site: a trail of links from the top le
 
 **Build**
 - [strong] Use the APG's disclosure navigation pattern in its hybrid form, where each item holds "a top-level link and an associated disclosure button" ([APG disclosure navigation, hybrid](https://www.w3.org/WAI/ARIA/apg/patterns/disclosure/examples/disclosure-navigation-hybrid/)). Inside the crumb's `li` go the `a`, a `button type="button" aria-controls="…" aria-label="Pages in Inputs"` with an `aria-hidden` chevron, and the nested `ul` of links.
-- [strong] Never `role="menu"`. The APG example "does not use the menu role because it does not provide the complex functionality that assistive technologies expect in a widget that has the menu role" ([accessibility: *Menus, menu buttons and toolbars*](../../code/accessibility.md#menus-menu-buttons-and-toolbars)).
+- [strong] Never `role="menu"`. The [APG disclosure navigation, hybrid](https://www.w3.org/WAI/ARIA/apg/patterns/disclosure/examples/disclosure-navigation-hybrid/) example "does not use the menu role because it does not provide the complex functionality that assistive technologies expect in a widget that has the menu role" ([accessibility: *Menus, menu buttons and toolbars*](../../code/accessibility.md#menus-menu-buttons-and-toolbars)).
 - [required] Make the list `popover="auto"`, opened by the button's `popovertarget`, so Escape, light dismiss and one-open-at-a-time come with no script, and the button's expanded state is exposed by the browser ([HTML-AAM `popovertarget`](https://www.w3.org/TR/html-aam-1.0/#att-popovertarget)). The popover also draws in the top layer, above the trail's sideways scroll ([HTML semantics: *Disclosure, dialogs and popovers*](../../code/html-semantics.md#disclosure-dialogs-and-popovers)).
 - [required] The list is generated from the same page tree as the trail (code-standard rule 29). The current page is marked in it with `aria-current="page"`, as code-standard rule 64 asks of every navigation that lists it.
 
@@ -133,7 +133,7 @@ Breadcrumbs show where a page sits in the site: a trail of links from the top le
 - *Script:* could check that each crumb with a chevron is still an `a[href]`, that the chevron is a separate `button` with a name and `aria-expanded`, that there is no `[role=menu]` in the trail, and that Escape closes the list and returns focus to the button.
 - *Judgement:* do readers really move sideways at this level, or would the side navigation serve them?
 
-**Sources:** NN/g and Friedman disagree. NN/g prefers a separate local navigation to a dropdown in the trail; Friedman calls sideways breadcrumbs "a quite surprising and useful discovery for your users." Where a project uses sideways breadcrumbs, the separate chevron keeps NN/g's reading of the trail as links to places intact.
+**Sources:** NN/g and Friedman disagree. NN/g prefers a separate local navigation to a dropdown in the trail; Friedman calls sideways breadcrumbs "a quite surprising and useful discovery for your users." ([Smashing, breadcrumbs, Friedman 2022](https://www.smashingmagazine.com/2022/04/breadcrumbs-ux-design/)) Where a project uses sideways breadcrumbs, the separate chevron keeps NN/g's reading of the trail as links to places intact.
 
 ## In Figma
 
@@ -215,7 +215,7 @@ Breadcrumbs show where a page sits in the site: a trail of links from the top le
 ## In code
 
 **Element**
-- [required] A `nav` labelled "Breadcrumb" holding an `ol` of links, the current page as text with `aria-current="page"`; the component itself needs no script, code-standard rule 8's visual kind, and the one line that starts the row at its end is a page enhancement the trail works without (code-standard rules 8 and 20; [breadcrumbs](#breadcrumbs), [breadcrumbs on small screens](#breadcrumbs-on-small-screens)).
+- [required] A `nav` labelled `Breadcrumb` holding an `ol` of links, the current page as text with `aria-current="page"`; the component itself needs no script, code-standard rule 8's visual kind, and the one line that starts the row at its end is a page enhancement the trail works without (code-standard rules 8 and 20; [breadcrumbs](#breadcrumbs), [breadcrumbs on small screens](#breadcrumbs-on-small-screens)).
 
 **Props**
 - [strong] The trail takes its items, the `nav`'s label, a size and a separator: Carbon (`aria-label` defaulting to "Breadcrumb", `size`, `noTrailingSlash`), Primer (`variant`, `overflow`) and MUI (`separator`, `maxItems`) ([Carbon Breadcrumb source](https://github.com/carbon-design-system/carbon/blob/main/packages/react/src/components/Breadcrumb/Breadcrumb.tsx), [Primer Breadcrumbs source](https://github.com/primer/react/blob/main/packages/react/src/Breadcrumbs/Breadcrumbs.tsx), [MUI Breadcrumbs types](https://github.com/mui/material-ui/blob/master/packages/mui-material/src/Breadcrumbs/Breadcrumbs.d.ts)).

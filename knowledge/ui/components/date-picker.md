@@ -46,8 +46,8 @@ A date picker is a text field for one date with a button that opens a calendar b
 
 **Cases**
 - A picker whose calendar is the only way in → keep the field typeable; [selection](../patterns/selection.md#date-and-time-entry) holds the rule.
-- An icon-only button announced as "button" → name it "Open calendar" with the field's label, as Atlassian does.
-- A calendar popup that a screen reader enters without hearing a role → give it a dialog role and a name ("Choose date"), as APG does.
+- An icon-only button announced as "button" → name it `Open calendar` with the field's label, as Atlassian does.
+- A calendar popup that a screen reader enters without hearing a role → give it a dialog role and a name (`Choose date`), as APG does.
 - A pick that closes the popup and leaves focus on the page body → return focus to the button, as Cloudscape does.
 - A read-only booking date that still opens a calendar → show the date as text, with no button.
 
@@ -82,7 +82,7 @@ The grid, its single Tab stop and its keys are [calendars: *Semantics and keyboa
 - [weak] **The locale sets month names and weekday labels.** Atlassian: "Ensure that locale is appropriately set" ([Atlassian date picker](https://atlassian.design/components/datetime-picker/date-picker/usage)). The format hint and how typing is read are [selection](../patterns/selection.md#date-and-time-entry).
 
 **Cases**
-- A clinic picker greys out Sundays with no reason given → add the reason to the day's name or the hint ("Closed on Sundays").
+- A clinic picker greys out Sundays with no reason given → add the reason to the day's name or the hint (`Closed on Sundays`).
 - A deadline field whose calendar stops at 31 March accepts a typed 2 April → validate the typed date against the same range.
 - A picker for a European audience starts its week on Sunday → take the first day from the locale.
 - A field shows `03/04/2027` to readers in two countries → show the month as a word, or a format hint in the label.

@@ -21,7 +21,7 @@ A card is a container for a few related pieces of content about one subject: an 
 
 **Use when / don't use**
 - [strong] One subject per card. Material: "Cards contain content and actions about a single subject" ([MDC Android Card](https://github.com/material-components/material-components-android/blob/master/docs/components/Card.md)). Fluent's card scaffolds content and actions for a single topic ([Fluent Card spec](https://github.com/microsoft/fluentui/blob/master/packages/react-components/react-card/library/docs/Spec.md)). React Spectrum: "A Card summarizes an object" ([React Spectrum Card](https://react-spectrum.adobe.com/Card)). NN/g: "a linked, short representation of a conceptual unit" ([NN/g, cards](https://www.nngroup.com/articles/cards-component/)).
-- [moderate] Not every block is a card. Shopify's migration guide: "Avoid wrapping every block in a card", and do not add "a wrapper only to reproduce a border" ([Polaris Card migration](https://shopify.dev/docs/apps/build/app-home/migrate-from-polaris-react/card)). Atlassian says not to use elevation "to group content when a border or white space would suffice" ([visual: *Elevation, borders, radius and shape*](../design/visual.md#elevation-borders-radius-and-shape)).
+- [moderate] Not every block is a card. Shopify's migration guide: "Avoid wrapping every block in a card", and do not add "a wrapper only to reproduce a border" ([Polaris Card migration](https://shopify.dev/docs/apps/build/app-home/migrate-from-polaris-react/card)). Atlassian says not to use elevation "to group content when a border or white space would suffice" ([Atlassian elevation](https://atlassian.design/foundations/elevation)) ([visual: *Elevation, borders, radius and shape*](../design/visual.md#elevation-borders-radius-and-shape)).
 - [moderate] Items people compare or search for go in a table or list, not cards. NN/g: cards are "a poor choice when users need to compare" and "less scannable than lists" ([NN/g, cards](https://www.nngroup.com/articles/cards-component/)). Basecamp added a list view because card titles got cut off and many cards felt overwhelming ([Basecamp list view, 2017](https://signalvnoise.com/svn3/new-in-basecamp-3-list-view-for-projects-and-teams/)). The full test is [tables: *Table, list or cards*](../patterns/tables.md#table-list-or-cards).
 
 **Anatomy**
@@ -107,15 +107,15 @@ A card is a container for a few related pieces of content about one subject: an 
 **How**
 - [moderate] **Never wrap the card in one `a`.** Everything in the card becomes the link's name. Pickering: "all of the card contents form the label of the link" ([Inclusive Components, cards](https://inclusive-components.design/cards/)). Roselli: "the entire string is read when tabbing", and voice users cannot tell what to say ([Roselli, block links](https://adrianroselli.com/2020/02/block-links-cards-clickable-regions-etc.html)).
 - [strong] **Stretch the title's link instead.** The title is the one link; its `::after` covers the card. Pickering, Roselli and Bootstrap's `.stretched-link` document it ([Bootstrap stretched link](https://getbootstrap.com/docs/5.3/helpers/stretched-link/)); Primer ships it as `fullCardHitArea` on its card link and card button ([Card.tsx](https://raw.githubusercontent.com/primer/react/main/packages/react/src/Card/Card.tsx)).
-- [moderate] **The stretched link stops text selection.** Pickering: "it's now difficult to select the text within the card"; Roselli: the approach "prevents selecting the text". Pickering's workaround times a press, with "a 200 millisecond threshold", and needs script.
-- [moderate] **Other controls sit above the stretched link.** Raise them with `position: relative` and a `z-index`, and keep their hit areas apart (Roselli; Bootstrap's "some `position` and `z-index` styles can help").
-- [weak] A "Read more" line that repeats the title link is decorative, hidden from assistive technology, so it adds no tab stop (Pickering).
+- [moderate] **The stretched link stops text selection.** Pickering ([Inclusive Components, cards](https://inclusive-components.design/cards/)): "it's now difficult to select the text within the card"; Roselli ([Roselli, block links](https://adrianroselli.com/2020/02/block-links-cards-clickable-regions-etc.html)): the approach "prevents selecting the text". Pickering's workaround times a press, with "a 200 millisecond threshold" ([Inclusive Components, cards](https://inclusive-components.design/cards/)), and needs script.
+- [moderate] **Other controls sit above the stretched link.** Raise them with `position: relative` and a `z-index`, and keep their hit areas apart (Roselli; Bootstrap's ([Bootstrap stretched link](https://getbootstrap.com/docs/5.3/helpers/stretched-link/)) "some `position` and `z-index` styles can help").
+- [weak] A `Read more` line that repeats the title link is decorative, hidden from assistive technology, so it adds no tab stop (Pickering).
 - [moderate] **Each action's name says which card it acts on.** GOV.UK adds the card title as visually hidden text after each card action ([GOV.UK summary list](https://design-system.service.gov.uk/components/summary-list/)). Primer asks for a label that names the card, "More options for Project Alpha", not "More options" ([Card.tsx](https://raw.githubusercontent.com/primer/react/main/packages/react/src/Card/Card.tsx)).
-- [weak] Few actions per card. GOV.UK: "do not add more than 2 to 3 actions in a header". Pickering: "Only add tab stops where beneficial".
+- [weak] Few actions per card. GOV.UK ([GOV.UK summary list](https://design-system.service.gov.uk/components/summary-list/)): "do not add more than 2 to 3 actions in a header". Pickering ([Inclusive Components, cards](https://inclusive-components.design/cards/)): "Only add tab stops where beneficial".
 - [strong] One primary action per view, not one per card; ten cards do not get ten filled buttons ([button: *Button hierarchy*](button.md#button-hierarchy)).
 
 **Cases**
-- A card wrapped in `<a>` is read as "link, Quarterly report, 12 pages, updated 3 Oct, by Ana, Download" → link the title, stretch it, and keep Download as its own button.
+- A card wrapped in `<a>` is read as `link, Quarterly report, 12 pages, updated 3 Oct, by Ana, Download` → link the title, stretch it, and keep Download as its own button.
 - A "Delete" button inside a stretched-link card opens the card's page → raise the button above the link's `::after`, or move delete into the detail page.
 - Six cards each end in "View" → link each title; "View" six times is noise in a links list ([content](../design/content.md#button-and-link-labels)).
 - Actions appear only on hover, as Calendly's event type cards reveal quick actions ([Calendly event types](https://calendly.com/help/how-to-organize-and-manage-your-event-types)) → reveal them on focus too ([interaction: *Hover-only affordances*](../design/interaction.md#hover-only-affordances)).
@@ -196,7 +196,7 @@ A card is a container for a few related pieces of content about one subject: an 
 - [weak] GOV.UK adds the card title as hidden text after each card action, so "Change" says which card ([GOV.UK summary list](https://design-system.service.gov.uk/components/summary-list/)).
 
 **Cases**
-- A stat card reads "42" over "Total" → "42 open findings" with the period, as [data: *KPI tiles*](../patterns/data.md#kpi-tiles) asks.
+- A stat card reads "42" over "Total" → `42 open findings` with the period, as [data: *KPI tiles*](../patterns/data.md#kpi-tiles) asks.
 - Three people's details, each a summary list under its own name with "Remove" → three summary cards, the name as each title.
 
 **Accessibility**
@@ -228,7 +228,7 @@ A card is a container for a few related pieces of content about one subject: an 
 **Cases**
 - White cards with a faint shadow on a white page → the top edge vanishes; add a border or move the page one step darker ([visual: *Elevation, borders, radius and shape*](../design/visual.md#elevation-borders-radius-and-shape)).
 - Cards inside a sidebar of the card colour → in dark the cards disappear; see [visual: *Surfaces and elevation levels*](../design/visual.md#surfaces-and-elevation-levels).
-- A dashboard of flat cards gets shadows "for depth" → the cards do not move; keep them flat with a border.
+- A dashboard of flat cards gets shadows `for depth` → the cards do not move; keep them flat with a border.
 
 **Accessibility**
 - [required] 1.4.11 Non-text Contrast applies to a card's edge only when the card is a control (a clickable or selectable card); a static card's border is decorative.
@@ -266,7 +266,7 @@ A card is a container for a few related pieces of content about one subject: an 
 **Cases**
 - Twelve project cards each as `<section aria-label>` → twelve landmarks in the landmarks list; a `ul` of `li` instead.
 - Card titles are `h5` because the design shows them small → the level follows the outline; the size is a style.
-- A dashboard's "Open findings" card stands alone → a `section` labelled by its `h2`.
+- A dashboard's `Open findings` card stands alone → a `section` labelled by its `h2`.
 
 **Accessibility**
 - [required] 1.3.1: headings and lists in the markup match what the page shows; 2.4.6: the card's heading describes its subject; a `section` as a region follows [html-semantics: *Landmarks*](../../code/html-semantics.md#landmarks).
@@ -290,7 +290,7 @@ A card is a container for a few related pieces of content about one subject: an 
 **How**
 - [moderate] **Hover nudges the surface.** Atlassian changes the surface colour for hovered and pressed ([Atlassian elevation](https://atlassian.design/foundations/elevation)); Primer draws an accent outline on a full-card link's hover ([Card.module.css](https://raw.githubusercontent.com/primer/react/main/packages/react/src/Card/Card.module.css)).
 - [strong] **Selected shows a check, not only a colour.** Material: a checked card shows "a checked icon" ([MDC Android Card](https://github.com/material-components/material-components-android/blob/master/docs/components/Card.md)); Fluent renders a real checkbox `input` and toggles on Space ([Card.types.ts](https://raw.githubusercontent.com/microsoft/fluentui/master/packages/react-components/react-card/library/src/components/Card/Card.types.ts)); React Spectrum's `CardView` defaults to `selectionStyle="checkbox"` ([React Spectrum CardView](https://react-spectrum.adobe.com/CardView)).
-- [moderate] **Dragged lifts.** Material has a dragged state with raised elevation; Atlassian: "Use the overlay elevation for any UI that is being dragged" (sources above).
+- [moderate] **Dragged lifts.** Material has a dragged state with raised elevation; Atlassian: "Use the overlay elevation for any UI that is being dragged" ([Atlassian elevation](https://atlassian.design/foundations/elevation)).
 - [strong] **Disabled exists for interactive cards.** Carbon, Fluent (`disabled`, out of the tab order) and Compose (`enabled = false`) ship it (sources above).
 - [moderate] **An empty card is not drawn.** Primer's `Card` renders nothing when it has no content ([Card.tsx](https://raw.githubusercontent.com/primer/react/main/packages/react/src/Card/Card.tsx)); a collection with no cards shows an empty state, as React Spectrum's `renderEmptyState` does ([React Spectrum CardView](https://react-spectrum.adobe.com/CardView)).
 - [weak] A dashboard card whose data is missing keeps its heading and says so, never shows a blank box ([ux: *Degraded, offline and error states*](../design/ux.md#degraded-offline-and-error-states); [tables: *Tables in dialogs and dashboard cards*](../patterns/tables.md#tables-in-dialogs-and-dashboard-cards)).
@@ -299,7 +299,7 @@ A card is a container for a few related pieces of content about one subject: an 
 - Static cards lift on hover → nothing happens on click; drop the hover.
 - A selected card differs only by a blue border → add the check mark ([selection: *Option tiles*](../patterns/selection.md#option-tiles-and-picking-a-kind-in-a-dialog)).
 - A grid of saved views with none saved shows nothing → an empty state with how to save one ([feedback: *Empty states*](../patterns/feedback.md#empty-states)).
-- A "Recent activity" card with no activity renders an empty box → its heading and "No activity in the last 30 days".
+- A `Recent activity` card with no activity renders an empty box → its heading and `No activity in the last 30 days`.
 
 **Accessibility**
 - [required] 1.4.1: selected is not shown by colour alone. 1.4.11 applies to a selected card's border and check.

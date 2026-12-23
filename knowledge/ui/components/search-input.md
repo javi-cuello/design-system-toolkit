@@ -35,7 +35,7 @@ A search input is the one-line field a person types a query into, to search a si
 - [moderate] **`type="search"`** on the `input`: React Aria's `SearchField` defaults its `type` to `'search'` ([React Aria useSearchField](https://github.com/adobe/react-spectrum/blob/main/packages/react-aria/src/searchfield/useSearchField.ts)) and Carbon deprecated its `role` prop: "The `role` prop has been deprecated since <input type="search"> already provides correct semantics" ([Carbon Search source](https://github.com/carbon-design-system/carbon/blob/main/packages/react/src/components/Search/Search.tsx)).
 - [contested] **Where the `search` landmark goes.** MDN and the APG put it on the region that holds the search, around the form: the `search` element "is a semantic container for the `<form>`" ([MDN `search`](https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/search)), and a search form takes the search landmark in place of the form one ([APG search landmark](https://www.w3.org/WAI/ARIA/apg/patterns/landmarks/examples/search.html)). Carbon's `Search` puts `role="search"` on its own wrapper, so every instance is a landmark (source above). Where the landmark stays out of the component, the page wraps the form in `search` once, so a filter box in each of several lists does not add a landmark each. Where there are two, each has its own label (APG, above).
 - [weak] **Magnifier** leads, decorative, since the label names the field; it is not the submit button unless it is a real, named button.
-- [weak] **Placeholder** short and naming what can be found ("Search components"), the one field where a placeholder is fine ([text input: placeholder text](text-input.md#placeholder-text)).
+- [weak] **Placeholder** short and naming what can be found (`Search components`), the one field where a placeholder is fine ([text input: placeholder text](text-input.md#placeholder-text)).
 - [weak] **Sizes** match the bar's controls: Carbon's search has `sm`, `md` and `lg` (Code Connect above) ([search: the box](../patterns/search.md#the-box-visible-wide-and-labelled)).
 
 **Cases**
@@ -64,14 +64,14 @@ A search input is the one-line field a person types a query into, to search a si
 - [weak] A submit button for a submitted site search; a list filter that runs as the person types needs none, though its form still submits on Enter ([search: instant or submitted](../patterns/search.md#instant-or-submitted)).
 
 **How**
-- [moderate] **The clear button is named** "Clear search": React Aria uses those words, Carbon "Clear search input" (sources above).
+- [moderate] **The clear button is named** "Clear search": React Aria uses "Clear search" ([React Aria en-US strings](https://raw.githubusercontent.com/adobe/react-spectrum/main/packages/react-aria/intl/searchfield/en-US.json)), Carbon "Clear search input" ([Carbon Search source](https://github.com/carbon-design-system/carbon/blob/main/packages/react/src/components/Search/Search.tsx)).
 - [moderate] **Clearing returns focus to the field** and, for an instant filter, restores the full list. React Aria focuses the input on press start, so a phone keeps its keyboard (useSearchField, above).
 - [moderate] **Escape clears** a field with text: React Aria clears on Escape and lets it through when the field is empty, so a dialog around it can still close (useSearchField, above); Carbon clears on Escape too (source above). With suggestions open, the first Escape closes them ([search: keyboard](../patterns/search.md#keyboard)).
 - [contested] **Whether the clear button takes a Tab stop.** React Aria takes it out of the tab order (`excludeFromTabOrder: true`), since Escape does the same from the field (useSearchField, above); Carbon renders it as a plain `button`, in the tab order (source above).
 - [weak] **Enter submits**: natively in a form; React Aria calls `onSubmit` on Enter instead of the browser's submit when one is given (useSearchField, above).
 
 **Cases**
-- An unnamed "×" → "Clear search" (code-standard rule 18).
+- An unnamed "×" → `Clear search` (code-standard rule 18).
 - Clearing with the mouse leaves focus on the vanished button → focus back in the field; a removed button drops focus to the page.
 
 **Accessibility**
@@ -79,7 +79,7 @@ A search input is the one-line field a person types a query into, to search a si
 - [required] Implementation: code-standard rule 18; focus returns to the field after clearing. Escape is the script's, since not every browser clears a search field on it ([HTML semantics: *Search and filter forms*](../../code/html-semantics.md#search-and-filter-forms)).
 
 **Build**
-- [required] The clear button is `button type="button"` named "Clear search", shown only while the field has a value, which sets focus back on the `input` (code-standard rule 18).
+- [required] The clear button is `button type="button"` named `Clear search`, shown only while the field has a value, which sets focus back on the `input` (code-standard rule 18).
 - [moderate] Hidden while empty from CSS: `:placeholder-shown` where the field has a placeholder ([search: the box](../patterns/search.md#the-box-visible-wide-and-labelled)), or a data attribute such as React Aria's `data-empty` on its `SearchField` (source above). Hide the browser's own cross only when drawing one ([HTML semantics: *Search and filter forms*](../../code/html-semantics.md#search-and-filter-forms)).
 - [moderate] Escape is a `keydown` handler on the field that clears and stops the event only when there was text, as React Aria's does (useSearchField, above).
 - [required] Submit is `button type="submit"`, named when icon-only (code-standard rule 18).

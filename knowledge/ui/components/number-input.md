@@ -42,7 +42,7 @@ A number input takes a quantity a person may also step up or down: a count, a pa
 - [moderate] React Aria picks `inputmode` per platform for that reason: on iPhone `text` when negatives are allowed; on Android `numeric`, since "decimal does not have a minus key" ([React Aria useNumberField](https://github.com/adobe/react-spectrum/blob/main/packages/react-aria/src/numberfield/useNumberField.ts)).
 
 **Cases**
-- A "Postcode" field built as a number input → a text input; it is an identifier, and leading zeros vanish.
+- A `Postcode` field built as a number input → a text input; it is an identifier, and leading zeros vanish.
 - A quantity field in a basket, 1 to 10 → a number input with `min="1"`, `max="10"`, default 1.
 - A price field with a spinner → a text input with `inputmode="decimal"` and a currency prefix; Carbon names prices as unsuited.
 - A temperature offset from −10 to 10 on a phone → check the keyboard shows a minus key, or use `inputmode="text"`.
@@ -70,7 +70,7 @@ A number input takes a quantity a person may also step up or down: a count, a pa
 
 **How**
 - [strong] Step buttons are `button type="button"` with `tabindex="-1"` in Carbon, Fluent 2 and React Aria ([Carbon NumberInput source](https://github.com/carbon-design-system/carbon/blob/main/packages/react/src/components/NumberInput/NumberInput.tsx), [Fluent 2 useSpinButton](https://github.com/microsoft/fluentui/blob/master/packages/react-components/react-spinbutton/library/src/components/SpinButton/useSpinButton.tsx), [React Aria useNumberField](https://github.com/adobe/react-spectrum/blob/main/packages/react-aria/src/numberfield/useNumberField.ts)). PatternFly leaves them in the Tab order ([PatternFly NumberInput source](https://github.com/patternfly/patternfly-react/blob/main/packages/react-core/src/components/NumberInput/NumberInput.tsx)).
-- [strong] Each step button has a name (code-standard rule 18). Carbon defaults to "Increment number" and "Decrement number". Fluent 2 uses "Increment value" and "Decrement value", React Aria "Increase" and "Decrease" plus the field's label, PatternFly "Plus" and "Minus" (sources above).
+- [strong] Each step button has a name (code-standard rule 18). Carbon defaults to `Increment number` and `Decrement number`. Fluent 2 uses `Increment value` and `Decrement value`, React Aria `Increase` and `Decrease` plus the field's label, PatternFly "Plus" and "Minus" (sources above).
 - [moderate] A press keeps focus in the field: React Aria sets `preventFocusOnPress` and `aria-controls` on each button ([React Aria useNumberField](https://github.com/adobe/react-spectrum/blob/main/packages/react-aria/src/numberfield/useNumberField.ts)).
 - [moderate] The scroll wheel changes the value only while the field has focus, if at all. React Aria reads the wheel only when focus is within, with `isWheelDisabled` to turn it off; Carbon has `disableWheel`, default `false` ([Carbon NumberInput source](https://github.com/carbon-design-system/carbon/blob/main/packages/react/src/components/NumberInput/NumberInput.tsx)). GOV.UK and MDN name the accidental change as the risk (sources above).
 - [weak] Enter commits a typed value and Escape reverts it in Fluent 2 ([Fluent 2 useSpinButton](https://github.com/microsoft/fluentui/blob/master/packages/react-components/react-spinbutton/library/src/components/SpinButton/useSpinButton.tsx)).
@@ -80,7 +80,7 @@ A number input takes a quantity a person may also step up or down: a count, a pa
 - Tab from the field lands on the "+" button, then on the next field → take both buttons out of the Tab order; the arrows already step.
 - A page scrolls past a focused quantity field and the quantity changes → limit the wheel to a focused field, or turn it off.
 - "−" still looks active at the minimum and does nothing → disable it at the limit.
-- An icon-only "+" announced as "button" → name it with the field: "Increase quantity".
+- An icon-only "+" announced as "button" → name it with the field: `Increase quantity`.
 
 **Accessibility**
 - [required] 4.1.2: the value, minimum and maximum are exposed, natively or with `aria-valuenow`, `aria-valuemin` and `aria-valuemax` ([APG spinbutton](https://www.w3.org/WAI/ARIA/apg/patterns/spinbutton/)).
@@ -228,7 +228,7 @@ A number input takes a quantity a person may also step up or down: a count, a pa
 - [contested] The systems split three ways on the input.
   - Native `input type="number"`: Carbon by default, PatternFly, Elastic and Polaris (sources above).
   - `input type="text"` with `role="spinbutton"`: Fluent 2 ([Fluent 2 useSpinButton](https://github.com/microsoft/fluentui/blob/master/packages/react-components/react-spinbutton/library/src/components/SpinButton/useSpinButton.tsx)).
-  - `input type="text"` with no spinbutton role: React Aria, since "we can't focus a spin button with VO" ([React Aria useNumberField](https://github.com/adobe/react-spectrum/blob/main/packages/react-aria/src/numberfield/useNumberField.ts)). It sets `aria-roledescription` "number field" instead, except on iOS.
+  - `input type="text"` with no spinbutton role: React Aria, since "we can't focus a spin button with VO" ([React Aria useNumberField](https://github.com/adobe/react-spectrum/blob/main/packages/react-aria/src/numberfield/useNumberField.ts)). It sets `aria-roledescription` `number field` instead, except on iOS.
 - [moderate] code-standard rule 8 takes the native element where it serves. Where a value needs a unit, a currency or locale digits, the native input cannot hold them ([Units and formatting](#units-and-formatting)).
 - [strong] WAI-ARIA allows `role="spinbutton"` on a text input with sibling step buttons ([WAI-ARIA 1.2 spinbutton](https://www.w3.org/TR/wai-aria-1.2/#spinbutton)).
 - [moderate] Polaris draws its steppers as an `aria-hidden` `div` holding two `div role="button" tabIndex={-1}` ([Polaris Spinner source](https://github.com/Shopify/polaris/blob/main/polaris-react/src/components/TextField/components/Spinner/Spinner.tsx)). Hidden steppers rely on the keys alone.

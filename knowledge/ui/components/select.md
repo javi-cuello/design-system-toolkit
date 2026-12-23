@@ -47,7 +47,7 @@ A select is a closed field that opens a list for one choice from more options th
 - [required] **Chevron**: its inset is design-standard rule 9's ([visual: iconography](../design/visual.md#iconography)).
 
 **Cases**
-- "Title: Mr / Mrs / Ms" as a select → drop the field, or radios if it is truly needed; Baymard's test users opened short drop-downs just to scan them.
+- `Title: Mr / Mrs / Ms` as a select → drop the field, or radios if it is truly needed; Baymard's test users opened short drop-downs just to scan them.
 - A 4-option "Sort by" in a filter bar → segmented, since it applies at once and holds four (design-standard rule 4).
 - A select that navigates the moment an option is chosen → apply on a button, or announce the behaviour first (WCAG 3.2.2 On Input; [W3C](https://www.w3.org/WAI/WCAG22/Understanding/on-input.html), failure F36 for auto-submit).
 - A "State" select on an address form → offer address lookup or a text field with autocomplete; Baymard found typing beats scrolling a state list.

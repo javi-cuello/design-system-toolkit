@@ -111,11 +111,11 @@ An avatar is a small image standing for a person or an entity: a photo, their in
 **Cases**
 - Twelve editors shown as twelve overlapping avatars → four and "+8".
 - "+8" that does nothing → a button opening the list of the eight.
-- Two groups on one page, both announced "avatar group" → a label for each ("Editors", "Viewers").
+- Two groups on one page, both announced `avatar group` → a label for each ("Editors", "Viewers").
 
 **Accessibility**
 - [moderate] The group is a named list. Atlassian announces "list, avatar group, X items", and asks a unique `label` where several groups share a page ([Atlassian avatar group types](https://unpkg.com/@atlaskit/avatar-group@14.4.20/dist/types/components/avatar-group.d.ts)).
-- [required] The overflow indicator is a button named for what it reveals, reachable and operated by keyboard (4.1.2, 2.1.1). Atlassian's default name is "N more people".
+- [required] The overflow indicator is a button named for what it reveals, reachable and operated by keyboard (4.1.2, 2.1.1). Atlassian's default name is `N more people`.
 
 **Build**
 - [contested] The group's element. Atlassian renders a list with `aria-label` ([Atlassian avatar group types](https://unpkg.com/@atlaskit/avatar-group@14.4.20/dist/types/components/avatar-group.d.ts)). Spectrum 2 renders a `role="group"` with a label ([Spectrum 2 AvatarGroup source](https://github.com/adobe/react-spectrum/blob/main/packages/@react-spectrum/s2/src/AvatarGroup.tsx)). MUI and Primer render an unnamed `div`.

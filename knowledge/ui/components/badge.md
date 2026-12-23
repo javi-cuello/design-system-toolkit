@@ -32,15 +32,15 @@ A badge is a short label for the state of an object, in a list, a table or a hea
 
 **How**
 - [required] Colour plus text, and an icon where the status must be scanned at density. Carbon's [status indicator pattern](https://carbondesignsystem.com/patterns/status-indicator-pattern/): rely on at least two of colour, shape and symbol, and add text; "Relying solely on color to convey status is insufficient" (WCAG 1.4.1).
-- [weak] Short labels in sentence case (Atlassian: "Don't use long labels"; it truncates past 200px by default). One or two words.
+- [weak] Short labels in sentence case ([Atlassian lozenge](https://atlassian.design/components/lozenge/usage): "Don't use long labels"; it truncates past 200px by default). One or two words.
 - [weak] Three attention levels at most: high (act now: error), medium (no action needed: in progress), low (something changed or is ready) ([Carbon](https://carbondesignsystem.com/patterns/status-indicator-pattern/)).
 - [weak] A dot-only status is allowed only in a dense column whose header names the status, and with the text available to assistive technology.
 
 **Cases**
-- A table uses green "Active", green "Live" and green "Published" for one state on three pages → one name, one badge, everywhere: the vocabulary is the design.
+- A table uses green "Active", green "Live" and green `Published` for one state on three pages → one name, one badge, everywhere: the vocabulary is the design.
 - A badge says "Error" in red with no explanation → keep the badge, and put the cause in the row's detail or a described-by text; a badge is a label, the message lives elsewhere.
 - Twelve statuses in a workflow → group them into the three attention levels for colour, keep twelve labels; more colours than levels stop meaning anything.
-- A grey "Disabled" badge at low contrast → a status badge is text, not an inactive control, so WCAG 1.4.3 applies: it meets figma-standard rule 32.
+- A grey `Disabled` badge at low contrast → a status badge is text, not an inactive control, so WCAG 1.4.3 applies: it meets figma-standard rule 32.
 
 **Accessibility**
 - [required] 1.4.1: text or icon beside colour. 1.4.11 for a status shape against its background; 1.4.3 for its text.

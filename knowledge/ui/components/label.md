@@ -62,7 +62,7 @@ A label names a form field: the words above a text field or select, or beside a 
 ## Required and optional mark
 
 **Use when / don't use**
-- [contested] Which fields carry a mark, and whether it is the asterisk, "(optional)" or both, is decided once per form by its layout: [forms: *Required and optional fields*](../patterns/forms.md#required-and-optional-fields) owns it. This section owns how the mark is drawn and built.
+- [contested] Which fields carry a mark, and whether it is the asterisk, `(optional)` or both, is decided once per form by its layout: [forms: *Required and optional fields*](../patterns/forms.md#required-and-optional-fields) owns it. This section owns how the mark is drawn and built.
 
 **How**
 - [strong] **Inside the label, after the words.** Primer renders the label's text and then the mark in one flex row with a 4px gap ([Primer InputLabel source](https://github.com/primer/react/blob/main/packages/react/src/internal/components/InputLabel.tsx)), MUI appends a thin space and `*` ([MUI FormLabel source](https://github.com/mui/material-ui/blob/master/packages/mui-material/src/FormLabel/FormLabel.js)), and Spectrum appends an asterisk icon or the words "(required)" or "(optional)" from its `isRequired` and `necessityIndicator` props ([Spectrum Label source](https://github.com/adobe/react-spectrum/blob/main/packages/@adobe/react-spectrum/src/label/Label.tsx)).
@@ -72,18 +72,18 @@ A label names a form field: the words above a text field or select, or beside a 
 **Cases**
 - The asterisk is a red 8px glyph → too small for figma-standard rule 26, and failing 1.4.3 where its red lacks contrast; draw it at the label's size, at contrast, and explain it above the form.
 - A form marks required fields with "*" and the optional ones not at all, and has twelve fields → [forms](../patterns/forms.md#required-and-optional-fields) says to mark both; the label component offers both marks.
-- A screen reader reads "Email star required" → the asterisk is hidden from it, since `required` already announces the state.
+- A screen reader reads `Email star required` → the asterisk is hidden from it, since `required` already announces the state.
 
 **Accessibility**
 - [required] 3.3.2 (required input is indicated, technique H90), 1.4.1 Use of Color, 1.3.1 (the state is programmatic: `required`, or `aria-required` on a custom control).
-- [contested] **Whether a screen reader hears the asterisk.** MUI sets `aria-hidden` on it, and Spectrum hides the "(required)" words from the name "because aria-required is set on the field" ([Spectrum Label source](https://github.com/adobe/react-spectrum/blob/main/packages/@adobe/react-spectrum/src/label/Label.tsx)); Primer leaves the `*` in the name unless `requiredIndicator` is false ([Primer InputLabel source](https://github.com/primer/react/blob/main/packages/react/src/internal/components/InputLabel.tsx)). Where the project hides it, as [forms](../patterns/forms.md#required-and-optional-fields) builds it, the state is announced once, from the control. "(optional)" stays in the name, since no attribute says it.
+- [contested] **Whether a screen reader hears the asterisk.** MUI sets `aria-hidden` on it, and Spectrum hides the "(required)" words from the name "because aria-required is set on the field" ([Spectrum Label source](https://github.com/adobe/react-spectrum/blob/main/packages/@adobe/react-spectrum/src/label/Label.tsx)); Primer leaves the `*` in the name unless `requiredIndicator` is false ([Primer InputLabel source](https://github.com/primer/react/blob/main/packages/react/src/internal/components/InputLabel.tsx)). Where the project hides it, as [forms](../patterns/forms.md#required-and-optional-fields) builds it, the state is announced once, from the control. `(optional)` stays in the name, since no attribute says it.
 
 **Build**
-- [weak] `<label for="email">Email <span aria-hidden="true">*</span></label>` with `required` on the control; "(optional)" is plain text inside the `label` ([forms: *Required and optional fields*](../patterns/forms.md#required-and-optional-fields)).
+- [weak] `<label for="email">Email <span aria-hidden="true">*</span></label>` with `required` on the control; `(optional)` is plain text inside the `label` ([forms: *Required and optional fields*](../patterns/forms.md#required-and-optional-fields)).
 - [required] The mark and the `required` attribute come from one field definition, so they cannot disagree, and the mark is styled from the markup, never a class (code-standard rule 9).
 
 **Check**
-- *Script:* could check that every label holding "*" sits on a `required` control and the reverse, and that every "(optional)" label sits on one without it.
+- *Script:* could check that every label holding "*" sits on a `required` control and the reverse, and that every `(optional)` label sits on one without it.
 - *Judgement:* Does each form explain its asterisk before the first field?
 
 **Sources:** Primer, MUI and Spectrum source as linked; they agree on the place and differ on whether the asterisk is read.
@@ -99,7 +99,7 @@ A label names a form field: the words above a text field or select, or beside a 
 - [contested] **Whether the hint stays when an error shows.** Carbon renders the validation message in place of the helper text (`normalizedProps.validation || helper`, [Carbon TextInput source](https://github.com/carbon-design-system/carbon/blob/main/packages/react/src/components/TextInput/TextInput.tsx)) and MUI uses one `FormHelperText` for both; Primer and GOV.UK show both ([feedback message](feedback-message.md#feedback-message)).
 
 **Cases**
-- A date field's hint "For example, 27 3 2007" disappears when the error "Date must be in the past" appears → keep both; the person needs the format to correct it.
+- A date field's hint `For example, 27 3 2007` disappears when the error `Date must be in the past` appears → keep both; the person needs the format to correct it.
 
 **Accessibility**
 - [required] 3.3.2: instructions are given; 1.3.1: the hint is associated with the field. code-standard rule 15: `aria-describedby`, never in the label.
@@ -157,7 +157,7 @@ A label names a form field: the words above a text field or select, or beside a 
   |---|---|
   | `Label` | the `label` element's text (`label`, `labelText`, `children`) |
   | `Required` | `required` on the control (`isRequired` in Spectrum); the asterisk rendered from it, `aria-hidden` |
-  | `Necessity indicator` or `Required indicator` | the mark prop as the code names it: Spectrum `necessityIndicator` (`icon`, `label`, where `label` with no `isRequired` renders "(optional)"), Primer `requiredIndicator` |
+  | `Necessity indicator` or `Required indicator` | the mark prop as the code names it: Spectrum `necessityIndicator` (`icon`, `label`, where `label` with no `isRequired` renders `(optional)`), Primer `requiredIndicator` |
   | `Disabled=True` | `disabled` on the control, read by the field host |
   | `Show description`, `Description` | the hint element, its `id` first in `aria-describedby` |
 
@@ -185,6 +185,6 @@ A label names a form field: the words above a text field or select, or beside a 
 
 **Check**
 - *Script*: the parity loop compares the label's text style, colour and gap at rest and disabled with the frames (design-code-parity).
-- *Judgement*: is the asterisk out of the accessible name and the word "optional" in it?
+- *Judgement*: is the asterisk out of the accessible name and the word `optional` in it?
 
 **Sources.** Primer, Carbon, MUI and Spectrum source as linked.

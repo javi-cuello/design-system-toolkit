@@ -49,11 +49,11 @@ A radio button picks exactly one option from a small set shown in full, saved wi
 **Cases**
 - Seven delivery options as radios → keep radios if the page has room and the options must be compared on price and time; a select hides the comparison behind a click. Past fifteen, a select.
 - Full day or Half day in a form with Save → two stacked radios by default; inline is allowed for two short options (GOV.UK, above); a joined row of buttons is the contested item above, and stays radios if chosen.
-- "Yes / No" with the first preselected → remove the preselection; GOV.UK found it makes people miss the question and submit the wrong answer.
+- `Yes / No` with the first preselected → remove the preselection; GOV.UK found it makes people miss the question and submit the wrong answer.
 - A "Country" question with 190 radios → a combobox with autocomplete; nobody scans 190 options ([Baymard](https://baymard.com/blog/drop-down-usability)).
 - A settings page shows the theme as three radios and applies each on click with no Save → make it a segmented control, or keep radios and add a Save; radios promise a submit ([NN/g guideline 12](https://www.nngroup.com/articles/checkboxes-vs-radio-buttons/)).
-- "Have you used this service before?" with Yes, No and "I do not know" fails with "Select yes if you have used this service before" → "Select whether you have used this service before"; the yes-or-no wording stops fitting once a third answer is offered.
-- A "How did you hear about us?" question with "Other" → reveal one text field under "Other"; a simple follow-up is what conditional reveal is for.
+- `Have you used this service before?` with Yes, No and `I do not know` fails with `Select yes if you have used this service before` → `Select whether you have used this service before`; the yes-or-no wording stops fitting once a third answer is offered.
+- A `How did you hear about us?` question with "Other" → reveal one text field under "Other"; a simple follow-up is what conditional reveal is for.
 
 **Accessibility**
 - [required] 1.3.1: the question is the `legend`. 2.1.1: Tab enters the group once, arrow keys move and select, Space selects the focused radio ([W3C APG radio group](https://www.w3.org/WAI/ARIA/apg/patterns/radio/)); native radios with a shared `name` do this already. 3.2.2 On Input: selecting a radio never navigates or submits. 4.1.2: the checked state is exposed.

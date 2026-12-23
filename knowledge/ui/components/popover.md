@@ -34,23 +34,23 @@ A popover shows a little information or a few related controls next to the one e
 - [weak] Not on narrow screens for anything substantial; Apple uses a sheet there.
 
 **How**
-- [weak] **Opened by click**, never automatically (Carbon: "Disclosures should never open automatically").
+- [weak] **Opened by click**, never automatically ([Carbon disclosures](https://carbondesignsystem.com/patterns/disclosures-pattern/): "Disclosures should never open automatically").
 - [strong] **Light dismiss**: closes on a click outside, on Escape, and on the trigger again. Carbon closes it by clicking the trigger again "or anywhere outside of the open popover container" ([Carbon popover usage](https://carbondesignsystem.com/components/popover/usage/)); the Popover API's `auto` state provides light dismiss natively ([MDN](https://developer.mozilla.org/en-US/docs/Web/API/Popover_API)).
-- [weak] **Save on light dismiss.** Apple: "Always save work when automatically closing a nonmodal popover… Discard people's work only when they click or tap an explicit Cancel button."
+- [weak] **Save on light dismiss.** Apple ([popovers](https://developer.apple.com/design/human-interface-guidelines/popovers)): "Always save work when automatically closing a nonmodal popover… Discard people's work only when they click or tap an explicit Cancel button."
 - [strong] **One at a time, never nested.** Carbon's [popover](https://carbondesignsystem.com/components/popover/usage/): "Only one popover can appear at a time"; "Avoid nesting popovers or placing popovers within other popovers." Apple's [popovers](https://developer.apple.com/design/human-interface-guidelines/popovers): "Never show a cascade or hierarchy of popovers, in which one emerges from another."
-- [moderate] **Small.** Carbon: "If your popover exceeds four columns in width, use a modal instead." Apple: "Avoid making a popover too big."
+- [moderate] **Small.** Carbon: "If your popover exceeds four columns in width, use a modal instead." ([Carbon popover usage](https://carbondesignsystem.com/components/popover/usage/)) Apple: "Avoid making a popover too big." ([Apple popovers](https://developer.apple.com/design/human-interface-guidelines/popovers))
 - [strong] **A maximum width near 300 to 480px.** Polaris 400 ([Popover CSS](https://github.com/Shopify/polaris-react/blob/main/polaris-react/src/components/Popover/Popover.module.css)), Carbon 368 ([`_popover.scss`](https://github.com/carbon-design-system/carbon/blob/main/packages/styles/scss/components/popover/_popover.scss)), Radix Themes 480 by default ([popover props](https://github.com/radix-ui/themes/blob/main/packages/radix-ui-themes/src/components/popover.props.tsx)), Chakra 20rem ([popover recipe](https://github.com/chakra-ui/chakra-ui/blob/main/packages/react/src/theme/recipes/popover.ts)), shadcn 18rem ([popover.tsx](https://github.com/shadcn-ui/ui/blob/main/apps/v4/registry/new-york-v4/ui/popover.tsx)). Named sizes where they exist: Cloudscape small 210, medium 310, large 482 ([popover container](https://github.com/cloudscape-design/components/blob/main/src/popover/container.scss)); SLDS small to 15rem, medium from 20rem, large 25rem to 512px ([SLDS popovers](https://github.com/salesforce-ux/design-system/blob/master/ui/components/popovers/base/_index.scss)).
 - [moderate] **Placement**: next to its trigger with a caret when the trigger has no pressed state (Carbon), not covering the trigger or content needed while using it (Apple).
 - [moderate] **A close button** only when it adds clarity, such as leaving without saving (Apple); Carbon places it top right when present.
 
 **Cases**
 - A "Columns" popover with ten checkboxes → each change applies at once and persists when the popover is light-dismissed.
-- A popover that opens a second popover for "Advanced" → expand the advanced options inside the same popover, or use a dialog.
+- A popover that opens a second popover for `Advanced` → expand the advanced options inside the same popover, or use a dialog.
 - A validation error shown in a popover by the field → an inline error on the field; a popover can be dismissed and missed.
 
 **Accessibility**
 - [required] 2.1.1: Escape closes; 2.4.3: focus returns to the trigger; 4.1.2: the trigger exposes `aria-expanded`.
-- [moderate] Tab order: focusable content in the popover follows its trigger in the tab sequence (Carbon: interactive elements are "kept in the tab order of the page").
+- [moderate] Tab order: focusable content in the popover follows its trigger in the tab sequence (Carbon: the trigger and the interactive elements inside the popover are in the page tab order, [Carbon popover accessibility](https://carbondesignsystem.com/components/popover/accessibility/)).
 - [required] A `details` used as a popover is code-standard rule 19's case; the Popover API gives Escape and click-outside (code-standard rule 8).
 - [required] 1.4.13 applies when a popover opens on hover (Carbon allows hover triggers).
 

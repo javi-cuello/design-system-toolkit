@@ -17,7 +17,7 @@ A feedback message is the short line on one form field that says what is wrong w
 ## Overview
 
 **Use when / don't use**
-- [strong] Use on a field whose value failed validation, worded as the fix ("Enter your email address"); the wording is [content: *Error messages*](../design/content.md#error-messages).
+- [strong] Use on a field whose value failed validation, worded as the fix (`Enter your email address`); the wording is [content: *Error messages*](../design/content.md#error-messages).
 - [moderate] Use the warning, success or info form only where the product's code has it: Carbon's `warn` and `warnText`, Primer's `FormControl.Validation` `variant` of `error` or `success`, Atlassian's `ValidMessage` ([Carbon TextInput.figma.ts](https://github.com/carbon-design-system/carbon/blob/main/packages/react/code-connect/TextInput/TextInput.figma.ts), [Primer FormControl.figma.tsx](https://github.com/primer/react/blob/main/packages/react/src/FormControl/FormControl.figma.tsx), [Atlassian form messages](https://unpkg.com/@atlaskit/form@18.3.3/dist/esm/messages.js)).
 - [moderate] Don't use for a message about a whole form, page or region; that is the error summary or an [alert](alert.md) ([feedback: *Inline messages*](../patterns/feedback.md#inline-messages)).
 - [weak] Don't use for help that is always true of the field; that is the hint ([label: *Hint*](label.md#hint)).

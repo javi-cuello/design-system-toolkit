@@ -34,17 +34,17 @@ A link takes the person somewhere: another page, a place on this page, a file. T
 - [weak] Not for actions. Carbon's [link usage](https://carbondesignsystem.com/components/link/usage/): "Do not use links for actions that will change data or manipulate how it is displayed" (see *Buttons or links*).
 
 **How**
-- [strong] **Text names the destination.** Link the noun phrase, front-loaded; never "click here" (GOV.UK's [writing for user interfaces](https://www.gov.uk/service-manual/design/writing-for-user-interfaces): "‘click here’ is not accessible link text"). Carbon: "Avoid using the same link text for different destinations on the same page".
+- [strong] **Text names the destination.** Link the noun phrase, front-loaded; never "click here" (GOV.UK's [writing for user interfaces](https://www.gov.uk/service-manual/design/writing-for-user-interfaces): "‘click here’ is not accessible link text"). Carbon: "Avoid using the same link text for different destinations on the same page" ([Carbon link usage](https://carbondesignsystem.com/components/link/usage/)).
 - [moderate] **Same tab by default.** NN/g's [new tabs and windows](https://www.nngroup.com/articles/new-browser-windows-and-tabs/): "For the most part, always open links in the same browser tab or window." GOV.UK's [links](https://design-system.service.gov.uk/styles/links/): "Avoid opening links in a new tab or window."
-- [moderate] **A new tab when leaving would lose work.** GOV.UK's case ([links](https://design-system.service.gov.uk/styles/links/)): "to stop the user losing information they’ve entered into a form", such as a help link inside a form; Atlassian's [link](https://atlassian.design/components/link/usage) puts it the same way: "a risk of someone losing their current place or task". Then warn: GOV.UK includes "the words ‘opens in new tab’ as part of the link".
-- [contested] **External is not a warning.** GOV.UK: "Do not use an external link icon"; a link to another site in the same tab behaves like any link. Carbon and Atlassian draw a launch icon, and Atlassian ties it to a new tab: "If the icon is not desired, reconsider if the link should open in a new window".
+- [moderate] **A new tab when leaving would lose work.** GOV.UK's case ([links](https://design-system.service.gov.uk/styles/links/)): "to stop the user losing information they’ve entered into a form", such as a help link inside a form; Atlassian's [link](https://atlassian.design/components/link/usage) puts it the same way: "a risk of someone losing their current place or task". Then warn: GOV.UK ([GOV.UK links](https://design-system.service.gov.uk/styles/links/)) includes "the words ‘opens in new tab’ as part of the link".
+- [contested] **External is not a warning.** GOV.UK ([GOV.UK links](https://design-system.service.gov.uk/styles/links/)): "Do not use an external link icon"; a link to another site in the same tab behaves like any link. Carbon and Atlassian draw a launch icon, and Atlassian ties it to a new tab: "If the icon is not desired, reconsider if the link should open in a new window" ([Atlassian link](https://atlassian.design/components/link/usage)).
 - [moderate] **Downloads say type and size.** NN/g's [PDF article](https://www.nngroup.com/articles/avoid-pdf-for-on-screen-reading/): "include the page count and the file size in close proximity to the link". Write `Annual report (PDF, 2MB, 40 pages)`; sizes follow the [GOV.UK style guide](https://guidance.publishing.service.gov.uk/writing-to-gov-uk-standards/style-guides/a-to-z-style-guide/) ("Use MB for anything over 1MB") and [content: numbers](../design/content.md#numbers-dates-times-units).
 
 **Cases**
-- "To read our privacy notice, click here" → "Read our privacy notice"; the link reads alone in a links list.
-- A "Help with this question" link on page 4 of a form → opens in a new tab and says so, since following it in place risks the answers.
+- `To read our privacy notice, click here` → `Read our privacy notice`; the link reads alone in a links list.
+- A `Help with this question` link on page 4 of a form → opens in a new tab and says so, since following it in place risks the answers.
 - Every link in a footer to another site opens a new tab with an icon → same tab, no icon.
-- "Download" beside three files → "Download the 2025 accounts (CSV, 340KB)".
+- `Download` beside three files → `Download the 2025 accounts (CSV, 340KB)`.
 
 **Accessibility**
 - [required] Link text meets 2.4.4 Link Purpose (In Context), helping people "choose which links to follow" ([W3C Understanding 2.4.4](https://www.w3.org/WAI/WCAG22/Understanding/link-purpose-in-context.html)); 2.4.9 (AAA) is the stricter form.

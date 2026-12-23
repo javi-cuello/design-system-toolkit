@@ -35,7 +35,7 @@ A text area takes free text longer than one line: a description, a message, a re
 - [weak] **Width** is the column's, capped at a readable measure; the text area is free text ([forms: field widths](../patterns/forms.md#field-widths)).
 
 **Cases**
-- A "Reason for leaving" text area of one row → three or more rows; one row reads as a text input and invites one word.
+- A `Reason for leaving` text area of one row → three or more rows; one row reads as a text input and invites one word.
 - A comment box that grows without limit pushes the submit button off screen → cap it at about ten rows and scroll inside.
 
 **Accessibility**
@@ -44,7 +44,7 @@ A text area takes free text longer than one line: a description, a message, a re
 
 **Build**
 - [required] A native `textarea` with `rows` for its height, never a fixed pixel `height` (code-standard rules 8 and 54).
-- [moderate] Auto-grow is `field-sizing: content` with a `min-block-size` and `max-block-size` in `lh` units, where the project's browsers support it: MDN marks it "Baseline 2026, Newly available. Since June 2026" (above), so older browsers keep the `rows` height and the field still works. A script measuring `scrollHeight`, as MUI's `TextareaAutosize` does, is the fallback where auto-grow must hold everywhere.
+- [moderate] Auto-grow is `field-sizing: content` with a `min-block-size` and `max-block-size` in `lh` units, where the project's browsers support it: [MDN](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Properties/field-sizing) marks it "Baseline 2026", "Newly available", "Since June 2026", so older browsers keep the `rows` height and the field still works. A script measuring `scrollHeight`, as MUI's `TextareaAutosize` does, is the fallback where auto-grow must hold everywhere.
 
 **Check**
 - *Script:* could flag a `textarea` with a fixed pixel `height` and an auto-grow field with no maximum.
@@ -60,12 +60,12 @@ A text area takes free text longer than one line: a description, a message, a re
 
 **How**
 - [moderate] **State the limit up front** in the field's description: GOV.UK and Primer both write `You can enter up to` the limit and `characters` into it, read with the field (GOV.UK's [character count template](https://github.com/alphagov/govuk-frontend/blob/main/packages/govuk-frontend/src/govuk/components/character-count/template.njk), Primer source above).
-- [moderate] **Count down** under the field ("12 characters remaining", then "3 characters too many"), turning to the error style when over; the over-limit text is itself the error when the form is submitted.
+- [moderate] **Count down** under the field (`12 characters remaining`, then `3 characters too many`), turning to the error style when over; the over-limit text is itself the error when the form is submitted.
 - [weak] **Show it late** where most answers are well under the limit: GOV.UK's `threshold` shows the count only past a percentage of the limit (GOV.UK, above).
 - [weak] **Words or characters** as the limit is really set: Carbon's `counterMode` and GOV.UK's `maxwords` count words (sources above).
 
 **Cases**
-- A 500-character field that cuts a pasted paragraph at 500 → let it overflow, show "48 characters too many", and leave the cut to the person.
+- A 500-character field that cuts a pasted paragraph at 500 → let it overflow, show `48 characters too many`, and leave the cut to the person.
 - A count that announces every keystroke → announce after a pause, politely.
 - A 2,000-character limit on a field people fill with a sentence → set a threshold, or drop the count.
 

@@ -30,7 +30,7 @@ A chip is a compact, rounded control for one value: a value to filter by, a valu
 
 **Anatomy**
 - [moderate] A container with a label and, optionally, a leading icon or avatar, a check when selected, or a trailing remove button: MUI (`label`, `icon`, `avatar`, `deleteIcon`), Material Web (icons, and an `avatar` on input chips) and Carbon (`renderIcon`, a close button on `DismissibleTag`).
-- [weak] Chips come in a set with a name: Material says chips "should always appear in a set".
+- [weak] Chips come in a set with a name: [Material](https://github.com/material-components/material-web/blob/main/docs/components/chip.md) says chips "should always appear in a set".
 - [required] The chip, and its remove button where it has one, each show a focus ring and meet the target size (figma-standard rules 26 and 39; WCAG 2.5.8).
 
 ## Filter chips
@@ -83,8 +83,8 @@ A chip is a compact, rounded control for one value: a value to filter by, a valu
 - [weak] Changing the choice applies at once for a view setting, or waits for Submit inside a form, as the surrounding form does.
 
 **Cases**
-- "Popular / New / Sale" drawn as separate chips where one must hold → a segmented control.
-- A "Choose a size" row of seven chips → a radio group or a select; seven is past the limit.
+- `Popular / New / Sale` drawn as separate chips where one must hold → a segmented control.
+- A `Choose a size` row of seven chips → a radio group or a select; seven is past the limit.
 - Two choice chips can be on at once because they were built as toggles → radios; the build must match the rule.
 
 **Accessibility**
@@ -121,16 +121,16 @@ A chip is a compact, rounded control for one value: a value to filter by, a valu
 **Cases**
 - Typing an address that is already a chip adds a second copy → refuse it and say it is already added.
 - The field accepts comma to commit, but a company name contains a comma → commit on Enter and suggestion only.
-- A reviewer field shows 14 chips and the input is pushed to a fourth line → collapse to "+10 more" (next section).
+- A reviewer field shows 14 chips and the input is pushed to a fourth line → collapse to `+10 more` (next section).
 - The values are an ordered set, where the order means something (a select's options, a variant axis's values, a priority list) → each chip can move as well as go: Shift with Left or Right moves the focused chip, a single-pointer control or the chip's drag does the same (WCAG 2.5.7), and the move is announced with the new position. A comma-separated text field is not this: it hides each value's edge, cannot refuse one duplicate, and cannot move one value. Infragistics' chip area reorders the focused chip with Shift+Left and Shift+Right ([Ignite UI chip](https://www.infragistics.co.kr/products/ignite-ui-angular/angular/components/chip)); Airtable's option editor shows a drag handle beside each option for its order ([Airtable single select](https://support.airtable.com/docs/single-select-field)). Where one of the values is the default, choosing the chip itself makes it so (a pressed state on the chip), rather than a second control listing the same values again.
 
 **Accessibility**
 - [required] 1.3.1 and 4.1.2 (the field has a label; chips are announced as values), 2.1.1 (every chip removable by keyboard), 3.3.1 Error Identification, 4.1.3 (a removal or addition announced), 2.5.8 (the remove target).
 
 **Build**
-- [required] *Elements:* a `label`led text `input` (with a `datalist` or a combobox popup for suggestions); chips as a `ul` of `li`, each holding the value text and a `button` named "Remove {value}"; the committed values also as hidden inputs, so the form submits them (code-standard rule 20).
+- [required] *Elements:* a `label`led text `input` (with a `datalist` or a combobox popup for suggestions); chips as a `ul` of `li`, each holding the value text and a `button` named `Remove {value}`; the committed values also as hidden inputs, so the form submits them (code-standard rule 20).
 - [strong] *ARIA and keyboard:* the [APG combobox pattern](https://www.w3.org/WAI/ARIA/apg/patterns/combobox/) for the input (`role="combobox"`, `aria-expanded`, `aria-controls`, `aria-activedescendant`; Down Arrow opens, Escape closes, Enter accepts); remove buttons are ordinary Tab stops.
-- [strong] *States:* `aria-expanded` on the combobox; `aria-invalid` and `aria-describedby` on a refused value; a polite live region for "Ada Lovelace added".
+- [strong] *States:* `aria-expanded` on the combobox; `aria-invalid` and `aria-describedby` on a refused value; a polite live region for `Ada Lovelace added`.
 - [required] *Rules:* code-standard rule 18 (remove buttons are named), code-standard rule 14 (focus moves to the next chip or the input after a removal), code-standard rule 20 (values submit as form fields), code-standard rule 15.
 - [weak] *Detail:* [code: selection controls past the native set](../../code/accessibility.md#selection-controls-past-the-native-set), [code: live regions and status messages](../../code/accessibility.md#live-regions-and-status-messages), [code: focus management](../../code/accessibility.md#focus-management).
 
@@ -158,7 +158,7 @@ A chip is a compact, rounded control for one value: a value to filter by, a valu
 **Cases**
 - Removing a chip leaves focus on the document body → move it to the next chip.
 - Tags in a table cell wrap to three lines and double the row height → show two and "+4 more".
-- A truncated user-defined tag "Accessibility review for…" is a static span with no way to read the rest → put the full text in the overflow popover or the row's detail.
+- A truncated user-defined tag `Accessibility review for…` is a static span with no way to read the rest → put the full text in the overflow popover or the row's detail.
 - The "×" is a 12px glyph with chips 2px apart → a 24px target and 8px gaps.
 
 **Accessibility**
@@ -230,7 +230,7 @@ A chip is a compact, rounded control for one value: a value to filter by, a valu
   | `State=Focus` | `:focus-visible` |
   | `Disabled=True` | `disabled` on the control |
   | `Label`, `Icon`, `Avatar` | the text, a leading icon (`aria-hidden`), an avatar |
-  | `Show remove button` | a remove handler and a `button` named "Remove {label}" (code-standard rule 18) |
+  | `Show remove button` | a remove handler and a `button` named `Remove {label}` (code-standard rule 18) |
   | `Chips slot` | the chips, inside the set's `fieldset` or labelled group |
 
 **States**

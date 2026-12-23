@@ -39,7 +39,7 @@ A slider sets a number in a range by moving a thumb along a track: a volume, a z
 - [weak] A slider that filters waits for release before it re-queries, so the list does not jump at every step.
 
 **Cases**
-- A "quantity" slider from 1 to 100 → a number input; the exact count matters.
+- A `quantity` slider from 1 to 100 → a number input; the exact count matters.
 - A price filter from 0 to 5,000 → a range slider with two number inputs beside it; people often know their ceiling exactly.
 - A brightness setting with no visible value → show the percentage beside it; a slider without a value hides state.
 - A slider operable only by dragging the thumb → make the track clickable and the thumb keyboard-operable (WCAG 2.5.7).

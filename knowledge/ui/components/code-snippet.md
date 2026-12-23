@@ -30,7 +30,7 @@ A code snippet shows read-only code: inline in a sentence, as a single-line comm
 
 **Use when / don't use**
 - [moderate] Short strings in running text: Carbon's "within bodies of text", Atlassian's "short strings of code snippets inline with body text" ([Carbon code snippet](https://carbondesignsystem.com/components/code-snippet/usage/); [Atlassian code](https://atlassian.design/components/code/usage)).
-- [weak] Not for code that runs past a line: Carbon says "Refrain from having inline code snippets that extend to multiple lines."
+- [weak] Not for code that runs past a line: Carbon says "Refrain from having inline code snippets that extend to multiple lines." ([Carbon code snippet](https://carbondesignsystem.com/components/code-snippet/usage/)).
 
 **How**
 - [required] Mark code with `code`, user input with `kbd` and program output with `samp` ([HTML, the `code` element](https://html.spec.whatwg.org/multipage/text-level-semantics.html#the-code-element)).
@@ -127,7 +127,7 @@ A code snippet shows read-only code: inline in a sentence, as a single-line comm
 
 **Cases**
 - The copy icon turns into a tick and nothing is announced → keep the tick, and add the status message.
-- Three blocks each have a button named "Copy" → name what each copies, as "Copy install command".
+- Three blocks each have a button named "Copy" → name what each copies, as `Copy install command`.
 
 **Accessibility**
 - [required] WCAG 4.1.2 and 4.1.3 as html-semantics gives them; the tooltip is [tooltip](tooltip.md)'s, never the only feedback.
@@ -151,7 +151,7 @@ A code snippet shows read-only code: inline in a sentence, as a single-line comm
 **How**
 - [strong] The language is a `language-` class on the `code`, in html-semantics' markup; the [HTML spec](https://html.spec.whatwg.org/multipage/text-level-semantics.html#the-code-element) suggests it.
 - [moderate] Code reads left to right on a right-to-left page. Cloudscape sets `dir="ltr"`; Atlassian warns of bidirectional characters by default ([Cloudscape internal.tsx](https://raw.githubusercontent.com/cloudscape-design/code-view/main/src/code-view/internal.tsx); [Atlassian types](https://unpkg.com/@atlaskit/code@20.1.0/dist/types/internal/types.d.ts)).
-- [weak] Atlassian's warning says such characters "could be used to obscure malicious code" (`hasBidiWarnings`).
+- [weak] Atlassian's warning says such characters "could be used to obscure malicious code" (`hasBidiWarnings`; [Atlassian types](https://unpkg.com/@atlaskit/code@20.1.0/dist/types/internal/types.d.ts)).
 
 **Cases**
 - Comments are grey at 3:1 on a dark block → each token colour meets 1.4.3 in both themes.

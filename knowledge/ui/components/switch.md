@@ -36,14 +36,14 @@ A switch turns one setting on or off, and the change takes effect the moment it 
 **How**
 - [moderate] **Label** names the setting that is on when the switch is on: email notifications, show line numbers. Not a command (turn on notifications), which reads wrong once on, and not the state alone. NN/g's test: say the label aloud and append "on/off"; if it does not make sense, rewrite it ([NN/g](https://www.nngroup.com/articles/toggle-switch-guidelines/)).
 - [moderate] **State text** "On" / "Off" beside the switch where the track alone is ambiguous ([Carbon](https://carbondesignsystem.com/components/toggle/usage/): three words or fewer; [Primer](https://primer.style/product/components/toggle-switch/guidelines/)).
-- [weak] **Feedback.** The new state shows at once. If saving takes time or fails, say so beside the switch ("Saving…", "Couldn't save. Retry") and return it to its old state on failure (`../design/interaction.md` *Saving*).
+- [weak] **Feedback.** The new state shows at once. If saving takes time or fails, say so beside the switch ("Saving…", `Couldn't save. Retry`) and return it to its old state on failure (`../design/interaction.md` *Saving*).
 - [weak] **Grouped settings** are a list of switches, each its own row with its own label; never a switch that governs others without saying so.
 - [weak] **States:** off, on, each with hover, focus, disabled; a pending state if saving is not instant.
 
 **Cases**
 - A profile form mixes switches with text fields and a Save button → replace the switches with checkboxes; NN/g's mixed-form failure ([Primer saving](https://primer.style/ui-patterns/saving) says the same: never mix save patterns in one form).
-- A switch labelled "Enable" beside a section heading → label it with the setting ("Weekly summary email"); "Enable" names nothing when read alone.
-- A switch for "Delete account data" → a button with a confirmation; a switch is for reversible settings, not consequential actions.
+- A switch labelled "Enable" beside a section heading → label it with the setting (`Weekly summary email`); "Enable" names nothing when read alone.
+- A switch for `Delete account data` → a button with a confirmation; a switch is for reversible settings, not consequential actions.
 - A theme switch with three values (light, dark, system) → a segmented control; a switch holds two states.
 - A switch flips, the request fails, and the switch stays on → revert it and say why; a switch that shows a state the system does not have breaks *show state*.
 
@@ -61,7 +61,7 @@ A switch turns one setting on or off, and the change takes effect the moment it 
 - *Script:* could check that no `form` with a submit button contains a `role="switch"`, that every switch has a name, and that a switch's state change does not navigate.
 - *Judgement:* Does the setting take effect now, and does the label read right with "on" and "off" after it?
 
-**Sources:** NN/g and Primer keep switches out of submitted forms; [Carbon](https://carbondesignsystem.com/components/toggle/usage/) says toggles "are commonly used in forms" while also requiring "instant application". Primer asks for a label "describing the action" and warns against "state-descriptive labels"; NN/g asks for what the control does when on. Both are met by naming the setting.
+**Sources:** NN/g and Primer keep switches out of submitted forms; [Carbon](https://carbondesignsystem.com/components/toggle/usage/) says toggles "are commonly used in forms" while also requiring "instant application". [Primer](https://primer.style/product/components/toggle-switch/guidelines/) asks for a label "describing the action" and warns against "state-descriptive labels"; NN/g asks for what the control does when on. Both are met by naming the setting.
 
 ## In Figma
 

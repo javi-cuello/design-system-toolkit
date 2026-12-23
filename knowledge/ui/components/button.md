@@ -29,21 +29,21 @@ A button does something here: submits, saves, opens a dialog, toggles, deletes. 
 **Use when / don't use**
 - [strong] Every view with buttons ranks them: one primary for the most likely next step, the rest quieter. This section owns button hierarchy; other pages link here.
 - [strong] Carbon's [button usage](https://carbondesignsystem.com/components/button/usage/): "Each page should have only one primary button." Apple's [buttons](https://developer.apple.com/design/human-interface-guidelines/buttons): "Keep the number of prominent buttons to one or two per view." GOV.UK's [button](https://design-system.service.gov.uk/components/button/): "Avoid using multiple default buttons on a single page."
-- [weak] Don't force a primary onto a page whose purpose is reading. Carbon: "Not every page needs a primary button."
+- [weak] Don't force a primary onto a page whose purpose is reading. Carbon ([button usage](https://carbondesignsystem.com/components/button/usage/)): "Not every page needs a primary button".
 
 **How**
 - [contested] Four roles, mapped once to the project's variants in its context document:
-  - **Primary**: the principal action, once per view. Carbon allows a second only in a "temporary flow", such as a side panel over a page with its own primary.
+  - **Primary**: the principal action, once per view. [Carbon](https://carbondesignsystem.com/components/button/usage/) allows a second only in a "temporary flow", such as a side panel over a page with its own primary.
   - **Secondary**: Carbon pairs it with a primary for the negative action ("Cancel", "Back"); [Primer](https://primer.style/product/components/button/guidelines/) makes it the everyday button: its guidelines say GitHub uses the secondary variant most of the time.
-  - **Tertiary or outline**: independent actions, and Carbon's choice for page headers, because the content below "is probably going to have a primary action".
+  - **Tertiary or outline**: independent actions, and [Carbon](https://carbondesignsystem.com/components/button/usage/)'s choice for page headers, because the content below "is probably going to have a primary action".
   - **Ghost or invisible**: supplementary actions in toolbars, cards and rows, and Cancel in a progressive flow.
 - [weak] A region the person opened (a dialog, a side panel) may have its own primary; ten dashboard cards do not get ten.
-- [weak] Distinguish the preferred action by style, never size. Apple: "Use style — not size — to visually distinguish the preferred choice."
+- [weak] Distinguish the preferred action by style, never size. [Apple](https://developer.apple.com/design/human-interface-guidelines/buttons): "Use style — not size — to visually distinguish the preferred choice".
 - [weak] When something fails to stand out, quieten its neighbours before adding emphasis.
 
 **Cases**
-- A settings page with "Save changes" at the foot and "Invite member" in the header → Save primary, Invite tertiary.
-- A table toolbar on a page that already has a primary → its main action is ghost (Carbon: "Use a ghost button instead if there is another button on the page that requires primary styling").
+- A settings page with `Save changes` at the foot and `Invite member` in the header → Save primary, Invite tertiary.
+- A table toolbar on a page that already has a primary → its main action is ghost ([Carbon](https://carbondesignsystem.com/components/button/usage/): "Use a ghost button instead if there is another button on the page that requires primary styling").
 - A dashboard where every card has a filled "View" → ghost buttons or a linked card title.
 - An empty state on a page with a primary → a tertiary call to action (Carbon).
 
@@ -139,21 +139,21 @@ Heights in CSS px that 13 web systems ship, read from their source on 22 Novembe
 
 **Use when / don't use**
 - [strong] Every button with text: a verb, plus the object when the verb alone is ambiguous. The verb-and-object convention for all labels is [content: button and link labels](../design/content.md#button-and-link-labels).
-- [strong] Don't use "OK", "Yes", "No", "Submit" or "Click here" where a specific verb fits.
+- [strong] Don't use "OK", "Yes", "No", "Submit" or `Click here` where a specific verb fits.
 
 **How**
-- [moderate] Carbon: {verb} + {noun}, except common actions like "Done", "Close", "Cancel", "Add", "Delete"; "Do not use only a noun." Apple: start with a verb, "Add to Cart".
+- [moderate] [Carbon](https://carbondesignsystem.com/components/button/usage/): {verb} + {noun}, except common actions like "Done", "Close", "Cancel", "Add", "Delete"; "Do not use only a noun". Apple: start with a verb, `Add to Cart`.
 - [moderate] Name the outcome in confirmations. Apple's alerts: "Erase", "Convert", "Clear", "Delete"; "OK" only when purely informational; always "Cancel" for cancel. Carbon's [modal](https://carbondesignsystem.com/components/modal/usage/): "Avoid vague or passive words, such as Done or OK."
-- [weak] Say whether it saves: GOV.UK separates "Continue" from "Save and continue", and adds words when needed ("Add another address").
+- [weak] Say whether it saves: GOV.UK separates `Continue` from `Save and continue`, and adds words when needed (`Add another address`).
 - [weak] Sentence case, no terminal punctuation.
 - [strong] A toggle keeps its label and exposes `aria-pressed`, or changes its label ("Mute" to "Unmute") and exposes no pressed state (W3C button pattern).
-- [weak] A selection button shows the value, or "2 selected" for several (Primer).
+- [weak] A selection button shows the value, or `2 selected` for several (Primer).
 
 **Cases**
-- "Submit" on an application → "Send application".
-- "Are you sure? Yes / No" → "Delete 3 files?" with "Delete files" and "Cancel".
-- A label overflows on a phone in German → shorten the source, then wrap; Carbon: "We do not recommend truncating a button label."
-- Six "Learn more" buttons on six cards → names that say about what.
+- "Submit" on an application → `Send application`.
+- `Are you sure? Yes / No` → `Delete 3 files?` with `Delete files` and "Cancel".
+- A label overflows on a phone in German → shorten the source, then wrap; [Carbon](https://carbondesignsystem.com/components/button/usage/): "We do not recommend truncating a button label."
+- Six `Learn more` buttons on six cards → names that say about what.
 
 **Accessibility**
 - [required] 2.5.3 Label in Name: an `aria-label` contains the visible words ([W3C Understanding 2.5.3](https://www.w3.org/WAI/WCAG22/Understanding/label-in-name.html)). 2.4.6 Headings and Labels: the label describes the button's purpose.
@@ -163,7 +163,7 @@ Heights in CSS px that 13 web systems ship, read from their source on 22 Novembe
 **Build**
 - [required] The visible text is the accessible name; an `aria-label`, where one is needed, contains the visible words (WCAG 2.5.3; [accessibility: *Accessible names and descriptions*](../../code/accessibility.md#accessible-names-and-descriptions)), best at the start, a `moderate` recommendation (*Accessibility* above).
 - [strong] A toggle keeps one label and carries `aria-pressed="true|false"`, styled from `[aria-pressed="true"]`; a label that changes ("Mute" to "Unmute") carries no pressed state ([APG button](https://www.w3.org/WAI/ARIA/apg/patterns/button/)).
-- [required] A count or "2 selected" beside the label follows code-standard rule 15.
+- [required] A count or `2 selected` beside the label follows code-standard rule 15.
 - [contested] Labels wrap rather than truncate: no `white-space: nowrap` or fixed `inline-size` on the button text ([i18n: *Text expansion and no fixed widths on text*](../../code/i18n.md#text-expansion-and-no-fixed-widths-on-text)).
 - [required] Strings come from the project's message catalogue whole, never assembled from fragments ([i18n: *Strings a translator can work with*](../../code/i18n.md#strings-a-translator-can-work-with)).
 
@@ -171,16 +171,16 @@ Heights in CSS px that 13 web systems ship, read from their source on 22 Novembe
 - *Script* could: flag vague names (OK, Yes, No, Submit, Click here, Learn more alone), an `aria-label` missing the visible text, terminal punctuation.
 - *Judgement*: from the label alone, does a person know what happens and whether it saves?
 
-**Sources.** Carbon wraps an overflowing label; Primer says buttons "should never contain line breaks". Truncation loses words when translation or zoom overflows a label (1.4.12, see [`disclosure.md`](../patterns/disclosure.md)).
+**Sources.** Carbon wraps an overflowing label; [Primer](https://primer.style/product/components/button/guidelines/) says buttons "should never contain line breaks". Truncation loses words when translation or zoom overflows a label (1.4.12, see [`disclosure.md`](../patterns/disclosure.md)).
 
 ## Icon-only buttons
 
 **Use when / don't use**
-- [weak] Only for standard, recognisable icons where space is scarce, typically a toolbar of several actions (Carbon's two cases: "standardized and recognizable without label", or "insufficient space and multiple actions").
+- [weak] Only for standard, recognisable icons where space is scarce, typically a toolbar of several actions ([Carbon](https://carbondesignsystem.com/components/button/usage/)'s two cases: "standardized and recognizable without label", or "insufficient space and multiple actions").
 - [weak] Elsewhere label it. NN/g's [icon usability](https://www.nngroup.com/articles/icon-usability/): "a text label must be present alongside an icon", and labels "should be visible at all times".
 
 **How**
-- [required] An accessible name that says the action ("Close dialog", "More actions for invoice 1042"), the glyph hidden (code-standard rule 18).
+- [required] An accessible name that says the action (`Close dialog`, `More actions for invoice 1042`), the glyph hidden (code-standard rule 18).
 - [moderate] A tooltip with the same words on hover and focus, always. Carbon's [button usage](https://carbondesignsystem.com/components/button/usage/): "a tooltip is always required". [Primer](https://primer.style/product/components/tooltip/guidelines/) wires the visible tooltip as the name.
 - [required] A 16-pixel glyph still meets figma-standard rule 26 through its hit area.
 - [weak] One content type per group: icons or text, never mixed ([Primer ActionBar](https://primer.style/product/components/action-bar/guidelines/)).
@@ -188,8 +188,8 @@ Heights in CSS px that 13 web systems ship, read from their source on 22 Novembe
 
 **Cases**
 - Five unlabelled icons in a card footer → keep edit and more as icon buttons; move the rest into "More" with text.
-- A pencil whose tooltip says "Pencil" → "Edit title".
-- Fifty rows each with a "More" button named "More" → include the row: "More actions for invoice 1042".
+- A pencil whose tooltip says "Pencil" → `Edit title`.
+- Fifty rows each with a "More" button named "More" → include the row: `More actions for invoice 1042`.
 - A tooltip repeating the visible label → remove it; NN/g's [tooltip guidelines](https://www.nngroup.com/articles/tooltip-guidelines/) call this "repetitive and unnecessary".
 
 **Accessibility**
@@ -198,7 +198,7 @@ Heights in CSS px that 13 web systems ship, read from their source on 22 Novembe
 **Build**
 - [required] A `button` with an accessible name, its `svg` `aria-hidden="true"`, the label required in the API (code-standard rule 18); whether that name is an `aria-label` or the tooltip's text through `aria-labelledby`, as Primer wires it, is contested ([tooltip: *Whether the tooltip names an icon button*](tooltip.md#tooltips)), and code-standard rule 18 departs: `aria-label`.
   ```html
-  <button type="button" aria-label="More actions for invoice 1042">
+  <button type="button" aria-label=`More actions for invoice 1042`>
     <svg aria-hidden="true" focusable="false">…</svg></button>
   ```
 - [weak] The tooltip's wiring, hover and focus behaviour and Escape are [accessibility: *Tooltips and toggletips*](../../code/accessibility.md#tooltips-and-toggletips).
@@ -227,17 +227,17 @@ Heights in CSS px that 13 web systems ship, read from their source on 22 Novembe
 The threshold is [interaction: response times](../design/interaction.md#response-times-and-perceived-performance): about a second.
 
 **How**
-- [moderate] **Delay, then hold.** Block the second press at once; show the spinner only past the threshold, and once shown keep it a short minimum so it does not flash. React Spectrum: "After a 1 second delay, an indeterminate spinner will be displayed in place of the button label and icon."
+- [moderate] **Delay, then hold.** Block the second press at once; show the spinner only past the threshold, and once shown keep it a short minimum so it does not flash. [React Spectrum](https://react-spectrum.adobe.com/react-spectrum/Button.html): "After a 1 second delay, an indeterminate spinner will be displayed in place of the button label and icon."
 - [required] **Keep the width.** The spinner sits inside the same box; the button neither shrinks nor grows, and its neighbours stay put (design-standard rule 2). Size it from its widest label state.
 - [contested] **Keep the label, or hide it in place.** Two treatments, both holding the width:
-  - *Label kept:* Primer's spinner "replaces only that visual slot, and the button label remains visible"; Apple (iOS) changes the verb: "Checkout" becomes "Checking out…", and a changed label is announced too (Primer). Choose it where the person must still read what is running: a long wait, or several buttons that can each be busy.
+  - *Label kept:* Primer's [button page](https://primer.style/product/components/button/) spinner "replaces only that visual slot, and the button label remains visible"; Apple (iOS) changes the verb: `Checkout` becomes `Checking out…`, and a changed label is announced too (Primer). Choose it where the person must still read what is running: a long wait, or several buttons that can each be busy.
   - *Label hidden:* [React Spectrum](https://react-spectrum.adobe.com/react-spectrum/Button.html) shows the spinner "in place of the button label and icon"; [Polaris](https://shopify.dev/docs/api/app-home/polaris-web-components/actions/button)'s `loading` will "replace the button content with a loading indicator". Choose it where the press just happened and the button stands alone, so what is in progress is plain from context, or where a spinner beside the label would not fit the box.
   - *Hide it visually, never from the tree.* Fade the label and icon (opacity 0) and lay the spinner over them: the content still sizes the box, so the width holds without a measured `min-width`, and the label stays the button's accessible name. `visibility: hidden` or `display: none` drops it from the name computation and leaves a nameless button. The name does not change, so the busy state is announced separately (below).
   - The design decides between the two; the code follows the frame (one project's library chose hidden, 14 Oct 2026).
-- [contested] **Keep focus.** Primer's button accessibility: "don't remove them from the DOM or add `disabled`… Instead, add `aria-disabled="true"` to indicate the loading state." React Aria: "Pending buttons remain focusable, but are otherwise disabled."
-- [weak] **Announce.** A polite live region present on load, whose message ("Saving profile") renders only while loading (Primer).
+- [contested] **Keep focus.** Primer's [button accessibility](https://primer.style/product/components/button/accessibility/): "don't remove them from the DOM or add `disabled`… Instead, add `aria-disabled="true"` to indicate the loading state." [React Aria](https://react-aria.adobe.com/Button): "Pending buttons remain focusable, but are otherwise disabled."
+- [weak] **Announce.** A polite live region present on load, whose message (`Saving profile`) renders only while loading (Primer).
 - [weak] **Guard the double press.** GOV.UK records people double-clicking from habit, slow connections or motor impairments; its `data-prevent-double-click` ignores a second click within one second. Guard on the server too (GOV.UK).
-- [moderate] **Optimistic, and honest.** React's `useOptimistic`: on failure "the UI shows what it showed before the optimistic update. You can catch the error to show a message to the user." Primer saves imperative controls (toggle switches, segmented controls) at once, with no save button.
+- [moderate] **Optimistic, and honest.** React's [`useOptimistic`](https://react.dev/reference/react/useOptimistic): on failure "the UI shows what it showed before the optimistic update. You can catch the error to show a message to the user." Primer saves imperative controls (toggle switches, segmented controls) at once, with no save button.
 - [weak] **End clearly.** Success shows in place ("Saved", the new row); failure keeps input, says what failed, moves focus to the error heading (Primer).
 
 **Cases**
@@ -296,7 +296,7 @@ The threshold is [interaction: response times](../design/interaction.md#response
 
 **Use when / don't use**
 - [moderate] Only when the action is temporarily impossible and the reason is plain on screen, or to stop a second submit.
-- [moderate] Prefer enabled with an explanation on press. GOV.UK: "Disabled buttons have poor contrast and can confuse some users, so avoid them if possible." Primer: "Do not disable buttons."
+- [moderate] Prefer enabled with an explanation on press. [GOV.UK](https://design-system.service.gov.uk/components/button/): "Disabled buttons have poor contrast and can confuse some users, so avoid them if possible." [Primer](https://primer.style/product/components/button/accessibility/): "Do not disable buttons".
 - [required] The cause decides disabled, read-only, hidden or absent ([interaction: disabled, hidden or read-only](../design/interaction.md#disabled-hidden-or-read-only); design-standard rule 5).
 
 **How**
@@ -306,8 +306,8 @@ The threshold is [interaction: response times](../design/interaction.md#response
 - [required] It keeps its place (design-standard rule 2). The dim is code-standard rules 9 and 62.
 
 **Cases**
-- "Create account" greyed until valid → enabled; the error summary lists what is missing.
-- "Merge" while checks run → disabled with "Waiting for 2 checks" beside it.
+- `Create account` greyed until valid → enabled; the error summary lists what is missing.
+- "Merge" while checks run → disabled with `Waiting for 2 checks` beside it.
 - "Publish" for someone who can never publish → hidden (Carbon's permission case).
 
 **Accessibility**
@@ -347,7 +347,7 @@ The threshold is [interaction: response times](../design/interaction.md#response
 - [weak] Avoid the persistent split button whose default becomes the last choice when users are mixed (NN/g).
 
 **Cases**
-- "Merge" with "Squash and merge" and "Rebase and merge" → a split button.
+- "Merge" with `Squash and merge` and `Rebase and merge` → a split button.
 - A row with "Edit" and "Delete" → two named icon buttons, no menu.
 - A "More" menu whose items change with the row → one fixed order; non-applicable items disabled (design-standard rule 5).
 
@@ -358,7 +358,7 @@ The threshold is [interaction: response times](../design/interaction.md#response
 
 **Build**
 - [strong] Menu button: a `button` with `aria-haspopup="menu"` and `aria-expanded`, opening a `popover` list that the script makes `role="menu"`; the APG [menu button](https://www.w3.org/WAI/ARIA/apg/patterns/menu-button/) keyboard model, all of it.
-- [weak] Split button: two buttons, the default action and a named arrow ("More merge options"), inside one group; never one control with two hit areas.
+- [weak] Split button: two buttons, the default action and a named arrow (`More merge options`), inside one group; never one control with two hit areas.
 - [required] Unavailable items keep their place with `aria-disabled="true"`; destructive items last, after `role="separator"` (code-standard rule 62).
 - [required] Markup, keys and the no-script path are [accessibility: *Menus, menu buttons and toolbars*](../../code/accessibility.md#menus-menu-buttons-and-toolbars); the Popover API gives Escape and light dismiss (code-standard rules 8 and 19).
 - [required] The menu is one module for the product (code-standard rule 36; [javascript: *One implementation per behaviour*](../../code/javascript.md#one-implementation-per-behaviour)).
@@ -377,13 +377,13 @@ The threshold is [interaction: response times](../design/interaction.md#response
 
 **How**
 - [weak] One per screen, positive, never destructive or navigation.
-- [weak] Extended (icon and text) over icon-only; Material: "wider than FABs to accommodate a text label and larger target area".
+- [weak] Extended (icon and text) over icon-only; [Material](https://github.com/material-components/material-web/blob/main/docs/components/fab.md): "wider than FABs to accommodate a text label and larger target area".
 - [weak] Reserve space at the end of the scroll so the last item clears it.
 - [required] In the DOM where its action belongs in reading order. At wide layouts, an ordinary header button (code-standard rule 2).
 
 **Cases**
 - A desktop dashboard with a "+" FAB opening five creation types → a "Create" menu button in the header.
-- A mobile list app where adding is most of the use → extended FAB "New item", list padded at the bottom.
+- A mobile list app where adding is most of the use → extended FAB `New item`, list padded at the bottom.
 
 **Accessibility**
 - [required] [2.4.11 Focus Not Obscured (Minimum)](https://www.w3.org/WAI/WCAG22/Understanding/focus-not-obscured-minimum.html): the FAB never covers the focused element. 2.4.3: DOM position (code-standard rule 2). 4.1.2: a name (code-standard rule 18).

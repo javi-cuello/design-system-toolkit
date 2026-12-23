@@ -36,7 +36,7 @@ The header is the band at the top of every page that says whose product this is 
 
 **How**
 - [strong] **The identity links home.** Cloudscape's `identity.href` "specifies the `href` that the header links to" ([Cloudscape top navigation interfaces](https://github.com/cloudscape-design/components/blob/main/src/top-navigation/interfaces.ts)). USWDS links the logo to `/`; GOV.UK's generic header's "homepage link points to `/`" ([USWDS header](https://designsystem.digital.gov/components/header/), [GOV.UK generic header](https://design-system.service.gov.uk/components/generic-header/)).
-- [moderate] **The product name is short.** Carbon: "as brief as possible" (Carbon, above). PatternFly: the area "should clearly display the application name and the application logo if applicable" (PatternFly, above).
+- [moderate] **The product name is short.** Carbon: "as brief as possible" ([Carbon header usage](https://carbondesignsystem.com/components/UI-shell-header/usage/)). PatternFly: the area "should clearly display the application name and the application logo if applicable" ([PatternFly masthead](https://www.patternfly.org/components/masthead/design-guidelines)).
 - [weak] **A text logo is not the `h1`.** USWDS: "use an `em`, not an `h1`, unless it's the homepage" ([USWDS header](https://designsystem.digital.gov/components/header/)). Headings are [HTML semantics](../../code/html-semantics.md)'s.
 - [contested] **Height.** Carbon and Elastic draw 48 px ([Carbon UI shell header style](https://carbondesignsystem.com/components/UI-shell-header/style/), the Elastic kit). Cloudscape draws 56, PatternFly 69, USWDS 86 (the Carbon, Elastic, Cloudscape, PatternFly and USWDS kits, read 2026-12-22). No shared figure.
 - [strong] **A dark header is a theme of its own.** Elastic's `theme="dark"` reverses the header "to make site-wide navigation more prominent" ([Elastic header](https://eui.elastic.co/docs/components/layout/header/)). Cloudscape's top navigation stays dark whatever the page's light or dark mode ([Cloudscape top navigation](https://cloudscape.design/components/top-navigation/)). Carbon applies "an inline theme to the shell zone" ([Carbon UI shell header style](https://carbondesignsystem.com/components/UI-shell-header/style/)).
@@ -73,10 +73,10 @@ The header is the band at the top of every page that says whose product this is 
 - [weak] Not every product shows every utility. Carbon: "Not every product on a system is required to show the same utilities" (Carbon, above).
 
 **How**
-- [strong] **Fixed order, the account or switcher at the trailing edge.** Carbon: search "the furthest left icon", the switcher "the furthest right icon" (Carbon, above). PatternFly: the user menu "is always the right-most item", notifications "the leftmost item in the utility area" (PatternFly, above). Atlassian ends with profile (Atlassian, above).
+- [strong] **Fixed order, the account or switcher at the trailing edge.** Carbon: search "the furthest left icon", the switcher "the furthest right icon" (Carbon, above). PatternFly: the user menu "is always the right-most item", notifications "the leftmost item in the utility area" ([PatternFly masthead](https://www.patternfly.org/components/masthead/design-guidelines)). Atlassian ends with profile (Atlassian, above).
 - [moderate] **A utility opening a panel shows it is open.** Atlassian: "use `isSelected` to show when the corresponding popup or panel is open" (Atlassian, above). Carbon draws a selected header action with its own background and border ([Carbon UI shell header style](https://carbondesignsystem.com/components/UI-shell-header/style/)). Panels are [sidebars](../patterns/sidebars.md)'s.
 - [strong] **Collapse in steps as width shrinks:** text labels first, then search to an icon, then utilities into one overflow menu, then the product name. Cloudscape computes that order ([Cloudscape use-top-navigation](https://github.com/cloudscape-design/components/blob/main/src/top-navigation/use-top-navigation.ts)). Atlassian ([top nav items](https://atlassian.design/components/navigation-system/top-nav-items/usage)): at narrower widths "some items display as icon buttons and some end items move into the More menu". Carbon moves links "into a left-panel hamburger menu" ([Carbon UI shell header usage](https://carbondesignsystem.com/components/UI-shell-header/usage/)).
-- [moderate] **Some utilities never collapse.** Cloudscape's `disableUtilityCollapse` "prevents the utility from being moved to an overflow menu" (Cloudscape interfaces, above). Atlassian keeps Ask Rovo "outside the More menu" (Atlassian, above).
+- [moderate] **Some utilities never collapse.** Cloudscape's `disableUtilityCollapse` "prevents the utility from being moved to an overflow menu" ([Cloudscape interfaces](https://github.com/cloudscape-design/components/blob/main/src/top-navigation/interfaces.ts)). Atlassian keeps Ask Rovo "outside the More menu" (Atlassian, above).
 - [moderate] **Collapse follows the bar's width, not the device.** Atlassian: items "respond to the width of the top nav container", so an open panel changes them (Atlassian, above). Cloudscape measures the space it has (Cloudscape hook, above). The collapse width itself is [menus](../patterns/menus.md#hamburger-and-mobile-menus)'s.
 
 **Cases**
@@ -113,14 +113,14 @@ The header is the band at the top of every page that says whose product this is 
 - [moderate] **Sizes by link count.** USWDS draws big, medium and slim. Big is for "more than five links"; slim for "a few footer links and nothing else" ([USWDS footer](https://designsystem.digital.gov/components/footer/)). Primer's kit draws an `isCompact` footer (the Primer kit, read 2026-12-22).
 - [moderate] **Plain link text.** GOV.UK: "Use 'Privacy', 'Accessibility', 'Cookies' and 'Terms and conditions' for the link text" (GOV.UK footer, above).
 - [weak] **Ownership and reuse.** GOV.UK adds "a copyright notice" and makes "clear whether content is available for re-use" (GOV.UK footer, above).
-- [weak] **Contact as links.** USWDS limits contact "to email and phone", as links. Addresses live on a contact page (USWDS footer, above).
+- [weak] **Contact as links.** USWDS limits contact "to email and phone" ([USWDS footer](https://designsystem.digital.gov/components/footer/)), as links. Addresses live on a contact page (USWDS footer, above).
 - [weak] **Social links only if kept up.** USWDS: "Avoid stale social media accounts" (USWDS footer, above).
 - [weak] **Columns collapse on small screens.** USWDS's big footer "expands and collapses on mobile", its groups then built as accordions (USWDS footer, above; [accordion](accordion.md)).
 - [weak] **A "Return to top" link** heads USWDS's footer, drawn in its kit (USWDS footer, the USWDS kit, read 2026-12-22).
 
 **Cases**
 - The accessibility statement is linked only from one page → a footer link on every page.
-- "Legal stuff" and "Our promise" as link text → "Terms and conditions", "Privacy".
+- `Legal stuff` and `Our promise` as link text → `Terms and conditions`, `Privacy`.
 - A feed loads on scroll and the footer can never be reached → [pagination](../patterns/pagination.md)'s load-more fallback.
 - Cookie settings are reachable only from the banner, which is gone → a "Cookies" footer link ([consent: *Cookies page*](../patterns/consent.md#cookies-page)).
 

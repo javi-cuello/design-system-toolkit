@@ -103,8 +103,8 @@ What the typed value, the placeholder and the label are set in, read from 14 sys
 - [required] **Every trailing action** follows code-standard rule 18 and figma-standard rule 26.
 
 **Cases**
-- A price field shows `£` as a prefix and its label says "Price" → "Price in pounds", or a hint; the prefix is hidden from screen readers.
-- A password field's eye icon has no name → a `button` named "Show password", which changes to "Hide password" when pressed.
+- A price field shows `£` as a prefix and its label says "Price" → `Price in pounds`, or a hint; the prefix is hidden from screen readers.
+- A password field's eye icon has no name → a `button` named `Show password`, which changes to `Hide password` when pressed.
 - An icon placed between a prefix and the value → move it to the start or end; code has no slot in the middle.
 
 **Accessibility**
@@ -135,7 +135,7 @@ What the typed value, the placeholder and the label are set in, read from 14 sys
 - [required] **Read-only text** meets WCAG 1.4.3: unlike disabled text, it carries content.
 
 **Cases**
-- A greyed-out "Account number" the person needs to copy → read-only; a disabled field cannot be focused and its value is not submitted.
+- A greyed-out `Account number` the person needs to copy → read-only; a disabled field cannot be focused and its value is not submitted.
 - A disabled field in error → never; it cannot be corrected ([Alignment with code](#alignment-with-code)).
 
 **Accessibility**
@@ -156,16 +156,16 @@ What the typed value, the placeholder and the label are set in, read from 14 sys
 
 **Use when / don't use**
 - [strong] A placeholder never stands in for a label, a hint or a format: it "vanishes when the user starts typing" ([GOV.UK text input](https://design-system.service.gov.uk/components/text-input/)), "Screen readers don't announce placeholder content by default" ([MDN `placeholder`](https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Attributes/placeholder)), and "Disappearing placeholder text strains users' short-term memory" ([NN/g, Sherwin](https://www.nngroup.com/articles/form-design-placeholders/)).
-- [contested] **Whether to use one at all.** GOV.UK's text input says not to use it "for hints or examples", and NN/g recommends labels outside the field and no placeholder in their place; MDN allows one "to show an example of the type of data that should be entered", and Carbon's search wants "useful and short text hinting at what the user can search for" ([search: the box](../patterns/search.md#the-box-visible-wide-and-labelled)).
+- [contested] **Whether to use one at all.** GOV.UK's text input says not to use it "for hints or examples" ([GOV.UK text input](https://design-system.service.gov.uk/components/text-input/)), and NN/g recommends labels outside the field and no placeholder in their place; MDN allows one "to show an example of the type of data that should be entered" ([MDN `placeholder`](https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Attributes/placeholder)), and Carbon's search ([Carbon search](https://carbondesignsystem.com/components/search/usage/)) wants "useful and short text hinting at what the user can search for" ([search: the box](../patterns/search.md#the-box-visible-wide-and-labelled)).
 
 **How**
 - [weak] Where a placeholder is used, it is an example in the expected format, never an instruction the person needs after typing; whatever must stay goes in the hint ([content: labels, hints and placeholder text](../design/content.md#labels-hints-and-placeholder-text-in-forms)).
-- [required] Placeholder text that carries information meets the contrast floor (figma-standard rule 32), which MDN notes placeholders are given lower contrast "by design" to miss.
+- [required] Placeholder text that carries information meets the contrast floor (figma-standard rule 32), which MDN ([MDN `placeholder`](https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Attributes/placeholder)) notes placeholders are given lower contrast "by design" to miss.
 
 **Cases**
-- "Email" and "Password" shown only as placeholders → visible labels above; after typing nobody can tell which is which.
-- A date field's placeholder "DD/MM/YYYY" → move the format to the hint; it disappears at the first keystroke.
-- A placeholder that looks like a value ("John Smith") → the person skips the field thinking it is filled (NN/g); remove it.
+- `Email` and `Password` shown only as placeholders → visible labels above; after typing nobody can tell which is which.
+- A date field's placeholder `DD/MM/YYYY` → move the format to the hint; it disappears at the first keystroke.
+- A placeholder that looks like a value (`John Smith`) → the person skips the field thinking it is filled (NN/g); remove it.
 
 **Accessibility**
 - [required] 3.3.2: the label is not the placeholder. 1.4.3: placeholder text that carries information meets contrast. 2.5.3 for the label.

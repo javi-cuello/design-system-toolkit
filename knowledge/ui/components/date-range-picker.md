@@ -35,14 +35,14 @@ A date range picker takes a start and an end date. They are typed in one field o
 - [contested] **Two fields in one group, two whole pickers, or a trigger.** React Aria groups both fields under one label and one button ([useDateRangePicker](https://github.com/adobe/react-spectrum/blob/main/packages/react-aria/src/datepicker/useDateRangePicker.ts)); Carbon pairs two inputs on one calendar (Carbon Code Connect above). USWDS joins two whole date pickers, each with its own calendar ([USWDS source](https://github.com/uswds/uswds/blob/develop/packages/usa-date-range-picker/src/index.js)). PatternFly's demo and Elastic's `EuiDatePickerRange` do the same ([PatternFly DatePickerRange.tsx](https://github.com/patternfly/patternfly-react/blob/main/packages/react-core/src/demos/DatePicker/examples/DatePickerRange.tsx); [EUI date_picker_range.tsx](https://github.com/elastic/eui/blob/main/packages/eui/src/components/date_picker/date_picker_range.tsx)). Cloudscape and Polaris show one trigger, with the fields inside the popup (the Cloudscape kit, read 2026-12-22; Polaris pattern above).
 
 **How**
-- [strong] **Each field is named start or end, beside the group's label.** React Aria labels them "Start Date" and "End Date" ([React Aria datepicker strings](https://github.com/adobe/react-spectrum/blob/main/packages/react-aria/intl/datepicker/en-US.json)). Carbon: "Range inputs should be properly labeled with a start and end label" ([Carbon](https://carbondesignsystem.com/components/date-picker/usage/)). PatternFly uses "Start date" and "End date"; Polaris "Since" and "Until" (sources above).
+- [strong] **Each field is named start or end, beside the group's label.** React Aria labels them "Start Date" and "End Date" ([React Aria datepicker strings](https://github.com/adobe/react-spectrum/blob/main/packages/react-aria/intl/datepicker/en-US.json)). Carbon: "Range inputs should be properly labeled with a start and end label" ([Carbon](https://carbondesignsystem.com/components/date-picker/usage/)). PatternFly uses "Start date" and "End date" ([PatternFly DatePickerRange.tsx](https://github.com/patternfly/patternfly-react/blob/main/packages/react-core/src/demos/DatePicker/examples/DatePickerRange.tsx)); Polaris "Since" and "Until" (sources above).
 - [moderate] **A word or mark stands between the fields.** PatternFly puts "to" between its two pickers ([PatternFly DatePickerRange.tsx](https://github.com/patternfly/patternfly-react/blob/main/packages/react-core/src/demos/DatePicker/examples/DatePickerRange.tsx)). Elastic's range takes a `delimiter` ([EUI date_picker_range.tsx](https://github.com/elastic/eui/blob/main/packages/eui/src/components/date_picker/date_picker_range.tsx)). React Aria reads a range aloud as "{startDate} to {endDate}" ([React Aria calendar strings](https://github.com/adobe/react-spectrum/blob/main/packages/react-aria/intl/calendar/en-US.json)).
 - [moderate] **A trigger shows the preset's name, or the two dates.** Polaris's button shows the preset's title, or both dates when custom ([Polaris date range pattern](https://github.com/Shopify/polaris-react-archive/blob/main/polaris.shopify.com/content/patterns/date-picking/variants/date-range.mdx)). Cloudscape's `absoluteFormat` sets how its trigger shows an absolute range ([Cloudscape interfaces](https://github.com/cloudscape-design/components/blob/main/src/date-range-picker/interfaces.ts)).
 - [moderate] **Typing stays open in both fields.** USWDS: "Always allow a user to type in the date manually" ([USWDS date range picker](https://designsystem.digital.gov/components/date-range-picker/)). Carbon: "Manually type the start and end dates in the text field" ([Carbon](https://carbondesignsystem.com/components/date-picker/usage/)). The rule for any date is [selection](../patterns/selection.md#date-and-time-entry)'s.
 
 **Cases**
-- Two fields read only "Date" to a screen reader → name them "Start date" and "End date", joined to the group's label.
-- A report filter shows both full dates where a preset was picked → show the preset's name, "Last month", as Polaris does.
+- Two fields read only "Date" to a screen reader → name them `Start date` and `End date`, joined to the group's label.
+- A report filter shows both full dates where a preset was picked → show the preset's name, `Last month`, as Polaris does.
 - A hyphen between two dates reads as a minus sign → write "to" between them.
 
 **Accessibility**
@@ -109,8 +109,8 @@ The grid's Tab stop and keys are [calendars: *Semantics and keyboard*](../patter
 Which presets to offer, and which is the default, are [reports: *Choosing the period*](../profiles/reports.md#choosing-the-period).
 
 **Cases**
-- A dashboard filter with only a calendar, where every visit picks last month by hand → add "Last month" as a preset.
-- A preset list still marks "Last 7 days" after the person edits the end date → mark "Custom".
+- A dashboard filter with only a calendar, where every visit picks last month by hand → add `Last month` as a preset.
+- A preset list still marks `Last 7 days` after the person edits the end date → mark "Custom".
 
 **Accessibility**
 - [required] 4.1.2: the preset list has a name and exposes the chosen preset. 2.1.1: it is reached and chosen from the keyboard.
@@ -140,8 +140,8 @@ Their markup is [radio](radio.md) or [select](select.md).
 A first and last date for both ends, and typed dates outside them, are [date picker: *Available dates, format and locale*](date-picker.md#available-dates-format-and-locale).
 
 **Cases**
-- A start of 10 March and an end of 3 March submit → show "End date must be after start date" on the end field.
-- An end picker greyed out with no reason → say "Enter a start date first".
+- A start of 10 March and an end of 3 March submit → show `End date must be after start date` on the end field.
+- An end picker greyed out with no reason → say `Enter a start date first`.
 
 **Accessibility**
 - [required] 3.3.1 and 3.3.3: the error is text naming which date is wrong and how to fix it.
