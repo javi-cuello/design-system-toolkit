@@ -1,0 +1,7 @@
+{
+ "report": "5b153e97",
+ "at": 1798015410,
+ "test": "tools/component-contract/test-from-code.mjs",
+ "case": "a boolean off by default the mapping draws on by a text",
+ "red": "2026-12-23"
+}

@@ -1,0 +1,7 @@
+{
+ "report": "054187cc",
+ "at": 1798015067,
+ "test": "tools/component-contract/test-from-code.mjs",
+ "case": "a box that clips on both axes is read as one hidden is",
+ "red": "2026-12-23"
+}

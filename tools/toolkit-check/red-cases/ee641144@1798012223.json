@@ -1,0 +1,7 @@
+{
+  "report": "ee641144",
+  "at": 1798012223,
+  "test": "tools/shared/test-status.mjs",
+  "case": "--meets S2: how many units hold a restated size and the largest difference, per set and leg; a line from before it was recorded says so",
+  "red": "2026-12-23"
+}

@@ -1,0 +1,7 @@
+{
+ "report": "8c44c0b9",
+ "at": 1798011077,
+ "test": "tools/component-contract/test-to-code.mjs",
+ "case": "an element the settings state gives up the look the browser has for it, on that element alone",
+ "red": "2026-12-23"
+}

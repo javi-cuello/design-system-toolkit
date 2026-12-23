@@ -1,0 +1,8 @@
+{
+ "report": "13b89798",
+ "at": 1798010593,
+ "test": "tools/parity/test-pair.mjs",
+ "case": "an element whose values nothing in the story shows is unpaired, though one box alone is there",
+ "red": "2026-12-23",
+ "how": "run on the parent of the fix with one line added to the test, which hands the old function's pairs on in the new { pairs, unpaired } shape; the assertion as committed"
+}

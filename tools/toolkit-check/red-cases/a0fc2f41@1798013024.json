@@ -1,0 +1,8 @@
+{
+ "report": "a0fc2f41",
+ "at": 1798013024,
+ "test": "tools/component-contract/test-to-figma.mjs",
+ "case": "a drawing gives its gaps in the one shape, a row of `missing` each, its kind of the table and its part named",
+ "red": "2026-12-23",
+ "how": "red on the parent of the fix; the fix itself left one name undefined, so green on it with that name defined, and on the next commit, 529701b56, as committed"
+}

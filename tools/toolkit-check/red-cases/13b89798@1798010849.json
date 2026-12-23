@@ -1,0 +1,8 @@
+{
+ "report": "13b89798",
+ "at": 1798010849,
+ "test": "tools/parity/test-probe.mjs",
+ "case": "an element is paired by the name its own markup gives it, read from the page, whatever it draws",
+ "red": "2026-12-23",
+ "how": "run on the parent of the fix with one line added to the test, which hands the old function's pairs on in the new { pairs, unpaired } shape; the assertion as committed"
+}
