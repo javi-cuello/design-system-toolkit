@@ -24,6 +24,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import { transcriptLines } from './stop-items.mjs';
 
 const PAGE = /knowledge\/[\w./-]+?\.md/g;
 
@@ -55,10 +56,10 @@ function covers(ranges, n) {
 export function unread(command, transcript, toolkit) {
   const pages = trailerPages(command);
   if (!pages.length) return [];
-  let text = '';
-  try { text = fs.readFileSync(transcript, 'utf8'); } catch { return pages; }
+  // no transcript has shown nothing; one there that cannot be read throws, and the hook says it did not judge (6ca5fe7a)
+  if (!transcript || !fs.existsSync(transcript)) return pages;
   const rows = [];
-  for (const line of text.split('\n')) {
+  for (const line of transcriptLines(fs, transcript)) {
     // only rows naming a page are parsed: a Read's call and its result both carry the path, a cat's call too
     if (!pages.some((p) => line.includes(p))) continue;
     try { rows.push(JSON.parse(line)); } catch { /* a torn line */ }

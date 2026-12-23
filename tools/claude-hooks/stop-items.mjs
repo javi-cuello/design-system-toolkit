@@ -48,22 +48,31 @@ export function unseen(items, seenKeys, own = null, repoDirs = {}) {
   return { lines, keys: fresh.map((k) => k.key) };
 }
 
-/* A transcript's lines, read a block at a time: a long session's passed what
-   one string can hold (555 MB, over Node's 512 MB), and reading it whole
-   crashed the Stop hook on every reply (20 Oct). */
-export function* transcriptLines(fs, file) {
+/* A transcript read a block at a time, from byte `from`: each block's whole lines, the byte after the last of them
+   (`end`, where a later read takes up) and what is left of a line still being written (`rest`). The one reader of a
+   transcript whole: a long session's passed what one string can hold (555 MB, over Node's 512 MB), and reading it as
+   one crashed the Stop hook on every reply (20 Oct), and made a check say "never opened" of what it had not read
+   (6ca5fe7a). A file that cannot be read throws: the caller says so, and never takes it for one with nothing in it. */
+export function* transcriptBlocks(fs, file, from = 0) {
   const fd = fs.openSync(file, 'r');
   const buf = Buffer.alloc(1 << 23);
-  let rest = Buffer.alloc(0);
+  let rest = Buffer.alloc(0), pos = from;
   try {
-    for (let n; (n = fs.readSync(fd, buf, 0, buf.length, null)) > 0;) {
-      const chunk = Buffer.concat([rest, buf.subarray(0, n)]);
+    for (let n; (n = fs.readSync(fd, buf, 0, buf.length, pos)) > 0;) {
+      pos += n;
+      const chunk = Buffer.concat([rest, buf.subarray(0, n)]), lines = [];
       let start = 0;
-      for (let i = chunk.indexOf(10); i >= 0; i = chunk.indexOf(10, start)) { yield chunk.toString('utf8', start, i); start = i + 1; }
+      for (let i = chunk.indexOf(10); i >= 0; i = chunk.indexOf(10, start)) { lines.push(chunk.toString('utf8', start, i)); start = i + 1; }
       rest = chunk.subarray(start);
+      yield { lines, end: pos - rest.length, rest };
     }
-    if (rest.length) yield rest.toString('utf8');
   } finally { fs.closeSync(fd); }
+}
+/* its lines, a last one with no line end included */
+export function* transcriptLines(fs, file) {
+  let rest = null;
+  for (const b of transcriptBlocks(fs, file)) { yield* b.lines; rest = b.rest; }
+  if (rest?.length) yield rest.toString('utf8');
 }
 
 /* The files this session wrote, from its transcript: every Edit and Write

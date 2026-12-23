@@ -19,6 +19,7 @@
  */
 import fs from 'node:fs';
 import { callPrint, lockWaits } from '../shared/lock.mjs';
+import { transcriptLines } from './stop-items.mjs';
 
 // the person's ruling of 2026-12-19: "15min per agent so push them"; a plan's `agent:` line overrides it
 export const DEFAULT_MIN = 15;
@@ -45,9 +46,9 @@ export function agentMinutes(planText) {
    row: the first entry's time, else the file's birth time; no file, no start (null). */
 export function agentStart(file) {
   if (!file) return null;
-  let st, text; try { st = fs.statSync(file); text = fs.readFileSync(file, 'utf8'); } catch { return null; }
+  let st; try { st = fs.statSync(file); } catch { return null; }
   let first = null, latest = null;
-  for (const line of text.split('\n')) {
+  for (const line of transcriptLines(fs, file)) {
     if (!line.trim() || (first != null && !line.includes('"user"') && !line.includes('"queued_command"'))) continue;
     let row; try { row = JSON.parse(line); } catch { continue; }
     const t = Date.parse(row?.timestamp);
@@ -88,8 +89,8 @@ export function windDownCommand(command) {
    the agent works on while it queues, so its wait is no time lost. */
 export function agentCalls(file) {
   const calls = new Map(); // tool_use id → { print, from, to }
-  let text = ''; try { text = fs.readFileSync(file, 'utf8'); } catch { return []; }
-  for (const line of text.split('\n')) {
+  if (!file || !fs.existsSync(file)) return [];
+  for (const line of transcriptLines(fs, file)) {
     if (!line.includes('"tool_use"') && !line.includes('"tool_result"')) continue;
     let row; try { row = JSON.parse(line); } catch { continue; }
     const t = Date.parse(row?.timestamp);

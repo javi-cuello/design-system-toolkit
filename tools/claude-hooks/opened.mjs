@@ -3,7 +3,9 @@
  * edit hook's read gate (hooks.mjs) and the Rules: check (rules-read.mjs) share (toolkit-standard §D 0).
  *
  *   calls(transcript, needles)         → the transcript's tool calls naming any needle, and their recorded results:
- *                                        read once per decision, every target judged against the same read
+ *                                        read once per decision, every target judged against the same read. No
+ *                                        transcript has shown nothing; one there that cannot be read throws, so the
+ *                                        caller says it did not judge, never that nothing was opened (6ca5fe7a)
  *   opened(found, target, root, range) → whether `target` was shown, reaching into [from, to] where a range is given,
  *                                        any line of it where none is
  *
@@ -17,14 +19,14 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import { transcriptLines } from './stop-items.mjs';
 
 const WRITERS = new Set(['Write', 'Edit', 'MultiEdit', 'NotebookEdit', 'Agent', 'Task']);
 
 export function calls(transcript, needles) {
   const uses = [], results = new Map();
-  let text = '';
-  try { text = fs.readFileSync(transcript, 'utf8'); } catch { return { uses, results }; }
-  for (const line of text.split('\n')) {
+  if (!transcript || !fs.existsSync(transcript)) return { uses, results };
+  for (const line of transcriptLines(fs, transcript)) {
     if (!needles.some((n) => line.includes(n))) continue;
     let row; try { row = JSON.parse(line); } catch { continue; }
     const content = (row.message && Array.isArray(row.message.content) && row.message.content) || [];

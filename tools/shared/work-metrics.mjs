@@ -18,6 +18,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { PROJECTS } from '../claude-hooks/owners.mjs';
+import { transcriptLines } from '../claude-hooks/stop-items.mjs';
 import { fileURLToPath } from 'node:url';
 
 const HERE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
@@ -82,8 +83,8 @@ export function tokens(repo, since, until, root = PROJECTS()) {
   walk(root);
   let sum = 0, first = Infinity;
   for (const f of files) {
-    let text = ''; try { text = fs.readFileSync(f, 'utf8'); } catch { continue; }
-    for (const l of text.split('\n')) {
+    if (!fs.existsSync(f)) continue; // pruned since it was listed
+    for (const l of transcriptLines(fs, f)) {
       if (!l.includes('"usage"')) continue;
       let d; try { d = JSON.parse(l); } catch { continue; }
       const m = d.message, use = m?.usage, at = Date.parse(d.timestamp || '');

@@ -371,7 +371,9 @@ if (mode === 'edit') {
     ...factsStores.map((store) => ({ kind: 'facts', key: store, look: store, show: `${SHOWN}/${store}` })),
   ].filter((n) => !seen.has(`kb-refused:${who}:${n.key}`) && !seen.has(`kb-opened:${who}:${n.key}`));
   // the transcript read once for every need (opened.mjs, the one notion of opened the Rules: check shares)
-  const seenCalls = needs.length ? calls(own, needs.map((n) => n.look)) : null;
+  let seenCalls = null;
+  try { if (needs.length) seenCalls = calls(own, needs.map((n) => n.look)); }
+  catch (e) { needs.length = 0; note = [note, `This session's transcript could not be read, so whether this change's standards and pages were opened is not judged: ${String(e?.message ?? e)}.`].filter(Boolean).join('\n'); }
   const opened = needs.filter((n) => shown(seenCalls, n.look, TOOLKIT));
   for (const n of opened) seen.add(`kb-opened:${who}:${n.key}`);
   const unopened = needs.filter((n) => !opened.includes(n));

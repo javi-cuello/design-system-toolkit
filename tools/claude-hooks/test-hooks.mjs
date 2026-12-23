@@ -178,6 +178,11 @@ test('the first change in an area is refused once, its rules handed over, until 
   assert.match(first.additionalContext, /^First change in this area/);
   assert.equal(quiet('edit', payload).stdout, '');
   fs.rmSync(path.join(os.tmpdir(), `toolkit-rules-${session_id}`), { force: true });
+  // (report 6ca5fe7a) a transcript that cannot be read, a folder here: said as not judged, never as a section not opened
+  const unjudged = JSON.parse(quiet('edit', { ...payload, transcript_path: dir }).stdout).hookSpecificOutput;
+  assert.equal(unjudged.permissionDecision, undefined);
+  assert.match(unjudged.additionalContext, /could not be read, so whether this change's standards and pages were opened is not judged: EISDIR/);
+  fs.rmSync(path.join(os.tmpdir(), `toolkit-rules-${session_id}`), { force: true });
   fs.rmSync(dir, { recursive: true, force: true });
 });
 

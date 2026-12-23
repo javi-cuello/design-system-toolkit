@@ -52,7 +52,9 @@ ok('the last page of a long read, to the exact last line, completes it; a Read w
   && unread(commit, transcript(call('Read', { file_path: path.join(TK, FORMS) }).split('\n')[0], call('Read', { file_path: path.join(TK, TABLES) })), TK).join() === FORMS);
 ok('a cat piped into head or grep is not a whole read',
   unread(commit, transcript(call('Bash', { command: `cat ${FORMS} | head -40` }), call('Read', { file_path: path.join(TK, TABLES) })), TK).join() === FORMS);
-ok('a transcript that cannot be read leaves every page unread', unread(commit, path.join(dir, 'missing.jsonl'), TK).length === 2);
+ok('no transcript leaves every page unread; one that cannot be read throws, so the hook says it did not judge (6ca5fe7a)',
+  unread(commit, path.join(dir, 'missing.jsonl'), TK).length === 2
+  && (() => { try { unread(commit, dir, TK); return false; } catch (e) { return /EISDIR/.test(e.message); } })());
 ok('a none naming the page it judged not to apply asks no read of that page (review, 2026-12-13)',
   trailerPages('git commit -m "x\n\nKnowledge: none — knowledge/ui/design/content.md does not apply, a label renamed"').length === 0
   && trailerPages(`git commit -m "x\n\nKnowledge: ${FORMS}"`).join() === FORMS);

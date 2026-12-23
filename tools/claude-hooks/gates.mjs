@@ -28,7 +28,7 @@ import { isToolkit, movesGaps, keepPromise, movesOwed, movesBrief, answered, una
 import { unresearched } from './loose-ends.mjs';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { written, asksBackground, backgroundId, backgroundEnds } from './stop-items.mjs';
+import { written, asksBackground, backgroundId, backgroundEnds, transcriptBlocks } from './stop-items.mjs';
 import { realPath, expandHome } from '../shared/real-path.mjs';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
@@ -1009,22 +1009,13 @@ function record(st, line, repos, sub) {
 /* Read a transcript from where the last call stopped, so a hook on every edit
    stays cheap on a session of hundreds of MB. */
 function readFrom(st, file, repos, sub, persist) {
-  const fd = fs.openSync(file, 'r');
-  const buf = Buffer.alloc(1 << 23);
-  let rest = Buffer.alloc(0);
-  try {
-    let pos = st.offsets[file] || 0;
-    if (fs.fstatSync(fd).size < pos) pos = 0; // a new file under the same name
-    for (let n; (n = fs.readSync(fd, buf, 0, buf.length, pos)) > 0;) {
-      pos += n;
-      const chunk = Buffer.concat([rest, buf.subarray(0, n)]);
-      let start = 0;
-      for (let i = chunk.indexOf(10); i >= 0; i = chunk.indexOf(10, start)) { record(st, chunk.toString('utf8', start, i), repos, sub); start = i + 1; }
-      rest = chunk.subarray(start);
-      st.offsets[file] = pos - rest.length; persist(); // a hook killed mid-read resumes here, not at 0
-    }
-    st.offsets[file] = pos - rest.length; // a line still being written is read next time
-  } finally { fs.closeSync(fd); }
+  let from = st.offsets[file] || 0;
+  if (fs.statSync(file).size < from) from = 0; // a new file under the same name
+  st.offsets[file] = from;
+  for (const b of transcriptBlocks(fs, file, from)) {
+    for (const line of b.lines) record(st, line, repos, sub);
+    st.offsets[file] = b.end; persist(); // a hook killed mid-read resumes here, not at 0; a line still being written is read next time
+  }
 }
 
 /* The session's transcript and its subagents': work a subagent does is the
