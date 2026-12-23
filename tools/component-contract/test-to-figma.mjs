@@ -7,11 +7,13 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { writesNoTextFace, lendable, lentSince, hiddenVarKeys, hiddenStyleKeys, styleValuesOf, preferredKeys, DEADLINES, HEARD, dashedFor, runCode, makeProps, pairProps, propKeyFor, faceFor, drawingPage, sizingAxes, varNamer, plan, ownPartsByName, withOwnParts, ownUnmatched, figmaSide, pluginCode, verify, writeDrawn, variantKeys, needs, roundTrip, BEFORE, AFTER, FAILED, unansweredOf, PATCH_BEFORE, PATCH_AFTER, PATCH_FAILED, namedByKey, keyedNames, keptWhole, modeSets, DRAWN_SET, styleColours, styleIdsOf, arrangementOf, setStroke, placeVariants, LOOKUP, lookupWants, keptFor, covers, clearedLook, blendLook, inWordsOf, imageOptionOf, drawSettings, storeKeys, styleFontsOf, textVarsOf, drawRun, shownInside, holdsAt, drawnPageOf, MADE, READBACK, lookupPaged, drawRoute, chooseRoute, wholeAtOf, modeCopiesCode, recordsByName, byIds, ownInPlaced } from './to-figma.mjs';
+import { trackSizes, writesNoTextFace, lendable, lentSince, hiddenVarKeys, hiddenStyleKeys, styleValuesOf, preferredKeys, DEADLINES, HEARD, dashedFor, runCode, makeProps, pairProps, propKeyFor, faceFor, drawingPage, sizingAxes, varNamer, plan, ownPartsByName, withOwnParts, ownUnmatched, figmaSide, pluginCode, verify, writeDrawn, variantKeys, needs, roundTrip, BEFORE, AFTER, FAILED, unansweredOf, PATCH_BEFORE, PATCH_AFTER, PATCH_FAILED, namedByKey, keyedNames, keptWhole, modeSets, DRAWN_SET, styleColours, styleIdsOf, arrangementOf, setStroke, placeVariants, LOOKUP, lookupWants, keptFor, covers, clearedLook, blendLook, inWordsOf, imageOptionOf, drawSettings, storeKeys, styleFontsOf, textVarsOf, drawRun, shownInside, holdsAt, drawnPageOf, MADE, READBACK, lookupPaged, drawRoute, chooseRoute, wholeAtOf, modeCopiesCode, recordsByName, byIds, ownInPlaced } from './to-figma.mjs';
 import { lendCode, nameCode } from './lend.mjs';
 import { isDeepStrictEqual } from 'node:util';
 import { NS as DATA_NS, LAPSE } from './cloud-draw.mjs';
 
+// the patch's own function on its own, with what the plugin code gives it by name
+const patchSource = `((RUNS, trackSizes) => ${PATCH_AFTER.slice(PATCH_AFTER.indexOf('await (') + 'await ('.length, PATCH_AFTER.indexOf(')(__res, __target'))})(${/^const RUNS = (.*);$/m.exec(PATCH_AFTER)[1]}, ${trackSizes.toString()})`;
 let n = 0;
 const ok = (name, cond, detail) => { n++; if (!cond && detail !== undefined) console.error(detail); assert.ok(cond, name); console.log('ok', name); };
 // DELIBERATE source reads, the only ones in this file: wiring the drawing cannot show offline (a lookup in the library's own
@@ -185,6 +187,22 @@ const vp = { variants: [{ name: 'A', anatomy: { root: { kind: 'container' }, lab
 const rows = verify(vp, { variants: [{ variant: 'A', layers: { Label: { textStyle: 'T/sm', fill: 'C/text' } } }, { variant: 'B', layers: { Icon: { inner: 'C/other' } } }] });
 ok('a drawing read back is held to its contract: the same, a different binding, nothing bound, a variant not drawn',
   rows.filter((r) => r.verdict === 'same').length === 2 && rows.find((r) => r.what === 'Icon colour').verdict === 'differs' && rows.find((r) => r.variant === 'C').verdict === 'not drawn');
+
+// a text whose face is its fields is held field by field to what each is bound to, never to a style; words of its own name
+// nothing to bind
+{ const typed = (typography) => verify({ variants: [{ name: 'A', anatomy: { root: { kind: 'container' }, label: { kind: 'text', name: 'Label', typography, letterSpacing: { token: 'T/track' } } } }] }, { variants: [{ variant: 'A', layers: { '(root)': {}, Label: { textStyle: null, bound: { fontFamily: 'T/family', fontSize: 'T/other' } } } }] }).map((r) => [r.what, r.want, r.got, r.verdict].join('|'));
+  ok('a text whose type is fields is read by field: bound as said, bound to another, not bound; one of literal words names no style',
+    JSON.stringify(typed({ fontFamily: { token: 'T/family' }, fontSize: 'T/size', lineHeight: 20, fontWeight: 600 })) === JSON.stringify(['Label fontFamily|T/family|T/family|same', 'Label fontSize|T/size|T/other|differs', 'Label letterSpacing|T/track||not bound'])
+    && JSON.stringify(typed('literal 18/24 semibold Brand Sans')) === JSON.stringify(['Label letterSpacing|T/track||not bound']), JSON.stringify([typed({ fontFamily: { token: 'T/family' }, fontSize: 'T/size', lineHeight: 20, fontWeight: 600 }), typed('literal 18/24 semibold Brand Sans')])); }
+// …and read back run by run: a field bound on a part of the text alone is said so, never as bound (figma-fact:part-bound-reads-as-bound)
+{ const alias = (id) => ({ type: 'VARIABLE_ALIAS', id }), label = { type: 'TEXT', name: 'Label', visible: true, fills: [], strokes: [], textStyleId: '', boundVariables: { fontFamily: [alias('v:f')], fontSize: [alias('v:s')] }, getStyledTextSegments: () => [{ boundVariables: { fontFamily: alias('v:f'), fontSize: alias('v:s') } }, { boundVariables: { fontFamily: alias('v:f') } }] };
+  const comp = { type: 'COMPONENT', name: 'A', visible: true, fills: [], strokes: [], children: [label] }, was = globalThis.figma;
+  globalThis.figma = { loadAllPagesAsync: async () => {}, root: { children: [] }, getNodeByIdAsync: async () => comp, variables: { getVariableByIdAsync: async (id) => ({ id, name: { 'v:f': 'T/family', 'v:s': 'T/size' }[id] }) }, getStyleByIdAsync: async () => null };
+  let back; try { back = await new (async () => {}).constructor(`const DATA_NS = 'x'; return (${READBACK.toString()})('Chip', '1:1');`)(); } finally { if (was === undefined) delete globalThis.figma; else globalThis.figma = was; }
+  ok('a text read back names what each field is bound to, run by run', JSON.stringify(back.variants[0].layers.Label.bound) === JSON.stringify({ fontFamily: 'T/family', fontSize: 'T/size, none' }), JSON.stringify(back)); }
+// a boolean is off by default only where the contract says so: with none recorded, its layer keeps the name its id says
+{ const named = (d) => plan({ component: 'Chip', props: { showIcon: { type: 'boolean', figma: 'Show icon', shows: ['showIconMark'], ...d } }, anatomy: { root: { kind: 'container', layout: { direction: 'row', align: 'start', crossAlign: 'start' } }, showIconMark: { kind: 'container', parent: 'root', order: 0 } }, variants: [{ when: { showIcon: false }, remove: ['showIconMark'] }] }).variants[0].anatomy.showIconMark.name;
+  ok('a layer is named after the boolean that shows it only where that is recorded off by default', named({ default: false }) === 'Mark' && named({ default: true }) === 'Show icon mark' && named({}) === 'Show icon mark', JSON.stringify([named({ default: false }), named({ default: true }), named({})])); }
 
 const ip = { variants: [{ name: 'A', anatomy: { root: { kind: 'container' }, icon: { kind: 'instance', name: 'Icon', component: 'Icon/check' }, badge: { kind: 'instance', name: 'Badge', component: 'Badge' } } }] };
 ok('an instance is of its component by name or, as a swap names it, by its last name; another name differs',
@@ -3691,7 +3709,7 @@ ok('inWordsOf: neither a drawn prop of another case nor one of another type is t
   // fields left as they were and the rest copied; never hung on; and a run taken over or out of time while they loaded
   // changes nothing
   const { pairProps } = await import('./to-figma.mjs');
-  const src = PATCH_AFTER.slice(PATCH_AFTER.indexOf('await (') + 'await ('.length, PATCH_AFTER.indexOf(')(__res, __target'));
+  const src = patchSource;
   const after = new Function('pairProps', 'bareProp', 'DATA_NS', `return ${src}`)(pairProps, (k) => k.replace(/#.*$/, ''), DATA_NS);
   const saved = globalThis.figma, quiet = globalThis.setTimeout, quietI = globalThis.setInterval, now = Date.now;
   const text = (name, characters, family, extra = {}) => ({ type: 'TEXT', name, characters, fontName: { family, style: 'Regular' }, fontSize: 14, opacity: 1, textStyleId: '', x: 0, y: 0, width: 10, height: 10, boundVariables: {}, getRangeAllFontNames() { return [this.fontName]; }, ...extra });
@@ -4724,7 +4742,7 @@ ok('inWordsOf: neither a drawn prop of another case nor one of another type is t
   // (figma-fact:slot-on-variant-goes-to-set), one kept, both variants' slots referencing it, the drawing's settings on
   // it, never on a property of that name the set held before (review of 2026-12-02)
   const { fakeFigma } = await import('./offline-figma.mjs');
-  const src = PATCH_AFTER.slice(PATCH_AFTER.indexOf('await (') + 'await ('.length, PATCH_AFTER.indexOf(')(__res, __target'));
+  const src = patchSource;
   const after = new Function('pairProps', 'bareProp', 'DATA_NS', `return ${src}`)(pairProps, (k) => k.replace(/#.*$/, ''), DATA_NS);
   const { figma: F } = fakeFigma(), saved = globalThis.figma;
   const variant = (name, slot) => { const v = F.createComponent(); v.name = name; v.layoutMode = 'VERTICAL'; if (slot) { const sl = v.createSlot(); sl.name = slot; const r = F.createFrame(); r.name = 'Row'; sl.appendChild(r); } return v; };
@@ -4745,7 +4763,7 @@ ok('inWordsOf: neither a drawn prop of another case nor one of another type is t
   // both are cut to 0.5 by its 48 high side, is kept (review of 2748e948f)
   const { fakeFigma } = await import('./offline-figma.mjs');
   const spec = createRequire(import.meta.url)('../snapshot/spec.cjs');
-  const src = PATCH_AFTER.slice(PATCH_AFTER.indexOf('await (') + 'await ('.length, PATCH_AFTER.indexOf(')(__res, __target'));
+  const src = patchSource;
   const after = new Function('pairProps', 'bareProp', 'smoothingEffect', 'sameDrawnSmoothing', 'DATA_NS', `return ${src}`)(pairProps, (k) => k.replace(/#.*$/, ''), spec.smoothingEffect, spec.sameDrawnSmoothing, DATA_NS);
   const run = async (sizing) => {
     const { figma: F } = fakeFigma(), saved = globalThis.figma;
@@ -4764,7 +4782,7 @@ ok('inWordsOf: neither a drawn prop of another case nor one of another type is t
   // on a text that holds a list, or one whose list the library's text does not say, the drawing's is written
   const { fakeFigma } = await import('./offline-figma.mjs');
   const spec = createRequire(import.meta.url)('../snapshot/spec.cjs');
-  const src = PATCH_AFTER.slice(PATCH_AFTER.indexOf('await (') + 'await ('.length, PATCH_AFTER.indexOf(')(__res, __target'));
+  const src = patchSource;
   const after = new Function('pairProps', 'bareProp', 'smoothingEffect', 'sameDrawnSmoothing', 'DATA_NS', `return ${src}`)(pairProps, (k) => k.replace(/#.*$/, ''), spec.smoothingEffect, spec.sameDrawnSmoothing, DATA_NS);
   const had = globalThis.__after;
   // (the patch's font wait races a timer the plugin's code defines, DEADLINES: one that keeps no test alive)
@@ -4787,7 +4805,7 @@ ok('inWordsOf: neither a drawn prop of another case nor one of another type is t
 { // an update in place carries a layer's colour style over with its fills: the drawing's style set on the library's layer
   const { fakeFigma } = await import('./offline-figma.mjs');
   const spec = createRequire(import.meta.url)('../snapshot/spec.cjs');
-  const src = PATCH_AFTER.slice(PATCH_AFTER.indexOf('await (') + 'await ('.length, PATCH_AFTER.indexOf(')(__res, __target'));
+  const src = patchSource;
   const after = new Function('pairProps', 'bareProp', 'smoothingEffect', 'sameDrawnSmoothing', 'DATA_NS', `return ${src}`)(pairProps, (k) => k.replace(/#.*$/, ''), spec.smoothingEffect, spec.sameDrawnSmoothing, DATA_NS);
   const patched = async (styleOf) => {
     const { figma: F } = fakeFigma(), saved = globalThis.figma;
@@ -4816,7 +4834,7 @@ ok('inWordsOf: neither a drawn prop of another case nor one of another type is t
   // properties (figma-fact:slot-same-name-in-component-kept-apart); every slot references a property the set holds,
   // and none is left that no slot references (review round 3, 2026-12-02)
   const { fakeFigma } = await import('./offline-figma.mjs');
-  const src = PATCH_AFTER.slice(PATCH_AFTER.indexOf('await (') + 'await ('.length, PATCH_AFTER.indexOf(')(__res, __target'));
+  const src = patchSource;
   const after = new Function('pairProps', 'bareProp', 'DATA_NS', `return ${src}`)(pairProps, (k) => k.replace(/#.*$/, ''), DATA_NS);
   const run = async (build) => {
     const { figma: F } = fakeFigma(), saved = globalThis.figma;
@@ -5962,6 +5980,7 @@ ok('inWordsOf: neither a drawn prop of another case nor one of another type is t
         if (k === 'setReactionsAsync') return async (rs) => { for (const a of rs.flatMap((x) => x.actions || [])) { const to = a.type === 'NODE' && a.navigation === 'NAVIGATE' && fake.byId.get(a.destinationId); if (to && to.parent && to.parent.type !== 'PAGE') throw new Error(`in ${k}: a NAVIGATE goes to a top-level frame`); } return n[k](take(rs)); }; // (figma-fact:navigate-goes-to-top-level-only)
         if (k === 'setExplicitVariableModeForCollection') return (col, m) => { n[k](col, m); o.modes[col.id] = m; };
         if (k === 'clearExplicitVariableModeForCollection') return (col) => { delete o.modes[col.id]; };
+        if (/^set(BoundVariable|FillsAsync)$/.test(k) && (n.__refuses || []).includes(k)) return () => { throw new Error(`in ${k}: refused`); };
         if (k === 'setVectorNetworkAsync') return async (v) => { if ((n.__refuses || []).includes('vectorNetwork')) throw new Error(`in ${k}: refused`); o.network = plain(v); };
         if (k === 'rescale') return (r) => { n[k](r); o.scale = (o.scale || 1) * r; };
         if (k === 'appendChild' || k === 'insertChild') return (...a) => { const c = take(a[a.length - 1]), was = c.parent; n[k](...a.map(take)); if (was !== n) land(n, c); };
@@ -6038,6 +6057,11 @@ ok('inWordsOf: neither a drawn prop of another case nor one of another type is t
     for (const [name, a, b, layer, refuses, said] of [['a turn', one({}), one({ rotation: 90 }), 'One', 'rotation', /^One rotation -?90 \(/], ['an opacity', one({}), one({ opacity: 0.5 }), 'One', 'opacity', /^One opacity 0\.5 \(/], ['a vector\'s points', vector({}), points([0, 0, 3]), 'Shape', 'vectorNetwork', /^Shape vector network .*3.* \(/]]) {
       const f = file(); await f.run(free(a)); f.layer(layer).__set('__refuses', [refuses]); const res = await f.run(free(b), true);
       ok(`${name} Figma refuses is said with its layer and the value`, res.missing.length === 1 && said.test(res.missing[0]), JSON.stringify(res.missing)); }
+    // …and so is a variable or a pattern a whole layer did not take
+    { const tiles = (scalingFactor) => ({ ...one({ background: { type: 'PATTERN', tileType: 'RECTANGULAR', scalingFactor, spacing: { x: 2, y: 0 }, horizontalAlignment: 'START', source: { layer: 'Two' } } }) });
+      for (const [name, a, b, method, said] of [['a variable', one({}), one({ minWidth: 'Size/s' }), 'setBoundVariable', /^One minWidth bound to Size\/s \(/], ['a pattern', tiles(1), tiles(2), 'setFillsAsync', /^One fills .*"scalingFactor":2.* \(/]]) {
+        const f = file(); await f.run(free(a)); f.layer('One').__set('__refuses', [method]); const res = await f.run(free(b), true);
+        ok(`${name} Figma refuses a whole layer is said with its layer and the value`, res.missing.length === 1 && said.test(res.missing[0]), JSON.stringify(res.missing)); } }
     // every property the draw writes on a layer is one the patch can write, both read off their own code: a field the draw
     // comes to write and the patch does not is red here. Left out, each for its reason
     const src = fs.readFileSync(new URL('./to-figma.mjs', import.meta.url), 'utf8'), bareCode = (s) => s.replace(/(^|\s)\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, ''), cutAt = (from, to) => { const i = src.indexOf(from), j = src.indexOf(to, i); assert.ok(i >= 0 && j > i, `${from} … ${to}`); return src.slice(i, j); };
@@ -6045,15 +6069,15 @@ ok('inWordsOf: neither a drawn prop of another case nor one of another type is t
     const writable = new Set(Object.values(NODES.types).flatMap((t) => t.props.filter((p) => !(t.readonly || []).includes(p)))), methods = new Set(Object.values(NODES.types).flatMap((t) => t.methods || []));
     const writes = (s) => new Set([...[...s.matchAll(/\.([a-zA-Z]\w*)\s*=(?![=>])/g)].map((m) => m[1]).filter((x) => writable.has(x)), ...[...s.matchAll(/(['"])([a-zA-Z]\w*)\1/g)].map((m) => m[2]).filter((x) => writable.has(x) || (methods.has(x) && /^set/.test(x))), ...[...s.matchAll(/\.((?:set|clear|lock|unlock|rescale|swap)\w*)\(/g)].map((m) => m[1]).filter((x) => methods.has(x))]);
     // (what the patch writes: a name assigned or a method called, and one in a list it writes from; a name it only reads is not)
-    const patchWrites = (s) => writes(s.split('\n').map((l) => (/^\s*const (FIELDS|RUNS|COUNTS|settles) = |\b(to|c)\[f\] = /.test(l) ? l : l.replace(/(['"])\w+\1/g, "''"))).join('\n').replace(/\['\w+', '(setRange\w+)'\]/g, "'$1'"));
+    const patchWrites = (s) => writes(s.split('\n').map((l) => (/^\s*const (FIELDS|RUNS|COUNTS|settles) = |\b(to|c)\[f\] = /.test(l) ? l : l.replace(/(['"])\w+\1/g, "''"))).join('\n').replace(/\["\w+","(setRange\w+)"\]/g, "'$1'"));
     const bySetter = (x) => [`set${x[0].toUpperCase()}${x.slice(1)}Async`]; // (a property Figma writes by its own call)
     const elsewhere = { selection: 'the page\'s', setPluginData: 'the drawing\'s own mark', setSharedPluginData: 'the drawing\'s own mark', gridStyleId: 'a screen\'s own frame', setGridStyleIdAsync: 'a screen\'s own frame', explicitVariableModes: 'written by setExplicitVariableModeForCollection', documentationLinks: 'only cleared, on a set drawn over in place', description: 'as documentationLinks; a slot\'s goes with its property' };
     const lost = [...writes(runtime)].filter((x) => ![x, ...bySetter(x)].some((w) => patchWrites(patch).has(w)) && !elsewhere[x]);
     ok('every property the draw writes the patch writes too', writes(runtime).size > 80 && !lost.length, JSON.stringify([writes(runtime).size, lost]));
     // (its two lists, FIELDS and RUNS, are what the check reads: each entry the draw writes is missed once it is taken out)
     const lists = ['FIELDS', 'RUNS'].map((n) => new RegExp(`const ${n} = \\[.*\\];`).exec(patch)[0]), drawn = writes(runtime);
-    const entries = lists.flatMap((l, i) => (i ? [...l.matchAll(/\['\w+', '(\w+)'\]/g)] : [...l.matchAll(/'(\w+)'/g)]).map((m) => [l, m[1]])).filter(([, x]) => drawn.has(x));
-    const unseen = entries.filter(([l, x]) => patchWrites(patch.replace(l, () => l.replace(`'${x}'`, "''"))).has(x)).map(([, x]) => x);
+    const entries = lists.flatMap((l, i) => (i ? [...l.matchAll(/\["\w+","(\w+)"\]/g)] : [...l.matchAll(/'(\w+)'/g)]).map((m) => [l, m[1]])).filter(([, x]) => drawn.has(x));
+    const unseen = entries.filter(([l, x]) => patchWrites(patch.replace(l, () => l.replace(new RegExp(`(['"])${x}\\1`), '$1$1'))).has(x)).map(([, x]) => x);
     // (the three sizing modes are written a second time, once the size is)
     ok('…and a field taken out of either list is missed', entries.length > 80 && isDeepStrictEqual(unseen.sort(), ['counterAxisSizingMode', 'primaryAxisSizingMode', 'textAutoResize']), JSON.stringify([entries.length, unseen])); }
   // the states Figma draws as variants, the boolean and text properties, and a layer one state renames
