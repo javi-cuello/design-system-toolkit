@@ -73,6 +73,8 @@ async function runsOf(root) {
   const load = (f) => import(pathToFileURL(path.join(root, OWN, f)).href), read = (f) => JSON.parse(fs.readFileSync(path.join(root, f), 'utf8'));
   const { derive } = createRequire(import.meta.url)(path.join(root, OWN, 'derive.cjs'));
   const [code, markup, css, rows, { centredGroupSpec }] = await Promise.all(['to-code.mjs', 'to-markup.mjs', 'css.mjs', 'contract-rows.mjs', 'fixtures/centred-group-spec.mjs'].map(load));
+  // (null in a tree from before that converter, main's when this one is compared with it)
+  const tokens = fs.existsSync(path.join(root, OWN, 'to-figma-tokens.mjs')) ? { ...await load('to-figma-tokens.mjs'), ...await load('fixtures/token-file.mjs') } : null;
   const fixtures = Object.fromEntries(fs.readdirSync(path.join(root, SAMPLE)).sort().map((f) => { const file = `${SAMPLE}/${f}/contract.json`; return [f, { file, input: read(file) }]; }));
   const contracts = Object.fromEntries(Object.entries(fixtures).map(([f, x]) => [f, x.input]));
   const drawn = `${OWN}/fixtures/oracle-figma/figma.json`, built = `${OWN}/fixtures/centred-group-spec.mjs`, spec = read(drawn), naming = { kind: 'class', prefix: 'ds-', part: '__' };
@@ -88,6 +90,7 @@ async function runsOf(root) {
     [`${OWN}/to-markup.mjs`]: { sources: fixtures, convert: (c, folder) => { const library = { ...contracts, [folder]: c }; return { out: markup.filesFor(c, folder, { framework: 'react', naming, library }), gaps: markup.unsaidIn(c, { library }) }; } },
     [`${OWN}/css.mjs`]: { sources: fixtures, convert: (c) => { const all = Object.entries(c.anatomy).map(([id, e]) => css.declarations(e, { root: id === 'root', vector: e.kind === 'graphic' }, code.namesFor(code.HOUSE))); return { out: all.map((d) => d.decls ?? d), gaps: all.map((d) => d.unread ?? []) }; } },
     ...(from && { [FROM_CSS]: { sources: { sheets: { file: sheets, input: read(sheets) } }, convert: (s) => { const { tokens, gaps } = from.fromCss(Object.entries(s).map(([name, rules]) => ({ name, text: Object.entries(rules).map(([at, own]) => `${at}{${Object.entries(own).map(([k, v]) => `${k}:${v}`).join(';')}}`).join('\n') }))); return { out: tokens.collections, gaps: gaps.map((g) => `${g.at} ${g.why}`) }; } } }),
+    ...(tokens && { [`${OWN}/to-figma-tokens.mjs`]: { sources: { 'token-file': { file: `${OWN}/fixtures/token-file.mjs`, input: tokens.file } }, convert: (t) => { const { gaps, ...out } = tokens.tokensPlan(t); return { out, gaps }; } } }),
     [`${OWN}/contract-rows.mjs`]: { sources: fixtures, convert: (c) => { const gaps = [], out = [rows.rowsOf(c, spec, gaps), rows.propsOf(c, spec, gaps)]; return { out, gaps }; } },
   };
 }
