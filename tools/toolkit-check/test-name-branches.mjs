@@ -28,6 +28,12 @@ test('data against data, a mark, a value and what is no name of the design are n
     "t.type.name === 'number'", "a.playState === 'idle'", "for (const e of readdirSync(d)) if (e.name === 'dist') a()", "const name = 3; name === 'Label'", "// n.name === 'Label'", "say(\"n.name === 'Label'\")"]);
 });
 
+test('a name the file itself gives to a node it makes is its own, and no other name is', () => {
+  each(0, ["const S = 'Scratch'; pages.find((p) => p.name === S) || Object.assign(figma.createPage(), { name: S })", "const f = figma.createFrame(); f.name = 'Tmp'; if (n.name === 'Tmp') a()", "let t = find(); if (!t) { t = figma.createPage(); t.name = 'Tmp'; } if (n.name !== 'Tmp') a()"]);
+  each(1, ["n.name === 'Label'; n.name = 'Label'", "const l = find(); l.name = 'Label'; if (n.name === 'Label') a()", "const f = figma.createFrame(); f.name = 'Tmp'; if (n.name === 'Label') a()", "const f = figma.createFrame(); f.name = 'Tmp'; /tmp/i.test(n.name)",
+    "Object.assign(find(), { name: 'Label' }); n.name === 'Label'", "const f = figma.createFrame(); f.name = want; if (n.name === 'Label') a()", "{ const f = figma.createFrame(); } { const f = find(); f.name = 'Label'; } n.name === 'Label'"]);
+});
+
 const run = (root, ...more) => { const r = spawnSync('node', [SCRIPT, '--count', '--root', root, ...more], { encoding: 'utf8' }); return { ...r, last: r.stdout.trim().split('\n').pop() }; };
 const tree = (list, files) => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'name-branches-'));

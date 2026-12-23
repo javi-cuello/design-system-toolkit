@@ -12,7 +12,8 @@
  * NAME holds, followed through `const`s, the calls that keep it text, a list of names walked, and the arguments a
  * function of the same file is called with. A name compared with another value (a setting, a row of the project, the other
  * side) is data against data and is none, nor is a mark: a word with no letter (`_`, `/`), one of ours (`$root`), true and
- * false, which Figma itself reads as a switch, and a value's own syntax (`rgb(`).
+ * false, which Figma itself reads as a switch, and a value's own syntax (`rgb(`), nor a whole name the same file gives to a
+ * node it makes (figma.create…), which it then looks for: ours, not the library's.
  * Not seen: a name handed to another file under a word that says nothing (`x`, `k`), one kept in a Map or taken apart by
  * position, and one asked through a function of its own. A page's names (NOT_DESIGN) are code's, not the design's.
  */
@@ -86,10 +87,19 @@ export function branchesOf(text) {
   const list = (n) => { n = settled(n); if (n?.type === 'NewExpression' && n.callee.name === 'Set') n = settled(n.arguments[0]); return n?.type === 'ArrayExpression' && n.elements.some(word); };
   const table = (n) => { n = settled(n); return n?.type === 'ObjectExpression' && n.properties.some((p) => p.type === 'ObjectProperty' && !p.computed && !ours(p.key.name || String(p.key.value ?? ''))); };
   const regex = (n) => { n = settled(n); return n?.type === 'RegExpLiteral' && wordsIn(n.pattern).some((w) => !ours(w)); };
+  // the names this file gives to what it makes: `x.name = W` of an x it made, and Object.assign(<made>, { name: W })
+  const makes = (n) => n?.type === 'CallExpression' && n.callee.type === 'MemberExpression' && n.callee.object.name === 'figma' && /^create[A-Z]/.test(n.callee.property.name || '');
+  const madeAt = new Set(all.filter((n) => n.type === 'AssignmentExpression' && n.left.type === 'Identifier' && makes(n.right)).map((n) => find(n.left)).filter(Boolean)), made = new Set();
+  const give = (n) => { n = settled(n); if (n?.type === 'StringLiteral') made.add(n.value); };
+  for (const n of all) {
+    if (n.type === 'AssignmentExpression' && n.left.type === 'MemberExpression' && !n.left.computed && n.left.property.name === 'name' && n.left.object.type === 'Identifier' && (makes(valueOf(n.left.object)) || madeAt.has(find(n.left.object)))) give(n.right);
+    if (n.type === 'CallExpression' && n.callee.type === 'MemberExpression' && n.callee.object.name === 'Object' && n.callee.property.name === 'assign' && makes(n.arguments[0])) for (const p of n.arguments[1]?.properties || []) if (p.key?.name === 'name') give(p.value);
+  }
+  const theirs = (n) => { n = settled(n); return word(n) && !made.has(n.value); };
   const found = [];
   for (const n of all) {
     let hit = false;
-    if (n.type === 'BinaryExpression' && /^[!=]==?$/.test(n.operator)) hit = (word(settled(n.left)) && isName(n.right)) || (word(settled(n.right)) && isName(n.left));
+    if (n.type === 'BinaryExpression' && /^[!=]==?$/.test(n.operator)) hit = (theirs(n.left) && isName(n.right)) || (theirs(n.right) && isName(n.left));
     else if (n.type === 'SwitchStatement') hit = isName(n.discriminant) && n.cases.some((c) => word(c.test));
     else if (/MemberExpression$/.test(n.type) && n.computed) hit = isName(n.property) && table(n.object);
     else if (/CallExpression$/.test(n.type)) {
