@@ -1,4 +1,8 @@
 # Changelog — theme-switcher
+## [3.12.5] - 2026-12-23
+### Fixed
+- **A brand pinned on another page is offered in a file with an extended collection of its own.** That collection stopped the search of the other pages, so until a press had kept the brand it was missing everywhere but on its page. The search now runs whenever the file keeps nothing.
+
 ## [3.12.4] - 2026-12-23
 ### Fixed
 - **Opening the window or selecting a layer no longer edits the file.** The Tools entry, the collections found and the brand names were written unasked; Apply and Clear now keep them, each only where it changed. Until the first press in a file, each open works them out again.

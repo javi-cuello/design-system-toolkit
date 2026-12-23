@@ -1,4 +1,4 @@
-// Theme Switcher — v3.12.4 · plugin-standard v1.8.0
+// Theme Switcher — v3.12.5 · plugin-standard v1.8.0
 // @ts-check
 
 /*
@@ -156,9 +156,9 @@ async function resolveLibrary() {
  * as long as the plugin is open, which is the cost `documentAccess:
  * dynamic-page` exists to avoid, and in a large file it makes Figma itself
  * feel heavy (dragging the plugin window stutters). It is also usually
- * wasted: the file remembers the collections it has resolved before, so this
- * runs only when nothing known is an extension, and stops as soon as one
- * turns up.
+ * wasted: the file keeps the collections resolved before from a press on, so
+ * this runs only where it keeps none, or where the file and its libraries
+ * hold no extension, and stops as soon as one turns up.
  */
 async function huntExtensions(known) {
   var found = {};
@@ -237,18 +237,18 @@ async function collections(quick) {
   }
   var pinned = {};
   Object.keys(pageCache.pins).forEach(function (k) { pinned[k] = true; });
-  var remembered = known;
-  if (!remembered) {
-    try { remembered = JSON.parse(figma.root.getPluginData(KNOWN_KEY) || "[]"); } catch (e) { remembered = []; }
-  }
+  var kept = [];
+  try { kept = JSON.parse(figma.root.getPluginData(KNOWN_KEY) || "[]"); } catch (e) { /* unreadable: nothing kept */ }
+  var remembered = known || kept;
   for (var r = 0; r < remembered.length; r++) { pinned[remembered[r]] = true; }
 
-  // Only when nothing to hand is an extension is the rest of the document
-  // worth the pages it costs to read.
+  // The rest of the document is worth the pages it costs to read when nothing
+  // to hand is an extension, or when the file keeps nothing from a press: an
+  // extension of its own says nothing of a brand pinned on another page.
   if (!quick) {
     var haveExt = false;
     for (var e = 0; e < found.length; e++) { if (found[e].isExtension) { haveExt = true; } }
-    if (!haveExt) {
+    if (!haveExt || !kept.length) {
       var knownKeys = {};
       Object.keys(pinned).forEach(function (k) { knownKeys[keyOf(k)] = true; });
       found.forEach(function (c) { knownKeys[keyOf(c.id)] = true; });

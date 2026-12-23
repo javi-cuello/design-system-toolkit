@@ -106,6 +106,42 @@ function unpressed() {
     });
 }
 
+// A file with an extended collection of its own, and a library's brand pinned on page A: opened on page B, nothing kept
+// from a press, the brand is still offered. Once a press has kept it, no other page is read for it.
+function elsewhere() {
+  var data = {}, loads = 0, last = null;
+  var cols = [col('c1', 'Colour', ['Light', 'Dark']), col('c2', 'Semantic - Brand', ['Light', 'Dark']), col('c5', 'Acme', ['Light', 'Dark'], 'c2')];
+  var remote = col('c9/1:1', 'North', ['Light', 'Dark'], 'c2');
+  var open = function () {
+    var layer = { id: 'l', children: [], explicitVariableModes: {}, setExplicitVariableModeForCollection: noop, clearExplicitVariableModeForCollection: noop };
+    var pageB = { id: 'B', children: [layer], selection: [layer] };
+    var pageA = { id: 'A', children: [{ id: 'a', explicitVariableModes: { 'c9/1:1': 'c9/1:1#0' } }], loadAsync: function () { loads++; return Promise.resolve(); } };
+    var f = {
+      showUI: noop, notify: noop, on: noop,
+      ui: { postMessage: function (m) { if (m.type === 'MODEL') { last = m; } }, resize: noop },
+      clientStorage: { getAsync: function () { return Promise.resolve(null); }, setAsync: function () { return Promise.resolve(); } },
+      root: { children: [pageA, pageB], getRelaunchData: function () { return {}; }, setRelaunchData: noop,
+        getPluginData: function (k) { return data[k] || ''; }, setPluginData: function (k, v) { data[k] = v; } },
+      currentPage: pageB,
+      teamLibrary: { getAvailableLibraryVariableCollectionsAsync: function () { return Promise.resolve([]); }, getVariablesInLibraryCollectionAsync: function () { return Promise.resolve([]); } },
+      variables: { getLocalVariableCollectionsAsync: function () { return Promise.resolve(cols); },
+        getVariableCollectionByIdAsync: function (id) { return Promise.resolve(cols.concat(remote).filter(function (c) { return c.id === id; })[0] || null); },
+        getVariableByIdAsync: function () { return Promise.resolve(null); } },
+    };
+    loads = 0; last = null;
+    vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'code.js'), 'utf8'), vm.createContext({ figma: f, __html__: '', console: console, setTimeout: setTimeout, Promise: Promise }));
+    return new Promise(function (done) { setTimeout(done, 30); }).then(function () { return f.ui.onmessage({ type: 'MODEL' }); }).then(function () { return f; });
+  };
+  var offered = function () { return last && last.brands.map(function (b) { return b.name; }); };
+  return open().then(function (f) {
+    eq(offered(), ['Semantic - Brand', 'Acme', 'North'], 'a brand pinned on another page is offered beside the file\'s own extension, nothing kept yet');
+    eq(loads, 1, 'the other page is read once an open');
+    return f.ui.onmessage({ type: 'APPLY', theme: 'Dark', brandId: 'c5', picks: {} });
+  }).then(open).then(function () {
+    eq([offered(), loads], [['Semantic - Brand', 'Acme', 'North'], 0], 'once a press has kept it, it is offered with no other page read');
+  });
+}
+
 notices.length = 0; // startup may have said something to the stub
 shapes.then(function () { return Promise.all([
   within(Promise.resolve('fast'), 50),
@@ -116,7 +152,7 @@ shapes.then(function () { return Promise.all([
   eq(got, ['fast', null, null, null], 'an answer in time is the answer; one that never comes or fails is left out');
   eq(notices, ['no teamlibrary permission'], 'a failure is said once, not swallowed and not repeated');
   return unpressed();
-}).then(function () {
+}).then(elsewhere).then(function () {
   console.log(failures ? 'FAIL — ' + failures + ' of ' + checks : 'pass — ' + checks + ' checks');
   process.exit(failures ? 1 : 0);
 });
