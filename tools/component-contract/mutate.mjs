@@ -185,10 +185,13 @@ function sites(c, id, p) {
   }
   return out;
 }
-/* Every leaf a contract sets on an element: [id, path, value]; a list is one leaf. */
+// where a text's own word is no token's: a style's name, a typed family, a percent (a token there is { token })
+const STYLED = new Set(['typography', 'typography.fontFamily', 'typography.lineHeight']);
+/* Every leaf a contract sets on an element: [id, path, value]; a list is one leaf, and a text held by its fields (derive.cjs
+   textBindings) is one beside its fields' own, as the one string a literal face is. */
 function leaves(c, reaches = () => true) {
   const out = [];
-  const walk = (id, p, v) => { if (v && typeof v === 'object' && !Array.isArray(v)) { for (const [k, x] of Object.entries(v)) walk(id, [...p, k], x); } else if (p.length) out.push([id, p, v]); };
+  const walk = (id, p, v) => { if (v && typeof v === 'object' && !Array.isArray(v)) { if (p.join('.') === 'typography') out.push([id, p, v]); for (const [k, x] of Object.entries(v)) walk(id, [...p, k], x); } else if (p.length) out.push([id, p, v]); };
   const skip = new Set(['parent', 'order', 'name']);
   const own = (id, e) => { for (const [k, x] of Object.entries(e || {})) if (!skip.has(k)) walk(id, [k], x); };
   for (const [id, e] of Object.entries(c.anatomy || {})) own(id, e);
@@ -239,10 +242,10 @@ export function mutateContract(c, kind, { rng: r, catalogue: cat, reaches = () =
   if (kind === 'sizing') return field(pathIs('width', 'height'), (v) => (v === 'hug' ? 'fill' : v === 'fill' ? 'hug' : numberStep(v, cat)));
   if (kind === 'token') {
     // a number's token first (a spacing, a radius); a colour's where the component has none
-    const tokenAt = (type) => (id, p, v) => p[0] !== 'typography' && cat.vars.has(v) && cat.vars.get(v).type === type;
+    const tokenAt = (type) => (id, p, v) => !STYLED.has(p.join('.')) && cat.vars.has(v) && cat.vars.get(v).type === type;
     return field(tokenAt('number'), (v, rr) => tokenSwap(v, cat, rr)) || field((id, p, v) => tokenAt('colour')(id, p, v) || tokenAt('other')(id, p, v), (v, rr) => tokenSwap(v, cat, rr));
   }
-  if (kind === 'textStyle') return field((id, p, v) => p.join('.') === 'typography' && typeof v === 'string', (v, rr) => pick(rr, cat.textStyles.filter((t) => t !== v)));
+  if (kind === 'textStyle') return field((id, p, v) => p.join('.') === 'typography', (v, rr) => pick(rr, cat.textStyles.filter((t) => t !== v)));
   if (kind === 'fill') return field((id, p, v) => (p.join('.') === 'background' || p.join('.') === 'fillStyle') && typeof v === 'string', (v) => fillStep(v, cat));
   if (kind === 'text') return field((id, p, v) => p.join('.') === 'content' && typeof v === 'string', (v) => `${v} (mutated)`);
   if (kind === 'effect') return field((id, p, v) => p.join('.') === 'shadow' && cat.effects.includes(v), (v, rr) => pick(rr, cat.effects.filter((e) => e !== v)));

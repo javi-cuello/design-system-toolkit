@@ -168,6 +168,14 @@ const tg = compareTokens(
    { group: 'type', name: 'labelMdEmphasis', sorted: true, words: ['label', 'md', 'emphasis'], value: { fontSize: 16, fontWeight: 600 } }]);
 // (review 2026-11-24) an Auto line height the snapshot could not measure is no expectation: no row, said as unmeasured
 const unmeasured = expected({ kind: 'text', typography: 'Body/md' }, ['typography'], value, () => ({ size: 16, lineHeight: null, lineHeightSource: 'unmeasured', weight: 'Regular' }));
+// a text held by its fields (derive.cjs textBindings): each by its value, a token's looked up, a percent of the size, an Auto
+// line height no expectation; a token with no value here is said by name, never expected as a word
+{ const of = { 'Font/Size': 20, 'Font/Line': 28, 'Font/Weight': 700 }, look = (t) => of[t] ?? t, read = (typography, o) => expected({ kind: 'text', typography, ...o }, ['typography'], look, () => null), want = (x) => Object.fromEntries(Object.entries(x).map(([k, v]) => [k, v.want]));
+  const all = read({ fontFamily: { token: 'Font/Brand' }, fontSize: 'Font/Size', fontWeight: 'Font/Weight', lineHeight: { token: 'Font/Line' } });
+  ok('a text held by its fields is expected at each field\'s value, with its token', JSON.stringify(want(all)) === '{"font-size":20,"font-weight":700,"line-height":28}' && all['line-height'].token === 'Font/Line' && all['font-size'].token === 'Font/Size', JSON.stringify(all));
+  ok('…its percent line height of its size, its Auto one nothing', want(read({ fontSize: 'Font/Size', lineHeight: '150%' }))['line-height'] === 30 && !('line-height' in read({ fontSize: 16, lineHeight: 0 })), JSON.stringify(read({ fontSize: 'Font/Size', lineHeight: '150%' })));
+  const told = [], none = expected({ kind: 'text', typography: { fontSize: 'Font/None', lineHeight: '150%', fontWeight: 400 } }, ['typography'], look, () => null, undefined, (...a) => told.push(a));
+  ok('…and a token with no value is said by name, not expected as a word', JSON.stringify(want(none)) === '{"font-weight":400}' && JSON.stringify(told) === '[["font-size","Font/None"],["line-height","Font/None"]]', JSON.stringify([none, told])); }
 ok('an unmeasured line height expects nothing of code', !('line-height' in unmeasured) && unmeasured['font-size'].want === 16, JSON.stringify(unmeasured));
 const tu = compareTokens([{ group: 'type', name: 'Body/md', sorted: true, words: ['body', 'md'], value: { fontSize: 16, lineHeight: null } }],
   [{ group: 'type', name: 'bodyMd', sorted: true, words: ['body', 'md'], value: { fontSize: 16, lineHeight: 1.5 } }]);

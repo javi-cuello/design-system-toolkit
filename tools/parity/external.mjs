@@ -81,8 +81,9 @@ export function judge(want, got, under) {
 }
 
 /* What the contract says one mapped element should measure: each field as a
-   value code can compute, with the token it came from. */
-export function expected(element, fields, value, textStyle, effectOf = () => null) {
+   value code can compute, with the token it came from. `unsaid(field, token)`: told each field of a text whose token
+   has no number here, which is expected nowhere. */
+export function expected(element, fields, value, textStyle, effectOf = () => null, unsaid = () => {}) {
   if (!element) return {};
   const out = {};
   // (each name read in the collection the element records it bound in, where several hold it)
@@ -103,7 +104,15 @@ export function expected(element, fields, value, textStyle, effectOf = () => nul
       if (!element.border || element.border === CLEARED) out['border-width'] = { want: 0, token: null };
       else { const w = [].concat(element.border.width ?? 1)[0]; const tw = tok(w), tc = tok(element.border.color); out['border-width'] = { want: tw.v, token: tw.token }; out['border-color'] = { want: { color: tc.v }, token: tc.token }; }
     }
-    if (f === 'typography' && element.typography) {
+    if (f === 'typography' && element.typography && typeof element.typography === 'object') {
+      // a text held by its fields (derive.cjs textBindings): a token's name plainly where the field is a number, { token } where
+      // its value can be words; a percent line height of its size, 0 its Auto one, no expectation; the family is not
+      // compared here, as a style's is not
+      const ts = element.typography, of = (k) => (ts[k] == null ? null : tok(typeof ts[k] === 'object' ? ts[k].token : ts[k]));
+      const size = of('fontSize'), weight = of('fontWeight'), line = of('lineHeight'), percent = typeof ts.lineHeight === 'string' && /%$/.test(ts.lineHeight);
+      if (percent) Object.assign(line, { v: size && typeof size.v === 'number' ? +((parseFloat(ts.lineHeight) * size.v) / 100).toFixed(2) : null, token: size && size.token });
+      for (const [k, t] of [['font-size', size], ['font-weight', weight], ['line-height', ts.lineHeight === 0 ? null : line]]) if (t) { if (typeof t.v === 'number') out[k] = { want: t.v, token: t.token }; else unsaid(k, t.token); }
+    } else if (f === 'typography' && element.typography) {
       const s = textStyle(element.typography);
       // (an Auto line height the snapshot could not measure, null, is no expectation: code's is not held to a guess)
       if (s) for (const [k, v] of Object.entries({ 'font-size': s.size, 'font-weight': figmaWeight(String(s.weight)) ?? s.weight, 'line-height': s.lineHeight == null ? null : +(s.lineHeight * s.size).toFixed(2), 'letter-spacing': +((s.letterSpacing || 0) * s.size).toFixed(2) })) if (v != null) out[k] = { want: v, token: element.typography };
@@ -1668,7 +1677,8 @@ async function main() {
         const base = (k) => k.split('@')[0];
         for (const id of Object.keys(m.elements)) { if (!elementIn(anatomy, base(id))) continue; const s = (seen[id] = seen[id] || { total: 0, missing: 0, invisible: 0 }); s.total++; if (!got[id]) s.missing++; else if (!got[id].__size) s.invisible++; }
         for (const [id, e] of Object.entries(m.elements)) {
-          for (const [field, x] of Object.entries(expected(anatomy[elementIn(anatomy, base(id))], e.fields, value, textStyle, effectOf))) {
+          const unsaid = (field, token) => { const why = `the token ${token} has no number here`; if (!notCompared.some((x) => x.element === base(id) && x.why === why && x.fields.includes(field))) notCompared.push({ element: base(id), fields: [field], why }); };
+          for (const [field, x] of Object.entries(expected(anatomy[elementIn(anatomy, base(id))], e.fields, value, textStyle, effectOf, unsaid))) {
             // a border code does not draw has no colour to compare: its width already says so
             if (field === 'border-color' && got[id] && got[id]['border-width'] === 0) continue;
             let g = got[id] ? got[id][field] : null;

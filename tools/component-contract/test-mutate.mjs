@@ -60,6 +60,15 @@ ok('(c) a contract held to itself is no row', lib.every(({ contract }) => compar
   const gaps = (settings) => compareContract(one('space/neg'), one(undefined), { settings }).rows.filter((r) => /gap/.test(r.at)).length;
   ok('(c) compareContract takes the settings\' gap tokens below 0: a lone one is no row; unknown, a row', gaps({ belowZero: ['space/neg'] }) === 0 && gaps(undefined) === 1); }
 
+// (c) a text held by its fields (derive.cjs textBindings) is a text with a face of its own, as `literal …` is: given a style;
+// and a token it names, plainly or as { token }, is swapped for another
+{ const held = { ...kit, anatomy: { root: kit.anatomy.root, label: { ...kit.anatomy.label, color: undefined, typography: { fontFamily: 'Brand', fontSize: 14, fontWeight: 400, lineHeight: { token: 'Line/a' } } } } };
+  const own = { ...cat, vars: new Map([['Line/a', { type: 'number', value: 20 }], ['Line/b', { type: 'number', value: 24 }]]) };
+  const m = mutateContract(held, 'textStyle', { rng: rng(1), catalogue: cat }), k = mutateContract(held, 'token', { rng: rng(1), catalogue: own });
+  ok('(c) a text held by its fields is given a style', m && cat.textStyles.includes(m.contract.anatomy.label.typography) && m.places[0].field === 'typography', m);
+  ok('(c) a token inside a held face is swapped, and stays { token }', k && k.contract.anatomy.label.typography.lineHeight.token === 'Line/b', k && k.at);
+  ok('(c) and each is a row at its place', [m, k].every((x) => x && caughtAt([], compareContract(held, x.contract, { mains }).rows, x.places)), [m, k].map((x) => x && [x.places, compareContract(held, x.contract, { mains }).rows])); }
+
 // (d) a caught mutation is a new row at its own place: a component already red, or red elsewhere, is no catch
 {
   const base = [{ at: 'icon.background', library: 'A', drawn: 'B' }];

@@ -1217,12 +1217,20 @@ const contract = () => ({ contract: 1, component: 'Chip', props: { size: { type:
     const [here, there] = [{ TZ: 'UTC', LC_ALL: 'en_US.UTF-8' }, { TZ: 'Pacific/Kiritimati', LC_ALL: 'tr_TR.UTF-8' }].map((env) => { const r = spawnSync(process.execPath, ['--input-type=module', '-e', child, new URL('./oracle-figma.mjs', import.meta.url).href], { input, env: { ...process.env, ...env }, encoding: 'utf8', maxBuffer: 1 << 26 }); assert.equal(r.status, 0, r.stderr); return JSON.parse(r.stdout); });
     assert.deepEqual([here[0], there[0], here[1], there[1]], [22, 12, '1,234.5', '1.234,5'], 'the two processes are in two zones and two locales');
     assert.equal(here[2].length, rows.length + both.length); assert.deepEqual(there[2], here[2], 'the same answer in both');
-    // the whole comparison, a contract's grid, cell, border and shadow each held field by field; a bound spread stored as 0 is unsaid
-    const boundSpread = { type: 'DROP_SHADOW', x: 0, y: 1, blur: 2, spread: 5, color: '#000000', blendMode: 'NORMAL' };
+    // the whole comparison, a contract's grid, cell, border and shadow each held field by field; a bound spread, stored as 0 or not, is held as bound
+    const boundSpread = { type: 'DROP_SHADOW', x: 0, y: 1, blur: 2, spread: 'Shadow/Spread', color: '#000000', blendMode: 'NORMAL' };
     const whole = (says) => compareContract('box', { ...root([{ ...layer(lined({ strokeMiterAngle: 60, effects: [fx({ spread: 0, boundVariables: { spread: { id: 'v' } } })] })), ...cellRest }]), ...grid },
       { component: 'Box', props: {}, variants: [], anatomy: { root: { kind: 'container', layout: { direction: 'grid', grid: { ...held3, ...says.grid } } }, layer: { kind: 'container', parent: 'root', cell: { ...cell, ...says.cell }, border: { color: '#ff0000', width: 2, align: 'center', strokeMiterLimit: says.miter || 2 }, shadow: { layers: [{ ...boundSpread, y: says.y || 1 }] } } } }, { ...bare, mains: new Map(), icons: new Set() });
     const about = (x) => x.rows.map((q) => q.kind.replace('contract:', '')).filter((k) => /^(layout\.grid|cell|border|shadow)/.test(k)).sort();
-    assert.deepEqual([about(whole({})), whole({}).skipped['shadow.spread: a bound one stored as 0, REST silent']], [[], 1], 'a contract that says what Figma says');
+    assert.deepEqual(about(whole({})), [], 'a contract that says what Figma says');
+    // each length a variable binds on an effect is held as bound: said by its name it is alike; a number where REST states a
+    // binding, or a name where REST states none, is a row; a blur an older walk did not name is said, never a row
+    { const one = (effect, l, walk) => compareContract('box', root([layer({ effects: [effect] })]), { component: 'Box', props: {}, variants: [], anatomy: { root: { kind: 'container' }, layer: { kind: 'container', parent: 'root', shadow: { layers: [l] } } } }, { ...bare, walk, mains: new Map(), icons: new Set() });
+      const shadowRows = (...a) => one(...a).rows.filter((q) => q.kind === 'contract:shadow').length, plain = { type: 'DROP_SHADOW', x: 0, y: 1, blur: 2, spread: 0, color: '#000000', blendMode: 'NORMAL' };
+      for (const [rest, ours] of [['offsetX', 'x'], ['offsetY', 'y'], ['radius', 'blur'], ['spread', 'spread']]) { const held = fx({ spread: 0, boundVariables: { [rest]: { id: 'v' } } }), free = fx({ spread: 0 }), says = { ...plain, [ours]: 'Shadow/Token' };
+        assert.deepEqual([shadowRows(held, says), shadowRows(held, plain), shadowRows(free, says), shadowRows(free, plain)], [0, 1, 1, 0], `a bound ${ours}`); }
+      const soft = { type: 'LAYER_BLUR', visible: true, radius: 4, boundVariables: { radius: { id: 'v' } } }, old = one(soft, { type: 'LAYER_BLUR', blur: 4 }, '0.100.5');
+      assert.deepEqual([shadowRows(soft, { type: 'LAYER_BLUR', blur: 'Blur/Token' }), shadowRows(soft, { type: 'LAYER_BLUR', blur: 4 }), old.rows.filter((q) => q.kind === 'contract:shadow').length, old.skipped["shadow: stated by REST, not recorded by the store's older walk"]], [0, 1, 0, 1], 'a bound blur'); }
     assert.deepEqual(about(whole({ grid: { rowGap: 9 }, cell: { alignX: 'MAX' }, miter: 8, y: 3 })), ['border.strokeMiterLimit', 'cell.alignX', 'layout.grid.rowGap', 'shadow'], 'each fact said otherwise is its own row');
     // a track list in a form not known is unread and said, never guessed; what REST leaves out is skipped by name
     assert.deepEqual([tracksOf('auto 10px'), tracksOf('')], [undefined, undefined]);
@@ -1345,7 +1353,13 @@ const contract = () => ({ contract: 1, component: 'Chip', props: { size: { type:
   // a literal face with a bound field is an object: each field held, a bound one as bound
   { const face = { fontSize: 14, fontFamily: 'Brand', fontStyle: 'Semi Bold', fontWeight: 600, lineHeightPx: 20, lineHeightUnit: 'PIXELS' }, d = (bv) => doc([{ ...kid('Bar'), type: 'TEXT', characters: 'One', style: face, boundVariables: bv }]), id = [{ type: 'VARIABLE_ALIAS', id: 'V:1' }];
     const T2 = (o) => ({ kind: 'text', typography: { fontFamily: 'Brand', fontSize: 14, fontWeight: 600, lineHeight: 20, ...o } });
-    assert.deepEqual([rows(part(d({ fontSize: id }), T2({ fontSize: 'Font/Size' })), 'typography'), rows(part(d({ fontFamily: id, fontStyle: id }), T2({ fontFamily: 'Font/Brand', fontStyle: 'Font/Style' })), 'typography'), rows(part(d({}), T2({ fontSize: 'Font/Size' })), 'typography').length, rows(part(d({ fontSize: id }), T2({ fontSize: 16 })), 'typography').length, rows(part(d({ fontSize: id }), T2({ fontSize: 'Font/Size', fontStyle: 'Font/Style' })), 'typography').length], [[], [], 1, 1, 1]);
+    assert.deepEqual([rows(part(d({ fontSize: id }), T2({ fontSize: 'Font/Size' })), 'typography'), rows(part(d({ fontFamily: id, fontStyle: id }), T2({ fontFamily: { token: 'Font/Brand' }, fontStyle: { token: 'Font/Style' } })), 'typography'), rows(part(d({}), T2({ fontSize: 'Font/Size' })), 'typography').length, rows(part(d({ fontSize: id }), T2({ fontSize: 16 })), 'typography').length, rows(part(d({ fontSize: id }), T2({ fontSize: 'Font/Size', fontStyle: { token: 'Font/Style' } })), 'typography').length], [[], [], 1, 1, 1]);
+    // a family or line height is bound only as { token }: a typed family where REST states a binding is a row, and the other way
+    const faces = (bv, o) => rows(part(d(bv), T2(o)), 'typography').length;
+    assert.deepEqual([faces({ fontFamily: id }, {}), faces({}, { fontFamily: { token: 'Font/Brand' } }), faces({ lineHeight: id }, { lineHeight: { token: 'Font/Line' } }), faces({ lineHeight: id }, {}), faces({}, { lineHeight: { token: 'Font/Line' } })], [1, 1, 0, 1, 1]);
+    // a percent of a size that is a token is a number neither side states: said, never a row
+    const share = part(d({ fontSize: id }), T2({ fontSize: 'Font/Size', lineHeight: '150%' }));
+    assert.deepEqual([rows(share, 'typography'), share.skipped['typography.lineHeight: a percent of a bound size']], [[], 1]);
     assert.deepEqual([rows(spec(d({ fontStyle: id }), {}, { type: 'TEXT', bindings: { fontStyle: 'Font/Style' } }), 'bindings'), rows(spec(d({ fontStyle: id }), {}, { type: 'TEXT' }), 'bindings').length, rows(spec(d({ fontStyle: id }), {}, { type: 'TEXT' }, '0.145.0'), 'bindings')], [[], 1, []]); }
   // a pattern's source by its component's key, a layer's unread
   { const named = { ...bare, components: { '7:1': { key: 'k-dot', name: 'Dot' } }, mains: new Map(), icons: new Set() }, P = { type: 'PATTERN', tileType: 'RECTANGULAR', scalingFactor: 1 };

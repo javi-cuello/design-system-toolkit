@@ -435,22 +435,22 @@ function perField(t, vname, p, k, a, b) {
   }
 }
 /* Each effect that draws, its values, as the walk records them where no style names them (0.94.0; a shadow's blend and
-   whether it shows behind a see-through layer, 0.135.0). `named`: every bound field said bound, as the walk's `bound`
-   does; else the colour alone, as the contract does. */
-function effectLayersOf(n, ctx, named) {
+   whether it shows behind a see-through layer, 0.135.0). Every field a variable binds is said bound, as the walk's
+   `bound` and the contract's token both are; a blur's, from 0.100.6, where the walk first names it. */
+function effectLayersOf(n, ctx) {
   return (n.effects || []).filter((x) => x.visible !== false).map((x) => {
-    const bv = x.boundVariables || {}, val = (key, v) => (named && bv[key] ? BOUND : v);
-    if (x.type === 'LAYER_BLUR' || x.type === 'BACKGROUND_BLUR') return { type: x.type, blur: val('radius', x.radius), ...(x.blurType === 'PROGRESSIVE' && { blurType: 'PROGRESSIVE', ...(since(ctx.walk, '0.145.0') && stated(x, ['startRadius', 'startOffset', 'endOffset'])) }) };
+    const bv = x.boundVariables || {}, val = (key, v) => (bv[key] ? BOUND : v);
+    if (x.type === 'LAYER_BLUR' || x.type === 'BACKGROUND_BLUR') return { type: x.type, blur: since(ctx.walk, '0.100.6') ? val('radius', x.radius) : x.radius, ...(x.blurType === 'PROGRESSIVE' && { blurType: 'PROGRESSIVE', ...(since(ctx.walk, '0.145.0') && stated(x, ['startRadius', 'startOffset', 'endOffset'])) }) };
     if ((x.type === 'NOISE' || x.type === 'TEXTURE') && since(ctx.walk, '0.145.0')) return { type: x.type, ...(typeof x.radius === 'number' && { blur: val('radius', x.radius) }), ...stated(x, ['noiseType', 'noiseSize', 'density', 'clipToShape', 'opacity', 'blendMode']), ...(x.color && { color: colour(x.color) }), ...(x.secondaryColor && { secondaryColor: colour(x.secondaryColor) }) };
     if (x.type === 'GLASS' && since(ctx.walk, '0.145.0')) return { type: 'GLASS', ...(typeof x.radius === 'number' && { blur: val('radius', x.radius) }), ...stated(x, ['lightIntensity', 'lightAngle', 'refraction', 'depth', 'dispersion']) };
     if (x.type !== 'DROP_SHADOW' && x.type !== 'INNER_SHADOW') return { type: x.type };
     const late = since(ctx.walk, '0.135.0');
-    // (a bound spread may store 0 after a colour re-bind, where the walk reads the variable: not REST's to say)
-    return { type: x.type, x: val('offsetX', x.offset.x), y: val('offsetY', x.offset.y), blur: val('radius', x.radius), ...(named || !bv.spread || x.spread ? { spread: val('spread', x.spread || 0) } : {}), color: bv.color ? BOUND : colour(x.color),
+    return { type: x.type, x: val('offsetX', x.offset.x), y: val('offsetY', x.offset.y), blur: val('radius', x.radius), spread: val('spread', x.spread || 0), color: bv.color ? BOUND : colour(x.color),
       ...(late && x.blendMode && { blendMode: x.blendMode }), ...(late && x.type === 'DROP_SHADOW' && typeof x.showShadowBehindNode === 'boolean' && { showShadowBehindNode: x.showShadowBehindNode }) };
   });
 }
-const effectOurs = ({ bound = {}, ...l }) => ({ ...l, ...('color' in l && { color: LITERAL.test(String(l.color)) ? l.color : BOUND }), ...Object.fromEntries(Object.keys(bound).map((f) => [f, BOUND])) });
+// (a length that is a word is its token's name: the contract's side)
+const effectOurs = ({ bound = {}, ...l }) => ({ ...l, ...Object.fromEntries(['x', 'y', 'blur', 'spread'].filter((f) => f in l).map((f) => [f, num(l[f])])), ...('color' in l && { color: LITERAL.test(String(l.color)) ? l.color : BOUND }), ...Object.fromEntries(Object.keys(bound).map((f) => [f, BOUND])) });
 /* What REST has no word for, left out of both sides of a paint or an effect and said by name: a video's scale mode, a
    grain's size on two axes, and the third handle of a gradient that is not linear (NOT_CHECKABLE). */
 function unsaid(t, k, a, b) {
@@ -634,7 +634,7 @@ export function restWalk(n, ctx, depth = 0, parent = null, at, inInstance = fals
   // for hidden ones too, so a store it took is read so; no walk stamped is the newest)
   const shownFx = (n.effects || []).some((e) => e.visible !== false), oldFx = !!ctx.walk && versionLess(ctx.walk, '0.99.1');
   if (es) o.effect = es; else if (shownFx || (oldFx && (n.effects || []).length)) o.effect = 'literal';
-  if (!es && shownFx && since(ctx.walk, '0.94.0')) o.effectLayers = effectLayersOf(n, ctx, true);
+  if (!es && shownFx && since(ctx.walk, '0.94.0')) o.effectLayers = effectLayersOf(n, ctx);
   if ((n.effects || []).length) {
     const kinds = n.effects.filter((e) => e.visible !== false).map((e) => e.type + (e.blurType === 'PROGRESSIVE' ? '_PROGRESSIVE' : '') + ((e.type === 'INNER_SHADOW' || e.type === 'DROP_SHADOW') && (e.spread || e.boundVariables?.spread) ? ':spread' : ''));
     if (kinds.length) o.effects = kinds; // (a bound spread may store 0 after a colour re-bind, as the walk tags it)
@@ -1079,7 +1079,7 @@ export function restPart(n, parent, ctx, propIds, frame = parent, { turned = fal
     if (a.innerRadius || Math.abs(a.endingAngle - a.startingAngle - 2 * Math.PI) > 1e-6) e.arc = { start: deg(a.startingAngle), end: deg(a.endingAngle), inner: Math.round(a.innerRadius * 1000) / 1000 };
   }
   const es = styleName(ctx, n, 'effect');
-  if (es) e.shadow = es; else if ((n.effects || []).some((x) => x.visible !== false)) e.shadow = since(ctx.walk, '0.94.0') ? { layers: effectLayersOf(n, ctx, false) } : 'literal';
+  if (es) e.shadow = es; else if ((n.effects || []).some((x) => x.visible !== false)) e.shadow = since(ctx.walk, '0.94.0') ? { layers: effectLayersOf(n, ctx) } : 'literal';
   // a slot holds what its property gives it
   const slot = n.componentPropertyReferences && n.componentPropertyReferences.slotContentId;
   if (refId(propIds, slot)) e.content = `{${refId(propIds, slot)}}`;
@@ -1115,11 +1115,16 @@ export function restPart(n, parent, ctx, propIds, frame = parent, { turned = fal
 }
 
 // a literal typography as its parts (`literal 14/20 semibold italic Brand Sans Pro`), else the style's name
-// (an object where a field of it is bound: each by its value, a token's name as bound; whether a family's word is a token's
-// REST says, so it is kept as said until then)
+// (an object where a field of it is bound, derive.cjs textBindings: each by its value, a token as bound, said as { token }
+// where the field's own value can be words and plainly where it is a number; a percent of a bound size is UNSIZED)
+const UNSIZED = '@percent of a bound size';
+const worded = (v) => (v && typeof v === 'object' && typeof v.token === 'string' ? BOUND : v);
 const FACE_AS = { fontFamily: 'family', fontSize: 'size', fontWeight: 'weight', fontStyle: 'style', lineHeight: 'lineHeight' };
 function typeOurs(v) {
-  if (v && typeof v === 'object') return { size: num(v.fontSize), lineHeight: typeof v.lineHeight === 'string' && v.lineHeight.endsWith('%') && typeof v.fontSize === 'number' ? r2(parseFloat(v.lineHeight) * v.fontSize / 100) : num(v.lineHeight), weight: num(v.fontWeight), italic: !!v.italic, family: v.fontFamily, ...(v.fontStyle && { style: BOUND }) };
+  if (v && typeof v === 'object') {
+    const lh = worded(v.lineHeight), percent = typeof lh === 'string' && lh.endsWith('%');
+    return { size: num(v.fontSize), lineHeight: !percent ? lh : typeof v.fontSize === 'number' ? r2(parseFloat(lh) * v.fontSize / 100) : UNSIZED, weight: num(v.fontWeight), italic: !!v.italic, family: worded(v.fontFamily), ...(v.fontStyle && { style: worded(v.fontStyle) }) };
+  }
   const m = /^literal (\d+(?:\.\d+)?)\/(\d+(?:\.\d+)?) ([a-z]+)( italic)?(?: (.+))?$/.exec(String(v));
   if (!m) return v;
   return { size: +m[1], lineHeight: +m[2], weight: WEIGHTS[m[3]] ?? m[3], italic: !!m[4], family: m[5] ? m[5].replace(/^"(.*)"$/, '$1') : undefined };
@@ -1506,7 +1511,8 @@ export function compareContract(component, rawNode, contract, ctx) {
     // (a corner smoothing with no radius on either side, moot: REST states cornerSmoothing only beside a radius)
     // (a vector's per-vertex radius, `mixed`, is no radius REST states either: the same, said so)
     if (!('smoothing' in a) && 'smoothing' in b && !('radius' in a) && (!('radius' in b) || part.radius === 'mixed')) { delete b.smoothing; t.skip(part.radius === 'mixed' ? 'smoothing: radius mixed per vertex, REST silent' : 'smoothing: no radius, REST silent'); }
-    if (a.typography && a.typography.family === BOUND && b.typography && typeof b.typography.family === 'string') b = { ...b, typography: { ...b.typography, family: BOUND } };
+    // (a percent of a size that is a token: a number the contract does not state)
+    if (a.typography && typeof a.typography === 'object' && b.typography && b.typography.lineHeight === UNSIZED) { a.typography = { ...a.typography }; b = { ...b, typography: { ...b.typography } }; delete a.typography.lineHeight; delete b.typography.lineHeight; t.skip('typography.lineHeight: a percent of a bound size'); }
     if (a.typography === 'mixed') { delete a.typography; delete b.typography; t.skip('textStyle of mixed text'); }
     // a styled text's letter spacing is its style's, said by the contract only where the layer sets its own
     if (typeof a.typography === 'string' && 'letterSpacing' in a && !('letterSpacing' in b)) { delete a.letterSpacing; t.skip('letterSpacing: a styled text\'s, unsaid'); }
@@ -1534,11 +1540,6 @@ export function compareContract(component, rawNode, contract, ctx) {
           t.check(vname, id, `absolute.${f}`, a.absolute && a.absolute[f], b.absolute[f], (x, y) => same(x, y, 0.51));
         }
         continue;
-      }
-      // (a bound spread REST stores as 0: the variable's value, which the contract holds, REST does not say)
-      if (k === 'shadow' && a.shadow && b.shadow && a.shadow.layers && b.shadow.layers) {
-        const unsaid = a.shadow.layers.map((l) => 'x' in l && !('spread' in l));
-        if (unsaid.some(Boolean)) { b = { ...b, shadow: { layers: b.shadow.layers.map((l, i) => { if (!unsaid[i]) return l; const { spread, ...rest } = l; return rest; }) } }; t.skip('shadow.spread: a bound one stored as 0, REST silent', unsaid.filter(Boolean).length); }
       }
       if (k === 'cell' && a.cell && b.cell) { perField(t, vname, id, 'cell', a.cell, b.cell); continue; }
       if (!(k in a) && UNHEARD.includes(k)) { unheard(t, k, n); continue; }
