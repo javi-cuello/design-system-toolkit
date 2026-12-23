@@ -219,7 +219,7 @@ const { compact, resolve } = require('../snapshot/spec.cjs');
   // covers oracle: nested-instance
   assert.equal(w.instanceOf, 'Icon / Step=16'); assert.equal(w.instanceOfKey, 'kset-icon', 'a variant\'s key is its set\'s');
   // covers oracle: instance-swap variant
-  assert.deepEqual(w.props, { Glyph: 'Star', Size: '16' }, 'a swap by its component\'s name');
+  assert.deepEqual(w.props, { 'Glyph#3:4': 'Star', Size: '16' }, 'a swap by its component\'s name, under its property\'s full key');
   // covers oracle: instance-overrides
   assert.deepEqual(w.overrides, ['fillStyleId,fills,constrainProportions'], 'REST\'s override names in the plugin API\'s');
   const e = restPart(inst, null, ctx, { 'Icon swap': 'iconSwap' });
@@ -253,7 +253,7 @@ const { compact, resolve } = require('../snapshot/spec.cjs');
     assert.ok(Array.isArray(restWalk(host([{ id: 'I:9;1', overriddenFields: ['pluginData'] }]), { ...ctx, walk: '0.107.1' }).children), 'a walk before 0.108.0 opened on it'); }
   // a swap to a component the response does not name is held by neither side
   const unnamed = restWalk({ ...inst, componentProperties: { 'Icon#1:1': { type: 'INSTANCE_SWAP', value: '99:99' } } }, ctx);
-  assert.equal(unnamed.props.Icon, UNNAMED);
+  assert.equal(unnamed.props['Icon#1:1'], UNNAMED);
   // a quarter-turned layer's sizing words are on its parent's axes: said on its own where the contract draws it turned
   // in a wrapper (to-code turnedParts), else in Figma's order, its own size beside them, as derive says it
   const ln = { name: 'L', type: 'LINE', size: { x: 0, y: 20 }, relativeTransform: [[0, 1, 0], [-1, 0, 20]], layoutSizingHorizontal: 'FILL', layoutSizingVertical: 'FIXED' };
@@ -585,11 +585,18 @@ const contract = () => ({ contract: 1, component: 'Chip', props: { size: { type:
     // by its full key, never folded into one name (the words would be lost, the note's Go read as the default)
     { const twinSet = structuredClone(set); for (const v of twinSet.children) { const i = v.children.at(-1); i.componentProperties = { ...i.componentProperties, 'Tint#7:1': { type: 'BOOLEAN', value: false } }; }
       const twinMain = icon(); twinMain.props.tintOn = { type: 'boolean', default: true, figma: 'Tint' };
-      // the limit: the host contract's `with` is keyed by Figma name, so it holds one of two same-named props; the other's
-      // value (Tint false) against the one it holds ('Go') is a contract:with row, and nothing else is
-      const rows = compareContract('chip', twinSet, host, { ...ctx, mains: (key) => (key === 'kset-icon' ? twinMain : null) }).rows;
-      assert.deepEqual(rows.filter((x) => x.kind !== 'contract:with'), [], 'twin props of a placed instance: each value its own');
-      assert.ok(rows.some((x) => x.kind === 'contract:with' && x.figma.Tint === false && x.ours.Tint === 'Go'), 'the host\'s with, keyed by name, holds one of the two: a row'); }
+      const said = (w) => { const h = structuredClone(host); h.anatomy.icon.with = w; const r = compareContract('chip', twinSet, h, { ...ctx, mains: (key) => (key === 'kset-icon' ? twinMain : null) }); return [r.rows.map((x) => x.kind), r.skipped['with.Tint: a label several properties share, their keys not stated']]; };
+      const own = { Size: '16', Glyph: 'Star' }, each = twinSet.children.length;
+      assert.deepEqual(said({ ...own, Tint: 'Go' }), [[], each], 'twin props of a placed instance, the host stating only their label: not compared, by name, never one taken for both');
+      assert.deepEqual(said({ ...own, 'Tint#7:0': 'Go', 'Tint#7:1': false }), [[], undefined], 'each by its own key: compared');
+      assert.deepEqual(said({ ...own, 'Tint#7:0': 'Go', 'Tint#7:1': true }), [Array(each).fill('contract:with'), undefined], 'and a wrong one is a row');
+      assert.deepEqual(said(own), [Array(each).fill('contract:with'), undefined], 'a host that states neither is a row still');
+      // two of one label and one type too: the main's contract states no id, so which is which is never taken from their order
+      const alike = (first, second) => { const x = structuredClone(twinSet), m = icon(), h = structuredClone(host); m.props.tint_2 = { type: 'string', default: 'x', figma: 'Tint' };
+        for (const v of x.children) { const i = v.children.at(-1), { 'Tint#7:0': _, 'Tint#7:1': __, ...rest } = i.componentProperties; i.componentProperties = { ...rest, 'Tint#7:1': { type: 'TEXT', value: first }, 'Tint#7:0': { type: 'TEXT', value: second } }; }
+        h.anatomy.icon.with = { ...own, 'Tint#7:1': first, 'Tint#7:0': second }; const r = compareContract('chip', x, h, { ...ctx, mains: (key) => (key === 'kset-icon' ? m : null) });
+        return [r.rows.map((y) => y.kind), r.skipped["an instance's two properties of one label and type, which its main's contract does not tell apart"] > 0]; };
+      assert.deepEqual([alike('Stop', 'Go'), alike('Go', 'Go')], [[[], true], [[], false]], 'two of one label and type: not told apart, said, never paired by order; of one value, nothing to tell'); }
     const plain = compareContract('chip', set, host, ctx);
     assert.ok(r.checked > plain.checked, 'the insides are checked, not skipped');
     // a vector the main's contract says is rounded per vertex (mixed), REST silent: a skip, never a row

@@ -46,7 +46,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
-import { expand, camel } from './layers.mjs';
+import { expand, camel, bareProp as bare } from './layers.mjs';
 import { WEIGHTS } from '../parity/values.mjs';
 import { isComposed, partHome } from '../tokens/from-snapshot.mjs';
 // which parts a contract says turned on their own axes: its convention, read, never a value computed
@@ -68,7 +68,6 @@ const API = 'https://api.figma.com';
 // a grid child's place, by the contract's words: REST's field that states each
 const CELL_AS = { row: 'gridRowAnchorIndex', column: 'gridColumnAnchorIndex', rowSpan: 'gridRowSpan', columnSpan: 'gridColumnSpan', alignX: 'gridChildHorizontalAlign', alignY: 'gridChildVerticalAlign' };
 const r2 = (v) => (typeof v === 'number' ? +v.toFixed(2) : v);
-const bare = (k) => String(k).replace(/#\d+:\d+$/, '');
 /* A layer's reference to a property, as the host's prop id: inside a placed instance (`propIds[ONLY]`, the host's full
    property keys) only a key the host defines is the host's (a swap it exposes deep down); any other names the placed
    component's own property, though its name be the host's too */
@@ -397,14 +396,14 @@ export const UNNAMED = '@unnamed';
 // a slot among an instance's properties, whose value REST gives as an object and the walk's API as none: no value is stored
 const SLOTTED = '@slot';
 const swapName = (ctx, id) => { const c = ctx.components[id]; if (!c) return UNNAMED; const s = c.componentSetId && ctx.componentSets[c.componentSetId]; return s ? s.name : c.name; };
-/* The component each instance swap of an instance holds, by the property's name, as the walk records it from 0.135.0 (its
-   `swaps`): its id, its key, and a variant's set's key and own name; its id alone, `unnamed`, where the response names no
+/* The component each instance swap of an instance holds, by the property's full key, held to what the walk records from
+   0.135.0 (its `swaps`, byKey): its id, its key, and a variant's set's key and own name; its id alone, `unnamed`, where the response names no
    component of it. */
 function swapsOf(ctx, n) {
   if (!since(ctx.walk, '0.135.0')) return null;
   const all = Object.entries(n.componentProperties || {}).filter(([, p]) => p.type === 'INSTANCE_SWAP' && typeof p.value === 'string').map(([k, p]) => {
     const c = ctx.components[p.value], s = c && c.componentSetId && ctx.componentSets[c.componentSetId];
-    return [bare(k), !c || (c.componentSetId && !s) ? { id: p.value, unnamed: true } : { id: p.value, ...(c.key && { key: c.key }), ...(s && { ...(s.key && { setKey: s.key }), variant: c.name }) }];
+    return [k, !c || (c.componentSetId && !s) ? { id: p.value, unnamed: true } : { id: p.value, ...(c.key && { key: c.key }), ...(s && { ...(s.key && { setKey: s.key }), variant: c.name }) }];
   });
   return all.length ? Object.fromEntries(all) : null;
 }
@@ -433,8 +432,23 @@ function bothNamed(t, k, a, b, key) {
   if (x === UNNAMED || x === undefined || setless) { t.skip(`${k}.${key}: named by one file's own id, unread`); return [ra, rb]; }
   return [a, b];
 }
-// (`full`: by each property's full key, so two of one name, Title the boolean and Title the words, are two values)
-const instanceProps = (ctx, n, full = false) => Object.fromEntries(Object.entries(n.componentProperties || {}).map(([k, p]) => [full ? k : bare(k), p.type === 'INSTANCE_SWAP' && typeof p.value === 'string' ? swapName(ctx, p.value) : p.value && typeof p.value === 'object' ? SLOTTED : p.value]));
+/* An instance's properties, or a set's, each under Figma's full key (its label and, after `#`, its id), held to the store's:
+   by that key wherever the store states an id; a label no other property here has is the same key without its id; a label
+   several share, the store giving no id of any, is not told apart: left out on both sides, skipped by name. */
+function byKey(t, field, a, b) {
+  if (!a || !b) return [a && Object.fromEntries(Object.entries(a).map(([k, v]) => [aloneIn(a, k) ? bare(k) : k, v])), b];
+  const x = {}, y = { ...b }, unsaid = new Set();
+  for (const [k, v] of Object.entries(a)) {
+    const label = bare(k);
+    if (aloneIn(a, k)) x[k in b ? k : label] = v;
+    else if (label in b && !Object.keys(a).some((o) => o !== label && bare(o) === label && o in b)) unsaid.add(label);
+    else x[k] = v;
+  }
+  for (const label of unsaid) { delete y[label]; t.skip(`${field}.${label}: a label several properties share, their keys not stated`); }
+  return [x, y];
+}
+const aloneIn = (o, k) => Object.keys(o).filter((x) => bare(x) === bare(k)).length === 1;
+const instanceProps = (ctx, n) => Object.fromEntries(Object.entries(n.componentProperties || {}).map(([k, p]) => [k, p.type === 'INSTANCE_SWAP' && typeof p.value === 'string' ? swapName(ctx, p.value) : p.value && typeof p.value === 'object' ? SLOTTED : p.value]));
 // a stroke's join, which REST leaves out at MITER, Figma's default: null there, and against a walk before 0.144.0, which
 // recorded none
 const joinOf = (n, ctx) => (n.strokeJoin && n.strokeJoin !== 'MITER' && (!ctx.walk || !versionLess(ctx.walk, '0.144.0')) ? n.strokeJoin : null);
@@ -1003,15 +1017,16 @@ export function compareSpec(component, rawNode, spec, ctx) {
   const variants = isSet ? setNode.children || [] : [setNode];
   // set level
   const defs = setNode.componentPropertyDefinitions || {};
-  const props = Object.fromEntries(Object.entries(defs).map(([k, d]) => [bare(k), d.type === 'VARIANT' ? d.variantOptions : d.type]));
-  for (const k of new Set([...Object.keys(props), ...Object.keys(spec.props || {})])) t.check(null, `props.${k}`, 'props', props[k], (spec.props || {})[k]);
+  const [props, storedProps] = byKey(t, 'props', Object.fromEntries(Object.entries(defs).map(([k, d]) => [k, d.type === 'VARIANT' ? d.variantOptions : d.type])), spec.props || {});
+  for (const k of new Set([...Object.keys(props), ...Object.keys(storedProps)])) t.check(null, `props.${k}`, 'props', props[k], storedProps[k]);
   // each slot's settings and preferred instances (REST states both on its SLOT definition; once said not to): a slot
   // the walk did not record says so as missing, never skipped (preferred keys sorted, as roundTrip compares them: their order is no claim)
-  for (const [k, d] of Object.entries(defs).filter(([, d]) => d.type === 'SLOT')) {
-    const w = (spec.slots || {})[bare(k)];
-    if (!w) { t.differ(null, `slots.${bare(k)}`, 'slots', 'drawn', 'missing'); continue; }
-    t.check(null, `slots.${bare(k)}.settings`, 'slots.settings', slotSettings(d.slotSettings), slotSettings(w.settings));
-    t.check(null, `slots.${bare(k)}.preferred`, 'slots.preferred', (d.preferredValues || []).map((x) => x.key).sort(), [...(w.preferred || [])].sort());
+  const [slots, storedSlots] = byKey(t, 'slots', Object.fromEntries(Object.entries(defs).filter(([, d]) => d.type === 'SLOT')), spec.slots || {});
+  for (const [k, d] of Object.entries(slots)) {
+    const w = storedSlots[k];
+    if (!w) { t.differ(null, `slots.${k}`, 'slots', 'drawn', 'missing'); continue; }
+    t.check(null, `slots.${k}.settings`, 'slots.settings', slotSettings(d.slotSettings), slotSettings(w.settings));
+    t.check(null, `slots.${k}.preferred`, 'slots.preferred', (d.preferredValues || []).map((x) => x.key).sort(), [...(w.preferred || [])].sort());
   }
   if (isSet) {
     const want = Object.fromEntries(Object.entries(defs).filter(([, d]) => d.type === 'VARIANT').map(([k, d]) => [bare(k), d.defaultValue]));
@@ -1166,7 +1181,7 @@ function diffTree(walked, stored, restRoot, t, ctx, latest = null) {
       if (k === 'instanceOf' && typeof a[k] === 'string' && typeof b[k] === 'string') { t.check(variant, p, k, a[k], b[k], (x, y) => y === x || y.endsWith('/' + x)); continue; }
       // (the one other value Figma's own reading gives it, to the hundredth: any third one is a row)
       if ((k === 'w' || k === 'x') && a[k] !== b[k] && moved.get(n) && moved.get(n)[k] && r2(a[k] + moved.get(n)[k]) === b[k]) { t.skip(`${k}: ${REMEASURED}`); continue; }
-      if (k === 'props' || k === 'swaps') { const [x, y, n] = dropUnnamed(t, a[k], b[k]); if (n) { a[k] = x; b[k] = y; } }
+      if (k === 'props' || k === 'swaps') { const [x, y] = dropUnnamed(t, ...byKey(t, k, a[k], b[k])); a[k] = x; b[k] = y; }
       if (k === 'fills' || k === 'strokes' || k === 'effectLayers') { t.check(variant, p, k, ...unsaid(t, k, a[k], b[k])); continue; }
       t.check(variant, p, k, a[k], b[k]);
     }
@@ -1551,9 +1566,12 @@ export function compareContract(component, rawNode, contract, ctx) {
     const m = mainOf(ctx, inst), main = m && ctx.mains ? ctx.mains(m.key, m.owner) : null;
     let x = null;
     if (main) {
+      // (two of one label and type holding two values: the main's contract states neither's id, so which prop each is is not said)
+      const held = Object.entries(inst.componentProperties || {});
+      if (held.some(([k, p]) => held.some(([o, q]) => o !== k && bare(o) === bare(k) && q.type === p.type && !same(q.value, p.value)))) { t.skip(TWINS); expansions.set(inst, ALIKE); return ALIKE; }
       // (each of the instance's properties the main's prop of its name and type, by its full key: propsOfDefs)
       const ip = propsOfDefs(inst.componentProperties || {}, main.props || {});
-      const when = whenOfProps(main, ip, instanceProps(ctx, inst, true));
+      const when = whenOfProps(main, ip, instanceProps(ctx, inst));
       if (!when) { expansions.set(inst, UNSPELT); return UNSPELT; }
       // (a variant deleted from the set while an instance of it stands: expanded, the default's look would be taken for
       // it; the main says nothing of it, as one with no contract)
@@ -1588,7 +1606,7 @@ export function compareContract(component, rawNode, contract, ctx) {
           }
           o.component = when[pid]; delete o.key; o.$swapped = true;
           // (its key as the instance's own property holds it, which `withKeys` is held to: another component of that name is not it)
-          const held = (swapsOf(ctx, inst) || {})[p.figma || pid]; if (held && (held.setKey || held.key)) o.key = held.setKey || held.key;
+          const held = (swapsOf(ctx, inst) || {})[Object.keys(ip).find((f) => ip[f] === pid)]; if (held && (held.setKey || held.key)) o.key = held.setKey || held.key;
         }
         return o;
       };
@@ -1631,7 +1649,7 @@ export function compareContract(component, rawNode, contract, ctx) {
       for (let q = n; q && q !== v; q = parentOf.get(q)) {
         if (q.type !== 'INSTANCE') continue;
         const x = expansion(q);
-        if (x === UNSPELT || x === UNPAIRED) return { unspelt: x === UNSPELT ? SPELL : NO_ID };
+        if (x === UNSPELT || x === UNPAIRED || x === ALIKE) return { unspelt: x === UNSPELT ? SPELL : x === ALIKE ? TWINS : NO_ID };
         if (!x) { whole = false; const w = elsewhere(q); if (w) { why = why || w; if (q === n) self = true; else inside = true; } else plain = true; continue; }
         // (a layer no recorded id names, beside a part of the main's no layer is: which it is is not said)
         if (!x.met.has(n)) { let up = parentOf.get(n); while (up && !x.met.has(up)) up = parentOf.get(up); if (up && x.short.has(x.met.get(up)) && !broughtIn(q, x, up, n)) return { unspelt: NO_ID }; }
@@ -1837,7 +1855,7 @@ export function compareContract(component, rawNode, contract, ctx) {
       if (k === 'component' && typeof a[k] === 'string' && typeof b[k] === 'string') { t.check(vname, id, k, a[k], b[k], (x, y) => y === x || y.endsWith('/' + x) || y.endsWith(' / ' + x)); continue; }
       // a swap the property makes everywhere is the prop's `swaps`; `swappedBy` says one that holds in some variants
       if (k === 'swappedBy' && !b[k]) { const p = cprops[a[k]]; t.check(vname, id, k, a[k], p && (p.swaps || []).includes(id) ? a[k] : undefined); continue; }
-      if (k === 'with' || k === 'withKeys') { const [x, y, n2] = dropUnnamed(t, a[k], b[k]); if (n2) { a = { ...a, [k]: x }; b = { ...b, [k]: y }; } }
+      if (k === 'with' || k === 'withKeys') { const [x, y] = dropUnnamed(t, ...byKey(t, k, a[k], b[k])); a = { ...a, [k]: x }; b = { ...b, [k]: y }; }
       if (loose.has(k)) { t.check(vname, id, k, a[k], b[k], (x, y) => same(x, y, 0.51)); continue; }
       if (k === 'background' || k === 'color' || k === 'shadow') { t.check(vname, id, k, ...unsaid(t, k, a[k], b[k])); continue; }
       t.check(vname, id, k, a[k], b[k]);
@@ -1931,8 +1949,9 @@ function mainSize(flat, id, axis, q) {
   return null;
 }
 // an instance whose props its main's contract cannot spell is not expanded: its insides are skipped, never guessed
-const UNSPELT = { unspelt: true }, UNPAIRED = { unpaired: true };
+const UNSPELT = { unspelt: true }, UNPAIRED = { unpaired: true }, ALIKE = { alike: true };
 const NO_ID = 'layers paired by id alone: the walk recorded none for this one, so which part it is is not said';
+const TWINS = "an instance's two properties of one label and type, which its main's contract does not tell apart";
 const SPELL = "an instance's props its main's contract cannot spell";
 // the fields a placed instance says of itself, never its main's
 const OWN = ['kind', 'component', 'key', 'with', 'withKeys', 'swappedBy'];

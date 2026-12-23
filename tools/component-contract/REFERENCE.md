@@ -96,7 +96,7 @@ At a land both gates, and `s_stale_accepted`, read one root only: round-trip's r
 
 ### `oracle-figma.mjs`
 
-Inside a placed instance whose main has a contract, the main's expansion at the instance's values is held to Figma, each instance property paired with the main's prop of its name and type by its full key, then in order (an instance's properties carry no default) (`propsOfDefs`); the limit: the host contract's `with` is keyed by Figma name, so of two same-named props on a nested instance it holds one, and the other's value is a `contract:with` row.
+Inside a placed instance whose main has a contract, the main's expansion at the instance's values is held to Figma, each instance property paired with the main's prop of its name and type (`propsOfDefs`); two of one label and type that hold two values are not told apart, as a contract's props carry no id: that instance's insides are skipped, by name. An instance's own values, and a set's properties and slots, are held under Figma's full key (`Label#1:2`): by that key where the store or the contract states an id, by the label where no other property has it, and skipped by name where several share a label the store states alone (`byKey`).
 
 A placed instance's own styling (its stroke, fill, radius, opacity) is read off the box its component draws on, chosen once in the page (`placedBoxOf`): the root its own mapping names under its host where that is reached by child combinators (`ds-toggle > fieldset`, `rootBelowHost`), else the host's control where the host draws no box (`ownBoxOf`), else the host. Its sizes and its place in its parent's flow stay on the flow box; its opacity compounds the host's and the root's; a root named in any other shape is said in the reading's notes and read off the host.
 
