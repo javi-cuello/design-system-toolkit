@@ -86,7 +86,7 @@ export const EMPTY_FORMS = [EMPTY_ONLY, ':not(:has(> *))', ':empty'];
 export const emptyRuleSource = () => `(n, forms, min, within) => (${emptyRuleOf})(n, forms, min, within ?? null, ${JSON.stringify(UNSIZED)})`;
 export function emptyRuleOf(n, forms, min, within = null, unsized = UNSIZED) {
   const split = (t) => { const out = []; let depth = 0, at = 0; for (let i = 0; i < t.length; i++) { const ch = t[i]; if (ch === '(') depth++; else if (ch === ')') depth--; else if (ch === ',' && !depth) { out.push(t.slice(at, i).trim()); at = i + 1; } } out.push(t.slice(at).trim()); return out; };
-  const said = [], hits = [], rules = [], seen = [], scope = within && document.querySelector(within);
+  const said = [], hits = [], rules = [], seen = [], registered = [], written = [], scope = within && document.querySelector(within);
   const ending = (s) => forms.find((f) => s.endsWith(f));
   // (a complex selector's specificity, [ids, classes, types], as Selectors 4 §17 counts it: :where() none, :is() :not()
   // :has() and an :nth-child()'s `of S` their most specific argument, a legacy pseudo-element (:before) a type's)
@@ -125,7 +125,9 @@ export function emptyRuleOf(n, forms, min, within = null, unsized = UNSIZED) {
     if (kind === 'CSSMediaRule') { if (matchMedia(r.media.mediaText).matches) visit(r.cssRules, parent, layer); continue; }
     if (kind === 'CSSSupportsRule') { if (CSS.supports(r.conditionText)) visit(r.cssRules, parent, layer); continue; }
     if (kind === 'CSSLayerBlockRule') { visit(r.cssRules, parent, r.name || '(anonymous layer)'); continue; }
+    if (kind === 'CSSPropertyRule') { if (!n) registered.push(r); continue; }
     if (!r.selectorText) { if (r.cssRules) visit(r.cssRules, parent, layer); continue; }
+    if (!n && r.style && r.style.cssText) written.push(r);
     // (a nested rule: `&` the rule it sits in, else a descendant of it)
     const own = split(r.selectorText).map((x) => (parent == null ? x : x.includes('&') ? x.replace(/&/g, `:is(${parent})`) : `:is(${parent}) ${x}`));
     // (words selected are drawn in no reading, and the contract holds no such state)
@@ -151,6 +153,19 @@ export function emptyRuleOf(n, forms, min, within = null, unsized = UNSIZED) {
     if (r.cssRules && r.cssRules.length) visit(r.cssRules, own.join(', '), layer);
   } };
   for (const sheet of document.styleSheets) { let list = null; try { list = sheet.cssRules; } catch { /* another origin: none of ours */ } if (list) visit(list, null, null); }
+  // (what a custom property the component's rules reach, itself or through another, is registered as or holds that no
+  // field does: its @property, css-properties-values-api-1 §2; a time or an easing, css-values-4 §7.2, css-easing-2 §2)
+  if (!n) {
+    const DEF = /(?:^|[;\s])(--[\w-]+)\s*:\s*([^;]*)/g, TIME = /^[+-]?(?:\d+(?:\.\d+)?|\.\d+)m?s$/i, EASE = /^(?:(?:cubic-bezier|linear|steps)\(.*\)|ease(?:-in)?(?:-out)?|step-(?:start|end))$/i;
+    const held = new Map();
+    for (const r of written) for (const [, p, v] of r.style.cssText.matchAll(DEF)) { if (!held.has(p)) held.set(p, new Set()); held.get(p).add(v.trim()); }
+    if (registered.length || [...held.values()].some((vs) => [...vs].some((v) => TIME.test(v) || EASE.test(v)))) {
+      const names = (t) => [...t.matchAll(/var\(\s*(--[\w-]+)/gi)].map((m) => m[1]), reached = new Set(written.filter(styles).flatMap((r) => names(r.style.cssText)));
+      for (const p of reached) for (const v of held.get(p) || []) for (const q of names(v)) reached.add(q);
+      for (const r of registered) if (reached.has(r.name)) said.push(`${r.cssText}: its registration, which the contract has no word for`);
+      for (const p of reached) for (const v of held.get(p) || []) { const what = TIME.test(v) ? 'a time' : EASE.test(v) ? 'an easing' : null; if (what) said.push(`${p}: ${v}: ${what}, which the contract has no word for`); }
+    }
+  }
   if (!n) return { rules, said };
   // (custom properties the empty-only rules set: a var() they name resolves there first, as the box empty would)
   const custom = {};

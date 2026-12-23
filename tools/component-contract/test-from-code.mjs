@@ -265,7 +265,92 @@ const ok = (name, cond, detail) => { n++; if (!cond && detail !== undefined) con
         === JSON.stringify([{ y: 'Offset/Low', blur: 'Blur/Low' }, { y: 'Offset/Low' }, {}, {}])
       && JSON.stringify((await drawn({ y: 'Offset/Low' })).layers) === JSON.stringify([{ type: 'DROP_SHADOW', x: 0, y: 'Offset/Low', blur: 8, spread: 0, color: 'Ink/Shade' }])
       && JSON.stringify((await drawn({})).layers) === JSON.stringify((await L.shadowLayers([{ ...at, color: '#000000' }], () => 'Ink/Shade')).layers)); }
+  // a text-shadow and a filter's drop-shadow() written with var() keep their tokens as a box-shadow does, each layer from its own text
+  { const L = await import('./from-code-looks.mjs');
+    const T = L.tokenTable({ collections: { Depth: { modes: ['Base'], values: { Base: { 'Offset/Low': 2, 'Blur/Low': 8, 'Ink/Shade': '#000000', 'Ink/Night': '#000000' } } } } }, 'Base');
+    const low = { inset: false, x: 0, y: 2, blur: 8, spread: 0, color: 'rgb(0, 0, 0)' }, read = (prop, css, list = [low]) => (L.castBound ? L.castBound(prop, css, list, T) : null);
+    const y = { y: 'Offset/Low' }, all = { y: 'Offset/Low', blur: 'Blur/Low' };
+    // covers from-code: bound-effect
+    ok('a text-shadow\'s and a drop-shadow()\'s lengths and colour written var() keep their tokens, each layer from its own text, and raw ones stay numbers',
+      JSON.stringify([read('text-shadow', '0 var(--offset-low) var(--blur-low) var(--ink-shade)'), read('text-shadow', '0 2px 8px var(--ink-night), 0 var(--offset-low) 8px var(--ink-shade)', [low, low]), read('filter', 'drop-shadow(0 var(--offset-low) 4px var(--ink-night)) blur(2px)'), read('text-shadow', '0 2px 8px #000')])
+        === JSON.stringify([[{ lengths: all, color: 'Ink/Shade' }], [{ lengths: {}, color: 'Ink/Night' }, { lengths: y, color: 'Ink/Shade' }], [{ lengths: y, color: 'Ink/Night' }], [{ lengths: {}, color: null }]]), JSON.stringify([read('text-shadow', '0 var(--offset-low) var(--blur-low) var(--ink-shade)'), read('filter', 'drop-shadow(0 var(--offset-low) 4px var(--ink-night)) blur(2px)')]));
+    // (Filter Effects 1: a drop-shadow()'s length is half Figma's radius, so a token written there holds half of it and is no radius' token; half the token is)
+    ok('a drop-shadow()\'s blur is a token\'s where half of it is written, never where the token itself is: that one holds half the radius; layers a var() hides leave none named',
+      JSON.stringify([read('filter', 'drop-shadow(0 2px calc(var(--blur-low) / 2) #000)'), read('filter', 'drop-shadow(0 2px var(--blur-low) #000)', [{ ...low, blur: 16 }]), read('text-shadow', 'var(--both)', [low, low]), read('filter', null)])
+        === JSON.stringify([[{ lengths: { blur: 'Blur/Low' }, color: null }], [{ lengths: {}, color: null }], [{ lengths: {}, color: null }, { lengths: {}, color: null }], [{ lengths: {}, color: null }]]), JSON.stringify([read('filter', 'drop-shadow(0 2px calc(var(--blur-low) / 2) #000)')]));
+    ok('a computed length holds its place among a shadow\'s lengths, so the token after it is never read at another',
+      JSON.stringify(L.shadowLengths('0 calc(1px + 1px) var(--blur-low) #000', low, T)) === '{"blur":"Blur/Low"}', JSON.stringify(L.shadowLengths('0 calc(1px + 1px) var(--blur-low) #000', low, T)));
+    // a paint style's name held by a custom property the part writes: its paints are read, the style's name said
+    const styles = [{ name: 'Background/Screen', paints: [] }, { name: 'Ink/Shade', paints: [] }], lost = (field, vars) => (L.styleUnsaid ? L.styleUnsaid(field, vars, styles, T) : null);
+    // covers from-code: fill-style stroke-style
+    ok('a fill or a border written with the custom property of a paint style says that style as lost; a token\'s property, and one no style is named by, say nothing',
+      JSON.stringify([lost('background', ['--background-screen']), lost('border', ['--background-screen']), lost('background', ['--ink-shade', '--other']), lost('background', [])])
+        === JSON.stringify([['background written `var(--background-screen)`, the paint style Background/Screen: its paints are read, not the style'], ['border written `var(--background-screen)`, the paint style Background/Screen: its paints are read, not the style'], [], []]), JSON.stringify(lost('background', ['--background-screen'])));
+    // css-color-5 §2: a colour mixed with transparent is that colour at the share left; two colours mixed are neither
+    const mix = (v) => (L.mixRead ? L.mixRead(v) : null);
+    ok('a colour mixed with transparent is that colour at an opacity; two colours mixed are a value, said; anything else is no mix',
+      JSON.stringify([mix('color-mix(in srgb, var(--ink-shade) 40%, transparent)'), mix('color-mix(in oklab, #ff0000 50%, #0000ff)'), mix('var(--ink-shade)'), mix(null)]) === JSON.stringify([{ of: 'var(--ink-shade)', opacity: 0.4 }, { mixed: true }, null, null]), JSON.stringify(mix('color-mix(in srgb, var(--ink-shade) 40%, transparent)')));
+    const paint = (v, read) => (L.mixedPaint ? L.mixedPaint(v, read, T) : null), at40 = 'color-mix(in srgb, var(--ink-shade) 40%, transparent)';
+    ok('a token mixed with transparent reads as that token at its opacity, held to the colour drawn; one drawn another colour, a raw one and two mixed stay values',
+      JSON.stringify([paint(at40, 'rgba(0, 0, 0, 0.4)'), paint(at40, 'rgba(255, 0, 0, 0.4)'), paint('color-mix(in srgb, #000000 40%, transparent)', 'rgba(0, 0, 0, 0.4)'), paint('color-mix(in oklab, #ff0000 50%, #0000ff)', 'oklab(0.5 0 0)')]) === '[{"type":"SOLID","color":"Ink/Shade","opacity":0.4},null,null,null]', JSON.stringify(paint(at40, 'rgba(0, 0, 0, 0.4)'))); }
+  // css-properties-values-api-1 §2: a registered property's type, and a time or an easing a custom property holds, are said where the component's rules reach them, never another's
+  { const { emptyRuleSource, EMPTY_FORMS } = await import('./from-code-places.mjs');
+    class CSSStyleRule { constructor(selectorText, cssText) { Object.assign(this, { selectorText, style: Object.assign([], { cssText }), cssRules: [] }); } }
+    class CSSPropertyRule { constructor(name) { Object.assign(this, { name, cssText: `@property ${name} { syntax: "<color>"; inherits: false; initial-value: red; }` }); } }
+    const root = { matches: (q) => q === '.card', querySelector: () => null };
+    const document = { styleSheets: [{ cssRules: [new CSSPropertyRule('--tint'), new CSSPropertyRule('--theirs'), new CSSStyleRule(':root', '--slow: 0.3s; --curve: cubic-bezier(0.2, 0, 0, 1); --step: var(--slow); --unused: 9s; --gap: 8px;'),
+      new CSSStyleRule('.card', 'background: var(--tint); gap: var(--gap); transition: opacity var(--step) var(--curve);'), new CSSStyleRule('.other', 'color: var(--theirs); transition-duration: var(--unused);')] }], querySelector: () => root };
+    const said = new Function('document', `return ${emptyRuleSource()}`)(document)(null, EMPTY_FORMS, {}, '.card').said;
+    // covers from-code: css-property-registered
+    ok('a registered property the component uses is said as written, one only another uses is not', said.filter((x) => /^@property/.test(x)).join() === '@property --tint { syntax: "<color>"; inherits: false; initial-value: red; }: its registration, which the contract has no word for', JSON.stringify(said));
+    // covers from-code: var-easing-timing
+    ok('a time and an easing a custom property holds are said with their values, through the property that leads to them, and nothing the component does not reach',
+      JSON.stringify(said.filter((x) => /^--/.test(x)).sort()) === JSON.stringify(['--curve: cubic-bezier(0.2, 0, 0, 1): an easing, which the contract has no word for', '--slow: 0.3s: a time, which the contract has no word for']), JSON.stringify(said)); }
   if (process.argv.includes('--capabilities')) { console.log(`${n}/${n} passed`); process.exit(0); }
+}
+// the fields only a page shows, read whole from one component the toolkit writes: grid-gap strokes-in-layout max-width
+// align-left-center-right align-justified css-color-mix shadow-on-text hyperlink mixed-ranges (each waived in
+// coverage.json until this has run, its ids become a covers tag then)
+{ const fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path'), { spawnSync } = await import('node:child_process'), { isDeepStrictEqual } = await import('node:util');
+  const { findChrome } = await import('../shared/cdp.mjs');
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'page-fields-')), repo = path.join(home, 'p'), comps = path.join(repo, 'figma-design-system', 'snapshot', 'components');
+  const put = (f, x) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, typeof x === 'string' ? x : JSON.stringify(x)); };
+  try {
+    put(path.join(repo, 'snapshot.config.json'), { toolkit: path.resolve(import.meta.dirname, '..', '..'), project: 'p', paths: { tokens: 'figma-design-system/snapshot/tokens.json', components: 'figma-design-system/snapshot/components', styles: 'styles', graphics: false } });
+    put(path.join(repo, 'styles', '_tokens.scss'), ':root { --ink-shade: #102030; }\n');
+    put(path.join(repo, 'figma-design-system', 'snapshot', 'tokens.json'), { collections: { Ink: { modes: ['Light'], defaultMode: 'Light', values: { Light: { 'Ink/Shade': '#102030' } } } } });
+    put(path.join(repo, 'figma-design-system', 'design-system-context.md'), `# p\n\n\`\`\`json audit-settings\n${JSON.stringify({ language: 'en-US', libraries: { K: { name: 'P', code: { parity: { tiers: ['Light'] } } } } })}\n\`\`\`\n\n\`\`\`json snapshot-routing\n${JSON.stringify({ repo, files: { library: [{ key: 'K', roles: ['tokens', 'components'] }] } })}\n\`\`\`\n`);
+    const box = (order, more) => ({ kind: 'container', parent: 'root', order, layout: { direction: 'row' }, width: 100, height: 20, ...more });
+    const text = (order, content, more) => ({ kind: 'text', parent: 'root', order, content, type: 'literal 16/24 regular Inter', typography: 'literal 16/24 regular Inter', color: '#000000', width: 200, height: 24, ...more });
+    const cast = { layers: [{ type: 'DROP_SHADOW', x: 0, y: 2, blur: 4, spread: 0, color: '#ff0000' }] }, link = { type: 'URL', value: 'https://example.com/' };
+    const track = { type: 'FIXED', value: 40 }, runs = [{ start: 0, end: 3, typography: 'literal 16/24 regular Inter' }, { start: 3, end: 9, typography: 'literal 16/24 bold Inter' }];
+    const anatomy = { root: { kind: 'container', layout: { direction: 'column' }, width: 400 },
+      cells: box(0, { layout: { direction: 'grid', grid: { rows: 1, columns: 2, rowSizes: [{ type: 'FIXED', value: 20 }], columnSizes: [track, track], rowGap: 12, columnGap: 8 } } }),
+      ringed: box(1, { border: { color: '#ff0000', width: 2, inLayout: true } }),
+      capped: box(2, { width: 'fill', maxWidth: 320 }),
+      mixed: box(3, { background: { type: 'SOLID', color: 'Ink/Shade', opacity: 0.4 } }),
+      two: box(4, { background: 'color-mix(in oklab, #ff0000 50%, #0000ff)' }),
+      left: text(5, 'Left', { textAlign: 'start' }), middle: text(6, 'Middle', { textAlign: 'center' }), right: text(7, 'Right', { textAlign: 'end' }), even: text(8, 'Even', { textAlign: 'justify' }),
+      cast: text(9, 'Cast', { shadow: cast }), link: text(10, 'Link', { hyperlink: link }), runs: text(11, 'One words', { styledTextSegments: runs }) };
+    put(path.join(comps, 'card', 'contract.json'), { contract: 1, component: 'Card', props: { on: { type: 'boolean', default: false, axis: true, figma: 'On' } }, anatomy, variants: [{ when: { on: true }, set: { 'root.background': '#eeeeee' } }] });
+    put(path.join(comps, 'card', 'figma.json'), { name: 'Card', id: '1:1', page: 'P', description: '', props: { On: { type: 'VARIANT', values: ['False', 'True'], default: 'False' } }, key: 'k1', default: { name: 'On=False', type: 'COMPONENT', w: 400, h: 300, sizing: 'FIXED/HUG', children: [] }, variants: [{ name: 'On=False' }, { name: 'On=True' }] });
+    if (!fs.existsSync(findChrome())) ok('Chrome is here to read a page\'s fields in (none found: install Chrome, the toolkit\'s one browser)', false);
+    else {
+      const r = spawnSync(process.execPath, [new URL('./from-code.mjs', import.meta.url).pathname, '--project', 'p', 'card', '--self'], { encoding: 'utf8', env: { ...process.env, TOOLKIT_PROJECTS_ROOT: home, TOOLKIT_READ_CACHE: 'off' } });
+      const out = path.join(repo, 'figma-design-system', 'round-trip', 'self', 'from-code', 'card.json'), j = fs.existsSync(out) ? JSON.parse(fs.readFileSync(out, 'utf8')) : null, a = j ? j.contract.anatomy : {}, of = (id) => a[id] || {};
+      const wrong = [['grid-gap', [((of('cells').layout || {}).grid || {}).rowGap, ((of('cells').layout || {}).grid || {}).columnGap], [12, 8]],
+        ['strokes-in-layout', of('ringed').border, { color: 'rgba(255, 0, 0, 1)', width: 2, inLayout: true }],
+        ['max-width', of('capped').maxWidth, 320],
+        ['align-left-center-right', ['left', 'middle', 'right'].map((id) => of(id).textAlign), ['start', 'center', 'end']],
+        ['align-justified', of('even').textAlign, 'justify'],
+        ['css-color-mix, a token at an opacity', of('mixed').background, { type: 'SOLID', color: 'Ink/Shade', opacity: 0.4 }],
+        ['css-color-mix, two colours', [typeof of('two').background, /two: background `color-mix\(in oklab, .*two colours mixed/.test(JSON.stringify(j))], ['string', true]],
+        ['shadow-on-text', of('cast').shadow, { layers: [{ ...cast.layers[0], color: 'rgba(255, 0, 0, 1)' }] }],
+        ['hyperlink', of('link').hyperlink, link],
+        ['mixed-ranges', of('runs').styledTextSegments, runs]].filter(([, got, want]) => !isDeepStrictEqual(got, want));
+      ok('a page\'s grid gaps, laid out stroke, maximum, alignments, mixed colours, text shadow, link and mixed parts read back as the contract states them', r.status === 0 && !wrong.length, JSON.stringify([r.status, wrong, r.stderr.slice(-400)]));
+    }
+  } finally { fs.rmSync(home, { recursive: true, force: true }); }
 }
 
 // a centred stroke read back as css.mjs draws one of a width not whole: an inset and an outer ring of one colour and one

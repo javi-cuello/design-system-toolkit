@@ -518,22 +518,6 @@
   },
   {
    "date": "2026-12-23",
-   "reason": "code states no paint style: to-code writes the colour's token and nothing that names the style (css.mjs fillStyle), so none is read, and none is inferred from an equal colour",
-   "cells": [
-    "from-code:fill-style",
-    "from-code:stroke-style"
-   ]
-  },
-  {
-   "date": "2026-12-23",
-   "reason": "a token's type is a fact of the token file, and no field of a part holds it: a transition is said as having no field",
-   "cells": [
-    "from-code:var-easing-timing",
-    "from-code:css-property-registered"
-   ]
-  },
-  {
-   "date": "2026-12-23",
    "reason": "to-code writes a paint's opacity as color-mix() too, so a mix the code wrote and an opacity look the same in the sheet: which it was needs a reading in Chrome of both",
    "cells": [
     "from-code:css-color-mix"

@@ -374,6 +374,9 @@ ok('sameDecl: two declarations are the same only as written: two shares of one b
   const stops = [{ position: 0, color: 'Brand/start' }, { position: 1, color: 'rgb(0 0 255 / 0.5)' }], col = (c) => (c.startsWith('rgb') ? c : `var(--${c.toLowerCase().replace('/', '-')})`);
   // (no-guess row 89: a linear one along an axis or a corner diagonal exactly is the same on any box; one near either, a
   // handle a thousandth off, is the angle its box gives, never snapped to the axis or the corner)
+  { const g = (type, stops) => gradientCss({ type, angle: 180, transform: type === 'GRADIENT_RADIAL' ? [[1, 0, 0], [0, 1, 0]] : [[0, 1, 0], [-1, 0, 1]], stops }, { w: 100, h: 20 }, () => '#000000'), bare = [{ color: 'a' }, { color: 'b', position: 1 }];
+    ok('a gradient with a stop of no recorded position, or no stops recorded, is written nowhere and said so, never NaN% nor another kind',
+      JSON.stringify([g('GRADIENT_LINEAR', bare), g('GRADIENT_RADIAL', bare), g('GRADIENT_LINEAR', []), g('GRADIENT_RADIAL', undefined)]) === JSON.stringify([{ unread: ['background (a gradient recorded without a stop\'s position)'] }, { unread: ['background (a gradient recorded without a stop\'s position)'] }, { unread: ['background (a gradient recorded without its stops)'] }, { unread: ['background (a gradient recorded without its stops)'] }]), JSON.stringify([g('GRADIENT_LINEAR', bare), g('GRADIENT_RADIAL', bare), g('GRADIENT_LINEAR', []), g('GRADIENT_RADIAL', undefined)])); }
   { const lin = (t) => gradientCss({ type: 'GRADIENT_LINEAR', transform: t, stops }, { w: 100, h: 20 }, col).value || '';
     ok('a linear gradient exactly on an axis or a corner diagonal is said so; one near either takes its box\'s angle',
       /^linear-gradient\(180deg,/.test(lin([[0, 1, 0], [-1, 0, 1]])) && /^linear-gradient\(to bottom right,/.test(lin([[1, 1, 0], [-1, 1, 0.5]]))

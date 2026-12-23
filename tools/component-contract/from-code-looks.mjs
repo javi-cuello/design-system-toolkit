@@ -2,7 +2,7 @@
    Reached through from-code.mjs only. */
 import { createRequire } from 'node:module';
 import { usedGroups, forField } from '../contract-editor/anatomy.mjs';
-import { shadowOrder, parseColour, WEIGHTS } from '../parity/values.mjs';
+import { shadowOrder, parseColour, splitTop, WEIGHTS } from '../parity/values.mjs';
 import { cssShadows } from '../parity/external.mjs';
 import { kebab } from './layers.mjs';
 import { ringOf, pseudoClasses, visibilityName } from './to-code.mjs';
@@ -848,6 +848,8 @@ export function shadowLengths(text, l, table, names = {}) {
   const lengths = [];
   for (const p of String(text || '').trim().match(/(?:[^\s()]|\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\))+/g) || []) {
     if (new RegExp(`^${NUMBER}(?:px|rem|em)?$`).test(p)) { lengths.push(null); continue; }
+    // (a computed length: a place of its own, no token's)
+    if (/^(?:calc|min|max|clamp)\(/i.test(p)) { lengths.push(null); continue; }
     const v = (/^var\(\s*(--[\w-]+)/i.exec(p) || [])[1];
     if (!v) continue;
     const held = table.filter((r) => isRow(v, r, names)).flatMap((r) => r[4] || [r[1]]);
@@ -855,6 +857,46 @@ export function shadowLengths(text, l, table, names = {}) {
     else if (!held.length || !held.every((x) => parseColour(x))) return {};
   }
   return Object.fromEntries(['x', 'y', 'blur', 'spread'].flatMap((k, i) => { const t = lengths[i] && namedBy('space', l[k], table, [lengths[i]], names); return t ? [[k, t]] : []; }));
+}
+/* What each shadow a `text-shadow` or a `filter` casts was written with, `list` its computed shadows in that order (a
+   drop-shadow()'s blur doubled, filterRead) and `css` the value as written: its `lengths`' tokens (shadowLengths) and its
+   `color`'s, from that shadow's own text; none of either where the shadows written are not as many as those computed (a
+   var() holding a whole list). A drop-shadow()'s third length is half Figma's radius (Filter Effects 1,
+   https://www.w3.org/TR/filter-effects-1/#funcdef-filter-drop-shadow): the radius' token is the one written halved,
+   `calc(var(--x) / 2)`; one written whole holds half the radius, and is read as its value. Tested by test-from-code.mjs. */
+export function castBound(property, css, list, table, names = {}) {
+  const drops = property === 'filter', args = '((?:[^()]|\\((?:[^()]|\\([^()]*\\))*\\))*)';
+  const texts = !css ? [] : drops ? [...css.matchAll(new RegExp(`(?<![\\w-])drop-shadow\\(${args}\\)`, 'gi'))].map((m) => m[1]) : splitTop(css);
+  return list.map((l, i) => {
+    if (texts.length !== list.length) return { lengths: {}, color: null };
+    const half = drops && /calc\(\s*var\(\s*(--[\w-]+)\s*\)\s*(?:\/\s*2|\*\s*0?\.5)\s*\)/i.exec(texts[i]);
+    const { blur, ...offsets } = shadowLengths(texts[i], l, table, names), radius = half ? namedBy('space', l.blur, table, [half[1]], names) : null;
+    const lengths = { ...offsets, ...(drops ? radius && { blur: radius } : blur && { blur }) };
+    return { lengths, color: namedBy('background', l.color, table, texts[i].match(/--[\w-]+/g), names) };
+  });
+}
+/* A fill or a border written with the custom property of a paint style the token file holds (`styles`), and no token's of
+   that name: the style is said, since its paints are what the page draws and are what is read. A style named by a class or
+   a mixin leaves nothing on the page to say it by. Tested by test-from-code.mjs. */
+export function styleUnsaid(field, vars, styles, table, names = {}) {
+  return [...new Set(vars)].flatMap((v) => { const s = !table.some((r) => isRow(v, r, names)) && styles.find((x) => writtenAs(v, x.name)); return s ? [`${field} written \`var(${v})\`, the paint style ${s.name}: its paints are read, not the style`] : []; });
+}
+/* A colour written color-mix(): mixed with transparent alone it is that colour (`of`, as written) at an `opacity`, as
+   css.mjs writes a paint's (CSS Color 5, https://www.w3.org/TR/css-color-5/#color-mix); two colours mixed are `mixed`, a
+   value and no token's; null, no mix. Tested by test-from-code.mjs. */
+export function mixRead(css) {
+  const m = /^\s*color-mix\((.*)\)\s*$/is.exec(css || ''); if (!m) return null;
+  const [, a, b, more] = splitTop(m[1]).map((x) => x.trim()), one = /^(.+?)\s+(\d*\.?\d+)%$/s.exec(a || '');
+  return one && more === undefined && /^transparent$/i.test(b || '') ? { of: one[1], opacity: +(one[2] / 100).toFixed(4) } : { mixed: true };
+}
+/* The paint a background written as a colour mixed with transparent is: that colour's token at its `opacity`, where the
+   colour is one var() whose token, in some mode, drawn at that opacity is the colour read (`read`); else null, and the
+   value stands. Tested by test-from-code.mjs. */
+export function mixedPaint(css, read, table, names = {}) {
+  const m = mixRead(css), v = m && !m.mixed && (/^var\(\s*(--[\w-]+)\s*\)$/i.exec(m.of) || [])[1], got = v && parseColour(read);
+  if (!got) return null;
+  const row = table.find((r) => isRow(v, r, names) && (r[4] || [r[1]]).some((x) => { const c = parseColour(x); return c && c.slice(0, 3).every((n, i) => Math.abs(n - got[i]) <= 1) && Math.abs(c[3] * m.opacity - got[3]) < 0.005; }));
+  return row ? { type: 'SOLID', color: row[0], opacity: m.opacity } : null;
 }
 /* A text's fields (typedText's, no style picked) with the tokens its type was written with (`vars`: each property's
    custom properties, authoredVars): `typography` an object of its four fields where one is bound, else the string it was;

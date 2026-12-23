@@ -8,7 +8,7 @@ import { shareOf, autoResizeOf, UNCLIPPED, angularRingRead, fillsFromCss, pathsO
 import { textStyleFields } from '../tokens/build-tokens.mjs';
 import { cssName } from '../tokens/names.mjs';
 import { atProps, glyphKeywordByDesign, keywordFill, iconColour, setsColour, markInherits, insidePlaced, ringRadius, variantDefaults, expand } from './from-code-boxes.mjs';
-import { nameBorrowed, sayUntold, borderGradient, strokeProps, lineEdge, keepsRing, outlineIsOwn, writtenAs, shadeIn, shadowLayers, shadowsWithPlaces, ringStrokes, blurLayers, filterRead, isolatedBlend, textParts, withBlurs, booleansOf, visibilityOf, visibleAgrees, codeStyled, heldOn, shadowLengths, heldIn, typeBound, TYPE_VARS } from './from-code-looks.mjs';
+import { nameBorrowed, sayUntold, borderGradient, strokeProps, lineEdge, keepsRing, outlineIsOwn, writtenAs, shadeIn, shadowLayers, shadowsWithPlaces, ringStrokes, blurLayers, filterRead, isolatedBlend, textParts, withBlurs, booleansOf, visibilityOf, visibleAgrees, codeStyled, heldOn, shadowLengths, castBound, styleUnsaid, mixRead, mixedPaint, heldIn, typeBound, TYPE_VARS } from './from-code-looks.mjs';
 import { INSTANCE_CSS, outlineIsRing, boxFillKept, boundText, placedEcho, declaredKeys, labelSlots, slotSaid, labelGlyphs, ownColourIds, ownGlyphColour, markColourInside, modesInside, propNames, joinedNames } from './from-code-props.mjs';
 import { ownPaddingRead, paddingRead, markOwn, selectorParts, iconHere, markOwnOnly, squareCorner, opacityRead, windingOf, placedOver, boxPadding, joinedPropKeys, booleansAsEnumValues, swapReading, designKeyOf, designSetsColour, dropAround, swapKeyOf, dropOwnGlyph, propSwapped, swappedMark, sameWhen, axisNames } from './from-code-parts.mjs';
 import { instanceWrites, anyWrites, ownImage, drawnShape, asShape, placedHere, paddingCss, wholeShadowStyle, figmaNamesOf, wrapGlyph, withsOf, isToken, zeroTokens, zeroKin, undrawnLayer, stackLikeDesign, stackPaths, seeThroughIn } from './from-code-figma.mjs';
@@ -148,6 +148,11 @@ export async function readPaint({
           x.background = !(settings && settings.currentColorToken) && keywordFill(x.background, colour, says) ? 'currentColor' : await tok('background', x.background, `${id}.background`, ['background-color', 'background']);
           boxFill = byDesign && says === true ? undefined : x.background;
         }
+        // a paint style the code names by its custom property, and two colours it mixes, said: what is read is what they draw
+        { const says = [], paintStyles = L.tokens.paintStyles || [], border = x.border && typeof x.border === 'object';
+          if (paintStyles.length) for (const [field, on, props] of [['background', x.background, ['background-color', 'background']], ['border', border, ['border-color', 'border']]]) if (on) says.push(...styleUnsaid(field, (await Promise.all(props.map((p) => authoredVars(L.tab, styledAt(id), p, styles)))).flat(), paintStyles, table, tokenNames));
+          if (typeof x.background === 'string' && !/^IMAGE:/.test(x.background)) for (const p of ['background-color', 'background']) { const v = await authoredValue(L.tab, styledAt(id), p, styles), m = mixRead(v), solid = mixedPaint(v, x.background, table, tokenNames); if (solid) { x.background = solid; heldAt.push(...heldIn(`${id}.background`, solid.color, v.match(/--[\w-]+/g), table, tokenNames)); break; } if (m && m.mixed) { says.push(`background \`${v}\`: two colours mixed, read as the colour they make`); break; } }
+          for (const w of says) if (!notes.includes(`${id}: ${w}`)) notes.push(`${id}: ${w}`); }
         const icon = await iconColour(x.icon, (v) => tok('icon', v, `${id}.icon`, ['fill', 'color']));
         delete x.icon;
         if (icon !== undefined) {
@@ -366,7 +371,10 @@ export async function readPaint({
           const cast = [[glyphs, 'text-shadow'], [f.shadows, 'filter']].filter(([l]) => l.length);
           for (const [list, prop] of cast) {
             if (x.shadow !== undefined) { notes.push(`${id}: a ${prop} beside the shadow already read, which the contract holds as one effect`); continue; }
-            x.shadow = await shadowLayers(list, (c) => tok('background', c, `${id}.shadow`, [prop]));
+            // (each shadow's lengths and colour from its own text, castBound; a colour its text names no token for, by the whole value's vars)
+            const css = await authoredValue(L.tab, styledAt(id), prop, styles), bound = castBound(prop, css, list, table, tokenNames), of = (l) => bound[list.indexOf(l)];
+            const kept = (v) => { heldAt.push(...heldIn(`${id}.shadow`, v, (css || '').match(/--[\w-]+/g), table, tokenNames)); return v; };
+            x.shadow = await shadowLayers(list, (c, l) => (of(l).color ? kept(of(l).color) : tok('background', c, `${id}.shadow`, [prop])), (l) => kept(of(l).lengths));
           }
           if (f.rest) x.filter = f.rest;
           for (const why of [...f.unread, ...behind.unread, ...(behind.rest ? [`backdrop-filter \`${behind.rest}\`: the contract has no word for it`] : [])]) if (!notes.includes(`${id}: ${why}`)) notes.push(`${id}: ${why}`); }

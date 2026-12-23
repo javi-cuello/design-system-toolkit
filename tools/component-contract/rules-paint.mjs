@@ -22,9 +22,14 @@ const STOP = new RegExp(`^(${NUMBER}%)?$`);
    size is not a fixed number (its content's, its parent's, a token's), it is not said.
    `colour(name)` says a stop's colour. Returns { value, unread: [why] }. */
 export function gradientCss(g, box, colour) {
+  // (a stop's place is the design's own fact: with none recorded, or no stops at all, there is nothing to write)
+  if (g && (g.type === 'GRADIENT_LINEAR' || g.type === 'GRADIENT_RADIAL')) {
+    if (!Array.isArray(g.stops) || !g.stops.length) return { unread: ['background (a gradient recorded without its stops)'] };
+    if (!g.stops.every((st) => Number.isFinite(st.position))) return { unread: ['background (a gradient recorded without a stop\'s position)'] };
+  }
   // a radial one: CSS's ellipse at its centre, each radius a percentage of the box's side along it (CSS Images 3 §3.2.1),
   // a stop at t of the way out at t of the ray, as Figma's runs from the centre to the ellipse
-  if (g && g.type === 'GRADIENT_RADIAL' && Array.isArray(g.stops) && g.stops.length) {
+  if (g && g.type === 'GRADIENT_RADIAL') {
     const r = radialOf(g.transform);
     if (!r) return { unread: ['background (a radial gradient turned off the box\'s axes, or recorded without its transform: no CSS radial draws a turned ellipse)'] };
     if (g.stops.some((st) => colour(st.color) == null)) return { unread: [] };
@@ -37,7 +42,7 @@ export function gradientCss(g, box, colour) {
   // square and scaled); a diamond one no CSS gradient draws (four linear ramps meeting along the diagonals)
   if (g && g.type === 'GRADIENT_ANGULAR') return { unread: ['background (an angular gradient: Figma spreads its stops over the layer\'s unit square and CSS\'s conic over the box\'s own angles, so no conic-gradient is written)'] };
   if (g && g.type === 'GRADIENT_DIAMOND') return { unread: ['background (a diamond gradient, which no CSS gradient draws)'] };
-  if (!g || g.type !== 'GRADIENT_LINEAR' || !Array.isArray(g.stops) || !g.stops.length) return { unread: ['background (a gradient other than linear)'] };
+  if (!g || g.type !== 'GRADIENT_LINEAR') return { unread: ['background (a gradient other than linear)'] };
   const [a, b, c] = Array.isArray(g.transform) ? g.transform[0] : [null, null, null];
   let deg;
   if (a === null) { if (g.angle % 90 !== 0) return { unread: [`background (${NO_TURN})`] }; deg = g.angle; }
@@ -229,6 +234,7 @@ export function angularRingCss(e) {
     if (!(det > 0) || Math.abs(a - f) > 1e-6 || Math.abs(bb + d) > 1e-6) return said('whose transform stretches or mirrors it, which no conic draws');
     if (p.opacity != null && p.opacity !== 1) return said('at a paint opacity');
     if (!st.every((s) => typeof s.color === 'string' && /^#[0-9a-f]{6}$/i.test(s.color))) return said('a stop of which is a token or translucent: the seam\'s blend is not said');
+    if (!st.every((s) => Number.isFinite(s.position))) return said('recorded without a stop\'s position');
     if (st.some((s, i) => i && s.position < st[i - 1].position)) return said('whose stops are out of order');
     const inv = (x, y) => [(f * x - bb * y + bb * g - c * f) / det, (-d * x + a * y + c * d - a * g) / det];
     const [cu, cv] = inv(0.5, 0.5), [hx, hy] = inv(1, 0.5), from = (((Math.atan2(hy - cv, hx - cu) * 180) / Math.PI + 90) % 360 + 360) % 360;
