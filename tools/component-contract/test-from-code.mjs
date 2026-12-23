@@ -82,6 +82,10 @@ import { judge } from '../parity/external.mjs';
       ok('any element\'s own cursor is told by what the page gives it, whatever its tag', isDeepStrictEqual(cursors(kinds)[3], [undefined, 'help']), JSON.stringify(kinds));
       ok('a contract from code alone takes the cursor a class sets, never the element\'s nor its mark', isDeepStrictEqual(cursors(bare), [[undefined, undefined], [undefined, undefined], ['grab', undefined], [undefined, undefined]]), JSON.stringify(bare));
       ok('asking for an element\'s own cursor leaves the page as it was, a radio\'s choice with it', isDeepStrictEqual(was, left) && left[1] === true, JSON.stringify([was, left]));
+      // (inherited through an element that is no part, a list's wrapper here: the cursor is that element's, the page's or its class's)
+      await navigate(tab, 'http://round-trip.test/', { html: '<!doctype html><style>ul { margin: 0; padding: 0 } li { display: block; cursor: help } .hold { cursor: grab } b { display: block; height: 20px }</style><div id="stage"><ul class="bar"><li><b>Page</b></li><li class="hold"><b>Class</b></li></ul></div>' });
+      const inside = await walked(), through = ['Page', 'Class'].map((w) => { const e = (inside || []).find((x) => x.content === w) || {}; return [e.parent, e.cursor, e.elementCursor]; });
+      ok('a cursor a part inherits from an element that is no part is told by what sets it: the page\'s own rule is the element\'s, a class\'s is said', isDeepStrictEqual(through, [['root', undefined, 'help'], ['root', 'grab', undefined]]), JSON.stringify(inside));
       tab.close();
     } finally { await browser.close(); }
   }

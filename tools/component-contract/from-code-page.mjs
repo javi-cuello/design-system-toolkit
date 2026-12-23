@@ -352,10 +352,15 @@ export function walkPage({
               if (f.content && f.content !== 'none' && f.position === 'absolute' && f.boxShadow && f.boxShadow !== 'none' && f.mixBlendMode && f.mixBlendMode !== 'normal' && ['top', 'right', 'bottom', 'left'].every((k) => parseFloat(f[k]) === 0)) e.blendShadow = { css: f.boxShadow, blend: f.mixBlendMode }; }
             // (its cursor and its lines' way, against the part it sits in, an element between them being no part of the
             // contract's; a placed component's own are its component's to say)
-            const words = ownWords(s, n.parentElement ? getComputedStyle((parent != null && n.parentElement.closest('[data-contract-id]')) || n.parentElement) : {});
+            const holder = (parent != null && n.parentElement && n.parentElement.closest('[data-contract-id]')) || n.parentElement;
+            const words = ownWords(s, holder ? getComputedStyle(holder) : {});
             // (a cursor any bare element of its kind has in this page is the element's, not the component's statement: said apart,
             // `elementCursor`, which roundTrip holds a stated cursor to; a contract from code alone holds neither)
-            const bare = words.cursor !== undefined && words.cursor === bareCursor(n, bareSeen) ? { elementCursor: words.cursor } : null;
+            // (asked of the outermost element up to the holder that has it: the cursor is inherited, so a part in an unnamed
+            // <button> has the button's)
+            let sets = n;
+            while (words.cursor !== undefined && sets.parentElement && sets.parentElement !== holder && getComputedStyle(sets.parentElement).cursor === words.cursor) sets = sets.parentElement;
+            const bare = words.cursor !== undefined && words.cursor === bareCursor(sets, bareSeen) ? { elementCursor: words.cursor } : null;
             if (bare) delete words.cursor;
             if (e.kind !== 'instance') Object.assign(e, words, marksBare && bare);
             // (and what no field of the contract holds, said: unsaidOf; a generated box one of the reads above took is
