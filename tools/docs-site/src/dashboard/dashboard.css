@@ -374,6 +374,14 @@
   .row-msg { flex-basis: 100%; margin: 0; color: var(--warn); font-size: var(--text-sm); }
   .fix-code-more > summary { cursor: pointer; color: var(--fg-muted); font-size: var(--text-sm); }
   .fix-code-more[open] > summary { margin-block-end: var(--space-8); }
+  /* what the last checks could not read: a quiet line under the tabs, and each check's reasons in its dialog */
+  #unread { margin-block-start: var(--space-24); }
+  #unreadDialog { --modal-width: 40rem; } /* (40rem: a reason's sentence on one or two lines) */
+  #unreadList h3 { margin: 0; }
+  #unreadList ul { margin: 0; margin-block-start: var(--space-8); padding-inline-start: var(--space-20); }
+  #unreadList li + li { margin-block-start: var(--space-8); }
+  #unreadList p { margin: 0; color: var(--fg-muted); overflow-wrap: anywhere; }
+  #unreadList ul + h3 { margin-block-start: var(--space-24); }
   /* the note on the card, a line of its own above the footer; and the note dialog */
   .note-line { display: flex; align-items: center; gap: var(--space-8); margin: var(--space-16) 0 0; padding: var(--space-4) var(--space-4) var(--space-4) var(--space-12); border-radius: var(--radius-8); background: var(--row-band); color: var(--fg); font-size: var(--text-sm); }
   .note-line-text { flex: 1; margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }

@@ -1,4 +1,6 @@
-# Eval cases — component-validator (v2.35.0)
+# Eval cases — component-validator (v2.36.0)
+
+**Walked: 2026-12-23 for 2.36.0** — WF6 added, and WF3 to WF5 say where a gap stands: `node tests/test-walk-figma.mjs` 13/13, WF6 red on 2.35.0's walk-figma.js; no other case reads a gap's place. No live walk was run.
 
 **Walked: 2026-12-23 for 2.35.0** — WF3 and WF4 added: `node tests/test-walk-figma.mjs` 10/10, both red on 2.34.1's walk-figma.js; no other case reads a mixed value. No live walk was run.
 
@@ -247,18 +249,24 @@ Not walked: the reply, which no script reads.
 
 ## WF3 · A mixed value is read per side or corner, or is a gap — *executed* 2026-12-23
 Fixture: a text whose line height, letter spacing and font size are mixed; a vector whose stroke weight and corner radius are mixed; a rectangle whose weight and radius differ by side and corner.
-Assert: the text and the vector give one gap per field, at the layer's id; the rectangle gives `strokeSides` (top, right, bottom, left) and `radius` (top left, top right, bottom right, bottom left) and no gap.
+Assert: the text and the vector give one gap per field, with the layer's id; the rectangle gives `strokeSides` (top, right, bottom, left) and `radius` (top left, top right, bottom right, bottom left) and no gap.
 Negative: a field reads `mixed` and `unstated.gaps` says nothing of it.
 Runs: node tests/test-walk-figma.mjs — "walk-figma · a mixed line height, letter spacing, font size, stroke weight or corner radius is a gap", "walk-figma · a stroke weight or corner radius that differs per side or corner is read from each, no gap"
 
 ## WF4 · A broken instance does not end the live walk — *executed* 2026-12-23
 Fixture: a variant whose second layer is an instance whose `getMainComponentAsync` throws "does not exist"; then one that throws "network down".
-Assert: the first is an `instanceOf` gap at its id and the layers after it are still read; the second rejects.
+Assert: the first is an `instanceOf` gap with its id and the layers after it are still read; the second rejects.
 Negative: one broken instance ends the whole walk, or a real failure is swallowed as a gap.
 Runs: node tests/test-walk-figma.mjs — "walk-figma · an instance whose main does not exist is a gap, and the walk goes on", "walk-figma · any other error still rejects"
 
 ## WF5 · Two properties of one name are a gap — *executed* 2026-12-23
 Fixture: a set defining `Icon#1:1` (a boolean), `Icon#1:2` (an instance swap) and `Label#1:3`.
-Assert: `props` holds Label alone, and one `property` gap stands at the set's id.
+Assert: `props` holds Label alone, and one `property` gap stands at the set, by name and id.
 Negative: the later definition stands for both.
 Runs: node tests/test-walk-figma.mjs — "walk-figma · two properties of one name are a gap at the component, neither standing for both"
+
+## WF6 · A gap says its place by name — *executed* 2026-12-23
+Fixture: the walk of WF2, then a frame `Row` holding two texts named `Hint`, each with a mixed fill; and a SCOPE id that resolves to nothing.
+Assert: `at` reads `Chip | State=Rest | /Hint`, and `/Row/Hint` and `/Row/Hint[2]` for the nested two, with the node's id in `id`; the unresolved id is its own `at`.
+Negative: `at` holds an id where the layer has a name, or two layers share one place.
+Runs: node tests/test-walk-figma.mjs — "walk-figma · each gap says its component, variant and layer by name", "walk-figma · a nested layer says its whole path, and the second of one name is numbered"

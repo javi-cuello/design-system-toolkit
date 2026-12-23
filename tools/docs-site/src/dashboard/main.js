@@ -2,7 +2,7 @@
 import { announce, forget, onRecord, pullRecord, step } from './record.js';
 import { DASH, ctx } from './context.js';
 import { build, componentFromHash, paintAskButtons, paintVerify, queueStatus, state } from './queue.js';
-import { loadMeasures, paintFiles, renderLibrary, renderQueuePane, renderRuns, setFreshness } from './measures.js';
+import { loadMeasures, paintFiles, renderLibrary, renderQueuePane, renderRuns, renderUnread, setFreshness } from './measures.js';
 import { renderChanged, renderChecks } from './scores.js';
 import { loadContext } from './owners.js';
 import { loadThread, setAsk } from './ask.js';
@@ -62,6 +62,7 @@ import './audit.js';
     ctx.recordFor = null;                        // the figures wait for this file's record (A to B and back to A included)
     forget();                                    // the last file's record goes too: a write announced before this one's read would paint it as this file's
     ctx.lastMetrics = null; ctx.lastRuns = []; ctx.storedPrints = null; ctx.printsLoaded = false;
+    renderUnread(null);                          // what that file's checks could not read is that file's
     paintFiles();                                // the marked row moves with it
     try { await pullRecord(); }
     catch (e) {
@@ -98,6 +99,8 @@ import './audit.js';
     // Before the queue paints: a bucket with nothing in it says "All clear"
     // only where a run stands behind it, and that is what says so.
     ctx.lastRuns = Object.values(rec.runs || {}).filter((d) => d && d.at);
+    // before the queue too: a file with something unread is not one with nothing recorded (queue.js nothingRecorded)
+    step("What was not read", () => renderUnread(((rec.libraries || {})[ctx.libKey] || {}).unstated || null));
     step("The queue", build);
     step("The verify button", paintVerify);
 

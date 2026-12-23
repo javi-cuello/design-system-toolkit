@@ -19,7 +19,7 @@ if (DASH && HERO) {
 export const ctx = {
   libKey: null, libName: null, FILE: "", lastMetrics: null, lastRuns: [],
   storedPrints: null, printsLoaded: false, lastMoved: [],
-  lastRules: null,
+  lastRules: null, unstated: null,
   ownerFilter: "all", sevFilter: "all", statusTab: "open", askSample: null,
   /*
    * A run is in flight. Every write site in `audit.js` reads `ctx.libKey`

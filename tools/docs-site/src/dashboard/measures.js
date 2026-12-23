@@ -1,9 +1,10 @@
 // The About view's account of the measures, the
 // queue's figures strip, the run history table and the plugin's status line.
-import { cssEsc, fmtDate, num, percent } from './format.js';
+import { cssEsc, fmtDate, num, percent, plural } from './format.js';
 import { DASH, ctx } from './context.js';
 import { settleFirstRun, showList, state } from './queue.js';
-import { isBreaking, isOpen, platformLabel } from './labels.js';
+import { isBreaking, isOpen, OWNER_LABEL, platformLabel } from './labels.js';
+import { ownerChipLabel } from './owners.js';
 import { kpiStyles } from './kpis.js';
 
 // The About view's account of each measure; the figures themselves are the
@@ -21,6 +22,67 @@ export function renderLibrary(lib) {
   settleFirstRun();
   // the file's line under the figures ("Checked from its snapshot…", Open in Figma) removed (the maintainer,
   // 2026-11-26); the hero's file list says each file's state.
+}
+// What the last checks of the file in view could not read, or worked out instead of reading: the record's `unstated`
+// (tools/figma-audit/rows.mjs), so a clear queue is not taken for a full reading (toolkit-standard §D 15).
+// A place whole, as its writer says it: "Button | State=Rest | /Row/Label", "Tag > Icon", or a component and a check's key.
+const placeName = (at) => String(at).replace(/ \| \/?| > /g, " › ").replace(/ › $/, "");
+// Each name with its count, the most first.
+function tally(names) {
+  const counts = new Map();
+  for (const x of names) counts.set(x, (counts.get(x) || 0) + 1);
+  return [...counts].sort((a, b) => b[1] - a[1]);
+}
+// a fact's kind in words, "strokeWeight" as "Stroke weight"
+function inWords(kind) {
+  const x = String(kind).replace(/([a-z])([A-Z])/g, "$1 $2").toLowerCase();
+  return x.charAt(0).toUpperCase() + x.slice(1);
+}
+function unreadGroups(unstated) {
+  const groups = [];
+  for (const [key, u] of Object.entries(unstated || {})) {
+    const reasons = new Map(), gaps = u.gaps || [];
+    const add = (text, at) => reasons.set(text, (reasons.get(text) || []).concat(placeName(at)));
+    // (a reason is said without a style's id at its end)
+    for (const g of gaps) add(inWords(g.kind) + ": " + String(g.why).replace(/:? S:[0-9a-f]+,[\d:]*$/i, ""), g.at);
+    const said = [...reasons.keys()];
+    let worked = 0;
+    for (const [kind, at] of Object.entries(u.assisted || {})) for (const x of at) { worked++; add(inWords(kind) + ": worked out from other details, so less certain", x); }
+    if (!reasons.size) continue;
+    const [owner, target] = key.split("|"), label = ownerChipLabel(owner, target);
+    groups.push({ label: label === owner && !OWNER_LABEL[owner] ? "Another check" : label, count: gaps.length, worked,
+      // what was not read first, then what was worked out, the most first in each
+      reasons: [...reasons].map(([text, at]) => ({ text, count: at.length, places: tally(at) })).sort((a, b) => said.includes(b.text) - said.includes(a.text) || b.count - a.count) });
+  }
+  return groups;
+}
+let unreadShown = "";
+export function renderUnread(unstated = ctx.unstated) {
+  ctx.unstated = unstated;
+  const line = document.getElementById("unread"), dlg = document.getElementById("unreadDialog"), list = document.getElementById("unreadList");
+  const groups = unreadGroups(unstated), said = JSON.stringify(groups);
+  const count = groups.reduce((n, g) => n + g.count, 0), worked = groups.reduce((n, g) => n + g.worked, 0);
+  line.hidden = !groups.length;
+  // nothing left to show: the button that opened the dialog goes with the line, so focus goes to the tab in view
+  if (line.hidden && dlg.open) { dlg.close(); document.querySelector('.status-tabs [aria-selected="true"]').focus(); }
+  // the record is read every 15 seconds: the same answer leaves the list, and a reader's place in it, alone
+  if (said === unreadShown) return;
+  unreadShown = said;
+  document.getElementById("unreadCount").textContent = count ? `The last checks could not read ${plural(count, "thing")} in this file`
+    : `The last checks worked out ${plural(worked, "thing")} in this file instead of reading them`;
+  const el = (tag, text) => { const x = document.createElement(tag); x.textContent = text; return x; };
+  const named = ([name, n]) => (n > 1 ? `${name} (${num(n)})` : name);
+  list.textContent = "";
+  for (const g of groups) {
+    const ul = el("ul", "");
+    for (const r of g.reasons) {
+      const li = el("li", `${r.text} (${num(r.count)})`);
+      // (a semicolon between places: a variant's own name holds commas)
+      li.append(el("p", r.places.map(named).join("; ")));
+      ul.append(li);
+    }
+    list.append(el("h3", `${g.label}: ${[g.count && num(g.count) + " not read", g.worked && num(g.worked) + " worked out"].filter(Boolean).join(", ")}`), ul);
+  }
 }
 // the figures are the project's, every file's rows, the same whatever file, tab or filter is in view (the
 // maintainer, 2026-11-26: they changed with each choice). The file in view counts from its live rows; the others from

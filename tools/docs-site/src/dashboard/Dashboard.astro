@@ -131,6 +131,8 @@ const recordDir = project.audit ? relative(project.repo || dirname(project.root)
         <h2 class="empty-state__title" id="emptyFileH">Nothing recorded for this file yet</h2>
         <p class="empty-state__text" id="emptyFileWhy"></p>
       </section>
+      <!-- What the last checks of this file could not read, under every tab: an empty queue is not a full reading -->
+      <p class="sec-note" id="unread" hidden><span id="unreadCount"></span>. <button type="button" class="link-button" popovertarget="unreadDialog">See which</button></p>
       <div id="queuePane" role="tabpanel" aria-labelledby="statusTab-open">
       <!-- a tab with nothing to show says why and offers the way on (KB feedback.md, Empty states: first use and
            no results said apart; a heading, a sentence, one action) -->
@@ -194,6 +196,10 @@ const recordDir = project.audit ? relative(project.repo || dirname(project.root)
        and a Fix this waited on an approval nobody could see (2026-11-26). check.mjs holds it. -->
   <Modal id="runDialog" title="Run">
     <ul class="run-notes" id="runDialogList"></ul>
+  </Modal>
+  <!-- What the line under the tabs counts (measures.js renderUnread) -->
+  <Modal id="unreadDialog" title="What the last checks could not read">
+    <div id="unreadList"></div>
   </Modal>
   <!-- The Audit's choices: which files, and whole or changed (audit.js runFiles). -->
   <Modal id="auditDialog" title="Audit">

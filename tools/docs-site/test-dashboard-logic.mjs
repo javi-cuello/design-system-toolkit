@@ -11,7 +11,7 @@
 // by name, rather than passing on a stale copy. What is DOM only (kpi, the
 // run list, the changed list, the check catalogue) writes textContent for
 // anything a file names; check.mjs reads that every module's names resolve.
-// measures.js holds no pure function a test could hold apart from the DOM.
+// Of measures.js only what the checks could not read is held here, over a small stand-in document.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
@@ -449,4 +449,104 @@ ok('a row the record no longer holds leaves the queue on the next read', /if \(!
 const sig = (b.match(/const sig = JSON\.stringify\(\[([^\]]*)\]\)/) || [])[1] || '';
 ok('a row repaints when anything its markup draws changes: its last failure, check, comparison, target and where it lands',
   ['r.failedWhy', 'r.check', 'r.contrast', 'r.target', 'r.lands'].every((f) => sig.includes(f)), sig);
+// ---- what the last checks could not read (measures.js; the record's `unstated`, toolkit-standard §D 15, report 432ea68a) ----
+{
+  // a document small enough to read: text goes in as text, and markup set as HTML throws
+  class El {
+    constructor(tag) { this.tag = tag; this.kids = []; this.className = ''; this.hidden = false; this.open = false; this.own = ''; }
+    set textContent(v) { this.kids = []; this.own = String(v); }
+    get textContent() { return this.own + this.kids.map((k) => (typeof k === 'string' ? k : k.textContent)).join(''); }
+    set innerHTML(_) { throw new Error('record text set as HTML'); }
+    append(...k) { this.kids.push(...k); }
+    close() { this.open = false; }
+    focus() { El.focused = this; }
+    all(tag) { return this.kids.flatMap((k) => (typeof k === 'string' ? [] : [...(k.tag === tag ? [k] : []), ...k.all(tag)])); }
+  }
+  const setup = () => {
+    const els = { unread: new El('p'), unreadCount: new El('span'), unreadList: new El('div'), unreadDialog: new El('dialog'), tab: new El('button') };
+    els.unread.hidden = true;
+    const ctx = { libKey: 'L', unstated: null };
+    const label = (o, target) => labels.ownerLabel(o, '', target);
+    const M = run(read('./src/dashboard/measures.js'), ['placeName', 'tally', 'inWords', 'unreadGroups', 'renderUnread'], 'measures.js',
+      { ctx, unreadShown: '', document: { getElementById: (id) => els[id], querySelector: () => els.tab, createElement: (t) => new El(t) }, ownerChipLabel: label, OWNER_LABEL: labels.OWNER_LABEL, num: F.num, plural: F.plural, sentence: F.sentence, Map, Object, String, JSON });
+    return { els, ctx, renderUnread: M.renderUnread, show: (u) => { M.renderUnread(u); return els; } };
+  };
+  const mixed = 'the store says only that its paints are mixed';
+  const gap = (at, kind = 'fill colour', why = mixed) => ({ at, kind, why });
+  const two = { 'figma-components-audit': { gaps: [gap('Button'), gap('Card'), gap('Card')], assisted: { variant: ['Tag'] } },
+    'figma-foundations-audit': { gaps: [gap('Icons', 'page', 'no component on it reached the store')], assisted: {} } };
+
+  const none = setup();
+  ok('a file whose checks read everything says nothing of it', [undefined, null, {}, { 'figma-components-audit': { gaps: [], assisted: {} } }].every((u) => none.show(u).unread.hidden));
+  let e = setup().show(two);
+  ok('two checks: the line counts both, and each is named in words with its own count', !e.unread.hidden && e.unreadCount.textContent === 'The last checks could not read 4 things in this file'
+    && /Components/.test(e.unreadList.textContent) && /Library file/.test(e.unreadList.textContent) && !/figma-/.test(e.unreadList.textContent), e.unreadList.textContent);
+  ok('…each reason is said once, with what it concerns', e.unreadList.textContent.split(mixed).length === 2 && /Card \(2\); Button/.test(e.unreadList.textContent), e.unreadList.textContent);
+  ok('…and what was worked out instead of read is a reason of its own check, with its place, and the heading counts both', e.unreadList.all('h3')[0].textContent === 'Components: 3 not read, 1 worked out' && e.unreadList.all('h3')[1].textContent === 'Library file: 1 not read'
+    && e.unreadList.all('ul')[0].all('li').at(-1).textContent === 'Variant: worked out from other details, so less certain (1)Tag', e.unreadList.textContent);
+  e = setup().show({ 'component-validator|web': { gaps: [gap('Button | State=Rest | /Icon', 'strokeWeight', 'the layer has more than one stroke weight'), gap('Card | Size=L | /', 'strokeWeight', 'the layer has more than one stroke weight'), gap('Tag', 'textStyle', 'its style resolves to nothing: S:0a1b2c3d4e5f,12:3')] }, 'made-up-check': { gaps: [gap('Row', 'check', 'x')] } });
+  ok('a target is named as the queue names it, and no id reaches the screen', /Web build/.test(e.unreadList.textContent) && /Stroke weight/.test(e.unreadList.textContent)
+    && /Another check/.test(e.unreadList.textContent) && !/\d+:\d|S:[0-9a-f]|\||made-up|component-validator|strokeWeight/.test(e.unreadList.textContent), e.unreadList.textContent);
+  const placesOf = (...at) => setup().show({ 'figma-components-audit': { gaps: at.map((x) => gap(x)) } }).unreadList.all('p')[0].textContent;
+  ok('a place is said whole, so two layers of one component stay two', placesOf('Button | Size=S, State=Hover | /Label', 'Button | State=Rest | /Row/Label', 'Tag > Icon') === 'Button › Size=S, State=Hover › Label; Button › State=Rest › Row/Label; Tag › Icon', placesOf('Button | Size=S, State=Hover | /Label', 'Button | State=Rest | /Row/Label', 'Tag > Icon'));
+  ok('…the variant itself says no layer, and a check keeps its own key', placesOf('Card | Size=L | /') === 'Card › Size=L' && placesOf('Row | structure|overlay|State layer') === 'Row › structure|overlay|State layer', placesOf('Row | structure|overlay|State layer'));
+  ok('a name is never judged by its look: a page named 16:9 is said as it is', placesOf('16:9', '12:34') === '16:9; 12:34', placesOf('16:9', '12:34'));
+  e = setup().show({ 'figma-components-audit': { gaps: Array.from({ length: 30 }, (_, i) => gap(`Part ${i}`)) } });
+  ok('a long group is shown whole, under its count', /: 30 not read/.test(e.unreadList.textContent) && Array.from({ length: 30 }, (_, i) => `Part ${i}`).every((x) => e.unreadList.all('p')[0].textContent.split('; ').includes(x)), e.unreadList.textContent);
+  e = setup().show({ 'figma-components-audit': { gaps: Array.from({ length: 30 }, (_, i) => gap(`Part ${i}`, 'opacity', `reason ${i}`)) } });
+  ok('…and so is a long list of reasons', e.unreadList.all('li').length === 30, e.unreadList.textContent);
+  e = setup().show({ 'figma-components-audit': { gaps: [gap('<img src=x onerror=alert(1)>', 'fill colour', '<b>bold</b>')] } });
+  ok('markup in a gap is shown as text', /<img src=x onerror=alert\(1\)>/.test(e.unreadList.textContent) && /<b>bold<\/b>/i.test(e.unreadList.textContent) && !e.unreadList.all('img').length && !e.unreadList.all('b').length);
+  e = setup().show({ 'figma-components-audit': { gaps: [], assisted: { parent: ['A', 'B'] } } });
+  ok('with nothing unread, what was worked out is still said', !e.unread.hidden && e.unreadCount.textContent === 'The last checks worked out 2 things in this file instead of reading them' && e.unreadList.all('h3')[0].textContent === 'Components: 2 worked out' && /A; B/.test(e.unreadList.textContent), e.unreadCount.textContent + e.unreadList.textContent);
+  const kept = setup(); kept.show(two); kept.els.unreadDialog.open = true; const before = kept.els.unreadList.kids[0];
+  kept.show(JSON.parse(JSON.stringify(two)));
+  ok('a poll that brings the same record leaves the open dialog and its list as they are', kept.els.unreadDialog.open && kept.els.unreadList.kids[0] === before);
+  kept.show({ 'figma-components-audit': { gaps: [gap('Chip')] } });
+  ok('…one that brings another redraws the list and keeps the dialog open', kept.els.unreadDialog.open && /Chip/.test(kept.els.unreadList.textContent) && !/Card/.test(kept.els.unreadList.textContent), kept.els.unreadList.textContent);
+  kept.show(null);
+  ok('…and one with nothing unread, or a change of file, closes it and hides the line, focus on the tab in view', kept.els.unread.hidden && !kept.els.unreadDialog.open && El.focused === kept.els.tab);
+  El.focused = null; kept.show(two); kept.show(null);
+  ok('…a closed one takes focus from nobody', kept.els.unread.hidden && El.focused === null);
+
+  // live and static: both readings hand the page the record with it, by the one get()
+  const src = read('./src/dashboard/api.js'), from = src.indexOf('async get()'), get = src.slice(from, src.indexOf('async patch(', from)).trim().replace(/,$/, '');
+  for (const live of [true, false]) {
+    const DASH = { dataset: {} }, asked = [];
+    const c = vm.createContext({ DASH, ctx: { libKey: 'L' }, window: { DASH_LIBS: [] }, encodeURIComponent, Object, Error,
+      fetch: async (u) => { asked.push(u); if (!live && u.startsWith('/data')) return { ok: false, status: 404 }; return { ok: true, status: 200, json: async () => ({ libraries: { L: { unstated: two } } }) }; } });
+    const rec = await vm.runInContext(`var api = { ${get} }; api.get()`, c);
+    const got = setup().show(rec.libraries.L.unstated);
+    ok(live ? 'the live page shows the line and the dialog\u2019s list' : '…and so does the published copy', (DASH.dataset.readonly === 'yes') === !live && asked.at(-1).startsWith(live ? '/data' : '/audit/')
+      && got.unreadCount.textContent.includes('4 things') && got.unreadList.all('h3').length === 2);
+  }
+  // main.js itself, run whole over stand-ins for what it imports: what it hands renderUnread, when, and what still runs
+  // beside a record it cannot draw
+  const start = async (libraries) => {
+    const any = new Proxy(function () {}, { get: (_, k) => (k === 'then' || k === Symbol.toPrimitive ? undefined : any), set: () => true, apply: () => any });
+    const calls = [], status = { textContent: '' }, m = setup(), said = {}, lib = m.ctx, on = [];
+    const does = (name) => (...a) => { calls.push(name); return a.length ? undefined : null; };
+    const doc = { getElementById: (id) => (id === 'sweepState' ? status : any), addEventListener() {}, hidden: false };
+    const step = run(read('./src/dashboard/record.js'), ['step'], 'record.js', { document: doc, console: { error() {} } }).step;
+    const c = vm.createContext({ ctx: lib, DASH: { dataset: { readonly: 'yes' } }, state: said, step, document: doc, location: { hash: '' }, localStorage: any, window: { DASH_LIBS: [{ key: 'L', roles: ['components'] }, { key: 'M', roles: ['components'] }], DASH_SCRIPTS: { buckets: {} } },
+      addEventListener() {}, setTimeout() {}, clearTimeout() {}, encodeURIComponent, decodeURIComponent, Object, Boolean, Error, Math,
+      onRecord: (fn) => on.push(fn), announce: () => on.forEach((fn) => step('The dashboard', () => fn({ libraries }))), pullRecord: async () => { for (const fn of on) step('The dashboard', () => fn({ libraries })); }, forget() {}, componentFromHash: () => null,
+      renderUnread: (...a) => { calls.push('unread'); m.renderUnread(...a); }, api: { status: async () => ({}), scripts: async () => null, freshness: async () => null }, askClaude: any,
+      ...Object.fromEntries(['build', 'paintAskButtons', 'paintVerify', 'queueStatus', 'loadMeasures', 'paintFiles', 'renderLibrary', 'renderQueuePane', 'renderRuns', 'setFreshness', 'renderChanged', 'renderChecks', 'loadContext', 'loadThread', 'setAsk'].map((x) => [x, does(x)])) });
+    vm.runInContext(read('./src/dashboard/main.js').replace(/^import .*$/gm, ''), c);
+    await new Promise((r) => setTimeout(r, 0));
+    return { calls, status, els: m.els, ctx: lib };
+  };
+  let p = await start({ L: { unstated: two }, M: {} });
+  ok('the page shows what the file in view could not read, before the queue decides whether the file is empty', !p.els.unread.hidden && p.calls.indexOf('unread') >= 0 && p.calls.indexOf('unread') < p.calls.indexOf('build'), p.calls.join());
+  await p.ctx.switchLib('M');
+  ok('…and forgets it on a change of file', p.els.unread.hidden && p.ctx.libKey === 'M');
+  for (const bad of [{ gaps: [null] }, { gaps: [], assisted: { variant: 2 } }]) {
+    p = await start({ L: { unstated: { 'figma-components-audit': bad } } });
+    ok(`an entry that cannot be read (${JSON.stringify(bad)}) is said, and the figures, runs and changed list still show`, /What was not read failed/.test(p.status.textContent) && ['build', 'renderLibrary', 'renderChanged', 'renderRuns', 'renderQueuePane', 'loadContext'].every((x) => p.calls.includes(x)), p.status.textContent + ' ' + p.calls.join());
+  }
+  // the empty file's own words (queue.js)
+  const empty = (unstated, state = {}, lastRuns = []) => { const m = setup(); m.show(unstated); return run(read('./src/dashboard/queue.js'), ['nothingRecorded'], 'queue.js', { state, ctx: { lastRuns }, Object, document: { getElementById: (id) => m.els[id] } }).nothingRecorded(); };
+  ok('a file with nothing recorded says so, and one with a row, a run or something unread or worked out does not', empty(null) && !empty(null, { a: {} }) && !empty(null, {}, [{}]) && !empty(two) && !empty({ 'figma-components-audit': { gaps: [], assisted: { parent: ['A'] } } }));
+}
 console.log(`${n}/${n} passed`);

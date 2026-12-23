@@ -6,9 +6,9 @@
  * prepended, for those node ids alone. (SCOPE was declared inside the walk,
  * so a prepended one was shadowed and the walk always took the whole page.)
  * `unstated` is what it could not read (toolkit-standard §D 15), each gap
- * `{ at: node id, kind, why }` with no value written in its place (a line height or letter spacing also reads 'mixed').
+ * `{ at, id, kind, why }`, `at` the layer by name, `<component> | <variant> | <path>` as the stored audit says it, and `id` its node, with no value written in its place (a line height or letter spacing also reads 'mixed').
  *
- * Small on purpose (~7 KB) so it is pasted per run rather than cached. Every
+ * Small on purpose (~8 KB) so it is pasted per run rather than cached. Every
  * lookup is the async form, because a library file runs under
  * documentAccess: dynamic-page and the sync ones throw there.
  */
@@ -16,8 +16,8 @@ return (async () => {
 // node ids to limit the walk, from a prepended `const SCOPE = [ids];`; absent or empty = every component on the page
 const SCOPED = typeof SCOPE !== 'undefined' && Array.isArray(SCOPE) ? SCOPE : [];
 const paintKinds = (ps) => (ps === figma.mixed || !ps) ? null : ps.filter((p) => p.visible !== false).map((p) => p.type === 'SOLID' ? (p.boundVariables && p.boundVariables.color ? 'VAR' : 'SOLID') : p.type === 'IMAGE' ? 'IMAGE:' + p.scaleMode : p.type);
-const gaps = [], gap = (at, kind, why) => { gaps.push({ at, kind, why }); };
-const walk = async (n) => {
+const gaps = [], gap = (at, id, kind, why) => { gaps.push({ at, id, kind, why }); };
+const walk = async (n, at) => {
   const o = { name: n.name, type: n.type, w: Math.round(n.width), h: Math.round(n.height) };
   if ('x' in n) { o.x = Math.round(n.x); o.y = Math.round(n.y); }
   if ('layoutMode' in n && n.layoutMode !== 'NONE') {
@@ -33,19 +33,19 @@ const walk = async (n) => {
   const placed = o.absolute || !(n.parent && 'layoutMode' in n.parent && n.parent.layoutMode !== 'NONE');
   if (placed && n.type !== 'COMPONENT' && n.constraints && (n.constraints.horizontal !== 'MIN' || n.constraints.vertical !== 'MIN')) o.constraints = n.constraints.horizontal + '/' + n.constraints.vertical;
   if ('clipsContent' in n && n.clipsContent) o.clips = true;
-  if ('fills' in n) { const f = paintKinds(n.fills); if (f && f.length) o.fills = f; if (n.fills === figma.mixed) gap(n.id, 'fills', 'the text has more than one fill'); }
+  if ('fills' in n) { const f = paintKinds(n.fills); if (f && f.length) o.fills = f; if (n.fills === figma.mixed) gap(at, n.id, 'fills', 'the text has more than one fill'); }
   if ('strokes' in n && n.strokes.length) {
     o.strokes = paintKinds(n.strokes); o.strokeAlign = n.strokeAlign;
     // a weight or radius that differs by side or corner, in the fields and order the snapshot's walk records
     if (n.strokeWeight !== figma.mixed) o.strokeWeight = n.strokeWeight;
     else if ('strokeTopWeight' in n) o.strokeSides = [n.strokeTopWeight, n.strokeRightWeight, n.strokeBottomWeight, n.strokeLeftWeight];
-    else gap(n.id, 'strokeWeight', 'the layer has more than one stroke weight');
+    else gap(at, n.id, 'strokeWeight', 'the layer has more than one stroke weight');
     if ('strokesIncludedInLayout' in n) o.strokesInLayout = n.strokesIncludedInLayout;
   }
   if ('cornerRadius' in n && n.cornerRadius) {
     if (n.cornerRadius !== figma.mixed) o.radius = n.cornerRadius;
     else if ('topLeftRadius' in n) o.radius = [n.topLeftRadius, n.topRightRadius, n.bottomRightRadius, n.bottomLeftRadius];
-    else gap(n.id, 'radius', 'the layer has more than one corner radius');
+    else gap(at, n.id, 'radius', 'the layer has more than one corner radius');
     if (n.cornerSmoothing) o.smoothing = n.cornerSmoothing;
   }
   if ('effects' in n && n.effects.length) { o.effect = n.effectStyleId ? 'style' : 'literal'; o.effects = n.effects.filter((e) => e.visible !== false).map((e) => e.type + (e.blurType === 'PROGRESSIVE' ? '_PROGRESSIVE' : '') + (e.type === 'INNER_SHADOW' || e.type === 'DROP_SHADOW' ? (e.spread || (e.boundVariables && e.boundVariables.spread) ? ':spread' : '') : '')); }
@@ -54,26 +54,27 @@ const walk = async (n) => {
   if (n.isMask) o.mask = true;
   if (n.type === 'TEXT') {
     o.text = n.characters.slice(0, 60);
-    if (n.textStyleId === figma.mixed) gap(n.id, 'textStyle', 'the text has more than one text style');
-    else if (n.textStyleId) { const s = await figma.getStyleByIdAsync(n.textStyleId); if (s) o.textStyle = s.name; else gap(n.id, 'textStyle', 'its style resolves to nothing: ' + n.textStyleId); }
+    if (n.textStyleId === figma.mixed) gap(at, n.id, 'textStyle', 'the text has more than one text style');
+    else if (n.textStyleId) { const s = await figma.getStyleByIdAsync(n.textStyleId); if (s) o.textStyle = s.name; else gap(at, n.id, 'textStyle', 'its style resolves to nothing: ' + n.textStyleId); }
     else o.textStyle = 'literal';
     const lh = n.lineHeight; o.lineHeight = lh === figma.mixed ? 'mixed' : lh.unit === 'AUTO' ? 'auto' : lh.unit;
-    if (lh === figma.mixed) gap(n.id, 'lineHeight', 'the text has more than one line height');
+    if (lh === figma.mixed) gap(at, n.id, 'lineHeight', 'the text has more than one line height');
     const ls = n.letterSpacing; o.letterSpacing = ls === figma.mixed ? 'mixed' : ls.unit; o.letterSpacingValue = ls === figma.mixed ? 'mixed' : ls.value;
-    if (ls === figma.mixed) gap(n.id, 'letterSpacing', 'the text has more than one letter spacing');
+    if (ls === figma.mixed) gap(at, n.id, 'letterSpacing', 'the text has more than one letter spacing');
     o.textAutoResize = n.textAutoResize; o.truncation = n.textTruncation; if (n.maxLines) o.maxLines = n.maxLines;
-    if (n.fontSize === figma.mixed) gap(n.id, 'fontSize', 'the text has more than one font size'); else o.fontSize = n.fontSize;
+    if (n.fontSize === figma.mixed) gap(at, n.id, 'fontSize', 'the text has more than one font size'); else o.fontSize = n.fontSize;
   }
   if (n.type === 'INSTANCE') {
     // a broken instance throws "does not exist": a gap; any other error is a real failure and still rejects
     let why = 'the instance has no main component';
     const m = await n.getMainComponentAsync().catch((e) => { if (!/does not exist/.test(e && e.message)) throw e; why = 'its main component does not exist'; });
-    if (m) o.instanceOf = (m.parent && m.parent.type === 'COMPONENT_SET' ? m.parent.name : m.name); else gap(n.id, 'instanceOf', why);
+    if (m) o.instanceOf = (m.parent && m.parent.type === 'COMPONENT_SET' ? m.parent.name : m.name); else gap(at, n.id, 'instanceOf', why);
   }
   // on every layer: a hidden icon or label was walked as shown, and judged as if the build drew it
   if ('visible' in n && !n.visible) o.hidden = true;
   if (n.type === 'INSTANCE' || n.type === 'FRAME' || n.type === 'COMPONENT' || n.type === 'GROUP' || n.type === 'SECTION') {
-    o.children = []; for (const k of n.children) o.children.push(await walk(k)); // instances keep their tree: a nested icon is still a child
+    const seen = {}; // the second layer of one name is `Label[2]`
+    o.children = []; for (const k of n.children) { const i = seen[k.name] = (seen[k.name] || 0) + 1; o.children.push(await walk(k, at + (at.endsWith(' | /') ? '' : '/') + k.name + (i > 1 ? `[${i}]` : ''))); } // instances keep their tree: a nested icon is still a child
   }
   return o;
 };
@@ -81,15 +82,15 @@ const propsOf = (set) => {
   const d = set.componentPropertyDefinitions || {}, out = {};
   const names = Object.keys(d).map((k) => k.split('#')[0]);
   for (const [k, v] of Object.entries(d)) { const name = k.split('#')[0]; if (names.filter((x) => x === name).length === 1) out[name] = v.type === 'VARIANT' ? v.variantOptions : v.type; }
-  for (const name of new Set(names.filter((x, i) => names.indexOf(x) !== i))) gap(set.id, 'property', 'more than one property is named ' + name);
+  for (const name of new Set(names.filter((x, i) => names.indexOf(x) !== i))) gap(set.name, set.id, 'property', 'more than one property is named ' + name);
   return out;
 };
 const roots = SCOPED.length ? await Promise.all(SCOPED.map((id) => figma.getNodeByIdAsync(id))) : figma.currentPage.findAll((n) => (n.type === 'COMPONENT_SET') || (n.type === 'COMPONENT' && n.parent.type !== 'COMPONENT_SET'));
-if (SCOPED.length) roots.forEach((r, i) => { if (!r) gap(SCOPED[i], 'component', 'the SCOPE id resolves to nothing in this file'); });
+if (SCOPED.length) roots.forEach((r, i) => { if (!r) gap(SCOPED[i], SCOPED[i], 'component', 'the SCOPE id resolves to nothing in this file'); });
 const out = [];
 for (const set of roots.filter(Boolean)) {
   const variants = [];
-  for (const v of set.type === 'COMPONENT_SET' ? set.children : [set]) variants.push(await walk(v));
+  for (const v of set.type === 'COMPONENT_SET' ? set.children : [set]) variants.push(await walk(v, `${set.name} | ${v.name} | /`));
   out.push({ name: set.name, props: propsOf(set), variants });
 }
 return { components: out, unstated: { gaps, assisted: {} } };

@@ -33,6 +33,13 @@ ok('its Components page says there are none, with no empty filter', /Components 
 const llms = fs.readFileSync(path.join(out, 'llms.txt'), 'utf8');
 ok('its llms.txt names the project and says it has no components yet', /^# \S/.test(llms) && /None yet/.test(llms) && /\/api\/index\.json/.test(llms), llms.slice(0, 300));
 
+// the Audits page as built: what the last checks could not read is a line outside the queue's pane, so an empty queue
+// still says it, and its button opens the dialog that holds the list
+const audits = fs.readFileSync(path.join(out, 'audits', 'index.html'), 'utf8'), tagAt = (id) => audits.search(new RegExp(`<[^>]*\\bid="${id}"`));
+const tabs = audits.search(/<[^>]*class="[^"]*\bstatus-tabs\b/), line = tagAt('unread'), box = audits.slice(tagAt('unreadDialog')).split('</dialog>')[0];
+ok('its Audits page has the line for what was not read after the tabs and before the queue, hidden until there is some', tabs > 0 && tabs < line && line < tagAt('queuePane') && /^<p[^>]*\bhidden\b/.test(audits.slice(line)), [tabs, line, tagAt('queuePane')].join());
+ok('…and its button opens the dialog that holds the list', /^<p[\s\S]*?<button[^>]*popovertarget="unreadDialog"[^>]*>See which<\/button>/.test(audits.slice(line, audits.indexOf('</p>', line))) && /^<dialog/.test(box) && /id="unreadList"/.test(box), box.slice(0, 300));
+
 // bin/check's page structure judges the site as this tree builds it, never the live one beside the project: a stale
 // live site printing "[object Object]" is not what it reads, and its first line names the project's commit
 // (2026-12-08, reports cf75b5fe and 9cb080b3)

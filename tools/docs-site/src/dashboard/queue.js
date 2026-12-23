@@ -547,6 +547,8 @@ export function settleFirstRun() {
   if (any && DASH.dataset.firstRun === "yes" && (ctx.statusTab === "open" || ctx.statusTab === "ruled")) { selectStatus("changes"); return true; }
   return false;
 }
+// no row, no run, and no line saying what the checks could not read (measures.js renderUnread)
+const nothingRecorded = () => !Object.keys(state).length && !(ctx.lastRuns || []).length && document.getElementById("unread").hidden;
 function applyOwnerFilter() {
   if (settleFirstRun()) return;   // selectStatus ran this again, for the tab it moved to
   const pane = document.getElementById("queuePane");
@@ -616,7 +618,7 @@ function applyOwnerFilter() {
   document.getElementById("filterShowAll").hidden = !narrowed && !fellBack;
   // A file with nothing recorded at all is one empty state, not a toolbar,
   // three tiles and three empty sections.
-  const nothing = !Object.keys(state).length && !(ctx.lastRuns || []).length;
+  const nothing = nothingRecorded();
   DASH.dataset.nothing = nothing ? "yes" : "no";
   document.getElementById("emptyFile").hidden = !nothing;
   if (nothing) document.getElementById("emptyFileWhy").textContent = DASH.dataset.scanned === "no"

@@ -1,5 +1,6 @@
 # Changelog — component-validator
 
+- 2.36.0 (2026-12-23): a gap of the live walk says its component, variant and layer by name in `at`, as the stored audit does, and keeps the node's id in `id`: the dashboard had only ids to show. Case WF6.
 - 2.35.0 (2026-12-23): the live walk names a mixed line height, letter spacing or font size as a gap, reads a stroke weight or corner radius per side or corner where it differs, and no longer stops at a broken instance. Two properties of one name are a gap. Cases WF3 to WF5.
 - 2.34.1 (2026-12-22): the report names the walk's `unstated.gaps` (skill-standard §A clause M). Case WF2.
 - 2.34.0 (2026-12-22): walk-figma.js returns `{ components, unstated }`: a style, a main component, a SCOPE id or a mixed fill it cannot read is a gap with nothing written for it, and the CLI passes the list on (toolkit-standard §D 15).
