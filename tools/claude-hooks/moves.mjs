@@ -14,6 +14,7 @@ import { fileURLToPath } from 'node:url';
 import { addedLines } from './loose-ends.mjs';
 import { appetiteMs, dated, pieceOf, keepOnPiece, stageOrder, reportState } from './stages.mjs';
 import { listOf } from '../toolkit-check/principles.mjs';
+import { events, fold } from './reports.mjs';
 
 const HERE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const main = (dir) => { try { return fs.realpathSync(dir).replace(/(\/\.claude\/worktrees\/[^/]+)+$/, ''); } catch { return ''; } };
@@ -168,7 +169,10 @@ export function movesBrief(plan, measure) {
 
 /* The principles answered one by one (§D 0; the person, 2026-12-23: "All work is held accountable on how they applied
    them"): the form a review and a stage's exit share. The letters and names are §D 0's own list, read here. */
-export const ANSWER = '"<letter>: met — <file:line, or a test file, that shows it>", or "<letter>: not met — report <id>" (an open one), or "<letter>: not met — S<n>" (a stage of the plan not yet done, that owns it)';
+const MET = '"<letter>: met — <file:line, or a test file, that shows it>"';
+export const ANSWER = MET + ', or "<letter>: not met — report <id>" (an open one), or "<letter>: not met — S<n>" (a stage of the plan not yet done, that owns it)';
+// a stage's exit takes no stage alone: what it leaves is a report, held for the stage that builds it
+export const EXIT_ANSWER = MET + ', or "<letter>: not met — report <id>", an open one held for a stage of the plan still to run (bin/report claim <id>, then bin/report hold <id> --why "stage S<n>: <why>")';
 export const principleList = (root = HERE) => { try { return listOf(root).map(({ id, name }) => ({ id, name })); } catch { return []; } };
 const RE = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 /* A text's answers → { <letter>: [what follows "met" or "not met", with it] }: a line opening with the letter (its name may
@@ -203,14 +207,19 @@ function citations(said, trees) {
 }
 /* The plan's stages that may still own a principle not met: not done, and not `but`. */
 export const openStages = (text, plan, but) => (text ? stageOrder(text, plan).stages.filter((s) => !s.done && s.id !== but).map((s) => s.id) : []);
-/* Why one answer does not stand, '' when it does. */
-export function judged(said, { trees, stages = [], report = reportState }) {
+/* The stage a report's hold names ("stage S4", the form reports.mjs heldFor reads), '' where it is held for none. */
+export const heldStage = (id) => /\bstage (S\d+[a-z]?)\b/i.exec(fold(events()).get(id)?.claim?.held?.why || '')?.[1] || '';
+/* Why one answer does not stand, '' when it does. `held`, a stage's exit's alone: gives the stage a report is held for,
+   and "not met" then stands only on an open report held for one of `stages`. */
+export function judged(said, { trees, stages = [], report = reportState, held = null }) {
   const cited = citations(said, trees), wrong = cited.find((c) => c.why);
   if (wrong) return wrong.why;
   if (!/^not/i.test(said)) return cited.length ? '' : 'says met and names no file:line and no test file';
   const ids = [...said.matchAll(/\breport\W+([0-9a-f]{8})\b/gi)].map((m) => m[1].toLowerCase()), owners = said.match(/\bS\d+[a-z]?\b/g) || [];
-  if (ids.some((id) => ['open', 'routed', 'unread'].includes(report(id))) || owners.some((s) => stages.includes(s))) return '';
-  if (ids.length) return `says not met and report ${ids.join(', ')} is not open`;
+  const open = ids.filter((id) => ['open', 'routed', 'unread'].includes(report(id)));
+  if (held ? open.some((id) => stages.includes(held(id))) : open.length || owners.some((s) => stages.includes(s))) return '';
+  if (ids.length && !open.length) return `says not met and report ${ids.join(', ')} is not open`;
+  if (held) return open.length ? `says not met and report ${open.join(', ')} is held for no stage of the plan still to run${stages.length ? ` (${stages.join(', ')})` : ''}` : 'says not met and names no open report';
   return owners.length ? `says not met and ${owners.join(', ')} is no stage of the plan still to run${stages.length ? ` (${stages.join(', ')})` : ''}` : 'says not met and names no open report and no stage that owns it';
 }
 /* What each principle lacks → [{ id, name, why }]. `said`: principleAnswers' shape, or true for one already judged; one

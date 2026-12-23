@@ -36,7 +36,11 @@
  *                                            refused without them; the plan gate holds a stage done only on a logged 0;
  *                                            an exit that passes while a tracked JSON line in the toolkit still names
  *                                            "stage <id>" is logged 1, the lines named (waiversNaming); refused, nothing
- *                                            run, while the stage's own lines settle a gap with no source cited (§D 10)
+ *                                            run, while the stage's own lines settle a gap with no source cited (§D 10),
+ *                                            or while the plan holds no review of the stage's work that answers every
+ *                                            principle and covers its last commit, or a principle's number is worse than
+ *                                            at the stage's start (principlesReview; §D 0); a stage whose exit is
+ *                                            already logged 0 is not asked again
  *
  * The plan is the session's (state-dir.mjs planPath, by CLAUDE_CODE_SESSION_ID) unless --plan names one. Projects are
  * the default projects root's, every registered root's (as --meets reads them), and TOOLKIT_PROJECTS_ROOT's too where it
@@ -51,6 +55,8 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { planPath } from '../claude-hooks/state-dir.mjs';
 import { CURRENT, currentStages, stageRows, exitCommand, logExit, planTitle, stageOrder, orderWarning, loggedExits, cellOf, stageText, noteCurrent, revalidationGaps } from '../claude-hooks/stages.mjs';
+import { EXIT_ANSWER, principleList, principleAnswers, principleGaps, openStages, heldStage, NO_LIST } from '../claude-hooks/moves.mjs';
+import { listOf } from '../toolkit-check/principles.mjs';
 import { importClosure } from './import-closure.mjs';
 import { unresearched } from '../claude-hooks/loose-ends.mjs';
 
@@ -397,6 +403,63 @@ export function waiversNaming(stage, root) {
   return r.stdout.split('\n').filter(Boolean);
 }
 
+/* A stage's work reviewed against the principles before its exit (toolkit-standard §D 0; the person, 2026-12-23: "Each
+   phase must review work against principles before exiting"): a plan block, one line a principle, judged as the push
+   gate judges a review's answers (claude-hooks/moves.mjs). `### Principles review of <stage> at <commit> (<date>)`. */
+const reviewHead = (stage, at, date) => `### Principles review of ${stage} at ${at} (${date})`;
+export function reviewOf(text, stage) {
+  const all = [...String(text || '').matchAll(/^#+ +Principles review of (S\d+[a-z]?) at ([0-9a-f]{7,40}) \((\d{4}-\d{2}-\d{2})\)[ \t]*\n([\s\S]*?)(?=^#+ |(?![\s\S]))/gm)];
+  return all.filter((m) => m[1] === stage).map(([, , at, date, body]) => ({ at, date, body })).sort((a, b) => a.date.localeCompare(b.date)).pop() || null;
+}
+/* The commit a stage's work began from: main's at the last of this plan's other stages to exit (each by its first logged
+   0: one run again moves nothing), so what each exit compares starts where the one before it ended; with none logged,
+   the commit before the day the plan's record says the stage became current. */
+function stageStart(text, plan, stage, git) {
+  const first = new Map();
+  for (const e of loggedExits()) if (e.code === 0 && e.stage !== stage && !first.has(e.stage) && (path.resolve(String(e.plan || '')) === path.resolve(plan) || (e.title && e.title === planTitle(text)))) first.set(e.stage, e.at);
+  const at = [...first.values()].sort().pop() || (currentStages(text).includes(stage) ? `${noteCurrent(plan, stage).since}T00:00:00` : '');
+  return at ? git('rev-list', '-1', '--first-parent', `--before=${at}`, 'HEAD') : '';
+}
+/* The commits of the stage's work after the reviewed one: those its session made, by the Claude-Session trailer each
+   commit carries, and this session's own; every one, where the reviewed commit names no session. */
+function unreviewed(at, git) {
+  const TRAILER = '%(trailers:key=Claude-Session,valueonly,separator=%x20)', session = (s) => s.trim().split('/').pop();
+  const its = session(git('log', '-1', `--format=${TRAILER}`, at)), of = [its, process.env.CLAUDE_CODE_BRIDGE_SESSION_ID].filter(Boolean);
+  return git('log', '--no-merges', `--format=%h%x00%s%x00${TRAILER}`, `${at}..HEAD`).split('\n').filter(Boolean).map((l) => l.split('\0')).filter(([, , s]) => !its || of.includes(session(s))).map(([h, s]) => `${h} ${s}`);
+}
+/* → { said, refused }: each principle's numbers at the stage's start and now, and why the exit waits, '' when it does
+   not. Read in the tree at `root`. */
+function principlesReview(text, plan, stage, root) {
+  const git = (...a) => { const r = spawnSync('git', ['-C', root, ...a], { encoding: 'utf8' }); return r.status === 0 ? r.stdout.trim() : ''; };
+  const list = principleList(root), why = [], head = git('rev-parse', '--short=9', 'HEAD');
+  if (!list.length) return { said: '', refused: ` ${NO_LIST}` };
+  const got = reviewOf(text, stage), at = got && git('rev-parse', '--verify', '--quiet', `${got.at}^{commit}`);
+  if (!got) why.push(`the plan holds no review of ${stage}'s work against the principles`);
+  else {
+    const late = at && git('merge-base', at, 'HEAD') === at ? unreviewed(at, git) : null;
+    if (!late) why.push(`its review is of ${got.at}, which is no commit of this tree's history (a land rebases: name the landed one)`);
+    else if (late.length) why.push(`its review is stale: ${late.length} commit(s) of its work came after ${got.at}; review them, then head the block with the last\n${late.slice(0, 5).map((l) => `    ${l}`).join('\n')}${late.length > 5 ? `\n    and ${late.length - 5} more` : ''}`);
+    const gaps = principleGaps(principleAnswers(got.body, list), { trees: [root], stages: openStages(text, plan, stage), held: heldStage }, list);
+    if (gaps.length) why.push(`its review answers ${list.length - gaps.length} of the ${list.length} principles\n${gaps.map((g) => `    ${g.id} · ${g.name}: ${g.why}`).join('\n')}`);
+  }
+  const write = why.length > 0;
+  // the numbers, by this tree's counters on both trees, one after the other
+  const from = stageStart(text, plan, stage, git), count = (...a) => {
+    const r = spawnSync(process.execPath, [path.join(TOOLKIT, 'tools/toolkit-check/principles.mjs'), '--json', ...a, '--root', root], { encoding: 'utf8', maxBuffer: 1 << 26 });
+    try { return JSON.parse(r.stdout); } catch { why.push(`the principles' numbers were not counted: ${String(r.stderr || r.error?.message || 'nothing printed').trim().split('\n')[0]}`); return {}; }
+  };
+  if (!from) why.push(`where ${stage} began is not known, so its numbers are compared with nothing: no other stage of this plan has a logged exit, and ${stage} is not its "Current stage:"`);
+  const was = from ? count('--at', from) : {}, now = count(), n = (c) => c?.n ?? 'not measured';
+  const said = listOf(root).map((p) => `  ${p.id} · ${p.name}: ${p.parts.filter((x) => x.id).map((x) => `${x.id} ${n(was[x.id])} → ${n(now[x.id])}`).join(', ') || 'no number: its parts are held by tests, or by nothing yet'}`);
+  for (const x of listOf(root).flatMap((p) => p.parts).filter((y) => y.id)) {
+    const a = was[x.id], b = now[x.id], see = `node ${[x.script, ...x.args].join(' ')} --items`;
+    if (b?.why) why.push(`${x.id} is not measured: ${b.why} (${see})`);
+    else if (b && a?.n < b.n) why.push(`${x.id} is worse, ${a.n} at the stage's start and ${b.n} now: bring it back (${see})`);
+  }
+  return { said: `${stage}'s principles, at its start (${from.slice(0, 9) || 'not known'}) → now (${head}):\n${said.join('\n')}`,
+    refused: why.length ? `${why.map((w) => `\n  - ${w}`).join('')}${write ? `\nWrite in the plan, under "# Log"${got ? ', in place of the old one' : ''}, a line a principle, each ${EXIT_ANSWER}:\n${reviewHead(stage, head, new Date().toLocaleDateString('sv'))}\n${list.map((p) => `${p.id}: …`).join('\n')}` : ''}` : '' };
+}
+
 /* The reports a session still has to handle (reports.mjs due), by its id and, while it runs, its name (lock.mjs
    sessionName): { due, note, name }. */
 async function dueFor(ids) {
@@ -481,11 +544,18 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     if (d.due.length && !d.unread) { console.error(`status: ${stage}'s exit is refused, nothing logged: ${d.note}`); process.exit(2); }
     if (d.due.length) console.error(`status: settling not read (${d.unread}); not refusing over these: ${d.note}`);
     if (d.unrouted) console.error(`status: ${d.unrouted}`);
+    // TOOLKIT_STATUS_WAIVERS_ROOT moves the tree the review and the waivers are read in, for the tests only
+    const tree = process.env.TOOLKIT_STATUS_WAIVERS_ROOT || TOOLKIT;
+    // (one already exited, by its logged 0, was asked then)
+    if (!stageOrder(text, file).stages.find((s) => s.id === stage)?.done) {
+      const { said, refused } = principlesReview(text, file, stage, tree);
+      if (said) console.log(said);
+      if (refused) { console.error(`status: ${stage}'s exit is refused, nothing logged:${refused}`); process.exit(2); }
+    }
     const r = spawnSync('sh', ['-c', cmd], { cwd: TOOLKIT, stdio: 'inherit' });
     let code = r.status ?? 1;
     let left = [];
-    // TOOLKIT_STATUS_WAIVERS_ROOT moves where the waivers are read, for the tests only
-    try { left = code === 0 ? waiversNaming(stage, process.env.TOOLKIT_STATUS_WAIVERS_ROOT || TOOLKIT) : []; } catch (e) { console.error(`status: ${e.message}`); code = 1; }
+    try { left = code === 0 ? waiversNaming(stage, tree) : []; } catch (e) { console.error(`status: ${e.message}`); code = 1; }
     if (left.length) { console.error(`status: ${stage}'s exit passed, but ${left.length} waiver(s) still name "stage ${stage}": build each or move it to a later stage\n${left.slice(0, 20).map((l) => `  ${l}`).join('\n')}`); code = 1; }
     logExit({ stage, code, at: new Date().toISOString(), command: cmd, plan: path.resolve(file), title: planTitle(fs.readFileSync(file, 'utf8')), sweep });
     console.log(`status: ${stage} exit ${code} (${cmd}), logged`);
