@@ -33,7 +33,7 @@ ok('Ask quotes the library name and each row\'s where, problem and recommendatio
 
 // Fix this and Fix all: the model's code is shown and approved before the bridge runs it, and stored only then
 const doRow = fnBody(queue, 'fixRows'), planFix = fnBody(queue, 'planFix'), fixUi = lift(queue, 'fixUi');
-const approve = doRow.indexOf('await waitForRun()'), stored = doRow.indexOf('appliedCode: plan.code'), run = doRow.indexOf('bridge.exec(plan.code)');
+const approve = doRow.indexOf('await waitForRun()'), stored = doRow.indexOf('appliedCode: plan.code'), run = doRow.indexOf('bridge.exec(plan.code, { does: "writes", asked: "the fix the person ran" })');
 ok('a fix runs only after the maintainer approves it, and is recorded only then', approve > 0 && approve < stored && stored < run && /if \(!chosen\) \{/.test(doRow));
 ok('only the changes left ticked run', /const chosen = await waitForRun\(\)/.test(doRow) && /for \(let i = 0; i < chosen\.length; i\+\+\)/.test(doRow));
 ok('the approval shows the code and every model sentence as text, never markup', /pre\.textContent = plan\.code/.test(fixUi) && !/innerHTML|insertAdjacentHTML/.test(fixUi + doRow + planFix));

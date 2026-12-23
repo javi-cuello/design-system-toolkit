@@ -13,7 +13,7 @@ const ASKS = "import { keyRefusal } from './draw-target.mjs';\nconst no = keyRef
 const BASE = {
   'tools/component-contract/draw-target.mjs': 'export const keyRefusal = (k) => (k ? "" : "refused");\nexport const other = 1;\n',
   'tools/component-contract/cloud-draw.mjs': 'export function cloudExec(key) { return TOOL; }\nconst TOOL = "use_figma";\n',
-  'tools/figma-audit/services.mjs': "const standIn = (key, code) => call('/exec', { key, code });\nexport { standIn as figmaExec, standIn as figmaBatches };\n",
+  'tools/figma-audit/services.mjs': "const standIn = (key, code, ms, { does }) => call('/exec', { key, code, does });\nexport { standIn as figmaExec, standIn as figmaBatches };\n",
   'tools/figma-audit/server.mjs': "if (url === '/exec') exec(code);\n",
 };
 /* Every door of a tree of these files over the base, file → bad; a file given null is left out. */
@@ -27,7 +27,7 @@ const plain = { 'tools/component-contract/cloud-draw.mjs': 1, 'tools/figma-audit
 const refuses = (f) => `assert.match(run('${f}', PRODUCTION), /refused/);\n`;
 
 assert.deepEqual(read(), plain, 'three ways in that ask nothing are three open doors');
-const D = 'tools/x/draw.mjs', SENDS = "await figmaExec(key, code);\n";
+const D = 'tools/x/draw.mjs', SENDS = "await figmaExec(key, code, 1, { does: 'reads' });\n", SILENT = "await figmaExec(key, code); // does: 'reads'\n";
 assert.equal(read({ [D]: SENDS })[D], 1, 'a new script sending code is one more');
 assert.equal(read({ [D]: ASKS + SENDS, 'tools/x/test-draw.mjs': refuses('draw.mjs') })[D], 0, 'one that asks, its refusal tested, is shut');
 assert.equal(read({ [D]: ASKS + SENDS })[D], 1, 'one that asks with no test seeing it refuse is open');
@@ -40,6 +40,7 @@ assert.equal(read({ 'plugins/p/manifest.json': '{"main":"code.js"}', 'plugins/p/
 // one refusal where the code passes closes its callers, and no other door
 const shut = { 'tools/figma-audit/server.mjs': ASKS + BASE['tools/figma-audit/server.mjs'], 'tools/figma-audit/test-server.mjs': refuses('server.mjs') };
 assert.deepEqual(read({ ...shut, [D]: SENDS }), { 'tools/component-contract/cloud-draw.mjs': 1, 'tools/figma-audit/server.mjs': 0, 'tools/figma-audit/services.mjs': 0, [D]: 0 }, 'the bridge refusing closes the scripts that send through it');
+assert.equal(read({ ...shut, [D]: SILENT })[D], 1, 'one that never says whether it reads or writes stays open: the bridge is given nothing to refuse it by');
 assert.equal(read({ ...shut, [D]: `${SENDS}await cloudExec(key);\n` })[D], 1, 'one that also sends through an open way stays open');
 assert.equal(read({ ...shut, 'plugins/p/manifest.json': '{"main":"code.js"}', 'plugins/p/code.js': "fetch('/exec');\n" })['plugins/p/code.js'], 1, 'a plugin writes by itself: nothing closes it but its own refusal');
 

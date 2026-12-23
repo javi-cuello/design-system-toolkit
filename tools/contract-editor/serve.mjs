@@ -368,7 +368,7 @@ async function sync(body) {
     } finally {
       // (the route the drawing went by, as its one owner says it: report 4067e459; an unreadable setting is no cloud run)
       if ((() => { try { return drawRoute() === 'cloud'; } catch { return false; /* the draw itself refused that setting, said there */ } })()) {
-        try { const { cloudRunner } = await import(path.join(CONTRACT, 'lend.mjs')); const { FORGET } = await import(path.join(CONTRACT, '..', 'snapshot', 'mcp.mjs')); await (await cloudRunner(where.repo, libKey, { into: libKey, keep: false }))(FORGET, 60000); } catch (e) { console.error(`what the patch kept in ${libKey} was not cleared (${String(e && e.message || e).split('\n')[0]})`); }
+        try { const { cloudRunner } = await import(path.join(CONTRACT, 'lend.mjs')); const { FORGET } = await import(path.join(CONTRACT, '..', 'snapshot', 'mcp.mjs')); await (await cloudRunner(where.repo, libKey, { into: libKey, keep: false }))(FORGET, 60000, { does: 'reads' }); } catch (e) { console.error(`what the patch kept in ${libKey} was not cleared (${String(e && e.message || e).split('\n')[0]})`); }
       }
     }
     fs.rmSync(dir, { recursive: true, force: true });

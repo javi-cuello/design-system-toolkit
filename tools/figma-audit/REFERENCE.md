@@ -317,7 +317,7 @@ Several skills write to one project's record, so they write rows the same way. T
 | `GET /` | the docs site (the dashboard is at `/audits/`) |
 | `GET /data`, `PUT /data` | the whole record; a `lib` no record and no routing names is refused, as `/rows` refuses one |
 | `POST /patch` | one entry — how a tick or note is saved without racing the rest; a nested `null` is stored (readers take it as none), a top-level key set to `null` is refused (`rows` would lose every row), and so is an unknown `lib` |
-| `POST /exec` | `{ code, fileKey, timeout }`, and `by`, an id of the caller's own that `/status` gives back, straight to the Figma plugin; the value comes back at `result.result`. A caller outside the page sends `origin: http://127.0.0.1:<port>`, or the answer is `cross_origin`. A script read from disk this way ran 280 s, where the bridge's own call stops at 300 s |
+| `POST /exec` | `{ code, fileKey, timeout, does }`, with `asked` where a write needs it (below), and `by`, an id of the caller's own that `/status` gives back, straight to the Figma plugin; the value comes back at `result.result`. A caller outside the page sends `origin: http://127.0.0.1:<port>`, or the answer is `cross_origin`. A script read from disk this way ran 280 s, where the bridge's own call stops at 300 s |
 | `POST /claude` | proxied to the provider's API (Anthropic, else OpenAI); the route keeps its old name |
 | `GET /status` | is the plugin attached, and to which file; `claude` says whether a model is set up, `ai` names its provider; each file's `busy` is the run holding it and the `by` its caller sent with `/exec`, so a waiting Verify knows its own run. A call over 10 s, or one that timed out, is logged with its time before Figma started it, running and coming back |
 | `GET /scripts` | the **skills'** scripts: the components scanner, sweep, judgement and fix instructions and measures from `figma-components-audit/scanner/`, the file-level scanner from `figma-foundations-audit`, the live reader from `component-validator`, the link check from `figma-variable-audit`, the pairing instruction from `design-code-parity`, the snapshot plugin's code for headless use, and `stages`, the audit's one list of stages (`figma-project-audit/scripts/stages.json`), which the page runs in order |
@@ -342,9 +342,11 @@ code is the whole attack. So every route checks `Origin` against this service's
 own, with `/health` the one exception, because the plugin probes it from its own
 sandbox origin before opening the socket.
 
+**Every call says whether it reads or writes, and a write into a library is refused unless it was asked for.** `does` is `'reads'` (nothing in the file changes but what the run itself puts there and clears) or `'writes'`; a call with neither is refused, and one naming no file is asked about the file it would reach. A write into a file a project registers also needs `asked`, who asked for it, in words: the dashboard's fix a person runs, the contract editor's confirmed update, a screen drawn in place, an approved screens repair. The question has one owner, `draw-target.mjs` `sendRefusal`, and the cloud (`cloud-draw.mjs` `cloudExec`) asks it too. The word is the caller's: a write sent as a read is not caught here.
+
 **A session can use the same bridge.** When the figma-console MCP reports no files
 connected, the project's service may still hold them: `GET /status` lists them, and
-`POST /exec` with `{ code, fileKey, timeout }` and the header
+`POST /exec` with `{ code, fileKey, timeout, does: 'reads' }` and the header
 `origin: http://localhost:<port>` runs the code in the file named; the value comes
 back at `result.result`. A project's dashboard runs on demand and may sit off its own port: find it by its folder (`services.mjs`, `ensureServiceFor`), never by the project block's `port`.
 `bin/audit` (`audit-session.mjs`) is that path for an audit with no API key, the stages the list gives a session, through

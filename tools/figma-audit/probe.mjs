@@ -347,7 +347,7 @@ export const world = (where, own = false, fix = null, { borrow = true } = {}) =>
   serviceFix: process.env.TOOLKIT_BRIDGE_PORT ? `nothing serves port ${process.env.TOOLKIT_BRIDGE_PORT}, which TOOLKIT_BRIDGE_PORT names: the run that set it has ended; unset it` : fix || `the dashboards service starts it when it is opened (http://127.0.0.1:9220/); if that page does not answer, start the service: launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.toolkit.plist`,
   service: (fileKey) => serviceOf(where, fileKey, { borrow }), listeners,
   servicePids: (svc) => { try { return running().filter((x) => x.data && samePath(x.data, svc.data)).map((x) => x.pid); } catch { return []; } },
-  status: (svc) => call(svc, '/status'), exec: (svc, f, code, t) => figmaExec(svc, f, code, t),
+  status: (svc) => call(svc, '/status'), exec: (svc, f, code, t) => figmaExec(svc, f, code, t, { does: 'reads' }),
 });
 
 /* The service the probe checks, and the drawing after it runs its code through: the one TOOLKIT_BRIDGE_PORT names, where

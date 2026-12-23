@@ -65,6 +65,7 @@ import { askIdle, hold, held, inProgress, restartWhenStale } from "../shared/sta
 import { onDemand, IDLE_CODE, LABEL_HEADER } from "./dashboards.mjs";
 import { boundBy } from "./bound.mjs";
 import { PING_MS } from "./services.mjs";
+import { sendRefusal } from "../component-contract/draw-target.mjs";
 import { decoder, MAX_MESSAGE } from "./frames.mjs";
 // The store's own resolver, so a stored spec becomes a tree here exactly as
 // it does in the docs build. Two resolvers would be two answers.
@@ -645,9 +646,13 @@ const DEADLINE = "globalThis.__toolkitDeadline";
 const marked = (n, code, timeout) => `${RUNS} = ${RUNS} || {}; ${RUNS}[${n}] = 1; const __at${n} = Date.now(); const __dl${n} = ${DEADLINE} = Date.now() + ${Number(timeout) || 30000};\ntry {\n${code}\n} finally { ${RAN} = { n: ${n}, at: __at${n}, end: Date.now() }; delete ${RUNS}[${n}]; if (${DEADLINE} === __dl${n}) delete ${DEADLINE}; }`;
 const headOf = (code) => (String(code).match(/const MODE = "([a-z]+)"/) ? `MODE ${String(code).match(/const MODE = "([a-z]+)"/)[1]}` : `${String(code).length} chars`);
 const liveKey = () => { const live = [...plugins.entries()].filter(([, e]) => !e.socket.destroyed); return live.length === 1 ? live[0][0] : null; };
-async function exec(code, timeout = 30000, fileKey = null, by = null) {
-  const key = fileKey || liveKey();
-  if (timeout <= PING_MS || !key || !liveFor(key)) return send(code, timeout, fileKey);
+/* The one way code reaches a file's plugin, so what the call says it does is asked here (draw-target.mjs sendRefusal):
+   `say` is { does, asked }, asked of the file it will reach, the one open where it names none, and sent to that file by
+   its key, so one opened while the call waits never takes it. With none open, or several, send says so and sends nothing. */
+async function exec(code, timeout, fileKey, say, by = null) {
+  const key = fileKey || liveKey(), no = sendRefusal(key, say);
+  if (no && (key || say.does !== "writes")) throw new Error(no);
+  if (timeout <= PING_MS || !key || !liveFor(key)) return send(code, timeout, key);
   const before = flights.get(key) || Promise.resolve();
   let free;
   const mine = new Promise((ok) => { free = ok; }), tail = before.then(() => mine);
@@ -673,7 +678,7 @@ async function exec(code, timeout = 30000, fileKey = null, by = null) {
   let held = false;
   const done = () => { holding.delete(key); free(); if (flights.get(key) === tail) flights.delete(key); };
   try {
-    const r = await send(marked(n, code, left), left, fileKey);
+    const r = await send(marked(n, code, left), left, key);
     if (r && r.success === false && /timed out/i.test(r.error || "")) held = true;
     // (asked before the file is let go, so no later run has written over it; the answer itself is not kept waiting)
     else if (Date.now() - sent >= SLOW_MS) whereItWent(key, n, sent, Date.now());
@@ -1411,7 +1416,7 @@ const server = createServer(held(async (req, res) => {
     }
 
     if (url.pathname === "/exec" && req.method === "POST") {
-      const { code, timeout, fileKey, by } = JSON.parse(await body(req));
+      const { code, timeout, fileKey, by, does, asked } = JSON.parse(await body(req));
       if (!code) return json(res, 400, { error: "code required" });
       // fileKey is how the page says WHICH library it means. Without it any
       // open file will do, which is only safe when exactly one is open.
@@ -1421,7 +1426,7 @@ const server = createServer(held(async (req, res) => {
       // applied; a retry would have started a second run beside the first.
       const STILL = " The code may still be running in Figma and its writes may still land: read what it changed before running it again.";
       try {
-        const result = await exec(code, timeout || 30000, fileKey || null, typeof by === "string" ? by.slice(0, 40) : null);
+        const result = await exec(code, timeout || 30000, fileKey || null, { does, asked }, typeof by === "string" ? by.slice(0, 40) : null);
         if (result && result.success === false && /timed out/i.test(result.error || "")) result.error += STILL;
         return json(res, 200, { ok: true, result });
       }
@@ -1444,7 +1449,7 @@ const server = createServer(held(async (req, res) => {
       let walk;
       // under node fetch's 300 s wait for headers, so a slow walk is said here rather than as "fetch failed" in the client
       try {
-        const r = await exec("const PAGES = " + JSON.stringify(only) + ";\n" + text + "\nreturn __headless();\n", 280000, fileKey || null);
+        const r = await exec("const PAGES = " + JSON.stringify(only) + ";\n" + text + "\nreturn __headless();\n", 280000, fileKey || null, { does: "reads" });
         if (r && r.success === false) return json(res, 200, { ok: false, error: r.error || "the Figma call failed and gave no reason" });
         walk = r && typeof r === "object" && "result" in r ? r.result : r;
       } catch (e) {

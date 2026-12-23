@@ -6,15 +6,17 @@
  *
  * A door is a file whose code can change a Figma file: it names the bridge's /exec route or Figma's use_figma tool, it
  * calls one of the functions that carry code there (CARRIERS), or it is a plugin's main file, which its manifest lets
- * write in whatever file is open. A door that only reads is one too: what it sends is code, and neither the bridge nor
- * use_figma tells a read from a write, so only asking what the file is refuses a library.
+ * write in whatever file is open. A door that only reads is one too: what it sends is code, which nothing tells from a
+ * write but the word its caller sends with it (does: 'reads' or 'writes', draw-target.mjs sendRefusal).
  * It is shut where both hold: its own code calls a refusal of the round trip's owner of that question
  * (tools/component-contract/draw-target.mjs, every export of it named …Refusal), and a tracked test reaches that file by
  * name on a line that expects a refusal. It is covered where all it sends goes through files that are shut (/exec is
- * the bridge's service, SERVES), so one refusal where the code passes closes every caller. Every other door is bad.
+ * the bridge's service, SERVES) and its own code says what it does there (`does`), which is what that refusal reads: one
+ * refusal where the code passes closes every caller that declares. Every other door is bad.
  * What it does not open: a session calling a Figma tool itself, past every script here, and the skills' text and Python
  * that give it code to paste; whether the refusal comes before the first write; and which of the doors a test's helper
- * started, where one helper names two. A script whose own code only reads is bad here too, for the reason above.
+ * started, where one helper names two. Nor whether a script that says it reads writes, nor which of a file's calls says
+ * it: a call that says neither is refused when it is made.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -70,9 +72,10 @@ export function doors(root) {
   const open = new Set(items.filter((i) => i.bad).map((i) => i.file));
   // (what a door sends through: null is Figma itself, which nothing here can shut)
   const through = (f) => { const c = code(read(f)), called = code(read(f), { blank: true }); return [...(/\buse_figma\b/.test(c) ? [null] : []), ...(/['"`]\/exec['"`]/.test(c) ? [f === SERVES ? null : SERVES] : []), ...carriers.filter((n) => from[n] !== f && new RegExp(`${word([n]).source}\\s*\\(`).test(called)).map((n) => from[n])]; };
+  const says = (f) => /(?<![\w$])does(?![\w$])/.test(code(read(f), { blank: true }));
   for (let more = true; more;) {
     more = false;
-    for (const i of items) if (i.bad && i.what !== 'a plugin') { const to = through(i.file); if (to.length && to.every((x) => x && !open.has(x))) { i.bad = 0; open.delete(i.file); more = true; } }
+    for (const i of items) if (i.bad && i.what !== 'a plugin' && says(i.file)) { const to = through(i.file); if (to.length && to.every((x) => x && !open.has(x))) { i.bad = 0; open.delete(i.file); more = true; } }
   }
   return items;
 }

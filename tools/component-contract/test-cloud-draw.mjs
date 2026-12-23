@@ -3,7 +3,10 @@
 // the runner's handling of a lapsed sign-in, a mistyped or repeated call, another file and a part the file no longer
 // keeps; a library's own file left unwritten, the tools' list kept, and one session across turns.
 import assert from 'node:assert/strict';
-import { ascii, unascii, whereDiffers, rateLimited, ACCOUNT_SPENT, parts, callsFor, codeHash, answerOf, streamOf, cloudExec, heldTo, wire, CAP, NS, INLINE } from './cloud-draw.mjs';
+import { ascii, unascii, whereDiffers, rateLimited, ACCOUNT_SPENT, parts, callsFor, codeHash, answerOf, streamOf, cloudExec as doorExec, heldTo, wire, CAP, NS, INLINE } from './cloud-draw.mjs';
+
+// (every run below but the door's own cases says it reads: the files here are made up)
+const cloudExec = (...a) => { const exec = doorExec(...a); return Object.assign((code, ms) => exec(code, ms, { does: 'reads' }), exec); };
 
 let passed = 0;
 const ok = (name, cond, detail) => { assert.ok(cond, `${name}${detail === undefined ? '' : `\n${JSON.stringify(detail).slice(0, 600)}`}`); passed++; console.log(`ok ${name}`); };
@@ -208,6 +211,15 @@ ok('the parts join back into the code', parts(a).join('') === a && parts(b).join
   try {
     const { productionFile } = await import('./cloud-draw.mjs?production');
     ok('a project\'s registered screens and library files are its own; a scratch is not', productionFile('PRODSCR') && productionFile('PRODLIB') && !productionFile('SCRATCH'));
+    // the door (draw-target.mjs sendRefusal): asked before a turn is made or the file read
+    let turns = 0;
+    const CLOUD = 'cloud-draw.mjs', file = fakeFile();
+    const door = async (key, say) => { turns = 0; try { return await doorExec(key, 't', { keep: false, run: async (calls) => { turns++; return { server: 'connected', uses: calls.map((c) => ({ fileKey: key, code: c.code })), sent: [], results: await Promise.all(calls.map((c) => inFile(file, c.code))), cost: 0 }; } })('return 7;', 60000, say); } catch (e) { return e.message; } };
+    const unsaid = await door('SCRATCH'), held = await door('PRODLIB', { does: 'writes' }), heldTurns = turns;
+    ok(`${CLOUD}: a call that does not say whether it reads or writes is refused, no turn made`, /^refused: .*does: 'reads' or 'writes'/.test(unsaid), unsaid);
+    ok(`${CLOUD}: a write into a file a project registers is refused, no turn made`, /^refused: PRODLIB is a file a project registers/.test(held) && heldTurns === 0, held);
+    ok('…the same write runs where the person asked for it', await door('PRODLIB', { does: 'writes', asked: 'the test' }) === 7 && turns === 1);
+    ok('…a read runs, and a write into a scratch file', await door('PRODLIB', { does: 'reads' }) === 7 && await door('SCRATCH', { does: 'writes' }) === 7);
   } finally { if (was === undefined) delete process.env.TOOLKIT_PROJECTS_ROOT; else process.env.TOOLKIT_PROJECTS_ROOT = was; fs2.rmSync(root, { recursive: true, force: true }); }
 }
 { // a call's size is what the request carries: escaped UTF-8 bytes, never characters (item 3b)

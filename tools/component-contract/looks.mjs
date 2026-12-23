@@ -149,7 +149,7 @@ async function main() {
   const rows = [];
   for (const folder of folders) {
     let spec; try { spec = JSON.parse(fs.readFileSync(path.join(dir, folder, 'figma.json'), 'utf8')); } catch { continue; }
-    const run = async (file, code) => { try { return await figmaExec(svc, file, code, 120000); } catch (e) { return { error: String(e.message || e).slice(0, 160) }; } };
+    const run = async (file, code) => { try { return await figmaExec(svc, file, code, 120000, { does: 'reads' }); } catch (e) { return { error: String(e.message || e).slice(0, 160) }; } };
     const drawn = await run(scratch, DRAWN(DRAWN_SET(spec.name, drawingPage(spec.name, own))));
     if (!drawn || drawn.error) { rows.push([folder, null, (drawn && drawn.error) || 'no answer']); continue; }
     // an instance of the published component first: a variant exported where it sits in the library's set is cut by

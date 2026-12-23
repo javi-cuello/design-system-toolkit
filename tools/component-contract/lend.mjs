@@ -71,7 +71,7 @@ export async function cloudRunner(repo, fileKey, { libKey = null, into = fileKey
     // (nothing is kept in the project's library file itself unless the drawing goes there: keepsIn)
     const exec = cloudExec(fileKey, token, { keep: keep === null ? keepsIn(fileKey, { libKey, into }) : keep, say: (x, calls, why) => console.error(why ? `cloud: ${why}` : `cloud: ${x.sent.length} call(s), ${x.ms} ms, $${x.cost.toFixed(4)}, tokens in ${((x.usage || {}).input_tokens || 0) + ((x.usage || {}).cache_creation_input_tokens || 0)}, cached ${(x.usage || {}).cache_read_input_tokens || 0}, out ${(x.usage || {}).output_tokens || 0}`) });
     // (sent without its comments, as the snapshot's own cloud run sends its plugin: what the agent copies is half the size)
-    runners.set(at, (code, ms) => exec(stripped(code), ms));
+    runners.set(at, (code, ms, say) => exec(stripped(code), ms, say));
   }
   return runners.get(at);
 }
@@ -99,7 +99,7 @@ export async function lend(want, { at, exec, cloud, since = 0, now = Date.now(),
   const pairsOf = (ks, from) => ks.map((k) => { const { at: _, lentAt: __, ...x } = from[k]; return [k, x]; });
   // (`unread`: why the last check went unanswered, its error or the file's silence; cleared by one that answers)
   let unread = null;
-  const aliveOf = async (ks, from) => { try { const a = await exec(aliveCode(pairsOf(ks, from)), 60000); unread = Array.isArray(a) ? null : 'the file did not answer which it holds'; return Array.isArray(a) ? new Set(a) : null; } catch (e) { unread = String((e && e.message) || e).split('\n')[0]; return null; } };
+  const aliveOf = async (ks, from) => { try { const a = await exec(aliveCode(pairsOf(ks, from)), 60000, { does: 'reads' }); unread = Array.isArray(a) ? null : 'the file did not answer which it holds'; return Array.isArray(a) ? new Set(a) : null; } catch (e) { unread = String((e && e.message) || e).split('\n')[0]; return null; } };
   const earlier = want.map((x) => x.key).filter((k) => have[k]);
   if (earlier.length) {
     const alive = await aliveOf(earlier, have);
@@ -113,7 +113,7 @@ export async function lend(want, { at, exec, cloud, since = 0, now = Date.now(),
   const ask = want.filter((x) => !have[x.key]);
   let fresh = {}, missing = [];
   if (ask.length) {
-    try { fresh = (await cloud(lendCode(ask), 180000)) || {}; } catch (e) { said.push(`the cloud did not answer: ${String(e.message).split('\n')[0]}; those imported here`); }
+    try { fresh = (await cloud(lendCode(ask), 180000, { does: 'reads' })) || {}; } catch (e) { said.push(`the cloud did not answer: ${String(e.message).split('\n')[0]}; those imported here`); }
     missing = Object.keys(fresh);
     for (let i = 0; missing.length && i < tries; i++) {
       if (i) await sleep(wait);
@@ -137,7 +137,7 @@ export async function namesOf(keys, { at, cloud, now = Date.now() }) {
   const ask = keys.filter((k) => !(k in names));
   if (ask.length) {
     let got = {};
-    try { got = (await cloud(nameCode(ask), 120000)) || {}; } catch { /* the walk names them itself, as before */ }
+    try { got = (await cloud(nameCode(ask), 120000, { does: 'reads' })) || {}; } catch { /* the walk names them itself, as before */ }
     for (const k of ask) if (k in got) { names[k] = got[k]; if (typeof got[k] === 'string') kept[k] = { name: got[k], at: now }; else delete kept[k]; }
     for (const [k, x] of Object.entries(kept)) if (!x || now - (x.at || 0) >= NAMES_MS) delete kept[k];
     writeJson(at, kept);

@@ -57,6 +57,9 @@ export function repairScript({ exempt = houseExempt(), selection = false, write 
 function sameFile(file) { return file ? [`if (figma.fileKey && figma.fileKey !== ${JSON.stringify(file)}) throw new Error("the go was given on another file (${file}): nothing was run");`] : []; }
 
 /* A bridge call that ends the run where a screen could not be put back, its rows kept beside the state file. */
+/* What a run says of its calls, which the bridge and the cloud ask of each (draw-target.mjs sendRefusal): a dry run reads,
+   and a write is the one the person gave its go for (--approved), so the project's own screens file takes it. */
+const saysOf = (write) => (write ? { does: 'writes', asked: "the person's go on the dry run" } : { does: 'reads' });
 const stopping = (run, state, what) => async (...a) => {
   const r = await run(...a);
   if (r && r.stopped) { fs.writeFileSync(state + '.stopped.json', JSON.stringify(r, null, 1)); throw new Error(`${what} stopped: ${r.stopped} (its rows: ${state}.stopped.json)`); }
@@ -90,9 +93,9 @@ export async function repairBatches({ svc, fileKey, screens, state, write = fals
   // (a version in the file's history, once, before its first write: a run taken up where it stopped already saved one.
   // Not a clean undo: Figma may title its last autosave, older than the call, figma-fact:save-version-labels-last-checkpoint;
   // a screen's own undo is its snapshot)
-  const fresh = write ? () => run(svc, fileKey, 'await figma.saveVersionHistoryAsync("Screens repair: before the write"); return true;', 30000) : null;
+  const fresh = write ? () => run(svc, fileKey, 'await figma.saveVersionHistoryAsync("Screens repair: before the write"); return true;', 30000, saysOf(write)) : null;
   const source = repairSource();
-  return ofFile(fileKey, await figmaBatches(svc, fileKey, { items: screens, size: 1, state, per: 100000, fresh, exec: stopping(run, state, 'the repair'), ...(say && { say }), code: (batch) => repairScript({ ...(exempt && { exempt }), write, findings, approved, only: batch, source }) }));
+  return ofFile(fileKey, await figmaBatches(svc, fileKey, { items: screens, size: 1, state, per: 100000, fresh, ...saysOf(write), exec: stopping(run, state, 'the repair'), ...(say && { say }), code: (batch) => repairScript({ ...(exempt && { exempt }), write, findings, approved, only: batch, source }) }));
 }
 
 /* Each library variable the file binds anywhere → its id in the file, from the file's REST JSON: a remote variable's
@@ -229,9 +232,9 @@ export function approvedRelinks(dry) {
 export async function relinkBatches({ svc, fileKey, screens, state, write = false, given, rules = null, exec }) {
   const { figmaBatches, figmaExec } = await import('../../../tools/figma-audit/services.mjs');
   const run = exec || figmaExec;
-  const fresh = write ? () => run(svc, fileKey, 'await figma.saveVersionHistoryAsync("Screens relink: before the write"); return true;', 30000) : null;
+  const fresh = write ? () => run(svc, fileKey, 'await figma.saveVersionHistoryAsync("Screens relink: before the write"); return true;', 30000, saysOf(write)) : null;
   const source = relinkSource();
-  return ofFile(fileKey, await figmaBatches(svc, fileKey, { items: screens, size: 1, state, per: 100000, fresh, exec: stopping(run, state, 'the relinks'), code: (batch) => relinkScript({ only: batch, given, rules, write, source }) }));
+  return ofFile(fileKey, await figmaBatches(svc, fileKey, { items: screens, size: 1, state, per: 100000, fresh, ...saysOf(write), exec: stopping(run, state, 'the relinks'), code: (batch) => relinkScript({ only: batch, given, rules, write, source }) }));
 }
 
 /* The audit before the run against the audit after it: what the run settled, and what it introduced, a change the

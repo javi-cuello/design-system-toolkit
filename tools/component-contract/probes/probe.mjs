@@ -70,7 +70,7 @@ export async function openProbeFile(fileKey) {
   const svc = await startService();
   return {
     // (each probe waits again: a round trip may have started since the last)
-    exec: async (id, code) => { for (; drawing(); await new Promise((ok) => setTimeout(ok, 5000))); return figmaExec(svc, fileKey, wrapped(id, code), 60000); },
+    exec: async (id, code) => { for (; drawing(); await new Promise((ok) => setTimeout(ok, 5000))); return figmaExec(svc, fileKey, wrapped(id, code), 60000, { does: 'writes' }); },
     stop: () => svc.stop(),
   };
 }

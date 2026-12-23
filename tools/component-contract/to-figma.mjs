@@ -6029,7 +6029,11 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   // (allowed past the bridge's budget, services.mjs LONG_MS: a component's drawing runs whole in one call, nine minutes for
   // 300 variants importing their graphics (drawRun), and the library lookup three (lookIn); a screen is a component here)
   const LONG = 'a drawing runs whole in one call (drawRun, up to 540 s), and the library lookup in one (lookIn, 180 s)';
-  const exec = cloud ? async (code, fileKey, timeout) => (await cloudFor(fileKey))(code, timeout) : (code, fileKey, timeout) => figmaExec(svc, fileKey, code, timeout, { long: LONG });
+  const sent = (say) => (cloud ? async (code, fileKey, timeout) => (await cloudFor(fileKey))(code, timeout, say) : (code, fileKey, timeout) => figmaExec(svc, fileKey, code, timeout, { long: LONG, ...say }));
+  // (what each call says it does, asked again where it passes, draw-target.mjs sendRefusal: every one here reads but the
+  // drawing; that one is asked for in a registered file only where the gates above let it: the editor's confirmed update
+  // of the library, and a screen the person had drawn in place)
+  const exec = sent({ does: 'reads' }), draws = sent({ does: 'writes', asked: target && into === libraryOf(label).libKey && process.env.TOOLKIT_LIBRARY_UPDATE === 'contract-editor' ? "the contract editor's confirmed update" : screenAt && inPlaceAsked ? 'the screen drawn in place, --in-place' : null });
   // the library the drawing takes its components, styles and variables from, as every tool chooses it (libraryOf)
   const settings = drawSettings(libraryOf(label)); if (sourceLib) settings.libKey = sourceLib; const { libKey } = settings;
   // (a run that would keep its parts in a project's own registered file, through the cloud or a lend, runs only under a
@@ -6267,7 +6271,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     if (want.length) lentSaid = `${Object.keys(r.lent).length} of ${want.length} import(s) through the cloud (${r.asked} asked now), taken here by id${r.said.length ? ` (${r.said.join('; ')})` : ''}`;
   }
   if (screenAt && c.localMains) keys.localMains = c.localMains;
-  const { res, ms, notes } = await drawRun((code, timeout) => exec(code, into, timeout), c, keys, { into, project: label, own: !!libKey && into === libKey, patch: target, axisOrder, sizeAxis, imageVariant, mains: mainsOf, whole: wholeFrom, cut: cutFrom, arrangement, cloud, screen: screenAt ? { ...(screenAt !== 'new' && { into: screenAt }), ...(rebuild && { rebuild: true }), ...(inPlaceAsked && { inPlace: true }), ...(asTemplate && { template: true }) } : null }).catch((e) => {
+  const { res, ms, notes } = await drawRun((code, timeout) => draws(code, into, timeout), c, keys, { into, project: label, own: !!libKey && into === libKey, patch: target, axisOrder, sizeAxis, imageVariant, mains: mainsOf, whole: wholeFrom, cut: cutFrom, arrangement, cloud, screen: screenAt ? { ...(screenAt !== 'new' && { into: screenAt }), ...(rebuild && { rebuild: true }), ...(inPlaceAsked && { inPlace: true }), ...(asTemplate && { template: true }) } : null }).catch((e) => {
     if (target && !/^refused:/.test(e.message)) console.error(`failed: ${e.message.split('\n')[0]}${/version history|given up on/.test(e.message) ? '' : `; the library set may have been changed partway: restore the version named Before the contract editor updated ${p.name} from the version history`}`);
     else console.error(e.message);
     // (both written, then the exit: a pipe on macOS is written later, and an exit at once can cut the line)

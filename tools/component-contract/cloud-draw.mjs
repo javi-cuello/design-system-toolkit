@@ -1,6 +1,6 @@
 /*
  * The drawing's code run through Figma's cloud `use_figma`, with no Figma app open: the same code the Desktop Bridge
- * runs, carried another way. `cloudExec(...)` returns an exec(code, ms) for to-figma.mjs, as figmaExec is for the bridge.
+ * runs, carried another way. `cloudExec(...)` returns an exec(code, ms, { does, asked }) for to-figma.mjs, as figmaExec is for the bridge.
  *
  * What differs from the bridge (probed in a scratch file, 2026-12-04):
  *   - only an agent reaches use_figma, so each exec is turns of a headless `claude -p`, one a call: the model reads the
@@ -24,7 +24,7 @@ import http from 'node:http';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
-import { registeredFiles } from './draw-target.mjs';
+import { registeredFiles, sendRefusal } from './draw-target.mjs';
 
 const require = createRequire(import.meta.url);
 const { limited } = require('../shared/figma-rest.cjs');
@@ -476,7 +476,8 @@ export function startBroker({ node = process.execPath, log = 'ignore' } = {}) {
   });
 }
 
-/* An exec(code, ms) that runs code in `fileKey` through the cloud: the parts it needs kept first (once per file), the
+/* An exec(code, ms, { does, asked }) that runs code in `fileKey` through the cloud, each call saying whether it reads or
+   writes, refused before a turn is made where draw-target.mjs sendRefusal says so: the parts it needs kept first (once per file), the
    run's answer read back. A sign-in that has lapsed stops at once, named; a call not held (its file read elsewhere, in
    part or not at all, or no answer) is made again, twice at most; a call in another file is refused (heldTo). With
    `keep` false, nothing is written into the file but what the code itself does. `say` hears each turn's cost; `run`
@@ -484,7 +485,9 @@ export function startBroker({ node = process.execPath, log = 'ignore' } = {}) {
 export function cloudExec(fileKey, token, { run = process.env.TOOLKIT_CLOUD_BROKER ? brokered(process.env.TOOLKIT_CLOUD_BROKER) : session, read = readRoot, readKept = readAnswer, say = () => {}, tries = 3, keep = true, sleep = (ms) => new Promise((ok) => setTimeout(ok, ms)), limitWait = 65000, limitWaits = 3, jitter = Math.random } = {}) {
   let kept = null, cap = CAP, shrunk = 0;
   const spent = { sessions: 0, cost: 0, input: 0, output: 0, cached: 0 };
-  const exec = async (code, ms = 120000) => {
+  const exec = async (code, ms = 120000, { does, asked } = {}) => {
+    const no = sendRefusal(fileKey, { does, asked });
+    if (no) throw new Error(no);
     if (!kept) kept = keep ? (await read(fileKey, token)).parts : new Set();
     // (the limit's waits are this call's own: a long run meets the limit many times, each wait recovering)
     let waited = 0;

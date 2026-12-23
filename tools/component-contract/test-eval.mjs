@@ -1252,7 +1252,7 @@ ok('a panel\'s accept replaces its own components and keeps every other\'s', JSO
     for (let i = 0; i < 60 && !files.includes('SCRATCH'); i++) { await new Promise((r) => setTimeout(r, 100)); files = ((await statusOf({ port: svc.port })).files || []).map((x) => x.fileKey); }
     ok('a bridge plugin connected to the run\'s service is listed by its file', files.includes('SCRATCH'));
     const via = drawServiceFor('/another/project/audit', { env: { TOOLKIT_BRIDGE_PORT: String(svc.port) } });
-    ok('a draw\'s code reaches that file through the run\'s service, vouched as this checkout\'s', (await figmaExec(via, 'SCRATCH', 'return 1', 5000)) === 1);
+    ok('a draw\'s code reaches that file through the run\'s service, vouched as this checkout\'s', (await figmaExec(via, 'SCRATCH', 'return 1', 5000, { does: 'reads' })) === 1);
   } finally {
     if (sock) sock.destroy();
     if (svc) await svc.stop();

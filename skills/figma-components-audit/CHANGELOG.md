@@ -1,5 +1,6 @@
 # Changelog — figma-components-audit
 
+- 2.74.1 (2026-12-23): the service's `POST /exec` is documented as it is now asked: each call says whether it reads or writes, or is refused.
 - 2.74.0 (2026-12-23): a stored run's output carries no `at`: the same store gives the same output on any day. Case A146.
 - 2.73.1 (2026-12-22): the report names a stored run's `unstated.gaps` as not checked (skill-standard §A clause M). Case A164.
 - 2.73.0 (2026-12-22): a stored run names each fact the store lacks, by layer, in `unstated` (toolkit-standard §D 15), in place of `unplaced`. An unknown colour is no longer read as black, an unmatched instance as the first variant, or an unknown weight as 400. A slanted face reads as its weight.

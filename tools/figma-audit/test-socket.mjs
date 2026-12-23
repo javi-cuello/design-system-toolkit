@@ -24,6 +24,10 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "audit-socket-"));
 fs.mkdirSync(path.join(dir, "audit"));
+// a made-up project's own library, registered, and the only projects root the service sees
+const projects = path.join(dir, "projects"), home = path.join(projects, "acme", "figma-design-system");
+fs.mkdirSync(home, { recursive: true });
+fs.writeFileSync(path.join(home, "design-system-context.md"), "# acme\n\n```json snapshot-routing\n" + JSON.stringify({ files: { library: [{ key: "REALLIB", id: "IDL", roles: ["components", "tokens"] }] } }) + "\n```\n");
 let server = null, log = "";
 const done = () => { if (server) server.kill(); fs.rmSync(dir, { recursive: true, force: true }); };
 process.on("exit", done);
@@ -31,7 +35,7 @@ process.on("exit", done);
 // dials in (it scans 9223–9232, the flake this had), and a machine whose ten bridge ports are all held still runs it
 const up = await onFreePort([await freePort()], async (port) => {
   log = "";
-  const s = server = spawn("node", [path.join(HERE, "server.mjs"), "--data", path.join(dir, "audit"), "--port", String(port), "--key-file", path.join(dir, "no-key"), "--openai-key-file", path.join(dir, "no-key")], { stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, ANTHROPIC_API_KEY: "", OPENAI_API_KEY: "", FIGMA_AUDIT_TEST_PORT: "1" } });
+  const s = server = spawn("node", [path.join(HERE, "server.mjs"), "--data", path.join(dir, "audit"), "--port", String(port), "--key-file", path.join(dir, "no-key"), "--openai-key-file", path.join(dir, "no-key")], { stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, ANTHROPIC_API_KEY: "", OPENAI_API_KEY: "", FIGMA_AUDIT_TEST_PORT: "1", TOOLKIT_PROJECTS_ROOT: projects, TOOLKIT_ROUND_TRIP_ROOTS: "" } });
   s.stdout.on("data", (c) => { log += c; });
   s.stderr.on("data", (c) => { log += c; });
   for (let i = 0; i < 80 && !log.includes("figma audit") && s.exitCode === null; i++) await sleep(100);
@@ -75,7 +79,7 @@ function connect({ host = `localhost:${PORT}`, origin = "null", pongs = true } =
 // 127.0.0.1, not localhost: the service holds only that stack, and localhost may resolve to another listener on ::1
 const base = `http://127.0.0.1:${PORT}`;
 const status = async () => (await (await fetch(`${base}/status`)).json());
-const exec = (code, fileKey) => fetch(`${base}/exec`, { method: "POST", headers: { origin: base, "content-type": "application/json" }, body: JSON.stringify({ code, fileKey, timeout: 4000 }) }).then((r) => r.json());
+const exec = (code, fileKey, say = { does: "reads" }) => fetch(`${base}/exec`, { method: "POST", headers: { origin: base, "content-type": "application/json" }, body: JSON.stringify({ code, fileKey, timeout: 4000, ...say }) }).then((r) => r.json());
 const waitFor = async (f, ms = 6000) => { for (let t = 0; t < ms; t += 50) { if (await f()) return true; await sleep(50); } return false; };
 
 try {
@@ -84,6 +88,33 @@ try {
 
   const none = await exec("return 0");
   ok("a call with no plugin connected says so, and is not left waiting", none.ok === false && none.error === "plugin_not_connected");
+
+  // the door (draw-target.mjs sendRefusal): what a call says it does, and what the file it reaches is. The library is the
+  // only file open here, so a call naming none reaches it; the plugin is answered for, so a call let through comes back
+  const SERVER = "server.mjs";
+  const library = await connect();
+  library.send({ type: "FILE_INFO", data: { fileKey: "REALLIB", fileName: "Acme library" } });
+  await waitFor(async () => (await status()).files.some((f) => f.fileKey === "REALLIB"));
+  const ran = (c, code) => c.got.some((m) => m.method === "EXECUTE_CODE" && m.params.code.includes(code));
+  const door = async (c, code, fileKey, say) => {
+    const p = exec(code, fileKey, say), m = await Promise.race([p.then(() => null), waitFor(() => ran(c, code)).then(() => c.got.find((x) => x.params && x.params.code.includes(code)))]);
+    if (m) c.send({ id: m.id, result: { success: true, result: code } });
+    return p;
+  };
+  const refusedBy = (name, r, code, says) => ok(name, r.ok === false && /^refused: /.test(r.error) && says.test(r.error) && !ran(library, code));
+  refusedBy(`${SERVER}: a call that does not say whether it reads or writes is refused, never sent`, await door(library, "return 'd1'", "REALLIB", {}), "return 'd1'", /does: 'reads' or 'writes'/);
+  refusedBy(`${SERVER}: a write into a file a project registers is refused, never sent`, await door(library, "return 'd2'", "REALLIB", { does: "writes" }), "return 'd2'", /REALLIB is a file a project registers/);
+  refusedBy(`${SERVER}: a write naming no file is refused where the one open is registered`, await door(library, "return 'd3'", null, { does: "writes" }), "return 'd3'", /REALLIB is a file a project registers/);
+  ok("the same write goes through where the person asked for it, named or not", (await door(library, "return 'd4'", "REALLIB", { does: "writes", asked: "the test" })).ok && (await door(library, "return 'd5'", null, { does: "writes", asked: "the test" })).ok && ran(library, "'d4'") && ran(library, "'d5'"));
+  ok("a read goes through", (await door(library, "return 'd6'", "REALLIB", { does: "reads" })).ok && ran(library, "'d6'"));
+  library.s.destroy();
+  await waitFor(async () => !(await status()).files.length);
+  const scratch = await connect();
+  scratch.send({ type: "FILE_INFO", data: { fileKey: "SCRATCH", fileName: "Scratch" } });
+  await waitFor(async () => (await status()).files.some((f) => f.fileKey === "SCRATCH"));
+  ok("a write into a file no project registers goes through, named or not", (await door(scratch, "return 'd7'", "SCRATCH", { does: "writes" })).ok && (await door(scratch, "return 'd8'", null, { does: "writes" })).ok);
+  scratch.s.destroy();
+  await waitFor(async () => !(await status()).files.length);
 
   const plugin = await connect();
   ok("the bridge's socket, Origin null, is taken", plugin.upgraded);
@@ -127,7 +158,7 @@ try {
   // one code run at a time per file, held in the service: every caller (the tools, the dashboard page's own /exec) waits
   // there, until the plugin answers, and past a timeout until the run's mark is gone (2026-12-12: two large calls at
   // once dropped the plugin; a call that timed out still ran in Figma). A ping (10 s or less) is never held.
-  const long = (code) => fetch(`${base}/exec`, { method: "POST", headers: { origin: base, "content-type": "application/json" }, body: JSON.stringify({ code, fileKey: "FILE", timeout: 20000, by: code.slice(8, 13) }) }).then((r) => r.json());
+  const long = (code) => fetch(`${base}/exec`, { method: "POST", headers: { origin: base, "content-type": "application/json" }, body: JSON.stringify({ code, fileKey: "FILE", timeout: 20000, does: "reads", by: code.slice(8, 13) }) }).then((r) => r.json());
   const sentCode = (frag) => plugin.got.find((m) => m.method === "EXECUTE_CODE" && m.params.code.includes(frag));
   const a = long("return 'big-a'"), b = long("return 'big-b'");
   await waitFor(async () => !!sentCode("big-a"));
@@ -163,7 +194,7 @@ try {
   // a call queued behind a run that outlasts the queued call's own time fails then, naming the run, never waiting in silence
   const slow = long("return 'big-c'");
   await waitFor(async () => !!sentCode("big-c"));
-  const queuedP = fetch(`${base}/exec`, { method: "POST", headers: { origin: base, "content-type": "application/json" }, body: JSON.stringify({ code: "return 'big-d'", fileKey: "FILE", timeout: 11000 }) }).then((r) => r.json());
+  const queuedP = fetch(`${base}/exec`, { method: "POST", headers: { origin: base, "content-type": "application/json" }, body: JSON.stringify({ code: "return 'big-d'", fileKey: "FILE", timeout: 11000, does: "reads" }) }).then((r) => r.json());
   await sleep(200);
   const afterP = long("return 'big-e'");
   const queued = await queuedP;
@@ -234,7 +265,7 @@ try {
   const { figmaExec } = await import("./services.mjs");
   const svc = { port: PORT, data: path.join(dir, "audit") };
   const said = [];
-  const late = figmaExec(svc, "LATE", "return 7", 4000, { within: 8000, every: 200, say: (m) => said.push(m) });
+  const late = figmaExec(svc, "LATE", "return 7", 4000, { does: "reads", within: 8000, every: 200, say: (m) => said.push(m) });
   await sleep(1200);
   const rejoin = await connect();
   rejoin.send({ type: "FILE_INFO", data: { fileKey: "LATE", fileName: "Back again" } });
@@ -243,13 +274,13 @@ try {
   if (asked) rejoin.send({ id: asked.id, result: { success: true, result: 7 } });
   ok("a call to a file whose bridge is away waits for it to connect, then runs", (await late) === 7);
   ok("…saying so once", said.length === 1 && /LATE/.test(said[0]) && /8 s/.test(said[0]), said.join(" | "));
-  const t0 = Date.now(), gaveUp = await figmaExec(svc, "NEVER", "return 8", 4000, { within: 1000, every: 200, say: () => {} }).catch((e) => e);
+  const t0 = Date.now(), gaveUp = await figmaExec(svc, "NEVER", "return 8", 4000, { does: "reads", within: 1000, every: 200, say: () => {} }).catch((e) => e);
   ok("a file that does not come back fails once the wait is over", gaveUp instanceof Error && /^wrong_file_not_open/.test(gaveUp.message) && Date.now() - t0 >= 1000, gaveUp.message);
-  const t1 = Date.now(), again = await figmaExec(svc, "NEVER", "return 9", 4000, { within: 1000, every: 200, say: () => {} }).catch((e) => e);
+  const t1 = Date.now(), again = await figmaExec(svc, "NEVER", "return 9", 4000, { does: "reads", within: 1000, every: 200, say: () => {} }).catch((e) => e);
   ok("…and the next call to it fails at once, never waiting a second time", again instanceof Error && Date.now() - t1 < 900, `${Date.now() - t1} ms`);
   // parallel calls to one file whose bridge is away say so once between them
   const told = [];
-  const two = [1, 2].map((i) => figmaExec(svc, "PAIR", `return ${i}`, 4000, { within: 8000, every: 200, say: (m) => told.push(m) }));
+  const two = [1, 2].map((i) => figmaExec(svc, "PAIR", `return ${i}`, 4000, { does: "reads", within: 8000, every: 200, say: (m) => told.push(m) }));
   await sleep(600);
   const pair = await connect();
   pair.send({ type: "FILE_INFO", data: { fileKey: "PAIR", fileName: "Pair" } });
@@ -259,7 +290,7 @@ try {
   // a service that is restarting is waited for with no file named too: nothing was sent
   const shut = await freePort();
   const gone = { port: shut, data: path.join(dir, "audit") }, heard = [];
-  const t2 = Date.now(), refusedNoFile = await figmaExec(gone, null, "return 1", 1000, { within: 800, every: 200, say: (m) => heard.push(m) }).catch((e) => e);
+  const t2 = Date.now(), refusedNoFile = await figmaExec(gone, null, "return 1", 1000, { does: "reads", within: 800, every: 200, say: (m) => heard.push(m) }).catch((e) => e);
   ok("a service not answering is waited for with no file named, said once, then fails", refusedNoFile instanceof Error && Date.now() - t2 >= 800 && heard.length === 1, `${refusedNoFile && refusedNoFile.message} ${heard.join("|")}`);
   console.log(`${n}/${n} passed`);
 } finally { done(); }

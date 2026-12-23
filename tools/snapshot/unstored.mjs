@@ -91,7 +91,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     // (one route: the project's docs service, the one serviceOf finds or starts; under a trial root it starts none)
     if (!svc) { console.error(`${label}: no docs service serves ${where.audit} for ${file}: start it with node tools/figma-audit/server.mjs --data ${where.audit} --port ${where.port || "<the project's own port, from its project block>"}, then run the Desktop Bridge plugin in that file (--offline lists the mains alone)`); process.exit(2); }
     let answers;
-    try { answers = await figmaExec(svc, file, inFile(rows.map((u) => u.id).filter(Boolean)), 60000); } catch (e) { console.error(`${label}: ${e.message}`); process.exit(2); }
+    try { answers = await figmaExec(svc, file, inFile(rows.map((u) => u.id).filter(Boolean)), 60000, { does: 'reads' }); } catch (e) { console.error(`${label}: ${e.message}`); process.exit(2); }
     const byId = new Map((Array.isArray(answers) ? answers : []).map((a) => [a.id, a]));
     for (const u of rows) console.log(line(u, u.id ? kindOf(byId.get(u.id), u.key) : { kind: 'unasked', why: 'the instance recorded no id' }));
   }

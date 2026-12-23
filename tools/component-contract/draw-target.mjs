@@ -3,7 +3,8 @@
    --patch, --verify, --lookup), looks.mjs and the contract editor ask it before any probe, lock or call to Figma. The files the projects register are listed
    here once, for it, the screens leg's own gate (to-figma.mjs screenTargetRefusal) and what a run clears when it ends
    (cloud-draw.mjs productionFile). A key says nothing of what the file is, so eval.mjs and to-figma.mjs also ask
-   Figma before a run's first write (targetFileRefusal). Tested by test-draw-target.mjs. */
+   Figma before a run's first write (targetFileRefusal). And what any call into Figma is asked where it passes, by the
+   two doors every script's code goes through (sendRefusal): the bridge's service and the cloud. Tested by test-draw-target.mjs. */
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
@@ -70,6 +71,24 @@ export function registeredFiles(P = req('../snapshot/projects.cjs')) {
    with no call to Figma, so a branch of a library, or a published library no project registers, is not known here. */
 export function screensWriteRefusal(key, { notScreens, unread } = registeredFiles()) {
   return keyRefusal(key) || (notScreens.has(key) ? `${key} is registered as a library or a docs file, not as a screens file: the screens repair never writes there` : registeredRefusal(key, { unread }));
+}
+
+/* Why a call is not sent into the file `key`, one line starting "refused", or null: asked of every call by the bridge's
+   service (figma-audit/server.mjs exec) and the cloud (cloud-draw.mjs cloudExec), whatever gate its caller asked before.
+   `does`: 'reads', nothing in the file is changed but what the run itself puts there and clears (a temporary page, a
+   claim, its kept parts, an import), or 'writes', anything else. A write into a file a project registers needs `asked`:
+   in words, who asked for that write. No default: a call that says neither is refused, never taken as a read. The word is
+   the caller's own, so a write sent as a read passes here; and a branch of a library is not known to be one
+   (targetFileRefusal asks Figma that, before a drawing). `facts` is read for a write alone, so a read costs nothing. */
+export function sendRefusal(key, { does, asked = null, facts = registeredFiles } = {}) {
+  if (does !== 'reads' && does !== 'writes') return "refused: a call into Figma says what it does there, does: 'reads' or 'writes', and this one does not (a dashboard page open since before that was asked: reload it)";
+  if (does === 'reads') return null;
+  if (!key) return 'refused: a write names no file, so nothing says whose it is: name the file';
+  const bad = keyRefusal(key);
+  if (bad) return `refused: ${bad}`;
+  if (typeof asked === 'string' && asked.trim()) return null;
+  const known = facts(), no = known.toolkitLibraries.has(key) ? null : registeredRefusal(key, known);
+  return no && `refused: ${no}, unless the person asked for that write (asked: '<who asked>')`;
 }
 
 /* What drawTargetRefusal is asked with, for one project: { scratch, libKey } and registeredFiles', or { error }. */

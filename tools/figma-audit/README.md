@@ -54,7 +54,7 @@ node tools/figma-audit/check-services.mjs
 
 ## Calls into Figma
 
-Every tool runs code in a file through `services.mjs` `figmaExec`, which keeps Figma from dropping the plugin. It sends one call at a time per file, and refuses a call allowed over two minutes unless the caller says why. A long job runs in short batches through `figmaBatches`, and resumes where it stopped. The rules are under [One call at a time per file](REFERENCE.md#one-call-at-a-time-per-file).
+Every tool runs code in a file through `services.mjs` `figmaExec`, which keeps Figma from dropping the plugin. It sends one call at a time per file, and refuses a call allowed over two minutes unless the caller says why. Each call says `does: 'reads'` or `'writes'`, and the service refuses one that does not, and a write nobody asked for into a library. A long job runs in short batches through `figmaBatches`, and resumes where it stopped. The rules are under [One call at a time per file](REFERENCE.md#one-call-at-a-time-per-file).
 
 The service also runs one call at a time per file, so the dashboard page waits its turn too. The figma-console MCP's own execute tool is outside both, so it can still run beside a tool's call.
 

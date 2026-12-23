@@ -45,6 +45,16 @@ ok('the toolkit\'s own copy of a public library is drawn in place, and only by t
   assert.match(why({ into: 'LIB', toolkitLibraries }) || '', /is not its scratch file/);
 });
 
+// what any call into Figma says of itself (sendRefusal), asked by the two doors: server.mjs exec and cloud-draw.mjs cloudExec
+{ const list = { registered: new Set(['LIB', 'SCREENS', 'KIT']), unread: [{ doc: 'broken.md', text: 'key: ODDLIB' }], toolkitLibraries: new Set(['KIT']) };
+  const send = (key, say) => D.sendRefusal(key, { ...say, facts: () => list });
+  ok('a call that does not say whether it reads or writes is refused, in any file', () => { for (const key of ['LIB', 'SCRATCH', null]) for (const does of [undefined, null, '', 'write', true]) assert.match(send(key, { does }) || '', /^refused: .*does: 'reads' or 'writes'/); assert.match(D.sendRefusal('SCRATCH') || '', /^refused: /); });
+  ok('a write into a file a project registers is refused, and one a document that cannot be read may name', () => { for (const key of ['LIB', 'SCREENS']) assert.match(send(key, { does: 'writes' }) || '', new RegExp(`^refused: ${key} is a file a project registers`)); assert.match(send('ODDLIB', { does: 'writes' }) || '', /broken\.md, which cannot be read/); });
+  ok('the same write passes where the person asked for it, said in words: a bare true is no answer', () => { assert.equal(send('LIB', { does: 'writes', asked: 'the confirmed update' }), null); for (const asked of [true, '', ' ', 1]) assert.match(send('LIB', { does: 'writes', asked }) || '', /^refused: /); });
+  ok('a read passes in any file, the registry never read', () => { for (const key of ['LIB', 'SCRATCH', null]) assert.equal(D.sendRefusal(key, { does: 'reads', facts: () => { throw new Error('read'); } }), null); });
+  ok('a write into a file no project registers passes, and into the toolkit\'s own copy of a public library', () => { for (const key of ['SCRATCH', 'KIT']) assert.equal(send(key, { does: 'writes' }), null); });
+  ok('a write naming no file, or by an address, is refused, asked for or not', () => { for (const asked of [null, 'the person']) { assert.match(send(null, { does: 'writes', asked }) || '', /^refused: .*names no file/); assert.match(send('LIB/branch/B', { does: 'writes', asked }) || '', /write the file's key alone/); } }); }
+
 // what the file itself is, asked of Figma once a run: each answer here is a made-up one
 { const asked = [], published = [], list = { registered: new Set(['LIB']), unread: [] };
   const file = (key, body, { status = 200, token = 'none', release = async () => null } = {}) => D.targetFileRefusal(key, { token, facts: () => list, published: (key) => { published.push(key); return release(); }, sleep: async () => {}, fetch: async (u) => { asked.push(String(u)); return { status, ok: status < 400, headers: { get: () => null }, json: async () => body, text: async () => JSON.stringify(body) }; } });

@@ -70,7 +70,7 @@ What Figma and CSS can each say for a component, one row per capability (family,
 
 ### `cloud-draw.mjs`
 
-Carries the drawing's code through Figma's cloud, the route chosen per job where the bridge is unfit or not asked for (the bridge draws by default). `cloudExec(fileKey, token)` is the exec `to-figma.mjs` runs its calls through, as `figmaExec` is the bridge's. `parts` cuts the code by line hash, and `callsFor` makes the calls that keep the parts a file lacks and run the whole. `heldTo` holds a turn to the calls given before `answerOf` reads any answer. `session` is one headless `claude -p`; `stream` keeps one open across turns, and `--broker` serves it to a run's drawings. The route is under "Drawing route". Tested by `test-cloud-draw.mjs`.
+Carries the drawing's code through Figma's cloud, the route chosen per job where the bridge is unfit or not asked for (the bridge draws by default). `cloudExec(fileKey, token)` is the exec `to-figma.mjs` runs its calls through, as `figmaExec` is the bridge's, and it refuses what the bridge's service does (`draw-target.mjs` `sendRefusal`). `parts` cuts the code by line hash, and `callsFor` makes the calls that keep the parts a file lacks and run the whole. `heldTo` holds a turn to the calls given before `answerOf` reads any answer. `session` is one headless `claude -p`; `stream` keeps one open across turns, and `--broker` serves it to a run's drawings. The route is under "Drawing route". Tested by `test-cloud-draw.mjs`.
 
 ### `looks.mjs`
 

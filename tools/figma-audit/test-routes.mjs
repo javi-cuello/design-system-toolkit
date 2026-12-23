@@ -73,9 +73,9 @@ try {
   else ok("the service answers on [::1] too, and says nothing holds it in its place", six.code === 200 && six.json && six.json.loopback6Clash === null, JSON.stringify(six));
   const crossRead = await ask("GET", "/status", { origin: "https://attacker.example" });
   ok("a cross-site read of /status is refused", crossRead.code === 403 && crossRead.json.error === "cross_origin");
-  const crossRun = await post("/exec", { code: "return 1" }, "https://attacker.example");
+  const crossRun = await post("/exec", { code: "return 1", does: "reads" }, "https://attacker.example");
   ok("a cross-site POST to /exec is refused, before it reaches the plugin", crossRun.code === 403 && crossRun.json.error === "cross_origin");
-  ok("a POST with no Origin is refused: a same-origin POST always sends one", (await ask("POST", "/exec", { body: { code: "return 1" } })).code === 403);
+  ok("a POST with no Origin is refused: a same-origin POST always sends one", (await ask("POST", "/exec", { body: { code: "return 1", does: "reads" } })).code === 403);
   ok("a POST from the dashboard's own origin, by either name, is let through", (await post("/exec", {}, SELF)).code === 400 && (await post("/exec", {}, `http://127.0.0.1:${PORT}`)).code === 400);
   const health = await ask("GET", "/health", { origin: "null" });
   ok("the plugin's health probe is answered from its sandbox origin, and says which service this is",
@@ -97,14 +97,14 @@ try {
   // how /exec fails
   const noCode = await post("/exec", { timeout: 1000 });
   ok("/exec with no code is a 400, never sent", noCode.code === 400 && noCode.json.error === "code required");
-  const noPlugin = await post("/exec", { code: "return 1" });
+  const noPlugin = await post("/exec", { code: "return 1", does: "reads" });
   ok("/exec with no plugin connected answers plugin_not_connected at once", noPlugin.code === 200 && noPlugin.json.ok === false && noPlugin.json.error === "plugin_not_connected");
-  const noFile = await post("/exec", { code: "return 1", fileKey: "NOT-OPEN" });
+  const noFile = await post("/exec", { code: "return 1", fileKey: "NOT-OPEN", does: "reads" });
   ok("/exec naming a file that is not open answers wrong_file_not_open", noFile.json.ok === false && noFile.json.error === "wrong_file_not_open"
     && /^Run the bridge plugin in the file NOT-OPEN\./.test(noFile.json.hint));
   // the one client (services.mjs) keeps the hint in the error it throws: a CLI prints the message and nothing else
   const { figmaExec } = await import("./services.mjs");
-  const thrown = await figmaExec({ port: PORT }, "NOT-OPEN", "return 1", 1000, { within: 0 }).catch((e) => e.message);
+  const thrown = await figmaExec({ port: PORT }, "NOT-OPEN", "return 1", 1000, { does: "reads", within: 0 }).catch((e) => e.message);
   ok("the client's error for a file that is not open carries the hint on its one line", /^wrong_file_not_open: Run the bridge plugin in the file NOT-OPEN\./.test(thrown) && !thrown.includes("\n"), thrown);
   const notJson = await post("/exec", "{not json");
   ok("/exec with a body that is not JSON is a 500 that says so, and the service stays up", notJson.code === 500 && /JSON/.test(notJson.json.error) && (await ask("GET", "/health")).code === 200);

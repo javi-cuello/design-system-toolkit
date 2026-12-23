@@ -62,13 +62,14 @@ export const api = {
                                       body: JSON.stringify({ path, value, lib: ctx.libKey }) });
     return r.json();
   },
+  // `say`: { does: "reads" } or { does: "writes", asked: "<who asked>" }, which the service refuses a call without (draw-target.mjs sendRefusal)
   // `wait` (queue.js queueWait), where one is shown: this call is the one it waits on while it is out, known to the service by its id
-  async exec(code, timeout, fileKey, wait) {
+  async exec(code, say, timeout, fileKey, wait) {
     if (readOnly()) return refuse();
     if (wait) wait.call = { file: fileKey, since: performance.now() };
     try {
       const r = await fetch("/exec", { method: "POST", headers: { "content-type": "application/json" },
-                                       body: JSON.stringify({ code, timeout, fileKey, by: wait ? wait.id : undefined }) });
+                                       body: JSON.stringify({ code, does: say.does, asked: say.asked, timeout, fileKey, by: wait ? wait.id : undefined }) });
       return await r.json();
     } finally { if (wait) wait.call = null; }
   },
@@ -166,10 +167,10 @@ export const api = {
 // reader: `no_plugin` is "go open the library in Figma", anything else is
 // the plugin having run the code and refused it.
 export const bridge = {
-  async exec(code, timeout, wait) {
+  async exec(code, say, timeout, wait) {
     // Always name the library. With two open, an unnamed call would run
     // against whichever happened to connect last.
-    const r = await api.exec(code, timeout || 30000, ctx.libKey, wait);
+    const r = await api.exec(code, say, timeout || 30000, ctx.libKey, wait);
     if (!r.ok) {
       const missing = r.error === "plugin_not_connected" || r.error === "wrong_file_not_open";
       // The service distinguishes a bridge that gave up waiting from code

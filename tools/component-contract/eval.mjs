@@ -199,7 +199,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     const { statusOf, running, connectedService, figmaExec } = await import('../figma-audit/services.mjs');
     const serviceLog = path.join((await import('node:os')).tmpdir(), `eval-adopt-service-${process.pid}.log`);
     const say = (l) => console.log(l);
-    process.exit(await adoptAll(targets, { start: () => serviceForDraw(targets.map((x) => x.scratch), { connected: connectedService, start: () => { say(`the service's log: ${serviceLog}`); return startService({ log: serviceLog, claimed: claimedPorts(projects, running), sweepList: running }); } }), files: async (port) => ((await statusOf({ port }, { timeout: 3000 })).files || []).map((f) => f.fileKey), exec: (svc, key, code) => figmaExec(svc, key, code, 120000), say }));
+    process.exit(await adoptAll(targets, { start: () => serviceForDraw(targets.map((x) => x.scratch), { connected: connectedService, start: () => { say(`the service's log: ${serviceLog}`); return startService({ log: serviceLog, claimed: claimedPorts(projects, running), sweepList: running }); } }), files: async (port) => ((await statusOf({ port }, { timeout: 3000 })).files || []).map((f) => f.fileKey), exec: (svc, key, code) => figmaExec(svc, key, code, 120000, { does: 'writes' }), say }));
   }
   if (all && argv.includes('--draw')) {
     // each library's panel into its draw.scratch, through one service started here and stopped at the end (drawAll), up
@@ -337,7 +337,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
       // (refused after the probe's lend kept its parts in a project's own file: cleared first, §D 29)
       if (taken.refuse) {
         const { productionFile } = await import('./cloud-draw.mjs');
-        if (productionFile(into)) { const { FORGET } = await import('../snapshot/mcp.mjs'); await (await (await import('./lend.mjs')).cloudRunner(where.repo, into, { into, keep: false }))(FORGET, 60000).catch((e) => console.error(`what the probe kept in ${into} was not cleared (${String(e && e.message || e).split('\n')[0]})`)); }
+        if (productionFile(into)) { const { FORGET } = await import('../snapshot/mcp.mjs'); await (await (await import('./lend.mjs')).cloudRunner(where.repo, into, { into, keep: false }))(FORGET, 60000, { does: 'reads' }).catch((e) => console.error(`what the probe kept in ${into} was not cleared (${String(e && e.message || e).split('\n')[0]})`)); }
         process.exit(1);
       }
       if (taken.route === 'cloud') { cloud = true; svc = { cloud: true }; process.env.TOOLKIT_DRAW_ROUTE = 'cloud'; }
@@ -350,11 +350,11 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     if (cloud) {
       const { libraryOf } = await import('../parity/project.mjs');
       const runner = await (await import('./lend.mjs')).cloudRunner(where.repo, into, { libKey: libraryOf(label).libKey, into }).catch((e) => { console.error(e.message); process.exit(2); });
-      exec = (code, ms) => runner(code, ms);
+      exec = (code, ms) => runner(code, ms, { does: 'reads' });
       console.log(`drawing through Figma's cloud: no Figma app needed`);
     } else {
       process.env.TOOLKIT_BRIDGE_PORT = String(svc.port);
-      exec = (code, ms, long) => figmaExec(svc, into, code, ms, { long });
+      exec = (code, ms, long) => figmaExec(svc, into, code, ms, { long, does: 'reads' });
     }
     // (the readback of the drawn screens is one call, as the snapshot's screens read is: allowed long, LONG_MS)
     const readBack = (ids) => exec(screensCode(settings, ids), 600000, 'the drawn screens read back in one call, as the screens snapshot reads them (mcp.mjs screensRun)');
@@ -539,7 +539,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
       if (route === 'bridge' && warnings(health).length) {
         const cd = await import('./cloud-draw.mjs'), token = req('../snapshot/version.cjs').tokenFor(where.repo, {});
         let b = null;
-        fallBack = await cloudFallBack({ token, trial: async () => { b = await cd.startBroker(); await cd.cloudExec(into, token, { run: cd.brokered(b.port), keep: false })('return 1;', 60000); } });
+        fallBack = await cloudFallBack({ token, trial: async () => { b = await cd.startBroker(); await cd.cloudExec(into, token, { run: cd.brokered(b.port), keep: false })('return 1;', 60000, { does: 'reads' }); } });
         if (fallBack.cloud) fallBroker = b; else if (b) b.stop();
       }
     }
@@ -551,7 +551,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
       process.env.TOOLKIT_CLOUD_BROKER = String(broker.port);
       const token = req('../snapshot/version.cjs').tokenFor(where.repo, {});
       if (!token) { console.log('refused: the cloud route reads its answers over REST, and this machine has no Figma token: bin/set-key figma'); process.exit(1); }
-      try { await cd.cloudExec(into, token, { run: cd.brokered(broker.port), keep: cd.keepsIn(into, { libKey: libraryOf(label).libKey, into }) })('return 1;', 60000); } catch (e) { console.log(`not drawn through Figma's cloud: ${e.message}`); process.exit(1); }
+      try { await cd.cloudExec(into, token, { run: cd.brokered(broker.port), keep: cd.keepsIn(into, { libKey: libraryOf(label).libKey, into }) })('return 1;', 60000, { does: 'reads' }); } catch (e) { console.log(`not drawn through Figma's cloud: ${e.message}`); process.exit(1); }
       console.log(`drawing through Figma's cloud (one session for the run, port ${broker.port})`);
     }
   }
@@ -589,7 +589,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
       const cd = await import('./cloud-draw.mjs');
       if (cd.productionFile(into)) {
         const { FORGET } = await import('../snapshot/mcp.mjs');
-        try { await cd.cloudExec(into, req('../snapshot/version.cjs').tokenFor(where.repo, {}), { run: cd.brokered(broker.port), keep: false })(FORGET, 60000); console.log(`cleared what the drawings kept in ${into}`); } catch (e) { console.log(`what the drawings kept in ${into} was not cleared (${String(e && e.message || e).split('\n')[0]})`); }
+        try { await cd.cloudExec(into, req('../snapshot/version.cjs').tokenFor(where.repo, {}), { run: cd.brokered(broker.port), keep: false })(FORGET, 60000, { does: 'reads' }); console.log(`cleared what the drawings kept in ${into}`); } catch (e) { console.log(`what the drawings kept in ${into} was not cleared (${String(e && e.message || e).split('\n')[0]})`); }
       }
       broker.stop();
     }
