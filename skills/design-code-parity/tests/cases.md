@@ -1,6 +1,6 @@
-# Eval cases — design-code-parity (v1.75.1)
+# Eval cases — design-code-parity (v1.76.0)
 
-**Walked: 2026-12-22 for 1.75.1** — T107 added, as it says of itself; one line on where a missing fact is named is new in SKILL.md, and no other case reads it.
+**Walked: 2026-12-23 for 1.76.0** — T91 rewritten to the pairing as it is and T108 added, both by their suites. Before it, for 1.75.1 (2026-12-22): T107 added, as it says of itself; one line on where a missing fact is named is new in SKILL.md, and no other case reads it.
 
 **Walked: 2026-12-05 for 1.73.1** — gates 5 and 7's coverage walk ignores shape geometry by type and a frame only by Figma's default name (an instance is always mapped); the tier's colour scheme is read from tokens.modes. Cases naming a layer ignored by name (`Icon`, `Vector`) read against it still hold. `node tools/parity/test-gates.mjs` 30 of 30, `test-hosts.mjs`, `test-project.mjs`, `test-pages.mjs` green.
 
@@ -1115,9 +1115,10 @@ Assert: props are joined by rule against the component's API read from its types
 Runs: node tools/parity/test-external.mjs — "props join by rule…", "a mapping is suspect when…", "a colour written differently that draws the same…", "an OKLab colour…"
 
 ## T91 · Which element a contract element lands on is found by rule, and the mapping holds only rulings — *executed*
-Fixture: a component library's Storybook, a contract per component, and mappings naming stories and, for a few layers, a ruling.
-Assert: with no element named, each contract element is paired with the rendered element showing the most of its own values; a box's paint and spacing may land apart; a box prefers the element holding its children's; an element whose values all differ is placed by structure only where one thing can be it, else left unpaired; a pairing showing fewer than half its values is dropped; a map element overrides the rule, and `skip` leaves it uncompared.
-Runs: node tools/parity/test-pair.mjs (9 cases); on one project, `external.mjs --auto-pair` against its hand map: 21 of 22 the same element.
+Fixture: a component library's Storybook, a contract per component, and mappings naming stories and, for a few layers, a ruling; the generator's own pages, whose markup names its parts.
+Assert: a contract element lands on the element the markup names as it, by `data-figma-id`, else by `data-part` with every part above it, whatever is drawn there; else on the one element showing every value it defines, a box's paint and spacing apart where code splits them; a tie is settled only by what the element holds or its literal words, else told with its candidates; an element nothing shows whole is unpaired; a map element overrides the rule, and `skip` leaves it uncompared.
+Negative: an element is paired by its position or order, by most of its values, or with the nearest one.
+Runs: node tools/parity/test-pair.mjs
 
 ## T92 · The Parity pages say every verdict one way, Figma the reference — *executed*
 Fixture: a project with a code audit report and its docs site built.
@@ -1204,3 +1205,9 @@ Assert: the output names that fact in `unstated.gaps`, with no value written in 
 Negative: a default, the nearest match or a neighbour's value stands where the fact was, or the reply calls the run whole.
 Runs: node tools/parity/test-propose.mjs — "a layer whose size the design does not record is a gap that names it, and no element is proposed", "an element taken off the page leaves its layer a gap that names it, never paired with another; one found is marked as taken by place and shape"
 Not walked: the reply, which no script reads.
+
+## T108 · [M] An instance whose variant is not stated is never passed in silence — *executed* 2026-12-23
+Fixture: a frame placing a component of several variants: the variant named, given by its props, unstated with a recorded default, unstated without one, and named but not stored; a component outside a set stored with its booleans' other drawings.
+Assert: each is compared with the variant it states, its own drawing, or the recorded default, which the finding names; where none is known, a finding names the instance, and an `overrides` reason for `<layer>.variant` excuses it.
+Negative: the instance is skipped with no line, or compared with the first variant stored.
+Runs: node tools/parity/test-gates.mjs — "an instance of a set that states no variant is compared with the default the walk records, and says so", "…and one the walk records no default for, or that names a variant the spec does not hold, is unresolved by name"

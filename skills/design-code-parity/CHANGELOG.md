@@ -1,5 +1,6 @@
 # Changelog — design-code-parity
 
+- 1.76.0 (2026-12-23): gate 18 compares an instance that states no variant with the set's recorded default, and names one whose variant nothing gives (`<layer>.variant`), never skipped in silence. T108; T91 says pairing as it is: by the markup's names, else the one element showing every value.
 - 1.75.1 (2026-12-22): step 6 maps propose.mjs's `unstated.gaps` by hand and checks its assisted pairs (skill-standard §A clause M). Case T107.
 - 1.75.0 (2026-12-08): waivers.md *An accessibility row's waiver*: an `a11y:<rule>` key, scoped by variant, excuses a ruled or owed accessibility row in the run and eval, and goes stale like any waiver. T106.
 - 1.74.0 (2026-12-08): gates.md *The accessibility leg*: an undecided axe row needs a look and never fails a run; what a component cannot cause is said aside. T105.

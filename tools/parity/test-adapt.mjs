@@ -7,6 +7,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { adapt, plan, carriers, SLACK_CAP, SPEC_KEYS, unreadRules, libraryIndex, variantOf, unstated } from './adapt.mjs';
+import { pseudoOf, isFocus } from './states.mjs';
 import { diff, BAD } from './diff.mjs';
 import { KINDS } from './schema.mjs';
 import { namer } from '../component-contract/to-code.mjs';
@@ -683,6 +684,19 @@ ok('a focus variant draws at most as many outlines in the ring\'s colour as Figm
   const r = rings('focus-visible');
   return r.kind === 'rings' && r.expected.count === 1 && r.expected.colours[0] === 'rgba(18, 18, 18, 1)' && rings('hover').prop === undefined
     && !doc(F({ w: 66, h: 44, sizing: 'FIXED/FIXED' }), '$root', {}, { state: 'focus' }).assertions.some((a) => a.prop === '-rings');
+})());
+
+// report b6ec24af: the state was matched as an English word, so a library's own word for it read no ring, unsaid
+// covers parity: state-focus
+ok('a held state is CSS\'s own pseudo-class or a gap at the root, whatever language the word is in', (() => {
+  const root = (state) => doc(F({ w: 66, h: 44, sizing: 'FIXED/FIXED' }), '$root', {}, { state }).assertions.filter((a) => a.prop === '-rings');
+  const gap = (w) => { const [a] = root(w); return !!a && a.kind === 'unresolved' && a.from.includes(`"${w}"`); };
+  return gap('Focus') && gap('Fokus') && !root('hover').length && !root('focus-visible').length && !root(null).length;
+})());
+ok('a state\'s word is read by the settings, one component\'s ruling over the library\'s map, and by nothing else', (() => {
+  const t = { stateAxis: 'Zustand', pseudoClasses: { Fokus: ':focus-visible', Gedrückt: ':active' }, stateValues: { Kachel: { 'Zustand=Gedrückt': { pseudo: ':hover', source: 'the design' } } } };
+  return pseudoOf('Fokus', t, 'Knopf') === 'focus-visible' && pseudoOf('Gedrückt', t, 'Knopf') === 'active' && pseudoOf('Gedrückt', t, 'Kachel') === 'hover'
+    && pseudoOf('Focus', t, 'Knopf') === 'Focus' && pseudoOf(':hover', t, 'Knopf') === 'hover' && pseudoOf('hover', null, 'Knopf') === 'hover' && isFocus('focus-within') && !isFocus('Fokus');
 })());
 
 // ---- presence (A18) ----------------------------------------------------------------------------

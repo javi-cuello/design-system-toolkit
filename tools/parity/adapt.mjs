@@ -38,6 +38,8 @@ import { css, KINDS } from './schema.mjs';
 import { componentOfInstance, cutsWords } from '../component-contract/layers.mjs';
 import { SPEC_KEYS } from './adapt-keys.mjs';
 import { ASKED } from './page-only.mjs';
+import { isPseudo, isFocus } from './states.mjs';
+import { variantValues } from '../shared/names.js';
 import { blendToCss, blendDoubt, conicOf } from '../component-contract/rules.mjs';
 
 export { SPEC_KEYS };
@@ -177,24 +179,35 @@ export function unstated(docs, library) {
   return { gaps, assisted };
 }
 /*
- * The variant of its spec an instance places: its recorded name is
- * `<component> / <variant>`, so the one variant whose name ends it after
- * " / "; a component outside a set (no `set` on its spec) is its one drawing.
- * Null where neither is so: never the first variant in place of a named one.
+ * The variant of its spec an instance places, and what said so (`by`):
+ *   stated   its recorded name is `<component> / <variant>`, so the one
+ *            variant whose name ends it after " / "; or its own props give the
+ *            value of each axis one variant has
+ *   drawing  a component outside a set is its own drawing, stored under the
+ *            component's name beside any the walk took with a boolean off
+ *   default  it states neither, so it is what Figma places unasked: the set's
+ *            default, where the walk records it (`defaultVariant`)
+ * Null where none is so, and where it states a variant the spec does not hold:
+ * never the first variant in place of a named one.
  */
-export function variantOf(n, found) {
+export function placedVariant(n, found) {
   if (!found || !found.spec) return null;
-  const vs = found.spec.variants || [];
+  const { spec } = found, vs = spec.variants || [];
   const io = String(n.instanceOf || '');
-  if (found.by === 'name') {
-    const v = io.slice(found.name.length + 3);
-    if (v) return vs.find((x) => x.name === v) || null;
+  const by = (how, hits) => (hits.length === 1 ? { variant: hits[0], by: how } : null);
+  const named = found.by === 'name' ? io.slice(found.name.length + 3) : '';
+  const stated = by('stated', vs.filter((x) => (found.by === 'name' ? x.name === named : io.endsWith(` / ${x.name}`))));
+  if (stated) return stated;
+  const axes = Object.keys(spec.props || {}).filter((k) => Array.isArray(spec.props[k]));
+  if (!spec.set && !spec.defaultVariant && !axes.length) {
+    return by('drawing', vs.length === 1 ? vs : vs.filter((x) => x.name === spec.name || x.name === spec.figmaName));
   }
-  // a component outside a set is its one drawing (the store names it as the component)
-  if (!found.spec.set) return vs.length === 1 ? vs[0] : null;
-  const hit = vs.filter((x) => io.endsWith(` / ${x.name}`));
-  return hit.length === 1 ? hit[0] : null;
+  if (named || io.includes(' / ')) return null;
+  const said = axes.filter((k) => n.props && k in n.props);
+  if (said.length) return by('stated', vs.filter((x) => { const at = variantValues(x.name); return said.every((k) => at[k] === String(n.props[k])); }));
+  return by('default', vs.filter((x) => x.name === spec.defaultVariant));
 }
+export const variantOf = (n, found) => (placedVariant(n, found) || {}).variant || null;
 /*
  * A property's type, read from the library component the instance places
  * (its spec's `props`: TEXT, BOOLEAN, INSTANCE_SWAP or a variant's values),
@@ -1270,7 +1283,9 @@ export function adapt(tree, mapping, ctx) {
   // a placed part ringing itself beside its holder is a second ring, and its
   // insides are left to its own audit, where it is never focused inside a holder
   const root = docs.find((d) => d.layer === '$root' && d.status === 'measure');
-  if (root && /focus/i.test(ctx.state || '')) {
+  // (a state's word that is no pseudo-class of CSS's says nothing of focus, so the count is a gap, not a pass)
+  if (root && ctx.state && !isPseudo(ctx.state)) root.assertions.push({ kind: 'unresolved', prop: '-rings', expected: null, from: `the state "${ctx.state}", which is no pseudo-class of CSS's and which the settings' pseudoClasses do not name,` });
+  if (root && isFocus(ctx.state)) {
     const rings = docs.filter((d) => d.assertions.some((a) => a.kind === 'ringWidth' && parseFloat(a.expected) > 0));
     const colours = [...new Set(rings.flatMap((d) => d.assertions.filter((a) => a.prop === '-ring-color' && a.kind === 'colour').map((a) => a.expected)))];
     const count = new Set(rings.map((d) => d.selector)).size;

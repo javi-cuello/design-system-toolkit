@@ -88,6 +88,31 @@ ok('a switch turned inside the placed instance is a finding on that inner layer,
   ok('a prop on an instance under another key than its stored spec\'s is not compared; under the spec\'s own key it is',
     unnamedOverrides(lab('K-l'), { layers: new Set(), library: lib2 }).length === 1 && !unnamedOverrides(lab('K-old'), { layers: new Set(), library: lib2 }).length);
 }
+// report f6ebabda: an instance whose variant could not be told was compared with nothing, in silence
+{
+  const inst = (o) => ({ name: 'F', children: [{ name: 'Bar', instanceOf: 'Bar', instanceOfKey: 'K-b', fills: ['Red'], ...o }] });
+  const lib = (o) => new Map([['Bar', { name: 'Bar', key: 'K-b', ...o }]]);
+  const run = (tree, library, waived = {}) => unnamedOverrides(tree, { layers: new Set(), library, waived });
+  const drawn = { name: 'Bar', fills: ['Ink'] }, flip = { name: 'Bar, Show logo=False', fills: ['Red'] };
+  ok('a component outside a set, stored with its booleans\' other drawings, is compared with its own drawing',
+    eq(run(inst(), lib({ variants: [flip, drawn] })), [{ layer: 'Bar', field: 'fills', was: ['Ink'], now: ['Red'] }]));
+  const sizes = { set: {}, props: { Size: ['sm', 'lg'] }, variants: [{ name: 'Size=sm', fills: ['Red'] }, { name: 'Size=lg', fills: ['Ink'] }] };
+  ok('an instance of a set that states no variant is compared with the default the walk records, and says so',
+    eq(run(inst(), lib({ ...sizes, defaultVariant: 'Size=lg' })), [{ layer: 'Bar', field: 'fills', was: ['Ink'], now: ['Red'], against: 'Size=lg' }]));
+  ok('…its variant is the one its own props state, where they do',
+    !run(inst({ props: { Size: 'sm' } }), lib({ ...sizes, defaultVariant: 'Size=lg' })).length);
+  ok('…and one the walk records no default for, or that names a variant the spec does not hold, is unresolved by name',
+    eq(run(inst(), lib(sizes)), [{ layer: 'Bar', field: 'variant', unresolved: 'Bar' }])
+    && eq(run(inst({ instanceOf: 'Bar / Size=xl' }), lib({ ...sizes, defaultVariant: 'Size=lg' })), [{ layer: 'Bar', field: 'variant', unresolved: 'Bar / Size=xl' }])
+    && eq(run(inst(), lib({ variants: [] })), [{ layer: 'Bar', field: 'variant', unresolved: 'Bar' }])
+    && !run(inst(), lib(sizes), { 'Bar.variant': 'the walk is older than the default' }).length);
+  // a set walked before its own fields were (no `set`): the variant the instance names still answers
+  const { set: _set, ...old } = sizes;
+  ok('a variant the instance names is read whatever the walk records of the set',
+    eq(run(inst({ instanceOf: 'Bar / Size=lg' }), lib({ ...old, defaultVariant: 'Size=sm' })), [{ layer: 'Bar', field: 'fills', was: ['Ink'], now: ['Red'] }]));
+  const T = { name: 't', kind: 'screen', mapping: { layers: {} }, spec: { variants: [inst()] } };
+  ok('the gate\'s line names the instance it could not compare', /^t: Bar places Bar, .*not compared/.test(overrides({ library: lib(sizes), targets: [T] })[0] || ''));
+}
 ok('an empty library is refused, not passed', (() => { try { unnamedOverrides(frame([]), { layers: new Set(), library: new Map() }); return false; } catch { return true; } })());
 
 /* ── layer coverage (gates 8, 13) ──────────────────────────────────────── */

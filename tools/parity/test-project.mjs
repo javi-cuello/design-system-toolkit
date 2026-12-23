@@ -88,6 +88,16 @@ ok('a project whose every page is a route may name the app host, and then owes t
   const p = await loadProject(repo);
   ok('a third project with only a config, a snapshot and a mapping loads: one target, nothing orphaned or unrendered',
     p.targets.length === 1 && p.targets[0].name === 'badge' && p.orphans.length === 0 && p.targets[0].unrendered.length === 0);
+  // report b6ec24af: a state the mapping writes in the design's word is the pseudo-class the settings give it
+  {
+    const file = join(repo, 'design/parity.json'), was = fs.readFileSync(file, 'utf8');
+    writeFileSync(file, JSON.stringify({ badge: { root: 'ds-badge', axes: { Size: { md: { pseudo: 'Focus', on: 'a' } } } } }));
+    const held = (await loadProject(repo)).targets[0].variants.get('Size=md').pseudo;
+    writeFileSync(file, JSON.stringify({ badge: { root: 'ds-badge', axes: { Size: { md: { pseudo: 'Fokus', on: 'a' } } } } }));
+    const unsaid = (await loadProject(repo)).targets[0].variants.get('Size=md').pseudo;
+    writeFileSync(file, was);
+    ok('a state a mapping writes in the design\'s word is held as the settings\' pseudo-class, and one they do not name stays as written', held === 'focus-visible' && unsaid === 'Fokus');
+  }
   const { session } = await import('./session.mjs');
   const S = await session(p, { page: true, app: false, browser: false, say: () => {} });
   ok('and its pages come up through the session and the host it names, no browser asked',

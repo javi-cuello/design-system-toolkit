@@ -59,6 +59,7 @@ It reads the project's stored Figma snapshot, its mappings and its rendered page
 | `serve.mjs` | the static server for a built story tool |
 | `diff.mjs` | judges expected values against measured ones |
 | `page-only.mjs` | says what the page holds and the design cannot state |
+| `states.mjs` | the pseudo-class a mapping's state word means, by CSS's own list and the library's settings |
 | `part-names.mjs` | holds a layer's name at hover, focus or press to the one the page states |
 | `schema.mjs` | what the differ can judge |
 | `numeric.mjs` | which of its props are a number |

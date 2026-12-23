@@ -41,6 +41,7 @@ import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
 import { layerAt } from './layers.mjs';
 import { schemesOf } from './hosts.mjs';
+import { isPseudo, pseudoOf } from './states.mjs';
 import { OWNERS } from './waivers.mjs';
 /* What a project's facts lack is said to its user, never thrown as a stack: an error made here carries `usage`, and each
    command that loads a project prints its message and exits 2 (from-code, run, gates, pages). */
@@ -319,6 +320,15 @@ export function scopeTargets(all, words) {
 /** The tiers the project declares for each colour scheme (hosts.mjs schemesOf), from its context document's tokens.modes. */
 const schemesOfLabel = (label) => schemesOf((require('../snapshot/projects.cjs').tokenSettings(label) || {}).modes);
 
+/* A state a mapping writes in the design's own word is the pseudo-class the library's settings give it (states.mjs), read
+   only where a mapping writes one; a word they do not name stays as written, which the run says (adapt.mjs). */
+function heldAs(variants, folder, component, settingsOf) {
+  for (const r of variants.values()) {
+    if (r.pseudo && !isPseudo(r.pseudo)) r.pseudo = pseudoOf(r.pseudo, settingsOf()(folder), component);
+  }
+  return variants;
+}
+
 /** The project at `repo`, read once. */
 export async function loadProject(repo) {
   repo = path.resolve(repo);
@@ -327,6 +337,8 @@ export async function loadProject(repo) {
   const config = read.config;
   const P = config.parity || {};
   const paths = store.paths(repo, config.paths || {});
+  let settings = null;
+  const settingsOf = () => (settings = settings || require('../snapshot/projects.cjs').librarySettingsFor(paths.components));
   const snapshot = readJson(paths.tokens, null);
   if (!snapshot) throw said(`parity: no token snapshot at ${paths.tokens}`);
 
@@ -365,7 +377,7 @@ export async function loadProject(repo) {
       // a screen is one variant, rendered as the page
       if (!mapping.axes && !mapping.variants) mapping.variants = { [frame.name]: {} };
     }
-    t.variants = expand(mapping, t.spec.variants, P.variants);
+    t.variants = heldAs(expand(mapping, t.spec.variants, P.variants), m.folder, t.spec.name, settingsOf);
     /* A mapping may measure a private half (`component: 'modal-dialog'`) under
        the name of the public component it belongs to; that component's own
        variants are then excused by name in the same `unmeasured`. */

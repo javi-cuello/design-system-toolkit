@@ -38,7 +38,8 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { layerIndex } from './layers.mjs';
 import { isPrimitive } from '../shared/names.js';
-import { SPEC_KEYS, unreadRules, propTypeIn, libraryIndex, variantOf } from './adapt.mjs';
+import { SPEC_KEYS, unreadRules, propTypeIn, libraryIndex, placedVariant } from './adapt.mjs';
+import { isFocus } from './states.mjs';
 const { drawsStroke } = createRequire(import.meta.url)('../snapshot/spec.cjs');
 import { checkContract, checkDeclarations, staleExcuses } from './spec-keys.mjs';
 import { staleAcross as staleWaivers, checkWaiver, keyParts, glob, a11yRuleOf } from './waivers.mjs';
@@ -314,11 +315,14 @@ export function literals(project) {
 const VISUAL = ['fills', 'strokes', 'strokeSides', 'strokeAlign', 'effect', 'effects', 'radius', 'opacity', 'textStyle', 'lineHeight', 'textAlign'];
 
 /* The library layer an instance is of, its spec found by the key it records
-   (adapt.mjs libraryIndex) and its variant by its name (variantOf); null
-   where the repo stores no spec it places. */
+   (adapt.mjs libraryIndex) and its variant by what it states, else by the
+   set's default (placedVariant). Null where the repo stores no spec it places;
+   `{ base: null }` where it stores one and nothing says which variant. */
 function baseFor(node, library) {
   const found = libraryIndex(library).of(node);
-  return found ? variantOf(node, found) : null;
+  if (!found) return null;
+  const placed = placedVariant(node, found);
+  return { base: placed && placed.variant, against: placed && placed.by === 'default' ? placed.variant.name : null };
 }
 
 /*
@@ -329,8 +333,11 @@ function baseFor(node, library) {
  * switch and variant props of instances nested in it (a text prop and a glyph
  * swap are content). `layers` is the mapping's measured paths, `waived` its
  * `overrides` (keys may glob with `*`). One finding per value:
- * `{ layer, field, was, now }`. An instance of something the repo has no spec
- * for (an icon shipped as an SVG) is skipped, not guessed.
+ * `{ layer, field, was, now }`, with `against` naming the set's default where
+ * the instance states no variant. An instance of a stored component whose
+ * variant nothing says is a finding too, `{ layer, field: 'variant',
+ * unresolved }`: nothing in it was compared. One of something the repo has no
+ * spec for (an icon shipped as an SVG) is skipped, not guessed.
  */
 export function unnamedOverrides(tree, { layers, waived = {}, library, used, excluded = {} }) {
   if (!library || library.size === 0) throw new Error('the library is empty, so the overrides gate would check nothing');
@@ -359,12 +366,14 @@ export function unnamedOverrides(tree, { layers, waived = {}, library, used, exc
     const n = (seen.get(key) || 0) + 1;
     seen.set(key, n);
     const at = n > 1 ? `${key}#${n}` : key;
-    const base = baseFor(node, library);
     if (isOut(node)) return;
+    const placed = baseFor(node, library), base = placed && placed.base;
+    const against = placed && placed.against ? { against: placed.against } : {};
+    if (placed && !base && !excused(`${at}.variant`)) found.push({ layer: at, field: 'variant', unresolved: node.instanceOf });
     if (base && !layers.has(at)) {
       for (const field of VISUAL) {
         if (JSON.stringify(node[field] ?? null) !== JSON.stringify(base[field] ?? null) && !excused(`${at}.${field}`)) {
-          found.push({ layer: at, field, was: base[field] ?? null, now: node[field] ?? null });
+          found.push({ layer: at, field, was: base[field] ?? null, now: node[field] ?? null, ...against });
         }
       }
     }
@@ -387,7 +396,7 @@ export function unnamedOverrides(tree, { layers, waived = {}, library, used, exc
               if (type === 'TEXT' || type === 'INSTANCE_SWAP') continue;
               if (!(p in twin.props) || JSON.stringify(twin.props[p]) === JSON.stringify(v)) continue;
               if (excused(`${childAt}.props.${p}`)) continue;
-              found.push({ layer: childAt, field: `props.${p}`, was: twin.props[p], now: v });
+              found.push({ layer: childAt, field: `props.${p}`, was: twin.props[p], now: v, ...against });
             }
           }
           inner(child, twin, childAt);
@@ -416,7 +425,8 @@ export function overrides(project) {
     const layers = new Set(Object.keys(m.layers).filter((l) => m.layers[l]));
     const used = new Set();
     for (const u of unnamedOverrides(tree, { layers, waived: m.overrides || {}, library: project.library, used, excluded: m.excluded || {} })) {
-      out.push(`${t.name}: ${u.layer}.${u.field} — the frame changes this inside the component it places; map the layer, or say why under \`overrides\` (${JSON.stringify(u.was)} → ${JSON.stringify(u.now)})`);
+      if (u.unresolved) out.push(`${t.name}: ${u.layer} places ${u.unresolved}, whose variant neither its name, its props nor a recorded default gives, so what the frame changes in it was not compared — walk the library again, or say why under \`overrides\` as "${u.layer}.variant"`);
+      else out.push(`${t.name}: ${u.layer}.${u.field} — the frame changes this inside the component it places; map the layer, or say why under \`overrides\` (${JSON.stringify(u.was)} → ${JSON.stringify(u.now)}${u.against ? `, against the set's default ${u.against}: the instance states no variant` : ''})`);
     }
     results.push({ name: t.name, declared: m.overrides || {}, used });
   }
@@ -579,7 +589,7 @@ export function componentCoverage(variant, layers, library, slots = EMPTY) {
 export function variantLayers(project, target, name, rendered) {
   const layers = { ...rendered.layers };
   const ring = (project.parity.variants || {}).focusRing;
-  if (ring && /focus/i.test(rendered.pseudo || '')) {
+  if (ring && isFocus(rendered.pseudo)) {
     const tree = target.spec.variants.find((v) => v.name === name);
     const re = new RegExp(ring, 'i');
     const find = (n) => { for (const c of n.children || []) { if (re.test(c.name)) return c; if (c.type === 'INSTANCE') continue; const d = find(c); if (d) return d; } return null; };

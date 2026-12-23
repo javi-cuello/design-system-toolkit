@@ -36,6 +36,7 @@ import { diff, BAD } from './diff.mjs';
 import { measure } from './probe.mjs';
 import { pageOnlyLines } from './page-only.mjs';
 import { partNames } from './part-names.mjs';
+import { isFocus } from './states.mjs';
 import { asWaiver, staleAcross, looseBounds, appWaivers, recordExcused, translationsFor, translationRules, stale, exercises, a11yWaiver, a11yRuleOf } from './waivers.mjs';
 import { lessons, lessonsIndex, deviations, triage } from './lessons.mjs';
 import { forceState, releaseStates } from '../shared/cdp.mjs';
@@ -323,7 +324,7 @@ async function extras(tab, j, scope, via) {
 }
 
 /* What a story page is opened with: jobs that ask the same of it are the same page. */
-const keepFocusOf = (j) => /focus/.test(j.r.pseudo || '') || Boolean(j.t.mapping.page && j.t.mapping.page.focus);
+const keepFocusOf = (j) => isFocus(j.r.pseudo) || Boolean(j.t.mapping.page && j.t.mapping.page.focus);
 const pageAsk = (j) => ({ storyId: j.t.mapping.storyId, args: j.r.args, tier: j.tier.toLowerCase(), frame: j.frame ? `${j.frame.w ?? ''}x${j.frame.h ?? ''}` : undefined, viewport: j.win || WINDOW, keepFocus: keepFocusOf(j) });
 
 /* One job on its own page: the story, or the route. `opened`: the page already shows this job's story as it asks
