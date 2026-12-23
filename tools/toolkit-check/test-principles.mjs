@@ -18,7 +18,7 @@ const put = (f, text) => { mkdirSync(dirname(join(root, f)), { recursive: true }
 const git = (...a) => execFileSync('git', ['-C', root, '-c', 'user.name=t', '-c', 'user.email=t@example.com', ...a], { encoding: 'utf8' }).trim();
 const COUNTER = '  - `A1` marks left: `tools/count.mjs --count`';
 const NONE = '  - no check (S3): 0 word lists', TEST = '  - A mark is said. *Checked:* `tools/count.mjs` "of".';
-const md = (parts = [COUNTER, NONE]) => ['### 0 · Before', '', '- **A · Derived.** From the source.', ...parts, '', 'And 1. a question', '  - not a part', '', '### 1 · One', ''].join('\n');
+const md = (parts = [COUNTER, TEST]) => ['### 0 · Before', '', '- **A · Derived.** From the source.', ...parts, '', 'And 1. a question', '  - not a part', '', '### 1 · One', ''].join('\n');
 const list = (...a) => principles(md(...a));
 const run = (...flags) => { const r = spawnSync(process.execPath, [join(HERE, 'principles.mjs'), '--root', root, ...flags], { encoding: 'utf8' }); return { status: r.status, out: r.stdout + r.stderr }; };
 
@@ -34,16 +34,18 @@ const COUNT = `import fs from 'node:fs'; const r = process.argv[process.argv.ind
   ok('a whole list passes', !wrongs(list(), root).length, wrongs(list(), root).join('\n'));
   ok('a part after the list is no part of it', list()[0].parts.length === 2);
   ok('a principle with no part is refused', /A: has no part/.test(wrongs(list([]), root)));
-  ok('a part is counted, held by a test, or "no check" with its stage', !wrongs(list([COUNTER, TEST, NONE]), root).length, wrongs(list([COUNTER, TEST, NONE]), root).join('\n'));
+  ok('a part is counted, held by a test, or "no check" with its stage', !wrongs(list([COUNTER, TEST, NONE]), root, false).length, wrongs(list([COUNTER, TEST, NONE]), root, false).join('\n'));
+  { const bad = wrongs(list([COUNTER, TEST, NONE]), root, true); // the switch on (NO_CHECK_IS_RED)
+    ok('…and with the switch on, "no check" is red, its line named and what to write in its place', bad.length === 1 && /^A: "0 word lists" says "no check \(S3\)"[^]*Write what checks it/.test(bad[0]), bad.join('\n')); }
   ok('a part with no counter, no test and no "no check" is refused', /is none of/.test(wrongs(list(['  - marks left, about 3']), root)));
   ok('a "no check" that names no stage is refused', ['  - no check: word lists', '  - no check (later): word lists'].every((p) => /is none of/.test(wrongs(list([p]), root))));
   ok('a counter whose script does not exist is refused', /A1: its counter is gone: tools\/gone\.mjs/.test(wrongs(list([COUNTER.replace('count.mjs', 'gone.mjs')]), root)));
   ok('an id listed twice is refused', /A1: listed twice/.test(wrongs(list([COUNTER, COUNTER]), root)));
 
-  ok('a stage past the ninth is one', !wrongs(list(['  - no check (S10): word lists']), root).length);
+  ok('a stage past the ninth is one', !wrongs(list(['  - no check (S10): word lists']), root, false).length);
 
   // the reader
-  ok('each number is its script\'s, with its total and its commit', new RegExp(`A1  1 of 3 +marks left\\n +- +no check \\(S3\\) 0 word lists\\ncounted at ${git('rev-parse', '--short', 'HEAD')}$`, 'm').test(run().out), run().out);
+  ok('each number is its script\'s, with its total and its commit', new RegExp(`A1  1 of 3 +marks left\\n +- +by a test +A mark is said\\ncounted at ${git('rev-parse', '--short', 'HEAD')}$`, 'm').test(run().out), run().out);
   const lines = table(list([COUNTER, TEST, NONE]), { A1: { why: 'boom' } });
   ok('a principle is a heading with no number, and each part says its own', lines[0] === 'A  Derived' && /^ {3}A1  not measured: boom +marks left$/.test(lines[1]) && /by a test +A mark is said$/.test(lines[2]) && /no check \(S3\) +0 word lists$/.test(lines[3]), lines.join('\n'));
 
@@ -69,7 +71,13 @@ const COUNT = `import fs from 'node:fs'; const r = process.argv[process.argv.ind
   back(); put('tools/count.mjs', COUNT.replace('- 1', '- 1 + 1'));
   green('a changed counter is run by its new code on both sides');
   back(); { const n = (...f) => JSON.parse(run('--json', ...f).out).A1.n, was = n(); put('data/worse', 'MARK');
-    ok('--base counts the tree the change began from, whatever this one holds now', n('--base') === was && n() > was, `${n('--base')} ${was} ${n()}`); }
+    ok('--base counts the tree the change began from, whatever this one holds now', n('--base') === was && n() > was, `${n('--base')} ${was} ${n()}`);
+    git('add', '.'); git('commit', '-qm', 'one more'); put('data/more', 'MARK');
+    ok('--at counts the tree of the commit it names, whatever HEAD and this tree hold now', n('--at', 'HEAD~1') === was && n('--at', git('rev-parse', '--short', 'HEAD')) === was + 1 && n() === was + 2, `${n('--at', 'HEAD~1')} ${n('--at', 'HEAD')} ${n()}`);
+    put('tools/count.mjs', COUNT.replace('- 1', '- 1 + 1'));
+    ok('…by this tree\'s counters', n('--at', 'HEAD~1') === 3, `${n('--at', 'HEAD~1')}`);
+    ok('…and a commit that is not here, or none named, is refused, never counted as another', [['--at', 'abcdef123'], ['--at']].every((f) => { const r = run('--json', ...f); return r.status === 1 && /has no commit (abcdef123|nothing)/.test(r.out); }), run('--json', '--at', 'abcdef123').out);
+    back(); git('reset', '-q', '--hard', 'HEAD~1'); }
   back(); put('tools/count.mjs', COUNT.replace('- 1', '- 1 + 1'));
   git('remote', 'add', 'origin', 'https://example.com/acme/kit.git');
   put('tools/count.mjs', `import { execFileSync } from 'node:child_process'; const u = execFileSync('git', ['-C', process.argv[process.argv.indexOf('--root') + 1], 'remote', 'get-url', 'origin'], { encoding: 'utf8' }); console.log(JSON.stringify([{ file: 'data/a', bad: /acme/.test(u) ? 5 : 1 }]));`);
@@ -81,7 +89,7 @@ const COUNT = `import fs from 'node:fs'; const r = process.argv[process.argv.ind
   put('tools/count.mjs', COUNT.replace("+ '/data';", "+ '/data'; if (!fs.existsSync(r + '/new')) throw new Error('boom');")); put('data/new', '');
   red('a counter that ran here and not on main\'s tree is red', /A1: not measured on origin\/main's tree, so not compared: .*/);
   ok('…unless its part is new', !worse({ A1: { why: 'boom' } }, { A1: { n: 9, of: 9, items: [] } }, { was: [] }).length);
-  back(); put('standards/toolkit-standard.md', md([NONE]));
+  back(); put('standards/toolkit-standard.md', md([TEST]));
   red('a counter taken off the list is red', /A1: origin\/main counts it and this list does not/);
   back();
   const text = { id: 'x', file: 'f', text: 'x()', bad: 0 }, one = (items) => ({ A1: { n: 0, of: items.length, items } });
