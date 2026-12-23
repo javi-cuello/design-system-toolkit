@@ -16,8 +16,8 @@ import { isDeepStrictEqual } from 'node:util';
 import { NS as DATA_NS, LAPSE } from './cloud-draw.mjs';
 
 // the patch's own function on its own, with what the plugin code gives it by name
-const patchSource = `((trackSizes) => { ${PATCH_AFTER.match(/^const (RUNS|FIELDS|PLACE|TRACKS) = .*;$/gm).join('\n')}
-return ${PATCH_AFTER.slice(PATCH_AFTER.indexOf('await (') + 'await ('.length, PATCH_AFTER.indexOf(')(__res, __target'))}; })(${trackSizes.toString()})`;
+const patchSource = `((trackSizes, GAP_KINDS, gapList) => { ${PATCH_AFTER.match(/^const (RUNS|FIELDS|PLACE|TRACKS) = .*;$/gm).join('\n')}
+return ${PATCH_AFTER.slice(PATCH_AFTER.indexOf('await (') + 'await ('.length, PATCH_AFTER.indexOf(')(__res, __target'))}; })(${trackSizes.toString()}, ...(() => { const GAP_KINDS = ${JSON.stringify(GAP_KINDS)}; return [GAP_KINDS, ${gapList.toString()}]; })())`;
 // DELIBERATE source reads, the only ones in this file: wiring the drawing cannot show offline (a lookup in the library's own
 // file, a command-line reader, a busy answer the stand-in never gives), each held as one named clause of the source
 // (`toFigmaSource`, below the last assert: what each clause holds is named there). What a placed instance holds inside is no
@@ -4947,10 +4947,11 @@ ok('inWordsOf: neither a drawn prop of another case nor one of another type is t
     globalThis.figma = F;
     let res; try { res = await after({ set: fresh.id, missing: [] }, target, token, () => {}); } finally { globalThis.figma = saved; }
     const [c, t] = target.children[0].children, run = (t.getStyledTextSegments(['boundVariables'])[0].boundVariables || {}).fontSize;
-    return { missing: res.missing, layers: res.changed.layers, gap: ((c.boundVariables || {}).itemSpacing || {}).id, space: c.itemSpacing, run: run && run.id, style: t.textStyleId };
+    return { missing: res.missing, unstated: res.unstated, layers: res.changed.layers, gap: ((c.boundVariables || {}).itemSpacing || {}).id, space: c.itemSpacing, run: run && run.id, style: t.textStyleId };
   };
   const base = await patched({ gap: 'V:old', run: 'V:old' }, { gap: 'V:old', run: 'V:old' }), kept = await patched({ gap: 'V:old', space: 8 }, { gap: 'V:new', space: 12 }, ['V:new']), run = await patched({ run: 'V:old' }, { run: 'V:new' }, ['V:new']), given = await patched({ gap: 'V:old', space: 8 }, { gap: 'V:new', space: 12 }), none = await patched({ gap: 'V:old' }, {}), bare = await patched({ space: 8 }, { gap: 'V:new', space: 12 }, ['V:new']);
   ok('an update in place keeps a gap\'s binding and value where Figma does not give the variable the drawing asks, says which, and counts no change', kept.gap === 'V:old' && kept.space === 8 && kept.missing.some((m) => /^Row itemSpacing bound to V:new \(Figma gave no variable/.test(m)) && kept.layers === base.layers, JSON.stringify([base, kept]));
+  ok('…each in the one shape, its kind of the table and its layer named (report a0fc2f41)', [kept, run].every((r) => r.unstated && r.unstated.gaps.map((g) => g.why).join('|') === r.missing.join('|')) && JSON.stringify([kept, run].map((r) => r.unstated.gaps.map((g) => [g.at, g.kind]))) === '[[["Size=md › Row","refused"]],[["Size=md › Words","refused"]]]' && isDeepStrictEqual(given.unstated, { gaps: [], assisted: {} }), JSON.stringify([kept, run, given]));
   ok('…and a run of text\'s', run.run === 'V:old' && run.missing.some((m) => /^Words fontSize of 0-2 bound to V:new \(Figma gave no variable/.test(m)) && run.layers === base.layers, JSON.stringify([base, run]));
   ok('…one it gives is bound, one the drawing does not bind is let go, and a layer that held none takes the drawing\'s value', given.gap === 'V:new' && given.space === 12 && !given.missing.length && none.gap === undefined && !none.missing.length && bare.space === 12 && bare.gap === undefined && bare.missing.length === 1, JSON.stringify([given, none, bare]));
   const cleared = await patched({ style: 'S:old' }, {}), styled = await patched({ style: 'S:old' }, { style: 'S:new' });
@@ -5346,6 +5347,14 @@ ok('inWordsOf: neither a drawn prop of another case nor one of another type is t
     let thrown = ''; try { list.say('some-kind', 'z'); } catch (e) { thrown = e.message; }
     ok('a row taken back is no gap, one drawn by less than a key is counted as assisted by its rule, and a kind the table lacks is refused',
       JSON.stringify(list.unstated()) === '{"gaps":[{"at":"here","kind":"undrawn","why":"y"}],"assisted":{"by-name":1}}' && thrown === 'no gap kind some-kind' && !list.has('z'), JSON.stringify([list.unstated(), thrown]));
+    let place = 'one'; const many = gapList(() => place); for (const p of ['one', 'two', 'two', 'three']) { place = p; many.say('unreached', 'x (gone)'); }
+    many.say('undrawn', 'y'); place = 'four'; const met = many.again && many.again((w) => w.startsWith('x (')), none = many.again && many.again((w) => w === 'z');
+    ok('a row said again keeps every place it was met, counted, one place once; the short form keeps the count; one taken back and said anew starts afresh',
+      JSON.stringify(many.unstated().gaps) === JSON.stringify([{ at: 'one', kind: 'unreached', why: 'x (gone)', count: 4, paths: ['one', 'two', 'three', 'four'] }, { at: 'three', kind: 'undrawn', why: 'y' }]) && met === true && none === false
+      && JSON.stringify(many.unstated(false).gaps[0]) === JSON.stringify({ at: 'one', kind: 'unreached', why: 'x (gone)', count: 4 }) && (many.delete('x (gone)'), many.say('refused', 'x (gone)'), JSON.stringify(many.unstated().gaps[1])) === JSON.stringify({ at: 'four', kind: 'refused', why: 'x (gone)' }), JSON.stringify([many.unstated(), met, none]));
+    { const two = bare(Object.fromEntries(['a', 'b'].map((k) => [k, { kind: 'container', parent: 'root', name: k, width: 10, height: 10, background: 'Not/a-token' }])));
+      const d = await runOffline(pluginCode(two, {}), fakeFigma()), g = ((d.unstated || {}).gaps || []).find((x) => /^Not\/a-token \(neither/.test(x.why));
+      ok('…and a drawing\'s: a colour two parts name and none finds is one row at both', !!g && g.count === 2 && g.paths.length === 2 && / a$/.test(g.paths[0]) && / b$/.test(g.paths[1]), JSON.stringify([d.error, d.unstated])); }
     const run = fs.readFileSync(new URL('./to-figma.mjs', import.meta.url), 'utf8'), body = run.slice(run.indexOf('export function makeProps('), run.indexOf("/* Each named component's variants, as the snapshot's specs"));
     const kinds = [...body.matchAll(/missing\.say\((?:'([^']+)'|\([^`]*? \? '([^']+)' : ([^`]*?)\), `|missing\.kindOf)/g)].flatMap((m) => [m[1], m[2], ...[...(m[3] || '').matchAll(/(?:^|: )'([^']+)'/g)].map((x) => x[1])]).filter(Boolean);
     ok('every row the drawing says carries a kind of the table: none is added to `missing` without one', !/missing\.add\(/.test(body.replace('return missing.add(why);', '')) && kinds.length > 200 && kinds.every((k) => GAP_KINDS[k]), kinds.filter((k) => !GAP_KINDS[k]).join());
@@ -5637,6 +5646,7 @@ ok('inWordsOf: neither a drawn prop of another case nor one of another type is t
   ok('…words no text on the page reads are said, a range outside them too', r.missing.some((m) => /^no text on the page reads "Words no text reads/.test(m)) && r.missing.some((m) => /3-99/.test(m)), JSON.stringify(r));
   const before = (load, write) => log.indexOf(`load ${load}`) >= 0 && log.indexOf(`load ${load}`) < log.indexOf(write);
   ok('…the fonts each write needs are loaded before it', before('Inter Medium', 'a style 9-14 S:link') && before('Mono Regular', 'a style 22-30 S:code') && before('Inter Regular', 'a deco 9-14 UNDERLINE'), JSON.stringify(log));
+  ok('…each said in the one shape, a row of `missing` each, its kind of the table (report a0fc2f41)', !!r.unstated && r.unstated.gaps.map((g) => g.why).join('|') === r.missing.join('|') && r.unstated.gaps.map((g) => g.kind).join() === 'unreached,refused,unreached' && r.unstated.gaps.every((g) => g.at), JSON.stringify(r));
   ok('…the ranges set are counted', r.applied === 4, JSON.stringify(r));
   ok('…a range outside the words is said, never clipped', (await rangeStyles(fake, [[words, [[20, 99, 'k-link', null]]]])).missing.some((m) => /20-99/.test(m)));
   ok('…and its plugin source names nothing outside itself', (await new Function('figma', `return (async () => { ${rangeStylesSource([[words, [[9, 14, 'k-link', null]]]])} })();`)(fake)).applied === 2);
