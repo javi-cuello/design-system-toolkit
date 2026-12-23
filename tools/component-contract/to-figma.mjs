@@ -1410,20 +1410,61 @@ export const writesNoTextFace = (p) => !/"(textWrapStyle|hangingPunctuation|hang
    feature naming it gives no Figma field (capabilities.json, whose Figma side is held to the plugin typings), at its place
    in the part; and a field of the part's own that no reading of Figma writes (contract-fields.json `fields`) and no
    feature gives a Figma field, where css.mjs writes CSS from it or says it does not know it, and the drawing's own code
-   (RUNTIME) reads no such field either. */
+   (RUNTIME) reads no such field either (drawnFields: what it reads of a part, less what it reads of an error it caught).
+   Inside a part's field the same lists say it (inner), at each place whose fields they name. */
 const FEATURE_FIELDS = (() => { const m = new Map();
   for (const f of FEATURES) for (const { at, field } of f.contract || []) { const k = `${at === 'text part' ? 'part' : at}.${field}`; m.set(k, [...(m.get(k) || []), f]); }
   return m; })();
 const UNHELD = [...FEATURE_FIELDS].filter(([, fs]) => fs.every((f) => Array.isArray(f.figma) && !f.figma.length)).map(([k, fs]) => ({ path: k.replace(/^part\./, '').split('.'), by: fs.map((f) => f.id).join(', ') }));
-const OWN_FIELDS = new Set(CONTRACT_FIELDS.fields.part);
+const OWN_FIELDS = new Set(CONTRACT_FIELDS.fields.part), TEXT_PROPS = new Set(req('./figma-nodes.json').types.TEXT.props);
 let drawnFields = null;
+const fieldsRead = (src) => {
+  const caught = (at) => { let i = at, deep = 0; do { if ('({'.includes(src[i])) deep++; else if (')}'.includes(src[i])) deep--; i++; } while (deep > 0 && i < src.length); return i; };
+  let out = '', from = 0;
+  for (const m of src.matchAll(/\bcatch \(e\) (?=\{)|\.catch(?=\(\(?e\)? =>)/g)) if (m.index >= from) { out += src.slice(from, m.index); from = caught(m.index + m[0].length); }
+  return new Set([...(out + src.slice(from)).matchAll(/(?<![.\w])e\.([A-Za-z]\w*)/g)].map((m) => m[1]));
+};
+/* The places inside a part and what the lists hold there: { fields, css }, `fields` those Figma holds, `css` those only
+   CSS is written from. A place is one a feature names fields at, or css.mjs reads more at than derive.cjs writes; one a
+   feature holds whole (a font's axes, a part's modes) is keyed by data, not by fields, and is none. Two places one
+   feature gives the same Figma field by the same name, or by two names at one place, hold one kind of value (a paint's
+   `type` as a background, a text's colour or a border's; a grid's rows and columns), so what one's fields are, the other's are. */
+const INNER = (() => {
+  const under = (at, field) => (at === 'part' || at === 'text part' ? field : `${at}.${field}`), named = FEATURES.flatMap((f) => (f.contract || []).map((c) => ({ ...c, f })));
+  const at = new Set(named.map((c) => c.at)), whole = new Set(named.filter((c) => (c.f.figma || []).length).map((c) => under(c.at, c.field)));
+  const places = [...new Set([...at, ...Object.keys(CONTRACT_FIELDS.read), ...Object.keys(CONTRACT_FIELDS.fields).filter((k) => at.has(k.split('.').slice(0, -1).join('.')))])]
+    .filter((k) => !/^(part|text part|prop|variant)$/.test(k) && (at.has(k) || CONTRACT_FIELDS.read[k] && !whole.has(k) || (CONTRACT_FIELDS.fields[k] || []).includes('type')));
+  const kin = new Map(places.map((k) => [k, new Set([k])])), join = (a, b) => { if (a === b || !kin.has(a) || !kin.has(b)) return; const all = new Set([...kin.get(a), ...kin.get(b)]); for (const x of all) kin.set(x, all); };
+  const paints = named.filter((c) => c.field === 'type' && (c.f.figma || []).some((g) => /Paint$/.test(g.on))).map((c) => c.at);
+  for (const x of paints) join(paints[0], x);
+  for (const f of FEATURES) { const cs = f.contract || []; for (const a of cs) for (const b of cs) if (a.at === b.at && (f.figma || []).some((g) => g.on !== 'FRAME' && g.field === 'type')) join(under(a.at, a.field), under(b.at, b.field)); }
+  // (a part's own padding is its layout's, held where it has no layout; and what is inside two of one kind is of one kind)
+  for (const k of places) if (!k.includes('.')) for (const x of places) if (x.endsWith(`.${k}`)) join(k, x);
+  for (const k of places) for (const x of [...kin.get(k)]) for (const y of places) if (y.startsWith(`${x}.`)) join(y, k + y.slice(x.length));
+  const of = (k, from) => [...kin.get(k)].flatMap((x) => from[x] || []);
+  return new Map(places.map((k) => [k, { fields: new Set([...of(k, CONTRACT_FIELDS.fields), ...named.filter((c) => kin.get(k).has(c.at)).map((c) => c.field)]), css: new Set(of(k, CONTRACT_FIELDS.read)) }]));
+})();
+const innerOf = (v, at, say) => {
+  if (Array.isArray(v)) { for (const x of v) innerOf(x, at, say); return; }
+  if (!v || typeof v !== 'object') return;
+  const place = INNER.get(at);
+  for (const [k, x] of Object.entries(v)) {
+    if (x === undefined) continue;
+    if (place && !place.fields.has(k)) say(`${at}.${k}`, x, place.css.has(k) ? 'only CSS is written from it, and no feature names a Figma field for it' : 'no field of the contract');
+    else innerOf(x, `${at}.${k}`, say);
+  }
+};
 export function unheldIn(id, e) {
-  drawnFields ||= new Set([...String(RUNTIME).matchAll(/\be\.([A-Za-z]\w*)/g)].map((m) => m[1]));
+  drawnFields ||= fieldsRead(String(RUNTIME));
   const out = [], say = (field, v, why) => out.push(`${id}'s ${field} (${typeof v === 'string' ? v : JSON.stringify(v)}): ${why}, not drawn`);
   for (const { path: at, by } of UNHELD) {
     let xs = [e]; for (const k of at) xs = xs.flat().flatMap((x) => (x && typeof x === 'object' && Object.hasOwn(x, k) && x[k] !== undefined ? [x[k]] : []));
     for (const v of xs) say(at.join('.'), v, `Figma has no field for it (${by})`);
   }
+  for (const [k, v] of Object.entries(e)) innerOf(v, k, say);
+  // (its own padding is drawn on a frame with no auto layout alone, RUNTIME padNone; a text layer has none, figma-nodes.json)
+  const unpadded = e.kind === 'text' && !TEXT_PROPS.has('paddingTop') ? 'a Figma text has no padding' : e.layout ? "its layout's padding is the one drawn" : null;
+  if (unpadded) for (const [k, v] of Object.entries(e.padding && typeof e.padding === 'object' ? e.padding : {})) if (v !== undefined && INNER.get('padding').fields.has(k)) say(`padding.${k}`, v, unpadded);
   const css = (x) => declarations(x, {}, { token: (n) => `var(--${n})`, textStyle: () => [] }), base = { kind: e.kind };
   for (const [k, v] of Object.entries(e)) {
     if (v === undefined || OWN_FIELDS.has(k) || FEATURE_FIELDS.has(`part.${k}`) || drawnFields.has(k)) continue;
@@ -5374,8 +5415,12 @@ export const PATCH_AFTER = `{ const DATA_NS = ${DQ}; const smoothingEffect = ${r
     if (d.preferredValues && JSON.stringify(defsOf(target)[was].preferredValues) !== JSON.stringify(d.preferredValues)) target.editComponentProperty(was, { preferredValues: d.preferredValues });
   }
   const refs = (r) => (r ? Object.fromEntries(Object.entries(r).filter(([, v]) => ids[v]).map(([f, v]) => [f, ids[v]])) : null);
+  // (a pattern repeats a layer by its id, and the drawing's layers go with it: its paint is written once every variant is
+  // in the set, on the library's layer that took the drawn one's place (`twins`), and only where it is not that already)
+  const twins = new Map(), tiled = [], tiles = (ps) => Array.isArray(ps) && ps.some((q) => q.type === 'PATTERN');
   const copy = async (from, to) => {
     let n = 0;
+    twins.set(from.id, to.id);
     // (a text's fonts all loaded above, before anything changed: its style before its words)
     if (from.type === 'TEXT') {
       if (from.textStyleId !== to.textStyleId && typeof from.textStyleId === 'string' && from.textStyleId) { await to.setTextStyleIdAsync(from.textStyleId); n++; }
@@ -5383,6 +5428,7 @@ export const PATCH_AFTER = `{ const DATA_NS = ${DQ}; const smoothingEffect = ${r
     }
     for (const f of FIELDS) {
       if (!(f in from) || !(f in to) || from[f] === figma.mixed || same(from[f], to[f])) continue;
+      if ((f === 'fills' || f === 'strokes') && tiles(from[f])) { tiled.push([to, f, from[f]]); continue; }
       // (a smoothing that draws alike is kept as the library stores it: Figma cuts it to the side's room, so a drawing's
       // 0 on a pill and the library's 0.6 are one corner, figma-fact:smoothing-capped-by-side)
       if (f === 'cornerSmoothing' && sameDrawnSmoothing(from, to)) continue;  // (the library's at the drawing's size, which it takes below)
@@ -5426,6 +5472,7 @@ export const PATCH_AFTER = `{ const DATA_NS = ${DQ}; const smoothingEffect = ${r
   // (a variant moved has its name rewritten, figma-fact:slot-merges-on-move: set back at once, before anything else)
   const bring = (n, move) => {
     const from = n.parent, name = n.name;
+    for (const x of [n, ...('findAll' in n ? n.findAll(() => true) : [])]) for (const f of ['fills', 'strokes']) if (tiles(x[f])) tiled.push([x, f, x[f]]);
     const links = [n, ...('findAll' in n ? n.findAll(() => true) : [])].map((x) => [x, x.componentPropertyReferences]).filter(([, r]) => r && Object.keys(r).length);
     move();
     if (n.type === 'COMPONENT' && n.name !== name) { try { n.name = name; } catch (e) { missing.push(`variant ${name}'s name (Figma made it ${n.name}: ${e.message})`); } }
@@ -5525,6 +5572,11 @@ export const PATCH_AFTER = `{ const DATA_NS = ${DQ}; const smoothingEffect = ${r
   let orphaned = 0;
   for (const t of targetV) if (!matched.has(t)) { orphaned += (await t.getInstancesAsync()).length; t.remove(); changed.removed++; }
   if (target.type === 'COMPONENT_SET' && target.layoutMode === 'NONE' && (added.length || changed.removed)) target.resizeWithoutConstraints(Math.max(...target.children.map((c) => c.x + c.width)) + 24, Math.max(...target.children.map((c) => c.y + c.height)) + 24);
+  for (const [to, f, paints] of tiled) {
+    const now = paints.map((q) => (twins.has(q.sourceNodeId) ? { ...q, sourceNodeId: twins.get(q.sourceNodeId) } : q));
+    if (same(now, to[f])) continue;
+    try { await (f === 'strokes' ? to.setStrokesAsync(now) : to.setFillsAsync(now)); changed.layers++; } catch (e) { missing.push(`${to.name} ${f} (${e.message})`); }
+  }
   // a drawing whose every variant was moved over is gone already, Figma removing an empty set
   if (!fresh.removed) fresh.remove();
   return { set: target.id, variants: target.type === 'COMPONENT_SET' ? target.children.length : 1, changed, orphaned, props: Object.keys(defsOf(target)), missing, layout: res.layout };
