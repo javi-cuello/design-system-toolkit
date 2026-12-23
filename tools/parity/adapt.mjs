@@ -29,7 +29,7 @@
  */
 import { createRequire } from 'node:module';
 import { layerIndex } from './layers.mjs';
-import { parseColour, figmaWeight, radialOf, shadowOrder } from './values.mjs';
+import { parseColour, figmaWeight, radialOf, shadowOrder, blurOf } from './values.mjs';
 import { cssName, tokenProperty } from '../tokens/names.mjs';
 import { propAttr } from '../shared/prop-attr.mjs';
 import { css, KINDS } from './schema.mjs';
@@ -535,7 +535,10 @@ export function assertionsFor(at, ctx) {
     return x <= 0 || y <= 0 || x + c.w >= node.w || y + c.h >= node.h;
   };
   const rounded = typeof node.radius === 'number' && node.radius > 0 && kids.some(paintsIntoCorner);
-  if (node.clips === true && (overflows || rounded)) add('overflow', 'overflow', 'hidden', node.clips);
+  // a frame that scrolls says the axes; its clipping is that scrolling's
+  const SCROLLS = { HORIZONTAL: 'x', VERTICAL: 'y', BOTH: 'x y' };
+  if (SCROLLS[node.overflowDirection]) add('scrolls', '-scrolls', SCROLLS[node.overflowDirection], 'overflowDirection');
+  else if (node.clips === true && (overflows || rounded)) add('overflow', 'overflow', 'hidden', node.clips);
 
   // ---- size (A7) --------------------------------------------------------------
   /*
@@ -618,12 +621,37 @@ export function assertionsFor(at, ctx) {
     if (g.angle % 90 !== 0) return out.push({ kind: 'unresolved', prop, expected: null, from: `a ${g.angle}° gradient recorded without its transform, which alone fixes a diagonal's direction on this box: snapshot again with design-system-snapshot 0.48.0` });
     add(kind, prop, { angle: g.angle, stops: resolved }, from);
   };
+  // a plain paint kept as an object for what its colour cannot say (its blend): the colour, as the string form
+  const plain = (p) => (p && typeof p === 'object' && p.type === 'SOLID' ? p.color : p);
+  /* An image, by how it fills its box. A crop's transform takes the box's unit square to the image's, so the image is
+     1/a of the box and lies c/a of a box before its edge; as a background percentage (css-backgrounds-3
+     §background-position) that place is c/(1 - a), and where the image is the box's own size any place is the same. */
+  const image = (p) => {
+    const mode = typeof p === 'string' ? p.slice('IMAGE:'.length) : p.scaleMode, m = p.imageTransform;
+    const no = (prop, from) => out.push({ kind: 'unresolved', prop, expected: null, from });
+    if (mode === 'FILL' || mode === 'FIT') add('imageFit', '-image-fit', { fit: mode === 'FILL' ? 'cover' : 'contain' }, `an image set to ${mode}`);
+    else if (mode === 'TILE') add('imageFit', '-image-fit', { repeat: 'repeat' }, `an image set to TILE${p.scalingFactor === undefined ? '' : `, at ${p.scalingFactor} of its own size, which is not recorded: the tile's size is unread`}`);
+    else if (mode === 'CROP' && !Array.isArray(m)) no('-image-fit', 'a cropped image recorded without its transform: snapshot again');
+    else if (mode === 'CROP' && (Math.abs(m[0][1]) > 1e-4 || Math.abs(m[1][0]) > 1e-4)) no('-image-fit', 'a cropped image turned in its box, which no background-size and background-position place');
+    else if (mode === 'CROP') {
+      const axes = [[m[0][0], m[0][2]], [m[1][1], m[1][2]]];
+      add('imageFit', '-image-fit', { size: axes.map(([a]) => +(100 / a).toFixed(3)), position: axes.map(([a, c]) => (Math.abs(1 - a) < 1e-4 ? null : +((100 * c) / (1 - a)).toFixed(3))) }, 'a cropped image\'s transform');
+    }
+    if (p.filters) no('filter', `an image's own adjustments (${Object.entries(p.filters).map(([k, v]) => `${k} ${v}`).join(', ')}), whose arithmetic Figma does not publish`);
+  };
   if (!runtime) {
+    const whole = (node.fills || []).length === 1 ? node.fills[0] : null;
+    if (whole && !node.fillStyle && (typeof whole === 'string' ? whole.startsWith('IMAGE:') : whole.type === 'IMAGE')) image(whole);
+    if (whole && !node.fillStyle && whole.blendMode) out.push({ kind: 'unresolved', prop: 'background-blend-mode', expected: null, from: `a fill blended ${whole.blendMode} with what is behind the layer, which no background does (compositing-1 §background-blend-mode)` });
+    // an instance that clears its component's fill, or its stroke, draws none
+    if (Array.isArray(node.fills) && !node.fills.length && node.type === 'INSTANCE') add('colour', 'background-color', 'rgba(0, 0, 0, 0)', 'the instance clears its component\'s fill');
+    if (Array.isArray(node.strokes) && !node.strokes.length && node.type === 'INSTANCE') add('text', '-stroke', 'none', 'the instance clears its component\'s stroke');
     const style = node.fillStyle && (ctx.snapshot.paintStyles || []).find((p) => p.name === node.fillStyle);
-    const paints = (node.fills || []).filter((p) => !(typeof p === 'string' && p.startsWith('IMAGE')));
+    const pictured = (p) => (typeof p === 'string' ? p.startsWith('IMAGE') : !!p && p.type === 'IMAGE');
+    const paints = (node.fills || []).filter((p) => !pictured(p)).map(plain);
     if (node.fillStyle && !style) out.push({ kind: 'unresolved', prop: paintProp, expected: null, from: `colour style ${node.fillStyle}` });
     else if (style && style.paints && style.paints.length === 1 && /^GRADIENT_(LINEAR|RADIAL)$/.test(style.paints[0].type)) gradient(style.paints[0], node.fillStyle);
-    else if (paints.length > 1 || (paints.length === 1 && node.fills[0] !== paints[0])) {
+    else if (paints.length > 1 || (paints.length === 1 && pictured(node.fills[0]))) {
       out.push({ kind: 'unresolved', prop: paintProp, expected: null, from: `a stack of paints CSS has no one property for: ${JSON.stringify(node.fills)}` });
     } else if (paints.length === 1) {
       const p = paints[0];
@@ -656,7 +684,14 @@ export function assertionsFor(at, ctx) {
    */
   const shadowLayers = [];
   let shadowUnresolved = null;
-  const strokes = !runtime && Array.isArray(node.strokes) && node.strokes.length ? node.strokes : null;
+  let strokes = !runtime && Array.isArray(node.strokes) && node.strokes.length ? node.strokes : null, stacked = null;
+  // several strokes, the first at the bottom: an opaque plain one on top is all that shows; any other stack is said
+  if (strokes) {
+    const top = strokes[strokes.length - 1], c = typeof plain(top) === 'string' ? V.colour(plain(top)) : {}, seen = c.value && parseColour(c.value);
+    if (strokes.length > 1 && !(seen && seen[3] === 1 && !top.blendMode)) stacked = `a stack of strokes CSS has no one property for: ${JSON.stringify(strokes)}`;
+    else if (top.blendMode) out.push({ kind: 'unresolved', prop: 'background-blend-mode', expected: null, from: `a stroke blended ${top.blendMode}, which no border does` });
+    strokes = [plain(top)];
+  }
   // a gradient stroke, as the contract's css.mjs paints one: a border painted by border-image where the stroke takes room
   // (INSIDE, in the layout), all round at one width with square corners; any other no CSS channel paints, said
   const gradedStroke = strokes && strokes[0] && typeof strokes[0] === 'object' && /^GRADIENT_/.test(strokes[0].type || '');
@@ -672,7 +707,7 @@ export function assertionsFor(at, ctx) {
     } else out.push({ kind: 'unresolved', prop: 'border-image-source', expected: null, from: 'a gradient stroke off the layout, on some sides or round corners: border-image is the one CSS channel that paints a gradient edge, and it takes room and draws no rounded corner' });
   }
   else if (strokes) {
-    const colour = V.colour(strokes[0]);
+    const colour = stacked ? { unresolved: stacked } : V.colour(strokes[0]);
     const weights = strokeWidths(node);
     const isLine = lineSide(node) >= 0;
     const align = isLine ? 'INSIDE' : node.strokeAlign;
@@ -766,24 +801,29 @@ export function assertionsFor(at, ctx) {
     if (!style) shadowUnresolved = shadowUnresolved || { unresolved: effect === 'literal' ? 'an unbound effect, whose values this older snapshot does not record' : `effect style ${effect}` };
     else {
       const said = (prop, from) => out.push({ kind: 'unresolved', prop, expected: null, from: `${from} in effect style ${effect}` });
+      // a shadow's number: its variable's where it is bound, else its own
+      const num = (l, key, field) => (l.bound && l.bound[field] ? V.length(l.bound[field].name) : { value: `${l[key]}px` });
       const half = (l) => {
         const r = l.bound && l.bound.radius ? V.length(l.bound.radius.name) : typeof l.blur === 'number' ? { value: `${l.blur}px` } : { unresolved: `a ${l.type} whose radius the snapshot does not record` };
-        return r.unresolved !== undefined ? r : { value: `${+(parseFloat(r.value) / 2).toFixed(4)}px` };
+        return r.unresolved !== undefined ? r : { value: `${blurOf(parseFloat(r.value))}px` };
       };
       const filters = [];
       let filterSaid = false;
       const shade = node.type === 'TEXT' ? 'text-shadow' : node.type === 'VECTOR' ? 'filter' : 'box-shadow', drawn = [];
       for (const l of shadowOrder(style.layers.filter((x) => /SHADOW/.test(x.type)))) {
         const c = l.bound && l.bound.color ? V.colour(l.bound.color.name, l.bound.color.collection) : V.colour(l.color);
+        const [x, y, blur, spread] = [['x', 'offsetX'], ['y', 'offsetY'], ['blur', 'radius'], ['spread', 'spread']].map(([k, f]) => num(l, k, f));
+        const lost = [x, y, blur, spread].find((r) => r.unresolved !== undefined);
         if (shade === 'box-shadow') {
+          if (lost) { shadowUnresolved = shadowUnresolved || lost; continue; }
           if (c.unresolved !== undefined) { shadowUnresolved = shadowUnresolved || c; continue; }
-          shadowLayers.push(`${l.type === 'INNER_SHADOW' ? 'inset ' : ''}${l.x}px ${l.y}px ${l.blur}px ${l.spread}px ${c.value}`);
+          shadowLayers.push(`${l.type === 'INNER_SHADOW' ? 'inset ' : ''}${x.value} ${y.value} ${blur.value} ${spread.value} ${c.value}`);
           continue;
         }
-        const no = c.unresolved !== undefined ? c.unresolved : l.type === 'INNER_SHADOW' ? `an inner shadow, which no ${shade} draws` : l.spread ? `a shadow's spread, which no ${shade} takes` : null;
+        const no = c.unresolved !== undefined ? c.unresolved : lost ? lost.unresolved : l.type === 'INNER_SHADOW' ? `an inner shadow, which no ${shade} draws` : parseFloat(spread.value) ? `a shadow's spread, which no ${shade} takes` : null;
         if (no) { said(shade, no); filterSaid = filterSaid || shade === 'filter'; continue; }
-        if (shade === 'text-shadow') drawn.push(`${l.x}px ${l.y}px ${l.blur}px ${c.value}`);
-        else filters.push(`drop-shadow(${l.x}px ${l.y}px ${half({ ...l, bound: null }).value} ${c.value})`);
+        if (shade === 'text-shadow') drawn.push(`${x.value} ${y.value} ${blur.value} ${c.value}`);
+        else filters.push(`drop-shadow(${x.value} ${y.value} ${blurOf(parseFloat(blur.value))}px ${c.value})`);
       }
       if (drawn.length) add('shadow', 'text-shadow', drawn.join(', '), effect);
       for (const [type, prop] of [['LAYER_BLUR', 'filter'], ['BACKGROUND_BLUR', 'backdrop-filter']]) {
@@ -825,7 +865,7 @@ export function assertionsFor(at, ctx) {
    */
   // A layer of several styles ('mixed') or none ('literal') has no one style
   // the snapshot records: said, not skipped.
-  if (node.textStyle === 'mixed' || node.textStyle === 'literal') out.push({ kind: 'unresolved', prop: 'font-family', expected: null, from: `a ${node.textStyle} text style, which the snapshot records no values for` });
+  if (node.textStyle === 'mixed' || node.textStyle === 'literal') out.push({ kind: 'unresolved', prop: 'font-family', expected: null, from: `a ${node.textStyle} text style, ${Array.isArray(node.styledTextSegments) ? `of ${node.styledTextSegments.length} runs, each drawn by an element of its own that no mapping names` : 'which the snapshot records no values for'}` });
   else if (node.textStyle) {
     const style = (ctx.snapshot.textStyles || []).find((s) => s.name === node.textStyle);
     if (!style) out.push({ kind: 'unresolved', prop: 'font-family', expected: null, from: `text style ${node.textStyle}` });
@@ -903,6 +943,7 @@ export function assertionsFor(at, ctx) {
     const name = bound(node, 'paragraphIndent');
     put('length', 'text-indent', name ? V.length(name) : { value: `${node.paragraphIndent}px` }, name || node.paragraphIndent);
   }
+  if (node.textWrapStyle) add('wrapStyle', '-wrap-style', node.textWrapStyle.toLowerCase(), 'textWrapStyle');
   if (node.leadingTrim === 'CAP_HEIGHT') {
     const trim = { hint: 'text-box: trim-both cap alphabetic' };
     add('text', 'text-box-trim', 'trim-both', node.leadingTrim, trim);
@@ -917,7 +958,10 @@ export function assertionsFor(at, ctx) {
      `plus-lighter`, and LINEAR_BURN has no mix-blend-mode at all
      (`linear-burn` is not CSS, so the browser drops it and reports normal). */
   if (node.blendMode === 'LINEAR_BURN') out.push({ kind: 'unresolved', prop: 'mix-blend-mode', expected: null, from: 'LINEAR_BURN, which CSS has no mix-blend-mode for' });
-  else if (node.blendMode) add('text', 'mix-blend-mode', node.blendMode === 'LINEAR_DODGE' ? 'plus-lighter' : node.blendMode.toLowerCase().replace(/_/g, '-'), node.blendMode);
+  else if (node.blendMode) add('text', 'mix-blend-mode', node.blendMode === 'PASS_THROUGH' ? 'normal' : node.blendMode === 'LINEAR_DODGE' ? 'plus-lighter' : node.blendMode.toLowerCase().replace(/_/g, '-'), node.blendMode);
+  // PASS_THROUGH lets what blends inside reach past the layer, NORMAL keeps it in: a difference only where something inside blends
+  const blends = (k) => (k.children || []).some((c) => (c.blendMode && !/^(NORMAL|PASS_THROUGH)$/.test(c.blendMode)) || (c.blendMode !== 'NORMAL' && blends(c)));
+  if (/^(NORMAL|PASS_THROUGH)$/.test(node.blendMode) && blends(node)) add('isolated', '-isolated', node.blendMode === 'NORMAL' ? 'isolate' : 'auto', node.blendMode);
   // dashed on the edge the stroke draws, the first side with a weight
   if (node.dashed && drawsStroke(node)) {
     const first = lineSide(node) >= 0 ? lineSide(node) : taken.findIndex((w) => w === null || w > 0);

@@ -201,6 +201,8 @@ export function parseRadial(value) {
    shadowToken writes effect styles so); CSS box-shadow paints its first on top (CSS Backgrounds 3 §6.1.3: "the first shadow is on
    top and the others are layered behind"). Either way round it is the list reversed, as a copy. The one owner of that
    order: the contract keeps Figma's, and every reader or writer of box-shadow turns it here. */
+// Figma's blur radius as the standard deviation CSS states: half of it (filter-effects-1 §blur, drop-shadow)
+export const blurOf = (radius) => +(radius / 2).toFixed(4);
 export const shadowOrder = (layers) => [...(layers || [])].reverse();
 export function parseGradient(value) {
   const s = String(value == null ? '' : value);

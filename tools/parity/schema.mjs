@@ -219,6 +219,43 @@ export const KINDS = {
   // OpenType features, whatever their order; one with no number is on (css-fonts-4 §6.12).
   features: { compare: (e, a) => canonFeatures(e) === canonFeatures(a) },
 
+  // Whether the element isolates what blends inside it: every stacking context does (compositing-1 §isolation). A flex
+  // item's z-index makes one with no position set; its parent is not in the record, so that one is not seen here.
+  isolated: {
+    reads: ['isolation', 'opacity', 'position', 'z-index', 'transform', 'rotate', 'scale', 'translate', 'filter', 'backdrop-filter', 'perspective', 'clip-path', 'mask-image', 'mix-blend-mode'],
+    read: ({ record: r }) => {
+      const set = (p, none) => r[p] !== undefined && r[p] !== '' && r[p] !== none;
+      return r.isolation === 'isolate' || parseFloat(r.opacity) < 1 || /^(fixed|sticky)$/.test(r.position) || (/^(relative|absolute)$/.test(r.position) && set('z-index', 'auto')) || set('mix-blend-mode', 'normal')
+        || ['transform', 'rotate', 'scale', 'translate', 'filter', 'backdrop-filter', 'perspective', 'clip-path', 'mask-image'].some((p) => set(p, 'none')) ? 'isolate' : 'auto';
+    },
+    compare: (e, a) => e === a,
+  },
+
+  // How an image fills its box: a background's size, repeat and place, or an img's object-fit. An element that paints no
+  // image of its own (its image is a child element's) has nothing to ask.
+  imageFit: {
+    reads: ['background-image', 'background-size', 'background-repeat', 'background-position', 'object-fit'],
+    read: ({ record: r }) => (/url\(|image-set\(/.test(r['background-image'] || '') ? { size: r['background-size'], repeat: r['background-repeat'], position: r['background-position'] } : r.attrs && r.attrs.src !== undefined ? { fit: r['object-fit'] } : SKIP),
+    show: (v) => (v && typeof v === 'object' ? Object.entries(v).map(([k, x]) => `${k} ${Array.isArray(x) ? x.map((y) => (y === null ? 'any' : `${y}%`)).join(' ') : x}`).join(', ') : v),
+    compare: (e, a) => {
+      if (e.repeat) return a.repeat === e.repeat;
+      if (e.fit) return (a.fit || a.size) === e.fit;
+      const of = (v) => String(v || '').split(/\s+/).map((x) => (/^-?[\d.]+%$/.test(x) ? parseFloat(x) : NaN));
+      const meets = (want, got) => want.every((x, i) => x === null || Math.abs(x - got[i]) <= 0.5);
+      return a.fit === undefined && meets(e.size, of(a.size)) && meets(e.position, of(a.position));
+    },
+  },
+
+  // The axes an element scrolls on: `auto` and `scroll` do, `hidden`, `clip` and `visible` do not (css-overflow-3).
+  scrolls: {
+    reads: ['overflow-x', 'overflow-y'],
+    read: ({ record: r }) => ['x', 'y'].filter((k) => /^(auto|scroll)$/.test(r[`overflow-${k}`])).join(' ') || 'none',
+    compare: (e, a) => e === a,
+  },
+
+  // How lines break (css-text-4 text-wrap-style)
+  wrapStyle: { reads: ['text-wrap-style'], read: ({ record: r }) => r['text-wrap-style'], compare: (e, a) => e === a },
+
   // A ratio, whatever its terms: 16 / 9 is 32 / 18. `auto` alone states none.
   aspect: {
     compare: (e, a) => {
@@ -534,7 +571,7 @@ export const PROPS = new Set([
   'grid-row-start', 'grid-column-start', 'justify-self', 'align-self', 'text-decoration-style', 'text-underline-offset', 'text-decoration-thickness', 'text-decoration-color',
   'text-decoration-skip-ink', 'text-indent', 'text-box-trim', 'text-box-edge', 'font-feature-settings',
   '-stacking', '-clipped', '-present', '-ring-width', '-ring-offset', '-ring-color', '-ring-radius', '-ring-drawn', '-inner-ring-width', '-inner-ring-color', '-inner-ring-drawn', '-rings', '-stroke',
-  '-max-lines', '-truncate', '-text', '-x', '-y', '-children', '-flip',
+  '-max-lines', '-truncate', '-text', '-x', '-y', '-children', '-flip', '-isolated', '-image-fit', '-scrolls', '-wrap-style',
 ]);
 
 /*
