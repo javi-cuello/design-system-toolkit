@@ -40,7 +40,7 @@ ok('a path\'s words name its component page before its pattern: a tooltip, a but
   && !p('src/table.tsx').some((x) => x === 'tabs.md')
   && !['src/OrderDetails.tsx', 'src/ActionSheet.tsx', 'src/ThemeToggle.tsx', 'src/utils/dateRange.ts', 'src/thousandsSeparator.js', 'src/key-value-store.ts', 'src/TableHeader.tsx', 'src/health.ts'].some((f) => pagesFor(f).some((x) => x.includes('/components/')))
   && p('src/DateRangePicker.tsx')[0] === 'date-range-picker.md');
-const comps = 'src/button-link-tabs-breadcrumbs-dialog-drawer-popover-tooltip-accordion-checkbox-radio-switch-select-combobox-segmented-slider-toast-alert-badge-chip-input-textarea-searchbox-label-feedback-message-progress-spinner-card-file-upload-action-list-number-input-tree-view-avatar-datepicker-timepicker-date-range-picker-descriptionlist-divider-codesnippet-statusindicator-siteheader-inlineedit.tsx';
+const comps = 'src/button-link-tabs-breadcrumbs-dialog-drawer-popover-tooltip-accordion-checkbox-radio-switch-select-combobox-segmented-slider-toast-alert-badge-chip-input-textarea-searchbox-label-feedback-message-progress-spinner-card-file-upload-action-list-number-input-tree-view-avatar-datepicker-timepicker-date-range-picker-descriptionlist-divider-codesnippet-statusindicator-siteheader-inlineedit-listbox-meter-toolbar-carousel-activity-feed-window-splitter.tsx';
 ok('every component page has a word that names it, and every one named exists',
   pagesFor(comps).filter((x) => x.includes('/components/')).length === fs.readdirSync(path.join(TK, 'knowledge/ui/components')).filter((f) => f.endsWith('.md') && f !== 'README.md').length
   && pagesFor(comps).every((x) => fs.existsSync(path.join(TK, x))));
@@ -48,6 +48,9 @@ ok('a two-word component name is read joined: TextArea, FieldError, ProgressBar,
   p('src/TextArea.tsx')[0] === 'text-area.md' && p('src/field-error.tsx')[0] === 'feedback-message.md'
   && p('src/ProgressBar.vue')[0] === 'progress-indicator.md' && p('src/search-input.scss').includes('search-input.md')
   && !p('src/area-chart.tsx').some((x) => x === 'text-area.md'));
+ok('the new pages: a resize handle is a window splitter, a unit of meters is no meter',
+  p('src/PanelResizeHandle.tsx')[0] === 'window-splitter.md' && p('src/Meter.tsx')[0] === 'meter.md'
+  && !['src/units/meters.ts', 'src/parameters.ts', 'src/data/feed.ts', 'src/string-splitter.ts'].some((f) => pagesFor(f).some((x) => /meter|feed|window-splitter/.test(x))));
 ok('…and a word that names other things names no component: a data loader, a results page, a folder of inputs',
   !['src/data/loader.ts', 'src/pages/SearchResults.tsx', 'src/inputs/date-picker.tsx'].some((f) => pagesFor(f).some((x) => /spinner|search-input|text-input/.test(x))));
 // 2026-11-16: a Figma component's name finds its page, the whole name before its words, and none where no page names it.
@@ -59,5 +62,5 @@ ok('…the head noun, last in English, wins over a modifier', c('Alert dialog') 
   && c('Link button') === 'button.md' && c('Tag input') === 'text-input.md');
 ok('…and a project\'s own name routes through its aliases', (componentPage('Notice', { Notice: 'alert' }) || '').endsWith('/alert.md') && componentPage('Notice') === null);
 ok('…and a button group is no component page, a radio group is the radio page', componentPage('Button group') === null && c('Radio group') === 'radio.md' && c('Tab bar') === 'tabs.md');
-ok('…and a name no page holds is no page, not a guess; a card\'s part is the card\'s', componentPage('Carousel') === null && c('Card header') === 'card.md');
+ok('…and a name no page holds is no page, not a guess; a card\'s part is the card\'s', componentPage('Rating') === null && c('Carousel') === 'carousel.md' && c('Card header') === 'card.md');
 console.log(`${n}/${n} passed`);

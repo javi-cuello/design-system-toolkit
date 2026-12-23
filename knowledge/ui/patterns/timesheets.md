@@ -205,7 +205,7 @@ The invoice bills the entries' hours, by task, project or person, or one line pe
 
 **Build**
 - [moderate] The billing type is a field of the project, not of each entry: Harvest, Everhour, Bonsai and FreshBooks each set it on the project (sources above). Whether entries follow it is the contested item above.
-- [required] A budget bar is a `meter`, which HTML defines as "a scalar measurement within a known range, or a fractional value" ([HTML, the meter element](https://html.spec.whatwg.org/multipage/form-elements.html#the-meter-element)), with its figures in text beside it.
+- [required] A budget bar is a `meter` ([meter](../components/meter.md)), which HTML defines as "a scalar measurement within a known range, or a fractional value" ([HTML, the meter element](https://html.spec.whatwg.org/multipage/form-elements.html#the-meter-element)), with its figures in text beside it.
 
 **Check**
 - *Script* could: invoice a fixed-fee project and assert one fee line and no hour lines.

@@ -112,7 +112,7 @@ Saving and error states, their attributes and the status region are [*Editing*](
 - [required] Header cells are `columnheader`, identifier cells `rowheader` ([MUI X accessibility](https://mui.com/x/react-data-grid/accessibility/) applies `rowheader` to the chosen column) (WCAG 1.3.1).
 
 **Build**
-- [required] `<table role="grid" aria-labelledby="…">` under its visible heading; the toolbar is a `role="toolbar"` above it, outside the table ([code accessibility: *Composite widgets and roving tabindex*](../../code/accessibility.md#composite-widgets-and-roving-tabindex)).
+- [required] `<table role="grid" aria-labelledby="…">` under its visible heading; the toolbar is a [toolbar](../components/toolbar.md) above it, outside the table ([code accessibility: *Composite widgets and roving tabindex*](../../code/accessibility.md#composite-widgets-and-roving-tabindex)).
 - [required] Headers are `th scope="col"`, the identifier `th scope="row"`; each header holds its sort `button` and one column-menu `button` with `aria-haspopup="menu"` and `aria-expanded` ([HTML semantics: *Table behaviour*](../../code/html-semantics.md#table-behaviour)).
 - [required] Editable cells carry an attribute (`data-editable`), styled at `:hover` and `:focus-visible`; an editor element exists only in edit mode (code-standard rule 6, code-standard rule 9).
 - [required] The footer's row count is a `p` with `role="status"` outside the table, so it is announced when it changes ([code accessibility: *Live regions and status messages*](../../code/accessibility.md#live-regions-and-status-messages)).
@@ -149,7 +149,7 @@ Saving and error states, their attributes and the status region are [*Editing*](
 
 **Build**
 - [required] The "Columns" panel is a `popover` or `dialog` holding a `fieldset` of checkboxes, one per column, with "Move up" and "Move down" buttons as the non-drag route ([HTML semantics: *Forms markup*](../../code/html-semantics.md#forms-markup)).
-- [required] A resize handle is a focusable separator: `role="separator"`, `aria-orientation="vertical"`, `aria-valuenow` in pixels, Left and Right arrows resize, and the column menu offers the same; pointer drag is the enhancement (WCAG 2.1.1, 2.5.7).
+- [required] A resize handle is a focusable separator, a [window splitter](../components/window-splitter.md) with `aria-orientation="vertical"` and `aria-valuenow` in pixels; the column menu offers the same resize, and pointer drag is the enhancement (WCAG 2.1.1, 2.5.7).
 - [required] Hidden columns leave the DOM (or take `hidden`), never `display: none` on a class that a later rule overrides (code-standard rule 17); `aria-colcount` and `aria-colindex` follow when columns are virtualised.
 - [required] Widths are written to a custom property per column (`--col-owner`), so one rule sizes the column (code-standard rule 38).
 - [required] Column state persists per person on the server or in storage, read before the first render so the grid does not reflow (code-standard rule 14; [javascript: *Re-rendering without losing focus or scroll*](../../code/javascript.md#re-rendering-without-losing-focus-or-scroll)).

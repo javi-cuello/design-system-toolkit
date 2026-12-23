@@ -1,6 +1,6 @@
 # Combobox
 
-A combobox is a text field with a list of suggestions: the person types to narrow a long list, then picks, or enters a value of their own where the field allows it. This page owns the single-value combobox as a component, in design, in Figma and in code: its model, matching, keys, the no-results message, the no-script path, the list's size and placement, and its states. What spans the selection controls stays in [`../patterns/selection.md`](../patterns/selection.md): choosing the control, the visible listbox, and the multi-select that adds chips to a combobox. Related: [select](select.md), [chip](chip.md), [popover](popover.md), [search](../patterns/search.md).
+A combobox is a text field with a list of suggestions: the person types to narrow a long list, then picks, or enters a value of their own where the field allows it. This page owns the single-value combobox as a component, in design, in Figma and in code: its model, matching, keys, the no-results message, the no-script path, the list's size and placement, and its states. What spans the selection controls stays in [`../patterns/selection.md`](../patterns/selection.md): choosing the control, the visible listbox, and the multi-select that adds chips to a combobox. The listbox's own selection, keys, type-ahead and focus are [listbox](listbox.md). Related: [select](select.md), [chip](chip.md), [popover](popover.md), [search](../patterns/search.md).
 
 ```kb-facts
 {

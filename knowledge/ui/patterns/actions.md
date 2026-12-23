@@ -161,7 +161,7 @@ How an interface offers things to do, across its controls: button or link, how d
 ## Toolbars and bulk actions
 
 **Use when / don't use**
-- [strong] A toolbar groups three or more controls acting on one region. The W3C [toolbar pattern](https://www.w3.org/WAI/ARIA/apg/patterns/toolbar/): "only if the group contains 3 or more controls."
+- [strong] A toolbar groups three or more controls acting on one region. The [toolbar](../components/toolbar.md) page owns its keyboard, groups and overflow. The W3C [toolbar pattern](https://www.w3.org/WAI/ARIA/apg/patterns/toolbar/): "only if the group contains 3 or more controls."
 - [moderate] A bulk bar appears once items are selected and offers what applies to all of them.
 - [weak] No selection controls in an action bar. Primer: "Buttons are the only controls allowed in an ActionBar." Filters belong to the filter bar (design-standard rule 3).
 
@@ -179,14 +179,14 @@ How an interface offers things to do, across its controls: button or link, how d
 - A formatting toolbar with "Bold" on → a toggle with `aria-pressed`; Primer's ActionBar forbids selected states, so an editor toolbar and an action bar are different components.
 
 **Accessibility**
-- [strong] 2.1.1 and 2.4.3: one tab stop, arrows inside, entry on the first enabled control (W3C). 4.1.2: the toolbar has a name. 4.1.3: "3 selected" is announced.
+- [strong] The toolbar's own keys, name and focus are [toolbar](../components/toolbar.md#keyboard-and-focus)'s. 4.1.3: a count such as `3 selected` is announced.
 
 **Build**
-- [strong] `role="toolbar"` with a name, a roving tabindex across its buttons, and toggles carrying `aria-pressed`; the [APG toolbar](https://www.w3.org/WAI/ARIA/apg/patterns/toolbar/) keys ([accessibility: *Menus, menu buttons and toolbars*](../../code/accessibility.md#menus-menu-buttons-and-toolbars)).
+- [strong] The toolbar's role, keys and toggles are built as [toolbar](../components/toolbar.md) sets out.
 - [required] The bulk bar replaces the toolbar in the same slot: both are rendered, the inactive one `hidden`, and the slot keeps one height (code-standard rule 17; [performance: *Layout stability in code*](../../code/performance.md#layout-stability-in-code)).
 - [required] "3 selected" is written into a `role="status"` element present from load, not announced by re-rendering the bar ([accessibility: *Live regions and status messages*](../../code/accessibility.md#live-regions-and-status-messages)).
 - [required] Row selection is checkboxes with labels naming the row; the header checkbox's mixed state is `indeterminate` set from script ([HTML semantics: *Forms markup*](../../code/html-semantics.md#forms-markup)).
-- [moderate] Overflow into "More" keeps the bar's order; which items overflow is decided by a container query on the bar, not the viewport ([responsive: *Container queries*](../../code/responsive.md#container-queries)).
+- [moderate] Overflow is [toolbar: *Overflow*](../components/toolbar.md#overflow)'s.
 
 **Check**
 - *Script* could: assert `role="toolbar"` has three or more controls and a name and takes one Tab; select a row and assert the first row did not move (design-standard rule 2's method).

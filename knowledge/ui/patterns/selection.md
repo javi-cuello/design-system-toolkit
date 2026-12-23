@@ -58,9 +58,9 @@ Two questions decide almost every case: **how many values can hold at once**, an
 
 **How**
 - [weak] **Height** shows every option where they fit, so nothing hides below a scroll; past about ten rows it scrolls, and the selected option is scrolled into view when the list renders.
-- [weak] **Selected** draws differently from focused and from rest by more than colour, the same distinction a select's popup needs ([select](../components/select.md#select-dropdown)).
+- [weak] **Selected, focused and rest** look apart as [listbox](../components/listbox.md#overview) sets out.
 - [weak] **Acts** like a select: in a form it waits for the submit; as a view switcher it applies at once and never changes context.
-- [weak] **Several picks** are a filtered checkbox list, not a `select multiple` ([multi-select](#multi-select)). If a listbox of picks must scroll, show what is picked above it, as NN/g advises: "show selected items above the listbox as tokens or highlight the selected items in a nonscrollable list".
+- [weak] **Several picks** are a filtered checkbox list ([multi-select](#multi-select)); why not a `select multiple` is [listbox: *Focus and keyboard*](../components/listbox.md#focus-and-keyboard). If a listbox of picks must scroll, show what is picked above it, as NN/g advises: "show selected items above the listbox as tokens or highlight the selected items in a nonscrollable list" ([NN/g listbox and dropdown](https://www.nngroup.com/articles/listbox-dropdown/)).
 - [moderate] **Option names** short, and not all starting with the same word ([APG listbox](https://www.w3.org/WAI/ARIA/apg/patterns/listbox/): "Avoiding very long option names facilitates understandability and perceivability for screen reader users").
 - [weak] **States:** rest, hover, focus, selected, disabled option, error on the field.
 
@@ -76,7 +76,7 @@ Two questions decide almost every case: **how many values can hold at once**, an
 
 **Build**
 - [required] A native `select` with a `size` above one: "If the value is greater than 1 or the multiple attribute is present, browsers render a scrolling list box that has the specified number of rows visible" ([MDN `select`](https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/select)). `size` equals the option count where the list fits; groups are `optgroup`.
-- [moderate] A custom list only where the native one cannot carry the content, built to the APG listbox ([accessibility: selection controls past the native set](../../code/accessibility.md#selection-controls-past-the-native-set)).
+- [moderate] A custom list only where the native one cannot carry the content, built as the [listbox](../components/listbox.md) page sets out ([accessibility: selection controls past the native set](../../code/accessibility.md#selection-controls-past-the-native-set)).
 - [weak] The narrow-screen swap is one control whose `size` the script sets from a media query, never two controls kept in step.
 - [weak] Markup in [HTML semantics: *Forms markup*](../../code/html-semantics.md#forms-markup).
 

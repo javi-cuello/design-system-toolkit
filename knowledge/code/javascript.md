@@ -198,7 +198,7 @@ A live update is code-standard rule 14's.
 **Cases**
 - A dashboard polls every 5 seconds in a background tab all day → pause on `visibilitychange`, refresh once when the tab returns.
 - The server is down and the poll retries every 5 seconds with an error toast each time → back off, show one persistent "Can't reach the server, retrying" message, clear it on success.
-- A feed inserts new items at the top while the reader is reading → hold them behind a "Show 3 new items" button; content that moves on its own needs a way to pause (2.2.2).
+- A feed inserts new items at the top while the reader is reading → hold them behind a `Show 3 new items` button; content that moves on its own needs a way to pause (2.2.2) ([feed](../ui/components/feed.md)).
 - A poll response is empty because the request failed → an envelope's `ok: false` is not "no new data" (next-but-one section).
 
 **Accessibility**

@@ -1065,7 +1065,7 @@ A material is a surface fill that lets what is behind it through, blurred: a fro
 - A filter change slides the whole result list in → no motion, or a short fade; the reader is reading, and the layout holds still (design-standard rule 2).
 - A disclosure opens over 600ms → 150–240ms.
 - A parallax hero on scroll → remove, or disable under reduced motion; scroll-linked motion is the vestibular trigger.
-- An auto-advancing carousel → a pause control, or no auto-advance.
+- An auto-advancing carousel → a pause control, or no auto-advance ([carousel: *Auto-rotation*](../components/carousel.md#auto-rotation)).
 
 **Accessibility**
 - [moderate] [2.3.3 Animation from Interactions](https://www.w3.org/WAI/WCAG22/Understanding/animation-from-interactions.html) (AAA, adopted here): met by *Build*'s reduced-motion block.

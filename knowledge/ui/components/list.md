@@ -126,7 +126,7 @@ A list is a vertical stack of like items, read or acted on one at a time: Primer
 
 **Build**
 - [required] The current item's link carries `aria-current`, styled from that attribute (code-standard rules 9 and 64).
-- [required] A selection list is a listbox, or a list of checkboxes, as [selection: multi-select](../patterns/selection.md#multi-select) builds it; the item roles and keys are the APG's ([APG listbox](https://www.w3.org/WAI/ARIA/apg/patterns/listbox/)).
+- [required] A selection list is a listbox, or a list of checkboxes, as [selection: multi-select](../patterns/selection.md#multi-select) builds it; the item roles and keys are the [listbox](listbox.md) page's.
 
 **Check**
 - *Script* could: flag more than one `aria-current` in one list; flag a list with both `aria-checked` radio and checkbox items and no group between them.

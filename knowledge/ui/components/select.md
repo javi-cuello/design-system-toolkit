@@ -1,6 +1,6 @@
 # Select
 
-A select is a closed field that opens a list for one choice from more options than radios can show. This page owns the select as a component, in design, in Figma and in code: the native `select`, its placeholder option, its label, unavailable options, the chevron, and its states. What spans the selection controls stays in [`../patterns/selection.md`](../patterns/selection.md): choosing the control and its counts, the visible listbox, and multi-select; a filter bar's selects are [filtering: facet controls](../patterns/filtering.md#facet-controls). Related: [radio](radio.md), [combobox](combobox.md), [segmented control](segmented-control.md), [forms: labels](../patterns/forms.md#labels).
+A select is a closed field that opens a list for one choice from more options than radios can show. This page owns the select as a component, in design, in Figma and in code: the native `select`, its placeholder option, its label, unavailable options, the chevron, and its states. What spans the selection controls stays in [`../patterns/selection.md`](../patterns/selection.md): choosing the control and its counts, the visible listbox, and multi-select; a filter bar's selects are [filtering: facet controls](../patterns/filtering.md#facet-controls). A custom popup's selection, keys, type-ahead and focus are [listbox](listbox.md). Related: [radio](radio.md), [combobox](combobox.md), [segmented control](segmented-control.md), [forms: labels](../patterns/forms.md#labels).
 
 ```kb-facts
 {

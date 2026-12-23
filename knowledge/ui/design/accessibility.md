@@ -248,7 +248,7 @@ What the screen decides is where the ring lands: on a dark band, over an image, 
 **How:** [2.3.1](https://www.w3.org/WAI/WCAG22/Understanding/three-flashes-or-below-threshold.html) sets the flash limits and [2.2.2](https://www.w3.org/WAI/WCAG22/Understanding/pause-stop-hide.html) what moving and auto-updating content must let the user control. [2.3.3](https://www.w3.org/WAI/WCAG22/Understanding/animation-from-interactions.html) is AAA, but its Understanding text names the harm ("distraction or nausea", dizziness from scroll-triggered motion, parallax as the example), which is the evidence for the item above. Specify the reduced form beside each transition: a slide becomes a cross-fade, a zoom an instant change, parallax static, a loop its first frame. Reduce rather than remove where motion carries meaning. Apple's Reduce Motion cuts "automatic and repetitive animations, including zooming, scaling, and peripheral motion". The code's global reduced-motion block is a backstop, not the design.
 
 **Cases:**
-- An auto-advancing carousel → avoid it, and never in documentation or dashboards; if kept, a visible pause, stopping on hover and focus.
+- An auto-advancing carousel → avoid it, and never in documentation or dashboards; if kept, a visible pause, stopping on hover and focus ([carousel: *Auto-rotation*](../components/carousel.md#auto-rotation)).
 - A dashboard that refreshes every ten seconds → a pause or refresh-rate control, and a polite announcement (annotations).
 - A full-viewport slide transition → a cross-fade as its reduced form.
 - A badge that pulses rapidly → slow it below three a second or make it one change.

@@ -176,7 +176,7 @@ How a long list is split and walked: whether to page it, load more on request or
 
 **Build**
 - [moderate] *Elements:* a `button` inside a form or an `a href="?shown=40"` that script enhances to fetch in place; the new items appended to the same list element.
-- [strong] *ARIA and keyboard:* no APG pattern; borrow focus management from [APG feed](https://www.w3.org/WAI/ARIA/apg/patterns/feed/) only so far as setting `aria-busy="true"` on the list while it changes. Move focus with `tabindex="-1"` on the first new item.
+- [strong] *ARIA and keyboard:* no APG pattern; borrow from the [feed](../components/feed.md) page only its `aria-busy` while the list changes (*Loading and aria-busy*). Move focus with `tabindex="-1"` on the first new item.
 - [weak] *States:* `aria-busy` on the list while loading; `hidden` on the button once all are shown; the loaded count in the address via `history.replaceState`. "20 more loaded" goes into a status region that was in the page from load, since a region inserted with its message is often not announced.
 - [required] *Rules:* code-standard rule 20 (the link works without script), code-standard rule 14 (a swap keeps the reader's place), code-standard rule 17 (`hidden` beats the stylesheet), code-standard rule 36 (one enhancement script for every load-more list).
 - [weak] *Detail:* [code: focus management](../../code/accessibility.md#focus-management), [code: re-rendering without losing focus or scroll](../../code/javascript.md#re-rendering-without-losing-focus-or-scroll).
@@ -212,7 +212,7 @@ How a long list is split and walked: whether to page it, load more on request or
 
 **Build**
 - [weak] *Elements:* a list of `article` elements; a real paged URL behind it for no-script readers and crawlers. Loading is an `IntersectionObserver` watching a sentinel placed before a real load-more link, which stays as the fallback and as the hand-off that keeps the footer reachable.
-- [strong] *ARIA and keyboard:* the [APG feed pattern](https://www.w3.org/WAI/ARIA/apg/patterns/feed/): the container `role="feed"` with a label, each item `role="article"` (or `article`) labelled by its title, `aria-posinset` and `aria-setsize` (`-1` when the total is unknown), `aria-busy="true"` while articles are added; recommended keys Page Down and Page Up between articles, Ctrl+End and Ctrl+Home to leave the feed, documented where readers find them, since APG says no convention exists.
+- [strong] *ARIA and keyboard:* the [APG feed pattern](https://www.w3.org/WAI/ARIA/apg/patterns/feed/); its roles, position, `aria-busy` and keys are the [feed](../components/feed.md) page's.
 - [weak] *States:* `aria-busy` during loads; the depth in the address by `replaceState`.
 - [required] *Rules:* code-standard rule 20 (a paged fallback), code-standard rule 14 (position kept on return), code-standard rule 36 (one implementation).
 - [weak] *Detail:* [code: state in the address and history](../../code/javascript.md#state-in-the-address-and-history), [code: keyboard shortcuts](../../code/accessibility.md#keyboard-shortcuts), [code: live regions and status messages](../../code/accessibility.md#live-regions-and-status-messages).

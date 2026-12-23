@@ -89,6 +89,9 @@ const COMPONENTS = [
   [/^(siteheader|appheader|globalheader|masthead|topbar|sitefooter|globalfooter)s?$/, 'header'],
   [/^(inlineedit|editinplace)s?$/, 'inline-edit'],
   [/^(fileupload|fileuploader|fileinput|filetrigger|dropzone|droparea)s?$/, 'file-upload'],
+  [/^(listbox|listboxes)$/, 'listbox'], [/^meter$/, 'meter'], [/^toolbars?$/, 'toolbar'], [/^carousels?$/, 'carousel'],
+  // feed alone is a data feed or an RSS feed; splitter alone, a string splitter; meters, a unit
+  [/^(activityfeed|newsfeed)s?$/, 'feed'], [/^(windowsplitter|resizehandle)s?$/, 'window-splitter'],
 ];
 
 // the patterns whose name is two words, read joined
