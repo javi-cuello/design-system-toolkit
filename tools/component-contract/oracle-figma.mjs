@@ -138,7 +138,7 @@ export const FIELDS = [
   { spec: 'arc', contract: 'arc', rest: 'arcData', how: 'value' },
   { spec: 'text', contract: 'content', rest: 'characters; componentPropertyReferences.characters', how: 'value' },
   { spec: 'textStyle, fontSize, fontFamily, fontStyle, lineHeight, letterSpacing', contract: 'typography, letterSpacing', rest: 'styles.text, style.*', how: 'value' },
-  { spec: 'textAlign, textAutoResize, textAlignVertical, truncate, maxLines, textCase, textDecoration, paragraphIndent', contract: 'textAlign, autoResize, verticalAlign, truncate, maxLines, textCase, textDecoration, paragraphIndent', rest: 'style.*', how: 'value' },
+  { spec: 'textAlign, textAutoResize, textAlignVertical, truncate, maxLines, textCase, textDecoration, paragraphIndent, paragraphSpacing', contract: 'textAlign, autoResize, verticalAlign, truncate, maxLines, textCase, textDecoration, paragraphIndent, paragraphSpacing', rest: 'style.*', how: 'value' },
   { spec: 'listSpacing, listType', contract: 'listSpacing (left out where listType is NONE)', rest: 'style.listSpacing, lineTypes', how: 'value' },
   { spec: 'instanceOf, instanceOfKey, instanceOfId', contract: 'component, key', rest: 'componentId; components/componentSets maps', how: 'value' },
   { spec: 'props (instance)', contract: 'with', rest: 'componentProperties', how: 'value' },
@@ -338,6 +338,10 @@ export function boundOf(n) {
 // a text's fields a variable can bind (VariableBindableTextField, @figma/plugin-typings), as the walk records them
 const BOUND_TEXT = ['fontFamily', 'fontSize', 'fontWeight', 'fontStyle', 'lineHeight', 'letterSpacing', 'paragraphSpacing', 'paragraphIndent'];
 // (REST gives a text's bound field as a list of aliases, or one)
+// what a text style holds beside its face (TextStyle, @figma/plugin-typings), which derive leaves to the style a text names
+const STYLED_OWN = ['letterSpacing', 'textCase', 'textDecoration', 'paragraphSpacing', 'listSpacing'];
+// a text's one list type, or MIXED; null where REST gives none
+const listTypeOf = (n) => { const ts = n.characters && Array.isArray(n.lineTypes) && n.lineTypes.every((t) => typeof t === 'string') ? [...new Set(n.lineTypes)] : []; return ts.length > 1 ? 'MIXED' : ts[0] || null; };
 const faceBound = (bv, k, walk) => [].concat(bv[k] || []).length > 0 && since(walk, k === 'fontStyle' ? '0.146.0' : '0.145.0');
 function bindingsOf(n, walk = null) {
   const bv = boundOf(n), out = {};
@@ -668,7 +672,7 @@ export function restWalk(n, ctx, depth = 0, parent = null, at, inInstance = fals
     if (st.listSpacing > 0) o.listSpacing = r2(st.listSpacing);
     // (beside it, whether the text holds a list, as the walk records it from its segments (0.138.0): REST's lineTypes, one
     // per line, the one type every line holds or MIXED; none where REST gives none)
-    if (st.listSpacing > 0 && n.characters && Array.isArray(n.lineTypes) && n.lineTypes.length && n.lineTypes.every((t) => typeof t === 'string')) { const ts = [...new Set(n.lineTypes)]; o.listType = ts.length === 1 ? ts[0] : 'MIXED'; }
+    if (st.listSpacing > 0 && listTypeOf(n)) o.listType = listTypeOf(n);
     faceStated(st, o);
     if (st.paragraphIndent > 0) o.paragraphIndent = r2(st.paragraphIndent);
     if (st.textCase && st.textCase !== 'ORIGINAL') o.textCase = st.textCase;
@@ -1142,6 +1146,9 @@ export function restPart(n, parent, ctx, propIds, frame = parent, { turned = fal
     if (st.maxLines > 0) e.maxLines = st.maxLines;
     faceStated(st, e);
     if (!style && faceBound(bv, 'paragraphIndent', ctx.walk)) e.paragraphIndent = BOUND; else if (st.paragraphIndent > 0) e.paragraphIndent = r2(st.paragraphIndent);
+    if (!style && faceBound(bv, 'paragraphSpacing', ctx.walk)) e.paragraphSpacing = BOUND; else if (st.paragraphSpacing > 0) e.paragraphSpacing = r2(st.paragraphSpacing);
+    // (a text the walk says holds no list, recorded from 0.138.0, has none to space: derive's dropUnlistedSpacing)
+    if (st.listSpacing > 0 && !(since(ctx.walk, '0.138.0') && listTypeOf(n) === 'NONE')) e.listSpacing = r2(st.listSpacing);
     if (!style && faceBound(bv, 'letterSpacing', ctx.walk)) e.letterSpacing = BOUND; else if (st.letterSpacing) e.letterSpacing = r2(st.letterSpacing);
     if (st.textCase && st.textCase !== 'ORIGINAL') e.textCase = st.textCase.toLowerCase();
     if (st.textDecoration && st.textDecoration !== 'NONE') e.textDecoration = st.textDecoration.toLowerCase();
@@ -1201,7 +1208,7 @@ export function partOurs(e) {
     else if (k === 'opacity' || /^(min|max)(Width|Height)$/.test(k)) o[k] = num(v);
     else if (k === 'visible') o.visible = BOUND;
     else if (k === 'typography') o.typography = typeOurs(v);
-    else if (k === 'letterSpacing' || k === 'paragraphIndent') o[k] = typeof v === 'string' && !/^-?[\d.]+(%|px)?$/.test(v) ? BOUND : v;
+    else if (k === 'letterSpacing' || k === 'paragraphIndent' || k === 'paragraphSpacing') o[k] = typeof v === 'string' && !/^-?[\d.]+(%|px)?$/.test(v) ? BOUND : v;
     else if (k === 'shadow' && v && Array.isArray(v.layers)) o.shadow = { layers: v.layers.map(effectOurs) };
     else if (k === 'cell') o.cell = cellOurs(v);
     else if (k === 'layoutGrids' && Array.isArray(v)) o.layoutGrids = v.map(layoutGridOf);
@@ -1457,7 +1464,7 @@ export function compareContract(component, rawNode, contract, ctx) {
       const unknown = [...away.overridden].some((f) => !OVERRIDE_KNOWN.has(f) && !OVERRIDE_IGNORED.has(f));
       // (a styled text's spacing, case and decoration listed beside its style swapped, inheritTextStyleId, come with the
       // new style, which the part's typography names: REST lists them with a swap: 64 of the 66 overrides naming them on one field's placeholder)
-      const withStyle = (k) => ['letterSpacing', 'textCase', 'textDecoration'].includes(k) && away.overridden.has('inheritTextStyleId') && typeof a.typography === 'string' && typeof b.typography === 'string';
+      const withStyle = (k) => STYLED_OWN.includes(k) && away.overridden.has('inheritTextStyleId') && typeof a.typography === 'string' && typeof b.typography === 'string';
       const held = (k) => !withStyle(k) && (unknown || !(k in OVERRIDDEN_AS) || OVERRIDDEN_AS[k].some((f) => away.overridden.has(f)) || (away.self && PLACE.includes(k)));
       // (a styled text's field an instance overrides here stays a row though fields() would skip it as its style's: derive
       // never states a styled text's decoration, so that row is the override's only signal)
@@ -1474,7 +1481,7 @@ export function compareContract(component, rawNode, contract, ctx) {
     // (a stretched size is its place's whether or not an instance lists it overridden, resizing being what stretching does;
     // fields() holds the place's end and bottom)
     const stretched = (a, b, k) => { const c = a.constraints || {}, abs = b.absolute || {}; return (k === 'width' && c.horizontal === 'stretch' && 'end' in abs) || (k === 'height' && c.vertical === 'stretch' && 'bottom' in abs); };
-    const styledOwn = (a, b, k) => ['letterSpacing', 'textCase', 'textDecoration'].includes(k) && typeof a.typography === 'string' && typeof b.typography === 'string';
+    const styledOwn = (a, b, k) => STYLED_OWN.includes(k) && typeof a.typography === 'string' && typeof b.typography === 'string';
     const byPlace = (a, b, k) => stretched(a, b, k) || styledOwn(a, b, k);
     const unstated = (vname, id, a, b) => { for (const k of Object.keys(a)) if (!(k in b) && !OWN.includes(k) && !byPlace(a, b, k)) { t.differ(vname, `${id}.${k}`, 'not stated', a[k], undefined); delete a[k]; } };
     const frameOf = (n) => { let f = parentOf.get(n) || null; while (f && GROUPS.has(f.type)) f = parentOf.get(f); return f; };
@@ -1574,11 +1581,11 @@ export function compareContract(component, rawNode, contract, ctx) {
     if (!('smoothing' in a) && 'smoothing' in b && !('radius' in a) && (!('radius' in b) || part.radius === 'mixed')) { delete b.smoothing; t.skip(part.radius === 'mixed' ? 'smoothing: radius mixed per vertex, REST silent' : 'smoothing: no radius, REST silent'); }
     // (a percent of a size that is a token: a number the contract does not state)
     if (a.typography && typeof a.typography === 'object' && b.typography && b.typography.lineHeight === UNSIZED) { a.typography = { ...a.typography }; b = { ...b, typography: { ...b.typography } }; delete a.typography.lineHeight; delete b.typography.lineHeight; t.skip('typography.lineHeight: a percent of a bound size'); }
+    // a styled text's case, decoration and spacings, which derive leaves to the style a text names (Figma's text style holds them; one with a run of its own is `mixed` here and still names its style)
+    for (const k of STYLED_OWN.slice(1)) if (typeof a.typography === 'string' && (a.typography !== 'mixed' || styleName(ctx, n, 'text')) && typeof b.typography === 'string' && k in a && !(k in b)) { delete a[k]; t.skip(`${k}: a styled text's, unsaid`); }
     if (a.typography === 'mixed') { delete a.typography; delete b.typography; t.skip('textStyle of mixed text'); }
     // a styled text's letter spacing is its style's, said by the contract only where the layer sets its own
     if (typeof a.typography === 'string' && 'letterSpacing' in a && !('letterSpacing' in b)) { delete a.letterSpacing; t.skip('letterSpacing: a styled text\'s, unsaid'); }
-    // and its case and decoration, which derive leaves to the style a text names (Figma's text style holds both)
-    for (const k of ['textCase', 'textDecoration']) if (typeof a.typography === 'string' && typeof b.typography === 'string' && k in a && !(k in b)) { delete a[k]; t.skip(`${k}: a styled text's, unsaid`); }
     // the fields whose main's parent size is not known, or a group's no one word moves, where Figma or the main has them: skipped, counted
     for (const [f, why] of moved ? [...moved.skip.map((f) => [f, MOVED]), ...moved.mixed.map((f) => [f, TWO_WORDS])] : []) {
       const [k, sub] = f.split('.');
@@ -1742,7 +1749,7 @@ const OVERRIDDEN_AS = {
   shadow: ['effects', 'inheritEffectStyleId', 'boundVariables'], radius: RADIUS_OVERRIDES, smoothing: RADIUS_OVERRIDES,
   width: ['width', ...LAYOUT_OVERRIDES], height: ['height', ...LAYOUT_OVERRIDES], minWidth: LAYOUT_OVERRIDES, maxWidth: LAYOUT_OVERRIDES, minHeight: LAYOUT_OVERRIDES, maxHeight: LAYOUT_OVERRIDES,
   layout: LAYOUT_OVERRIDES, position: LAYOUT_OVERRIDES, overflow: ['clipsContent'], constraints: ['constraints'], absolute: ['width', 'height', 'constraints', ...LAYOUT_OVERRIDES],
-  content: ['characters', 'text'], typography: TEXT_OVERRIDES, letterSpacing: ['letterSpacing'], textCase: ['textCase'], textDecoration: ['textDecoration'], paragraphIndent: ['paragraphIndent'], autoResize: TEXT_OVERRIDES, verticalAlign: TEXT_OVERRIDES, textAlign: TEXT_OVERRIDES,
+  content: ['characters', 'text'], typography: TEXT_OVERRIDES, letterSpacing: ['letterSpacing'], textCase: ['textCase'], textDecoration: ['textDecoration'], paragraphIndent: ['paragraphIndent'], paragraphSpacing: ['paragraphSpacing'], listSpacing: ['listSpacing'], autoResize: TEXT_OVERRIDES, verticalAlign: TEXT_OVERRIDES, textAlign: TEXT_OVERRIDES,
 };
 const OVERRIDE_KNOWN = new Set(Object.values(OVERRIDDEN_AS).flat());
 // overridden fields that set nothing the contract compares on the layer: its name and visibility are the walk's, the rest no contract holds

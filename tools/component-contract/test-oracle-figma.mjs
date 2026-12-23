@@ -774,6 +774,23 @@ const contract = () => ({ contract: 1, component: 'Chip', props: { size: { type:
     // covers oracle: paragraph-indent
     assert.ok(compareContract('chip', indented, contract(), ctx).rows.some((x) => x.kind === 'contract:paragraphIndent' || /paragraphIndent/.test(x.kind || '')), 'a literal text\'s indent the contract leaves out is a row ' + JSON.stringify(compareContract('chip', indented, contract(), ctx).rows));
     assert.ok(!compareContract('chip', indented, saidIndent, ctx).rows.some((x) => /paragraphIndent/.test(x.kind || '')), 'one the contract states is held');
+    // 2026-12-23: the spacing between paragraphs and list items is held on both sides, the list's only where the text holds
+    // one (derive's dropUnlistedSpacing); every text that stated the first was a row, `none` against its 8, Figma's 8 unread
+    for (const [field, lineTypes] of [['paragraphSpacing', ['NONE']], ['listSpacing', ['UNORDERED']]]) {
+      const spaced = structuredClone(lit); for (const v of spaced.children) Object.assign(v.children[0], { lineTypes }).style[field] = 8;
+      const says = (value) => { const c = contract(); if (value !== undefined) c.anatomy.label[field] = value; return compareContract('chip', spaced, c, ctx).rows.filter((x) => x.kind === `contract:${field}`).map((x) => [x.figma, x.ours]); };
+      assert.deepEqual(says(8), [], `${field} the contract states is held`);
+      assert.ok(says(undefined).length > 0 && says(undefined).every(([f, o]) => f === 8 && o === undefined), `${field} left out is a row`);
+      assert.ok(says(12).length > 0 && says(12).every(([f, o]) => f === 8 && o === 12), `another ${field} is a row`);
+    }
+    // (a styled text's is its style's, which the part names, a run of its own colour or none)
+    for (const characterStyleOverrides of [[], [1]]) {
+      const styled = structuredClone(setNode); for (const v of styled.children) Object.assign(v.children[0], { characterStyleOverrides }).style.paragraphSpacing = 8;
+      assert.ok(styled.children[0].children[0].styles?.text, 'the label names a style');
+      assert.ok(!compareContract('chip', styled, contract(), ctx).rows.some((x) => x.kind === 'contract:paragraphSpacing'), `a styled text's spacing is no row, runs ${characterStyleOverrides.length}`);
+    }
+    { const unlisted = structuredClone(lit); for (const v of unlisted.children) Object.assign(v.children[0], { lineTypes: ['NONE'] }).style.listSpacing = 8;
+      assert.ok(!compareContract('chip', unlisted, contract(), ctx).rows.some((x) => x.kind === 'contract:listSpacing'), 'a list spacing of a text with no list is said by no one'); }
     const textNode = { id: 't', name: 'T', type: 'TEXT', size: { x: 10, y: 10 }, relativeTransform: [[1, 0, 0], [0, 1, 0]], characters: 'Hi', style: { fontSize: 12, fontFamily: 'Inter', paragraphIndent: 12, textAlignHorizontal: 'LEFT' } };
     // covers oracle: paragraph-indent
     assert.equal(restWalk(textNode, { styles: {}, components: {}, componentSets: {} }).paragraphIndent, 12, 'the walk\'s words carry it');
