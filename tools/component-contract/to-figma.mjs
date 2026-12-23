@@ -3052,38 +3052,35 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   // derive's ownGlyph folded in (plan's `folded`) clips)
   // whether a placed layer clips, where the contract says (hidden, or UNCLIPPED's visible) and it differs: a reading from
   // code states it too, as it read it
+  // (a look the contract states that this kind of layer holds none of is said, never skipped in silence)
+  const holds = (n, e, field, what) => { if (field in n) return true; missing.add(`${e.name || n.name}'s ${what} (a ${n.type.toLowerCase()} holds none)`); return false; };
   const clipOver = (n, e) => { const want = e.overflow != null ? e.overflow === 'hidden' : e.folded ? true : e.walked && n.type === 'INSTANCE' ? false : null; if (want != null && 'clipsContent' in n && n.clipsContent !== want) n.clipsContent = want; };
   // a kept layer's opacity where the design sets one there (a disabled state's glyph at 0.38, inside its icon): set where
   // it differs, as its other looks are, a value written again standing as an override the design never made; unsaid, its
   // component's stands (a token's percent compared as num draws it, a fraction; compared at the two decimals the walk
   // records an opacity to, so a part at 0.333 read 0.33 is the same, never overridden to what the library never set)
   const opacityOver = async (n, e) => { if (e.opacity == null || !('opacity' in n)) return; const v = await V(e.opacity); const at2 = (x) => Math.round(x * 100); const has = v ? !!(n.boundVariables && n.boundVariables.opacity && await sameVar(n, n.boundVariables.opacity.id, v)) : at2(typeof e.opacity === 'number' ? e.opacity : ((K.values || {})[e.opacity] ?? NaN) / 100) === at2(n.opacity); if (!has) await num(n, 'opacity', e.opacity); };
+  // (one read from code is compared as painted first, a colour in the 8 bits a channel CSS reads: the page shows its
+  // component's own there too, and one it draws already is not written again)
+  const painted = (list) => JSON.stringify(list.filter((f) => f.visible !== false).map((f) => (/_SHADOW$/.test(f.type) ? [f.type, f.blendMode, f.offset && [f.offset.x, f.offset.y], f.radius, f.spread || 0, f.color && [f.color.r, f.color.g, f.color.b, f.color.a ?? 1].map((c) => Math.round(c * 255))] : f)));
   const shadowOver = async (n, e) => {
+    if (e.shadow && e.shadow !== P.cleared && !holds(n, e, 'effects', 'shadow')) return;
     // (a shadow an instance clears, `none` (P.cleared): its effects emptied, the style with them)
     if (e.shadow === P.cleared) { if ('effects' in n && n.effects.length) n.effects = []; }
-    else if (e.shadow && typeof e.shadow === 'object' && 'effects' in n) { const fx = await effectsOf(e.shadow.layers); if (Array.isArray(fx)) n.effects = fx; else missing.add(`${e.name || 'a layer'}'s ${fx ? fx.refused : 'shadow (an effect with no style, a layer of which this drawing cannot paint)'}`); }
+    else if (e.shadow && typeof e.shadow === 'object' && 'effects' in n) { const fx = await effectsOf(e.shadow.layers); if (Array.isArray(fx)) { if (!P.fromCode || painted(fx) !== painted(n.effects)) n.effects = fx; } else missing.add(`${e.name || 'a layer'}'s ${fx ? fx.refused : 'shadow (an effect with no style, a layer of which this drawing cannot paint)'}`); }
     else if (e.shadow && 'effectStyleId' in n) { if (!effects[e.shadow]) missing.add(`shadow ${e.shadow}`); else if (n.effectStyleId !== effects[e.shadow].id) toEffect.push([n, effects[e.shadow], e.shadow]); }
-  };
-  // a placed layer's shadow read from code: the page shows its component's own there too, so it is left as the component
-  // has it, and said where what is drawn is another (compared as painted, a colour in the 8 bits a channel CSS reads)
-  const shadowUndrawn = async (n, e) => {
-    if (!e.shadow || !('effects' in n)) return;
-    const painted = (list) => JSON.stringify(list.filter((f) => f.visible !== false).map(({ type, blendMode, offset, radius, spread, color }) => [type, blendMode, offset && [offset.x, offset.y], radius, spread || 0, color && [color.r, color.g, color.b, color.a ?? 1].map((c) => Math.round(c * 255))]));
-    const want = e.shadow === P.cleared ? [] : typeof e.shadow === 'object' ? await effectsOf(e.shadow.layers) : null;
-    if (Array.isArray(want) ? painted(want) === painted(n.effects) : effects[e.shadow] && n.effectStyleId === effects[e.shadow].id) return;
-    missing.add(`${e.name || n.name}'s shadow (read from code, and its component draws another there: left as the component has it)`);
   };
   // what a layer holds under Figma's own name for it, written as stated where it differs, on a layer made and on one inside
   // a placed instance; one its kind of layer has not, or Figma refuses, is said
   const factsOn = async (n, e) => {
     const put = (field, value, what) => {
       if (value === undefined) return;
-      if (!(field in n)) { missing.add(`${e.name || n.name}'s ${what} (a ${n.type.toLowerCase()} holds none)`); return; }
+      if (!holds(n, e, field, what)) return;
       try { if (JSON.stringify(n[field]) !== JSON.stringify(value)) n[field] = value; } catch (x) { missing.add(`${e.name || n.name}'s ${what} (${String(x && x.message || x).split('\n')[0]})`); }
     };
     // (`none` (P.cleared): what its component holds and this one took off)
     if (e.targetAspectRatio === P.cleared && n.targetAspectRatio) n.unlockAspectRatio();
-    put('layoutGrids', e.layoutGrids === P.cleared ? [] : e.layoutGrids, 'layout grids'); put('maskType', e.maskType, 'mask type'); put('overflowDirection', e.overflowDirection === P.cleared ? 'NONE' : e.overflowDirection, 'scrolling');
+    put('cornerSmoothing', n.type === 'LINE' ? undefined : e.smoothing, 'corner smoothing'); put('isMask', e.mask, 'mask'); put('layoutGrids', e.layoutGrids === P.cleared ? [] : e.layoutGrids, 'layout grids'); put('maskType', e.maskType, 'mask type'); put('overflowDirection', e.overflowDirection === P.cleared ? 'NONE' : e.overflowDirection, 'scrolling');
     if (e.border && typeof e.border === 'object') put('variableWidthStrokeProperties', e.border.variableWidthStrokeProperties, 'stroke width profile');
     if (e.leadingTrim) { if (n.type === 'TEXT' && (n.fontName === figma.mixed || !(await loadFont(n.fontName)))) missing.add(`${e.name || n.name}'s leading trim (its font did not load: not set)`); else put('leadingTrim', e.leadingTrim, 'leading trim'); }
     // (a link to a layer names one of the library's own file: written where this file holds it)
@@ -3120,7 +3117,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
       const main = await read(`the main component of ${n.name}`, () => n.getMainComponentAsync());
       if (main && Array.isArray(main.strokes) && !main.strokes.length) n.strokes = [];
     }
-    if (b && typeof b === 'object' && 'strokes' in n) {
+    if (b && typeof b === 'object' && holds(n, e, 'strokes', 'stroke')) {
       // (a stroke painted on a layer that had none, its main's weights read but unset: a side written alone then zeroes all four on an
       // instance, 1,1,1,1 read back 0,0,0,0 for one side 0 (probed 2026-12-10); written together they hold, as the library's own do)
       const bare = Array.isArray(n.strokes) && !n.strokes.length;
@@ -3133,11 +3130,19 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
       const side = (i) => (Array.isArray(b.width) ? b.width[i] : b.width ?? (b.sides || {})[['top', 'end', 'bottom', 'start'][i]] ?? null);
       if ([0, 1, 2, 3].some((i) => side(i) == null)) missing.add(`${e.name || n.name}'s stroke weight (not stated on every side: those not written)`);
       const fields = 'strokeTopWeight' in n ? ['strokeTopWeight', 'strokeRightWeight', 'strokeBottomWeight', 'strokeLeftWeight'] : ['strokeWeight'];
-      for (const [i, f] of fields.entries()) if (side(i) != null && (fresh || !(await sameNum(n, f, side(i))))) await num(n, f, side(i));
+      // (a text has one weight, so one that differs by side is said; a vector or a line read with one side takes that side's)
+      const sides = [0, 1, 2, 3].map(side), one = sides.find((w) => w !== 0 && w != null) ?? side(0);
+      if (fields.length === 1 && n.type === 'TEXT' && sides.some((w) => w !== one)) { if (sides.every((w) => w != null)) missing.add(`${e.name || n.name}'s stroke weight (${sides.join(', ')}: a text has one for every side, not written)`); }
+      else if (fields.length === 1) { if (one != null && (fresh || !(await sameNum(n, 'strokeWeight', one)))) await num(n, 'strokeWeight', one); }
+      else for (const [i, f] of fields.entries()) if (side(i) != null && (fresh || !(await sameNum(n, f, side(i))))) await num(n, f, side(i));
       if (b.dash && 'dashPattern' in n && !Array.isArray(b.dash) && [0, 1, 2, 3].every((i) => side(i) == null)) missing.add(`${e.name || n.name}'s dash (dashed, with no weight stated to draw it at: not written)`);
       else if (b.dash && 'dashPattern' in n) { const d = Array.isArray(b.dash) ? b.dash : dashedFor(Math.max(...[0, 1, 2, 3].map(side).filter((w) => w != null))); if (JSON.stringify(n.dashPattern) !== JSON.stringify(d)) n.dashPattern = d; }
     }
-    if (e.radius != null && 'topLeftRadius' in n) for (const [i, f] of ['topLeftRadius', 'topRightRadius', 'bottomRightRadius', 'bottomLeftRadius'].entries()) { const t = Array.isArray(e.radius) ? e.radius[i] : e.radius; if (!(await sameNum(n, f, t))) await num(n, f, t); }
+    // (an ellipse and a line have no corners to round, and a vector's one radius is its own, as on a layer drawn here)
+    if (e.radius != null && !('topLeftRadius' in n)) { if (n.type === 'VECTOR' && !Array.isArray(e.radius) && e.radius !== 'mixed' && !e.vertexRadii) { if (!(await sameNum(n, 'cornerRadius', e.radius))) await num(n, 'cornerRadius', e.radius); } else if (!['ELLIPSE', 'LINE'].includes(n.type) && !e.vertexRadii) holds(n, e, 'topLeftRadius', 'corner radius'); }
+    else if (e.radius != null) for (const [i, f] of ['topLeftRadius', 'topRightRadius', 'bottomRightRadius', 'bottomLeftRadius'].entries()) { const t = Array.isArray(e.radius) ? e.radius[i] : e.radius; if (!(await sameNum(n, f, t))) await num(n, f, t); }
+    // (a text's own box clips nothing it draws: its cut words are its truncation)
+    if (e.overflow === 'hidden' && n.type !== 'TEXT') holds(n, e, 'clipsContent', 'clipping');
     clipOver(n, e);
     await shadowOver(n, e);
   };
@@ -3208,10 +3213,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
     await opacityOver(n, e);
     blendLook(n, e);
     await factsOn(n, e); styleStroke(n, e);
-    // (a reading from code states what it read, not Figma's defaults: only its stroke's colour, as before)
-    if (e.kind !== 'text' && P.fromCode) clipOver(n, e);
-    if (P.fromCode) await shadowUndrawn(n, e); else if (e.kind === 'text') await shadowOver(n, e);
-    if (e.kind !== 'text' && !P.fromCode) await lookOver(n, e); else if (e.border === P.cleared) clearedLook(n, { border: e.border }, P.cleared); else if (e.border && e.border.color) await paintIf(n, 'strokes', e.border.color);
+    await lookOver(n, e);
     // how it is sized where the contract says otherwise than the instance (a label hugging its words in a message)
     const flowing = (x) => x && 'layoutMode' in x && x.layoutMode !== 'NONE';
     // (a layer inside an instance: never drawn in a wrapper by to-code.mjs)
@@ -3641,17 +3643,19 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
       if (e.visible) await num(n, 'visible', e.visible);
       if (e.opacity != null) await num(n, 'opacity', e.opacity);
       blendLook(n, e);
-      if (e.mask) n.isMask = true;
       await factsOn(n, e); styleStroke(n, e);
       // an icon placed as an instance (a button's Icon/house) takes its colour on its paths, as one drawn as a graphic
       // does: the instance itself has no fill, and the code's colour went nowhere
       // read from code only (a Figma contract's instance background is its own fill override); a token, not a gradient;
       // only one with no fill of its own: another component's box fill (an avatar's circle) is its background, not its paths'
-      if (P.fromCode && e.kind === 'instance' && typeof e.background === 'string' && e.background !== P.cleared && n.type === 'INSTANCE' && !(Array.isArray(n.fills) && n.fills.some((f) => f.visible !== false && (f.opacity ?? 1) > 0))) recolour(n, await solid(e.background));
-      // a Figma contract's placed instance: its own fill, stroke, corners, shadow and clipping, where the design overrides
-      // them (derive keeps on an instance only what differs from its component: ownStyling)
-      if (!P.fromCode && e.kind === 'instance' && n.type === 'INSTANCE') { const kept = await styledAs(n, e); if (!kept) await paintIf(n, 'fills', e.background); styleFill(n, e, e.background, kept); await lookOver(n, e); }
-      else if (P.fromCode && e.kind === 'instance' && n.type === 'INSTANCE') clipOver(n, e);
+      // else its own fill; and its stroke, corners, shadow and clipping, where the design or the page overrides its
+      // component's (derive keeps on an instance only what differs from its component: ownStyling)
+      if (e.kind === 'instance' && n.type === 'INSTANCE') {
+        const onPaths = P.fromCode && typeof e.background === 'string' && e.background !== P.cleared && !(Array.isArray(n.fills) && n.fills.some((f) => f.visible !== false && (f.opacity ?? 1) > 0)) && n.findAll((x) => x.type === 'VECTOR').length;
+        if (onPaths) recolour(n, await solid(e.background));
+        else { const kept = await styledAs(n, e); if (!kept) await paintIf(n, 'fills', e.background); styleFill(n, e, e.background, kept); }
+        await lookOver(n, e);
+      }
       if (e.rotation) n.rotation = e.rotation;
       // a placed instance's own bounds (a dialog's modal at most 556 wide): a frame drawn here takes them with its layout
       if (n.type === 'INSTANCE') for (const f of ['minWidth', 'maxWidth', 'minHeight', 'maxHeight']) if (e[f] != null) await num(n, f, e[f]);
@@ -3730,7 +3734,6 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
           // out of what renders, a list item's bottom line gone)
           if ('strokeTopWeight' in n) { if ([0, 1, 2, 3].every((i) => side(i) != null)) n.strokeWeight = 1; for (const [i, f] of ['strokeTopWeight', 'strokeRightWeight', 'strokeBottomWeight', 'strokeLeftWeight'].entries()) if (side(i) != null) await num(n, f, side(i)); } else { const one = [0, 1, 2, 3].map(side).find((w) => w !== 0 && w != null); if ((one ?? side(0)) != null) await num(n, 'strokeWeight', one ?? side(0)); }
         }
-        if (e.smoothing && n.type !== 'LINE' && 'cornerSmoothing' in n) n.cornerSmoothing = e.smoothing;
         // Figma's frames clip by default; the contract says which do
         if (n.type !== 'LINE' && 'clipsContent' in n) n.clipsContent = e.overflow === 'hidden';
       }

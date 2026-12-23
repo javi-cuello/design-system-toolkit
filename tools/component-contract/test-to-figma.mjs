@@ -2798,10 +2798,10 @@ delete globalThis.figma;
   { const look = { kind: 'instance', parent: 'root', component: 'Box', key: 'k-box', background: 'C/a', border: { color: 'C/b', width: 2, align: 'inside' }, radius: 6, overflow: 'visible' };
     const keys = { variants: { Box: { Box: 'k-box' } }, vars: { 'C/a': 'k-a', 'C/b': 'k-b' } }, names = { 'k-a': 'C/a', 'k-b': 'C/b' };
     const fig = (await drawnOffline(bare({ i: look }), keys, { names })).at('I'), code = (await drawnOffline(bare({ i: look }, { code: { from: 'code' } }), keys, { names })).at('I');
-    ok('a placed instance takes its own fill, stroke, corners, shadow and clipping, and a layer inside one its stroke\'s weights and place, never its colour alone; neither from a contract read from code',
+    ok('a placed instance takes its own fill, stroke, corners, shadow and clipping, and a layer inside one its stroke\'s weights and place, never its colour alone; a contract read from code the same',
       fig.fills[0].boundVariables.color === 'var C/a' && fig.strokes[0].boundVariables.color === 'var C/b' && ['strokeTopWeight', 'strokeRightWeight', 'strokeBottomWeight', 'strokeLeftWeight'].every((f) => fig[f] === 2)
       && fig.topLeftRadius === 6 && fig.bottomRightRadius === 6 && fig.clipsContent === false
-      && !code.fills && !code.strokes.length && code.topLeftRadius === undefined && code.strokeTopWeight === undefined, JSON.stringify([fig, code])); }
+      && ['fills', 'strokes', 'strokeTopWeight', 'strokeLeftWeight', 'topLeftRadius', 'bottomRightRadius', 'clipsContent'].every((f) => isDeepStrictEqual(code[f], fig[f])), JSON.stringify([fig, code])); }
   { const cleared = await drawnOffline(bare({ i: { kind: 'instance', parent: 'root', component: 'Y', key: 'k-y', shadow: 'none' } }), { variants: { Y: { Y: 'k-y' } } });
     ok('a shadow an instance clears empties its effects, the style with them; none is never an effect style looked up',
       !(cleared.at('I').effects || []).length && !cleared.at('I').effectStyleId && !cleared.missing.some((m) => /none/.test(m))
@@ -5103,6 +5103,26 @@ ok('inWordsOf: neither a drawn prop of another case nor one of another type is t
     // covers to-figma: aspect-ratio blend-pass-through layout-grids css-overflow-scroll
     ok('…and what it cleared (`none`) is taken off: its scrolling, guides, locked ratio and blend, each kept where nothing is said', isDeepStrictEqual(off, ['NONE', [], null, 'PASS_THROUGH']) && isDeepStrictEqual(kept, ['unwritten', 'unwritten', 'unwritten', 'unwritten']), JSON.stringify([off, kept]));
   }
+  { // every look a placed instance or a layer in one states is drawn over its component's, whoever read it; what its kind of layer holds none of is said
+    const cast = { type: 'DROP_SHADOW', visible: true, blendMode: 'NORMAL', offset: { x: 1, y: 2 }, radius: 6, spread: 0, color: { r: 1, g: 0, b: 0, a: 1 } };
+    const main = { 'k-btn': { name: 'Btn', layers: [{ type: 'FRAME', name: 'box' }, { type: 'TEXT', name: 'words', characters: 'x' }, { type: 'VECTOR', name: 'mark' }, { type: 'RECTANGLE', name: 'slab' }] } };
+    const look = { opacity: 0.4, blend: 'multiply', mask: true, smoothing: 0.6, radius: [1, 2, 3, 4], overflow: 'hidden', shadow: { layers: [{ type: 'DROP_SHADOW', blendMode: 'NORMAL', x: 1, y: 2, blur: 6, color: 'rgb(255 0 0)' }] }, border: { color: '#000000', width: [1, 2, 3, 4], align: 'outside', dash: [2, 3], join: 'round' } };
+    const held = { opacity: 0.4, blendMode: 'MULTIPLY', isMask: true, cornerSmoothing: 0.6, topLeftRadius: 1, topRightRadius: 2, bottomRightRadius: 3, bottomLeftRadius: 4, clipsContent: true, effects: [cast], strokeTopWeight: 1, strokeRightWeight: 2, strokeBottomWeight: 3, strokeLeftWeight: 4, strokeAlign: 'OUTSIDE', dashPattern: [2, 3], strokeJoin: 'ROUND' };
+    for (const extra of [{}, { code: { from: 'code' } }]) {
+      const go = async (btn, inner) => { const r = await runOffline(pluginCode(row(btn, inner, extra), { variants: { Btn: { Btn: 'k-btn' } } }), fakeFigma({ known: main })); if (r.error) throw new Error(r.error); return { missing: r.missing, at: (name) => Object.entries(r.shape).find(([k]) => k.endsWith(`/${name}`))[1] }; };
+      const by = extra.code ? 'code' : 'a walk', off = (n) => Object.keys(held).filter((k) => !isDeepStrictEqual(n[k], held[k]));
+      const [inst, box] = [await go(look, {}), await go({}, { box: { kind: 'container', ...look } })];
+      ok(`every look a placed instance states, read from ${by}, is drawn over its component's`, !off(inst.at('Btn')).length, JSON.stringify([off(inst.at('Btn')), inst.missing]));
+      ok(`…and a layer inside one's`, !off(box.at('box')).length, JSON.stringify([off(box.at('box')), box.missing]));
+      const none = await go({}, { words: { kind: 'text', radius: 4, border: { color: '#000000', width: 2 } }, mark: { kind: 'graphic', radius: 3, overflow: 'hidden' }, slab: { kind: 'graphic', overflow: 'hidden' } }), edged = await go({}, { words: { kind: 'text', border: { color: '#000000', width: [0, 0, 2, 0] } } });
+      ok(`…and a text's stroke on some sides alone, which it has one weight for, is said`, edged.missing.includes("words's stroke weight (0, 0, 2, 0: a text has one for every side, not written)"), JSON.stringify([edged.missing, edged.at('words')]));
+      ok(`…a text's stroke at its weight and a vector's one radius drawn, and a look its kind of layer holds none of said, by layer and look`, none.at('words').strokeWeight === 2 && none.at('mark').cornerRadius === 3
+        && ["words's corner radius (a text holds none)", "mark's clipping (a vector holds none)", "slab's clipping (a rectangle holds none)"].every((m) => none.missing.includes(m)), JSON.stringify([none.missing, none.at('words'), none.at('mark')]));
+    }
+    const filled = { 'k-btn': { name: 'Btn', own: { fills: solid, strokes: solid }, layers: [{ type: 'FRAME', name: 'box' }] } }, over = async (btn) => { const r = await runOffline(pluginCode(row(btn, {}, { code: { from: 'code' } }), { variants: { Btn: { Btn: 'k-btn' } } }), fakeFigma({ known: filled })); return Object.entries(r.shape).find(([k]) => k.endsWith('/Btn'))[1]; };
+    const [painted, bare_] = [await over({ background: '#ff0000' }), await over({ background: 'none', border: 'none' })];
+    ok('a placed instance\'s own fill read from code is painted over its component\'s, and a fill or stroke it clears is emptied', isDeepStrictEqual((painted.fills || []).map((f) => f.color), [{ r: 1, g: 0, b: 0 }]) && isDeepStrictEqual([bare_.fills, bare_.strokes], [[], []]), JSON.stringify([painted, bare_]));
+  }
   const unstated = await draw(row({}, { icon: { kind: 'graphic' } }));
   ok('…and one the design says nothing of is left as its component has it', unstated.at('icon').opacity === undefined && unstated.at('icon').blendMode === undefined && unstated.at('icon').clipsContent === false);
   const dotOf = (extra, e = {}) => draw(row({}, { dot: { kind: 'instance', component: 'Dot', key: 'k-dot', ...e } }, extra));
@@ -5880,13 +5900,14 @@ ok('inWordsOf: neither a drawn prop of another case nor one of another type is t
       isDeepStrictEqual(placed.map(face), [[sans('bold'), 18, px(24)], [undefined, undefined, pct], [sans('semibold'), 18, px(24)], [undefined, undefined, undefined]]) && names(put(placed[2])) === 'fontFamily,fontSize,lineHeight' && !placed.some((x) => x.missing.length), JSON.stringify(placed.map((x) => [x.missing, put(x)])));
     const unread = [await over('literal'), await over('literal 14/20 bold Gone Sans')];
     ok('…and values it cannot be drawn in are said, the text left as its main has it', unread[0].missing.some((m) => /^Placed \(literal: not drawn\)/.test(m)) && unread[1].missing.some((m) => /no face of Gone Sans/.test(m)) && unread.every((x) => face(x).every((v) => v === undefined)), JSON.stringify(unread.map((x) => [x.missing, face(x)])));
-    // (a placed layer's shadow read from code: its component's left as it is, and said where it is another)
+    // (a placed layer's shadow read from code: drawn where its component's is another)
     { const cast = { type: 'DROP_SHADOW', visible: true, blendMode: 'NORMAL', offset: { x: 1, y: 2 }, radius: 6, spread: 0, color: { r: 1, g: 0, b: 0, a: 1 } }, shade = { layers: [{ type: 'DROP_SHADOW', x: 1, y: 2, blur: 6, color: 'rgb(255 0 0)' }] };
       const worn = (kind, shadow, effects = []) => drawnOffline(bare({ i: { kind: 'instance', parent: 'root', order: 0, component: 'Dot', key: 'k-dot', name: 'Dot' }, 'i/w': { ...(kind === 'text' ? text({}) : { kind: 'container' }), ...(shadow && { shadow }), parent: 'i', order: 0, name: 'Placed' } }, { code: { from: 'code' } }), { ...lib, components: { Dot: 'k-dot' } },
         { families: ['Brand Sans'], known: { 'k-dot': { name: 'Dot', layers: [{ type: kind === 'text' ? 'TEXT' : 'FRAME', name: 'Placed', effects, ...(kind === 'text' && { characters: 'Words here', fontName: { family: 'Brand Sans', style: 'semibold' }, fontSize: 14, lineHeight: { unit: 'PIXELS', value: 20 } }) }] } } });
-      const said = async (...x) => (await worn(...x)).missing.filter((m) => /shadow/.test(m)), all = [];
-      for (const kind of ['text', 'box']) all.push(await said(kind, shade), await said(kind, shade, [{ ...cast, radius: 9 }]), await said(kind, shade, [cast]), await said(kind, null, [cast]));
-      ok('a placed layer\'s shadow read from code, a text\'s or a box\'s, that its component does not draw is said, never skipped in silence; one it draws already is not', isDeepStrictEqual(all.map((x) => x.length), [1, 1, 0, 0, 1, 1, 0, 0]) && /^Placed's shadow \(read from code/.test(all[0][0]), JSON.stringify(all)); }
+      const drew = async (...x) => { const r = await worn(...x); return [r.at('Placed').effects, r.missing.filter((m) => /shadow/.test(m)).length]; }, all = [];
+      for (const kind of ['text', 'box']) all.push(await drew(kind, shade), await drew(kind, shade, [{ ...cast, radius: 9 }]), await drew(kind, shade, [cast]), await drew(kind, null, [cast]));
+      const put = [[cast], 0], left = [undefined, 0];
+      ok('a placed layer\'s shadow read from code, a text\'s or a box\'s, that its component does not draw is drawn over it; one it draws already is not written again', isDeepStrictEqual(all, [put, put, left, left, put, put, left, left]), JSON.stringify(all)); }
     const p = plan(one(tokened)), w = needs(p, varNamer(['Font/heading', 'Size/m', 'Leading/m']));
     ok('…its variables are asked of the library, and no style is', isDeepStrictEqual([[...w.vars].sort(), w.styles], [['Font/heading', 'Leading/m', 'Size/m'], []]), JSON.stringify(w)); }
   // what the contract states and Figma cannot be given is said, never dropped
