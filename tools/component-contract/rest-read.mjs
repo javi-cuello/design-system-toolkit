@@ -105,5 +105,6 @@ export async function readDrawn({ cloud, drew, target, rest, figma }) {
   return got.via === 'rest' ? { read: { id: got.comp.id, live: { components: [got.comp] } }, via: 'rest', ...(got.unread && { unread: got.unread }) } : { read: got.comp, via: 'figma', why: got.why };
 }
 
-/* The lines --verify prints of a reading (readDrawn's): its route, why use_figma was asked, and each fact left unread. */
-export const saidOf = (name, got) => [...(got.via ? [got.via === 'rest' ? `${name} read over REST` : `${name} read through use_figma (${got.why})`] : []), ...(got.unread || []).map((why) => `${name} unread: ${why}`)];
+/* The lines --verify prints of a reading (readDrawn's): its route, why `figma()` was asked, by the name its caller gives the
+   tool it reads with (`tool`), and each fact left unread. */
+export const saidOf = (name, got, tool) => [...(got.via ? [got.via === 'rest' ? `${name} read over REST` : `${name} read through ${tool} (${got.why})`] : []), ...(got.unread || []).map((why) => `${name} unread: ${why}`)];

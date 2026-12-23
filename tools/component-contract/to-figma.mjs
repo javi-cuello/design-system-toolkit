@@ -6809,7 +6809,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
       const { readDrawn, readOverRest, saidOf } = await import('./rest-read.mjs');
       const token = cloud && drew && !target ? req('../snapshot/version.cjs').tokenFor(where.repo, {}) : null;
       const got = await readDrawn({ cloud, drew, target, figma: viaFigma, rest: () => readOverRest({ fileKey: into, token, pageName, name: p.name, drew, tokens: tokenFile, shared, libraryKey: (tokenFile._meta || {}).fileKey, wholeAt, textDefaults: writesNoTextFace(p) }) });
-      for (const line of saidOf(p.name, got)) console.log(line);
+      for (const line of saidOf(p.name, got, 'use_figma')) console.log(line);
       const { id: setId, live } = got.read || {};
       const comp = live && (live.components || []).find((x) => x.id === setId);
       readMs += Date.now() - tr; tr = Date.now();

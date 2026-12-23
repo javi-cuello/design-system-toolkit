@@ -228,7 +228,7 @@ const plain = set([box('9:2', 'Size=sm')]);
 }
 // what a reading leaves unread is printed by both callers: to-figma --verify (saidOf) and the comparison (rowLine)
 ok('--verify prints the route, then a line for each fact left unread', JSON.stringify(saidOf('Tag', { via: 'rest', unread: ['one', 'two'] })) === JSON.stringify(['Tag read over REST', 'Tag unread: one', 'Tag unread: two']));
-ok('…the reason where use_figma was asked, and nothing on the bridge', JSON.stringify([saidOf('Tag', { via: 'figma', why: 'gone' }), saidOf('Tag', { read: {} })]) === JSON.stringify([['Tag read through use_figma (gone)'], []]));
+ok('…the reason where use_figma was asked, and nothing on the bridge', JSON.stringify([saidOf('Tag', { via: 'figma', why: 'gone' }, 'use_figma'), saidOf('Tag', { read: {} })]) === JSON.stringify([['Tag read through use_figma (gone)'], []]));
 ok('the comparison\'s row prints what REST left unread and what one route alone states, beside its verdict', rowLine({ label: 'p', folder: 'tag', verdict: 'equal', ms: 3, unread: ['one', 'two'], alone: ['x'] }) === 'p/tag\tequal\t3 ms\tstated by one route alone: x\tunread: one; two' && rowLine({ label: 'p', folder: 'tag', verdict: 'equal', ms: 3 }) === 'p/tag\tequal\t3 ms');
 // to-figma --verify's choice of route: REST only on the cloud with a drawn id and no target; the bridge never asks it
 {
