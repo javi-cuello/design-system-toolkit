@@ -2064,6 +2064,8 @@ test('the promise recorded at the first edit is the one judged: the plan reworde
   } finally { counter.run = () => COUNTS; }
   // the next piece of the same plan: the change was the last one's
   fs.writeFileSync(plan, MOVES(`moves: A1 to 2\n${line}`).replace('## Goal\nx', '## Goal\nnext'));
+  // (dated here: Linux stamps a file by a clock some milliseconds behind Date.now(), so a write just after the close reads as before it)
+  const next = new Date(Date.now() + 1000); fs.utimesSync(plan, next, next);
   const now = (rec) => ({ ...rec, timestamp: new Date(Date.now() + 1000).toISOString() });
   fs.appendFileSync(s.file, [now(withId(call('Bash', { command: 'bin/check' }), 'n0')), now(checkResult('n0'))].map((x) => JSON.stringify(x)).join('\n') + '\n');
   assert.equal(bigEdit(s, 'n1'), null);
