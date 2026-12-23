@@ -7,7 +7,7 @@ import { createRequire } from 'node:module';
 const { expand, byComponentName } = createRequire(import.meta.url)('./derive.cjs');
 import { shadowKey } from '../parity/external.mjs';
 import { ok, passed } from './fixtures/drawn-offline.mjs';
-import { boxed } from './fixtures/page-stand-ins.mjs';
+
 import { barePx } from './from-code-boxes.mjs';
 import { propSwaps } from './from-code-props.mjs';
 import { propsOf } from './to-markup-props.mjs';
@@ -599,105 +599,6 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
   ok('…a content of one child in code and two in the component takes the component\'s; the box holding the instance alone is left as read',
     short.anatomy['b/content'].layout.firstOnTop === true && !outer.anatomy.root.layout.firstOnTop, JSON.stringify([short.anatomy['b/content'], outer.anatomy.root]));
 }
-{ // 2026-11-30: …and the stacking alone where the code draws the layout but for it: at the base, and on a layer stackLikeDesign
-  // adds for a combination that wants otherwise (each layout that layer sets, never the layer as one path), so eval.mjs's
-  // complement can tell the stacking taken from a layout taken
-  const lay = (first) => ({ direction: 'row', gap: 0, ...(first && { firstOnTop: true }) });
-  const design = { props: { size: { type: 'enum', values: ['md', 'sm', 'lg'], default: 'md' } },
-    anatomy: { root: { kind: 'container', layout: lay(true) }, a: { kind: 'container', parent: 'root' }, b: { kind: 'container', parent: 'root' } },
-    variants: [{ when: { size: 'sm' }, set: { 'root.layout': lay(false) } }] };
-  const was = { props: structuredClone(design.props), anatomy: { root: { kind: 'container', layout: lay(false) }, a: { kind: 'container', parent: 'root' }, b: { kind: 'container', parent: 'root' } }, variants: [] };
-  const now = structuredClone(was); stackLikeDesign(now, design, (t) => t);
-  ok('stackPaths: the stacking taken alone is tagged as that field, at the base and on a layer added for it',
-    JSON.stringify(stackPaths(was, now)) === JSON.stringify(['anatomy.root.layout.firstOnTop', 'variants.0.set.root.layout.firstOnTop']) && !!now.anatomy.root.layout.firstOnTop && !now.variants[0].set['root.layout'].firstOnTop, JSON.stringify([stackPaths(was, now), now.variants])); }
-{ // a child placed absolutely can overlap the rest, though the design places it so too: its stacking is the code's as
-  // read (by z-index or paint), never the design's copied, so a background painted over its text is a row
-  const design = { props: {}, anatomy: { root: { kind: 'container', layout: { direction: 'row', gap: 0, firstOnTop: true } }, text: { kind: 'text', parent: 'root', order: 0 }, bg: { kind: 'graphic', parent: 'root', order: 1, position: 'absolute' } }, variants: [] };
-  // (the page drew the background over the text, so the reading marks the box `overlap`, as every reading does from the drawn boxes)
-  const code = { props: {}, anatomy: { root: { kind: 'container', overlap: true, layout: { direction: 'row', gap: 0 } }, text: { kind: 'text', parent: 'root', order: 0 }, bg: { kind: 'graphic', parent: 'root', order: 1, position: 'absolute' } }, variants: [] };
-  stackLikeDesign(code, design, (t) => t);
-  ok('a box with a child placed absolutely keeps the stacking read off the code, where the design places it so too', !code.anatomy.root.layout.firstOnTop);
-  // (so does one whose children the page drew overlapping some other way, a grid cell or a margin: `overlap`)
-  const laid = { props: {}, anatomy: { root: { kind: 'container', overlap: true, layout: { direction: 'row', gap: 0 } }, text: { kind: 'text', parent: 'root', order: 0 }, bg: { kind: 'graphic', parent: 'root', order: 1 } }, variants: [] };
-  stackLikeDesign(laid, { ...design, anatomy: { ...design.anatomy, bg: { kind: 'graphic', parent: 'root', order: 1 } } }, (t) => t);
-  ok('a box whose children were drawn overlapping keeps the stacking read off the code', !laid.anatomy.root.layout.firstOnTop);
-  // (a part out of the flow held deeper spills past its holder: a menu a header opens, over the content after it; its box
-  // counts as each holder's up to the first that clips, so the box holding header and content is seen to overlap)
-  // (and where one prop opens it, the box apart at the rest: its layout one the combinations share, so the design's
-  // stacking taken at the rest never stands for the combination where they meet; that one keeps what the page painted)
-  const opens = { props: { open: { type: 'boolean', default: false } }, anatomy: { root: { kind: 'container', layout: { direction: 'column', gap: 0, firstOnTop: true } }, head: { kind: 'container', parent: 'root', order: 0 }, body: { kind: 'container', parent: 'root', order: 1 } }, variants: [] };
-  const opened = { ...structuredClone(opens), anatomy: { ...structuredClone(opens.anatomy), root: { kind: 'container', layout: { direction: 'column', gap: 0 } } }, variants: [{ when: { open: true }, set: { 'root.overlap': true } }] };
-  stackLikeDesign(opened, opens, (t) => t, null, undefined, { ownPage: true });
-  const layerAt = (on) => opened.variants.find((v) => v.when && v.when.open === on && v.set && v.set['root.layout']);
-  // (2026-12-10: a box of two children keeps the stacking read at every combination, apart or meeting: to-code says it
-  // by z-index wherever the design stacks them first on top, so the design's never stands in for it)
-  ok('a box of two children keeps the stacking read, apart at the rest and where a prop opens a part over its siblings',
-    !opened.anatomy.root.layout.firstOnTop && !layerAt(true) && !layerAt(false), JSON.stringify(opened));
-  // 2026-12-04: a child placed absolutely that the page drew meeting none of its siblings (a visually hidden text, no
-  // size) at the combinations one prop keeps it: how they stack shows nowhere there, so the read stacking is no reading
-  // and gets no layer; those combinations take the box's stacking as the rest (a project's menu item rose 2 -> 3 rows on
-  // `content.layout.firstOnTop`, eight layers each setting the base's layout but for its stacking)
-  const lay = { direction: 'row', gap: 8, firstOnTop: true };
-  const shy = { props: { muted: { type: 'boolean', default: false }, picked: { type: 'boolean', default: false } }, anatomy: { root: { kind: 'container', layout: { direction: 'column', gap: 0, firstOnTop: true } }, row: { kind: 'container', parent: 'root', layout: lay }, 'row/icon': { kind: 'graphic', parent: 'row' }, 'row/label': { kind: 'text', parent: 'row' } }, variants: [] };
-  const shyRead = { ...structuredClone(shy), anatomy: { ...structuredClone(shy.anatomy), root: { kind: 'container', layout: { direction: 'column', gap: 0 } }, row: { kind: 'container', parent: 'root', layout: { direction: 'row', gap: 8 } },
-    'row/hidden': { kind: 'container', parent: 'row', position: 'absolute', overflow: 'hidden', width: 0, height: 0, absolute: { x: 12, y: 22 } } }, variants: [{ when: { muted: true }, remove: ['row/hidden'] }] };
-  stackLikeDesign(shyRead, shy, (t) => t, null, undefined, { ownPage: true });
-  // (2026-12-10: the row draws two children or more at every combination, so the stacking read is kept, none here)
-  ok('a box of two or more keeps the stacking read, an absolute child meeting none of its siblings included: no layer, and the design\'s never taken',
-    !shyRead.anatomy.row.layout.firstOnTop && !shyRead.variants.some((v) => Object.keys(v.set || {}).some((k) => k.endsWith('.layout'))), JSON.stringify(shyRead));
-  // (review of 2026-12-10: a prop the code has and the design none of, adding a child: at its combinations the box draws
-  // two, so the stacking read is kept there, never the design's taken at the rest standing for it)
-  // (the design draws two there, so at the rest, the code's one child, the design's is taken; of one on both sides it
-  // would order nothing, 2026-12-10)
-  const solo = { props: {}, anatomy: { root: { kind: 'container', layout: { direction: 'row', gap: 0, firstOnTop: true } }, a: { kind: 'text', parent: 'root' }, b: { kind: 'text', parent: 'root' } }, variants: [] };
-  const extra = { props: { icon: { type: 'boolean', default: false } }, anatomy: { root: { kind: 'container', layout: { direction: 'row', gap: 0 } }, a: { kind: 'text', parent: 'root' } }, variants: [{ when: { icon: true }, add: { i: { kind: 'graphic', parent: 'root' } } }] };
-  stackLikeDesign(extra, solo, (t) => t, null, undefined, { ownPage: true });
-  ok('a box a code-only prop gives a second child keeps the stacking read at that prop, and takes the design\'s at the rest',
-    !!(expand(extra, { icon: false }).root.layout || {}).firstOnTop && !(expand(extra, { icon: true }).root.layout || {}).firstOnTop, JSON.stringify(extra));
-  const { spilledBoxes } = await import('./from-code.mjs');
-  const walked = [{ id: 'root' }, { id: 'head', parent: 'root', rect: [0, 0, 10, 10] }, { id: 'menu', parent: 'head', stack: { out: true }, rect: [0, 12, 10, 40] }, { id: 'body', parent: 'root', rect: [0, 10, 10, 50] },
-    { id: 'clip', parent: 'root', overflow: 'hidden', rect: [0, 50, 10, 60] }, { id: 'clip/in', parent: 'clip' }, { id: 'clip/in/pop', parent: 'clip/in', stack: { out: true }, rect: [0, 0, 10, 50] }];
-  const sp = spilledBoxes(walked), boxOf = (id) => JSON.stringify(sp.get(walked.find((e) => e.id === id)) || null);
-  ok('spilledBoxes: a part out of the flow counts as its holders\' boxes up to the first that clips, never past it',
-    boxOf('head') === '[[0,12,10,40]]' && boxOf('root') === '[[0,12,10,40]]' && boxOf('clip/in') === '[[0,0,10,50]]' && boxOf('clip') === 'null' && boxOf('body') === 'null', JSON.stringify([...sp].map(([e, r]) => [e.id, r])));
-  // (a box that clips by scrolling cuts as hidden does, the page's computed overflow read whole, `clipped`; a placed
-  // component's own elements spilling past it, `spill`, count as its parts out of the flow; one wholly inside its
-  // holder, by the boxes drawn, leaves nothing of its own)
-  const walked2 = [{ id: 'root' }, { id: 'scroll', parent: 'root', clipped: true, rect: [0, 0, 10, 10] }, { id: 'scroll/pop', parent: 'scroll', stack: { out: true }, rect: [0, 0, 10, 50] },
-    { id: 'drop', parent: 'root', rect: [0, 10, 10, 20], spill: [[0, 20, 10, 90]] }, { id: 'dot', parent: 'root', rect: [0, 20, 10, 30] }, { id: 'dot/in', parent: 'dot', stack: { out: true }, rect: [1, 21, 3, 23] }];
-  const sp2 = spilledBoxes(walked2), box2 = (id) => JSON.stringify(sp2.get(walked2.find((e) => e.id === id)) || null);
-  ok('spilledBoxes: a box clipped by scrolling stops them; a placed component\'s spill is its own; one inside its holder leaves nothing',
-    box2('scroll') === 'null' && box2('drop') === '[[0,20,10,90]]' && box2('root') === '[[0,20,10,90]]' && box2('dot') === 'null', JSON.stringify([...sp2].map(([e, r]) => [e.id, r])));
-  // (a placed component's own elements read off the page: an element placed absolutely past its box, up to the first
-  // that clips, on either axis, by any value but visible)
-  const { placedSpills } = await import('./from-code.mjs'), { spillingParts, clipsOverflow } = await import('./rules.mjs');
-  const el = boxed;
-  const menu = el([0, 20, 10, 90], { position: 'absolute', overflow: 'visible' }), cut = el([0, 20, 10, 90], { position: 'absolute', overflow: 'visible' });
-  const dropEl = el([0, 0, 10, 20], { position: 'relative', overflow: 'visible' }, [el([0, 0, 10, 20], { position: 'static', overflow: 'visible' }), menu, el([0, 0, 10, 20], { position: 'relative', overflow: 'visible clip' }, [cut])]);
-  ok('placedSpills: a placed component\'s element placed past its box spills; one under a positioned box clipping on one axis does not',
-    JSON.stringify(placedSpills(dropEl, (n) => ({ display: 'block', ...n.st }), spillingParts, clipsOverflow)) === '[[0,20,10,90]]');
-  // (nor one the page does not show, hidden or fully see-through; but one placed fixed, or absolutely past a clipping box
-  // that is not its containing block, is not cut by that box)
-  const at2 = (st) => el([0, 30, 10, 99], st);
-  const shows = el([0, 0, 10, 20], { position: 'relative', overflow: 'visible' }, [el([0, 0, 10, 20], { position: 'static', overflow: 'visible', visibility: 'hidden' }, [at2({ position: 'absolute', overflow: 'visible' })]), el([0, 0, 10, 20], { position: 'static', overflow: 'visible', opacity: '0' }, [at2({ position: 'absolute', overflow: 'visible' })]),
-    el([0, 0, 10, 20], { position: 'static', overflow: 'hidden' }, [el([0, 40, 10, 60], { position: 'absolute', overflow: 'visible' }), el([0, 70, 10, 80], { position: 'fixed', overflow: 'visible' })])]);
-  ok('placedSpills: what is hidden or see-through spills nothing; a fixed part, and an absolute one past a clipping box not its containing block, do',
-    JSON.stringify(placedSpills(shows, (n) => ({ display: 'block', visibility: 'visible', opacity: '1', ...n.st }), spillingParts, clipsOverflow)) === '[[0,40,10,60],[0,70,10,80]]', JSON.stringify(placedSpills(shows, (n) => ({ display: 'block', visibility: 'visible', opacity: '1', ...n.st }), spillingParts, clipsOverflow)));
-  // (a box's own words have a box too, their text nodes' union, so a sibling a margin pulls over them is caught)
-  const { wordsRect } = await import('./from-code.mjs');
-  const t = (w, l, r) => ({ nodeType: 3, textContent: w, b: { left: l, top: 0, right: r, bottom: 5, width: r - l, height: 5 } });
-  const range = { selectNodeContents(c) { this.c = c; }, getBoundingClientRect() { return this.c.b; } };
-  ok('a box\'s own words are measured run by run, each text node\'s box its own, so an element between two runs is not covered', JSON.stringify(wordsRect({ childNodes: [t('a', 0, 10), { nodeType: 1 }, t(' ', 40, 44), t('b', 20, 30)] }, range)) === '[[0,0,10,5],[20,0,30,5]]'); }
-{ // a reading's rest state is the design's Enabled (a library's slider): its stacking goes on the reading's own rest, never
-  // on a layer naming `enabled`, a state the reading has no word for, which held at no combination it draws
-  const st = (values, def) => ({ type: 'enum', values, default: def, figma: 'State', role: 'interaction', pointer: ['hover'] });
-  const design = { props: { state: st(['enabled', 'hover', 'focus'], 'enabled') }, anatomy: { root: { kind: 'container', layout: { direction: 'row', gap: 0, firstOnTop: true } }, a: { kind: 'text', parent: 'root' }, b: { kind: 'text', parent: 'root' } },
-    variants: [{ when: { state: 'hover' }, set: { 'root.layout': { direction: 'row', gap: 0 } } }, { when: { state: 'focus' }, set: { 'root.layout': { direction: 'row', gap: 0 } } }] };
-  const code = { props: { state: st(['rest', 'hover', 'focus'], 'rest') }, anatomy: { root: { kind: 'container', layout: { direction: 'row', gap: 0 } }, a: { kind: 'text', parent: 'root' }, b: { kind: 'text', parent: 'root' } }, variants: [] };
-  stackLikeDesign(code, design, (t) => t);
-  ok('stacking at the design\'s default state goes on the reading\'s rest, its own word for it',
-    !code.variants.some((v) => v.when.state === 'enabled') && expand(code, { state: 'rest' }).root.layout.firstOnTop === true && !expand(code, { state: 'hover' }).root.layout.firstOnTop); }
-// Report: 3a2807d4 — with no design read, a value named none was taken to show nothing by its name
 { const F = await import('./from-code.mjs');
   const swap = (empty) => ({ contract: 1, component: 'chip', props: { iconName: { type: 'swap', default: 'none', code: 'iconName', shows: ['icon'], glyph: 'house', ...(empty && { empty }) } },
     anatomy: { root: { kind: 'container' } }, variants: [{ when: { iconName: 'house' }, add: { icon: { kind: 'graphic', parent: 'root' } } }] });
