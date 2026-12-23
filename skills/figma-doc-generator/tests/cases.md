@@ -1,4 +1,4 @@
-# Eval cases — figma-doc-generator (v1.30.0)
+# Eval cases — figma-doc-generator (v1.30.1)
 
 **Walked: 2026-12-23 for 1.30.0** — D52 added: `node tests/test-recipes.js` 178 passed, on made-up pages; `styleIdsByKey` alone was run live.
 

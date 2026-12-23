@@ -21,7 +21,12 @@
  *
  * What stays the agent's: whether each finding is a defect (governing lesson 3)
  * and the checks in SKILL.md Step 5 that are about intent rather than state.
- * Reads only; writes nothing.
+ * Reads only; writes nothing. It calls helpers the other three scripts hold, so
+ * the refusal before a draw cannot tell that by itself and asks for the words
+ * of what it leaves. Send the call with
+ *   leaves: 'the page as it was: verifyPage reads it back'
+ * The first load of the three scripts keeps them in the file's plugin data: that
+ * load is a write, and is sent as one.
  */
 
 async function readDocCell(c, varName) {

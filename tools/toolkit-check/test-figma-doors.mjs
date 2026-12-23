@@ -112,7 +112,7 @@ for (const [bad, what, main, ui] of [
 ]) assert.equal(plugin(main, ui), bad, what);
 
 /* What the judge does not know is refused, never passed: each of these puts a node (R) out of its sight by another way. */
-const { api, unasked } = await import('./figma-writes.mjs'), TYPES = api(path.resolve(import.meta.dirname, '../..'));
+const { api, unasked } = await import('./figma-writes.mjs'), TYPES = api();
 const writes = (code) => unasked(`const R = figma.root.children[0];\n${code}`, '', TYPES).length;
 for (const code of [
   '{ using y = { [Symbol.dispose]: R[R.name] }; }', 'class A { n = R } new A().n.name = "x";', 'class A { get n() { return R; } } new A().n.name = "x";', 'class A { constructor() { return R; } } new A().name = "x";',
@@ -129,6 +129,35 @@ for (const code of [
   'return R.getMeasurements();', 'return await R.getDevResourcesAsync();', 'const by = Object.create(null); by[R.name] = 1; return by;', 'const by = {}; for (const n of R.children) (by[n.type] ||= []).push(n); return Object.keys(by);',
   'class Gone extends Error {} if (!R) throw new Gone("none"); return String.raw`a${R.name}`;', 'return R.findAll((n) => n.type === "TEXT").map((n) => ({ id: n.id, name: n.name })).sort((a, b) => a.name.localeCompare(b.name));',
 ]) assert.equal(writes(code), 0, `a read refused: ${code}`);
+
+// a method of a node, put in a table of the script's under a name worked out as it runs, then called by a name the language or Figma reads by (report 439fb87f)
+for (const call of ['o[t] = R[R.name]; o.trim();', 'const { [R.name]: f } = R; o[t] = f; o.trim();', 'for (const k of ["trim"]) o[k] = R[R.name]; o.trim();', 'o[t] = R.newThing; o.trim();', 'o[t] = R[R.name]; o.getNodeById();', 'o[t] = R[R.name]; o.json();', 'o[t] = R[R.name]; [1].map(o.map);', 'Object.fromEntries([["trim", R[R.name]]]).trim();', '({ ["tr" + "im"]: R[R.name] }).trim();'])
+  assert.ok(writes(`const o = {}, t = "trim";\n${call}`) > 0, `an unread function under a worked-out name is refused by any name: ${call}`);
+// …and one handed on by a call, or found in a list of nodes, first
+for (const way of ['const g = (f) => { o[t] = f; }; g(R[R.name]);', 'const l = [R]; o[t] = l[0][R.name];', 'const l = []; l.push(["trim", R[R.name]]); Object.assign(o, Object.fromEntries(l));'])
+  assert.ok(writes(`const o = {}, t = "trim";\n${way} o.trim();`) > 0, `an unread function put under a worked-out name is refused: ${way}`);
+for (const code of ['const o = {}, t = "a"; o[t] = R[R.name]; return [R.name.trim(), "a b".split(" "), figma.getNodeById("1:2")];'])
+  assert.equal(writes(code), 0, `an unread function kept in a table refuses no text and no read of figma: ${code}`);
+// …and a method whose typing runs over several lines is known as the read it is
+assert.equal(writes('return R.getStyledTextSegments(["fontName"]).length;'), 0, 'a generic method typed over several lines is a read');
+
+// a table by worked-out names that never leaves the script's sight holds what is put in it, whatever another list holds (report f692457e)
+const FILLED = 'const vars = []; vars.push(R); const by = {};';
+for (const code of ['by[R.name] = { n: 0 }; const r = by[R.name]; r.count = 1;', 'if (!by[R.name]) by[R.name] = { n: 0 }; by[R.name].count = 1;'])
+  assert.equal(writes(`${FILLED} ${code}`), 0, `a table of objects of the script is its own: ${code}`);
+for (const code of ['by[R.name] = R;', '[by[R.name]] = [R];', 'for (by.a of R.children);', 'const c = by; c[R.name] = R;', 'by[R.name] = by[R.id]; by[R.id] = R;', 'Object.assign(by, { a: R });', 'const f = (x) => { x.a = R; }; f(by);', 'by[R.name] = vars[0];', 'by[R.name] = { a: 1 }; by[R.name] ||= R;', '({ a: by.a } = { a: R });'])
+  assert.ok(writes(`${FILLED} ${code} const r = by[R.name]; r.name = "x";`) > 0, `a table a node may be in is not its own: ${code}`);
+const script = (f) => fs.readFileSync(path.resolve(import.meta.dirname, '../../skills', f), 'utf8');
+assert.equal(writes(script('figma-context-capture/scripts/pass-s2-primitives.js')), 0, 'the primitives pass is sent as a read with no words');
+for (const f of ['figma-file-diff/scripts/manifest.js', 'figma-component-descriptions/scripts/composition.js', 'figma-variable-audit/scripts/extensions.js']) assert.equal(writes(script(f)), 0, `${f} is sent as a read with no words`);
+// (it calls what three other scripts load, which its own text does not hold: refused, and its head says the words to send)
+assert.ok(writes(script('figma-doc-generator/scripts/verify.js')) > 0, 'a script calling helpers it does not hold stays refused');
+
+// what a script may call is read from the typings and kept, so the judge needs no installed package (report 93e81d71)
+const { derive } = await import('./figma-writes.mjs'), now = derive();
+assert.deepEqual(TYPES, { ...now, ...Object.fromEntries(Object.keys(now).map((k) => [k, new Set(now[k])])) }, 'the kept lists are what the installed typings give now: run figma-writes.mjs --write after a new release of them');
+for (const n of ['cellAt', 'keysAsync', 'findAll', 'exportAsync', 'getNodeByIdAsync', 'loadAsync', 'notify', 'valuesByModeForCollectionAsync']) assert.ok(TYPES.reads.has(n) && !TYPES.methods.has(n), `a read by the typings: ${n}`);
+for (const n of ['clone', 'createVariableAlias', 'importStyleByKeyAsync', 'importShaderById', 'rgb', 'applyAnimationStyle', 'ungroup', 'reorderRows', 'remove', 'setPluginData', 'saveVersionHistoryAsync']) assert.ok(TYPES.methods.has(n) && !TYPES.reads.has(n), `never a read: ${n}`);
 
 // a script that names use_figma in what it prints sends nothing by it, and hands out code: a test finds the document the same
 const TELLS = `${SENDS}console.log("over use_figma's cap: pass this to use_figma");\n`, SAME = "import { x } from './draw.mjs';\nok('a run leaves the document as it found it', run.before === run.after);\n";

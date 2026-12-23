@@ -9,7 +9,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { libraryOf } from '../parity/project.mjs';
-const req = createRequire(import.meta.url), ROOT = path.resolve(import.meta.dirname, '..', '..');
+const req = createRequire(import.meta.url);
 
 /* Why a text is no file key, one sentence, or null: an address, a branch's path or a stray space reaches the same file as
    the key in it, and equals no key the registry lists, so every comparison below would let it by. */
@@ -81,7 +81,7 @@ function judge(code) {
   if (typeof code !== 'string' || !code.trim()) return { unread: 'none was handed over' };
   if (judged.has(code)) return judged.get(code);
   let is;
-  try { const { unasked, api } = req('../toolkit-check/figma-writes.mjs'), all = unasked(code, '', api(ROOT)); is = { may: all.length ? `${all.slice(0, 3).map((w) => `${w.what} (line ${w.line})`).join(', ')}${all.length > 3 ? ` and ${all.length - 3} more` : ''}` : null }; } catch (e) { is = { unread: String(e.message).split('\n')[0] }; }
+  try { const { unasked, api } = req('../toolkit-check/figma-writes.mjs'), all = unasked(code, '', api()); is = { may: all.length ? `${all.slice(0, 3).map((w) => `${w.what} (line ${w.line})`).join(', ')}${all.length > 3 ? ` and ${all.length - 3} more` : ''}` : null }; } catch (e) { is = { unread: String(e.message).split('\n')[0] }; }
   if (judged.size > 19) judged.delete(judged.keys().next().value);
   judged.set(code, is);
   return is;
