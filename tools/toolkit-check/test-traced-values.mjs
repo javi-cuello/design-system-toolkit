@@ -6,6 +6,8 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { fieldsOf, grown, itemsOf, judge } from './traced-values.mjs';
+import { tally } from '../shared/count.mjs';
+import { worse } from './principles.mjs';
 
 let failed = 0, n = 0;
 const ok = (name, cond, got) => { n++; if (!cond) failed++; console.log(`${cond ? 'ok' : 'FAIL'} ${name}${cond ? '' : `: ${JSON.stringify(got)}`}`); };
@@ -26,13 +28,26 @@ ok('the source handed in is left as it was', JSON.stringify(source) === '{"width
 // one of the tree's own converters, in two copies: a default planted in one is one more
 const ROOT = fileURLToPath(new URL('../../', import.meta.url)), tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'traced-values-'));
 const say = console.log, quiet = async (root) => { console.log = console.warn = console.error = () => {}; try { return await itemsOf(root); } finally { console.log = say; } };
-const LIST = 'tools/toolkit-check/translators.json', ROWS = 'tools/component-contract/contract-rows.mjs';
+const LIST = 'tools/toolkit-check/translators.json', ROWS = 'tools/component-contract/contract-rows.mjs', TAG = 'tools/contract-editor/sample/components/tag/contract.json';
 const copy = (name) => { const to = path.join(tmp, name); execFileSync('git', ['clone', '-q', '--shared', ROOT, to]); fs.writeFileSync(path.join(to, LIST), JSON.stringify({ translators: [{ path: ROWS }] })); return to; };
 const dir = copy('planted'), rows = path.join(dir, ROWS), text = fs.readFileSync(rows, 'utf8'), head = 'export function propsOf(contract, spec, gaps = []) {\n';
 ok('the plant\'s place is still in contract-rows.mjs', text.split(head).length === 2);
 fs.writeFileSync(rows, text.replace(head, `${head}  if (contract.component === 'Tag' && contract.figma && !contract.figma.id) return [{ id: 'planted' }];\n`));
-const key = (i) => i.what, was = new Set((await quiet(copy('as-it-is'))).filter((i) => i.bad).map(key)), fresh = (await quiet(dir)).filter((i) => i.bad && !was.has(key(i)));
-ok('a value planted for one missing field is one more, that field\'s', fresh.map(key).join('; ') === 'tag ["figma","id"]', fresh.slice(0, 5));
+const asIs = copy('as-it-is'), before = await quiet(asIs), again = await quiet(asIs);
+ok('counted twice, it finds the same', JSON.stringify(again) === JSON.stringify(before), [before.length, again.length]);
+const key = (i) => i.what, was = new Set(before.filter((i) => i.bad).map(key)), fresh = (await quiet(dir)).filter((i) => i.bad && !was.has(key(i)));
+ok('a value planted for one missing field is one more, that field\'s', fresh.map(key).join('; ') === `${ROWS} ["figma","id"]` && fresh[0].file === TAG, fresh.slice(0, 5));
+
+// held against the tree before, as principles.mjs --check does: an item goes with its field, and only with it
+const holds = (root) => (file, t) => { const at = path.join(root, file); return fs.existsSync(at) && (!t || fs.readFileSync(at, 'utf8').includes(t)); };
+const against = (root, items) => worse({ A6: { ...tally(before), items: before } }, { A6: { ...tally(items), items } }, { has: holds(root) });
+ok('an item\'s file holds its text', before.every((i) => i.text && holds(asIs)(i.file, i.text)), before.find((i) => !i.text || !holds(asIs)(i.file, i.text)));
+const less = copy('a-field-less'), tag = path.join(less, TAG), { typography, ...label } = JSON.parse(fs.readFileSync(tag, 'utf8')).anatomy.label;
+const contract = JSON.parse(fs.readFileSync(tag, 'utf8')); contract.anatomy.label = label; fs.writeFileSync(tag, JSON.stringify(contract, null, 2));
+const left = await quiet(less);
+ok('a fixture that lost a field is not said to be uncounted', typography && left.length === before.length - 1 && !against(less, left).length, [before.length - left.length, against(less, left)]);
+const unread = before.filter((i) => !(i.what.endsWith('"typography"]') && i.file === TAG));
+ok('a field its fixture still holds and nothing reads is', unread.length === before.length - 1 && /no longer counted, though .*tag\/contract\.json still holds it/.test(against(asIs, unread).join()), against(asIs, unread));
 const list = path.join(dir, LIST);
 fs.writeFileSync(list, '{ "translators": [] }');
 ok('a tree that lists no converter fails, never 0 of 0', /nothing was counted/.test(await quiet(dir).then(() => 'counted', (e) => e.message)));

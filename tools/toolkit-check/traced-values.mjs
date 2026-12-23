@@ -13,6 +13,10 @@
  * returns a gap it did not return before. One field at a time, as nothing else then explains the new value: a value and a
  * field that merely look alike prove nothing.
  *
+ * An item is one field of one fixture as one converter reads it, filed under the fixture and holding the field's name, so
+ * it goes when the fixture loses the field and is missed when only the reading of it stops. (A name the fixture holds
+ * elsewhere too is still held: taking out one of several is said as no longer counted.)
+ *
  * Every converter on translators.json is judged: one no run here takes (RUNS) is bad and says so, as nothing shows what
  * it does. Beside the number and not in it: a value that only goes, unsaid; a value put right by another field (it is
  * bad too: which fact was missing was not said). Not seen: a value invented whatever the source holds, a branch no fixture
@@ -57,23 +61,26 @@ export function judge(convert, source, at, was = convert(structuredClone(source)
   return !fresh.length || grown(was.gaps, now.gaps).length ? '' : `writes ${fresh.slice(0, 3).join(', ')}${fresh.length > 3 ? ` and ${fresh.length - 3} more` : ''}`;
 }
 
-/* The converters that run on files alone, each { sources: { name → its input }, convert(input) → { out, gaps } }. */
+/* The converters that run on files alone, each { sources: { name → { file, input } }, convert(input, name) → { out, gaps } }.
+   Not taken from component-contract's fixtures/same-output-run.mjs, which writes a converter's files to a folder: this
+   needs the input in hand, to take a field out of it some thousands of times, and the gaps apart from the output. */
 async function runsOf(root) {
   const load = (f) => import(pathToFileURL(path.join(root, OWN, f)).href), read = (f) => JSON.parse(fs.readFileSync(path.join(root, f), 'utf8'));
   const { derive } = createRequire(import.meta.url)(path.join(root, OWN, 'derive.cjs'));
   const [code, markup, css, rows, { centredGroupSpec }] = await Promise.all(['to-code.mjs', 'to-markup.mjs', 'css.mjs', 'contract-rows.mjs', 'fixtures/centred-group-spec.mjs'].map(load));
-  const contracts = Object.fromEntries(fs.readdirSync(path.join(root, SAMPLE)).sort().map((f) => [f, read(`${SAMPLE}/${f}/contract.json`)]));
-  const spec = read(`${OWN}/fixtures/oracle-figma/figma.json`), naming = { kind: 'class', prefix: 'ds-', part: '__' };
+  const fixtures = Object.fromEntries(fs.readdirSync(path.join(root, SAMPLE)).sort().map((f) => { const file = `${SAMPLE}/${f}/contract.json`; return [f, { file, input: read(file) }]; }));
+  const contracts = Object.fromEntries(Object.entries(fixtures).map(([f, x]) => [f, x.input]));
+  const drawn = `${OWN}/fixtures/oracle-figma/figma.json`, built = `${OWN}/fixtures/centred-group-spec.mjs`, spec = read(drawn), naming = { kind: 'class', prefix: 'ds-', part: '__' };
   // (what the components placing it set on one: the other contracts' facts, the same whatever this one lost, read once)
   const hooks = code.edgeHooks(contracts);
   const gapsOf = (c) => c.unstated?.gaps || [];
   // (to-code's gaps are the list it returns: a sheet's other comments say what it wrote, so a change in one is no gap)
   return {
-    [`${OWN}/derive.cjs`]: { sources: { 'oracle-figma': spec, 'centred-group': centredGroupSpec() }, convert: (s) => { const c = derive(s, [s.name], {}), { unstated, ...out } = c; return { out, gaps: gapsOf(c) }; } },
-    [`${OWN}/to-code.mjs`]: { sources: contracts, convert: (c, folder) => { const { css: out, missing } = code.sheetAndGaps(c, folder, { naming, library: { ...contracts, [folder]: c }, hooks: hooks.get(folder) || [] }); return { out, gaps: [...missing].map(String) }; } },
-    [`${OWN}/to-markup.mjs`]: { sources: contracts, convert: (c, folder) => { const library = { ...contracts, [folder]: c }; return { out: markup.filesFor(c, folder, { framework: 'react', naming, library }), gaps: markup.unsaidIn(c, { library }) }; } },
-    [`${OWN}/css.mjs`]: { sources: contracts, convert: (c) => { const all = Object.entries(c.anatomy).map(([id, e]) => css.declarations(e, { root: id === 'root', vector: e.kind === 'graphic' }, code.namesFor(code.HOUSE))); return { out: all.map((d) => d.decls ?? d), gaps: all.map((d) => d.unread ?? []) }; } },
-    [`${OWN}/contract-rows.mjs`]: { sources: contracts, convert: (c) => { const gaps = [], out = [rows.rowsOf(c, spec, gaps), rows.propsOf(c, spec, gaps)]; return { out, gaps }; } },
+    [`${OWN}/derive.cjs`]: { sources: { 'oracle-figma': { file: drawn, input: spec }, 'centred-group': { file: built, input: centredGroupSpec() } }, convert: (s) => { const c = derive(s, [s.name], {}), { unstated, ...out } = c; return { out, gaps: gapsOf(c) }; } },
+    [`${OWN}/to-code.mjs`]: { sources: fixtures, convert: (c, folder) => { const { css: out, missing } = code.sheetAndGaps(c, folder, { naming, library: { ...contracts, [folder]: c }, hooks: hooks.get(folder) || [] }); return { out, gaps: [...missing].map(String) }; } },
+    [`${OWN}/to-markup.mjs`]: { sources: fixtures, convert: (c, folder) => { const library = { ...contracts, [folder]: c }; return { out: markup.filesFor(c, folder, { framework: 'react', naming, library }), gaps: markup.unsaidIn(c, { library }) }; } },
+    [`${OWN}/css.mjs`]: { sources: fixtures, convert: (c) => { const all = Object.entries(c.anatomy).map(([id, e]) => css.declarations(e, { root: id === 'root', vector: e.kind === 'graphic' }, code.namesFor(code.HOUSE))); return { out: all.map((d) => d.decls ?? d), gaps: all.map((d) => d.unread ?? []) }; } },
+    [`${OWN}/contract-rows.mjs`]: { sources: fixtures, convert: (c) => { const gaps = [], out = [rows.rowsOf(c, spec, gaps), rows.propsOf(c, spec, gaps)]; return { out, gaps }; } },
   };
 }
 
@@ -84,10 +91,12 @@ export async function itemsOf(root) {
   for (const file of list) {
     if (!runs[file]) { items.push({ file, bad: 1, why: 'no run here takes a field out of its source' }); continue; }
     const { sources, convert } = runs[file]; let wrote = false;
-    for (const [name, source] of Object.entries(sources)) {
+    for (const [name, { file: fixture, input: source }] of Object.entries(sources)) {
+      // (the field as its file writes it: quoted in a .json, bare in a script that builds the fixture)
+      const quoted = (k) => (fixture.endsWith('.json') ? JSON.stringify(k) : k);
       const one = (s) => convert(s, name), was = one(structuredClone(source));
       if (valuesOf(was.out).size) wrote = true;
-      for (const at of fieldsOf(source)) { const why = judge(one, source, at, was); items.push({ file, what: `${name} ${JSON.stringify(at)}`, bad: why ? 1 : 0, ...(why && { why }) }); }
+      for (const at of fieldsOf(source)) { const why = judge(one, source, at, was); items.push({ file: fixture, what: `${file} ${JSON.stringify(at)}`, text: quoted(at.at(-1)), bad: why ? 1 : 0, ...(why && { why }) }); }
     }
     if (!wrote) throw new Error(`${file} wrote nothing for any fixture: nothing was counted`);
   }
