@@ -5936,11 +5936,44 @@ ok('inWordsOf: neither a drawn prop of another case nor one of another type is t
   ok('a variable has its code syntax on each platform stated, and its description', isDeepStrictEqual(wrote.named['Text/main'].codeSyntax, { WEB: 'var(--text-main)', iOS: 'textMain' }) && wrote.named['Text/main'].description === 'Body words.' && isDeepStrictEqual(wrote.named.Red.codeSyntax, {}), shown);
   // covers to-figma: var-hidden
   ok('a variable hidden from publishing is, and no other', wrote.named.Red.hiddenFromPublishing === true && Object.values(wrote.named).filter((v) => v.hiddenFromPublishing).length === 1, shown);
-  // covers to-figma: var-composed-color
-  const mixing = { color: { type: 'VARIABLE_ALIAS', id: 'VariableID:1:2' }, opacity: 0.5 }, thin = { color: { r: 1, g: 0, b: 0 }, opacity: { type: 'VARIABLE_ALIAS', id: 'VariableID:1:3' } };
-  const composed = await writes({ collections: { A: { modes: ['M'], defaultMode: 'M', values: { M: { Faded: mixing, Thin: thin, Plain: '#ff0000' } }, types: { Faded: 'COLOR', Thin: 'COLOR', Plain: 'COLOR' } } } });
-  ok('a variable made of a colour and an opacity is said, the variables it is made of named by their ids, never drawn as a colour of its own', composed.gaps.length === 2 && /^A\/Faded in M \[value\] a colour and an opacity, made of VariableID:1:2, .*no name/.test(composed.gaps[0]) && /^A\/Thin in M .*VariableID:1:3/.test(composed.gaps[1])
-    && composed.value('Faded', 'M') === undefined && composed.value('Thin', 'M') === undefined && isDeepStrictEqual(composed.value('Plain', 'M'), { r: 1, g: 0, b: 0, a: 1 }), JSON.stringify([composed.gaps, composed.named]));
+  {
+    // a colour at an opacity, each part its value or the variable it names, by name and collection as the snapshot stores it (code.js composedOf)
+    const { compareCode } = await import('./to-figma-tokens.mjs'), of = (variable, collection) => ({ variable, ...(collection && { collection }) });
+    // (the stand-in takes no such value: here it takes what the typings' VariableComposedColor does, an alias in one part at least, each of its part's type)
+    const mixes = () => { const f = fakeFigma({}), V = f.figma.variables, make = V.createVariable, vars = []; V.createVariable = (...a) => { const v = make(...a), set = v.setValueForMode; vars.push(v);
+      v.setValueForMode = (m, x) => { if (!x || typeof x !== 'object' || !('color' in x && 'opacity' in x)) return set(m, x);
+        const link = (p) => p && p.type === 'VARIABLE_ALIAS', is = (p, type, own) => (link(p) ? (vars.find((y) => y.id === p.id) || (p.id === 'V:k-sea' && { resolvedType: 'COLOR' }) || {}).resolvedType === type : own(p));
+        if (a[2] !== 'COLOR' || !(link(x.color) || link(x.opacity)) || !is(x.color, 'COLOR', (p) => p && 'r' in p) || !is(x.opacity, 'FLOAT', (p) => typeof p === 'number')) throw new Error('in setValueForMode: Mismatched variable resolved type');
+        v.valuesByMode[m] = x; }; return v; }; return f; };
+    const blends = (values, more = {}) => ({ collections: { A: { modes: ['M'], defaultMode: 'M', values: { M: values }, types: Object.fromEntries(Object.keys(values).map((k) => [k, 'COLOR'])), ...more.A }, Base: { modes: ['V'], defaultMode: 'V', values: { V: { Ink: '#ff0000', Half: 50 } }, types: { Ink: 'COLOR', Half: 'FLOAT' } }, ...more.also } });
+    const partsOf = (w, name) => { const x = w.value(name, 'M'), say = (p) => { const v = p && p.type === 'VARIABLE_ALIAS' && w.all.find((y) => y.id === p.id); return v ? `${w.cols.find((c) => c.id === v.variableCollectionId).name}/${v.name}` : p; }; return x && [say(x.color), say(x.opacity)]; };
+    const blended = async (file, fake = mixes()) => { const w = await writes(file, fake); return { ...w, all: await fake.figma.variables.getLocalVariablesAsync() }; };
+    const named = blends({ Tinted: { color: of('Ink', 'Base'), opacity: 40 }, Thinned: { color: 'rgb(0 0 255)', opacity: of('Half', 'Base') }, Both: { color: of('Ink', 'Base'), opacity: of('Half', 'Base') }, Through: { color: of('Ink', 'Base'), opacity: 40 } }, { A: { alias: { M: { Through: 'Tinted' } } } });
+    const mix = await blended(named), mixSaid = JSON.stringify([mix.gaps, mix.all]);
+    // covers to-figma: var-composed-color
+    ok('a colour at an opacity is drawn with its colour the variable it names', isDeepStrictEqual(partsOf(mix, 'Tinted'), ['Base/Ink', 40]), mixSaid);
+    ok('…with its opacity the variable it names', isDeepStrictEqual(partsOf(mix, 'Thinned'), [{ r: 0, g: 0, b: 1, a: 1 }, 'Base/Half']), mixSaid);
+    ok('…with both, and one reached through an alias is that alias, nothing said', isDeepStrictEqual(partsOf(mix, 'Both'), ['Base/Ink', 'Base/Half']) && mix.value('Through', 'M') === '-> Tinted' && !mix.gaps.length, mixSaid);
+    const flat = await blended(blends({ Flat: { color: '#ff0000', opacity: 40 } }));
+    ok('a colour and an opacity that name no variable is no value Figma holds, said with where that is written', flat.gaps.length === 1 && /^A\/Flat in M \[value\] .*VariableComposedColor.*plugin-typings/.test(flat.gaps[0]) && flat.value('Flat', 'M') === undefined, JSON.stringify([flat.gaps, flat.named]));
+    const lost = await blended(blends({ Gone: { color: of('Nope', 'Base'), opacity: 40 }, Far: { color: '#ff0000', opacity: of('Half', 'Elsewhere') }, Id: { color: of('VariableID:1:2'), opacity: 0.4 }, Old: { color: { type: 'VARIABLE_ALIAS', id: 'VariableID:1:3' }, opacity: 0.4 }, Odd: { color: 'tomato-ish', opacity: of('Half', 'Base') }, Swapped: { color: of('Half', 'Base'), opacity: 40 } }));
+    ok('a part whose variable is not found, states no collection, is an older snapshot\'s id, reads as no colour or is of the wrong type is said, and nothing drawn for it',
+      lost.gaps.length === 6 && [/^A\/Gone in M \[value\] .*Base\/Nope/, /^A\/Far in M \[value\] .*Elsewhere\/Half/, /^A\/Id in M \[value\] .*VariableID:1:2/, /^A\/Old in M \[value\] .*VariableID:1:3/, /^A\/Odd in M \[value\] .*tomato-ish/, /^A\/Swapped in M \[value\] Figma refuses it: .*Mismatched/].every((x) => lost.gaps.some((g) => x.test(g))) && ['Gone', 'Far', 'Id', 'Old', 'Odd', 'Swapped'].every((x) => lost.value(x, 'M') === undefined), JSON.stringify([lost.gaps, lost.named]));
+    // (another library's collection of a local one's name is stored as `<name> (remote)`, code.js entryName, and a part names it by its own)
+    const twin = { modes: ['V'], defaultMode: 'V', values: { V: { Ink: '#00ff00' } }, types: { Ink: 'COLOR' } };
+    const two = await blended(blends({ Tinted: { color: of('Ink', 'Other'), opacity: 40 } }, { also: { Other: twin } })), split = await blended(blends({ Tinted: { color: of('Ink', 'Base'), opacity: 40 } }, { also: { 'Base (remote)': { ...twin, remote: true, keys: { Ink: 'k-ink' } } } }));
+    ok('a name two collections hold is the one of the collection stated; one that two collections of that name hold is said, never picked',
+      isDeepStrictEqual(partsOf(two, 'Tinted'), ['Other/Ink', 40]) && !two.gaps.length && split.gaps.length === 1 && /^A\/Tinted in M \[value\] .*Base and Base \(remote\) hold/.test(split.gaps[0]) && split.value('Tinted', 'M') === undefined, JSON.stringify([two.gaps, two.all, split.gaps]));
+    const lib = { remote: true, modes: ['V'], values: { V: { Sea: '#0000ff' } }, types: { Sea: 'COLOR' } }, sea = (keys) => blended(blends({ Tinted: { color: of('Sea', 'Lib'), opacity: of('Half', 'Base') } }, { also: { Lib: { ...lib, keys } } }));
+    const [reached, unreached] = [await sea({ Sea: 'k-sea' }), await sea({})];
+    ok('a part that is a library\'s variable is imported by its key; one with none is said, and nothing drawn for it',
+      isDeepStrictEqual((reached.value('Tinted', 'M') || {}).color, { type: 'VARIABLE_ALIAS', id: 'V:k-sea' }) && !reached.gaps.length && unreached.gaps.length === 1 && /^A\/Tinted in M \[value\] made of Lib\/Sea, not reached/.test(unreached.gaps[0]) && unreached.value('Tinted', 'M') === undefined, JSON.stringify([reached.gaps, reached.all, unreached.gaps]));
+    const compared = async (file, f) => new Function('figma', `return (async () => { ${compareCode(file)} })()`)(f.figma), first = JSON.stringify(mix.all), again = await blended(named, mix.fake), agrees = await compared(named, mix.fake);
+    const moved = await compared(blends({ Tinted: { color: of('Ink', 'Base'), opacity: 60 }, Thinned: { color: of('Ink', 'Base'), opacity: of('Half', 'Base') }, Both: { color: of('Ink', 'Base'), opacity: of('Half', 'Base') } }), mix.fake);
+    ok('drawn twice, the second changes nothing and the comparison finds each the same; a part that differs is said, old and new',
+      JSON.stringify(again.all) === first && !again.made.length && !agrees.added.length && !agrees.differs.length && agrees.same.length === 6
+      && isDeepStrictEqual(moved.differs.map((d) => [d.at, d.has, d.states]), [['A/Tinted', '-> Base/Ink at 40', '-> Base/Ink at 60'], ['A/Thinned', '#0000ffff at -> Base/Half', '-> Base/Ink at -> Base/Half']]), JSON.stringify([again.gaps, agrees, moved]));
+  }
   // a stroke's colour style, as a fill's: held to in Figma's own drawing, never on a browser's reading, whose stroke's colour is still held
   const edge = (more) => bare({ a: { ...line({ ...more }), parent: 'root', order: 0 } }), edged = edge({ strokeStyle: 'Line/strong' }), at_ = (x, opts) => roundTrip(edged, x, opts).rows.map((y) => y.at);
   ok('a stroke\'s colour style is no row against a browser\'s reading, one against a drawing, and its colour is held on both',

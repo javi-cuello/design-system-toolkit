@@ -15,6 +15,8 @@ import { fileURLToPath } from 'node:url';
 import { DEADLINES, IMPORT_WAIT, drawRoute } from './to-figma.mjs';
 import { figmaRgba } from '../tokens/from-snapshot.mjs';
 
+const isComposed = (x) => !!x && typeof x === 'object' && 'color' in x && 'opacity' in x;
+
 /* The token file as data the plugin code writes: { collections: [{ name, modes, variables }], remote, gaps }. */
 export function tokensPlan(tokenFile) {
   const cols = tokenFile.collections || {}, gaps = [], gap = (at, kind, why) => gaps.push({ at, kind, why });
@@ -23,6 +25,26 @@ export function tokensPlan(tokenFile) {
   const homes = new Map();
   for (const [col, c] of Object.entries(cols)) for (const n of namesOf(c)) homes.set(n, [...(homes.get(n) || []), col]);
   const collections = [], remote = {};
+  const far = ([h, n]) => { const c = cols[h], key = c.remote && (c.keys || {})[n]; if (key) remote[JSON.stringify([h, n])] = key; };
+  /* A colour at an opacity, each part its value or { variable, collection } (the snapshot's composedOf): { value, the
+     parts that are values; parts, each other's [collection, name] }, or { why } it is not drawn. A part names its
+     collection by its own name, which another library's of a local one's name is stored as `<name> (remote)`. */
+  const composedPlan = (raw) => {
+    const value = {}, parts = {};
+    for (const k of ['color', 'opacity']) {
+      const p = raw[k], id = p && p.type === 'VARIABLE_ALIAS' ? p.id : p && p.variable && !p.collection ? p.variable : null;
+      if (id) return { why: `its ${k} the variable ${id}, whose collection the file does not state` };
+      if (p && p.variable) {
+        const to = [p.collection, `${p.collection} (remote)`].filter((h) => (homes.get(p.variable) || []).includes(h));
+        if (to.length !== 1) return { why: `its ${k} the variable ${p.collection}/${p.variable}, which ${to.length ? `${to.join(' and ')} hold` : 'the file does not hold'}` };
+        parts[k] = [to[0], p.variable];
+      } else {
+        value[k] = k === 'color' ? figmaRgba(p) : p;
+        if (value[k] === null) return { why: `its ${k} ${JSON.stringify(p)} read as none` };
+      }
+    }
+    return Object.keys(parts).length ? { value, parts } : { why: 'neither a variable, and Figma holds the two only where one is (VariableComposedColor, @figma/plugin-typings 1.142.0)' };
+  };
   for (const [col, c] of Object.entries(cols)) {
     if (c.remote) continue;
     if (c.extends) { gap(col, 'collection', 'it extends another, and which of its values are its own is not stated: not drawn'); continue; }
@@ -38,19 +60,18 @@ export function tokensPlan(tokenFile) {
       for (const m of c.modes) {
         const raw = ((c.values || {})[m] || {})[n], alias = ((c.alias || {})[m] || {})[n];
         if (raw === undefined) { gap(`${at} in ${m}`, 'value', "not stated: left at Figma's own"); continue; }
-        // (Figma's VariableComposedColor: the snapshot keeps its aliases as Figma's ids, and an id names no variable of another file)
-        const made = raw && typeof raw === 'object' && 'color' in raw && 'opacity' in raw ? [raw.color, raw.opacity].filter((x) => x && x.type === 'VARIABLE_ALIAS').map((x) => x.id) : [];
-        if (made.length) { gap(`${at} in ${m}`, 'value', `a colour and an opacity, made of ${made.join(' and ')}, of which the file holds an id and no name: left at Figma's own`); continue; }
-        const value = type === 'COLOR' ? figmaRgba(raw) : raw;
+        const mix = isComposed(raw) ? composedPlan(raw) : null;
+        if (mix && mix.why) { gap(`${at} in ${m}`, 'value', `a colour and an opacity, ${mix.why}: left at Figma's own`); continue; }
+        const value = mix ? mix.value : type === 'COLOR' ? figmaRgba(raw) : raw;
         if (value === null) { gap(`${at} in ${m}`, 'value', `${JSON.stringify(raw)} is read as no colour: left at Figma's own`); continue; }
-        values[m] = { value };
+        values[m] = { value, ...(mix && { parts: mix.parts }) };
+        for (const to of Object.values((mix && mix.parts) || {})) far(to);
         if (alias === undefined) continue;
         // (an alias is stored by name: the one other variable of that name that holds the value Figma resolved)
         const to = (homes.get(alias) || []).filter((h) => !(h === col && alias === n) && valuesAt(cols[h], alias).some((v) => JSON.stringify(v) === JSON.stringify(raw)));
         if (to.length !== 1) { gap(`${at} in ${m}`, 'alias', `of ${alias}, which ${to.length ? `${to.join(' and ')} hold` : 'no collection here holds at its value'}: drawn as its value`); continue; }
         values[m].alias = [to[0], alias];
-        const far = cols[to[0]], key = far.remote && (far.keys || {})[alias];
-        if (key) remote[JSON.stringify(values[m].alias)] = key;
+        far(values[m].alias);
       }
       const syntax = (c.codeSyntax || {})[n], scopes = (c.scopes || {})[n], description = (c.descriptions || {})[n];
       variables.push({ name: n, type, values, ...(scopes && { scopes }), ...(syntax && { codeSyntax: syntax }), ...(description && { description }), ...((c.hidden || []).includes(n) && { hidden: true }) });
@@ -94,11 +115,16 @@ async function writeTokens(T) {
     for (const c of T.collections) for (const v of c.variables) {
       const x = v.made, name = `${c.name}/${v.name}`;
       if (!x) continue;
-      for (const [m, { value, alias }] of Object.entries(v.values)) {
+      for (const [m, { value, alias, parts }] of Object.entries(v.values)) {
         if (!v.modes[m]) continue;
         const to = alias && vars.get(JSON.stringify(alias));
         if (alias && !to) gap(`${name} in ${m}`, 'alias', `of ${alias.join('/')}, which is not reached: drawn as its value`);
-        tried(`${name} in ${m}`, 'value', () => x.setValueForMode(v.modes[m], to ? figma.variables.createVariableAlias(to) : value));
+        const lost = to ? [] : Object.values(parts || {}).filter((p) => !vars.has(JSON.stringify(p)));
+        if (lost.length) { gap(`${name} in ${m}`, 'value', `made of ${lost.map((p) => p.join('/')).join(' and ')}, not reached: left at Figma's own`); continue; }
+        tried(`${name} in ${m}`, 'value', () => {
+          const links = Object.entries(to ? {} : parts || {}).map(([k, p]) => [k, figma.variables.createVariableAlias(vars.get(JSON.stringify(p)))]);
+          x.setValueForMode(v.modes[m], to ? figma.variables.createVariableAlias(to) : links.length ? { ...value, ...Object.fromEntries(links) } : value);
+        });
       }
       if (v.scopes) tried(name, 'scopes', () => { x.scopes = v.scopes; });
       for (const [p, s] of Object.entries(v.codeSyntax || {})) tried(name, `code-syntax ${p}`, () => x.setVariableCodeSyntax(p, s));
@@ -125,6 +151,13 @@ async function compareTokens(T) {
   const plain = (x) => (typeof x === 'number' ? Math.fround(x) : !x || typeof x !== 'object' ? x : 'r' in x ? hex(x) : Object.fromEntries(Object.keys(x).sort().map((k) => [k, plain(x[k])])));
   const text = (x) => (x === undefined ? 'none' : x && typeof x === 'object' && 'r' in x ? hex(x) : JSON.stringify(x));
   const reach = async (id) => local.find((v) => v.id === id) || Promise.race([figma.variables.getVariableByIdAsync(id), __after(T.wait).then(() => null)]);
+  const isMixed = (x) => !!x && typeof x === 'object' && 'color' in x && 'opacity' in x;
+  // a value, or one part of a colour at an opacity, against the variable (`to`) or the value stated: { same, said }
+  const heldAs = async (is, to, value) => {
+    if (!isAlias(is)) return { same: !to && JSON.stringify(plain(is)) === JSON.stringify(plain(value)), said: text(is) };
+    const v = await reach(is.id), home = v && held.find((h) => h.id === v.variableCollectionId), key = to && T.remote[JSON.stringify(to)];
+    return { same: !!(to && v && (key ? v.key === key : home && home.name === to[0] && v.name === to[1])), said: `-> ${v ? `${home ? `${home.name}/` : ''}${v.name}` : is.id}` };
+  };
   for (const c of T.collections) {
     const has = held.filter((x) => x.name === c.name);
     if (!has.length) { for (const v of c.variables) added.push(`${c.name}/${v.name}`); if (!c.variables.length) added.push(c.name); continue; }
@@ -137,13 +170,11 @@ async function compareTokens(T) {
       const held1 = (field, a, b) => { if (JSON.stringify(plain(a)) !== JSON.stringify(plain(b))) say(field, text(a), text(b)); };
       if (!x) { say('variable', 'none', v.type); continue; }
       if (x.resolvedType !== v.type) say('type', x.resolvedType, v.type);
-      for (const [m, { value, alias }] of Object.entries(v.values)) {
+      for (const [m, { value, alias, parts }] of Object.entries(v.values)) {
         if (!(m in modes)) continue;
-        const is = x.valuesByMode[modes[m]];
-        if (!isAlias(is)) { if (alias) say(m, text(is), `-> ${alias.join('/')}`); else held1(m, is, value); continue; }
-        const to = await reach(is.id), home = to && held.find((h) => h.id === to.variableCollectionId), key = alias && T.remote[JSON.stringify(alias)];
-        if (alias && to && (key ? to.key === key : home && home.name === alias[0] && to.name === alias[1])) continue;
-        say(m, `-> ${to ? `${home ? `${home.name}/` : ''}${to.name}` : is.id}`, alias ? `-> ${alias.join('/')}` : text(value));
+        const is = x.valuesByMode[modes[m]], mixed = isMixed(is), states = alias ? [[alias]] : parts ? ['color', 'opacity'].map((k) => [parts[k], value[k]]) : [[null, value]];
+        const found = await Promise.all((mixed ? [is.color, is.opacity] : [is]).map((p, i) => heldAs(p, ...(states[i] || []))));
+        if (found.length !== states.length || found.some((h) => !h.same)) say(m, found.map((h) => h.said).join(' at '), states.map(([to, y]) => (to ? `-> ${to.join('/')}` : text(y))).join(' at '));
       }
       if (v.scopes) held1('scopes', [...x.scopes].sort(), [...v.scopes].sort());
       for (const [p, s] of Object.entries(v.codeSyntax || {})) held1(`code-syntax ${p}`, x.codeSyntax[p], s);
