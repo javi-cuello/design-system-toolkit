@@ -19,7 +19,7 @@
  */
 import fs from 'node:fs';
 import { callPrint, lockWaits } from '../shared/lock.mjs';
-import { transcriptLines } from './stop-items.mjs';
+import { hasTranscript, transcriptLines } from './stop-items.mjs';
 
 // the person's ruling of 2026-12-19: "15min per agent so push them"; a plan's `agent:` line overrides it
 export const DEFAULT_MIN = 15;
@@ -45,8 +45,7 @@ export function agentMinutes(planText) {
    such as "[Request interrupted…]" (rowSource "harness"); read from the agent transcripts of 2026-12-18/19. No prompt
    row: the first entry's time, else the file's birth time; no file, no start (null). */
 export function agentStart(file) {
-  if (!file) return null;
-  let st; try { st = fs.statSync(file); } catch { return null; }
+  if (!hasTranscript(fs, file)) return null;
   let first = null, latest = null;
   for (const line of transcriptLines(fs, file)) {
     if (!line.trim() || (first != null && !line.includes('"user"') && !line.includes('"queued_command"'))) continue;
@@ -58,6 +57,7 @@ export function agentStart(file) {
   }
   if (latest != null) return latest;
   if (first != null) return first;
+  const st = fs.statSync(file);
   return st.birthtimeMs > 0 ? st.birthtimeMs : st.mtimeMs;
 }
 const isPrompt = (row) => (row.type === 'user' && (row.origin?.kind === 'coordinator' || isOwnPrompt(row)))
@@ -89,7 +89,7 @@ export function windDownCommand(command) {
    the agent works on while it queues, so its wait is no time lost. */
 export function agentCalls(file) {
   const calls = new Map(); // tool_use id → { print, from, to }
-  if (!file || !fs.existsSync(file)) return [];
+  if (!hasTranscript(fs, file)) return [];
   for (const line of transcriptLines(fs, file)) {
     if (!line.includes('"tool_use"') && !line.includes('"tool_result"')) continue;
     let row; try { row = JSON.parse(line); } catch { continue; }

@@ -58,7 +58,7 @@ test('a queue outcome is appended for good, with the branch\'s commits and revie
   r.clean();
 });
 
-test('fresh tokens: each message once, only in the window, only sessions working in the repo, cache reads left out', () => {
+test('fresh tokens: each message once, only in the window, only sessions working in the repo, cache reads left out', (t) => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'work-tokens-'));
   fs.mkdirSync(path.join(root, 'p', 'subagents'), { recursive: true });
   const rec = (id, at, cwd, use) => JSON.stringify({ timestamp: at, cwd, message: { id, usage: use } });
@@ -68,6 +68,11 @@ test('fresh tokens: each message once, only in the window, only sessions working
   fs.writeFileSync(path.join(root, 'p', 'subagents', 'a.jsonl'), rec('m4', '2026-12-01T12:00:00Z', '/r/TOOLKIT/.claude/worktrees/x', use));
   assert.equal(tokens('/R/toolkit', '2026-12-01T00:00:00Z', '2026-12-02T00:00:00Z', root), 222, 'm1 once and the subagent\'s m4; m2 outside, m3 another repo');
   assert.equal(tokens('/R/toolkit', '2026-11-25T00:00:00Z', '2026-12-02T00:00:00Z', root), null, 'transcripts starting days into the window: not recorded');
+  // (report 6ca5fe7a) a log that cannot be read leaves the sum short: not recorded, and said
+  fs.writeFileSync(path.join(root, 'p', 'locked.jsonl'), '{}', { mode: 0 });
+  const said = t.mock.method(console, 'error', String);
+  assert.equal(tokens('/R/toolkit', '2026-12-01T00:00:00Z', '2026-12-02T00:00:00Z', root), null);
+  assert.match(said.mock.calls[0].arguments[0], /locked\.jsonl could not be read \(EACCES/);
   fs.rmSync(root, { recursive: true, force: true });
 });
 

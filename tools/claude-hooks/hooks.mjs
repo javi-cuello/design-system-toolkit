@@ -156,6 +156,7 @@ async function researchOnce(text) {
 /* The agent deadline (deadline.mjs, toolkit-standard §D 28): a subagent's call past its plan's `agent:` minutes
    starts no new work, and past the grace stops the subagent; judged first, before any other rule reads the call.
    Main-session calls carry no agent_id and are never judged. TOOLKIT_GATES=off turns it off with the gates. */
+let untimed = '';
 if (mode === 'edit' && payload.agent_id && process.env.TOOLKIT_GATES !== 'off' && !process.env.TOOLKIT_EVAL_COPY && inEcosystem(payload.cwd || process.cwd())) {
   let verdict = null;
   try {
@@ -166,7 +167,7 @@ if (mode === 'edit' && payload.agent_id && process.env.TOOLKIT_GATES !== 'off' &
     verdict = d.deadlineVerdict(call);
     // (past the wall clock only: the agent's own waits for the measuring lock push the deadline out, report f53e5239)
     if (verdict) verdict = d.deadlineVerdict({ ...call, waited: d.agentWaited(own, { session: payload.session_id || '', start: call.start, now: call.now }) });
-  } catch { verdict = null; /* a deadline that cannot be read never blocks */ }
+  } catch (e) { verdict = null; untimed = `This agent's deadline could not be read, so its time is not judged: ${String(e?.message ?? e)}.`; }
   if (verdict) {
     // (the denied agent records it once, by its id, so its later hand-back reads as unfinished: events.mjs, failureCheck)
     try {
@@ -195,10 +196,11 @@ if ((mode === 'edit' && ['SubagentHandback', 'SendMessage'].includes(payload.too
    a read is no edit, so it exits here, before the gates, and fast. */
 if (mode === 'edit' && ['Read', 'Grep', 'Glob'].includes(payload.tool_name)) {
   if (process.env.TOOLKIT_GATES === 'off' || process.env.TOOLKIT_EVAL_COPY || !inEcosystem(payload.cwd || process.cwd())) process.exit(0);
-  let note = '';
+  let note = untimed;
   try {
     const e = await import('./economy.mjs');
-    note = e.readRun({ transcript: payload.transcript_path, sessionId: payload.session_id, agent: payload.agent_id, tool: payload.tool_name, id: payload.tool_use_id });
+    const run = e.readRun({ transcript: payload.transcript_path, sessionId: payload.session_id, agent: payload.agent_id, tool: payload.tool_name, id: payload.tool_use_id });
+    note = [untimed, run].filter(Boolean).join('\n\n');
     // a whole long file read: said once a session, its mark beside the Bash advice's
     const said = path.join(os.tmpdir(), `toolkit-economy-read-${payload.session_id || 'none'}`);
     const whole = payload.tool_name === 'Read' && !fs.existsSync(said) && e.readAdvice(payload.tool_input || {});
@@ -215,13 +217,13 @@ if (mode === 'edit') {
   // A gate that throws would exit 1, which Claude Code lets through with a one-line notice the session never
   // reads: it is said to the session instead, once a session, beside the rule list. Not denied: a deny would
   // also refuse the edit that fixes the gate.
-  let refused, broken = '', note = '';
+  let refused, broken = '', note = untimed;
   const gatesOff = process.env.TOOLKIT_GATES === 'off' || !!process.env.TOOLKIT_EVAL_COPY;
   try {
     const { planGate, wentOn } = await import('./gates.mjs');
     // a subagent's call carries agent_id: its worktree edits are counted at the merge, as at Stop
     refused = planGate(payload.session_id, payload.transcript_path, ecosystemDirs(), { id: payload.tool_use_id, name: payload.tool_name, input: payload.tool_input || {} }, payload.cwd || process.cwd(), Boolean(payload.agent_id));
-    note = wentOn.line;
+    note = [untimed, wentOn.line].filter(Boolean).join('\n');
   } catch (e) {
     // said where the gates act, as at Stop
     if (!gatesOff && inEcosystem(payload.cwd || process.cwd())) broken = `The plan gate (${SHOWN}/tools/claude-hooks/gates.mjs) failed and did not judge this call: ${String(e?.message ?? e)}. Fix it before more full-size work: until then nothing here is gated.`;

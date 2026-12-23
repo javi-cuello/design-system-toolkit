@@ -1,0 +1,7 @@
+{
+ "report": "6ca5fe7a",
+ "at": 1798062930,
+ "test": "tools/claude-hooks/test-opened.mjs",
+ "case": "a transcript longer than one string can hold is still read, to its last line",
+ "red": "2026-12-23"
+}

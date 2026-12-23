@@ -28,7 +28,7 @@ import { isToolkit, movesGaps, keepPromise, movesOwed, movesBrief, answered, una
 import { unresearched } from './loose-ends.mjs';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { written, asksBackground, backgroundId, backgroundEnds, transcriptBlocks } from './stop-items.mjs';
+import { written, asksBackground, backgroundId, backgroundEnds, hasTranscript, transcriptBlocks } from './stop-items.mjs';
 import { realPath, expandHome } from '../shared/real-path.mjs';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
@@ -1021,7 +1021,7 @@ function readFrom(st, file, repos, sub, persist) {
 /* The session's transcript and its subagents': work a subagent does is the
    session's work, and leaving it out was the widest way round every gate. */
 export function advance(session, transcript, repos, st = load(session, repos)) {
-  if (!transcript || !fs.existsSync(transcript)) return st;
+  if (!hasTranscript(fs, transcript)) return st;
   const persist = () => save(session, st);
   readFrom(st, transcript, repos, false, persist);
   const subs = path.join(transcript.replace(/\.jsonl$/, ''), 'subagents');

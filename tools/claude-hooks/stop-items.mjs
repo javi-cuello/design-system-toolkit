@@ -68,6 +68,12 @@ export function* transcriptBlocks(fs, file, from = 0) {
     }
   } finally { fs.closeSync(fd); }
 }
+/* Whether there is a transcript to read. Only a file that is not there is none: one that cannot be looked at throws, as
+   one that cannot be read does. */
+export function hasTranscript(fs, file) {
+  if (!file) return false;
+  try { fs.statSync(file); return true; } catch (e) { if (e.code === 'ENOENT' || e.code === 'ENOTDIR') return false; throw e; }
+}
 /* its lines, a last one with no line end included */
 export function* transcriptLines(fs, file) {
   let rest = null;

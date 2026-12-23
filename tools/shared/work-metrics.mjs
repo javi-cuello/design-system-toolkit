@@ -18,7 +18,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { PROJECTS } from '../claude-hooks/owners.mjs';
-import { transcriptLines } from '../claude-hooks/stop-items.mjs';
+import { hasTranscript, transcriptLines } from '../claude-hooks/stop-items.mjs';
 import { fileURLToPath } from 'node:url';
 
 const HERE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
@@ -82,8 +82,7 @@ export function tokens(repo, since, until, root = PROJECTS()) {
     for (const e of es) { const p = path.join(d, e.name); if (e.isDirectory()) walk(p); else if (e.name.endsWith('.jsonl')) { try { if (fs.statSync(p).mtimeMs >= s) files.push(p); } catch { /* gone */ } } } };
   walk(root);
   let sum = 0, first = Infinity;
-  for (const f of files) {
-    if (!fs.existsSync(f)) continue; // pruned since it was listed
+  const count = (f) => {
     for (const l of transcriptLines(fs, f)) {
       if (!l.includes('"usage"')) continue;
       let d; try { d = JSON.parse(l); } catch { continue; }
@@ -93,7 +92,9 @@ export function tokens(repo, since, until, root = PROJECTS()) {
       first = Math.min(first, at);
       sum += (use.input_tokens || 0) + (use.cache_creation_input_tokens || 0) + (use.output_tokens || 0);
     }
-  }
+  };
+  // (pruned since it was listed: nothing to count; one that cannot be read leaves the sum short, so it is not recorded)
+  for (const f of files) try { if (hasTranscript(fs, f)) count(f); } catch (e) { console.error(`tokens not recorded: ${f} could not be read (${e.message})`); return null; }
   // the transcripts start later than the window: a part would read as fewer tokens, so it is not recorded
   return first - s > 864e5 ? null : sum;
 }

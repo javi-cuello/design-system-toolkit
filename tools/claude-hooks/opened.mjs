@@ -19,13 +19,13 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { transcriptLines } from './stop-items.mjs';
+import { hasTranscript, transcriptLines } from './stop-items.mjs';
 
 const WRITERS = new Set(['Write', 'Edit', 'MultiEdit', 'NotebookEdit', 'Agent', 'Task']);
 
 export function calls(transcript, needles) {
   const uses = [], results = new Map();
-  if (!transcript || !fs.existsSync(transcript)) return { uses, results };
+  if (!hasTranscript(fs, transcript)) return { uses, results };
   for (const line of transcriptLines(fs, transcript)) {
     if (!needles.some((n) => line.includes(n))) continue;
     let row; try { row = JSON.parse(line); } catch { continue; }

@@ -43,7 +43,7 @@ ok('with no section, any line shown counts; a write, an agent\'s prompt, another
   && !sees(use('Read', { file_path: path.join(TK, 'standards/changelog/toolkit-standard.md') }), null));
 ok('a folder target counts any page under it', opened(calls(path.join(dir, 'x.jsonl'), []), 'knowledge/ui/design/', TK, null) === false
   && (() => { const f = path.join(dir, 'k.jsonl'); fs.writeFileSync(f, use('Read', { file_path: path.join(TK, 'knowledge/ui/design/visual.md') }) + '\n'); return opened(calls(f, ['knowledge/ui/design/']), 'knowledge/ui/design/', TK, null); })());
-// (report 6ca5fe7a) a file of holes, a line end every 8 MB: past what one string holds, and next to nothing on disk
+// (report 6ca5fe7a) a file of holes, a line end every 8 MB: past what one string holds, written in a moment
 {
   const long = path.join(dir, 'long.jsonl'), fd = fs.openSync(long, 'w'), step = 1 << 23, count = Math.ceil(constants.MAX_STRING_LENGTH / step) + 1;
   for (let i = 1; i <= count; i++) fs.writeSync(fd, '\n', i * step - 1);
