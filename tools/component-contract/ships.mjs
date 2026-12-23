@@ -3,7 +3,7 @@
  * Whether what the round trip makes ships in a real product (toolkit-standard §D 0, principle F): one count a part, over
  * every component of one library, generated and judged as it runs. Fewer is better.
  *
- *   node ships.mjs --count <part> [--root <dir>] [--items]
+ *   node ships.mjs --count <part> [--root <dir>] [--items] [--states <n>]
  *
  *   axe        axe's WCAG 2.2 A and AA rules, contrast apart, on every state drawn
  *   content    HTML that parses again as itself, each element where the HTML Standard's index allows it (html-content.mjs)
@@ -13,7 +13,7 @@
  *   sideways   no sideways scroll in a page 320 CSS px wide
  *   mirrored   right to left: no physical left or right where CSS has a logical one, and every box mirrored
  *   keyboard   an interactive component's keyboard and focus script plays with no fault
- *   shipped    the file the project ships is the one generated, byte for byte
+ *   shipped    the files the project ships, markup and sheet, are the ones generated, byte for byte
  *   audits     the Figma audits report nothing on it
  *   bound      each colour, size and text style that has a token is bound to it
  *   published  the published library's component is the one its contract states
@@ -25,11 +25,14 @@
  *
  * Nothing is recorded in the repo: a reading kept there would be stale at every generator commit. The browser's one
  * reading is kept in the machine's temp folder under the hash of all it was made from, and the parts that ask at once
- * wait for one run of it.
+ * wait for one run of it. One run reads STATES states at most, whole components, those of fewest states first; each one
+ * past it is bad as not read, how many were read is said, and `--states <n>` reads more. A theme is judged where the
+ * component names a token its mode sets: at any other the component is the same picture.
  */
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -88,6 +91,9 @@ export function themesOf(tokens) {
   const cols = Object.entries(tokens.collections || {}), of = cols.filter(([, c]) => (c.modes || []).length > 1 && c.modes.some((m) => Object.values(c.values[m] || {}).some(isColour)));
   return of.length ? of.flatMap(([col, c]) => c.modes.map((mode) => ({ name: of.length > 1 ? `${col}: ${mode}` : mode, modes: { [col]: mode } }))) : [{ name: 'the one theme', modes: {} }];
 }
+/* The custom properties each theme's own collection sets, null for the one theme: a state naming none of them is drawn
+   the same there as in the first. */
+export const setBy = (tokens, theme, cssName) => { const at = Object.entries(theme.modes); return at.length ? new Set(at.flatMap(([col, mode]) => Object.keys(tokens.collections[col].values[mode] || {}).map((name) => cssName('', name)))) : null; };
 /* `bare`: the tokens that are plain numbers, read off where the library binds them (bareOf), never off a name. */
 export function tokensCssOf(tokens, modes, cssName, bare = new Set()) {
   const out = [];
@@ -141,11 +147,24 @@ function unmirrored(scope) {
   document.documentElement.removeAttribute('dir');
   return els.flatMap((e, i) => (before[i][2] && (unit(before[i][0]) !== unit(after[i][1]) || unit(before[i][2]) !== unit(after[i][2])) ? [`${e.localName}${e.dataset.part ? `[${e.dataset.part}]` : ''}: ${before[i][0]}px from the start, ${after[i][1]}px in right to left`] : []));
 }
-async function readInBrowser(L, G) {
+/* How many states one run reads in the browser: a bound, above every state of the sample (91), so a library of thousands
+   is read in part and said so. Measured 2026-12-23, three runs each, the browser's start in it, on a machine at load 10
+   to 12: a component of 48 states in 0.9 to 1.2 s, the sample's 91 in 1.3 to 1.5 s. No run of 1,000 has been timed. */
+export const STATES = 1000;
+/* The components one run reads: whole ones, fewest states first, until the next would pass `limit`. { states: { folder:
+   its states }, read: Set, of } */
+export function readAtOnce(L, G, limit) {
+  const states = Object.fromEntries(each(L).map((c) => [c.folder, shownOf(c, L, G)])), order = Object.keys(states).sort((a, b) => states[a].length - states[b].length || byCodePoint(a, b)), read = new Set();
+  let n = 0;
+  for (const f of order) { if (n + states[f].length > limit) break; n += states[f].length; read.add(f); }
+  return { states, read, n, of: order.reduce((t, f) => t + states[f].length, 0) };
+}
+async function readInBrowser(L, G, limit) {
   const themes = themesOf(L.tokens), bare = bareOf(L), elements = htmlContent().elements, out = {}, ground = L.settings.ground ? G.names.cssName('', L.settings.ground) : null;
-  const { drawn, failed } = G.gates.drawnEach(L.library, { settingsOf: L.settingsOf });
+  const { drawn, failed } = G.gates.drawnEach(L.library, { settingsOf: L.settingsOf }), once = readAtOnce(L, G, limit), closure = G.site.closuresOf(L.library);
   for (const [f, why] of Object.entries(failed)) out[f] = { unread: `not drawn: ${why}` };
-  const site = await serveSite(G.site.siteFiles(L.library, { tokensCss: tokensCssOf(L.tokens, {}, G.names.cssName, bare), settingsOf: L.settingsOf, only: new Set(Object.keys(drawn)) }));
+  for (const c of each(L)) if (!out[c.folder] && !once.read.has(c.folder)) out[c.folder] = { unread: `not read: one run reads ${limit} states, and its ${once.states[c.folder].length} are past them (--states <n> reads more)` };
+  const site = await serveSite(G.site.siteFiles(L.library, { tokensCss: tokensCssOf(L.tokens, {}, G.names.cssName, bare), settingsOf: L.settingsOf, only: closure([...once.read].filter((f) => drawn[f])) }));
   const browser = await launch({});
   try {
     const tab = await attach(await newPage(browser.endpoint));
@@ -155,6 +174,7 @@ async function readInBrowser(L, G) {
     await tab.evaluate(`{ const s = document.createElement('style'); s.textContent = 'body { margin: 0;${ground ? ` background: var(${ground});` : ''} }'; document.head.append(s); const t = document.createElement('style'); t.id = 'theme'; document.head.append(t); window.unmirrored = ${unmirrored}; window.contentFaults = ${contentFaults}; window.ELEMENTS = ${JSON.stringify(elements)}; }`);
     const themeCss = themes.map((t) => `@layer tokens { ${tokensCssOf(L.tokens, t.modes, G.names.cssName, bare)} }`);
     const theme = (i) => tab.evaluate(`document.getElementById('theme').textContent = ${JSON.stringify(themeCss[i])}; true`);
+    const sets = themes.map((t) => setBy(L.tokens, t, G.names.cssName));
     const all = Object.values(drawn).map((d) => d.sheet).join('\n');
     for (const c of each(L)) {
       if (out[c.folder]) continue;
@@ -164,7 +184,9 @@ async function readInBrowser(L, G) {
       if (missing.length) { out[c.folder] = { unread: `its sheet names ${missing.length} token(s) this library's tokens do not define: ${missing.slice(0, 3).join(', ')}` }; continue; }
       const states = {}, roles = new Set();
       out[c.folder] = { states, roles: [] };
-      for (const s of shownOf(c, L, G)) {
+      const names = new Set([ground, ...[...closure([c.folder])].flatMap((f) => [...((drawn[f] || {}).sheet || '').matchAll(/var\((--[\w-]+)/g)].map((m) => m[1]))]);
+      const own = themes.map((t, i) => i).filter((i) => !i || [...names].some((v) => sets[i].has(v)));
+      for (const s of once.states[c.folder]) {
         if (s.why) { states[s.name] = { unread: s.why }; continue; }
         try {
           await theme(0);
@@ -172,7 +194,7 @@ async function readInBrowser(L, G) {
           if (s.pointer) await forceState(tab, [{ selector: G.markup.partSelector(c, G.code.namer(c.folder, G.site.ELEMENT), 'root'), pseudo: s.pointer }]);
           const r = await tab.evaluate(`({ content: contentFaults('#stage', ELEMENTS), wide: document.documentElement.scrollWidth, turned: unmirrored('#stage') })`);
           const text = {};
-          for (let i = 0; i < themes.length; i++) {
+          for (const i of own) {
             if (i) await theme(i);
             const a = await axeAt(tab, '#stage'), of = (list, is) => list.filter((v) => (v.id === 'color-contrast') === is).flatMap((v) => v.paths.map((p) => `${v.id}: ${p}`));
             if (!i) { r.axe = of(a.axe, false); r.widgets = a.widgets; }
@@ -187,23 +209,23 @@ async function readInBrowser(L, G) {
       }
       out[c.folder].roles = [...roles].sort(byCodePoint);
     }
-    return { themes: themes.map((t) => t.name), ground: !!ground, components: out };
+    return { ground: !!ground, components: out, said: once.n < once.of ? `ships: ${once.read.size} of ${each(L).length} components read, ${once.n} of ${once.of} states; the rest are bad as not read (--states ${once.of} reads all)` : null };
   } finally { browser.close(); site.close(); }
 }
 const CACHE = path.join(os.tmpdir(), 'toolkit-ships');
 /* The reading, made once for everything it is made from: the generator's code and this file's, the library, its settings
    and tokens, and the browser. Only a whole one is kept. */
-export async function reading(L, G) {
+export async function reading(L, G, limit = STATES) {
   const h = createHash('sha1');
   for (const dir of [HERE, G.dir]) for (const f of [...importClosure([path.join(dir, 'ships.mjs'), path.join(dir, 'site.mjs')].filter((x) => fs.existsSync(x)))].sort(byCodePoint)) h.update(path.relative(dir, f)).update(fs.readFileSync(f));
   h.update(fs.readFileSync(path.join(HERE, 'html-content.json')));
-  h.update(JSON.stringify([AXE_VERSION, chromeVersion(), L.tokens, each(L).map((c) => [c.folder, c, L.settingsOf(c.folder), G.markup.ownIconFiles(c, L.library)])]));
+  h.update(JSON.stringify([limit, AXE_VERSION, chromeVersion(), L.tokens, each(L).map((c) => [c.folder, c, L.settingsOf(c.folder), G.markup.ownIconFiles(c, L.library)])]));
   const key = h.digest('hex'), file = path.join(CACHE, `${key}.json`), kept = () => { try { return json(file); } catch { return null; } };
   if (kept()) return kept();
   await holdKey('ships', key, 'ships.mjs reading a library', { every: 0, say: () => {}, dir: CACHE });
   try {
     if (kept()) return kept();
-    const r = await readInBrowser(L, G);
+    const r = await readInBrowser(L, G, limit);
     fs.mkdirSync(CACHE, { recursive: true });
     fs.writeFileSync(`${file}.${process.pid}`, JSON.stringify(r)); fs.renameSync(`${file}.${process.pid}`, file);
     return r;
@@ -237,34 +259,43 @@ export function unboundOf(c, L, G) {
   };
   return statedIn(c).flatMap(([k, v, at]) => { const is = named(k, v); return is.length ? [`${at} is a raw ${typeof v === 'object' ? 'text style' : v}, which ${is.join(' or ')} names`] : []; });
 }
-/* TypeScript over the React files, from the tree judged or this one: { folder: [error] }, or why it could not run. */
-export function typesOf(L, G, root) {
-  let ts = null, types = null;
-  for (const from of [root, L.where && L.where.repo, HERE].filter(Boolean)) try { const r = createRequire(path.join(from, 'package.json')); types = path.dirname(r.resolve('@types/react/package.json')); ts = r('typescript'); break; } catch { /* the next */ }
-  if (!ts) return 'not type-checked: neither the library\'s tree nor the toolkit holds typescript and @types/react';
-  const at = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'ships-types-')), out = {};
+/* TypeScript over the React files, by the project's own where it has one, else the toolkit's (tools/tokens installs it):
+   { folder: [error] }, or why it could not run. Its command, not its API: TypeScript 7 has no createProgram. */
+export function typesOf(L, froms = [L.where && L.where.repo, path.join(OWN, 'tools', 'tokens')]) {
+  let tsc = null, modules = null;
+  for (const from of froms.filter(Boolean)) try { const r = createRequire(path.join(from, 'package.json')), ts = r.resolve('typescript/package.json'); modules = path.join(path.dirname(r.resolve('@types/react/package.json')), '..', '..'); tsc = path.join(path.dirname(ts), json(ts).bin.tsc); break; } catch { /* the next */ }
+  if (!tsc) return 'not type-checked: neither the project nor tools/tokens has typescript and @types/react installed';
+  const { G } = L, at = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'ships-types-')), out = {}, files = [];
   try {
-    fs.symlinkSync(path.join(types, '..', '..'), path.join(at, 'node_modules'));
-    const files = [];
+    fs.symlinkSync(modules, path.join(at, 'node_modules'));
     for (const c of each(L)) {
       out[c.folder] = [];
       try {
-        const file = path.join(at, c.folder, `${c.folder}.tsx`);
-        fs.mkdirSync(path.dirname(file), { recursive: true });
-        fs.writeFileSync(file, G.markup.toReact(c, c.folder, { library: L.library, settings: L.settingsOf(c.folder), settingsOf: L.settingsOf })); files.push(file);
+        const body = G.markup.toReact(c, c.folder, { library: L.library, settings: L.settingsOf(c.folder), settingsOf: L.settingsOf }), file = `${c.folder}/${c.folder}.tsx`;
+        fs.mkdirSync(path.join(at, c.folder), { recursive: true }); fs.writeFileSync(path.join(at, file), body); files.push(file);
       } catch (e) { out[c.folder].push(`not generated: ${String(e.message).split('\n')[0]}`); }
     }
-    const program = ts.createProgram(files, { strict: true, noEmit: true, jsx: ts.JsxEmit.ReactJSX, target: ts.ScriptTarget.ESNext, module: ts.ModuleKind.ESNext, moduleResolution: ts.ModuleResolutionKind.Bundler, preserveSymlinks: true, types: ['react'], typeRoots: [path.join(at, 'node_modules', '@types')] });
-    for (const d of ts.getPreEmitDiagnostics(program)) {
-      const f = d.file && path.relative(at, d.file.fileName).split(path.sep)[0];
-      if (!out[f]) throw new Error(`ships: typescript could not run: ${ts.flattenDiagnosticMessageText(d.messageText, ' ')}`);
-      out[f].push(ts.flattenDiagnosticMessageText(d.messageText, ' '));
-    }
+    if (!files.length) return out;
+    fs.writeFileSync(path.join(at, 'tsconfig.json'), JSON.stringify({ compilerOptions: { strict: true, noEmit: true, jsx: 'react-jsx', target: 'esnext', module: 'esnext', moduleResolution: 'bundler', types: ['react'] }, files }));
+    const r = spawnSync(process.execPath, [tsc, '-p', at, '--pretty', 'false'], { cwd: at, encoding: 'utf8', maxBuffer: 1 << 28 });
+    let found = 0;
+    for (const line of String(r.stdout).split('\n')) { const m = /^([^\s/(][^/(]*)\/[^(]*\((\d+),\d+\): error (TS\d+: .*)$/.exec(line); if (m && out[m[1]]) { out[m[1]].push(`line ${m[2]}: ${m[3]}`); found++; } else if (/error TS\d+:/.test(line)) throw new Error(`ships: typescript could not run: ${line}`); }
+    if (r.error || (r.status !== 0 && !found)) throw new Error(`ships: typescript could not run: ${r.error ? r.error.message : (r.stderr || r.stdout || `exit ${r.status}`).trim()}`);
     return out;
   } finally { fs.rmSync(at, { recursive: true, force: true }); }
 }
-/* What a project ships of one component, against what its contract generates now. */
-function shippedOf(c, L, G) {
+/* Every sheet the project's contracts generate now, by its file name, or why there is none: written by to-code's own run
+   into a folder of its own, since a sheet also takes what the components beside it ask of it, which that run alone works out. */
+function sheetsOf(L, G) {
+  const at = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'ships-sheets-'));
+  try {
+    const r = spawnSync(process.execPath, [path.join(G.dir, 'to-code.mjs'), '--repo', L.where.repo, '--out', at], { encoding: 'utf8', maxBuffer: 1 << 28 });
+    const made = Object.fromEntries(fs.readdirSync(at).map((f) => [f, fs.readFileSync(path.join(at, f), 'utf8')]));
+    return Object.keys(made).length ? made : `no sheet is generated: ${(r.error ? r.error.message : r.stderr || `exit ${r.status}`).trim().split('\n')[0]}`;
+  } finally { fs.rmSync(at, { recursive: true, force: true }); }
+}
+/* What a project ships of one component, its markup and its sheet, against what its contract generates now. */
+function shippedOf(c, L, G, sheetsMade) {
   if (!L.where || !L.where.repo) return ['no shipped file: this library has no code repo'];
   const config = req('../shared/repo-config.cjs').repoConfig(L.where.repo, 'ships');
   if (!G.markup.FRAMEWORKS.includes(config.framework)) return ['no shipped file is known: the project states no framework'];
@@ -273,6 +304,8 @@ function shippedOf(c, L, G) {
   const want = G.markup.filesFor(c, c.folder, { framework: config.framework, naming, library: L.library, platform: c.platform, stylesheet: sheet && (sheet.startsWith('.') ? sheet : `./${sheet}`), settings, settingsOf: L.settingsOf });
   // (its stories and parity mapping are the project's tests, never shipped)
   for (const [f, body] of Object.entries(want)) if (f.startsWith(`${c.folder}.`) && !f.includes('.stories.')) { const file = path.join(into, f); if (!fs.existsSync(file)) out.push(`${f} is not there`); else if (fs.readFileSync(file, 'utf8') !== body) out.push(`${f} is not the one generated`); }
+  const name = `${c.folder}.css`, made = sheets ? sheetsMade() : 'no shipped sheet is known: the project states no paths.componentStyles';
+  if (typeof made === 'string') out.push(made); else if (!(name in made)) out.push(`${name} is not generated`); else if (!fs.existsSync(path.join(sheets, name))) out.push(`${name} is not there`); else if (fs.readFileSync(path.join(sheets, name), 'utf8') !== made[name]) out.push(`${name} is not the one generated`);
   return out;
 }
 function auditsOf(L) {
@@ -284,7 +317,7 @@ function auditsOf(L) {
 export const PARTS = {
   axe: { page: true, find: (c, r) => statesOf(r, (s) => s.axe) },
   content: { page: true, find: (c, r) => statesOf(r, (s) => s.content) },
-  types: { find: (c, r, x) => { x.types ??= typesOf(x.L, x.G, x.root); return typeof x.types === 'string' ? [x.types] : x.types[c.folder]; } },
+  types: { find: (c, r, x) => { x.types ??= typesOf(x.L); return typeof x.types === 'string' ? [x.types] : x.types[c.folder]; } },
   lint: { find: (c, r, { L, G, once }) => { const st = once('lint', () => G.gates.staticOf(G.gates.drawnEach(L.library, { settingsOf: L.settingsOf }), L.library));
     if (st.notJudged[c.folder]) return [st.notJudged[c.folder]];
     // (the token gate is `bound`'s, read off the contract)
@@ -300,20 +333,22 @@ export const PARTS = {
     if (r.unread) return [r.unread];
     if (r.roles.length) return [`no keyboard and focus script for ${r.roles.join(', ')}`];
     return states.length ? [`drawn at ${states.join(', ')}, and nothing in it takes focus`] : null; } },
-  shipped: { find: (c, r, { L, G }) => shippedOf(c, L, G) },
+  shipped: { find: (c, r, { L, G, once }) => shippedOf(c, L, G, () => once('sheets', () => sheetsOf(L, G))) },
   audits: { find: (c, r, { L, once }) => once('audits', () => auditsOf(L))(c) },
   bound: { find: (c, r, { L, G }) => unboundOf(c, L, G) },
-  // (published.json, beside a project's contracts: { folder: the hash of the contract published }; S8 writes it)
-  published: { find: (c, r, { L, G, once }) => { const p = once('published', () => { const f = L.where && path.join(L.where.projectDir, 'published.json'); return f && fs.existsSync(f) ? json(f) : null; });
-    return !p ? ['no published library is recorded'] : p[c.folder] === G.official.hashOf(c) ? [] : [p[c.folder] ? 'the contract changed since it was published' : 'not published']; } },
+  // (published.json, beside a project's contracts: { folder: the hash of the contract published }; S8 writes it. The
+  // official contract as it is read, never `c`, which the library loader has added its folder and icons to)
+  published: { find: (c, r, { L, G, once }) => { const p = once('published', () => { const f = L.where && path.join(L.where.projectDir, 'published.json'); return f && fs.existsSync(f) ? json(f) : null; }), now = () => once('official', () => Object.fromEntries(G.official.contracts(L.where).map((x) => [x.folder, G.official.hashOf(x.contract)])));
+    return !p ? ['no published library is recorded'] : p[c.folder] === now()[c.folder] ? [] : [p[c.folder] ? 'the contract changed since it was published' : 'not published']; } },
 };
-export async function count(part, root) {
+export async function count(part, root, { states = STATES, say = () => {} } = {}) {
   const P = PARTS[part];
   if (!P) throw new Error(`ships: --count ${Object.keys(PARTS).join('|')}`);
-  const G = await generatorOf(root), L = await libraryOf(root, G), kept = new Map();
+  const G = await generatorOf(root), L = { ...(await libraryOf(root, G)), G }, kept = new Map();
   if (!each(L).length) throw new Error(`ships: the library in ${root} holds no component`);
-  const read = P.page ? await reading(L, G) : null, x = { L, G, root, read, once: (k, f) => { if (!kept.has(k)) kept.set(k, f()); return kept.get(k); } };
+  const read = P.page ? await reading(L, G, states) : null, x = { L, G, root, read, once: (k, f) => { if (!kept.has(k)) kept.set(k, f()); return kept.get(k); } };
   const items = each(L).flatMap((c) => { const why = P.find(c, read && read.components[c.folder], x); return why ? [{ file: L.fileOf(c.folder), what: part, bad: why.length, ...(why.length && { why: [...new Set(why)].slice(0, 20) }) }] : []; });
+  if (read && read.said) say(read.said);
   if (!items.length) throw new Error(`ships: ${part} found nothing to judge`);
   return items;
 }
@@ -321,5 +356,9 @@ export async function count(part, root) {
 if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return fs.realpathSync(process.argv[1]); } catch { return null; } })()) {
   // (a drawing's own notices are to-code's to say, and no fault of these parts)
   console.error = () => {};
-  try { sayCount(await count(process.argv[process.argv.indexOf('--count') + 1], countRoot(OWN))); } catch (e) { process.stderr.write(`${e.stack && !/^ships:/.test(e.message) ? e.stack : e.message}\n`); process.exit(1); }
+  const after = (flag) => (process.argv.includes(flag) ? process.argv[process.argv.indexOf(flag) + 1] : undefined), states = Number(after('--states') ?? STATES);
+  try {
+    if (!Number.isInteger(states) || states < 1) throw new Error('ships: --states takes a whole number of states, 1 or more');
+    sayCount(await count(after('--count'), countRoot(OWN), { states, say: (x) => process.stderr.write(`${x}\n`) }));
+  } catch (e) { process.stderr.write(`${e.stack && !/^ships:/.test(e.message) ? e.stack : e.message}\n`); process.exit(1); }
 }

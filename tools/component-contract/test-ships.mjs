@@ -5,9 +5,10 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
-import { PARTS, bareOf, count, libraryOf, logicalOf, themesOf, tokensCssOf, typesOf, unboundOf } from './ships.mjs';
+import { PARTS, bareOf, count, libraryOf, logicalOf, readAtOnce, setBy, themesOf, tokensCssOf, typesOf, unboundOf } from './ships.mjs';
 import { contentFrom, htmlContent } from './html-content.mjs';
 import * as markup from './to-markup.mjs';
 import * as code from './to-code.mjs';
@@ -32,6 +33,7 @@ same('a library with no second mode has one theme', themesOf({ collections: { Lo
 ok('a theme writes its own mode, the rest at their first', /: #000;/.test(tokensCssOf(colours, { Look: 'Dark' }, cssName)) && /: 4px;/.test(tokensCssOf(colours, { Look: 'Dark' }, cssName)));
 
 ok('a token bound at an opacity is a plain number, whatever its name', /: 0\.4;/.test(tokensCssOf({ collections: { A: { modes: ['x'], values: { x: { 'Fade/a': 0.4 } } } } }, {}, cssName, bareOf({ library: { a: { folder: 'a', anatomy: { root: { opacity: 'Fade/a' } } } } }))));
+same('a theme is asked of what its own collection sets, the one theme of nothing', [themesOf(colours)[1], themesOf({ collections: {} })[0]].map((t) => { const s = setBy(colours, t, cssName); return s && [...s]; }), [[cssName('', 'Color/a')], null]);
 
 const index = '<span class=pubdate>1 May 2026</span>', row = (...c) => `<tr><th>${c[0]}<td>x<td>${c[1]}<td>flow<td>${c[2]}<td>g<td>D`;
 const page = `Last Updated ${index}<table><caption>List of elements</caption><tr><th>Element<th>Description<th>Categories<th>Parents<th>Children<th>Attributes<th>Interface${row('<a href=x>div</a>', 'flow; palpable', 'flow*')}${row('button', 'flow; phrasing', 'phrasing*')}${row('h1, h2', 'flow', 'phrasing')}</table>`;
@@ -49,8 +51,55 @@ const G = { markup, code, layers, official, projects: createRequire(import.meta.
   same('a raw size, colour and text style a token names are one fault each', unboundOf(c, L, G).length, 3);
   c.anatomy = { root: { ...L.library.Tag.anatomy.root, radius: 5 } };
   same('a raw size no token names is none', unboundOf(c, L, G), []);
+  const states = (limit) => { const x = readAtOnce(L, G, limit); return [[...x.read], x.n, x.of]; }, [every, , of] = states(1e6);
+  same('one run reads whole components, those of fewest states first', [every.length, states(of)[1], states(of - 1)[0].length], [Object.keys(L.library).length, of, every.length - 1]);
+  same('and none where the first is past it', states(0)[0], []);
   const at = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'ships-none-'));
-  try { ok('with no TypeScript to run, the type check says so', typeof typesOf({ ...L, where: null }, G, at) === 'string'); } finally { fs.rmSync(at, { recursive: true, force: true }); }
+  try { ok('with no TypeScript to run, the type check says so', typeof typesOf({ ...L, G }, [at]) === 'string'); } finally { fs.rmSync(at, { recursive: true, force: true }); }
+}
+
+/* ── what only a project has, its shipped files, its audits and its published library: one made here, the sample's
+   components shipped by the commands a project runs, each part met there and then made worse by its own fault ── */
+{
+  const repo = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'ships-project-')), home = path.join(repo, 'figma-design-system'), KEY = 'MadeLibraryKey0000001';
+  process.env.TOOLKIT_PROJECTS_ROOT = repo;
+  const write = (f, body) => { fs.mkdirSync(path.dirname(path.join(repo, f)), { recursive: true }); fs.writeFileSync(path.join(repo, f), typeof body === 'string' ? body : JSON.stringify(body)); };
+  const block = (tag, v) => `\`\`\`json ${tag}\n${JSON.stringify(v)}\n\`\`\`\n`;
+  try {
+    for (const f of ['components', 'icons', 'tokens.json']) fs.cpSync(path.join(OWN, SAMPLE, f), path.join(repo, f), { recursive: true });
+    write('snapshot.config.json', { toolkit: OWN, project: 'made', framework: 'react', paths: { tokens: 'tokens.json', components: 'components', componentStyles: 'styles', icons: 'icons' }, styles: { naming: { kind: 'class', prefix: 'ds-', part: '__' } } });
+    write('figma-design-system/design-system-context.md', `# made\n\n${block('snapshot-routing', { repo, files: { library: [{ key: KEY, id: KEY, roles: ['components', 'tokens'] }] } })}\n${block('audit-settings', { libraries: { [KEY]: {} } })}`);
+    const numbers = async () => { const out = {}; for (const p of ['shipped', 'audits', 'published']) { const xs = await count(p, home); out[p] = `${xs.filter((i) => i.bad).length} of ${xs.length}`; } return out; };
+    const folders = fs.readdirSync(path.join(repo, 'components')), all = folders.length;
+    same('a project that has shipped, audited and published nothing has every component bad', await numbers(), { shipped: `${all} of ${all}`, audits: `${all} of ${all}`, published: `${all} of ${all}` });
+    for (const tool of ['to-code', 'to-markup']) execFileSync(process.execPath, [path.join(OWN, 'tools/component-contract', `${tool}.mjs`), '--repo', repo], { stdio: 'pipe' });
+    // (a row a pass has verified is closed: each audit has filed one, on a component of the library)
+    const row = (owner, x) => ({ owner, where: 'Tag — label', check: 'made', verified: true, ...x }), audits = ['figma-components-audit', 'figma-foundations-audit', 'component-validator'];
+    const filed = (x = {}) => write(`figma-design-system/audit/${KEY}.json`, { rows: Object.fromEntries(audits.map((a, i) => [`r${i}`, row(a, i ? {} : x)])) });
+    const published = Object.fromEntries(folders.map((f) => [f, official.hashOf(JSON.parse(fs.readFileSync(path.join(repo, 'components', f, 'contract.json'), 'utf8')))]));
+    filed(); write('figma-design-system/published.json', published);
+    const met = { shipped: `0 of ${all}`, audits: `0 of ${all}`, published: `0 of ${all}` };
+    same('shipped as generated, audited clean and published as stated, none is bad', await numbers(), met);
+    const sheet = path.join(repo, 'styles/tag.css'), body = fs.readFileSync(sheet, 'utf8');
+    fs.writeFileSync(sheet, `${body}\n`);
+    same('shipped: a file one byte off the one generated', await numbers(), { ...met, shipped: `1 of ${all}` });
+    fs.writeFileSync(sheet, body); filed({ verified: false });
+    same('audits: one finding left open', await numbers(), { ...met, audits: `1 of ${all}` });
+    filed(); write('figma-design-system/published.json', { ...published, tag: '0'.repeat(12) });
+    same('published: one component published from another contract', await numbers(), { ...met, published: `1 of ${all}` });
+    write('figma-design-system/published.json', published);
+    const stored = path.join(repo, 'components/tag/contract.json'), was = fs.readFileSync(stored, 'utf8'), moved = JSON.parse(was);
+    moved.anatomy.root.radius = 5; fs.writeFileSync(stored, JSON.stringify(moved));
+    same('published and shipped: one contract changed after both', await numbers(), { ...met, shipped: `1 of ${all}`, published: `1 of ${all}` });
+    fs.writeFileSync(stored, was);
+    const view = path.join(repo, 'components/tag/tag.tsx'), drawn = fs.readFileSync(view, 'utf8');
+    fs.writeFileSync(view, `${drawn}\n`);
+    same('shipped: markup one byte off the one generated', await numbers(), { ...met, shipped: `1 of ${all}` });
+    fs.writeFileSync(view, drawn); fs.rmSync(sheet);
+    same('shipped: a sheet that is not there', await numbers(), { ...met, shipped: `1 of ${all}` });
+    fs.writeFileSync(sheet, body);
+    same('each put right, none is bad again', await numbers(), met);
+  } finally { delete process.env.TOOLKIT_PROJECTS_ROOT; fs.rmSync(repo, { recursive: true, force: true }); }
 }
 
 /* ── each part, on a copy of the sample made worse in one place ── */
@@ -65,6 +114,7 @@ else {
     fresh();
     const before = await all();
     const moved = async (plant) => { fresh(); plant(); const after = await all(); return Object.keys(PARTS).filter((p) => after[p].length !== before[p].length).map((p) => `${p} ${after[p].length - before[p].length}`); };
+    same('every component of the sample passes the type check', before.types, []);
     const alone = async (part, what, plant) => same(`${part}: ${what}`, await moved(plant), [`${part} 1`]);
     await alone('axe', 'a button with no name', () => contract('button', (d) => { d.props.label.default = ''; }));
     await alone('content', 'a summary outside details', () => json('settings.json', (d) => { d.elements['Graphic/bubble'] = 'summary'; }));
@@ -73,18 +123,21 @@ else {
     await alone('mirrored', 'text aligned to the physical left', () => contract('tag', (d) => { d.anatomy.label.textAlign = 'left'; }));
     await alone('keyboard', 'one more component drawn as a button', () => json('settings.json', (d) => { d.elements.Tag = 'button'; }));
     await alone('bound', 'a radius written raw where a token holds it', () => contract('tag', (d) => { d.anatomy.root.radius = 4; }));
+    await alone('types', 'a prop whose default is not among its values', () => contract('tag', (d) => { d.props.tone.default = 'huge'; }));
     await alone('lint', 'a size of its own with no reason, in a part a prop adds', () => { const badge = JSON.parse(fs.readFileSync(path.join(root, SAMPLE, 'components/badge/contract.json'), 'utf8')); contract('tag', (d) => { d.props.showDot = badge.props.showDot; d.anatomy.dot = badge.anatomy.dot; d.variants = badge.variants.filter((v) => v.remove); }); });
-    same('a component with no shipped file, audit, publication or type check is one more in each', await moved(() => {
+    same('a component with no shipped file, audit or publication is one more in each', await moved(() => {
       fs.cpSync(path.join(root, SAMPLE, 'components/tag'), path.join(root, SAMPLE, 'components/tag-two'), { recursive: true });
       contract('tag-two', (d) => { d.component = 'Tag two'; d.figma = { name: 'Tag two', key: '0'.repeat(40), id: '1:999' }; });
-    }), Object.keys(PARTS).filter((p) => ['types', 'shipped', 'audits', 'published'].includes(p)).map((p) => `${p} 1`).filter((x) => x !== 'types 1' || before.types.length));
+    }), Object.keys(PARTS).filter((p) => ['shipped', 'audits', 'published'].includes(p)).map((p) => `${p} 1`));
     fresh(); contract('tag', (d) => { d.anatomy.label.color = 'Color/Text/nowhere'; });
     ok('a token nothing defines leaves its component unread, and bad', (await count('axe', root)).some((i) => i.bad && i.why[0].includes('do not define')));
     fresh(); json('settings.json', (d) => { delete d.ground; });
     ok('with no ground stated no text is judged, and every component is bad', (await count('contrast', root)).every((i) => i.bad));
+    fresh(); const said = [], cut = await count('axe', root, { states: 3, say: (x) => said.push(x) });
+    ok('what one run does not reach is bad with its reason, and how much was read is said', cut.some((i) => !i.bad) && cut.some((i) => i.bad && /^not read: /.test(i.why[0])) && /^ships: \d+ of 11 components read/.test(said.join()), [said, cut]);
     fs.rmSync(path.join(root, SAMPLE), { recursive: true });
-    let said = ''; try { await count('axe', root); } catch (e) { said = e.message; }
-    ok('a tree with no library fails, never a count of nothing', /holds no library/.test(said), said);
+    let why = ''; try { await count('axe', root); } catch (e) { why = e.message; }
+    ok('a tree with no library fails, never a count of nothing', /holds no library/.test(why), why);
   } finally { fs.rmSync(root, { recursive: true, force: true }); }
 }
 console.log(failed ? `${failed} of ${n} failed` : `ships: ${n} passed`);
