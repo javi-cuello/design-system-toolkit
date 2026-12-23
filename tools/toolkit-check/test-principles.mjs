@@ -109,6 +109,25 @@ const COUNT = `import fs from 'node:fs'; const r = process.argv[process.argv.ind
   back(); put('standards/toolkit-standard.md', md([TEST]));
   red('a counter taken off the list is red', /A1: origin\/main counts it and this list does not/);
   back();
+  // a counter changed with the tree: main's own reads this tree too, and what only the new one lets go is said and needs its reason
+  const LOOSE = COUNT.replace("split('MARK').length - 1", "split('MARK').length > 2 ? 1 : 0"), DAY = git('log', '-1', '--format=%as');
+  put('tools/count.mjs', LOOSE);
+  red('a counter loosened until an old fault is gone is red', /^A1: counted by a changed counter: 1 → 0, data\/a the first it lets go[^]*counts less \(<date>\): <why>/m);
+  put('data/b', 'MARK');
+  red('…and so is a new fault it no longer sees', /^A1: counted by a changed counter: 2 → 0/m);
+  put('tools/count.mjs', `${LOOSE}\n// counts less (2020-01-01): an old reason that stands no more`);
+  red('…a reason dated before main\'s commit is none', /^A1: counted by a changed counter: 2 → 0/m);
+  put('tools/count.mjs', `${LOOSE}\n// counts less (${DAY}): short`);
+  red('…nor is one of a word', /^A1: counted by a changed counter: 2 → 0/m);
+  put('tools/count.mjs', `${LOOSE}\n// counts less (${DAY}): one mark alone is a heading, never a fault`);
+  green('…with its dated reason it passes');
+  ok('…and is said', /^A1: counted by a changed counter: 2 → 0[^\n]*: one mark alone is a heading/m.test(run('--check').out), run('--check').out);
+  back(); put('tools/count.mjs', `${COUNT}\n// the same count`);
+  green('a counter changed that lets nothing go needs no reason');
+  ok('…and nothing is said', !/changed counter/.test(run('--check').out), run('--check').out);
+  put('data/b', 'MARK'); put('tools/count.mjs', COUNT.replace("bad: fs", "bad: x === 'b' ? 0 : fs").replace("split('MARK').length - 1", "split('MARK').length - 1 + (x === 'c')"));
+  red('one item let go is not hidden by another newly caught', /^A1: counted by a changed counter: 2 → 2, data\/b the first/m);
+  back();
   const text = { id: 'x', file: 'f', text: 'x()', bad: 0 }, one = (items) => ({ A1: { n: 0, of: items.length, items } });
   ok('an item cut from a list while its file still holds it is red, and one its file no longer holds is not', /no longer counted, though f still holds it: x/.test(worse(one([text]), one([]), { has: () => true })) && !worse(one([text]), one([]), { has: () => false }).length);
   ok('one that has an id may move to another file', !worse(one([text]), one([{ ...text, file: 'g' }])).length);

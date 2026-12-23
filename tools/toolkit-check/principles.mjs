@@ -18,7 +18,8 @@
  * gave no number here, never a 0; one whose reason begins "not measurable here" could have none in this tree, whoever ran it.
  * --check takes origin/main's merge base out into a clone of its own and compares item by item, never two totals: this
  * tree's counters run on both trees, so a counter that changed judges both sides alike, and each list is read from its
- * own tree, so nothing leaves by being taken off a list. Red: a part of the base's list this one dropped, unchecked or
+ * own tree, so nothing leaves by being taken off a list. Where a counter's own file changed, the base's reads this tree as
+ * well: what only the new one lets go is said, and red without a line `counts less (<date>): <why>` in that file. Red: a part of the base's list this one dropped, unchecked or
  * counts by another script; an item newly bad, or with more faults, whatever else was fixed; an item no longer counted
  * though what it names is still here; a counter with no number on either side, unless its part is new. One trade is
  * accepted, §C clause D's: a new rule nothing checks (G1), with one of the base's now checked or retired, both printed.
@@ -162,7 +163,7 @@ export function lost(old, list, now = (f) => f, tell = () => {}, from = 'origin/
 }
 
 const TRADED = 'G1'; // the rules nothing checks: the one counter whose new item may be paid for by an old one (§C clause D)
-const nowhere = (c) => /^not measurable here: /.test(c?.why || ''); // nothing in that tree could give the part a number: no run would
+export const nowhere = (c) => /^not measurable here: /.test(c?.why || ''); // nothing in that tree could give the part a number: no run would
 const SAID = 5; // of one counter's findings, those printed; the rest are counted
 /* What got worse between two counts, item by item. `was`: the ids the base's list had. `has(file, text)`: this tree
    holds the file, with the text in it. `now(file)`: its path here, where it was renamed. `from`: what the base is called. `tell`: handed each trade accepted, and each part
@@ -203,6 +204,28 @@ function baseTree(root, at) {
   return { sha, dir, now: (file) => moved.get(file) || file };
 }
 
+const LESS = /counts less \((20\d\d-\d\d-\d\d)\): (\S.*)/g;
+/* What a counter changed since the base lets go: the base's own, where its file differs, reads this tree too, and each item
+   it finds worse than the new one does is named. Red without a line of the new file, one the base's lacks, that gives the
+   reason in words, dated the base commit's day or later (widened.mjs asks the same of a bound). Only the counter's own
+   file is compared: one loosened through a file it imports, or a list it reads, is not seen here. */
+async function letGo(root, base, then, after, { from = 'origin/main', tell = () => {} }) {
+  const read = (dir, f) => { try { return fs.readFileSync(path.join(dir, f), 'utf8'); } catch { return null; } };
+  const changed = countersOf(then).map((c) => ({ ...c, was: read(base.dir, c.script), is: read(root, base.now(c.script)) })).filter((c) => c.was !== null && c.is !== null && c.was !== c.is && after[c.id]?.items);
+  if (!changed.length) return [];
+  // (the clone has no packages of its own: this tree's, or those of a folder above it, as Node finds them)
+  for (let d = root; ; d = path.dirname(d)) { const at = path.join(d, 'node_modules'); if (fs.existsSync(at)) { if (!fs.existsSync(path.join(base.dir, 'node_modules'))) fs.symlinkSync(at, path.join(base.dir, 'node_modules')); break; } if (d === path.dirname(d)) break; }
+  const old = await counts(root, { code: base.dir, list: [{ parts: changed }] }), day = git(base.dir, 'log', '-1', '--format=%as', base.sha), out = [];
+  for (const { id, was, is } of changed) {
+    const o = old[id], here = new Map(after[id].items.map((i) => [keyOf(i), i.bad])), gone = (o.items || []).filter((i) => i.bad > (here.get(keyOf(i)) || 0)).map(keyOf);
+    if (nowhere(o) || (!o.why && !gone.length)) continue;
+    const why = [...is.matchAll(LESS)].find(([line, date, said]) => !was.includes(line) && date >= day && (said.match(/[a-z]{2,}/gi) || []).length > 2)?.[2].replace(/\s*\*\/\s*$/, '');
+    const line = o.why ? `${id}: a changed counter, and ${from}'s own gives this tree no number (${o.why})` : `${id}: counted by a changed counter: ${o.n} → ${after[id].n}, ${gone[0]} the first it lets go${gone.length > 1 ? `, of ${gone.length}` : ''}`;
+    if (why) tell(`${line}: ${why}`); else out.push(`${line}; count it again, or say in the counter's file "counts less (<date>): <why>"`);
+  }
+  return out;
+}
+
 /* The tree at `root` against the one it began from, or `at`'s (`list` and `after`: this tree's list and counts): { sha, bad, was, before }, or null where that commit is
    not here. `bad`: every part of that list this one lost, and every item worse. A stage's exit gives `at` and its name,
    `from`: only the parts with a number are its, and one its start's list lacks is compared all the same where this
@@ -214,7 +237,7 @@ export async function against(root, { at = null, from, list, after, tell }) {
   try {
     const then = at && !fs.existsSync(path.join(base.dir, LIST)) ? [] : listOf(base.dir), before = await counts(base.dir, { code: root, list, sha: base.sha }), numbered = (l) => (at ? l.map((p) => ({ ...p, parts: p.parts.filter((x) => x.id) })) : l);
     const listed = countersOf(then).map((c) => c.id), was = at ? [...new Set([...listed, ...Object.keys(before).filter((id) => !before[id].why)])] : listed;
-    return { sha: base.sha, was, before, bad: [...lost(numbered(then), numbered(list), base.now, tell, from), ...worse(before, after, { was, has, now: base.now, tell, from })] };
+    return { sha: base.sha, was, before, bad: [...lost(numbered(then), numbered(list), base.now, tell, from), ...worse(before, after, { was, has, now: base.now, tell, from }), ...await letGo(root, base, then, after, { from, tell })] };
   } finally { fs.rmSync(base.dir, { recursive: true, force: true }); }
 }
 
