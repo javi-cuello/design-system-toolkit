@@ -45,6 +45,7 @@ import { probeSource } from './probe.mjs';
 import { cssWide } from '../shared/web-names.mjs';
 import { lockfiles } from './session.mjs';
 import { pseudoClasses, pseudoName, settingsOfContract } from '../component-contract/to-code.mjs';
+import { chainsOf } from '../component-contract/part-chains.mjs';
 import { ReadStopped } from './hosts.mjs';
 
 import { realpathSync } from 'node:fs';
@@ -990,7 +991,6 @@ export async function pairedElements(tab, show, contract, map, value, textStyle,
   const inInstance = (id) => insideAudited(id, at, audited);
   const own = Object.fromEntries(Object.entries(at).filter(([id]) => !inInstance(id)));
   // the toolkit's own markup names each part as its generator does (data-part): the chain of names down to it
-  const { chainsOf } = await import('../component-contract/oracle-dom.mjs');
   const hooksOf = (drawn) => { const chains = chainsOf(contract, drawn, () => null); return (id) => chains[id] || null; };
   const { pairs: found, unpaired } = nodes ? pairElements(own, nodes, (id, f) => expected(at[id], f, value, textStyle, effectOf), judge, shadowAsKey, { value, hookOf: hooksOf(at) }) : { pairs: {}, unpaired: {} };
   // an element the defaults do not draw (a value text, an error message) is paired where one prop moved from

@@ -5,7 +5,7 @@
  * Every element under the story's root is measured once (collect, run in the
  * page). A contract element is paired with the element the markup itself names
  * as it: `data-figma-id`, its id, or `data-part`, the toolkit's own markup's
- * name for each part, read with every part above it (oracle-dom's chainsOf).
+ * name for each part, read with every part above it (part-chains.mjs chainsOf).
  * What the markup does not name is paired by its drawing alone, exactly: the one
  * element showing every value it defines itself (its fill, radius, border,
  * padding and gap if it is a box, its colour and type if it is text, its

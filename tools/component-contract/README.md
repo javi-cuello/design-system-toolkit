@@ -137,6 +137,7 @@ It reads a project's stored specs and, for the code commands, its rendered code,
 | `integrate-read.mjs` | refuses a branch that raises a component's count |
 | `oracle-figma.mjs` | holds the stored spec and the contract to Figma's REST API, field by field |
 | `oracle-figma-fixtures.mjs` | its suites' shared layers |
+| `part-chains.mjs` | where each part of a contract sits in the toolkit's own markup, for the DOM oracle and the parity pairing |
 | `oracle-dom.mjs` | holds the rendered code to the contract with a reader of its own |
 | `official.mjs` | decides which contract is the official one |
 | `contract-rows.mjs` | a component's properties table, from its contract |

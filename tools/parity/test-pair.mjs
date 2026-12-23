@@ -2,7 +2,7 @@
 // tools/parity/pair.mjs: which rendered element each contract element lands on.
 import assert from 'node:assert/strict';
 import { pairElements, selectorFor, fieldsFor } from './pair.mjs';
-import { chainsOf } from '../component-contract/oracle-dom.mjs';
+import { chainsOf } from '../component-contract/part-chains.mjs';
 import { judge } from './external.mjs';
 
 let n = 0;
