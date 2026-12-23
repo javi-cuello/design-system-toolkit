@@ -37,7 +37,7 @@ const saidOf = (S) => {
 };
 const j = (x) => JSON.stringify(x);
 // a combination drawn from its layers: one module, the editor's page reads it too
-const { variantDefaults, apply, expand, partName, camel, kebab, propIds, valueIds, bareProp, keyMatches, placedGlyphIn, defaultGlyphIn, keyIndex } = require('./layers.mjs');
+const { variantDefaults, cutsWords, apply, expand, partName, camel, kebab, propIds, valueIds, bareProp, keyMatches, placedGlyphIn, defaultGlyphIn, keyIndex } = require('./layers.mjs');
 
 /* A variant's name as prop values: "Size=Large, Left icon=True". */
 const { variantValues: valuesOf } = require('../shared/names.js');
@@ -445,14 +445,14 @@ function element(n, parent, known, up = null, axes = [], turned = false, kinds =
     if (n.textStyle) e.typography = (VALUES && n.textStyle === 'literal' && typeOf(n)) || n.textStyle;
     if (n.textAlign) e.textAlign = TEXT_ALIGN[n.textAlign] || n.textAlign;
     if (n.maxLines) e.maxLines = n.maxLines;
-    if (n.truncate) e.truncate = true;
+    if (cutsWords(n)) e.truncate = true;
     // its font features and its link, the text's own whatever its style (a TextStyle holds neither, @figma/plugin-typings)
     if (n.openTypeFeatures && Object.keys(n.openTypeFeatures).length) e.openTypeFeatures = n.openTypeFeatures;
     if (n.hyperlink) e.hyperlink = n.hyperlink;
     // how the box follows its words, and where they sit in it: neither is a text style's
-    // (Figma's TRUNCATE, its older word for a fixed box that cuts its words (textTruncation ENDING since), is that: a
-    // box sized none, and truncate; drawn back so, Figma draws it alike, and code reads it so)
-    if (n.textAutoResize === 'TRUNCATE') { e.autoResize = 'none'; e.truncate = true; }
+    // (Figma's TRUNCATE (layers.mjs cutsWords) is a box sized none, and truncate; drawn back so, Figma draws it alike,
+    // and code reads it so)
+    if (n.textAutoResize === 'TRUNCATE') e.autoResize = 'none';
     else if (n.textAutoResize) e.autoResize = n.textAutoResize.toLowerCase();
     // (as the design states it, a text that grows to its words too: there no alignment shows, but a drawing that
     // leaves it out is not the file; css.mjs writes it only where the box is taller than the words, from-code reads it

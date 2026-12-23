@@ -186,6 +186,7 @@ ok('a shadow Chrome reports in color(srgb) or oklch keys as the Figma layer it d
   shadowKey(cssShadows('color(srgb 0 0 0 / 0.1) 0px 1px 0px 0px inset')) === shadowKey([{ inset: true, x: 0, y: 1, blur: 0, spread: 0, color: 'rgb(0 0 0 / 0.1)' }])
   && shadowKey(cssShadows('oklch(0 0 0 / 0.1) 0px 1px 0px 0px inset')) === shadowKey([{ inset: true, x: 0, y: 1, blur: 0, spread: 0, color: 'rgb(0 0 0 / 0.1)' }]));
 // covers parity: color-space
+ok('a colour is read in the space it names, each to the same sRGB one; one whose space is not read is none, never its bare channels', ['color(srgb 1 0 0)', 'oklab(0.62796 0.22486 0.12585)', 'oklch(0.62796 0.25768 29.234)'].every((c) => JSON.stringify(rgba(c)) === '[255,0,0,1]') && rgba('color(display-p3 1 0 0)') === null);
 ok('oklch reads as the sRGB colour it names', JSON.stringify(rgba('oklch(1 0 0)')) === '[255,255,255,1]' && JSON.stringify(rgba('oklch(62.8% 0.2577 29.23)').slice(0, 3)) === '[255,0,0]');
 
 const tg = compareTokens(

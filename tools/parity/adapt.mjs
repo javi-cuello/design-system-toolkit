@@ -35,7 +35,7 @@ import { cssName, tokenProperty } from '../tokens/names.mjs';
 import { atOpacity, isComposed, partHome } from '../tokens/from-snapshot.mjs';
 import { propAttr } from '../shared/prop-attr.mjs';
 import { css, KINDS } from './schema.mjs';
-import { componentOfInstance } from '../component-contract/layers.mjs';
+import { componentOfInstance, cutsWords } from '../component-contract/layers.mjs';
 import { SPEC_KEYS } from './adapt-keys.mjs';
 import { ASKED } from './page-only.mjs';
 import { blendToCss, blendDoubt, conicOf } from '../component-contract/rules.mjs';
@@ -962,9 +962,9 @@ export function assertionsFor(at, ctx) {
   // A line limit and an ellipsis are what a design says when a box must hold
   // its words; the browser says it with line-clamp or text-overflow.
   if (node.maxLines) add('text', '-max-lines', String(node.maxLines), 'maxLines');
-  if (node.truncate) add('text', '-truncate', 'ellipsis', 'truncate');
+  if (cutsWords(node)) add('text', '-truncate', 'ellipsis', 'truncate');
   // Text the box cuts is a defect, unless the design cuts it on purpose (A22).
-  if (node.type === 'TEXT' && !node.truncate && !node.maxLines) add('text', '-clipped', 'no', 'text fits its box');
+  if (node.type === 'TEXT' && !cutsWords(node) && !node.maxLines) add('text', '-clipped', 'no', 'text fits its box');
   // small caps are a variant of the face, not a transform: `text-transform:
   // small-caps` is not CSS, and the browser drops it
   const CAPS = { SMALL_CAPS: 'small-caps', SMALL_CAPS_FORCED: 'all-small-caps' };

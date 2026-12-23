@@ -3,21 +3,21 @@
  "waivers": [
   {
    "date": "2026-12-04",
-   "reason": "no test asserts on the oracles's result for it yet: stage S3's battery to cover, one case each",
+   "reason": "what the oracles should say of it is a component's kind and the attribute each state is, which no contract states: stage S4's semantics field gives it, and its case comes with it",
    "cells": [
     "oracle:css-semantics"
    ]
   },
   {
    "date": "2026-12-04",
-   "reason": "no test asserts on to-code's result for it yet: stage S3's battery to cover, one case each",
+   "reason": "what to-code should say of it is a component's kind and the attribute each state is, which no contract states: stage S4's semantics field gives it, and its case comes with it",
    "cells": [
     "to-code:css-semantics"
    ]
   },
   {
    "date": "2026-12-04",
-   "reason": "no test asserts on from-code's result for it yet: stage S3's battery to cover, one case each",
+   "reason": "what from-code should say of it is a component's kind and the attribute each state is, which no contract states: stage S4's semantics field gives it, and its case comes with it",
    "cells": [
     "from-code:css-semantics"
    ]

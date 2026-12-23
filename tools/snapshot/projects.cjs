@@ -1159,7 +1159,7 @@ const prefixedOf = (dtcg) => (dtcg && fs.existsSync(dtcg) ? [...require('../toke
 /* The release of the walk that took a file, as the stored tokens record it for that file; for a file they record none of,
    the oldest of the store's: null where none is recorded, and derive then says that no absence can be told (its FACTS, `walk-release`). */
 const releaseIn = (tokens, file) => { const { releaseOf, oldestRelease } = require('./spec.cjs'), kept = (((tokens || {})._meta || {}).sources || {})[file]; return kept ? releaseOf(tokens, file) : oldestRelease(tokens); };
-function deriveOptions(ctx, fileKey, tokens = null, dtcg = null) {
+function deriveOptions(ctx, fileKey, tokens, dtcg = null) {
   const lib = (((ctx && ctx.libraries) || {})[fileKey]);
   if (ctx && !lib) houseSaid(`${fileKey ? `library ${fileKey}` : 'a component the store index names no library of'} has no components library in ${ctx.file}`);
   const t = (lib || {}).tokens || {};
@@ -1172,7 +1172,7 @@ function deriveOptions(ctx, fileKey, tokens = null, dtcg = null) {
   const prefixed = prefixedOf(dtcg);
   // (and the release of the walk that took the file, so what an older walk never read is said unread: derive's FACTS)
   const release = releaseIn(tokens, fileKey);
-  return Object.fromEntries([['stateAxis', t.stateAxis], ['pointerStates', t.pointerStates], ['modeAxes', axes.length ? axes : undefined], ['settings', lib ? t : undefined], ['prefixedTokens', prefixed.length ? prefixed : undefined], ['release', tokens ? release ?? null : undefined]].filter(([, v]) => v !== undefined));
+  return Object.fromEntries([['stateAxis', t.stateAxis], ['pointerStates', t.pointerStates], ['modeAxes', axes.length ? axes : undefined], ['settings', lib ? t : undefined], ['prefixedTokens', prefixed.length ? prefixed : undefined], ['release', tokens === undefined ? undefined : release ?? null]].filter(([, v]) => v !== undefined));
 }
 /** A layout's stored tokens file, or null. */
 function tokensOf(paths) {
@@ -1352,7 +1352,7 @@ function rulingsRefused(component, own) {
     const at = `${component}, ${key}`;
     if (!isObject(x)) { out.push(`${at}: a ruling is an object, { "pseudo", "source" }`); continue; }
     for (const k of Object.keys(x)) if (!['pseudo', 'attribute', 'source'].includes(k)) out.push(`${at}: ${k}: no field of a ruling (pseudo, attribute, source)`);
-    if (!(x.pseudo === null || isPseudoClass(x.pseudo))) out.push(`${at}: pseudo is one pseudo-class (":active"), or null for a state the product holds`);
+    if (!(x.pseudo === null || isPseudoClass(x.pseudo))) out.push(`${at}: pseudo is one pseudo-class CSS has and that takes no argument (":active"), or null for a state the product holds`);
     if (x.attribute !== undefined && !(typeof x.attribute === 'string' && /^\[[a-z][a-z-]*(="[^"\\\]]*")?\]$/.test(x.attribute))) out.push(`${at}: attribute is one attribute selector ('[aria-expanded="true"]')`);
     const says = (s) => typeof s === 'string' && !!s.trim(), two = !!(x.pseudo && x.attribute !== undefined);
     const lacks = two ? ['pseudo', 'attribute'].filter((h) => !says((x.source || {})[h])) : [];
@@ -1385,7 +1385,7 @@ const stateValuesError = (lines, field = 'stateValues') => Object.assign(new Err
    one whose contract does not read is its reader's to refuse, so only its name is known here. */
 function holdStateValues(componentsDir, of, settingsOf) {
   // (the library's one map too: a word that is no pseudo-class makes a rule no browser matches, and the state is lost)
-  const wrong = new Set(Object.values(of.ctx.libraries || {}).flatMap((l) => { const m = l.tokens && l.tokens.pseudoClasses; return m == null ? [] : !isObject(m) ? ['not an object, "<state>" to its pseudo-class'] : Object.entries(m).filter(([, x]) => !isPseudoClass(x)).map(([k, x]) => `${k}: ${JSON.stringify(x)} is no pseudo-class`); }));
+  const wrong = new Set(Object.values(of.ctx.libraries || {}).flatMap((l) => { const m = l.tokens && l.tokens.pseudoClasses; return m == null ? [] : !isObject(m) ? ['not an object, "<state>" to its pseudo-class'] : Object.entries(m).filter(([, x]) => !isPseudoClass(x)).map(([k, x]) => `${k}: ${JSON.stringify(x)} is not one pseudo-class CSS has and that takes no argument (":active")`); }));
   if (wrong.size) throw stateValuesError([...wrong].sort(), 'pseudoClasses');
   if (!Object.values(of.ctx.libraries || {}).some((l) => l.tokens && l.tokens.stateValues != null)) return;
   const read = (f) => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return null; } };

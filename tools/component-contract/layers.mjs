@@ -163,6 +163,9 @@ export function defaultGlyphIn(library, component, key = null) {
 }
 // whether a component's name hides it from publishing: tools/shared/overrides.mjs owns the rule
 export { hiddenFromPublishing } from '../shared/overrides.mjs';
+/* Whether a text's box cuts its words: Figma's truncation, or TRUNCATE, its older word for a fixed box that does so.
+   One rule for the contract and the comparison. */
+export const cutsWords = (n) => !!n.truncate || n.textAutoResize === 'TRUNCATE';
 /* The component an instance's `instanceOf` names, its variant cut off: the walk writes a set's variant after its name
    as ` / Prop=Value, …`, and a component's own name may hold ` / ` too (`_Label / Default`), so the cut is at the
    first ` / ` part holding `=`, everything after it the variant (a value with a slash of its own, `Ratio=16/_9`,

@@ -3161,8 +3161,8 @@ ok('combinations too many to list are said to be unlisted, never left to read as
     const home = fs.mkdtempSync(path.join(os.tmpdir(), 'walk-release-')), was = console.warn; let alone;
     fs.mkdirSync(path.join(home, 'components')); fs.writeFileSync(path.join(home, 'tokens.json'), JSON.stringify(stored));
     console.warn = () => {}; try { alone = deriveOptionsFor(path.join(home, 'components'))('t').release; } finally { console.warn = was; fs.rmSync(home, { recursive: true, force: true }); }
-    ok('derive\'s options carry the release of the walk that took the component\'s file, so an older reading says its gap once, and one with no release recorded says that no absence can be told',
-      isDeepStrictEqual([gapsOf('K', stored), gapsOf('N', stored), gapsOf('K', { _meta: {} }), alone], [['walk-release'], [], ['walk-release'], '0.144.1']), JSON.stringify([gapsOf('K', stored), gapsOf('N', stored), gapsOf('K', { _meta: {} }), alone])); }
+    ok('derive\'s options carry the release of the walk that took the component\'s file, so an older reading says its gap once, and one with no release recorded, or whose tokens file does not read, says that no absence can be told; a caller that names no tokens is told nothing',
+      isDeepStrictEqual([gapsOf('K', stored), gapsOf('N', stored), gapsOf('K', { _meta: {} }), gapsOf('K', null), gapsOf('K'), alone], [['walk-release'], [], ['walk-release'], ['walk-release'], [], '0.144.1']), JSON.stringify([gapsOf('K', stored), gapsOf('N', stored), gapsOf('K', { _meta: {} }), alone])); }
   // an absence is the placer's word only where its own walk recorded the key and Figma gave it: a component walked later
   // than the one placing it, or a read refused on the placed layer, leaves the field unsaid, never `none`
   const gapsIn = (c) => (c.unstated || { gaps: [] }).gaps;

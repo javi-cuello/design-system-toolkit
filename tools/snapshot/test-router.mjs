@@ -3014,7 +3014,7 @@ test('a library\'s state rulings are held to its design where its settings load,
     assert.throws(() => load({ Act: { 'State=Hover': { source: 'x' } } }), (e) => e.code === 'STATE_VALUES' && /Act, State=Hover: pseudo is one pseudo-class/.test(e.message));
     assert.throws(() => load({ Act: { 'State=Hover': null } }), /Act, State=Hover: a ruling is an object/);
     // (the library's one map too, with rulings or without)
-    assert.throws(() => load(undefined, { pseudoClasses: { Hover: ':hoverr', Press: ':active' } }), (e) => e.code === 'STATE_VALUES' && e.message === 'audit-settings variants.pseudoClasses: Hover: ":hoverr" is no pseudo-class');
+    assert.throws(() => load(undefined, { pseudoClasses: { Hover: ':hoverr', Press: ':active' } }), (e) => e.code === 'STATE_VALUES' && e.message === 'audit-settings variants.pseudoClasses: Hover: ":hoverr" is not one pseudo-class CSS has and that takes no argument (":active")');
     assert.ok(load(undefined, { pseudoClasses: { Hover: ':hover', Focus: ':focus-visible' } }));
     assert.throws(() => load({ Lost: { 'State=Hover': hover } }), /Lost: the design has no such component/);
     assert.throws(() => load({ Act: { 'State=Pressed': hover } }), /Act, State=Pressed: the design has no such value \(Enabled, Hover\)/);
