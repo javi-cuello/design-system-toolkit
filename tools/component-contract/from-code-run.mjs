@@ -27,6 +27,9 @@ const req = createRequire(import.meta.url);
    each combination drawn (read), so what it asks of the page once stands for that render alone. */
 export function tokenReader({ tab, call, styles, styledAt, table, prefixed, tokenNames, drawnHere, heldAt, authoredVars, authoredSideVars, authoredLayerVars, authoredStrokeVars, authoredValue }) {
   const asRgba = (v) => { const c = parseColour(v); return c ? `rgba(${c[0]}, ${c[1]}, ${c[2]}, ${c[3]})` : v; };
+  // an element's direction, asked once a render (the question kept, not its answer: sides are read at once)
+  const dirs = new Map();
+  const rtlOf = (at) => { if (!dirs.has(at)) dirs.set(at, call(tab, ([q]) => { const n = document.querySelector(q); return !!n && getComputedStyle(n).direction === 'rtl'; }, [at])); return dirs.get(at); };
   // the token the code wrote a value with: one the custom properties of the css it came from name exactly (namedBy),
   // else the value as read. Never a token found by value, nor the design's own at the spot: a value the code wrote
   // raw is the code's raw value, and the compare holds it to the design's token by value (to-figma roundTrip)
@@ -43,9 +46,7 @@ export function tokenReader({ tab, call, styles, styledAt, table, prefixed, toke
     // token one of a property's vars names settles it: a guess by value there (a reset's var that holds another value)
     // leaves the next property to say
     // (a side's token from whichever of its longhands and shorthands wins, physical and logical by the element's
-    // direction: external.mjs authoredSideVars, values.mjs sideWinner; the direction asked once per element)
-    const dirs = new Map();
-    const rtlOf = async (at) => { if (!dirs.has(at)) dirs.set(at, await call(tab, ([q]) => { const n = document.querySelector(q); return !!n && getComputedStyle(n).direction === 'rtl'; }, [at])); return dirs.get(at); };
+    // direction: external.mjs authoredSideVars, values.mjs sideWinner; the direction: rtlOf)
     const varsOf = async (at, p) => (shorthandOf(p) ? authoredSideVars(tab, at, p, await rtlOf(at), styles) : authoredVars(tab, at, p, styles));
     for (const p of css) { const [prop, part] = p.includes('::') ? [p, null] : p.split(':'), at = el.startsWith('[') ? el : styledAt(el); const rawOf = part === 'base' ? await authoredValue(tab, at, prop, styles) : null; const layerAt = part && /^layer(\d+)of(\d+)$/.exec(part); const vars = layerAt ? await authoredLayerVars(tab, at, prop, +layerAt[1], +layerAt[2], styles) : part === 'base' ? (() => { const ls = splitTop(String(rawOf || '')), m = ls.length && /^\s*var\(\s*(--[\w-]+)/.exec(ls[ls.length - 1]); return m ? [m[1]] : []; })() : part ? await authoredStrokeVars(tab, at, prop, part, styles) : await varsOf(at, p); if (vars.length) { const said = namedBy(kind, v, table, vars, tokenNames, designedNames(drawnHere()[field.slice(0, field.lastIndexOf('.'))], field.slice(field.lastIndexOf('.') + 1))); if (said) { r = { token: said }; const h = heldRead(field, said, vars, table, prefixed, tokenNames.slugs); if (h) heldAt.push(h); break; } } }
     return r ? r.token : ['background', 'text', 'icon', 'stroke'].includes(kind) ? asRgba(v) : v;
