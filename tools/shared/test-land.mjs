@@ -1092,5 +1092,29 @@ for (const d of fs.readdirSync(dir)) if (process.argv[3] !== '--only' || only.in
   fs.mkdirSync(sbin); fs.writeFileSync(path.join(sbin, 'sh'), '#!/bin/bash\nkill -9 $$\n', { mode: 0o755 });
   process.env.PATH = `${sbin}:${was}`; try { assert.match(messagesIn(main, 'HEAD~1..HEAD'), /could not be read: the scan was ended by SIGKILL$/); } finally { process.env.PATH = was; } }
 
+// a branch that adds a package is checked against its own install, never main's, and main's packages follow once it is in
+// (2026-12-23: a land went red on "not installed" for the packages the branch itself added). `npm` is a stand-in that
+// installs the lockfile's text
+{ const was = process.env.PATH, ibin = path.join(tmp, 'ibin'), seen = path.join(tmp, 'seen-packages');
+  fs.mkdirSync(ibin); fs.writeFileSync(path.join(ibin, 'npm'), '#!/bin/sh\nmkdir -p node_modules && cp package-lock.json node_modules/from.txt\n', { mode: 0o755 });
+  const check = path.join(main, 'bin', 'check'), P0 = wt('pk-0');
+  fs.appendFileSync(path.join(P0, '.gitignore'), 'node_modules/\n');
+  fs.mkdirSync(path.join(P0, 'pk')); fs.writeFileSync(path.join(P0, 'pk', 'package-lock.json'), 'one'); fs.writeFileSync(path.join(P0, 'pk', 'package.json'), '{}');
+  // the stand-in check writes the packages it finds where a land tests
+  const src = fs.readFileSync(path.join(P0, 'bin', 'check'), 'utf8');
+  fs.writeFileSync(path.join(P0, 'bin', 'check'), src.replace('cd "$(dirname "$0")/.."\n', `cd "$(dirname "$0")/.."\ncase "$(pwd)" in */.land) cat pk/node_modules/from.txt > "${seen}" 2>/dev/null;; esac\n`));
+  git(P0, 'rm', '-q', 'z1.txt'); // a red an earlier case left on main
+  git(P0, 'add', '.'); git(P0, 'commit', '-qm', 'a package');
+  process.env.PATH = `${ibin}:${was}`;
+  try {
+    let r = await quiet(() => land(P0)); assert.equal(r.code, 0, r.out);
+    assert.ok(fs.existsSync(check)); fs.mkdirSync(path.join(main, 'pk', 'node_modules')); fs.writeFileSync(path.join(main, 'pk', 'node_modules', 'from.txt'), 'one');
+    const P1 = wt('pk-1'); edit(P1, 'pk/package-lock.json', 'two', 'a package more');
+    r = await quiet(() => land(P1)); assert.equal(r.code, 0, r.out);
+    assert.equal(fs.readFileSync(seen, 'utf8'), 'two', `the check ran on the branch's own packages: ${r.out}`);
+    assert.equal(fs.readFileSync(path.join(main, 'pk', 'node_modules', 'from.txt'), 'utf8'), 'two', `main's packages follow its lockfile: ${r.out}`);
+    assert.match(r.out, /pk: its package-lock\.json moved: installed in the main checkout \(npm ci\)/);
+  } finally { process.env.PATH = was; } }
+
 fs.rmSync(tmp, { recursive: true, force: true });
 console.log('test-land: passed');

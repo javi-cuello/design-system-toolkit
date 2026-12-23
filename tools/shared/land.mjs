@@ -35,7 +35,7 @@ import { execFile, execFileSync, spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { hold, release, lockLost, slots } from './lock.mjs';
 import { run as check } from './check-cache.mjs';
-import { mainOf, link, temp, fresh } from './worktree.mjs';
+import { mainOf, link, installMoved, temp, fresh } from './worktree.mjs';
 import { dependents } from './dependents.mjs';
 import { createRequire } from 'node:module';
 import { greenTag } from '../project-check/pin.mjs';
@@ -379,6 +379,9 @@ async function step(main, me, state) {
   for (const c of conflicted) { say(c.gone ? `${c.branch}: commit ${c.sha.slice(0, 8)} no longer exists: dropped` : `${c.branch} does not apply on main (${c.files.join(', ') || 'conflict'}): land replays each commit, so a merge of main does not settle it; rebase it on origin/main, or squash it to one commit there (git commit-tree HEAD^{tree} -p origin/main, its trailers kept), then land again`); unqueue(main, c, 'conflict'); }
   if (conflicted.length) { setGroups(main, g); return null; } // the rest of its group is tried next, without it
   if (!applied.length) return settled(main, me) || 'landed';
+  // again, now the batch is in the tree: a branch that changes a lockfile is checked against its own packages (linked
+  // before the replay alone, its suites ran on main's and failed on every package it adds, 2026-12-23)
+  for (const l of link(main, dir)) say(l);
   const tree = git(dir, 'rev-parse', 'HEAD^{tree}'), checked = git(dir, 'rev-parse', 'HEAD');
   // a single branch is always checked: an inferred red that rests on a flake must never be blamed on one branch, and
   // then refused at that commit
@@ -499,6 +502,8 @@ async function step(main, me, state) {
   if (tryGit(main, 'symbolic-ref', '-q', 'HEAD').out === 'refs/heads/main') {
     const ff = tryGit(main, 'merge', '-q', '--ff-only', 'origin/main');
     if (!ff.ok) say(`the main checkout stays where it was (${ff.out.split('\n')[0]}); main itself is landed. Until it is pulled, project writes from it are refused (shared/trial.cjs), the router's included: git pull --ff-only there`);
+    // a lockfile this landing moved: every worktree on the new main links to these packages, so they follow it
+    else for (const l of installMoved(main, base)) say(l);
   }
   // the files the dashboards run from have just moved: restarted now, under the lock, so the next queued land's check
   // never meets services this landing left stale (2026-11-28: a land queued before another landed was failed by the

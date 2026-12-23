@@ -125,6 +125,20 @@ function pass(main, dir, list, install, own) {
   return said;
 }
 
+/* The main checkout's own packages, after it moved on from the commit `from`: each folder it has installed whose lockfile
+   differs since is installed again from the new one (every worktree with that lockfile links to it). A folder never
+   installed here stays so. Returns one line per install made or failed; a failed one names the command to run. */
+export function installMoved(main, from, install = runInstall) {
+  const moved = new Set(git(main, 'diff', '--name-only', from, 'HEAD').split('\n')), said = [];
+  for (const p of installs(main).filter((x) => path.basename(x) === 'node_modules')) {
+    const pkg = path.dirname(p), lock = LOCKS.find(([f]) => read(path.join(main, pkg, f)) !== null);
+    if (!lock || !moved.has(path.join(pkg, lock[0]))) continue;
+    const cmd = `${lock[1]} ${lock[2].join(' ')}`;
+    try { install(path.join(main, pkg), lock[1], lock[2]); said.push(`${pkg}: its ${lock[0]} moved: installed in the main checkout (${cmd})`); } catch (e) { said.push(`${pkg}: its ${lock[0]} moved and the main checkout's packages are still the old ones (${e.message}): run ${cmd} in ${path.join(main, pkg)}`); }
+  }
+  return said;
+}
+
 /* The worktree for this work: found if it exists, else made from origin/main (fetched first). */
 export function ensure(anyDir, work, base = 'origin/main') {
   const main = mainOf(anyDir), name = slug(work);

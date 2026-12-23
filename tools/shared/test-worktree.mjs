@@ -159,5 +159,20 @@ prepare(process.argv[2], (cwd) => { fs.appendFileSync(${JSON.stringify(log)}, 's
 { const run = (w) => spawnSync(process.execPath, [path.join(HERE, 'worktree.mjs'), w], { encoding: 'utf8', cwd: main, env: { ...env, CLAUDE_CODE_SESSION_ID: '' } });
   for (const w of ['list', 'Remove']) { const r = run(w); ok(`bin/worktree ${w} is refused, the git command named`, r.status === 2 && r.stderr.includes(`git worktree ${w.toLowerCase()}`) && r.stdout === ''); } }
 
+// main's packages follow a lockfile that landed: only a folder it has installed, only one whose lockfile moved, and an
+// install that fails says the command to run (2026-12-23)
+{ const { installMoved } = await import('./worktree.mjs');
+  const repo = path.join(tmp, 'moved-packages'), g = (...a) => execFileSync('git', ['-C', repo, '-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { encoding: 'utf8', env }).trim();
+  const put = (f, t) => { fs.mkdirSync(path.dirname(path.join(repo, f)), { recursive: true }); fs.writeFileSync(path.join(repo, f), t); };
+  fs.mkdirSync(repo); g('init', '-q'); put('.gitignore', 'node_modules/\n');
+  for (const p of ['moved', 'same', 'bare']) { put(`${p}/package.json`, '{}'); put(`${p}/package-lock.json`, 'one'); if (p !== 'bare') put(`${p}/node_modules/x.txt`, 'x'); }
+  g('add', '.'); g('commit', '-qm', 'one'); const from = g('rev-parse', 'HEAD');
+  for (const p of ['moved', 'bare']) put(`${p}/package-lock.json`, 'two');
+  g('add', '.'); g('commit', '-qm', 'two');
+  const did = [], said = installMoved(repo, from, (dir) => did.push(path.relative(fs.realpathSync(repo), fs.realpathSync(dir))));
+  ok('main installs again only the package folder it has whose lockfile moved', did.join() === 'moved' && said.length === 1 && /^moved: .*installed in the main checkout \(npm ci/.test(said[0]), JSON.stringify({ did, said }));
+  const failed = installMoved(repo, from, () => { throw new Error('no network'); });
+  ok('an install that fails is said, with the command to run', failed.length === 1 && /still the old ones/.test(failed[0]) && /no network/.test(failed[0]) && /npm ci/.test(failed[0]), failed.join()); }
+
 console.log(`test-worktree: ${n} assertions passed`);
 fs.rmSync(tmp, { recursive: true, force: true });
