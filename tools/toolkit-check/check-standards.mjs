@@ -142,7 +142,7 @@ for (const f of standards) {
   else if (v && !read(`standards/changelog/${f}`).includes(`- ${v} (`)) problems.push(`standards/changelog/${f}: no line for v${v}`);
 }
 // --count [--root <dir>]: the rules only a reader holds, of every rule (toolkit-standard §D 0, principle G)
-if (counting()) { sayCount(counted); process.exit(0); }
+if (counting()) { await sayCount(counted); process.exit(0); }
 
 // ─── history (§C clause A) ───────────────────────────────────────────────────
 // A standard's history and a skill's: one line of reference per version, newest first.

@@ -150,7 +150,7 @@ if (isMain) {
   if (counting()) {
     const which = process.argv[process.argv.indexOf('--count') + 1];
     if (!['untruths', 'gaps'].includes(which)) { console.error('translators: --count takes untruths or gaps'); process.exit(2); }
-    sayCount(items(JSON.parse(readFileSync(join(root, REGISTRY), 'utf8')).translators, which));
+    await sayCount(items(JSON.parse(readFileSync(join(root, REGISTRY), 'utf8')).translators, which));
     process.exit(0);
   }
   const { wrong, owed, translators, compared } = check(root);

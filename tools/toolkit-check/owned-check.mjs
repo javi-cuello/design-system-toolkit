@@ -123,7 +123,7 @@ if (COUNT) {
     for (const f of entry.files || []) items.set(f, { file: home, id: f, bad: 0 });
   }
   for (const [, , what] of findings) items.get(what).bad++;
-  sayCount([...items.values()]);
+  await sayCount([...items.values()]);
   process.exit(0);
 }
 if (!findings.length) {

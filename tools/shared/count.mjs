@@ -4,7 +4,8 @@
  *
  *   counting()          → whether --count was asked
  *   countRoot(own)      → the tree to count: --root's, else the caller's own
- *   sayCount(items)     → prints `<bad> of <all>` as the last line, or with --items the items as JSON
+ *   sayCount(items)     → prints `<bad> of <all>` as the last line, or with --items the items as JSON; done once a pipe
+ *                         has it all, so a caller that calls process.exit awaits it first
  *   readItems(output)   → the items from a script's --items output, or null
  *   tally(items)        → { n: how many are bad, of: how many there are }
  *   keyOf(item)         → what names it in both trees: its id, else its file and what of it
@@ -17,10 +18,6 @@
 import path from 'node:path';
 
 export const counting = (argv = process.argv) => argv.includes('--count');
-// Each write of a count is done before the next line runs. A full pipe otherwise keeps the rest in the program: a number
-// written past it came out ahead of its list, and a caller that exits loses what is kept. Set before the first write, as
-// node itself does on Windows; a file and a terminal have no such call and need none.
-if (counting()) process.stdout._handle?.setBlocking?.(true);
 export function countRoot(own, argv = process.argv) {
   const at = argv.indexOf('--root');
   if (at >= 0 && !argv[at + 1]) throw new Error('--root names no folder');
@@ -41,7 +38,7 @@ export function sayCount(items, argv = process.argv) {
   const wrong = wrongItem(items);
   if (wrong) throw new Error(wrong);
   const { n, of } = tally(items);
-  console.log(argv.includes('--items') ? JSON.stringify(items) : `${n} of ${of}`);
+  return new Promise((done) => { process.stdout.write(`${argv.includes('--items') ? JSON.stringify(items) : `${n} of ${of}`}\n`, done); });
 }
 export function readItems(output) {
   try { const items = JSON.parse(String(output).trim().split('\n').at(-1)); return wrongItem(items) ? null : items; } catch { return null; }

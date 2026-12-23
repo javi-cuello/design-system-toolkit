@@ -296,7 +296,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   // (an entry in error covers nothing, so it counts as bad and is said; --check is what refuses it)
   if (asked) {
     if (result.errors.length) { for (const e of result.errors) console.error(`error: ${e}`); }
-    sayCount(asked === 'sources' ? sourceItems(readJson(path.join(root, 'tools/component-contract/capabilities.json'))) : asked === 'features' ? featureItems(result.covered, all) : startItems(result.covered, scenarios || {})[asked], argv);
+    await sayCount(asked === 'sources' ? sourceItems(readJson(path.join(root, 'tools/component-contract/capabilities.json'))) : asked === 'features' ? featureItems(result.covered, all) : startItems(result.covered, scenarios || {})[asked], argv);
     process.exit(0);
   }
   console.log(table(result));

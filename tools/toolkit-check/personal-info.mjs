@@ -80,7 +80,7 @@ if (isMain) {
       const root = countRoot(process.cwd());
       const all = execFileSync('git', ['ls-files', '-z'], { cwd: root, encoding: 'utf8' }).split('\0').filter(Boolean);
       const hits = scanRepo(root).map((h) => h.split(':')[0]);
-      sayCount(all.map((file) => ({ file, bad: hits.filter((h) => h === file).length })));
+      await sayCount(all.map((file) => ({ file, bad: hits.filter((h) => h === file).length })));
       process.exit(0);
     }
     if (process.argv.includes('--stdin')) scanText(readFileSync(0, 'utf8'), 'message', patterns(), hits);

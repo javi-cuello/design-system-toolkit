@@ -596,8 +596,11 @@ const fetchMain = (toolkit = TOOLKIT) => { if (process.env.TOOLKIT_REPORTS_FETCH
 const sharedStore = () => { try { return fs.lstatSync(storePath()).isSymbolicLink(); } catch { return false; } };
 const syncState = () => { const r = spawnSync(process.execPath, [path.join(TOOLKIT, 'tools', 'claude-hooks', 'state' + '.mjs'), 'sync'], { encoding: 'utf8', timeout: 60000 }); return { said: (r.stdout || '').trim().split('\n').pop() || `exit ${r.status}` }; };
 
-if (process.argv[1] && (() => { try { return fs.realpathSync(process.argv[1]); } catch { return null; } })() === fileURLToPath(import.meta.url)) {
-  if (counting()) { try { await sayCount(countItems(countRoot(TOOLKIT))); process.exit(0); } catch (e) { console.error(`bin/report: ${e.message}`); process.exit(1); } }
+const run = !!process.argv[1] && (() => { try { return fs.realpathSync(process.argv[1]); } catch { return null; } })() === fileURLToPath(import.meta.url);
+// (it ends by itself, so the count is whole; never an await at this level: gates.mjs loads this file by require)
+if (run && counting()) {
+  try { sayCount(countItems(countRoot(TOOLKIT))); } catch (e) { console.error(`bin/report: ${e.message}`); process.exitCode = 1; }
+} else if (run) {
   const [cmd, ...rest] = process.argv.slice(2);
   const session = process.env.CLAUDE_CODE_SESSION_ID || '';
   try {
