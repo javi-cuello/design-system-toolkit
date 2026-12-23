@@ -242,12 +242,15 @@ export const featureItems = (covered, all) => [...all].filter(([, c]) => c.famil
   .map(([k, c]) => ({ file: 'tools/component-contract/capabilities.json', what: k, text: `"${c.id}"`, bad: +!covered.has(k) }));
 
 /* Each side a feature states, Figma's and CSS's, as items a count reads: bad while its entry (`source`, `cssSource`) gives
-   no page of the one who defines that side, or its note says that side is unverified, or says so of no
-   side by name. */
+   no page of the one who defines that side, or its note says that side is unverified, or says "unverified"
+   once more of no side by name. The page's site is read, not the page: whether it states the fact is not seen here. */
 const DEFINES = { figma: /https:\/\/(developers|help)\.figma\.com\//, css: /https:\/\/(www\.w3\.org|drafts\.csswg\.org|developer\.mozilla\.org)\// };
 export const sourceItems = (entries) => entries.flatMap((c) => Object.keys(DEFINES).filter((side) => c.relation !== (side === 'figma' ? 'css-only' : 'figma-only'))
-  .map((side) => ({ file: 'tools/component-contract/capabilities.json', what: `${c.id} ${side}`, text: `"${c.id}"`,
-    bad: +(!DEFINES[side].test(`${c.source || ''} ${c.cssSource || ''}`) || (/unverified/i.test(c.note || '') && (!/(css|figma) side unverified/i.test(c.note) || new RegExp(`${side} side unverified`, 'i').test(c.note)))) })));
+  .map((side) => {
+    const note = c.note || '', unnamed = note.replace(/(css|figma) side unverified/gi, '');
+    return { file: 'tools/component-contract/capabilities.json', what: `${c.id} ${side}`, text: `"${c.id}"`,
+      bad: +(!DEFINES[side].test(`${c.source || ''} ${c.cssSource || ''}`) || /unverified/i.test(unnamed) || new RegExp(`${side} side unverified`, 'i').test(note)) };
+  }));
 
 const pad = (s, n) => String(s).padEnd(n);
 export function table({ rows }) {

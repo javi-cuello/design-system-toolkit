@@ -77,7 +77,9 @@ ok('the scenario cells are start x action, the rows the matrix names, and one pe
 { const live = JSON.parse(fs.readFileSync(path.join(HERE, 'coverage.json'), 'utf8')), moved = ['keyboard-focus', 'accessibility-tree', 'unit-tests', 'figma-audits', 'screen-reader'].map((k) => `quality:${k}`);
   const without = (k) => classify(all, [], live.waivers.map((w) => ({ ...w, cells: w.cells.filter((c) => c !== k) })), undefined, { root, entries: {} }).unclassified.includes(k);
   const kept = classify(all, [], live.waivers, undefined, { root, entries: {} }).unclassified;
-  ok('a quality check left to a later stage is a cell: its waiver taken out with nothing covering it leaves it unclassified', moved.every((k) => all.has(k) && without(k) && (!kept.includes(k) || live.scenarios[k])), { moved, kept: kept.filter((k) => moved.includes(k)) }); }
+  ok('a quality check left to a later stage is a cell: its waiver taken out with nothing covering it leaves it unclassified', moved.every((k) => all.has(k) && without(k) && (!kept.includes(k) || live.scenarios[k])), { moved, kept: kept.filter((k) => moved.includes(k)) });
+  const owes = Object.fromEntries(['S4', 'S6'].map((s) => [s, waiversFor(all, live.waivers, s)])), stageOf = { 'keyboard-focus': 'S4', 'accessibility-tree': 'S4', 'unit-tests': 'S6', 'figma-audits': 'S6', 'screen-reader': 'S6' };
+  ok('…and while waived it is owed by the stage it was moved to, no later one', Object.entries(stageOf).every(([k, s]) => live.scenarios[`quality:${k}`] || owes[s].includes(`quality:${k}`)), owes); }
 // Figma, the contract and code are equal starts: a change one start has, each has, carried to the outputs that are not it
 { const starts = ['figma', 'contract', 'code'], sides = ['figma', 'code'];
   const changes = (s) => [...all.values()].filter((c) => c.family === 'scenario' && c.leg === s).map((c) => c.id);
@@ -95,6 +97,7 @@ ok('the scenario cells are start x action, the rows the matrix names, and one pe
   ok('a feature is sourced once a page of each side\'s own maker is named', bad({ source: FIGMA, cssSource: CSS }) === '' && bad({ source: `${FIGMA} ${CSS}` }) === '');
   ok('…a side with no page of its own is counted, and a page of another site is none', bad({ source: FIGMA }) === 'x css' && bad({ source: 'https://example.com/a', cssSource: CSS }) === 'x figma' && bad({}) === 'x figma,x css');
   ok('…and a note that calls a side unverified counts it, whatever page is named; one that names no side counts both', bad({ source: FIGMA, cssSource: CSS, note: '(CSS side unverified: page not read)' }) === 'x css' && bad({ source: FIGMA, cssSource: CSS, note: 'Order unverified.' }) === 'x figma,x css');
+  ok('…and one that names a side and says unverified once more, of no side, counts both', bad({ source: FIGMA, cssSource: CSS, note: 'Allowed in the UI (unverified in API). (CSS side unverified: page not read)' }) === 'x figma,x css');
   ok('…and a feature one side alone has is asked for that side\'s page only', bad({ relation: 'figma-only', source: FIGMA }) === '' && bad({ relation: 'css-only', cssSource: CSS }) === ''); }
 // how evenly the starts are tested, each count 0 only when every start has every change and each is followed to every side it goes to
 { const starts = ['figma', 'contract', 'code'], whole = {};
