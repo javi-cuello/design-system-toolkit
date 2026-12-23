@@ -11,10 +11,10 @@ Check these fields in the config `profile()` returns before applying, because ev
 | `titleTextProp`, `titleResolvedBy` | A `value match` found the component's name in the title, which is reliable. A `name heuristic` took the only text left once the label's was set aside, so check it. A `person` named the last kind. |
 | `labelTextProp` | The other text property of the title layer, where there is one. Look at it when the heuristic was used. |
 | `labelBoolProp`, `labelBoolCandidates` | The title's boolean that marks a subcomponent. The only one is taken. Of several none is, and the candidates are named. |
-| `emptyProp`, `emptyValue` | The one property that has a single value for the variants with a rows slot and another for those without. Where none does, it is an `empty state` gap. |
+| `emptyProp`, `emptyValue` | The one property that has a single value for the variants with a rows slot and another for those without. Where none does, it is an `empty state` gap, and `PT.setConfig({ emptyProp, emptyValue, filledValue })` sets it. |
 | `scannedPages`, `scanTruncated` | Detection works to a time budget. A truncated scan means a partial count, so `seenOnPages` understates reality. |
 
-The title and the subcomponent label are both TEXT properties, so type alone cannot separate them. That is why `titleResolvedBy` says how the title was chosen. With no way to tell them apart, `profile()` stores nothing and names them in its `error`. Ask the person, then run `PT.profile({ force: true, title: { layer, property } })`.
+The title and the subcomponent label are both TEXT properties, so type alone cannot separate them. That is why `titleResolvedBy` says how the title was chosen. With no way to tell them apart, `profile()` stores nothing and names them in its `error`. Ask the person, then run the call the `error` prints. Two layers sharing a name and a property cannot be told apart later either, so there it asks for a rename in the table's component.
 
 `columns`, `labelTextProp`, `learnedFrom` and the scan counts are never read back. They exist to be looked at here, which is why detection records them.
 
@@ -27,6 +27,10 @@ Nothing in a file says which boolean marks a subcomponent. With several, `profil
 ## Two tables that score the same
 
 A `table` gap names each kind of table that scored as high as the one taken. If the person says it is another, run `PT.profile({ force: true, table: '<name>' })`.
+
+## What a new profile keeps
+
+A forced profile keeps the status marker, and the table, title, label property and empty state a person chose. A choice the file no longer holds is dropped and detected again.
 
 ## A table found on one page
 

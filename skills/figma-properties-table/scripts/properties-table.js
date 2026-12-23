@@ -185,14 +185,15 @@ globalThis.__PT_FACTORY = function () {
       pageCount: c.pages.size,
       score: c.pages.size * 10 + (c.cells >= 3 && c.cells <= 8 ? 20 : 0)
     })).sort((a, b) => b.score - a.score);
-    if (opts.table) scored.splice(0, scored.length, ...scored.filter(s => s.rec.name === opts.table));
+    const chosen = opts.table && scored.find(s => s.rec.name === opts.table);
+    if (chosen) scored.splice(0, scored.length, chosen, ...scored.filter(s => s !== chosen));
     if (!scored.length) return null;
 
     const best = scored[0].rec;
     const learned = figma.root.children.find(p => p.id === [...best.pages][0]);
     const inst = best.sample;
     const level = scored.filter(s => s.score === scored[0].score);
-    if (level.length > 1) gap(inst, 'table', 'several kinds of table score the same: ' + level.map(s => s.rec.name).join(', ') + '. The first is taken; if it is another, PT.profile({ force: true, table: its name })');
+    if (level.length > 1 && !chosen) gap(inst, 'table', 'several kinds of table score the same: ' + level.map(s => s.rec.name).join(', ') + '. The first is taken; if it is another, PT.profile({ force: true, table: its name })');
     // The slot the scan measured, not the first of its name: a table can hold
     // another slot of that name with no cells in it.
     const slot = best.sampleSlot;
@@ -228,27 +229,41 @@ globalThis.__PT_FACTORY = function () {
     const named = texts.filter(x => names.includes(x.value));
     const told = opts.title ? texts.filter(x => x.layer === opts.title.layer && x.property === opts.title.property) : [];
     const rest = texts.filter(x => { const b = boolsOf(x.node); return !(b.length === 1 && x.property.toLowerCase().startsWith(b[0].toLowerCase())); });
-    const [title, titleResolvedBy] = told.length === 1 ? [told[0], 'person'] : named.length === 1 ? [named[0], 'value match'] : !named.length && rest.length === 1 ? [rest[0], 'name heuristic'] : [null, null];
-    const titleCandidates = !title && texts.length ? texts.map(x => ({ layer: x.layer, property: x.property })) : null;
+    const only = list => list.length === 1 ? list[0] : null;
+    const byValue = only(named) || only(named.filter(x => rest.includes(x)));
+    const byName = !named.length && (only(texts) || only(rest));
+    const [found, foundBy] = told.length === 1 ? [told[0], 'person'] : byValue ? [byValue, 'value match'] : byName ? [byName, 'name heuristic'] : [null, null];
+    // The title is found again by its layer and property, so two texts sharing both
+    // cannot be told apart when a table is written, whichever is the title here.
+    const shared = x => texts.some(y => y !== x && y.layer === x.layer && y.property === x.property);
+    const title = found && !shared(found) ? found : null, titleResolvedBy = title && foundBy;
+    const titleCandidates = !title && texts.length ? texts.map(x => ({ layer: x.layer, property: x.property, ...(shared(x) ? { shared: true } : {}) })) : null;
     if (titleCandidates) gap(texts[0].node, 'title property', 'which text is the title is not known: ' + titleCandidates.map(x => x.layer + ' / ' + x.property).join(', '));
     const titleNode = title && title.node;
     const others = title ? texts.filter(x => x.node === titleNode && x !== title) : [];
 
     // The empty state: the variant axis whose values split the variants with a
     // slot from those without, one value on each side.
-    let emptyProp = null, emptyValue = null, filledValue = null;
+    let emptyProp = null, emptyValue = null, filledValue = null, emptyCandidates = null;
     if (set) {
-      const variants = set.children.map(v => ({ values: variantValues(v.name), has: !!firstSlot(v) }));
-      const splits = Object.entries(inst.componentProperties).filter(([, v]) => v.type === 'VARIANT').map(([key]) => {
+      const variants = set.children.map(v => ({ values: variantValues(v.name), has: !!firstSlot(v, slot.name) }));
+      const axes = Object.entries(inst.componentProperties).filter(([, v]) => v.type === 'VARIANT').map(([key]) => key);
+      const splits = axes.map(key => {
         const side = has => [...new Set(variants.filter(v => v.has === has).map(v => v.values[key]))];
         return { key, filled: side(true), empty: side(false) };
       }).filter(a => a.filled.length === 1 && a.empty.length === 1 && a.filled[0] !== undefined && a.empty[0] !== undefined && a.filled[0] !== a.empty[0]);
       if (splits.length === 1) { emptyProp = splits[0].key; emptyValue = splits[0].empty[0]; filledValue = splits[0].filled[0]; }
-      else if (variants.some(v => v.has) && variants.some(v => !v.has)) gap(inst, 'empty state', 'some variants of the table have no rows slot, and no one property has a single value for those and another for the rest: set emptyProp, emptyValue and filledValue with PT.setConfig');
+      else if (variants.some(v => v.has) && variants.some(v => !v.has)) {
+        emptyCandidates = axes;
+        const e = opts.empty, holds = value => variants.some(v => v.values[e.emptyProp] === value);
+        if (e && axes.includes(e.emptyProp) && holds(e.emptyValue) && holds(e.filledValue)) ({ emptyProp, emptyValue, filledValue } = e);
+        else gap(inst, 'empty state', 'some variants of the table have no rows slot, and no one property has a single value for those and another for the rest: set emptyProp, emptyValue and filledValue with PT.setConfig');
+      }
     }
 
     const cfg = {
       tableName: inst.name,
+      ...(chosen ? { tableResolvedBy: 'person' } : {}),
       rowsSlotName: slot.name,
       columns: cells.length,
       cellTextProp: nameOf(textProp[0]),
@@ -261,6 +276,7 @@ globalThis.__PT_FACTORY = function () {
       labelBoolProp: null,
       emptyProp: emptyProp ? nameOf(emptyProp) : null,
       emptyValue, filledValue,
+      ...(emptyCandidates ? { emptyCandidates } : {}),
       learnedFrom: sayPage(learned),
       seenOnPages: best.pages.size,
       scannedPages: scanned,
@@ -293,27 +309,33 @@ globalThis.__PT_FACTORY = function () {
       if (existing) return { cached: true, config: existing };
     }
     // A re-profile re-detects the scaffolding and keeps what the project set: the
-    // status marker, the title a person named, and which of several booleans is the
-    // label. An only boolean, or an older schema's, was not a person's choice.
+    // status marker, the table and title a person named, and the label or empty state
+    // where the config lists candidates: only then was it a person's choice.
     const prev = storedConfig();
     const same = prev.schema === SCHEMA;
     unread = new Map();
     const cfg = await PT.detect({
-      table: opts.table,
+      table: opts.table || (same && prev.tableResolvedBy === 'person' ? prev.tableName : null),
       title: opts.title || (same && prev.titleResolvedBy === 'person' ? { layer: prev.titleNodeName, property: prev.titleTextProp } : null),
-      labelBoolProp: same && prev.labelBoolCandidates ? prev.labelBoolProp : null
+      labelBoolProp: same && prev.labelBoolCandidates ? prev.labelBoolProp : null,
+      empty: same && prev.emptyCandidates && prev.emptyProp ? { emptyProp: prev.emptyProp, emptyValue: prev.emptyValue, filledValue: prev.filledValue } : null
     });
     if (!cfg) return { error: 'No properties table found. Detection needs one table whose rows slot holds at least two row instances, each with at least three cells. Build one by hand, then re-profile.' };
+    const kept = PT.config() ? 'the stored config is unchanged' : 'nothing was stored';
+    if (opts.table && cfg.tableName !== opts.table) return { error: 'No table is named "' + opts.table + '" among those found: ' + [cfg.tableName, ...cfg.rejected].join(', ') + '; ' + kept + '.' };
     cfg.schema = SCHEMA;
     if (prev.statusMarker) cfg.statusMarker = prev.statusMarker;
-    const kept = PT.config() ? 'the stored config is unchanged' : 'nothing was stored';
-    const nameTitle = 'PT.profile({ force: true, title: { layer, property } }) naming one of ' + (cfg.titleCandidates || []).map(x => x.layer + ' / ' + x.property).join(', ');
+    const candidates = cfg.titleCandidates || [], distinct = candidates.filter(x => !x.shared);
+    const nameTitle = [
+      distinct.length && 'run PT.profile({ force: true, ' + (cfg.tableResolvedBy ? 'table: ' + JSON.stringify(cfg.tableName) + ', ' : '') + 'title: { layer, property } }) naming one of ' + distinct.map(x => x.layer + ' / ' + x.property).join(', '),
+      distinct.length < candidates.length && 'rename the layers of the table\'s component that share the name ' + [...new Set(candidates.filter(x => x.shared).map(x => x.layer))].join(', ') + ', then profile again'
+    ].filter(Boolean).join('; or, if it is another, ');
     // Seen on one page, its title naming no component there: what was found is
     // a component's own instance, not a documentation table. A file with no
     // properties table produced exactly this. Nothing is stored; PT.setConfig
     // stores it when a person has read it and says it is the table.
     if (cfg.seenOnPages === 1 && !['value match', 'person'].includes(cfg.titleResolvedBy)) {
-      return { error: 'What was found on ' + cfg.learnedFrom + ' (' + cfg.tableName + ') is on one page and its title names no component there (a placeholder title, or none, reads the same), so it is probably not a properties table; ' + kept + '. Build one by hand and re-profile, or, if it is the table, ' + (cfg.titleCandidates ? nameTitle : 'PT.setConfig(config)') + '.', config: cfg, unstated: unstated() };
+      return { error: 'What was found on ' + cfg.learnedFrom + ' (' + cfg.tableName + ') is on one page and its title names no component there (a placeholder title, or none, reads the same), so it is probably not a properties table; ' + kept + '. Build one by hand and re-profile, or, if it is the table, ' + (cfg.titleCandidates ? nameTitle : 'run PT.setConfig(config)') + '.', config: cfg, unstated: unstated() };
     }
     // A title nobody can tell from its neighbour would be written over the wrong text.
     if (cfg.titleCandidates) return { error: 'Which text of ' + cfg.tableName + ' is its title is not known; ' + kept + '. Ask the person, then ' + nameTitle + '.', config: cfg, unstated: unstated() };
@@ -470,9 +492,15 @@ globalThis.__PT_FACTORY = function () {
     const s = comp.key && figma.root.getPluginData(ROWS_KEY + comp.key);
     return s ? JSON.parse(s).rows : null;
   };
-  // A table's title layer and what it says: { node, title }, either null.
+  // A table's title layer and what it says: { node, title }, either null. The layer
+  // is the one with the profile's name and property; two of them are a gap.
   const titleOf = (t, cfg) => {
-    const node = kids(t).find(c => safe(c, () => c.name === cfg.titleNodeName, false)) || null;
+    const is = n => n.type === 'INSTANCE' && n.name === cfg.titleNodeName;
+    const direct = kids(t).filter(c => safe(c, () => is(c), false));
+    const layers = direct.length ? direct : descendants(t, is);
+    const holding = layers.filter(n => pid(n, cfg.titleTextProp));
+    if (holding.length > 1) { gap(t, 'title', holding.length + ' layers of this table are named "' + cfg.titleNodeName + '" with a property "' + cfg.titleTextProp + '": rename the one that is not the title'); return { node: null, title: null, shared: true }; }
+    const node = holding[0] || layers[0] || null;
     const tk = node && pid(node, cfg.titleTextProp);
     return { node, title: tk ? node.componentProperties[tk].value : null };
   };
@@ -525,8 +553,7 @@ globalThis.__PT_FACTORY = function () {
     } else if (!rows.length) gap(table, 'empty state', comp.name + ' has no properties and no empty variant of the table is known, so what the table shows is left');
 
     if (cfg.titleNodeName && cfg.titleTextProp) {
-      const titleNode = table.children.find(c => c.name === cfg.titleNodeName)
-        || descendants(table, n => n.type === 'INSTANCE' && n.name === cfg.titleNodeName)[0];
+      const { node: titleNode, shared } = titleOf(table, cfg);
       if (titleNode) {
         const tk = pid(titleNode, cfg.titleTextProp);
         if (!tk) gap(titleNode, 'title', 'the title of ' + comp.name + ' has no property "' + cfg.titleTextProp + '"');
@@ -540,8 +567,8 @@ globalThis.__PT_FACTORY = function () {
         else if (lk) writes += setIfChanged(titleNode, lk, isSub);
         else if (cfg.labelBoolCandidates) gap(titleNode, 'label', noLabelProp(comp.name, cfg));
       } else {
-        const why = 'the table of ' + comp.name + ' has no layer "' + cfg.titleNodeName + '"';
-        gap(table, 'title', why);
+        const why = 'the table of ' + comp.name + (shared ? ' has more than one layer "' : ' has no layer "') + cfg.titleNodeName + '"';
+        if (!shared) gap(table, 'title', why);
         if (cfg.labelBoolProp && isSub !== null) gap(table, 'label', why);
       }
     } else gap(table, 'title', 'the profile found no title layer, so the title of ' + comp.name + ' is not written');
@@ -819,13 +846,14 @@ globalThis.__PT_FACTORY = function () {
         problems.push(at + ': ' + found.length + ' tables vs ' + comps.length + ' components');
       }
       for (const t of found) {
-        const { node: titleNode, title } = titleOf(t, cfg);
+        const { node: titleNode, title, shared } = titleOf(t, cfg);
         // The title is all a table says of its component: where several share it,
         // which one the table shows is not known, so its label and rows are not checked.
         const sharing = title ? comps.filter(c => shown(c.name) === title) : [];
         const comp = sharing.length === 1 ? sharing[0] : null;
         if (sharing.length > 1) gap(t, 'component', sharing.length + ' components on ' + at + ' are named ' + title + ': the label and rows of this table are not checked');
-        if (!title) problems.push(at + ': table with no title');
+        if (shared) problems.push(at + ': table with two title layers of one name');
+        else if (!title) problems.push(at + ': table with no title');
         else if (comps.some(c => c.name === title && shown(c.name) !== title)) problems.push(at + ': title "' + title + '" carries the status marker');
         else if (!sharing.length) problems.push(at + ': title "' + title + '" matches no component');
 
