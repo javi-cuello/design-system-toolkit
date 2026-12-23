@@ -192,7 +192,7 @@ export const NOT_CHECKABLE = [
 ];
 
 // the plugin API's fields no REST node states, each said and never judged: NOT_CHECKABLE's `silent`, held to every property of REST's
-// specification by test-oracle-figma (fixtures/oracle-figma/rest-words.json)
+// specification by test-oracle-figma-stated (fixtures/oracle-figma/rest-words.json)
 export const UNHEARD = NOT_CHECKABLE.flatMap((x) => x.silent || []);
 // (two an answer does state in a text's style, though the specification names neither: read where it does, as the walk records them)
 const faceStated = (st, o) => { if (st.hangingPunctuation === true) o.hangingPunctuation = true; if (st.leadingTrim === 'CAP_HEIGHT') o.leadingTrim = st.leadingTrim; };
