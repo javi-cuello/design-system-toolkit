@@ -31,6 +31,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { GENERATORS } from '../../skills/figma-plugin-creator/scripts/conformance.mjs';
 import { countRoot, counting, sayCount } from '../shared/count.mjs';
+import { inCall } from '../component-contract/coverage.mjs';
 import { code } from './strip.mjs';
 
 const SCRIPT = String.raw`[\w./-]+\.(?:mjs|cjs|js|py|sh)\b`;
@@ -51,8 +52,8 @@ const TEST = /(^|\/)test-[^/]*\.(mjs|cjs|js)$/, CODE = /\.(mjs|cjs|js)$/;
 /* Why the check a data file names does not hold it, '' where it does. `read`: a tracked file's text. Whether the case
    compares the file with what is made again is the review's to judge; that it is always run is read here (always). */
 // counts less (2026-12-23, C3): a data file that names the test case which makes it again and compares it is held to its generator, where the older count called every file with an outside source unproven
-/* Where a case named so opens in the code: its ok(, test( or it(, never a comment's or a string's. */
-const casesOf = (said, name) => [...said.matchAll(/(?<![\w.$])(?:ok|test|it)\(\s*(['"`])/g)].filter((m) => { const from = m.index + m[0].length, i = said.indexOf(name, from); return i >= 0 && !/['"`\n]/.test(said.slice(from, i)); }).map((m) => m.index);
+/* Where the calls holding a case named so begin (`said`: the code with no comment). */
+const casesOf = (said, name) => { let at = 0; return said.split('\n').flatMap((l) => { const from = at; at += l.length + 1; return inCall(l, name) ? [from + [...l.slice(0, l.indexOf(name)).matchAll(/(?<![\w.$])(?:ok|test|it)\(/g)].at(-1).index] : []; }); };
 /* Whether what stands at `at` is run whenever the file is: a statement of its own, in no block but a bare one, with no
    process.exit( before it. `bare` is the code with its strings blank; each closed block is read as a finished statement.
    A mechanical reading, no parser: whatever else stands before it (an if, an &&, a function, a try, a line with no
