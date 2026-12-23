@@ -898,6 +898,16 @@ export function svgStroke(v) {
   return { stroke: { ...(dash && { dash }), ...(/^(round|square)$/.test(v.cap) && { cap: v.cap }), ...(/^(round|bevel)$/.test(v.join) && { join: v.join }), ...(v.miter && num(v.miter) !== 4 && { strokeMiterLimit: num(v.miter) }) },
     unsaid: v.join && !/^(miter|round|bevel)$/.test(v.join) ? [`\`stroke-linejoin: ${v.join}\`: no Figma stroke joins so`] : [] };
 }
+/* The space between a list's items their margins make (`s` the list's computed style, `items` each `<li>`'s, in order), as
+   a line: the contract's `listSpacing` is a text's, between items that are its own paragraphs, and these are parts. Margins
+   that meet collapse to the largest above 0 and the least below it, summed (CSS2 §8.3.1). Null where none; a flex or grid
+   list's gap and margins are its layout's. Self-contained: run in the page. Tested by test-from-code.mjs. */
+export function listSpacingSaid(s, items) {
+  if (/flex|grid/.test(s.display)) return null;
+  const shown = items.filter((x) => x.display !== 'none'), px = (v) => parseFloat(v) || 0;
+  const apart = shown.slice(1).map((x, i) => { const two = [px(shown[i].marginBottom), px(x.marginTop)]; return Math.max(0, ...two) + Math.min(0, ...two); });
+  return apart.some((v) => v !== 0) ? `its items stand ${[...new Set(apart)].map((v) => `${v}px`).join(', ')} apart by their margins: the contract has a list's spacing inside one text only, and each item is read as a part` : null;
+}
 /* A colour written color-mix(): mixed with transparent alone it is that colour (`of`, as written) at an `opacity`, as
    css.mjs writes a paint's (CSS Color 5, https://www.w3.org/TR/css-color-5/#color-mix); two colours mixed are `mixed`, a
    value and no token's; null, no mix. A relative colour that keeps its origin's channels says the same (CSS Color 5 §4:

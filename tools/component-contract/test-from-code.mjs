@@ -336,6 +336,13 @@ const ok = (name, cond, detail) => { n++; if (!cond && detail !== undefined) con
       && line({ join: 'arcs' }).stroke.join === undefined && /stroke-linejoin: arcs/.test(line({ join: 'arcs' }).unsaid[0]), JSON.stringify(line({ join: 'round' })));
     // covers from-code: stroke-miter
     ok('…and its miter limit, as the number it is, the 4 both sides start at left out', line({ miter: '10' }).stroke.strokeMiterLimit === 10 && !('strokeMiterLimit' in line({}).stroke), JSON.stringify(line({ miter: '10' }))); }
+  // css-lists-3, css-display-3: a list laid out as a block spaces its items by their margins, collapsed (CSS2 §8.3.1); each is a part of its own, where Figma's listSpacing is one text's
+  { const L = await import('./from-code-looks.mjs'), said = L.listSpacingSaid ? new Function(`return ${L.listSpacingSaid}`)() : () => null;
+    const li = (marginTop, marginBottom, display = 'list-item') => ({ display, marginTop, marginBottom }), ul = { display: 'block' };
+    // covers from-code: list-spacing
+    ok('a list whose items stand apart by their margins says the space between them, margins that meet collapsed; one with none, one item shown, or a flex list, whose gap is its layout\'s, says nothing',
+      JSON.stringify([said(ul, [li('0px', '8px'), li('4px', '8px'), li('0px', '0px', 'none')]), said(ul, [li('0px', '8px'), li('-2px', '3px'), li('9px', '0px')])]) === JSON.stringify(['its items stand 8px apart by their margins: the contract has a list\'s spacing inside one text only, and each item is read as a part', 'its items stand 6px, 9px apart by their margins: the contract has a list\'s spacing inside one text only, and each item is read as a part'])
+      && [said(ul, [li('0px', '0px'), li('0px', '0px')]), said(ul, [li('0px', '8px')]), said({ display: 'flex' }, [li('0px', '8px'), li('0px', '8px')])].every((x) => x === null), JSON.stringify(said(ul, [li('0px', '8px'), li('4px', '8px')]))); }
   if (process.argv.includes('--capabilities')) { console.log(`${n}/${n} passed`); process.exit(0); }
 }
 // the fields only a page shows, read whole from one component the toolkit writes: grid-gap strokes-in-layout max-width
