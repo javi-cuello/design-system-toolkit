@@ -8,10 +8,12 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import { isDeepStrictEqual } from 'node:util';
+import os from 'node:os';
+import { walkKeys } from '../parity/spec-keys.mjs';
 
 const require = createRequire(import.meta.url);
 const { alignFromFigma: alignFromFigmaOf } = await import('./rules.mjs');
-const { DEFAULTS_RELEASE } = require('../snapshot/spec.cjs');
+const { DEFAULTS_RELEASE, versionLess } = require('../snapshot/spec.cjs');
 const { derive, expand, selfCheck, flipPoint, bridge, fold, mainsFrom, ownStyling, writtenOf, normalForm, ownGlyph, byComponentName, ownInsides, placedAs, fieldsOf } = require('./derive.cjs');
 let n = 0;
 const ok = (name, cond, detail) => { n++; if (!cond && detail !== undefined) console.error(detail); assert.ok(cond, name); console.log('ok', name); };
@@ -866,6 +868,21 @@ ok('combinations too many to list are said to be unlisted, never left to read as
   // covers derive: instance-overrides blend-standard
   ok('a layer an instance sets back to no blend where its component\'s blends says normal; one that blends as its component\'s is left to it',
     !!setBack && setBack.blend === 'normal' && !('item/divider' in derive(input({ blendMode: 'DARKEN' }), ['Item'], { mains: im }).anatomy));
+  // from the walk that records NORMAL (0.145.0): normal as itself, pass-through left out, and an instance or a layer in it
+  // with none over its component's was set back to pass-through; the same reading from an older walk, or of no known
+  // release, tells neither, and says normal as before and that it is unread
+  { const at = (release) => ({ release }), rootOf = (blendMode, release) => derive({ ...box, variants: [{ ...box.variants[0], ...(blendMode && { blendMode }) }] }, [], at(release));
+    const calm = { ...box, variants: [{ ...box.variants[0], blendMode: 'NORMAL' }] };
+    const inRow = (own, main, release) => derive(row(own), ['Box'], { mains: mainsFrom({ Box: main }, [], () => at(release)), ...at(release) }).anatomy.box.blend;
+    const calmItem = { ...item, variants: [{ ...item.variants[0], children: [{ ...item.variants[0].children[0], blendMode: 'NORMAL' }] }] };
+    const inside = (own, main, release) => (derive(input(own), ['Item'], { mains: mainsFrom({ Item: main }, [], () => at(release)), ...at(release) }).anatomy['item/divider'] || {}).blend;
+    const said = (c) => ((c.unstated || {}).gaps || []).some((g) => /blendMode NORMAL/.test(g.why)), R = '0.145.0', old = '0.144.1';
+    const got = [rootOf('NORMAL', R).anatomy.root.blend, rootOf(null, R).anatomy.root.blend, said(rootOf(null, R)), said(rootOf(null, old)),
+      inRow({}, darkBox, R), inRow({}, calm, R), inRow({ blendMode: 'NORMAL' }, darkBox, R), inRow({ blendMode: 'NORMAL' }, calm, R), inRow({}, box, R), inRow({}, darkBox, old), inRow({}, darkBox),
+      inside({}, item, R), inside({}, calmItem, R), inside({ blendMode: 'NORMAL' }, item, R), inside({}, item, old)];
+    // covers derive: blend-pass-through
+    ok('normal is said and pass-through left out, but where it sets a component\'s blend back; an older reading says it is unread, never either',
+      isDeepStrictEqual(got, ['normal', undefined, false, true, 'pass_through', 'pass_through', 'normal', undefined, undefined, 'normal', 'normal', 'pass_through', 'pass_through', 'normal', 'normal']), JSON.stringify(got)); }
   // opacity likewise: the walk records one wherever it is not 1, so an instance at 1 where its component's root is below
   // it set it back, said 1; and a layer inside an opened instance at 1 where its component's is dimmed (a glyph a library
   // dims in its icon's main, shown full in a host)
@@ -3020,6 +3037,25 @@ ok('combinations too many to list are said to be unlisted, never left to read as
   // or a newer one, says none
   { const plain = { name: 'T', id: '9:72', props: {}, variants: [{ name: 'T', type: 'COMPONENT', w: 40, h: 20 }] }, saidAt = (release) => (derive(plain, [], { release }).unstated || { gaps: [] }).gaps.map((g) => [g.at, g.kind]);
     ok('a snapshot older than the walk that records a fact says the fact unread, never Figma\'s default', isDeepStrictEqual([saidAt('0.144.1'), saidAt('0.145.0'), saidAt('0.146.0')], [[['root', 'walk-release']], [], []]) && /targetAspectRatio/.test((derive(plain, [], { release: '0.144.1' }).unstated || { gaps: [{}] }).gaps[0].why), JSON.stringify([saidAt('0.144.1'), saidAt('0.145.0')])); }
+  // …and what that release is comes from the stored reading itself: its file's own, else the oldest of the store's
+  { const { deriveOptions, deriveOptionsFor } = require('../snapshot/projects.cjs'), ctx = { libraries: { K: { tokens: {} }, N: { tokens: {} } } }, stored = { _meta: { plugin: '0.145.0', sources: { K: { plugin: '0.144.1' }, N: { plugin: '0.145.0' } } } };
+    const gapsOf = (file, tokens) => (derive({ name: 'T', id: '9:72', props: {}, variants: [{ name: 'T', type: 'COMPONENT', w: 40, h: 20 }] }, [], deriveOptions(ctx, file, tokens)).unstated || { gaps: [] }).gaps.map((g) => g.kind);
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), 'walk-release-')), was = console.warn; let alone;
+    fs.mkdirSync(path.join(home, 'components')); fs.writeFileSync(path.join(home, 'tokens.json'), JSON.stringify(stored));
+    console.warn = () => {}; try { alone = deriveOptionsFor(path.join(home, 'components'))('t').release; } finally { console.warn = was; fs.rmSync(home, { recursive: true, force: true }); }
+    ok('derive\'s options carry the release of the walk that took the component\'s file, so an older reading says its gap once and one with no release recorded says none',
+      isDeepStrictEqual([gapsOf('K', stored), gapsOf('N', stored), gapsOf('K', { _meta: {} }), alone], [['walk-release'], [], [], '0.144.1']), JSON.stringify([gapsOf('K', stored), gapsOf('N', stored), alone])); }
+  // every key the walk writes is one it wrote at 0.144.1 (KEPT, that release's own keys: history, never added to) or a
+  // fact derive says is unread before the release it names (FACTS)
+  { const KEPT = new Set('absolute align alignX alignY angle arc bindings blendMode blur blurType bound cap category cell children clips collections color column columnGap columnSizes columnSpan columns constraint constraints crossGap cut dashed data effect effectLayers effects end exports exposed fillRanges fillRotation fillStyle fills firstOnTop flip fontFamily fontSize fontStyle foreign format gap glyph glyphAtDefault glyphCollection grid h hangingList hangingPunctuation id index inner instanceOf instanceOfId instanceOfKey layout letterSpacing lineHeight listSpacing listType mask maxHeight maxLines maxWidth minHeight minWidth modeIds modes name notes opacity outline overrides pad paragraphIndent paragraphSpacing paths place position properties props radius rotation row rowGap rowSizes rowSpan rows scaleFactor showShadowBehindNode sizing smoothing spread start stops strokeAlign strokeCap strokeJoin strokeSides strokes strokesInLayout suffix swaps text textAlign textAlignVertical textAutoResize textCase textDecoration textDecorationColor textDecorationOffset textDecorationSkipInk textDecorationStyle textDecorationThickness textStyle textWrapStyle transform truncate type value variables vertexRadii visual w windingRule wrap x y'.split(' '));
+    // (keys inside a fact listed, or of no layer: a reaction's, a text part's, a walk's own locals)
+    const INSIDE = new Set(['trigger', 'actions', 'list', 'ids']);
+    const code = fs.readFileSync(new URL('../../plugins/design-system-snapshot/code.js', import.meta.url), 'utf8'), { FACTS } = require('./derive.cjs');
+    const drift = (src) => { const { keys, nested } = walkKeys(src), wrote = new Set([...keys, ...nested]), at = /^const VERSION = '([\d.]+)'/m.exec(src)[1], since = Object.entries(FACTS || {}).flatMap(([r, l]) => l.map((k) => [k.split(' ')[0], r]));
+      return [...[...wrote].filter((k) => !KEPT.has(k) && !INSIDE.has(k) && !since.some(([x]) => x === k)).map((k) => `${k} is not in FACTS`),
+        ...since.filter(([k, r]) => !KEPT.has(k) && wrote.has(k) === versionLess(at, r)).map(([k, r]) => `${k} is not the walk's from ${r}`)]; };
+    const planted = code.replace("if ('blendMode' in n", "o.plantedFact = 1;\n  if ('blendMode' in n");
+    ok('a key the walk gains is a fact derive says unread in an older snapshot, under the release that records it', !drift(code).length && isDeepStrictEqual(drift(planted), ['plantedFact is not in FACTS']), JSON.stringify([drift(code), drift(planted)])); }
   // a variable's facts stay in the token file; what the contract owes is the name, and the collection where two hold it,
   // by which each is found there; a component's guidance stays in the snapshot
   { const tokens = [{ name: 'Brand', modes: ['Light', 'Dark'], values: { Light: { 'Color/on': '#111111' }, Dark: { 'Color/on': '#eeeeee' } }, alias: { Light: { 'Color/on': 'Ink/900' }, Dark: { 'Color/on': 'Ink/100' } }, scopes: { 'Color/on': ['FRAME_FILL'] }, codeSyntax: { 'Color/on': { WEB: 'color-on' } }, hidden: ['Color/on'] },

@@ -1157,6 +1157,9 @@ const dtcgOf = (paths) => (paths && paths.tokens ? path.join(path.dirname(paths.
 /** The names the token build writes per collection, from a layout's stored DTCG files (`dtcg`, dtcgOf): the build's own
  *  keys (tools/tokens/names.mjs prefixedIn), sorted; empty with no files. Read here alone, for every reader. */
 const prefixedOf = (dtcg) => (dtcg && fs.existsSync(dtcg) ? [...require('../tokens/names.mjs').prefixedIn(dtcg)].sort() : []);
+/* The release of the walk that took a file, as the stored tokens record it for that file; for a file they record none of,
+   the oldest of the store's: null where none is recorded, and then nothing is said of it. */
+const releaseIn = (tokens, file) => { const { releaseOf, oldestRelease } = require('./spec.cjs'), kept = (((tokens || {})._meta || {}).sources || {})[file]; return kept ? releaseOf(tokens, file) : oldestRelease(tokens); };
 function deriveOptions(ctx, fileKey, tokens = null, dtcg = null) {
   const lib = (((ctx && ctx.libraries) || {})[fileKey]);
   if (ctx && !lib) houseSaid(`${fileKey ? `library ${fileKey}` : 'a component the store index names no library of'} has no components library in ${ctx.file}`);
@@ -1168,7 +1171,9 @@ function deriveOptions(ctx, fileKey, tokens = null, dtcg = null) {
   // (and the names the token build writes per collection, `prefixedTokens` (tools/tokens/names.mjs prefixedIn): only
   // there is a placed instance's binding from another collection than its component's an override code carries)
   const prefixed = prefixedOf(dtcg);
-  return Object.fromEntries([['stateAxis', t.stateAxis], ['pointerStates', t.pointerStates], ['modeAxes', axes.length ? axes : undefined], ['settings', lib ? t : undefined], ['prefixedTokens', prefixed.length ? prefixed : undefined]].filter(([, v]) => v !== undefined));
+  // (and the release of the walk that took the file, so what an older walk never read is said unread: derive's FACTS)
+  const release = releaseIn(tokens, fileKey);
+  return Object.fromEntries([['stateAxis', t.stateAxis], ['pointerStates', t.pointerStates], ['modeAxes', axes.length ? axes : undefined], ['settings', lib ? t : undefined], ['prefixedTokens', prefixed.length ? prefixed : undefined], ['release', release || undefined]].filter(([, v]) => v !== undefined));
 }
 /** A layout's stored tokens file, or null. */
 function tokensOf(paths) {
@@ -1191,7 +1196,8 @@ function deriveOptionsFor(componentsDir, projectsDir) {
     try { tokens = JSON.parse(fs.readFileSync(path.join(componentsDir, '..', 'tokens.json'), 'utf8')); } catch { /* none */ }
     const axes = tokens ? require('../tokens/modes.cjs').axesOfTokens(tokens) : [];
     const prefixed = prefixedOf(dtcgOf({ tokens: path.join(componentsDir, '..', 'tokens.json') }));
-    const base = { ...(axes.length && { modeAxes: axes }), ...(prefixed.length && { prefixedTokens: prefixed }) };
+    const release = releaseIn(tokens, null);
+    const base = { ...(axes.length && { modeAxes: axes }), ...(prefixed.length && { prefixedTokens: prefixed }), ...(release && { release }) };
     let mains = null;
     return () => ({ ...base, mains: (mains = mains || mainsIn(componentsDir, () => base)) });
   }

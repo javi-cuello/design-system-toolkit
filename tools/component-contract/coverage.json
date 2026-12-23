@@ -19,7 +19,6 @@
     "derive:fill-pattern",
     "derive:fill-shader",
     "derive:shader-effect",
-    "derive:blend-pass-through",
     "derive:reactions",
     "derive:var-string",
     "derive:var-easing-timing",

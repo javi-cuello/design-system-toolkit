@@ -501,6 +501,8 @@ test('a walk release\'s arrival: both sides\' releases read, and a moved compone
   store.writeLibrary(lib('A', '0.100.5', [chip(bare)]), P, { ids: ['A'], files });
   store.writeLibrary(lib('B', '0.101.0', [tag]), P, { ids: ['B'], files });
   store.writeLibrary(lib('B', '0.101.0', [tag, chip(opened)]), P, { ids: ['B'], files });
+  // (and each contract is written under the release that walked its file, as write.cjs reads it from the stored tokens)
+  assert.match(((JSON.parse(fs.readFileSync(path.join(P.components, 'tag', 'contract.json'), 'utf8')).unstated || { gaps: [] }).gaps.find((x) => x.kind === 'walk-release') || {}).why || '', /^walked at 0\.101\.0,/);
   const last = JSON.parse(fs.readFileSync(P.changes, 'utf8')).at(-1);
   assert.ok(!(last.components.changed || []).includes('chip'), `a component moved from a 0.100.5 file to a 0.101.0 one gains no layer: ${JSON.stringify(last.components)}`);
 });
