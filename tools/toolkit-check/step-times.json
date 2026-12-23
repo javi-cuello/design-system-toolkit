@@ -222,6 +222,7 @@
   "s_suite tools/component-contract/test-walk-keys.mjs": 801,
   "s_suite tools/component-contract/test-contract-facts.mjs": 2895,
   "s_suite tools/component-contract/test-from-code-capabilities.mjs": 256,
+  "s_suite tools/component-contract/test-fold-states.mjs": 1000,
   "s_suite tools/component-contract/test-from-code-layers.mjs": 6000,
   "s_suite tools/component-contract/test-from-code-props.mjs": 191,
   "s_suite tools/component-contract/test-oracle-figma-stated.mjs": 135,
