@@ -5671,6 +5671,7 @@ ok('inWordsOf: neither a drawn prop of another case nor one of another type is t
   const row = (more) => box({ layout: { direction: 'row', align: 'start', crossAlign: 'start', ...more } }), line = (more) => box({ border: { color: 'rgb(255 0 0)', width: 2, ...more } });
   const grid = { columns: 2, rows: 1, columnGap: 16, rowGap: 24, columnSizes: [{ type: 'FIXED', value: 120 }, { type: 'FLEX', value: 1 }], rowSizes: [{ type: 'HUG' }] };
   const gridBox = box({ width: 300, height: 100, layout: { direction: 'grid', align: 'start', crossAlign: 'start', grid } }), cell = { row: 0, column: 1, rowSpan: 1, columnSpan: 1, alignX: 'CENTER', alignY: 'MAX' };
+  const autoGrid = { ...gridBox, layout: { ...gridBox.layout, grid: { ...grid, gridAutoTracks: 'ROWS', gridItemsPositioning: 'ROW_AUTO_FLOW' } } };
   const free = box({ width: 200, height: 100 }), pin = (horizontal, vertical) => box({ absolute: { x: 10, y: 5, end: 150, bottom: 75 }, constraints: { horizontal, vertical } });
   const rows = [
     ['auto-layout-frame', row({}), 'layoutMode', 'HORIZONTAL'], ['auto-layout-frame', row({ direction: 'column' }), 'layoutMode', 'VERTICAL'],
@@ -5709,15 +5710,26 @@ ok('inWordsOf: neither a drawn prop of another case nor one of another type is t
     ['inner-shadow', fx(drop({ type: 'INNER_SHADOW' })), 'effects', [drawnDrop({ type: 'INNER_SHADOW' })]], ['shadow-behind-node', fx(drop({ showShadowBehindNode: true })), 'effects.0.showShadowBehindNode', true], ['shadow-blend', fx(drop({ blendMode: 'MULTIPLY' })), 'effects.0.blendMode', 'MULTIPLY'],
     ['shadow-on-vector', { kind: 'graphic', width: 10, height: 10, paths: [{ windingRule: 'NONZERO', data: 'M 0 0 L 10 0 L 10 10 L 0 10 Z' }], shadow: { layers: [drop({ spread: 0 })] } }, 'effects', [drawnDrop({ spread: 0 })]],
     ['blend-plus-lighter', box({ blend: 'linear_dodge' }), 'blendMode', 'LINEAR_DODGE'], ['blend-plus-darker', box({ blend: 'linear_burn' }), 'blendMode', 'LINEAR_BURN'],
-    ...['topLeftRadius', 'topRightRadius', 'bottomRightRadius', 'bottomLeftRadius'].flatMap((k, i) => [['radius-uniform', box({ radius: 6 }), k, 6], ['radius-per-corner', box({ radius: [1, 2, 3, 4] }), k, i + 1], ['radius-full', box({ radius: 9999 }), k, 10]]),
+    ...['topLeftRadius', 'topRightRadius', 'bottomRightRadius', 'bottomLeftRadius'].flatMap((k, i) => [['radius-uniform', box({ radius: 6 }), k, 6], ['radius-per-corner', box({ radius: [1, 2, 3, 4] }), k, i + 1], ['radius-full', box({ radius: 9999 }), k, 9999]]),
+    // (a radius past half the shorter edge is kept as written and rounded less when drawn: the plugin docs clamp "the corner radius for each vertex", nodes-cornerradius,
+    // and a walked 69 by 40 layer at that radius reads cornerRadius 9999 from Figma itself)
+    ...[['DROP_SHADOW', drop()], ['INNER_SHADOW', drop({ type: 'INNER_SHADOW' })]].map(([type, l]) => ['shadow-on-text', text({ shadow: { layers: [l] } }), 'effects', [drawnDrop({ type })]]),
+    ['bound-effect', fx(drop({ color: 'Color/start' })), 'effects', [drawnDrop({ boundVariables: { color: 'var Color/start' } })]],
+    ['bound-effect', fx(drop({ x: 'Space/fx', y: 'Space/fx', blur: 'Space/fx', spread: 'Space/fx' })), 'effects', [drawnDrop({ offset: { x: 5, y: 5 }, radius: 5, spread: 5, boundVariables: { offsetX: 'var Space/fx', offsetY: 'var Space/fx', radius: 'var Space/fx', spread: 'var Space/fx' } })]],
+    ['bound-effect', fx({ type: 'LAYER_BLUR', blur: 'Space/fx' }), 'effects', [{ blurType: 'NORMAL', radius: 5, type: 'LAYER_BLUR', visible: true, boundVariables: { radius: 'var Space/fx' } }]],
+    ['stroke-join', line({ join: 'round' }), 'strokeJoin', 'ROUND'], ['stroke-join', line({ join: 'bevel' }), 'strokeJoin', 'BEVEL'], ['stroke-miter', line({ strokeMiterLimit: 10 }), 'strokeMiterLimit', 10],
+    ...[['layer-blur', 'LAYER_BLUR'], ['background-blur', 'BACKGROUND_BLUR']].map(([id, type]) => [id, fx(drop(), { type, blur: 12 }), 'effects', [drawnDrop(), { blurType: 'NORMAL', radius: 12, type, visible: true }]]),
+    ['align-content', row({ wrap: true, counterAxisAlignContent: 'SPACE_BETWEEN' }), 'counterAxisAlignContent', 'SPACE_BETWEEN'],
+    ['grid-auto-tracks', autoGrid, 'gridAutoTracks', 'ROWS'], ['grid-auto-flow', autoGrid, 'gridItemsPositioning', 'ROW_AUTO_FLOW'], ['grid-auto-flow', box({ cell }), 'calls', undefined, autoGrid],
+    ['aspect-ratio', box({ targetAspectRatio: { x: 2, y: 1 } }), 'targetAspectRatio', { x: 40, y: 20 }],
     ['var-boolean', box({ visible: 'Show/part' }), 'bound.visible', 'var Show/part'],
   ];
   const drawRows = async () => { const anatomy = {};
     rows.forEach(([, part, , , parent], i) => { if (parent) anatomy[`in${i}`] = { ...parent, parent: 'root', order: i, name: `In${i}` }; anatomy[`p${i}`] = { ...part, parent: parent ? `in${i}` : 'root', order: parent ? 0 : i, name: `P${i}` }; });
-    const f = fakeFigma({ families: ['Brand Sans'], names: { 'k-start': 'Color/start', 'k-show': 'Show/part' }, types: { 'k-start': 'COLOR', 'k-show': 'BOOLEAN' } }), library = f.figma.createComponent();
+    const f = fakeFigma({ families: ['Brand Sans'], names: { 'k-start': 'Color/start', 'k-show': 'Show/part', 'k-fx': 'Space/fx' }, types: { 'k-start': 'COLOR', 'k-show': 'BOOLEAN', 'k-fx': 'FLOAT' } }), library = f.figma.createComponent();
     rows.forEach(([, { background }], i) => { if (/^IMAGE:/.test(background)) { const p = f.figma.createRectangle(); p.name = `P${i}`; p.fills = [picture]; library.appendChild(p); } });
     f.figma.importComponentByKeyAsync = async () => library;
-    const d = await runOffline(pluginCode(bare(anatomy), { image: 'k-pictures', vars: { 'Color/start': 'k-start', 'Show/part': 'k-show' }, values: { 'Color/start': 'rgb(255 0 0)' } }), f); if (d.error) throw new Error(d.error); return d; };
+    const d = await runOffline(pluginCode(bare(anatomy), { image: 'k-pictures', vars: { 'Color/start': 'k-start', 'Show/part': 'k-show', 'Space/fx': 'k-fx' }, values: { 'Color/start': 'rgb(255 0 0)', 'Space/fx': 5 } }), f); if (d.error) throw new Error(d.error); return d; };
   const [r, again] = [await drawRows(), await drawRows()];
   const off = rows.flatMap(([id, , field, want], i) => {
     const c = caps.get(id), got = field.split('.').reduce((v, k) => (v == null ? v : v[k]), Object.entries(r.shape).find(([k]) => k.endsWith(`/P${i}`))[1]);
@@ -5730,7 +5742,14 @@ ok('inWordsOf: neither a drawn prop of another case nor one of another type is t
   // covers to-figma: blend-plus-lighter blend-plus-darker radius-uniform radius-per-corner radius-full font-family font-style-name font-weight font-size line-height-px line-height-percent line-height-auto
   // covers to-figma: letter-spacing-px letter-spacing-percent align-left-center-right align-justified align-vertical truncation-ending max-lines case-upper case-lower case-title case-small-caps case-small-caps-forced
   // covers to-figma: decoration-underline decoration-strikethrough paragraph-spacing auto-layout-frame var-boolean bound-gradient-stop
+  // covers to-figma: shadow-on-text bound-effect stroke-join stroke-miter layer-blur background-blur align-content grid-auto-tracks grid-auto-flow aspect-ratio
   ok('each capability a contract states on a part is on the node the drawing makes, as Figma\'s plugin API holds it, the same twice', !off.length && !r.missing.length && isDeepStrictEqual(r.shape, again.shape), JSON.stringify([off, r.missing], null, 1));
+  // what the contract states and Figma cannot be given is said, never dropped
+  const lacks = await drawnOffline(bare({
+    p: { ...fx({ type: 'BACKGROUND_BLUR', blur: 4, blurType: 'PROGRESSIVE' }), parent: 'root', order: 0, name: 'Fades' }, j: { ...line({ join: 'mixed' }), parent: 'root', order: 1, name: 'Joins' },
+    a: { ...box({ targetAspectRatio: { x: 1, y: 1 } }), parent: 'root', order: 2, name: 'Off' }, c: { ...row({ counterAxisAlignContent: 'SPACE_BETWEEN' }), parent: 'root', order: 3, name: 'Flat' },
+    b: { ...fx({ type: 'LAYER_BLUR' }), parent: 'root', order: 4, name: 'Blurs' }, u: { ...fx(drop({ blur: 'Space/none' })), parent: 'root', order: 5, name: 'Unread' } }));
+  ok('…and one Figma cannot be given as stated is said by its layer', [/^Fades's .*progressive/, /^Joins's stroke join/, /^Off's aspect ratio/, /^Flat's .*does not wrap/, /^Blurs's .*not stated/, /^Unread's .*not known/].every((re) => lacks.missing.some((m) => re.test(m))), JSON.stringify(lacks.missing));
   // the states Figma draws as variants, the boolean and text properties, and a layer one state renames
   const states = ['Hover', 'Focus', 'Pressed', 'Disabled'], reds = { Rest: 0, Hover: 0.2, Focus: 0.4, Pressed: 0.6, Disabled: 0.8 };
   const set = { ...bare({ i: box({ parent: 'root', order: 0, name: 'Icon' }), l: text({ parent: 'root', order: 1, name: 'Label', content: '{label}' }) }),

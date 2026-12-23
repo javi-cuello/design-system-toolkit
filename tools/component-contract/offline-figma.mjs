@@ -83,7 +83,7 @@ const startOf = (type) => ({
   width: 100, height: type === 'LINE' ? 0 : 100, effects: [], effectStyleId: '', fillStyleId: '', strokeStyleId: '', boundVariables: {},
   fills: type === 'FRAME' || type === 'COMPONENT' || type === 'SLOT' ? [{ type: 'SOLID', color: { r: 1, g: 1, b: 1 } }] : type === 'TEXT' || type === 'RECTANGLE' || type === 'ELLIPSE' || type === 'VECTOR' ? [{ type: 'SOLID', color: { r: 0, g: 0, b: 0 } }] : [],
   strokes: type === 'LINE' || type === 'VECTOR' ? [{ type: 'SOLID', color: { r: 0, g: 0, b: 0 } }] : [], strokeWeight: 1, strokeTopWeight: 1, strokeRightWeight: 1, strokeBottomWeight: 1, strokeLeftWeight: 1,
-  strokeAlign: INSIDE.has(type) ? 'INSIDE' : type === 'TEXT' ? 'OUTSIDE' : 'CENTER', strokeCap: 'NONE', strokeJoin: 'MITER', strokeMiterLimit: 4, dashPattern: [],
+  strokeAlign: INSIDE.has(type) ? 'INSIDE' : type === 'TEXT' ? 'OUTSIDE' : 'CENTER', strokeCap: 'NONE', strokeJoin: 'MITER', strokeMiterLimit: 4, dashPattern: [], targetAspectRatio: null, gridAutoTracks: 'NONE', gridItemsPositioning: 'MANUAL',
   cornerRadius: 0, cornerSmoothing: 0, topLeftRadius: 0, topRightRadius: 0, bottomLeftRadius: 0, bottomRightRadius: 0,
   clipsContent: type === 'FRAME' || type === 'SLOT', layoutMode: 'NONE', layoutWrap: 'NO_WRAP', primaryAxisSizingMode: 'AUTO', counterAxisSizingMode: 'FIXED', primaryAxisAlignItems: 'MIN', counterAxisAlignItems: 'MIN',
   counterAxisAlignContent: 'AUTO', paddingTop: 0, paddingRight: 0, paddingBottom: 0, paddingLeft: 0, itemSpacing: 0, counterAxisSpacing: 0, itemReverseZIndex: false, strokesIncludedInLayout: true,
@@ -441,6 +441,7 @@ export function fakeFigma({ known = {}, names = {}, families = [], types = {}, l
       // (ABSOLUTE is refused under a parent with no auto layout, and kept once the parent's is turned off: figma-fact:absolute-needs-auto-layout-parent)
       if (k === 'layoutPositioning' && v === 'ABSOLUTE' && vals.parent && vals.parent.layoutMode === 'NONE') throw new Error(`in set_${k}: Can only set layoutPositioning = ABSOLUTE if the parent node has layoutMode !== NONE (${type} ${vals.name})`);
       if (k === 'layoutWrap' && !/^(HORIZONTAL|VERTICAL)$/.test(vals.layoutMode || '')) throw new Error(`in set_${k}: ${k} can only be set on layers with layoutMode HORIZONTAL or VERTICAL (${type} ${vals.name})`);
+      if (k === 'gridRowCount' && vals.gridAutoTracks === 'ROWS') throw new Error(`in set_${k}: the rows are counted by the grid itself (${type} ${vals.name})`);
       if (k === 'counterAxisAlignContent' && v !== vals[k] && vals.layoutWrap !== 'WRAP') throw new Error(`in set_${k}: ${k} cannot change on an auto layout that does not wrap (${type} ${vals.name})`);
       // (a link to a property on a layer inside a slot, figma-fact:slot-sublayer-refuses-links)
       if (k === 'componentPropertyReferences') for (let up = vals.parent; up && up.type !== 'COMPONENT'; up = up.parent) if (up.type === 'SLOT') throw new Error(`in set_${k}: Cannot set component property references on slot sublayer`);
@@ -543,6 +544,8 @@ export function fakeFigma({ known = {}, names = {}, families = [], types = {}, l
       remove() { if ((vals.__refuses || []).includes('remove')) throw new Error(`in remove: refused (${type} ${vals.name})`); vals.removed = true; for (const d of all(proxy).slice(1)) d.__set('removed', true); const up = vals.parent; detach(proxy); vals.parent = null; if (up) rehug(up); },
       // (Figma's Scale tool: the layer, its layers, their fonts and radii at one ratio)
       rescale(r) { const by = (x) => { for (const k of ['width', 'height']) { x.__set(k, +(x[k] * r).toFixed(4)); x.__written.add(k); } if (x.type === 'TEXT' && typeof x.fontSize === 'number') { x.__set('fontSize', +(x.fontSize * r).toFixed(4)); x.__written.add('fontSize'); } for (const c of x.children || []) by(c); }; by(proxy); written.add('calls'); data.calls.push(`rescale(${r})`); },
+      // (the ratio its size has, the typings' lockAspectRatio)
+      lockAspectRatio() { write('targetAspectRatio', { x: vals.width, y: vals.height }); }, unlockAspectRatio() { write('targetAspectRatio', null); },
       resize(w, h) { sized(w, h); }, resizeWithoutConstraints(w, h) { sized(w, h); },
       setBoundVariable(f, v) { if (v) { refuse(f, 0); typed(f, v); } written.add('bound'); vals.boundVariables = { ...vals.boundVariables, [f]: v ? { type: 'VARIABLE_ALIAS', id: v.id } : undefined }; },
       setExplicitVariableModeForCollection(col, mode) { written.add('modes'); data.modes = { ...(data.modes || {}), [typeof col === 'string' ? col : col.name || col.id]: mode }; },
@@ -598,6 +601,8 @@ export function fakeFigma({ known = {}, names = {}, families = [], types = {}, l
         if (k === 'vectorNetwork' && o.vectorNetwork === undefined && Array.isArray(o.vectorPaths) && sets.props.has(k)) return networkOf(o.vectorPaths);
         if (sets.props.has(k)) return o[k];
         if (sets.methods.has(k)) {
+          // (a grid that flows its layers refuses a position, the typings' setGridChildPosition)
+          if (k === 'setGridChildPosition' && vals.parent && vals.parent.gridItemsPositioning === 'ROW_AUTO_FLOW') return () => { throw new Error(`in ${k}: the parent grid places its children itself (${type} ${vals.name})`); };
           if (STUBBED.has(k)) return (...args) => { written.add('calls'); data.calls.push(`${k}(${args.map((a) => JSON.stringify(plain(a, varNames))).join(', ')})`); return undefined; };
           return () => { throw new Error(`the stand-in for Figma does not act out ${type}.${k}: act it out, or list it in STUBBED (offline-figma.mjs)`); };
         }
@@ -679,7 +684,7 @@ export function fakeFigma({ known = {}, names = {}, families = [], types = {}, l
       importVariableByKeyAsync: async (key) => variable(key), getVariableByIdAsync: async (id) => locals.find((x) => x.id === id) || (typeof id === 'string' && id.startsWith('V:') ? variable(id.slice(2)) : null),
       getLocalVariablesAsync: async () => locals, getVariableCollectionByIdAsync: async (id) => collections.find((c) => c.id === id) || ({ id, name: id, modes: [], defaultModeId: 'M:0' }),
       setBoundVariableForPaint: (p, f, v) => (typed('color', v), { ...p, boundVariables: { ...(p.boundVariables || {}), [f]: { type: 'VARIABLE_ALIAS', id: v.id } } }),
-      setBoundVariableForEffect: (e, f, v) => (typed('color', v), { ...e, boundVariables: { ...(e.boundVariables || {}), [f]: { type: 'VARIABLE_ALIAS', id: v.id } } }),
+      setBoundVariableForEffect: (e, f, v) => (typed(f, v), { ...e, boundVariables: { ...(e.boundVariables || {}), [f]: { type: 'VARIABLE_ALIAS', id: v.id } } }),
       createVariableAlias: (v) => ({ type: 'VARIABLE_ALIAS', id: v.id }),
     },
   };
