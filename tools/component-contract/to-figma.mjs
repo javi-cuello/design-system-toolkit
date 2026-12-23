@@ -1720,22 +1720,22 @@ export function variantFor(names, e, { dflt = null, sizeAxis = null, imageOf = (
 export function makeProps(P, set, comps, mainOf, refs, defaults, missing, recorded = null, idsRecorded = false) {
   for (const key of P.order || []) {
     const t = P.text.find((x) => x.key === key), b = P.booleans.find((x) => x.key === key), sw = (P.swaps || []).find((x) => x.key === key);
-    if (t) { if (typeof t.default === 'string' || typeof t.default === 'number') refs[t.key] = set.addComponentProperty(t.figma, 'TEXT', String(t.default)); else missing.add(`${t.figma} (a text property with no default stated: not made)`); }
-    else if (b) { if (typeof b.default === 'boolean') refs[b.key] = set.addComponentProperty(b.figma, 'BOOLEAN', b.default); else missing.add(`${b.figma} (a boolean property with no default stated: not made)`); }
+    if (t) { if (typeof t.default === 'string' || typeof t.default === 'number') refs[t.key] = set.addComponentProperty(t.figma, 'TEXT', String(t.default)); else missing.say('unstated', `${t.figma} (a text property with no default stated: not made)`); }
+    else if (b) { if (typeof b.default === 'boolean') refs[b.key] = set.addComponentProperty(b.figma, 'BOOLEAN', b.default); else missing.say('unstated', `${b.figma} (a boolean property with no default stated: not made)`); }
     // (a walked contract's swap default is the component its walk recorded, `recorded` (sw.key → { id }, reached by id or
     // key before this runs, the walk's swapDefaults, snapshot 0.135.0 on); none reached, not made, said)
     else if (sw && recorded) {
       const r = recorded.get(sw.key);
       if (r) { defaults.set(sw.key, r.id); refs[sw.key] = set.addComponentProperty(sw.figma, 'INSTANCE_SWAP', r.id); }
-      else missing.add(`${sw.figma} (an instance swap property whose default ${idsRecorded ? 'its walk does not record, or whose component was not reached' : 'is not recorded by key: retake at 0.135.0'}: not made)`);
+      else missing.say('unstated', `${sw.figma} (an instance swap property whose default ${idsRecorded ? 'its walk does not record, or whose component was not reached' : 'is not recorded by key: retake at 0.135.0'}: not made)`);
     }
     else if (sw) {
-      if (typeof sw.default !== 'string') { missing.add(`${sw.figma} (an instance swap property whose default is not recorded: not made; the walk's props.<name>.defaultValue, a component key)`); continue; }
+      if (typeof sw.default !== 'string') { missing.say('unstated', `${sw.figma} (an instance swap property whose default is not recorded: not made; the walk's props.<name>.defaultValue, a component key)`); continue; }
       const placed = comps.flatMap((c) => Object.entries(c.anatomy).filter(([id]) => !(c.inner && c.inner.has(id))).map(([id, e]) => [c.nodes[id], e])).filter(([n, e]) => e.swapProps && e.swapProps.includes(sw.key) && mainOf.get(n));
       // (a default from a reading of code names a glyph, not a component's key: no instance is matched to it by name)
-      if (!/^[0-9a-f]{40}$/.test(sw.default)) { missing.add(`${sw.figma} (its default ${sw.default} is a name, not a component's key: not made)`); continue; }
+      if (!/^[0-9a-f]{40}$/.test(sw.default)) { missing.say('unstated', `${sw.figma} (its default ${sw.default} is a name, not a component's key: not made)`); continue; }
       const at = placed.find(([n]) => mainOf.get(n).key === sw.default);
-      if (at) { defaults.set(sw.key, mainOf.get(at[0]).id); refs[sw.key] = set.addComponentProperty(sw.figma, 'INSTANCE_SWAP', mainOf.get(at[0]).id); } else missing.add(`${sw.figma} (no instance of its default ${sw.default} drawn)`);
+      if (at) { defaults.set(sw.key, mainOf.get(at[0]).id); refs[sw.key] = set.addComponentProperty(sw.figma, 'INSTANCE_SWAP', mainOf.get(at[0]).id); } else missing.say('undrawn', `${sw.figma} (no instance of its default ${sw.default} drawn)`);
     }
   }
 }
@@ -1770,19 +1770,53 @@ export function pairProps(target, fresh) {
   return { paired, gone: Object.keys(target).filter((k) => target[k].type !== 'VARIANT' && !used.has(k)), ambiguous: [...ambiguous] };
 }
 
+/* The kinds of gap a drawing says (toolkit-standard §D 15), each in one line; the two marked `assisted` are drawn by less
+   than an exact key, so they are counted by rule and are no gap. A row's words are `missing`'s, as its readers take them. */
+export const GAP_KINDS = {
+  unstated: { is: 'neither the contract nor the snapshot states it' },
+  ambiguous: { is: 'several answer to what is stated, and which one is not' },
+  unreached: { is: 'stated, and not found, not answered or not loaded in Figma' },
+  refused: { is: 'Figma refused the write, or kept another value' },
+  'no-figma-form': { is: 'Figma or its plugin API holds no such thing there' },
+  unlinked: { is: 'drawn at its value, without the style it names' },
+  undrawn: { is: 'stated, and not in the drawing as stated: its layer is not there, was made again, or came out otherwise' },
+  'by-name': { is: 'a variable bound by its name, its collection not reached or not stated', assisted: true },
+  'lowest-id': { is: 'one of several copies of a variable in the file, taken by the lowest id', assisted: true },
+};
+/* A drawing's `missing`: a Set of rows, each said with its kind (`say`) and where it was first met (`at`, the part being
+   drawn unless handed in). `unstated` is the rows still held in the one shape, { gaps: [{ at, kind, why }], assisted }, so
+   a row taken back is in neither. Written into the plugin code. */
+export function gapList(at = () => 'the drawing') {
+  const missing = new Set(), said = new Map();
+  missing.say = (kind, why, where = at()) => {
+    if (!Object.prototype.hasOwnProperty.call(GAP_KINDS, kind)) throw new Error(`no gap kind ${kind}`);
+    if (!missing.has(why)) said.set(why, { at: where, kind });
+    return missing.add(why);
+  };
+  missing.kindOf = (why) => said.get(why).kind;
+  missing.unstated = () => {
+    const gaps = [], assisted = {};
+    for (const why of missing) { const { at: where, kind } = said.get(why); if (GAP_KINDS[kind].assisted) assisted[kind] = (assisted[kind] || 0) + 1; else gaps.push({ at: where, kind, why: String(why) }); }
+    return { gaps, assisted };
+  };
+  return missing;
+}
+
 /* What the plugin runs: the plan drawn, every value bound to the variable,
    style or component the contract names; what it could not bind, listed.
    Drawn on `page`, the run's own, whichever page Figma shows meanwhile. */
 const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = globalThis.__drawingStarted) => {
-  const missing = new Set();
+  // where the drawing is: its variant, part and call (`step`); a gap's `at` is the first two
+  const doing = { variant: '', part: '', what: '' };
+  const missing = gapList(() => [doing.variant, doing.part].filter(Boolean).join(' › ') || 'the drawing');
   // (a walked contract draws by the ids and keys its walk recorded, never a name or a place: no-guess audit rows 4, 55, 57,
   // 58, 60; a screen's are toolkit-general's)
   const byIds = !!P.walked && !P.screen;
   // (each name the tokens or the library file give two styles or sets of, keyed by neither: said, no-guess audit row 58)
-  const unkeyedSaid = (u) => missing.add(`${u} (the walk records it by name alone, and no name is looked up in the library file: not drawn until the walk keys it)`);
+  const unkeyedSaid = (u) => missing.say('unstated', `${u} (the walk records it by name alone, and no name is looked up in the library file: not drawn until the walk keys it)`);
   for (const u of K.unkeyed || []) unkeyedSaid(u);
-  for (const n of P.ownUnmatched || []) missing.add(`${n.ids.join(', ')}, cut as a component's own in ${n.name || 'its one variant'} (no variant drawn shows them: not drawn)`);
-  for (const a of K.ambiguous || []) missing.add(`${a} (two of that name with different keys: which one is not stated, none taken)`);
+  for (const n of P.ownUnmatched || []) missing.say('undrawn', `${n.ids.join(', ')}, cut as a component's own in ${n.name || 'its one variant'} (no variant drawn shows them: not drawn)`);
+  for (const a of K.ambiguous || []) missing.say('ambiguous', `${a} (two of that name with different keys: which one is not stated, none taken)`);
   // what this run made, kept here and not in the page's record alone: a run the runner gave up on records nothing
   // there, and its parts were left on the page for the next drawing to refuse
   // and its recorder passed in, not read from a global a newer run would have replaced
@@ -1816,7 +1850,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
     for (const cid of Object.keys(to.explicitVariableModes || {})) if (!(cid in (from.explicitVariableModes || {}))) unset.push(await read(`the collection ${cid} the frame sets a mode of`, () => figma.variables.getVariableCollectionByIdAsync(cid), true));
     // (a value Figma refuses on the frame is said, never dropped: only a read-only property is passed over in silence)
     const held = new Set(vars.filter(([k, v]) => !v && (to.boundVariables || {})[k]).map(([k]) => k));
-    const write = (k) => { if (held.has(k)) return; let v; try { v = from[k]; } catch (e) { return; } if (v === undefined || v === figma.mixed || typeof v === 'function') return; try { to[k] = v; } catch (e) { const m = String(e && e.message || e); if (!/read.?only|no setter|cannot set/i.test(m)) missing.add(`the frame's ${k} (Figma refused it: ${m.split('\n')[0]})`); } };
+    const write = (k) => { if (held.has(k)) return; let v; try { v = from[k]; } catch (e) { return; } if (v === undefined || v === figma.mixed || typeof v === 'function') return; try { to[k] = v; } catch (e) { const m = String(e && e.message || e); if (!/read.?only|no setter|cannot set/i.test(m)) missing.say('refused', `the frame's ${k} (Figma refused it: ${m.split('\n')[0]})`); } };
     for (const c of [...to.children]) c.remove();
     // (a binding the screen does not state, undone before any value is written where it was)
     for (const k of Object.keys(to.boundVariables || {})) if (!(k in bound) && !PAINTED.includes(k)) try { to.setBoundVariable(k, null); } catch (e) { /* not unbindable */ }
@@ -1858,7 +1892,6 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   // outruns its time (a timeout with no hint of where cost three redraws): written just before each call that waits on
   // Figma, and otherwise at most every half second, so a drawing of thousands of parts is not thousands of writes; a
   // drawing given up on writes nothing more
-  const doing = { variant: '', part: '', what: '' };
   let written = 0;
   const step = (what = '', now = false) => {
     doing.what = what;
@@ -1891,7 +1924,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   const answer = async (what, f, kind = 'import') => {
     if (gone()) throw new Error('this drawing was given up on; it stopped');
     if (busy) throw busyError();
-    if (kind === 'import' && importSilence >= 3) { missing.add(`${what} (no answer: the library answered none of the last three)`); throw Object.assign(new Error(`${what}: not asked, the library answered none of the last three`), { silent: true }); }
+    if (kind === 'import' && importSilence >= 3) { missing.say('unreached', `${what} (no answer: the library answered none of the last three)`); throw Object.assign(new Error(`${what}: not asked, the library answered none of the last three`), { silent: true }); }
     const w = WAITS[kind];
     const alone = kind === 'import' && importsOut === 0;
     if (kind === 'import') importsOut++;
@@ -1910,15 +1943,15 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
     } finally { if (kind === 'import') importsOut--; }
     if (alone) importSilence++;
     if (kind === 'local') { if (!busy) busy = { row: `${what} (${w.said})`, at: [doing.variant, doing.part, what].filter(Boolean).join(' › ') }; throw busyError(); }
-    missing.add(`${what} (${w.said})`);
+    missing.say('unreached', `${what} (${w.said})`);
     throw Object.assign(new Error(`${what}: Figma gave no answer`), { silent: true });
   };
   // a read of the file's own whose failure is nothing: said as a row and taken as null (its silence, the breaker, and a
   // drawing given up on stop the drawing)
   // (`held`: what an id a layer holds names; one Figma answers with nothing is said too, never passed over)
-  const read = (what, f, held = false) => answer(what, f, 'local').then((x) => { if (!x && held) missing.add(`${what} (Figma gave none: left as it was)`); return x; }).catch((e) => { if (gone() || (e && e.busy)) throw e; missing.add(`${what} (${String(e && e.message || e)})`); return null; });
+  const read = (what, f, held = false) => answer(what, f, 'local').then((x) => { if (!x && held) missing.say('unreached', `${what} (Figma gave none: left as it was)`); return x; }).catch((e) => { if (gone() || (e && e.busy)) throw e; missing.say('refused', `${what} (${String(e && e.message || e)})`); return null; });
   // one whose failure is said too, and taken as null, as its silence is
-  const tried = (what, f, kind = 'import') => answer(what, f, kind).catch((e) => { if (gone() || (e && e.busy)) throw e; if (!(e && e.silent)) missing.add(`${what} (${String(e && e.message || e)})`); return null; });
+  const tried = (what, f, kind = 'import') => answer(what, f, kind).catch((e) => { if (gone() || (e && e.busy)) throw e; if (!(e && e.silent)) missing.say('refused', `${what} (${String(e && e.message || e)})`); return null; });
   // a frame on Figma's legacy auto layout, for a part whose stored state only that version holds (derive's `legacy`,
   // marked on the part): a frame of it smaller than its padding (figma-fact:fixed-size-clamped-to-padding), or one centring
   // a lone layer it spaces between (figma-fact:space-between-lone-child-stored-centred), or giving its centre-stroked lines
@@ -1937,7 +1970,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   // (a property as read, a mixed one so named, one Figma will not read here so named too: never a throw that ends the drawing)
   const legacyRead = (x, k) => { try { const v = x[k]; return typeof v === 'symbol' ? 'mixed' : JSON.stringify(v); } catch (err) { return 'unreadable'; } };
   const legacyOf = async () => {
-    const L = K.legacySeeds, said = (why) => { missing.add(`a legacy auto layout frame (${why}): its parts drawn on the new version`); return null; };
+    const L = K.legacySeeds, said = (why) => { missing.say('refused', `a legacy auto layout frame (${why}): its parts drawn on the new version`); return null; };
     if (!L || !L.set || !(L.seeds || []).length) return said('the library\'s own frames are not in this file');
     const top = await read('the library\'s own component, for a legacy auto layout frame', () => figma.getNodeByIdAsync(L.set));
     if (!top) return said('the library\'s own component was not found in this file');
@@ -1970,7 +2003,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
         const legacy = t.width < 10 && t.height < 10; t.remove();
         if (!off.length && legacy) return b;
         b.remove();
-        if (off.length) missing.add(`a legacy auto layout frame from ${s.names.join(' › ')} (its ${off.join(', ')} not those of a frame made here: not used)`);
+        if (off.length) missing.say('refused', `a legacy auto layout frame from ${s.names.join(' › ')} (its ${off.join(', ')} not those of a frame made here: not used)`);
       }
       return said('none of the library\'s frames the stored file proves legacy is, in this file');
     } finally { fresh.remove(); }
@@ -1989,7 +2022,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
       for (const k of own) if (k in fresh && !['width', 'height', 'boundVariables', 'fillStyleId', 'strokeStyleId', 'effectStyleId', 'gridStyleId', 'reactions', 'componentPropertyReferences'].includes(k) && has(c, k) !== take(k)) { try { c[k] = fresh[k]; } catch (x) { /* held below */ } }
       const off = own.filter((k) => (k in fresh || k in c) && has(c, k) !== take(k));
       if (!off.length) return c;
-      missing.add(`a legacy auto layout component (its ${off.join(', ')} not those of a component made here: not used)`); c.remove(); return null;
+      missing.say('refused', `a legacy auto layout component (its ${off.join(', ')} not those of a component made here: not used)`); c.remove(); return null;
     } finally { fresh.remove(); }
   };
   // a main imported once per key, its answer kept: each instance asking again made a key that would not answer cost
@@ -2037,7 +2070,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   // good: a project's _Dialog modal held the bridge so until the plugin was reopened, while the cloud refused it in 14 ms,
   // 2026-12-07)
   const importMain = (what, key, comp) => {
-    if (!mains.has(key)) mains.set(key, !K.ownFile && comp && hiddenFromPublishing(comp) ? (missing.add(`${what} (hidden from publishing: another file cannot import it)`), Promise.resolve(null)) : tried(what, () => either(key)));
+    if (!mains.has(key)) mains.set(key, !K.ownFile && comp && hiddenFromPublishing(comp) ? (missing.say('unreached', `${what} (hidden from publishing: another file cannot import it)`), Promise.resolve(null)) : tried(what, () => either(key)));
     return mains.get(key);
   };
   // an instance the contract says is exposed, of a lone main that references none of its properties and exposes no instance:
@@ -2115,7 +2148,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
       if (!P.figmaId) return figma.root.findAllWithCriteria({ types: ['COMPONENT_SET', 'COMPONENT'] }).filter((n) => (n.name === P.name || P.name.endsWith('/' + n.name)) && !drawnPageOf(n));
       const n = await answered(`its own component ${P.figmaId}`, () => figma.getNodeByIdAsync(P.figmaId));
       if (n && (n.type === 'COMPONENT_SET' || n.type === 'COMPONENT') && !drawnPageOf(n) && (!P.figmaKey || n.key === P.figmaKey)) return [n];
-      missing.add(`its own component ${P.figmaId} (${n ? 'not the walked set: another node, or another key' : 'not in this file'}: what it binds is not taken from it)`);
+      missing.say('unreached', `its own component ${P.figmaId} (${n ? 'not the walked set: another node, or another key' : 'not in this file'}: what it binds is not taken from it)`);
       return [];
     };
     await listing("this file's components", () => figma.root.findAllWithCriteria({ types: ['COMPONENT', 'COMPONENT_SET'] }));
@@ -2223,7 +2256,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
     const ofCol = [];
     for (const v of cands) { const c = await collectionOf(name, v); if (c && c.name === t.collection) ofCol.push(v); }
     if (ofCol.length === 1) return ofCol[0];
-    if (!t.key) { missing.add(ofCol.length ? `${name} (of ${t.collection}: ${ofCol.length} bound here in collections of that name, and no key the snapshot holds tells them apart)` : `${name} (of ${t.collection}: no key the snapshot holds, and the component binds none of that collection here)`); return null; }
+    if (!t.key) { missing.say((ofCol.length ? 'ambiguous' : 'unstated'), ofCol.length ? `${name} (of ${t.collection}: ${ofCol.length} bound here in collections of that name, and no key the snapshot holds tells them apart)` : `${name} (of ${t.collection}: no key the snapshot holds, and the component binds none of that collection here)`); return null; }
     return tried(name, () => own(t.key, () => importVar(t.key)));
   };
   const vars = {};
@@ -2248,14 +2281,14 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   const tableVar = (n, col = null) => {
     const at = `${col}\0${n}`;
     if (!tableCache.has(at)) tableCache.set(at, (async () => {
-      if (!K.idsRecorded) { missing.add(`${n} (not recorded by id and key: retake at 0.135.0)`); return null; }
+      if (!K.idsRecorded) { missing.say('unstated', `${n} (not recorded by id and key: retake at 0.135.0)`); return null; }
       const all = (K.varTable || {})[n] || [], xs = col ? all.filter((x) => x.collection === col) : all;
-      if (xs.length !== 1) { missing.add(`${n}${col ? ` from ${col}` : ''} (${!all.length ? 'not in its walk\'s table of variables' : `${xs.length} variables of that name in its walk's table${col ? ' of that collection' : ''}: which one is not stated`})`); return null; }
+      if (xs.length !== 1) { missing.say((!all.length ? 'unstated' : 'ambiguous'), `${n}${col ? ` from ${col}` : ''} (${!all.length ? 'not in its walk\'s table of variables' : `${xs.length} variables of that name in its walk's table${col ? ' of that collection' : ''}: which one is not stated`})`); return null; }
       const x = xs[0];
       if (K.ownFile) { const v = await read(`the variable ${x.id}`, () => figma.variables.getVariableByIdAsync(x.id)); if (v && (!x.key || v.key === x.key)) return v; }
-      if (!x.key) { missing.add(`${n} (no key recorded and not in this file by its id: another file cannot import it)`); return null; }
+      if (!x.key) { missing.say('unreached', `${n} (no key recorded and not in this file by its id: another file cannot import it)`); return null; }
       // (three in a row with no answer: the library is not answering this file, and the rest are said, as by name below)
-      if (tableSilent >= 3) { missing.add(`${n} (no answer: the library answered none of the last three)`); return null; }
+      if (tableSilent >= 3) { missing.say('unreached', `${n} (no answer: the library answered none of the last three)`); return null; }
       const v = await tried(n, () => own(x.key, () => importVar(x.key)));
       tableSilent = v ? 0 : missing.has(`${n} (no answer)`) ? tableSilent + 1 : 0;
       return v;
@@ -2271,7 +2304,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   let silent = 0;
   for (const n of byIds ? [] : names) {
     if (!(lib[n] || bound.has(n)) || vars[n]) continue;
-    if (silent >= 3) { missing.add(`${n} (no answer: the library answered none of the last three)`); continue; }
+    if (silent >= 3) { missing.say('unreached', `${n} (no answer: the library answered none of the last three)`); continue; }
     vars[n] = await tried(n, () => imp(n));
     // (one that failed outright is that variable's, not the library's silence)
     // (a refusal of one hidden from publishing is the plugin's, not the library answering: the count stands)
@@ -2280,7 +2313,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   // each text variable found up front too, under the same count of a library not answering
   const textVars = {};
   for (const n of Object.keys(K.textVars || {}).filter((x) => K.textVars[x].field)) {
-    if (silent >= 3) { missing.add(`${n} (no answer: the library answered none of the last three)`); textVars[n] = null; continue; }
+    if (silent >= 3) { missing.say('unreached', `${n} (no answer: the library answered none of the last three)`); textVars[n] = null; continue; }
     textVars[n] = byIds ? await tableVar(n, K.textVars[n].collection || null) : await textVar(n);
     silent = textVars[n] ? 0 : missing.has(`${n} (no answer)`) ? silent + 1 : 0;
   }
@@ -2292,10 +2325,10 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   // (or, of the copies the file holds under that key, the one in that collection: two collections of the library's tokens
   // hold one key, and the file a copy in each; of several in it, the lowest id, as named)
   const copyIn = async (c, key) => { const hit = []; for (const x of sameKey.get(key) || []) { const col = await collectionOf(x.name, x); if (col && col.name === c) hit.push(x); } return hit.sort(idOrder)[0] || null; };
-  await Promise.all(Object.entries(byIds ? {} : K.held || {}).map(async ([h, key]) => { const [c, n] = h.split('\0'); heldVars[h] = (await ofHolding(c, n)) || (await copyIn(c, key)) || await __bounded(own(key, () => importVar(key)).catch(() => null), IMPORT_WAIT, null); if (!heldVars[h]) missing.add(`${n} from ${c} (not reached: bound by its name)`); }));
+  await Promise.all(Object.entries(byIds ? {} : K.held || {}).map(async ([h, key]) => { const [c, n] = h.split('\0'); heldVars[h] = (await ofHolding(c, n)) || (await copyIn(c, key)) || await __bounded(own(key, () => importVar(key)).catch(() => null), IMPORT_WAIT, null); if (!heldVars[h]) missing.say('by-name', `${n} from ${c} (not reached: bound by its name)`); }));
   let held = null;
   // (a part that binds the name from several collections (a list) cannot say which field took which: bound by its name, said)
-  const V = async (n) => { if (byIds) return typeof n === 'string' && isToken(n) ? tableVar(n, held && typeof held[n] === 'string' ? held[n] : null) : null; if (typeof n !== 'string' || !((n.includes('/') && !COLOUR_FUNCTION.test(n)) || n in lib)) return null; const h = held && typeof held[n] === 'string' && heldVars[`${held[n]}\0${n}`]; if (h) return h; if (held && Array.isArray(held[n])) missing.add(`${n} from ${held[n].join(' and ')} (which field from which unsaid: bound by its name)`); if (!vars[n]) missing.add(n); else if (copyNote.has(n)) missing.add(copyNote.get(n)); return vars[n] || null; };
+  const V = async (n) => { if (byIds) return typeof n === 'string' && isToken(n) ? tableVar(n, held && typeof held[n] === 'string' ? held[n] : null) : null; if (typeof n !== 'string' || !((n.includes('/') && !COLOUR_FUNCTION.test(n)) || n in lib)) return null; const h = held && typeof held[n] === 'string' && heldVars[`${held[n]}\0${n}`]; if (h) return h; if (held && Array.isArray(held[n])) missing.say('by-name', `${n} from ${held[n].join(' and ')} (which field from which unsaid: bound by its name)`); if (!vars[n]) missing.say('unreached', n); else if (copyNote.has(n)) missing.say('lowest-id', copyNote.get(n)); return vars[n] || null; };
   // a layer's variable modes, set on every collection of its axis (K.modes: { axis: [{ collection, key, names }] },
   // `key` one variable of that collection, imported to reach it; `names` its modes by the contract's spelling)
   const cols = {};
@@ -2335,16 +2368,16 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   const hasMode = (n, c, mode) => { try { return !!n.explicitVariableModes && n.explicitVariableModes[c.id] === mode.modeId; } catch { return false; } };
   const setModes = (n, e, id) => {
     // (a layer that holds no modes has none to clear: only a mode to set is said there)
-    if (!('setExplicitVariableModeForCollection' in n)) { if (Object.values(e.modes || {}).some((v) => v !== P.cleared)) missing.add(`${e.name || id} (its modes: a ${n.type} holds none)`); return; }
+    if (!('setExplicitVariableModeForCollection' in n)) { if (Object.values(e.modes || {}).some((v) => v !== P.cleared)) missing.say('no-figma-form', `${e.name || id} (its modes: a ${n.type} holds none)`); return; }
     // a walked contract's layer takes the modes its walk recorded by collection and mode id (modeIds, snapshot 0.135.0 on),
     // never a collection or mode matched by name (no-guess audit row 4); an older walk's, or a layer with none recorded,
     // said, none set
     if (byIds) {
       const setting = Object.values(e.modes || {}).some((v) => v !== P.cleared), clearing = Object.values(e.modes || {}).some((v) => v === P.cleared);
-      if (!K.idsRecorded) { if (setting || clearing) missing.add(`${e.name || id}'s modes (not recorded by collection and mode id: retake at 0.135.0)`); return; }
-      if (e.rec === null) { missing.add(`${e.name || id}'s modes (two layers of the variant answer to it with different records: which one's is not stated)`); return; }
+      if (!K.idsRecorded) { if (setting || clearing) missing.say('unstated', `${e.name || id}'s modes (not recorded by collection and mode id: retake at 0.135.0)`); return; }
+      if (e.rec === null) { missing.say('ambiguous', `${e.name || id}'s modes (two layers of the variant answer to it with different records: which one's is not stated)`); return; }
       const ids = (e.rec && e.rec.modeIds) || {};
-      if (setting && !Object.keys(ids).length) { missing.add(`${e.name || id}'s modes (no collection and mode id recorded on its layer)`); return; }
+      if (setting && !Object.keys(ids).length) { missing.say('unstated', `${e.name || id}'s modes (no collection and mode id recorded on its layer)`); return; }
       laterModes.push({ id, ids, clear: clearing, said: `${e.name || id} (its modes)` });
       return;
     }
@@ -2408,7 +2441,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
       // (the layer as it is now: a sibling's props set since may have rebuilt it; gone, said, never its parent set)
       const n = at(id);
       if (!n) { gone(id); continue; }
-      const fail = (why) => missing.add(`${said.replace(/\)$/, '')}: ${String(why)})`);
+      const fail = (why) => missing.say('unstated', `${said.replace(/\)$/, '')}: ${String(why)})`);
       // (by id: each recorded collection reached by its id (the library's own file) or its key, and its recorded mode by
       // its id; a mode the collection does not hold by that id refused, never one of its name. Where the contract says
       // a mode cleared, the layer keeps the explicit modes its walk recorded and no other, in the library's own file,
@@ -2466,7 +2499,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
       if (moved) cs = used;
       // (none under the layer: in the library's own file, the collection of that name its own component sets modes of)
       if (!cs.length) cs = ownModeCols.filter(named);
-      if (!cs.length) { if (!keyed) { if (hint) fail(`the tokens' key reaches ${hint.name}, not ${m.collection}`); else missing.add(said); continue; } cs = [keyed]; }
+      if (!cs.length) { if (!keyed) { if (hint) fail(`the tokens' key reaches ${hint.name}, not ${m.collection}`); else missing.say('unstated', said); continue; } cs = [keyed]; }
       const shared = moved || cs.length > 1 || (keyed && cs[0].id !== keyed.id);
       if (cs.length > 1) {
         const holding = cs.filter((c) => modesOf(c).length);
@@ -2532,7 +2565,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
         const blur = typeof stated.blur === 'string' ? (K.values || {})[stated.blur] : stated.blur, fx = surfaceOf({ ...stated, blur });
         if (fx.refused) return fx;
         out.push(stated.type === 'NOISE' ? fx : await boundEffect(fx, stated.type === 'GLASS' ? { blur: stated.blur } : {}));
-        for (const k of ['color', 'secondaryColor', ...(stated.type === 'TEXTURE' ? ['blur'] : [])]) if (typeof stated[k] === 'string' && await V(stated[k])) missing.add(`${stated[k]} on a ${stated.type.toLowerCase()} (drawn at its value: Figma binds no variable there, plugin-api.d.ts ${stated.type === 'NOISE' ? 'NoiseEffectBase' : 'TextureEffect'}.boundVariables)`);
+        for (const k of ['color', 'secondaryColor', ...(stated.type === 'TEXTURE' ? ['blur'] : [])]) if (typeof stated[k] === 'string' && await V(stated[k])) missing.say('no-figma-form', `${stated[k]} on a ${stated.type.toLowerCase()} (drawn at its value: Figma binds no variable there, plugin-api.d.ts ${stated.type === 'NOISE' ? 'NoiseEffectBase' : 'TextureEffect'}.boundVariables)`);
         continue;
       }
       const blurs = stated.type === 'LAYER_BLUR' || stated.type === 'BACKGROUND_BLUR';
@@ -2582,7 +2615,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
       // and the drawing is kept; one Figma leaves unanswered is an import's silence, `(no answer)`, so the drawing is
       // refused and drawn again, never measured with its pictures missing by machine speed)
       const SILENT = {}, m = await __bounded(either(K.image).catch(() => null), 15000, SILENT);
-      if (m === SILENT) { missing.add(`the library's images (no answer)`); return out; }
+      if (m === SILENT) { missing.say('unreached', `the library's images (no answer)`); return out; }
       // every variant, the default first: an image layer one variant alone draws takes its picture too
       const mains = !m ? [] : m.type === 'COMPONENT_SET' ? [...new Set([m.defaultVariant, ...m.children])].filter(Boolean) : [m];
       for (const main of mains) {
@@ -2608,20 +2641,20 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   // every layer is (latePaints), `reach` then finding the layer; a paint with neither is said)
   const latePaints = [];
   const paints = async (x, layer = null, on = null, reach = null) => (await Promise.all([].concat(x).filter((p) => p != null).map(async (p) => {
-    if (typeof p === 'string' && /^IMAGE/.test(p)) { const img = await imageOf(layer); if (!img) missing.add(`an image fill (${p})`); return img ? { ...img, scaleMode: p.split(':')[1] || img.scaleMode } : null; }
+    if (typeof p === 'string' && /^IMAGE/.test(p)) { const img = await imageOf(layer); if (!img) missing.say('unreached', `an image fill (${p})`); return img ? { ...img, scaleMode: p.split(':')[1] || img.scaleMode } : null; }
     // (a paint that carries more than its string says: its own blend and opacity, as Figma's paint holds them)
     const own = p && typeof p === 'object' ? { ...(p.blendMode && { blendMode: p.blendMode }), ...(typeof p.opacity === 'number' && { opacity: p.opacity }) } : {};
     if (p && p.type === 'SOLID') { const sp = await solid(p.color); return sp && { ...sp, ...own }; }
     if (p && p.type === 'IMAGE') { const [img] = await paints(`IMAGE${p.scaleMode ? `:${p.scaleMode}` : ''}`, layer); return img ? { ...img, ...own } : null; }
     if (p && p.type === 'PATTERN' && p.source) {
       const what = `${paintedOn(on ? on[0] : layer)}'s pattern fill`;
-      if (!reach) { if (on) { if (!latePaints.some((l) => l.on === on)) latePaints.push({ on, x, layer }); } else missing.add(`${what} (a pattern is not drawn on a part of a text or a set: not painted)`); return null; }
+      if (!reach) { if (on) { if (!latePaints.some((l) => l.on === on)) latePaints.push({ on, x, layer }); } else missing.say('no-figma-form', `${what} (a pattern is not drawn on a part of a text or a set: not painted)`); return null; }
       const from = await reach(p.source);
-      if (!from.node) { missing.add(`${what} (${from.why}: not painted)`); return null; }
+      if (!from.node) { missing.say('unreached', `${what} (${from.why}: not painted)`); return null; }
       const { source, ...rest } = p;
       return { ...rest, sourceNodeId: from.node.id };
     }
-    if (p && NOT_HELD[p.type || p]) { missing.add(`${paintedOn(layer)}'s ${String(p.type || p).toLowerCase()} fill (${NOT_HELD[p.type || p]}: not painted)`); return null; }
+    if (p && NOT_HELD[p.type || p]) { missing.say('no-figma-form', `${paintedOn(layer)}'s ${String(p.type || p).toLowerCase()} fill (${NOT_HELD[p.type || p]}: not painted)`); return null; }
     if (!p || typeof p !== 'object' || !/^GRADIENT_/.test(p.type || '')) return solid(p);
     const stops = await Promise.all((p.stops || []).map(async (st) => {
       const v = await V(st.color); const c = colourOf((K.values || {})[st.color] ?? st.color);
@@ -2631,7 +2664,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   }))).filter(Boolean);
   // (bound, the variable gives its colour; neither a variable nor a colour, no paint: said, never grey, no-guess audit row 56
   // where the set's stroke reached it)
-  const solid = async (n) => { const v = await V(n); const c = colourOf((K.values || {})[n] ?? n); if (!v && !c) { if (![...missing].some((m) => typeof m === 'string' && m.startsWith(`${n} (`))) missing.add(`${n} (neither a colour nor a variable found: not painted)`); return null; } const p = { type: 'SOLID', color: c ? { r: c.rgb[0], g: c.rgb[1], b: c.rgb[2] } : { r: 0.5, g: 0.5, b: 0.5 }, opacity: c && !v ? c.a : 1 }; return v ? figma.variables.setBoundVariableForPaint(p, 'color', v) : p; };
+  const solid = async (n) => { const v = await V(n); const c = colourOf((K.values || {})[n] ?? n); if (!v && !c) { if (![...missing].some((m) => typeof m === 'string' && m.startsWith(`${n} (`))) missing.say('unreached', `${n} (neither a colour nor a variable found: not painted)`); return null; } const p = { type: 'SOLID', color: c ? { r: c.rgb[0], g: c.rgb[1], b: c.rgb[2] } : { r: 0.5, g: 0.5, b: 0.5 }, opacity: c && !v ? c.a : 1 }; return v ? figma.variables.setBoundVariableForPaint(p, 'color', v) : p; };
   // a size in pixels: a contract also says one as fill, hug or a token, which are set once the part is placed
   const px = (x) => (typeof x === 'number' ? Math.max(x, 0.01) : null);
   // (each box standing in, so the layers derive cut as its component's own (`own`) are drawn in it, and in no instance)
@@ -2644,7 +2677,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
     const w = px(e.width), h = px(e.height);
     if (w || h) n.resize(w || n.width, h || n.height);
     const unsaid = ['width', 'height'].filter((k) => e[k] == null);
-    if (unsaid.length) missing.add(`${e.name || e.component}'s stand-in ${unsaid.length === 2 ? 'size' : unsaid[0]} (none stated: left at Figma's own)`);
+    if (unsaid.length) missing.say('unstated', `${e.name || e.component}'s stand-in ${unsaid.length === 2 ? 'size' : unsaid[0]} (none stated: left at Figma's own)`);
   };
   // two sizes that read back apart, at the hundredth a reading keeps: a vector Figma sized to its paths at 33.574 against
   // 33.58 is under 0.01 apart and was never resized, so it read back 33.57 (material3's loading indicator, 2026-12-08)
@@ -2664,7 +2697,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
     const flowing = (x) => !!x && 'layoutMode' in x && x.layoutMode !== 'NONE', own = flowing(n) || n.type === 'TEXT', under = flowing(n.parent) && n.layoutPositioning !== 'ABSOLUTE';
     const why = !own && !under ? 'it is neither an auto layout, nor in one, nor a text' : want === 'FILL' && !under ? (n.layoutPositioning === 'ABSOLUTE' ? 'it is placed absolutely in its auto layout' : 'its parent has no auto layout') : want === 'HUG' && !own ? 'it has no auto layout of its own' : null;
     if (!why) { n[axis] = want; return true; }
-    missing.add(`${label}'s ${axis === 'layoutSizingHorizontal' ? 'width' : 'height'} set ${want.toLowerCase()} (${why}: Figma refuses any sizing there; drawn at its size)`);
+    missing.say('no-figma-form', `${label}'s ${axis === 'layoutSizingHorizontal' ? 'width' : 'height'} set ${want.toLowerCase()} (${why}: Figma refuses any sizing there; drawn at its size)`);
     return false;
   };
   const resizeKeeping = (n, k, at) => { const other = k === 'width' ? 'layoutSizingVertical' : 'layoutSizingHorizontal', was = other in n ? n[other] : null; n.resize(k === 'width' ? at : n.width, k === 'height' ? at : n.height); if (was && n[other] !== was) sizeAs(n, other, was); };
@@ -2676,10 +2709,10 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   // network Figma does not hand over, or a radius no vertex is at, is said, the vertex left square
   const roundVertices = async (node, e, missing) => {
     const vn = node.vectorNetwork;
-    if (!vn || !Array.isArray(vn.vertices)) { missing.add(`${e.name || 'a vector'}'s corner radii (no vector network to round)`); return; }
+    if (!vn || !Array.isArray(vn.vertices)) { missing.say('no-figma-form', `${e.name || 'a vector'}'s corner radii (no vector network to round)`); return; }
     const at = (v) => e.vertexRadii.find(([x, y]) => Math.abs(x - v.x) <= 0.01 && Math.abs(y - v.y) <= 0.01);
     const unplaced = e.vertexRadii.filter(([x, y]) => !vn.vertices.some((v) => Math.abs(x - v.x) <= 0.01 && Math.abs(y - v.y) <= 0.01));
-    if (unplaced.length) missing.add(`${e.name || 'a vector'}'s corner radius at ${unplaced.map(([x, y]) => `${x},${y}`).join(' ')} (no vertex there)`);
+    if (unplaced.length) missing.say('undrawn', `${e.name || 'a vector'}'s corner radius at ${unplaced.map(([x, y]) => `${x},${y}`).join(' ')} (no vertex there)`);
     await node.setVectorNetworkAsync({ ...vn, vertices: vn.vertices.map((v) => { const r = at(v); return r ? { ...v, cornerRadius: r[2] } : v; }) });
   };
   // (a name with neither a variable reached nor a value, one V does not take for a token's (no slash, not in the
@@ -2693,7 +2726,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
     if (P.screen) try { const r = v.resolveForConsumer(node); if (r && typeof r.value === 'number') { node[field] = r.value; return `${name} on ${node.name}'s ${field} (${why}): its value ${r.value} drawn unbound`; } } catch (x) { /* no value to draw */ }
     return `${name} on ${node.name}'s ${field} (${why})`;
   };
-  const num = async (node, field, n) => { const v = await V(n); const raw = typeof n === 'number' ? n : (K.values || {})[n]; if (v) { try { node.setBoundVariable(field, v); } catch (err) { missing.add(refusedBinding(node, field, n, v, err)); } } else if (typeof raw === 'number') { if (node.boundVariables && node.boundVariables[field]) node.setBoundVariable(field, null); node[field] = field === 'opacity' && typeof n === 'string' ? raw / 100 : raw; } else if (typeof n === 'string' && !missing.has(n)) missing.add(`${n} (${field}: no variable of that name in the tokens, nor a value)`); };
+  const num = async (node, field, n) => { const v = await V(n); const raw = typeof n === 'number' ? n : (K.values || {})[n]; if (v) { try { node.setBoundVariable(field, v); } catch (err) { missing.say('refused', refusedBinding(node, field, n, v, err)); } } else if (typeof raw === 'number') { if (node.boundVariables && node.boundVariables[field]) node.setBoundVariable(field, null); node[field] = field === 'opacity' && typeof n === 'string' ? raw / 100 : raw; } else if (typeof n === 'string' && !missing.has(n)) missing.say('unreached', `${n} (${field}: no variable of that name in the tokens, nor a value)`); };
   // alignment and sizing words, from the one table every direction reads (rules.mjs), handed in as data
   const ALIGN = P.align, SIZE = P.size;
   const styles = {}, fonts = {}, icons = {}, sets = {}, effects = {}, toEffect = [], toSpread = [], fillStyles = {}, toFill = [];
@@ -2718,7 +2751,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
     // (an icon imported as a component, once per key in the drawing's cache of mains: one the library lacks is its one
     // row, never a refusal. The icons fill the cache first, so a set reaches here only from the library's own file
     // (own, ownKeys), a key it holds as a set's: its default variant placed, a defensive branch)
-    ...assets.map(async (a) => { const key = K.icons && K.icons[a]; if (!key) return; if (!mains.has(key)) mains.set(key, tried(`icon ${a}`, () => own(key, () => figma.importComponentByKeyAsync(key)))); const m = await mains.get(key); if (m && m.type === 'COMPONENT_SET') missing.add(`icon ${a} (its key is a set's: which variant is not stated)`); else icons[a] = m; }),
+    ...assets.map(async (a) => { const key = K.icons && K.icons[a]; if (!key) return; if (!mains.has(key)) mains.set(key, tried(`icon ${a}`, () => own(key, () => figma.importComponentByKeyAsync(key)))); const m = await mains.get(key); if (m && m.type === 'COMPONENT_SET') missing.say('ambiguous', `icon ${a} (its key is a set's: which variant is not stated)`); else icons[a] = m; }),
     // the font a new text is made in, as Figma gives it (no font named here): loaded before any text is written
     (async () => { const f = await tried('the font of a new text', () => { const t = figma.createText(), f = t.fontName; t.remove(); return f; }, 'font'); newFont = !!f && await loadFont(f); })(),
     // a component Figma never publishes (`_`, `.`) has no key that imports: placed from this file's own page instead
@@ -2729,7 +2762,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   await Promise.all(Object.values(styles).filter(Boolean).map(async (st) => {
     const f = fontOf(st);
     // (a font withheld and found nowhere: said, never drawn silently in the font a new text is made in)
-    if (!f) { missing.add(`font of ${st.name} (its copy withholds its font, and neither a text using it nor the snapshot's tokens name one)`); fonts.null = false; return; }
+    if (!f) { missing.say('unstated', `font of ${st.name} (its copy withholds its font, and neither a text using it nor the snapshot's tokens name one)`); fonts.null = false; return; }
     fonts[JSON.stringify(f)] = await loadFont(f);
   }));
   // a text no style names, by its values (rules.mjs typeValue: `literal 14/20 semibold italic Glyphic Sans`): its
@@ -2740,8 +2773,8 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   for (const t of typos) {
     const key = K.styles && K.styles[t], v = key && !styles[key] && K.styleValues && K.styleValues[key];
     if (!v) continue;
-    if (await loadFont(v.fontName)) { literals[t] = v; missing.add(`${t} (its style binds a variable hidden from publishing: drawn in its recorded values, unlinked)`); }
-    else missing.add(`${t} (its style binds a variable hidden from publishing, and its face ${v.fontName.family} ${v.fontName.style} does not load: not written)`);
+    if (await loadFont(v.fontName)) { literals[t] = v; missing.say('unlinked', `${t} (its style binds a variable hidden from publishing: drawn in its recorded values, unlinked)`); }
+    else missing.say('unreached', `${t} (its style binds a variable hidden from publishing, and its face ${v.fontName.family} ${v.fontName.style} does not load: not written)`);
   }
   let listed = null;
   for (const [t, { values: v, fields }] of typeOf) {
@@ -2757,13 +2790,13 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
     const loads = !!face && await loadFont(face);
     if (!loads) why.push(typeof family !== 'string' ? `no value held for its family${v.family && v.family.token ? ` ${v.family.token}` : ''}` : `no face of ${family} for ${typeof named === 'string' ? named : `${word || weight || 'a weight not stated'}${v.italic ? ' italic' : ''}`} loads`);
     // (a literal with no face is not drawn at all, as its one value; a text held by its fields keeps the ones that need none)
-    if (!fields) { if (loads) literals[t] = { fontName: { family: face.family, style: face.style }, size, lineHeight: leading }; else missing.add(`${t} (${why[0]})`); continue; }
+    if (!fields) { if (loads) literals[t] = { fontName: { family: face.family, style: face.style }, size, lineHeight: leading }; else missing.say('unreached', `${t} (${why[0]})`); continue; }
     if (typeof size !== 'number') why.push(`no size ${v.size && v.size.token ? `held for ${v.size.token}` : 'stated'}`);
     if (leading === undefined && v.lineHeight) why.push(`no line height held for ${v.lineHeight.token}`);
     const axes = Object.entries(v.axes || {}).filter(([, x]) => typeof x === 'number');
     for (const [a, x] of Object.entries(v.axes || {})) if (typeof x !== 'number') why.push(`no number recorded for its axis ${a}`);
     literals[t] = { fontName: loads ? { family: face.family, style: face.style } : null, ...(axes.length && { axes: Object.fromEntries(axes) }), ...(typeof size === 'number' && { size }), ...(leading !== undefined && { lineHeight: leading }) };
-    for (const w of why) missing.add(`${t} (${w})`);
+    for (const w of why) missing.say('unreached', `${t} (${w})`);
   }
   const leadingValue = (v) => (!v || v === 'auto' ? { unit: 'AUTO' } : /%$/.test(String(v)) ? { unit: 'PERCENT', value: parseFloat(v) } : { unit: 'PIXELS', value: +v });
   // of a text's own values, those the layer does not hold already (a placed text: a value written again is an override);
@@ -2780,8 +2813,8 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
     const face = (f) => { if (at) n.setRangeFontName(...at, f); else n.fontName = f; };
     if (lit.fontName) {
       if (!lit.axes) face(lit.fontName);
-      else try { face({ ...lit.fontName, variationSettings: lit.axes }); } catch (x) { missing.add(`${who}'s axes ${Object.keys(lit.axes).join(', ')} (${String((x && x.message) || x).split('\n')[0]})`); face(lit.fontName); }
-    } else if (lit.axes) missing.add(`${who}'s axes ${Object.keys(lit.axes).join(', ')} (no face of it loaded: not set)`);
+      else try { face({ ...lit.fontName, variationSettings: lit.axes }); } catch (x) { missing.say('refused', `${who}'s axes ${Object.keys(lit.axes).join(', ')} (${String((x && x.message) || x).split('\n')[0]})`); face(lit.fontName); }
+    } else if (lit.axes) missing.say('unreached', `${who}'s axes ${Object.keys(lit.axes).join(', ')} (no face of it loaded: not set)`);
     if (lit.size !== undefined) { if (at) n.setRangeFontSize(...at, lit.size); else n.fontSize = lit.size; }
     if ('lineHeight' in lit) { const v = leadingValue(lit.lineHeight); if (at) n.setRangeLineHeight(...at, v); else n.lineHeight = v; }
   };
@@ -2790,11 +2823,11 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   const typeBind = async (n, x, who, at = null) => {
     for (const [field, name] of typeRead(x).bound) {
       const v = await V(name);
-      if (!v) { if (![...missing].some((m) => typeof m === 'string' && (m === name || m.startsWith(`${name} (`)))) missing.add(`${name} (${who}'s ${field}: no variable of that name in the tokens)`); continue; }
+      if (!v) { if (![...missing].some((m) => typeof m === 'string' && (m === name || m.startsWith(`${name} (`)))) missing.say('unreached', `${name} (${who}'s ${field}: no variable of that name in the tokens)`); continue; }
       // (held on every word: boundVariables lists one a part alone binds too, figma-fact:part-bound-reads-as-bound)
       const now = !at && n.boundVariables && n.boundVariables[field] && n.characters ? n.getRangeBoundVariable(0, n.characters.length, field) : null;
       if (now && now.id === v.id) continue;
-      try { if (at) n.setRangeBoundVariable(...at, field, v); else n.setBoundVariable(field, v); } catch (err) { missing.add(`${name} on ${who}'s ${field} (${String((err && err.message) || err).split('\n')[0]})`); }
+      try { if (at) n.setRangeBoundVariable(...at, field, v); else n.setBoundVariable(field, v); } catch (err) { missing.say('refused', `${name} on ${who}'s ${field} (${String((err && err.message) || err).split('\n')[0]})`); }
     }
   };
   // a text's style is applied at the end, all at once (it is the one call per layer left)
@@ -2835,7 +2868,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   };
   const withProps = async (n, e) => {
     // (a font of its words not loaded: its props, which rebuild those words, are not set, said)
-    if (!(await fontsOf(n))) { missing.add(`${e.component || n.name}'s props (a font of its words did not load: not set)`); return; }
+    if (!(await fontsOf(n))) { missing.say('unreached', `${e.component || n.name}'s props (a font of its words did not load: not set)`); return; }
     const defs = n.componentProperties;
     // its props set in one call, not one a prop: each call rebuilds the instance, and a slider's 1,560 placed instances
     // took 4,262. Set in the contract's order, a swap's before what follows it; a call Figma refuses, made again a prop at
@@ -2844,7 +2877,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
     const set = (list) => {
       if (!list.length) return;
       step(`setProperties on ${n.name}`);
-      try { n.setProperties(Object.fromEntries(list.map(([key, [, , val]]) => [key, val]))); } catch { for (const [key, [k, v, val]] of list) try { n.setProperties({ [key]: val }); } catch (err) { missing.add(`${e.component} ${k}=${v} (${err.message})`); } }
+      try { n.setProperties(Object.fromEntries(list.map(([key, [, , val]]) => [key, val]))); } catch { for (const [key, [k, v, val]] of list) try { n.setProperties({ [key]: val }); } catch (err) { missing.say('refused', `${e.component} ${k}=${v} (${err.message})`); } }
     };
     // (only a value that differs from the one it has now: one set equal still marks the instance overridden, and the walk
     // then records its layers on the drawn side alone, 2026-12-01. A variant that changes may change the rest (a text
@@ -2861,7 +2894,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
     const given = Object.entries(e.with || {}), variantOf = ([k, v]) => { const key = propKeyFor(defs, k, v); return !!key && defs[key].type === 'VARIANT'; };
     for (const [k, v] of [...given.filter(variantOf), ...given.filter((x) => !variantOf(x))]) {
       const key = propKeyFor(defs, k, v);
-      if (!key) { missing.add(Object.keys(defs).some((x) => bareProp(x) === k) ? `${e.component} ${k}=${v} (several properties of that name, not one alone of its value's type, and the contract does not state which by its key: not set)` : `${e.component} ${k}=${v} on ${e.name || n.name} (it has no property of that name: not set)`); continue; }
+      if (!key) { missing.say((Object.keys(defs).some((x) => bareProp(x) === k) ? 'ambiguous' : 'unreached'), Object.keys(defs).some((x) => bareProp(x) === k) ? `${e.component} ${k}=${v} (several properties of that name, not one alone of its value's type, and the contract does not state which by its key: not set)` : `${e.component} ${k}=${v} on ${e.name || n.name} (it has no property of that name: not set)`); continue; }
       // a swap names the component by its last name ("x" for Icon/x), and by the key the library's walk found it by where
       // it found one (e.withKeys): set to the component of that key, else of that name, a set's at the variant now in
       // place (a 16 for a 16), even where the variant drawn hides it
@@ -2873,13 +2906,13 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
         // first variant or the key derive found by name below it (no-guess audit row 57). None recorded, said
         if (byIds) {
           const sw = e.rec && e.rec.swaps && e.rec.swaps[k];
-          if (!K.idsRecorded) { missing.add(`${e.component} ${k}=${v} (its swap not recorded by key: retake at 0.135.0)`); continue; }
-          if (!sw || (!sw.key && !K.ownFile)) { missing.add(`${e.component} ${k}=${v} (${sw ? 'its component has no key: another file cannot import it' : 'no component recorded for its swap'})`); continue; }
+          if (!K.idsRecorded) { missing.say('unstated', `${e.component} ${k}=${v} (its swap not recorded by key: retake at 0.135.0)`); continue; }
+          if (!sw || (!sw.key && !K.ownFile)) { missing.say((sw ? 'unreached' : 'unstated'), `${e.component} ${k}=${v} (${sw ? 'its component has no key: another file cannot import it' : 'no component recorded for its swap'})`); continue; }
           const cur = await answer(`the component ${k} swaps in now`, () => figma.getNodeByIdAsync((now()[key] || defs[key]).value), 'local');
           if (cur && (K.ownFile ? cur.id === sw.id : !!sw.key && cur.key === sw.key)) continue;
           const byId = K.ownFile ? await read(`the component ${sw.id}`, () => figma.getNodeByIdAsync(sw.id)) : null;
           const to = byId && byId.type === 'COMPONENT' && (!sw.key || byId.key === sw.key) ? byId : sw.key ? await importMain(`${k}=${v}`, sw.key, v) : null;
-          if (to && to.type === 'COMPONENT') { step(`setProperties on ${n.name}`); try { n.setProperties({ [key]: to.id }); } catch (err) { missing.add(`${e.component} ${k}=${v} (${err.message})`); } } else missing.add(`${e.component} ${k}=${v} (its recorded component ${sw.key || sw.id} was not reached)`);
+          if (to && to.type === 'COMPONENT') { step(`setProperties on ${n.name}`); try { n.setProperties({ [key]: to.id }); } catch (err) { missing.say('refused', `${e.component} ${k}=${v} (${err.message})`); } } else missing.say('unreached', `${e.component} ${k}=${v} (its recorded component ${sw.key || sw.id} was not reached)`);
           continue;
         }
         const cur = await answer(`the component ${k} swaps in now`, () => figma.getNodeByIdAsync((now()[key] || defs[key]).value), 'local');
@@ -2893,15 +2926,15 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
         const keys = byKey ? [byKey] : cname ? Object.values(K.variants[cname]) : null;
         const keyed = (c) => !!c && ((!!c.key && keys.includes(c.key)) || (!!c.parent && c.parent.type === 'COMPONENT_SET' && !!c.parent.key && keys.includes(c.parent.key)));
         if (keys ? keyed(cur) : is(curName)) continue;
-        if (!byKey && e.swapUnkeyed) missing.add(`${e.component} ${k}=${v} (no key for it: ${e.swapUnkeyed}; drawn by its name)`);
-        if (!cname) { missing.add(`${k}=${v} (not found in the library)`); continue; }
+        if (!byKey && e.swapUnkeyed) missing.say('unstated', `${e.component} ${k}=${v} (no key for it: ${e.swapUnkeyed}; drawn by its name)`);
+        if (!cname) { missing.say('unreached', `${k}=${v} (not found in the library)`); continue; }
         const first = byKey || Object.values(K.variants[cname])[0];
         // (imported once per key, importMain: each instance asking again made a key Figma never answers cost every instance
         // its two waits, and one variant of three dozen nested icon buttons outran the drawing's nine minutes, 74eb0ecf)
         const got = await importMain(cname, first, cname);
         const same = (c) => cur && cur.variantProperties && c.variantProperties && Object.entries(cur.variantProperties).every(([pk, pv]) => c.variantProperties[pk] === pv);
         const to = got && got.type === 'COMPONENT_SET' ? got.children.find(same) || got.defaultVariant : got;
-        if (to) { step(`setProperties on ${n.name}`); try { n.setProperties({ [key]: to.id }); } catch (err) { missing.add(`${e.component} ${k}=${v} (${err.message})`); } } else missing.add(`${k}=${v} (its key would not import)`);
+        if (to) { step(`setProperties on ${n.name}`); try { n.setProperties({ [key]: to.id }); } catch (err) { missing.say('refused', `${e.component} ${k}=${v} (${err.message})`); } } else missing.say('unreached', `${k}=${v} (its key would not import)`);
         continue;
       }
       // (a boolean word as the axis spells it: a reading says True where the design's axis says true; the same value)
@@ -2958,7 +2991,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
       let xs = pg.children.filter((c) => (c.type === 'COMPONENT_SET' || c.type === 'COMPONENT') && c.getSharedPluginData(DATA_NS, 'library-key') === e.key);
       if (xs.length > 1) { let rec = {}; try { rec = JSON.parse(pg.getSharedPluginData(DATA_NS, 'drawings') || '{}'); } catch (err) { rec = {}; } const cur = Object.values(rec.by || {}); xs = xs.filter((c) => cur.includes(c.id)); }
       if (xs.length === 1) hit = xs[0];
-      else if (xs.length > 1) missing.add(`${e.component} (${xs.length} drawings in this file stamped with its key ${e.key}: which one is not stated)`);
+      else if (xs.length > 1) missing.say('ambiguous', `${e.component} (${xs.length} drawings in this file stamped with its key ${e.key}: which one is not stated)`);
     }
     stamped.set(e.key, hit);
     return hit;
@@ -2979,7 +3012,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   // a part's variant among a set's, by variantFor; the image axis is the settings', one unsaid is said once
   const imageAxis = (e) => (k, options) => {
     const img = imageOptionOf(k, options, P.imageVariants && Object.prototype.hasOwnProperty.call(P.imageVariants, e.component) ? P.imageVariants[e.component] : undefined);
-    if (img.said && e.image) missing.add(`${e.component}: ${img.said}`);
+    if (img.said && e.image) missing.say('unreached', `${e.component}: ${img.said}`);
     return img.option;
   };
   const chosenOf = (names, e, dflt) => variantFor(names, e, { dflt, sizeAxis: P.sizeAxis, imageOf: imageAxis(e) });
@@ -3001,16 +3034,16 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
     // the one it should be by key where both say one (two libraries' Buttons share a name), else by name
     if (owner && (e.key && owner.key ? owner.key === e.key : owner.name === e.component)) return;
     const vs = K.variants && K.variants[e.component] && variantsOf(e);
-    if (!vs) { missing.add(`${e.component} (not found in the library)`); return; }
+    if (!vs) { missing.say('unreached', `${e.component} (not found in the library)`); return; }
     // (a walked contract's: the one variant whose every value its props state, never the most matching or the first of a
     // tie, no-guess audit row 57)
     const exact = byIds ? exactVariants(Object.keys(vs), e) : null;
-    if (exact && exact.length !== 1) { missing.add(`${e.component} (${exact.length ? `${exact.length} variants` : 'no variant'} of the values its props state: not swapped)`); return; }
+    if (exact && exact.length !== 1) { missing.say((exact.length ? 'ambiguous' : 'unreached'), `${e.component} (${exact.length ? `${exact.length} variants` : 'no variant'} of the values its props state: not swapped)`); return; }
     // the key is the component set's when the main is a variant, the component's when it stands alone
     const got = exact ? await importMain(`${e.component} ${exact[0]}`, vs[exact[0]], e.component) : null, pick = exact ? null : await chosenMain(vs, e);
-    if (pick && pick.said) { missing.add(`${unchosen(e, pick.said)}: not swapped`); return; }
+    if (pick && pick.said) { missing.say('ambiguous', `${unchosen(e, pick.said)}: not swapped`); return; }
     const comp = pick ? pick.main : got && got.type === 'COMPONENT_SET' ? got.children.find((c) => c.name === exact[0]) || got.defaultVariant : got, name = comp ? comp.name : '';
-    if (comp) { step(`swapComponent on ${n.name}`); try { n.swapComponent(comp); } catch (err) { missing.add(`${e.component} ${name} (the swap was refused: ${String(err && err.message || err).split('\n')[0]})`); } } else missing.add(`${e.component} (its key would not import)`);
+    if (comp) { step(`swapComponent on ${n.name}`); try { n.swapComponent(comp); } catch (err) { missing.say('refused', `${e.component} ${name} (the swap was refused: ${String(err && err.message || err).split('\n')[0]})`); } } else missing.say('unreached', `${e.component} (its key would not import)`);
   };
   // a value the contract gives a layer inside an instance, set only where the instance draws another: a value it
   // already draws is no override
@@ -3075,16 +3108,16 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
     // (an image by its kind alone, as the style records it; a part that holds no colour of its own takes the style alone,
     // derive's: a paint its layer shows at no opacity)
     const said = saidOf(paint);
-    if (rec && (said.length || [].concat(paint ?? []).includes('none')) && JSON.stringify(rec) !== JSON.stringify(said)) { missing.add(`colour style ${e.fillStyle} (it no longer matches its colour: ${kept ? 'the style kept, as its component has it' : 'the colour drawn'})`); return; }
+    if (rec && (said.length || [].concat(paint ?? []).includes('none')) && JSON.stringify(rec) !== JSON.stringify(said)) { missing.say('unlinked', `colour style ${e.fillStyle} (it no longer matches its colour: ${kept ? 'the style kept, as its component has it' : 'the colour drawn'})`); return; }
     if (kept) return;
-    const key = K.fillStyles && K.fillStyles[e.fillStyle], st = key && fillStyles[key]; if (!st) missing.add(`colour style ${e.fillStyle}`); else if (n.fillStyleId !== st.id) toFill.push([n, st, e.fillStyle]); };
+    const key = K.fillStyles && K.fillStyles[e.fillStyle], st = key && fillStyles[key]; if (!st) missing.say('unreached', `colour style ${e.fillStyle}`); else if (n.fillStyleId !== st.id) toFill.push([n, st, e.fillStyle]); };
   // a stroke's colour style, as a fill's: one that no longer matches the stroke drawn is said and left off
   const styleStroke = (n, e) => {
     const name = e.border && typeof e.border === 'object' && e.border.strokeStyle;
     if (!name || !('strokeStyleId' in n)) return;
     const rec = K.fillStyleColours && K.fillStyleColours[name], key = K.fillStyles && K.fillStyles[name], st = key && fillStyles[key];
-    if (rec && JSON.stringify(rec) !== JSON.stringify(saidOf(e.border.color))) missing.add(`colour style ${name} (it no longer matches its stroke: the colour drawn)`);
-    else if (!st) missing.add(`colour style ${name}`); else if (n.strokeStyleId !== st.id) toFill.push([n, st, name, 'setStrokeStyleIdAsync']);
+    if (rec && JSON.stringify(rec) !== JSON.stringify(saidOf(e.border.color))) missing.say('unlinked', `colour style ${name} (it no longer matches its stroke: the colour drawn)`);
+    else if (!st) missing.say('unreached', `colour style ${name}`); else if (n.strokeStyleId !== st.id) toFill.push([n, st, name, 'setStrokeStyleIdAsync']);
   };
   // (a paint an instance clears, `none` (P.cleared): emptied; an image, the library's picture of the layer's name, as a
   // layer the drawing makes takes it (paints), else the layer's own left as it is, said, never a solid painted grey)
@@ -3109,25 +3142,25 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   // instance's own grid keeps the main's where the design states the same)
   const gridTracks = async (n, e, id = '') => {
     const g = e.layout && e.layout.grid; if (!g) return;
-    const field = async (k, v, set) => { try { if (JSON.stringify(n[k]) !== JSON.stringify(v)) await set(); } catch (err) { missing.add(`${e.name || id || 'a grid'}'s ${k} (${String(err && err.message || err).split('\n')[0]})`); } };
+    const field = async (k, v, set) => { try { if (JSON.stringify(n[k]) !== JSON.stringify(v)) await set(); } catch (err) { missing.say('refused', `${e.name || id || 'a grid'}'s ${k} (${String(err && err.message || err).split('\n')[0]})`); } };
     if (g.rows) await field('gridRowCount', g.rows, () => { n.gridRowCount = g.rows; });
     if (g.columns) await field('gridColumnCount', g.columns, () => { n.gridColumnCount = g.columns; });
     // (a gap by the rule every gap is held to, differs: its token where the design binds one, the same token left as it is)
-    for (const [k, v] of [['gridRowGap', g.rowGap], ['gridColumnGap', g.columnGap]]) if (v != null) { try { if (await differs(n, k, v)) await num(n, k, v); } catch (err) { missing.add(`${e.name || id || 'a grid'}'s ${k} (${String(err && err.message || err).split('\n')[0]})`); } }
+    for (const [k, v] of [['gridRowGap', g.rowGap], ['gridColumnGap', g.columnGap]]) if (v != null) { try { if (await differs(n, k, v)) await num(n, k, v); } catch (err) { missing.say('refused', `${e.name || id || 'a grid'}'s ${k} (${String(err && err.message || err).split('\n')[0]})`); } }
     for (const [k, xs, count] of [['gridColumnSizes', g.columnSizes, g.columns], ['gridRowSizes', g.rowSizes, g.rows]]) {
       if (!Array.isArray(xs) || xs.length !== count) continue;
       if (JSON.stringify(trackSizes(n[k] || [])) !== JSON.stringify(trackSizes(xs))) await field(k, trackSizes(xs), () => { n[k] = trackSizes(xs); });
-      try { const said = (ts) => ts.map((t) => `${t.type}${typeof t.value === 'number' ? ` ${t.value}` : ''}`).join(', '), back = said(trackSizes(n[k] || [])), want = said(trackSizes(xs)); if (back !== want) missing.add(`${e.name || id || 'a grid'}'s ${k} (Figma kept ${back} for ${want})`); } catch (x) { /* none to read */ }
+      try { const said = (ts) => ts.map((t) => `${t.type}${typeof t.value === 'number' ? ` ${t.value}` : ''}`).join(', '), back = said(trackSizes(n[k] || [])), want = said(trackSizes(xs)); if (back !== want) missing.say('refused', `${e.name || id || 'a grid'}'s ${k} (Figma kept ${back} for ${want})`); } catch (x) { /* none to read */ }
     }
     // (the counts read back too: one Figma kept otherwise is said)
-    for (const [k, v] of [['gridRowCount', g.rows], ['gridColumnCount', g.columns]]) if (v && n[k] !== v) missing.add(`${e.name || id || 'a grid'}'s ${k} (Figma kept ${n[k]} for ${v})`);
+    for (const [k, v] of [['gridRowCount', g.rows], ['gridColumnCount', g.columns]]) if (v && n[k] !== v) missing.say('refused', `${e.name || id || 'a grid'}'s ${k} (Figma kept ${n[k]} for ${v})`);
     // (last: under gridAutoTracks ROWS Figma counts the rows itself and refuses a gridRowCount written)
     for (const k of ['gridAutoTracks', 'gridItemsPositioning']) if (g[k]) await field(k, g[k], () => { n[k] = g[k]; });
   };
   // how a wrap's tracks share the room across (counterAxisAlignContent, only where it wraps: Figma refuses it elsewhere)
   const tracksShare = (n, e) => {
     const v = e.layout.counterAxisAlignContent; if (!v || n.counterAxisAlignContent === v) return;
-    if (n.layoutWrap === 'WRAP') n.counterAxisAlignContent = v; else missing.add(`${e.name || n.name}'s tracks' spacing across, ${v} (its layout does not wrap: not set)`);
+    if (n.layoutWrap === 'WRAP') n.counterAxisAlignContent = v; else missing.say('no-figma-form', `${e.name || n.name}'s tracks' spacing across, ${v} (its layout does not wrap: not set)`);
   };
   const layoutOver = async (n, e, inside = false) => {
     if (n.type !== 'INSTANCE' && !inside) return;
@@ -3143,11 +3176,11 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
     const pa = ALIGN[e.layout.align], ca = ALIGN[e.layout.crossAlign];
     if (pa && n.primaryAxisAlignItems !== pa) n.primaryAxisAlignItems = pa;
     if (ca && n.counterAxisAlignItems !== ca) n.counterAxisAlignItems = ca;
-    if (!pa || !ca) missing.add(`${e.name || n.name}'s alignment (not stated: left as it is)`);
+    if (!pa || !ca) missing.say('unstated', `${e.name || n.name}'s alignment (not stated: left as it is)`);
     // (which child paints on top, where the design turns it there: a toggletip instance's first layer on top, its
     // component's last. Only that way: a contract that says none cannot tell false from a walk before the snapshot
     // recorded stacking (0.62.0), so a component's own first-on-top is left as it is)
-    if (e.layout.firstOnTop && 'itemReverseZIndex' in n && !n.itemReverseZIndex) { try { n.itemReverseZIndex = true; } catch (err) { missing.add(`${n.name}'s first layer on top (refused: ${String(err && err.message || err).split('\n')[0]})`); } }
+    if (e.layout.firstOnTop && 'itemReverseZIndex' in n && !n.itemReverseZIndex) { try { n.itemReverseZIndex = true; } catch (err) { missing.say('refused', `${n.name}'s first layer on top (refused: ${String(err && err.message || err).split('\n')[0]})`); } }
     if (e.layout.gap != null && await differs(n, 'itemSpacing', e.layout.gap)) await num(n, 'itemSpacing', e.layout.gap);
     tracksShare(n, e);
     const pad = e.layout.padding || {};
@@ -3164,7 +3197,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   // whether a placed layer clips, where the contract says (hidden, or UNCLIPPED's visible) and it differs: a reading from
   // code states it too, as it read it
   // (a look the contract states that this kind of layer holds none of is said, never skipped in silence)
-  const holds = (n, e, field, what) => { if (field in n) return true; missing.add(`${e.name || n.name}'s ${what} (a ${n.type.toLowerCase()} holds none)`); return false; };
+  const holds = (n, e, field, what) => { if (field in n) return true; missing.say('no-figma-form', `${e.name || n.name}'s ${what} (a ${n.type.toLowerCase()} holds none)`); return false; };
   const clipOver = (n, e) => { const want = e.overflow != null ? e.overflow === 'hidden' : e.folded ? true : e.walked && n.type === 'INSTANCE' ? false : null; if (want != null && 'clipsContent' in n && n.clipsContent !== want) n.clipsContent = want; };
   // a kept layer's opacity where the design sets one there (a disabled state's glyph at 0.38, inside its icon): set where
   // it differs, as its other looks are, a value written again standing as an override the design never made; unsaid, its
@@ -3181,8 +3214,8 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
     if (e.shadow && e.shadow !== P.cleared && !holds(n, e, 'effects', 'shadow')) return;
     // (a shadow an instance clears, `none` (P.cleared): its effects emptied, the style with them)
     if (e.shadow === P.cleared) { if ('effects' in n && n.effects.length) n.effects = []; }
-    else if (e.shadow && typeof e.shadow === 'object' && 'effects' in n) { const fx = await effectsOf(e.shadow.layers); if (Array.isArray(fx)) { if (!P.fromCode || painted(fx) !== painted(n.effects)) { n.effects = fx; toSpread.push([n, { effects: fx }, e.name || n.name]); } } else missing.add(`${e.name || 'a layer'}'s ${fx ? fx.refused : 'shadow (an effect with no style, a layer of which this drawing cannot paint)'}`); }
-    else if (e.shadow && 'effectStyleId' in n) { if (!effects[e.shadow]) missing.add(`shadow ${e.shadow}`); else if (n.effectStyleId !== effects[e.shadow].id) { toEffect.push([n, effects[e.shadow], e.shadow]); toSpread.push([n, effects[e.shadow], e.name || n.name]); } }
+    else if (e.shadow && typeof e.shadow === 'object' && 'effects' in n) { const fx = await effectsOf(e.shadow.layers); if (Array.isArray(fx)) { if (!P.fromCode || painted(fx) !== painted(n.effects)) { n.effects = fx; toSpread.push([n, { effects: fx }, e.name || n.name]); } } else missing.say('no-figma-form', `${e.name || 'a layer'}'s ${fx ? fx.refused : 'shadow (an effect with no style, a layer of which this drawing cannot paint)'}`); }
+    else if (e.shadow && 'effectStyleId' in n) { if (!effects[e.shadow]) missing.say('unreached', `shadow ${e.shadow}`); else if (n.effectStyleId !== effects[e.shadow].id) { toEffect.push([n, effects[e.shadow], e.shadow]); toSpread.push([n, effects[e.shadow], e.name || n.name]); } }
   };
   // what a layer holds under Figma's own name for it, written as stated where it differs, on a layer made and on one inside
   // a placed instance; one its kind of layer has not, or Figma refuses, is said
@@ -3190,23 +3223,23 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
     const put = (field, value, what) => {
       if (value === undefined) return;
       if (!holds(n, e, field, what)) return;
-      try { if (JSON.stringify(n[field]) !== JSON.stringify(value)) n[field] = value; } catch (x) { missing.add(`${e.name || n.name}'s ${what} (${String(x && x.message || x).split('\n')[0]})`); }
+      try { if (JSON.stringify(n[field]) !== JSON.stringify(value)) n[field] = value; } catch (x) { missing.say('refused', `${e.name || n.name}'s ${what} (${String(x && x.message || x).split('\n')[0]})`); }
     };
     // (`none` (P.cleared): what its component holds and this one took off)
     if (e.targetAspectRatio === P.cleared && n.targetAspectRatio) n.unlockAspectRatio();
     put('cornerSmoothing', n.type === 'LINE' ? undefined : e.smoothing, 'corner smoothing'); put('isMask', e.mask, 'mask'); put('layoutGrids', e.layoutGrids === P.cleared ? [] : e.layoutGrids, 'layout grids'); put('maskType', e.maskType, 'mask type'); put('overflowDirection', e.overflowDirection === P.cleared ? 'NONE' : e.overflowDirection, 'scrolling');
     if (e.border && typeof e.border === 'object') put('variableWidthStrokeProperties', e.border.variableWidthStrokeProperties, 'stroke width profile');
-    if (e.leadingTrim) { if (n.type === 'TEXT' && (n.fontName === figma.mixed || !(await loadFont(n.fontName)))) missing.add(`${e.name || n.name}'s leading trim (its font did not load: not set)`); else put('leadingTrim', e.leadingTrim, 'leading trim'); }
+    if (e.leadingTrim) { if (n.type === 'TEXT' && (n.fontName === figma.mixed || !(await loadFont(n.fontName)))) missing.say('unreached', `${e.name || n.name}'s leading trim (its font did not load: not set)`); else put('leadingTrim', e.leadingTrim, 'leading trim'); }
     // (a link to a layer names one of the library's own file: written where this file holds it)
-    if (e.hyperlink) { if (e.hyperlink.type === 'NODE' && !(await read(`the layer ${e.hyperlink.value}`, () => figma.getNodeByIdAsync(e.hyperlink.value)))) missing.add(`${e.name || n.name}'s link (to the layer ${e.hyperlink.value}, which this file does not hold)`); else put('hyperlink', e.hyperlink, 'link'); }
+    if (e.hyperlink) { if (e.hyperlink.type === 'NODE' && !(await read(`the layer ${e.hyperlink.value}`, () => figma.getNodeByIdAsync(e.hyperlink.value)))) missing.say('unreached', `${e.name || n.name}'s link (to the layer ${e.hyperlink.value}, which this file does not hold)`); else put('hyperlink', e.hyperlink, 'link'); }
     // (TextNode.openTypeFeatures is readonly, plugin-api.d.ts:9832, with no setter beside it)
-    if (e.openTypeFeatures) missing.add(`${e.name || n.name}'s OpenType features ${Object.entries(e.openTypeFeatures).map(([k, on]) => `${k} ${on ? 'on' : 'off'}`).join(', ')} (the plugin API reads them and writes none)`);
+    if (e.openTypeFeatures) missing.say('no-figma-form', `${e.name || n.name}'s OpenType features ${Object.entries(e.openTypeFeatures).map(([k, on]) => `${k} ${on ? 'on' : 'off'}`).join(', ')} (the plugin API reads them and writes none)`);
     if (e.annotations) {
       if (!noteKinds) noteKinds = tried('the note categories', () => figma.annotations.getAnnotationCategoriesAsync());
       const kinds = (await noteKinds) || [];
       put('annotations', e.annotations.map((a) => {
         const kind = a.category ? kinds.filter((c) => c.label === a.category) : [];
-        if (a.category && kind.length !== 1) missing.add(`${e.name || n.name}'s note category ${a.category} (${kind.length ? 'several' : 'none'} of that name in this file: the note written without it)`);
+        if (a.category && kind.length !== 1) missing.say((kind.length ? 'ambiguous' : 'unreached'), `${e.name || n.name}'s note category ${a.category} (${kind.length ? 'several' : 'none'} of that name in this file: the note written without it)`);
         return { ...(a.text && { labelMarkdown: a.text }), ...(a.properties && { properties: a.properties.map((type) => ({ type })) }), ...(kind.length === 1 && { categoryId: kind[0].id }) };
       }), 'notes');
     }
@@ -3216,7 +3249,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   // layer has not; joins that differ by vertex are not told apart in the contract, said
   const joinOn = (n, e) => {
     const { join, strokeMiterLimit: limit } = e.border;
-    if (join === 'mixed') missing.add(`${e.name || n.name}'s stroke join (mixed: which vertex has which is not stated)`);
+    if (join === 'mixed') missing.say('unstated', `${e.name || n.name}'s stroke join (mixed: which vertex has which is not stated)`);
     else if (join && 'strokeJoin' in n && n.strokeJoin !== join.toUpperCase()) n.strokeJoin = join.toUpperCase();
     if (typeof limit === 'number' && 'strokeMiterLimit' in n && n.strokeMiterLimit !== limit) n.strokeMiterLimit = limit;
   };
@@ -3242,14 +3275,14 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
       joinOn(n, e);
       // (a side whose weight the contract does not state is not written, said: no-guess audit row 91)
       const side = (i) => (Array.isArray(b.width) ? b.width[i] : b.width ?? (b.sides || {})[['top', 'end', 'bottom', 'start'][i]] ?? null);
-      if ([0, 1, 2, 3].some((i) => side(i) == null)) missing.add(`${e.name || n.name}'s stroke weight (not stated on every side: those not written)`);
+      if ([0, 1, 2, 3].some((i) => side(i) == null)) missing.say('unstated', `${e.name || n.name}'s stroke weight (not stated on every side: those not written)`);
       const fields = 'strokeTopWeight' in n ? ['strokeTopWeight', 'strokeRightWeight', 'strokeBottomWeight', 'strokeLeftWeight'] : ['strokeWeight'];
       // (a text has one weight, so one that differs by side is said; a vector or a line read with one side takes that side's)
       const sides = [0, 1, 2, 3].map(side), one = sides.find((w) => w !== 0 && w != null) ?? side(0);
-      if (fields.length === 1 && n.type === 'TEXT' && sides.some((w) => w !== one)) { if (sides.every((w) => w != null)) missing.add(`${e.name || n.name}'s stroke weight (${sides.join(', ')}: a text has one for every side, not written)`); }
+      if (fields.length === 1 && n.type === 'TEXT' && sides.some((w) => w !== one)) { if (sides.every((w) => w != null)) missing.say('no-figma-form', `${e.name || n.name}'s stroke weight (${sides.join(', ')}: a text has one for every side, not written)`); }
       else if (fields.length === 1) { if (one != null && (fresh || !(await sameNum(n, 'strokeWeight', one)))) await num(n, 'strokeWeight', one); }
       else for (const [i, f] of fields.entries()) if (side(i) != null && (fresh || !(await sameNum(n, f, side(i))))) await num(n, f, side(i));
-      if (b.dash && 'dashPattern' in n && !Array.isArray(b.dash) && [0, 1, 2, 3].every((i) => side(i) == null)) missing.add(`${e.name || n.name}'s dash (dashed, with no weight stated to draw it at: not written)`);
+      if (b.dash && 'dashPattern' in n && !Array.isArray(b.dash) && [0, 1, 2, 3].every((i) => side(i) == null)) missing.say('unstated', `${e.name || n.name}'s dash (dashed, with no weight stated to draw it at: not written)`);
       else if (b.dash && 'dashPattern' in n) { const d = Array.isArray(b.dash) ? b.dash : dashedFor(Math.max(...[0, 1, 2, 3].map(side).filter((w) => w != null))); if (JSON.stringify(n.dashPattern) !== JSON.stringify(d)) n.dashPattern = d; }
     }
     // (an ellipse and a line have no corners to round, and a vector's one radius is its own, as on a layer drawn here)
@@ -3299,20 +3332,20 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
         const st = ty.style && K.styles && styles[K.styles[ty.style]], cur = await styleNow(n);
         if (!ty.style) {
           const who = e.name || n.name, lit = literals[ty.key], own = lit ? typeUnheld(n, lit) : {}, sets = Object.keys(own).length > 0;
-          if (cur) missing.add(`${who} (${ty.key} over its main's style ${cur.name}: a placed text's own values are not drawn)`);
+          if (cur) missing.say('undrawn', `${who} (${ty.key} over its main's style ${cur.name}: a placed text's own values are not drawn)`);
           else {
-            if (!lit && !typeRead(e, P.weights).values) missing.add(`${who} (${ty.key}: not drawn)`);
+            if (!lit && !typeRead(e, P.weights).values) missing.say('undrawn', `${who} (${ty.key}: not drawn)`);
             if (sets || ty.bound.length) {
               const loads = await fontsOf(n);
-              if (sets && loads) { try { typeValues(n, own, who); } catch (err) { missing.add(`${who}'s own type values (${String((err && err.message) || err).split('\n')[0]})`); } }
-              else if (sets) missing.add(`${who} (${ty.key}: a font of it did not load: not drawn)`);
-              if (ty.bound.length) { if (loads && (!lit || lit.fontName || !ty.bound.some(([f]) => f === 'fontFamily'))) await typeBind(n, e, who); else missing.add(`${who}'s ${ty.bound.map(([f, t]) => `${f} ${t}`).join(', ')} (a font of it did not load: not bound)`); }
+              if (sets && loads) { try { typeValues(n, own, who); } catch (err) { missing.say('refused', `${who}'s own type values (${String((err && err.message) || err).split('\n')[0]})`); } }
+              else if (sets) missing.say('unreached', `${who} (${ty.key}: a font of it did not load: not drawn)`);
+              if (ty.bound.length) { if (loads && (!lit || lit.fontName || !ty.bound.some(([f]) => f === 'fontFamily'))) await typeBind(n, e, who); else missing.say('unreached', `${who}'s ${ty.bound.map(([f, t]) => `${f} ${t}`).join(', ')} (a font of it did not load: not bound)`); }
             }
           }
         }
         else if (cur && ((st && cur.id === st.id) || cur.name === ty.style)) { /* the main's already */ }
         else if (st && fonts[JSON.stringify(fontOf(st))]) toStyle.push([n, st, ty.style]);
-        else missing.add(ty.style);
+        else missing.say('unreached', ty.style);
       }
     }
     // (a vector inside an instance painted where its main paints it: its strokes where it has strokes and no fill, its
@@ -3320,7 +3353,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
     else if (e.kind === 'graphic' && n.type === 'VECTOR') {
       if (e.background === P.cleared || !paintsOn(n, 'strokes')) await paintIf(n, 'fills', e.background, true);
       else if (!paintsOn(n, 'fills')) await paintIf(n, 'strokes', e.background, true);
-      else if (e.background != null) missing.add(`${e.name || n.name}'s colour (its vector has both a fill and a stroke: which one the colour is not stated)`);
+      else if (e.background != null) missing.say('ambiguous', `${e.name || n.name}'s colour (its vector has both a fill and a stroke: which one the colour is not stated)`);
     }
     else if (e.kind !== 'text') await paintIf(n, 'fills', e.background);
     styleFill(n, e, e.kind === 'text' ? e.color : e.background);
@@ -3336,7 +3369,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
     const resize = n.type === 'TEXT' && e.autoResize && n.textAutoResize !== e.autoResize.toUpperCase();
     // a text's font is loaded only where something about it changes: a library's text is a slow load where one fails
     if (n.type === 'TEXT' && (sizes.length || resize) && n.fontName === figma.mixed) return;
-    if (n.type === 'TEXT' && (sizes.length || resize) && !(await loadFont(n.fontName))) { missing.add(`${e.name || n.name}'s sizing (its font did not load: not set)`); return; }
+    if (n.type === 'TEXT' && (sizes.length || resize) && !(await loadFont(n.fontName))) { missing.say('unreached', `${e.name || n.name}'s sizing (its font did not load: not set)`); return; }
     for (const [axis, want] of sizes) sizeAs(n, axis, want, e.name || n.name);
     if (resize) n.textAutoResize = e.autoResize.toUpperCase();
     // a length the design gives the layer there that its component's differs from (a focus ring 24 across, its
@@ -3374,7 +3407,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   // an icon's colour on each of its vectors, where that vector paints: its strokes where it has strokes and no fill, else
   // its fills; one with both is not told which, said (no-guess audit row 59)
   const paintsOn = (v, k) => Array.isArray(v[k]) && v[k].some((q) => q.visible !== false);
-  const recolour = (n, paint) => { if (!paint) return; for (const v of 'findAll' in n ? n.findAll((x) => x.type === 'VECTOR') : n.type === 'VECTOR' ? [n] : []) { if (paintsOn(v, 'strokes') && paintsOn(v, 'fills')) missing.add(`${v.name} in ${n.name}: its colour (a vector with both a fill and a stroke: which one is not stated)`); else if (paintsOn(v, 'strokes')) v.strokes = [paint]; else v.fills = [paint]; } };
+  const recolour = (n, paint) => { if (!paint) return; for (const v of 'findAll' in n ? n.findAll((x) => x.type === 'VECTOR') : n.type === 'VECTOR' ? [n] : []) { if (paintsOn(v, 'strokes') && paintsOn(v, 'fills')) missing.say('ambiguous', `${v.name} in ${n.name}: its colour (a vector with both a fill and a stroke: which one is not stated)`); else if (paintsOn(v, 'strokes')) v.strokes = [paint]; else v.fills = [paint]; } };
   const comps = [];
   for (const [vi, variant] of P.variants.entries()) {
     doing.variant = `variant ${vi + 1} of ${P.variants.length} (${variant.name})`; doing.part = ''; step('', true);
@@ -3465,7 +3498,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
       if (lost.has(id)) return;
       lost.add(id);
       let up = variant.anatomy[id].parent; while (up && variant.anatomy[up] && variant.anatomy[up].kind !== 'instance') up = variant.anatomy[up].parent;
-      missing.add(`${variant.anatomy[id].name || id} (not found again after props set on ${up ? variant.anatomy[up].name || up : 'an instance above it'} rebuilt it)`);
+      missing.say('undrawn', `${variant.anatomy[id].name || id} (not found again after props set on ${up ? variant.anatomy[up].name || up : 'an instance above it'} rebuilt it)`);
     };
     // (where each queued style's queue stood when this variant began, and the layer each node inside an instance was
     // found as, for those queued on one rebuilt since)
@@ -3481,11 +3514,11 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
     // where the nearest instance above it is a box standing in for it; elsewhere it is no part of this variant, nor in a
     // box Figma left for a font not loaded, where the instance is the part said, and nothing of it is drawn)
     const ownElsewhere = new Set();
-    for (const id of variant.ownClash || []) missing.add(`${id} in ${variant.name} (cut as a component's own differently where its booleans are shown: not drawn)`);
+    for (const id of variant.ownClash || []) missing.say('ambiguous', `${id} in ${variant.name} (cut as a component's own differently where its booleans are shown: not drawn)`);
     for (const id of ids) {
       const e = variant.anatomy[id];
       if (e.own) { let h = e.parent; while (h && variant.anatomy[h] && variant.anatomy[h].kind !== 'instance') h = variant.anatomy[h].parent; if (!h || !nodes[h] || !standIns.has(nodes[h]) || boxed.has(h)) { ownElsewhere.add(id); continue; } for (const u of [typeRead(e).key && `text style ${typeRead(e).key}`, e.asset && `icon ${e.asset}`]) if (u && (K.ownUnkeyed || []).includes(u)) unkeyedSaid(u); }
-      if (boxed.has(e.parent)) { boxed.add(id); let b = e.parent; while (boxed.has(variant.anatomy[b].parent)) b = variant.anatomy[b].parent; missing.add(`${variant.anatomy[b].name || b}'s parts (inside a box: not drawn)`); nodes[id] = nodes[e.parent]; lost.add(id); inner.add(id); continue; }
+      if (boxed.has(e.parent)) { boxed.add(id); let b = e.parent; while (boxed.has(variant.anatomy[b].parent)) b = variant.anatomy[b].parent; missing.say('undrawn', `${variant.anatomy[b].name || b}'s parts (inside a box: not drawn)`); nodes[id] = nodes[e.parent]; lost.add(id); inner.add(id); continue; }
       doing.part = id; step();
       // (the collections its bound names come from, for V: each part drawn whole before the next)
       held = e.collections || null;
@@ -3499,7 +3532,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
         if (!up) {
           let miss = e.parent; while (inner.has(miss) && variant.anatomy[miss].parent && inner.has(variant.anatomy[miss].parent) && !live(variant.anatomy[miss].parent)) miss = variant.anatomy[miss].parent;
           if (inner.has(miss)) gone(miss);
-          lost.add(id); nodes[id] = nodes[e.parent]; missing.add(`${e.name} inside ${variant.anatomy[miss].name || miss} (that layer was not found)`); continue;
+          lost.add(id); nodes[id] = nodes[e.parent]; missing.say('undrawn', `${e.name} inside ${variant.anatomy[miss].name || miss} (that layer was not found)`); continue;
         }
         const kids = 'children' in up ? up.children : [];
         // (a walked contract's by its recorded id, byRecord; any other's by its name and its number among the layers of that
@@ -3521,7 +3554,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
         // fills a slot; the samples it does not list go once every part is drawn (slotsHeld)
         const placeIn = !at && up.type === 'SLOT';
         // (a graphic not there is said, its colour never put on every vector of the instance instead, no-guess audit row 59)
-        if (!at && !placeIn) { missing.add(byIds ? `${e.name} inside ${up.name} (${whyUnfound(id)})` : `${e.name} inside ${up.name}`); nodes[id] = up; lost.add(id); continue; }
+        if (!at && !placeIn) { missing.say('undrawn', byIds ? `${e.name} inside ${up.name} (${whyUnfound(id)})` : `${e.name} inside ${up.name}`); nodes[id] = up; lost.add(id); continue; }
         levels.get(e.parent).add(id);
         // (placed in a slot the contract does not list whole, neither filled nor in a host kept whole: said. Where the
         // contract says which hosts are kept whole and the slot's instance is placed directly, the design's layer there
@@ -3530,7 +3563,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
         if (placeIn && !P.screen && !variant.anatomy[e.parent].filled && !(Array.isArray(variant.whole) && wholeAt(e.parent))) {
           const hostOf = (k) => { for (let x = variant.anatomy[k].parent; x && variant.anatomy[x]; x = variant.anatomy[x].parent) if (variant.anatomy[x].kind === 'instance') return x; return null; };
           const host = hostOf(e.parent), direct = !!host && !hostOf(host);
-          missing.add(`${e.name} in ${up.name} (placed: ${Array.isArray(variant.whole) && direct ? 'the drawn instance has no such sample' : 'not in the drawn instance'})`);
+          missing.say('undrawn', `${e.name} in ${up.name} (placed: ${Array.isArray(variant.whole) && direct ? 'the drawn instance has no such sample' : 'not in the drawn instance'})`);
         }
         if (at) {
           // (its nearest instance above, one drawn open: the plan's `open`, the contract's)
@@ -3546,7 +3579,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
             try { await override(at, e, id); } catch (err) {
               if (gone() || (err && err.busy) || !/does not exist/.test(String(err && err.message))) throw err;
               lost.delete(id); const again = live(id);
-              try { if (again && again !== at) await override(again, e, id); else throw err; } catch (err2) { if (gone() || (err2 && err2.busy)) throw err2; missing.add(`${e.name || id} (rebuilt by Figma while it was set: ${String(err2 && err2.message || err2).split('\n')[0]})`); }
+              try { if (again && again !== at) await override(again, e, id); else throw err; } catch (err2) { if (gone() || (err2 && err2.busy)) throw err2; missing.say('refused', `${e.name || id} (rebuilt by Figma while it was set: ${String(err2 && err2.message || err2).split('\n')[0]})`); }
             }
           } else await override(at, e);
           if (host && (variant.anatomy[host] || {}).open) { unpaintOpen(at, e); unstyleOpen(at, e); }
@@ -3588,15 +3621,15 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
         const styled = st && fonts[JSON.stringify(fontOf(st))];
         if (styled) { toStyle.push([n, st, ty.key]); if (!newFont) n.fontName = fontOf(st); }
         else if (lit) { if (lit.fontName || newFont) typeValues(n, lit, e.name || 'a text'); }
-        else if (!parsed.has(ty.key)) missing.add(ty.key || e.typography);
+        else if (!parsed.has(ty.key)) missing.say('unreached', ty.key || e.typography);
         // (no font it can be written in: its words and sizing not written, said)
         const written = newFont || !!styled || !!(lit && lit.fontName);
-        if (!written) missing.add(`${e.name || 'a text'}'s words and sizing (no font of it loaded: not written)`);
+        if (!written) missing.say('unreached', `${e.name || 'a text'}'s words and sizing (no font of it loaded: not written)`);
         if (written) {
           // the prop's sample where a prop sets it, else the words code drew (a required mark's *)
           // (no words stated, neither a default nor its own: none written, said, never a word of the drawing's own)
           const words = e.text ?? (typeof e.content === 'string' && !/^\{.*\}$/.test(e.content) ? e.content : null);
-          if (words != null) n.characters = String(words); else missing.add(`${e.name || 'a text'}'s words (none stated: not written)`);
+          if (words != null) n.characters = String(words); else missing.say('unstated', `${e.name || 'a text'}'s words (none stated: not written)`);
           if (e.textAlign) n.textAlignHorizontal = { center: 'CENTER', end: 'RIGHT', justify: 'JUSTIFIED' }[e.textAlign] || 'LEFT';
           // how the box follows the words and where they sit; spacing and case where no style gives them
           if (e.autoResize) n.textAutoResize = e.autoResize.toUpperCase();
@@ -3635,27 +3668,27 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
         // none handed in (code printed without the runner's tokens), each name it binds beside its colours said
         if (ty.own) for (const name of Object.keys(e.collections || {})) {
           const t = K.textVars && K.textVars[name];
-          if (!K.textVars) { if (!names.has(name)) missing.add(`${name} on ${e.name || 'a text'} (no text variables handed in: not bound)`); continue; }
-          if (!t) { if (!names.has(name)) missing.add(`${name} on ${e.name || 'a text'} (its collection or scopes not in the snapshot's tokens: not bound)`); continue; }
-          if (!t.field) { missing.add(`${name} (bound on ${e.name || 'a text'}: its scopes name no one text field)`); continue; }
+          if (!K.textVars) { if (!names.has(name)) missing.say('unreached', `${name} on ${e.name || 'a text'} (no text variables handed in: not bound)`); continue; }
+          if (!t) { if (!names.has(name)) missing.say('unstated', `${name} on ${e.name || 'a text'} (its collection or scopes not in the snapshot's tokens: not bound)`); continue; }
+          if (!t.field) { missing.say('unstated', `${name} (bound on ${e.name || 'a text'}: its scopes name no one text field)`); continue; }
           const v = textVars[name];
           if (!v) continue;
-          try { n.setBoundVariable(t.field, v); } catch (x) { missing.add(`${name} on ${e.name || 'a text'}'s ${t.field} (${x && x.message || x})`); }
+          try { n.setBoundVariable(t.field, v); } catch (x) { missing.say('refused', `${name} on ${e.name || 'a text'}'s ${t.field} (${x && x.message || x})`); }
         }
       } else if (e.kind === 'graphic' && container && e.asset && P.sizeAxis && !container.children.some((c) => c.name === `${P.sizeAxis}=${e.width}`)) {
         // (no variant of the icon container at its size: a stand-in, said, never the container's default at another size)
-        n = unplaced(figma.createFrame()); n.fills = []; standIn(n, e); missing.add(`icon ${e.asset} (the icon container has no ${P.sizeAxis}=${e.width})`);
+        n = unplaced(figma.createFrame()); n.fills = []; standIn(n, e); missing.say('unreached', `icon ${e.asset} (the icon container has no ${P.sizeAxis}=${e.width})`);
       } else if (e.kind === 'graphic' && container && e.asset) {
         // (a walked contract's icon at a size the settings name only: with no size axis said, the container's default
         // variant is no statement, refused below)
         const ofIcon = P.sizeAxis ? container.children.find((c) => c.name === `${P.sizeAxis}=${e.width}`) : byIds ? null : container.defaultVariant;
-        if (!ofIcon) { n = unplaced(figma.createFrame()); n.fills = []; standIn(n, e); missing.add(`icon ${e.asset} (no size axis in the settings to choose the icon container's variant by: tokens.sizeAxis)`); }
+        if (!ofIcon) { n = unplaced(figma.createFrame()); n.fills = []; standIn(n, e); missing.say('unstated', `icon ${e.asset} (no size axis in the settings to choose the icon container's variant by: tokens.sizeAxis)`); }
         else n = unplaced(ofIcon.createInstance());
         if (n.type !== 'INSTANCE') { /* a stand-in, said above */ }
         else if (e.asset && K.icons && K.icons[e.asset]) {
           const swapKey = Object.keys(n.componentProperties).find((k) => n.componentProperties[k].type === 'INSTANCE_SWAP');
-          if (swapKey && icons[e.asset]) { try { n.setProperties({ [swapKey]: icons[e.asset].id }); } catch (err) { missing.add(`icon ${e.asset} (the swap was refused: ${String(err && err.message || err).split('\n')[0]})`); } }
-        } else if (e.asset) missing.add(`icon ${e.asset}`);
+          if (swapKey && icons[e.asset]) { try { n.setProperties({ [swapKey]: icons[e.asset].id }); } catch (err) { missing.say('refused', `icon ${e.asset} (the swap was refused: ${String(err && err.message || err).split('\n')[0]})`); } }
+        } else if (e.asset) missing.say('unreached', `icon ${e.asset}`);
         if (e.background && n.type === 'INSTANCE') recolour(n, await solid(e.background));
       } else if (e.kind === 'instance' && e.component && byIds && !e.key) {
         // a walked contract's component with no published key (a local one): its main by the id its walk recorded
@@ -3666,7 +3699,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
         const picked = m && m.type === 'COMPONENT_SET' ? exactVariants(m.children.map((c) => c.name), e) : null;
         const main = m && m.type === 'COMPONENT' ? m : picked && picked.length === 1 ? m.children.find((c) => c.name === picked[0]) : null;
         if (main) { n = unplaced(await born(main, e, nodes.root)); await withProps(n, e); }
-        else { n = unplaced(figma.createFrame()); n.fills = []; standIn(n, e); missing.add(`${e.component} (${!K.idsRecorded ? 'not recorded by id: retake at 0.135.0' : !mid ? 'no main id recorded and no key' : !K.ownFile ? 'a local component, reached by its id in the library\'s own file alone' : !m ? `its main ${mid} not in this file` : picked ? `${picked.length ? `${picked.length} variants` : 'no variant'} of the values its props state` : `its main ${mid} is no component`})`); }
+        else { n = unplaced(figma.createFrame()); n.fills = []; standIn(n, e); missing.say((!K.idsRecorded || !mid ? 'unstated' : picked && picked.length ? 'ambiguous' : 'unreached'), `${e.component} (${!K.idsRecorded ? 'not recorded by id: retake at 0.135.0' : !mid ? 'no main id recorded and no key' : !K.ownFile ? 'a local component, reached by its id in the library\'s own file alone' : !m ? `its main ${mid} not in this file` : picked ? `${picked.length ? `${picked.length} variants` : 'no variant'} of the values its props state` : `its main ${mid} is no component`})`); }
       } else if (e.kind === 'instance' && e.component) {
         // another component of the library: its instance, at the size nearest the code's (the settings' size axis,
         // valued in pixels), a photo where the code shows an image (the settings' imageVariant for it); not in the library, a plain frame
@@ -3682,8 +3715,8 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
           const pick = picked ? null : chosenIn(set, e);
           const chosen = picked ? (picked.length === 1 ? set.children.find((c) => c.name === picked[0]) : null) : pick.main;
           if (chosen) { n = unplaced(chosen.createInstance()); await withProps(n, e); }
-          else { n = unplaced(figma.createFrame()); n.fills = []; standIn(n, e); missing.add(pick ? unchosen(e, pick.said) : `${e.component} (${picked.length ? `${picked.length} variants` : 'no variant'} of the values its props state)`); }
-          if (chosen && typeof e.width === 'number' && Math.round(n.width) !== Math.round(e.width)) missing.add(`${e.component} at ${e.width}px (the library's is ${Math.round(n.width)})`);
+          else { n = unplaced(figma.createFrame()); n.fills = []; standIn(n, e); missing.say((pick || picked.length ? 'ambiguous' : 'unreached'), pick ? unchosen(e, pick.said) : `${e.component} (${picked.length ? `${picked.length} variants` : 'no variant'} of the values its props state)`); }
+          if (chosen && typeof e.width === 'number' && Math.round(n.width) !== Math.round(e.width)) missing.say('undrawn', `${e.component} at ${e.width}px (the library's is ${Math.round(n.width)})`);
         } else if (Object.keys(variantsOf(e)).length) {
           // a component the snapshot met by its variants: the one its props state (chosenMain)
           const vs = variantsOf(e);
@@ -3702,20 +3735,20 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
           const main = pick ? pick.main || null : got && got.type === 'COMPONENT_SET' ? got.children.find((c) => c.name === name) : got;
           if (main) n = unplaced(await born(main, e, nodes.root));
           // its own props as the contract sets them (a feedback message's Danger, a label's words), by Figma's names
-          if (main) { await withProps(n, e); if (pick && typeof e.width === 'number' && Math.round(n.width) !== Math.round(e.width)) missing.add(`${e.component} at ${e.width}px (the library's is ${Math.round(n.width)})`); }
-          else if (pick && pick.said) { n = unplaced(figma.createFrame()); n.fills = []; standIn(n, e); missing.add(unchosen(e, pick.said)); }
-          else if (byIds && name === null && !unreached) { n = unplaced(figma.createFrame()); n.fills = []; standIn(n, e); missing.add(`${e.component} (${exact.length ? `${exact.length} variants` : 'no variant'} of the values its props state)`); }
+          if (main) { await withProps(n, e); if (pick && typeof e.width === 'number' && Math.round(n.width) !== Math.round(e.width)) missing.say('undrawn', `${e.component} at ${e.width}px (the library's is ${Math.round(n.width)})`); }
+          else if (pick && pick.said) { n = unplaced(figma.createFrame()); n.fills = []; standIn(n, e); missing.say('ambiguous', unchosen(e, pick.said)); }
+          else if (byIds && name === null && !unreached) { n = unplaced(figma.createFrame()); n.fills = []; standIn(n, e); missing.say((exact.length ? 'ambiguous' : 'unreached'), `${e.component} (${exact.length ? `${exact.length} variants` : 'no variant'} of the values its props state)`); }
           // (a walked contract's: the drawing stamped with its key, at the variant its props state every value of; never one
           // of its name, nor that drawing's default)
           else if (byIds && e.key && unreached && await stampedOf(e)) {
             const l = await stampedOf(e), ex = l.type === 'COMPONENT_SET' ? exactVariants(l.children.map((c) => c.name), e) : null;
             const m = l.type === 'COMPONENT' ? l : ex.length === 1 ? l.children.find((c) => c.name === ex[0]) : null;
             if (m) { for (const x of [...missing]) if (!before.has(x)) missing.delete(x); n = unplaced(await born(m, e, nodes.root)); drawnIds.set(n.id, idsOf(m)); await withProps(n, e); }
-            else { n = unplaced(figma.createFrame()); n.fills = []; standIn(n, e); missing.add(`${e.component} (${ex.length ? `${ex.length} variants` : 'no variant'} of the values its props state, in the drawing stamped with its key)`); }
+            else { n = unplaced(figma.createFrame()); n.fills = []; standIn(n, e); missing.say((ex.length ? 'ambiguous' : 'unreached'), `${e.component} (${ex.length ? `${ex.length} variants` : 'no variant'} of the values its props state, in the drawing stamped with its key)`); }
           }
-          else if (!byIds && await localOf(e.component)) { for (const m of [...missing]) if (!before.has(m)) missing.delete(m); const l = await localOf(e.component), c = l.type === 'COMPONENT_SET' ? chosenIn(l, e) : { main: l }; if (c.main) { n = unplaced(await born(c.main, e, nodes.root)); await withProps(n, e); } else { n = unplaced(figma.createFrame()); n.fills = []; standIn(n, e); missing.add(unchosen(e, c.said)); } }
-          else { n = unplaced(figma.createFrame()); n.fills = []; standIn(n, e); missing.add(`${e.component} (its key would not import)`); }
-        } else { n = unplaced(figma.createFrame()); n.fills = []; standIn(n, e); missing.add(`${e.component} (not found in the library)`); }
+          else if (!byIds && await localOf(e.component)) { for (const m of [...missing]) if (!before.has(m)) missing.delete(m); const l = await localOf(e.component), c = l.type === 'COMPONENT_SET' ? chosenIn(l, e) : { main: l }; if (c.main) { n = unplaced(await born(c.main, e, nodes.root)); await withProps(n, e); } else { n = unplaced(figma.createFrame()); n.fills = []; standIn(n, e); missing.say('ambiguous', unchosen(e, c.said)); } }
+          else { n = unplaced(figma.createFrame()); n.fills = []; standIn(n, e); missing.say('unreached', `${e.component} (its key would not import)`); }
+        } else { n = unplaced(figma.createFrame()); n.fills = []; standIn(n, e); missing.say('unreached', `${e.component} (not found in the library)`); }
       // a slot: Figma's own, its property made with it and named after it; the variants' slots of one name are one property
       // a slot with no property of this component's (one inside an instance drawn as a stand-in) is a frame
       } else if (e.kind === 'slot' && (P.slots || []).some((sl) => sl.figma === e.name)) { n = nodes.root.createSlot(); n.fills = []; }
@@ -3726,10 +3759,10 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
       // stretch sizes is given its length once placed)
       // a line the library drew as Figma's line (derive's shape) is one, its length its width, no height; a rectangle
       // stays one whatever its size (a hairline frame edge), before a box of no width or height is taken for a line
-      else if (e.kind === 'graphic' && e.shape === 'line' && !ids.some((x) => variant.anatomy[x].parent === id)) { n = unplaced(figma.createLine()); n.strokes = []; if (px(e.width) || e.width === 'fill') n.resize(px(e.width) || 1, 0); else missing.add(`${e.name || id}'s length (a line with none stated: left at Figma's own)`); }
+      else if (e.kind === 'graphic' && e.shape === 'line' && !ids.some((x) => variant.anatomy[x].parent === id)) { n = unplaced(figma.createLine()); n.strokes = []; if (px(e.width) || e.width === 'fill') n.resize(px(e.width) || 1, 0); else missing.say('unstated', `${e.name || id}'s length (a line with none stated: left at Figma's own)`); }
       else if (e.kind === 'graphic' && e.shape === 'rectangle') n = unplaced(figma.createRectangle());
       else if (e.kind === 'graphic' && (e.width === 0 || e.height === 0)) { // (one whose length its layout fills is drawn a pixel long and stretched to it once placed: its length the fill's)
-        const along = e.width === 0 ? e.height : e.width, len = px(along) || (along === 'fill' ? 1 : null); n = unplaced(figma.createVector()); n.strokes = []; if (len) n.vectorPaths = [{ windingRule: 'NONE', data: e.width === 0 ? `M 0 0 L 0 ${len}` : `M 0 0 L ${len} 0` }]; else missing.add(`${e.name || id}'s path (a line with no length stated: not drawn)`); }
+        const along = e.width === 0 ? e.height : e.width, len = px(along) || (along === 'fill' ? 1 : null); n = unplaced(figma.createVector()); n.strokes = []; if (len) n.vectorPaths = [{ windingRule: 'NONE', data: e.width === 0 ? `M 0 0 L 0 ${len}` : `M 0 0 L ${len} 0` }]; else missing.say('unstated', `${e.name || id}'s path (a line with no length stated: not drawn)`); }
       else if (e.kind === 'graphic' && e.shape === 'ellipse') { n = unplaced(figma.createEllipse()); if (e.arc) n.arcData = { startingAngle: (e.arc.start * Math.PI) / 180, endingAngle: (e.arc.end * Math.PI) / 180, innerRadius: e.arc.inner || 0 }; }
       // any other graphic that holds no part (a glyph's path, a line a rotation stands up) is a vector too, never a frame,
       // which reads back as a container: its box as its path, or a line where it has a length one way only. A Figma
@@ -3738,7 +3771,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
         const w = px(e.width), h = px(e.height);
         n = unplaced(figma.createVector()); n.strokes = [];
         if (w || h) n.vectorPaths = [{ windingRule: w && h ? 'NONZERO' : 'NONE', data: w && h ? `M 0 0 L ${w} 0 L ${w} ${h} L 0 ${h} Z` : h ? `M 0 0 L 0 ${h}` : `M 0 0 L ${w} 0` }];
-        else missing.add(`${e.name || id}'s path (no size stated: not drawn)`);
+        else missing.say('unstated', `${e.name || id}'s path (no size stated: not drawn)`);
       }
       else { n = (e.legacy && e.layout && await legacyFrame()) || unplaced(figma.createFrame()); n.fills = []; }
       if (n.type === 'INSTANCE') await fontsOf(n);
@@ -3765,14 +3798,13 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
       if (n.type === 'INSTANCE') for (const f of ['minWidth', 'maxWidth', 'minHeight', 'maxHeight']) if (e[f] != null) await num(n, f, e[f]);
       // (a screen's template instance states its own bounds: one its template took from another screen, which this one
       // has not, is cleared on it, so a screen of no maximum height is not held to the first screen's)
-      else if (P.screen && hiddenFromPublishing(String(e.component || '')) && n[f] != null) { try { if (n.boundVariables && n.boundVariables[f]) n.setBoundVariable(f, null); n[f] = null; } catch (err) { missing.add(`${e.component}'s ${f} (${String(err && err.message || err).split('\n')[0]})`); } }
+      else if (P.screen && hiddenFromPublishing(String(e.component || '')) && n[f] != null) { try { if (n.boundVariables && n.boundVariables[f]) n.setBoundVariable(f, null); n[f] = null; } catch (err) { missing.say('refused', `${e.component}'s ${f} (${String(err && err.message || err).split('\n')[0]})`); } }
       await layoutOver(n, e);
       // (a line too: its stroke is all it shows)
       // a box no auto layout lays out that holds parts with no point (derive's absolute): their places are not stated, so
       // they are not placed, said; never laid out side by side and centred "as inline content does" (no-guess audit row 30)
-      if (!e.layout && ['FRAME', 'COMPONENT', 'SLOT', 'RECTANGLE'].includes(n.type) && ids.some((x) => variant.anatomy[x].parent === id && !variant.anatomy[x].absolute)) missing.add(`${e.name || id}'s parts' places (a box with no auto layout whose parts carry no point: not placed)`);
-      const filled = ['FRAME', 'COMPONENT', 'SLOT', 'VECTOR', 'ELLIPSE', 'RECTANGLE', 'LINE'].includes(n.type);
-      if (filled) {
+      if (!e.layout && ['FRAME', 'COMPONENT', 'SLOT', 'RECTANGLE'].includes(n.type) && ids.some((x) => variant.anatomy[x].parent === id && !variant.anatomy[x].absolute)) missing.say('unstated', `${e.name || id}'s parts' places (a box with no auto layout whose parts carry no point: not placed)`);
+      if (['FRAME', 'COMPONENT', 'SLOT', 'VECTOR', 'ELLIPSE', 'RECTANGLE', 'LINE'].includes(n.type)) {
         if (e.layout) {
           n.layoutMode = e.layout.direction === 'grid' ? 'GRID' : e.layout.direction === 'column' ? 'VERTICAL' : 'HORIZONTAL';
           n.primaryAxisSizingMode = 'AUTO'; n.counterAxisSizingMode = 'AUTO';
@@ -3780,7 +3812,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
           // (code.js autoLayout, `align`), never leaving MIN out as a default, and the plugin typings give none)
           if (ALIGN[e.layout.align]) n.primaryAxisAlignItems = ALIGN[e.layout.align];
           if (ALIGN[e.layout.crossAlign]) n.counterAxisAlignItems = ALIGN[e.layout.crossAlign];
-          if (!ALIGN[e.layout.align] || !ALIGN[e.layout.crossAlign]) missing.add(`${e.name || id}'s alignment (not stated: left at Figma's own)`);
+          if (!ALIGN[e.layout.align] || !ALIGN[e.layout.crossAlign]) missing.say('unstated', `${e.name || id}'s alignment (not stated: left at Figma's own)`);
           if (e.layout.direction === 'grid') await gridTracks(n, e, id);
           if (e.layout.gap != null) await num(n, 'itemSpacing', e.layout.gap);
           if (e.layout.firstOnTop) n.itemReverseZIndex = true;
@@ -3789,7 +3821,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
           const pad = e.layout.padding || {};
           for (const [side, f] of SIDES) if (pad[side] != null) await num(n, f, pad[side]);
           // a box with nothing inside: its measured size, not Figma's 100 for an empty auto layout
-          if (px(e.width) && !ids.some((x) => variant.anatomy[x].parent === id)) { n.primaryAxisSizingMode = 'FIXED'; n.counterAxisSizingMode = 'FIXED'; n.resize(px(e.width), px(e.height) || n.height); if (!px(e.height)) missing.add(`${e.name || id}'s height (an empty box with none stated: left at Figma's own)`); }
+          if (px(e.width) && !ids.some((x) => variant.anatomy[x].parent === id)) { n.primaryAxisSizingMode = 'FIXED'; n.counterAxisSizingMode = 'FIXED'; n.resize(px(e.width), px(e.height) || n.height); if (!px(e.height)) missing.say('unstated', `${e.name || id}'s height (an empty box with none stated: left at Figma's own)`); }
           // a size kept only while empty (derive's whileEmpty) is no minimum: the empty frame is drawn at it and keeps
           // hugging, as the source's empty slot does (a filled one hugs what it holds)
           const onlyEmpty = new Set(e.whileEmpty || []);
@@ -3804,7 +3836,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
           }
         // a line's length is its path's, and it has no width to give
         // (a box that fills one way still takes its length the other: the fill is set with the parent's layout)
-        } else if ((px(e.width) || px(e.height)) && n.type !== 'VECTOR' && n.type !== 'LINE') { n.resize(px(e.width) || n.width, px(e.height) || n.height); for (const k of ['width', 'height']) if (e[k] == null) missing.add(`${e.name || id}'s ${k} (none stated: left at Figma's own)`); }
+        } else if ((px(e.width) || px(e.height)) && n.type !== 'VECTOR' && n.type !== 'LINE') { n.resize(px(e.width) || n.width, px(e.height) || n.height); for (const k of ['width', 'height']) if (e[k] == null) missing.say('unstated', `${e.name || id}'s ${k} (none stated: left at Figma's own)`); }
         // a vector drawn with its own paths at a size that is not theirs (a variant's larger dot): sized to it, which
         // scales its paths
         else if (n.type === 'VECTOR' && e.paths && px(e.width) > 0 && px(e.height) > 0 && (apart(px(e.width), n.width) || apart(px(e.height), n.height))) n.resize(px(e.width), px(e.height));
@@ -3830,9 +3862,9 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
           joinOn(n, e);
           // (a side whose weight the contract does not state is not written, said: no-guess audit row 91)
           const side = (i) => (Array.isArray(e.border.width) ? e.border.width[i] : e.border.width ?? (e.border.sides || {})[['top', 'end', 'bottom', 'start'][i]] ?? null);
-          if ([0, 1, 2, 3].some((i) => side(i) == null)) missing.add(`${e.name || id}'s stroke weight (not stated on every side: those not written)`);
+          if ([0, 1, 2, 3].some((i) => side(i) == null)) missing.say('unstated', `${e.name || id}'s stroke weight (not stated on every side: those not written)`);
           // (a dash code reads only as dashed, CSS stating no length: drawn as Chrome draws a dashed border of that width, dashedFor)
-          if (e.border.dash && !Array.isArray(e.border.dash) && [0, 1, 2, 3].every((i) => side(i) == null)) missing.add(`${e.name || id}'s dash (dashed, with no weight stated to draw it at: not written)`);
+          if (e.border.dash && !Array.isArray(e.border.dash) && [0, 1, 2, 3].every((i) => side(i) == null)) missing.say('unstated', `${e.name || id}'s dash (dashed, with no weight stated to draw it at: not written)`);
           else if (e.border.dash) n.dashPattern = Array.isArray(e.border.dash) ? e.border.dash : dashedFor(Math.max(...[0, 1, 2, 3].map(side).filter((w) => w != null)));
           // a vector has one weight, a box one a side (a line read with one side, a bottom border, takes that side's)
           // (its overall weight set first: a box whose overall weight is 0 draws an outside stroke on one side and leaves it
@@ -3856,7 +3888,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
           const was = n;
           was.remove(); n = unplaced(figma.createFrame()); n.fills = []; n.name = e.name; standIn(n, e);
           nodes[e.parent].appendChild(n); placed(n); boxed.add(id);
-          missing.add(`${e.component} (a font of its words did not load: drawn as a box)`);
+          missing.say('unreached', `${e.component} (a font of its words did not load: drawn as a box)`);
           // (what the instance itself was given, given the box: shown per mode, its opacity, blend, turn, layout and fill;
           // a style queued for it, queued for the box)
           if (e.visible) await num(n, 'visible', e.visible);
@@ -3888,7 +3920,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
           n.layoutMode = 'NONE';
           if (apart(n.width, w) || apart(n.height, h)) n.resize(w, h);
         }
-        else missing.add(`${e.name || id}'s ${bounds.join(', ')} (no auto layout holds it or is its own, nor can be turned on for it: Figma sets none there)`);
+        else missing.say('no-figma-form', `${e.name || id}'s ${bounds.join(', ')} (no auto layout holds it or is its own, nor can be turned on for it: Figma sets none there)`);
       }
       // a size said as intent, set once the part has its parent: fill the parent's flow, hug what it holds, a fixed
       // number, or a token's value, bound
@@ -3899,9 +3931,9 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
       // rescale ("the equivalent of using the Scale Tool", plugin-api.d.ts LayoutMixin.rescale), from the scale the drawn
       // instance has; one it leaves out is 1, the walk's omission)
       const sf = byIds && K.idsRecorded && e.rec && typeof e.rec.scaleFactor === 'number' ? e.rec.scaleFactor : null;
-      if (sf !== null && n.type === 'INSTANCE' && 'rescale' in n) { const was = typeof n.scaleFactor === 'number' && n.scaleFactor > 0 ? n.scaleFactor : 1; if (Math.abs(was - sf) > 1e-9) { try { n.rescale(sf / was); } catch (x) { missing.add(`${e.name || id}'s scale ${sf} (${String((x && x.message) || x).split('\n')[0]})`); } } }
+      if (sf !== null && n.type === 'INSTANCE' && 'rescale' in n) { const was = typeof n.scaleFactor === 'number' && n.scaleFactor > 0 ? n.scaleFactor : 1; if (Math.abs(was - sf) > 1e-9) { try { n.rescale(sf / was); } catch (x) { missing.say('refused', `${e.name || id}'s scale ${sf} (${String((x && x.message) || x).split('\n')[0]})`); } } }
       else if (byIds && K.idsRecorded && e.rec && typeof e.rec === 'object') { /* recorded, with no scale: 1, the walk's omission */ }
-      else if (byIds && K.idsRecorded && n.type === 'INSTANCE') missing.add(`${e.name || id}'s scale (no record of its layer for this variant: its scale is not stated)`);
+      else if (byIds && K.idsRecorded && n.type === 'INSTANCE') missing.say('unstated', `${e.name || id}'s scale (no record of its layer for this variant: its scale is not stated)`);
       else if (n.type === 'INSTANCE' && 'rescale' in n && typeof e.width === 'number' && typeof e.height === 'number' && n.width > 0 && n.height > 0) {
         const fonts = ids.filter((x) => { for (let u = variant.anatomy[x].parent; u; u = (variant.anatomy[u] || {}).parent) if (u === id) return true; return false; }).filter((x) => variant.anatomy[x].kind === 'text' && typeof (typeRead(variant.anatomy[x], P.weights).values || {}).size === 'number')
           .map((x) => { const t = n.findAll((c) => c.type === 'TEXT' && c.name === variant.anatomy[x].name); return t.length === 1 && typeof t[0].fontSize === 'number' && t[0].fontSize > 0 ? typeRead(variant.anatomy[x], P.weights).values.size / t[0].fontSize : null; })
@@ -3910,11 +3942,11 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
         // (said, never rescaled by a ratio read off its texts: the walk records no instance's scale (InstanceNode.scaleFactor,
         // plugin-api.d.ts: "if the instance is resized via the scale tool ... the scale factor is stored in this property"),
         // no-guess audit row 61)
-        if (r) missing.add(`${e.name || id}'s scale (its texts read at ${+r.toFixed(3)} of its main's, a scale not recorded: the walk's scaleFactor${byIds ? '; retake at 0.135.0' : ''}; resized instead)`);
+        if (r) missing.say('unstated', `${e.name || id}'s scale (its texts read at ${+r.toFixed(3)} of its main's, a scale not recorded: the walk's scaleFactor${byIds ? '; retake at 0.135.0' : ''}; resized instead)`);
       }
       for (const [k, axis] of sizingAxes(e, P.turned.includes(id))) {
         const sz = e[k];
-        if (sz === 'fill') { if (id !== 'root' && flows(nodes[e.parent]) && !e.absolute && e.position !== 'absolute') sizeAs(n, axis, SIZE.fill, e.name || id); else if (n.type === 'LINE' || n.type === 'VECTOR') missing.add(`${e.name || id}'s ${k} (it fills where no auto layout gives it room: left at its placeholder)`); }
+        if (sz === 'fill') { if (id !== 'root' && flows(nodes[e.parent]) && !e.absolute && e.position !== 'absolute') sizeAs(n, axis, SIZE.fill, e.name || id); else if (n.type === 'LINE' || n.type === 'VECTOR') missing.say('no-figma-form', `${e.name || id}'s ${k} (it fills where no auto layout gives it room: left at its placeholder)`); }
         else if (sz === 'hug') { if (flows(n) || n.type === 'TEXT') sizeAs(n, axis, SIZE.hug, e.name || id); }
         // a number in an auto layout, which would hug what it holds: fixed at that size
         // (one Figma hugs at that size, holding only layers placed out of its flow (derive's hugHeld), a token's value
@@ -3926,7 +3958,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
         else if (typeof sz === 'number' && flows(n)) { sizeAs(n, axis, 'FIXED', e.name || id); n.resize(k === 'width' ? px(sz) : n.width, k === 'height' ? px(sz) : n.height); }
         // an instance at another size than its component's (a 16 icon drawn at 12): resized, its layers following
         else if (typeof sz === 'number' && n.type === 'INSTANCE' && off(sz, n[k])) resizeKeeping(n, k, px(sz));
-        else if (typeof sz === 'string') { const v = await V(sz); const raw = (K.values || {})[sz]; if (v) { try { n.setBoundVariable(k, v); } catch (err) { missing.add(refusedBinding(n, k, sz, v, err)); } } else if (typeof raw === 'number') { n.resize(k === 'width' ? raw : n.width, k === 'height' ? raw : n.height); if (n.type === 'TEXT' && e.autoResize) n.textAutoResize = e.autoResize.toUpperCase(); } }
+        else if (typeof sz === 'string') { const v = await V(sz); const raw = (K.values || {})[sz]; if (v) { try { n.setBoundVariable(k, v); } catch (err) { missing.say('refused', refusedBinding(n, k, sz, v, err)); } } else if (typeof raw === 'number') { n.resize(k === 'width' ? raw : n.width, k === 'height' ? raw : n.height); if (n.type === 'TEXT' && e.autoResize) n.textAutoResize = e.autoResize.toUpperCase(); } }
       }
       // placed at a point in its parent (a thumb over its track): absolute in Figma's auto layout, kept at its order
       // among its siblings, which is what it paints over (a spinner under the content it sits behind)
@@ -3943,7 +3975,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
         const pe = variant.anatomy[e.parent] || {}, own = up && (up.type === 'FRAME' || up.type === 'COMPONENT') && pe.kind !== 'instance' && !pe.layout && !(() => { for (let a = up.parent; a; a = a.parent) if (a.type === 'INSTANCE') return true; return false; })();
         if (e.position === 'absolute' && own && 'layoutMode' in up && up.layoutMode === 'NONE' && 'layoutPositioning' in n) {
           const was = (up.children || []).filter((c) => c !== n).map((c) => [c, c.x, c.y, c.width, c.height]), w = up.width, h = up.height;
-          try { up.layoutMode = 'HORIZONTAL'; n.layoutPositioning = 'ABSOLUTE'; } catch { missing.add(`${e.name || id} (placed absolutely: Figma refused it in its parent)`); } finally { up.layoutMode = 'NONE'; }
+          try { up.layoutMode = 'HORIZONTAL'; n.layoutPositioning = 'ABSOLUTE'; } catch { missing.say('refused', `${e.name || id} (placed absolutely: Figma refused it in its parent)`); } finally { up.layoutMode = 'NONE'; }
           if (apart(up.width, w) || apart(up.height, h)) up.resize(w, h);
           for (const [c, x, y, cw, ch] of was) { if (apart(c.width, cw) || apart(c.height, ch)) c.resize(cw, ch); if (apart(c.x, x) || apart(c.y, y)) { c.x = x; c.y = y; } }
         }
@@ -3953,8 +3985,8 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
       // (the contract's x and y are the box's near edge, as CSS's; Figma's matrix takes the far one as its origin)
       // (mirrored and turned: the matrix of a flip in the layer's own frame, then the turn, as the snapshot reads it back (its
       // rotation is the matrix's atan2(b, -a)); the origin is where the layer stands now, set at its point once placed, placeOf)
-      if (e.flip === 'x' && e.rotation && 'relativeTransform' in n) { const t = e.rotation * Math.PI / 180; try { n.relativeTransform = [[-Math.cos(t), Math.sin(t), n.x], [Math.sin(t), Math.cos(t), n.y]]; } catch { missing.add(`${e.name || id} (its mirror)`); } }
-      if (e.flip && !e.rotation && 'relativeTransform' in n) { try { n.relativeTransform = e.flip === 'x' ? [[-1, 0, n.x + n.width], [0, 1, n.y]] : [[1, 0, n.x], [0, -1, n.y + n.height]]; } catch { missing.add(`${e.name || id} (its mirror)`); } }
+      if (e.flip === 'x' && e.rotation && 'relativeTransform' in n) { const t = e.rotation * Math.PI / 180; try { n.relativeTransform = [[-Math.cos(t), Math.sin(t), n.x], [Math.sin(t), Math.cos(t), n.y]]; } catch { missing.say('refused', `${e.name || id} (its mirror)`); } }
+      if (e.flip && !e.rotation && 'relativeTransform' in n) { try { n.relativeTransform = e.flip === 'x' ? [[-1, 0, n.x + n.width], [0, 1, n.y]] : [[1, 0, n.x], [0, -1, n.y + n.height]]; } catch { missing.say('refused', `${e.name || id} (its mirror)`); } }
       if (e.modes) setModes(n, e, id);
       if (id !== 'root' && (e.absolute || e.constraints)) toPlace.push([n, e]);
       if (id !== 'root' && e.cell) toCells.push([n, e, id]);
@@ -3982,9 +4014,9 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
       if (why) {
         // (a turned or mirrored frame turns its layers again, which restating their points does not undo; how Figma turns
         // a group's layers is not probed, so said, never claimed kept)
-        missing.add(`${e.name || id} (a group ${why}: drawn as a frame${e.rotation || e.flip ? "; its layers' turn not carried: the frame turns them again" : ''})`);
+        missing.say('no-figma-form', `${e.name || id} (a group ${why}: drawn as a frame${e.rotation || e.flip ? "; its layers' turn not carried: the frame turns them again" : ''})`);
         // (its layers' constraints were Figma's, for the frame that holds the group)
-        if (toPlace.some(([k, ke]) => ke.absolute && frameOf(k) === f && pinned(ke.constraints))) missing.add(`${e.name || id}'s layers' constraints (stated for the frame that holds the group: they now follow this frame)`);
+        if (toPlace.some(([k, ke]) => ke.absolute && frameOf(k) === f && pinned(ke.constraints))) missing.say('no-figma-form', `${e.name || id}'s layers' constraints (stated for the frame that holds the group: they now follow this frame)`);
         continue;
       }
       // (every layer whose point is in this group's box: its own, and an inner group's, made already and restated in it;
@@ -3993,8 +4025,8 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
       for (const q of toPlace) {
         if (!q[1].absolute || frameOf(q[0]) !== f) continue;
         const { end, bottom, ...at } = q[1].absolute, c = q[1].constraints || {}, kept = {};
-        if (c.horizontal === 'stretch' && end != null) { if (typeof e.width === 'number') kept.width = +(e.width - at.x - end).toFixed(6); else missing.add(`${q[1].name || q[0].name}'s width (stretched across a group whose width is no number: its end edge, which a group cannot pin, not drawn)`); }
-        if (c.vertical === 'stretch' && bottom != null) { if (typeof e.height === 'number') kept.height = +(e.height - at.y - bottom).toFixed(6); else missing.add(`${q[1].name || q[0].name}'s height (stretched across a group whose height is no number: its bottom edge, which a group cannot pin, not drawn)`); }
+        if (c.horizontal === 'stretch' && end != null) { if (typeof e.width === 'number') kept.width = +(e.width - at.x - end).toFixed(6); else missing.say('unstated', `${q[1].name || q[0].name}'s width (stretched across a group whose width is no number: its end edge, which a group cannot pin, not drawn)`); }
+        if (c.vertical === 'stretch' && bottom != null) { if (typeof e.height === 'number') kept.height = +(e.height - at.y - bottom).toFixed(6); else missing.say('unstated', `${q[1].name || q[0].name}'s height (stretched across a group whose height is no number: its bottom edge, which a group cannot pin, not drawn)`); }
         q[1] = { ...q[1], ...kept, absolute: { ...at, x: +(at.x + ox).toFixed(6), y: +(at.y + oy).toFixed(6) } };
         moveMirror(q, ox, oy);
         mine.push(q);
@@ -4005,8 +4037,8 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
       // (none lost where every layer of it states the group's word on both axes: derive took the group's from theirs,
       // groupConstraints, and Figma's group follows them)
       const theirs = (q) => { const c = q[1].constraints || {}; return c.horizontal === e.constraints.horizontal && c.vertical === e.constraints.vertical; };
-      if (pinned(e.constraints) && !(mine.length && mine.length === g.children.length && mine.every(theirs))) missing.add(`${e.name || id}'s constraints (a group has none: its layers' own are kept)`);
-      for (const k of ['width', 'height']) if (typeof e[k] === 'string' && e[k] !== 'hug' && e[k] !== 'fill') missing.add(`${e.name || id}'s ${k} ${e[k]} (a group's size is its layers': not bound)`);
+      if (pinned(e.constraints) && !(mine.length && mine.length === g.children.length && mine.every(theirs))) missing.say('no-figma-form', `${e.name || id}'s constraints (a group has none: its layers' own are kept)`);
+      for (const k of ['width', 'height']) if (typeof e[k] === 'string' && e[k] !== 'hug' && e[k] !== 'fill') missing.say('no-figma-form', `${e.name || id}'s ${k} ${e[k]} (a group's size is its layers': not bound)`);
       g.name = f.name; if (f.blendMode !== g.blendMode) g.blendMode = f.blendMode; if (f.isMask) g.isMask = true; if (f.effects.length) g.effects = f.effects;
       if (e.visible) await num(g, 'visible', e.visible);
       if (e.opacity != null) await num(g, 'opacity', e.opacity);
@@ -4033,11 +4065,11 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
       const slot = live(sid);
       if (!slot || slot.type !== 'SLOT') continue;
       const want = ids.filter((k) => variant.anatomy[k].parent === sid).sort((a, b) => (variant.anatomy[a].order ?? 0) - (variant.anatomy[b].order ?? 0)).map(live);
-      if (want.some((x) => !x || !alive(x))) { missing.add(`${variant.anatomy[sid].name || sid}'s content (a layer it lists is gone: its samples left as they were)`); continue; }
+      if (want.some((x) => !x || !alive(x))) { missing.say('undrawn', `${variant.anatomy[sid].name || sid}'s content (a layer it lists is gone: its samples left as they were)`); continue; }
       const keep = new Set(want.map((x) => x.id));
       // (a screen's samples hidden here, as later steps still hold their nodes, and taken out once the drawing is done
       // (screenSamples): a clean instance holds what the design put in its slot, nothing hidden besides)
-      for (const c of [...slot.children]) if (!keep.has(c.id)) { if (P.screen) { c.visible = false; screenSamples.push([c, slot.name]); continue; } try { c.remove(); } catch (err) { c.visible = false; missing.add(`${c.name} in ${slot.name} (Figma would not take it out: ${String(err && err.message || err).split('\n')[0]}; hidden)`); } }
+      for (const c of [...slot.children]) if (!keep.has(c.id)) { if (P.screen) { c.visible = false; screenSamples.push([c, slot.name]); continue; } try { c.remove(); } catch (err) { c.visible = false; missing.say('refused', `${c.name} in ${slot.name} (Figma would not take it out: ${String(err && err.message || err).split('\n')[0]}; hidden)`); } }
       want.forEach((x, i) => { if ((slot.children[i] || {}).id !== x.id) slot.insertChild(i, x); });
     }
     // (each found again: the parent, or a layer it lists, rebuilt away is said and that parent left as it is, as which
@@ -4048,7 +4080,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
       if (!up) { gone(pid); continue; }
       const found = [...kids].map((k) => [k, live(k)]), lostKids = found.filter(([, x]) => !x);
       // (its other layers then show where the design hides them: said apart from each layer's own line)
-      if (lostKids.length) { for (const [k] of lostKids) gone(k); missing.add(`${variant.anatomy[pid].name || pid}'s layers the design hides are left showing (${lostKids.map(([k]) => variant.anatomy[k].name || k).join(', ')} not found again)`); continue; }
+      if (lostKids.length) { for (const [k] of lostKids) gone(k); missing.say('undrawn', `${variant.anatomy[pid].name || pid}'s layers the design hides are left showing (${lostKids.map(([k]) => variant.anatomy[k].name || k).join(', ')} not found again)`); continue; }
       const kept = new Set(found.map(([, x]) => x.id));
       for (const c of up.children) if (!kept.has(c.id)) c.visible = false;
     }
@@ -4091,8 +4123,8 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
       if (!n) { gone(id); continue; }
       const at = typeof given === 'number' ? given : typeof e[k] === 'number' ? px(e[k]) : (K.values || {})[e[k]];
       if (n.type === 'TEXT' || n.type === 'LINE' || !(axis in n) || typeof at !== 'number') continue;
-      if (!n.layoutMode || n.layoutMode === 'NONE') { missing.add(`${e.name || id}'s ${k} hugging (no auto layout of its own: Figma hugs none there; drawn fixed)`); continue; }
-      if ((n.children || []).some((x) => x.visible !== false && x.layoutPositioning !== 'ABSOLUTE')) { missing.add(`${e.name || id}'s ${k} hugging (a layer in its flow still shows, which it would take: drawn fixed)`); continue; }
+      if (!n.layoutMode || n.layoutMode === 'NONE') { missing.say('no-figma-form', `${e.name || id}'s ${k} hugging (no auto layout of its own: Figma hugs none there; drawn fixed)`); continue; }
+      if ((n.children || []).some((x) => x.visible !== false && x.layoutPositioning !== 'ABSOLUTE')) { missing.say('no-figma-form', `${e.name || id}'s ${k} hugging (a layer in its flow still shows, which it would take: drawn fixed)`); continue; }
       if (apart(n[k], at)) resizeKeeping(n, k, at);
       sizeAs(n, axis, SIZE.hug, e.name || id);
     }
@@ -4104,7 +4136,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
       // (in a frame no auto layout places, already where its point puts it)
       // (a group's layer on the frame that holds the group, which its point is stated in)
       // (one whose point is not recorded is not placed, said and counted, never centred: no-guess audit row 65)
-      if (e.placeUnrecorded) missing.add(`${e.name || id}'s place (no point recorded: not placed)`);
+      if (e.placeUnrecorded) missing.say('unstated', `${e.name || id}'s place (no point recorded: not placed)`);
       if (!up.layoutMode || up.layoutMode === 'NONE') continue;
       up.appendChild(n); n.layoutPositioning = 'ABSOLUTE'; if (!e.placeUnrecorded) toCentre.push([n, up]);
     }
@@ -4144,7 +4176,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   }
   doing.variant = 'the set'; doing.part = ''; step('text, effect and colour styles', true);
   await Promise.all([...toStyle.map(([n, st, t]) => tried(t, () => n.setTextStyleIdAsync(st.id))), ...toEffect.map(([n, st, t]) => tried(t, () => n.setEffectStyleIdAsync(st.id))), ...toFill.map(([n, st, t, set = 'setFillStyleIdAsync']) => tried(t, () => n[set](st.id)))]);
-  for (const [n, from, name] of toSpread) if (!n.removed && spreadLost(n, from)) missing.add(`${name}'s shadow spread (Figma keeps one on a rectangle, an ellipse or a filled frame that clips alone)`);
+  for (const [n, from, name] of toSpread) if (!n.removed && spreadLost(n, from)) missing.say('no-figma-form', `${name}'s shadow spread (Figma keeps one on a rectangle, an ellipse or a filled frame that clips alone)`);
   // where it stands in its parent: pinned to the end or bottom, from there; centred, as code read it (centred within
   // 0.75 px), at the centre; a Figma contract's layer where it sat. Set again once the set is built: a parent that
   // hugs its words still changes size after (its properties made), and a centre constraint moves the layer with it
@@ -4199,12 +4231,12 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   // (the variable alone: a value written in its place would fix the size it is meant to leave hugging; one not reached is said by V)
   // (a field Figma will not bind on that node, a text's maxWidth, is said and the drawing goes on: one refusal left a
   // whole screen template undrawn, 2026-12-11)
-  for (const [n, e] of toBound) for (const [k, t] of Object.entries(e.bound)) { const v = await V(t); if (v && await differs(n, k, t)) { try { n.setBoundVariable(k, v); } catch (err) { missing.add(refusedBinding(n, k, t, v, err)); } } }
+  for (const [n, e] of toBound) for (const [k, t] of Object.entries(e.bound)) { const v = await V(t); if (v && await differs(n, k, t)) { try { n.setBoundVariable(k, v); } catch (err) { missing.say('refused', refusedBinding(n, k, t, v, err)); } } }
   // one variant is a component, unless the library gave the contract an axis: its enum of one value is its set of one
   // variant (P.asSet: spelt by the library, not read from code), drawn as a set; one Figma refuses to combine stays a component, and is said
   step('combineAsVariants', true);
   let single = comps.length === 1 && !P.asSet, set = single ? comps[0].node : null;
-  if (!set) try { set = figma.combineAsVariants(comps.map((c) => c.node), page); } catch (err) { if (comps.length !== 1) throw err; single = true; set = comps[0].node; missing.add(`the set of one variant (${String(err.message || err).split('\n')[0]}): drawn as a component`); }
+  if (!set) try { set = figma.combineAsVariants(comps.map((c) => c.node), page); } catch (err) { if (comps.length !== 1) throw err; single = true; set = comps[0].node; missing.say('refused', `the set of one variant (${String(err.message || err).split('\n')[0]}): drawn as a component`); }
   // (a screen keeps its stored name verbatim)
   set.name = P.screen ? P.screen.name : P.name;
   // (stamped with the library key its contract records, 'library-key' in the shared data: a component hidden from
@@ -4236,12 +4268,12 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
     layout = 'as the library arranges it';
     // (a gap the walk leaves out is Figma's 0, which it omits as a default (code.js DEFAULTS itemSpacing); a sizing it
     // leaves out is not known: the set stays fixed at its stored size, as its resize leaves it, and that is said)
-    if ((P.setSize.layout === 'HORIZONTAL' || P.setSize.layout === 'VERTICAL') && !P.setSize.sizing) missing.add(`${SET_UNARRANGED}'s sizing (not recorded: the walk's set.sizing): drawn fixed at its stored size`);
+    if ((P.setSize.layout === 'HORIZONTAL' || P.setSize.layout === 'VERTICAL') && !P.setSize.sizing) missing.say('unstated', `${SET_UNARRANGED}'s sizing (not recorded: the walk's set.sizing): drawn fixed at its stored size`);
   } else if (!single) {
     // no arrangement stored for every variant (its places and the set's size, the walk's variants[].place and set): the
     // variants are left where they were made, said, never laid out on a grid of the drawing's own (no-guess audit row 31)
     layout = 'not arranged';
-    missing.add(`${SET_UNARRANGED} (no stored place for every variant: the walk's variants[].place and set; snapshot the library again)`);
+    missing.say('unstated', `${SET_UNARRANGED} (no stored place for every variant: the walk's variants[].place and set; snapshot the library again)`);
   }
   // a set's own look, in either arrangement, as the library's stored set says it (no-guess audit row 11): its stroke's
   // paints as the walk records them from 0.108.0 (`strokes`, a colour or a variable's name each, drawn as any layer's
@@ -4256,12 +4288,12 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
     const S = P.setSize || {}, st = S.stroke || {}, auto = set.layoutMode !== 'NONE';
     if (Array.isArray(S.strokes)) set.strokes = await paints(S.strokes);
     else if (['strokeSides', 'strokeAlign', 'strokesInLayout'].some((k) => k in S)) set.strokes = [];
-    else missing.add(`${SET_LOOK} stroke paint (not recorded: the walk's set.strokes, snapshot 0.108.0)`);
+    else missing.say('unstated', `${SET_LOOK} stroke paint (not recorded: the walk's set.strokes, snapshot 0.108.0)`);
     // (each side's weight bound to the variable the library's binds it to, through the same import as every binding, else its number)
     if (st.sides) { set.strokeWeight = Math.max(...st.sides); for (const [i, f] of ['strokeTopWeight', 'strokeRightWeight', 'strokeBottomWeight', 'strokeLeftWeight'].entries()) await num(set, f, (st.bound || [])[i] || st.sides[i]); }
     if (st.align) set.strokeAlign = st.align;
     if (auto && 'inLayout' in st) set.strokesIncludedInLayout = !!st.inLayout;
-    if (S.strokeUnread) missing.add(`${SET_LOOK} stroke: ${S.strokeUnread}`);
+    if (S.strokeUnread) missing.say('unstated', `${SET_LOOK} stroke: ${S.strokeUnread}`);
     if (auto) for (const k of ['minWidth', 'maxWidth', 'minHeight', 'maxHeight']) if (typeof S[k] === 'number') set[k] = S[k];
     // (its fills, dash and corners as a walk from 0.135.0 records them, each left out where it is none, Figma's own: no
     // fill, no dash, square, as the walk writes a frame's; a corner, padding or gap bound to a variable, bound so. An older
@@ -4280,9 +4312,9 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
       if (typeof b.gap === 'string') await num(set, 'itemSpacing', b.gap);
       if (auto && typeof b.crossGap === 'string' && set.layoutWrap === 'WRAP') await num(set, 'counterAxisSpacing', b.crossGap);
       // (a binding of the set's own the drawing does not write, said: its size, opacity or a grid's gaps)
-      for (const k of ['w', 'h', 'opacity', 'gridRowGap', 'gridColumnGap', 'visible']) if (b[k] != null) missing.add(`${SET_LOOK} ${k} bound to ${[].concat(b[k]).filter(Boolean).join(', ')} (not drawn)`);
-      for (const m of [...missing]) if (!was.has(m) && typeof m === 'string' && !m.startsWith(SET_LOOK)) { missing.delete(m); missing.add(`${SET_LOOK}: ${m}`); }
-    } else missing.add(`${SET_LOOK} fills, dash and corner radius (not recorded: the walk's set.fills, set.dashed, set.radius; retake at 0.135.0)`);
+      for (const k of ['w', 'h', 'opacity', 'gridRowGap', 'gridColumnGap', 'visible']) if (b[k] != null) missing.say('undrawn', `${SET_LOOK} ${k} bound to ${[].concat(b[k]).filter(Boolean).join(', ')} (not drawn)`);
+      for (const m of [...missing]) if (!was.has(m) && typeof m === 'string' && !m.startsWith(SET_LOOK)) { missing.delete(m); missing.say(missing.kindOf(m), `${SET_LOOK}: ${m}`, 'the set'); }
+    } else missing.say('unstated', `${SET_LOOK} fills, dash and corner radius (not recorded: the walk's set.fills, set.dashed, set.radius; retake at 0.135.0)`);
   }
   // properties in the contract's order, which the panel keeps (figma-standard rules 1 and 5: a boolean, then what it
   // reveals); a variant axis is placed by Figma, and only a drag in its panel moves one
@@ -4311,7 +4343,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   // each slot's property, made with its layer, given the slot's settings and description
   for (const sl of P.slots || []) {
     const key = Object.keys(set.componentPropertyDefinitions).find((k) => bareProp(k) === sl.figma && set.componentPropertyDefinitions[k].type === 'SLOT');
-    if (!key) { missing.add(`slot ${sl.figma} (no layer of it drawn)`); continue; }
+    if (!key) { missing.say('undrawn', `slot ${sl.figma} (no layer of it drawn)`); continue; }
     // a preferred instance is the snapshot's key of a component set or a component, which Figma takes with its type,
     // the walk's own (`types`) since snapshot 0.105.0; before it, the walk kept no type. Figma stores any type and key unchecked, a wrong type or an unpublished key alike
     // (figma-fact:slot-preferred-unchecked), so a guessed type would be written as the library's: the import is asked
@@ -4339,14 +4371,14 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
     if (c.inner.has(id)) continue;
     const n = c.nodes[id];
     // a link Figma refuses is reported with its layer, as an update in place reports it, and the drawing goes on
-    const link = (r) => { try { n.componentPropertyReferences = { ...(n.componentPropertyReferences || {}), ...r }; return true; } catch (err) { missing.add(`${e.name}'s link to ${Object.keys(r)[0]} (${String(err.message || err).split('\n')[0]})`); return false; } };
+    const link = (r) => { try { n.componentPropertyReferences = { ...(n.componentPropertyReferences || {}), ...r }; return true; } catch (err) { missing.say('refused', `${e.name}'s link to ${Object.keys(r)[0]} (${String(err.message || err).split('\n')[0]})`); return false; } };
     if (e.textKey && refs[e.textKey]) link({ characters: refs[e.textKey] });
     // (a visible link Figma refuses, one on a layer inside a slot (figma-fact:slot-sublayer-refuses-links): the layer
     // shown or hidden as its boolean's default, never left shown as every boolean is drawn on)
-    if (e.shownKey && refs[e.shownKey] && !link({ visible: refs[e.shownKey] })) { const b = (P.booleans || []).find((x) => x.key === e.shownKey); if (b) { n.visible = !!b.default; missing.add(`${e.name} (${b.default ? 'shown' : 'hidden'} for good: ${b.figma} cannot show or hide it)`); } }
+    if (e.shownKey && refs[e.shownKey] && !link({ visible: refs[e.shownKey] })) { const b = (P.booleans || []).find((x) => x.key === e.shownKey); if (b) { n.visible = !!b.default; missing.say('no-figma-form', `${e.name} (${b.default ? 'shown' : 'hidden'} for good: ${b.figma} cannot show or hide it)`); } }
     const swappedBy = e.swapProps && n.type === 'INSTANCE' && e.swapProps.find((f) => refs[f] && mainOf.get(n) && defaults.get(f) === mainOf.get(n).id);
     if (swappedBy) link({ mainComponent: refs[swappedBy] });
-    else if (e.swapProps && n.type === 'INSTANCE') missing.add(`${e.name}'s swap (${e.swapProps.map((k) => ((P.swaps || []).find((x) => x.key === k) || {}).figma || k).join(' or ')}: no default is its component)`);
+    else if (e.swapProps && n.type === 'INSTANCE') missing.say('undrawn', `${e.name}'s swap (${e.swapProps.map((k) => ((P.swaps || []).find((x) => x.key === k) || {}).figma || k).join(' or ')}: no default is its component)`);
     // a slot's default contents are the person's to replace, and Figma exposes none of them
     const inSlot = (x) => { for (let up = x.parent; up && up.type !== 'COMPONENT'; up = up.parent) if (up.type === 'SLOT') return true; return false; };
     // exposed as the contract says where it was read from a walk (`walked`: derive keeps the walk's `exposed`): the
@@ -4357,7 +4389,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
     // (one the walked contract says is exposed that Figma refuses, its props referencing none of its layers, or leaves
     // unexposed, is said with why: passed in silence, its exposure read back as a difference no one named, 2026-12-01;
     // a contract not read from a walk only tries one with props, and says nothing where it will not take)
-    const expose = (n, e, missing, said) => { try { n.isExposedInstance = true; } catch (err) { if (said) missing.add(`${e.name || n.name}'s exposure (${String((err && err.message) || err).split('\n')[0]})`); return; } if (said && n.isExposedInstance !== true) missing.add(`${e.name || n.name}'s exposure (Figma left it unexposed)`); };
+    const expose = (n, e, missing, said) => { try { n.isExposedInstance = true; } catch (err) { if (said) missing.say('refused', `${e.name || n.name}'s exposure (${String((err && err.message) || err).split('\n')[0]})`); return; } if (said && n.isExposedInstance !== true) missing.say('refused', `${e.name || n.name}'s exposure (Figma left it unexposed)`); };
     if (n.type === 'INSTANCE' && !inSlot(n) && exposes(e, n.componentProperties, P.walked)) { if (n.isExposedInstance !== true) expose(n, e, missing, P.walked && e.exposed === true); }
     // (a clone's exposure the contract does not give it, or inside a slot, taken off)
     else if (n.type === 'INSTANCE' && n.isExposedInstance === true) n.isExposedInstance = false;
@@ -4379,21 +4411,21 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   const placeable = [];
   for (const [n, e, id] of toCells) {
     let why = null; try { why = !n || n.removed ? 'its layer was rebuilt since' : !n.parent || n.parent.layoutMode !== 'GRID' ? 'its parent is not a grid in the drawing' : null; } catch (x) { why = 'its layer was rebuilt since'; }
-    if (why) missing.add(`${e.name || id}'s cell in its grid (${why}: not placed)`); else placeable.push([n, e, id]);
+    if (why) missing.say('undrawn', `${e.name || id}'s cell in its grid (${why}: not placed)`); else placeable.push([n, e, id]);
   }
   placeable.sort(([, a], [, b]) => a.cell.row - b.cell.row || a.cell.column - b.cell.column);
   for (const [n, e, id] of placeable) {
     // (a grid that flows its layers places each by its order and refuses a position: one that landed elsewhere is said)
-    if (n.parent.gridItemsPositioning === 'ROW_AUTO_FLOW') { if (typeof n.gridRowAnchorIndex === 'number' && (n.gridRowAnchorIndex !== e.cell.row || n.gridColumnAnchorIndex !== e.cell.column)) missing.add(`${e.name || id}'s cell in its grid (its grid flows its layers: at ${n.gridRowAnchorIndex}, ${n.gridColumnAnchorIndex} for ${e.cell.row}, ${e.cell.column})`); continue; }
-    try { if (n.gridRowAnchorIndex !== e.cell.row || n.gridColumnAnchorIndex !== e.cell.column) n.setGridChildPosition(e.cell.row, e.cell.column); } catch (err) { missing.add(`${e.name || id}'s cell in its grid (${String(err && err.message || err).split('\n')[0]})`); }
+    if (n.parent.gridItemsPositioning === 'ROW_AUTO_FLOW') { if (typeof n.gridRowAnchorIndex === 'number' && (n.gridRowAnchorIndex !== e.cell.row || n.gridColumnAnchorIndex !== e.cell.column)) missing.say('refused', `${e.name || id}'s cell in its grid (its grid flows its layers: at ${n.gridRowAnchorIndex}, ${n.gridColumnAnchorIndex} for ${e.cell.row}, ${e.cell.column})`); continue; }
+    try { if (n.gridRowAnchorIndex !== e.cell.row || n.gridColumnAnchorIndex !== e.cell.column) n.setGridChildPosition(e.cell.row, e.cell.column); } catch (err) { missing.say('refused', `${e.name || id}'s cell in its grid (${String(err && err.message || err).split('\n')[0]})`); }
   }
   for (const [n, e, id] of placeable) {
     try {
       // (a span the walk did not record is left as drawn and counted as a gap, never taken as 1: the typings state no default)
       const rs = e.cell.rowSpan, cs = e.cell.columnSpan, ax = e.cell.alignX || 'AUTO', ay = e.cell.alignY || 'AUTO';
-      for (const [k, v, f] of [['row', rs, 'gridRowSpan'], ['column', cs, 'gridColumnSpan']]) { if (typeof v !== 'number') missing.add(`${e.name || id}'s ${k} span in its grid (not recorded: left as drawn)`); else if (n[f] !== v) n[f] = v; }
+      for (const [k, v, f] of [['row', rs, 'gridRowSpan'], ['column', cs, 'gridColumnSpan']]) { if (typeof v !== 'number') missing.say('unstated', `${e.name || id}'s ${k} span in its grid (not recorded: left as drawn)`); else if (n[f] !== v) n[f] = v; }
       if ((n.gridChildHorizontalAlign || 'AUTO') !== ax) n.gridChildHorizontalAlign = ax; if ((n.gridChildVerticalAlign || 'AUTO') !== ay) n.gridChildVerticalAlign = ay;
-    } catch (err) { missing.add(`${e.name || id}'s span or alignment in its grid (${String(err && err.message || err).split('\n')[0]})`); }
+    } catch (err) { missing.say('refused', `${e.name || id}'s span or alignment in its grid (${String(err && err.message || err).split('\n')[0]})`); }
   }
   // each run of a text's words painted with its own fill, the words written by now (a count in dark, its total in grey:
   // drawn all in Figma's default black before, report dab3a7cf); a run Figma refuses is said
@@ -4405,7 +4437,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
       const st = K.styles && K.styles[ty.key] && styles[K.styles[ty.key]], lit = literals[ty.key];
       if (st && fonts[JSON.stringify(fontOf(st))]) await tried(`the text style of ${who}`, () => n.setRangeTextStyleIdAsync(...at, st.id), 'local');
       else if (lit) typeValues(n, lit, who, at);
-      else missing.add(`${who} (${ty.key}: not drawn)`);
+      else missing.say('undrawn', `${who} (${ty.key}: not drawn)`);
     }
     // (its tokens in the collections its text's part names, `held`, which the parts' own pass has let go of by now)
     if (ty.bound.length) { const was = held; held = e.collections || null; try { await typeBind(n, r, who, at); } finally { held = was; } }
@@ -4415,19 +4447,19 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
     if (r.paragraphSpacing != null && !tokened.has('paragraphSpacing')) n.setRangeParagraphSpacing(...at, r.paragraphSpacing);
     if (r.paragraphIndent != null && !tokened.has('paragraphIndent')) n.setRangeParagraphIndent(...at, r.paragraphIndent);
     if (r.listSpacing != null) n.setRangeListSpacing(...at, r.listSpacing);
-    if (r.hyperlink) { if (r.hyperlink.type === 'NODE' && !(await read(`the layer ${r.hyperlink.value}`, () => figma.getNodeByIdAsync(r.hyperlink.value)))) missing.add(`${who} (its link, to a layer this file does not hold)`); else n.setRangeHyperlink(...at, r.hyperlink); }
-    for (const k of ['textWrapStyle', 'openTypeFeatures']) if (r[k]) missing.add(`${who} (its ${k}: the plugin API writes none on a part of a text)`);
+    if (r.hyperlink) { if (r.hyperlink.type === 'NODE' && !(await read(`the layer ${r.hyperlink.value}`, () => figma.getNodeByIdAsync(r.hyperlink.value)))) missing.say('unreached', `${who} (its link, to a layer this file does not hold)`); else n.setRangeHyperlink(...at, r.hyperlink); }
+    for (const k of ['textWrapStyle', 'openTypeFeatures']) if (r[k]) missing.say('no-figma-form', `${who} (its ${k}: the plugin API writes none on a part of a text)`);
   };
   for (const [n, e, runs] of toRanges) {
     // (a layer an instance's props rebuilt since: said, never skipped in silence)
     let len;
     try { len = n.removed || n.type !== 'TEXT' ? null : n.characters.length; } catch (x) { len = null; }
-    if (len === null) { missing.add(`${e.name || 'a text'}'s colour runs (its layer was rebuilt since: not painted)`); continue; }
+    if (len === null) { missing.say('undrawn', `${e.name || 'a text'}'s colour runs (its layer was rebuilt since: not painted)`); continue; }
     // (only on the words they were recorded on: runs are places in those words, and a text whose words are another's (an
     // instance's text prop, a main's sample) would be painted at the wrong places)
     const last = runs[runs.length - 1].end;
     const recorded = typeof e.content === 'string' && !/^\{.*\}$/.test(e.content) ? e.content : null;
-    if (len !== last || (recorded !== null && n.characters !== recorded)) { missing.add(`${e.name || 'a text'}'s colour runs (its words are not the ones they were recorded on: not painted)`); continue; }
+    if (len !== last || (recorded !== null && n.characters !== recorded)) { missing.say('undrawn', `${e.name || 'a text'}'s colour runs (its words are not the ones they were recorded on: not painted)`); continue; }
     for (const r of runs) {
       // (each run on its own: one refused leaves the rest; a drawing given up on, or Figma busy, stops here as anywhere)
       try {
@@ -4437,9 +4469,9 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
         const st = r.fillStyle && K.fillStyles && fillStyles[K.fillStyles[r.fillStyle]];
         // (a style refused (said by tried, null) leaves the run its own paint)
         if (st && (await tried(`the colour style of ${e.name || 'a text'}'s run ${r.start}-${r.end}`, () => n.setRangeFillStyleIdAsync(r.start, r.end, st.id), 'local')) !== null) continue;
-        if (r.fillStyle) missing.add(`colour style ${r.fillStyle}`);
+        if (r.fillStyle) missing.say('unreached', `colour style ${r.fillStyle}`);
         n.setRangeFills(r.start, r.end, await paints(r.color));
-      } catch (err) { if (gone() || (err && err.busy)) throw err; missing.add(`${e.name || 'a text'}'s colour run ${r.start}-${r.end} (${String(err && err.message || err).split('\n')[0]})`); }
+      } catch (err) { if (gone() || (err && err.busy)) throw err; missing.say('refused', `${e.name || 'a text'}'s colour run ${r.start}-${r.end} (${String(err && err.message || err).split('\n')[0]})`); }
     }
   }
   // what names another layer is written once every layer is drawn: a pattern's source, a reaction's destination, each by
@@ -4462,7 +4494,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   };
   const compOf = (n) => { let x = n; while (x && !comps.some((c) => c.node === x)) x = x.parent; return x || set; };
   for (const { on: [n, field], x, layer } of latePaints) {
-    if (n.removed) { missing.add('a pattern fill (its layer was rebuilt since: not painted)'); continue; }
+    if (n.removed) { missing.say('undrawn', 'a pattern fill (its layer was rebuilt since: not painted)'); continue; }
     const list = await paints(x, layer, [n, field], reachIn(compOf(n)));
     if (list.some((p) => p.type === 'PATTERN')) await tried(`${n.name}'s pattern fill`, async () => { await (field === 'strokes' ? n.setStrokesAsync(list) : n.setFillsAsync(list)); return true; }, 'local');
   }
@@ -4498,11 +4530,11 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
     const n = nodes[id], who = e.name || id;
     if (e.reactions !== undefined) {
       const list = [];
-      if (!n || n.removed) missing.add(`${who}'s reactions (its layer is not one this drawing makes: not written)`);
-      else if (!Array.isArray(e.reactions) && e.reactions !== P.cleared) missing.add(`${who}'s reactions (${e.reactions}: not written)`);
+      if (!n || n.removed) missing.say('undrawn', `${who}'s reactions (its layer is not one this drawing makes: not written)`);
+      else if (!Array.isArray(e.reactions) && e.reactions !== P.cleared) missing.say('unstated', `${who}'s reactions (${e.reactions}: not written)`);
       else {
         if (e.reactions !== P.cleared) for (const r of e.reactions) {
-          try { list.push(await asFigma(r, reachIn(root))); } catch (x) { if (gone() || (x && x.busy)) throw x; missing.add(`${who}'s ${String((r.trigger || {}).type || 'untriggered').toLowerCase()} reaction (${String(x && x.message || x).split('\n')[0]}: left out)`); }
+          try { list.push(await asFigma(r, reachIn(root))); } catch (x) { if (gone() || (x && x.busy)) throw x; missing.say('refused', `${who}'s ${String((r.trigger || {}).type || 'untriggered').toLowerCase()} reaction (${String(x && x.message || x).split('\n')[0]}: left out)`); }
         }
         if (list.length || e.reactions === P.cleared) await tried(`${who}'s reactions`, async () => { await n.setReactionsAsync(list); return true; }, 'local');
         if (e.reactions === P.cleared) unreacted.push(n.id);
@@ -4512,9 +4544,9 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
     // instance's component has. A layer on its colour style has the style's own
     if (e.hiddenFills !== undefined) {
       const what = `${who}'s paints switched off`;
-      if (!n || n.removed) missing.add(`${what} (its layer is not one this drawing makes: not drawn)`);
-      else if (!Array.isArray(e.hiddenFills) && e.hiddenFills !== P.cleared) missing.add(`${what} (${e.hiddenFills}: not drawn)`);
-      else if (!('fills' in n) || !Array.isArray(n.fills)) missing.add(`${what} (it has no one list of paints: not drawn)`);
+      if (!n || n.removed) missing.say('undrawn', `${what} (its layer is not one this drawing makes: not drawn)`);
+      else if (!Array.isArray(e.hiddenFills) && e.hiddenFills !== P.cleared) missing.say('unstated', `${what} (${e.hiddenFills}: not drawn)`);
+      else if (!('fills' in n) || !Array.isArray(n.fills)) missing.say('no-figma-form', `${what} (it has no one list of paints: not drawn)`);
       else if (!n.fillStyleId) {
         const list = n.fills.filter((p) => p.visible !== false);
         for (const h of e.hiddenFills === P.cleared ? [] : [...e.hiddenFills].sort((x, y) => x.at - y.at)) {
@@ -4527,13 +4559,13 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
     // the children that stay while the rest scrolls are Figma's last ones, counted (numberOfFixedChildren); under an auto
     // layout it reads 0 whatever is written, and fixed ones that are not the last are said, never put in another order
     const held = Object.entries(anatomy).filter(([, c]) => c.parent === id);
-    for (const [cid, c] of held) if (c.position === 'sticky') missing.add(`${c.name || cid} (it sticks as its parent scrolls: the plugin API writes no such behaviour)`);
+    for (const [cid, c] of held) if (c.position === 'sticky') missing.say('no-figma-form', `${c.name || cid} (it sticks as its parent scrolls: the plugin API writes no such behaviour)`);
     const fixed = held.filter(([, c]) => c.position === 'fixed');
     if (!fixed.length) continue;
     const names = fixed.map(([cid, c]) => c.name || cid).join(', '), kept = fixed.map(([cid]) => nodes[cid]);
-    if (!n || n.removed || !('numberOfFixedChildren' in n)) missing.add(`${names} (fixed as its parent scrolls: its parent is no frame this drawing makes)`);
-    else if (n.layoutMode !== 'NONE') missing.add(`${names} (fixed as its parent scrolls: Figma keeps no fixed child in an auto layout)`);
-    else if (n.children.slice(-kept.length).some((c) => !kept.includes(c))) missing.add(`${names} (fixed as its parent scrolls: not the last of its layers, the only ones Figma fixes)`);
+    if (!n || n.removed || !('numberOfFixedChildren' in n)) missing.say('no-figma-form', `${names} (fixed as its parent scrolls: its parent is no frame this drawing makes)`);
+    else if (n.layoutMode !== 'NONE') missing.say('no-figma-form', `${names} (fixed as its parent scrolls: Figma keeps no fixed child in an auto layout)`);
+    else if (n.children.slice(-kept.length).some((c) => !kept.includes(c))) missing.say('no-figma-form', `${names} (fixed as its parent scrolls: not the last of its layers, the only ones Figma fixes)`);
     else n.numberOfFixedChildren = kept.length;
   }
   // (a screen's slot samples taken out before the absolute layers are placed: taking them out later shrinks the frames
@@ -4546,18 +4578,18 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
       if (x.type !== 'BOOLEAN') continue;
       try {
         // (only the layers the original bound it to: one by its name alone is a guess, so none known leaves it unbound, said)
-        if (!Array.isArray(x.layers) || !x.layers.length) { missing.add(`${name} (a property its screens set: the template's layer it shows is not known, left unbound)`); continue; }
+        if (!Array.isArray(x.layers) || !x.layers.length) { missing.say('unstated', `${name} (a property its screens set: the template's layer it shows is not known, left unbound)`); continue; }
         const key = set.addComponentProperty(name, 'BOOLEAN', x.default);
         // (the layers the original template bound it to, by name and same-named sibling at each level (x.layers, read from
         // the screens file); where none is known, the one layer of the property's name)
         const byPath = (at) => { let n = set; for (const [nm, k] of at) n = n && (n.children || []).filter((c) => c.name === nm)[k] || null; return n; };
         const layers = x.layers.map(byPath);
         for (const layer of layers) if (layer) layer.componentPropertyReferences = { ...(layer.componentPropertyReferences || {}), visible: key };
-        if (!layers.some(Boolean)) missing.add(`${name} (a property its screens set: the layer it shows is not in the drawing)`);
-      } catch (err) { missing.add(`${name} (the template's property: ${String(err && err.message || err).split('\n')[0]})`); }
+        if (!layers.some(Boolean)) missing.say('undrawn', `${name} (a property its screens set: the layer it shows is not in the drawing)`);
+      } catch (err) { missing.say('refused', `${name} (the template's property: ${String(err && err.message || err).split('\n')[0]})`); }
     }
   }
-  for (const [c, slotName] of screenSamples) { try { if (!c.removed) c.remove(); } catch (err) { missing.add(`${c.name} in ${slotName} (Figma would not take it out: ${String(err && err.message || err).split('\n')[0]}; left hidden)`); } }
+  for (const [c, slotName] of screenSamples) { try { if (!c.removed) c.remove(); } catch (err) { missing.say('refused', `${c.name} in ${slotName} (Figma would not take it out: ${String(err && err.message || err).split('\n')[0]}; left hidden)`); } }
   for (const [n, e] of toPlace) {
     if (!e.absolute || n.removed || !['FRAME', 'RECTANGLE', 'INSTANCE', 'ELLIPSE'].includes(n.type)) continue;
     const c = e.constraints || {}, up = frameOf(n), at = e.absolute;
@@ -4586,7 +4618,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
       if (n && 'fills' in n) { try { n.fills = pic.fills; put++; } catch (x) { /* refused: a row */ } }
     }
     for (const m of [...missing]) if (/^an image fill/.test(m)) missing.delete(m);
-    if (put < P.screen.pictures.length) missing.add(`${P.screen.pictures.length - put} picture(s) with no place in the drawing`);
+    if (put < P.screen.pictures.length) missing.say('undrawn', `${P.screen.pictures.length - put} picture(s) with no place in the drawing`);
   }
   // a part's proportions locked, every size settled: Figma locks the ones the layer has (lockAspectRatio), so a layer
   // drawn at others than the contract's is said, never locked to them
@@ -4595,14 +4627,16 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
     if (e.targetAspectRatio === P.cleared) continue;
     const { x, y } = e.targetAspectRatio, has = n.targetAspectRatio;
     if (has && !apart(has.x * y / x, has.y)) continue;
-    if (apart(n.width * y / x, n.height)) { missing.add(`${e.name || id}'s aspect ratio ${x}:${y} (drawn ${n.width} by ${n.height}: not locked)`); continue; }
-    try { n.lockAspectRatio(); } catch (err) { missing.add(`${e.name || id}'s aspect ratio (${String(err && err.message || err).split('\n')[0]})`); }
+    if (apart(n.width * y / x, n.height)) { missing.say('undrawn', `${e.name || id}'s aspect ratio ${x}:${y} (drawn ${n.width} by ${n.height}: not locked)`); continue; }
+    try { n.lockAspectRatio(); } catch (err) { missing.say('refused', `${e.name || id}'s aspect ratio (${String(err && err.message || err).split('\n')[0]})`); }
   }
   for (const c of comps) if (c.libraryIds) c.libraryIds();
   if (screenTarget) {
     await screenInto(set, screenTarget); set.remove(); set = screenTarget;
   } else placed(set);
-  return { set: set.id, parts: comps.map((c) => c.node.id), variants: comps.length, layout, props: Object.keys(set.componentPropertyDefinitions || {}), missing: [...missing], setOnly: [...missing].filter((m) => typeof m === 'string' && (m.startsWith(SET_LOOK) || m.startsWith(SET_UNARRANGED))), ...(handWords.length && { handWords: [...new Set(handWords)] }), ...(unreacted.length && { unreacted }) };
+  // (on the drawn frame too, where whoever opens the file reads it; one Figma will not hold is said, and the answer has it whole)
+  try { set.setSharedPluginData(DATA_NS, 'unstated', JSON.stringify(missing.unstated())); } catch (err) { missing.say('refused', `the record of its gaps on the drawn frame (${String((err && err.message) || err).split('\n')[0]})`, 'the set'); }
+  return { unstated: missing.unstated(), set: set.id, parts: comps.map((c) => c.node.id), variants: comps.length, layout, props: Object.keys(set.componentPropertyDefinitions || {}), missing: [...missing], setOnly: [...missing].filter((m) => typeof m === 'string' && (m.startsWith(SET_LOOK) || m.startsWith(SET_UNARRANGED))), ...(handWords.length && { handWords: [...new Set(handWords)] }), ...(unreacted.length && { unreacted }) };
 };
 
 /* Each named component's variants, as the snapshot's specs met them: an
@@ -4900,6 +4934,8 @@ const trackSizes = ${trackSizes.toString()};
 const faceFor = ${faceFor.toString()};
 const typeRead = ${typeRead.toString()};
 const blendLook = ${blendLook.toString()};
+const GAP_KINDS = ${JSON.stringify(GAP_KINDS)};
+const gapList = ${gapList.toString()};
 const shownInside = ${shownInside.toString()};
 const keyMatches = ${keyMatches.toString()};
 const hiddenFromPublishing = ${hiddenFromPublishing.toString()};
@@ -4972,7 +5008,7 @@ export const shownInside = (n, e, booleans, missing) => {
   const b = e.shownBy ? (booleans || []).find((x) => x.figma === e.shownBy || (e.shownKey && x.key === e.shownKey)) : null;
   const want = b ? b.default !== false : true;
   if (n.visible === want) return;
-  try { n.visible = want; } catch (err) { missing.add(`${e.name || n.name} (its visibility: ${err && err.message})`); }
+  try { n.visible = want; } catch (err) { missing.say('refused', `${e.name || n.name} (its visibility: ${err && err.message})`); }
 };
 
 /* A layer's blend mode, where the contract says one and it differs, in the plugin API's own words (BlendMode): `none`

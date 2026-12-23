@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { trackSizes, writesNoTextFace, lendable, lentSince, hiddenVarKeys, hiddenStyleKeys, styleValuesOf, preferredKeys, DEADLINES, HEARD, dashedFor, runCode, makeProps, pairProps, propKeyFor, faceFor, drawingPage, sizingAxes, varNamer, plan, ownPartsByName, withOwnParts, ownUnmatched, figmaSide, pluginCode, verify, writeDrawn, variantKeys, needs, roundTrip, BEFORE, AFTER, FAILED, unansweredOf, PATCH_BEFORE, PATCH_AFTER, PATCH_FAILED, namedByKey, keyedNames, keptWhole, modeSets, DRAWN_SET, styleColours, styleIdsOf, arrangementOf, setStroke, placeVariants, LOOKUP, lookupWants, keptFor, covers, clearedLook, blendLook, inWordsOf, imageOptionOf, drawSettings, storeKeys, styleFontsOf, textVarsOf, drawRun, shownInside, holdsAt, drawnPageOf, MADE, READBACK, lookupPaged, drawRoute, chooseRoute, wholeAtOf, modeCopiesCode, recordsByName, byIds, ownInPlaced, restatedBy } from './to-figma.mjs';
+import { trackSizes, writesNoTextFace, lendable, lentSince, hiddenVarKeys, hiddenStyleKeys, styleValuesOf, preferredKeys, DEADLINES, HEARD, dashedFor, runCode, makeProps, pairProps, propKeyFor, faceFor, drawingPage, sizingAxes, varNamer, plan, ownPartsByName, withOwnParts, ownUnmatched, figmaSide, pluginCode, verify, writeDrawn, variantKeys, needs, roundTrip, BEFORE, AFTER, FAILED, unansweredOf, PATCH_BEFORE, PATCH_AFTER, PATCH_FAILED, namedByKey, keyedNames, keptWhole, modeSets, DRAWN_SET, styleColours, styleIdsOf, arrangementOf, setStroke, placeVariants, LOOKUP, lookupWants, keptFor, covers, clearedLook, blendLook, inWordsOf, imageOptionOf, drawSettings, storeKeys, styleFontsOf, textVarsOf, drawRun, shownInside, holdsAt, drawnPageOf, MADE, READBACK, lookupPaged, drawRoute, chooseRoute, wholeAtOf, modeCopiesCode, recordsByName, byIds, ownInPlaced, restatedBy, GAP_KINDS, gapList } from './to-figma.mjs';
 import { ok, passed, bare, byTable, drawnOffline, noFacts } from './fixtures/drawn-offline.mjs';
 import { lendCode, nameCode } from './lend.mjs';
 import { autoLaid } from './oracle-figma.mjs';
@@ -111,12 +111,12 @@ ok('two props of one name are two properties, each layer linked to its own by ke
   const made = [], set = { addComponentProperty: (n, type, d) => { made.push(`${n} ${type} ${d}`); return `${n}#${made.length}`; } };
   const icon = { type: 'INSTANCE' }, comps = [{ anatomy: { icon: { swapProps: ['icon'] } }, nodes: { icon } }];
   const P = { order: ['title', 'icon', 'title_2'], booleans: [{ key: 'title', figma: 'Title', default: true }], text: [{ key: 'title_2', figma: 'Title', default: 'Hello' }], swaps: [{ key: 'icon', figma: 'Icon', default: '1111111111111111111111111111111111111111' }] };
-  const refs = {}, defaults = new Map(), missing = new Set();
+  const refs = {}, defaults = new Map(), missing = gapList();
   makeProps(P, set, comps, new Map([[icon, { id: 'M:1', key: '1111111111111111111111111111111111111111' }]]), refs, defaults, missing);
   // covers to-figma: instance-swap
   ok('makeProps: two props of one name are two properties, each kept by its key; a swap defaults to the drawn instance of the main it names',
     made.join() === 'Title BOOLEAN true,Icon INSTANCE_SWAP M:1,Title TEXT Hello' && JSON.stringify(refs) === '{"title":"Title#1","icon":"Icon#2","title_2":"Title#3"}' && defaults.get('icon') === 'M:1' && !missing.size);
-  const made2 = [], set2 = { addComponentProperty: (n, type, d) => { made2.push(`${n} ${type} ${d}`); return n; } }, m2 = new Set();
+  const made2 = [], set2 = { addComponentProperty: (n, type, d) => { made2.push(`${n} ${type} ${d}`); return n; } }, m2 = gapList();
   makeProps({ order: ['t', 'b', 's', 'o'], booleans: [{ key: 'b', figma: 'B' }], text: [{ key: 't', figma: 'T' }], swaps: [{ key: 's', figma: 'S' }, { key: 'o', figma: 'O', default: '2222222222222222222222222222222222222222' }] }, set2, comps.map((c) => ({ ...c, anatomy: { icon: { swapProps: ['s', 'o'] } } })), new Map([[icon, { id: 'M:1', key: '1111111111111111111111111111111111111111' }]]), {}, new Map(), m2);
   ok('makeProps: a text, boolean or swap whose default the contract does not state is not made, said; a swap whose default no drawn instance places, said',
     !made2.length && [...m2].length === 4 && [...m2].some((m) => /^S \(an instance swap property whose default is not recorded/.test(m)) && [...m2].some((m) => /^O \(no instance of its default 2222222222222222222222222222222222222222 drawn\)/.test(m)) && [...m2].some((m) => /^T \(a text property with no default/.test(m)), JSON.stringify([...m2]));
@@ -1754,7 +1754,7 @@ delete globalThis.figma;
   // said as a row, with Figma's words
   const src = toFigmaSource();
   const line = src.split('\n').find((l) => /^\s*const expose = \(/.test(l));
-  const run = (n, said = true) => { const missing = new Set(); new Function(`${line.trim()} return expose;`)()(n, { name: 'Shortcut' }, missing, said); return [n.isExposedInstance, [...missing]]; };
+  const run = (n, said = true) => { const missing = gapList(); new Function(`${line.trim()} return expose;`)()(n, { name: 'Shortcut' }, missing, said); return [n.isExposedInstance, [...missing]]; };
   const takes = { isExposedInstance: false }, refuses = { get isExposedInstance() { return false; }, set isExposedInstance(v) { throw new Error('in set_isExposedInstance: no property references its layers'); } };
   const ignores = { get isExposedInstance() { return false; }, set isExposedInstance(v) { /* left as it was */ } };
   // covers to-figma: nested-instance
@@ -1822,7 +1822,7 @@ delete globalThis.figma;
   // as many in another library)
   const node = (visible, refuse = false) => { let v = visible; return { name: 'State-layer', get visible() { return v; }, set visible(x) { if (refuse) throw new Error('locked'); v = x; } }; };
   const booleans = [{ key: 'showDot', figma: 'Show dot', default: false }, { key: 'showIcon', figma: 'Show icon', default: true }];
-  const run = (n, e) => { const missing = new Set(); shownInside(n, e, booleans, missing); return { visible: n.visible, missing: [...missing] }; };
+  const run = (n, e) => { const missing = gapList(); shownInside(n, e, booleans, missing); return { visible: n.visible, missing: [...missing] }; };
   const hiddenShown = run(node(false), { kind: 'graphic' }), shownStays = run(node(true), { kind: 'graphic' });
   const offByDefault = run(node(true), { kind: 'graphic', shownBy: 'Show dot', shownKey: 'showDot' }), onByDefault = run(node(false), { kind: 'graphic', shownBy: 'Show icon', shownKey: 'showIcon' });
   const refused = run(node(false, true), { kind: 'graphic', name: 'State-layer' });
@@ -3595,7 +3595,7 @@ ok('inWordsOf: neither a drawn prop of another case nor one of another type is t
   const CALL = /\.(getMainComponentAsync|getNodeByIdAsync|loadAsync|getVariableCollectionByIdAsync|getStyleByIdAsync|loadFontAsync|import\w*ByKeyAsync|getInstancesAsync|set\w*StyleIdAsync|listAvailableFontsAsync|getVariableByIdAsync|getLocal\w*Async)\(|\b(either|imp|importVar|importStyle)\(|\bawait \w+\[\w+\]\(/;
   const BOUND = /\b(answer|tried|read|answered|settle|listing|__bounded)\(/;
   const body = pluginCode({ contract: 1, component: 'C', props: {}, anatomy: { root: { kind: 'container' } }, variants: [] }, {});
-  const loose = body.slice(body.indexOf('const missing = new Set()')).split('\n').filter((l) => CALL.test(l) && !BOUND.test(l) && !/^\s*const (either|imp|lent|importVar|importStyle) = /.test(l)).map((l) => l.trim().slice(0, 100));
+  const loose = body.slice(body.indexOf('const missing = gapList(')).split('\n').filter((l) => CALL.test(l) && !BOUND.test(l) && !/^\s*const (either|imp|lent|importVar|importStyle) = /.test(l)).map((l) => l.trim().slice(0, 100));
   ok("every call the drawing waits on Figma for is bounded (answer, tried, read, quiet, __bounded), and the helpers that wrap an import (either, imp, lent, importVar, importStyle) are only ever called under one", !loose.length, loose);
   const pd = { 'to-figma-running': '1' }, sets = [], texts = [];
   let ids = 0, stepWrites = 0, onFrame = () => {};
@@ -5335,7 +5335,22 @@ ok('inWordsOf: neither a drawn prop of another case nor one of another type is t
   ok('row 91: a dashed border with no weight stated writes no dash, said', !('dashPattern' in dashed.at('B')) && dashed.missing.includes("B's dash (dashed, with no weight stated to draw it at: not written)"), JSON.stringify([dashed.at('B'), dashed.missing]));
   const unpainted = await drawnOffline(bare({ b: { kind: 'container', parent: 'root', name: 'B', width: 10, height: 10, background: 'Not/a-token' } }));
   ok('row 56 (reached by row 11\'s set stroke): a paint neither a colour nor a variable is not painted grey, said', !(unpainted.at('B').fills || []).some((f) => f.color && f.color.r === 0.5) && unpainted.missing.includes('Not/a-token (neither a colour nor a variable found: not painted)'), JSON.stringify([unpainted.at('B'), unpainted.missing]));
-  { const made = [], m = new Set(), icon = { type: 'INSTANCE' };
+  { // what a drawing could not draw, in the one shape (toolkit-standard §D 15): a gap per row, its kind of the table and where it was met
+    const { fakeFigma, runOffline } = await import('./offline-figma.mjs'), f = fakeFigma(), r = await runOffline(pluginCode(bare({ b: { kind: 'container', parent: 'root', name: 'B', width: 10, height: 10, background: 'Not/a-token', border: { color: '#000000', dash: true } } }), {}), f);
+    const u = r.unstated || { gaps: [] }, kept = f.byId.get(r.set).getSharedPluginData(DATA_NS, 'unstated');
+    const kindOf = (w) => (u.gaps.find((g) => g.why.includes(w)) || {}).kind;
+    ok('a drawing gives its gaps in the one shape, a row of `missing` each, its kind of the table and its part named, and the drawn frame holds the same',
+      u.gaps.length > 0 && u.gaps.map((g) => g.why).sort().join('|') === r.missing.join('|') && u.gaps.every((g) => GAP_KINDS[g.kind] && !GAP_KINDS[g.kind].assisted && g.at)
+      && kindOf('Not/a-token') === 'unreached' && kindOf("B's dash") === 'unstated' && /› b$/.test(u.gaps.find((g) => g.why.includes("B's dash")).at) && JSON.stringify(u) === kept, JSON.stringify([u, r.missing, kept]));
+    const list = gapList(() => 'here'); list.say('by-name', 'v (bound by its name)'); list.say('refused', 'x'); list.say('undrawn', 'y'); list.delete('x');
+    let thrown = ''; try { list.say('some-kind', 'z'); } catch (e) { thrown = e.message; }
+    ok('a row taken back is no gap, one drawn by less than a key is counted as assisted by its rule, and a kind the table lacks is refused',
+      JSON.stringify(list.unstated()) === '{"gaps":[{"at":"here","kind":"undrawn","why":"y"}],"assisted":{"by-name":1}}' && thrown === 'no gap kind some-kind' && !list.has('z'), JSON.stringify([list.unstated(), thrown]));
+    const run = fs.readFileSync(new URL('./to-figma.mjs', import.meta.url), 'utf8'), body = run.slice(run.indexOf('export function makeProps('), run.indexOf("/* Each named component's variants, as the snapshot's specs"));
+    const kinds = [...body.matchAll(/missing\.say\((?:'([^']+)'|\([^`]*? \? '([^']+)' : ([^`]*?)\), `|missing\.kindOf)/g)].flatMap((m) => [m[1], m[2], ...[...(m[3] || '').matchAll(/(?:^|: )'([^']+)'/g)].map((x) => x[1])]).filter(Boolean);
+    ok('every row the drawing says carries a kind of the table: none is added to `missing` without one', !/missing\.add\(/.test(body.replace('return missing.add(why);', '')) && kinds.length > 200 && kinds.every((k) => GAP_KINDS[k]), kinds.filter((k) => !GAP_KINDS[k]).join());
+  }
+  { const made = [], m = gapList(), icon = { type: 'INSTANCE' };
     makeProps({ order: ['s'], booleans: [], text: [], swaps: [{ key: 's', figma: 'S', default: 'star' }] }, { addComponentProperty: (n) => { made.push(n); return n; } }, [{ anatomy: { i: { swapProps: ['s'] } }, nodes: { i: icon } }], new Map([[icon, { id: 'M:1', key: 'a'.repeat(40) }]]), {}, new Map(), m);
     ok('row 20: a swap default that names a glyph, not a component key, is not matched by name: not made, said', !made.length && [...m].includes('S (its default star is a name, not a component\'s key: not made)'), JSON.stringify([...m])); }
 }
@@ -5712,10 +5727,10 @@ ok('inWordsOf: neither a drawn prop of another case nor one of another type is t
       !r.error && set.fills.length === 1 && JSON.stringify(set.dashPattern) === '[4,2]' && set.topLeftRadius === 8 && !(r.missing || []).some((m) => /fills, dash and corner radius/.test(m))
       && (r0.missing || []).some((m) => /fills, dash and corner radius \(not recorded: .*retake at 0\.135\.0\)/.test(m)) && !(set0.fills || []).length, JSON.stringify([r.error, set && set.fills, r.missing, r0.missing])); }
   // row 20: a swap property's default is the component its walk recorded
-  { const made = [], set = { addComponentProperty: (name, type, d) => { made.push([name, type, d]); return `${name}#1`; } }, missing = new Set(), refs = {}, defaults = new Map();
+  { const made = [], set = { addComponentProperty: (name, type, d) => { made.push([name, type, d]); return `${name}#1`; } }, missing = gapList(), refs = {}, defaults = new Map();
     const P = { order: ['icon'], text: [], booleans: [], swaps: [{ key: 'icon', figma: 'Icon' }] };
     makeProps(P, set, [], new Map(), refs, defaults, missing, new Map([['icon', { id: '7:7', key: 'k-7' }]]), true);
-    const m2 = new Set(); makeProps(P, { addComponentProperty: () => { throw new Error('made'); } }, [], new Map(), {}, new Map(), m2, new Map(), false);
+    const m2 = gapList(); makeProps(P, { addComponentProperty: () => { throw new Error('made'); } }, [], new Map(), {}, new Map(), m2, new Map(), false);
     ok('a swap property is made with the default its walk recorded; an older walk\'s, said with retake at 0.135.0, none made', JSON.stringify(made) === '[["Icon","INSTANCE_SWAP","7:7"]]' && defaults.get('icon') === '7:7' && [...m2].some((m) => /not recorded by key: retake at 0\.135\.0/.test(m)), JSON.stringify([made, [...m2]])); }
   // a recorded scale, drawn with Figma's Scale tool call
   { const scaled = await run(card({ b: { kind: 'instance', parent: 'root', order: 0, component: 'B', key: 'k-b2', with: {} } }), { variants: { B: { B: 'k-b2' } }, idsRecorded: true, records: { '': { root: { id: '1:1' }, b: { id: '1:9', scaleFactor: 2 } } } }, { known: { 'k-b2': { name: 'B' } } });

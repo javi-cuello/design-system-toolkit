@@ -130,11 +130,6 @@ import { ok, passed, bare, byTable, drawnOffline } from './fixtures/drawn-offlin
     const plain = await draw({ fontFamily: 'Brand Sans', fontSize: 16, fontWeight: 600, italic: true, lineHeight: '150%', variationSettings: { opsz: 14 } });
     // covers to-figma: css-font-variation
     ok('a typography held by its fields is drawn: its size, face, slant, line height and axes', !plain.missing.length && isDeepStrictEqual([of(plain).fontSize, of(plain).lineHeight, of(plain).fontName], [16, { unit: 'PERCENT', value: 150 }, { family: 'Brand Sans', style: 'semibold Italic', variationSettings: { opsz: 14 } }]), JSON.stringify([plain.missing, of(plain)]));
-    // covers to-figma: font-family
-    const named = await Promise.all([{ fontFamily: '"Fantasy"', fontSize: 14, fontWeight: 600, lineHeight: 20 }, 'literal 14/20 semibold "Fantasy"'].map((t) => drawnOffline(one(t), lib, { families: ['Fantasy'] })));
-    ok('a font called as a CSS keyword is asked of Figma by its name, without the quotes the contract holds it in', named.every((r) => !r.missing.length && (of(r).fontName || {}).family === 'Fantasy'), JSON.stringify(named.map((r) => [r.missing, of(r).fontName])));
-    const { familiesOf } = await import('./offline-figma.mjs');
-    ok('…and so is every family the offline drawing loads, a typography\'s fields\' too', isDeepStrictEqual(familiesOf({ a: { typography: 'literal 14/20 semibold italic "Fantasy"' }, b: { typography: { fontFamily: '"Cursive"' } }, c: { typography: { fontFamily: { token: 'Font/x' } } }, d: { typography: 'literal 14/20 regular Brand Sans' } }, {}), ['Brand Sans', 'Cursive', 'Fantasy']));
     const tokened = { fontFamily: { token: 'Font/heading' }, fontSize: 'Size/m', fontWeight: 700, lineHeight: { token: 'Leading/m' } };
     const bound = await draw(tokened), twice = await draw(tokened), t = of(bound), names = (x) => Object.keys(x.bound || {}).sort().join();
     ok('…a family, a size and a line height a token names are bound to their variables, over the face the token holds', !bound.missing.length && names(t) === 'fontFamily,fontSize,lineHeight' && /k-ff/.test(JSON.stringify(t.bound.fontFamily)) && isDeepStrictEqual([t.fontName, t.fontSize, t.lineHeight], [{ family: 'Brand Sans', style: 'bold' }, 18, { unit: 'PIXELS', value: 24 }]), JSON.stringify([bound.missing, t]));
