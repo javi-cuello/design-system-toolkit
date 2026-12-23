@@ -910,7 +910,8 @@ export function endPull(margins, side) {
 }
 /* A flex box's padding below 0, as css.mjs says it (`inset`: CSS has none), from `padding` as read (null where all 0), its
    `direction` and its children in the flow's margins as rendered (`margins`, in order, each { top, end, bottom, start } in
-   px, the start by the child's direction): a side read at 0 takes the margin below 0 that the first child renders at
+   px, start and end by the box's direction) and `first`, the side its first child stands at (a reversed flow's is its
+   end, css-flexbox-1 §5.1; unstated, the start along the flow): a side read at 0 takes the margin below 0 that the first child renders at
    the start along the flow, the last at the end, or that every child renders alike across it; only in the shape
    to-code writes it (insetOf), so a child's own margin is never taken for it: along, the end on the last alone (every
    other child's 0) and the start on the first, the others' alike (0, or a gap's pull back). `from` names, per side
@@ -920,10 +921,10 @@ export function endPull(margins, side) {
    numbers alone, where css.mjs gives nothing back): that excess is its own, taken off the margin, and what is left the
    box's. Null where no side is taken. Tested by test-from-code.mjs. */
 export const INSET_PROPS = { top: ['margin-block-start', 'margin-top'], bottom: ['margin-block-end', 'margin-bottom'], start: ['margin-inline-start', 'margin-left', 'margin-right'], end: ['margin-inline-end', 'margin-right', 'margin-left'] };
-export function insetPadding(padding, direction, margins) {
+export function insetPadding(padding, direction, margins, first = direction === 'column' ? 'top' : 'start') {
   if (!margins.length) return null;
   margins = margins.map(givenBack);
-  const last = margins.length - 1, along = direction === 'column' ? { top: 0, bottom: last } : { start: 0, end: last };
+  const last = margins.length - 1, along = { [{ top: 'bottom', bottom: 'top', start: 'end', end: 'start' }[first]]: last, [first]: 0 };
   let out = null; const from = {};
   for (const k of ['top', 'end', 'bottom', 'start']) {
     if (((padding || {})[k] || 0) !== 0) continue;

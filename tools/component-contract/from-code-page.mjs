@@ -594,7 +594,8 @@ export async function readSizes({
           const flow = lay.direction !== 'grid' && !lay.wrap && raw.filter((x) => x.parent === e.id && x.id in shown && shown[x.id][0] !== 'none' && x.position !== 'absolute' && !x.absolute).sort((x, y) => x.order - y.order);
           if (flow && flow.length) {
             const sels = flow.map((x) => flowSelector(x.id, turnedIds, shown[x.id][0]));
-            const ms = await call(L.tab, (qs) => qs.map((q) => { const n = document.querySelector(q); if (!n) return null; const st = getComputedStyle(n), r = st.direction === 'rtl', f = parseFloat; return { top: f(st.marginTop), bottom: f(st.marginBottom), start: f(r ? st.marginRight : st.marginLeft), end: f(r ? st.marginLeft : st.marginRight), pad: { width: f(st.paddingLeft) + f(st.paddingRight), height: f(st.paddingTop) + f(st.paddingBottom) } }; }), sels);
+            // (start and end by the box's own direction, whose padding they are: a left-to-right child in a right-to-left box too)
+            const ms = await call(L.tab, ([qs, r]) => qs.map((q) => { const n = document.querySelector(q); if (!n) return null; const st = getComputedStyle(n), f = parseFloat; return { top: f(st.marginTop), bottom: f(st.marginBottom), start: f(r ? st.marginRight : st.marginLeft), end: f(r ? st.marginLeft : st.marginRight), pad: { width: f(st.paddingLeft) + f(st.paddingRight), height: f(st.paddingTop) + f(st.paddingBottom) } }; }), [sels, !!e.rtl]);
             // (each child's own size and padding as written, so the excess a size below its padding gives back on its far
             // margin stays its own: read only where a far margin is below 0; a padding with a var() in it is none in numbers,
             // where css.mjs gives nothing back)
@@ -617,7 +618,9 @@ export async function readSizes({
             else if (ends) { e.layout.gap = (ends.own ? lengthOf(far.gap) : null) ?? ends.gap; pulledBy[e.id] = { from: sels[0], props: INSET_PROPS[side] }; }
             // (a reversed flow's gap is on the later children's far margin: the gap's, never the box's padding too)
             const near = pulledBy[e.id] && pulledBy[e.id].from === nextSel ? sideOf(lay.pulled) : null, rest = /^(end|bottom)$/.test(near) ? ms.map((m, i) => (m && i ? { ...m, [near]: 0, size: null } : m)) : ms;
-            const got = insetPadding(e.layout.padding, lay.direction, ends ? ends.margins : rest);
+            // (the side the first child stands at, asked of layoutFromCss, which side of a later child faces the one before it)
+            const faces = sideOf(layoutFromCss({ display: own.display, 'flex-direction': own['flex-direction'] }, Object.fromEntries(Object.values(INSET_PROPS).map(([p]) => [p, '-1px']))).pulled);
+            const got = insetPadding(e.layout.padding, lay.direction, ends ? ends.margins : rest, faces);
             if (got) { e.layout.padding = got.padding; insetBy[e.id] = Object.fromEntries(Object.entries(got.from).map(([k, i]) => [k, { from: sels[i], props: INSET_PROPS[k] }])); }
           }
         }
