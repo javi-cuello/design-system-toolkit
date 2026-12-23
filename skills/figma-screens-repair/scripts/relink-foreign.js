@@ -213,12 +213,12 @@ async function relinkForeign(screen, official, opts) {
       const offer = book.offering(f, row);
       if (!halted && RELINK.over()) halted = RELINK.LATE;
       if (halted) { offer(halted, true); continue; }
-      let node = null, main = null;
+      let node = null, main = null, miss = "Figma gives none";
       try {
         node = await held(() => figma.getNodeByIdAsync(f.id)).catch(() => null) || screen.findOne((x) => x.id === f.id);
         main = node ? await held(() => node.getMainComponentAsync()) : null;
-      } catch (e) { main = null; }
-      if (!main) { offer("not judged: its component cannot be read", true); continue; }
+      } catch (e) { main = null; miss = said(e); }
+      if (!main) { offer("not judged: its component cannot be read: " + miss, true); continue; }
       row.from = nameOf(main, setOf(main));
       const { host, slot } = hostOf(node);
       if (!slot) { offer("nested inside another instance, not in a slot of it"); continue; }

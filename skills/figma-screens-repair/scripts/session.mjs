@@ -123,11 +123,19 @@ export async function commentedNodes(fileKey, { token = null, fetch: send = glob
     return { ids: [...new Set(comments.flatMap((c) => [].concat(c.client_meta || []).map((m) => m.node_id).filter(Boolean)))] };
   } catch (e) { return { why: `not read, ${String((e && e.message) || e).slice(0, 120)}` }; }
 }
-export async function fileVariableIds(fileKey) {
-  const token = await machineToken();
-  const r = await fetch(`https://api.figma.com/v1/files/${fileKey}`, { headers: { 'X-Figma-Token': token } });
-  if (!r.ok) throw new Error(`Figma answered ${r.status} for the file`);
-  return variableIdsOf((await r.json()).document);
+/* What a relink is given of the file itself over REST, the same whether its script is printed or run: the ids of the
+   library variables it binds, and, where a detached frame may be replaced, its comments. What could not be read is in
+   `unread`, never a reason to stop: a variable is then imported by key, and a write offers every detached frame.
+   → { given: { ids?, comments? }, unread: [{ kind, why }] } */
+export async function fileReads(fileKey, { comments = false, token = null, fetch: send = globalThis.fetch } = {}) {
+  const given = {}, unread = [];
+  try {
+    const r = await send(`https://api.figma.com/v1/files/${fileKey}`, { headers: { 'X-Figma-Token': token || await machineToken() } });
+    if (!r.ok) throw new Error(`Figma answered ${r.status}`);
+    given.ids = variableIdsOf((await r.json()).document);
+  } catch (e) { unread.push({ kind: 'variable ids', why: `not read, ${String((e && e.message) || e).slice(0, 120)}` }); }
+  if (comments) { given.comments = await commentedNodes(fileKey, { token, fetch: send }); if (given.comments.why) unread.push({ kind: 'comments', why: given.comments.why }); }
+  return { given, unread };
 }
 /* The exact relinks, one step a rule the audit names: its script, what it needs (`given`), and the call. A screen runs
    only the steps its audit rows name (`rules`, screen id → [rule]); without them, every step whose need is given.
@@ -148,7 +156,7 @@ export const relinkSource = () => ({ prelude: screensPrelude(), book: fs.readFil
    { candidates, ids } the library's variables (relink.js), { styles } its text styles (relink-text.js), { official,
    sources } its published components, and every kind of published key the finder judges by (relink-detached.js,
    relink-foreign.js, foreignGiven). → { write, swept?, answers?, rows, short?, unused? }, a row per screen and rule; `short`, the rows holding fewer layers than the
-   finder named, by the script's own count. `given.to`, the library a move goes to, is handed on as `to` */
+   finder named, by the script's own count; a row's `late`, that something of its step was not read in time. `given.to`, the library a move goes to, is handed on as `to` */
 export function relinkScript({ only, given: all, rules = null, write = false, file = null, gaps = null, source = relinkSource() }) {
   const given = { ...all, ...(all.approved && { approved: Object.fromEntries(only.filter((id) => all.approved[id]).map((id) => [id, all.approved[id]])) }) };
   const wanted = (r) => given[r.given] && (!rules || only.some((id) => (rules[id] || []).includes(r.rule)));
@@ -174,12 +182,12 @@ export function relinkScript({ only, given: all, rules = null, write = false, fi
     ...steps.map((r) => `steps.push({ rule: ${JSON.stringify(r.rule)}, list: ${JSON.stringify(r.rows)}, names: (f) => ${r.names}, run: (s) => F${files.indexOf(r.file)}.${r.call} });`),
     // (a step that throws is that step's row, said; a screen not put back ends the run, each step it leaves said)
     'let halted = false; for (const id of ids) { const s = halted ? null : await figma.getNodeByIdAsync(id); for (const rule of without) if (!rules || rules[id].includes(rule)) rows.push({ rule, id, left: { key: rule + "|" + id, why: "not run: what it matches against was not given" } }); for (const step of steps) { if (rules && !rules[id].includes(step.rule)) continue;',
-    'const key = step.rule + "|" + id; let r; named = null; turn++; if (halted) r = { id, left: { key, why: "not run: a screen could not be put back" } }; else if (!s) r = { id, left: { key, why: "no longer in the file" } }; else try { r = await step.run(s); } catch (e) { const why = String((e && e.message) || e); r = { id, screen: s.name, error: why, left: { key, why } }; }',
+    'const key = step.rule + "|" + id; let r; named = null; turn++; RELINK.late(); if (halted) r = { id, left: { key, why: "not run: a screen could not be put back" } }; else if (!s) r = { id, left: { key, why: "no longer in the file" } }; else try { r = await step.run(s); } catch (e) { const why = String((e && e.message) || e); r = { id, screen: s.name, error: why, left: { key, why } }; }',
     // (a layer kept says so on any step's offered row. Any other pick not taken is said on it: by the step, which read
     // the layer, else by the row's own why, since a row never reached knows nothing of a change)
     'for (const o of r.offered || []) { if (RELINK.kept(given.picks, step.rule, o)) o.pick = "keep"; else if (RELINK.pickOf(given.picks, step.rule, o) && !o.refused) o.refused = o.why; }',
     'const found = (named || []).filter(step.names).length, back = (r[step.list] || []).length + (r.offered || []).length; if (named) r.found = found; if (back !== found) r.short = (found - back) + " of the " + found + " layers the finder named came back with no row";',
-    'rows.push({ rule: step.rule, ...r }); if (r.stop) halted = true; } }',
+    'if (RELINK.late()) r.late = true; rows.push({ rule: step.rule, ...r }); if (r.stop) halted = true; } }',
     'const short = rows.filter((r) => r.short).map((r) => ({ rule: r.rule, id: r.id, why: r.short }));',
     // (every pick is answered for: on its layer's row, or here)
     'const unused = ids.flatMap((id) => RELINK.unused(given.picks, id, rows));',
@@ -229,12 +237,30 @@ export function approvedRelinks(dry) {
   for (const r of rows) for (const x of RELINKS.filter((s) => s.rule === r.rule).flatMap((s) => r[s.rows] || [])) { const [at, to] = listed(r.rule, x); (out[r.id] || (out[r.id] = {}))[at] = to; }
   return rows.length ? out : null;
 }
+/* A dry run's late steps, each once more on its own (`ask(id, rules)` → one screen's result), so it has the call's whole
+   time: its rows stand in place of the first's, late again or not. A write is never repeated. → the batches */
+async function lateAgain(batches, ask) {
+  const out = [];
+  for (const b of batches) {
+    const late = [...new Set(((b && b.rows) || []).filter((r) => r.late).map((r) => r.rule))], id = late.length && b.rows.find((r) => r.late).id;
+    let again = null;
+    if (late.length) try { again = await ask(id, { [id]: late }); } catch (e) { console.error(`${id}: ${late.join(', ')} not read in time, and the second try failed (${String(e.message).slice(0, 120)}): run it again`); }
+    if (!again) { out.push(b); continue; }
+    const join = (k) => { const all = [...(b[k] || []).filter((x) => !late.includes(x.rule)), ...(again[k] || []).filter((x) => late.includes(x.rule))]; return all.length ? { [k]: all } : {}; };
+    const { short, unused, ...rest } = b;
+    out.push({ ...rest, ...join('rows'), ...join('short'), ...join('unused') });
+    const still = (again.rows || []).filter((r) => r.late).map((r) => r.rule);
+    if (still.length) console.error(`${id}: ${[...new Set(still)].join(', ')} not read in time, twice`);
+  }
+  return out;
+}
 export async function relinkBatches({ svc, fileKey, screens, state, write = false, given, rules = null, exec }) {
   const { figmaBatches, figmaExec } = await import('../../../tools/figma-audit/services.mjs');
   const run = exec || figmaExec;
   const fresh = write ? () => run(svc, fileKey, 'await figma.saveVersionHistoryAsync("Screens relink: before the write"); return true;', 30000, saysOf(write)) : null;
   const source = relinkSource();
-  return ofFile(fileKey, await figmaBatches(svc, fileKey, { items: screens, size: 1, state, per: 100000, fresh, ...saysOf(write), exec: stopping(run, state, 'the relinks'), code: (batch) => relinkScript({ only: batch, given, rules, write, source }) }));
+  const got = await figmaBatches(svc, fileKey, { items: screens, size: 1, state, per: 100000, fresh, ...saysOf(write), exec: stopping(run, state, 'the relinks'), code: (batch) => relinkScript({ only: batch, given, rules, write, source }) });
+  return ofFile(fileKey, write ? got : await lateAgain(got, (id, late) => run(svc, fileKey, relinkScript({ only: [id], given, rules: late, source }), 100000, saysOf(false))));
 }
 
 /* The audit before the run against the audit after it: what the run settled, and what it introduced, a change the
@@ -340,15 +366,16 @@ if (process.argv[1] && fs.realpathSync(fileURLToPath(import.meta.url)) === fs.re
       const wrong = tokensOf(given, got, own); if (wrong) fail(wrong);
       Object.assign(given, foreignGiven(got, own));
     } else { const n = rules ? ids.filter((id) => RELINKS.some((r) => r.given === 'official' && (rules[id] || []).includes(r.rule))).length : 0; if (n) console.error(`${n} screen(s) hold detached frames or parts from another library, not relinked: give --library <the official library's file key>`); }
+    // (the dry run reads them too, so it plans what the write does)
+    const from = fileKey || goFile, file = from ? await fileReads(from, { comments: !!given.official }) : null;
+    if (file) { Object.assign(given, file.given); unread = [...unread, ...file.unread]; for (const u of file.unread) console.error(`${u.kind}: ${u.why}`); }
+    else console.error('no file named, so its comments and the variables it binds were not read: --file reads them');
     const gaps = gapsOf(screen ? null : findings, unread);
     if (!fileKey) { await printed(relinkScript({ only: ids, given, rules: screen ? null : rules, write, file: goFile, gaps })); process.exit(0); }
     const { serviceForScreens } = await import('../../../tools/shared/screens-session.mjs');
     let got; try { got = await serviceForScreens(fileKey); } catch (e) { fail(e.message); }
     const state = path.join((await import('node:os')).tmpdir(), `screens-relink-${fileKey}-${write ? 'write' : 'dry'}.json`);
     try {
-      // (read for the dry run too, so it plans what the write does)
-      given.ids = await fileVariableIds(fileKey);
-      if (given.official) { given.comments = await commentedNodes(fileKey); if (given.comments.why) console.error(`comments: ${given.comments.why}, so a write offers every detached frame`); }
       const out = await relinkBatches({ svc: got.svc, fileKey, screens: ids, state, write, given, rules: screen ? null : rules });
       for (const x of out.flatMap((b) => [...(b.short || []), ...(b.unused || []).map((u) => ({ ...u, why: `the pick "${u.pick}" was not used: ${u.why}` }))])) console.error(`${x.rule} on ${x.id}: ${x.why}`);
       if (gaps) out.push({ ...gaps, file: fileKey });

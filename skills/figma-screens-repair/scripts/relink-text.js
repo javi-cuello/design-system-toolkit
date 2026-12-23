@@ -190,8 +190,8 @@ async function relinkForeignStyles(screen, styles, opts) {
       if (RELINK.kept(picks, "screen-foreign", row)) { offer(RELINK.KEPT); continue; }
       const parts = isMixed(node.textStyleId) ? ["textStyleId"] : PROPS.filter((p) => isMixed(node[p]));
       if (parts.length || partBound(node).length) { offer("styled in parts: swapped by hand"); continue; }
-      const old = await RELINK.held(() => figma.getStyleByIdAsync(node.textStyleId), ms).catch(() => null);
-      if (!old) { offer("not judged: its text style cannot be read", true); continue; }
+      const { value: old, why: unread } = await RELINK.asked(() => figma.getStyleByIdAsync(node.textStyleId), ms);
+      if (!old) { offer("not judged: its text style cannot be read: " + unread, true); continue; }
       row.look = lookOf(node); const saw = stateOf(node);
       // (what the text binds beyond its style's own: a new style would take it off, and a put back could not name it again)
       const theirs = boundOf(old), extra = Object.keys(row.look.bound).filter((p) => JSON.stringify(row.look.bound[p]) !== JSON.stringify(theirs[p])), features = row.look.more.openTypeFeatures, lost = [...extra.map((p) => "the variable on " + p), ...(features ? ["its OpenType features (" + features + "), which Figma does not say a style holds"] : [])];

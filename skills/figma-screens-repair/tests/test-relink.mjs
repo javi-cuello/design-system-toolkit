@@ -6,7 +6,8 @@ import os from 'node:os';
 import path from 'node:path';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { spawnSync } from 'node:child_process';
 import { offersOf, variablesOf } from '../scripts/offers.mjs';
 import * as FAKE from '../../../tools/shared/fake-clone.mjs';
 import { relinkBatches, relinkRules, relinkScript, variableIdsOf } from '../scripts/session.mjs';
@@ -407,5 +408,50 @@ for (const [what, takes] of [['the value picked', true], ['another value', false
   const r = await runs(h.fig, of('F1')), no = await runs(h.fig, of('F2')).then(() => '', (e) => e.message);
   ok('a printed relink names its file and what the audit left out', r.file === 'F1' && r.notRead === 'one left out' && r.rows.at(-1).id === '3:3', JSON.stringify(r));
   ok('…and refuses a file the go was not given on', /another file \(F2\)/.test(no), no);
+}
+{
+  // (what a step does not get in its time: said on its row, and tried once more by a dry run, that step alone)
+  const world = () => home([pad('1:2'), pad('1:3')]), rules = { '1:1': ['screen-unbound', 'screen-text'] }, given = { candidates, styles: [{ name: 'Body', key: 'kb', family: 'Inter', weight: 'Bold', size: 16 }] };
+  const timed = async (code, spare) => { if (spare !== null) globalThis.__toolkitDeadline = Date.now() + 10000 + spare; try { return await runs(world().fig, code); } finally { delete globalThis.__toolkitDeadline; } };
+  const code = SESSION.relinkScript({ only: ['1:1'], given, rules });
+  const cut = await timed(code, -5000), whole = await timed(code, null);
+  ok('a step cut by the call\'s time says so on its row; one read in time says nothing', cut.rows.filter((r) => r.late).map((r) => r.rule).join() === 'screen-unbound' && whole.rows.every((r) => !('late' in r)), JSON.stringify([cut, whole]));
+  const h = home([pad('1:2'), pad('1:3')], { hangs: true });
+  RELINK.late(); const hung = await h.L.relinkScreen(h.screen, candidates, { importMs: 5 });
+  ok('…nor does an import the library never answers, which another try would not mend', /enable the library/.test(hung.offered[0].why) && RELINK.late() === false, JSON.stringify(hung));
+  const go = async (first, second, o = {}) => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'late-')), state = path.join(dir, 's.json'), codes = [];
+    const exec = async (svc, key, c) => { codes.push(c); if (/saveVersionHistoryAsync/.test(c)) return true; const r = codes.filter((x) => !/saveVersionHistoryAsync/.test(x)).length === 1 ? first : second; if (r instanceof Error) throw r; return r; };
+    try { return { out: await SESSION.relinkBatches({ svc: {}, fileKey: 'f', screens: ['1:1'], state, given, rules, exec, ...o }), codes }; } finally { fs.rmSync(dir, { recursive: true }); }
+  };
+  const once = { write: false, rows: [{ rule: 'screen-text', id: '1:1', n: 1 }, { rule: 'screen-unbound', id: '1:1', n: 1, late: true }], short: [{ rule: 'screen-unbound', id: '1:1', why: 'x' }], unused: [{ rule: 'screen-text', id: 'a' }] };
+  const read = await go(once, { rows: [{ rule: 'screen-unbound', id: '1:1', n: 2 }], unused: [{ rule: 'screen-text', id: 'b', why: 'its step did not run on this screen' }] });
+  ok('a dry run asks a late step once more, alone, its answer in place of the first', read.codes.length === 2 && /rules = \{"1:1":\["screen-unbound"\]\}/.test(read.codes[1]) && read.out[0].rows.map((r) => r.rule + r.n).join() === 'screen-text1,screen-unbound2' && !read.out[0].short && read.out[0].unused.map((u) => u.id).join() === 'a' && read.out[0].file === 'f', JSON.stringify(read.out));
+  const twice = await go(once, { rows: [{ rule: 'screen-unbound', id: '1:1', n: 2, late: true }] }), lost = await go(once, new Error('gone'));
+  ok('…never a third time, and still said late', twice.codes.length === 2 && twice.out[0].rows[1].late === true, JSON.stringify(twice.out));
+  ok('…a second try that fails keeps what the first read', lost.out[0].rows.length === 2 && lost.out[0].rows[1].late === true, JSON.stringify(lost.out));
+  const wrote = await go({ ...once, write: true }, null, { write: true, given: { ...given, approved: {} } });
+  ok('…and a write is never repeated', wrote.codes.length === 2 && /saveVersionHistoryAsync/.test(wrote.codes[0]) && wrote.out[0].rows[1].late === true, JSON.stringify(wrote.out));
+}
+{
+  // (a collection refused says why in Figma's words, one that never came says so)
+  const why = async (get) => { const h = home(pad('1:2')); h.fig.variables.getVariableCollectionByIdAsync = get; return (await h.L.relinkScreen(h.screen, candidates, { importMs: 5 })).offered[0].why; };
+  const refused = await why(async () => { throw new Error('no access'); }), slow = await why(() => new Promise(() => {}));
+  ok('a collection that cannot be read says whether Figma refused or did not answer', /cannot be read: no access/.test(refused) && /cannot be read: Figma did not answer in time/.test(slow), JSON.stringify([refused, slow]));
+}
+{
+  // (the printed write read neither the file's comments nor the ids of the variables it binds)
+  const k40 = 'c0424f12bf74f9531a30722d341fb54c8da81655', id = `VariableID:${k40}/4:556`, doc = { document: { children: [{ boundVariables: { paddingTop: { type: 'VARIABLE_ALIAS', id } } }] } };
+  const send = (no = []) => async (u) => { const c = /comments$/.test(u), bad = no.includes(c ? 'comments' : 'file'); return { ok: !bad, status: bad ? 403 : 200, json: async () => (c ? { comments: [{ client_meta: { node_id: '7:7' } }] } : doc) }; };
+  const all = await SESSION.fileReads('K', { comments: true, token: 't', fetch: send() }), none = await SESSION.fileReads('K', { comments: true, token: 't', fetch: send(['file', 'comments']) });
+  ok('the file\'s variables by id and its comments, read over REST', all.given.ids[k40] === id && all.given.comments.ids.join() === '7:7' && !all.unread.length, JSON.stringify(all));
+  ok('…each that is refused named, no stop and no empty answer in its place', !('ids' in none.given) && none.unread.map((u) => u.kind).join() === 'variable ids,comments' && none.unread.every((u) => /403/.test(u.why)), JSON.stringify(none));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'print-')), at = (name, x) => { const f = path.join(dir, name); fs.writeFileSync(f, typeof x === 'string' ? x : JSON.stringify(x)); return f; };
+  const net = at('net.mjs', `globalThis.fetch = async (u) => ({ ok: true, status: 200, json: async () => (${JSON.stringify(doc)}) });`), stored = at('t.json', tokens), go = at('dry.json', [{ file: 'AnyFile', rows: [{ rule: 'screen-unbound', id: '1:1', bound: [] }] }]);
+  const cli = (...a) => spawnSync(process.execPath, ['--import', pathToFileURL(net).href, path.join(HERE, '..', 'scripts', 'session.mjs'), '--relink', stored, '--screen', '1:1', ...a], { encoding: 'utf8', env: { ...process.env, FIGMA_TOKEN: 'none' } });
+  const w = cli('--write', '--approved', go), d = cli();
+  ok('a printed write carries them, its file named by the go', w.status === 0 && w.stdout.includes(id), w.stderr);
+  ok('…and a printed dry run, no file named, says they were not read', d.status === 0 && !d.stdout.includes(id) && /no file named/.test(d.stderr), d.stderr);
+  fs.rmSync(dir, { recursive: true });
 }
 console.log(`pass — ${n} of ${n} assertions`);

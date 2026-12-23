@@ -98,20 +98,20 @@ function benchOf(screen, opts, key, end) {
     if (!known.has(k) && ids[k]) { const v = await read(() => figma.variables.getVariableByIdAsync(ids[k])); if (v) known.set(k, v); }
     return known.has(k) ? { value: known.get(k) } : imported(k);
   };
-  const colls = new Map(), collOf = async (id) => { if (!colls.has(id)) colls.set(id, await read(() => figma.variables.getVariableCollectionByIdAsync(id))); return colls.get(id); };
-  const otherModes = async (node, book) => { const out = []; for (const [id, mode] of Object.entries(node.resolvedVariableModes || {})) { const c = await collOf(id); if (!c) book.unread(node.id, "mode", "the collection " + id + " the layer shows a mode of cannot be read"); if (c && c.defaultModeId !== mode) out.push(c.name); } return out.sort(); };
+  const colls = new Map(), collOf = async (id) => { if (!colls.has(id)) colls.set(id, await RELINK.asked(() => figma.variables.getVariableCollectionByIdAsync(id), wait)); return colls.get(id); };
+  const otherModes = async (node, book) => { const out = []; for (const [id, mode] of Object.entries(node.resolvedVariableModes || {})) { const { value: c, why } = await collOf(id); if (!c) book.unread(node.id, "mode", "the collection " + id + " the layer shows a mode of cannot be read: " + why); if (c && c.defaultModeId !== mode) out.push(c.name); } return out.sort(); };
   // (a variable this layer can take → { value } | { why })
   const usable = async (c, node) => {
     const got = await variableOf(c.key);
     if (got.hung) end.left = { key, why: got.why };
     if (!got.value) return got;
     // (matched in the collection's default mode: a layer that shows another mode of it is offered, never bound)
-    const coll = await collOf(got.value.variableCollectionId);
-    if (!coll) return { why: "not judged: the variable's collection cannot be read", gap: true };
+    const { value: coll, why } = await collOf(got.value.variableCollectionId);
+    if (!coll) return { why: "not judged: the variable's collection cannot be read: " + why, gap: true };
     const shown = node.resolvedVariableModes ? node.resolvedVariableModes[coll.id] : undefined;
     return shown && shown !== coll.defaultModeId ? { why: "the layer shows another mode of " + coll.name } : got;
   };
-  return { variableOf, otherModes, usable };
+  return { variableOf, collOf, otherModes, usable };
 }
 
 // (a stored value as one string)
@@ -209,25 +209,25 @@ async function relinkForeignVariables(screen, candidates, opts) {
   const found = (await RELINK.finds(() => FCA.composedFrame(screen, [], { sources }))).filter((f) => f.kind === "foreign" && f.what === "variable");
   return RELINK.account(screen, key, "rebound", found, async (book) => {
     const plan = [], end = {}, met = new Map(), nth = new Map();
-    const { variableOf, otherModes, usable } = benchOf(screen, opts, key, end);
-    const byId = async (id) => { if (!met.has(id)) met.set(id, await read(() => figma.variables.getVariableByIdAsync(id))); return met.get(id); };
+    const { variableOf, collOf, otherModes, usable } = benchOf(screen, opts, key, end);
+    const byId = async (id) => { if (!met.has(id)) met.set(id, await RELINK.asked(() => figma.variables.getVariableByIdAsync(id), wait)); return met.get(id); };
     for (const f of found) {
       const row = { key, layer: f.path, id: f.id, what: "variable", from: f.name, to: null }, offer = book.offering(f, row);
       if (RELINK.over()) { offer(RELINK.LATE, true); continue; }
       const node = await read(() => figma.getNodeByIdAsync(f.id)) || screen.findOne((x) => x.id === f.id);
       if (!node) { offer("its layer can no longer be found", true); continue; }
       // (two variables of one name on a layer are two findings: each takes its own, in the order the layer has them)
-      const groups = new Map(); let unread = false;
-      for (const p of placesOf(node)) { const v = await byId(p.id); if (!v) unread = true; if (v && v.name === f.name && v.remote !== false && !ours.has(v.key)) groups.set(p.id, [...(groups.get(p.id) || []), p]); }
+      const groups = new Map(); let unread = null;
+      for (const p of placesOf(node)) { const { value: v, why } = await byId(p.id); if (!v) unread = why; if (v && v.name === f.name && v.remote !== false && !ours.has(v.key)) groups.set(p.id, [...(groups.get(p.id) || []), p]); }
       const turn = f.id + "|" + f.name, n = nth.get(turn) || 0; nth.set(turn, n + 1);
       const [id, places] = [...groups].filter(([, ps]) => ps.some((p) => !p.unseen))[n] || [];
-      if (!places) { offer(unread ? "not judged: a variable on it cannot be read" : "the layer takes no variable of that name now", unread); continue; }
-      const old = met.get(id), hand = places.find((p) => p.hand);
+      if (!places) { offer(unread ? "not judged: a variable on it cannot be read: " + unread : "the layer takes no variable of that name now", !!unread); continue; }
+      const old = met.get(id).value, hand = places.find((p) => p.hand);
       row.field = [...new Set(places.map((p) => p.prop))].join(", ");
       if (RELINK.kept(picks, "screen-foreign", row)) { offer(RELINK.KEPT); continue; }
       if (hand) { offer(hand.hand + ": swapped by hand"); continue; }
       if (!["FLOAT", "COLOR"].includes(old.resolvedType)) { offer("a " + String(old.resolvedType).toLowerCase() + " variable: the stored tokens hold numbers and colours only"); continue; }
-      const scopes = [...new Set(places.map((p) => scopeOf(node, p.prop)))], coll = await read(() => figma.variables.getVariableCollectionByIdAsync(old.variableCollectionId));
+      const scopes = [...new Set(places.map((p) => scopeOf(node, p.prop)))], { value: coll, why: collWhy } = await collOf(old.variableCollectionId);
       if (scopes.includes(null)) { offer("no variable kind fits this field"); continue; }
       let was, had; try { was = resolved(old, node); had = places.map((p) => shownAt(node, p)); } catch (e) { offer("not judged: " + RELINK.said(e), true); continue; }
       Object.assign(row, { type: old.resolvedType, value: was.value, scope: scopes.length > 1 ? scopes : scopes[0] });
@@ -244,7 +244,7 @@ async function relinkForeignVariables(screen, candidates, opts) {
       const open = { ...row, ...asked }, ask = book.offering(f, open);
       // (any of its name left unread is a gap, whatever the others show; so is the collection that would tell several apart)
       const blind = judged.find((j) => j.unread);
-      let to = judged.length === 1 && judged[0].same ? judged[0] : null, gap = blind ? blind.say.why : !coll && judged.length > 1 && "the collection of its variable cannot be read", why = !judged.length ? "no variable of that name fits this field" : judged.length > 1 ? judged.length + " variables have that name" : judged[0].say.why || (judged[0].same ? "the variable of that name shows the same, but a pick was made" : "the variable of that name shows another value here");
+      let to = judged.length === 1 && judged[0].same ? judged[0] : null, gap = blind ? blind.say.why : !coll && judged.length > 1 && "the collection of its variable cannot be read: " + collWhy, why = !judged.length ? "no variable of that name fits this field" : judged.length > 1 ? judged.length + " variables have that name" : judged[0].say.why || (judged[0].same ? "the variable of that name shows the same, but a pick was made" : "the variable of that name shows another value here");
       if (pick) {
         to = judged.find((j) => j.c.key === pick.take && j.now) || null;
         const c = to ? null : candidates.find((x) => x.key === pick.take && x.type === old.resolvedType && fits(x, scopes)), got = c ? await usable(c, node) : null;

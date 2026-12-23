@@ -23,6 +23,9 @@
 //     dry run, or a step run with no `approved`, is held to nothing here
 //   unused(picks, id, rows) → the picks given on this screen's layers that no row of the run speaks for, each with why
 //   within(load, ms), held to the call's time too, over(), said(error), LATE, MOVED
+//   asked(ask, ms) → { value } | { why }: a read whose miss is said, late or refused in its own words
+//   late() → whether anything since it was last asked was not read in time, an import the library never answers left out
+//     (it is no fault of the call's): the step's row says `late`, and a dry run tries that step once more (session.mjs)
 //   held(ask, ms, tidy) → one answer of Figma's, waited for so: one that never comes throws, `late`, in words. `tidy`, a write being
 //     put back: it may use the time spared for that too
 
@@ -34,8 +37,9 @@ const said = (e) => String((e && e.message) || e).slice(0, 160);
 // (the deadline the service gives a run, less the time to tidy up, as screens-walk.js overTime takes it)
 const timeLeft = () => (globalThis.__toolkitDeadline ? globalThis.__toolkitDeadline - SPARE_MS - Date.now() : Infinity);
 // (a wait cut to that deadline and run out has reached it: its timer can fire a moment before the clock says so)
-let spent = null;
-const over = () => timeLeft() <= 0 || (spent !== null && spent === globalThis.__toolkitDeadline);
+let spent = null, missed = false;
+const over = () => { const is = timeLeft() <= 0 || (spent !== null && spent === globalThis.__toolkitDeadline); if (is) missed = true; return is; };
+const late = () => { const was = missed; missed = false; return was; };
 
 async function within(load, ms, spare = 0) {
   // (no limit of either kind: a timer takes no Infinity, it fires at once)
@@ -45,9 +49,10 @@ async function within(load, ms, spare = 0) {
   try { return await Promise.race([load(), late]); } finally { clearTimeout(timer); }
 }
 
-const held = (ask, ms, tidy) => within(ask, ms, tidy ? SPARE_MS : 0).catch((e) => { throw e && e.late ? Object.assign(new Error(over() ? LATE : "Figma did not answer in time"), { late: true }) : e; });
+const held = (ask, ms, tidy) => within(ask, ms, tidy ? SPARE_MS : 0).catch((e) => { if (e && e.late) missed = true; throw e && e.late ? Object.assign(new Error(over() ? LATE : "Figma did not answer in time"), { late: true }) : e; });
+const asked = (ask, ms) => held(ask, ms).then((value) => (value ? { value } : { why: "Figma gives nothing for its id" }), (e) => ({ why: said(e) }));
 
-const finds = async (find) => { try { return (await within(find, Infinity)).findings; } catch (e) { throw e && e.late ? new Error(LATE + "; if it is late again, a component on this screen does not answer") : e; } };
+const finds = async (find) => { try { return (await within(find, Infinity)).findings; } catch (e) { if (e && e.late) missed = true; throw e && e.late ? new Error(LATE + "; if it is late again, a component on this screen does not answer") : e; } };
 
 function importer(load, ms, what) {
   const kept = new Map(), HUNG = "the library's " + what + " could not be imported, Figma did not answer: enable the library in this file (Assets → Libraries), or, where it is enabled, wait, then run again";
@@ -56,12 +61,12 @@ function importer(load, ms, what) {
     if (kept.has(key)) return kept.get(key);
     if (hung) return { why: HUNG, gap: true, hung: true };
     const wait = Math.min(ms, timeLeft());
-    if (wait <= 0) return { why: LATE, gap: true };
+    if (wait <= 0) { missed = true; return { why: LATE, gap: true }; }
     let got;
     try { const value = await within(() => load(key), wait); got = value ? { value } : { why: "could not be imported: nothing came back", gap: true }; }
     catch (e) {
       // (cut short by the call's own time, nothing is known of the library)
-      if (e && e.late) { if (wait < ms) return { why: LATE, gap: true }; hung = true; return { why: HUNG, gap: true, hung: true }; }
+      if (e && e.late) { if (wait < ms) { missed = true; return { why: LATE, gap: true }; } hung = true; return { why: HUNG, gap: true, hung: true }; }
       got = { why: "could not be imported: " + said(e), gap: true };
     }
     kept.set(key, got);
@@ -130,4 +135,4 @@ function unused(picks, id, rows) {
   return out;
 }
 
-return { account, importer, finds, shown, pickOf, kept, holds, listed, unlisted, unused, KEPT, within, held, over, said, LATE, MOVED };
+return { account, importer, finds, shown, pickOf, kept, holds, listed, unlisted, unused, KEPT, within, held, asked, late, over, said, LATE, MOVED };

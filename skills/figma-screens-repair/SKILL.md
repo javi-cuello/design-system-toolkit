@@ -5,7 +5,7 @@ description: "Repair a Figma product file's screens in place, for what a script 
 
 # Figma Screens Repair
 
-**Version 1.26.9** — history in CHANGELOG.md.
+**Version 1.27.0** — history in CHANGELOG.md.
 
 **The goal: clean screens.** Every part comes from the main library only. No change a component's properties do not allow, invalid or stale: both are cleared. Nothing valid breaks. A design that drops one of these to be simpler is refused, never offered.
 
@@ -83,12 +83,13 @@ node skills/figma-screens-repair/scripts/session.mjs --relink <tokens.json> [--l
 - **Never a hidden variable.** A variable the library hides from publishing is no candidate: no consumer may bind it (report 486f8ca3). The stored tokens list it under its collection's `hidden`.
 - **Dry first.** Without `--write` it lists each relink and each offer, after the same checks and imports the write makes. Only a write or its read back can still miss.
 - **The write.** `--write` needs `--approved <the dry run's result>`, of the same file, and makes only the changes that run listed. Each keeps the same variable, style or component, showing the same. A match that arose since is offered, for another dry run. The run saves a version, writes and reads back. A step that misses on a screen puts back what it changed there, or stops the run.
-- **What was left out is said.** The result's last batch names each screen the audit could not judge and why. It names each kind of the library's keys not read too.
+- **What was left out is said.** The result's last batch names each screen the audit could not judge and why. It names each kind of the library's keys not read too, and the file's comments or bound variables where Figma refused them.
 - **One row a screen and step.** Each carries the audit's own key, so the audit after it can be read against it. A step whose library was not given is a row that says so.
-- **Nothing lost in silence.** Every layer the finder names comes back relinked, or offered with why. That holds after a miss, an error or the end of the call's time. The script counts them itself, and `short` names any row holding fewer. A screen the finder cannot read in time is one row, to run again. The finder and the imports are held to that time under `--file`; Figma's other reads are not, nor is a script pasted by hand.
+- **Nothing lost in silence.** Every layer the finder names comes back relinked, or offered with why. That holds after a miss, an error or the end of the call's time. The script counts them itself, and `short` names any row holding fewer. A screen the finder cannot read in time is one row, to run again.
+- **Out of time.** A row's `late` says something of its step was not read in time. Under `--file` a dry run tries such a step once more, alone. The finder and the imports are held to that time under `--file`; Figma's other reads are not, nor is a script pasted by hand.
 - **Read as a gap.** What could not be read, reached or imported is also in the screen's `unstated.gaps`. An offer the person picks from is not.
 - **The library's keys.** `--library` reads its published components, variables and text styles. A kind that cannot be read is said and not judged. A variable or text style from another library takes the official one of its name, read back on the layer. One that would show anything else is offered.
-- **The variable.** A variable the file already binds anywhere is taken by its id, read once from the file over REST. Any other is imported by key. So are styles and components. An import can hang when the file has not enabled the library (figma-fact:import-variable-hangs-without-library).
+- **The variable.** A variable the file already binds anywhere is taken by its id, read once from the file over REST. A printed write reads the ids and the comments too, from the file its approval names. Any other is imported by key. So are styles and components. An import can hang when the file has not enabled the library (figma-fact:import-variable-hangs-without-library).
 - **Changed under the run.** A person may edit while a run judges. Each layer is read again right before its write. One whose value, binding, words or style moved is offered, to run again, and the edit stays.
 - **A hung import.** Each is held to 15 s, and the first that hangs is the last waited for on that step of the screen. What needed it is offered with the step by hand. Enable the library in the file, then run again.
 
@@ -167,7 +168,7 @@ Landed in three steps, each proven on a copy of a screens file first:
 
 - The key Figma keeps on a detached frame is the variant's, read live on one component. A set's key is handled too, and any other key is offered.
 - A set's key reaches a variant through the node ids Figma's REST lists give. Where they do not join, the frame is offered.
-- Comments are read over Figma's REST when a run names its file. Where they cannot be read, a dry run says so in `unchecked` and a write offers every detached frame. A comment on the bare canvas names no layer, so one beside a detached frame is not seen.
+- Comments are read over Figma's REST when a run names its file, by `--file` or by its approval. Where they cannot be read, a dry run says so in `unchecked` and a write offers every detached frame. A comment on the bare canvas names no layer, so one beside a detached frame is not seen.
 - Data another plugin keeps on a detached frame cannot be listed, so it is not checked and does not carry over. Text links to it, and prototype links that open its address, are looked for in the whole file. Measurements are looked for on the frame's own page, where Figma keeps them. Dev resources and measurements were read through the bridge on a file holding none. Where Figma does not give them, the frame is offered.
 - The part relink (`relink-foreign.js`) keeps its own narrower comparison: what the instance lists as changed, and what shows.
 - A dry run also lists the values and texts inside a detached frame that a write would replace first.
