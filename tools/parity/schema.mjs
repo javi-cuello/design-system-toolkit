@@ -24,6 +24,7 @@
  * what lets a project allow a pixel of box rounding without allowing that.
  */
 import { parseColour, parseShadow, parseGradient, parseRadial, splitTop } from './values.mjs';
+import CAPABILITIES from '../component-contract/capabilities.json' with { type: 'json' };
 
 /* What a kind's `read` returns when its question has nothing to be asked of:
    the differ reports no row (the reason is a row of its own elsewhere). */
@@ -31,7 +32,7 @@ export const SKIP = Symbol('not judged');
 
 /* What a kind's `read` returns when the page does not answer: the differ says why, as it says an expectation it cannot
    state. Never a match, never dropped. */
-export const unread = (why) => ({ unread: why });
+const unread = (why) => ({ unread: why });
 
 const COLOUR_IN = /rgba?\([^)]*\)|color\([^)]*\)|#[0-9a-fA-F]{3,8}/;
 
@@ -171,6 +172,14 @@ function corners(v, box) {
   return [...h, ...w].map((x) => x * f);
 }
 
+const SIDES = ['top', 'right', 'bottom', 'left'];
+// What makes a stacking context at any value but `none`:
+// https://developer.mozilla.org/en-US/docs/Web/CSS/Guides/Positioned_layout/Stacking_context
+const STACKS = ['transform', 'rotate', 'scale', 'translate', 'filter', 'backdrop-filter', 'perspective', 'clip-path', 'mask-image'];
+
+// The CSS that says how an image fills its box: the properties of capabilities.json's cells that set Figma's scaleMode.
+const IMAGE_FIT = [...new Set(CAPABILITIES.filter((c) => c.figma.some((f) => f.field === 'scaleMode')).flatMap((c) => c.css.map((x) => x.property).filter(Boolean)))];
+
 export const KINDS = {
   colour: { compare: (e, a, _, t = {}) => sameColour(e, a, t.colour) },
   // A length, or a list of them: `12px`, or a number the probe read.
@@ -222,11 +231,11 @@ export const KINDS = {
 
   text: { compare: (e, a) => String(e) === String(a) },
 
-  // A variable font's axes: what font-variation-settings sets, else what the property that sets each one gives
-  // (https://www.w3.org/TR/css-fonts-4/#feature-variation-precedence: font-weight wght, font-stretch wdth, font-style
-  // slnt and ital, a slant of the opposite sign); an axis the page sets neither way is no match. Read as the 32-bit
-  // number a font holds, so 0.1 written two ways is one value.
+  // A variable font's axes: what font-variation-settings sets, else what the property that sets each one gives; an axis
+  // the page sets neither way is no match. Read as the 32-bit number a font holds, so 0.1 written two ways is one value.
   axes: {
+    // https://www.w3.org/TR/css-fonts-4/#feature-variation-precedence: font-weight wght, font-stretch wdth, font-style
+    // slnt and ital, a slant of the opposite sign
     reads: ['font-variation-settings', 'font-weight', 'font-stretch', 'font-style'],
     read: ({ record: r }) => {
       const turn = /^oblique(?:\s+(-?[\d.]+)deg)?$/.exec(r['font-style'] || ''), num = (v) => (Number.isFinite(parseFloat(v)) ? { v: parseFloat(v) } : null);
@@ -258,6 +267,8 @@ export const KINDS = {
   /* An element cut to a mask beside it (css-masking-1): its own clip-path or mask-image. An ancestor's is not in the
      record, so an element with neither is said. A luminance mask is one only where mask-mode says so. */
   masked: {
+    // https://www.w3.org/TR/css-masking-1/#the-clip-path, #the-mask-image and #the-mask-mode: the first two cut an
+    // element, the third says by what
     reads: ['clip-path', 'mask-image', 'mask-mode'],
     read: ({ record: r }) => {
       const set = (v) => v !== undefined && v !== '' && v !== 'none';
@@ -306,7 +317,7 @@ export const KINDS = {
   /* What a layer out of its parent's flow keeps when the parent is another size: its distance from an edge, both, the
      centre's, or its share. The insets are the used ones (CSSOM §resolved-values), with the margins and the translation. */
   pinned: {
-    reads: ['position', 'left', 'right', 'top', 'bottom', 'margin-top', 'margin-right', 'margin-bottom', 'margin-left', 'width', 'height', 'transform', 'translate'],
+    reads: ['position', 'left', 'right', 'top', 'bottom', ...SIDES.map((s) => `margin-${s}`), 'width', 'height', 'transform', 'translate'],
     read: ({ record: r, assertion: a }) => {
       if (!/^(absolute|fixed)$/.test(r.position)) return unread(`the constraint ${a.expected.pin}, where the element is in its parent's flow`);
       const x = a.prop === '-pin-h', [s0, s1] = x ? ['left', 'right'] : ['top', 'bottom'], size = parseFloat(r[x ? 'width' : 'height']);
@@ -325,11 +336,11 @@ export const KINDS = {
     },
   },
   isolated: {
-    reads: ['isolation', 'opacity', 'position', 'z-index', 'transform', 'rotate', 'scale', 'translate', 'filter', 'backdrop-filter', 'perspective', 'clip-path', 'mask-image', 'mix-blend-mode'],
+    reads: ['isolation', 'opacity', 'position', 'z-index', ...STACKS, 'mix-blend-mode'],
     read: ({ record: r }) => {
       const set = (p, none) => r[p] !== undefined && r[p] !== '' && r[p] !== none;
       return r.isolation === 'isolate' || parseFloat(r.opacity) < 1 || /^(fixed|sticky)$/.test(r.position) || (/^(relative|absolute)$/.test(r.position) && set('z-index', 'auto')) || set('mix-blend-mode', 'normal')
-        || ['transform', 'rotate', 'scale', 'translate', 'filter', 'backdrop-filter', 'perspective', 'clip-path', 'mask-image'].some((p) => set(p, 'none')) ? 'isolate' : 'auto';
+        || STACKS.some((p) => set(p, 'none')) ? 'isolate' : 'auto';
     },
     compare: (e, a) => e === a,
   },
@@ -337,7 +348,7 @@ export const KINDS = {
   // How an image fills its box: a background's size, repeat and place, or an img's object-fit. An element that paints no
   // image of its own is said: its image may be a child element's, which this record does not hold.
   imageFit: {
-    reads: ['background-image', 'background-size', 'background-repeat', 'background-position', 'object-fit'],
+    reads: ['background-image', ...IMAGE_FIT],
     read: ({ record: r }) => (/url\(|image-set\(/.test(r['background-image'] || '') ? { size: r['background-size'], repeat: r['background-repeat'], position: r['background-position'] } : r.attrs && r.attrs.src !== undefined ? { fit: r['object-fit'] } : unread('an image fill, where the element draws no image itself: a child element\'s is not read')),
     show: (v) => (v && typeof v === 'object' ? Object.entries(v).map(([k, x]) => `${k} ${Array.isArray(x) ? x.map((y) => (y === null ? 'any' : `${y}%`)).join(' ') : x}`).join(', ') : v),
     compare: (e, a) => {
@@ -381,6 +392,7 @@ export const KINDS = {
 
   // A cell's first line and how many tracks it spans, however the end is written (`span 2`, or the line it ends at).
   gridLine: {
+    // https://www.w3.org/TR/css-grid-1/#line-placement
     reads: ['grid-row-start', 'grid-row-end', 'grid-column-start', 'grid-column-end'],
     read: ({ record, assertion }) => `${record[assertion.prop]} / ${record[assertion.prop.replace(/start$/, 'end')]}`,
     show: (v) => (v && typeof v === 'object' ? `${v.start} / span ${v.span}` : v),
@@ -662,7 +674,6 @@ export const KINDS = {
  * `-attr:<name>` for an attribute an instance prop sets, `-swap:<prop>` for
  * the glyph a swap places). What the probe reads is tools/parity/probe.mjs.
  */
-const SIDES = ['top', 'right', 'bottom', 'left'];
 export const PROPS = new Set([
   ...SIDES.flatMap((s) => [`padding-${s}`, `border-${s}-width`, `border-${s}-color`]),
   'row-gap', 'column-gap', 'justify-content', 'align-items', 'flex-wrap', 'overflow',

@@ -509,8 +509,8 @@ export function assertionsFor(at, ctx) {
    */
   const grid = node.layout === 'GRID' && node.grid;
   if (grid) {
-    for (const [sizes, count, prop, gap, field, between] of [['columnSizes', grid.columns, 'grid-template-columns', 'columnGap', 'gridColumnGap', 'column-gap'], ['rowSizes', grid.rows, 'grid-template-rows', 'rowGap', 'gridRowGap', 'row-gap']]) {
-      const xs = grid[sizes];
+    for (const [axis, field] of [['column', 'gridColumnGap'], ['row', 'gridRowGap']]) {
+      const sizes = `${axis}Sizes`, count = grid[`${axis}s`], prop = `grid-template-${axis}s`, gap = `${axis}Gap`, between = `${axis}-gap`, xs = grid[sizes];
       const whole = Array.isArray(xs) && xs.length > 0 && xs.length === count && xs.every((t) => t && (t.type === 'HUG' || (/^(FIXED|FLEX)$/.test(t.type) && typeof t.value === 'number')));
       put('tracks', prop, whole ? { value: xs } : { unresolved: `a grid whose ${sizes} the snapshot does not record whole` }, sizes);
       if (typeof grid[gap] !== 'number' || !(count > 1)) continue;

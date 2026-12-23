@@ -31,6 +31,7 @@ const INITIAL = {
 };
 const where = (props, test) => ({ reads: props, holds: (v) => props.filter((p) => v[p] && test(v[p], p)) });
 const unlike = (props) => where(props, (v, p) => !v.split(', ').every((x) => x === INITIAL[p]));
+// https://www.w3.org/TR/css-sizing-3/#sizing-properties
 const SIZES = ['width', 'height', 'min-width', 'min-height', 'max-width', 'max-height'].map((p) => `=${p}`);
 
 /* A cell's rows say most readings: its property holding one of their words, or one of the functions it lists; with neither,

@@ -117,7 +117,7 @@ export function expected(element, fields, value, textStyle, effectOf = () => nul
       const ts = element.typography, of = (k) => (ts[k] == null ? null : tok(typeof ts[k] === 'object' ? ts[k].token : ts[k]));
       const size = of('fontSize'), weight = of('fontWeight'), line = of('lineHeight'), percent = typeof ts.lineHeight === 'string' && /%$/.test(ts.lineHeight);
       if (percent) Object.assign(line, { v: size && typeof size.v === 'number' ? +((parseFloat(ts.lineHeight) * size.v) / 100).toFixed(2) : null, token: size && size.token });
-      for (const [k, t] of [['font-size', size], ['font-weight', weight], ['line-height', ts.lineHeight === 0 ? { token: AUTO_LINE } : line]]) if (t) { if (typeof t.v === 'number') out[k] = { want: t.v, token: t.token }; else unsaid(k, t.token); }
+      for (const [k, t] of Object.entries({ 'font-size': size, 'font-weight': weight, 'line-height': ts.lineHeight === 0 ? { token: AUTO_LINE } : line })) if (t) { if (typeof t.v === 'number') out[k] = { want: t.v, token: t.token }; else unsaid(k, t.token); }
     } else if (f === 'typography' && element.typography) {
       const s = textStyle(element.typography);
       if (!s) unsaid('typography', element.typography);

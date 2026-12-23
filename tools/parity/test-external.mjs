@@ -633,7 +633,10 @@ ok('a px length with a leading plus sign is read, as CSS writes a number', winni
   ok('the engine a kept result is keyed on holds the code that picks and offers its tokens',
     ['designTokenFor', 'tokenTable', 'offerFor'].every((name) => text.some((s) => new RegExp(`^export (function ${name}\\(|const ${name} =)`, "m").test(s))), files.map((f) => f.split('/').pop()).join(' ')); }
 // 2026-12-23: a project of code alone, no tokens file read from its sheets yet, is told the tool that reads them, before anything is built
-{ const { mkdirSync } = await import('node:fs'), { openLibrary } = await import('./external.mjs'), root = mkdtempSync(path.join(tmpdir(), 'no-tokens-')), home = path.join(root, 'acme', 'figma-design-system'), was = process.env.TOOLKIT_PROJECTS_ROOT;
+{ const { mkdirSync } = await import('node:fs'), { openLibrary } = await import('./external.mjs');
+  const root = mkdtempSync(path.join(tmpdir(), 'no-tokens-'));
+  const home = path.join(root, 'acme', 'figma-design-system');
+  const was = process.env.TOOLKIT_PROJECTS_ROOT;
   mkdirSync(path.join(home, 'parity'), { recursive: true }); writeFileSync(path.join(home, 'parity', 'mappings.json'), '{}');
   writeFileSync(path.join(home, 'design-system-context.md'), `# acme\n\n\`\`\`json snapshot-routing\n${JSON.stringify({ files: { library: [{ key: 'KEYA', id: 'IDA', roles: ['components', 'tokens'] }] } })}\n\`\`\`\n\n\`\`\`json audit-settings\n${JSON.stringify({ libraries: { KEYA: { code: { repo: path.join(root, 'code'), components: 'src', parity: { host: { kind: 'storybook', dir: '../sb', tag: 'v1' }, tiers: ['Light'], mappings: { components: { json: 'parity/mappings.json' } } } } } } })}\n\`\`\`\n`);
   process.env.TOOLKIT_PROJECTS_ROOT = root;
