@@ -7,6 +7,7 @@ All notable changes. Format: Keep a Changelog; versioning: SemVer.
 - What a pattern repeats (`source`) and what a reaction leads to (`destination`), as `{ component, variant? }` by key or `{ layer }` by path in the same component; a reaction's variable, collection and mode by name. One named by neither is left out and listed in `unrecorded`.
 - Each layer that stays put while its frame scrolls is marked (`scrollBehavior: FIXED`): the last ones, hidden ones counted. A scrolling auto layout whose count reads 0 is listed in `unrecorded`, since Figma gives 0 there whatever was set.
 - A fill switched off, apart from those painted: `hiddenFills`, each `{ at, paint }` with its place in Figma's list.
+- A pattern's `verticalAlignment`, which Figma fills in beside its horizontal one.
 ### Changed
 - A variable bound to a text's or a text style's `fontStyle` is recorded as `fontStyle`, no longer as `fontWeight`. Retake needed for any of these to show.
 

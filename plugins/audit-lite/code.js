@@ -2501,7 +2501,7 @@ const paintMore = (p) => {
     if (filters.length) o.filters = Object.fromEntries(filters);
   }
   if (p.type === 'VIDEO' && p.scaleMode) o.scaleMode = p.scaleMode;
-  if (p.type === 'PATTERN') Object.assign(o, given(p, ['tileType', 'scalingFactor', 'spacing', 'horizontalAlignment']));
+  if (p.type === 'PATTERN') Object.assign(o, given(p, ['tileType', 'scalingFactor', 'spacing', 'horizontalAlignment', 'verticalAlignment']));
   if (p.blendMode && p.blendMode !== 'NORMAL') o.blendMode = p.blendMode;
   const isBound = (x) => !!(x.boundVariables && x.boundVariables.color);
   const holds = p.type === 'SOLID' || GRADIENTS.has(p.type) && !p.gradientStops.some(isBound);

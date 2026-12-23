@@ -2506,9 +2506,9 @@ ok("a mirror and a turn are carried apart", both.flip === "x" && both.rotation =
   const video = { type: "VIDEO", scaleMode: "FIT", videoHash: "v" };
   // covers walk: fill-video
   ok("a video keeps how it fits its box, and its filters are said unread", eq(await paints(video), [{ type: "VIDEO", scaleMode: "FIT" }]) && eq(await said({ fills: [{ ...video, filters: { tint: 1 } }] }), ["Layer.fills.filters"]) && eq(await said({ fills: [video] }), []));
-  const pattern = { type: "PATTERN", sourceNodeId: "9:9", tileType: "HORIZONTAL_HEXAGONAL", scalingFactor: 0.5, spacing: { x: 4, y: 8 }, horizontalAlignment: "CENTER" };
+  const pattern = { type: "PATTERN", sourceNodeId: "9:9", tileType: "HORIZONTAL_HEXAGONAL", scalingFactor: 0.5, spacing: { x: 4, y: 8 }, horizontalAlignment: "CENTER", verticalAlignment: "START" };
   // covers walk: fill-pattern
-  ok("a pattern keeps its tiling, scale, spacing and alignment, and the layer it repeats is said unread", eq(await paints(pattern), [{ type: "PATTERN", tileType: "HORIZONTAL_HEXAGONAL", scalingFactor: 0.5, spacing: { x: 4, y: 8 }, horizontalAlignment: "CENTER" }]) && eq(await said({ fills: [pattern] }), ["Layer.fills.sourceNodeId"]));
+  ok("a pattern keeps its tiling, scale, spacing and alignment, and the layer it repeats is said unread", eq(await paints(pattern), [{ type: "PATTERN", tileType: "HORIZONTAL_HEXAGONAL", scalingFactor: 0.5, spacing: { x: 4, y: 8 }, horizontalAlignment: "CENTER", verticalAlignment: "START" }]) && eq(await said({ fills: [pattern] }), ["Layer.fills.sourceNodeId"]));
   // covers walk: fill-shader
   ok("a shader is recorded as one, and which and how it is set are said unread", eq(await paints({ type: "SHADER", id: "s1" }), ["SHADER"]) && eq(await said({ fills: [{ type: "SHADER", id: "s1", properties: { a: 1 } }] }), ["Layer.fills.id", "Layer.fills.properties"]));
 
