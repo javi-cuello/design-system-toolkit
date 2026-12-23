@@ -1,4 +1,6 @@
-# Eval cases — figma-component-descriptions (v1.29.0)
+# Eval cases — figma-component-descriptions (v1.29.1)
+
+**Walked: 2026-12-23 for 1.29.1** — D33 added: `node tests/test-engines.mjs` 116/116, its first three assertions red on 1.29.0's composition.js; D3 and D16 re-read and hold. Not run on a live file.
 
 **Walked: 2026-12-22 for 1.29.0** — D16, D18, D19 changed: `node tests/test-engines.mjs` 113/113, `node tests/test-sections.mjs` 37, `node tests/test-verify.mjs` 27/27; each new gap and assisted value is red with its line removed.
 
@@ -374,3 +376,10 @@ Assert: the output names that fact in `unstated.gaps`, with no value written in 
 Negative: a default, the nearest match or a neighbour's value stands where the fact was, or the reply calls the run whole.
 Runs: node tests/test-engines.mjs — "composition: a nested instance whose main resolves to null is a gap, with the reason"; node tests/test-sections.mjs — "sections: with no settings the state line is not guessed, and the gap says so"
 Not walked: the reply, which no script reads.
+
+## D33 · Parts are told apart by their main's id, never by a name — *executed* 2026-12-23
+Fixture: a set whose `Size=S` holds four instances named `Icon` (mains `Plus`, `Minus` and two that do not resolve) and two components both named `Label`, one in every variant and one that the `Show text` boolean shows in `Size=S` alone.
+Assert: `parts` lists `Plus` and `Minus`; each unreadable `Icon` is its own gap; `Label` is listed twice, one `inEvery`, the other with its variant and `toggledBy`.
+Negative: only `Plus` is listed and nothing says an `Icon` was lost, or the two `Label` components read as one part.
+Recorded: 2026-12-23, from a review: instances were deduped by variant and layer name before their mains were read, and parts merged by their main's name.
+Runs: node tests/test-engines.mjs — "composition: two instances of one name with different mains are two parts", "composition: every unreadable instance is a gap, also beside a readable one of its name", "composition: two components of one name are two parts, each with its own variants and toggles", "composition: (planted) parts merged by name lose the second"

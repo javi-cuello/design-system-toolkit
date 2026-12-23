@@ -1,4 +1,6 @@
-# Eval cases — figma-foundations-audit (v1.37.2)
+# Eval cases — figma-foundations-audit (v1.37.3)
+
+**Walked: 2026-12-23 for 1.37.3** — F33 extended to `unstated.assisted`, which SKILL.md step 7 now names; no script changed, `node tests/test-foundations.mjs` 116 of 116. The reply itself is not walked.
 
 **Walked: 2026-12-22 for 1.37.2** — F34 added, run by its script. For 1.37.1: F33 added, as it says of itself; one line on where a missing fact is named is new in SKILL.md, and no other case reads it.
 
@@ -265,7 +267,7 @@ Runs: node tests/test-foundations.mjs — "report 8d9d5981: a status-marker row 
 
 ## F33 · [M] A missing fact is a gap — *executed in part* 2026-12-22
 Fixture: the source `from-snapshot.mjs` reads, with one fact it needs taken out.
-Assert: the output names that fact in `unstated.gaps`, with no value written in its place, and the reply to the person names it.
+Assert: the output names that fact in `unstated.gaps`, with no value written in its place, and the reply to the person names it. The reply also names each value a rule supplied, from `unstated.assisted`.
 Negative: a default, the nearest match or a neighbour's value stands where the fact was, or the reply calls the run whole.
 Runs: node tests/test-foundations.mjs — "a page no component reaches is named, not silently clean"
 Not walked: the reply, which no script reads.

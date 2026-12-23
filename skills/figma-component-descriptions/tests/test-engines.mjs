@@ -173,7 +173,7 @@ const ok = (name, cond) => { n++; assert.ok(cond, name); console.log('ok', name)
   const [sc] = await run(srcSh, fsh);
   ok('composition: an instance inside a nested instance is not a part; one inside a plain frame is', JSON.stringify(sc.parts.map((p) => p.name)) === '["Label"]');
   ok('composition: a fixed side is its number, a hugging side is hug', JSON.stringify(sc.sizes) === JSON.stringify({ 'Fixed height=True': { w: 1440, h: 900 }, 'Fixed height=False': { w: 1440, h: 'hug' } }));
-  ok('composition: (planted) without the nested-instance guard the Button\'s icon is listed', (await run(plant(srcSh, 'if (insideInstance(i, v)) continue;', ''), fsh))[0].parts.length === 2);
+  ok('composition: (planted) without the nested-instance guard the Button\'s icon is listed', (await run(plant(srcSh, '.filter((i) => !insideInstance(i, v))', ''), fsh))[0].parts.length === 2);
   const firstOnly = plant(src, "n.type === 'COMPONENT_SET' ? n.children : [n]", "n.type === 'COMPONENT_SET' ? [n.children[0]] : [n]");
   ok('composition: (planted) reading children[0] alone loses the Icon', !(await run(firstOnly, figma))[0].parts.some((p) => p.name === 'Icon'));
 
@@ -188,8 +188,23 @@ const ok = (name, cond) => { n++; assert.ok(cond, name); console.log('ok', name)
   const srcS = config(read('composition.js'), { ids: ['6:5'] });
   const [st] = await run(srcS, fs);
   ok('composition: an instance name that resolves to a different main per variant keeps every main (component-pass A5)', JSON.stringify(st.parts) === JSON.stringify([{ name: 'Step item / Horizontal', inEvery: false, variants: ['Layout=Horizontal'] }, { name: 'Step item / Vertical', inEvery: false, variants: ['Layout=Vertical'] }]));
-  const byName = plant(srcS, "const key = v.name + '::' + i.name;", "const key = i.name;");
-  ok('composition: (planted) a dedupe keyed on the instance name alone keeps only the first main', (await run(byName, fs))[0].parts.length === 1);
+  // D33: one layer name over two mains, and two mains of one name, are each told apart by the main's id.
+  const plus = node({ id: '9:11', type: 'COMPONENT', name: 'Plus' }), minus = node({ id: '9:12', type: 'COMPONENT', name: 'Minus' });
+  const gone = ['8:6', '8:7'].map((id) => instanceOf(id, 'Icon', null));
+  const label2 = node({ id: '9:13', type: 'COMPONENT', name: 'Label' });
+  const shown = instanceOf('8:9', 'Text', label2);
+  shown.componentPropertyReferences = { visible: 'Show text#1:0' };
+  const small = node({ id: '8:2', type: 'COMPONENT', name: 'Size=S' }, [instanceOf('8:4', 'Icon', plus), instanceOf('8:5', 'Icon', minus), ...gone, instanceOf('8:8', 'Text', label), shown]);
+  const large = node({ id: '8:3', type: 'COMPONENT', name: 'Size=L' }, [instanceOf('8:10', 'Text', label)]);
+  const fst = fakeFigma([node({ id: '0:8', type: 'PAGE', name: 'Stepper' }, [node({ id: '8:1', type: 'COMPONENT_SET', name: 'Number stepper' }, [small, large])])]);
+  const srcD = config(read('composition.js'), { ids: ['8:1'] });
+  const [ns] = await run(srcD, fst);
+  ok('composition: two instances of one name with different mains are two parts', ['Plus', 'Minus'].every((x) => ns.parts.some((p) => p.name === x)));
+  ok('composition: every unreadable instance is a gap, also beside a readable one of its name', JSON.stringify(ns.unstated.gaps.map((g) => g.at)) === '["Size=S::Icon","Size=S::Icon"]');
+  const labels = '[{"name":"Label","inEvery":true},{"name":"Label","inEvery":false,"variants":["Size=S"],"toggledBy":["Show text"]}]';
+  const labelsOf = (r) => JSON.stringify(r.parts.filter((p) => p.name === 'Label'));
+  ok('composition: two components of one name are two parts, each with its own variants and toggles', labelsOf(ns) === labels);
+  ok('composition: (planted) parts merged by name lose the second', labelsOf((await run(srcD.replaceAll('own.id', 'own.name'), fst))[0]) === '[{"name":"Label","inEvery":true}]');
 
   // A broken nested instance throws "does not exist": reported per instance, the rest still read.
   const ghost = node({ id: '7:5', type: 'INSTANCE', name: 'Ghost' });

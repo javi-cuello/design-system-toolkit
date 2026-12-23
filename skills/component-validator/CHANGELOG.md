@@ -1,5 +1,6 @@
 # Changelog — component-validator
 
+- 2.35.0 (2026-12-23): the live walk names a mixed line height, letter spacing or font size as a gap, reads a stroke weight or corner radius per side or corner where it differs, and no longer stops at a broken instance. Cases WF3, WF4.
 - 2.34.1 (2026-12-22): the report names the walk's `unstated.gaps` (skill-standard §A clause M). Case WF2.
 - 2.34.0 (2026-12-22): walk-figma.js returns `{ components, unstated }`: a style, a main component, a SCOPE id or a mixed fill it cannot read is a gap with nothing written for it, and the CLI passes the list on (toolkit-standard §D 15).
 - 2.33.8 (2026-12-21): a finding's key names its question where one class asks several of one layer (a blend, a blur, the shadow count …): two shared a key and were filed as one row (report 9a457377). A loose effect keeps its bare key, as on record. An icon in two tokens is caught (1b97b8ff).

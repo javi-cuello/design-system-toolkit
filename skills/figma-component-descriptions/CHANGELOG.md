@@ -1,5 +1,6 @@
 # Changelog — figma-component-descriptions
 
+- 1.29.1 (2026-12-23): Composition lists every nested component: two instances of one name with different mains are both listed, two components that share a name stay apart, and every unreadable instance is a gap; the report names the gaps too. Case D33.
 - 1.29.0 (2026-12-22): `composition.js` and `sections.mjs` name what the source does not say in one shape, `unstated` (toolkit-standard §D 15): gaps by layer or prop in place of `broken` and `gaps`, and the KB part or WCAG level a rule chose as `assisted`; what the writer adds is `prompts`.
 - 1.28.4 (2026-12-22): sync-header says `not reached` for every wait the deadline cut, also where its timer fires a moment before the clock gets there (report de4e319e, case D30).
 - 1.28.3 (2026-12-18): the KB-gap filing names its impact (`--impact wrong`), which bin/report open now requires (toolkit-standard §D 8).

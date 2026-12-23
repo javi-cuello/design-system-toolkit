@@ -76,7 +76,7 @@ Then re-pin the library with `figma_navigate({ lock: true })` before writing.
 
 ## composition.js
 
-Step 3, for full subjects only. **Never infer composition from one variant**. A part a boolean or axis reveals is absent where that axis is off, so reading `children[0]` under-reports. The script scans the whole set, deduping by variant *and* instance name, and keeps the per-variant counts.
+Step 3, for full subjects only. **Never infer composition from one variant**. A part a boolean or axis reveals is absent where that axis is off, so reading `children[0]` under-reports. The script scans the whole set, reads every instance's main, and keeps the per-variant counts.
 
 Send it with `CONFIG.ids` set to the full-tier subjects. Save the result as JSON: it is step 5's input. For each subject it returns:
 
@@ -93,7 +93,7 @@ A part is marked `inEvery`, or lists the `variants` it appears in. It names the 
 
 `parts` never holds an instance inside a nested instance. That belongs to the nested component's composition, and its broken mains are that component's to report. An instance in `unstated.gaps` is reported, never ending the call and never vanishing.
 
-The counts are the point. A part present in every variant is unconditional. One present in a subset is revealed by an axis or boolean, and Composition says so ("revealed by the `<Boolean>` prop"). Deduping by instance name alone loses this.
+The counts are the point. A part present in every variant is unconditional. One present in a subset is revealed by an axis or boolean, and Composition says so ("revealed by the `<Boolean>` prop"). A part is counted by the id of its main (or the main's set), never by a name. Two components that share a name are two entries, told apart by their variants, `toggledBy` and `swappedBy`.
 
 A component that pairs with another without nesting it belongs in Usage as a pairing. Composition is only for what the component contains.
 

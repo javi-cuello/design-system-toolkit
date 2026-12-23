@@ -54,50 +54,40 @@ for (const id of CONFIG.ids) {
   const n = await figma.getNodeByIdAsync(id);
   if (!n) { out.push({ id, error: 'not found' }); continue; }
   const variants = n.type === 'COMPONENT_SET' ? n.children : [n];
-  // Dedupe by variant AND instance name: by instance name alone the per-variant
-  // counts are lost, and reading children[0] alone under-reports.
-  const uniq = new Map();
-  for (const v of variants) {
-    for (const i of v.findAllWithCriteria({ types: ['INSTANCE'] })) {
-      if (insideInstance(i, v)) continue;
-      const key = v.name + '::' + i.name;
-      if (!uniq.has(key)) uniq.set(key, { inst: i, variant: v.name, refs: refsTo(i, v) });
-      else { // a second layer of that name: a toggle holds only if it holds on both
-        const u = uniq.get(key), r = refsTo(i, v);
-        u.refs = { visible: u.refs.visible.filter((b) => r.visible.includes(b)), swap: [...new Set([...u.refs.swap, ...r.swap])] };
-      }
-    }
-  }
-  const entries = [...uniq.values()];
+  // Every instance is read, and counted by its main's id: two layers of one name can hold
+  // different mains, and two mains can share a name.
+  const placed = variants.flatMap((v) => v.findAllWithCriteria({ types: ['INSTANCE'] })
+    .filter((i) => !insideInstance(i, v)).map((i) => ({ inst: i, variant: v, refs: refsTo(i, v) })));
   // A broken nested instance throws "does not exist"; it is reported, not fatal.
   // Anything else is a real failure and still rejects.
   // Both are gaps (toolkit-standard §D 15), at `<variant>::<instance>`: no part is written for them.
   const gaps = [];
-  const lost = (e, why) => gaps.push({ at: e.variant + '::' + e.inst.name, kind: 'nested instance', why });
-  const mains = await Promise.all(entries.map(e => e.inst.getMainComponentAsync().catch(err => {
+  const lost = (e, why) => gaps.push({ at: e.variant.name + '::' + e.inst.name, kind: 'nested instance', why });
+  const mains = await Promise.all(placed.map(e => e.inst.getMainComponentAsync().catch(err => {
     if (!/does not exist/.test(err && err.message)) throw err;
     lost(e, 'main component does not exist');
     return false;
   })));
-  const nested = new Map();   // part name -> set of variants containing it
-  const toggles = new Map();  // part name -> the booleans that toggle EVERY occurrence of it
-  const swaps = new Map();    // part name -> the swap props bound to any occurrence
+  // id of the main, or of its set -> its name, the variants holding it, the booleans that
+  // toggle EVERY occurrence of it, and the swap props bound to any occurrence
+  const nested = new Map();
   mains.forEach((m, i) => {
     if (m === false) return;   // already listed by the catch
     // A main that resolves to null is as unreadable as one that throws: list it, never drop it.
-    if (!m) { lost(entries[i], 'main component did not resolve'); return; }
-    const name = (m.parent && m.parent.type === 'COMPONENT_SET') ? m.parent.name : m.name;
-    if (!nested.has(name)) nested.set(name, new Set());
-    nested.get(name).add(entries[i].variant);
-    const r = entries[i].refs;
-    toggles.set(name, toggles.has(name) ? toggles.get(name).filter((b) => r.visible.includes(b)) : r.visible);
-    swaps.set(name, [...new Set([...(swaps.get(name) || []), ...r.swap])]);
+    if (!m) { lost(placed[i], 'main component did not resolve'); return; }
+    const { variant, refs } = placed[i];
+    const own = (m.parent && m.parent.type === 'COMPONENT_SET') ? m.parent : m;
+    const part = nested.get(own.id);
+    if (!part) { nested.set(own.id, { name: own.name, variants: new Set([variant]), toggles: refs.visible, swaps: new Set(refs.swap) }); return; }
+    part.variants.add(variant);
+    part.toggles = part.toggles.filter((b) => refs.visible.includes(b));
+    refs.swap.forEach((s) => part.swaps.add(s));
   });
-  const parts = [...nested].map(([name, vs]) => Object.assign(vs.size === variants.length
-    ? { name, inEvery: true }
-    : { name, inEvery: false, variants: [...vs] },
-    toggles.get(name).length ? { toggledBy: toggles.get(name) } : {},
-    swaps.get(name).length ? { swappedBy: swaps.get(name) } : {}));
+  const parts = [...nested.values()].map((x) => Object.assign(x.variants.size === variants.length
+    ? { name: x.name, inEvery: true }
+    : { name: x.name, inEvery: false, variants: [...x.variants].map((v) => v.name) },
+    x.toggles.length ? { toggledBy: x.toggles } : {},
+    x.swaps.size ? { swappedBy: [...x.swaps] } : {}));
   const defs = defsOf(n);
   if (!defs) gaps.push({ at: n.name, kind: 'interface', why: 'Figma refused the set\'s definitions' });
   const properties = defs && Object.entries(defs).map(([k, d]) => d.type === 'VARIANT'

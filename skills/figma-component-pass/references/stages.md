@@ -48,7 +48,7 @@ A list built here would be a fourth reading that none of them checks (toolkit-st
 
 The stages' walks key the instance dedupe on **the variant and the instance name together**, never the name alone. Take a stepper whose slot children are all named `Step item`. They resolve to `Step item / Horizontal` under one Layout value and `Step item / Vertical` under the other. A set-wide dedupe on the name keeps only whichever came first.
 
-That short list is correct as far as it goes, so nothing downstream flags it. The descriptions stage's `composition.js` keys it per variant, and its own suite fails when the key is the name alone. So this skill carries that stage's composition list on and never recounts it.
+That short list is correct as far as it goes, so nothing downstream flags it. The descriptions stage's `composition.js` reads every placed instance and counts a part by its main component, in each variant, and its own suite fails when parts are merged by name. So this skill carries that stage's composition list on and never recounts it.
 
 **The library's vocabulary**: `audit-settings`, the house defaults and the rulings. Each stage reads them itself, from the context document and `decisions.md` beside it.
 

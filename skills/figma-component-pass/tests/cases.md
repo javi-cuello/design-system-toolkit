@@ -94,7 +94,7 @@ Not walked.
 ## A5 · Instance dedupe is keyed per variant, not per set
 Fixture: a stepper component set with a `Layout` axis, whose slot children are all named `Step item` but resolve to `Step item / Horizontal` under one Layout value and `Step item / Vertical` under the other.
 Assert: both mains appear in the composition list. A dedupe keyed on instance name alone across the whole set keeps only whichever variant was scanned first, and fails this case.
-Assert also: the resulting count is cross-checked against the number of distinct mains the variant axes predict, and a shortfall is raised rather than accepted — since 1.10.0 by the descriptions stage's suite (`composition.js` keyed per variant), never recounted by this skill.
+Assert also: the resulting count is cross-checked against the number of distinct mains the variant axes predict, and a shortfall is raised rather than accepted — since 1.10.0 by the descriptions stage's suite (`composition.js` counts parts by main component, in each variant), never recounted by this skill.
 This is a recorded production failure, not a hypothetical — the stages' walks carry the keying, and stages.md *What each stage owns* states it with the cross-check this skill owns, because the short list is correct as far as it goes and nothing downstream flags it.
 
 **Walked 2026-08-09 — passes, and the fixture exists in this library with the exact shape the case describes.** Both keyings were run side by side across all **56** component sets: the shipped `variant.name + '::' + i.name`, and the broken `i.name` alone. Exactly **one** set diverges.

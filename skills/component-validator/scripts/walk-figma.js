@@ -6,9 +6,9 @@
  * prepended, for those node ids alone. (SCOPE was declared inside the walk,
  * so a prepended one was shadowed and the walk always took the whole page.)
  * `unstated` is what it could not read (toolkit-standard §D 15), each gap
- * `{ at: node id, kind, why }` with nothing written in its place.
+ * `{ at: node id, kind, why }` with no value written in its place (a line height or letter spacing also reads 'mixed').
  *
- * Small on purpose (~5 KB) so it is pasted per run rather than cached. Every
+ * Small on purpose (~7 KB) so it is pasted per run rather than cached. Every
  * lookup is the async form, because a library file runs under
  * documentAccess: dynamic-page and the sync ones throw there.
  */
@@ -34,8 +34,20 @@ const walk = async (n) => {
   if (placed && n.type !== 'COMPONENT' && n.constraints && (n.constraints.horizontal !== 'MIN' || n.constraints.vertical !== 'MIN')) o.constraints = n.constraints.horizontal + '/' + n.constraints.vertical;
   if ('clipsContent' in n && n.clipsContent) o.clips = true;
   if ('fills' in n) { const f = paintKinds(n.fills); if (f && f.length) o.fills = f; if (n.fills === figma.mixed) gap(n.id, 'fills', 'the text has more than one fill'); }
-  if ('strokes' in n && n.strokes.length) { o.strokes = paintKinds(n.strokes); o.strokeAlign = n.strokeAlign; o.strokeWeight = n.strokeWeight === figma.mixed ? 'mixed' : n.strokeWeight; if ('strokesIncludedInLayout' in n) o.strokesInLayout = n.strokesIncludedInLayout; }
-  if ('cornerRadius' in n && n.cornerRadius) { o.radius = n.cornerRadius === figma.mixed ? 'mixed' : n.cornerRadius; if (n.cornerSmoothing) o.smoothing = n.cornerSmoothing; }
+  if ('strokes' in n && n.strokes.length) {
+    o.strokes = paintKinds(n.strokes); o.strokeAlign = n.strokeAlign;
+    // a weight or radius that differs by side or corner, in the fields and order the snapshot's walk records
+    if (n.strokeWeight !== figma.mixed) o.strokeWeight = n.strokeWeight;
+    else if ('strokeTopWeight' in n) o.strokeSides = [n.strokeTopWeight, n.strokeRightWeight, n.strokeBottomWeight, n.strokeLeftWeight];
+    else gap(n.id, 'strokeWeight', 'the layer has more than one stroke weight');
+    if ('strokesIncludedInLayout' in n) o.strokesInLayout = n.strokesIncludedInLayout;
+  }
+  if ('cornerRadius' in n && n.cornerRadius) {
+    if (n.cornerRadius !== figma.mixed) o.radius = n.cornerRadius;
+    else if ('topLeftRadius' in n) o.radius = [n.topLeftRadius, n.topRightRadius, n.bottomRightRadius, n.bottomLeftRadius];
+    else gap(n.id, 'radius', 'the layer has more than one corner radius');
+    if (n.cornerSmoothing) o.smoothing = n.cornerSmoothing;
+  }
   if ('effects' in n && n.effects.length) { o.effect = n.effectStyleId ? 'style' : 'literal'; o.effects = n.effects.filter((e) => e.visible !== false).map((e) => e.type + (e.blurType === 'PROGRESSIVE' ? '_PROGRESSIVE' : '') + (e.type === 'INNER_SHADOW' || e.type === 'DROP_SHADOW' ? (e.spread || (e.boundVariables && e.boundVariables.spread) ? ':spread' : '') : '')); }
   if ('blendMode' in n && n.blendMode !== 'PASS_THROUGH' && n.blendMode !== 'NORMAL') o.blendMode = n.blendMode;
   if ('opacity' in n && n.opacity < 1) o.opacity = n.opacity;
@@ -46,11 +58,18 @@ const walk = async (n) => {
     else if (n.textStyleId) { const s = await figma.getStyleByIdAsync(n.textStyleId); if (s) o.textStyle = s.name; else gap(n.id, 'textStyle', 'its style resolves to nothing: ' + n.textStyleId); }
     else o.textStyle = 'literal';
     const lh = n.lineHeight; o.lineHeight = lh === figma.mixed ? 'mixed' : lh.unit === 'AUTO' ? 'auto' : lh.unit;
+    if (lh === figma.mixed) gap(n.id, 'lineHeight', 'the text has more than one line height');
     const ls = n.letterSpacing; o.letterSpacing = ls === figma.mixed ? 'mixed' : ls.unit; o.letterSpacingValue = ls === figma.mixed ? 'mixed' : ls.value;
+    if (ls === figma.mixed) gap(n.id, 'letterSpacing', 'the text has more than one letter spacing');
     o.textAutoResize = n.textAutoResize; o.truncation = n.textTruncation; if (n.maxLines) o.maxLines = n.maxLines;
-    o.fontSize = n.fontSize === figma.mixed ? 'mixed' : n.fontSize;
+    if (n.fontSize === figma.mixed) gap(n.id, 'fontSize', 'the text has more than one font size'); else o.fontSize = n.fontSize;
   }
-  if (n.type === 'INSTANCE') { const m = await n.getMainComponentAsync(); if (m) o.instanceOf = (m.parent && m.parent.type === 'COMPONENT_SET' ? m.parent.name : m.name); else gap(n.id, 'instanceOf', 'the instance has no main component'); }
+  if (n.type === 'INSTANCE') {
+    // a broken instance throws "does not exist": a gap; any other error is a real failure and still rejects
+    let why = 'the instance has no main component';
+    const m = await n.getMainComponentAsync().catch((e) => { if (!/does not exist/.test(e && e.message)) throw e; why = 'its main component does not exist'; });
+    if (m) o.instanceOf = (m.parent && m.parent.type === 'COMPONENT_SET' ? m.parent.name : m.name); else gap(n.id, 'instanceOf', why);
+  }
   // on every layer: a hidden icon or label was walked as shown, and judged as if the build drew it
   if ('visible' in n && !n.visible) o.hidden = true;
   if (n.type === 'INSTANCE' || n.type === 'FRAME' || n.type === 'COMPONENT' || n.type === 'GROUP' || n.type === 'SECTION') {

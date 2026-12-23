@@ -38,6 +38,25 @@ const ok = (name, cond) => { n++; assert.ok(cond, name); console.log('ok', name)
   const lost = await run('const SCOPE = ["1:1", "9:9"];');
   const [text, inst] = lost.components[0].variants[0].children;
   ok('walk-figma · a style, a main component, a SCOPE id and a mixed fill it cannot read are gaps, nothing written for them', JSON.stringify(lost.unstated.gaps.map((g) => [g.at, g.kind])) === '[["9:9","component"],["1:3","fills"],["1:3","textStyle"],["1:4","instanceOf"]]' && !('textStyle' in text) && !('fills' in text) && !('instanceOf' in inst) && lost.components.length === 1);
+
+  // WF3: a value Figma gives as mixed is read per side or corner where the layer has them, else a gap
+  const m = figma.mixed;
+  Object.assign(top.children[0], { textStyleId: '', fills: [], lineHeight: m, letterSpacing: m, fontSize: m });
+  Object.assign(top.children[1], { type: 'VECTOR', strokes: [{ type: 'SOLID' }], strokeWeight: m, cornerRadius: m });
+  Object.assign(top.children[2], { id: '1:5', strokes: [{ type: 'SOLID' }], strokeWeight: m, strokeTopWeight: 1, strokeRightWeight: 0, strokeBottomWeight: 2, strokeLeftWeight: 0, cornerRadius: m, topLeftRadius: 8, topRightRadius: 8, bottomRightRadius: 0, bottomLeftRadius: 4 });
+  const mixed = await run('const SCOPE = ["1:1"];');
+  const [mt, mv, mr] = mixed.components[0].variants[0].children;
+  ok('walk-figma · a mixed line height, letter spacing, font size, stroke weight or corner radius is a gap', JSON.stringify(mixed.unstated.gaps.map((g) => [g.at, g.kind])) === '[["1:3","lineHeight"],["1:3","letterSpacing"],["1:3","fontSize"],["1:4","strokeWeight"],["1:4","radius"]]' && mt.lineHeight === 'mixed' && mt.letterSpacingValue === 'mixed' && !('fontSize' in mt) && !('strokeWeight' in mv) && !('radius' in mv));
+  ok('walk-figma · a stroke weight or corner radius that differs per side or corner is read from each, no gap', JSON.stringify([mr.strokeSides, mr.radius]) === '[[1,0,2,0],[8,8,0,4]]' && !('strokeWeight' in mr));
+
+  // WF4: a broken instance does not end the walk; any other error does
+  const broken = (message) => Object.assign(top.children[1], { type: 'INSTANCE', strokes: [], cornerRadius: 0, getMainComponentAsync: async () => { throw new Error(message); } });
+  broken('The node with id "7:9" does not exist');
+  const cut = await run('const SCOPE = ["1:1"];').catch(() => null);
+  ok('walk-figma · an instance whose main does not exist is a gap, and the walk goes on', !!cut && cut.unstated.gaps.some((g) => g.at === '1:4' && g.kind === 'instanceOf') && cut.components[0].variants[0].children.length === 4);
+  broken('network down');
+  await assert.rejects(run('const SCOPE = ["1:1"];'), /network down/);
+  ok('walk-figma · any other error still rejects', true);
 }
 
 console.log(`${n}/${n} passed`);
