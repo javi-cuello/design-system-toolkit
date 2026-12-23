@@ -361,7 +361,7 @@ const __stopped = cutShort;
 const __walked = __stopped ? __sets.slice(0, __sets.indexOf(__stopped.id) + (__components.some((c) => c.id === __stopped.id) ? 1 : 0)) : __sets;
 // (what it met of another library's components handed on, the first id of a key kept; and what it walked of them)
 { const __met = new Map(__get('remote', [])); for (const [k, id] of remoteMet) if (!__met.has(k)) __met.set(k, id); __put('remote', [...__met]); if (__remote) __put('remoteDone', [...__get('remoteDone', []), ...remoteWalked]); }
-${written('{ components: __components, sets: __walked, remoteMet: [...remoteMet.keys()], remoteWalked, unrecorded: __groups, unreadable, unanswered: unanswered - __from, unread, ...(__stopped && { stopped: __stopped }), ...(remoteLeft && { more: true }) }', ', components: __components.length, stopped: __stopped, more: remoteLeft', LEAVE + " if (__stopped) __holder.setSharedPluginData('" + NS + "', 'stopped', JSON.stringify(__stopped));")}`;
+${written('{ components: __components, sets: __walked, remoteMet: [...remoteMet.keys()], remoteWalked, unrecorded: __groups, unreadable: [...boundUnread(), ...unreadable], unanswered: unanswered - __from, unread, ...(__stopped && { stopped: __stopped }), ...(remoteLeft && { more: true }) }', ', components: __components.length, stopped: __stopped, more: remoteLeft', LEAVE + " if (__stopped) __holder.setSharedPluginData('" + NS + "', 'stopped', JSON.stringify(__stopped));")}`;
 
 /* The tokens call: the plugin's collectTokens, the icon names by collectLibrary's own expressions, and the sets the
    parts must cover. */
@@ -409,7 +409,8 @@ return { handed: __b.size, effectStyles: __b.effectStyles.size, ...(__more && { 
 }`;
 export const boundCode = (settings = {}, budget = BOUND_BUDGET) => { const code = BOUND.replaceAll('%BUDGET%', String(budget)); return capped(`${shaped(code, settings).join('\n')}\n${code}`, 'bound call'); };
 
-export function tokensCode(settings = {}) {
+// (in as many calls as its code takes, shipped, as the components call goes: 0.150.0 took it past SHARE)
+export function tokensCalls(settings = {}) {
   const source = plugin();
   const lines = source.split('\n');
   const a = lines.findIndex((l) => l.startsWith('async function collectLibrary('));
@@ -420,7 +421,7 @@ export function tokensCode(settings = {}) {
     return line.trim();
   });
   const run = TOKENS.replace('%ICONS%', icons.join('\n'));
-  return capped(`${shaped(run, settings).join('\n')}\n${run}`, 'tokens call');
+  return shipped(shaped(run, settings), run, 'tokens call');
 }
 
 /* The second call of a whole run: the plugin's collectLibrary, icons, graphics and previews included, on the tokens the
@@ -436,7 +437,7 @@ for (const v of __get('read', [])) varCache[v.id] = v;
 const __groups = [];
 unrecordedSeen.push = function (...xs) { if (xs.length) __groups.push(xs); return Array.prototype.push.apply(this, xs); };
 const __r = await collectLibrary(true, { _meta: {} });
-${written(`{ components: __r.components, sets: ${PLANNED}.flatMap((pg) => pg.sets.map((s) => s.id)), remoteMet: [...remoteMet.keys()], remoteWalked, unrecorded: __groups, unreadable, unanswered: unanswered - __from, unread, icons: __r.icons, graphics: __r.graphics, previews: __r.previews }`, ', components: __payload.components.length')}`;
+${written(`{ components: __r.components, sets: ${PLANNED}.flatMap((pg) => pg.sets.map((s) => s.id)), remoteMet: [...remoteMet.keys()], remoteWalked, unrecorded: __groups, unreadable: [...boundUnread(), ...unreadable], unanswered: unanswered - __from, unread, icons: __r.icons, graphics: __r.graphics, previews: __r.previews }`, ', components: __payload.components.length')}`;
 // (given the tokens the first call read, so collectLibrary's own read of them, collectTokens, never runs)
 export const componentsCalls = (settings = {}) => shipped(shaped(COMPONENTS, settings, { given: ['collectTokens'], icons: true }), COMPONENTS, 'components call');
 
@@ -499,9 +500,10 @@ return await (new Function('return ' + __src)())(${stored.args});` : 'return awa
 
 /* A whole run: the tokens call, then the components call on the tokens it read, in as many calls as its code takes
    (shipped); collect the holders the tokens call and the last components call leave. */
+const tokensSteps = (/** @type {any} */ settings) => tokensCalls(settings).map((code, i, all) => (i < all.length - 1 ? { call: `tokens: its code, part ${i + 1} of ${all.length}, kept for the last`, code, keeps: true } : { call: 'tokens', code }));
 export function scriptCalls(settings = {}) {
   const parts = componentsCalls(settings);
-  return [{ call: 'tokens', code: tokensCode(settings) }, ...parts.map((code, i) => ({ call: i < parts.length - 1 ? `components: its code, part ${i + 1} of ${parts.length}, kept for the last` : 'components, icons, graphics and previews', code }))];
+  return [...tokensSteps(settings), ...parts.map((code, i) => ({ call: i < parts.length - 1 ? `components: its code, part ${i + 1} of ${parts.length}, kept for the last` : 'components, icons, graphics and previews', code }))];
 }
 
 const args = (part) => `${JSON.stringify(part.pages)}, ${JSON.stringify(part.scope)}, ${JSON.stringify(part.slice || null)}`;
@@ -534,7 +536,7 @@ export function calls(plan, settings = {}) {
   const say = (p, i) => `part ${i + 1} of ${parts.length}: ${p.slice ? `walks ${Object.values(p.slice)[0][0] + 1}–${Object.values(p.slice)[0][1]} of ${p.of} of one set` : `${p.walks} walks`} on page${p.pages.length > 1 ? 's' : ''} ${p.pages.join(', ')}`;
   return [
     { call: 'what the components bind', code: boundCode(settings), handover: true },
-    { call: 'tokens', code: tokensCode(settings) },
+    ...tokensSteps(settings),
     ...storeCode(parts[0], settings).map((code, i, all) => (i < all.length - 1 ? { call: `${say(parts[0], 0)}, storing the walk: its code, part ${i + 1} of ${all.length}, kept for the last`, code, keeps: true } : { call: `${say(parts[0], 0)}, storing the walk`, code, part: parts[0] })),
     ...parts.slice(1).map((p, i) => ({ call: say(p, i + 1), code: partCode(p), part: p })),
     // (last, another library's components the parts met, and those met inside them: made again while it answers
@@ -995,12 +997,13 @@ async function screensCloudRunKept(exec, { settings, check, route, largest, per 
    names call's, unmarked, with every part's unrecorded and guessed kinds. A ready frame no part returned, or one a part
    did not find, throws: a snapshot missing a frame is never delivered. */
 export function joinScreens(names, parts) {
-  const byId = new Map(), unrecorded = new Set(names._meta.unrecorded || []), guessed = new Set(names._meta.guessed || []);
+  const byId = new Map(), unrecorded = new Set(names._meta.unrecorded || []), guessed = new Set(names._meta.guessed || []), unreadable = new Map();
   for (const p of parts) {
     if (!p || !Array.isArray(p.screens)) throw new Error(`a frames call returned no payload (${JSON.stringify(p).slice(0, 200)})`);
     if ((p._meta.notFound || []).length) throw new Error(`frames not found at a page's top: ${p._meta.notFound.join(', ')}`);
     for (const x of p.screens) byId.set(x.id, x);
     for (const u of p._meta.unrecorded || []) unrecorded.add(u);
+    for (const u of p.unreadable || []) unreadable.set(JSON.stringify(u), u);
     for (const g of p._meta.guessed || []) guessed.add(g);
   }
   const screens = names.screens.map((x) => {
@@ -1010,7 +1013,7 @@ export function joinScreens(names, parts) {
     return got;
   });
   const { names: _n, guessed: _g, ...meta } = names._meta;
-  return { _meta: { ...meta, unrecorded: [...unrecorded].slice(0, 40), ...(guessed.size && { guessed: [...guessed] }) }, screens };
+  return { _meta: { ...meta, unrecorded: [...unrecorded].slice(0, 40), ...(guessed.size && { guessed: [...guessed] }) }, ...(unreadable.size && { unreadable: [...unreadable.values()] }), screens };
 }
 
 async function bridge(name, flag) {

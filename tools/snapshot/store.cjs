@@ -1474,7 +1474,7 @@ function writeLibrary(p, P, { now = new Date(), platform = null, version, atOrAf
   say('payload', `${p.components.length} components, ${(p.iconSets || []).length} icon sets named, ${p.icons.length} icon files`);
   // a set the plugin could not read (Figma holds it in error): said, so its absence is never read as the library's
   if (drawn.length) say('passed over', `${drawn.length} component(s) on a round trip's drawing page, not the library's`, drawn.map((c) => `${c.name} (${c.page})`));
-  if ((p.unreadable || []).length) say('warning', `${p.unreadable.length} component set(s) Figma could not read; fix them in the file and snapshot again`, p.unreadable.map((x) => `${x.name}${x.page ? ` (${x.page})` : ''} — ${x.reason}`));
+  if ((p.unreadable || []).length) say('warning', `${p.unreadable.length} read(s) Figma refused or could not give, each said below; fix what is broken in the file and snapshot again`, p.unreadable.map((x) => `${x.name}${x.page ? ` (${x.page})` : ''} — ${x.reason}`));
 
   const tokensBefore = readJson(P.tokens, null);
   const index = readJson(P.index, { components: {} });

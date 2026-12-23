@@ -1,4 +1,4 @@
-// Design system snapshot — v0.149.0 · plugin-standard v1.1.0
+// Design system snapshot — v0.150.0 · plugin-standard v1.1.0
 // @ts-check
 // Reads everything a codebase takes from a design file and posts it to a
 // local server (the toolkit's snapshot ROUTER, which hands it to whichever
@@ -155,14 +155,14 @@ const colCache = {};
 /** The name a collection is stored under in the tokens (and a binding records it by): its own, except another library's
  *  under a name a local collection holds, which is `<name> (remote)`. @param {any} c @param {Set<string>} localNames */
 const entryName = (c, localNames) => (c.remote && localNames.has(c.name) ? `${c.name} (remote)` : c.name);
-const localNamesOf = async () => new Set([...(await ownCollections().catch(() => new Map())).values()].map((/** @type {any} */ x) => x.name));
-/** @param {string} cid */
-async function collectionOf(cid) {
+const localNamesOf = async () => new Set([...(await ownCollections().catch((e) => refusedRead('local collections', e) || new Map())).values()].map((/** @type {any} */ x) => x.name));
+/** @param {string} cid @param {string | null} [at] */
+async function collectionOf(cid, at) {
   // (a lookup Figma never answers is given up, as a variable's is (`answered`), counted and never asked again this run:
   // one waited for with no limit could hang the walk)
   if (!(cid in colCache)) {
     const mine = (await ownCollections().catch(() => new Map())).get(cid), skip = timedOut > 2;
-    const got = mine || await answered(() => timed('collection', figma.variables.getVariableCollectionByIdAsync(cid))).catch(() => null);
+    const got = mine || await answered(() => timed('collection', figma.variables.getVariableCollectionByIdAsync(cid))).catch((e) => refusedRead(`collection ${cid}`, e, at || undefined));
     if (got === MISSED) { gaveUp(cid, 'collection', skip); missed.add(cid); colCache[cid] = null; } else colCache[cid] = got;
   }
   return colCache[cid];
@@ -180,7 +180,8 @@ async function modesOf(n, o) {
   /** @type {Record<string, string>} */
   const byId = {};
   for (const [cid, mid] of Object.entries(set)) {
-    const c = await collectionOf(cid);
+    const c = await collectionOf(cid, fieldAt(n, 'explicitVariableModes'));
+    if (!c && o && refusedReads.has(`collection ${cid}`)) (o.unread ||= {}).modes = [o.unread.modes, `${cid}: ${/** @type {any} */ (refusedReads.get(`collection ${cid}`)).reason}`].filter(Boolean).join('; ');
     const m = c && c.modes.find((x) => x.modeId === mid);
     if (c && m) { out[c.name] = m.name; byId[cid] = mid; }
     if (c && c.remote && o) modeVersions.push([o, c, mid]);
@@ -276,7 +277,7 @@ async function bindingCollections(n) {
   /** @type {Record<string, any>} */ const o = {};
   const mine = await localNamesOf();
   for (const id of ids) {
-    const v = await variable(id), c = v && sharedNames.has(nameKey(v.name)) && await collectionOf(v.variableCollectionId), cn = c && entryName(c, mine);
+    const v = await variable(id), c = v && sharedNames.has(nameKey(v.name)) && await collectionOf(v.variableCollectionId, fieldAt(n, 'boundVariables')), cn = c && entryName(c, mine);
     if (c) o[v.name] = o[v.name] && o[v.name] !== cn ? [...new Set([].concat(o[v.name], cn))].sort() : cn;
   }
   return Object.keys(o).length ? o : null;
@@ -295,6 +296,19 @@ let unanswered = 0, timedOut = 0;
 // temporary page to trace (2026-11-30).
 /** @type {{ id: string, kind: string, at?: string, notAsked?: boolean }[]} */ let unread = [];
 /** @type {string | null} */ let lookingAt = null;
+/* A read Figma refused (its promise rejected, or a property threw), where the run goes on without what it held: said once by
+   what was asked, with where it was met and why, and sent in the run's `unreadable` (boundUnread), so an absence it leaves is
+   never read as Figma saying nothing. On a layer the walk records, the layer says it too (`unread`: the field and why). The
+   one place such a read is let go (0.150.0). Returns null, what the caller reads on with. */
+/** @type {Map<string, { name: string, reason: string }>} */ const refusedReads = new Map();
+const refusedRead = (/** @type {string} */ name, /** @type {unknown} */ e, /** @type {string | null | undefined} */ at = lookingAt) => {
+  if (!refusedReads.has(name)) refusedReads.set(name, { name, reason: `Figma refused the read${at ? `, first met at ${at}` : ''}: ${message(e)}` });
+  return null;
+};
+/** A layer and one of its fields, as a refused read says where it was met. @param {any} n @param {string} field */
+const fieldAt = (n, field) => `${n.name} (${n.id}) ${field}`;
+/** A layer's own field left unread, on its record and in the run's list. @param {any} n @param {any} o @param {string} field @param {unknown} e */
+const unreadOn = (n, o, field, e) => { (o.unread ||= {})[field] ||= message(e); refusedRead(fieldAt(n, field), e); };
 const gaveUp = (/** @type {string} */ id, /** @type {string} */ kind, notAsked = false) => { unanswered++; unread.push({ id, kind, ...(lookingAt && { at: lookingAt }), ...(notAsked && { notAsked }) }); };
 // The file's own variables and collections, each list read in one call a run, so only another library's is asked by
 // id and waited for: under load a lookup by id of the file's own outlasted the wait three times in one run in parts
@@ -331,7 +345,7 @@ const timed = (kind, p) => { const t = Date.now(), k = (timing[kind] ||= [0, 0])
 /** @type {Map<string, Promise<BaseStyle | null>>} */ const styles = new Map();
 // Each run (the window stays open between them) asks again what the last gave up on: its three tries are its own.
 function freshLookups() {
-  unanswered = 0; timedOut = 0; importsTimedOut = 0; fontsTimedOut = 0; unread = []; lookingAt = null; ownVars = null; ownCols = null; styles.clear(); mainsRead = null;
+  unanswered = 0; timedOut = 0; importsTimedOut = 0; fontsTimedOut = 0; unread = []; refusedReads.clear(); lookingAt = null; ownVars = null; ownCols = null; styles.clear(); mainsRead = null;
   for (const id of missed) { delete varCache[id]; delete colCache[id]; }
   missed.clear(); cols.clear(); sharedNames = null; modeVersions = [];
 }
@@ -888,7 +902,7 @@ async function effectLayer(x, node) {
     // a bound spread draws its variable's value, and re-binding the colour zeroes the stored one (tested 2026-12; the
     // other fields untested): a stored 0 is read from the variable, for the layer's own mode where a layer owns it
     if (field === 'spread' && v && !x.spread) {
-      const n = node ? (() => { try { return v.resolveForConsumer(node).value; } catch { return undefined; } })() : await defaultValue(v, await collectionOf(v.variableCollectionId));
+      const n = node ? (() => { try { return v.resolveForConsumer(node).value; } catch (e) { refusedRead(fieldAt(node, `effects.${key} (variable ${v.id})`), e); return undefined; } })() : await defaultValue(v, await collectionOf(v.variableCollectionId));
       if (typeof n === 'number') spread = n;
     }
   }
@@ -1037,9 +1051,12 @@ const autoLineAt = (size, range) => {
 };
 
 /* The variables one layer binds, by id, added to `ids`: on the layer, and its fills, strokes and effects. */
-const aliasesOn = (/** @type {any} */ n, /** @type {Set<string>} */ ids) => {
-  const take = (/** @type {any} */ b) => { if (Array.isArray(b)) b.forEach(take); else if (b && b.type === 'VARIABLE_ALIAS') ids.add(b.id); else if (b && typeof b === 'object') Object.values(b).forEach(take); };
-  for (const x of [n, ...[n.fills, n.strokes, n.effects].flatMap((l) => (Array.isArray(l) ? l : []))]) take(x && x.boundVariables);
+const aliasesOn = (/** @type {any} */ n, /** @type {Set<string> & { by?: Map<string, string> }} */ ids) => {
+  // (`by`, where the set keeps it: the first layer and field each is bound at, which a refused read of it names)
+  const add = (/** @type {string} */ id, /** @type {string} */ field) => { if (ids.by && !ids.has(id)) ids.by.set(id, fieldAt(n, field)); ids.add(id); };
+  const take = (/** @type {any} */ b, /** @type {string} */ field) => { if (Array.isArray(b)) b.forEach((x) => take(x, field)); else if (b && b.type === 'VARIABLE_ALIAS') add(b.id, field); else if (b && typeof b === 'object') for (const [k, x] of Object.entries(b)) take(x, field ? `${field}.${k}` : k); };
+  take(n && n.boundVariables, '');
+  for (const kind of ['fills', 'strokes', 'effects']) for (const x of Array.isArray(n[kind]) ? n[kind] : []) take(x && x.boundVariables, kind);
   return ids;
 };
 /* Every variable the components on `pages` bind, by id: on the component, its layers, and their fills, strokes and effects;
@@ -1049,23 +1066,25 @@ const aliasesOn = (/** @type {any} */ n, /** @type {Set<string>} */ ids) => {
 // Figma's cloud out of memory on a library of 233 sets, "in findAll: InternalError: out of memory", 2026-12-07)
 // (an instance not built yet, which hands over no children, built by kidsOf as the walk builds it: in Figma's cloud a
 // nested one held a remote collection's only binding, and the tokens lacked the collection the walk named, 7ab5305e)
-/** @typedef {Set<string> & { effectStyles: Set<string>, met: Map<string, Lent>, done: Set<string>, unread: { name: string, page?: string, reason: string }[] }} Bound */
+/** @typedef {Set<string> & { effectStyles: Set<string>, by: Map<string, string>, met: Map<string, Lent>, done: Set<string>, unread: { name: string, page?: string, reason: string }[] }} Bound */
 /* What a walk of the bindings has found, empty or taken up from what an earlier call kept (boundKept): the ids, the effect
-   styles, the mains met that are on no page of the file (lentOf: key → { id, remote }), those of them read, and what could not be. */
-/** @param {{ ids?: string[], fx?: string[], met?: [string, Lent][], done?: string[], unread?: Bound['unread'] }} [was] @returns {Bound} */
-const boundSet = (was = {}) => Object.assign(new Set(was.ids || []), { effectStyles: new Set(was.fx || []), met: new Map(was.met || []), done: new Set(was.done || []), unread: [...(was.unread || [])] });
-const boundKept = (/** @type {Bound} */ b) => ({ ids: [...b], fx: [...b.effectStyles], met: [...b.met], done: [...b.done], unread: b.unread });
+   styles, where each is first bound (`by`), the mains met that are on no page of the file (lentOf: key → { id, remote }), those of them read, and what could not be. */
+/** @param {{ ids?: string[], fx?: string[], by?: [string, string][], met?: [string, Lent][], done?: string[], unread?: Bound['unread'] }} [was] @returns {Bound} */
+const boundSet = (was = {}) => Object.assign(new Set(was.ids || []), { effectStyles: new Set(was.fx || []), by: new Map(was.by || []), met: new Map(was.met || []), done: new Set(was.done || []), unread: [...(was.unread || [])] });
+const boundKept = (/** @type {Bound} */ b) => ({ ids: [...b], fx: [...b.effectStyles], by: [...b.by], met: [...b.met], done: [...b.done], unread: b.unread });
 /* One component read whole into `ids`. An instance whose main Figma does not give is counted and said (`unread`), never
    read as placing nothing, and its lookup taken off the run's count: the walk of the component asks it again, and the store
    refuses a run where that goes unanswered. */
 const boundUnder = async (/** @type {any} */ c, /** @type {Bound} */ ids, /** @type {string | undefined} */ page) => {
   let missing = 0;
+  // (kept with the bindings, so a cloud run's later call says what this one could not read)
+  const shut = (/** @type {any} */ n, /** @type {string} */ field, /** @type {unknown} */ e) => { ids.unread.push({ name: fieldAt(n, field), page, reason: `Figma refused the read: ${message(e)}` }); };
   // (and each collection a layer sets a mode on, by its id: a collection whose variables nothing here binds, an icon's colour helper
   // or a tile's, is otherwise missing from the tokens, so no axis names it and a drawing cannot set its mode)
   const under = async (/** @type {any} */ n) => {
     aliasesOn(n, ids);
-    try { for (const m of Object.keys(n.explicitVariableModes || {})) ids.add(m); } catch { /* a node that cannot be read here adds no collection */ }
-    try { const s = n.effectStyleId; if (typeof s === 'string' && s) ids.effectStyles.add(s); } catch { /* a node that cannot be read here adds no effect style */ }
+    try { for (const m of Object.keys(n.explicitVariableModes || {})) { if (!ids.has(m)) ids.by.set(m, fieldAt(n, 'explicitVariableModes')); ids.add(m); } } catch (e) { shut(n, 'explicitVariableModes', e); }
+    try { const s = n.effectStyleId; if (typeof s === 'string' && s) { if (!ids.effectStyles.has(s)) ids.by.set(s, fieldAt(n, 'effectStyleId')); ids.effectStyles.add(s); } } catch (e) { shut(n, 'effectStyleId', e); }
     if (n.type === 'INSTANCE') {
       const was = { unanswered, unread: unread.length };
       try {
@@ -1095,9 +1114,9 @@ const boundLent = async (/** @type {Bound} */ ids, until = 0) => {
     if (until && read && Date.now() >= until) return;
     ids.done.add(key); read++;
     const was = { unanswered, unread: unread.length }, page = remote ? REMOTE_PAGE : ORPHAN_PAGE;
-    const c = await nodeById(id).catch(() => null);
+    let why = 'is not in the file to read'; const c = await nodeById(id).catch((e) => { why = `was refused by Figma: ${message(e)}`; return null; });
     if (unanswered > was.unanswered) { unanswered = was.unanswered; unread.length = was.unread; }
-    if (!c || (c.type !== 'COMPONENT_SET' && c.type !== 'COMPONENT')) { ids.unread.push({ name: `what ${key} binds`, page, reason: `the main ${id}, met placed, is not in the file to read` }); continue; }
+    if (!c || (c.type !== 'COMPONENT_SET' && c.type !== 'COMPONENT')) { ids.unread.push({ name: `what ${key} binds`, page, reason: `the main ${id}, met placed, ${why}` }); continue; }
     try { await boundUnder(c, ids, c.remote ? REMOTE_PAGE : ORPHAN_PAGE); } catch (e) { ids.unread.push({ name: `what ${c.name} binds`, page, reason: `its bindings left unread: ${message(e)}` }); }
   }
 };
@@ -1120,8 +1139,8 @@ const storedPages = () => figma.root.children.filter((p) => p.name !== SCRATCH &
 /* Where collectComponents stopped for its time (`until`), or null: { id, at, of }. */
 let cutShort = null;
 async function boundVariableIds() { return boundIds || (boundIds = await boundOn(storedPages())); }
-/* What that read could not (`unread`), for the run's `unreadable`. */
-const boundUnread = () => (boundIds ? boundIds.unread : []);
+/* What that read could not (`unread`), and every read refused since (refusedReads), for the run's `unreadable`. */
+const boundUnread = () => [...(boundIds ? boundIds.unread : []), ...refusedReads.values()];
 
 async function collectTokens() {
   boundIds = boundGiven;   // a run reads the file as it is now: the window stays open between runs
@@ -1239,11 +1258,11 @@ async function collectTokens() {
     else say('reading the variables the components use', n++, ids.size);
     // (a collection id, from a layer's mode: asked as it is; a variable id, its collection when remote)
     const isCol = i.startsWith('VariableCollectionId:');
-    const v = isCol ? null : await variable(i).catch(() => null);
+    const v = isCol ? null : await variable(i).catch((e) => refusedRead(`variable ${i}`, e, ids.by.get(i)));
     // (each collection asked once, and one never answered counted once)
     const cid = isCol ? i : v && v.remote ? v.variableCollectionId : null;
     const skip = timedOut > 2;
-    if (cid && !cols.has(cid)) cols.set(cid, await answered(() => figma.variables.getVariableCollectionByIdAsync(cid)).then((x) => (x === MISSED ? (gaveUp(cid, 'collection', skip), null) : x), () => null));
+    if (cid && !cols.has(cid)) cols.set(cid, await answered(() => figma.variables.getVariableCollectionByIdAsync(cid)).then((x) => (x === MISSED ? (gaveUp(cid, 'collection', skip), null) : x), (e) => refusedRead(`collection ${cid}`, e, ids.by.get(i))));
     const c = cid ? cols.get(cid) : null;
     // (two of them under one name, one library's collection and another's: each kept, their variables joined below)
     // (a hidden variable, or a whole collection, that Figma's list of a remote collection's variables leaves out: its
@@ -1299,7 +1318,7 @@ async function collectTokens() {
       id: c.id, ...(c.key && { key: c.key }), modeIds: Object.fromEntries(c.modes.map((m) => [m.name, m.modeId])), ...(rest.length && { copies: rest.map((o) => o.id) }) };
     // Which collection an extension extends, so a reader can say what it is.
     if (c.isExtension) {
-      const parent = await figma.variables.getVariableCollectionByIdAsync(c.parentVariableCollectionId).catch(() => null);
+      const parent = await figma.variables.getVariableCollectionByIdAsync(c.parentVariableCollectionId).catch((e) => refusedRead(`collection ${c.parentVariableCollectionId}`, e, `${c.name}, which extends it`));
       if (parent) entry.extends = parent.name;
     }
     for (const m of c.modes) {
@@ -1458,8 +1477,8 @@ async function collectTokens() {
   const localFx = await figma.getLocalEffectStylesAsync(), fxNames = new Set(localFx.map((e) => e.name));
   // (read off the components on the pages a snapshot stores, as the variables they bind are: a whole-file search of
   // every layer, the round trip's drawing pages with it, crashed Figma on a large library, 2026-11-26)
-  const fxIds = (await boundVariableIds()).effectStyles;
-  const remoteFx = /** @type {EffectStyle[]} */ ((await Promise.all([...fxIds].map((i) => bounded('style', i, () => figma.getStyleByIdAsync(i)).catch(() => null)))).filter((e) => e && e.type === 'EFFECT' && e.remote && !fxNames.has(e.name) && fxNames.add(e.name)));
+  const { effectStyles: fxIds, by: fxBy } = await boundVariableIds();
+  const remoteFx = /** @type {EffectStyle[]} */ ((await Promise.all([...fxIds].map((i) => bounded('style', i, () => figma.getStyleByIdAsync(i)).catch((e) => refusedRead(`style ${i}`, e, fxBy.get(i)))))).filter((e) => e && e.type === 'EFFECT' && e.remote && !fxNames.has(e.name) && fxNames.add(e.name)));
   for (const e of [...localFx, ...remoteFx]) {
     const layers = [];
     // (a blur layer has a radius and nothing else; it is sent so the style is documented whole, and a token build skips
@@ -1521,7 +1540,7 @@ let treeName = '';
    as nothing, because the field was recorded nowhere in the older snapshot
    (review of 2 October 2026, round 4). Kept equal to package.json by
    tests/test-walk.mjs. */
-const VERSION = '0.149.0';
+const VERSION = '0.150.0';
 
 /**
  * An instance sized as its component `v` is drawn: resized only where it is
@@ -1659,7 +1678,7 @@ async function overridesOf(n) {
   for (const pick of picks) {
     const rest = pick.map((i) => segs[i]), at = rest.length === 1 ? rest[0] : 'I' + rest.join(';');
     /** @type {any} */ let hit = null;
-    try { hit = await counterpartById(at); } catch (e) { /* none there: the next address */ }
+    try { hit = await counterpartById(at); } catch (e) { refusedRead(`layer ${at}`, e, fieldAt(n, 'the component it is placed in')); }
     if (hit && hit.type === 'INSTANCE' && (pick.length === segs.length || hit.name === n.name)) { cp = hit; self = typeof hit.id === 'string' ? hit.id : at; break; }
   }
   const fromRoot = (liveRoot.overrides || []).filter((/** @type {any} */ ov) => ov.id === n.id || ov.id.startsWith(n.id + ';'));
@@ -1693,7 +1712,7 @@ async function overridesOf(n) {
 async function swappedInside(n, mc, cps = {}) {
   if (!mc || typeof n.id !== 'string') return false;
   const pre = (n.id.startsWith('I') ? n.id : 'I' + n.id) + ';';
-  const byProp = (/** @type {any} */ c) => { try { const k = c.componentPropertyReferences && c.componentPropertyReferences.mainComponent; return !!(k && k in cps); } catch (e) { return false; } };
+  const byProp = (/** @type {any} */ c) => { try { const k = c.componentPropertyReferences && c.componentPropertyReferences.mainComponent; return !!(k && k in cps); } catch (e) { refusedRead(fieldAt(c, 'componentPropertyReferences'), e); return false; } };
   /** @type {Map<string, any>} */ const mains = new Map();
   const mainNode = async (/** @type {any} */ x) => {
     if (!mains.has(x.id)) mains.set(x.id, (await mainOf(x)) || null);
@@ -1705,7 +1724,7 @@ async function swappedInside(n, mc, cps = {}) {
     for (const c of ('children' in x && kidsOf(x)) || []) {
       // (one a swap property sets is not compared, its own layers are, against the component the property chose: a
       // variant switched inside it is in no props and no overrides either, probed live, 2026-12-10, review)
-      if (c.type === 'INSTANCE' && byProp(c)) { const m = await mainNode(c); let own = {}; try { own = c.componentProperties || {}; } catch (e) { /* none read: none skipped */ } if (m && await swappedInside(c, m, own)) return true; continue; }
+      if (c.type === 'INSTANCE' && byProp(c)) { const m = await mainNode(c); let own = {}; try { own = c.componentProperties || {}; } catch (e) { refusedRead(fieldAt(c, 'componentProperties'), e); } if (m && await swappedInside(c, m, own)) return true; continue; }
       if (c.type === 'INSTANCE' && typeof c.id === 'string' && c.id.startsWith(pre)) {
         const rest = c.id.slice(pre.length).split(';'), cp = ownLayer(mc, rest.length === 1 ? rest[0] : 'I' + rest.join(';'));
         if (cp && cp.type === 'INSTANCE') { const [a, b] = [await mainId(c), await mainId(cp)]; if (a && b && a !== b) return true; }
@@ -1725,7 +1744,7 @@ async function notesOf(n) {
   if (!('annotations' in n) || !n.annotations || !n.annotations.length) return null;
   if (!noteCategories) {
     noteCategories = new Map();
-    try { for (const c of await timed('notes', figma.annotations.getAnnotationCategoriesAsync())) noteCategories.set(c.id, c.label); } catch (e) { /* no categories: notes travel without one */ }
+    try { for (const c of await timed('notes', figma.annotations.getAnnotationCategoriesAsync())) noteCategories.set(c.id, c.label); } catch (e) { refusedRead('annotation categories', e, fieldAt(n, 'annotations')); }
   }
   const out = n.annotations
     .map((a) => ({ text: (a.labelMarkdown || a.label || '').trim(), ...(a.categoryId && noteCategories.get(a.categoryId) && { category: noteCategories.get(a.categoryId) }), ...(a.properties && a.properties.length && { properties: a.properties.map((p) => p.type) }) }))
@@ -1756,7 +1775,7 @@ async function componentNotesOf(n) {
     if (!sourceSeen.has(id)) {
       /** @type {any} */
       let src = null;
-      try { src = await counterpartById(id); } catch (e) { /* not in this file */ }
+      try { src = await counterpartById(id); } catch (e) { refusedRead(`layer ${id}`, e, fieldAt(n, 'annotations')); }
       let notes = null;
       let c = src && src.parent;
       while (c && c.type !== 'COMPONENT') c = c.parent;
@@ -2061,7 +2080,7 @@ async function walk(n, depth, at, inInstance = false, asFrame = false) {
         const vs = (n.vectorNetwork && n.vectorNetwork.vertices) || [];
         const round3 = vs.filter((v) => typeof v.cornerRadius === 'number' && v.cornerRadius > 0).map((v) => [round(v.x), round(v.y), round(v.cornerRadius)]);
         if (round3.length) o.vertexRadii = round3;
-      } catch (e) { /* a network Figma will not hand over records the radius as mixed alone */ }
+      } catch (e) { unreadOn(n, o, 'vectorNetwork', e); }
     }
   }
   // Corner smoothing (Figma's "squircle") and a mask layer: both change what
@@ -2347,7 +2366,7 @@ async function walk(n, depth, at, inInstance = false, asFrame = false) {
     // Inside a flipped variant Figma says none of the root's own nested instances is exposed, only the component's
     // layer does, so a flipped tree recorded none where its unflipped variant recorded one, and a drawing exposing it
     // read as a difference (a navigation rail's FAB in each tree with Show Menu off, 0.115.0): there its counterpart's
-    try { if (n.isExposedInstance || (ovs.cp && ovs.cp.isExposedInstance === true)) o.exposed = true; } catch (e) { /* an API without it records nothing */ }
+    try { if (n.isExposedInstance || (ovs.cp && ovs.cp.isExposedInstance === true)) o.exposed = true; } catch (e) { unreadOn(n, o, 'isExposedInstance', e); }
     // an instance is its component's spec — unless something inside it was
     // overridden, in which case the overridden layers are walked so the
     // override is in the snapshot rather than hidden behind the name. The
@@ -2369,13 +2388,13 @@ async function walk(n, depth, at, inInstance = false, asFrame = false) {
     // (3 rows of one library's round trip, 0.106.0). Figma's own list, read
     // off the instance, never a guess from names.
     let exposing = false;
-    try { exposing = Array.isArray(n.exposedInstances) && n.exposedInstances.length > 0; } catch (e) { /* an API without it walks by overrides alone */ }
+    try { exposing = Array.isArray(n.exposedInstances) && n.exposedInstances.length > 0; } catch (e) { unreadOn(n, o, 'exposedInstances', e); }
     // An instance whose props flip more than one boolean off its component's defaults is walked too: the store walks a
     // set's booleans one flipped at a time, so no variant it keeps holds these layers, and a reader had none to read
     // them from (a menu's rows in a slot, each showing its avatar and its caption: their layers read as missing in the
     // library and present in its drawing, 2026-12-08). Figma's own defaults, read off the component.
     let flips = 0;
-    try { const defs = (owner && owner.componentPropertyDefinitions) || {}; for (const k of Object.keys(cps)) if (cps[k].type === 'BOOLEAN' && defs[k] && defs[k].defaultValue !== cps[k].value) flips++; } catch (e) { /* a set held in error: by overrides alone */ }
+    try { const defs = (owner && owner.componentPropertyDefinitions) || {}; for (const k of Object.keys(cps)) if (cps[k].type === 'BOOLEAN' && defs[k] && defs[k].defaultValue !== cps[k].value) flips++; } catch (e) { unreadOn(n, o, 'componentProperties', e); }
     // a screen is an instance of a screen component: walked whole, because
     // its layers are the page (a _Default screen with no override had none)
     // An instance whose main lives in another library is walked too, override or none: no snapshot of this library holds
@@ -2407,9 +2426,9 @@ async function walk(n, depth, at, inInstance = false, asFrame = false) {
     // componentPropertyDefinitions, "on this component set") while each variant may place another component in the layer
     // the property sets, and node ids differ between imports of one remote component; so the component the instance's
     // bound layer draws is compared by key with the one its main's bound layer draws, unread on either side: not off)
-    const boundIn = (/** @type {any} */ x, /** @type {string} */ k) => { for (const c of ('children' in x && kidsOf(x)) || []) { try { if (c.type === 'INSTANCE' && c.componentPropertyReferences && c.componentPropertyReferences.mainComponent === k) return c; } catch (e) { /* unread: not this one */ } if (c.type !== 'INSTANCE') { const f = boundIn(c, k); if (f) return f; } } return null; };
+    const boundIn = (/** @type {any} */ x, /** @type {string} */ k) => { for (const c of ('children' in x && kidsOf(x)) || []) { try { if (c.type === 'INSTANCE' && c.componentPropertyReferences && c.componentPropertyReferences.mainComponent === k) return c; } catch (e) { refusedRead(fieldAt(c, 'componentPropertyReferences'), e); } if (c.type !== 'INSTANCE') { const f = boundIn(c, k); if (f) return f; } } return null; };
     const keyAt = async (/** @type {any} */ x) => { if (!x) return null; const m = await mainOf(x); return (m && m.key) || null; };
-    try { const defs = (owner && owner.componentPropertyDefinitions) || {}; for (const k of Object.keys(cps)) { if (cps[k].type !== 'INSTANCE_SWAP' || !defs[k]) continue; const [a, b] = [await keyAt(boundIn(n, k)), await keyAt(mc && boundIn(mc, k))]; if (a && b && a !== b) { swapOff = true; break; } } } catch (e) { /* a set held in error: as before */ }
+    try { const defs = (owner && owner.componentPropertyDefinitions) || {}; for (const k of Object.keys(cps)) { if (cps[k].type !== 'INSTANCE_SWAP' || !defs[k]) continue; const [a, b] = [await keyAt(boundIn(n, k)), await keyAt(mc && boundIn(mc, k))]; if (a && b && a !== b) { swapOff = true; break; } } } catch (e) { unreadOn(n, o, 'componentProperties', e); }
     const swapped = !(overrides.length || walkWhole || exposing || flips > 1 || asLibrary) && depth < depthCap && (swapOff || await swappedInside(n, mc, cps));
     const forForeign = foreign && !(overrides.length || walkWhole || exposing || flips > 1 || asLibrary || swapped);
     // another library's instance opened for its off-default swap alone spends the same budget (never marked `foreign`: a
@@ -2443,7 +2462,7 @@ async function walk(n, depth, at, inInstance = false, asFrame = false) {
         const defs = (owner && owner.componentPropertyDefinitions) || {};
         const axes = Object.keys(cps).filter((k) => cps[k].type === 'VARIANT');
         if (g && axes.length && axes.every((k) => defs[k] && defs[k].defaultValue === cps[k].value)) o.glyphAtDefault = true;
-      } catch (e) { /* a set held in error records no default: no reading is held to one */ }
+      } catch (e) { unreadOn(n, o, 'componentProperties', e); }
     }
     return o;
   }
@@ -2790,7 +2809,7 @@ function unrecorded(n, o) {
   // text, a letter spacing of zero percent
   const stroked = 'strokes' in n && Array.isArray(n.strokes) && n.strokes.some((s) => s.visible !== false);
   for (const k of RENDERABLE) {
-    let v; try { v = /** @type {Record<string, unknown>} */ (/** @type {unknown} */ (n))[k]; } catch { continue; }
+    let v; try { v = /** @type {Record<string, unknown>} */ (/** @type {unknown} */ (n))[k]; } catch (e) { unreadOn(n, o, k, e); continue; }
     if (v === undefined || v === null || typeof v === 'symbol') continue;
     if (k in DEFAULTS && v === DEFAULTS[k]) continue;
     if (typeof v === 'object' && 'unit' in v && v.unit === 'AUTO') continue;
@@ -3005,7 +3024,7 @@ async function preferredName(/** @type {any} */ x) {
   if (!localKeys) {
     localKeys = new Map();
     try { for (const n of figma.root.findAllWithCriteria({ types: ['COMPONENT', 'COMPONENT_SET'] })) if (n.key) localKeys.set(n.key, n.type === 'COMPONENT' && n.parent && n.parent.type === 'COMPONENT_SET' ? n.parent.name : n.name); } catch (e) {
-      // a runtime without the search names from imports alone
+      refusedRead("the file's components by key", e);   // named from imports alone
     }
   }
   if (localKeys.has(key)) return /** @type {string} */ (localKeys.get(key));
@@ -3292,7 +3311,7 @@ async function collectComponents({ withIcons, previews, darkModes, scope = null,
               if (!dark.length) return null;
               for (const { c, m } of dark) (held ? frame : inst).setExplicitVariableModeForCollection(c, m.modeId);
               return figma.base64Encode(await inst.exportAsync({ format: 'PNG', constraint: { type: 'SCALE', value: 2 } }));
-            } catch (e) { return null; /* the light preview still ships */ } finally { frame.remove(); if (made && !made.removed) made.remove(); }
+            } catch (e) { return refusedRead(`${componentName(s)}'s dark picture (${node.name})`, e); /* the light preview still ships */ } finally { frame.remove(); if (made && !made.removed) made.remove(); }
           };
           const d = await darkOf(/** @type {ComponentNode} */ (shown));
           if (d) preview.dark = d;
@@ -3305,12 +3324,12 @@ async function collectComponents({ withIcons, previews, darkModes, scope = null,
               try {
                 const vd = d ? await darkOf(/** @type {ComponentNode} */ (v)) : null;
                 preview.variants.push({ name: v.name, png: figma.base64Encode(await v.exportAsync({ format: 'PNG', constraint: { type: 'SCALE', value: 2 } })), ...(vd && { dark: vd }) });
-              } catch (e) { /* the rest still ship */ }
+              } catch (e) { refusedRead(`${componentName(s)}'s picture of ${v.name}`, e); /* the rest still ship */ }
             }
           }
         }
-        try { const a = await anatomyOf(s, shown); if (a) preview.anatomy = a; } catch (e) { /* the preview still ships */ }
-      } catch (e) { /* a component that will not export still sends its spec */ }
+        try { const a = await anatomyOf(s, shown); if (a) preview.anatomy = a; } catch (e) { refusedRead(`${componentName(s)}'s anatomy`, e); /* the preview still ships */ }
+      } catch (e) { refusedRead(`${componentName(s)}'s picture`, e); /* its spec still ships */ }
     }
     // a page that is not the component's own is a namespace: the Graphic
     // page's Switch is not the control.
@@ -3393,8 +3412,8 @@ async function collectComponents({ withIcons, previews, darkModes, scope = null,
       if (done.has(key) || cutShort) continue;
       if (until && walkedHere && Date.now() > until) { remoteLeft = true; break; }
       done.add(key); remoteWalked.push(key);
-      const s = await nodeById(id).catch(() => null);
-      if (!s || (s.type !== 'COMPONENT_SET' && s.type !== 'COMPONENT')) { unreadable.push({ name: key, page: theirs ? REMOTE_PAGE : ORPHAN_PAGE, reason: `the main ${id}, met placed, is not in the file to read` }); continue; }
+      let gone = 'is not in the file to read'; const s = await nodeById(id).catch((e) => { gone = `was refused by Figma: ${message(e)}`; return null; });
+      if (!s || (s.type !== 'COMPONENT_SET' && s.type !== 'COMPONENT')) { unreadable.push({ name: key, page: theirs ? REMOTE_PAGE : ORPHAN_PAGE, reason: `the main ${id}, met placed, ${gone}` }); continue; }
       // (one of the file's own, deleted: its page and mark its own, never another library's)
       const lent = s.remote ? 'remote' : 'orphan', at = s.remote ? REMOTE_PAGE : ORPHAN_PAGE;
       count++; walkedHere++;
@@ -3442,7 +3461,7 @@ function screenRead(f, wanted) {
 }
 
 async function collectScreens() {
-  glyphOfMain.clear();
+  glyphOfMain.clear(); unreadable = [];
   freshLookups();
   guessed.clear();
   walkWhole = true;
@@ -3488,7 +3507,7 @@ async function collectScreens() {
       const scale = Math.min(1, 1200 / Math.max(f.width, f.height));
       const [image, tree] = await Promise.all([
         Promise.resolve().then(() => timed('export', f.exportAsync({ format: 'PNG', constraint: { type: 'SCALE', value: scale } })))
-          .then((bytes) => ({ scale, data: figma.base64Encode(bytes) })).catch(() => null), // a frame that will not export, or encode, still sends its tree
+          .then((bytes) => ({ scale, data: figma.base64Encode(bytes) })).catch((e) => refusedRead(`${page.name} / ${f.name}'s picture`, e)), // its tree still ships
         walk(f, 0),
       ]);
       laterModeVersions();
@@ -3498,7 +3517,7 @@ async function collectScreens() {
   // (a read of chosen frames says so, and which it did not find at a page's top, so it is never stored as the file's
   // screens (payload.cjs) and its reader can fail on a frame missing)
   const scoped = wanted && { scoped: [...wanted], notFound: [...wanted].filter((id) => !screens.some((x) => x.id === id)) };
-  return { _meta: { file: figma.root.name, fileKey: figma.fileKey, fileId: fileId(), snapshot: new Date().toISOString().slice(0, 10), plugin: VERSION, unrecorded: [...new Set(unrecordedSeen)].slice(0, 40), ...(guessed.size && { guessed: [...guessed] }), ...scoped, ...(names && { names: true }) }, screens };
+  return { _meta: { file: figma.root.name, fileKey: figma.fileKey, fileId: fileId(), snapshot: new Date().toISOString().slice(0, 10), plugin: VERSION, unrecorded: [...new Set(unrecordedSeen)].slice(0, 40), ...(guessed.size && { guessed: [...guessed] }), ...scoped, ...(names && { names: true }) }, ...(boundUnread().length + unreadable.length && { unreadable: [...boundUnread(), ...unreadable] }), screens };
 }
 
 /*
@@ -3622,7 +3641,7 @@ async function collectFacts() {
     const v = await variable(id).catch(() => { lost++; return null; });
     if (v) used.add(v.name); else if (missed.has(id)) lost++;
   }
-  const unread = [...bound.unread, ...(lost ? [{ name: 'what the components bind', reason: `Figma did not give ${lost} variable(s) they bind: which ones is not known` }] : [])];
+  const unread = [...bound.unread, ...refusedReads.values(), ...(lost ? [{ name: 'what the components bind', reason: `Figma did not give ${lost} variable(s) they bind: which ones is not known` }] : [])];
   const components = pages.reduce((n, p) => n + componentSets(p).length, 0);
   return { tokens, icons, iconSets: iconSets.map((s) => s.name), iconPage: iconPage ? iconPage.name : null, used: [...used].sort(), components, ...(unread.length && { unreadable: unread }) };
 }
@@ -3641,15 +3660,16 @@ async function namesShared() {
   const take = async (c, key = c.name, extra = []) => { const into = ((byName[key] ||= { values: { names: {} } }).values.names); for (const id of [...c.variableIds, ...extra]) { const v = await variable(id); if (v) into[v.name] = 1; } };
   const local = [...(await ownCollections()).values()], here = new Set(local.map((c) => c.name)), seen = new Set(), apartKeys = new Set();
   for (const c of local) await take(c);
-  for (const i of await boundVariableIds()) {
+  const ids = await boundVariableIds();
+  for (const i of ids) {
     const isCol = i.startsWith('VariableCollectionId:');
-    const v = isCol ? null : await variable(i).catch(() => null);
+    const v = isCol ? null : await variable(i).catch((e) => refusedRead(`variable ${i}`, e, ids.by.get(i)));
     const cid = isCol ? i : v && v.remote ? v.variableCollectionId : null;
     // (a bound variable of another library's collection whose list leaves it out: read with that collection, as collectTokens does)
     if (v && v.remote && cid && seen.has(cid)) { const g = await collectionOf(cid); if (g && !g.variableIds.includes(i)) await take(g, entryName(g, here), [i]); }
     if (!cid || seen.has(cid)) continue;
     seen.add(cid);
-    const skip = timedOut > 2, got = await answered(() => figma.variables.getVariableCollectionByIdAsync(cid)).then((x) => (x === MISSED ? (gaveUp(cid, 'collection', skip), null) : x), () => null);
+    const skip = timedOut > 2, got = await answered(() => figma.variables.getVariableCollectionByIdAsync(cid)).then((x) => (x === MISSED ? (gaveUp(cid, 'collection', skip), null) : x), (e) => refusedRead(`collection ${cid}`, e, ids.by.get(i)));
     if (got && !local.some((l) => l.id === got.id)) { const k = entryName(got, here); if (k !== got.name) apartKeys.add(k); await take(got, k, v && v.remote && !got.variableIds.includes(i) ? [i] : []); }
   }
   // (a collection kept apart repeats no name another holds, as collectTokens stores it)
@@ -3671,7 +3691,7 @@ async function __headless() {
   // (where the library recorded an instance's layers, handed in by a reader of a drawing: see wholeAt)
   wholeAt = typeof WHOLE_AT !== 'undefined' && WHOLE_AT && typeof WHOLE_AT === 'object' ? new Map(Object.entries(WHOLE_AT).map(([k, v]) => [k, new Set(String(v).split(','))])) : null;
   // (the versions of a remote collection the library's own component sets modes on, handed in by a reader of a drawing: see laterModeVersions)
-  modeCopies = typeof MODE_COPIES !== 'undefined' && Array.isArray(MODE_COPIES) ? /** @type {VariableCollection[]} */ ((await Promise.all(MODE_COPIES.map((/** @type {string} */ id) => collectionOf(id).catch(() => null)))).filter((c) => c && c.remote)) : [];
+  modeCopies = typeof MODE_COPIES !== 'undefined' && Array.isArray(MODE_COPIES) ? /** @type {VariableCollection[]} */ ((await Promise.all(MODE_COPIES.map((/** @type {string} */ id) => collectionOf(id)))).filter((c) => c && c.remote)) : [];
   trail.length = 0;
   const section = typeof SECTION === 'string' && SECTION ? new RegExp(SECTION) : null;
   const exclude = typeof EXCLUDE !== 'undefined' && Array.isArray(EXCLUDE) && EXCLUDE.length ? new Set(EXCLUDE) : null;

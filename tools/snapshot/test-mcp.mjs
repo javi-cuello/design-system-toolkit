@@ -5,7 +5,7 @@ import vm from 'node:vm';
 import { readFileSync } from 'node:fs';
 import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import { execFileSync } from 'node:child_process'; import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
-import { settleUnseen, FORGET, scriptCalls, componentsCalls, shipped, reached, SHARE, stripped, tightened, joined, named, libraryKey, PLUGIN, CAP, CHUNK, PER_NODE, NS, planCode, sized, calls, join, payloadOf, storeCode, tokensCode, partCode, boundCode, LIMIT, bridged, CLEANUP, holdersCode, readSettled, onInterrupt, serviceForRun, claimFile, CLAIM, BEAT, RELEASE, HOLDS, read, PER_READ, screensCode, screensRun, screensEntry, screensCloudRun, joinScreens, continued, continuedName, STAMP, BUDGET, REMOTE_CALL, joinSlices} from './mcp.mjs';
+import { settleUnseen, FORGET, scriptCalls, componentsCalls, shipped, reached, SHARE, stripped, tightened, joined, named, libraryKey, PLUGIN, CAP, CHUNK, PER_NODE, NS, planCode, sized, calls, join, payloadOf, storeCode, tokensCalls, partCode, boundCode, LIMIT, bridged, CLEANUP, holdersCode, readSettled, onInterrupt, serviceForRun, claimFile, CLAIM, BEAT, RELEASE, HOLDS, read, PER_READ, screensCode, screensRun, screensEntry, screensCloudRun, joinScreens, continued, continuedName, STAMP, BUDGET, REMOTE_CALL, joinSlices} from './mcp.mjs';
 
 let n = 0;
 const ok = (name, cond, why) => { n++; assert.ok(cond, why ? `${name}\n${why}` : name); console.log('ok', name); };
@@ -13,7 +13,7 @@ const ok = (name, cond, why) => { n++; assert.ok(cond, why ? `${name}\n${why}` :
 // a whole run is the tokens call then the components call, its code in as many calls as keep each within SHARE (one call
 // held it all in 49 507 characters, 2026-11-28; the components call alone reached 50 084, 2026-12-03)
 const whole = scriptCalls(), code = componentsCalls();
-ok(`a whole run is the tokens call then the components call's, each within ${SHARE} of use_figma's ${CAP} characters (${whole.map((c) => c.code.length).join(', ')})`, whole.length >= 2 && whole[0].call === 'tokens' && whole.slice(1).every((c, i) => c.code === code[i]) && whole.every((c) => c.code.length <= SHARE));
+ok(`a whole run is the tokens call then the components call's, each within ${SHARE} of use_figma's ${CAP} characters (${whole.map((c) => c.code.length).join(', ')})`, whole.length >= 2 && whole.findIndex((c) => c.call === 'tokens') === tokensCalls().length - 1 && whole.slice(tokensCalls().length).every((c, i) => c.code === code[i]) && whole.every((c) => c.code.length <= SHARE));
 // the walk over the plugin's own names: what nothing reaches is cut, with what only it reaches
 { const src = ['const HEADLESS = true;', 'if (!HEADLESS) shown();', 'function shown() {}', 'function used() {', '  return helper();', '}', 'function helper() {}', '// why', 'function orphan() {', '  return lonely();', '}', 'function lonely() {}', '/** @type {number} */ let a = 0, b = 0;', 'const c = () => b;', 'async function given() {}'].join('\n');
   const out = reached(src, 'await (given() || used()); c();', { given: ['given'] });
@@ -99,7 +99,7 @@ ok(`parts are sized at the limit given (1500 here), a set over the limit walked 
 // left out here, the assertions below are of the parts that follow)
 const kept = (w) => /its code, part \d+ of \d+, kept for the last/.test(w);
 const made = calls(plan).filter((c) => !kept(c.call));
-ok('the calls are the walk of what the components bind (handed over, no holder), the tokens call, the store call with the first part, one call a part, then the call that walks another library\'s components the parts met', made.length === 17 && made[0].handover === true && /boundRoots\(\[/.test(made[0].code) && made[1].call === 'tokens' && /boundGiven = /.test(made[1].code) && /storing the walk/.test(made[2].call) && /^part 14 of 14: 450 walks on page 4$/.test(made[15].call) && made[16].remote === true && made[16].call === REMOTE_CALL && /\(null, null, null\)/.test(made[16].code), made.map((c) => c.call));
+ok('the calls are the walk of what the components bind (handed over, no holder), the tokens call, the store call with the first part, one call a part, then the call that walks another library\'s components the parts met', made.length === 17 && made[0].handover === true && /boundRoots\(\[/.test(made[0].code) && made[1].call === 'tokens' && /boundGiven = /.test(tokensCalls().join('\n')) && /storing the walk/.test(made[2].call) && /^part 14 of 14: 450 walks on page 4$/.test(made[15].call) && made[16].remote === true && made[16].call === REMOTE_CALL && /\(null, null, null\)/.test(made[16].code), made.map((c) => c.call));
 ok(`parts default to ${LIMIT} walks, and a set over that is walked in slices, each call saying which walks of the set it takes (2026-12-07: the cloud ends a call at about 200 s)`, LIMIT === 500 && made.filter((c) => /of one set/.test(c.call)).length === 10 && /^part 3 of 14: walks 1–500 of 4000 of one set on page 2$/.test(made[4].call) && !made.some((c) => /cannot be split/.test(c.call)), made.map((c) => c.call));
 { // a part that stopped for its time: the part that takes up there, made at once after it, its own slice's end kept
   const pl = [{ index: 3, name: 'P', sets: [{ id: 'a', walks: 100 }, { id: 'b', walks: 40 }, { id: 'c', walks: 5 }] }];
@@ -150,7 +150,7 @@ ok(`parts default to ${LIMIT} walks, and a set over that is walked in slices, ea
   const said = []; let rounds = 2;
   const got = await bridged(async (code, what) => { said.push(what); if (what === 'the plan') return plan; if (/^what the components bind/.test(what)) return { handed: 0 }; if (what.startsWith(REMOTE_CALL)) return { holder: 'R' + rounds, ...(rounds-- > 1 && { more: true }) }; return /kept for the last/.test(what) ? { kept: '1 of 2' } : { holder: 'H' }; }, {}, { run: 'RR' });
   ok('bridged: the call walking another library\'s components is made again while it answers more, each holder kept', said.filter((w) => w.startsWith(REMOTE_CALL)).join(' | ') === `${REMOTE_CALL} | ${REMOTE_CALL}, continued (1)` && got.slice(-2).join() === 'R2,R1', said.join(' | '));
-  const pc = partCode({ pages: null, scope: null }), stored = calls(plan).filter((c) => /storing the walk/.test(c.call)).map((c) => c.code).join('\n'), tk = tokensCode();
+  const pc = partCode({ pages: null, scope: null }), stored = calls(plan).filter((c) => /storing the walk/.test(c.call)).map((c) => c.code).join('\n'), tk = tokensCalls().join('\n');
   ok('…a part of no pages walks what the parts handed over, less what was walked; every part hands on what it met; the tokens call clears a run before\'s', /\(null, null, null\)/.test(pc) && /__remote ?= ?__PAGES ?=== ?null/.test(stored) && /remote: ?__get\('remote', ?\[\]\), ?remoteDone: ?__get\('remoteDone', ?\[\]\)/.test(stored) && /__put\('remote', ?\[\.\.\.__met\]\)/.test(stored) && /__put\('remote', ?\[\]\); ?__put\('remoteDone', ?\[\]\);/.test(tk), stored.slice(0, 200));
 }
 { // a set's slices joined in order into one set, its walks concatenated; a gap or a missing first slice refused
@@ -193,9 +193,9 @@ ok(`every call fits use_figma's ${CAP} characters, and holds no \\u or \\\\ esca
 // the file's settings, as the router sends the plugin them, are put in every call where the plugin declares them
 { const own = { dividerPage: '^=+$', screenSectionMember: '^\\s*-', iconPages: "^Kit's icons$", darkModes: { Colour: 'Ink', "Brand's colour": 'Night "blue"' } };
   // (a call whose code goes in parts is sent them in one of its parts)
-  const sent = [planCode(own), tokensCode(own), componentsCalls(own).join('\n'), ...calls(plan, own).slice(0, 2).map((c) => c.code)];
+  const sent = [planCode(own), tokensCalls(own).join('\n'), componentsCalls(own).join('\n'), ...calls(plan, own).slice(0, 1).map((c) => c.code)];
   const decl = (c) => c.split('\n').find((l) => /^let fileSettings ?=/.test(l));
-  ok("every call is sent the file's settings, as the router sends the plugin them, an apostrophe and a quote among them, with no escape in the code", [...scriptCalls(own).map((c) => c.code), ...sent.filter((c, i) => i !== 2)].every((c) => c.length <= CAP) && sent.every((c) => !/\\u|\\\\/.test(decl(c))
+  ok("every call is sent the file's settings, as the router sends the plugin them, an apostrophe and a quote among them, with no escape in the code", [...scriptCalls(own).map((c) => c.code), ...sent.filter((c, i) => i !== 1 && i !== 2)].every((c) => c.length <= CAP) && sent.every((c) => !/\\u|\\\\/.test(decl(c))
     && JSON.stringify(new Function(`${decl(c)}; return fileSettings;`)()) === JSON.stringify(own)));
 }
 let allParse = true; for (const c of every) { try { new vm.Script(`(async () => {\n${c}\n})`); } catch { allParse = false; } }
@@ -242,6 +242,7 @@ ok("the stored walk round-trips: new Function('return ' + its text) gives the sa
     getNodeByIdAsync: async (id) => { const find = (x) => { if (x.id === id) return x; for (const c of x.children || []) { const f = find(c); if (f) return f; } return null; }; for (const pg of pages) { const f = find(pg); if (f) return f; } return null; },
     loadAllPagesAsync: async () => { throw new Error('loadAllPagesAsync is refused here, as in the cloud'); }, base64Encode: () => 'AQ==', createFrame: () => frame('FRAME', ''), createPage() { const p = frame('PAGE', ''); pages.push(p); return p; } };
   const run = (code) => new (Object.getPrototypeOf(async () => {}).constructor)(code)();
+  const runTokens = async () => { let r; for (const c of tokensCalls()) r = await run(c); return r; };
   // (the sets found by Figma's type index: a findAll over every layer ran the cloud out of memory, 2026-12-10)
   const listed = pages.map((p) => [p, p.findAll, p.findAllWithCriteria]);
   for (const [p, f] of listed) { p.findAllWithCriteria = ({ types }) => f.call(p, (c) => types.includes(c.type)); p.findAll = () => { throw new Error('a findAll over every layer of ' + p.name); }; }
@@ -257,7 +258,7 @@ ok("the stored walk round-trips: new Function('return ' + its text) gives the sa
   const bound = await run(made[0].code);
   ok('the walk of what the components bind is handed over, no holder of its own', bound && !bound.holder && bound.handed > 0, JSON.stringify(bound));
   globalThis.__RUN = 'T1 tokens';
-  const tokensAt = (await run(made[1].code)).holder;
+  const tokensAt = (await runTokens()).holder;
   delete globalThis.__RUN;
   ok('…and the tokens call of its own run takes it, and removes it', !pages.find((p) => p.name === 'Snapshot (temporary)').children.some((f) => f.name === 'handover bound'));
   // (each part finds its page's sets by the type index too: a part of 490 walks ran the cloud out of memory, 3 runs of 3,
@@ -312,7 +313,7 @@ ok("the stored walk round-trips: new Function('return ' + its text) gives the sa
     // components, icons, graphics, previews and counts
     pages.push(page('Graphics', [['Hero', '6:1']]));
     asked = 0;
-    const [first, ...rest] = scriptCalls(), t = (await run(first.code)).holder;
+    const rest = scriptCalls().slice(tokensCalls().length), t = (await runTokens()).holder;
     lookups = 0;
     let c; for (const r of rest) c = (await run(r.code)).holder;
     const again = lookups;
@@ -332,7 +333,7 @@ ok("the stored walk round-trips: new Function('return ' + its text) gives the sa
     pages.at(-1).children[0].boundVariables = Object.fromEntries(many.map((id, i) => [`f${i}`, alias(id)]));
     const real = globalThis.figma.variables.getVariableByIdAsync;
     globalThis.figma.variables.getVariableByIdAsync = (id) => (id.startsWith('Lib/v:gone') ? new Promise(() => {}) : real(id));
-    await run(tokensCode());
+    await runTokens();
     globalThis.figma.variables.getVariableByIdAsync = real;
     const f = tmp.children.find((x) => x.name === 'handover missed'), back = handed(tmp, 'missed');
     ok('a list handed over past one entry\'s 100 kB goes in several, each under it, and comes back whole', Number(f.getSharedPluginData(NS, 'n')) >= 2 && Object.values(f.sharedPluginData[NS]).every((e) => e.length <= CHUNK) && many.every((id) => back.includes(id)), `${f.getSharedPluginData(NS, 'n')} entries, ${back.length} ids`);
@@ -341,7 +342,7 @@ ok("the stored walk round-trips: new Function('return ' + its text) gives the sa
     // names the list, and its walk still ran (each id asked by id)
     const real = globalThis.figma.variables.getLocalVariablesAsync;
     globalThis.figma.variables.getLocalVariablesAsync = () => new Promise(() => {});
-    const [first, ...rest] = scriptCalls(), t = (await run(first.code)).holder;
+    const rest = scriptCalls().slice(tokensCalls().length), t = (await runTokens()).holder;
     let c; for (const r of rest) c = (await run(r.code)).holder;
     globalThis.figma.variables.getLocalVariablesAsync = real;
     const at = (id) => joined(asRest(tmp.children.find((h) => h.id === id)));
@@ -367,7 +368,7 @@ ok("the stored walk round-trips: new Function('return ' + its text) gives the sa
     globalThis.__html__ = '<p>window</p>';
     Object.assign(globalThis.figma, { showUI: () => did.push('showUI') });
     Object.assign(globalThis.figma.root, { getRelaunchData: () => ({}), setRelaunchData: () => did.push('setRelaunchData') });
-    const each = [planCode(), tokensCode(), ...componentsCalls(), ...storeCode(steps[0]), ...steps.slice(1).map(partCode)];
+    const each = [planCode(), ...tokensCalls(), ...componentsCalls(), ...storeCode(steps[0]), ...steps.slice(1).map(partCode)];
     for (const c of each) await run(c);
     delete globalThis.__html__; delete globalThis.figma.showUI; delete globalThis.figma.root.getRelaunchData; delete globalThis.figma.root.setRelaunchData;
     ok(`with __html__ defined, none of the ${each.length} calls (plan, tokens, components, store, parts) opens the window or writes relaunch data`, each.length >= 6 && !did.length, did.join());
@@ -389,7 +390,7 @@ ok("the stored walk round-trips: new Function('return ' + its text) gives the sa
     await run(boundCode({}, 0));
     const unfinished = handedBound();
     globalThis.__RUN = 'W3 tokens';
-    await run(made[1].code);
+    await runTokens();
     delete globalThis.__RUN;
     ok('…and a walk not finished is not taken by the tokens call (it walks for itself)', unfinished.at === 1 && !tmp0.children.some((f) => f.name === 'handover bound'), JSON.stringify(unfinished && unfinished.at));
   }
@@ -421,7 +422,7 @@ ok("the stored walk round-trips: new Function('return ' + its text) gives the sa
     ok('…each once across all the calls, with no time left a call one a call after the file\'s own, each call further than the one before', JSON.stringify(asks) === once && Object.values(asks).join() === '1,1,1' && !rs.at(-1).more && rs.slice(1, -1).every((x, i) => x.at === rs[i].at + 1) && rs.length === rs.at(-2).of, JSON.stringify([asks, rs]));
     ok('…and the calls hand over what one whole walk does, the one not in the file said', JSON.stringify([parted.ids, parted.fx, parted.unread].map((x) => x.map((y) => JSON.stringify(y)).sort())) === JSON.stringify([whole.ids, whole.fx, whole.unread].map((x) => x.map((y) => JSON.stringify(y)).sort())) && parted.unread.length === 1 && parted.unread[0].name === 'what klost binds', JSON.stringify([whole.unread, parted.unread]));
     globalThis.__RUN = 'L2 tokens';
-    const h = await run(made[1].code);
+    const h = await runTokens();
     delete globalThis.__RUN;
     const head = joined(asRest(tmp0.children.find((x) => x.id === h.holder)));
     ok('…which the tokens call says in its own holder', JSON.stringify(head.unreadable) === JSON.stringify(parted.unread), JSON.stringify(head.unreadable));
@@ -479,7 +480,7 @@ ok("the stored walk round-trips: new Function('return ' + its text) gives the sa
     const said = [];
     let left = 2;
     await bridged(async (code, what) => { if (polled(code)) return []; said.push(what); if (what === 'the plan') return plan; if (/^what the components bind/.test(what)) return left ? { handed: 1, more: true, at: 3 - left--, of: 3 } : { handed: 2 }; return { holder: 'H' }; }, {}, { run: 'RB' });
-    ok('bridged: a walk of what the components bind stopped for its time is made again, saying where it takes up, until it finishes, then the tokens call', said.slice(0, 5).join(' | ') === 'the plan | what the components bind | what the components bind, from component 2 of 3 | what the components bind, from component 3 of 3 | tokens', said.join(' | '));
+    ok('bridged: a walk of what the components bind stopped for its time is made again, saying where it takes up, until it finishes, then the tokens call', said.filter((w) => !/kept for the last/.test(w)).slice(0, 5).join(' | ') === 'the plan | what the components bind | what the components bind, from component 2 of 3 | what the components bind, from component 3 of 3 | tokens', said.join(' | '));
     const kept = [];
     await bridged(async (code, what) => { if (polled(code)) return []; kept.push(what); if (what === 'the plan') return plan; if (/kept for the last/.test(what)) return { kept: '1 of 2' }; return /bind/.test(what) ? { handed: 0 } : { holder: 'H' }; }, { iconPages: `^(${Array.from({ length: 400 }, (_, i) => `Icons ${i}`).join('|')})$` }, { run: 'RK' });
     ok('…and a store call in parts is made part by part, the kept ones leaving no holder', kept.filter((w) => /storing the walk/.test(w)).length >= 2, kept.join(' | '));
@@ -508,7 +509,7 @@ ok("the stored walk round-trips: new Function('return ' + its text) gives the sa
   ok('…a walk handed over that outlasts the bridge is passed: the tokens call walks for itself, nothing waits for a holder', JSON.stringify(outlasted) === JSON.stringify(['H3', 'H4', 'H5', 'H6']) && ran[2] === 'tokens' && !ran.includes('cleanup'), JSON.stringify(ran));
   // each call says its run and its name to the holder it writes (on the global: a part runs the stored walk as a new
   // Function), and the holder the walk writes takes it
-  { const sent = []; await bridged(async (code, what) => { sent.push(code); return what === 'the plan' ? plan : { holder: 'H' }; }, {}, { run: 'R1' });
+  { const sent = []; await bridged(async (code, what) => { if (!kept(what)) sent.push(code); return what === 'the plan' ? plan : { holder: 'H' }; }, {}, { run: 'R1' });
     ok('…each call is told its run and name, and the holder code stamps them', sent[2].startsWith('globalThis.__RUN = "R1 tokens";') && sent.slice(1).every((c) => c.startsWith('globalThis.__RUN = "R1 ')) && /setSharedPluginData\('toolkit\.snapshot', 'run', __tag\)/.test(sent[2]) && /\} finally \{ delete globalThis\.__RUN; \}$/.test(sent[2])
       // (the tag taken as the call begins, before the walk, wherever a holder is written (a later part runs the stored
       // walk): a straggler from a run given up on stamps its own)
@@ -813,6 +814,8 @@ ok("the stored walk round-trips: new Function('return ' + its text) gives the sa
   ok('…and so does a frame a call did not find', /not found/.test((() => { try { joinScreens(names, [{ _meta: { notFound: ['1'] }, screens: [] }]); return ''; } catch (e) { return e.message; } })()));
   const joinedOne = joinScreens(names, [{ _meta: { scoped: ['1'], notFound: [], unrecorded: ['b'], guessed: ['g'] }, screens: [{ id: '1', page: 'P', frame: 'A', devStatus: { type: 'READY_FOR_DEV' }, tree: {} }] }]);
   ok('…the parts\' unrecorded and guessed kinds kept, a draft left as named', joinedOne._meta.unrecorded.join() === 'a,b' && joinedOne._meta.guessed.join() === 'g' && !joinedOne._meta.names && joinedOne.screens[1].devStatus === null && joinedOne.screens[0].tree);
+  const shut = { name: 'variable v:1', reason: 'refused' }, part = { _meta: { scoped: ['1'], notFound: [] }, unreadable: [shut], screens: [{ id: '1', page: 'P', frame: 'A', devStatus: { type: 'READY_FOR_DEV' }, tree: {} }] };
+  ok('…and what a part could not read, each once; nothing where all was read', JSON.stringify(joinScreens(names, [part, { ...part, screens: [] }]).unreadable) === JSON.stringify([shut]) && !('unreadable' in joinedOne));
   // the screens route is chosen by a screens entry's key or its stamped id, and runs on its key
   const entries = [{ key: 'SK', id: 'fID' }, { id: 'fNOKEY' }];
   ok('screensEntry: a screens file named by its key or its id, run on its key; another file is none', screensEntry(entries, 'SK').key === 'SK' && screensEntry(entries, 'fID').key === 'SK' && screensEntry(entries, 'LIB') === null && !screensEntry(entries, null));

@@ -1,6 +1,10 @@
 # Changelog — Design system snapshot
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.150.0] - 2026-12-23
+### Fixed
+- A read Figma refuses is said, where it was let go as if Figma had said nothing: a bound variable, a collection, an effect style, a layer's modes, its component properties, a vector's network, the annotation categories, a picture. Each is in `unreadable` with the first layer and field it was met at, and a layer the walk records says its own under `unread` (field: why). A scoped run and a screens run send the list too. Retake needed for it to show.
+
 ## [0.149.0] - 2026-12-23
 ### Added
 - A colour style's `bound`: each bound solid's and gradient stop's variable, its collection, id and key, by where it is among the stored paints (`paints.0.color`, `paints.0.stops.1.color`), as text and effect styles have; the paints keep the name alone. Two collections holding one name could not be told apart. Retake needed for it to show.

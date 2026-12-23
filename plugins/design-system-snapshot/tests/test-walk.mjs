@@ -663,6 +663,40 @@ ok("an icon counts its visible solid paints that no variable or style binds", un
   const [threw, never, gone] = [await facts(() => Promise.reject(new Error("no connection"))), await facts(() => new Promise(() => {})), await facts(async () => null)];
   ok("a variable the components bind that Figma refuses or never gives is said in the facts, never left out as unused; one it says is gone is not", [threw, never].every(([u, w]) => u === "v:a" && /did not give 1 variable/.test(w)) && gone[0] === "v:a" && gone[1] === "", JSON.stringify([threw, never, gone]));
 }
+// 0.150.0: a read Figma refuses (its promise rejects, its property throws) is said, with the layer and the field that hold it
+{
+  const no = () => Promise.reject(new Error("no connection")), alias = (id) => ({ type: "VARIABLE_ALIAS", id });
+  const run = (row, x = {}, end = "") => {
+    const comp = { ...box("Card", "COMPONENT", [row]), id: "1:1", key: "kc", componentPropertyDefinitions: {} };
+    const page = { type: "PAGE", id: "p1", name: "Card", loadAsync: async () => {}, children: [comp] }; comp.parent = page;
+    page.findAll = (f) => page.children.filter(f); page.findAllWithCriteria = ({ types }) => page.children.filter((n) => types.includes(n.type));
+    const variables = { ...figma.variables, getLocalVariablesAsync: async () => [], getLocalVariableCollectionsAsync: async () => [], getVariableCollectionByIdAsync: async () => null, getVariableByIdAsync: async (id) => ({ id, name: id, valuesByMode: {} }), ...x.variables };
+    return vm.runInContext(src + "\n;({ collectTokens, namesShared, walk, notesOf, collectScreens, boundKept, boundSet, bound: () => boundIds, said: () => boundUnread(), collectScreensOf: (f) => { const pg = figma.root.children[0]; pg.children = [f]; f.parent = pg; return collectScreens(); } })", vm.createContext({ figma: { ...figma, root: { name: "Lib", getPluginData: () => "", setPluginData: () => {}, children: [page] }, getNodeByIdAsync: async () => null, getLocalTextStylesAsync: async () => [], getLocalPaintStylesAsync: async () => [], getLocalEffectStylesAsync: async () => [], ...x, variables }, console, setTimeout, clearTimeout }));
+  };
+  const row = (x) => ({ ...box("Row", "FRAME", []), id: "f", boundVariables: {}, ...x });
+  const has = (r, ...parts) => r.said().some((u) => parts.every((t) => `${u.name} ${u.reason}`.includes(t)));
+  const bound = row({ boundVariables: { itemSpacing: alias("lib/v:b") } }), refuse = { variables: { getVariableByIdAsync: no } };
+  const t = run(bound, refuse); await t.collectTokens();
+  ok("a bound variable Figma refuses is said by the tokens read, with the layer and field that bind it", has(t, "variable lib/v:b", "Row (f) itemSpacing", "no connection"), JSON.stringify(t.said()));
+  const n = run(bound, refuse); await n.namesShared();
+  ok("…and by a scoped run's names, so a name it shares is never taken as unique in silence", has(n, "variable lib/v:b", "Row (f) itemSpacing"), JSON.stringify(n.said()));
+  const k = run(bound); await k.collectTokens();
+  const kept = k.boundSet(JSON.parse(JSON.stringify(k.boundKept(k.bound()))));
+  ok("…the holder kept from one call of a run to the next, and nothing said where every read is answered", kept.by && kept.by.get("lib/v:b") === "Row (f) itemSpacing" && k.said().length === 0, JSON.stringify(k.said()));
+  const moded = row({ explicitVariableModes: { "VariableCollectionId:9:9": "m" } }), c = run(moded, { variables: { getVariableCollectionByIdAsync: no } });
+  await c.collectTokens(); const o = await c.walk(moded, 0), o2 = await c.walk({ ...moded, id: "g" }, 0);
+  ok("a mode whose collection Figma refuses is said by the tokens and on each layer that sets it", has(c, "collection VariableCollectionId:9:9", "explicitVariableModes") && [o, o2].every((x) => /VariableCollectionId:9:9.*no connection/.test((x.unread || {}).modes)), JSON.stringify([c.said(), o]));
+  const styled = row({ effectStyleId: "S:e" }), e = run(styled, { getStyleByIdAsync: no }); await e.collectTokens();
+  ok("an effect style Figma refuses is said, never a style the library lacks", has(e, "style S:e", "Row (f) effectStyleId"), JSON.stringify(e.said()));
+  const shut = row({}); Object.defineProperty(shut, "explicitVariableModes", { get() { throw new Error("held in error"); }, enumerable: true });
+  const h = run(shut); await h.collectTokens();
+  ok("a layer whose modes cannot be read is said by the tokens read", has(h, "Row (f)", "explicitVariableModes", "held in error"), JSON.stringify(h.said()));
+  const noted = row({ annotations: [{ label: "Hi", categoryId: "c1" }] }), a = run(noted, { annotations: { getAnnotationCategoriesAsync: no } }); await a.notesOf(noted);
+  ok("annotation categories Figma refuses are said, the notes still read", has(a, "annotation categories", "no connection"), JSON.stringify(a.said()));
+  const at = { ...box("Home", "FRAME", [moded]), id: "s1", devStatus: { type: "READY_FOR_DEV" } }, sc = run(row({}), { variables: { getVariableCollectionByIdAsync: no } });
+  const p2 = await run(row({}), { variables: { getVariableCollectionByIdAsync: no } }).collectScreensOf(at);
+  ok("a screens run sends what Figma refused, as a library's does", (p2.unreadable || []).some((u) => /VariableCollectionId:9:9/.test(u.name) && /no connection/.test(u.reason)) && !(await sc.collectScreens()).unreadable, JSON.stringify(p2.unreadable));
+}
 // 0.116.0: a set too large for one call is walked in slices of its walks, every other field the whole set's
 {
   const v = (name, id) => ({ type: "COMPONENT", name, id, width: 40, height: 20, x: 0, y: 0, children: [], componentPropertyDefinitions: {} });
